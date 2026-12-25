@@ -1,0 +1,1 @@
+event_id,scenario_id,seat_id,worker_code,source_code,shared_transport_code,ready_at,latest_dispatch_at,clearance_ref,consent_ref,release_ref,calendar_check_ref,eligible_edge,selected,uncovered_minutes,fallback_ref,reviewer

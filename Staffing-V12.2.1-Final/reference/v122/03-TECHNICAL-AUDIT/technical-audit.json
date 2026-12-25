@@ -1,0 +1,23 @@
+{
+  "id": "AUD-1",
+  "title": "Auditor 1 — Principal Production Systems Architect",
+  "focus": "Modular monolith architecture, PostgreSQL 16 DDL, double-entry ledger integrity, concurrency, RBAC/RLS, and API idempotency.",
+  "verdict": "GO",
+  "scopeScore": "Engineering Ready (Foundation)",
+  "brutalDrawbacks": [
+    "Original plan tried to design Stage C marketplace tables, notifications, and distributed concerns before a single Stage B property existed — severe premature complexity.",
+    "SQLite pilot registration cannot survive concurrent banquet bookings (\"final slot\" race condition) or enforce PostgreSQL row-level tenant isolation.",
+    "Without a DB-level DEFERRED CONSTRAINT TRIGGER on journal_lines, application bugs can silently commit unbalanced ledger entries.",
+    "Over-claiming \"production-ready source\" while lacking a live backend, Postgres container, or CI secrets pipeline misleads founders."
+  ],
+  "iter1DefectsFixed": [
+    "Locked architecture to a boring, low-cost Modular Monolith (React + Express/Fastify + PostgreSQL 16 + pg-boss in Mumbai asia-south1). No Kubernetes, no microservices, no native apps.",
+    "Replaced floating-point rupees with strict BIGINT integer paise + safe-integer runtime assertions everywhere.",
+    "Added DEFERRABLE INITIALLY DEFERRED balanced-journal trigger, unique idempotency_key constraints, row_version optimistic locking, and PostgreSQL RLS policy on tenant tables.",
+    "Separated pure domain engine (/src/domain), executable tests (/src/domain/domain.test.ts), SQL/OpenAPI specs, and prototype UI cleanly."
+  ],
+  "openExternalConditions": [
+    "Verify V12.1 original archive checksums once Staffing-v12.1-Phase1-Verified.zip is uploaded directly (Drive link is inaccessible here).",
+    "Execute SQL migrations against a real PostgreSQL 16 instance inside Sprint 0 CI."
+  ]
+}

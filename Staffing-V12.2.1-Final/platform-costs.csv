@@ -1,0 +1,24 @@
+cost_id,category,driver,owner,payer,vendor_ref,evidence_ref,expires_at,quantity,unit_rate_paise,billing_basis,recurring_monthly_paise,incremental_monthly_paise,existing_cost_ref,annual_cash_paise,next_due_at,tax_fx_ref,cap_ref,scenario,status
+P01,Compute and database,runtime and tier minimum,,,,,,,,,,,,,,,,,UNKNOWN
+P02,Storage and bandwidth,GB-month and regional egress,,,,,,,,,,,,,,,,,UNKNOWN
+P03,Backups and recovery,retention and restore reads,,,,,,,,,,,,,,,,,UNKNOWN
+P04,Monitoring and logs,ingestion and retention,,,,,,,,,,,,,,,,,UNKNOWN
+P05,Domain and certificate,renewal,,,,,,,,,,,,,,,,,UNKNOWN
+P06,Staging and build tools,runner minutes and seats,,,,,,,,,,,,,,,,,UNKNOWN
+P07,Maintenance and upgrades,paid hours plus cover,,,,,,,,,,,,,,,,,UNKNOWN
+P08,Restore exercise,quarterly hours and environment,,,,,,,,,,,,,,,,,UNKNOWN
+P09,Security testing,review cadence,,,,,,,,,,,,,,,,,UNKNOWN
+P10,On-call and incident cover,retainer and incremental hours,,,,,,,,,,,,,,,,,UNKNOWN
+P11,Support and disputes,contacts and resolution minutes,,,,,,,,,,,,,,,,,UNKNOWN
+P12,Optional messaging,attempts including retries,,,,,,,,,,,,,,,,,UNKNOWN
+P13,Payment processing,successful gross transactions,,,,,,,,,,,,,,,,,UNKNOWN
+P14,Refunds and chargebacks,fees and irrecoverable credits,,,,,,,,,,,,,,,,,UNKNOWN
+P15,Finance and settlement,capital days and actual rate,,,,,,,,,,,,,,,,,UNKNOWN
+P16,Taxes and currency,unrecoverable portion and conversion,,,,,,,,,,,,,,,,,UNKNOWN
+P17,Training and migration,paid hours and setup,,,,,,,,,,,,,,,,,UNKNOWN
+P18,Software build,approved milestones,,,,,,,,,,,,,,,,,UNKNOWN
+P19,Exit and data export,retention plus verified deletion,,,,,,,,,,,,,,,,,UNKNOWN
+P20,Commitment and upgrade,locked capacity and minimum term,,,,,,,,,,,,,,,,,UNKNOWN
+P21,Insurance,premium deductible and exclusions,,,,,,,,,,,,,,,,,UNKNOWN
+P22,Shared service allocation,incremental impact and reconciliation,,,,,,,,,,,,,,,,,UNKNOWN
+P23,Staff protection,worker and agency supplements,,,,,,,,,,,,,,,,,UNKNOWN

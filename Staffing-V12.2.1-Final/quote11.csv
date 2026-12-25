@@ -1,0 +1,1 @@
+scenario,team,dates,firm_dates_proof,accepted,attempts,retries,shared_incident_inr,local_actual_gain_inr,pooled_actual_gain_inr,platform_actual_inr,fee_floor_paise,fee_ceiling_paise,locked_fee_paise,min_slack_paise,capital_gap_inr,supplier_signoff,owner,status

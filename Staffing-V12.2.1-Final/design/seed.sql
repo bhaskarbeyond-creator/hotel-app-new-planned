@@ -1,0 +1,14 @@
+-- Disposable database owner with BYPASSRLS for synthetic seeding only.
+BEGIN ISOLATION LEVEL SERIALIZABLE;
+SET LOCAL search_path=trial1221,pg_catalog;
+INSERT INTO sites VALUES ('trial_alpha','00000000-0000-4000-8000-000000000001');
+INSERT INTO roster VALUES ('trial_alpha',1),('trial_alpha',2);
+INSERT INTO bookings VALUES ('trial_alpha','00000000-0000-4000-8000-000000000001',
+ '00000000-0000-4000-8000-000000000002',1,'2030-02-01 08:00+00','2030-02-01 12:00+00',1);
+INSERT INTO assignments VALUES ('trial_alpha','00000000-0000-4000-8000-000000000003',
+ '00000000-0000-4000-8000-000000000002',1,1,1,'2030-02-01 08:00+00','2030-02-01 12:00+00');
+INSERT INTO advances VALUES ('trial_alpha','00000000-0000-4000-8000-000000000002',
+ '00000000-0000-4000-8000-000000000004',10000);
+INSERT INTO applications (tenant,booking,line,original,used_before,paise,kind,evidence)
+ SELECT tenant,booking,1,paise,0,4000,'REFUND','00000000-0000-4000-8000-000000000005' FROM advances;
+COMMIT;

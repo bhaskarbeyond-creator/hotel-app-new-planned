@@ -1,0 +1,135 @@
+{
+  "executedAt": "2026-12-25T23:01:36.050Z",
+  "runner": "scripts/build-v122-zip.ts -> runAllV122Tests()",
+  "total": 18,
+  "passed": 18,
+  "failed": 0,
+  "results": [
+    {
+      "id": "T-COM-01",
+      "category": "Commercial",
+      "name": "Tier 1 fee equals ₹0 when u = 0 accepted reports",
+      "passed": true,
+      "durationMs": 0.15
+    },
+    {
+      "id": "T-COM-02",
+      "category": "Commercial",
+      "name": "Tier 1 linear ramp binds for 1 <= u <= 10 and switches to hybrid at u = 11",
+      "passed": true,
+      "durationMs": 0.18
+    },
+    {
+      "id": "T-COM-03",
+      "category": "Commercial",
+      "name": "Tier 1 fee is monotonically non-decreasing across u = 0..500",
+      "passed": true,
+      "durationMs": 1.7
+    },
+    {
+      "id": "T-COM-04",
+      "category": "Commercial",
+      "name": "Tier 2 splits exact 55/45 integer paise with odd-paisa remainder favoring operator",
+      "passed": true,
+      "durationMs": 0.17
+    },
+    {
+      "id": "T-COM-05",
+      "category": "Commercial",
+      "name": "Tier 2 returns strictly ₹0 for all 9 disqualifiers & unverified or negative recovery",
+      "passed": true,
+      "durationMs": 0.24
+    },
+    {
+      "id": "T-COM-06",
+      "category": "Commercial",
+      "name": "Projected Tier 2 earnings cannot rescue an ineligible operator",
+      "passed": true,
+      "durationMs": 0.11
+    },
+    {
+      "id": "T-COM-07",
+      "category": "Commercial",
+      "name": "Indian GST (18%), Sec 52 TCS (0.5%), and Sec 194-O TDS (0.1%) match statutory rates",
+      "passed": true,
+      "durationMs": 0.12
+    },
+    {
+      "id": "T-COM-08",
+      "category": "Commercial",
+      "name": "Zero-recovery margin optimizer reaches ≥30% only with minimal supplementary bundle",
+      "passed": true,
+      "durationMs": 0.62
+    },
+    {
+      "id": "T-COM-09",
+      "category": "Commercial",
+      "name": "Dynamic shutdown reserve aggregates runway, refunds, disputes, and worker wages",
+      "passed": true,
+      "durationMs": 0.07
+    },
+    {
+      "id": "T-LED-01",
+      "category": "Ledger",
+      "name": "Seeded double-entry ledger balances exactly (Δ = 0 paise)",
+      "passed": true,
+      "durationMs": 0.6
+    },
+    {
+      "id": "T-LED-02",
+      "category": "Ledger",
+      "name": "Unbalanced journal entry is rejected atomically",
+      "passed": true,
+      "durationMs": 0.32
+    },
+    {
+      "id": "T-LED-03",
+      "category": "Ledger",
+      "name": "Duplicate idempotency key never double-posts to financial ledger",
+      "passed": true,
+      "durationMs": 0.14
+    },
+    {
+      "id": "T-LED-04",
+      "category": "Ledger",
+      "name": "Append-only reversal preserves original entry and restores exact net balance",
+      "passed": true,
+      "durationMs": 0.23
+    },
+    {
+      "id": "T-PAY-01",
+      "category": "Payments",
+      "name": "Deterministic cancellation refund matches disclosed notice windows",
+      "passed": true,
+      "durationMs": 0.14
+    },
+    {
+      "id": "T-PAY-02",
+      "category": "Payments",
+      "name": "Razorpay Route blocks live activation below ₹40 Lakh annual GSTR-3B turnover",
+      "passed": true,
+      "durationMs": 0.1
+    },
+    {
+      "id": "T-PAY-03",
+      "category": "Payments",
+      "name": "Mock payment webhook blocks duplicate event IDs",
+      "passed": true,
+      "durationMs": 0.1
+    },
+    {
+      "id": "T-ATT-01",
+      "category": "Attendance",
+      "name": "Attendance state machine blocks illegal jumps, duplicates, and inverted timestamps",
+      "passed": true,
+      "durationMs": 0.22
+    },
+    {
+      "id": "T-SEC-01",
+      "category": "Security",
+      "name": "RBAC enforces least privilege and strict tenant isolation",
+      "passed": true,
+      "durationMs": 0.08
+    }
+  ]
+}

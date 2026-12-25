@@ -1,0 +1,74 @@
+waiting for server to start.... done
+server started
+[ { server_version: '16.14' } ]
+../Staffing-v12.2.1/design/down.sql PASS
+{ server_version: '16.14' }
+001 PASS
+seed PASS
+probe PASS
+Slot 12 40001 retry after rollback
+Slot 12 PASS win / 23505
+Cancel vs assign 40001 retry after rollback
+Cancel vs assign PASS win / blocked
+Same seat PASS 23505 / win
+Overlapping worker PASS 23P01 / win
+Refund vs earning PASS win / 23505
+Same key changed payload PASS 23505 / win
+Command rollback PASS
+down PASS
+{ server_version: '16.14' }
+001 PASS
+seed PASS
+probe PASS
+Slot 12 PASS win / 23505
+Cancel vs assign 40001 retry after rollback
+Cancel vs assign PASS blocked / win
+Same seat PASS win / 23505
+Overlapping worker PASS 23P01 / win
+Refund vs earning PASS win / 23505
+Same key changed payload PASS 23505 / win
+Command rollback PASS
+down PASS
+{ server_version: '16.14' }
+001 PASS
+seed PASS
+probe PASS
+Slot 12 40001 retry after rollback
+Slot 12 PASS win / 23505
+Cancel vs assign 40001 retry after rollback
+Cancel vs assign PASS win / blocked
+Same seat PASS 23505 / win
+Overlapping worker PASS win / 23P01
+Refund vs earning PASS win / 23505
+Same key changed payload PASS 23505 / win
+Command rollback PASS
+down PASS
+{ server_version: '16.14' }
+001 PASS
+seed PASS
+probe PASS
+Slot 12 PASS win / 23505
+Cancel vs assign 40001 retry after rollback
+Cancel vs assign PASS blocked / win
+Same seat PASS 23505 / win
+Overlapping worker PASS win / 23P01
+Refund vs earning PASS win / 23505
+Same key changed payload PASS 23505 / win
+Command rollback PASS
+down PASS
+{ server_version: '16.14' }
+001 PASS
+seed PASS
+probe PASS
+Slot 12 40001 retry after rollback
+Slot 12 PASS 23505 / win
+Cancel vs assign 40001 retry after rollback
+Cancel vs assign PASS win / blocked
+Same seat PASS 23505 / win
+Overlapping worker PASS 23P01 / win
+Refund vs earning PASS win / 23505
+Same key changed payload PASS 23505 / win
+Command rollback PASS
+down PASS
+waiting for server to shut down.... done
+server stopped

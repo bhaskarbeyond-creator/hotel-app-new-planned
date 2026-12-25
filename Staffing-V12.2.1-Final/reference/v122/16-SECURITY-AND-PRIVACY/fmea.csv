@@ -1,0 +1,8 @@
+failureMode,severity,detection,mitigation,recoveryTarget
+"Simultaneous booking of final shift slot","High","Optimistic lock mismatch on shifts.row_version","Atomic UPDATE ... WHERE row_version = $1 AND filled_count < required_count; return HTTP 409.","Instant retry/standby prompt (<1s)"
+"Duplicate payment webhook replay","Critical","UNIQUE constraint on idempotency_key","Return HTTP 200 idempotent ACK without posting second journal entry.","Zero financial corruption"
+"Partial DB write during shift recognition","Critical","trg_balanced_journal deferred trigger","Single PostgreSQL transaction rolls back atomically on 1-paisa mismatch.","Zero orphaned entries"
+"Basement banquet hall offline connectivity","Medium","Client navigator.onLine + retry queue","Queue encrypted check-in payload locally with client UUID idempotency key + manager fallback override.","Sync within 60s of reconnect"
+"Correlated worker no-show (<2h before event)","High","Check-in gap alert at T-45 min","Dispatch pre-tagged standby pool + manual agency phone escalation (no platform guarantee liability).","Agency dispatch <30 min"
+"Cloud Run / Mumbai region outage","High","External uptime check + error budget alert","Automated daily encrypted pg_dump to secondary region object storage; manual paper attendance sheet fallback.","RPO ≤ 15m · RTO ≤ 2h"
+"Unauthorized cross-tenant API request","Critical","Automated integration test + audit alert","Dual defense: middleware RBAC check + PostgreSQL RLS policy keyed by org_id.","Blocked immediately (403)"

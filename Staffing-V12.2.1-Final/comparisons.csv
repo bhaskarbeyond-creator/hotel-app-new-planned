@@ -1,0 +1,1 @@
+study_id,pair_id,hotel_code,event_id,assigned_arm,assigned_at,lock_ref,randomization_ref,baseline_process_ref,observed_at,nonfee_cost_paise,fee_paise,other_cost_paise,net_cost_paise,missing_reason,bounds_ref,spillover_ref,deviation_ref,safety_review_ref,reviewer

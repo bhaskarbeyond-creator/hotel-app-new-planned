@@ -1,0 +1,26 @@
+reference_id,category,monthly_inr,reporting_scope_review,actual_monthly,evidence,owner,status
+V19-P01,Compute & HA Postgres DB,9000,hosting,,,,UNKNOWN
+V19-P02,Object Storage & Regional Egress,1800,egress,,,,UNKNOWN
+V19-P03,Automated Backups & PITR Reads,1500,backup,,,,UNKNOWN
+V19-P04,"APM, Error Logs & Alerting",2200,monitor,,,,UNKNOWN
+V19-P05,"Domain, TLS, WAF & DDoS",1200,extra,,,,UNKNOWN
+V19-P06,"Staging Env, CI/CD & Dev Seats",2000,extra,,,,UNKNOWN
+V19-P07,"Maintenance, OS/SDK & Tech Debt",8500,upkeep,,,,UNKNOWN
+V19-P08,Quarterly Restore Drills,1200,restore,,,,UNKNOWN
+V19-P09,Annual VAPT / CERT-In Audit,3500,extra,,,,UNKNOWN
+V19-P10,24×7 Base On-Call Retainer,4000,extra,,,,UNKNOWN
+V19-P11,"Support, Disputes & Recon Ops",3000,attempt or extra,,,,UNKNOWN
+V19-P12,WhatsApp Retry + SMS DLT Fallback,0,attempt or extra,,,,UNKNOWN
+V19-P13,Payment Processing (MDR),0,collection or extra,,,,UNKNOWN
+V19-P14,"Refunds, Chargebacks & Disputes",0,disputes or extra,,,,UNKNOWN
+V19-P15,Nodal Escrow Bank API Retainer,2500,exclude custody,,,,UNKNOWN
+V19-P16,DPDP Compliance & Legal Retainer,2400,extra,,,,UNKNOWN
+V19-P17,Churn-Replacement CAC,0,replacement,,,,UNKNOWN
+V19-P18,R&D / MVP Build CapEx Annuity,5979,recover setup once,,,,UNKNOWN
+V19-P19,"Exit, Data Export & Purge",0,extra,,,,UNKNOWN
+V19-P20,Cloud Commitments & Upgrade Buffer,0,capacity tier,,,,UNKNOWN
+V19-P21,Cyber & E&O Liability Insurance,2200,extra,,,,UNKNOWN
+V19-P22,Worker KYC & Penny-Drop Churn,0,verification,,,,UNKNOWN
+V19-P23,Zero-Displaced-Work SLA Reserve,0,operator remedy plus residual,,,,UNKNOWN
+V19-P24,"Statutory CA, GST Filing & Tax Audit",3500,extra,,,,UNKNOWN
+V19-P25,ROC Filing & Cloud RCM/FX Buffer,1500,extra,,,,UNKNOWN

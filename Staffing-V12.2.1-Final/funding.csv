@@ -1,0 +1,1 @@
+scenario_id,event_id,obligation_id,subject_ref,participation_id,claim_ref,payer_group,payer_code,kind,amount_paise,embedded_cost_ref,incremental_cost_paise,due_at,cleared_at,source_ref,reviewer

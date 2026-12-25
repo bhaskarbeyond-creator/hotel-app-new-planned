@@ -1,0 +1,164 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import React, { useState } from 'react';
+import { Download, Menu, X } from 'lucide-react';
+import { ExecutiveView } from './views/ExecutiveView';
+import { AuditView } from './views/AuditView';
+import { CommercialView } from './views/CommercialView';
+import { ArchitectureView } from './views/ArchitectureView';
+import { PrototypeView } from './views/PrototypeView';
+import { generateAndDownloadV122Zip, type ZipBuildSummary } from './utils/zipPackager';
+
+type TopSection = 'executive' | 'audit' | 'commercial' | 'architecture' | 'prototype';
+
+const NAV_ITEMS: Array<{ id: TopSection; label: string }> = [
+  { id: 'executive', label: 'Executive' },
+  { id: 'audit', label: 'Audit' },
+  { id: 'commercial', label: 'Commercial' },
+  { id: 'architecture', label: 'Architecture' },
+  { id: 'prototype', label: 'Prototype' },
+];
+
+export default function App() {
+  const [section, setSection] = useState<TopSection>('executive');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [zipLoading, setZipLoading] = useState(false);
+  const [zipSummary, setZipSummary] = useState<ZipBuildSummary | null>(null);
+  const [zipError, setZipError] = useState('');
+
+  const handleDownloadZip = async () => {
+    setZipLoading(true);
+    setZipError('');
+    try {
+      const summary = await generateAndDownloadV122Zip();
+      setZipSummary(summary);
+    } catch (err) {
+      setZipError(err instanceof Error ? err.message : 'ZIP export failed.');
+    } finally {
+      setZipLoading(false);
+    }
+  };
+
+  const navigate = (next: TopSection) => {
+    setSection(next);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">
+      {/* Clean 3-zone Top Bar Contract */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#E2E8F0]">
+        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+          <button
+            type="button"
+            onClick={() => navigate('executive')}
+            className="text-lg font-bold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] rounded"
+          >
+            AtithiOps
+          </button>
+
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6">
+            {NAV_ITEMS.map((item) => {
+              const active = section === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navigate(item.id)}
+                  className={`text-sm font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] rounded py-1 ${
+                    active
+                      ? 'text-[#1D4ED8] underline underline-offset-8 decoration-2'
+                      : 'text-[#475569] hover:text-[#0F172A]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleDownloadZip}
+              disabled={zipLoading}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{zipLoading ? 'Packaging...' : 'Download V12.2 ZIP'}</span>
+            </button>
+            <button
+              type="button"
+              aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="md:hidden p-2 text-[#475569] hover:text-[#0F172A] rounded-md"
+            >
+              {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          </div>
+        </div>
+
+        {mobileMenuOpen && (
+          <nav aria-label="Mobile navigation" className="md:hidden border-t border-[#E2E8F0] bg-white px-4 py-2 flex flex-col">
+            {NAV_ITEMS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigate(item.id)}
+                className={`text-left py-2.5 text-sm font-medium border-b last:border-b-0 border-[#F1F5F9] ${
+                  section === item.id ? 'text-[#1D4ED8]' : 'text-[#334155]'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+        )}
+      </header>
+
+      <main className="flex-1 max-w-[1320px] w-full mx-auto px-4 sm:px-6 py-8">
+        {zipSummary && (
+          <div
+            role="status"
+            className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 bg-[#F0FDF4] border border-[#BBF7D0] text-[#14532D] rounded-lg text-sm"
+          >
+            <div>
+              <strong>Downloaded {zipSummary.filename}</strong> ({zipSummary.fileCount} files,{' '}
+              {(zipSummary.sizeBytes / 1024).toFixed(1)} KB). Manifest SHA-256:{' '}
+              <span className="font-mono text-xs">{zipSummary.manifestSha256.slice(0, 16)}…</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setZipSummary(null)}
+              className="text-xs font-medium underline whitespace-nowrap self-start sm:self-center"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+        {zipError && (
+          <div role="alert" className="mb-6 px-4 py-3 bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-lg text-sm">
+            {zipError}
+          </div>
+        )}
+
+        {section === 'executive' && <ExecutiveView onJumpTo={navigate} />}
+        {section === 'audit' && <AuditView />}
+        {section === 'commercial' && <CommercialView />}
+        {section === 'architecture' && <ArchitectureView />}
+        {section === 'prototype' && <PrototypeView />}
+      </main>
+
+      <footer className="border-t border-[#E2E8F0] bg-white">
+        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#64748B]">
+          <span>AtithiOps · Engineering-Readiness Package (Synthetic Data Only · Zero Live Payments)</span>
+          <span>All currency calculations enforced in exact integer paise (INR)</span>
+        </div>
+      </footer>
+    </div>
+  );
+}

@@ -1,0 +1,44 @@
+FICTIONAL EXERCISE ONLY | Chapter 61 and G01 govern this template.
+EVENT CARD   /   One paper copy per authorized duty lead
+Use codes only. Lock this copy after the shift. Keep payment and case details separate.
+Property code ______ Event ID ______ Service date ______ Zone ______ Start ______
+Scope and signed fee reference ______ Cutoff ______ Authorized lead ______ Backup ______
+Supplier lead ______ Payer ______ Safety contact ______ Independent complaints channel ______
+Before confirming any work, check the signed chapter 06 register, timing, worker agreement,
+journey, contingency budget, last safe departure, payment deadlines and site authorization.
+If evidence is missing stop new orders. Do not promise a replacement without supplier consent.
+
+Seat | Original code | Confirmation time | Qualified arrival | At start? | Substitute code/time
+01   |               |                   |                   |           |
+02   |               |                   |                   |           |
+03   |               |                   |                   |           |
+04   |               |                   |                   |           |
+05   |               |                   |                   |           |
+06   |               |                   |                   |           |
+07   |               |                   |                   |           |
+08   |               |                   |                   |           |
+09   |               |                   |                   |           |
+10   |               |                   |                   |           |
+
+Snapshot time ______ Requested ___ Accepted ___ On time ___ Still missing ___ Witness ______
+Each gap: seat ___ person responsible ___ action time ___ update due ___ outcome ___
+Use another numbered sheet for additional actions. Preserve release and new consent records.
+During outages record observations and safety actions only. Never commit a new booking here.
+
+Close: record minutes for every person separately. Include unused standby and early departures.
+Check receipt delivery, unresolved case owner and due time, hotel acknowledgement and corrections.
+Report ID ______ Secure filing reference ______ Handoff to ______ At ______
+This operating aid does not replace consent, worker receipts, the supplier roster or financial records.
+
+Edition 9  /  Preflight and close
+Shared supplier or transport failure drill ref ______ Latest safe dispatch ______
+Funded worker and supplier comparisons ref ______ Non-retaliation contact ______
+Qualified and present at start witness ______ Early exits ______ Gap minutes ______
+Restricted actual costs and time review ref ______ Top-up funding ref ______
+Original claims reconciled by ______ Independent review due ______
+
+Product ______ Policy version ______ Known information at decision ref ______
+Count due/actual ______ Escalation due/actual or evidenced no gap ______
+Close due/actual ______ Witness ______ Accuracy review ______ Credit ref ______
+Restricted funding check ref ______ Change or remedy costs reopened at ______
+Optional study assignment ref ______ Current process comparison ref ______

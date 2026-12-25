@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>AtithiOps | Decision desk</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f3ec;margin:auto;color:#112f36;font:16px/1.55 system-ui}main{max-width:1050px;margin:auto;padding:22px}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}header{font-weight:750;padding-bottom:20px}small,header span{font-size:12px;letter-spacing:1.4px;text-transform:uppercase;font-weight:700}header span{background:#ffe0be;color:#77360c;padding:7px 12px;border-radius:30px}article{background:#10383b;color:white;padding:clamp(20px,4vw,46px);border-radius:18px}h1{font:normal clamp(31px,5vw,55px)/1.08 Georgia;margin:14px 0}article p{color:#cce3d9;max-width:740px}section{border-radius:15px;background:white;padding:24px;margin:18px 0}h2{font-size:21px;margin:0 0 8px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:14px}b{display:block;font-size:26px;font-variant-numeric:tabular-nums}button,a,select{font:inherit;color:#085959;font-weight:650}button,select{padding:10px 14px;border-radius:8px;border:1px solid #bdd2c9;background:white;cursor:pointer}button:hover,button.on{background:#086960;color:white}button:disabled{opacity:.5;cursor:default}nav{justify-content:flex-start;margin-top:18px;gap:6px}input{width:100%;accent-color:#0c7166}output{font-weight:bold}#result,#stage{padding:18px;background:#edf6f1;border-radius:12px;margin-top:16px}a{display:block;margin:9px 0}p{margin:10px 0}footer{font-size:14px}select{max-width:100%}
+</style>
+<main><a href="START-HERE.html">← Back to the field guide</a><header>AtithiOps &nbsp; / &nbsp; 12.2.1 <span>Live use on hold</span></header>
+<article><small>Engineering decision &nbsp; • &nbsp; 01</small><h1>Build the reporting workflow first.</h1><p>Rehearse one property, one operator and one agency using fictional records. Keep the shared limit at 12 bookings. Every cancellation uses a slot. Real billing, dispatch and payroll stay closed.</p></article>
+<section><h2>Where profit disappears</h2><p>Monthly reference fleet of 64 active teams, 11 accepted reports each. Move the sliders to test assumptions. Each simulated successful recovery is ₹2,000, of which the platform earns ₹1,100. Neither recovery nor optional sales are committed income.</p>
+<div class="grid"><label>Successful teams · <output id="qv"></output><input id="q" type="range" min="0" max="32" value="0"></label><label>Extra monthly cost · <output id="ev"></output><input id="extra" type="range" min="0" max="12000" step="100" value="0"></label></div>
+<div id="result" class="grid" aria-live="polite"></div><p id="message"></p>
+<button onclick="preset(0,0)">No recovery</button> <button onclick="preset(0,2000)">₹2,000 overrun</button> <button onclick="preset(24,0)">24 recoveries</button>
+<p>Reference cost ₹27,210.24 plus collection costs of 3.68% of earned fees. The model charges 25.17% on positive profit. See the commercial audit for assumptions. This fleet differs from the single-property rehearsal.</p></section>
+<section><div class="row"><h2>Practice one booking at a time</h2><button onclick="reset()">Reset rehearsal</button></div>Confirm isolation (G01) first. Log observations separately. Only early cancellation is shown. Fictional roles share this tab. Refresh clears the session. No uploads or transfers.
+<nav id="tabs"></nav><div id="stage" aria-live="polite"></div><p id="counts"></p></section>
+<section><h2>Review materials</h2><div class="grid"><div><a href="58-Decision.md">Release decision &amp; next build</a><a href="60-Commercial.md">Economics and pricing</a><a href="61-Operations.md">Worker and buyer safeguards</a></div><div><a href="59-Architecture.md">Engineering audit</a><a href="operations/gates.csv">Evidence register</a><a href="62-Verification.md">Reproduce the tests</a></div></div></section>
+<footer>Offline edition · No server, sign-in or persistent records. The archived V12.2 dashboard is superseded.</footer></main>
+<script>
+const $=id=>document.getElementById(id),money=n=>'₹'+(n/100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})
+function preset(n,e){$('q').value=n;$('extra').value=e;calc()}
+function calc(){
+const n=+$('q').value,e=+$('extra').value,R=3020800+110000*n,P=Math.floor(R*9632/10000)-2721024-e*100,N=P-Math.ceil(Math.max(0,P)*2517/10000)
+$('qv').value=n;$('ev').value=money(e*100)
+$('result').innerHTML=['Earned fees','After modeled tax','Margin'].map((v,i)=>'<div>'+v+'<b>'+[money(R),money(N),(100*N/R).toFixed(2)+'%'][i]+'</b></div>').join('')
+$('message').textContent=(N<0?'Loss. ':N*100<R*30?'Below the 30% target. ':'Meets 30% in this scenario. ')+'Use zero recoveries when committing expenditure.'
+}
+$('q').oninput=$('extra').oninput=calc;calc()
+const roles=['Hotel','Operator','Worker','Admin','Finance']
+let rows=[],tab=0
+function reset(){rows=[];tab=0;render()}
+function step(i,from,to){if(rows[i]===from){rows[i]=to;render()}}
+function add(){if(rows.length<12)rows.push('Requested');render()}
+function render(){
+$('tabs').innerHTML=roles.map((s,i)=>'<button class="'+(tab===i?'on':'')+'" onclick="tab='+i+';render()">'+s+'</button>').join('')
+const actions=[{Requested:['Cancel','Cancelled'],Reported:['Accept report','Accepted']},{Witnessed:['Submit report','Reported']},{Assigned:['Acknowledge shift','Acknowledged']},{Requested:['Record agency assignment','Assigned'],Acknowledged:['Witness completed attendance','Witnessed']},{}][tab]
+let content=['Create an order. Return here to accept the completed report.','Submit one witnessed report per booking.','Future preview only. This step represents agency-assisted confirmation. No personal device required. Worker fee ₹0.','Record external agency evidence. Attendance here is a fictional summary.','No payable invoices. Prepayments remain unearned. Tier 2 claims stay on hold.'][tab]
+if(!tab)content+=' <button id="add" onclick="add()" '+(rows.length===12?'disabled':'')+'>Add booking</button>'
+$('stage').innerHTML=content+rows.map((s,i)=>{let a=actions[s];return '<p class="row">B'+(i+1)+' · '+s+(a?'<button onclick="step('+i+',&quot;'+s+'&quot;,&quot;'+a[1]+'&quot;)">'+a[0]+'</button>':'')+'</p>'}).join('')
+let u=rows.filter(x=>x==='Accepted').length
+$('counts').textContent=rows.length+'/12 slots consumed · '+u+' accepted · Tier 1 illustration '+money(Math.min(23000+2200*u,Math.max(0,4500*u-1100)))+' · Tier 2 ₹0'
+}render()
+</script></html>

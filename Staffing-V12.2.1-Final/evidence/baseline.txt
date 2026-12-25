@@ -1,0 +1,83 @@
+audit6 NR 2300 worst uniform / aggregate INR -2544.0 -4200.0
+Price INR 2500 worst uniform / aggregate INR -9160.0 -9160.0
+Price INR 2800 worst uniform / aggregate INR -12000.0 -12000.0
+V6 synthetic checks passed. Field evidence remains unverified.
+check Synthetic regression checks passed. No live tests executed.
+B host numeric screen only: BLOCKED, missing or failed readings
+C host numeric screen only: BLOCKED, missing or failed readings
+equilibrium10 Locked fee cases 1512
+Verified fee bounds, maximin price, failure boundaries, acquisition scale, replay totals and capital peak. (4473, 4697, 4587, 140711, 11211, 3716, 1211)
+final8 Final tests passed. Conditional worst result INR 1183.0
+Second exit INR -3705.1
+No observed commitments or actual prices inferred.
+model it 0.1354
+28 28 lower limit 0.8985
+29 29 lower limit 0.9019
+0 reserves 59.87% with outage 55.08%
+1 reserves 89.81% with outage 82.63%
+2 reserves 98.04% with outage 90.20%
+3 reserves 99.69% with outage 91.71%
+Synthetic boundary checks passed
+platform7 Synthetic V7 cost, outage, queue, pricing and no-erosion tests passed.
+Cost evidence: HOLD, missing verification
+portfolio9 627 partitions. Best book (2, 2, 2, 2, 2, 2, 2, 2, 2, 2) manual, assisted, change (paise) (129500, 136168, 6668)
+Independent synthetic checks passed. Input assumptions remain unverified.
+quote12 140 exhaustive independent price grids and 525 scenario rows verified.
+HOLD • no signed buyer or costs
+release11 HOLD pending signed scenarios
+reserve10 Peak repeated for 12 months, zero surplus. Leads, fixed, monthly ES, reserve, failures / 1500, annual p99: (61, 135992, 126321.97, 475972, 1493, 778757.83)
+review Trial design 95 (179, 11, 0.04857534487269877, 0.812940653347176)
+Trial design 98 (61, 2, 0.049118281530994456, 0.8768708939743313)
+Stress result -4220
+Stress result -3622
+Stress result -12750
+Stress result 250
+V5 synthetic cases passed
+robust11 V11 boundaries verified (4214, 4318, 4267, 17561, 3070, 1563, 238561, 563) 7344 cases, failures retained 238
+verify_final_model , abs=Rs -482.32 <= 0): HOLD_MANUAL (failed: ['positive_absolute_profit'])
+  u=11, H=2 (abs=Rs 2382.98, vs M=+Rs 172.98, vs L=+Rs 13.00): MONTHLY_PASS
+V12 FINAL: shared-cap, persistence, actual reconciliation and 9552 economic cases passed.
+test121 
+test_race (__main__.Check.test_race) ... ok
+test_reject (__main__.Check.test_reject) ... ok
+test_reserve (__main__.Check.test_reserve) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.031s
+
+OK
+econ121 2,689.92 cost | -8,141.75 residual | -53.90%
+Retained teams 48 22,656.00 billed | 24,949.92 cost | -3,127.67 residual | -13.81%
+Retained teams 64 30,208.00 billed | 27,210.24 cost | 1,411.36 residual | 4.67%
+PASS. Synthetic arithmetic only.
+settle121 Advance, refund, adjustment, duplicate and full reversal arithmetic passed. No money moved.
+check_release121 All 58 chapters, local references and 10 new drill entries verified.
+portfolio121: 2,208 matching scenario rows
+Offline regression run complete. HOLD on real enrollment, funds and deployment.
+Matched 63 V12.2 manifest entries
+✔ [T-COM-01] Commercial: Tier 1 fee equals ₹0 when u = 0 accepted reports (3.046916ms)
+✔ [T-COM-02] Commercial: Tier 1 linear ramp binds for 1 <= u <= 10 and switches to hybrid at u = 11 (0.176398ms)
+✔ [T-COM-03] Commercial: Tier 1 fee is monotonically non-decreasing across u = 0..500 (0.352985ms)
+✔ [T-COM-04] Commercial: Tier 2 splits exact 55/45 integer paise with odd-paisa remainder favoring operator (0.195236ms)
+✔ [T-COM-05] Commercial: Tier 2 returns strictly ₹0 for all 9 disqualifiers & unverified or negative recovery (0.209568ms)
+✔ [T-COM-06] Commercial: Projected Tier 2 earnings cannot rescue an ineligible operator (0.142096ms)
+✔ [T-COM-07] Commercial: Indian GST (18%), Sec 52 TCS (0.5%), and Sec 194-O TDS (0.1%) match statutory rates (0.127433ms)
+✔ [T-COM-08] Commercial: Zero-recovery margin optimizer reaches ≥30% only with minimal supplementary bundle (0.351332ms)
+✔ [T-COM-09] Commercial: Dynamic shutdown reserve aggregates runway, refunds, disputes, and worker wages (0.200604ms)
+✔ [T-LED-01] Ledger: Seeded double-entry ledger balances exactly (Δ = 0 paise) (0.52769ms)
+✔ [T-LED-02] Ledger: Unbalanced journal entry is rejected atomically (0.155896ms)
+✔ [T-LED-03] Ledger: Duplicate idempotency key never double-posts to financial ledger (0.130848ms)
+✔ [T-LED-04] Ledger: Append-only reversal preserves original entry and restores exact net balance (0.242618ms)
+✔ [T-PAY-01] Payments: Deterministic cancellation refund matches disclosed notice windows (0.120553ms)
+✔ [T-PAY-02] Payments: Razorpay Route blocks live activation below ₹40 Lakh annual GSTR-3B turnover (0.0927ms)
+✔ [T-PAY-03] Payments: Mock payment webhook blocks duplicate event IDs (0.11205ms)
+✔ [T-ATT-01] Attendance: Attendance state machine blocks illegal jumps, duplicates, and inverted timestamps (0.134704ms)
+✔ [T-SEC-01] Security: RBAC enforces least privilege and strict tenant isolation (0.079511ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 201.344432

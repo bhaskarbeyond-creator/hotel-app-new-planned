@@ -1,0 +1,1 @@
+scenario,incident_id,dependency_group,period,liability_id,payer,category,amount_paise,due_at,settled_at,previous_cost_ref,reserve_draw_paise,replenishment_paise,coverage_ref,insurance_received_at,remaining_free_cash_paise,evidence_ref,reviewer

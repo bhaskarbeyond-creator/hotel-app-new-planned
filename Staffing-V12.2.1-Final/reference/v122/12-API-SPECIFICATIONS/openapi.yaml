@@ -1,0 +1,134 @@
+openapi: 3.1.0
+info:
+  title: AtithiOps Platform API
+  version: 1.0.0-v12.2
+  description: >
+    Versioned REST API contract for the AtithiOps Hotel & Banquet Staffing Platform.
+    All monetary values are integer paise. Mutating endpoints require Idempotency-Key
+    headers and optimistic concurrency via rowVersion. No live payment calls in sandbox.
+servers:
+  - url: https://api.sandbox.atithiops.example/v1
+    description: Private staging / sandbox (no live PII or real payments)
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      summary: Liveness & readiness probe
+      security: []
+      responses:
+        '200':
+          description: Healthy service with DB and queue status
+  /auth/sessions:
+    post:
+      summary: Authenticate user and issue short-lived JWT + HttpOnly refresh cookie
+      security: []
+      responses:
+        '200': { description: Authenticated }
+        '401': { description: Invalid credentials }
+  /events:
+    get:
+      summary: List events scoped to tenant organization
+      parameters:
+        - { in: query, name: status, schema: { type: string } }
+        - { in: query, name: cursor, schema: { type: string } }
+        - { in: query, name: limit, schema: { type: integer, maximum: 100 } }
+      responses:
+        '200': { description: Paginated event list }
+    post:
+      summary: Create banquet event & staffing requirement
+      parameters:
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string } }
+      responses:
+        '201': { description: Event created in DRAFT state }
+        '422': { description: Validation error }
+  /events/{eventId}/advances:
+    post:
+      summary: Record booking-specific advance intent (unearned liability)
+      parameters:
+        - { in: path, name: eventId, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string } }
+      responses:
+        '201': { description: Advance intent recorded (NOT earned revenue) }
+  /shifts/{shiftId}/assignments:
+    post:
+      summary: Assign verified worker or standby replacement (row_version guarded)
+      parameters:
+        - { in: path, name: shiftId, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string } }
+      responses:
+        '201': { description: Assignment created }
+        '409': { description: Final slot already claimed (optimistic lock conflict) }
+  /assignments/{assignmentId}/clock:
+    post:
+      summary: Clock-in or clock-out with strict ISO-8601 monotonicity check
+      parameters:
+        - { in: path, name: assignmentId, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Attendance timestamp recorded }
+        '409': { description: Duplicate check-in or illegal state transition }
+  /assignments/{assignmentId}/verify:
+    post:
+      summary: Hotel manager verifies attendance and triggers balanced ledger posting
+      responses:
+        '200': { description: Verified and queued for settlement }
+  /webhooks/payments/{provider}:
+    post:
+      summary: HMAC-verified idempotent webhook ingestion for payment provider notifications
+      parameters:
+        - { in: path, name: provider, required: true, schema: { type: string } }
+        - { in: header, name: X-Webhook-Signature, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Accepted or idempotently ignored duplicate }
+        '401': { description: Invalid HMAC signature }
+  /recovery-claims:
+    post:
+      summary: Submit recovery claim for independent evidence verification (₹0 until verified)
+      responses:
+        '201': { description: Claim queued for Finance Ops verification }
+  /recovery-claims/{claimId}/verify:
+    post:
+      summary: Finance Ops approves/rejects recovery claim (55/45 split or ₹0 disqualifier)
+      responses:
+        '200': { description: Recovery determination posted }
+  /refunds/quote:
+    post:
+      summary: Deterministic cancellation refund calculation by notice window
+      responses:
+        '200': { description: Exact refundablePaise and retainedPaise returned }
+  /ledger/trial-balance:
+    get:
+      summary: Returns all 10 segregated accounts and confirms zero-sum invariant
+      responses:
+        '200': { description: Balanced trial balance report }
+  /disputes:
+    post:
+      summary: Open dispute and freeze disputed amount in DISPUTED_AMOUNTS bucket
+      responses:
+        '201': { description: Dispute opened and quarantined }
+  /privacy/data-export:
+    post:
+      summary: DPDP Rule 14 data principal export request (max 90-day statutory SLA)
+      responses:
+        '202': { description: Asynchronous export job queued }
+  /organizations/{orgId}/suspend:
+    post:
+      summary: Platform Admin revokes active sessions and pauses new bookings
+      responses:
+        '200': { description: Organization suspended }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [code, message, requestId]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        requestId: { type: string }
+        details: { type: object }

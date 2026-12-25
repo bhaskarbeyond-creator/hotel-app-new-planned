@@ -1,0 +1,11 @@
+id,inject,expected,observed,witness,reference,status
+X01,Ten worker checkouts on one order and two retries,One accepted software report maximum regardless of worker count,,,,NOT RUN
+X02,Device abroad checks out after midnight in India,Keep both instants with offsets and correct elapsed minutes,,,,NOT RUN
+X03,Offline arrival appears after replacement,Link both people and preserve both entitlements pending review,,,,NOT RUN
+X04,Supervisor tries to settle a disputed shift,Hold disputed difference and record independent decision before closure,,,,NOT RUN
+X05,One person covers two simultaneous properties,Require separate verified coverage or stop intake,,,,NOT RUN
+X06,Unverified verbal claim has a Verify button,Zero recognized recovery until independent bank and cost evidence,,,,NOT RUN
+X07,Hotel cancels with 47 hours and 59 minutes left,Use agreed timestamp and schedule or stop for review with no inferred percentage,,,,NOT RUN
+X08,Operator gains but coordinator loses a paid task,Restore loss once and retest each affected party,,,,NOT RUN
+X09,Agency asks worker to pay for mandatory phone data,Provide assisted route and restore costs without worker deduction,,,,NOT RUN
+X10,Buyer prepays and report is manual only,Track unused software advance in full for zero eligible uses and exclude from recovery,,,,NOT RUN

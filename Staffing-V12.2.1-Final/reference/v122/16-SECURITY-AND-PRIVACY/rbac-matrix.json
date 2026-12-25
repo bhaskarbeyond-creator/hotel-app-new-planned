@@ -1,0 +1,36 @@
+{
+  "HOTEL_MANAGER": [
+    "event:create",
+    "event:read",
+    "attendance:approve"
+  ],
+  "HOTEL_FINANCE": [
+    "event:read",
+    "ledger:read"
+  ],
+  "OPERATOR_ADMIN": [
+    "event:read",
+    "shift:assign",
+    "attendance:approve"
+  ],
+  "AGENCY_DISPATCHER": [
+    "event:read",
+    "shift:assign"
+  ],
+  "WORKER": [
+    "event:read",
+    "attendance:clock"
+  ],
+  "PLATFORM_ADMIN": [
+    "event:read",
+    "org:suspend",
+    "dispute:resolve"
+  ],
+  "FINANCE_OPS": [
+    "event:read",
+    "ledger:read",
+    "ledger:post",
+    "recovery:verify",
+    "dispute:resolve"
+  ]
+}

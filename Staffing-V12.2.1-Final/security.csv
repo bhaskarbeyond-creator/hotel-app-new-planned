@@ -1,0 +1,1 @@
+scenario_id,invoice_id,order_id,payer_group,intermediary_group,gross_paise,secured_paise,earned_at,expiry_at,refund_exposure_paise,release_terms_ref,available_at,verified_ref,protection_cost_paise,net_cash_ref,reviewer

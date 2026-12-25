@@ -1,0 +1,26 @@
+.......
+----------------------------------------------------------------------
+Ran 7 tests in 0.494s
+
+OK
+Project thresholds and buyer protections PASS. Missing real evidence -> (5737, 'HOLD')
+PASS synthetic operations examples and register structure. Live release HOLD. No witnessed drill executed.
+PASS structural only | 7 operations | 9 RLS targets | SQL tested separately
+Scenario | gross INR | costs before drag | after tax | margin
+Base | 30208.00 | 27210.24 | 1411.36 | 4.672%
+24 recoveries | 56608.00 | 27210.24 | 20439.50 | 36.107%
+Extra INR 2k | 30208.00 | 29210.24 | -113.90 | -0.377%
+48 retained | 22656.00 | 24949.92 | -3127.67 | -13.805%
+One property A+B | 33906.00 | 28498.21 | 3112.95 | 9.181%
+Single team A+B | 4170.00 | 17419.49 | -13402.95 | -321.414%
+No active | 0.00 | 18169.71 | -18169.71 | undefined
+Joint stress | 16752.00 | 36539.52 | -20404.00 | -121.800%
+Target | states | least add-on paise, A count, B count
+30 Base (4076600, 0, 34)
+A only (5497800, 22, 0) B only (4076600, 0, 34)
+30 Joint (12252600, 26, 48)
+A only None B only None
+35 Base (6594500, 0, 55)
+A only (9746100, 39, 0) B only (6594500, 0, 55)
+35 Joint None
+A only None B only None

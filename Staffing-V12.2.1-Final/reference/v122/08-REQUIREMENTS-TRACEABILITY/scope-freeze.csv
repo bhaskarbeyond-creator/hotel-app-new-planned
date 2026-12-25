@@ -1,0 +1,12 @@
+id,stage,feature,classification,acceptanceCriterion
+"SC-01","Stage A — Offline Pilot","12-event verified attendance register & reconciliation","MUST HAVE BEFORE PAID PILOT","All 12 events reconciled with 0 unresolved headcount mismatches."
+"SC-02","Stage A — Offline Pilot","Zero worker-paid software fee lock","MUST HAVE FOR V13","DB CHECK constraint zero_fee_lock = true and automated test T-ATT-01 pass."
+"SC-03","Stage B — Private Production","Auth, RBAC, sessions & PostgreSQL RLS tenant isolation","MUST HAVE FOR V13","Cross-tenant read/write returns 0 rows / 403 in automated integration tests."
+"SC-04","Stage B — Private Production","Hotel & Operator/Agency portals (events, shifts, attendance)","MUST HAVE FOR V13","End-to-end shift flow from event creation to verified attendance succeeds with row_version guard."
+"SC-05","Stage B — Private Production","Double-entry ledger & integer-paise commercial calculator","MUST HAVE BEFORE PAID PILOT","Trial balance Δ === 0 paise across all simulated advance, recognition, refund & reversal flows."
+"SC-06","Stage B — Private Production","Automated GST invoicing & Tally export (Add-on B)","OPTIONAL AFTER VALIDATION","Export validates cleanly in Tally/Zoho sandbox with SAC 9985 & 18% GST."
+"SC-07","Stage B — Private Production","Direct B2B NEFT/UPI invoicing + mock webhook sandbox","MUST HAVE BEFORE STAGE B PRODUCTION","Duplicate webhook IDs idempotently ignored; zero unauthorized wallet custody."
+"SC-08","Stage B — Private Production","DPDP Rule 3 privacy notice & Rule 14 export workflow","MUST HAVE BEFORE STAGE B PRODUCTION","Consent timestamp recorded; export job completes in < 90 days (target < 24h)."
+"SC-09","Stage C — Marketplace","Multi-hotel bidding, dynamic pricing & worker job marketplace","FUTURE MARKETPLACE","Deferred until ≥ 15 paying properties validate Stage B unit economics."
+"SC-10","Stage C — Marketplace","Native iOS/Android mobile apps & Kubernetes cluster","OUT OF SCOPE","Responsive PWA + Docker container on Cloud Run handles Stage B–early C load."
+"SC-11","Stage C — Marketplace","Platform-operated wallet / stored-value escrow account","OUT OF SCOPE","Prohibited without RBI PPI / Payment Aggregator license."

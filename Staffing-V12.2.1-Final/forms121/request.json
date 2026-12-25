@@ -1,0 +1,94 @@
+{
+  "operator": "OP-001",
+  "stage": "PLAN",
+  "previous": 0,
+  "reason": "",
+  "events": [
+    {
+      "id": "EV01",
+      "outcome": "ACCEPT",
+      "local": true
+    },
+    {
+      "id": "EV02",
+      "outcome": "ACCEPT",
+      "local": true
+    },
+    {
+      "id": "EV03",
+      "outcome": "ACCEPT",
+      "local": true
+    },
+    {
+      "id": "EV04",
+      "outcome": "ACCEPT",
+      "local": true
+    },
+    {
+      "id": "EV05",
+      "outcome": "ACCEPT",
+      "local": true
+    },
+    {
+      "id": "EV06",
+      "outcome": "ACCEPT",
+      "local": true
+    },
+    {
+      "id": "EV07",
+      "outcome": "ACCEPT",
+      "local": true
+    },
+    {
+      "id": "EV08",
+      "outcome": "ACCEPT",
+      "local": true
+    },
+    {
+      "id": "EV09",
+      "outcome": "ACCEPT",
+      "local": true
+    },
+    {
+      "id": "EV10",
+      "outcome": "ACCEPT",
+      "local": true
+    },
+    {
+      "id": "EV11",
+      "outcome": "ACCEPT",
+      "local": true
+    },
+    {
+      "id": "EV12",
+      "outcome": "MANUAL",
+      "local": false
+    }
+  ],
+  "h": 2,
+  "saving": 21500,
+  "local_extra": 0,
+  "operator_extra": 0,
+  "manual_extra": 0,
+  "exposure": {
+    "signed": 80,
+    "active": 64,
+    "fixed": 1150000,
+    "team": 7500,
+    "attempt": 400,
+    "module": 1500,
+    "adopters": 32,
+    "deliveries": 14,
+    "accepted": 11,
+    "retries": 0,
+    "claims": 2,
+    "additional": 0
+  },
+  "exit_cash": 0,
+  "acquisition_cash": 0,
+  "operating_cash": 0,
+  "operating_need": 0,
+  "unpaid": true,
+  "signed_terms": false,
+  "state": "REHEARSAL"
+}

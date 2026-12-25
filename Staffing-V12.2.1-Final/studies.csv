@@ -1,0 +1,1 @@
+claim_id,attempt,product,endpoint,population,dependence_ref,sampling_ref,alpha,alternative,power_target,sample_size,max_failures,locked_at,deadline,budget_ref,observed_events,failures,stop_reason,decision,evidence_ref

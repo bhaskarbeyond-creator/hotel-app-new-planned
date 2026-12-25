@@ -1,0 +1,1 @@
+event_id,offer_id,product,count_due,count_at,count_accurate,gap_observed,gap_evidence,escalation_due,escalation_at,close_due,close_at,close_accurate,witness_ref,check_ref,credit_due_paise,credit_paid_at,report_pass,staffing_outcome

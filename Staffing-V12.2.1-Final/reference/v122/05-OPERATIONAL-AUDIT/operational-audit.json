@@ -1,0 +1,23 @@
+{
+  "id": "AUD-3",
+  "title": "Auditor 3 — Product, Operations & Enterprise Risk Expert",
+  "focus": "Indian hospitality workflows, worker protection, payment compliance, DPDP Rules 2025 deadlines, and operational failure modes.",
+  "verdict": "CONDITIONAL GO",
+  "scopeScore": "Ops Design Complete · Legal Open",
+  "brutalDrawbacks": [
+    "Assuming a zero-revenue startup can activate Razorpay Route on day one fails RBI PA onboarding — Route requires > ₹40 Lakh annual domestic turnover via GSTR-3B (or > ₹5L export FIRCs).",
+    "Paid reliability/backup guarantees (Service I) silently transfer real-world banquet no-show liability onto a thin-margin software balance sheet.",
+    "DPDP Rules 2025 (notified Nov 13, 2025) put Consent Manager rules live on Nov 13, 2026 and full Data Fiduciary obligations (up to ₹250 Cr penalty) live on May 13, 2027 — only ~5 months away!",
+    "Banquet workers operate in low-connectivity basement kitchens/halls — mobile clock-in MUST tolerate offline queueing, clear Hindi/Marathi/English copy, and strict ₹0 software charges."
+  ],
+  "iter1DefectsFixed": [
+    "Rejected Service I (backup liability) and Service E (24/7 SLA labour) for Stage B; kept Stage A/B strictly on Direct B2B bank settlements with zero unauthorized wallet/escrow custody.",
+    "Hard-coded zero_fee_lock = true in both PostgreSQL CHECK constraint and TypeScript worker domain module.",
+    "Mapped concrete DPDP milestones (Nov 2025 / Nov 2026 / May 2027), Rule 3 notice, Rule 6 security logs, Rule 7 breach workflow, and Rule 14 90-day export SLA.",
+    "Built realistic 5-portal interactive prototype using fictional Indian entities with deterministic validation, inline errors, and explicit Simulated Prototype labels."
+  ],
+  "openExternalConditions": [
+    "Formal Indian legal counsel sign-off on contract staffing vs E-Commerce Operator classification, DPDP privacy notice, and cancellation refund terms.",
+    "Executed Stage A 12-event offline pilot evidence (actual hotel check-in logs, no-show rates, and dispute frequency)."
+  ]
+}

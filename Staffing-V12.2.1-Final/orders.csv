@@ -1,0 +1,1 @@
+﻿parent_commitment_id,event_id,invoice_id,order_id,buyer_code,authorized_at,trial_commitment,precommitted_minimum,fresh_full_price,fee_due_paise,due_at,collected_paise,collected_at,credit_paise,repeat_evidence,cohort_id,pricing_unit,agreed_rate_paise,minimum_volume,earliest_exit

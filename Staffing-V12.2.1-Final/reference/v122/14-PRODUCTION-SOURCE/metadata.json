@@ -1,0 +1,6 @@
+{
+  "name": "AtithiOps — V12.2 Engineering-Ready Platform",
+  "description": "Engineering-readiness package, three-auditor verification console, commercial margin optimizer, double-entry financial engine, architecture blueprint, and five-portal interactive prototype for an intelligent Indian hotel and banquet staffing platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

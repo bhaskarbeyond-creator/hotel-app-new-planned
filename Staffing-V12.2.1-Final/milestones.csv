@@ -1,0 +1,11 @@
+﻿stage,milestone,effort_or_scope,deliverable,price_cap_INR,acceptance_evidence,status,owner
+B,B1 access,"Protected login, named site staff, least privilege, verified reviewer register, audit and secure backup","Revoke an account, deny access, restore synthetic records and show logs",,,UNQUOTED,
+B,B2 board,"Create event, numbered seats, supplier clearance reference, supplier nominations, consent evidence and release history. No matching. One active assignment per seat.",Change a nominee without deleting prior confirmation. Reject duplicate concurrent edits by version. Show exact start-time snapshot.,,,UNQUOTED,
+B,B3 attendance,"Witnessed time entry, correction cases, separate standby and work receipts, safe private printing and signed paper fallback","Close an event with a late replacement, disputed finish and unused reserve. Show exact payable claims separately.",,,UNQUOTED,
+B,B4 reporting,"Payer reconciliation references and allocations, cost and service exports, deletion, recovery rehearsal and owner training","Reconcile two shifts and standby, reverse one line, restrict export, restore evidence and recalculate actual savings",,,UNQUOTED,
+C,M0 discovery,2–4,"Map actual event, host capability sheet, paper prototype, costed risks. Founder can stop here.",,,UNQUOTED,
+C,M1 foundation,5–8,"Two organizations, roles, revocation, app shell, languages, seed data and deployment. Pass T01–03.",,,UNQUOTED,
+C,M2 staffing,8–12,"Terms, employer board, nomination, worker acceptance, cancellation and backup. Pass T04–09.",,,UNQUOTED,
+C,M3 attendance,6–10,"Witness exceptions, receipts, adjustment, payer evidence and independent reconciliation. Pass T10–14.",,,UNQUOTED,
+C,M4 operations,5–8,"Cases, exports, accessibility, notifications, alerts, recovery and field rehearsal. Pass T15–20.",,,UNQUOTED,
+C,M5 release,4–6,"Host trials, independent security check, training, founder walkthrough and rollback. All tests T01–T38 and gates repeated.",,,UNQUOTED,

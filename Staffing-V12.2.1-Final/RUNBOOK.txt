@@ -1,0 +1,8 @@
+STAFFING V12.2.1 FINAL | FICTIONAL REHEARSAL
+1. Open START-HERE.html and read chapters 58 and 61.
+2. Run python -B check.py from a clean extraction.
+3. Check G01 in operations/gates.csv. Use only fictional codes.
+4. Practice.html demonstrates the screens. It saves nothing.
+5. Use chapter 55 for the one shared register. Cancellations consume capacity.
+6. Record witnessed outcomes separately using chapter 61. Never replace missing proof.
+7. Read chapter 63 for the build queue. No script can authorize a real order.

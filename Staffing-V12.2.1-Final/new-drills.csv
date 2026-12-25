@@ -1,0 +1,11 @@
+id,scenario,outcome,observed_by,evidence,reviewer,status
+D01,Retry the same payment after a timeout. Expected — One order and charge. Investigate uncertain status before retrying.,,,,,NOT RUN
+D02,Receive a refund update before payment confirmation. Expected — Reconcile against the provider reference. Never restore a reversed balance because an older message arrives.,,,,,NOT RUN
+D03,"Advance ₹494, earn ₹472, then close the service. Expected — Recognize ₹472, track the ₹22 refund to completion and post zero recovery on the advance.",,,,,NOT RUN
+D04,Core system misses one report while local completes all 12. Expected — Hold the Chapter 45 switch. Keep the witnessed manual result and settle claims.,,,,,NOT RUN
+D05,"Put the only verifier offline during simultaneous gaps. Expected — Use a named independent alternate, capture actual times and freeze further intake if coverage fails.",,,,,NOT RUN
+D06,"A worker without a phone disputes a missing checkout. Expected — Record witnessed correction, preserve history, pay undisputed compensation and provide appeal access.",,,,,NOT RUN
+D07,"A recovery is later reversed. Expected — Link the adjustment to the original claim, reverse its fee and recompute both parties' gains.",,,,,NOT RUN
+D08,"A vendor raises its minimum and notice period after approval. Expected — Expire the affected commercial approval, revise cash exposure and obtain new sign-off.",,,,,NOT RUN
+D09,"A common outage creates one new platform claim per team. Expected — Use the actual affected count, no double payment and no assumed final-month collections. Hold new commitments if short.",,,,,NOT RUN
+D10,"The coordinator loses an invoice while gross buyer savings rise. Expected — Fund any shortfall, record lost income once and rerun the operator screen.",,,,,NOT RUN

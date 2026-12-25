@@ -1,0 +1,6 @@
+approach,durationWeeks,initialBuildINR,monthlyInfraINR,securityAuditINR,contingencyPct,year1TotalINR,bestFor
+"1 Senior Full-Stack Developer","16–20 wks","₹7.5L – ₹11.0L","₹8k – ₹16k/mo","₹1.2L – ₹2.0L","20%","₹11.6L – ₹17.8L","Lowest burn rate; best balance for single-property Stage B launch."
+"2 Developers (Backend + Frontend)","9–12 wks","₹9.5L – ₹15.0L","₹10k – ₹20k/mo","₹1.2L – ₹2.0L","20%","₹14.3L – ₹23.2L","Fastest safe path to Stage B UAT with parallel QA & RBAC focus."
+"Small Agency / Boutique Team (4–5 ppl)","8–10 wks","₹18.0L – ₹32.0L","₹15k – ₹30k/mo","₹1.5L – ₹2.5L","15%","₹24.5L – ₹43.8L","Only if funded and founder lacks technical oversight capacity."
+"AI-Assisted Solo Engineer","8–11 wks","₹4.5L – ₹7.5L","₹8k – ₹15k/mo + ₹12k AI tools","₹1.5L – ₹2.5L (mandatory)","25%","₹9.0L – ₹14.8L","Highest capital efficiency — requires mandatory human code review + VAPT."
+"Founder-Led + Fractional Architect","14–22 wks","₹2.5L – ₹5.0L (cash only)","₹6k – ₹12k/mo","₹1.2L – ₹2.0L","25%","₹5.5L – ₹10.4L (+ founder time)","Bootstrapped Stage A/B validation before committing fixed payroll."

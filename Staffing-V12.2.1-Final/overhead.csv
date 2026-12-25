@@ -1,0 +1,16 @@
+item,owner,monthly_paise,base_allowance_paise,uncovered_paise,evidence,expiry,status
+Infrastructure+egress,,,,,,,UNKNOWN
+Backups+restore,,,,,,,UNKNOWN
+Monitoring+security,,,,,,,UNKNOWN
+Maintenance+upgrades,,,,,,,UNKNOWN
+Support+oncall,,,,,,,UNKNOWN
+Founder+engineering_time,,,,,,,UNKNOWN
+Insurance+compliance,,,,,,,UNKNOWN
+Verification+disputes,,,,,,,UNKNOWN
+Refunds+chargebacks,,,,,,,UNKNOWN
+Billing+settlement,,,,,,,UNKNOWN
+Sales+onboarding,,,,,,,UNKNOWN
+Financing+runway,,,,,,,UNKNOWN
+SMS+retries,,,,,,,UNKNOWN
+Incident_response,,,,,,,UNKNOWN
+Legal+closure,,,,,,,UNKNOWN

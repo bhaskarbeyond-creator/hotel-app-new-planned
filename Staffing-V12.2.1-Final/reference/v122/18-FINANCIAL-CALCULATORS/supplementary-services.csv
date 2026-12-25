@@ -1,0 +1,11 @@
+code,name,selectedInMinimalBundle,monthlyPriceINR,directCostINR,supportCostINR,infraCostINR,cacAmortINR,refundReservePct,defaultAdoptionPct,cannibalizationRisk,doubleChargeRisk,rationale
+"A","Admin Automation Subscription","true","2499","250","300","120","200","2","60","Low","Low","Selected: delivers recurring value even when 100% of invoices are paid on time and zero recovery occurs."
+"B","Automated GST Invoicing & Tally Export","true","1199","90","120","60","80","1.5","50","Low","Medium","Selected: must clearly exclude items already covered by Tier 1 reports to prevent double-charging perception."
+"C","Attendance Reconciliation Core","false","0","0","0","0","0","0","0","High","High","Rejected as add-on: double-charging for core Tier 1 attendance destroys trust."
+"D","Compliance Documentation Vault (PF/ESI/DPDP)","false","999","150","220","80","100","2","35","Low","Low","Deferred until Stage B validation — avoids legal advice liability before counsel review."
+"E","Premium SLA Support","false","3000","1400","900","40","200","3","15","Low","Low","Rejected for Stage B: fixed on-call labour destroys early unit margin before scale."
+"F","Preferred Supplier Management","false","2500","300","350","120","350","2","0","Low","Low","Deferred to Stage C: irrelevant in single-supplier Stage A/B pilot."
+"G","Enterprise Reporting & Group MIS","false","4500","350","450","200","600","2","0","Low","Low","Deferred to Stage C multi-property expansion."
+"H","Multi-Property Administration","false","3500","250","350","180","400","2","0","Medium","Low","Deferred to Stage C: zero buyers in single-property Stage B."
+"I","Paid Reliability & Backup Coordination","false","4000","2200","800","100","300","8","0","Low","Low","Rejected for Stage B: transfers operational no-show liability to platform balance sheet."
+"J","Fixed-Price Onboarding & Data Setup","true","750","220","80","10","50","1","80","Low","Low","Selected: lowest-risk immediate revenue covering setup labour before recurring subscriptions mature."

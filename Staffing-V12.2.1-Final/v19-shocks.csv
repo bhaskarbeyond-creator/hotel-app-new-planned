@@ -1,0 +1,15 @@
+shock,reference_label
+1,Base Stress
+2,0% Core Pure
+3,Card PG 2.0% MDR
+4,July Monsoon
+5,Peak Muhurat
+6,Full-Gross + TCS
+7,FG + 2% PG + TCS
+8,Normal Quiet
+9,0% Core + Monsoon
+10,FG + 2% + Monsoon
+11,100% IMPS Fallback
+12,10% Displaced Work
+13,Equal Bad Debt (5%=5%)
+14,100% Mature Rebate

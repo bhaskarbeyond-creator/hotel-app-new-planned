@@ -1,0 +1,10 @@
+id,owner,dependency,deliverable,acceptance,status
+E01,Engineering,None,Private repository and CI,Run core and source replay on clean copy and isolate synthetic data,OPEN
+C01,Founder,None,Buyer and alternative evidence,Named payer and dated cost ceiling with independent comparators,UNKNOWN
+E02,Backend,E01,Identity and role scoping,Expired and revoked and wrong property requests denied,OPEN
+E03,Backend,E02,Wire seven PostgreSQL trial operations,Replay original result and reject altered request as well as conflicting writes,OPEN
+E04,Product,E03,Attendance and signed report lifecycle,Offline corrections and duplicate devices yield one billable use,OPEN
+E05,Finance,E04,Mock reconciliation,Disputes block earnings and refunds never overdraw advances,OPEN
+E06,QA,E05,Restore and operational drills,Reconcile restored state and witness every applicable drill,OPEN
+C02,Finance,C01,Validated recurring and downside budget,Zero recoveries and quoted costs with separate exit funds,UNKNOWN
+D01-REAL,Founder,E06 + C02,Formal release decision,Complete applicable evidence gates and separate authorization,HOLD
