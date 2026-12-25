@@ -1,0 +1,706 @@
+import React, { useMemo, useState } from 'react';
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { INR, formatINR } from '../domain/commercial';
+import {
+  computeTrialBalance,
+  createInitialSeedLedger,
+  postJournalEntry,
+  reverseJournalEntry,
+  type JournalEntry,
+} from '../domain/ledger';
+import {
+  calculateDeterministicRefund,
+  checkPaymentProviderEligibility,
+  type ProviderCode,
+} from '../domain/paymentProvider';
+import {
+  V1221_JOINT_STRESS_STATES,
+  v1221CoreFee,
+  v1221FleetModel,
+  v1221MinimumBundles,
+  v1221OperatorCheck,
+  v1221QuoteFloorRupees,
+  v1221ShutdownReserve,
+  v13FindHotelMilestones,
+  v13HotelSaasModel,
+  v14CashFlowValley,
+  v14FindHardenedMilestones,
+  v14HardenedSaasModel,
+} from '../domain/v13Engine';
+import { MetricCell, NoticeCallout, SectionHeader, SubNavTabs } from '../components/ui';
+
+type CommTab = 'v13model' | 'cashflow' | 'solver' | 'ledger' | 'payments';
+
+const COMM_TABS: Array<{ id: CommTab; label: string }> = [
+  { id: 'v13model', label: 'V14.0 vs V12.2.1 Model' },
+  { id: 'cashflow', label: 'Cash-Flow Valley & Monsoon' },
+  { id: 'solver', label: 'V12.2.1 Exact Solver & Quote' },
+  { id: 'ledger', label: 'SHA-256 Ledger (409 Guard)' },
+  { id: 'payments', label: 'Payment Gate & Refund' },
+];
+
+export function CommercialView() {
+  const [tab, setTab] = useState<CommTab>('v13model');
+
+  // V13.0 Hotel-First SaaS simulator state
+  const [properties, setProperties] = useState(25);
+  const [arpuRupees, setArpuRupees] = useState(6999);
+  const [founderDrawRupees, setFounderDrawRupees] = useState(60000);
+  const [hotelCacRupees, setHotelCacRupees] = useState(6000);
+  const [retentionMonths, setRetentionMonths] = useState(18);
+
+  // V12.2.1 stress simulator state
+  const [v1221CacRupees, setV1221CacRupees] = useState(2400);
+  const [v1221FounderDraw, setV1221FounderDraw] = useState(60000);
+
+  // V12.2.1 Exact Solver & Quote state
+  const [quoteCostRupees, setQuoteCostRupees] = useState(3150);
+  const [opDelivered, setOpDelivered] = useState(12);
+  const [opAccepted, setOpAccepted] = useState(11);
+  const [opLocal, setOpLocal] = useState(11);
+  const [opCancel, setOpCancel] = useState(0);
+  const [opExtraRupees, setOpExtraRupees] = useState(0);
+
+  // Ledger state
+  const [ledger, setLedger] = useState<JournalEntry[]>(() => createInitialSeedLedger());
+  const [ledgerMessage, setLedgerMessage] = useState(
+    'Seeded with 4 clean V13.0 entries (zero dead unbalanced seed code). Δ = ₹0.00.'
+  );
+  const [ledgerTone, setLedgerTone] = useState<'green' | 'amber' | 'red'>('green');
+  const [seq, setSeq] = useState(102);
+
+  // Payment Gate state
+  const [annualTurnoverLakhs, setAnnualTurnoverLakhs] = useState(12);
+  const [cancelHours, setCancelHours] = useState(30);
+  const [shiftStarted, setShiftStarted] = useState(false);
+
+  const v13Res = useMemo(
+    () =>
+      v13HotelSaasModel({
+        properties,
+        arpuPaise: INR(arpuRupees),
+        founderEngPaise: INR(founderDrawRupees),
+        cacPerPropRupees: hotelCacRupees,
+        retentionMonths,
+      }),
+    [properties, arpuRupees, founderDrawRupees, hotelCacRupees, retentionMonths]
+  );
+
+  const v13Milestones = useMemo(
+    () =>
+      v13FindHotelMilestones({
+        arpuPaise: INR(arpuRupees),
+        founderEngPaise: INR(founderDrawRupees),
+        cacPerPropRupees: hotelCacRupees,
+        retentionMonths,
+      }),
+    [arpuRupees, founderDrawRupees, hotelCacRupees, retentionMonths]
+  );
+
+  const v13Curve = useMemo(() => {
+    const pts = [];
+    for (let p = 0; p <= 50; p += 5) {
+      const r = v13HotelSaasModel({
+        properties: p,
+        arpuPaise: INR(arpuRupees),
+        founderEngPaise: INR(founderDrawRupees),
+        cacPerPropRupees: hotelCacRupees,
+        retentionMonths,
+      });
+      pts.push({
+        props: p,
+        revenue: Math.round(r.grossRevenuePaise / 100),
+        profit: Math.round(r.afterTaxProfitPaise / 100),
+      });
+    }
+    return pts;
+  }, [arpuRupees, founderDrawRupees, hotelCacRupees, retentionMonths]);
+
+  const v1221Claimed = useMemo(() => v1221FleetModel(), []);
+  const v1221Stressed = useMemo(
+    () =>
+      v1221FleetModel({
+        cacPerSignedRupees: v1221CacRupees,
+        founderSalaryPaise: INR(v1221FounderDraw),
+      }),
+    [v1221CacRupees, v1221FounderDraw]
+  );
+
+  const opCheck = useMemo(
+    () =>
+      v1221OperatorCheck({
+        delivered: opDelivered,
+        accepted: Math.min(opAccepted, opDelivered),
+        local: Math.min(opLocal, opDelivered),
+        cancel: opCancel,
+        extra: Math.round(opExtraRupees * 100),
+      }),
+    [opDelivered, opAccepted, opLocal, opCancel, opExtraRupees]
+  );
+
+  const minBundles = useMemo(
+    () => ({
+      b30: v1221MinimumBundles([{}], 30, 64, 64),
+      b35: v1221MinimumBundles([{}], 35, 64, 64),
+      j30: v1221MinimumBundles(V1221_JOINT_STRESS_STATES, 30, 48, 48),
+      j35: v1221MinimumBundles(V1221_JOINT_STRESS_STATES, 35, 48, 48),
+    }),
+    []
+  );
+
+  const reserveBase = useMemo(() => v1221ShutdownReserve({ claims: 2 }), []);
+  const reserve64 = useMemo(() => v1221ShutdownReserve({ claims: 64 }), []);
+
+  const quote30 = useMemo(() => v1221QuoteFloorRupees(INR(quoteCostRupees), 500, 2517, 3000), [quoteCostRupees]);
+  const quote35 = useMemo(() => v1221QuoteFloorRupees(INR(quoteCostRupees), 500, 2517, 3500), [quoteCostRupees]);
+
+  const trialBalance = useMemo(() => computeTrialBalance(ledger), [ledger]);
+
+  const v14CashFlow = useMemo(
+    () =>
+      v14CashFlowValley({
+        cacPerPropRupees: hotelCacRupees,
+        monthlyFixedCashPaise: INR(founderDrawRupees + 24000), // ₹12k infra + ₹12k CA/VAPT/legal
+      }),
+    [hotelCacRupees, founderDrawRupees]
+  );
+
+  const v14CashChart = useMemo(
+    () =>
+      v14CashFlow.rows.map((r) => ({
+        month: `M${r.month}`,
+        monthly: Math.round(r.monthlyBillingCumCashPaise / 100),
+        annual: Math.round(r.annualPrepayCumCashPaise / 100),
+      })),
+    [v14CashFlow]
+  );
+
+  const v14LoadedRes = useMemo(
+    () =>
+      v14HardenedSaasModel({
+        properties,
+        arpuPaise: INR(arpuRupees),
+        founderEngPaise: INR(founderDrawRupees),
+        cacPerPropRupees: Math.max(6000, hotelCacRupees),
+        retentionMonths,
+      }),
+    [properties, arpuRupees, founderDrawRupees, hotelCacRupees, retentionMonths]
+  );
+
+  const v14Milestones = useMemo(
+    () => v14FindHardenedMilestones({ founderEngPaise: INR(founderDrawRupees) }),
+    [founderDrawRupees]
+  );
+
+  const handlePostSaas = () => {
+    const code = `PROP-${seq}`;
+    const res = postJournalEntry(ledger, {
+      idempotencyKey: `DEMO:SAAS-${code}`,
+      timestampIso: new Date().toISOString(),
+      eventType: 'SAAS_SUBSCRIPTION',
+      description: `V13.0 Hotel SaaS invoice — ${code} (₹6,999.00 + 18% GST ₹1,259.82)`,
+      referenceId: code,
+      lines: [
+        { account: 'CASH_BANK_CLEARING', direction: 'DEBIT', amountPaise: 825882, memo: 'B2B NEFT' },
+        { account: 'EARNED_PLATFORM_REVENUE', direction: 'CREDIT', amountPaise: 699900, memo: 'Growth plan' },
+        { account: 'TAXES_PAYABLE', direction: 'CREDIT', amountPaise: 125982, memo: '18% GST' },
+      ],
+    });
+    setLedger(res.ledger);
+    setSeq((n) => n + 1);
+    setLedgerTone('green');
+    setLedgerMessage(`Posted ${res.entry.id}: ₹6,999.00 earned SaaS + ₹1,259.82 GST payable.`);
+  };
+
+  const handleReplayIdentical = () => {
+    const res = postJournalEntry(ledger, {
+      idempotencyKey: 'SEED:ADV-EVT-101',
+      timestampIso: new Date().toISOString(),
+      eventType: 'BOOKING_ADVANCE',
+      description: 'Identical replay',
+      referenceId: 'EVT-101',
+      lines: [
+        { account: 'CASH_BANK_CLEARING', direction: 'DEBIT', amountPaise: 10000, memo: 'exact replay' },
+        { account: 'CUSTOMER_ADVANCES', direction: 'CREDIT', amountPaise: 10000, memo: 'exact replay' },
+      ],
+    });
+    setLedgerTone('amber');
+    setLedgerMessage(
+      `IDEMPOTENT REPLAY (${res.status}): Replayed original ${res.entry.id} with matching payload fingerprint. Zero double-charge.`
+    );
+  };
+
+  const handleReplayAlteredAttack = () => {
+    const res = postJournalEntry(ledger, {
+      idempotencyKey: 'SEED:ADV-EVT-101',
+      timestampIso: new Date().toISOString(),
+      eventType: 'BOOKING_ADVANCE',
+      description: 'Tampered amount replay attack',
+      referenceId: 'EVT-101',
+      lines: [
+        { account: 'CASH_BANK_CLEARING', direction: 'DEBIT', amountPaise: 999900, memo: 'TAMPERED!' },
+        { account: 'CUSTOMER_ADVANCES', direction: 'CREDIT', amountPaise: 999900, memo: 'TAMPERED!' },
+      ],
+    });
+    setLedgerTone('red');
+    setLedgerMessage(res.error ?? 'Conflict rejected.');
+  };
+
+  const handleReverseLatest = () => {
+    const target = [...ledger].reverse().find((e) => !e.reversalOfEntryId && e.eventType !== 'RECOVERY_REVERSAL');
+    if (!target) return;
+    const res = reverseJournalEntry(ledger, target.id, 'Simulated post-EARN bank clawback', new Date().toISOString());
+    setLedger(res.ledger);
+    setLedgerTone(res.status === 'DUPLICATE_IGNORED' ? 'amber' : 'green');
+    setLedgerMessage(
+      res.status === 'DUPLICATE_IGNORED'
+        ? `${target.id} was already reversed (${res.entry.id}). Duplicate reversal ignored.`
+        : `Appended immutable mirror reversal ${res.entry.id} for ${target.id} (works post-EARN!). Original record untouched.`
+    );
+  };
+
+  const refundQuote = useMemo(
+    () =>
+      calculateDeterministicRefund({
+        advancePaidPaise: INR(45000),
+        hoursBeforeEvent: cancelHours,
+        shiftAlreadyStarted: shiftStarted,
+      }),
+    [cancelHours, shiftStarted]
+  );
+
+  const providers: ProviderCode[] = ['DIRECT_BANK_B2B', 'RAZORPAY_ROUTE', 'CASHFREE_EASY_SPLIT', 'MOCK_SANDBOX'];
+
+  return (
+    <div>
+      <SubNavTabs tabs={COMM_TABS} active={tab} onChange={setTab} ariaLabel="Commercial sections" />
+
+      {tab === 'v13model' && (
+        <div className="space-y-8">
+          <SectionHeader
+            title="V13.0 Hotel-First SaaS vs V12.2.1 Operator Model (Exact Integer Paise)"
+            description="Every calculation uses exact integer paise + BigInt rational CAC amortization matching our Python 3 verifier. Toggle founder salary and real CAC to watch why V12.2.1 breaks while V13.0 thrives."
+          />
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+              <h3 className="text-sm font-semibold text-[#0F172A]">V13.0 Hotel-First SaaS Parameters</h3>
+              <div>
+                <div className="flex justify-between text-xs">
+                  <label htmlFor="v13-props" className="font-medium text-[#334155]">Paying Hotel Properties</label>
+                  <span className="font-mono font-semibold text-[#1D4ED8]">{properties}</span>
+                </div>
+                <input id="v13-props" type="range" min={1} max={60} value={properties} onChange={(e) => setProperties(Number(e.target.value))} className="w-full mt-1 accent-[#1D4ED8]" />
+              </div>
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <label className="block">
+                  <span className="font-medium text-[#475569]">ARPU / Hotel / Mo (₹)</span>
+                  <input type="number" min={1999} value={arpuRupees} onChange={(e) => setArpuRupees(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2.5 py-1.5 font-mono border border-[#CBD5E1] rounded" />
+                </label>
+                <label className="block">
+                  <span className="font-medium text-[#475569]">Founder / Eng Draw (₹/mo)</span>
+                  <input type="number" min={0} step={10000} value={founderDrawRupees} onChange={(e) => setFounderDrawRupees(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2.5 py-1.5 font-mono border border-[#CBD5E1] rounded" />
+                </label>
+                <label className="block">
+                  <span className="font-medium text-[#475569]">B2B Sales CAC (₹/hotel)</span>
+                  <input type="number" min={0} step={500} value={hotelCacRupees} onChange={(e) => setHotelCacRupees(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2.5 py-1.5 font-mono border border-[#CBD5E1] rounded" />
+                </label>
+                <label className="block">
+                  <span className="font-medium text-[#475569]">Retention Horizon (mo)</span>
+                  <input type="number" min={3} max={48} value={retentionMonths} onChange={(e) => setRetentionMonths(Math.max(1, Number(e.target.value)))} className="mt-1 w-full px-2.5 py-1.5 font-mono border border-[#CBD5E1] rounded" />
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => { setFounderDrawRupees(0); setProperties(5); setArpuRupees(6999); setHotelCacRupees(6000); }}
+                  className="px-2.5 py-1 text-xs border border-[#CBD5E1] rounded hover:bg-[#F8FAFC]"
+                >
+                  Lean Pre-Seed (5 Hotels, ₹0 Draw)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setFounderDrawRupees(60000); setProperties(25); setArpuRupees(6999); setHotelCacRupees(6000); }}
+                  className="px-2.5 py-1 text-xs border border-[#1D4ED8]/40 bg-[#EFF6FF] text-[#1D4ED8] rounded hover:bg-[#DBEAFE]"
+                >
+                  Loaded Target (25 Hotels, ₹60k Draw)
+                </button>
+              </div>
+
+              <div className="pt-4 border-t border-[#E2E8F0] space-y-3">
+                <h4 className="text-xs font-semibold text-[#B91C1C]">Stress-Test Imported V12.2.1 (64 Active Teams)</h4>
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <label className="block">
+                    <span className="font-medium text-[#475569]">Real CAC / Team (₹)</span>
+                    <input type="number" min={240} step={240} value={v1221CacRupees} onChange={(e) => setV1221CacRupees(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2.5 py-1.5 font-mono border border-[#CBD5E1] rounded" />
+                  </label>
+                  <label className="block">
+                    <span className="font-medium text-[#475569]">Founder Draw (₹/mo)</span>
+                    <input type="number" min={0} step={10000} value={v1221FounderDraw} onChange={(e) => setV1221FounderDraw(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2.5 py-1.5 font-mono border border-[#CBD5E1] rounded" />
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <MetricCell
+                  label="V13.0 Monthly Revenue"
+                  value={formatINR(v13Res.grossRevenuePaise, 0)}
+                  subtext={`${properties} hotels × ${formatINR(INR(arpuRupees), 0)}`}
+                />
+                <MetricCell
+                  label="V13.0 Post-Tax Profit"
+                  value={formatINR(v13Res.afterTaxProfitPaise, 0)}
+                  subtext={v13Res.marginPct !== null ? `${v13Res.marginPct.toFixed(2)}% margin (after 25.17% tax)` : '—'}
+                  tone={v13Res.afterTaxProfitPaise > 0 ? 'positive' : 'danger'}
+                />
+                <MetricCell
+                  label="Break-Even / 30% / 35%"
+                  value={`${v13Milestones.breakEvenProps ?? '—'} / ${v13Milestones.target30Props ?? '—'} / ${v13Milestones.target35Props ?? '—'}`}
+                  subtext="Hotel properties needed"
+                />
+              </div>
+
+              <div className="bg-white border border-[#E2E8F0] rounded-lg p-5">
+                <h3 className="text-sm font-semibold text-[#0F172A] mb-3">V13.0 Profit &amp; Revenue Scaling Curve (0–50 Hotels)</h3>
+                <div className="h-[240px] w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={v13Curve} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                      <CartesianGrid stroke="#E2E8F0" strokeDasharray="3 3" />
+                      <XAxis dataKey="props" tick={{ fontSize: 12, fill: '#64748B' }} label={{ value: 'Hotels', position: 'insideBottomRight', offset: -4, fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11, fill: '#64748B' }} tickFormatter={(v) => `₹${Math.round(v / 1000)}k`} width={58} />
+                      <Tooltip formatter={(val) => `₹${Number(val).toLocaleString('en-IN')}`} />
+                      <ReferenceLine y={0} stroke="#B91C1C" strokeDasharray="4 4" />
+                      <Line type="monotone" dataKey="revenue" name="Monthly Revenue" stroke="#1D4ED8" strokeWidth={2} dot={{ r: 2 }} />
+                      <Line type="monotone" dataKey="profit" name="Post-Tax Profit" stroke="#15803D" strokeWidth={2.5} dot={{ r: 2 }} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+                <table className="w-full text-xs text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] font-semibold text-[#475569]">
+                      <th className="py-2.5 px-4">Scenario</th>
+                      <th className="py-2.5 px-4 text-right">Gross Rev</th>
+                      <th className="py-2.5 px-4 text-right">Cost</th>
+                      <th className="py-2.5 px-4 text-right">After Tax</th>
+                      <th className="py-2.5 px-4 text-right">Margin</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E2E8F0] font-mono tabular-nums">
+                    <tr>
+                      <td className="py-2.5 px-4 font-sans font-medium text-[#0F172A]">V12.2.1 Claimed (CAC ₹240, ₹0 draw)</td>
+                      <td className="py-2.5 px-4 text-right">{formatINR(v1221Claimed.grossRevenuePaise)}</td>
+                      <td className="py-2.5 px-4 text-right">{formatINR(v1221Claimed.costBeforeDragPaise)}</td>
+                      <td className="py-2.5 px-4 text-right text-[#15803D]">{formatINR(v1221Claimed.afterTaxProfitPaise)}</td>
+                      <td className="py-2.5 px-4 text-right">{v1221Claimed.marginPct?.toFixed(2)}%</td>
+                    </tr>
+                    <tr className="bg-[#FEF2F2]/60">
+                      <td className="py-2.5 px-4 font-sans font-medium text-[#7F1D1D]">V12.2.1 Stressed (CAC ₹{v1221CacRupees}, ₹{v1221FounderDraw / 1000}k draw)</td>
+                      <td className="py-2.5 px-4 text-right">{formatINR(v1221Stressed.grossRevenuePaise)}</td>
+                      <td className="py-2.5 px-4 text-right">{formatINR(v1221Stressed.costBeforeDragPaise)}</td>
+                      <td className="py-2.5 px-4 text-right font-semibold text-[#B91C1C]">{formatINR(v1221Stressed.afterTaxProfitPaise)}</td>
+                      <td className="py-2.5 px-4 text-right text-[#B91C1C]">{v1221Stressed.marginPct?.toFixed(2)}%</td>
+                    </tr>
+                    <tr className="bg-[#F0FDF4]/60">
+                      <td className="py-2.5 px-4 font-sans font-medium text-[#14532D]">V14.0 Loaded ({properties} props, +CA/VAPT/bad-debt)</td>
+                      <td className="py-2.5 px-4 text-right">{formatINR(v14LoadedRes.grossRevenuePaise)}</td>
+                      <td className="py-2.5 px-4 text-right">{formatINR(v14LoadedRes.costBeforeDragPaise)}</td>
+                      <td className={`py-2.5 px-4 text-right font-semibold ${v14LoadedRes.afterTaxProfitPaise >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+                        {formatINR(v14LoadedRes.afterTaxProfitPaise)}
+                      </td>
+                      <td className={`py-2.5 px-4 text-right ${v14LoadedRes.afterTaxProfitPaise >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+                        {v14LoadedRes.marginPct?.toFixed(2)}%
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'cashflow' && (
+        <div className="space-y-6">
+          <SectionHeader
+            title="V14.0 12-Month Cash-Flow Valley & India Wedding-Season Monsoon Stress"
+            description="Why monthly billing silently kills bootstrapped SaaS: upfront CAC (₹10k/hotel) + Jul–Sep monsoon pauses sink monthly billing to −₹4.59L cash. Annual Prepay (₹59,990/yr + ₹9,999 setup) eliminates the cash trough completely."
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <MetricCell
+              label="Monthly Billing Cash Trough"
+              value={formatINR(v14CashFlow.monthlyMinCashPaise, 0)}
+              subtext="Upfront CAC + Jul–Sep monsoon dip"
+              tone="danger"
+            />
+            <MetricCell
+              label="Annual Prepay Cash Trough"
+              value={formatINR(v14CashFlow.annualMinCashPaise, 0)}
+              subtext="Day-1 CAC fully funded by customer!"
+              tone="positive"
+            />
+            <MetricCell
+              label="Month-12 Bank Cash (Annual)"
+              value={formatINR(v14CashFlow.month12AnnualCashPaise, 0)}
+              subtext={`vs ${formatINR(v14CashFlow.month12MonthlyCashPaise, 0)} monthly`}
+              tone={v14CashFlow.month12AnnualCashPaise >= 0 ? 'positive' : 'danger'}
+            />
+            <MetricCell
+              label="V14.0 Loaded Milestones"
+              value={`${v14Milestones.breakEvenProps ?? '—'} / ${v14Milestones.target30Props ?? '—'} / ${v14Milestones.target35Props ?? '—'}`}
+              subtext="BEP / 30% / 35% (incl. CA/VAPT)"
+            />
+          </div>
+          <div className="bg-white border border-[#E2E8F0] rounded-lg p-5">
+            <h3 className="text-sm font-semibold text-[#0F172A] mb-3">
+              Cumulative Bank Cash — Annual Prepay (Green) vs Monthly Billing w/ Monsoon Pause (Red)
+            </h3>
+            <div className="h-[280px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={v14CashChart} margin={{ top: 8, right: 16, left: 4, bottom: 0 }}>
+                  <CartesianGrid stroke="#E2E8F0" strokeDasharray="3 3" />
+                  <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#64748B' }} />
+                  <YAxis tick={{ fontSize: 11, fill: '#64748B' }} tickFormatter={(v) => `₹${Math.round(v / 1000)}k`} width={64} />
+                  <Tooltip formatter={(val) => `₹${Number(val).toLocaleString('en-IN')}`} />
+                  <ReferenceLine y={0} stroke="#0F172A" strokeDasharray="4 4" />
+                  <Line type="monotone" dataKey="annual" name="V14.0 Annual Prepay (₹59,990/yr + ₹9,999)" stroke="#15803D" strokeWidth={2.5} dot={{ r: 3 }} />
+                  <Line type="monotone" dataKey="monthly" name="V13.0 Monthly Billing (₹0 setup + monsoon)" stroke="#B91C1C" strokeWidth={2.5} dot={{ r: 3 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+          <NoticeCallout tone="green" title="Working-Capital Breakthrough (Zero VC Needed)">
+            Switching from monthly billing to <strong>Annual Prepay (₹59,990/yr) + ₹9,999 onboarding setup</strong>{' '}
+            swings Year-1 cash by{' '}
+            <strong>{formatINR(v14CashFlow.month12AnnualCashPaise - v14CashFlow.month12MonthlyCashPaise, 0)}</strong>{' '}
+            across the exact same 30 hotels, neutralizing both CAC cash burn and Jul–Sep monsoon pauses.
+          </NoticeCallout>
+        </div>
+      )}
+
+      {tab === 'solver' && (
+        <div className="space-y-6">
+          <SectionHeader
+            title="V12.2.1 Exact Integer Solver & Standalone Quote (Python Parity)"
+            description="Replaces V12.2's broken optimizer with exact ports of finance/model.py minimum(), operator(), reserve(), and finance/quote.py floor()."
+          />
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+              <h3 className="text-sm font-semibold text-[#0F172A]">Operator Alternative Check (12-Booking Batch)</h3>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                <label className="block">
+                  <span>Delivered</span>
+                  <input type="number" min={0} max={12} value={opDelivered} onChange={(e) => setOpDelivered(Math.min(12, Math.max(0, Number(e.target.value))))} className="mt-1 w-full px-2 py-1 font-mono border border-[#CBD5E1] rounded" />
+                </label>
+                <label className="block">
+                  <span>Accepted (u)</span>
+                  <input type="number" min={0} max={opDelivered} value={opAccepted} onChange={(e) => setOpAccepted(Math.min(opDelivered, Math.max(0, Number(e.target.value))))} className="mt-1 w-full px-2 py-1 font-mono border border-[#CBD5E1] rounded" />
+                </label>
+                <label className="block">
+                  <span>Local Rival</span>
+                  <input type="number" min={0} max={opDelivered} value={opLocal} onChange={(e) => setOpLocal(Math.min(opDelivered, Math.max(0, Number(e.target.value))))} className="mt-1 w-full px-2 py-1 font-mono border border-[#CBD5E1] rounded" />
+                </label>
+                <label className="block">
+                  <span>Cancellations</span>
+                  <input type="number" min={0} max={12 - opDelivered} value={opCancel} onChange={(e) => setOpCancel(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2 py-1 font-mono border border-[#CBD5E1] rounded" />
+                </label>
+                <label className="block col-span-2">
+                  <span>Extra Uncounted Cost (₹ — try ₹3.01!)</span>
+                  <input type="number" min={0} step={0.5} value={opExtraRupees} onChange={(e) => setOpExtraRupees(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2 py-1 font-mono border border-[#CBD5E1] rounded" />
+                </label>
+              </div>
+              <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded text-xs font-mono space-y-1">
+                <div className="flex justify-between"><span>Manual Baseline:</span><span>{formatINR(opCheck.manualPaise)}</span></div>
+                <div className="flex justify-between"><span>Best Local Rival:</span><span>{formatINR(opCheck.localPaise)}</span></div>
+                <div className="flex justify-between font-semibold"><span>Tier 1 Operator Profit:</span><span>{formatINR(opCheck.tier1Paise)}</span></div>
+                <div className="flex justify-between"><span>Core Fee (u={opAccepted}):</span><span>{formatINR(v1221CoreFee(opAccepted))}</span></div>
+                <div className={`flex justify-between pt-1 border-t border-[#E2E8F0] font-semibold ${opCheck.pass ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+                  <span>Edge vs Local (min ₹10.00):</span>
+                  <span>{formatINR(opCheck.edgeVsLocalPaise)} · {opCheck.pass ? 'PASS' : 'FAIL'}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+              <h3 className="text-sm font-semibold text-[#0F172A]">Standalone Cleanup Quote Floor (quote.py)</h3>
+              <label className="block text-xs">
+                <span className="font-medium text-[#475569]">All-In Loaded Cost (₹)</span>
+                <input type="number" min={100} step={100} value={quoteCostRupees} onChange={(e) => setQuoteCostRupees(Math.max(100, Number(e.target.value)))} className="mt-1 w-full px-3 py-1.5 font-mono border border-[#CBD5E1] rounded" />
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <MetricCell label="Min Quote @ 30% Margin" value={quote30 ? `₹${quote30.toLocaleString('en-IN')}` : 'Infeasible'} subtext="5% drag · 25.17% tax" />
+                <MetricCell label="Min Quote @ 35% Margin" value={quote35 ? `₹${quote35.toLocaleString('en-IN')}` : 'Infeasible'} subtext="5% drag · 25.17% tax" />
+              </div>
+              <div className="p-3 bg-[#FFFBEB] border border-[#FDE68A] rounded text-xs text-[#78350F]">
+                <strong>Old V12.2.1 Shutdown Reserve Exposure:</strong> 2 claims = {formatINR(reserveBase.requiredExitCashPaise)} exit + {formatINR(reserveBase.separateAcquisitionCashPaise)} acq. 64 claims = <strong>{formatINR(reserve64.requiredExitCashPaise + reserve64.separateAcquisitionCashPaise)}</strong> before operating cash.
+              </div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+            <div className="px-5 py-3 border-b border-[#E2E8F0] bg-[#F8FAFC]">
+              <h3 className="text-sm font-semibold text-[#0F172A]">Exact Integer Add-On Search (Admin A ₹2,499 · Export B ₹1,199)</h3>
+            </div>
+            <table className="w-full text-sm text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[#E2E8F0] text-xs font-semibold text-[#475569]">
+                  <th className="py-2.5 px-4">Stress State</th>
+                  <th className="py-2.5 px-4">30% Target Min Bundle</th>
+                  <th className="py-2.5 px-4">35% Target Min Bundle</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0] font-mono text-xs">
+                <tr>
+                  <td className="py-3 px-4 font-sans font-medium text-[#0F172A]">Base (64 active, cap 64)</td>
+                  <td className="py-3 px-4">{minBundles.b30 ? `${minBundles.b30.a} A + ${minBundles.b30.b} B (${formatINR(minBundles.b30.totalAddOnPaise, 0)})` : 'No pair'}</td>
+                  <td className="py-3 px-4">{minBundles.b35 ? `${minBundles.b35.a} A + ${minBundles.b35.b} B (${formatINR(minBundles.b35.totalAddOnPaise, 0)})` : 'No pair'}</td>
+                </tr>
+                <tr>
+                  <td className="py-3 px-4 font-sans font-medium text-[#0F172A]">Base + Joint Stress (48 retained, cap 48)</td>
+                  <td className="py-3 px-4 text-[#B45309]">{minBundles.j30 ? `${minBundles.j30.a} A + ${minBundles.j30.b} B (${formatINR(minBundles.j30.totalAddOnPaise, 0)})` : 'No pair'}</td>
+                  <td className="py-3 px-4 text-[#B91C1C] font-semibold">{minBundles.j35 ? `${minBundles.j35.a} A + ${minBundles.j35.b} B` : 'INFEASIBLE (None)'}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'ledger' && (
+        <div className="space-y-6">
+          <SectionHeader
+            title="Hardened Double-Entry Ledger (Payload-Bound Idempotency + Post-EARN Reversals)"
+            description="Fixes V12.2 dead unbalanced seed code and V12.2.1's missing REVERSAL path. Test identical replay vs tampered-amount 409 conflict live below."
+          />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={handlePostSaas} className="px-3.5 py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF]">
+              Post ₹6,999 SaaS Invoice
+            </button>
+            <button type="button" onClick={handleReplayIdentical} className="px-3.5 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F8FAFC]">
+              Replay Identical Key
+            </button>
+            <button type="button" onClick={handleReplayAlteredAttack} className="px-3.5 py-2 text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-md hover:bg-[#FEE2E2]">
+              Test Tampered Replay (HTTP 409)
+            </button>
+            <button type="button" onClick={handleReverseLatest} className="px-3.5 py-2 text-xs font-medium text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-md hover:bg-[#FEF3C7]">
+              Append Immutable Reversal
+            </button>
+            <button type="button" onClick={() => { setLedger(createInitialSeedLedger()); setSeq(102); setLedgerTone('green'); setLedgerMessage('Ledger reset to 4 clean V14.0 seed entries. Δ = ₹0.00.'); }} className="px-3.5 py-2 text-xs font-medium text-[#64748B] hover:text-[#0F172A]">
+              Reset
+            </button>
+          </div>
+          <NoticeCallout tone={ledgerTone} title={trialBalance.isBalanced ? 'Balanced (Δ = ₹0.00)' : 'Imbalance'}>
+            {ledgerMessage}
+          </NoticeCallout>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-6 overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+              <div className="px-4 py-3 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-[#0F172A]">Trial Balance</h3>
+                <span className="font-mono text-xs text-[#15803D] font-semibold">
+                  Dr {formatINR(trialBalance.totalDebitsPaise)} = Cr {formatINR(trialBalance.totalCreditsPaise)}
+                </span>
+              </div>
+              <table className="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#E2E8F0] text-[#64748B]">
+                    <th className="py-2.5 px-4">Account</th>
+                    <th className="py-2.5 px-4 text-right">Net Balance</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {trialBalance.rows.filter((r) => r.totalDebitsPaise > 0 || r.totalCreditsPaise > 0).map((r) => (
+                    <tr key={r.account}>
+                      <td className="py-2.5 px-4">
+                        <div className="font-medium text-[#0F172A]">{r.name}</div>
+                        <div className="font-mono text-[10px] text-[#64748B]">{r.account}</div>
+                      </td>
+                      <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold text-[#0F172A]">
+                        {formatINR(r.netBalancePaise)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="lg:col-span-6 space-y-3 max-h-[420px] overflow-y-auto pr-1">
+              {[...ledger].reverse().map((entry) => (
+                <div key={entry.id} className="bg-white border border-[#E2E8F0] rounded-lg p-3.5 text-xs">
+                  <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#F1F5F9]">
+                    <span className="font-mono font-semibold text-[#0F172A]">{entry.id} · {entry.eventType}</span>
+                    <span className="font-mono text-[10px] text-[#64748B]">fp: {entry.payloadFingerprint}</span>
+                  </div>
+                  <p className="mt-1.5 text-[#334155]">{entry.description}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'payments' && (
+        <div className="space-y-6">
+          <SectionHeader
+            title="Payment Provider Gate & Contractual Refund Template"
+            description="V14.0 uses Direct B2B NEFT/UPI SaaS invoicing in Phases 0–2 — zero split-PA onboarding blocker or customer fund custody."
+          />
+          <div className="bg-white border border-[#E2E8F0] rounded-lg p-5">
+            <div className="flex justify-between text-sm mb-2">
+              <label htmlFor="turnover-range" className="font-medium text-[#0F172A]">Simulated Annual Domestic Turnover (GSTR-3B)</label>
+              <span className="font-mono font-semibold text-[#1D4ED8]">₹{annualTurnoverLakhs} Lakh</span>
+            </div>
+            <input id="turnover-range" type="range" min={0} max={80} value={annualTurnoverLakhs} onChange={(e) => setAnnualTurnoverLakhs(Number(e.target.value))} className="w-full accent-[#1D4ED8]" />
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {providers.map((p) => {
+              const check = checkPaymentProviderEligibility(p, INR(annualTurnoverLakhs * 100000));
+              return (
+                <div key={p} className="bg-white border border-[#E2E8F0] rounded-lg p-5">
+                  <div className="flex justify-between gap-2 pb-2 border-b border-[#F1F5F9]">
+                    <span className="font-mono text-sm font-semibold text-[#0F172A]">{p}</span>
+                    <span className={`font-mono text-xs font-semibold ${check.allowed ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+                      {check.allowed ? 'ELIGIBLE' : 'BLOCKED'}
+                    </span>
+                  </div>
+                  <div className="mt-2 text-xs text-[#475569]">{check.estimatedFeeNote}</div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 flex flex-col sm:flex-row gap-6">
+            <div className="flex-1">
+              <label htmlFor="cancel-hrs" className="block text-xs font-medium text-[#475569] mb-1">
+                Contract Template — Hours Before Event: <span className="font-mono font-semibold text-[#0F172A]">{cancelHours}h</span>
+              </label>
+              <input id="cancel-hrs" type="range" min={0} max={96} value={cancelHours} onChange={(e) => setCancelHours(Number(e.target.value))} className="w-full accent-[#1D4ED8]" />
+              <label className="mt-2 flex items-center gap-2 text-xs text-[#334155]">
+                <input type="checkbox" checked={shiftStarted} onChange={(e) => setShiftStarted(e.target.checked)} className="accent-[#1D4ED8]" />
+                Shift already started (protects worker wages)
+              </label>
+            </div>
+            <div className="sm:w-72 p-4 bg-[#F8FAFC] border border-[#E2E8F0] rounded text-xs space-y-1">
+              <div className="text-[#475569]">{refundQuote.tierApplied}</div>
+              <div className="flex justify-between font-mono pt-1 border-t border-[#E2E8F0]">
+                <span>Refundable</span>
+                <span className="font-semibold text-[#15803D]">{formatINR(refundQuote.refundablePaise)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
