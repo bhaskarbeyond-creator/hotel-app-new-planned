@@ -295,13 +295,11 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 400, { error: 'INVALID_JSON_PAYLOAD' });
           return;
         }
-        const eventIdHeader = req.headers['x-razorpay-event-id'];
+        // P1-02: Never trust unsigned x-razorpay-event-id header; derive eventId strictly from signed payload.
         const rawEventId =
           typeof parsed.id === 'string' && parsed.id.trim()
             ? parsed.id.trim()
-            : Array.isArray(eventIdHeader)
-              ? (eventIdHeader[0] ?? '').trim()
-              : (eventIdHeader ?? '').trim();
+            : `fp_${crypto.createHash('sha256').update(rawBuf).digest('hex')}`;
         const eventType = typeof parsed.event === 'string' && parsed.event.trim() ? parsed.event.trim() : 'unknown';
 
         // P1-03: Never return HTTP 200 accepted when durable webhook persistence is unavailable
@@ -313,7 +311,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           return;
         }
 
-        if (!rawEventId || rawEventId.length > 128) {
+        if (rawEventId.length > 128) {
           sendJson(res, 400, { error: 'INVALID_EVENT_ID' });
           return;
         }
@@ -394,7 +392,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
             });
             return;
           }
-          if (outcome.status === 'UNMATCHED') {
+          if (outcome.status === 'IGNORED') {
             sendJson(res, 200, {
               accepted: true,
               signatureVerified: true,
@@ -1107,21 +1105,20 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           const whRes = await client.query<{ unmatched_webhook_count: number }>(
             `SELECT COUNT(*)::int AS unmatched_webhook_count
              FROM atithi_v14.webhook_events
-             WHERE tenant_id = $1 AND status = 'FAILED'`,
+             WHERE tenant_id = $1 AND status IN ('FAILED', 'IGNORED')`,
             [auth.ctx.tenantId]
           );
-          const revRes = await client.query<{ amount_paise: string; last_error: string | null }>(
-            `SELECT amount_paise::text AS amount_paise, last_error
-             FROM atithi_v14.payout_outbox
-             WHERE tenant_id = $1
-               AND status = 'SUCCEEDED'
-               AND last_error LIKE '%[REVERSED_PAISE:%'`,
+          // P1-05: Compute reversalOutstandingPaise directly from append-only payout_reversals table
+          const revRes = await client.query<{ reversal_outstanding_paise: string }>(
+            `SELECT COALESCE(SUM(amount_paise), 0)::text AS reversal_outstanding_paise
+             FROM atithi_v14.payout_reversals
+             WHERE tenant_id = $1`,
             [auth.ctx.tenantId]
           );
           return {
             metrics: r.rows[0],
             unmatchedWebhookCount: Number(whRes.rows[0]?.unmatched_webhook_count ?? 0),
-            reversedRows: revRes.rows,
+            reversalOutstandingRaw: revRes.rows[0]?.reversal_outstanding_paise ?? '0',
           };
         });
 
@@ -1142,29 +1139,10 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           return;
         }
 
-        let reversalOutstandingPaise = 0;
-        for (const row of reconcileData.reversedRows) {
-          const rowAmount = parseSafePgBigInt(row.amount_paise);
-          if (rowAmount === null || rowAmount < 0) {
-            sendJson(res, 500, { error: 'SAFE_INTEGER_OVERFLOW' });
-            return;
-          }
-          const matches = (row.last_error ?? '').matchAll(/\[REVERSED_PAISE:(\d+)\]/g);
-          let maxMarkerForRow = 0;
-          for (const m of matches) {
-            const parsedRev = parseSafePgBigInt(m[1]);
-            if (parsedRev === null || parsedRev < 0) {
-              sendJson(res, 500, { error: 'SAFE_INTEGER_OVERFLOW' });
-              return;
-            }
-            if (parsedRev > maxMarkerForRow) maxMarkerForRow = parsedRev;
-          }
-          const cappedRev = Math.min(rowAmount, maxMarkerForRow);
-          if (!Number.isSafeInteger(reversalOutstandingPaise + cappedRev)) {
-            sendJson(res, 500, { error: 'SAFE_INTEGER_OVERFLOW' });
-            return;
-          }
-          reversalOutstandingPaise += cappedRev;
+        const reversalOutstandingPaise = parseSafePgBigInt(reconcileData.reversalOutstandingRaw);
+        if (reversalOutstandingPaise === null || reversalOutstandingPaise < 0) {
+          sendJson(res, 500, { error: 'SAFE_INTEGER_OVERFLOW' });
+          return;
         }
 
         const netDisbursedPaise = totalSucceededPaise - reversalOutstandingPaise;
@@ -1184,6 +1162,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         const unmatchedWebhookCount = reconcileData.unmatchedWebhookCount;
 
         const outboxConsistent = staleLeaseCount === 0 && missingUtrCount === 0;
+        // P1-07: Include unmatchedWebhookCount === 0 in fullySettled & reconciled
         const fullySettled =
           outboxConsistent &&
           pendingCount === 0 &&
@@ -1191,6 +1170,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           retryWaitCount === 0 &&
           deadLetterCount === 0 &&
           ambiguousOutcomeCount === 0 &&
+          unmatchedWebhookCount === 0 &&
           reversalOutstandingPaise === 0;
 
         sendJson(res, 200, {

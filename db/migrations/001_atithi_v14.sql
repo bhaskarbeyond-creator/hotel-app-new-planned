@@ -537,7 +537,7 @@ CREATE TABLE IF NOT EXISTS atithi_v14.webhook_events (
   provider_event_id   TEXT NOT NULL CHECK (length(provider_event_id) BETWEEN 1 AND 128),
   payload_fingerprint TEXT NOT NULL CHECK (payload_fingerprint ~ '^[a-f0-9]{64}$'),
   signature_verified  BOOLEAN NOT NULL CHECK (signature_verified = true),
-  status              TEXT NOT NULL CHECK (status IN ('RECEIVED','PROCESSED','FAILED')),
+  status              TEXT NOT NULL CHECK (status IN ('RECEIVED','PROCESSED','FAILED','IGNORED')),
   received_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
   processed_at        TIMESTAMPTZ,
   PRIMARY KEY (tenant_id, provider, provider_event_id),
@@ -549,6 +549,9 @@ LANGUAGE plpgsql
 SET search_path = atithi_v14, pg_temp AS $$
 BEGIN
   IF OLD.status = 'PROCESSED' AND NEW.status <> 'PROCESSED' THEN
+    RAISE EXCEPTION 'Illegal webhook_events rollback % -> %', OLD.status, NEW.status;
+  END IF;
+  IF OLD.status = 'IGNORED' AND NEW.status <> 'IGNORED' THEN
     RAISE EXCEPTION 'Illegal webhook_events rollback % -> %', OLD.status, NEW.status;
   END IF;
   IF OLD.status = 'FAILED' AND NEW.status = 'RECEIVED' THEN
@@ -930,7 +933,38 @@ CREATE TRIGGER trg_sponsor_budget_reservations_no_truncate
   BEFORE TRUNCATE ON atithi_v14.sponsor_budget_reservations
   FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_sponsor_budget_mutation();
 
--- [D-03 / V14.21] Pooled Multi-Tenant RLS across ALL 18 tables (including tenants, webhook_events, payout_outbox, qr_token_redemptions, shift_messages, sponsor_budget_wallets & sponsor_budget_reservations)
+-- [V14.26.2 P1-05] Dedicated append-only payout_reversals table (forced RLS, never truncated via last_error)
+CREATE TABLE IF NOT EXISTS atithi_v14.payout_reversals (
+  tenant_id         UUID NOT NULL,
+  id                UUID NOT NULL,
+  payout_id         UUID NOT NULL,
+  provider_event_id TEXT NOT NULL CHECK (length(provider_event_id) BETWEEN 1 AND 128),
+  amount_paise      BIGINT NOT NULL CHECK (amount_paise > 0 AND amount_paise <= 9007199254740991),
+  reason            TEXT,
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE (tenant_id, provider_event_id),
+  FOREIGN KEY (tenant_id) REFERENCES atithi_v14.tenants(id),
+  FOREIGN KEY (tenant_id, payout_id) REFERENCES atithi_v14.payout_outbox(tenant_id, id)
+);
+
+CREATE OR REPLACE FUNCTION atithi_v14.deny_payout_reversal_mutation() RETURNS trigger
+LANGUAGE plpgsql SET search_path = atithi_v14, pg_temp AS $$
+BEGIN
+  RAISE EXCEPTION 'payout_reversals is append-only (do not mutate, delete, or truncate reversal audit records).';
+END; $$;
+
+DROP TRIGGER IF EXISTS trg_payout_reversals_immutable ON atithi_v14.payout_reversals;
+CREATE TRIGGER trg_payout_reversals_immutable
+  BEFORE UPDATE OR DELETE ON atithi_v14.payout_reversals
+  FOR EACH ROW EXECUTE FUNCTION atithi_v14.deny_payout_reversal_mutation();
+
+DROP TRIGGER IF EXISTS trg_payout_reversals_no_truncate ON atithi_v14.payout_reversals;
+CREATE TRIGGER trg_payout_reversals_no_truncate
+  BEFORE TRUNCATE ON atithi_v14.payout_reversals
+  FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_payout_reversal_mutation();
+
+-- [D-03 / V14.21] Pooled Multi-Tenant RLS across ALL 18 tables (including tenants, webhook_events, payout_outbox, qr_token_redemptions, shift_messages, sponsor_budget_wallets & sponsor_budget_reservations) + payout_reversals (V14.26.2)
 ALTER TABLE atithi_v14.tenants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE atithi_v14.tenants FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_self_isolation ON atithi_v14.tenants;
@@ -945,8 +979,8 @@ BEGIN
     'properties','actors','property_delegations','commands','bookings',
     'cancellations','assignments','attendance_events','banquet_reports',
     'journal_entries','journal_lines','webhook_events','payout_outbox',
-    'qr_token_redemptions','shift_messages','sponsor_budget_wallets',
-    'sponsor_budget_reservations'
+    'payout_reversals','qr_token_redemptions','shift_messages',
+    'sponsor_budget_wallets','sponsor_budget_reservations'
   ] LOOP
     EXECUTE format('ALTER TABLE atithi_v14.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE atithi_v14.%I FORCE ROW LEVEL SECURITY', t);

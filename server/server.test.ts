@@ -415,10 +415,13 @@ test('[S-15] V14.26.1 Stage 4C-2: raw-byte HMAC webhook verifier, isConfigured()
   // Fail-closed adapter when env vars are unset (never fabricates UTRs)
   const unconfigured = new RazorpayXSandboxAdapter({ keyId: '', keySecret: '', accountNumber: '' });
   assert.equal(unconfigured.isConfigured(), false);
+  assert.equal(unconfigured.isDispatchEnabled(), false);
   const configured = new RazorpayXSandboxAdapter({ keyId: 'rzp_test_1', keySecret: 'sec_1', accountNumber: '123456' });
   assert.equal(configured.isConfigured(), true);
+  // P2-05: Sandbox adapter MUST report isDispatchEnabled() === false even when credentials are set
+  assert.equal(configured.isDispatchEnabled(), false);
 
-  // P2-02: runPayoutDispatchCycle skips DB completely when adapter.isConfigured() === false
+  // P2-02 / P2-05: runPayoutDispatchCycle skips DB completely when unconfigured OR dispatch is disabled
   let dbTouched = false;
   const untouchedPool = {
     async connect() {
@@ -443,6 +446,16 @@ test('[S-15] V14.26.1 Stage 4C-2: raw-byte HMAC webhook verifier, isConfigured()
   assert.equal(skipped.reclaimedCount, 0);
   assert.deepEqual(skipped.ambiguousQuarantinedIds, []);
   assert.deepEqual(skipped.deadLetteredIds, []);
+
+  const skippedDisabled = await runPayoutDispatchCycle(
+    untouchedPool as unknown as Parameters<typeof runPayoutDispatchCycle>[0],
+    '11111111-aaaa-4bbb-8ccc-000000000001',
+    'worker-sandbox-disabled',
+    configured
+  );
+  assert.equal(dbTouched, false, 'Must not touch DB or claim rows when sandbox dispatch is disabled');
+  assert.equal(skippedDisabled.skippedReason, 'PROVIDER_DISPATCH_DISABLED');
+  assert.equal(skippedDisabled.claimedCount, 0);
 
   await assert.rejects(
     () =>
@@ -1463,4 +1476,79 @@ test('[S-16] V14.26.1 Stage 4C-2: webhook ignores spoofed x-tenant-id, rejects u
     await new Promise<void>((resolve) => serverWithMap.close(() => resolve()));
   }
 });
+
+test('[S-17] V14.26.2 Stage 4C-3: fullySettled/reconciled is false when unmatchedWebhookCount > 0', async () => {
+  const { signSessionToken } = await import('./auth');
+  const sessionSecret = 'sess_s17_reconcile_secret_at_least_32_chars';
+  const tenantA = '11111111-aaaa-4bbb-8ccc-000000000001';
+
+  const poolWithUnmatched = {
+    async connect() {
+      return {
+        async query(sql: string) {
+          if (sql.includes('total_succeeded_paise')) {
+            return {
+              rows: [
+                {
+                  pending_count: 0,
+                  dispatching_count: 0,
+                  retry_wait_count: 0,
+                  succeeded_count: 1,
+                  dead_letter_count: 0,
+                  stale_lease_count: 0,
+                  total_succeeded_paise: '50000',
+                  missing_utr_count: 0,
+                  ambiguous_outcome_count: 0,
+                },
+              ],
+              rowCount: 1,
+            };
+          }
+          if (sql.includes('unmatched_webhook_count')) {
+            return { rows: [{ unmatched_webhook_count: 1 }], rowCount: 1 };
+          }
+          if (sql.includes('reversal_outstanding_paise')) {
+            return { rows: [{ reversal_outstanding_paise: '0' }], rowCount: 1 };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release() {},
+      };
+    },
+    async query() {
+      return { rows: [] };
+    },
+    async end() {},
+  };
+
+  const server = createAtithiOpsServer({
+    pgPool: poolWithUnmatched as unknown as NonNullable<Parameters<typeof createAtithiOpsServer>[0]>['pgPool'],
+    sessionSecret,
+    nodeEnv: 'test',
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const token = signSessionToken({ sub: 'usr_admin', tenantId: tenantA, role: 'ADMIN', iat: nowSec, exp: nowSec + 300 }, sessionSecret);
+    const res = await fetch(`${base}/api/payouts/reconcile`, {
+      method: 'GET',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as {
+      outboxConsistent: boolean;
+      unmatchedWebhookCount: number;
+      fullySettled: boolean;
+      reconciled: boolean;
+    };
+    assert.equal(body.outboxConsistent, true);
+    assert.equal(body.unmatchedWebhookCount, 1);
+    assert.equal(body.fullySettled, false);
+    assert.equal(body.reconciled, false);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
 

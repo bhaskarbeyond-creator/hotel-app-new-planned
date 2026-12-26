@@ -25,8 +25,9 @@ export type PayoutLookupOutcome =
 export interface PayoutProviderAdapter {
   readonly name: string;
   isConfigured(): boolean;
-  dispatchPayout(job: PayoutJob): Promise<PayoutDispatchOutcome>;
-  lookupPayoutStatus?(providerIdempotencyKey: string): Promise<PayoutLookupOutcome>;
+  isDispatchEnabled?(): boolean;
+  dispatchPayout(job: PayoutJob, signal?: AbortSignal): Promise<PayoutDispatchOutcome>;
+  lookupPayoutStatus?(providerIdempotencyKey: string, signal?: AbortSignal): Promise<PayoutLookupOutcome>;
 }
 
 export interface RazorpayXAdapterConfig {
@@ -38,6 +39,7 @@ export interface RazorpayXAdapterConfig {
 /**
  * Fail-closed RazorpayX sandbox adapter.
  * Never fabricates UTRs or fakes payout success when credentials are unset or in sandbox mode.
+ * `isDispatchEnabled()` strictly returns `false` until live RazorpayX egress is enabled.
  */
 export class RazorpayXSandboxAdapter implements PayoutProviderAdapter {
   readonly name = 'RAZORPAYX_SANDBOX';
@@ -55,7 +57,12 @@ export class RazorpayXSandboxAdapter implements PayoutProviderAdapter {
     return Boolean(this.keyId && this.keySecret && this.accountNumber);
   }
 
-  async dispatchPayout(_job: PayoutJob): Promise<PayoutDispatchOutcome> {
+  isDispatchEnabled(): boolean {
+    // P2-05: Sandbox adapter never enables live external dispatch.
+    return false;
+  }
+
+  async dispatchPayout(_job: PayoutJob, _signal?: AbortSignal): Promise<PayoutDispatchOutcome> {
     if (!this.isConfigured()) {
       throw new Error('PROVIDER_NOT_CONFIGURED');
     }
@@ -74,7 +81,7 @@ export interface PayoutDispatchCycleOptions {
 }
 
 export interface PayoutDispatchCycleSummary {
-  skippedReason?: 'PROVIDER_NOT_CONFIGURED';
+  skippedReason?: 'PROVIDER_NOT_CONFIGURED' | 'PROVIDER_DISPATCH_DISABLED';
   reclaimedCount: number;
   deadLetteredCount: number;
   deadLetteredIds: string[];
@@ -87,8 +94,8 @@ export interface PayoutDispatchCycleSummary {
 }
 
 export const SUBMISSION_UNKNOWN_MARKER = '[SUBMISSION_UNKNOWN_QUARANTINED]';
-const MIN_LEASE_SAFETY_MARGIN_MS = 5_000;
-const DEFAULT_DISPATCH_TIMEOUT_MS = 10_000;
+const LEASE_SAFETY_BUFFER_MS = 2_000;
+const DEFAULT_DISPATCH_TIMEOUT_MS = 5_000;
 
 export function sanitizeDiagnosticError(raw: unknown, maxLen = 500): string {
   if (typeof raw !== 'string') return 'DISPATCH_FAILURE';
@@ -112,12 +119,14 @@ async function dispatchWithTimeout(
   job: PayoutJob,
   timeoutMs: number
 ): Promise<PayoutDispatchOutcome> {
+  const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
-      adapter.dispatchPayout(job),
+      adapter.dispatchPayout(job, controller.signal),
       new Promise<PayoutDispatchOutcome>((resolve) => {
         timer = setTimeout(() => {
+          controller.abort(new Error(`DISPATCH_TIMEOUT_${timeoutMs}MS`));
           resolve({ status: 'AMBIGUOUS_OUTCOME', error: `DISPATCH_TIMEOUT_${timeoutMs}MS` });
         }, timeoutMs);
       }),
@@ -128,6 +137,33 @@ async function dispatchWithTimeout(
       status: 'AMBIGUOUS_OUTCOME',
       error: sanitizeDiagnosticError(err instanceof Error ? err.message : 'ADAPTER_ERROR'),
     };
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+async function lookupWithTimeout(
+  adapter: PayoutProviderAdapter,
+  idempotencyKey: string,
+  timeoutMs: number
+): Promise<PayoutLookupOutcome | 'LOOKUP_TIMEOUT' | 'LOOKUP_ERROR'> {
+  if (typeof adapter.lookupPayoutStatus !== 'function') {
+    return 'LOOKUP_ERROR';
+  }
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      adapter.lookupPayoutStatus(idempotencyKey, controller.signal),
+      new Promise<'LOOKUP_TIMEOUT'>((resolve) => {
+        timer = setTimeout(() => {
+          controller.abort(new Error(`LOOKUP_TIMEOUT_${timeoutMs}MS`));
+          resolve('LOOKUP_TIMEOUT');
+        }, timeoutMs);
+      }),
+    ]);
+  } catch {
+    return 'LOOKUP_ERROR';
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
@@ -198,13 +234,14 @@ async function transitionToDeadLetter(
 
 /**
  * Runs a single durable, fenced payout dispatch cycle for `tenantId`:
- *   0. Verifies `adapter.isConfigured()` BEFORE claiming any rows (zero burned attempts).
+ *   0. Verifies `adapter.isConfigured()` AND `adapter.isDispatchEnabled()` BEFORE claiming any rows.
  *   1. Reclaims expired `DISPATCHING` leases (moving exhausted rows to `DEAD_LETTER`).
  *   2. Claims due `PENDING` / `RETRY_WAIT` jobs with `FOR UPDATE SKIP LOCKED`.
- *   3. Checks lease safety margin, then invokes `adapter.dispatchPayout(job)` OUTSIDE any PG tx
- *      with a bounded timeout; thrown errors/timeouts become `AMBIGUOUS_OUTCOME`.
- *   4. Resolves ambiguous outcomes via `lookupPayoutStatus(job.idempotencyKey)` when available;
- *      otherwise quarantines rows as `DEAD_LETTER` with `[SUBMISSION_UNKNOWN_QUARANTINED]`.
+ *   3. Checks dynamic lease deadline (`leaseRemainingMs >= dispatchTimeoutMs + 2_000`).
+ *   4. For reclaimed jobs or `attempts > 1`, invokes bounded `lookupPayoutStatus(job.idempotencyKey, signal)`
+ *      BEFORE calling `dispatchPayout` (only dispatches if `NOT_FOUND` is explicitly confirmed).
+ *   5. Wraps `dispatchPayout` with cancelable `AbortController` timeout; invalid UTR or ambiguous
+ *      unresolved outcomes quarantine immediately to `DEAD_LETTER` with `[SUBMISSION_UNKNOWN_QUARANTINED]`.
  */
 export async function runPayoutDispatchCycle(
   pool: QueryablePool,
@@ -240,20 +277,29 @@ export async function runPayoutDispatchCycle(
     throw new Error('INVALID_DISPATCH_TIMEOUT');
   }
 
-  // P2-02: Never claim rows or burn attempts when provider credentials are unconfigured.
+  const zeroSummary = (
+    skippedReason: 'PROVIDER_NOT_CONFIGURED' | 'PROVIDER_DISPATCH_DISABLED'
+  ): PayoutDispatchCycleSummary => ({
+    skippedReason,
+    reclaimedCount: 0,
+    deadLetteredCount: 0,
+    deadLetteredIds: [],
+    claimedCount: 0,
+    succeededIds: [],
+    retryWaitIds: [],
+    failedPermanentIds: [],
+    ambiguousQuarantinedIds: [],
+    staleRejectedIds: [],
+  });
+
+  // P2-02 / P2-05: Never claim rows or burn attempts when unconfigured or live dispatch is disabled.
   if (!adapter.isConfigured()) {
-    return {
-      skippedReason: 'PROVIDER_NOT_CONFIGURED',
-      reclaimedCount: 0,
-      deadLetteredCount: 0,
-      deadLetteredIds: [],
-      claimedCount: 0,
-      succeededIds: [],
-      retryWaitIds: [],
-      failedPermanentIds: [],
-      ambiguousQuarantinedIds: [],
-      staleRejectedIds: [],
-    };
+    return zeroSummary('PROVIDER_NOT_CONFIGURED');
+  }
+  const dispatchEnabled =
+    typeof adapter.isDispatchEnabled === 'function' ? adapter.isDispatchEnabled() : adapter.isConfigured();
+  if (!dispatchEnabled) {
+    return zeroSummary('PROVIDER_DISPATCH_DISABLED');
   }
 
   const normalizedTenantId = tenantId.toLowerCase();
@@ -271,6 +317,7 @@ export async function runPayoutDispatchCycle(
       allDeadLetteredIds.add(id);
     }
   }
+  const reclaimedIdSet = new Set(reclaimedJobs.map((j) => j.id));
 
   // Step 2: Claim fresh batch in its own short transaction (released before network I/O)
   const claimedJobs = await withTenantTx(pool, { tenantId: normalizedTenantId }, (client) =>
@@ -284,6 +331,17 @@ export async function runPayoutDispatchCycle(
   const ambiguousQuarantinedIds: string[] = [];
   const staleRejectedIds: string[] = [];
 
+  const quarantineJob = async (job: PayoutJob, reason: string): Promise<void> => {
+    const quarantineDiag = sanitizeDiagnosticError(`${SUBMISSION_UNKNOWN_MARKER} ${reason}`);
+    const deadUpdated = await transitionToDeadLetter(pool, normalizedTenantId, job, cleanWorkerId, quarantineDiag);
+    if (deadUpdated) {
+      ambiguousQuarantinedIds.push(job.id);
+      allDeadLetteredIds.add(job.id);
+    } else {
+      staleRejectedIds.push(job.id);
+    }
+  };
+
   const handleSucceeded = async (job: PayoutJob, providerUtr: string): Promise<void> => {
     try {
       const result = await withTenantTx(pool, { tenantId: normalizedTenantId }, (client) =>
@@ -296,37 +354,8 @@ export async function runPayoutDispatchCycle(
       }
     } catch (err) {
       if (err instanceof Error && err.message === 'INVALID_PROVIDER_UTR') {
-        // P2-01: Respect maxAttempts on INVALID_PROVIDER_UTR so rows never retry infinitely
-        if (job.attempts < job.maxAttempts) {
-          const updated = await transitionToRetryWait(
-            pool,
-            normalizedTenantId,
-            job,
-            cleanWorkerId,
-            'INVALID_PROVIDER_UTR',
-            baseBackoffSeconds,
-            maxBackoffSeconds
-          );
-          if (updated) {
-            retryWaitIds.push(job.id);
-          } else {
-            staleRejectedIds.push(job.id);
-          }
-        } else {
-          const deadUpdated = await transitionToDeadLetter(
-            pool,
-            normalizedTenantId,
-            job,
-            cleanWorkerId,
-            'INVALID_PROVIDER_UTR_MAX_ATTEMPTS'
-          );
-          if (deadUpdated) {
-            failedPermanentIds.push(job.id);
-            allDeadLetteredIds.add(job.id);
-          } else {
-            staleRejectedIds.push(job.id);
-          }
-        }
+        // P0-01: Provider claimed SUCCEEDED with invalid UTR -> quarantine immediately (never RETRY_WAIT; money may have moved!)
+        await quarantineJob(job, 'INVALID_PROVIDER_UTR_ON_SUCCEEDED');
       } else {
         throw err;
       }
@@ -335,65 +364,88 @@ export async function runPayoutDispatchCycle(
 
   // Step 3 & Step 4: Dispatch outside DB locks, then commit fenced result in fresh transaction
   for (const job of jobsToDispatch) {
-    // P1-06: Skip dispatch if lease is expired or within 5s safety margin
-    if (!job.leaseExpiresAt || job.leaseExpiresAt.getTime() <= Date.now() + MIN_LEASE_SAFETY_MARGIN_MS) {
+    // P1-06: Dynamic lease-relative deadline check (must hold lease through full dispatch timeout + 2s buffer)
+    const leaseRemainingMs = job.leaseExpiresAt ? job.leaseExpiresAt.getTime() - Date.now() : -1;
+    if (leaseRemainingMs < dispatchTimeoutMs + LEASE_SAFETY_BUFFER_MS) {
       staleRejectedIds.push(job.id);
       continue;
     }
 
-    let outcome = await dispatchWithTimeout(adapter, job, dispatchTimeoutMs);
-
-    // P0-01: Resolve AMBIGUOUS_OUTCOME via lookupPayoutStatus or quarantine to DEAD_LETTER (never blind retry!)
-    if (outcome.status === 'AMBIGUOUS_OUTCOME') {
-      const initialDiag = sanitizeDiagnosticError(outcome.error);
-      if (typeof adapter.lookupPayoutStatus === 'function') {
-        let lookup: PayoutLookupOutcome | 'LOOKUP_ERROR';
-        try {
-          lookup = await adapter.lookupPayoutStatus(job.idempotencyKey);
-        } catch {
-          lookup = 'LOOKUP_ERROR';
-        }
-        if (lookup === 'NOT_FOUND') {
-          outcome = { status: 'RETRYABLE_FAILURE', error: `CONFIRMED_NOT_FOUND_AFTER_${initialDiag}` };
-        } else if (lookup === 'LOOKUP_ERROR' || lookup.status === 'PENDING') {
-          const lookupLabel = lookup === 'LOOKUP_ERROR' ? 'LOOKUP_ERROR' : 'PENDING';
-          const quarantineDiag = sanitizeDiagnosticError(
-            `${SUBMISSION_UNKNOWN_MARKER} ${initialDiag} (lookup=${lookupLabel})`
-          );
-          const deadUpdated = await transitionToDeadLetter(
-            pool,
-            normalizedTenantId,
-            job,
-            cleanWorkerId,
-            quarantineDiag
-          );
-          if (deadUpdated) {
-            ambiguousQuarantinedIds.push(job.id);
-            allDeadLetteredIds.add(job.id);
-          } else {
-            staleRejectedIds.push(job.id);
-          }
+    // P0-01: Lookup-before-redispatch on ANY reclaimed job or attempts > 1
+    const requiresLookupBeforeDispatch = reclaimedIdSet.has(job.id) || job.attempts > 1;
+    if (requiresLookupBeforeDispatch) {
+      if (typeof adapter.lookupPayoutStatus !== 'function') {
+        await quarantineJob(job, 'PRE_DISPATCH_LOOKUP_UNAVAILABLE');
+        continue;
+      }
+      const preLookup = await lookupWithTimeout(adapter, job.idempotencyKey, dispatchTimeoutMs);
+      if (preLookup === 'NOT_FOUND') {
+        // Explicitly confirmed not found by provider -> re-verify lease headroom before dispatching
+        const postLookupRemainingMs = job.leaseExpiresAt ? job.leaseExpiresAt.getTime() - Date.now() : -1;
+        if (postLookupRemainingMs < dispatchTimeoutMs + LEASE_SAFETY_BUFFER_MS) {
+          staleRejectedIds.push(job.id);
           continue;
-        } else if (lookup.status === 'SUCCEEDED') {
-          outcome = { status: 'SUCCEEDED', providerUtr: lookup.providerUtr };
-        } else {
-          outcome = { status: 'RETRYABLE_FAILURE', error: sanitizeDiagnosticError(lookup.error) };
         }
+      } else if (preLookup === 'LOOKUP_TIMEOUT' || preLookup === 'LOOKUP_ERROR' || preLookup.status === 'PENDING') {
+        const label =
+          preLookup === 'LOOKUP_TIMEOUT' || preLookup === 'LOOKUP_ERROR' ? preLookup : 'PENDING';
+        await quarantineJob(job, `PRE_DISPATCH_LOOKUP_${label}`);
+        continue;
+      } else if (preLookup.status === 'SUCCEEDED') {
+        await handleSucceeded(job, preLookup.providerUtr);
+        continue;
       } else {
-        const quarantineDiag = sanitizeDiagnosticError(`${SUBMISSION_UNKNOWN_MARKER} ${initialDiag}`);
         const deadUpdated = await transitionToDeadLetter(
           pool,
           normalizedTenantId,
           job,
           cleanWorkerId,
-          quarantineDiag
+          sanitizeDiagnosticError(`PRE_DISPATCH_LOOKUP_FAILED: ${preLookup.error}`)
         );
         if (deadUpdated) {
-          ambiguousQuarantinedIds.push(job.id);
+          failedPermanentIds.push(job.id);
           allDeadLetteredIds.add(job.id);
         } else {
           staleRejectedIds.push(job.id);
         }
+        continue;
+      }
+    }
+
+    let outcome = await dispatchWithTimeout(adapter, job, dispatchTimeoutMs);
+
+    // P0-01: Resolve AMBIGUOUS_OUTCOME via bounded lookupPayoutStatus or quarantine to DEAD_LETTER (never blind retry!)
+    if (outcome.status === 'AMBIGUOUS_OUTCOME') {
+      const initialDiag = sanitizeDiagnosticError(outcome.error);
+      if (typeof adapter.lookupPayoutStatus === 'function') {
+        const lookup = await lookupWithTimeout(adapter, job.idempotencyKey, dispatchTimeoutMs);
+        if (lookup === 'NOT_FOUND') {
+          outcome = { status: 'RETRYABLE_FAILURE', error: `CONFIRMED_NOT_FOUND_AFTER_${initialDiag}` };
+        } else if (lookup === 'LOOKUP_TIMEOUT' || lookup === 'LOOKUP_ERROR' || lookup.status === 'PENDING') {
+          const lookupLabel =
+            lookup === 'LOOKUP_TIMEOUT' || lookup === 'LOOKUP_ERROR' ? lookup : 'PENDING';
+          await quarantineJob(job, `${initialDiag} (lookup=${lookupLabel})`);
+          continue;
+        } else if (lookup.status === 'SUCCEEDED') {
+          outcome = { status: 'SUCCEEDED', providerUtr: lookup.providerUtr };
+        } else {
+          const deadUpdated = await transitionToDeadLetter(
+            pool,
+            normalizedTenantId,
+            job,
+            cleanWorkerId,
+            sanitizeDiagnosticError(lookup.error)
+          );
+          if (deadUpdated) {
+            failedPermanentIds.push(job.id);
+            allDeadLetteredIds.add(job.id);
+          } else {
+            staleRejectedIds.push(job.id);
+          }
+          continue;
+        }
+      } else {
+        await quarantineJob(job, initialDiag);
         continue;
       }
     }
