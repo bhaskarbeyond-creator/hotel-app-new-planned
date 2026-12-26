@@ -2193,8 +2193,8 @@ test(
       );
     });
 
+    // P0-04: Default repo WITHOUT knownTenantIds running under restricted app_runtime via lookup_user_for_login
     const repo = createPgProductRepository(pool, {
-      knownTenantIds: [TENANT_A, TENANT_B],
       role: 'app_runtime',
     });
     const server = createAtithiOpsServer({
@@ -2308,7 +2308,7 @@ test(
       assert.equal(earlyOutRes.status, 409);
       assert.equal(((await earlyOutRes.json()) as { error: string }).error, 'INVALID_CLOCK_SEQUENCE');
 
-      // CHECK_IN succeeds, report verifiedHeadcount is server-computed, self-approval forbidden
+      // P1-05: CHECK_IN before ACCEPTED rejected 409 ASSIGNMENT_NOT_ACCEPTED
       const inQr = (await (
         await fetch(`${base}/api/v1/assignments/${assignmentId}/gate-token`, {
           method: 'POST',
@@ -2316,6 +2316,22 @@ test(
           body: JSON.stringify({ purpose: 'CHECK_IN', ttlMs: 60_000 }),
         })
       ).json()) as { token: string };
+      const preAcceptIn = await fetch(`${base}/api/v1/assignments/${assignmentId}/clock`, {
+        method: 'POST',
+        headers: auth(workerA1.body.token!),
+        body: JSON.stringify({ token: inQr.token, action: 'CHECK_IN' }),
+      });
+      assert.equal(preAcceptIn.status, 409);
+      assert.equal(((await preAcceptIn.json()) as { error: string }).error, 'ASSIGNMENT_NOT_ACCEPTED');
+
+      // Worker accepts assignment, then CHECK_IN succeeds
+      const acceptRes = await fetch(`${base}/api/v1/assignments/${assignmentId}`, {
+        method: 'PATCH',
+        headers: auth(workerA1.body.token!),
+        body: JSON.stringify({ status: 'ACCEPTED', expectedVersion: 1 }),
+      });
+      assert.equal(acceptRes.status, 200);
+
       const inRes = await fetch(`${base}/api/v1/assignments/${assignmentId}/clock`, {
         method: 'POST',
         headers: auth(workerA1.body.token!),
@@ -2323,10 +2339,50 @@ test(
       });
       assert.equal(inRes.status, 200);
 
+      // P1-05: Fresh CHECK_IN QR cannot record duplicate CHECK_IN (UNIQUE tenant_id, assignment_id, event_type)
+      const dupInQr = (await (
+        await fetch(`${base}/api/v1/assignments/${assignmentId}/gate-token`, {
+          method: 'POST',
+          headers: auth(buyerA.body.token!),
+          body: JSON.stringify({ purpose: 'CHECK_IN', ttlMs: 60_000 }),
+        })
+      ).json()) as { token: string };
+      const dupInRes = await fetch(`${base}/api/v1/assignments/${assignmentId}/clock`, {
+        method: 'POST',
+        headers: auth(workerA1.body.token!),
+        body: JSON.stringify({ token: dupInQr.token, action: 'CHECK_IN' }),
+      });
+      assert.equal(dupInRes.status, 409);
+      assert.equal(((await dupInRes.json()) as { error: string }).error, 'DUPLICATE_ATTENDANCE_EVENT');
+
+      // P1-06: Before CHECK_OUT, verifiedHeadcount is 0; after CHECK_OUT it is 1
+      const preOutRep = (await (
+        await fetch(`${base}/api/v1/bookings/${bookingId}/reports`, {
+          method: 'POST',
+          headers: auth(agencyA.body.token!),
+          body: JSON.stringify({ notes: 'PG12 pre-checkout report' }),
+        })
+      ).json()) as { report: { verifiedHeadcount: number } };
+      assert.equal(preOutRep.report.verifiedHeadcount, 0);
+
+      const outQr = (await (
+        await fetch(`${base}/api/v1/assignments/${assignmentId}/gate-token`, {
+          method: 'POST',
+          headers: auth(buyerA.body.token!),
+          body: JSON.stringify({ purpose: 'CHECK_OUT', ttlMs: 60_000 }),
+        })
+      ).json()) as { token: string };
+      const outRes = await fetch(`${base}/api/v1/assignments/${assignmentId}/clock`, {
+        method: 'POST',
+        headers: auth(workerA1.body.token!),
+        body: JSON.stringify({ token: outQr.token, action: 'CHECK_OUT' }),
+      });
+      assert.equal(outRes.status, 200);
+
       const repRes = await fetch(`${base}/api/v1/bookings/${bookingId}/reports`, {
         method: 'POST',
         headers: auth(adminA.body.token!),
-        body: JSON.stringify({ notes: 'PG11 admin report', verifiedHeadcount: 77 }),
+        body: JSON.stringify({ notes: 'PG12 admin report', verifiedHeadcount: 77 }),
       });
       assert.equal(repRes.status, 201);
       const repBody = (await repRes.json()) as { report: { id: string; verifiedHeadcount: number } };

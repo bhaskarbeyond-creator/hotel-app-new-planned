@@ -88,7 +88,7 @@ export function ErrorBanner({
         <button
           type="button"
           onClick={onRetry}
-          className="min-h-9 px-3 py-1.5 text-xs font-medium bg-white border border-[#FCA5A5] text-[#7F1D1D] rounded hover:bg-[#FEF2F2] whitespace-nowrap self-start sm:self-center"
+          className="min-h-11 px-3 py-1.5 text-xs font-medium bg-white border border-[#FCA5A5] text-[#7F1D1D] rounded hover:bg-[#FEF2F2] whitespace-nowrap self-start sm:self-center"
         >
           Retry
         </button>
@@ -133,7 +133,7 @@ export function ConflictBanner({
         <button
           type="button"
           onClick={onRefresh}
-          className="min-h-9 px-3 py-1.5 text-xs font-medium bg-white border border-[#FCD34D] text-[#78350F] rounded hover:bg-[#FFFBEB] whitespace-nowrap self-start sm:self-center"
+          className="min-h-11 px-3 py-1.5 text-xs font-medium bg-white border border-[#FCD34D] text-[#78350F] rounded hover:bg-[#FFFBEB] whitespace-nowrap self-start sm:self-center"
         >
           Refresh State
         </button>
@@ -196,7 +196,7 @@ export function StaleDataChip({
         <button
           type="button"
           onClick={onRefresh}
-          className="underline font-semibold hover:text-[#78350F] ml-1"
+          className="min-h-11 px-2 inline-flex items-center underline font-semibold hover:text-[#78350F] ml-1"
         >
           Refresh
         </button>
@@ -226,7 +226,7 @@ export function SuccessToast({
         <button
           type="button"
           onClick={onDismiss}
-          className="text-xs underline whitespace-nowrap hover:text-[#052E16]"
+          className="min-h-11 px-2 inline-flex items-center text-xs underline whitespace-nowrap hover:text-[#052E16]"
         >
           Dismiss
         </button>

@@ -46,7 +46,7 @@ function mapUser(r: Record<string, unknown>): ProductUserRecord {
     propertyId: r.property_id ? String(r.property_id) : null,
     passwordHash: String(r.password_hash),
     active: Boolean(r.active),
-    createdAt: toIso(r.created_at as Date | string) ?? new Date().toISOString(),
+    createdAt: toIso(r.created_at as Date | string | undefined) ?? '',
   };
 }
 
@@ -158,20 +158,45 @@ export function createPgProductRepository(
   return {
     persistenceMode: 'postgres',
 
-    async findUsersByEmail(email) {
+    async findUsersByEmail(email, opts) {
       const normalized = email.trim().toLowerCase();
-      const tenantIds = options?.knownTenantIds ?? [];
-      if (tenantIds.length === 0) {
-        // Query directly only if pool is NOT forced-RLS limited (fallback returns empty safely)
-        try {
-          const r = await pool.query(
-            `SELECT * FROM atithi_product_v1.users WHERE lower(email) = $1 AND active = true`,
-            [normalized]
+      if (opts?.tenantId) {
+        return runTx(opts.tenantId, async (client) => {
+          const r = await client.query(
+            `SELECT * FROM atithi_product_v1.users WHERE tenant_id = $1 AND lower(email) = $2 AND active = true`,
+            [opts.tenantId, normalized]
           );
           return r.rows.map(mapUser);
-        } catch {
-          return [];
+        });
+      }
+      const tenantIds = options?.knownTenantIds ?? [];
+      if (tenantIds.length === 0) {
+        // Pre-auth lookup via least-privilege SECURITY DEFINER helper; NEVER swallow DB errors!
+        if (txRole) {
+          const client = await pool.connect();
+          try {
+            await client.query('BEGIN');
+            await client.query(`SET LOCAL ROLE ${txRole}`);
+            const r = await client.query(
+              `SELECT tenant_id, id, email, role, display_name, property_id, password_hash, active
+               FROM atithi_product_v1.lookup_user_for_login($1)`,
+              [normalized]
+            );
+            await client.query('COMMIT');
+            return r.rows.map(mapUser);
+          } catch (err) {
+            await client.query('ROLLBACK').catch(() => {});
+            throw err;
+          } finally {
+            client.release();
+          }
         }
+        const r = await pool.query(
+          `SELECT tenant_id, id, email, role, display_name, property_id, password_hash, active
+           FROM atithi_product_v1.lookup_user_for_login($1)`,
+          [normalized]
+        );
+        return r.rows.map(mapUser);
       }
       const matches: ProductUserRecord[] = [];
       for (const tid of tenantIds) {
@@ -216,18 +241,22 @@ export function createPgProductRepository(
       });
     },
 
-    async isSessionActive(tenantId, jti, tokenHash, nowSec) {
+    async isSessionActive(tenantId, jti, tokenHash, expectedRole, nowSec) {
       return runTx(tenantId, async (client) => {
         const r = await client.query<{ ok: number }>(
           `SELECT 1 AS ok
-           FROM atithi_product_v1.sessions
-           WHERE tenant_id = $1
-             AND jti = $2
-             AND token_hash = $3
-             AND audience = $4
-             AND revoked_at IS NULL
-             AND expires_at > to_timestamp($5)`,
-          [tenantId, jti, tokenHash, PRODUCT_TOKEN_AUDIENCE, nowSec]
+           FROM atithi_product_v1.sessions s
+           JOIN atithi_product_v1.users u
+             ON u.tenant_id = s.tenant_id AND u.id = s.user_id
+           WHERE s.tenant_id = $1
+             AND s.jti = $2
+             AND s.token_hash = $3
+             AND s.audience = $4
+             AND s.revoked_at IS NULL
+             AND s.expires_at > to_timestamp($5)
+             AND u.active = true
+             AND u.role = $6`,
+          [tenantId, jti, tokenHash, PRODUCT_TOKEN_AUDIENCE, nowSec, expectedRole]
         );
         return r.rowCount === 1;
       });
@@ -295,7 +324,10 @@ export function createPgProductRepository(
             ? `AND EXISTS (
                  SELECT 1 FROM atithi_product_v1.assignments a
                  JOIN atithi_product_v1.workers w ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
-                 WHERE a.tenant_id = b.tenant_id AND a.booking_id = b.id AND a.status <> 'REPLACED' AND w.user_id = $2
+                 WHERE a.tenant_id = b.tenant_id
+                   AND a.booking_id = b.id
+                   AND a.status NOT IN ('REPLACED', 'DECLINED')
+                   AND w.user_id = $2
                )`
             : '';
         const params: unknown[] = viewer.role === 'WORKER' ? [tenantId, viewer.sub] : [tenantId];
@@ -334,7 +366,10 @@ export function createPgProductRepository(
         const r = await client.query(
           `SELECT 1 FROM atithi_product_v1.assignments a
            JOIN atithi_product_v1.workers w ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
-           WHERE a.tenant_id = $1 AND a.booking_id = $2 AND a.status <> 'REPLACED' AND w.user_id = $3
+           WHERE a.tenant_id = $1
+             AND a.booking_id = $2
+             AND a.status NOT IN ('REPLACED', 'DECLINED')
+             AND w.user_id = $3
            LIMIT 1`,
           [tenantId, bookingId, userId]
         );
@@ -419,7 +454,9 @@ export function createPgProductRepository(
         }
         if (input.nextStatus === 'ALLOCATED') {
           const r = await client.query<{ c: number }>(
-            `SELECT COUNT(*)::int AS c FROM atithi_product_v1.assignments WHERE tenant_id = $1 AND booking_id = $2 AND status <> 'REPLACED'`,
+            `SELECT COUNT(*)::int AS c
+             FROM atithi_product_v1.assignments
+             WHERE tenant_id = $1 AND booking_id = $2 AND status NOT IN ('REPLACED', 'DECLINED')`,
             [input.tenantId, input.bookingId]
           );
           if ((r.rows[0]?.c ?? 0) < 1) {
@@ -517,24 +554,33 @@ export function createPgProductRepository(
         if (!bRes.rows[0]) throw new ProductApiError(404, 'NOT_FOUND');
         const booking = mapBooking(bRes.rows[0]);
         if (booking.status === 'CLOSED' || booking.status === 'CANCELLED') {
-          throw new ProductApiError(409, 'INVALID_STATE_TRANSITION');
+          throw new ProductApiError(409, 'BOOKING_TERMINAL', 'Cannot modify assignments on a closed or cancelled booking.');
         }
         if (input.expectedVersion !== undefined && booking.rowVersion !== input.expectedVersion) {
           throw new ProductApiError(409, 'STALE_VERSION');
         }
 
         const seenSeats = new Set<number>();
+        const seenWorkers = new Set<string>();
         for (const seat of input.seats) {
           if (seat.seatNo < 1 || seat.seatNo > booking.headcount) {
             throw new ProductApiError(400, 'INVALID_SEAT_NO');
           }
           if (seenSeats.has(seat.seatNo)) throw new ProductApiError(400, 'DUPLICATE_SEAT_NO');
           seenSeats.add(seat.seatNo);
-          const wRes = await client.query(
-            `SELECT id FROM atithi_product_v1.workers WHERE tenant_id = $1 AND id = $2 AND active = true`,
-            [input.tenantId, seat.workerId]
+          const wid = seat.workerId.toLowerCase();
+          if (seenWorkers.has(wid)) {
+            throw new ProductApiError(409, 'DUPLICATE_WORKER_IN_BOOKING');
+          }
+          seenWorkers.add(wid);
+          const wRes = await client.query<{ id: string; active: boolean; verified: boolean }>(
+            `SELECT id, active, verified FROM atithi_product_v1.workers WHERE tenant_id = $1 AND id = $2`,
+            [input.tenantId, wid]
           );
           if (!wRes.rows[0]) throw new ProductApiError(404, 'WORKER_NOT_FOUND');
+          if (!wRes.rows[0].active || !wRes.rows[0].verified) {
+            throw new ProductApiError(409, 'WORKER_NOT_ELIGIBLE', 'Worker must be active and verified.');
+          }
         }
 
         const curRes = await client.query<{
@@ -614,6 +660,22 @@ export function createPgProductRepository(
 
     async updateAssignmentStatus(input) {
       return runTx(input.tenantId, async (client) => {
+        // P1-02: Lookup booking_id without lock, then lock booking -> assignment
+        const refRes = await client.query<{ booking_id: string }>(
+          `SELECT booking_id FROM atithi_product_v1.assignments WHERE tenant_id = $1 AND id = $2`,
+          [input.tenantId, input.assignmentId]
+        );
+        if (!refRes.rows[0]) throw new ProductApiError(404, 'NOT_FOUND');
+        const bRes = await client.query(
+          `SELECT * FROM atithi_product_v1.bookings WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
+          [input.tenantId, refRes.rows[0].booking_id]
+        );
+        if (!bRes.rows[0]) throw new ProductApiError(404, 'NOT_FOUND');
+        const booking = mapBooking(bRes.rows[0]);
+        if (booking.status === 'CLOSED' || booking.status === 'CANCELLED') {
+          throw new ProductApiError(409, 'BOOKING_TERMINAL', 'Cannot modify assignments on a closed or cancelled booking.');
+        }
+
         const curRes = await client.query(
           `SELECT a.*, w.user_id AS worker_user_id,
                   EXISTS (SELECT 1 FROM atithi_product_v1.attendance_events ae WHERE ae.tenant_id = a.tenant_id AND ae.assignment_id = a.id) AS has_attendance
@@ -666,6 +728,19 @@ export function createPgProductRepository(
 
     async consumeQrGrantAndClock(input) {
       return runTx(input.tenantId, async (client) => {
+        // P1-02: Normalize lock order to booking -> assignment -> qr_grant to avoid deadlocks
+        const refRes = await client.query<{ booking_id: string }>(
+          `SELECT booking_id FROM atithi_product_v1.assignments WHERE tenant_id = $1 AND id = $2`,
+          [input.tenantId, input.assignmentId]
+        );
+        if (!refRes.rows[0]) throw new ProductApiError(404, 'NOT_FOUND');
+        const bookingId = String(refRes.rows[0].booking_id);
+        const bRes = await client.query(
+          `SELECT * FROM atithi_product_v1.bookings WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
+          [input.tenantId, bookingId]
+        );
+        if (!bRes.rows[0]) throw new ProductApiError(404, 'NOT_FOUND');
+
         const aRes = await client.query(
           `SELECT a.*, w.user_id AS worker_user_id
            FROM atithi_product_v1.assignments a
@@ -678,12 +753,14 @@ export function createPgProductRepository(
         if (input.actor.role === 'WORKER' && String(aRes.rows[0].worker_user_id ?? '') !== input.actor.sub) {
           throw new ProductApiError(403, 'FORBIDDEN');
         }
-        const bookingId = String(aRes.rows[0].booking_id);
-        const bRes = await client.query(
-          `SELECT * FROM atithi_product_v1.bookings WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
-          [input.tenantId, bookingId]
-        );
-        if (!bRes.rows[0]) throw new ProductApiError(404, 'NOT_FOUND');
+        const assignmentStatus = String(aRes.rows[0].status) as AssignmentStatus;
+        if (input.purpose === 'CHECK_IN' && assignmentStatus !== 'ACCEPTED') {
+          throw new ProductApiError(
+            409,
+            'ASSIGNMENT_NOT_ACCEPTED',
+            'Worker must accept the assignment before clocking in.'
+          );
+        }
 
         const gRes = await client.query<{
           assignment_id: string;
@@ -709,6 +786,18 @@ export function createPgProductRepository(
         }
         if (new Date(grant.expires_at).getTime() <= Date.parse(input.nowIso)) {
           throw new ProductApiError(401, 'INVALID_QR_TOKEN', 'QR token expired.');
+        }
+        const dupRes = await client.query(
+          `SELECT 1 FROM atithi_product_v1.attendance_events
+           WHERE tenant_id = $1 AND assignment_id = $2 AND event_type = $3 LIMIT 1`,
+          [input.tenantId, input.assignmentId, input.purpose]
+        );
+        if ((dupRes.rowCount ?? 0) > 0) {
+          throw new ProductApiError(
+            409,
+            'DUPLICATE_ATTENDANCE_EVENT',
+            `${input.purpose} already recorded for this assignment.`
+          );
         }
         if (input.purpose === 'CHECK_OUT') {
           const checkInRes = await client.query(
@@ -789,9 +878,15 @@ export function createPgProductRepository(
           [input.tenantId, input.bookingId]
         );
         const countRes = await client.query<{ verified: number }>(
-          `SELECT COUNT(DISTINCT assignment_id)::int AS verified
-           FROM atithi_product_v1.attendance_events
-           WHERE tenant_id = $1 AND booking_id = $2 AND event_type = 'CHECK_IN'`,
+          `SELECT COUNT(*)::int AS verified
+           FROM (
+             SELECT assignment_id
+             FROM atithi_product_v1.attendance_events
+             WHERE tenant_id = $1 AND booking_id = $2
+               AND event_type IN ('CHECK_IN', 'CHECK_OUT')
+             GROUP BY assignment_id
+             HAVING COUNT(DISTINCT event_type) = 2
+           ) complete_shifts`,
           [input.tenantId, input.bookingId]
         );
         const ins = await client.query(
@@ -823,6 +918,17 @@ export function createPgProductRepository(
 
     async reviewReportRevision(input) {
       return runTx(input.tenantId, async (client) => {
+        // P1-02: Lock order booking -> report_revision
+        const refRes = await client.query<{ booking_id: string }>(
+          `SELECT booking_id FROM atithi_product_v1.report_revisions WHERE tenant_id = $1 AND id = $2`,
+          [input.tenantId, input.reportId]
+        );
+        if (!refRes.rows[0]) throw new ProductApiError(404, 'NOT_FOUND');
+        const bRes = await client.query(
+          `SELECT * FROM atithi_product_v1.bookings WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
+          [input.tenantId, refRes.rows[0].booking_id]
+        );
+        if (!bRes.rows[0]) throw new ProductApiError(404, 'NOT_FOUND');
         const rRes = await client.query(
           `SELECT * FROM atithi_product_v1.report_revisions WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
           [input.tenantId, input.reportId]
@@ -835,6 +941,21 @@ export function createPgProductRepository(
         if (current.submittedBy === input.actorId) {
           throw new ProductApiError(403, 'SELF_APPROVAL_FORBIDDEN', 'Submitter cannot approve their own report.');
         }
+        if (input.nextStatus === 'APPROVED') {
+          const latestRes = await client.query<{ max_rev: number }>(
+            `SELECT COALESCE(MAX(revision_no), 0)::int AS max_rev
+             FROM atithi_product_v1.report_revisions
+             WHERE tenant_id = $1 AND booking_id = $2`,
+            [input.tenantId, current.bookingId]
+          );
+          if (current.revisionNo < Number(latestRes.rows[0]?.max_rev ?? 0)) {
+            throw new ProductApiError(
+              409,
+              'SUPERSEDED_REPORT_REVISION',
+              'Only the latest report revision may be approved.'
+            );
+          }
+        }
         const upd = await client.query(
           `UPDATE atithi_product_v1.report_revisions
            SET status = $3,
@@ -843,10 +964,6 @@ export function createPgProductRepository(
            WHERE tenant_id = $1 AND id = $2
            RETURNING *`,
           [input.tenantId, input.reportId, input.nextStatus, input.actorId, input.notes ?? '']
-        );
-        const bRes = await client.query(
-          `SELECT * FROM atithi_product_v1.bookings WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
-          [input.tenantId, current.bookingId]
         );
         let booking = mapBooking(bRes.rows[0]);
         if (input.nextStatus === 'APPROVED' && booking.status === 'RECONCILING') {
@@ -883,21 +1000,40 @@ export function createPgProductRepository(
           const wRes = await client.query(
             `SELECT 1 FROM atithi_product_v1.assignments a
              JOIN atithi_product_v1.workers w ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
-             WHERE a.tenant_id = $1 AND a.booking_id = $2 AND a.status <> 'REPLACED' AND w.user_id = $3 LIMIT 1`,
+             WHERE a.tenant_id = $1 AND a.booking_id = $2
+               AND a.status NOT IN ('REPLACED', 'DECLINED')
+               AND w.user_id = $3
+             LIMIT 1`,
             [input.tenantId, input.bookingId, input.actor.sub]
           );
           if ((wRes.rowCount ?? 0) === 0) throw new ProductApiError(403, 'FORBIDDEN');
-        }
-        if (input.actor.role === 'BUYER' && booking.buyerUserId !== input.actor.sub) {
+        } else if (input.actor.role === 'BUYER') {
+          if (booking.buyerUserId !== input.actor.sub) throw new ProductApiError(403, 'FORBIDDEN');
+        } else if (input.actor.role === 'AGENCY') {
+          const agRes = await client.query(
+            `SELECT 1 FROM atithi_product_v1.assignments a
+             JOIN atithi_product_v1.workers w ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
+             WHERE a.tenant_id = $1 AND a.booking_id = $2
+               AND a.status NOT IN ('REPLACED', 'DECLINED')
+               AND w.agency_id = $3
+             LIMIT 1`,
+            [input.tenantId, input.bookingId, input.actor.sub]
+          );
+          if ((agRes.rowCount ?? 0) === 0) throw new ProductApiError(403, 'FORBIDDEN');
+        } else if (input.actor.role !== 'ADMIN') {
           throw new ProductApiError(403, 'FORBIDDEN');
         }
+        const disputeId = crypto.randomUUID();
         const ins = await client.query(
           `INSERT INTO atithi_product_v1.disputes
              (tenant_id, id, booking_id, opened_by, status, evidence_note, row_version)
            VALUES ($1, $2, $3, $4, 'OPEN', $5, 1)
            RETURNING *`,
-          [input.tenantId, crypto.randomUUID(), input.bookingId, input.actor.sub, input.evidenceNote]
+          [input.tenantId, disputeId, input.bookingId, input.actor.sub, input.evidenceNote]
         );
+        await appendAudit(client, input.tenantId, input.actor.sub, 'DISPUTE_OPENED', 'dispute', disputeId, {
+          bookingId: input.bookingId,
+        });
         return mapDispute(ins.rows[0]);
       });
     },
@@ -933,6 +1069,19 @@ export function createPgProductRepository(
           [input.tenantId, input.disputeId, input.nextStatus, input.actorId, input.resolutionNote ?? '', current.rowVersion]
         );
         if (!upd.rows[0]) throw new ProductApiError(409, 'STALE_VERSION');
+        await appendAudit(
+          client,
+          input.tenantId,
+          input.actorId,
+          input.nextStatus === 'RESOLVED'
+            ? 'DISPUTE_RESOLVED'
+            : input.nextStatus === 'REJECTED'
+              ? 'DISPUTE_REJECTED'
+              : 'DISPUTE_UPDATED',
+          'dispute',
+          input.disputeId,
+          { from: current.status, to: input.nextStatus }
+        );
         return mapDispute(upd.rows[0]);
       });
     },

@@ -139,11 +139,37 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.attendance_events (
   recorded_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, id),
   UNIQUE (tenant_id, qr_jti),
+  UNIQUE (tenant_id, assignment_id, event_type),
   FOREIGN KEY (tenant_id, assignment_id) REFERENCES atithi_product_v1.assignments(tenant_id, id),
   FOREIGN KEY (tenant_id, booking_id) REFERENCES atithi_product_v1.bookings(tenant_id, id),
   FOREIGN KEY (tenant_id, qr_jti) REFERENCES atithi_product_v1.qr_grants(tenant_id, jti),
   FOREIGN KEY (tenant_id, actor_id) REFERENCES atithi_product_v1.users(tenant_id, id)
 );
+
+-- Idempotent constraint guard when re-running migration on existing V14.29 schema
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1'
+      AND t.relname = 'attendance_events'
+      AND c.conname = 'uq_attendance_assignment_event_type'
+  ) AND NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1'
+      AND t.relname = 'attendance_events'
+      AND c.contype = 'u'
+      AND pg_get_constraintdef(c.oid) = 'UNIQUE (tenant_id, assignment_id, event_type)'
+  ) THEN
+    ALTER TABLE atithi_product_v1.attendance_events
+      ADD CONSTRAINT uq_attendance_assignment_event_type
+      UNIQUE (tenant_id, assignment_id, event_type);
+  END IF;
+END $$;
 
 DROP TRIGGER IF EXISTS trg_attendance_events_immutable ON atithi_product_v1.attendance_events;
 CREATE TRIGGER trg_attendance_events_immutable
@@ -275,12 +301,37 @@ BEGIN
   END LOOP;
 END $$;
 
+-- Safe pre-auth login lookup helper (returns only active login columns; bypasses forced RLS under owner)
+CREATE OR REPLACE FUNCTION atithi_product_v1.lookup_user_for_login(p_email TEXT)
+RETURNS TABLE (
+  tenant_id     UUID,
+  id            UUID,
+  email         TEXT,
+  role          TEXT,
+  display_name  TEXT,
+  property_id   UUID,
+  password_hash TEXT,
+  active        BOOLEAN
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = atithi_product_v1, pg_temp
+AS $$
+  SELECT u.tenant_id, u.id, u.email, u.role, u.display_name, u.property_id, u.password_hash, u.active
+  FROM atithi_product_v1.users u
+  WHERE lower(u.email) = lower(btrim(p_email))
+    AND u.active = true;
+$$;
+REVOKE ALL ON FUNCTION atithi_product_v1.lookup_user_for_login(TEXT) FROM PUBLIC;
+
 -- Minimal least-privilege grants for `app_runtime` (guarded if role does not exist yet)
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_runtime') THEN
     GRANT USAGE ON SCHEMA atithi_product_v1 TO app_runtime;
     GRANT EXECUTE ON FUNCTION atithi_product_v1.require_tenant_id() TO app_runtime;
+    GRANT EXECUTE ON FUNCTION atithi_product_v1.lookup_user_for_login(TEXT) TO app_runtime;
     GRANT SELECT, INSERT, UPDATE ON
       atithi_product_v1.users,
       atithi_product_v1.sessions,

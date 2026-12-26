@@ -215,10 +215,16 @@ export interface IdempotencyRecord {
 
 export interface ProductRepository {
   readonly persistenceMode: 'memory' | 'postgres';
-  findUsersByEmail(email: string): Promise<ProductUserRecord[]>;
+  findUsersByEmail(email: string, options?: { tenantId?: string }): Promise<ProductUserRecord[]>;
   getUserById(tenantId: string, userId: string): Promise<ProductUserRecord | null>;
   createSession(record: ProductSessionRecord): Promise<void>;
-  isSessionActive(tenantId: string, jti: string, tokenHash: string, nowSec: number): Promise<boolean>;
+  isSessionActive(
+    tenantId: string,
+    jti: string,
+    tokenHash: string,
+    expectedRole: ProductRole,
+    nowSec: number
+  ): Promise<boolean>;
   revokeSession(tenantId: string, jti: string, tokenHash: string): Promise<void>;
   getIdempotencyRecord(
     tenantId: string,
@@ -693,13 +699,18 @@ export function createInMemoryProductRepository(options?: {
   };
 
   const countVerifiedHeadcount = (tenantId: string, bookingId: string): number => {
-    const checkedInAssignments = new Set<string>();
+    const checkedIn = new Set<string>();
+    const checkedOut = new Set<string>();
     for (const ev of attendance.values()) {
-      if (ev.tenantId === tenantId && ev.bookingId === bookingId && ev.eventType === 'CHECK_IN') {
-        checkedInAssignments.add(ev.assignmentId);
-      }
+      if (ev.tenantId !== tenantId || ev.bookingId !== bookingId) continue;
+      if (ev.eventType === 'CHECK_IN') checkedIn.add(ev.assignmentId);
+      if (ev.eventType === 'CHECK_OUT') checkedOut.add(ev.assignmentId);
     }
-    return checkedInAssignments.size;
+    let count = 0;
+    for (const assignmentId of checkedIn) {
+      if (checkedOut.has(assignmentId)) count += 1;
+    }
+    return count;
   };
 
   const hasAssignmentAttendance = (tenantId: string, assignmentId: string): boolean => {
@@ -721,10 +732,11 @@ export function createInMemoryProductRepository(options?: {
   return {
     persistenceMode: 'memory',
 
-    async findUsersByEmail(email) {
+    async findUsersByEmail(email, opts) {
       const normalized = email.trim().toLowerCase();
+      const targetTenant = opts?.tenantId?.toLowerCase();
       return Array.from(users.values())
-        .filter((u) => u.email === normalized && u.active)
+        .filter((u) => u.email === normalized && u.active && (!targetTenant || u.tenantId === targetTenant))
         .map((u) => ({ ...u }));
     },
 
@@ -737,13 +749,15 @@ export function createInMemoryProductRepository(options?: {
       sessions.set(tKey(record.tenantId, record.jti), { ...record });
     },
 
-    async isSessionActive(tenantId, jti, tokenHash, nowSec) {
+    async isSessionActive(tenantId, jti, tokenHash, expectedRole, nowSec) {
       const s = sessions.get(tKey(tenantId, jti));
       if (!s) return false;
       if (s.tokenHash !== tokenHash) return false;
       if (s.audience !== PRODUCT_TOKEN_AUDIENCE) return false;
       if (s.revokedAt !== null) return false;
-      return Date.parse(s.expiresAt) > nowSec * 1000;
+      if (Date.parse(s.expiresAt) <= nowSec * 1000) return false;
+      const u = users.get(tKey(tenantId, s.userId));
+      return Boolean(u && u.active && u.role === expectedRole);
     },
 
     async revokeSession(tenantId, jti, tokenHash) {
@@ -772,7 +786,7 @@ export function createInMemoryProductRepository(options?: {
       if (viewer.role === 'WORKER') {
         const assignedBookingIds = new Set<string>();
         for (const a of assignments.values()) {
-          if (a.tenantId !== tid || a.status === 'REPLACED') continue;
+          if (a.tenantId !== tid || a.status === 'REPLACED' || a.status === 'DECLINED') continue;
           const w = workers.get(tKey(tid, a.workerId));
           if (w?.userId === viewer.sub) assignedBookingIds.add(a.bookingId);
         }
@@ -796,7 +810,12 @@ export function createInMemoryProductRepository(options?: {
     async isWorkerAssignedToBooking(tenantId, bookingId, userId) {
       const tid = tenantId.toLowerCase();
       for (const a of assignments.values()) {
-        if (a.tenantId === tid && a.bookingId === bookingId && a.status !== 'REPLACED') {
+        if (
+          a.tenantId === tid &&
+          a.bookingId === bookingId &&
+          a.status !== 'REPLACED' &&
+          a.status !== 'DECLINED'
+        ) {
           const w = workers.get(tKey(tid, a.workerId));
           if (w?.userId === userId) return true;
         }
@@ -839,12 +858,19 @@ export function createInMemoryProductRepository(options?: {
       }
       if (input.nextStatus === 'ALLOCATED') {
         const hasActive = Array.from(assignments.values()).some(
-          (a) => a.tenantId === input.tenantId && a.bookingId === input.bookingId && a.status !== 'REPLACED'
+          (a) =>
+            a.tenantId === input.tenantId &&
+            a.bookingId === input.bookingId &&
+            a.status !== 'REPLACED' &&
+            a.status !== 'DECLINED'
         );
         if (!hasActive) throw new ProductApiError(409, 'PRECONDITION_FAILED', 'At least one active assignment is required.');
       }
       if (input.nextStatus === 'IN_PROGRESS') {
-        if (countVerifiedHeadcount(input.tenantId, input.bookingId) < 1) {
+        const hasCheckIn = Array.from(attendance.values()).some(
+          (ev) => ev.tenantId === input.tenantId && ev.bookingId === input.bookingId && ev.eventType === 'CHECK_IN'
+        );
+        if (!hasCheckIn) {
           throw new ProductApiError(409, 'PRECONDITION_FAILED', 'At least one CHECK_IN attendance event is required.');
         }
       }
@@ -888,13 +914,14 @@ export function createInMemoryProductRepository(options?: {
       const booking = bookings.get(bKey);
       if (!booking) throw new ProductApiError(404, 'NOT_FOUND');
       if (booking.status === 'CLOSED' || booking.status === 'CANCELLED') {
-        throw new ProductApiError(409, 'INVALID_STATE_TRANSITION');
+        throw new ProductApiError(409, 'BOOKING_TERMINAL', 'Cannot modify assignments on a closed or cancelled booking.');
       }
       if (input.expectedVersion !== undefined && booking.rowVersion !== input.expectedVersion) {
         throw new ProductApiError(409, 'STALE_VERSION');
       }
 
       const seenSeats = new Set<number>();
+      const seenWorkers = new Set<string>();
       for (const seat of input.seats) {
         if (!Number.isSafeInteger(seat.seatNo) || seat.seatNo < 1 || seat.seatNo > booking.headcount) {
           throw new ProductApiError(400, 'INVALID_SEAT_NO');
@@ -903,9 +930,17 @@ export function createInMemoryProductRepository(options?: {
           throw new ProductApiError(400, 'DUPLICATE_SEAT_NO');
         }
         seenSeats.add(seat.seatNo);
-        const w = workers.get(tKey(input.tenantId, seat.workerId));
-        if (!w || !w.active) {
+        const wid = seat.workerId.toLowerCase();
+        if (seenWorkers.has(wid)) {
+          throw new ProductApiError(409, 'DUPLICATE_WORKER_IN_BOOKING');
+        }
+        seenWorkers.add(wid);
+        const w = workers.get(tKey(input.tenantId, wid));
+        if (!w) {
           throw new ProductApiError(404, 'WORKER_NOT_FOUND');
+        }
+        if (!w.active || !w.verified) {
+          throw new ProductApiError(409, 'WORKER_NOT_ELIGIBLE', 'Worker must be active and verified.');
         }
       }
 
@@ -986,6 +1021,11 @@ export function createInMemoryProductRepository(options?: {
       const key = tKey(input.tenantId, input.assignmentId);
       const current = assignments.get(key);
       if (!current) throw new ProductApiError(404, 'NOT_FOUND');
+      const booking = bookings.get(tKey(input.tenantId, current.bookingId));
+      if (!booking) throw new ProductApiError(404, 'NOT_FOUND');
+      if (booking.status === 'CLOSED' || booking.status === 'CANCELLED') {
+        throw new ProductApiError(409, 'BOOKING_TERMINAL', 'Cannot modify assignments on a closed or cancelled booking.');
+      }
       const w = workers.get(tKey(input.tenantId, current.workerId));
       if (input.actor.role === 'WORKER' && w?.userId !== input.actor.sub) {
         throw new ProductApiError(403, 'FORBIDDEN');
@@ -1037,6 +1077,23 @@ export function createInMemoryProductRepository(options?: {
       }
       if (Date.parse(grant.expiresAt) <= Date.parse(input.nowIso)) {
         throw new ProductApiError(401, 'INVALID_QR_TOKEN', 'QR token expired.');
+      }
+      // P1-05: CHECK_IN requires ACCEPTED assignment; strict uniqueness per (assignment, event_type)
+      if (input.purpose === 'CHECK_IN' && assignment.status !== 'ACCEPTED') {
+        throw new ProductApiError(
+          409,
+          'ASSIGNMENT_NOT_ACCEPTED',
+          'Worker must accept the assignment before clocking in.'
+        );
+      }
+      const alreadyRecorded = Array.from(attendance.values()).some(
+        (ev) =>
+          ev.tenantId === input.tenantId &&
+          ev.assignmentId === input.assignmentId &&
+          ev.eventType === input.purpose
+      );
+      if (alreadyRecorded) {
+        throw new ProductApiError(409, 'DUPLICATE_ATTENDANCE_EVENT', `${input.purpose} already recorded for this assignment.`);
       }
       // P1-05: Strict clock sequence — NEVER fabricate checkedInAt!
       if (input.purpose === 'CHECK_OUT' && !hasAssignmentCheckIn(input.tenantId, input.assignmentId)) {
@@ -1123,6 +1180,21 @@ export function createInMemoryProductRepository(options?: {
       if (report.submittedBy === input.actorId) {
         throw new ProductApiError(403, 'SELF_APPROVAL_FORBIDDEN', 'Submitter cannot approve their own report.');
       }
+      if (input.nextStatus === 'APPROVED') {
+        let maxRev = report.revisionNo;
+        for (const r of reports.values()) {
+          if (r.tenantId === input.tenantId && r.bookingId === report.bookingId && r.revisionNo > maxRev) {
+            maxRev = r.revisionNo;
+          }
+        }
+        if (report.revisionNo < maxRev) {
+          throw new ProductApiError(
+            409,
+            'SUPERSEDED_REPORT_REVISION',
+            'Only the latest report revision may be approved.'
+          );
+        }
+      }
       const nextReport: ProductReportRevision = {
         ...report,
         status: input.nextStatus,
@@ -1154,8 +1226,23 @@ export function createInMemoryProductRepository(options?: {
       if (input.actor.role === 'WORKER') {
         const assigned = await this.isWorkerAssignedToBooking(input.tenantId, input.bookingId, input.actor.sub);
         if (!assigned) throw new ProductApiError(403, 'FORBIDDEN');
-      }
-      if (input.actor.role === 'BUYER' && booking.buyerUserId !== input.actor.sub) {
+      } else if (input.actor.role === 'BUYER') {
+        if (booking.buyerUserId !== input.actor.sub) throw new ProductApiError(403, 'FORBIDDEN');
+      } else if (input.actor.role === 'AGENCY') {
+        const isAssignedAgency = Array.from(assignments.values()).some((a) => {
+          if (
+            a.tenantId !== input.tenantId ||
+            a.bookingId !== input.bookingId ||
+            a.status === 'REPLACED' ||
+            a.status === 'DECLINED'
+          ) {
+            return false;
+          }
+          const w = workers.get(tKey(input.tenantId, a.workerId));
+          return w?.agencyId === input.actor.sub;
+        });
+        if (!isAssignedAgency) throw new ProductApiError(403, 'FORBIDDEN');
+      } else if (input.actor.role !== 'ADMIN') {
         throw new ProductApiError(403, 'FORBIDDEN');
       }
       const dispute: ProductDispute = {
@@ -1431,7 +1518,13 @@ async function authenticateProductRequest(
   const claims = verifyProductSessionToken(token, ctx.productSessionSecret, nowSec);
   if (!claims) return { ok: false, status: 401, error: 'UNAUTHORIZED' };
   const tokHash = hashToken(token);
-  const active = await ctx.repository.isSessionActive(claims.tenantId, claims.jti, tokHash, nowSec);
+  const active = await ctx.repository.isSessionActive(
+    claims.tenantId,
+    claims.jti,
+    tokHash,
+    claims.role,
+    nowSec
+  );
   if (!active) return { ok: false, status: 401, error: 'TOKEN_REVOKED' };
   return { ok: true, claims, tokenHash: tokHash };
 }
@@ -1494,7 +1587,29 @@ export async function handleProductApiRequest(
         return true;
       }
 
-      const candidates = await ctx.repository.findUsersByEmail(email);
+      const rawTenantId =
+        typeof bodyRes.value.tenantId === 'string' && bodyRes.value.tenantId.trim()
+          ? bodyRes.value.tenantId.trim()
+          : '';
+      const rawTenantSlug =
+        typeof bodyRes.value.tenantSlug === 'string' && bodyRes.value.tenantSlug.trim()
+          ? bodyRes.value.tenantSlug.trim().toLowerCase()
+          : '';
+      let tenantFilter: string | undefined;
+      if (rawTenantId) {
+        if (!STRICT_UUID_REGEX.test(rawTenantId)) {
+          sendJson(res, 400, { error: 'INVALID_TENANT_ID' });
+          return true;
+        }
+        tenantFilter = rawTenantId.toLowerCase();
+      } else if (rawTenantSlug && STRICT_UUID_REGEX.test(rawTenantSlug)) {
+        tenantFilter = rawTenantSlug;
+      }
+
+      const candidates = await ctx.repository.findUsersByEmail(
+        email,
+        tenantFilter ? { tenantId: tenantFilter } : undefined
+      );
       // Verify against scrypt hash even if no account matches to limit timing disclosure
       let matched: ProductUserRecord | null = null;
       if (candidates.length === 0) {
@@ -2082,6 +2197,17 @@ export async function handleProductApiRequest(
       }
       if (code === '23514' || code === '22P02') {
         sendJson(res, 400, { error: 'INVALID_REQUEST' });
+        return true;
+      }
+      if (
+        code === '08000' ||
+        code === '08003' ||
+        code === '08006' ||
+        code === '57P01' ||
+        code === '57P03' ||
+        code === 'ECONNREFUSED'
+      ) {
+        sendJson(res, 503, { error: 'SERVICE_UNAVAILABLE' });
         return true;
       }
       if (code === '42501') {

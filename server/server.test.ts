@@ -2293,8 +2293,17 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
     assert.equal(selfApprove.status, 403);
     assert.equal(((await selfApprove.json()) as { error: string }).error, 'SELF_APPROVAL_FORBIDDEN');
 
-    // 13. PATCH /api/v1/reports/:id — BUYER approves rev 1 (RECONCILING -> CLOSED); re-review -> 409
-    const approveRes = await fetch(`${base}/api/v1/reports/${reportBody.report.id}`, {
+    // 13. PATCH /api/v1/reports/:id — approving superseded rev 1 -> 409 SUPERSEDED_REPORT_REVISION
+    const supersededApprove = await fetch(`${base}/api/v1/reports/${reportBody.report.id}`, {
+      method: 'PATCH',
+      headers: authHeader(buyerA.body.token!),
+      body: JSON.stringify({ status: 'APPROVED', notes: 'Attempt approving superseded rev 1.' }),
+    });
+    assert.equal(supersededApprove.status, 409);
+    assert.equal(((await supersededApprove.json()) as { error: string }).error, 'SUPERSEDED_REPORT_REVISION');
+
+    // BUYER approves latest rev 2 (RECONCILING -> CLOSED); re-review -> 409 REPORT_ALREADY_APPROVED
+    const approveRes = await fetch(`${base}/api/v1/reports/${adminReportId}`, {
       method: 'PATCH',
       headers: authHeader(buyerA.body.token!),
       body: JSON.stringify({ status: 'APPROVED', notes: 'Matches gate count.' }),
@@ -2307,13 +2316,25 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
     assert.equal(approved.report.status, 'APPROVED');
     assert.equal(approved.booking.status, 'CLOSED');
 
-    const reReview = await fetch(`${base}/api/v1/reports/${reportBody.report.id}`, {
+    const reReview = await fetch(`${base}/api/v1/reports/${adminReportId}`, {
       method: 'PATCH',
       headers: authHeader(buyerA.body.token!),
       body: JSON.stringify({ status: 'REVISION_REQUESTED', notes: 'Post-approval mutation attempt' }),
     });
     assert.equal(reReview.status, 409);
     assert.equal(((await reReview.json()) as { error: string }).error, 'REPORT_ALREADY_APPROVED');
+
+    // P1-04: assignment mutation on CLOSED booking -> 409 BOOKING_TERMINAL
+    const terminalAssign = await fetch(`${base}/api/v1/bookings/${bookingId}/assignments`, {
+      method: 'PUT',
+      headers: authHeader(agencyA.body.token!),
+      body: JSON.stringify({
+        expectedVersion: 1,
+        assignments: [{ seatNo: 1, workerId: DEV_WORKER_IDS.workerA1 }],
+      }),
+    });
+    assert.equal(terminalAssign.status, 409);
+    assert.equal(((await terminalAssign.json()) as { error: string }).error, 'BOOKING_TERMINAL');
 
     // 14 & 15. P1-07: disputes — workerA1 opens, workerA1 denied PATCH, adminA cannot self-resolve
     const disputeRes = await fetch(`${base}/api/v1/bookings/${bookingId}/disputes`, {
