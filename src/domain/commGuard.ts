@@ -1,10 +1,10 @@
 /**
- * AtithiOps V14.21.1 — Strict In-App Communication & Contact-Leak DLP Guard
+ * AtithiOps V14.21.2 — Strict In-App Communication & Contact-Leak DLP Guard
  *
  * Pure, deterministic, fail-closed DLP scrubber and masked-relay window policy:
- *   - Rejects NUL bytes (\u0000), strips all Unicode format, control, and variation-selector
- *     chars (/\p{Cf}|\p{Cc}|\p{Variation_Selector}/gu, plus U+034F, U+115F, U+1160, U+3164),
- *     normalizes NFKC, and maps Indic digits.
+ *   - Rejects NUL bytes (\u0000) and unpaired UTF-16 surrogates; strips all Unicode format,
+ *     variation-selector, and control chars (except \t, \n, \r) plus U+034F, U+115F, U+1160,
+ *     U+2800, U+3164; normalizes NFKC; and maps Indic digits.
  *   - Rejects empty/invisible-only messages and enforces a strict 2,000 Unicode
  *     code-point ceiling on BOTH input and final sanitizedText (matching PG char_length).
  *   - Redacts 10-digit Indian mobile numbers (+91/0091/91/0, spaced/dotted/dashed/Indic),
@@ -21,6 +21,7 @@ export type LeakCode =
 
 export type MessageRejectReason =
   | 'NULL_BYTE_FORBIDDEN'
+  | 'INVALID_UNICODE_SURROGATE'
   | 'EMPTY_MESSAGE'
   | 'MESSAGE_TOO_LONG'
   | 'SANITIZED_MESSAGE_TOO_LONG';
@@ -36,9 +37,11 @@ export interface MessageScanResult {
   leakCodes: LeakCode[];
 }
 
-// Format, control, variation-selector & Hangul/CGJ fillers (C-01 / C-08 / V14.20 R-02 / V14.21.1 P1)
+// Format, variation-selector, control (preserving \t, \n, \r) & invisible fillers (C-01 / V14.21.2)
 const INVISIBLE_CONTROL_CLASS =
-  /\p{Cf}|\p{Cc}|\p{Variation_Selector}|[\u034F\u115F\u1160\u3164]/gu;
+  /\p{Cf}|\p{Variation_Selector}|(?!\t|\n|\r)\p{Cc}|[\u034F\u115F\u1160\u2800\u3164]/gu;
+const UNPAIRED_SURROGATE_REGEX =
+  /(?:^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])/;
 const UNICODE_DASH_CLASS = /[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g;
 const INDIC_DIGIT_RANGE_SOURCE =
   '0-9\\u0660-\\u0669\\u06F0-\\u06F9\\u0966-\\u096F\\u09E6-\\u09EF\\u0A66-\\u0A6F\\u0AE6-\\u0AEF\\u0B66-\\u0B6F\\u0BE6-\\u0BEF\\u0C66-\\u0C6F\\u0CE6-\\u0CEF\\u0D66-\\u0D6F';
@@ -118,6 +121,17 @@ export function scanAndRedactMessage(rawText: string): MessageScanResult {
     return {
       ok: false,
       reason: 'NULL_BYTE_FORBIDDEN',
+      codePointLength: 0,
+      sanitizedText: '',
+      leakBlocked: false,
+      leakCodes: [],
+    };
+  }
+
+  if (UNPAIRED_SURROGATE_REGEX.test(rawText)) {
+    return {
+      ok: false,
+      reason: 'INVALID_UNICODE_SURROGATE',
       codePointLength: 0,
       sanitizedText: '',
       leakBlocked: false,

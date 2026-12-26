@@ -17,6 +17,7 @@ import type { Paise } from './commercial';
 export const DEFAULT_TRIAL_COST_PER_HOTEL_PAISE: Paise = 77_500; // ₹775 estimated live cost/hotel
 export const DEFAULT_LEAN_CLOUD_INFRA_PAISE: Paise = 200_000; // ₹2,000/mo lean sandbox/cloud floor
 export const DEFAULT_MIN_RUNWAY_MONTHS = 3;
+export const MIN_DEAL_NET_MARGIN_PCT = 20;
 
 export interface TrialSafetyGuardInput {
   liveTrialHotelsRequested: number;
@@ -81,6 +82,8 @@ export type PrepaidGatePlanCode =
   | 'FREE_ONRAMP'
   | 'PAY_PER_EVENT'
   | 'EVENT_HOST_MICRO_PACK'
+  | 'PACK_10'
+  | 'PACK_25'
   | 'STARTER_15'
   | 'GROWTH_40'
   | 'ENTERPRISE';
@@ -105,12 +108,19 @@ const KNOWN_GATE_PLANS = new Set<PrepaidGatePlanCode>([
   'FREE_ONRAMP',
   'PAY_PER_EVENT',
   'EVENT_HOST_MICRO_PACK',
+  'PACK_10',
+  'PACK_25',
   'STARTER_15',
   'GROWTH_40',
   'ENTERPRISE',
 ]);
 
-const STRICT_PREPAID_PLANS = new Set<PrepaidGatePlanCode>(['PAY_PER_EVENT', 'EVENT_HOST_MICRO_PACK']);
+const STRICT_PREPAID_PLANS = new Set<PrepaidGatePlanCode>([
+  'PAY_PER_EVENT',
+  'EVENT_HOST_MICRO_PACK',
+  'PACK_10',
+  'PACK_25',
+]);
 
 export function evaluatePrepaidEventGate(input: PrepaidEventGateInput): PrepaidEventGateResult {
   if (!input || typeof input.planCode !== 'string') {
@@ -279,7 +289,7 @@ export function evaluateDealMarginFloor(input: DealMarginFloorInput): DealMargin
   const totalDiscountPaise = input?.totalDiscountPaise;
   const referralCreditPaise = input?.referralCreditPaise;
   const estimatedVariableCostPaise = input?.estimatedVariableCostPaise;
-  const minNetMarginPct = input?.minNetMarginPct ?? 20;
+  const minNetMarginPct = input?.minNetMarginPct ?? MIN_DEAL_NET_MARGIN_PCT;
 
   for (const [label, val] of [
     ['annualListPricePaise', annualListPricePaise],
@@ -291,8 +301,15 @@ export function evaluateDealMarginFloor(input: DealMarginFloorInput): DealMargin
       throw new RangeError(`${label} must be a non-negative safe integer`);
     }
   }
-  if (typeof minNetMarginPct !== 'number' || !Number.isFinite(minNetMarginPct) || minNetMarginPct < 0 || minNetMarginPct > 100) {
-    throw new RangeError('minNetMarginPct must be a finite number between 0 and 100');
+  if (
+    typeof minNetMarginPct !== 'number' ||
+    !Number.isFinite(minNetMarginPct) ||
+    minNetMarginPct < MIN_DEAL_NET_MARGIN_PCT ||
+    minNetMarginPct > 100
+  ) {
+    throw new RangeError(
+      `minNetMarginPct must be a finite number between ${MIN_DEAL_NET_MARGIN_PCT} and 100 (hard floor)`
+    );
   }
 
   const totalConcessionsPaise = totalDiscountPaise + referralCreditPaise;

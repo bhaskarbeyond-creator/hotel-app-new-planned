@@ -2796,7 +2796,6 @@ test('[T-V1421-01] V14.21 Closure: PACK_10/PACK_25, FAMILY_HOST blocked, evaluat
     totalDiscountPaise: 1_000_000,
     referralCreditPaise: 1_000_000,
     estimatedVariableCostPaise: 3_000_000,
-    minNetMarginPct: 0,
   });
   assert.equal(zeroContrib.allowed, false);
   assert.equal(zeroContrib.contributionMarginPaise, 0);
@@ -3060,6 +3059,153 @@ test('[T-V14211-01] V14.21.1: commGuard Unicode property DLP stripping (U+FE00/U
     }
   }
 });
+
+test('[T-V14212-01] V14.21.2 Closure: AFTER INSERT wallet trigger, 77500 floor, direct-update guard, frozen webhook provider/id, margin floor >= 20, PACK_10/25 prepaid gate, strict alnum UTR, commGuard newline/U+2800/surrogate & node:http label', async () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const zp = await import('./zeroPocketRiskGuard');
+  const outbox = await import('./payoutOutbox');
+  const comm = await import('./commGuard');
+  const sql = await import('../data/sqlSchema');
+
+  // 1. U-04: evaluateDealMarginFloor rejects minNetMarginPct < 20 or non-finite
+  assert.equal(zp.MIN_DEAL_NET_MARGIN_PCT, 20);
+  for (const badFloor of [0, 10, 19.99, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.throws(
+      () =>
+        zp.evaluateDealMarginFloor({
+          annualListPricePaise: 5_999_000,
+          totalDiscountPaise: 0,
+          referralCreditPaise: 0,
+          estimatedVariableCostPaise: 1_000_000,
+          minNetMarginPct: badFloor,
+        }),
+      RangeError,
+      `Expected RangeError for minNetMarginPct=${badFloor}`
+    );
+  }
+  const okMargin = zp.evaluateDealMarginFloor({
+    annualListPricePaise: 5_999_000,
+    totalDiscountPaise: 0,
+    referralCreditPaise: 0,
+    estimatedVariableCostPaise: 1_000_000,
+    minNetMarginPct: 20,
+  });
+  assert.equal(okMargin.allowed, true);
+
+  // 2. U-04: evaluatePrepaidEventGate blocks unpaid PACK_10 and PACK_25
+  for (const pack of ['PACK_10', 'PACK_25', ' pack_10 '] as const) {
+    const blocked = zp.evaluatePrepaidEventGate({ planCode: pack as any, paymentConfirmed: false });
+    assert.equal(blocked.qrMintAllowed, false, `${pack} must block QR mint when unpaid`);
+    assert.equal(blocked.dispatchAllowed, false, `${pack} must block dispatch when unpaid`);
+    assert.equal(blocked.prepaidRequired, true);
+    const allowed = zp.evaluatePrepaidEventGate({ planCode: pack as any, paymentConfirmed: true });
+    assert.equal(allowed.qrMintAllowed, true, `${pack} should allow QR mint when paid`);
+    assert.equal(allowed.dispatchAllowed, true);
+  }
+
+  // 3. U-05: '------' and '______' UTRs rejected in BOTH recordOutboxSuccess and reconcileSettlementBatch
+  const t0 = 1_766_900_000_000;
+  const claimed = outbox.claimOutboxJobForDispatch(
+    outbox.createOutboxJob({
+      id: 'job-v14212',
+      tenantId: 't-1',
+      idempotencyKey: 'idem-v14212',
+      amountPaise: 50_000,
+      channel: 'NEFT',
+      nowMs: t0,
+    }),
+    t0 + 100
+  );
+  assert.equal(claimed.ok, true);
+  for (const badUtr of ['------', '______', '-_-_-_', '---___']) {
+    assert.throws(
+      () => outbox.recordOutboxSuccess(claimed.job, badUtr, t0 + 200),
+      RangeError,
+      `recordOutboxSuccess should reject '${badUtr}'`
+    );
+    const recon = outbox.reconcileSettlementBatch(
+      [{ idempotencyKey: 'idem-v14212', amountPaise: 50_000 }],
+      [{ idempotencyKey: 'idem-v14212', amountPaise: 50_000, utr: badUtr }]
+    );
+    assert.equal(recon.balanced, false, `reconcileSettlementBatch should reject '${badUtr}'`);
+    assert.ok(recon.invalidEntries.length > 0, `expected invalidEntries for '${badUtr}'`);
+  }
+  const goodSettled = outbox.recordOutboxSuccess(claimed.job, 'HDFC-12_34', t0 + 200);
+  assert.equal(goodSettled.status, 'SUCCEEDED');
+
+  // 4. commGuard preserves ordinary \n/\r/\t, rejects U+2800-only and unpaired UTF-16 surrogates
+  const multiLine = comm.scanAndRedactMessage('Reached gate\nNeed uniform\tASAP');
+  assert.equal(multiLine.ok, true);
+  assert.equal(multiLine.sanitizedText, 'Reached gate\nNeed uniform\tASAP');
+
+  const brailleBlank = comm.scanAndRedactMessage('\u2800\u2800\u2800');
+  assert.equal(brailleBlank.ok, false);
+  assert.equal(brailleBlank.reason, 'EMPTY_MESSAGE');
+
+  const highSurrogate = comm.scanAndRedactMessage('Hello \uD800 world');
+  assert.equal(highSurrogate.ok, false);
+  assert.equal(highSurrogate.reason, 'INVALID_UNICODE_SURROGATE');
+
+  const lowSurrogate = comm.scanAndRedactMessage('Hello \uDC00 world');
+  assert.equal(lowSurrogate.ok, false);
+  assert.equal(lowSurrogate.reason, 'INVALID_UNICODE_SURROGATE');
+
+  // 5. U-01, U-02, U-03, U-05 SQL hardening + rollback drops
+  const migSql = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  const rollbackSql = fs.readFileSync(path.join(root, 'db/rollback.sql'), 'utf8');
+  for (const [label, text] of [
+    ['001_atithi_v14.sql', migSql],
+    ['sqlSchema.ts', sql.POSTGRES_MIGRATION_SQL],
+  ] as const) {
+    assert.ok(
+      text.includes('AFTER INSERT ON atithi_v14.sponsor_budget_reservations'),
+      `${label} must use AFTER INSERT on sponsor_budget_reservations (U-01)`
+    );
+    assert.equal(
+      text.includes('BEFORE INSERT ON atithi_v14.sponsor_budget_reservations'),
+      false,
+      `${label} must not keep BEFORE INSERT on sponsor_budget_reservations`
+    );
+    assert.ok(text.includes('CHECK (amount_paise >= 77500)'), `${label} missing >= 77500 floor (U-02)`);
+    assert.ok(
+      text.includes('trg_sponsor_budget_wallets_guard_reserved') &&
+        text.includes("current_setting('atithi.in_reservation_trigger', true)"),
+      `${label} missing direct reserved_paise update guard (U-02)`
+    );
+    assert.ok(
+      text.includes('NEW.provider_event_id IS DISTINCT FROM OLD.provider_event_id') &&
+        text.includes('NEW.provider IS DISTINCT FROM OLD.provider'),
+      `${label} missing frozen provider_event_id/provider checks in guard_webhook_event_transition() (U-03)`
+    );
+    assert.ok(
+      text.includes("^(?=.*[A-Za-z0-9])[A-Za-z0-9_-]{6,}$"),
+      `${label} missing strict alphanumeric UTR regex check (U-05)`
+    );
+  }
+  for (const [label, rb] of [
+    ['rollback.sql', rollbackSql],
+    ['POSTGRES_ROLLBACK_SQL', sql.POSTGRES_ROLLBACK_SQL],
+  ] as const) {
+    assert.ok(
+      rb.includes('DROP TRIGGER IF EXISTS trg_sponsor_budget_wallets_guard_reserved ON atithi_v14.sponsor_budget_wallets;'),
+      `${label} missing trg_sponsor_budget_wallets_guard_reserved drop`
+    );
+    assert.ok(
+      rb.includes('DROP FUNCTION IF EXISTS atithi_v14.guard_sponsor_budget_wallet_update();'),
+      `${label} missing guard_sponsor_budget_wallet_update drop`
+    );
+  }
+
+  // 6. U-06: ArchitectureView accurate node:http + node:crypto & OpenAPI title updated to V14.21
+  const archText = fs.readFileSync(path.join(root, 'src/views/ArchitectureView.tsx'), 'utf8');
+  assert.ok(archText.includes('node:http + node:crypto'), 'ArchitectureView.tsx missing node:http + node:crypto label');
+  assert.equal(/\bExpress\b/.test(archText), false, 'ArchitectureView.tsx must not claim Express');
+  assert.ok(
+    sql.OPENAPI_YAML_SPEC.includes('title: AtithiOps V14.21 — Hotel-First Banquet Reconciliation API'),
+    'OpenAPI title should be updated to V14.21'
+  );
+});
+
 
 
 

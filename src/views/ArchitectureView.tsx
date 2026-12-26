@@ -69,7 +69,7 @@ export function ArchitectureView() {
         <div className="space-y-8">
           <SectionHeader
             title="V14.21 Pooled Multi-Tenant Modular Monolith (Mumbai asia-south1)"
-            description="Pooled PostgreSQL 16 with 18/18 forced RLS tables, fail-closed domain guards, atomic sponsor budget wallets, immutable double-entry ledger, and hardened Express API routes."
+            description="Pooled PostgreSQL 16 with 18/18 forced RLS tables, fail-closed domain guards, atomic sponsor budget wallets, immutable double-entry ledger, and hardened node:http + node:crypto API routes (zero extra runtime dependencies)."
           />
 
           <div className="bg-white border border-[#E2E8F0] rounded-lg p-6 overflow-x-auto">
@@ -89,7 +89,7 @@ export function ArchitectureView() {
               <polygon points="246,117 256,122 246,127" fill="#1D4ED8" />
 
               <rect x="256" y="20" width="350" height="205" rx="8" fill="#EFF6FF" stroke="#93C5FD" />
-              <text x="431" y="44" textAnchor="middle" fontSize="12" fontWeight="600" fill="#1E3A8A">V14.21 API (Node 22 + Express)</text>
+              <text x="431" y="44" textAnchor="middle" fontSize="12" fontWeight="600" fill="#1E3A8A">V14.21 API (Node 22 · node:http + node:crypto)</text>
               <rect x="272" y="60" width="150" height="44" rx="4" fill="#FFFFFF" stroke="#60A5FA" />
               <text x="347" y="80" textAnchor="middle" fontSize="11" fontWeight="600" fill="#0F172A">Auth + Delegations</text>
               <text x="347" y="94" textAnchor="middle" fontSize="10" fill="#475569">No Global Bypass</text>
@@ -141,7 +141,7 @@ export function ArchitectureView() {
             </div>
             <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-2.5">
               <h3 className="text-sm font-semibold text-[#0F172A]">Active Server API Routes (server/index.ts)</h3>
-              <p className="text-xs text-[#64748B]">Authenticated Express routes verified by server/server.test.ts.</p>
+              <p className="text-xs text-[#64748B]">Authenticated built-in node:http + node:crypto routes verified by server/server.test.ts (zero extra runtime dependencies).</p>
               <div className="flex flex-wrap gap-2 pt-1 font-mono text-xs">
                 {[
                   '/api/health',

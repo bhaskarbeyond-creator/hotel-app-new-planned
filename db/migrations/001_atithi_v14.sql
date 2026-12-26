@@ -1,5 +1,5 @@
 -- =============================================================================
--- AtithiOps V14.21 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema (18/18 Forced RLS)
+-- AtithiOps V14.21.2 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema (18/18 Forced RLS)
 -- Run as migration owner; runtime API MUST connect as app_runtime (NOSUPERUSER, NOBYPASSRLS).
 --
 -- [D-02] MANDATORY RUNTIME ROLE CONTRACT (run once per cluster / database):
@@ -552,6 +552,12 @@ BEGIN
   IF NEW.payload_fingerprint <> OLD.payload_fingerprint THEN
     RAISE EXCEPTION 'webhook_events payload_fingerprint is immutable';
   END IF;
+  IF NEW.provider_event_id IS DISTINCT FROM OLD.provider_event_id THEN
+    RAISE EXCEPTION 'webhook_events provider_event_id is immutable';
+  END IF;
+  IF NEW.provider IS DISTINCT FROM OLD.provider THEN
+    RAISE EXCEPTION 'webhook_events provider is immutable';
+  END IF;
   RETURN NEW;
 END; $$;
 
@@ -608,6 +614,7 @@ CREATE TABLE IF NOT EXISTS atithi_v14.payout_outbox (
     OR (
       provider_utr IS NOT NULL
       AND length(regexp_replace(provider_utr, E'[\\s\\u000B\\u00A0\\u00AD\\u034F\\u061C\\u115F\\u1160\\u180E\\u2007-\\u200F\\u2028-\\u202F\\u205F\\u2060\\u2061-\\u2069\\u3000\\u3164\\uFE0F\\uFEFF]+', '', 'g')) >= 6
+      AND regexp_replace(provider_utr, E'[\\s\\u000B\\u0085\\u00A0\\u00AD\\u034F\\u061C\\u115F\\u1160\\u180E\\u2007-\\u200F\\u2028-\\u202F\\u205F\\u2060\\u2061-\\u2069\\u3000\\u3164\\uFE0F\\uFEFF]+', '', 'g') ~ '^(?=.*[A-Za-z0-9])[A-Za-z0-9_-]{6,}$'
       AND last_dispatched_at IS NOT NULL
       AND settled_at IS NOT NULL
     )
@@ -788,7 +795,7 @@ CREATE TABLE IF NOT EXISTS atithi_v14.sponsor_budget_reservations (
   wallet_id           UUID NOT NULL,
   idempotency_key     TEXT NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 128 AND btrim(idempotency_key) <> ''),
   trial_hotel_ref     TEXT NOT NULL CHECK (length(trial_hotel_ref) BETWEEN 1 AND 128 AND btrim(trial_hotel_ref) <> ''),
-  amount_paise        BIGINT NOT NULL CHECK (amount_paise > 0 AND amount_paise <= 9007199254740991),
+  amount_paise        BIGINT NOT NULL CHECK (amount_paise > 0 AND amount_paise <= 9007199254740991) CHECK (amount_paise >= 77500),
   created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, id),
   UNIQUE (tenant_id, idempotency_key),
@@ -800,6 +807,17 @@ CREATE OR REPLACE FUNCTION atithi_v14.deny_sponsor_budget_mutation() RETURNS tri
 LANGUAGE plpgsql SET search_path = atithi_v14, pg_temp AS $$
 BEGIN
   RAISE EXCEPTION 'sponsor_budget_wallets/reservations are audit-protected (do not truncate or mutate reservations).';
+END; $$;
+
+-- [V14.21.2 U-02] Block direct arbitrary updates to sponsor_budget_wallets.reserved_paise
+CREATE OR REPLACE FUNCTION atithi_v14.guard_sponsor_budget_wallet_update() RETURNS trigger
+LANGUAGE plpgsql SET search_path = atithi_v14, pg_temp AS $$
+BEGIN
+  IF NEW.reserved_paise IS DISTINCT FROM OLD.reserved_paise
+     AND COALESCE(current_setting('atithi.in_reservation_trigger', true), '0') <> '1' THEN
+    RAISE EXCEPTION 'Direct update of sponsor_budget_wallets.reserved_paise is forbidden; insert into sponsor_budget_reservations instead.';
+  END IF;
+  RETURN NEW;
 END; $$;
 
 CREATE OR REPLACE FUNCTION atithi_v14.reserve_sponsor_budget_atomic() RETURNS trigger
@@ -824,22 +842,30 @@ BEGIN
       USING ERRCODE = '23514';
   END IF;
 
+  PERFORM set_config('atithi.in_reservation_trigger', '1', true);
   UPDATE atithi_v14.sponsor_budget_wallets
      SET reserved_paise = reserved_paise + NEW.amount_paise,
          updated_at = now()
    WHERE tenant_id = NEW.tenant_id AND id = NEW.wallet_id;
+  PERFORM set_config('atithi.in_reservation_trigger', '0', true);
 
   RETURN NEW;
 END; $$;
+
+DROP TRIGGER IF EXISTS trg_sponsor_budget_wallets_guard_reserved ON atithi_v14.sponsor_budget_wallets;
+CREATE TRIGGER trg_sponsor_budget_wallets_guard_reserved
+  BEFORE UPDATE ON atithi_v14.sponsor_budget_wallets
+  FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_sponsor_budget_wallet_update();
 
 DROP TRIGGER IF EXISTS trg_sponsor_budget_wallets_no_truncate ON atithi_v14.sponsor_budget_wallets;
 CREATE TRIGGER trg_sponsor_budget_wallets_no_truncate
   BEFORE TRUNCATE ON atithi_v14.sponsor_budget_wallets
   FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_sponsor_budget_mutation();
 
+-- [V14.21.2 U-01] AFTER INSERT ensures INSERT ... ON CONFLICT DO NOTHING retries never double-debit wallet
 DROP TRIGGER IF EXISTS trg_sponsor_budget_reservations_atomic ON atithi_v14.sponsor_budget_reservations;
 CREATE TRIGGER trg_sponsor_budget_reservations_atomic
-  BEFORE INSERT ON atithi_v14.sponsor_budget_reservations
+  AFTER INSERT ON atithi_v14.sponsor_budget_reservations
   FOR EACH ROW EXECUTE FUNCTION atithi_v14.reserve_sponsor_budget_atomic();
 
 DROP TRIGGER IF EXISTS trg_sponsor_budget_reservations_immutable ON atithi_v14.sponsor_budget_reservations;
