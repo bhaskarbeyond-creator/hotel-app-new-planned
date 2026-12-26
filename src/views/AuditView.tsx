@@ -48,7 +48,7 @@ export function AuditView() {
   const totalMs = testResults.reduce((s, r) => s + r.durationMs, 0).toFixed(2);
 
   const auditTabs: Array<{ id: AuditTab; label: string }> = [
-    { id: 'scorecard', label: 'V14.24.1 Scorecard' },
+    { id: 'scorecard', label: 'V14.24.2 Scorecard' },
     { id: 'critique', label: 'Independent Audit Notes' },
     { id: 'round2', label: `Historical D-01..D-18 (${V14_2_DEFECT_REGISTER.length})` },
     { id: 'swot', label: `Competitor SWOT (${UNANIMOUS_COMPETITOR_SWOT.length})` },
@@ -63,10 +63,10 @@ export function AuditView() {
       {tab === 'scorecard' && (
         <div className="space-y-6">
           <SectionHeader
-            title="Evidence-Gated Pre-Production Scorecard (V14.24.1 — Pending Independent Re-Audit)"
+            title="Evidence-Gated Pre-Production Scorecard (V14.24.2 — Pending Independent Re-Audit)"
             description="External Production Gates: PENDING / NO-GO for live launch. No self-awarded top scores."
           />
-          <NoticeCallout tone="amber" title="V14.23.2 (3a708eb): ChatGPT 8.83 / 10 — CONDITIONAL GO (Systems 9.00 · Stage 4A: GO) · V14.22.3 (c5fa19f): arena.ai 9.5 / 10 — PG16.16 (0 P0 / 0 P1 / 0 P2)">
+          <NoticeCallout tone="amber" title="V14.24.1 (0b65747): ChatGPT 8.70 / 10 — Stage 4A: HOLD (116/116 CI, 0 P0 / 2 P1 / 3 P2) · V14.23.2 (3a708eb): 8.83 / 10 · V14.22.3 (c5fa19f): arena.ai 9.5 / 10">
             Full progression: V14.0 <strong>2.67</strong> → V14.1.1 <strong>6.2</strong> → V14.12 <strong>6.43</strong> →
             V14.13 <strong>6.83</strong> → V14.14 <strong>7.57</strong> → V14.15 <strong>7.67</strong> → V14.15.1{' '}
             <strong>8.10</strong> → V14.17.1 <strong>8.00 / 8.50</strong> → V14.18 <strong>8.07</strong> → V14.19{' '}
@@ -74,10 +74,11 @@ export function AuditView() {
             <strong>8.40</strong> → <strong>V14.22.3 (c5fa19f): arena.ai 9.5 / 10 — PG16.16 (0 P0 / 0 P1 / 0 P2)</strong>{' '}
             &amp; ChatGPT <strong>8.47 / 10</strong> → V14.23.1 (<span className="font-mono">a42bc61</span>) ChatGPT{' '}
             <strong>8.67 / 10</strong> (CI <span className="font-mono">51974765741</span>) →{' '}
-            <strong>V14.23.2 (3a708eb): ChatGPT 8.83 / 10 — CONDITIONAL GO (Systems 9.00 · Stage 4A: GO)</strong>.{' '}
-            <strong>V14.24 / V14.24.1</strong> (PG16 pool &amp; atomic repositories, npm lockfile fix, Gate 01 pool=1
-            100-txn isolation, broad-grant revoke proof) are <strong>pending independent audit</strong> (zero
-            fabricated scores). In-browser pure-domain checks passing:{' '}
+            <strong>V14.23.2 (3a708eb): ChatGPT 8.83 / 10 — CONDITIONAL GO (Systems 9.00 · Stage 4A: GO)</strong> →{' '}
+            <strong>V14.24.1 (0b65747): ChatGPT 8.70 / 10 — Stage 4A: HOLD (116/116 CI, 0 P0 / 2 P1 / 3 P2)</strong>.{' '}
+            <strong>V14.24.2</strong> (P1-01 composable QR replay, P1-02 pool error handler &amp; bounded health timeout,
+            P2-01 poisoned client release, P2-02 CI dist/ check, P2-03 sponsor idempotency conflict) is{' '}
+            <strong>pending independent audit</strong> (zero fabricated scores). In-browser pure-domain checks passing:{' '}
             <strong>{passedCount}/{testResults.length}</strong>; open external gates:{' '}
             <strong>{EXTERNAL_PREPROD_GATES.length} PENDING</strong>.
           </NoticeCallout>
@@ -150,8 +151,8 @@ export function AuditView() {
       {tab === 'critique' && (
         <div className="space-y-6">
           <SectionHeader
-            title="Independent Audit Findings &amp; V14.24.1 Engineering Response"
-            description="Historical executed baseline failures and progressive engineering remediations through V14.24.1 (V14.23.2 3a708eb: ChatGPT 8.83/10 Systems 9.00 Stage 4A: GO; V14.22.3 c5fa19f: arena.ai 9.5/10 PG16.16; V14.24 / V14.24.1 pending independent audit)."
+            title="Independent Audit Findings &amp; V14.24.2 Engineering Response"
+            description="Historical executed baseline failures and progressive engineering remediations through V14.24.2 (V14.24.1 0b65747: ChatGPT 8.70/10 Stage 4A HOLD; V14.23.2 3a708eb: 8.83/10; V14.22.3 c5fa19f: arena.ai 9.5/10 PG16.16; V14.24.2 pending independent audit)."
           />
           <div className="space-y-5">
             {THREE_AUDITOR_V13_REVIEWS.map((aud) => (
@@ -205,7 +206,7 @@ export function AuditView() {
         <div className="space-y-4">
           <SectionHeader
             title="Historical V14.1.1 → V14.2 Defect Closure Register (D-01..D-18)"
-            description="Historical archive of the 18 defects flagged during the executed 3-auditor verification of commit 5b24d16. See Scorecard tab for V14.23.2 (ChatGPT 8.83/10), V14.22.3 (arena.ai 9.5/10), and V14.24 / V14.24.1 pending status."
+            description="Historical archive of the 18 defects flagged during the executed 3-auditor verification of commit 5b24d16. See Scorecard tab for V14.24.1 (ChatGPT 8.70/10 HOLD), V14.23.2 (8.83/10), V14.22.3 (arena.ai 9.5/10), and V14.24.2 pending status."
           />
           <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
             <table className="w-full text-xs text-left border-collapse">

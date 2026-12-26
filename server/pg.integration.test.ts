@@ -216,7 +216,41 @@ test('[PG-06] reserveSponsorBudget idempotent retry does not double-debit sponso
         amountPaise: 77_500,
       })
     );
-    assert.deepEqual(retry, { reserved: false, reason: 'IDEMPOTENT_REPLAY' });
+    assert.equal(retry.reserved, false);
+    assert.equal(retry.reason, 'REPLAY_MATCHED');
+
+    const conflictAmount = await withTenantTx(
+      pool,
+      { tenantId: TENANT_A, role: 'app_runtime' },
+      (client) =>
+        reserveSponsorBudget(client, {
+          tenantId: TENANT_A,
+          walletId: WALLET_A,
+          idempotencyKey: idemKey,
+          trialHotelRef: 'TRIAL-HOTEL-PG-1',
+          amountPaise: 90_000,
+        })
+    );
+    assert.equal(conflictAmount.reserved, false);
+    assert.equal(conflictAmount.reason, 'IDEMPOTENCY_CONFLICT');
+    if (!conflictAmount.reserved && conflictAmount.reason === 'IDEMPOTENCY_CONFLICT') {
+      assert.equal(conflictAmount.existing.amountPaise, 77_500);
+    }
+
+    const conflictRef = await withTenantTx(
+      pool,
+      { tenantId: TENANT_A, role: 'app_runtime' },
+      (client) =>
+        reserveSponsorBudget(client, {
+          tenantId: TENANT_A,
+          walletId: WALLET_A,
+          idempotencyKey: idemKey,
+          trialHotelRef: 'TRIAL-HOTEL-OTHER',
+          amountPaise: 77_500,
+        })
+    );
+    assert.equal(conflictRef.reserved, false);
+    assert.equal(conflictRef.reason, 'IDEMPOTENCY_CONFLICT');
 
     const after = await readReserved();
     assert.equal(after - before, 77_500);
@@ -364,6 +398,81 @@ test(
 
       assert.equal(forcedRollbacks, 10);
       assert.equal(crossTenantWritesBlocked, 10);
+    } finally {
+      await pool.end();
+    }
+  }
+);
+
+test(
+  '[PG-08] P1-01: QR replay inside active withTenantTx does not abort enclosing transaction',
+  { skip: skipReason },
+  async () => {
+    const pool = createPgPool({ connectionString: DATABASE_URL });
+    try {
+      const jti = `pg-p101-jti-${crypto.randomUUID()}`;
+      const expiresAt = new Date(Date.now() + 5 * 60_000);
+      const beforeId = crypto.randomUUID();
+      const afterId = crypto.randomUUID();
+
+      // Seed initial redemption
+      const initial = await withTenantTx(
+        pool,
+        { tenantId: TENANT_A, role: 'app_runtime' },
+        (client) =>
+          redeemQrTokenAtomic(client, {
+            tenantId: TENANT_A,
+            jti,
+            venueId: 'VENUE-P101',
+            assignmentId: 'ASG-P101',
+            expiresAt,
+          })
+      );
+      assert.equal(initial.redeemed, true);
+
+      // Perform write -> QR replay -> write in ONE transaction; both writes must commit cleanly
+      await withTenantTx(pool, { tenantId: TENANT_A, role: 'app_runtime' }, async (client) => {
+        await appendShiftMessage(client, {
+          id: beforeId,
+          tenantId: TENANT_A,
+          shiftId: 'SHF-P101-COMPOSE',
+          senderRole: 'WORKER',
+          rawBody: 'Write before QR replay',
+        });
+
+        const replay = await redeemQrTokenAtomic(client, {
+          tenantId: TENANT_A,
+          jti,
+          venueId: 'VENUE-P101',
+          assignmentId: 'ASG-P101',
+          expiresAt,
+        });
+        assert.deepEqual(replay, { redeemed: false, reason: 'REPLAY_DETECTED' });
+
+        await appendShiftMessage(client, {
+          id: afterId,
+          tenantId: TENANT_A,
+          shiftId: 'SHF-P101-COMPOSE',
+          senderRole: 'WORKER',
+          rawBody: 'Write after QR replay',
+        });
+      });
+
+      const persisted = await withTenantTx(
+        pool,
+        { tenantId: TENANT_A, role: 'app_runtime' },
+        async (client) => {
+          const res = await client.query<{ id: string }>(
+            'SELECT id FROM atithi_v14.shift_messages WHERE id = ANY($1::uuid[]) ORDER BY id',
+            [[beforeId, afterId]]
+          );
+          return res.rows.map((r) => r.id);
+        }
+      );
+
+      assert.equal(persisted.length, 2);
+      assert.ok(persisted.includes(beforeId));
+      assert.ok(persisted.includes(afterId));
     } finally {
       await pool.end();
     }

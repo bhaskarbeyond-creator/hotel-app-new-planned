@@ -84,6 +84,84 @@ test('[S-01b] GET /api/health fails closed (503) when postgres pool is configure
   });
 });
 
+test('[S-01c] P1-02: checkPgHealth fails closed on hung query timeout and createPgPool registers sanitized error listener', async () => {
+  const { checkPgHealth, createPgPool } = await import('./db');
+
+  // Hung query must fail closed promptly via bounded timeout
+  const hungPool = {
+    query: () => new Promise<{ rows: Array<{ version: string }> }>(() => {}),
+  };
+  const startedAt = Date.now();
+  const health = await checkPgHealth(hungPool as unknown as Parameters<typeof checkPgHealth>[0], {
+    timeoutMs: 60,
+  });
+  const elapsedMs = Date.now() - startedAt;
+  assert.equal(health.ok, false);
+  assert.equal(elapsedMs < 2_000, true, `Expected bounded timeout, took ${elapsedMs}ms`);
+
+  // Pool must register an error listener and never leak credentials when emitting an error
+  const pool = createPgPool({
+    connectionString: 'postgresql://app_user:top_secret_pw@127.0.0.1:1/atithi_unit',
+    queryTimeoutMillis: 2_500,
+  });
+  const logged: string[] = [];
+  const origConsoleError = console.error;
+  console.error = (...args: unknown[]) => {
+    logged.push(args.map((a) => String(a)).join(' '));
+  };
+  try {
+    assert.equal(pool.listenerCount('error') >= 1, true, 'Pool missing error listener');
+    const mockErr = Object.assign(
+      new Error('connection dropped for postgresql://app_user:top_secret_pw@127.0.0.1:1/atithi_unit'),
+      { code: 'ECONNRESET' }
+    );
+    pool.emit('error', mockErr);
+    assert.equal(logged.length >= 1, true, 'Expected sanitized pool error log');
+    assert.equal(logged.join('\n').includes('top_secret_pw'), false, 'Pool error log leaked password!');
+    assert.equal(logged.join('\n').includes('ECONNRESET'), true, 'Expected sanitized error code in log');
+  } finally {
+    console.error = origConsoleError;
+    await pool.end();
+  }
+});
+
+test('[S-01d] P2-01: withTenantTx passes rollback failure error to client.release() to destroy poisoned client', async () => {
+  const { withTenantTx } = await import('./db');
+  const releaseArgs: unknown[] = [];
+  const mockClient = {
+    async query(sql: string) {
+      if (sql === 'ROLLBACK') {
+        throw new Error('CONNECTION_LOST_DURING_ROLLBACK');
+      }
+      return { rows: [], rowCount: 0 };
+    },
+    release(err?: Error | boolean) {
+      releaseArgs.push(err);
+    },
+  };
+  const mockPool = {
+    async connect() {
+      return mockClient as never;
+    },
+  };
+
+  await assert.rejects(
+    () =>
+      withTenantTx(
+        mockPool,
+        { tenantId: '11111111-1111-4111-8111-111111111111' },
+        async () => {
+          throw new Error('TX_BODY_FAILURE');
+        }
+      ),
+    (err: unknown) => err instanceof Error && err.message === 'TX_BODY_FAILURE'
+  );
+
+  assert.equal(releaseArgs.length, 1);
+  assert.equal(releaseArgs[0] instanceof Error, true, 'Expected Error passed to client.release()');
+  assert.equal((releaseArgs[0] as Error).message, 'CONNECTION_LOST_DURING_ROLLBACK');
+});
+
 test('[S-02] POST /api/webhooks/razorpay fails closed (503) when secret is unconfigured', async () => {
   await withServer({ razorpayWebhookSecret: '' }, async (base) => {
     const res = await fetch(`${base}/api/webhooks/razorpay`, {

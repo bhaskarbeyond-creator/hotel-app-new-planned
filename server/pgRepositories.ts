@@ -96,7 +96,8 @@ export interface SponsorBudgetReservationRecord {
 
 export type ReserveSponsorBudgetResult =
   | { reserved: true; reservation: SponsorBudgetReservationRecord }
-  | { reserved: false; reason: 'IDEMPOTENT_REPLAY' };
+  | { reserved: false; reason: 'REPLAY_MATCHED'; reservation: SponsorBudgetReservationRecord }
+  | { reserved: false; reason: 'IDEMPOTENCY_CONFLICT'; existing: SponsorBudgetReservationRecord };
 
 export class ShiftMessageValidationError extends Error {
   readonly code: MessageRejectReason;
@@ -128,18 +129,10 @@ function assertBoundedText(value: unknown, label: string, maxLen: number): strin
   return value;
 }
 
-function isPgErrorCode(err: unknown, code: string): boolean {
-  return (
-    typeof err === 'object' &&
-    err !== null &&
-    'code' in err &&
-    (err as { code?: unknown }).code === code
-  );
-}
-
 /**
  * Atomically records a single-use QR token redemption in `atithi_v14.qr_token_redemptions`.
- * Returns `{ redeemed: false, reason: 'REPLAY_DETECTED' }` on unique violation (`23505`).
+ * P1-01: Uses bare `ON CONFLICT DO NOTHING` so conflicts on either `(tenant_id, jti)` or the
+ * global `uq_qr_redemptions_jti (jti)` index NEVER abort the enclosing PostgreSQL transaction.
  */
 export async function redeemQrTokenAtomic(
   client: PoolClient,
@@ -155,40 +148,39 @@ export async function redeemQrTokenAtomic(
     throw new Error('INVALID_EXPIRES_AT');
   }
 
-  try {
-    const res = await client.query<{
-      tenant_id: string;
-      jti: string;
-      venue_id: string;
-      assignment_id: string;
-      expires_at: Date;
-      redeemed_at: Date;
-    }>(
-      `INSERT INTO atithi_v14.qr_token_redemptions (
-         tenant_id, jti, venue_id, assignment_id, expires_at
-       )
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING tenant_id, jti, venue_id, assignment_id, expires_at, redeemed_at`,
-      [tenantId, jti, venueId, assignmentId, expiresAt.toISOString()]
-    );
-    const row = res.rows[0];
-    return {
-      redeemed: true,
-      record: {
-        tenantId: row.tenant_id,
-        jti: row.jti,
-        venueId: row.venue_id,
-        assignmentId: row.assignment_id,
-        expiresAt: new Date(row.expires_at),
-        redeemedAt: new Date(row.redeemed_at),
-      },
-    };
-  } catch (err) {
-    if (isPgErrorCode(err, '23505')) {
-      return { redeemed: false, reason: 'REPLAY_DETECTED' };
-    }
-    throw err;
+  const res = await client.query<{
+    tenant_id: string;
+    jti: string;
+    venue_id: string;
+    assignment_id: string;
+    expires_at: Date;
+    redeemed_at: Date;
+  }>(
+    `INSERT INTO atithi_v14.qr_token_redemptions (
+       tenant_id, jti, venue_id, assignment_id, expires_at
+     )
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT DO NOTHING
+     RETURNING tenant_id, jti, venue_id, assignment_id, expires_at, redeemed_at`,
+    [tenantId, jti, venueId, assignmentId, expiresAt.toISOString()]
+  );
+
+  if (res.rowCount === 0 || res.rows.length === 0) {
+    return { redeemed: false, reason: 'REPLAY_DETECTED' };
   }
+
+  const row = res.rows[0];
+  return {
+    redeemed: true,
+    record: {
+      tenantId: row.tenant_id,
+      jti: row.jti,
+      venueId: row.venue_id,
+      assignmentId: row.assignment_id,
+      expiresAt: new Date(row.expires_at),
+      redeemedAt: new Date(row.redeemed_at),
+    },
+  };
 }
 
 /**
@@ -363,7 +355,46 @@ export async function reserveSponsorBudget(
   );
 
   if (res.rowCount === 0 || res.rows.length === 0) {
-    return { reserved: false, reason: 'IDEMPOTENT_REPLAY' };
+    // P2-03: Compare immutable payload fields to distinguish safe REPLAY_MATCHED from IDEMPOTENCY_CONFLICT.
+    const existingRes = await client.query<{
+      tenant_id: string;
+      id: string;
+      wallet_id: string;
+      idempotency_key: string;
+      trial_hotel_ref: string;
+      amount_paise: string | number;
+      created_at: Date;
+    }>(
+      `SELECT tenant_id, id, wallet_id, idempotency_key, trial_hotel_ref, amount_paise, created_at
+       FROM atithi_v14.sponsor_budget_reservations
+       WHERE tenant_id = $1 AND idempotency_key = $2`,
+      [tenantId, idempotencyKey]
+    );
+
+    if (existingRes.rows.length === 0) {
+      throw new Error('RESERVATION_CONFLICT_NOT_FOUND');
+    }
+
+    const row = existingRes.rows[0];
+    const existing: SponsorBudgetReservationRecord = {
+      tenantId: row.tenant_id,
+      id: row.id,
+      walletId: row.wallet_id,
+      idempotencyKey: row.idempotency_key,
+      trialHotelRef: row.trial_hotel_ref,
+      amountPaise: Number(row.amount_paise),
+      createdAt: new Date(row.created_at),
+    };
+
+    const payloadMatches =
+      existing.walletId === walletId &&
+      existing.amountPaise === input.amountPaise &&
+      existing.trialHotelRef === trialHotelRef;
+
+    if (payloadMatches) {
+      return { reserved: false, reason: 'REPLAY_MATCHED', reservation: existing };
+    }
+    return { reserved: false, reason: 'IDEMPOTENCY_CONFLICT', existing };
   }
 
   const row = res.rows[0];
