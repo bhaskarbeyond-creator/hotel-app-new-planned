@@ -12,10 +12,16 @@ async function withServer(
     qrSigningSecret?: string;
     serverKycPepper?: string;
     overrideSigningSecret?: string;
+    databaseUrl?: string;
+    pgPool?: {
+      connect(): Promise<never>;
+      query(text: string, values?: unknown[]): Promise<{ rows: Array<{ version: string }> }>;
+      end(): Promise<void>;
+    };
   },
   fn: (baseUrl: string) => Promise<void>
 ) {
-  const server = createAtithiOpsServer(config);
+  const server = createAtithiOpsServer(config as Parameters<typeof createAtithiOpsServer>[0]);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
   const { port } = server.address() as AddressInfo;
   try {
@@ -34,10 +40,47 @@ test('[S-01] GET /api/health returns ok, security headers, and never leaks secre
     assert.equal(res.headers.get('x-frame-options'), 'DENY');
     const text = await res.text();
     assert.equal(text.includes(secret), false, 'Health endpoint leaked secret!');
-    const json = JSON.parse(text) as { status: string; webhookSecretConfigured: boolean; paymentMode: string };
+    const json = JSON.parse(text) as {
+      status: string;
+      webhookSecretConfigured: boolean;
+      paymentMode: string;
+      dbMode: string;
+      databaseConnected: boolean;
+    };
     assert.equal(json.status, 'ok');
     assert.equal(json.webhookSecretConfigured, true);
     assert.equal(json.paymentMode, 'MOCK_SANDBOX');
+    assert.equal(json.dbMode, 'memory');
+    assert.equal(json.databaseConnected, false);
+  });
+});
+
+test('[S-01b] GET /api/health fails closed (503) when postgres pool is configured but unreachable', async () => {
+  const failingPool = {
+    async connect(): Promise<never> {
+      throw new Error('ECONNREFUSED postgres://secret_user:secret_pass@db.internal:5432/prod');
+    },
+    async query(): Promise<{ rows: Array<{ version: string }> }> {
+      throw new Error('ECONNREFUSED postgres://secret_user:secret_pass@db.internal:5432/prod');
+    },
+    async end(): Promise<void> {},
+  };
+  await withServer({ pgPool: failingPool }, async (base) => {
+    const res = await fetch(`${base}/api/health`);
+    assert.equal(res.status, 503);
+    const text = await res.text();
+    assert.equal(text.includes('secret_pass'), false, 'Health endpoint leaked DB credentials!');
+    const json = JSON.parse(text) as {
+      status: string;
+      dbMode: string;
+      databaseConnected: boolean;
+      dbHealth: { ok: boolean; latencyMs: number };
+    };
+    assert.equal(json.status, 'degraded');
+    assert.equal(json.dbMode, 'postgres');
+    assert.equal(json.databaseConnected, false);
+    assert.equal(json.dbHealth.ok, false);
+    assert.equal(typeof json.dbHealth.latencyMs, 'number');
   });
 });
 

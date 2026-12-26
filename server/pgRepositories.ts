@@ -1,0 +1,382 @@
+import crypto from 'node:crypto';
+import type { PoolClient } from 'pg';
+import {
+  scanAndRedactMessage,
+  type LeakCode,
+  type MessageRejectReason,
+} from '../src/domain/commGuard';
+import { STRICT_UUID_REGEX } from './db';
+
+export const MIN_SPONSOR_RESERVATION_PAISE = 77_500;
+export const MAX_PAYOUT_BATCH_LIMIT = 100;
+
+export type PayoutChannel = 'UPI' | 'IMPS' | 'NEFT' | 'BANK_TRANSFER';
+export type PayoutStatus =
+  | 'PENDING'
+  | 'DISPATCHING'
+  | 'RETRY_WAIT'
+  | 'SUCCEEDED'
+  | 'DEAD_LETTER';
+
+export interface QrTokenRedemptionInput {
+  tenantId: string;
+  jti: string;
+  venueId: string;
+  assignmentId: string;
+  expiresAt: Date | string;
+}
+
+export interface QrTokenRedemptionRecord {
+  tenantId: string;
+  jti: string;
+  venueId: string;
+  assignmentId: string;
+  expiresAt: Date;
+  redeemedAt: Date;
+}
+
+export type RedeemQrTokenResult =
+  | { redeemed: true; record: QrTokenRedemptionRecord }
+  | { redeemed: false; reason: 'REPLAY_DETECTED' };
+
+export interface PayoutOutboxRecord {
+  tenantId: string;
+  id: string;
+  idempotencyKey: string;
+  amountPaise: number;
+  channel: PayoutChannel;
+  status: PayoutStatus;
+  attempts: number;
+  maxAttempts: number;
+  providerUtr: string | null;
+  lastError: string | null;
+  nextAttemptAt: Date;
+  lastDispatchedAt: Date | null;
+  settledAt: Date | null;
+  createdAt: Date;
+}
+
+export interface AppendShiftMessageInput {
+  id?: string;
+  tenantId: string;
+  shiftId: string;
+  senderRole: string;
+  rawBody: string;
+}
+
+export interface ShiftMessageRecord {
+  id: string;
+  tenantId: string;
+  shiftId: string;
+  senderRole: string;
+  bodySanitized: string;
+  leakBlocked: boolean;
+  leakCodes: LeakCode[];
+  createdAt: Date;
+}
+
+export interface ReserveSponsorBudgetInput {
+  id?: string;
+  tenantId: string;
+  walletId: string;
+  idempotencyKey: string;
+  trialHotelRef: string;
+  amountPaise: number;
+}
+
+export interface SponsorBudgetReservationRecord {
+  tenantId: string;
+  id: string;
+  walletId: string;
+  idempotencyKey: string;
+  trialHotelRef: string;
+  amountPaise: number;
+  createdAt: Date;
+}
+
+export type ReserveSponsorBudgetResult =
+  | { reserved: true; reservation: SponsorBudgetReservationRecord }
+  | { reserved: false; reason: 'IDEMPOTENT_REPLAY' };
+
+export class ShiftMessageValidationError extends Error {
+  readonly code: MessageRejectReason;
+  constructor(code: MessageRejectReason) {
+    super(`Shift message rejected: ${code}`);
+    this.name = 'ShiftMessageValidationError';
+    this.code = code;
+  }
+}
+
+function assertUuid(value: unknown, label: string): string {
+  if (typeof value !== 'string' || !STRICT_UUID_REGEX.test(value)) {
+    throw new Error(`INVALID_${label}`);
+  }
+  return value;
+}
+
+function assertBoundedText(value: unknown, label: string, maxLen: number): string {
+  if (typeof value !== 'string') {
+    throw new Error(`INVALID_${label}`);
+  }
+  if (value.includes('\u0000')) {
+    throw new Error(`INVALID_${label}`);
+  }
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || value.length > maxLen) {
+    throw new Error(`INVALID_${label}`);
+  }
+  return value;
+}
+
+function isPgErrorCode(err: unknown, code: string): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    (err as { code?: unknown }).code === code
+  );
+}
+
+/**
+ * Atomically records a single-use QR token redemption in `atithi_v14.qr_token_redemptions`.
+ * Returns `{ redeemed: false, reason: 'REPLAY_DETECTED' }` on unique violation (`23505`).
+ */
+export async function redeemQrTokenAtomic(
+  client: PoolClient,
+  input: QrTokenRedemptionInput
+): Promise<RedeemQrTokenResult> {
+  const tenantId = assertUuid(input.tenantId, 'TENANT_ID');
+  const jti = assertBoundedText(input.jti, 'JTI', 128);
+  const venueId = assertBoundedText(input.venueId, 'VENUE_ID', 128);
+  const assignmentId = assertBoundedText(input.assignmentId, 'ASSIGNMENT_ID', 128);
+  const expiresAt =
+    input.expiresAt instanceof Date ? input.expiresAt : new Date(input.expiresAt);
+  if (Number.isNaN(expiresAt.getTime())) {
+    throw new Error('INVALID_EXPIRES_AT');
+  }
+
+  try {
+    const res = await client.query<{
+      tenant_id: string;
+      jti: string;
+      venue_id: string;
+      assignment_id: string;
+      expires_at: Date;
+      redeemed_at: Date;
+    }>(
+      `INSERT INTO atithi_v14.qr_token_redemptions (
+         tenant_id, jti, venue_id, assignment_id, expires_at
+       )
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING tenant_id, jti, venue_id, assignment_id, expires_at, redeemed_at`,
+      [tenantId, jti, venueId, assignmentId, expiresAt.toISOString()]
+    );
+    const row = res.rows[0];
+    return {
+      redeemed: true,
+      record: {
+        tenantId: row.tenant_id,
+        jti: row.jti,
+        venueId: row.venue_id,
+        assignmentId: row.assignment_id,
+        expiresAt: new Date(row.expires_at),
+        redeemedAt: new Date(row.redeemed_at),
+      },
+    };
+  } catch (err) {
+    if (isPgErrorCode(err, '23505')) {
+      return { redeemed: false, reason: 'REPLAY_DETECTED' };
+    }
+    throw err;
+  }
+}
+
+/**
+ * Atomically claims up to `limit` due payout rows using `FOR UPDATE SKIP LOCKED`
+ * so concurrent workers never double-claim the same `atithi_v14.payout_outbox` row.
+ */
+export async function claimNextPayoutBatch(
+  client: PoolClient,
+  limit: number
+): Promise<PayoutOutboxRecord[]> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAYOUT_BATCH_LIMIT) {
+    throw new Error('INVALID_BATCH_LIMIT');
+  }
+
+  const res = await client.query<{
+    tenant_id: string;
+    id: string;
+    idempotency_key: string;
+    amount_paise: string | number;
+    channel: PayoutChannel;
+    status: PayoutStatus;
+    attempts: number;
+    max_attempts: number;
+    provider_utr: string | null;
+    last_error: string | null;
+    next_attempt_at: Date;
+    last_dispatched_at: Date | null;
+    settled_at: Date | null;
+    created_at: Date;
+  }>(
+    `WITH next_rows AS (
+       SELECT tenant_id, id
+       FROM atithi_v14.payout_outbox
+       WHERE status IN ('PENDING', 'RETRY_WAIT')
+         AND next_attempt_at <= now()
+         AND attempts < max_attempts
+       ORDER BY next_attempt_at ASC, created_at ASC, id ASC
+       LIMIT $1
+       FOR UPDATE SKIP LOCKED
+     )
+     UPDATE atithi_v14.payout_outbox AS p
+     SET status = 'DISPATCHING',
+         attempts = p.attempts + 1,
+         last_dispatched_at = GREATEST(now(), p.created_at)
+     FROM next_rows
+     WHERE p.tenant_id = next_rows.tenant_id
+       AND p.id = next_rows.id
+     RETURNING
+       p.tenant_id, p.id, p.idempotency_key, p.amount_paise, p.channel,
+       p.status, p.attempts, p.max_attempts, p.provider_utr, p.last_error,
+       p.next_attempt_at, p.last_dispatched_at, p.settled_at, p.created_at`,
+    [limit]
+  );
+
+  return res.rows.map((row) => ({
+    tenantId: row.tenant_id,
+    id: row.id,
+    idempotencyKey: row.idempotency_key,
+    amountPaise: Number(row.amount_paise),
+    channel: row.channel,
+    status: row.status,
+    attempts: Number(row.attempts),
+    maxAttempts: Number(row.max_attempts),
+    providerUtr: row.provider_utr,
+    lastError: row.last_error,
+    nextAttemptAt: new Date(row.next_attempt_at),
+    lastDispatchedAt: row.last_dispatched_at ? new Date(row.last_dispatched_at) : null,
+    settledAt: row.settled_at ? new Date(row.settled_at) : null,
+    createdAt: new Date(row.created_at),
+  }));
+}
+
+/**
+ * Runs server-side DLP redaction (`scanAndRedactMessage`) BEFORE appending a row to
+ * `atithi_v14.shift_messages`. Raw unredacted contact info is never stored.
+ */
+export async function appendShiftMessage(
+  client: PoolClient,
+  input: AppendShiftMessageInput
+): Promise<ShiftMessageRecord> {
+  const id = input.id !== undefined ? assertUuid(input.id, 'MESSAGE_ID') : crypto.randomUUID();
+  const tenantId = assertUuid(input.tenantId, 'TENANT_ID');
+  const shiftId = assertBoundedText(input.shiftId, 'SHIFT_ID', 128);
+  const senderRole = assertBoundedText(input.senderRole, 'SENDER_ROLE', 64);
+
+  if (typeof input.rawBody !== 'string') {
+    throw new ShiftMessageValidationError('EMPTY_MESSAGE');
+  }
+  const scan = scanAndRedactMessage(input.rawBody);
+  if (!scan.ok) {
+    throw new ShiftMessageValidationError(scan.reason ?? 'EMPTY_MESSAGE');
+  }
+
+  const res = await client.query<{
+    id: string;
+    tenant_id: string;
+    shift_id: string;
+    sender_role: string;
+    body_sanitized: string;
+    leak_blocked: boolean;
+    leak_codes: LeakCode[];
+    created_at: Date;
+  }>(
+    `INSERT INTO atithi_v14.shift_messages (
+       id, tenant_id, shift_id, sender_role, body_sanitized, leak_blocked, leak_codes
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7::text[])
+     RETURNING id, tenant_id, shift_id, sender_role, body_sanitized, leak_blocked, leak_codes, created_at`,
+    [
+      id,
+      tenantId,
+      shiftId,
+      senderRole,
+      scan.sanitizedText,
+      scan.leakBlocked,
+      scan.leakCodes,
+    ]
+  );
+
+  const row = res.rows[0];
+  return {
+    id: row.id,
+    tenantId: row.tenant_id,
+    shiftId: row.shift_id,
+    senderRole: row.sender_role,
+    bodySanitized: row.body_sanitized,
+    leakBlocked: row.leak_blocked,
+    leakCodes: row.leak_codes,
+    createdAt: new Date(row.created_at),
+  };
+}
+
+/**
+ * Inserts an idempotent sponsor budget reservation into `atithi_v14.sponsor_budget_reservations`.
+ * Never writes directly to `sponsor_budget_wallets`: the SECURITY DEFINER AFTER INSERT trigger
+ * (`reserve_sponsor_budget_atomic`) atomically debits `reserved_paise` only when a new row is inserted.
+ */
+export async function reserveSponsorBudget(
+  client: PoolClient,
+  input: ReserveSponsorBudgetInput
+): Promise<ReserveSponsorBudgetResult> {
+  const id =
+    input.id !== undefined ? assertUuid(input.id, 'RESERVATION_ID') : crypto.randomUUID();
+  const tenantId = assertUuid(input.tenantId, 'TENANT_ID');
+  const walletId = assertUuid(input.walletId, 'WALLET_ID');
+  const idempotencyKey = assertBoundedText(input.idempotencyKey, 'IDEMPOTENCY_KEY', 128);
+  const trialHotelRef = assertBoundedText(input.trialHotelRef, 'TRIAL_HOTEL_REF', 128);
+
+  if (
+    !Number.isSafeInteger(input.amountPaise) ||
+    input.amountPaise < MIN_SPONSOR_RESERVATION_PAISE
+  ) {
+    throw new Error('INVALID_RESERVATION_AMOUNT');
+  }
+
+  const res = await client.query<{
+    tenant_id: string;
+    id: string;
+    wallet_id: string;
+    idempotency_key: string;
+    trial_hotel_ref: string;
+    amount_paise: string | number;
+    created_at: Date;
+  }>(
+    `INSERT INTO atithi_v14.sponsor_budget_reservations (
+       tenant_id, id, wallet_id, idempotency_key, trial_hotel_ref, amount_paise
+     )
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
+     RETURNING tenant_id, id, wallet_id, idempotency_key, trial_hotel_ref, amount_paise, created_at`,
+    [tenantId, id, walletId, idempotencyKey, trialHotelRef, input.amountPaise]
+  );
+
+  if (res.rowCount === 0 || res.rows.length === 0) {
+    return { reserved: false, reason: 'IDEMPOTENT_REPLAY' };
+  }
+
+  const row = res.rows[0];
+  return {
+    reserved: true,
+    reservation: {
+      tenantId: row.tenant_id,
+      id: row.id,
+      walletId: row.wallet_id,
+      idempotencyKey: row.idempotency_key,
+      trialHotelRef: row.trial_hotel_ref,
+      amountPaise: Number(row.amount_paise),
+      createdAt: new Date(row.created_at),
+    },
+  };
+}

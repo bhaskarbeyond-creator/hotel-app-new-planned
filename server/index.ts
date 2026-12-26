@@ -16,6 +16,11 @@
 
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import crypto from 'node:crypto';
+import {
+  checkPgHealth,
+  createPgPool,
+  type QueryablePool,
+} from './db';
 import { verifyRazorpayWebhookSignature } from '../src/domain/paymentProvider';
 import {
   computeServerKycHash,
@@ -66,6 +71,10 @@ export interface ServerConfig {
   serverKycPepper?: string;
   /** V14.15: HMAC secret for authenticated server-side floor-override signing */
   overrideSigningSecret?: string;
+  /** V14.24: Optional PostgreSQL connection string (defaults to process.env.DATABASE_URL) */
+  databaseUrl?: string;
+  /** V14.24: Optional externally managed PostgreSQL pool (caller retains ownership) */
+  pgPool?: QueryablePool;
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown, extraHeaders?: Record<string, string>): void {
@@ -114,6 +123,10 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
   const qrSigningSecret = config?.qrSigningSecret ?? process.env.QR_SIGNING_SECRET ?? '';
   const serverKycPepper = config?.serverKycPepper ?? process.env.SERVER_KYC_PEPPER ?? '';
   const overrideSigningSecret = config?.overrideSigningSecret ?? process.env.OVERRIDE_SIGNING_SECRET ?? '';
+  const databaseUrl = config?.databaseUrl ?? process.env.DATABASE_URL ?? '';
+  const activePgPool: QueryablePool | null =
+    config?.pgPool ?? (databaseUrl.trim().length > 0 ? createPgPool({ connectionString: databaseUrl }) : null);
+  const dbMode: 'postgres' | 'memory' = activePgPool ? 'postgres' : 'memory';
   // Bounded in-memory replay guard keyed globally by jti and scoped by tenant (adapter ready for PG16 qr_token_redemptions)
   const redeemedGlobalJtis = new Map<string, number>();
   const redeemedTenantJtis = new Map<string, number>();
@@ -133,12 +146,38 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
 
     try {
       if (method === 'GET' && url === '/api/health') {
+        if (!activePgPool) {
+          sendJson(res, 200, {
+            status: 'ok',
+            service: 'atithiops-api',
+            paymentMode,
+            webhookSecretConfigured: webhookSecret.length > 0,
+            dbMode,
+            databaseConnected: false,
+          });
+          return;
+        }
+        const dbHealth = await checkPgHealth(activePgPool);
+        if (!dbHealth.ok) {
+          sendJson(res, 503, {
+            status: 'degraded',
+            service: 'atithiops-api',
+            paymentMode,
+            webhookSecretConfigured: webhookSecret.length > 0,
+            dbMode,
+            databaseConnected: false,
+            dbHealth,
+          });
+          return;
+        }
         sendJson(res, 200, {
           status: 'ok',
           service: 'atithiops-api',
           paymentMode,
           webhookSecretConfigured: webhookSecret.length > 0,
-          databaseConnected: false, // Honest: PG16 pool wiring is Sprint 1
+          dbMode,
+          databaseConnected: true,
+          dbHealth,
         });
         return;
       }
@@ -710,7 +749,27 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
 const isMain = import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}`;
 if (isMain) {
   const port = Number(process.env.PORT ?? 4000);
-  const server = createAtithiOpsServer();
+  const pgPool = process.env.DATABASE_URL?.trim() ? createPgPool() : undefined;
+  const server = createAtithiOpsServer(pgPool ? { pgPool } : undefined);
+  let shuttingDown = false;
+  const shutdown = (signal: NodeJS.Signals) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    server.close(async () => {
+      if (pgPool) {
+        try {
+          await pgPool.end();
+        } catch {
+          // Ignore pool close errors during shutdown
+        }
+      }
+      process.exit(0);
+    });
+    // Force exit only if keep-alive connections hang during shutdown
+    setTimeout(() => process.exit(signal === 'SIGINT' ? 130 : 143), 10_000).unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
   server.listen(port, '127.0.0.1', () => {
     console.log(`AtithiOps API listening on http://127.0.0.1:${port}`);
   });
