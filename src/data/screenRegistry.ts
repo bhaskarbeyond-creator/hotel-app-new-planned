@@ -137,7 +137,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'B7', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'Overtime / Break Adjustment Approval', status: 'WIREFRAME_SPEC' },
   { id: 'B8', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'Pending v2 Correction Flow', status: 'SPEC_TAB_PREVIEW' },
   { id: 'B9', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'Event Cost Summary & Commercial Quote', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'B10', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'GST Invoice Archive & Tally Export', status: 'WIREFRAME_SPEC' },
+  { id: 'B10', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'GST Invoice Archive & Tally Export (SAC 998513/998514/998519/998596/998315 pending CA; no predetermined 998434)', status: 'WIREFRAME_SPEC' },
   { id: 'B11', wave: 'W2', module: 'buyer-portal', priority: 'P2', title: 'Agency Performance & Reliability Score', status: 'WIREFRAME_SPEC' },
   { id: 'B12', wave: 'W2', module: 'buyer-portal', priority: 'P2', title: 'Repeat-Event Template Library', status: 'MISSING' },
 
@@ -173,7 +173,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   // W5 — Finance, Settlements, Disputes & Sponsor Wallets (E-01..E-11, E1–E6, D1–D5, F3–F4)
   { id: 'E-01', wave: 'W5', module: 'finance-core', priority: 'P0', title: 'Double-Entry Ledger Trial Balance', status: 'SPEC_TAB_PREVIEW' },
   { id: 'E-02', wave: 'W5', module: 'finance-core', priority: 'P0', title: 'Deferred Revenue & Advance Schedule', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'E-03', wave: 'W5', module: 'finance-core', priority: 'P0', title: 'GST / TCS / §393 TDS Tax Breakdown', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'E-03', wave: 'W5', module: 'finance-core', priority: 'P0', title: 'GST / TCS / §393 TDS Tax Breakdown (SAC 998513/998514/998519/998596/998315 pending CA; no predetermined 998434)', status: 'SPEC_TAB_PREVIEW' },
   { id: 'E-04', wave: 'W5', module: 'finance-core', priority: 'P0', title: 'Payout Outbox & Lease Queue', status: 'API_READY', apiRefs: ['POST /api/payouts/claim', 'GET /api/payouts/reconcile'] },
   { id: 'E-05', wave: 'W5', module: 'finance-core', priority: 'P0', title: 'Reversals & Quarantine Resolution', status: 'API_READY', apiRefs: ['POST /api/webhooks/razorpay', 'GET /api/payouts/reconcile'] },
   { id: 'E-06', wave: 'W5', module: 'finance-core', priority: 'P1', title: 'Dead-Letter Payout Manual Review', status: 'WIREFRAME_SPEC' },

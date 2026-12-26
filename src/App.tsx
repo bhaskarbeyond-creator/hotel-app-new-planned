@@ -10,9 +10,10 @@ import { CommercialView } from './views/CommercialView';
 import { ArchitectureView } from './views/ArchitectureView';
 import { PrototypeView } from './views/PrototypeView';
 import { WireframesView } from './views/WireframesView';
+import { ProductShellView } from './views/ProductShellView';
 import { generateAndDownloadV122Zip, type ZipBuildSummary } from './utils/zipPackager';
 
-type TopSection = 'executive' | 'audit' | 'commercial' | 'architecture' | 'prototype' | 'wireframes';
+type TopSection = 'executive' | 'audit' | 'commercial' | 'architecture' | 'prototype' | 'wireframes' | 'live';
 export type AppViewMode = 'product' | 'engineering';
 
 const NAV_ITEMS: Array<{ id: TopSection; label: string }> = [
@@ -22,6 +23,7 @@ const NAV_ITEMS: Array<{ id: TopSection; label: string }> = [
   { id: 'architecture', label: 'Architecture' },
   { id: 'prototype', label: 'Prototype' },
   { id: 'wireframes', label: 'Wireframes' },
+  { id: 'live', label: 'Live App (/api/v1)' },
 ];
 
 interface ErrorBoundaryState {
@@ -268,6 +270,7 @@ export default function App() {
           {section === 'architecture' && <ArchitectureView />}
           {section === 'prototype' && <PrototypeView />}
           {section === 'wireframes' && <WireframesView viewMode={viewMode} />}
+          {section === 'live' && <ProductShellView />}
         </AppErrorBoundary>
       </main>
 

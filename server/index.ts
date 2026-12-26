@@ -59,6 +59,11 @@ import {
 import { evaluateContactChannelPolicy, scanAndRedactMessage } from '../src/domain/commGuard';
 import { signFloorOverrideApproval, type SaasTierCode } from '../src/domain/promotions';
 import { SUBMISSION_UNKNOWN_MARKER } from './payoutWorker';
+import {
+  createProductApiContext,
+  handleProductApiRequest,
+  type ProductStore,
+} from './productApi';
 
 function isAuthorizedBearer(authHeader: string | undefined, expectedToken: string): boolean {
   if (!authHeader || !expectedToken) return false;
@@ -104,6 +109,10 @@ export interface ServerConfig {
   razorpayWebhookTenantId?: string;
   /** V14.26.1: Optional server-side mapping of Razorpay account_id -> tenant UUID */
   razorpayWebhookTenantMap?: Record<string, string>;
+  /** V14.28: Optional invite-only passcode enforced by POST /api/v1/auth/login */
+  pilotLoginCode?: string;
+  /** V14.28: Optional pluggable ProductStore for /api/v1/* (defaults to in-memory) */
+  productStore?: ProductStore;
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown, extraHeaders?: Record<string, string>): void {
@@ -209,6 +218,13 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
   const activePgPool: QueryablePool | null =
     config?.pgPool ?? (databaseUrl.trim().length > 0 ? createPgPool({ connectionString: databaseUrl }) : null);
   const dbMode: 'postgres' | 'memory' = activePgPool ? 'postgres' : 'memory';
+  const productApiCtx = createProductApiContext({
+    sessionSecret: config?.sessionSecret,
+    qrSigningSecret: config?.qrSigningSecret,
+    pilotLoginCode: config?.pilotLoginCode,
+    nodeEnv,
+    store: config?.productStore,
+  });
   // Bounded in-memory replay guard keyed globally by jti and scoped by tenant (adapter ready for PG16 qr_token_redemptions)
   const redeemedGlobalJtis = new Map<string, number>();
   const redeemedTenantJtis = new Map<string, number>();
@@ -261,6 +277,10 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           databaseConnected: true,
           dbHealth,
         });
+        return;
+      }
+
+      if (url.startsWith('/api/v1/') && (await handleProductApiRequest(req, res, productApiCtx))) {
         return;
       }
 

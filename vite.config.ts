@@ -9,6 +9,43 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      // V14.28: Dev-only middleware serving live /api/v1/* routes on port 3000 (never bundled into dist/)
+      {
+        name: 'atithiops-product-api-dev',
+        apply: 'serve',
+        configureServer(server) {
+          let apiPromise: Promise<{
+            ctx: unknown;
+            handle: (req: unknown, res: unknown, ctx: unknown) => Promise<boolean>;
+          }> | null = null;
+          const loadApi = () => {
+            if (!apiPromise) {
+              apiPromise = server.ssrLoadModule('/server/productApi.ts').then((mod) => ({
+                ctx: mod.createProductApiContext(),
+                handle: mod.handleProductApiRequest,
+              }));
+            }
+            return apiPromise;
+          };
+          server.middlewares.use((req, res, next) => {
+            if (!req.url?.startsWith('/api/v1/')) {
+              next();
+              return;
+            }
+            void loadApi()
+              .then(({ctx, handle}) => handle(req, res, ctx))
+              .then((handled) => {
+                if (!handled) next();
+              })
+              .catch(() => {
+                if (!res.headersSent) {
+                  res.writeHead(500, {'Content-Type': 'application/json; charset=utf-8'});
+                  res.end(JSON.stringify({error: 'INTERNAL_SERVER_ERROR'}));
+                }
+              });
+          });
+        },
+      },
       // P2-02: Fail closed if any frontend module resolves to Node-only PostgreSQL drivers.
       {
         name: 'forbid-pg-in-frontend',

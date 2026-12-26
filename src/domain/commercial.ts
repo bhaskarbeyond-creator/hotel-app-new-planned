@@ -184,7 +184,7 @@ export function calculateTier2Split(input: Tier2Input): Tier2Result {
 
 export interface TaxCalculationResult {
   taxableValuePaise: Paise;
-  gst18Paise: Paise; // SAC 9985 / SaaS 18%
+  gst18Paise: Paise; // 18% GST — SAC 998513 / 998514 / 998519 / 998596 / 998315 pending CA confirmation (no predetermined 998434 SaaS SAC)
   cgst9Paise: Paise;
   sgst9Paise: Paise;
   ecoTcs05Paise: Paise; // GST Sec 52 TCS = 0.5% (effective July 2024)
@@ -343,7 +343,7 @@ export const SUPPLEMENTARY_SERVICES_CATALOG: SupplementaryServiceSpec[] = [
     code: 'B',
     name: 'Automated GST Invoicing & Tally Export',
     selectedInMinimalBundle: true,
-    customerProblem: 'Manual GST invoice generation, SAC 9985 tagging, and CA month-end import errors.',
+    customerProblem: 'Manual GST invoice generation, SAC tagging (998513 / 998514 / 998519 / 998596 / 998315 pending CA confirmation — no predetermined 998434 SaaS SAC), and CA month-end import errors.',
     measurableValue: 'Eliminates ~4–6 hrs/month of accountant data entry and reduces GST mismatch flags.',
     alternative: 'Zoho Books / Tally manual entry.',
     maxWtpNote: 'Unverified — bundle-anchor at ₹999–₹1,499/month.',
