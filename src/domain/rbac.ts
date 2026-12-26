@@ -34,9 +34,21 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   OPERATOR_ADMIN: ['event:read', 'report:submit', 'report:export', 'dispute:open'],
   AGENCY_DISPATCHER: ['event:read', 'shift:assign', 'attendance:clock'],
   WORKER: ['event:read', 'attendance:clock', 'dispute:open'],
-  SUPPORT_AUDITOR: ['event:read', 'dispute:resolve', 'org:suspend'],
+  // D-09 FIX: SUPPORT_AUDITOR is strictly read-only + independent dispute review (NO org:suspend).
+  SUPPORT_AUDITOR: ['event:read', 'dispute:resolve'],
+  // D-09 FIX: FINANCE_OPS ledger:post requires explicit dual-control co-approval (see requiresDualControl).
   FINANCE_OPS: ['event:read', 'ledger:read', 'ledger:post', 'report:export', 'dispute:resolve'],
 };
+
+/** Permissions requiring a second distinct approver before execution (dual-control / four-eyes). */
+export const DUAL_CONTROL_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>([
+  'ledger:post',
+  'org:suspend',
+]);
+
+export function requiresDualControl(permission: Permission): boolean {
+  return DUAL_CONTROL_PERMISSIONS.has(permission);
+}
 
 export interface AuthContext {
   userId: string;
@@ -131,6 +143,38 @@ export function canIndependentlyResolveDispute(
   }
   if (resolver.userId === openedByUserId || resolver.userId === subjectActorId) {
     return { allowed: false, reason: 'Denied: self-resolution blocked (reviewer must be independent).' };
+  }
+  return { allowed: true };
+}
+
+/**
+ * D-09 Dual-Control Guard for privileged ledger posting (FINANCE_OPS `ledger:post`):
+ * Requires an active initiating actor AND a distinct active co-approver in the same tenant/site.
+ */
+export function canPostLedgerWithDualControl(
+  initiator: AuthContext,
+  coApprover: AuthContext | null | undefined,
+  recordOrgId: string,
+  recordSiteId: string,
+  nowMs = Date.now()
+): { allowed: boolean; reason?: string } {
+  if (!assertTenantAccess(initiator, recordOrgId, recordSiteId, nowMs)) {
+    return { allowed: false, reason: 'Denied: initiator lacks active session or site delegation.' };
+  }
+  if (!hasPermission(initiator, 'ledger:post', nowMs)) {
+    return { allowed: false, reason: `Denied: role ${initiator.role} cannot initiate ledger:post.` };
+  }
+  if (!coApprover) {
+    return { allowed: false, reason: 'Denied (dual-control): ledger:post requires a distinct co-approver.' };
+  }
+  if (!assertTenantAccess(coApprover, recordOrgId, recordSiteId, nowMs)) {
+    return { allowed: false, reason: 'Denied (dual-control): co-approver lacks active session or site delegation.' };
+  }
+  if (coApprover.userId === initiator.userId) {
+    return { allowed: false, reason: 'Denied (dual-control): initiator cannot self-approve ledger:post.' };
+  }
+  if (!hasPermission(coApprover, 'ledger:read', nowMs)) {
+    return { allowed: false, reason: `Denied (dual-control): co-approver role ${coApprover.role} lacks ledger oversight.` };
   }
   return { allowed: true };
 }

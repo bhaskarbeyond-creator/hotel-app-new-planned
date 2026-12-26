@@ -229,18 +229,20 @@ export function CommercialView() {
   const handleReplayIdentical = () => {
     const res = postJournalEntry(ledger, {
       idempotencyKey: 'SEED:ADV-EVT-101',
-      timestampIso: new Date().toISOString(),
+      timestampIso: '2026-12-20T09:30:00+05:30',
       eventType: 'BOOKING_ADVANCE',
-      description: 'Identical replay',
+      description: 'Simulated own-service advance (Taj Heritage Banquet Hall #EVT-101) — unearned liability',
       referenceId: 'EVT-101',
       lines: [
-        { account: 'CASH_BANK_CLEARING', direction: 'DEBIT', amountPaise: 10000, memo: 'exact replay' },
-        { account: 'CUSTOMER_ADVANCES', direction: 'CREDIT', amountPaise: 10000, memo: 'exact replay' },
+        { account: 'CUSTOMER_ADVANCES', direction: 'CREDIT', amountPaise: 10000, memo: 'Held unearned prior to acceptance' },
+        { account: 'CASH_BANK_CLEARING', direction: 'DEBIT', amountPaise: 10000, memo: 'Mock advance receipt (₹100.00)' },
       ],
     });
-    setLedgerTone('amber');
+    setLedgerTone(res.status === 'DUPLICATE_IGNORED' ? 'amber' : 'red');
     setLedgerMessage(
-      `IDEMPOTENT REPLAY (${res.status}): Replayed original ${res.entry.id} with matching payload fingerprint. Zero double-charge.`
+      res.status === 'DUPLICATE_IGNORED'
+        ? `IDEMPOTENT REPLAY (${res.status}): Replayed original ${res.entry.id} with matching canonical SHA-256 fingerprint (reordered lines). Zero double-charge.`
+        : res.error ?? `Unexpected status: ${res.status}`
     );
   };
 
@@ -441,8 +443,8 @@ export function CommercialView() {
       {tab === 'cashflow' && (
         <div className="space-y-6">
           <SectionHeader
-            title="V14.1 Reconciled Cash Flow, Deferred Revenue Liability &amp; 4 Pricing Tracks"
-            description="Fixes V14.0's two CFO defects: (1) stops blending ₹6,999/mo margins with ₹59,990/yr prepay cash, and (2) separates Bank Cash from undelivered Deferred Revenue Liability, GST, and Refund Reserve."
+            title="V14.2 Reconciled Cash Flow, Deferred Revenue Liability &amp; 4 Pricing Tracks"
+            description="Separates ₹6,999/mo margins from ₹59,990/yr ex-GST (₹70,788.20/yr incl. 18% GST) prepay cash, decomposes Bank Cash vs Deferred Revenue, and discloses geometric CAC weighting (~16.36 eff. mo vs 18 straight-line)."
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -516,11 +518,13 @@ export function CommercialView() {
               </table>
             </div>
             <p className="text-xs text-[#475569]">
-              Minimum annual price @ 35 hotels (recurring only, ₹60k draw):{' '}
+              Minimum annual price @ 35 hotels (recurring only, ₹60k draw, <strong>ex-GST</strong>):{' '}
               <strong>₹{(v14Tracks.minAnnual30RecurringOnlyRupees ?? 0).toLocaleString('en-IN')}/yr</strong> for 30%
               post-tax margin ·{' '}
               <strong>₹{(v14Tracks.minAnnual35RecurringOnlyRupees ?? 0).toLocaleString('en-IN')}/yr</strong> for 35%.
-              Current slider ({properties} hotels) annual ₹59,990+setup P&amp;L:{' '}
+              Annual <strong>₹59,990/yr ex-GST</strong> = <strong>₹70,788.20/yr incl. 18% GST</strong>. CAC uses geometric
+              amortization (r=1%/mo over 18 mo ≈ <strong>16.36 effective months</strong> vs 18 straight-line; ~1.4% conservative).
+              Current slider ({properties} hotels) annual ₹59,990 ex-GST + setup P&amp;L:{' '}
               <strong>{formatINR(v14AnnualLoaded.afterTaxProfitPaise)}</strong> (
               {(v14AnnualLoaded.marginPct ?? 0).toFixed(2)}%) · Loaded monthly BEP/30%/35%:{' '}
               <strong>{v14Milestones.breakEvenProps} / {v14Milestones.target30Props} / {v14Milestones.target35Props}</strong>.

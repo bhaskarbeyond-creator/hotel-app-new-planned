@@ -21,14 +21,14 @@ import {
   POSTGRES_SEED_SQL,
 } from '../data/sqlSchema';
 import {
+  CANONICAL_P0_REGISTER,
   EXTERNAL_PREPROD_GATES,
   ITERATION_SCORECARD,
   LEAN_GTM_PHASES,
   THREE_AUDITOR_V13_REVIEWS,
   UNANIMOUS_COMPETITOR_SWOT,
   V13_COST_PLAN,
-  V14_1_REMEDIATION_STATUS,
-  V14_BRUTAL_AUDIT_ROUND_2,
+  V14_2_DEFECT_REGISTER,
 } from '../data/v13AuditData';
 import { v14CashFlowStressScenarios, v14CashFlowValley, v14FourPricingTracks } from '../domain/v13Engine';
 
@@ -76,53 +76,62 @@ export interface ZipBuildSummary {
 
 export async function generateAndDownloadV122Zip(): Promise<ZipBuildSummary> {
   const zip = new JSZip();
-  const root = zip.folder('AtithiOps-V14.1-Handover-Documentation-Pack')!;
+  const root = zip.folder('AtithiOps-V14.2-Handover-Documentation-Pack')!;
   const tracks = v14FourPricingTracks();
   const cf = v14CashFlowValley();
   const stress = v14CashFlowStressScenarios();
 
   const manifestJson = JSON.stringify(
     {
-      packageName: 'AtithiOps-V14.1-Handover-Documentation-Pack',
+      packageName: 'AtithiOps-V14.2-Handover-Documentation-Pack',
       packageType: 'DOCUMENTATION_AND_SCHEMA_HANDOVER_PACK',
       includesExecutableAppSource: false,
       sourceLocationNote:
         'Executable React/TypeScript frontend & pure-domain test suite reside in the Git repository root (browser JS cannot bundle arbitrary local source trees).',
       generatedAtIso: new Date().toISOString(),
       status: 'PRE_PROD_HOLD_EXTERNAL_GATES_PENDING',
-      independentAuditBaseline: {
-        version: 'V14.0',
-        compositeScore: 2.67,
-        verdict: 'NO-GO',
-      },
+      independentAuditHistory: [
+        { version: 'V14.0', compositeScore: 2.67, verdict: 'NO-GO' },
+        { version: 'V14.1.1', compositeScore: 6.2, verdict: 'CONDITIONAL (60/65 PG16.4)' },
+      ],
       pendingExternalGatesCount: EXTERNAL_PREPROD_GATES.length,
     },
     null,
     2
   );
 
-  const runbookMd = `# AtithiOps V14.1 — Pre-Production Handover Runbook
+  const runbookMd = `# AtithiOps V14.2 — Pre-Production Handover Runbook
 
-> **Scope Note**: This archive is a **Documentation & Schema Handover Pack**. It does **NOT** include the full executable React/TypeScript source tree (which lives in the Git repository root). Do **NOT** treat this pack as a "GO FOR PRODUCTION" approval.
+> **Scope Note**: This archive is a **Documentation & Schema Handover Pack**. It does **NOT** include the full executable React/TypeScript source tree (which lives in the Git repository root). Do **NOT** treat this pack as a production release approval.
 
 ## 1. Local Source Setup (from Git Repository Root)
 \`\`\`bash
-npm install          # Clean resolve — esbuild ^0.28.0 aligned with vite ^8.3.0
+npm install          # Clean resolve — unused express/@google/genai removed; esbuild ^0.28.0 aligned with vite ^8.3.0
 npm run lint         # tsc --noEmit
 npx tsx --test src/domain/domain.test.ts
 npm run build        # Production Vite bundle
 \`\`\`
 
-## 2. Database Verification (LIVE PostgreSQL 16.14 Required — Pending External Gate)
-\`\`\`bash
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f 11-DATABASE-DESIGN/001_initial_schema.sql
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f 11-DATABASE-DESIGN/seed_synthetic.sql
+## 2. Database & Runtime Role Setup (LIVE PostgreSQL 16.4+ Required — Pending External Gate)
+Run migration as the schema owner, then configure the non-superuser runtime role (**D-02**):
+\`\`\`sql
+CREATE ROLE app_runtime LOGIN PASSWORD '<secret-from-vault>' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+ALTER ROLE app_runtime SET search_path = atithi_v14, pg_temp;
+GRANT USAGE ON SCHEMA atithi_v14 TO app_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA atithi_v14 TO app_runtime;
+REVOKE UPDATE, DELETE, TRUNCATE ON atithi_v14.commands, atithi_v14.attendance_events,
+  atithi_v14.journal_entries, atithi_v14.journal_lines FROM app_runtime;
 \`\`\`
-Verify before staging:
-- Balanced ₹1 debit + ₹1 credit journal commit succeeds (confirms fix for SQLSTATE 42703).
+\`\`\`bash
+psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 -f 11-DATABASE-DESIGN/001_initial_schema.sql
+psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 -f 11-DATABASE-DESIGN/seed_synthetic.sql
+\`\`\`
+Verify as \`app_runtime\` (under default session \`search_path\`):
+- Balanced ₹1 debit + ₹1 credit journal commit succeeds (canonical \`event_type\` enum).
 - Single-line or unbalanced journal commit is rejected at COMMIT.
-- Querying tenant tables without \`SET LOCAL app.tenant_id\` raises SQLSTATE 42501.
-- Inserting more active assignments than \`bookings.seats\` raises SQLSTATE 23514.
+- Querying ANY of the 12 tenant tables (including \`tenants\`) without \`SET LOCAL app.tenant_id\` raises SQLSTATE 42501.
+- Tenant A cannot enumerate Tenant B inside \`atithi_v14.tenants\` (**D-03**).
+- Inserting more active assignments than \`bookings.seats\` raises SQLSTATE 23514 on default \`search_path\` (**D-01**).
 - Inserting a pre-\`ACCEPTED\` banquet report raises an exception.
 
 ## 3. Webhook Configuration (Pending External Gate)
@@ -142,16 +151,16 @@ ${EXTERNAL_PREPROD_GATES.map((g) => `- **${g.id} — ${g.gate}** [${g.status}]: 
       path: '00-START-HERE/START-HERE.html',
       content: `<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"/><title>AtithiOps V14.1 — Handover Documentation Pack</title>
+<head><meta charset="utf-8"/><title>AtithiOps V14.2 — Handover Documentation Pack</title>
 <style>body{font-family:system-ui,-apple-system,sans-serif;max-width:960px;margin:40px auto;padding:0 24px;color:#0f172a;line-height:1.55}h1{border-bottom:2px solid #e2e8f0;padding-bottom:12px}table{width:100%;border-collapse:collapse;margin:20px 0;font-size:13px}th,td{border:1px solid #cbd5e1;padding:8px 10px;text-align:left}th{background:#f1f5f9}.warn{background:#fffbeb;border:1px solid #fcd34d;padding:12px;border-radius:6px;margin:16px 0}</style>
 </head>
 <body>
-<h1>AtithiOps V14.1 — Handover Documentation &amp; Schema Pack</h1>
+<h1>AtithiOps V14.2 — Handover Documentation &amp; Schema Pack</h1>
 <p>Generated: ${escapeHtml(new Date().toISOString())} · Exact integer paise · Zero live payment calls.</p>
-<div class="warn"><strong>HONEST SCOPE &amp; STATUS — PRE-PROD HOLD (NOT A PRODUCTION &quot;GO&quot;):</strong><br/>This browser-generated ZIP is a <strong>Documentation &amp; Schema Handover Pack</strong>. Executable app source code lives in the Git repository root. Independent V14.0 audit scored <strong>2.67/10 NO-GO</strong>. V14.1 fixes all 10 P0 code/schema/math/copy items and leaves <strong>${EXTERNAL_PREPROD_GATES.length} external runtime/business gates PENDING</strong>.</div>
-<h2>V14.1 Remediation Status</h2>
+<div class="warn"><strong>HONEST SCOPE &amp; STATUS — PRE-PROD HOLD (NOT A PRODUCTION RELEASE):</strong><br/>This browser-generated ZIP is a <strong>Documentation &amp; Schema Handover Pack</strong>. Executable app source code lives in the Git repository root. Independent audits: V14.0 <strong>2.67/10 NO-GO</strong> · V14.1.1 <strong>6.2/10 CONDITIONAL (60/65 PG16.4)</strong>. V14.2 closes all repo defects D-01..D-18 and leaves <strong>${EXTERNAL_PREPROD_GATES.length} external runtime/business gates PENDING</strong>.</div>
+<h2>Canonical P0 Register (P0-01..P0-10)</h2>
 <table><thead><tr><th>ID</th><th>Item</th><th>Status</th><th>Notes</th></tr></thead><tbody>
-${V14_1_REMEDIATION_STATUS.map((r) => `<tr><td>${escapeHtml(r.id)}</td><td>${escapeHtml(r.p0Item)}</td><td><strong>${escapeHtml(r.status)}</strong></td><td>${escapeHtml(r.notes)}</td></tr>`).join('\n')}
+${CANONICAL_P0_REGISTER.map((r) => `<tr><td>${escapeHtml(r.id)}</td><td>${escapeHtml(r.p0Item)}</td><td><strong>${escapeHtml(r.status)}</strong></td><td>${escapeHtml(r.notes)}</td></tr>`).join('\n')}
 </tbody></table>
 <h2>Pending External Gates</h2>
 <table><thead><tr><th>Gate</th><th>Area</th><th>Status</th><th>Required Evidence</th></tr></thead><tbody>
@@ -160,16 +169,16 @@ ${EXTERNAL_PREPROD_GATES.map((g) => `<tr><td>${escapeHtml(g.gate)}</td><td>${esc
 </body></html>`,
     },
     {
-      path: '01-PREPROD-STATUS/remediation-status.csv',
-      content: toCsv(V14_1_REMEDIATION_STATUS as unknown as Record<string, unknown>[]),
+      path: '01-PREPROD-STATUS/canonical-p0-register.csv',
+      content: toCsv(CANONICAL_P0_REGISTER as unknown as Record<string, unknown>[]),
+    },
+    {
+      path: '01-PREPROD-STATUS/v14.2-defects-d01-d18.csv',
+      content: toCsv(V14_2_DEFECT_REGISTER as unknown as Record<string, unknown>[]),
     },
     {
       path: '01-PREPROD-STATUS/external-gates.csv',
       content: toCsv(EXTERNAL_PREPROD_GATES as unknown as Record<string, unknown>[]),
-    },
-    {
-      path: '01-PREPROD-STATUS/p0-fixes-log.csv',
-      content: toCsv(V14_BRUTAL_AUDIT_ROUND_2 as unknown as Record<string, unknown>[]),
     },
     {
       path: '02-BASELINE-INVENTORY/traceability.csv',
@@ -179,7 +188,7 @@ ${EXTERNAL_PREPROD_GATES.map((g) => `<tr><td>${escapeHtml(g.gate)}</td><td>${esc
       path: '06-AUDITOR-NOTES/scorecard-and-notes.json',
       content: JSON.stringify(
         {
-          version: '14.1.0',
+          version: '14.2.0',
           selfScored: false,
           scorecard: ITERATION_SCORECARD,
           auditorNotes: THREE_AUDITOR_V13_REVIEWS,
@@ -207,7 +216,7 @@ ${EXTERNAL_PREPROD_GATES.map((g) => `<tr><td>${escapeHtml(g.gate)}</td><td>${esc
     { path: '12-API-SPECIFICATIONS/openapi.yaml', content: OPENAPI_YAML_SPEC },
     {
       path: '14-CONFIG/.env.example',
-      content: `DATABASE_URL=postgresql://app_runtime:CHANGE_ME@localhost:5432/atithiops_dev\nSESSION_SECRET=CHANGE_ME_MIN_32_CHARS\nPAYMENT_PROVIDER=MOCK_SANDBOX\nRAZORPAY_KEY_ID=\nRAZORPAY_WEBHOOK_SECRET=\nAPP_TIMEZONE=Asia/Kolkata\nNODE_ENV=development\n`,
+      content: `# Runtime role contract (D-02): ALTER ROLE app_runtime SET search_path = atithi_v14, pg_temp;\nDATABASE_URL=postgresql://app_runtime:CHANGE_ME@localhost:5432/atithiops_dev\nSESSION_SECRET=CHANGE_ME_MIN_32_CHARS\nPAYMENT_PROVIDER=MOCK_SANDBOX\nRAZORPAY_KEY_ID=\nRAZORPAY_WEBHOOK_SECRET=\nAPP_TIMEZONE=Asia/Kolkata\nNODE_ENV=development\n`,
     },
     {
       path: '16-SECURITY-AND-PRIVACY/fmea.csv',
@@ -288,11 +297,11 @@ ${EXTERNAL_PREPROD_GATES.map((g) => `<tr><td>${escapeHtml(g.gate)}</td><td>${esc
   }
 
   const checksumContent = checksumLines.join('\n') + '\n';
-  root.file('02-BASELINE-INVENTORY/SHA256SUMS-v14.1.txt', checksumContent);
+  root.file('02-BASELINE-INVENTORY/SHA256SUMS-v14.2.txt', checksumContent);
   const manifestSha256 = await sha256Hex(checksumContent);
 
   const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
-  const filename = 'AtithiOps-V14.1-Handover-Documentation-Pack.zip';
+  const filename = 'AtithiOps-V14.2-Handover-Documentation-Pack.zip';
 
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');

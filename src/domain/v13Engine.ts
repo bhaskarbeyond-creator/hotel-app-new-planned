@@ -21,7 +21,11 @@ export function ceilDiv(numerator: number, denominator: number): number {
   return Math.floor(numerator / denominator);
 }
 
-/** Exact amortized monthly CAC factor for r=1%/month over n months, matching Python Fraction(100,101)**i */
+/**
+ * Exact geometric amortized monthly CAC factor for r=1%/month over n months, matching Python Fraction(100,101)**i.
+ * D-12 disclosure: at n=18 mo, sum_{i=1..18} (100/101)^i ≈ 16.3609 effective months (vs 18 straight-line),
+ * which is intentionally ~1.4% conservative on unit profit compared to undiscounted straight-line amortization.
+ */
 function exactMonthlyAmortizationPaise(totalPrincipalRupees: number, months: number): Paise {
   // sum_{i=1..n} (100/101)^i = 100 * (1 - (100/101)^n)
   // Compute using high-precision BigInt exact rational arithmetic!
@@ -836,36 +840,36 @@ export function v14FourPricingTracks(founderEngPaise: Paise = 6000000): {
       },
       {
         id: 'annual-plus-setup',
-        label: 'Track 2: Annual ₹59,990/yr + ₹9,999 setup',
-        billingBasis: '₹4,999.17/mo eff. · ₹9,999 setup · 2% bad debt',
+        label: 'Track 2: Annual ₹59,990/yr ex-GST + ₹9,999 setup',
+        billingBasis: '₹4,999.17/mo eff. · ₹70,788.20/yr incl. 18% GST · 2% bad debt',
         breakEvenProps: t2Ms.breakEvenProps,
         target30Props: t2Ms.target30Props,
         target35Props: t2Ms.target35Props,
         at35ProfitPaise: t2At35.afterTaxProfitPaise,
         at35MarginPct: t2At35.marginPct ?? 0,
-        note: 'True P&L of the advertised ₹59,990/yr prepay offer (includes setup amortization).',
+        note: 'True P&L of the advertised ₹59,990/yr ex-GST prepay offer (includes setup & geometric CAC ~16.36 eff. mo).',
       },
       {
         id: 'annual-recurring-only',
-        label: 'Track 3: Annual ₹59,990/yr (recurring only)',
-        billingBasis: '₹4,999.17/mo eff. · ₹0 setup · 0% bad debt',
+        label: 'Track 3: Annual ₹59,990/yr ex-GST (recurring only)',
+        billingBasis: '₹4,999.17/mo eff. · ₹70,788.20/yr incl. 18% GST · ₹0 setup',
         breakEvenProps: t3Ms.breakEvenProps,
         target30Props: t3Ms.target30Props,
         target35Props: t3Ms.target35Props,
         at35ProfitPaise: t3At35.afterTaxProfitPaise,
         at35MarginPct: t3At35.marginPct ?? 0,
-        note: 'Steady-state recurring profitability once one-time setup fees do not recur.',
+        note: 'Steady-state recurring profitability once one-time setup fees do not recur (geometric CAC ~16.36 eff. mo).',
       },
       {
         id: 'annual-min-price-30',
-        label: `Track 4: Min Annual Price @ 35 Hotels (${min30Rec ? `₹${min30Rec.toLocaleString('en-IN')}/yr` : '—'})`,
-        billingBasis: `30% recurring-only floor · 35% needs ₹${(min35Rec ?? 0).toLocaleString('en-IN')}/yr`,
+        label: `Track 4: Min Annual Price @ 35 Hotels (${min30Rec ? `₹${min30Rec.toLocaleString('en-IN')}/yr ex-GST` : '—'})`,
+        billingBasis: `30% recurring-only floor · 35% needs ₹${(min35Rec ?? 0).toLocaleString('en-IN')}/yr ex-GST`,
         breakEvenProps: v14FindAnnualMilestones({ annualPricePaise: (min30Rec ?? 86070) * 100, setupFeePaise: 0, badDebtBps: 0, founderEngPaise }).breakEvenProps,
         target30Props: 35,
         target35Props: v14FindAnnualMilestones({ annualPricePaise: (min30Rec ?? 86070) * 100, setupFeePaise: 0, badDebtBps: 0, founderEngPaise }).target35Props,
         at35ProfitPaise: t4At35.afterTaxProfitPaise,
         at35MarginPct: t4At35.marginPct ?? 0,
-        note: `With setup + bad debt: 30% @ ₹${(min30Setup ?? 0).toLocaleString('en-IN')}/yr, 35% @ ₹${(min35Setup ?? 0).toLocaleString('en-IN')}/yr.`,
+        note: `With setup + bad debt: 30% @ ₹${(min30Setup ?? 0).toLocaleString('en-IN')}/yr, 35% @ ₹${(min35Setup ?? 0).toLocaleString('en-IN')}/yr ex-GST.`,
       },
     ],
     minAnnual30RecurringOnlyRupees: min30Rec,

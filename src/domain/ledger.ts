@@ -1,10 +1,12 @@
 /**
- * AtithiOps V14.0 — Hardened Immutable Double-Entry Financial Ledger Engine
- * Fixes V12.2, V12.2.1 & V13.0 defects:
+ * AtithiOps V14.2 — Hardened Immutable Double-Entry Financial Ledger Engine
+ * Fixes V12.2, V12.2.1, V13.0, V14.0 & V14.1 defects:
  * 1. Removed dead unbalanced seed entry overwrite (V12.2).
  * 2. True FIPS 180-4 SHA-256 (64 lowercase hex chars) bound to Idempotency-Key — matches PostgreSQL CHECK regex.
- * 3. Canonical sorted lines in fingerprint so benign line reordering never triggers false HTTP 409 conflicts.
- * 4. Validates reversalOfEntryId existence AND blocks duplicate reversals even under different idempotency keys.
+ * 3. Canonical sorted lines including memo + timestampIso + description (D-05) so line reordering stays
+ *    invariant while mutated GST period dates, descriptions, or memos return 409 CONFLICT_PAYLOAD_MISMATCH.
+ * 4. Canonical 9-event taxonomy LEDGER_EVENT_TYPES identical 1:1 with PostgreSQL CHECK constraint (D-04).
+ * 5. Validates reversalOfEntryId existence AND blocks duplicate reversals even under different idempotency keys.
  */
 
 import { assertIntegerPaise, type Paise } from './commercial';
@@ -111,21 +113,31 @@ export interface JournalLine {
   memo: string;
 }
 
+/**
+ * Canonical 9-event ledger taxonomy (D-04) — MUST match PostgreSQL
+ * `atithi_v14.journal_entries.event_type` CHECK constraint 1:1.
+ * Legacy short aliases mapped: EARN -> SHIFT_RECOGNITION, REFUND -> CANCELLATION_REFUND, REVERSAL -> RECOVERY_REVERSAL.
+ */
+export const LEDGER_EVENT_TYPES = [
+  'SAAS_SUBSCRIPTION',
+  'BOOKING_ADVANCE',
+  'SHIFT_RECOGNITION',
+  'WORKER_PAYOUT',
+  'CANCELLATION_REFUND',
+  'DISPUTE_HOLD',
+  'RECOVERY_RECOGNITION',
+  'RECOVERY_REVERSAL',
+  'RESERVE_ALLOCATION',
+] as const;
+
+export type LedgerEventType = (typeof LEDGER_EVENT_TYPES)[number];
+
 export interface JournalEntry {
   id: string;
   idempotencyKey: string;
   payloadFingerprint: string;
   timestampIso: string;
-  eventType:
-    | 'BOOKING_ADVANCE'
-    | 'SHIFT_RECOGNITION'
-    | 'SAAS_SUBSCRIPTION'
-    | 'WORKER_PAYOUT'
-    | 'CANCELLATION_REFUND'
-    | 'DISPUTE_HOLD'
-    | 'RECOVERY_RECOGNITION'
-    | 'RECOVERY_REVERSAL'
-    | 'RESERVE_ALLOCATION';
+  eventType: LedgerEventType;
   description: string;
   reversalOfEntryId?: string;
   referenceId: string;
@@ -244,23 +256,33 @@ export function sha256HexSync(input: string): string {
     .join('');
 }
 
-/** Deterministic canonical SHA-256 fingerprint (64 hex chars, line-order invariant) */
+/**
+ * Deterministic canonical SHA-256 fingerprint (64 hex chars, line-order invariant).
+ * D-05: Binds timestampIso, description, and per-line memo so replaying the same
+ * idempotency key with a shifted GST period date, altered description, or modified memo
+ * returns 409 CONFLICT_PAYLOAD_MISMATCH instead of silently returning DUPLICATE_IGNORED.
+ */
 export function computePayloadFingerprint(input: {
-  eventType: JournalEntry['eventType'];
+  eventType: LedgerEventType;
   referenceId: string;
+  timestampIso: string;
+  description: string;
   reversalOfEntryId?: string;
   lines: JournalLine[];
 }): string {
   const canonicalLines = input.lines
-    .map((l) => [l.account, l.direction, l.amountPaise] as const)
+    .map((l) => [l.account, l.direction, l.amountPaise, l.memo] as const)
     .sort((a, b) => {
       if (a[0] !== b[0]) return a[0] < b[0] ? -1 : 1;
       if (a[1] !== b[1]) return a[1] < b[1] ? -1 : 1;
-      return a[2] - b[2];
+      if (a[2] !== b[2]) return a[2] - b[2];
+      return a[3] < b[3] ? -1 : a[3] > b[3] ? 1 : 0;
     });
   const canonical = JSON.stringify({
     eventType: input.eventType,
     referenceId: input.referenceId,
+    timestampIso: input.timestampIso,
+    description: input.description,
     reversalOfEntryId: input.reversalOfEntryId ?? null,
     lines: canonicalLines,
   });
@@ -292,11 +314,13 @@ export function postJournalEntry(
   ledger: JournalEntry[],
   candidate: Omit<JournalEntry, 'id' | 'payloadFingerprint'> & { payloadFingerprint?: string }
 ): PostResult {
-  // V14.1 FIX: ALWAYS recompute canonical SHA-256 from the actual payload;
+  // V14.2 FIX: ALWAYS recompute canonical SHA-256 from the actual payload (including timestampIso, description, memo);
   // NEVER trust caller-supplied payloadFingerprint to override server verification.
   const computedFingerprint = computePayloadFingerprint({
     eventType: candidate.eventType,
     referenceId: candidate.referenceId,
+    timestampIso: candidate.timestampIso,
+    description: candidate.description,
     reversalOfEntryId: candidate.reversalOfEntryId,
     lines: candidate.lines,
   });

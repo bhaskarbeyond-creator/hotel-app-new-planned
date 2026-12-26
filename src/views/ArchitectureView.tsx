@@ -13,9 +13,9 @@ import { NoticeCallout, SectionHeader, SubNavTabs } from '../components/ui';
 type ArchTab = 'stack' | 'database' | 'api' | 'security';
 
 const ARCH_TABS: Array<{ id: ArchTab; label: string }> = [
-  { id: 'stack', label: 'V14.0 Architecture & FMEA' },
-  { id: 'database', label: 'PostgreSQL 16 (V14.0)' },
-  { id: 'api', label: 'OpenAPI 3.1 (Complete)' },
+  { id: 'stack', label: 'V14.2 Architecture & FMEA' },
+  { id: 'database', label: 'PostgreSQL 16 (V14.2)' },
+  { id: 'api', label: 'OpenAPI 3.1 (22 Ops)' },
   { id: 'security', label: 'Fail-Closed RBAC' },
 ];
 
@@ -203,8 +203,8 @@ export function ArchitectureView() {
       {tab === 'security' && (
         <div className="space-y-6">
           <SectionHeader
-            title="V14.0 Fail-Closed RBAC Matrix (Zero Cross-Tenant Bypass)"
-            description="No global bypass. Every request requires active unexpired session + matching tenant_id + non-empty delegated property_id + separation of duties."
+            title="V14.2 Fail-Closed RBAC Matrix (Least-Privilege + Dual Control)"
+            description="Zero global bypass. SUPPORT_AUDITOR is strictly read-only + dispute review (no org:suspend). FINANCE_OPS ledger:post requires a distinct co-approver via canPostLedgerWithDualControl()."
           />
           <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
             <table className="w-full text-xs text-left border-collapse">

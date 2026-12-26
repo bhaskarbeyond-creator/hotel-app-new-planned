@@ -1,5 +1,5 @@
 /**
- * AtithiOps V14.1 — Unified Executable Pure-Domain Test Suite (41 Assertions)
+ * AtithiOps V14.2 — Unified Executable Pure-Domain Test Suite (46 Assertions)
  * Runs identically inside Node.js (`npx tsx --test src/domain/domain.test.ts`)
  * and live inside the browser Audit Console.
  */
@@ -15,6 +15,7 @@ import {
   SUPPLEMENTARY_SERVICES_CATALOG,
 } from './commercial';
 import {
+  LEDGER_EVENT_TYPES,
   computePayloadFingerprint,
   computeTrialBalance,
   createInitialSeedLedger,
@@ -38,7 +39,9 @@ import {
   assertTenantAccess,
   canIndependentlyApprove,
   canIndependentlyResolveDispute,
+  canPostLedgerWithDualControl,
   hasPermission,
+  requiresDualControl,
   type AuthContext,
 } from './rbac';
 import {
@@ -278,13 +281,13 @@ export function runAllV122Tests(): LiveTestResult[] {
         const seed = createInitialSeedLedger();
         const r = postJournalEntry(seed, {
           idempotencyKey: 'SEED:ADV-EVT-101',
-          timestampIso: '2026-12-25T10:00:00+05:30',
+          timestampIso: '2026-12-20T09:30:00+05:30',
           eventType: 'BOOKING_ADVANCE',
-          description: 'exact replay with reversed line order',
+          description: 'Simulated own-service advance (Taj Heritage Banquet Hall #EVT-101) — unearned liability',
           referenceId: 'EVT-101',
           lines: [
-            { account: 'CUSTOMER_ADVANCES', direction: 'CREDIT', amountPaise: 10000, memo: 'replay' },
-            { account: 'CASH_BANK_CLEARING', direction: 'DEBIT', amountPaise: 10000, memo: 'replay' },
+            { account: 'CUSTOMER_ADVANCES', direction: 'CREDIT', amountPaise: 10000, memo: 'Held unearned prior to acceptance' },
+            { account: 'CASH_BANK_CLEARING', direction: 'DEBIT', amountPaise: 10000, memo: 'Mock advance receipt (₹100.00)' },
           ],
         });
         assert(r.status === 'DUPLICATE_IGNORED', `Expected DUPLICATE_IGNORED on reordered lines, got ${r.status}`);
@@ -328,7 +331,7 @@ export function runAllV122Tests(): LiveTestResult[] {
     {
       id: 'T-LED-06',
       category: 'Ledger',
-      name: 'Pure synchronous FIPS 180-4 SHA-256 fingerprint matches 64-hex PostgreSQL CHECK',
+      name: 'Pure synchronous FIPS 180-4 SHA-256 fingerprint matches 64-hex PostgreSQL CHECK & preserves line-order invariance',
       fn: () => {
         const seed = createInitialSeedLedger();
         assert(/^[a-f0-9]{64}$/.test(seed[0].payloadFingerprint), 'Fingerprint must be 64 lowercase hex SHA-256');
@@ -336,6 +339,8 @@ export function runAllV122Tests(): LiveTestResult[] {
           computePayloadFingerprint({
             eventType: 'BOOKING_ADVANCE',
             referenceId: 'EVT-1',
+            timestampIso: '2026-12-20T09:30:00+05:30',
+            description: 'Advance receipt',
             lines: [
               { account: 'CASH_BANK_CLEARING', direction: 'DEBIT', amountPaise: 100, memo: 'a' },
               { account: 'CUSTOMER_ADVANCES', direction: 'CREDIT', amountPaise: 100, memo: 'b' },
@@ -344,12 +349,14 @@ export function runAllV122Tests(): LiveTestResult[] {
             computePayloadFingerprint({
               eventType: 'BOOKING_ADVANCE',
               referenceId: 'EVT-1',
+              timestampIso: '2026-12-20T09:30:00+05:30',
+              description: 'Advance receipt',
               lines: [
-                { account: 'CUSTOMER_ADVANCES', direction: 'CREDIT', amountPaise: 100, memo: 'x' },
-                { account: 'CASH_BANK_CLEARING', direction: 'DEBIT', amountPaise: 100, memo: 'y' },
+                { account: 'CUSTOMER_ADVANCES', direction: 'CREDIT', amountPaise: 100, memo: 'b' },
+                { account: 'CASH_BANK_CLEARING', direction: 'DEBIT', amountPaise: 100, memo: 'a' },
               ],
             }),
-          'Canonical SHA-256 must be invariant to line ordering'
+          'Canonical SHA-256 must be invariant to line ordering when timestamp/description/memos match'
         );
         assert(
           sha256HexSync('abc') === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
@@ -668,6 +675,8 @@ export function runAllV122Tests(): LiveTestResult[] {
         const validFp = computePayloadFingerprint({
           eventType: 'BOOKING_ADVANCE',
           referenceId: 'EVT-900',
+          timestampIso: '2026-12-26T10:00:00+05:30',
+          description: 'valid caller fingerprint',
           lines,
         });
         const tampered = postJournalEntry(seed, {
@@ -873,6 +882,145 @@ export function runAllV122Tests(): LiveTestResult[] {
         assert(stress[1].troughPaise === -10590000, `1-mo delay trough mismatch: ${stress[1].troughPaise}`);
         assert(stress[2].troughPaise === -21370000, `2-mo delay trough mismatch: ${stress[2].troughPaise}`);
         assert(stress[3].troughPaise === -1990304, `₹1L draw trough mismatch: ${stress[3].troughPaise}`);
+      },
+    },
+
+    // --- V14.2 Defect Closure Regression Tests (D-01..D-18) ---
+    {
+      id: 'T-SQL-02',
+      category: 'V14.2 Fixes',
+      name: '[D-01/D-02/D-03/D-04/D-06] Pins search_path on all 7 SQL functions, adds app_runtime role contract, forces tenants RLS & unifies 9 event types',
+      fn: () => {
+        const searchPathDefs = POSTGRES_MIGRATION_SQL.match(/^SET search_path = atithi_v14, pg_temp AS \$\$/gm) ?? [];
+        assert(
+          searchPathDefs.length === 7,
+          `Expected all 7 SQL functions to pin SET search_path = atithi_v14, pg_temp, found ${searchPathDefs.length}`
+        );
+        assert(
+          POSTGRES_MIGRATION_SQL.includes('ALTER ROLE app_runtime SET search_path = atithi_v14, pg_temp;'),
+          'Missing D-02 app_runtime search_path contract'
+        );
+        assert(
+          POSTGRES_MIGRATION_SQL.includes('ALTER TABLE atithi_v14.tenants ENABLE ROW LEVEL SECURITY;') &&
+            POSTGRES_MIGRATION_SQL.includes('ALTER TABLE atithi_v14.tenants FORCE ROW LEVEL SECURITY;') &&
+            POSTGRES_MIGRATION_SQL.includes('id = atithi_v14.require_tenant_id()'),
+          'Missing D-03 forced RLS policy on atithi_v14.tenants'
+        );
+        const match = POSTGRES_MIGRATION_SQL.match(/event_type\s+TEXT\s+NOT NULL\s+CHECK\s*\(event_type IN \(([\s\S]*?)\)\)/);
+        assert(Boolean(match), 'Could not locate SQL event_type CHECK IN (...) constraint');
+        const sqlEvents = [...(match?.[1] ?? '').matchAll(/'([A-Z_]+)'/g)].map((m) => m[1]);
+        const tsEvents = [...LEDGER_EVENT_TYPES];
+        assert(sqlEvents.length === tsEvents.length, `Event count mismatch: SQL=${sqlEvents.length}, TS=${tsEvents.length}`);
+        const sqlSet = new Set(sqlEvents);
+        for (const ev of tsEvents) {
+          assert(sqlSet.has(ev), `TS eventType '${ev}' rejected by PostgreSQL CHECK constraint`);
+        }
+        assert(
+          POSTGRES_MIGRATION_SQL.includes("NEW.event_type = 'SHIFT_RECOGNITION'"),
+          'Trigger guard_earn_requires_acceptance must reference unified SHIFT_RECOGNITION'
+        );
+      },
+    },
+    {
+      id: 'T-LED-09',
+      category: 'V14.2 Fixes',
+      name: '[D-05] Mutated replay shifting timestampIso, description, or line memo returns 409 CONFLICT_PAYLOAD_MISMATCH',
+      fn: () => {
+        const seed = createInitialSeedLedger();
+        const base = {
+          idempotencyKey: 'SEED:ADV-EVT-101',
+          timestampIso: '2026-12-20T09:30:00+05:30',
+          eventType: 'BOOKING_ADVANCE' as const,
+          description: 'Simulated own-service advance (Taj Heritage Banquet Hall #EVT-101) — unearned liability',
+          referenceId: 'EVT-101',
+          lines: [
+            { account: 'CASH_BANK_CLEARING' as const, direction: 'DEBIT' as const, amountPaise: 10000, memo: 'Mock advance receipt (₹100.00)' },
+            { account: 'CUSTOMER_ADVANCES' as const, direction: 'CREDIT' as const, amountPaise: 10000, memo: 'Held unearned prior to acceptance' },
+          ],
+        };
+        const shiftedDate = postJournalEntry(seed, { ...base, timestampIso: '2027-01-01T09:30:00+05:30' });
+        assert(shiftedDate.status === 'CONFLICT_PAYLOAD_MISMATCH', `Shifted GST period date must conflict, got ${shiftedDate.status}`);
+        const changedDesc = postJournalEntry(seed, { ...base, description: 'Reclassified GST description' });
+        assert(changedDesc.status === 'CONFLICT_PAYLOAD_MISMATCH', `Changed description must conflict, got ${changedDesc.status}`);
+        const changedMemo = postJournalEntry(seed, {
+          ...base,
+          lines: [
+            { ...base.lines[0], memo: 'Altered memo text' },
+            base.lines[1],
+          ],
+        });
+        assert(changedMemo.status === 'CONFLICT_PAYLOAD_MISMATCH', `Changed line memo must conflict, got ${changedMemo.status}`);
+      },
+    },
+    {
+      id: 'T-API-01',
+      category: 'V14.2 Fixes',
+      name: '[D-07] OpenAPI 3.1 defines 22 unique operationIds, 429/503 responses, 0 dangling $refs & unified eventType enum',
+      fn: () => {
+        const opIds = [...OPENAPI_YAML_SPEC.matchAll(/^\s{6}operationId:\s*([A-Za-z0-9_]+)\s*$/gm)].map((m) => m[1]);
+        assert(opIds.length === 22, `Expected 22 operationIds, found ${opIds.length}`);
+        assert(new Set(opIds).size === 22, 'Duplicate operationId detected in OpenAPI spec');
+        assert(
+          OPENAPI_YAML_SPEC.includes('TooManyRequests429:') && OPENAPI_YAML_SPEC.includes('ServiceUnavailable503:'),
+          'Missing TooManyRequests429 / ServiceUnavailable503 component responses'
+        );
+        const refs = [...OPENAPI_YAML_SPEC.matchAll(/\$ref:\s*'#\/components\/(schemas|responses|parameters)\/([A-Za-z0-9_]+)'/g)];
+        assert(refs.length > 0, 'Expected component $ref pointers in OpenAPI spec');
+        for (const [, section, name] of refs) {
+          const sectionIdx = OPENAPI_YAML_SPEC.indexOf(`\n  ${section}:`);
+          assert(sectionIdx >= 0, `OpenAPI missing components.${section}`);
+          const defPattern = new RegExp(`^\\s{4}${name}:`, 'm');
+          assert(defPattern.test(OPENAPI_YAML_SPEC.slice(sectionIdx)), `Dangling $ref: #/components/${section}/${name}`);
+        }
+        const enumMatch = OPENAPI_YAML_SPEC.match(/eventType:\n\s+type: string\n\s+enum:\n((?:\s+-\s+[A-Z_]+\n)+)/);
+        assert(Boolean(enumMatch), 'Missing JournalEntryResponse.eventType enum');
+        const oaEvents = [...(enumMatch?.[1] ?? '').matchAll(/-\s+([A-Z_]+)/g)].map((m) => m[1]);
+        assert(
+          oaEvents.length === LEDGER_EVENT_TYPES.length && LEDGER_EVENT_TYPES.every((ev) => oaEvents.includes(ev)),
+          `OpenAPI eventType enum mismatch: ${JSON.stringify(oaEvents)}`
+        );
+      },
+    },
+    {
+      id: 'T-SEC-03',
+      category: 'V14.2 Fixes',
+      name: '[D-09] SUPPORT_AUDITOR is denied org:suspend and FINANCE_OPS ledger:post enforces dual-control',
+      fn: () => {
+        const exp = '2099-01-01T00:00:00Z';
+        const auditor: AuthContext = { userId: 'u_aud', role: 'SUPPORT_AUDITOR', orgId: 'org_a', delegatedSiteIds: ['site_1'], sessionExpiresAtIso: exp };
+        assert(!hasPermission(auditor, 'org:suspend'), 'Read-only SUPPORT_AUDITOR must NOT have org:suspend');
+        assert(hasPermission(auditor, 'event:read') && hasPermission(auditor, 'dispute:resolve'), 'SUPPORT_AUDITOR keeps read/dispute:resolve');
+        assert(requiresDualControl('ledger:post') && requiresDualControl('org:suspend'), 'ledger:post and org:suspend must require dual-control');
+
+        const finOps: AuthContext = { userId: 'u_fin1', role: 'FINANCE_OPS', orgId: 'org_a', delegatedSiteIds: ['site_1'], sessionExpiresAtIso: exp };
+        const coSame: AuthContext = { ...finOps };
+        const coCrossOrg: AuthContext = { userId: 'u_fin2', role: 'HOTEL_FINANCE', orgId: 'org_b', delegatedSiteIds: ['site_1'], sessionExpiresAtIso: exp };
+        const coNoLedger: AuthContext = { userId: 'u_mgr', role: 'HOTEL_MANAGER', orgId: 'org_a', delegatedSiteIds: ['site_1'], sessionExpiresAtIso: exp };
+        const coValid: AuthContext = { userId: 'u_fin2', role: 'HOTEL_FINANCE', orgId: 'org_a', delegatedSiteIds: ['site_1'], sessionExpiresAtIso: exp };
+
+        assert(!canPostLedgerWithDualControl(finOps, null, 'org_a', 'site_1').allowed, 'Missing co-approver must fail');
+        assert(!canPostLedgerWithDualControl(finOps, coSame, 'org_a', 'site_1').allowed, 'Self co-approval must fail');
+        assert(!canPostLedgerWithDualControl(finOps, coCrossOrg, 'org_a', 'site_1').allowed, 'Cross-tenant co-approver must fail');
+        assert(!canPostLedgerWithDualControl(finOps, coNoLedger, 'org_a', 'site_1').allowed, 'Co-approver without ledger:read must fail');
+        assert(canPostLedgerWithDualControl(finOps, coValid, 'org_a', 'site_1').allowed, 'Distinct same-tenant ledger reviewer must pass');
+      },
+    },
+    {
+      id: 'T-PAY-05',
+      category: 'V14.2 Fixes',
+      name: '[D-16] calculateDeterministicRefund rejects negative, NaN, and Infinity hoursBeforeEvent',
+      fn: () => {
+        for (const badHours of [-1, -0.01, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+          let threw = false;
+          try {
+            calculateDeterministicRefund({ advancePaidPaise: INR(10000), hoursBeforeEvent: badHours, shiftAlreadyStarted: false });
+          } catch (err) {
+            threw = err instanceof RangeError;
+          }
+          assert(threw, `Expected RangeError for hoursBeforeEvent=${badHours}`);
+        }
+        const atZero = calculateDeterministicRefund({ advancePaidPaise: INR(10000), hoursBeforeEvent: 0, shiftAlreadyStarted: false });
+        assert(atZero.refundablePaise === INR(5000) && atZero.retainedCancellationFeePaise === INR(5000), '0 hours (<24h, shift not started) must apply 50/50 split');
       },
     },
   ];

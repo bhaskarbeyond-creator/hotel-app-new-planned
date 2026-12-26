@@ -29,7 +29,7 @@ import { MetricCell, NoticeCallout, SectionHeader, SubNavTabs } from '../compone
 type ExecTab = 'overview' | 'integrity' | 'gtm' | 'costs';
 
 const EXEC_TABS: Array<{ id: ExecTab; label: string }> = [
-  { id: 'overview', label: 'V14.1 Pre-Prod Status' },
+  { id: 'overview', label: 'V14.2 Pre-Prod Status' },
   { id: 'integrity', label: 'Audit & Gate Forensics' },
   { id: 'gtm', label: '4-Phase GTM (Pending)' },
   { id: 'costs', label: '4 Pricing Tracks' },
@@ -64,7 +64,7 @@ export function ExecutiveView({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-8">
               <div className="inline-flex items-center gap-2 text-xs font-mono font-semibold text-[#B45309] uppercase tracking-wider mb-2">
-                <span>V14.1 Reality-Corrected Pre-Prod Handover</span>
+                <span>V14.2 Reality-Corrected Pre-Prod Handover</span>
                 <span>·</span>
                 <span>Status: HOLD ({EXTERNAL_PREPROD_GATES.length} External Gates Pending)</span>
               </div>
@@ -72,12 +72,14 @@ export function ExecutiveView({
                 Pre-Production Handover — Not Self-Scored, Not Production GO Yet.
               </h1>
               <p className="mt-3 text-base text-[#475569] leading-relaxed max-w-2xl">
-                An independent audit failed V14.0 at <strong>2.67 / 10 (NO-GO)</strong> (Systems 3, CFO 3, Ops 2).
-                V14.1 fixes all 10 P0 code, schema, contract, pricing, and deferred-revenue defects in this repository
-                — including <span className="font-mono text-sm">esbuild</span> peer alignment, the PG16.14{' '}
-                <span className="font-mono text-sm">SQLSTATE 42703</span> trigger bug, caller-supplied fingerprint
-                rejection, typed OpenAPI responses, pending-<span className="font-mono text-sm">v2</span> billable count
-                preservation, and honest separation of bank cash vs{' '}
+                Independent audits scored V14.0 at <strong>2.67 / 10 (NO-GO)</strong> and V14.1.1 at{' '}
+                <strong>6.2 / 10 (CONDITIONAL, 60/65 PG16.4 checks)</strong>. V14.2 closes the enumerated D-01 through
+                D-18 repo defects — pinning <span className="font-mono text-sm">search_path</span> on all 7 SQL
+                functions, adding the <span className="font-mono text-sm">app_runtime</span> role contract, forcing RLS
+                on <span className="font-mono text-sm">tenants</span>, unifying the 9-event taxonomy, hardening the
+                SHA-256 fingerprint, assigning 22 unique OpenAPI <span className="font-mono text-sm">operationId</span>s,
+                and removing <span className="font-mono text-sm">org:suspend</span> from{' '}
+                <span className="font-mono text-sm">SUPPORT_AUDITOR</span> — while separating bank cash from{' '}
                 <strong>{formatINR(cf.closingDeferredRevenuePaise)} deferred revenue</strong>.
               </p>
               <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -106,23 +108,24 @@ export function ExecutiveView({
             </div>
             <div className="lg:col-span-4 space-y-3">
               <NoticeCallout tone="amber" title="No Self-Awarded Scores">
-                All hardcoded <strong>10/10</strong> badges and <strong>GO</strong> claims were removed. Code fixes in a
-                frontend sandbox cannot replace live PostgreSQL 16.14 execution, backend auth runtime, Razorpay
-                webhooks, backup/restore drills, or customer pilots.
+                All self-awarded top-score badges and production release claims were removed. Code fixes in a frontend
+                sandbox cannot replace live PostgreSQL 16.4+ re-execution, backend auth runtime, Razorpay webhooks,
+                backup/restore drills, or customer pilots.
               </NoticeCallout>
               <NoticeCallout tone="slate" title="Financial Honesty Alert">
                 Year-1 bank cash (<strong>{formatINR(cf.month12AnnualCashPaise, 0)}</strong>) includes{' '}
                 <strong>{formatINR(cf.closingDeferredRevenuePaise, 0)}</strong> of undelivered deferred subscription
-                revenue ({cf.closingRemainingServiceMonths} remaining service months).
+                revenue ({cf.closingRemainingServiceMonths} remaining service months). ₹59,990/yr headline is{' '}
+                <strong>ex-GST</strong> (₹70,788.20/yr incl. 18% GST).
               </NoticeCallout>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricCell
-              label="Independent V14.0 Audit"
-              value="2.67 / 10 NO-GO"
-              subtext="V14.1 is intentionally unscored"
+              label="Executed V14.1.1 Audit"
+              value="6.2 / 10 COND."
+              subtext="V14.2 is intentionally unscored"
               tone="danger"
             />
             <MetricCell
@@ -131,9 +134,9 @@ export function ExecutiveView({
               subtext={`${formatINR(monthlyAt35.afterTaxProfitPaise)} / mo post-tax`}
             />
             <MetricCell
-              label="Annual ₹59,990+setup @ 35"
+              label="Annual ₹59,990 ex-GST @ 35"
               value={`${annualAt35.marginPct?.toFixed(2)}%`}
-              subtext={`${formatINR(annualAt35.afterTaxProfitPaise)} / mo (NOT 30.6%!)`}
+              subtext={`${formatINR(annualAt35.afterTaxProfitPaise)} / mo (incl. setup)`}
               tone="danger"
             />
             <MetricCell
@@ -148,7 +151,7 @@ export function ExecutiveView({
             <div className="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-lg p-5">
               <h2 className="text-base font-semibold text-[#0F172A]">Historical Independent Audit Scores</h2>
               <p className="text-xs text-[#64748B] mt-0.5 mb-4">
-                V14.1 is omitted from the bar chart because self-awarding a score without live runtime gates would be misleading.
+                V14.2 is omitted from the bar chart because self-awarding a score without live runtime gates would be misleading.
               </p>
               <div className="h-[260px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -180,7 +183,7 @@ export function ExecutiveView({
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0]">
                   {ITERATION_SCORECARD.map((row) => (
-                    <tr key={row.version} className={row.version === 'V14.1' ? 'bg-[#FFFBEB]/60' : ''}>
+                    <tr key={row.version} className={row.version === 'V14.2' ? 'bg-[#FFFBEB]/60' : ''}>
                       <td className="py-3 px-4 align-top whitespace-nowrap">
                         <div className="font-mono font-semibold text-[#0F172A]">{row.version}</div>
                         <div className="text-xs text-[#64748B]">{row.label}</div>
@@ -212,7 +215,7 @@ export function ExecutiveView({
           <section>
             <SectionHeader
               title="Key Pricing &amp; Stress Summary (Corrected from V14.0)"
-              description={`V12.2.1 @ ₹2,400 CAC + ₹60k draw = ${formatINR(v1221RealCac.afterTaxProfitPaise)} / mo. Below are the exact, unblended V14.1 tracks (₹60k draw, ₹10k CAC).`}
+              description={`V12.2.1 @ ₹2,400 CAC + ₹60k draw = ${formatINR(v1221RealCac.afterTaxProfitPaise)} / mo. Below are the exact, unblended V14.2 tracks (₹60k draw, ₹10k CAC geometric ~16.36 eff. mo, ex-GST).`}
             />
             <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
               <table className="w-full text-sm text-left border-collapse">
@@ -251,7 +254,7 @@ export function ExecutiveView({
         <div className="space-y-6">
           <SectionHeader
             title="Forensic Repository &amp; Audit Findings"
-            description="Complete record of upstream archive defects, independent V14.0 NO-GO findings, and current V14.1 handover state."
+            description="Complete record of upstream archive defects, V14.0 NO-GO (2.67/10), V14.1.1 CONDITIONAL (6.2/10), and current V14.2 handover state."
           />
           <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
             <table className="w-full text-sm text-left border-collapse">

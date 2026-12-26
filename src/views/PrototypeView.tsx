@@ -252,7 +252,7 @@ export function PrototypeView() {
             setReports(SEED_REPORTS);
             setShifts(SEED_SHIFTS);
             setOfflineSeqs([101, 102]);
-            notify('Reset to clean synthetic V14.1 banquet records.');
+            notify('Reset to clean synthetic V14.2 in-memory banquet records.');
           }}
           className="px-3 py-1.5 text-xs font-medium text-[#475569] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F8FAFC]"
         >

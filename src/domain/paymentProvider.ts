@@ -29,6 +29,9 @@ export interface RefundQuote {
  */
 export function calculateDeterministicRefund(input: CancellationPolicyInput): RefundQuote {
   assertIntegerPaise(input.advancePaidPaise, 'advancePaidPaise');
+  if (!Number.isFinite(input.hoursBeforeEvent) || input.hoursBeforeEvent < 0) {
+    throw new RangeError(`hoursBeforeEvent must be a finite non-negative number. Received: ${input.hoursBeforeEvent}`);
+  }
   const paid = Math.max(0, input.advancePaidPaise);
 
   if (input.shiftAlreadyStarted) {

@@ -1,22 +1,34 @@
 /**
- * AtithiOps V14.1 — Reality-Corrected Pooled Multi-Tenant PostgreSQL 16 Schema & OpenAPI 3.1 Contract
- * Fixes every verified P0 finding from the independent V14.0 audit:
- *   [P0-SQL-1] Fixes PL/pgSQL trigger SQLSTATE 42703 ("record new has no field entry_id")
- *              using explicit IF TG_TABLE_NAME = 'journal_entries' branch instead of CASE.
- *   [P0-SQL-2] Enforces explicit non-null/non-empty app.tenant_id via require_tenant_id() (raises 42501).
- *   [P0-SQL-3] Enforces true seat capacity via FOR UPDATE locking trigger + partial ACTIVE unique seat index.
- *   [P0-SQL-4] Tightens guard_banquet_report_integrity() for INSERT, UPDATE, and DELETE
- *              (cannot insert pre-ACCEPTED, checks supersedes_id chain & version=n-1, active submitter delegation).
- *   [P0-API-1] Adds typed responses (200/201/400/401/403/404/409/422/500) & Bearer/Session securitySchemes
- *              to ALL 22 OpenAPI 3.1 operations.
+ * AtithiOps V14.2 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema & OpenAPI 3.1 Contract
+ * Remediates V14.0 & V14.1.1 independent-audit defects:
+ *   [D-01] Pins `SET search_path = atithi_v14, pg_temp` on ALL trigger/helper functions and
+ *          schema-qualifies table refs in trigger bodies (prevents SQLSTATE 42P01 on default search_path).
+ *   [D-02] Explicit `ALTER ROLE app_runtime SET search_path = atithi_v14, pg_temp;` contract block.
+ *   [D-03] Enables & FORCEs RLS on `tenants` using `id = atithi_v14.require_tenant_id()` (12/12 tables isolated).
+ *   [D-04] Unifies exact 9-event `event_type` taxonomy 1:1 with TypeScript `LEDGER_EVENT_TYPES`.
+ *   [D-06] Pins `SET search_path = atithi_v14, pg_temp` on `deny_mutation()`.
+ *   [D-07] Unique `operationId` on all 22 OpenAPI 3.1 operations, accurate 429/503 responses, 0 dangling $refs.
+ *   [P0-SQL-1] Fixes PL/pgSQL trigger SQLSTATE 42703 using explicit IF TG_TABLE_NAME = 'journal_entries' branch.
+ *   [P0-SQL-2] Fail-closed require_tenant_id() (SQLSTATE 42501) on missing/empty app.tenant_id.
+ *   [P0-SQL-3] True seat capacity via FOR UPDATE locking trigger + partial ACTIVE unique seat index.
+ *   [P0-SQL-4] Strict INSERT, UPDATE, DELETE report integrity guards.
  *
- * STATUS: Implemented in repo artifact — NOT YET runtime-executed against live PostgreSQL 16.14 in this sandbox.
+ * STATUS: Implemented in repo artifact — NOT YET runtime-executed against live PostgreSQL 16.4 in this sandbox.
  */
 
 export const POSTGRES_V14_MIGRATION_SQL = `-- =============================================================================
--- AtithiOps V14.1 — Reality-Corrected Pooled Multi-Tenant PostgreSQL 16 Schema
--- Run as migration owner; runtime API connects as app_runtime (NOSUPERUSER, NOBYPASSRLS)
--- NOTE: Re-verify in a live PostgreSQL 16.14 container before staging deployment.
+-- AtithiOps V14.2 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema
+-- Run as migration owner; runtime API MUST connect as app_runtime (NOSUPERUSER, NOBYPASSRLS).
+--
+-- [D-02] MANDATORY RUNTIME ROLE CONTRACT (run once per cluster / database):
+--   CREATE ROLE app_runtime LOGIN PASSWORD '<secret-from-vault>' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+--   ALTER ROLE app_runtime SET search_path = atithi_v14, pg_temp;
+--   GRANT USAGE ON SCHEMA atithi_v14 TO app_runtime;
+--   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA atithi_v14 TO app_runtime;
+--   REVOKE UPDATE, DELETE, TRUNCATE ON atithi_v14.commands, atithi_v14.attendance_events,
+--     atithi_v14.journal_entries, atithi_v14.journal_lines FROM app_runtime;
+--   ALTER DEFAULT PRIVILEGES IN SCHEMA atithi_v14 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_runtime;
+-- NOTE: Re-verify in a live PostgreSQL 16.4+ container before staging deployment.
 -- =============================================================================
 
 BEGIN;
@@ -25,7 +37,9 @@ CREATE SCHEMA IF NOT EXISTS atithi_v14;
 SET LOCAL search_path = atithi_v14, public, pg_catalog;
 
 -- Fail-closed tenant context helper: raises 42501 instead of silently returning 0 rows
-CREATE FUNCTION require_tenant_id() RETURNS uuid LANGUAGE plpgsql STABLE AS $$
+CREATE FUNCTION require_tenant_id() RETURNS uuid
+LANGUAGE plpgsql STABLE
+SET search_path = atithi_v14, pg_temp AS $$
 DECLARE v_raw TEXT;
 BEGIN
   v_raw := NULLIF(btrim(current_setting('app.tenant_id', true)), '');
@@ -144,15 +158,17 @@ CREATE UNIQUE INDEX idx_active_seat_per_booking
   ON assignments (tenant_id, booking_id, seat)
   WHERE status = 'ACTIVE';
 
--- [V14.1 FIX] True seat capacity enforcement with row-level lock to prevent concurrent over-booking
-CREATE FUNCTION enforce_assignment_seat_capacity() RETURNS trigger LANGUAGE plpgsql AS $$
+-- [D-01 FIX] True seat capacity enforcement with pinned search_path, schema-qualified refs & row-level lock
+CREATE FUNCTION enforce_assignment_seat_capacity() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = atithi_v14, pg_temp AS $$
 DECLARE
   v_max_seats SMALLINT;
   v_active_count INTEGER;
   v_prev_booking UUID;
 BEGIN
   SELECT seats INTO v_max_seats
-    FROM bookings
+    FROM atithi_v14.bookings
    WHERE tenant_id = NEW.tenant_id AND id = NEW.booking_id
    FOR UPDATE;
 
@@ -162,7 +178,7 @@ BEGIN
 
   IF NEW.replaces_id IS NOT NULL THEN
     SELECT booking_id INTO v_prev_booking
-      FROM assignments
+      FROM atithi_v14.assignments
      WHERE tenant_id = NEW.tenant_id AND id = NEW.replaces_id;
     IF v_prev_booking IS NULL OR v_prev_booking <> NEW.booking_id THEN
       RAISE EXCEPTION 'Replacement assignment must belong to the same booking_id';
@@ -175,7 +191,7 @@ BEGIN
         USING ERRCODE = '23514';
     END IF;
     SELECT COUNT(*) INTO v_active_count
-      FROM assignments
+      FROM atithi_v14.assignments
      WHERE tenant_id = NEW.tenant_id
        AND booking_id = NEW.booking_id
        AND status = 'ACTIVE'
@@ -214,17 +230,19 @@ CREATE TABLE attendance_events (
     REFERENCES attendance_events(tenant_id, assignment_id, step, at_time)
 );
 
-CREATE FUNCTION enforce_attendance_integrity() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION enforce_attendance_integrity() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = atithi_v14, pg_temp AS $$
 DECLARE
   v_prop UUID; v_start TIMESTAMPTZ; v_end TIMESTAMPTZ;
   v_step1_actor UUID; v_step2_actor UUID; v_role TEXT; v_active BOOLEAN;
 BEGIN
   SELECT b.property_id, b.starts_at, b.ends_at INTO v_prop, v_start, v_end
-    FROM assignments a JOIN bookings b
+    FROM atithi_v14.assignments a JOIN atithi_v14.bookings b
       ON b.tenant_id = a.tenant_id AND b.id = a.booking_id
    WHERE a.tenant_id = NEW.tenant_id AND a.id = NEW.assignment_id;
 
-  SELECT role, active INTO v_role, v_active FROM actors
+  SELECT role, active INTO v_role, v_active FROM atithi_v14.actors
    WHERE tenant_id = NEW.tenant_id AND id = NEW.actor_id;
   IF NOT COALESCE(v_active, false) THEN
     RAISE EXCEPTION 'Inactive actor cannot record attendance events';
@@ -242,15 +260,15 @@ BEGIN
       RAISE EXCEPTION 'Only HOTEL_MANAGER may verify step 3 attendance';
     END IF;
     IF NOT EXISTS (
-      SELECT 1 FROM property_delegations
+      SELECT 1 FROM atithi_v14.property_delegations
        WHERE tenant_id = NEW.tenant_id AND actor_id = NEW.actor_id
          AND property_id = v_prop AND revoked_at IS NULL
     ) THEN
       RAISE EXCEPTION 'Manager lacks active delegation for this property';
     END IF;
-    SELECT actor_id INTO v_step1_actor FROM attendance_events
+    SELECT actor_id INTO v_step1_actor FROM atithi_v14.attendance_events
      WHERE tenant_id = NEW.tenant_id AND assignment_id = NEW.assignment_id AND step = 1;
-    SELECT actor_id INTO v_step2_actor FROM attendance_events
+    SELECT actor_id INTO v_step2_actor FROM atithi_v14.attendance_events
      WHERE tenant_id = NEW.tenant_id AND assignment_id = NEW.assignment_id AND step = 2;
     IF NEW.actor_id IN (v_step1_actor, v_step2_actor) THEN
       RAISE EXCEPTION 'Self-verification blocked: verifier must differ from clock-in and clock-out actors';
@@ -292,8 +310,10 @@ CREATE UNIQUE INDEX idx_one_accepted_report_per_booking
   ON banquet_reports (tenant_id, booking_id)
   WHERE status = 'ACCEPTED';
 
--- [V14.1 FIX] Strict INSERT, UPDATE, DELETE lifecycle & delegation guards
-CREATE FUNCTION guard_banquet_report_integrity() RETURNS trigger LANGUAGE plpgsql AS $$
+-- [V14.2 FIX] Strict INSERT, UPDATE, DELETE lifecycle & delegation guards + pinned search_path
+CREATE FUNCTION guard_banquet_report_integrity() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = atithi_v14, pg_temp AS $$
 DECLARE
   v_prop UUID;
   v_role TEXT;
@@ -305,7 +325,7 @@ BEGIN
     RAISE EXCEPTION 'Banquet reports cannot be deleted — issue a linked correction version instead';
   END IF;
 
-  SELECT property_id INTO v_prop FROM bookings WHERE tenant_id = NEW.tenant_id AND id = NEW.booking_id;
+  SELECT property_id INTO v_prop FROM atithi_v14.bookings WHERE tenant_id = NEW.tenant_id AND id = NEW.booking_id;
   IF v_prop IS NULL THEN
     RAISE EXCEPTION 'Booking % not found in tenant %', NEW.booking_id, NEW.tenant_id;
   END IF;
@@ -315,12 +335,12 @@ BEGIN
     IF NEW.status NOT IN ('DRAFT','SUBMITTED') THEN
       RAISE EXCEPTION 'New banquet reports must start in DRAFT or SUBMITTED status (got %)', NEW.status;
     END IF;
-    IF EXISTS (SELECT 1 FROM cancellations WHERE tenant_id = NEW.tenant_id AND booking_id = NEW.booking_id) THEN
+    IF EXISTS (SELECT 1 FROM atithi_v14.cancellations WHERE tenant_id = NEW.tenant_id AND booking_id = NEW.booking_id) THEN
       RAISE EXCEPTION 'Cannot create banquet report on a cancelled booking';
     END IF;
-    SELECT role, active INTO v_role, v_active FROM actors WHERE tenant_id = NEW.tenant_id AND id = NEW.submitted_by;
+    SELECT role, active INTO v_role, v_active FROM atithi_v14.actors WHERE tenant_id = NEW.tenant_id AND id = NEW.submitted_by;
     IF NOT COALESCE(v_active, false) OR NOT EXISTS (
-      SELECT 1 FROM property_delegations
+      SELECT 1 FROM atithi_v14.property_delegations
        WHERE tenant_id = NEW.tenant_id AND actor_id = NEW.submitted_by
          AND property_id = v_prop AND revoked_at IS NULL
     ) THEN
@@ -328,7 +348,7 @@ BEGIN
     END IF;
     IF NEW.version > 1 THEN
       SELECT booking_id, version INTO v_prev_booking, v_prev_version
-        FROM banquet_reports
+        FROM atithi_v14.banquet_reports
        WHERE tenant_id = NEW.tenant_id AND id = NEW.supersedes_id;
       IF v_prev_booking IS NULL OR v_prev_booking <> NEW.booking_id OR v_prev_version <> NEW.version - 1 THEN
         RAISE EXCEPTION 'supersedes_id must reference version % of the same booking', NEW.version - 1;
@@ -357,12 +377,12 @@ BEGIN
   END IF;
 
   IF NEW.status = 'ACCEPTED' THEN
-    IF EXISTS (SELECT 1 FROM cancellations WHERE tenant_id = NEW.tenant_id AND booking_id = NEW.booking_id) THEN
+    IF EXISTS (SELECT 1 FROM atithi_v14.cancellations WHERE tenant_id = NEW.tenant_id AND booking_id = NEW.booking_id) THEN
       RAISE EXCEPTION 'Cannot accept banquet report on a cancelled booking';
     END IF;
-    SELECT role, active INTO v_role, v_active FROM actors WHERE tenant_id = NEW.tenant_id AND id = NEW.reviewed_by;
+    SELECT role, active INTO v_role, v_active FROM atithi_v14.actors WHERE tenant_id = NEW.tenant_id AND id = NEW.reviewed_by;
     IF v_role <> 'HOTEL_MANAGER' OR NOT COALESCE(v_active, false) OR NOT EXISTS (
-      SELECT 1 FROM property_delegations
+      SELECT 1 FROM atithi_v14.property_delegations
        WHERE tenant_id = NEW.tenant_id AND actor_id = NEW.reviewed_by
          AND property_id = v_prop AND revoked_at IS NULL
     ) THEN
@@ -377,21 +397,24 @@ CREATE TRIGGER trg_banquet_report_integrity
   FOR EACH ROW EXECUTE FUNCTION guard_banquet_report_integrity();
 
 -- Append-only Double-Entry Ledger WITH Reversal & Dispute Support
+-- [D-04 FIX] Canonical 9-event taxonomy matched 1:1 with TypeScript LEDGER_EVENT_TYPES
+-- (Legacy aliases mapped: EARN->SHIFT_RECOGNITION, REFUND->CANCELLATION_REFUND, REVERSAL->RECOVERY_REVERSAL)
 CREATE TABLE journal_entries (
   tenant_id       UUID NOT NULL,
   id              UUID NOT NULL,
   idempotency_key TEXT NOT NULL,
   fingerprint     TEXT NOT NULL CHECK (fingerprint ~ '^[a-f0-9]{64}$'),
   event_type      TEXT NOT NULL CHECK (event_type IN (
-                    'SAAS_SUBSCRIPTION','BOOKING_ADVANCE','EARN','REFUND',
-                    'DISPUTE_HOLD','REVERSAL','RESERVE_ALLOCATION')),
+                    'SAAS_SUBSCRIPTION','BOOKING_ADVANCE','SHIFT_RECOGNITION',
+                    'WORKER_PAYOUT','CANCELLATION_REFUND','DISPUTE_HOLD',
+                    'RECOVERY_RECOGNITION','RECOVERY_REVERSAL','RESERVE_ALLOCATION')),
   booking_id      UUID,
   report_id       UUID,
   reverses_id     UUID,
   recorded_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, id),
   UNIQUE (tenant_id, idempotency_key),
-  CHECK (event_type <> 'REVERSAL' OR reverses_id IS NOT NULL),
+  CHECK (event_type <> 'RECOVERY_REVERSAL' OR reverses_id IS NOT NULL),
   FOREIGN KEY (tenant_id, booking_id) REFERENCES bookings(tenant_id, id),
   FOREIGN KEY (tenant_id, report_id) REFERENCES banquet_reports(tenant_id, id),
   FOREIGN KEY (tenant_id, reverses_id) REFERENCES journal_entries(tenant_id, id)
@@ -399,7 +422,7 @@ CREATE TABLE journal_entries (
 
 CREATE UNIQUE INDEX idx_one_reversal_per_entry
   ON journal_entries (tenant_id, reverses_id)
-  WHERE event_type = 'REVERSAL';
+  WHERE event_type = 'RECOVERY_REVERSAL';
 
 CREATE TABLE journal_lines (
   tenant_id       UUID NOT NULL,
@@ -415,29 +438,31 @@ CREATE TABLE journal_lines (
   FOREIGN KEY (tenant_id, entry_id) REFERENCES journal_entries(tenant_id, id)
 );
 
-CREATE FUNCTION guard_earn_requires_acceptance() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION guard_earn_requires_acceptance() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = atithi_v14, pg_temp AS $$
 BEGIN
-  IF NEW.event_type = 'EARN' THEN
+  IF NEW.event_type = 'SHIFT_RECOGNITION' THEN
     IF NEW.booking_id IS NULL OR NEW.report_id IS NULL THEN
-      RAISE EXCEPTION 'EARN requires both booking_id and report_id';
+      RAISE EXCEPTION 'SHIFT_RECOGNITION requires both booking_id and report_id';
     END IF;
-    IF EXISTS (SELECT 1 FROM cancellations WHERE tenant_id = NEW.tenant_id AND booking_id = NEW.booking_id) THEN
-      RAISE EXCEPTION 'Cannot recognize EARN on a cancelled booking';
+    IF EXISTS (SELECT 1 FROM atithi_v14.cancellations WHERE tenant_id = NEW.tenant_id AND booking_id = NEW.booking_id) THEN
+      RAISE EXCEPTION 'Cannot recognize SHIFT_RECOGNITION on a cancelled booking';
     END IF;
     IF NOT EXISTS (
-      SELECT 1 FROM banquet_reports
+      SELECT 1 FROM atithi_v14.banquet_reports
        WHERE tenant_id = NEW.tenant_id AND id = NEW.report_id
          AND booking_id = NEW.booking_id AND status = 'ACCEPTED'
     ) THEN
-      RAISE EXCEPTION 'EARN requires an ACCEPTED banquet report matching this exact booking_id';
+      RAISE EXCEPTION 'SHIFT_RECOGNITION requires an ACCEPTED banquet report matching this exact booking_id';
     END IF;
     IF NOT EXISTS (
-      SELECT 1 FROM assignments a
-      JOIN attendance_events e
+      SELECT 1 FROM atithi_v14.assignments a
+      JOIN atithi_v14.attendance_events e
         ON e.tenant_id = a.tenant_id AND e.assignment_id = a.id AND e.step = 3
       WHERE a.tenant_id = NEW.tenant_id AND a.booking_id = NEW.booking_id
     ) THEN
-      RAISE EXCEPTION 'EARN blocked: booking lacks step-3 verified attendance event';
+      RAISE EXCEPTION 'SHIFT_RECOGNITION blocked: booking lacks step-3 verified attendance event';
     END IF;
   END IF;
   RETURN NEW;
@@ -447,8 +472,10 @@ CREATE TRIGGER trg_guard_earn
   BEFORE INSERT ON journal_entries
   FOR EACH ROW EXECUTE FUNCTION guard_earn_requires_acceptance();
 
--- [V14.1 P0 FIX] Explicit IF TG_TABLE_NAME branch prevents PG16 SQLSTATE 42703 ("no field entry_id")
-CREATE FUNCTION verify_entry_complete_and_balanced() RETURNS trigger LANGUAGE plpgsql AS $$
+-- [V14.1/V14.2 P0 FIX] Explicit IF TG_TABLE_NAME branch (prevents 42703) + pinned search_path (prevents 42P01)
+CREATE FUNCTION verify_entry_complete_and_balanced() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = atithi_v14, pg_temp AS $$
 DECLARE v_entry UUID; v_count INTEGER; v_delta BIGINT;
 BEGIN
   IF TG_TABLE_NAME = 'journal_entries' THEN
@@ -458,7 +485,7 @@ BEGIN
   END IF;
 
   SELECT COUNT(*), COALESCE(SUM(CASE WHEN direction='DEBIT' THEN amount_paise ELSE -amount_paise END), 0)
-    INTO v_count, v_delta FROM journal_lines
+    INTO v_count, v_delta FROM atithi_v14.journal_lines
    WHERE tenant_id = NEW.tenant_id AND entry_id = v_entry;
 
   IF v_count < 2 THEN
@@ -480,10 +507,19 @@ CREATE CONSTRAINT TRIGGER trg_entry_balanced
   DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW EXECUTE FUNCTION verify_entry_complete_and_balanced();
 
-CREATE FUNCTION deny_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN RAISE EXCEPTION 'Append-only ledger/audit table — append a REVERSAL instead'; END; $$;
+-- [D-06 FIX] Pin search_path on deny_mutation()
+CREATE FUNCTION deny_mutation() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = atithi_v14, pg_temp AS $$
+BEGIN RAISE EXCEPTION 'Append-only ledger/audit table — append a RECOVERY_REVERSAL instead'; END; $$;
 
--- [V14.1 FIX] Pooled Multi-Tenant RLS using fail-closed require_tenant_id()
+-- [D-03 FIX] Pooled Multi-Tenant RLS across ALL 12 tables (including tenants via id = require_tenant_id())
+ALTER TABLE atithi_v14.tenants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE atithi_v14.tenants FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_self_isolation ON atithi_v14.tenants
+  USING (id = atithi_v14.require_tenant_id())
+  WITH CHECK (id = atithi_v14.require_tenant_id());
+
 DO $$
 DECLARE t text;
 BEGIN
@@ -492,28 +528,28 @@ BEGIN
     'cancellations','assignments','attendance_events','banquet_reports',
     'journal_entries','journal_lines'
   ] LOOP
-    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
-    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE atithi_v14.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE atithi_v14.%I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format(
-      'CREATE POLICY tenant_isolation ON %I USING (tenant_id = require_tenant_id()) WITH CHECK (tenant_id = require_tenant_id())',
+      'CREATE POLICY tenant_isolation ON atithi_v14.%I USING (tenant_id = atithi_v14.require_tenant_id()) WITH CHECK (tenant_id = atithi_v14.require_tenant_id())',
       t
     );
   END LOOP;
   FOREACH t IN ARRAY ARRAY['commands','attendance_events','journal_entries','journal_lines'] LOOP
-    EXECUTE format('CREATE TRIGGER immutable_%s BEFORE UPDATE OR DELETE OR TRUNCATE ON %I FOR EACH STATEMENT EXECUTE FUNCTION deny_mutation()', t, t);
+    EXECUTE format('CREATE TRIGGER immutable_%s BEFORE UPDATE OR DELETE OR TRUNCATE ON atithi_v14.%I FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_mutation()', t, t);
   END LOOP;
 END $$;
 
 COMMIT;`;
 
-export const POSTGRES_V1221_REFERENCE_SQL = `-- V12.2.1, V13.0 & V14.0 Forensics — Defects Found & Remediated in V14.1
+export const POSTGRES_V1221_REFERENCE_SQL = `-- V12.2.1, V13.0, V14.0 & V14.1.1 Forensics — Remediated in V14.2
 --
 -- [Imported V12.2.1 design/001.sql defects]
 --   1. tenant=current_user -> role-per-tenant fails pooled SaaS hosting
 --   2. bookings.slot globally UNIQUE (1..12) -> single-tenant rehearsal only
---   3. guard_earn omitted attendance step-3 check -> EARN on unstaffed booking
+--   3. guard_earn omitted attendance step-3 check -> recognition on unstaffed booking
 --   4. attendance omitted actor <> step_1_actor -> self-verification allowed
---   5. applications restricted to ('REFUND','EARN') -> bricked post-EARN clawbacks
+--   5. applications restricted to ('REFUND','EARN') -> bricked post-recognition clawbacks
 --   6. attendance.at_time had no event window bound -> 5-year-late fake clock-in
 --   7. Zero banquet_reports table -> report lifecycle absent from SQL & OpenAPI
 --
@@ -526,11 +562,18 @@ export const POSTGRES_V1221_REFERENCE_SQL = `-- V12.2.1, V13.0 & V14.0 Forensics
 --  13. guard_earn didn't match report.booking_id = NEW.booking_id or verify step-3 exists
 --  14. journal_entries lacked reverses_id NOT NULL, unique reversal index & min-2-lines trigger
 --
--- [V14.0 Independent Audit P0 defects fixed in V14.1!]
---  15. PG16.14 rejected balanced Rs.1/Rs.1 commit (SQLSTATE 42703 in CASE branch) -> fixed w/ IF TG_TABLE_NAME
---  16. RLS silently evaluated NULL tenant context -> fixed w/ fail-closed require_tenant_id() (SQLSTATE 42501)
---  17. assignments enforced seat uniqueness only -> added status='ACTIVE' partial unique + FOR UPDATE capacity trigger
---  18. guard_banquet_report_integrity didn't harden INSERT (pre-ACCEPTED bypass, chain validation, submitter delegation)`;
+-- [V14.0 Independent Audit P0 defects fixed in V14.1]
+--  15. PG16.14 rejected balanced Rs.1/Rs.1 commit (SQLSTATE 42703 in CASE branch) -> IF TG_TABLE_NAME
+--  16. RLS silently evaluated NULL tenant context -> fail-closed require_tenant_id() (SQLSTATE 42501)
+--  17. assignments enforced seat uniqueness only -> status='ACTIVE' partial unique + FOR UPDATE capacity trigger
+--  18. guard_banquet_report_integrity didn't harden INSERT (pre-ACCEPTED bypass, chain validation, submitter delegation)
+--
+-- [V14.1.1 Executed PG16.4 Audit defects fixed in V14.2]
+--  19. [D-01] enforce_assignment_seat_capacity() failed w/ 42P01 on default search_path -> pinned SET search_path + schema-qualified refs
+--  20. [D-02] Added explicit ALTER ROLE app_runtime SET search_path = atithi_v14, pg_temp; role contract
+--  21. [D-03] tenants table lacked RLS (tenant A could enumerate tenant B) -> enabled & FORCED RLS using id = atithi_v14.require_tenant_id()
+--  22. [D-04] TS vs SQL event_type mismatch -> unified exact 9-event LEDGER_EVENT_TYPES enum 1:1
+--  23. [D-06] deny_mutation() & all 7 functions now pin SET search_path = atithi_v14, pg_temp`;
 
 export const POSTGRES_MIGRATION_SQL = POSTGRES_V14_MIGRATION_SQL;
 
@@ -564,7 +607,7 @@ DROP FUNCTION IF EXISTS atithi_v14.require_tenant_id();
 DROP SCHEMA IF EXISTS atithi_v14;
 COMMIT;`;
 
-export const POSTGRES_SEED_SQL = `-- Synthetic V14.1 Seed (Zero real PII · Zero live funds)
+export const POSTGRES_SEED_SQL = `-- Synthetic V14.2 Seed (Zero real PII · Zero live funds)
 BEGIN;
 SELECT set_config('app.tenant_id', '11111111-1111-4111-8111-111111111111', true);
 INSERT INTO atithi_v14.tenants (id, slug)
@@ -583,15 +626,17 @@ COMMIT;`;
 
 export const OPENAPI_YAML_SPEC = `openapi: 3.1.0
 info:
-  title: AtithiOps V14.1 — Hotel-First Banquet Reconciliation API
-  version: 14.1.0
+  title: AtithiOps V14.2 — Hotel-First Banquet Reconciliation API
+  version: 14.2.0
   description: >
-    Contract specification (22 operations) with typed response definitions and
-    Bearer/Session securitySchemes. Server runtime implementation & live
-    PostgreSQL 16 verification remain PENDING EXTERNAL GATE.
+    Contract specification (22 operations with unique operationId, tailored per-endpoint
+    status codes including 429 rate limiting and 503 service unavailability where applicable,
+    and Bearer/Cookie securitySchemes). Server runtime implementation & live PostgreSQL 16
+    verification remain PENDING EXTERNAL GATE.
     All mutations require Idempotency-Key (UUID) verified against server-recomputed
-    canonical FIPS 180-4 SHA-256 payload fingerprints (HTTP 409 on mismatch or
-    duplicate reversal).
+    canonical FIPS 180-4 SHA-256 payload fingerprints binding eventType, referenceId,
+    timestampIso, description, reversalOfEntryId, and per-line memos (HTTP 409 on mismatch
+    or duplicate reversal).
 servers:
   - url: https://api.atithiops.example/v1
 security:
@@ -600,6 +645,7 @@ security:
 paths:
   /auth/login:
     post:
+      operationId: authLogin
       summary: Issue expiring, revocable opaque session
       security: []
       responses:
@@ -612,10 +658,13 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest400' }
         '401': { $ref: '#/components/responses/Unauthorized401' }
         '422': { $ref: '#/components/responses/Unprocessable422' }
+        '429': { $ref: '#/components/responses/TooManyRequests429' }
         '500': { $ref: '#/components/responses/ServerError500' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable503' }
 
   /auth/logout:
     post:
+      operationId: authLogout
       summary: Revoke active session immediately
       responses:
         '200':
@@ -629,6 +678,7 @@ paths:
 
   /me:
     get:
+      operationId: getCurrentActor
       summary: Resolve authenticated actor, tenant, role, expiry & delegated property IDs
       responses:
         '200':
@@ -643,6 +693,7 @@ paths:
 
   /bookings:
     get:
+      operationId: listBookings
       summary: List bookings scoped to caller's active delegated properties (paginated)
       responses:
         '200':
@@ -655,7 +706,9 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized401' }
         '403': { $ref: '#/components/responses/Forbidden403' }
         '500': { $ref: '#/components/responses/ServerError500' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable503' }
     post:
+      operationId: createBooking
       summary: Create banquet booking request (HOTEL_MANAGER · Idempotency-Key)
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -671,10 +724,12 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden403' }
         '409': { $ref: '#/components/responses/Conflict409' }
         '422': { $ref: '#/components/responses/Unprocessable422' }
+        '429': { $ref: '#/components/responses/TooManyRequests429' }
         '500': { $ref: '#/components/responses/ServerError500' }
 
   /bookings/{bookingId}:
     get:
+      operationId: getBookingById
       summary: Fetch single booking + assignments + current active report version
       parameters:
         - $ref: '#/components/parameters/BookingId'
@@ -692,7 +747,8 @@ paths:
 
   /bookings/{bookingId}/cancellations:
     post:
-      summary: Cancel open booking (HOTEL_MANAGER · blocks subsequent report accept/EARN)
+      operationId: cancelBooking
+      summary: Cancel open booking (HOTEL_MANAGER · blocks subsequent report accept/SHIFT_RECOGNITION)
       parameters:
         - $ref: '#/components/parameters/BookingId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -713,6 +769,7 @@ paths:
 
   /bookings/{bookingId}/assignments:
     post:
+      operationId: createAssignment
       summary: Assign worker to seat; enforces capacity & supports replacesId (AGENCY_DISPATCHER)
       parameters:
         - $ref: '#/components/parameters/BookingId'
@@ -734,6 +791,7 @@ paths:
 
   /assignments/{assignmentId}/clock:
     post:
+      operationId: recordAssignmentClock
       summary: Record step 1 (IN) or step 2 (OUT) within +/-3h window & valid TZ offset
       parameters:
         - $ref: '#/components/parameters/AssignmentId'
@@ -755,6 +813,7 @@ paths:
 
   /assignments/{assignmentId}/verify:
     post:
+      operationId: verifyAssignmentAttendance
       summary: Record step 3 independent verification within 48h (HOTEL_MANAGER w/ delegation)
       parameters:
         - $ref: '#/components/parameters/AssignmentId'
@@ -776,6 +835,7 @@ paths:
 
   /bookings/{bookingId}/reports:
     get:
+      operationId: listBookingReports
       summary: Read full immutable version chain of banquet attendance reports
       parameters:
         - $ref: '#/components/parameters/BookingId'
@@ -791,6 +851,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound404' }
         '500': { $ref: '#/components/responses/ServerError500' }
     post:
+      operationId: createBookingReport
       summary: Create draft signed attendance report (OPERATOR_ADMIN · Idempotency-Key)
       parameters:
         - $ref: '#/components/parameters/BookingId'
@@ -812,6 +873,7 @@ paths:
 
   /reports/paper-upload:
     post:
+      operationId: uploadPaperBackupReport
       summary: Upload signed QR-numbered paper backup sheet (deduplicated by offline_seq)
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -827,10 +889,13 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden403' }
         '409': { $ref: '#/components/responses/Conflict409' }
         '422': { $ref: '#/components/responses/Unprocessable422' }
+        '429': { $ref: '#/components/responses/TooManyRequests429' }
         '500': { $ref: '#/components/responses/ServerError500' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable503' }
 
   /reports/{reportId}/submit:
     post:
+      operationId: submitReport
       summary: Freeze SHA-256 evidence hash & submit for independent hotel approval
       parameters:
         - $ref: '#/components/parameters/ReportId'
@@ -852,6 +917,7 @@ paths:
 
   /reports/{reportId}/accept:
     post:
+      operationId: acceptReport
       summary: Independent HOTEL_MANAGER sign-off (atomically supersedes prior ACCEPTED version if v>1)
       parameters:
         - $ref: '#/components/parameters/ReportId'
@@ -873,6 +939,7 @@ paths:
 
   /reports/{reportId}/reject:
     post:
+      operationId: rejectReport
       summary: Return report with mandatory reason code (HOTEL_MANAGER)
       parameters:
         - $ref: '#/components/parameters/ReportId'
@@ -894,6 +961,7 @@ paths:
 
   /reports/{reportId}/supersede:
     post:
+      operationId: supersedeReport
       summary: Create v(n+1) correction in SUBMITTED state (keeps prior ACCEPTED active until v(n+1) signed)
       parameters:
         - $ref: '#/components/parameters/ReportId'
@@ -915,6 +983,7 @@ paths:
 
   /reports/{reportId}/export:
     get:
+      operationId: exportReport
       summary: Download RFC-4180 formula-neutralized Tally/Zoho CSV or JSON export
       parameters:
         - $ref: '#/components/parameters/ReportId'
@@ -929,10 +998,12 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized401' }
         '403': { $ref: '#/components/responses/Forbidden403' }
         '404': { $ref: '#/components/responses/NotFound404' }
+        '429': { $ref: '#/components/responses/TooManyRequests429' }
         '500': { $ref: '#/components/responses/ServerError500' }
 
   /disputes:
     post:
+      operationId: openDispute
       summary: Open accessible worker/agency/hotel dispute (free appeal channel)
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -948,10 +1019,12 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden403' }
         '409': { $ref: '#/components/responses/Conflict409' }
         '422': { $ref: '#/components/responses/Unprocessable422' }
+        '429': { $ref: '#/components/responses/TooManyRequests429' }
         '500': { $ref: '#/components/responses/ServerError500' }
 
   /disputes/{disputeId}/resolve:
     post:
+      operationId: resolveDispute
       summary: Independent reviewer resolution (differs from BOTH opener and subject actor)
       parameters:
         - $ref: '#/components/parameters/DisputeId'
@@ -973,6 +1046,7 @@ paths:
 
   /ledger/trial-balance:
     get:
+      operationId: getLedgerTrialBalance
       summary: Tenant-scoped double-entry trial balance (HOTEL_FINANCE | FINANCE_OPS)
       responses:
         '200':
@@ -984,10 +1058,12 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized401' }
         '403': { $ref: '#/components/responses/Forbidden403' }
         '500': { $ref: '#/components/responses/ServerError500' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable503' }
 
   /ledger/reversals:
     post:
-      summary: Append immutable mirror REVERSAL entry (HTTP 409 on duplicate reversal under any key)
+      operationId: createLedgerReversal
+      summary: Append immutable mirror RECOVERY_REVERSAL entry (HTTP 409 on duplicate reversal under any key; dual-control required)
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -1003,7 +1079,9 @@ paths:
         '404': { $ref: '#/components/responses/NotFound404' }
         '409': { $ref: '#/components/responses/Conflict409' }
         '422': { $ref: '#/components/responses/Unprocessable422' }
+        '429': { $ref: '#/components/responses/TooManyRequests429' }
         '500': { $ref: '#/components/responses/ServerError500' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable503' }
 
 components:
   securitySchemes:
@@ -1144,7 +1222,18 @@ components:
       properties:
         id: { type: string, format: uuid }
         fingerprint: { type: string, pattern: '^[a-f0-9]{64}$' }
-        eventType: { type: string }
+        eventType:
+          type: string
+          enum:
+            - SAAS_SUBSCRIPTION
+            - BOOKING_ADVANCE
+            - SHIFT_RECOGNITION
+            - WORKER_PAYOUT
+            - CANCELLATION_REFUND
+            - DISPUTE_HOLD
+            - RECOVERY_RECOGNITION
+            - RECOVERY_REVERSAL
+            - RESERVE_ALLOCATION
   responses:
     BadRequest400:
       description: Malformed request syntax or missing required header
@@ -1164,7 +1253,13 @@ components:
     Unprocessable422:
       description: Domain rule validation failure (capacity exceeded, cancelled booking, unbalanced journal)
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+    TooManyRequests429:
+      description: Rate limit exceeded (login, uploads, exports, or mutation burst)
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
     ServerError500:
       description: Unexpected server error
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+    ServiceUnavailable503:
+      description: Upstream database or storage temporarily unavailable (safe to retry with same Idempotency-Key)
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
 `;

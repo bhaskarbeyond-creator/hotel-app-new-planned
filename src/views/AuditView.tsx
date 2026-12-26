@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { COMPLIANCE_REGISTER } from '../data/v122Specs';
 import {
+  CANONICAL_P0_REGISTER,
   EXTERNAL_PREPROD_GATES,
   THREE_AUDITOR_V13_REVIEWS,
   UNANIMOUS_COMPETITOR_SWOT,
-  V14_1_REMEDIATION_STATUS,
-  V14_BRUTAL_AUDIT_ROUND_2,
+  V14_2_DEFECT_REGISTER,
   type CompetitorSwotEntry,
+  type SwotEvidenceTag,
   type VerificationStatus,
 } from '../data/v13AuditData';
 import { runAllV122Tests, type LiveTestResult } from '../domain/testSuite';
@@ -18,6 +19,12 @@ function statusClass(s: VerificationStatus): string {
   if (s === 'Verified') return 'text-[#15803D]';
   if (s === 'Implemented, not runtime-verified') return 'text-[#1D4ED8]';
   return 'text-[#B45309]';
+}
+
+function evidenceTagClass(tag: SwotEvidenceTag): string {
+  if (tag === 'Verified fact') return 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]';
+  if (tag === 'Assumption — validate in Phase 0 pilot') return 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]';
+  return 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]';
 }
 
 export function AuditView() {
@@ -43,7 +50,7 @@ export function AuditView() {
   const auditTabs: Array<{ id: AuditTab; label: string }> = [
     { id: 'scorecard', label: 'Evidence-Gated Scorecard' },
     { id: 'critique', label: 'Independent Audit Notes' },
-    { id: 'round2', label: 'P0 Fixes Log (10)' },
+    { id: 'round2', label: `V14.2 Defects (${V14_2_DEFECT_REGISTER.length})` },
     { id: 'swot', label: `Competitor SWOT (${UNANIMOUS_COMPETITOR_SWOT.length})` },
     { id: 'compliance', label: 'Indian Compliance' },
     { id: 'tests', label: `Live Test Runner (${testResults.length})` },
@@ -56,17 +63,17 @@ export function AuditView() {
       {tab === 'scorecard' && (
         <div className="space-y-6">
           <SectionHeader
-            title="Evidence-Gated Pre-Production Scorecard (V14.1 — PRE-PROD HOLD)"
-            description="No self-awarded 10/10 badges and no production GO claim until all external runtime and business gates pass."
+            title="Evidence-Gated Pre-Production Scorecard (V14.2 — PRE-PROD HOLD)"
+            description="No self-awarded top-score badges and no production release claim until all external runtime and business gates pass."
           />
-          <NoticeCallout tone="amber" title="Independent V14.0 Audit Result: 2.67 / 10 (NO-GO)">
-            Systems: <strong>3/10</strong> · CFO: <strong>3/10</strong> · Ops: <strong>2/10</strong>. V14.1 resolves
-            all 10 code/schema/math/copy items below, passes <strong>{passedCount}/{testResults.length}</strong>{' '}
+          <NoticeCallout tone="amber" title="Executed Independent Audit History: V14.0 2.67/10 NO-GO · V14.1.1 6.2/10 CONDITIONAL">
+            V14.1.1 scored Systems <strong>6.0</strong> · CFO <strong>6.5</strong> · Ops <strong>6.0</strong> (<strong>60/65</strong> real PG16.4 checks passed).
+            V14.2 closes every remaining repo defect D-01 through D-18, passes <strong>{passedCount}/{testResults.length}</strong>{' '}
             pure-domain assertions, and leaves <strong>{EXTERNAL_PREPROD_GATES.length} external gates PENDING</strong>.
           </NoticeCallout>
 
           <section className="space-y-3">
-            <h3 className="text-base font-semibold text-[#0F172A]">10 P0 Remediation Items — Exact Honest Status</h3>
+            <h3 className="text-base font-semibold text-[#0F172A]">Canonical P0 Register (P0-01..P0-10) — Exact Honest Status</h3>
             <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
@@ -79,7 +86,7 @@ export function AuditView() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0]">
-                  {V14_1_REMEDIATION_STATUS.map((item) => (
+                  {CANONICAL_P0_REGISTER.map((item) => (
                     <tr key={item.id} className="hover:bg-[#F8FAFC]">
                       <td className="py-3 px-4 font-mono font-semibold text-[#0F172A] whitespace-nowrap">{item.id}</td>
                       <td className="py-3 px-4 font-medium text-[#0F172A] min-w-[230px]">{item.p0Item}</td>
@@ -133,8 +140,8 @@ export function AuditView() {
       {tab === 'critique' && (
         <div className="space-y-6">
           <SectionHeader
-            title="Independent V14.0 Audit Findings &amp; V14.1 Engineering Response"
-            description="No self-declared 10/10 score. Each discipline lists verified V14.0 failures and the exact V14.1 remediation."
+            title="Independent Audit Findings &amp; V14.2 Engineering Response"
+            description="No self-declared perfection score. Each discipline lists verified executed failures and exact V14.2 remediations."
           />
           <div className="space-y-5">
             {THREE_AUDITOR_V13_REVIEWS.map((aud) => (
@@ -151,7 +158,7 @@ export function AuditView() {
                 </div>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-5 text-sm">
                   <div>
-                    <h4 className="font-semibold text-[#B91C1C] mb-3">Verified V14.0 Failures</h4>
+                    <h4 className="font-semibold text-[#B91C1C] mb-3">Verified Executed Failures</h4>
                     <div className="space-y-3">
                       {aud.brutalDrawbacksInImportedRepo.map((d, i) => (
                         <div key={i} className="p-3 bg-[#FEF2F2]/60 border border-[#FECACA] rounded-md">
@@ -167,7 +174,7 @@ export function AuditView() {
                     </div>
                   </div>
                   <div>
-                    <h4 className="font-semibold text-[#0F172A] mb-3">V14.1 Remediations Applied</h4>
+                    <h4 className="font-semibold text-[#0F172A] mb-3">V14.2 Remediations Applied</h4>
                     <ul className="space-y-2 text-xs text-[#334155] list-disc pl-4 leading-relaxed">
                       {aud.v13ArchitecturalFixes.map((f, i) => (
                         <li key={i}>{f}</li>
@@ -187,27 +194,29 @@ export function AuditView() {
       {tab === 'round2' && (
         <div className="space-y-4">
           <SectionHeader
-            title="V14.0 → V14.1 P0 Defect Remediation Log"
-            description="Every item cited by the independent V14.0 audit with exact repository file references."
+            title="V14.1.1 → V14.2 Defect Closure Register (D-01..D-18)"
+            description="Every remaining repo defect flagged by the executed 3-auditor verification of commit 5b24d16."
           />
           <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
             <table className="w-full text-xs text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] font-semibold text-[#475569]">
                   <th className="py-3 px-4">ID</th>
-                  <th className="py-3 px-4">Auditor</th>
-                  <th className="py-3 px-4">Verified V14.0 Defect</th>
-                  <th className="py-3 px-4">V14.1 Fix</th>
+                  <th className="py-3 px-4">Sev</th>
+                  <th className="py-3 px-4">Defect</th>
+                  <th className="py-3 px-4">V14.2 Fix</th>
+                  <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4">File</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
-                {V14_BRUTAL_AUDIT_ROUND_2.map((r) => (
+                {V14_2_DEFECT_REGISTER.map((r) => (
                   <tr key={r.id} className="hover:bg-[#F8FAFC]">
                     <td className="py-3 px-4 font-mono font-semibold text-[#0F172A] whitespace-nowrap">{r.id}</td>
-                    <td className="py-3 px-4 font-mono text-[#475569] whitespace-nowrap">{r.auditor}</td>
-                    <td className="py-3 px-4 text-[#B91C1C] min-w-[230px] leading-relaxed">{r.v13Defect}</td>
-                    <td className="py-3 px-4 text-[#0F172A] min-w-[240px] leading-relaxed">{r.v14Fix}</td>
+                    <td className="py-3 px-4 font-mono font-semibold text-[#B91C1C] whitespace-nowrap">{r.severity}</td>
+                    <td className="py-3 px-4 text-[#475569] min-w-[210px] leading-relaxed">{r.defectSummary}</td>
+                    <td className="py-3 px-4 text-[#0F172A] min-w-[230px] leading-relaxed">{r.v142Fix}</td>
+                    <td className={`py-3 px-4 font-mono font-semibold whitespace-nowrap ${statusClass(r.status)}`}>{r.status}</td>
                     <td className="py-3 px-4 font-mono text-[#64748B] whitespace-nowrap">{r.fileRef}</td>
                   </tr>
                 ))}
@@ -256,17 +265,22 @@ export function AuditView() {
                     <h3 className="text-base font-semibold text-[#0F172A]">{row.competitor}</h3>
                     <div className="text-xs text-[#64748B] font-mono mt-0.5">{row.category}</div>
                   </div>
-                  <span
-                    className={`font-mono text-xs font-semibold whitespace-nowrap ${
-                      row.threatLevel === 'HIGH'
-                        ? 'text-[#B91C1C]'
-                        : row.threatLevel === 'MEDIUM'
-                        ? 'text-[#B45309]'
-                        : 'text-[#15803D]'
-                    }`}
-                  >
-                    THREAT: {row.threatLevel}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <span className={`px-2 py-0.5 rounded border text-[11px] font-medium whitespace-nowrap ${evidenceTagClass(row.evidenceTag)}`}>
+                      {row.evidenceTag}
+                    </span>
+                    <span
+                      className={`font-mono text-xs font-semibold whitespace-nowrap ${
+                        row.threatLevel === 'HIGH'
+                          ? 'text-[#B91C1C]'
+                          : row.threatLevel === 'MEDIUM'
+                          ? 'text-[#B45309]'
+                          : 'text-[#15803D]'
+                      }`}
+                    >
+                      THREAT: {row.threatLevel}
+                    </span>
+                  </div>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 py-4 text-xs leading-relaxed">
                   <div>
