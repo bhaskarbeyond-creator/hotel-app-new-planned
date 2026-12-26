@@ -1,5 +1,5 @@
 /**
- * AtithiOps V14.22 — Owner Low-Burn Launch Command Center & 6 Numeric Red-Flag Kill-Switches
+ * AtithiOps V14.22.2 — Owner Low-Burn Launch Command Center & 6 Numeric Red-Flag Kill-Switches
  *
  * Pure, deterministic planning & risk-control module enforcing:
  *   - Stage 0 ₹70,000 gated budget cap (₹20k / +₹20k / +₹15k / ₹15k contingency)
@@ -253,22 +253,30 @@ function isNonNegativeFinite(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v) && v >= 0;
 }
 
+function isNonNegativeSafeInt(v: unknown): v is number {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+}
+
 /**
  * Evaluates all 6 numeric Stage 0 red-flag kill-switches honestly.
- * Missing or under-sampled inputs ALWAYS yield INSUFFICIENT_DATA — never GREEN.
+ * Missing, fractional, negative, NaN, or under-sampled inputs fail closed (INSUFFICIENT_DATA — never GREEN).
  */
 export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerRedFlagReport {
-  const safetyIncidents = isNonNegativeFinite(metrics.safetyIncidents) ? metrics.safetyIncidents : 0;
-  const payoutErrors = isNonNegativeFinite(metrics.payoutErrors) ? metrics.payoutErrors : 0;
-  const criticalOverride = safetyIncidents > 0 || payoutErrors > 0;
+  const invalidSafety =
+    metrics.safetyIncidents !== undefined && !isNonNegativeSafeInt(metrics.safetyIncidents);
+  const invalidPayout =
+    metrics.payoutErrors !== undefined && !isNonNegativeSafeInt(metrics.payoutErrors);
+  const safetyIncidents = isNonNegativeSafeInt(metrics.safetyIncidents) ? metrics.safetyIncidents : 0;
+  const payoutErrors = isNonNegativeSafeInt(metrics.payoutErrors) ? metrics.payoutErrors : 0;
+  const criticalOverride = invalidSafety || invalidPayout || safetyIncidents > 0 || payoutErrors > 0;
 
   // RF-01: Demo -> Paid conversion (min sample: 20 demos)
   let rf01Status: RedFlagStatus = 'INSUFFICIENT_DATA';
   let rf01Measured = 'Not measured (0 / 20 demos)';
   let rf01Detail = 'Need >= 20 completed remote demos and valid paidConversions before judging conversion.';
   if (
-    isNonNegativeFinite(metrics.completedDemos) &&
-    isNonNegativeFinite(metrics.paidConversions) &&
+    isNonNegativeSafeInt(metrics.completedDemos) &&
+    isNonNegativeSafeInt(metrics.paidConversions) &&
     metrics.paidConversions <= metrics.completedDemos
   ) {
     const completedDemos = metrics.completedDemos;
@@ -296,9 +304,9 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
   }
 
   // RF-02: Agency concentration & contact-leak incidents
-  const validEligible = isNonNegativeFinite(metrics.eligibleAgencies);
+  const validEligible = isNonNegativeSafeInt(metrics.eligibleAgencies);
   const validTopShare = isNonNegativeFinite(metrics.topAgencySharePct) && metrics.topAgencySharePct <= 100;
-  const validLeaks = isNonNegativeFinite(metrics.contactLeakIncidents);
+  const validLeaks = isNonNegativeSafeInt(metrics.contactLeakIncidents);
   let rf02Status: RedFlagStatus = 'INSUFFICIENT_DATA';
   let rf02Measured = 'Not measured';
   let rf02Detail = 'Log active eligible agencies, top-agency share (0–100%), and leak incidents to evaluate RF-02.';
@@ -338,8 +346,8 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
   let rf03Measured = 'Not measured (0 / 30 attempts)';
   let rf03Detail = 'Need >= 30 QR check-in attempts and valid success count before judging venue check-in reliability.';
   if (
-    isNonNegativeFinite(metrics.qrCheckInAttempts) &&
-    isNonNegativeFinite(metrics.qrCheckInSuccessWithin60s) &&
+    isNonNegativeSafeInt(metrics.qrCheckInAttempts) &&
+    isNonNegativeSafeInt(metrics.qrCheckInSuccessWithin60s) &&
     metrics.qrCheckInSuccessWithin60s <= metrics.qrCheckInAttempts
   ) {
     const qrAttempts = metrics.qrCheckInAttempts;
@@ -371,8 +379,8 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
   let rf04Measured = 'Not measured (0 / 50 assignments)';
   let rf04Detail = 'Need >= 50 post-T-3h assignments and valid no-show count before judging crew reliability.';
   if (
-    isNonNegativeFinite(metrics.postT3hAssignments) &&
-    isNonNegativeFinite(metrics.postT3hNoShows) &&
+    isNonNegativeSafeInt(metrics.postT3hAssignments) &&
+    isNonNegativeSafeInt(metrics.postT3hNoShows) &&
     metrics.postT3hNoShows <= metrics.postT3hAssignments
   ) {
     const assignments = metrics.postT3hAssignments;
@@ -411,7 +419,7 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
       ? metrics.monthlyFixedCostPaise
       : STAGE0_MONTHLY_FIXED_COST.totalMonthlyPaise;
   const dayNumber = isNonNegativeFinite(metrics.dayNumber) ? metrics.dayNumber : 0;
-  const validConsecMonths = isNonNegativeFinite(metrics.consecutiveBreakEvenMonths);
+  const validConsecMonths = isNonNegativeSafeInt(metrics.consecutiveBreakEvenMonths);
   const validRunwayMonths = isNonNegativeFinite(metrics.collectedRunwayMonths);
 
   let rf05Status: RedFlagStatus = 'INSUFFICIENT_DATA';
@@ -566,12 +574,15 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
   const greenCount = items.filter((i) => i.status === 'GREEN').length;
   const insufficientDataCount = items.filter((i) => i.status === 'INSUFFICIENT_DATA').length;
 
+  const allEvaluatedAndSafe =
+    redCount === 0 && insufficientDataCount === 0 && !criticalOverride;
+
   const flags: OwnerKillSwitchFlags = {
     UNFUNDED_LIVE_TRIALS_DISABLED: rf01Status === 'RED',
     UNVERIFIED_AGENCY_DISPATCH_DISABLED: rf02Status === 'RED',
     VENUE_ONLINE_ONLY_CHECKIN_DISABLED: rf03Status === 'RED',
     AFFECTED_ROLE_OR_AGENCY_NEW_BOOKINGS_DISABLED: rf04Status === 'RED',
-    FIXED_COST_SCALE_UNLOCK: rf05Status === 'GREEN' && redCount === 0 && !criticalOverride,
+    FIXED_COST_SCALE_UNLOCK: rf05Status === 'GREEN' && allEvaluatedAndSafe,
     NEW_DISCRETIONARY_COMMITMENTS_DISABLED: rf06Status === 'RED' || criticalOverride,
     CRITICAL_SAFETY_OR_PAYOUT_OVERRIDE: criticalOverride,
   };

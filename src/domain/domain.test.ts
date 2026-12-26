@@ -3453,7 +3453,8 @@ test('[T-V14221-01] V14.22.1 P0/P1 Closure: non-forgeable PG16 wallet guard, spl
     collectedRunwayMonths: 3,
   });
   assert.equal(durableBreakEven.items.find((i) => i.id === 'RF-05')?.status, 'GREEN');
-  assert.equal(durableBreakEven.flags.FIXED_COST_SCALE_UNLOCK, true);
+  // V14.22.2 L-05: RF-05 alone cannot unlock scale while RF-01..RF-04 / RF-06 remain INSUFFICIENT_DATA
+  assert.equal(durableBreakEven.flags.FIXED_COST_SCALE_UNLOCK, false);
 
   // 5. L-13: ExecutiveView downside scenario relabeled honestly
   const execText = fs.readFileSync(path.join(root, 'src/views/ExecutiveView.tsx'), 'utf8');
@@ -3466,6 +3467,153 @@ test('[T-V14221-01] V14.22.1 P0/P1 Closure: non-forgeable PG16 wallet guard, spl
     false,
     'ExecutiveView.tsx must remove stale Maximum Unrecovered Shortfall label'
   );
+});
+
+test('[T-V14222-01] V14.22.2 Closure: SECURITY DEFINER PUBLIC revoke + TG_* context + tenant_id + INSERT reserved_paise=0 guard, multiline email non-swallow, safe-int counts, NaN criticalOverride & full-board scale lock', async () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const comm = await import('./commGuard');
+  const pb = await import('./ownerPlaybook');
+  const sql = await import('../data/sqlSchema');
+
+  // 1. L-16 + L-01: SQL migration, sqlSchema.ts, and rollback symmetry
+  const migSql = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  const rollbackSql = fs.readFileSync(path.join(root, 'db/rollback.sql'), 'utf8');
+  for (const [label, text] of [
+    ['001_atithi_v14.sql', migSql],
+    ['sqlSchema.ts', sql.POSTGRES_MIGRATION_SQL],
+  ] as const) {
+    assert.ok(
+      text.includes('REVOKE ALL ON FUNCTION atithi_v14.reserve_sponsor_budget_atomic() FROM PUBLIC;'),
+      `${label} missing REVOKE ALL ON FUNCTION ... FROM PUBLIC`
+    );
+    for (const token of [
+      "TG_TABLE_NAME <> 'sponsor_budget_reservations'",
+      "TG_OP <> 'INSERT'",
+      "TG_LEVEL <> 'ROW'",
+      "TG_WHEN <> 'AFTER'",
+      'WHERE id = NEW.wallet_id AND tenant_id = NEW.tenant_id',
+      'FOR NO KEY UPDATE',
+      'CHECK (reserved_paise >= 0 AND reserved_paise <= total_funded_paise)',
+      'guard_sponsor_budget_wallet_insert',
+      'BEFORE INSERT ON atithi_v14.sponsor_budget_wallets',
+      'IF NEW.reserved_paise <> 0 THEN',
+    ]) {
+      assert.ok(text.includes(token), `${label} missing ${token}`);
+    }
+  }
+  for (const [label, rb] of [
+    ['rollback.sql', rollbackSql],
+    ['POSTGRES_ROLLBACK_SQL', sql.POSTGRES_ROLLBACK_SQL],
+  ] as const) {
+    assert.ok(
+      rb.includes('DROP TRIGGER IF EXISTS trg_sponsor_budget_wallets_guard_insert ON atithi_v14.sponsor_budget_wallets;'),
+      `${label} missing trg_sponsor_budget_wallets_guard_insert drop`
+    );
+    assert.ok(
+      rb.includes('DROP FUNCTION IF EXISTS atithi_v14.guard_sponsor_budget_wallet_insert();'),
+      `${label} missing guard_sponsor_budget_wallet_insert drop`
+    );
+  }
+
+  // 2. L-17: Multiline email MUST NOT swallow newline or following word, while keeping all 5 split cases blocked
+  const multilineEmail = comm.scanAndRedactMessage('raj@example.com\nNeed uniform');
+  assert.equal(multilineEmail.ok, true);
+  assert.equal(multilineEmail.leakBlocked, true);
+  assert.ok(multilineEmail.leakCodes.includes('EMAIL_LEAK'));
+  assert.equal(multilineEmail.sanitizedText, '[REDACTED_EMAIL]\nNeed uniform');
+
+  const multilineEmailDotWord = comm.scanAndRedactMessage('raj@example.com\nNeed.uniform');
+  assert.equal(multilineEmailDotWord.sanitizedText, '[REDACTED_EMAIL]\nNeed.uniform');
+
+  const subDomainEmail = comm.scanAndRedactMessage('Send to raj@mail.example.co.in please');
+  assert.equal(subDomainEmail.sanitizedText, 'Send to [REDACTED_EMAIL] please');
+
+  for (const raw of ['raj\n@ybl', 'raj\t@ybl', 'ra\nj@ybl', 'raj @ ybl']) {
+    const res = comm.scanAndRedactMessage(raw);
+    assert.equal(res.leakBlocked, true, `Expected leakBlocked=true for ${JSON.stringify(raw)}`);
+    assert.ok(res.leakCodes.includes('UPI_HANDLE_LEAK'));
+    assert.equal(res.sanitizedText.includes('@'), false);
+  }
+  const splitEmail = comm.scanAndRedactMessage('raj@\nybl.com');
+  assert.equal(splitEmail.leakBlocked, true);
+  assert.ok(splitEmail.leakCodes.includes('EMAIL_LEAK'));
+  assert.equal(splitEmail.sanitizedText, '[REDACTED_EMAIL]');
+
+  // 3. L-04 + L-05: Fractional counts fail closed; NaN/fractional safetyIncidents/payoutErrors raise criticalOverride
+  const healthyBase = {
+    completedDemos: 25,
+    paidConversions: 6,
+    eligibleAgencies: 3,
+    topAgencySharePct: 45,
+    contactLeakIncidents: 0,
+    qrCheckInAttempts: 40,
+    qrCheckInSuccessWithin60s: 39,
+    postT3hAssignments: 60,
+    postT3hNoShows: 2,
+    dayNumber: 65,
+    trailing30dContributionPaise: 600_000,
+    monthlyFixedCostPaise: 500_000,
+    consecutiveBreakEvenMonths: 2,
+    collectedRunwayMonths: 3,
+    trancheCommittedPct: 50,
+    runwayDays: 100,
+    unapprovedSpendDetected: false,
+  };
+
+  const fracLeak = pb.evaluateOwnerRedFlags({ ...healthyBase, contactLeakIncidents: 1.5 });
+  assert.equal(fracLeak.items.find((i) => i.id === 'RF-02')?.status, 'INSUFFICIENT_DATA');
+  assert.equal(fracLeak.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  const fracDemos = pb.evaluateOwnerRedFlags({ ...healthyBase, completedDemos: 25.5 });
+  assert.equal(fracDemos.items.find((i) => i.id === 'RF-01')?.status, 'INSUFFICIENT_DATA');
+  assert.equal(fracDemos.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  const fracQr = pb.evaluateOwnerRedFlags({ ...healthyBase, qrCheckInAttempts: 40.2 });
+  assert.equal(fracQr.items.find((i) => i.id === 'RF-03')?.status, 'INSUFFICIENT_DATA');
+  assert.equal(fracQr.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  const fracAssignments = pb.evaluateOwnerRedFlags({ ...healthyBase, postT3hAssignments: 60.5 });
+  assert.equal(fracAssignments.items.find((i) => i.id === 'RF-04')?.status, 'INSUFFICIENT_DATA');
+  assert.equal(fracAssignments.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  const fracBreakEven = pb.evaluateOwnerRedFlags({ ...healthyBase, consecutiveBreakEvenMonths: 2.5 });
+  assert.equal(fracBreakEven.items.find((i) => i.id === 'RF-05')?.status, 'INSUFFICIENT_DATA');
+  assert.equal(fracBreakEven.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  const fracSafety = pb.evaluateOwnerRedFlags({ ...healthyBase, safetyIncidents: 1.5 });
+  assert.equal(fracSafety.criticalOverride, true);
+  assert.equal(fracSafety.operatingState, 'SCALE_LOCKED');
+  assert.equal(fracSafety.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  const nanSafety = pb.evaluateOwnerRedFlags({ ...healthyBase, safetyIncidents: Number.NaN });
+  assert.equal(nanSafety.criticalOverride, true);
+  assert.equal(nanSafety.operatingState, 'SCALE_LOCKED');
+  assert.equal(nanSafety.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  const negPayout = pb.evaluateOwnerRedFlags({ ...healthyBase, payoutErrors: -1 });
+  assert.equal(negPayout.criticalOverride, true);
+  assert.equal(negPayout.operatingState, 'SCALE_LOCKED');
+  assert.equal(negPayout.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  // RF-05 GREEN cannot unlock scale when another flag is INSUFFICIENT_DATA or RED
+  const missingRf06 = pb.evaluateOwnerRedFlags({
+    ...healthyBase,
+    trancheCommittedPct: undefined,
+    runwayDays: undefined,
+  });
+  assert.equal(missingRf06.items.find((i) => i.id === 'RF-05')?.status, 'GREEN');
+  assert.equal(missingRf06.items.find((i) => i.id === 'RF-06')?.status, 'INSUFFICIENT_DATA');
+  assert.equal(missingRf06.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  const redRf01 = pb.evaluateOwnerRedFlags({ ...healthyBase, paidConversions: 1 });
+  assert.equal(redRf01.items.find((i) => i.id === 'RF-05')?.status, 'GREEN');
+  assert.equal(redRf01.items.find((i) => i.id === 'RF-01')?.status, 'RED');
+  assert.equal(redRf01.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  // Full healthy board (all 6 evaluated & non-RED & non-INSUFFICIENT_DATA) unlocks scale
+  const fullHealthy = pb.evaluateOwnerRedFlags(healthyBase);
+  assert.equal(fullHealthy.greenCount, 6);
+  assert.equal(fullHealthy.flags.FIXED_COST_SCALE_UNLOCK, true);
 });
 
 

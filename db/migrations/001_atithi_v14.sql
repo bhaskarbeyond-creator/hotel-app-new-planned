@@ -1,5 +1,5 @@
 -- =============================================================================
--- AtithiOps V14.22.1 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema (18/18 Forced RLS)
+-- AtithiOps V14.22.2 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema (18/18 Forced RLS)
 -- Run as migration owner; runtime API MUST connect as app_runtime (NOSUPERUSER, NOBYPASSRLS).
 --
 -- [D-02] MANDATORY RUNTIME ROLE CONTRACT (run once per cluster / database):
@@ -825,17 +825,35 @@ BEGIN
   RETURN NEW;
 END; $$;
 
--- [V14.22.1 L-01 + R-02] SECURITY DEFINER + FOR NO KEY UPDATE eliminates FK KEY SHARE deadlock (40P01)
+-- [V14.22.2 L-16] Reject pre-tampered initial reserved_paise <> 0 on wallet creation
+CREATE OR REPLACE FUNCTION atithi_v14.guard_sponsor_budget_wallet_insert() RETURNS trigger
+LANGUAGE plpgsql SET search_path = atithi_v14, pg_temp AS $$
+BEGIN
+  IF NEW.reserved_paise <> 0 THEN
+    RAISE EXCEPTION 'Initial sponsor_budget_wallets.reserved_paise must be 0 on INSERT (got %)', NEW.reserved_paise
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END; $$;
+
+-- [V14.22.1 L-01 + V14.22.2 L-16 + R-02] SECURITY DEFINER + exact trigger context guard + tenant-bound FOR NO KEY UPDATE
 CREATE OR REPLACE FUNCTION atithi_v14.reserve_sponsor_budget_atomic() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = atithi_v14, pg_temp AS $$
 DECLARE
   v_total BIGINT;
   v_reserved BIGINT;
 BEGIN
+  IF TG_TABLE_NAME <> 'sponsor_budget_reservations'
+     OR TG_OP <> 'INSERT'
+     OR TG_LEVEL <> 'ROW'
+     OR TG_WHEN <> 'AFTER' THEN
+    RAISE EXCEPTION 'Unauthorized trigger invocation';
+  END IF;
+
   SELECT total_funded_paise, reserved_paise
     INTO v_total, v_reserved
     FROM atithi_v14.sponsor_budget_wallets
-   WHERE tenant_id = NEW.tenant_id AND id = NEW.wallet_id
+   WHERE id = NEW.wallet_id AND tenant_id = NEW.tenant_id
    FOR NO KEY UPDATE;
 
   IF v_total IS NULL THEN
@@ -851,10 +869,17 @@ BEGIN
   UPDATE atithi_v14.sponsor_budget_wallets
      SET reserved_paise = reserved_paise + NEW.amount_paise,
          updated_at = now()
-   WHERE tenant_id = NEW.tenant_id AND id = NEW.wallet_id;
+   WHERE id = NEW.wallet_id AND tenant_id = NEW.tenant_id;
 
   RETURN NEW;
 END; $$;
+
+REVOKE ALL ON FUNCTION atithi_v14.reserve_sponsor_budget_atomic() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS trg_sponsor_budget_wallets_guard_insert ON atithi_v14.sponsor_budget_wallets;
+CREATE TRIGGER trg_sponsor_budget_wallets_guard_insert
+  BEFORE INSERT ON atithi_v14.sponsor_budget_wallets
+  FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_sponsor_budget_wallet_insert();
 
 DROP TRIGGER IF EXISTS trg_sponsor_budget_wallets_guard_reserved ON atithi_v14.sponsor_budget_wallets;
 CREATE TRIGGER trg_sponsor_budget_wallets_guard_reserved

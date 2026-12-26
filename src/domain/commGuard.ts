@@ -1,5 +1,5 @@
 /**
- * AtithiOps V14.22.1 — Strict In-App Communication & Contact-Leak DLP Guard
+ * AtithiOps V14.22.2 — Strict In-App Communication & Contact-Leak DLP Guard
  *
  * Pure, deterministic, fail-closed DLP scrubber and masked-relay window policy:
  *   - Rejects NUL bytes (\u0000) and unpaired UTF-16 surrogates; strips all Unicode format,
@@ -116,9 +116,10 @@ const UPI_HANDLE_REGEX = new RegExp(
 );
 
 // 3. Standard + internationalized email addresses (Unicode letters, combining marks/matras & digits)
-// Bridges \r/\n/\t splits inside local/domain parts and any \s{0,4} around '@' and '.' (L-12).
+// Bridges \r/\n/\t splits inside local/first-domain label and \s{0,4} around '@' and '.',
+// without crossing a newline into subsequent text after a complete TLD (L-17).
 const EMAIL_REGEX =
-  /[\p{L}\p{M}\p{N}._%+-](?:[\r\n\t\v\f]{0,4}[\p{L}\p{M}\p{N}._%+-]){0,63}\s{0,4}@\s{0,4}[\p{L}\p{M}\p{N}.-](?:[\r\n\t\v\f]{0,4}[\p{L}\p{M}\p{N}.-]){0,63}\s{0,4}\.\s{0,4}[\p{L}\p{M}](?:[\r\n\t\v\f]{0,4}[\p{L}\p{M}]){1,23}/giu;
+  /[\p{L}\p{M}\p{N}._%+-](?:[\r\n\t\v\f]{0,4}[\p{L}\p{M}\p{N}._%+-]){0,63}\s{0,4}@\s{0,4}[\p{L}\p{M}\p{N}-](?:[\r\n\t\v\f]{0,4}[\p{L}\p{M}\p{N}-]){0,63}(?:\.[\p{L}\p{M}\p{N}-]{1,63}){0,6}\s{0,4}\.\s{0,4}[\p{L}\p{M}]{2,24}/giu;
 
 // 4. 10-digit Indian mobile numbers (optional +91 / 0091 / 91 / 0 prefix, ASCII or Indic digits, spaced/dotted/dashed)
 // Uses digit-boundary lookarounds so longer non-phone IDs (e.g. 16-digit bank refs) are not partially mangled.
