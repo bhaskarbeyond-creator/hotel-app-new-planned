@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+﻿import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -83,7 +83,7 @@ export function WireframesView() {
   const [newDate, setNewDate] = useState('2026-12-30');
   const [newHeadcount, setNewHeadcount] = useState(20);
   const [headcountDraft, setHeadcountDraft] = useState(20);
-  const [v2Note, setV2Note] = useState('Adjusted captain overtime note (+30m verified) — pending v2 sign-off');
+  const [v2Note, setV2Note] = useState('Adjusted captain overtime note (+30m verified) â€” pending v2 sign-off');
 
   // Worker form inputs
   const [selectedCrewId, setSelectedCrewId] = useState<string>('');
@@ -200,7 +200,7 @@ export function WireframesView() {
       {/* Page Title & Synthetic Guardrail Banner */}
       <SectionHeader
         title="Pre-Production Interactive Wireframes (5 Core Flows)"
-        description="Shared synthetic state machine across Hotel, Agency, Worker, Offline Paper Sync, and Finance. Zero real PII, zero live payments, ₹0 worker software fee."
+        description="Shared synthetic state machine across Hotel, Agency, Worker, Offline Paper Sync, and Finance. Zero real PII, zero live payments, â‚¹0 worker software fee."
         action={
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -305,7 +305,7 @@ export function WireframesView() {
                 key={st.step}
                 type="button"
                 onClick={() => runE2EStep(st.step)}
-                className={`text-left p-2 rounded border text-[11px] leading-snug transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+                className={`text-left p-2 rounded border text-xs leading-snug transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
                   current
                     ? 'bg-[#EFF6FF] border-[#1D4ED8] text-[#1E3A8A] font-semibold'
                     : done
@@ -313,7 +313,7 @@ export function WireframesView() {
                     : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569] hover:border-[#94A3B8]'
                 }`}
               >
-                <div className="font-mono text-[10px] opacity-80">#{st.step} · {st.operationId}</div>
+                <div className="font-mono text-xs opacity-80">#{st.step} Â· {st.operationId}</div>
                 <div className="mt-0.5 truncate">{st.label}</div>
               </button>
             );
@@ -347,7 +347,7 @@ export function WireframesView() {
         />
         <MetricCell
           label="Worker Software Fee"
-          value="₹0"
+          value="â‚¹0"
           subtext="Protected by workerSoftwareFeePaise()"
           tone="positive"
         />
@@ -428,7 +428,7 @@ export function WireframesView() {
         {uiState === 'loading' && (
           <div className="bg-white border border-[#E2E8F0] rounded-lg p-10 text-center space-y-3" aria-busy="true">
             <Loader2 className="h-6 w-6 animate-spin text-[#1D4ED8] mx-auto" aria-hidden="true" />
-            <div className="text-sm font-medium text-[#0F172A]">Loading wireframe records from API contract…</div>
+            <div className="text-sm font-medium text-[#0F172A]">Loading wireframe records from API contractâ€¦</div>
             <div className="text-xs text-[#64748B]">Simulated loading skeleton preview (switch UI State to Ready to resume).</div>
           </div>
         )}
@@ -495,7 +495,7 @@ export function WireframesView() {
                       >
                         {state.bookings.map((b) => (
                           <option key={b.id} value={b.id}>
-                            {b.id} — {b.eventTitle} ({b.requestedHeadcount})
+                            {b.id} â€” {b.eventTitle} ({b.requestedHeadcount})
                           </option>
                         ))}
                       </select>
@@ -505,7 +505,7 @@ export function WireframesView() {
                       <div className="flex flex-wrap items-center gap-3 text-xs bg-[#F8FAFC] p-3 rounded border border-[#E2E8F0]">
                         <div>
                           <div className="font-semibold text-[#0F172A]">{activeBooking.eventTitle}</div>
-                          <div className="text-[#64748B]">{activeBooking.venueName} · {activeBooking.eventDate} · {activeBooking.status}</div>
+                          <div className="text-[#64748B]">{activeBooking.venueName} Â· {activeBooking.eventDate} Â· {activeBooking.status}</div>
                         </div>
                         <div className="ml-auto flex items-center gap-2">
                           <label htmlFor="wf-hc-adjust" className="text-[#475569]">Headcount:</label>
@@ -609,10 +609,10 @@ export function WireframesView() {
                             <div key={r.id} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                               <div>
                                 <div className="font-mono font-semibold text-[#0F172A]">
-                                  {r.id} · v{r.version} · <span className={r.status === 'ACCEPTED' ? 'text-[#15803D]' : r.status === 'SUPERSEDED' ? 'text-[#64748B]' : 'text-[#B45309]'}>{r.status}</span>
+                                  {r.id} Â· v{r.version} Â· <span className={r.status === 'ACCEPTED' ? 'text-[#15803D]' : r.status === 'SUPERSEDED' ? 'text-[#64748B]' : 'text-[#B45309]'}>{r.status}</span>
                                 </div>
                                 <div className="text-[#475569] mt-0.5">
-                                  Verified {r.headcountVerified}/{r.headcountRequested} · {r.overtimeMinutesTotal}m OT · {r.note}
+                                  Verified {r.headcountVerified}/{r.headcountRequested} Â· {r.overtimeMinutesTotal}m OT Â· {r.note}
                                 </div>
                               </div>
                               <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -666,11 +666,11 @@ export function WireframesView() {
                       <div key={entry.id} className="px-4 py-2.5 text-xs">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold text-[#0F172A]">{entry.action}</span>
-                          <span className="font-mono text-[10px] text-[#1D4ED8]">{entry.operationId}</span>
+                          <span className="font-mono text-xs text-[#1D4ED8]">{entry.operationId}</span>
                         </div>
                         <div className="text-[#475569] mt-0.5">{entry.detail}</div>
-                        <div className="text-[10px] font-mono text-[#64748B] mt-0.5">
-                          {entry.timestampIso} · {entry.actor} ({entry.role})
+                        <div className="text-xs font-mono text-[#64748B] mt-0.5">
+                          {entry.timestampIso} Â· {entry.actor} ({entry.role})
                         </div>
                       </div>
                     ))}
@@ -686,10 +686,10 @@ export function WireframesView() {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h3 className="text-sm font-semibold text-[#0F172A]">
-                        Dispatch Workbench — {activeBooking?.id} ({headcount.activeAssigned}/{headcount.requested} active)
+                        Dispatch Workbench â€” {activeBooking?.id} ({headcount.activeAssigned}/{headcount.requested} active)
                       </h3>
                       <p className="text-xs text-[#64748B] mt-0.5">
-                        {headcount.noShowCount} no-show · {headcount.replacedCount} replaced · {headcount.verifiedCount} verified · ₹0 worker software fee
+                        {headcount.noShowCount} no-show Â· {headcount.replacedCount} replaced Â· {headcount.verifiedCount} verified Â· â‚¹0 worker software fee
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -742,7 +742,7 @@ export function WireframesView() {
                     </p>
                   ) : (
                     <div className="overflow-x-auto border border-[#E2E8F0] rounded">
-                      <table className="w-full text-xs text-left border-collapse">
+                      <table className="w-full min-w-[600px] text-xs text-left border-collapse">
                         <thead>
                           <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#475569] font-semibold">
                             <th className="py-2 px-3">Code</th>
@@ -761,9 +761,9 @@ export function WireframesView() {
                               <td className="py-2 px-3">{c.displayName}</td>
                               <td className="py-2 px-3">{c.roleLabel}</td>
                               <td className="py-2 px-3 font-mono font-semibold">{c.status}</td>
-                              <td className="py-2 px-3 font-mono text-[11px]">{c.replacesId ? c.replacesId.split('-').slice(-2).join('-') : '—'}</td>
+                              <td className="py-2 px-3 font-mono text-xs">{c.replacesId ? c.replacesId.split('-').slice(-2).join('-') : 'â€”'}</td>
                               <td className="py-2 px-3 text-right font-mono tabular-nums">{formatINR(c.wagePaise, 0)}</td>
-                              <td className="py-2 px-3 text-right font-mono font-semibold text-[#15803D]">₹0</td>
+                              <td className="py-2 px-3 text-right font-mono font-semibold text-[#15803D]">â‚¹0</td>
                             </tr>
                           ))}
                         </tbody>
@@ -783,7 +783,7 @@ export function WireframesView() {
                       <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
                       Worker Shift App (Mobile-First)
                     </span>
-                    <span className="font-mono text-[#86EFAC]">Fee: ₹0</span>
+                    <span className="font-mono text-[#86EFAC]">Fee: â‚¹0</span>
                   </div>
                   <div className="p-4 space-y-4">
                     {activeCrewRows.length === 0 ? (
@@ -800,7 +800,7 @@ export function WireframesView() {
                     ) : (
                       <>
                         <div>
-                          <label htmlFor="wf-worker-select" className="text-[11px] font-semibold text-[#64748B] uppercase">
+                          <label htmlFor="wf-worker-select" className="text-xs font-semibold text-[#64748B] uppercase">
                             Select Synthetic Worker
                           </label>
                           <select
@@ -811,7 +811,7 @@ export function WireframesView() {
                           >
                             {activeCrewRows.map((c) => (
                               <option key={c.id} value={c.id}>
-                                {c.workerCode} — {c.displayName} ({c.status})
+                                {c.workerCode} â€” {c.displayName} ({c.status})
                               </option>
                             ))}
                           </select>
@@ -824,15 +824,15 @@ export function WireframesView() {
                                 <span className="font-semibold text-[#0F172A]">{selectedWorker.displayName}</span>
                                 <span className="font-mono font-semibold text-[#1D4ED8]">{selectedWorker.status}</span>
                               </div>
-                              <div className="text-[#475569]">{selectedWorker.roleLabel} · Wage: {formatINR(selectedWorker.wagePaise, 0)}</div>
+                              <div className="text-[#475569]">{selectedWorker.roleLabel} Â· Wage: {formatINR(selectedWorker.wagePaise, 0)}</div>
                               <div className="text-[#475569] flex items-center justify-between">
                                 <span className="inline-flex items-center gap-1">
                                   <Clock className="h-3 w-3" aria-hidden="true" />
                                   Overtime: <strong>{selectedWorker.overtimeMinutes} min</strong>
                                 </span>
-                                <span className="text-[#15803D] font-semibold">Software Fee: ₹0</span>
+                                <span className="text-[#15803D] font-semibold">Software Fee: â‚¹0</span>
                               </div>
-                              <div className="text-[11px] text-[#64748B] font-mono">
+                              <div className="text-xs text-[#64748B] font-mono">
                                 Confirmed: {selectedWorker.workerConfirmed ? 'YES' : 'NO'}
                               </div>
                             </div>
@@ -948,7 +948,7 @@ export function WireframesView() {
                     </div>
                   </div>
                   <NoticeCallout tone="green" title="Worker Protection Policy">
-                    Workers are always charged <strong>₹0 software fee</strong>. Self-verification is blocked by{' '}
+                    Workers are always charged <strong>â‚¹0 software fee</strong>. Self-verification is blocked by{' '}
                     <span className="font-mono text-xs">transitionShiftStatus()</span>; disputes cannot jump directly to{' '}
                     <span className="font-mono text-xs">SETTLED</span> without independent review.
                   </NoticeCallout>
@@ -1011,7 +1011,7 @@ export function WireframesView() {
                   </div>
 
                   <div className="pt-3 border-t border-[#F1F5F9] space-y-2 text-xs">
-                    <div className="text-[11px] font-semibold text-[#64748B] uppercase">Quick Test Scenarios</div>
+                    <div className="text-xs font-semibold text-[#64748B] uppercase">Quick Test Scenarios</div>
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
@@ -1067,7 +1067,7 @@ export function WireframesView() {
                       <div key={item.id} className="p-4 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div>
                           <div className="font-mono font-semibold text-[#0F172A]">
-                            {item.paperRef} · {item.headcount} crew ·{' '}
+                            {item.paperRef} Â· {item.headcount} crew Â·{' '}
                             <span
                               className={
                                 item.syncStatus === 'SYNCED'
@@ -1083,8 +1083,8 @@ export function WireframesView() {
                             </span>
                           </div>
                           <div className="text-[#475569] mt-0.5">{item.note}</div>
-                          <div className="font-mono text-[10px] text-[#64748B] mt-0.5">
-                            Key: {item.idempotencyKey} · SHA-256: {item.payloadFingerprint.slice(0, 14)}…
+                          <div className="font-mono text-xs text-[#64748B] mt-0.5">
+                            Key: {item.idempotencyKey} Â· SHA-256: {item.payloadFingerprint.slice(0, 14)}â€¦
                           </div>
                         </div>
                         {item.syncStatus === 'CONFLICT' && (
@@ -1190,7 +1190,7 @@ export function WireframesView() {
                         Record Simulated Adjustment
                       </button>
                     </form>
-                    <p className="text-[11px] text-[#64748B]">
+                    <p className="text-xs text-[#64748B]">
                       Tip: Enter a note starting with <span className="font-mono">=SUM(A1)</span> to verify RFC-4180 formula neutralization in the CSV preview.
                     </p>
                   </div>
@@ -1199,7 +1199,7 @@ export function WireframesView() {
                     <div className="px-5 py-3 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h3 className="text-sm font-semibold text-[#0F172A]">Tally / Zoho CSV Export (Formula-Neutralized)</h3>
-                        <div className="text-[11px] text-[#64748B]">Exports: {state.csvExportedCount} · Worker fee column fixed at 0.00</div>
+                        <div className="text-xs text-[#64748B]">Exports: {state.csvExportedCount} Â· Worker fee column fixed at 0.00</div>
                       </div>
                       <button
                         type="button"
@@ -1210,7 +1210,7 @@ export function WireframesView() {
                         <span>Download CSV</span>
                       </button>
                     </div>
-                    <pre className="p-4 text-[11px] font-mono leading-relaxed text-[#1E293B] bg-[#F8FAFC] overflow-x-auto max-h-[260px]">
+                    <pre className="p-4 text-xs font-mono leading-relaxed text-[#1E293B] bg-[#F8FAFC] overflow-x-auto max-h-[260px]">
                       {csvPreview}
                     </pre>
                   </div>
@@ -1229,7 +1229,7 @@ export function WireframesView() {
         </span>
         {mappedOps.map((m) => (
           <span key={m.action} className="text-[#475569]">
-            {m.action} → <span className="font-mono font-semibold text-[#1D4ED8]">{m.operationId}</span>
+            {m.action} â†’ <span className="font-mono font-semibold text-[#1D4ED8]">{m.operationId}</span>
           </span>
         ))}
       </footer>

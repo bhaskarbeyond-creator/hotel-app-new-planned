@@ -543,3 +543,61 @@ test('[T-FRD-08] FraudGuard Hardened: Closes all arena.ai adversarial bypasses (
   assert.ok(nanComp.some((x) => x.code === 'C01_INVALID_COMPLIANCE_INPUT' && x.severity === 'BLOCK'));
 });
 
+test('[T-GEO-01] OpenMaps: Haversine computes accurate Vizag banquet distance (Novotel -> Park ~3.1km)', async () => {
+  const geo = await import('./geoLocation');
+  const novotel = { lat: 17.7105, lng: 83.3186 };
+  const park = { lat: 17.7219, lng: 83.3372 };
+  const d = geo.haversineDistanceMeters(novotel, park);
+  assert.ok(d > 2000 && d < 3000, `Expected ~2.3km distance, got ${d}m`);
+  assert.equal(geo.haversineDistanceMeters(novotel, novotel), 0);
+  assert.throws(() => geo.haversineDistanceMeters({ lat: 99, lng: 83 }, park), RangeError);
+});
+
+test('[T-GEO-02] OpenMaps: Geofence accepts <=250m with good GPS, blocks >250m, flags basement QR fallback on weak/missing GPS', async () => {
+  const geo = await import('./geoLocation');
+  const gate = { lat: 17.7105, lng: 83.3186 };
+  const inside = geo.verifyVenueGeofence({
+    venueGate: gate,
+    reading: { lat: 17.7108, lng: 83.3188, accuracyMeters: 15, timestampMs: 1_000_000, source: 'GPS' },
+  });
+  assert.equal(inside.allowed, true);
+  assert.equal(inside.requiresQrFallback, false);
+
+  const outside = geo.verifyVenueGeofence({
+    venueGate: gate,
+    reading: { lat: 17.7219, lng: 83.3372, accuracyMeters: 15, timestampMs: 1_000_000, source: 'GPS' },
+  });
+  assert.equal(outside.allowed, false);
+  assert.equal(outside.requiresQrFallback, false);
+
+  const noGps = geo.verifyVenueGeofence({ venueGate: gate, reading: null });
+  assert.equal(noGps.allowed, false);
+  assert.equal(noGps.requiresQrFallback, true);
+
+  const weakGps = geo.verifyVenueGeofence({
+    venueGate: gate,
+    reading: { lat: 17.7105, lng: 83.3186, accuracyMeters: 120, timestampMs: 1_000_000, source: 'GPS' },
+  });
+  assert.equal(weakGps.allowed, false);
+  assert.equal(weakGps.requiresQrFallback, true);
+
+  const qrOk = geo.verifyVenueGeofence({
+    venueGate: gate,
+    reading: { lat: 0, lng: 0, accuracyMeters: 0, timestampMs: 1_000_000, source: 'QR_GATE_FALLBACK' },
+  });
+  assert.equal(qrOk.allowed, true);
+});
+
+test('[T-GEO-03] OpenMaps: Anti-spoof teleport detector blocks impossible travel jumps', async () => {
+  const geo = await import('./geoLocation');
+  const gate = { lat: 17.7105, lng: 83.3186 };
+  const prev = { lat: 17.385, lng: 78.4867, accuracyMeters: 10, timestampMs: 1_000_000, source: 'GPS' as const }; // Hyderabad
+  const curr = { lat: 17.7105, lng: 83.3186, accuracyMeters: 10, timestampMs: 1_000_000 + 60_000, source: 'GPS' as const }; // Vizag 1 min later!
+  const tp = geo.detectGpsTeleport(prev, curr);
+  assert.equal(tp.spoofed, true);
+
+  const blocked = geo.verifyVenueGeofence({ venueGate: gate, reading: curr, previousReading: prev });
+  assert.equal(blocked.allowed, false);
+  assert.equal(blocked.requiresQrFallback, true);
+});
+

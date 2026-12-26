@@ -1,0 +1,168 @@
+/**
+ * Zero-Cost Open Maps, Geofence & Anti-GPS-Spoofing Engine (AtithiOps)
+ *
+ * Uses 100% open/free infrastructure — zero Google Maps API billing:
+ *   - Renderer:  MapLibre GL JS (MIT, GPU 60fps vector maps)
+ *   - Tiles:     OpenFreeMap / OpenStreetMap
+ *   - Geocoding: Photon / Nominatim (server-cached & debounced)
+ *   - Location:  Browser Geolocation API + server-verified Haversine math
+ */
+
+export const OPEN_MAP_CONFIG = {
+  provider: 'OPEN_SOURCE_ZERO_COST' as const,
+  styleUrl: 'https://tiles.openfreemap.org/styles/liberty',
+  attribution: '© OpenStreetMap contributors · © OpenFreeMap',
+  geocodeBaseUrl: 'https://nominatim.openstreetmap.org',
+  autocompleteUrl: 'https://photon.komoot.io/api/',
+  defaultGeofenceRadiusMeters: 250,
+  maxAcceptableAccuracyMeters: 50,
+  maxPlausibleTravelSpeedKmh: 120,
+} as const;
+
+export interface GeoPoint {
+  lat: number;
+  lng: number;
+}
+
+export interface GpsReading extends GeoPoint {
+  accuracyMeters: number;
+  timestampMs: number;
+  source: 'GPS' | 'QR_GATE_FALLBACK';
+}
+
+export interface GeofenceCheckResult {
+  allowed: boolean;
+  requiresQrFallback: boolean;
+  distanceMeters: number | null;
+  reason?: string;
+}
+
+const EARTH_RADIUS_METERS = 6_371_000;
+
+export function isValidGeoPoint(p: unknown): p is GeoPoint {
+  if (!p || typeof p !== 'object') return false;
+  const g = p as GeoPoint;
+  return (
+    typeof g.lat === 'number' &&
+    typeof g.lng === 'number' &&
+    Number.isFinite(g.lat) &&
+    Number.isFinite(g.lng) &&
+    g.lat >= -90 &&
+    g.lat <= 90 &&
+    g.lng >= -180 &&
+    g.lng <= 180
+  );
+}
+
+/** Exact Haversine great-circle distance in meters (server-verifiable). */
+export function haversineDistanceMeters(a: GeoPoint, b: GeoPoint): number {
+  if (!isValidGeoPoint(a) || !isValidGeoPoint(b)) {
+    throw new RangeError('Invalid latitude/longitude coordinates');
+  }
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const lat1 = toRad(a.lat);
+  const lat2 = toRad(b.lat);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Detect impossible-speed GPS spoofing / teleportation between consecutive clock-ins. */
+export function detectGpsTeleport(
+  previous: GpsReading,
+  current: GpsReading,
+  maxSpeedKmh = OPEN_MAP_CONFIG.maxPlausibleTravelSpeedKmh
+): { spoofed: boolean; impliedSpeedKmh: number | null } {
+  if (!isValidGeoPoint(previous) || !isValidGeoPoint(current)) {
+    return { spoofed: true, impliedSpeedKmh: null };
+  }
+  const dtHours = (current.timestampMs - previous.timestampMs) / 3_600_000;
+  if (!Number.isFinite(dtHours) || dtHours <= 0) {
+    return { spoofed: true, impliedSpeedKmh: null };
+  }
+  const km = haversineDistanceMeters(previous, current) / 1000;
+  const impliedSpeedKmh = km / dtHours;
+  return {
+    spoofed: impliedSpeedKmh > maxSpeedKmh,
+    impliedSpeedKmh: Math.round(impliedSpeedKmh * 10) / 10,
+  };
+}
+
+/** Fail-closed server-side geofence verification with basement QR fallback. */
+export function verifyVenueGeofence(params: {
+  venueGate: GeoPoint;
+  reading: GpsReading | null | undefined;
+  radiusMeters?: number;
+  maxAccuracyMeters?: number;
+  previousReading?: GpsReading;
+}): GeofenceCheckResult {
+  const radius = params.radiusMeters ?? OPEN_MAP_CONFIG.defaultGeofenceRadiusMeters;
+  const maxAcc = params.maxAccuracyMeters ?? OPEN_MAP_CONFIG.maxAcceptableAccuracyMeters;
+
+  if (!isValidGeoPoint(params.venueGate)) {
+    return { allowed: false, requiresQrFallback: false, distanceMeters: null, reason: 'Invalid venue coordinates' };
+  }
+  if (!params.reading) {
+    return {
+      allowed: false,
+      requiresQrFallback: true,
+      distanceMeters: null,
+      reason: 'No GPS reading — scan dynamic service-gate QR code (basement fallback).',
+    };
+  }
+  if (params.reading.source === 'QR_GATE_FALLBACK') {
+    return {
+      allowed: true,
+      requiresQrFallback: false,
+      distanceMeters: 0,
+      reason: 'Verified via dynamic service-gate QR scan.',
+    };
+  }
+  if (!isValidGeoPoint(params.reading)) {
+    return {
+      allowed: false,
+      requiresQrFallback: true,
+      distanceMeters: null,
+      reason: 'Malformed GPS coordinates — fallback to gate QR required.',
+    };
+  }
+  if (
+    typeof params.reading.accuracyMeters !== 'number' ||
+    !Number.isFinite(params.reading.accuracyMeters) ||
+    params.reading.accuracyMeters < 0 ||
+    params.reading.accuracyMeters > maxAcc
+  ) {
+    return {
+      allowed: false,
+      requiresQrFallback: true,
+      distanceMeters: Math.round(haversineDistanceMeters(params.venueGate, params.reading)),
+      reason: `GPS accuracy too weak (${String(params.reading.accuracyMeters)}m > ${maxAcc}m) — use gate QR fallback.`,
+    };
+  }
+
+  if (params.previousReading) {
+    const tp = detectGpsTeleport(params.previousReading, params.reading);
+    if (tp.spoofed) {
+      return {
+        allowed: false,
+        requiresQrFallback: true,
+        distanceMeters: Math.round(haversineDistanceMeters(params.venueGate, params.reading)),
+        reason: `Implausible travel speed (${tp.impliedSpeedKmh ?? 'invalid'} km/h) — potential GPS spoof flagged.`,
+      };
+    }
+  }
+
+  const distanceMeters = Math.round(haversineDistanceMeters(params.venueGate, params.reading));
+  if (distanceMeters > radius) {
+    return {
+      allowed: false,
+      requiresQrFallback: false,
+      distanceMeters,
+      reason: `Outside venue geofence (${distanceMeters}m > ${radius}m).`,
+    };
+  }
+  return { allowed: true, requiresQrFallback: false, distanceMeters };
+}
