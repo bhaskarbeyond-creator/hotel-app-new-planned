@@ -936,6 +936,34 @@ export function hotelApproveWireframeReport(
   reportId: string,
   actor = 'mgr_demo_hotel'
 ): WireframeActionResult {
+  const targetReport = state.reports.find((r) => r.id === reportId);
+  if (targetReport) {
+    const activeCrew = state.crew.filter(
+      (c) => c.bookingId === targetReport.bookingId && c.status !== 'DECLINED' && c.status !== 'NO_SHOW' && c.status !== 'REPLACED'
+    );
+    const verifiedOrCheckedIn = activeCrew.filter(
+      (c) => c.status === 'CHECKED_IN' || c.status === 'CHECKED_OUT' || c.status === 'VERIFIED' || c.status === 'SETTLED'
+    );
+    if (verifiedOrCheckedIn.length === 0) {
+      const msg = `Approval blocked (${reportId}): no workers checked in or verified for ${targetReport.bookingId}.`;
+      return {
+        ok: false,
+        state: {
+          ...state,
+          auditLog: appendAudit(state, {
+            actor,
+            role: 'HOTEL_MANAGER',
+            action: `Approval blocked (${reportId})`,
+            operationId: 'acceptReport',
+            detail: msg,
+            tone: 'error',
+          }),
+        },
+        operationId: 'acceptReport',
+        message: msg,
+      };
+    }
+  }
   const res = approveBanquetReport(state.reports, reportId, actor);
   if (!res.ok) {
     return {

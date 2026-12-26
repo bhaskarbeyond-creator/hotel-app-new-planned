@@ -13,6 +13,14 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { INR, formatINR } from '../domain/commercial';
+import { evaluateZeroToleranceFraudGate } from '../domain/fraudGuard';
+import { verifyVenueGeofence } from '../domain/geoLocation';
+import {
+  evaluateAgencyComplianceTier,
+  evaluateReferralCredit,
+  quoteTierWithPromo,
+  type SaasTierCode,
+} from '../domain/promotions';
 import {
   E2E_SHORTAGE_STEPS,
   WIREFRAME_OPERATION_MAP,
@@ -98,6 +106,19 @@ export function WireframesView() {
   const [adjType, setAdjType] = useState<'PAYMENT_RECEIPT' | 'CREDIT_NOTE' | 'DEBIT_NOTE'>('PAYMENT_RECEIPT');
   const [adjRupees, setAdjRupees] = useState(15000);
   const [adjNote, setAdjNote] = useState('Simulated partial NEFT receipt (invoiced vs collected GST)');
+  const [isInterStateGst, setIsInterStateGst] = useState(false);
+  const [refPaid, setRefPaid] = useState(true);
+  const [refDays, setRefDays] = useState(95);
+
+  // Integrated domain-engine controls (V14.5)
+  const [quoteTier, setQuoteTier] = useState<SaasTierCode>('STARTER_15');
+  const [quotePromo, setQuotePromo] = useState<string>('FOUNDER10');
+  const [agencyClraActive, setAgencyClraActive] = useState(true);
+  const [agencyEcrUploaded, setAgencyEcrUploaded] = useState(true);
+  const [agencyNoShows, setAgencyNoShows] = useState(0);
+  const [gpsDistanceMode, setGpsDistanceMode] = useState<'INSIDE' | 'OUTSIDE' | 'WEAK' | 'QR_TOKEN'>('INSIDE');
+  const [serverQrTokenVerified, setServerQrTokenVerified] = useState(false);
+  const [dpdpConsentChecked, setDpdpConsentChecked] = useState(true);
 
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -113,6 +134,120 @@ export function WireframesView() {
 
   const finance = useMemo(() => computeWireframeFinanceSummary(state), [state]);
   const csvPreview = useMemo(() => buildTallyZohoCsv(state), [state]);
+
+  const saasQuote = useMemo(
+    () =>
+      quoteTierWithPromo({
+        tier: quoteTier,
+        promoCodes: quotePromo === 'NONE' ? [] : [quotePromo],
+        existingFounderCohortCount: 3,
+        nowMs: Date.UTC(2026, 11, 26),
+      }),
+    [quoteTier, quotePromo]
+  );
+
+  const agencyTier = useMemo(
+    () =>
+      evaluateAgencyComplianceTier({
+        activeClraLicense: agencyClraActive,
+        timelyMonthlyEcr: agencyEcrUploaded,
+        noShowCountLast10Events: agencyNoShows,
+        disputeRatePct: 0.5,
+      }),
+    [agencyClraActive, agencyEcrUploaded, agencyNoShows]
+  );
+
+  const geofenceCheck = useMemo(() => {
+    const venueGate = { lat: 17.7105, lng: 83.3186 }; // Synthetic Vizag Beach Rd gate
+    const nowMs = Date.UTC(2026, 11, 26, 12, 0, 0);
+    if (gpsDistanceMode === 'QR_TOKEN') {
+      return verifyVenueGeofence({
+        venueGate,
+        reading: { lat: 0, lng: 0, accuracyMeters: 0, timestampMs: nowMs, source: 'QR_GATE_FALLBACK' },
+        nowMs,
+        serverVerifiedQrGateToken: serverQrTokenVerified,
+      });
+    }
+    if (gpsDistanceMode === 'WEAK') {
+      return verifyVenueGeofence({
+        venueGate,
+        reading: { lat: 17.7106, lng: 83.3187, accuracyMeters: 120, timestampMs: nowMs, source: 'GPS' },
+        nowMs,
+      });
+    }
+    if (gpsDistanceMode === 'OUTSIDE') {
+      return verifyVenueGeofence({
+        venueGate,
+        reading: { lat: 17.7219, lng: 83.3372, accuracyMeters: 12, timestampMs: nowMs, source: 'GPS' },
+        nowMs,
+      });
+    }
+    return verifyVenueGeofence({
+      venueGate,
+      reading: { lat: 17.7108, lng: 83.3188, accuracyMeters: 14, timestampMs: nowMs, source: 'GPS' },
+      nowMs,
+    });
+  }, [gpsDistanceMode, serverQrTokenVerified]);
+
+  const liveFraudGate = useMemo(() => {
+    const nowMs = Date.UTC(2026, 11, 26, 12, 0, 0);
+    const verifiedCount = Math.max(0, headcount.verifiedCount);
+    return evaluateZeroToleranceFraudGate({
+      threeWay: {
+        bookingId: activeBooking?.id ?? 'EVT-204',
+        beoAuthorizedHeadcount: headcount.requested,
+        writtenAddendumApproved: false,
+        securityGatePassCount: verifiedCount || headcount.arrivedCount,
+        spotCheckCount: verifiedCount || headcount.arrivedCount,
+        billedHeadcount: verifiedCount || headcount.arrivedCount,
+      },
+      assignments:
+        verifiedCount > 0 || headcount.arrivedCount > 0
+          ? [
+              {
+                workerId: 'CRW-01',
+                kycMaskedHash: 'a'.repeat(64),
+                propertyId: 'PROP-VIZAG-01',
+                bookingId: activeBooking?.id ?? 'EVT-204',
+                shiftStartMs: nowMs - 8 * 3_600_000,
+                shiftEndMs: nowMs,
+                verifiedRole: 'STEWARD',
+                billedRole: 'STEWARD',
+                clockInDistanceMeters: geofenceCheck.distanceMeters ?? undefined,
+                scheduledMinutes: 480,
+                billedMinutes: 480,
+                actualWorkedMinutes: 480,
+                floorExtensionApproved: false,
+                surgeMultiplierApplied: 1,
+                surgeApproved: false,
+                dpdpConsentRecorded: dpdpConsentChecked,
+              },
+            ]
+          : [],
+      collusion: { managerId: 'mgr_demo_hotel', totalBookingsReviewed: 10, topAgencyBookingsCount: 5, reviewDurationSeconds: 180 },
+      settlement: {
+        channel: 'UPI',
+        agencyLicenseValidUntilMs: agencyClraActive ? nowMs + 90 * 86_400_000 : nowMs - 86_400_000,
+        evaluationTimeMs: nowMs,
+        monthlyEcrUploaded: agencyEcrUploaded,
+        offeredDailyWagePaise: 90000,
+        stateMinDailyWagePaise: 70000,
+        invoiceAgeDays: 12,
+        invoicePaid: false,
+      },
+    });
+  }, [activeBooking, headcount, geofenceCheck, dpdpConsentChecked, agencyClraActive, agencyEcrUploaded]);
+
+  const referralCheck = useMemo(
+    () =>
+      evaluateReferralCredit({
+        referredHotelPaidAnnualInvoice: refPaid,
+        referredHotelActiveDays: refDays,
+        creditAlreadyIssued: false,
+        referrerActive: true,
+      }),
+    [refPaid, refDays]
+  );
 
   const activeCrewRows = useMemo(
     () => state.crew.filter((c) => c.bookingId === activeBooking?.id),
@@ -214,7 +349,7 @@ export function WireframesView() {
             <button
               type="button"
               onClick={handleReset}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F8FAFC] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 min-h-11 py-2 text-xs sm:text-sm font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F8FAFC] transition-colors whitespace-nowrap"
             >
               <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Reset</span>
@@ -313,7 +448,7 @@ export function WireframesView() {
                     : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569] hover:border-[#94A3B8]'
                 }`}
               >
-                <div className="font-mono text-xs opacity-80">#{st.step} Â· {st.operationId}</div>
+                <div className="font-mono text-xs opacity-80">#{st.step} · {st.operationId}</div>
                 <div className="mt-0.5 truncate">{st.label}</div>
               </button>
             );
@@ -505,7 +640,7 @@ export function WireframesView() {
                       <div className="flex flex-wrap items-center gap-3 text-xs bg-[#F8FAFC] p-3 rounded border border-[#E2E8F0]">
                         <div>
                           <div className="font-semibold text-[#0F172A]">{activeBooking.eventTitle}</div>
-                          <div className="text-[#64748B]">{activeBooking.venueName} Â· {activeBooking.eventDate} Â· {activeBooking.status}</div>
+                          <div className="text-[#64748B]">{activeBooking.venueName} · {activeBooking.eventDate} · {activeBooking.status}</div>
                         </div>
                         <div className="ml-auto flex items-center gap-2">
                           <label htmlFor="wf-hc-adjust" className="text-[#475569]">Headcount:</label>
@@ -576,11 +711,75 @@ export function WireframesView() {
                       <button
                         type="submit"
                         disabled={uiState === 'offline'}
-                        className="sm:col-span-2 text-xs font-medium text-white bg-[#1D4ED8] rounded px-3 py-2 hover:bg-[#1E40AF] disabled:opacity-40 whitespace-nowrap"
+                        className="sm:col-span-2 text-xs font-medium text-white bg-[#1D4ED8] rounded px-3 min-h-11 py-2 hover:bg-[#1E40AF] disabled:opacity-40 whitespace-nowrap"
                       >
                         Create
                       </button>
                     </form>
+                  </div>
+
+                  {/* Live Fraud Gate & Tiered SaaS Quote (V14.5 Integrated Engines) */}
+                  <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-semibold text-[#0F172A]">Live Pre-Settlement Fraud Gate</h3>
+                      <span
+                        className={`px-2.5 py-1 rounded text-xs font-mono font-semibold ${
+                          liveFraudGate.passed
+                            ? 'bg-[#DCFCE7] text-[#14532D]'
+                            : liveFraudGate.noBlock
+                            ? 'bg-[#FEF3C7] text-[#92400E]'
+                            : 'bg-[#FEE2E2] text-[#991B1B]'
+                        }`}
+                      >
+                        {liveFraudGate.passed ? 'PASS (READY)' : liveFraudGate.noBlock ? 'HOLD_REVIEW' : 'BLOCKED'}
+                      </span>
+                    </div>
+                    {liveFraudGate.findings.length === 0 ? (
+                      <p className="text-xs text-[#15803D]">All F-01..F-07 &amp; C-01 controls passed with zero findings.</p>
+                    ) : (
+                      <ul className="space-y-1.5 text-xs">
+                        {liveFraudGate.findings.slice(0, 4).map((f, idx) => (
+                          <li key={`${f.code}-${idx}`} className="flex items-start gap-2 text-[#334155]">
+                            <span className="font-mono font-semibold text-[#B91C1C] shrink-0">{f.code}</span>
+                            <span>{f.message}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    <div className="pt-3 border-t border-[#E2E8F0] space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h4 className="text-xs font-semibold text-[#0F172A] uppercase">Tiered Annual Quote (ex-GST)</h4>
+                        <span className="text-xs font-mono text-[#64748B]">Floor: ₹54,000/yr</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <select
+                          aria-label="SaaS tier plan"
+                          value={quoteTier}
+                          onChange={(e) => setQuoteTier(e.target.value as SaasTierCode)}
+                          className="min-h-11 text-xs border border-[#CBD5E1] rounded px-2.5 bg-white"
+                        >
+                          <option value="STARTER_15">STARTER_15 (≤15 events/mo · ₹59,990/yr)</option>
+                          <option value="GROWTH_40">GROWTH_40 (≤40 events/mo · ₹86,070/yr)</option>
+                          <option value="ENTERPRISE">ENTERPRISE (≤100 events/mo · ₹97,920/yr)</option>
+                        </select>
+                        <select
+                          aria-label="Promo code"
+                          value={quotePromo}
+                          onChange={(e) => setQuotePromo(e.target.value)}
+                          className="min-h-11 text-xs border border-[#CBD5E1] rounded px-2.5 bg-white"
+                        >
+                          <option value="NONE">No promo code</option>
+                          <option value="FOUNDER10">FOUNDER10 (waives ₹9,999 setup only)</option>
+                          <option value="SHADOW14">SHADOW14 (14-day shadow pilot)</option>
+                        </select>
+                      </div>
+                      <div className="text-xs font-mono bg-[#F8FAFC] border border-[#E2E8F0] rounded p-3 flex flex-wrap justify-between gap-2">
+                        <span>ARR: {formatINR(saasQuote.effectiveAnnualArrExGstPaise, 0)}</span>
+                        <span>Setup: {formatINR(saasQuote.effectiveSetupFeeExGstPaise, 0)}</span>
+                        <span className="font-semibold text-[#0F172A]">Total incl. 18% GST: {formatINR(saasQuote.totalFirstYearInclGstPaise, 2)}</span>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Report Approvals & v2 Correction */}
@@ -609,10 +808,10 @@ export function WireframesView() {
                             <div key={r.id} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                               <div>
                                 <div className="font-mono font-semibold text-[#0F172A]">
-                                  {r.id} Â· v{r.version} Â· <span className={r.status === 'ACCEPTED' ? 'text-[#15803D]' : r.status === 'SUPERSEDED' ? 'text-[#64748B]' : 'text-[#B45309]'}>{r.status}</span>
+                                  {r.id} · v{r.version} · <span className={r.status === 'ACCEPTED' ? 'text-[#15803D]' : r.status === 'SUPERSEDED' ? 'text-[#64748B]' : 'text-[#B45309]'}>{r.status}</span>
                                 </div>
                                 <div className="text-[#475569] mt-0.5">
-                                  Verified {r.headcountVerified}/{r.headcountRequested} Â· {r.overtimeMinutesTotal}m OT Â· {r.note}
+                                  Verified {r.headcountVerified}/{r.headcountRequested} · {r.overtimeMinutesTotal}m OT · {r.note}
                                 </div>
                               </div>
                               <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -670,7 +869,7 @@ export function WireframesView() {
                         </div>
                         <div className="text-[#475569] mt-0.5">{entry.detail}</div>
                         <div className="text-xs font-mono text-[#64748B] mt-0.5">
-                          {entry.timestampIso} Â· {entry.actor} ({entry.role})
+                          {entry.timestampIso} · {entry.actor} ({entry.role})
                         </div>
                       </div>
                     ))}
@@ -689,7 +888,7 @@ export function WireframesView() {
                         Dispatch Workbench — {activeBooking?.id} ({headcount.activeAssigned}/{headcount.requested} active)
                       </h3>
                       <p className="text-xs text-[#64748B] mt-0.5">
-                        {headcount.noShowCount} no-show Â· {headcount.replacedCount} replaced Â· {headcount.verifiedCount} verified Â· ₹0 worker software fee
+                        {headcount.noShowCount} no-show · {headcount.replacedCount} replaced · {headcount.verifiedCount} verified · ₹0 worker software fee
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -732,6 +931,44 @@ export function WireframesView() {
                         className="px-3 py-1.5 text-xs font-medium text-white bg-[#15803D] rounded hover:bg-[#166534] disabled:opacity-40"
                       >
                         Submit Signed Report
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Agency Compliance & Gold Tier Panel (V14.5 Integrated) */}
+                  <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs font-semibold text-[#0F172A] uppercase">Agency Compliance &amp; Faster-Pay Tier</h4>
+                        <p className="text-xs text-[#64748B]">CLRA licence + monthly ECR challan unlocks Gold 7-day SLA &amp; waterfall priority.</p>
+                      </div>
+                      <span
+                        className={`px-2.5 py-1 rounded text-xs font-mono font-semibold ${
+                          agencyTier.tier === 'GOLD'
+                            ? 'bg-[#DCFCE7] text-[#14532D]'
+                            : agencyTier.tier === 'STANDARD'
+                            ? 'bg-[#FEF3C7] text-[#92400E]'
+                            : 'bg-[#FEE2E2] text-[#991B1B]'
+                        }`}
+                      >
+                        {agencyTier.tier} · {agencyTier.fasterPaySlaDays ? `${agencyTier.fasterPaySlaDays}d SLA` : 'PAYOUT HOLD'}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-3 text-xs">
+                      <label className="inline-flex items-center gap-2 min-h-11 px-2 border border-[#CBD5E1] rounded bg-white">
+                        <input type="checkbox" checked={agencyClraActive} onChange={(e) => setAgencyClraActive(e.target.checked)} />
+                        <span>Active CLRA Licence</span>
+                      </label>
+                      <label className="inline-flex items-center gap-2 min-h-11 px-2 border border-[#CBD5E1] rounded bg-white">
+                        <input type="checkbox" checked={agencyEcrUploaded} onChange={(e) => setAgencyEcrUploaded(e.target.checked)} />
+                        <span>Monthly EPF/ESIC ECR</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setAgencyNoShows((n) => (n === 0 ? 1 : 0))}
+                        className="min-h-11 px-3 border border-[#CBD5E1] rounded bg-white font-medium hover:bg-[#F1F5F9]"
+                      >
+                        No-Shows (last 10): {agencyNoShows}
                       </button>
                     </div>
                   </div>
@@ -786,7 +1023,45 @@ export function WireframesView() {
                     <span className="font-mono text-[#86EFAC]">Fee: ₹0</span>
                   </div>
                   <div className="p-4 space-y-4">
-                    {activeCrewRows.length === 0 ? (
+                    {/* Agency Compliance & Gold Tier Panel (V14.5 Integrated) */}
+                  <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs font-semibold text-[#0F172A] uppercase">Agency Compliance &amp; Faster-Pay Tier</h4>
+                        <p className="text-xs text-[#64748B]">CLRA licence + monthly ECR challan unlocks Gold 7-day SLA &amp; waterfall priority.</p>
+                      </div>
+                      <span
+                        className={`px-2.5 py-1 rounded text-xs font-mono font-semibold ${
+                          agencyTier.tier === 'GOLD'
+                            ? 'bg-[#DCFCE7] text-[#14532D]'
+                            : agencyTier.tier === 'STANDARD'
+                            ? 'bg-[#FEF3C7] text-[#92400E]'
+                            : 'bg-[#FEE2E2] text-[#991B1B]'
+                        }`}
+                      >
+                        {agencyTier.tier} · {agencyTier.fasterPaySlaDays ? `${agencyTier.fasterPaySlaDays}d SLA` : 'PAYOUT HOLD'}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-3 text-xs">
+                      <label className="inline-flex items-center gap-2 min-h-11 px-2 border border-[#CBD5E1] rounded bg-white">
+                        <input type="checkbox" checked={agencyClraActive} onChange={(e) => setAgencyClraActive(e.target.checked)} />
+                        <span>Active CLRA Licence</span>
+                      </label>
+                      <label className="inline-flex items-center gap-2 min-h-11 px-2 border border-[#CBD5E1] rounded bg-white">
+                        <input type="checkbox" checked={agencyEcrUploaded} onChange={(e) => setAgencyEcrUploaded(e.target.checked)} />
+                        <span>Monthly EPF/ESIC ECR</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setAgencyNoShows((n) => (n === 0 ? 1 : 0))}
+                        className="min-h-11 px-3 border border-[#CBD5E1] rounded bg-white font-medium hover:bg-[#F1F5F9]"
+                      >
+                        No-Shows (last 10): {agencyNoShows}
+                      </button>
+                    </div>
+                  </div>
+
+                  {activeCrewRows.length === 0 ? (
                       <div className="text-center py-8 space-y-2">
                         <p className="text-xs text-[#64748B]">No shifts assigned yet. Assign crew in Flow 2 or jump to E2E Step #2.</p>
                         <button
@@ -819,12 +1094,53 @@ export function WireframesView() {
 
                         {selectedWorker && (
                           <div className="space-y-3">
+                            {/* Zero-Cost OpenMaps Geofence & DPDP Consent Card (V14.5 Integrated) */}
+                            <div className="p-3 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] space-y-2 text-xs">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-semibold text-[#1E3A8A]">OpenMaps Gate Geofence (250m)</span>
+                                <span className={`font-mono font-semibold ${geofenceCheck.allowed ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+                                  {geofenceCheck.allowed ? 'VERIFIED' : geofenceCheck.requiresQrFallback ? 'QR REQ' : 'OUTSIDE'}
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-2 gap-1.5">
+                                {(['INSIDE', 'OUTSIDE', 'WEAK', 'QR_TOKEN'] as const).map((m) => (
+                                  <button
+                                    key={m}
+                                    type="button"
+                                    onClick={() => setGpsDistanceMode(m)}
+                                    className={`min-h-11 px-2 rounded border text-xs font-medium ${
+                                      gpsDistanceMode === m ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]' : 'bg-white text-[#334155] border-[#CBD5E1]'
+                                    }`}
+                                  >
+                                    {m === 'INSIDE' ? 'GPS 38m (OK)' : m === 'OUTSIDE' ? 'GPS 2.3km' : m === 'WEAK' ? 'Weak GPS 120m' : 'Basement QR'}
+                                  </button>
+                                ))}
+                              </div>
+                              {gpsDistanceMode === 'QR_TOKEN' && (
+                                <label className="inline-flex items-center gap-2 min-h-11 text-xs text-[#1E293B]">
+                                  <input
+                                    type="checkbox"
+                                    checked={serverQrTokenVerified}
+                                    onChange={(e) => setServerQrTokenVerified(e.target.checked)}
+                                  />
+                                  <span>Server-verified gate QR token (anti-spoof)</span>
+                                </label>
+                              )}
+                              <div className="text-[#334155]">
+                                {geofenceCheck.reason ?? `Distance: ${geofenceCheck.distanceMeters ?? 0}m from service gate (OpenFreeMap / OSM · ₹0 API cost).`}
+                              </div>
+                              <label className="inline-flex items-center gap-2 min-h-11 pt-1 border-t border-[#BFDBFE] text-xs text-[#1E293B]">
+                                <input type="checkbox" checked={dpdpConsentChecked} onChange={(e) => setDpdpConsentChecked(e.target.checked)} />
+                                <span>DPDP Act 2023 consent recorded (masked last-4 only)</span>
+                              </label>
+                            </div>
+
                             <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] space-y-1 text-xs">
                               <div className="flex items-center justify-between">
                                 <span className="font-semibold text-[#0F172A]">{selectedWorker.displayName}</span>
                                 <span className="font-mono font-semibold text-[#1D4ED8]">{selectedWorker.status}</span>
                               </div>
-                              <div className="text-[#475569]">{selectedWorker.roleLabel} Â· Wage: {formatINR(selectedWorker.wagePaise, 0)}</div>
+                              <div className="text-[#475569]">{selectedWorker.roleLabel} · Wage: {formatINR(selectedWorker.wagePaise, 0)}</div>
                               <div className="text-[#475569] flex items-center justify-between">
                                 <span className="inline-flex items-center gap-1">
                                   <Clock className="h-3 w-3" aria-hidden="true" />
@@ -1067,7 +1383,7 @@ export function WireframesView() {
                       <div key={item.id} className="p-4 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div>
                           <div className="font-mono font-semibold text-[#0F172A]">
-                            {item.paperRef} Â· {item.headcount} crew Â·{' '}
+                            {item.paperRef} · {item.headcount} crew ·{' '}
                             <span
                               className={
                                 item.syncStatus === 'SYNCED'
@@ -1084,7 +1400,7 @@ export function WireframesView() {
                           </div>
                           <div className="text-[#475569] mt-0.5">{item.note}</div>
                           <div className="font-mono text-xs text-[#64748B] mt-0.5">
-                            Key: {item.idempotencyKey} Â· SHA-256: {item.payloadFingerprint.slice(0, 14)}â€¦
+                            Key: {item.idempotencyKey} · SHA-256: {item.payloadFingerprint.slice(0, 14)}â€¦
                           </div>
                         </div>
                         {item.syncStatus === 'CONFLICT' && (
@@ -1185,7 +1501,7 @@ export function WireframesView() {
                       <button
                         type="submit"
                         disabled={uiState === 'offline'}
-                        className="w-full py-2 font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B] disabled:opacity-40"
+                        className="w-full min-h-11 py-2 font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B] disabled:opacity-40"
                       >
                         Record Simulated Adjustment
                       </button>
@@ -1193,18 +1509,68 @@ export function WireframesView() {
                     <p className="text-xs text-[#64748B]">
                       Tip: Enter a note starting with <span className="font-mono">=SUM(A1)</span> to verify RFC-4180 formula neutralization in the CSV preview.
                     </p>
+
+                    {/* GST Tax Split Preview + SAC 9985 + Referral Credit Checker */}
+                    <div className="pt-3 border-t border-[#E2E8F0] space-y-2.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-[#0F172A] uppercase">GST Invoice Split (SAC 9985)</span>
+                        <button
+                          type="button"
+                          onClick={() => setIsInterStateGst((v) => !v)}
+                          className="min-h-11 px-3 border border-[#CBD5E1] rounded bg-[#F8FAFC] font-medium"
+                        >
+                          {isInterStateGst ? 'Inter-State (IGST 18%)' : 'Intra-State (CGST 9% + SGST 9%)'}
+                        </button>
+                      </div>
+                      <div className="font-mono bg-[#F8FAFC] border border-[#E2E8F0] rounded p-3 space-y-1">
+                        <div>Supplier GSTIN: 37AAACA0000A1Z5 (Synthetic)</div>
+                        <div>Buyer GSTIN: 37AABCT1111B1Z2 (Synthetic)</div>
+                        {isInterStateGst ? (
+                          <div>IGST (18%): <strong>{formatINR(finance.gstInvoicedPaise, 2)}</strong></div>
+                        ) : (
+                          <div>
+                            CGST (9%): <strong>{formatINR(Math.floor(finance.gstInvoicedPaise / 2), 2)}</strong> · SGST (9%):{' '}
+                            <strong>{formatINR(finance.gstInvoicedPaise - Math.floor(finance.gstInvoicedPaise / 2), 2)}</strong>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="pt-2 border-t border-[#E2E8F0] space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-[#0F172A]">Renewal-Only Referral Credit</span>
+                          <span className={`font-mono font-semibold ${referralCheck.eligible ? 'text-[#15803D]' : 'text-[#B45309]'}`}>
+                            {referralCheck.eligible ? `ELIGIBLE (${formatINR(referralCheck.creditPaise, 0)})` : 'LOCKED'}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <label className="inline-flex items-center gap-2 min-h-11 px-2 border border-[#CBD5E1] rounded bg-white">
+                            <input type="checkbox" checked={refPaid} onChange={(e) => setRefPaid(e.target.checked)} />
+                            <span>Invoice paid</span>
+                          </label>
+                          <input
+                            aria-label="Referred hotel active days"
+                            type="number"
+                            min={0}
+                            value={refDays}
+                            onChange={(e) => setRefDays(Number(e.target.value))}
+                            className="w-24 min-h-11 border border-[#CBD5E1] rounded px-2 font-mono"
+                          />
+                          <span className="self-center text-[#64748B]">days active (min 90)</span>
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
                   <div className="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-lg overflow-hidden">
                     <div className="px-5 py-3 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h3 className="text-sm font-semibold text-[#0F172A]">Tally / Zoho CSV Export (Formula-Neutralized)</h3>
-                        <div className="text-xs text-[#64748B]">Exports: {state.csvExportedCount} Â· Worker fee column fixed at 0.00</div>
+                        <div className="text-xs text-[#64748B]">Exports: {state.csvExportedCount} · Worker fee column fixed at 0.00</div>
                       </div>
                       <button
                         type="button"
                         onClick={handleDownloadCsv}
-                        className="inline-flex items-center gap-1.5 px-3 min-h-11 py-2 text-xs font-medium text-white bg-[#15803D] rounded hover:bg-[#166534]"
+                        className="inline-flex items-center gap-1.5 px-3 min-h-11 min-h-11 py-2 text-xs font-medium text-white bg-[#15803D] rounded hover:bg-[#166534]"
                       >
                         <Download className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Download CSV</span>

@@ -156,5 +156,16 @@ test('[S-04] POST /api/settlements/evaluate blocks fraud (422) and allows clean 
       assert.equal(blockJson.decision, 'BLOCK_SETTLEMENT');
       assert.equal(blockJson.passed, false);
     }
+
+    // ChatGPT 6.2 Sol catch: empty assignments[] MUST return 422 F02_MISSING_ASSIGNMENT_EVIDENCE
+    const emptyRes = await fetch(`${base}/api/settlements/evaluate`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ ...cleanPayload, assignments: [] }),
+    });
+    assert.equal(emptyRes.status, 422);
+    const emptyJson = (await emptyRes.json()) as { decision: string; findings: Array<{ code: string }> };
+    assert.equal(emptyJson.decision, 'BLOCK_SETTLEMENT');
+    assert.ok(emptyJson.findings.some((f) => f.code === 'F02_MISSING_ASSIGNMENT_EVIDENCE'));
   });
 });

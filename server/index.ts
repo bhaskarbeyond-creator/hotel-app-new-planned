@@ -144,6 +144,23 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 400, { error: 'MISSING_REQUIRED_FIELDS' });
           return;
         }
+        // Reject settlements with ZERO assignment evidence (ChatGPT 6.2 Sol catch!)
+        if (payload.assignments.length === 0) {
+          sendJson(res, 422, {
+            decision: 'BLOCK_SETTLEMENT',
+            passed: false,
+            noBlock: false,
+            requiresManualReview: true,
+            findings: [
+              {
+                code: 'F02_MISSING_ASSIGNMENT_EVIDENCE',
+                severity: 'BLOCK',
+                message: 'Settlement evaluation requires at least one verified worker assignment record.',
+              },
+            ],
+          });
+          return;
+        }
         const result = evaluateZeroToleranceFraudGate(payload);
         sendJson(res, result.passed ? 200 : 422, {
           decision: result.passed ? 'ALLOW_DBT_QUEUE' : result.noBlock ? 'HOLD_FOR_MANUAL_REVIEW' : 'BLOCK_SETTLEMENT',
