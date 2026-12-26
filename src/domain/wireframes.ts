@@ -406,7 +406,7 @@ export function updateBookingHeadcount(
   }
   const target = state.bookings.find((b) => b.id === bookingId);
   if (!target) return { ok: false, state, operationId: 'createBooking', message: `Booking ${bookingId} not found.` };
-  if (target.status === 'CANCELLED' || target.status === 'CLOSED') {
+  if (target.status === 'CANCELLED' || target.status === 'CLOSED' || target.status === 'APPROVED' || target.status === 'REPORT_SUBMITTED') {
     return { ok: false, state, operationId: 'createBooking', message: `Cannot change headcount on ${target.status} booking.` };
   }
   const nextState: WireframeState = {
@@ -493,7 +493,7 @@ export function assignCrewToBooking(
 ): WireframeActionResult {
   const booking = state.bookings.find((b) => b.id === bookingId);
   if (!booking) return { ok: false, state, operationId: 'createAssignment', message: `Booking ${bookingId} not found.` };
-  if (booking.status === 'CANCELLED' || booking.status === 'CLOSED') {
+  if (booking.status === 'CANCELLED' || booking.status === 'CLOSED' || booking.status === 'APPROVED' || booking.status === 'REPORT_SUBMITTED') {
     return { ok: false, state, operationId: 'createAssignment', message: `Cannot assign crew to ${booking.status} booking.` };
   }
   const summary = getBookingHeadcountSummary(state, bookingId);

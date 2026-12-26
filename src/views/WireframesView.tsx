@@ -19,6 +19,7 @@ import {
   evaluateAgencyComplianceTier,
   evaluateReferralCredit,
   quoteTierWithPromo,
+  recommendBestTierForEvents,
   type SaasTierCode,
 } from '../domain/promotions';
 import {
@@ -113,12 +114,13 @@ export function WireframesView() {
   // Integrated domain-engine controls (V14.5)
   const [quoteTier, setQuoteTier] = useState<SaasTierCode>('STARTER_15');
   const [quotePromo, setQuotePromo] = useState<string>('FOUNDER10');
+  const [quoteEventsPerMonth, setQuoteEventsPerMonth] = useState<number>(20);
   const [agencyClraActive, setAgencyClraActive] = useState(true);
   const [agencyEcrUploaded, setAgencyEcrUploaded] = useState(true);
   const [agencyNoShows, setAgencyNoShows] = useState(0);
   const [gpsDistanceMode, setGpsDistanceMode] = useState<'INSIDE' | 'OUTSIDE' | 'WEAK' | 'QR_TOKEN'>('INSIDE');
   const [serverQrTokenVerified, setServerQrTokenVerified] = useState(false);
-  const [dpdpConsentChecked, setDpdpConsentChecked] = useState(true);
+  const [dpdpConsentChecked, setDpdpConsentChecked] = useState(false);
 
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -144,6 +146,11 @@ export function WireframesView() {
         nowMs: Date.UTC(2026, 11, 26),
       }),
     [quoteTier, quotePromo]
+  );
+
+  const tierRecommendation = useMemo(
+    () => recommendBestTierForEvents(quoteEventsPerMonth),
+    [quoteEventsPerMonth]
   );
 
   const agencyTier = useMemo(
@@ -341,7 +348,7 @@ export function WireframesView() {
             <button
               type="button"
               onClick={() => runE2EStep(10)}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF] transition-colors whitespace-nowrap min-h-11"
             >
               <Play className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Run 20-Worker Shortage E2E Demo</span>
@@ -371,7 +378,7 @@ export function WireframesView() {
                 role === opt.id
                   ? 'bg-[#0F172A] text-white border-[#0F172A]'
                   : 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1] hover:bg-white'
-              }`}
+              } min-h-11`}
             >
               {opt.label}
             </button>
@@ -393,7 +400,7 @@ export function WireframesView() {
                     ? 'bg-[#B45309] text-white border-[#B45309]'
                     : 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
                   : 'bg-white text-[#475569] border-[#CBD5E1] hover:bg-[#F8FAFC]'
-              }`}
+              } min-h-11`}
             >
               {st.label}
             </button>
@@ -417,7 +424,7 @@ export function WireframesView() {
               type="button"
               disabled={state.e2eStep <= 1}
               onClick={() => runE2EStep(Math.max(1, state.e2eStep - 1))}
-              className="px-2.5 py-1 text-xs font-medium border border-[#CBD5E1] rounded bg-white hover:bg-[#F8FAFC] disabled:opacity-40"
+              className="px-2.5 py-1 text-xs font-medium border border-[#CBD5E1] rounded bg-white hover:bg-[#F8FAFC] disabled:opacity-40 min-h-11"
             >
               Prev
             </button>
@@ -425,7 +432,7 @@ export function WireframesView() {
               type="button"
               disabled={state.e2eStep >= 10}
               onClick={() => runE2EStep(Math.min(10, state.e2eStep + 1))}
-              className="px-2.5 py-1 text-xs font-medium border border-[#0F172A] rounded bg-[#0F172A] text-white hover:bg-[#1E293B] disabled:opacity-40"
+              className="px-2.5 py-1 text-xs font-medium border border-[#0F172A] rounded bg-[#0F172A] text-white hover:bg-[#1E293B] disabled:opacity-40 min-h-11"
             >
               Next Step
             </button>
@@ -446,7 +453,7 @@ export function WireframesView() {
                     : done
                     ? 'bg-[#F0FDF4] border-[#86EFAC] text-[#14532D]'
                     : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569] hover:border-[#94A3B8]'
-                }`}
+                } min-h-11`}
               >
                 <div className="font-mono text-xs opacity-80">#{st.step} · {st.operationId}</div>
                 <div className="mt-0.5 truncate">{st.label}</div>
@@ -504,7 +511,7 @@ export function WireframesView() {
             <strong className="font-mono text-xs mr-2">[{feedback.opId}]</strong>
             {feedback.msg}
           </span>
-          <button type="button" onClick={() => setFeedback(null)} className="text-xs underline whitespace-nowrap self-start sm:self-center">
+          <button type="button" onClick={() => setFeedback(null)} className="text-xs underline whitespace-nowrap self-start sm:self-center min-h-11">
             Dismiss
           </button>
         </div>
@@ -545,7 +552,7 @@ export function WireframesView() {
                 isActive
                   ? 'text-[#0F172A] border-b-2 border-[#1D4ED8] -mb-[1px]'
                   : 'text-[#64748B] hover:text-[#0F172A]'
-              }`}
+              } min-h-11`}
             >
               {tab.label}
             </button>
@@ -563,7 +570,7 @@ export function WireframesView() {
         {uiState === 'loading' && (
           <div className="bg-white border border-[#E2E8F0] rounded-lg p-10 text-center space-y-3" aria-busy="true">
             <Loader2 className="h-6 w-6 animate-spin text-[#1D4ED8] mx-auto" aria-hidden="true" />
-            <div className="text-sm font-medium text-[#0F172A]">Loading wireframe records from API contractâ€¦</div>
+            <div className="text-sm font-medium text-[#0F172A]">Loading wireframe records from API contract…</div>
             <div className="text-xs text-[#64748B]">Simulated loading skeleton preview (switch UI State to Ready to resume).</div>
           </div>
         )}
@@ -577,7 +584,7 @@ export function WireframesView() {
             <button
               type="button"
               onClick={() => setUiState('ready')}
-              className="px-3.5 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B]"
+              className="px-3.5 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] min-h-11"
             >
               Return to Ready State
             </button>
@@ -597,7 +604,7 @@ export function WireframesView() {
             <button
               type="button"
               onClick={() => setUiState('ready')}
-              className="px-3 py-1.5 text-xs font-medium text-white bg-[#991B1B] rounded hover:bg-[#7F1D1D]"
+              className="px-3 py-1.5 text-xs font-medium text-white bg-[#991B1B] rounded hover:bg-[#7F1D1D] min-h-11"
             >
               Retry Request
             </button>
@@ -656,14 +663,14 @@ export function WireframesView() {
                           <button
                             type="button"
                             onClick={() => applyResult(updateBookingHeadcount(state, activeBooking.id, headcountDraft))}
-                            className="px-2.5 py-1 font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B]"
+                            className="px-2.5 py-1 font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B] min-h-11"
                           >
                             Set
                           </button>
                           <button
                             type="button"
                             onClick={() => applyResult(cancelWireframeBooking(state, activeBooking.id))}
-                            className="px-2.5 py-1 font-medium text-[#B91C1C] border border-[#FECACA] bg-[#FEF2F2] rounded hover:bg-[#FEE2E2]"
+                            className="px-2.5 py-1 font-medium text-[#B91C1C] border border-[#FECACA] bg-[#FEF2F2] rounded hover:bg-[#FEE2E2] min-h-11"
                           >
                             Cancel
                           </button>
@@ -774,6 +781,24 @@ export function WireframesView() {
                           <option value="SHADOW14">SHADOW14 (14-day shadow pilot)</option>
                         </select>
                       </div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <label htmlFor="wf-events-mo" className="text-[#475569]">Est. banquets/mo:</label>
+                        <input
+                          id="wf-events-mo"
+                          type="number"
+                          min={1}
+                          max={200}
+                          value={quoteEventsPerMonth}
+                          onChange={(e) => setQuoteEventsPerMonth(Number(e.target.value))}
+                          className="w-20 min-h-11 border border-[#CBD5E1] rounded px-2 font-mono"
+                        />
+                        <span className="text-[#15803D] font-medium">
+                          Best value: <strong>{tierRecommendation.recommendedTier}</strong>
+                          {tierRecommendation.savingsVsStarterPaise > 0
+                            ? ` (saves ${formatINR(tierRecommendation.savingsVsStarterPaise, 0)}/yr vs Starter)`
+                            : ''}
+                        </span>
+                      </div>
                       <div className="text-xs font-mono bg-[#F8FAFC] border border-[#E2E8F0] rounded p-3 flex flex-wrap justify-between gap-2">
                         <span>ARR: {formatINR(saasQuote.effectiveAnnualArrExGstPaise, 0)}</span>
                         <span>Setup: {formatINR(saasQuote.effectiveSetupFeeExGstPaise, 0)}</span>
@@ -821,7 +846,7 @@ export function WireframesView() {
                                       type="button"
                                       disabled={uiState === 'offline'}
                                       onClick={() => applyResult(hotelApproveWireframeReport(state, r.id))}
-                                      className="px-2.5 py-1 font-medium text-white bg-[#15803D] rounded hover:bg-[#166534] disabled:opacity-40"
+                                      className="px-2.5 py-1 font-medium text-white bg-[#15803D] rounded hover:bg-[#166534] disabled:opacity-40 min-h-11"
                                     >
                                       Approve
                                     </button>
@@ -829,7 +854,7 @@ export function WireframesView() {
                                       type="button"
                                       disabled={uiState === 'offline'}
                                       onClick={() => applyResult(hotelRejectWireframeReport(state, r.id))}
-                                      className="px-2.5 py-1 font-medium text-[#B91C1C] border border-[#FECACA] bg-white rounded hover:bg-[#FEF2F2] disabled:opacity-40"
+                                      className="px-2.5 py-1 font-medium text-[#B91C1C] border border-[#FECACA] bg-white rounded hover:bg-[#FEF2F2] disabled:opacity-40 min-h-11"
                                     >
                                       Reject
                                     </button>
@@ -840,7 +865,7 @@ export function WireframesView() {
                                     type="button"
                                     disabled={uiState === 'offline'}
                                     onClick={() => applyResult(hotelRequestV2Correction(state, r.id, v2Note))}
-                                    className="px-2.5 py-1 font-medium text-[#1D4ED8] border border-[#BFDBFE] bg-[#EFF6FF] rounded hover:bg-[#DBEAFE] disabled:opacity-40"
+                                    className="px-2.5 py-1 font-medium text-[#1D4ED8] border border-[#BFDBFE] bg-[#EFF6FF] rounded hover:bg-[#DBEAFE] disabled:opacity-40 min-h-11"
                                   >
                                     Request v2 Correction
                                   </button>
@@ -896,7 +921,7 @@ export function WireframesView() {
                         type="button"
                         disabled={uiState === 'offline'}
                         onClick={() => activeBooking && applyResult(agencyAcceptBooking(state, activeBooking.id))}
-                        className="px-3 py-1.5 text-xs font-medium text-[#0F172A] border border-[#CBD5E1] bg-white rounded hover:bg-[#F8FAFC] disabled:opacity-40"
+                        className="px-3 py-1.5 text-xs font-medium text-[#0F172A] border border-[#CBD5E1] bg-white rounded hover:bg-[#F8FAFC] disabled:opacity-40 min-h-11"
                       >
                         Accept Booking
                       </button>
@@ -904,7 +929,7 @@ export function WireframesView() {
                         type="button"
                         disabled={uiState === 'offline' || headcount.shortageCount === 0}
                         onClick={() => activeBooking && applyResult(assignCrewToBooking(state, activeBooking.id))}
-                        className="px-3 py-1.5 text-xs font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B] disabled:opacity-40"
+                        className="px-3 py-1.5 text-xs font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B] disabled:opacity-40 min-h-11"
                       >
                         Assign Crew ({headcount.shortageCount})
                       </button>
@@ -912,7 +937,7 @@ export function WireframesView() {
                         type="button"
                         disabled={uiState === 'offline'}
                         onClick={() => activeBooking && applyResult(markCrewArrivedAndNoShows(state, activeBooking.id, 2))}
-                        className="px-3 py-1.5 text-xs font-medium text-[#B45309] border border-[#FDE68A] bg-[#FFFBEB] rounded hover:bg-[#FEF3C7] disabled:opacity-40"
+                        className="px-3 py-1.5 text-xs font-medium text-[#B45309] border border-[#FDE68A] bg-[#FFFBEB] rounded hover:bg-[#FEF3C7] disabled:opacity-40 min-h-11"
                       >
                         Simulate 2 No-Shows
                       </button>
@@ -920,7 +945,7 @@ export function WireframesView() {
                         type="button"
                         disabled={uiState === 'offline' || headcount.noShowCount === 0}
                         onClick={() => activeBooking && applyResult(replaceNoShows(state, activeBooking.id))}
-                        className="px-3 py-1.5 text-xs font-medium text-white bg-[#1D4ED8] rounded hover:bg-[#1E40AF] disabled:opacity-40"
+                        className="px-3 py-1.5 text-xs font-medium text-white bg-[#1D4ED8] rounded hover:bg-[#1E40AF] disabled:opacity-40 min-h-11"
                       >
                         Replace No-Shows ({headcount.noShowCount})
                       </button>
@@ -928,7 +953,7 @@ export function WireframesView() {
                         type="button"
                         disabled={uiState === 'offline'}
                         onClick={() => activeBooking && applyResult(submitSignedBookingReport(state, activeBooking.id))}
-                        className="px-3 py-1.5 text-xs font-medium text-white bg-[#15803D] rounded hover:bg-[#166534] disabled:opacity-40"
+                        className="px-3 py-1.5 text-xs font-medium text-white bg-[#15803D] rounded hover:bg-[#166534] disabled:opacity-40 min-h-11"
                       >
                         Submit Signed Report
                       </button>
@@ -1067,7 +1092,7 @@ export function WireframesView() {
                         <button
                           type="button"
                           onClick={() => runE2EStep(2)}
-                          className="px-3 py-1.5 text-xs font-medium text-white bg-[#1D4ED8] rounded"
+                          className="px-3 py-1.5 text-xs font-medium text-white bg-[#1D4ED8] rounded min-h-11"
                         >
                           Jump to 20 Assigned
                         </button>
@@ -1157,42 +1182,42 @@ export function WireframesView() {
                               <button
                                 type="button"
                                 onClick={() => applyResult(performWorkerShiftAction(state, selectedWorker.id, 'ACCEPT'))}
-                                className="py-2 text-xs font-medium border border-[#CBD5E1] rounded bg-white hover:bg-[#F8FAFC]"
+                                className="py-2 text-xs font-medium border border-[#CBD5E1] rounded bg-white hover:bg-[#F8FAFC] min-h-11"
                               >
                                 Accept Shift
                               </button>
                               <button
                                 type="button"
                                 onClick={() => applyResult(performWorkerShiftAction(state, selectedWorker.id, 'DECLINE'))}
-                                className="py-2 text-xs font-medium border border-[#FECACA] text-[#B91C1C] rounded bg-[#FEF2F2] hover:bg-[#FEE2E2]"
+                                className="py-2 text-xs font-medium border border-[#FECACA] text-[#B91C1C] rounded bg-[#FEF2F2] hover:bg-[#FEE2E2] min-h-11"
                               >
                                 Decline Shift
                               </button>
                               <button
                                 type="button"
                                 onClick={() => applyResult(performWorkerShiftAction(state, selectedWorker.id, 'CLOCK_IN'))}
-                                className="py-2 text-xs font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B]"
+                                className="py-2 text-xs font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B] min-h-11"
                               >
                                 Clock In
                               </button>
                               <button
                                 type="button"
                                 onClick={() => applyResult(performWorkerShiftAction(state, selectedWorker.id, 'CLOCK_OUT'))}
-                                className="py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded hover:bg-[#1E40AF]"
+                                className="py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded hover:bg-[#1E40AF] min-h-11"
                               >
                                 Clock Out
                               </button>
                               <button
                                 type="button"
                                 onClick={() => applyResult(performWorkerShiftAction(state, selectedWorker.id, 'ADD_OVERTIME'))}
-                                className="py-2 text-xs font-medium border border-[#CBD5E1] rounded bg-white hover:bg-[#F8FAFC]"
+                                className="py-2 text-xs font-medium border border-[#CBD5E1] rounded bg-white hover:bg-[#F8FAFC] min-h-11"
                               >
                                 +30m Overtime
                               </button>
                               <button
                                 type="button"
                                 onClick={() => applyResult(performWorkerShiftAction(state, selectedWorker.id, 'CONFIRM'))}
-                                className="py-2 text-xs font-medium text-white bg-[#15803D] rounded hover:bg-[#166534]"
+                                className="py-2 text-xs font-medium text-white bg-[#15803D] rounded hover:bg-[#166534] min-h-11"
                               >
                                 Confirm Hours
                               </button>
@@ -1201,7 +1226,7 @@ export function WireframesView() {
                             <button
                               type="button"
                               onClick={() => applyResult(performWorkerShiftAction(state, selectedWorker.id, 'VERIFY'))}
-                              className="w-full py-2 text-xs font-medium text-[#14532D] border border-[#86EFAC] bg-[#F0FDF4] rounded hover:bg-[#DCFCE7]"
+                              className="w-full py-2 text-xs font-medium text-[#14532D] border border-[#86EFAC] bg-[#F0FDF4] rounded hover:bg-[#DCFCE7] min-h-11"
                             >
                               Supervisor Verify Shift (Independent Reviewer)
                             </button>
@@ -1221,7 +1246,7 @@ export function WireframesView() {
                                     performWorkerShiftAction(state, selectedWorker.id, 'DISPUTE', { reason: disputeReason })
                                   )
                                 }
-                                className="w-full py-2 text-xs font-medium text-[#78350F] border border-[#FDE68A] bg-[#FFFBEB] rounded hover:bg-[#FEF3C7]"
+                                className="w-full py-2 text-xs font-medium text-[#78350F] border border-[#FDE68A] bg-[#FFFBEB] rounded hover:bg-[#FEF3C7] min-h-11"
                               >
                                 Raise Attendance Dispute
                               </button>
@@ -1240,7 +1265,7 @@ export function WireframesView() {
                       type="button"
                       disabled={uiState === 'offline' || activeCrewRows.length === 0}
                       onClick={() => activeBooking && applyResult(verifyAllActiveAttendance(state, activeBooking.id))}
-                      className="px-3 py-1.5 text-xs font-medium text-white bg-[#15803D] rounded hover:bg-[#166534] disabled:opacity-40"
+                      className="px-3 py-1.5 text-xs font-medium text-white bg-[#15803D] rounded hover:bg-[#166534] disabled:opacity-40 min-h-11"
                     >
                       Verify All Active Shifts
                     </button>
@@ -1320,7 +1345,7 @@ export function WireframesView() {
                           })
                         )
                       }
-                      className="w-full py-2 font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B]"
+                      className="w-full py-2 font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B] min-h-11"
                     >
                       Queue Offline Record Locally
                     </button>
@@ -1341,7 +1366,7 @@ export function WireframesView() {
                             })
                           )
                         }
-                        className="px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-[#F8FAFC] hover:bg-white"
+                        className="px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-[#F8FAFC] hover:bg-white min-h-11"
                       >
                         Queue Exact Duplicate
                       </button>
@@ -1357,7 +1382,7 @@ export function WireframesView() {
                             })
                           )
                         }
-                        className="px-2.5 py-1.5 border border-[#FDE68A] bg-[#FFFBEB] text-[#78350F] rounded hover:bg-[#FEF3C7]"
+                        className="px-2.5 py-1.5 border border-[#FDE68A] bg-[#FFFBEB] text-[#78350F] rounded hover:bg-[#FEF3C7] min-h-11"
                       >
                         Queue Conflicting Edit
                       </button>
@@ -1367,7 +1392,7 @@ export function WireframesView() {
                   <button
                     type="button"
                     onClick={() => applyResult(syncOfflinePaperQueue(state, uiState === 'offline'))}
-                    className="w-full py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded hover:bg-[#1E40AF]"
+                    className="w-full py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded hover:bg-[#1E40AF] min-h-11"
                   >
                     Simulate Reconnect &amp; Sync Queue
                   </button>
@@ -1400,7 +1425,7 @@ export function WireframesView() {
                           </div>
                           <div className="text-[#475569] mt-0.5">{item.note}</div>
                           <div className="font-mono text-xs text-[#64748B] mt-0.5">
-                            Key: {item.idempotencyKey} · SHA-256: {item.payloadFingerprint.slice(0, 14)}â€¦
+                            Key: {item.idempotencyKey} · SHA-256: {item.payloadFingerprint.slice(0, 14)}…
                           </div>
                         </div>
                         {item.syncStatus === 'CONFLICT' && (
@@ -1408,14 +1433,14 @@ export function WireframesView() {
                             <button
                               type="button"
                               onClick={() => applyResult(resolveOfflinePaperConflict(state, item.id, 'KEEP_SERVER'))}
-                              className="px-2.5 py-1 border border-[#CBD5E1] bg-white rounded hover:bg-[#F8FAFC]"
+                              className="px-2.5 py-1 border border-[#CBD5E1] bg-white rounded hover:bg-[#F8FAFC] min-h-11"
                             >
                               Keep Server
                             </button>
                             <button
                               type="button"
                               onClick={() => applyResult(resolveOfflinePaperConflict(state, item.id, 'KEEP_PAPER_V2'))}
-                              className="px-2.5 py-1 text-white bg-[#0F172A] rounded hover:bg-[#1E293B]"
+                              className="px-2.5 py-1 text-white bg-[#0F172A] rounded hover:bg-[#1E293B] min-h-11"
                             >
                               Accept Paper v2
                             </button>

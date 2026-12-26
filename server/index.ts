@@ -44,17 +44,24 @@ function readRawBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let total = 0;
+    let aborted = false;
     req.on('data', (chunk: Buffer) => {
+      if (aborted) return;
       total += chunk.length;
       if (total > MAX_BODY_BYTES) {
+        aborted = true;
+        req.pause();
         reject(new Error('PAYLOAD_TOO_LARGE'));
-        req.destroy();
         return;
       }
       chunks.push(chunk);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    req.on('error', reject);
+    req.on('end', () => {
+      if (!aborted) resolve(Buffer.concat(chunks).toString('utf8'));
+    });
+    req.on('error', (err) => {
+      if (!aborted) reject(err);
+    });
   });
 }
 
@@ -156,6 +163,23 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
                 code: 'F02_MISSING_ASSIGNMENT_EVIDENCE',
                 severity: 'BLOCK',
                 message: 'Settlement evaluation requires at least one verified worker assignment record.',
+              },
+            ],
+          });
+          return;
+        }
+        // E19: Reject null or non-object rows in assignments[] with 422
+        if (payload.assignments.some((a) => !a || typeof a !== 'object' || Array.isArray(a))) {
+          sendJson(res, 422, {
+            decision: 'BLOCK_SETTLEMENT',
+            passed: false,
+            noBlock: false,
+            requiresManualReview: true,
+            findings: [
+              {
+                code: 'F05_INVALID_NUMERIC_INPUT',
+                severity: 'BLOCK',
+                message: 'One or more assignment rows are null or malformed objects.',
               },
             ],
           });

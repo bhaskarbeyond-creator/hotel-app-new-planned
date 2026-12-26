@@ -558,6 +558,7 @@ test('[T-GEO-02] OpenMaps: Geofence accepts <=250m with good GPS, blocks >250m, 
   const gate = { lat: 17.7105, lng: 83.3186 };
   const inside = geo.verifyVenueGeofence({
     venueGate: gate,
+    nowMs: 1_000_000,
     reading: { lat: 17.7108, lng: 83.3188, accuracyMeters: 15, timestampMs: 1_000_000, source: 'GPS' },
   });
   assert.equal(inside.allowed, true);
@@ -565,17 +566,19 @@ test('[T-GEO-02] OpenMaps: Geofence accepts <=250m with good GPS, blocks >250m, 
 
   const outside = geo.verifyVenueGeofence({
     venueGate: gate,
+    nowMs: 1_000_000,
     reading: { lat: 17.7219, lng: 83.3372, accuracyMeters: 15, timestampMs: 1_000_000, source: 'GPS' },
   });
   assert.equal(outside.allowed, false);
   assert.equal(outside.requiresQrFallback, false);
 
-  const noGps = geo.verifyVenueGeofence({ venueGate: gate, reading: null });
+  const noGps = geo.verifyVenueGeofence({ venueGate: gate, nowMs: 1_000_000, reading: null });
   assert.equal(noGps.allowed, false);
   assert.equal(noGps.requiresQrFallback, true);
 
   const weakGps = geo.verifyVenueGeofence({
     venueGate: gate,
+    nowMs: 1_000_000,
     reading: { lat: 17.7105, lng: 83.3186, accuracyMeters: 120, timestampMs: 1_000_000, source: 'GPS' },
   });
   assert.equal(weakGps.allowed, false);
@@ -605,7 +608,7 @@ test('[T-GEO-03] OpenMaps: Anti-spoof teleport detector blocks impossible travel
   const tp = geo.detectGpsTeleport(prev, curr);
   assert.equal(tp.spoofed, true);
 
-  const blocked = geo.verifyVenueGeofence({ venueGate: gate, reading: curr, previousReading: prev });
+  const blocked = geo.verifyVenueGeofence({ venueGate: gate, nowMs: 1_060_000, reading: curr, previousReading: prev });
   assert.equal(blocked.allowed, false);
   assert.equal(blocked.requiresQrFallback, true);
 });
@@ -754,6 +757,8 @@ test('[T-EXP-01] Arena E1..E14 Regression: Closes all live-reproduced exploits a
   const gate = { lat: 17.7105, lng: 83.3186 };
   assert.equal(geo.verifyVenueGeofence({ venueGate: gate, radiusMeters: Number.NaN, reading: { lat: 17.7105, lng: 83.3186, accuracyMeters: 10, timestampMs: now, source: 'GPS' } }).allowed, false);
   assert.equal(geo.verifyVenueGeofence({ venueGate: gate, nowMs: now, reading: { lat: 17.7105, lng: 83.3186, accuracyMeters: 10, timestampMs: now - 3_600_000, source: 'GPS' } }).allowed, false);
+  // N3: omitted nowMs MUST fail closed on GPS readings!
+  assert.equal(geo.verifyVenueGeofence({ venueGate: gate, reading: { lat: 17.7105, lng: 83.3186, accuracyMeters: 10, timestampMs: now, source: 'GPS' } }).allowed, false);
 });
 
 test('[T-SOL-01] ChatGPT 6.2 Sol P0 Regression: Blocks unverified report submit (P0-06), invalid booking transitions (P0-03), and recommends cheapest SaaS tier (P0-11)', async () => {
@@ -774,5 +779,52 @@ test('[T-SOL-01] ChatGPT 6.2 Sol P0 Regression: Blocks unverified report submit 
   const rec = pro.recommendBestTierForEvents(40);
   assert.equal(rec.recommendedTier, 'GROWTH_40');
   assert.equal(rec.savingsVsStarterPaise, 6362000);
+});
+
+test('[T-V147-01] V14.7 Arena Closure: Blocks APPROVED mutations (P0-03d/f), flags 4/4 collusion (E15), ensures 0 mojibake & 44px buttons', async () => {
+  const wf = await import('./wireframes');
+  const fg = await import('./fraudGuard');
+  const root = path.resolve(import.meta.dirname, '../..');
+
+  // P0-03d/f: headcount and crew assignment blocked on APPROVED booking
+  const s8 = wf.runShortageE2EUpToStep(8);
+  assert.equal(wf.updateBookingHeadcount(s8, 'EVT-204', 25).ok, false);
+  assert.equal(wf.assignCrewToBooking(s8, 'EVT-204', 2).ok, false);
+
+  // E15: 4/4 bookings to single agency triggers HOLD_REVIEW
+  const coll = fg.checkCollusionSignals({
+    managerId: 'M-SMALL',
+    totalBookingsReviewed: 4,
+    topAgencyBookingsCount: 4,
+    reviewDurationSeconds: 120,
+  });
+  assert.ok(coll.some((f) => f.code === 'F06_COLLUSION_CONCENTRATION' && f.severity === 'HOLD_REVIEW'));
+
+  // Zero mojibake & 100% min-h-11 on <button> tags in WireframesView.tsx (brace-aware scan)
+  const view = fs.readFileSync(path.join(root, 'src/views/WireframesView.tsx'), 'utf8');
+  assert.equal(/\u00C2[\u0080-\u00FF]|\u00E2\u20AC/.test(view), false, 'Mojibake found in WireframesView.tsx');
+  const buttonTags: string[] = [];
+  let idx = 0;
+  while ((idx = view.indexOf('<button', idx)) !== -1) {
+    let j = idx + 7, brace = 0, quote: string | null = null;
+    while (j < view.length) {
+      const ch = view[j];
+      if (quote) {
+        if (ch === '\\') { j += 2; continue; }
+        if (ch === quote) quote = null;
+      } else {
+        if (ch === '"' || ch === "'" || ch === '`') quote = ch;
+        else if (ch === '{') brace++;
+        else if (ch === '}') brace--;
+        else if (ch === '>' && brace === 0) { j++; break; }
+      }
+      j++;
+    }
+    buttonTags.push(view.slice(idx, j));
+    idx = j;
+  }
+  assert.ok(buttonTags.length > 0, 'Expected buttons in WireframesView.tsx');
+  const missingMinH = buttonTags.filter((b) => !b.includes('min-h-11'));
+  assert.equal(missingMinH.length, 0, `${missingMinH.length} buttons missing min-h-11`);
 });
 

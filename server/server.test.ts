@@ -167,5 +167,13 @@ test('[S-04] POST /api/settlements/evaluate blocks fraud (422) and allows clean 
     const emptyJson = (await emptyRes.json()) as { decision: string; findings: Array<{ code: string }> };
     assert.equal(emptyJson.decision, 'BLOCK_SETTLEMENT');
     assert.ok(emptyJson.findings.some((f) => f.code === 'F02_MISSING_ASSIGNMENT_EVIDENCE'));
+
+    // E19: assignments: [null] MUST return 422 (never 500!)
+    const nullRowRes = await fetch(`${base}/api/settlements/evaluate`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ ...cleanPayload, assignments: [null] }),
+    });
+    assert.equal(nullRowRes.status, 422);
   });
 });

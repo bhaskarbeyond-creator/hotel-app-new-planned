@@ -447,8 +447,9 @@ export function checkCollusionSignals(input: CollusionSignalInput): FraudFinding
   }
 
   if (
-    input.totalBookingsReviewed >= MIN_EVENTS_FOR_CONCENTRATION &&
-    input.topAgencyBookingsCount / input.totalBookingsReviewed > COLLUSION_CONCENTRATION_RATIO
+    (input.totalBookingsReviewed >= MIN_EVENTS_FOR_CONCENTRATION &&
+      input.topAgencyBookingsCount / input.totalBookingsReviewed > COLLUSION_CONCENTRATION_RATIO) ||
+    (input.totalBookingsReviewed >= 3 && input.topAgencyBookingsCount === input.totalBookingsReviewed)
   ) {
     const pct = ((input.topAgencyBookingsCount / input.totalBookingsReviewed) * 100).toFixed(1);
     findings.push({

@@ -140,20 +140,22 @@ export function verifyVenueGeofence(params: {
       reason: 'Client-claimed QR_GATE_FALLBACK rejected — server-verified gate token required.',
     };
   }
-  // E11: Reject stale/future GPS replays when nowMs is provided
-  if (params.nowMs !== undefined) {
-    if (!Number.isFinite(params.reading.timestampMs) || !Number.isFinite(params.nowMs)) {
-      return { allowed: false, requiresQrFallback: true, distanceMeters: null, reason: 'Invalid GPS timestamp.' };
-    }
-    const ageMs = params.nowMs - params.reading.timestampMs;
-    if (ageMs < -30_000 || ageMs > maxAgeMs) {
-      return {
-        allowed: false,
-        requiresQrFallback: true,
-        distanceMeters: null,
-        reason: `Stale or future-dated GPS reading (age=${Math.round(ageMs / 1000)}s) — fresh fix or gate QR required.`,
-      };
-    }
+  // E11 / N3: Require fresh server timestamp nowMs (fail-closed if omitted on GPS readings!)
+  if (
+    params.nowMs === undefined ||
+    !Number.isFinite(params.reading.timestampMs) ||
+    !Number.isFinite(params.nowMs)
+  ) {
+    return { allowed: false, requiresQrFallback: true, distanceMeters: null, reason: 'Missing or invalid server timestamp (nowMs) for GPS freshness check.' };
+  }
+  const ageMs = params.nowMs - params.reading.timestampMs;
+  if (ageMs < -30_000 || ageMs > maxAgeMs) {
+    return {
+      allowed: false,
+      requiresQrFallback: true,
+      distanceMeters: null,
+      reason: `Stale or future-dated GPS reading (age=${Math.round(ageMs / 1000)}s) — fresh fix or gate QR required.`,
+    };
   }
   if (!isValidGeoPoint(params.reading)) {
     return {
