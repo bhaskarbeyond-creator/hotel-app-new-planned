@@ -24,16 +24,80 @@ import {
   v14HardenedSaasModel,
 } from '../domain/v13Engine';
 import { formatINR } from '../domain/commercial';
+import {
+  COMMERCIAL_VIABILITY_SCORECARD,
+  COMMISSION_ONLY_PARTNER_CAPS,
+  COMPETITOR_FAILURE_SWOT,
+  DOWNSIDE_SCENARIO_GUARDRAIL,
+  NINETY_DAY_ROADMAP,
+  STAGE0_BUDGET_TRANCHES,
+  STAGE0_MONTHLY_FIXED_COST,
+  STAGE0_TOTAL_BUDGET_CAP_PAISE,
+  evaluateOwnerRedFlags,
+  type OwnerRedFlagMetrics,
+  type RedFlagStatus,
+} from '../domain/ownerPlaybook';
 import { MetricCell, NoticeCallout, SectionHeader, SubNavTabs } from '../components/ui';
 
-type ExecTab = 'overview' | 'integrity' | 'gtm' | 'costs';
+type ExecTab = 'overview' | 'playbook' | 'integrity' | 'gtm' | 'costs';
+type PlaybookPreset = 'default' | 'healthy' | 'redflag';
 
 const EXEC_TABS: Array<{ id: ExecTab; label: string }> = [
   { id: 'overview', label: 'V14.21 Pre-Prod Status' },
+  { id: 'playbook', label: 'Owner Playbook (V14.22)' },
   { id: 'integrity', label: 'Audit & Gate Forensics' },
   { id: 'gtm', label: '4-Phase GTM (Pending)' },
   { id: 'costs', label: '4 Pricing Tracks' },
 ];
+
+const PLAYBOOK_PRESETS: Record<PlaybookPreset, OwnerRedFlagMetrics> = {
+  default: {},
+  healthy: {
+    completedDemos: 25,
+    paidConversions: 6,
+    eligibleAgencies: 3,
+    topAgencySharePct: 45,
+    contactLeakIncidents: 0,
+    qrCheckInAttempts: 40,
+    qrCheckInSuccessWithin60s: 39,
+    postT3hAssignments: 60,
+    postT3hNoShows: 2,
+    dayNumber: 65,
+    trailing30dContributionPaise: 700_000,
+    monthlyFixedCostPaise: 500_000,
+    trancheCommittedPct: 55,
+    runwayDays: 120,
+    unapprovedSpendDetected: false,
+    safetyIncidents: 0,
+    payoutErrors: 0,
+  },
+  redflag: {
+    completedDemos: 22,
+    paidConversions: 1,
+    eligibleAgencies: 1,
+    topAgencySharePct: 100,
+    contactLeakIncidents: 2,
+    qrCheckInAttempts: 35,
+    qrCheckInSuccessWithin60s: 28,
+    postT3hAssignments: 55,
+    postT3hNoShows: 8,
+    dayNumber: 75,
+    trailing30dContributionPaise: 200_000,
+    monthlyFixedCostPaise: 500_000,
+    trancheCommittedPct: 112,
+    runwayDays: 22,
+    unapprovedSpendDetected: true,
+    safetyIncidents: 0,
+    payoutErrors: 1,
+  },
+};
+
+function redFlagToneClasses(status: RedFlagStatus): string {
+  if (status === 'GREEN') return 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]';
+  if (status === 'YELLOW') return 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]';
+  if (status === 'RED') return 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]';
+  return 'bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]';
+}
 
 export function ExecutiveView({
   onJumpTo,
@@ -41,6 +105,13 @@ export function ExecutiveView({
   onJumpTo: (section: 'audit' | 'commercial' | 'architecture' | 'prototype') => void;
 }) {
   const [tab, setTab] = useState<ExecTab>('overview');
+  const [playbookPreset, setPlaybookPreset] = useState<PlaybookPreset>('default');
+  const [forceSafetyAlert, setForceSafetyAlert] = useState(false);
+
+  const activePlaybookMetrics: OwnerRedFlagMetrics = forceSafetyAlert
+    ? { ...PLAYBOOK_PRESETS[playbookPreset], safetyIncidents: 1 }
+    : PLAYBOOK_PRESETS[playbookPreset];
+  const redFlagReport = evaluateOwnerRedFlags(activePlaybookMetrics);
 
   const v1221RealCac = v1221FleetModel({ cacPerSignedRupees: 2400, founderSalaryPaise: 6000000 });
   const monthlyAt35 = v14HardenedSaasModel({ properties: 35, founderEngPaise: 6000000 });
@@ -243,6 +314,322 @@ export function ExecutiveView({
                       <td className="py-3 px-4 text-right">
                         {formatINR(t.at35ProfitPaise)} ({t.at35MarginPct.toFixed(2)}%)
                       </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {tab === 'playbook' && (
+        <div className="space-y-8" data-testid="owner-playbook-panel">
+          {/* (a) Operating State & Stage 0 ₹70,000 Gated Tranches */}
+          <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+            <SectionHeader
+              title="Owner Low-Burn Launch Command Center (V14.22)"
+              description="Simulated planning controls using Stage 0 targets only — zero live market telemetry fabricated. Unmeasured metrics always show INSUFFICIENT DATA."
+            />
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <span
+                className={`px-3 py-1.5 rounded border font-mono text-xs font-semibold whitespace-nowrap ${
+                  redFlagReport.operatingState === 'SCALE_LOCKED'
+                    ? 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
+                    : redFlagReport.operatingState === 'LIMITED_PAID_PILOT'
+                    ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+                    : 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]'
+                }`}
+              >
+                STATE: {redFlagReport.operatingState}
+              </span>
+              <span className="px-3 py-1.5 rounded border font-mono text-xs font-semibold bg-[#FFFBEB] text-[#B45309] border-[#FDE68A] whitespace-nowrap">
+                STAGE 0 CAP: {formatINR(STAGE0_TOTAL_BUDGET_CAP_PAISE, 0)}
+              </span>
+            </div>
+          </div>
+
+          {redFlagReport.criticalOverride && (
+            <NoticeCallout tone="red" title="CRITICAL SAFETY OR PAYOUT OVERRIDE ACTIVE">
+              A safety incident or payout error was flagged. <strong>CRITICAL_SAFETY_OR_PAYOUT_OVERRIDE = true</strong>,{' '}
+              discretionary commitments are frozen, and fixed-cost scaling is locked until resolved and re-verified.
+            </NoticeCallout>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {STAGE0_BUDGET_TRANCHES.map((tr) => (
+              <div
+                key={tr.id}
+                className={`rounded-lg border p-4 space-y-1.5 ${
+                  tr.isContingency ? 'bg-[#FFFBEB]/60 border-[#FDE68A]' : 'bg-white border-[#E2E8F0]'
+                }`}
+              >
+                <div className="text-[11px] font-mono uppercase tracking-wider text-[#64748B]">{tr.window}</div>
+                <div className="text-xl font-semibold font-mono tabular-nums text-[#0F172A]">
+                  {formatINR(tr.amountPaise, 0)}
+                </div>
+                <div className="text-xs font-medium text-[#0F172A]">{tr.label}</div>
+                <p className="text-[11px] text-[#475569] leading-relaxed">{tr.unlockGate}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-2">
+              <h3 className="text-sm font-semibold text-[#0F172A]">Stage 0 Monthly Fixed Cost Target</h3>
+              <div className="text-2xl font-mono font-semibold tabular-nums text-[#0F172A]">
+                {formatINR(STAGE0_MONTHLY_FIXED_COST.totalMonthlyPaise, 0)} / mo
+              </div>
+              <p className="text-xs text-[#475569] leading-relaxed">
+                Cloud {formatINR(STAGE0_MONTHLY_FIXED_COST.cloudPaise, 0)} · Comms{' '}
+                {formatINR(STAGE0_MONTHLY_FIXED_COST.commsPaise, 0)} · Admin{' '}
+                {formatINR(STAGE0_MONTHLY_FIXED_COST.adminPaise, 0)} · Office ₹0 · Fixed Sales ₹0 · Paid Ads ₹0 ·
+                Founder-funded Standby ₹0.
+              </p>
+            </div>
+            <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-2">
+              <h3 className="text-sm font-semibold text-[#0F172A]">Commission-Only Partner Cap (Max {COMMISSION_ONLY_PARTNER_CAPS.maxNetEarnedRevenuePct}% Net)</h3>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 font-mono text-xs tabular-nums">
+                <div className="p-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
+                  <div className="text-[10px] text-[#64748B] font-sans">Single ₹499</div>
+                  <div className="font-semibold text-[#0F172A]">{formatINR(COMMISSION_ONLY_PARTNER_CAPS.singleEventPaise)}</div>
+                </div>
+                <div className="p-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
+                  <div className="text-[10px] text-[#64748B] font-sans">PACK_10</div>
+                  <div className="font-semibold text-[#0F172A]">{formatINR(COMMISSION_ONLY_PARTNER_CAPS.pack10Paise, 0)}</div>
+                </div>
+                <div className="p-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
+                  <div className="text-[10px] text-[#64748B] font-sans">PACK_25</div>
+                  <div className="font-semibold text-[#0F172A]">{formatINR(COMMISSION_ONLY_PARTNER_CAPS.pack25Paise)}</div>
+                </div>
+                <div className="p-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
+                  <div className="text-[10px] text-[#64748B] font-sans">Annual</div>
+                  <div className="font-semibold text-[#0F172A]">{formatINR(COMMISSION_ONLY_PARTNER_CAPS.annualContractPaise, 0)}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* (b) Interactive 6 Red-Flag Kill-Switch Simulator */}
+          <section className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-[#0F172A]">Interactive 6 Red-Flag Kill-Switch Simulator</h2>
+                <p className="text-xs text-[#64748B] mt-0.5">
+                  Defaults honestly to INSUFFICIENT DATA (never GREEN below minimum samples). Toggle scenarios to test every kill-switch live.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    ['default', 'Pre-Launch Default'],
+                    ['healthy', 'Healthy Pilot'],
+                    ['redflag', 'Red-Flag Triggered'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setPlaybookPreset(id)}
+                    className={`min-h-11 px-3.5 py-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
+                      playbookPreset === id
+                        ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                        : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setForceSafetyAlert((v) => !v)}
+                  className={`min-h-11 px-3.5 py-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
+                    forceSafetyAlert
+                      ? 'bg-[#B91C1C] text-white border-[#B91C1C]'
+                      : 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA] hover:bg-[#FEE2E2]'
+                  }`}
+                >
+                  {forceSafetyAlert ? 'Clear Safety Alert' : 'Simulate Safety Alert'}
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+              <div className="p-3 rounded border bg-[#F1F5F9] border-[#CBD5E1] text-[#334155]">
+                INSUFFICIENT DATA: <strong>{redFlagReport.insufficientDataCount}</strong>
+              </div>
+              <div className="p-3 rounded border bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D]">
+                GREEN: <strong>{redFlagReport.greenCount}</strong>
+              </div>
+              <div className="p-3 rounded border bg-[#FFFBEB] border-[#FDE68A] text-[#B45309]">
+                YELLOW: <strong>{redFlagReport.yellowCount}</strong>
+              </div>
+              <div className="p-3 rounded border bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]">
+                RED: <strong>{redFlagReport.redCount}</strong>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {redFlagReport.items.map((item) => (
+                <div key={item.id} className="border border-[#E2E8F0] rounded-lg p-4 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-mono text-[11px] text-[#64748B]">
+                        {item.id} · {item.sampleRequirement}
+                      </div>
+                      <div className="text-sm font-semibold text-[#0F172A]">{item.title}</div>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded border font-mono text-[10px] font-semibold whitespace-nowrap ${redFlagToneClasses(item.status)}`}>
+                      {item.status.replace(/_/g, ' ')}
+                    </span>
+                  </div>
+                  <div className="text-xs font-mono text-[#0F172A]">{item.measuredLabel}</div>
+                  <div className="text-[11px] text-[#475569] leading-relaxed">{item.detail}</div>
+                  <div className="pt-1 border-t border-[#F1F5F9] flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono">
+                    <span className="text-[#64748B]">{item.killSwitchName}</span>
+                    <span
+                      className={
+                        item.id === 'RF-05'
+                          ? redFlagReport.flags.FIXED_COST_SCALE_UNLOCK
+                            ? 'text-[#15803D] font-semibold'
+                            : 'text-[#B91C1C] font-semibold'
+                          : item.killSwitchTriggered
+                          ? 'text-[#B91C1C] font-semibold'
+                          : 'text-[#475569]'
+                      }
+                    >
+                      {item.id === 'RF-05'
+                        ? String(redFlagReport.flags.FIXED_COST_SCALE_UNLOCK)
+                        : String(item.killSwitchTriggered)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* (c) 90-Day Remote-First Roadmap (TARGETS) */}
+          <section className="space-y-3">
+            <SectionHeader
+              title="90-Day Remote-First Roadmap (TARGETS — Not Measured Live Data)"
+              description="Gated plan starting from ₹20,000 Day 1–30 cap instead of committing ₹1.85L upfront."
+            />
+            <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] font-semibold text-[#475569]">
+                    <th className="py-3 px-4">Window</th>
+                    <th className="py-3 px-4 text-right">Contacts</th>
+                    <th className="py-3 px-4 text-right">Remote Demos</th>
+                    <th className="py-3 px-4">Anchor EOIs (Paying)</th>
+                    <th className="py-3 px-4 text-right">Paid ₹499 Events</th>
+                    <th className="py-3 px-4 text-right">Annual</th>
+                    <th className="py-3 px-4">Agencies</th>
+                    <th className="py-3 px-4">KYC Workers</th>
+                    <th className="py-3 px-4 text-right">Ex-GST Cash Target</th>
+                    <th className="py-3 px-4 text-right">Max Cum. Spend</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0] font-mono tabular-nums">
+                  {NINETY_DAY_ROADMAP.map((m) => (
+                    <tr key={m.window} className="hover:bg-[#F8FAFC]">
+                      <td className="py-3 px-4 font-sans whitespace-nowrap">
+                        <div className="font-semibold text-[#0F172A]">{m.window}</div>
+                        <div className="text-[11px] text-[#64748B]">{m.phaseLabel}</div>
+                      </td>
+                      <td className="py-3 px-4 text-right">{m.qualifiedContactsTarget}</td>
+                      <td className="py-3 px-4 text-right">{m.remoteDemosTarget}</td>
+                      <td className="py-3 px-4 whitespace-nowrap">{m.anchorEoisTarget}</td>
+                      <td className="py-3 px-4 text-right">{m.paidEventsTarget}</td>
+                      <td className="py-3 px-4 text-right">{m.annualContractsTarget}</td>
+                      <td className="py-3 px-4 whitespace-nowrap">{m.foundingAgenciesTarget}</td>
+                      <td className="py-3 px-4 whitespace-nowrap">{m.kycWorkersTarget}</td>
+                      <td className="py-3 px-4 text-right text-[#15803D] font-semibold">
+                        {formatINR(m.exGstCashTargetPaise, 0)}
+                      </td>
+                      <td className="py-3 px-4 text-right text-[#B45309] font-semibold">
+                        {formatINR(m.maxCumulativeSpendPaise, 0)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          {/* (d) Downside Scenario Guardrail & (f) Commercial Viability Scorecard */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-5">
+              <NoticeCallout tone="amber" title={DOWNSIDE_SCENARIO_GUARDRAIL.label}>
+                <div className="space-y-2 text-xs">
+                  <p>
+                    {DOWNSIDE_SCENARIO_GUARDRAIL.paidEvents} paid events ×{' '}
+                    {formatINR(DOWNSIDE_SCENARIO_GUARDRAIL.feePerEventPaise, 0)} + 0 annual ={' '}
+                    <strong>{formatINR(DOWNSIDE_SCENARIO_GUARDRAIL.grossRevenueExGstPaise, 0)}</strong> ex-GST revenue vs{' '}
+                    <strong>{formatINR(DOWNSIDE_SCENARIO_GUARDRAIL.cumulativeSpendPaise, 0)}</strong> Day 1–90 max spend.
+                  </p>
+                  <p className="font-mono font-semibold text-[#B91C1C]">
+                    Maximum Unrecovered Shortfall: {formatINR(DOWNSIDE_SCENARIO_GUARDRAIL.shortfallPaise, 0)} (contingency ₹15,000 remains protected).
+                  </p>
+                </div>
+              </NoticeCallout>
+            </div>
+
+            <div className="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-2 pb-2 border-b border-[#F1F5F9]">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#0F172A]">3-Auditor Commercial Viability Scorecard</h3>
+                  <p className="text-xs text-[#64748B] mt-0.5">{COMMERCIAL_VIABILITY_SCORECARD.note}</p>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="font-mono text-lg font-bold text-[#B45309]">
+                    {COMMERCIAL_VIABILITY_SCORECARD.composite.toFixed(2)} / 10
+                  </div>
+                  <div className="font-mono text-[10px] text-[#64748B]">
+                    vs {COMMERCIAL_VIABILITY_SCORECARD.engineeringComparisonScore.toFixed(2)}/10 engineering
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {COMMERCIAL_VIABILITY_SCORECARD.disciplines.map((d) => (
+                  <div key={d.name} className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#0F172A]">{d.name}</span>
+                      <span className="font-mono text-xs font-bold text-[#B45309]">{d.score.toFixed(1)}</span>
+                    </div>
+                    <p className="text-[11px] text-[#475569] leading-relaxed">{d.rationale}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* (e) Competitor Failure-Mode SWOT */}
+          <section className="space-y-3">
+            <SectionHeader
+              title="Competitor Failure-Mode SWOT (Banquet Dispatch &amp; Reconciliation)"
+              description="Why manual workflows, job boards, consumer apps, and global marketplaces fail on Indian banquet surges."
+            />
+            <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] font-semibold text-[#475569]">
+                    <th className="py-3 px-4">Competitor</th>
+                    <th className="py-3 px-4">Failure Mode in Banquets</th>
+                    <th className="py-3 px-4">AtithiOps Wedge</th>
+                    <th className="py-3 px-4">Vulnerability to Watch</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {COMPETITOR_FAILURE_SWOT.map((row) => (
+                    <tr key={row.competitor} className="hover:bg-[#F8FAFC] align-top">
+                      <td className="py-3 px-4 min-w-[170px]">
+                        <div className="font-semibold text-[#0F172A]">{row.competitor}</div>
+                        <div className="text-[11px] text-[#64748B] mt-0.5">{row.primaryModel}</div>
+                      </td>
+                      <td className="py-3 px-4 text-[#475569] min-w-[220px] leading-relaxed">{row.failureModeInBanquets}</td>
+                      <td className="py-3 px-4 text-[#0F172A] min-w-[210px] leading-relaxed">{row.atithiOpsWedge}</td>
+                      <td className="py-3 px-4 text-[#B45309] min-w-[200px] leading-relaxed">{row.keyVulnerabilityToWatch}</td>
                     </tr>
                   ))}
                 </tbody>

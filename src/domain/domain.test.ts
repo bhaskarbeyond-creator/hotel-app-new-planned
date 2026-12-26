@@ -3206,6 +3206,140 @@ test('[T-V14212-01] V14.21.2 Closure: AFTER INSERT wallet trigger, 77500 floor, 
   );
 });
 
+test('[T-V1422-01] V14.22 Owner Playbook: ₹70k tranches, ₹5k/mo fixed cost, honest INSUFFICIENT_DATA, RF-01..RF-06 red kill-switches, critical override, SWOT & ExecutiveView hygiene', async () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const pb = await import('./ownerPlaybook');
+
+  // 1. Stage 0 tranches sum to exactly ₹70,000 (7_000_000 paise)
+  const trancheSum = pb.STAGE0_BUDGET_TRANCHES.reduce((sum, t) => sum + t.amountPaise, 0);
+  assert.equal(trancheSum, 7_000_000, 'Stage 0 tranches must sum to exactly ₹70,000');
+  assert.equal(pb.STAGE0_TOTAL_BUDGET_CAP_PAISE, 7_000_000);
+  assert.equal(pb.STAGE0_BUDGET_TRANCHES[0].amountPaise, 2_000_000);
+  assert.equal(pb.STAGE0_BUDGET_TRANCHES[1].amountPaise, 2_000_000);
+  assert.equal(pb.STAGE0_BUDGET_TRANCHES[2].amountPaise, 1_500_000);
+  assert.equal(pb.STAGE0_BUDGET_TRANCHES[3].amountPaise, 1_500_000);
+
+  // 2. Stage 0 monthly fixed cost = ₹5,000 (500_000 paise); Office/Fixed Sales/Ads/Standby = 0
+  assert.equal(pb.STAGE0_MONTHLY_FIXED_COST.totalMonthlyPaise, 500_000);
+  assert.equal(pb.STAGE0_MONTHLY_FIXED_COST.officePaise, 0);
+  assert.equal(pb.STAGE0_MONTHLY_FIXED_COST.fixedSalesPaise, 0);
+  assert.equal(pb.STAGE0_MONTHLY_FIXED_COST.paidAdsPaise, 0);
+  assert.equal(pb.STAGE0_MONTHLY_FIXED_COST.founderFundedStandbyPaise, 0);
+  assert.equal(pb.COMMISSION_ONLY_PARTNER_CAPS.maxNetEarnedRevenuePct, 10);
+  assert.equal(pb.COMMISSION_ONLY_PARTNER_CAPS.singleEventPaise, 4_990);
+  assert.equal(pb.COMMISSION_ONLY_PARTNER_CAPS.pack10Paise, 44_900);
+  assert.equal(pb.COMMISSION_ONLY_PARTNER_CAPS.pack25Paise, 104_750);
+  assert.equal(pb.COMMISSION_ONLY_PARTNER_CAPS.annualContractPaise, 599_900);
+
+  // 3. Honest INSUFFICIENT_DATA semantics (empty & below-minimum sample sizes NEVER return GREEN)
+  const emptyReport = pb.evaluateOwnerRedFlags({});
+  assert.equal(emptyReport.operatingState, 'SHADOW');
+  assert.equal(emptyReport.insufficientDataCount, 6);
+  assert.equal(emptyReport.greenCount, 0);
+  assert.equal(emptyReport.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  const undersampledReport = pb.evaluateOwnerRedFlags({
+    completedDemos: 19,
+    paidConversions: 19, // 100%, but sample < 20!
+    qrCheckInAttempts: 29,
+    qrCheckInSuccessWithin60s: 29, // 100%, but sample < 30!
+    postT3hAssignments: 49,
+    postT3hNoShows: 0, // 0%, but sample < 50!
+  });
+  const getItem = (rep: typeof undersampledReport, id: string) => rep.items.find((i) => i.id === id)!;
+  assert.equal(getItem(undersampledReport, 'RF-01').status, 'INSUFFICIENT_DATA');
+  assert.equal(getItem(undersampledReport, 'RF-03').status, 'INSUFFICIENT_DATA');
+  assert.equal(getItem(undersampledReport, 'RF-04').status, 'INSUFFICIENT_DATA');
+  assert.equal(undersampledReport.greenCount, 0);
+
+  // 4. Every RF-01..RF-06 flips to RED and triggers its exact kill-switch
+  const redReport = pb.evaluateOwnerRedFlags({
+    completedDemos: 20,
+    paidConversions: 1, // 5% < 10%
+    eligibleAgencies: 1, // < 2
+    topAgencySharePct: 100,
+    contactLeakIncidents: 2,
+    qrCheckInAttempts: 30,
+    qrCheckInSuccessWithin60s: 25, // 83.3% < 90%
+    postT3hAssignments: 50,
+    postT3hNoShows: 6, // 12% > 10%
+    dayNumber: 61,
+    trailing30dContributionPaise: 300_000, // 60% < 70% after Day 60
+    monthlyFixedCostPaise: 500_000,
+    trancheCommittedPct: 105, // > 100%
+    runwayDays: 20, // < 30d
+    unapprovedSpendDetected: true,
+    safetyIncidents: 0,
+    payoutErrors: 0,
+  });
+  assert.equal(redReport.operatingState, 'SCALE_LOCKED');
+  assert.equal(redReport.redCount, 6);
+  assert.equal(redReport.flags.UNFUNDED_LIVE_TRIALS_DISABLED, true);
+  assert.equal(redReport.flags.UNVERIFIED_AGENCY_DISPATCH_DISABLED, true);
+  assert.equal(redReport.flags.VENUE_ONLINE_ONLY_CHECKIN_DISABLED, true);
+  assert.equal(redReport.flags.AFFECTED_ROLE_OR_AGENCY_NEW_BOOKINGS_DISABLED, true);
+  assert.equal(redReport.flags.FIXED_COST_SCALE_UNLOCK, false);
+  assert.equal(redReport.flags.NEW_DISCRETIONARY_COMMITMENTS_DISABLED, true);
+
+  // Healthy pilot enables LIMITED_PAID_PILOT and FIXED_COST_SCALE_UNLOCK
+  const healthyReport = pb.evaluateOwnerRedFlags({
+    completedDemos: 25,
+    paidConversions: 6,
+    eligibleAgencies: 3,
+    topAgencySharePct: 45,
+    contactLeakIncidents: 0,
+    qrCheckInAttempts: 40,
+    qrCheckInSuccessWithin60s: 39,
+    postT3hAssignments: 60,
+    postT3hNoShows: 2,
+    dayNumber: 65,
+    trailing30dContributionPaise: 600_000,
+    monthlyFixedCostPaise: 500_000,
+    trancheCommittedPct: 50,
+    runwayDays: 100,
+    unapprovedSpendDetected: false,
+  });
+  assert.equal(healthyReport.operatingState, 'LIMITED_PAID_PILOT');
+  assert.equal(healthyReport.greenCount, 6);
+  assert.equal(healthyReport.flags.FIXED_COST_SCALE_UNLOCK, true);
+
+  // 5. safetyIncidents > 0 or payoutErrors > 0 sets criticalOverride: true
+  const safetyOverride = pb.evaluateOwnerRedFlags({ safetyIncidents: 1 });
+  assert.equal(safetyOverride.criticalOverride, true);
+  assert.equal(safetyOverride.flags.CRITICAL_SAFETY_OR_PAYOUT_OVERRIDE, true);
+  assert.equal(safetyOverride.operatingState, 'SCALE_LOCKED');
+
+  const payoutOverride = pb.evaluateOwnerRedFlags({ payoutErrors: 2 });
+  assert.equal(payoutOverride.criticalOverride, true);
+  assert.equal(payoutOverride.flags.CRITICAL_SAFETY_OR_PAYOUT_OVERRIDE, true);
+  assert.equal(payoutOverride.operatingState, 'SCALE_LOCKED');
+
+  // 6. Downside guardrail, roadmap targets & competitor failure SWOT
+  assert.equal(pb.DOWNSIDE_SCENARIO_GUARDRAIL.grossRevenueExGstPaise, 2_994_000);
+  assert.equal(pb.DOWNSIDE_SCENARIO_GUARDRAIL.cumulativeSpendPaise, 5_500_000);
+  assert.equal(pb.DOWNSIDE_SCENARIO_GUARDRAIL.shortfallPaise, 2_506_000);
+  assert.equal(pb.NINETY_DAY_ROADMAP.length, 3);
+  assert.equal(pb.COMPETITOR_FAILURE_SWOT.length, 6);
+  assert.equal(pb.COMMERCIAL_VIABILITY_SCORECARD.composite, 6.67);
+
+  // 7. ExecutiveView.tsx hygiene (0 mojibake + min-h-11 on all new Owner Playbook buttons)
+  const execText = fs.readFileSync(path.join(root, 'src/views/ExecutiveView.tsx'), 'utf8');
+  for (const bad of ['Ã', 'â‚¹', 'Â', 'ðŸ', '\uFFFD']) {
+    assert.equal(execText.includes(bad), false, `ExecutiveView.tsx contains mojibake token '${bad}'`);
+  }
+  const pbStart = execText.indexOf('data-testid="owner-playbook-panel"');
+  assert.ok(pbStart >= 0, 'ExecutiveView.tsx missing Owner Playbook panel');
+  const pbEnd = execText.indexOf("{tab === 'integrity' && (", pbStart);
+  assert.ok(pbEnd > pbStart, 'Could not locate end of Owner Playbook panel');
+  const pbSlice = execText.slice(pbStart, pbEnd);
+  const pbBtns = pbSlice.match(/<button[\s\S]*?<\/button>/g) ?? [];
+  assert.ok(pbBtns.length >= 2, 'Expected interactive buttons in Owner Playbook panel');
+  for (const btn of pbBtns) {
+    assert.ok(btn.includes('min-h-11'), `Owner Playbook button missing min-h-11 touch target: ${btn.slice(0, 120)}`);
+  }
+});
+
+
 
 
 

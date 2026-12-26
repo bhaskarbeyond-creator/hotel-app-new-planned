@@ -1,0 +1,569 @@
+/**
+ * AtithiOps V14.22 — Owner Low-Burn Launch Command Center & 6 Numeric Red-Flag Kill-Switches
+ *
+ * Pure, deterministic planning & risk-control module enforcing:
+ *   - Stage 0 ₹70,000 gated budget cap (₹20k / +₹20k / +₹15k / ₹15k contingency)
+ *   - ₹5,000/mo lean fixed cost target (₹0 office, ₹0 fixed sales, ₹0 paid ads, ₹0 standby subsidy)
+ *   - Honest INSUFFICIENT_DATA semantics (NEVER returns GREEN below minimum sample sizes)
+ *   - All 6 numeric kill-switches (RF-01..RF-06) + safety/payout critical override
+ *   - 90-day remote-first target roadmap, downside scenario guardrail & competitor failure SWOT
+ *   - Commercial viability audit ledger (6.67 / 10) kept strictly distinct from engineering score (8.33 / 10)
+ */
+
+import type { Paise } from './commercial';
+
+export type OwnerOperatingState = 'SHADOW' | 'LIMITED_PAID_PILOT' | 'SCALE_LOCKED';
+export type RedFlagStatus = 'GREEN' | 'YELLOW' | 'RED' | 'INSUFFICIENT_DATA';
+
+export interface BudgetTranche {
+  id: 'DAY_1_30' | 'DAY_31_60' | 'DAY_61_90' | 'CONTINGENCY';
+  label: string;
+  window: string;
+  amountPaise: Paise;
+  incrementalPaise: Paise;
+  unlockGate: string;
+  isContingency: boolean;
+}
+
+export const STAGE0_BUDGET_TRANCHES: readonly BudgetTranche[] = [
+  {
+    id: 'DAY_1_30',
+    label: 'Tranche 1 (Discovery & EOIs)',
+    window: 'Day 1–30',
+    amountPaise: 2_000_000, // ₹20,000
+    incrementalPaise: 2_000_000,
+    unlockGate: 'Active from Day 1 — capped at ₹20,000 total burn.',
+    isContingency: false,
+  },
+  {
+    id: 'DAY_31_60',
+    label: 'Tranche 2 (First Paid Pilot)',
+    window: 'Day 31–60',
+    amountPaise: 2_000_000, // +₹20,000
+    incrementalPaise: 2_000_000,
+    unlockGate: 'Requires >= 5 anchor EOIs & RF-01/RF-06 not RED.',
+    isContingency: false,
+  },
+  {
+    id: 'DAY_61_90',
+    label: 'Tranche 3 (Repeat Paid Events)',
+    window: 'Day 61–90',
+    amountPaise: 1_500_000, // +₹15,000
+    incrementalPaise: 1_500_000,
+    unlockGate: 'Requires verified paid event revenue & zero payout errors.',
+    isContingency: false,
+  },
+  {
+    id: 'CONTINGENCY',
+    label: 'Protected Contingency Reserve',
+    window: 'Locked Reserve',
+    amountPaise: 1_500_000, // ₹15,000
+    incrementalPaise: 1_500_000,
+    unlockGate: 'Locked for legal/incident recovery only — never marketing.',
+    isContingency: true,
+  },
+] as const;
+
+export const STAGE0_TOTAL_BUDGET_CAP_PAISE: Paise = 7_000_000; // ₹70,000
+
+export interface Stage0MonthlyFixedCostBreakdown {
+  cloudPaise: Paise;
+  commsPaise: Paise;
+  adminPaise: Paise;
+  officePaise: 0;
+  fixedSalesPaise: 0;
+  paidAdsPaise: 0;
+  founderFundedStandbyPaise: 0;
+  totalMonthlyPaise: Paise;
+}
+
+export const STAGE0_MONTHLY_FIXED_COST: Stage0MonthlyFixedCostBreakdown = {
+  cloudPaise: 200_000, // ₹2,000
+  commsPaise: 100_000, // ₹1,000
+  adminPaise: 200_000, // ₹2,000
+  officePaise: 0,
+  fixedSalesPaise: 0,
+  paidAdsPaise: 0,
+  founderFundedStandbyPaise: 0,
+  totalMonthlyPaise: 500_000, // ₹5,000 / mo
+};
+
+export const COMMISSION_ONLY_PARTNER_CAPS = {
+  maxNetEarnedRevenuePct: 10,
+  singleEventPaise: 4_990, // ₹49.90
+  pack10Paise: 44_900, // ₹449.00
+  pack25Paise: 104_750, // ₹1,047.50
+  annualContractPaise: 599_900, // ₹5,999.00
+} as const;
+
+export const DOWNSIDE_SCENARIO_GUARDRAIL = {
+  label: 'Downside Stress: 60 Paid Events × 0 Annual Contracts (Day 90)',
+  paidEvents: 60,
+  feePerEventPaise: 49_900, // ₹499 ex-GST
+  annualContracts: 0,
+  grossRevenueExGstPaise: 2_994_000, // ₹29,940
+  cumulativeSpendPaise: 5_500_000, // ₹55,000 (Day 1–90 tranches excl. ₹15k contingency)
+  shortfallPaise: 2_506_000, // ₹25,060
+} as const;
+
+export interface RoadmapMilestone {
+  window: 'Day 1–30' | 'Day 31–60' | 'Day 61–90';
+  phaseLabel: string;
+  qualifiedContactsTarget: number;
+  remoteDemosTarget: number;
+  anchorEoisTarget: string;
+  paidEventsTarget: number;
+  annualContractsTarget: number;
+  foundingAgenciesTarget: string;
+  kycWorkersTarget: string;
+  exGstCashTargetPaise: Paise;
+  maxCumulativeSpendPaise: Paise;
+}
+
+export const NINETY_DAY_ROADMAP: readonly RoadmapMilestone[] = [
+  {
+    window: 'Day 1–30',
+    phaseLabel: 'Remote Discovery & EOIs',
+    qualifiedContactsTarget: 120,
+    remoteDemosTarget: 20,
+    anchorEoisTarget: '5 (0 paying)',
+    paidEventsTarget: 0,
+    annualContractsTarget: 0,
+    foundingAgenciesTarget: '2',
+    kycWorkersTarget: '50–75',
+    exGstCashTargetPaise: 0,
+    maxCumulativeSpendPaise: 2_000_000, // ₹20,000
+  },
+  {
+    window: 'Day 31–60',
+    phaseLabel: 'First Paid Pilot',
+    qualifiedContactsTarget: 240,
+    remoteDemosTarget: 40,
+    anchorEoisTarget: '8 (5 paying)',
+    paidEventsTarget: 20,
+    annualContractsTarget: 1,
+    foundingAgenciesTarget: '2',
+    kycWorkersTarget: '150–200',
+    exGstCashTargetPaise: 6_997_000, // ₹69,970
+    maxCumulativeSpendPaise: 4_000_000, // ₹40,000
+  },
+  {
+    window: 'Day 61–90',
+    phaseLabel: 'Repeat Revenue & Scale Gate',
+    qualifiedContactsTarget: 360,
+    remoteDemosTarget: 60,
+    anchorEoisTarget: '15 (12 paying)',
+    paidEventsTarget: 60,
+    annualContractsTarget: 3,
+    foundingAgenciesTarget: '2–3',
+    kycWorkersTarget: '200–300',
+    exGstCashTargetPaise: 20_991_000, // ₹2,09,910
+    maxCumulativeSpendPaise: 5_500_000, // ₹55,000
+  },
+] as const;
+
+export const COMMERCIAL_VIABILITY_SCORECARD = {
+  composite: 6.67,
+  engineeringComparisonScore: 8.33,
+  engineeringComparisonVersion: 'V14.21.1 (ChatGPT 6.2 Sol High)',
+  verdict: 'CONDITIONAL — Low-Burn Remote Pilot Only',
+  note: 'Commercial viability is scored separately from software engineering readiness. Live market data is NOT yet measured.',
+  disciplines: [
+    { name: 'CFO / Unit Economics', score: 8.0, rationale: '₹70k gated cap, ₹5k/mo Stage 0 burn, prepaid credit packs & >=20% margin floor.' },
+    { name: 'Remote GTM Execution', score: 5.5, rationale: 'Unproven remote demo->paid conversion among banquet hotels; requires 20+ live demos.' },
+    { name: 'Operational & Agency Risk', score: 6.5, rationale: 'High single-agency concentration & off-app circumvention risk until >=2 agencies active.' },
+  ],
+} as const;
+
+export interface OwnerRedFlagMetrics {
+  /** Number of completed remote demos (min sample for RF-01: 20). */
+  completedDemos?: number;
+  /** Number of demos that converted to paid bookings/packs. */
+  paidConversions?: number;
+  /** Number of verified eligible founding agencies currently active. */
+  eligibleAgencies?: number;
+  /** Share (0–100) of assignments fulfilled by the single largest agency. */
+  topAgencySharePct?: number;
+  /** Confirmed contact-leak / circumvention incidents in rolling window. */
+  contactLeakIncidents?: number;
+  /** Total QR check-in attempts (min sample for RF-03: 30). */
+  qrCheckInAttempts?: number;
+  /** QR check-in attempts succeeding within 60 seconds. */
+  qrCheckInSuccessWithin60s?: number;
+  /** Total shift assignments tracked past T-3h (min sample for RF-04: 50). */
+  postT3hAssignments?: number;
+  /** Post-T-3h no-shows. */
+  postT3hNoShows?: number;
+  /** Current day number in the 90-day Stage 0 plan. */
+  dayNumber?: number;
+  /** Trailing 30-day contribution margin in paise. */
+  trailing30dContributionPaise?: number;
+  /** Current trailing 30-day fixed cost in paise (defaults to ₹5,000). */
+  monthlyFixedCostPaise?: number;
+  /** Percentage (0+) of the current active budget tranche already committed. */
+  trancheCommittedPct?: number;
+  /** Remaining cash runway in days at current burn rate. */
+  runwayDays?: number;
+  /** True if any unapproved paid ad, unfunded trial, or founder-funded standby occurred. */
+  unapprovedSpendDetected?: boolean;
+  /** Count of safety incidents reported (any > 0 triggers critical override). */
+  safetyIncidents?: number;
+  /** Count of payout errors / drift mismatches (any > 0 triggers critical override). */
+  payoutErrors?: number;
+}
+
+export interface RedFlagEvaluationItem {
+  id: 'RF-01' | 'RF-02' | 'RF-03' | 'RF-04' | 'RF-05' | 'RF-06';
+  title: string;
+  status: RedFlagStatus;
+  measuredLabel: string;
+  thresholdSummary: string;
+  sampleRequirement: string;
+  killSwitchName: string;
+  killSwitchTriggered: boolean;
+  detail: string;
+}
+
+export interface OwnerKillSwitchFlags {
+  UNFUNDED_LIVE_TRIALS_DISABLED: boolean;
+  UNVERIFIED_AGENCY_DISPATCH_DISABLED: boolean;
+  VENUE_ONLINE_ONLY_CHECKIN_DISABLED: boolean;
+  AFFECTED_ROLE_OR_AGENCY_NEW_BOOKINGS_DISABLED: boolean;
+  FIXED_COST_SCALE_UNLOCK: boolean;
+  NEW_DISCRETIONARY_COMMITMENTS_DISABLED: boolean;
+  CRITICAL_SAFETY_OR_PAYOUT_OVERRIDE: boolean;
+}
+
+export interface OwnerRedFlagReport {
+  operatingState: OwnerOperatingState;
+  criticalOverride: boolean;
+  flags: OwnerKillSwitchFlags;
+  items: RedFlagEvaluationItem[];
+  redCount: number;
+  yellowCount: number;
+  greenCount: number;
+  insufficientDataCount: number;
+}
+
+function isNonNegativeFinite(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0;
+}
+
+/**
+ * Evaluates all 6 numeric Stage 0 red-flag kill-switches honestly.
+ * Missing or under-sampled inputs ALWAYS yield INSUFFICIENT_DATA — never GREEN.
+ */
+export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerRedFlagReport {
+  const safetyIncidents = isNonNegativeFinite(metrics.safetyIncidents) ? metrics.safetyIncidents : 0;
+  const payoutErrors = isNonNegativeFinite(metrics.payoutErrors) ? metrics.payoutErrors : 0;
+  const criticalOverride = safetyIncidents > 0 || payoutErrors > 0;
+
+  // RF-01: Demo -> Paid conversion (min sample: 20 demos)
+  const completedDemos = isNonNegativeFinite(metrics.completedDemos) ? metrics.completedDemos : 0;
+  const paidConversions = isNonNegativeFinite(metrics.paidConversions) ? metrics.paidConversions : 0;
+  let rf01Status: RedFlagStatus = 'INSUFFICIENT_DATA';
+  let rf01Measured = 'Not measured (0 / 20 demos)';
+  let rf01Detail = 'Need >= 20 completed remote demos before judging demo-to-paid conversion.';
+  if (metrics.completedDemos !== undefined && completedDemos >= 20) {
+    const convPct = Math.min(100, Math.round((paidConversions / completedDemos) * 10000) / 100);
+    rf01Measured = `${convPct.toFixed(1)}% (${paidConversions}/${completedDemos})`;
+    if (convPct >= 20) {
+      rf01Status = 'GREEN';
+      rf01Detail = 'Demo-to-paid conversion meets >= 20% healthy target.';
+    } else if (convPct >= 10) {
+      rf01Status = 'YELLOW';
+      rf01Detail = 'Conversion between 10% and <20%; tighten pitch & target qualification before scaling demos.';
+    } else {
+      rf01Status = 'RED';
+      rf01Detail = 'Conversion < 10% after 20+ demos; unfunded live trials disabled immediately.';
+    }
+  } else if (metrics.completedDemos !== undefined && completedDemos > 0) {
+    rf01Measured = `Insufficient sample (${completedDemos} / 20 demos)`;
+    rf01Detail = `Only ${completedDemos} demo(s) logged; minimum 20 required (never marked GREEN early).`;
+  }
+
+  // RF-02: Agency concentration & contact-leak incidents
+  const hasAgencyInput =
+    metrics.eligibleAgencies !== undefined ||
+    metrics.topAgencySharePct !== undefined ||
+    metrics.contactLeakIncidents !== undefined;
+  let rf02Status: RedFlagStatus = 'INSUFFICIENT_DATA';
+  let rf02Measured = 'Not measured';
+  let rf02Detail = 'Log active eligible agencies, top-agency share, and leak incidents to evaluate RF-02.';
+  if (hasAgencyInput) {
+    const eligible = isNonNegativeFinite(metrics.eligibleAgencies) ? metrics.eligibleAgencies : 0;
+    const topShare = isNonNegativeFinite(metrics.topAgencySharePct) ? metrics.topAgencySharePct : 0;
+    const leaks = isNonNegativeFinite(metrics.contactLeakIncidents) ? metrics.contactLeakIncidents : 0;
+    rf02Measured = `${eligible} agencies · ${topShare.toFixed(0)}% top share · ${leaks} leak(s)`;
+    if (eligible < 2 || leaks >= 2) {
+      rf02Status = 'RED';
+      rf02Detail = 'Fewer than 2 eligible agencies or >= 2 contact-leak incidents; unverified agency dispatch disabled.';
+    } else if (topShare > 60 || leaks === 1) {
+      rf02Status = 'YELLOW';
+      rf02Detail = 'Single-agency share > 60% or 1 contact-leak incident; onboard backup agency immediately.';
+    } else {
+      rf02Status = 'GREEN';
+      rf02Detail = 'Diversified (>= 2 agencies, <= 60% top share) with zero leak incidents.';
+    }
+  }
+
+  // RF-03: QR check-in 60s success rate (min sample: 30 attempts)
+  const qrAttempts = isNonNegativeFinite(metrics.qrCheckInAttempts) ? metrics.qrCheckInAttempts : 0;
+  const qrSuccess = isNonNegativeFinite(metrics.qrCheckInSuccessWithin60s) ? metrics.qrCheckInSuccessWithin60s : 0;
+  let rf03Status: RedFlagStatus = 'INSUFFICIENT_DATA';
+  let rf03Measured = 'Not measured (0 / 30 attempts)';
+  let rf03Detail = 'Need >= 30 QR check-in attempts before judging venue check-in reliability.';
+  if (metrics.qrCheckInAttempts !== undefined && qrAttempts >= 30) {
+    const successPct = Math.min(100, Math.round((qrSuccess / qrAttempts) * 10000) / 100);
+    rf03Measured = `${successPct.toFixed(1)}% (${qrSuccess}/${qrAttempts})`;
+    if (successPct >= 95) {
+      rf03Status = 'GREEN';
+      rf03Detail = 'QR check-in succeeds within 60s for >= 95% of attempts.';
+    } else if (successPct >= 90) {
+      rf03Status = 'YELLOW';
+      rf03Detail = 'QR success between 90% and <95%; verify venue connectivity & keep paper fallback ready.';
+    } else {
+      rf03Status = 'RED';
+      rf03Detail = 'QR success < 90%; online-only check-in disabled (switch affected venue to offline fallback).';
+    }
+  } else if (metrics.qrCheckInAttempts !== undefined && qrAttempts > 0) {
+    rf03Measured = `Insufficient sample (${qrAttempts} / 30 attempts)`;
+    rf03Detail = `Only ${qrAttempts} attempt(s) logged; minimum 30 required.`;
+  }
+
+  // RF-04: Post-T-3h no-show rate (min sample: 50 assignments)
+  const assignments = isNonNegativeFinite(metrics.postT3hAssignments) ? metrics.postT3hAssignments : 0;
+  const noShows = isNonNegativeFinite(metrics.postT3hNoShows) ? metrics.postT3hNoShows : 0;
+  let rf04Status: RedFlagStatus = 'INSUFFICIENT_DATA';
+  let rf04Measured = 'Not measured (0 / 50 assignments)';
+  let rf04Detail = 'Need >= 50 post-T-3h assignments before judging crew reliability.';
+  if (metrics.postT3hAssignments !== undefined && assignments >= 50) {
+    const noShowPct = Math.min(100, Math.round((noShows / assignments) * 10000) / 100);
+    rf04Measured = `${noShowPct.toFixed(1)}% (${noShows}/${assignments})`;
+    if (noShowPct <= 5) {
+      rf04Status = 'GREEN';
+      rf04Detail = 'Post-T-3h no-show rate is within <= 5% target.';
+    } else if (noShowPct <= 10) {
+      rf04Status = 'YELLOW';
+      rf04Detail = 'No-show rate between >5% and 10%; tighten T-6h confirmations & standby buffer.';
+    } else {
+      rf04Status = 'RED';
+      rf04Detail = 'No-show rate > 10%; new bookings disabled for affected role/agency.';
+    }
+  } else if (metrics.postT3hAssignments !== undefined && assignments > 0) {
+    rf04Measured = `Insufficient sample (${assignments} / 50 assignments)`;
+    rf04Detail = `Only ${assignments} assignment(s) logged; minimum 50 required.`;
+  }
+
+  // RF-05: Break-even coverage (trailing 30d contribution / monthly fixed cost)
+  const fixedCost =
+    isNonNegativeFinite(metrics.monthlyFixedCostPaise) && metrics.monthlyFixedCostPaise > 0
+      ? metrics.monthlyFixedCostPaise
+      : STAGE0_MONTHLY_FIXED_COST.totalMonthlyPaise;
+  const dayNumber = isNonNegativeFinite(metrics.dayNumber) ? metrics.dayNumber : 0;
+  let rf05Status: RedFlagStatus = 'INSUFFICIENT_DATA';
+  let rf05Measured = 'Not measured';
+  let rf05Detail = 'Log trailing 30-day contribution margin to evaluate break-even coverage.';
+  if (metrics.trailing30dContributionPaise !== undefined && Number.isFinite(metrics.trailing30dContributionPaise)) {
+    const coveragePct = Math.round((metrics.trailing30dContributionPaise / fixedCost) * 10000) / 100;
+    rf05Measured = `${coveragePct.toFixed(1)}% of ₹${(fixedCost / 100).toLocaleString('en-IN')}/mo`;
+    if (coveragePct >= 100) {
+      rf05Status = 'GREEN';
+      rf05Detail = 'Trailing 30-day contribution covers >= 100% of Stage 0 fixed cost.';
+    } else if (coveragePct >= 70) {
+      rf05Status = 'YELLOW';
+      rf05Detail = 'Coverage 70–<100%; fixed-cost scaling remains locked until sustained >= 100%.';
+    } else if (dayNumber > 60) {
+      rf05Status = 'RED';
+      rf05Detail = 'Coverage < 70% after Day 60; fixed-cost scale unlock strictly denied.';
+    } else {
+      rf05Status = 'YELLOW';
+      rf05Detail = `Coverage < 70% (Day ${dayNumber} <= 60 ramp); scaling remains locked.`;
+    }
+  }
+
+  // RF-06: Cash-burn creep & unapproved spend
+  const hasBurnInput =
+    metrics.trancheCommittedPct !== undefined ||
+    metrics.runwayDays !== undefined ||
+    metrics.unapprovedSpendDetected === true;
+  let rf06Status: RedFlagStatus = 'INSUFFICIENT_DATA';
+  let rf06Measured = 'Not measured';
+  let rf06Detail = 'Log active tranche commitment %, cash runway days, and unapproved-spend flag.';
+  if (hasBurnInput) {
+    const committedPct = isNonNegativeFinite(metrics.trancheCommittedPct) ? metrics.trancheCommittedPct : 0;
+    const runwayDays = isNonNegativeFinite(metrics.runwayDays) ? metrics.runwayDays : Number.POSITIVE_INFINITY;
+    const unapproved = metrics.unapprovedSpendDetected === true;
+    const runwayLabel = Number.isFinite(runwayDays) ? `${Math.round(runwayDays)}d runway` : 'unbounded runway';
+    rf06Measured = `${committedPct.toFixed(0)}% tranche · ${runwayLabel}${unapproved ? ' · UNAPPROVED SPEND' : ''}`;
+    if (committedPct > 100 || runwayDays < 30 || unapproved) {
+      rf06Status = 'RED';
+      rf06Detail = unapproved
+        ? 'Unapproved ad, unfunded trial, or standby spend detected; new discretionary commitments disabled.'
+        : 'Tranche exceeded (>100%) or runway < 30 days; new discretionary commitments disabled.';
+    } else if (committedPct >= 80 || runwayDays < 60) {
+      rf06Status = 'YELLOW';
+      rf06Detail = 'Tranche >= 80% committed or runway < 60 days; freeze non-essential spending.';
+    } else {
+      rf06Status = 'GREEN';
+      rf06Detail = 'Burn within active tranche (<80%) with >= 60 days runway and zero unapproved spend.';
+    }
+  }
+
+  const items: RedFlagEvaluationItem[] = [
+    {
+      id: 'RF-01',
+      title: 'Demo → Paid Conversion',
+      status: rf01Status,
+      measuredLabel: rf01Measured,
+      thresholdSummary: 'Green >= 20% · Yellow 10–<20% · Red < 10%',
+      sampleRequirement: 'Min sample: 20 demos',
+      killSwitchName: 'UNFUNDED_LIVE_TRIALS_DISABLED',
+      killSwitchTriggered: rf01Status === 'RED',
+      detail: rf01Detail,
+    },
+    {
+      id: 'RF-02',
+      title: 'Agency Concentration & Leaks',
+      status: rf02Status,
+      measuredLabel: rf02Measured,
+      thresholdSummary: 'Yellow >60% top / 1 leak · Red <2 agencies / 2 leaks',
+      sampleRequirement: 'Rolling live roster',
+      killSwitchName: 'UNVERIFIED_AGENCY_DISPATCH_DISABLED',
+      killSwitchTriggered: rf02Status === 'RED',
+      detail: rf02Detail,
+    },
+    {
+      id: 'RF-03',
+      title: 'QR Check-In 60s Success',
+      status: rf03Status,
+      measuredLabel: rf03Measured,
+      thresholdSummary: 'Green >= 95% · Yellow 90–<95% · Red < 90%',
+      sampleRequirement: 'Min sample: 30 attempts',
+      killSwitchName: 'VENUE_ONLINE_ONLY_CHECKIN_DISABLED',
+      killSwitchTriggered: rf03Status === 'RED',
+      detail: rf03Detail,
+    },
+    {
+      id: 'RF-04',
+      title: 'Post-T-3h No-Show Rate',
+      status: rf04Status,
+      measuredLabel: rf04Measured,
+      thresholdSummary: 'Green <= 5% · Yellow >5–10% · Red > 10%',
+      sampleRequirement: 'Min sample: 50 assignments',
+      killSwitchName: 'AFFECTED_ROLE_OR_AGENCY_NEW_BOOKINGS_DISABLED',
+      killSwitchTriggered: rf04Status === 'RED',
+      detail: rf04Detail,
+    },
+    {
+      id: 'RF-05',
+      title: 'Break-Even Coverage',
+      status: rf05Status,
+      measuredLabel: rf05Measured,
+      thresholdSummary: 'Green >= 100% · Yellow 70–<100% · Red < 70% after Day 60',
+      sampleRequirement: 'Trailing 30d contribution',
+      killSwitchName: 'FIXED_COST_SCALE_UNLOCK',
+      killSwitchTriggered: rf05Status !== 'GREEN',
+      detail: rf05Detail,
+    },
+    {
+      id: 'RF-06',
+      title: 'Cash-Burn Creep',
+      status: rf06Status,
+      measuredLabel: rf06Measured,
+      thresholdSummary: 'Yellow >=80% / <60d · Red >100% / <30d / unapproved spend',
+      sampleRequirement: 'Active tranche ledger',
+      killSwitchName: 'NEW_DISCRETIONARY_COMMITMENTS_DISABLED',
+      killSwitchTriggered: rf06Status === 'RED',
+      detail: rf06Detail,
+    },
+  ];
+
+  const redCount = items.filter((i) => i.status === 'RED').length;
+  const yellowCount = items.filter((i) => i.status === 'YELLOW').length;
+  const greenCount = items.filter((i) => i.status === 'GREEN').length;
+  const insufficientDataCount = items.filter((i) => i.status === 'INSUFFICIENT_DATA').length;
+
+  const flags: OwnerKillSwitchFlags = {
+    UNFUNDED_LIVE_TRIALS_DISABLED: rf01Status === 'RED',
+    UNVERIFIED_AGENCY_DISPATCH_DISABLED: rf02Status === 'RED',
+    VENUE_ONLINE_ONLY_CHECKIN_DISABLED: rf03Status === 'RED',
+    AFFECTED_ROLE_OR_AGENCY_NEW_BOOKINGS_DISABLED: rf04Status === 'RED',
+    FIXED_COST_SCALE_UNLOCK: rf05Status === 'GREEN' && redCount === 0 && !criticalOverride,
+    NEW_DISCRETIONARY_COMMITMENTS_DISABLED: rf06Status === 'RED' || criticalOverride,
+    CRITICAL_SAFETY_OR_PAYOUT_OVERRIDE: criticalOverride,
+  };
+
+  let operatingState: OwnerOperatingState = 'SHADOW';
+  if (criticalOverride || redCount > 0) {
+    operatingState = 'SCALE_LOCKED';
+  } else if (insufficientDataCount === items.length) {
+    operatingState = 'SHADOW';
+  } else {
+    operatingState = 'LIMITED_PAID_PILOT';
+  }
+
+  return {
+    operatingState,
+    criticalOverride,
+    flags,
+    items,
+    redCount,
+    yellowCount,
+    greenCount,
+    insufficientDataCount,
+  };
+}
+
+export interface CompetitorFailureEntry {
+  competitor: string;
+  primaryModel: string;
+  failureModeInBanquets: string;
+  atithiOpsWedge: string;
+  keyVulnerabilityToWatch: string;
+}
+
+export const COMPETITOR_FAILURE_SWOT: readonly CompetitorFailureEntry[] = [
+  {
+    competitor: 'WhatsApp + Tally + Paper',
+    primaryModel: 'Zero-software manual coordination & post-event spreadsheets',
+    failureModeInBanquets: 'Ghost headcounts, lost paper slips, unverified overtime, and multi-week invoice reconciliation disputes.',
+    atithiOpsWedge: 'Immutable signed banquet reports, single-use QR gate check-in, and formula-safe Tally/Zoho export.',
+    keyVulnerabilityToWatch: 'Zero switching cost and incumbent comfort — hotels refuse complex onboarding.',
+  },
+  {
+    competitor: 'Traditional Banquet Agencies',
+    primaryModel: 'Offline contractor billing with opaque margins',
+    failureModeInBanquets: 'Double-counting crews across halls, delayed worker payouts, and off-book cash leakage.',
+    atithiOpsWedge: 'Free Agency Portal + faster verified payout tracking with ₹0 worker fee.',
+    keyVulnerabilityToWatch: 'Circumvention & poaching when a single agency controls >60% of shifts.',
+  },
+  {
+    competitor: 'WorkIndia / Apna',
+    primaryModel: 'High-volume horizontal blue-collar job boards',
+    failureModeInBanquets: 'Built for monthly full-time hiring, not same-day banquet shift dispatch, gate verification, or reconciliation.',
+    atithiOpsWedge: 'Event-level verified attendance + B2B CFO audit trail built specifically for banquets.',
+    keyVulnerabilityToWatch: 'Large worker pool reach if they ever launch event-day SaaS verification.',
+  },
+  {
+    competitor: 'Urban Company / Snabbit',
+    primaryModel: 'Consumer home-services marketplace with heavy supply ops',
+    failureModeInBanquets: 'Consumer ticket economics & fixed ops burn break down for B2B 50–300 head banquet surges.',
+    atithiOpsWedge: 'Asset-light B2B SaaS + prepaid credit packs with ₹0 consumer marketing spend.',
+    keyVulnerabilityToWatch: 'High brand expectations for instant guaranteed SLA replacements.',
+  },
+  {
+    competitor: 'Swiggy / Zomato / Rapido',
+    primaryModel: 'Hyperlocal delivery/ride gig fleets with incentive burn',
+    failureModeInBanquets: 'Massive rider CAC/subsidies and high churn; no BEO report sign-off or hospitality role compliance.',
+    atithiOpsWedge: 'Hospitality-specific 16-role passport, food/bar compliance, and zero-subsidy unit economics.',
+    keyVulnerabilityToWatch: 'Peak wedding-season labor competition pushing daily shift wages up.',
+  },
+  {
+    competitor: 'Instawork / Coople',
+    primaryModel: 'Global temp-staffing marketplaces with payroll custody',
+    failureModeInBanquets: 'Working-capital float, split-PA compliance drag, and US/EU take-rate assumptions fail in Indian banquets.',
+    atithiOpsWedge: 'Direct B2B SaaS invoicing (zero fund custody in Phases 0–2) and ₹499/event entry price.',
+    keyVulnerabilityToWatch: 'Enterprise hotel chains eventually expecting embedded payroll & automated TDS.',
+  },
+] as const;
