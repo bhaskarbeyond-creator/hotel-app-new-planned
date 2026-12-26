@@ -41,6 +41,8 @@ DROP TABLE IF EXISTS atithi_v14.properties;
 DROP TABLE IF EXISTS atithi_v14.tenants;
 DROP FUNCTION IF EXISTS atithi_v14.reserve_sponsor_budget_atomic();
 DROP FUNCTION IF EXISTS atithi_v14.deny_sponsor_budget_mutation();
+DROP FUNCTION IF EXISTS atithi_v14.deny_payout_outbox_truncate();
+DROP FUNCTION IF EXISTS atithi_v14.deny_webhook_event_truncate();
 DROP FUNCTION IF EXISTS atithi_v14.deny_webhook_event_delete();
 DROP FUNCTION IF EXISTS atithi_v14.deny_shift_message_mutation();
 DROP FUNCTION IF EXISTS atithi_v14.deny_qr_redemption_mutation();

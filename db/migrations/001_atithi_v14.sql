@@ -1,5 +1,5 @@
 -- =============================================================================
--- AtithiOps V14.2 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema
+-- AtithiOps V14.21 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema (18/18 Forced RLS)
 -- Run as migration owner; runtime API MUST connect as app_runtime (NOSUPERUSER, NOBYPASSRLS).
 --
 -- [D-02] MANDATORY RUNTIME ROLE CONTRACT (run once per cluster / database):
@@ -560,10 +560,17 @@ CREATE TRIGGER trg_webhook_event_transition
   BEFORE UPDATE ON atithi_v14.webhook_events
   FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_webhook_event_transition();
 
+-- [V14.21.1 P3] Dedicated TRUNCATE guard with accurate error message (not RECOVERY_REVERSAL)
+CREATE OR REPLACE FUNCTION atithi_v14.deny_webhook_event_truncate() RETURNS trigger
+LANGUAGE plpgsql SET search_path = atithi_v14, pg_temp AS $$
+BEGIN
+  RAISE EXCEPTION 'webhook_events is append-only (do not truncate webhook audit records).';
+END; $$;
+
 DROP TRIGGER IF EXISTS trg_webhook_events_no_truncate ON atithi_v14.webhook_events;
 CREATE TRIGGER trg_webhook_events_no_truncate
   BEFORE TRUNCATE ON atithi_v14.webhook_events
-  FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_mutation();
+  FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_webhook_event_truncate();
 
 -- [V14.21 S-10] Block row-level deletion of webhook_events audit records
 CREATE OR REPLACE FUNCTION atithi_v14.deny_webhook_event_delete() RETURNS trigger
@@ -684,10 +691,17 @@ CREATE TRIGGER trg_payout_outbox_no_delete_terminal
   BEFORE DELETE ON atithi_v14.payout_outbox
   FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_payout_outbox_delete();
 
+-- [V14.21.1 P3] Dedicated TRUNCATE guard with accurate error message (not RECOVERY_REVERSAL)
+CREATE OR REPLACE FUNCTION atithi_v14.deny_payout_outbox_truncate() RETURNS trigger
+LANGUAGE plpgsql SET search_path = atithi_v14, pg_temp AS $$
+BEGIN
+  RAISE EXCEPTION 'payout_outbox is audit-protected (do not truncate payout outbox records).';
+END; $$;
+
 DROP TRIGGER IF EXISTS trg_payout_outbox_no_truncate ON atithi_v14.payout_outbox;
 CREATE TRIGGER trg_payout_outbox_no_truncate
   BEFORE TRUNCATE ON atithi_v14.payout_outbox
-  FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_mutation();
+  FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_payout_outbox_truncate();
 
 -- [V14.15 / V14.16 N-1] Persistent single-use QR token redemption registry (global jti uniqueness + full Unicode whitespace CHECK + tenant RLS)
 CREATE TABLE IF NOT EXISTS atithi_v14.qr_token_redemptions (

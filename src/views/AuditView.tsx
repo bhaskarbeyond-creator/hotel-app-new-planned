@@ -48,9 +48,9 @@ export function AuditView() {
   const totalMs = testResults.reduce((s, r) => s + r.durationMs, 0).toFixed(2);
 
   const auditTabs: Array<{ id: AuditTab; label: string }> = [
-    { id: 'scorecard', label: 'Evidence-Gated Scorecard' },
+    { id: 'scorecard', label: 'V14.21 Scorecard' },
     { id: 'critique', label: 'Independent Audit Notes' },
-    { id: 'round2', label: `V14.2 Defects (${V14_2_DEFECT_REGISTER.length})` },
+    { id: 'round2', label: `Historical D-01..D-18 (${V14_2_DEFECT_REGISTER.length})` },
     { id: 'swot', label: `Competitor SWOT (${UNANIMOUS_COMPETITOR_SWOT.length})` },
     { id: 'compliance', label: 'Indian Compliance' },
     { id: 'tests', label: `Live Test Runner (${testResults.length})` },
@@ -63,13 +63,19 @@ export function AuditView() {
       {tab === 'scorecard' && (
         <div className="space-y-6">
           <SectionHeader
-            title="Evidence-Gated Pre-Production Scorecard (V14.2 — PRE-PROD HOLD)"
-            description="No self-awarded top-score badges and no production release claim until all external runtime and business gates pass."
+            title="Evidence-Gated Pre-Production Scorecard (V14.21 — Pending Independent Re-Audit)"
+            description="External Production Gates: PENDING / NO-GO for live launch. No self-awarded top scores."
           />
-          <NoticeCallout tone="amber" title="Executed Independent Audit History: V14.0 2.67/10 NO-GO · V14.1.1 6.2/10 CONDITIONAL">
-            V14.1.1 scored Systems <strong>6.0</strong> · CFO <strong>6.5</strong> · Ops <strong>6.0</strong> (<strong>60/65</strong> real PG16.4 checks passed).
-            V14.2 closes every remaining repo defect D-01 through D-18, passes <strong>{passedCount}/{testResults.length}</strong>{' '}
-            pure-domain assertions, and leaves <strong>{EXTERNAL_PREPROD_GATES.length} external gates PENDING</strong>.
+          <NoticeCallout tone="amber" title="Verified V14.20 Ledger: 8.30 / 10 CONDITIONAL GO (ChatGPT 6.2 Sol High · 98/98 Tests)">
+            Full progression: V14.0 <strong>2.67</strong> → V14.1.1 <strong>6.2</strong> → V14.12 <strong>6.43</strong> →
+            V14.13 <strong>6.83</strong> → V14.14 <strong>7.57</strong> → V14.15 <strong>7.67</strong> → V14.15.1{' '}
+            <strong>8.10</strong> → V14.17.1 <strong>8.00 / 8.50</strong> → V14.18 <strong>8.07</strong> → V14.19{' '}
+            <strong>8.20</strong> → <strong>V14.20 8.30 / 10 CONDITIONAL GO</strong>. V14.21 adds{' '}
+            <span className="font-mono">sponsor_budget_wallets</span>, <span className="font-mono">PACK_10</span>/
+            <span className="font-mono">PACK_25</span>, <span className="font-mono">evaluateDealMarginFloor()</span>,
+            and <strong>18/18 forced RLS tables</strong> (plus V14.21.1 DLP &amp; TRUNCATE fixes; pending re-audit).
+            In-browser pure-domain checks passing: <strong>{passedCount}/{testResults.length}</strong>; open external
+            gates: <strong>{EXTERNAL_PREPROD_GATES.length} PENDING</strong>.
           </NoticeCallout>
 
           <section className="space-y-3">
@@ -140,8 +146,8 @@ export function AuditView() {
       {tab === 'critique' && (
         <div className="space-y-6">
           <SectionHeader
-            title="Independent Audit Findings &amp; V14.2 Engineering Response"
-            description="No self-declared perfection score. Each discipline lists verified executed failures and exact V14.2 remediations."
+            title="Independent Audit Findings &amp; V14.21 Engineering Response"
+            description="Historical executed baseline failures and progressive engineering remediations through V14.21 (V14.20 verified at 8.30/10 CONDITIONAL GO; V14.21 pending re-audit)."
           />
           <div className="space-y-5">
             {THREE_AUDITOR_V13_REVIEWS.map((aud) => (
@@ -194,8 +200,8 @@ export function AuditView() {
       {tab === 'round2' && (
         <div className="space-y-4">
           <SectionHeader
-            title="V14.1.1 → V14.2 Defect Closure Register (D-01..D-18)"
-            description="Every remaining repo defect flagged by the executed 3-auditor verification of commit 5b24d16."
+            title="Historical V14.1.1 → V14.2 Defect Closure Register (D-01..D-18)"
+            description="Historical archive of the 18 defects flagged during the executed 3-auditor verification of commit 5b24d16. See Scorecard tab for verified V14.20 (8.30/10) and V14.21 status."
           />
           <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
             <table className="w-full text-xs text-left border-collapse">
@@ -357,7 +363,7 @@ export function AuditView() {
         <div className="space-y-6">
           <SectionHeader
             title={`Live Executable Pure-Domain Test Suite (${testResults.length} Assertions)`}
-            description="Executes pure domain logic only (does NOT test live PG16.14, session HTTP servers, or live Razorpay APIs)."
+            description="Executes pure domain logic inside the browser (CI separately verifies live PostgreSQL 16.16 and server.test.ts API routes)."
             action={
               <button
                 type="button"

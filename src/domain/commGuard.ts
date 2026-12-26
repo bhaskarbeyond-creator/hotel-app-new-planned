@@ -1,10 +1,10 @@
 /**
- * AtithiOps V14.20 — Strict In-App Communication & Contact-Leak DLP Guard
+ * AtithiOps V14.21.1 — Strict In-App Communication & Contact-Leak DLP Guard
  *
  * Pure, deterministic, fail-closed DLP scrubber and masked-relay window policy:
- *   - Rejects NUL bytes (\u0000), strips invisible/directional/combining-invisible chars
- *     (U+00AD, U+034F, U+061C, U+115F, U+180E, U+200B–U+200F, U+202A–U+202E,
- *     U+2060–U+2069, U+3164, U+FE0F, U+FEFF), normalizes NFKC, and maps Indic digits.
+ *   - Rejects NUL bytes (\u0000), strips all Unicode format, control, and variation-selector
+ *     chars (/\p{Cf}|\p{Cc}|\p{Variation_Selector}/gu, plus U+034F, U+115F, U+1160, U+3164),
+ *     normalizes NFKC, and maps Indic digits.
  *   - Rejects empty/invisible-only messages and enforces a strict 2,000 Unicode
  *     code-point ceiling on BOTH input and final sanitizedText (matching PG char_length).
  *   - Redacts 10-digit Indian mobile numbers (+91/0091/91/0, spaced/dotted/dashed/Indic),
@@ -36,9 +36,9 @@ export interface MessageScanResult {
   leakCodes: LeakCode[];
 }
 
-// Directional, filler & invisible formatting controls (C-01 / C-08 / V14.20 R-02)
+// Format, control, variation-selector & Hangul/CGJ fillers (C-01 / C-08 / V14.20 R-02 / V14.21.1 P1)
 const INVISIBLE_CONTROL_CLASS =
-  /[\u00AD\u034F\u061C\u115F\u1160\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\u3164\uFE0F\uFEFF]/g;
+  /\p{Cf}|\p{Cc}|\p{Variation_Selector}|[\u034F\u115F\u1160\u3164]/gu;
 const UNICODE_DASH_CLASS = /[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g;
 const INDIC_DIGIT_RANGE_SOURCE =
   '0-9\\u0660-\\u0669\\u06F0-\\u06F9\\u0966-\\u096F\\u09E6-\\u09EF\\u0A66-\\u0A6F\\u0AE6-\\u0AEF\\u0B66-\\u0B6F\\u0BE6-\\u0BEF\\u0C66-\\u0C6F\\u0CE6-\\u0CEF\\u0D66-\\u0D6F';

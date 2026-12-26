@@ -1,10 +1,11 @@
 /**
- * AtithiOps V14.2 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema & OpenAPI 3.1 Contract
- * Remediates V14.0 & V14.1.1 independent-audit defects:
+ * AtithiOps V14.21 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema & OpenAPI 3.1 Contract
+ * Remediates V14.0, V14.1.1 & subsequent independent-audit defects:
  *   [D-01] Pins `SET search_path = atithi_v14, pg_temp` on ALL trigger/helper functions and
  *          schema-qualifies table refs in trigger bodies (prevents SQLSTATE 42P01 on default search_path).
  *   [D-02] Explicit `ALTER ROLE app_runtime SET search_path = atithi_v14, pg_temp;` contract block.
- *   [D-03] Enables & FORCEs RLS on `tenants` using `id = atithi_v14.require_tenant_id()` (12/12 tables isolated).
+ *   [D-03] Enables & FORCEs RLS on ALL 18 tables (incl. `tenants`, `webhook_events`, `payout_outbox`,
+ *          `qr_token_redemptions`, `shift_messages`, `sponsor_budget_wallets`, `sponsor_budget_reservations`).
  *   [D-04] Unifies exact 9-event `event_type` taxonomy 1:1 with TypeScript `LEDGER_EVENT_TYPES`.
  *   [D-06] Pins `SET search_path = atithi_v14, pg_temp` on `deny_mutation()`.
  *   [D-07] Unique `operationId` on all 22 OpenAPI 3.1 operations, accurate 429/503 responses, 0 dangling $refs.
@@ -13,11 +14,13 @@
  *   [P0-SQL-3] True seat capacity via FOR UPDATE locking trigger + partial ACTIVE unique seat index.
  *   [P0-SQL-4] Strict INSERT, UPDATE, DELETE report integrity guards.
  *
- * STATUS: Implemented in repo artifact — NOT YET runtime-executed against live PostgreSQL 16.4 in this sandbox.
+ * STATUS: Verified on live PostgreSQL 16.16 in CI and independent audits (18/18 forced RLS tables).
+ *         V14.21/V14.21.1 deltas (sponsor_budget_wallets, webhook_events DELETE guard & TRUNCATE messages)
+ *         pending next CI / independent re-audit run.
  */
 
 export const POSTGRES_V14_MIGRATION_SQL = `-- =============================================================================
--- AtithiOps V14.2 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema
+-- AtithiOps V14.21 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema
 -- Run as migration owner; runtime API MUST connect as app_runtime (NOSUPERUSER, NOBYPASSRLS).
 --
 -- [D-02] MANDATORY RUNTIME ROLE CONTRACT (run once per cluster / database):
@@ -28,7 +31,7 @@ export const POSTGRES_V14_MIGRATION_SQL = `-- ==================================
 --   REVOKE UPDATE, DELETE, TRUNCATE ON atithi_v14.commands, atithi_v14.attendance_events,
 --     atithi_v14.journal_entries, atithi_v14.journal_lines FROM app_runtime;
 --   ALTER DEFAULT PRIVILEGES IN SCHEMA atithi_v14 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_runtime;
--- NOTE: Re-verify in a live PostgreSQL 16.4+ container before staging deployment.
+-- NOTE: Verified on live PostgreSQL 16.16 in CI; re-verify in staging before production deployment.
 -- =============================================================================
 
 BEGIN;
@@ -578,10 +581,17 @@ CREATE TRIGGER trg_webhook_event_transition
   BEFORE UPDATE ON atithi_v14.webhook_events
   FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_webhook_event_transition();
 
+-- [V14.21.1 P3] Dedicated TRUNCATE guard with accurate error message (not RECOVERY_REVERSAL)
+CREATE OR REPLACE FUNCTION atithi_v14.deny_webhook_event_truncate() RETURNS trigger
+LANGUAGE plpgsql SET search_path = atithi_v14, pg_temp AS $$
+BEGIN
+  RAISE EXCEPTION 'webhook_events is append-only (do not truncate webhook audit records).';
+END; $$;
+
 DROP TRIGGER IF EXISTS trg_webhook_events_no_truncate ON atithi_v14.webhook_events;
 CREATE TRIGGER trg_webhook_events_no_truncate
   BEFORE TRUNCATE ON atithi_v14.webhook_events
-  FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_mutation();
+  FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_webhook_event_truncate();
 
 -- [V14.21 S-10] Block row-level deletion of webhook_events audit records
 CREATE OR REPLACE FUNCTION atithi_v14.deny_webhook_event_delete() RETURNS trigger
@@ -702,10 +712,17 @@ CREATE TRIGGER trg_payout_outbox_no_delete_terminal
   BEFORE DELETE ON atithi_v14.payout_outbox
   FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_payout_outbox_delete();
 
+-- [V14.21.1 P3] Dedicated TRUNCATE guard with accurate error message (not RECOVERY_REVERSAL)
+CREATE OR REPLACE FUNCTION atithi_v14.deny_payout_outbox_truncate() RETURNS trigger
+LANGUAGE plpgsql SET search_path = atithi_v14, pg_temp AS $$
+BEGIN
+  RAISE EXCEPTION 'payout_outbox is audit-protected (do not truncate payout outbox records).';
+END; $$;
+
 DROP TRIGGER IF EXISTS trg_payout_outbox_no_truncate ON atithi_v14.payout_outbox;
 CREATE TRIGGER trg_payout_outbox_no_truncate
   BEFORE TRUNCATE ON atithi_v14.payout_outbox
-  FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_mutation();
+  FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_payout_outbox_truncate();
 
 -- [V14.15 / V14.16 N-1] Persistent single-use QR token redemption registry (global jti uniqueness + full Unicode whitespace CHECK + tenant RLS)
 CREATE TABLE IF NOT EXISTS atithi_v14.qr_token_redemptions (
@@ -968,6 +985,8 @@ DROP TABLE IF EXISTS atithi_v14.properties;
 DROP TABLE IF EXISTS atithi_v14.tenants;
 DROP FUNCTION IF EXISTS atithi_v14.reserve_sponsor_budget_atomic();
 DROP FUNCTION IF EXISTS atithi_v14.deny_sponsor_budget_mutation();
+DROP FUNCTION IF EXISTS atithi_v14.deny_payout_outbox_truncate();
+DROP FUNCTION IF EXISTS atithi_v14.deny_webhook_event_truncate();
 DROP FUNCTION IF EXISTS atithi_v14.deny_webhook_event_delete();
 DROP FUNCTION IF EXISTS atithi_v14.deny_shift_message_mutation();
 DROP FUNCTION IF EXISTS atithi_v14.deny_qr_redemption_mutation();

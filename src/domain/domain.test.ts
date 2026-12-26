@@ -2952,6 +2952,116 @@ test('[T-V1421-01] V14.21 Closure: PACK_10/PACK_25, FAMILY_HOST blocked, evaluat
   }
 });
 
+test('[T-V14211-01] V14.21.1: commGuard Unicode property DLP stripping (U+FE00/U+180B/U+0600/U+0001), sqlSchema verified header, accurate TRUNCATE triggers & UI tab sync', async () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const comm = await import('./commGuard');
+  const sql = await import('../data/sqlSchema');
+
+  // 1. P1: Strip & redact U+FE00, U+180B, U+0600, and U+0001 inserted inside a mobile number
+  for (const [label, ch] of [
+    ['U+FE00', '\uFE00'],
+    ['U+180B', '\u180B'],
+    ['U+0600', '\u0600'],
+    ['U+0001', '\u0001'],
+  ] as const) {
+    const payload = `Call 98765${ch}43210 asap`;
+    const res = comm.scanAndRedactMessage(payload);
+    assert.equal(res.ok, true, `${label} message should be redacted, not rejected`);
+    assert.equal(res.leakBlocked, true, `${label} phone bypass was NOT blocked`);
+    assert.ok(res.leakCodes.includes('PHONE_NUMBER_LEAK'), `${label} missing PHONE_NUMBER_LEAK`);
+    assert.equal(res.sanitizedText.includes('98765'), false, `${label} leaked phone prefix`);
+    assert.equal(res.sanitizedText.includes('43210'), false, `${label} leaked phone suffix`);
+    assert.ok(res.sanitizedText.includes('[REDACTED_PHONE]'), `${label} missing [REDACTED_PHONE] placeholder`);
+  }
+
+  // 2. P3: sqlSchema.ts removes stale "NOT YET runtime-executed" claim
+  const sqlSchemaSrc = fs.readFileSync(path.join(root, 'src/data/sqlSchema.ts'), 'utf8');
+  assert.equal(
+    sqlSchemaSrc.includes('NOT YET runtime-executed'),
+    false,
+    'sqlSchema.ts must not contain stale "NOT YET runtime-executed" claim'
+  );
+
+  // 3. P3: Dedicated TRUNCATE triggers with accurate messages (not RECOVERY_REVERSAL / deny_mutation)
+  const migSql = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  const rollbackSql = fs.readFileSync(path.join(root, 'db/rollback.sql'), 'utf8');
+  for (const [label, text] of [
+    ['001_atithi_v14.sql', migSql],
+    ['sqlSchema.ts', sql.POSTGRES_MIGRATION_SQL],
+  ] as const) {
+    assert.ok(
+      text.includes('CREATE OR REPLACE FUNCTION atithi_v14.deny_webhook_event_truncate()'),
+      `${label} missing deny_webhook_event_truncate()`
+    );
+    assert.ok(
+      text.includes('webhook_events is append-only (do not truncate webhook audit records).'),
+      `${label} missing accurate webhook_events TRUNCATE error message`
+    );
+    assert.ok(
+      text.includes('FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_webhook_event_truncate();'),
+      `${label} trg_webhook_events_no_truncate must call deny_webhook_event_truncate()`
+    );
+    assert.ok(
+      text.includes('CREATE OR REPLACE FUNCTION atithi_v14.deny_payout_outbox_truncate()'),
+      `${label} missing deny_payout_outbox_truncate()`
+    );
+    assert.ok(
+      text.includes('payout_outbox is audit-protected (do not truncate payout outbox records).'),
+      `${label} missing accurate payout_outbox TRUNCATE error message`
+    );
+    assert.ok(
+      text.includes('FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_payout_outbox_truncate();'),
+      `${label} trg_payout_outbox_no_truncate must call deny_payout_outbox_truncate()`
+    );
+  }
+  for (const [label, rb] of [
+    ['rollback.sql', rollbackSql],
+    ['POSTGRES_ROLLBACK_SQL', sql.POSTGRES_ROLLBACK_SQL],
+  ] as const) {
+    assert.ok(
+      rb.includes('DROP FUNCTION IF EXISTS atithi_v14.deny_webhook_event_truncate();'),
+      `${label} missing deny_webhook_event_truncate drop`
+    );
+    assert.ok(
+      rb.includes('DROP FUNCTION IF EXISTS atithi_v14.deny_payout_outbox_truncate();'),
+      `${label} missing deny_payout_outbox_truncate drop`
+    );
+  }
+
+  // 4. UI tab sync & zero mojibake across updated views
+  const appText = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+  const execText = fs.readFileSync(path.join(root, 'src/views/ExecutiveView.tsx'), 'utf8');
+  const auditText = fs.readFileSync(path.join(root, 'src/views/AuditView.tsx'), 'utf8');
+  const archText = fs.readFileSync(path.join(root, 'src/views/ArchitectureView.tsx'), 'utf8');
+  assert.ok(appText.includes('AtithiOps V14.21 · Pre-Production Engineering Baseline (Synthetic Data Only — Not Yet Live)'));
+  assert.ok(execText.includes('8.30 / 10 CONDITIONAL GO'));
+  assert.ok(execText.includes('PENDING / NO-GO for live launch'));
+  assert.ok(auditText.includes('8.30 / 10 CONDITIONAL GO'));
+  assert.ok(archText.includes('PostgreSQL 16 (18/18 Forced RLS)'));
+  for (const route of [
+    '/api/health',
+    '/api/webhooks/razorpay',
+    '/api/settlements/evaluate',
+    '/api/qr/mint',
+    '/api/qr/verify',
+    '/api/overrides/sign',
+    '/api/chat/sanitize',
+  ]) {
+    assert.ok(archText.includes(route), `ArchitectureView.tsx missing API route ${route}`);
+  }
+  for (const [label, src] of [
+    ['App.tsx', appText],
+    ['ExecutiveView.tsx', execText],
+    ['AuditView.tsx', auditText],
+    ['ArchitectureView.tsx', archText],
+  ] as const) {
+    for (const bad of ['Ã', 'â‚¹', 'Â', 'ðŸ', '\uFFFD']) {
+      assert.equal(src.includes(bad), false, `${label} contains mojibake token '${bad}'`);
+    }
+  }
+});
+
+
 
 
 

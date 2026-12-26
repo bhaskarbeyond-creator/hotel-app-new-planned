@@ -13,8 +13,8 @@ import { NoticeCallout, SectionHeader, SubNavTabs } from '../components/ui';
 type ArchTab = 'stack' | 'database' | 'api' | 'security';
 
 const ARCH_TABS: Array<{ id: ArchTab; label: string }> = [
-  { id: 'stack', label: 'V14.2 Architecture & FMEA' },
-  { id: 'database', label: 'PostgreSQL 16 (V14.2)' },
+  { id: 'stack', label: 'V14.21 Architecture & FMEA' },
+  { id: 'database', label: 'PostgreSQL 16 (18/18 Forced RLS)' },
   { id: 'api', label: 'OpenAPI 3.1 (22 Ops)' },
   { id: 'security', label: 'Fail-Closed RBAC' },
 ];
@@ -68,12 +68,12 @@ export function ArchitectureView() {
       {tab === 'stack' && (
         <div className="space-y-8">
           <SectionHeader
-            title="V14.0 Pooled Multi-Tenant Modular Monolith (Mumbai asia-south1)"
-            description="Fixes V12.2.1's single-tenant limits and all V13.0 Round-2 gaps: pooled RLS via app.tenant_id, DB-enforced separation of duties, immutable versioned banquet reports, and formula-safe Tally/Zoho export."
+            title="V14.21 Pooled Multi-Tenant Modular Monolith (Mumbai asia-south1)"
+            description="Pooled PostgreSQL 16 with 18/18 forced RLS tables, fail-closed domain guards, atomic sponsor budget wallets, immutable double-entry ledger, and hardened Express API routes."
           />
 
           <div className="bg-white border border-[#E2E8F0] rounded-lg p-6 overflow-x-auto">
-            <svg viewBox="0 0 880 250" className="w-full min-w-[680px] h-auto" role="img" aria-label="AtithiOps V14.0 architecture diagram">
+            <svg viewBox="0 0 880 250" className="w-full min-w-[680px] h-auto" role="img" aria-label="AtithiOps V14.21 architecture diagram">
               <rect x="16" y="20" width="180" height="205" rx="8" fill="#F8FAFC" stroke="#CBD5E1" />
               <text x="106" y="44" textAnchor="middle" fontSize="12" fontWeight="600" fill="#0F172A">Zero-Install Portals</text>
               <rect x="30" y="60" width="152" height="32" rx="4" fill="#FFFFFF" stroke="#94A3B8" />
@@ -89,7 +89,7 @@ export function ArchitectureView() {
               <polygon points="246,117 256,122 246,127" fill="#1D4ED8" />
 
               <rect x="256" y="20" width="350" height="205" rx="8" fill="#EFF6FF" stroke="#93C5FD" />
-              <text x="431" y="44" textAnchor="middle" fontSize="12" fontWeight="600" fill="#1E3A8A">V14.0 API (Node 22 + Express/Fastify)</text>
+              <text x="431" y="44" textAnchor="middle" fontSize="12" fontWeight="600" fill="#1E3A8A">V14.21 API (Node 22 + Express)</text>
               <rect x="272" y="60" width="150" height="44" rx="4" fill="#FFFFFF" stroke="#60A5FA" />
               <text x="347" y="80" textAnchor="middle" fontSize="11" fontWeight="600" fill="#0F172A">Auth + Delegations</text>
               <text x="347" y="94" textAnchor="middle" fontSize="10" fill="#475569">No Global Bypass</text>
@@ -109,14 +109,56 @@ export function ArchitectureView() {
               <polygon points="656,117 666,122 656,127" fill="#1D4ED8" />
 
               <rect x="666" y="20" width="198" height="205" rx="8" fill="#F0FDF4" stroke="#86EFAC" />
-              <text x="765" y="44" textAnchor="middle" fontSize="12" fontWeight="600" fill="#14532D">PostgreSQL 16 (Pooled)</text>
-              <text x="765" y="76" textAnchor="middle" fontSize="11" fill="#166534">app.tenant_id RLS</text>
-              <text x="765" y="102" textAnchor="middle" fontSize="11" fill="#166534">HOTEL_MANAGER + Deleg.</text>
+              <text x="765" y="44" textAnchor="middle" fontSize="12" fontWeight="600" fill="#14532D">PostgreSQL 16 (18/18 RLS)</text>
+              <text x="765" y="76" textAnchor="middle" fontSize="11" fill="#166534">app.tenant_id Forced RLS</text>
+              <text x="765" y="102" textAnchor="middle" fontSize="11" fill="#166534">Sponsor Budget Wallets</text>
               <text x="765" y="128" textAnchor="middle" fontSize="11" fill="#166534">±3h Clock · 48h Verify</text>
               <text x="765" y="154" textAnchor="middle" fontSize="11" fill="#166534">EARN = ACCEPTED + Step 3</text>
-              <text x="765" y="180" textAnchor="middle" fontSize="11" fill="#166534">Min-2-Lines + 1 Reversal</text>
+              <text x="765" y="180" textAnchor="middle" fontSize="11" fill="#166534">Append-Only Audit Guards</text>
             </svg>
           </div>
+
+          <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-2.5">
+              <h3 className="text-sm font-semibold text-[#0F172A]">Active Domain Modules (V14.21)</h3>
+              <p className="text-xs text-[#64748B]">Pure deterministic TypeScript modules covered by automated unit &amp; regression tests.</p>
+              <div className="flex flex-wrap gap-2 pt-1 font-mono text-xs">
+                {[
+                  'fraudGuard',
+                  'workerPassport',
+                  'safetyGuard',
+                  'commGuard',
+                  'zeroPocketRiskGuard',
+                  'promotions',
+                  'payoutOutbox',
+                  'geoLocation',
+                ].map((mod) => (
+                  <span key={mod} className="px-2.5 py-1 bg-[#F8FAFC] border border-[#CBD5E1] rounded text-[#0F172A]">
+                    {mod}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-2.5">
+              <h3 className="text-sm font-semibold text-[#0F172A]">Active Server API Routes (server/index.ts)</h3>
+              <p className="text-xs text-[#64748B]">Authenticated Express routes verified by server/server.test.ts.</p>
+              <div className="flex flex-wrap gap-2 pt-1 font-mono text-xs">
+                {[
+                  '/api/health',
+                  '/api/webhooks/razorpay',
+                  '/api/settlements/evaluate',
+                  '/api/qr/mint',
+                  '/api/qr/verify',
+                  '/api/overrides/sign',
+                  '/api/chat/sanitize',
+                ].map((route) => (
+                  <span key={route} className="px-2.5 py-1 bg-[#EFF6FF] border border-[#BFDBFE] rounded text-[#1E3A8A]">
+                    {route}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </section>
 
           <section>
             <SectionHeader title="Failure Mode & Effects Analysis (FMEA)" description="Explicit recovery paths for concurrency, replay attacks, offline banquet halls, and outages." />
@@ -151,8 +193,8 @@ export function ArchitectureView() {
       {tab === 'database' && (
         <div className="space-y-4">
           <SectionHeader
-            title="Hardened PostgreSQL 16 Pooled Multi-Tenant Schema"
-            description="Fixes all 7 schema defects in V12.2.1 design/001.sql AND all 7 SQL/seed gaps caught in V13.0 Round 2."
+            title="PostgreSQL 16 Pooled Multi-Tenant Schema (18/18 Forced RLS)"
+            description="Verified on PostgreSQL 16.16 in CI; V14.21/V14.21.1 add sponsor_budget_wallets, sponsor_budget_reservations, webhook_events DELETE guard, and accurate TRUNCATE trigger messages."
             action={
               <div className="flex items-center gap-2">
                 <div className="flex items-center gap-1 p-1 bg-[#F1F5F9] rounded-md">
@@ -203,7 +245,7 @@ export function ArchitectureView() {
       {tab === 'security' && (
         <div className="space-y-6">
           <SectionHeader
-            title="V14.2 Fail-Closed RBAC Matrix (Least-Privilege + Dual Control)"
+            title="V14.21 Fail-Closed RBAC Matrix (Least-Privilege + Dual Control)"
             description="Zero global bypass. SUPPORT_AUDITOR is strictly read-only + dispute review (no org:suspend). FINANCE_OPS ledger:post requires a distinct co-approver via canPostLedgerWithDualControl()."
           />
           <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">

@@ -29,7 +29,7 @@ import { MetricCell, NoticeCallout, SectionHeader, SubNavTabs } from '../compone
 type ExecTab = 'overview' | 'integrity' | 'gtm' | 'costs';
 
 const EXEC_TABS: Array<{ id: ExecTab; label: string }> = [
-  { id: 'overview', label: 'V14.2 Pre-Prod Status' },
+  { id: 'overview', label: 'V14.21 Pre-Prod Status' },
   { id: 'integrity', label: 'Audit & Gate Forensics' },
   { id: 'gtm', label: '4-Phase GTM (Pending)' },
   { id: 'costs', label: '4 Pricing Tracks' },
@@ -64,22 +64,24 @@ export function ExecutiveView({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-8">
               <div className="inline-flex items-center gap-2 text-xs font-mono font-semibold text-[#B45309] uppercase tracking-wider mb-2">
-                <span>V14.2 Reality-Corrected Pre-Prod Handover</span>
+                <span>V14.21 Pre-Production Engineering Baseline</span>
                 <span>·</span>
-                <span>Status: HOLD ({EXTERNAL_PREPROD_GATES.length} External Gates Pending)</span>
+                <span>External Production Gates: PENDING / NO-GO for live launch</span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-[#0F172A] text-balance leading-tight">
-                Pre-Production Handover — Not Self-Scored, Not Production GO Yet.
+                Verified V14.20 Baseline (8.30 / 10 CONDITIONAL GO) — V14.21 Pending Re-Audit.
               </h1>
               <p className="mt-3 text-base text-[#475569] leading-relaxed max-w-2xl">
-                Independent audits scored V14.0 at <strong>2.67 / 10 (NO-GO)</strong> and V14.1.1 at{' '}
-                <strong>6.2 / 10 (CONDITIONAL, 60/65 PG16.4 checks)</strong>. V14.2 closes the enumerated D-01 through
-                D-18 repo defects — pinning <span className="font-mono text-sm">search_path</span> on all 7 SQL
-                functions, adding the <span className="font-mono text-sm">app_runtime</span> role contract, forcing RLS
-                on <span className="font-mono text-sm">tenants</span>, unifying the 9-event taxonomy, hardening the
-                SHA-256 fingerprint, assigning 22 unique OpenAPI <span className="font-mono text-sm">operationId</span>s,
-                and removing <span className="font-mono text-sm">org:suspend</span> from{' '}
-                <span className="font-mono text-sm">SUPPORT_AUDITOR</span> — while separating bank cash from{' '}
+                Independent audit progression: V14.0 <strong>2.67</strong> → V14.1.1 <strong>6.2</strong> → V14.12{' '}
+                <strong>6.43</strong> → V14.13 <strong>6.83</strong> → V14.14 <strong>7.57</strong> → V14.15{' '}
+                <strong>7.67</strong> → V14.15.1 <strong>8.10</strong> → V14.17.1 <strong>8.00 / 8.50</strong> →
+                V14.18 <strong>8.07</strong> → V14.19 <strong>8.20</strong> →{' '}
+                <strong>V14.20 8.30 / 10 CONDITIONAL GO</strong> (ChatGPT 6.2 Sol High, <strong>98/98</strong> tests).
+                <strong> V14.21</strong> adds <span className="font-mono text-sm">sponsor_budget_wallets</span>,{' '}
+                <span className="font-mono text-sm">PACK_10</span>/<span className="font-mono text-sm">PACK_25</span>,{' '}
+                <span className="font-mono text-sm">evaluateDealMarginFloor()</span>, and{' '}
+                <strong>18/18 forced RLS tables</strong> (plus V14.21.1 Unicode-property DLP and accurate TRUNCATE
+                trigger messages; pending independent re-audit). External cash remains separated from{' '}
                 <strong>{formatINR(cf.closingDeferredRevenuePaise)} deferred revenue</strong>.
               </p>
               <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -123,10 +125,10 @@ export function ExecutiveView({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricCell
-              label="Executed V14.1.1 Audit"
-              value="6.2 / 10 COND."
-              subtext="V14.2 is intentionally unscored"
-              tone="danger"
+              label="Verified V14.20 Audit"
+              value="8.30 / 10 COND."
+              subtext="ChatGPT 6.2 Sol High · 98/98 tests · V14.21 pending re-audit"
+              tone="warning"
             />
             <MetricCell
               label="Monthly ₹6,999+setup @ 35"
@@ -151,7 +153,7 @@ export function ExecutiveView({
             <div className="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-lg p-5">
               <h2 className="text-base font-semibold text-[#0F172A]">Historical Independent Audit Scores</h2>
               <p className="text-xs text-[#64748B] mt-0.5 mb-4">
-                V14.2 is omitted from the bar chart because self-awarding a score without live runtime gates would be misleading.
+                Historical baseline chart (V14.0–V14.2). Verified V14.20 reached 8.30/10 CONDITIONAL GO; V14.21 is intentionally unscored pending independent re-audit.
               </p>
               <div className="h-[260px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -214,8 +216,8 @@ export function ExecutiveView({
 
           <section>
             <SectionHeader
-              title="Key Pricing &amp; Stress Summary (Corrected from V14.0)"
-              description={`V12.2.1 @ ₹2,400 CAC + ₹60k draw = ${formatINR(v1221RealCac.afterTaxProfitPaise)} / mo. Below are the exact, unblended V14.2 tracks (₹60k draw, ₹10k CAC geometric ~16.36 eff. mo, ex-GST).`}
+              title="Key Pricing &amp; Stress Summary (V14.21 Unblended Tracks)"
+              description={`V12.2.1 @ ₹2,400 CAC + ₹60k draw = ${formatINR(v1221RealCac.afterTaxProfitPaise)} / mo. Below are the exact, unblended V14.21 tracks (₹60k draw, ₹10k CAC geometric ~16.36 eff. mo, ex-GST).`}
             />
             <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
               <table className="w-full text-sm text-left border-collapse">
@@ -254,7 +256,7 @@ export function ExecutiveView({
         <div className="space-y-6">
           <SectionHeader
             title="Forensic Repository &amp; Audit Findings"
-            description="Complete record of upstream archive defects, V14.0 NO-GO (2.67/10), V14.1.1 CONDITIONAL (6.2/10), and current V14.2 handover state."
+            description="Complete historical record of upstream defects, V14.0 (2.67), V14.1.1 (6.2), verified V14.20 (8.30/10 CONDITIONAL GO), and V14.21 pending re-audit state."
           />
           <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
             <table className="w-full text-sm text-left border-collapse">
@@ -276,9 +278,10 @@ export function ExecutiveView({
               </tbody>
             </table>
           </div>
-          <NoticeCallout tone="amber" title="External Gates Still Pending">
-            All {EXTERNAL_PREPROD_GATES.length} runtime/external gates remain open (live PG16.14, auth/session runtime,
-            Razorpay webhook endpoint, backup/restore drill, Phase 0 shadow pilot, CA/legal sign-off, external VAPT).
+          <NoticeCallout tone="amber" title="External Production Gates: PENDING / NO-GO for live launch">
+            All {EXTERNAL_PREPROD_GATES.length} external launch gates remain open (production PG16.16 deployment, live
+            auth/session runtime, Razorpay webhook endpoint, backup/restore drill, Phase 0 shadow pilot, CA/legal
+            sign-off, external VAPT).
           </NoticeCallout>
         </div>
       )}

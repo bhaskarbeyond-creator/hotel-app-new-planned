@@ -75,7 +75,7 @@ import { MetricCell, NoticeCallout, SectionHeader, SubNavTabs } from '../compone
 type CommTab = 'v13model' | 'cashflow' | 'solver' | 'ledger' | 'payments';
 
 const COMM_TABS: Array<{ id: CommTab; label: string }> = [
-  { id: 'v13model', label: 'V14.0 vs V12.2.1 Model' },
+  { id: 'v13model', label: 'V14.21 vs V12.2.1 Model' },
   { id: 'cashflow', label: 'Cash-Flow Valley & Monsoon' },
   { id: 'solver', label: 'V12.2.1 Exact Solver & Quote' },
   { id: 'ledger', label: 'SHA-256 Ledger (409 Guard)' },
@@ -107,7 +107,7 @@ export function CommercialView() {
   // Ledger state
   const [ledger, setLedger] = useState<JournalEntry[]>(() => createInitialSeedLedger());
   const [ledgerMessage, setLedgerMessage] = useState(
-    'Seeded with 4 clean V13.0 entries (zero dead unbalanced seed code). Δ = ₹0.00.'
+    'Seeded with 4 clean V14.21 entries (zero dead unbalanced seed code). Δ = ₹0.00.'
   );
   const [ledgerTone, setLedgerTone] = useState<'green' | 'amber' | 'red'>('green');
   const [seq, setSeq] = useState(102);
@@ -545,13 +545,13 @@ export function CommercialView() {
       {tab === 'v13model' && (
         <div className="space-y-8">
           <SectionHeader
-            title="V13.0 Hotel-First SaaS vs V12.2.1 Operator Model (Exact Integer Paise)"
-            description="Every calculation uses exact integer paise + BigInt rational CAC amortization matching our Python 3 verifier. Toggle founder salary and real CAC to watch why V12.2.1 breaks while V13.0 thrives."
+            title="V14.21 Hotel-First SaaS vs V12.2.1 Operator Model (Exact Integer Paise)"
+            description="Every calculation uses exact integer paise + BigInt rational CAC amortization matching our Python 3 verifier. Toggle founder salary and real CAC to compare the current hotel-first model against V12.2.1."
           />
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
-              <h3 className="text-sm font-semibold text-[#0F172A]">V13.0 Hotel-First SaaS Parameters</h3>
+              <h3 className="text-sm font-semibold text-[#0F172A]">V14.21 Hotel-First SaaS Parameters</h3>
               <div>
                 <div className="flex justify-between text-xs">
                   <label htmlFor="v13-props" className="font-medium text-[#334155]">Paying Hotel Properties</label>
@@ -612,12 +612,12 @@ export function CommercialView() {
             <div className="lg:col-span-7 space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <MetricCell
-                  label="V13.0 Monthly Revenue"
+                  label="V14.21 Monthly Revenue"
                   value={formatINR(v13Res.grossRevenuePaise, 0)}
                   subtext={`${properties} hotels × ${formatINR(INR(arpuRupees), 0)}`}
                 />
                 <MetricCell
-                  label="V13.0 Post-Tax Profit"
+                  label="V14.21 Post-Tax Profit"
                   value={formatINR(v13Res.afterTaxProfitPaise, 0)}
                   subtext={v13Res.marginPct !== null ? `${v13Res.marginPct.toFixed(2)}% margin (after 25.17% tax)` : '—'}
                   tone={v13Res.afterTaxProfitPaise > 0 ? 'positive' : 'danger'}
@@ -630,7 +630,7 @@ export function CommercialView() {
               </div>
 
               <div className="bg-white border border-[#E2E8F0] rounded-lg p-5">
-                <h3 className="text-sm font-semibold text-[#0F172A] mb-3">V13.0 Profit &amp; Revenue Scaling Curve (0–50 Hotels)</h3>
+                <h3 className="text-sm font-semibold text-[#0F172A] mb-3">V14.21 Profit &amp; Revenue Scaling Curve (0–50 Hotels)</h3>
                 <div className="h-[240px] w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={v13Curve} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
@@ -673,7 +673,7 @@ export function CommercialView() {
                       <td className="py-2.5 px-4 text-right text-[#B91C1C]">{v1221Stressed.marginPct?.toFixed(2)}%</td>
                     </tr>
                     <tr className="bg-[#F0FDF4]/60">
-                      <td className="py-2.5 px-4 font-sans font-medium text-[#14532D]">V14.0 Loaded ({properties} props, +CA/VAPT/bad-debt)</td>
+                      <td className="py-2.5 px-4 font-sans font-medium text-[#14532D]">V14.21 Loaded ({properties} props, +CA/VAPT/bad-debt)</td>
                       <td className="py-2.5 px-4 text-right">{formatINR(v14LoadedRes.grossRevenuePaise)}</td>
                       <td className="py-2.5 px-4 text-right">{formatINR(v14LoadedRes.costBeforeDragPaise)}</td>
                       <td className={`py-2.5 px-4 text-right font-semibold ${v14LoadedRes.afterTaxProfitPaise >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
@@ -689,11 +689,11 @@ export function CommercialView() {
             </div>
           </div>
 
-          {/* V14.9 / V14.10 Live Engine Preview Cards */}
+          {/* V14.21 Live Engine Preview Cards */}
           <div className="space-y-4 pt-2">
             <SectionHeader
-              title="V14.9 / V14.10 On-Ramp Pricing & Anti-Delay Payout Engines"
-              description="Interactive previews wired directly to quotePayPerEventOnRamp(), createOutboxJob(), isPayoutSlaBreached(), and reconcileSettlementBatch()."
+              title="V14.21 On-Ramp Pricing, Margin-Floor &amp; Anti-Delay Payout Engines"
+              description="Interactive previews wired directly to quotePayPerEventOnRamp(), quoteBuyerCreditPack(), evaluateDealMarginFloor(), createOutboxJob(), isPayoutSlaBreached(), and reconcileSettlementBatch()."
             />
 
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
@@ -1018,7 +1018,7 @@ export function CommercialView() {
               </section>
             </div>
 
-            {/* V14.15 Card 3: Day-1 Open-Access Ecosystem Pricer */}
+            {/* V14.21 Card 3: Day-1 Open-Access Ecosystem Pricer */}
             <section className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
@@ -1156,7 +1156,7 @@ export function CommercialView() {
               )}
             </section>
 
-            {/* V14.17 Card 4: Zero-Pocket-Risk & Buyer-Type Pricer */}
+            {/* V14.21 Card 4: Zero-Pocket-Risk & Buyer-Type Pricer */}
             <section
               aria-label="Zero-Pocket-Risk and Buyer-Type Pricer"
               className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4"
@@ -1510,7 +1510,7 @@ export function CommercialView() {
       {tab === 'cashflow' && (
         <div className="space-y-6">
           <SectionHeader
-            title="V14.2 Reconciled Cash Flow, Deferred Revenue Liability &amp; 4 Pricing Tracks"
+            title="V14.21 Reconciled Cash Flow, Deferred Revenue Liability &amp; 4 Pricing Tracks"
             description="Separates ₹6,999/mo margins from ₹59,990/yr ex-GST (₹70,788.20/yr incl. 18% GST) prepay cash, decomposes Bank Cash vs Deferred Revenue, and discloses geometric CAC weighting (~16.36 eff. mo vs 18 straight-line)."
           />
 
@@ -1774,7 +1774,7 @@ export function CommercialView() {
             <button type="button" onClick={handleReverseLatest} className="px-3.5 py-2 text-xs font-medium text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-md hover:bg-[#FEF3C7]">
               Append Immutable Reversal
             </button>
-            <button type="button" onClick={() => { setLedger(createInitialSeedLedger()); setSeq(102); setLedgerTone('green'); setLedgerMessage('Ledger reset to 4 clean V14.0 seed entries. Δ = ₹0.00.'); }} className="px-3.5 py-2 text-xs font-medium text-[#64748B] hover:text-[#0F172A]">
+            <button type="button" onClick={() => { setLedger(createInitialSeedLedger()); setSeq(102); setLedgerTone('green'); setLedgerMessage('Ledger reset to 4 clean V14.21 seed entries. Δ = ₹0.00.'); }} className="px-3.5 py-2 text-xs font-medium text-[#64748B] hover:text-[#0F172A]">
               Reset
             </button>
           </div>
@@ -1830,7 +1830,7 @@ export function CommercialView() {
         <div className="space-y-6">
           <SectionHeader
             title="Payment Provider Gate & Contractual Refund Template"
-            description="V14.0 uses Direct B2B NEFT/UPI SaaS invoicing in Phases 0–2 — zero split-PA onboarding blocker or customer fund custody."
+            description="V14.21 uses Direct B2B NEFT/UPI SaaS invoicing in Phases 0–2 — zero split-PA onboarding blocker or customer fund custody."
           />
           <div className="bg-white border border-[#E2E8F0] rounded-lg p-5">
             <div className="flex justify-between text-sm mb-2">

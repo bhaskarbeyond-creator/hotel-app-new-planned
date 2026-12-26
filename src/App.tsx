@@ -207,8 +207,8 @@ export default function App() {
 
       <footer className="border-t border-[#E2E8F0] bg-white">
         <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#64748B]">
-          <span>AtithiOps V14.2 · Pre-Production Handover Pack (Synthetic Data Only · Zero Live Payments)</span>
-          <span>External runtime &amp; pilot gates pending · No production GO claimed</span>
+          <span>AtithiOps V14.21 · Pre-Production Engineering Baseline (Synthetic Data Only — Not Yet Live)</span>
+          <span>External production gates: PENDING / NO-GO for live launch</span>
         </div>
       </footer>
       </div>
