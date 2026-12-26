@@ -58,6 +58,8 @@ export function computeNextBackoffMs(attemptNumber: number): number {
   return Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** exp);
 }
 
+const ALLOWED_DBT_CHANNELS = new Set(['UPI', 'IMPS', 'NEFT', 'BANK_TRANSFER']);
+
 export function createOutboxJob(params: {
   id: string;
   tenantId: string;
@@ -69,6 +71,9 @@ export function createOutboxJob(params: {
 }): PayoutOutboxJob {
   if (!Number.isSafeInteger(params.amountPaise) || params.amountPaise <= 0) {
     throw new RangeError('amountPaise must be a positive safe integer');
+  }
+  if (typeof params.channel !== 'string' || !ALLOWED_DBT_CHANNELS.has(params.channel)) {
+    throw new RangeError(`Unsupported payout channel '${String(params.channel)}' (allowed: UPI, IMPS, NEFT, BANK_TRANSFER)`);
   }
   const nowMs = assertValidTimestampMs(params.nowMs, 'nowMs');
   if (!params.id.trim() || !params.idempotencyKey.trim() || !params.tenantId.trim()) {

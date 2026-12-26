@@ -24,6 +24,13 @@ import {
   type SaasTierCode,
 } from '../domain/promotions';
 import {
+  evaluateWorkerPassportTier,
+  quoteProtectedEventReliability,
+  transitionShiftFlexState,
+  type ReliabilityTier,
+  type ShiftFlexState,
+} from '../domain/workerPassport';
+import {
   E2E_SHORTAGE_STEPS,
   WIREFRAME_OPERATION_MAP,
   agencyAcceptBooking,
@@ -123,6 +130,54 @@ export function WireframesView() {
   const [gpsDistanceMode, setGpsDistanceMode] = useState<'INSIDE' | 'OUTSIDE' | 'WEAK' | 'QR_TOKEN'>('INSIDE');
   const [serverQrTokenVerified, setServerQrTokenVerified] = useState(false);
   const [dpdpConsentChecked, setDpdpConsentChecked] = useState(false);
+
+  // V14.16 Worker Shift Passport, Merit Tiers & Dynamic Shift-Flex preview state
+  const [passportShifts, setPassportShifts] = useState(12);
+  const [flexState, setFlexState] = useState<ShiftFlexState>('AVAILABLE');
+  const [reliabilityTier, setReliabilityTier] = useState<ReliabilityTier>('PROTECTED');
+
+  const passportEval = useMemo(
+    () =>
+      evaluateWorkerPassportTier({
+        workerId: 'SYNTH-W-01',
+        role: 'STEWARD',
+        kycVerified: true,
+        dpdpConsentRecorded: true,
+        verifiedCompletedShifts: passportShifts,
+        ghostOrKycFlagsCount: 0,
+        onTimePct: passportShifts >= 25 ? 99 : passportShifts >= 10 ? 96 : 92,
+        noShowsLast10: 0,
+        noShowsLast20: 0,
+        disputeRatePct: passportShifts >= 25 ? 0.8 : 1.5,
+        supervisorRatings:
+          passportShifts >= 25
+            ? [
+                { score: 5, verifiedCompletedShift: true, reviewerRole: 'SUPERVISOR' },
+                { score: 5, verifiedCompletedShift: true, reviewerRole: 'HOTEL_MANAGER' },
+                { score: 5, verifiedCompletedShift: true, reviewerRole: 'SUPERVISOR' },
+                { score: 5, verifiedCompletedShift: true, reviewerRole: 'SUPERVISOR' },
+                { score: 4.8, verifiedCompletedShift: true, reviewerRole: 'HOTEL_MANAGER' },
+              ]
+            : passportShifts >= 10
+              ? [
+                  { score: 4.6, verifiedCompletedShift: true, reviewerRole: 'SUPERVISOR' },
+                  { score: 4.5, verifiedCompletedShift: true, reviewerRole: 'HOTEL_MANAGER' },
+                ]
+              : [{ score: 4.2, verifiedCompletedShift: true, reviewerRole: 'SUPERVISOR' }],
+      }),
+    [passportShifts]
+  );
+
+  const standbyQuote = useMemo(
+    () =>
+      quoteProtectedEventReliability({
+        tier: reliabilityTier,
+        primaryWorkers: 20,
+        standbyWorkers: reliabilityTier === 'PROTECTED' ? 4 : undefined,
+        standbyHours: 4,
+      }),
+    [reliabilityTier]
+  );
 
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -1319,6 +1374,123 @@ export function WireframesView() {
                     <span className="font-mono text-xs">transitionShiftStatus()</span>; disputes cannot jump directly to{' '}
                     <span className="font-mono text-xs">SETTLED</span> without independent review.
                   </NoticeCallout>
+
+                  {/* V14.16 Worker Shift Passport, Merit Tiers & Dynamic Shift-Flex Preview */}
+                  <div className="pt-4 border-t border-[#E2E8F0] space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-sm font-semibold text-[#0F172A]">Worker Shift Passport &amp; Shift-Flex</h4>
+                        <p className="text-xs text-[#64748B]">₹0 Worker Fee · Zero forced minimums · Appeal before downgrade</p>
+                      </div>
+                      <span className="inline-flex items-center px-2.5 py-1 rounded text-xs font-semibold border bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]">
+                        {passportEval.tier} · {passportEval.bayesianRating.toFixed(2)}/5
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                      {[
+                        { label: 'NEW (1 shift)', shifts: 1 },
+                        { label: 'VERIFIED (5)', shifts: 5 },
+                        { label: 'RELIABLE (12)', shifts: 12 },
+                        { label: 'ELITE (28)', shifts: 28 },
+                      ].map((opt) => (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          onClick={() => setPassportShifts(opt.shifts)}
+                          className={`min-h-11 px-2.5 py-1.5 rounded border font-medium ${
+                            passportShifts === opt.shifts
+                              ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                              : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="p-3 rounded bg-[#F8FAFC] border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span>
+                        <strong className="text-[#0F172A]">{passportEval.badgeLabel}</strong> · Priority window:{' '}
+                        <span className="font-mono">{passportEval.priorityWindowMinutes}m</span>
+                        {passportEval.protectedStarterSlotSharePct > 0
+                          ? ` · Protected starter share: ${passportEval.protectedStarterSlotSharePct}%`
+                          : ''}
+                      </span>
+                      <span className="font-mono text-[#15803D]">Fee: ₹0 · Fines: Disabled</span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target: ShiftFlexState = flexState === 'AVAILABLE' ? 'OFFLINE' : 'AVAILABLE';
+                          const res = transitionShiftFlexState({
+                            currentState: flexState === 'AVAILABLE' || flexState === 'OFFLINE' ? flexState : 'OFFLINE',
+                            nextState: target,
+                            assignmentId: 'FLEX-DEMO-1',
+                          });
+                          if (res.allowed) setFlexState(res.state);
+                        }}
+                        className={`min-h-11 px-3 py-1.5 rounded border font-medium ${
+                          flexState === 'AVAILABLE'
+                            ? 'bg-[#15803D] text-white border-[#15803D]'
+                            : 'bg-white text-[#475569] border-[#CBD5E1]'
+                        }`}
+                      >
+                        Flex: {flexState === 'AVAILABLE' ? 'AVAILABLE (Toggle OFF)' : 'OFFLINE (Toggle ON)'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next =
+                            flexState === 'AVAILABLE'
+                              ? transitionShiftFlexState({ currentState: 'AVAILABLE', nextState: 'INVITED', assignmentId: 'FLEX-DEMO-1' })
+                              : flexState === 'INVITED'
+                                ? transitionShiftFlexState({ currentState: 'INVITED', nextState: 'ACCEPTED', assignmentId: 'FLEX-DEMO-1' })
+                                : flexState === 'ACCEPTED'
+                                  ? transitionShiftFlexState({ currentState: 'ACCEPTED', nextState: 'CONFIRMED_T3H', assignmentId: 'FLEX-DEMO-1' })
+                                  : transitionShiftFlexState({ currentState: 'OFFLINE', nextState: 'AVAILABLE', assignmentId: 'FLEX-DEMO-1' });
+                          if (next.allowed) setFlexState(next.state);
+                        }}
+                        className="min-h-11 px-3 py-1.5 rounded border border-[#CBD5E1] bg-white text-[#0F172A] font-medium hover:bg-[#F8FAFC]"
+                      >
+                        Advance T-24h / T-3h ({flexState})
+                      </button>
+                    </div>
+
+                    <div className="p-3 rounded border border-[#E2E8F0] bg-white space-y-2 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-[#0F172A]">Event Reliability Standby Quote (20-worker banquet)</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(['STANDARD', 'PROTECTED', 'CRITICAL'] as const).map((tier) => (
+                            <button
+                              key={tier}
+                              type="button"
+                              onClick={() => setReliabilityTier(tier)}
+                              className={`min-h-11 px-2.5 py-1 rounded border font-medium ${
+                                reliabilityTier === tier
+                                  ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
+                                  : 'bg-white text-[#475569] border-[#CBD5E1]'
+                              }`}
+                            >
+                              {tier}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap justify-between gap-2 text-[#475569] font-mono">
+                        <span>
+                          {standbyQuote.customQuoteRequired
+                            ? 'Custom SLA quote required (hotel-funded)'
+                            : standbyQuote.standbyWorkers === 0
+                              ? 'Best-effort replacement · ₹0 standby buffer'
+                              : `${standbyQuote.standbyWorkers} standby x ${standbyQuote.standbyHours}h = ${formatINR(standbyQuote.standbyCostExGstPaise, 0)} ex-GST (${formatINR(standbyQuote.totalStandbyInclGstPaise, 2)} incl. 18% GST)`}
+                        </span>
+                        <span className="text-[#15803D]">Day-1: ₹0 Worker · Hotel-funded</span>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             )}

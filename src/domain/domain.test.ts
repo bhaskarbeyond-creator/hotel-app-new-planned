@@ -73,7 +73,7 @@ test('[T-SQL-03] V14.3 P0 Fix: [D-19] Committed journal entries are sealed via c
 test('[T-SQL-04] V14.3 P1 Fix: [D-17] Persistent webhook_events table enforces PK replay guard, signature_verified, and RLS', () => {
   const root = path.resolve(import.meta.dirname, '../..');
   const sql = fs.readFileSync(path.join(root, 'src/data/sqlSchema.ts'), 'utf8');
-  assert.ok(sql.includes('CREATE TABLE atithi_v14.webhook_events'), 'Missing webhook_events table');
+  assert.ok(sql.includes('CREATE TABLE IF NOT EXISTS atithi_v14.webhook_events'), 'Missing webhook_events table');
   assert.ok(sql.includes('PRIMARY KEY (tenant_id, provider, provider_event_id)'), 'Missing webhook replay PK');
   assert.ok(sql.includes('signature_verified  BOOLEAN NOT NULL CHECK (signature_verified = true)'), 'Missing signature_verified check');
   assert.ok(sql.includes("'webhook_events'"), 'webhook_events missing from RLS array');
@@ -1470,7 +1470,7 @@ test('[T-V1415-01] V14.15 Hardening: Worker doc identity dedup, monotonic outbox
   const migSql = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
   const rollbackSql = fs.readFileSync(path.join(root, 'db/rollback.sql'), 'utf8');
   for (const [label, text] of [['001_atithi_v14.sql', migSql], ['sqlSchema.ts', sql.POSTGRES_V14_MIGRATION_SQL]] as const) {
-    assert.ok(text.includes('CREATE TABLE atithi_v14.qr_token_redemptions'), `${label} missing qr_token_redemptions`);
+    assert.ok(text.includes('CREATE TABLE IF NOT EXISTS atithi_v14.qr_token_redemptions'), `${label} missing qr_token_redemptions`);
     assert.ok(text.includes('uq_qr_redemptions_jti'), `${label} missing uq_qr_redemptions_jti`);
     assert.ok(text.includes("'qr_token_redemptions'"), `${label} missing qr_token_redemptions in RLS loop`);
     assert.ok(text.includes('regexp_replace(provider_utr'), `${label} missing Unicode-safe provider_utr check`);
@@ -1604,9 +1604,9 @@ test('[T-V14151-01] V14.15.1 Hardening: Normalized docType dedup (lowercase/padd
   for (const [label, text] of [['001_atithi_v14.sql', migSql], ['sqlSchema.ts', sql.POSTGRES_V14_MIGRATION_SQL]] as const) {
     assert.ok(text.includes('amount_paise > 0 AND amount_paise <= 9007199254740991'), `${label} missing JS safe-int ceiling`);
     assert.ok(text.includes("btrim(idempotency_key, E' \\t\\n\\r\\f\\v') <> ''"), `${label} missing idempotency_key whitespace check`);
-    assert.ok(text.includes("btrim(jti, E' \\t\\n\\r\\f\\v') <> ''"), `${label} missing jti whitespace check`);
-    assert.ok(text.includes("btrim(venue_id, E' \\t\\n\\r\\f\\v') <> ''"), `${label} missing venue_id whitespace check`);
-    assert.ok(text.includes("btrim(assignment_id, E' \\t\\n\\r\\f\\v') <> ''"), `${label} missing assignment_id whitespace check`);
+    assert.ok(text.includes("regexp_replace(jti, '[[:space:]"), `${label} missing jti whitespace check`);
+    assert.ok(text.includes("regexp_replace(venue_id, '[[:space:]"), `${label} missing venue_id whitespace check`);
+    assert.ok(text.includes("regexp_replace(assignment_id, '[[:space:]"), `${label} missing assignment_id whitespace check`);
     assert.ok(text.includes('CREATE OR REPLACE FUNCTION atithi_v14.guard_payout_outbox_update()'), `${label} missing payout_outbox update guard`);
     assert.ok(text.includes('trg_payout_outbox_immutable'), `${label} missing trg_payout_outbox_immutable`);
     assert.ok(text.includes('DROP TRIGGER IF EXISTS trg_webhook_event_transition'), `${label} missing idempotent trigger drop`);
@@ -1645,3 +1645,328 @@ test('[T-V14151-01] V14.15.1 Hardening: Normalized docType dedup (lowercase/padd
   );
 });
 
+test('[T-V1416-01] V14.16 Closure & Shift Passport: [P1-2/P1-3/P1-4/N-1/N-2/N-3] + workerPassport.ts + WireframesView hygiene', async () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const fraud = await import('./fraudGuard');
+  const outbox = await import('./payoutOutbox');
+  const passport = await import('./workerPassport');
+  const sql = await import('../data/sqlSchema');
+
+  // P1-2: Same PAN doc hash with two different bank accounts cannot bypass IST 9h daily fatigue cap (480+480 = 960 min)
+  const pepper = 'TEST_PEPPER_V1416_DO_NOT_USE_IN_PROD';
+  const docHash = fraud.computeWorkerDocHash('PAN', 'ABCDE1234F', pepper);
+  const bankHashA = fraud.computeServerKycHash(
+    { docType: 'PAN', idNormalized: 'ABCDE1234F', bankIfsc: 'SBIN0001234', bankAccountLast4: '3333' },
+    pepper
+  );
+  const bankHashB = fraud.computeServerKycHash(
+    { docType: 'PAN', idNormalized: 'ABCDE1234F', bankIfsc: 'HDFC0005678', bankAccountLast4: '7777' },
+    pepper
+  );
+  const dayStart = Date.UTC(2026, 5, 10, 2, 30); // 08:00 IST
+  const baseRow = {
+    propertyId: 'PROP-1',
+    verifiedRole: 'STEWARD' as const,
+    billedRole: 'STEWARD' as const,
+    scheduledMinutes: 480,
+    billedMinutes: 480,
+    actualWorkedMinutes: 480,
+    floorExtensionApproved: false,
+    surgeMultiplierApplied: 1,
+    surgeApproved: false,
+    dpdpConsentRecorded: true,
+  };
+  const fatigueFindings = fraud.checkAssignmentsFraud([
+    {
+      ...baseRow,
+      bookingId: 'BK-FATIGUE-1',
+      workerId: 'W-FA',
+      kycMaskedHash: bankHashA,
+      workerDocType: 'PAN',
+      workerDocHash: docHash,
+      shiftStartMs: dayStart,
+      shiftEndMs: dayStart + 480 * 60_000,
+    },
+    {
+      ...baseRow,
+      bookingId: 'BK-FATIGUE-2',
+      workerId: 'W-FB',
+      kycMaskedHash: bankHashB,
+      workerDocType: 'PAN',
+      workerDocHash: docHash,
+      shiftStartMs: dayStart + 540 * 60_000, // 17:00 IST (non-overlapping, same IST day)
+      shiftEndMs: dayStart + 1020 * 60_000,
+    },
+  ]);
+  assert.ok(
+    fatigueFindings.some((f) => f.code === 'F01_DAILY_SHIFT_FATIGUE_CAP'),
+    'Same PAN across two bank accounts on same IST day (960 min) must trigger F01_DAILY_SHIFT_FATIGUE_CAP'
+  );
+
+  // P1-3: Same PAN doc hash with different bank accounts on two overlapping different bookings triggers F03_SIMULTANEOUS_SHIFT
+  const overlapFindings = fraud.checkAssignmentsFraud([
+    {
+      ...baseRow,
+      bookingId: 'EVT-A',
+      workerId: 'W-OA',
+      kycMaskedHash: bankHashA,
+      workerDocType: 'PAN',
+      workerDocHash: docHash,
+      shiftStartMs: dayStart,
+      shiftEndMs: dayStart + 240 * 60_000,
+    },
+    {
+      ...baseRow,
+      bookingId: 'EVT-B',
+      workerId: 'W-OB',
+      kycMaskedHash: bankHashB,
+      workerDocType: 'PAN',
+      workerDocHash: docHash,
+      shiftStartMs: dayStart + 120 * 60_000,
+      shiftEndMs: dayStart + 360 * 60_000,
+    },
+  ]);
+  assert.ok(
+    overlapFindings.some((f) => f.code === 'F03_SIMULTANEOUS_SHIFT'),
+    'Same PAN across different bank accounts on overlapping bookings must trigger F03_SIMULTANEOUS_SHIFT'
+  );
+
+  // P1-4: Runtime DBT channel allow-list rejects CASH / PETTY_CASH / CRYPTO
+  for (const badChannel of ['CASH', 'PETTY_CASH', 'CRYPTO']) {
+    assert.throws(
+      () =>
+        outbox.createOutboxJob({
+          id: `JOB-${badChannel}`,
+          tenantId: 'TEN-1',
+          idempotencyKey: `IDEMP-${badChannel}`,
+          amountPaise: 50_000,
+          channel: badChannel as 'UPI',
+          nowMs: Date.now(),
+        }),
+      RangeError,
+      `Channel ${badChannel} must be rejected`
+    );
+  }
+  const okJob = outbox.createOutboxJob({
+    id: 'JOB-UPI-OK',
+    tenantId: 'TEN-1',
+    idempotencyKey: 'IDEMP-UPI-OK',
+    amountPaise: 50_000,
+    channel: 'UPI',
+    nowMs: Date.now(),
+  });
+  assert.equal(okJob.channel, 'UPI');
+
+  // N-1, N-2, N-3: SQL idempotency, Unicode whitespace QR checks, and UTR normalization index
+  const migSql = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  for (const [label, text] of [['001_atithi_v14.sql', migSql], ['sqlSchema.ts', sql.POSTGRES_V14_MIGRATION_SQL]] as const) {
+    assert.equal(/\nCREATE TABLE (?!IF NOT EXISTS)/.test(text), false, `${label} has non-idempotent CREATE TABLE`);
+    assert.equal(/\nCREATE UNIQUE INDEX (?!IF NOT EXISTS)/.test(text), false, `${label} has non-idempotent CREATE UNIQUE INDEX`);
+    assert.ok(text.includes('DROP TRIGGER IF EXISTS trg_entry_min_lines ON journal_entries;'), `${label} missing trg_entry_min_lines drop`);
+    assert.ok(text.includes('DROP TRIGGER IF EXISTS trg_entry_balanced ON journal_lines;'), `${label} missing trg_entry_balanced drop`);
+    const utrIdxStart = text.indexOf('CREATE UNIQUE INDEX IF NOT EXISTS uq_payout_outbox_norm_utr');
+    assert.ok(utrIdxStart >= 0, `${label} missing normalized UTR unique index`);
+    const utrIdxBlock = text.slice(utrIdxStart, text.indexOf(';', utrIdxStart));
+    assert.ok(utrIdxBlock.includes('upper(') && utrIdxBlock.includes('regexp_replace(') && utrIdxBlock.includes('provider_utr'), `${label} UTR index missing upper(regexp_replace(provider_utr, ...))`);
+    assert.ok(utrIdxBlock.includes('00A0') && utrIdxBlock.includes('200B') && utrIdxBlock.includes('FEFF'), `${label} UTR index missing Unicode whitespace strip`);
+    assert.equal(utrIdxBlock.includes('^') || utrIdxBlock.includes('$'), false, `${label} UTR index should strip internal whitespace too`);
+    for (const col of ['jti', 'venue_id', 'assignment_id']) {
+      assert.ok(
+        text.includes(`regexp_replace(${col}, '[[:space:]`) && text.includes('00A0') && text.includes('FEFF'),
+        `${label} missing Unicode whitespace check for ${col}`
+      );
+    }
+  }
+
+  // Worker Shift Passport domain (workerPassport.ts)
+  const makeRatings = (count: number, score: number) =>
+    Array.from({ length: count }, () => ({
+      score,
+      verifiedCompletedShift: true,
+      reviewerRole: 'SUPERVISOR' as const,
+    }));
+
+  const newEval = passport.evaluateWorkerPassportTier({
+    workerId: 'W-NEW',
+    role: 'STEWARD',
+    kycVerified: true,
+    dpdpConsentRecorded: true,
+    verifiedCompletedShifts: 1,
+    ghostOrKycFlagsCount: 0,
+    onTimePct: 100,
+    noShowsLast10: 0,
+    noShowsLast20: 0,
+    disputeRatePct: 0,
+    supervisorRatings: [],
+  });
+  assert.equal(newEval.tier, 'NEW');
+  assert.equal(newEval.protectedStarterSlotSharePct, 15);
+  assert.equal(newEval.workerSoftwareFeePaise, 0);
+  assert.equal(newEval.wageDeductionAllowed, false);
+  assert.equal(newEval.appealRequiredBeforeDowngrade, true);
+
+  const verifiedEval = passport.evaluateWorkerPassportTier({
+    workerId: 'W-VER',
+    role: 'STEWARD',
+    kycVerified: true,
+    dpdpConsentRecorded: true,
+    verifiedCompletedShifts: 5,
+    ghostOrKycFlagsCount: 0,
+    onTimePct: 96,
+    noShowsLast10: 0,
+    noShowsLast20: 0,
+    disputeRatePct: 0,
+    supervisorRatings: makeRatings(3, 4.4),
+  });
+  assert.equal(verifiedEval.tier, 'VERIFIED');
+
+  const reliableEval = passport.evaluateWorkerPassportTier({
+    workerId: 'W-REL',
+    role: 'STEWARD',
+    kycVerified: true,
+    dpdpConsentRecorded: true,
+    verifiedCompletedShifts: 12,
+    ghostOrKycFlagsCount: 0,
+    onTimePct: 96,
+    noShowsLast10: 0,
+    noShowsLast20: 0,
+    disputeRatePct: 1.5,
+    supervisorRatings: makeRatings(10, 4.6),
+  });
+  assert.equal(reliableEval.tier, 'RELIABLE');
+
+  const eliteEval = passport.evaluateWorkerPassportTier({
+    workerId: 'W-ELI',
+    role: 'CAPTAIN',
+    kycVerified: true,
+    dpdpConsentRecorded: true,
+    verifiedCompletedShifts: 30,
+    ghostOrKycFlagsCount: 0,
+    onTimePct: 99,
+    noShowsLast10: 0,
+    noShowsLast20: 0,
+    disputeRatePct: 0.5,
+    supervisorRatings: makeRatings(25, 4.9),
+  });
+  assert.equal(eliteEval.tier, 'ELITE');
+  assert.equal(eliteEval.workerSoftwareFeePaise, 0);
+  assert.equal(eliteEval.wageDeductionAllowed, false);
+  assert.equal(eliteEval.appealRequiredBeforeDowngrade, true);
+
+  // Bayesian rating rejects unverified, ANONYMOUS, and WORKER reviewer roles
+  assert.throws(
+    () => passport.computeBayesianWorkerRating([{ score: 5, verifiedCompletedShift: false, reviewerRole: 'SUPERVISOR' }]),
+    RangeError
+  );
+  assert.throws(
+    () => passport.computeBayesianWorkerRating([{ score: 5, verifiedCompletedShift: true, reviewerRole: 'ANONYMOUS' }]),
+    RangeError
+  );
+  assert.throws(
+    () => passport.computeBayesianWorkerRating([{ score: 5, verifiedCompletedShift: true, reviewerRole: 'WORKER' }]),
+    RangeError
+  );
+
+  // Shift-Flex state machine invariants
+  const toOffline = passport.transitionShiftFlexState({
+    currentState: 'AVAILABLE',
+    nextState: 'OFFLINE',
+    assignmentId: 'ASG-100',
+  });
+  assert.equal(toOffline.allowed, true);
+  assert.equal(toOffline.penaltyPaise, 0);
+  assert.equal(toOffline.forcedMinimums, false);
+  assert.equal(toOffline.wagePaymentIndependentOfDispute, true);
+
+  const toAvailable = passport.transitionShiftFlexState({
+    currentState: 'OFFLINE',
+    nextState: 'AVAILABLE',
+    assignmentId: 'ASG-100',
+  });
+  assert.equal(toAvailable.allowed, true);
+  assert.equal(toAvailable.penaltyPaise, 0);
+  assert.equal(toAvailable.forcedMinimums, false);
+  assert.equal(toAvailable.wagePaymentIndependentOfDispute, true);
+
+  const noShowMissingEvidence = passport.transitionShiftFlexState({
+    currentState: 'CONFIRMED_T3H',
+    nextState: 'NO_SHOW',
+    assignmentId: 'ASG-101',
+    pastDeadlineAndGrace: false,
+  });
+  assert.equal(noShowMissingEvidence.allowed, false);
+
+  const noShowDocumented = passport.transitionShiftFlexState({
+    currentState: 'CONFIRMED_T3H',
+    nextState: 'NO_SHOW',
+    assignmentId: 'ASG-101',
+    pastDeadlineAndGrace: true,
+    documentedEvidenceRef: 'GATE-LOG-2026-101',
+  });
+  assert.equal(noShowDocumented.allowed, true);
+
+  const materialEdit = passport.transitionShiftFlexState({
+    currentState: 'CONFIRMED_T3H',
+    nextState: 'CHECKED_IN',
+    assignmentId: 'ASG-102',
+    materialShiftEdit: true,
+  });
+  assert.equal(materialEdit.state, 'INVITED');
+  assert.equal(materialEdit.requiresFreshAcceptance, true);
+
+  assert.throws(
+    () =>
+      passport.transitionShiftFlexState({
+        currentState: 'AVAILABLE',
+        nextState: 'INVITED',
+        assignmentId: 'ASG-DUP',
+        replacesAssignmentId: 'ASG-DUP',
+      }),
+    RangeError
+  );
+
+  // Protected event reliability quote
+  const protectedQuote = passport.quoteProtectedEventReliability({
+    tier: 'PROTECTED',
+    primaryWorkers: 20,
+    standbyWorkers: 4,
+    standbyHours: 4,
+  });
+  assert.equal(protectedQuote.standbyCostExGstPaise, 216_000); // ₹2,160 ex-GST
+  assert.equal(protectedQuote.hotelFunded, true);
+  assert.equal(protectedQuote.atithiOpsAbsorbsStandby, false);
+  assert.equal(protectedQuote.workerWageDeducted, false);
+
+  assert.throws(
+    () =>
+      passport.quoteProtectedEventReliability({
+        tier: 'PROTECTED',
+        primaryWorkers: 20,
+        atithiOpsAbsorbsStandby: true,
+      }),
+    RangeError
+  );
+  assert.throws(
+    () =>
+      passport.quoteProtectedEventReliability({
+        tier: 'PROTECTED',
+        primaryWorkers: 20,
+        workerWageDeducted: true,
+      }),
+    RangeError
+  );
+
+  // WireframesView.tsx hygiene: zero mojibake + min-h-11 on all Worker Shift Passport buttons
+  const wfText = fs.readFileSync(path.join(root, 'src/views/WireframesView.tsx'), 'utf8');
+  for (const bad of ['Ã', 'â‚¹', 'Â', 'ðŸ', '\uFFFD']) {
+    assert.equal(wfText.includes(bad), false, `WireframesView.tsx contains mojibake token '${bad}'`);
+  }
+  const passportIdx = wfText.indexOf('Worker Shift Passport &amp; Shift-Flex');
+  assert.ok(passportIdx >= 0, 'WireframesView.tsx missing Worker Shift Passport preview card');
+  const passportSlice = wfText.slice(passportIdx, passportIdx + 6500);
+  const buttonMatches = passportSlice.match(/<button[\s\S]*?<\/button>/g) ?? [];
+  assert.ok(buttonMatches.length >= 4, 'Expected interactive buttons in Worker Shift Passport card');
+  for (const btn of buttonMatches) {
+    assert.ok(btn.includes('min-h-11'), `Button missing min-h-11 touch target: ${btn.slice(0, 120)}`);
+  }
+});

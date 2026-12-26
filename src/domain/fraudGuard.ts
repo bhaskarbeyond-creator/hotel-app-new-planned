@@ -325,9 +325,11 @@ export function checkAssignmentsFraud(assignments: WorkerAssignmentCheck[]): Fra
       });
     }
 
-    // E6: Daily fatigue cap bucketed strictly by Asia/Kolkata (IST) calendar day
-    if (isFiniteNonNeg(a.billedMinutes) && SHA256_HEX_REGEX.test(normHash) && validTimes) {
-      const dayKey = `${normHash}::${toIstDayKey(a.shiftStartMs)}`;
+    // E6 / P1-2: Daily fatigue cap bucketed strictly by Asia/Kolkata (IST) calendar day.
+    // Key on stable worker document hash (PAN/VOTER_ID) when valid so swapping bank accounts cannot bypass 540m/day!
+    const fatigueIdentityKey = validDocHash ? `DOC:${normDocHash}` : SHA256_HEX_REGEX.test(normHash) ? `KYC:${normHash}` : '';
+    if (isFiniteNonNeg(a.billedMinutes) && fatigueIdentityKey !== '' && validTimes) {
+      const dayKey = `${fatigueIdentityKey}::${toIstDayKey(a.shiftStartMs)}`;
       const totalMins = (dailyMinutesByHash.get(dayKey) ?? 0) + a.billedMinutes;
       dailyMinutesByHash.set(dayKey, totalMins);
       if (totalMins > MAX_DAILY_MINUTES_PER_IDENTITY) {

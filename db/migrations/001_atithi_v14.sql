@@ -32,14 +32,14 @@ BEGIN
   RETURN v_raw::uuid;
 END; $$;
 
-CREATE TABLE tenants (
+CREATE TABLE IF NOT EXISTS tenants (
   id              UUID PRIMARY KEY,
   slug            TEXT NOT NULL UNIQUE,
   status          TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','SUSPENDED')),
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE TABLE properties (
+CREATE TABLE IF NOT EXISTS properties (
   tenant_id       UUID NOT NULL REFERENCES tenants(id),
   id              UUID NOT NULL,
   name            TEXT NOT NULL,
@@ -48,7 +48,7 @@ CREATE TABLE properties (
   PRIMARY KEY (tenant_id, id)
 );
 
-CREATE TABLE actors (
+CREATE TABLE IF NOT EXISTS actors (
   tenant_id       UUID NOT NULL REFERENCES tenants(id),
   id              UUID NOT NULL,
   role            TEXT NOT NULL CHECK (role IN (
@@ -58,7 +58,7 @@ CREATE TABLE actors (
   PRIMARY KEY (tenant_id, id)
 );
 
-CREATE TABLE property_delegations (
+CREATE TABLE IF NOT EXISTS property_delegations (
   tenant_id       UUID NOT NULL,
   actor_id        UUID NOT NULL,
   property_id     UUID NOT NULL,
@@ -70,7 +70,7 @@ CREATE TABLE property_delegations (
 );
 
 -- Idempotent Command Journal bound to actor + operation + true FIPS 180-4 SHA-256 fingerprint
-CREATE TABLE commands (
+CREATE TABLE IF NOT EXISTS commands (
   tenant_id       UUID NOT NULL,
   request_id      UUID NOT NULL,
   actor_id        UUID NOT NULL,
@@ -84,7 +84,7 @@ CREATE TABLE commands (
   FOREIGN KEY (tenant_id, actor_id) REFERENCES actors(tenant_id, id)
 );
 
-CREATE TABLE bookings (
+CREATE TABLE IF NOT EXISTS bookings (
   tenant_id       UUID NOT NULL,
   property_id     UUID NOT NULL,
   id              UUID NOT NULL,
@@ -99,7 +99,7 @@ CREATE TABLE bookings (
   FOREIGN KEY (tenant_id, command_id) REFERENCES commands(tenant_id, result_id)
 );
 
-CREATE TABLE cancellations (
+CREATE TABLE IF NOT EXISTS cancellations (
   tenant_id       UUID NOT NULL,
   booking_id      UUID NOT NULL,
   reason          TEXT NOT NULL CHECK (reason IN ('HOTEL_CANCEL','SERVICE_FAILURE')),
@@ -110,7 +110,7 @@ CREATE TABLE cancellations (
   FOREIGN KEY (tenant_id, cancelled_by) REFERENCES actors(tenant_id, id)
 );
 
-CREATE TABLE assignments (
+CREATE TABLE IF NOT EXISTS assignments (
   tenant_id       UUID NOT NULL,
   id              UUID NOT NULL,
   booking_id      UUID NOT NULL,
@@ -136,7 +136,7 @@ CREATE TABLE assignments (
 );
 
 -- [V14.1 FIX] True seat uniqueness for ACTIVE seats only (allows linked replacement on same seat)
-CREATE UNIQUE INDEX idx_active_seat_per_booking
+CREATE UNIQUE INDEX IF NOT EXISTS idx_active_seat_per_booking
   ON assignments (tenant_id, booking_id, seat)
   WHERE status = 'ACTIVE';
 
@@ -193,7 +193,7 @@ CREATE TRIGGER trg_assignment_seat_capacity
   FOR EACH ROW EXECUTE FUNCTION enforce_assignment_seat_capacity();
 
 -- Append-only attendance chain with DB-enforced role, delegation, window & SoD checks
-CREATE TABLE attendance_events (
+CREATE TABLE IF NOT EXISTS attendance_events (
   tenant_id       UUID NOT NULL,
   assignment_id   UUID NOT NULL,
   step            SMALLINT NOT NULL CHECK (step BETWEEN 1 AND 3), -- 1=IN, 2=OUT, 3=VERIFY
@@ -266,7 +266,7 @@ CREATE TRIGGER trg_attendance_integrity
   FOR EACH ROW EXECUTE FUNCTION enforce_attendance_integrity();
 
 -- First-class Signed Banquet Report lifecycle (immutable version chain, strict INSERT/UPDATE/DELETE guards)
-CREATE TABLE banquet_reports (
+CREATE TABLE IF NOT EXISTS banquet_reports (
   tenant_id       UUID NOT NULL,
   booking_id      UUID NOT NULL,
   id              UUID NOT NULL,
@@ -290,7 +290,7 @@ CREATE TABLE banquet_reports (
 );
 
 -- At most ONE active ACCEPTED billable report per booking
-CREATE UNIQUE INDEX idx_one_accepted_report_per_booking
+CREATE UNIQUE INDEX IF NOT EXISTS idx_one_accepted_report_per_booking
   ON banquet_reports (tenant_id, booking_id)
   WHERE status = 'ACCEPTED';
 
@@ -384,7 +384,7 @@ CREATE TRIGGER trg_banquet_report_integrity
 -- Append-only Double-Entry Ledger WITH Reversal & Dispute Support
 -- [D-04 FIX] Canonical 9-event taxonomy matched 1:1 with TypeScript LEDGER_EVENT_TYPES
 -- (Legacy aliases mapped: EARN->SHIFT_RECOGNITION, REFUND->CANCELLATION_REFUND, REVERSAL->RECOVERY_REVERSAL)
-CREATE TABLE journal_entries (
+CREATE TABLE IF NOT EXISTS journal_entries (
   tenant_id       UUID NOT NULL,
   id              UUID NOT NULL,
   idempotency_key TEXT NOT NULL,
@@ -406,11 +406,11 @@ CREATE TABLE journal_entries (
   FOREIGN KEY (tenant_id, reverses_id) REFERENCES journal_entries(tenant_id, id)
 );
 
-CREATE UNIQUE INDEX idx_one_reversal_per_entry
+CREATE UNIQUE INDEX IF NOT EXISTS idx_one_reversal_per_entry
   ON journal_entries (tenant_id, reverses_id)
   WHERE event_type = 'RECOVERY_REVERSAL';
 
-CREATE TABLE journal_lines (
+CREATE TABLE IF NOT EXISTS journal_lines (
   tenant_id       UUID NOT NULL,
   entry_id        UUID NOT NULL,
   line_no         SMALLINT NOT NULL CHECK (line_no >= 1),
@@ -484,11 +484,13 @@ BEGIN
   RETURN NEW;
 END; $$;
 
+DROP TRIGGER IF EXISTS trg_entry_min_lines ON journal_entries;
 CREATE CONSTRAINT TRIGGER trg_entry_min_lines
   AFTER INSERT ON journal_entries
   DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW EXECUTE FUNCTION verify_entry_complete_and_balanced();
 
+DROP TRIGGER IF EXISTS trg_entry_balanced ON journal_lines;
 CREATE CONSTRAINT TRIGGER trg_entry_balanced
   AFTER INSERT ON journal_lines
   DEFERRABLE INITIALLY DEFERRED
@@ -524,7 +526,7 @@ CREATE TRIGGER trg_journal_line_same_tx
   FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_journal_line_same_tx();
 
 -- [D-17 P1 FIX] Persistent, restart-safe webhook replay table with fail-closed RLS + monotonic transition guard
-CREATE TABLE atithi_v14.webhook_events (
+CREATE TABLE IF NOT EXISTS atithi_v14.webhook_events (
   tenant_id           UUID NOT NULL,
   provider            TEXT NOT NULL CHECK (provider IN ('RAZORPAY','RAZORPAY_ROUTE','MANUAL_SANDBOX')),
   provider_event_id   TEXT NOT NULL CHECK (length(provider_event_id) BETWEEN 1 AND 128),
@@ -559,7 +561,7 @@ CREATE TRIGGER trg_webhook_event_transition
   FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_webhook_event_transition();
 
 -- [F-02 / V14.14 FIX] Durable transactional payout outbox table with tenant-scoped idempotency, SLA timestamps & RLS
-CREATE TABLE atithi_v14.payout_outbox (
+CREATE TABLE IF NOT EXISTS atithi_v14.payout_outbox (
   tenant_id           UUID NOT NULL,
   id                  UUID NOT NULL,
   idempotency_key     TEXT NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 128 AND btrim(idempotency_key, E' \t\n\r\f\v') <> ''),
@@ -597,13 +599,13 @@ CREATE TABLE atithi_v14.payout_outbox (
   FOREIGN KEY (tenant_id) REFERENCES atithi_v14.tenants(id)
 );
 
--- [V14.15.1] Case-insensitive trimmed unique UTR index (strips ASCII/tab/newline/NBSP/zero-width edge whitespace)
+-- [V14.15.1 / V14.16 N-2] Case-insensitive unique UTR index aligned with CHECK (strips ALL whitespace incl. spaces inside UTR)
 CREATE UNIQUE INDEX IF NOT EXISTS uq_payout_outbox_norm_utr
   ON atithi_v14.payout_outbox (
     upper(
       regexp_replace(
         provider_utr,
-        '^[[:space:]' || U&'\00A0\200B\200C\200D\FEFF' || ']+|[[:space:]' || U&'\00A0\200B\200C\200D\FEFF' || ']+$',
+        '[[:space:]' || U&'\00A0\200B\200C\200D\FEFF' || ']+',
         '',
         'g'
       )
@@ -649,12 +651,12 @@ CREATE TRIGGER trg_payout_outbox_immutable
   BEFORE UPDATE ON atithi_v14.payout_outbox
   FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_payout_outbox_update();
 
--- [V14.15 / V14.15.1] Persistent single-use QR token redemption registry (global jti uniqueness + strict whitespace CHECK + tenant RLS)
-CREATE TABLE atithi_v14.qr_token_redemptions (
+-- [V14.15 / V14.16 N-1] Persistent single-use QR token redemption registry (global jti uniqueness + full Unicode whitespace CHECK + tenant RLS)
+CREATE TABLE IF NOT EXISTS atithi_v14.qr_token_redemptions (
   tenant_id      UUID NOT NULL,
-  jti            TEXT NOT NULL CHECK (length(jti) BETWEEN 1 AND 128 AND btrim(jti, E' \t\n\r\f\v') <> ''),
-  venue_id       TEXT NOT NULL CHECK (length(venue_id) BETWEEN 1 AND 128 AND btrim(venue_id, E' \t\n\r\f\v') <> ''),
-  assignment_id  TEXT NOT NULL CHECK (length(assignment_id) BETWEEN 1 AND 128 AND btrim(assignment_id, E' \t\n\r\f\v') <> ''),
+  jti            TEXT NOT NULL CHECK (length(jti) BETWEEN 1 AND 128 AND regexp_replace(jti, '[[:space:]' || U&'\00A0\200B\200C\200D\FEFF' || ']+', '', 'g') <> ''),
+  venue_id       TEXT NOT NULL CHECK (length(venue_id) BETWEEN 1 AND 128 AND regexp_replace(venue_id, '[[:space:]' || U&'\00A0\200B\200C\200D\FEFF' || ']+', '', 'g') <> ''),
+  assignment_id  TEXT NOT NULL CHECK (length(assignment_id) BETWEEN 1 AND 128 AND regexp_replace(assignment_id, '[[:space:]' || U&'\00A0\200B\200C\200D\FEFF' || ']+', '', 'g') <> ''),
   expires_at     TIMESTAMPTZ NOT NULL,
   redeemed_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, jti),
