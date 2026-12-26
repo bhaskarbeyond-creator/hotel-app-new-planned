@@ -152,7 +152,7 @@ export function recordOutboxSuccess(
   if (typeof providerUtr !== 'string') {
     throw new RangeError('providerUtr is required when marking payout SUCCEEDED');
   }
-  const normalizedUtr = providerUtr.replace(/[\s\u00A0\u200B-\u200D\uFEFF]+/g, '');
+  const normalizedUtr = providerUtr.replace(/[\s\u000B\u00A0\u2007-\u200F\u2028-\u202F\u205F\u2060\u3000\uFEFF]+/g, '');
   if (normalizedUtr.length < 6) {
     throw new RangeError('providerUtr must contain at least 6 non-whitespace characters when marking payout SUCCEEDED');
   }

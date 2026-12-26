@@ -1603,10 +1603,10 @@ test('[T-V14151-01] V14.15.1 Hardening: Normalized docType dedup (lowercase/padd
   const rollbackSql = fs.readFileSync(path.join(root, 'db/rollback.sql'), 'utf8');
   for (const [label, text] of [['001_atithi_v14.sql', migSql], ['sqlSchema.ts', sql.POSTGRES_V14_MIGRATION_SQL]] as const) {
     assert.ok(text.includes('amount_paise > 0 AND amount_paise <= 9007199254740991'), `${label} missing JS safe-int ceiling`);
-    assert.ok(text.includes("regexp_replace(idempotency_key, '[[:space:]"), `${label} missing idempotency_key whitespace check`);
-    assert.ok(text.includes("regexp_replace(jti, '[[:space:]"), `${label} missing jti whitespace check`);
-    assert.ok(text.includes("regexp_replace(venue_id, '[[:space:]"), `${label} missing venue_id whitespace check`);
-    assert.ok(text.includes("regexp_replace(assignment_id, '[[:space:]"), `${label} missing assignment_id whitespace check`);
+    assert.ok(text.includes("regexp_replace(idempotency_key, E'[\\\\s"), `${label} missing idempotency_key whitespace check`);
+    assert.ok(text.includes("regexp_replace(jti, E'[\\\\s"), `${label} missing jti whitespace check`);
+    assert.ok(text.includes("regexp_replace(venue_id, E'[\\\\s"), `${label} missing venue_id whitespace check`);
+    assert.ok(text.includes("regexp_replace(assignment_id, E'[\\\\s"), `${label} missing assignment_id whitespace check`);
     assert.ok(text.includes('CREATE OR REPLACE FUNCTION atithi_v14.guard_payout_outbox_update()'), `${label} missing payout_outbox update guard`);
     assert.ok(text.includes('trg_payout_outbox_immutable'), `${label} missing trg_payout_outbox_immutable`);
     assert.ok(text.includes('DROP TRIGGER IF EXISTS trg_webhook_event_transition'), `${label} missing idempotent trigger drop`);
@@ -1768,11 +1768,14 @@ test('[T-V1416-01] V14.16 Closure & Shift Passport: [P1-2/P1-3/P1-4/N-1/N-2/N-3]
     assert.ok(utrIdxStart >= 0, `${label} missing normalized UTR unique index`);
     const utrIdxBlock = text.slice(utrIdxStart, text.indexOf(';', utrIdxStart));
     assert.ok(utrIdxBlock.includes('upper(') && utrIdxBlock.includes('regexp_replace(') && utrIdxBlock.includes('provider_utr'), `${label} UTR index missing upper(regexp_replace(provider_utr, ...))`);
-    assert.ok(utrIdxBlock.includes('00A0') && utrIdxBlock.includes('200B') && utrIdxBlock.includes('FEFF'), `${label} UTR index missing Unicode whitespace strip`);
+    assert.ok(
+      utrIdxBlock.includes('u000B') && utrIdxBlock.includes('u00A0') && utrIdxBlock.includes('u2007-') && utrIdxBlock.includes('uFEFF'),
+      `${label} UTR index missing Unicode whitespace strip`
+    );
     assert.equal(utrIdxBlock.includes('^') || utrIdxBlock.includes('$'), false, `${label} UTR index should strip internal whitespace too`);
     for (const col of ['jti', 'venue_id', 'assignment_id']) {
       assert.ok(
-        text.includes(`regexp_replace(${col}, '[[:space:]`) && text.includes('00A0') && text.includes('FEFF'),
+        text.includes(`regexp_replace(${col}, E'[\\\\s`) && text.includes('u000B') && text.includes('u00A0') && text.includes('uFEFF'),
         `${label} missing Unicode whitespace check for ${col}`
       );
     }
@@ -1996,10 +1999,11 @@ test('[T-V1417-01] V14.17 Residual Hardening, Zero-Pocket-Risk Guard & First-Cla
       `${label} missing terminal-row BEFORE DELETE guard on payout_outbox`
     );
     assert.ok(
-      text.includes("length(regexp_replace(idempotency_key, '[[:space:]") &&
-        text.includes('00A0') &&
-        text.includes('200B') &&
-        text.includes('FEFF'),
+      text.includes("length(regexp_replace(idempotency_key, E'[\\\\s") &&
+        text.includes('u000B') &&
+        text.includes('u00A0') &&
+        text.includes('u2007-') &&
+        text.includes('uFEFF'),
       `${label} missing Unicode whitespace CHECK on payout_outbox.idempotency_key`
     );
   }
@@ -2155,4 +2159,187 @@ test('[T-V1417-01] V14.17 Residual Hardening, Zero-Pocket-Risk Guard & First-Cla
     assert.ok(btn.includes('min-h-11'), `Button missing min-h-11 touch target: ${btn.slice(0, 120)}`);
   }
 });
+
+test('[T-V14171-01] V14.17.1: 16 Hospitality Roles, safetyGuard.ts, strict uppercase DBT allow-list & clean PG16 E-string whitespace regex', async () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const fraud = await import('./fraudGuard');
+  const passport = await import('./workerPassport');
+  const safety = await import('./safetyGuard');
+  const outbox = await import('./payoutOutbox');
+  const sql = await import('../data/sqlSchema');
+
+  // 1. All 16 roles present in ROLE_RANK with expected ranks
+  assert.equal(Object.keys(fraud.ROLE_RANK).length, 16, 'Expected 16 total roles in ROLE_RANK');
+  for (const r of ['HELPER', 'HOUSEKEEPING', 'DISHWASHER', 'LOADER'] as const) {
+    assert.equal(fraud.ROLE_RANK[r], 1, `${r} should be rank 1`);
+  }
+  for (const r of ['STEWARD', 'BUFFET_RUNNER', 'VALET', 'FRONT_DESK', 'EVENT_HOST', 'SECURITY_GUARD'] as const) {
+    assert.equal(fraud.ROLE_RANK[r], 2, `${r} should be rank 2`);
+  }
+  for (const r of ['CAPTAIN', 'BARTENDER', 'SOUS_CHEF', 'AV_TECH'] as const) {
+    assert.equal(fraud.ROLE_RANK[r], 3, `${r} should be rank 3`);
+  }
+  for (const r of ['CHEF', 'EVENT_SUPERVISOR'] as const) {
+    assert.equal(fraud.ROLE_RANK[r], 4, `${r} should be rank 4`);
+  }
+
+  // Cross-specialty substitution & padding still blocked
+  const pepper = 'TEST_PEPPER_V14171';
+  const kycA = fraud.computeServerKycHash(
+    { docType: 'PAN', idNormalized: 'ABCDE1234F', bankIfsc: 'SBIN0001234', bankAccountLast4: '1111' },
+    pepper
+  );
+  const kycB = fraud.computeServerKycHash(
+    { docType: 'PAN', idNormalized: 'FGHIJ5678K', bankIfsc: 'HDFC0005678', bankAccountLast4: '2222' },
+    pepper
+  );
+  const baseRow = {
+    bookingId: 'BK-ROLES-1',
+    propertyId: 'PROP-1',
+    shiftStartMs: Date.UTC(2026, 6, 1, 4, 0),
+    shiftEndMs: Date.UTC(2026, 6, 1, 10, 0),
+    scheduledMinutes: 360,
+    billedMinutes: 360,
+    actualWorkedMinutes: 360,
+    floorExtensionApproved: false,
+    surgeMultiplierApplied: 1,
+    surgeApproved: false,
+    dpdpConsentRecorded: true,
+  };
+  const roleFindings = fraud.checkAssignmentsFraud([
+    { ...baseRow, workerId: 'W-VAL', kycMaskedHash: kycA, verifiedRole: 'VALET', billedRole: 'SECURITY_GUARD' },
+    { ...baseRow, workerId: 'W-HK', kycMaskedHash: kycB, verifiedRole: 'HOUSEKEEPING', billedRole: 'STEWARD' },
+  ]);
+  assert.ok(
+    roleFindings.some((f) => f.code === 'F04_ROLE_CROSS_SUBSTITUTION' && f.evidenceRef === 'W-VAL'),
+    'VALET -> SECURITY_GUARD must be blocked as F04_ROLE_CROSS_SUBSTITUTION'
+  );
+  assert.ok(
+    roleFindings.some((f) => f.code === 'F04_ROLE_TIER_PADDING' && f.evidenceRef === 'W-HK'),
+    'HOUSEKEEPING -> STEWARD must be blocked as F04_ROLE_TIER_PADDING'
+  );
+
+  // WorkerPassport accepts newly added roles (e.g. AV_TECH, EVENT_SUPERVISOR)
+  const avEval = passport.evaluateWorkerPassportTier({
+    workerId: 'W-AV',
+    role: 'AV_TECH',
+    kycVerified: true,
+    dpdpConsentRecorded: true,
+    verifiedCompletedShifts: 4,
+    ghostOrKycFlagsCount: 0,
+    onTimePct: 97,
+    noShowsLast10: 0,
+    noShowsLast20: 0,
+    disputeRatePct: 0,
+    supervisorRatings: [],
+  });
+  assert.equal(avEval.role, 'AV_TECH');
+  assert.equal(avEval.tier, 'VERIFIED');
+
+  // 2. safetyGuard.ts checks
+  const nightBlocked = safety.evaluateNightShiftSafety({
+    startsAtIstHour: 18,
+    endsAtIstHour: 23,
+    isNightShiftConsentGiven: false,
+    safeDropTransportConfirmed: false,
+    teamSize: 1,
+    supervisorPresent: false,
+    alcoholServed: true,
+  });
+  assert.equal(nightBlocked.allowed, false);
+  assert.equal(nightBlocked.overlapsNightWindow, true);
+  assert.equal(nightBlocked.requiresSafeDrop, true);
+  assert.equal(nightBlocked.optOutPenaltyPaise, 0);
+  assert.ok(nightBlocked.violations.length >= 3);
+
+  const nightOk = safety.evaluateNightShiftSafety({
+    startsAtIstHour: 18,
+    endsAtIstHour: 23,
+    isNightShiftConsentGiven: true,
+    safeDropTransportConfirmed: true,
+    teamSize: 4,
+    supervisorPresent: true,
+    alcoholServed: true,
+  });
+  assert.equal(nightOk.allowed, true);
+  assert.equal(nightOk.violations.length, 0);
+
+  const earlyStartNoDrop = safety.evaluateNightShiftSafety({
+    startsAtIstHour: 5,
+    endsAtIstHour: 12,
+    isNightShiftConsentGiven: true,
+    safeDropTransportConfirmed: false,
+    teamSize: 2,
+    supervisorPresent: true,
+    alcoholServed: false,
+  });
+  assert.equal(earlyStartNoDrop.allowed, false);
+  assert.equal(earlyStartNoDrop.requiresSafeDrop, true);
+
+  const equalPayBad = safety.evaluateEqualPayCheck({
+    roleA: 'STEWARD',
+    wagePaiseA: 80_000,
+    genderA: 'MALE',
+    roleB: 'STEWARD',
+    wagePaiseB: 70_000,
+    genderB: 'FEMALE',
+  });
+  assert.equal(equalPayBad.compliant, false);
+  assert.equal(equalPayBad.wageGapPaise, 10_000);
+
+  const equalPayOk = safety.evaluateEqualPayCheck({
+    roleA: 'STEWARD',
+    wagePaiseA: 80_000,
+    genderA: 'MALE',
+    roleB: 'STEWARD',
+    wagePaiseB: 80_000,
+    genderB: 'FEMALE',
+  });
+  assert.equal(equalPayOk.compliant, true);
+
+  assert.equal(safety.evaluateRoleComplianceLicence({ role: 'SECURITY_GUARD', psaraLicenseValid: false }).compliant, false);
+  assert.equal(safety.evaluateRoleComplianceLicence({ role: 'SECURITY_GUARD', psaraLicenseValid: true }).compliant, true);
+  assert.equal(safety.evaluateRoleComplianceLicence({ role: 'CHEF', fssaiHygieneCertValid: false }).compliant, false);
+  assert.equal(safety.evaluateRoleComplianceLicence({ role: 'SOUS_CHEF', fssaiHygieneCertValid: false }).compliant, false);
+  assert.equal(safety.evaluateRoleComplianceLicence({ role: 'BUFFET_RUNNER', fssaiHygieneCertValid: true }).compliant, true);
+
+  const esc = safety.createSafetyEscalation({
+    incidentId: 'INC-01',
+    type: 'POSH_HARASSMENT',
+    reporterId: 'W-10',
+    assignmentId: 'ASG-20',
+    nowMs: 1_766_896_200_000,
+  });
+  assert.equal(esc.routeTo, 'HUMAN_SAFETY_DESK_AND_IC');
+  assert.equal(esc.affectsWorkerRating, false);
+  assert.equal(esc.affectsEarnedWage, false);
+  assert.equal(esc.status, 'OPEN_URGENT');
+
+  // 3. payoutOutbox rejects both 'CASH' and lowercase 'upi' (strict uppercase DBT allow-list)
+  for (const ch of ['CASH', 'upi']) {
+    assert.throws(
+      () =>
+        outbox.createOutboxJob({
+          id: `JOB-CH-${ch}`,
+          tenantId: 'TEN-1',
+          idempotencyKey: `IDEMP-${ch}`,
+          amountPaise: 50_000,
+          channel: ch as 'UPI',
+          nowMs: 1_766_896_200_000,
+        }),
+      RangeError,
+      `Channel '${ch}' must be rejected`
+    );
+  }
+
+  // 4. SQL migration & sqlSchema.ts have ZERO literal E'\v' escapes and use the full V14.17.1 Unicode whitespace regex
+  const migSql = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  const fullPattern = "E'[\\\\s\\\\u000B\\\\u00A0\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u3000\\\\uFEFF]+'";
+  for (const [label, text] of [['001_atithi_v14.sql', migSql], ['sqlSchema.ts', sql.POSTGRES_V14_MIGRATION_SQL]] as const) {
+    assert.equal(/E'[^']*\\v/.test(text), false, `${label} must not contain invalid PostgreSQL E'\\v' escape`);
+    const matches = text.split(fullPattern).length - 1;
+    assert.equal(matches, 6, `${label} expected 6 occurrences of full Unicode whitespace regex, got ${matches}`);
+  }
+});
+
 

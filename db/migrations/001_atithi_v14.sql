@@ -564,7 +564,7 @@ CREATE TRIGGER trg_webhook_event_transition
 CREATE TABLE IF NOT EXISTS atithi_v14.payout_outbox (
   tenant_id           UUID NOT NULL,
   id                  UUID NOT NULL,
-  idempotency_key     TEXT NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 128 AND length(regexp_replace(idempotency_key, '[[:space:]' || U&'\00A0\200B\200C\200D\FEFF' || ']+', '', 'g')) > 0),
+  idempotency_key     TEXT NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 128 AND length(regexp_replace(idempotency_key, E'[\\s\\u000B\\u00A0\\u2007-\\u200F\\u2028-\\u202F\\u205F\\u2060\\u3000\\uFEFF]+', '', 'g')) > 0),
   amount_paise        BIGINT NOT NULL CHECK (amount_paise > 0 AND amount_paise <= 9007199254740991),
   channel             TEXT NOT NULL CHECK (channel IN ('UPI','IMPS','NEFT','BANK_TRANSFER')),
   status              TEXT NOT NULL CHECK (status IN ('PENDING','DISPATCHING','RETRY_WAIT','SUCCEEDED','DEAD_LETTER')),
@@ -582,7 +582,7 @@ CREATE TABLE IF NOT EXISTS atithi_v14.payout_outbox (
     status <> 'SUCCEEDED'
     OR (
       provider_utr IS NOT NULL
-      AND length(regexp_replace(provider_utr, '[[:space:]' || U&'\00A0\200B\200C\200D\FEFF' || ']+', '', 'g')) >= 6
+      AND length(regexp_replace(provider_utr, E'[\\s\\u000B\\u00A0\\u2007-\\u200F\\u2028-\\u202F\\u205F\\u2060\\u3000\\uFEFF]+', '', 'g')) >= 6
       AND last_dispatched_at IS NOT NULL
       AND settled_at IS NOT NULL
     )
@@ -605,7 +605,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_payout_outbox_norm_utr
     upper(
       regexp_replace(
         provider_utr,
-        '[[:space:]' || U&'\00A0\200B\200C\200D\FEFF' || ']+',
+        E'[\\s\\u000B\\u00A0\\u2007-\\u200F\\u2028-\\u202F\\u205F\\u2060\\u3000\\uFEFF]+',
         '',
         'g'
       )
@@ -669,9 +669,9 @@ CREATE TRIGGER trg_payout_outbox_no_delete_terminal
 -- [V14.15 / V14.16 N-1] Persistent single-use QR token redemption registry (global jti uniqueness + full Unicode whitespace CHECK + tenant RLS)
 CREATE TABLE IF NOT EXISTS atithi_v14.qr_token_redemptions (
   tenant_id      UUID NOT NULL,
-  jti            TEXT NOT NULL CHECK (length(jti) BETWEEN 1 AND 128 AND regexp_replace(jti, '[[:space:]' || U&'\00A0\200B\200C\200D\FEFF' || ']+', '', 'g') <> ''),
-  venue_id       TEXT NOT NULL CHECK (length(venue_id) BETWEEN 1 AND 128 AND regexp_replace(venue_id, '[[:space:]' || U&'\00A0\200B\200C\200D\FEFF' || ']+', '', 'g') <> ''),
-  assignment_id  TEXT NOT NULL CHECK (length(assignment_id) BETWEEN 1 AND 128 AND regexp_replace(assignment_id, '[[:space:]' || U&'\00A0\200B\200C\200D\FEFF' || ']+', '', 'g') <> ''),
+  jti            TEXT NOT NULL CHECK (length(jti) BETWEEN 1 AND 128 AND regexp_replace(jti, E'[\\s\\u000B\\u00A0\\u2007-\\u200F\\u2028-\\u202F\\u205F\\u2060\\u3000\\uFEFF]+', '', 'g') <> ''),
+  venue_id       TEXT NOT NULL CHECK (length(venue_id) BETWEEN 1 AND 128 AND regexp_replace(venue_id, E'[\\s\\u000B\\u00A0\\u2007-\\u200F\\u2028-\\u202F\\u205F\\u2060\\u3000\\uFEFF]+', '', 'g') <> ''),
+  assignment_id  TEXT NOT NULL CHECK (length(assignment_id) BETWEEN 1 AND 128 AND regexp_replace(assignment_id, E'[\\s\\u000B\\u00A0\\u2007-\\u200F\\u2028-\\u202F\\u205F\\u2060\\u3000\\uFEFF]+', '', 'g') <> ''),
   expires_at     TIMESTAMPTZ NOT NULL,
   redeemed_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, jti),

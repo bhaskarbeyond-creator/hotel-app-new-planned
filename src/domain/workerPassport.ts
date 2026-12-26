@@ -11,7 +11,7 @@
  *   - Standby reliability buffers are ALWAYS hotel-funded, never absorbed by AtithiOps or deducted from worker wages
  */
 
-import type { RoleTier } from './fraudGuard';
+import { ROLE_RANK, type RoleTier } from './fraudGuard';
 
 export type WorkerPassportTier = 'NEW' | 'VERIFIED' | 'RELIABLE' | 'ELITE';
 
@@ -50,7 +50,7 @@ export interface WorkerPassportEvaluation {
   appealRequiredBeforeDowngrade: true;
 }
 
-const VALID_ROLES = new Set<RoleTier>(['HELPER', 'STEWARD', 'CAPTAIN', 'BARTENDER', 'CHEF']);
+const VALID_ROLES = new Set<RoleTier>(Object.keys(ROLE_RANK) as RoleTier[]);
 const AUTHORIZED_REVIEWERS = new Set<RatingReviewerRole>(['SUPERVISOR', 'HOTEL_MANAGER']);
 
 /**

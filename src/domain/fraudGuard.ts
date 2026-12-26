@@ -13,14 +13,45 @@
  *        GST 180-day ITC reversal alert, DPDP Act 2023 NFKC/multi-Indic/zero-width Aadhaar blocker)
  */
 
-export type RoleTier = 'HELPER' | 'STEWARD' | 'CAPTAIN' | 'BARTENDER' | 'CHEF';
+export type RoleTier =
+  // Rank 1
+  | 'HELPER'
+  | 'HOUSEKEEPING'
+  | 'DISHWASHER'
+  | 'LOADER'
+  // Rank 2
+  | 'STEWARD'
+  | 'BUFFET_RUNNER'
+  | 'VALET'
+  | 'FRONT_DESK'
+  | 'EVENT_HOST'
+  | 'SECURITY_GUARD'
+  // Rank 3
+  | 'CAPTAIN'
+  | 'BARTENDER'
+  | 'SOUS_CHEF'
+  | 'AV_TECH'
+  // Rank 4
+  | 'CHEF'
+  | 'EVENT_SUPERVISOR';
 
 export const ROLE_RANK: Record<RoleTier, number> = {
   HELPER: 1,
+  HOUSEKEEPING: 1,
+  DISHWASHER: 1,
+  LOADER: 1,
   STEWARD: 2,
+  BUFFET_RUNNER: 2,
+  VALET: 2,
+  FRONT_DESK: 2,
+  EVENT_HOST: 2,
+  SECURITY_GUARD: 2,
   CAPTAIN: 3,
   BARTENDER: 3,
+  SOUS_CHEF: 3,
+  AV_TECH: 3,
   CHEF: 4,
+  EVENT_SUPERVISOR: 4,
 };
 
 export type SettlementChannel = 'UPI' | 'IMPS' | 'NEFT' | 'BANK_TRANSFER' | 'CASH' | 'PETTY_CASH' | 'IMPREST';
