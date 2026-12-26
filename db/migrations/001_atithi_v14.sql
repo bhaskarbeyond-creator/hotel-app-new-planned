@@ -518,7 +518,7 @@ CREATE TRIGGER trg_journal_line_same_tx
   BEFORE INSERT ON atithi_v14.journal_lines
   FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_journal_line_same_tx();
 
--- [D-17 P1 FIX] Persistent, restart-safe webhook replay table with fail-closed RLS
+-- [D-17 P1 FIX] Persistent, restart-safe webhook replay table with fail-closed RLS + monotonic transition guard
 CREATE TABLE atithi_v14.webhook_events (
   tenant_id           UUID NOT NULL,
   provider            TEXT NOT NULL CHECK (provider IN ('RAZORPAY','RAZORPAY_ROUTE','MANUAL_SANDBOX')),
@@ -531,6 +531,26 @@ CREATE TABLE atithi_v14.webhook_events (
   PRIMARY KEY (tenant_id, provider, provider_event_id),
   FOREIGN KEY (tenant_id) REFERENCES atithi_v14.tenants(id)
 );
+
+CREATE FUNCTION atithi_v14.guard_webhook_event_transition() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = atithi_v14, pg_temp AS $$
+BEGIN
+  IF OLD.status = 'PROCESSED' AND NEW.status <> 'PROCESSED' THEN
+    RAISE EXCEPTION 'Illegal webhook_events rollback % -> %', OLD.status, NEW.status;
+  END IF;
+  IF OLD.status = 'FAILED' AND NEW.status = 'RECEIVED' THEN
+    RAISE EXCEPTION 'Illegal webhook_events rollback % -> %', OLD.status, NEW.status;
+  END IF;
+  IF NEW.payload_fingerprint <> OLD.payload_fingerprint THEN
+    RAISE EXCEPTION 'webhook_events payload_fingerprint is immutable';
+  END IF;
+  RETURN NEW;
+END; $$;
+
+CREATE TRIGGER trg_webhook_event_transition
+  BEFORE UPDATE ON atithi_v14.webhook_events
+  FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_webhook_event_transition();
 
 -- [D-03 FIX] Pooled Multi-Tenant RLS across ALL 13 tables (including tenants via id = require_tenant_id() and webhook_events)
 ALTER TABLE atithi_v14.tenants ENABLE ROW LEVEL SECURITY;

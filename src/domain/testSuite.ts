@@ -889,12 +889,12 @@ export function runAllV122Tests(): LiveTestResult[] {
     {
       id: 'T-SQL-02',
       category: 'V14.2 Fixes',
-      name: '[D-01/D-02/D-03/D-04/D-06/D-19] Pins search_path on all 8 SQL functions, adds app_runtime role contract, forces tenants RLS & unifies 9 event types',
+      name: '[D-01/D-02/D-03/D-04/D-06/D-17/D-19] Pins search_path on all 9 SQL functions, adds app_runtime role contract, forces tenants RLS & unifies 9 event types',
       fn: () => {
         const searchPathDefs = POSTGRES_MIGRATION_SQL.match(/^SET search_path = atithi_v14, pg_temp AS \$\$/gm) ?? [];
         assert(
-          searchPathDefs.length === 8,
-          `Expected all 8 SQL functions to pin SET search_path = atithi_v14, pg_temp, found ${searchPathDefs.length}`
+          searchPathDefs.length === 9,
+          `Expected all 9 SQL functions to pin SET search_path = atithi_v14, pg_temp, found ${searchPathDefs.length}`
         );
         assert(
           POSTGRES_MIGRATION_SQL.includes('ALTER ROLE app_runtime SET search_path = atithi_v14, pg_temp;'),

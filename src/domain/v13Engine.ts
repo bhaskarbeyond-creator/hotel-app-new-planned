@@ -890,6 +890,7 @@ export interface CashFlowMonthRow {
   deferredRevenueLiabilityPaise: Paise;
   gstInvoicedLiabilityPaise: Paise;
   gstCollectedLiabilityPaise: Paise;
+  gstFloatAdvancePaise: Paise;
   refundReservePaise: Paise;
   unrestrictedOperatingCashPaise: Paise;
 }
@@ -919,6 +920,7 @@ export function v14CashFlowValley(params?: {
   closingDeferredRevenuePaise: Paise;
   closingGstInvoicedPaise: Paise;
   closingGstCollectedPaise: Paise;
+  closingGstFloatAdvancePaise: Paise;
   closingRefundReservePaise: Paise;
   closingUnrestrictedOperatingCashPaise: Paise;
 } {
@@ -989,7 +991,8 @@ export function v14CashFlowValley(params?: {
     if (mCum < monthlyMin) monthlyMin = mCum;
     if (aCum < annualMin) annualMin = aCum;
 
-    const unrestrictedOperatingCashPaise = aCum - deferredRevenueLiabilityPaise - cumRefundReserve;
+    const gstFloatAdvancePaise = Math.max(0, cumGstInvoiced - cumGstCollected);
+    const unrestrictedOperatingCashPaise = aCum - deferredRevenueLiabilityPaise - cumRefundReserve - gstFloatAdvancePaise;
 
     rows.push({
       month,
@@ -1002,6 +1005,7 @@ export function v14CashFlowValley(params?: {
       deferredRevenueLiabilityPaise,
       gstInvoicedLiabilityPaise: cumGstInvoiced,
       gstCollectedLiabilityPaise: cumGstCollected,
+      gstFloatAdvancePaise,
       refundReservePaise: cumRefundReserve,
       unrestrictedOperatingCashPaise,
     });
@@ -1020,6 +1024,7 @@ export function v14CashFlowValley(params?: {
     closingDeferredRevenuePaise: last?.deferredRevenueLiabilityPaise ?? 0,
     closingGstInvoicedPaise: last?.gstInvoicedLiabilityPaise ?? 0,
     closingGstCollectedPaise: last?.gstCollectedLiabilityPaise ?? 0,
+    closingGstFloatAdvancePaise: last?.gstFloatAdvancePaise ?? 0,
     closingRefundReservePaise: last?.refundReservePaise ?? 0,
     closingUnrestrictedOperatingCashPaise: last?.unrestrictedOperatingCashPaise ?? 0,
   };

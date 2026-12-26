@@ -275,10 +275,11 @@ test('[T-FRD-02] FraudGuard: [F-01/F-03] Blocks ghost duplicate KYC inside booki
     surgeApproved: false,
     dpdpConsentRecorded: true,
   };
+  const hSame = 'a'.repeat(64);
   const findings = fg.checkAssignmentsFraud([
-    { ...base, workerId: 'W1', kycMaskedHash: 'h_same', bookingId: 'B1', shiftStartMs: 1000, shiftEndMs: 5000 },
-    { ...base, workerId: 'W1-DUP', kycMaskedHash: 'h_same', bookingId: 'B1', shiftStartMs: 1000, shiftEndMs: 5000 },
-    { ...base, workerId: 'W1-OTHER', kycMaskedHash: 'h_same', bookingId: 'B2', shiftStartMs: 3000, shiftEndMs: 7000 },
+    { ...base, workerId: 'W1', kycMaskedHash: hSame, bookingId: 'B1', shiftStartMs: 1000, shiftEndMs: 5000 },
+    { ...base, workerId: 'W1-DUP', kycMaskedHash: hSame, bookingId: 'B1', shiftStartMs: 1000, shiftEndMs: 5000 },
+    { ...base, workerId: 'W1-OTHER', kycMaskedHash: hSame, bookingId: 'B2', shiftStartMs: 3000, shiftEndMs: 7000 },
   ]);
   assert.ok(findings.some((f) => f.code === 'F01_GHOST_DUPLICATE_IDENTITY' && f.severity === 'BLOCK'));
   assert.ok(findings.some((f) => f.code === 'F03_SIMULTANEOUS_SHIFT' && f.severity === 'BLOCK'));
@@ -289,7 +290,7 @@ test('[T-FRD-03] FraudGuard: [F-04/F-05] Blocks role-tier skill padding, unverif
   const findings = fg.checkAssignmentsFraud([
     {
       workerId: 'W-PAD',
-      kycMaskedHash: 'h_pad',
+      kycMaskedHash: 'b'.repeat(64),
       propertyId: 'P1',
       bookingId: 'B1',
       shiftStartMs: 0,
@@ -349,7 +350,7 @@ test('[T-FRD-06] FraudGuard: [C-01 DPDP] Blocks missing DPDP consent and raw 12-
   const findings = fg.checkAssignmentsFraud([
     {
       workerId: 'W-DPDP',
-      kycMaskedHash: 'h_dpdp',
+      kycMaskedHash: 'c'.repeat(64),
       propertyId: 'P1',
       bookingId: 'B1',
       shiftStartMs: 0,
@@ -385,7 +386,7 @@ test('[T-FRD-07] FraudGuard: Clean compliant DBT event passes combined gate with
     assignments: [
       {
         workerId: 'W-OK',
-        kycMaskedHash: 'h_ok',
+        kycMaskedHash: 'd'.repeat(64),
         propertyId: 'P1',
         bookingId: 'EVT-CLEAN',
         shiftStartMs: 0,
@@ -418,5 +419,127 @@ test('[T-FRD-07] FraudGuard: Clean compliant DBT event passes combined gate with
   assert.equal(res.passed, true);
   assert.equal(res.requiresManualReview, false);
   assert.equal(res.findings.length, 0);
+});
+
+test('[T-FRD-08] FraudGuard Hardened: Closes all arena.ai adversarial bypasses (geofence, dashed/Indic Aadhaar, HOLD_REVIEW, cross-role, NaN, fatigue cap)', async () => {
+  const fg = await import('./fraudGuard');
+  const validHash = 'e'.repeat(64);
+  const now = 2_000_000;
+
+  // 1. Dashed, glued, Devanagari, and full-width Aadhaar evasions
+  for (const note of [
+    '9876-5432-1234',
+    'X987654321234',
+    '९८७६ ५४३२ १२३४',
+    '９８７６５４３２１２３４',
+  ]) {
+    const f = fg.checkAssignmentsFraud([
+      {
+        workerId: 'W-EV',
+        kycMaskedHash: validHash,
+        propertyId: 'P1',
+        bookingId: 'B1',
+        shiftStartMs: 0,
+        shiftEndMs: 1000,
+        verifiedRole: 'STEWARD',
+        billedRole: 'STEWARD',
+        clockInDistanceMeters: 50,
+        scheduledMinutes: 480,
+        billedMinutes: 480,
+        actualWorkedMinutes: 480,
+        floorExtensionApproved: false,
+        surgeMultiplierApplied: 1,
+        surgeApproved: false,
+        dpdpConsentRecorded: true,
+        rawNotes: note,
+      },
+    ]);
+    assert.ok(f.some((x) => x.code === 'C01_DPDP_RAW_AADHAAR_EXPOSED'), `Missed raw Aadhaar evasion: ${note}`);
+  }
+
+  // 2. Missing/NaN geofence -> HOLD_REVIEW, CAPTAIN<->BARTENDER cross-substitution -> BLOCK, unknown role -> BLOCK
+  const ev = fg.checkAssignmentsFraud([
+    {
+      workerId: 'W-GEO',
+      kycMaskedHash: 'f'.repeat(64),
+      propertyId: 'P1',
+      bookingId: 'B1',
+      shiftStartMs: 0,
+      shiftEndMs: 1000,
+      verifiedRole: 'CAPTAIN',
+      billedRole: 'BARTENDER',
+      clockInDistanceMeters: undefined,
+      scheduledMinutes: 480,
+      billedMinutes: 300,
+      actualWorkedMinutes: 300,
+      floorExtensionApproved: false,
+      surgeMultiplierApplied: Number.NaN,
+      surgeApproved: false,
+      dpdpConsentRecorded: true,
+    },
+    {
+      workerId: 'W-FAT',
+      kycMaskedHash: 'f'.repeat(64),
+      propertyId: 'P1',
+      bookingId: 'B2',
+      shiftStartMs: 2000,
+      shiftEndMs: 4000,
+      verifiedRole: 'CHEFX' as unknown as import('./fraudGuard').RoleTier,
+      billedRole: 'CHEF',
+      clockInDistanceMeters: 20,
+      scheduledMinutes: 300,
+      billedMinutes: 300,
+      actualWorkedMinutes: 300,
+      floorExtensionApproved: false,
+      surgeMultiplierApplied: 1,
+      surgeApproved: false,
+      dpdpConsentRecorded: true,
+    },
+  ]);
+  assert.ok(ev.some((x) => x.code === 'F03_MISSING_GEOFENCE_DATA'));
+  assert.ok(ev.some((x) => x.code === 'F04_ROLE_CROSS_SUBSTITUTION'));
+  assert.ok(ev.some((x) => x.code === 'F04_INVALID_ROLE_TIER'));
+  assert.ok(ev.some((x) => x.code === 'F05_INVALID_NUMERIC_INPUT'));
+  assert.ok(ev.some((x) => x.code === 'F01_DAILY_SHIFT_FATIGUE_CAP'));
+
+  // 3. passed MUST be false when HOLD_REVIEW exists (e.g., missing spotCheckCount)
+  const gate = fg.evaluateZeroToleranceFraudGate({
+    threeWay: {
+      bookingId: 'B-HOLD',
+      beoAuthorizedHeadcount: 20,
+      writtenAddendumApproved: false,
+      securityGatePassCount: 20,
+      billedHeadcount: 20,
+      spotCheckCount: undefined,
+    },
+    assignments: [],
+    collusion: { managerId: 'M1', totalBookingsReviewed: 2, topAgencyBookingsCount: 2, reviewDurationSeconds: 180 },
+    settlement: {
+      channel: 'UPI',
+      agencyLicenseValidUntilMs: now + 86_400_000,
+      evaluationTimeMs: now,
+      monthlyEcrUploaded: true,
+      offeredDailyWagePaise: 90000,
+      stateMinDailyWagePaise: 70000,
+      invoiceAgeDays: 10,
+      invoicePaid: false,
+    },
+  });
+  assert.equal(gate.passed, false, 'passed MUST be false when HOLD_REVIEW exists');
+  assert.equal(gate.noBlock, true, 'noBlock stays true when only HOLD_REVIEW exists');
+  assert.equal(gate.requiresManualReview, true);
+
+  // 4. NaN compliance input fails closed
+  const nanComp = fg.checkSettlementCompliance({
+    channel: 'UPI',
+    agencyLicenseValidUntilMs: now + 1000,
+    evaluationTimeMs: now,
+    monthlyEcrUploaded: true,
+    offeredDailyWagePaise: Number.NaN,
+    stateMinDailyWagePaise: 70000,
+    invoiceAgeDays: 10,
+    invoicePaid: false,
+  });
+  assert.ok(nanComp.some((x) => x.code === 'C01_INVALID_COMPLIANCE_INPUT' && x.severity === 'BLOCK'));
 });
 

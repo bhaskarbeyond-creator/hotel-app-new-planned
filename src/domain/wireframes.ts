@@ -687,6 +687,14 @@ export function performWorkerShiftAction(
   if (!row) return { ok: false, state, operationId: opId, message: `Assignment ${assignmentId} not found.` };
 
   if (action === 'ADD_OVERTIME') {
+    if (row.status !== 'CHECKED_IN' && row.status !== 'CHECKED_OUT') {
+      return {
+        ok: false,
+        state,
+        operationId: opId,
+        message: `Cannot add overtime while shift status is ${row.status} (must be CHECKED_IN or CHECKED_OUT).`,
+      };
+    }
     const nextCrew = state.crew.map((c) =>
       c.id === assignmentId ? { ...c, overtimeMinutes: c.overtimeMinutes + 30 } : c
     );
@@ -1137,7 +1145,7 @@ export function syncOfflinePaperQueue(
   const nextQueue = state.offlineQueue.map((item) => {
     if (item.syncStatus !== 'QUEUED') return item;
     const existing = nextServerRefs.find(
-      (s) => s.idempotencyKey === item.idempotencyKey || s.paperRef === item.paperRef
+      (s) => s.idempotencyKey === item.idempotencyKey || (s.paperRef === item.paperRef && s.idempotencyKey.includes(item.bookingId))
     );
     if (existing) {
       if (existing.payloadFingerprint === item.payloadFingerprint) {
