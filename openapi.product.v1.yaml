@@ -1,0 +1,334 @@
+openapi: 3.1.0
+info:
+  title: AtithiOps Product V1 API
+  version: 14.29.0
+  description: |
+    Tenant-scoped, deny-by-default RBAC API for Banquet Reconciliation Lite (`atithi_product_v1`).
+    Uses dedicated `PRODUCT_SESSION_SECRET` HMAC-SHA256 Bearer tokens with `aud: "product-v1"`,
+    `typ: "product-session"`, and durable session revocation (`jti`).
+servers:
+  - url: /
+components:
+  securitySchemes:
+    productBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: HMAC-SHA256 (`aud: product-v1`, max 8h TTL)
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+        reason:
+          type: string
+    BookingStatus:
+      type: string
+      enum: [OPEN, ALLOCATED, IN_PROGRESS, RECONCILING, CLOSED, CANCELLED]
+    AssignmentStatus:
+      type: string
+      enum: [OFFERED, ACCEPTED, DECLINED, REPLACED]
+    QrPurpose:
+      type: string
+      enum: [CHECK_IN, CHECK_OUT]
+    ReportStatus:
+      type: string
+      enum: [SUBMITTED, APPROVED, REVISION_REQUESTED]
+    DisputeStatus:
+      type: string
+      enum: [OPEN, UNDER_REVIEW, RESOLVED, REJECTED]
+security:
+  - productBearer: []
+paths:
+  /api/v1/auth/login:
+    post:
+      summary: Sign in with per-user email and password (salted scrypt)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+                role: { type: string, enum: [BUYER, AGENCY, WORKER, ADMIN] }
+      responses:
+        '200': { description: Issued audience-isolated product-v1 Bearer token }
+        '400': { description: Missing email or password }
+        '401': { description: Invalid credentials }
+        '429': { description: Rate limited (includes Retry-After header) }
+  /api/v1/auth/logout:
+    post:
+      summary: Durably revoke the active session token (`revoked_at`)
+      responses:
+        '200': { description: Session revoked }
+        '401': { description: Unauthorized or already revoked }
+  /api/v1/me:
+    get:
+      summary: Return verified session profile and audience
+      responses:
+        '200': { description: Current authenticated user }
+        '401': { description: Unauthorized or revoked }
+  /api/v1/bookings:
+    get:
+      summary: List tenant-scoped bookings (WORKER sees only assigned bookings)
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200': { description: Paginated booking list }
+        '401': { description: Unauthorized }
+    post:
+      summary: Create a booking (BUYER or ADMIN, scoped idempotency)
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, roleCode, headcount, startsAt, endsAt]
+              properties:
+                title: { type: string, minLength: 3, maxLength: 120 }
+                roleCode: { type: string, maxLength: 40 }
+                headcount: { type: integer, minimum: 1, maximum: 500 }
+                startsAt: { type: string, format: date-time }
+                endsAt: { type: string, format: date-time }
+                propertyId: { type: string, format: uuid }
+      responses:
+        '200': { description: Idempotent replay matched }
+        '201': { description: Booking created }
+        '400': { description: Missing Idempotency-Key or invalid payload }
+        '403': { description: Forbidden role }
+        '409': { description: IDEMPOTENCY_CONFLICT }
+  /api/v1/bookings/{id}:
+    get:
+      summary: Retrieve booking detail with object-level WORKER participation authz
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Booking detail, assignments, reports, and disputes }
+        '400': { description: MALFORMED_ID }
+        '403': { description: Unassigned WORKER forbidden }
+        '404': { description: Not found or other tenant }
+    patch:
+      summary: Transition booking status with preconditions and CAS row_version
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: '#/components/schemas/BookingStatus' }
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '200': { description: Updated booking }
+        '403': { description: Forbidden role }
+        '409': { description: INVALID_STATE_TRANSITION, PRECONDITION_FAILED, or STALE_VERSION }
+  /api/v1/bookings/{id}/assignments:
+    put:
+      summary: Non-destructively replace booking seat roster (AGENCY or ADMIN)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assignments]
+              properties:
+                expectedVersion: { type: integer, minimum: 1 }
+                assignments:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [workerId]
+                    properties:
+                      seatNo: { type: integer, minimum: 1 }
+                      workerId: { type: string, format: uuid }
+      responses:
+        '200': { description: Updated booking and active assignments }
+        '400': { description: Invalid seat or worker }
+        '403': { description: Forbidden role }
+        '409': { description: ATTENDANCE_RECORDED_LOCKED or STALE_VERSION }
+  /api/v1/assignments/{id}:
+    patch:
+      summary: Update assignment status with transition matrix and CAS row_version
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: '#/components/schemas/AssignmentStatus' }
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '200': { description: Updated assignment }
+        '403': { description: Forbidden role or non-owner WORKER }
+        '409': { description: INVALID_STATE_TRANSITION, ATTENDANCE_RECORDED_LOCKED, or STALE_VERSION }
+  /api/v1/assignments/{id}/gate-token:
+    post:
+      summary: Mint a purpose-bound single-use QR gate grant (BUYER, AGENCY, or ADMIN)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                purpose: { $ref: '#/components/schemas/QrPurpose', default: CHECK_IN }
+                ttlMs: { type: integer, minimum: 1, maximum: 900000 }
+      responses:
+        '200': { description: Signed single-use QR token and jti }
+        '403': { description: Forbidden role }
+        '404': { description: Assignment not found }
+  /api/v1/assignments/{id}/clock:
+    post:
+      summary: Consume a purpose-bound single-use QR grant and append attendance event
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, action]
+              properties:
+                token: { type: string }
+                action: { $ref: '#/components/schemas/QrPurpose' }
+      responses:
+        '200': { description: Attendance event recorded }
+        '401': { description: Invalid or expired QR token }
+        '403': { description: Forbidden role or non-owner WORKER }
+        '409': { description: QR_ALREADY_USED, QR_PURPOSE_MISMATCH, or INVALID_CLOCK_SEQUENCE }
+  /api/v1/bookings/{id}/reports:
+    post:
+      summary: Submit a report revision with server-computed verifiedHeadcount (AGENCY or ADMIN)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [notes]
+              properties:
+                notes: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '201': { description: Report revision created }
+        '403': { description: Forbidden role }
+        '409': { description: Booking closed or cancelled }
+  /api/v1/reports/{id}:
+    patch:
+      summary: Approve or request revision on a report (forbids self-approval; APPROVED immutable)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [APPROVED, REVISION_REQUESTED] }
+                notes: { type: string, maxLength: 1000 }
+      responses:
+        '200': { description: Report reviewed }
+        '403': { description: SELF_APPROVAL_FORBIDDEN or forbidden role }
+        '409': { description: REPORT_ALREADY_APPROVED }
+  /api/v1/bookings/{id}/disputes:
+    post:
+      summary: Open a dispute (booking participants only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [evidenceNote]
+              properties:
+                evidenceNote: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '201': { description: Dispute opened }
+        '403': { description: Non-participant forbidden }
+        '404': { description: Booking not found }
+  /api/v1/disputes/{id}:
+    patch:
+      summary: Review or resolve a dispute (ADMIN only, forbids self-resolution, CAS row_version)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: '#/components/schemas/DisputeStatus' }
+                resolutionNote: { type: string, maxLength: 2000 }
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '200': { description: Dispute updated }
+        '400': { description: RESOLUTION_NOTE_REQUIRED }
+        '403': { description: SELF_RESOLUTION_FORBIDDEN or non-ADMIN forbidden }
+        '409': { description: INVALID_STATE_TRANSITION or STALE_VERSION }

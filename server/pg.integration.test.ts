@@ -10,7 +10,11 @@ import {
   redeemQrTokenAtomic,
   reserveSponsorBudget,
 } from './pgRepositories';
+import type { AddressInfo } from 'node:net';
 import type { PayoutProviderAdapter } from './payoutWorker';
+import { createAtithiOpsServer } from './index';
+import { PRODUCT_TOKEN_AUDIENCE, PRODUCT_TOKEN_TYPE, hashPassword } from './productApi';
+import { createPgProductRepository } from './productPgRepository';
 
 const DATABASE_URL = process.env.DATABASE_URL?.trim() ?? '';
 const TENANT_A = '11111111-aaaa-4bbb-8ccc-000000000001';
@@ -2113,6 +2117,261 @@ test(
       assert.equal(recAfter.ambiguousOutcomeCount - recBefore.ambiguousOutcomeCount, 3);
       assert.equal(recAfter.fullySettled, false);
       assert.equal(recAfter.reconciled, false);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await pool.end();
+    }
+  }
+);
+
+test(
+  '[PG-11] V14.29: atithi_product_v1 RLS, durable sessions revocation, audience isolation, QR sequence, self-approval/resolution guards',
+  { skip: skipReason },
+  async () => {
+    const pool = createPgPool({ connectionString: DATABASE_URL });
+    const sessionSecret = 'pg11_engine_secret_at_least_32_characters_ok';
+    const productSessionSecret = 'pg11_product_isolated_secret_at_least_32_ok!';
+    const qrSigningSecret = 'pg11_qr_signing_secret_at_least_32_chars_ok!';
+
+    const buyerAId = crypto.randomUUID();
+    const agencyAId = crypto.randomUUID();
+    const workerA1UserId = crypto.randomUUID();
+    const workerA2UserId = crypto.randomUUID();
+    const adminAId = crypto.randomUUID();
+    const buyerBId = crypto.randomUUID();
+    const workerA1Id = crypto.randomUUID();
+    const workerA2Id = crypto.randomUUID();
+    const propertyAId = crypto.randomUUID();
+    const suffix = crypto.randomUUID().slice(0, 8);
+
+    const pws = {
+      buyerA: `PgBuyerA!${suffix}`,
+      agencyA: `PgAgencyA!${suffix}`,
+      workerA1: `PgWorkerA1!${suffix}`,
+      workerA2: `PgWorkerA2!${suffix}`,
+      adminA: `PgAdminA!${suffix}`,
+      buyerB: `PgBuyerB!${suffix}`,
+    };
+
+    const emails = {
+      buyerA: `pg11-buyer-a-${suffix}@test.local`,
+      agencyA: `pg11-agency-a-${suffix}@test.local`,
+      workerA1: `pg11-worker-a1-${suffix}@test.local`,
+      workerA2: `pg11-worker-a2-${suffix}@test.local`,
+      adminA: `pg11-admin-a-${suffix}@test.local`,
+      buyerB: `pg11-buyer-b-${suffix}@test.local`,
+    };
+
+    await withTenantTx(pool, { tenantId: TENANT_A, role: 'app_runtime' }, async (client) => {
+      const insertUser = (id: string, email: string, role: string, name: string, prop: string | null, pw: string) =>
+        client.query(
+          `INSERT INTO atithi_product_v1.users (tenant_id, id, email, role, display_name, property_id, password_hash)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [TENANT_A, id, email, role, name, prop, hashPassword(pw)]
+        );
+      await insertUser(buyerAId, emails.buyerA, 'BUYER', 'PG11 Buyer A', propertyAId, pws.buyerA);
+      await insertUser(agencyAId, emails.agencyA, 'AGENCY', 'PG11 Agency A', null, pws.agencyA);
+      await insertUser(workerA1UserId, emails.workerA1, 'WORKER', 'PG11 Worker A1', null, pws.workerA1);
+      await insertUser(workerA2UserId, emails.workerA2, 'WORKER', 'PG11 Worker A2', null, pws.workerA2);
+      await insertUser(adminAId, emails.adminA, 'ADMIN', 'PG11 Admin A', null, pws.adminA);
+
+      const phoneHash1 = crypto.createHash('sha256').update(`+91999${suffix}1`).digest('hex');
+      const phoneHash2 = crypto.createHash('sha256').update(`+91999${suffix}2`).digest('hex');
+      await client.query(
+        `INSERT INTO atithi_product_v1.workers (tenant_id, id, user_id, agency_id, display_name, phone_hash, verified, active)
+         VALUES ($1, $2, $3, $4, 'PG11 Worker One', $5, true, true),
+                ($1, $6, $7, $4, 'PG11 Worker Two', $8, true, true)`,
+        [TENANT_A, workerA1Id, workerA1UserId, agencyAId, phoneHash1, workerA2Id, workerA2UserId, phoneHash2]
+      );
+    });
+
+    await withTenantTx(pool, { tenantId: TENANT_B, role: 'app_runtime' }, async (client) => {
+      await client.query(
+        `INSERT INTO atithi_product_v1.users (tenant_id, id, email, role, display_name, property_id, password_hash)
+         VALUES ($1, $2, $3, 'BUYER', 'PG11 Buyer B', $4, $5)`,
+        [TENANT_B, buyerBId, emails.buyerB, crypto.randomUUID(), hashPassword(pws.buyerB)]
+      );
+    });
+
+    const repo = createPgProductRepository(pool, {
+      knownTenantIds: [TENANT_A, TENANT_B],
+      role: 'app_runtime',
+    });
+    const server = createAtithiOpsServer({
+      pgPool: pool,
+      sessionSecret,
+      productSessionSecret,
+      qrSigningSecret,
+      productRepository: repo,
+      nodeEnv: 'test',
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+    const auth = (tok: string) => ({
+      'content-type': 'application/json',
+      authorization: `Bearer ${tok}`,
+    });
+    const login = async (email: string, password: string) => {
+      const r = await fetch(`${base}/api/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      return {
+        status: r.status,
+        body: (await r.json()) as { token?: string; persistenceMode?: string; error?: string },
+      };
+    };
+
+    try {
+      const buyerA = await login(emails.buyerA, pws.buyerA);
+      const agencyA = await login(emails.agencyA, pws.agencyA);
+      const workerA1 = await login(emails.workerA1, pws.workerA1);
+      const workerA2 = await login(emails.workerA2, pws.workerA2);
+      const adminA = await login(emails.adminA, pws.adminA);
+      const buyerB = await login(emails.buyerB, pws.buyerB);
+
+      for (const l of [buyerA, agencyA, workerA1, workerA2, adminA, buyerB]) {
+        assert.equal(l.status, 200);
+        assert.equal(l.body.persistenceMode, 'postgres');
+        assert.ok(l.body.token);
+      }
+
+      const payload = JSON.parse(
+        Buffer.from(buyerA.body.token!.split('.')[0], 'base64url').toString('utf8')
+      ) as { aud: string; typ: string };
+      assert.equal(payload.aud, PRODUCT_TOKEN_AUDIENCE);
+      assert.equal(payload.typ, PRODUCT_TOKEN_TYPE);
+
+      // Product token rejected by frozen engine route
+      const engineRes = await fetch(`${base}/api/payouts/claim`, {
+        method: 'POST',
+        headers: auth(adminA.body.token!),
+        body: JSON.stringify({ workerId: 'pg11' }),
+      });
+      assert.equal(engineRes.status, 401);
+
+      // Create booking with idempotency
+      const createRes = await fetch(`${base}/api/v1/bookings`, {
+        method: 'POST',
+        headers: { ...auth(buyerA.body.token!), 'idempotency-key': `pg11-book-${suffix}` },
+        body: JSON.stringify({
+          title: 'PG11 Gala Dinner',
+          roleCode: 'BANQUET_SERVER',
+          headcount: 2,
+          propertyId: propertyAId,
+          startsAt: new Date(Date.now() + 3600_000).toISOString(),
+          endsAt: new Date(Date.now() + 8 * 3600_000).toISOString(),
+        }),
+      });
+      assert.equal(createRes.status, 201);
+      const bookingId = ((await createRes.json()) as { booking: { id: string } }).booking.id;
+
+      // Cross-tenant RLS isolation
+      const tenantBGet = await fetch(`${base}/api/v1/bookings/${bookingId}`, {
+        headers: auth(buyerB.body.token!),
+      });
+      assert.equal(tenantBGet.status, 404);
+
+      // Assign workerA1 to seat 1
+      const assignRes = await fetch(`${base}/api/v1/bookings/${bookingId}/assignments`, {
+        method: 'PUT',
+        headers: auth(agencyA.body.token!),
+        body: JSON.stringify({
+          expectedVersion: 1,
+          assignments: [{ seatNo: 1, workerId: workerA1Id }],
+        }),
+      });
+      assert.equal(assignRes.status, 200);
+      const assignmentId = ((await assignRes.json()) as { assignments: Array<{ id: string }> }).assignments[0].id;
+
+      // Cross-worker isolation
+      const w2Get = await fetch(`${base}/api/v1/bookings/${bookingId}`, {
+        headers: auth(workerA2.body.token!),
+      });
+      assert.equal(w2Get.status, 403);
+
+      // Purpose-bound CHECK_OUT before CHECK_IN rejected 409 INVALID_CLOCK_SEQUENCE
+      const earlyOutQr = (await (
+        await fetch(`${base}/api/v1/assignments/${assignmentId}/gate-token`, {
+          method: 'POST',
+          headers: auth(buyerA.body.token!),
+          body: JSON.stringify({ purpose: 'CHECK_OUT', ttlMs: 60_000 }),
+        })
+      ).json()) as { token: string };
+      const earlyOutRes = await fetch(`${base}/api/v1/assignments/${assignmentId}/clock`, {
+        method: 'POST',
+        headers: auth(workerA1.body.token!),
+        body: JSON.stringify({ token: earlyOutQr.token, action: 'CHECK_OUT' }),
+      });
+      assert.equal(earlyOutRes.status, 409);
+      assert.equal(((await earlyOutRes.json()) as { error: string }).error, 'INVALID_CLOCK_SEQUENCE');
+
+      // CHECK_IN succeeds, report verifiedHeadcount is server-computed, self-approval forbidden
+      const inQr = (await (
+        await fetch(`${base}/api/v1/assignments/${assignmentId}/gate-token`, {
+          method: 'POST',
+          headers: auth(buyerA.body.token!),
+          body: JSON.stringify({ purpose: 'CHECK_IN', ttlMs: 60_000 }),
+        })
+      ).json()) as { token: string };
+      const inRes = await fetch(`${base}/api/v1/assignments/${assignmentId}/clock`, {
+        method: 'POST',
+        headers: auth(workerA1.body.token!),
+        body: JSON.stringify({ token: inQr.token, action: 'CHECK_IN' }),
+      });
+      assert.equal(inRes.status, 200);
+
+      const repRes = await fetch(`${base}/api/v1/bookings/${bookingId}/reports`, {
+        method: 'POST',
+        headers: auth(adminA.body.token!),
+        body: JSON.stringify({ notes: 'PG11 admin report', verifiedHeadcount: 77 }),
+      });
+      assert.equal(repRes.status, 201);
+      const repBody = (await repRes.json()) as { report: { id: string; verifiedHeadcount: number } };
+      assert.equal(repBody.report.verifiedHeadcount, 1);
+
+      const selfApprove = await fetch(`${base}/api/v1/reports/${repBody.report.id}`, {
+        method: 'PATCH',
+        headers: auth(adminA.body.token!),
+        body: JSON.stringify({ status: 'APPROVED', notes: 'Nope' }),
+      });
+      assert.equal(selfApprove.status, 403);
+      assert.equal(((await selfApprove.json()) as { error: string }).error, 'SELF_APPROVAL_FORBIDDEN');
+
+      // Self-resolution forbidden
+      const disputeRes = await fetch(`${base}/api/v1/bookings/${bookingId}/disputes`, {
+        method: 'POST',
+        headers: auth(adminA.body.token!),
+        body: JSON.stringify({ evidenceNote: 'PG11 admin dispute' }),
+      });
+      assert.equal(disputeRes.status, 201);
+      const disp = ((await disputeRes.json()) as { dispute: { id: string; rowVersion: number } }).dispute;
+
+      const selfResolve = await fetch(`${base}/api/v1/disputes/${disp.id}`, {
+        method: 'PATCH',
+        headers: auth(adminA.body.token!),
+        body: JSON.stringify({
+          status: 'RESOLVED',
+          resolutionNote: 'Self-resolve denied',
+          expectedVersion: disp.rowVersion,
+        }),
+      });
+      assert.equal(selfResolve.status, 403);
+      assert.equal(((await selfResolve.json()) as { error: string }).error, 'SELF_RESOLUTION_FORBIDDEN');
+
+      // Durable session revocation
+      const logoutRes = await fetch(`${base}/api/v1/auth/logout`, {
+        method: 'POST',
+        headers: auth(buyerA.body.token!),
+      });
+      assert.equal(logoutRes.status, 200);
+      const afterLogout = await fetch(`${base}/api/v1/me`, {
+        headers: auth(buyerA.body.token!),
+      });
+      assert.equal(afterLogout.status, 401);
+      assert.equal(((await afterLogout.json()) as { error: string }).error, 'TOKEN_REVOKED');
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await pool.end();

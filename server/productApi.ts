@@ -1,24 +1,26 @@
 /**
- * AtithiOps V14.28 — Product Vehicle Sprint 1: 15 Core `/api/v1` Product Routes
+ * AtithiOps V14.29 — Hardened Product V1 API Router (15 `/api/v1` Routes)
  *
- * Tenant-scoped, deny-by-default RBAC router using `server/auth.ts` (`authenticateRequest`,
- * `requireRoles`, `signSessionToken`) and `src/domain/geoLocation.ts` (`mintBoundGateQrToken`,
- * `verifyBoundGateQrToken`).
- *
- * Never requires or exposes `INTERNAL_API_TOKEN` to the browser.
- * Backed by a clean `ProductStore` interface with an in-memory tenant-isolated default
- * (`persistenceMode: 'memory'`), ready to wire PG16 product tables in V14.29 without
- * altering HTTP contracts.
+ * Security & Integrity Guarantees:
+ *   - P0-01: Per-user salted `crypto.scryptSync` + `crypto.timingSafeEqual` (zero shared passcode, zero hardcoded prod creds)
+ *   - P0-02: Audience-isolated HMAC-SHA256 product tokens signed with `PRODUCT_SESSION_SECRET`,
+ *            `aud: 'product-v1'`, `typ: 'product-session'`, durable `sessions` revocation check (`jti`)
+ *   - P0-03: Fail closed in `NODE_ENV=production` unless `PRODUCT_SESSION_SECRET` (>=32 chars, distinct
+ *            from `SESSION_SECRET`) AND a durable PostgreSQL repository are configured
+ *   - P1-01: Object-level participation authz (WORKER sees ONLY assigned bookings/reports/disputes)
+ *   - P1-02: Read-inside-tx / lock semantics + CAS `row_version` (`409 STALE_VERSION`)
+ *   - P1-03: Non-destructive roster replacement (`replaces_id`, preserves seats, blocks removing attended seats)
+ *   - P1-04: Explicit booking & assignment state-transition matrices with operational preconditions
+ *   - P1-05: Purpose-bound single-use QR grants (`CHECK_IN` | `CHECK_OUT`); rejects `CHECK_OUT` without prior `CHECK_IN` (`409 INVALID_CLOCK_SEQUENCE`)
+ *   - P1-06: Server-computed `verifiedHeadcount` from append-only `attendance_events`; forbids self-approval (`403`); approved reports immutable (`409`)
+ *   - P1-07: Only booking participants may open disputes; forbids self-resolution (`403`)
+ *   - P1-08: Scoped idempotency `(tenant_id, actor_id, operation, idempotency_key)` with fingerprint mismatch (`409`)
+ *   - P1-12: Bounded rate-limiter map (expired entry pruning + hard max size cap)
+ *   - P2-04: Safe `decodeURIComponent` returning `400 MALFORMED_ID`
  */
 
 import crypto from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import {
-  authenticateRequest,
-  requireRoles,
-  signSessionToken,
-  type AuthRole,
-} from './auth';
 import {
   MAX_QR_TOKEN_LENGTH,
   mintBoundGateQrToken,
@@ -28,12 +30,19 @@ import {
 const STRICT_UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-7][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_BODY_BYTES = 1024 * 1024;
-const SESSION_TTL_SEC = 8 * 60 * 60; // <= 8h session lifetime
+const MIN_SECRET_LEN = 32;
+const SESSION_TTL_SEC = 8 * 60 * 60; // max 8h lifetime
+const MAX_IAT_FUTURE_SKEW_SEC = 60;
 const LOGIN_RATE_LIMIT_MAX = 10;
 const LOGIN_RATE_LIMIT_WINDOW_MS = 60_000;
+const MAX_RATE_LIMIT_ENTRIES = 5_000;
 const MAX_QR_TTL_MS = 15 * 60 * 1000;
 const DEFAULT_QR_TTL_MS = 5 * 60 * 1000;
 
+export const PRODUCT_TOKEN_AUDIENCE = 'product-v1' as const;
+export const PRODUCT_TOKEN_TYPE = 'product-session' as const;
+
+export type ProductRole = 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN';
 export type BookingStatus =
   | 'OPEN'
   | 'ALLOCATED'
@@ -41,61 +50,148 @@ export type BookingStatus =
   | 'RECONCILING'
   | 'CLOSED'
   | 'CANCELLED';
-
 export type AssignmentStatus = 'OFFERED' | 'ACCEPTED' | 'DECLINED' | 'REPLACED';
+export type QrPurpose = 'CHECK_IN' | 'CHECK_OUT';
 export type ReportStatus = 'SUBMITTED' | 'APPROVED' | 'REVISION_REQUESTED';
 export type DisputeStatus = 'OPEN' | 'UNDER_REVIEW' | 'RESOLVED' | 'REJECTED';
 
-export interface ProductUser {
-  sub: string;
-  email: string;
+const VALID_PRODUCT_ROLES: ReadonlySet<string> = new Set<ProductRole>([
+  'BUYER',
+  'AGENCY',
+  'WORKER',
+  'ADMIN',
+]);
+
+export class ProductApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly details?: Record<string, unknown>;
+
+  constructor(status: number, code: string, message?: string, details?: Record<string, unknown>) {
+    super(message ?? code);
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export interface ProductUserRecord {
   tenantId: string;
-  role: Exclude<AuthRole, 'SYSTEM'>;
+  id: string;
+  email: string;
+  role: ProductRole;
   displayName: string;
   propertyId: string | null;
+  passwordHash: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface PublicProductUser {
+  sub: string;
+  tenantId: string;
+  role: ProductRole;
+  displayName: string;
+  propertyId: string | null;
+}
+
+export interface ProductWorkerRecord {
+  tenantId: string;
+  id: string;
+  userId: string | null;
+  agencyId: string | null;
+  displayName: string;
+  phoneHash: string;
+  verified: boolean;
+  active: boolean;
+}
+
+export interface ProductSessionClaims {
+  sub: string;
+  tenantId: string;
+  role: ProductRole;
+  aud: typeof PRODUCT_TOKEN_AUDIENCE;
+  typ: typeof PRODUCT_TOKEN_TYPE;
+  jti: string;
+  iat: number;
+  exp: number;
+}
+
+export interface ProductSessionRecord {
+  tenantId: string;
+  jti: string;
+  userId: string;
+  tokenHash: string;
+  audience: typeof PRODUCT_TOKEN_AUDIENCE;
+  expiresAt: string;
+  revokedAt: string | null;
+  createdAt: string;
 }
 
 export interface ProductBooking {
   id: string;
   tenantId: string;
-  venueId: string;
+  buyerUserId: string;
+  agencyTenantId: string | null;
+  propertyId: string;
   title: string;
   roleCode: string;
   headcount: number;
   startsAt: string;
   endsAt: string;
   status: BookingStatus;
-  createdBy: string;
+  rowVersion: number;
   createdAt: string;
-  updatedAt: string;
 }
 
 export interface ProductAssignment {
   id: string;
   tenantId: string;
   bookingId: string;
-  workerSub: string;
-  workerName: string;
-  roleCode: string;
   seatNo: number;
+  workerId: string;
+  workerUserId: string | null;
+  workerName: string;
   status: AssignmentStatus;
+  replacesId: string | null;
+  rowVersion: number;
   checkedInAt: string | null;
   checkedOutAt: string | null;
-  updatedAt: string;
+  createdAt: string;
 }
 
-export interface ProductReport {
+export interface ProductQrGrant {
+  tenantId: string;
+  jti: string;
+  assignmentId: string;
+  purpose: QrPurpose;
+  expiresAt: string;
+  consumedAt: string | null;
+  createdBy: string;
+}
+
+export interface ProductAttendanceEvent {
+  tenantId: string;
+  id: string;
+  assignmentId: string;
+  bookingId: string;
+  eventType: QrPurpose;
+  qrJti: string;
+  actorId: string;
+  recordedAt: string;
+}
+
+export interface ProductReportRevision {
   id: string;
   tenantId: string;
   bookingId: string;
+  revisionNo: number;
   submittedBy: string;
-  summary: string;
-  headcountVerified: number;
-  grossAmountPaise: number | null;
+  verifiedHeadcount: number;
+  approvedBy: string | null;
   status: ReportStatus;
-  reviewerNote: string | null;
+  notes: string;
   createdAt: string;
-  updatedAt: string;
 }
 
 export interface ProductDispute {
@@ -103,108 +199,266 @@ export interface ProductDispute {
   tenantId: string;
   bookingId: string;
   openedBy: string;
-  openedByRole: AuthRole;
-  reason: string;
-  evidenceNote: string;
+  resolvedBy: string | null;
   status: DisputeStatus;
+  evidenceNote: string;
   resolutionNote: string | null;
+  rowVersion: number;
   createdAt: string;
-  updatedAt: string;
 }
 
-export interface ProductStore {
+export interface IdempotencyRecord {
+  requestFingerprint: string;
+  responseStatus: number;
+  responseBody: Record<string, unknown>;
+}
+
+export interface ProductRepository {
   readonly persistenceMode: 'memory' | 'postgres';
-  revokeTokenHash(tokenHash: string, expSec: number): void;
-  isTokenHashRevoked(tokenHash: string, nowSec: number): boolean;
+  findUsersByEmail(email: string): Promise<ProductUserRecord[]>;
+  getUserById(tenantId: string, userId: string): Promise<ProductUserRecord | null>;
+  createSession(record: ProductSessionRecord): Promise<void>;
+  isSessionActive(tenantId: string, jti: string, tokenHash: string, nowSec: number): Promise<boolean>;
+  revokeSession(tenantId: string, jti: string, tokenHash: string): Promise<void>;
   getIdempotencyRecord(
     tenantId: string,
-    key: string
-  ): { fingerprint: string; bookingId: string } | undefined;
-  setIdempotencyRecord(
+    actorId: string,
+    operation: string,
+    idempotencyKey: string
+  ): Promise<IdempotencyRecord | null>;
+  saveIdempotencyRecord(
     tenantId: string,
-    key: string,
-    fingerprint: string,
-    bookingId: string
-  ): void;
+    actorId: string,
+    operation: string,
+    idempotencyKey: string,
+    record: IdempotencyRecord
+  ): Promise<void>;
   listBookings(
     tenantId: string,
+    viewer: ProductSessionClaims,
     options: { cursor?: string; limit: number }
-  ): { items: ProductBooking[]; nextCursor: string | null; total: number };
-  getBooking(tenantId: string, bookingId: string): ProductBooking | undefined;
-  saveBooking(booking: ProductBooking): void;
-  getAssignmentsByBooking(tenantId: string, bookingId: string): ProductAssignment[];
-  getAssignment(tenantId: string, assignmentId: string): ProductAssignment | undefined;
-  replaceBookingAssignments(
-    tenantId: string,
-    bookingId: string,
-    next: ProductAssignment[]
-  ): void;
-  saveAssignment(assignment: ProductAssignment): void;
-  tryRedeemQrJti(tenantId: string, jti: string, expiresAtMs: number, nowMs: number): boolean;
-  getReportsByBooking(tenantId: string, bookingId: string): ProductReport[];
-  getReport(tenantId: string, reportId: string): ProductReport | undefined;
-  saveReport(report: ProductReport): void;
-  getDisputesByBooking(tenantId: string, bookingId: string): ProductDispute[];
-  getDispute(tenantId: string, disputeId: string): ProductDispute | undefined;
-  saveDispute(dispute: ProductDispute): void;
+  ): Promise<{ items: ProductBooking[]; nextCursor: string | null; total: number }>;
+  getBooking(tenantId: string, bookingId: string): Promise<ProductBooking | null>;
+  isWorkerAssignedToBooking(tenantId: string, bookingId: string, userId: string): Promise<boolean>;
+  createBooking(input: {
+    tenantId: string;
+    actorId: string;
+    idempotencyKey: string;
+    requestFingerprint: string;
+    booking: ProductBooking;
+  }): Promise<{ status: number; body: Record<string, unknown>; idempotentReplay: boolean }>;
+  transitionBookingStatus(input: {
+    tenantId: string;
+    bookingId: string;
+    actorId: string;
+    nextStatus: BookingStatus;
+    expectedVersion?: number;
+  }): Promise<ProductBooking>;
+  listAssignmentsByBooking(tenantId: string, bookingId: string): Promise<ProductAssignment[]>;
+  getAssignment(tenantId: string, assignmentId: string): Promise<ProductAssignment | null>;
+  listWorkers(tenantId: string): Promise<ProductWorkerRecord[]>;
+  replaceBookingAssignmentsAtomic(input: {
+    tenantId: string;
+    bookingId: string;
+    actorId: string;
+    expectedVersion?: number;
+    seats: Array<{ seatNo: number; workerId: string }>;
+  }): Promise<{ booking: ProductBooking; assignments: ProductAssignment[] }>;
+  updateAssignmentStatus(input: {
+    tenantId: string;
+    assignmentId: string;
+    actor: ProductSessionClaims;
+    nextStatus: 'ACCEPTED' | 'DECLINED' | 'REPLACED';
+    expectedVersion?: number;
+  }): Promise<ProductAssignment>;
+  createQrGrant(grant: ProductQrGrant, actorId: string): Promise<void>;
+  consumeQrGrantAndClock(input: {
+    tenantId: string;
+    assignmentId: string;
+    jti: string;
+    purpose: QrPurpose;
+    actor: ProductSessionClaims;
+    nowIso: string;
+  }): Promise<{
+    event: ProductAttendanceEvent;
+    assignment: ProductAssignment;
+    booking: ProductBooking;
+  }>;
+  listReportsByBooking(tenantId: string, bookingId: string): Promise<ProductReportRevision[]>;
+  submitReportRevision(input: {
+    tenantId: string;
+    bookingId: string;
+    actorId: string;
+    notes: string;
+  }): Promise<{ report: ProductReportRevision; booking: ProductBooking }>;
+  reviewReportRevision(input: {
+    tenantId: string;
+    reportId: string;
+    actorId: string;
+    nextStatus: 'APPROVED' | 'REVISION_REQUESTED';
+    notes?: string;
+  }): Promise<{ report: ProductReportRevision; booking: ProductBooking }>;
+  listDisputesByBooking(tenantId: string, bookingId: string): Promise<ProductDispute[]>;
+  openDispute(input: {
+    tenantId: string;
+    bookingId: string;
+    actor: ProductSessionClaims;
+    evidenceNote: string;
+  }): Promise<ProductDispute>;
+  updateDispute(input: {
+    tenantId: string;
+    disputeId: string;
+    actorId: string;
+    nextStatus: DisputeStatus;
+    resolutionNote?: string;
+    expectedVersion?: number;
+  }): Promise<ProductDispute>;
 }
 
-/**
- * Invite-only synthetic pilot accounts (zero hardcoded passwords or secrets).
- * Passcode enforcement is controlled strictly via `PILOT_LOGIN_CODE` env var / context config.
- */
-export const PILOT_ACCOUNTS: readonly ProductUser[] = [
-  {
-    sub: 'usr_buyer_gp',
-    email: 'buyer@grandpalace.demo',
-    tenantId: '11111111-1111-4111-8111-111111111111',
-    role: 'BUYER',
-    displayName: 'Ananya Rao (Grand Palace)',
-    propertyId: '22222222-2222-4222-8222-222222222201',
-  },
-  {
-    sub: 'usr_agency_dc',
-    email: 'agency@deccancrew.demo',
-    tenantId: '11111111-1111-4111-8111-111111111111',
-    role: 'AGENCY',
-    displayName: 'Vikram Nair (Deccan Crew)',
-    propertyId: null,
-  },
-  {
-    sub: 'usr_worker_dc',
-    email: 'worker@deccancrew.demo',
-    tenantId: '11111111-1111-4111-8111-111111111111',
-    role: 'WORKER',
-    displayName: 'Ravi Kumar (Banquet Captain)',
-    propertyId: null,
-  },
-  {
-    sub: 'usr_admin_ops',
-    email: 'admin@atithiops.demo',
-    tenantId: '11111111-1111-4111-8111-111111111111',
-    role: 'ADMIN',
-    displayName: 'Ops Admin (Tenant A)',
-    propertyId: null,
-  },
-  {
-    sub: 'usr_buyer_rc',
-    email: 'buyer@royalcourt.demo',
-    tenantId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-    role: 'BUYER',
-    displayName: 'Meera Desai (Royal Court)',
-    propertyId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb01',
-  },
-  {
-    sub: 'usr_admin_rc',
-    email: 'admin@royalcourt.demo',
-    tenantId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-    role: 'ADMIN',
-    displayName: 'Ops Admin (Tenant B)',
-    propertyId: null,
-  },
-] as const;
+// ---------------------------------------------------------------------------
+// Password hashing (P0-01): per-user salted scrypt + timingSafeEqual
+// ---------------------------------------------------------------------------
 
-const ALLOWED_BOOKING_TRANSITIONS: Readonly<Record<BookingStatus, ReadonlySet<BookingStatus>>> = {
+const SCRYPT_KEY_LEN = 64;
+const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1 } as const;
+
+export function hashPassword(password: string): string {
+  if (typeof password !== 'string' || password.length < 8) {
+    throw new Error('PASSWORD_TOO_SHORT');
+  }
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, SCRYPT_KEY_LEN, SCRYPT_PARAMS).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+export function verifyPassword(password: string, storedHash: string): boolean {
+  if (typeof password !== 'string' || typeof storedHash !== 'string') return false;
+  const parts = storedHash.split('$');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, saltHex, hashHex] = parts;
+  if (!/^[0-9a-f]{32}$/i.test(saltHex) || !/^[0-9a-f]{128}$/i.test(hashHex)) return false;
+  try {
+    const derived = crypto.scryptSync(password, saltHex, SCRYPT_KEY_LEN, SCRYPT_PARAMS);
+    const expected = Buffer.from(hashHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Audience-isolated Product Token Signing / Verification (P0-02)
+// ---------------------------------------------------------------------------
+
+function base64UrlEncode(input: string | Buffer): string {
+  return Buffer.from(input)
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '');
+}
+
+function base64UrlDecodeStrict(input: string): Buffer | null {
+  if (!input || !/^[A-Za-z0-9_-]+$/.test(input)) return null;
+  if (input.length % 4 === 1) return null;
+  const padded = input.replace(/-/g, '+').replace(/_/g, '/');
+  const rem = padded.length % 4;
+  const b64 = rem === 0 ? padded : padded + '='.repeat(4 - rem);
+  const buf = Buffer.from(b64, 'base64');
+  if (base64UrlEncode(buf) !== input) return null;
+  return buf;
+}
+
+function computeTokenHmac(payloadB64: string, secret: string): string {
+  return base64UrlEncode(crypto.createHmac('sha256', secret).update(payloadB64, 'utf8').digest());
+}
+
+export function hashToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken, 'utf8').digest('hex');
+}
+
+export function signProductSessionToken(claims: ProductSessionClaims, secret: string): string {
+  if (!secret || !secret.trim()) throw new Error('PRODUCT_SESSION_SECRET_REQUIRED');
+  if (!STRICT_UUID_REGEX.test(claims.tenantId) || !STRICT_UUID_REGEX.test(claims.sub) || !STRICT_UUID_REGEX.test(claims.jti)) {
+    throw new Error('INVALID_PRODUCT_SESSION_UUID');
+  }
+  if (!VALID_PRODUCT_ROLES.has(claims.role)) throw new Error('INVALID_PRODUCT_SESSION_ROLE');
+  if (claims.aud !== PRODUCT_TOKEN_AUDIENCE || claims.typ !== PRODUCT_TOKEN_TYPE) {
+    throw new Error('INVALID_PRODUCT_TOKEN_AUDIENCE');
+  }
+  if (claims.exp <= claims.iat || claims.exp - claims.iat > SESSION_TTL_SEC) {
+    throw new Error('INVALID_PRODUCT_TOKEN_LIFETIME');
+  }
+  const canonical: ProductSessionClaims = {
+    sub: claims.sub.toLowerCase(),
+    tenantId: claims.tenantId.toLowerCase(),
+    role: claims.role,
+    aud: PRODUCT_TOKEN_AUDIENCE,
+    typ: PRODUCT_TOKEN_TYPE,
+    jti: claims.jti.toLowerCase(),
+    iat: claims.iat,
+    exp: claims.exp,
+  };
+  const payloadB64 = base64UrlEncode(JSON.stringify(canonical));
+  return `${payloadB64}.${computeTokenHmac(payloadB64, secret)}`;
+}
+
+export function verifyProductSessionToken(
+  token: string,
+  secret: string,
+  nowSec: number = Math.floor(Date.now() / 1000)
+): ProductSessionClaims | null {
+  if (!token || !secret || !secret.trim()) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payloadB64, providedSig] = parts;
+  if (!payloadB64 || !providedSig) return null;
+  if (!base64UrlDecodeStrict(providedSig)) return null;
+  const payloadBuf = base64UrlDecodeStrict(payloadB64);
+  if (!payloadBuf) return null;
+
+  const expectedSig = computeTokenHmac(payloadB64, secret);
+  const a = Buffer.from(providedSig, 'utf8');
+  const b = Buffer.from(expectedSig, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(payloadBuf.toString('utf8'));
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const raw = parsed as Partial<ProductSessionClaims>;
+  if (raw.aud !== PRODUCT_TOKEN_AUDIENCE) return null;
+  if (raw.typ !== PRODUCT_TOKEN_TYPE) return null;
+  if (typeof raw.sub !== 'string' || !STRICT_UUID_REGEX.test(raw.sub)) return null;
+  if (typeof raw.tenantId !== 'string' || !STRICT_UUID_REGEX.test(raw.tenantId)) return null;
+  if (typeof raw.jti !== 'string' || !STRICT_UUID_REGEX.test(raw.jti)) return null;
+  if (typeof raw.role !== 'string' || !VALID_PRODUCT_ROLES.has(raw.role)) return null;
+  if (typeof raw.exp !== 'number' || !Number.isSafeInteger(raw.exp) || raw.exp <= nowSec) return null;
+  if (typeof raw.iat !== 'number' || !Number.isSafeInteger(raw.iat) || raw.iat <= 0) return null;
+  if (raw.iat > nowSec + MAX_IAT_FUTURE_SKEW_SEC) return null;
+  if (raw.exp <= raw.iat || raw.exp - raw.iat > SESSION_TTL_SEC) return null;
+
+  return {
+    sub: raw.sub.toLowerCase(),
+    tenantId: raw.tenantId.toLowerCase(),
+    role: raw.role as ProductRole,
+    aud: PRODUCT_TOKEN_AUDIENCE,
+    typ: PRODUCT_TOKEN_TYPE,
+    jti: raw.jti.toLowerCase(),
+    iat: raw.iat,
+    exp: raw.exp,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// State Transition Matrices (P1-04)
+// ---------------------------------------------------------------------------
+
+export const ALLOWED_BOOKING_TRANSITIONS: Readonly<Record<BookingStatus, ReadonlySet<BookingStatus>>> = {
   OPEN: new Set(['ALLOCATED', 'CANCELLED']),
   ALLOCATED: new Set(['IN_PROGRESS', 'CANCELLED']),
   IN_PROGRESS: new Set(['RECONCILING', 'CANCELLED']),
@@ -213,185 +467,820 @@ const ALLOWED_BOOKING_TRANSITIONS: Readonly<Record<BookingStatus, ReadonlySet<Bo
   CANCELLED: new Set([]),
 };
 
-const ALLOWED_DISPUTE_TRANSITIONS: Readonly<Record<DisputeStatus, ReadonlySet<DisputeStatus>>> = {
+export const ALLOWED_ASSIGNMENT_TRANSITIONS: Readonly<Record<AssignmentStatus, ReadonlySet<AssignmentStatus>>> = {
+  OFFERED: new Set(['ACCEPTED', 'DECLINED', 'REPLACED']),
+  ACCEPTED: new Set(['REPLACED']),
+  DECLINED: new Set(['REPLACED']),
+  REPLACED: new Set([]),
+};
+
+export const ALLOWED_DISPUTE_TRANSITIONS: Readonly<Record<DisputeStatus, ReadonlySet<DisputeStatus>>> = {
   OPEN: new Set(['UNDER_REVIEW', 'RESOLVED', 'REJECTED']),
   UNDER_REVIEW: new Set(['RESOLVED', 'REJECTED']),
   RESOLVED: new Set([]),
   REJECTED: new Set([]),
 };
 
-export function createInMemoryProductStore(): ProductStore {
-  const revoked = new Map<string, number>();
-  const idempotency = new Map<string, { fingerprint: string; bookingId: string }>();
+// ---------------------------------------------------------------------------
+// Dev/Test Seed Identifiers (pure UUIDs matching `atithi_product_v1`)
+// ---------------------------------------------------------------------------
+
+export const DEV_TENANT_A = '11111111-1111-4111-8111-111111111111';
+export const DEV_TENANT_B = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+export const DEV_PROPERTY_A = '22222222-2222-4222-8222-222222222201';
+export const DEV_PROPERTY_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb01';
+export const DEV_BOOKING_A_SEED = '33333333-3333-4333-8333-333333333301';
+
+export const DEV_USER_IDS = {
+  buyerA: '11111111-0001-4111-8111-111111111101',
+  agencyA: '11111111-0001-4111-8111-111111111102',
+  workerA1: '11111111-0001-4111-8111-111111111103',
+  workerA2: '11111111-0001-4111-8111-111111111105',
+  adminA: '11111111-0001-4111-8111-111111111104',
+  buyerB: 'aaaaaaaa-0001-4aaa-8aaa-aaaaaaaaaa01',
+  adminB: 'aaaaaaaa-0001-4aaa-8aaa-aaaaaaaaaa02',
+} as const;
+
+export const DEV_WORKER_IDS = {
+  workerA1: '44444444-4444-4444-8444-444444444401',
+  workerA2: '44444444-4444-4444-8444-444444444402',
+} as const;
+
+export interface DevSeedUserSpec {
+  tenantId: string;
+  id: string;
+  email: string;
+  role: ProductRole;
+  displayName: string;
+  propertyId: string | null;
+  passwordHash: string;
+}
+
+function buildDefaultDevSeedUsers(passwordMap?: Record<string, string>): DevSeedUserSpec[] {
+  const mkHash = (email: string) => {
+    const provided = passwordMap?.[email];
+    // Never fall back to a shared static passcode in code: if unset in dev preview,
+    // generate an ephemeral per-user random secret and keep it server-side only.
+    const secret =
+      typeof provided === 'string' && provided.length >= 8
+        ? provided
+        : crypto.randomBytes(18).toString('base64url');
+    return hashPassword(secret);
+  };
+  return [
+    {
+      tenantId: DEV_TENANT_A,
+      id: DEV_USER_IDS.buyerA,
+      email: 'buyer@grandpalace.demo',
+      role: 'BUYER',
+      displayName: 'Ananya Rao (Grand Palace)',
+      propertyId: DEV_PROPERTY_A,
+      passwordHash: mkHash('buyer@grandpalace.demo'),
+    },
+    {
+      tenantId: DEV_TENANT_A,
+      id: DEV_USER_IDS.agencyA,
+      email: 'agency@deccancrew.demo',
+      role: 'AGENCY',
+      displayName: 'Vikram Nair (Deccan Crew)',
+      propertyId: null,
+      passwordHash: mkHash('agency@deccancrew.demo'),
+    },
+    {
+      tenantId: DEV_TENANT_A,
+      id: DEV_USER_IDS.workerA1,
+      email: 'worker@deccancrew.demo',
+      role: 'WORKER',
+      displayName: 'Ravi Kumar (Banquet Captain)',
+      propertyId: null,
+      passwordHash: mkHash('worker@deccancrew.demo'),
+    },
+    {
+      tenantId: DEV_TENANT_A,
+      id: DEV_USER_IDS.workerA2,
+      email: 'worker2@deccancrew.demo',
+      role: 'WORKER',
+      displayName: 'Suresh Reddy (Steward)',
+      propertyId: null,
+      passwordHash: mkHash('worker2@deccancrew.demo'),
+    },
+    {
+      tenantId: DEV_TENANT_A,
+      id: DEV_USER_IDS.adminA,
+      email: 'admin@atithiops.demo',
+      role: 'ADMIN',
+      displayName: 'Ops Admin (Tenant A)',
+      propertyId: null,
+      passwordHash: mkHash('admin@atithiops.demo'),
+    },
+    {
+      tenantId: DEV_TENANT_B,
+      id: DEV_USER_IDS.buyerB,
+      email: 'buyer@royalcourt.demo',
+      role: 'BUYER',
+      displayName: 'Meera Desai (Royal Court)',
+      propertyId: DEV_PROPERTY_B,
+      passwordHash: mkHash('buyer@royalcourt.demo'),
+    },
+    {
+      tenantId: DEV_TENANT_B,
+      id: DEV_USER_IDS.adminB,
+      email: 'admin@royalcourt.demo',
+      role: 'ADMIN',
+      displayName: 'Ops Admin (Tenant B)',
+      propertyId: null,
+      passwordHash: mkHash('admin@royalcourt.demo'),
+    },
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// In-Memory ProductRepository (dev/test only — NEVER used in production)
+// ---------------------------------------------------------------------------
+
+export function createInMemoryProductRepository(options?: {
+  seedUsers?: DevSeedUserSpec[];
+  devPasswordMap?: Record<string, string>;
+}): ProductRepository {
+  const users = new Map<string, ProductUserRecord>();
+  const workers = new Map<string, ProductWorkerRecord>();
+  const sessions = new Map<string, ProductSessionRecord>();
+  const idempotency = new Map<string, IdempotencyRecord>();
   const bookings = new Map<string, ProductBooking>();
   const assignments = new Map<string, ProductAssignment>();
-  const reports = new Map<string, ProductReport>();
+  const qrGrants = new Map<string, ProductQrGrant>();
+  const attendance = new Map<string, ProductAttendanceEvent>();
+  const reports = new Map<string, ProductReportRevision>();
   const disputes = new Map<string, ProductDispute>();
-  const redeemedJtis = new Map<string, number>();
 
   const tKey = (tenantId: string, id: string) => `${tenantId.toLowerCase()}:${id.toLowerCase()}`;
+  const idemKey = (tenantId: string, actorId: string, op: string, key: string) =>
+    `${tenantId.toLowerCase()}:${actorId.toLowerCase()}:${op}:${key}`;
 
-  // Seed one synthetic Tenant A booking so the live shell immediately has realistic non-empty data
-  const seedNow = new Date();
-  const seedStart = new Date(seedNow.getTime() + 2 * 60 * 60 * 1000).toISOString();
-  const seedEnd = new Date(seedNow.getTime() + 8 * 60 * 60 * 1000).toISOString();
-  const seedBookingId = '33333333-3333-4333-8333-333333333301';
-  bookings.set(tKey('11111111-1111-4111-8111-111111111111', seedBookingId), {
-    id: seedBookingId,
-    tenantId: '11111111-1111-4111-8111-111111111111',
-    venueId: '22222222-2222-4222-8222-222222222201',
+  const seedNowIso = new Date().toISOString();
+  const seedUsers = options?.seedUsers ?? buildDefaultDevSeedUsers(options?.devPasswordMap);
+  for (const u of seedUsers) {
+    users.set(tKey(u.tenantId, u.id), {
+      ...u,
+      email: u.email.toLowerCase(),
+      active: true,
+      createdAt: seedNowIso,
+    });
+  }
+
+  const hashPhone = (tag: string) => crypto.createHash('sha256').update(tag, 'utf8').digest('hex');
+  workers.set(tKey(DEV_TENANT_A, DEV_WORKER_IDS.workerA1), {
+    tenantId: DEV_TENANT_A,
+    id: DEV_WORKER_IDS.workerA1,
+    userId: DEV_USER_IDS.workerA1,
+    agencyId: DEV_USER_IDS.agencyA,
+    displayName: 'Ravi Kumar (Banquet Captain)',
+    phoneHash: hashPhone('synth-phone-ravi'),
+    verified: true,
+    active: true,
+  });
+  workers.set(tKey(DEV_TENANT_A, DEV_WORKER_IDS.workerA2), {
+    tenantId: DEV_TENANT_A,
+    id: DEV_WORKER_IDS.workerA2,
+    userId: DEV_USER_IDS.workerA2,
+    agencyId: DEV_USER_IDS.agencyA,
+    displayName: 'Suresh Reddy (Steward)',
+    phoneHash: hashPhone('synth-phone-suresh'),
+    verified: true,
+    active: true,
+  });
+
+  // Seed one realistic OPEN Tenant A booking for non-empty initial preview
+  const seedStart = new Date(Date.now() + 2 * 3600_000).toISOString();
+  const seedEnd = new Date(Date.now() + 8 * 3600_000).toISOString();
+  bookings.set(tKey(DEV_TENANT_A, DEV_BOOKING_A_SEED), {
+    id: DEV_BOOKING_A_SEED,
+    tenantId: DEV_TENANT_A,
+    buyerUserId: DEV_USER_IDS.buyerA,
+    agencyTenantId: DEV_TENANT_A,
+    propertyId: DEV_PROPERTY_A,
     title: 'Grand Ballroom Wedding Reception',
     roleCode: 'BANQUET_SERVER',
     headcount: 12,
     startsAt: seedStart,
     endsAt: seedEnd,
     status: 'OPEN',
-    createdBy: 'usr_buyer_gp',
-    createdAt: seedNow.toISOString(),
-    updatedAt: seedNow.toISOString(),
+    rowVersion: 1,
+    createdAt: seedNowIso,
   });
+
+  const decorateAssignment = (a: ProductAssignment): ProductAssignment => {
+    let checkedInAt: string | null = null;
+    let checkedOutAt: string | null = null;
+    for (const ev of attendance.values()) {
+      if (ev.tenantId === a.tenantId && ev.assignmentId === a.id) {
+        if (ev.eventType === 'CHECK_IN' && (!checkedInAt || ev.recordedAt < checkedInAt)) {
+          checkedInAt = ev.recordedAt;
+        }
+        if (ev.eventType === 'CHECK_OUT' && (!checkedOutAt || ev.recordedAt > checkedOutAt)) {
+          checkedOutAt = ev.recordedAt;
+        }
+      }
+    }
+    const w = workers.get(tKey(a.tenantId, a.workerId));
+    return {
+      ...a,
+      workerUserId: w?.userId ?? a.workerUserId,
+      workerName: w?.displayName ?? a.workerName,
+      checkedInAt,
+      checkedOutAt,
+    };
+  };
+
+  const countVerifiedHeadcount = (tenantId: string, bookingId: string): number => {
+    const checkedInAssignments = new Set<string>();
+    for (const ev of attendance.values()) {
+      if (ev.tenantId === tenantId && ev.bookingId === bookingId && ev.eventType === 'CHECK_IN') {
+        checkedInAssignments.add(ev.assignmentId);
+      }
+    }
+    return checkedInAssignments.size;
+  };
+
+  const hasAssignmentAttendance = (tenantId: string, assignmentId: string): boolean => {
+    for (const ev of attendance.values()) {
+      if (ev.tenantId === tenantId && ev.assignmentId === assignmentId) return true;
+    }
+    return false;
+  };
+
+  const hasAssignmentCheckIn = (tenantId: string, assignmentId: string): boolean => {
+    for (const ev of attendance.values()) {
+      if (ev.tenantId === tenantId && ev.assignmentId === assignmentId && ev.eventType === 'CHECK_IN') {
+        return true;
+      }
+    }
+    return false;
+  };
 
   return {
     persistenceMode: 'memory',
-    revokeTokenHash(tokenHash, expSec) {
-      revoked.set(tokenHash, expSec);
+
+    async findUsersByEmail(email) {
+      const normalized = email.trim().toLowerCase();
+      return Array.from(users.values())
+        .filter((u) => u.email === normalized && u.active)
+        .map((u) => ({ ...u }));
     },
-    isTokenHashRevoked(tokenHash, nowSec) {
-      for (const [k, exp] of revoked) {
-        if (exp <= nowSec) revoked.delete(k);
+
+    async getUserById(tenantId, userId) {
+      const u = users.get(tKey(tenantId, userId));
+      return u ? { ...u } : null;
+    },
+
+    async createSession(record) {
+      sessions.set(tKey(record.tenantId, record.jti), { ...record });
+    },
+
+    async isSessionActive(tenantId, jti, tokenHash, nowSec) {
+      const s = sessions.get(tKey(tenantId, jti));
+      if (!s) return false;
+      if (s.tokenHash !== tokenHash) return false;
+      if (s.audience !== PRODUCT_TOKEN_AUDIENCE) return false;
+      if (s.revokedAt !== null) return false;
+      return Date.parse(s.expiresAt) > nowSec * 1000;
+    },
+
+    async revokeSession(tenantId, jti, tokenHash) {
+      const key = tKey(tenantId, jti);
+      const s = sessions.get(key);
+      if (s && s.tokenHash === tokenHash && !s.revokedAt) {
+        sessions.set(key, { ...s, revokedAt: new Date().toISOString() });
       }
-      const exp = revoked.get(tokenHash);
-      return exp !== undefined && exp > nowSec;
     },
-    getIdempotencyRecord(tenantId, key) {
-      return idempotency.get(`${tenantId.toLowerCase()}:${key}`);
+
+    async getIdempotencyRecord(tenantId, actorId, operation, key) {
+      const rec = idempotency.get(idemKey(tenantId, actorId, operation, key));
+      return rec ? { ...rec, responseBody: { ...rec.responseBody } } : null;
     },
-    setIdempotencyRecord(tenantId, key, fingerprint, bookingId) {
-      idempotency.set(`${tenantId.toLowerCase()}:${key}`, { fingerprint, bookingId });
+
+    async saveIdempotencyRecord(tenantId, actorId, operation, key, record) {
+      idempotency.set(idemKey(tenantId, actorId, operation, key), {
+        ...record,
+        responseBody: { ...record.responseBody },
+      });
     },
-    listBookings(tenantId, options) {
-      const normalizedTenant = tenantId.toLowerCase();
-      const all = Array.from(bookings.values())
-        .filter((b) => b.tenantId === normalizedTenant)
-        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : a.id.localeCompare(b.id)));
-      const total = all.length;
-      let startIdx = 0;
-      if (options.cursor) {
-        const idx = all.findIndex((b) => b.id === options.cursor);
-        if (idx >= 0) startIdx = idx + 1;
+
+    async listBookings(tenantId, viewer, options) {
+      const tid = tenantId.toLowerCase();
+      let list = Array.from(bookings.values()).filter((b) => b.tenantId === tid);
+      if (viewer.role === 'WORKER') {
+        const assignedBookingIds = new Set<string>();
+        for (const a of assignments.values()) {
+          if (a.tenantId !== tid || a.status === 'REPLACED') continue;
+          const w = workers.get(tKey(tid, a.workerId));
+          if (w?.userId === viewer.sub) assignedBookingIds.add(a.bookingId);
+        }
+        list = list.filter((b) => assignedBookingIds.has(b.id));
       }
-      const slice = all.slice(startIdx, startIdx + options.limit);
+      list.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
+      const total = list.length;
+      const offset = options.cursor ? Number.parseInt(options.cursor, 10) : 0;
+      const safeOffset = Number.isSafeInteger(offset) && offset >= 0 ? offset : 0;
+      const slice = list.slice(safeOffset, safeOffset + options.limit);
       const nextCursor =
-        startIdx + options.limit < total && slice.length > 0 ? slice[slice.length - 1].id : null;
-      return { items: slice, nextCursor, total };
+        safeOffset + slice.length < total ? String(safeOffset + slice.length) : null;
+      return { items: slice.map((b) => ({ ...b })), nextCursor, total };
     },
-    getBooking(tenantId, bookingId) {
-      return bookings.get(tKey(tenantId, bookingId));
+
+    async getBooking(tenantId, bookingId) {
+      const b = bookings.get(tKey(tenantId, bookingId));
+      return b ? { ...b } : null;
     },
-    saveBooking(booking) {
-      bookings.set(tKey(booking.tenantId, booking.id), { ...booking });
-    },
-    getAssignmentsByBooking(tenantId, bookingId) {
-      const normalizedTenant = tenantId.toLowerCase();
-      const normalizedBooking = bookingId.toLowerCase();
-      return Array.from(assignments.values())
-        .filter((a) => a.tenantId === normalizedTenant && a.bookingId === normalizedBooking)
-        .sort((a, b) => a.seatNo - b.seatNo);
-    },
-    getAssignment(tenantId, assignmentId) {
-      return assignments.get(tKey(tenantId, assignmentId));
-    },
-    replaceBookingAssignments(tenantId, bookingId, next) {
-      const normalizedTenant = tenantId.toLowerCase();
-      const normalizedBooking = bookingId.toLowerCase();
-      for (const [k, a] of assignments) {
-        if (a.tenantId === normalizedTenant && a.bookingId === normalizedBooking) {
-          assignments.delete(k);
+
+    async isWorkerAssignedToBooking(tenantId, bookingId, userId) {
+      const tid = tenantId.toLowerCase();
+      for (const a of assignments.values()) {
+        if (a.tenantId === tid && a.bookingId === bookingId && a.status !== 'REPLACED') {
+          const w = workers.get(tKey(tid, a.workerId));
+          if (w?.userId === userId) return true;
         }
       }
-      for (const a of next) {
-        assignments.set(tKey(a.tenantId, a.id), { ...a });
-      }
+      return false;
     },
-    saveAssignment(assignment) {
-      assignments.set(tKey(assignment.tenantId, assignment.id), { ...assignment });
-    },
-    tryRedeemQrJti(tenantId, jti, expiresAtMs, nowMs) {
-      for (const [k, exp] of redeemedJtis) {
-        if (exp <= nowMs) redeemedJtis.delete(k);
-      }
-      const key = `${tenantId.toLowerCase()}:${jti}`;
-      if (redeemedJtis.has(key)) return false;
-      redeemedJtis.set(key, expiresAtMs);
-      return true;
-    },
-    getReportsByBooking(tenantId, bookingId) {
-      const normalizedTenant = tenantId.toLowerCase();
-      const normalizedBooking = bookingId.toLowerCase();
-      return Array.from(reports.values()).filter(
-        (r) => r.tenantId === normalizedTenant && r.bookingId === normalizedBooking
+
+    async createBooking(input) {
+      const existing = idempotency.get(
+        idemKey(input.tenantId, input.actorId, 'POST /api/v1/bookings', input.idempotencyKey)
       );
-    },
-    getReport(tenantId, reportId) {
-      return reports.get(tKey(tenantId, reportId));
-    },
-    saveReport(report) {
-      reports.set(tKey(report.tenantId, report.id), { ...report });
-    },
-    getDisputesByBooking(tenantId, bookingId) {
-      const normalizedTenant = tenantId.toLowerCase();
-      const normalizedBooking = bookingId.toLowerCase();
-      return Array.from(disputes.values()).filter(
-        (d) => d.tenantId === normalizedTenant && d.bookingId === normalizedBooking
+      if (existing) {
+        if (existing.requestFingerprint !== input.requestFingerprint) {
+          throw new ProductApiError(409, 'IDEMPOTENCY_CONFLICT');
+        }
+        return {
+          status: 200,
+          body: { ...existing.responseBody, idempotentReplay: true },
+          idempotentReplay: true,
+        };
+      }
+      bookings.set(tKey(input.tenantId, input.booking.id), { ...input.booking });
+      const body = { booking: { ...input.booking }, idempotentReplay: false, persistenceMode: 'memory' };
+      idempotency.set(
+        idemKey(input.tenantId, input.actorId, 'POST /api/v1/bookings', input.idempotencyKey),
+        { requestFingerprint: input.requestFingerprint, responseStatus: 201, responseBody: body }
       );
+      return { status: 201, body, idempotentReplay: false };
     },
-    getDispute(tenantId, disputeId) {
-      return disputes.get(tKey(tenantId, disputeId));
+
+    async transitionBookingStatus(input) {
+      const key = tKey(input.tenantId, input.bookingId);
+      const current = bookings.get(key);
+      if (!current) throw new ProductApiError(404, 'NOT_FOUND');
+      if (input.expectedVersion !== undefined && current.rowVersion !== input.expectedVersion) {
+        throw new ProductApiError(409, 'STALE_VERSION', 'Booking was modified concurrently.');
+      }
+      if (!ALLOWED_BOOKING_TRANSITIONS[current.status].has(input.nextStatus)) {
+        throw new ProductApiError(409, 'INVALID_STATE_TRANSITION', `${current.status} -> ${input.nextStatus}`);
+      }
+      if (input.nextStatus === 'ALLOCATED') {
+        const hasActive = Array.from(assignments.values()).some(
+          (a) => a.tenantId === input.tenantId && a.bookingId === input.bookingId && a.status !== 'REPLACED'
+        );
+        if (!hasActive) throw new ProductApiError(409, 'PRECONDITION_FAILED', 'At least one active assignment is required.');
+      }
+      if (input.nextStatus === 'IN_PROGRESS') {
+        if (countVerifiedHeadcount(input.tenantId, input.bookingId) < 1) {
+          throw new ProductApiError(409, 'PRECONDITION_FAILED', 'At least one CHECK_IN attendance event is required.');
+        }
+      }
+      if (input.nextStatus === 'RECONCILING') {
+        const hasReport = Array.from(reports.values()).some(
+          (r) => r.tenantId === input.tenantId && r.bookingId === input.bookingId
+        );
+        if (!hasReport) throw new ProductApiError(409, 'PRECONDITION_FAILED', 'Submit a report revision before reconciling.');
+      }
+      if (input.nextStatus === 'CLOSED') {
+        const hasApproved = Array.from(reports.values()).some(
+          (r) => r.tenantId === input.tenantId && r.bookingId === input.bookingId && r.status === 'APPROVED'
+        );
+        if (!hasApproved) throw new ProductApiError(409, 'PRECONDITION_FAILED', 'An APPROVED report revision is required to close.');
+      }
+      const next: ProductBooking = { ...current, status: input.nextStatus, rowVersion: current.rowVersion + 1 };
+      bookings.set(key, next);
+      return { ...next };
     },
-    saveDispute(dispute) {
-      disputes.set(tKey(dispute.tenantId, dispute.id), { ...dispute });
+
+    async listAssignmentsByBooking(tenantId, bookingId) {
+      return Array.from(assignments.values())
+        .filter((a) => a.tenantId === tenantId && a.bookingId === bookingId)
+        .sort((a, b) => a.seatNo - b.seatNo || a.createdAt.localeCompare(b.createdAt))
+        .map(decorateAssignment);
+    },
+
+    async getAssignment(tenantId, assignmentId) {
+      const a = assignments.get(tKey(tenantId, assignmentId));
+      return a ? decorateAssignment(a) : null;
+    },
+
+    async listWorkers(tenantId) {
+      return Array.from(workers.values())
+        .filter((w) => w.tenantId === tenantId && w.active)
+        .map((w) => ({ ...w }));
+    },
+
+    async replaceBookingAssignmentsAtomic(input) {
+      const bKey = tKey(input.tenantId, input.bookingId);
+      const booking = bookings.get(bKey);
+      if (!booking) throw new ProductApiError(404, 'NOT_FOUND');
+      if (booking.status === 'CLOSED' || booking.status === 'CANCELLED') {
+        throw new ProductApiError(409, 'INVALID_STATE_TRANSITION');
+      }
+      if (input.expectedVersion !== undefined && booking.rowVersion !== input.expectedVersion) {
+        throw new ProductApiError(409, 'STALE_VERSION');
+      }
+
+      const seenSeats = new Set<number>();
+      for (const seat of input.seats) {
+        if (!Number.isSafeInteger(seat.seatNo) || seat.seatNo < 1 || seat.seatNo > booking.headcount) {
+          throw new ProductApiError(400, 'INVALID_SEAT_NO');
+        }
+        if (seenSeats.has(seat.seatNo)) {
+          throw new ProductApiError(400, 'DUPLICATE_SEAT_NO');
+        }
+        seenSeats.add(seat.seatNo);
+        const w = workers.get(tKey(input.tenantId, seat.workerId));
+        if (!w || !w.active) {
+          throw new ProductApiError(404, 'WORKER_NOT_FOUND');
+        }
+      }
+
+      // Check non-destructive invariant (P1-03): never remove or replace seats that already have attendance!
+      const currentActive = Array.from(assignments.values()).filter(
+        (a) =>
+          a.tenantId === input.tenantId &&
+          a.bookingId === input.bookingId &&
+          (a.status === 'OFFERED' || a.status === 'ACCEPTED')
+      );
+      const seatToIncoming = new Map(input.seats.map((s) => [s.seatNo, s.workerId.toLowerCase()]));
+      for (const cur of currentActive) {
+        const nextWorker = seatToIncoming.get(cur.seatNo);
+        if (hasAssignmentAttendance(input.tenantId, cur.id) && nextWorker !== cur.workerId) {
+          throw new ProductApiError(
+            409,
+            'ATTENDANCE_RECORDED_LOCKED',
+            `Seat ${cur.seatNo} already has attendance events and cannot be removed or reassigned.`
+          );
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      const keptBySeat = new Map<number, ProductAssignment>();
+      for (const cur of currentActive) {
+        const nextWorker = seatToIncoming.get(cur.seatNo);
+        if (nextWorker === cur.workerId) {
+          keptBySeat.set(cur.seatNo, cur);
+          continue;
+        }
+        // Mark replaced non-destructively (never DELETE!)
+        assignments.set(tKey(input.tenantId, cur.id), {
+          ...cur,
+          status: 'REPLACED',
+          rowVersion: cur.rowVersion + 1,
+        });
+      }
+
+      const activeResult: ProductAssignment[] = [];
+      for (const seat of input.seats) {
+        const kept = keptBySeat.get(seat.seatNo);
+        if (kept) {
+          activeResult.push(decorateAssignment(kept));
+          continue;
+        }
+        const replaced = currentActive.find((a) => a.seatNo === seat.seatNo);
+        const w = workers.get(tKey(input.tenantId, seat.workerId))!;
+        const created: ProductAssignment = {
+          id: crypto.randomUUID(),
+          tenantId: input.tenantId,
+          bookingId: input.bookingId,
+          seatNo: seat.seatNo,
+          workerId: w.id,
+          workerUserId: w.userId,
+          workerName: w.displayName,
+          status: 'OFFERED',
+          replacesId: replaced?.id ?? null,
+          rowVersion: 1,
+          checkedInAt: null,
+          checkedOutAt: null,
+          createdAt: nowIso,
+        };
+        assignments.set(tKey(input.tenantId, created.id), created);
+        activeResult.push(decorateAssignment(created));
+      }
+
+      const nextBooking: ProductBooking = {
+        ...booking,
+        status: booking.status === 'OPEN' ? 'ALLOCATED' : booking.status,
+        rowVersion: booking.rowVersion + 1,
+      };
+      bookings.set(bKey, nextBooking);
+      activeResult.sort((a, b) => a.seatNo - b.seatNo);
+      return { booking: { ...nextBooking }, assignments: activeResult };
+    },
+
+    async updateAssignmentStatus(input) {
+      const key = tKey(input.tenantId, input.assignmentId);
+      const current = assignments.get(key);
+      if (!current) throw new ProductApiError(404, 'NOT_FOUND');
+      const w = workers.get(tKey(input.tenantId, current.workerId));
+      if (input.actor.role === 'WORKER' && w?.userId !== input.actor.sub) {
+        throw new ProductApiError(403, 'FORBIDDEN');
+      }
+      if (input.expectedVersion !== undefined && current.rowVersion !== input.expectedVersion) {
+        throw new ProductApiError(409, 'STALE_VERSION');
+      }
+      if (!ALLOWED_ASSIGNMENT_TRANSITIONS[current.status].has(input.nextStatus)) {
+        throw new ProductApiError(409, 'INVALID_STATE_TRANSITION', `${current.status} -> ${input.nextStatus}`);
+      }
+      if (input.nextStatus === 'REPLACED' && hasAssignmentAttendance(input.tenantId, current.id)) {
+        throw new ProductApiError(409, 'ATTENDANCE_RECORDED_LOCKED');
+      }
+      const next: ProductAssignment = {
+        ...current,
+        status: input.nextStatus,
+        rowVersion: current.rowVersion + 1,
+      };
+      assignments.set(key, next);
+      return decorateAssignment(next);
+    },
+
+    async createQrGrant(grant) {
+      qrGrants.set(tKey(grant.tenantId, grant.jti), { ...grant });
+    },
+
+    async consumeQrGrantAndClock(input) {
+      const aKey = tKey(input.tenantId, input.assignmentId);
+      const assignment = assignments.get(aKey);
+      if (!assignment) throw new ProductApiError(404, 'NOT_FOUND');
+      const w = workers.get(tKey(input.tenantId, assignment.workerId));
+      if (input.actor.role === 'WORKER' && w?.userId !== input.actor.sub) {
+        throw new ProductApiError(403, 'FORBIDDEN');
+      }
+      const bKey = tKey(input.tenantId, assignment.bookingId);
+      const booking = bookings.get(bKey);
+      if (!booking) throw new ProductApiError(404, 'NOT_FOUND');
+
+      const gKey = tKey(input.tenantId, input.jti);
+      const grant = qrGrants.get(gKey);
+      if (!grant || grant.assignmentId !== input.assignmentId) {
+        throw new ProductApiError(401, 'INVALID_QR_TOKEN', 'QR grant not found for assignment.');
+      }
+      if (grant.purpose !== input.purpose) {
+        throw new ProductApiError(409, 'QR_PURPOSE_MISMATCH', `Token is bound to ${grant.purpose}.`);
+      }
+      if (grant.consumedAt !== null) {
+        throw new ProductApiError(409, 'QR_ALREADY_USED', 'Single-use QR gate token has already been consumed.');
+      }
+      if (Date.parse(grant.expiresAt) <= Date.parse(input.nowIso)) {
+        throw new ProductApiError(401, 'INVALID_QR_TOKEN', 'QR token expired.');
+      }
+      // P1-05: Strict clock sequence — NEVER fabricate checkedInAt!
+      if (input.purpose === 'CHECK_OUT' && !hasAssignmentCheckIn(input.tenantId, input.assignmentId)) {
+        throw new ProductApiError(
+          409,
+          'INVALID_CLOCK_SEQUENCE',
+          'Cannot CHECK_OUT before a recorded CHECK_IN event.'
+        );
+      }
+
+      qrGrants.set(gKey, { ...grant, consumedAt: input.nowIso });
+      const ev: ProductAttendanceEvent = {
+        tenantId: input.tenantId,
+        id: crypto.randomUUID(),
+        assignmentId: assignment.id,
+        bookingId: booking.id,
+        eventType: input.purpose,
+        qrJti: grant.jti,
+        actorId: input.actor.sub,
+        recordedAt: input.nowIso,
+      };
+      attendance.set(tKey(input.tenantId, ev.id), ev);
+
+      let nextBooking = booking;
+      if (input.purpose === 'CHECK_IN' && booking.status === 'ALLOCATED') {
+        nextBooking = { ...booking, status: 'IN_PROGRESS', rowVersion: booking.rowVersion + 1 };
+        bookings.set(bKey, nextBooking);
+      }
+      return {
+        event: { ...ev },
+        assignment: decorateAssignment(assignment),
+        booking: { ...nextBooking },
+      };
+    },
+
+    async listReportsByBooking(tenantId, bookingId) {
+      return Array.from(reports.values())
+        .filter((r) => r.tenantId === tenantId && r.bookingId === bookingId)
+        .sort((a, b) => a.revisionNo - b.revisionNo)
+        .map((r) => ({ ...r }));
+    },
+
+    async submitReportRevision(input) {
+      const bKey = tKey(input.tenantId, input.bookingId);
+      const booking = bookings.get(bKey);
+      if (!booking) throw new ProductApiError(404, 'NOT_FOUND');
+      if (booking.status === 'CLOSED' || booking.status === 'CANCELLED') {
+        throw new ProductApiError(409, 'INVALID_STATE_TRANSITION');
+      }
+      const existing = Array.from(reports.values()).filter(
+        (r) => r.tenantId === input.tenantId && r.bookingId === input.bookingId
+      );
+      const maxRev = existing.reduce((acc, r) => Math.max(acc, r.revisionNo), 0);
+      // P1-06: Always server-compute verifiedHeadcount from append-only attendance_events
+      const verifiedHeadcount = countVerifiedHeadcount(input.tenantId, input.bookingId);
+      const report: ProductReportRevision = {
+        id: crypto.randomUUID(),
+        tenantId: input.tenantId,
+        bookingId: input.bookingId,
+        revisionNo: maxRev + 1,
+        submittedBy: input.actorId,
+        verifiedHeadcount,
+        approvedBy: null,
+        status: 'SUBMITTED',
+        notes: input.notes,
+        createdAt: new Date().toISOString(),
+      };
+      reports.set(tKey(input.tenantId, report.id), report);
+      const nextBooking: ProductBooking =
+        booking.status === 'IN_PROGRESS'
+          ? { ...booking, status: 'RECONCILING', rowVersion: booking.rowVersion + 1 }
+          : booking;
+      if (nextBooking !== booking) bookings.set(bKey, nextBooking);
+      return { report: { ...report }, booking: { ...nextBooking } };
+    },
+
+    async reviewReportRevision(input) {
+      const rKey = tKey(input.tenantId, input.reportId);
+      const report = reports.get(rKey);
+      if (!report) throw new ProductApiError(404, 'NOT_FOUND');
+      if (report.status === 'APPROVED') {
+        throw new ProductApiError(409, 'REPORT_ALREADY_APPROVED', 'Approved reports are immutable.');
+      }
+      if (report.submittedBy === input.actorId) {
+        throw new ProductApiError(403, 'SELF_APPROVAL_FORBIDDEN', 'Submitter cannot approve their own report.');
+      }
+      const nextReport: ProductReportRevision = {
+        ...report,
+        status: input.nextStatus,
+        approvedBy: input.nextStatus === 'APPROVED' ? input.actorId : report.approvedBy,
+        notes: input.notes ? input.notes : report.notes,
+      };
+      reports.set(rKey, nextReport);
+      const bKey = tKey(input.tenantId, report.bookingId);
+      const booking = bookings.get(bKey);
+      if (!booking) throw new ProductApiError(404, 'NOT_FOUND');
+      const nextBooking: ProductBooking =
+        input.nextStatus === 'APPROVED' && booking.status === 'RECONCILING'
+          ? { ...booking, status: 'CLOSED', rowVersion: booking.rowVersion + 1 }
+          : booking;
+      if (nextBooking !== booking) bookings.set(bKey, nextBooking);
+      return { report: { ...nextReport }, booking: { ...nextBooking } };
+    },
+
+    async listDisputesByBooking(tenantId, bookingId) {
+      return Array.from(disputes.values())
+        .filter((d) => d.tenantId === tenantId && d.bookingId === bookingId)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map((d) => ({ ...d }));
+    },
+
+    async openDispute(input) {
+      const booking = bookings.get(tKey(input.tenantId, input.bookingId));
+      if (!booking) throw new ProductApiError(404, 'NOT_FOUND');
+      if (input.actor.role === 'WORKER') {
+        const assigned = await this.isWorkerAssignedToBooking(input.tenantId, input.bookingId, input.actor.sub);
+        if (!assigned) throw new ProductApiError(403, 'FORBIDDEN');
+      }
+      if (input.actor.role === 'BUYER' && booking.buyerUserId !== input.actor.sub) {
+        throw new ProductApiError(403, 'FORBIDDEN');
+      }
+      const dispute: ProductDispute = {
+        id: crypto.randomUUID(),
+        tenantId: input.tenantId,
+        bookingId: input.bookingId,
+        openedBy: input.actor.sub,
+        resolvedBy: null,
+        status: 'OPEN',
+        evidenceNote: input.evidenceNote,
+        resolutionNote: null,
+        rowVersion: 1,
+        createdAt: new Date().toISOString(),
+      };
+      disputes.set(tKey(input.tenantId, dispute.id), dispute);
+      return { ...dispute };
+    },
+
+    async updateDispute(input) {
+      const dKey = tKey(input.tenantId, input.disputeId);
+      const current = disputes.get(dKey);
+      if (!current) throw new ProductApiError(404, 'NOT_FOUND');
+      if (input.expectedVersion !== undefined && current.rowVersion !== input.expectedVersion) {
+        throw new ProductApiError(409, 'STALE_VERSION');
+      }
+      if (!ALLOWED_DISPUTE_TRANSITIONS[current.status].has(input.nextStatus)) {
+        throw new ProductApiError(409, 'INVALID_STATE_TRANSITION');
+      }
+      if ((input.nextStatus === 'RESOLVED' || input.nextStatus === 'REJECTED') && current.openedBy === input.actorId) {
+        throw new ProductApiError(403, 'SELF_RESOLUTION_FORBIDDEN', 'Dispute opener cannot resolve their own dispute.');
+      }
+      if ((input.nextStatus === 'RESOLVED' || input.nextStatus === 'REJECTED') && !input.resolutionNote) {
+        throw new ProductApiError(400, 'RESOLUTION_NOTE_REQUIRED');
+      }
+      const next: ProductDispute = {
+        ...current,
+        status: input.nextStatus,
+        resolvedBy:
+          input.nextStatus === 'RESOLVED' || input.nextStatus === 'REJECTED'
+            ? input.actorId
+            : current.resolvedBy,
+        resolutionNote: input.resolutionNote || current.resolutionNote,
+        rowVersion: current.rowVersion + 1,
+      };
+      disputes.set(dKey, next);
+      return { ...next };
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// Context Initialization (P0-02, P0-03)
+// ---------------------------------------------------------------------------
+
+export interface ProductApiConfig {
+  productSessionSecret?: string;
+  engineSessionSecret?: string;
+  qrSigningSecret?: string;
+  nodeEnv?: string;
+  repository?: ProductRepository;
+  rateLimitState?: Map<string, number[]>;
+  devPasswordMap?: Record<string, string>;
 }
 
 export interface ProductApiContext {
-  sessionSecret: string;
+  productSessionSecret: string;
   qrSigningSecret: string;
-  pilotLoginCode?: string;
-  nodeEnv?: string;
-  store?: ProductStore;
-  rateLimitState?: Map<string, number[]>;
-}
-
-interface InternalProductApiContext {
-  sessionSecret: string;
-  qrSigningSecret: string;
-  pilotLoginCode: string;
   nodeEnv: string;
-  store: ProductStore;
+  repository: ProductRepository;
   rateLimitState: Map<string, number[]>;
 }
 
-export function createProductApiContext(config?: Partial<ProductApiContext>): InternalProductApiContext {
+export function createProductApiContext(config?: ProductApiConfig): ProductApiContext {
   const nodeEnv = config?.nodeEnv ?? process.env.NODE_ENV ?? 'development';
-  const envSession = (config?.sessionSecret ?? process.env.SESSION_SECRET ?? '').trim();
-  const envQr = (config?.qrSigningSecret ?? process.env.QR_SIGNING_SECRET ?? '').trim();
-  const pilotLoginCode = (config?.pilotLoginCode ?? process.env.PILOT_LOGIN_CODE ?? '').trim();
-  // Never use a hardcoded fallback secret; in non-production preview generate ephemeral CSPRNG bytes.
-  const sessionSecret =
-    envSession || (nodeEnv === 'production' ? '' : crypto.randomBytes(32).toString('hex'));
+  const rawProdSecret = (config?.productSessionSecret ?? process.env.PRODUCT_SESSION_SECRET ?? '').trim();
+  const rawEngineSecret = (config?.engineSessionSecret ?? process.env.SESSION_SECRET ?? '').trim();
+  const rawQrSecret = (config?.qrSigningSecret ?? process.env.QR_SIGNING_SECRET ?? '').trim();
+
+  if (nodeEnv === 'production') {
+    if (!config?.repository || config.repository.persistenceMode !== 'postgres') {
+      throw new Error('DATABASE_URL_REQUIRED_IN_PRODUCTION');
+    }
+    if (!rawProdSecret) {
+      throw new Error('PRODUCT_SESSION_SECRET_REQUIRED_IN_PRODUCTION');
+    }
+    if (rawProdSecret.length < MIN_SECRET_LEN) {
+      throw new Error('PRODUCT_SESSION_SECRET_TOO_WEAK_IN_PRODUCTION');
+    }
+    if (rawEngineSecret && rawProdSecret === rawEngineSecret) {
+      throw new Error('PRODUCT_SESSION_SECRET_MUST_DIFFER_FROM_SESSION_SECRET');
+    }
+  }
+
+  let envDevPasswordMap: Record<string, string> | undefined = config?.devPasswordMap;
+  if (!envDevPasswordMap && nodeEnv !== 'production' && process.env.PRODUCT_DEMO_PASSWORD_MAP?.trim()) {
+    try {
+      const parsed = JSON.parse(process.env.PRODUCT_DEMO_PASSWORD_MAP) as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        envDevPasswordMap = {};
+        for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+          if (typeof v === 'string') envDevPasswordMap[k.toLowerCase()] = v;
+        }
+      }
+    } catch {
+      envDevPasswordMap = undefined;
+    }
+  }
+
+  const productSessionSecret =
+    rawProdSecret || (nodeEnv === 'production' ? '' : crypto.randomBytes(32).toString('hex'));
   const qrSigningSecret =
-    envQr || (nodeEnv === 'production' ? '' : crypto.randomBytes(32).toString('hex'));
+    rawQrSecret || (nodeEnv === 'production' ? '' : crypto.randomBytes(32).toString('hex'));
 
   return {
-    sessionSecret,
+    productSessionSecret,
     qrSigningSecret,
-    pilotLoginCode,
     nodeEnv,
-    store: config?.store ?? createInMemoryProductStore(),
+    repository: config?.repository ?? createInMemoryProductRepository({ devPasswordMap: envDevPasswordMap }),
     rateLimitState: config?.rateLimitState ?? new Map<string, number[]>(),
   };
 }
+
+// ---------------------------------------------------------------------------
+// HTTP Helpers
+// ---------------------------------------------------------------------------
 
 function sendJson(
   res: ServerResponse,
@@ -458,358 +1347,124 @@ function readJsonObject(req: IncomingMessage): Promise<
   });
 }
 
-function hashToken(rawToken: string): string {
-  return crypto.createHash('sha256').update(rawToken, 'utf8').digest('hex');
-}
-
-function constantTimeEqualStr(a: string, b: string): boolean {
-  const bufA = crypto.createHash('sha256').update(a, 'utf8').digest();
-  const bufB = crypto.createHash('sha256').update(b, 'utf8').digest();
-  return crypto.timingSafeEqual(bufA, bufB);
-}
-
-function extractBearerToken(req: IncomingMessage): string | null {
-  const raw = Array.isArray(req.headers.authorization)
-    ? req.headers.authorization[0]
-    : req.headers.authorization;
-  if (!raw || typeof raw !== 'string' || !raw.startsWith('Bearer ')) return null;
-  const token = raw.slice('Bearer '.length).trim();
-  return token || null;
-}
-
-function getClientKey(req: IncomingMessage, email: string): string {
-  const ip = (req.socket?.remoteAddress ?? 'local').slice(0, 64);
-  return `${ip}:${email.slice(0, 128)}`;
-}
-
-function checkLoginRateLimit(
-  state: Map<string, number[]>,
-  key: string,
-  nowMs: number
-): { allowed: true } | { allowed: false; retryAfterSec: number } {
-  const cutoff = nowMs - LOGIN_RATE_LIMIT_WINDOW_MS;
-  const recent = (state.get(key) ?? []).filter((t) => t > cutoff);
-  if (recent.length >= LOGIN_RATE_LIMIT_MAX) {
-    const oldest = recent[0];
-    const retryAfterSec = Math.max(1, Math.ceil((oldest + LOGIN_RATE_LIMIT_WINDOW_MS - nowMs) / 1000));
-    state.set(key, recent);
-    return { allowed: false, retryAfterSec };
-  }
-  recent.push(nowMs);
-  state.set(key, recent);
-  return { allowed: true };
-}
-
-function findUserBySub(sub: string): ProductUser | undefined {
-  return PILOT_ACCOUNTS.find((u) => u.sub === sub);
-}
-
-function parseIsoTimestamp(val: unknown): string | null {
-  if (typeof val !== 'string' || !val.trim()) return null;
-  const ms = Date.parse(val);
-  if (!Number.isFinite(ms)) return null;
-  return new Date(ms).toISOString();
-}
-
 function headerValue(req: IncomingMessage, name: string): string | undefined {
   const raw = req.headers[name.toLowerCase()];
   if (Array.isArray(raw)) return raw[0];
   return typeof raw === 'string' ? raw : undefined;
 }
 
-function authenticateProductRequest(
-  req: IncomingMessage,
-  ctx: InternalProductApiContext
-) {
-  const rawToken = extractBearerToken(req);
-  if (!rawToken) {
-    return { ok: false as const, status: 401, error: 'UNAUTHORIZED' };
-  }
-  const nowSec = Math.floor(Date.now() / 1000);
-  const claims = authenticateRequest(req, { secret: ctx.sessionSecret, nowSec });
-  if (!claims) {
-    return { ok: false as const, status: 401, error: 'UNAUTHORIZED' };
-  }
-  const tokenHash = hashToken(rawToken);
-  if (ctx.store.isTokenHashRevoked(tokenHash, nowSec)) {
-    return { ok: false as const, status: 401, error: 'TOKEN_REVOKED' };
-  }
-  return { ok: true as const, claims, rawToken, tokenHash, nowSec };
+function extractBearerToken(req: IncomingMessage): string | null {
+  const raw = headerValue(req, 'authorization');
+  if (!raw || !raw.startsWith('Bearer ')) return null;
+  const tok = raw.slice('Bearer '.length).trim();
+  return tok || null;
 }
 
-/**
- * Handles all 15 `/api/v1/*` product routes.
- * Returns `true` if the request path started with `/api/v1/` and was handled.
- */
+function safeDecodePathParam(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
+function parseIsoTimestamp(val: unknown): string | null {
+  if (typeof val !== 'string' || !val.trim()) return null;
+  const ms = Date.parse(val);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+}
+
+function parseOptionalVersion(val: unknown): number | undefined | null {
+  if (val === undefined) return undefined;
+  if (typeof val !== 'number' || !Number.isSafeInteger(val) || val < 1) return null;
+  return val;
+}
+
+// P1-12: Bounded login rate-limiter map with expired pruning + hard size cap
+function checkLoginRateLimit(
+  state: Map<string, number[]>,
+  key: string,
+  nowMs: number
+): { allowed: true } | { allowed: false; retryAfterSec: number } {
+  const cutoff = nowMs - LOGIN_RATE_LIMIT_WINDOW_MS;
+  for (const [k, timestamps] of state) {
+    const kept = timestamps.filter((t) => t > cutoff);
+    if (kept.length === 0) {
+      state.delete(k);
+    } else if (kept.length !== timestamps.length) {
+      state.set(k, kept);
+    }
+  }
+  const existing = (state.get(key) ?? []).filter((t) => t > cutoff);
+  if (existing.length >= LOGIN_RATE_LIMIT_MAX) {
+    const retryAfterSec = Math.max(
+      1,
+      Math.ceil((existing[0] + LOGIN_RATE_LIMIT_WINDOW_MS - nowMs) / 1000)
+    );
+    state.set(key, existing);
+    return { allowed: false, retryAfterSec };
+  }
+  if (!state.has(key) && state.size >= MAX_RATE_LIMIT_ENTRIES) {
+    const oldestKey = state.keys().next().value;
+    if (oldestKey !== undefined) state.delete(oldestKey);
+  }
+  existing.push(nowMs);
+  state.set(key, existing);
+  return { allowed: true };
+}
+
+function getClientRateKey(req: IncomingMessage, email: string): string {
+  const ip = (req.socket?.remoteAddress ?? 'local').slice(0, 64);
+  return `${ip}:${email.slice(0, 128)}`;
+}
+
+async function authenticateProductRequest(
+  req: IncomingMessage,
+  ctx: ProductApiContext
+): Promise<
+  | { ok: true; claims: ProductSessionClaims; tokenHash: string }
+  | { ok: false; status: 401; error: 'UNAUTHORIZED' | 'TOKEN_REVOKED' }
+> {
+  const token = extractBearerToken(req);
+  if (!token) return { ok: false, status: 401, error: 'UNAUTHORIZED' };
+  const nowSec = Math.floor(Date.now() / 1000);
+  const claims = verifyProductSessionToken(token, ctx.productSessionSecret, nowSec);
+  if (!claims) return { ok: false, status: 401, error: 'UNAUTHORIZED' };
+  const tokHash = hashToken(token);
+  const active = await ctx.repository.isSessionActive(claims.tenantId, claims.jti, tokHash, nowSec);
+  if (!active) return { ok: false, status: 401, error: 'TOKEN_REVOKED' };
+  return { ok: true, claims, tokenHash: tokHash };
+}
+
+function ensureRole(claims: ProductSessionClaims, allowed: readonly ProductRole[]): void {
+  if (!allowed.includes(claims.role)) {
+    throw new ProductApiError(403, 'FORBIDDEN');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Main 15-Route Handler
+// ---------------------------------------------------------------------------
+
 export async function handleProductApiRequest(
   req: IncomingMessage,
   res: ServerResponse,
-  rawCtx: ProductApiContext | InternalProductApiContext
+  ctx: ProductApiContext
 ): Promise<boolean> {
-  const rawUrl = req.url ?? '/';
-  const [pathname, queryStr = ''] = rawUrl.split('?');
-  if (!pathname.startsWith('/api/v1/')) {
-    return false;
-  }
-  const ctx: InternalProductApiContext =
-    'store' in rawCtx && rawCtx.store && 'rateLimitState' in rawCtx && rawCtx.rateLimitState
-      ? (rawCtx as InternalProductApiContext)
-      : createProductApiContext(rawCtx);
+  const fullUrl = req.url ?? '/';
+  const qIndex = fullUrl.indexOf('?');
+  const pathname = qIndex >= 0 ? fullUrl.slice(0, qIndex) : fullUrl;
+  if (!pathname.startsWith('/api/v1/')) return false;
 
-  const method = req.method ?? 'GET';
+  const queryStr = qIndex >= 0 ? fullUrl.slice(qIndex + 1) : '';
   const params = new URLSearchParams(queryStr);
+  const method = req.method ?? 'GET';
 
-  // 1. POST /api/v1/auth/login
-  if (method === 'POST' && pathname === '/api/v1/auth/login') {
-    if (!ctx.sessionSecret) {
-      sendJson(res, 503, { error: 'AUTH_NOT_CONFIGURED' });
-      return true;
-    }
-    if (ctx.nodeEnv === 'production' && !ctx.pilotLoginCode) {
-      sendJson(res, 503, { error: 'PILOT_LOGIN_CODE_REQUIRED_IN_PRODUCTION' });
-      return true;
-    }
-    const bodyRes = await readJsonObject(req);
-    if (!bodyRes.ok) {
-      sendJson(res, bodyRes.status, { error: bodyRes.error });
-      return true;
-    }
-    const emailRaw = typeof bodyRes.value.email === 'string' ? bodyRes.value.email.trim().toLowerCase() : '';
-    const roleRaw = typeof bodyRes.value.role === 'string' ? bodyRes.value.role.trim().toUpperCase() : '';
-    const passcodeRaw = typeof bodyRes.value.passcode === 'string' ? bodyRes.value.passcode : '';
-
-    if (!emailRaw || !roleRaw) {
-      sendJson(res, 400, { error: 'EMAIL_AND_ROLE_REQUIRED' });
-      return true;
-    }
-
-    const rate = checkLoginRateLimit(ctx.rateLimitState, getClientKey(req, emailRaw), Date.now());
-    if (!rate.allowed) {
-      sendJson(
-        res,
-        429,
-        { error: 'RATE_LIMITED', retryAfterSec: rate.retryAfterSec },
-        { 'Retry-After': String(rate.retryAfterSec) }
-      );
-      return true;
-    }
-
-    // Constant-time match against invite-only pilot accounts
-    let matched: ProductUser | undefined;
-    for (const candidate of PILOT_ACCOUNTS) {
-      const emailOk = constantTimeEqualStr(emailRaw, candidate.email);
-      const roleOk = constantTimeEqualStr(roleRaw, candidate.role);
-      if (emailOk && roleOk) {
-        matched = candidate;
-      }
-    }
-
-    if (ctx.pilotLoginCode) {
-      const passcodeOk = constantTimeEqualStr(passcodeRaw, ctx.pilotLoginCode);
-      if (!matched || !passcodeOk) {
-        sendJson(res, 401, { error: 'INVALID_CREDENTIALS' });
-        return true;
-      }
-    } else if (!matched) {
-      sendJson(res, 401, { error: 'INVITE_ONLY_ACCOUNT_NOT_FOUND' });
-      return true;
-    }
-
-    const iat = Math.floor(Date.now() / 1000);
-    const exp = iat + SESSION_TTL_SEC;
-    const token = signSessionToken(
-      {
-        sub: matched.sub,
-        tenantId: matched.tenantId,
-        role: matched.role,
-        typ: 'session',
-        iat,
-        exp,
-      },
-      ctx.sessionSecret
-    );
-    sendJson(res, 200, {
-      token,
-      expiresAt: new Date(exp * 1000).toISOString(),
-      persistenceMode: ctx.store.persistenceMode,
-      authMode: ctx.pilotLoginCode ? 'PASSCODE_ENFORCED' : 'DEV_INVITE_EMAIL_ROLE',
-      user: {
-        sub: matched.sub,
-        tenantId: matched.tenantId,
-        role: matched.role,
-        displayName: matched.displayName,
-        propertyId: matched.propertyId,
-      },
-    });
-    return true;
-  }
-
-  // All remaining /api/v1/* routes require a valid, non-revoked session Bearer token.
-  const auth = authenticateProductRequest(req, ctx);
-  if (!auth.ok) {
-    sendJson(res, auth.status, { error: auth.error });
-    return true;
-  }
-  const { claims } = auth;
-
-  // 2. POST /api/v1/auth/logout
-  if (method === 'POST' && pathname === '/api/v1/auth/logout') {
-    ctx.store.revokeTokenHash(auth.tokenHash, claims.exp);
-    sendJson(res, 200, { loggedOut: true, persistenceMode: ctx.store.persistenceMode });
-    return true;
-  }
-
-  // 3. GET /api/v1/me
-  if (method === 'GET' && pathname === '/api/v1/me') {
-    const profile = findUserBySub(claims.sub);
-    sendJson(res, 200, {
-      sub: claims.sub,
-      tenantId: claims.tenantId,
-      role: claims.role,
-      displayName: profile?.displayName ?? claims.sub,
-      propertyId: profile?.propertyId ?? null,
-      persistenceMode: ctx.store.persistenceMode,
-    });
-    return true;
-  }
-
-  // 4. GET /api/v1/bookings
-  if (method === 'GET' && pathname === '/api/v1/bookings') {
-    const rawLimit = Number(params.get('limit') ?? '20');
-    const limit =
-      Number.isSafeInteger(rawLimit) && rawLimit >= 1 ? Math.min(rawLimit, 50) : 20;
-    const cursor = params.get('cursor')?.trim() || undefined;
-    const page = ctx.store.listBookings(claims.tenantId, { cursor, limit });
-    sendJson(res, 200, {
-      items: page.items,
-      nextCursor: page.nextCursor,
-      total: page.total,
-      persistenceMode: ctx.store.persistenceMode,
-    });
-    return true;
-  }
-
-  // 5. POST /api/v1/bookings
-  if (method === 'POST' && pathname === '/api/v1/bookings') {
-    const check = requireRoles(claims, ['BUYER', 'ADMIN']);
-    if (!check.ok) {
-      sendJson(res, check.status, { error: check.error });
-      return true;
-    }
-    const idempotencyKey = (headerValue(req, 'idempotency-key') ?? '').trim();
-    if (!idempotencyKey || idempotencyKey.length > 128) {
-      sendJson(res, 400, { error: 'IDEMPOTENCY_KEY_REQUIRED' });
-      return true;
-    }
-    const bodyRes = await readJsonObject(req);
-    if (!bodyRes.ok) {
-      sendJson(res, bodyRes.status, { error: bodyRes.error });
-      return true;
-    }
-    const title = typeof bodyRes.value.title === 'string' ? bodyRes.value.title.trim() : '';
-    const roleCode =
-      typeof bodyRes.value.roleCode === 'string' ? bodyRes.value.roleCode.trim().toUpperCase() : '';
-    const headcount = bodyRes.value.headcount;
-    const startsAt = parseIsoTimestamp(bodyRes.value.startsAt);
-    const endsAt = parseIsoTimestamp(bodyRes.value.endsAt);
-    const profile = findUserBySub(claims.sub);
-    const venueId =
-      typeof bodyRes.value.venueId === 'string' && bodyRes.value.venueId.trim()
-        ? bodyRes.value.venueId.trim()
-        : profile?.propertyId ?? 'venue-main';
-
-    if (
-      title.length < 3 ||
-      title.length > 120 ||
-      !roleCode ||
-      roleCode.length > 40 ||
-      typeof headcount !== 'number' ||
-      !Number.isSafeInteger(headcount) ||
-      headcount < 1 ||
-      headcount > 500 ||
-      !startsAt ||
-      !endsAt ||
-      Date.parse(endsAt) <= Date.parse(startsAt)
-    ) {
-      sendJson(res, 400, { error: 'INVALID_BOOKING_PAYLOAD' });
-      return true;
-    }
-
-    const fingerprint = crypto
-      .createHash('sha256')
-      .update(JSON.stringify({ title, roleCode, headcount, startsAt, endsAt, venueId }))
-      .digest('hex');
-    const existingIdem = ctx.store.getIdempotencyRecord(claims.tenantId, idempotencyKey);
-    if (existingIdem) {
-      if (existingIdem.fingerprint !== fingerprint) {
-        sendJson(res, 409, { error: 'IDEMPOTENCY_CONFLICT' });
-        return true;
-      }
-      const existingBooking = ctx.store.getBooking(claims.tenantId, existingIdem.bookingId);
-      sendJson(res, 200, {
-        booking: existingBooking,
-        idempotentReplay: true,
-        persistenceMode: ctx.store.persistenceMode,
-      });
-      return true;
-    }
-
-    const nowIso = new Date().toISOString();
-    const booking: ProductBooking = {
-      id: crypto.randomUUID(),
-      tenantId: claims.tenantId,
-      venueId,
-      title,
-      roleCode,
-      headcount,
-      startsAt,
-      endsAt,
-      status: 'OPEN',
-      createdBy: claims.sub,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-    ctx.store.saveBooking(booking);
-    ctx.store.setIdempotencyRecord(claims.tenantId, idempotencyKey, fingerprint, booking.id);
-    sendJson(res, 201, {
-      booking,
-      idempotentReplay: false,
-      persistenceMode: ctx.store.persistenceMode,
-    });
-    return true;
-  }
-
-  // Match /api/v1/bookings/:id and sub-resources
-  const bookingMatch = pathname.match(/^\/api\/v1\/bookings\/([^/]+)$/);
-  if (bookingMatch) {
-    const bookingId = decodeURIComponent(bookingMatch[1]);
-    if (!STRICT_UUID_REGEX.test(bookingId)) {
-      sendJson(res, 404, { error: 'NOT_FOUND' });
-      return true;
-    }
-    const booking = ctx.store.getBooking(claims.tenantId, bookingId);
-    if (!booking) {
-      sendJson(res, 404, { error: 'NOT_FOUND' });
-      return true;
-    }
-
-    // 6. GET /api/v1/bookings/:id
-    if (method === 'GET') {
-      sendJson(res, 200, {
-        booking,
-        assignments: ctx.store.getAssignmentsByBooking(claims.tenantId, booking.id),
-        reports: ctx.store.getReportsByBooking(claims.tenantId, booking.id),
-        disputes: ctx.store.getDisputesByBooking(claims.tenantId, booking.id),
-        persistenceMode: ctx.store.persistenceMode,
-      });
-      return true;
-    }
-
-    // 7. PATCH /api/v1/bookings/:id
-    if (method === 'PATCH') {
-      const check = requireRoles(claims, ['BUYER', 'ADMIN']);
-      if (!check.ok) {
-        sendJson(res, check.status, { error: check.error });
+  try {
+    // 1. POST /api/v1/auth/login (per-user salted scrypt + audience-isolated product-v1 token)
+    if (method === 'POST' && pathname === '/api/v1/auth/login') {
+      if (!ctx.productSessionSecret) {
+        sendJson(res, 503, { error: 'AUTH_NOT_CONFIGURED' });
         return true;
       }
       const bodyRes = await readJsonObject(req);
@@ -817,528 +1472,624 @@ export async function handleProductApiRequest(
         sendJson(res, bodyRes.status, { error: bodyRes.error });
         return true;
       }
-      const nextStatus =
-        typeof bodyRes.value.status === 'string'
-          ? (bodyRes.value.status.trim().toUpperCase() as BookingStatus)
-          : undefined;
-      if (!nextStatus || !ALLOWED_BOOKING_TRANSITIONS[booking.status].has(nextStatus)) {
-        sendJson(res, 409, {
-          error: 'INVALID_STATE_TRANSITION',
-          from: booking.status,
-          to: nextStatus ?? null,
+      const email = typeof bodyRes.value.email === 'string' ? bodyRes.value.email.trim().toLowerCase() : '';
+      const password = typeof bodyRes.value.password === 'string' ? bodyRes.value.password : '';
+      const requestedRole =
+        typeof bodyRes.value.role === 'string' && bodyRes.value.role.trim()
+          ? bodyRes.value.role.trim().toUpperCase()
+          : '';
+      if (!email || !password) {
+        sendJson(res, 400, { error: 'EMAIL_AND_PASSWORD_REQUIRED' });
+        return true;
+      }
+
+      const rate = checkLoginRateLimit(ctx.rateLimitState, getClientRateKey(req, email), Date.now());
+      if (!rate.allowed) {
+        sendJson(
+          res,
+          429,
+          { error: 'RATE_LIMITED', retryAfterSec: rate.retryAfterSec },
+          { 'Retry-After': String(rate.retryAfterSec) }
+        );
+        return true;
+      }
+
+      const candidates = await ctx.repository.findUsersByEmail(email);
+      // Verify against scrypt hash even if no account matches to limit timing disclosure
+      let matched: ProductUserRecord | null = null;
+      if (candidates.length === 0) {
+        verifyPassword(password, `scrypt$${'0'.repeat(32)}$${'0'.repeat(128)}`);
+      } else {
+        for (const candidate of candidates) {
+          const pwOk = verifyPassword(password, candidate.passwordHash);
+          const roleOk = !requestedRole || requestedRole === candidate.role;
+          if (pwOk && roleOk && candidate.active) {
+            matched = candidate;
+          }
+        }
+      }
+      if (!matched) {
+        sendJson(res, 401, { error: 'INVALID_CREDENTIALS' });
+        return true;
+      }
+
+      const iat = Math.floor(Date.now() / 1000);
+      const exp = iat + SESSION_TTL_SEC;
+      const jti = crypto.randomUUID();
+      const token = signProductSessionToken(
+        {
+          sub: matched.id,
+          tenantId: matched.tenantId,
+          role: matched.role,
+          aud: PRODUCT_TOKEN_AUDIENCE,
+          typ: PRODUCT_TOKEN_TYPE,
+          jti,
+          iat,
+          exp,
+        },
+        ctx.productSessionSecret
+      );
+      await ctx.repository.createSession({
+        tenantId: matched.tenantId,
+        jti,
+        userId: matched.id,
+        tokenHash: hashToken(token),
+        audience: PRODUCT_TOKEN_AUDIENCE,
+        expiresAt: new Date(exp * 1000).toISOString(),
+        revokedAt: null,
+        createdAt: new Date(iat * 1000).toISOString(),
+      });
+      sendJson(res, 200, {
+        token,
+        expiresAt: new Date(exp * 1000).toISOString(),
+        audience: PRODUCT_TOKEN_AUDIENCE,
+        persistenceMode: ctx.repository.persistenceMode,
+        user: {
+          sub: matched.id,
+          tenantId: matched.tenantId,
+          role: matched.role,
+          displayName: matched.displayName,
+          propertyId: matched.propertyId,
+        } satisfies PublicProductUser,
+      });
+      return true;
+    }
+
+    // Require valid, non-revoked `aud: 'product-v1'` session token for all remaining routes
+    const auth = await authenticateProductRequest(req, ctx);
+    if (!auth.ok) {
+      sendJson(res, auth.status, { error: auth.error });
+      return true;
+    }
+    const { claims, tokenHash } = auth;
+
+    // 2. POST /api/v1/auth/logout (durable session revocation)
+    if (method === 'POST' && pathname === '/api/v1/auth/logout') {
+      await ctx.repository.revokeSession(claims.tenantId, claims.jti, tokenHash);
+      sendJson(res, 200, { loggedOut: true, persistenceMode: ctx.repository.persistenceMode });
+      return true;
+    }
+
+    // 3. GET /api/v1/me
+    if (method === 'GET' && pathname === '/api/v1/me') {
+      const profile = await ctx.repository.getUserById(claims.tenantId, claims.sub);
+      sendJson(res, 200, {
+        sub: claims.sub,
+        tenantId: claims.tenantId,
+        role: claims.role,
+        displayName: profile?.displayName ?? claims.sub,
+        propertyId: profile?.propertyId ?? null,
+        audience: PRODUCT_TOKEN_AUDIENCE,
+        persistenceMode: ctx.repository.persistenceMode,
+      });
+      return true;
+    }
+
+    // Helper: read tenant roster (non-route helper kept minimal)
+    if (method === 'GET' && pathname === '/api/v1/bookings') {
+      // 4. GET /api/v1/bookings (object-level scoped for WORKER, cursor paginated)
+      const rawLimit = Number(params.get('limit') ?? '20');
+      const limit = Number.isSafeInteger(rawLimit) && rawLimit >= 1 ? Math.min(rawLimit, 50) : 20;
+      const cursor = params.get('cursor')?.trim() || undefined;
+      const page = await ctx.repository.listBookings(claims.tenantId, claims, { cursor, limit });
+      const workers =
+        claims.role === 'AGENCY' || claims.role === 'ADMIN'
+          ? await ctx.repository.listWorkers(claims.tenantId)
+          : [];
+      sendJson(res, 200, {
+        items: page.items,
+        nextCursor: page.nextCursor,
+        total: page.total,
+        ...(workers.length > 0 ? { availableWorkers: workers.map((w) => ({ id: w.id, displayName: w.displayName })) } : {}),
+        persistenceMode: ctx.repository.persistenceMode,
+      });
+      return true;
+    }
+
+    // 5. POST /api/v1/bookings
+    if (method === 'POST' && pathname === '/api/v1/bookings') {
+      ensureRole(claims, ['BUYER', 'ADMIN']);
+      const idempotencyKey = (headerValue(req, 'idempotency-key') ?? '').trim();
+      if (!idempotencyKey || idempotencyKey.length > 128) {
+        throw new ProductApiError(400, 'IDEMPOTENCY_KEY_REQUIRED');
+      }
+      const bodyRes = await readJsonObject(req);
+      if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+
+      const title = typeof bodyRes.value.title === 'string' ? bodyRes.value.title.trim() : '';
+      const roleCode = typeof bodyRes.value.roleCode === 'string' ? bodyRes.value.roleCode.trim().toUpperCase() : '';
+      const headcount = bodyRes.value.headcount;
+      const startsAt = parseIsoTimestamp(bodyRes.value.startsAt);
+      const endsAt = parseIsoTimestamp(bodyRes.value.endsAt);
+      const profile = await ctx.repository.getUserById(claims.tenantId, claims.sub);
+      const rawPropertyId =
+        typeof bodyRes.value.propertyId === 'string' && bodyRes.value.propertyId.trim()
+          ? bodyRes.value.propertyId.trim()
+          : profile?.propertyId ?? DEV_PROPERTY_A;
+      if (
+        title.length < 3 ||
+        title.length > 120 ||
+        !roleCode ||
+        roleCode.length > 40 ||
+        typeof headcount !== 'number' ||
+        !Number.isSafeInteger(headcount) ||
+        headcount < 1 ||
+        headcount > 500 ||
+        !startsAt ||
+        !endsAt ||
+        Date.parse(endsAt) <= Date.parse(startsAt) ||
+        !STRICT_UUID_REGEX.test(rawPropertyId)
+      ) {
+        throw new ProductApiError(400, 'INVALID_BOOKING_PAYLOAD');
+      }
+
+      const requestFingerprint = crypto
+        .createHash('sha256')
+        .update(JSON.stringify({ title, roleCode, headcount, startsAt, endsAt, propertyId: rawPropertyId.toLowerCase() }))
+        .digest('hex');
+
+      const booking: ProductBooking = {
+        id: crypto.randomUUID(),
+        tenantId: claims.tenantId,
+        buyerUserId: claims.sub,
+        agencyTenantId: claims.tenantId,
+        propertyId: rawPropertyId.toLowerCase(),
+        title,
+        roleCode,
+        headcount,
+        startsAt,
+        endsAt,
+        status: 'OPEN',
+        rowVersion: 1,
+        createdAt: new Date().toISOString(),
+      };
+      const result = await ctx.repository.createBooking({
+        tenantId: claims.tenantId,
+        actorId: claims.sub,
+        idempotencyKey,
+        requestFingerprint,
+        booking,
+      });
+      sendJson(res, result.status, result.body);
+      return true;
+    }
+
+    // Match /api/v1/bookings/:id
+    const bookingMatch = pathname.match(/^\/api\/v1\/bookings\/([^/]+)$/);
+    if (bookingMatch) {
+      const bookingId = safeDecodePathParam(bookingMatch[1]);
+      if (!bookingId) throw new ProductApiError(400, 'MALFORMED_ID');
+      if (!STRICT_UUID_REGEX.test(bookingId)) throw new ProductApiError(404, 'NOT_FOUND');
+
+      // 6. GET /api/v1/bookings/:id (P1-01 object-level authz for WORKER)
+      if (method === 'GET') {
+        const booking = await ctx.repository.getBooking(claims.tenantId, bookingId.toLowerCase());
+        if (!booking) throw new ProductApiError(404, 'NOT_FOUND');
+        if (claims.role === 'WORKER') {
+          const assigned = await ctx.repository.isWorkerAssignedToBooking(claims.tenantId, booking.id, claims.sub);
+          if (!assigned) throw new ProductApiError(403, 'FORBIDDEN');
+        }
+        const [allAssignments, reports, disputes] = await Promise.all([
+          ctx.repository.listAssignmentsByBooking(claims.tenantId, booking.id),
+          ctx.repository.listReportsByBooking(claims.tenantId, booking.id),
+          ctx.repository.listDisputesByBooking(claims.tenantId, booking.id),
+        ]);
+        const visibleAssignments =
+          claims.role === 'WORKER'
+            ? allAssignments.filter((a) => a.workerUserId === claims.sub)
+            : allAssignments;
+        sendJson(res, 200, {
+          booking,
+          assignments: visibleAssignments,
+          reports: claims.role === 'WORKER' ? [] : reports,
+          disputes:
+            claims.role === 'WORKER'
+              ? disputes.filter((d) => d.openedBy === claims.sub)
+              : disputes,
+          persistenceMode: ctx.repository.persistenceMode,
         });
         return true;
       }
-      const updated: ProductBooking = {
-        ...booking,
-        status: nextStatus,
-        updatedAt: new Date().toISOString(),
-      };
-      ctx.store.saveBooking(updated);
-      sendJson(res, 200, { booking: updated, persistenceMode: ctx.store.persistenceMode });
-      return true;
-    }
-  }
 
-  // 8. PUT /api/v1/bookings/:id/assignments
-  const bookingAssignmentsMatch = pathname.match(/^\/api\/v1\/bookings\/([^/]+)\/assignments$/);
-  if (bookingAssignmentsMatch && method === 'PUT') {
-    const check = requireRoles(claims, ['AGENCY', 'ADMIN']);
-    if (!check.ok) {
-      sendJson(res, check.status, { error: check.error });
-      return true;
-    }
-    const bookingId = decodeURIComponent(bookingAssignmentsMatch[1]);
-    const booking = STRICT_UUID_REGEX.test(bookingId)
-      ? ctx.store.getBooking(claims.tenantId, bookingId)
-      : undefined;
-    if (!booking) {
-      sendJson(res, 404, { error: 'NOT_FOUND' });
-      return true;
-    }
-    if (booking.status === 'CLOSED' || booking.status === 'CANCELLED') {
-      sendJson(res, 409, { error: 'INVALID_STATE_TRANSITION', from: booking.status });
-      return true;
-    }
-    const bodyRes = await readJsonObject(req);
-    if (!bodyRes.ok) {
-      sendJson(res, bodyRes.status, { error: bodyRes.error });
-      return true;
-    }
-    const rawList = bodyRes.value.assignments;
-    if (!Array.isArray(rawList) || rawList.length === 0 || rawList.length > booking.headcount) {
-      sendJson(res, 400, { error: 'INVALID_ASSIGNMENTS_ROSTER' });
-      return true;
-    }
-    const nowIso = new Date().toISOString();
-    const nextAssignments: ProductAssignment[] = [];
-    for (let i = 0; i < rawList.length; i += 1) {
-      const row = rawList[i];
-      if (!row || typeof row !== 'object' || Array.isArray(row)) {
-        sendJson(res, 400, { error: 'INVALID_ASSIGNMENT_ROW' });
+      // 7. PATCH /api/v1/bookings/:id (P1-02 body parsed before mutation + CAS row_version)
+      if (method === 'PATCH') {
+        ensureRole(claims, ['BUYER', 'ADMIN']);
+        const bodyRes = await readJsonObject(req);
+        if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+        const nextStatus =
+          typeof bodyRes.value.status === 'string'
+            ? (bodyRes.value.status.trim().toUpperCase() as BookingStatus)
+            : undefined;
+        const expectedVersion = parseOptionalVersion(bodyRes.value.expectedVersion);
+        if (expectedVersion === null) throw new ProductApiError(400, 'INVALID_EXPECTED_VERSION');
+        if (!nextStatus || !(nextStatus in ALLOWED_BOOKING_TRANSITIONS)) {
+          throw new ProductApiError(400, 'INVALID_BOOKING_STATUS');
+        }
+        const updated = await ctx.repository.transitionBookingStatus({
+          tenantId: claims.tenantId,
+          bookingId: bookingId.toLowerCase(),
+          actorId: claims.sub,
+          nextStatus,
+          expectedVersion,
+        });
+        sendJson(res, 200, { booking: updated, persistenceMode: ctx.repository.persistenceMode });
         return true;
       }
-      const r = row as Record<string, unknown>;
-      const workerSub = typeof r.workerSub === 'string' ? r.workerSub.trim() : '';
-      const workerName = typeof r.workerName === 'string' ? r.workerName.trim() : '';
-      const roleCode =
-        typeof r.roleCode === 'string' && r.roleCode.trim()
-          ? r.roleCode.trim().toUpperCase()
-          : booking.roleCode;
-      if (!workerSub || !workerName) {
-        sendJson(res, 400, { error: 'INVALID_ASSIGNMENT_ROW' });
-        return true;
+    }
+
+    // 8. PUT /api/v1/bookings/:id/assignments (P1-03 non-destructive roster)
+    const bookingAssignmentsMatch = pathname.match(/^\/api\/v1\/bookings\/([^/]+)\/assignments$/);
+    if (bookingAssignmentsMatch && method === 'PUT') {
+      ensureRole(claims, ['AGENCY', 'ADMIN']);
+      const bookingId = safeDecodePathParam(bookingAssignmentsMatch[1]);
+      if (!bookingId) throw new ProductApiError(400, 'MALFORMED_ID');
+      if (!STRICT_UUID_REGEX.test(bookingId)) throw new ProductApiError(404, 'NOT_FOUND');
+
+      const bodyRes = await readJsonObject(req);
+      if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+      const expectedVersion = parseOptionalVersion(bodyRes.value.expectedVersion);
+      if (expectedVersion === null) throw new ProductApiError(400, 'INVALID_EXPECTED_VERSION');
+
+      const rawList = bodyRes.value.assignments;
+      if (!Array.isArray(rawList) || rawList.length === 0) {
+        throw new ProductApiError(400, 'INVALID_ASSIGNMENTS_ROSTER');
       }
-      const seatNo =
-        typeof r.seatNo === 'number' && Number.isSafeInteger(r.seatNo) && r.seatNo > 0
-          ? r.seatNo
-          : i + 1;
-      nextAssignments.push({
-        id: crypto.randomUUID(),
+      const seats: Array<{ seatNo: number; workerId: string }> = [];
+      for (let i = 0; i < rawList.length; i += 1) {
+        const row = rawList[i];
+        if (!row || typeof row !== 'object' || Array.isArray(row)) {
+          throw new ProductApiError(400, 'INVALID_ASSIGNMENT_ROW');
+        }
+        const r = row as Record<string, unknown>;
+        const workerId = typeof r.workerId === 'string' ? r.workerId.trim() : '';
+        if (!STRICT_UUID_REGEX.test(workerId)) {
+          throw new ProductApiError(400, 'INVALID_WORKER_ID');
+        }
+        const seatNo = r.seatNo === undefined ? i + 1 : r.seatNo;
+        if (typeof seatNo !== 'number' || !Number.isSafeInteger(seatNo) || seatNo < 1) {
+          throw new ProductApiError(400, 'INVALID_SEAT_NO');
+        }
+        seats.push({ seatNo, workerId: workerId.toLowerCase() });
+      }
+      const result = await ctx.repository.replaceBookingAssignmentsAtomic({
         tenantId: claims.tenantId,
-        bookingId: booking.id,
-        workerSub,
-        workerName,
-        roleCode,
-        seatNo,
-        status: 'OFFERED',
-        checkedInAt: null,
-        checkedOutAt: null,
-        updatedAt: nowIso,
+        bookingId: bookingId.toLowerCase(),
+        actorId: claims.sub,
+        expectedVersion,
+        seats,
       });
+      sendJson(res, 200, { ...result, persistenceMode: ctx.repository.persistenceMode });
+      return true;
     }
-    ctx.store.replaceBookingAssignments(claims.tenantId, booking.id, nextAssignments);
-    const updatedBooking: ProductBooking =
-      booking.status === 'OPEN'
-        ? { ...booking, status: 'ALLOCATED', updatedAt: nowIso }
-        : booking;
-    if (updatedBooking !== booking) ctx.store.saveBooking(updatedBooking);
-    sendJson(res, 200, {
-      booking: updatedBooking,
-      assignments: nextAssignments,
-      persistenceMode: ctx.store.persistenceMode,
-    });
-    return true;
-  }
 
-  // 9. PATCH /api/v1/assignments/:id
-  const assignmentMatch = pathname.match(/^\/api\/v1\/assignments\/([^/]+)$/);
-  if (assignmentMatch && method === 'PATCH') {
-    const check = requireRoles(claims, ['WORKER', 'AGENCY', 'ADMIN']);
-    if (!check.ok) {
-      sendJson(res, check.status, { error: check.error });
-      return true;
-    }
-    const assignmentId = decodeURIComponent(assignmentMatch[1]);
-    const assignment = STRICT_UUID_REGEX.test(assignmentId)
-      ? ctx.store.getAssignment(claims.tenantId, assignmentId)
-      : undefined;
-    if (!assignment) {
-      sendJson(res, 404, { error: 'NOT_FOUND' });
-      return true;
-    }
-    if (claims.role === 'WORKER' && assignment.workerSub !== claims.sub) {
-      sendJson(res, 403, { error: 'FORBIDDEN' });
-      return true;
-    }
-    const bodyRes = await readJsonObject(req);
-    if (!bodyRes.ok) {
-      sendJson(res, bodyRes.status, { error: bodyRes.error });
-      return true;
-    }
-    const status =
-      typeof bodyRes.value.status === 'string'
-        ? bodyRes.value.status.trim().toUpperCase()
-        : '';
-    if (status !== 'ACCEPTED' && status !== 'DECLINED' && status !== 'REPLACED') {
-      sendJson(res, 400, { error: 'INVALID_ASSIGNMENT_STATUS' });
-      return true;
-    }
-    const updated: ProductAssignment = {
-      ...assignment,
-      status,
-      updatedAt: new Date().toISOString(),
-    };
-    ctx.store.saveAssignment(updated);
-    sendJson(res, 200, { assignment: updated, persistenceMode: ctx.store.persistenceMode });
-    return true;
-  }
+    // 9. PATCH /api/v1/assignments/:id
+    const assignmentMatch = pathname.match(/^\/api\/v1\/assignments\/([^/]+)$/);
+    if (assignmentMatch && method === 'PATCH') {
+      ensureRole(claims, ['WORKER', 'AGENCY', 'ADMIN']);
+      const assignmentId = safeDecodePathParam(assignmentMatch[1]);
+      if (!assignmentId) throw new ProductApiError(400, 'MALFORMED_ID');
+      if (!STRICT_UUID_REGEX.test(assignmentId)) throw new ProductApiError(404, 'NOT_FOUND');
 
-  // 10. POST /api/v1/assignments/:id/gate-token
-  const gateTokenMatch = pathname.match(/^\/api\/v1\/assignments\/([^/]+)\/gate-token$/);
-  if (gateTokenMatch && method === 'POST') {
-    const check = requireRoles(claims, ['BUYER', 'AGENCY', 'ADMIN']);
-    if (!check.ok) {
-      sendJson(res, check.status, { error: check.error });
+      const bodyRes = await readJsonObject(req);
+      if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+      const expectedVersion = parseOptionalVersion(bodyRes.value.expectedVersion);
+      if (expectedVersion === null) throw new ProductApiError(400, 'INVALID_EXPECTED_VERSION');
+      const status = typeof bodyRes.value.status === 'string' ? bodyRes.value.status.trim().toUpperCase() : '';
+      if (status !== 'ACCEPTED' && status !== 'DECLINED' && status !== 'REPLACED') {
+        throw new ProductApiError(400, 'INVALID_ASSIGNMENT_STATUS');
+      }
+      const updated = await ctx.repository.updateAssignmentStatus({
+        tenantId: claims.tenantId,
+        assignmentId: assignmentId.toLowerCase(),
+        actor: claims,
+        nextStatus: status,
+        expectedVersion,
+      });
+      sendJson(res, 200, { assignment: updated, persistenceMode: ctx.repository.persistenceMode });
       return true;
     }
-    if (!ctx.qrSigningSecret) {
-      sendJson(res, 503, { error: 'QR_SIGNING_NOT_CONFIGURED' });
+
+    // 10. POST /api/v1/assignments/:id/gate-token (P1-05 purpose-bound QR)
+    const gateTokenMatch = pathname.match(/^\/api\/v1\/assignments\/([^/]+)\/gate-token$/);
+    if (gateTokenMatch && method === 'POST') {
+      ensureRole(claims, ['BUYER', 'AGENCY', 'ADMIN']);
+      if (!ctx.qrSigningSecret) throw new ProductApiError(503, 'QR_SIGNING_NOT_CONFIGURED');
+      const assignmentId = safeDecodePathParam(gateTokenMatch[1]);
+      if (!assignmentId) throw new ProductApiError(400, 'MALFORMED_ID');
+      if (!STRICT_UUID_REGEX.test(assignmentId)) throw new ProductApiError(404, 'NOT_FOUND');
+
+      const bodyRes = await readJsonObject(req);
+      if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+      const purposeRaw =
+        typeof bodyRes.value.purpose === 'string' ? bodyRes.value.purpose.trim().toUpperCase() : 'CHECK_IN';
+      if (purposeRaw !== 'CHECK_IN' && purposeRaw !== 'CHECK_OUT') {
+        throw new ProductApiError(400, 'INVALID_QR_PURPOSE');
+      }
+      let ttlMs = DEFAULT_QR_TTL_MS;
+      if (bodyRes.value.ttlMs !== undefined) {
+        if (
+          typeof bodyRes.value.ttlMs !== 'number' ||
+          !Number.isSafeInteger(bodyRes.value.ttlMs) ||
+          bodyRes.value.ttlMs <= 0 ||
+          bodyRes.value.ttlMs > MAX_QR_TTL_MS
+        ) {
+          throw new ProductApiError(400, 'INVALID_TTL');
+        }
+        ttlMs = bodyRes.value.ttlMs;
+      }
+
+      const assignment = await ctx.repository.getAssignment(claims.tenantId, assignmentId.toLowerCase());
+      if (!assignment) throw new ProductApiError(404, 'NOT_FOUND');
+      const booking = await ctx.repository.getBooking(claims.tenantId, assignment.bookingId);
+      if (!booking) throw new ProductApiError(404, 'NOT_FOUND');
+
+      const nowMs = Date.now();
+      const jti = crypto.randomUUID();
+      const expiresAtMs = nowMs + ttlMs;
+      const token = mintBoundGateQrToken({
+        tenantId: claims.tenantId,
+        venueId: booking.propertyId,
+        assignmentId: assignment.id,
+        jti,
+        nowMs,
+        secret: ctx.qrSigningSecret,
+        ttlMs,
+      });
+      await ctx.repository.createQrGrant(
+        {
+          tenantId: claims.tenantId,
+          jti,
+          assignmentId: assignment.id,
+          purpose: purposeRaw,
+          expiresAt: new Date(expiresAtMs).toISOString(),
+          consumedAt: null,
+          createdBy: claims.sub,
+        },
+        claims.sub
+      );
+      sendJson(res, 200, {
+        token,
+        jti,
+        purpose: purposeRaw,
+        expiresAtMs,
+        tenantId: claims.tenantId,
+        propertyId: booking.propertyId,
+        assignmentId: assignment.id,
+        persistenceMode: ctx.repository.persistenceMode,
+      });
       return true;
     }
-    const assignmentId = decodeURIComponent(gateTokenMatch[1]);
-    const assignment = STRICT_UUID_REGEX.test(assignmentId)
-      ? ctx.store.getAssignment(claims.tenantId, assignmentId)
-      : undefined;
-    if (!assignment) {
-      sendJson(res, 404, { error: 'NOT_FOUND' });
+
+    // 11. POST /api/v1/assignments/:id/clock (P1-05 strict CHECK_IN -> CHECK_OUT sequence)
+    const clockMatch = pathname.match(/^\/api\/v1\/assignments\/([^/]+)\/clock$/);
+    if (clockMatch && method === 'POST') {
+      ensureRole(claims, ['AGENCY', 'WORKER', 'ADMIN']);
+      if (!ctx.qrSigningSecret) throw new ProductApiError(503, 'QR_SIGNING_NOT_CONFIGURED');
+      const assignmentId = safeDecodePathParam(clockMatch[1]);
+      if (!assignmentId) throw new ProductApiError(400, 'MALFORMED_ID');
+      if (!STRICT_UUID_REGEX.test(assignmentId)) throw new ProductApiError(404, 'NOT_FOUND');
+
+      const bodyRes = await readJsonObject(req);
+      if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+      const token = typeof bodyRes.value.token === 'string' ? bodyRes.value.token.trim() : '';
+      const actionRaw =
+        typeof bodyRes.value.action === 'string' ? bodyRes.value.action.trim().toUpperCase() : 'CHECK_IN';
+      if (actionRaw !== 'CHECK_IN' && actionRaw !== 'CHECK_OUT') {
+        throw new ProductApiError(400, 'INVALID_CLOCK_ACTION');
+      }
+      if (!token || token.length > MAX_QR_TOKEN_LENGTH) {
+        throw new ProductApiError(400, 'INVALID_QR_TOKEN');
+      }
+
+      const assignment = await ctx.repository.getAssignment(claims.tenantId, assignmentId.toLowerCase());
+      if (!assignment) throw new ProductApiError(404, 'NOT_FOUND');
+      const booking = await ctx.repository.getBooking(claims.tenantId, assignment.bookingId);
+      if (!booking) throw new ProductApiError(404, 'NOT_FOUND');
+
+      const nowMs = Date.now();
+      const verified = verifyBoundGateQrToken({
+        token,
+        expectedTenantId: claims.tenantId,
+        expectedVenueId: booking.propertyId,
+        expectedAssignmentId: assignment.id,
+        nowMs,
+        secret: ctx.qrSigningSecret,
+      });
+      if (!verified.valid || !verified.jti) {
+        throw new ProductApiError(401, 'INVALID_QR_TOKEN', verified.reason ?? 'Invalid QR token.');
+      }
+
+      const result = await ctx.repository.consumeQrGrantAndClock({
+        tenantId: claims.tenantId,
+        assignmentId: assignment.id,
+        jti: verified.jti.toLowerCase(),
+        purpose: actionRaw,
+        actor: claims,
+        nowIso: new Date(nowMs).toISOString(),
+      });
+      sendJson(res, 200, {
+        clocked: true,
+        action: actionRaw,
+        jti: verified.jti.toLowerCase(),
+        event: result.event,
+        assignment: result.assignment,
+        booking: result.booking,
+        persistenceMode: ctx.repository.persistenceMode,
+      });
       return true;
     }
-    const booking = ctx.store.getBooking(claims.tenantId, assignment.bookingId);
-    if (!booking) {
-      sendJson(res, 404, { error: 'NOT_FOUND' });
+
+    // 12. POST /api/v1/bookings/:id/reports (P1-06 server-computed verifiedHeadcount)
+    const bookingReportsMatch = pathname.match(/^\/api\/v1\/bookings\/([^/]+)\/reports$/);
+    if (bookingReportsMatch && method === 'POST') {
+      ensureRole(claims, ['AGENCY', 'ADMIN']);
+      const bookingId = safeDecodePathParam(bookingReportsMatch[1]);
+      if (!bookingId) throw new ProductApiError(400, 'MALFORMED_ID');
+      if (!STRICT_UUID_REGEX.test(bookingId)) throw new ProductApiError(404, 'NOT_FOUND');
+
+      const bodyRes = await readJsonObject(req);
+      if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+      const notes =
+        typeof bodyRes.value.notes === 'string'
+          ? bodyRes.value.notes.trim()
+          : typeof bodyRes.value.summary === 'string'
+            ? bodyRes.value.summary.trim()
+            : '';
+      if (!notes || notes.length > 2000) {
+        throw new ProductApiError(400, 'INVALID_REPORT_PAYLOAD');
+      }
+      const result = await ctx.repository.submitReportRevision({
+        tenantId: claims.tenantId,
+        bookingId: bookingId.toLowerCase(),
+        actorId: claims.sub,
+        notes,
+      });
+      sendJson(res, 201, { ...result, persistenceMode: ctx.repository.persistenceMode });
       return true;
     }
-    const bodyRes = await readJsonObject(req);
-    if (!bodyRes.ok) {
-      sendJson(res, bodyRes.status, { error: bodyRes.error });
+
+    // 13. PATCH /api/v1/reports/:id (P1-06 no self-approval + immutable once APPROVED)
+    const reportMatch = pathname.match(/^\/api\/v1\/reports\/([^/]+)$/);
+    if (reportMatch && method === 'PATCH') {
+      ensureRole(claims, ['BUYER', 'ADMIN']);
+      const reportId = safeDecodePathParam(reportMatch[1]);
+      if (!reportId) throw new ProductApiError(400, 'MALFORMED_ID');
+      if (!STRICT_UUID_REGEX.test(reportId)) throw new ProductApiError(404, 'NOT_FOUND');
+
+      const bodyRes = await readJsonObject(req);
+      if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+      const status = typeof bodyRes.value.status === 'string' ? bodyRes.value.status.trim().toUpperCase() : '';
+      if (status !== 'APPROVED' && status !== 'REVISION_REQUESTED') {
+        throw new ProductApiError(400, 'INVALID_REPORT_STATUS');
+      }
+      const notes =
+        typeof bodyRes.value.notes === 'string'
+          ? bodyRes.value.notes.trim().slice(0, 1000)
+          : typeof bodyRes.value.note === 'string'
+            ? bodyRes.value.note.trim().slice(0, 1000)
+            : undefined;
+      const result = await ctx.repository.reviewReportRevision({
+        tenantId: claims.tenantId,
+        reportId: reportId.toLowerCase(),
+        actorId: claims.sub,
+        nextStatus: status,
+        notes,
+      });
+      sendJson(res, 200, { ...result, persistenceMode: ctx.repository.persistenceMode });
       return true;
     }
-    let ttlMs = DEFAULT_QR_TTL_MS;
-    if (bodyRes.value.ttlMs !== undefined) {
-      if (
-        typeof bodyRes.value.ttlMs !== 'number' ||
-        !Number.isSafeInteger(bodyRes.value.ttlMs) ||
-        bodyRes.value.ttlMs <= 0 ||
-        bodyRes.value.ttlMs > MAX_QR_TTL_MS
-      ) {
-        sendJson(res, 400, { error: 'INVALID_TTL' });
+
+    // 14. POST /api/v1/bookings/:id/disputes (P1-07 participants only)
+    const bookingDisputesMatch = pathname.match(/^\/api\/v1\/bookings\/([^/]+)\/disputes$/);
+    if (bookingDisputesMatch && method === 'POST') {
+      ensureRole(claims, ['BUYER', 'AGENCY', 'WORKER', 'ADMIN']);
+      const bookingId = safeDecodePathParam(bookingDisputesMatch[1]);
+      if (!bookingId) throw new ProductApiError(400, 'MALFORMED_ID');
+      if (!STRICT_UUID_REGEX.test(bookingId)) throw new ProductApiError(404, 'NOT_FOUND');
+
+      const bodyRes = await readJsonObject(req);
+      if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+      const evidenceNote =
+        typeof bodyRes.value.evidenceNote === 'string' ? bodyRes.value.evidenceNote.trim() : '';
+      if (!evidenceNote || evidenceNote.length > 2000) {
+        throw new ProductApiError(400, 'INVALID_DISPUTE_PAYLOAD');
+      }
+      const dispute = await ctx.repository.openDispute({
+        tenantId: claims.tenantId,
+        bookingId: bookingId.toLowerCase(),
+        actor: claims,
+        evidenceNote,
+      });
+      sendJson(res, 201, { dispute, persistenceMode: ctx.repository.persistenceMode });
+      return true;
+    }
+
+    // 15. PATCH /api/v1/disputes/:id (P1-07 no self-resolution + CAS row_version)
+    const disputeMatch = pathname.match(/^\/api\/v1\/disputes\/([^/]+)$/);
+    if (disputeMatch && method === 'PATCH') {
+      ensureRole(claims, ['ADMIN']);
+      const disputeId = safeDecodePathParam(disputeMatch[1]);
+      if (!disputeId) throw new ProductApiError(400, 'MALFORMED_ID');
+      if (!STRICT_UUID_REGEX.test(disputeId)) throw new ProductApiError(404, 'NOT_FOUND');
+
+      const bodyRes = await readJsonObject(req);
+      if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+      const expectedVersion = parseOptionalVersion(bodyRes.value.expectedVersion);
+      if (expectedVersion === null) throw new ProductApiError(400, 'INVALID_EXPECTED_VERSION');
+      const status =
+        typeof bodyRes.value.status === 'string'
+          ? (bodyRes.value.status.trim().toUpperCase() as DisputeStatus)
+          : undefined;
+      if (!status || !(status in ALLOWED_DISPUTE_TRANSITIONS)) {
+        throw new ProductApiError(400, 'INVALID_DISPUTE_STATUS');
+      }
+      const resolutionNote =
+        typeof bodyRes.value.resolutionNote === 'string'
+          ? bodyRes.value.resolutionNote.trim().slice(0, 2000)
+          : undefined;
+      const dispute = await ctx.repository.updateDispute({
+        tenantId: claims.tenantId,
+        disputeId: disputeId.toLowerCase(),
+        actorId: claims.sub,
+        nextStatus: status,
+        resolutionNote,
+        expectedVersion,
+      });
+      sendJson(res, 200, { dispute, persistenceMode: ctx.repository.persistenceMode });
+      return true;
+    }
+
+    sendJson(res, 404, { error: 'NOT_FOUND', path: pathname });
+    return true;
+  } catch (err) {
+    if (err instanceof ProductApiError) {
+      sendJson(res, err.status, {
+        error: err.code,
+        reason: err.message !== err.code ? err.message : undefined,
+        ...(err.details ?? {}),
+      });
+      return true;
+    }
+    if (err && typeof err === 'object' && 'code' in err) {
+      const code = (err as { code?: unknown }).code;
+      if (code === '23505') {
+        sendJson(res, 409, { error: 'RESOURCE_CONFLICT' });
         return true;
       }
-      ttlMs = bodyRes.value.ttlMs;
+      if (code === '23503') {
+        sendJson(res, 404, { error: 'REFERENCED_RESOURCE_NOT_FOUND' });
+        return true;
+      }
+      if (code === '23514' || code === '22P02') {
+        sendJson(res, 400, { error: 'INVALID_REQUEST' });
+        return true;
+      }
+      if (code === '42501') {
+        sendJson(res, 403, { error: 'FORBIDDEN' });
+        return true;
+      }
     }
-    const nowMs = Date.now();
-    const jti = crypto.randomUUID();
-    const token = mintBoundGateQrToken({
-      tenantId: claims.tenantId,
-      venueId: booking.venueId,
-      assignmentId: assignment.id,
-      jti,
-      nowMs,
-      secret: ctx.qrSigningSecret,
-      ttlMs,
-    });
-    sendJson(res, 200, {
-      token,
-      jti,
-      expiresAtMs: nowMs + ttlMs,
-      tenantId: claims.tenantId,
-      venueId: booking.venueId,
-      assignmentId: assignment.id,
-      persistenceMode: ctx.store.persistenceMode,
-    });
+    sendJson(res, 500, { error: 'INTERNAL_SERVER_ERROR' });
     return true;
   }
-
-  // 11. POST /api/v1/assignments/:id/clock
-  const clockMatch = pathname.match(/^\/api\/v1\/assignments\/([^/]+)\/clock$/);
-  if (clockMatch && method === 'POST') {
-    const check = requireRoles(claims, ['AGENCY', 'WORKER', 'ADMIN']);
-    if (!check.ok) {
-      sendJson(res, check.status, { error: check.error });
-      return true;
-    }
-    if (!ctx.qrSigningSecret) {
-      sendJson(res, 503, { error: 'QR_SIGNING_NOT_CONFIGURED' });
-      return true;
-    }
-    const assignmentId = decodeURIComponent(clockMatch[1]);
-    const assignment = STRICT_UUID_REGEX.test(assignmentId)
-      ? ctx.store.getAssignment(claims.tenantId, assignmentId)
-      : undefined;
-    if (!assignment) {
-      sendJson(res, 404, { error: 'NOT_FOUND' });
-      return true;
-    }
-    if (claims.role === 'WORKER' && assignment.workerSub !== claims.sub) {
-      sendJson(res, 403, { error: 'FORBIDDEN' });
-      return true;
-    }
-    const booking = ctx.store.getBooking(claims.tenantId, assignment.bookingId);
-    if (!booking) {
-      sendJson(res, 404, { error: 'NOT_FOUND' });
-      return true;
-    }
-    const bodyRes = await readJsonObject(req);
-    if (!bodyRes.ok) {
-      sendJson(res, bodyRes.status, { error: bodyRes.error });
-      return true;
-    }
-    const token = typeof bodyRes.value.token === 'string' ? bodyRes.value.token.trim() : '';
-    const action =
-      bodyRes.value.action === 'CHECK_OUT' ? 'CHECK_OUT' : 'CHECK_IN';
-    if (!token || token.length > MAX_QR_TOKEN_LENGTH) {
-      sendJson(res, 400, { error: 'INVALID_QR_TOKEN' });
-      return true;
-    }
-    const nowMs = Date.now();
-    const verified = verifyBoundGateQrToken({
-      token,
-      expectedTenantId: claims.tenantId,
-      expectedVenueId: booking.venueId,
-      expectedAssignmentId: assignment.id,
-      nowMs,
-      secret: ctx.qrSigningSecret,
-    });
-    if (!verified.valid || !verified.jti || !verified.expiresAtMs) {
-      sendJson(res, 401, { error: 'INVALID_QR_TOKEN', reason: verified.reason ?? 'Invalid token' });
-      return true;
-    }
-    const redeemed = ctx.store.tryRedeemQrJti(
-      claims.tenantId,
-      verified.jti,
-      verified.expiresAtMs,
-      nowMs
-    );
-    if (!redeemed) {
-      sendJson(res, 409, {
-        error: 'QR_ALREADY_USED',
-        reason: 'Single-use QR gate token has already been consumed.',
-      });
-      return true;
-    }
-    const nowIso = new Date(nowMs).toISOString();
-    const updatedAssignment: ProductAssignment = {
-      ...assignment,
-      checkedInAt: action === 'CHECK_IN' ? nowIso : assignment.checkedInAt ?? nowIso,
-      checkedOutAt: action === 'CHECK_OUT' ? nowIso : assignment.checkedOutAt,
-      updatedAt: nowIso,
-    };
-    ctx.store.saveAssignment(updatedAssignment);
-    if (action === 'CHECK_IN' && booking.status === 'ALLOCATED') {
-      ctx.store.saveBooking({ ...booking, status: 'IN_PROGRESS', updatedAt: nowIso });
-    }
-    sendJson(res, 200, {
-      clocked: true,
-      action,
-      jti: verified.jti,
-      assignment: updatedAssignment,
-      persistenceMode: ctx.store.persistenceMode,
-    });
-    return true;
-  }
-
-  // 12. POST /api/v1/bookings/:id/reports
-  const bookingReportsMatch = pathname.match(/^\/api\/v1\/bookings\/([^/]+)\/reports$/);
-  if (bookingReportsMatch && method === 'POST') {
-    const check = requireRoles(claims, ['AGENCY', 'ADMIN']);
-    if (!check.ok) {
-      sendJson(res, check.status, { error: check.error });
-      return true;
-    }
-    const bookingId = decodeURIComponent(bookingReportsMatch[1]);
-    const booking = STRICT_UUID_REGEX.test(bookingId)
-      ? ctx.store.getBooking(claims.tenantId, bookingId)
-      : undefined;
-    if (!booking) {
-      sendJson(res, 404, { error: 'NOT_FOUND' });
-      return true;
-    }
-    const bodyRes = await readJsonObject(req);
-    if (!bodyRes.ok) {
-      sendJson(res, bodyRes.status, { error: bodyRes.error });
-      return true;
-    }
-    const summary = typeof bodyRes.value.summary === 'string' ? bodyRes.value.summary.trim() : '';
-    const headcountVerified = bodyRes.value.headcountVerified;
-    const grossAmountPaise = bodyRes.value.grossAmountPaise;
-    if (
-      !summary ||
-      summary.length > 2000 ||
-      typeof headcountVerified !== 'number' ||
-      !Number.isSafeInteger(headcountVerified) ||
-      headcountVerified < 0 ||
-      headcountVerified > booking.headcount ||
-      (grossAmountPaise !== undefined &&
-        (typeof grossAmountPaise !== 'number' ||
-          !Number.isSafeInteger(grossAmountPaise) ||
-          grossAmountPaise < 0))
-    ) {
-      sendJson(res, 400, { error: 'INVALID_REPORT_PAYLOAD' });
-      return true;
-    }
-    const nowIso = new Date().toISOString();
-    const report: ProductReport = {
-      id: crypto.randomUUID(),
-      tenantId: claims.tenantId,
-      bookingId: booking.id,
-      submittedBy: claims.sub,
-      summary,
-      headcountVerified,
-      grossAmountPaise: typeof grossAmountPaise === 'number' ? grossAmountPaise : null,
-      status: 'SUBMITTED',
-      reviewerNote: null,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-    ctx.store.saveReport(report);
-    const updatedBooking: ProductBooking =
-      booking.status === 'IN_PROGRESS'
-        ? { ...booking, status: 'RECONCILING', updatedAt: nowIso }
-        : booking;
-    if (updatedBooking !== booking) ctx.store.saveBooking(updatedBooking);
-    sendJson(res, 201, {
-      report,
-      booking: updatedBooking,
-      persistenceMode: ctx.store.persistenceMode,
-    });
-    return true;
-  }
-
-  // 13. PATCH /api/v1/reports/:id
-  const reportMatch = pathname.match(/^\/api\/v1\/reports\/([^/]+)$/);
-  if (reportMatch && method === 'PATCH') {
-    const check = requireRoles(claims, ['BUYER', 'ADMIN']);
-    if (!check.ok) {
-      sendJson(res, check.status, { error: check.error });
-      return true;
-    }
-    const reportId = decodeURIComponent(reportMatch[1]);
-    const report = STRICT_UUID_REGEX.test(reportId)
-      ? ctx.store.getReport(claims.tenantId, reportId)
-      : undefined;
-    if (!report) {
-      sendJson(res, 404, { error: 'NOT_FOUND' });
-      return true;
-    }
-    const bodyRes = await readJsonObject(req);
-    if (!bodyRes.ok) {
-      sendJson(res, bodyRes.status, { error: bodyRes.error });
-      return true;
-    }
-    const status =
-      typeof bodyRes.value.status === 'string'
-        ? bodyRes.value.status.trim().toUpperCase()
-        : '';
-    const note =
-      typeof bodyRes.value.note === 'string' ? bodyRes.value.note.trim().slice(0, 1000) : null;
-    if (status !== 'APPROVED' && status !== 'REVISION_REQUESTED') {
-      sendJson(res, 400, { error: 'INVALID_REPORT_STATUS' });
-      return true;
-    }
-    const nowIso = new Date().toISOString();
-    const updatedReport: ProductReport = {
-      ...report,
-      status,
-      reviewerNote: note || report.reviewerNote,
-      updatedAt: nowIso,
-    };
-    ctx.store.saveReport(updatedReport);
-    const booking = ctx.store.getBooking(claims.tenantId, report.bookingId);
-    const updatedBooking =
-      booking && status === 'APPROVED' && booking.status === 'RECONCILING'
-        ? { ...booking, status: 'CLOSED' as const, updatedAt: nowIso }
-        : booking;
-    if (updatedBooking && booking && updatedBooking !== booking) {
-      ctx.store.saveBooking(updatedBooking);
-    }
-    sendJson(res, 200, {
-      report: updatedReport,
-      booking: updatedBooking ?? null,
-      persistenceMode: ctx.store.persistenceMode,
-    });
-    return true;
-  }
-
-  // 14. POST /api/v1/bookings/:id/disputes
-  const bookingDisputesMatch = pathname.match(/^\/api\/v1\/bookings\/([^/]+)\/disputes$/);
-  if (bookingDisputesMatch && method === 'POST') {
-    const check = requireRoles(claims, ['BUYER', 'AGENCY', 'WORKER', 'ADMIN']);
-    if (!check.ok) {
-      sendJson(res, check.status, { error: check.error });
-      return true;
-    }
-    const bookingId = decodeURIComponent(bookingDisputesMatch[1]);
-    const booking = STRICT_UUID_REGEX.test(bookingId)
-      ? ctx.store.getBooking(claims.tenantId, bookingId)
-      : undefined;
-    if (!booking) {
-      sendJson(res, 404, { error: 'NOT_FOUND' });
-      return true;
-    }
-    const bodyRes = await readJsonObject(req);
-    if (!bodyRes.ok) {
-      sendJson(res, bodyRes.status, { error: bodyRes.error });
-      return true;
-    }
-    const reason = typeof bodyRes.value.reason === 'string' ? bodyRes.value.reason.trim() : '';
-    const evidenceNote =
-      typeof bodyRes.value.evidenceNote === 'string' ? bodyRes.value.evidenceNote.trim() : '';
-    if (!reason || reason.length > 200 || !evidenceNote || evidenceNote.length > 2000) {
-      sendJson(res, 400, { error: 'INVALID_DISPUTE_PAYLOAD' });
-      return true;
-    }
-    const nowIso = new Date().toISOString();
-    const dispute: ProductDispute = {
-      id: crypto.randomUUID(),
-      tenantId: claims.tenantId,
-      bookingId: booking.id,
-      openedBy: claims.sub,
-      openedByRole: claims.role,
-      reason,
-      evidenceNote,
-      status: 'OPEN',
-      resolutionNote: null,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-    ctx.store.saveDispute(dispute);
-    sendJson(res, 201, { dispute, persistenceMode: ctx.store.persistenceMode });
-    return true;
-  }
-
-  // 15. PATCH /api/v1/disputes/:id
-  const disputeMatch = pathname.match(/^\/api\/v1\/disputes\/([^/]+)$/);
-  if (disputeMatch && method === 'PATCH') {
-    const check = requireRoles(claims, ['ADMIN']);
-    if (!check.ok) {
-      sendJson(res, check.status, { error: check.error });
-      return true;
-    }
-    const disputeId = decodeURIComponent(disputeMatch[1]);
-    const dispute = STRICT_UUID_REGEX.test(disputeId)
-      ? ctx.store.getDispute(claims.tenantId, disputeId)
-      : undefined;
-    if (!dispute) {
-      sendJson(res, 404, { error: 'NOT_FOUND' });
-      return true;
-    }
-    const bodyRes = await readJsonObject(req);
-    if (!bodyRes.ok) {
-      sendJson(res, bodyRes.status, { error: bodyRes.error });
-      return true;
-    }
-    const status =
-      typeof bodyRes.value.status === 'string'
-        ? (bodyRes.value.status.trim().toUpperCase() as DisputeStatus)
-        : undefined;
-    const resolutionNote =
-      typeof bodyRes.value.resolutionNote === 'string'
-        ? bodyRes.value.resolutionNote.trim().slice(0, 2000)
-        : '';
-    if (!status || !ALLOWED_DISPUTE_TRANSITIONS[dispute.status].has(status)) {
-      sendJson(res, 409, {
-        error: 'INVALID_STATE_TRANSITION',
-        from: dispute.status,
-        to: status ?? null,
-      });
-      return true;
-    }
-    if ((status === 'RESOLVED' || status === 'REJECTED') && !resolutionNote) {
-      sendJson(res, 400, { error: 'RESOLUTION_NOTE_REQUIRED' });
-      return true;
-    }
-    const updated: ProductDispute = {
-      ...dispute,
-      status,
-      resolutionNote: resolutionNote || dispute.resolutionNote,
-      updatedAt: new Date().toISOString(),
-    };
-    ctx.store.saveDispute(updated);
-    sendJson(res, 200, { dispute: updated, persistenceMode: ctx.store.persistenceMode });
-    return true;
-  }
-
-  sendJson(res, 404, { error: 'NOT_FOUND', path: pathname });
-  return true;
 }

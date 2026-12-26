@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ClipboardList,
@@ -27,6 +27,7 @@ import {
 
 type UserRole = 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN';
 type BookingStatus = 'OPEN' | 'ALLOCATED' | 'IN_PROGRESS' | 'RECONCILING' | 'CLOSED' | 'CANCELLED';
+type QrPurpose = 'CHECK_IN' | 'CHECK_OUT';
 
 interface SessionUser {
   sub: string;
@@ -36,47 +37,54 @@ interface SessionUser {
   propertyId: string | null;
 }
 
+interface WorkerOption {
+  id: string;
+  displayName: string;
+}
+
 interface BookingItem {
   id: string;
   tenantId: string;
-  venueId: string;
+  buyerUserId: string;
+  agencyTenantId: string | null;
+  propertyId: string;
   title: string;
   roleCode: string;
   headcount: number;
   startsAt: string;
   endsAt: string;
   status: BookingStatus;
-  createdBy: string;
+  rowVersion: number;
   createdAt: string;
-  updatedAt: string;
 }
 
 interface AssignmentItem {
   id: string;
   tenantId: string;
   bookingId: string;
-  workerSub: string;
-  workerName: string;
-  roleCode: string;
   seatNo: number;
+  workerId: string;
+  workerUserId: string | null;
+  workerName: string;
   status: 'OFFERED' | 'ACCEPTED' | 'DECLINED' | 'REPLACED';
+  replacesId: string | null;
+  rowVersion: number;
   checkedInAt: string | null;
   checkedOutAt: string | null;
-  updatedAt: string;
+  createdAt: string;
 }
 
 interface ReportItem {
   id: string;
   tenantId: string;
   bookingId: string;
+  revisionNo: number;
   submittedBy: string;
-  summary: string;
-  headcountVerified: number;
-  grossAmountPaise: number | null;
+  verifiedHeadcount: number;
+  approvedBy: string | null;
   status: 'SUBMITTED' | 'APPROVED' | 'REVISION_REQUESTED';
-  reviewerNote: string | null;
+  notes: string;
   createdAt: string;
-  updatedAt: string;
 }
 
 interface DisputeItem {
@@ -84,13 +92,12 @@ interface DisputeItem {
   tenantId: string;
   bookingId: string;
   openedBy: string;
-  openedByRole: string;
-  reason: string;
-  evidenceNote: string;
+  resolvedBy: string | null;
   status: 'OPEN' | 'UNDER_REVIEW' | 'RESOLVED' | 'REJECTED';
+  evidenceNote: string;
   resolutionNote: string | null;
+  rowVersion: number;
   createdAt: string;
-  updatedAt: string;
 }
 
 interface BookingDetail {
@@ -108,10 +115,12 @@ interface PilotHint {
   tenantLabel: string;
 }
 
+// Synthetic email/role autofill hints only — NO passwords are ever stored or displayed in the browser.
 const PILOT_HINTS: readonly PilotHint[] = [
   { email: 'buyer@grandpalace.demo', role: 'BUYER', label: 'Ananya Rao (Grand Palace)', tenantLabel: 'Tenant A' },
   { email: 'agency@deccancrew.demo', role: 'AGENCY', label: 'Vikram Nair (Deccan Crew)', tenantLabel: 'Tenant A' },
   { email: 'worker@deccancrew.demo', role: 'WORKER', label: 'Ravi Kumar (Banquet Captain)', tenantLabel: 'Tenant A' },
+  { email: 'worker2@deccancrew.demo', role: 'WORKER', label: 'Suresh Reddy (Steward)', tenantLabel: 'Tenant A' },
   { email: 'admin@atithiops.demo', role: 'ADMIN', label: 'Ops Admin (Tenant A)', tenantLabel: 'Tenant A' },
   { email: 'buyer@royalcourt.demo', role: 'BUYER', label: 'Meera Desai (Royal Court)', tenantLabel: 'Tenant B' },
   { email: 'admin@royalcourt.demo', role: 'ADMIN', label: 'Ops Admin (Tenant B)', tenantLabel: 'Tenant B' },
@@ -156,16 +165,19 @@ function toLocalDateTimeInput(offsetHours: number): string {
 }
 
 export function ProductShellView() {
-  // Bearer session token stays strictly in React memory (never persisted to localStorage/sessionStorage).
+  // Bearer session token stays strictly in React memory (never localStorage/sessionStorage).
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<SessionUser | null>(null);
-  const [authMode, setAuthMode] = useState<string>('');
   const [persistenceMode, setPersistenceMode] = useState<string>('memory');
+  const [audience, setAudience] = useState<string>('product-v1');
 
-  // Login form state
+  // AbortController tracking for P1-09: cancels all in-flight requests on logout / account switch
+  const activeAbortRef = useRef<AbortController | null>(null);
+
+  // Login form state (per-user email + password; zero shared passcode, zero stored passwords)
   const [email, setEmail] = useState('buyer@grandpalace.demo');
   const [role, setRole] = useState<UserRole>('BUYER');
-  const [passcode, setPasscode] = useState('');
+  const [password, setPassword] = useState('');
   const [loginLoading, setLoginLoading] = useState(false);
 
   // Network & feedback state
@@ -174,9 +186,11 @@ export function ProductShellView() {
   const [toast, setToast] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
 
-  // Bookings list & filters
+  // Bookings list, pagination & filters
   const [bookings, setBookings] = useState<BookingItem[]>([]);
   const [bookingsTotal, setBookingsTotal] = useState(0);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [availableWorkers, setAvailableWorkers] = useState<WorkerOption[]>([]);
   const [loadingList, setLoadingList] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
@@ -187,27 +201,25 @@ export function ProductShellView() {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
 
-  // Create booking form
+  // Create booking draft + stable idempotency key reused on retry (P1-08)
   const [newTitle, setNewTitle] = useState('Poolside Cocktail Dinner');
   const [newRoleCode, setNewRoleCode] = useState('BANQUET_SERVER');
   const [newHeadcount, setNewHeadcount] = useState(6);
   const [newStartsAt, setNewStartsAt] = useState(() => toLocalDateTimeInput(3));
   const [newEndsAt, setNewEndsAt] = useState(() => toLocalDateTimeInput(9));
+  const [bookingIdemKey, setBookingIdemKey] = useState<string>(() => makeUuidLikeKey('ui-bk'));
 
   // Roster form
-  const [workerSubInput, setWorkerSubInput] = useState('usr_worker_dc');
-  const [workerNameInput, setWorkerNameInput] = useState('Ravi Kumar');
+  const [selectedWorkerId, setSelectedWorkerId] = useState('');
+  const [seatNoInput, setSeatNoInput] = useState(1);
 
-  // QR token state (held in memory only for live replay verification)
-  const [mintedQrByAssignment, setMintedQrByAssignment] = useState<Record<string, { token: string; jti: string }>>({});
+  // Purpose-bound QR token state (held in memory only)
+  const [mintedQrByAssignment, setMintedQrByAssignment] = useState<
+    Record<string, { token: string; jti: string; purpose: QrPurpose }>
+  >({});
 
-  // Report form
-  const [reportSummary, setReportSummary] = useState('Shift completed smoothly; gate attendance verified.');
-  const [reportHeadcount, setReportHeadcount] = useState(1);
-  const [reportAmountRupees, setReportAmountRupees] = useState('4500');
-
-  // Dispute form
-  const [disputeReason, setDisputeReason] = useState('Overtime count clarification');
+  // Report & Dispute drafts (cleared on logout per P1-10)
+  const [reportNotes, setReportNotes] = useState('Shift completed smoothly; gate attendance verified.');
   const [disputeEvidence, setDisputeEvidence] = useState('Gate register shows 25 minutes post-event breakdown.');
   const [resolutionNotes, setResolutionNotes] = useState<Record<string, string>>({});
 
@@ -219,25 +231,59 @@ export function ProductShellView() {
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      activeAbortRef.current?.abort();
     };
   }, []);
 
-  const clearSession = useCallback((notice?: ApiErrorState) => {
-    setToken(null);
-    setUser(null);
-    setBookings([]);
-    setSelectedId(null);
-    setDetail(null);
-    setMintedQrByAssignment({});
-    setApiError(notice ?? null);
+  const resetDrafts = useCallback(() => {
+    setNewTitle('Poolside Cocktail Dinner');
+    setNewRoleCode('BANQUET_SERVER');
+    setNewHeadcount(6);
+    setNewStartsAt(toLocalDateTimeInput(3));
+    setNewEndsAt(toLocalDateTimeInput(9));
+    setBookingIdemKey(makeUuidLikeKey('ui-bk'));
+    setReportNotes('Shift completed smoothly; gate attendance verified.');
+    setDisputeEvidence('Gate register shows 25 minutes post-event breakdown.');
+    setResolutionNotes({});
+    setSelectedWorkerId('');
+    setSeatNoInput(1);
+    setSearchQuery('');
+    setStatusFilter('ALL');
   }, []);
+
+  const clearSession = useCallback(
+    (notice?: ApiErrorState) => {
+      activeAbortRef.current?.abort();
+      activeAbortRef.current = null;
+      setToken(null);
+      setUser(null);
+      setPassword('');
+      setBookings([]);
+      setBookingsTotal(0);
+      setNextCursor(null);
+      setAvailableWorkers([]);
+      setSelectedId(null);
+      setDetail(null);
+      setMintedQrByAssignment({});
+      resetDrafts();
+      setApiError(notice ?? null);
+    },
+    [resetDrafts]
+  );
 
   const apiFetch = useCallback(
     async <T,>(
       path: string,
       options: { method?: string; body?: unknown; headers?: Record<string, string>; overrideToken?: string | null } = {}
-    ): Promise<{ ok: true; status: number; data: T } | { ok: false; error: ApiErrorState }> => {
+    ): Promise<{ ok: true; status: number; data: T } | { ok: false; aborted?: boolean; error: ApiErrorState }> => {
+      const controller = new AbortController();
+      const prevController = activeAbortRef.current;
+      // Track latest controller for cancellation on logout/switch
+      if (path !== '/api/v1/auth/logout') {
+        activeAbortRef.current = controller;
+      }
       const headers: Record<string, string> = {
+        Accept: 'application/json',
         ...(options.headers ?? {}),
       };
       if (options.body !== undefined) {
@@ -252,14 +298,38 @@ export function ProductShellView() {
           method: options.method ?? 'GET',
           headers,
           body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+          signal: controller.signal,
         });
         const retryHeader = res.headers.get('retry-after');
         const retryAfterSec = retryHeader ? Number(retryHeader) : undefined;
-        let payload: Record<string, unknown> = {};
+        const contentType = res.headers.get('content-type') ?? '';
+        // P1-10: Reject non-JSON responses instead of silently returning {}
+        if (!contentType.toLowerCase().includes('application/json')) {
+          return {
+            ok: false,
+            error: {
+              status: res.status,
+              code: 'NON_JSON_RESPONSE',
+              message: `Expected JSON response from ${path}, received "${contentType || 'unknown'}".`,
+            },
+          };
+        }
+        let payload: Record<string, unknown>;
         try {
-          payload = (await res.json()) as Record<string, unknown>;
+          const decoded = (await res.json()) as unknown;
+          if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) {
+            throw new Error('INVALID_JSON_OBJECT');
+          }
+          payload = decoded as Record<string, unknown>;
         } catch {
-          payload = {};
+          return {
+            ok: false,
+            error: {
+              status: res.status,
+              code: 'MALFORMED_JSON_RESPONSE',
+              message: `Server returned malformed JSON for ${path}.`,
+            },
+          };
         }
         if (!res.ok) {
           const code = typeof payload.error === 'string' ? payload.error : `HTTP_${res.status}`;
@@ -280,34 +350,57 @@ export function ProductShellView() {
           return { ok: false, error: errState };
         }
         return { ok: true, status: res.status, data: payload as T };
-      } catch {
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return {
+            ok: false,
+            aborted: true,
+            error: { status: 0, code: 'ABORTED', message: 'Request cancelled.' },
+          };
+        }
         return {
           ok: false,
           error: { status: 0, code: 'NETWORK_ERROR', message: 'Unable to reach /api/v1 server.' },
         };
+      } finally {
+        if (activeAbortRef.current === controller) {
+          activeAbortRef.current = prevController === controller ? null : null;
+        }
       }
     },
     [token, clearSession]
   );
 
   const loadBookings = useCallback(
-    async (activeToken?: string | null) => {
+    async (opts?: { activeToken?: string | null; cursor?: string; append?: boolean }) => {
       setLoadingList(true);
-      const res = await apiFetch<{ items: BookingItem[]; total: number; persistenceMode?: string }>(
-        '/api/v1/bookings?limit=50',
-        { overrideToken: activeToken }
-      );
+      const q = new URLSearchParams({ limit: '10' });
+      if (opts?.cursor) q.set('cursor', opts.cursor);
+      const res = await apiFetch<{
+        items: BookingItem[];
+        nextCursor: string | null;
+        total: number;
+        availableWorkers?: WorkerOption[];
+        persistenceMode?: string;
+      }>(`/api/v1/bookings?${q.toString()}`, { overrideToken: opts?.activeToken });
       setLoadingList(false);
       if (!res.ok) {
-        setApiError(res.error);
+        if (!res.aborted) setApiError(res.error);
         return;
       }
-      setBookings(res.data.items);
+      setBookings((prev) => (opts?.append ? [...prev, ...res.data.items] : res.data.items));
+      setNextCursor(res.data.nextCursor);
       setBookingsTotal(res.data.total);
+      if (res.data.availableWorkers) {
+        setAvailableWorkers(res.data.availableWorkers);
+        if (!selectedWorkerId && res.data.availableWorkers[0]) {
+          setSelectedWorkerId(res.data.availableWorkers[0].id);
+        }
+      }
       if (res.data.persistenceMode) setPersistenceMode(res.data.persistenceMode);
       setLastSyncedAt(new Date().toLocaleTimeString());
     },
-    [apiFetch]
+    [apiFetch, selectedWorkerId]
   );
 
   const loadBookingDetail = useCallback(
@@ -318,63 +411,64 @@ export function ProductShellView() {
       });
       setLoadingDetail(false);
       if (!res.ok) {
-        setApiError(res.error);
+        if (!res.aborted) setApiError(res.error);
         return;
       }
       setDetail(res.data);
       setSelectedId(bookingId);
-      setReportHeadcount(Math.max(1, res.data.assignments.length || 1));
     },
     [apiFetch]
   );
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    activeAbortRef.current?.abort();
     setLoginLoading(true);
     setApiError(null);
     setToast(null);
     const loginRes = await apiFetch<{
       token: string;
-      authMode: string;
+      audience: string;
       persistenceMode: string;
       user: SessionUser;
     }>('/api/v1/auth/login', {
       method: 'POST',
       overrideToken: null,
-      body: { email: email.trim(), role, ...(passcode ? { passcode } : {}) },
+      body: { email: email.trim(), password, role },
     });
     if (!loginRes.ok) {
       setLoginLoading(false);
-      setApiError(loginRes.error);
+      if (!loginRes.aborted) setApiError(loginRes.error);
       return;
     }
     const issuedToken = loginRes.data.token;
+    setPassword('');
     setToken(issuedToken);
-    setAuthMode(loginRes.data.authMode);
+    setAudience(loginRes.data.audience);
     setPersistenceMode(loginRes.data.persistenceMode);
 
-    // Confirm identity directly from GET /api/v1/me
     const meRes = await apiFetch<SessionUser>('/api/v1/me', { overrideToken: issuedToken });
     setLoginLoading(false);
     if (!meRes.ok) {
-      setApiError(meRes.error);
+      if (!meRes.aborted) setApiError(meRes.error);
       return;
     }
     setUser(meRes.data);
     setToast(`Signed in as ${meRes.data.displayName} (${meRes.data.role})`);
-    await loadBookings(issuedToken);
+    await loadBookings({ activeToken: issuedToken });
   };
 
   const handleLogout = async () => {
+    activeAbortRef.current?.abort();
     setActionBusy(true);
     const res = await apiFetch('/api/v1/auth/logout', { method: 'POST' });
     setActionBusy(false);
-    if (!res.ok && res.error.status !== 401) {
+    if (!res.ok && !res.aborted && res.error.status !== 401) {
       setApiError(res.error);
       return;
     }
     clearSession();
-    setToast('Signed out and revoked session token.');
+    setToast('Signed out, cancelled in-flight requests, cleared drafts, and revoked session token.');
   };
 
   const handleCreateBooking = async (e: React.FormEvent) => {
@@ -383,7 +477,7 @@ export function ProductShellView() {
     setApiError(null);
     const res = await apiFetch<{ booking: BookingItem; idempotentReplay: boolean }>('/api/v1/bookings', {
       method: 'POST',
-      headers: { 'Idempotency-Key': makeUuidLikeKey('ui-bk') },
+      headers: { 'Idempotency-Key': bookingIdemKey },
       body: {
         title: newTitle.trim(),
         roleCode: newRoleCode.trim().toUpperCase(),
@@ -394,96 +488,98 @@ export function ProductShellView() {
     });
     setActionBusy(false);
     if (!res.ok) {
-      setApiError(res.error);
+      if (!res.aborted) setApiError(res.error);
       return;
     }
-    setToast(`Created booking "${res.data.booking.title}" (${res.data.booking.status}).`);
+    // Rotate Idempotency-Key only after confirmed success so retries reuse the same key!
+    setBookingIdemKey(makeUuidLikeKey('ui-bk'));
+    setToast(`Created booking "${res.data.booking.title}" (v${res.data.booking.rowVersion}).`);
     await loadBookings();
     await loadBookingDetail(res.data.booking.id);
   };
 
-  const handleTransitionStatus = async (bookingId: string, nextStatus: BookingStatus) => {
+  const handleTransitionStatus = async (booking: BookingItem, nextStatus: BookingStatus) => {
     setActionBusy(true);
     setApiError(null);
-    const res = await apiFetch<{ booking: BookingItem }>(`/api/v1/bookings/${encodeURIComponent(bookingId)}`, {
+    const res = await apiFetch<{ booking: BookingItem }>(`/api/v1/bookings/${encodeURIComponent(booking.id)}`, {
       method: 'PATCH',
-      body: { status: nextStatus },
+      body: { status: nextStatus, expectedVersion: booking.rowVersion },
     });
     setActionBusy(false);
     if (!res.ok) {
-      setApiError(res.error);
+      if (!res.aborted) setApiError(res.error);
       return;
     }
-    setToast(`Booking moved to ${res.data.booking.status}.`);
+    setToast(`Booking moved to ${res.data.booking.status} (v${res.data.booking.rowVersion}).`);
     await loadBookings();
-    await loadBookingDetail(bookingId);
+    await loadBookingDetail(booking.id);
   };
 
-  const handleAssignRoster = async (bookingId: string) => {
+  const handleAssignRoster = async (booking: BookingItem) => {
+    if (!selectedWorkerId) {
+      setApiError({ status: 400, code: 'WORKER_REQUIRED', message: 'Select a worker from the roster.' });
+      return;
+    }
     setActionBusy(true);
     setApiError(null);
-    const res = await apiFetch(`/api/v1/bookings/${encodeURIComponent(bookingId)}/assignments`, {
+    const res = await apiFetch(`/api/v1/bookings/${encodeURIComponent(booking.id)}/assignments`, {
       method: 'PUT',
       body: {
-        assignments: [
-          {
-            workerSub: workerSubInput.trim(),
-            workerName: workerNameInput.trim(),
-          },
-        ],
+        expectedVersion: booking.rowVersion,
+        assignments: [{ seatNo: Number(seatNoInput), workerId: selectedWorkerId }],
       },
     });
     setActionBusy(false);
     if (!res.ok) {
-      setApiError(res.error);
+      if (!res.aborted) setApiError(res.error);
       return;
     }
-    setToast('Roster assigned atomically.');
+    setToast(`Assigned seat #${seatNoInput} non-destructively.`);
     await loadBookings();
-    await loadBookingDetail(bookingId);
+    await loadBookingDetail(booking.id);
   };
 
-  const handleAssignmentDecision = async (assignmentId: string, status: 'ACCEPTED' | 'DECLINED') => {
+  const handleAssignmentDecision = async (a: AssignmentItem, status: 'ACCEPTED' | 'DECLINED') => {
     if (!selectedId) return;
     setActionBusy(true);
     setApiError(null);
-    const res = await apiFetch(`/api/v1/assignments/${encodeURIComponent(assignmentId)}`, {
+    const res = await apiFetch(`/api/v1/assignments/${encodeURIComponent(a.id)}`, {
       method: 'PATCH',
-      body: { status },
+      body: { status, expectedVersion: a.rowVersion },
     });
     setActionBusy(false);
     if (!res.ok) {
-      setApiError(res.error);
+      if (!res.aborted) setApiError(res.error);
       return;
     }
     setToast(`Assignment updated to ${status}.`);
     await loadBookingDetail(selectedId);
   };
 
-  const handleMintGateToken = async (assignmentId: string) => {
+  const handleMintGateToken = async (assignmentId: string, purpose: QrPurpose) => {
     setActionBusy(true);
     setApiError(null);
-    const res = await apiFetch<{ token: string; jti: string }>(
+    const res = await apiFetch<{ token: string; jti: string; purpose: QrPurpose }>(
       `/api/v1/assignments/${encodeURIComponent(assignmentId)}/gate-token`,
-      { method: 'POST', body: { ttlMs: 5 * 60 * 1000 } }
+      { method: 'POST', body: { purpose, ttlMs: 5 * 60 * 1000 } }
     );
     setActionBusy(false);
     if (!res.ok) {
-      setApiError(res.error);
+      if (!res.aborted) setApiError(res.error);
       return;
     }
     setMintedQrByAssignment((prev) => ({
       ...prev,
-      [assignmentId]: { token: res.data.token, jti: res.data.jti },
+      [assignmentId]: { token: res.data.token, jti: res.data.jti, purpose: res.data.purpose },
     }));
-    setToast(`Minted single-use QR token (jti: ${res.data.jti.slice(0, 8)}…).`);
+    setToast(`Minted single-use ${res.data.purpose} QR (jti: ${res.data.jti.slice(0, 8)}…).`);
   };
 
-  const handleClockWithQr = async (assignmentId: string, action: 'CHECK_IN' | 'CHECK_OUT') => {
+  const handleClockWithQr = async (assignmentId: string, action: QrPurpose) => {
     if (!selectedId) return;
     const qr = mintedQrByAssignment[assignmentId];
     if (!qr) {
-      setApiError({ status: 400, code: 'QR_TOKEN_REQUIRED', message: 'Mint a gate QR token first.' });
+      setApiError({ status: 400, code: 'QR_TOKEN_REQUIRED', message: `Mint a ${action} QR token first.` });
       return;
     }
     setActionBusy(true);
@@ -494,10 +590,10 @@ export function ProductShellView() {
     );
     setActionBusy(false);
     if (!res.ok) {
-      setApiError(res.error);
+      if (!res.aborted) setApiError(res.error);
       return;
     }
-    setToast(`${action === 'CHECK_IN' ? 'Checked in' : 'Checked out'} with single-use QR (${res.data.jti.slice(0, 8)}…).`);
+    setToast(`Recorded ${action} event via single-use QR (${res.data.jti.slice(0, 8)}…).`);
     await loadBookings();
     await loadBookingDetail(selectedId);
   };
@@ -507,23 +603,18 @@ export function ProductShellView() {
     if (!selectedId) return;
     setActionBusy(true);
     setApiError(null);
-    const rupeesNum = Number(reportAmountRupees);
-    const res = await apiFetch(`/api/v1/bookings/${encodeURIComponent(selectedId)}/reports`, {
+    const res = await apiFetch<{ report: ReportItem }>(`/api/v1/bookings/${encodeURIComponent(selectedId)}/reports`, {
       method: 'POST',
-      body: {
-        summary: reportSummary.trim(),
-        headcountVerified: Number(reportHeadcount),
-        ...(Number.isFinite(rupeesNum) && rupeesNum >= 0
-          ? { grossAmountPaise: Math.round(rupeesNum * 100) }
-          : {}),
-      },
+      body: { notes: reportNotes.trim() },
     });
     setActionBusy(false);
     if (!res.ok) {
-      setApiError(res.error);
+      if (!res.aborted) setApiError(res.error);
       return;
     }
-    setToast('Reconciliation report submitted.');
+    setToast(
+      `Submitted report revision #${res.data.report.revisionNo} (server-verified headcount: ${res.data.report.verifiedHeadcount}).`
+    );
     await loadBookings();
     await loadBookingDetail(selectedId);
   };
@@ -536,12 +627,12 @@ export function ProductShellView() {
       method: 'PATCH',
       body: {
         status,
-        note: status === 'APPROVED' ? 'Verified against gate register.' : 'Please confirm overtime minutes.',
+        notes: status === 'APPROVED' ? 'Verified against attendance events.' : 'Please verify shift breakdown.',
       },
     });
     setActionBusy(false);
     if (!res.ok) {
-      setApiError(res.error);
+      if (!res.aborted) setApiError(res.error);
       return;
     }
     setToast(`Report marked ${status}.`);
@@ -556,32 +647,29 @@ export function ProductShellView() {
     setApiError(null);
     const res = await apiFetch(`/api/v1/bookings/${encodeURIComponent(selectedId)}/disputes`, {
       method: 'POST',
-      body: {
-        reason: disputeReason.trim(),
-        evidenceNote: disputeEvidence.trim(),
-      },
+      body: { evidenceNote: disputeEvidence.trim() },
     });
     setActionBusy(false);
     if (!res.ok) {
-      setApiError(res.error);
+      if (!res.aborted) setApiError(res.error);
       return;
     }
-    setToast('Dispute opened for Admin review.');
+    setToast('Dispute opened for Ops Admin review.');
     await loadBookingDetail(selectedId);
   };
 
-  const handleResolveDispute = async (disputeId: string, status: 'RESOLVED' | 'REJECTED') => {
+  const handleResolveDispute = async (d: DisputeItem, status: 'RESOLVED' | 'REJECTED') => {
     if (!selectedId) return;
-    const note = (resolutionNotes[disputeId] ?? '').trim() || `Marked ${status.toLowerCase()} by Ops Admin.`;
+    const note = (resolutionNotes[d.id] ?? '').trim() || `Marked ${status.toLowerCase()} by Ops Admin.`;
     setActionBusy(true);
     setApiError(null);
-    const res = await apiFetch(`/api/v1/disputes/${encodeURIComponent(disputeId)}`, {
+    const res = await apiFetch(`/api/v1/disputes/${encodeURIComponent(d.id)}`, {
       method: 'PATCH',
-      body: { status, resolutionNote: note },
+      body: { status, resolutionNote: note, expectedVersion: d.rowVersion },
     });
     setActionBusy(false);
     if (!res.ok) {
-      setApiError(res.error);
+      if (!res.aborted) setApiError(res.error);
       return;
     }
     setToast(`Dispute ${status.toLowerCase()}.`);
@@ -650,9 +738,8 @@ export function ProductShellView() {
             Banquet Reconciliation Lite — Live App (<code>/api/v1</code>)
           </h1>
           <p className="text-xs text-[#475569] mt-1">
-            Role-aware product shell connected to 15 live tenant-scoped routes · Persistence:{' '}
+            Audience-isolated (<span className="font-mono">{audience}</span>) · Persistence:{' '}
             <span className="font-mono font-semibold text-[#0F172A]">{persistenceMode}</span>
-            {authMode ? ` · Auth: ${authMode}` : ''}
           </p>
         </div>
         {user && (
@@ -691,30 +778,31 @@ export function ProductShellView() {
           >
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-5 w-5 text-[#1D4ED8]" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-[#0F172A]">Invite-Only Pilot Sign-In (X-01)</h2>
+              <h2 className="text-base font-semibold text-[#0F172A]">Invite-Only Sign-In (X-01)</h2>
             </div>
             <p className="text-xs text-[#475569] leading-relaxed">
-              Sign in with a synthetic pilot account to receive a signed HMAC-SHA256 session Bearer token (held in memory only, max 8h TTL). Never exposes internal API tokens to the browser.
+              Authenticates against per-user salted <span className="font-mono">scrypt</span> hashes and issues an audience-isolated <span className="font-mono">product-v1</span> Bearer token stored in memory only (revoked durably on logout).
             </p>
             <div className="space-y-1.5">
-              <label htmlFor="pilot-email" className="block text-xs font-medium text-[#334155]">
-                Pilot Email
+              <label htmlFor="product-email" className="block text-xs font-medium text-[#334155]">
+                Account Email
               </label>
               <input
-                id="pilot-email"
+                id="product-email"
                 type="email"
                 required
+                autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full min-h-11 px-3 text-sm border border-[#CBD5E1] rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="pilot-role" className="block text-xs font-medium text-[#334155]">
-                Role
+              <label htmlFor="product-role" className="block text-xs font-medium text-[#334155]">
+                Expected Role
               </label>
               <select
-                id="pilot-role"
+                id="product-role"
                 value={role}
                 onChange={(e) => setRole(e.target.value as UserRole)}
                 className="w-full min-h-11 px-3 text-sm border border-[#CBD5E1] rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
@@ -726,16 +814,17 @@ export function ProductShellView() {
               </select>
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="pilot-passcode" className="block text-xs font-medium text-[#334155]">
-                Pilot Passcode <span className="text-[#64748B] font-normal">(required only when PILOT_LOGIN_CODE is set)</span>
+              <label htmlFor="product-password" className="block text-xs font-medium text-[#334155]">
+                Password
               </label>
               <input
-                id="pilot-passcode"
+                id="product-password"
                 type="password"
+                required
                 autoComplete="current-password"
-                value={passcode}
-                onChange={(e) => setPasscode(e.target.value)}
-                placeholder="Leave blank in dev invite preview"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter per-user account password"
                 className="w-full min-h-11 px-3 text-sm border border-[#CBD5E1] rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
               />
             </div>
@@ -749,9 +838,9 @@ export function ProductShellView() {
           </form>
 
           <section className="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-lg p-6 space-y-3">
-            <h2 className="text-sm font-semibold text-[#0F172A]">Synthetic Pilot Accounts (Select to Autofill Email & Role)</h2>
+            <h2 className="text-sm font-semibold text-[#0F172A]">Synthetic Pilot Account Hints</h2>
             <p className="text-xs text-[#64748B]">
-              Tenant B cannot view Tenant A bookings — switch accounts to verify strict tenant isolation live.
+              Select a synthetic account to autofill email and role. Account passwords are never stored, exposed, or prefilled in the browser.
             </p>
             <div className="divide-y divide-[#F1F5F9] border border-[#E2E8F0] rounded-md">
               {PILOT_HINTS.map((hint) => (
@@ -763,7 +852,7 @@ export function ProductShellView() {
                     setRole(hint.role);
                     setApiError(null);
                   }}
-                  className="w-full text-left px-3.5 py-2.5 hover:bg-[#F8FAFC] flex items-center justify-between gap-3 transition-colors"
+                  className="w-full min-h-11 text-left px-3.5 py-2.5 hover:bg-[#F8FAFC] flex items-center justify-between gap-3 transition-colors"
                 >
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-[#0F172A] truncate">{hint.label}</div>
@@ -782,7 +871,6 @@ export function ProductShellView() {
         </div>
       ) : (
         <div className="space-y-6">
-          {/* Active Session Summary */}
           <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <UserCheck className="h-5 w-5 text-[#15803D] shrink-0" aria-hidden="true" />
@@ -799,19 +887,18 @@ export function ProductShellView() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left Column: Booking List + Create Booking */}
             <div className="lg:col-span-5 space-y-4">
               <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold text-[#0F172A] flex items-center gap-1.5">
                     <ClipboardList className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
-                    <span>Tenant Bookings ({bookingsTotal})</span>
+                    <span>Bookings ({bookingsTotal})</span>
                   </h2>
                   <button
                     type="button"
                     onClick={() => void loadBookings()}
                     disabled={loadingList}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#334155] border border-[#CBD5E1] rounded hover:bg-[#F8FAFC]"
+                    className="inline-flex items-center gap-1 min-h-11 px-3 py-1 text-xs font-medium text-[#334155] border border-[#CBD5E1] rounded hover:bg-[#F8FAFC]"
                   >
                     <RefreshCw className={`h-3 w-3 ${loadingList ? 'animate-spin' : ''}`} aria-hidden="true" />
                     <span>Refresh</span>
@@ -820,20 +907,27 @@ export function ProductShellView() {
 
                 <div className="flex gap-2">
                   <div className="relative flex-1">
-                    <Search className="h-3.5 w-3.5 text-[#64748B] absolute left-2.5 top-3" aria-hidden="true" />
+                    <label htmlFor="booking-search" className="sr-only">
+                      Search bookings
+                    </label>
+                    <Search className="h-3.5 w-3.5 text-[#64748B] absolute left-2.5 top-3.5" aria-hidden="true" />
                     <input
+                      id="booking-search"
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Filter title, role, ID…"
-                      className="w-full min-h-9 pl-8 pr-2.5 text-xs border border-[#CBD5E1] rounded-md"
+                      className="w-full min-h-11 pl-8 pr-2.5 text-xs border border-[#CBD5E1] rounded-md"
                     />
                   </div>
+                  <label htmlFor="booking-status-filter" className="sr-only">
+                    Filter by booking status
+                  </label>
                   <select
-                    aria-label="Filter by status"
+                    id="booking-status-filter"
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
-                    className="min-h-9 px-2 text-xs border border-[#CBD5E1] rounded-md bg-white"
+                    className="min-h-11 px-2 text-xs border border-[#CBD5E1] rounded-md bg-white"
                   >
                     <option value="ALL">All</option>
                     <option value="OPEN">OPEN</option>
@@ -845,12 +939,16 @@ export function ProductShellView() {
                   </select>
                 </div>
 
-                {loadingList ? (
+                {loadingList && bookings.length === 0 ? (
                   <LoadingSkeleton rows={3} label="Loading bookings..." />
                 ) : bookings.length === 0 ? (
                   <EmptyState
-                    title="No bookings for this tenant yet"
-                    description="Create a booking (BUYER or ADMIN) or sign into Tenant A to inspect the seeded Grand Ballroom Wedding Reception."
+                    title="No visible bookings"
+                    description={
+                      user.role === 'WORKER'
+                        ? 'Workers see only bookings with an active assignment.'
+                        : 'Create a booking to begin the banquet reconciliation workflow.'
+                    }
                   />
                 ) : filteredBookings.length === 0 ? (
                   <ZeroResultsCard
@@ -869,7 +967,7 @@ export function ProductShellView() {
                           key={b.id}
                           type="button"
                           onClick={() => void loadBookingDetail(b.id)}
-                          className={`w-full text-left p-3 rounded-md border transition-colors ${
+                          className={`w-full min-h-11 text-left p-3 rounded-md border transition-colors ${
                             isSelected
                               ? 'border-[#1D4ED8] bg-[#EFF6FF]/60'
                               : 'border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]'
@@ -882,11 +980,21 @@ export function ProductShellView() {
                             </span>
                           </div>
                           <div className="text-[11px] text-[#475569] mt-1 font-mono">
-                            {b.roleCode} · {b.headcount} staff
+                            {b.roleCode} · {b.headcount} staff · v{b.rowVersion}
                           </div>
                         </button>
                       );
                     })}
+                    {nextCursor && (
+                      <button
+                        type="button"
+                        disabled={loadingList}
+                        onClick={() => void loadBookings({ cursor: nextCursor, append: true })}
+                        className="w-full min-h-11 px-3 py-2 text-xs font-medium text-[#1D4ED8] bg-[#EFF6FF] border border-[#BFDBFE] rounded-md hover:bg-[#DBEAFE] disabled:opacity-60"
+                      >
+                        {loadingList ? 'Loading more…' : 'Load More Bookings'}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -898,61 +1006,90 @@ export function ProductShellView() {
                 >
                   <h3 className="text-sm font-semibold text-[#0F172A] flex items-center gap-1.5">
                     <Plus className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
-                    <span>Create Booking (<code>POST /api/v1/bookings</code>)</span>
+                    <span>Create Booking</span>
                   </h3>
-                  <input
-                    type="text"
-                    required
-                    minLength={3}
-                    value={newTitle}
-                    onChange={(e) => setNewTitle(e.target.value)}
-                    placeholder="Event title"
-                    className="w-full min-h-9 px-2.5 text-xs border border-[#CBD5E1] rounded-md"
-                  />
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <label htmlFor="new-booking-title" className="block text-[11px] font-medium text-[#334155]">
+                      Event Title
+                    </label>
                     <input
+                      id="new-booking-title"
                       type="text"
                       required
-                      value={newRoleCode}
-                      onChange={(e) => setNewRoleCode(e.target.value)}
-                      placeholder="Role code"
-                      className="min-h-9 px-2.5 text-xs font-mono border border-[#CBD5E1] rounded-md"
-                    />
-                    <input
-                      type="number"
-                      required
-                      min={1}
-                      max={500}
-                      value={newHeadcount}
-                      onChange={(e) => setNewHeadcount(Number(e.target.value))}
-                      className="min-h-9 px-2.5 text-xs font-mono border border-[#CBD5E1] rounded-md"
+                      minLength={3}
+                      value={newTitle}
+                      onChange={(e) => setNewTitle(e.target.value)}
+                      className="w-full min-h-11 px-2.5 text-xs border border-[#CBD5E1] rounded-md"
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="datetime-local"
-                      required
-                      aria-label="Start time"
-                      value={newStartsAt}
-                      onChange={(e) => setNewStartsAt(e.target.value)}
-                      className="min-h-9 px-2 text-[11px] border border-[#CBD5E1] rounded-md"
-                    />
-                    <input
-                      type="datetime-local"
-                      required
-                      aria-label="End time"
-                      value={newEndsAt}
-                      onChange={(e) => setNewEndsAt(e.target.value)}
-                      className="min-h-9 px-2 text-[11px] border border-[#CBD5E1] rounded-md"
-                    />
+                    <div className="space-y-1">
+                      <label htmlFor="new-booking-role" className="block text-[11px] font-medium text-[#334155]">
+                        Role Code
+                      </label>
+                      <input
+                        id="new-booking-role"
+                        type="text"
+                        required
+                        value={newRoleCode}
+                        onChange={(e) => setNewRoleCode(e.target.value)}
+                        className="w-full min-h-11 px-2.5 text-xs font-mono border border-[#CBD5E1] rounded-md"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor="new-booking-headcount" className="block text-[11px] font-medium text-[#334155]">
+                        Headcount
+                      </label>
+                      <input
+                        id="new-booking-headcount"
+                        type="number"
+                        required
+                        min={1}
+                        max={500}
+                        value={newHeadcount}
+                        onChange={(e) => setNewHeadcount(Number(e.target.value))}
+                        className="w-full min-h-11 px-2.5 text-xs font-mono border border-[#CBD5E1] rounded-md"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label htmlFor="new-booking-start" className="block text-[11px] font-medium text-[#334155]">
+                        Starts At
+                      </label>
+                      <input
+                        id="new-booking-start"
+                        type="datetime-local"
+                        required
+                        value={newStartsAt}
+                        onChange={(e) => setNewStartsAt(e.target.value)}
+                        className="w-full min-h-11 px-2 text-[11px] border border-[#CBD5E1] rounded-md"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor="new-booking-end" className="block text-[11px] font-medium text-[#334155]">
+                        Ends At
+                      </label>
+                      <input
+                        id="new-booking-end"
+                        type="datetime-local"
+                        required
+                        value={newEndsAt}
+                        onChange={(e) => setNewEndsAt(e.target.value)}
+                        className="w-full min-h-11 px-2 text-[11px] border border-[#CBD5E1] rounded-md"
+                      />
+                    </div>
                   </div>
                   <button
                     type="submit"
                     disabled={actionBusy || !online}
-                    className="w-full min-h-10 px-3 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-60"
+                    className="w-full min-h-11 px-3 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-60"
                   >
-                    Create Booking (Auto Idempotency-Key)
+                    Create Booking
                   </button>
+                  <p className="text-[10px] font-mono text-[#64748B] truncate">
+                    Retry-safe Idempotency-Key: {bookingIdemKey}
+                  </p>
                 </form>
               ) : (
                 <ForbiddenCard
@@ -962,24 +1099,22 @@ export function ProductShellView() {
               )}
             </div>
 
-            {/* Right Column: Booking Detail Workflow */}
             <div className="lg:col-span-7 space-y-4">
               {loadingDetail ? (
                 <LoadingSkeleton rows={4} label="Loading booking detail..." />
               ) : !detail ? (
                 <EmptyState
-                  title="Select a booking to inspect its live workflow"
-                  description="Choose any tenant booking on the left to assign crew, mint single-use QR gate tokens, test replay protection (409), submit reconciliation reports, and resolve disputes."
+                  title="Select a booking to inspect its workflow"
+                  description="Manage non-destructive seat rosters, mint purpose-bound single-use QR grants, record CHECK_IN before CHECK_OUT, submit server-verified reports, and resolve disputes."
                 />
               ) : (
                 <div className="space-y-4">
-                  {/* Header + State Transitions */}
                   <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                       <div>
                         <h2 className="text-base font-bold text-[#0F172A]">{detail.booking.title}</h2>
                         <div className="text-[11px] font-mono text-[#475569] mt-0.5 break-all">
-                          ID: {detail.booking.id} · Venue: {detail.booking.venueId}
+                          ID: {detail.booking.id} · v{detail.booking.rowVersion} · Property: {detail.booking.propertyId}
                         </div>
                       </div>
                       <span className={`px-2 py-1 text-xs font-mono font-semibold border rounded self-start ${STATUS_BADGE[detail.booking.status]}`}>
@@ -996,8 +1131,8 @@ export function ProductShellView() {
                               key={nextSt}
                               type="button"
                               disabled={actionBusy}
-                              onClick={() => void handleTransitionStatus(detail.booking.id, nextSt)}
-                              className="min-h-9 px-3 py-1.5 text-xs font-mono font-medium bg-[#F8FAFC] border border-[#CBD5E1] text-[#0F172A] rounded hover:bg-[#E2E8F0] disabled:opacity-60"
+                              onClick={() => void handleTransitionStatus(detail.booking, nextSt)}
+                              className="min-h-11 px-3 py-1.5 text-xs font-mono font-medium bg-[#F8FAFC] border border-[#CBD5E1] text-[#0F172A] rounded hover:bg-[#E2E8F0] disabled:opacity-60"
                             >
                               → {nextSt}
                             </button>
@@ -1006,116 +1141,136 @@ export function ProductShellView() {
                       )}
                   </div>
 
-                  {/* Roster Assignments & QR Gate Flow */}
+                  {/* Roster Assignments & Purpose-Bound QR Gate Flow */}
                   <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-3">
                     <h3 className="text-sm font-semibold text-[#0F172A] flex items-center gap-1.5">
                       <Users className="h-4 w-4 text-[#6D28D9]" aria-hidden="true" />
-                      <span>Roster Assignments & Single-Use QR Gate</span>
+                      <span>Seat Assignments &amp; Purpose-Bound QR Gate</span>
                     </h3>
 
                     {(user.role === 'AGENCY' || user.role === 'ADMIN') &&
                       detail.booking.status !== 'CLOSED' &&
                       detail.booking.status !== 'CANCELLED' && (
-                        <div className="flex flex-col sm:flex-row gap-2 pb-3 border-b border-[#F1F5F9]">
-                          <input
-                            type="text"
-                            value={workerSubInput}
-                            onChange={(e) => setWorkerSubInput(e.target.value)}
-                            placeholder="workerSub"
-                            className="min-h-9 px-2.5 text-xs font-mono border border-[#CBD5E1] rounded-md sm:w-40"
-                          />
-                          <input
-                            type="text"
-                            value={workerNameInput}
-                            onChange={(e) => setWorkerNameInput(e.target.value)}
-                            placeholder="Worker full name"
-                            className="min-h-9 px-2.5 text-xs border border-[#CBD5E1] rounded-md flex-1"
-                          />
+                        <div className="flex flex-col sm:flex-row gap-2 pb-3 border-b border-[#F1F5F9] items-end">
+                          <div className="space-y-1 w-full sm:w-20">
+                            <label htmlFor="assign-seat-no" className="block text-[11px] font-medium text-[#334155]">
+                              Seat #
+                            </label>
+                            <input
+                              id="assign-seat-no"
+                              type="number"
+                              min={1}
+                              max={detail.booking.headcount}
+                              value={seatNoInput}
+                              onChange={(e) => setSeatNoInput(Number(e.target.value))}
+                              className="w-full min-h-11 px-2 text-xs font-mono border border-[#CBD5E1] rounded-md"
+                            />
+                          </div>
+                          <div className="space-y-1 flex-1 w-full">
+                            <label htmlFor="assign-worker-select" className="block text-[11px] font-medium text-[#334155]">
+                              Worker
+                            </label>
+                            <select
+                              id="assign-worker-select"
+                              value={selectedWorkerId}
+                              onChange={(e) => setSelectedWorkerId(e.target.value)}
+                              className="w-full min-h-11 px-2.5 text-xs border border-[#CBD5E1] rounded-md bg-white"
+                            >
+                              {availableWorkers.length === 0 && <option value="">No workers available</option>}
+                              {availableWorkers.map((w) => (
+                                <option key={w.id} value={w.id}>
+                                  {w.displayName}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                           <button
                             type="button"
                             disabled={actionBusy}
-                            onClick={() => void handleAssignRoster(detail.booking.id)}
-                            className="min-h-9 px-3 py-1.5 text-xs font-medium text-white bg-[#6D28D9] rounded-md hover:bg-[#5B21B6] disabled:opacity-60 whitespace-nowrap"
+                            onClick={() => void handleAssignRoster(detail.booking)}
+                            className="min-h-11 px-3 py-2 text-xs font-medium text-white bg-[#6D28D9] rounded-md hover:bg-[#5B21B6] disabled:opacity-60 whitespace-nowrap w-full sm:w-auto"
                           >
-                            Assign Roster
+                            Assign Seat
                           </button>
                         </div>
                       )}
 
                     {detail.assignments.length === 0 ? (
-                      <p className="text-xs text-[#64748B]">No crew assigned yet. Sign in as AGENCY or ADMIN to assign a roster.</p>
+                      <p className="text-xs text-[#64748B]">No crew assigned yet.</p>
                     ) : (
                       <div className="space-y-3">
                         {detail.assignments.map((a) => {
                           const qr = mintedQrByAssignment[a.id];
                           return (
                             <div key={a.id} className="p-3 border border-[#E2E8F0] rounded-md bg-[#F8FAFC] space-y-2.5">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div>
-                                  <div className="text-xs font-semibold text-[#0F172A]">
-                                    #{a.seatNo} {a.workerName} <span className="font-mono font-normal text-[#475569]">({a.workerSub})</span>
-                                  </div>
-                                  <div className="text-[11px] font-mono text-[#64748B]">
-                                    Status: {a.status} · In: {a.checkedInAt ? new Date(a.checkedInAt).toLocaleTimeString() : '—'} · Out: {a.checkedOutAt ? new Date(a.checkedOutAt).toLocaleTimeString() : '—'}
-                                  </div>
-                                </div>
+                              <div className="text-xs font-semibold text-[#0F172A]">
+                                Seat #{a.seatNo} · {a.workerName}{' '}
+                                <span className="font-mono font-normal text-[#475569]">
+                                  ({a.status} · v{a.rowVersion})
+                                </span>
+                              </div>
+                              <div className="text-[11px] font-mono text-[#64748B]">
+                                In: {a.checkedInAt ? new Date(a.checkedInAt).toLocaleTimeString() : '—'} · Out:{' '}
+                                {a.checkedOutAt ? new Date(a.checkedOutAt).toLocaleTimeString() : '—'}
                               </div>
                               <div className="flex flex-wrap gap-2">
-                                {(user.role === 'WORKER' || user.role === 'AGENCY' || user.role === 'ADMIN') && (
+                                {a.status === 'OFFERED' &&
+                                  (user.role === 'WORKER' || user.role === 'AGENCY' || user.role === 'ADMIN') && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={actionBusy}
+                                        onClick={() => void handleAssignmentDecision(a, 'ACCEPTED')}
+                                        className="min-h-11 px-3 py-1.5 text-xs font-medium bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] rounded"
+                                      >
+                                        Accept
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={actionBusy}
+                                        onClick={() => void handleAssignmentDecision(a, 'DECLINED')}
+                                        className="min-h-11 px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD5E1] text-[#334155] rounded"
+                                      >
+                                        Decline
+                                      </button>
+                                    </>
+                                  )}
+                                {(user.role === 'BUYER' || user.role === 'AGENCY' || user.role === 'ADMIN') && (
                                   <>
                                     <button
                                       type="button"
                                       disabled={actionBusy}
-                                      onClick={() => void handleAssignmentDecision(a.id, 'ACCEPTED')}
-                                      className="min-h-9 px-2.5 py-1 text-xs font-medium bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] rounded hover:bg-[#DCFCE7]"
+                                      onClick={() => void handleMintGateToken(a.id, 'CHECK_IN')}
+                                      className="inline-flex items-center gap-1 min-h-11 px-3 py-1.5 text-xs font-medium bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] rounded"
                                     >
-                                      Accept
+                                      <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                                      <span>Mint CHECK_IN QR</span>
                                     </button>
                                     <button
                                       type="button"
                                       disabled={actionBusy}
-                                      onClick={() => void handleAssignmentDecision(a.id, 'DECLINED')}
-                                      className="min-h-9 px-2.5 py-1 text-xs font-medium bg-white border border-[#CBD5E1] text-[#334155] rounded hover:bg-[#F1F5F9]"
+                                      onClick={() => void handleMintGateToken(a.id, 'CHECK_OUT')}
+                                      className="inline-flex items-center gap-1 min-h-11 px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD5E1] text-[#0F172A] rounded"
                                     >
-                                      Decline
+                                      <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                                      <span>Mint CHECK_OUT QR</span>
                                     </button>
                                   </>
                                 )}
-                                {(user.role === 'BUYER' || user.role === 'AGENCY' || user.role === 'ADMIN') && (
+                                {qr && (user.role === 'AGENCY' || user.role === 'WORKER' || user.role === 'ADMIN') && (
                                   <button
                                     type="button"
                                     disabled={actionBusy}
-                                    onClick={() => void handleMintGateToken(a.id)}
-                                    className="inline-flex items-center gap-1 min-h-9 px-2.5 py-1 text-xs font-medium bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] rounded hover:bg-[#DBEAFE]"
+                                    onClick={() => void handleClockWithQr(a.id, qr.purpose)}
+                                    className="min-h-11 px-3 py-1.5 text-xs font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B]"
                                   >
-                                    <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
-                                    <span>Mint Gate QR</span>
+                                    Redeem {qr.purpose} QR
                                   </button>
-                                )}
-                                {qr && (user.role === 'AGENCY' || user.role === 'WORKER' || user.role === 'ADMIN') && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      disabled={actionBusy}
-                                      onClick={() => void handleClockWithQr(a.id, 'CHECK_IN')}
-                                      className="min-h-9 px-2.5 py-1 text-xs font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B]"
-                                    >
-                                      Clock In (Use QR)
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={actionBusy}
-                                      onClick={() => void handleClockWithQr(a.id, 'CHECK_OUT')}
-                                      className="min-h-9 px-2.5 py-1 text-xs font-medium bg-[#FFFBEB] border border-[#FCD34D] text-[#92400E] rounded hover:bg-[#FEF3C7]"
-                                    >
-                                      Test Clock Out / Replay
-                                    </button>
-                                  </>
                                 )}
                               </div>
                               {qr && (
                                 <div className="text-[10px] font-mono text-[#475569] break-all bg-white border border-[#E2E8F0] rounded p-2">
-                                  Active QR jti: {qr.jti} (single-use — clicking twice returns 409 QR_ALREADY_USED)
+                                  Active {qr.purpose} QR jti: {qr.jti} (single-use; CHECK_OUT requires prior CHECK_IN)
                                 </div>
                               )}
                             </div>
@@ -1125,120 +1280,102 @@ export function ProductShellView() {
                     )}
                   </div>
 
-                  {/* Reconciliation Reports */}
-                  <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-3">
-                    <h3 className="text-sm font-semibold text-[#0F172A] flex items-center gap-1.5">
-                      <CheckCircle2 className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
-                      <span>Reconciliation Reports</span>
-                    </h3>
+                  {/* Reports (hidden from WORKER per object-level privacy) */}
+                  {user.role !== 'WORKER' && (
+                    <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-3">
+                      <h3 className="text-sm font-semibold text-[#0F172A] flex items-center gap-1.5">
+                        <CheckCircle2 className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+                        <span>Report Revisions (Server-Verified Headcount)</span>
+                      </h3>
 
-                    {(user.role === 'AGENCY' || user.role === 'ADMIN') && (
-                      <form onSubmit={handleSubmitReport} className="space-y-2 pb-3 border-b border-[#F1F5F9]">
-                        <input
-                          type="text"
-                          required
-                          value={reportSummary}
-                          onChange={(e) => setReportSummary(e.target.value)}
-                          placeholder="Report summary"
-                          className="w-full min-h-9 px-2.5 text-xs border border-[#CBD5E1] rounded-md"
-                        />
-                        <div className="grid grid-cols-2 gap-2">
+                      {(user.role === 'AGENCY' || user.role === 'ADMIN') && (
+                        <form onSubmit={handleSubmitReport} className="space-y-2 pb-3 border-b border-[#F1F5F9]">
+                          <label htmlFor="report-notes" className="block text-[11px] font-medium text-[#334155]">
+                            Revision Notes
+                          </label>
                           <input
-                            type="number"
+                            id="report-notes"
+                            type="text"
                             required
-                            min={0}
-                            max={detail.booking.headcount}
-                            value={reportHeadcount}
-                            onChange={(e) => setReportHeadcount(Number(e.target.value))}
-                            placeholder="Verified headcount"
-                            className="min-h-9 px-2.5 text-xs font-mono border border-[#CBD5E1] rounded-md"
+                            value={reportNotes}
+                            onChange={(e) => setReportNotes(e.target.value)}
+                            className="w-full min-h-11 px-2.5 text-xs border border-[#CBD5E1] rounded-md"
                           />
-                          <input
-                            type="number"
-                            min={0}
-                            value={reportAmountRupees}
-                            onChange={(e) => setReportAmountRupees(e.target.value)}
-                            placeholder="Gross INR (optional)"
-                            className="min-h-9 px-2.5 text-xs font-mono border border-[#CBD5E1] rounded-md"
-                          />
-                        </div>
-                        <button
-                          type="submit"
-                          disabled={actionBusy}
-                          className="min-h-9 px-3 py-1.5 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B]"
-                        >
-                          Submit Report
-                        </button>
-                      </form>
-                    )}
+                          <button
+                            type="submit"
+                            disabled={actionBusy}
+                            className="min-h-11 px-3 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B]"
+                          >
+                            Submit Report Revision
+                          </button>
+                        </form>
+                      )}
 
-                    {detail.reports.length === 0 ? (
-                      <p className="text-xs text-[#64748B]">No reconciliation reports submitted yet.</p>
-                    ) : (
-                      <div className="space-y-2">
-                        {detail.reports.map((r) => (
-                          <div key={r.id} className="p-3 border border-[#E2E8F0] rounded-md space-y-1.5 text-xs">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-[#0F172A]">{r.summary}</span>
-                              <span className="font-mono text-[10px] px-1.5 py-0.5 bg-[#F1F5F9] border border-[#CBD5E1] rounded">
-                                {r.status}
-                              </span>
-                            </div>
-                            <div className="text-[11px] font-mono text-[#475569]">
-                              Verified: {r.headcountVerified} staff
-                              {r.grossAmountPaise !== null ? ` · ₹${(r.grossAmountPaise / 100).toLocaleString('en-IN')}` : ''}
-                            </div>
-                            {r.reviewerNote && <div className="text-[11px] text-[#475569]">Note: {r.reviewerNote}</div>}
-                            {(user.role === 'BUYER' || user.role === 'ADMIN') && (
-                              <div className="flex gap-2 pt-1">
-                                <button
-                                  type="button"
-                                  disabled={actionBusy}
-                                  onClick={() => void handleReviewReport(r.id, 'APPROVED')}
-                                  className="min-h-9 px-2.5 py-1 text-xs font-medium bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] rounded"
-                                >
-                                  Approve (Closes Booking)
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={actionBusy}
-                                  onClick={() => void handleReviewReport(r.id, 'REVISION_REQUESTED')}
-                                  className="min-h-9 px-2.5 py-1 text-xs font-medium bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded"
-                                >
-                                  Request Revision
-                                </button>
+                      {detail.reports.length === 0 ? (
+                        <p className="text-xs text-[#64748B]">No report revisions submitted yet.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {detail.reports.map((r) => (
+                            <div key={r.id} className="p-3 border border-[#E2E8F0] rounded-md space-y-1.5 text-xs">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-semibold text-[#0F172A]">
+                                  Rev #{r.revisionNo} — {r.notes}
+                                </span>
+                                <span className="font-mono text-[10px] px-1.5 py-0.5 bg-[#F1F5F9] border border-[#CBD5E1] rounded">
+                                  {r.status}
+                                </span>
                               </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                              <div className="text-[11px] font-mono text-[#475569]">
+                                Server-verified headcount: {r.verifiedHeadcount}
+                              </div>
+                              {r.status !== 'APPROVED' &&
+                                r.submittedBy !== user.sub &&
+                                (user.role === 'BUYER' || user.role === 'ADMIN') && (
+                                  <div className="flex gap-2 pt-1">
+                                    <button
+                                      type="button"
+                                      disabled={actionBusy}
+                                      onClick={() => void handleReviewReport(r.id, 'APPROVED')}
+                                      className="min-h-11 px-3 py-1.5 text-xs font-medium bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] rounded"
+                                    >
+                                      Approve
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={actionBusy}
+                                      onClick={() => void handleReviewReport(r.id, 'REVISION_REQUESTED')}
+                                      className="min-h-11 px-3 py-1.5 text-xs font-medium bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded"
+                                    >
+                                      Request Revision
+                                    </button>
+                                  </div>
+                                )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Disputes */}
                   <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-3">
                     <h3 className="text-sm font-semibold text-[#0F172A]">Disputes</h3>
                     <form onSubmit={handleOpenDispute} className="space-y-2 pb-3 border-b border-[#F1F5F9]">
+                      <label htmlFor="dispute-evidence" className="block text-[11px] font-medium text-[#334155]">
+                        Evidence Note
+                      </label>
                       <input
-                        type="text"
-                        required
-                        value={disputeReason}
-                        onChange={(e) => setDisputeReason(e.target.value)}
-                        placeholder="Dispute reason"
-                        className="w-full min-h-9 px-2.5 text-xs border border-[#CBD5E1] rounded-md"
-                      />
-                      <input
+                        id="dispute-evidence"
                         type="text"
                         required
                         value={disputeEvidence}
                         onChange={(e) => setDisputeEvidence(e.target.value)}
-                        placeholder="Evidence note"
-                        className="w-full min-h-9 px-2.5 text-xs border border-[#CBD5E1] rounded-md"
+                        className="w-full min-h-11 px-2.5 text-xs border border-[#CBD5E1] rounded-md"
                       />
                       <button
                         type="submit"
                         disabled={actionBusy}
-                        className="min-h-9 px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD5E1] text-[#0F172A] rounded-md hover:bg-[#F8FAFC]"
+                        className="min-h-11 px-3 py-2 text-xs font-medium bg-white border border-[#CBD5E1] text-[#0F172A] rounded-md hover:bg-[#F8FAFC]"
                       >
                         Open Dispute
                       </button>
@@ -1251,46 +1388,53 @@ export function ProductShellView() {
                         {detail.disputes.map((d) => (
                           <div key={d.id} className="p-3 border border-[#E2E8F0] rounded-md space-y-2 text-xs">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-[#0F172A]">{d.reason}</span>
+                              <span className="font-semibold text-[#0F172A]">
+                                {d.evidenceNote} <span className="font-mono font-normal text-[#64748B]">(v{d.rowVersion})</span>
+                              </span>
                               <span className="font-mono text-[10px] px-1.5 py-0.5 bg-[#F1F5F9] border border-[#CBD5E1] rounded">
                                 {d.status}
                               </span>
                             </div>
-                            <p className="text-[11px] text-[#475569]">
-                              {d.evidenceNote} (opened by {d.openedByRole})
-                            </p>
                             {d.resolutionNote && (
                               <p className="text-[11px] font-medium text-[#15803D]">Resolution: {d.resolutionNote}</p>
                             )}
-                            {user.role === 'ADMIN' && d.status !== 'RESOLVED' && d.status !== 'REJECTED' && (
-                              <div className="flex flex-col sm:flex-row gap-2 pt-1">
-                                <input
-                                  type="text"
-                                  value={resolutionNotes[d.id] ?? ''}
-                                  onChange={(e) =>
-                                    setResolutionNotes((prev) => ({ ...prev, [d.id]: e.target.value }))
-                                  }
-                                  placeholder="Resolution note (required)"
-                                  className="min-h-9 px-2.5 text-xs border border-[#CBD5E1] rounded flex-1"
-                                />
-                                <button
-                                  type="button"
-                                  disabled={actionBusy}
-                                  onClick={() => void handleResolveDispute(d.id, 'RESOLVED')}
-                                  className="min-h-9 px-2.5 py-1 text-xs font-medium text-white bg-[#15803D] rounded"
-                                >
-                                  Resolve
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={actionBusy}
-                                  onClick={() => void handleResolveDispute(d.id, 'REJECTED')}
-                                  className="min-h-9 px-2.5 py-1 text-xs font-medium bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded"
-                                >
-                                  Reject
-                                </button>
-                              </div>
-                            )}
+                            {user.role === 'ADMIN' &&
+                              d.openedBy !== user.sub &&
+                              d.status !== 'RESOLVED' &&
+                              d.status !== 'REJECTED' && (
+                                <div className="flex flex-col sm:flex-row gap-2 pt-1 items-end">
+                                  <div className="flex-1 w-full space-y-1">
+                                    <label htmlFor={`res-note-${d.id}`} className="block text-[11px] font-medium text-[#334155]">
+                                      Resolution Note
+                                    </label>
+                                    <input
+                                      id={`res-note-${d.id}`}
+                                      type="text"
+                                      value={resolutionNotes[d.id] ?? ''}
+                                      onChange={(e) =>
+                                        setResolutionNotes((prev) => ({ ...prev, [d.id]: e.target.value }))
+                                      }
+                                      className="w-full min-h-11 px-2.5 text-xs border border-[#CBD5E1] rounded"
+                                    />
+                                  </div>
+                                  <button
+                                    type="button"
+                                    disabled={actionBusy}
+                                    onClick={() => void handleResolveDispute(d, 'RESOLVED')}
+                                    className="min-h-11 px-3 py-1.5 text-xs font-medium text-white bg-[#15803D] rounded w-full sm:w-auto"
+                                  >
+                                    Resolve
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={actionBusy}
+                                    onClick={() => void handleResolveDispute(d, 'REJECTED')}
+                                    className="min-h-11 px-3 py-1.5 text-xs font-medium bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded w-full sm:w-auto"
+                                  >
+                                    Reject
+                                  </button>
+                                </div>
+                              )}
                           </div>
                         ))}
                       </div>
@@ -1303,10 +1447,9 @@ export function ProductShellView() {
         </div>
       )}
 
-      {/* Privacy, Grievance & Statutory Compliance Footer Note */}
       <footer className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-4 py-3 text-[11px] text-[#475569] space-y-1">
         <p>
-          <strong className="text-[#0F172A]">Privacy &amp; Grievance (DPDP Act 2023):</strong> Synthetic pilot data only; session Bearer tokens are kept strictly in memory and cleared on logout. Grievance Officer contact: pending pilot entity incorporation.
+          <strong className="text-[#0F172A]">Privacy &amp; Grievance (DPDP Act 2023):</strong> Synthetic pilot data only; session Bearer tokens are kept strictly in memory, cancelled on logout, and durably revoked server-side. Grievance Officer contact: pending pilot entity incorporation.
         </p>
         <p>
           <strong className="text-[#0F172A]">FY 2026–27 Tax &amp; SAC Notice:</strong> TDS reference{' '}

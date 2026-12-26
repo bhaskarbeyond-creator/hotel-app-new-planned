@@ -278,10 +278,226 @@ export function ZeroResultsCard({
       <button
         type="button"
         onClick={onReset}
-        className="min-h-9 px-3 py-1.5 text-xs font-medium text-[#0F172A] bg-[#F1F5F9] border border-[#CBD5E1] rounded-md hover:bg-[#E2E8F0]"
+        className="min-h-11 px-3 py-1.5 text-xs font-medium text-[#0F172A] bg-[#F1F5F9] border border-[#CBD5E1] rounded-md hover:bg-[#E2E8F0]"
       >
         Reset Filters
       </button>
+    </div>
+  );
+}
+
+export function UnauthenticatedCard({
+  title = 'Sign in required (401)',
+  message = 'Your session is missing or has expired. Sign in again to access tenant-scoped records.',
+  actionLabel = 'Go to Sign In',
+  onAction,
+}: {
+  title?: string;
+  message?: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[#0F172A]"
+    >
+      <div className="flex items-start gap-3">
+        <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5 text-[#334155]" aria-hidden="true" />
+        <div className="space-y-1 text-xs">
+          <h3 className="font-semibold text-sm">{title}</h3>
+          <p className="text-[#475569] leading-relaxed">{message}</p>
+        </div>
+      </div>
+      {onAction && (
+        <button
+          type="button"
+          onClick={onAction}
+          className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] whitespace-nowrap self-start sm:self-center"
+        >
+          {actionLabel}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function PartialSuccessPanel({
+  succeededCount,
+  failedCount,
+  summary,
+  onRetryFailed,
+}: {
+  succeededCount: number;
+  failedCount: number;
+  summary: string;
+  onRetryFailed?: () => void;
+}) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="bg-[#FFFBEB] border border-[#FCD34D] rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[#78350F] text-xs"
+    >
+      <div className="space-y-1">
+        <strong className="font-semibold">
+          Partial Success: {succeededCount} succeeded, {failedCount} failed
+        </strong>
+        <p className="leading-relaxed">{summary}</p>
+      </div>
+      {onRetryFailed && failedCount > 0 && (
+        <button
+          type="button"
+          onClick={onRetryFailed}
+          className="min-h-11 px-3 py-1.5 text-xs font-medium bg-white border border-[#F59E0B] text-[#78350F] rounded hover:bg-[#FEF3C7] whitespace-nowrap self-start sm:self-center"
+        >
+          Retry Failed
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function SessionExpiryDraftBar({
+  draftLabel = 'unsaved booking draft',
+  onRestore,
+  onDiscard,
+}: {
+  draftLabel?: string;
+  onRestore?: () => void;
+  onDiscard?: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="bg-[#EFF6FF] border border-[#93C5FD] rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[#1E3A8A] text-xs"
+    >
+      <span>
+        Your session expired, and your <strong>{draftLabel}</strong> was held safely for this tab until you sign in or clear it.
+      </span>
+      <div className="flex items-center gap-2 shrink-0">
+        {onRestore && (
+          <button
+            type="button"
+            onClick={onRestore}
+            className="min-h-11 px-3 py-1.5 font-medium text-white bg-[#1D4ED8] rounded hover:bg-[#1E40AF]"
+          >
+            Sign In &amp; Resume
+          </button>
+        )}
+        {onDiscard && (
+          <button
+            type="button"
+            onClick={onDiscard}
+            className="min-h-11 px-3 py-1.5 font-medium bg-white border border-[#93C5FD] text-[#1E3A8A] rounded hover:bg-[#DBEAFE]"
+          >
+            Discard Draft
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function PrepaidExhaustedCard({
+  availableLabel = '₹0',
+  requiredLabel,
+  onTopUp,
+}: {
+  availableLabel?: string;
+  requiredLabel?: string;
+  onTopUp?: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="bg-[#FFF7ED] border border-[#FDBA74] rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[#9A3412] text-xs"
+    >
+      <div className="flex items-start gap-2.5">
+        <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5 text-[#C2410C]" aria-hidden="true" />
+        <div className="space-y-1">
+          <h3 className="font-semibold text-sm">Prepaid Balance Exhausted</h3>
+          <p className="leading-relaxed">
+            Available balance: <strong className="font-mono">{availableLabel}</strong>
+            {requiredLabel ? ` · Required to confirm: ${requiredLabel}` : ''}. Top up before confirming new bookings.
+          </p>
+        </div>
+      </div>
+      {onTopUp && (
+        <button
+          type="button"
+          onClick={onTopUp}
+          className="min-h-11 px-4 py-2 font-medium text-white bg-[#C2410C] rounded-md hover:bg-[#9A3412] whitespace-nowrap self-start sm:self-center"
+        >
+          Add Prepaid Credit
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function DocumentExpiredCard({
+  documentName = 'PSARA / Labour Licence',
+  expiredOn,
+  onUpload,
+}: {
+  documentName?: string;
+  expiredOn?: string;
+  onUpload?: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[#7F1D1D] text-xs"
+    >
+      <div className="flex items-start gap-2.5">
+        <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5 text-[#B91C1C]" aria-hidden="true" />
+        <div className="space-y-1">
+          <h3 className="font-semibold text-sm">Compliance Hold: {documentName} Expired</h3>
+          <p className="leading-relaxed">
+            {expiredOn ? `Expired on ${expiredOn}. ` : ''}Settlements and roster dispatch are blocked fail-closed until a renewed document is verified.
+          </p>
+        </div>
+      </div>
+      {onUpload && (
+        <button
+          type="button"
+          onClick={onUpload}
+          className="min-h-11 px-4 py-2 font-medium text-white bg-[#B91C1C] rounded-md hover:bg-[#991B1B] whitespace-nowrap self-start sm:self-center"
+        >
+          Upload Renewal
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function OtpCooldownTimer({
+  secondsRemaining,
+  onResend,
+}: {
+  secondsRemaining: number;
+  onResend?: () => void;
+}) {
+  const locked = secondsRemaining > 0;
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="inline-flex items-center gap-2 px-3 py-2 bg-[#F8FAFC] border border-[#CBD5E1] rounded-md text-xs text-[#334155]"
+    >
+      <Clock className="h-3.5 w-3.5 shrink-0 text-[#64748B]" aria-hidden="true" />
+      {locked ? (
+        <span className="font-mono">Resend OTP in {secondsRemaining}s</span>
+      ) : (
+        <button
+          type="button"
+          onClick={onResend}
+          className="min-h-11 px-2 font-medium text-[#1D4ED8] underline hover:text-[#1E40AF]"
+        >
+          Resend OTP
+        </button>
+      )}
     </div>
   );
 }

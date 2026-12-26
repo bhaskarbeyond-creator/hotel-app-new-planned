@@ -3,6 +3,14 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { createAtithiOpsServer } from './index';
+import {
+  DEV_PROPERTY_A,
+  DEV_USER_IDS,
+  DEV_WORKER_IDS,
+  PRODUCT_TOKEN_AUDIENCE,
+  PRODUCT_TOKEN_TYPE,
+  createProductApiContext,
+} from './productApi';
 
 async function withServer(
   config: {
@@ -1849,25 +1857,76 @@ test('[S-18] V14.26.3: default-quarantine NOT_FOUND without supportsProviderIdem
   assert.ok(migSql.includes('ON CONFLICT (tenant_id, provider_event_id) DO NOTHING'));
 });
 
-test('[S-19] V14.28: All 15 /api/v1 product routes (auth, RBAC, tenant isolation, idempotency, QR replay, reports, disputes, revocation, rate-limit)', async () => {
-  const sessionSecret = 'sess_s19_product_api_secret_at_least_32_chars';
+test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P2-04)', async () => {
+  const sessionSecret = 'sess_s19_engine_secret_at_least_32_chars_ok';
+  const productSessionSecret = 'prod_s19_isolated_secret_at_least_32_chars!';
   const qrSigningSecret = 'qr_s19_product_api_secret_at_least_32_chars';
-  const pilotLoginCode = 'pilot-test-code-123';
+
+  // P0-03: fail closed in production without PostgreSQL / distinct PRODUCT_SESSION_SECRET
+  assert.throws(
+    () =>
+      createProductApiContext({
+        nodeEnv: 'production',
+        productSessionSecret: 'x'.repeat(40),
+        engineSessionSecret: sessionSecret,
+      }),
+    /DATABASE_URL_REQUIRED_IN_PRODUCTION/
+  );
+  assert.throws(
+    () =>
+      createAtithiOpsServer({
+        nodeEnv: 'production',
+        sessionSecret,
+        qrSigningSecret,
+        databaseUrl: 'postgres://user:pass@127.0.0.1:5432/atithi_test',
+      }),
+    /PRODUCT_SESSION_SECRET_REQUIRED_IN_PRODUCTION/
+  );
+  assert.throws(
+    () =>
+      createAtithiOpsServer({
+        nodeEnv: 'production',
+        sessionSecret,
+        productSessionSecret: sessionSecret,
+        qrSigningSecret,
+        databaseUrl: 'postgres://user:pass@127.0.0.1:5432/atithi_test',
+      }),
+    /PRODUCT_SESSION_SECRET_MUST_DIFFER_FROM_SESSION_SECRET/
+  );
+
+  // Distinct per-user synthetic test credentials (never a shared passcode)
+  const passwords = {
+    buyerA: 'BuyerA-TestPass!91',
+    agencyA: 'AgencyA-TestPass!92',
+    workerA1: 'WorkerA1-TestPass!93',
+    workerA2: 'WorkerA2-TestPass!94',
+    adminA: 'AdminA-TestPass!95',
+    buyerB: 'BuyerB-TestPass!96',
+  };
+  const productDevPasswordMap: Record<string, string> = {
+    'buyer@grandpalace.demo': passwords.buyerA,
+    'agency@deccancrew.demo': passwords.agencyA,
+    'worker@deccancrew.demo': passwords.workerA1,
+    'worker2@deccancrew.demo': passwords.workerA2,
+    'admin@atithiops.demo': passwords.adminA,
+    'buyer@royalcourt.demo': passwords.buyerB,
+  };
 
   const server = createAtithiOpsServer({
     sessionSecret,
+    productSessionSecret,
     qrSigningSecret,
-    pilotLoginCode,
+    productDevPasswordMap,
     nodeEnv: 'test',
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-  const login = async (email: string, role: string, passcode = pilotLoginCode) => {
+  const login = async (email: string, password: string, role?: string) => {
     const res = await fetch(`${base}/api/v1/auth/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email, role, passcode }),
+      body: JSON.stringify(role ? { email, role, password } : { email, password }),
     });
     const body = (await res.json()) as {
       token?: string;
@@ -1879,35 +1938,50 @@ test('[S-19] V14.28: All 15 /api/v1 product routes (auth, RBAC, tenant isolation
   };
 
   try {
-    // 1. POST /api/v1/auth/login — wrong passcode rejected (401)
-    const badLogin = await login('buyer@grandpalace.demo', 'BUYER', 'wrong-code');
+    // P0-01: wrong password & cross-account password rejected (401)
+    const badLogin = await login('buyer@grandpalace.demo', 'wrong-password-123');
     assert.equal(badLogin.status, 401);
     assert.equal(badLogin.body.error, 'INVALID_CREDENTIALS');
 
-    // Login as Tenant A roles + Tenant B buyer
-    const buyerA = await login('buyer@grandpalace.demo', 'BUYER');
-    const agencyA = await login('agency@deccancrew.demo', 'AGENCY');
-    const workerA = await login('worker@deccancrew.demo', 'WORKER');
-    const adminA = await login('admin@atithiops.demo', 'ADMIN');
-    const buyerB = await login('buyer@royalcourt.demo', 'BUYER');
+    const crossPw = await login('agency@deccancrew.demo', passwords.buyerA);
+    assert.equal(crossPw.status, 401);
+    assert.equal(crossPw.body.error, 'INVALID_CREDENTIALS');
 
-    for (const r of [buyerA, agencyA, workerA, adminA, buyerB]) {
+    // Per-user salted scrypt login succeeds for all test roles
+    const buyerA = await login('buyer@grandpalace.demo', passwords.buyerA, 'BUYER');
+    const agencyA = await login('agency@deccancrew.demo', passwords.agencyA, 'AGENCY');
+    const workerA1 = await login('worker@deccancrew.demo', passwords.workerA1, 'WORKER');
+    const workerA2 = await login('worker2@deccancrew.demo', passwords.workerA2, 'WORKER');
+    const adminA = await login('admin@atithiops.demo', passwords.adminA, 'ADMIN');
+    const buyerB = await login('buyer@royalcourt.demo', passwords.buyerB, 'BUYER');
+
+    for (const r of [buyerA, agencyA, workerA1, workerA2, adminA, buyerB]) {
       assert.equal(r.status, 200);
       assert.ok(r.body.token);
       assert.equal(r.body.persistenceMode, 'memory');
     }
 
-    // Verify session token payload exp - iat <= 8h (2-part payload.sig format)
+    // P0-02: audience-isolated token claims (2-part payloadB64.sigB64 format)
     const payloadJson = JSON.parse(
       Buffer.from(buyerA.body.token!.split('.')[0], 'base64url').toString('utf8')
-    ) as { iat: number; exp: number; typ: string };
-    assert.equal(payloadJson.typ, 'session');
+    ) as { iat: number; exp: number; typ: string; aud: string; jti: string };
+    assert.equal(payloadJson.typ, PRODUCT_TOKEN_TYPE);
+    assert.equal(payloadJson.aud, PRODUCT_TOKEN_AUDIENCE);
+    assert.match(payloadJson.jti, /^[0-9a-f-]{36}$/i);
     assert.ok(payloadJson.exp - payloadJson.iat <= 8 * 3600);
 
     const authHeader = (tok: string) => ({
       'content-type': 'application/json',
       authorization: `Bearer ${tok}`,
     });
+
+    // P0-02: product token MUST be rejected (401) by frozen engine routes
+    const engineAttempt = await fetch(`${base}/api/payouts/claim`, {
+      method: 'POST',
+      headers: authHeader(adminA.body.token!),
+      body: JSON.stringify({ workerId: 's19-probe' }),
+    });
+    assert.equal(engineAttempt.status, 401);
 
     // 3. GET /api/v1/me
     const meRes = await fetch(`${base}/api/v1/me`, { headers: authHeader(buyerA.body.token!) });
@@ -1919,13 +1993,20 @@ test('[S-19] V14.28: All 15 /api/v1 product routes (auth, RBAC, tenant isolation
       displayName: string;
       propertyId: string | null;
     };
-    assert.equal(me.sub, 'usr_buyer_gp');
+    assert.equal(me.sub, DEV_USER_IDS.buyerA);
     assert.equal(me.role, 'BUYER');
     assert.equal(me.tenantId, '11111111-1111-4111-8111-111111111111');
+    assert.equal(me.propertyId, DEV_PROPERTY_A);
     assert.ok(me.displayName.length > 0);
-    assert.ok(me.propertyId);
 
-    // 5. POST /api/v1/bookings — missing Idempotency-Key -> 400
+    // P2-04: malformed path param -> 400 MALFORMED_ID
+    const malformedRes = await fetch(`${base}/api/v1/bookings/%E0%A4%A`, {
+      headers: authHeader(buyerA.body.token!),
+    });
+    assert.equal(malformedRes.status, 400);
+    assert.equal(((await malformedRes.json()) as { error: string }).error, 'MALFORMED_ID');
+
+    // 5. POST /api/v1/bookings — P1-08 idempotency + RBAC
     const startIso = new Date(Date.now() + 3600_000).toISOString();
     const endIso = new Date(Date.now() + 7 * 3600_000).toISOString();
     const bookingPayload = {
@@ -1934,6 +2015,7 @@ test('[S-19] V14.28: All 15 /api/v1 product routes (auth, RBAC, tenant isolation
       headcount: 6,
       startsAt: startIso,
       endsAt: endIso,
+      propertyId: DEV_PROPERTY_A,
     };
 
     const noIdem = await fetch(`${base}/api/v1/bookings`, {
@@ -1943,15 +2025,13 @@ test('[S-19] V14.28: All 15 /api/v1 product routes (auth, RBAC, tenant isolation
     });
     assert.equal(noIdem.status, 400);
 
-    // RBAC: WORKER cannot create booking (403)
     const workerCreate = await fetch(`${base}/api/v1/bookings`, {
       method: 'POST',
-      headers: { ...authHeader(workerA.body.token!), 'idempotency-key': 'idem-worker-nope' },
+      headers: { ...authHeader(workerA1.body.token!), 'idempotency-key': 'idem-worker-nope' },
       body: JSON.stringify(bookingPayload),
     });
     assert.equal(workerCreate.status, 403);
 
-    // Create booking (201) + replay (200) + conflict (409)
     const createdRes = await fetch(`${base}/api/v1/bookings`, {
       method: 'POST',
       headers: { ...authHeader(buyerA.body.token!), 'idempotency-key': 'idem-s19-001' },
@@ -1959,10 +2039,11 @@ test('[S-19] V14.28: All 15 /api/v1 product routes (auth, RBAC, tenant isolation
     });
     assert.equal(createdRes.status, 201);
     const created = (await createdRes.json()) as {
-      booking: { id: string; status: string };
+      booking: { id: string; status: string; rowVersion: number };
       idempotentReplay: boolean;
     };
     assert.equal(created.booking.status, 'OPEN');
+    assert.equal(created.booking.rowVersion, 1);
     assert.equal(created.idempotentReplay, false);
     const bookingId = created.booking.id;
 
@@ -1982,6 +2063,7 @@ test('[S-19] V14.28: All 15 /api/v1 product routes (auth, RBAC, tenant isolation
       body: JSON.stringify({ ...bookingPayload, headcount: 10 }),
     });
     assert.equal(conflictRes.status, 409);
+    assert.equal(((await conflictRes.json()) as { error: string }).error, 'IDEMPOTENCY_CONFLICT');
 
     // 4. GET /api/v1/bookings — pagination
     const listPage1 = await fetch(`${base}/api/v1/bookings?limit=1`, {
@@ -1993,96 +2075,229 @@ test('[S-19] V14.28: All 15 /api/v1 product routes (auth, RBAC, tenant isolation
     assert.ok(page1.total >= 2);
     assert.ok(page1.nextCursor);
 
-    // 6. GET /api/v1/bookings/:id — tenant isolation (Tenant B gets 404)
+    // 6. GET /api/v1/bookings/:id — cross-tenant isolation (Tenant B -> 404)
     const crossTenantGet = await fetch(`${base}/api/v1/bookings/${bookingId}`, {
       headers: authHeader(buyerB.body.token!),
     });
     assert.equal(crossTenantGet.status, 404);
 
-    // 7. PATCH /api/v1/bookings/:id — invalid transition OPEN -> CLOSED rejected (409)
+    // 7. PATCH /api/v1/bookings/:id — P1-02 CAS STALE_VERSION & P1-04 preconditions
+    const staleVersion = await fetch(`${base}/api/v1/bookings/${bookingId}`, {
+      method: 'PATCH',
+      headers: authHeader(buyerA.body.token!),
+      body: JSON.stringify({ status: 'CANCELLED', expectedVersion: 99 }),
+    });
+    assert.equal(staleVersion.status, 409);
+    assert.equal(((await staleVersion.json()) as { error: string }).error, 'STALE_VERSION');
+
     const badTransition = await fetch(`${base}/api/v1/bookings/${bookingId}`, {
       method: 'PATCH',
       headers: authHeader(buyerA.body.token!),
-      body: JSON.stringify({ status: 'CLOSED' }),
+      body: JSON.stringify({ status: 'CLOSED', expectedVersion: 1 }),
     });
     assert.equal(badTransition.status, 409);
+    assert.equal(((await badTransition.json()) as { error: string }).error, 'INVALID_STATE_TRANSITION');
 
-    // 8. PUT /api/v1/bookings/:id/assignments — AGENCY assigns atomically (OPEN -> ALLOCATED)
+    const missingPrecond = await fetch(`${base}/api/v1/bookings/${bookingId}`, {
+      method: 'PATCH',
+      headers: authHeader(buyerA.body.token!),
+      body: JSON.stringify({ status: 'ALLOCATED', expectedVersion: 1 }),
+    });
+    assert.equal(missingPrecond.status, 409);
+    assert.equal(((await missingPrecond.json()) as { error: string }).error, 'PRECONDITION_FAILED');
+
+    // 8. PUT /api/v1/bookings/:id/assignments — P1-03 non-destructive seat assignment (OPEN -> ALLOCATED)
     const assignRes = await fetch(`${base}/api/v1/bookings/${bookingId}/assignments`, {
       method: 'PUT',
       headers: authHeader(agencyA.body.token!),
       body: JSON.stringify({
-        assignments: [{ workerSub: 'usr_worker_dc', workerName: 'Ravi Kumar' }],
+        expectedVersion: 1,
+        assignments: [{ seatNo: 1, workerId: DEV_WORKER_IDS.workerA1 }],
       }),
     });
     assert.equal(assignRes.status, 200);
     const assigned = (await assignRes.json()) as {
-      booking: { status: string };
-      assignments: Array<{ id: string; status: string }>;
+      booking: { status: string; rowVersion: number };
+      assignments: Array<{ id: string; seatNo: number; workerId: string; status: string; rowVersion: number }>;
     };
     assert.equal(assigned.booking.status, 'ALLOCATED');
     assert.equal(assigned.assignments.length, 1);
     const assignmentId = assigned.assignments[0].id;
+    const bookingVersionAfterAssign = assigned.booking.rowVersion;
 
-    // 9. PATCH /api/v1/assignments/:id — WORKER accepts
+    // P1-01: object-level authz — assigned workerA1 sees booking (no reports), unassigned workerA2 gets 403
+    const worker1Get = await fetch(`${base}/api/v1/bookings/${bookingId}`, {
+      headers: authHeader(workerA1.body.token!),
+    });
+    assert.equal(worker1Get.status, 200);
+    const worker1Detail = (await worker1Get.json()) as { reports: unknown[] };
+    assert.equal(worker1Detail.reports.length, 0);
+
+    const worker2Get = await fetch(`${base}/api/v1/bookings/${bookingId}`, {
+      headers: authHeader(workerA2.body.token!),
+    });
+    assert.equal(worker2Get.status, 403);
+
+    const worker2List = (await (
+      await fetch(`${base}/api/v1/bookings`, { headers: authHeader(workerA2.body.token!) })
+    ).json()) as { items: Array<{ id: string }> };
+    assert.equal(worker2List.items.some((b) => b.id === bookingId), false);
+
+    const worker2Dispute = await fetch(`${base}/api/v1/bookings/${bookingId}/disputes`, {
+      method: 'POST',
+      headers: authHeader(workerA2.body.token!),
+      body: JSON.stringify({ evidenceNote: 'Unassigned worker should be denied' }),
+    });
+    assert.equal(worker2Dispute.status, 403);
+
+    // 9. PATCH /api/v1/assignments/:id — workerA2 denied (403), workerA1 accepts (200)
+    const worker2Accept = await fetch(`${base}/api/v1/assignments/${assignmentId}`, {
+      method: 'PATCH',
+      headers: authHeader(workerA2.body.token!),
+      body: JSON.stringify({ status: 'ACCEPTED', expectedVersion: assigned.assignments[0].rowVersion }),
+    });
+    assert.equal(worker2Accept.status, 403);
+
     const acceptRes = await fetch(`${base}/api/v1/assignments/${assignmentId}`, {
       method: 'PATCH',
-      headers: authHeader(workerA.body.token!),
-      body: JSON.stringify({ status: 'ACCEPTED' }),
+      headers: authHeader(workerA1.body.token!),
+      body: JSON.stringify({ status: 'ACCEPTED', expectedVersion: assigned.assignments[0].rowVersion }),
     });
     assert.equal(acceptRes.status, 200);
     assert.equal(((await acceptRes.json()) as { assignment: { status: string } }).assignment.status, 'ACCEPTED');
 
-    // 10. POST /api/v1/assignments/:id/gate-token — BUYER mints single-use QR
-    const qrRes = await fetch(`${base}/api/v1/assignments/${assignmentId}/gate-token`, {
+    // 10 & 11. P1-05: purpose-bound QR & strict CHECK_IN -> CHECK_OUT sequence
+    const outQrEarly = (await (
+      await fetch(`${base}/api/v1/assignments/${assignmentId}/gate-token`, {
+        method: 'POST',
+        headers: authHeader(buyerA.body.token!),
+        body: JSON.stringify({ purpose: 'CHECK_OUT', ttlMs: 60_000 }),
+      })
+    ).json()) as { token: string; purpose: string };
+    assert.equal(outQrEarly.purpose, 'CHECK_OUT');
+
+    const earlyCheckout = await fetch(`${base}/api/v1/assignments/${assignmentId}/clock`, {
+      method: 'POST',
+      headers: authHeader(workerA1.body.token!),
+      body: JSON.stringify({ token: outQrEarly.token, action: 'CHECK_OUT' }),
+    });
+    assert.equal(earlyCheckout.status, 409);
+    assert.equal(((await earlyCheckout.json()) as { error: string }).error, 'INVALID_CLOCK_SEQUENCE');
+
+    const inQrRes = await fetch(`${base}/api/v1/assignments/${assignmentId}/gate-token`, {
       method: 'POST',
       headers: authHeader(buyerA.body.token!),
-      body: JSON.stringify({ ttlMs: 60_000 }),
+      body: JSON.stringify({ purpose: 'CHECK_IN', ttlMs: 60_000 }),
     });
-    assert.equal(qrRes.status, 200);
-    const qr = (await qrRes.json()) as { token: string; jti: string };
-    assert.ok(qr.token.startsWith('v3.'));
-    assert.ok(qr.jti);
+    assert.equal(inQrRes.status, 200);
+    const inQr = (await inQrRes.json()) as { token: string; jti: string; purpose: string };
+    assert.ok(inQr.token.startsWith('v3.'));
+    assert.equal(inQr.purpose, 'CHECK_IN');
 
-    // 11. POST /api/v1/assignments/:id/clock — first use 200 (ALLOCATED -> IN_PROGRESS), replay 409 QR_ALREADY_USED
-    const clock1 = await fetch(`${base}/api/v1/assignments/${assignmentId}/clock`, {
+    // Wrong action for purpose -> 409 QR_PURPOSE_MISMATCH
+    const mismatchClock = await fetch(`${base}/api/v1/assignments/${assignmentId}/clock`, {
       method: 'POST',
-      headers: authHeader(workerA.body.token!),
-      body: JSON.stringify({ token: qr.token, action: 'CHECK_IN' }),
+      headers: authHeader(workerA1.body.token!),
+      body: JSON.stringify({ token: inQr.token, action: 'CHECK_OUT' }),
     });
-    assert.equal(clock1.status, 200);
+    assert.equal(mismatchClock.status, 409);
+    assert.equal(((await mismatchClock.json()) as { error: string }).error, 'QR_PURPOSE_MISMATCH');
 
+    // Valid CHECK_IN -> 200 (ALLOCATED -> IN_PROGRESS)
+    const clockIn = await fetch(`${base}/api/v1/assignments/${assignmentId}/clock`, {
+      method: 'POST',
+      headers: authHeader(workerA1.body.token!),
+      body: JSON.stringify({ token: inQr.token, action: 'CHECK_IN' }),
+    });
+    assert.equal(clockIn.status, 200);
+    const clockInBody = (await clockIn.json()) as {
+      assignment: { checkedInAt: string | null; checkedOutAt: string | null };
+      booking: { status: string; rowVersion: number };
+    };
+    assert.ok(clockInBody.assignment.checkedInAt);
+    assert.equal(clockInBody.assignment.checkedOutAt, null);
+    assert.equal(clockInBody.booking.status, 'IN_PROGRESS');
+
+    // Replay same CHECK_IN QR -> 409 QR_ALREADY_USED
     const clockReplay = await fetch(`${base}/api/v1/assignments/${assignmentId}/clock`, {
       method: 'POST',
-      headers: authHeader(workerA.body.token!),
-      body: JSON.stringify({ token: qr.token, action: 'CHECK_OUT' }),
+      headers: authHeader(workerA1.body.token!),
+      body: JSON.stringify({ token: inQr.token, action: 'CHECK_IN' }),
     });
     assert.equal(clockReplay.status, 409);
     assert.equal(((await clockReplay.json()) as { error: string }).error, 'QR_ALREADY_USED');
 
-    // 12. POST /api/v1/bookings/:id/reports — AGENCY submits (IN_PROGRESS -> RECONCILING)
+    // Valid CHECK_OUT with fresh CHECK_OUT QR -> 200
+    const outQr = (await (
+      await fetch(`${base}/api/v1/assignments/${assignmentId}/gate-token`, {
+        method: 'POST',
+        headers: authHeader(buyerA.body.token!),
+        body: JSON.stringify({ purpose: 'CHECK_OUT', ttlMs: 60_000 }),
+      })
+    ).json()) as { token: string };
+    const clockOut = await fetch(`${base}/api/v1/assignments/${assignmentId}/clock`, {
+      method: 'POST',
+      headers: authHeader(workerA1.body.token!),
+      body: JSON.stringify({ token: outQr.token, action: 'CHECK_OUT' }),
+    });
+    assert.equal(clockOut.status, 200);
+    assert.ok(
+      ((await clockOut.json()) as { assignment: { checkedOutAt: string | null } }).assignment.checkedOutAt
+    );
+
+    // P1-03: removing/reassigning a seat with recorded attendance -> 409 ATTENDANCE_RECORDED_LOCKED
+    const lockedSwap = await fetch(`${base}/api/v1/bookings/${bookingId}/assignments`, {
+      method: 'PUT',
+      headers: authHeader(agencyA.body.token!),
+      body: JSON.stringify({
+        expectedVersion: Math.max(bookingVersionAfterAssign, clockInBody.booking.rowVersion),
+        assignments: [{ seatNo: 1, workerId: DEV_WORKER_IDS.workerA2 }],
+      }),
+    });
+    assert.equal(lockedSwap.status, 409);
+    assert.equal(((await lockedSwap.json()) as { error: string }).error, 'ATTENDANCE_RECORDED_LOCKED');
+
+    // 12. P1-06: server-computed verifiedHeadcount ignores spoofed client value
     const reportRes = await fetch(`${base}/api/v1/bookings/${bookingId}/reports`, {
       method: 'POST',
       headers: authHeader(agencyA.body.token!),
       body: JSON.stringify({
-        summary: 'All banquet duties completed cleanly.',
-        headcountVerified: 1,
-        grossAmountPaise: 450000,
+        notes: 'All banquet duties completed cleanly.',
+        headcountVerified: 99,
+        verifiedHeadcount: 99,
       }),
     });
     assert.equal(reportRes.status, 201);
     const reportBody = (await reportRes.json()) as {
-      report: { id: string; status: string };
+      report: { id: string; status: string; verifiedHeadcount: number };
       booking: { status: string };
     };
     assert.equal(reportBody.report.status, 'SUBMITTED');
+    assert.equal(reportBody.report.verifiedHeadcount, 1);
     assert.equal(reportBody.booking.status, 'RECONCILING');
 
-    // 13. PATCH /api/v1/reports/:id — BUYER approves (RECONCILING -> CLOSED)
+    // P1-06: adminA submits rev 2 and attempts self-approval -> 403 SELF_APPROVAL_FORBIDDEN
+    const adminReportRes = await fetch(`${base}/api/v1/bookings/${bookingId}/reports`, {
+      method: 'POST',
+      headers: authHeader(adminA.body.token!),
+      body: JSON.stringify({ notes: 'Admin reconciliation revision.' }),
+    });
+    assert.equal(adminReportRes.status, 201);
+    const adminReportId = ((await adminReportRes.json()) as { report: { id: string } }).report.id;
+
+    const selfApprove = await fetch(`${base}/api/v1/reports/${adminReportId}`, {
+      method: 'PATCH',
+      headers: authHeader(adminA.body.token!),
+      body: JSON.stringify({ status: 'APPROVED', notes: 'Self-approval attempt' }),
+    });
+    assert.equal(selfApprove.status, 403);
+    assert.equal(((await selfApprove.json()) as { error: string }).error, 'SELF_APPROVAL_FORBIDDEN');
+
+    // 13. PATCH /api/v1/reports/:id — BUYER approves rev 1 (RECONCILING -> CLOSED); re-review -> 409
     const approveRes = await fetch(`${base}/api/v1/reports/${reportBody.report.id}`, {
       method: 'PATCH',
       headers: authHeader(buyerA.body.token!),
-      body: JSON.stringify({ status: 'APPROVED', note: 'Matches gate count.' }),
+      body: JSON.stringify({ status: 'APPROVED', notes: 'Matches gate count.' }),
     });
     assert.equal(approveRes.status, 200);
     const approved = (await approveRes.json()) as {
@@ -2092,30 +2307,76 @@ test('[S-19] V14.28: All 15 /api/v1 product routes (auth, RBAC, tenant isolation
     assert.equal(approved.report.status, 'APPROVED');
     assert.equal(approved.booking.status, 'CLOSED');
 
-    // 14. POST /api/v1/bookings/:id/disputes — WORKER opens dispute
+    const reReview = await fetch(`${base}/api/v1/reports/${reportBody.report.id}`, {
+      method: 'PATCH',
+      headers: authHeader(buyerA.body.token!),
+      body: JSON.stringify({ status: 'REVISION_REQUESTED', notes: 'Post-approval mutation attempt' }),
+    });
+    assert.equal(reReview.status, 409);
+    assert.equal(((await reReview.json()) as { error: string }).error, 'REPORT_ALREADY_APPROVED');
+
+    // 14 & 15. P1-07: disputes — workerA1 opens, workerA1 denied PATCH, adminA cannot self-resolve
     const disputeRes = await fetch(`${base}/api/v1/bookings/${bookingId}/disputes`, {
       method: 'POST',
-      headers: authHeader(workerA.body.token!),
+      headers: authHeader(workerA1.body.token!),
       body: JSON.stringify({
-        reason: 'Meal break deduction check',
         evidenceNote: 'Confirmed continuous service with floor captain.',
       }),
     });
     assert.equal(disputeRes.status, 201);
-    const disputeId = ((await disputeRes.json()) as { dispute: { id: string } }).dispute.id;
+    const workerDispute = (await disputeRes.json()) as { dispute: { id: string; rowVersion: number } };
 
-    // 15. PATCH /api/v1/disputes/:id — WORKER gets 403, ADMIN resolves 200
-    const workerResolve = await fetch(`${base}/api/v1/disputes/${disputeId}`, {
+    const adminOwnDispute = (await (
+      await fetch(`${base}/api/v1/bookings/${bookingId}/disputes`, {
+        method: 'POST',
+        headers: authHeader(adminA.body.token!),
+        body: JSON.stringify({ evidenceNote: 'Admin-opened billing check.' }),
+      })
+    ).json()) as { dispute: { id: string; rowVersion: number } };
+
+    const selfResolve = await fetch(`${base}/api/v1/disputes/${adminOwnDispute.dispute.id}`, {
       method: 'PATCH',
-      headers: authHeader(workerA.body.token!),
-      body: JSON.stringify({ status: 'RESOLVED', resolutionNote: 'Self-approve attempt' }),
+      headers: authHeader(adminA.body.token!),
+      body: JSON.stringify({
+        status: 'RESOLVED',
+        resolutionNote: 'Self-resolve attempt',
+        expectedVersion: adminOwnDispute.dispute.rowVersion,
+      }),
+    });
+    assert.equal(selfResolve.status, 403);
+    assert.equal(((await selfResolve.json()) as { error: string }).error, 'SELF_RESOLUTION_FORBIDDEN');
+
+    const workerResolve = await fetch(`${base}/api/v1/disputes/${workerDispute.dispute.id}`, {
+      method: 'PATCH',
+      headers: authHeader(workerA1.body.token!),
+      body: JSON.stringify({
+        status: 'RESOLVED',
+        resolutionNote: 'Worker self-resolve attempt',
+        expectedVersion: workerDispute.dispute.rowVersion,
+      }),
     });
     assert.equal(workerResolve.status, 403);
 
-    const adminResolve = await fetch(`${base}/api/v1/disputes/${disputeId}`, {
+    const staleDispute = await fetch(`${base}/api/v1/disputes/${workerDispute.dispute.id}`, {
       method: 'PATCH',
       headers: authHeader(adminA.body.token!),
-      body: JSON.stringify({ status: 'RESOLVED', resolutionNote: 'Approved ₹150 break adjustment.' }),
+      body: JSON.stringify({
+        status: 'RESOLVED',
+        resolutionNote: 'Stale version attempt',
+        expectedVersion: 99,
+      }),
+    });
+    assert.equal(staleDispute.status, 409);
+    assert.equal(((await staleDispute.json()) as { error: string }).error, 'STALE_VERSION');
+
+    const adminResolve = await fetch(`${base}/api/v1/disputes/${workerDispute.dispute.id}`, {
+      method: 'PATCH',
+      headers: authHeader(adminA.body.token!),
+      body: JSON.stringify({
+        status: 'RESOLVED',
+        resolutionNote: 'Approved INR 150 break adjustment.',
+        expectedVersion: workerDispute.dispute.rowVersion,
+      }),
     });
     assert.equal(adminResolve.status, 200);
     assert.equal(((await adminResolve.json()) as { dispute: { status: string } }).dispute.status, 'RESOLVED');
@@ -2133,10 +2394,10 @@ test('[S-19] V14.28: All 15 /api/v1 product routes (auth, RBAC, tenant isolation
     assert.equal(afterLogout.status, 401);
     assert.equal(((await afterLogout.json()) as { error: string }).error, 'TOKEN_REVOKED');
 
-    // Login rate-limit verification (>10 attempts/60s for same IP+email -> 429 w/ Retry-After)
+    // P1-12: login rate-limit verification (>10 attempts/60s -> 429 w/ Retry-After)
     let saw429 = false;
     for (let i = 0; i < 12; i += 1) {
-      const rl = await login('ratelimit-check@example.demo', 'BUYER', 'nope');
+      const rl = await login('ratelimit-check@example.demo', 'nope-pass-123');
       if (rl.status === 429) {
         assert.ok(rl.headers.get('retry-after'));
         saw429 = true;
@@ -2148,6 +2409,3 @@ test('[S-19] V14.28: All 15 /api/v1 product routes (auth, RBAC, tenant isolation
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
-
-
-

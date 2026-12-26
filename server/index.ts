@@ -62,8 +62,9 @@ import { SUBMISSION_UNKNOWN_MARKER } from './payoutWorker';
 import {
   createProductApiContext,
   handleProductApiRequest,
-  type ProductStore,
+  type ProductRepository,
 } from './productApi';
+import { createPgProductRepository } from './productPgRepository';
 
 function isAuthorizedBearer(authHeader: string | undefined, expectedToken: string): boolean {
   if (!authHeader || !expectedToken) return false;
@@ -109,10 +110,12 @@ export interface ServerConfig {
   razorpayWebhookTenantId?: string;
   /** V14.26.1: Optional server-side mapping of Razorpay account_id -> tenant UUID */
   razorpayWebhookTenantMap?: Record<string, string>;
-  /** V14.28: Optional invite-only passcode enforced by POST /api/v1/auth/login */
-  pilotLoginCode?: string;
-  /** V14.28: Optional pluggable ProductStore for /api/v1/* (defaults to in-memory) */
-  productStore?: ProductStore;
+  /** V14.29: Dedicated HMAC secret for /api/v1 product-v1 tokens (distinct from SESSION_SECRET) */
+  productSessionSecret?: string;
+  /** V14.29: Optional pluggable ProductRepository (defaults to PG16 when pgPool/DATABASE_URL is configured) */
+  productRepository?: ProductRepository;
+  /** V14.29: Optional dev/test password overrides for non-production in-memory seed */
+  productDevPasswordMap?: Record<string, string>;
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown, extraHeaders?: Record<string, string>): void {
@@ -218,12 +221,15 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
   const activePgPool: QueryablePool | null =
     config?.pgPool ?? (databaseUrl.trim().length > 0 ? createPgPool({ connectionString: databaseUrl }) : null);
   const dbMode: 'postgres' | 'memory' = activePgPool ? 'postgres' : 'memory';
+  const productRepository: ProductRepository | undefined =
+    config?.productRepository ?? (activePgPool ? createPgProductRepository(activePgPool) : undefined);
   const productApiCtx = createProductApiContext({
-    sessionSecret: config?.sessionSecret,
+    productSessionSecret: config?.productSessionSecret,
+    engineSessionSecret: sessionSecret,
     qrSigningSecret: config?.qrSigningSecret,
-    pilotLoginCode: config?.pilotLoginCode,
     nodeEnv,
-    store: config?.productStore,
+    repository: productRepository,
+    devPasswordMap: config?.productDevPasswordMap,
   });
   // Bounded in-memory replay guard keyed globally by jti and scoped by tenant (adapter ready for PG16 qr_token_redemptions)
   const redeemedGlobalJtis = new Map<string, number>();
