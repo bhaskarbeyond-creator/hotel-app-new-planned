@@ -345,14 +345,19 @@ export function createPgProductRepository(
     async createBooking(input) {
       return runTx(input.tenantId, async (client) => {
         const op = 'POST /api/v1/bookings';
+        // idempotency_keys is append-only (SELECT, INSERT only for app_runtime);
+        // serialize concurrent callers with a transaction-scoped advisory lock instead of FOR UPDATE.
+        await client.query(
+          `SELECT pg_advisory_xact_lock(hashtextextended($1 || '|' || $2 || '|' || $3 || '|' || $4, 0))`,
+          [input.tenantId, input.actorId, op, input.idempotencyKey]
+        );
         const existing = await client.query<{
           request_fingerprint: string;
           response_body: Record<string, unknown>;
         }>(
           `SELECT request_fingerprint, response_body
            FROM atithi_product_v1.idempotency_keys
-           WHERE tenant_id = $1 AND actor_id = $2 AND operation = $3 AND idempotency_key = $4
-           FOR UPDATE`,
+           WHERE tenant_id = $1 AND actor_id = $2 AND operation = $3 AND idempotency_key = $4`,
           [input.tenantId, input.actorId, op, input.idempotencyKey]
         );
         if (existing.rows[0]) {
@@ -389,7 +394,8 @@ export function createPgProductRepository(
         await client.query(
           `INSERT INTO atithi_product_v1.idempotency_keys
              (tenant_id, actor_id, operation, idempotency_key, request_fingerprint, response_status, response_body)
-           VALUES ($1, $2, $3, $4, $5, 201, $6::jsonb)`,
+           VALUES ($1, $2, $3, $4, $5, 201, $6::jsonb)
+           ON CONFLICT (tenant_id, actor_id, operation, idempotency_key) DO NOTHING`,
           [input.tenantId, input.actorId, op, input.idempotencyKey, input.requestFingerprint, JSON.stringify(body)]
         );
         await appendAudit(client, input.tenantId, input.actorId, 'BOOKING_CREATED', 'booking', created.id);

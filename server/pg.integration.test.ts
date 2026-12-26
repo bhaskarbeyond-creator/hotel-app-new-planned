@@ -2125,7 +2125,7 @@ test(
 );
 
 test(
-  '[PG-11] V14.29: atithi_product_v1 RLS, durable sessions revocation, audience isolation, QR sequence, self-approval/resolution guards',
+  '[PG-12] V14.29: atithi_product_v1 RLS, durable sessions revocation, audience isolation, QR sequence, self-approval/resolution guards',
   { skip: skipReason },
   async () => {
     const pool = createPgPool({ connectionString: DATABASE_URL });
