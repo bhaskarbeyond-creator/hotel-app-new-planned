@@ -41,10 +41,18 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, Er
     };
   }
 
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    console.error('[AtithiOps ErrorBoundary]', {
+      name: error?.name ?? 'Error',
+      message: error?.message ?? 'Unexpected rendering error',
+      componentStack: info?.componentStack?.slice(0, 500) ?? '',
+    });
+  }
+
   render() {
     if (this.state.hasError) {
       return (
-        <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-6 text-[#7F1D1D] space-y-3">
+        <div role="alert" className="m-4 bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-6 text-[#7F1D1D] space-y-3">
           <h2 className="text-base font-semibold">Something went wrong while rendering this view</h2>
           <p className="text-xs font-mono break-words">{this.state.message}</p>
           <button
@@ -88,7 +96,8 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">
+    <AppErrorBoundary>
+      <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">
       {/* Clean 3-zone Top Bar Contract */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#E2E8F0]">
         <div className="max-w-[1320px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
@@ -202,6 +211,7 @@ export default function App() {
           <span>External runtime &amp; pilot gates pending · No production GO claimed</span>
         </div>
       </footer>
-    </div>
+      </div>
+    </AppErrorBoundary>
   );
 }

@@ -21,6 +21,7 @@ import {
   computeServerKycHash,
   computeWorkerDocHash,
   evaluateZeroToleranceFraudGate,
+  normalizeKycDocType,
   type WorkerAssignmentCheck,
 } from '../src/domain/fraudGuard';
 import {
@@ -33,6 +34,7 @@ import { signFloorOverrideApproval, type SaasTierCode } from '../src/domain/prom
 import { sha256HexSync } from '../src/domain/ledger';
 
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MB hard cap
+const MAX_OVERRIDE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days max override approval TTL
 // RFC-4122 / RFC-9562 UUID versions 1-7 (rejects 36 hyphens and invalid variant/version nibbles)
 const STRICT_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-7][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/i;
@@ -352,6 +354,19 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 400, { error: 'TENANT_ID_MISMATCH' });
           return;
         }
+        const issuedAtMs = Date.now();
+        if (
+          typeof body.expiresAtMs !== 'number' ||
+          !Number.isSafeInteger(body.expiresAtMs) ||
+          body.expiresAtMs <= issuedAtMs ||
+          body.expiresAtMs - issuedAtMs > MAX_OVERRIDE_TTL_MS
+        ) {
+          sendJson(res, 400, {
+            error: 'INVALID_OVERRIDE_EXPIRY',
+            reason: 'expiresAtMs must be a future safe integer within 7 days of issuance.',
+          });
+          return;
+        }
         try {
           const approval = signFloorOverrideApproval(
             {
@@ -360,12 +375,22 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
               tier: body.tier as SaasTierCode,
               minAllowedArrPaise: body.minAllowedArrPaise as number,
               approverId: body.approverId as string,
-              expiresAtMs: body.expiresAtMs as number,
+              expiresAtMs: body.expiresAtMs,
               reason: body.reason as string,
             },
             overrideSigningSecret
           );
-          sendJson(res, 200, { approval });
+          const auditEvent = {
+            eventType: 'FLOOR_OVERRIDE_SIGNED' as const,
+            tenantId: approval.tenantId,
+            quoteId: approval.quoteId,
+            approverId: approval.approverId,
+            minAllowedArrPaise: approval.minAllowedArrPaise,
+            issuedAtMs,
+            expiresAtMs: approval.expiresAtMs,
+          };
+          console.info(JSON.stringify(auditEvent));
+          sendJson(res, 200, { approval, auditEvent });
         } catch (err) {
           sendJson(res, 400, {
             error: 'INVALID_OVERRIDE_REQUEST',
@@ -519,8 +544,43 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
               return;
             }
           }
-          // V14.15: Derive authoritative workerDocHash ONLY for strong unique docs (PAN / VOTER_ID); never trust client workerDocHash
-          const workerDocType = row.kycIdentity.docType;
+          // V14.15 / V14.15.1: Normalize & validate docType strictly; never trust client-supplied workerDocType or workerDocHash
+          const workerDocType = normalizeKycDocType(row.kycIdentity.docType);
+          if (!workerDocType) {
+            sendJson(res, 422, {
+              decision: 'BLOCK_SETTLEMENT',
+              passed: false,
+              noBlock: false,
+              requiresManualReview: true,
+              findings: [
+                {
+                  code: 'F01_INVALID_KYC_IDENTITY',
+                  severity: 'BLOCK',
+                  message: `Unsupported kycIdentity.docType for worker ${String(row.workerId ?? 'unknown')}.`,
+                },
+              ],
+            });
+            return;
+          }
+          if (row.workerDocType !== undefined) {
+            const clientDocType = normalizeKycDocType(row.workerDocType);
+            if (!clientDocType || clientDocType !== workerDocType) {
+              sendJson(res, 422, {
+                decision: 'BLOCK_SETTLEMENT',
+                passed: false,
+                noBlock: false,
+                requiresManualReview: true,
+                findings: [
+                  {
+                    code: 'F01_INVALID_KYC_IDENTITY',
+                    severity: 'BLOCK',
+                    message: `Client-supplied workerDocType does not match authoritative kycIdentity.docType (worker ${String(row.workerId ?? 'unknown')}).`,
+                  },
+                ],
+              });
+              return;
+            }
+          }
           const workerDocHash =
             workerDocType === 'PAN' || workerDocType === 'VOTER_ID'
               ? computeWorkerDocHash(workerDocType, row.kycIdentity.idNormalized, serverKycPepper)

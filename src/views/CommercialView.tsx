@@ -132,7 +132,7 @@ export function CommercialView() {
   const [ecoHostEvents, setEcoHostEvents] = useState(5);
   const [ecoAgencyPro, setEcoAgencyPro] = useState(3);
   const [ecoTrialHotels, setEcoTrialHotels] = useState(2);
-  const [ecoSponsorFunded, setEcoSponsorFunded] = useState(false);
+  const [ecoSponsorBudgetRupees, setEcoSponsorBudgetRupees] = useState(0);
 
   const dayOneQuote = useMemo(
     () =>
@@ -142,9 +142,9 @@ export function CommercialView() {
         eventHostMicroPackEvents: ecoHostEvents,
         agencyProCount: ecoAgencyPro,
         unfundedTrialHotelsCount: ecoTrialHotels,
-        sponsorBudgetFunded: ecoSponsorFunded,
+        sponsorBudgetPaise: ecoSponsorBudgetRupees * 100,
       }),
-    [ecoGroupHq, ecoEmergency, ecoHostEvents, ecoAgencyPro, ecoTrialHotels, ecoSponsorFunded]
+    [ecoGroupHq, ecoEmergency, ecoHostEvents, ecoAgencyPro, ecoTrialHotels, ecoSponsorBudgetRupees]
   );
 
   const v13Res = useMemo(
@@ -1014,19 +1014,21 @@ export function CommercialView() {
                     className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
                   />
                 </label>
-                <div className="space-y-1 flex flex-col justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setEcoSponsorFunded((v) => !v)}
-                    className={`min-h-11 px-2.5 rounded border text-xs font-medium ${
-                      ecoSponsorFunded
-                        ? 'bg-[#15803D] text-white border-[#15803D]'
-                        : 'bg-white text-[#475569] border-[#CBD5E1]'
-                    }`}
-                  >
-                    {ecoSponsorFunded ? 'Sponsor Funded' : 'Unfunded Trial'}
-                  </button>
-                </div>
+                <label className="space-y-1">
+                  <span className="block text-[#475569] font-medium">Sponsor cap (₹)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={10_000_000}
+                    step={100}
+                    value={ecoSponsorBudgetRupees}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isSafeInteger(v) && v >= 0 && v <= 10_000_000) setEcoSponsorBudgetRupees(v);
+                    }}
+                    className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                  />
+                </label>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">

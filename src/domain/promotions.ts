@@ -649,7 +649,8 @@ export interface DayOneEcosystemQuoteInput {
   eventHostMicroPackEvents: number;
   agencyProCount: number;
   unfundedTrialHotelsCount: number;
-  sponsorBudgetFunded: boolean;
+  /** V14.15.1: Explicit approved sponsor budget cap (paise). Replaces bare boolean suppression. */
+  sponsorBudgetPaise?: number;
 }
 
 export interface DayOneEcosystemQuoteResult {
@@ -660,7 +661,10 @@ export interface DayOneEcosystemQuoteResult {
   gst18Paise: Paise;
   totalRevenueInclGstPaise: Paise;
   estimatedTrialSubsidyCostPaise: Paise;
+  sponsorBudgetPaise: Paise;
+  unfundedTrialLiabilityPaise: Paise;
   sponsorBudgetFunded: boolean;
+  trialSubsidyBlocked: boolean;
   trialSubsidyWarning: string | null;
   agencyMandatoryFeePaise: 0;
   workerSoftwareFeePaise: 0;
@@ -677,8 +681,9 @@ export function quoteDayOneEcosystem(input: DayOneEcosystemQuoteInput): DayOneEc
   const hostEvents = assertValidEventCount(input?.eventHostMicroPackEvents, 'eventHostMicroPackEvents');
   const agencyPro = assertValidEventCount(input?.agencyProCount, 'agencyProCount');
   const trials = assertValidEventCount(input?.unfundedTrialHotelsCount, 'unfundedTrialHotelsCount');
-  if (typeof input?.sponsorBudgetFunded !== 'boolean') {
-    throw new RangeError('sponsorBudgetFunded must be a boolean');
+  const sponsorBudgetPaise = input?.sponsorBudgetPaise ?? 0;
+  if (typeof sponsorBudgetPaise !== 'number' || !Number.isSafeInteger(sponsorBudgetPaise) || sponsorBudgetPaise < 0) {
+    throw new RangeError('sponsorBudgetPaise must be a non-negative safe integer');
   }
 
   const hotelAddonsExGstPaise = assertSafeIntegerArithmetic(
@@ -708,10 +713,12 @@ export function quoteDayOneEcosystem(input: DayOneEcosystemQuoteInput): DayOneEc
     trials * DAY_ONE_ADDONS.freeOnRampTrialCostEstimatePaise,
     'estimatedTrialSubsidyCostPaise'
   );
-  const trialSubsidyWarning =
-    trials > 0 && !input.sponsorBudgetFunded
-      ? `Unfunded FREE_ONRAMP exposure: ${trials} trial hotel(s) = ₹${(estimatedTrialSubsidyCostPaise / 100).toLocaleString('en-IN')} live cost estimate — sponsor budget required.`
-      : null;
+  const unfundedTrialLiabilityPaise = Math.max(0, estimatedTrialSubsidyCostPaise - sponsorBudgetPaise);
+  const sponsorBudgetFunded = unfundedTrialLiabilityPaise === 0;
+  const trialSubsidyBlocked = unfundedTrialLiabilityPaise > 0;
+  const trialSubsidyWarning = trialSubsidyBlocked
+    ? `Unfunded FREE_ONRAMP exposure: ${trials} trial hotel(s) = ₹${(estimatedTrialSubsidyCostPaise / 100).toLocaleString('en-IN')} exceeds sponsor budget ₹${(sponsorBudgetPaise / 100).toLocaleString('en-IN')} (shortfall ₹${(unfundedTrialLiabilityPaise / 100).toLocaleString('en-IN')}) — sponsor budget required.`
+    : null;
 
   return {
     hotelAddonsExGstPaise,
@@ -721,7 +728,10 @@ export function quoteDayOneEcosystem(input: DayOneEcosystemQuoteInput): DayOneEc
     gst18Paise,
     totalRevenueInclGstPaise,
     estimatedTrialSubsidyCostPaise,
-    sponsorBudgetFunded: input.sponsorBudgetFunded,
+    sponsorBudgetPaise,
+    unfundedTrialLiabilityPaise,
+    sponsorBudgetFunded,
+    trialSubsidyBlocked,
     trialSubsidyWarning,
     agencyMandatoryFeePaise: 0,
     workerSoftwareFeePaise: 0,

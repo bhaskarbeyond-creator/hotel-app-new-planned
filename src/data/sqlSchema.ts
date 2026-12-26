@@ -37,7 +37,7 @@ CREATE SCHEMA IF NOT EXISTS atithi_v14;
 SET LOCAL search_path = atithi_v14, public, pg_catalog;
 
 -- Fail-closed tenant context helper: raises 42501 instead of silently returning 0 rows
-CREATE FUNCTION require_tenant_id() RETURNS uuid
+CREATE OR REPLACE FUNCTION require_tenant_id() RETURNS uuid
 LANGUAGE plpgsql STABLE
 SET search_path = atithi_v14, pg_temp AS $$
 DECLARE v_raw TEXT;
@@ -159,7 +159,7 @@ CREATE UNIQUE INDEX idx_active_seat_per_booking
   WHERE status = 'ACTIVE';
 
 -- [D-01 FIX] True seat capacity enforcement with pinned search_path, schema-qualified refs & row-level lock
-CREATE FUNCTION enforce_assignment_seat_capacity() RETURNS trigger
+CREATE OR REPLACE FUNCTION enforce_assignment_seat_capacity() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = atithi_v14, pg_temp AS $$
 DECLARE
@@ -205,6 +205,7 @@ BEGIN
   RETURN NEW;
 END; $$;
 
+DROP TRIGGER IF EXISTS trg_assignment_seat_capacity ON assignments;
 CREATE TRIGGER trg_assignment_seat_capacity
   BEFORE INSERT OR UPDATE ON assignments
   FOR EACH ROW EXECUTE FUNCTION enforce_assignment_seat_capacity();
@@ -230,7 +231,7 @@ CREATE TABLE attendance_events (
     REFERENCES attendance_events(tenant_id, assignment_id, step, at_time)
 );
 
-CREATE FUNCTION enforce_attendance_integrity() RETURNS trigger
+CREATE OR REPLACE FUNCTION enforce_attendance_integrity() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = atithi_v14, pg_temp AS $$
 DECLARE
@@ -277,6 +278,7 @@ BEGIN
   RETURN NEW;
 END; $$;
 
+DROP TRIGGER IF EXISTS trg_attendance_integrity ON attendance_events;
 CREATE TRIGGER trg_attendance_integrity
   BEFORE INSERT ON attendance_events
   FOR EACH ROW EXECUTE FUNCTION enforce_attendance_integrity();
@@ -311,7 +313,7 @@ CREATE UNIQUE INDEX idx_one_accepted_report_per_booking
   WHERE status = 'ACCEPTED';
 
 -- [V14.2 FIX] Strict INSERT, UPDATE, DELETE lifecycle & delegation guards + pinned search_path
-CREATE FUNCTION guard_banquet_report_integrity() RETURNS trigger
+CREATE OR REPLACE FUNCTION guard_banquet_report_integrity() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = atithi_v14, pg_temp AS $$
 DECLARE
@@ -392,6 +394,7 @@ BEGIN
   RETURN NEW;
 END; $$;
 
+DROP TRIGGER IF EXISTS trg_banquet_report_integrity ON banquet_reports;
 CREATE TRIGGER trg_banquet_report_integrity
   BEFORE INSERT OR UPDATE OR DELETE ON banquet_reports
   FOR EACH ROW EXECUTE FUNCTION guard_banquet_report_integrity();
@@ -439,7 +442,7 @@ CREATE TABLE journal_lines (
   FOREIGN KEY (tenant_id, entry_id) REFERENCES journal_entries(tenant_id, id)
 );
 
-CREATE FUNCTION guard_earn_requires_acceptance() RETURNS trigger
+CREATE OR REPLACE FUNCTION guard_earn_requires_acceptance() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = atithi_v14, pg_temp AS $$
 BEGIN
@@ -469,12 +472,13 @@ BEGIN
   RETURN NEW;
 END; $$;
 
+DROP TRIGGER IF EXISTS trg_guard_earn ON journal_entries;
 CREATE TRIGGER trg_guard_earn
   BEFORE INSERT ON journal_entries
   FOR EACH ROW EXECUTE FUNCTION guard_earn_requires_acceptance();
 
 -- [V14.1/V14.2 P0 FIX] Explicit IF TG_TABLE_NAME branch (prevents 42703) + pinned search_path (prevents 42P01)
-CREATE FUNCTION verify_entry_complete_and_balanced() RETURNS trigger
+CREATE OR REPLACE FUNCTION verify_entry_complete_and_balanced() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = atithi_v14, pg_temp AS $$
 DECLARE v_entry UUID; v_count INTEGER; v_delta BIGINT;
@@ -509,13 +513,13 @@ CREATE CONSTRAINT TRIGGER trg_entry_balanced
   FOR EACH ROW EXECUTE FUNCTION verify_entry_complete_and_balanced();
 
 -- [D-06 FIX] Pin search_path on deny_mutation()
-CREATE FUNCTION deny_mutation() RETURNS trigger
+CREATE OR REPLACE FUNCTION deny_mutation() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = atithi_v14, pg_temp AS $$
 BEGIN RAISE EXCEPTION 'Append-only ledger/audit table — append a RECOVERY_REVERSAL instead'; END; $$;
 
 -- [D-19 P0 FIX] Seal committed journal entries: reject any journal_lines INSERT outside the entry's creating transaction
-CREATE FUNCTION guard_journal_line_same_tx() RETURNS trigger
+CREATE OR REPLACE FUNCTION guard_journal_line_same_tx() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = atithi_v14, pg_temp AS $$
 DECLARE v_created_xid xid8;
@@ -532,6 +536,7 @@ BEGIN
   RETURN NEW;
 END; $$;
 
+DROP TRIGGER IF EXISTS trg_journal_line_same_tx ON atithi_v14.journal_lines;
 CREATE TRIGGER trg_journal_line_same_tx
   BEFORE INSERT ON atithi_v14.journal_lines
   FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_journal_line_same_tx();
@@ -550,7 +555,7 @@ CREATE TABLE atithi_v14.webhook_events (
   FOREIGN KEY (tenant_id) REFERENCES atithi_v14.tenants(id)
 );
 
-CREATE FUNCTION atithi_v14.guard_webhook_event_transition() RETURNS trigger
+CREATE OR REPLACE FUNCTION atithi_v14.guard_webhook_event_transition() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = atithi_v14, pg_temp AS $$
 BEGIN
@@ -566,6 +571,7 @@ BEGIN
   RETURN NEW;
 END; $$;
 
+DROP TRIGGER IF EXISTS trg_webhook_event_transition ON atithi_v14.webhook_events;
 CREATE TRIGGER trg_webhook_event_transition
   BEFORE UPDATE ON atithi_v14.webhook_events
   FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_webhook_event_transition();
@@ -574,8 +580,8 @@ CREATE TRIGGER trg_webhook_event_transition
 CREATE TABLE atithi_v14.payout_outbox (
   tenant_id           UUID NOT NULL,
   id                  UUID NOT NULL,
-  idempotency_key     TEXT NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 128),
-  amount_paise        BIGINT NOT NULL CHECK (amount_paise > 0),
+  idempotency_key     TEXT NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 128 AND btrim(idempotency_key, E' \\t\\n\\r\\f\\v') <> ''),
+  amount_paise        BIGINT NOT NULL CHECK (amount_paise > 0 AND amount_paise <= 9007199254740991),
   channel             TEXT NOT NULL CHECK (channel IN ('UPI','IMPS','NEFT','BANK_TRANSFER')),
   status              TEXT NOT NULL CHECK (status IN ('PENDING','DISPATCHING','RETRY_WAIT','SUCCEEDED','DEAD_LETTER')),
   attempts            SMALLINT NOT NULL DEFAULT 0 CHECK (attempts >= 0),
@@ -592,7 +598,7 @@ CREATE TABLE atithi_v14.payout_outbox (
     status <> 'SUCCEEDED'
     OR (
       provider_utr IS NOT NULL
-      AND btrim(provider_utr) <> ''
+      AND length(regexp_replace(provider_utr, '[[:space:]' || U&'\\00A0\\200B\\200C\\200D\\FEFF' || ']+', '', 'g')) >= 6
       AND last_dispatched_at IS NOT NULL
       AND settled_at IS NOT NULL
     )
@@ -609,16 +615,64 @@ CREATE TABLE atithi_v14.payout_outbox (
   FOREIGN KEY (tenant_id) REFERENCES atithi_v14.tenants(id)
 );
 
+-- [V14.15.1] Case-insensitive trimmed unique UTR index (strips ASCII/tab/newline/NBSP/zero-width edge whitespace)
 CREATE UNIQUE INDEX IF NOT EXISTS uq_payout_outbox_norm_utr
-  ON atithi_v14.payout_outbox (upper(btrim(provider_utr)))
+  ON atithi_v14.payout_outbox (
+    upper(
+      regexp_replace(
+        provider_utr,
+        '^[[:space:]' || U&'\\00A0\\200B\\200C\\200D\\FEFF' || ']+|[[:space:]' || U&'\\00A0\\200B\\200C\\200D\\FEFF' || ']+$',
+        '',
+        'g'
+      )
+    )
+  )
   WHERE provider_utr IS NOT NULL;
 
--- [V14.15] Persistent single-use QR token redemption registry (global jti uniqueness + tenant RLS)
+-- [V14.15.1] Prevent timestamp backdating and lock SUCCEEDED payout_outbox rows immutable (except audit notes in last_error)
+CREATE OR REPLACE FUNCTION atithi_v14.guard_payout_outbox_update() RETURNS trigger
+LANGUAGE plpgsql SET search_path = atithi_v14, pg_temp AS $$
+BEGIN
+  IF NEW.created_at <> OLD.created_at THEN
+    RAISE EXCEPTION 'payout_outbox.created_at is immutable';
+  END IF;
+  IF OLD.last_dispatched_at IS NOT NULL AND (NEW.last_dispatched_at IS NULL OR NEW.last_dispatched_at < OLD.last_dispatched_at) THEN
+    RAISE EXCEPTION 'payout_outbox.last_dispatched_at cannot be cleared or backdated';
+  END IF;
+  IF OLD.settled_at IS NOT NULL AND (NEW.settled_at IS NULL OR NEW.settled_at < OLD.settled_at) THEN
+    RAISE EXCEPTION 'payout_outbox.settled_at cannot be cleared or backdated';
+  END IF;
+  IF OLD.status = 'SUCCEEDED' THEN
+    IF NEW.tenant_id <> OLD.tenant_id
+      OR NEW.id <> OLD.id
+      OR NEW.idempotency_key <> OLD.idempotency_key
+      OR NEW.amount_paise <> OLD.amount_paise
+      OR NEW.channel <> OLD.channel
+      OR NEW.status <> OLD.status
+      OR NEW.attempts <> OLD.attempts
+      OR NEW.max_attempts <> OLD.max_attempts
+      OR NEW.provider_utr IS DISTINCT FROM OLD.provider_utr
+      OR NEW.next_attempt_at <> OLD.next_attempt_at
+      OR NEW.last_dispatched_at IS DISTINCT FROM OLD.last_dispatched_at
+      OR NEW.settled_at IS DISTINCT FROM OLD.settled_at
+    THEN
+      RAISE EXCEPTION 'SUCCEEDED payout_outbox rows are immutable except audit notes (last_error)';
+    END IF;
+  END IF;
+  RETURN NEW;
+END; $$;
+
+DROP TRIGGER IF EXISTS trg_payout_outbox_immutable ON atithi_v14.payout_outbox;
+CREATE TRIGGER trg_payout_outbox_immutable
+  BEFORE UPDATE ON atithi_v14.payout_outbox
+  FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_payout_outbox_update();
+
+-- [V14.15 / V14.15.1] Persistent single-use QR token redemption registry (global jti uniqueness + strict whitespace CHECK + tenant RLS)
 CREATE TABLE atithi_v14.qr_token_redemptions (
   tenant_id      UUID NOT NULL,
-  jti            TEXT NOT NULL CHECK (length(btrim(jti)) BETWEEN 1 AND 128),
-  venue_id       TEXT NOT NULL CHECK (length(btrim(venue_id)) BETWEEN 1 AND 128),
-  assignment_id  TEXT NOT NULL CHECK (length(btrim(assignment_id)) BETWEEN 1 AND 128),
+  jti            TEXT NOT NULL CHECK (length(jti) BETWEEN 1 AND 128 AND btrim(jti, E' \\t\\n\\r\\f\\v') <> ''),
+  venue_id       TEXT NOT NULL CHECK (length(venue_id) BETWEEN 1 AND 128 AND btrim(venue_id, E' \\t\\n\\r\\f\\v') <> ''),
+  assignment_id  TEXT NOT NULL CHECK (length(assignment_id) BETWEEN 1 AND 128 AND btrim(assignment_id, E' \\t\\n\\r\\f\\v') <> ''),
   expires_at     TIMESTAMPTZ NOT NULL,
   redeemed_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, jti),
@@ -632,6 +686,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_qr_redemptions_jti
 -- [D-03 / V14.15] Pooled Multi-Tenant RLS across ALL 15 tables (including tenants, webhook_events, payout_outbox & qr_token_redemptions)
 ALTER TABLE atithi_v14.tenants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE atithi_v14.tenants FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_self_isolation ON atithi_v14.tenants;
 CREATE POLICY tenant_self_isolation ON atithi_v14.tenants
   USING (id = atithi_v14.require_tenant_id())
   WITH CHECK (id = atithi_v14.require_tenant_id());
@@ -647,12 +702,14 @@ BEGIN
   ] LOOP
     EXECUTE format('ALTER TABLE atithi_v14.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE atithi_v14.%I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON atithi_v14.%I', t);
     EXECUTE format(
       'CREATE POLICY tenant_isolation ON atithi_v14.%I USING (tenant_id = atithi_v14.require_tenant_id()) WITH CHECK (tenant_id = atithi_v14.require_tenant_id())',
       t
     );
   END LOOP;
   FOREACH t IN ARRAY ARRAY['commands','attendance_events','journal_entries','journal_lines'] LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS immutable_%s ON atithi_v14.%I', t, t);
     EXECUTE format('CREATE TRIGGER immutable_%s BEFORE UPDATE OR DELETE OR TRUNCATE ON atithi_v14.%I FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_mutation()', t, t);
   END LOOP;
 END $$;
@@ -696,6 +753,7 @@ export const POSTGRES_MIGRATION_SQL = POSTGRES_V14_MIGRATION_SQL;
 
 export const POSTGRES_ROLLBACK_SQL = `-- Safe Explicit Rollback (No CASCADE — protects unrelated schemas)
 BEGIN;
+DROP TRIGGER IF EXISTS trg_payout_outbox_immutable ON atithi_v14.payout_outbox;
 DROP TRIGGER IF EXISTS trg_webhook_event_transition ON atithi_v14.webhook_events;
 DROP TRIGGER IF EXISTS trg_journal_line_same_tx ON atithi_v14.journal_lines;
 DROP TRIGGER IF EXISTS trg_entry_balanced ON atithi_v14.journal_lines;
@@ -719,6 +777,7 @@ DROP TABLE IF EXISTS atithi_v14.property_delegations;
 DROP TABLE IF EXISTS atithi_v14.actors;
 DROP TABLE IF EXISTS atithi_v14.properties;
 DROP TABLE IF EXISTS atithi_v14.tenants;
+DROP FUNCTION IF EXISTS atithi_v14.guard_payout_outbox_update();
 DROP FUNCTION IF EXISTS atithi_v14.guard_webhook_event_transition();
 DROP FUNCTION IF EXISTS atithi_v14.guard_journal_line_same_tx();
 DROP FUNCTION IF EXISTS atithi_v14.enforce_assignment_seat_capacity();

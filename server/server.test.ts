@@ -550,6 +550,7 @@ test('[S-08] V14.15: Duplicate PAN w/ changed bank blocked, POST /api/overrides/
       });
       assert.equal(badUuid.status, 400);
 
+      const futureExpMs = Date.now() + 86_400_000;
       const minArr = Math.floor(SAAS_TIER_PLANS.STARTER_15.annualPriceExGstPaise * 0.75);
       const signRes = await fetch(`${base}/api/overrides/sign`, {
         method: 'POST',
@@ -559,12 +560,18 @@ test('[S-08] V14.15: Duplicate PAN w/ changed bank blocked, POST /api/overrides/
           tier: 'STARTER_15',
           minAllowedArrPaise: minArr,
           approverId: AUTHORIZED_FLOOR_APPROVERS[0],
-          expiresAtMs: now + 86_400_000,
+          expiresAtMs: futureExpMs,
           reason: 'Pilot multi-property commitment',
         }),
       });
       assert.equal(signRes.status, 200);
-      const { approval } = (await signRes.json()) as { approval: Parameters<typeof verifySignedFloorOverride>[0]['approval'] };
+      const { approval, auditEvent } = (await signRes.json()) as {
+        approval: Parameters<typeof verifySignedFloorOverride>[0]['approval'];
+        auditEvent: { eventType: string; tenantId: string; quoteId: string; approverId: string; minAllowedArrPaise: number; issuedAtMs: number; expiresAtMs: number };
+      };
+      assert.equal(auditEvent.eventType, 'FLOOR_OVERRIDE_SIGNED');
+      assert.equal(auditEvent.tenantId, tenantV7);
+      assert.equal(auditEvent.expiresAtMs, futureExpMs);
       const verified = verifySignedFloorOverride({
         approval,
         secret: overrideSecret,
@@ -572,7 +579,7 @@ test('[S-08] V14.15: Duplicate PAN w/ changed bank blocked, POST /api/overrides/
         expectedQuoteId: 'Q-V1415-01',
         tier: 'STARTER_15',
         effectiveArrPaise: minArr,
-        nowMs: now,
+        nowMs: auditEvent.issuedAtMs,
       });
       assert.equal(verified.valid, true);
 
@@ -653,6 +660,141 @@ test('[S-08] V14.15: Duplicate PAN w/ changed bank blocked, POST /api/overrides/
       assert.equal(dupRes.status, 422);
       const dupJson = (await dupRes.json()) as { findings: Array<{ code: string }> };
       assert.ok(dupJson.findings.some((f) => f.code === 'F01_GHOST_DUPLICATE_IDENTITY'));
+    }
+  );
+});
+
+test('[S-09] V14.15.1: /api/overrides/sign rejects expired & >7d TTL (400), /api/settlements/evaluate blocks lowercase/padded pan duplicates & spoofed workerDocType', async () => {
+  const { AUTHORIZED_FLOOR_APPROVERS, SAAS_TIER_PLANS } = await import('../src/domain/promotions');
+  const kycPepper = 'pep_v14151_s09';
+  const overrideSecret = 'ovr_v14151_s09';
+  const tenantId = '0194b1a0-7f00-7abc-8def-1234567890cd';
+  const minArr = Math.floor(SAAS_TIER_PLANS.STARTER_15.annualPriceExGstPaise * 0.75);
+  const now = 2_000_000;
+
+  await withServer(
+    { internalApiToken: 'tok_v14151', serverKycPepper: kycPepper, overrideSigningSecret: overrideSecret },
+    async (base) => {
+      const headers = {
+        'content-type': 'application/json',
+        authorization: 'Bearer tok_v14151',
+        'x-tenant-id': tenantId,
+      };
+
+      // 1. Expired expiresAtMs rejected (400 INVALID_OVERRIDE_EXPIRY)
+      const expired = await fetch(`${base}/api/overrides/sign`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          quoteId: 'Q-EXP',
+          tier: 'STARTER_15',
+          minAllowedArrPaise: minArr,
+          approverId: AUTHORIZED_FLOOR_APPROVERS[0],
+          expiresAtMs: Date.now() - 10_000,
+          reason: 'Expired approval test',
+        }),
+      });
+      assert.equal(expired.status, 400);
+      assert.equal(((await expired.json()) as { error: string }).error, 'INVALID_OVERRIDE_EXPIRY');
+
+      // 2. >7-day TTL rejected (400 INVALID_OVERRIDE_EXPIRY)
+      const tooLong = await fetch(`${base}/api/overrides/sign`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          quoteId: 'Q-LONG',
+          tier: 'STARTER_15',
+          minAllowedArrPaise: minArr,
+          approverId: AUTHORIZED_FLOOR_APPROVERS[0],
+          expiresAtMs: Date.now() + 8 * 24 * 60 * 60 * 1000,
+          reason: 'Overlong approval test',
+        }),
+      });
+      assert.equal(tooLong.status, 400);
+      assert.equal(((await tooLong.json()) as { error: string }).error, 'INVALID_OVERRIDE_EXPIRY');
+
+      // 3. Lowercase 'pan' & padded ' PAN ' with different bank accounts -> 422 F01_GHOST_DUPLICATE_IDENTITY
+      const baseEval = {
+        threeWay: {
+          bookingId: 'EVT-NORM',
+          beoAuthorizedHeadcount: 20,
+          writtenAddendumApproved: false,
+          securityGatePassCount: 20,
+          spotCheckCount: 20,
+          billedHeadcount: 20,
+        },
+        collusion: { managerId: 'M-1', totalBookingsReviewed: 10, topAgencyBookingsCount: 5, reviewDurationSeconds: 180 },
+        settlement: {
+          channel: 'UPI',
+          agencyLicenseValidUntilMs: now + 86_400_000,
+          evaluationTimeMs: now,
+          monthlyEcrUploaded: true,
+          offeredDailyWagePaise: 90000,
+          stateMinDailyWagePaise: 70000,
+          invoiceAgeDays: 10,
+          invoicePaid: false,
+        },
+      };
+      const asgCommon = {
+        propertyId: 'P-1',
+        bookingId: 'EVT-NORM',
+        shiftStartMs: 0,
+        shiftEndMs: 3600_000,
+        verifiedRole: 'STEWARD',
+        billedRole: 'STEWARD',
+        clockInDistanceMeters: 50,
+        scheduledMinutes: 480,
+        billedMinutes: 480,
+        actualWorkedMinutes: 480,
+        floorExtensionApproved: false,
+        surgeMultiplierApplied: 1,
+        surgeApproved: false,
+        dpdpConsentRecorded: true,
+      };
+      const normDupRes = await fetch(`${base}/api/settlements/evaluate`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          ...baseEval,
+          assignments: [
+            {
+              ...asgCommon,
+              workerId: 'W-1',
+              workerDocType: 'pan',
+              kycIdentity: { docType: 'pan', idNormalized: 'abcde1234f', bankIfsc: 'SBIN0001234', bankAccountLast4: '1111' },
+            },
+            {
+              ...asgCommon,
+              workerId: 'W-2',
+              workerDocType: ' PAN ',
+              kycIdentity: { docType: ' PAN ', idNormalized: 'ABCDE1234F', bankIfsc: 'HDFC0004321', bankAccountLast4: '2222' },
+            },
+          ],
+        }),
+      });
+      assert.equal(normDupRes.status, 422);
+      const normDupJson = (await normDupRes.json()) as { findings: Array<{ code: string }> };
+      assert.ok(normDupJson.findings.some((f) => f.code === 'F01_GHOST_DUPLICATE_IDENTITY'));
+
+      // 4. Client trying to downgrade workerDocType to AADHAAR_LAST4 on a PAN identity -> 422 F01_INVALID_KYC_IDENTITY
+      const spoofRes = await fetch(`${base}/api/settlements/evaluate`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          ...baseEval,
+          assignments: [
+            {
+              ...asgCommon,
+              workerId: 'W-3',
+              workerDocType: 'AADHAAR_LAST4',
+              kycIdentity: { docType: 'PAN', idNormalized: 'ABCDE1234F', bankIfsc: 'SBIN0001234', bankAccountLast4: '1111' },
+            },
+          ],
+        }),
+      });
+      assert.equal(spoofRes.status, 422);
+      const spoofJson = (await spoofRes.json()) as { findings: Array<{ code: string }> };
+      assert.ok(spoofJson.findings.some((f) => f.code === 'F01_INVALID_KYC_IDENTITY'));
     }
   );
 });

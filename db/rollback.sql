@@ -1,5 +1,6 @@
 -- Safe Explicit Rollback (No CASCADE — protects unrelated schemas)
 BEGIN;
+DROP TRIGGER IF EXISTS trg_payout_outbox_immutable ON atithi_v14.payout_outbox;
 DROP TRIGGER IF EXISTS trg_webhook_event_transition ON atithi_v14.webhook_events;
 DROP TRIGGER IF EXISTS trg_journal_line_same_tx ON atithi_v14.journal_lines;
 DROP TRIGGER IF EXISTS trg_entry_balanced ON atithi_v14.journal_lines;
@@ -23,6 +24,7 @@ DROP TABLE IF EXISTS atithi_v14.property_delegations;
 DROP TABLE IF EXISTS atithi_v14.actors;
 DROP TABLE IF EXISTS atithi_v14.properties;
 DROP TABLE IF EXISTS atithi_v14.tenants;
+DROP FUNCTION IF EXISTS atithi_v14.guard_payout_outbox_update();
 DROP FUNCTION IF EXISTS atithi_v14.guard_webhook_event_transition();
 DROP FUNCTION IF EXISTS atithi_v14.guard_journal_line_same_tx();
 DROP FUNCTION IF EXISTS atithi_v14.enforce_assignment_seat_capacity();

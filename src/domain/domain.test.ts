@@ -65,7 +65,7 @@ test('[T-SQL-03] V14.3 P0 Fix: [D-19] Committed journal entries are sealed via c
   const root = path.resolve(import.meta.dirname, '../..');
   const sql = fs.readFileSync(path.join(root, 'src/data/sqlSchema.ts'), 'utf8');
   assert.ok(sql.includes('created_xid     xid8 NOT NULL DEFAULT pg_current_xact_id()'), 'Missing created_xid column');
-  assert.ok(sql.includes('CREATE FUNCTION guard_journal_line_same_tx()'), 'Missing guard_journal_line_same_tx()');
+  assert.ok(sql.includes('CREATE OR REPLACE FUNCTION guard_journal_line_same_tx()'), 'Missing guard_journal_line_same_tx()');
   assert.ok(sql.includes('CREATE TRIGGER trg_journal_line_same_tx'), 'Missing trg_journal_line_same_tx trigger');
   assert.ok(sql.includes('already committed and sealed'), 'Missing sealed journal exception message');
 });
@@ -1302,7 +1302,8 @@ test('[T-V1414-01] V14.14 Audit Hardening: JSON override canonicalization (no pi
     assert.ok(sqlText.includes('last_dispatched_at  TIMESTAMPTZ'), `${rel} missing last_dispatched_at`);
     assert.ok(sqlText.includes('settled_at          TIMESTAMPTZ'), `${rel} missing settled_at`);
     assert.ok(
-      sqlText.includes("btrim(provider_utr) <> ''") &&
+      sqlText.includes('regexp_replace(provider_utr') &&
+        sqlText.includes('>= 6') &&
         sqlText.includes('last_dispatched_at IS NOT NULL') &&
         sqlText.includes('settled_at IS NOT NULL'),
       `${rel} missing strengthened SUCCEEDED CHECK constraint`
@@ -1472,7 +1473,7 @@ test('[T-V1415-01] V14.15 Hardening: Worker doc identity dedup, monotonic outbox
     assert.ok(text.includes('CREATE TABLE atithi_v14.qr_token_redemptions'), `${label} missing qr_token_redemptions`);
     assert.ok(text.includes('uq_qr_redemptions_jti'), `${label} missing uq_qr_redemptions_jti`);
     assert.ok(text.includes("'qr_token_redemptions'"), `${label} missing qr_token_redemptions in RLS loop`);
-    assert.ok(text.includes("btrim(provider_utr) <> ''"), `${label} missing non-blank provider_utr check`);
+    assert.ok(text.includes('regexp_replace(provider_utr'), `${label} missing Unicode-safe provider_utr check`);
     assert.ok(text.includes('last_dispatched_at >= created_at'), `${label} missing last_dispatched_at monotonicity check`);
     assert.ok(
       text.includes('settled_at >= last_dispatched_at') && text.includes('settled_at >= created_at'),
@@ -1498,7 +1499,7 @@ test('[T-V1415-01] V14.15 Hardening: Worker doc identity dedup, monotonic outbox
     eventHostMicroPackEvents: 3,
     agencyProCount: 1,
     unfundedTrialHotelsCount: 2,
-    sponsorBudgetFunded: false,
+    sponsorBudgetPaise: 0,
   });
   assert.equal(unfunded.workerSoftwareFeePaise, 0);
   assert.equal(unfunded.verifiedWorkerPassportFeePaise, 0);
@@ -1508,6 +1509,7 @@ test('[T-V1415-01] V14.15 Hardening: Worker doc identity dedup, monotonic outbox
   assert.equal(unfunded.eventHostFreeTrialAllowed, false);
   assert.equal(unfunded.eventHostPaidAdsAllowed, false);
   assert.equal(unfunded.estimatedTrialSubsidyCostPaise, 2 * pro.DAY_ONE_ADDONS.freeOnRampTrialCostEstimatePaise);
+  assert.equal(unfunded.trialSubsidyBlocked, true);
   assert.ok(unfunded.trialSubsidyWarning && unfunded.trialSubsidyWarning.includes('sponsor budget required'));
 
   const funded = pro.quoteDayOneEcosystem({
@@ -1516,8 +1518,130 @@ test('[T-V1415-01] V14.15 Hardening: Worker doc identity dedup, monotonic outbox
     eventHostMicroPackEvents: 0,
     agencyProCount: 0,
     unfundedTrialHotelsCount: 2,
-    sponsorBudgetFunded: true,
+    sponsorBudgetPaise: 2 * pro.DAY_ONE_ADDONS.freeOnRampTrialCostEstimatePaise,
   });
   assert.equal(funded.trialSubsidyWarning, null);
+  assert.equal(funded.trialSubsidyBlocked, false);
+});
+
+test('[T-V14151-01] V14.15.1 Hardening: Normalized docType dedup (lowercase/padded pan & voter_id), SQL whitespace/safe-int/immutability/idempotency, and sponsorBudgetPaise cap (500 trials)', async () => {
+  const fraud = await import('./fraudGuard');
+  const pro = await import('./promotions');
+  const sql = await import('../data/sqlSchema');
+  const root = path.resolve(import.meta.dirname, '../..');
+
+  // 1. P0: Lowercase 'pan', padded ' PAN ', 'voter_id' normalize identically across all fraudGuard helpers
+  const pepper = 'pepper_v14151';
+  const panUpper = fraud.computeWorkerDocHash('PAN', 'ABCDE1234F', pepper);
+  const panLower = fraud.computeWorkerDocHash('pan', 'abcde1234f', pepper);
+  const panPadded = fraud.computeWorkerDocHash(' PAN ', ' ABCDE1234F ', pepper);
+  assert.equal(panUpper, panLower);
+  assert.equal(panUpper, panPadded);
+  assert.equal(
+    fraud.computeWorkerDocHash('voter_id', 'abc1234567', pepper),
+    fraud.computeWorkerDocHash(' VOTER_ID ', 'ABC1234567', pepper)
+  );
+  assert.equal(
+    fraud.computeServerKycHash(
+      { docType: ' pan ', idNormalized: 'abcde1234f', bankIfsc: 'sbin0001234', bankAccountLast4: '1111' },
+      pepper
+    ),
+    fraud.computeServerKycHash(
+      { docType: 'PAN', idNormalized: 'ABCDE1234F', bankIfsc: 'SBIN0001234', bankAccountLast4: '1111' },
+      pepper
+    )
+  );
+  assert.throws(() => fraud.computeWorkerDocHash('PASSPORT', 'A1234567', pepper), RangeError);
+  assert.throws(
+    () =>
+      fraud.computeServerKycHash(
+        { docType: 'PASSPORT', idNormalized: 'A1234567', bankIfsc: 'SBIN0001234', bankAccountLast4: '1111' },
+        pepper
+      ),
+    RangeError
+  );
+
+  const bank1 = fraud.computeServerKycHash(
+    { docType: 'pan', idNormalized: 'ABCDE1234F', bankIfsc: 'SBIN0001234', bankAccountLast4: '1111' },
+    pepper
+  );
+  const bank2 = fraud.computeServerKycHash(
+    { docType: ' PAN ', idNormalized: 'ABCDE1234F', bankIfsc: 'HDFC0009999', bankAccountLast4: '2222' },
+    pepper
+  );
+  const baseAsg = {
+    propertyId: 'P-1',
+    bookingId: 'EVT-NORM',
+    shiftStartMs: 0,
+    shiftEndMs: 3600_000,
+    verifiedRole: 'STEWARD' as const,
+    billedRole: 'STEWARD' as const,
+    clockInDistanceMeters: 25,
+    scheduledMinutes: 480,
+    billedMinutes: 480,
+    actualWorkedMinutes: 480,
+    floorExtensionApproved: false,
+    surgeMultiplierApplied: 1,
+    surgeApproved: false,
+    dpdpConsentRecorded: true,
+  };
+  const dupNormFindings = fraud.checkAssignmentsFraud([
+    { ...baseAsg, workerId: 'W-1', kycMaskedHash: bank1, workerDocType: 'pan', workerDocHash: panLower },
+    { ...baseAsg, workerId: 'W-2', kycMaskedHash: bank2, workerDocType: ' PAN ', workerDocHash: panPadded },
+  ]);
+  assert.ok(
+    dupNormFindings.some((f) => f.code === 'F01_GHOST_DUPLICATE_IDENTITY'),
+    'Lowercase pan and padded PAN with different bank accounts must collide as F01_GHOST_DUPLICATE_IDENTITY'
+  );
+  const badDocTypeFindings = fraud.checkAssignmentsFraud([
+    { ...baseAsg, workerId: 'W-3', kycMaskedHash: bank1, workerDocType: 'PASSPORT', workerDocHash: panUpper },
+  ]);
+  assert.ok(badDocTypeFindings.some((f) => f.code === 'F01_INVALID_KYC_HASH'));
+
+  // 2. P1 SQL checks: Unicode/tab/newline whitespace, safe-int cap, immutable trigger, idempotent DDL & rollback
+  const migSql = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  const rollbackSql = fs.readFileSync(path.join(root, 'db/rollback.sql'), 'utf8');
+  for (const [label, text] of [['001_atithi_v14.sql', migSql], ['sqlSchema.ts', sql.POSTGRES_V14_MIGRATION_SQL]] as const) {
+    assert.ok(text.includes('amount_paise > 0 AND amount_paise <= 9007199254740991'), `${label} missing JS safe-int ceiling`);
+    assert.ok(text.includes("btrim(idempotency_key, E' \\t\\n\\r\\f\\v') <> ''"), `${label} missing idempotency_key whitespace check`);
+    assert.ok(text.includes("btrim(jti, E' \\t\\n\\r\\f\\v') <> ''"), `${label} missing jti whitespace check`);
+    assert.ok(text.includes("btrim(venue_id, E' \\t\\n\\r\\f\\v') <> ''"), `${label} missing venue_id whitespace check`);
+    assert.ok(text.includes("btrim(assignment_id, E' \\t\\n\\r\\f\\v') <> ''"), `${label} missing assignment_id whitespace check`);
+    assert.ok(text.includes('CREATE OR REPLACE FUNCTION atithi_v14.guard_payout_outbox_update()'), `${label} missing payout_outbox update guard`);
+    assert.ok(text.includes('trg_payout_outbox_immutable'), `${label} missing trg_payout_outbox_immutable`);
+    assert.ok(text.includes('DROP TRIGGER IF EXISTS trg_webhook_event_transition'), `${label} missing idempotent trigger drop`);
+    assert.equal(/\nCREATE FUNCTION /.test(text), false, `${label} still has non-idempotent CREATE FUNCTION`);
+  }
+  assert.ok(rollbackSql.includes('DROP TRIGGER IF EXISTS trg_payout_outbox_immutable'));
+  assert.ok(rollbackSql.includes('DROP FUNCTION IF EXISTS atithi_v14.guard_payout_outbox_update()'));
+  assert.ok(sql.POSTGRES_ROLLBACK_SQL.includes('DROP TRIGGER IF EXISTS trg_payout_outbox_immutable'));
+  assert.ok(sql.POSTGRES_ROLLBACK_SQL.includes('DROP FUNCTION IF EXISTS atithi_v14.guard_payout_outbox_update()'));
+
+  // 3. P1 Sponsor budget cap: 500 trial hotels = ₹3,87,500 cannot hide behind partial/missing budget
+  const trials500 = pro.quoteDayOneEcosystem({
+    hotelGroupHqCount: 0,
+    emergencyReplacementsCount: 0,
+    eventHostMicroPackEvents: 0,
+    agencyProCount: 0,
+    unfundedTrialHotelsCount: 500,
+    sponsorBudgetPaise: 100_000_00, // ₹1,00,000 < ₹3,87,500
+  });
+  assert.equal(trials500.estimatedTrialSubsidyCostPaise, 387_500_00);
+  assert.equal(trials500.unfundedTrialLiabilityPaise, 287_500_00);
+  assert.equal(trials500.sponsorBudgetFunded, false);
+  assert.equal(trials500.trialSubsidyBlocked, true);
+  assert.ok(trials500.trialSubsidyWarning && trials500.trialSubsidyWarning.includes('3,87,500'));
+  assert.throws(
+    () =>
+      pro.quoteDayOneEcosystem({
+        hotelGroupHqCount: 0,
+        emergencyReplacementsCount: 0,
+        eventHostMicroPackEvents: 0,
+        agencyProCount: 0,
+        unfundedTrialHotelsCount: 1,
+        sponsorBudgetPaise: -1,
+      }),
+    RangeError
+  );
 });
 
