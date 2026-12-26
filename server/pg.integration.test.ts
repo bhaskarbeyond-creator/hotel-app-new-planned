@@ -207,6 +207,7 @@ test('[PG-06] reserveSponsorBudget idempotent retry does not double-debit sponso
         walletId: WALLET_A,
         idempotencyKey: idemKey,
         trialHotelRef: 'TRIAL-HOTEL-PG-1',
+        tierCode: 'TRIAL_STANDARD',
         amountPaise: 77_500,
       })
     );
@@ -218,6 +219,7 @@ test('[PG-06] reserveSponsorBudget idempotent retry does not double-debit sponso
         walletId: WALLET_A,
         idempotencyKey: idemKey,
         trialHotelRef: 'TRIAL-HOTEL-PG-1',
+        tierCode: 'TRIAL_STANDARD',
         amountPaise: 77_500,
       })
     );
@@ -233,6 +235,7 @@ test('[PG-06] reserveSponsorBudget idempotent retry does not double-debit sponso
           walletId: WALLET_A,
           idempotencyKey: idemKey,
           trialHotelRef: 'TRIAL-HOTEL-PG-1',
+          tierCode: 'PACK_10',
           amountPaise: SPONSOR_PACK_10_PAISE,
         })
     );
@@ -251,10 +254,27 @@ test('[PG-06] reserveSponsorBudget idempotent retry does not double-debit sponso
             walletId: WALLET_A,
             idempotencyKey: `pg-bad-amt-${crypto.randomUUID()}`,
             trialHotelRef: 'TRIAL-HOTEL-PG-BAD',
+            tierCode: 'TRIAL_STANDARD',
             amountPaise: 90_000,
           })
         ),
       /INVALID_TIER_AMOUNT/
+    );
+
+    // P2-02: Missing tierCode at repository layer MUST be rejected with INVALID_TIER_CODE
+    await assert.rejects(
+      () =>
+        withTenantTx(pool, { tenantId: TENANT_A, role: 'app_runtime' }, (client) =>
+          reserveSponsorBudget(client, {
+            tenantId: TENANT_A,
+            walletId: WALLET_A,
+            idempotencyKey: `pg-missing-tier-${crypto.randomUUID()}`,
+            trialHotelRef: 'TRIAL-HOTEL-PG-NO-TIER',
+            tierCode: undefined as unknown as 'TRIAL_STANDARD',
+            amountPaise: 77_500,
+          })
+        ),
+      /INVALID_TIER_CODE/
     );
 
     const conflictRef = await withTenantTx(
@@ -266,11 +286,29 @@ test('[PG-06] reserveSponsorBudget idempotent retry does not double-debit sponso
           walletId: WALLET_A,
           idempotencyKey: idemKey,
           trialHotelRef: 'TRIAL-HOTEL-OTHER',
+          tierCode: 'TRIAL_STANDARD',
           amountPaise: 77_500,
         })
     );
     assert.equal(conflictRef.reserved, false);
     assert.equal(conflictRef.reason, 'IDEMPOTENCY_CONFLICT');
+
+    // P1-01: Second distinct idempotency key for same TRIAL_STANDARD hotel MUST return TRIAL_ALREADY_REDEEMED (no debit)
+    const duplicateTrial = await withTenantTx(
+      pool,
+      { tenantId: TENANT_A, role: 'app_runtime' },
+      (client) =>
+        reserveSponsorBudget(client, {
+          tenantId: TENANT_A,
+          walletId: WALLET_A,
+          idempotencyKey: `pg-dup-trial-${crypto.randomUUID()}`,
+          trialHotelRef: '  trial-hotel-pg-1  ',
+          tierCode: 'TRIAL_STANDARD',
+          amountPaise: 77_500,
+        })
+    );
+    assert.equal(duplicateTrial.reserved, false);
+    assert.equal(duplicateTrial.reason, 'TRIAL_ALREADY_REDEEMED');
 
     // P2-02 / P2-03: Mixed-hex uppercase UUID retry MUST genuinely differ from lowercase and return REPLAY_MATCHED
     assert.notEqual(WALLET_A, WALLET_A.toUpperCase());
@@ -283,6 +321,7 @@ test('[PG-06] reserveSponsorBudget idempotent retry does not double-debit sponso
           walletId: WALLET_A.toUpperCase(),
           idempotencyKey: idemKey,
           trialHotelRef: 'TRIAL-HOTEL-PG-1',
+          tierCode: 'TRIAL_STANDARD',
           amountPaise: 77_500,
         })
     );
@@ -299,6 +338,7 @@ test('[PG-06] reserveSponsorBudget idempotent retry does not double-debit sponso
           walletId: '55555555-5555-4555-8555-555555555599',
           idempotencyKey: idemKey,
           trialHotelRef: 'TRIAL-HOTEL-PG-1',
+          tierCode: 'TRIAL_STANDARD',
           amountPaise: 77_500,
         })
     );
@@ -307,6 +347,51 @@ test('[PG-06] reserveSponsorBudget idempotent retry does not double-debit sponso
 
     const after = await readReserved();
     assert.equal(after - before, 77_500);
+
+    // P2-01: Mixed-case padded historical trial_hotel_ref row MUST return REPLAY_MATCHED on retry
+    const mixedKey = `pg-mixed-hist-${crypto.randomUUID()}`;
+    await withTenantTx(pool, { tenantId: TENANT_A, role: 'app_runtime' }, async (client) => {
+      await client.query(
+        `INSERT INTO atithi_v14.sponsor_budget_reservations
+           (tenant_id, id, wallet_id, idempotency_key, trial_hotel_ref, amount_paise)
+         VALUES ($1, $2, $3, $4, '  Trial-Mixed-Pg  ', 77500)`,
+        [TENANT_A, crypto.randomUUID(), WALLET_A, mixedKey]
+      );
+    });
+    const mixedReplay = await withTenantTx(
+      pool,
+      { tenantId: TENANT_A, role: 'app_runtime' },
+      (client) =>
+        reserveSponsorBudget(client, {
+          tenantId: TENANT_A,
+          walletId: WALLET_A,
+          idempotencyKey: mixedKey,
+          trialHotelRef: 'TRIAL-MIXED-PG',
+          tierCode: 'TRIAL_STANDARD',
+          amountPaise: 77_500,
+        })
+    );
+    assert.equal(mixedReplay.reserved, false);
+    assert.equal(mixedReplay.reason, 'REPLAY_MATCHED');
+
+    const mixedDup = await withTenantTx(
+      pool,
+      { tenantId: TENANT_A, role: 'app_runtime' },
+      (client) =>
+        reserveSponsorBudget(client, {
+          tenantId: TENANT_A,
+          walletId: WALLET_A,
+          idempotencyKey: `pg-mixed-dup-${crypto.randomUUID()}`,
+          trialHotelRef: 'TRIAL-MIXED-PG',
+          tierCode: 'TRIAL_STANDARD',
+          amountPaise: 77_500,
+        })
+    );
+    assert.equal(mixedDup.reserved, false);
+    assert.equal(mixedDup.reason, 'TRIAL_ALREADY_REDEEMED');
+
+    const afterMixed = await readReserved();
+    assert.equal(afterMixed - after, 77_500);
   } finally {
     await pool.end();
   }
@@ -817,6 +902,53 @@ test(
       });
       assert.equal(conflictRes.status, 409);
       assert.equal(((await conflictRes.json()) as { reason: string }).reason, 'IDEMPOTENCY_CONFLICT');
+
+      // P1-01: Distinct idempotencyKey for the same TRIAL_STANDARD hotel MUST return 409 TRIAL_ALREADY_REDEEMED with zero wallet debit
+      const readWalletAReserved = async (): Promise<number> =>
+        withTenantTx(pool, { tenantId: TENANT_A }, async (client) => {
+          const r = await client.query<{ reserved_paise: string }>(
+            'SELECT reserved_paise FROM atithi_v14.sponsor_budget_wallets WHERE tenant_id = $1 AND id = $2',
+            [TENANT_A, WALLET_A]
+          );
+          return Number(r.rows[0].reserved_paise);
+        });
+      const reservedBeforeDupTrial = await readWalletAReserved();
+      const dupTrialRes = await fetch(`${base}/api/sponsor/reservations`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'BUYER', 'usr_buyer_a'),
+        body: JSON.stringify({
+          walletId: WALLET_A,
+          idempotencyKey: `http-4b-dup-trial-${crypto.randomUUID()}`,
+          trialHotelRef: '  trial-http-4b  ',
+          tierCode: 'TRIAL_STANDARD',
+        }),
+      });
+      assert.equal(dupTrialRes.status, 409);
+      assert.equal(((await dupTrialRes.json()) as { error: string }).error, 'TRIAL_ALREADY_REDEEMED');
+      assert.equal(await readWalletAReserved(), reservedBeforeDupTrial, 'TRIAL_ALREADY_REDEEMED must not debit wallet');
+
+      // P2-01: Mixed-case historical trial_hotel_ref row returns 200 REPLAY_MATCHED over HTTP
+      const mixedHttpKey = `http-4b-mixed-${crypto.randomUUID()}`;
+      await withTenantTx(pool, { tenantId: TENANT_A }, async (client) => {
+        await client.query(
+          `INSERT INTO atithi_v14.sponsor_budget_reservations
+             (tenant_id, id, wallet_id, idempotency_key, trial_hotel_ref, amount_paise)
+           VALUES ($1, $2, $3, $4, '  Trial-Mixed-Http  ', 77500)`,
+          [TENANT_A, crypto.randomUUID(), WALLET_A, mixedHttpKey]
+        );
+      });
+      const mixedHttpReplay = await fetch(`${base}/api/sponsor/reservations`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'BUYER', 'usr_buyer_a'),
+        body: JSON.stringify({
+          walletId: WALLET_A,
+          idempotencyKey: mixedHttpKey,
+          trialHotelRef: 'TRIAL-MIXED-HTTP',
+          tierCode: 'TRIAL_STANDARD',
+        }),
+      });
+      assert.equal(mixedHttpReplay.status, 200);
+      assert.equal(((await mixedHttpReplay.json()) as { reason: string }).reason, 'REPLAY_MATCHED');
 
       // 5. P1-01: Unified QR replay across /api/qr/redeem <-> /api/qr/verify (both directions -> 409)
       const legacyHeaders = {

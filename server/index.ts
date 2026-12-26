@@ -1200,6 +1200,14 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
             sendJson(res, 200, result);
             return;
           }
+          if (result.reason === 'TRIAL_ALREADY_REDEEMED') {
+            sendJson(res, 409, {
+              reserved: false,
+              error: 'TRIAL_ALREADY_REDEEMED',
+              reason: result.reason,
+            });
+            return;
+          }
           sendJson(res, 409, {
             reserved: false,
             error: 'IDEMPOTENCY_CONFLICT',

@@ -359,6 +359,24 @@ test('[S-14] V14.25.3: completePayoutClaim rejects missing/invalid UTR before DB
     );
   }
   assert.equal(queried, false, 'Invalid UTR must fail before executing UPDATE query');
+
+  const { reserveSponsorBudget } = await import('./pgRepositories');
+  for (const badTier of [undefined, '', 'UNKNOWN_TIER'] as unknown[]) {
+    await assert.rejects(
+      () =>
+        reserveSponsorBudget(mockClient, {
+          tenantId: '11111111-aaaa-4bbb-8ccc-000000000001',
+          walletId: '55555555-aaaa-4bbb-8ccc-0000000000a1',
+          idempotencyKey: 's14-tier-check',
+          trialHotelRef: 'TRIAL-S14-CHECK',
+          tierCode: badTier as 'TRIAL_STANDARD',
+          amountPaise: 77_500,
+        }),
+      /INVALID_TIER_CODE/,
+      `Expected INVALID_TIER_CODE for ${JSON.stringify(badTier)}`
+    );
+  }
+  assert.equal(queried, false, 'Missing/invalid tierCode must fail before executing SQL query');
 });
 
 test('[S-02] POST /api/webhooks/razorpay fails closed (503) when secret is unconfigured', async () => {

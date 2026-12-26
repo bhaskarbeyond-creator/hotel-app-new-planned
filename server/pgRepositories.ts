@@ -113,7 +113,7 @@ export interface ReserveSponsorBudgetInput {
   walletId: string;
   idempotencyKey: string;
   trialHotelRef: string;
-  tierCode?: SponsorTierCode;
+  tierCode: SponsorTierCode;
   amountPaise: number;
 }
 
@@ -130,6 +130,7 @@ export interface SponsorBudgetReservationRecord {
 export type ReserveSponsorBudgetResult =
   | { reserved: true; reservation: SponsorBudgetReservationRecord }
   | { reserved: false; reason: 'REPLAY_MATCHED'; reservation: SponsorBudgetReservationRecord }
+  | { reserved: false; reason: 'TRIAL_ALREADY_REDEEMED' }
   | { reserved: false; reason: 'IDEMPOTENCY_CONFLICT'; existing: SponsorBudgetReservationRecord };
 
 export class ShiftMessageValidationError extends Error {
@@ -680,22 +681,39 @@ export async function reserveSponsorBudget(
   const idempotencyKey = assertBoundedText(input.idempotencyKey, 'IDEMPOTENCY_KEY', 128);
   const trialHotelRef = assertBoundedText(input.trialHotelRef, 'TRIAL_HOTEL_REF', 128).trim().toUpperCase();
 
-  if (input.tierCode !== undefined) {
-    if (!Object.prototype.hasOwnProperty.call(SPONSOR_TIER_PRICING_PAISE, input.tierCode)) {
-      throw new Error('INVALID_TIER_CODE');
-    }
-    const tierPrice = SPONSOR_TIER_PRICING_PAISE[input.tierCode];
-    if (input.tierCode === 'TRIAL_STANDARD' && trialHotelRef.length < 4) {
-      throw new Error('INVALID_TRIAL_HOTEL_REF');
-    }
-    if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise !== tierPrice) {
-      throw new Error('INVALID_TIER_AMOUNT');
-    }
-  } else if (
-    !Number.isSafeInteger(input.amountPaise) ||
-    !APPROVED_SPONSOR_AMOUNTS_PAISE.has(input.amountPaise)
+  if (
+    typeof input.tierCode !== 'string' ||
+    !Object.prototype.hasOwnProperty.call(SPONSOR_TIER_PRICING_PAISE, input.tierCode)
   ) {
+    throw new Error('INVALID_TIER_CODE');
+  }
+  const tierPrice = SPONSOR_TIER_PRICING_PAISE[input.tierCode];
+  if (input.tierCode === 'TRIAL_STANDARD' && trialHotelRef.length < 4) {
+    throw new Error('INVALID_TRIAL_HOTEL_REF');
+  }
+  if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise !== tierPrice) {
     throw new Error('INVALID_TIER_AMOUNT');
+  }
+
+  // P1-01: Authoritative single-trial eligibility check inside caller's tenant before INSERT.
+  // Serializes concurrent distinct-key TRIAL_STANDARD claims for the same (tenant_id, trialHotelRef).
+  if (input.tierCode === 'TRIAL_STANDARD') {
+    await client.query(
+      `SELECT pg_advisory_xact_lock(hashtextextended($1 || ':trial:' || $2, 0))`,
+      [tenantId, trialHotelRef]
+    );
+    const priorTrialRes = await client.query<{ id: string }>(
+      `SELECT id
+       FROM atithi_v14.sponsor_budget_reservations
+       WHERE tenant_id = $1
+         AND UPPER(TRIM(trial_hotel_ref)) = $2
+         AND idempotency_key <> $3
+       LIMIT 1`,
+      [tenantId, trialHotelRef, idempotencyKey]
+    );
+    if (priorTrialRes.rows.length > 0) {
+      return { reserved: false, reason: 'TRIAL_ALREADY_REDEEMED' };
+    }
   }
 
   const res = await client.query<{
@@ -749,10 +767,7 @@ export async function reserveSponsorBudget(
       createdAt: new Date(row.created_at),
     };
 
-    const refMatches =
-      STRICT_UUID_REGEX.test(existing.trialHotelRef) && STRICT_UUID_REGEX.test(trialHotelRef)
-        ? existing.trialHotelRef.toLowerCase() === trialHotelRef.toLowerCase()
-        : existing.trialHotelRef === trialHotelRef;
+    const refMatches = existing.trialHotelRef.trim().toUpperCase() === trialHotelRef;
 
     const payloadMatches =
       existing.walletId.toLowerCase() === walletId.toLowerCase() &&

@@ -245,6 +245,79 @@ jobs:
           COMMIT;
           SQL
           DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/pg.integration.test.ts
+      - name: Verify populated legacy-DB upgrade via 002_v14_25_upgrade.sql
+        run: |
+          set -euo pipefail
+          cleanup() {
+            psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=0 -c "DROP DATABASE IF EXISTS atithi_legacy_ci;" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS atithi_legacy_ci;"
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE atithi_legacy_ci;"
+          psql -h 127.0.0.1 -U postgres -d atithi_legacy_ci -v ON_ERROR_STOP=1 -f db/migrations/001_atithi_v14.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_legacy_ci -v ON_ERROR_STOP=1 <<'SQL'
+          -- Simulate a populated pre-V14.25.2 database by dropping all 5 Stage 4B columns
+          ALTER TABLE atithi_v14.payout_outbox
+            DROP COLUMN claim_owner,
+            DROP COLUMN claim_generation,
+            DROP COLUMN lease_expires_at;
+          ALTER TABLE atithi_v14.sponsor_budget_wallets
+            DROP COLUMN owner_user_id;
+          ALTER TABLE atithi_v14.shift_messages
+            DROP COLUMN sender_id;
+
+          BEGIN;
+          SELECT set_config('app.tenant_id', '12121212-aaaa-4bbb-8ccc-000000000001', true);
+          INSERT INTO atithi_v14.tenants (id, slug)
+            VALUES ('12121212-aaaa-4bbb-8ccc-000000000001', 'legacy-upgrade-ci');
+          INSERT INTO atithi_v14.payout_outbox (tenant_id, id, idempotency_key, amount_paise, channel, status, attempts, max_attempts)
+            VALUES ('12121212-aaaa-4bbb-8ccc-000000000001', '12121212-aaaa-4bbb-8ccc-000000000101', 'legacy-po-1', 45000, 'UPI', 'PENDING', 0, 5);
+          INSERT INTO atithi_v14.sponsor_budget_wallets (tenant_id, id, label, total_funded_paise, reserved_paise)
+            VALUES ('12121212-aaaa-4bbb-8ccc-000000000001', '12121212-aaaa-4bbb-8ccc-000000000201', 'Legacy Wallet', 250000, 0);
+          INSERT INTO atithi_v14.shift_messages (id, tenant_id, shift_id, sender_role, body_sanitized, leak_blocked, leak_codes)
+            VALUES ('12121212-aaaa-4bbb-8ccc-000000000301', '12121212-aaaa-4bbb-8ccc-000000000001', 'SHF-LEGACY-1', 'WORKER', 'Arrived at main gate', false, '{}');
+          COMMIT;
+          SQL
+          psql -h 127.0.0.1 -U postgres -d atithi_legacy_ci -v ON_ERROR_STOP=1 -f db/migrations/002_v14_25_upgrade.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_legacy_ci -v ON_ERROR_STOP=1 -f db/migrations/002_v14_25_upgrade.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_legacy_ci -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE
+            v_col_count INTEGER;
+            v_po RECORD;
+            v_w RECORD;
+            v_m RECORD;
+          BEGIN
+            SELECT COUNT(*) INTO v_col_count
+            FROM information_schema.columns
+            WHERE table_schema = 'atithi_v14'
+              AND (
+                (table_name = 'payout_outbox' AND column_name IN ('claim_owner', 'claim_generation', 'lease_expires_at'))
+                OR (table_name = 'sponsor_budget_wallets' AND column_name = 'owner_user_id')
+                OR (table_name = 'shift_messages' AND column_name = 'sender_id')
+              );
+            IF v_col_count <> 5 THEN
+              RAISE EXCEPTION 'P1-02 FAILED: expected 5 upgraded columns, found %', v_col_count;
+            END IF;
+
+            PERFORM set_config('app.tenant_id', '12121212-aaaa-4bbb-8ccc-000000000001', true);
+            SELECT * INTO v_po FROM atithi_v14.payout_outbox WHERE id = '12121212-aaaa-4bbb-8ccc-000000000101';
+            IF NOT FOUND OR v_po.amount_paise <> 45000 OR v_po.idempotency_key <> 'legacy-po-1'
+               OR v_po.claim_generation <> 0 OR v_po.claim_owner IS NOT NULL OR v_po.lease_expires_at IS NOT NULL THEN
+              RAISE EXCEPTION 'P1-02 FAILED: legacy payout_outbox row missing or corrupted';
+            END IF;
+
+            SELECT * INTO v_w FROM atithi_v14.sponsor_budget_wallets WHERE id = '12121212-aaaa-4bbb-8ccc-000000000201';
+            IF NOT FOUND OR v_w.label <> 'Legacy Wallet' OR v_w.total_funded_paise <> 250000 OR v_w.owner_user_id IS NOT NULL THEN
+              RAISE EXCEPTION 'P1-02 FAILED: legacy sponsor_budget_wallets row missing or corrupted';
+            END IF;
+
+            SELECT * INTO v_m FROM atithi_v14.shift_messages WHERE id = '12121212-aaaa-4bbb-8ccc-000000000301';
+            IF NOT FOUND OR v_m.body_sanitized <> 'Arrived at main gate' OR v_m.sender_id IS NOT NULL THEN
+              RAISE EXCEPTION 'P1-02 FAILED: legacy shift_messages row missing or corrupted';
+            END IF;
+          END $$;
+          SQL
       - name: Verify rollback and clean remigration
         run: |
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/rollback.sql
