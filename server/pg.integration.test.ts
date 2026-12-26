@@ -1025,8 +1025,8 @@ test(
       await withTenantTx(pool, { tenantId: TENANT_A }, async (client) => {
         await client.query(
           `INSERT INTO atithi_v14.payout_outbox
-             (tenant_id, id, idempotency_key, amount_paise, channel, status, attempts, max_attempts, claim_owner, claim_generation, lease_expires_at, next_attempt_at, last_dispatched_at)
-           VALUES ($1, $2, $3, 45000, 'UPI', 'DISPATCHING', 5, 5, 'usr_stuck', 5, now() - interval '2 minutes', now() - interval '2 minutes', now() - interval '10 minutes')`,
+             (tenant_id, id, idempotency_key, amount_paise, channel, status, attempts, max_attempts, claim_owner, claim_generation, lease_expires_at, next_attempt_at, last_dispatched_at, created_at)
+           VALUES ($1, $2, $3, 45000, 'UPI', 'DISPATCHING', 5, 5, 'usr_stuck', 5, now() - interval '2 minutes', now() - interval '2 minutes', now() - interval '10 minutes', now() - interval '15 minutes')`,
           [TENANT_A, fiveOfFiveId, `http-4b-5of5-${fiveOfFiveId}`]
         );
       });
