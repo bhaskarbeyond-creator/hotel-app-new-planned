@@ -28,7 +28,7 @@ import {
   resolveSessionSecret,
 } from './auth';
 import {
-  APPROVED_SPONSOR_AMOUNTS_PAISE,
+  SPONSOR_TIER_PRICING_PAISE,
   ShiftMessageValidationError,
   appendShiftMessage,
   claimNextPayoutBatch,
@@ -37,6 +37,7 @@ import {
   reserveSponsorBudget,
   verifyShiftAccess,
   verifySponsorWalletAccess,
+  type SponsorTierCode,
 } from './pgRepositories';
 import { verifyRazorpayWebhookSignature } from '../src/domain/paymentProvider';
 import {
@@ -951,15 +952,29 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
             claimOwner: auth.ctx.sub,
             ...(typeof leaseSeconds === 'number' ? { leaseSeconds } : {}),
           };
+          if (reclaimExpired) {
+            const recovery = await withTenantTx(activePgPool, { tenantId: auth.ctx.tenantId }, (client) =>
+              reclaimExpiredPayoutClaims(client, limit, claimOptions)
+            );
+            sendJson(res, 200, {
+              mode: 'RECLAIM_EXPIRED',
+              reclaimed: recovery.reclaimed,
+              deadLettered: recovery.deadLettered,
+              reclaimedCount: recovery.reclaimedCount,
+              deadLetteredCount: recovery.deadLetteredCount,
+              deadLetteredIds: recovery.deadLetteredIds,
+              claimed: recovery.reclaimed,
+              count: recovery.reclaimedCount,
+            });
+            return;
+          }
           const claimed = await withTenantTx(activePgPool, { tenantId: auth.ctx.tenantId }, (client) =>
-            reclaimExpired
-              ? reclaimExpiredPayoutClaims(client, limit, claimOptions)
-              : claimNextPayoutBatch(client, limit, claimOptions)
+            claimNextPayoutBatch(client, limit, claimOptions)
           );
           sendJson(res, 200, {
             claimed,
             count: claimed.length,
-            mode: reclaimExpired ? 'RECLAIM_EXPIRED' : 'CLAIM_DUE',
+            mode: 'CLAIM_DUE',
           });
         } catch (err) {
           if (err instanceof Error && err.message.startsWith('INVALID_')) {
@@ -1085,11 +1100,12 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
           return;
         }
-        const { id, walletId, idempotencyKey, trialHotelRef, amountPaise } = parsed as {
+        const { id, walletId, idempotencyKey, trialHotelRef, tierCode, amountPaise } = parsed as {
           id?: unknown;
           walletId?: unknown;
           idempotencyKey?: unknown;
           trialHotelRef?: unknown;
+          tierCode?: unknown;
           amountPaise?: unknown;
         };
         if (
@@ -1098,9 +1114,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           typeof idempotencyKey !== 'string' ||
           !idempotencyKey.trim() ||
           typeof trialHotelRef !== 'string' ||
-          !trialHotelRef.trim() ||
-          typeof amountPaise !== 'number' ||
-          !Number.isSafeInteger(amountPaise)
+          !trialHotelRef.trim()
         ) {
           sendJson(res, 400, { error: 'INVALID_RESERVATION_INPUT' });
           return;
@@ -1109,10 +1123,45 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 400, { error: 'INVALID_RESERVATION_ID' });
           return;
         }
-        if (!APPROVED_SPONSOR_AMOUNTS_PAISE.has(amountPaise)) {
+        // P1-01: Derive authoritative amountPaise strictly from server-side tier pricing
+        let resolvedTier: SponsorTierCode;
+        if (tierCode === undefined) {
+          if (amountPaise === SPONSOR_TIER_PRICING_PAISE.TRIAL_STANDARD) {
+            resolvedTier = 'TRIAL_STANDARD';
+          } else if (amountPaise !== undefined) {
+            sendJson(res, 400, {
+              error: 'INVALID_TIER_AMOUNT',
+              reason: 'Omitted tierCode defaults to TRIAL_STANDARD (77500 paise); supply explicit tierCode for pack tiers.',
+            });
+            return;
+          } else {
+            sendJson(res, 400, { error: 'INVALID_TIER_CODE' });
+            return;
+          }
+        } else if (
+          typeof tierCode === 'string' &&
+          Object.prototype.hasOwnProperty.call(SPONSOR_TIER_PRICING_PAISE, tierCode)
+        ) {
+          resolvedTier = tierCode as SponsorTierCode;
+        } else {
+          sendJson(res, 400, { error: 'INVALID_TIER_CODE' });
+          return;
+        }
+        const authoritativeAmountPaise = SPONSOR_TIER_PRICING_PAISE[resolvedTier];
+        if (amountPaise !== undefined) {
+          if (typeof amountPaise !== 'number' || !Number.isSafeInteger(amountPaise) || amountPaise !== authoritativeAmountPaise) {
+            sendJson(res, 400, {
+              error: 'INVALID_TIER_AMOUNT',
+              reason: 'Client-supplied amountPaise does not match authoritative server tier price.',
+            });
+            return;
+          }
+        }
+        const normalizedTrialHotelRef = trialHotelRef.trim().toUpperCase();
+        if (resolvedTier === 'TRIAL_STANDARD' && normalizedTrialHotelRef.length < 4) {
           sendJson(res, 400, {
-            error: 'INVALID_RESERVATION_AMOUNT',
-            reason: 'amountPaise must match an approved trial or credit pack tier.',
+            error: 'INVALID_TRIAL_HOTEL_REF',
+            reason: 'TRIAL_STANDARD requires a canonical trialHotelRef of at least 4 characters.',
           });
           return;
         }
@@ -1132,8 +1181,9 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
               tenantId: auth.ctx.tenantId,
               walletId,
               idempotencyKey,
-              trialHotelRef: trialHotelRef.trim(),
-              amountPaise,
+              trialHotelRef: normalizedTrialHotelRef,
+              tierCode: resolvedTier,
+              amountPaise: authoritativeAmountPaise,
             });
             return { ok: true as const, result };
           });

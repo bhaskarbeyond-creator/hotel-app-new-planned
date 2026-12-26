@@ -5,11 +5,18 @@ import {
   type LeakCode,
   type MessageRejectReason,
 } from '../src/domain/commGuard';
+import { normalizeBankUtr } from '../src/domain/payoutOutbox';
 import { STRICT_UUID_REGEX } from './db';
 
+export type SponsorTierCode = 'TRIAL_STANDARD' | 'PACK_10' | 'PACK_25';
 export const TRIAL_SPONSOR_COST_PAISE = 77_500;
 export const SPONSOR_PACK_10_PAISE = 449_000;
 export const SPONSOR_PACK_25_PAISE = 1_047_500;
+export const SPONSOR_TIER_PRICING_PAISE: Readonly<Record<SponsorTierCode, number>> = Object.freeze({
+  TRIAL_STANDARD: TRIAL_SPONSOR_COST_PAISE,
+  PACK_10: SPONSOR_PACK_10_PAISE,
+  PACK_25: SPONSOR_PACK_25_PAISE,
+});
 export const APPROVED_SPONSOR_AMOUNTS_PAISE: ReadonlySet<number> = new Set<number>([
   TRIAL_SPONSOR_COST_PAISE,
   SPONSOR_PACK_10_PAISE,
@@ -21,6 +28,7 @@ export const MAX_PAYOUT_BATCH_LIMIT = 100;
 export const DEFAULT_PAYOUT_LEASE_SECONDS = 300; // 5 minutes
 export const MIN_PAYOUT_LEASE_SECONDS = 30;
 export const MAX_PAYOUT_LEASE_SECONDS = 3_600;
+const STRICT_PROVIDER_UTR_REGEX = /^(?=.*[A-Za-z0-9])[A-Za-z0-9_-]{6,128}$/;
 
 export type PayoutChannel = 'UPI' | 'IMPS' | 'NEFT' | 'BANK_TRANSFER';
 export type PayoutStatus =
@@ -105,6 +113,7 @@ export interface ReserveSponsorBudgetInput {
   walletId: string;
   idempotencyKey: string;
   trialHotelRef: string;
+  tierCode?: SponsorTierCode;
   amountPaise: number;
 }
 
@@ -318,17 +327,28 @@ export async function claimNextPayoutBatch(
   return res.rows.map(mapPayoutRow);
 }
 
+export interface ReclaimPayoutResult {
+  reclaimed: PayoutOutboxRecord[];
+  deadLettered: PayoutOutboxRecord[];
+  reclaimedCount: number;
+  deadLetteredCount: number;
+  deadLetteredIds: string[];
+}
+
+export type CompletePayoutClaimResult =
+  | { completed: true }
+  | { completed: false; reason: 'LEASE_EXPIRED_OR_STALE' };
+
 /**
- * P1-02 / P2-04: Reclaims expired `DISPATCHING` payout leases (`lease_expires_at < now()`).
- * Rows with `attempts >= max_attempts` transition cleanly to `DEAD_LETTER` (clearing `lease_expires_at`
- * and `claim_owner`, preserving prior `last_error` with `LEASE_EXPIRED_MAX_ATTEMPTS`) so they never
- * deadlock permanently in `DISPATCHING`.
+ * P1-02 / P2-01 / P2-04: Reclaims expired `DISPATCHING` payout leases (`lease_expires_at < now()`).
+ * Rows with `attempts >= max_attempts` transition cleanly to `DEAD_LETTER` and are returned
+ * separately in `deadLettered` / `deadLetteredCount` / `deadLetteredIds`.
  */
 export async function reclaimExpiredPayoutClaims(
   client: PoolClient,
   limit: number,
   options?: ClaimPayoutOptions
-): Promise<PayoutOutboxRecord[]> {
+): Promise<ReclaimPayoutResult> {
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAYOUT_BATCH_LIMIT) {
     throw new Error('INVALID_BATCH_LIMIT');
   }
@@ -336,7 +356,7 @@ export async function reclaimExpiredPayoutClaims(
   const leaseSeconds = normalizeLeaseSeconds(options?.leaseSeconds);
 
   // 1. Transition exhausted expired DISPATCHING rows cleanly to DEAD_LETTER (preserving prior last_error)
-  await client.query(
+  const deadRes = await client.query<PayoutRow>(
     `WITH exhausted_rows AS (
        SELECT tenant_id, id
        FROM atithi_v14.payout_outbox
@@ -359,12 +379,17 @@ export async function reclaimExpiredPayoutClaims(
          END
      FROM exhausted_rows
      WHERE p.tenant_id = exhausted_rows.tenant_id
-       AND p.id = exhausted_rows.id`,
+       AND p.id = exhausted_rows.id
+     RETURNING
+       p.tenant_id, p.id, p.idempotency_key, p.amount_paise, p.channel,
+       p.status, p.attempts, p.max_attempts, p.provider_utr, p.last_error,
+       p.next_attempt_at, p.last_dispatched_at, p.settled_at,
+       p.claim_owner, p.claim_generation, p.lease_expires_at, p.created_at`,
     [limit]
   );
 
   // 2. Reclaim remaining expired DISPATCHING rows that still have retry attempts available
-  const res = await client.query<PayoutRow>(
+  const reclaimedRes = await client.query<PayoutRow>(
     `WITH expired_rows AS (
        SELECT tenant_id, id
        FROM atithi_v14.payout_outbox
@@ -394,43 +419,64 @@ export async function reclaimExpiredPayoutClaims(
     [limit, leaseSeconds, claimOwner]
   );
 
-  return res.rows.map(mapPayoutRow);
+  const reclaimed = reclaimedRes.rows.map(mapPayoutRow);
+  const deadLettered = deadRes.rows.map(mapPayoutRow);
+  return {
+    reclaimed,
+    deadLettered,
+    reclaimedCount: reclaimed.length,
+    deadLetteredCount: deadLettered.length,
+    deadLetteredIds: deadLettered.map((r) => r.id),
+  };
 }
 
 /**
- * P2-04: Completes a `DISPATCHING` payout ONLY if `claim_generation` and `claim_owner` still match.
- * Prevents stale dispatchers from completing rows that were reclaimed by another worker.
+ * P1-02 / P2-04: Completes a `DISPATCHING` payout ONLY when:
+ *   1. `providerUtr` is a genuine, non-empty alphanumeric UTR (NO synthetic fallback!),
+ *   2. `claim_generation` and `claim_owner` match, AND
+ *   3. `lease_expires_at` is unexpired (`IS NOT NULL AND lease_expires_at > NOW()`).
  */
 export async function completePayoutClaim(
   client: PoolClient,
   id: string,
   expectedGeneration: number,
   owner: string,
-  providerUtr?: string
-): Promise<boolean> {
+  providerUtr: string
+): Promise<CompletePayoutClaimResult> {
   const payoutId = assertUuid(id, 'PAYOUT_ID').toLowerCase();
   if (!Number.isInteger(expectedGeneration) || expectedGeneration < 1) {
     throw new Error('INVALID_CLAIM_GENERATION');
   }
   const claimOwner = sanitizeClaimOwner(owner);
-  const safeUtr =
-    providerUtr !== undefined ? assertBoundedText(providerUtr, 'PROVIDER_UTR', 128).trim() : null;
+
+  if (typeof providerUtr !== 'string' || /[\u0000-\u001F\u007F\u0085]/.test(providerUtr)) {
+    throw new Error('INVALID_PROVIDER_UTR');
+  }
+  const normalizedUtr = normalizeBankUtr(providerUtr);
+  if (!STRICT_PROVIDER_UTR_REGEX.test(normalizedUtr)) {
+    throw new Error('INVALID_PROVIDER_UTR');
+  }
 
   const res = await client.query<{ id: string }>(
     `UPDATE atithi_v14.payout_outbox
      SET status = 'SUCCEEDED',
          settled_at = GREATEST(now(), COALESCE(last_dispatched_at, created_at), created_at),
          lease_expires_at = NULL,
-         provider_utr = COALESCE($4, provider_utr, 'UTR' || upper(replace($1::text, '-', '')))
+         provider_utr = $4
      WHERE id = $1::uuid
        AND status = 'DISPATCHING'
        AND claim_generation = $2
        AND claim_owner = $3
+       AND lease_expires_at IS NOT NULL
+       AND lease_expires_at > NOW()
      RETURNING id`,
-    [payoutId, expectedGeneration, claimOwner, safeUtr]
+    [payoutId, expectedGeneration, claimOwner, normalizedUtr]
   );
 
-  return (res.rowCount ?? 0) > 0;
+  if ((res.rowCount ?? 0) === 0) {
+    return { completed: false, reason: 'LEASE_EXPIRED_OR_STALE' };
+  }
+  return { completed: true };
 }
 
 export type ResourceAuthResult =
@@ -632,13 +678,24 @@ export async function reserveSponsorBudget(
   const tenantId = assertUuid(input.tenantId, 'TENANT_ID').toLowerCase();
   const walletId = assertUuid(input.walletId, 'WALLET_ID').toLowerCase();
   const idempotencyKey = assertBoundedText(input.idempotencyKey, 'IDEMPOTENCY_KEY', 128);
-  const trialHotelRef = assertBoundedText(input.trialHotelRef, 'TRIAL_HOTEL_REF', 128).trim();
+  const trialHotelRef = assertBoundedText(input.trialHotelRef, 'TRIAL_HOTEL_REF', 128).trim().toUpperCase();
 
-  if (
+  if (input.tierCode !== undefined) {
+    if (!Object.prototype.hasOwnProperty.call(SPONSOR_TIER_PRICING_PAISE, input.tierCode)) {
+      throw new Error('INVALID_TIER_CODE');
+    }
+    const tierPrice = SPONSOR_TIER_PRICING_PAISE[input.tierCode];
+    if (input.tierCode === 'TRIAL_STANDARD' && trialHotelRef.length < 4) {
+      throw new Error('INVALID_TRIAL_HOTEL_REF');
+    }
+    if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise !== tierPrice) {
+      throw new Error('INVALID_TIER_AMOUNT');
+    }
+  } else if (
     !Number.isSafeInteger(input.amountPaise) ||
     !APPROVED_SPONSOR_AMOUNTS_PAISE.has(input.amountPaise)
   ) {
-    throw new Error('INVALID_RESERVATION_AMOUNT');
+    throw new Error('INVALID_TIER_AMOUNT');
   }
 
   const res = await client.query<{

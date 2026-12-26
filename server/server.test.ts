@@ -334,6 +334,33 @@ test('[S-13] P2-04: mapPgErrorToHttp maps SQLSTATE codes to safe HTTP errors wit
   assert.equal(mapPgErrorToHttp(new Error('plain error')), null);
 });
 
+test('[S-14] V14.25.3: completePayoutClaim rejects missing/invalid UTR before DB query & SPONSOR_TIER_PRICING_PAISE matches canonical tiers', async () => {
+  const { SPONSOR_TIER_PRICING_PAISE, completePayoutClaim } = await import('./pgRepositories');
+  assert.deepEqual(SPONSOR_TIER_PRICING_PAISE, {
+    TRIAL_STANDARD: 77_500,
+    PACK_10: 449_000,
+    PACK_25: 1_047_500,
+  });
+
+  let queried = false;
+  const mockClient = {
+    async query() {
+      queried = true;
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Parameters<typeof completePayoutClaim>[0];
+  const payoutId = '11111111-aaaa-4bbb-8ccc-000000000123';
+
+  for (const badUtr of ['', '   ', 'ABC', 'UTR@!#', 'BAD\u0000UTR', 'BAD\u0085UTR']) {
+    await assert.rejects(
+      () => completePayoutClaim(mockClient, payoutId, 1, 'usr_system', badUtr),
+      /INVALID_PROVIDER_UTR/,
+      `Expected INVALID_PROVIDER_UTR for ${JSON.stringify(badUtr)}`
+    );
+  }
+  assert.equal(queried, false, 'Invalid UTR must fail before executing UPDATE query');
+});
+
 test('[S-02] POST /api/webhooks/razorpay fails closed (503) when secret is unconfigured', async () => {
   await withServer({ razorpayWebhookSecret: '' }, async (base) => {
     const res = await fetch(`${base}/api/webhooks/razorpay`, {
