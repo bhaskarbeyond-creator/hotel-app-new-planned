@@ -141,9 +141,10 @@ export function WireframesView() {
   const [flexState, setFlexState] = useState<ShiftFlexState>('AVAILABLE');
   const [reliabilityTier, setReliabilityTier] = useState<ReliabilityTier>('PROTECTED');
 
-  // V14.18 In-App Protected Chat (commGuard.ts DLP preview state)
+  // V14.18 / V14.19 In-App Protected Chat (commGuard.ts DLP preview state)
   const [chatDraft, setChatDraft] = useState('Reached gate — call 98765 43210 or pay raj@ybl directly');
   const [chatLeakCount, setChatLeakCount] = useState(1);
+  const [sosTriggered, setSosTriggered] = useState(false);
   const chatScan = useMemo(() => scanAndRedactMessage(chatDraft), [chatDraft]);
   const chatRisk = useMemo(() => evaluateCircumventionRisk({ leakAttemptCount: chatLeakCount }), [chatLeakCount]);
   const chatPolicy = useMemo(
@@ -1557,6 +1558,24 @@ export function WireframesView() {
                       </div>
                     </div>
 
+                    {sosTriggered && (
+                      <div
+                        role="alert"
+                        className="p-2.5 rounded border border-[#FECACA] bg-[#FEF2F2] text-xs text-[#991B1B] flex flex-wrap items-center justify-between gap-2"
+                      >
+                        <span>
+                          <strong>SOS Safety Escalation Active:</strong> Routed to Human Safety Desk (zero wage or rating penalty; audit leak history preserved: {chatLeakCount}).
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSosTriggered(false)}
+                          className="min-h-11 px-3 py-1 rounded border border-[#FCA5A5] bg-white text-[#991B1B] font-medium"
+                        >
+                          Acknowledge SOS
+                        </button>
+                      </div>
+                    )}
+
                     <div className="flex flex-wrap gap-2 text-xs">
                       {(['Reached Gate', 'Need Uniform', 'Running 10m Late', 'SOS / Help'] as const).map((label) => (
                         <button
@@ -1565,7 +1584,7 @@ export function WireframesView() {
                           onClick={() => {
                             setChatDraft(label);
                             if (label === 'SOS / Help') {
-                              setChatLeakCount(0);
+                              setSosTriggered(true);
                             }
                           }}
                           className={`min-h-11 px-3 py-1.5 rounded border font-medium ${

@@ -30,8 +30,17 @@ import {
   mintBoundGateQrToken,
   verifyBoundGateQrToken,
 } from '../src/domain/geoLocation';
+import { evaluateContactChannelPolicy, scanAndRedactMessage } from '../src/domain/commGuard';
 import { signFloorOverrideApproval, type SaasTierCode } from '../src/domain/promotions';
 import { sha256HexSync } from '../src/domain/ledger';
+
+function isAuthorizedBearer(authHeader: string | undefined, expectedToken: string): boolean {
+  if (!authHeader || !expectedToken) return false;
+  const providedBuf = Buffer.from(authHeader, 'utf8');
+  const expectedBuf = Buffer.from(`Bearer ${expectedToken}`, 'utf8');
+  if (providedBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(providedBuf, expectedBuf);
+}
 
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MB hard cap
 const MAX_OVERRIDE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days max override approval TTL
@@ -602,6 +611,83 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         sendJson(res, result.passed ? 200 : 422, {
           decision: result.passed ? 'ALLOW_DBT_QUEUE' : result.noBlock ? 'HOLD_FOR_MANUAL_REVIEW' : 'BLOCK_SETTLEMENT',
           ...result,
+        });
+        return;
+      }
+
+      if (method === 'POST' && url === '/api/chat/sanitize') {
+        if (!internalApiToken) {
+          sendJson(res, 503, { error: 'CHAT_AUTH_NOT_CONFIGURED' });
+          return;
+        }
+        const authHeader = Array.isArray(req.headers.authorization) ? req.headers.authorization[0] : req.headers.authorization;
+        const tenantHeader = Array.isArray(req.headers['x-tenant-id']) ? req.headers['x-tenant-id'][0] : req.headers['x-tenant-id'];
+        if (!isAuthorizedBearer(authHeader, internalApiToken)) {
+          sendJson(res, 401, { error: 'UNAUTHORIZED' });
+          return;
+        }
+        if (!tenantHeader || !STRICT_UUID_REGEX.test(tenantHeader.trim())) {
+          sendJson(res, 400, { error: 'MISSING_OR_INVALID_TENANT_ID' });
+          return;
+        }
+        const tenantId = tenantHeader.trim().toLowerCase();
+        const rawBody = await readRawBody(req);
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(rawBody);
+        } catch {
+          sendJson(res, 400, { error: 'INVALID_JSON_PAYLOAD' });
+          return;
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
+          return;
+        }
+        const { body, shiftStartMs, shiftEndMs, nowMs } = parsed as {
+          body?: unknown;
+          shiftStartMs?: unknown;
+          shiftEndMs?: unknown;
+          nowMs?: unknown;
+        };
+        if (typeof body !== 'string') {
+          sendJson(res, 400, { error: 'INVALID_MESSAGE_BODY' });
+          return;
+        }
+        const scan = scanAndRedactMessage(body);
+        if (!scan.ok) {
+          sendJson(res, 422, {
+            ok: false,
+            error: scan.reason ?? 'INVALID_MESSAGE',
+            codePointLength: scan.codePointLength,
+          });
+          return;
+        }
+        let contactChannelPolicy: 'MASKED_RELAY_ALLOWED' | 'STRICT_IN_APP_ONLY' = 'STRICT_IN_APP_ONLY';
+        if (shiftStartMs !== undefined || shiftEndMs !== undefined) {
+          try {
+            contactChannelPolicy = evaluateContactChannelPolicy({
+              nowMs: nowMs === undefined ? Date.now() : (nowMs as number),
+              shiftStartMs: shiftStartMs as number,
+              shiftEndMs: shiftEndMs as number,
+            });
+          } catch (err) {
+            sendJson(res, 422, {
+              ok: false,
+              error: 'INVALID_SHIFT_WINDOW',
+              reason: err instanceof Error ? err.message : 'Invalid shift window timestamps.',
+            });
+            return;
+          }
+        }
+        sendJson(res, 200, {
+          ok: true,
+          tenantId,
+          sanitizedText: scan.sanitizedText,
+          leakBlocked: scan.leakBlocked,
+          leakCodes: scan.leakCodes,
+          codePointLength: scan.codePointLength,
+          contactChannelPolicy,
+          persistence: 'PENDING_PG16_POOL',
         });
         return;
       }

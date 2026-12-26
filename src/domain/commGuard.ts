@@ -1,12 +1,15 @@
 /**
- * AtithiOps V14.18 — Strict In-App Communication & Contact-Leak DLP Guard
+ * AtithiOps V14.19 — Strict In-App Communication & Contact-Leak DLP Guard
  *
  * Pure, deterministic, fail-closed DLP scrubber and masked-relay window policy:
- *   - Normalizes Unicode NFKC, strips zero-width/BOM/soft-hyphen chars, and maps
- *     Indic/Arabic-Indic digits (Devanagari, Bengali, Gurmukhi, Gujarati, Odia,
- *     Tamil, Telugu, Kannada, Malayalam, Arabic-Indic) to ASCII 0-9.
- *   - Redacts 10-digit Indian mobile numbers, UPI handles, emails, and off-app links.
- *   - Enforces T-2h..T+2h masked-relay window (no raw phone exposure).
+ *   - Normalizes Unicode NFKC, strips zero-width/directional/BOM/soft-hyphen chars
+ *     (U+200B–U+200F, U+202A–U+202E, U+2060–U+2069, U+FEFF, U+00AD), and maps
+ *     Indic/Arabic-Indic digits to ASCII 0-9.
+ *   - Rejects empty/whitespace/control-only messages and enforces a strict 2,000
+ *     Unicode code-point ceiling matching PostgreSQL char_length.
+ *   - Redacts 10-digit Indian mobile numbers (+91/0091/91/0, spaced/dotted/dashed/Indic),
+ *     UPI handles (incl. Indic digits), internationalized emails, and off-app links.
+ *   - Enforces T-2h..T+2h masked-relay window with non-negative epoch & positive duration.
  *   - Flags circumvention risk (>= 3 attempts -> HOLD_REVIEW) without ever touching earned wages.
  */
 
@@ -16,14 +19,31 @@ export type LeakCode =
   | 'EMAIL_LEAK'
   | 'OFF_APP_LINK_LEAK';
 
+export type MessageRejectReason = 'EMPTY_MESSAGE' | 'MESSAGE_TOO_LONG';
+
+export const MAX_MESSAGE_CODE_POINTS = 2000;
+
 export interface MessageScanResult {
+  ok: boolean;
+  reason?: MessageRejectReason;
+  codePointLength: number;
   sanitizedText: string;
   leakBlocked: boolean;
   leakCodes: LeakCode[];
 }
 
-const ZERO_WIDTH_CLASS = /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u00AD]/g;
+// Directional & invisible formatting controls (C-01 / C-08)
+const INVISIBLE_CONTROL_CLASS = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD]/g;
 const UNICODE_DASH_CLASS = /[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g;
+const INDIC_DIGIT_RANGE_SOURCE =
+  '0-9\\u0660-\\u0669\\u06F0-\\u06F9\\u0966-\\u096F\\u09E6-\\u09EF\\u0A66-\\u0A6F\\u0AE6-\\u0AEF\\u0B66-\\u0B6F\\u0BE6-\\u0BEF\\u0C66-\\u0C6F\\u0CE6-\\u0CEF\\u0D66-\\u0D6F';
+const ALL_DIGITS_CLASS = `[${INDIC_DIGIT_RANGE_SOURCE}]`;
+const ZERO_DIGIT_CLASS = '[0\\u0660\\u06F0\\u0966\\u09E6\\u0A66\\u0AE6\\u0B66\\u0BE6\\u0C66\\u0CE6\\u0D66]';
+const NINE_DIGIT_CLASS = '[9\\u0669\\u06F9\\u096F\\u09EF\\u0A6F\\u0AEF\\u0B6F\\u0BEF\\u0C6F\\u0CEF\\u0D6F]';
+const ONE_DIGIT_CLASS = '[1\\u0661\\u06F1\\u0967\\u09E7\\u0A67\\u0AE7\\u0B67\\u0BE7\\u0C67\\u0CE7\\u0D67]';
+const MOBILE_LEAD_DIGIT_CLASS =
+  '[6-9\\u0666-\\u0669\\u06F6-\\u06F9\\u096C-\\u096F\\u09EC-\\u09EF\\u0A6C-\\u0A6F\\u0AEC-\\u0AEF\\u0B6C-\\u0B6F\\u0BEC-\\u0BEF\\u0C6C-\\u0C6F\\u0CEC-\\u0CEF\\u0D6C-\\u0D6F]';
+const DIGIT_SEP = '(?:[\\s.\\-·•_\\u00A0\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2069\\uFEFF\\u00AD]*?)';
 
 /** Maps all common Indic + Arabic-Indic digit characters to ASCII 0-9. */
 function mapIndicDigit(ch: string): string {
@@ -42,34 +62,45 @@ function mapIndicDigit(ch: string): string {
   return ch;
 }
 
-const ALL_DIGITS_CLASS = '[0-9\\u0660-\\u0669\\u06F0-\\u06F9\\u0966-\\u096F\\u09E6-\\u09EF\\u0A66-\\u0A6F\\u0AE6-\\u0AEF\\u0B66-\\u0B6F\\u0BE6-\\u0BEF\\u0C66-\\u0C6F\\u0CE6-\\u0CEF\\u0D66-\\u0D6F]';
-const DIGIT_SEP = '(?:[\\s.\\-·•_\\u00A0\\u200B-\\u200F\\u2060\\uFEFF]*?)';
-
 // Normalize helper for canonical detection checks (reuses fraudGuard.ts normalization approach)
 export function normalizeTextForLeakScan(input: string): string {
   return input
     .normalize('NFKC')
-    .replace(ZERO_WIDTH_CLASS, '')
+    .replace(INVISIBLE_CONTROL_CLASS, '')
     .replace(UNICODE_DASH_CLASS, '-')
-    .replace(/[\u0660-\u0669\u06F0-\u06F9\u0966-\u096F\u09E6-\u09EF\u0A66-\u0A6F\u0AE6-\u0AEF\u0B66-\u0B6F\u0BE6-\u0BEF\u0C66-\u0C6F\u0CE6-\u0CEF\u0D66-\u0D6F]/g, mapIndicDigit);
+    .replace(
+      /[\u0660-\u0669\u06F0-\u06F9\u0966-\u096F\u09E6-\u09EF\u0A66-\u0A6F\u0AE6-\u0AEF\u0B66-\u0B6F\u0BE6-\u0BEF\u0C66-\u0C6F\u0CE6-\u0CEF\u0D66-\u0D6F]/g,
+      mapIndicDigit
+    );
 }
 
-// 1. Off-app links & chat platform redirect keywords
+// 1. Off-app links & chat platform redirect keywords with strict left domain boundaries
+// Prevents false positives inside unrelated words (e.g. "mywa.me" or "fast.menu").
 const OFF_APP_LINK_REGEX =
-  /(?:https?:\/\/)?(?:www\.)?(?:wa\.me|whatsapp\.com|t\.me|telegram\.me|signal\.me)(?:\/[^\s]*)?|\b(?:whatsapp|telegram)\b/gi;
+  /(?:https?:\/\/(?:www\.)?|\b(?:www\.)?|\b)(?:wa\.me|whatsapp\.com|t\.me|telegram\.me|signal\.me)(?:[\/?#][^\s<>"')\]]*)?(?=$|[\s.,;:!?)>\]"'])|\b(?:whatsapp|telegram)\b/gi;
 
-// 2. Known Indian UPI handle providers (must be checked BEFORE generic email regex)
-const UPI_HANDLE_REGEX =
-  /[a-zA-Z0-9._-]{2,64}@(?:upi|ybl|okaxis|okhdfcbank|oksbi|okicici|paytm|ibl|axl)\b/gi;
+// 2. Known Indian UPI handle providers (must run BEFORE generic email regex).
+// Accepts ASCII & Indic/Arabic-Indic digits in local-part.
+const UPI_HANDLE_REGEX = new RegExp(
+  `[a-zA-Z0-9${INDIC_DIGIT_RANGE_SOURCE}._-]{2,64}@(?:upi|ybl|okaxis|okhdfcbank|oksbi|okicici|paytm|ibl|axl)\\b`,
+  'gi'
+);
 
-// 3. Standard email addresses
-const EMAIL_REGEX = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/gi;
+// 3. Standard + internationalized email addresses (Unicode letters, combining marks/matras & digits)
+const EMAIL_REGEX =
+  /[\p{L}\p{M}\p{N}._%+-]+@[\p{L}\p{M}\p{N}.-]+\.[\p{L}\p{M}]{2,}/giu;
 
-// 4. 10-digit Indian mobile numbers (optional +91/91/0 prefix, ASCII or Indic digits, spaced/dotted/dashed)
+// 4. 10-digit Indian mobile numbers (optional +91 / 0091 / 91 / 0 prefix, ASCII or Indic digits, spaced/dotted/dashed)
+// Uses digit-boundary lookarounds so longer non-phone IDs (e.g. 16-digit bank refs) are not partially mangled.
 const INDIAN_MOBILE_REGEX = new RegExp(
-  `(?:(?:\\+|00)?${DIGIT_SEP}(?:9|९|৯|૯|୯|௯|౯|೯|൯|٩|۹)${DIGIT_SEP}(?:1|१|১|૧|୧|௧|౧|೧|൧|١|۱)${DIGIT_SEP}|(?:0|०|০|૦|୦|௦|౦|೦|൦|٠|۰)${DIGIT_SEP})?(?:[6-9\\u0666-\\u0669\\u06F6-\\u06F9\\u096C-\\u096F\\u09EC-\\u09EF\\u0A6C-\\u0A6F\\u0AEC-\\u0AEF\\u0B6C-\\u0B6F\\u0BEC-\\u0BEF\\u0C6C-\\u0C6F\\u0CEC-\\u0CEF\\u0D6C-\\u0D6F])(?:${DIGIT_SEP}${ALL_DIGITS_CLASS}){9}`,
+  `(?<!${ALL_DIGITS_CLASS})(?:(?:\\+|${ZERO_DIGIT_CLASS}${DIGIT_SEP}${ZERO_DIGIT_CLASS})${DIGIT_SEP}${NINE_DIGIT_CLASS}${DIGIT_SEP}${ONE_DIGIT_CLASS}${DIGIT_SEP}|${NINE_DIGIT_CLASS}${DIGIT_SEP}${ONE_DIGIT_CLASS}${DIGIT_SEP}|${ZERO_DIGIT_CLASS}${DIGIT_SEP})?${MOBILE_LEAD_DIGIT_CLASS}(?:${DIGIT_SEP}${ALL_DIGITS_CLASS}){9}(?!${ALL_DIGITS_CLASS})`,
   'g'
 );
+
+/** Counts Unicode code points (matches PostgreSQL char_length). */
+function countUnicodeCodePoints(value: string): number {
+  return Array.from(value).length;
+}
 
 /** Scans and redacts contact details or off-app redirects from in-app shift messages. */
 export function scanAndRedactMessage(rawText: string): MessageScanResult {
@@ -77,12 +108,37 @@ export function scanAndRedactMessage(rawText: string): MessageScanResult {
     throw new RangeError('rawText must be a string');
   }
 
-  const leakCodes = new Set<LeakCode>();
-  // Pre-clean NFKC + zero-width/BOM + Unicode dashes so split/obfuscated handles & phones cannot evade regex
-  let sanitized = rawText
+  // Pre-clean NFKC + zero-width/directional/BOM/soft-hyphen + Unicode dashes
+  const preCleaned = rawText
     .normalize('NFKC')
-    .replace(ZERO_WIDTH_CLASS, '')
+    .replace(INVISIBLE_CONTROL_CLASS, '')
     .replace(UNICODE_DASH_CLASS, '-');
+
+  if (!preCleaned.trim()) {
+    return {
+      ok: false,
+      reason: 'EMPTY_MESSAGE',
+      codePointLength: 0,
+      sanitizedText: '',
+      leakBlocked: false,
+      leakCodes: [],
+    };
+  }
+
+  const codePointLength = countUnicodeCodePoints(preCleaned);
+  if (codePointLength > MAX_MESSAGE_CODE_POINTS) {
+    return {
+      ok: false,
+      reason: 'MESSAGE_TOO_LONG',
+      codePointLength,
+      sanitizedText: '',
+      leakBlocked: false,
+      leakCodes: [],
+    };
+  }
+
+  const leakCodes = new Set<LeakCode>();
+  let sanitized = preCleaned;
 
   sanitized = sanitized.replace(OFF_APP_LINK_REGEX, () => {
     leakCodes.add('OFF_APP_LINK_LEAK');
@@ -102,11 +158,13 @@ export function scanAndRedactMessage(rawText: string): MessageScanResult {
   sanitized = sanitized.replace(INDIAN_MOBILE_REGEX, (match) => {
     const digitsOnly = normalizeTextForLeakScan(match).replace(/[^0-9]/g, '');
     const core10 =
-      digitsOnly.length === 12 && digitsOnly.startsWith('91')
-        ? digitsOnly.slice(2)
-        : digitsOnly.length === 11 && digitsOnly.startsWith('0')
-          ? digitsOnly.slice(1)
-          : digitsOnly;
+      digitsOnly.length === 14 && digitsOnly.startsWith('0091')
+        ? digitsOnly.slice(4)
+        : digitsOnly.length === 12 && digitsOnly.startsWith('91')
+          ? digitsOnly.slice(2)
+          : digitsOnly.length === 11 && digitsOnly.startsWith('0')
+            ? digitsOnly.slice(1)
+            : digitsOnly;
     if (core10.length === 10 && /^[6-9][0-9]{9}$/.test(core10)) {
       leakCodes.add('PHONE_NUMBER_LEAK');
       return '[REDACTED_PHONE]';
@@ -115,6 +173,8 @@ export function scanAndRedactMessage(rawText: string): MessageScanResult {
   });
 
   return {
+    ok: true,
+    codePointLength,
     sanitizedText: sanitized,
     leakBlocked: leakCodes.size > 0,
     leakCodes: Array.from(leakCodes),
@@ -127,6 +187,7 @@ const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
 
 /**
  * Enforces T-2h before shift start through T+2h after shift end masked-relay window.
+ * Rejects negative epoch timestamps and zero/negative-duration shifts (C-08).
  * Never exposes raw phone numbers outside or inside the window.
  */
 export function evaluateContactChannelPolicy(params: {
@@ -139,9 +200,14 @@ export function evaluateContactChannelPolicy(params: {
     !Number.isSafeInteger(nowMs) ||
     !Number.isSafeInteger(shiftStartMs) ||
     !Number.isSafeInteger(shiftEndMs) ||
-    shiftEndMs < shiftStartMs
+    nowMs < 0 ||
+    shiftStartMs < 0 ||
+    shiftEndMs < 0 ||
+    shiftEndMs <= shiftStartMs
   ) {
-    throw new RangeError('nowMs, shiftStartMs, and shiftEndMs must be valid safe integers with shiftEndMs >= shiftStartMs');
+    throw new RangeError(
+      'nowMs, shiftStartMs, and shiftEndMs must be non-negative safe integers with shiftEndMs > shiftStartMs'
+    );
   }
   const windowOpenMs = shiftStartMs - TWO_HOURS_MS;
   const windowCloseMs = shiftEndMs + TWO_HOURS_MS;
@@ -166,3 +232,4 @@ export function evaluateCircumventionRisk(params: { leakAttemptCount: number }):
     workerSoftwareFeePaise: 0,
   };
 }
+

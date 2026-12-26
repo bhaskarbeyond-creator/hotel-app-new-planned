@@ -799,3 +799,98 @@ test('[S-09] V14.15.1: /api/overrides/sign rejects expired & >7d TTL (400), /api
   );
 });
 
+test('[S-10] V14.19: POST /api/chat/sanitize enforces auth (503/401), bounds (422 empty/>2000), shift window (422), and redacts Telugu phone & @ybl handle (200)', async () => {
+  const tenantId = '0194b1a0-7f00-7abc-8def-1234567890ef';
+
+  await withServer({ internalApiToken: '' }, async (base) => {
+    const r = await fetch(`${base}/api/chat/sanitize`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-tenant-id': tenantId },
+      body: JSON.stringify({ body: 'hi' }),
+    });
+    assert.equal(r.status, 503);
+  });
+
+  await withServer({ internalApiToken: 'tok_chat_v1419' }, async (base) => {
+    const headers = {
+      'content-type': 'application/json',
+      authorization: 'Bearer tok_chat_v1419',
+      'x-tenant-id': tenantId,
+    };
+
+    // Unauthenticated -> 401
+    const unauth = await fetch(`${base}/api/chat/sanitize`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-tenant-id': tenantId },
+      body: JSON.stringify({ body: 'hi' }),
+    });
+    assert.equal(unauth.status, 401);
+
+    // Invalid tenant UUID -> 400
+    const badTenant = await fetch(`${base}/api/chat/sanitize`, {
+      method: 'POST',
+      headers: { ...headers, 'x-tenant-id': 'not-a-uuid' },
+      body: JSON.stringify({ body: 'hi' }),
+    });
+    assert.equal(badTenant.status, 400);
+
+    // Empty / invisible-only -> 422
+    const empty = await fetch(`${base}/api/chat/sanitize`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ body: '\u200B\u2066   ' }),
+    });
+    assert.equal(empty.status, 422);
+    assert.equal(((await empty.json()) as { error: string }).error, 'EMPTY_MESSAGE');
+
+    // Over 2000 Unicode code points -> 422
+    const over = await fetch(`${base}/api/chat/sanitize`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ body: 'x'.repeat(2001) }),
+    });
+    assert.equal(over.status, 422);
+    assert.equal(((await over.json()) as { error: string }).error, 'MESSAGE_TOO_LONG');
+
+    // Zero-duration shift window -> 422
+    const sStart = 1_766_900_000_000;
+    const badWin = await fetch(`${base}/api/chat/sanitize`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ body: 'Reached gate', shiftStartMs: sStart, shiftEndMs: sStart, nowMs: sStart }),
+    });
+    assert.equal(badWin.status, 422);
+    assert.equal(((await badWin.json()) as { error: string }).error, 'INVALID_SHIFT_WINDOW');
+
+    // Valid request with Telugu mobile number & @ybl handle -> 200 redacted
+    const ok = await fetch(`${base}/api/chat/sanitize`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        body: 'ఫోన్ ౯౮౭౬౫ ౪౩౨౧౦ pay raj@ybl',
+        shiftStartMs: sStart,
+        shiftEndMs: sStart + 6 * 60 * 60_000,
+        nowMs: sStart,
+      }),
+    });
+    assert.equal(ok.status, 200);
+    const json = (await ok.json()) as {
+      ok: boolean;
+      tenantId: string;
+      sanitizedText: string;
+      leakBlocked: boolean;
+      leakCodes: string[];
+      contactChannelPolicy: string;
+    };
+    assert.equal(json.ok, true);
+    assert.equal(json.tenantId, tenantId);
+    assert.equal(json.leakBlocked, true);
+    assert.ok(json.leakCodes.includes('PHONE_NUMBER_LEAK'));
+    assert.ok(json.leakCodes.includes('UPI_HANDLE_LEAK'));
+    assert.equal(json.sanitizedText.includes('@ybl'), false);
+    assert.equal(json.sanitizedText.includes('౯౮౭౬౫'), false);
+    assert.equal(json.contactChannelPolicy, 'MASKED_RELAY_ALLOWED');
+  });
+});
+
+

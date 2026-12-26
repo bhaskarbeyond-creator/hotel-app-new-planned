@@ -143,10 +143,15 @@ export function claimOutboxJobForDispatch(job: PayoutOutboxJob, nowMs: number): 
 
 const UNICODE_WHITESPACE_REGEX = /[\s\u000B\u00A0\u2007-\u200F\u2028-\u202F\u205F\u2060\u3000\uFEFF]+/g;
 
-/** Shared V14.18 UTR normalizer aligned 1:1 with PostgreSQL uq_payout_outbox_norm_utr. */
+/** Shared V14.19 UTR normalizer aligned 1:1 with PostgreSQL uq_payout_outbox_norm_utr. */
 export function normalizeBankUtr(utr: string): string {
   if (typeof utr !== 'string') return '';
   return utr.replace(UNICODE_WHITESPACE_REGEX, '').toUpperCase();
+}
+
+/** Counts Unicode code points (matches PostgreSQL char_length rather than UTF-16 code units). */
+function hasMinUtrCodePoints(normalizedUtr: string): boolean {
+  return Array.from(normalizedUtr).length >= 6;
 }
 
 export function recordOutboxSuccess(
@@ -161,8 +166,8 @@ export function recordOutboxSuccess(
     throw new RangeError('providerUtr is required when marking payout SUCCEEDED');
   }
   const normalizedUtr = normalizeBankUtr(providerUtr);
-  if (normalizedUtr.length < 6) {
-    throw new RangeError('providerUtr must contain at least 6 non-whitespace characters when marking payout SUCCEEDED');
+  if (!hasMinUtrCodePoints(normalizedUtr)) {
+    throw new RangeError('providerUtr must contain at least 6 non-whitespace code points when marking payout SUCCEEDED');
   }
   const minSettledAtMs = computeMonotonicMinMs(job);
   const validSettledAtMs = assertValidTimestampMs(settledAtMs, 'settledAtMs');
@@ -279,6 +284,10 @@ export function reconcileSettlementBatch(
     }
     if (!utr) {
       invalidEntries.push(`bank[${i}](${key}): missing bank UTR`);
+      continue;
+    }
+    if (!hasMinUtrCodePoints(utr)) {
+      invalidEntries.push(`bank[${i}](${key}): bank UTR must contain at least 6 non-whitespace code points`);
       continue;
     }
     if (!Number.isSafeInteger(b.amountPaise) || b.amountPaise <= 0) {

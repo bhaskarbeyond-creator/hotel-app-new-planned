@@ -708,10 +708,17 @@ CREATE TABLE IF NOT EXISTS atithi_v14.shift_messages (
   FOREIGN KEY (tenant_id) REFERENCES atithi_v14.tenants(id)
 );
 
+-- [V14.19 C-09] Dedicated append-only chat audit trigger with accurate error message
+CREATE OR REPLACE FUNCTION atithi_v14.deny_shift_message_mutation() RETURNS trigger
+LANGUAGE plpgsql SET search_path = atithi_v14, pg_temp AS $$
+BEGIN
+  RAISE EXCEPTION 'shift_messages is append-only (do not mutate or delete audit chat logs).';
+END; $$;
+
 DROP TRIGGER IF EXISTS trg_shift_messages_immutable ON atithi_v14.shift_messages;
 CREATE TRIGGER trg_shift_messages_immutable
   BEFORE UPDATE OR DELETE ON atithi_v14.shift_messages
-  FOR EACH ROW EXECUTE FUNCTION atithi_v14.deny_mutation();
+  FOR EACH ROW EXECUTE FUNCTION atithi_v14.deny_shift_message_mutation();
 
 -- [D-03 / V14.18] Pooled Multi-Tenant RLS across ALL 16 tables (including tenants, webhook_events, payout_outbox, qr_token_redemptions & shift_messages)
 ALTER TABLE atithi_v14.tenants ENABLE ROW LEVEL SECURITY;

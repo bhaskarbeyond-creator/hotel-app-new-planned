@@ -9,7 +9,9 @@
  *   - PSARA licence check for SECURITY_GUARD & FSSAI hygiene cert for food-handling roles
  */
 
-import type { RoleTier } from './fraudGuard';
+import { ROLE_RANK, type RoleTier } from './fraudGuard';
+
+const VALID_ROLE_TIERS = new Set<string>(Object.keys(ROLE_RANK));
 
 export interface NightShiftSafetyInput {
   startsAtIstHour: number;
@@ -164,19 +166,28 @@ export interface RoleComplianceLicenceResult {
 }
 
 export function evaluateRoleComplianceLicence(input: RoleComplianceLicenceInput): RoleComplianceLicenceResult {
+  const normalizedRole = typeof input?.role === 'string' ? input.role.trim().toUpperCase() : '';
+  if (!VALID_ROLE_TIERS.has(normalizedRole)) {
+    return {
+      compliant: false,
+      role: normalizedRole as RoleTier,
+      missingRequirements: [`Unknown or invalid role '${normalizedRole || String(input?.role ?? '')}'.`],
+    };
+  }
+  const role = normalizedRole as RoleTier;
   const missingRequirements: string[] = [];
-  if (input.role === 'SECURITY_GUARD' && input.psaraLicenseValid !== true) {
+  if (role === 'SECURITY_GUARD' && input.psaraLicenseValid !== true) {
     missingRequirements.push('Valid PSARA security licence required for SECURITY_GUARD.');
   }
-  if (FOOD_HANDLING_ROLES.has(input.role) && input.fssaiHygieneCertValid !== true) {
-    missingRequirements.push(`Valid FSSAI food-hygiene certificate required for ${input.role}.`);
+  if (FOOD_HANDLING_ROLES.has(role) && input.fssaiHygieneCertValid !== true) {
+    missingRequirements.push(`Valid FSSAI food-hygiene certificate required for ${role}.`);
   }
-  if (input.role === 'BARTENDER' && input.alcoholLicenceVerified !== true) {
+  if (role === 'BARTENDER' && input.alcoholLicenceVerified !== true) {
     missingRequirements.push('Verified alcohol service licence required for BARTENDER.');
   }
   return {
     compliant: missingRequirements.length === 0,
-    role: input.role,
+    role,
     missingRequirements,
   };
 }

@@ -28,6 +28,7 @@ DROP TABLE IF EXISTS atithi_v14.property_delegations;
 DROP TABLE IF EXISTS atithi_v14.actors;
 DROP TABLE IF EXISTS atithi_v14.properties;
 DROP TABLE IF EXISTS atithi_v14.tenants;
+DROP FUNCTION IF EXISTS atithi_v14.deny_shift_message_mutation();
 DROP FUNCTION IF EXISTS atithi_v14.deny_qr_redemption_mutation();
 DROP FUNCTION IF EXISTS atithi_v14.guard_payout_outbox_delete();
 DROP FUNCTION IF EXISTS atithi_v14.guard_payout_outbox_update();

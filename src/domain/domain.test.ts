@@ -995,13 +995,13 @@ test('[T-OUT-01] PayoutOutbox V14.9: Exponential backoff, dead-letter escalation
   // Daily bank/ledger reconciler catches even ₹0.01 (1 paisa) drift!
   const balanced = ob.reconcileSettlementBatch(
     [{ idempotencyKey: 'k1', amountPaise: 10000 }],
-    [{ idempotencyKey: 'k1', amountPaise: 10000, utr: 'UTR1' }]
+    [{ idempotencyKey: 'k1', amountPaise: 10000, utr: 'UTR000001' }]
   );
   assert.equal(balanced.balanced, true);
 
   const drift = ob.reconcileSettlementBatch(
     [{ idempotencyKey: 'k1', amountPaise: 10000 }, { idempotencyKey: 'k2', amountPaise: 5000 }],
-    [{ idempotencyKey: 'k1', amountPaise: 9999, utr: 'UTR1' }, { idempotencyKey: 'k3', amountPaise: 2000, utr: 'UTR3' }]
+    [{ idempotencyKey: 'k1', amountPaise: 9999, utr: 'UTR000001' }, { idempotencyKey: 'k3', amountPaise: 2000, utr: 'UTR000003' }]
   );
   assert.equal(drift.balanced, false);
   assert.deepEqual(drift.missingInBank, ['k2']);
@@ -2455,6 +2455,137 @@ test('[T-V1418-01] V14.18: commGuard DLP, shared normalizeBankUtr, BARTENDER lic
     assert.ok(btn.includes('min-h-11'), `Chat button missing min-h-11 touch target: ${btn.slice(0, 120)}`);
   }
 });
+
+test('[T-V1419-01] V14.19 Hardening: C-01/C-08 commGuard, C-05 non-destructive SOS, C-06 code-point UTR, C-07 fail-closed roles & C-09 chat trigger', async () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const comm = await import('./commGuard');
+  const outbox = await import('./payoutOutbox');
+  const safety = await import('./safetyGuard');
+  const sql = await import('../data/sqlSchema');
+
+  // 1. C-05: WireframesView.tsx SOS / Help MUST NOT reset chatLeakCount to 0
+  const wfText = fs.readFileSync(path.join(root, 'src/views/WireframesView.tsx'), 'utf8');
+  assert.equal(wfText.includes('setChatLeakCount(0)'), false, 'SOS / Help must never call setChatLeakCount(0)');
+  assert.ok(wfText.includes('setSosTriggered(true)'), 'Expected non-destructive setSosTriggered(true) on SOS / Help');
+
+  // 2. C-01 / C-08: commGuard bounds, directional controls, 0091, Indic UPI, IDN email, strict URL boundary & shift window
+  const emptyZw = comm.scanAndRedactMessage('\u200B\u2066\u2069\uFEFF\u00AD   \t');
+  assert.equal(emptyZw.ok, false);
+  assert.equal(emptyZw.reason, 'EMPTY_MESSAGE');
+
+  const tooLong = comm.scanAndRedactMessage('a'.repeat(2001));
+  assert.equal(tooLong.ok, false);
+  assert.equal(tooLong.reason, 'MESSAGE_TOO_LONG');
+  assert.equal(tooLong.codePointLength, 2001);
+
+  const exact2000 = comm.scanAndRedactMessage('😀'.repeat(2000));
+  assert.equal(exact2000.ok, true, '2000 Unicode code points (emojis) must be accepted matching PG char_length');
+  assert.equal(exact2000.codePointLength, 2000);
+
+  const intl0091 = comm.scanAndRedactMessage('Dial 0091 98765 43210 now');
+  assert.equal(intl0091.ok, true);
+  assert.equal(intl0091.leakBlocked, true);
+  assert.ok(intl0091.leakCodes.includes('PHONE_NUMBER_LEAK'));
+  assert.equal(intl0091.sanitizedText.includes('98765'), false);
+
+  const indicUpi = comm.scanAndRedactMessage('Send to ౯౮౭౬౫౪౩౨౧౦@ybl or raj\u2066@paytm');
+  assert.equal(indicUpi.ok, true);
+  assert.equal(indicUpi.leakBlocked, true);
+  assert.ok(indicUpi.leakCodes.includes('UPI_HANDLE_LEAK'));
+  assert.equal(indicUpi.sanitizedText.includes('@ybl'), false);
+  assert.equal(indicUpi.sanitizedText.includes('@paytm'), false);
+
+  const idnAndLinks = comm.scanAndRedactMessage('Mail नाम@उदाहरण.भारत or visit https://telegram.me/demo_room');
+  assert.equal(idnAndLinks.leakBlocked, true);
+  assert.ok(idnAndLinks.leakCodes.includes('EMAIL_LEAK'));
+  assert.ok(idnAndLinks.leakCodes.includes('OFF_APP_LINK_LEAK'));
+  assert.equal(idnAndLinks.sanitizedText.includes('telegram.me'), false);
+
+  const noFalsePos = comm.scanAndRedactMessage('Order 123456789012 checked at mywa.me desk');
+  assert.equal(noFalsePos.ok, true);
+  assert.equal(noFalsePos.leakBlocked, false);
+
+  const sStart = 1_766_900_000_000;
+  assert.throws(
+    () => comm.evaluateContactChannelPolicy({ nowMs: sStart, shiftStartMs: sStart, shiftEndMs: sStart }),
+    RangeError,
+    'Zero-duration shift must be rejected'
+  );
+  assert.throws(
+    () => comm.evaluateContactChannelPolicy({ nowMs: -1, shiftStartMs: sStart, shiftEndMs: sStart + 3_600_000 }),
+    RangeError,
+    'Negative nowMs must be rejected'
+  );
+  assert.throws(
+    () => comm.evaluateContactChannelPolicy({ nowMs: 100, shiftStartMs: -10, shiftEndMs: 1000 }),
+    RangeError,
+    'Negative shiftStartMs must be rejected'
+  );
+
+  // 3. C-06: Unicode code-point UTR length check in both recordOutboxSuccess() and reconcileSettlementBatch()
+  const t0 = 1_766_900_000_000;
+  const baseJob = outbox.createOutboxJob({
+    id: 'JOB-V1419',
+    tenantId: 'TEN-1',
+    idempotencyKey: 'KEY-V1419',
+    amountPaise: 75_000,
+    channel: 'UPI',
+    nowMs: t0,
+  });
+  const claimed = outbox.claimOutboxJobForDispatch(baseJob, t0 + 1_000).job;
+  assert.throws(
+    () => outbox.recordOutboxSuccess(claimed, '😀😀😀', t0 + 2_000),
+    RangeError,
+    '3 emojis (UTF-16 length 6, code-point length 3) must be rejected'
+  );
+  const shortRecon = outbox.reconcileSettlementBatch(
+    [{ idempotencyKey: 'K-SHORT', amountPaise: 5000 }],
+    [{ idempotencyKey: 'K-SHORT', amountPaise: 5000, utr: 'X' }]
+  );
+  assert.equal(shortRecon.balanced, false);
+  assert.ok(shortRecon.invalidEntries.length === 1);
+  assert.ok(shortRecon.invalidEntries[0].includes('6 non-whitespace code points'));
+
+  // 4. C-07: Normalized role casing & fail-closed unknown roles in evaluateRoleComplianceLicence()
+  const lowerBartenderBad = safety.evaluateRoleComplianceLicence({
+    role: ' bartender ' as 'BARTENDER',
+    alcoholLicenceVerified: false,
+  });
+  assert.equal(lowerBartenderBad.compliant, false);
+  assert.equal(lowerBartenderBad.role, 'BARTENDER');
+
+  const lowerBartenderOk = safety.evaluateRoleComplianceLicence({
+    role: 'bartender' as 'BARTENDER',
+    alcoholLicenceVerified: true,
+  });
+  assert.equal(lowerBartenderOk.compliant, true);
+
+  const unknownRole = safety.evaluateRoleComplianceLicence({ role: 'NINJA' as 'STEWARD' });
+  assert.equal(unknownRole.compliant, false);
+  assert.ok(unknownRole.missingRequirements[0].includes('Unknown or invalid role'));
+
+  // 5. C-09: Dedicated deny_shift_message_mutation() trigger & rollback drops
+  const migSql = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  const rollbackSql = fs.readFileSync(path.join(root, 'db/rollback.sql'), 'utf8');
+  for (const [label, text] of [['001_atithi_v14.sql', migSql], ['sqlSchema.ts', sql.POSTGRES_V14_MIGRATION_SQL]] as const) {
+    assert.ok(
+      text.includes('CREATE OR REPLACE FUNCTION atithi_v14.deny_shift_message_mutation()') &&
+        text.includes("shift_messages is append-only (do not mutate or delete audit chat logs).") &&
+        text.includes('FOR EACH ROW EXECUTE FUNCTION atithi_v14.deny_shift_message_mutation();'),
+      `${label} missing dedicated deny_shift_message_mutation() trigger (C-09)`
+    );
+  }
+  for (const [label, rb] of [
+    ['rollback.sql', rollbackSql],
+    ['POSTGRES_ROLLBACK_SQL', sql.POSTGRES_ROLLBACK_SQL],
+  ] as const) {
+    assert.ok(
+      rb.includes('DROP FUNCTION IF EXISTS atithi_v14.deny_shift_message_mutation();'),
+      `${label} missing deny_shift_message_mutation() rollback drop`
+    );
+  }
+});
+
 
 
 
