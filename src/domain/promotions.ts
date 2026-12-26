@@ -909,4 +909,150 @@ export function recommendPlanForBuyer(params: {
   };
 }
 
+/**
+ * V14.21: Prepaid Buyer Credit Packs (exact integer paise, ex-GST).
+ * Available ONLY to HOTEL, EVENT_COMPANY, and CATERER buyers (FAMILY_HOST strictly blocked).
+ * Requires confirmed 100% upfront payment before credits become active.
+ */
+export type BuyerCreditPackCode = 'PACK_10' | 'PACK_25';
+export type CreditPackEligibleBuyerType = Exclude<BuyerType, 'FAMILY_HOST'>;
 
+export interface BuyerCreditPackSpec {
+  code: BuyerCreditPackCode;
+  label: string;
+  eventsIncluded: number;
+  priceExGstPaise: Paise;
+  perEventEffectiveExGstPaise: Paise;
+  savingsVsPayPerEventPaise: Paise;
+}
+
+export const BUYER_CREDIT_PACKS: Readonly<Record<BuyerCreditPackCode, BuyerCreditPackSpec>> = Object.freeze({
+  PACK_10: Object.freeze({
+    code: 'PACK_10',
+    label: '10-Event Prepaid Pack',
+    eventsIncluded: 10,
+    priceExGstPaise: 449_000, // ₹4,490 ex-GST (₹449/event)
+    perEventEffectiveExGstPaise: 44_900,
+    savingsVsPayPerEventPaise: 10 * PAY_PER_EVENT_FEE_PAISE - 449_000, // ₹500 saved
+  }),
+  PACK_25: Object.freeze({
+    code: 'PACK_25',
+    label: '25-Event Prepaid Pack',
+    eventsIncluded: 25,
+    priceExGstPaise: 1_047_500, // ₹10,475 ex-GST (₹419/event)
+    perEventEffectiveExGstPaise: 41_900,
+    savingsVsPayPerEventPaise: 25 * PAY_PER_EVENT_FEE_PAISE - 1_047_500, // ₹2,000 saved
+  }),
+});
+
+export interface BuyerCreditPackQuoteInput {
+  packCode: BuyerCreditPackCode | string;
+  buyerType: BuyerType | string;
+  paymentConfirmed: boolean;
+}
+
+export interface BuyerCreditPackQuoteResult {
+  allowed: boolean;
+  creditsActive: boolean;
+  packCode: BuyerCreditPackCode | null;
+  buyerType: string;
+  eventsIncluded: number;
+  priceExGstPaise: Paise;
+  gst18Paise: Paise;
+  totalInclGstPaise: Paise;
+  perEventEffectiveExGstPaise: Paise;
+  savingsVsPayPerEventPaise: Paise;
+  workerSoftwareFeePaise: 0;
+  mandatoryAgencyFeePaise: 0;
+  rbiWorkerWalletTriggered: false;
+  reason: string | null;
+}
+
+export function quoteBuyerCreditPack(input: BuyerCreditPackQuoteInput): BuyerCreditPackQuoteResult {
+  const rawPack = typeof input?.packCode === 'string' ? input.packCode.trim().toUpperCase() : '';
+  const rawBuyer = typeof input?.buyerType === 'string' ? input.buyerType.trim().toUpperCase() : '';
+  const paymentConfirmed = input?.paymentConfirmed === true;
+
+  if (!Object.hasOwn(BUYER_CREDIT_PACKS, rawPack)) {
+    return {
+      allowed: false,
+      creditsActive: false,
+      packCode: null,
+      buyerType: rawBuyer,
+      eventsIncluded: 0,
+      priceExGstPaise: 0,
+      gst18Paise: 0,
+      totalInclGstPaise: 0,
+      perEventEffectiveExGstPaise: 0,
+      savingsVsPayPerEventPaise: 0,
+      workerSoftwareFeePaise: 0,
+      mandatoryAgencyFeePaise: 0,
+      rbiWorkerWalletTriggered: false,
+      reason: `Unknown buyer credit pack '${rawPack}' (allowed: PACK_10, PACK_25).`,
+    };
+  }
+
+  const pack = BUYER_CREDIT_PACKS[rawPack as BuyerCreditPackCode];
+
+  if (rawBuyer === 'FAMILY_HOST') {
+    return {
+      allowed: false,
+      creditsActive: false,
+      packCode: pack.code,
+      buyerType: rawBuyer,
+      eventsIncluded: 0,
+      priceExGstPaise: 0,
+      gst18Paise: 0,
+      totalInclGstPaise: 0,
+      perEventEffectiveExGstPaise: 0,
+      savingsVsPayPerEventPaise: 0,
+      workerSoftwareFeePaise: 0,
+      mandatoryAgencyFeePaise: 0,
+      rbiWorkerWalletTriggered: false,
+      reason: 'FAMILY_HOST is blocked from bulk prepaid credit packs — use EVENT_HOST_MICRO_PACK (₹999/event prepaid).',
+    };
+  }
+
+  if (rawBuyer !== 'HOTEL' && rawBuyer !== 'EVENT_COMPANY' && rawBuyer !== 'CATERER') {
+    return {
+      allowed: false,
+      creditsActive: false,
+      packCode: pack.code,
+      buyerType: rawBuyer,
+      eventsIncluded: 0,
+      priceExGstPaise: 0,
+      gst18Paise: 0,
+      totalInclGstPaise: 0,
+      perEventEffectiveExGstPaise: 0,
+      savingsVsPayPerEventPaise: 0,
+      workerSoftwareFeePaise: 0,
+      mandatoryAgencyFeePaise: 0,
+      rbiWorkerWalletTriggered: false,
+      reason: `Unsupported buyerType '${rawBuyer}' for credit packs (allowed: HOTEL, EVENT_COMPANY, CATERER).`,
+    };
+  }
+
+  const priceExGstPaise = pack.priceExGstPaise;
+  const gst18Scaled = assertSafeIntegerArithmetic(priceExGstPaise * 18, 'creditPackGstScaled');
+  const gst18Paise = assertSafeIntegerArithmetic(Math.round(gst18Scaled / 100), 'creditPackGst18Paise');
+  const totalInclGstPaise = assertSafeIntegerArithmetic(priceExGstPaise + gst18Paise, 'creditPackTotalInclGstPaise');
+
+  return {
+    allowed: true,
+    creditsActive: paymentConfirmed,
+    packCode: pack.code,
+    buyerType: rawBuyer,
+    eventsIncluded: pack.eventsIncluded,
+    priceExGstPaise,
+    gst18Paise,
+    totalInclGstPaise,
+    perEventEffectiveExGstPaise: pack.perEventEffectiveExGstPaise,
+    savingsVsPayPerEventPaise: pack.savingsVsPayPerEventPaise,
+    workerSoftwareFeePaise: 0,
+    mandatoryAgencyFeePaise: 0,
+    rbiWorkerWalletTriggered: false,
+    reason: paymentConfirmed
+      ? `${pack.label} active for ${rawBuyer}: ${pack.eventsIncluded} prepaid event credits unlocked.`
+      : `Payment confirmation required before ${pack.label} credits can be activated (creditsActive: false).`,
+  };
+}

@@ -142,8 +142,11 @@ export function claimOutboxJobForDispatch(job: PayoutOutboxJob, nowMs: number): 
 }
 
 const UNICODE_WHITESPACE_REGEX =
-  /[\s\u000B\u00A0\u00AD\u034F\u061C\u115F\u1160\u180E\u2007-\u200F\u2028-\u202F\u205F\u2060\u2061-\u2069\u3000\u3164\uFE0F\uFEFF]+/g;
+  /[\s\u000B\u0085\u00A0\u00AD\u034F\u061C\u115F\u1160\u180E\u2007-\u200F\u2028-\u202F\u205F\u2060\u2061-\u2069\u3000\u3164\uFE0F\uFEFF]+/g;
 const ASCII_CONTROL_REGEX = /[\u0000-\u001F\u007F]/;
+const NEL_WHITESPACE_REGEX = /\u0085/;
+const UNPAIRED_SURROGATE_REGEX = /(?:^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])/;
+const STRICT_BANK_UTR_REGEX = /^[A-Za-z0-9\-_]{6,}$/;
 
 function stripUtrWhitespace(utr: string): string {
   if (typeof utr !== 'string') return '';
@@ -157,7 +160,8 @@ export function normalizeBankUtr(utr: string): string {
 
 /**
  * Validates raw UTR before case-folding so expanding characters like 'ßßß' (3 cp -> 6 after .toUpperCase())
- * cannot bypass the PostgreSQL char_length >= 6 invariant, and rejects NUL/ASCII control characters.
+ * cannot bypass the PostgreSQL char_length >= 6 invariant, rejects NUL/ASCII controls, U+0085, and
+ * unpaired UTF-16 surrogates, and requires strict ASCII bank UTR characters (/^[A-Za-z0-9\-_]{6,}$/).
  */
 function validateBankUtr(rawUtr: unknown): { ok: boolean; normalized: string; reason?: string } {
   if (typeof rawUtr !== 'string') {
@@ -166,12 +170,21 @@ function validateBankUtr(rawUtr: unknown): { ok: boolean; normalized: string; re
   if (ASCII_CONTROL_REGEX.test(rawUtr)) {
     return { ok: false, normalized: '', reason: 'bank UTR must not contain NUL or ASCII control characters' };
   }
+  if (NEL_WHITESPACE_REGEX.test(rawUtr)) {
+    return { ok: false, normalized: '', reason: 'bank UTR must not contain U+0085 (NEL) control/whitespace character' };
+  }
+  if (UNPAIRED_SURROGATE_REGEX.test(rawUtr)) {
+    return { ok: false, normalized: '', reason: 'bank UTR must not contain unpaired UTF-16 surrogates' };
+  }
   const stripped = stripUtrWhitespace(rawUtr);
   if (!stripped) {
     return { ok: false, normalized: '', reason: 'missing bank UTR' };
   }
   if (Array.from(stripped).length < 6) {
     return { ok: false, normalized: '', reason: 'bank UTR must contain at least 6 non-whitespace code points' };
+  }
+  if (!STRICT_BANK_UTR_REGEX.test(stripped)) {
+    return { ok: false, normalized: '', reason: 'bank UTR must contain only ASCII alphanumeric, hyphen, or underscore characters' };
   }
   return { ok: true, normalized: stripped.toUpperCase() };
 }

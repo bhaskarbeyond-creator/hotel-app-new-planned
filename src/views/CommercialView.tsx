@@ -23,18 +23,22 @@ import {
   type ProviderCode,
 } from '../domain/paymentProvider';
 import {
+  BUYER_CREDIT_PACKS,
   BUYER_TYPE_PROFILES,
   DAY_ONE_ADDONS,
   FREE_ONRAMP_MAX_EVENTS,
   MAX_REASONABLE_EVENTS,
   PAY_PER_EVENT_FEE_PAISE,
+  quoteBuyerCreditPack,
   quoteDayOneEcosystem,
   quotePayPerEventOnRamp,
   recommendPlanForBuyer,
+  type BuyerCreditPackCode,
   type BuyerType,
 } from '../domain/promotions';
 import {
   DEFAULT_TRIAL_COST_PER_HOTEL_PAISE,
+  evaluateDealMarginFloor,
   evaluateFixedCostUnlock,
   evaluatePrepaidEventGate,
   evaluateTrialSafetyGuard,
@@ -205,6 +209,36 @@ export function CommercialView() {
         minRunwayMonths: 3,
       }),
     [riskMonthlyFixedRupees, riskCollectedCashRupees]
+  );
+
+  // V14.21 Prepaid Buyer Credit Packs & Combined Deal Margin-Floor Gate state
+  const [selectedPackCode, setSelectedPackCode] = useState<BuyerCreditPackCode>('PACK_10');
+  const [packPaymentConfirmed, setPackPaymentConfirmed] = useState(false);
+  const [dealListPriceRupees, setDealListPriceRupees] = useState(59_990);
+  const [dealDiscountRupees, setDealDiscountRupees] = useState(5_000);
+  const [dealReferralRupees, setDealReferralRupees] = useState(5_000);
+  const [dealVarCostRupees, setDealVarCostRupees] = useState(28_000);
+
+  const creditPackQuote = useMemo(
+    () =>
+      quoteBuyerCreditPack({
+        packCode: selectedPackCode,
+        buyerType: selectedBuyerType,
+        paymentConfirmed: packPaymentConfirmed,
+      }),
+    [selectedPackCode, selectedBuyerType, packPaymentConfirmed]
+  );
+
+  const dealMarginGate = useMemo(
+    () =>
+      evaluateDealMarginFloor({
+        annualListPricePaise: dealListPriceRupees * 100,
+        totalDiscountPaise: dealDiscountRupees * 100,
+        referralCreditPaise: dealReferralRupees * 100,
+        estimatedVariableCostPaise: dealVarCostRupees * 100,
+        minNetMarginPct: 20,
+      }),
+    [dealListPriceRupees, dealDiscountRupees, dealReferralRupees, dealVarCostRupees]
   );
 
   const v13Res = useMemo(
@@ -1307,6 +1341,166 @@ export function CommercialView() {
                 {!fixedCostUnlock.unlocked && (
                   <div className="font-medium text-[#92400E]">{fixedCostUnlock.reason}</div>
                 )}
+              </div>
+            </section>
+
+            {/* V14.21 Card 5: Prepaid Buyer Credit Packs & Margin-Floor Gate */}
+            <section
+              aria-label="Prepaid Buyer Credit Packs and Margin-Floor Gate"
+              className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[#F1F5F9]">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#0F172A]">Prepaid Buyer Credit Packs &amp; Margin-Floor Gate</h3>
+                  <p className="text-xs text-[#64748B] mt-0.5">
+                    PACK_10 (₹4,490 ex-GST) &amp; PACK_25 (₹10,475 ex-GST) for B2B buyers only, plus combined discount + referral net-margin guard (≥20%).
+                  </p>
+                </div>
+                <span
+                  className={`inline-flex items-center px-2.5 py-1 rounded text-xs font-mono font-semibold border whitespace-nowrap ${
+                    dealMarginGate.allowed
+                      ? 'bg-[#F0FDF4] text-[#14532D] border-[#86EFAC]'
+                      : 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]'
+                  }`}
+                >
+                  {dealMarginGate.allowed ? 'MARGIN FLOOR OK' : 'MARGIN BLOCKED'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="space-y-3">
+                  <div className="text-xs font-semibold text-[#0F172A]">
+                    Buyer Credit Pack ({selectedBuyerType})
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {(['PACK_10', 'PACK_25'] as const).map((code) => {
+                      const pack = BUYER_CREDIT_PACKS[code];
+                      const active = selectedPackCode === code;
+                      return (
+                        <button
+                          key={code}
+                          type="button"
+                          onClick={() => setSelectedPackCode(code)}
+                          className={`min-h-11 px-3 py-2 text-xs font-medium rounded border ${
+                            active
+                              ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                              : 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1] hover:bg-white'
+                          }`}
+                        >
+                          {code} ({pack.eventsIncluded} · {formatINR(pack.priceExGstPaise, 0)})
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => setPackPaymentConfirmed((v) => !v)}
+                      className={`min-h-11 px-3 py-2 text-xs font-medium rounded border ${
+                        packPaymentConfirmed
+                          ? 'bg-[#15803D] text-white border-[#15803D]'
+                          : 'bg-white text-[#334155] border-[#CBD5E1]'
+                      }`}
+                    >
+                      Payment: {packPaymentConfirmed ? 'CONFIRMED' : 'UNPAID'}
+                    </button>
+                  </div>
+
+                  <div
+                    className={`p-3 border rounded text-xs space-y-1 ${
+                      !creditPackQuote.allowed
+                        ? 'bg-[#FEF2F2] border-[#FECACA] text-[#7F1D1D]'
+                        : creditPackQuote.creditsActive
+                        ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]'
+                        : 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]'
+                    }`}
+                  >
+                    <div className="font-mono font-semibold">
+                      Allowed: {creditPackQuote.allowed ? 'YES' : 'NO'} · creditsActive: {creditPackQuote.creditsActive ? 'TRUE' : 'FALSE'}
+                    </div>
+                    {creditPackQuote.allowed && (
+                      <div className="font-mono tabular-nums">
+                        {formatINR(creditPackQuote.priceExGstPaise, 0)} ex-GST + {formatINR(creditPackQuote.gst18Paise)} GST = {formatINR(creditPackQuote.totalInclGstPaise)}
+                      </div>
+                    )}
+                    <div className="text-[#334155]">{creditPackQuote.reason}</div>
+                    <div className="font-mono text-[#475569]">
+                      Worker Fee: ₹{creditPackQuote.workerSoftwareFeePaise} · Mandatory Agency Fee: ₹{creditPackQuote.mandatoryAgencyFeePaise} · RBI Worker Wallet: {creditPackQuote.rbiWorkerWalletTriggered ? 'YES' : 'NO'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  <div className="text-xs font-semibold text-[#0F172A]">Combined Deal Margin-Floor Gate (≥20%)</div>
+                  <div className="grid grid-cols-2 gap-2.5 text-xs">
+                    <label className="space-y-1">
+                      <span className="block text-[#475569] font-medium">Annual list (₹)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step={1000}
+                        value={dealListPriceRupees}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (Number.isSafeInteger(v) && v >= 0 && v <= 10_000_000) setDealListPriceRupees(v);
+                        }}
+                        className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="block text-[#475569] font-medium">Discount (₹)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step={500}
+                        value={dealDiscountRupees}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (Number.isSafeInteger(v) && v >= 0 && v <= 10_000_000) setDealDiscountRupees(v);
+                        }}
+                        className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="block text-[#475569] font-medium">Referral credit (₹)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step={500}
+                        value={dealReferralRupees}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (Number.isSafeInteger(v) && v >= 0 && v <= 10_000_000) setDealReferralRupees(v);
+                        }}
+                        className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="block text-[#475569] font-medium">Variable cost (₹)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step={1000}
+                        value={dealVarCostRupees}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (Number.isSafeInteger(v) && v >= 0 && v <= 10_000_000) setDealVarCostRupees(v);
+                        }}
+                        className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                      />
+                    </label>
+                  </div>
+                  <div
+                    className={`p-3 border rounded text-xs space-y-1 ${
+                      dealMarginGate.allowed
+                        ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]'
+                        : 'bg-[#FEF2F2] border-[#FECACA] text-[#7F1D1D]'
+                    }`}
+                  >
+                    <div className="font-mono font-semibold tabular-nums">
+                      Net Rev: {formatINR(dealMarginGate.netRevenuePaise, 0)} · Contribution: {formatINR(dealMarginGate.contributionMarginPaise, 0)} ({dealMarginGate.netMarginPct.toFixed(2)}%)
+                    </div>
+                    <div>{dealMarginGate.reason}</div>
+                  </div>
+                </div>
               </div>
             </section>
           </div>

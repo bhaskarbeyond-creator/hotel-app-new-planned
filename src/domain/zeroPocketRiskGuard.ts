@@ -47,9 +47,11 @@ export function evaluateTrialSafetyGuard(input: TrialSafetyGuardInput): TrialSaf
   if (
     typeof costPerTrialHotelPaise !== 'number' ||
     !Number.isSafeInteger(costPerTrialHotelPaise) ||
-    costPerTrialHotelPaise < 0
+    costPerTrialHotelPaise < DEFAULT_TRIAL_COST_PER_HOTEL_PAISE
   ) {
-    throw new RangeError('costPerTrialHotelPaise must be a non-negative safe integer');
+    throw new RangeError(
+      `costPerTrialHotelPaise must be a safe integer >= ${DEFAULT_TRIAL_COST_PER_HOTEL_PAISE} (₹775 hard floor)`
+    );
   }
 
   const requiredBudgetPaise = requested * costPerTrialHotelPaise;
@@ -99,13 +101,41 @@ export interface PrepaidEventGateResult {
   workerSoftwareFeePaise: 0;
 }
 
+const KNOWN_GATE_PLANS = new Set<PrepaidGatePlanCode>([
+  'FREE_ONRAMP',
+  'PAY_PER_EVENT',
+  'EVENT_HOST_MICRO_PACK',
+  'STARTER_15',
+  'GROWTH_40',
+  'ENTERPRISE',
+]);
+
 const STRICT_PREPAID_PLANS = new Set<PrepaidGatePlanCode>(['PAY_PER_EVENT', 'EVENT_HOST_MICRO_PACK']);
 
 export function evaluatePrepaidEventGate(input: PrepaidEventGateInput): PrepaidEventGateResult {
   if (!input || typeof input.planCode !== 'string') {
-    throw new RangeError('planCode is required');
+    return {
+      qrMintAllowed: false,
+      dispatchAllowed: false,
+      blockedReason: 'Missing or non-string planCode — fail-closed.',
+      prepaidRequired: true,
+      standbySubsidyAllowed: false,
+      workerSoftwareFeePaise: 0,
+    };
   }
-  const prepaidRequired = STRICT_PREPAID_PLANS.has(input.planCode);
+  const normalizedPlan = input.planCode.trim().toUpperCase();
+  if (!KNOWN_GATE_PLANS.has(normalizedPlan as PrepaidGatePlanCode)) {
+    return {
+      qrMintAllowed: false,
+      dispatchAllowed: false,
+      blockedReason: `Unknown or malformed planCode '${normalizedPlan}' — fail-closed.`,
+      prepaidRequired: true,
+      standbySubsidyAllowed: false,
+      workerSoftwareFeePaise: 0,
+    };
+  }
+  const plan = normalizedPlan as PrepaidGatePlanCode;
+  const prepaidRequired = STRICT_PREPAID_PLANS.has(plan);
   const paymentConfirmed = input.paymentConfirmed === true;
   const standbyRequested = input.standbyRequested === true;
   const standbyPrepaid = input.standbyPrepaid === true;
@@ -114,7 +144,7 @@ export function evaluatePrepaidEventGate(input: PrepaidEventGateInput): PrepaidE
     return {
       qrMintAllowed: false,
       dispatchAllowed: false,
-      blockedReason: `${input.planCode} requires 100% prepaid payment confirmation before QR gate minting or crew dispatch.`,
+      blockedReason: `${plan} requires 100% prepaid payment confirmation before QR gate minting or crew dispatch.`,
       prepaidRequired,
       standbySubsidyAllowed: false,
       workerSoftwareFeePaise: 0,
@@ -219,3 +249,106 @@ export function evaluateFixedCostUnlock(input: FixedCostUnlockInput): FixedCostU
       : `Fixed-cost scaling LOCKED: ${runwayMonths} mo runway < required ${minRunwayMonths} mo (shortfall ₹${(cashShortfallPaise / 100).toLocaleString('en-IN')}). Stay in Stage 0 Lean mode.`,
   };
 }
+
+export interface DealMarginFloorInput {
+  annualListPricePaise: number;
+  totalDiscountPaise: number;
+  referralCreditPaise: number;
+  estimatedVariableCostPaise: number;
+  minNetMarginPct?: number;
+}
+
+export interface DealMarginFloorResult {
+  allowed: boolean;
+  netRevenuePaise: Paise;
+  totalConcessionsPaise: Paise;
+  contributionMarginPaise: Paise;
+  netMarginPct: number;
+  minNetMarginPct: number;
+  workerSoftwareFeePaise: 0;
+  reason: string;
+}
+
+/**
+ * V14.21 Combined Deal Margin-Floor Gate:
+ * Rejects any stacked discount + referral credit combination that breaches minNetMarginPct
+ * (default 20%) or yields <= ₹0 contribution margin. All monetary inputs must be non-negative safe integers.
+ */
+export function evaluateDealMarginFloor(input: DealMarginFloorInput): DealMarginFloorResult {
+  const annualListPricePaise = input?.annualListPricePaise;
+  const totalDiscountPaise = input?.totalDiscountPaise;
+  const referralCreditPaise = input?.referralCreditPaise;
+  const estimatedVariableCostPaise = input?.estimatedVariableCostPaise;
+  const minNetMarginPct = input?.minNetMarginPct ?? 20;
+
+  for (const [label, val] of [
+    ['annualListPricePaise', annualListPricePaise],
+    ['totalDiscountPaise', totalDiscountPaise],
+    ['referralCreditPaise', referralCreditPaise],
+    ['estimatedVariableCostPaise', estimatedVariableCostPaise],
+  ] as const) {
+    if (typeof val !== 'number' || !Number.isSafeInteger(val) || val < 0) {
+      throw new RangeError(`${label} must be a non-negative safe integer`);
+    }
+  }
+  if (typeof minNetMarginPct !== 'number' || !Number.isFinite(minNetMarginPct) || minNetMarginPct < 0 || minNetMarginPct > 100) {
+    throw new RangeError('minNetMarginPct must be a finite number between 0 and 100');
+  }
+
+  const totalConcessionsPaise = totalDiscountPaise + referralCreditPaise;
+  if (!Number.isSafeInteger(totalConcessionsPaise)) {
+    throw new RangeError('totalConcessionsPaise exceeded safe integer range');
+  }
+  const netRevenuePaise = annualListPricePaise - totalConcessionsPaise;
+  if (!Number.isSafeInteger(netRevenuePaise)) {
+    throw new RangeError('netRevenuePaise exceeded safe integer range');
+  }
+  const contributionMarginPaise = netRevenuePaise - estimatedVariableCostPaise;
+  if (!Number.isSafeInteger(contributionMarginPaise)) {
+    throw new RangeError('contributionMarginPaise exceeded safe integer range');
+  }
+
+  if (netRevenuePaise <= 0) {
+    return {
+      allowed: false,
+      netRevenuePaise,
+      totalConcessionsPaise,
+      contributionMarginPaise,
+      netMarginPct: -100,
+      minNetMarginPct,
+      workerSoftwareFeePaise: 0,
+      reason: `Blocked: stacked concessions (₹${(totalConcessionsPaise / 100).toLocaleString('en-IN')}) wipe out annual list price (net revenue <= ₹0).`,
+    };
+  }
+
+  const rawMarginRatio = contributionMarginPaise / netRevenuePaise;
+  const netMarginPct = Math.round(rawMarginRatio * 10000) / 100;
+
+  if (contributionMarginPaise <= 0) {
+    return {
+      allowed: false,
+      netRevenuePaise,
+      totalConcessionsPaise,
+      contributionMarginPaise,
+      netMarginPct,
+      minNetMarginPct,
+      workerSoftwareFeePaise: 0,
+      reason: `Blocked: negative/zero contribution margin (₹${(contributionMarginPaise / 100).toLocaleString('en-IN')}).`,
+    };
+  }
+
+  const allowed = rawMarginRatio >= minNetMarginPct / 100;
+  return {
+    allowed,
+    netRevenuePaise,
+    totalConcessionsPaise,
+    contributionMarginPaise,
+    netMarginPct,
+    minNetMarginPct,
+    workerSoftwareFeePaise: 0,
+    reason: allowed
+      ? `Approved: net contribution ${netMarginPct.toFixed(2)}% meets >= ${minNetMarginPct}% margin floor (₹${(contributionMarginPaise / 100).toLocaleString('en-IN')}).`
+      : `Blocked: stacked concessions compress net margin to ${netMarginPct.toFixed(2)}% (< ${minNetMarginPct}% floor).`,
+  };
+}
+

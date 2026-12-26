@@ -2726,6 +2726,232 @@ test('[T-V1420-01] V14.20 Closure: TRUNCATE guards, shift_messages CHECKs, NUL &
   assert.ok(ciYaml.includes('shift_messages is append-only (do not mutate or delete audit chat logs).'));
 });
 
+test('[T-V1421-01] V14.21 Closure: PACK_10/PACK_25, FAMILY_HOST blocked, evaluateDealMarginFloor, lowercase pay_per_event blocked, trial cost floor >= 77500, strict ASCII UTR (emoji/U+0085/surrogate rejected), sponsor_budget SQL & webhook_events BEFORE DELETE', async () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const pro = await import('./promotions');
+  const risk = await import('./zeroPocketRiskGuard');
+  const outbox = await import('./payoutOutbox');
+  const sql = await import('../data/sqlSchema');
+
+  // 1. Prepaid Buyer Credit Packs (PACK_10 / PACK_25) & zero invariants
+  assert.equal(pro.BUYER_CREDIT_PACKS.PACK_10.eventsIncluded, 10);
+  assert.equal(pro.BUYER_CREDIT_PACKS.PACK_10.priceExGstPaise, 449_000);
+  assert.equal(pro.BUYER_CREDIT_PACKS.PACK_25.eventsIncluded, 25);
+  assert.equal(pro.BUYER_CREDIT_PACKS.PACK_25.priceExGstPaise, 1_047_500);
+
+  for (const buyer of ['HOTEL', 'EVENT_COMPANY', 'CATERER'] as const) {
+    const unpaid = pro.quoteBuyerCreditPack({ packCode: 'PACK_10', buyerType: buyer, paymentConfirmed: false });
+    assert.equal(unpaid.allowed, true);
+    assert.equal(unpaid.creditsActive, false);
+    assert.equal(unpaid.workerSoftwareFeePaise, 0);
+    assert.equal(unpaid.mandatoryAgencyFeePaise, 0);
+    assert.equal(unpaid.rbiWorkerWalletTriggered, false);
+
+    const paid = pro.quoteBuyerCreditPack({ packCode: 'pack_25', buyerType: buyer, paymentConfirmed: true });
+    assert.equal(paid.allowed, true);
+    assert.equal(paid.creditsActive, true);
+    assert.equal(paid.packCode, 'PACK_25');
+    assert.equal(paid.priceExGstPaise, 1_047_500);
+    assert.equal(paid.workerSoftwareFeePaise, 0);
+    assert.equal(paid.mandatoryAgencyFeePaise, 0);
+    assert.equal(paid.rbiWorkerWalletTriggered, false);
+  }
+
+  const familyBlocked = pro.quoteBuyerCreditPack({ packCode: 'PACK_10', buyerType: 'FAMILY_HOST', paymentConfirmed: true });
+  assert.equal(familyBlocked.allowed, false);
+  assert.equal(familyBlocked.creditsActive, false);
+  assert.equal(familyBlocked.workerSoftwareFeePaise, 0);
+  assert.equal(familyBlocked.mandatoryAgencyFeePaise, 0);
+  assert.equal(familyBlocked.rbiWorkerWalletTriggered, false);
+
+  const badPack = pro.quoteBuyerCreditPack({ packCode: 'PACK_999', buyerType: 'HOTEL', paymentConfirmed: true });
+  assert.equal(badPack.allowed, false);
+  assert.equal(badPack.creditsActive, false);
+
+  // 2. Combined Deal Margin-Floor Gate
+  const healthyDeal = risk.evaluateDealMarginFloor({
+    annualListPricePaise: 5_999_000,
+    totalDiscountPaise: 500_000,
+    referralCreditPaise: 500_000,
+    estimatedVariableCostPaise: 2_800_000,
+    minNetMarginPct: 20,
+  });
+  assert.equal(healthyDeal.allowed, true);
+  assert.equal(healthyDeal.netRevenuePaise, 4_999_000);
+  assert.equal(healthyDeal.contributionMarginPaise, 2_199_000);
+  assert.equal(healthyDeal.workerSoftwareFeePaise, 0);
+
+  const thinDeal = risk.evaluateDealMarginFloor({
+    annualListPricePaise: 5_999_000,
+    totalDiscountPaise: 1_500_000,
+    referralCreditPaise: 500_000,
+    estimatedVariableCostPaise: 3_500_000,
+    minNetMarginPct: 20,
+  });
+  assert.equal(thinDeal.allowed, false);
+  assert.ok(thinDeal.netMarginPct < 20);
+
+  const zeroContrib = risk.evaluateDealMarginFloor({
+    annualListPricePaise: 5_000_000,
+    totalDiscountPaise: 1_000_000,
+    referralCreditPaise: 1_000_000,
+    estimatedVariableCostPaise: 3_000_000,
+    minNetMarginPct: 0,
+  });
+  assert.equal(zeroContrib.allowed, false);
+  assert.equal(zeroContrib.contributionMarginPaise, 0);
+
+  const wipedOut = risk.evaluateDealMarginFloor({
+    annualListPricePaise: 5_000_000,
+    totalDiscountPaise: 4_000_000,
+    referralCreditPaise: 1_500_000,
+    estimatedVariableCostPaise: 500_000,
+  });
+  assert.equal(wipedOut.allowed, false);
+  assert.ok(wipedOut.netRevenuePaise < 0);
+
+  assert.throws(
+    () =>
+      risk.evaluateDealMarginFloor({
+        annualListPricePaise: -1,
+        totalDiscountPaise: 0,
+        referralCreditPaise: 0,
+        estimatedVariableCostPaise: 0,
+      }),
+    RangeError
+  );
+  assert.throws(
+    () =>
+      risk.evaluateDealMarginFloor({
+        annualListPricePaise: 1000.5,
+        totalDiscountPaise: 0,
+        referralCreditPaise: 0,
+        estimatedVariableCostPaise: 0,
+      }),
+    RangeError
+  );
+
+  // 3. S-11 CFO Hardening: lowercase 'pay_per_event' & unknown plans fail-closed; trial cost floor >= 77500
+  const lowerPpe = risk.evaluatePrepaidEventGate({
+    planCode: 'pay_per_event' as 'PAY_PER_EVENT',
+    paymentConfirmed: false,
+  });
+  assert.equal(lowerPpe.qrMintAllowed, false);
+  assert.equal(lowerPpe.dispatchAllowed, false);
+  assert.equal(lowerPpe.prepaidRequired, true);
+
+  const paddedMicro = risk.evaluatePrepaidEventGate({
+    planCode: ' event_host_micro_pack ' as 'EVENT_HOST_MICRO_PACK',
+    paymentConfirmed: false,
+  });
+  assert.equal(paddedMicro.qrMintAllowed, false);
+  assert.equal(paddedMicro.dispatchAllowed, false);
+
+  const unknownPlan = risk.evaluatePrepaidEventGate({
+    planCode: 'SUPER_SECRET_FREE' as 'FREE_ONRAMP',
+    paymentConfirmed: true,
+  });
+  assert.equal(unknownPlan.qrMintAllowed, false);
+  assert.equal(unknownPlan.dispatchAllowed, false);
+  assert.equal(unknownPlan.prepaidRequired, true);
+
+  assert.throws(
+    () =>
+      risk.evaluateTrialSafetyGuard({
+        liveTrialHotelsRequested: 10,
+        sponsorBudgetPaise: 0,
+        costPerTrialHotelPaise: 0,
+      }),
+    RangeError,
+    'costPerTrialHotelPaise = 0 bypass must throw RangeError'
+  );
+  assert.throws(
+    () =>
+      risk.evaluateTrialSafetyGuard({
+        liveTrialHotelsRequested: 1,
+        sponsorBudgetPaise: 100_000,
+        costPerTrialHotelPaise: 77_499,
+      }),
+    RangeError,
+    'costPerTrialHotelPaise below 77500 hard floor must throw RangeError'
+  );
+
+  // 4. R-04 UTR Hardening: reject emoji-only, U+0085 (NEL), and unpaired UTF-16 surrogates in both functions
+  const t0 = 1_766_900_000_000;
+  const claimed = outbox.claimOutboxJobForDispatch(
+    outbox.createOutboxJob({
+      id: 'JOB-V1421',
+      tenantId: 'TEN-1',
+      idempotencyKey: 'KEY-V1421',
+      amountPaise: 75_000,
+      channel: 'IMPS',
+      nowMs: t0,
+    }),
+    t0 + 1_000
+  ).job;
+  const badUtrs = [
+    '😀😀😀😀😀😀',
+    'ABCDEF\u00851234',
+    '\u0085\u0085\u0085\u0085\u0085\u0085',
+    'ABCD\uD800EFGH',
+    'ABCD\uDC00EFGH',
+  ];
+  for (const badUtr of badUtrs) {
+    assert.throws(() => outbox.recordOutboxSuccess(claimed, badUtr, t0 + 2_000), RangeError, `UTR '${badUtr}' must throw`);
+  }
+  const reconBadUtrs = outbox.reconcileSettlementBatch(
+    badUtrs.map((_, idx) => ({ idempotencyKey: `K-V21-${idx}`, amountPaise: 1000 })),
+    badUtrs.map((utr, idx) => ({ idempotencyKey: `K-V21-${idx}`, amountPaise: 1000, utr }))
+  );
+  assert.equal(reconBadUtrs.balanced, false);
+  assert.equal(reconBadUtrs.invalidEntries.length, badUtrs.length);
+
+  const validAsciiUtr = outbox.recordOutboxSuccess(claimed, 'HDFC-2026_001234', t0 + 2_000);
+  assert.equal(validAsciiUtr.status, 'SUCCEEDED');
+
+  // 5. SQL: sponsor_budget_wallets, sponsor_budget_reservations, webhook_events BEFORE DELETE, forced RLS & rollback drops
+  const migSql = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  const rollbackSql = fs.readFileSync(path.join(root, 'db/rollback.sql'), 'utf8');
+  for (const [label, text] of [['001_atithi_v14.sql', migSql], ['sqlSchema.ts', sql.POSTGRES_V14_MIGRATION_SQL]] as const) {
+    assert.ok(text.includes('CREATE TABLE IF NOT EXISTS atithi_v14.sponsor_budget_wallets'), `${label} missing sponsor_budget_wallets`);
+    assert.ok(text.includes('CHECK (total_funded_paise >= 0 AND total_funded_paise <= 9007199254740991)'), `${label} missing total_funded_paise safe-int CHECK`);
+    assert.ok(text.includes('CHECK (reserved_paise >= 0 AND reserved_paise <= total_funded_paise)'), `${label} missing reserved_paise CHECK`);
+    assert.ok(text.includes('trg_sponsor_budget_wallets_no_truncate'), `${label} missing sponsor_budget_wallets TRUNCATE guard`);
+    assert.ok(text.includes('CREATE TABLE IF NOT EXISTS atithi_v14.sponsor_budget_reservations'), `${label} missing sponsor_budget_reservations`);
+    assert.ok(text.includes('CHECK (amount_paise > 0 AND amount_paise <= 9007199254740991)'), `${label} missing reservation amount_paise CHECK`);
+    assert.ok(text.includes('trg_sponsor_budget_reservations_immutable'), `${label} missing reservation BEFORE UPDATE OR DELETE guard`);
+    assert.ok(text.includes('trg_sponsor_budget_reservations_no_truncate'), `${label} missing reservation TRUNCATE guard`);
+    assert.ok(text.includes("'sponsor_budget_wallets'") && text.includes("'sponsor_budget_reservations'"), `${label} missing sponsor tables in forced RLS loop`);
+    assert.ok(
+      text.includes('trg_webhook_events_no_delete') && text.includes('BEFORE DELETE ON atithi_v14.webhook_events'),
+      `${label} missing webhook_events BEFORE DELETE guard (S-10)`
+    );
+  }
+  for (const [label, rb] of [['rollback.sql', rollbackSql], ['POSTGRES_ROLLBACK_SQL', sql.POSTGRES_ROLLBACK_SQL]] as const) {
+    assert.ok(rb.includes('DROP TRIGGER IF EXISTS trg_webhook_events_no_delete ON atithi_v14.webhook_events;'), `${label} missing webhook_events delete trigger drop`);
+    assert.ok(rb.includes('DROP TABLE IF EXISTS atithi_v14.sponsor_budget_reservations;'), `${label} missing sponsor_budget_reservations table drop`);
+    assert.ok(rb.includes('DROP TABLE IF EXISTS atithi_v14.sponsor_budget_wallets;'), `${label} missing sponsor_budget_wallets table drop`);
+    assert.ok(rb.includes('DROP FUNCTION IF EXISTS atithi_v14.reserve_sponsor_budget_atomic();'), `${label} missing reserve_sponsor_budget_atomic drop`);
+    assert.ok(rb.includes('DROP FUNCTION IF EXISTS atithi_v14.deny_sponsor_budget_mutation();'), `${label} missing deny_sponsor_budget_mutation drop`);
+    assert.ok(rb.includes('DROP FUNCTION IF EXISTS atithi_v14.deny_webhook_event_delete();'), `${label} missing deny_webhook_event_delete drop`);
+  }
+
+  // 6. CommercialView.tsx V14.21 card hygiene (zero mojibake + min-h-11)
+  const cvText = fs.readFileSync(path.join(root, 'src/views/CommercialView.tsx'), 'utf8');
+  for (const bad of ['Ã', 'â‚¹', 'Â', 'ðŸ', '\uFFFD']) {
+    assert.equal(cvText.includes(bad), false, `CommercialView.tsx contains mojibake token '${bad}'`);
+  }
+  const v21Idx = cvText.indexOf('Prepaid Buyer Credit Packs and Margin-Floor Gate');
+  assert.ok(v21Idx >= 0, 'CommercialView.tsx missing V14.21 credit packs & margin-floor card');
+  const v21EndIdx = cvText.indexOf('</section>', v21Idx);
+  const v21Slice = cvText.slice(v21Idx, v21EndIdx);
+  const v21Btns = v21Slice.match(/<button[\s\S]*?<\/button>/g) ?? [];
+  assert.ok(v21Btns.length >= 2, 'Expected interactive buttons in V14.21 card');
+  for (const btn of v21Btns) {
+    assert.ok(btn.includes('min-h-11'), `V14.21 button missing min-h-11 touch target: ${btn.slice(0, 120)}`);
+  }
+});
+
 
 
 

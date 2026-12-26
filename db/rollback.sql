@@ -1,5 +1,9 @@
 -- Safe Explicit Rollback (No CASCADE — protects unrelated schemas)
 BEGIN;
+DROP TRIGGER IF EXISTS trg_sponsor_budget_reservations_no_truncate ON atithi_v14.sponsor_budget_reservations;
+DROP TRIGGER IF EXISTS trg_sponsor_budget_reservations_immutable ON atithi_v14.sponsor_budget_reservations;
+DROP TRIGGER IF EXISTS trg_sponsor_budget_reservations_atomic ON atithi_v14.sponsor_budget_reservations;
+DROP TRIGGER IF EXISTS trg_sponsor_budget_wallets_no_truncate ON atithi_v14.sponsor_budget_wallets;
 DROP TRIGGER IF EXISTS trg_shift_messages_no_truncate ON atithi_v14.shift_messages;
 DROP TRIGGER IF EXISTS trg_shift_messages_immutable ON atithi_v14.shift_messages;
 DROP TRIGGER IF EXISTS trg_qr_token_redemptions_no_truncate ON atithi_v14.qr_token_redemptions;
@@ -7,6 +11,7 @@ DROP TRIGGER IF EXISTS trg_qr_token_redemptions_immutable ON atithi_v14.qr_token
 DROP TRIGGER IF EXISTS trg_payout_outbox_no_truncate ON atithi_v14.payout_outbox;
 DROP TRIGGER IF EXISTS trg_payout_outbox_no_delete_terminal ON atithi_v14.payout_outbox;
 DROP TRIGGER IF EXISTS trg_payout_outbox_immutable ON atithi_v14.payout_outbox;
+DROP TRIGGER IF EXISTS trg_webhook_events_no_delete ON atithi_v14.webhook_events;
 DROP TRIGGER IF EXISTS trg_webhook_events_no_truncate ON atithi_v14.webhook_events;
 DROP TRIGGER IF EXISTS trg_webhook_event_transition ON atithi_v14.webhook_events;
 DROP TRIGGER IF EXISTS trg_journal_line_same_tx ON atithi_v14.journal_lines;
@@ -16,6 +21,8 @@ DROP TRIGGER IF EXISTS trg_guard_earn ON atithi_v14.journal_entries;
 DROP TRIGGER IF EXISTS trg_banquet_report_integrity ON atithi_v14.banquet_reports;
 DROP TRIGGER IF EXISTS trg_attendance_integrity ON atithi_v14.attendance_events;
 DROP TRIGGER IF EXISTS trg_assignment_seat_capacity ON atithi_v14.assignments;
+DROP TABLE IF EXISTS atithi_v14.sponsor_budget_reservations;
+DROP TABLE IF EXISTS atithi_v14.sponsor_budget_wallets;
 DROP TABLE IF EXISTS atithi_v14.shift_messages;
 DROP TABLE IF EXISTS atithi_v14.qr_token_redemptions;
 DROP TABLE IF EXISTS atithi_v14.payout_outbox;
@@ -32,6 +39,9 @@ DROP TABLE IF EXISTS atithi_v14.property_delegations;
 DROP TABLE IF EXISTS atithi_v14.actors;
 DROP TABLE IF EXISTS atithi_v14.properties;
 DROP TABLE IF EXISTS atithi_v14.tenants;
+DROP FUNCTION IF EXISTS atithi_v14.reserve_sponsor_budget_atomic();
+DROP FUNCTION IF EXISTS atithi_v14.deny_sponsor_budget_mutation();
+DROP FUNCTION IF EXISTS atithi_v14.deny_webhook_event_delete();
 DROP FUNCTION IF EXISTS atithi_v14.deny_shift_message_mutation();
 DROP FUNCTION IF EXISTS atithi_v14.deny_qr_redemption_mutation();
 DROP FUNCTION IF EXISTS atithi_v14.guard_payout_outbox_delete();

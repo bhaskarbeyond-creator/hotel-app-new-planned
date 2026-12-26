@@ -565,6 +565,18 @@ CREATE TRIGGER trg_webhook_events_no_truncate
   BEFORE TRUNCATE ON atithi_v14.webhook_events
   FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_mutation();
 
+-- [V14.21 S-10] Block row-level deletion of webhook_events audit records
+CREATE OR REPLACE FUNCTION atithi_v14.deny_webhook_event_delete() RETURNS trigger
+LANGUAGE plpgsql SET search_path = atithi_v14, pg_temp AS $$
+BEGIN
+  RAISE EXCEPTION 'webhook_events is append-only (do not delete webhook audit records).';
+END; $$;
+
+DROP TRIGGER IF EXISTS trg_webhook_events_no_delete ON atithi_v14.webhook_events;
+CREATE TRIGGER trg_webhook_events_no_delete
+  BEFORE DELETE ON atithi_v14.webhook_events
+  FOR EACH ROW EXECUTE FUNCTION atithi_v14.deny_webhook_event_delete();
+
 -- [F-02 / V14.14 / V14.20 FIX] Durable transactional payout outbox table with tenant-scoped idempotency, SLA timestamps & RLS
 -- NOTE: U+0000 (NUL) is natively rejected by PostgreSQL TEXT input (SQLSTATE 22021); \u0000 is invalid in PG E'...' literals.
 CREATE TABLE IF NOT EXISTS atithi_v14.payout_outbox (
@@ -743,7 +755,90 @@ CREATE TRIGGER trg_shift_messages_no_truncate
   BEFORE TRUNCATE ON atithi_v14.shift_messages
   FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_shift_message_mutation();
 
--- [D-03 / V14.18] Pooled Multi-Tenant RLS across ALL 16 tables (including tenants, webhook_events, payout_outbox, qr_token_redemptions & shift_messages)
+-- [V14.21] Atomic Sponsor Budget Wallets & Append-Only Reservations (zero out-of-pocket trial subsidy burn)
+CREATE TABLE IF NOT EXISTS atithi_v14.sponsor_budget_wallets (
+  tenant_id           UUID NOT NULL,
+  id                  UUID NOT NULL,
+  label               TEXT NOT NULL CHECK (length(label) BETWEEN 1 AND 128 AND btrim(label) <> ''),
+  total_funded_paise  BIGINT NOT NULL DEFAULT 0 CHECK (total_funded_paise >= 0 AND total_funded_paise <= 9007199254740991),
+  reserved_paise      BIGINT NOT NULL DEFAULT 0 CHECK (reserved_paise >= 0 AND reserved_paise <= total_funded_paise),
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id) REFERENCES atithi_v14.tenants(id)
+);
+
+CREATE TABLE IF NOT EXISTS atithi_v14.sponsor_budget_reservations (
+  tenant_id           UUID NOT NULL,
+  id                  UUID NOT NULL,
+  wallet_id           UUID NOT NULL,
+  idempotency_key     TEXT NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 128 AND btrim(idempotency_key) <> ''),
+  trial_hotel_ref     TEXT NOT NULL CHECK (length(trial_hotel_ref) BETWEEN 1 AND 128 AND btrim(trial_hotel_ref) <> ''),
+  amount_paise        BIGINT NOT NULL CHECK (amount_paise > 0 AND amount_paise <= 9007199254740991),
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE (tenant_id, idempotency_key),
+  FOREIGN KEY (tenant_id) REFERENCES atithi_v14.tenants(id),
+  FOREIGN KEY (tenant_id, wallet_id) REFERENCES atithi_v14.sponsor_budget_wallets(tenant_id, id)
+);
+
+CREATE OR REPLACE FUNCTION atithi_v14.deny_sponsor_budget_mutation() RETURNS trigger
+LANGUAGE plpgsql SET search_path = atithi_v14, pg_temp AS $$
+BEGIN
+  RAISE EXCEPTION 'sponsor_budget_wallets/reservations are audit-protected (do not truncate or mutate reservations).';
+END; $$;
+
+CREATE OR REPLACE FUNCTION atithi_v14.reserve_sponsor_budget_atomic() RETURNS trigger
+LANGUAGE plpgsql SET search_path = atithi_v14, pg_temp AS $$
+DECLARE
+  v_total BIGINT;
+  v_reserved BIGINT;
+BEGIN
+  SELECT total_funded_paise, reserved_paise
+    INTO v_total, v_reserved
+    FROM atithi_v14.sponsor_budget_wallets
+   WHERE tenant_id = NEW.tenant_id AND id = NEW.wallet_id
+   FOR UPDATE;
+
+  IF v_total IS NULL THEN
+    RAISE EXCEPTION 'Sponsor budget wallet % not found in tenant %', NEW.wallet_id, NEW.tenant_id;
+  END IF;
+
+  IF NEW.amount_paise > (v_total - v_reserved) THEN
+    RAISE EXCEPTION 'Insufficient sponsor budget (available=% < requested=%)',
+      (v_total - v_reserved), NEW.amount_paise
+      USING ERRCODE = '23514';
+  END IF;
+
+  UPDATE atithi_v14.sponsor_budget_wallets
+     SET reserved_paise = reserved_paise + NEW.amount_paise,
+         updated_at = now()
+   WHERE tenant_id = NEW.tenant_id AND id = NEW.wallet_id;
+
+  RETURN NEW;
+END; $$;
+
+DROP TRIGGER IF EXISTS trg_sponsor_budget_wallets_no_truncate ON atithi_v14.sponsor_budget_wallets;
+CREATE TRIGGER trg_sponsor_budget_wallets_no_truncate
+  BEFORE TRUNCATE ON atithi_v14.sponsor_budget_wallets
+  FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_sponsor_budget_mutation();
+
+DROP TRIGGER IF EXISTS trg_sponsor_budget_reservations_atomic ON atithi_v14.sponsor_budget_reservations;
+CREATE TRIGGER trg_sponsor_budget_reservations_atomic
+  BEFORE INSERT ON atithi_v14.sponsor_budget_reservations
+  FOR EACH ROW EXECUTE FUNCTION atithi_v14.reserve_sponsor_budget_atomic();
+
+DROP TRIGGER IF EXISTS trg_sponsor_budget_reservations_immutable ON atithi_v14.sponsor_budget_reservations;
+CREATE TRIGGER trg_sponsor_budget_reservations_immutable
+  BEFORE UPDATE OR DELETE ON atithi_v14.sponsor_budget_reservations
+  FOR EACH ROW EXECUTE FUNCTION atithi_v14.deny_sponsor_budget_mutation();
+
+DROP TRIGGER IF EXISTS trg_sponsor_budget_reservations_no_truncate ON atithi_v14.sponsor_budget_reservations;
+CREATE TRIGGER trg_sponsor_budget_reservations_no_truncate
+  BEFORE TRUNCATE ON atithi_v14.sponsor_budget_reservations
+  FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_sponsor_budget_mutation();
+
+-- [D-03 / V14.21] Pooled Multi-Tenant RLS across ALL 18 tables (including tenants, webhook_events, payout_outbox, qr_token_redemptions, shift_messages, sponsor_budget_wallets & sponsor_budget_reservations)
 ALTER TABLE atithi_v14.tenants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE atithi_v14.tenants FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_self_isolation ON atithi_v14.tenants;
@@ -758,7 +853,8 @@ BEGIN
     'properties','actors','property_delegations','commands','bookings',
     'cancellations','assignments','attendance_events','banquet_reports',
     'journal_entries','journal_lines','webhook_events','payout_outbox',
-    'qr_token_redemptions','shift_messages'
+    'qr_token_redemptions','shift_messages','sponsor_budget_wallets',
+    'sponsor_budget_reservations'
   ] LOOP
     EXECUTE format('ALTER TABLE atithi_v14.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE atithi_v14.%I FORCE ROW LEVEL SECURITY', t);
