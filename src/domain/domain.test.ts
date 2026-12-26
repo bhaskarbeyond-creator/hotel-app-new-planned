@@ -229,3 +229,194 @@ test('[T-WF-06] Wireframes: CSV neutralizes spreadsheet formulas and all mapped 
   }
 });
 
+test('[T-FRD-01] FraudGuard: [F-02] Three-way match blocks billed > gate-pass/spot-check & holds BEO excess without addendum', async () => {
+  const fg = await import('./fraudGuard');
+  const blocked = fg.checkThreeWayMatch({
+    bookingId: 'EVT-901',
+    beoAuthorizedHeadcount: 50,
+    writtenAddendumApproved: false,
+    securityGatePassCount: 42,
+    spotCheckCount: 40,
+    billedHeadcount: 45,
+  });
+  assert.ok(blocked.some((f) => f.code === 'F02_THREE_WAY_MISMATCH' && f.severity === 'BLOCK'));
+
+  const held = fg.checkThreeWayMatch({
+    bookingId: 'EVT-902',
+    beoAuthorizedHeadcount: 20,
+    writtenAddendumApproved: false,
+    securityGatePassCount: 24,
+    billedHeadcount: 24,
+  });
+  assert.ok(held.some((f) => f.code === 'F02_BEO_ADDENDUM_MISSING' && f.severity === 'HOLD_REVIEW'));
+
+  const clean = fg.checkThreeWayMatch({
+    bookingId: 'EVT-903',
+    beoAuthorizedHeadcount: 20,
+    writtenAddendumApproved: false,
+    securityGatePassCount: 20,
+    spotCheckCount: 20,
+    billedHeadcount: 20,
+  });
+  assert.equal(clean.length, 0);
+});
+
+test('[T-FRD-02] FraudGuard: [F-01/F-03] Blocks ghost duplicate KYC inside booking & impossible simultaneous overlapping shifts', async () => {
+  const fg = await import('./fraudGuard');
+  const base = {
+    propertyId: 'PROP-1',
+    verifiedRole: 'STEWARD' as const,
+    billedRole: 'STEWARD' as const,
+    scheduledMinutes: 480,
+    billedMinutes: 480,
+    actualWorkedMinutes: 480,
+    floorExtensionApproved: false,
+    surgeMultiplierApplied: 1,
+    surgeApproved: false,
+    dpdpConsentRecorded: true,
+  };
+  const findings = fg.checkAssignmentsFraud([
+    { ...base, workerId: 'W1', kycMaskedHash: 'h_same', bookingId: 'B1', shiftStartMs: 1000, shiftEndMs: 5000 },
+    { ...base, workerId: 'W1-DUP', kycMaskedHash: 'h_same', bookingId: 'B1', shiftStartMs: 1000, shiftEndMs: 5000 },
+    { ...base, workerId: 'W1-OTHER', kycMaskedHash: 'h_same', bookingId: 'B2', shiftStartMs: 3000, shiftEndMs: 7000 },
+  ]);
+  assert.ok(findings.some((f) => f.code === 'F01_GHOST_DUPLICATE_IDENTITY' && f.severity === 'BLOCK'));
+  assert.ok(findings.some((f) => f.code === 'F03_SIMULTANEOUS_SHIFT' && f.severity === 'BLOCK'));
+});
+
+test('[T-FRD-03] FraudGuard: [F-04/F-05] Blocks role-tier skill padding, unverified OT, and unauthorized surge rates', async () => {
+  const fg = await import('./fraudGuard');
+  const findings = fg.checkAssignmentsFraud([
+    {
+      workerId: 'W-PAD',
+      kycMaskedHash: 'h_pad',
+      propertyId: 'P1',
+      bookingId: 'B1',
+      shiftStartMs: 0,
+      shiftEndMs: 1000,
+      verifiedRole: 'HELPER',
+      billedRole: 'BARTENDER',
+      clockInDistanceMeters: 500,
+      scheduledMinutes: 480,
+      billedMinutes: 600,
+      actualWorkedMinutes: 500,
+      floorExtensionApproved: false,
+      surgeMultiplierApplied: 1.5,
+      surgeApproved: false,
+      dpdpConsentRecorded: true,
+    },
+  ]);
+  assert.ok(findings.some((f) => f.code === 'F04_ROLE_TIER_PADDING' && f.severity === 'BLOCK'));
+  assert.ok(findings.some((f) => f.code === 'F05_UNVERIFIED_OVERTIME' && f.severity === 'BLOCK'));
+  assert.ok(findings.some((f) => f.code === 'F05_UNAUTHORIZED_SURGE' && f.severity === 'BLOCK'));
+  assert.ok(findings.some((f) => f.code === 'F03_OUT_OF_GEOFENCE' && f.severity === 'HOLD_REVIEW'));
+});
+
+test('[T-FRD-04] FraudGuard: [F-06] Flags kickback single-agency concentration & <60s rubber-stamp approvals', async () => {
+  const fg = await import('./fraudGuard');
+  const findings = fg.checkCollusionSignals({
+    managerId: 'MGR-9',
+    totalBookingsReviewed: 10,
+    topAgencyBookingsCount: 9,
+    reviewDurationSeconds: 18,
+  });
+  assert.ok(findings.some((f) => f.code === 'F06_COLLUSION_CONCENTRATION' && f.severity === 'HOLD_REVIEW'));
+  assert.ok(findings.some((f) => f.code === 'F06_RUBBER_STAMP_APPROVAL' && f.severity === 'HOLD_REVIEW'));
+});
+
+test('[T-FRD-05] FraudGuard: [F-07/C-01] Blocks cash payouts, expired CLRA, missing ECR, below min wage & 180d GST ITC risk', async () => {
+  const fg = await import('./fraudGuard');
+  const now = 2_000_000;
+  const findings = fg.checkSettlementCompliance({
+    channel: 'PETTY_CASH',
+    agencyLicenseValidUntilMs: now - 1000,
+    evaluationTimeMs: now,
+    monthlyEcrUploaded: false,
+    offeredDailyWagePaise: 50000,
+    stateMinDailyWagePaise: 70000,
+    invoiceAgeDays: 185,
+    invoicePaid: false,
+  });
+  assert.ok(findings.some((f) => f.code === 'F07_PROHIBITED_CASH_SETTLEMENT' && f.severity === 'BLOCK'));
+  assert.ok(findings.some((f) => f.code === 'C01_EXPIRED_CLRA_LICENSE' && f.severity === 'BLOCK'));
+  assert.ok(findings.some((f) => f.code === 'C01_MISSING_ECR_CHALLAN' && f.severity === 'BLOCK'));
+  assert.ok(findings.some((f) => f.code === 'C01_BELOW_MIN_WAGE_FLOOR' && f.severity === 'BLOCK'));
+  assert.ok(findings.some((f) => f.code === 'C01_GST_ITC_180D_REVERSAL_RISK' && f.severity === 'HOLD_REVIEW'));
+});
+
+test('[T-FRD-06] FraudGuard: [C-01 DPDP] Blocks missing DPDP consent and raw 12-digit Aadhaar in free-text notes', async () => {
+  const fg = await import('./fraudGuard');
+  const findings = fg.checkAssignmentsFraud([
+    {
+      workerId: 'W-DPDP',
+      kycMaskedHash: 'h_dpdp',
+      propertyId: 'P1',
+      bookingId: 'B1',
+      shiftStartMs: 0,
+      shiftEndMs: 1000,
+      verifiedRole: 'STEWARD',
+      billedRole: 'STEWARD',
+      scheduledMinutes: 480,
+      billedMinutes: 480,
+      actualWorkedMinutes: 480,
+      floorExtensionApproved: false,
+      surgeMultiplierApplied: 1,
+      surgeApproved: false,
+      dpdpConsentRecorded: false,
+      rawNotes: 'ID card 2345 6789 0123 collected',
+    },
+  ]);
+  assert.ok(findings.some((f) => f.code === 'C01_DPDP_MISSING_CONSENT' && f.severity === 'BLOCK'));
+  assert.ok(findings.some((f) => f.code === 'C01_DPDP_RAW_AADHAAR_EXPOSED' && f.severity === 'BLOCK'));
+});
+
+test('[T-FRD-07] FraudGuard: Clean compliant DBT event passes combined gate with zero findings', async () => {
+  const fg = await import('./fraudGuard');
+  const now = 2_000_000;
+  const res = fg.evaluateZeroToleranceFraudGate({
+    threeWay: {
+      bookingId: 'EVT-CLEAN',
+      beoAuthorizedHeadcount: 20,
+      writtenAddendumApproved: false,
+      securityGatePassCount: 20,
+      spotCheckCount: 20,
+      billedHeadcount: 20,
+    },
+    assignments: [
+      {
+        workerId: 'W-OK',
+        kycMaskedHash: 'h_ok',
+        propertyId: 'P1',
+        bookingId: 'EVT-CLEAN',
+        shiftStartMs: 0,
+        shiftEndMs: 1000,
+        verifiedRole: 'CAPTAIN',
+        billedRole: 'CAPTAIN',
+        clockInDistanceMeters: 40,
+        scheduledMinutes: 480,
+        billedMinutes: 480,
+        actualWorkedMinutes: 480,
+        floorExtensionApproved: false,
+        surgeMultiplierApplied: 1,
+        surgeApproved: false,
+        dpdpConsentRecorded: true,
+        rawNotes: 'Masked ref XXXX-0123',
+      },
+    ],
+    collusion: { managerId: 'M1', totalBookingsReviewed: 10, topAgencyBookingsCount: 5, reviewDurationSeconds: 180 },
+    settlement: {
+      channel: 'UPI',
+      agencyLicenseValidUntilMs: now + 86_400_000,
+      evaluationTimeMs: now,
+      monthlyEcrUploaded: true,
+      offeredDailyWagePaise: 90000,
+      stateMinDailyWagePaise: 70000,
+      invoiceAgeDays: 12,
+      invoicePaid: false,
+    },
+  });
+  assert.equal(res.passed, true);
+  assert.equal(res.requiresManualReview, false);
+  assert.equal(res.findings.length, 0);
+});
+
