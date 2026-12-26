@@ -188,7 +188,7 @@ export function verifySignedFloorOverride(params: {
   if (approval.tier !== tier || !Object.hasOwn(SAAS_TIER_PLANS, approval.tier)) {
     return { valid: false, reason: 'Override approval tier mismatch.' };
   }
-  if (!Number.isSafeInteger(approval.expiresAtMs) || approval.expiresAtMs < 0 || !Number.isSafeInteger(nowMs) || nowMs < 0 || nowMs > approval.expiresAtMs) {
+  if (!Number.isSafeInteger(approval.expiresAtMs) || approval.expiresAtMs < 0 || !Number.isSafeInteger(nowMs) || nowMs < 0 || nowMs >= approval.expiresAtMs) {
     return { valid: false, reason: 'Override approval expired or invalid timestamp.' };
   }
   if (!Number.isSafeInteger(approval.minAllowedArrPaise) || approval.minAllowedArrPaise <= 0 || !Number.isSafeInteger(effectiveArrPaise) || effectiveArrPaise < approval.minAllowedArrPaise) {
@@ -742,4 +742,171 @@ export function quoteDayOneEcosystem(input: DayOneEcosystemQuoteInput): DayOneEc
     eventHostPaidAdsAllowed: false,
   };
 }
+
+/**
+ * V14.17: First-Class BuyerType Support for Hotels, Event Management Companies, Caterers & Family Hosts.
+ * Maps multi-venue operators (EVENT_COMPANY / CATERER) directly to PAY_PER_EVENT / STARTER_15 / GROWTH_40 / ENTERPRISE
+ * with optional Group HQ add-on, and keeps FAMILY_HOST strictly prepaid ₹999/event with zero free trial or paid ads.
+ */
+export type BuyerType = 'HOTEL' | 'EVENT_COMPANY' | 'CATERER' | 'FAMILY_HOST';
+
+export interface BuyerTypeProfile {
+  code: BuyerType;
+  label: string;
+  description: string;
+  defaultPlan: SaasTierCode | 'PAY_PER_EVENT' | 'EVENT_HOST_MICRO_PACK';
+  supportsGroupHq: boolean;
+  prepaidRequired: boolean;
+  freeTrialAllowed: boolean;
+  paidAdsAllowed: boolean;
+  workerSoftwareFeePaise: 0;
+}
+
+export const BUYER_TYPE_PROFILES: Readonly<Record<BuyerType, BuyerTypeProfile>> = Object.freeze({
+  HOTEL: Object.freeze({
+    code: 'HOTEL',
+    label: 'Hotel & Banquet Property',
+    description: 'Single- or multi-property hotel banquet halls seeking verifiable shift attendance and GST-ready agency payouts.',
+    defaultPlan: 'STARTER_15',
+    supportsGroupHq: true,
+    prepaidRequired: false,
+    freeTrialAllowed: false,
+    paidAdsAllowed: true,
+    workerSoftwareFeePaise: 0,
+  }),
+  EVENT_COMPANY: Object.freeze({
+    code: 'EVENT_COMPANY',
+    label: 'Event Management Company',
+    description: 'Wedding, corporate, and festival agencies dispatching crews across multiple venues and client sites.',
+    defaultPlan: 'PAY_PER_EVENT',
+    supportsGroupHq: true,
+    prepaidRequired: true,
+    freeTrialAllowed: false,
+    paidAdsAllowed: true,
+    workerSoftwareFeePaise: 0,
+  }),
+  CATERER: Object.freeze({
+    code: 'CATERER',
+    label: 'Caterer & Hospitality Operator',
+    description: 'Outdoor and banquet catering teams needing verified stewards, role tracking, and clean DBT payouts.',
+    defaultPlan: 'PAY_PER_EVENT',
+    supportsGroupHq: true,
+    prepaidRequired: true,
+    freeTrialAllowed: false,
+    paidAdsAllowed: true,
+    workerSoftwareFeePaise: 0,
+  }),
+  FAMILY_HOST: Object.freeze({
+    code: 'FAMILY_HOST',
+    label: 'Family / Private Event Host',
+    description: 'One-off wedding or celebration host buying prepaid QR verification & receipts (labor billed separately by agency).',
+    defaultPlan: 'EVENT_HOST_MICRO_PACK',
+    supportsGroupHq: false,
+    prepaidRequired: true,
+    freeTrialAllowed: false,
+    paidAdsAllowed: false,
+    workerSoftwareFeePaise: 0,
+  }),
+});
+
+export interface BuyerPlanRecommendation {
+  buyerType: BuyerType;
+  profile: BuyerTypeProfile;
+  recommendedPlan: SaasTierCode | 'PAY_PER_EVENT' | 'EVENT_HOST_MICRO_PACK';
+  venuesCount: number;
+  eventsPerMonth: number;
+  groupHqAddonRecommended: boolean;
+  groupHqMonthlyExGstPaise: Paise;
+  estimatedFirstYearExGstPaise: Paise;
+  prepaidRequired: boolean;
+  freeTrialAllowed: boolean;
+  paidAdsAllowed: boolean;
+  workerSoftwareFeePaise: 0;
+  rationale: string;
+}
+
+export function recommendPlanForBuyer(params: {
+  buyerType: BuyerType;
+  eventsPerMonth: number;
+  venuesCount?: number;
+}): BuyerPlanRecommendation {
+  if (!params || !Object.hasOwn(BUYER_TYPE_PROFILES, params.buyerType)) {
+    throw new RangeError(`Unsupported buyerType '${String(params?.buyerType)}' (allowed: HOTEL, EVENT_COMPANY, CATERER, FAMILY_HOST)`);
+  }
+  const eventsPerMonth = assertValidEventCount(params.eventsPerMonth, 'eventsPerMonth');
+  const venuesCount = params.venuesCount ?? 1;
+  if (typeof venuesCount !== 'number' || !Number.isSafeInteger(venuesCount) || venuesCount < 1 || venuesCount > 10_000) {
+    throw new RangeError('venuesCount must be a safe integer between 1 and 10,000');
+  }
+
+  const profile = BUYER_TYPE_PROFILES[params.buyerType];
+
+  if (params.buyerType === 'FAMILY_HOST') {
+    const annualEvents = Math.max(1, eventsPerMonth);
+    const estExGst = assertSafeIntegerArithmetic(
+      annualEvents * DAY_ONE_ADDONS.eventHostMicroPack.feePerEventPaise,
+      'familyHostEstExGst'
+    );
+    return {
+      buyerType: 'FAMILY_HOST',
+      profile,
+      recommendedPlan: 'EVENT_HOST_MICRO_PACK',
+      venuesCount,
+      eventsPerMonth,
+      groupHqAddonRecommended: false,
+      groupHqMonthlyExGstPaise: 0,
+      estimatedFirstYearExGstPaise: estExGst,
+      prepaidRequired: true,
+      freeTrialAllowed: false,
+      paidAdsAllowed: false,
+      workerSoftwareFeePaise: 0,
+      rationale: 'Prepaid ₹999/event Micro-Pack (verification/QR/receipts only). Free trial and paid ads strictly disabled.',
+    };
+  }
+
+  const groupHqAddonRecommended = profile.supportsGroupHq && venuesCount > 1;
+  const groupHqMonthlyExGstPaise = groupHqAddonRecommended ? DAY_ONE_ADDONS.hotelGroupHqMonthlyPaise : 0;
+  const groupHqAnnualExGstPaise = assertSafeIntegerArithmetic(groupHqMonthlyExGstPaise * 12, 'groupHqAnnualExGstPaise');
+
+  const bestAnnual = recommendBestTierForEvents(eventsPerMonth);
+  const payPerEventAnnualExGst = assertSafeIntegerArithmetic(
+    assertSafeIntegerArithmetic(eventsPerMonth * 12, 'annualEvents') * PAY_PER_EVENT_FEE_PAISE,
+    'payPerEventAnnualExGst'
+  );
+
+  // For EVENT_COMPANY & CATERER (and low-volume properties), use prepaid PAY_PER_EVENT when cheaper than annual SaaS
+  const preferPayPerEvent =
+    eventsPerMonth > 0 &&
+    (params.buyerType === 'EVENT_COMPANY' || params.buyerType === 'CATERER') &&
+    payPerEventAnnualExGst < bestAnnual.estimatedFirstYearExGstPaise;
+
+  const recommendedPlan: SaasTierCode | 'PAY_PER_EVENT' = preferPayPerEvent ? 'PAY_PER_EVENT' : bestAnnual.recommendedTier;
+  const baseFirstYearExGst = preferPayPerEvent ? payPerEventAnnualExGst : bestAnnual.estimatedFirstYearExGstPaise;
+  const estimatedFirstYearExGstPaise = assertSafeIntegerArithmetic(
+    baseFirstYearExGst + groupHqAnnualExGstPaise,
+    'buyerEstimatedFirstYearExGstPaise'
+  );
+
+  const prepaidRequired = recommendedPlan === 'PAY_PER_EVENT' || profile.prepaidRequired;
+  const rationale = preferPayPerEvent
+    ? `${profile.label}: PAY_PER_EVENT (₹499/verified event, prepaid) beats annual SaaS for ${eventsPerMonth} event(s)/mo${groupHqAddonRecommended ? ' + Group HQ for multi-venue visibility' : ''}.`
+    : `${profile.label}: ${recommendedPlan} offers the lowest full Year-1 cost (incl. setup & overages) at ${eventsPerMonth} event(s)/mo${groupHqAddonRecommended ? ' + Group HQ add-on for multi-venue shows' : ''}.`;
+
+  return {
+    buyerType: params.buyerType,
+    profile,
+    recommendedPlan,
+    venuesCount,
+    eventsPerMonth,
+    groupHqAddonRecommended,
+    groupHqMonthlyExGstPaise,
+    estimatedFirstYearExGstPaise,
+    prepaidRequired,
+    freeTrialAllowed: false,
+    paidAdsAllowed: profile.paidAdsAllowed,
+    workerSoftwareFeePaise: 0,
+    rationale,
+  };
+}
+
 

@@ -23,13 +23,22 @@ import {
   type ProviderCode,
 } from '../domain/paymentProvider';
 import {
+  BUYER_TYPE_PROFILES,
   DAY_ONE_ADDONS,
   FREE_ONRAMP_MAX_EVENTS,
   MAX_REASONABLE_EVENTS,
   PAY_PER_EVENT_FEE_PAISE,
   quoteDayOneEcosystem,
   quotePayPerEventOnRamp,
+  recommendPlanForBuyer,
+  type BuyerType,
 } from '../domain/promotions';
+import {
+  DEFAULT_TRIAL_COST_PER_HOTEL_PAISE,
+  evaluateFixedCostUnlock,
+  evaluatePrepaidEventGate,
+  evaluateTrialSafetyGuard,
+} from '../domain/zeroPocketRiskGuard';
 import {
   PAYOUT_SLA_BREACH_MS,
   claimOutboxJobForDispatch,
@@ -145,6 +154,57 @@ export function CommercialView() {
         sponsorBudgetPaise: ecoSponsorBudgetRupees * 100,
       }),
     [ecoGroupHq, ecoEmergency, ecoHostEvents, ecoAgencyPro, ecoTrialHotels, ecoSponsorBudgetRupees]
+  );
+
+  // V14.17 Zero-Pocket-Risk & Buyer-Type Pricer state
+  const [selectedBuyerType, setSelectedBuyerType] = useState<BuyerType>('EVENT_COMPANY');
+  const [buyerEventsPerMonth, setBuyerEventsPerMonth] = useState(6);
+  const [buyerVenuesCount, setBuyerVenuesCount] = useState(2);
+  const [riskPaymentConfirmed, setRiskPaymentConfirmed] = useState(false);
+  const [riskStandbyRequested, setRiskStandbyRequested] = useState(true);
+  const [riskStandbyPrepaid, setRiskStandbyPrepaid] = useState(false);
+  const [riskMonthlyFixedRupees, setRiskMonthlyFixedRupees] = useState(150_000);
+  const [riskCollectedCashRupees, setRiskCollectedCashRupees] = useState(120_000);
+
+  const buyerRec = useMemo(
+    () =>
+      recommendPlanForBuyer({
+        buyerType: selectedBuyerType,
+        eventsPerMonth: buyerEventsPerMonth,
+        venuesCount: buyerVenuesCount,
+      }),
+    [selectedBuyerType, buyerEventsPerMonth, buyerVenuesCount]
+  );
+
+  const trialSafety = useMemo(
+    () =>
+      evaluateTrialSafetyGuard({
+        liveTrialHotelsRequested: ecoTrialHotels,
+        sponsorBudgetPaise: ecoSponsorBudgetRupees * 100,
+        costPerTrialHotelPaise: DEFAULT_TRIAL_COST_PER_HOTEL_PAISE,
+      }),
+    [ecoTrialHotels, ecoSponsorBudgetRupees]
+  );
+
+  const prepaidGate = useMemo(
+    () =>
+      evaluatePrepaidEventGate({
+        planCode: buyerRec.recommendedPlan,
+        paymentConfirmed: riskPaymentConfirmed,
+        standbyRequested: riskStandbyRequested,
+        standbyPrepaid: riskStandbyPrepaid,
+      }),
+    [buyerRec.recommendedPlan, riskPaymentConfirmed, riskStandbyRequested, riskStandbyPrepaid]
+  );
+
+  const fixedCostUnlock = useMemo(
+    () =>
+      evaluateFixedCostUnlock({
+        monthlyFixedCostPaise: riskMonthlyFixedRupees * 100,
+        collectedCashPaise: riskCollectedCashRupees * 100,
+        minRunwayMonths: 3,
+      }),
+    [riskMonthlyFixedRupees, riskCollectedCashRupees]
   );
 
   const v13Res = useMemo(
@@ -1060,6 +1120,194 @@ export function CommercialView() {
                   {dayOneQuote.trialSubsidyWarning}
                 </NoticeCallout>
               )}
+            </section>
+
+            {/* V14.17 Card 4: Zero-Pocket-Risk & Buyer-Type Pricer */}
+            <section
+              aria-label="Zero-Pocket-Risk and Buyer-Type Pricer"
+              className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[#F1F5F9]">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#0F172A]">Zero-Pocket-Risk &amp; Buyer-Type Pricer</h3>
+                  <p className="text-xs text-[#64748B] mt-0.5">
+                    Hard kill-switches blocking unfunded live trials, unpaid prepaid QR minting, unsubsidized standby, and premature fixed-cost burn.
+                  </p>
+                </div>
+                <span
+                  className={`inline-flex items-center px-2.5 py-1 rounded text-xs font-mono font-semibold border whitespace-nowrap ${
+                    fixedCostUnlock.unlocked
+                      ? 'bg-[#F0FDF4] text-[#14532D] border-[#86EFAC]'
+                      : 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]'
+                  }`}
+                >
+                  {fixedCostUnlock.stageMode}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {(['HOTEL', 'EVENT_COMPANY', 'CATERER', 'FAMILY_HOST'] as const).map((bt) => {
+                  const active = selectedBuyerType === bt;
+                  return (
+                    <button
+                      key={bt}
+                      type="button"
+                      onClick={() => setSelectedBuyerType(bt)}
+                      className={`min-h-11 px-3 py-2 text-xs font-medium rounded border text-center ${
+                        active
+                          ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                          : 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1] hover:bg-white'
+                      }`}
+                    >
+                      {BUYER_TYPE_PROFILES[bt].code}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <label className="space-y-1">
+                  <span className="block text-[#475569] font-medium">Events / month</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={MAX_REASONABLE_EVENTS}
+                    step={1}
+                    value={buyerEventsPerMonth}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isSafeInteger(v) && v >= 0 && v <= MAX_REASONABLE_EVENTS) setBuyerEventsPerMonth(v);
+                    }}
+                    className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="block text-[#475569] font-medium">Venues count</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10000}
+                    step={1}
+                    value={buyerVenuesCount}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isSafeInteger(v) && v >= 1 && v <= 10000) setBuyerVenuesCount(v);
+                    }}
+                    className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="block text-[#475569] font-medium">Fixed cost (₹/mo)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={10_000_000}
+                    step={1000}
+                    value={riskMonthlyFixedRupees}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isSafeInteger(v) && v >= 0 && v <= 10_000_000) setRiskMonthlyFixedRupees(v);
+                    }}
+                    className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="block text-[#475569] font-medium">Collected cash (₹)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100_000_000}
+                    step={10000}
+                    value={riskCollectedCashRupees}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isSafeInteger(v) && v >= 0 && v <= 100_000_000) setRiskCollectedCashRupees(v);
+                    }}
+                    className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                  />
+                </label>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRiskPaymentConfirmed((v) => !v)}
+                  className={`min-h-11 px-3 py-2 text-xs font-medium rounded border ${
+                    riskPaymentConfirmed
+                      ? 'bg-[#15803D] text-white border-[#15803D]'
+                      : 'bg-white text-[#334155] border-[#CBD5E1]'
+                  }`}
+                >
+                  Prepaid Payment: {riskPaymentConfirmed ? 'CONFIRMED' : 'UNPAID'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRiskStandbyRequested((v) => !v)}
+                  className={`min-h-11 px-3 py-2 text-xs font-medium rounded border ${
+                    riskStandbyRequested
+                      ? 'bg-[#EFF6FF] text-[#1E3A8A] border-[#BFDBFE]'
+                      : 'bg-white text-[#334155] border-[#CBD5E1]'
+                  }`}
+                >
+                  Standby: {riskStandbyRequested ? 'REQUESTED' : 'NONE'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRiskStandbyPrepaid((v) => !v)}
+                  className={`min-h-11 px-3 py-2 text-xs font-medium rounded border ${
+                    riskStandbyPrepaid
+                      ? 'bg-[#15803D] text-white border-[#15803D]'
+                      : 'bg-white text-[#334155] border-[#CBD5E1]'
+                  }`}
+                >
+                  Standby Prepaid: {riskStandbyPrepaid ? 'YES' : 'NO'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded space-y-1">
+                  <div className="text-[#64748B]">Buyer Plan Recommendation</div>
+                  <div className="font-mono font-semibold text-[#0F172A]">{buyerRec.recommendedPlan}</div>
+                  <div className="text-[#475569]">
+                    Yr-1 est: <span className="font-mono">{formatINR(buyerRec.estimatedFirstYearExGstPaise, 0)}</span> ex-GST
+                    {buyerRec.groupHqAddonRecommended ? ' (+ Group HQ)' : ''}
+                  </div>
+                </div>
+                <div
+                  className={`p-3 border rounded space-y-1 ${
+                    trialSafety.allowed ? 'bg-[#F0FDF4] border-[#BBF7D0]' : 'bg-[#FFFBEB] border-[#FDE68A]'
+                  }`}
+                >
+                  <div className="text-[#64748B]">Trial Safety Guard</div>
+                  <div className="font-mono font-semibold text-[#0F172A]">{trialSafety.fallbackMode}</div>
+                  <div className="text-[#475569]">
+                    Unfunded: <span className="font-mono">{formatINR(trialSafety.unfundedExposurePaise, 0)}</span>
+                  </div>
+                </div>
+                <div
+                  className={`p-3 border rounded space-y-1 ${
+                    prepaidGate.dispatchAllowed ? 'bg-[#F0FDF4] border-[#BBF7D0]' : 'bg-[#FEF2F2] border-[#FECACA]'
+                  }`}
+                >
+                  <div className="text-[#64748B]">Prepaid QR &amp; Dispatch Gate</div>
+                  <div className="font-mono font-semibold text-[#0F172A]">
+                    QR: {prepaidGate.qrMintAllowed ? 'ALLOW' : 'BLOCK'} · Dispatch: {prepaidGate.dispatchAllowed ? 'ALLOW' : 'BLOCK'}
+                  </div>
+                  <div className="text-[#475569]">
+                    Runway: <span className="font-mono">{Number.isFinite(fixedCostUnlock.runwayMonths) ? `${fixedCostUnlock.runwayMonths} mo` : '∞'}</span> (3 mo gate)
+                  </div>
+                </div>
+              </div>
+
+              <div className="text-xs text-[#475569] space-y-1">
+                <div>{buyerRec.rationale}</div>
+                {prepaidGate.blockedReason && (
+                  <div className="font-medium text-[#991B1B]">{prepaidGate.blockedReason}</div>
+                )}
+                {!fixedCostUnlock.unlocked && (
+                  <div className="font-medium text-[#92400E]">{fixedCostUnlock.reason}</div>
+                )}
+              </div>
             </section>
           </div>
         </div>

@@ -1287,11 +1287,11 @@ test('[T-V1414-01] V14.14 Audit Hardening: JSON override canonicalization (no pi
   });
   const claimed = ob.claimOutboxJobForDispatch(job0, t0 + 10_000).job;
   assert.equal(claimed.lastDispatchedAtMs, t0 + 10_000);
-  assert.throws(() => ob.recordOutboxSuccess(claimed, 'UTR1', undefined as unknown as number), RangeError);
-  assert.throws(() => ob.recordOutboxSuccess(claimed, 'UTR1', Number.NaN), RangeError);
-  assert.throws(() => ob.recordOutboxSuccess(claimed, 'UTR1', -1), RangeError);
-  assert.throws(() => ob.recordOutboxSuccess(claimed, 'UTR1', t0 + 9_999), RangeError, 'Backdating before lastDispatchedAtMs must throw');
-  const settledOk = ob.recordOutboxSuccess(claimed, 'UTR1', t0 + 10_000);
+  assert.throws(() => ob.recordOutboxSuccess(claimed, 'UTR000001', undefined as unknown as number), RangeError);
+  assert.throws(() => ob.recordOutboxSuccess(claimed, 'UTR000001', Number.NaN), RangeError);
+  assert.throws(() => ob.recordOutboxSuccess(claimed, 'UTR000001', -1), RangeError);
+  assert.throws(() => ob.recordOutboxSuccess(claimed, 'UTR000001', t0 + 9_999), RangeError, 'Backdating before lastDispatchedAtMs must throw');
+  const settledOk = ob.recordOutboxSuccess(claimed, 'UTR000001', t0 + 10_000);
   assert.equal(settledOk.settledAtMs, t0 + 10_000);
   // Fail-closed SLA check when a corrupted SUCCEEDED job lacks settledAtMs
   assert.equal(ob.isPayoutSlaBreached({ ...settledOk, settledAtMs: undefined }, t0 + 20_000), true);
@@ -1603,7 +1603,7 @@ test('[T-V14151-01] V14.15.1 Hardening: Normalized docType dedup (lowercase/padd
   const rollbackSql = fs.readFileSync(path.join(root, 'db/rollback.sql'), 'utf8');
   for (const [label, text] of [['001_atithi_v14.sql', migSql], ['sqlSchema.ts', sql.POSTGRES_V14_MIGRATION_SQL]] as const) {
     assert.ok(text.includes('amount_paise > 0 AND amount_paise <= 9007199254740991'), `${label} missing JS safe-int ceiling`);
-    assert.ok(text.includes("btrim(idempotency_key, E' \\t\\n\\r\\f\\v') <> ''"), `${label} missing idempotency_key whitespace check`);
+    assert.ok(text.includes("regexp_replace(idempotency_key, '[[:space:]"), `${label} missing idempotency_key whitespace check`);
     assert.ok(text.includes("regexp_replace(jti, '[[:space:]"), `${label} missing jti whitespace check`);
     assert.ok(text.includes("regexp_replace(venue_id, '[[:space:]"), `${label} missing venue_id whitespace check`);
     assert.ok(text.includes("regexp_replace(assignment_id, '[[:space:]"), `${label} missing assignment_id whitespace check`);
@@ -1970,3 +1970,189 @@ test('[T-V1416-01] V14.16 Closure & Shift Passport: [P1-2/P1-3/P1-4/N-1/N-2/N-3]
     assert.ok(btn.includes('min-h-11'), `Button missing min-h-11 touch target: ${btn.slice(0, 120)}`);
   }
 });
+
+test('[T-V1417-01] V14.17 Residual Hardening, Zero-Pocket-Risk Guard & First-Class BuyerType', async () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const sql = await import('../data/sqlSchema');
+  const outbox = await import('./payoutOutbox');
+  const pro = await import('./promotions');
+  const risk = await import('./zeroPocketRiskGuard');
+
+  // 1. SQL P1/P2 checks across both migration SQL & sqlSchema.ts + rollback drops
+  const migSql = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  const rollbackSql = fs.readFileSync(path.join(root, 'db/rollback.sql'), 'utf8');
+  for (const [label, text] of [['001_atithi_v14.sql', migSql], ['sqlSchema.ts', sql.POSTGRES_V14_MIGRATION_SQL]] as const) {
+    assert.ok(
+      text.includes('DROP TRIGGER IF EXISTS trg_qr_token_redemptions_immutable ON atithi_v14.qr_token_redemptions;') &&
+        text.includes('BEFORE UPDATE OR DELETE ON atithi_v14.qr_token_redemptions') &&
+        text.includes('FOR EACH ROW EXECUTE FUNCTION atithi_v14.deny_mutation();'),
+      `${label} missing append-only deny_mutation trigger on qr_token_redemptions`
+    );
+    assert.ok(
+      text.includes('CREATE OR REPLACE FUNCTION atithi_v14.guard_payout_outbox_delete()') &&
+        text.includes("IF OLD.status IN ('SUCCEEDED', 'DEAD_LETTER') THEN") &&
+        text.includes('DROP TRIGGER IF EXISTS trg_payout_outbox_no_delete_terminal ON atithi_v14.payout_outbox;') &&
+        text.includes('BEFORE DELETE ON atithi_v14.payout_outbox'),
+      `${label} missing terminal-row BEFORE DELETE guard on payout_outbox`
+    );
+    assert.ok(
+      text.includes("length(regexp_replace(idempotency_key, '[[:space:]") &&
+        text.includes('00A0') &&
+        text.includes('200B') &&
+        text.includes('FEFF'),
+      `${label} missing Unicode whitespace CHECK on payout_outbox.idempotency_key`
+    );
+  }
+  for (const [label, rb] of [['rollback.sql', rollbackSql], ['POSTGRES_ROLLBACK_SQL', sql.POSTGRES_ROLLBACK_SQL]] as const) {
+    assert.ok(rb.includes('DROP TRIGGER IF EXISTS trg_qr_token_redemptions_immutable ON atithi_v14.qr_token_redemptions;'), `${label} missing QR trigger drop`);
+    assert.ok(rb.includes('DROP TRIGGER IF EXISTS trg_payout_outbox_no_delete_terminal ON atithi_v14.payout_outbox;'), `${label} missing outbox delete trigger drop`);
+    assert.ok(rb.includes('DROP FUNCTION IF EXISTS atithi_v14.guard_payout_outbox_delete();'), `${label} missing guard_payout_outbox_delete drop`);
+  }
+
+  // 2. P2 TS recordOutboxSuccess() strips Unicode whitespace & rejects 1-char / NBSP-only / short UTRs
+  const t0 = 1_766_896_200_000;
+  const job = outbox.createOutboxJob({
+    id: 'JOB-V1417-01',
+    tenantId: 'TEN-1',
+    idempotencyKey: 'PAYOUT:V1417:1',
+    amountPaise: 50_000,
+    channel: 'UPI',
+    nowMs: t0,
+  });
+  const claimed = outbox.claimOutboxJobForDispatch(job, t0 + 5_000).job;
+  assert.throws(() => outbox.recordOutboxSuccess(claimed, 'X', t0 + 6_000), RangeError, '1-char UTR must throw');
+  assert.throws(() => outbox.recordOutboxSuccess(claimed, '\u00A0\u200B\uFEFF   ', t0 + 6_000), RangeError, 'NBSP/ZWSP-only UTR must throw');
+  assert.throws(() => outbox.recordOutboxSuccess(claimed, 'A\u00A0B\u200BC\uFEFFD E', t0 + 6_000), RangeError, '5 non-ws chars UTR must throw');
+  const okSettled = outbox.recordOutboxSuccess(claimed, 'AB\u00A0CD\u200BEF', t0 + 6_000);
+  assert.equal(okSettled.status, 'SUCCEEDED');
+
+  // 3. P2 verifySignedFloorOverride() enforces exclusive expiry (nowMs === expiresAtMs rejected!)
+  const secret = 'TEST_OVERRIDE_SECRET_V1417';
+  const expiresAtMs = t0 + 60_000;
+  const approval = pro.signFloorOverrideApproval(
+    {
+      tenantId: 'TEN-1',
+      quoteId: 'Q-V1417-1',
+      tier: 'STARTER_15',
+      minAllowedArrPaise: 4_500_000,
+      approverId: 'usr_founder_01',
+      expiresAtMs,
+      reason: 'Founding pilot exception',
+    },
+    secret
+  );
+  assert.equal(
+    pro.verifySignedFloorOverride({
+      approval,
+      secret,
+      expectedTenantId: 'TEN-1',
+      expectedQuoteId: 'Q-V1417-1',
+      tier: 'STARTER_15',
+      effectiveArrPaise: 4_600_000,
+      nowMs: expiresAtMs - 1,
+    }).valid,
+    true,
+    '1ms before expiry must be valid'
+  );
+  assert.equal(
+    pro.verifySignedFloorOverride({
+      approval,
+      secret,
+      expectedTenantId: 'TEN-1',
+      expectedQuoteId: 'Q-V1417-1',
+      tier: 'STARTER_15',
+      effectiveArrPaise: 4_600_000,
+      nowMs: expiresAtMs,
+    }).valid,
+    false,
+    'Exact expiry millisecond (nowMs === expiresAtMs) must be rejected'
+  );
+
+  // 4. zeroPocketRiskGuard.ts kill-switches
+  const unfundedTrial = risk.evaluateTrialSafetyGuard({ liveTrialHotelsRequested: 5, sponsorBudgetPaise: 0 });
+  assert.equal(unfundedTrial.allowed, false);
+  assert.equal(unfundedTrial.fallbackMode, 'FREE_SANDBOX_SHADOW');
+  assert.equal(unfundedTrial.unfundedExposurePaise, 387_500);
+  assert.equal(unfundedTrial.outOfPocketBurnAllowed, false);
+
+  const fundedTrial = risk.evaluateTrialSafetyGuard({ liveTrialHotelsRequested: 2, sponsorBudgetPaise: 155_000 });
+  assert.equal(fundedTrial.allowed, true);
+  assert.equal(fundedTrial.fallbackMode, 'LIVE_SPONSORED_TRIAL');
+  assert.equal(fundedTrial.unfundedExposurePaise, 0);
+
+  const unpaidPpe = risk.evaluatePrepaidEventGate({ planCode: 'PAY_PER_EVENT', paymentConfirmed: false });
+  assert.equal(unpaidPpe.qrMintAllowed, false);
+  assert.equal(unpaidPpe.dispatchAllowed, false);
+
+  const unpaidMicro = risk.evaluatePrepaidEventGate({ planCode: 'EVENT_HOST_MICRO_PACK', paymentConfirmed: false });
+  assert.equal(unpaidMicro.qrMintAllowed, false);
+  assert.equal(unpaidMicro.dispatchAllowed, false);
+
+  const unpaidStandby = risk.evaluatePrepaidEventGate({
+    planCode: 'PAY_PER_EVENT',
+    paymentConfirmed: true,
+    standbyRequested: true,
+    standbyPrepaid: false,
+  });
+  assert.equal(unpaidStandby.qrMintAllowed, true);
+  assert.equal(unpaidStandby.dispatchAllowed, false);
+
+  const paidWithStandby = risk.evaluatePrepaidEventGate({
+    planCode: 'EVENT_HOST_MICRO_PACK',
+    paymentConfirmed: true,
+    standbyRequested: true,
+    standbyPrepaid: true,
+  });
+  assert.equal(paidWithStandby.qrMintAllowed, true);
+  assert.equal(paidWithStandby.dispatchAllowed, true);
+
+  const leanOk = risk.evaluateFixedCostUnlock({ monthlyFixedCostPaise: 150_000, collectedCashPaise: 200_000 });
+  assert.equal(leanOk.unlocked, true);
+  assert.equal(leanOk.stageMode, 'STAGE_0_LEAN');
+
+  const scaleLocked = risk.evaluateFixedCostUnlock({ monthlyFixedCostPaise: 15_000_000, collectedCashPaise: 30_000_000 });
+  assert.equal(scaleLocked.unlocked, false);
+  assert.equal(scaleLocked.stageMode, 'SCALING_LOCKED');
+  assert.equal(scaleLocked.cashShortfallPaise, 15_000_000);
+
+  const scaleUnlocked = risk.evaluateFixedCostUnlock({ monthlyFixedCostPaise: 15_000_000, collectedCashPaise: 45_000_000 });
+  assert.equal(scaleUnlocked.unlocked, true);
+  assert.equal(scaleUnlocked.stageMode, 'SCALED_RUNWAY_FUNDED');
+
+  // 5. First-class BuyerType recommendations
+  const evLow = pro.recommendPlanForBuyer({ buyerType: 'EVENT_COMPANY', eventsPerMonth: 4, venuesCount: 3 });
+  assert.equal(evLow.recommendedPlan, 'PAY_PER_EVENT');
+  assert.equal(evLow.groupHqAddonRecommended, true);
+  assert.equal(evLow.prepaidRequired, true);
+  assert.equal(evLow.workerSoftwareFeePaise, 0);
+
+  const catHigh = pro.recommendPlanForBuyer({ buyerType: 'CATERER', eventsPerMonth: 25, venuesCount: 2 });
+  assert.equal(catHigh.recommendedPlan, 'GROWTH_40');
+  assert.equal(catHigh.groupHqAddonRecommended, true);
+
+  const hotelMid = pro.recommendPlanForBuyer({ buyerType: 'HOTEL', eventsPerMonth: 12, venuesCount: 1 });
+  assert.equal(hotelMid.recommendedPlan, 'STARTER_15');
+  assert.equal(hotelMid.groupHqAddonRecommended, false);
+
+  const family = pro.recommendPlanForBuyer({ buyerType: 'FAMILY_HOST', eventsPerMonth: 1, venuesCount: 1 });
+  assert.equal(family.recommendedPlan, 'EVENT_HOST_MICRO_PACK');
+  assert.equal(family.prepaidRequired, true);
+  assert.equal(family.freeTrialAllowed, false);
+  assert.equal(family.paidAdsAllowed, false);
+  assert.equal(family.estimatedFirstYearExGstPaise, 99_900);
+
+  // 6. CommercialView.tsx hygiene for V14.17 card
+  const cvText = fs.readFileSync(path.join(root, 'src/views/CommercialView.tsx'), 'utf8');
+  for (const bad of ['Ã', 'â‚¹', 'Â', 'ðŸ', '\uFFFD']) {
+    assert.equal(cvText.includes(bad), false, `CommercialView.tsx contains mojibake token '${bad}'`);
+  }
+  const cardIdx = cvText.indexOf('Zero-Pocket-Risk and Buyer-Type Pricer');
+  assert.ok(cardIdx >= 0, 'CommercialView.tsx missing Zero-Pocket-Risk and Buyer-Type Pricer card');
+  const cardSlice = cvText.slice(cardIdx, cardIdx + 8500);
+  const cardButtons = cardSlice.match(/<button[\s\S]*?<\/button>/g) ?? [];
+  assert.ok(cardButtons.length >= 4, 'Expected interactive buttons in Zero-Pocket-Risk card');
+  for (const btn of cardButtons) {
+    assert.ok(btn.includes('min-h-11'), `Button missing min-h-11 touch target: ${btn.slice(0, 120)}`);
+  }
+});
+

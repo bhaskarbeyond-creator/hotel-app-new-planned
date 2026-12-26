@@ -149,8 +149,12 @@ export function recordOutboxSuccess(
   if (job.status !== 'DISPATCHING') {
     throw new Error(`Cannot mark job SUCCEEDED from status '${job.status}'`);
   }
-  if (!providerUtr.trim()) {
+  if (typeof providerUtr !== 'string') {
     throw new RangeError('providerUtr is required when marking payout SUCCEEDED');
+  }
+  const normalizedUtr = providerUtr.replace(/[\s\u00A0\u200B-\u200D\uFEFF]+/g, '');
+  if (normalizedUtr.length < 6) {
+    throw new RangeError('providerUtr must contain at least 6 non-whitespace characters when marking payout SUCCEEDED');
   }
   const minSettledAtMs = computeMonotonicMinMs(job);
   const validSettledAtMs = assertValidTimestampMs(settledAtMs, 'settledAtMs');

@@ -582,7 +582,7 @@ CREATE TRIGGER trg_webhook_event_transition
 CREATE TABLE IF NOT EXISTS atithi_v14.payout_outbox (
   tenant_id           UUID NOT NULL,
   id                  UUID NOT NULL,
-  idempotency_key     TEXT NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 128 AND btrim(idempotency_key, E' \\t\\n\\r\\f\\v') <> ''),
+  idempotency_key     TEXT NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 128 AND length(regexp_replace(idempotency_key, '[[:space:]' || U&'\\00A0\\200B\\200C\\200D\\FEFF' || ']+', '', 'g')) > 0),
   amount_paise        BIGINT NOT NULL CHECK (amount_paise > 0 AND amount_paise <= 9007199254740991),
   channel             TEXT NOT NULL CHECK (channel IN ('UPI','IMPS','NEFT','BANK_TRANSFER')),
   status              TEXT NOT NULL CHECK (status IN ('PENDING','DISPATCHING','RETRY_WAIT','SUCCEEDED','DEAD_LETTER')),
@@ -669,6 +669,21 @@ CREATE TRIGGER trg_payout_outbox_immutable
   BEFORE UPDATE ON atithi_v14.payout_outbox
   FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_payout_outbox_update();
 
+-- [V14.17 P1] Block deletion of terminal SUCCEEDED / DEAD_LETTER payout_outbox rows (audit trail immutability)
+CREATE OR REPLACE FUNCTION atithi_v14.guard_payout_outbox_delete() RETURNS trigger
+LANGUAGE plpgsql SET search_path = atithi_v14, pg_temp AS $$
+BEGIN
+  IF OLD.status IN ('SUCCEEDED', 'DEAD_LETTER') THEN
+    RAISE EXCEPTION 'Terminal payout_outbox row (%) cannot be deleted (audit trail immutable)', OLD.status;
+  END IF;
+  RETURN OLD;
+END; $$;
+
+DROP TRIGGER IF EXISTS trg_payout_outbox_no_delete_terminal ON atithi_v14.payout_outbox;
+CREATE TRIGGER trg_payout_outbox_no_delete_terminal
+  BEFORE DELETE ON atithi_v14.payout_outbox
+  FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_payout_outbox_delete();
+
 -- [V14.15 / V14.16 N-1] Persistent single-use QR token redemption registry (global jti uniqueness + full Unicode whitespace CHECK + tenant RLS)
 CREATE TABLE IF NOT EXISTS atithi_v14.qr_token_redemptions (
   tenant_id      UUID NOT NULL,
@@ -684,6 +699,12 @@ CREATE TABLE IF NOT EXISTS atithi_v14.qr_token_redemptions (
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_qr_redemptions_jti
   ON atithi_v14.qr_token_redemptions (jti);
+
+-- [V14.17 P1] Append-only QR redemption registry: prevent un-redeeming (DELETE) or mutating (UPDATE) rows
+DROP TRIGGER IF EXISTS trg_qr_token_redemptions_immutable ON atithi_v14.qr_token_redemptions;
+CREATE TRIGGER trg_qr_token_redemptions_immutable
+  BEFORE UPDATE OR DELETE ON atithi_v14.qr_token_redemptions
+  FOR EACH ROW EXECUTE FUNCTION atithi_v14.deny_mutation();
 
 -- [D-03 / V14.15] Pooled Multi-Tenant RLS across ALL 15 tables (including tenants, webhook_events, payout_outbox & qr_token_redemptions)
 ALTER TABLE atithi_v14.tenants ENABLE ROW LEVEL SECURITY;
@@ -755,6 +776,8 @@ export const POSTGRES_MIGRATION_SQL = POSTGRES_V14_MIGRATION_SQL;
 
 export const POSTGRES_ROLLBACK_SQL = `-- Safe Explicit Rollback (No CASCADE — protects unrelated schemas)
 BEGIN;
+DROP TRIGGER IF EXISTS trg_qr_token_redemptions_immutable ON atithi_v14.qr_token_redemptions;
+DROP TRIGGER IF EXISTS trg_payout_outbox_no_delete_terminal ON atithi_v14.payout_outbox;
 DROP TRIGGER IF EXISTS trg_payout_outbox_immutable ON atithi_v14.payout_outbox;
 DROP TRIGGER IF EXISTS trg_webhook_event_transition ON atithi_v14.webhook_events;
 DROP TRIGGER IF EXISTS trg_journal_line_same_tx ON atithi_v14.journal_lines;
@@ -779,6 +802,7 @@ DROP TABLE IF EXISTS atithi_v14.property_delegations;
 DROP TABLE IF EXISTS atithi_v14.actors;
 DROP TABLE IF EXISTS atithi_v14.properties;
 DROP TABLE IF EXISTS atithi_v14.tenants;
+DROP FUNCTION IF EXISTS atithi_v14.guard_payout_outbox_delete();
 DROP FUNCTION IF EXISTS atithi_v14.guard_payout_outbox_update();
 DROP FUNCTION IF EXISTS atithi_v14.guard_webhook_event_transition();
 DROP FUNCTION IF EXISTS atithi_v14.guard_journal_line_same_tx();
