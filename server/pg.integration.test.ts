@@ -224,3 +224,149 @@ test('[PG-06] reserveSponsorBudget idempotent retry does not double-debit sponso
     await pool.end();
   }
 });
+
+test(
+  '[PG-07] Stage 4A Gate 01: pool max=1 alternates Tenant A/B for 100 txns with forced rollbacks and 0 leakage',
+  { skip: skipReason },
+  async () => {
+    const pool = createPgPool({ connectionString: DATABASE_URL, max: 1 });
+    try {
+      const markerA = crypto.randomUUID();
+      const markerB = crypto.randomUUID();
+
+      await withTenantTx(pool, { tenantId: TENANT_A, role: 'app_runtime' }, async (client) => {
+        await appendShiftMessage(client, {
+          id: markerA,
+          tenantId: TENANT_A,
+          shiftId: 'SHF-GATE01-A',
+          senderRole: 'HOTEL_MANAGER',
+          rawBody: 'Gate 01 private marker A',
+        });
+      });
+
+      await withTenantTx(pool, { tenantId: TENANT_B, role: 'app_runtime' }, async (client) => {
+        await appendShiftMessage(client, {
+          id: markerB,
+          tenantId: TENANT_B,
+          shiftId: 'SHF-GATE01-B',
+          senderRole: 'HOTEL_MANAGER',
+          rawBody: 'Gate 01 private marker B',
+        });
+      });
+
+      let forcedRollbacks = 0;
+      let crossTenantWritesBlocked = 0;
+
+      for (let i = 0; i < 100; i++) {
+        const isTenantA = i % 2 === 0;
+        const activeTenant = isTenantA ? TENANT_A : TENANT_B;
+        const otherTenant = isTenantA ? TENANT_B : TENANT_A;
+        const ownMarker = isTenantA ? markerA : markerB;
+        const otherMarker = isTenantA ? markerB : markerA;
+        const forceRollback = i % 10 === 5;
+
+        if (forceRollback) {
+          let caughtForced = false;
+          try {
+            await withTenantTx(
+              pool,
+              { tenantId: activeTenant, role: 'app_runtime' },
+              async (client) => {
+                // Attempt an unauthorized cross-tenant write inside a savepoint (must fail RLS 42501)
+                await client.query('SAVEPOINT sp_cross_write');
+                let rlsBlocked = false;
+                try {
+                  await client.query(
+                    `INSERT INTO atithi_v14.shift_messages (id, tenant_id, shift_id, sender_role, body_sanitized, leak_blocked, leak_codes)
+                     VALUES ($1, $2, 'SHF-FORGED', 'WORKER', 'cross-tenant attempt', false, '{}')`,
+                    [crypto.randomUUID(), otherTenant]
+                  );
+                } catch (err) {
+                  const code =
+                    typeof err === 'object' && err !== null && 'code' in err
+                      ? (err as { code?: unknown }).code
+                      : undefined;
+                  assert.equal(code, '42501', `Expected RLS 42501 on cross-tenant INSERT at iter ${i}`);
+                  rlsBlocked = true;
+                  crossTenantWritesBlocked++;
+                  await client.query('ROLLBACK TO SAVEPOINT sp_cross_write');
+                }
+                assert.equal(rlsBlocked, true, 'Cross-tenant INSERT was not blocked by RLS');
+
+                // Insert a row that must NOT persist after forced rollback
+                await appendShiftMessage(client, {
+                  id: crypto.randomUUID(),
+                  tenantId: activeTenant,
+                  shiftId: `SHF-ROLLBACK-${i}`,
+                  senderRole: 'WORKER',
+                  rawBody: `Must roll back iter ${i}`,
+                });
+                throw new Error(`FORCED_ROLLBACK_${i}`);
+              }
+            );
+          } catch (err) {
+            assert.equal(
+              err instanceof Error && err.message === `FORCED_ROLLBACK_${i}`,
+              true,
+              `Unexpected error during forced rollback at iter ${i}: ${String(err)}`
+            );
+            caughtForced = true;
+            forcedRollbacks++;
+          }
+          assert.equal(caughtForced, true);
+        } else {
+          await withTenantTx(
+            pool,
+            { tenantId: activeTenant, role: 'app_runtime' },
+            async (client) => {
+              const guc = await client.query<{ tid: string | null }>(
+                "SELECT current_setting('app.tenant_id', true) AS tid"
+              );
+              assert.equal(guc.rows[0]?.tid, activeTenant);
+
+              const ownRes = await client.query<{ id: string }>(
+                'SELECT id FROM atithi_v14.shift_messages WHERE id = $1',
+                [ownMarker]
+              );
+              assert.equal(ownRes.rows.length, 1, `Missing own marker at iter ${i}`);
+
+              const otherRes = await client.query<{ id: string }>(
+                'SELECT id FROM atithi_v14.shift_messages WHERE id = $1',
+                [otherMarker]
+              );
+              assert.equal(otherRes.rows.length, 0, `Cross-tenant read leak at iter ${i}`);
+
+              // Confirm no rolled-back rows leaked into committed state
+              const rbRes = await client.query<{ count: string }>(
+                "SELECT count(*)::text AS count FROM atithi_v14.shift_messages WHERE shift_id LIKE 'SHF-ROLLBACK-%'"
+              );
+              assert.equal(Number(rbRes.rows[0]?.count ?? '0'), 0);
+            }
+          );
+        }
+
+        // Verify zero leftover app.tenant_id session state on the sole pooled connection after release
+        const probe = await pool.connect();
+        try {
+          const leftover = await probe.query<{ tid: string | null }>(
+            "SELECT current_setting('app.tenant_id', true) AS tid"
+          );
+          const val = leftover.rows[0]?.tid ?? '';
+          assert.equal(
+            val,
+            '',
+            `Leftover app.tenant_id ("${val}") leaked onto pooled connection after iter ${i}`
+          );
+        } finally {
+          probe.release();
+        }
+      }
+
+      assert.equal(forcedRollbacks, 10);
+      assert.equal(crossTenantWritesBlocked, 10);
+    } finally {
+      await pool.end();
+    }
+  }
+);
+

@@ -55,7 +55,8 @@ jobs:
           CREATE ROLE app_runtime NOINHERIT NOBYPASSRLS LOGIN PASSWORD 'ci_runtime_password';
           ALTER ROLE app_runtime SET search_path = atithi_v14, pg_temp;
           GRANT USAGE ON SCHEMA atithi_v14 TO app_runtime;
-          GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA atithi_v14 TO app_runtime;
+          -- V14.24.1: Broad grant includes DELETE/TRUNCATE so 42501 checks below prove explicit REVOKE removed all 4
+          GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE ON ALL TABLES IN SCHEMA atithi_v14 TO app_runtime;
           REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON atithi_v14.sponsor_budget_wallets FROM app_runtime;
           REVOKE EXECUTE ON FUNCTION atithi_v14.reserve_sponsor_budget_atomic() FROM app_runtime;
 
@@ -157,6 +158,9 @@ jobs:
           END $$;
 
           RESET ROLE;
+
+          -- V14.24.1: Restore least-privilege SELECT/INSERT/UPDATE for app_runtime before live integration tests
+          REVOKE DELETE, TRUNCATE ON ALL TABLES IN SCHEMA atithi_v14 FROM app_runtime;
 
           -- V14.20 R-10: TRUNCATE blocked on qr_token_redemptions & shift_messages even for table owner
           DO $$
