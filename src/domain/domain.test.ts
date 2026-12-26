@@ -1302,7 +1302,9 @@ test('[T-V1414-01] V14.14 Audit Hardening: JSON override canonicalization (no pi
     assert.ok(sqlText.includes('last_dispatched_at  TIMESTAMPTZ'), `${rel} missing last_dispatched_at`);
     assert.ok(sqlText.includes('settled_at          TIMESTAMPTZ'), `${rel} missing settled_at`);
     assert.ok(
-      sqlText.includes("CHECK (status <> 'SUCCEEDED' OR (provider_utr IS NOT NULL AND settled_at IS NOT NULL))"),
+      sqlText.includes("btrim(provider_utr) <> ''") &&
+        sqlText.includes('last_dispatched_at IS NOT NULL') &&
+        sqlText.includes('settled_at IS NOT NULL'),
       `${rel} missing strengthened SUCCEEDED CHECK constraint`
     );
   }
@@ -1356,3 +1358,166 @@ test('[T-V1414-01] V14.14 Audit Hardening: JSON override canonicalization (no pi
     RangeError
   );
 });
+
+test('[T-V1415-01] V14.15 Hardening: Worker doc identity dedup, monotonic outbox SLA latch, fractional overage guard, SQL qr_token_redemptions/payout_outbox checks, and Day-1 Ecosystem Pricer invariants', async () => {
+  const fraud = await import('./fraudGuard');
+  const outbox = await import('./payoutOutbox');
+  const pro = await import('./promotions');
+  const sql = await import('../data/sqlSchema');
+  const root = path.resolve(import.meta.dirname, '../..');
+
+  // 1. P0 fraudGuard: duplicate PAN/VOTER_ID with different bank account blocked as F01_GHOST_DUPLICATE_IDENTITY;
+  //    AADHAAR_LAST4 alone does NOT collide; computeWorkerDocHash throws RangeError for AADHAAR_LAST4
+  const pepper = 'pepper_v1415_doc';
+  const panDocHash = fraud.computeWorkerDocHash('PAN', 'ABCDE1234F', pepper);
+  const bankHash1 = fraud.computeServerKycHash(
+    { docType: 'PAN', idNormalized: 'ABCDE1234F', bankIfsc: 'SBIN0001234', bankAccountLast4: '1111' },
+    pepper
+  );
+  const bankHash2 = fraud.computeServerKycHash(
+    { docType: 'PAN', idNormalized: 'ABCDE1234F', bankIfsc: 'HDFC0004321', bankAccountLast4: '2222' },
+    pepper
+  );
+  assert.notEqual(bankHash1, bankHash2);
+  assert.throws(
+    () => fraud.computeWorkerDocHash('AADHAAR_LAST4' as unknown as 'PAN', '1234', pepper),
+    RangeError
+  );
+
+  const baseAsg = {
+    propertyId: 'P-1',
+    bookingId: 'EVT-1',
+    shiftStartMs: 0,
+    shiftEndMs: 3600_000,
+    verifiedRole: 'STEWARD' as const,
+    billedRole: 'STEWARD' as const,
+    clockInDistanceMeters: 50,
+    scheduledMinutes: 480,
+    billedMinutes: 480,
+    actualWorkedMinutes: 480,
+    floorExtensionApproved: false,
+    surgeMultiplierApplied: 1,
+    surgeApproved: false,
+    dpdpConsentRecorded: true,
+  };
+
+  const panDupFindings = fraud.checkAssignmentsFraud([
+    { ...baseAsg, workerId: 'W-1', kycMaskedHash: bankHash1, workerDocType: 'PAN', workerDocHash: panDocHash },
+    { ...baseAsg, workerId: 'W-2', kycMaskedHash: bankHash2, workerDocType: 'PAN', workerDocHash: panDocHash },
+  ]);
+  assert.ok(
+    panDupFindings.some((f) => f.code === 'F01_GHOST_DUPLICATE_IDENTITY'),
+    'Expected duplicate PAN doc with different bank accounts to trigger F01_GHOST_DUPLICATE_IDENTITY'
+  );
+
+  const aadhaarHashA = fraud.computeServerKycHash(
+    { docType: 'AADHAAR_LAST4', idNormalized: '4321', bankIfsc: 'SBIN0001234', bankAccountLast4: '1111' },
+    pepper
+  );
+  const aadhaarHashB = fraud.computeServerKycHash(
+    { docType: 'AADHAAR_LAST4', idNormalized: '4321', bankIfsc: 'HDFC0004321', bankAccountLast4: '2222' },
+    pepper
+  );
+  const fakeSharedDoc = 'a'.repeat(64);
+  const aadhaarFindings = fraud.checkAssignmentsFraud([
+    { ...baseAsg, workerId: 'W-10', kycMaskedHash: aadhaarHashA, workerDocType: 'AADHAAR_LAST4', workerDocHash: fakeSharedDoc },
+    { ...baseAsg, workerId: 'W-11', kycMaskedHash: aadhaarHashB, workerDocType: 'AADHAAR_LAST4', workerDocHash: fakeSharedDoc },
+  ]);
+  assert.equal(
+    aadhaarFindings.some((f) => f.code === 'F01_GHOST_DUPLICATE_IDENTITY'),
+    false,
+    'AADHAAR_LAST4 alone must never trigger doc-hash duplicate collision'
+  );
+
+  // 2. P1 payoutOutbox: monotonic non-decreasing timestamps & permanent SLA breach latch
+  const t0 = 1_000_000;
+  let job = outbox.createOutboxJob({
+    id: 'JOB-V1415',
+    tenantId: '11111111-1111-4111-8111-111111111111',
+    idempotencyKey: 'KEY-V1415',
+    amountPaise: 140000,
+    channel: 'UPI',
+    nowMs: t0,
+    maxAttempts: 3,
+  });
+  const lateDispatchMs = t0 + outbox.PAYOUT_SLA_BREACH_MS + 5_000;
+  const claimed = outbox.claimOutboxJobForDispatch(job, lateDispatchMs);
+  assert.equal(claimed.ok, true);
+  job = claimed.job;
+  assert.ok(job.slaBreachedAtMs !== undefined, 'Expected SLA breach to latch on late dispatch');
+  assert.throws(
+    () => outbox.recordOutboxFailure(job, 'backdated failure', lateDispatchMs - 1_000),
+    RangeError
+  );
+  assert.throws(
+    () => outbox.recordOutboxSuccess(job, 'UTR123456', lateDispatchMs - 1),
+    RangeError
+  );
+  job = outbox.recordOutboxSuccess(job, 'UTR123456', lateDispatchMs + 10_000);
+  assert.equal(
+    outbox.isPayoutSlaBreached(job, t0),
+    true,
+    'Once slaBreachedAtMs is latched, isPayoutSlaBreached must always return true'
+  );
+
+  // 3. P2 promotions: calculateTierOveragePaise rejects fractional/invalid event counts
+  for (const bad of [-1, 12.5, Number.NaN, 1_000_001]) {
+    assert.throws(() => pro.calculateTierOveragePaise('STARTER_15', bad), RangeError);
+  }
+
+  // 4. P1 SQL migration, sqlSchema.ts mirror, and rollback.sql assertions
+  const migSql = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  const rollbackSql = fs.readFileSync(path.join(root, 'db/rollback.sql'), 'utf8');
+  for (const [label, text] of [['001_atithi_v14.sql', migSql], ['sqlSchema.ts', sql.POSTGRES_V14_MIGRATION_SQL]] as const) {
+    assert.ok(text.includes('CREATE TABLE atithi_v14.qr_token_redemptions'), `${label} missing qr_token_redemptions`);
+    assert.ok(text.includes('uq_qr_redemptions_jti'), `${label} missing uq_qr_redemptions_jti`);
+    assert.ok(text.includes("'qr_token_redemptions'"), `${label} missing qr_token_redemptions in RLS loop`);
+    assert.ok(text.includes("btrim(provider_utr) <> ''"), `${label} missing non-blank provider_utr check`);
+    assert.ok(text.includes('last_dispatched_at >= created_at'), `${label} missing last_dispatched_at monotonicity check`);
+    assert.ok(
+      text.includes('settled_at >= last_dispatched_at') && text.includes('settled_at >= created_at'),
+      `${label} missing settled_at monotonicity check`
+    );
+    assert.ok(text.includes('uq_payout_outbox_norm_utr'), `${label} missing normalized UTR unique index`);
+  }
+  assert.ok(rollbackSql.includes('DROP TABLE IF EXISTS atithi_v14.qr_token_redemptions;'));
+  assert.ok(sql.POSTGRES_ROLLBACK_SQL.includes('DROP TABLE IF EXISTS atithi_v14.qr_token_redemptions;'));
+
+  // 5. Day-1 Open-Access Commercial Module invariants
+  assert.equal(pro.DAY_ONE_ADDONS.workerSoftwareFeePaise, 0);
+  assert.equal(pro.DAY_ONE_ADDONS.verifiedWorkerPassportFeePaise, 0);
+  assert.equal(pro.DAY_ONE_ADDONS.agencyBasicMonthlyPaise, 0);
+  assert.equal(pro.DAY_ONE_ADDONS.lendingRevenuePaise, 0);
+  assert.equal(pro.DAY_ONE_ADDONS.insuranceCommissionPaise, 0);
+  assert.equal(pro.DAY_ONE_ADDONS.eventHostMicroPack.freeTrialAllowed, false);
+  assert.equal(pro.DAY_ONE_ADDONS.eventHostMicroPack.paidAdsAllowed, false);
+
+  const unfunded = pro.quoteDayOneEcosystem({
+    hotelGroupHqCount: 1,
+    emergencyReplacementsCount: 2,
+    eventHostMicroPackEvents: 3,
+    agencyProCount: 1,
+    unfundedTrialHotelsCount: 2,
+    sponsorBudgetFunded: false,
+  });
+  assert.equal(unfunded.workerSoftwareFeePaise, 0);
+  assert.equal(unfunded.verifiedWorkerPassportFeePaise, 0);
+  assert.equal(unfunded.agencyMandatoryFeePaise, 0);
+  assert.equal(unfunded.lendingRevenuePaise, 0);
+  assert.equal(unfunded.insuranceCommissionPaise, 0);
+  assert.equal(unfunded.eventHostFreeTrialAllowed, false);
+  assert.equal(unfunded.eventHostPaidAdsAllowed, false);
+  assert.equal(unfunded.estimatedTrialSubsidyCostPaise, 2 * pro.DAY_ONE_ADDONS.freeOnRampTrialCostEstimatePaise);
+  assert.ok(unfunded.trialSubsidyWarning && unfunded.trialSubsidyWarning.includes('sponsor budget required'));
+
+  const funded = pro.quoteDayOneEcosystem({
+    hotelGroupHqCount: 1,
+    emergencyReplacementsCount: 0,
+    eventHostMicroPackEvents: 0,
+    agencyProCount: 0,
+    unfundedTrialHotelsCount: 2,
+    sponsorBudgetFunded: true,
+  });
+  assert.equal(funded.trialSubsidyWarning, null);
+});
+

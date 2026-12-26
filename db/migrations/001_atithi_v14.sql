@@ -570,11 +570,48 @@ CREATE TABLE atithi_v14.payout_outbox (
   created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, id),
   UNIQUE (tenant_id, idempotency_key),
-  CHECK (status <> 'SUCCEEDED' OR (provider_utr IS NOT NULL AND settled_at IS NOT NULL)),
+  CHECK (
+    status <> 'SUCCEEDED'
+    OR (
+      provider_utr IS NOT NULL
+      AND btrim(provider_utr) <> ''
+      AND last_dispatched_at IS NOT NULL
+      AND settled_at IS NOT NULL
+    )
+  ),
+  CHECK (last_dispatched_at IS NULL OR last_dispatched_at >= created_at),
+  CHECK (
+    settled_at IS NULL
+    OR (
+      last_dispatched_at IS NOT NULL
+      AND settled_at >= last_dispatched_at
+      AND settled_at >= created_at
+    )
+  ),
   FOREIGN KEY (tenant_id) REFERENCES atithi_v14.tenants(id)
 );
 
--- [D-03 FIX] Pooled Multi-Tenant RLS across ALL 14 tables (including tenants, webhook_events & payout_outbox)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_payout_outbox_norm_utr
+  ON atithi_v14.payout_outbox (upper(btrim(provider_utr)))
+  WHERE provider_utr IS NOT NULL;
+
+-- [V14.15] Persistent single-use QR token redemption registry (global jti uniqueness + tenant RLS)
+CREATE TABLE atithi_v14.qr_token_redemptions (
+  tenant_id      UUID NOT NULL,
+  jti            TEXT NOT NULL CHECK (length(btrim(jti)) BETWEEN 1 AND 128),
+  venue_id       TEXT NOT NULL CHECK (length(btrim(venue_id)) BETWEEN 1 AND 128),
+  assignment_id  TEXT NOT NULL CHECK (length(btrim(assignment_id)) BETWEEN 1 AND 128),
+  expires_at     TIMESTAMPTZ NOT NULL,
+  redeemed_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, jti),
+  CHECK (expires_at >= redeemed_at),
+  FOREIGN KEY (tenant_id) REFERENCES atithi_v14.tenants(id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_qr_redemptions_jti
+  ON atithi_v14.qr_token_redemptions (jti);
+
+-- [D-03 / V14.15] Pooled Multi-Tenant RLS across ALL 15 tables (including tenants, webhook_events, payout_outbox & qr_token_redemptions)
 ALTER TABLE atithi_v14.tenants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE atithi_v14.tenants FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_self_isolation ON atithi_v14.tenants
@@ -587,7 +624,8 @@ BEGIN
   FOREACH t IN ARRAY ARRAY[
     'properties','actors','property_delegations','commands','bookings',
     'cancellations','assignments','attendance_events','banquet_reports',
-    'journal_entries','journal_lines','webhook_events','payout_outbox'
+    'journal_entries','journal_lines','webhook_events','payout_outbox',
+    'qr_token_redemptions'
   ] LOOP
     EXECUTE format('ALTER TABLE atithi_v14.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE atithi_v14.%I FORCE ROW LEVEL SECURITY', t);

@@ -11,6 +11,7 @@ async function withServer(
     internalApiToken?: string;
     qrSigningSecret?: string;
     serverKycPepper?: string;
+    overrideSigningSecret?: string;
   },
   fn: (baseUrl: string) => Promise<void>
 ) {
@@ -497,3 +498,162 @@ test('[S-07] V14.14 Audit Closure: Invalid kycMaskedHash (blank/numeric/null/sho
     assert.equal(((await rB.json()) as { error: string }).error, 'QR_TOKEN_REPLAYED');
   });
 });
+
+test('[S-08] V14.15: Duplicate PAN w/ changed bank blocked, POST /api/overrides/sign (503/401/200), fractional ttlMs (400), and UUID v7 accepted', async () => {
+  const { AUTHORIZED_FLOOR_APPROVERS, SAAS_TIER_PLANS, verifySignedFloorOverride } = await import('../src/domain/promotions');
+  const kycPepper = 'pep_v1415_s08';
+  const qrSecret = 'qr_v1415_s08';
+  const overrideSecret = 'ovr_v1415_s08';
+  const tenantV7 = '0194b1a0-7f00-7abc-8def-1234567890ab'; // Valid RFC-9562 UUIDv7
+  const now = 2_000_000;
+
+  // 1. /api/overrides/sign fails closed (503) when overrideSigningSecret unset
+  await withServer({ internalApiToken: 'tok_v1415', overrideSigningSecret: '' }, async (base) => {
+    const r = await fetch(`${base}/api/overrides/sign`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer tok_v1415',
+        'x-tenant-id': tenantV7,
+      },
+      body: '{}',
+    });
+    assert.equal(r.status, 503);
+  });
+
+  await withServer(
+    {
+      internalApiToken: 'tok_v1415',
+      qrSigningSecret: qrSecret,
+      serverKycPepper: kycPepper,
+      overrideSigningSecret: overrideSecret,
+    },
+    async (base) => {
+      const authV7 = {
+        'content-type': 'application/json',
+        authorization: 'Bearer tok_v1415',
+        'x-tenant-id': tenantV7,
+      };
+
+      // 2. /api/overrides/sign requires auth (401), rejects 36 hyphens (400), signs & verifies with UUIDv7 (200)
+      const unauth = await fetch(`${base}/api/overrides/sign`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-tenant-id': tenantV7 },
+        body: '{}',
+      });
+      assert.equal(unauth.status, 401);
+
+      const badUuid = await fetch(`${base}/api/overrides/sign`, {
+        method: 'POST',
+        headers: { ...authV7, 'x-tenant-id': '-'.repeat(36) },
+        body: '{}',
+      });
+      assert.equal(badUuid.status, 400);
+
+      const minArr = Math.floor(SAAS_TIER_PLANS.STARTER_15.annualPriceExGstPaise * 0.75);
+      const signRes = await fetch(`${base}/api/overrides/sign`, {
+        method: 'POST',
+        headers: authV7,
+        body: JSON.stringify({
+          quoteId: 'Q-V1415-01',
+          tier: 'STARTER_15',
+          minAllowedArrPaise: minArr,
+          approverId: AUTHORIZED_FLOOR_APPROVERS[0],
+          expiresAtMs: now + 86_400_000,
+          reason: 'Pilot multi-property commitment',
+        }),
+      });
+      assert.equal(signRes.status, 200);
+      const { approval } = (await signRes.json()) as { approval: Parameters<typeof verifySignedFloorOverride>[0]['approval'] };
+      const verified = verifySignedFloorOverride({
+        approval,
+        secret: overrideSecret,
+        expectedTenantId: tenantV7,
+        expectedQuoteId: 'Q-V1415-01',
+        tier: 'STARTER_15',
+        effectiveArrPaise: minArr,
+        nowMs: now,
+      });
+      assert.equal(verified.valid, true);
+
+      // 3. Fractional ttlMs in /api/qr/mint MUST return 400 INVALID_TTL
+      const fracTtl = await fetch(`${base}/api/qr/mint`, {
+        method: 'POST',
+        headers: authV7,
+        body: JSON.stringify({ venueId: 'V1', assignmentId: 'A1', ttlMs: 1234.5 }),
+      });
+      assert.equal(fracTtl.status, 400);
+      assert.equal(((await fracTtl.json()) as { error: string }).error, 'INVALID_TTL');
+
+      // 4. Duplicate PAN with DIFFERENT bank account MUST be blocked (422 F01_GHOST_DUPLICATE_IDENTITY)
+      const dupPanEval = {
+        threeWay: {
+          bookingId: 'EVT-DUP',
+          beoAuthorizedHeadcount: 20,
+          writtenAddendumApproved: false,
+          securityGatePassCount: 20,
+          spotCheckCount: 20,
+          billedHeadcount: 20,
+        },
+        assignments: [
+          {
+            workerId: 'W-1',
+            kycIdentity: { docType: 'PAN', idNormalized: 'ABCDE1234F', bankIfsc: 'SBIN0001234', bankAccountLast4: '1111' },
+            propertyId: 'P-1',
+            bookingId: 'EVT-DUP',
+            shiftStartMs: 0,
+            shiftEndMs: 3600_000,
+            verifiedRole: 'STEWARD',
+            billedRole: 'STEWARD',
+            clockInDistanceMeters: 50,
+            scheduledMinutes: 480,
+            billedMinutes: 480,
+            actualWorkedMinutes: 480,
+            floorExtensionApproved: false,
+            surgeMultiplierApplied: 1,
+            surgeApproved: false,
+            dpdpConsentRecorded: true,
+          },
+          {
+            workerId: 'W-2',
+            kycIdentity: { docType: 'PAN', idNormalized: 'ABCDE1234F', bankIfsc: 'HDFC0004321', bankAccountLast4: '2222' },
+            propertyId: 'P-1',
+            bookingId: 'EVT-DUP',
+            shiftStartMs: 0,
+            shiftEndMs: 3600_000,
+            verifiedRole: 'STEWARD',
+            billedRole: 'STEWARD',
+            clockInDistanceMeters: 50,
+            scheduledMinutes: 480,
+            billedMinutes: 480,
+            actualWorkedMinutes: 480,
+            floorExtensionApproved: false,
+            surgeMultiplierApplied: 1,
+            surgeApproved: false,
+            dpdpConsentRecorded: true,
+          },
+        ],
+        collusion: { managerId: 'M-1', totalBookingsReviewed: 10, topAgencyBookingsCount: 5, reviewDurationSeconds: 180 },
+        settlement: {
+          channel: 'UPI',
+          agencyLicenseValidUntilMs: now + 86_400_000,
+          evaluationTimeMs: now,
+          monthlyEcrUploaded: true,
+          offeredDailyWagePaise: 90000,
+          stateMinDailyWagePaise: 70000,
+          invoiceAgeDays: 10,
+          invoicePaid: false,
+        },
+      };
+      const dupRes = await fetch(`${base}/api/settlements/evaluate`, {
+        method: 'POST',
+        headers: authV7,
+        body: JSON.stringify(dupPanEval),
+      });
+      assert.equal(dupRes.status, 422);
+      const dupJson = (await dupRes.json()) as { findings: Array<{ code: string }> };
+      assert.ok(dupJson.findings.some((f) => f.code === 'F01_GHOST_DUPLICATE_IDENTITY'));
+    }
+  );
+});
+

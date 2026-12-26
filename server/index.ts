@@ -19,6 +19,7 @@ import crypto from 'node:crypto';
 import { verifyRazorpayWebhookSignature } from '../src/domain/paymentProvider';
 import {
   computeServerKycHash,
+  computeWorkerDocHash,
   evaluateZeroToleranceFraudGate,
   type WorkerAssignmentCheck,
 } from '../src/domain/fraudGuard';
@@ -28,10 +29,12 @@ import {
   mintBoundGateQrToken,
   verifyBoundGateQrToken,
 } from '../src/domain/geoLocation';
+import { signFloorOverrideApproval, type SaasTierCode } from '../src/domain/promotions';
 import { sha256HexSync } from '../src/domain/ledger';
 
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MB hard cap
-const STRICT_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// RFC-4122 / RFC-9562 UUID versions 1-7 (rejects 36 hyphens and invalid variant/version nibbles)
+const STRICT_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-7][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/i;
 
 function isValidQrIdentifier(value: unknown): value is string {
@@ -50,6 +53,8 @@ export interface ServerConfig {
   qrSigningSecret?: string;
   /** V14.13: Server-side pepper for authoritative KYC hash derivation in /api/settlements/evaluate */
   serverKycPepper?: string;
+  /** V14.15: HMAC secret for authenticated server-side floor-override signing */
+  overrideSigningSecret?: string;
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown, extraHeaders?: Record<string, string>): void {
@@ -97,6 +102,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
   const internalApiToken = config?.internalApiToken ?? process.env.INTERNAL_API_TOKEN ?? '';
   const qrSigningSecret = config?.qrSigningSecret ?? process.env.QR_SIGNING_SECRET ?? '';
   const serverKycPepper = config?.serverKycPepper ?? process.env.SERVER_KYC_PEPPER ?? '';
+  const overrideSigningSecret = config?.overrideSigningSecret ?? process.env.OVERRIDE_SIGNING_SECRET ?? '';
   // Bounded in-memory replay guard keyed globally by jti and scoped by tenant (adapter ready for PG16 qr_token_redemptions)
   const redeemedGlobalJtis = new Map<string, number>();
   const redeemedTenantJtis = new Map<string, number>();
@@ -200,7 +206,14 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 400, { error: 'INVALID_ASSIGNMENT_ID' });
           return;
         }
-        const safeTtl = typeof ttlMs === 'number' && Number.isSafeInteger(ttlMs) ? ttlMs : 5 * 60 * 1000;
+        let safeTtl = 5 * 60 * 1000;
+        if (ttlMs !== undefined) {
+          if (typeof ttlMs !== 'number' || !Number.isSafeInteger(ttlMs) || ttlMs <= 0) {
+            sendJson(res, 400, { error: 'INVALID_TTL' });
+            return;
+          }
+          safeTtl = ttlMs;
+        }
         const jti = crypto.randomUUID();
         try {
           const token = mintBoundGateQrToken({
@@ -295,6 +308,70 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           assignmentId: check.assignmentId,
           replayStore: 'IN_MEMORY_READY_FOR_PG16',
         });
+        return;
+      }
+
+      if (method === 'POST' && url === '/api/overrides/sign') {
+        if (!internalApiToken || !overrideSigningSecret) {
+          sendJson(res, 503, { error: 'OVERRIDE_SIGNING_NOT_CONFIGURED' });
+          return;
+        }
+        const authHeader = Array.isArray(req.headers.authorization) ? req.headers.authorization[0] : req.headers.authorization;
+        const tenantHeader = Array.isArray(req.headers['x-tenant-id']) ? req.headers['x-tenant-id'][0] : req.headers['x-tenant-id'];
+        if (!authHeader || authHeader !== `Bearer ${internalApiToken}`) {
+          sendJson(res, 401, { error: 'UNAUTHORIZED' });
+          return;
+        }
+        if (!tenantHeader || !STRICT_UUID_REGEX.test(tenantHeader.trim())) {
+          sendJson(res, 400, { error: 'MISSING_OR_INVALID_TENANT_ID' });
+          return;
+        }
+        const tenantId = tenantHeader.trim().toLowerCase();
+        const rawBody = await readRawBody(req);
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(rawBody);
+        } catch {
+          sendJson(res, 400, { error: 'INVALID_JSON_PAYLOAD' });
+          return;
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
+          return;
+        }
+        const body = parsed as {
+          tenantId?: unknown;
+          quoteId?: unknown;
+          tier?: unknown;
+          minAllowedArrPaise?: unknown;
+          approverId?: unknown;
+          expiresAtMs?: unknown;
+          reason?: unknown;
+        };
+        if (typeof body.tenantId === 'string' && body.tenantId.trim().toLowerCase() !== tenantId) {
+          sendJson(res, 400, { error: 'TENANT_ID_MISMATCH' });
+          return;
+        }
+        try {
+          const approval = signFloorOverrideApproval(
+            {
+              tenantId,
+              quoteId: body.quoteId as string,
+              tier: body.tier as SaasTierCode,
+              minAllowedArrPaise: body.minAllowedArrPaise as number,
+              approverId: body.approverId as string,
+              expiresAtMs: body.expiresAtMs as number,
+              reason: body.reason as string,
+            },
+            overrideSigningSecret
+          );
+          sendJson(res, 200, { approval });
+        } catch (err) {
+          sendJson(res, 400, {
+            error: 'INVALID_OVERRIDE_REQUEST',
+            reason: err instanceof Error ? err.message : 'Unable to sign floor override.',
+          });
+        }
         return;
       }
 
@@ -442,7 +519,18 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
               return;
             }
           }
-          normalizedAssignments.push({ ...row, kycMaskedHash: serverHash });
+          // V14.15: Derive authoritative workerDocHash ONLY for strong unique docs (PAN / VOTER_ID); never trust client workerDocHash
+          const workerDocType = row.kycIdentity.docType;
+          const workerDocHash =
+            workerDocType === 'PAN' || workerDocType === 'VOTER_ID'
+              ? computeWorkerDocHash(workerDocType, row.kycIdentity.idNormalized, serverKycPepper)
+              : undefined;
+          normalizedAssignments.push({
+            ...row,
+            kycMaskedHash: serverHash,
+            workerDocType,
+            workerDocHash,
+          });
         }
 
         const result = evaluateZeroToleranceFraudGate({

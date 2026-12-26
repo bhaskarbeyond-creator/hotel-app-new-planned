@@ -1,4 +1,4 @@
-﻿import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -16,6 +16,7 @@ import { INR, formatINR } from '../domain/commercial';
 import { evaluateZeroToleranceFraudGate } from '../domain/fraudGuard';
 import { verifyVenueGeofence } from '../domain/geoLocation';
 import {
+  MAX_REASONABLE_EVENTS,
   evaluateAgencyComplianceTier,
   evaluateReferralCredit,
   quoteTierWithPromo,
@@ -115,6 +116,7 @@ export function WireframesView() {
   const [quoteTier, setQuoteTier] = useState<SaasTierCode>('STARTER_15');
   const [quotePromo, setQuotePromo] = useState<string>('FOUNDER10');
   const [quoteEventsPerMonth, setQuoteEventsPerMonth] = useState<number>(20);
+  const [quoteEventsError, setQuoteEventsError] = useState<string | null>(null);
   const [agencyClraActive, setAgencyClraActive] = useState(true);
   const [agencyEcrUploaded, setAgencyEcrUploaded] = useState(true);
   const [agencyNoShows, setAgencyNoShows] = useState(0);
@@ -148,10 +150,16 @@ export function WireframesView() {
     [quoteTier, quotePromo]
   );
 
-  const tierRecommendation = useMemo(
-    () => recommendBestTierForEvents(quoteEventsPerMonth),
-    [quoteEventsPerMonth]
-  );
+  const tierRecommendation = useMemo(() => {
+    if (!Number.isSafeInteger(quoteEventsPerMonth) || quoteEventsPerMonth < 0 || quoteEventsPerMonth > MAX_REASONABLE_EVENTS) {
+      return null;
+    }
+    try {
+      return recommendBestTierForEvents(quoteEventsPerMonth);
+    } catch {
+      return null;
+    }
+  }, [quoteEventsPerMonth]);
 
   const agencyTier = useMemo(
     () =>
@@ -781,23 +789,41 @@ export function WireframesView() {
                           <option value="SHADOW14">SHADOW14 (14-day shadow pilot)</option>
                         </select>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <label htmlFor="wf-events-mo" className="text-[#475569]">Est. banquets/mo:</label>
-                        <input
-                          id="wf-events-mo"
-                          type="number"
-                          min={1}
-                          max={200}
-                          value={quoteEventsPerMonth}
-                          onChange={(e) => setQuoteEventsPerMonth(Number(e.target.value))}
-                          className="w-20 min-h-11 border border-[#CBD5E1] rounded px-2 font-mono"
-                        />
-                        <span className="text-[#15803D] font-medium">
-                          Best value: <strong>{tierRecommendation.recommendedTier}</strong>
-                          {tierRecommendation.savingsVsStarterPaise > 0
-                            ? ` (saves ${formatINR(tierRecommendation.savingsVsStarterPaise, 0)}/yr vs Starter)`
-                            : ''}
-                        </span>
+                      <div className="space-y-1.5 text-xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label htmlFor="wf-events-mo" className="text-[#475569]">Est. banquets/mo:</label>
+                          <input
+                            id="wf-events-mo"
+                            type="number"
+                            min={0}
+                            max={MAX_REASONABLE_EVENTS}
+                            step={1}
+                            value={quoteEventsPerMonth}
+                            onChange={(e) => {
+                              const raw = Number(e.target.value);
+                              if (!Number.isSafeInteger(raw) || raw < 0 || raw > MAX_REASONABLE_EVENTS) {
+                                setQuoteEventsError(`Enter a whole number between 0 and ${MAX_REASONABLE_EVENTS.toLocaleString('en-IN')}.`);
+                                return;
+                              }
+                              setQuoteEventsError(null);
+                              setQuoteEventsPerMonth(raw);
+                            }}
+                            className="w-24 min-h-11 border border-[#CBD5E1] rounded px-2 font-mono"
+                          />
+                          {tierRecommendation && !quoteEventsError && (
+                            <span className="text-[#15803D] font-medium">
+                              Best value: <strong>{tierRecommendation.recommendedTier}</strong>
+                              {tierRecommendation.savingsVsStarterPaise > 0
+                                ? ` (saves ${formatINR(tierRecommendation.savingsVsStarterPaise, 0)}/yr vs Starter)`
+                                : ''}
+                            </span>
+                          )}
+                        </div>
+                        {quoteEventsError && (
+                          <div role="alert" className="text-xs font-medium text-[#B91C1C]">
+                            {quoteEventsError}
+                          </div>
+                        )}
                       </div>
                       <div className="text-xs font-mono bg-[#F8FAFC] border border-[#E2E8F0] rounded p-3 flex flex-wrap justify-between gap-2">
                         <span>ARR: {formatINR(saasQuote.effectiveAnnualArrExGstPaise, 0)}</span>

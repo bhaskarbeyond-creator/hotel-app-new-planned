@@ -77,6 +77,9 @@ export interface FraudEvaluationResult {
 export interface WorkerAssignmentCheck {
   workerId: string;
   kycMaskedHash: string;
+  /** V14.15: Server-derived stable document identity hash (PAN / VOTER_ID only — never AADHAAR_LAST4 alone). */
+  workerDocHash?: string;
+  workerDocType?: 'AADHAAR_LAST4' | 'PAN' | 'VOTER_ID';
   propertyId: string;
   bookingId: string;
   shiftStartMs: number;
@@ -242,12 +245,15 @@ export function checkAssignmentsFraud(assignments: WorkerAssignmentCheck[]): Fra
   const findings: FraudFinding[] = [];
   const seenKycByBooking = new Set<string>();
   const seenWorkerIdByBooking = new Set<string>();
+  const seenDocByBooking = new Set<string>();
   const dailyMinutesByHash = new Map<string, number>();
 
   for (let i = 0; i < assignments.length; i++) {
     const a = assignments[i];
     const normHash = (a.kycMaskedHash ?? '').trim().toLowerCase();
     const normWorkerId = (a.workerId ?? '').trim().toLowerCase();
+    const normDocHash = typeof a.workerDocHash === 'string' ? a.workerDocHash.trim().toLowerCase() : '';
+    const isStrongDocType = a.workerDocType !== 'AADHAAR_LAST4';
 
     if (!SHA256_HEX_REGEX.test(normHash)) {
       findings.push({
@@ -258,18 +264,38 @@ export function checkAssignmentsFraud(assignments: WorkerAssignmentCheck[]): Fra
       });
     }
 
+    let validDocHash = false;
+    if (normDocHash && isStrongDocType) {
+      if (!SHA256_HEX_REGEX.test(normDocHash)) {
+        findings.push({
+          code: 'F01_INVALID_KYC_HASH',
+          severity: 'BLOCK',
+          message: `Invalid/non-SHA-256 workerDocHash for worker ${a.workerId}`,
+          evidenceRef: a.workerId,
+        });
+      } else {
+        validDocHash = true;
+      }
+    }
+
     const kycKey = `${a.bookingId}::${normHash}`;
     const widKey = `${a.bookingId}::${normWorkerId}`;
-    if (seenKycByBooking.has(kycKey) || seenWorkerIdByBooking.has(widKey)) {
+    const docKey = validDocHash ? `${a.bookingId}::${normDocHash}` : '';
+    if (
+      seenKycByBooking.has(kycKey) ||
+      seenWorkerIdByBooking.has(widKey) ||
+      (docKey !== '' && seenDocByBooking.has(docKey))
+    ) {
       findings.push({
         code: 'F01_GHOST_DUPLICATE_IDENTITY',
         severity: 'BLOCK',
-        message: `Duplicate KYC/worker identity detected on booking ${a.bookingId} (worker ${a.workerId})`,
+        message: `Duplicate KYC/document/worker identity detected on booking ${a.bookingId} (worker ${a.workerId})`,
         evidenceRef: a.workerId,
       });
     } else {
       seenKycByBooking.add(kycKey);
       seenWorkerIdByBooking.add(widKey);
+      if (docKey !== '') seenDocByBooking.add(docKey);
     }
 
     // E9: Safe ECMA-262 timestamp validation before ANY Date arithmetic/toISOString
@@ -305,7 +331,10 @@ export function checkAssignmentsFraud(assignments: WorkerAssignmentCheck[]): Fra
     for (let j = i + 1; j < assignments.length; j++) {
       const b = assignments[j];
       const bNormHash = (b.kycMaskedHash ?? '').trim().toLowerCase();
-      if (normHash === bNormHash && a.bookingId !== b.bookingId && validTimes && isValidEpochMs(b.shiftStartMs) && isValidEpochMs(b.shiftEndMs)) {
+      const bNormDocHash = typeof b.workerDocHash === 'string' ? b.workerDocHash.trim().toLowerCase() : '';
+      const bStrongDoc = b.workerDocType !== 'AADHAAR_LAST4' && SHA256_HEX_REGEX.test(bNormDocHash);
+      const sameIdentity = normHash === bNormHash || (validDocHash && bStrongDoc && normDocHash === bNormDocHash);
+      if (sameIdentity && a.bookingId !== b.bookingId && validTimes && isValidEpochMs(b.shiftStartMs) && isValidEpochMs(b.shiftEndMs)) {
         const overlaps = a.shiftStartMs < b.shiftEndMs && b.shiftStartMs < a.shiftEndMs;
         if (overlaps) {
           findings.push({
@@ -550,13 +579,37 @@ import { hmacSha256HexSync } from './paymentProvider';
 
 const KYC_DOC_FORMAT_REGEX: Record<'AADHAAR_LAST4' | 'PAN' | 'VOTER_ID', RegExp> = {
   AADHAAR_LAST4: /^[0-9]{4}$/,
+  // Structural 10-char PAN format (standard Income Tax 4th-char entity codes are [PCHFATBLJG]; kept structural for synthetic test fixtures like ABCDE1234F)
   PAN: /^[A-Z]{5}[0-9]{4}[A-Z]$/,
   VOTER_ID: /^[A-Z]{3}[0-9]{7}$/,
 };
 const BANK_IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 
 /**
- * E16 / V14.14 FIX: Server-side deterministic KYC identity hash (HMAC-SHA256 with server pepper).
+ * V14.15: Stable worker document identity hash (PAN / VOTER_ID only).
+ * Separated from bank-account hash so swapping bank accounts CANNOT evade ghost-worker deduplication.
+ * Never treats AADHAAR_LAST4 alone as a unique worker identity.
+ */
+export function computeWorkerDocHash(
+  docType: 'PAN' | 'VOTER_ID',
+  idNormalized: string,
+  serverPepper: string
+): string {
+  const pepper = typeof serverPepper === 'string' ? serverPepper.trim() : '';
+  if (!pepper) throw new RangeError('Server KYC pepper is required');
+  const normDocType = typeof docType === 'string' ? docType.trim().toUpperCase() : '';
+  if (normDocType !== 'PAN' && normDocType !== 'VOTER_ID') {
+    throw new RangeError(`computeWorkerDocHash requires unique docType PAN or VOTER_ID (got '${normDocType}')`);
+  }
+  const idNorm = typeof idNormalized === 'string' ? idNormalized.trim().toUpperCase().replace(/\s+/g, '') : '';
+  if (!KYC_DOC_FORMAT_REGEX[normDocType].test(idNorm)) {
+    throw new RangeError(`Invalid idNormalized format for docType '${normDocType}'`);
+  }
+  return hmacSha256HexSync(pepper, `DOC|${normDocType}|${idNorm}`);
+}
+
+/**
+ * E16 / V14.14 FIX: Server-side deterministic KYC + bank-account identity hash (HMAC-SHA256 with server pepper).
  * Strictly validates docType allow-list, per-docType ID format, IFSC format, and account last-4 digits.
  */
 export function computeServerKycHash(

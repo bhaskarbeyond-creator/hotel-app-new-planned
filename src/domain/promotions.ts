@@ -534,10 +534,11 @@ export function quoteTierWithPromo(input: PromoApplicationInput): PromoQuoteResu
 /** Monthly event overage charge above tier included cap (integer paise, ex-GST). */
 export function calculateTierOveragePaise(tier: SaasTierCode, eventsThisMonth: number): Paise {
   const plan = Object.hasOwn(SAAS_TIER_PLANS, tier) ? SAAS_TIER_PLANS[tier] : undefined;
-  if (!plan || typeof eventsThisMonth !== 'number' || !Number.isFinite(eventsThisMonth) || eventsThisMonth <= plan.includedEventsPerMonth) {
+  const validEvents = assertValidEventCount(eventsThisMonth, 'eventsThisMonth');
+  if (!plan || validEvents <= plan.includedEventsPerMonth) {
     return 0;
   }
-  const overageEvents = Math.floor(eventsThisMonth - plan.includedEventsPerMonth);
+  const overageEvents = validEvents - plan.includedEventsPerMonth;
   return assertSafeIntegerArithmetic(overageEvents * plan.overagePerEventPaise, 'tierOveragePaise');
 }
 
@@ -618,3 +619,117 @@ export function evaluateAgencyComplianceTier(params: {
   }
   return { tier: 'STANDARD', fasterPaySlaDays: 15, waterfallPriority: false };
 }
+
+/**
+ * V14.15: Day-1 Open-Access, Profitable-for-Everyone Commercial Module (all amounts integer paise, ex-GST).
+ * Preserves ₹0 worker fee, ₹0 mandatory agency fee, prepaid-only family micro-pack, and ₹0 lending/insurance base forecast.
+ */
+export const DAY_ONE_ADDONS = Object.freeze({
+  hotelGroupHqMonthlyPaise: 299900 as Paise, // ₹2,999/mo ex-GST optional multi-property dashboard
+  emergencyMatchFeePaise: 9900 as Paise, // ₹99 per completed emergency replacement ex-GST
+  freeOnRampTrialCostEstimatePaise: 77500 as Paise, // ₹775 estimated live cost per unfunded free-trial hotel
+  eventHostMicroPack: Object.freeze({
+    code: 'EVENT_HOST_MICRO_PACK' as const,
+    feePerEventPaise: 99900 as Paise, // ₹999/event prepaid ex-GST (verification/QR/receipts only)
+    freeTrialAllowed: false as const,
+    paidAdsAllowed: false as const,
+    laborBilledSeparatelyByAgency: true as const,
+  }),
+  agencyBasicMonthlyPaise: 0 as const, // ₹0 forever
+  agencyProMonthlyPaise: 149900 as Paise, // ₹1,499/mo ex-GST optional
+  workerSoftwareFeePaise: 0 as const, // ₹0 forever
+  verifiedWorkerPassportFeePaise: 0 as const, // ₹0 forever (opt-in agency-mediated availability)
+  lendingRevenuePaise: 0 as const, // Locked ₹0 until licensed RBI partner exists
+  insuranceCommissionPaise: 0 as const, // Locked ₹0 until licensed IRDAI partner exists
+});
+
+export interface DayOneEcosystemQuoteInput {
+  hotelGroupHqCount: number;
+  emergencyReplacementsCount: number;
+  eventHostMicroPackEvents: number;
+  agencyProCount: number;
+  unfundedTrialHotelsCount: number;
+  sponsorBudgetFunded: boolean;
+}
+
+export interface DayOneEcosystemQuoteResult {
+  hotelAddonsExGstPaise: Paise;
+  eventHostExGstPaise: Paise;
+  agencyAddonsExGstPaise: Paise;
+  totalRevenueExGstPaise: Paise;
+  gst18Paise: Paise;
+  totalRevenueInclGstPaise: Paise;
+  estimatedTrialSubsidyCostPaise: Paise;
+  sponsorBudgetFunded: boolean;
+  trialSubsidyWarning: string | null;
+  agencyMandatoryFeePaise: 0;
+  workerSoftwareFeePaise: 0;
+  verifiedWorkerPassportFeePaise: 0;
+  lendingRevenuePaise: 0;
+  insuranceCommissionPaise: 0;
+  eventHostFreeTrialAllowed: false;
+  eventHostPaidAdsAllowed: false;
+}
+
+export function quoteDayOneEcosystem(input: DayOneEcosystemQuoteInput): DayOneEcosystemQuoteResult {
+  const groupHq = assertValidEventCount(input?.hotelGroupHqCount, 'hotelGroupHqCount');
+  const emergency = assertValidEventCount(input?.emergencyReplacementsCount, 'emergencyReplacementsCount');
+  const hostEvents = assertValidEventCount(input?.eventHostMicroPackEvents, 'eventHostMicroPackEvents');
+  const agencyPro = assertValidEventCount(input?.agencyProCount, 'agencyProCount');
+  const trials = assertValidEventCount(input?.unfundedTrialHotelsCount, 'unfundedTrialHotelsCount');
+  if (typeof input?.sponsorBudgetFunded !== 'boolean') {
+    throw new RangeError('sponsorBudgetFunded must be a boolean');
+  }
+
+  const hotelAddonsExGstPaise = assertSafeIntegerArithmetic(
+    assertSafeIntegerArithmetic(groupHq * DAY_ONE_ADDONS.hotelGroupHqMonthlyPaise, 'groupHq') +
+      assertSafeIntegerArithmetic(emergency * DAY_ONE_ADDONS.emergencyMatchFeePaise, 'emergency'),
+    'hotelAddonsExGstPaise'
+  );
+  const eventHostExGstPaise = assertSafeIntegerArithmetic(
+    hostEvents * DAY_ONE_ADDONS.eventHostMicroPack.feePerEventPaise,
+    'eventHostExGstPaise'
+  );
+  const agencyAddonsExGstPaise = assertSafeIntegerArithmetic(
+    agencyPro * DAY_ONE_ADDONS.agencyProMonthlyPaise,
+    'agencyAddonsExGstPaise'
+  );
+  const totalRevenueExGstPaise = assertSafeIntegerArithmetic(
+    hotelAddonsExGstPaise + eventHostExGstPaise + agencyAddonsExGstPaise,
+    'totalRevenueExGstPaise'
+  );
+  const gst18Scaled = assertSafeIntegerArithmetic(totalRevenueExGstPaise * 18, 'ecosystemGstScaled');
+  const gst18Paise = assertSafeIntegerArithmetic(Math.round(gst18Scaled / 100), 'ecosystemGst18Paise');
+  const totalRevenueInclGstPaise = assertSafeIntegerArithmetic(
+    totalRevenueExGstPaise + gst18Paise,
+    'totalRevenueInclGstPaise'
+  );
+  const estimatedTrialSubsidyCostPaise = assertSafeIntegerArithmetic(
+    trials * DAY_ONE_ADDONS.freeOnRampTrialCostEstimatePaise,
+    'estimatedTrialSubsidyCostPaise'
+  );
+  const trialSubsidyWarning =
+    trials > 0 && !input.sponsorBudgetFunded
+      ? `Unfunded FREE_ONRAMP exposure: ${trials} trial hotel(s) = ₹${(estimatedTrialSubsidyCostPaise / 100).toLocaleString('en-IN')} live cost estimate — sponsor budget required.`
+      : null;
+
+  return {
+    hotelAddonsExGstPaise,
+    eventHostExGstPaise,
+    agencyAddonsExGstPaise,
+    totalRevenueExGstPaise,
+    gst18Paise,
+    totalRevenueInclGstPaise,
+    estimatedTrialSubsidyCostPaise,
+    sponsorBudgetFunded: input.sponsorBudgetFunded,
+    trialSubsidyWarning,
+    agencyMandatoryFeePaise: 0,
+    workerSoftwareFeePaise: 0,
+    verifiedWorkerPassportFeePaise: 0,
+    lendingRevenuePaise: 0,
+    insuranceCommissionPaise: 0,
+    eventHostFreeTrialAllowed: false,
+    eventHostPaidAdsAllowed: false,
+  };
+}
+

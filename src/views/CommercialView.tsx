@@ -23,9 +23,11 @@ import {
   type ProviderCode,
 } from '../domain/paymentProvider';
 import {
+  DAY_ONE_ADDONS,
   FREE_ONRAMP_MAX_EVENTS,
   MAX_REASONABLE_EVENTS,
   PAY_PER_EVENT_FEE_PAISE,
+  quoteDayOneEcosystem,
   quotePayPerEventOnRamp,
 } from '../domain/promotions';
 import {
@@ -123,6 +125,27 @@ export function CommercialView() {
   const [outboxSimNowMs, setOutboxSimNowMs] = useState(1766896200000);
   const [outboxNote, setOutboxNote] = useState('Job created in PENDING state (ready for dispatch claim).');
   const [driftPaise, setDriftPaise] = useState(1); // Default 1 paisa (₹0.01) to showcase mismatch detection
+
+  // V14.15 Day-1 Open-Access Ecosystem Pricer state
+  const [ecoGroupHq, setEcoGroupHq] = useState(2);
+  const [ecoEmergency, setEcoEmergency] = useState(10);
+  const [ecoHostEvents, setEcoHostEvents] = useState(5);
+  const [ecoAgencyPro, setEcoAgencyPro] = useState(3);
+  const [ecoTrialHotels, setEcoTrialHotels] = useState(2);
+  const [ecoSponsorFunded, setEcoSponsorFunded] = useState(false);
+
+  const dayOneQuote = useMemo(
+    () =>
+      quoteDayOneEcosystem({
+        hotelGroupHqCount: ecoGroupHq,
+        emergencyReplacementsCount: ecoEmergency,
+        eventHostMicroPackEvents: ecoHostEvents,
+        agencyProCount: ecoAgencyPro,
+        unfundedTrialHotelsCount: ecoTrialHotels,
+        sponsorBudgetFunded: ecoSponsorFunded,
+      }),
+    [ecoGroupHq, ecoEmergency, ecoHostEvents, ecoAgencyPro, ecoTrialHotels, ecoSponsorFunded]
+  );
 
   const v13Res = useMemo(
     () =>
@@ -900,6 +923,142 @@ export function CommercialView() {
                 </div>
               </section>
             </div>
+
+            {/* V14.15 Card 3: Day-1 Open-Access Ecosystem Pricer */}
+            <section className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#0F172A]">Day-1 Open-Access Ecosystem Pricer</h3>
+                  <p className="text-xs text-[#64748B] mt-0.5">
+                    Hotels Group HQ {formatINR(DAY_ONE_ADDONS.hotelGroupHqMonthlyPaise, 0)}/mo · Emergency {formatINR(DAY_ONE_ADDONS.emergencyMatchFeePaise, 0)}/swap · Family Micro-Pack {formatINR(DAY_ONE_ADDONS.eventHostMicroPack.feePerEventPaise, 0)}/event (prepaid) · Agency Pro {formatINR(DAY_ONE_ADDONS.agencyProMonthlyPaise, 0)}/mo
+                  </p>
+                </div>
+                <span className="inline-flex items-center px-2.5 py-1 rounded text-xs font-semibold border bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]">
+                  ₹0 Worker Fee &amp; Passport
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+                <label className="space-y-1">
+                  <span className="block text-[#475569] font-medium">Group HQ / mo</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={MAX_REASONABLE_EVENTS}
+                    step={1}
+                    value={ecoGroupHq}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isSafeInteger(v) && v >= 0 && v <= MAX_REASONABLE_EVENTS) setEcoGroupHq(v);
+                    }}
+                    className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="block text-[#475569] font-medium">Emergency swaps</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={MAX_REASONABLE_EVENTS}
+                    step={1}
+                    value={ecoEmergency}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isSafeInteger(v) && v >= 0 && v <= MAX_REASONABLE_EVENTS) setEcoEmergency(v);
+                    }}
+                    className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="block text-[#475569] font-medium">Family events</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={MAX_REASONABLE_EVENTS}
+                    step={1}
+                    value={ecoHostEvents}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isSafeInteger(v) && v >= 0 && v <= MAX_REASONABLE_EVENTS) setEcoHostEvents(v);
+                    }}
+                    className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="block text-[#475569] font-medium">Agency Pro</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={MAX_REASONABLE_EVENTS}
+                    step={1}
+                    value={ecoAgencyPro}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isSafeInteger(v) && v >= 0 && v <= MAX_REASONABLE_EVENTS) setEcoAgencyPro(v);
+                    }}
+                    className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="block text-[#475569] font-medium">Trial hotels</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={MAX_REASONABLE_EVENTS}
+                    step={1}
+                    value={ecoTrialHotels}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isSafeInteger(v) && v >= 0 && v <= MAX_REASONABLE_EVENTS) setEcoTrialHotels(v);
+                    }}
+                    className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                  />
+                </label>
+                <div className="space-y-1 flex flex-col justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setEcoSponsorFunded((v) => !v)}
+                    className={`min-h-11 px-2.5 rounded border text-xs font-medium ${
+                      ecoSponsorFunded
+                        ? 'bg-[#15803D] text-white border-[#15803D]'
+                        : 'bg-white text-[#475569] border-[#CBD5E1]'
+                    }`}
+                  >
+                    {ecoSponsorFunded ? 'Sponsor Funded' : 'Unfunded Trial'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
+                  <div className="text-[#64748B]">Add-ons ex-GST</div>
+                  <div className="font-mono font-semibold text-[#0F172A] mt-0.5">{formatINR(dayOneQuote.totalRevenueExGstPaise, 0)}</div>
+                </div>
+                <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
+                  <div className="text-[#64748B]">Incl. 18% GST</div>
+                  <div className="font-mono font-semibold text-[#0F172A] mt-0.5">{formatINR(dayOneQuote.totalRevenueInclGstPaise, 2)}</div>
+                </div>
+                <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
+                  <div className="text-[#64748B]">Agency Basic / Worker</div>
+                  <div className="font-mono font-semibold text-[#15803D] mt-0.5">₹0 / ₹0</div>
+                </div>
+                <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
+                  <div className="text-[#64748B]">Lending / Insurance</div>
+                  <div className="font-mono font-semibold text-[#475569] mt-0.5">₹0 / ₹0 (locked)</div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#64748B]">
+                <span>Family micro-pack: prepaid only, free trial disabled, paid ads disabled.</span>
+                <span>Trial cost estimate: {formatINR(DAY_ONE_ADDONS.freeOnRampTrialCostEstimatePaise, 0)}/hotel ({formatINR(dayOneQuote.estimatedTrialSubsidyCostPaise, 0)} total).</span>
+              </div>
+
+              {dayOneQuote.trialSubsidyWarning && (
+                <NoticeCallout tone="amber" title="Sponsor Budget Required">
+                  {dayOneQuote.trialSubsidyWarning}
+                </NoticeCallout>
+              )}
+            </section>
           </div>
         </div>
       )}

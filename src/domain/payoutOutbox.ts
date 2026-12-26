@@ -25,8 +25,14 @@ export interface PayoutOutboxJob {
   maxAttempts: number;
   createdAtMs: number;
   nextAttemptAtMs: number;
-  /** Recorded when job is claimed for dispatch so settledAtMs can never be backdated before dispatch. */
+  /** Recorded on first dispatch claim for end-to-end latency auditing. */
+  firstDispatchedAtMs?: number;
+  /** Recorded when job is claimed for dispatch so settledAtMs/failureAtMs can never be backdated before dispatch. */
   lastDispatchedAtMs?: number;
+  /** Monotonic watermark of the latest state transition timestamp. */
+  lastEventAtMs?: number;
+  /** Permanently latched when any transition occurs past the 4-hour SLA window. */
+  slaBreachedAtMs?: number;
   /** Recorded when job transitions to SUCCEEDED so historical SLA breaches are preserved forever. */
   settledAtMs?: number;
   providerUtr?: string;
@@ -83,13 +89,33 @@ export function createOutboxJob(params: {
     maxAttempts,
     createdAtMs: nowMs,
     nextAttemptAtMs: nowMs,
+    lastEventAtMs: nowMs,
   };
+}
+
+function computeMonotonicMinMs(job: PayoutOutboxJob): number {
+  const created = assertValidTimestampMs(job.createdAtMs, 'job.createdAtMs');
+  const lastDispatched =
+    job.lastDispatchedAtMs !== undefined ? assertValidTimestampMs(job.lastDispatchedAtMs, 'job.lastDispatchedAtMs') : created;
+  const lastEvent =
+    job.lastEventAtMs !== undefined ? assertValidTimestampMs(job.lastEventAtMs, 'job.lastEventAtMs') : created;
+  return Math.max(created, lastDispatched, lastEvent);
+}
+
+function latchSlaBreachMs(job: PayoutOutboxJob, eventAtMs: number): number | undefined {
+  if (job.slaBreachedAtMs !== undefined) {
+    return assertValidTimestampMs(job.slaBreachedAtMs, 'job.slaBreachedAtMs');
+  }
+  return eventAtMs - job.createdAtMs > PAYOUT_SLA_BREACH_MS ? eventAtMs : undefined;
 }
 
 export function claimOutboxJobForDispatch(job: PayoutOutboxJob, nowMs: number): { ok: boolean; job: PayoutOutboxJob; reason?: string } {
   const validNow = assertValidTimestampMs(nowMs, 'nowMs');
-  assertValidTimestampMs(job.createdAtMs, 'job.createdAtMs');
   assertValidTimestampMs(job.nextAttemptAtMs, 'job.nextAttemptAtMs');
+  const minTs = computeMonotonicMinMs(job);
+  if (validNow < minTs) {
+    throw new RangeError('nowMs cannot precede job.lastEventAtMs (monotonic timestamp invariant)');
+  }
   if (job.status !== 'PENDING' && job.status !== 'RETRY_WAIT') {
     return { ok: false, job, reason: `Cannot dispatch job in terminal/active status '${job.status}'.` };
   }
@@ -98,7 +124,15 @@ export function claimOutboxJobForDispatch(job: PayoutOutboxJob, nowMs: number): 
   }
   return {
     ok: true,
-    job: { ...job, status: 'DISPATCHING', attempts: job.attempts + 1, lastDispatchedAtMs: validNow },
+    job: {
+      ...job,
+      status: 'DISPATCHING',
+      attempts: job.attempts + 1,
+      firstDispatchedAtMs: job.firstDispatchedAtMs ?? validNow,
+      lastDispatchedAtMs: validNow,
+      lastEventAtMs: validNow,
+      slaBreachedAtMs: latchSlaBreachMs(job, validNow),
+    },
   };
 }
 
@@ -113,35 +147,34 @@ export function recordOutboxSuccess(
   if (!providerUtr.trim()) {
     throw new RangeError('providerUtr is required when marking payout SUCCEEDED');
   }
-  const validCreatedAtMs = assertValidTimestampMs(job.createdAtMs, 'job.createdAtMs');
-  const minSettledAtMs =
-    job.lastDispatchedAtMs !== undefined
-      ? assertValidTimestampMs(job.lastDispatchedAtMs, 'job.lastDispatchedAtMs')
-      : validCreatedAtMs;
+  const minSettledAtMs = computeMonotonicMinMs(job);
   const validSettledAtMs = assertValidTimestampMs(settledAtMs, 'settledAtMs');
   if (validSettledAtMs < minSettledAtMs) {
-    throw new RangeError('settledAtMs cannot precede job.lastDispatchedAtMs (or job.createdAtMs)');
+    throw new RangeError('settledAtMs cannot precede job.lastDispatchedAtMs / job.lastEventAtMs / job.createdAtMs');
   }
   return {
     ...job,
     status: 'SUCCEEDED',
     providerUtr: providerUtr.trim(),
     settledAtMs: validSettledAtMs,
+    lastEventAtMs: validSettledAtMs,
+    slaBreachedAtMs: latchSlaBreachMs(job, validSettledAtMs),
     lastError: undefined,
   };
 }
 
 export function recordOutboxFailure(job: PayoutOutboxJob, errorMessage: string, nowMs: number): PayoutOutboxJob {
   const validNow = assertValidTimestampMs(nowMs, 'nowMs');
-  assertValidTimestampMs(job.createdAtMs, 'job.createdAtMs');
-  if (validNow < job.createdAtMs) {
-    throw new RangeError('nowMs cannot precede job.createdAtMs');
+  const minTs = computeMonotonicMinMs(job);
+  if (validNow < minTs) {
+    throw new RangeError('nowMs cannot precede job.lastDispatchedAtMs / job.lastEventAtMs / job.createdAtMs');
   }
   if (job.status !== 'DISPATCHING') {
     throw new Error(`Cannot mark job failed from status '${job.status}'`);
   }
+  const slaBreachedAtMs = latchSlaBreachMs(job, validNow);
   if (job.attempts >= job.maxAttempts) {
-    return { ...job, status: 'DEAD_LETTER', lastError: errorMessage };
+    return { ...job, status: 'DEAD_LETTER', lastEventAtMs: validNow, slaBreachedAtMs, lastError: errorMessage };
   }
   const backoff = computeNextBackoffMs(job.attempts);
   if (!Number.isSafeInteger(validNow + backoff)) {
@@ -151,17 +184,23 @@ export function recordOutboxFailure(job: PayoutOutboxJob, errorMessage: string, 
     ...job,
     status: 'RETRY_WAIT',
     nextAttemptAtMs: validNow + backoff,
+    lastEventAtMs: validNow,
+    slaBreachedAtMs,
     lastError: errorMessage,
   };
 }
 
 /**
  * Checks whether a payout breached the 4-hour SLA.
- * Preserves historical SLA breaches even after a late payout later reaches SUCCEEDED (via settledAtMs).
+ * Once slaBreachedAtMs is latched on any transition, returns true forever.
  */
 export function isPayoutSlaBreached(job: PayoutOutboxJob, nowMs: number): boolean {
   const validNow = assertValidTimestampMs(nowMs, 'nowMs');
   const validCreated = assertValidTimestampMs(job.createdAtMs, 'job.createdAtMs');
+  if (job.slaBreachedAtMs !== undefined) {
+    assertValidTimestampMs(job.slaBreachedAtMs, 'job.slaBreachedAtMs');
+    return true;
+  }
   if (job.status === 'SUCCEEDED') {
     if (job.settledAtMs === undefined) {
       // Fail-closed: SUCCEEDED without settledAtMs cannot erase SLA breach visibility
