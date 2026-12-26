@@ -666,14 +666,24 @@ export async function appendShiftMessage(
 }
 
 /**
- * Canonicalizes `trialHotelRef` identically to PostgreSQL:
- * `UPPER(btrim(regexp_replace(trial_hotel_ref, E'[\\s\\u000B\\u00A0\\uFEFF]+', ' ', 'g')))`.
+ * Explicit, locale-independent Unicode whitespace class (no `\s`):
+ * ASCII `\t\n\v\f\r ` (`U+0009–U+000D`, `U+0020`), `U+0085`, `U+00A0`, `U+1680`,
+ * `U+2000–U+200A` (incl. `U+2007` Figure Space), `U+2028–U+2029`, `U+202F` (Narrow NBSP),
+ * `U+205F`, `U+3000`, and `U+FEFF` (BOM).
+ */
+export const TRIAL_HOTEL_REF_WS_CLASS =
+  '\\u0009-\\u000D \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028-\\u2029\\u202F\\u205F\\u3000\\uFEFF';
+const TRIAL_HOTEL_REF_WS_RUN_REGEX = new RegExp(`[${TRIAL_HOTEL_REF_WS_CLASS}]+`, 'g');
+const SQL_TRIAL_HOTEL_REF_WS_CLASS = TRIAL_HOTEL_REF_WS_CLASS.replace(/\\/g, '\\\\');
+export const SQL_CANONICAL_TRIAL_REF = `UPPER(btrim(regexp_replace(trial_hotel_ref, E'[${SQL_TRIAL_HOTEL_REF_WS_CLASS}]+', ' ', 'g')))`;
+
+/**
+ * Canonicalizes `trialHotelRef` identically to PostgreSQL `SQL_CANONICAL_TRIAL_REF`
+ * using the exact same explicit, locale-independent Unicode whitespace class.
  */
 export function canonicalizeTrialHotelRef(raw: string): string {
-  return raw.replace(/[\s\u000B\u00A0\uFEFF]+/g, ' ').trim().toUpperCase();
+  return raw.replace(TRIAL_HOTEL_REF_WS_RUN_REGEX, ' ').trim().toUpperCase();
 }
-
-const SQL_CANONICAL_TRIAL_REF = `UPPER(btrim(regexp_replace(trial_hotel_ref, E'[\\\\s\\\\u000B\\\\u00A0\\\\uFEFF]+', ' ', 'g')))`;
 
 /**
  * Inserts an idempotent sponsor budget reservation into `atithi_v14.sponsor_budget_reservations`.

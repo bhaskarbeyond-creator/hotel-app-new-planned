@@ -1032,6 +1032,41 @@ test(
       assert.equal(tabDupTrialRes.status, 409);
       assert.equal(((await tabDupTrialRes.json()) as { error: string }).error, 'TRIAL_ALREADY_REDEEMED');
 
+      // V14.25.3.4 P2-01: Historical DB row containing U+2007 (Figure Space) & U+202F (Narrow NBSP)
+      const unicodeHistKey = `http-4b-uniws-${crypto.randomUUID()}`;
+      await withTenantTx(pool, { tenantId: TENANT_A }, async (client) => {
+        await client.query(
+          `INSERT INTO atithi_v14.sponsor_budget_reservations
+             (tenant_id, id, wallet_id, idempotency_key, trial_hotel_ref, amount_paise)
+           VALUES ($1, $2, $3, $4, $5, 77500)`,
+          [TENANT_A, crypto.randomUUID(), WALLET_A, unicodeHistKey, 'HOTEL\u2007X\u202F01']
+        );
+      });
+      const uniReplayRes = await fetch(`${base}/api/sponsor/reservations`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'BUYER', 'usr_buyer_a'),
+        body: JSON.stringify({
+          walletId: WALLET_A,
+          idempotencyKey: unicodeHistKey,
+          trialHotelRef: 'HOTEL X 01',
+          tierCode: 'TRIAL_STANDARD',
+        }),
+      });
+      assert.equal(uniReplayRes.status, 200);
+      assert.equal(((await uniReplayRes.json()) as { reason: string }).reason, 'REPLAY_MATCHED');
+      const uniDupTrialRes = await fetch(`${base}/api/sponsor/reservations`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'BUYER', 'usr_buyer_a'),
+        body: JSON.stringify({
+          walletId: WALLET_A,
+          idempotencyKey: `http-4b-uniws-dup-${crypto.randomUUID()}`,
+          trialHotelRef: 'HOTEL X 01',
+          tierCode: 'TRIAL_STANDARD',
+        }),
+      });
+      assert.equal(uniDupTrialRes.status, 409);
+      assert.equal(((await uniDupTrialRes.json()) as { error: string }).error, 'TRIAL_ALREADY_REDEEMED');
+
       // 5. P1-01: Unified QR replay across /api/qr/redeem <-> /api/qr/verify (both directions -> 409)
       const legacyHeaders = {
         'content-type': 'application/json',

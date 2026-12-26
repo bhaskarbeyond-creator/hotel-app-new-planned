@@ -378,9 +378,18 @@ test('[S-14] V14.25.3: completePayoutClaim rejects missing/invalid UTR before DB
   }
   assert.equal(queried, false, 'Missing/invalid tierCode must fail before executing SQL query');
 
-  const { canonicalizeTrialHotelRef } = await import('./pgRepositories');
+  const { canonicalizeTrialHotelRef, SQL_CANONICAL_TRIAL_REF } = await import('./pgRepositories');
   assert.equal(canonicalizeTrialHotelRef('\tHotel  X\n'), 'HOTEL X');
   assert.equal(canonicalizeTrialHotelRef('\uFEFF\u00A0hotel\u000B\tX\r\n'), 'HOTEL X');
+  assert.equal(canonicalizeTrialHotelRef('HOTEL\u2007X\u202F01'), 'HOTEL X 01');
+  assert.equal(
+    canonicalizeTrialHotelRef('\u0085\u1680\u2000\u200Ahotel\u2028\u2029\u205F\u3000x\uFEFF'),
+    'HOTEL X'
+  );
+  assert.equal(SQL_CANONICAL_TRIAL_REF.includes('\\s'), false, 'SQL canonicalizer must not use locale-dependent \\s');
+  assert.equal(SQL_CANONICAL_TRIAL_REF.includes('\\\\u2007'), false);
+  assert.ok(SQL_CANONICAL_TRIAL_REF.includes('\\\\u2000-\\\\u200A'));
+  assert.ok(SQL_CANONICAL_TRIAL_REF.includes('\\\\u202F'));
 });
 
 test('[S-02] POST /api/webhooks/razorpay fails closed (503) when secret is unconfigured', async () => {
