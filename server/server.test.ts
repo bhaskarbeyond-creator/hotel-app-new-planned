@@ -207,5 +207,19 @@ test('[S-05] POST /api/qr/verify fails closed (503) when unconfigured, rejects f
     assert.equal(ok.status, 200);
     const json = (await ok.json()) as { valid: boolean };
     assert.equal(json.valid, true);
+
+    // P1-06: null JSON body & numeric venueId MUST return 400 (never 500!)
+    const nullBody = await fetch(`${base}/api/qr/verify`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: 'null',
+    });
+    assert.equal(nullBody.status, 400);
+    const numVenue = await fetch(`${base}/api/qr/verify`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: validToken, venueId: 12345 }),
+    });
+    assert.equal(numVenue.status, 400);
   });
 });

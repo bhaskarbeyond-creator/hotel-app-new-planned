@@ -94,21 +94,52 @@ export function detectGpsTeleport(
 import { constantTimeEqualHex, hmacSha256HexSync } from './paymentProvider';
 
 /**
- * N4 FIX: Server-signed short-TTL dynamic service-gate QR tokens (anti-replay, anti-spoof).
- * Format: `v1.<venueId>.<expiresAtMs>.<hmacHex>`
+ * N4 / P0-01 / P1-05 / P2-01 / P2-02 FIX:
+ * Server-signed short-TTL dynamic service-gate QR tokens (anti-replay, anti-spoof).
+ * Format: `v2.<encodedVenueId>.<issuedAtMs>.<expiresAtMs>.<hmacHex>`
+ * Uses hmacSha256HexSync(secret, payload) — matches node:crypto.createHmac('sha256', secret)!
  */
+const MAX_QR_TTL_MS = 15 * 60 * 1000; // Hard 15-minute ceiling
+
+function encodeVenueSegment(venueId: string): string {
+  const bytes = new TextEncoder().encode(venueId);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function decodeVenueSegment(seg: string): string {
+  if (!/^[A-Za-z0-9_-]+$/.test(seg)) throw new Error('Invalid base64url segment');
+  const b64 = seg.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(seg.length / 4) * 4, '=');
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
 export function mintGateQrToken(
   venueId: string,
   nowMs: number,
   secret: string,
   ttlMs = 5 * 60 * 1000
 ): string {
-  if (!venueId.trim() || !Number.isSafeInteger(nowMs) || !Number.isSafeInteger(ttlMs) || ttlMs <= 0 || !secret.trim()) {
-    throw new RangeError('Invalid arguments for mintGateQrToken');
+  const cleanVenue = typeof venueId === 'string' ? venueId.trim() : '';
+  const cleanSecret = typeof secret === 'string' ? secret.trim() : '';
+  if (
+    !cleanVenue ||
+    !cleanSecret ||
+    !Number.isSafeInteger(nowMs) ||
+    !Number.isSafeInteger(ttlMs) ||
+    ttlMs <= 0 ||
+    ttlMs > MAX_QR_TTL_MS ||
+    !Number.isSafeInteger(nowMs + ttlMs)
+  ) {
+    throw new RangeError('Invalid arguments for mintGateQrToken (max TTL 15 minutes)');
   }
+  const encodedVenue = encodeVenueSegment(cleanVenue);
   const exp = nowMs + ttlMs;
-  const payload = `v1.${venueId.trim()}.${exp}`;
-  const sig = hmacSha256HexSync(payload, secret.trim());
+  const payload = `v2.${encodedVenue}.${nowMs}.${exp}`;
+  const sig = hmacSha256HexSync(cleanSecret, payload);
   return `${payload}.${sig}`;
 }
 
@@ -119,15 +150,28 @@ export function verifyGateQrToken(
   secret: string
 ): { valid: boolean; reason?: string } {
   const cleanSecret = typeof secret === 'string' ? secret.trim() : '';
+  const cleanExpectedVenue = typeof expectedVenueId === 'string' ? expectedVenueId.trim() : '';
   if (!cleanSecret) return { valid: false, reason: 'QR signing secret not configured — fail-closed.' };
+  if (!cleanExpectedVenue) return { valid: false, reason: 'Expected venueId is required.' };
   if (typeof token !== 'string' || !Number.isSafeInteger(nowMs)) return { valid: false, reason: 'Malformed token or clock.' };
   const parts = token.split('.');
-  if (parts.length !== 4 || parts[0] !== 'v1') return { valid: false, reason: 'Invalid QR token format.' };
-  const [, venueId, expStr, sig] = parts;
-  if (venueId !== expectedVenueId.trim()) return { valid: false, reason: 'QR token venue mismatch.' };
+  if (parts.length !== 5 || parts[0] !== 'v2') return { valid: false, reason: 'Invalid QR token format.' };
+  const [, encodedVenue, iatStr, expStr, sig] = parts;
+  let venueId: string;
+  try {
+    venueId = decodeVenueSegment(encodedVenue);
+  } catch {
+    return { valid: false, reason: 'Malformed encoded venueId.' };
+  }
+  if (venueId !== cleanExpectedVenue) return { valid: false, reason: 'QR token venue mismatch.' };
+  const iat = Number(iatStr);
   const exp = Number(expStr);
-  if (!Number.isSafeInteger(exp) || nowMs > exp) return { valid: false, reason: 'QR token expired.' };
-  const expectedSig = hmacSha256HexSync(`v1.${venueId}.${expStr}`, cleanSecret);
+  if (!Number.isSafeInteger(iat) || !Number.isSafeInteger(exp) || exp <= iat || exp - iat > MAX_QR_TTL_MS) {
+    return { valid: false, reason: 'Invalid QR token lifetime.' };
+  }
+  if (nowMs < iat) return { valid: false, reason: 'QR token issued in the future.' };
+  if (nowMs >= exp) return { valid: false, reason: 'QR token expired.' };
+  const expectedSig = hmacSha256HexSync(cleanSecret, `v2.${encodedVenue}.${iatStr}.${expStr}`);
   if (!constantTimeEqualHex(sig, expectedSig)) return { valid: false, reason: 'Invalid QR token signature.' };
   return { valid: true };
 }

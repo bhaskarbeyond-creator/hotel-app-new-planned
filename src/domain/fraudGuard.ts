@@ -557,14 +557,16 @@ export function computeServerKycHash(
   serverPepper: string
 ): string {
   const pepper = typeof serverPepper === 'string' ? serverPepper.trim() : '';
+  const idNorm = typeof identity?.idNormalized === 'string' ? identity.idNormalized.trim().toUpperCase().replace(/\s+/g, '') : '';
+  const ifsc = typeof identity?.bankIfsc === 'string' ? identity.bankIfsc.trim().toUpperCase() : '';
+  const acct = typeof identity?.bankAccountLast4 === 'string' ? identity.bankAccountLast4.trim().replace(/\s+/g, '') : '';
   if (!pepper) throw new RangeError('Server KYC pepper is required');
-  const canonical = [
-    identity.docType.trim().toUpperCase(),
-    identity.idNormalized.trim().toUpperCase().replace(/\s+/g, ''),
-    identity.bankIfsc.trim().toUpperCase(),
-    identity.bankAccountLast4.trim().replace(/\s+/g, ''),
-  ].join('|');
-  return hmacSha256HexSync(canonical, pepper);
+  if (!idNorm || !ifsc || !/^[0-9]{4}$/.test(acct)) {
+    throw new RangeError('All KYC identity fields (idNormalized, bankIfsc, 4-digit bankAccountLast4) are required');
+  }
+  const canonical = [identity.docType.trim().toUpperCase(), idNorm, ifsc, acct].join('|');
+  // P0-01 FIX: hmacSha256HexSync takes (secret, message) — matches node:crypto.createHmac!
+  return hmacSha256HexSync(pepper, canonical);
 }
 
 /** Combined fail-closed evaluator for pre-settlement release */

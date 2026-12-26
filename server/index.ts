@@ -133,14 +133,23 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           return;
         }
         const rawBody = await readRawBody(req);
-        let body: { token?: string; venueId?: string } = {};
+        let parsed: unknown;
         try {
-          body = JSON.parse(rawBody) as { token?: string; venueId?: string };
+          parsed = JSON.parse(rawBody);
         } catch {
           sendJson(res, 400, { error: 'INVALID_JSON_PAYLOAD' });
           return;
         }
-        const check = verifyGateQrToken(body.token ?? '', body.venueId ?? '', Date.now(), qrSigningSecret);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
+          return;
+        }
+        const { token, venueId } = parsed as { token?: unknown; venueId?: unknown };
+        if (typeof token !== 'string' || typeof venueId !== 'string' || !token.trim() || !venueId.trim() || token.length > 512 || venueId.length > 128) {
+          sendJson(res, 400, { error: 'INVALID_TOKEN_OR_VENUE_ID' });
+          return;
+        }
+        const check = verifyGateQrToken(token, venueId, Date.now(), qrSigningSecret);
         sendJson(res, check.valid ? 200 : 401, check);
         return;
       }

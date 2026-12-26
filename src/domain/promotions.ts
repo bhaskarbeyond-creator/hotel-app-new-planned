@@ -55,40 +55,60 @@ export const REFERRAL_MIN_ACTIVE_DAYS = 90;
 export const PAY_PER_EVENT_FEE_PAISE: Paise = 49900; // ₹499 per verified banquet (ex-GST)
 export const FREE_ONRAMP_MAX_EVENTS = 5; // Max 5 lifetime events on ₹0 on-ramp (zero subsidy loss)
 
-/** N2 FIX: Allow-listed approvers permitted to authorize below-floor ARR exceptions */
-export const AUTHORIZED_FLOOR_APPROVERS = new Set(['usr_founder_01', 'usr_cfo_01']);
+/** P0-04 FIX: Immutable allow-list of approvers permitted to authorize below-floor ARR exceptions */
+export const AUTHORIZED_FLOOR_APPROVERS: readonly string[] = Object.freeze(['usr_founder_01', 'usr_cfo_01']);
 
-/** Zero-loss ₹0/mo "Book & Use" on-ramp quote with automatic upgrade recommendation. */
+/**
+ * P0-05 / P1-03 / P2-03 / P2-04 FIX:
+ * Zero-loss ₹0/mo "Book & Use" on-ramp quote with:
+ *   - NO 6th-event billing cliff (bills ONLY events beyond the 5 free lifetime events!)
+ *   - Explicit remainingFreeEvents, nextEventFeeExGstPaise, activePlan, upgradeEligible
+ */
 export function quotePayPerEventOnRamp(params: {
   verifiedEventsCount: number;
   expectedEventsPerMonth: number;
 }): {
   mode: 'FREE_ONRAMP' | 'PAY_PER_EVENT';
+  activePlan: 'FREE_ONRAMP' | 'PAY_PER_EVENT';
   monthlySubscriptionPaise: 0;
   workerSoftwareFeePaise: 0;
+  billableEventsCount: number;
+  remainingFreeEvents: number;
+  nextEventFeeExGstPaise: Paise;
   totalFeeExGstPaise: Paise;
   gst18Paise: Paise;
+  totalFeeInclGstPaise: Paise;
   smsOtpIncluded: false;
+  upgradeEligible: boolean;
   recommendAnnualUpgrade: boolean;
-  recommendedPlan: SaasTierCode | 'PAY_PER_EVENT';
+  recommendedPlan: SaasTierCode | 'FREE_ONRAMP' | 'PAY_PER_EVENT';
 } {
-  const count = Number.isFinite(params.verifiedEventsCount) && params.verifiedEventsCount > 0 ? Math.floor(params.verifiedEventsCount) : 0;
-  const expMo = Number.isFinite(params.expectedEventsPerMonth) && params.expectedEventsPerMonth > 0 ? Math.floor(params.expectedEventsPerMonth) : 0;
+  const count = Number.isSafeInteger(params.verifiedEventsCount) && params.verifiedEventsCount > 0 ? params.verifiedEventsCount : 0;
+  const expMo = Number.isSafeInteger(params.expectedEventsPerMonth) && params.expectedEventsPerMonth > 0 ? params.expectedEventsPerMonth : 0;
   const isFree = count <= FREE_ONRAMP_MAX_EVENTS;
-  const totalFeeExGstPaise = isFree ? 0 : count * PAY_PER_EVENT_FEE_PAISE;
+  const billableEventsCount = Math.max(0, count - FREE_ONRAMP_MAX_EVENTS);
+  const remainingFreeEvents = Math.max(0, FREE_ONRAMP_MAX_EVENTS - count);
+  const nextEventFeeExGstPaise = count >= FREE_ONRAMP_MAX_EVENTS ? PAY_PER_EVENT_FEE_PAISE : 0;
+  const totalFeeExGstPaise = billableEventsCount * PAY_PER_EVENT_FEE_PAISE;
   const gst18Paise = Math.round((totalFeeExGstPaise * 18) / 100);
   const annualizedPayPerEvent = expMo * 12 * PAY_PER_EVENT_FEE_PAISE;
   const bestAnnual = recommendBestTierForEvents(expMo);
-  const recommendAnnualUpgrade = annualizedPayPerEvent >= bestAnnual.estimatedAnnualExGstPaise;
+  const upgradeEligible = expMo >= 10 || annualizedPayPerEvent >= bestAnnual.estimatedAnnualExGstPaise;
   return {
     mode: isFree ? 'FREE_ONRAMP' : 'PAY_PER_EVENT',
+    activePlan: isFree ? 'FREE_ONRAMP' : 'PAY_PER_EVENT',
     monthlySubscriptionPaise: 0,
     workerSoftwareFeePaise: 0,
+    billableEventsCount,
+    remainingFreeEvents,
+    nextEventFeeExGstPaise,
     totalFeeExGstPaise,
     gst18Paise,
+    totalFeeInclGstPaise: totalFeeExGstPaise + gst18Paise,
     smsOtpIncluded: false,
-    recommendAnnualUpgrade,
-    recommendedPlan: recommendAnnualUpgrade ? bestAnnual.recommendedTier : 'PAY_PER_EVENT',
+    upgradeEligible,
+    recommendAnnualUpgrade: upgradeEligible,
+    recommendedPlan: upgradeEligible ? bestAnnual.recommendedTier : isFree ? 'FREE_ONRAMP' : 'PAY_PER_EVENT',
   };
 }
 
@@ -253,11 +273,12 @@ export function quoteTierWithPromo(input: PromoApplicationInput): PromoQuoteResu
     }
   }
 
-  // E13: Never allow negative ARR even with override; require non-empty approver ID
-  if (effectiveArr < 0) {
+  // P0-04 FIX: Absolute hard floor = 50% of plan ARR even with authorized override (never allow ₹0 ARR!)
+  const absoluteMinFloorPaise = Math.floor(plan.annualPriceExGstPaise / 2);
+  if (effectiveArr < absoluteMinFloorPaise) {
     return {
       allowed: false,
-      reason: 'Effective ARR cannot be negative.',
+      reason: `Effective ARR (${effectiveArr}p) is below absolute 50% hard floor (${absoluteMinFloorPaise}p) — blocked even with override.`,
       tier: input.tier,
       effectiveAnnualArrExGstPaise: effectiveArr,
       effectiveSetupFeeExGstPaise: effectiveSetup,
@@ -269,7 +290,7 @@ export function quoteTierWithPromo(input: PromoApplicationInput): PromoQuoteResu
   }
   const hasValidOverride =
     typeof input.founderOverrideApprovedBy === 'string' &&
-    AUTHORIZED_FLOOR_APPROVERS.has(input.founderOverrideApprovedBy.trim());
+    AUTHORIZED_FLOOR_APPROVERS.includes(input.founderOverrideApprovedBy.trim());
   if (effectiveArr < MIN_ANNUAL_ARR_FLOOR_PAISE && !hasValidOverride) {
     return {
       allowed: false,

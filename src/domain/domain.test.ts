@@ -845,7 +845,9 @@ test('[T-V148-01] V14.8 Hardening: PAY_PER_EVENT/FREE_ONRAMP, N2 approver allow-
 
   const ppeQ = pro.quotePayPerEventOnRamp({ verifiedEventsCount: 8, expectedEventsPerMonth: 12 });
   assert.equal(ppeQ.mode, 'PAY_PER_EVENT');
-  assert.equal(ppeQ.totalFeeExGstPaise, 8 * 49900);
+  assert.equal(ppeQ.billableEventsCount, 3, 'Must NOT bill the 5 free lifetime events (P0-05 cliff fix!)');
+  assert.equal(ppeQ.totalFeeExGstPaise, 3 * 49900);
+  assert.equal(ppeQ.remainingFreeEvents, 0);
   assert.equal(ppeQ.recommendAnnualUpgrade, true);
   assert.equal(ppeQ.recommendedPlan, 'STARTER_15');
 
@@ -863,6 +865,54 @@ test('[T-V148-01] V14.8 Hardening: PAY_PER_EVENT/FREE_ONRAMP, N2 approver allow-
   assert.equal(geo.verifyGateQrToken(tok, 'PROP-V1', now + 61_000, 'qr_secret_1').valid, false);
   assert.equal(geo.verifyGateQrToken(tok, 'PROP-V2', now + 10_000, 'qr_secret_1').valid, false);
   assert.equal(geo.verifyGateQrToken(tok, 'PROP-V1', now + 10_000, 'wrong_secret').valid, false);
+});
+
+test('[T-V1410-01] V14.10 ChatGPT P0 Fixes: Matches node:crypto HMAC, immutable approver list + 50% floor, dotted venueId, exclusive QR expiry, future-issued reject', async () => {
+  const crypto = await import('node:crypto');
+  const fg = await import('./fraudGuard');
+  const geo = await import('./geoLocation');
+  const pro = await import('./promotions');
+
+  // 1. P0-01: computeServerKycHash matches Node native crypto.createHmac('sha256', pepper) EXACTLY!
+  const kycH = fg.computeServerKycHash(
+    { docType: 'PAN', idNormalized: 'ABCDE1234F', bankIfsc: 'SBIN0001234', bankAccountLast4: '9876' },
+    'pepper_native_check'
+  );
+  const expectedKyc = crypto
+    .createHmac('sha256', 'pepper_native_check')
+    .update('PAN|ABCDE1234F|SBIN0001234|9876')
+    .digest('hex');
+  assert.equal(kycH, expectedKyc, 'computeServerKycHash MUST match node:crypto.createHmac');
+
+  // 2. P0-01 + P2-01 + P2-02 + P1-05: QR token HMAC matches node:crypto, handles dotted venueId, exclusive expiry, rejects future iat
+  const now = 1_700_000_000_000;
+  const venue = 'vizag.hall.01';
+  const tok = geo.mintGateQrToken(venue, now, 'qr_sec_native', 60_000);
+  const parts = tok.split('.');
+  const expectedSig = crypto
+    .createHmac('sha256', 'qr_sec_native')
+    .update(`${parts[0]}.${parts[1]}.${parts[2]}.${parts[3]}`)
+    .digest('hex');
+  assert.equal(parts[4], expectedSig, 'QR token HMAC MUST match node:crypto.createHmac');
+  assert.equal(geo.verifyGateQrToken(tok, venue, now + 59_999, 'qr_sec_native').valid, true);
+  assert.equal(geo.verifyGateQrToken(tok, venue, now + 60_000, 'qr_sec_native').valid, false, 'Expiry must be exclusive');
+  assert.equal(geo.verifyGateQrToken(tok, venue, now - 1, 'qr_sec_native').valid, false, 'Future-issued token must fail');
+  assert.throws(() => geo.mintGateQrToken(venue, now, 'qr_sec_native', 30 * 60_000), RangeError);
+
+  // 3. P0-04: Immutable approver list & absolute 50% hard floor blocks ₹0 ARR even with founder override
+  assert.equal(Object.isFrozen(pro.AUTHORIZED_FLOOR_APPROVERS), true);
+  assert.equal(
+    pro.quoteTierWithPromo({
+      tier: 'STARTER_15',
+      promoCodes: [],
+      manualDiscountPaise: 5999000, // tries ₹0 ARR
+      founderOverrideApprovedBy: 'usr_founder_01',
+      nowMs: now,
+    }).allowed,
+    false
+  );
+  assert.equal(pro.quotePayPerEventOnRamp({ verifiedEventsCount: 6, expectedEventsPerMonth: 2 }).totalFeeExGstPaise, 49900);
+  assert.equal(pro.quotePayPerEventOnRamp({ verifiedEventsCount: 4, expectedEventsPerMonth: 2 }).remainingFreeEvents, 1);
 });
 
 test('[T-OUT-01] PayoutOutbox V14.9: Exponential backoff, dead-letter escalation, 4h SLA breach, and ₹0.01 drift reconciler', async () => {
