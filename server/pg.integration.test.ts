@@ -1396,6 +1396,7 @@ test(
 
       const adapter: PayoutProviderAdapter = {
         name: 'CI_TEST_ADAPTER',
+        isConfigured: () => true,
         async dispatchPayout(job) {
           if (job.id === poOk) {
             return { status: 'SUCCEEDED', providerUtr: 'hdfc261226ok100' };
@@ -1432,6 +1433,10 @@ test(
       assert.deepEqual(summary.retryWaitIds, [poRetry]);
       assert.deepEqual(summary.failedPermanentIds, [poPerm]);
       assert.deepEqual(summary.staleRejectedIds, [poStale]);
+      assert.deepEqual(summary.ambiguousQuarantinedIds, []);
+      // P2-04: deadLetteredIds includes direct permanent failures
+      assert.equal(summary.deadLetteredCount, 1);
+      assert.ok(summary.deadLetteredIds.includes(poPerm));
 
       // Verify RETRY_WAIT preserves last_error and advances next_attempt_at
       const retryRow = await withTenantTx(pool, { tenantId: TENANT_B }, async (client) => {
@@ -1448,16 +1453,20 @@ test(
       assert.ok(retryRow.last_error?.includes('INIT_NET_ERR'));
       assert.ok(retryRow.last_error?.includes('GATEWAY_503'));
 
-      // Reconcile while poStale has expired lease -> reconciled === false, staleLeaseCount === 1
+      // Reconcile while poStale has expired lease -> outboxConsistent === false, reconciled === false, staleLeaseCount === 1
       const recBefore = await fetch(`${base}/api/payouts/reconcile`, {
         method: 'GET',
         headers: bearer(TENANT_B, 'ADMIN'),
       });
       assert.equal(recBefore.status, 200);
       const recBeforeJson = (await recBefore.json()) as {
+        outboxConsistent: boolean;
+        fullySettled: boolean;
         reconciled: boolean;
         staleLeaseCount: number;
       };
+      assert.equal(recBeforeJson.outboxConsistent, false);
+      assert.equal(recBeforeJson.fullySettled, false);
       assert.equal(recBeforeJson.reconciled, false);
       assert.equal(recBeforeJson.staleLeaseCount, 1);
 
@@ -1493,6 +1502,7 @@ test(
         id: validEventId,
         event: 'payout.processed',
         payoutId: poStale,
+        amountPaise: 70000,
         providerUtr: 'hdfc261226whk01',
       });
       const validSig = crypto.createHmac('sha256', webhookSecret).update(Buffer.from(validBody, 'utf8')).digest('hex');
@@ -1517,6 +1527,48 @@ test(
       assert.equal(whDupJson.status, 'DUPLICATE_IGNORED');
       assert.equal(whDupJson.payoutReconciled, false);
 
+      // P1-02: Duplicate eventId with DIFFERENT payload fingerprint -> 409 PAYLOAD_FINGERPRINT_MISMATCH
+      const alteredBody = JSON.stringify({
+        id: validEventId,
+        event: 'payout.processed',
+        payoutId: poStale,
+        amountPaise: 999999,
+        providerUtr: 'hdfc261226whk01',
+      });
+      const alteredSig = crypto.createHmac('sha256', webhookSecret).update(Buffer.from(alteredBody, 'utf8')).digest('hex');
+      const whMismatch = await fetch(`${base}/api/webhooks/razorpay`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-razorpay-signature': alteredSig },
+        body: alteredBody,
+      });
+      assert.equal(whMismatch.status, 409);
+      assert.equal(((await whMismatch.json()) as { status: string }).status, 'PAYLOAD_FINGERPRINT_MISMATCH');
+
+      // P1-04: Amount mismatch on payout.processed -> recorded as FAILED, returned as UNMATCHED
+      const mismatchAmtEventId = `evt_amtmis_${crypto.randomUUID()}`;
+      const mismatchAmtBody = JSON.stringify({
+        id: mismatchAmtEventId,
+        event: 'payout.processed',
+        payoutId: poRetry,
+        amountPaise: 99999,
+        providerUtr: 'hdfc261226bad99',
+      });
+      const mismatchAmtSig = crypto.createHmac('sha256', webhookSecret).update(Buffer.from(mismatchAmtBody, 'utf8')).digest('hex');
+      const whAmtMismatch = await fetch(`${base}/api/webhooks/razorpay`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-razorpay-signature': mismatchAmtSig },
+        body: mismatchAmtBody,
+      });
+      assert.equal(whAmtMismatch.status, 200);
+      const whAmtMismatchJson = (await whAmtMismatch.json()) as {
+        status: string;
+        payoutReconciled: boolean;
+        reason: string;
+      };
+      assert.equal(whAmtMismatchJson.status, 'UNMATCHED');
+      assert.equal(whAmtMismatchJson.payoutReconciled, false);
+      assert.equal(whAmtMismatchJson.reason, 'PAYOUT_NOT_FOUND_OR_AMOUNT_MISMATCH');
+
       // RBAC check: BUYER denied GET /api/payouts/reconcile (403)
       const buyerRec = await fetch(`${base}/api/payouts/reconcile`, {
         method: 'GET',
@@ -1524,7 +1576,7 @@ test(
       });
       assert.equal(buyerRec.status, 403);
 
-      // Final reconciliation metrics on TENANT_B MUST be exact & clean
+      // Final reconciliation metrics on TENANT_B MUST be honest (outboxConsistent=true, fullySettled/reconciled=false due to RETRY_WAIT + DEAD_LETTER)
       const recAfter = await fetch(`${base}/api/payouts/reconcile`, {
         method: 'GET',
         headers: bearer(TENANT_B, 'SYSTEM'),
@@ -1537,8 +1589,14 @@ test(
         succeededCount: number;
         deadLetterCount: number;
         staleLeaseCount: number;
+        totalSucceededPaise: number;
         totalDisbursedPaise: number;
+        reversalOutstandingPaise: number;
+        netDisbursedPaise: number;
+        unmatchedWebhookCount: number;
         missingUtrCount: number;
+        outboxConsistent: boolean;
+        fullySettled: boolean;
         reconciled: boolean;
       };
       assert.equal(recJson.pendingCount, 0);
@@ -1547,9 +1605,15 @@ test(
       assert.equal(recJson.succeededCount, 2);
       assert.equal(recJson.deadLetterCount, 1);
       assert.equal(recJson.staleLeaseCount, 0);
+      assert.equal(recJson.totalSucceededPaise, 120_000);
       assert.equal(recJson.totalDisbursedPaise, 120_000);
+      assert.equal(recJson.reversalOutstandingPaise, 0);
+      assert.equal(recJson.netDisbursedPaise, 120_000);
+      assert.equal(recJson.unmatchedWebhookCount, 1);
       assert.equal(recJson.missingUtrCount, 0);
-      assert.equal(recJson.reconciled, true);
+      assert.equal(recJson.outboxConsistent, true);
+      assert.equal(recJson.fullySettled, false);
+      assert.equal(recJson.reconciled, false);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await pool.end();
@@ -1557,4 +1621,174 @@ test(
   }
 );
 
+test(
+  '[PG-11] V14.26.1 Stage 4C-2: AMBIGUOUS_OUTCOME double-payout prevention, unconfigured zero-claim guard, and ₹5,000 reversal netDisbursedPaise=0',
+  { skip: skipReason },
+  async () => {
+    const { createAtithiOpsServer } = await import('./index');
+    const { signSessionToken } = await import('./auth');
+    const { runPayoutDispatchCycle, SUBMISSION_UNKNOWN_MARKER } = await import('./payoutWorker');
 
+    const sessionSecret = 'ci-stage4c2-session-secret-at-least-32-chars!';
+    const webhookSecret = 'ci-stage4c2-razorpay-webhook-secret';
+    const pool = createPgPool({ connectionString: DATABASE_URL });
+    const server = createAtithiOpsServer({
+      pgPool: pool,
+      sessionSecret,
+      razorpayWebhookSecret: webhookSecret,
+      razorpayWebhookTenantId: TENANT_B,
+      nodeEnv: 'test',
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const addr = server.address();
+    assert.ok(addr && typeof addr === 'object');
+    const base = `http://127.0.0.1:${addr.port}`;
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const exp = nowSec + 3600;
+    const adminHeaders = {
+      'content-type': 'application/json',
+      authorization: `Bearer ${signSessionToken({ sub: 'usr_admin_4c2', tenantId: TENANT_B, role: 'ADMIN', iat: nowSec, exp }, sessionSecret)}`,
+    };
+
+    try {
+      const recBefore = (await (
+        await fetch(`${base}/api/payouts/reconcile`, { method: 'GET', headers: adminHeaders })
+      ).json()) as {
+        totalSucceededPaise: number;
+        reversalOutstandingPaise: number;
+        netDisbursedPaise: number;
+        ambiguousOutcomeCount: number;
+      };
+
+      // 1. P2-02: Unconfigured adapter claims 0 rows and burns 0 attempts
+      const poUnconf = crypto.randomUUID();
+      await withTenantTx(pool, { tenantId: TENANT_B }, async (client) => {
+        await client.query(
+          `INSERT INTO atithi_v14.payout_outbox (tenant_id, id, idempotency_key, amount_paise, channel, status, attempts, max_attempts)
+           VALUES ($1, $2, $3, 1000000, 'UPI', 'PENDING', 0, 5)`,
+          [TENANT_B, poUnconf, `4c2-ambig-${poUnconf}`]
+        );
+      });
+
+      const unconfAdapter: PayoutProviderAdapter = {
+        name: 'UNCONFIGURED',
+        isConfigured: () => false,
+        async dispatchPayout() {
+          throw new Error('MUST_NOT_BE_CALLED');
+        },
+      };
+      const unconfSummary = await runPayoutDispatchCycle(pool, TENANT_B, 'worker-unconf', unconfAdapter);
+      assert.equal(unconfSummary.skippedReason, 'PROVIDER_NOT_CONFIGURED');
+      assert.equal(unconfSummary.claimedCount, 0);
+
+      const unconfRow = await withTenantTx(pool, { tenantId: TENANT_B }, async (client) => {
+        const r = await client.query<{ status: string; attempts: number }>(
+          'SELECT status, attempts FROM atithi_v14.payout_outbox WHERE tenant_id = $1 AND id = $2',
+          [TENANT_B, poUnconf]
+        );
+        return r.rows[0];
+      });
+      assert.equal(unconfRow.status, 'PENDING');
+      assert.equal(unconfRow.attempts, 0);
+
+      // 2. P0-01: Ambiguous timeout/throw after provider accepts ₹10,000 MUST quarantine — Worker B MUST NOT dispatch twice!
+      let dispatchCount = 0;
+      const ambigAdapter: PayoutProviderAdapter = {
+        name: 'AMBIGUOUS_NETWORK_ADAPTER',
+        isConfigured: () => true,
+        async dispatchPayout() {
+          dispatchCount += 1;
+          throw new Error('ECONNRESET_AFTER_POST');
+        },
+      };
+      const firstRun = await runPayoutDispatchCycle(pool, TENANT_B, 'worker-a', ambigAdapter, {
+        reclaimExpired: false,
+      });
+      assert.equal(dispatchCount, 1);
+      assert.ok(firstRun.ambiguousQuarantinedIds.includes(poUnconf));
+      assert.ok(firstRun.deadLetteredIds.includes(poUnconf));
+      assert.equal(firstRun.retryWaitIds.includes(poUnconf), false);
+
+      // Second worker runs immediately — row is quarantined DEAD_LETTER so dispatchCount MUST stay 1!
+      const secondRun = await runPayoutDispatchCycle(pool, TENANT_B, 'worker-b', ambigAdapter, {
+        reclaimExpired: true,
+      });
+      assert.equal(dispatchCount, 1, 'Double-payout prevented: Worker B must NOT re-dispatch quarantined row');
+      assert.equal(secondRun.claimedCount, 0);
+
+      const quarantinedRow = await withTenantTx(pool, { tenantId: TENANT_B }, async (client) => {
+        const r = await client.query<{ status: string; last_error: string | null }>(
+          'SELECT status, last_error FROM atithi_v14.payout_outbox WHERE tenant_id = $1 AND id = $2',
+          [TENANT_B, poUnconf]
+        );
+        return r.rows[0];
+      });
+      assert.equal(quarantinedRow.status, 'DEAD_LETTER');
+      assert.ok(quarantinedRow.last_error?.includes(SUBMISSION_UNKNOWN_MARKER));
+
+      // 3. P1-05: ₹5,000 payout succeeds then receives payout.reversed -> reversalOutstandingPaise +500000, netDisbursedPaise delta === 0
+      const poRev = crypto.randomUUID();
+      await withTenantTx(pool, { tenantId: TENANT_B }, async (client) => {
+        await client.query(
+          `INSERT INTO atithi_v14.payout_outbox (tenant_id, id, idempotency_key, amount_paise, channel, status, attempts, max_attempts)
+           VALUES ($1, $2, $3, 500000, 'UPI', 'PENDING', 0, 5)`,
+          [TENANT_B, poRev, `4c2-rev-${poRev}`]
+        );
+      });
+      const okAdapter: PayoutProviderAdapter = {
+        name: 'OK_ADAPTER',
+        isConfigured: () => true,
+        async dispatchPayout() {
+          return { status: 'SUCCEEDED', providerUtr: 'icic261226rev01' };
+        },
+      };
+      const revDispatch = await runPayoutDispatchCycle(pool, TENANT_B, 'worker-rev', okAdapter, {
+        reclaimExpired: false,
+      });
+      assert.deepEqual(revDispatch.succeededIds, [poRev]);
+
+      const revEventId = `evt_rev_${crypto.randomUUID()}`;
+      const revBody = JSON.stringify({
+        id: revEventId,
+        event: 'payout.reversed',
+        payoutId: poRev,
+        amountPaise: 500000,
+        failureReason: 'BANK_ACCOUNT_CLOSED',
+      });
+      const revSig = crypto.createHmac('sha256', webhookSecret).update(Buffer.from(revBody, 'utf8')).digest('hex');
+      const revRes = await fetch(`${base}/api/webhooks/razorpay`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-razorpay-signature': revSig,
+          'x-tenant-id': TENANT_A, // spoofed header ignored!
+        },
+        body: revBody,
+      });
+      assert.equal(revRes.status, 200);
+      assert.equal(((await revRes.json()) as { status: string; payoutReconciled: boolean }).payoutReconciled, true);
+
+      const recAfter = (await (
+        await fetch(`${base}/api/payouts/reconcile`, { method: 'GET', headers: adminHeaders })
+      ).json()) as {
+        totalSucceededPaise: number;
+        reversalOutstandingPaise: number;
+        netDisbursedPaise: number;
+        ambiguousOutcomeCount: number;
+        fullySettled: boolean;
+        reconciled: boolean;
+      };
+      assert.equal(recAfter.totalSucceededPaise - recBefore.totalSucceededPaise, 500_000);
+      assert.equal(recAfter.reversalOutstandingPaise - recBefore.reversalOutstandingPaise, 500_000);
+      assert.equal(recAfter.netDisbursedPaise - recBefore.netDisbursedPaise, 0);
+      assert.equal(recAfter.ambiguousOutcomeCount - recBefore.ambiguousOutcomeCount, 1);
+      assert.equal(recAfter.fullySettled, false);
+      assert.equal(recAfter.reconciled, false);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await pool.end();
+    }
+  }
+);

@@ -392,9 +392,9 @@ test('[S-14] V14.25.3: completePayoutClaim rejects missing/invalid UTR before DB
   assert.ok(SQL_CANONICAL_TRIAL_REF.includes('\\\\u202F'));
 });
 
-test('[S-15] V14.26 Stage 4C: raw-byte HMAC webhook verifier & fail-closed RazorpayXSandboxAdapter', async () => {
+test('[S-15] V14.26.1 Stage 4C-2: raw-byte HMAC webhook verifier, isConfigured() pre-check & fail-closed RazorpayXSandboxAdapter', async () => {
   const { verifyRazorpayWebhookSignature } = await import('./webhooks');
-  const { RazorpayXSandboxAdapter } = await import('./payoutWorker');
+  const { RazorpayXSandboxAdapter, runPayoutDispatchCycle } = await import('./payoutWorker');
 
   const secret = 'whsec_stage4c_test_key';
   const rawBuf = Buffer.from('{"event":"payout.processed","id":"evt_4c_1"}', 'utf8');
@@ -414,6 +414,36 @@ test('[S-15] V14.26 Stage 4C: raw-byte HMAC webhook verifier & fail-closed Razor
 
   // Fail-closed adapter when env vars are unset (never fabricates UTRs)
   const unconfigured = new RazorpayXSandboxAdapter({ keyId: '', keySecret: '', accountNumber: '' });
+  assert.equal(unconfigured.isConfigured(), false);
+  const configured = new RazorpayXSandboxAdapter({ keyId: 'rzp_test_1', keySecret: 'sec_1', accountNumber: '123456' });
+  assert.equal(configured.isConfigured(), true);
+
+  // P2-02: runPayoutDispatchCycle skips DB completely when adapter.isConfigured() === false
+  let dbTouched = false;
+  const untouchedPool = {
+    async connect() {
+      dbTouched = true;
+      throw new Error('SHOULD_NOT_CONNECT');
+    },
+    async query() {
+      dbTouched = true;
+      throw new Error('SHOULD_NOT_QUERY');
+    },
+    async end() {},
+  };
+  const skipped = await runPayoutDispatchCycle(
+    untouchedPool as unknown as Parameters<typeof runPayoutDispatchCycle>[0],
+    '11111111-aaaa-4bbb-8ccc-000000000001',
+    'worker-unconfigured',
+    unconfigured
+  );
+  assert.equal(dbTouched, false, 'Must not touch DB or claim rows when adapter is unconfigured');
+  assert.equal(skipped.skippedReason, 'PROVIDER_NOT_CONFIGURED');
+  assert.equal(skipped.claimedCount, 0);
+  assert.equal(skipped.reclaimedCount, 0);
+  assert.deepEqual(skipped.ambiguousQuarantinedIds, []);
+  assert.deepEqual(skipped.deadLetteredIds, []);
+
   await assert.rejects(
     () =>
       unconfigured.dispatchPayout({
@@ -451,7 +481,7 @@ test('[S-02] POST /api/webhooks/razorpay fails closed (503) when secret is uncon
   });
 });
 
-test('[S-03] POST /api/webhooks/razorpay rejects forged HMAC (401) and accepts valid HMAC (200)', async () => {
+test('[S-03] POST /api/webhooks/razorpay rejects forged HMAC (401) and fails closed (503 WEBHOOK_STORE_UNAVAILABLE) without PG pool', async () => {
   const secret = 'whsec_ci_integration_secret';
   const rawBody = JSON.stringify({ event: 'payment.captured', id: 'evt_valid_1' });
   const validSig = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
@@ -464,16 +494,15 @@ test('[S-03] POST /api/webhooks/razorpay rejects forged HMAC (401) and accepts v
     });
     assert.equal(forged.status, 401);
 
-    const ok = await fetch(`${base}/api/webhooks/razorpay`, {
+    // P1-03: Valid HMAC without durable PG store MUST return 503 (never 200 accepted: true)
+    const noStore = await fetch(`${base}/api/webhooks/razorpay`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-razorpay-signature': validSig },
       body: rawBody,
     });
-    assert.equal(ok.status, 200);
-    const body = (await ok.json()) as { accepted: boolean; signatureVerified: boolean; payloadFingerprint: string };
-    assert.equal(body.accepted, true);
-    assert.equal(body.signatureVerified, true);
-    assert.match(body.payloadFingerprint, /^[a-f0-9]{64}$/);
+    assert.equal(noStore.status, 503);
+    const body = (await noStore.json()) as { error: string };
+    assert.equal(body.error, 'WEBHOOK_STORE_UNAVAILABLE');
   });
 });
 
@@ -1325,4 +1354,113 @@ test('[S-10] V14.19: POST /api/chat/sanitize enforces auth (503/401), bounds (42
   });
 });
 
+test('[S-16] V14.26.1 Stage 4C-2: webhook ignores spoofed x-tenant-id, rejects unmapped account_id (403), and reconcile rejects safe-integer overflow (500)', async () => {
+  const { signSessionToken } = await import('./auth');
+  const webhookSecret = 'whsec_s16_tenant_map_secret';
+  const sessionSecret = 'sess_s16_reconcile_secret_at_least_32_chars';
+  const tenantA = '11111111-aaaa-4bbb-8ccc-000000000001';
+  const tenantB = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+
+  // Mock pool returning unsafe bigint sum (> Number.MAX_SAFE_INTEGER) for reconcile test
+  const overflowPool = {
+    async connect() {
+      return {
+        async query(sql: string) {
+          if (sql.includes('total_succeeded_paise')) {
+            return {
+              rows: [
+                {
+                  pending_count: 0,
+                  dispatching_count: 0,
+                  retry_wait_count: 0,
+                  succeeded_count: 1,
+                  dead_letter_count: 0,
+                  stale_lease_count: 0,
+                  total_succeeded_paise: '9007199254740993', // Number.MAX_SAFE_INTEGER + 2
+                  missing_utr_count: 0,
+                  ambiguous_outcome_count: 0,
+                },
+              ],
+              rowCount: 1,
+            };
+          }
+          if (sql.includes('unmatched_webhook_count')) {
+            return { rows: [{ unmatched_webhook_count: 0 }], rowCount: 1 };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release() {},
+      };
+    },
+    async query() {
+      return { rows: [] };
+    },
+    async end() {},
+  };
+
+  // 1. No webhook tenant map/id configured -> 503 even if spoofed x-tenant-id is sent!
+  const serverNoMap = createAtithiOpsServer({
+    pgPool: overflowPool as unknown as NonNullable<Parameters<typeof createAtithiOpsServer>[0]>['pgPool'],
+    razorpayWebhookSecret: webhookSecret,
+    sessionSecret,
+    nodeEnv: 'test',
+  });
+  await new Promise<void>((resolve) => serverNoMap.listen(0, '127.0.0.1', () => resolve()));
+  const baseNoMap = `http://127.0.0.1:${(serverNoMap.address() as AddressInfo).port}`;
+  try {
+    const rawBody = JSON.stringify({ id: 'evt_spoof_1', event: 'payout.processed', account_id: 'acc_unknown' });
+    const sig = crypto.createHmac('sha256', webhookSecret).update(rawBody).digest('hex');
+    const res = await fetch(`${baseNoMap}/api/webhooks/razorpay`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-razorpay-signature': sig,
+        'x-tenant-id': tenantB,
+      },
+      body: rawBody,
+    });
+    assert.equal(res.status, 503);
+    assert.equal(((await res.json()) as { error: string }).error, 'WEBHOOK_TENANT_MAPPING_NOT_CONFIGURED');
+
+    // Also verify reconcile returns 500 SAFE_INTEGER_OVERFLOW instead of silent rounding
+    const nowSec = Math.floor(Date.now() / 1000);
+    const token = signSessionToken({ sub: 'usr_admin', tenantId: tenantA, role: 'ADMIN', iat: nowSec, exp: nowSec + 300 }, sessionSecret);
+    const recRes = await fetch(`${baseNoMap}/api/payouts/reconcile`, {
+      method: 'GET',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(recRes.status, 500);
+    assert.equal(((await recRes.json()) as { error: string }).error, 'SAFE_INTEGER_OVERFLOW');
+  } finally {
+    await new Promise<void>((resolve) => serverNoMap.close(() => resolve()));
+  }
+
+  // 2. With razorpayWebhookTenantMap, unmapped account_id -> 403 UNMAPPED_WEBHOOK_ACCOUNT even with spoofed x-tenant-id
+  const serverWithMap = createAtithiOpsServer({
+    pgPool: overflowPool as unknown as NonNullable<Parameters<typeof createAtithiOpsServer>[0]>['pgPool'],
+    razorpayWebhookSecret: webhookSecret,
+    razorpayWebhookTenantMap: { acc_verified_a: tenantA },
+    sessionSecret,
+    nodeEnv: 'test',
+  });
+  await new Promise<void>((resolve) => serverWithMap.listen(0, '127.0.0.1', () => resolve()));
+  const baseWithMap = `http://127.0.0.1:${(serverWithMap.address() as AddressInfo).port}`;
+  try {
+    const rawBody = JSON.stringify({ id: 'evt_unmapped_1', event: 'payout.processed', account_id: 'acc_evil' });
+    const sig = crypto.createHmac('sha256', webhookSecret).update(rawBody).digest('hex');
+    const res = await fetch(`${baseWithMap}/api/webhooks/razorpay`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-razorpay-signature': sig,
+        'x-tenant-id': tenantA,
+      },
+      body: rawBody,
+    });
+    assert.equal(res.status, 403);
+    assert.equal(((await res.json()) as { error: string }).error, 'UNMAPPED_WEBHOOK_ACCOUNT');
+  } finally {
+    await new Promise<void>((resolve) => serverWithMap.close(() => resolve()));
+  }
+});
 

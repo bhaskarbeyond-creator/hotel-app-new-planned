@@ -58,7 +58,7 @@ import {
 } from '../src/domain/geoLocation';
 import { evaluateContactChannelPolicy, scanAndRedactMessage } from '../src/domain/commGuard';
 import { signFloorOverrideApproval, type SaasTierCode } from '../src/domain/promotions';
-import { sha256HexSync } from '../src/domain/ledger';
+import { SUBMISSION_UNKNOWN_MARKER } from './payoutWorker';
 
 function isAuthorizedBearer(authHeader: string | undefined, expectedToken: string): boolean {
   if (!authHeader || !expectedToken) return false;
@@ -102,6 +102,8 @@ export interface ServerConfig {
   nodeEnv?: string;
   /** V14.26: Optional default server-resolved tenant UUID for Razorpay webhooks */
   razorpayWebhookTenantId?: string;
+  /** V14.26.1: Optional server-side mapping of Razorpay account_id -> tenant UUID */
+  razorpayWebhookTenantMap?: Record<string, string>;
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown, extraHeaders?: Record<string, string>): void {
@@ -179,6 +181,24 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
   const serverKycPepper = config?.serverKycPepper ?? process.env.SERVER_KYC_PEPPER ?? '';
   const overrideSigningSecret = config?.overrideSigningSecret ?? process.env.OVERRIDE_SIGNING_SECRET ?? '';
   const webhookTenantId = config?.razorpayWebhookTenantId ?? process.env.RAZORPAY_WEBHOOK_TENANT_ID ?? '';
+  let webhookTenantMap: Record<string, string> = {};
+  if (config?.razorpayWebhookTenantMap) {
+    webhookTenantMap = { ...config.razorpayWebhookTenantMap };
+  } else if (process.env.RAZORPAY_WEBHOOK_TENANT_MAP?.trim()) {
+    try {
+      const parsedMap = JSON.parse(process.env.RAZORPAY_WEBHOOK_TENANT_MAP) as unknown;
+      if (parsedMap && typeof parsedMap === 'object' && !Array.isArray(parsedMap)) {
+        for (const [k, v] of Object.entries(parsedMap as Record<string, unknown>)) {
+          if (typeof v === 'string') {
+            webhookTenantMap[k] = v;
+          }
+        }
+      }
+    } catch {
+      webhookTenantMap = {};
+    }
+  }
+  const hasWebhookTenantMap = Object.keys(webhookTenantMap).length > 0;
   const nodeEnv = config?.nodeEnv ?? process.env.NODE_ENV ?? 'development';
   const sessionSecret = resolveSessionSecret(config?.sessionSecret, nodeEnv);
   const databaseUrl = config?.databaseUrl ?? process.env.DATABASE_URL ?? '';
@@ -284,14 +304,11 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
               : (eventIdHeader ?? '').trim();
         const eventType = typeof parsed.event === 'string' && parsed.event.trim() ? parsed.event.trim() : 'unknown';
 
+        // P1-03: Never return HTTP 200 accepted when durable webhook persistence is unavailable
         if (!activePgPool) {
-          sendJson(res, 200, {
-            accepted: true,
-            signatureVerified: true,
-            event: eventType,
-            eventId: rawEventId || null,
-            payloadFingerprint: sha256HexSync(rawBuf.toString('utf8')),
-            persistence: 'PENDING_PG16_POOL',
+          sendJson(res, 503, {
+            error: 'WEBHOOK_STORE_UNAVAILABLE',
+            message: 'Fail-closed: PostgreSQL webhook persistence store is required to accept webhooks.',
           });
           return;
         }
@@ -300,13 +317,24 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 400, { error: 'INVALID_EVENT_ID' });
           return;
         }
-        // Only consult tenant header AFTER raw-body HMAC signature verification succeeded;
-        // prefer server-configured RAZORPAY_WEBHOOK_TENANT_ID mapping.
-        const tenantHeaderRaw = req.headers['x-tenant-id'];
-        const tenantHeader = Array.isArray(tenantHeaderRaw) ? tenantHeaderRaw[0] : tenantHeaderRaw;
-        const resolvedTenantId = webhookTenantId.trim() || (tenantHeader ?? '').trim();
-        if (!resolvedTenantId || !STRICT_UUID_REGEX.test(resolvedTenantId)) {
-          sendJson(res, 400, { error: 'MISSING_OR_INVALID_TENANT_ID' });
+
+        // P1-01: Never read unsigned x-tenant-id header on webhooks; resolve strictly from server-side config.
+        const rawAccountId = typeof parsed.account_id === 'string' ? parsed.account_id.trim() : '';
+        let resolvedTenantId = '';
+        if (hasWebhookTenantMap) {
+          if (!rawAccountId || !Object.prototype.hasOwnProperty.call(webhookTenantMap, rawAccountId)) {
+            sendJson(res, 403, { error: 'UNMAPPED_WEBHOOK_ACCOUNT' });
+            return;
+          }
+          resolvedTenantId = (webhookTenantMap[rawAccountId] ?? '').trim();
+        } else if (webhookTenantId.trim()) {
+          resolvedTenantId = webhookTenantId.trim();
+        } else {
+          sendJson(res, 503, { error: 'WEBHOOK_TENANT_MAPPING_NOT_CONFIGURED' });
+          return;
+        }
+        if (!STRICT_UUID_REGEX.test(resolvedTenantId)) {
+          sendJson(res, 503, { error: 'WEBHOOK_TENANT_MAPPING_INVALID' });
           return;
         }
 
@@ -333,6 +361,16 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
             : typeof payoutEntity?.failure_reason === 'string'
               ? payoutEntity.failure_reason
               : undefined;
+        const rawAmountPaise =
+          parsed.amountPaise !== undefined ? parsed.amountPaise : payoutEntity?.amount;
+        let amountPaise: number | undefined;
+        if (rawAmountPaise !== undefined) {
+          if (typeof rawAmountPaise !== 'number' || !Number.isSafeInteger(rawAmountPaise) || rawAmountPaise < 0) {
+            sendJson(res, 400, { error: 'INVALID_AMOUNT_PAISE' });
+            return;
+          }
+          amountPaise = rawAmountPaise;
+        }
 
         try {
           const outcome = await processRazorpayWebhookEvent(activePgPool, {
@@ -343,7 +381,33 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
             payoutId,
             providerUtr,
             failureReason,
+            amountPaise,
           });
+          if (outcome.status === 'PAYLOAD_FINGERPRINT_MISMATCH') {
+            sendJson(res, 409, {
+              accepted: false,
+              signatureVerified: true,
+              status: outcome.status,
+              event: eventType,
+              eventId: rawEventId,
+              payloadFingerprint: outcome.payloadFingerprint,
+            });
+            return;
+          }
+          if (outcome.status === 'UNMATCHED') {
+            sendJson(res, 200, {
+              accepted: true,
+              signatureVerified: true,
+              status: outcome.status,
+              event: eventType,
+              eventId: rawEventId,
+              payloadFingerprint: outcome.payloadFingerprint,
+              persistence: 'PG16_WEBHOOK_EVENTS',
+              payoutReconciled: false,
+              reason: outcome.reason,
+            });
+            return;
+          }
           sendJson(res, 200, {
             accepted: true,
             signatureVerified: true,
@@ -1006,7 +1070,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 503, { error: 'DATABASE_NOT_CONFIGURED' });
           return;
         }
-        const metrics = await withTenantTx(activePgPool, { tenantId: auth.ctx.tenantId }, async (client) => {
+        const reconcileData = await withTenantTx(activePgPool, { tenantId: auth.ctx.tenantId }, async (client) => {
           const r = await client.query<{
             pending_count: number;
             dispatching_count: number;
@@ -1014,8 +1078,9 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
             succeeded_count: number;
             dead_letter_count: number;
             stale_lease_count: number;
-            total_disbursed_paise: string;
+            total_succeeded_paise: string;
             missing_utr_count: number;
+            ambiguous_outcome_count: number;
           }>(
             `SELECT
                COUNT(*) FILTER (WHERE status = 'PENDING')::int AS pending_count,
@@ -1027,30 +1092,125 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
                  WHERE status = 'DISPATCHING'
                    AND COALESCE(lease_expires_at, next_attempt_at) < now()
                )::int AS stale_lease_count,
-               COALESCE(SUM(amount_paise) FILTER (WHERE status = 'SUCCEEDED'), 0)::bigint AS total_disbursed_paise,
+               COALESCE(SUM(amount_paise) FILTER (WHERE status = 'SUCCEEDED'), 0)::text AS total_succeeded_paise,
                COUNT(*) FILTER (
                  WHERE status = 'SUCCEEDED'
                    AND (provider_utr IS NULL OR btrim(provider_utr) = '')
-               )::int AS missing_utr_count
+               )::int AS missing_utr_count,
+               COUNT(*) FILTER (
+                 WHERE last_error LIKE $2
+               )::int AS ambiguous_outcome_count
              FROM atithi_v14.payout_outbox
              WHERE tenant_id = $1`,
+            [auth.ctx.tenantId, `%${SUBMISSION_UNKNOWN_MARKER}%`]
+          );
+          const whRes = await client.query<{ unmatched_webhook_count: number }>(
+            `SELECT COUNT(*)::int AS unmatched_webhook_count
+             FROM atithi_v14.webhook_events
+             WHERE tenant_id = $1 AND status = 'FAILED'`,
             [auth.ctx.tenantId]
           );
-          return r.rows[0];
+          const revRes = await client.query<{ amount_paise: string; last_error: string | null }>(
+            `SELECT amount_paise::text AS amount_paise, last_error
+             FROM atithi_v14.payout_outbox
+             WHERE tenant_id = $1
+               AND status = 'SUCCEEDED'
+               AND last_error LIKE '%[REVERSED_PAISE:%'`,
+            [auth.ctx.tenantId]
+          );
+          return {
+            metrics: r.rows[0],
+            unmatchedWebhookCount: Number(whRes.rows[0]?.unmatched_webhook_count ?? 0),
+            reversedRows: revRes.rows,
+          };
         });
+
+        const metrics = reconcileData.metrics;
+        const parseSafePgBigInt = (raw: string | undefined): number | null => {
+          const text = (raw ?? '0').trim();
+          if (!/^-?\d+$/.test(text)) return null;
+          const big = BigInt(text);
+          if (big > BigInt(Number.MAX_SAFE_INTEGER) || big < BigInt(Number.MIN_SAFE_INTEGER)) {
+            return null;
+          }
+          return Number(big);
+        };
+
+        const totalSucceededPaise = parseSafePgBigInt(metrics?.total_succeeded_paise);
+        if (totalSucceededPaise === null) {
+          sendJson(res, 500, { error: 'SAFE_INTEGER_OVERFLOW' });
+          return;
+        }
+
+        let reversalOutstandingPaise = 0;
+        for (const row of reconcileData.reversedRows) {
+          const rowAmount = parseSafePgBigInt(row.amount_paise);
+          if (rowAmount === null || rowAmount < 0) {
+            sendJson(res, 500, { error: 'SAFE_INTEGER_OVERFLOW' });
+            return;
+          }
+          const matches = (row.last_error ?? '').matchAll(/\[REVERSED_PAISE:(\d+)\]/g);
+          let maxMarkerForRow = 0;
+          for (const m of matches) {
+            const parsedRev = parseSafePgBigInt(m[1]);
+            if (parsedRev === null || parsedRev < 0) {
+              sendJson(res, 500, { error: 'SAFE_INTEGER_OVERFLOW' });
+              return;
+            }
+            if (parsedRev > maxMarkerForRow) maxMarkerForRow = parsedRev;
+          }
+          const cappedRev = Math.min(rowAmount, maxMarkerForRow);
+          if (!Number.isSafeInteger(reversalOutstandingPaise + cappedRev)) {
+            sendJson(res, 500, { error: 'SAFE_INTEGER_OVERFLOW' });
+            return;
+          }
+          reversalOutstandingPaise += cappedRev;
+        }
+
+        const netDisbursedPaise = totalSucceededPaise - reversalOutstandingPaise;
+        if (!Number.isSafeInteger(netDisbursedPaise)) {
+          sendJson(res, 500, { error: 'SAFE_INTEGER_OVERFLOW' });
+          return;
+        }
+
+        const pendingCount = Number(metrics?.pending_count ?? 0);
+        const dispatchingCount = Number(metrics?.dispatching_count ?? 0);
+        const retryWaitCount = Number(metrics?.retry_wait_count ?? 0);
+        const succeededCount = Number(metrics?.succeeded_count ?? 0);
+        const deadLetterCount = Number(metrics?.dead_letter_count ?? 0);
         const staleLeaseCount = Number(metrics?.stale_lease_count ?? 0);
         const missingUtrCount = Number(metrics?.missing_utr_count ?? 0);
+        const ambiguousOutcomeCount = Number(metrics?.ambiguous_outcome_count ?? 0);
+        const unmatchedWebhookCount = reconcileData.unmatchedWebhookCount;
+
+        const outboxConsistent = staleLeaseCount === 0 && missingUtrCount === 0;
+        const fullySettled =
+          outboxConsistent &&
+          pendingCount === 0 &&
+          dispatchingCount === 0 &&
+          retryWaitCount === 0 &&
+          deadLetterCount === 0 &&
+          ambiguousOutcomeCount === 0 &&
+          reversalOutstandingPaise === 0;
+
         sendJson(res, 200, {
           tenantId: auth.ctx.tenantId,
-          pendingCount: Number(metrics?.pending_count ?? 0),
-          dispatchingCount: Number(metrics?.dispatching_count ?? 0),
-          retryWaitCount: Number(metrics?.retry_wait_count ?? 0),
-          succeededCount: Number(metrics?.succeeded_count ?? 0),
-          deadLetterCount: Number(metrics?.dead_letter_count ?? 0),
+          pendingCount,
+          dispatchingCount,
+          retryWaitCount,
+          succeededCount,
+          deadLetterCount,
           staleLeaseCount,
-          totalDisbursedPaise: Number(metrics?.total_disbursed_paise ?? 0),
           missingUtrCount,
-          reconciled: staleLeaseCount === 0 && missingUtrCount === 0,
+          ambiguousOutcomeCount,
+          unmatchedWebhookCount,
+          totalSucceededPaise,
+          totalDisbursedPaise: totalSucceededPaise,
+          reversalOutstandingPaise,
+          netDisbursedPaise,
+          outboxConsistent,
+          fullySettled,
+          reconciled: fullySettled,
         });
         return;
       }

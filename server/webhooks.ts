@@ -73,6 +73,7 @@ export interface ProcessRazorpayWebhookInput {
   payoutId?: string;
   providerUtr?: string;
   failureReason?: string;
+  amountPaise?: number;
 }
 
 export type ProcessRazorpayWebhookResult =
@@ -83,6 +84,23 @@ export type ProcessRazorpayWebhookResult =
       eventType: string;
       payloadFingerprint: string;
       payoutReconciled: false;
+    }
+  | {
+      accepted: false;
+      status: 'PAYLOAD_FINGERPRINT_MISMATCH';
+      eventId: string;
+      eventType: string;
+      payloadFingerprint: string;
+      payoutReconciled: false;
+    }
+  | {
+      accepted: true;
+      status: 'UNMATCHED';
+      eventId: string;
+      eventType: string;
+      payloadFingerprint: string;
+      payoutReconciled: false;
+      reason: 'PAYOUT_NOT_FOUND_OR_AMOUNT_MISMATCH';
     }
   | {
       accepted: true;
@@ -96,7 +114,8 @@ export type ProcessRazorpayWebhookResult =
 /**
  * Persists verified Razorpay webhook event idempotently in `atithi_v14.webhook_events`
  * and reconciles matching `payout_outbox` rows atomically inside the same tenant transaction.
- * Duplicate `eventId` deliveries return `DUPLICATE_IGNORED` with zero side effects.
+ * Duplicate `eventId` deliveries with matching fingerprint return `DUPLICATE_IGNORED`;
+ * duplicate `eventId` deliveries with mismatched fingerprint return `PAYLOAD_FINGERPRINT_MISMATCH`.
  */
 export async function processRazorpayWebhookEvent(
   pool: QueryablePool,
@@ -114,22 +133,46 @@ export async function processRazorpayWebhookEvent(
   if (!eventType || eventType.length > 128 || eventType.includes('\u0000')) {
     throw new Error('INVALID_EVENT_TYPE');
   }
+  if (input.amountPaise !== undefined) {
+    if (typeof input.amountPaise !== 'number' || !Number.isSafeInteger(input.amountPaise) || input.amountPaise < 0) {
+      throw new Error('INVALID_AMOUNT_PAISE');
+    }
+  }
 
   const rawBuf = Buffer.isBuffer(input.rawBody) ? input.rawBody : Buffer.from(input.rawBody, 'utf8');
   const payloadFingerprint = crypto.createHash('sha256').update(rawBuf).digest('hex');
 
   return withTenantTx(pool, { tenantId }, async (client) => {
+    // Insert as RECEIVED first so guard_webhook_event_transition allows RECEIVED -> PROCESSED | FAILED
     const insertRes = await client.query<{ provider_event_id: string }>(
       `INSERT INTO atithi_v14.webhook_events (
-         tenant_id, provider, provider_event_id, payload_fingerprint, signature_verified, status, processed_at
+         tenant_id, provider, provider_event_id, payload_fingerprint, signature_verified, status
        )
-       VALUES ($1, 'RAZORPAY', $2, $3, true, 'PROCESSED', now())
+       VALUES ($1, 'RAZORPAY', $2, $3, true, 'RECEIVED')
        ON CONFLICT (tenant_id, provider, provider_event_id) DO NOTHING
        RETURNING provider_event_id`,
       [tenantId, eventId, payloadFingerprint]
     );
 
     if ((insertRes.rowCount ?? 0) === 0 || insertRes.rows.length === 0) {
+      // P1-02: Compare stored payload fingerprint on duplicate eventId
+      const existingRes = await client.query<{ payload_fingerprint: string }>(
+        `SELECT payload_fingerprint
+         FROM atithi_v14.webhook_events
+         WHERE tenant_id = $1 AND provider = 'RAZORPAY' AND provider_event_id = $2`,
+        [tenantId, eventId]
+      );
+      const storedFp = existingRes.rows[0]?.payload_fingerprint ?? '';
+      if (storedFp !== payloadFingerprint) {
+        return {
+          accepted: false as const,
+          status: 'PAYLOAD_FINGERPRINT_MISMATCH' as const,
+          eventId,
+          eventType,
+          payloadFingerprint,
+          payoutReconciled: false,
+        };
+      }
       return {
         accepted: true as const,
         status: 'DUPLICATE_IGNORED' as const,
@@ -140,12 +183,54 @@ export async function processRazorpayWebhookEvent(
       };
     }
 
+    const markWebhookStatus = async (status: 'PROCESSED' | 'FAILED') => {
+      await client.query(
+        `UPDATE atithi_v14.webhook_events
+         SET status = $3, processed_at = now()
+         WHERE tenant_id = $1 AND provider = 'RAZORPAY' AND provider_event_id = $2`,
+        [tenantId, eventId, status]
+      );
+    };
+
     let payoutReconciled = false;
     if (input.payoutId !== undefined) {
       if (typeof input.payoutId !== 'string' || !STRICT_UUID_REGEX.test(input.payoutId)) {
         throw new Error('INVALID_PAYOUT_ID');
       }
       const payoutId = input.payoutId.toLowerCase();
+
+      const payoutRes = await client.query<{ status: string; amount_paise: string }>(
+        `SELECT status, amount_paise::text AS amount_paise
+         FROM atithi_v14.payout_outbox
+         WHERE tenant_id = $1 AND id = $2::uuid`,
+        [tenantId, payoutId]
+      );
+      const payoutRow = payoutRes.rows[0];
+      const dbAmountPaise = payoutRow ? Number(payoutRow.amount_paise) : NaN;
+
+      if (
+        eventType === 'payout.processed' ||
+        eventType === 'payout.failed' ||
+        eventType === 'payout.reversed'
+      ) {
+        if (
+          !payoutRow ||
+          !Number.isSafeInteger(dbAmountPaise) ||
+          (input.amountPaise !== undefined && dbAmountPaise !== input.amountPaise)
+        ) {
+          // P1-04: Record unmatched/amount-mismatched webhook as FAILED (allowed by CHECK constraint)
+          await markWebhookStatus('FAILED');
+          return {
+            accepted: true as const,
+            status: 'UNMATCHED' as const,
+            eventId,
+            eventType,
+            payloadFingerprint,
+            payoutReconciled: false,
+            reason: 'PAYOUT_NOT_FOUND_OR_AMOUNT_MISMATCH' as const,
+          };
+        }
+      }
 
       if (eventType === 'payout.processed') {
         if (typeof input.providerUtr !== 'string' || /[\u0000-\u001F\u007F\u0085]/.test(input.providerUtr)) {
@@ -172,11 +257,28 @@ export async function processRazorpayWebhookEvent(
           [tenantId, payoutId, normalizedUtr]
         );
         payoutReconciled = (settleRes.rowCount ?? 0) > 0;
-      } else if (eventType === 'payout.failed' || eventType === 'payout.reversed') {
+      } else if (eventType === 'payout.failed') {
         const diag = sanitizeDiagnosticError(
-          `${eventType.toUpperCase()}: ${input.failureReason ?? 'PROVIDER_REPORTED_FAILURE'}`
+          `PAYOUT.FAILED: ${input.failureReason ?? 'PROVIDER_REPORTED_FAILURE'}`
         );
-        // Safe audit note append on last_error (allowed even on terminal rows by guard_payout_outbox_update)
+        const noteRes = await client.query<{ id: string }>(
+          `UPDATE atithi_v14.payout_outbox
+           SET last_error = CASE
+             WHEN last_error IS NULL OR btrim(last_error) = '' THEN $3
+             ELSE left(last_error || ' | ' || $3, 2000)
+           END
+           WHERE tenant_id = $1
+             AND id = $2::uuid
+           RETURNING id`,
+          [tenantId, payoutId, diag]
+        );
+        payoutReconciled = (noteRes.rowCount ?? 0) > 0;
+      } else if (eventType === 'payout.reversed') {
+        // P1-05: Persist reversal marker in last_error without altering immutable amount_paise
+        const reversalMarker = `[REVERSED_PAISE:${dbAmountPaise}]`;
+        const diag = sanitizeDiagnosticError(
+          `PAYOUT.REVERSED ${reversalMarker}: ${input.failureReason ?? 'PROVIDER_REVERSAL'}`
+        );
         const noteRes = await client.query<{ id: string }>(
           `UPDATE atithi_v14.payout_outbox
            SET last_error = CASE
@@ -192,6 +294,7 @@ export async function processRazorpayWebhookEvent(
       }
     }
 
+    await markWebhookStatus('PROCESSED');
     return {
       accepted: true as const,
       status: 'PROCESSED' as const,
