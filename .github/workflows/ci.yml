@@ -230,9 +230,10 @@ jobs:
           INSERT INTO atithi_v14.assignments (tenant_id, id, booking_id, worker_code, seat, seats, starts_at, ends_at, status, worker_fee_paise)
             VALUES ('11111111-aaaa-4bbb-8ccc-000000000001', 'ffffffff-aaaa-4ccc-8ddd-0000000000a1', 'bbbbbbbb-aaaa-4ccc-8ddd-0000000000a1', 'usr_worker_a', 1, 5, now() + interval '1 hour', now() + interval '7 hours', 'ACTIVE', 0)
             ON CONFLICT (tenant_id, id) DO NOTHING;
-          INSERT INTO atithi_v14.sponsor_budget_wallets (tenant_id, id, label, total_funded_paise, reserved_paise) VALUES
-            ('11111111-aaaa-4bbb-8ccc-000000000001', '55555555-aaaa-4bbb-8ccc-0000000000a1', 'CI Sponsor Wallet A [owner:usr_buyer_a]', 500000, 0),
-            ('11111111-aaaa-4bbb-8ccc-000000000001', '55555555-aaaa-4bbb-8ccc-0000000000b2', 'CI Sponsor Wallet B [owner:usr_buyer_b]', 500000, 0)
+          INSERT INTO atithi_v14.sponsor_budget_wallets (tenant_id, id, label, owner_user_id, total_funded_paise, reserved_paise) VALUES
+            ('11111111-aaaa-4bbb-8ccc-000000000001', '55555555-aaaa-4bbb-8ccc-0000000000a1', 'CI Sponsor Wallet A', 'usr_buyer_a', 2000000, 0),
+            ('11111111-aaaa-4bbb-8ccc-000000000001', '55555555-aaaa-4bbb-8ccc-0000000000b2', 'CI Sponsor Wallet B [owner:usr_buyer_a]', 'usr_buyer_b', 500000, 0),
+            ('11111111-aaaa-4bbb-8ccc-000000000001', '55555555-aaaa-4bbb-8ccc-0000000000c3', 'CI Sponsor Wallet Unowned [owner:usr_buyer_a]', NULL, 500000, 0)
             ON CONFLICT (tenant_id, id) DO NOTHING;
 
           SELECT set_config('app.tenant_id', 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', true);

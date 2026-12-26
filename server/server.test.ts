@@ -238,6 +238,35 @@ test('[S-11] V14.25.1: server/auth.ts enforces mixed-hex UUIDs, typ=session, max
     null,
     'Must reject lifetime > 24h'
   );
+  // P2-01: Missing iat or future-dated iat (>60s skew) MUST fail closed (null -> 401)
+  assert.equal(
+    verifySessionToken(
+      manualSign({ sub: 'usr_buyer_1', tenantId: tenantA, role: 'BUYER', typ: 'session', exp: nowSec + 300 }),
+      secret,
+      nowSec
+    ),
+    null,
+    'Must reject token missing iat'
+  );
+  assert.equal(
+    verifySessionToken(
+      manualSign({ sub: 'usr_buyer_1', tenantId: tenantA, role: 'BUYER', typ: 'session', iat: nowSec + 61, exp: nowSec + 300 }),
+      secret,
+      nowSec
+    ),
+    null,
+    'Must reject token with future iat > 60s'
+  );
+  assert.equal(
+    authenticateRequest(
+      fakeReq({
+        authorization: `Bearer ${manualSign({ sub: 'usr_buyer_1', tenantId: tenantA, role: 'BUYER', typ: 'session', exp: nowSec + 300 })}`,
+      }),
+      { secret, nowSec }
+    ),
+    null,
+    'authenticateRequest must fail closed without iat'
+  );
   // P2-03: Reject padded base64url signature/payload
   assert.equal(verifySessionToken(`${payloadB64}.${sigB64}=`, secret, nowSec), null, 'Must reject padded signature');
   assert.equal(verifySessionToken(`${payloadB64}=.${sigB64}`, secret, nowSec), null, 'Must reject padded payload');

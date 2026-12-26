@@ -7,8 +7,16 @@ import {
 } from '../src/domain/commGuard';
 import { STRICT_UUID_REGEX } from './db';
 
-export const MIN_SPONSOR_RESERVATION_PAISE = 77_500;
-export const ALLOWED_SPONSOR_MAX_PAISE = 10_000_000; // Rs. 1,00,000 max single reservation bound
+export const TRIAL_SPONSOR_COST_PAISE = 77_500;
+export const SPONSOR_PACK_10_PAISE = 449_000;
+export const SPONSOR_PACK_25_PAISE = 1_047_500;
+export const APPROVED_SPONSOR_AMOUNTS_PAISE: ReadonlySet<number> = new Set<number>([
+  TRIAL_SPONSOR_COST_PAISE,
+  SPONSOR_PACK_10_PAISE,
+  SPONSOR_PACK_25_PAISE,
+]);
+export const MIN_SPONSOR_RESERVATION_PAISE = TRIAL_SPONSOR_COST_PAISE;
+export const ALLOWED_SPONSOR_MAX_PAISE = SPONSOR_PACK_25_PAISE;
 export const MAX_PAYOUT_BATCH_LIMIT = 100;
 export const DEFAULT_PAYOUT_LEASE_SECONDS = 300; // 5 minutes
 export const MIN_PAYOUT_LEASE_SECONDS = 30;
@@ -58,9 +66,10 @@ export interface PayoutOutboxRecord {
   lastDispatchedAt: Date | null;
   settledAt: Date | null;
   createdAt: Date;
-  claimOwner?: string | null;
-  claimedAt?: Date | null;
-  leaseExpiresAt?: Date | null;
+  claimOwner: string | null;
+  claimGeneration: number;
+  claimedAt: Date | null;
+  leaseExpiresAt: Date | null;
 }
 
 export interface ClaimPayoutOptions {
@@ -73,7 +82,7 @@ export interface AppendShiftMessageInput {
   tenantId: string;
   shiftId: string;
   senderRole: string;
-  /** Verified server-derived actor subject (`auth.sub`) stored with `sender_role` when provided. */
+  /** Verified server-derived actor subject (`auth.sub`) stored in dedicated `sender_id` column. */
   senderId?: string;
   rawBody: string;
 }
@@ -83,6 +92,7 @@ export interface ShiftMessageRecord {
   tenantId: string;
   shiftId: string;
   senderRole: string;
+  senderId: string | null;
   bodySanitized: string;
   leakBlocked: boolean;
   leakCodes: LeakCode[];
@@ -228,17 +238,15 @@ type PayoutRow = {
   next_attempt_at: Date;
   last_dispatched_at: Date | null;
   settled_at: Date | null;
+  claim_owner: string | null;
+  claim_generation: number;
+  lease_expires_at: Date | null;
   created_at: Date;
 };
 
-function mapPayoutRow(row: PayoutRow, claimOwner?: string): PayoutOutboxRecord {
+function mapPayoutRow(row: PayoutRow): PayoutOutboxRecord {
   const claimedAt = row.last_dispatched_at ? new Date(row.last_dispatched_at) : null;
-  const leaseExpiresAt = row.next_attempt_at ? new Date(row.next_attempt_at) : null;
-  const parsedOwner =
-    claimOwner ??
-    (typeof row.last_error === 'string' && row.last_error.startsWith('CLAIM_OWNER:')
-      ? row.last_error.slice('CLAIM_OWNER:'.length)
-      : null);
+  const leaseExpiresAt = row.lease_expires_at ? new Date(row.lease_expires_at) : null;
   return {
     tenantId: row.tenant_id,
     id: row.id,
@@ -254,7 +262,8 @@ function mapPayoutRow(row: PayoutRow, claimOwner?: string): PayoutOutboxRecord {
     lastDispatchedAt: claimedAt,
     settledAt: row.settled_at ? new Date(row.settled_at) : null,
     createdAt: new Date(row.created_at),
-    claimOwner: parsedOwner,
+    claimOwner: row.claim_owner,
+    claimGeneration: Number(row.claim_generation ?? 0),
     claimedAt,
     leaseExpiresAt,
   };
@@ -262,7 +271,8 @@ function mapPayoutRow(row: PayoutRow, claimOwner?: string): PayoutOutboxRecord {
 
 /**
  * Atomically claims up to `limit` due payout rows using `FOR UPDATE SKIP LOCKED`,
- * recording `claimOwner` and setting a 5-minute default lease via `next_attempt_at`.
+ * recording `claim_owner`, incrementing `claim_generation`, and setting `lease_expires_at`
+ * WITHOUT overwriting diagnostic `last_error`.
  */
 export async function claimNextPayoutBatch(
   client: PoolClient,
@@ -274,7 +284,6 @@ export async function claimNextPayoutBatch(
   }
   const claimOwner = sanitizeClaimOwner(options?.claimOwner);
   const leaseSeconds = normalizeLeaseSeconds(options?.leaseSeconds);
-  const ownerTag = `CLAIM_OWNER:${claimOwner}`;
 
   const res = await client.query<PayoutRow>(
     `WITH next_rows AS (
@@ -290,25 +299,30 @@ export async function claimNextPayoutBatch(
      UPDATE atithi_v14.payout_outbox AS p
      SET status = 'DISPATCHING',
          attempts = p.attempts + 1,
+         claim_owner = $3,
+         claim_generation = p.claim_generation + 1,
          last_dispatched_at = GREATEST(now(), p.created_at),
-         next_attempt_at = now() + ($2 * interval '1 second'),
-         last_error = $3
+         lease_expires_at = now() + ($2 * interval '1 second'),
+         next_attempt_at = now() + ($2 * interval '1 second')
      FROM next_rows
      WHERE p.tenant_id = next_rows.tenant_id
        AND p.id = next_rows.id
      RETURNING
        p.tenant_id, p.id, p.idempotency_key, p.amount_paise, p.channel,
        p.status, p.attempts, p.max_attempts, p.provider_utr, p.last_error,
-       p.next_attempt_at, p.last_dispatched_at, p.settled_at, p.created_at`,
-    [limit, leaseSeconds, ownerTag]
+       p.next_attempt_at, p.last_dispatched_at, p.settled_at,
+       p.claim_owner, p.claim_generation, p.lease_expires_at, p.created_at`,
+    [limit, leaseSeconds, claimOwner]
   );
 
-  return res.rows.map((row) => mapPayoutRow(row, claimOwner));
+  return res.rows.map(mapPayoutRow);
 }
 
 /**
- * P1-04: Reclaims expired `DISPATCHING` payout leases (`next_attempt_at <= now()`)
- * using `FOR UPDATE SKIP LOCKED` for lost-response crash recovery.
+ * P1-02 / P2-04: Reclaims expired `DISPATCHING` payout leases (`lease_expires_at < now()`).
+ * Rows with `attempts >= max_attempts` transition cleanly to `DEAD_LETTER` (clearing `lease_expires_at`
+ * and `claim_owner`, preserving prior `last_error` with `LEASE_EXPIRED_MAX_ATTEMPTS`) so they never
+ * deadlock permanently in `DISPATCHING`.
  */
 export async function reclaimExpiredPayoutClaims(
   client: PoolClient,
@@ -320,35 +334,103 @@ export async function reclaimExpiredPayoutClaims(
   }
   const claimOwner = sanitizeClaimOwner(options?.claimOwner);
   const leaseSeconds = normalizeLeaseSeconds(options?.leaseSeconds);
-  const ownerTag = `CLAIM_OWNER:${claimOwner}`;
 
+  // 1. Transition exhausted expired DISPATCHING rows cleanly to DEAD_LETTER (preserving prior last_error)
+  await client.query(
+    `WITH exhausted_rows AS (
+       SELECT tenant_id, id
+       FROM atithi_v14.payout_outbox
+       WHERE status = 'DISPATCHING'
+         AND COALESCE(lease_expires_at, next_attempt_at) < now()
+         AND attempts >= max_attempts
+       ORDER BY COALESCE(lease_expires_at, next_attempt_at) ASC, created_at ASC, id ASC
+       LIMIT $1
+       FOR UPDATE SKIP LOCKED
+     )
+     UPDATE atithi_v14.payout_outbox AS p
+     SET status = 'DEAD_LETTER',
+         lease_expires_at = NULL,
+         claim_owner = NULL,
+         claim_generation = p.claim_generation + 1,
+         last_error = CASE
+           WHEN p.last_error IS NULL OR btrim(p.last_error) = '' THEN 'LEASE_EXPIRED_MAX_ATTEMPTS'
+           WHEN position('LEASE_EXPIRED_MAX_ATTEMPTS' in p.last_error) > 0 THEN p.last_error
+           ELSE p.last_error || ' | LEASE_EXPIRED_MAX_ATTEMPTS'
+         END
+     FROM exhausted_rows
+     WHERE p.tenant_id = exhausted_rows.tenant_id
+       AND p.id = exhausted_rows.id`,
+    [limit]
+  );
+
+  // 2. Reclaim remaining expired DISPATCHING rows that still have retry attempts available
   const res = await client.query<PayoutRow>(
     `WITH expired_rows AS (
        SELECT tenant_id, id
        FROM atithi_v14.payout_outbox
        WHERE status = 'DISPATCHING'
-         AND next_attempt_at <= now()
+         AND COALESCE(lease_expires_at, next_attempt_at) < now()
          AND attempts < max_attempts
-       ORDER BY next_attempt_at ASC, created_at ASC, id ASC
+       ORDER BY COALESCE(lease_expires_at, next_attempt_at) ASC, created_at ASC, id ASC
        LIMIT $1
        FOR UPDATE SKIP LOCKED
      )
      UPDATE atithi_v14.payout_outbox AS p
-     SET attempts = p.attempts + 1,
+     SET status = 'DISPATCHING',
+         attempts = p.attempts + 1,
+         claim_owner = $3,
+         claim_generation = p.claim_generation + 1,
          last_dispatched_at = GREATEST(now(), p.created_at),
-         next_attempt_at = now() + ($2 * interval '1 second'),
-         last_error = $3
+         lease_expires_at = now() + ($2 * interval '1 second'),
+         next_attempt_at = now() + ($2 * interval '1 second')
      FROM expired_rows
      WHERE p.tenant_id = expired_rows.tenant_id
        AND p.id = expired_rows.id
      RETURNING
        p.tenant_id, p.id, p.idempotency_key, p.amount_paise, p.channel,
        p.status, p.attempts, p.max_attempts, p.provider_utr, p.last_error,
-       p.next_attempt_at, p.last_dispatched_at, p.settled_at, p.created_at`,
-    [limit, leaseSeconds, ownerTag]
+       p.next_attempt_at, p.last_dispatched_at, p.settled_at,
+       p.claim_owner, p.claim_generation, p.lease_expires_at, p.created_at`,
+    [limit, leaseSeconds, claimOwner]
   );
 
-  return res.rows.map((row) => mapPayoutRow(row, claimOwner));
+  return res.rows.map(mapPayoutRow);
+}
+
+/**
+ * P2-04: Completes a `DISPATCHING` payout ONLY if `claim_generation` and `claim_owner` still match.
+ * Prevents stale dispatchers from completing rows that were reclaimed by another worker.
+ */
+export async function completePayoutClaim(
+  client: PoolClient,
+  id: string,
+  expectedGeneration: number,
+  owner: string,
+  providerUtr?: string
+): Promise<boolean> {
+  const payoutId = assertUuid(id, 'PAYOUT_ID').toLowerCase();
+  if (!Number.isInteger(expectedGeneration) || expectedGeneration < 1) {
+    throw new Error('INVALID_CLAIM_GENERATION');
+  }
+  const claimOwner = sanitizeClaimOwner(owner);
+  const safeUtr =
+    providerUtr !== undefined ? assertBoundedText(providerUtr, 'PROVIDER_UTR', 128).trim() : null;
+
+  const res = await client.query<{ id: string }>(
+    `UPDATE atithi_v14.payout_outbox
+     SET status = 'SUCCEEDED',
+         settled_at = GREATEST(now(), COALESCE(last_dispatched_at, created_at), created_at),
+         lease_expires_at = NULL,
+         provider_utr = COALESCE($4, provider_utr, 'UTR' || upper(replace($1::text, '-', '')))
+     WHERE id = $1::uuid
+       AND status = 'DISPATCHING'
+       AND claim_generation = $2
+       AND claim_owner = $3
+     RETURNING id`,
+    [payoutId, expectedGeneration, claimOwner, safeUtr]
+  );
+
+  return (res.rowCount ?? 0) > 0;
 }
 
 export type ResourceAuthResult =
@@ -427,8 +509,8 @@ export async function verifyShiftAccess(
 }
 
 /**
- * P1-03: Verifies that `walletId` exists in the caller's tenant and (for non-ADMIN BUYER callers)
- * requires an explicit `[owner:<auth.sub>]` ownership binding on the wallet label.
+ * P1-01: Authorizes non-ADMIN BUYER callers strictly against `sponsor_budget_wallets.owner_user_id`.
+ * Never parses free-text wallet labels; fails closed with 403 if owner_user_id is NULL or mismatched.
  */
 export async function verifySponsorWalletAccess(
   client: PoolClient,
@@ -442,8 +524,8 @@ export async function verifySponsorWalletAccess(
   const tenantId = assertUuid(input.tenantId, 'TENANT_ID').toLowerCase();
   const walletId = assertUuid(input.walletId, 'WALLET_ID').toLowerCase();
 
-  const res = await client.query<{ id: string; label: string }>(
-    `SELECT id, label
+  const res = await client.query<{ id: string; owner_user_id: string | null }>(
+    `SELECT id, owner_user_id
      FROM atithi_v14.sponsor_budget_wallets
      WHERE tenant_id = $1 AND id = $2::uuid`,
     [tenantId, walletId]
@@ -460,10 +542,9 @@ export async function verifySponsorWalletAccess(
     return { ok: false, status: 403, error: 'WALLET_FORBIDDEN' };
   }
 
-  const label = res.rows[0].label ?? '';
-  const ownerMatch = /(?:^|[\s|;\[])owner:([^\s|;\]]+)/i.exec(label);
-  const authorizedOwner = ownerMatch?.[1]?.trim().toLowerCase() ?? '';
-  if (!authorizedOwner || authorizedOwner !== input.actorSub.trim().toLowerCase()) {
+  const ownerUserId = typeof res.rows[0].owner_user_id === 'string' ? res.rows[0].owner_user_id.trim() : '';
+  const actorSub = typeof input.actorSub === 'string' ? input.actorSub.trim() : '';
+  if (!ownerUserId || !actorSub || ownerUserId !== actorSub) {
     return { ok: false, status: 403, error: 'WALLET_FORBIDDEN' };
   }
   return { ok: true };
@@ -478,13 +559,14 @@ export async function appendShiftMessage(
   input: AppendShiftMessageInput
 ): Promise<ShiftMessageRecord> {
   const id = input.id !== undefined ? assertUuid(input.id, 'MESSAGE_ID') : crypto.randomUUID();
-  const tenantId = assertUuid(input.tenantId, 'TENANT_ID');
-  const shiftId = assertBoundedText(input.shiftId, 'SHIFT_ID', 128);
-  const baseRole = assertBoundedText(input.senderRole, 'SENDER_ROLE', 64);
-  const senderLabel =
-    input.senderId !== undefined
-      ? assertBoundedText(`${baseRole}:${input.senderId.trim()}`, 'SENDER_ROLE', 64)
-      : baseRole;
+  const tenantId = assertUuid(input.tenantId, 'TENANT_ID').toLowerCase();
+  const shiftId = assertBoundedText(input.shiftId, 'SHIFT_ID', 128).trim().toLowerCase();
+  const senderRole = assertBoundedText(input.senderRole, 'SENDER_ROLE', 64).trim();
+  if (senderRole.includes(':')) {
+    throw new Error('INVALID_SENDER_ROLE');
+  }
+  const senderId =
+    input.senderId !== undefined ? assertBoundedText(input.senderId.trim(), 'SENDER_ID', 128) : null;
 
   if (typeof input.rawBody !== 'string') {
     throw new ShiftMessageValidationError('EMPTY_MESSAGE');
@@ -499,21 +581,23 @@ export async function appendShiftMessage(
     tenant_id: string;
     shift_id: string;
     sender_role: string;
+    sender_id: string | null;
     body_sanitized: string;
     leak_blocked: boolean;
     leak_codes: LeakCode[];
     created_at: Date;
   }>(
     `INSERT INTO atithi_v14.shift_messages (
-       id, tenant_id, shift_id, sender_role, body_sanitized, leak_blocked, leak_codes
+       id, tenant_id, shift_id, sender_role, sender_id, body_sanitized, leak_blocked, leak_codes
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7::text[])
-     RETURNING id, tenant_id, shift_id, sender_role, body_sanitized, leak_blocked, leak_codes, created_at`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text[])
+     RETURNING id, tenant_id, shift_id, sender_role, sender_id, body_sanitized, leak_blocked, leak_codes, created_at`,
     [
       id,
       tenantId,
       shiftId,
-      senderLabel,
+      senderRole,
+      senderId,
       scan.sanitizedText,
       scan.leakBlocked,
       scan.leakCodes,
@@ -526,6 +610,7 @@ export async function appendShiftMessage(
     tenantId: row.tenant_id,
     shiftId: row.shift_id,
     senderRole: row.sender_role,
+    senderId: row.sender_id,
     bodySanitized: row.body_sanitized,
     leakBlocked: row.leak_blocked,
     leakCodes: row.leak_codes,
@@ -547,12 +632,11 @@ export async function reserveSponsorBudget(
   const tenantId = assertUuid(input.tenantId, 'TENANT_ID').toLowerCase();
   const walletId = assertUuid(input.walletId, 'WALLET_ID').toLowerCase();
   const idempotencyKey = assertBoundedText(input.idempotencyKey, 'IDEMPOTENCY_KEY', 128);
-  const trialHotelRef = assertBoundedText(input.trialHotelRef, 'TRIAL_HOTEL_REF', 128);
+  const trialHotelRef = assertBoundedText(input.trialHotelRef, 'TRIAL_HOTEL_REF', 128).trim();
 
   if (
     !Number.isSafeInteger(input.amountPaise) ||
-    input.amountPaise < MIN_SPONSOR_RESERVATION_PAISE ||
-    input.amountPaise > ALLOWED_SPONSOR_MAX_PAISE
+    !APPROVED_SPONSOR_AMOUNTS_PAISE.has(input.amountPaise)
   ) {
     throw new Error('INVALID_RESERVATION_AMOUNT');
   }

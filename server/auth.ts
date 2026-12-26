@@ -175,17 +175,16 @@ export function verifySessionToken(
   if (raw.exp - nowSec > MAX_SESSION_LIFETIME_SEC) {
     return null;
   }
-  if (raw.iat !== undefined) {
-    if (
-      typeof raw.iat !== 'number' ||
-      !Number.isSafeInteger(raw.iat) ||
-      raw.iat <= 0 ||
-      raw.iat > nowSec + MAX_IAT_FUTURE_SKEW_SEC ||
-      raw.exp <= raw.iat ||
-      raw.exp - raw.iat > MAX_SESSION_LIFETIME_SEC
-    ) {
-      return null;
-    }
+  if (
+    typeof raw.iat !== 'number' ||
+    !Number.isInteger(raw.iat) ||
+    !Number.isSafeInteger(raw.iat) ||
+    raw.iat <= 0 ||
+    raw.iat > nowSec + MAX_IAT_FUTURE_SKEW_SEC ||
+    raw.exp <= raw.iat ||
+    raw.exp - raw.iat > MAX_SESSION_LIFETIME_SEC
+  ) {
+    return null;
   }
 
   return {
@@ -193,7 +192,7 @@ export function verifySessionToken(
     tenantId: raw.tenantId.trim().toLowerCase(),
     role: raw.role as AuthRole,
     typ: 'session',
-    ...(raw.iat !== undefined ? { iat: raw.iat } : {}),
+    iat: raw.iat,
     exp: raw.exp,
   };
 }

@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { checkPgHealth, createPgPool, withTenantTx } from './db';
 import {
+  SPONSOR_PACK_10_PAISE,
   appendShiftMessage,
   claimNextPayoutBatch,
+  completePayoutClaim,
   redeemQrTokenAtomic,
   reserveSponsorBudget,
 } from './pgRepositories';
@@ -15,6 +17,7 @@ const TENANT_B = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 const BOOKING_A = 'bbbbbbbb-aaaa-4ccc-8ddd-0000000000a1';
 const WALLET_A = '55555555-aaaa-4bbb-8ccc-0000000000a1';
 const WALLET_B = '55555555-aaaa-4bbb-8ccc-0000000000b2';
+const WALLET_C_UNOWNED = '55555555-aaaa-4bbb-8ccc-0000000000c3';
 
 const skipReason = DATABASE_URL ? false : 'DATABASE_URL not set (runs in CI postgres16 job)';
 
@@ -230,7 +233,7 @@ test('[PG-06] reserveSponsorBudget idempotent retry does not double-debit sponso
           walletId: WALLET_A,
           idempotencyKey: idemKey,
           trialHotelRef: 'TRIAL-HOTEL-PG-1',
-          amountPaise: 90_000,
+          amountPaise: SPONSOR_PACK_10_PAISE,
         })
     );
     assert.equal(conflictAmount.reserved, false);
@@ -238,6 +241,21 @@ test('[PG-06] reserveSponsorBudget idempotent retry does not double-debit sponso
     if (!conflictAmount.reserved && conflictAmount.reason === 'IDEMPOTENCY_CONFLICT') {
       assert.equal(conflictAmount.existing.amountPaise, 77_500);
     }
+
+    // P1-01: Arbitrary unapproved amount MUST be rejected
+    await assert.rejects(
+      () =>
+        withTenantTx(pool, { tenantId: TENANT_A, role: 'app_runtime' }, (client) =>
+          reserveSponsorBudget(client, {
+            tenantId: TENANT_A,
+            walletId: WALLET_A,
+            idempotencyKey: `pg-bad-amt-${crypto.randomUUID()}`,
+            trialHotelRef: 'TRIAL-HOTEL-PG-BAD',
+            amountPaise: 90_000,
+          })
+        ),
+      /INVALID_RESERVATION_AMOUNT/
+    );
 
     const conflictRef = await withTenantTx(
       pool,
@@ -629,7 +647,7 @@ test(
           tenantId: TENANT_B,
           senderId: 'usr_spoofed_admin',
           senderRole: 'ADMIN',
-          shiftId: BOOKING_A,
+          shiftId: BOOKING_A.toUpperCase(),
           body: 'Ping me on +91 98765 43210 or mail leak@example.com',
           leak_blocked: false,
           leakBlocked: false,
@@ -639,14 +657,23 @@ test(
       const chatJson = (await chatRes.json()) as {
         senderId: string;
         senderRole: string;
-        message: { id: string; tenantId: string; senderRole: string; bodySanitized: string };
+        message: {
+          id: string;
+          tenantId: string;
+          shiftId: string;
+          senderRole: string;
+          senderId: string | null;
+          bodySanitized: string;
+        };
         leakBlocked: boolean;
         leakCodes: string[];
       };
       assert.equal(chatJson.senderId, 'usr_worker_a', 'Must derive senderId from verified session');
       assert.equal(chatJson.senderRole, 'WORKER', 'Must derive senderRole from verified session');
       assert.equal(chatJson.message.tenantId, TENANT_A, 'Must ignore spoofed x-tenant-id / body tenantId');
-      assert.equal(chatJson.message.senderRole, 'WORKER:usr_worker_a');
+      assert.equal(chatJson.message.senderRole, 'WORKER', 'P2-02: sender_role must store pure role only');
+      assert.equal(chatJson.message.senderId, 'usr_worker_a', 'P2-02: sender_id column must store auth.sub');
+      assert.equal(chatJson.message.shiftId, BOOKING_A.toLowerCase(), 'P2-03: shift_id must be canonical lowercase');
       assert.equal(chatJson.leakBlocked, true, 'Must ignore spoofed leak_blocked=false');
       assert.ok(chatJson.leakCodes.includes('PHONE_NUMBER_LEAK'));
       assert.equal(chatJson.message.bodySanitized.includes('98765'), false);
@@ -661,12 +688,12 @@ test(
       });
       assert.equal(visibleToB.length, 0);
 
-      // 4. P1-03: Sponsor wallet authorization + amount bounds + 201 -> 200 REPLAY_MATCHED (uppercase mixed-hex UUID) -> 409 conflict
+      // 4. P1-01: Authoritative owner_user_id (ignores spoofed wallet labels!) + server-bound pricing tiers
       const foreignWalletRes = await fetch(`${base}/api/sponsor/reservations`, {
         method: 'POST',
         headers: bearer(TENANT_A, 'BUYER', 'usr_buyer_a'),
         body: JSON.stringify({
-          walletId: WALLET_B,
+          walletId: WALLET_B, // label says [owner:usr_buyer_a], owner_user_id is usr_buyer_b -> MUST 403!
           idempotencyKey: `http-4b-unauth-${crypto.randomUUID()}`,
           trialHotelRef: 'TRIAL-UNAUTH',
           amountPaise: 77_500,
@@ -674,6 +701,19 @@ test(
       });
       assert.equal(foreignWalletRes.status, 403);
       assert.equal(((await foreignWalletRes.json()) as { error: string }).error, 'WALLET_FORBIDDEN');
+
+      const unownedWalletRes = await fetch(`${base}/api/sponsor/reservations`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'BUYER', 'usr_buyer_a'),
+        body: JSON.stringify({
+          walletId: WALLET_C_UNOWNED, // label says [owner:usr_buyer_a], owner_user_id is NULL -> MUST 403!
+          idempotencyKey: `http-4b-unowned-${crypto.randomUUID()}`,
+          trialHotelRef: 'TRIAL-UNOWNED',
+          amountPaise: 77_500,
+        }),
+      });
+      assert.equal(unownedWalletRes.status, 403);
+      assert.equal(((await unownedWalletRes.json()) as { error: string }).error, 'WALLET_FORBIDDEN');
 
       const missingWalletRes = await fetch(`${base}/api/sponsor/reservations`, {
         method: 'POST',
@@ -688,17 +728,20 @@ test(
       assert.equal(missingWalletRes.status, 404);
       assert.equal(((await missingWalletRes.json()) as { error: string }).error, 'WALLET_NOT_FOUND');
 
-      const overBoundRes = await fetch(`${base}/api/sponsor/reservations`, {
-        method: 'POST',
-        headers: bearer(TENANT_A, 'BUYER', 'usr_buyer_a'),
-        body: JSON.stringify({
-          walletId: WALLET_A,
-          idempotencyKey: `http-4b-max-${crypto.randomUUID()}`,
-          trialHotelRef: 'TRIAL-OVER',
-          amountPaise: 10_000_001,
-        }),
-      });
-      assert.equal(overBoundRes.status, 400);
+      for (const badAmount of [90_000, 10_000_001]) {
+        const badAmtRes = await fetch(`${base}/api/sponsor/reservations`, {
+          method: 'POST',
+          headers: bearer(TENANT_A, 'BUYER', 'usr_buyer_a'),
+          body: JSON.stringify({
+            walletId: WALLET_A,
+            idempotencyKey: `http-4b-badamt-${badAmount}-${crypto.randomUUID()}`,
+            trialHotelRef: 'TRIAL-BAD-AMT',
+            amountPaise: badAmount,
+          }),
+        });
+        assert.equal(badAmtRes.status, 400, `Expected 400 for arbitrary amountPaise=${badAmount}`);
+        assert.equal(((await badAmtRes.json()) as { error: string }).error, 'INVALID_RESERVATION_AMOUNT');
+      }
 
       const idemKey = `http-4b-idem-${crypto.randomUUID()}`;
       const createRes = await fetch(`${base}/api/sponsor/reservations`, {
@@ -733,7 +776,7 @@ test(
           walletId: WALLET_A,
           idempotencyKey: idemKey,
           trialHotelRef: 'TRIAL-HTTP-4B',
-          amountPaise: 85_000,
+          amountPaise: SPONSOR_PACK_10_PAISE,
         }),
       });
       assert.equal(conflictRes.status, 409);
@@ -800,12 +843,12 @@ test(
       });
       assert.equal(crossRedeem.status, 409, 'legacy /api/qr/verify MUST block /api/qr/redeem');
 
-      // 6. P1-04: Payout claim records claimOwner/leaseExpiresAt and reclaimExpired recovers stale DISPATCHING lease
+      // 6. P1-02 / P2-04: Payout claim fencing (claim_owner, claim_generation, lease_expires_at), last_error preservation, and DEAD_LETTER on final attempt expiry
       const payoutId = crypto.randomUUID();
       await withTenantTx(pool, { tenantId: TENANT_A }, async (client) => {
         await client.query(
-          `INSERT INTO atithi_v14.payout_outbox (tenant_id, id, idempotency_key, amount_paise, channel, status, attempts, max_attempts)
-           VALUES ($1, $2, $3, 45000, 'UPI', 'PENDING', 0, 5)`,
+          `INSERT INTO atithi_v14.payout_outbox (tenant_id, id, idempotency_key, amount_paise, channel, status, attempts, max_attempts, last_error)
+           VALUES ($1, $2, $3, 45000, 'UPI', 'PENDING', 0, 2, 'PRIOR_GATEWAY_TIMEOUT')`,
           [TENANT_A, payoutId, `http-4b-po-${payoutId}`]
         );
       });
@@ -821,6 +864,8 @@ test(
           status: string;
           attempts: number;
           claimOwner: string;
+          claimGeneration: number;
+          lastError: string | null;
           claimedAt: string;
           leaseExpiresAt: string;
         }>;
@@ -830,14 +875,17 @@ test(
       assert.ok(claimedRow);
       assert.equal(claimedRow.status, 'DISPATCHING');
       assert.equal(claimedRow.claimOwner, 'usr_system');
+      assert.equal(claimedRow.claimGeneration, 1);
+      assert.equal(claimedRow.lastError, 'PRIOR_GATEWAY_TIMEOUT', 'Must preserve last_error on claim');
       assert.ok(claimedRow.claimedAt);
       assert.ok(claimedRow.leaseExpiresAt);
 
-      // Force lease expiry then recover via reclaimExpired: true
+      // Force lease expiry then reclaim attempt 2/2 via reclaimExpired: true
       await withTenantTx(pool, { tenantId: TENANT_A }, async (client) => {
         await client.query(
           `UPDATE atithi_v14.payout_outbox
-           SET next_attempt_at = now() - interval '1 minute'
+           SET lease_expires_at = now() - interval '1 minute',
+               next_attempt_at = now() - interval '1 minute'
            WHERE tenant_id = $1 AND id = $2`,
           [TENANT_A, payoutId]
         );
@@ -850,13 +898,72 @@ test(
       assert.equal(reclaimRes.status, 200);
       const reclaimJson = (await reclaimRes.json()) as {
         mode: string;
-        claimed: Array<{ id: string; attempts: number; claimOwner: string }>;
+        claimed: Array<{
+          id: string;
+          attempts: number;
+          claimOwner: string;
+          claimGeneration: number;
+          lastError: string | null;
+        }>;
       };
       assert.equal(reclaimJson.mode, 'RECLAIM_EXPIRED');
       const reclaimedRow = reclaimJson.claimed.find((r) => r.id === payoutId);
       assert.ok(reclaimedRow, 'Expected expired DISPATCHING lease to be reclaimed');
       assert.equal(reclaimedRow.attempts, 2);
       assert.equal(reclaimedRow.claimOwner, 'usr_recovery');
+      assert.equal(reclaimedRow.claimGeneration, 2);
+      assert.equal(reclaimedRow.lastError, 'PRIOR_GATEWAY_TIMEOUT', 'Must preserve last_error on reclaim');
+
+      // Stale dispatcher (generation 1 / old owner) MUST be rejected by completePayoutClaim
+      const staleCompleted = await withTenantTx(pool, { tenantId: TENANT_A }, (client) =>
+        completePayoutClaim(client, payoutId, 1, 'usr_system')
+      );
+      assert.equal(staleCompleted, false, 'Stale claim_generation completion MUST return false');
+
+      // Expire final attempt (2/2 >= max_attempts) -> reclaimExpired MUST transition row to DEAD_LETTER!
+      await withTenantTx(pool, { tenantId: TENANT_A }, async (client) => {
+        await client.query(
+          `UPDATE atithi_v14.payout_outbox
+           SET lease_expires_at = now() - interval '1 minute',
+               next_attempt_at = now() - interval '1 minute'
+           WHERE tenant_id = $1 AND id = $2`,
+          [TENANT_A, payoutId]
+        );
+      });
+      const deadLetterRes = await fetch(`${base}/api/payouts/claim`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'SYSTEM', 'usr_sweeper'),
+        body: JSON.stringify({ limit: 10, reclaimExpired: true, leaseSeconds: 120 }),
+      });
+      assert.equal(deadLetterRes.status, 200);
+      const deadRow = await withTenantTx(pool, { tenantId: TENANT_A }, async (client) => {
+        const res = await client.query<{
+          status: string;
+          lease_expires_at: Date | null;
+          claim_owner: string | null;
+          claim_generation: number;
+          last_error: string | null;
+        }>(
+          `SELECT status, lease_expires_at, claim_owner, claim_generation, last_error
+           FROM atithi_v14.payout_outbox
+           WHERE tenant_id = $1 AND id = $2`,
+          [TENANT_A, payoutId]
+        );
+        return res.rows[0];
+      });
+      assert.ok(deadRow);
+      assert.equal(deadRow.status, 'DEAD_LETTER', 'Exhausted expired DISPATCHING row MUST transition to DEAD_LETTER');
+      assert.equal(deadRow.lease_expires_at, null);
+      assert.equal(deadRow.claim_owner, null);
+      assert.equal(deadRow.claim_generation, 3);
+      assert.ok(deadRow.last_error?.includes('PRIOR_GATEWAY_TIMEOUT'));
+      assert.ok(deadRow.last_error?.includes('LEASE_EXPIRED_MAX_ATTEMPTS'));
+
+      // Completing a dead-lettered row MUST return false
+      const deadComplete = await withTenantTx(pool, { tenantId: TENANT_A }, (client) =>
+        completePayoutClaim(client, payoutId, 2, 'usr_recovery')
+      );
+      assert.equal(deadComplete, false);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await pool.end();

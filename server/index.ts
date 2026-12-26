@@ -28,6 +28,7 @@ import {
   resolveSessionSecret,
 } from './auth';
 import {
+  APPROVED_SPONSOR_AMOUNTS_PAISE,
   ShiftMessageValidationError,
   appendShiftMessage,
   claimNextPayoutBatch,
@@ -1108,6 +1109,13 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 400, { error: 'INVALID_RESERVATION_ID' });
           return;
         }
+        if (!APPROVED_SPONSOR_AMOUNTS_PAISE.has(amountPaise)) {
+          sendJson(res, 400, {
+            error: 'INVALID_RESERVATION_AMOUNT',
+            reason: 'amountPaise must match an approved trial or credit pack tier.',
+          });
+          return;
+        }
         try {
           const outcome = await withTenantTx(activePgPool, { tenantId: auth.ctx.tenantId }, async (client) => {
             const access = await verifySponsorWalletAccess(client, {
@@ -1124,7 +1132,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
               tenantId: auth.ctx.tenantId,
               walletId,
               idempotencyKey,
-              trialHotelRef,
+              trialHotelRef: trialHotelRef.trim(),
               amountPaise,
             });
             return { ok: true as const, result };

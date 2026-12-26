@@ -636,6 +636,9 @@ CREATE TABLE IF NOT EXISTS atithi_v14.payout_outbox (
   next_attempt_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
   last_dispatched_at  TIMESTAMPTZ,
   settled_at          TIMESTAMPTZ,
+  claim_owner         TEXT,
+  claim_generation    INTEGER NOT NULL DEFAULT 0 CHECK (claim_generation >= 0),
+  lease_expires_at    TIMESTAMPTZ,
   created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, id),
   UNIQUE (tenant_id, idempotency_key),
@@ -701,6 +704,9 @@ BEGIN
       OR NEW.next_attempt_at <> OLD.next_attempt_at
       OR NEW.last_dispatched_at IS DISTINCT FROM OLD.last_dispatched_at
       OR NEW.settled_at IS DISTINCT FROM OLD.settled_at
+      OR NEW.claim_owner IS DISTINCT FROM OLD.claim_owner
+      OR NEW.claim_generation <> OLD.claim_generation
+      OR NEW.lease_expires_at IS DISTINCT FROM OLD.lease_expires_at
     THEN
       RAISE EXCEPTION 'Terminal payout_outbox rows (SUCCEEDED / DEAD_LETTER) are immutable except audit notes (last_error)';
     END IF;
@@ -779,6 +785,7 @@ CREATE TABLE IF NOT EXISTS atithi_v14.shift_messages (
   tenant_id       UUID NOT NULL,
   shift_id        TEXT NOT NULL CHECK (length(shift_id) BETWEEN 1 AND 128 AND length(regexp_replace(shift_id, E'[\\\\s\\\\u000B\\\\u00A0\\\\u00AD\\\\u034F\\\\u061C\\\\u115F\\\\u1160\\\\u180E\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u2061-\\\\u2069\\\\u3000\\\\u3164\\\\uFE0F\\\\uFEFF]+', '', 'g')) > 0),
   sender_role     TEXT NOT NULL CHECK (length(sender_role) BETWEEN 1 AND 64),
+  sender_id       TEXT,
   body_sanitized  TEXT NOT NULL CHECK (length(body_sanitized) BETWEEN 1 AND 2000 AND length(regexp_replace(body_sanitized, E'[\\\\s\\\\u000B\\\\u00A0\\\\u00AD\\\\u034F\\\\u061C\\\\u115F\\\\u1160\\\\u180E\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u2061-\\\\u2069\\\\u3000\\\\u3164\\\\uFE0F\\\\uFEFF]+', '', 'g')) > 0),
   leak_blocked    BOOLEAN NOT NULL DEFAULT false,
   leak_codes      TEXT[] NOT NULL DEFAULT '{}',
@@ -811,6 +818,7 @@ CREATE TABLE IF NOT EXISTS atithi_v14.sponsor_budget_wallets (
   tenant_id           UUID NOT NULL,
   id                  UUID NOT NULL,
   label               TEXT NOT NULL CHECK (length(label) BETWEEN 1 AND 128 AND btrim(label) <> ''),
+  owner_user_id       TEXT,
   total_funded_paise  BIGINT NOT NULL DEFAULT 0 CHECK (total_funded_paise >= 0 AND total_funded_paise <= 9007199254740991),
   reserved_paise      BIGINT NOT NULL DEFAULT 0 CHECK (reserved_paise >= 0 AND reserved_paise <= total_funded_paise),
   created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),

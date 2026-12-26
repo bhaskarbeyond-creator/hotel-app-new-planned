@@ -137,12 +137,12 @@ export function ExecutiveView({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-8">
               <div className="inline-flex flex-wrap items-center gap-2 text-xs font-mono font-semibold text-[#B45309] uppercase tracking-wider mb-2">
-                <span>V14.25.1 Pre-Production Engineering Baseline</span>
+                <span>V14.25.2 Pre-Production Engineering Baseline</span>
                 <span>·</span>
                 <span>External Production Gates: PENDING / NO-GO for live launch</span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-[#0F172A] text-balance leading-tight">
-                V14.25 (9e300fe): ChatGPT 8.10 / 10 — Stage 4B: HOLD (122/122 CI, 0 P0 / 4 P1).
+                V14.25.1 (7dc5848): ChatGPT 8.75 / 10 (Systems 8.95 · 123/123 CI · 0 P0 / 2 P1).
               </h1>
               <p className="mt-3 text-base text-[#475569] leading-relaxed max-w-2xl">
                 Independent audit progression: V14.0 <strong>2.67</strong> → V14.1.1 <strong>6.2</strong> → V14.12{' '}
@@ -155,11 +155,13 @@ export function ExecutiveView({
                 <strong>8.67 / 10</strong> (CI <span className="font-mono text-xs">51974765741</span>) → V14.23.2 (
                 <span className="font-mono text-xs">3a708eb</span>) ChatGPT <strong>8.83 / 10</strong> → V14.24.1 (
                 <span className="font-mono text-xs">0b65747</span>) ChatGPT <strong>8.70 / 10</strong> → V14.24.2 (
-                <span className="font-mono text-xs">1fcde08</span>): <strong>9.10 / 10</strong> (119/119 CI, 0 P0 / 0 P1)
-                → <strong>V14.25 (9e300fe): ChatGPT 8.10 / 10 — Stage 4B: HOLD (122/122 CI, 0 P0 / 4 P1)</strong>.{' '}
-                <strong>V14.25.1</strong> (closing P1-01..P1-04 &amp; P2-01..P2-04: unified PG16 QR replay, shift/wallet
-                access checks &amp; auth.sub sender, payout leases/reclaim, strict session tokens, mixed-hex UUID tests,
-                safe PG error mapping) is <strong>pending independent audit</strong>. External cash remains separated from{' '}
+                <span className="font-mono text-xs">1fcde08</span>): <strong>9.10 / 10</strong> → V14.25 (
+                <span className="font-mono text-xs">9e300fe</span>): <strong>8.10 / 10</strong> (Stage 4B HOLD) →{' '}
+                <strong>V14.25.1 (7dc5848): ChatGPT 8.75 / 10 (Systems 8.95 · 123/123 CI · 0 P0 / 2 P1)</strong>.{' '}
+                <strong>V14.25.2</strong> (closing P1-01/P1-02 &amp; P2-01..P2-04: payout claim fencing &amp; DEAD_LETTER
+                on expiry, last_error preservation, wallet owner_user_id &amp; approved pack pricing, mandatory iat,
+                dedicated shift sender_id &amp; lowercase shift_id) is <strong>pending independent audit</strong>.
+                External cash remains separated from{' '}
                 <strong>{formatINR(cf.closingDeferredRevenuePaise)} deferred revenue</strong>.
               </p>
               <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -204,8 +206,8 @@ export function ExecutiveView({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricCell
               label="Latest Audited Baseline"
-              value="8.10 / 10 · 9.5 / 10"
-              subtext="V14.25 (9e300fe) HOLD (0 P0/4 P1) · V14.24.2: 9.10/10 · V14.22.3 (c5fa19f) arena.ai PG16.16 · V14.25.1 pending"
+              value="8.75 / 10 · 9.5 / 10"
+              subtext="V14.25.1 (7dc5848) 0 P0/2 P1 · V14.22.3 (c5fa19f) arena.ai PG16.16 · V14.25.2 pending"
               tone="warning"
             />
             <MetricCell
@@ -231,7 +233,7 @@ export function ExecutiveView({
             <div className="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-lg p-5">
               <h2 className="text-base font-semibold text-[#0F172A]">Historical Independent Audit Scores</h2>
               <p className="text-xs text-[#64748B] mt-0.5 mb-4">
-                Historical baseline chart (V14.0–V14.2). V14.25 (9e300fe): ChatGPT 8.10 / 10 — Stage 4B: HOLD (122/122 CI, 0 P0 / 4 P1). V14.24.2 (1fcde08): 9.10 / 10. V14.22.3 (c5fa19f): arena.ai 9.5 / 10 (PG16.16). V14.25.1 pending independent audit.
+                Historical baseline chart (V14.0–V14.2). V14.25.1 (7dc5848): ChatGPT 8.75 / 10 (Systems 8.95 · 123/123 CI · 0 P0 / 2 P1). V14.22.3 (c5fa19f): arena.ai 9.5 / 10 (PG16.16). V14.25.2 pending independent audit.
               </p>
               <div className="h-[260px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -660,7 +662,7 @@ export function ExecutiveView({
         <div className="space-y-6">
           <SectionHeader
             title="Forensic Repository &amp; Audit Findings"
-            description="Complete historical record of upstream defects, V14.0 (2.67), V14.1.1 (6.2), V14.20 (8.30), V14.22.2 (8.40), V14.22.3 (c5fa19f): arena.ai 9.5 / 10 (PG16.16), V14.23.2 (3a708eb): 8.83 / 10, V14.24.2 (1fcde08): 9.10 / 10, and V14.25 (9e300fe): ChatGPT 8.10 / 10 — Stage 4B: HOLD (122/122 CI, 0 P0 / 4 P1). V14.25.1 pending independent audit."
+            description="Complete historical record of upstream defects, V14.0 (2.67), V14.1.1 (6.2), V14.20 (8.30), V14.22.2 (8.40), V14.22.3 (c5fa19f): arena.ai 9.5 / 10 (PG16.16), V14.23.2 (3a708eb): 8.83 / 10, V14.24.2 (1fcde08): 9.10 / 10, V14.25 (9e300fe): 8.10 / 10, and V14.25.1 (7dc5848): ChatGPT 8.75 / 10 (Systems 8.95 · 123/123 CI · 0 P0 / 2 P1). V14.25.2 pending independent audit."
           />
           <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
             <table className="w-full text-sm text-left border-collapse">
