@@ -24,8 +24,15 @@ export type PayoutLookupOutcome =
 
 export interface PayoutProviderAdapter {
   readonly name: string;
+  /**
+   * V14.26.3 P0-01: Must be explicitly set to `true` only when the provider guarantees
+   * strict idempotency on `job.idempotencyKey`. Defaults to `false` (fail closed:
+   * ambiguous/reclaimed `NOT_FOUND` lookups quarantine instead of redispatching).
+   */
+  readonly supportsProviderIdempotency?: boolean;
   isConfigured(): boolean;
-  isDispatchEnabled?(): boolean;
+  /** V14.26.3 P2-06: Mandatory explicit gate (no fallback to `isConfigured()`). */
+  isDispatchEnabled(): boolean;
   dispatchPayout(job: PayoutJob, signal?: AbortSignal): Promise<PayoutDispatchOutcome>;
   lookupPayoutStatus?(providerIdempotencyKey: string, signal?: AbortSignal): Promise<PayoutLookupOutcome>;
 }
@@ -43,6 +50,7 @@ export interface RazorpayXAdapterConfig {
  */
 export class RazorpayXSandboxAdapter implements PayoutProviderAdapter {
   readonly name = 'RAZORPAYX_SANDBOX';
+  readonly supportsProviderIdempotency = false;
   private readonly keyId: string;
   private readonly keySecret: string;
   private readonly accountNumber: string;
@@ -58,7 +66,7 @@ export class RazorpayXSandboxAdapter implements PayoutProviderAdapter {
   }
 
   isDispatchEnabled(): boolean {
-    // P2-05: Sandbox adapter never enables live external dispatch.
+    // P2-05 / P2-06: Sandbox adapter never enables live external dispatch.
     return false;
   }
 
@@ -78,6 +86,7 @@ export interface PayoutDispatchCycleOptions {
   baseBackoffSeconds?: number;
   maxBackoffSeconds?: number;
   dispatchTimeoutMs?: number;
+  lookupTimeoutMs?: number;
 }
 
 export interface PayoutDispatchCycleSummary {
@@ -94,8 +103,9 @@ export interface PayoutDispatchCycleSummary {
 }
 
 export const SUBMISSION_UNKNOWN_MARKER = '[SUBMISSION_UNKNOWN_QUARANTINED]';
-const LEASE_SAFETY_BUFFER_MS = 2_000;
+const LEASE_SAFETY_BUFFER_MS = 5_000;
 const DEFAULT_DISPATCH_TIMEOUT_MS = 5_000;
+const DEFAULT_LOOKUP_TIMEOUT_MS = 5_000;
 
 export function sanitizeDiagnosticError(raw: unknown, maxLen = 500): string {
   if (typeof raw !== 'string') return 'DISPATCH_FAILURE';
@@ -169,6 +179,46 @@ async function lookupWithTimeout(
   }
 }
 
+/**
+ * V14.26.3 P1-06: Re-reads live `(claim_owner, claim_generation, lease_expires_at)` from DB
+ * immediately before external dispatch, ensuring ownership & generation still match and
+ * remaining lease covers `dispatchTimeoutMs + lookupTimeoutMs + 5_000`.
+ */
+async function verifyClaimOwnershipAndHeadroom(
+  pool: QueryablePool,
+  tenantId: string,
+  job: PayoutJob,
+  workerId: string,
+  requiredRemainingMs: number
+): Promise<boolean> {
+  return withTenantTx(pool, { tenantId }, async (client) => {
+    const res = await client.query<{
+      claim_owner: string | null;
+      claim_generation: number | string;
+      lease_expires_at: Date | string | null;
+      remaining_ms: string | null;
+    }>(
+      `SELECT claim_owner,
+              claim_generation,
+              lease_expires_at,
+              (EXTRACT(EPOCH FROM (lease_expires_at - NOW())) * 1000)::bigint::text AS remaining_ms
+       FROM atithi_v14.payout_outbox
+       WHERE tenant_id = $1
+         AND id = $2::uuid
+         AND status = 'DISPATCHING'`,
+      [tenantId, job.id]
+    );
+    const row = res.rows[0];
+    if (!row) return false;
+    if (row.claim_owner !== workerId) return false;
+    if (Number(row.claim_generation) !== job.claimGeneration) return false;
+    if (!row.lease_expires_at || row.remaining_ms === null) return false;
+    const remainingMs = Number(row.remaining_ms);
+    if (!Number.isFinite(remainingMs) || remainingMs < requiredRemainingMs) return false;
+    return true;
+  });
+}
+
 async function transitionToRetryWait(
   pool: QueryablePool,
   tenantId: string,
@@ -234,12 +284,13 @@ async function transitionToDeadLetter(
 
 /**
  * Runs a single durable, fenced payout dispatch cycle for `tenantId`:
- *   0. Verifies `adapter.isConfigured()` AND `adapter.isDispatchEnabled()` BEFORE claiming any rows.
+ *   0. Verifies `adapter.isConfigured()` AND mandatory `adapter.isDispatchEnabled()` BEFORE claiming rows.
  *   1. Reclaims expired `DISPATCHING` leases (moving exhausted rows to `DEAD_LETTER`).
  *   2. Claims due `PENDING` / `RETRY_WAIT` jobs with `FOR UPDATE SKIP LOCKED`.
- *   3. Checks dynamic lease deadline (`leaseRemainingMs >= dispatchTimeoutMs + 2_000`).
+ *   3. Checks full-cycle lease headroom (`dispatchTimeoutMs + lookupTimeoutMs + 5_000`) and re-reads
+ *      live `(claim_owner, claim_generation, lease_expires_at)` from DB right before external dispatch.
  *   4. For reclaimed jobs or `attempts > 1`, invokes bounded `lookupPayoutStatus(job.idempotencyKey, signal)`
- *      BEFORE calling `dispatchPayout` (only dispatches if `NOT_FOUND` is explicitly confirmed).
+ *      BEFORE calling `dispatchPayout`; on `NOT_FOUND`, quarantines unless `adapter.supportsProviderIdempotency === true`.
  *   5. Wraps `dispatchPayout` with cancelable `AbortController` timeout; invalid UTR or ambiguous
  *      unresolved outcomes quarantine immediately to `DEAD_LETTER` with `[SUBMISSION_UNKNOWN_QUARANTINED]`.
  */
@@ -265,6 +316,7 @@ export async function runPayoutDispatchCycle(
   const baseBackoffSeconds = opts?.baseBackoffSeconds ?? 30;
   const maxBackoffSeconds = opts?.maxBackoffSeconds ?? 3_600;
   const dispatchTimeoutMs = opts?.dispatchTimeoutMs ?? DEFAULT_DISPATCH_TIMEOUT_MS;
+  const lookupTimeoutMs = opts?.lookupTimeoutMs ?? DEFAULT_LOOKUP_TIMEOUT_MS;
   if (
     !Number.isInteger(baseBackoffSeconds) ||
     baseBackoffSeconds < 1 ||
@@ -276,6 +328,12 @@ export async function runPayoutDispatchCycle(
   if (!Number.isInteger(dispatchTimeoutMs) || dispatchTimeoutMs < 1) {
     throw new Error('INVALID_DISPATCH_TIMEOUT');
   }
+  if (!Number.isInteger(lookupTimeoutMs) || lookupTimeoutMs < 1) {
+    throw new Error('INVALID_LOOKUP_TIMEOUT');
+  }
+
+  const requiredLeaseHeadroomMs = dispatchTimeoutMs + lookupTimeoutMs + LEASE_SAFETY_BUFFER_MS;
+  const supportsIdempotency = adapter.supportsProviderIdempotency === true;
 
   const zeroSummary = (
     skippedReason: 'PROVIDER_NOT_CONFIGURED' | 'PROVIDER_DISPATCH_DISABLED'
@@ -292,13 +350,11 @@ export async function runPayoutDispatchCycle(
     staleRejectedIds: [],
   });
 
-  // P2-02 / P2-05: Never claim rows or burn attempts when unconfigured or live dispatch is disabled.
+  // P2-02 / P2-06: Never claim rows or burn attempts when unconfigured or dispatch is explicitly disabled.
   if (!adapter.isConfigured()) {
     return zeroSummary('PROVIDER_NOT_CONFIGURED');
   }
-  const dispatchEnabled =
-    typeof adapter.isDispatchEnabled === 'function' ? adapter.isDispatchEnabled() : adapter.isConfigured();
-  if (!dispatchEnabled) {
+  if (!adapter.isDispatchEnabled()) {
     return zeroSummary('PROVIDER_DISPATCH_DISABLED');
   }
 
@@ -364,9 +420,9 @@ export async function runPayoutDispatchCycle(
 
   // Step 3 & Step 4: Dispatch outside DB locks, then commit fenced result in fresh transaction
   for (const job of jobsToDispatch) {
-    // P1-06: Dynamic lease-relative deadline check (must hold lease through full dispatch timeout + 2s buffer)
+    // P1-06: Fast in-memory full-cycle headroom check before lookup/dispatch
     const leaseRemainingMs = job.leaseExpiresAt ? job.leaseExpiresAt.getTime() - Date.now() : -1;
-    if (leaseRemainingMs < dispatchTimeoutMs + LEASE_SAFETY_BUFFER_MS) {
+    if (leaseRemainingMs < requiredLeaseHeadroomMs) {
       staleRejectedIds.push(job.id);
       continue;
     }
@@ -378,12 +434,11 @@ export async function runPayoutDispatchCycle(
         await quarantineJob(job, 'PRE_DISPATCH_LOOKUP_UNAVAILABLE');
         continue;
       }
-      const preLookup = await lookupWithTimeout(adapter, job.idempotencyKey, dispatchTimeoutMs);
+      const preLookup = await lookupWithTimeout(adapter, job.idempotencyKey, lookupTimeoutMs);
       if (preLookup === 'NOT_FOUND') {
-        // Explicitly confirmed not found by provider -> re-verify lease headroom before dispatching
-        const postLookupRemainingMs = job.leaseExpiresAt ? job.leaseExpiresAt.getTime() - Date.now() : -1;
-        if (postLookupRemainingMs < dispatchTimeoutMs + LEASE_SAFETY_BUFFER_MS) {
-          staleRejectedIds.push(job.id);
+        // P0-01 (V14.26.3): Default-quarantine ambiguous NOT_FOUND unless adapter explicitly supports provider idempotency.
+        if (!supportsIdempotency) {
+          await quarantineJob(job, 'PRE_DISPATCH_LOOKUP_NOT_FOUND_NO_PROVIDER_IDEMPOTENCY');
           continue;
         }
       } else if (preLookup === 'LOOKUP_TIMEOUT' || preLookup === 'LOOKUP_ERROR' || preLookup.status === 'PENDING') {
@@ -412,14 +467,31 @@ export async function runPayoutDispatchCycle(
       }
     }
 
+    // P1-06 (V14.26.3): Re-read live claim ownership, generation, and full-cycle lease headroom from DB right before dispatch
+    const stillOwnedWithHeadroom = await verifyClaimOwnershipAndHeadroom(
+      pool,
+      normalizedTenantId,
+      job,
+      cleanWorkerId,
+      requiredLeaseHeadroomMs
+    );
+    if (!stillOwnedWithHeadroom) {
+      staleRejectedIds.push(job.id);
+      continue;
+    }
+
     let outcome = await dispatchWithTimeout(adapter, job, dispatchTimeoutMs);
 
     // P0-01: Resolve AMBIGUOUS_OUTCOME via bounded lookupPayoutStatus or quarantine to DEAD_LETTER (never blind retry!)
     if (outcome.status === 'AMBIGUOUS_OUTCOME') {
       const initialDiag = sanitizeDiagnosticError(outcome.error);
       if (typeof adapter.lookupPayoutStatus === 'function') {
-        const lookup = await lookupWithTimeout(adapter, job.idempotencyKey, dispatchTimeoutMs);
+        const lookup = await lookupWithTimeout(adapter, job.idempotencyKey, lookupTimeoutMs);
         if (lookup === 'NOT_FOUND') {
+          if (!supportsIdempotency) {
+            await quarantineJob(job, `${initialDiag} (lookup=NOT_FOUND_NO_PROVIDER_IDEMPOTENCY)`);
+            continue;
+          }
           outcome = { status: 'RETRYABLE_FAILURE', error: `CONFIRMED_NOT_FOUND_AFTER_${initialDiag}` };
         } else if (lookup === 'LOOKUP_TIMEOUT' || lookup === 'LOOKUP_ERROR' || lookup.status === 'PENDING') {
           const lookupLabel =

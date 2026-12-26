@@ -1551,4 +1551,262 @@ test('[S-17] V14.26.2 Stage 4C-3: fullySettled/reconciled is false when unmatche
   }
 });
 
+test('[S-18] V14.26.3: default-quarantine NOT_FOUND without supportsProviderIdempotency, omitted amountPaise on payout.failed/reversed, transactional reversal cap, and pre-dispatch DB lease check', async () => {
+  const { runPayoutDispatchCycle, SUBMISSION_UNKNOWN_MARKER } = await import('./payoutWorker');
+  const { processRazorpayWebhookEvent } = await import('./webhooks');
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+
+  const tenantId = '11111111-aaaa-4bbb-8ccc-000000000001';
+  const poId = '22222222-aaaa-4bbb-8ccc-000000000002';
+
+  // 1. P0-01: Reclaimed job returning NOT_FOUND on adapter without supportsProviderIdempotency -> quarantined (dispatchPayout called 0 times)
+  let dispatchCalls = 0;
+  let lastDeadLetterError = '';
+  const reclaimedRow = {
+    tenant_id: tenantId,
+    id: poId,
+    idempotency_key: 's18-idem-1',
+    amount_paise: '500000',
+    channel: 'UPI',
+    status: 'DISPATCHING',
+    attempts: 2,
+    max_attempts: 5,
+    provider_utr: null,
+    last_error: null,
+    next_attempt_at: new Date(),
+    last_dispatched_at: new Date(),
+    settled_at: null,
+    created_at: new Date(),
+    claim_owner: 'worker-s18',
+    claim_generation: 2,
+    lease_expires_at: new Date(Date.now() + 300_000),
+  };
+  let reclaimedReturned = false;
+  const mockWorkerPool = {
+    async connect() {
+      return {
+        async query(sql: string, params?: unknown[]) {
+          if (sql.includes('WITH exhausted_rows')) {
+            return { rows: [], rowCount: 0 };
+          }
+          if (sql.includes('UPDATE atithi_v14.payout_outbox') && sql.includes("status = 'DEAD_LETTER'") && sql.includes('RETURNING id')) {
+            if (Array.isArray(params) && typeof params[4] === 'string') {
+              lastDeadLetterError = params[4];
+            }
+            return { rows: [{ id: poId }], rowCount: 1 };
+          }
+          if (sql.includes('UPDATE atithi_v14.payout_outbox') && sql.includes("status = 'DISPATCHING'") && sql.includes('RETURNING')) {
+            if (!reclaimedReturned) {
+              reclaimedReturned = true;
+              return { rows: [reclaimedRow], rowCount: 1 };
+            }
+            return { rows: [], rowCount: 0 };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release() {},
+      };
+    },
+    async query() {
+      return { rows: [] };
+    },
+    async end() {},
+  };
+
+  const nfNoIdempAdapter = {
+    name: 'NO_IDEMP_STUB',
+    isConfigured: () => true,
+    isDispatchEnabled: () => true,
+    async dispatchPayout() {
+      dispatchCalls += 1;
+      throw new Error('MUST_NOT_DISPATCH');
+    },
+    async lookupPayoutStatus() {
+      return 'NOT_FOUND' as const;
+    },
+  };
+
+  const nfSummary = await runPayoutDispatchCycle(
+    mockWorkerPool as unknown as Parameters<typeof runPayoutDispatchCycle>[0],
+    tenantId,
+    'worker-s18',
+    nfNoIdempAdapter,
+    { reclaimExpired: true }
+  );
+  assert.equal(dispatchCalls, 0);
+  assert.deepEqual(nfSummary.ambiguousQuarantinedIds, [poId]);
+  assert.ok(lastDeadLetterError.includes(SUBMISSION_UNKNOWN_MARKER));
+
+  // 1b. P1-06: Pre-dispatch DB re-read rejects dispatch when remaining_ms < dispatchTimeoutMs + lookupTimeoutMs + 5_000
+  let headroomDispatchCalls = 0;
+  let claimedOnce = false;
+  const freshRow = { ...reclaimedRow, attempts: 1 };
+  const headroomPool = {
+    async connect() {
+      return {
+        async query(sql: string) {
+          if (sql.includes('SELECT claim_owner,') && sql.includes('remaining_ms')) {
+            return {
+              rows: [
+                {
+                  claim_owner: 'worker-s18',
+                  claim_generation: 2,
+                  lease_expires_at: new Date(Date.now() + 10_000),
+                  remaining_ms: '10000', // < 5_000 + 5_000 + 5_000 = 15_000 required
+                },
+              ],
+              rowCount: 1,
+            };
+          }
+          if (sql.includes('UPDATE atithi_v14.payout_outbox') && sql.includes("status = 'DISPATCHING'") && sql.includes('RETURNING')) {
+            if (!claimedOnce) {
+              claimedOnce = true;
+              return { rows: [freshRow], rowCount: 1 };
+            }
+            return { rows: [], rowCount: 0 };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release() {},
+      };
+    },
+    async query() {
+      return { rows: [] };
+    },
+    async end() {},
+  };
+  const headroomSummary = await runPayoutDispatchCycle(
+    headroomPool as unknown as Parameters<typeof runPayoutDispatchCycle>[0],
+    tenantId,
+    'worker-s18',
+    {
+      name: 'HEADROOM_STUB',
+      isConfigured: () => true,
+      isDispatchEnabled: () => true,
+      supportsProviderIdempotency: true,
+      async dispatchPayout() {
+        headroomDispatchCalls += 1;
+        return { status: 'SUCCEEDED' as const, providerUtr: 'HDFC261226HDR01' };
+      },
+    },
+    { reclaimExpired: false, dispatchTimeoutMs: 5_000, lookupTimeoutMs: 5_000 }
+  );
+  assert.equal(headroomDispatchCalls, 0);
+  assert.deepEqual(headroomSummary.staleRejectedIds, [poId]);
+
+  // 2. P1-04 & P1-05: Omitted amountPaise on payout.failed / payout.reversed -> IGNORED;
+  //    two distinct payout.reversed webhooks on ₹5,000 -> first succeeds, second REVERSAL_EXCEEDS_DISBURSED
+  const events = new Map<string, { fp: string; status: string }>();
+  const reversals = new Map<string, number>();
+  let usedForUpdate = false;
+  const mockWebhookPool = {
+    async connect() {
+      return {
+        async query(sql: string, params?: unknown[]) {
+          if (sql.includes('INSERT INTO atithi_v14.webhook_events')) {
+            const eventId = String(params?.[1]);
+            const fp = String(params?.[2]);
+            if (events.has(eventId)) return { rows: [], rowCount: 0 };
+            events.set(eventId, { fp, status: 'RECEIVED' });
+            return { rows: [{ provider_event_id: eventId }], rowCount: 1 };
+          }
+          if (sql.includes('UPDATE atithi_v14.webhook_events')) {
+            const eventId = String(params?.[1]);
+            const status = sql.includes("'IGNORED'") ? 'IGNORED' : 'PROCESSED';
+            const rec = events.get(eventId);
+            if (rec) rec.status = status;
+            return { rows: [], rowCount: 1 };
+          }
+          if (sql.includes('FROM atithi_v14.payout_outbox') && sql.includes('FOR UPDATE')) {
+            usedForUpdate = true;
+            return { rows: [{ status: 'SUCCEEDED', amount_paise: '500000' }], rowCount: 1 };
+          }
+          if (sql.includes('COALESCE(SUM(amount_paise), 0)') && sql.includes('FROM atithi_v14.payout_reversals')) {
+            const sum = Array.from(reversals.values()).reduce((a, b) => a + b, 0);
+            return { rows: [{ existing_sum: String(sum) }], rowCount: 1 };
+          }
+          if (sql.includes('INSERT INTO atithi_v14.payout_reversals')) {
+            const eventId = String(params?.[3]);
+            const amt = Number(params?.[4]);
+            if (reversals.has(eventId)) return { rows: [], rowCount: 0 };
+            reversals.set(eventId, amt);
+            return { rows: [{ id: String(params?.[1]) }], rowCount: 1 };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release() {},
+      };
+    },
+    async query() {
+      return { rows: [] };
+    },
+    async end() {},
+  };
+
+  const failNoAmt = await processRazorpayWebhookEvent(
+    mockWebhookPool as unknown as Parameters<typeof processRazorpayWebhookEvent>[0],
+    {
+      tenantId,
+      eventId: 'evt_fail_noamt',
+      eventType: 'payout.failed',
+      rawBody: Buffer.from('{"event":"payout.failed"}'),
+      payoutId: poId,
+    }
+  );
+  assert.equal(failNoAmt.status, 'IGNORED');
+  assert.equal(failNoAmt.reason, 'AMOUNT_MISSING_OR_MISMATCH');
+
+  const revNoAmt = await processRazorpayWebhookEvent(
+    mockWebhookPool as unknown as Parameters<typeof processRazorpayWebhookEvent>[0],
+    {
+      tenantId,
+      eventId: 'evt_rev_noamt',
+      eventType: 'payout.reversed',
+      rawBody: Buffer.from('{"event":"payout.reversed"}'),
+      payoutId: poId,
+    }
+  );
+  assert.equal(revNoAmt.status, 'IGNORED');
+  assert.equal(revNoAmt.reason, 'AMOUNT_MISSING_OR_MISMATCH');
+
+  const rev1 = await processRazorpayWebhookEvent(
+    mockWebhookPool as unknown as Parameters<typeof processRazorpayWebhookEvent>[0],
+    {
+      tenantId,
+      eventId: 'evt_rev_1',
+      eventType: 'payout.reversed',
+      rawBody: Buffer.from('{"event":"payout.reversed","id":"evt_rev_1"}'),
+      payoutId: poId,
+      amountPaise: 500_000,
+    }
+  );
+  assert.equal(usedForUpdate, true);
+  assert.equal(rev1.status, 'PROCESSED');
+  assert.equal(rev1.payoutReconciled, true);
+
+  const rev2 = await processRazorpayWebhookEvent(
+    mockWebhookPool as unknown as Parameters<typeof processRazorpayWebhookEvent>[0],
+    {
+      tenantId,
+      eventId: 'evt_rev_2',
+      eventType: 'payout.reversed',
+      rawBody: Buffer.from('{"event":"payout.reversed","id":"evt_rev_2"}'),
+      payoutId: poId,
+      amountPaise: 500_000,
+    }
+  );
+  assert.equal(rev2.status, 'IGNORED');
+  assert.equal(rev2.payoutReconciled, false);
+  assert.equal(rev2.reason, 'REVERSAL_EXCEEDS_DISBURSED');
+  assert.equal(Array.from(reversals.values()).reduce((a, b) => a + b, 0), 500_000);
+
+  // 3. P1-08: Verify migration 003 contains idempotent legacy_backfill_ query
+  const migSql = fs.readFileSync(path.join(process.cwd(), 'db/migrations/003_v14_26_reversals.sql'), 'utf8');
+  assert.ok(migSql.includes(String.raw`\[REVERSED_PAISE:[0-9]+\]`));
+  assert.ok(migSql.includes("'legacy_backfill_' || po.id::text"));
+  assert.ok(migSql.includes('ON CONFLICT (tenant_id, provider_event_id) DO NOTHING'));
+});
+
+
 

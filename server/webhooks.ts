@@ -76,6 +76,12 @@ export interface ProcessRazorpayWebhookInput {
   amountPaise?: number;
 }
 
+export type WebhookIgnoredReason =
+  | 'PAYOUT_NOT_FOUND'
+  | 'AMOUNT_MISSING_OR_MISMATCH'
+  | 'REVERSAL_EXCEEDS_DISBURSED'
+  | 'PAYOUT_NOT_SUCCEEDED';
+
 export type ProcessRazorpayWebhookResult =
   | {
       accepted: true;
@@ -100,7 +106,7 @@ export type ProcessRazorpayWebhookResult =
       eventType: string;
       payloadFingerprint: string;
       payoutReconciled: false;
-      reason: 'PAYOUT_NOT_FOUND' | 'AMOUNT_MISSING_OR_MISMATCH';
+      reason: WebhookIgnoredReason;
     }
   | {
       accepted: true;
@@ -185,13 +191,22 @@ export async function processRazorpayWebhookEvent(
       };
     }
 
-    const markWebhookStatus = async (status: 'PROCESSED' | 'FAILED' | 'IGNORED') => {
+    const markIgnored = async (reason: WebhookIgnoredReason) => {
       await client.query(
         `UPDATE atithi_v14.webhook_events
-         SET status = $3, processed_at = now()
+         SET status = 'IGNORED', processed_at = now()
          WHERE tenant_id = $1 AND provider = 'RAZORPAY' AND provider_event_id = $2`,
-        [tenantId, eventId, status]
+        [tenantId, eventId]
       );
+      return {
+        accepted: true as const,
+        status: 'IGNORED' as const,
+        eventId,
+        eventType,
+        payloadFingerprint,
+        payoutReconciled: false as const,
+        reason,
+      };
     };
 
     let payoutReconciled = false;
@@ -200,61 +215,42 @@ export async function processRazorpayWebhookEvent(
     if (isPayoutEvent) {
       // P1-04: Any payout.* event missing a valid UUID payoutId is recorded as IGNORED (never PROCESSED).
       if (typeof input.payoutId !== 'string' || !STRICT_UUID_REGEX.test(input.payoutId)) {
-        await markWebhookStatus('IGNORED');
-        return {
-          accepted: true as const,
-          status: 'IGNORED' as const,
-          eventId,
-          eventType,
-          payloadFingerprint,
-          payoutReconciled: false,
-          reason: 'PAYOUT_NOT_FOUND' as const,
-        };
+        return await markIgnored('PAYOUT_NOT_FOUND');
       }
       const payoutId = input.payoutId.toLowerCase();
 
+      // P1-05 (V14.26.3): Row-level FOR UPDATE lock serializes concurrent reversals against the payout cap.
       const payoutRes = await client.query<{ status: string; amount_paise: string }>(
         `SELECT status, amount_paise::text AS amount_paise
          FROM atithi_v14.payout_outbox
-         WHERE tenant_id = $1 AND id = $2::uuid`,
+         WHERE tenant_id = $1 AND id = $2::uuid
+         FOR UPDATE`,
         [tenantId, payoutId]
       );
       const payoutRow = payoutRes.rows[0];
       const dbAmountPaise = payoutRow ? Number(payoutRow.amount_paise) : NaN;
 
       if (!payoutRow || !Number.isSafeInteger(dbAmountPaise) || dbAmountPaise <= 0) {
-        await markWebhookStatus('IGNORED');
-        return {
-          accepted: true as const,
-          status: 'IGNORED' as const,
-          eventId,
-          eventType,
-          payloadFingerprint,
-          payoutReconciled: false,
-          reason: 'PAYOUT_NOT_FOUND' as const,
-        };
+        return await markIgnored('PAYOUT_NOT_FOUND');
+      }
+
+      // P1-04 (V14.26.3): Common mandatory positive safe-integer amountPaise check BEFORE branching on payout.*
+      const hasPositiveSafeAmount =
+        typeof input.amountPaise === 'number' &&
+        Number.isSafeInteger(input.amountPaise) &&
+        input.amountPaise > 0;
+
+      if (eventType === 'payout.processed' || eventType === 'payout.failed' || eventType === 'payout.reversed') {
+        const amountValid =
+          eventType === 'payout.reversed'
+            ? hasPositiveSafeAmount && (input.amountPaise as number) <= dbAmountPaise
+            : hasPositiveSafeAmount && input.amountPaise === dbAmountPaise;
+        if (!amountValid) {
+          return await markIgnored('AMOUNT_MISSING_OR_MISMATCH');
+        }
       }
 
       if (eventType === 'payout.processed') {
-        // P1-04: payout.processed REQUIRES explicit positive safe-integer amountPaise matching DB row!
-        if (
-          input.amountPaise === undefined ||
-          !Number.isSafeInteger(input.amountPaise) ||
-          input.amountPaise <= 0 ||
-          input.amountPaise !== dbAmountPaise
-        ) {
-          await markWebhookStatus('IGNORED');
-          return {
-            accepted: true as const,
-            status: 'IGNORED' as const,
-            eventId,
-            eventType,
-            payloadFingerprint,
-            payoutReconciled: false,
-            reason: 'AMOUNT_MISSING_OR_MISMATCH' as const,
-          };
-        }
-
         if (typeof input.providerUtr !== 'string' || /[\u0000-\u001F\u007F\u0085]/.test(input.providerUtr)) {
           throw new Error('INVALID_PROVIDER_UTR');
         }
@@ -280,18 +276,6 @@ export async function processRazorpayWebhookEvent(
         );
         payoutReconciled = (settleRes.rowCount ?? 0) > 0;
       } else if (eventType === 'payout.failed') {
-        if (input.amountPaise !== undefined && input.amountPaise !== dbAmountPaise) {
-          await markWebhookStatus('IGNORED');
-          return {
-            accepted: true as const,
-            status: 'IGNORED' as const,
-            eventId,
-            eventType,
-            payloadFingerprint,
-            payoutReconciled: false,
-            reason: 'AMOUNT_MISSING_OR_MISMATCH' as const,
-          };
-        }
         const diag = sanitizeDiagnosticError(
           `PAYOUT.FAILED: ${input.failureReason ?? 'PROVIDER_REPORTED_FAILURE'}`
         );
@@ -308,18 +292,23 @@ export async function processRazorpayWebhookEvent(
         );
         payoutReconciled = (noteRes.rowCount ?? 0) > 0;
       } else if (eventType === 'payout.reversed') {
-        if (input.amountPaise !== undefined && input.amountPaise !== dbAmountPaise) {
-          await markWebhookStatus('IGNORED');
-          return {
-            accepted: true as const,
-            status: 'IGNORED' as const,
-            eventId,
-            eventType,
-            payloadFingerprint,
-            payoutReconciled: false,
-            reason: 'AMOUNT_MISSING_OR_MISMATCH' as const,
-          };
+        // P1-05 (V14.26.3): Cannot reverse an unsettled payout; cumulative reversals cannot exceed disbursed amount.
+        if (payoutRow.status !== 'SUCCEEDED') {
+          return await markIgnored('PAYOUT_NOT_SUCCEEDED');
         }
+
+        const reversalAmountPaise = input.amountPaise as number;
+        const existingRevRes = await client.query<{ existing_sum: string }>(
+          `SELECT COALESCE(SUM(amount_paise), 0)::text AS existing_sum
+           FROM atithi_v14.payout_reversals
+           WHERE tenant_id = $1 AND payout_id = $2::uuid`,
+          [tenantId, payoutId]
+        );
+        const existingSumBigInt = BigInt(existingRevRes.rows[0]?.existing_sum ?? '0');
+        if (existingSumBigInt + BigInt(reversalAmountPaise) > BigInt(dbAmountPaise)) {
+          return await markIgnored('REVERSAL_EXCEEDS_DISBURSED');
+        }
+
         // P1-05: Append durably to dedicated payout_reversals table (never depends on truncatable last_error!)
         const reason = sanitizeDiagnosticError(input.failureReason ?? 'PROVIDER_REVERSAL');
         const revInsert = await client.query<{ id: string }>(
@@ -329,7 +318,7 @@ export async function processRazorpayWebhookEvent(
            VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6)
            ON CONFLICT (tenant_id, provider_event_id) DO NOTHING
            RETURNING id`,
-          [tenantId, crypto.randomUUID(), payoutId, eventId, dbAmountPaise, reason]
+          [tenantId, crypto.randomUUID(), payoutId, eventId, reversalAmountPaise, reason]
         );
         payoutReconciled = (revInsert.rowCount ?? 0) > 0;
 
@@ -347,7 +336,12 @@ export async function processRazorpayWebhookEvent(
       }
     }
 
-    await markWebhookStatus('PROCESSED');
+    await client.query(
+      `UPDATE atithi_v14.webhook_events
+       SET status = 'PROCESSED', processed_at = now()
+       WHERE tenant_id = $1 AND provider = 'RAZORPAY' AND provider_event_id = $2`,
+      [tenantId, eventId]
+    );
     return {
       accepted: true as const,
       status: 'PROCESSED' as const,

@@ -88,4 +88,30 @@ BEGIN
   END IF;
 END $$;
 
+-- Idempotent legacy reversal backfill from payout_outbox.last_error marker (V14.26.3 P1-08)
+INSERT INTO atithi_v14.payout_reversals (
+  tenant_id,
+  id,
+  payout_id,
+  provider_event_id,
+  amount_paise,
+  reason
+)
+SELECT
+  po.tenant_id,
+  md5(po.tenant_id::text || ':legacy_reversal:' || po.id::text)::uuid,
+  po.id,
+  'legacy_backfill_' || po.id::text,
+  LEAST(
+    (substring(po.last_error FROM '\[REVERSED_PAISE:([0-9]+)\]'))::numeric,
+    po.amount_paise::numeric
+  )::bigint,
+  'LEGACY_LAST_ERROR_BACKFILL'
+FROM atithi_v14.payout_outbox po
+WHERE po.status = 'SUCCEEDED'
+  AND po.last_error ~ '\[REVERSED_PAISE:[0-9]+\]'
+  AND (substring(po.last_error FROM '\[REVERSED_PAISE:([0-9]+)\]'))::numeric > 0
+  AND (substring(po.last_error FROM '\[REVERSED_PAISE:([0-9]+)\]'))::numeric <= 9007199254740991
+ON CONFLICT (tenant_id, provider_event_id) DO NOTHING;
+
 COMMIT;
