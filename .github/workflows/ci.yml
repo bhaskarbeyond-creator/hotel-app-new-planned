@@ -77,6 +77,7 @@ jobs:
           ALTER ROLE app_runtime SET search_path = atithi_v14, pg_temp;
           GRANT USAGE ON SCHEMA atithi_v14 TO app_runtime;
           GRANT USAGE ON SCHEMA atithi_product_v1 TO app_runtime;
+          GRANT EXECUTE ON FUNCTION atithi_product_v1.lookup_user_for_login(TEXT) TO app_runtime;
           GRANT EXECUTE ON FUNCTION atithi_product_v1.require_tenant_id() TO app_runtime;
           GRANT SELECT, INSERT, UPDATE ON atithi_product_v1.users, atithi_product_v1.sessions, atithi_product_v1.bookings, atithi_product_v1.workers, atithi_product_v1.assignments, atithi_product_v1.qr_grants, atithi_product_v1.report_revisions, atithi_product_v1.disputes, atithi_product_v1.invitations TO app_runtime;
           GRANT SELECT, INSERT ON atithi_product_v1.attendance_events, atithi_product_v1.idempotency_keys, atithi_product_v1.audit_events TO app_runtime;
