@@ -23,6 +23,21 @@ import {
   type ProviderCode,
 } from '../domain/paymentProvider';
 import {
+  FREE_ONRAMP_MAX_EVENTS,
+  PAY_PER_EVENT_FEE_PAISE,
+  quotePayPerEventOnRamp,
+} from '../domain/promotions';
+import {
+  PAYOUT_SLA_BREACH_MS,
+  claimOutboxJobForDispatch,
+  createOutboxJob,
+  isPayoutSlaBreached,
+  reconcileSettlementBatch,
+  recordOutboxFailure,
+  recordOutboxSuccess,
+  type PayoutOutboxJob,
+} from '../domain/payoutOutbox';
+import {
   V1221_JOINT_STRESS_STATES,
   v1221CoreFee,
   v1221FleetModel,
@@ -85,6 +100,27 @@ export function CommercialView() {
   const [annualTurnoverLakhs, setAnnualTurnoverLakhs] = useState(12);
   const [cancelHours, setCancelHours] = useState(30);
   const [shiftStarted, setShiftStarted] = useState(false);
+
+  // V14.9 / V14.10 Free On-Ramp & Pay-Per-Event Calculator state
+  const [verifiedEventsCount, setVerifiedEventsCount] = useState(5);
+  const [expectedEventsPerMonth, setExpectedEventsPerMonth] = useState(12);
+
+  // V14.9 / V14.10 Anti-Delay Payout Outbox & Daily Drift Reconciler state
+  const outboxBaseMs = 1766896200000; // Deterministic synthetic anchor timestamp (2025-12-28T10:00:00+05:30)
+  const [outboxJob, setOutboxJob] = useState<PayoutOutboxJob>(() =>
+    createOutboxJob({
+      id: 'JOB-204-01',
+      tenantId: 'org_demo_hotel',
+      idempotencyKey: 'PAYOUT:EVT-204:CRW-01',
+      amountPaise: INR(1400),
+      channel: 'UPI',
+      nowMs: 1766896200000,
+      maxAttempts: 3,
+    })
+  );
+  const [outboxSimNowMs, setOutboxSimNowMs] = useState(1766896200000);
+  const [outboxNote, setOutboxNote] = useState('Job created in PENDING state (ready for dispatch claim).');
+  const [driftPaise, setDriftPaise] = useState(1); // Default 1 paisa (₹0.01) to showcase mismatch detection
 
   const v13Res = useMemo(
     () =>
@@ -287,6 +323,89 @@ export function CommercialView() {
 
   const providers: ProviderCode[] = ['DIRECT_BANK_B2B', 'RAZORPAY_ROUTE', 'CASHFREE_EASY_SPLIT', 'MOCK_SANDBOX'];
 
+  const onRampQuote = useMemo(
+    () =>
+      quotePayPerEventOnRamp({
+        verifiedEventsCount,
+        expectedEventsPerMonth,
+      }),
+    [verifiedEventsCount, expectedEventsPerMonth]
+  );
+
+  const slaBreached = useMemo(
+    () => isPayoutSlaBreached(outboxJob, outboxSimNowMs),
+    [outboxJob, outboxSimNowMs]
+  );
+
+  const elapsedHours = Math.max(0, (outboxSimNowMs - outboxJob.createdAtMs) / (60 * 60 * 1000));
+
+  const reconResult = useMemo(
+    () =>
+      reconcileSettlementBatch(
+        [
+          { idempotencyKey: 'PAYOUT:EVT-204:CRW-01', amountPaise: 140000 },
+          { idempotencyKey: 'PAYOUT:EVT-204:CRW-02', amountPaise: 100000 },
+        ],
+        [
+          { idempotencyKey: 'PAYOUT:EVT-204:CRW-01', amountPaise: 140000 - driftPaise, utr: 'UTR436301928374' },
+          { idempotencyKey: 'PAYOUT:EVT-204:CRW-02', amountPaise: 100000, utr: 'UTR436301928375' },
+        ]
+      ),
+    [driftPaise]
+  );
+
+  const handleResetOutbox = () => {
+    setOutboxJob(
+      createOutboxJob({
+        id: 'JOB-204-01',
+        tenantId: 'org_demo_hotel',
+        idempotencyKey: 'PAYOUT:EVT-204:CRW-01',
+        amountPaise: INR(1400),
+        channel: 'UPI',
+        nowMs: outboxBaseMs,
+        maxAttempts: 3,
+      })
+    );
+    setOutboxSimNowMs(outboxBaseMs);
+    setOutboxNote('Reset payout job to PENDING at t=0h.');
+  };
+
+  const handleClaimOutbox = () => {
+    const claimAt = Math.max(outboxSimNowMs, outboxJob.nextAttemptAtMs);
+    const res = claimOutboxJobForDispatch(outboxJob, claimAt);
+    if (!res.ok) {
+      setOutboxNote(res.reason ?? 'Dispatch claim blocked.');
+      return;
+    }
+    setOutboxSimNowMs(claimAt);
+    setOutboxJob(res.job);
+    setOutboxNote(`Claimed attempt ${res.job.attempts}/${res.job.maxAttempts} -> DISPATCHING.`);
+  };
+
+  const handleOutboxSuccess = () => {
+    try {
+      const done = recordOutboxSuccess(outboxJob, 'UTR436301928374');
+      setOutboxJob(done);
+      setOutboxNote(`Settled SUCCEEDED with UTR ${done.providerUtr}.`);
+    } catch (err) {
+      setOutboxNote(err instanceof Error ? err.message : 'Cannot record success from current state.');
+    }
+  };
+
+  const handleOutboxFailure = () => {
+    try {
+      const failed = recordOutboxFailure(outboxJob, 'Simulated NPCI timeout (HTTP 504)', outboxSimNowMs);
+      setOutboxJob(failed);
+      setOutboxNote(
+        failed.status === 'DEAD_LETTER'
+          ? `Exhausted ${failed.attempts}/${failed.maxAttempts} attempts -> DEAD_LETTER (escalated to Finance Ops).`
+          : `Attempt ${failed.attempts}/${failed.maxAttempts} failed -> RETRY_WAIT (exponential backoff).`
+      );
+    } catch (err) {
+      setOutboxNote(err instanceof Error ? err.message : 'Cannot record failure from current state.');
+    }
+  };
+
   return (
     <div>
       <SubNavTabs tabs={COMM_TABS} active={tab} onChange={setTab} ariaLabel="Commercial sections" />
@@ -435,6 +554,308 @@ export function CommercialView() {
                   </tbody>
                 </table>
               </div>
+            </div>
+          </div>
+
+          {/* V14.9 / V14.10 Live Engine Preview Cards */}
+          <div className="space-y-4 pt-2">
+            <SectionHeader
+              title="V14.9 / V14.10 On-Ramp Pricing & Anti-Delay Payout Engines"
+              description="Interactive previews wired directly to quotePayPerEventOnRamp(), createOutboxJob(), isPayoutSlaBreached(), and reconcileSettlementBatch()."
+            />
+
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+              {/* Card 1: Free On-Ramp & Pay-Per-Event Calculator */}
+              <section
+                aria-label="Free On-Ramp and Pay-Per-Event Calculator"
+                className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[#F1F5F9]">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#0F172A]">Free On-Ramp &amp; Pay-Per-Event Calculator</h3>
+                    <p className="text-xs text-[#64748B] mt-0.5">
+                      ≤{FREE_ONRAMP_MAX_EVENTS} lifetime verified events free (no SMS subsidy), then {formatINR(PAY_PER_EVENT_FEE_PAISE, 0)}/verified event ex-GST.
+                    </p>
+                  </div>
+                  <span
+                    className={`font-mono text-xs font-semibold px-2.5 py-1 rounded border whitespace-nowrap ${
+                      onRampQuote.mode === 'FREE_ONRAMP'
+                        ? 'bg-[#F0FDF4] border-[#86EFAC] text-[#14532D]'
+                        : 'bg-[#EFF6FF] border-[#BFDBFE] text-[#1E3A8A]'
+                    }`}
+                  >
+                    {onRampQuote.mode}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <label className="block">
+                    <span className="font-medium text-[#475569]">Lifetime Verified Events</span>
+                    <input
+                      aria-label="Lifetime verified events"
+                      type="number"
+                      min={0}
+                      max={200}
+                      value={verifiedEventsCount}
+                      onChange={(e) => setVerifiedEventsCount(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                      className="mt-1 w-full min-h-11 px-3 py-2 font-mono text-xs border border-[#CBD5E1] rounded bg-white"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="font-medium text-[#475569]">Expected Banquets / Month</span>
+                    <input
+                      aria-label="Expected monthly banquets"
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={expectedEventsPerMonth}
+                      onChange={(e) => setExpectedEventsPerMonth(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                      className="mt-1 w-full min-h-11 px-3 py-2 font-mono text-xs border border-[#CBD5E1] rounded bg-white"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVerifiedEventsCount(3);
+                      setExpectedEventsPerMonth(4);
+                    }}
+                    className="min-h-11 px-3 py-2 text-xs font-medium border border-[#CBD5E1] rounded bg-[#F8FAFC] hover:bg-white"
+                  >
+                    3 Events (Free)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVerifiedEventsCount(6);
+                      setExpectedEventsPerMonth(6);
+                    }}
+                    className="min-h-11 px-3 py-2 text-xs font-medium border border-[#CBD5E1] rounded bg-[#F8FAFC] hover:bg-white"
+                  >
+                    6 Events (₹499 x1)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVerifiedEventsCount(12);
+                      setExpectedEventsPerMonth(12);
+                    }}
+                    className="min-h-11 px-3 py-2 text-xs font-medium border border-[#BFDBFE] bg-[#EFF6FF] text-[#1E3A8A] rounded hover:bg-[#DBEAFE]"
+                  >
+                    12/mo (STARTER_15)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVerifiedEventsCount(22);
+                      setExpectedEventsPerMonth(25);
+                    }}
+                    className="min-h-11 px-3 py-2 text-xs font-medium border border-[#FDE68A] bg-[#FFFBEB] text-[#78350F] rounded hover:bg-[#FEF3C7]"
+                  >
+                    25/mo (GROWTH_40)
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="min-w-0 p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
+                    <div className="text-xs text-[#64748B]">remainingFreeEvents</div>
+                    <div className="mt-1 text-lg sm:text-xl font-mono font-semibold text-[#0F172A] tabular-nums">
+                      {onRampQuote.remainingFreeEvents} / {FREE_ONRAMP_MAX_EVENTS}
+                    </div>
+                  </div>
+                  <div className="min-w-0 p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
+                    <div className="text-xs text-[#64748B]">nextEventFeeExGstPaise</div>
+                    <div className="mt-1 text-lg sm:text-xl font-mono font-semibold text-[#1D4ED8] tabular-nums">
+                      {formatINR(onRampQuote.nextEventFeeExGstPaise, 0)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-[#E2E8F0] divide-y divide-[#F1F5F9] text-xs">
+                  <div className="px-3 py-2 flex items-center justify-between gap-2">
+                    <span className="text-[#475569]">Billable Events (&gt;{FREE_ONRAMP_MAX_EVENTS} lifetime)</span>
+                    <span className="font-mono font-semibold text-[#0F172A]">{onRampQuote.billableEventsCount}</span>
+                  </div>
+                  <div className="px-3 py-2 flex items-center justify-between gap-2">
+                    <span className="text-[#475569]">Total ex-GST / 18% GST</span>
+                    <span className="font-mono tabular-nums text-[#0F172A]">
+                      {formatINR(onRampQuote.totalFeeExGstPaise)} / {formatINR(onRampQuote.gst18Paise)}
+                    </span>
+                  </div>
+                  <div className="px-3 py-2 flex items-center justify-between gap-2">
+                    <span className="text-[#475569]">Total incl. GST · SMS OTP Subsidy</span>
+                    <span className="font-mono tabular-nums text-[#0F172A]">
+                      {formatINR(onRampQuote.totalFeeInclGstPaise)} · {onRampQuote.smsOtpIncluded ? 'YES' : 'NO'}
+                    </span>
+                  </div>
+                  <div className="px-3 py-2 flex items-center justify-between gap-2">
+                    <span className="text-[#475569]">Worker Software Fee</span>
+                    <span className="font-mono font-semibold text-[#15803D]">₹0</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs">
+                  <span className="text-[#334155]">
+                    {onRampQuote.upgradeEligible ? 'Auto-upgrade recommended:' : 'Best current option:'}
+                  </span>
+                  <span
+                    className={`font-mono font-semibold px-2.5 py-1 rounded border ${
+                      onRampQuote.recommendedPlan === 'GROWTH_40'
+                        ? 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]'
+                        : onRampQuote.recommendedPlan === 'STARTER_15' || onRampQuote.recommendedPlan === 'ENTERPRISE'
+                        ? 'bg-[#EFF6FF] border-[#BFDBFE] text-[#1E3A8A]'
+                        : 'bg-[#F0FDF4] border-[#86EFAC] text-[#14532D]'
+                    }`}
+                  >
+                    {onRampQuote.recommendedPlan}
+                  </span>
+                </div>
+              </section>
+
+              {/* Card 2: Anti-Delay Payout Outbox & Daily Drift Reconciler Preview */}
+              <section
+                aria-label="Anti-Delay Payout Outbox and Daily Drift Reconciler Preview"
+                className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[#F1F5F9]">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#0F172A]">Anti-Delay Payout Outbox &amp; Drift Reconciler</h3>
+                    <p className="text-xs text-[#64748B] mt-0.5">
+                      Idempotent retry state machine with 4h SLA guard and 1-paisa (₹0.01) bank/ledger drift detection.
+                    </p>
+                  </div>
+                  <span
+                    className={`font-mono text-xs font-semibold px-2.5 py-1 rounded border whitespace-nowrap ${
+                      slaBreached
+                        ? 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+                        : 'bg-[#F0FDF4] border-[#86EFAC] text-[#14532D]'
+                    }`}
+                  >
+                    {slaBreached ? `SLA BREACH (${elapsedHours.toFixed(1)}h > 4h)` : `4h SLA OK (${elapsedHours.toFixed(1)}h)`}
+                  </span>
+                </div>
+
+                {/* State Transition Track */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+                  {(['PENDING', 'DISPATCHING', 'SUCCEEDED', 'DEAD_LETTER'] as const).map((st) => {
+                    const active = outboxJob.status === st;
+                    return (
+                      <div
+                        key={st}
+                        className={`px-2.5 py-2 rounded border text-center truncate ${
+                          active
+                            ? st === 'DEAD_LETTER'
+                              ? 'bg-[#FEF2F2] border-[#B91C1C] text-[#991B1B] font-semibold'
+                              : st === 'SUCCEEDED'
+                              ? 'bg-[#F0FDF4] border-[#15803D] text-[#14532D] font-semibold'
+                              : 'bg-[#EFF6FF] border-[#1D4ED8] text-[#1E3A8A] font-semibold'
+                            : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#64748B]'
+                        }`}
+                      >
+                        {st}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono font-semibold text-[#0F172A]">
+                      {outboxJob.id} · {formatINR(outboxJob.amountPaise)} ({outboxJob.channel})
+                    </span>
+                    <span className="font-mono text-[#475569]">
+                      Status: <strong>{outboxJob.status}</strong> · {outboxJob.attempts}/{outboxJob.maxAttempts}
+                    </span>
+                  </div>
+                  <div className="text-[#475569]">{outboxNote}</div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={handleClaimOutbox}
+                    className="min-h-11 px-3 py-2 text-xs font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B]"
+                  >
+                    Claim Dispatch
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOutboxSuccess}
+                    className="min-h-11 px-3 py-2 text-xs font-medium text-white bg-[#15803D] rounded hover:bg-[#166534]"
+                  >
+                    Mark Succeeded
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOutboxFailure}
+                    className="min-h-11 px-3 py-2 text-xs font-medium text-[#991B1B] border border-[#FECACA] bg-[#FEF2F2] rounded hover:bg-[#FEE2E2]"
+                  >
+                    Simulate Failure
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOutboxSimNowMs((ms) => ms + PAYOUT_SLA_BREACH_MS + 60_000)}
+                    className="min-h-11 px-3 py-2 text-xs font-medium text-[#78350F] border border-[#FDE68A] bg-[#FFFBEB] rounded hover:bg-[#FEF3C7]"
+                  >
+                    +4h SLA Test
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetOutbox}
+                    className="col-span-1 sm:col-span-2 min-h-11 px-3 py-2 text-xs font-medium text-[#334155] border border-[#CBD5E1] bg-white rounded hover:bg-[#F8FAFC]"
+                  >
+                    Reset Outbox Job
+                  </button>
+                </div>
+
+                {/* Daily Drift Reconciler (₹0.01 precision) */}
+                <div className="pt-3 border-t border-[#E2E8F0] space-y-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-[#0F172A]">Daily Settlement Drift Reconciler</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setDriftPaise(0)}
+                        className={`min-h-11 px-3 py-1.5 rounded border font-medium ${
+                          driftPaise === 0
+                            ? 'bg-[#15803D] text-white border-[#15803D]'
+                            : 'bg-white text-[#475569] border-[#CBD5E1]'
+                        }`}
+                      >
+                        Exact Match
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDriftPaise(1)}
+                        className={`min-h-11 px-3 py-1.5 rounded border font-medium ${
+                          driftPaise === 1
+                            ? 'bg-[#B91C1C] text-white border-[#B91C1C]'
+                            : 'bg-white text-[#475569] border-[#CBD5E1]'
+                        }`}
+                      >
+                        ₹0.01 Drift
+                      </button>
+                    </div>
+                  </div>
+
+                  {reconResult.balanced ? (
+                    <NoticeCallout tone="green" title="Balanced">
+                      All 2 simulated settlement entries match bank UTR amounts down to 1 paisa (₹0.00 drift).
+                    </NoticeCallout>
+                  ) : (
+                    <NoticeCallout tone="red" title="₹0.01 Bank/Ledger Mismatch Alert">
+                      {reconResult.amountMismatches.map((m) => (
+                        <span key={m.idempotencyKey} className="font-mono text-xs break-all">
+                          {m.idempotencyKey}: ledger {formatINR(m.ledgerPaise, 2)} vs bank {formatINR(m.bankPaise, 2)} (diff{' '}
+                          {formatINR(m.diffPaise, 2)})
+                        </span>
+                      ))}
+                    </NoticeCallout>
+                  )}
+                </div>
+              </section>
             </div>
           </div>
         </div>
