@@ -92,7 +92,90 @@ const UI_STATES: Array<{ id: WireframeUiState; label: string }> = [
   { id: 'offline', label: 'Offline' },
 ];
 
-export function WireframesView() {
+type WorkerLang = 'EN' | 'TE' | 'HI';
+
+const SHORT_STEP_TITLES: Record<number, string> = {
+  1: 'Request 20',
+  2: 'Assign Crew',
+  3: '18 Arrive',
+  4: '2 Short',
+  5: 'Replace 2',
+  6: 'Verify',
+  7: 'Submit',
+  8: 'Approve',
+  9: 'GST CSV',
+  10: 'Audit Seal',
+};
+
+const WORKER_I18N: Record<
+  WorkerLang,
+  {
+    codeLabel: string;
+    appTitle: string;
+    feeBadge: string;
+    softwareFeeLine: string;
+    checkIn: string;
+    checkOut: string;
+    available: string;
+    offline: string;
+    toggleOff: string;
+    toggleOn: string;
+    sos: string;
+    quickTaps: readonly [string, string, string];
+  }
+> = {
+  EN: {
+    codeLabel: 'EN',
+    appTitle: 'Worker Shift App',
+    feeBadge: 'Shift Fee ₹0',
+    softwareFeeLine: 'Shift Fee: ₹0',
+    checkIn: 'Check-In',
+    checkOut: 'Check-Out',
+    available: 'AVAILABLE',
+    offline: 'OFFLINE',
+    toggleOff: 'Toggle OFF',
+    toggleOn: 'Toggle ON',
+    sos: 'SOS / Help',
+    quickTaps: ['Reached Gate', 'Need Uniform', 'Running 10m Late'],
+  },
+  TE: {
+    codeLabel: 'తె',
+    appTitle: 'వర్కర్ షిఫ్ట్ యాప్',
+    feeBadge: 'షిఫ్ట్ రుసుము ₹0',
+    softwareFeeLine: 'షిఫ్ట్ రుసుము: ₹0',
+    checkIn: 'చెక్-ఇన్',
+    checkOut: 'చెక్-అవుట్',
+    available: 'అందుబాటులో',
+    offline: 'ఆఫ్‌లైన్',
+    toggleOff: 'ఆఫ్ చేయండి',
+    toggleOn: 'ఆన్ చేయండి',
+    sos: 'SOS / సహాయం',
+    quickTaps: ['గేట్ వద్దకు చేరాను', 'యూనిఫాం కావాలి', '10 ని. ఆలస్యం'],
+  },
+  HI: {
+    codeLabel: 'हि',
+    appTitle: 'वर्कर शिफ्ट ऐप',
+    feeBadge: 'शिफ्ट शुल्क ₹0',
+    softwareFeeLine: 'शिफ्ट शुल्क: ₹0',
+    checkIn: 'चेक-इन',
+    checkOut: 'चेक-आउट',
+    available: 'उपलब्ध',
+    offline: 'ऑफ़लाइन',
+    toggleOff: 'बंद करें',
+    toggleOn: 'चालू करें',
+    sos: 'SOS / सहायता',
+    quickTaps: ['गेट पर पहुँच गया', 'यूनिफॉर्म चाहिए', '10 मि. देरी'],
+  },
+};
+
+export interface WireframesViewProps {
+  viewMode?: 'product' | 'engineering';
+}
+
+export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {}) {
+  const isEngineering = viewMode === 'engineering';
+  const [workerLang, setWorkerLang] = useState<WorkerLang>('EN');
+  const wText = WORKER_I18N[workerLang];
   const [state, setState] = useState<WireframeState>(() => createInitialWireframeState());
   const [activeFlow, setActiveFlow] = useState<WireframeFlowId>('hotel');
   const [role, setRole] = useState<WireframeRole>('HOTEL_MANAGER');
@@ -526,12 +609,14 @@ export function WireframesView() {
           {E2E_SHORTAGE_STEPS.map((st) => {
             const done = st.step <= state.e2eStep;
             const current = st.step === state.e2eStep;
+            const shortTitle = SHORT_STEP_TITLES[st.step] ?? st.label;
             return (
               <button
                 key={st.step}
                 type="button"
+                title={st.description}
                 onClick={() => runE2EStep(st.step)}
-                className={`text-left p-2 rounded border text-xs leading-snug transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+                className={`text-left p-2 rounded border text-xs leading-snug transition-colors overflow-hidden min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
                   current
                     ? 'bg-[#EFF6FF] border-[#1D4ED8] text-[#1E3A8A] font-semibold'
                     : done
@@ -539,8 +624,12 @@ export function WireframesView() {
                     : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569] hover:border-[#94A3B8]'
                 } min-h-11`}
               >
-                <div className="font-mono text-xs opacity-80">#{st.step} · {st.operationId}</div>
-                <div className="mt-0.5 truncate">{st.label}</div>
+                <div className="font-mono text-[11px] opacity-80 truncate">
+                  {isEngineering ? `#${st.step} · ${st.operationId}` : `Step ${st.step}`}
+                </div>
+                <div className="mt-0.5 font-medium truncate">
+                  {isEngineering ? st.label : shortTitle}
+                </div>
               </button>
             );
           })}
@@ -574,7 +663,7 @@ export function WireframesView() {
         <MetricCell
           label="Worker Software Fee"
           value="₹0"
-          subtext="Protected by workerSoftwareFeePaise()"
+          subtext={isEngineering ? 'Protected by workerSoftwareFeePaise()' : 'Free for workers — always ₹0'}
           tone="positive"
         />
       </div>
@@ -592,7 +681,7 @@ export function WireframesView() {
           }`}
         >
           <span>
-            <strong className="font-mono text-xs mr-2">[{feedback.opId}]</strong>
+            {isEngineering && <strong className="font-mono text-xs mr-2">[{feedback.opId}]</strong>}
             {feedback.msg}
           </span>
           <button type="button" onClick={() => setFeedback(null)} className="text-xs underline whitespace-nowrap self-start sm:self-center min-h-11">
@@ -706,7 +795,7 @@ export function WireframesView() {
                     <NoticeCallout tone="amber" title={`Shortage Alert (${headcount.shortageCount} unfilled)`}>
                       {headcount.activeAssigned}/{headcount.requested} active seats filled on{' '}
                       <span className="font-mono">{activeBooking?.id}</span>. Dispatch replacement crew in Flow 2.
-                      <span className="ml-2 font-mono text-xs">[getBookingById]</span>
+                      {isEngineering && <span className="ml-2 font-mono text-xs">[getBookingById]</span>}
                     </NoticeCallout>
                   )}
 
@@ -992,7 +1081,7 @@ export function WireframesView() {
                       <div key={entry.id} className="px-4 py-2.5 text-xs">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold text-[#0F172A]">{entry.action}</span>
-                          <span className="font-mono text-xs text-[#1D4ED8]">{entry.operationId}</span>
+                          {isEngineering && <span className="font-mono text-xs text-[#1D4ED8]">{entry.operationId}</span>}
                         </div>
                         <div className="text-[#475569] mt-0.5">{entry.detail}</div>
                         <div className="text-xs font-mono text-[#64748B] mt-0.5">
@@ -1142,12 +1231,39 @@ export function WireframesView() {
             {activeFlow === 'worker' && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <div className="lg:col-span-5 mx-auto w-full max-w-[390px] bg-white border-2 border-[#0F172A] rounded-2xl overflow-hidden shadow-sm">
-                  <div className="bg-[#0F172A] text-white px-4 py-3 flex items-center justify-between text-xs">
-                    <span className="inline-flex items-center gap-1.5 font-semibold">
-                      <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
-                      Worker Shift App (Mobile-First)
-                    </span>
-                    <span className="font-mono text-[#86EFAC]">Fee: ₹0</span>
+                  <div className="bg-[#0F172A] text-white px-4 py-3 space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-semibold min-w-0 truncate">
+                        <Smartphone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{wText.appTitle}</span>
+                      </span>
+                      <span className="font-mono text-[#86EFAC] whitespace-nowrap shrink-0">{wText.feeBadge}</span>
+                    </div>
+                    <div
+                      role="group"
+                      aria-label="Worker app language"
+                      data-testid="worker-lang-toggle"
+                      className="flex items-center justify-between gap-2"
+                    >
+                      <span className="text-[11px] text-[#94A3B8]">Language</span>
+                      <div className="inline-flex items-center rounded border border-[#334155] bg-[#1E293B] p-0.5 gap-0.5">
+                        {(['EN', 'TE', 'HI'] as const).map((code) => (
+                          <button
+                            key={code}
+                            type="button"
+                            aria-pressed={workerLang === code}
+                            onClick={() => setWorkerLang(code)}
+                            className={`min-h-11 min-w-11 px-2.5 py-1 rounded text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] ${
+                              workerLang === code
+                                ? 'bg-[#1D4ED8] text-white'
+                                : 'text-[#CBD5E1] hover:text-white'
+                            }`}
+                          >
+                            {WORKER_I18N[code].codeLabel}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                   <div className="p-4 space-y-4">
                     {/* Agency Compliance & Gold Tier Panel (V14.5 Integrated) */}
@@ -1273,7 +1389,7 @@ export function WireframesView() {
                                   <Clock className="h-3 w-3" aria-hidden="true" />
                                   Overtime: <strong>{selectedWorker.overtimeMinutes} min</strong>
                                 </span>
-                                <span className="text-[#15803D] font-semibold">Software Fee: ₹0</span>
+                                <span className="text-[#15803D] font-semibold">{wText.softwareFeeLine}</span>
                               </div>
                               <div className="text-xs text-[#64748B] font-mono">
                                 Confirmed: {selectedWorker.workerConfirmed ? 'YES' : 'NO'}
@@ -1300,14 +1416,14 @@ export function WireframesView() {
                                 onClick={() => applyResult(performWorkerShiftAction(state, selectedWorker.id, 'CLOCK_IN'))}
                                 className="py-2 text-xs font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B] min-h-11"
                               >
-                                Clock In
+                                {wText.checkIn}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => applyResult(performWorkerShiftAction(state, selectedWorker.id, 'CLOCK_OUT'))}
                                 className="py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded hover:bg-[#1E40AF] min-h-11"
                               >
-                                Clock Out
+                                {wText.checkOut}
                               </button>
                               <button
                                 type="button"
@@ -1391,9 +1507,18 @@ export function WireframesView() {
                     </div>
                   </div>
                   <NoticeCallout tone="green" title="Worker Protection Policy">
-                    Workers are always charged <strong>₹0 software fee</strong>. Self-verification is blocked by{' '}
-                    <span className="font-mono text-xs">transitionShiftStatus()</span>; disputes cannot jump directly to{' '}
-                    <span className="font-mono text-xs">SETTLED</span> without independent review.
+                    {isEngineering ? (
+                      <>
+                        Workers are always charged <strong>₹0 software fee</strong>. Self-verification is blocked by{' '}
+                        <span className="font-mono text-xs">transitionShiftStatus()</span>; disputes cannot jump directly to{' '}
+                        <span className="font-mono text-xs">SETTLED</span> without independent review.
+                      </>
+                    ) : (
+                      <>
+                        Workers are always charged <strong>₹0 software fee</strong>. Self-verification is blocked, and any
+                        disputed shift requires independent supervisor review before payout.
+                      </>
+                    )}
                   </NoticeCallout>
 
                   {/* V14.16 Worker Shift Passport, Merit Tiers & Dynamic Shift-Flex Preview */}
@@ -1459,7 +1584,9 @@ export function WireframesView() {
                             : 'bg-white text-[#475569] border-[#CBD5E1]'
                         }`}
                       >
-                        Flex: {flexState === 'AVAILABLE' ? 'AVAILABLE (Toggle OFF)' : 'OFFLINE (Toggle ON)'}
+                        {flexState === 'AVAILABLE'
+                          ? `${wText.available} (${wText.toggleOff})`
+                          : `${wText.offline} (${wText.toggleOn})`}
                       </button>
                       <button
                         type="button"
@@ -1587,23 +1714,28 @@ export function WireframesView() {
                     )}
 
                     <div className="flex flex-wrap gap-2 text-xs">
-                      {(['Reached Gate', 'Need Uniform', 'Running 10m Late', 'SOS / Help'] as const).map((label) => (
+                      {([
+                        { id: 'GATE', label: wText.quickTaps[0], isSos: false },
+                        { id: 'UNIFORM', label: wText.quickTaps[1], isSos: false },
+                        { id: 'LATE', label: wText.quickTaps[2], isSos: false },
+                        { id: 'SOS', label: wText.sos, isSos: true },
+                      ] as const).map((item) => (
                         <button
-                          key={label}
+                          key={item.id}
                           type="button"
                           onClick={() => {
-                            setChatDraft(label);
-                            if (label === 'SOS / Help') {
+                            setChatDraft(item.label);
+                            if (item.isSos) {
                               setSosTriggered(true);
                             }
                           }}
                           className={`min-h-11 px-3 py-1.5 rounded border font-medium ${
-                            label === 'SOS / Help'
+                            item.isSos
                               ? 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]'
                               : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
                           }`}
                         >
-                          {label}
+                          {item.label}
                         </button>
                       ))}
                       <button
@@ -1939,18 +2071,28 @@ export function WireframesView() {
         )}
       </div>
 
-      {/* Mapped OpenAPI operationId Reference */}
-      <footer className="bg-white border border-[#E2E8F0] rounded-lg px-4 py-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F172A]">
-          <CheckCircle2 className="h-3.5 w-3.5 text-[#1D4ED8]" aria-hidden="true" />
-          OpenAPI Mapping:
-        </span>
-        {mappedOps.map((m) => (
-          <span key={m.action} className="text-[#475569]">
-            {m.action} → <span className="font-mono font-semibold text-[#1D4ED8]">{m.operationId}</span>
+      {/* Mapped OpenAPI operationId Reference (Engineering View) / Clean Trust Strip (Product View) */}
+      {isEngineering ? (
+        <footer className="bg-white border border-[#E2E8F0] rounded-lg px-4 py-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F172A]">
+            <CheckCircle2 className="h-3.5 w-3.5 text-[#1D4ED8]" aria-hidden="true" />
+            OpenAPI Mapping:
           </span>
-        ))}
-      </footer>
+          {mappedOps.map((m) => (
+            <span key={m.action} className="text-[#475569]">
+              {m.action} → <span className="font-mono font-semibold text-[#1D4ED8]">{m.operationId}</span>
+            </span>
+          ))}
+        </footer>
+      ) : (
+        <footer className="bg-white border border-[#E2E8F0] rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#475569]">
+          <span className="inline-flex items-center gap-1.5 font-medium text-[#0F172A]">
+            <CheckCircle2 className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
+            Hotel-ready banquet staffing walkthrough
+          </span>
+          <span>Synthetic demo · Zero live charges · Zero personal data · ₹0 worker fee</span>
+        </footer>
+      )}
     </div>
   );
 }

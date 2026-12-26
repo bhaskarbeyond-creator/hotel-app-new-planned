@@ -13,6 +13,7 @@ import { WireframesView } from './views/WireframesView';
 import { generateAndDownloadV122Zip, type ZipBuildSummary } from './utils/zipPackager';
 
 type TopSection = 'executive' | 'audit' | 'commercial' | 'architecture' | 'prototype' | 'wireframes';
+export type AppViewMode = 'product' | 'engineering';
 
 const NAV_ITEMS: Array<{ id: TopSection; label: string }> = [
   { id: 'executive', label: 'Executive' },
@@ -71,6 +72,7 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, Er
 
 export default function App() {
   const [section, setSection] = useState<TopSection>('executive');
+  const [viewMode, setViewMode] = useState<AppViewMode>('product');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [zipLoading, setZipLoading] = useState(false);
   const [zipSummary, setZipSummary] = useState<ZipBuildSummary | null>(null);
@@ -100,16 +102,16 @@ export default function App() {
       <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">
       {/* Clean 3-zone Top Bar Contract */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#E2E8F0]">
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3 lg:gap-6">
           <button
             type="button"
             onClick={() => navigate('executive')}
-            className="text-lg font-bold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] rounded"
+            className="text-lg font-bold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] rounded min-h-11 inline-flex items-center"
           >
             AtithiOps
           </button>
 
-          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6">
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-4 lg:gap-5">
             {NAV_ITEMS.map((item) => {
               const active = section === item.id;
               return (
@@ -117,7 +119,7 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => navigate(item.id)}
-                  className={`text-sm font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] rounded py-1 ${
+                  className={`text-sm font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] rounded py-1 min-h-11 inline-flex items-center ${
                     active
                       ? 'text-[#1D4ED8] underline underline-offset-8 decoration-2'
                       : 'text-[#475569] hover:text-[#0F172A]'
@@ -130,21 +132,55 @@ export default function App() {
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <div
+              role="group"
+              aria-label="Display mode"
+              data-testid="view-mode-toggle"
+              className="hidden sm:inline-flex items-center rounded-md border border-[#CBD5E1] bg-[#F1F5F9] p-0.5 shrink-0"
+            >
+              <button
+                type="button"
+                aria-pressed={viewMode === 'product'}
+                onClick={() => setViewMode('product')}
+                className={`min-h-9 px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+                  viewMode === 'product'
+                    ? 'bg-[#0F172A] text-white shadow-sm'
+                    : 'text-[#475569] hover:text-[#0F172A]'
+                }`}
+              >
+                <span className="xl:hidden">Product</span>
+                <span className="hidden xl:inline">Product View</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={viewMode === 'engineering'}
+                onClick={() => setViewMode('engineering')}
+                className={`min-h-9 px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+                  viewMode === 'engineering'
+                    ? 'bg-[#1D4ED8] text-white shadow-sm'
+                    : 'text-[#475569] hover:text-[#0F172A]'
+                }`}
+              >
+                <span className="xl:hidden">Eng</span>
+                <span className="hidden xl:inline">Engineering View</span>
+              </button>
+            </div>
             <button
               type="button"
               onClick={handleDownloadZip}
               disabled={zipLoading}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 min-h-11"
             >
               <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{zipLoading ? 'Packaging...' : 'Download Handover Pack'}</span>
+              <span className="hidden sm:inline">{zipLoading ? 'Packaging...' : 'Handover Pack'}</span>
+              <span className="sm:hidden">{zipLoading ? '...' : 'Pack'}</span>
             </button>
             <button
               type="button"
               aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
               aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="md:hidden p-2 text-[#475569] hover:text-[#0F172A] rounded-md"
+              className="md:hidden p-2 text-[#475569] hover:text-[#0F172A] rounded-md min-h-11 min-w-11 inline-flex items-center justify-center"
             >
               {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -152,13 +188,43 @@ export default function App() {
         </div>
 
         {mobileMenuOpen && (
-          <nav aria-label="Mobile navigation" className="md:hidden border-t border-[#E2E8F0] bg-white px-4 py-2 flex flex-col">
+          <nav aria-label="Mobile navigation" className="md:hidden border-t border-[#E2E8F0] bg-white px-4 py-3 flex flex-col gap-1">
+            <div
+              role="group"
+              aria-label="Mobile display mode"
+              className="sm:hidden grid grid-cols-2 gap-1.5 pb-2.5 mb-1 border-b border-[#E2E8F0]"
+            >
+              <button
+                type="button"
+                aria-pressed={viewMode === 'product'}
+                onClick={() => setViewMode('product')}
+                className={`min-h-11 px-3 py-2 text-xs font-medium rounded border transition-colors ${
+                  viewMode === 'product'
+                    ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                    : 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1]'
+                }`}
+              >
+                Product View
+              </button>
+              <button
+                type="button"
+                aria-pressed={viewMode === 'engineering'}
+                onClick={() => setViewMode('engineering')}
+                className={`min-h-11 px-3 py-2 text-xs font-medium rounded border transition-colors ${
+                  viewMode === 'engineering'
+                    ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
+                    : 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1]'
+                }`}
+              >
+                Engineering View
+              </button>
+            </div>
             {NAV_ITEMS.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => navigate(item.id)}
-                className={`text-left py-2.5 text-sm font-medium border-b last:border-b-0 border-[#F1F5F9] ${
+                className={`text-left py-2.5 min-h-11 text-sm font-medium border-b last:border-b-0 border-[#F1F5F9] ${
                   section === item.id ? 'text-[#1D4ED8]' : 'text-[#334155]'
                 }`}
               >
@@ -201,7 +267,7 @@ export default function App() {
           {section === 'commercial' && <CommercialView />}
           {section === 'architecture' && <ArchitectureView />}
           {section === 'prototype' && <PrototypeView />}
-          {section === 'wireframes' && <WireframesView />}
+          {section === 'wireframes' && <WireframesView viewMode={viewMode} />}
         </AppErrorBoundary>
       </main>
 

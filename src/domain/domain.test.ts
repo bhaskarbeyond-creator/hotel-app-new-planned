@@ -3033,7 +3033,7 @@ test('[T-V14211-01] V14.21.1: commGuard Unicode property DLP stripping (U+FE00/U
   const auditText = fs.readFileSync(path.join(root, 'src/views/AuditView.tsx'), 'utf8');
   const archText = fs.readFileSync(path.join(root, 'src/views/ArchitectureView.tsx'), 'utf8');
   assert.ok(appText.includes('AtithiOps V14.21 · Pre-Production Engineering Baseline (Synthetic Data Only — Not Yet Live)'));
-  assert.ok(execText.includes('8.30 / 10 CONDITIONAL GO'));
+  assert.ok(execText.includes('V14.22.2: 8.40 / 10 CONDITIONAL GO'));
   assert.ok(execText.includes('PENDING / NO-GO for live launch'));
   assert.ok(auditText.includes('8.30 / 10 CONDITIONAL GO'));
   assert.ok(archText.includes('PostgreSQL 16 (18/18 Forced RLS)'));
@@ -3744,6 +3744,101 @@ test('[T-V14223-01] V14.22.3 Closure: L-18/L-19 SQL TG_TABLE_SCHEMA/TG_RELID & P
     const rep = pb.evaluateOwnerRedFlags({ ...healthyBase, launchDay: badDay });
     assert.equal(rep.items.find((i) => i.id === 'RF-05')?.status, 'INSUFFICIENT_DATA');
     assert.equal(rep.flags.FIXED_COST_SCALE_UNLOCK, false);
+  }
+});
+
+test('[T-V1423-01] V14.23 UI/UX pass: title, Product/Engineering toggle, stepper overflow, EN/TE/HI toggle, min-h-11, zero mojibake', () => {
+  const root = process.cwd();
+  const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const appText = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+  const execText = fs.readFileSync(path.join(root, 'src/views/ExecutiveView.tsx'), 'utf8');
+  const wireframesText = fs.readFileSync(path.join(root, 'src/views/WireframesView.tsx'), 'utf8');
+
+  // 1. index.html updated title & og:title
+  assert.ok(indexHtml.includes('AtithiOps — Banquet &amp; Event Staffing Trust OS (V14.23)'));
+  assert.ok(!indexHtml.includes('V13.0 Hotel-First Banquet Reconciliation'));
+
+  // 2. App.tsx Product View / Engineering View toggle defaulting to product
+  assert.ok(appText.includes("useState<AppViewMode>('product')"));
+  assert.ok(appText.includes('data-testid="view-mode-toggle"'));
+  assert.ok(appText.includes('Product View'));
+  assert.ok(appText.includes('Engineering View'));
+  assert.ok(appText.includes('viewMode={viewMode}'));
+
+  // 3. ExecutiveView.tsx updated V14.22.2 audit banner + V14.22.3 verification context
+  assert.ok(execText.includes('V14.22.2: 8.40 / 10 CONDITIONAL GO'));
+  assert.ok(execText.includes('c5fa19f'));
+  assert.ok(execText.includes('51914892582'));
+  assert.ok(execText.includes('105/105'));
+
+  // 4. WireframesView.tsx E2E stepper overflow fix + short titles
+  assert.ok(wireframesText.includes('overflow-hidden min-w-0'));
+  for (const label of [
+    'Request 20',
+    'Assign Crew',
+    '18 Arrive',
+    '2 Short',
+    'Replace 2',
+    'Verify',
+    'Submit',
+    'Approve',
+    'GST CSV',
+    'Audit Seal',
+  ]) {
+    assert.ok(wireframesText.includes(label), `WireframesView missing short stepper title: ${label}`);
+  }
+
+  // 5. WireframesView.tsx hides raw engineering labels in Product View
+  assert.ok(wireframesText.includes("viewMode = 'product'"));
+  assert.ok(wireframesText.includes("const isEngineering = viewMode === 'engineering'"));
+
+  // 6. Worker App regional language toggle (strict UTF-8 EN / తె / हि)
+  assert.ok(wireframesText.includes('data-testid="worker-lang-toggle"'));
+  assert.ok(wireframesText.includes('తె'));
+  assert.ok(wireframesText.includes('हि'));
+  assert.ok(wireframesText.includes('షిఫ్ట్ రుసుము'));
+  assert.ok(wireframesText.includes('शिफ्ट शुल्क'));
+
+  // 7. Every <button> opening tag in WireframesView.tsx carries min-h-11 (brace-aware JSX scan)
+  let btnCount = 0;
+  let cursor = 0;
+  while ((cursor = wireframesText.indexOf('<button', cursor)) !== -1) {
+    let j = cursor + 7;
+    let depth = 0;
+    let quote: string | null = null;
+    for (; j < wireframesText.length; j++) {
+      const ch = wireframesText[j];
+      if (quote) {
+        if (ch === '\\') { j++; continue; }
+        if (ch === quote) quote = null;
+        continue;
+      }
+      if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+      if (ch === '{') depth++;
+      else if (ch === '}') depth--;
+      else if (ch === '>' && depth === 0) break;
+    }
+    const tag = wireframesText.slice(cursor, j + 1);
+    btnCount++;
+    assert.ok(
+      tag.includes('min-h-11'),
+      `Button missing min-h-11 in WireframesView.tsx: ${tag.replace(/\s+/g, ' ').slice(0, 140)}`
+    );
+    cursor = j + 1;
+  }
+  assert.ok(btnCount > 0, 'Expected buttons in WireframesView.tsx');
+
+  // 8. Zero mojibake across all V14.23 updated files
+  const mojibakeTokens = ['Ã', 'â‚¹', 'Â', 'ðŸ', '\uFFFD'];
+  for (const [label, content] of [
+    ['index.html', indexHtml],
+    ['src/App.tsx', appText],
+    ['src/views/ExecutiveView.tsx', execText],
+    ['src/views/WireframesView.tsx', wireframesText],
+  ] as const) {
+    for (const token of mojibakeTokens) {
+      assert.ok(!content.includes(token), `Mojibake token "${token}" found in ${label}`);
+    }
   }
 });
 

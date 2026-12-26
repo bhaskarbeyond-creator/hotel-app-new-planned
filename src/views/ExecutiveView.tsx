@@ -136,25 +136,26 @@ export function ExecutiveView({
         <div className="space-y-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-8">
-              <div className="inline-flex items-center gap-2 text-xs font-mono font-semibold text-[#B45309] uppercase tracking-wider mb-2">
-                <span>V14.21 Pre-Production Engineering Baseline</span>
+              <div className="inline-flex flex-wrap items-center gap-2 text-xs font-mono font-semibold text-[#B45309] uppercase tracking-wider mb-2">
+                <span>V14.23 Pre-Production Engineering Baseline</span>
                 <span>·</span>
                 <span>External Production Gates: PENDING / NO-GO for live launch</span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-[#0F172A] text-balance leading-tight">
-                Verified V14.20 Baseline (8.30 / 10 CONDITIONAL GO) — V14.21 Pending Re-Audit.
+                V14.22.2: 8.40 / 10 CONDITIONAL GO — V14.22.3 Hardened &amp; V14.23 UX Pass.
               </h1>
               <p className="mt-3 text-base text-[#475569] leading-relaxed max-w-2xl">
                 Independent audit progression: V14.0 <strong>2.67</strong> → V14.1.1 <strong>6.2</strong> → V14.12{' '}
                 <strong>6.43</strong> → V14.13 <strong>6.83</strong> → V14.14 <strong>7.57</strong> → V14.15{' '}
                 <strong>7.67</strong> → V14.15.1 <strong>8.10</strong> → V14.17.1 <strong>8.00 / 8.50</strong> →
-                V14.18 <strong>8.07</strong> → V14.19 <strong>8.20</strong> →{' '}
-                <strong>V14.20 8.30 / 10 CONDITIONAL GO</strong> (ChatGPT 6.2 Sol High, <strong>98/98</strong> tests).
-                <strong> V14.21</strong> adds <span className="font-mono text-sm">sponsor_budget_wallets</span>,{' '}
-                <span className="font-mono text-sm">PACK_10</span>/<span className="font-mono text-sm">PACK_25</span>,{' '}
-                <span className="font-mono text-sm">evaluateDealMarginFloor()</span>, and{' '}
-                <strong>18/18 forced RLS tables</strong> (plus V14.21.1 Unicode-property DLP and accurate TRUNCATE
-                trigger messages; pending independent re-audit). External cash remains separated from{' '}
+                V14.18 <strong>8.07</strong> → V14.19 <strong>8.20</strong> → V14.20 <strong>8.30</strong> →
+                V14.21.1 <strong>8.33</strong> → <strong>V14.22.2: 8.40 / 10 CONDITIONAL GO</strong>.{' '}
+                <strong>V14.22.3</strong> (<span className="font-mono text-xs">c5fa19f</span>, CI{' '}
+                <span className="font-mono text-xs">51914892582</span> green, <strong>105/105</strong> tests) closed{' '}
+                <span className="font-mono text-xs">L-18–L-22</span> across{' '}
+                <strong>18/18 forced RLS tables</strong>, split-email DLP, and fail-closed playbook gates.{' '}
+                <strong>V14.23</strong> adds Product/Engineering mode, overflow-safe E2E stepper cards, and an EN/తె/हि
+                worker app preview. External cash remains separated from{' '}
                 <strong>{formatINR(cf.closingDeferredRevenuePaise)} deferred revenue</strong>.
               </p>
               <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -198,9 +199,9 @@ export function ExecutiveView({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricCell
-              label="Verified V14.20 Audit"
-              value="8.30 / 10 COND."
-              subtext="ChatGPT 6.2 Sol High · 98/98 tests · V14.21 pending re-audit"
+              label="Verified V14.22.2 Audit"
+              value="8.40 / 10 COND."
+              subtext="V14.22.3 @ c5fa19f · CI 51914892582 green · 105/105 tests"
               tone="warning"
             />
             <MetricCell
@@ -226,7 +227,7 @@ export function ExecutiveView({
             <div className="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-lg p-5">
               <h2 className="text-base font-semibold text-[#0F172A]">Historical Independent Audit Scores</h2>
               <p className="text-xs text-[#64748B] mt-0.5 mb-4">
-                Historical baseline chart (V14.0–V14.2). Verified V14.20 reached 8.30/10 CONDITIONAL GO; V14.21 is intentionally unscored pending independent re-audit.
+                Historical baseline chart (V14.0–V14.2). Verified V14.22.2 reached 8.40 / 10 CONDITIONAL GO; V14.22.3 @ c5fa19f CI 51914892582 green (105/105 tests). V14.23 UX pass is intentionally unscored pending re-audit.
               </p>
               <div className="h-[260px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -646,7 +647,7 @@ export function ExecutiveView({
         <div className="space-y-6">
           <SectionHeader
             title="Forensic Repository &amp; Audit Findings"
-            description="Complete historical record of upstream defects, V14.0 (2.67), V14.1.1 (6.2), verified V14.20 (8.30/10 CONDITIONAL GO), and V14.21 pending re-audit state."
+            description="Complete historical record of upstream defects, V14.0 (2.67), V14.1.1 (6.2), V14.20 (8.30), verified V14.22.2 (8.40 / 10 CONDITIONAL GO), and V14.22.3 @ c5fa19f (CI 51914892582 green, 105/105 tests)."
           />
           <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
             <table className="w-full text-sm text-left border-collapse">
