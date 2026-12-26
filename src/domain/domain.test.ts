@@ -60,3 +60,30 @@ test('[T-HYG-01] V14.2 Hygiene: [P0-09/D-02/D-10/D-15/D-18] No fake GO/10-of-10 
     '.env.example missing app_runtime search_path contract'
   );
 });
+
+test('[T-SQL-03] V14.3 P0 Fix: [D-19] Committed journal entries are sealed via created_xid xid8 and BEFORE INSERT trigger', () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const sql = fs.readFileSync(path.join(root, 'src/data/sqlSchema.ts'), 'utf8');
+  assert.ok(sql.includes('created_xid     xid8 NOT NULL DEFAULT pg_current_xact_id()'), 'Missing created_xid column');
+  assert.ok(sql.includes('CREATE FUNCTION guard_journal_line_same_tx()'), 'Missing guard_journal_line_same_tx()');
+  assert.ok(sql.includes('CREATE TRIGGER trg_journal_line_same_tx'), 'Missing trg_journal_line_same_tx trigger');
+  assert.ok(sql.includes('already committed and sealed'), 'Missing sealed journal exception message');
+});
+
+test('[T-SQL-04] V14.3 P1 Fix: [D-17] Persistent webhook_events table enforces PK replay guard, signature_verified, and RLS', () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const sql = fs.readFileSync(path.join(root, 'src/data/sqlSchema.ts'), 'utf8');
+  assert.ok(sql.includes('CREATE TABLE atithi_v14.webhook_events'), 'Missing webhook_events table');
+  assert.ok(sql.includes('PRIMARY KEY (tenant_id, provider, provider_event_id)'), 'Missing webhook replay PK');
+  assert.ok(sql.includes('signature_verified  BOOLEAN NOT NULL CHECK (signature_verified = true)'), 'Missing signature_verified check');
+  assert.ok(sql.includes("'webhook_events'"), 'webhook_events missing from RLS array');
+});
+
+test('[T-FIN-03] V14.3 P1 Fix: [D-13] GST collected tracks actual cash receipt delay separately from invoiced GST', async () => {
+  const { v14CashFlowValley } = await import('./v13Engine');
+  const delayed = v14CashFlowValley({ collectionDelayMonths: 1 });
+  assert.ok(delayed.rows[0].gstInvoicedLiabilityPaise > 0, 'Month 1 must record invoiced GST');
+  assert.equal(delayed.rows[0].gstCollectedLiabilityPaise, 0, 'Month 1 must record 0 collected GST under 1-month delay');
+  assert.ok(delayed.rows[1].gstCollectedLiabilityPaise > 0, 'Month 2 must record Month 1 GST as collected');
+  assert.ok(delayed.closingGstInvoicedPaise > delayed.closingGstCollectedPaise, 'Closing invoiced GST must exceed collected GST under 1-month delay');
+});

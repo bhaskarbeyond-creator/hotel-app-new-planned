@@ -1,11 +1,13 @@
 -- Safe Explicit Rollback (No CASCADE — protects unrelated schemas)
 BEGIN;
+DROP TRIGGER IF EXISTS trg_journal_line_same_tx ON atithi_v14.journal_lines;
 DROP TRIGGER IF EXISTS trg_entry_balanced ON atithi_v14.journal_lines;
 DROP TRIGGER IF EXISTS trg_entry_min_lines ON atithi_v14.journal_entries;
 DROP TRIGGER IF EXISTS trg_guard_earn ON atithi_v14.journal_entries;
 DROP TRIGGER IF EXISTS trg_banquet_report_integrity ON atithi_v14.banquet_reports;
 DROP TRIGGER IF EXISTS trg_attendance_integrity ON atithi_v14.attendance_events;
 DROP TRIGGER IF EXISTS trg_assignment_seat_capacity ON atithi_v14.assignments;
+DROP TABLE IF EXISTS atithi_v14.webhook_events;
 DROP TABLE IF EXISTS atithi_v14.journal_lines;
 DROP TABLE IF EXISTS atithi_v14.journal_entries;
 DROP TABLE IF EXISTS atithi_v14.banquet_reports;
@@ -18,6 +20,7 @@ DROP TABLE IF EXISTS atithi_v14.property_delegations;
 DROP TABLE IF EXISTS atithi_v14.actors;
 DROP TABLE IF EXISTS atithi_v14.properties;
 DROP TABLE IF EXISTS atithi_v14.tenants;
+DROP FUNCTION IF EXISTS atithi_v14.guard_journal_line_same_tx();
 DROP FUNCTION IF EXISTS atithi_v14.enforce_assignment_seat_capacity();
 DROP FUNCTION IF EXISTS atithi_v14.enforce_attendance_integrity();
 DROP FUNCTION IF EXISTS atithi_v14.guard_banquet_report_integrity();

@@ -888,6 +888,7 @@ export interface CashFlowMonthRow {
   earnedSubRevenuePaise: Paise;
   remainingServiceMonths: number;
   deferredRevenueLiabilityPaise: Paise;
+  gstInvoicedLiabilityPaise: Paise;
   gstCollectedLiabilityPaise: Paise;
   refundReservePaise: Paise;
   unrestrictedOperatingCashPaise: Paise;
@@ -916,6 +917,7 @@ export function v14CashFlowValley(params?: {
   closingRemainingServiceMonths: number;
   closingEarnedSubRevenuePaise: Paise;
   closingDeferredRevenuePaise: Paise;
+  closingGstInvoicedPaise: Paise;
   closingGstCollectedPaise: Paise;
   closingRefundReservePaise: Paise;
   closingUnrestrictedOperatingCashPaise: Paise;
@@ -936,8 +938,10 @@ export function v14CashFlowValley(params?: {
   let annualMin = 0;
   let cumPrepayCollectedGross = 0;
   let cumRefundReserve = 0;
+  let cumGstInvoiced = 0;
   let cumGstCollected = 0;
   const delayedAnnualReceipts = new Array(newHotelsPerMonth.length + delay + 1).fill(0);
+  const delayedGstReceipts = new Array(newHotelsPerMonth.length + delay + 1).fill(0);
   const rows: CashFlowMonthRow[] = [];
 
   for (let i = 0; i < newHotelsPerMonth.length; i++) {
@@ -953,9 +957,11 @@ export function v14CashFlowValley(params?: {
     const netAfterDrag = Math.floor((grossInvoiceExGst * 9780) / 10000);
     delayedAnnualReceipts[i + delay] += netAfterDrag;
 
-    // GST (18%) collected separately as statutory liability (NOT operating cash!)
+    // [D-13 FIX] Track invoiced GST vs actually collected GST separately (respects collectionDelayMonths!)
     const gstForMonth = Math.round((grossInvoiceExGst * 18) / 100);
-    cumGstCollected += gstForMonth;
+    cumGstInvoiced += gstForMonth;
+    delayedGstReceipts[i + delay] += gstForMonth;
+    cumGstCollected += delayedGstReceipts[i];
 
     // 2.5% cash refund reserve set aside on collected prepayments
     const refundResThisMonth = ceilDiv(added * annualPrepayPaise * 250, 10000);
@@ -994,6 +1000,7 @@ export function v14CashFlowValley(params?: {
       earnedSubRevenuePaise,
       remainingServiceMonths,
       deferredRevenueLiabilityPaise,
+      gstInvoicedLiabilityPaise: cumGstInvoiced,
       gstCollectedLiabilityPaise: cumGstCollected,
       refundReservePaise: cumRefundReserve,
       unrestrictedOperatingCashPaise,
@@ -1011,6 +1018,7 @@ export function v14CashFlowValley(params?: {
     closingRemainingServiceMonths: last?.remainingServiceMonths ?? 0,
     closingEarnedSubRevenuePaise: last?.earnedSubRevenuePaise ?? 0,
     closingDeferredRevenuePaise: last?.deferredRevenueLiabilityPaise ?? 0,
+    closingGstInvoicedPaise: last?.gstInvoicedLiabilityPaise ?? 0,
     closingGstCollectedPaise: last?.gstCollectedLiabilityPaise ?? 0,
     closingRefundReservePaise: last?.refundReservePaise ?? 0,
     closingUnrestrictedOperatingCashPaise: last?.unrestrictedOperatingCashPaise ?? 0,

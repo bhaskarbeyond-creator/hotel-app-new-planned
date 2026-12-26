@@ -393,6 +393,7 @@ CREATE TABLE journal_entries (
   booking_id      UUID,
   report_id       UUID,
   reverses_id     UUID,
+  created_xid     xid8 NOT NULL DEFAULT pg_current_xact_id(),
   recorded_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, id),
   UNIQUE (tenant_id, idempotency_key),
@@ -495,7 +496,43 @@ LANGUAGE plpgsql
 SET search_path = atithi_v14, pg_temp AS $$
 BEGIN RAISE EXCEPTION 'Append-only ledger/audit table — append a RECOVERY_REVERSAL instead'; END; $$;
 
--- [D-03 FIX] Pooled Multi-Tenant RLS across ALL 12 tables (including tenants via id = require_tenant_id())
+-- [D-19 P0 FIX] Seal committed journal entries: reject any journal_lines INSERT outside the entry's creating transaction
+CREATE FUNCTION guard_journal_line_same_tx() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = atithi_v14, pg_temp AS $$
+DECLARE v_created_xid xid8;
+BEGIN
+  SELECT created_xid INTO v_created_xid
+    FROM atithi_v14.journal_entries
+   WHERE tenant_id = NEW.tenant_id AND id = NEW.entry_id;
+  IF v_created_xid IS NULL THEN
+    RAISE EXCEPTION 'Journal entry % not found in tenant %', NEW.entry_id, NEW.tenant_id;
+  END IF;
+  IF v_created_xid <> pg_current_xact_id() THEN
+    RAISE EXCEPTION 'Journal entry % is already committed and sealed — append a linked RECOVERY_REVERSAL or adjustment entry instead', NEW.entry_id;
+  END IF;
+  RETURN NEW;
+END; $$;
+
+CREATE TRIGGER trg_journal_line_same_tx
+  BEFORE INSERT ON atithi_v14.journal_lines
+  FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_journal_line_same_tx();
+
+-- [D-17 P1 FIX] Persistent, restart-safe webhook replay table with fail-closed RLS
+CREATE TABLE atithi_v14.webhook_events (
+  tenant_id           UUID NOT NULL,
+  provider            TEXT NOT NULL CHECK (provider IN ('RAZORPAY','RAZORPAY_ROUTE','MANUAL_SANDBOX')),
+  provider_event_id   TEXT NOT NULL CHECK (length(provider_event_id) BETWEEN 1 AND 128),
+  payload_fingerprint TEXT NOT NULL CHECK (payload_fingerprint ~ '^[a-f0-9]{64}$'),
+  signature_verified  BOOLEAN NOT NULL CHECK (signature_verified = true),
+  status              TEXT NOT NULL CHECK (status IN ('RECEIVED','PROCESSED','FAILED')),
+  received_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  processed_at        TIMESTAMPTZ,
+  PRIMARY KEY (tenant_id, provider, provider_event_id),
+  FOREIGN KEY (tenant_id) REFERENCES atithi_v14.tenants(id)
+);
+
+-- [D-03 FIX] Pooled Multi-Tenant RLS across ALL 13 tables (including tenants via id = require_tenant_id() and webhook_events)
 ALTER TABLE atithi_v14.tenants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE atithi_v14.tenants FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_self_isolation ON atithi_v14.tenants
@@ -508,7 +545,7 @@ BEGIN
   FOREACH t IN ARRAY ARRAY[
     'properties','actors','property_delegations','commands','bookings',
     'cancellations','assignments','attendance_events','banquet_reports',
-    'journal_entries','journal_lines'
+    'journal_entries','journal_lines','webhook_events'
   ] LOOP
     EXECUTE format('ALTER TABLE atithi_v14.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE atithi_v14.%I FORCE ROW LEVEL SECURITY', t);
