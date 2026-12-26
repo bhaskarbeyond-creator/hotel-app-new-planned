@@ -1,0 +1,156 @@
+/**
+ * AtithiOps Stage 4 — Central Pre-Settlement & Webhook API Server Foundation
+ *
+ * Uses built-in `node:http` + `node:crypto` (zero added dependencies, zero supply-chain bloat).
+ * Implements:
+ *   - GET  /api/health                -> runtime readiness & payment mode (never exposes secrets)
+ *   - POST /api/webhooks/razorpay     -> raw-body HMAC-SHA256 verification (fail-closed when unset)
+ *   - POST /api/settlements/evaluate  -> single central gate running evaluateZeroToleranceFraudGate()
+ *
+ * Security invariants:
+ *   - Strict body size cap (1 MB)
+ *   - Fail-closed 503 if RAZORPAY_WEBHOOK_SECRET is missing
+ *   - Constant-time HMAC comparison via verifyRazorpayWebhookSignature()
+ *   - Security headers (nosniff, DENY framing, no-store)
+ */
+
+import http, { type IncomingMessage, type ServerResponse } from 'node:http';
+import { verifyRazorpayWebhookSignature } from '../src/domain/paymentProvider';
+import { evaluateZeroToleranceFraudGate } from '../src/domain/fraudGuard';
+import { sha256HexSync } from '../src/domain/ledger';
+
+const MAX_BODY_BYTES = 1024 * 1024; // 1 MB hard cap
+
+export interface ServerConfig {
+  paymentProvider?: string;
+  razorpayWebhookSecret?: string;
+}
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Cache-Control': 'no-store',
+    'Content-Length': Buffer.byteLength(payload),
+  });
+  res.end(payload);
+}
+
+function readRawBody(req: IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    req.on('data', (chunk: Buffer) => {
+      total += chunk.length;
+      if (total > MAX_BODY_BYTES) {
+        reject(new Error('PAYLOAD_TOO_LARGE'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+export function createAtithiOpsServer(config?: ServerConfig): http.Server {
+  const paymentMode = config?.paymentProvider ?? process.env.PAYMENT_PROVIDER ?? 'MOCK_SANDBOX';
+  const webhookSecret = config?.razorpayWebhookSecret ?? process.env.RAZORPAY_WEBHOOK_SECRET ?? '';
+
+  return http.createServer(async (req, res) => {
+    const method = req.method ?? 'GET';
+    const url = (req.url ?? '/').split('?')[0];
+
+    try {
+      if (method === 'GET' && url === '/api/health') {
+        sendJson(res, 200, {
+          status: 'ok',
+          service: 'atithiops-api',
+          paymentMode,
+          webhookSecretConfigured: webhookSecret.length > 0,
+          databaseConnected: false, // Honest: PG16 pool wiring is Sprint 1
+        });
+        return;
+      }
+
+      if (method === 'POST' && url === '/api/webhooks/razorpay') {
+        if (!webhookSecret) {
+          sendJson(res, 503, {
+            error: 'WEBHOOK_SECRET_NOT_CONFIGURED',
+            message: 'Fail-closed: RAZORPAY_WEBHOOK_SECRET must be set to accept webhooks.',
+          });
+          return;
+        }
+        const sigHeader = req.headers['x-razorpay-signature'];
+        const signature = Array.isArray(sigHeader) ? sigHeader[0] ?? '' : sigHeader ?? '';
+        const rawBody = await readRawBody(req);
+        const check = verifyRazorpayWebhookSignature(rawBody, signature, webhookSecret);
+        if (!check.verified) {
+          sendJson(res, 401, {
+            error: 'INVALID_WEBHOOK_SIGNATURE',
+            reason: check.reason,
+          });
+          return;
+        }
+        let parsed: { event?: string; id?: string } = {};
+        try {
+          parsed = JSON.parse(rawBody) as { event?: string; id?: string };
+        } catch {
+          sendJson(res, 400, { error: 'INVALID_JSON_PAYLOAD' });
+          return;
+        }
+        sendJson(res, 200, {
+          accepted: true,
+          signatureVerified: true,
+          event: parsed.event ?? 'unknown',
+          eventId: parsed.id ?? null,
+          payloadFingerprint: sha256HexSync(rawBody),
+          persistence: 'PENDING_PG16_POOL', // Next: INSERT INTO atithi_v14.webhook_events
+        });
+        return;
+      }
+
+      if (method === 'POST' && url === '/api/settlements/evaluate') {
+        const rawBody = await readRawBody(req);
+        let payload: Parameters<typeof evaluateZeroToleranceFraudGate>[0];
+        try {
+          payload = JSON.parse(rawBody) as Parameters<typeof evaluateZeroToleranceFraudGate>[0];
+        } catch {
+          sendJson(res, 400, { error: 'INVALID_JSON_PAYLOAD' });
+          return;
+        }
+        if (!payload?.threeWay || !Array.isArray(payload.assignments) || !payload.collusion || !payload.settlement) {
+          sendJson(res, 400, { error: 'MISSING_REQUIRED_FIELDS' });
+          return;
+        }
+        const result = evaluateZeroToleranceFraudGate(payload);
+        sendJson(res, result.passed ? 200 : 422, {
+          decision: result.passed ? 'ALLOW_DBT_QUEUE' : result.noBlock ? 'HOLD_FOR_MANUAL_REVIEW' : 'BLOCK_SETTLEMENT',
+          ...result,
+        });
+        return;
+      }
+
+      sendJson(res, 404, { error: 'NOT_FOUND', path: url });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'PAYLOAD_TOO_LARGE') {
+        sendJson(res, 413, { error: 'PAYLOAD_TOO_LARGE' });
+        return;
+      }
+      sendJson(res, 500, { error: 'INTERNAL_SERVER_ERROR' });
+    }
+  });
+}
+
+// Start standalone when invoked directly: `npx tsx server/index.ts`
+const isMain = import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}`;
+if (isMain) {
+  const port = Number(process.env.PORT ?? 4000);
+  const server = createAtithiOpsServer();
+  server.listen(port, '127.0.0.1', () => {
+    console.log(`AtithiOps API listening on http://127.0.0.1:${port}`);
+  });
+}

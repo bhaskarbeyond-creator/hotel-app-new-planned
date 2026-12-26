@@ -1,0 +1,143 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import type { AddressInfo } from 'node:net';
+import { createAtithiOpsServer } from './index';
+
+async function withServer(
+  config: { paymentProvider?: string; razorpayWebhookSecret?: string },
+  fn: (baseUrl: string) => Promise<void>
+) {
+  const server = createAtithiOpsServer(config);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const { port } = server.address() as AddressInfo;
+  try {
+    await fn(`http://127.0.0.1:${port}`);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+test('[S-01] GET /api/health returns ok, security headers, and never leaks secret values', async () => {
+  const secret = 'whsec_super_secret_test_value_12345';
+  await withServer({ razorpayWebhookSecret: secret, paymentProvider: 'MOCK_SANDBOX' }, async (base) => {
+    const res = await fetch(`${base}/api/health`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(res.headers.get('x-frame-options'), 'DENY');
+    const text = await res.text();
+    assert.equal(text.includes(secret), false, 'Health endpoint leaked secret!');
+    const json = JSON.parse(text) as { status: string; webhookSecretConfigured: boolean; paymentMode: string };
+    assert.equal(json.status, 'ok');
+    assert.equal(json.webhookSecretConfigured, true);
+    assert.equal(json.paymentMode, 'MOCK_SANDBOX');
+  });
+});
+
+test('[S-02] POST /api/webhooks/razorpay fails closed (503) when secret is unconfigured', async () => {
+  await withServer({ razorpayWebhookSecret: '' }, async (base) => {
+    const res = await fetch(`${base}/api/webhooks/razorpay`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ event: 'payment.captured', id: 'evt_1' }),
+    });
+    assert.equal(res.status, 503);
+  });
+});
+
+test('[S-03] POST /api/webhooks/razorpay rejects forged HMAC (401) and accepts valid HMAC (200)', async () => {
+  const secret = 'whsec_ci_integration_secret';
+  const rawBody = JSON.stringify({ event: 'payment.captured', id: 'evt_valid_1' });
+  const validSig = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
+
+  await withServer({ razorpayWebhookSecret: secret }, async (base) => {
+    const forged = await fetch(`${base}/api/webhooks/razorpay`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-razorpay-signature': '0'.repeat(64) },
+      body: rawBody,
+    });
+    assert.equal(forged.status, 401);
+
+    const ok = await fetch(`${base}/api/webhooks/razorpay`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-razorpay-signature': validSig },
+      body: rawBody,
+    });
+    assert.equal(ok.status, 200);
+    const body = (await ok.json()) as { accepted: boolean; signatureVerified: boolean; payloadFingerprint: string };
+    assert.equal(body.accepted, true);
+    assert.equal(body.signatureVerified, true);
+    assert.match(body.payloadFingerprint, /^[a-f0-9]{64}$/);
+  });
+});
+
+test('[S-04] POST /api/settlements/evaluate blocks fraud (422) and allows clean DBT event (200)', async () => {
+  const now = 2_000_000;
+  const cleanPayload = {
+    threeWay: {
+      bookingId: 'EVT-1',
+      beoAuthorizedHeadcount: 20,
+      writtenAddendumApproved: false,
+      securityGatePassCount: 20,
+      spotCheckCount: 20,
+      billedHeadcount: 20,
+    },
+    assignments: [
+      {
+        workerId: 'W-1',
+        kycMaskedHash: 'a'.repeat(64),
+        propertyId: 'P-1',
+        bookingId: 'EVT-1',
+        shiftStartMs: 0,
+        shiftEndMs: 1000,
+        verifiedRole: 'STEWARD',
+        billedRole: 'STEWARD',
+        clockInDistanceMeters: 50,
+        scheduledMinutes: 480,
+        billedMinutes: 480,
+        actualWorkedMinutes: 480,
+        floorExtensionApproved: false,
+        surgeMultiplierApplied: 1,
+        surgeApproved: false,
+        dpdpConsentRecorded: true,
+      },
+    ],
+    collusion: { managerId: 'M-1', totalBookingsReviewed: 10, topAgencyBookingsCount: 5, reviewDurationSeconds: 180 },
+    settlement: {
+      channel: 'UPI',
+      agencyLicenseValidUntilMs: now + 86_400_000,
+      evaluationTimeMs: now,
+      monthlyEcrUploaded: true,
+      offeredDailyWagePaise: 90000,
+      stateMinDailyWagePaise: 70000,
+      invoiceAgeDays: 10,
+      invoicePaid: false,
+    },
+  };
+
+  await withServer({}, async (base) => {
+    const okRes = await fetch(`${base}/api/settlements/evaluate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(cleanPayload),
+    });
+    assert.equal(okRes.status, 200);
+    const okJson = (await okRes.json()) as { decision: string; passed: boolean };
+    assert.equal(okJson.decision, 'ALLOW_DBT_QUEUE');
+    assert.equal(okJson.passed, true);
+
+    const fraudPayload = {
+      ...cleanPayload,
+      settlement: { ...cleanPayload.settlement, channel: 'PETTY_CASH' },
+    };
+    const blockRes = await fetch(`${base}/api/settlements/evaluate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(fraudPayload),
+    });
+    assert.equal(blockRes.status, 422);
+    const blockJson = (await blockRes.json()) as { decision: string; passed: boolean };
+    assert.equal(blockJson.decision, 'BLOCK_SETTLEMENT');
+    assert.equal(blockJson.passed, false);
+  });
+});
