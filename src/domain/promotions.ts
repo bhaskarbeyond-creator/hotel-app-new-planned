@@ -1,0 +1,253 @@
+/**
+ * AtithiOps V14.4 — Tiered Hotel-First SaaS, Margin-Protected Promotions & Incentives Engine
+ *
+ * Addresses the operational-to-commercial alignment & incentive gaps (all amounts integer paise, ex-GST):
+ *   1. Tiered annual plans tied to event volume (prevents 40-event halls paying 2-event pricing)
+ *   2. Strict ARR discount floor (₹54,000/yr ex-GST minimum without explicit founder override)
+ *   3. Non-stackable promo codes (SHADOW14 pilot, FOUNDER10 setup waiver only)
+ *   4. Renewal-only referral credits (₹5,000 credit after paid invoice + 90 active days — zero cash leak)
+ *   5. Agency Gold Compliance Tier (real upside for uploading KYC/ECR + keeping 0 no-shows)
+ */
+
+import type { Paise } from './commercial';
+
+export type SaasTierCode = 'STARTER_15' | 'GROWTH_40' | 'ENTERPRISE';
+
+export interface SaasTierPlan {
+  code: SaasTierCode;
+  label: string;
+  annualPriceExGstPaise: Paise;
+  setupFeeExGstPaise: Paise;
+  includedEventsPerMonth: number;
+  overagePerEventPaise: Paise;
+}
+
+export const SAAS_TIER_PLANS: Record<SaasTierCode, SaasTierPlan> = {
+  STARTER_15: {
+    code: 'STARTER_15',
+    label: 'Starter (≤15 banquets/mo)',
+    annualPriceExGstPaise: 5999000, // ₹59,990/yr ex-GST
+    setupFeeExGstPaise: 999900, // ₹9,999 one-time
+    includedEventsPerMonth: 15,
+    overagePerEventPaise: 29900, // ₹299/event over cap
+  },
+  GROWTH_40: {
+    code: 'GROWTH_40',
+    label: 'Growth (≤40 banquets/mo)',
+    annualPriceExGstPaise: 8607000, // ₹86,070/yr ex-GST (30% margin floor @ 35 hotels)
+    setupFeeExGstPaise: 999900,
+    includedEventsPerMonth: 40,
+    overagePerEventPaise: 24900, // ₹249/event over cap
+  },
+  ENTERPRISE: {
+    code: 'ENTERPRISE',
+    label: 'Enterprise / Multi-Hall (>40 banquets/mo)',
+    annualPriceExGstPaise: 9792000, // ₹97,920/yr ex-GST floor (custom above)
+    setupFeeExGstPaise: 1999900,
+    includedEventsPerMonth: 100,
+    overagePerEventPaise: 19900,
+  },
+};
+
+export const MIN_ANNUAL_ARR_FLOOR_PAISE: Paise = 5400000; // ₹54,000/yr ex-GST
+export const REFERRAL_RENEWAL_CREDIT_PAISE: Paise = 500000; // ₹5,000 renewal-only credit
+export const REFERRAL_MIN_ACTIVE_DAYS = 90;
+
+export type PromoCode = 'SHADOW14' | 'FOUNDER10';
+
+export interface PromoApplicationInput {
+  tier: SaasTierCode;
+  promoCodes: string[];
+  manualDiscountPaise?: Paise;
+  founderOverrideApproved?: boolean;
+  existingFounderCohortCount?: number;
+  nowMs: number;
+  promoExpiresAtMs?: number;
+}
+
+export interface PromoQuoteResult {
+  allowed: boolean;
+  reason?: string;
+  tier: SaasTierCode;
+  effectiveAnnualArrExGstPaise: Paise;
+  effectiveSetupFeeExGstPaise: Paise;
+  gst18Paise: Paise;
+  totalFirstYearInclGstPaise: Paise;
+  pilotDays: number;
+  appliedPromo: PromoCode | null;
+}
+
+export function quoteTierWithPromo(input: PromoApplicationInput): PromoQuoteResult {
+  const plan = SAAS_TIER_PLANS[input.tier];
+  if (!plan) {
+    return {
+      allowed: false,
+      reason: `Unknown tier '${String(input.tier)}'`,
+      tier: input.tier,
+      effectiveAnnualArrExGstPaise: 0,
+      effectiveSetupFeeExGstPaise: 0,
+      gst18Paise: 0,
+      totalFirstYearInclGstPaise: 0,
+      pilotDays: 0,
+      appliedPromo: null,
+    };
+  }
+
+  const normalizedCodes = input.promoCodes.map((c) => c.trim().toUpperCase()).filter(Boolean);
+  if (normalizedCodes.length > 1) {
+    return {
+      allowed: false,
+      reason: 'Promo codes are non-stackable (at most 1 promo code per contract).',
+      tier: input.tier,
+      effectiveAnnualArrExGstPaise: plan.annualPriceExGstPaise,
+      effectiveSetupFeeExGstPaise: plan.setupFeeExGstPaise,
+      gst18Paise: 0,
+      totalFirstYearInclGstPaise: 0,
+      pilotDays: 0,
+      appliedPromo: null,
+    };
+  }
+
+  const manualDiscount = input.manualDiscountPaise ?? 0;
+  if (!Number.isFinite(manualDiscount) || manualDiscount < 0) {
+    return {
+      allowed: false,
+      reason: 'Invalid/negative manual discount amount.',
+      tier: input.tier,
+      effectiveAnnualArrExGstPaise: plan.annualPriceExGstPaise,
+      effectiveSetupFeeExGstPaise: plan.setupFeeExGstPaise,
+      gst18Paise: 0,
+      totalFirstYearInclGstPaise: 0,
+      pilotDays: 0,
+      appliedPromo: null,
+    };
+  }
+
+  if (input.promoExpiresAtMs !== undefined && normalizedCodes.length === 1 && input.nowMs > input.promoExpiresAtMs) {
+    return {
+      allowed: false,
+      reason: `Promo code '${normalizedCodes[0]}' has expired.`,
+      tier: input.tier,
+      effectiveAnnualArrExGstPaise: plan.annualPriceExGstPaise,
+      effectiveSetupFeeExGstPaise: plan.setupFeeExGstPaise,
+      gst18Paise: 0,
+      totalFirstYearInclGstPaise: 0,
+      pilotDays: 0,
+      appliedPromo: null,
+    };
+  }
+
+  let effectiveArr = plan.annualPriceExGstPaise - manualDiscount;
+  let effectiveSetup = plan.setupFeeExGstPaise;
+  let pilotDays = 0;
+  let appliedPromo: PromoCode | null = null;
+
+  if (normalizedCodes.length === 1) {
+    const code = normalizedCodes[0];
+    if (code === 'SHADOW14') {
+      pilotDays = 14;
+      appliedPromo = 'SHADOW14';
+    } else if (code === 'FOUNDER10') {
+      if ((input.existingFounderCohortCount ?? 0) >= 10) {
+        return {
+          allowed: false,
+          reason: 'FOUNDER10 cohort cap (10 hotels) reached.',
+          tier: input.tier,
+          effectiveAnnualArrExGstPaise: plan.annualPriceExGstPaise,
+          effectiveSetupFeeExGstPaise: plan.setupFeeExGstPaise,
+          gst18Paise: 0,
+          totalFirstYearInclGstPaise: 0,
+          pilotDays: 0,
+          appliedPromo: null,
+        };
+      }
+      effectiveSetup = 0; // Setup fee waived ONLY — full ARR protected!
+      appliedPromo = 'FOUNDER10';
+    } else {
+      return {
+        allowed: false,
+        reason: `Unknown promo code '${code}'.`,
+        tier: input.tier,
+        effectiveAnnualArrExGstPaise: plan.annualPriceExGstPaise,
+        effectiveSetupFeeExGstPaise: plan.setupFeeExGstPaise,
+        gst18Paise: 0,
+        totalFirstYearInclGstPaise: 0,
+        pilotDays: 0,
+        appliedPromo: null,
+      };
+    }
+  }
+
+  if (effectiveArr < MIN_ANNUAL_ARR_FLOOR_PAISE && !input.founderOverrideApproved) {
+    return {
+      allowed: false,
+      reason: `Effective ARR (${effectiveArr}p) breaches ₹54,000/yr ex-GST margin floor without founder override.`,
+      tier: input.tier,
+      effectiveAnnualArrExGstPaise: effectiveArr,
+      effectiveSetupFeeExGstPaise: effectiveSetup,
+      gst18Paise: 0,
+      totalFirstYearInclGstPaise: 0,
+      pilotDays,
+      appliedPromo,
+    };
+  }
+
+  const exGstTotal = Math.max(0, effectiveArr) + effectiveSetup;
+  const gst18Paise = Math.round((exGstTotal * 18) / 100);
+  return {
+    allowed: true,
+    tier: input.tier,
+    effectiveAnnualArrExGstPaise: effectiveArr,
+    effectiveSetupFeeExGstPaise: effectiveSetup,
+    gst18Paise,
+    totalFirstYearInclGstPaise: exGstTotal + gst18Paise,
+    pilotDays,
+    appliedPromo,
+  };
+}
+
+/** Monthly event overage charge above tier included cap (integer paise, ex-GST). */
+export function calculateTierOveragePaise(tier: SaasTierCode, eventsThisMonth: number): Paise {
+  const plan = SAAS_TIER_PLANS[tier];
+  if (!plan || !Number.isFinite(eventsThisMonth) || eventsThisMonth <= plan.includedEventsPerMonth) {
+    return 0;
+  }
+  return Math.floor(eventsThisMonth - plan.includedEventsPerMonth) * plan.overagePerEventPaise;
+}
+
+/** Renewal-only hotel referral credit (zero upfront cash leak, zero fake referrals). */
+export function evaluateReferralCredit(params: {
+  referredHotelPaidAnnualInvoice: boolean;
+  referredHotelActiveDays: number;
+  creditAlreadyIssued: boolean;
+  referrerActive: boolean;
+}): { eligible: boolean; creditPaise: Paise; reason?: string } {
+  if (!params.referrerActive) return { eligible: false, creditPaise: 0, reason: 'Referrer subscription inactive' };
+  if (params.creditAlreadyIssued) return { eligible: false, creditPaise: 0, reason: 'Credit already issued' };
+  if (!params.referredHotelPaidAnnualInvoice) return { eligible: false, creditPaise: 0, reason: 'Referred hotel invoice unpaid' };
+  if (!Number.isFinite(params.referredHotelActiveDays) || params.referredHotelActiveDays < REFERRAL_MIN_ACTIVE_DAYS) {
+    return { eligible: false, creditPaise: 0, reason: `Minimum ${REFERRAL_MIN_ACTIVE_DAYS} active days required` };
+  }
+  return { eligible: true, creditPaise: REFERRAL_RENEWAL_CREDIT_PAISE };
+}
+
+/** Agency Gold Compliance Tier — real incentive for timely KYC/ECR + zero no-shows. */
+export function evaluateAgencyComplianceTier(params: {
+  activeClraLicense: boolean;
+  timelyMonthlyEcr: boolean;
+  noShowCountLast10Events: number;
+  disputeRatePct: number;
+}): { tier: 'GOLD' | 'STANDARD' | 'HOLD'; fasterPaySlaDays: number | null; waterfallPriority: boolean } {
+  if (!params.activeClraLicense || !params.timelyMonthlyEcr) {
+    return { tier: 'HOLD', fasterPaySlaDays: null, waterfallPriority: false };
+  }
+  if (
+    params.noShowCountLast10Events === 0 &&
+    Number.isFinite(params.disputeRatePct) &&
+    params.disputeRatePct >= 0 &&
+    params.disputeRatePct < 2
+  ) {
+    return { tier: 'GOLD', fasterPaySlaDays: 7, waterfallPriority: true };
+  }
+  return { tier: 'STANDARD', fasterPaySlaDays: 15, waterfallPriority: false };
+}

@@ -601,3 +601,54 @@ test('[T-GEO-03] OpenMaps: Anti-spoof teleport detector blocks impossible travel
   assert.equal(blocked.requiresQrFallback, true);
 });
 
+test('[T-PRO-01] Promotions: Rejects stacked promos, expired codes, unknown codes, and cohort cap >10', async () => {
+  const pro = await import('./promotions');
+  const now = 2_000_000;
+  assert.equal(pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: ['SHADOW14', 'FOUNDER10'], nowMs: now }).allowed, false);
+  assert.equal(pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: ['FOUNDER10'], nowMs: now, promoExpiresAtMs: now - 1 }).allowed, false);
+  assert.equal(pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: ['FAKE50'], nowMs: now }).allowed, false);
+  assert.equal(pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: ['FOUNDER10'], nowMs: now, existingFounderCohortCount: 10 }).allowed, false);
+});
+
+test('[T-PRO-02] Promotions: FOUNDER10 waives setup fee ONLY while protecting ₹59,990/yr ARR & margin floor', async () => {
+  const pro = await import('./promotions');
+  const now = 2_000_000;
+  const q = pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: ['FOUNDER10'], nowMs: now, existingFounderCohortCount: 3 });
+  assert.equal(q.allowed, true);
+  assert.equal(q.effectiveAnnualArrExGstPaise, 5999000);
+  assert.equal(q.effectiveSetupFeeExGstPaise, 0);
+  assert.equal(q.gst18Paise, Math.round((5999000 * 18) / 100));
+
+  const belowFloor = pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: [], manualDiscountPaise: 1000000, nowMs: now });
+  assert.equal(belowFloor.allowed, false);
+  const overridden = pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: [], manualDiscountPaise: 1000000, founderOverrideApproved: true, nowMs: now });
+  assert.equal(overridden.allowed, true);
+});
+
+test('[T-PRO-03] Promotions: Tiered event overage charges only above included monthly cap', async () => {
+  const pro = await import('./promotions');
+  assert.equal(pro.calculateTierOveragePaise('STARTER_15', 15), 0);
+  assert.equal(pro.calculateTierOveragePaise('STARTER_15', 20), 5 * 29900);
+  assert.equal(pro.calculateTierOveragePaise('GROWTH_40', 42), 2 * 24900);
+});
+
+test('[T-PRO-04] Promotions: Renewal-only ₹5,000 referral credit requires paid invoice + 90 active days + no duplicate', async () => {
+  const pro = await import('./promotions');
+  assert.equal(pro.evaluateReferralCredit({ referredHotelPaidAnnualInvoice: false, referredHotelActiveDays: 120, creditAlreadyIssued: false, referrerActive: true }).eligible, false);
+  assert.equal(pro.evaluateReferralCredit({ referredHotelPaidAnnualInvoice: true, referredHotelActiveDays: 89, creditAlreadyIssued: false, referrerActive: true }).eligible, false);
+  assert.equal(pro.evaluateReferralCredit({ referredHotelPaidAnnualInvoice: true, referredHotelActiveDays: 90, creditAlreadyIssued: true, referrerActive: true }).eligible, false);
+  const ok = pro.evaluateReferralCredit({ referredHotelPaidAnnualInvoice: true, referredHotelActiveDays: 90, creditAlreadyIssued: false, referrerActive: true });
+  assert.equal(ok.eligible, true);
+  assert.equal(ok.creditPaise, 500000);
+});
+
+test('[T-PRO-05] Promotions: Agency Gold Compliance Tier grants 7-day faster-pay SLA & waterfall priority', async () => {
+  const pro = await import('./promotions');
+  assert.equal(pro.evaluateAgencyComplianceTier({ activeClraLicense: false, timelyMonthlyEcr: true, noShowCountLast10Events: 0, disputeRatePct: 0 }).tier, 'HOLD');
+  assert.equal(pro.evaluateAgencyComplianceTier({ activeClraLicense: true, timelyMonthlyEcr: true, noShowCountLast10Events: 1, disputeRatePct: 0.5 }).tier, 'STANDARD');
+  const gold = pro.evaluateAgencyComplianceTier({ activeClraLicense: true, timelyMonthlyEcr: true, noShowCountLast10Events: 0, disputeRatePct: 1.2 });
+  assert.equal(gold.tier, 'GOLD');
+  assert.equal(gold.fasterPaySlaDays, 7);
+  assert.equal(gold.waterfallPriority, true);
+});
+
