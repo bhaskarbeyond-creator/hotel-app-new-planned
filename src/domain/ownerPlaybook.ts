@@ -200,6 +200,10 @@ export interface OwnerRedFlagMetrics {
   trailing30dContributionPaise?: number;
   /** Current trailing 30-day fixed cost in paise (defaults to ₹5,000). */
   monthlyFixedCostPaise?: number;
+  /** Consecutive months with contribution >= 100% of fixed cost (RF-05 requires >= 2). */
+  consecutiveBreakEvenMonths?: number;
+  /** Months of collected cash runway at current burn (RF-05 requires >= 3). */
+  collectedRunwayMonths?: number;
   /** Percentage (0+) of the current active budget tranche already committed. */
   trancheCommittedPct?: number;
   /** Remaining cash runway in days at current burn rate. */
@@ -259,155 +263,233 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
   const criticalOverride = safetyIncidents > 0 || payoutErrors > 0;
 
   // RF-01: Demo -> Paid conversion (min sample: 20 demos)
-  const completedDemos = isNonNegativeFinite(metrics.completedDemos) ? metrics.completedDemos : 0;
-  const paidConversions = isNonNegativeFinite(metrics.paidConversions) ? metrics.paidConversions : 0;
   let rf01Status: RedFlagStatus = 'INSUFFICIENT_DATA';
   let rf01Measured = 'Not measured (0 / 20 demos)';
-  let rf01Detail = 'Need >= 20 completed remote demos before judging demo-to-paid conversion.';
-  if (metrics.completedDemos !== undefined && completedDemos >= 20) {
-    const convPct = Math.min(100, Math.round((paidConversions / completedDemos) * 10000) / 100);
-    rf01Measured = `${convPct.toFixed(1)}% (${paidConversions}/${completedDemos})`;
-    if (convPct >= 20) {
-      rf01Status = 'GREEN';
-      rf01Detail = 'Demo-to-paid conversion meets >= 20% healthy target.';
-    } else if (convPct >= 10) {
-      rf01Status = 'YELLOW';
-      rf01Detail = 'Conversion between 10% and <20%; tighten pitch & target qualification before scaling demos.';
-    } else {
-      rf01Status = 'RED';
-      rf01Detail = 'Conversion < 10% after 20+ demos; unfunded live trials disabled immediately.';
+  let rf01Detail = 'Need >= 20 completed remote demos and valid paidConversions before judging conversion.';
+  if (
+    isNonNegativeFinite(metrics.completedDemos) &&
+    isNonNegativeFinite(metrics.paidConversions) &&
+    metrics.paidConversions <= metrics.completedDemos
+  ) {
+    const completedDemos = metrics.completedDemos;
+    const paidConversions = metrics.paidConversions;
+    if (completedDemos >= 20) {
+      const convPct = Math.round((paidConversions / completedDemos) * 10000) / 100;
+      rf01Measured = `${convPct.toFixed(1)}% (${paidConversions}/${completedDemos})`;
+      if (convPct >= 20) {
+        rf01Status = 'GREEN';
+        rf01Detail = 'Demo-to-paid conversion meets >= 20% healthy target.';
+      } else if (convPct >= 10) {
+        rf01Status = 'YELLOW';
+        rf01Detail = 'Conversion between 10% and <20%; tighten pitch & target qualification before scaling demos.';
+      } else {
+        rf01Status = 'RED';
+        rf01Detail = 'Conversion < 10% after 20+ demos; unfunded live trials disabled immediately.';
+      }
+    } else if (completedDemos > 0) {
+      rf01Measured = `Insufficient sample (${completedDemos} / 20 demos)`;
+      rf01Detail = `Only ${completedDemos} demo(s) logged; minimum 20 required (never marked GREEN early).`;
     }
-  } else if (metrics.completedDemos !== undefined && completedDemos > 0) {
-    rf01Measured = `Insufficient sample (${completedDemos} / 20 demos)`;
-    rf01Detail = `Only ${completedDemos} demo(s) logged; minimum 20 required (never marked GREEN early).`;
+  } else if (metrics.completedDemos !== undefined || metrics.paidConversions !== undefined) {
+    rf01Measured = 'Invalid or partial input';
+    rf01Detail = 'Missing, NaN, negative, or inconsistent demo/conversion inputs — held as INSUFFICIENT_DATA.';
   }
 
   // RF-02: Agency concentration & contact-leak incidents
-  const hasAgencyInput =
-    metrics.eligibleAgencies !== undefined ||
-    metrics.topAgencySharePct !== undefined ||
-    metrics.contactLeakIncidents !== undefined;
+  const validEligible = isNonNegativeFinite(metrics.eligibleAgencies);
+  const validTopShare = isNonNegativeFinite(metrics.topAgencySharePct) && metrics.topAgencySharePct <= 100;
+  const validLeaks = isNonNegativeFinite(metrics.contactLeakIncidents);
   let rf02Status: RedFlagStatus = 'INSUFFICIENT_DATA';
   let rf02Measured = 'Not measured';
-  let rf02Detail = 'Log active eligible agencies, top-agency share, and leak incidents to evaluate RF-02.';
-  if (hasAgencyInput) {
-    const eligible = isNonNegativeFinite(metrics.eligibleAgencies) ? metrics.eligibleAgencies : 0;
-    const topShare = isNonNegativeFinite(metrics.topAgencySharePct) ? metrics.topAgencySharePct : 0;
-    const leaks = isNonNegativeFinite(metrics.contactLeakIncidents) ? metrics.contactLeakIncidents : 0;
+  let rf02Detail = 'Log active eligible agencies, top-agency share (0–100%), and leak incidents to evaluate RF-02.';
+  if (
+    (validEligible && metrics.eligibleAgencies! < 2) ||
+    (validLeaks && metrics.contactLeakIncidents! >= 2)
+  ) {
+    const eLabel = validEligible ? `${metrics.eligibleAgencies} agencies` : 'unknown agencies';
+    const sLabel = validTopShare ? `${metrics.topAgencySharePct!.toFixed(0)}% top share` : 'unknown share';
+    const lLabel = validLeaks ? `${metrics.contactLeakIncidents} leak(s)` : 'unknown leaks';
+    rf02Measured = `${eLabel} · ${sLabel} · ${lLabel}`;
+    rf02Status = 'RED';
+    rf02Detail = 'Fewer than 2 eligible agencies or >= 2 contact-leak incidents; unverified agency dispatch disabled.';
+  } else if (validEligible && validTopShare && validLeaks) {
+    const eligible = metrics.eligibleAgencies!;
+    const topShare = metrics.topAgencySharePct!;
+    const leaks = metrics.contactLeakIncidents!;
     rf02Measured = `${eligible} agencies · ${topShare.toFixed(0)}% top share · ${leaks} leak(s)`;
-    if (eligible < 2 || leaks >= 2) {
-      rf02Status = 'RED';
-      rf02Detail = 'Fewer than 2 eligible agencies or >= 2 contact-leak incidents; unverified agency dispatch disabled.';
-    } else if (topShare > 60 || leaks === 1) {
+    if (topShare > 60 || leaks === 1) {
       rf02Status = 'YELLOW';
       rf02Detail = 'Single-agency share > 60% or 1 contact-leak incident; onboard backup agency immediately.';
     } else {
       rf02Status = 'GREEN';
       rf02Detail = 'Diversified (>= 2 agencies, <= 60% top share) with zero leak incidents.';
     }
+  } else if (
+    metrics.eligibleAgencies !== undefined ||
+    metrics.topAgencySharePct !== undefined ||
+    metrics.contactLeakIncidents !== undefined
+  ) {
+    rf02Measured = 'Invalid or partial input';
+    rf02Detail = 'Missing, NaN, negative, or out-of-range agency metrics — held as INSUFFICIENT_DATA.';
   }
 
   // RF-03: QR check-in 60s success rate (min sample: 30 attempts)
-  const qrAttempts = isNonNegativeFinite(metrics.qrCheckInAttempts) ? metrics.qrCheckInAttempts : 0;
-  const qrSuccess = isNonNegativeFinite(metrics.qrCheckInSuccessWithin60s) ? metrics.qrCheckInSuccessWithin60s : 0;
   let rf03Status: RedFlagStatus = 'INSUFFICIENT_DATA';
   let rf03Measured = 'Not measured (0 / 30 attempts)';
-  let rf03Detail = 'Need >= 30 QR check-in attempts before judging venue check-in reliability.';
-  if (metrics.qrCheckInAttempts !== undefined && qrAttempts >= 30) {
-    const successPct = Math.min(100, Math.round((qrSuccess / qrAttempts) * 10000) / 100);
-    rf03Measured = `${successPct.toFixed(1)}% (${qrSuccess}/${qrAttempts})`;
-    if (successPct >= 95) {
-      rf03Status = 'GREEN';
-      rf03Detail = 'QR check-in succeeds within 60s for >= 95% of attempts.';
-    } else if (successPct >= 90) {
-      rf03Status = 'YELLOW';
-      rf03Detail = 'QR success between 90% and <95%; verify venue connectivity & keep paper fallback ready.';
-    } else {
-      rf03Status = 'RED';
-      rf03Detail = 'QR success < 90%; online-only check-in disabled (switch affected venue to offline fallback).';
+  let rf03Detail = 'Need >= 30 QR check-in attempts and valid success count before judging venue check-in reliability.';
+  if (
+    isNonNegativeFinite(metrics.qrCheckInAttempts) &&
+    isNonNegativeFinite(metrics.qrCheckInSuccessWithin60s) &&
+    metrics.qrCheckInSuccessWithin60s <= metrics.qrCheckInAttempts
+  ) {
+    const qrAttempts = metrics.qrCheckInAttempts;
+    const qrSuccess = metrics.qrCheckInSuccessWithin60s;
+    if (qrAttempts >= 30) {
+      const successPct = Math.round((qrSuccess / qrAttempts) * 10000) / 100;
+      rf03Measured = `${successPct.toFixed(1)}% (${qrSuccess}/${qrAttempts})`;
+      if (successPct >= 95) {
+        rf03Status = 'GREEN';
+        rf03Detail = 'QR check-in succeeds within 60s for >= 95% of attempts.';
+      } else if (successPct >= 90) {
+        rf03Status = 'YELLOW';
+        rf03Detail = 'QR success between 90% and <95%; verify venue connectivity & keep paper fallback ready.';
+      } else {
+        rf03Status = 'RED';
+        rf03Detail = 'QR success < 90%; online-only check-in disabled (switch affected venue to offline fallback).';
+      }
+    } else if (qrAttempts > 0) {
+      rf03Measured = `Insufficient sample (${qrAttempts} / 30 attempts)`;
+      rf03Detail = `Only ${qrAttempts} attempt(s) logged; minimum 30 required.`;
     }
-  } else if (metrics.qrCheckInAttempts !== undefined && qrAttempts > 0) {
-    rf03Measured = `Insufficient sample (${qrAttempts} / 30 attempts)`;
-    rf03Detail = `Only ${qrAttempts} attempt(s) logged; minimum 30 required.`;
+  } else if (metrics.qrCheckInAttempts !== undefined || metrics.qrCheckInSuccessWithin60s !== undefined) {
+    rf03Measured = 'Invalid or partial input';
+    rf03Detail = 'Missing, NaN, negative, or inconsistent QR check-in inputs — held as INSUFFICIENT_DATA.';
   }
 
   // RF-04: Post-T-3h no-show rate (min sample: 50 assignments)
-  const assignments = isNonNegativeFinite(metrics.postT3hAssignments) ? metrics.postT3hAssignments : 0;
-  const noShows = isNonNegativeFinite(metrics.postT3hNoShows) ? metrics.postT3hNoShows : 0;
   let rf04Status: RedFlagStatus = 'INSUFFICIENT_DATA';
   let rf04Measured = 'Not measured (0 / 50 assignments)';
-  let rf04Detail = 'Need >= 50 post-T-3h assignments before judging crew reliability.';
-  if (metrics.postT3hAssignments !== undefined && assignments >= 50) {
-    const noShowPct = Math.min(100, Math.round((noShows / assignments) * 10000) / 100);
-    rf04Measured = `${noShowPct.toFixed(1)}% (${noShows}/${assignments})`;
-    if (noShowPct <= 5) {
-      rf04Status = 'GREEN';
-      rf04Detail = 'Post-T-3h no-show rate is within <= 5% target.';
-    } else if (noShowPct <= 10) {
-      rf04Status = 'YELLOW';
-      rf04Detail = 'No-show rate between >5% and 10%; tighten T-6h confirmations & standby buffer.';
-    } else {
-      rf04Status = 'RED';
-      rf04Detail = 'No-show rate > 10%; new bookings disabled for affected role/agency.';
+  let rf04Detail = 'Need >= 50 post-T-3h assignments and valid no-show count before judging crew reliability.';
+  if (
+    isNonNegativeFinite(metrics.postT3hAssignments) &&
+    isNonNegativeFinite(metrics.postT3hNoShows) &&
+    metrics.postT3hNoShows <= metrics.postT3hAssignments
+  ) {
+    const assignments = metrics.postT3hAssignments;
+    const noShows = metrics.postT3hNoShows;
+    if (assignments >= 50) {
+      const noShowPct = Math.round((noShows / assignments) * 10000) / 100;
+      rf04Measured = `${noShowPct.toFixed(1)}% (${noShows}/${assignments})`;
+      if (noShowPct <= 5) {
+        rf04Status = 'GREEN';
+        rf04Detail = 'Post-T-3h no-show rate is within <= 5% target.';
+      } else if (noShowPct <= 10) {
+        rf04Status = 'YELLOW';
+        rf04Detail = 'No-show rate between >5% and 10%; tighten T-6h confirmations & standby buffer.';
+      } else {
+        rf04Status = 'RED';
+        rf04Detail = 'No-show rate > 10%; new bookings disabled for affected role/agency.';
+      }
+    } else if (assignments > 0) {
+      rf04Measured = `Insufficient sample (${assignments} / 50 assignments)`;
+      rf04Detail = `Only ${assignments} assignment(s) logged; minimum 50 required.`;
     }
-  } else if (metrics.postT3hAssignments !== undefined && assignments > 0) {
-    rf04Measured = `Insufficient sample (${assignments} / 50 assignments)`;
-    rf04Detail = `Only ${assignments} assignment(s) logged; minimum 50 required.`;
+  } else if (metrics.postT3hAssignments !== undefined || metrics.postT3hNoShows !== undefined) {
+    rf04Measured = 'Invalid or partial input';
+    rf04Detail = 'Missing, NaN, negative, or inconsistent assignment/no-show inputs — held as INSUFFICIENT_DATA.';
   }
 
-  // RF-05: Break-even coverage (trailing 30d contribution / monthly fixed cost)
+  // RF-05: Break-even coverage + sustained durability gates (L-05: >= 2 consec months & >= 3 mo runway)
+  const validFixedCost =
+    metrics.monthlyFixedCostPaise === undefined
+      ? true
+      : typeof metrics.monthlyFixedCostPaise === 'number' &&
+        Number.isFinite(metrics.monthlyFixedCostPaise) &&
+        metrics.monthlyFixedCostPaise > 0;
   const fixedCost =
-    isNonNegativeFinite(metrics.monthlyFixedCostPaise) && metrics.monthlyFixedCostPaise > 0
+    metrics.monthlyFixedCostPaise !== undefined && validFixedCost
       ? metrics.monthlyFixedCostPaise
       : STAGE0_MONTHLY_FIXED_COST.totalMonthlyPaise;
   const dayNumber = isNonNegativeFinite(metrics.dayNumber) ? metrics.dayNumber : 0;
+  const validConsecMonths = isNonNegativeFinite(metrics.consecutiveBreakEvenMonths);
+  const validRunwayMonths = isNonNegativeFinite(metrics.collectedRunwayMonths);
+
   let rf05Status: RedFlagStatus = 'INSUFFICIENT_DATA';
   let rf05Measured = 'Not measured';
-  let rf05Detail = 'Log trailing 30-day contribution margin to evaluate break-even coverage.';
-  if (metrics.trailing30dContributionPaise !== undefined && Number.isFinite(metrics.trailing30dContributionPaise)) {
+  let rf05Detail =
+    'Log trailing 30d contribution, consecutiveBreakEvenMonths (>=2), and collectedRunwayMonths (>=3) to unlock scaling.';
+  if (
+    validFixedCost &&
+    typeof metrics.trailing30dContributionPaise === 'number' &&
+    Number.isFinite(metrics.trailing30dContributionPaise)
+  ) {
     const coveragePct = Math.round((metrics.trailing30dContributionPaise / fixedCost) * 10000) / 100;
-    rf05Measured = `${coveragePct.toFixed(1)}% of ₹${(fixedCost / 100).toLocaleString('en-IN')}/mo`;
-    if (coveragePct >= 100) {
-      rf05Status = 'GREEN';
-      rf05Detail = 'Trailing 30-day contribution covers >= 100% of Stage 0 fixed cost.';
-    } else if (coveragePct >= 70) {
-      rf05Status = 'YELLOW';
-      rf05Detail = 'Coverage 70–<100%; fixed-cost scaling remains locked until sustained >= 100%.';
-    } else if (dayNumber > 60) {
+    const cmLabel = validConsecMonths ? `${metrics.consecutiveBreakEvenMonths}m BE` : 'BE months N/A';
+    const rwLabel = validRunwayMonths ? `${metrics.collectedRunwayMonths}m runway` : 'runway N/A';
+    rf05Measured = `${coveragePct.toFixed(1)}% of ₹${(fixedCost / 100).toLocaleString('en-IN')}/mo · ${cmLabel} · ${rwLabel}`;
+    if (coveragePct < 70 && dayNumber > 60) {
       rf05Status = 'RED';
       rf05Detail = 'Coverage < 70% after Day 60; fixed-cost scale unlock strictly denied.';
-    } else {
+    } else if (coveragePct < 100) {
       rf05Status = 'YELLOW';
-      rf05Detail = `Coverage < 70% (Day ${dayNumber} <= 60 ramp); scaling remains locked.`;
+      rf05Detail =
+        coveragePct >= 70
+          ? 'Coverage 70–<100%; fixed-cost scaling remains locked until sustained >= 100%.'
+          : `Coverage < 70% (Day ${dayNumber} <= 60 ramp); scaling remains locked.`;
+    } else if (!validConsecMonths || !validRunwayMonths) {
+      rf05Status = 'INSUFFICIENT_DATA';
+      rf05Detail =
+        'Coverage >= 100%, but consecutiveBreakEvenMonths (>=2) and collectedRunwayMonths (>=3) are required before unlocking fixed-cost scale.';
+    } else if (metrics.consecutiveBreakEvenMonths! < 2 || metrics.collectedRunwayMonths! < 3) {
+      rf05Status = 'YELLOW';
+      rf05Detail = `Durability gate unmet (need >=2 consecutive break-even months & >=3 mo collected runway; got ${metrics.consecutiveBreakEvenMonths}m BE, ${metrics.collectedRunwayMonths}m runway).`;
+    } else {
+      rf05Status = 'GREEN';
+      rf05Detail = 'Contribution >= 100% sustained for >= 2 months with >= 3 months collected runway.';
     }
+  } else if (
+    metrics.trailing30dContributionPaise !== undefined ||
+    metrics.monthlyFixedCostPaise !== undefined ||
+    metrics.consecutiveBreakEvenMonths !== undefined ||
+    metrics.collectedRunwayMonths !== undefined
+  ) {
+    rf05Measured = 'Invalid or partial input';
+    rf05Detail = 'Missing, NaN, or non-positive fixed cost / contribution input — held as INSUFFICIENT_DATA.';
   }
 
   // RF-06: Cash-burn creep & unapproved spend
-  const hasBurnInput =
-    metrics.trancheCommittedPct !== undefined ||
-    metrics.runwayDays !== undefined ||
-    metrics.unapprovedSpendDetected === true;
+  const validCommitted = isNonNegativeFinite(metrics.trancheCommittedPct);
+  const validRunwayDays = isNonNegativeFinite(metrics.runwayDays);
+  const unapproved = metrics.unapprovedSpendDetected === true;
   let rf06Status: RedFlagStatus = 'INSUFFICIENT_DATA';
   let rf06Measured = 'Not measured';
   let rf06Detail = 'Log active tranche commitment %, cash runway days, and unapproved-spend flag.';
-  if (hasBurnInput) {
-    const committedPct = isNonNegativeFinite(metrics.trancheCommittedPct) ? metrics.trancheCommittedPct : 0;
-    const runwayDays = isNonNegativeFinite(metrics.runwayDays) ? metrics.runwayDays : Number.POSITIVE_INFINITY;
-    const unapproved = metrics.unapprovedSpendDetected === true;
-    const runwayLabel = Number.isFinite(runwayDays) ? `${Math.round(runwayDays)}d runway` : 'unbounded runway';
-    rf06Measured = `${committedPct.toFixed(0)}% tranche · ${runwayLabel}${unapproved ? ' · UNAPPROVED SPEND' : ''}`;
-    if (committedPct > 100 || runwayDays < 30 || unapproved) {
-      rf06Status = 'RED';
-      rf06Detail = unapproved
-        ? 'Unapproved ad, unfunded trial, or standby spend detected; new discretionary commitments disabled.'
-        : 'Tranche exceeded (>100%) or runway < 30 days; new discretionary commitments disabled.';
-    } else if (committedPct >= 80 || runwayDays < 60) {
+  if (
+    unapproved ||
+    (validCommitted && metrics.trancheCommittedPct! > 100) ||
+    (validRunwayDays && metrics.runwayDays! < 30)
+  ) {
+    const cLabel = validCommitted ? `${metrics.trancheCommittedPct!.toFixed(0)}% tranche` : 'unknown tranche';
+    const rLabel = validRunwayDays ? `${Math.round(metrics.runwayDays!)}d runway` : 'unknown runway';
+    rf06Measured = `${cLabel} · ${rLabel}${unapproved ? ' · UNAPPROVED SPEND' : ''}`;
+    rf06Status = 'RED';
+    rf06Detail = unapproved
+      ? 'Unapproved ad, unfunded trial, or standby spend detected; new discretionary commitments disabled.'
+      : 'Tranche exceeded (>100%) or runway < 30 days; new discretionary commitments disabled.';
+  } else if (validCommitted && validRunwayDays) {
+    const committedPct = metrics.trancheCommittedPct!;
+    const runwayDays = metrics.runwayDays!;
+    rf06Measured = `${committedPct.toFixed(0)}% tranche · ${Math.round(runwayDays)}d runway`;
+    if (committedPct >= 80 || runwayDays < 60) {
       rf06Status = 'YELLOW';
       rf06Detail = 'Tranche >= 80% committed or runway < 60 days; freeze non-essential spending.';
     } else {
       rf06Status = 'GREEN';
       rf06Detail = 'Burn within active tranche (<80%) with >= 60 days runway and zero unapproved spend.';
     }
+  } else if (metrics.trancheCommittedPct !== undefined || metrics.runwayDays !== undefined) {
+    rf06Measured = 'Invalid or partial input';
+    rf06Detail = 'Missing, NaN, or negative tranche/runway metrics — held as INSUFFICIENT_DATA.';
   }
 
   const items: RedFlagEvaluationItem[] = [

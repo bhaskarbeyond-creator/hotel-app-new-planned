@@ -3169,8 +3169,11 @@ test('[T-V14212-01] V14.21.2 Closure: AFTER INSERT wallet trigger, 77500 floor, 
     assert.ok(text.includes('CHECK (amount_paise >= 77500)'), `${label} missing >= 77500 floor (U-02)`);
     assert.ok(
       text.includes('trg_sponsor_budget_wallets_guard_reserved') &&
-        text.includes("current_setting('atithi.in_reservation_trigger', true)"),
-      `${label} missing direct reserved_paise update guard (U-02)`
+        text.includes('pg_trigger_depth() = 0') &&
+        text.includes('SECURITY DEFINER') &&
+        text.includes('FOR NO KEY UPDATE') &&
+        !text.includes('atithi.in_reservation_trigger'),
+      `${label} missing non-forgeable pg_trigger_depth/SECURITY DEFINER/FOR NO KEY UPDATE wallet guard (L-01/R-02)`
     );
     assert.ok(
       text.includes('NEW.provider_event_id IS DISTINCT FROM OLD.provider_event_id') &&
@@ -3295,6 +3298,8 @@ test('[T-V1422-01] V14.22 Owner Playbook: ₹70k tranches, ₹5k/mo fixed cost, 
     dayNumber: 65,
     trailing30dContributionPaise: 600_000,
     monthlyFixedCostPaise: 500_000,
+    consecutiveBreakEvenMonths: 2,
+    collectedRunwayMonths: 3,
     trancheCommittedPct: 50,
     runwayDays: 100,
     unapprovedSpendDetected: false,
@@ -3337,6 +3342,130 @@ test('[T-V1422-01] V14.22 Owner Playbook: ₹70k tranches, ₹5k/mo fixed cost, 
   for (const btn of pbBtns) {
     assert.ok(btn.includes('min-h-11'), `Owner Playbook button missing min-h-11 touch target: ${btn.slice(0, 120)}`);
   }
+});
+
+test('[T-V14221-01] V14.22.1 P0/P1 Closure: non-forgeable PG16 wallet guard, split UPI/email DLP, strict INSUFFICIENT_DATA & RF-05 durability gates, ExecutiveView downside relabel', async () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const comm = await import('./commGuard');
+  const pb = await import('./ownerPlaybook');
+  const sql = await import('../data/sqlSchema');
+
+  // 1. L-01 / R-02: Zero GUC bypass, pg_trigger_depth() + SECURITY DEFINER + FOR NO KEY UPDATE + REVOKE UPDATE
+  const migSql = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  for (const [label, text] of [
+    ['001_atithi_v14.sql', migSql],
+    ['sqlSchema.ts', sql.POSTGRES_MIGRATION_SQL],
+  ] as const) {
+    assert.equal(
+      text.includes('atithi.in_reservation_trigger'),
+      false,
+      `${label} must not retain forgeable atithi.in_reservation_trigger GUC`
+    );
+    assert.ok(text.includes('pg_trigger_depth() = 0'), `${label} missing pg_trigger_depth() = 0 guard`);
+    assert.ok(text.includes('SECURITY DEFINER'), `${label} missing SECURITY DEFINER on reservation trigger`);
+    assert.ok(text.includes('FOR NO KEY UPDATE'), `${label} missing FOR NO KEY UPDATE deadlock fix`);
+    assert.ok(text.includes('total_funded_paise'), `${label} missing total_funded_paise guard`);
+    assert.ok(
+      text.includes('REVOKE UPDATE (reserved_paise, total_funded_paise)'),
+      `${label} missing REVOKE UPDATE (reserved_paise, total_funded_paise) guidance`
+    );
+  }
+
+  // 2. L-12: Split newline/tab/space UPI & email leaks blocked while normal multiline messages stay intact
+  const normalMultiline = comm.scanAndRedactMessage('Reached gate\nNeed uniform\tASAP');
+  assert.equal(normalMultiline.ok, true);
+  assert.equal(normalMultiline.leakBlocked, false);
+  assert.equal(normalMultiline.sanitizedText, 'Reached gate\nNeed uniform\tASAP');
+
+  for (const raw of ['raj\n@ybl', 'raj\t@ybl', 'ra\nj@ybl', 'raj @ ybl']) {
+    const res = comm.scanAndRedactMessage(raw);
+    assert.equal(res.ok, true, `Expected ok=true for ${JSON.stringify(raw)}`);
+    assert.equal(res.leakBlocked, true, `Expected leakBlocked=true for ${JSON.stringify(raw)}`);
+    assert.ok(res.leakCodes.includes('UPI_HANDLE_LEAK'), `Expected UPI_HANDLE_LEAK for ${JSON.stringify(raw)}`);
+    assert.equal(res.sanitizedText.includes('@'), false, `Raw handle leaked in ${JSON.stringify(res.sanitizedText)}`);
+  }
+
+  const splitEmail = comm.scanAndRedactMessage('raj@\nybl.com');
+  assert.equal(splitEmail.ok, true);
+  assert.equal(splitEmail.leakBlocked, true);
+  assert.ok(splitEmail.leakCodes.includes('EMAIL_LEAK'));
+  assert.equal(splitEmail.sanitizedText.includes('@'), false);
+
+  // Bounded regex sanity check (no catastrophic backtracking on long input with '@' and no TLD)
+  const startMs = Date.now();
+  const longNoTld = comm.scanAndRedactMessage(`${'a'.repeat(500)}@nodot`);
+  assert.equal(longNoTld.ok, true);
+  assert.equal(longNoTld.leakBlocked, false);
+  assert.ok(Date.now() - startMs < 250, 'EMAIL_REGEX took too long on non-matching input');
+
+  // 3. L-04: NaN, negative, omitted, and partial metrics MUST return INSUFFICIENT_DATA (never GREEN)
+  const invalidReport = pb.evaluateOwnerRedFlags({
+    completedDemos: Number.NaN,
+    paidConversions: -1,
+    eligibleAgencies: 3,
+    topAgencySharePct: Number.NaN,
+    contactLeakIncidents: -2,
+    qrCheckInAttempts: 40,
+    qrCheckInSuccessWithin60s: Number.NaN,
+    postT3hAssignments: -5,
+    postT3hNoShows: 0,
+    dayNumber: 65,
+    trailing30dContributionPaise: 600_000,
+    monthlyFixedCostPaise: 500_000,
+    consecutiveBreakEvenMonths: Number.NaN,
+    collectedRunwayMonths: -1,
+    trancheCommittedPct: -10,
+    runwayDays: Number.NaN,
+  });
+  assert.equal(invalidReport.greenCount, 0, 'NaN/negative/partial metrics must never return GREEN');
+  assert.equal(invalidReport.insufficientDataCount, 6);
+  assert.equal(invalidReport.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  // 4. L-05: RF-05 blocks FIXED_COST_SCALE_UNLOCK unless consecutiveBreakEvenMonths >= 2 AND collectedRunwayMonths >= 3
+  const baseRf05 = {
+    dayNumber: 65,
+    trailing30dContributionPaise: 600_000,
+    monthlyFixedCostPaise: 500_000,
+  };
+  const omittedDurability = pb.evaluateOwnerRedFlags(baseRf05);
+  assert.equal(omittedDurability.items.find((i) => i.id === 'RF-05')?.status, 'INSUFFICIENT_DATA');
+  assert.equal(omittedDurability.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  const shortBreakEven = pb.evaluateOwnerRedFlags({
+    ...baseRf05,
+    consecutiveBreakEvenMonths: 1,
+    collectedRunwayMonths: 3,
+  });
+  assert.equal(shortBreakEven.items.find((i) => i.id === 'RF-05')?.status, 'YELLOW');
+  assert.equal(shortBreakEven.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  const shortRunway = pb.evaluateOwnerRedFlags({
+    ...baseRf05,
+    consecutiveBreakEvenMonths: 2,
+    collectedRunwayMonths: 2,
+  });
+  assert.equal(shortRunway.items.find((i) => i.id === 'RF-05')?.status, 'YELLOW');
+  assert.equal(shortRunway.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  const durableBreakEven = pb.evaluateOwnerRedFlags({
+    ...baseRf05,
+    consecutiveBreakEvenMonths: 2,
+    collectedRunwayMonths: 3,
+  });
+  assert.equal(durableBreakEven.items.find((i) => i.id === 'RF-05')?.status, 'GREEN');
+  assert.equal(durableBreakEven.flags.FIXED_COST_SCALE_UNLOCK, true);
+
+  // 5. L-13: ExecutiveView downside scenario relabeled honestly
+  const execText = fs.readFileSync(path.join(root, 'src/views/ExecutiveView.tsx'), 'utf8');
+  assert.ok(
+    execText.includes('Illustrative Shortfall (assuming 60 paid events, 0 annual contracts, ₹55k spend)'),
+    'ExecutiveView.tsx missing updated illustrative shortfall label (L-13)'
+  );
+  assert.equal(
+    execText.includes('Maximum Unrecovered Shortfall'),
+    false,
+    'ExecutiveView.tsx must remove stale Maximum Unrecovered Shortfall label'
+  );
 });
 
 

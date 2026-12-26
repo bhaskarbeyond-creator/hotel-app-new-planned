@@ -1,5 +1,5 @@
 /**
- * AtithiOps V14.21.2 — Strict In-App Communication & Contact-Leak DLP Guard
+ * AtithiOps V14.22.1 — Strict In-App Communication & Contact-Leak DLP Guard
  *
  * Pure, deterministic, fail-closed DLP scrubber and masked-relay window policy:
  *   - Rejects NUL bytes (\u0000) and unpaired UTF-16 surrogates; strips all Unicode format,
@@ -89,15 +89,36 @@ const OFF_APP_LINK_REGEX =
   /(?:https?:\/\/(?:www\.)?|\b(?:www\.)?|\b)(?:wa\s*\.\s*me|whatsapp\s*\.\s*com|t\s*\.\s*me|telegram\s*\.\s*me|signal\s*\.\s*me)(?:[\/?#][^\s<>"')\]]*)?(?=$|[\s.,;:!?)>\]"'])|\b(?:whats\s*app|tele\s*gram)\b/gi;
 
 // 2. Known Indian UPI handle providers (must run BEFORE generic email regex).
-// Accepts ASCII & Indic/Arabic-Indic digits in local-part.
+// Accepts ASCII & Indic/Arabic-Indic digits in local-part and bridges \s / \n / \t split evasions (L-12).
+const UPI_PROVIDERS = [
+  'upi',
+  'ybl',
+  'okaxis',
+  'okhdfcbank',
+  'oksbi',
+  'okicici',
+  'paytm',
+  'ibl',
+  'axl',
+  'sbi',
+  'axisbank',
+  'icici',
+  'hdfcbank',
+  'airtel',
+];
+// Control whitespace only inside tokens (prevents gobbling adjacent words/phones like "98765 43210 pay raj@ybl").
+const SPLIT_WS = '[\\r\\n\\t\\v\\f]{0,4}';
+const SPLIT_UPI_PROVIDERS = UPI_PROVIDERS.map((p) => p.split('').join(SPLIT_WS)).join('|');
+const UPI_LOCAL_CHAR = `[a-zA-Z0-9${INDIC_DIGIT_RANGE_SOURCE}._-]`;
 const UPI_HANDLE_REGEX = new RegExp(
-  `[a-zA-Z0-9${INDIC_DIGIT_RANGE_SOURCE}._-]{2,64}@(?:upi|ybl|okaxis|okhdfcbank|oksbi|okicici|paytm|ibl|axl|sbi|axisbank|icici|hdfcbank|airtel)\\b`,
-  'gi'
+  `${UPI_LOCAL_CHAR}(?:${SPLIT_WS}${UPI_LOCAL_CHAR}){1,63}\\s{0,4}@\\s{0,4}(?:${SPLIT_UPI_PROVIDERS})\\b(?!\\s{0,4}\\.\\s{0,4}[\\p{L}\\p{M}])`,
+  'giu'
 );
 
 // 3. Standard + internationalized email addresses (Unicode letters, combining marks/matras & digits)
+// Bridges \r/\n/\t splits inside local/domain parts and any \s{0,4} around '@' and '.' (L-12).
 const EMAIL_REGEX =
-  /[\p{L}\p{M}\p{N}._%+-]+@[\p{L}\p{M}\p{N}.-]+\.[\p{L}\p{M}]{2,}/giu;
+  /[\p{L}\p{M}\p{N}._%+-](?:[\r\n\t\v\f]{0,4}[\p{L}\p{M}\p{N}._%+-]){0,63}\s{0,4}@\s{0,4}[\p{L}\p{M}\p{N}.-](?:[\r\n\t\v\f]{0,4}[\p{L}\p{M}\p{N}.-]){0,63}\s{0,4}\.\s{0,4}[\p{L}\p{M}](?:[\r\n\t\v\f]{0,4}[\p{L}\p{M}]){1,23}/giu;
 
 // 4. 10-digit Indian mobile numbers (optional +91 / 0091 / 91 / 0 prefix, ASCII or Indic digits, spaced/dotted/dashed)
 // Uses digit-boundary lookarounds so longer non-phone IDs (e.g. 16-digit bank refs) are not partially mangled.
@@ -176,15 +197,19 @@ export function scanAndRedactMessage(rawText: string): MessageScanResult {
     return '[REDACTED_LINK]';
   });
 
-  sanitized = sanitized.replace(UPI_HANDLE_REGEX, () => {
-    leakCodes.add('UPI_HANDLE_LEAK');
-    return '[REDACTED_UPI]';
-  });
+  if (sanitized.includes('@')) {
+    sanitized = sanitized.replace(UPI_HANDLE_REGEX, () => {
+      leakCodes.add('UPI_HANDLE_LEAK');
+      return '[REDACTED_UPI]';
+    });
 
-  sanitized = sanitized.replace(EMAIL_REGEX, () => {
-    leakCodes.add('EMAIL_LEAK');
-    return '[REDACTED_EMAIL]';
-  });
+    if (sanitized.includes('@')) {
+      sanitized = sanitized.replace(EMAIL_REGEX, () => {
+        leakCodes.add('EMAIL_LEAK');
+        return '[REDACTED_EMAIL]';
+      });
+    }
+  }
 
   sanitized = sanitized.replace(INDIAN_MOBILE_REGEX, (match) => {
     const digitsOnly = normalizeTextForLeakScan(match).replace(/[^0-9]/g, '');

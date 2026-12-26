@@ -65,6 +65,8 @@ const PLAYBOOK_PRESETS: Record<PlaybookPreset, OwnerRedFlagMetrics> = {
     dayNumber: 65,
     trailing30dContributionPaise: 700_000,
     monthlyFixedCostPaise: 500_000,
+    consecutiveBreakEvenMonths: 2,
+    collectedRunwayMonths: 3,
     trancheCommittedPct: 55,
     runwayDays: 120,
     unapprovedSpendDetected: false,
@@ -569,7 +571,8 @@ export function ExecutiveView({
                     <strong>{formatINR(DOWNSIDE_SCENARIO_GUARDRAIL.cumulativeSpendPaise, 0)}</strong> Day 1–90 max spend.
                   </p>
                   <p className="font-mono font-semibold text-[#B91C1C]">
-                    Maximum Unrecovered Shortfall: {formatINR(DOWNSIDE_SCENARIO_GUARDRAIL.shortfallPaise, 0)} (contingency ₹15,000 remains protected).
+                    Illustrative Shortfall (assuming 60 paid events, 0 annual contracts, ₹55k spend):{' '}
+                    {formatINR(DOWNSIDE_SCENARIO_GUARDRAIL.shortfallPaise, 0)} (contingency ₹15,000 remains protected).
                   </p>
                 </div>
               </NoticeCallout>

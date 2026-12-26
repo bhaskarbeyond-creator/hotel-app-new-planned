@@ -1,5 +1,5 @@
 -- =============================================================================
--- AtithiOps V14.21.2 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema (18/18 Forced RLS)
+-- AtithiOps V14.22.1 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema (18/18 Forced RLS)
 -- Run as migration owner; runtime API MUST connect as app_runtime (NOSUPERUSER, NOBYPASSRLS).
 --
 -- [D-02] MANDATORY RUNTIME ROLE CONTRACT (run once per cluster / database):
@@ -9,8 +9,9 @@
 --   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA atithi_v14 TO app_runtime;
 --   REVOKE UPDATE, DELETE, TRUNCATE ON atithi_v14.commands, atithi_v14.attendance_events,
 --     atithi_v14.journal_entries, atithi_v14.journal_lines FROM app_runtime;
+--   REVOKE UPDATE (reserved_paise, total_funded_paise) ON atithi_v14.sponsor_budget_wallets FROM app_runtime;
 --   ALTER DEFAULT PRIVILEGES IN SCHEMA atithi_v14 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_runtime;
--- NOTE: Re-verify in a live PostgreSQL 16.4+ container before staging deployment.
+-- NOTE: Re-verify in a live PostgreSQL 16.16+ container before staging deployment.
 -- =============================================================================
 
 BEGIN;
@@ -809,19 +810,24 @@ BEGIN
   RAISE EXCEPTION 'sponsor_budget_wallets/reservations are audit-protected (do not truncate or mutate reservations).';
 END; $$;
 
--- [V14.21.2 U-02] Block direct arbitrary updates to sponsor_budget_wallets.reserved_paise
+-- [V14.22.1 L-01] Role-based & pg_trigger_depth() guard (no forgeable custom GUC).
+-- Direct UPDATE outside a nested SECURITY DEFINER reservation trigger has pg_trigger_depth() = 1
+-- (and non-trigger context has pg_trigger_depth() = 0), so blocking pg_trigger_depth() < 2
+-- plus blocking current_user = 'app_runtime' prevents untrusted tampering with both columns.
 CREATE OR REPLACE FUNCTION atithi_v14.guard_sponsor_budget_wallet_update() RETURNS trigger
 LANGUAGE plpgsql SET search_path = atithi_v14, pg_temp AS $$
 BEGIN
-  IF NEW.reserved_paise IS DISTINCT FROM OLD.reserved_paise
-     AND COALESCE(current_setting('atithi.in_reservation_trigger', true), '0') <> '1' THEN
-    RAISE EXCEPTION 'Direct update of sponsor_budget_wallets.reserved_paise is forbidden; insert into sponsor_budget_reservations instead.';
+  IF (NEW.reserved_paise IS DISTINCT FROM OLD.reserved_paise
+      OR NEW.total_funded_paise IS DISTINCT FROM OLD.total_funded_paise)
+     AND (pg_trigger_depth() = 0 OR pg_trigger_depth() < 2 OR current_user = 'app_runtime') THEN
+    RAISE EXCEPTION 'Direct update of sponsor_budget_wallets.reserved_paise or total_funded_paise is forbidden; insert into sponsor_budget_reservations instead.';
   END IF;
   RETURN NEW;
 END; $$;
 
+-- [V14.22.1 L-01 + R-02] SECURITY DEFINER + FOR NO KEY UPDATE eliminates FK KEY SHARE deadlock (40P01)
 CREATE OR REPLACE FUNCTION atithi_v14.reserve_sponsor_budget_atomic() RETURNS trigger
-LANGUAGE plpgsql SET search_path = atithi_v14, pg_temp AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = atithi_v14, pg_temp AS $$
 DECLARE
   v_total BIGINT;
   v_reserved BIGINT;
@@ -830,7 +836,7 @@ BEGIN
     INTO v_total, v_reserved
     FROM atithi_v14.sponsor_budget_wallets
    WHERE tenant_id = NEW.tenant_id AND id = NEW.wallet_id
-   FOR UPDATE;
+   FOR NO KEY UPDATE;
 
   IF v_total IS NULL THEN
     RAISE EXCEPTION 'Sponsor budget wallet % not found in tenant %', NEW.wallet_id, NEW.tenant_id;
@@ -842,12 +848,10 @@ BEGIN
       USING ERRCODE = '23514';
   END IF;
 
-  PERFORM set_config('atithi.in_reservation_trigger', '1', true);
   UPDATE atithi_v14.sponsor_budget_wallets
      SET reserved_paise = reserved_paise + NEW.amount_paise,
          updated_at = now()
    WHERE tenant_id = NEW.tenant_id AND id = NEW.wallet_id;
-  PERFORM set_config('atithi.in_reservation_trigger', '0', true);
 
   RETURN NEW;
 END; $$;
