@@ -756,3 +756,23 @@ test('[T-EXP-01] Arena E1..E14 Regression: Closes all live-reproduced exploits a
   assert.equal(geo.verifyVenueGeofence({ venueGate: gate, nowMs: now, reading: { lat: 17.7105, lng: 83.3186, accuracyMeters: 10, timestampMs: now - 3_600_000, source: 'GPS' } }).allowed, false);
 });
 
+test('[T-SOL-01] ChatGPT 6.2 Sol P0 Regression: Blocks unverified report submit (P0-06), invalid booking transitions (P0-03), and recommends cheapest SaaS tier (P0-11)', async () => {
+  const wf = await import('./wireframes');
+  const pro = await import('./promotions');
+
+  // P0-06: 20 assigned, 0 arrived, 0 verified -> submitSignedBookingReport MUST fail!
+  const s2 = wf.runShortageE2EUpToStep(2);
+  const blockedSubmit = wf.submitSignedBookingReport(s2, 'EVT-204');
+  assert.equal(blockedSubmit.ok, false, 'Must NOT submit report with 0 verified workers');
+
+  // P0-03: APPROVED booking cannot be reverted via agencyAcceptBooking or cancelled directly
+  const s8 = wf.runShortageE2EUpToStep(8);
+  assert.equal(wf.agencyAcceptBooking(s8, 'EVT-204').ok, false);
+  assert.equal(wf.cancelWireframeBooking(s8, 'EVT-204').ok, false);
+
+  // P0-11: At 40 events/mo, Growth (₹86,070) beats Starter+overage (₹1,49,690) by ₹63,620/yr
+  const rec = pro.recommendBestTierForEvents(40);
+  assert.equal(rec.recommendedTier, 'GROWTH_40');
+  assert.equal(rec.savingsVsStarterPaise, 6362000);
+});
+

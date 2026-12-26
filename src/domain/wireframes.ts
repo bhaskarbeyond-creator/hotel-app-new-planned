@@ -432,8 +432,13 @@ export function cancelWireframeBooking(
 ): WireframeActionResult {
   const target = state.bookings.find((b) => b.id === bookingId);
   if (!target) return { ok: false, state, operationId: 'cancelBooking', message: `Booking ${bookingId} not found.` };
-  if (target.status === 'CANCELLED') {
-    return { ok: false, state, operationId: 'cancelBooking', message: `Booking ${bookingId} is already cancelled.` };
+  if (target.status === 'CANCELLED' || target.status === 'APPROVED' || target.status === 'CLOSED') {
+    return {
+      ok: false,
+      state,
+      operationId: 'cancelBooking',
+      message: `Cannot cancel booking ${bookingId} once ${target.status}. Issue a linked credit note or reversal instead.`,
+    };
   }
   const nextState: WireframeState = {
     ...state,
@@ -459,7 +464,7 @@ export function agencyAcceptBooking(
 ): WireframeActionResult {
   const target = state.bookings.find((b) => b.id === bookingId);
   if (!target) return { ok: false, state, operationId: 'getBookingById', message: `Booking ${bookingId} not found.` };
-  if (target.status === 'CANCELLED' || target.status === 'CLOSED') {
+  if (target.status === 'CANCELLED' || target.status === 'CLOSED' || target.status === 'APPROVED' || target.status === 'REPORT_SUBMITTED') {
     return { ok: false, state, operationId: 'getBookingById', message: `Cannot accept ${target.status} booking.` };
   }
   const nextState: WireframeState = {
@@ -891,6 +896,15 @@ export function submitSignedBookingReport(
     };
   }
   const summary = getBookingHeadcountSummary(state, bookingId);
+  // P0-06 FIX: Never fall back to activeAssigned when verifiedCount === 0!
+  if (summary.verifiedCount === 0) {
+    return {
+      ok: false,
+      state,
+      operationId: 'submitReport',
+      message: `Cannot submit report for ${bookingId}: 0 workers have verified attendance.`,
+    };
+  }
   const nextVer = state.reports.filter((r) => r.bookingId === bookingId).length + 1;
   const rpt: WireframeReport = {
     id: `${bookingId}-V${nextVer}`,
@@ -904,7 +918,7 @@ export function submitSignedBookingReport(
     submittedBy: actor,
     status: 'SUBMITTED',
     headcountRequested: booking.requestedHeadcount,
-    headcountVerified: summary.verifiedCount || summary.activeAssigned,
+    headcountVerified: summary.verifiedCount,
     overtimeMinutesTotal: summary.overtimeMinutesTotal,
     note,
     timestampIso: '2026-12-28T23:45:00+05:30',

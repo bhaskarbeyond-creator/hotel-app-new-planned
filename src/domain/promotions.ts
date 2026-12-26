@@ -266,6 +266,38 @@ export function calculateTierOveragePaise(tier: SaasTierCode, eventsThisMonth: n
   return Math.floor(eventsThisMonth - plan.includedEventsPerMonth) * plan.overagePerEventPaise;
 }
 
+/**
+ * P0-11 FIX: Recommend the cheapest annual tier (+ annualized overages) for a given monthly event volume.
+ * Prevents Starter + overage costing ₹1,49,690/yr when Growth is ₹86,070/yr (saves ₹63,620/yr!).
+ */
+export function recommendBestTierForEvents(eventsPerMonth: number): {
+  recommendedTier: SaasTierCode;
+  estimatedAnnualExGstPaise: Paise;
+  starterAnnualExGstPaise: Paise;
+  savingsVsStarterPaise: Paise;
+} {
+  const safeEvents = Number.isFinite(eventsPerMonth) && eventsPerMonth > 0 ? Math.floor(eventsPerMonth) : 0;
+  const tiers: SaasTierCode[] = ['STARTER_15', 'GROWTH_40', 'ENTERPRISE'];
+  let bestTier: SaasTierCode = 'STARTER_15';
+  let bestCost = Number.MAX_SAFE_INTEGER;
+  let starterCost = 0;
+
+  for (const t of tiers) {
+    const annual = SAAS_TIER_PLANS[t].annualPriceExGstPaise + calculateTierOveragePaise(t, safeEvents) * 12;
+    if (t === 'STARTER_15') starterCost = annual;
+    if (annual < bestCost) {
+      bestCost = annual;
+      bestTier = t;
+    }
+  }
+  return {
+    recommendedTier: bestTier,
+    estimatedAnnualExGstPaise: bestCost,
+    starterAnnualExGstPaise: starterCost,
+    savingsVsStarterPaise: Math.max(0, starterCost - bestCost),
+  };
+}
+
 /** Renewal-only hotel referral credit (zero upfront cash leak, zero fake referrals). */
 export function evaluateReferralCredit(params: {
   referredHotelPaidAnnualInvoice: boolean;
