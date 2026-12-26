@@ -643,11 +643,10 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
           return;
         }
-        const { body, shiftStartMs, shiftEndMs, nowMs } = parsed as {
+        const { body, shiftStartMs, shiftEndMs } = parsed as {
           body?: unknown;
           shiftStartMs?: unknown;
           shiftEndMs?: unknown;
-          nowMs?: unknown;
         };
         if (typeof body !== 'string') {
           sendJson(res, 400, { error: 'INVALID_MESSAGE_BODY' });
@@ -659,14 +658,18 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
             ok: false,
             error: scan.reason ?? 'INVALID_MESSAGE',
             codePointLength: scan.codePointLength,
+            leakBlocked: scan.leakBlocked,
+            leakCodes: scan.leakCodes,
           });
           return;
         }
+        // V14.20 R-01: ALWAYS use server Date.now() so expired shifts can never spoof MASKED_RELAY_ALLOWED
+        const serverNowMs = Date.now();
         let contactChannelPolicy: 'MASKED_RELAY_ALLOWED' | 'STRICT_IN_APP_ONLY' = 'STRICT_IN_APP_ONLY';
         if (shiftStartMs !== undefined || shiftEndMs !== undefined) {
           try {
             contactChannelPolicy = evaluateContactChannelPolicy({
-              nowMs: nowMs === undefined ? Date.now() : (nowMs as number),
+              nowMs: serverNowMs,
               shiftStartMs: shiftStartMs as number,
               shiftEndMs: shiftEndMs as number,
             });

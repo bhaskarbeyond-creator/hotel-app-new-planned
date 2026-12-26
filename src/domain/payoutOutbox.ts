@@ -141,17 +141,39 @@ export function claimOutboxJobForDispatch(job: PayoutOutboxJob, nowMs: number): 
   };
 }
 
-const UNICODE_WHITESPACE_REGEX = /[\s\u000B\u00A0\u2007-\u200F\u2028-\u202F\u205F\u2060\u3000\uFEFF]+/g;
+const UNICODE_WHITESPACE_REGEX =
+  /[\s\u000B\u00A0\u00AD\u034F\u061C\u115F\u1160\u180E\u2007-\u200F\u2028-\u202F\u205F\u2060\u2061-\u2069\u3000\u3164\uFE0F\uFEFF]+/g;
+const ASCII_CONTROL_REGEX = /[\u0000-\u001F\u007F]/;
 
-/** Shared V14.19 UTR normalizer aligned 1:1 with PostgreSQL uq_payout_outbox_norm_utr. */
-export function normalizeBankUtr(utr: string): string {
+function stripUtrWhitespace(utr: string): string {
   if (typeof utr !== 'string') return '';
-  return utr.replace(UNICODE_WHITESPACE_REGEX, '').toUpperCase();
+  return utr.replace(UNICODE_WHITESPACE_REGEX, '');
 }
 
-/** Counts Unicode code points (matches PostgreSQL char_length rather than UTF-16 code units). */
-function hasMinUtrCodePoints(normalizedUtr: string): boolean {
-  return Array.from(normalizedUtr).length >= 6;
+/** Shared V14.20 UTR normalizer aligned 1:1 with PostgreSQL uq_payout_outbox_norm_utr. */
+export function normalizeBankUtr(utr: string): string {
+  return stripUtrWhitespace(utr).toUpperCase();
+}
+
+/**
+ * Validates raw UTR before case-folding so expanding characters like 'ßßß' (3 cp -> 6 after .toUpperCase())
+ * cannot bypass the PostgreSQL char_length >= 6 invariant, and rejects NUL/ASCII control characters.
+ */
+function validateBankUtr(rawUtr: unknown): { ok: boolean; normalized: string; reason?: string } {
+  if (typeof rawUtr !== 'string') {
+    return { ok: false, normalized: '', reason: 'missing bank UTR' };
+  }
+  if (ASCII_CONTROL_REGEX.test(rawUtr)) {
+    return { ok: false, normalized: '', reason: 'bank UTR must not contain NUL or ASCII control characters' };
+  }
+  const stripped = stripUtrWhitespace(rawUtr);
+  if (!stripped) {
+    return { ok: false, normalized: '', reason: 'missing bank UTR' };
+  }
+  if (Array.from(stripped).length < 6) {
+    return { ok: false, normalized: '', reason: 'bank UTR must contain at least 6 non-whitespace code points' };
+  }
+  return { ok: true, normalized: stripped.toUpperCase() };
 }
 
 export function recordOutboxSuccess(
@@ -165,9 +187,9 @@ export function recordOutboxSuccess(
   if (typeof providerUtr !== 'string') {
     throw new RangeError('providerUtr is required when marking payout SUCCEEDED');
   }
-  const normalizedUtr = normalizeBankUtr(providerUtr);
-  if (!hasMinUtrCodePoints(normalizedUtr)) {
-    throw new RangeError('providerUtr must contain at least 6 non-whitespace code points when marking payout SUCCEEDED');
+  const utrCheck = validateBankUtr(providerUtr);
+  if (!utrCheck.ok) {
+    throw new RangeError(`Invalid providerUtr when marking payout SUCCEEDED: ${utrCheck.reason}`);
   }
   const minSettledAtMs = computeMonotonicMinMs(job);
   const validSettledAtMs = assertValidTimestampMs(settledAtMs, 'settledAtMs');
@@ -277,19 +299,16 @@ export function reconcileSettlementBatch(
   for (let i = 0; i < bankSettlements.length; i++) {
     const b = bankSettlements[i];
     const key = typeof b?.idempotencyKey === 'string' ? b.idempotencyKey.trim() : '';
-    const utr = normalizeBankUtr(b?.utr);
+    const utrCheck = validateBankUtr(b?.utr);
     if (!key) {
       invalidEntries.push(`bank[${i}]: missing idempotencyKey`);
       continue;
     }
-    if (!utr) {
-      invalidEntries.push(`bank[${i}](${key}): missing bank UTR`);
+    if (!utrCheck.ok) {
+      invalidEntries.push(`bank[${i}](${key}): ${utrCheck.reason}`);
       continue;
     }
-    if (!hasMinUtrCodePoints(utr)) {
-      invalidEntries.push(`bank[${i}](${key}): bank UTR must contain at least 6 non-whitespace code points`);
-      continue;
-    }
+    const utr = utrCheck.normalized;
     if (!Number.isSafeInteger(b.amountPaise) || b.amountPaise <= 0) {
       invalidEntries.push(`bank[${i}](${key}): amountPaise must be a positive safe integer`);
       continue;

@@ -1,9 +1,13 @@
 -- Safe Explicit Rollback (No CASCADE — protects unrelated schemas)
 BEGIN;
+DROP TRIGGER IF EXISTS trg_shift_messages_no_truncate ON atithi_v14.shift_messages;
 DROP TRIGGER IF EXISTS trg_shift_messages_immutable ON atithi_v14.shift_messages;
+DROP TRIGGER IF EXISTS trg_qr_token_redemptions_no_truncate ON atithi_v14.qr_token_redemptions;
 DROP TRIGGER IF EXISTS trg_qr_token_redemptions_immutable ON atithi_v14.qr_token_redemptions;
+DROP TRIGGER IF EXISTS trg_payout_outbox_no_truncate ON atithi_v14.payout_outbox;
 DROP TRIGGER IF EXISTS trg_payout_outbox_no_delete_terminal ON atithi_v14.payout_outbox;
 DROP TRIGGER IF EXISTS trg_payout_outbox_immutable ON atithi_v14.payout_outbox;
+DROP TRIGGER IF EXISTS trg_webhook_events_no_truncate ON atithi_v14.webhook_events;
 DROP TRIGGER IF EXISTS trg_webhook_event_transition ON atithi_v14.webhook_events;
 DROP TRIGGER IF EXISTS trg_journal_line_same_tx ON atithi_v14.journal_lines;
 DROP TRIGGER IF EXISTS trg_entry_balanced ON atithi_v14.journal_lines;

@@ -853,24 +853,57 @@ test('[S-10] V14.19: POST /api/chat/sanitize enforces auth (503/401), bounds (42
     assert.equal(((await over.json()) as { error: string }).error, 'MESSAGE_TOO_LONG');
 
     // Zero-duration shift window -> 422
-    const sStart = 1_766_900_000_000;
+    const nowServer = Date.now();
     const badWin = await fetch(`${base}/api/chat/sanitize`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ body: 'Reached gate', shiftStartMs: sStart, shiftEndMs: sStart, nowMs: sStart }),
+      body: JSON.stringify({ body: 'Reached gate', shiftStartMs: nowServer, shiftEndMs: nowServer }),
     });
     assert.equal(badWin.status, 422);
     assert.equal(((await badWin.json()) as { error: string }).error, 'INVALID_SHIFT_WINDOW');
 
-    // Valid request with Telugu mobile number & @ybl handle -> 200 redacted
+    // NUL byte -> 422 NULL_BYTE_FORBIDDEN
+    const nulRes = await fetch(`${base}/api/chat/sanitize`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ body: 'hi\u0000there' }),
+    });
+    assert.equal(nulRes.status, 422);
+    assert.equal(((await nulRes.json()) as { error: string }).error, 'NULL_BYTE_FORBIDDEN');
+
+    // Redaction expansion >2000 code points -> 422 SANITIZED_MESSAGE_TOO_LONG
+    const expRes = await fetch(`${base}/api/chat/sanitize`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ body: `${'a'.repeat(1990)} wa.me/x` }),
+    });
+    assert.equal(expRes.status, 422);
+    assert.equal(((await expRes.json()) as { error: string }).error, 'SANITIZED_MESSAGE_TOO_LONG');
+
+    // V14.20 R-01: Expired shift MUST return STRICT_IN_APP_ONLY even if caller spoofs nowMs inside the old shift window!
+    const oldStart = nowServer - 48 * 60 * 60_000;
+    const oldEnd = oldStart + 6 * 60 * 60_000;
+    const spoofed = await fetch(`${base}/api/chat/sanitize`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        body: 'Reached gate',
+        shiftStartMs: oldStart,
+        shiftEndMs: oldEnd,
+        nowMs: oldStart + 60_000,
+      }),
+    });
+    assert.equal(spoofed.status, 200);
+    assert.equal(((await spoofed.json()) as { contactChannelPolicy: string }).contactChannelPolicy, 'STRICT_IN_APP_ONLY');
+
+    // Active shift (relative to server Date.now()) with Telugu mobile number & @ybl handle -> 200 redacted & MASKED_RELAY_ALLOWED
     const ok = await fetch(`${base}/api/chat/sanitize`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
         body: 'ఫోన్ ౯౮౭౬౫ ౪౩౨౧౦ pay raj@ybl',
-        shiftStartMs: sStart,
-        shiftEndMs: sStart + 6 * 60 * 60_000,
-        nowMs: sStart,
+        shiftStartMs: nowServer - 60_000,
+        shiftEndMs: nowServer + 6 * 60 * 60_000,
       }),
     });
     assert.equal(ok.status, 200);

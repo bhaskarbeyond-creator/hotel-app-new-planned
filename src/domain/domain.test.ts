@@ -2334,7 +2334,8 @@ test('[T-V14171-01] V14.17.1: 16 Hospitality Roles, safetyGuard.ts, strict upper
 
   // 4. SQL migration & sqlSchema.ts have ZERO literal E'\v' escapes and use the full V14.17.1 Unicode whitespace regex
   const migSql = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
-  const fullPattern = "E'[\\\\s\\\\u000B\\\\u00A0\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u3000\\\\uFEFF]+'";
+  const fullPattern =
+    "E'[\\\\s\\\\u000B\\\\u00A0\\\\u00AD\\\\u034F\\\\u061C\\\\u115F\\\\u1160\\\\u180E\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u2061-\\\\u2069\\\\u3000\\\\u3164\\\\uFE0F\\\\uFEFF]+'";
   for (const [label, text] of [['001_atithi_v14.sql', migSql], ['sqlSchema.ts', sql.POSTGRES_V14_MIGRATION_SQL]] as const) {
     assert.equal(/E'[^']*\\v/.test(text), false, `${label} must not contain invalid PostgreSQL E'\\v' escape`);
     const matches = text.split(fullPattern).length - 1;
@@ -2448,7 +2449,9 @@ test('[T-V1418-01] V14.18: commGuard DLP, shared normalizeBankUtr, BARTENDER lic
   }
   const chatIdx = wfText.indexOf('>In-App Protected Chat<');
   assert.ok(chatIdx >= 0, 'WireframesView.tsx missing In-App Protected Chat preview card');
-  const chatSlice = wfText.slice(chatIdx, chatIdx + 4500);
+  const chatEndIdx = wfText.indexOf('FLOW 4:', chatIdx);
+  assert.ok(chatEndIdx > chatIdx, 'WireframesView.tsx missing FLOW 4 marker after In-App Protected Chat');
+  const chatSlice = wfText.slice(chatIdx, chatEndIdx);
   const chatBtns = chatSlice.match(/<button[\s\S]*?<\/button>/g) ?? [];
   assert.ok(chatBtns.length >= 2, 'Expected buttons in In-App Protected Chat preview card');
   for (const btn of chatBtns) {
@@ -2585,6 +2588,144 @@ test('[T-V1419-01] V14.19 Hardening: C-01/C-08 commGuard, C-05 non-destructive S
     );
   }
 });
+
+test('[T-V1420-01] V14.20 Closure: TRUNCATE guards, shift_messages CHECKs, NUL & redaction expansion, extra UPI/spaced links, ßßß/control UTR, safe roles, Wireframes error state & CI assertions', async () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const comm = await import('./commGuard');
+  const outbox = await import('./payoutOutbox');
+  const safety = await import('./safetyGuard');
+  const sql = await import('../data/sqlSchema');
+
+  // 1. R-02 + R-03: NUL byte, expanded invisible chars, @sbi/@airtel/etc., spaced evasions, and post-redaction >2000 cp
+  const nulRes = comm.scanAndRedactMessage('hello\u0000world');
+  assert.equal(nulRes.ok, false);
+  assert.equal(nulRes.reason, 'NULL_BYTE_FORBIDDEN');
+
+  const invisOnly = comm.scanAndRedactMessage('\u061C\u034F\u115F\u180E\u2061\u3164\uFE0F\u200B\u2066\uFEFF\u00AD  ');
+  assert.equal(invisOnly.ok, false);
+  assert.equal(invisOnly.reason, 'EMPTY_MESSAGE');
+
+  for (const handle of ['rahul@sbi', 'maya@axisbank', 'kiran@icici', 'neha@hdfcbank', 'ops@airtel']) {
+    const r = comm.scanAndRedactMessage(`Pay to ${handle}`);
+    assert.equal(r.ok, true);
+    assert.equal(r.leakBlocked, true, `Expected UPI leak block for ${handle}`);
+    assert.ok(r.leakCodes.includes('UPI_HANDLE_LEAK'));
+    assert.equal(r.sanitizedText.includes(handle), false);
+  }
+
+  for (const ev of ['ping me on whats app', 'open wa .me/919999999999', 'join tele gram']) {
+    const r = comm.scanAndRedactMessage(ev);
+    assert.equal(r.ok, true);
+    assert.equal(r.leakBlocked, true, `Expected link leak block for '${ev}'`);
+    assert.ok(r.leakCodes.includes('OFF_APP_LINK_LEAK'));
+  }
+
+  // Redaction expansion past 2000 code points (input 1998 cp -> sanitized 2006 cp)
+  const expandedInput = `${'a'.repeat(1990)} wa.me/x`;
+  const expandedRes = comm.scanAndRedactMessage(expandedInput);
+  assert.equal(expandedRes.ok, false);
+  assert.equal(expandedRes.reason, 'SANITIZED_MESSAGE_TOO_LONG');
+  assert.equal(expandedRes.sanitizedText, '');
+  assert.equal(expandedRes.leakBlocked, true);
+  assert.ok(expandedRes.leakCodes.includes('OFF_APP_LINK_LEAK'));
+  assert.ok(expandedRes.codePointLength > 2000);
+
+  // 2. R-04: 'ßßß' (3 cp before .toUpperCase(), 6 after) and NUL/control chars rejected in both functions
+  const t0 = 1_766_900_000_000;
+  const claimed = outbox.claimOutboxJobForDispatch(
+    outbox.createOutboxJob({
+      id: 'JOB-V1420',
+      tenantId: 'TEN-1',
+      idempotencyKey: 'KEY-V1420',
+      amountPaise: 60_000,
+      channel: 'UPI',
+      nowMs: t0,
+    }),
+    t0 + 1_000
+  ).job;
+  assert.throws(() => outbox.recordOutboxSuccess(claimed, 'ßßß', t0 + 2_000), RangeError, "'ßßß' must be rejected");
+  assert.throws(() => outbox.recordOutboxSuccess(claimed, 'UTR\u00001234', t0 + 2_000), RangeError, 'NUL in UTR must be rejected');
+  assert.throws(() => outbox.recordOutboxSuccess(claimed, 'UTR\u00071234', t0 + 2_000), RangeError, 'BEL control in UTR must be rejected');
+
+  const badUtrRecon = outbox.reconcileSettlementBatch(
+    [
+      { idempotencyKey: 'K-SS', amountPaise: 1000 },
+      { idempotencyKey: 'K-CTL', amountPaise: 1000 },
+    ],
+    [
+      { idempotencyKey: 'K-SS', amountPaise: 1000, utr: 'ßßß' },
+      { idempotencyKey: 'K-CTL', amountPaise: 1000, utr: 'UTR\u00009999' },
+    ]
+  );
+  assert.equal(badUtrRecon.balanced, false);
+  assert.equal(badUtrRecon.invalidEntries.length, 2);
+
+  // 3. R-09 + C-07: Lowercase equal-pay normalization & malformed object roles never throw
+  const eqLower = safety.evaluateEqualPayCheck({
+    roleA: 'STEWARD',
+    wagePaiseA: 90_000,
+    genderA: 'MALE',
+    roleB: ' steward ' as 'STEWARD',
+    wagePaiseB: 75_000,
+    genderB: 'FEMALE',
+  });
+  assert.equal(eqLower.compliant, false);
+  assert.equal(eqLower.sameRole, true);
+  assert.equal(eqLower.wageGapPaise, 15_000);
+
+  const poisonRole = Object.create(null);
+  const licObj = safety.evaluateRoleComplianceLicence({ role: poisonRole as 'STEWARD' });
+  assert.equal(licObj.compliant, false);
+  const eqObj = safety.evaluateEqualPayCheck({
+    roleA: poisonRole as 'STEWARD',
+    wagePaiseA: 80_000,
+    genderA: 'MALE',
+    roleB: 'STEWARD',
+    wagePaiseB: 80_000,
+    genderB: 'FEMALE',
+  });
+  assert.equal(eqObj.compliant, false);
+
+  // 4. R-08: WireframesView.tsx handles chatScan.ok === false & disables Test Send
+  const wfText = fs.readFileSync(path.join(root, 'src/views/WireframesView.tsx'), 'utf8');
+  assert.ok(wfText.includes('!chatScan.ok'), 'WireframesView.tsx must guard against chatScan.ok === false');
+  assert.ok(wfText.includes('disabled={!chatScan.ok}'), 'Test Send button must be disabled when !chatScan.ok');
+  for (const bad of ['Ã', 'â‚¹', 'Â', 'ðŸ', '\uFFFD']) {
+    assert.equal(wfText.includes(bad), false, `WireframesView.tsx contains mojibake token '${bad}'`);
+  }
+
+  // 5. SQL TRUNCATE triggers, shift_messages CHECKs, expanded invisible chars & rollback drops
+  const migSql = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  const rollbackSql = fs.readFileSync(path.join(root, 'db/rollback.sql'), 'utf8');
+  for (const [label, text] of [['001_atithi_v14.sql', migSql], ['sqlSchema.ts', sql.POSTGRES_V14_MIGRATION_SQL]] as const) {
+    assert.ok(text.includes('trg_qr_token_redemptions_no_truncate'), `${label} missing qr_token_redemptions TRUNCATE trigger`);
+    assert.ok(text.includes('trg_shift_messages_no_truncate'), `${label} missing shift_messages TRUNCATE trigger`);
+    assert.ok(text.includes('trg_payout_outbox_no_truncate'), `${label} missing payout_outbox TRUNCATE trigger`);
+    assert.ok(text.includes('trg_webhook_events_no_truncate'), `${label} missing webhook_events TRUNCATE trigger`);
+    assert.ok(text.includes('CHECK (leak_blocked = (cardinality(leak_codes) > 0))'), `${label} missing leak_blocked consistency CHECK`);
+    assert.ok(text.includes("ARRAY['PHONE_NUMBER_LEAK','UPI_HANDLE_LEAK','EMAIL_LEAK','OFF_APP_LINK_LEAK']::text[]"), `${label} missing leak_codes allow-list CHECK`);
+    assert.equal(/E'[^']*\\u0000/.test(text), false, `${label} must not embed invalid PG \\u0000 inside E'...' literals`);
+  }
+  for (const [label, rb] of [['rollback.sql', rollbackSql], ['POSTGRES_ROLLBACK_SQL', sql.POSTGRES_ROLLBACK_SQL]] as const) {
+    for (const trig of [
+      'trg_shift_messages_no_truncate',
+      'trg_qr_token_redemptions_no_truncate',
+      'trg_payout_outbox_no_truncate',
+      'trg_webhook_events_no_truncate',
+    ]) {
+      assert.ok(rb.includes(`DROP TRIGGER IF EXISTS ${trig}`), `${label} missing ${trig} drop`);
+    }
+  }
+
+  // 6. R-10: Executable PG16 CI assertions present in .github/workflows/ci.yml
+  const ciYaml = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
+  assert.ok(ciYaml.includes('TRUNCATE TABLE atithi_v14.qr_token_redemptions;'));
+  assert.ok(ciYaml.includes('TRUNCATE TABLE atithi_v14.shift_messages;'));
+  assert.ok(ciYaml.includes('shift_messages accepted mismatched leak_blocked/leak_codes'));
+  assert.ok(ciYaml.includes('DEAD_LETTER payout_outbox allowed amount mutation'));
+  assert.ok(ciYaml.includes('shift_messages is append-only (do not mutate or delete audit chat logs).'));
+});
+
 
 
 

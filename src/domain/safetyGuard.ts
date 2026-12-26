@@ -118,6 +118,15 @@ export interface EqualPayCheckResult {
   reason?: string;
 }
 
+function safeCoerceRole(value: unknown): string {
+  return typeof value === 'string' ? value.trim().toUpperCase() : '';
+}
+
+function safeRoleLabel(value: unknown): string {
+  if (typeof value === 'string') return value.trim().toUpperCase() || 'empty';
+  return typeof value;
+}
+
 export function evaluateEqualPayCheck(input: EqualPayCheckInput): EqualPayCheckResult {
   if (!Number.isSafeInteger(input?.wagePaiseA) || input.wagePaiseA < 0) {
     throw new RangeError('wagePaiseA must be a non-negative safe integer');
@@ -131,15 +140,27 @@ export function evaluateEqualPayCheck(input: EqualPayCheckInput): EqualPayCheckR
     throw new RangeError('genderA and genderB are required');
   }
 
-  const sameRole = input.roleA === input.roleB;
+  const roleA = safeCoerceRole(input.roleA);
+  const roleB = safeCoerceRole(input.roleB);
   const wageGapPaise = Math.abs(input.wagePaiseA - input.wagePaiseB);
+
+  if (!VALID_ROLE_TIERS.has(roleA) || !VALID_ROLE_TIERS.has(roleB)) {
+    return {
+      compliant: false,
+      sameRole: false,
+      wageGapPaise,
+      reason: `Unknown or invalid role in equal-pay check (roleA=${safeRoleLabel(input.roleA)}, roleB=${safeRoleLabel(input.roleB)}).`,
+    };
+  }
+
+  const sameRole = roleA === roleB;
 
   if (sameRole && gA !== gB && input.wagePaiseA !== input.wagePaiseB) {
     return {
       compliant: false,
       sameRole: true,
       wageGapPaise,
-      reason: `Equal-pay violation for ${input.roleA}: ${gA} (${input.wagePaiseA}p) vs ${gB} (${input.wagePaiseB}p) gap ${wageGapPaise}p.`,
+      reason: `Equal-pay violation for ${roleA}: ${gA} (${input.wagePaiseA}p) vs ${gB} (${input.wagePaiseB}p) gap ${wageGapPaise}p.`,
     };
   }
 
@@ -166,12 +187,12 @@ export interface RoleComplianceLicenceResult {
 }
 
 export function evaluateRoleComplianceLicence(input: RoleComplianceLicenceInput): RoleComplianceLicenceResult {
-  const normalizedRole = typeof input?.role === 'string' ? input.role.trim().toUpperCase() : '';
+  const normalizedRole = safeCoerceRole(input?.role);
   if (!VALID_ROLE_TIERS.has(normalizedRole)) {
     return {
       compliant: false,
       role: normalizedRole as RoleTier,
-      missingRequirements: [`Unknown or invalid role '${normalizedRole || String(input?.role ?? '')}'.`],
+      missingRequirements: [`Unknown or invalid role '${safeRoleLabel(input?.role)}'.`],
     };
   }
   const role = normalizedRole as RoleTier;

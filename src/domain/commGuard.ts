@@ -1,14 +1,14 @@
 /**
- * AtithiOps V14.19 — Strict In-App Communication & Contact-Leak DLP Guard
+ * AtithiOps V14.20 — Strict In-App Communication & Contact-Leak DLP Guard
  *
  * Pure, deterministic, fail-closed DLP scrubber and masked-relay window policy:
- *   - Normalizes Unicode NFKC, strips zero-width/directional/BOM/soft-hyphen chars
- *     (U+200B–U+200F, U+202A–U+202E, U+2060–U+2069, U+FEFF, U+00AD), and maps
- *     Indic/Arabic-Indic digits to ASCII 0-9.
- *   - Rejects empty/whitespace/control-only messages and enforces a strict 2,000
- *     Unicode code-point ceiling matching PostgreSQL char_length.
+ *   - Rejects NUL bytes (\u0000), strips invisible/directional/combining-invisible chars
+ *     (U+00AD, U+034F, U+061C, U+115F, U+180E, U+200B–U+200F, U+202A–U+202E,
+ *     U+2060–U+2069, U+3164, U+FE0F, U+FEFF), normalizes NFKC, and maps Indic digits.
+ *   - Rejects empty/invisible-only messages and enforces a strict 2,000 Unicode
+ *     code-point ceiling on BOTH input and final sanitizedText (matching PG char_length).
  *   - Redacts 10-digit Indian mobile numbers (+91/0091/91/0, spaced/dotted/dashed/Indic),
- *     UPI handles (incl. Indic digits), internationalized emails, and off-app links.
+ *     UPI handles (incl. Indic digits & bank handles), IDN emails, and spaced off-app links.
  *   - Enforces T-2h..T+2h masked-relay window with non-negative epoch & positive duration.
  *   - Flags circumvention risk (>= 3 attempts -> HOLD_REVIEW) without ever touching earned wages.
  */
@@ -19,7 +19,11 @@ export type LeakCode =
   | 'EMAIL_LEAK'
   | 'OFF_APP_LINK_LEAK';
 
-export type MessageRejectReason = 'EMPTY_MESSAGE' | 'MESSAGE_TOO_LONG';
+export type MessageRejectReason =
+  | 'NULL_BYTE_FORBIDDEN'
+  | 'EMPTY_MESSAGE'
+  | 'MESSAGE_TOO_LONG'
+  | 'SANITIZED_MESSAGE_TOO_LONG';
 
 export const MAX_MESSAGE_CODE_POINTS = 2000;
 
@@ -32,8 +36,9 @@ export interface MessageScanResult {
   leakCodes: LeakCode[];
 }
 
-// Directional & invisible formatting controls (C-01 / C-08)
-const INVISIBLE_CONTROL_CLASS = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD]/g;
+// Directional, filler & invisible formatting controls (C-01 / C-08 / V14.20 R-02)
+const INVISIBLE_CONTROL_CLASS =
+  /[\u00AD\u034F\u061C\u115F\u1160\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\u3164\uFE0F\uFEFF]/g;
 const UNICODE_DASH_CLASS = /[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g;
 const INDIC_DIGIT_RANGE_SOURCE =
   '0-9\\u0660-\\u0669\\u06F0-\\u06F9\\u0966-\\u096F\\u09E6-\\u09EF\\u0A66-\\u0A6F\\u0AE6-\\u0AEF\\u0B66-\\u0B6F\\u0BE6-\\u0BEF\\u0C66-\\u0C6F\\u0CE6-\\u0CEF\\u0D66-\\u0D6F';
@@ -43,7 +48,8 @@ const NINE_DIGIT_CLASS = '[9\\u0669\\u06F9\\u096F\\u09EF\\u0A6F\\u0AEF\\u0B6F\\u
 const ONE_DIGIT_CLASS = '[1\\u0661\\u06F1\\u0967\\u09E7\\u0A67\\u0AE7\\u0B67\\u0BE7\\u0C67\\u0CE7\\u0D67]';
 const MOBILE_LEAD_DIGIT_CLASS =
   '[6-9\\u0666-\\u0669\\u06F6-\\u06F9\\u096C-\\u096F\\u09EC-\\u09EF\\u0A6C-\\u0A6F\\u0AEC-\\u0AEF\\u0B6C-\\u0B6F\\u0BEC-\\u0BEF\\u0C6C-\\u0C6F\\u0CEC-\\u0CEF\\u0D6C-\\u0D6F]';
-const DIGIT_SEP = '(?:[\\s.\\-·•_\\u00A0\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2069\\uFEFF\\u00AD]*?)';
+const DIGIT_SEP =
+  '(?:[\\s.\\-·•_\\u00A0\\u00AD\\u034F\\u061C\\u115F\\u1160\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2069\\u3164\\uFE0F\\uFEFF]*?)';
 
 /** Maps all common Indic + Arabic-Indic digit characters to ASCII 0-9. */
 function mapIndicDigit(ch: string): string {
@@ -74,15 +80,15 @@ export function normalizeTextForLeakScan(input: string): string {
     );
 }
 
-// 1. Off-app links & chat platform redirect keywords with strict left domain boundaries
-// Prevents false positives inside unrelated words (e.g. "mywa.me" or "fast.menu").
+// 1. Off-app links & chat platform redirect keywords (incl. spaced evasions like "whats app", "wa .me")
+// Strict left word boundary prevents false positives inside unrelated words (e.g. "mywa.me").
 const OFF_APP_LINK_REGEX =
-  /(?:https?:\/\/(?:www\.)?|\b(?:www\.)?|\b)(?:wa\.me|whatsapp\.com|t\.me|telegram\.me|signal\.me)(?:[\/?#][^\s<>"')\]]*)?(?=$|[\s.,;:!?)>\]"'])|\b(?:whatsapp|telegram)\b/gi;
+  /(?:https?:\/\/(?:www\.)?|\b(?:www\.)?|\b)(?:wa\s*\.\s*me|whatsapp\s*\.\s*com|t\s*\.\s*me|telegram\s*\.\s*me|signal\s*\.\s*me)(?:[\/?#][^\s<>"')\]]*)?(?=$|[\s.,;:!?)>\]"'])|\b(?:whats\s*app|tele\s*gram)\b/gi;
 
 // 2. Known Indian UPI handle providers (must run BEFORE generic email regex).
 // Accepts ASCII & Indic/Arabic-Indic digits in local-part.
 const UPI_HANDLE_REGEX = new RegExp(
-  `[a-zA-Z0-9${INDIC_DIGIT_RANGE_SOURCE}._-]{2,64}@(?:upi|ybl|okaxis|okhdfcbank|oksbi|okicici|paytm|ibl|axl)\\b`,
+  `[a-zA-Z0-9${INDIC_DIGIT_RANGE_SOURCE}._-]{2,64}@(?:upi|ybl|okaxis|okhdfcbank|oksbi|okicici|paytm|ibl|axl|sbi|axisbank|icici|hdfcbank|airtel)\\b`,
   'gi'
 );
 
@@ -108,7 +114,18 @@ export function scanAndRedactMessage(rawText: string): MessageScanResult {
     throw new RangeError('rawText must be a string');
   }
 
-  // Pre-clean NFKC + zero-width/directional/BOM/soft-hyphen + Unicode dashes
+  if (rawText.includes('\u0000')) {
+    return {
+      ok: false,
+      reason: 'NULL_BYTE_FORBIDDEN',
+      codePointLength: 0,
+      sanitizedText: '',
+      leakBlocked: false,
+      leakCodes: [],
+    };
+  }
+
+  // Pre-clean NFKC + invisible/directional/filler/BOM/soft-hyphen + Unicode dashes
   const preCleaned = rawText
     .normalize('NFKC')
     .replace(INVISIBLE_CONTROL_CLASS, '')
@@ -172,9 +189,23 @@ export function scanAndRedactMessage(rawText: string): MessageScanResult {
     return match;
   });
 
+  // V14.20 R-03: Enforce 2,000 Unicode code-point ceiling on FINAL sanitizedText
+  // so redaction expansion can never violate PostgreSQL char_length(body_sanitized) <= 2000.
+  const sanitizedCodePointLength = countUnicodeCodePoints(sanitized);
+  if (sanitizedCodePointLength > MAX_MESSAGE_CODE_POINTS) {
+    return {
+      ok: false,
+      reason: 'SANITIZED_MESSAGE_TOO_LONG',
+      codePointLength: sanitizedCodePointLength,
+      sanitizedText: '',
+      leakBlocked: leakCodes.size > 0,
+      leakCodes: Array.from(leakCodes),
+    };
+  }
+
   return {
     ok: true,
-    codePointLength,
+    codePointLength: sanitizedCodePointLength,
     sanitizedText: sanitized,
     leakBlocked: leakCodes.size > 0,
     leakCodes: Array.from(leakCodes),

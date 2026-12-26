@@ -1548,13 +1548,23 @@ export function WireframesView() {
                           <span className="font-medium text-[#475569]">Sanitized output:</span>
                           <span
                             className={`font-mono font-semibold ${
-                              chatScan.leakBlocked ? 'text-[#B91C1C]' : 'text-[#15803D]'
+                              !chatScan.ok || chatScan.leakBlocked ? 'text-[#B91C1C]' : 'text-[#15803D]'
                             }`}
                           >
-                            {chatScan.leakBlocked ? `BLOCKED: ${chatScan.leakCodes.join(', ')}` : 'CLEAN'}
+                            {!chatScan.ok
+                              ? `INVALID: ${chatScan.reason ?? 'INVALID_MESSAGE'}`
+                              : chatScan.leakBlocked
+                                ? `BLOCKED: ${chatScan.leakCodes.join(', ')}`
+                                : 'CLEAN'}
                           </span>
                         </div>
-                        <div className="font-mono text-[#0F172A] break-words">{chatScan.sanitizedText}</div>
+                        {!chatScan.ok ? (
+                          <div role="alert" className="text-[#B91C1C] font-medium">
+                            Message rejected ({chatScan.reason ?? 'INVALID_MESSAGE'} · {chatScan.codePointLength}/2000 code points). Enter valid non-empty text without NUL bytes.
+                          </div>
+                        ) : (
+                          <div className="font-mono text-[#0F172A] break-words">{chatScan.sanitizedText}</div>
+                        )}
                       </div>
                     </div>
 
@@ -1598,11 +1608,13 @@ export function WireframesView() {
                       ))}
                       <button
                         type="button"
+                        disabled={!chatScan.ok}
                         onClick={() => {
+                          if (!chatScan.ok) return;
                           const nextCount = chatScan.leakBlocked ? chatLeakCount + 1 : chatLeakCount;
                           setChatLeakCount(nextCount);
                         }}
-                        className="min-h-11 px-3 py-1.5 rounded border border-[#0F172A] bg-[#0F172A] text-white font-medium"
+                        className="min-h-11 px-3 py-1.5 rounded border border-[#0F172A] bg-[#0F172A] text-white font-medium disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         Test Send ({chatRisk.decision})
                       </button>

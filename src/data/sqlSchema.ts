@@ -578,11 +578,17 @@ CREATE TRIGGER trg_webhook_event_transition
   BEFORE UPDATE ON atithi_v14.webhook_events
   FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_webhook_event_transition();
 
--- [F-02 / V14.14 FIX] Durable transactional payout outbox table with tenant-scoped idempotency, SLA timestamps & RLS
+DROP TRIGGER IF EXISTS trg_webhook_events_no_truncate ON atithi_v14.webhook_events;
+CREATE TRIGGER trg_webhook_events_no_truncate
+  BEFORE TRUNCATE ON atithi_v14.webhook_events
+  FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_mutation();
+
+-- [F-02 / V14.14 / V14.20 FIX] Durable transactional payout outbox table with tenant-scoped idempotency, SLA timestamps & RLS
+-- NOTE: U+0000 (NUL) is natively rejected by PostgreSQL TEXT input (SQLSTATE 22021); \\u0000 is invalid in PG E'...' literals.
 CREATE TABLE IF NOT EXISTS atithi_v14.payout_outbox (
   tenant_id           UUID NOT NULL,
   id                  UUID NOT NULL,
-  idempotency_key     TEXT NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 128 AND length(regexp_replace(idempotency_key, E'[\\\\s\\\\u000B\\\\u00A0\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u3000\\\\uFEFF]+', '', 'g')) > 0),
+  idempotency_key     TEXT NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 128 AND length(regexp_replace(idempotency_key, E'[\\\\s\\\\u000B\\\\u00A0\\\\u00AD\\\\u034F\\\\u061C\\\\u115F\\\\u1160\\\\u180E\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u2061-\\\\u2069\\\\u3000\\\\u3164\\\\uFE0F\\\\uFEFF]+', '', 'g')) > 0),
   amount_paise        BIGINT NOT NULL CHECK (amount_paise > 0 AND amount_paise <= 9007199254740991),
   channel             TEXT NOT NULL CHECK (channel IN ('UPI','IMPS','NEFT','BANK_TRANSFER')),
   status              TEXT NOT NULL CHECK (status IN ('PENDING','DISPATCHING','RETRY_WAIT','SUCCEEDED','DEAD_LETTER')),
@@ -600,7 +606,7 @@ CREATE TABLE IF NOT EXISTS atithi_v14.payout_outbox (
     status <> 'SUCCEEDED'
     OR (
       provider_utr IS NOT NULL
-      AND length(regexp_replace(provider_utr, E'[\\\\s\\\\u000B\\\\u00A0\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u3000\\\\uFEFF]+', '', 'g')) >= 6
+      AND length(regexp_replace(provider_utr, E'[\\\\s\\\\u000B\\\\u00A0\\\\u00AD\\\\u034F\\\\u061C\\\\u115F\\\\u1160\\\\u180E\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u2061-\\\\u2069\\\\u3000\\\\u3164\\\\uFE0F\\\\uFEFF]+', '', 'g')) >= 6
       AND last_dispatched_at IS NOT NULL
       AND settled_at IS NOT NULL
     )
@@ -623,7 +629,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_payout_outbox_norm_utr
     upper(
       regexp_replace(
         provider_utr,
-        E'[\\\\s\\\\u000B\\\\u00A0\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u3000\\\\uFEFF]+',
+        E'[\\\\s\\\\u000B\\\\u00A0\\\\u00AD\\\\u034F\\\\u061C\\\\u115F\\\\u1160\\\\u180E\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u2061-\\\\u2069\\\\u3000\\\\u3164\\\\uFE0F\\\\uFEFF]+',
         '',
         'g'
       )
@@ -684,12 +690,17 @@ CREATE TRIGGER trg_payout_outbox_no_delete_terminal
   BEFORE DELETE ON atithi_v14.payout_outbox
   FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_payout_outbox_delete();
 
+DROP TRIGGER IF EXISTS trg_payout_outbox_no_truncate ON atithi_v14.payout_outbox;
+CREATE TRIGGER trg_payout_outbox_no_truncate
+  BEFORE TRUNCATE ON atithi_v14.payout_outbox
+  FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_mutation();
+
 -- [V14.15 / V14.16 N-1] Persistent single-use QR token redemption registry (global jti uniqueness + full Unicode whitespace CHECK + tenant RLS)
 CREATE TABLE IF NOT EXISTS atithi_v14.qr_token_redemptions (
   tenant_id      UUID NOT NULL,
-  jti            TEXT NOT NULL CHECK (length(jti) BETWEEN 1 AND 128 AND regexp_replace(jti, E'[\\\\s\\\\u000B\\\\u00A0\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u3000\\\\uFEFF]+', '', 'g') <> ''),
-  venue_id       TEXT NOT NULL CHECK (length(venue_id) BETWEEN 1 AND 128 AND regexp_replace(venue_id, E'[\\\\s\\\\u000B\\\\u00A0\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u3000\\\\uFEFF]+', '', 'g') <> ''),
-  assignment_id  TEXT NOT NULL CHECK (length(assignment_id) BETWEEN 1 AND 128 AND regexp_replace(assignment_id, E'[\\\\s\\\\u000B\\\\u00A0\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u3000\\\\uFEFF]+', '', 'g') <> ''),
+  jti            TEXT NOT NULL CHECK (length(jti) BETWEEN 1 AND 128 AND regexp_replace(jti, E'[\\\\s\\\\u000B\\\\u00A0\\\\u00AD\\\\u034F\\\\u061C\\\\u115F\\\\u1160\\\\u180E\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u2061-\\\\u2069\\\\u3000\\\\u3164\\\\uFE0F\\\\uFEFF]+', '', 'g') <> ''),
+  venue_id       TEXT NOT NULL CHECK (length(venue_id) BETWEEN 1 AND 128 AND regexp_replace(venue_id, E'[\\\\s\\\\u000B\\\\u00A0\\\\u00AD\\\\u034F\\\\u061C\\\\u115F\\\\u1160\\\\u180E\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u2061-\\\\u2069\\\\u3000\\\\u3164\\\\uFE0F\\\\uFEFF]+', '', 'g') <> ''),
+  assignment_id  TEXT NOT NULL CHECK (length(assignment_id) BETWEEN 1 AND 128 AND regexp_replace(assignment_id, E'[\\\\s\\\\u000B\\\\u00A0\\\\u00AD\\\\u034F\\\\u061C\\\\u115F\\\\u1160\\\\u180E\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u2061-\\\\u2069\\\\u3000\\\\u3164\\\\uFE0F\\\\uFEFF]+', '', 'g') <> ''),
   expires_at     TIMESTAMPTZ NOT NULL,
   redeemed_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, jti),
@@ -712,17 +723,24 @@ CREATE TRIGGER trg_qr_token_redemptions_immutable
   BEFORE UPDATE OR DELETE ON atithi_v14.qr_token_redemptions
   FOR EACH ROW EXECUTE FUNCTION atithi_v14.deny_qr_redemption_mutation();
 
--- [V14.18] Append-only sanitized in-app shift messages (DLP-redacted body, forced RLS, immutable audit trail)
+DROP TRIGGER IF EXISTS trg_qr_token_redemptions_no_truncate ON atithi_v14.qr_token_redemptions;
+CREATE TRIGGER trg_qr_token_redemptions_no_truncate
+  BEFORE TRUNCATE ON atithi_v14.qr_token_redemptions
+  FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_qr_redemption_mutation();
+
+-- [V14.18 / V14.20] Append-only sanitized in-app shift messages (DLP-redacted body, consistency CHECKs, TRUNCATE guard, forced RLS)
 CREATE TABLE IF NOT EXISTS atithi_v14.shift_messages (
   id              UUID NOT NULL,
   tenant_id       UUID NOT NULL,
-  shift_id        TEXT NOT NULL CHECK (length(shift_id) BETWEEN 1 AND 128 AND length(regexp_replace(shift_id, E'[\\\\s\\\\u000B\\\\u00A0\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u3000\\\\uFEFF]+', '', 'g')) > 0),
+  shift_id        TEXT NOT NULL CHECK (length(shift_id) BETWEEN 1 AND 128 AND length(regexp_replace(shift_id, E'[\\\\s\\\\u000B\\\\u00A0\\\\u00AD\\\\u034F\\\\u061C\\\\u115F\\\\u1160\\\\u180E\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u2061-\\\\u2069\\\\u3000\\\\u3164\\\\uFE0F\\\\uFEFF]+', '', 'g')) > 0),
   sender_role     TEXT NOT NULL CHECK (length(sender_role) BETWEEN 1 AND 64),
-  body_sanitized  TEXT NOT NULL CHECK (length(body_sanitized) BETWEEN 1 AND 2000 AND length(regexp_replace(body_sanitized, E'[\\\\s\\\\u000B\\\\u00A0\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u3000\\\\uFEFF]+', '', 'g')) > 0),
+  body_sanitized  TEXT NOT NULL CHECK (length(body_sanitized) BETWEEN 1 AND 2000 AND length(regexp_replace(body_sanitized, E'[\\\\s\\\\u000B\\\\u00A0\\\\u00AD\\\\u034F\\\\u061C\\\\u115F\\\\u1160\\\\u180E\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u2061-\\\\u2069\\\\u3000\\\\u3164\\\\uFE0F\\\\uFEFF]+', '', 'g')) > 0),
   leak_blocked    BOOLEAN NOT NULL DEFAULT false,
   leak_codes      TEXT[] NOT NULL DEFAULT '{}',
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, id),
+  CHECK (leak_blocked = (cardinality(leak_codes) > 0)),
+  CHECK (leak_codes <@ ARRAY['PHONE_NUMBER_LEAK','UPI_HANDLE_LEAK','EMAIL_LEAK','OFF_APP_LINK_LEAK']::text[]),
   FOREIGN KEY (tenant_id) REFERENCES atithi_v14.tenants(id)
 );
 
@@ -737,6 +755,11 @@ DROP TRIGGER IF EXISTS trg_shift_messages_immutable ON atithi_v14.shift_messages
 CREATE TRIGGER trg_shift_messages_immutable
   BEFORE UPDATE OR DELETE ON atithi_v14.shift_messages
   FOR EACH ROW EXECUTE FUNCTION atithi_v14.deny_shift_message_mutation();
+
+DROP TRIGGER IF EXISTS trg_shift_messages_no_truncate ON atithi_v14.shift_messages;
+CREATE TRIGGER trg_shift_messages_no_truncate
+  BEFORE TRUNCATE ON atithi_v14.shift_messages
+  FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_shift_message_mutation();
 
 -- [D-03 / V14.18] Pooled Multi-Tenant RLS across ALL 16 tables (including tenants, webhook_events, payout_outbox, qr_token_redemptions & shift_messages)
 ALTER TABLE atithi_v14.tenants ENABLE ROW LEVEL SECURITY;
@@ -808,10 +831,14 @@ export const POSTGRES_MIGRATION_SQL = POSTGRES_V14_MIGRATION_SQL;
 
 export const POSTGRES_ROLLBACK_SQL = `-- Safe Explicit Rollback (No CASCADE — protects unrelated schemas)
 BEGIN;
+DROP TRIGGER IF EXISTS trg_shift_messages_no_truncate ON atithi_v14.shift_messages;
 DROP TRIGGER IF EXISTS trg_shift_messages_immutable ON atithi_v14.shift_messages;
+DROP TRIGGER IF EXISTS trg_qr_token_redemptions_no_truncate ON atithi_v14.qr_token_redemptions;
 DROP TRIGGER IF EXISTS trg_qr_token_redemptions_immutable ON atithi_v14.qr_token_redemptions;
+DROP TRIGGER IF EXISTS trg_payout_outbox_no_truncate ON atithi_v14.payout_outbox;
 DROP TRIGGER IF EXISTS trg_payout_outbox_no_delete_terminal ON atithi_v14.payout_outbox;
 DROP TRIGGER IF EXISTS trg_payout_outbox_immutable ON atithi_v14.payout_outbox;
+DROP TRIGGER IF EXISTS trg_webhook_events_no_truncate ON atithi_v14.webhook_events;
 DROP TRIGGER IF EXISTS trg_webhook_event_transition ON atithi_v14.webhook_events;
 DROP TRIGGER IF EXISTS trg_journal_line_same_tx ON atithi_v14.journal_lines;
 DROP TRIGGER IF EXISTS trg_entry_balanced ON atithi_v14.journal_lines;
