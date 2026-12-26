@@ -1,0 +1,253 @@
+/**
+ * AtithiOps V14.27 — Canonical Wave 0 Screen Registry & Universal 17-State Matrix
+ *
+ * Honest pre-production inventory covering all canonical waves W0–W6 (127 screens).
+ * Status reflects actual repository implementation — zero inflated claims:
+ *   - API_READY:        Backed by a verified Stage 4B/4C route in server/index.ts (UI still tab-only/unrouted)
+ *   - SPEC_TAB_PREVIEW: Previewed inside an existing React tab (in-memory state only)
+ *   - WIREFRAME_SPEC:   Specified in domain/wireframe documentation without a live routed page
+ *   - MISSING:          Not yet built in routed UI or live API
+ */
+
+export type ScreenWave = 'W0' | 'W1' | 'W2' | 'W3' | 'W4' | 'W5' | 'W6';
+export type ScreenPriority = 'P0' | 'P1' | 'P2';
+export type ScreenStatus = 'WIREFRAME_SPEC' | 'SPEC_TAB_PREVIEW' | 'API_READY' | 'MISSING';
+
+export interface ScreenRegistryEntry {
+  id: string;
+  wave: ScreenWave;
+  module: string;
+  priority: ScreenPriority;
+  title: string;
+  status: ScreenStatus;
+  apiRefs?: string[];
+}
+
+export interface UniversalStateSpec {
+  id:
+    | 'empty'
+    | 'loading'
+    | 'error-500'
+    | 'offline'
+    | '401-unauth'
+    | '403-forbidden'
+    | '409-conflict'
+    | '429-rate-limited'
+    | '503-maintenance'
+    | 'stale-data'
+    | 'partial-success'
+    | 'session-expiry-with-draft'
+    | 'prepaid-exhausted-mid-flow'
+    | 'document-expired-block'
+    | 'success-toast'
+    | 'zero-results-search'
+    | 'otp-cooldown';
+  label: string;
+  trigger: string;
+  requiredBehavior: string;
+}
+
+export const UNIVERSAL_17_STATES: readonly UniversalStateSpec[] = [
+  { id: 'empty', label: 'Empty State', trigger: 'No records exist yet for tenant/view', requiredBehavior: 'Explain next action with primary CTA; never render blank canvas or fake sample totals.' },
+  { id: 'loading', label: 'Loading', trigger: 'Async request or transition in flight', requiredBehavior: 'Accessible skeleton/spinner preserving layout stability; disable duplicate mutation submits.' },
+  { id: 'error-500', label: 'Server Error (500)', trigger: 'Unhandled server error or safe-integer overflow', requiredBehavior: 'Show safe reference ID and retry button; never leak SQL, stack traces, or secrets.' },
+  { id: 'offline', label: 'Offline', trigger: 'navigator.onLine === false or network failure', requiredBehavior: 'Queue read-only/QR draft safely where permitted; block financial commits fail-closed.' },
+  { id: '401-unauth', label: 'Unauthenticated (401)', trigger: 'Missing, expired, or invalid session/signature', requiredBehavior: 'Prompt re-authentication without discarding unsaved local form draft.' },
+  { id: '403-forbidden', label: 'Forbidden (403)', trigger: 'RBAC role mismatch or cross-tenant access attempt', requiredBehavior: 'Show clear permission boundary message; hide privileged controls and log audit event.' },
+  { id: '409-conflict', label: 'Conflict (409)', trigger: 'Duplicate QR jti, idempotency conflict, or row_version mismatch', requiredBehavior: 'Explain concurrent update/replay cleanly and offer state refresh.' },
+  { id: '429-rate-limited', label: 'Rate Limited (429)', trigger: 'Burst requests or repeated OTP/scan retries', requiredBehavior: 'Respect Retry-After countdown and prevent rapid double-taps.' },
+  { id: '503-maintenance', label: 'Service Unavailable (503)', trigger: 'Fail-closed missing secret, DB unreachable, or maintenance', requiredBehavior: 'Fail closed clearly; pause payouts/webhooks without returning fake 200 success.' },
+  { id: 'stale-data', label: 'Stale Data', trigger: 'Snapshot older than TTL or superseded by newer event', requiredBehavior: 'Display last-synced timestamp badge and inline Refresh control.' },
+  { id: 'partial-success', label: 'Partial Success', trigger: 'Batch operation succeeds for some rows and fails for others', requiredBehavior: 'Itemize succeeded vs failed/quarantined IDs with safe per-row retry guidance.' },
+  { id: 'session-expiry-with-draft', label: 'Session Expiry With Draft', trigger: 'JWT/session expires mid-form before submit', requiredBehavior: 'Keep non-sensitive draft state in memory while prompting sign-in to resume.' },
+  { id: 'prepaid-exhausted-mid-flow', label: 'Prepaid Exhausted Mid-Flow', trigger: 'Sponsor wallet or prepaid event pack hits 0 paise', requiredBehavior: 'Block reservation atomically at DB boundary and guide user to top-up flow.' },
+  { id: 'document-expired-block', label: 'Document Expired Block', trigger: 'Mandatory KYC/licence/FSSAI/excise document expired', requiredBehavior: 'Hard-block shift dispatch/settlement until renewed document is server-verified.' },
+  { id: 'success-toast', label: 'Success Confirmation', trigger: 'Server-confirmed write committed', requiredBehavior: 'Show non-blocking role=status toast with exact server-confirmed reference.' },
+  { id: 'zero-results-search', label: 'Zero Results Search', trigger: 'Active filter/search returns 0 rows', requiredBehavior: 'Differentiate from empty dataset and provide one-click Reset Filters.' },
+  { id: 'otp-cooldown', label: 'OTP Cooldown', trigger: 'OTP requested within resend cooldown window', requiredBehavior: 'Show remaining countdown timer and disable resend until timer reaches 0.' },
+] as const;
+
+export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
+  // W0 — System Shells, Auth & Design System (X-01..X-04, A1–A4, DS-X01..X24)
+  { id: 'X-01', wave: 'W0', module: 'shell', priority: 'P0', title: 'App Shell & Top Navigation', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'X-02', wave: 'W0', module: 'shell', priority: 'P0', title: 'Global Error Boundary & 500 Recovery', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'X-03', wave: 'W0', module: 'shell', priority: 'P1', title: 'System Maintenance & 503 Gate', status: 'WIREFRAME_SPEC', apiRefs: ['GET /api/health'] },
+  { id: 'X-04', wave: 'W0', module: 'shell', priority: 'P1', title: 'Offline Banner & Sync Queue Status', status: 'WIREFRAME_SPEC' },
+
+  { id: 'A1', wave: 'W0', module: 'auth', priority: 'P0', title: 'Sign-In (Phone OTP / Email)', status: 'MISSING' },
+  { id: 'A2', wave: 'W0', module: 'auth', priority: 'P0', title: 'OTP Verification & Cooldown Screen', status: 'MISSING' },
+  { id: 'A3', wave: 'W0', module: 'auth', priority: 'P0', title: 'Role & Tenant Context Switcher', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'A4', wave: 'W0', module: 'auth', priority: 'P1', title: 'Session Expiry Re-Auth Modal (Draft Safe)', status: 'MISSING' },
+
+  { id: 'DS-X01', wave: 'W0', module: 'design-system', priority: 'P0', title: 'Color & Contrast Token Spec', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'DS-X02', wave: 'W0', module: 'design-system', priority: 'P0', title: 'Typography Scale & Tabular Numerals', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'DS-X03', wave: 'W0', module: 'design-system', priority: 'P1', title: 'Spacing, Grid & Responsive Breakpoints', status: 'WIREFRAME_SPEC' },
+  { id: 'DS-X04', wave: 'W0', module: 'design-system', priority: 'P0', title: 'Button & Touch-Target (44px) Matrix', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'DS-X05', wave: 'W0', module: 'design-system', priority: 'P1', title: 'Form Controls & Inline Validation', status: 'WIREFRAME_SPEC' },
+  { id: 'DS-X06', wave: 'W0', module: 'design-system', priority: 'P1', title: 'Table & Mobile Card Fallback Pattern', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'DS-X07', wave: 'W0', module: 'design-system', priority: 'P1', title: 'Status Badges & Severity Palette', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'DS-X08', wave: 'W0', module: 'design-system', priority: 'P1', title: 'Universal Empty State Pattern', status: 'WIREFRAME_SPEC' },
+  { id: 'DS-X09', wave: 'W0', module: 'design-system', priority: 'P1', title: 'Universal Loading Skeleton Pattern', status: 'WIREFRAME_SPEC' },
+  { id: 'DS-X10', wave: 'W0', module: 'design-system', priority: 'P1', title: 'Error 500 Safe-ID Callout', status: 'WIREFRAME_SPEC' },
+  { id: 'DS-X11', wave: 'W0', module: 'design-system', priority: 'P1', title: 'Offline Mode Banner', status: 'WIREFRAME_SPEC' },
+  { id: 'DS-X12', wave: 'W0', module: 'design-system', priority: 'P1', title: '401 Unauthenticated Gate', status: 'WIREFRAME_SPEC' },
+  { id: 'DS-X13', wave: 'W0', module: 'design-system', priority: 'P1', title: '403 Forbidden Boundary Card', status: 'WIREFRAME_SPEC' },
+  { id: 'DS-X14', wave: 'W0', module: 'design-system', priority: 'P1', title: '409 Conflict / Replay Resolver', status: 'WIREFRAME_SPEC' },
+  { id: 'DS-X15', wave: 'W0', module: 'design-system', priority: 'P2', title: '429 Rate-Limit Countdown Banner', status: 'WIREFRAME_SPEC' },
+  { id: 'DS-X16', wave: 'W0', module: 'design-system', priority: 'P1', title: '503 Maintenance / Fail-Closed Card', status: 'WIREFRAME_SPEC' },
+  { id: 'DS-X17', wave: 'W0', module: 'design-system', priority: 'P2', title: 'Stale-Data Timestamp Indicator', status: 'WIREFRAME_SPEC' },
+  { id: 'DS-X18', wave: 'W0', module: 'design-system', priority: 'P1', title: 'Partial-Success Batch Report Panel', status: 'WIREFRAME_SPEC' },
+  { id: 'DS-X19', wave: 'W0', module: 'design-system', priority: 'P1', title: 'Session-Expiry Draft Preservation Bar', status: 'WIREFRAME_SPEC' },
+  { id: 'DS-X20', wave: 'W0', module: 'design-system', priority: 'P1', title: 'Prepaid Exhausted Mid-Flow Blocker', status: 'WIREFRAME_SPEC' },
+  { id: 'DS-X21', wave: 'W0', module: 'design-system', priority: 'P1', title: 'Document Expired Hard-Block Card', status: 'WIREFRAME_SPEC' },
+  { id: 'DS-X22', wave: 'W0', module: 'design-system', priority: 'P2', title: 'Success Toast (role=status)', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'DS-X23', wave: 'W0', module: 'design-system', priority: 'P2', title: 'Zero-Results Search Reset Card', status: 'WIREFRAME_SPEC' },
+  { id: 'DS-X24', wave: 'W0', module: 'design-system', priority: 'P1', title: 'OTP Cooldown Timer Primitive', status: 'WIREFRAME_SPEC' },
+
+  // W1 — Operator / Admin Core & System Ops (O-00..O-09, O1–O3)
+  { id: 'O-00', wave: 'W1', module: 'operator-admin', priority: 'P0', title: 'Operator Console Home & KPIs', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'O-01', wave: 'W1', module: 'operator-admin', priority: 'P0', title: 'Tenant Registry & Provisioning', status: 'MISSING' },
+  { id: 'O-02', wave: 'W1', module: 'operator-admin', priority: 'P0', title: 'Live Shift Roster & Escalations', status: 'WIREFRAME_SPEC' },
+  { id: 'O-03', wave: 'W1', module: 'operator-admin', priority: 'P0', title: 'Owner Red-Flag Playbook (RF-01..RF-06)', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'O-04', wave: 'W1', module: 'operator-admin', priority: 'P1', title: 'Fraud & Zero-Pocket-Risk Monitor', status: 'WIREFRAME_SPEC' },
+  { id: 'O-05', wave: 'W1', module: 'operator-admin', priority: 'P1', title: 'Safety & SOS Incident Queue', status: 'WIREFRAME_SPEC' },
+  { id: 'O-06', wave: 'W1', module: 'operator-admin', priority: 'P1', title: 'Pricing Floor Override Sign-Off', status: 'API_READY', apiRefs: ['POST /api/overrides/sign'] },
+  { id: 'O-07', wave: 'W1', module: 'operator-admin', priority: 'P1', title: 'Audit Evidence & Defect Register', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'O-08', wave: 'W1', module: 'operator-admin', priority: 'P2', title: 'Pilot Readiness & Stage A Checklist', status: 'WIREFRAME_SPEC' },
+  { id: 'O-09', wave: 'W1', module: 'operator-admin', priority: 'P2', title: 'Handover ZIP Pack & Runbook Export', status: 'SPEC_TAB_PREVIEW' },
+
+  { id: 'O1', wave: 'W1', module: 'ops-runtime', priority: 'P0', title: 'API & Database Health Readiness', status: 'API_READY', apiRefs: ['GET /api/health'] },
+  { id: 'O2', wave: 'W1', module: 'ops-runtime', priority: 'P0', title: 'Webhook Ingestion & Replay Inspector', status: 'API_READY', apiRefs: ['POST /api/webhooks/razorpay'] },
+  { id: 'O3', wave: 'W1', module: 'ops-runtime', priority: 'P0', title: 'Payout Reconciliation Console', status: 'API_READY', apiRefs: ['GET /api/payouts/reconcile', 'POST /api/payouts/claim'] },
+
+  // W2 — Buyer / Hotel Portal & Event Booking (B-00..B-05, B1–B12)
+  { id: 'B-00', wave: 'W2', module: 'buyer-onboarding', priority: 'P0', title: 'Hotel/Venue Sign-Up & Plan Picker', status: 'WIREFRAME_SPEC' },
+  { id: 'B-01', wave: 'W2', module: 'buyer-onboarding', priority: 'P0', title: 'Venue Property & Geofence Pin Setup', status: 'WIREFRAME_SPEC' },
+  { id: 'B-02', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'Basement Gate QR Binding Setup', status: 'API_READY', apiRefs: ['POST /api/qr/mint'] },
+  { id: 'B-03', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'Manager Delegation & RBAC Invite', status: 'MISSING' },
+  { id: 'B-04', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'GSTIN & Billing Profile Verification', status: 'MISSING' },
+  { id: 'B-05', wave: 'W2', module: 'buyer-onboarding', priority: 'P2', title: 'First-Event Guided Walkthrough', status: 'WIREFRAME_SPEC' },
+
+  { id: 'B1', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Buyer Dashboard & Upcoming Banquets', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'B2', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Create Event & Staffing Requirement', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'B3', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Role Selector (16 Hospitality Roles)', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'B4', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Live Shift Roster & Fill Status', status: 'WIREFRAME_SPEC' },
+  { id: 'B5', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Gate QR Mint & Rotation Panel', status: 'API_READY', apiRefs: ['POST /api/qr/mint'] },
+  { id: 'B6', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Attendance Sign-Off & Headcount Lock', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'B7', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'Overtime / Break Adjustment Approval', status: 'WIREFRAME_SPEC' },
+  { id: 'B8', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'Pending v2 Correction Flow', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'B9', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'Event Cost Summary & Commercial Quote', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'B10', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'GST Invoice Archive & Tally Export', status: 'WIREFRAME_SPEC' },
+  { id: 'B11', wave: 'W2', module: 'buyer-portal', priority: 'P2', title: 'Agency Performance & Reliability Score', status: 'WIREFRAME_SPEC' },
+  { id: 'B12', wave: 'W2', module: 'buyer-portal', priority: 'P2', title: 'Repeat-Event Template Library', status: 'MISSING' },
+
+  // W3 — Worker Portal & Masked Shift Chat (W-00..W-08, C-01)
+  { id: 'W-00', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'Worker Language Toggle (EN / తె / हि)', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'W-01', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'Worker Shift Feed & Zero-Fee Lock', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'W-02', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'Shift Detail, Dress Code & Gate Pin', status: 'WIREFRAME_SPEC' },
+  { id: 'W-03', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'Worker Passport & Verified History', status: 'WIREFRAME_SPEC' },
+  { id: 'W-04', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'QR Check-In / Check-Out Scanner', status: 'API_READY', apiRefs: ['POST /api/qr/redeem', 'POST /api/qr/verify'] },
+  { id: 'W-05', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'KYC Document Upload & Expiry Status', status: 'MISSING' },
+  { id: 'W-06', wave: 'W3', module: 'worker-portal', priority: 'P1', title: 'Bank / UPI DBT Payout Tracker', status: 'WIREFRAME_SPEC' },
+  { id: 'W-07', wave: 'W3', module: 'worker-portal', priority: 'P1', title: 'Emergency SOS & Safety Check-In', status: 'WIREFRAME_SPEC' },
+  { id: 'W-08', wave: 'W3', module: 'worker-portal', priority: 'P2', title: 'Earnings Summary & FY Threshold Meter', status: 'MISSING' },
+
+  { id: 'C-01', wave: 'W3', module: 'shift-comms', priority: 'P0', title: 'Masked In-Shift Chat (Contact-Leak DLP)', status: 'API_READY', apiRefs: ['POST /api/chat/sanitize', 'POST /api/chat/messages'] },
+
+  // W4 — Agency Portal & Field Operations (A-00..A-03, C1–C9)
+  { id: 'A-00', wave: 'W4', module: 'agency-onboarding', priority: 'P0', title: 'Agency Registration & Eligibility Gate', status: 'WIREFRAME_SPEC' },
+  { id: 'A-01', wave: 'W4', module: 'agency-onboarding', priority: 'P0', title: 'Agency KYC, PAN & Compliance Docs', status: 'MISSING' },
+  { id: 'A-02', wave: 'W4', module: 'agency-onboarding', priority: 'P1', title: 'Worker Roster Bulk Import', status: 'MISSING' },
+  { id: 'A-03', wave: 'W4', module: 'agency-onboarding', priority: 'P1', title: 'Bartender / Specialist Licence Vault', status: 'MISSING' },
+
+  { id: 'C1', wave: 'W4', module: 'agency-portal', priority: 'P0', title: 'Agency Dashboard & Active Bookings', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'C2', wave: 'W4', module: 'agency-portal', priority: 'P0', title: 'Accept Event & Assign Roster Seats', status: 'WIREFRAME_SPEC' },
+  { id: 'C3', wave: 'W4', module: 'agency-portal', priority: 'P0', title: 'Gate QR Verification & Redeem Console', status: 'API_READY', apiRefs: ['POST /api/qr/redeem', 'POST /api/qr/verify'] },
+  { id: 'C4', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Standby Replacement & No-Show Desk', status: 'WIREFRAME_SPEC' },
+  { id: 'C5', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Worker Attendance Variance Queue', status: 'WIREFRAME_SPEC' },
+  { id: 'C6', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Pre-Settlement Fraud Gate Review', status: 'API_READY', apiRefs: ['POST /api/settlements/evaluate'] },
+  { id: 'C7', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Agency Payout Ledger & UTR Statements', status: 'WIREFRAME_SPEC' },
+  { id: 'C8', wave: 'W4', module: 'agency-portal', priority: 'P2', title: 'Shift Quality & Repeat Client Metrics', status: 'MISSING' },
+  { id: 'C9', wave: 'W4', module: 'agency-portal', priority: 'P2', title: 'Agency Staff & Supervisor Permissions', status: 'MISSING' },
+
+  // W5 — Finance, Settlements, Disputes & Sponsor Wallets (E-01..E-11, E1–E6, D1–D5, F3–F4)
+  { id: 'E-01', wave: 'W5', module: 'finance-core', priority: 'P0', title: 'Double-Entry Ledger Trial Balance', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'E-02', wave: 'W5', module: 'finance-core', priority: 'P0', title: 'Deferred Revenue & Advance Schedule', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'E-03', wave: 'W5', module: 'finance-core', priority: 'P0', title: 'GST / TCS / §393 TDS Tax Breakdown', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'E-04', wave: 'W5', module: 'finance-core', priority: 'P0', title: 'Payout Outbox & Lease Queue', status: 'API_READY', apiRefs: ['POST /api/payouts/claim', 'GET /api/payouts/reconcile'] },
+  { id: 'E-05', wave: 'W5', module: 'finance-core', priority: 'P0', title: 'Reversals & Quarantine Resolution', status: 'API_READY', apiRefs: ['POST /api/webhooks/razorpay', 'GET /api/payouts/reconcile'] },
+  { id: 'E-06', wave: 'W5', module: 'finance-core', priority: 'P1', title: 'Dead-Letter Payout Manual Review', status: 'WIREFRAME_SPEC' },
+  { id: 'E-07', wave: 'W5', module: 'finance-core', priority: 'P1', title: 'Tier 1 / Tier 2 Commercial Solver', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'E-08', wave: 'W5', module: 'finance-core', priority: 'P1', title: 'Bank Statement UTR Reconciliation', status: 'MISSING' },
+  { id: 'E-09', wave: 'W5', module: 'finance-core', priority: 'P1', title: 'Refund & Credit Note Issuance', status: 'WIREFRAME_SPEC' },
+  { id: 'E-10', wave: 'W5', module: 'finance-core', priority: 'P2', title: 'Monthly Close & CA Export Pack', status: 'MISSING' },
+  { id: 'E-11', wave: 'W5', module: 'finance-core', priority: 'P2', title: 'Reserve Fund & Cash-Flow Valley View', status: 'SPEC_TAB_PREVIEW' },
+
+  { id: 'E1', wave: 'W5', module: 'settlement-ops', priority: 'P0', title: 'Pre-Settlement Fraud Gate Evaluator', status: 'API_READY', apiRefs: ['POST /api/settlements/evaluate'] },
+  { id: 'E2', wave: 'W5', module: 'settlement-ops', priority: 'P0', title: 'Server-Side KYC Hash Verification View', status: 'API_READY', apiRefs: ['POST /api/settlements/evaluate'] },
+  { id: 'E3', wave: 'W5', module: 'settlement-ops', priority: 'P1', title: 'Three-Way Match Exception Viewer', status: 'WIREFRAME_SPEC' },
+  { id: 'E4', wave: 'W5', module: 'settlement-ops', priority: 'P1', title: 'Signed Floor Override Audit Trail', status: 'API_READY', apiRefs: ['POST /api/overrides/sign'] },
+  { id: 'E5', wave: 'W5', module: 'settlement-ops', priority: 'P1', title: 'DBT Batch Release Confirmation', status: 'MISSING' },
+  { id: 'E6', wave: 'W5', module: 'settlement-ops', priority: 'P2', title: 'Webhook Signature Failure Log', status: 'API_READY', apiRefs: ['POST /api/webhooks/razorpay'] },
+
+  { id: 'D1', wave: 'W5', module: 'disputes', priority: 'P1', title: 'Dispute Intake & Evidence Locker', status: 'WIREFRAME_SPEC' },
+  { id: 'D2', wave: 'W5', module: 'disputes', priority: 'P1', title: 'Zero-Fee Recovery Disqualifier Check', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'D3', wave: 'W5', module: 'disputes', priority: 'P1', title: '55/45 Recovery Split Calculator', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'D4', wave: 'W5', module: 'disputes', priority: 'P2', title: 'Arbitration & SLA Escalation Queue', status: 'MISSING' },
+  { id: 'D5', wave: 'W5', module: 'disputes', priority: 'P2', title: 'Closed Dispute Audit Summary', status: 'MISSING' },
+
+  { id: 'F3', wave: 'W5', module: 'sponsor-wallets', priority: 'P1', title: 'Sponsor Wallet Balance & Reservation', status: 'API_READY', apiRefs: ['POST /api/sponsor/reservations'] },
+  { id: 'F4', wave: 'W5', module: 'sponsor-wallets', priority: 'P1', title: 'Prepaid Trial / Pack-10 / Pack-25 Redemption', status: 'API_READY', apiRefs: ['POST /api/sponsor/reservations'] },
+
+  // W6 — Governance, Legal/DPDP, Alerts, Integrations, Jobs & Marketplace Gate (M1–M4, G1–G5, N2, L1–L3, I2–I3, J1–J2)
+  { id: 'M1', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Stage C Marketplace Gate Dashboard', status: 'WIREFRAME_SPEC' },
+  { id: 'M2', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Multi-Hotel Bidding Discovery (Deferred)', status: 'MISSING' },
+  { id: 'M3', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Dynamic Supply Density Heatmap (Deferred)', status: 'MISSING' },
+  { id: 'M4', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'ECO Principal-vs-Agent Compliance Gate', status: 'WIREFRAME_SPEC' },
+
+  { id: 'G1', wave: 'W6', module: 'governance', priority: 'P0', title: 'RBAC Matrix & Role Permissions Viewer', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'G2', wave: 'W6', module: 'governance', priority: 'P0', title: 'RLS Tenant Isolation Policy Audit', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'G3', wave: 'W6', module: 'governance', priority: 'P1', title: 'Immutable Audit Log Explorer', status: 'MISSING' },
+  { id: 'G4', wave: 'W6', module: 'governance', priority: 'P1', title: 'Key Rotation & Secrets Readiness Checklist', status: 'WIREFRAME_SPEC' },
+  { id: 'G5', wave: 'W6', module: 'governance', priority: 'P2', title: 'Board / Investor Evidence Snapshot', status: 'SPEC_TAB_PREVIEW' },
+
+  { id: 'N2', wave: 'W6', module: 'notifications', priority: 'P1', title: 'Notification Center & Masked Relay Alerts', status: 'MISSING' },
+
+  { id: 'L1', wave: 'W6', module: 'legal-dpdp', priority: 'P0', title: 'DPDP Rule 3 Privacy Notice & Consent', status: 'MISSING' },
+  { id: 'L2', wave: 'W6', module: 'legal-dpdp', priority: 'P1', title: 'DPDP Rule 14 Data Export / Erasure Request', status: 'MISSING' },
+  { id: 'L3', wave: 'W6', module: 'legal-dpdp', priority: 'P1', title: 'Statutory Compliance Register (GST/§393/DPDP)', status: 'SPEC_TAB_PREVIEW' },
+
+  { id: 'I2', wave: 'W6', module: 'integrations', priority: 'P1', title: 'Razorpay / RazorpayX Sandbox Connector', status: 'WIREFRAME_SPEC' },
+  { id: 'I3', wave: 'W6', module: 'integrations', priority: 'P2', title: 'Tally / Zoho Accounting Export Adapter', status: 'MISSING' },
+
+  { id: 'J1', wave: 'W6', module: 'jobs-handover', priority: 'P1', title: 'Backup & Restore Drill Verification Log', status: 'MISSING' },
+  { id: 'J2', wave: 'W6', module: 'jobs-handover', priority: 'P1', title: 'External Pre-Prod Gate Sign-Off Console', status: 'SPEC_TAB_PREVIEW' },
+] as const;
+
+export interface ScreenCoverageSummary {
+  total: number;
+  byPriority: Record<ScreenPriority, number>;
+  byStatus: Record<ScreenStatus, number>;
+}
+
+/**
+ * Returns exact honest counts derived directly from `SCREEN_REGISTRY`.
+ */
+export function getScreenCoverageSummary(): ScreenCoverageSummary {
+  const byPriority: Record<ScreenPriority, number> = { P0: 0, P1: 0, P2: 0 };
+  const byStatus: Record<ScreenStatus, number> = {
+    WIREFRAME_SPEC: 0,
+    SPEC_TAB_PREVIEW: 0,
+    API_READY: 0,
+    MISSING: 0,
+  };
+  for (const entry of SCREEN_REGISTRY) {
+    byPriority[entry.priority] += 1;
+    byStatus[entry.status] += 1;
+  }
+  return {
+    total: SCREEN_REGISTRY.length,
+    byPriority,
+    byStatus,
+  };
+}

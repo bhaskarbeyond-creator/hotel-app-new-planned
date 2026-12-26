@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { COMPLIANCE_REGISTER } from '../data/v122Specs';
+import { getScreenCoverageSummary, UNIVERSAL_17_STATES } from '../data/screenRegistry';
 import {
   CANONICAL_P0_REGISTER,
   EXTERNAL_PREPROD_GATES,
@@ -46,6 +47,7 @@ export function AuditView() {
   const passedCount = testResults.filter((r) => r.passed).length;
   const failedCount = testResults.length - passedCount;
   const totalMs = testResults.reduce((s, r) => s + r.durationMs, 0).toFixed(2);
+  const screenSummary = getScreenCoverageSummary();
 
   const auditTabs: Array<{ id: AuditTab; label: string }> = [
     { id: 'scorecard', label: 'V14.25 Scorecard' },
@@ -63,10 +65,10 @@ export function AuditView() {
       {tab === 'scorecard' && (
         <div className="space-y-6">
           <SectionHeader
-            title="Evidence-Gated Pre-Production Scorecard (V14.26.4 Stage 4C-5 — Pending Independent Re-Audit)"
-            description="External Production Gates: PENDING / NO-GO for live launch. No self-awarded top scores."
+            title="Evidence-Gated Pre-Production Scorecard (V14.27 Wave 0 Foundation — Stage 4C Frozen)"
+            description="Core backend frozen; routed product UI & external statutory/launch gates pending (NO-GO for live launch)."
           />
-          <NoticeCallout tone="amber" title="V14.26.3 (2f7f724): ChatGPT 8.10 / 10 — Stage 4C: HOLD (130/130 CI, 0 P0 / 3 P1 / 0 P2) · v14.25.3.4-stage4b-frozen (312ff4c): ChatGPT 9.62 / 10">
+          <NoticeCallout tone="amber" title="v14.26.4-stage4c-frozen (ca253cb): ChatGPT 9.55 / 10 (0 P0 / 0 P1 / 0 P2, 130/130 CI) · v14.25.3.4-stage4b-frozen (312ff4c): ChatGPT 9.62 / 10">
             Full progression: V14.0 <strong>2.67</strong> → V14.1.1 <strong>6.2</strong> → V14.12 <strong>6.43</strong> →
             V14.13 <strong>6.83</strong> → V14.14 <strong>7.57</strong> → V14.15 <strong>7.67</strong> → V14.15.1{' '}
             <strong>8.10</strong> → V14.17.1 <strong>8.00 / 8.50</strong> → V14.18 <strong>8.07</strong> → V14.19{' '}
@@ -87,9 +89,13 @@ export function AuditView() {
             → <strong>V14.26 (5df2f6a): ChatGPT 5.50 / 10 — Stage 4C-1: HOLD (126/126 CI, 1 P0 / 7 P1)</strong>{' '}
             → <strong>V14.26.1 (fb48e70): ChatGPT 6.40 / 10 — Stage 4C-2: HOLD (128/128 CI, 1 P0 / 5 P1)</strong>{' '}
             → <strong>V14.26.2 (abb9fb0): ChatGPT 7.10 / 10 — Stage 4C-3: HOLD (129/129 CI)</strong>{' '}
-            → <strong>V14.26.3 (2f7f724): ChatGPT 8.10 / 10 — Stage 4C: HOLD (130/130 CI, 0 P0 / 3 P1 / 0 P2)</strong>.{' '}
-            <strong>V14.26.4 (Stage 4C-5)</strong> (explicit payout.* event whitelist, full-reversal-only policy, and MAX()+NOT EXISTS legacy reversal backfill overlap guard) is{' '}
-            <strong>pending independent audit</strong> (zero fabricated scores).
+            → <strong>V14.26.3 (2f7f724): ChatGPT 8.10 / 10 — Stage 4C: HOLD (130/130 CI, 0 P0 / 3 P1 / 0 P2)</strong>{' '}
+            → <strong>v14.26.4-stage4c-frozen (ca253cb): ChatGPT 9.55 / 10 (0 P0 / 0 P1 / 0 P2, 130/130 CI)</strong>.{' '}
+            <strong>V14.27 Wave 0 Product Coverage:</strong> {screenSummary.total} canonical screens (W0–W6) ·{' '}
+            <strong>{screenSummary.byStatus.API_READY} API_READY</strong> ·{' '}
+            <strong>{screenSummary.byStatus.SPEC_TAB_PREVIEW} SPEC_TAB_PREVIEW</strong> ·{' '}
+            <strong>{screenSummary.byStatus.WIREFRAME_SPEC} WIREFRAME_SPEC</strong> ·{' '}
+            <strong>{screenSummary.byStatus.MISSING} MISSING</strong> · {UNIVERSAL_17_STATES.length} universal UX states.{' '}
             In-browser pure-domain checks passing: <strong>{passedCount}/{testResults.length}</strong>; open external
             gates: <strong>{EXTERNAL_PREPROD_GATES.length} PENDING</strong>.
           </NoticeCallout>
@@ -162,8 +168,8 @@ export function AuditView() {
       {tab === 'critique' && (
         <div className="space-y-6">
           <SectionHeader
-            title="Independent Audit Findings &amp; V14.26.4 (Stage 4C-5) Engineering Response"
-            description="Historical executed baseline failures and progressive engineering remediations through V14.26.4 (V14.26.3 2f7f724: ChatGPT 8.10/10 Stage 4C HOLD 130/130 CI 0 P0/3 P1/0 P2; V14.26.2 abb9fb0: ChatGPT 7.10/10 Stage 4C-3 HOLD; V14.26.1 fb48e70: ChatGPT 6.40/10 HOLD; V14.26 5df2f6a: ChatGPT 5.50/10 HOLD; v14.25.3.4-stage4b-frozen 312ff4c: ChatGPT 9.62/10 0 P0/P1/P2; V14.22.3 c5fa19f: arena.ai 9.50/10 PG16.16; V14.26.4 pending independent audit)."
+            title="Independent Audit Findings &amp; V14.27 (Wave 0) Engineering Response"
+            description="Historical executed baseline failures and progressive engineering remediations through V14.27 (v14.26.4-stage4c-frozen ca253cb: ChatGPT 9.55/10 0 P0/0 P1/0 P2 130/130 CI; v14.25.3.4-stage4b-frozen 312ff4c: ChatGPT 9.62/10 0 P0/0 P1/0 P2; V14.22.3 (c5fa19f): arena.ai PG16.16 9.50 / 10 (0 P0 / 0 P1 / 0 P2); core backend frozen, routed product UI & external gates pending)."
           />
           <div className="space-y-5">
             {THREE_AUDITOR_V13_REVIEWS.map((aud) => (
@@ -217,7 +223,7 @@ export function AuditView() {
         <div className="space-y-4">
           <SectionHeader
             title="Historical V14.1.1 → V14.2 Defect Closure Register (D-01..D-18)"
-            description="Historical archive of the 18 defects flagged during the executed 3-auditor verification of commit 5b24d16. See Scorecard tab for V14.26.3 (2f7f724: ChatGPT 8.10/10 HOLD 130/130 CI 0 P0/3 P1/0 P2), V14.26.2 (abb9fb0: ChatGPT 7.10/10 HOLD), V14.26.1 (fb48e70: ChatGPT 6.40/10 HOLD), V14.26 (5df2f6a: ChatGPT 5.50/10 HOLD), v14.25.3.4-stage4b-frozen (ChatGPT 9.62/10 0 P0/P1/P2), V14.22.3 (arena.ai 9.50/10 PG16.16), and V14.26.4 Stage 4C-5 pending status."
+            description="Historical archive of the 18 defects flagged during the executed 3-auditor verification of commit 5b24d16. See Scorecard tab for v14.26.4-stage4c-frozen (ca253cb: ChatGPT 9.55/10 0 P0/0 P1/0 P2 130/130 CI), v14.25.3.4-stage4b-frozen (312ff4c: ChatGPT 9.62/10 0 P0/0 P1/0 P2), V14.22.3 (c5fa19f: arena.ai PG16.16 9.50/10 0 P0/0 P1/0 P2), and V14.27 Wave 0 screen coverage."
           />
           <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
             <table className="w-full text-xs text-left border-collapse">

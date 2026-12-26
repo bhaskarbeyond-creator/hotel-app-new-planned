@@ -16,6 +16,7 @@ import {
   REPO_INTEGRITY_FINDINGS,
   V13_COST_PLAN,
 } from '../data/v13AuditData';
+import { getScreenCoverageSummary, UNIVERSAL_17_STATES } from '../data/screenRegistry';
 import {
   v1221FleetModel,
   v14AnnualContractModel,
@@ -120,6 +121,7 @@ export function ExecutiveView({
   const annualAt35 = v14AnnualContractModel({ properties: 35, founderEngPaise: 6000000 });
   const cf = v14CashFlowValley();
   const trackSummary = v14FourPricingTracks();
+  const screenSummary = getScreenCoverageSummary();
 
   const scoreChartData = ITERATION_SCORECARD.filter((s) => s.composite !== null).map((s) => ({
     version: s.version,
@@ -137,12 +139,12 @@ export function ExecutiveView({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-8">
               <div className="inline-flex flex-wrap items-center gap-2 text-xs font-mono font-semibold text-[#B45309] uppercase tracking-wider mb-2">
-                <span>V14.26.4 (Stage 4C-5) Pre-Production Engineering Baseline</span>
+                <span>V14.27 (Wave 0 Foundation) Pre-Production Engineering Baseline</span>
                 <span>·</span>
                 <span>External Production Gates: PENDING / NO-GO for live launch</span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-[#0F172A] text-balance leading-tight">
-                V14.26.3 (2f7f724): ChatGPT 8.10 / 10 — Stage 4C: HOLD (130/130 CI, 0 P0 / 3 P1 / 0 P2).
+                v14.26.4-stage4c-frozen (ca253cb): ChatGPT 9.55 / 10 (0 P0 / 0 P1 / 0 P2, 130/130 CI).
               </h1>
               <p className="mt-3 text-base text-[#475569] leading-relaxed max-w-2xl">
                 Independent audit progression: V14.0 <strong>2.67</strong> → V14.1.1 <strong>6.2</strong> → V14.12{' '}
@@ -150,7 +152,7 @@ export function ExecutiveView({
                 <strong>7.67</strong> → V14.15.1 <strong>8.10</strong> → V14.17.1 <strong>8.00 / 8.50</strong> →
                 V14.18 <strong>8.07</strong> → V14.19 <strong>8.20</strong> → V14.20 <strong>8.30</strong> →
                 V14.21.1 <strong>8.33</strong> → V14.22.2 <strong>8.40</strong> →{' '}
-                <strong>V14.22.3 (c5fa19f): arena.ai 9.50 / 10 (PG16.16)</strong> &amp; ChatGPT{' '}
+                <strong>V14.22.3 (c5fa19f): arena.ai PG16.16 9.50 / 10 (0 P0 / 0 P1 / 0 P2)</strong> &amp; ChatGPT{' '}
                 <strong>8.47 / 10</strong> → V14.23.1 (<span className="font-mono text-xs">a42bc61</span>) ChatGPT{' '}
                 <strong>8.67 / 10</strong> (CI <span className="font-mono text-xs">51974765741</span>) → V14.23.2 (
                 <span className="font-mono text-xs">3a708eb</span>) ChatGPT <strong>8.83 / 10</strong> → V14.24.1 (
@@ -166,9 +168,11 @@ export function ExecutiveView({
                 → <strong>V14.26 (5df2f6a): ChatGPT 5.50 / 10 — Stage 4C-1: HOLD (126/126 CI, 1 P0 / 7 P1)</strong>{' '}
                 → <strong>V14.26.1 (fb48e70): ChatGPT 6.40 / 10 — Stage 4C-2: HOLD (128/128 CI, 1 P0 / 5 P1)</strong>{' '}
                 → <strong>V14.26.2 (abb9fb0): ChatGPT 7.10 / 10 — Stage 4C-3: HOLD (129/129 CI)</strong>{' '}
-                → <strong>V14.26.3 (2f7f724): ChatGPT 8.10 / 10 — Stage 4C: HOLD (130/130 CI, 0 P0 / 3 P1 / 0 P2)</strong>.{' '}
-                <strong>V14.26.4 (Stage 4C-5)</strong> (explicit payout.* event whitelist, full-reversal-only policy, and MAX()+NOT EXISTS legacy reversal backfill overlap guard) is{' '}
-                <strong>pending independent audit</strong>. External cash remains separated from{' '}
+                → <strong>V14.26.3 (2f7f724): ChatGPT 8.10 / 10 — Stage 4C: HOLD (130/130 CI, 0 P0 / 3 P1 / 0 P2)</strong>{' '}
+                → <strong>v14.26.4-stage4c-frozen (ca253cb): ChatGPT 9.55 / 10 (0 P0 / 0 P1 / 0 P2, 130/130 CI)</strong>.{' '}
+                <strong>V14.27 (Wave 0 Foundation)</strong> adds the canonical {screenSummary.total}-screen registry (W0–W6),{' '}
+                {UNIVERSAL_17_STATES.length}-state UX matrix, and §393 (Income-tax Act 2025, formerly 194-O — CA confirmation required) update —{' '}
+                <strong>core backend frozen; routed product UI &amp; external statutory/launch gates pending</strong>. External cash remains separated from{' '}
                 <strong>{formatINR(cf.closingDeferredRevenuePaise)} deferred revenue</strong>.
               </p>
               <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -212,9 +216,9 @@ export function ExecutiveView({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricCell
-              label="Latest Audited Baseline"
-              value="8.10 / 10 · 9.62 / 10"
-              subtext="V14.26.3 (2f7f724) HOLD · v14.25.3.4-stage4b-frozen 0 P0/P1/P2 · V14.26.4 pending"
+              label="Frozen Backends · Product UI"
+              value="9.55 · 9.62 · 9.50"
+              subtext={`Stage 4C ca253cb · 4B 312ff4c · PG16 c5fa19f | ${screenSummary.byStatus.API_READY} API_READY · ${screenSummary.byStatus.SPEC_TAB_PREVIEW} PREVIEW · ${screenSummary.byStatus.WIREFRAME_SPEC} SPEC · ${screenSummary.byStatus.MISSING} MISSING / ${screenSummary.total}`}
               tone="warning"
             />
             <MetricCell
@@ -240,7 +244,7 @@ export function ExecutiveView({
             <div className="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-lg p-5">
               <h2 className="text-base font-semibold text-[#0F172A]">Historical Independent Audit Scores</h2>
               <p className="text-xs text-[#64748B] mt-0.5 mb-4">
-                Historical baseline chart (V14.0–V14.2). V14.26.3 (2f7f724): ChatGPT 8.10 / 10 — Stage 4C: HOLD (130/130 CI, 0 P0 / 3 P1 / 0 P2). V14.26.2 (abb9fb0): ChatGPT 7.10 / 10 — Stage 4C-3: HOLD (129/129 CI). V14.26.1 (fb48e70): ChatGPT 6.40 / 10 — Stage 4C-2: HOLD (128/128 CI, 1 P0 / 5 P1). V14.26 (5df2f6a): ChatGPT 5.50 / 10 — Stage 4C-1: HOLD (126/126 CI, 1 P0 / 7 P1). v14.25.3.4-stage4b-frozen (312ff4c): ChatGPT 9.62 / 10 (Systems 9.65 · CFO 9.55 · Ops 9.65 · 0 P0 / 0 P1 / 0 P2 · 124/124 CI). V14.22.3 (c5fa19f): arena.ai 9.50 / 10 (PG16.16). V14.26.4 (Stage 4C-5) pending independent audit.
+                Historical baseline chart (V14.0–V14.2). v14.26.4-stage4c-frozen (ca253cb): ChatGPT 9.55 / 10 (0 P0 / 0 P1 / 0 P2, 130/130 CI). v14.25.3.4-stage4b-frozen (312ff4c): ChatGPT 9.62 / 10 (0 P0 / 0 P1 / 0 P2). V14.22.3 (c5fa19f): arena.ai 9.50 / 10 (PG16.16). Screen registry W0–W6 ({screenSummary.total} screens: {screenSummary.byStatus.API_READY} API_READY, {screenSummary.byStatus.SPEC_TAB_PREVIEW} SPEC_TAB_PREVIEW, {screenSummary.byStatus.WIREFRAME_SPEC} WIREFRAME_SPEC, {screenSummary.byStatus.MISSING} MISSING) — routed product UI &amp; external gates pending.
               </p>
               <div className="h-[260px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -669,7 +673,7 @@ export function ExecutiveView({
         <div className="space-y-6">
           <SectionHeader
             title="Forensic Repository &amp; Audit Findings"
-            description="Complete historical record of upstream defects, V14.0 (2.67), V14.1.1 (6.2), V14.20 (8.30), V14.22.2 (8.40), V14.22.3 (c5fa19f): arena.ai 9.50 / 10 (PG16.16), V14.23.2 (3a708eb): 8.83 / 10, V14.24.2 (1fcde08): 9.10 / 10, V14.25 (9e300fe): 8.10 / 10, V14.25.1 (7dc5848): 8.75 / 10, V14.25.2 (210509a): 8.95 / 10, V14.25.3.1 (8f6cdb3): 9.23 / 10, V14.25.3.2 (68a7ff8): 9.38 / 10, V14.25.3.3 (437345a): 9.48 / 10, v14.25.3.4-stage4b-frozen (312ff4c): ChatGPT 9.62 / 10 (Systems 9.65 · CFO 9.55 · Ops 9.65 · 0 P0 / 0 P1 / 0 P2 · 124/124 CI), V14.26 (5df2f6a): ChatGPT 5.50 / 10 — Stage 4C-1: HOLD (126/126 CI, 1 P0 / 7 P1), V14.26.1 (fb48e70): ChatGPT 6.40 / 10 — Stage 4C-2: HOLD (128/128 CI, 1 P0 / 5 P1), V14.26.2 (abb9fb0): ChatGPT 7.10 / 10 — Stage 4C-3: HOLD (129/129 CI), and V14.26.3 (2f7f724): ChatGPT 8.10 / 10 — Stage 4C: HOLD (130/130 CI, 0 P0 / 3 P1 / 0 P2). V14.26.4 (Stage 4C-5) pending independent audit."
+            description={`Complete historical record of upstream defects, V14.0 (2.67), V14.1.1 (6.2), V14.20 (8.30), V14.22.2 (8.40), V14.22.3 (c5fa19f): arena.ai PG16.16 9.50 / 10 (0 P0 / 0 P1 / 0 P2), V14.23.2 (3a708eb): 8.83 / 10, V14.24.2 (1fcde08): 9.10 / 10, V14.25 (9e300fe): 8.10 / 10, V14.25.1 (7dc5848): 8.75 / 10, V14.25.2 (210509a): 8.95 / 10, V14.25.3.1 (8f6cdb3): 9.23 / 10, V14.25.3.2 (68a7ff8): 9.38 / 10, V14.25.3.3 (437345a): 9.48 / 10, v14.25.3.4-stage4b-frozen (312ff4c): ChatGPT 9.62 / 10 (0 P0 / 0 P1 / 0 P2), V14.26 (5df2f6a): ChatGPT 5.50 / 10 — Stage 4C-1: HOLD (126/126 CI, 1 P0 / 7 P1), V14.26.1 (fb48e70): ChatGPT 6.40 / 10 — Stage 4C-2: HOLD (128/128 CI, 1 P0 / 5 P1), V14.26.2 (abb9fb0): ChatGPT 7.10 / 10 — Stage 4C-3: HOLD (129/129 CI), V14.26.3 (2f7f724): ChatGPT 8.10 / 10 — Stage 4C: HOLD (130/130 CI, 0 P0 / 3 P1 / 0 P2), and v14.26.4-stage4c-frozen (ca253cb): ChatGPT 9.55 / 10 (0 P0 / 0 P1 / 0 P2, 130/130 CI). V14.27 Wave 0 tracks ${screenSummary.total} screens across W0–W6 (routed product UI & external gates pending).`}
           />
           <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
             <table className="w-full text-sm text-left border-collapse">

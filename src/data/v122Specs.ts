@@ -96,7 +96,7 @@ export const READINESS_DECISIONS: ReadinessDecision[] = [
     auditor1: 'NO-GO',
     auditor2: 'NO-GO',
     auditor3: 'NO-GO',
-    rationale: 'Multi-hotel / multi-agency / gig-worker marketplace triggers Sec 52 TCS (0.5%), Sec 194-O TDS (0.1%), worker classification, and standby liability.',
+    rationale: 'Multi-hotel / multi-agency / gig-worker marketplace triggers Sec 52 TCS (0.5%), §393 (Income-tax Act 2025, formerly 194-O — CA confirmation required) TDS (0.1%), worker classification, and standby liability.',
     remainingBlocker: 'Defer until Stage B achieves positive unit economics across ≥ 15 paying properties with zero recovery reliance.',
   },
 ];
@@ -145,14 +145,14 @@ export const AUDITOR_REVIEWS: AuditorProfile[] = [
     brutalDrawbacks: [
       'V12.1’s headline 36.11% post-tax margin is a mirage built on customer failure (payment mistakes & recovery). At zero recovery it collapses to 4.67% — commercially insolvent after one bad month or refund spike.',
       'Tier 1 has a slope kink between u=10 (₹439, marginal ₹45) and u=11 (₹472, marginal ₹33, then ₹22/report thereafter). Poorly explained pricing causes customer distrust during invoice audits.',
-      'Modeled payment plans ignored Razorpay Route’s 2% TDR + transfer fee + 18% GST and the hidden cash-flow drag of Sec 52 TCS (0.5%) + Sec 194-O TDS (0.1%).',
+      'Modeled payment plans ignored Razorpay Route’s 2% TDR + transfer fee + 18% GST and the hidden cash-flow drag of Sec 52 TCS (0.5%) + §393 (Income-tax Act 2025, formerly 194-O — CA confirmation required) TDS (0.1%).',
       'Fabricating willingness-to-pay for all 10 add-ons (A–J) would hide real CAC and support labour costs.',
     ],
     iter1DefectsFixed: [
       'Enforced floor-rounding for platform’s 55% Tier 2 share so every odd paisa goes to the operator/customer (zero over-capture invariant).',
       'Encoded all 9 zero-fee recovery disqualifiers plus negative net recovery clamping and hard block preventing projected Tier 2 from rescuing an ineligible operator.',
       'Selected the smallest defensible non-recovery bundle (A: Admin Automation + B: GST/Tally Export + J: Fixed-Price Onboarding) and built a live constrained optimizer proving exact revenue gap to 30%/35% post-tax margin.',
-      'Integrated real statutory rates: 18% GST (SAC 9985), 0.5% Sec 52 TCS (reduced July 2024), 0.1% Sec 194-O TDS with ₹5L individual/HUF exemption flag.',
+      'Integrated real statutory rates: 18% GST (SAC 9985), 0.5% Sec 52 TCS (reduced July 2024), 0.1% §393 (Income-tax Act 2025, formerly 194-O — CA confirmation required) TDS with ₹5L individual/HUF exemption flag.',
     ],
     openExternalConditions: [
       'Empirical willingness-to-pay validation from 5–10 paying hotels for bundle A+B+J (zero fabricated WTP assumptions).',
@@ -272,7 +272,7 @@ export const DEFECT_REGISTER: DefectItem[] = [
     auditor: 'AUD-3',
     title: 'Outdated Indian statutory tax rates & missed DPDP May 2027 deadline',
     rootCause: 'Prior drafts cited legacy 1% TCS / 1% TDS rates and generic privacy notes.',
-    fixImplemented: 'Updated tax engine and compliance register to 0.5% Sec 52 TCS (effective Jul 2024), 0.1% Sec 194-O TDS, 18% GST SAC 9985, and DPDP Rules 2025 phased milestones (May 13, 2027 full enforcement).',
+    fixImplemented: 'Updated tax engine and compliance register to 0.5% Sec 52 TCS (effective Jul 2024), 0.1% §393 (Income-tax Act 2025, formerly 194-O — CA confirmation required) TDS, 18% GST SAC 9985, and DPDP Rules 2025 phased milestones (May 13, 2027 full enforcement).',
     verificationRef: 'T-COM-07 + Audit → Compliance Register',
     status: 'FIXED_AND_TESTED',
   },
@@ -370,9 +370,9 @@ export const COMPLIANCE_REGISTER: ComplianceRow[] = [
   },
   {
     domain: 'Income Tax TDS — ECO',
-    authority: 'Income Tax Sec 194-O',
+    authority: '§393 (Income-tax Act 2025, formerly 194-O — CA confirmation required)',
     requirement: '0.1% TDS on gross amount for ECO participants; exempt for resident individual/HUF ≤ ₹5L/FY with verified PAN/Aadhaar.',
-    status: 'STATUTORY_VERIFIED',
+    status: 'REQUIRES_CA_LEGAL_OPINION',
     deadlineOrTrigger: 'Stage C marketplace payout; track worker FY earnings in workers.fy_earnings_p',
     owner: 'Chartered Accountant',
   },

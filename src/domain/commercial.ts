@@ -188,7 +188,7 @@ export interface TaxCalculationResult {
   cgst9Paise: Paise;
   sgst9Paise: Paise;
   ecoTcs05Paise: Paise; // GST Sec 52 TCS = 0.5% (effective July 2024)
-  tds194O01Paise: Paise; // Income Tax Sec 194-O TDS = 0.1% (exempt if individual/HUF <= ₹5L)
+  tds194O01Paise: Paise; // §393 (Income-tax Act 2025, formerly 194-O — CA confirmation required) TDS = 0.1% (exempt if individual/HUF <= ₹5L)
   grossInvoiceTotalPaise: Paise;
 }
 

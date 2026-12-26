@@ -211,7 +211,7 @@ export function runAllV122Tests(): LiveTestResult[] {
     {
       id: 'T-COM-08',
       category: 'Commercial',
-      name: 'Indian GST (18%), Sec 52 TCS (0.5%), Sec 194-O TDS (0.1%) match statutory rates',
+      name: 'Indian GST (18%), Sec 52 TCS (0.5%), §393 (Income-tax Act 2025, formerly 194-O — CA confirmation required) TDS (0.1%) match statutory rates',
       fn: () => {
         const t = calculateIndianPlatformTaxes(INR(10000), {
           isEcoMarketplaceMode: true,

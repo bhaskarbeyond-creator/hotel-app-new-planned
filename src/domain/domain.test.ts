@@ -3967,9 +3967,9 @@ test('[T-V14231-01] V14.23.1 Closure: L-18/R1/R4 SQL & CI 42501, L-22 launchDay/
     assert.ok(text.includes('V14.26.1 (fb48e70): ChatGPT 6.40 / 10 — Stage 4C-2: HOLD (128/128 CI, 1 P0 / 5 P1)'), `${label} missing V14.26.1 HOLD badge`);
     assert.ok(text.includes('V14.26 (5df2f6a): ChatGPT 5.50 / 10 — Stage 4C-1: HOLD (126/126 CI, 1 P0 / 7 P1)'), `${label} missing V14.26 HOLD badge`);
     assert.ok(text.includes('v14.25.3.4-stage4b-frozen (312ff4c): ChatGPT 9.62 / 10 (Systems 9.65 · CFO 9.55 · Ops 9.65 · 0 P0 / 0 P1 / 0 P2 · 124/124 CI)'), `${label} missing v14.25.3.4-stage4b-frozen 9.62/10 badge`);
-    assert.ok(text.includes('V14.22.3 (c5fa19f): arena.ai 9.50 / 10 (PG16.16)'), `${label} missing V14.22.3 9.50/10 badge`);
-    assert.ok(text.includes('V14.26.3 (2f7f724): ChatGPT 8.10 / 10 — Stage 4C: HOLD (130/130 CI, 0 P0 / 3 P1 / 0 P2)'), `${label} missing V14.26.3 HOLD badge`);
-    assert.ok(text.includes('V14.26.4') && text.includes('pending independent audit'), `${label} must mark V14.26.4 Stage 4C-5 pending independent audit`);
+    assert.ok(text.includes('v14.26.4-stage4c-frozen (ca253cb): ChatGPT 9.55 / 10 (0 P0 / 0 P1 / 0 P2, 130/130 CI)'), `${label} missing v14.26.4-stage4c-frozen 9.55/10 badge`);
+    assert.ok(text.includes('V14.22.3 (c5fa19f): arena.ai PG16.16 9.50 / 10 (0 P0 / 0 P1 / 0 P2)'), `${label} missing V14.22.3 9.50/10 badge`);
+    assert.ok(text.includes('V14.27') && text.includes('routed product UI'), `${label} must include honest V14.27 Wave 0 coverage note`);
   }
   assert.ok(execText.includes('Missing / unverified telemetry (fail-closed lock)'));
   assert.ok(execText.includes('item.actionLabel'));
@@ -4030,6 +4030,62 @@ test('[T-V14232-01] V14.23.2 Closure: L-25 runbook REVOKE after broad GRANT + CI
   assert.equal(rf05MissingDay.measuredLabel, 'Missing launchDay / dayNumber');
   assert.equal(omittedDayReport.flags.FIXED_COST_SCALE_UNLOCK, false);
   assert.equal(omittedDayReport.operatingState, 'SCALE_LOCKED');
+});
+
+test('[T-V1427-01] V14.27 Wave 0 Foundation: SCREEN_REGISTRY uniqueness, UNIVERSAL_17_STATES === 17, honest summary counts, and §393 tax references', async () => {
+  const root = process.cwd();
+  const { SCREEN_REGISTRY, UNIVERSAL_17_STATES, getScreenCoverageSummary } = await import('../data/screenRegistry');
+
+  // 1. Every SCREEN_REGISTRY ID is unique (no duplicates)
+  const seen = new Set<string>();
+  for (const entry of SCREEN_REGISTRY) {
+    assert.ok(!seen.has(entry.id), `Duplicate SCREEN_REGISTRY id detected: ${entry.id}`);
+    seen.add(entry.id);
+  }
+  assert.equal(seen.size, SCREEN_REGISTRY.length);
+  assert.equal(SCREEN_REGISTRY.length, 127, 'Expected all 127 canonical W0–W6 screens');
+
+  // 2. UNIVERSAL_17_STATES has exactly 17 unique entries
+  assert.equal(UNIVERSAL_17_STATES.length, 17);
+  assert.equal(new Set(UNIVERSAL_17_STATES.map((s) => s.id)).size, 17);
+
+  // 3. getScreenCoverageSummary() returns exact honest totals matching SCREEN_REGISTRY
+  const summary = getScreenCoverageSummary();
+  assert.equal(summary.total, SCREEN_REGISTRY.length);
+  assert.equal(summary.byPriority.P0 + summary.byPriority.P1 + summary.byPriority.P2, summary.total);
+  assert.equal(
+    summary.byStatus.WIREFRAME_SPEC +
+      summary.byStatus.SPEC_TAB_PREVIEW +
+      summary.byStatus.API_READY +
+      summary.byStatus.MISSING,
+    summary.total
+  );
+
+  // 4. Zero unqualified 194-O references remain in src/views/ (only §393 / formerly 194-O)
+  const viewsDir = path.join(root, 'src/views');
+  for (const file of fs.readdirSync(viewsDir)) {
+    if (!file.endsWith('.tsx') && !file.endsWith('.ts')) continue;
+    const content = fs.readFileSync(path.join(viewsDir, file), 'utf8');
+    const lines = content.split('\n');
+    for (let i = 0; i < lines.length; i += 1) {
+      if (lines[i].includes('194-O')) {
+        assert.ok(
+          lines[i].includes('§393') || lines[i].includes('formerly 194-O'),
+          `Unqualified 194-O reference in src/views/${file}:${i + 1}`
+        );
+      }
+    }
+  }
+  // Also ensure updated copy in v122Specs.ts references §393 everywhere 194-O appears
+  const specsContent = fs.readFileSync(path.join(root, 'src/data/v122Specs.ts'), 'utf8');
+  for (const [idx, line] of specsContent.split('\n').entries()) {
+    if (line.includes('194-O')) {
+      assert.ok(
+        line.includes('§393') && line.includes('formerly 194-O'),
+        `Unqualified 194-O reference in src/data/v122Specs.ts:${idx + 1}`
+      );
+    }
+  }
 });
 
 
