@@ -9,9 +9,10 @@ import { AuditView } from './views/AuditView';
 import { CommercialView } from './views/CommercialView';
 import { ArchitectureView } from './views/ArchitectureView';
 import { PrototypeView } from './views/PrototypeView';
+import { WireframesView } from './views/WireframesView';
 import { generateAndDownloadV122Zip, type ZipBuildSummary } from './utils/zipPackager';
 
-type TopSection = 'executive' | 'audit' | 'commercial' | 'architecture' | 'prototype';
+type TopSection = 'executive' | 'audit' | 'commercial' | 'architecture' | 'prototype' | 'wireframes';
 
 const NAV_ITEMS: Array<{ id: TopSection; label: string }> = [
   { id: 'executive', label: 'Executive' },
@@ -19,6 +20,7 @@ const NAV_ITEMS: Array<{ id: TopSection; label: string }> = [
   { id: 'commercial', label: 'Commercial' },
   { id: 'architecture', label: 'Architecture' },
   { id: 'prototype', label: 'Prototype' },
+  { id: 'wireframes', label: 'Wireframes' },
 ];
 
 export default function App() {
@@ -151,6 +153,7 @@ export default function App() {
         {section === 'commercial' && <CommercialView />}
         {section === 'architecture' && <ArchitectureView />}
         {section === 'prototype' && <PrototypeView />}
+        {section === 'wireframes' && <WireframesView />}
       </main>
 
       <footer className="border-t border-[#E2E8F0] bg-white">

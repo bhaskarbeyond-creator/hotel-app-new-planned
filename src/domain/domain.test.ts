@@ -87,3 +87,145 @@ test('[T-FIN-03] V14.3 P1 Fix: [D-13] GST collected tracks actual cash receipt d
   assert.ok(delayed.rows[1].gstCollectedLiabilityPaise > 0, 'Month 2 must record Month 1 GST as collected');
   assert.ok(delayed.closingGstInvoicedPaise > delayed.closingGstCollectedPaise, 'Closing invoiced GST must exceed collected GST under 1-month delay');
 });
+
+test('[T-WF-01] Wireframes: 20→18→20 shortage flow replaces no-shows with linked rows and verifies 20/20', async () => {
+  const wf = await import('./wireframes');
+  let s = wf.createInitialWireframeState();
+  const assign = wf.assignCrewToBooking(s, 'EVT-204', 20);
+  assert.equal(assign.ok, true);
+  s = assign.state;
+  assert.equal(wf.getBookingHeadcountSummary(s, 'EVT-204').activeAssigned, 20);
+
+  // 18 arrive, 2 marked NO_SHOW -> shortage alert = 2
+  const arrive = wf.markCrewArrivedAndNoShows(s, 'EVT-204', 2);
+  assert.equal(arrive.ok, true);
+  s = arrive.state;
+  const duringShortage = wf.getBookingHeadcountSummary(s, 'EVT-204');
+  assert.equal(duringShortage.arrivedCount, 18);
+  assert.equal(duringShortage.noShowCount, 2);
+  assert.equal(duringShortage.shortageCount, 2);
+
+  // Replace 2 no-shows -> back to 20/20 active with linked replacesId
+  const replaced = wf.replaceNoShows(s, 'EVT-204');
+  assert.equal(replaced.ok, true);
+  s = replaced.state;
+  const afterReplace = wf.getBookingHeadcountSummary(s, 'EVT-204');
+  assert.equal(afterReplace.activeAssigned, 20);
+  assert.equal(afterReplace.shortageCount, 0);
+  assert.equal(afterReplace.replacedCount, 2);
+  assert.equal(s.crew.filter((c) => Boolean(c.replacesId)).length, 2);
+
+  const ver = wf.verifyAllActiveAttendance(s, 'EVT-204');
+  assert.equal(ver.ok, true);
+  assert.equal(wf.getBookingHeadcountSummary(ver.state, 'EVT-204').verifiedCount, 20);
+});
+
+test('[T-WF-02] Wireframes: Offline sync blocks offline, skips exact duplicate, flags conflict, and resolves', async () => {
+  const wf = await import('./wireframes');
+  let s = wf.createInitialWireframeState();
+
+  // Exact duplicate of seed PPR-204-01
+  s = wf.queueOfflinePaperRecord(s, {
+    bookingId: 'EVT-204',
+    paperRef: 'PPR-204-01',
+    headcount: 18,
+    note: 'Gate register sheet #1 signed at 18:05 IST (synthetic).',
+  }).state;
+
+  // Blocked while offline
+  const blocked = wf.syncOfflinePaperQueue(s, true);
+  assert.equal(blocked.ok, false);
+  assert.ok(blocked.message.includes('OFFLINE'));
+
+  // Reconnect sync marks exact replay DUPLICATE_SKIPPED (server ref count stays 1)
+  const dupSync = wf.syncOfflinePaperQueue(s, false);
+  assert.equal(dupSync.ok, true);
+  s = dupSync.state;
+  assert.equal(s.offlineQueue[0].syncStatus, 'DUPLICATE_SKIPPED');
+  assert.equal(s.serverSyncedRefs.length, 1);
+
+  // Mutated recount with same paperRef triggers CONFLICT
+  s = wf.queueOfflinePaperRecord(s, {
+    bookingId: 'EVT-204',
+    paperRef: 'PPR-204-01',
+    headcount: 20,
+    note: 'Mutated recount',
+  }).state;
+  const confSync = wf.syncOfflinePaperQueue(s, false);
+  assert.equal(confSync.ok, false);
+  s = confSync.state;
+  const conflictRec = s.offlineQueue.find((q) => q.syncStatus === 'CONFLICT');
+  assert.ok(conflictRec, 'Expected mutated replay to enter CONFLICT');
+
+  const resolved = wf.resolveOfflinePaperConflict(s, conflictRec.id, 'KEEP_PAPER_V2');
+  assert.equal(resolved.ok, true);
+  assert.equal(resolved.state.serverSyncedRefs[0].headcount, 20);
+});
+
+test('[T-WF-03] Wireframes: Pending v2 correction preserves v1 billable count until v2 is approved', async () => {
+  const wf = await import('./wireframes');
+  const s8 = wf.runShortageE2EUpToStep(8);
+  assert.equal(wf.computeWireframeFinanceSummary(s8).billableReportCount, 1);
+  assert.equal(s8.reports.find((r) => r.id === 'EVT-204-V1')?.status, 'ACCEPTED');
+  assert.equal(s8.reports.find((r) => r.id === 'EVT-204-V2')?.status, 'SUBMITTED');
+
+  const approveV2 = wf.hotelApproveWireframeReport(s8, 'EVT-204-V2');
+  assert.equal(approveV2.ok, true);
+  assert.equal(wf.computeWireframeFinanceSummary(approveV2.state).billableReportCount, 1);
+  assert.equal(approveV2.state.reports.find((r) => r.id === 'EVT-204-V1')?.status, 'SUPERSEDED');
+  assert.equal(approveV2.state.reports.find((r) => r.id === 'EVT-204-V2')?.status, 'ACCEPTED');
+});
+
+test('[T-WF-04] Wireframes: Strictly enforces ₹0 worker software fee across state, summary, and dispute checks', async () => {
+  const wf = await import('./wireframes');
+  const s10 = wf.runShortageE2EUpToStep(10);
+  assert.equal(s10.workerSoftwareFeePaise, 0);
+  assert.ok(s10.crew.length === 22, 'Expected 20 active + 2 replaced rows');
+  for (const c of s10.crew) {
+    assert.equal(c.workerSoftwareFeePaise, 0, `Non-zero fee on ${c.workerCode}`);
+  }
+  assert.equal(wf.computeWireframeFinanceSummary(s10).workerSoftwareFeePaise, 0);
+});
+
+test('[T-WF-05] Wireframes: Finance tracks invoiced GST separately from collected GST under partial receipt', async () => {
+  const wf = await import('./wireframes');
+  const s9 = wf.runShortageE2EUpToStep(9);
+  const fin = wf.computeWireframeFinanceSummary(s9);
+  // 20 * ₹1,250 = ₹25,000 base -> ₹4,500 invoiced GST; ₹15,000 receipt -> ₹2,700 collected GST -> ₹1,800 pending
+  assert.equal(fin.netInvoicedBasePaise, 2500000);
+  assert.equal(fin.gstInvoicedPaise, 450000);
+  assert.equal(fin.gstCollectedPaise, 270000);
+  assert.equal(fin.gstPendingCollectionPaise, 180000);
+});
+
+test('[T-WF-06] Wireframes: CSV neutralizes spreadsheet formulas and all mapped operationIds exist in OpenAPI spec', async () => {
+  const wf = await import('./wireframes');
+  const root = path.resolve(import.meta.dirname, '../..');
+  const sqlSchema = fs.readFileSync(path.join(root, 'src/data/sqlSchema.ts'), 'utf8');
+
+  assert.equal(wf.neutralizeCsvCell('=SUM(A1:A10)'), `"'=SUM(A1:A10)"`);
+  assert.equal(wf.neutralizeCsvCell('+cmd|calc'), `"'+cmd|calc"`);
+  assert.equal(wf.neutralizeCsvCell('-100'), `"'-100"`);
+  assert.equal(wf.neutralizeCsvCell('@malicious'), `"'@malicious"`);
+
+  let s = wf.runShortageE2EUpToStep(8);
+  s = wf.recordFinanceAdjustment(s, {
+    reportId: 'EVT-204-V1',
+    type: 'CREDIT_NOTE',
+    amountPaise: 10000,
+    note: '=HYPERLINK("http://evil")',
+  }).state;
+  const csv = wf.buildTallyZohoCsv(s);
+  assert.ok(csv.includes(`"'=HYPERLINK(""http://evil"")"`), 'CSV export must neutralize formula injection');
+  assert.ok(csv.includes('"0.00"'), 'CSV export must record 0.00 worker software fee');
+
+  const specOpIds = new Set(
+    [...sqlSchema.matchAll(/^\s{6}operationId:\s*([A-Za-z0-9_]+)\s*$/gm)].map((m) => m[1])
+  );
+  for (const entries of Object.values(wf.WIREFRAME_OPERATION_MAP)) {
+    for (const item of entries) {
+      assert.ok(specOpIds.has(item.operationId), `Wireframe maps unknown operationId: ${item.operationId}`);
+    }
+  }
+});
+
