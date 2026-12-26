@@ -1,0 +1,525 @@
+-- =============================================================================
+-- AtithiOps V14.2 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema
+-- Run as migration owner; runtime API MUST connect as app_runtime (NOSUPERUSER, NOBYPASSRLS).
+--
+-- [D-02] MANDATORY RUNTIME ROLE CONTRACT (run once per cluster / database):
+--   CREATE ROLE app_runtime LOGIN PASSWORD '<secret-from-vault>' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+--   ALTER ROLE app_runtime SET search_path = atithi_v14, pg_temp;
+--   GRANT USAGE ON SCHEMA atithi_v14 TO app_runtime;
+--   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA atithi_v14 TO app_runtime;
+--   REVOKE UPDATE, DELETE, TRUNCATE ON atithi_v14.commands, atithi_v14.attendance_events,
+--     atithi_v14.journal_entries, atithi_v14.journal_lines FROM app_runtime;
+--   ALTER DEFAULT PRIVILEGES IN SCHEMA atithi_v14 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_runtime;
+-- NOTE: Re-verify in a live PostgreSQL 16.4+ container before staging deployment.
+-- =============================================================================
+
+BEGIN;
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+CREATE SCHEMA IF NOT EXISTS atithi_v14;
+SET LOCAL search_path = atithi_v14, public, pg_catalog;
+
+-- Fail-closed tenant context helper: raises 42501 instead of silently returning 0 rows
+CREATE FUNCTION require_tenant_id() RETURNS uuid
+LANGUAGE plpgsql STABLE
+SET search_path = atithi_v14, pg_temp AS $$
+DECLARE v_raw TEXT;
+BEGIN
+  v_raw := NULLIF(btrim(current_setting('app.tenant_id', true)), '');
+  IF v_raw IS NULL THEN
+    RAISE EXCEPTION 'Missing tenant context: app.tenant_id must be set for every query'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN v_raw::uuid;
+END; $$;
+
+CREATE TABLE tenants (
+  id              UUID PRIMARY KEY,
+  slug            TEXT NOT NULL UNIQUE,
+  status          TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','SUSPENDED')),
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE properties (
+  tenant_id       UUID NOT NULL REFERENCES tenants(id),
+  id              UUID NOT NULL,
+  name            TEXT NOT NULL,
+  timezone        TEXT NOT NULL DEFAULT 'Asia/Kolkata',
+  plan_code       TEXT NOT NULL CHECK (plan_code IN ('STARTER_4999','GROWTH_6999','ANNUAL_59990','CHAIN_9999')),
+  PRIMARY KEY (tenant_id, id)
+);
+
+CREATE TABLE actors (
+  tenant_id       UUID NOT NULL REFERENCES tenants(id),
+  id              UUID NOT NULL,
+  role            TEXT NOT NULL CHECK (role IN (
+                    'HOTEL_MANAGER','HOTEL_FINANCE','OPERATOR_ADMIN',
+                    'AGENCY_DISPATCHER','WORKER','SUPPORT_AUDITOR','FINANCE_OPS')),
+  active          BOOLEAN NOT NULL DEFAULT true,
+  PRIMARY KEY (tenant_id, id)
+);
+
+CREATE TABLE property_delegations (
+  tenant_id       UUID NOT NULL,
+  actor_id        UUID NOT NULL,
+  property_id     UUID NOT NULL,
+  granted_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  revoked_at      TIMESTAMPTZ,
+  PRIMARY KEY (tenant_id, actor_id, property_id),
+  FOREIGN KEY (tenant_id, actor_id) REFERENCES actors(tenant_id, id),
+  FOREIGN KEY (tenant_id, property_id) REFERENCES properties(tenant_id, id)
+);
+
+-- Idempotent Command Journal bound to actor + operation + true FIPS 180-4 SHA-256 fingerprint
+CREATE TABLE commands (
+  tenant_id       UUID NOT NULL,
+  request_id      UUID NOT NULL,
+  actor_id        UUID NOT NULL,
+  operation       TEXT NOT NULL CHECK (length(operation) BETWEEN 1 AND 64),
+  fingerprint     TEXT NOT NULL CHECK (fingerprint ~ '^[a-f0-9]{64}$'),
+  result_id       UUID NOT NULL,
+  response_code   SMALLINT NOT NULL,
+  recorded_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, request_id),
+  UNIQUE (tenant_id, result_id),
+  FOREIGN KEY (tenant_id, actor_id) REFERENCES actors(tenant_id, id)
+);
+
+CREATE TABLE bookings (
+  tenant_id       UUID NOT NULL,
+  property_id     UUID NOT NULL,
+  id              UUID NOT NULL,
+  starts_at       TIMESTAMPTZ NOT NULL,
+  ends_at         TIMESTAMPTZ NOT NULL,
+  seats           SMALLINT NOT NULL CHECK (seats BETWEEN 1 AND 500),
+  command_id      UUID NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE (tenant_id, id, seats, starts_at, ends_at),
+  CHECK (isfinite(starts_at) AND isfinite(ends_at) AND ends_at > starts_at),
+  FOREIGN KEY (tenant_id, property_id) REFERENCES properties(tenant_id, id),
+  FOREIGN KEY (tenant_id, command_id) REFERENCES commands(tenant_id, result_id)
+);
+
+CREATE TABLE cancellations (
+  tenant_id       UUID NOT NULL,
+  booking_id      UUID NOT NULL,
+  reason          TEXT NOT NULL CHECK (reason IN ('HOTEL_CANCEL','SERVICE_FAILURE')),
+  cancelled_by    UUID NOT NULL,
+  cancelled_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, booking_id),
+  FOREIGN KEY (tenant_id, booking_id) REFERENCES bookings(tenant_id, id),
+  FOREIGN KEY (tenant_id, cancelled_by) REFERENCES actors(tenant_id, id)
+);
+
+CREATE TABLE assignments (
+  tenant_id       UUID NOT NULL,
+  id              UUID NOT NULL,
+  booking_id      UUID NOT NULL,
+  worker_code     TEXT NOT NULL,
+  seat            SMALLINT NOT NULL,
+  seats           SMALLINT NOT NULL CHECK (seat BETWEEN 1 AND seats),
+  starts_at       TIMESTAMPTZ NOT NULL,
+  ends_at         TIMESTAMPTZ NOT NULL,
+  status          TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','REPLACED')),
+  worker_fee_paise BIGINT NOT NULL DEFAULT 0 CHECK (worker_fee_paise = 0), -- Hard Rs. 0 worker fee
+  replaces_id     UUID, -- Linked replacement preserves original worker's partial/waiting minutes
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE (tenant_id, booking_id, seat, id),
+  FOREIGN KEY (tenant_id, booking_id, seats, starts_at, ends_at)
+    REFERENCES bookings(tenant_id, id, seats, starts_at, ends_at),
+  FOREIGN KEY (tenant_id, replaces_id) REFERENCES assignments(tenant_id, id),
+  -- Per-tenant overlap protection for ACTIVE assignments (requires btree_gist)
+  EXCLUDE USING gist (
+    tenant_id WITH =,
+    worker_code WITH =,
+    tstzrange(starts_at, ends_at, '[)') WITH &&
+  ) WHERE (status = 'ACTIVE')
+);
+
+-- [V14.1 FIX] True seat uniqueness for ACTIVE seats only (allows linked replacement on same seat)
+CREATE UNIQUE INDEX idx_active_seat_per_booking
+  ON assignments (tenant_id, booking_id, seat)
+  WHERE status = 'ACTIVE';
+
+-- [D-01 FIX] True seat capacity enforcement with pinned search_path, schema-qualified refs & row-level lock
+CREATE FUNCTION enforce_assignment_seat_capacity() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = atithi_v14, pg_temp AS $$
+DECLARE
+  v_max_seats SMALLINT;
+  v_active_count INTEGER;
+  v_prev_booking UUID;
+BEGIN
+  SELECT seats INTO v_max_seats
+    FROM atithi_v14.bookings
+   WHERE tenant_id = NEW.tenant_id AND id = NEW.booking_id
+   FOR UPDATE;
+
+  IF v_max_seats IS NULL THEN
+    RAISE EXCEPTION 'Booking % not found in tenant %', NEW.booking_id, NEW.tenant_id;
+  END IF;
+
+  IF NEW.replaces_id IS NOT NULL THEN
+    SELECT booking_id INTO v_prev_booking
+      FROM atithi_v14.assignments
+     WHERE tenant_id = NEW.tenant_id AND id = NEW.replaces_id;
+    IF v_prev_booking IS NULL OR v_prev_booking <> NEW.booking_id THEN
+      RAISE EXCEPTION 'Replacement assignment must belong to the same booking_id';
+    END IF;
+  END IF;
+
+  IF NEW.status = 'ACTIVE' THEN
+    IF NEW.seat > v_max_seats THEN
+      RAISE EXCEPTION 'Seat % exceeds booking capacity %', NEW.seat, v_max_seats
+        USING ERRCODE = '23514';
+    END IF;
+    SELECT COUNT(*) INTO v_active_count
+      FROM atithi_v14.assignments
+     WHERE tenant_id = NEW.tenant_id
+       AND booking_id = NEW.booking_id
+       AND status = 'ACTIVE'
+       AND id <> NEW.id;
+    IF v_active_count >= v_max_seats THEN
+      RAISE EXCEPTION 'Booking % seat capacity exceeded (active=%, max=%)',
+        NEW.booking_id, v_active_count + 1, v_max_seats
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+  RETURN NEW;
+END; $$;
+
+CREATE TRIGGER trg_assignment_seat_capacity
+  BEFORE INSERT OR UPDATE ON assignments
+  FOR EACH ROW EXECUTE FUNCTION enforce_assignment_seat_capacity();
+
+-- Append-only attendance chain with DB-enforced role, delegation, window & SoD checks
+CREATE TABLE attendance_events (
+  tenant_id       UUID NOT NULL,
+  assignment_id   UUID NOT NULL,
+  step            SMALLINT NOT NULL CHECK (step BETWEEN 1 AND 3), -- 1=IN, 2=OUT, 3=VERIFY
+  previous_step   SMALLINT GENERATED ALWAYS AS (CASE WHEN step > 1 THEN step - 1 END) STORED,
+  previous_time   TIMESTAMPTZ,
+  at_time         TIMESTAMPTZ NOT NULL CHECK (isfinite(at_time)),
+  actor_id        UUID NOT NULL,
+  device_tz       TEXT NOT NULL,
+  offline_seq     INTEGER,
+  PRIMARY KEY (tenant_id, assignment_id, step),
+  UNIQUE (tenant_id, assignment_id, step, at_time),
+  UNIQUE (tenant_id, assignment_id, offline_seq),
+  CHECK ((step = 1 AND previous_time IS NULL) OR (step > 1 AND previous_time IS NOT NULL AND at_time > previous_time)),
+  FOREIGN KEY (tenant_id, assignment_id) REFERENCES assignments(tenant_id, id),
+  FOREIGN KEY (tenant_id, actor_id) REFERENCES actors(tenant_id, id),
+  FOREIGN KEY (tenant_id, assignment_id, previous_step, previous_time)
+    REFERENCES attendance_events(tenant_id, assignment_id, step, at_time)
+);
+
+CREATE FUNCTION enforce_attendance_integrity() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = atithi_v14, pg_temp AS $$
+DECLARE
+  v_prop UUID; v_start TIMESTAMPTZ; v_end TIMESTAMPTZ;
+  v_step1_actor UUID; v_step2_actor UUID; v_role TEXT; v_active BOOLEAN;
+BEGIN
+  SELECT b.property_id, b.starts_at, b.ends_at INTO v_prop, v_start, v_end
+    FROM atithi_v14.assignments a JOIN atithi_v14.bookings b
+      ON b.tenant_id = a.tenant_id AND b.id = a.booking_id
+   WHERE a.tenant_id = NEW.tenant_id AND a.id = NEW.assignment_id;
+
+  SELECT role, active INTO v_role, v_active FROM atithi_v14.actors
+   WHERE tenant_id = NEW.tenant_id AND id = NEW.actor_id;
+  IF NOT COALESCE(v_active, false) THEN
+    RAISE EXCEPTION 'Inactive actor cannot record attendance events';
+  END IF;
+
+  IF NEW.step IN (1, 2) THEN
+    IF NEW.at_time < v_start - interval '3 hours' OR NEW.at_time > v_end + interval '3 hours' THEN
+      RAISE EXCEPTION 'Clock timestamp outside scheduled event window (+/- 3h)';
+    END IF;
+  ELSE
+    IF NEW.at_time > v_end + interval '48 hours' THEN
+      RAISE EXCEPTION 'Verification exceeds 48h post-event sign-off window';
+    END IF;
+    IF v_role <> 'HOTEL_MANAGER' THEN
+      RAISE EXCEPTION 'Only HOTEL_MANAGER may verify step 3 attendance';
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM atithi_v14.property_delegations
+       WHERE tenant_id = NEW.tenant_id AND actor_id = NEW.actor_id
+         AND property_id = v_prop AND revoked_at IS NULL
+    ) THEN
+      RAISE EXCEPTION 'Manager lacks active delegation for this property';
+    END IF;
+    SELECT actor_id INTO v_step1_actor FROM atithi_v14.attendance_events
+     WHERE tenant_id = NEW.tenant_id AND assignment_id = NEW.assignment_id AND step = 1;
+    SELECT actor_id INTO v_step2_actor FROM atithi_v14.attendance_events
+     WHERE tenant_id = NEW.tenant_id AND assignment_id = NEW.assignment_id AND step = 2;
+    IF NEW.actor_id IN (v_step1_actor, v_step2_actor) THEN
+      RAISE EXCEPTION 'Self-verification blocked: verifier must differ from clock-in and clock-out actors';
+    END IF;
+  END IF;
+  RETURN NEW;
+END; $$;
+
+CREATE TRIGGER trg_attendance_integrity
+  BEFORE INSERT ON attendance_events
+  FOR EACH ROW EXECUTE FUNCTION enforce_attendance_integrity();
+
+-- First-class Signed Banquet Report lifecycle (immutable version chain, strict INSERT/UPDATE/DELETE guards)
+CREATE TABLE banquet_reports (
+  tenant_id       UUID NOT NULL,
+  booking_id      UUID NOT NULL,
+  id              UUID NOT NULL,
+  version         INTEGER NOT NULL CHECK (version >= 1),
+  supersedes_id   UUID,
+  billing_period  CHAR(7) NOT NULL CHECK (billing_period ~ '^\d{4}-\d{2}$'),
+  status          TEXT NOT NULL CHECK (status IN ('DRAFT','SUBMITTED','ACCEPTED','REJECTED','SUPERSEDED')),
+  submitted_by    UUID NOT NULL,
+  reviewed_by     UUID,
+  evidence_hash   TEXT NOT NULL CHECK (evidence_hash ~ '^[a-f0-9]{64}$'),
+  accepted_at     TIMESTAMPTZ,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE (tenant_id, booking_id, version),
+  CHECK (reviewed_by IS NULL OR reviewed_by <> submitted_by),
+  CHECK (status <> 'ACCEPTED' OR (reviewed_by IS NOT NULL AND accepted_at IS NOT NULL)),
+  CHECK ((version = 1 AND supersedes_id IS NULL) OR (version > 1 AND supersedes_id IS NOT NULL)),
+  FOREIGN KEY (tenant_id, booking_id) REFERENCES bookings(tenant_id, id),
+  FOREIGN KEY (tenant_id, supersedes_id) REFERENCES banquet_reports(tenant_id, id),
+  FOREIGN KEY (tenant_id, submitted_by) REFERENCES actors(tenant_id, id),
+  FOREIGN KEY (tenant_id, reviewed_by) REFERENCES actors(tenant_id, id)
+);
+
+-- At most ONE active ACCEPTED billable report per booking
+CREATE UNIQUE INDEX idx_one_accepted_report_per_booking
+  ON banquet_reports (tenant_id, booking_id)
+  WHERE status = 'ACCEPTED';
+
+-- [V14.2 FIX] Strict INSERT, UPDATE, DELETE lifecycle & delegation guards + pinned search_path
+CREATE FUNCTION guard_banquet_report_integrity() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = atithi_v14, pg_temp AS $$
+DECLARE
+  v_prop UUID;
+  v_role TEXT;
+  v_active BOOLEAN;
+  v_prev_booking UUID;
+  v_prev_version INTEGER;
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'Banquet reports cannot be deleted — issue a linked correction version instead';
+  END IF;
+
+  SELECT property_id INTO v_prop FROM atithi_v14.bookings WHERE tenant_id = NEW.tenant_id AND id = NEW.booking_id;
+  IF v_prop IS NULL THEN
+    RAISE EXCEPTION 'Booking % not found in tenant %', NEW.booking_id, NEW.tenant_id;
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    -- Prevent inserting pre-ACCEPTED / pre-REJECTED / pre-SUPERSEDED rows bypassing workflow
+    IF NEW.status NOT IN ('DRAFT','SUBMITTED') THEN
+      RAISE EXCEPTION 'New banquet reports must start in DRAFT or SUBMITTED status (got %)', NEW.status;
+    END IF;
+    IF EXISTS (SELECT 1 FROM atithi_v14.cancellations WHERE tenant_id = NEW.tenant_id AND booking_id = NEW.booking_id) THEN
+      RAISE EXCEPTION 'Cannot create banquet report on a cancelled booking';
+    END IF;
+    SELECT role, active INTO v_role, v_active FROM atithi_v14.actors WHERE tenant_id = NEW.tenant_id AND id = NEW.submitted_by;
+    IF NOT COALESCE(v_active, false) OR NOT EXISTS (
+      SELECT 1 FROM atithi_v14.property_delegations
+       WHERE tenant_id = NEW.tenant_id AND actor_id = NEW.submitted_by
+         AND property_id = v_prop AND revoked_at IS NULL
+    ) THEN
+      RAISE EXCEPTION 'Report submitter must be active and delegated to this property';
+    END IF;
+    IF NEW.version > 1 THEN
+      SELECT booking_id, version INTO v_prev_booking, v_prev_version
+        FROM atithi_v14.banquet_reports
+       WHERE tenant_id = NEW.tenant_id AND id = NEW.supersedes_id;
+      IF v_prev_booking IS NULL OR v_prev_booking <> NEW.booking_id OR v_prev_version <> NEW.version - 1 THEN
+        RAISE EXCEPTION 'supersedes_id must reference version % of the same booking', NEW.version - 1;
+      END IF;
+    END IF;
+    IF NEW.reviewed_by IS NOT NULL OR NEW.accepted_at IS NOT NULL THEN
+      RAISE EXCEPTION 'New reports cannot carry pre-populated reviewer sign-off fields';
+    END IF;
+  END IF;
+
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.id <> OLD.id OR NEW.tenant_id <> OLD.tenant_id
+       OR NEW.booking_id <> OLD.booking_id OR NEW.version <> OLD.version
+       OR NEW.supersedes_id IS DISTINCT FROM OLD.supersedes_id
+       OR NEW.evidence_hash <> OLD.evidence_hash OR NEW.submitted_by <> OLD.submitted_by
+       OR NEW.billing_period <> OLD.billing_period THEN
+      RAISE EXCEPTION 'Report evidence and chain fields are immutable — create a new version instead';
+    END IF;
+    IF NOT (
+      (OLD.status = 'DRAFT'     AND NEW.status = 'SUBMITTED') OR
+      (OLD.status = 'SUBMITTED' AND NEW.status IN ('ACCEPTED','REJECTED')) OR
+      (OLD.status = 'ACCEPTED'  AND NEW.status = 'SUPERSEDED')
+    ) THEN
+      RAISE EXCEPTION 'Illegal report transition % -> %', OLD.status, NEW.status;
+    END IF;
+  END IF;
+
+  IF NEW.status = 'ACCEPTED' THEN
+    IF EXISTS (SELECT 1 FROM atithi_v14.cancellations WHERE tenant_id = NEW.tenant_id AND booking_id = NEW.booking_id) THEN
+      RAISE EXCEPTION 'Cannot accept banquet report on a cancelled booking';
+    END IF;
+    SELECT role, active INTO v_role, v_active FROM atithi_v14.actors WHERE tenant_id = NEW.tenant_id AND id = NEW.reviewed_by;
+    IF v_role <> 'HOTEL_MANAGER' OR NOT COALESCE(v_active, false) OR NOT EXISTS (
+      SELECT 1 FROM atithi_v14.property_delegations
+       WHERE tenant_id = NEW.tenant_id AND actor_id = NEW.reviewed_by
+         AND property_id = v_prop AND revoked_at IS NULL
+    ) THEN
+      RAISE EXCEPTION 'Report acceptance requires active HOTEL_MANAGER delegated to this property';
+    END IF;
+  END IF;
+  RETURN NEW;
+END; $$;
+
+CREATE TRIGGER trg_banquet_report_integrity
+  BEFORE INSERT OR UPDATE OR DELETE ON banquet_reports
+  FOR EACH ROW EXECUTE FUNCTION guard_banquet_report_integrity();
+
+-- Append-only Double-Entry Ledger WITH Reversal & Dispute Support
+-- [D-04 FIX] Canonical 9-event taxonomy matched 1:1 with TypeScript LEDGER_EVENT_TYPES
+-- (Legacy aliases mapped: EARN->SHIFT_RECOGNITION, REFUND->CANCELLATION_REFUND, REVERSAL->RECOVERY_REVERSAL)
+CREATE TABLE journal_entries (
+  tenant_id       UUID NOT NULL,
+  id              UUID NOT NULL,
+  idempotency_key TEXT NOT NULL,
+  fingerprint     TEXT NOT NULL CHECK (fingerprint ~ '^[a-f0-9]{64}$'),
+  event_type      TEXT NOT NULL CHECK (event_type IN (
+                    'SAAS_SUBSCRIPTION','BOOKING_ADVANCE','SHIFT_RECOGNITION',
+                    'WORKER_PAYOUT','CANCELLATION_REFUND','DISPUTE_HOLD',
+                    'RECOVERY_RECOGNITION','RECOVERY_REVERSAL','RESERVE_ALLOCATION')),
+  booking_id      UUID,
+  report_id       UUID,
+  reverses_id     UUID,
+  recorded_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE (tenant_id, idempotency_key),
+  CHECK (event_type <> 'RECOVERY_REVERSAL' OR reverses_id IS NOT NULL),
+  FOREIGN KEY (tenant_id, booking_id) REFERENCES bookings(tenant_id, id),
+  FOREIGN KEY (tenant_id, report_id) REFERENCES banquet_reports(tenant_id, id),
+  FOREIGN KEY (tenant_id, reverses_id) REFERENCES journal_entries(tenant_id, id)
+);
+
+CREATE UNIQUE INDEX idx_one_reversal_per_entry
+  ON journal_entries (tenant_id, reverses_id)
+  WHERE event_type = 'RECOVERY_REVERSAL';
+
+CREATE TABLE journal_lines (
+  tenant_id       UUID NOT NULL,
+  entry_id        UUID NOT NULL,
+  line_no         SMALLINT NOT NULL CHECK (line_no >= 1),
+  account         TEXT NOT NULL CHECK (account IN (
+                    'CASH_BANK_CLEARING','CUSTOMER_ADVANCES','EARNED_PLATFORM_REVENUE',
+                    'WORKER_OBLIGATIONS','AGENCY_OBLIGATIONS','REFUND_LIABILITIES',
+                    'DISPUTED_AMOUNTS','TAXES_PAYABLE','OPERATING_FUNDS','SHUTDOWN_RESERVE')),
+  direction       TEXT NOT NULL CHECK (direction IN ('DEBIT','CREDIT')),
+  amount_paise    BIGINT NOT NULL CHECK (amount_paise > 0),
+  PRIMARY KEY (tenant_id, entry_id, line_no),
+  FOREIGN KEY (tenant_id, entry_id) REFERENCES journal_entries(tenant_id, id)
+);
+
+CREATE FUNCTION guard_earn_requires_acceptance() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = atithi_v14, pg_temp AS $$
+BEGIN
+  IF NEW.event_type = 'SHIFT_RECOGNITION' THEN
+    IF NEW.booking_id IS NULL OR NEW.report_id IS NULL THEN
+      RAISE EXCEPTION 'SHIFT_RECOGNITION requires both booking_id and report_id';
+    END IF;
+    IF EXISTS (SELECT 1 FROM atithi_v14.cancellations WHERE tenant_id = NEW.tenant_id AND booking_id = NEW.booking_id) THEN
+      RAISE EXCEPTION 'Cannot recognize SHIFT_RECOGNITION on a cancelled booking';
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM atithi_v14.banquet_reports
+       WHERE tenant_id = NEW.tenant_id AND id = NEW.report_id
+         AND booking_id = NEW.booking_id AND status = 'ACCEPTED'
+    ) THEN
+      RAISE EXCEPTION 'SHIFT_RECOGNITION requires an ACCEPTED banquet report matching this exact booking_id';
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM atithi_v14.assignments a
+      JOIN atithi_v14.attendance_events e
+        ON e.tenant_id = a.tenant_id AND e.assignment_id = a.id AND e.step = 3
+      WHERE a.tenant_id = NEW.tenant_id AND a.booking_id = NEW.booking_id
+    ) THEN
+      RAISE EXCEPTION 'SHIFT_RECOGNITION blocked: booking lacks step-3 verified attendance event';
+    END IF;
+  END IF;
+  RETURN NEW;
+END; $$;
+
+CREATE TRIGGER trg_guard_earn
+  BEFORE INSERT ON journal_entries
+  FOR EACH ROW EXECUTE FUNCTION guard_earn_requires_acceptance();
+
+-- [V14.1/V14.2 P0 FIX] Explicit IF TG_TABLE_NAME branch (prevents 42703) + pinned search_path (prevents 42P01)
+CREATE FUNCTION verify_entry_complete_and_balanced() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = atithi_v14, pg_temp AS $$
+DECLARE v_entry UUID; v_count INTEGER; v_delta BIGINT;
+BEGIN
+  IF TG_TABLE_NAME = 'journal_entries' THEN
+    v_entry := NEW.id;
+  ELSE
+    v_entry := NEW.entry_id;
+  END IF;
+
+  SELECT COUNT(*), COALESCE(SUM(CASE WHEN direction='DEBIT' THEN amount_paise ELSE -amount_paise END), 0)
+    INTO v_count, v_delta FROM atithi_v14.journal_lines
+   WHERE tenant_id = NEW.tenant_id AND entry_id = v_entry;
+
+  IF v_count < 2 THEN
+    RAISE EXCEPTION 'Incomplete journal entry % (lines=%, min 2 required)', v_entry, v_count;
+  END IF;
+  IF v_delta <> 0 THEN
+    RAISE EXCEPTION 'Unbalanced journal entry % (delta=% paise)', v_entry, v_delta;
+  END IF;
+  RETURN NEW;
+END; $$;
+
+CREATE CONSTRAINT TRIGGER trg_entry_min_lines
+  AFTER INSERT ON journal_entries
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION verify_entry_complete_and_balanced();
+
+CREATE CONSTRAINT TRIGGER trg_entry_balanced
+  AFTER INSERT ON journal_lines
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION verify_entry_complete_and_balanced();
+
+-- [D-06 FIX] Pin search_path on deny_mutation()
+CREATE FUNCTION deny_mutation() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = atithi_v14, pg_temp AS $$
+BEGIN RAISE EXCEPTION 'Append-only ledger/audit table — append a RECOVERY_REVERSAL instead'; END; $$;
+
+-- [D-03 FIX] Pooled Multi-Tenant RLS across ALL 12 tables (including tenants via id = require_tenant_id())
+ALTER TABLE atithi_v14.tenants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE atithi_v14.tenants FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_self_isolation ON atithi_v14.tenants
+  USING (id = atithi_v14.require_tenant_id())
+  WITH CHECK (id = atithi_v14.require_tenant_id());
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'properties','actors','property_delegations','commands','bookings',
+    'cancellations','assignments','attendance_events','banquet_reports',
+    'journal_entries','journal_lines'
+  ] LOOP
+    EXECUTE format('ALTER TABLE atithi_v14.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE atithi_v14.%I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format(
+      'CREATE POLICY tenant_isolation ON atithi_v14.%I USING (tenant_id = atithi_v14.require_tenant_id()) WITH CHECK (tenant_id = atithi_v14.require_tenant_id())',
+      t
+    );
+  END LOOP;
+  FOREACH t IN ARRAY ARRAY['commands','attendance_events','journal_entries','journal_lines'] LOOP
+    EXECUTE format('CREATE TRIGGER immutable_%s BEFORE UPDATE OR DELETE OR TRUNCATE ON atithi_v14.%I FOR EACH STATEMENT EXECUTE FUNCTION atithi_v14.deny_mutation()', t, t);
+  END LOOP;
+END $$;
+
+COMMIT;
