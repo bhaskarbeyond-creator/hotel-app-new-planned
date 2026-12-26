@@ -1664,6 +1664,40 @@ test(
       assert.equal(whRevNoAmtJson.payoutReconciled, false);
       assert.equal(whRevNoAmtJson.reason, 'AMOUNT_MISSING_OR_MISMATCH');
 
+      // P1-04 (V14.26.4): Unsupported payout.* event (payout.queued) -> recorded as IGNORED (never PROCESSED)
+      const queuedEventId = `evt_queued_${crypto.randomUUID()}`;
+      const queuedBody = JSON.stringify({
+        id: queuedEventId,
+        event: 'payout.queued',
+        payoutId: poOk,
+        amountPaise: 50000,
+      });
+      const queuedSig = crypto.createHmac('sha256', webhookSecret).update(Buffer.from(queuedBody, 'utf8')).digest('hex');
+      const whQueued = await fetch(`${base}/api/webhooks/razorpay`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-razorpay-signature': queuedSig },
+        body: queuedBody,
+      });
+      assert.equal(whQueued.status, 200);
+      const whQueuedJson = (await whQueued.json()) as {
+        accepted: boolean;
+        status: string;
+        payoutReconciled: boolean;
+        reason: string;
+      };
+      assert.equal(whQueuedJson.accepted, true);
+      assert.equal(whQueuedJson.status, 'IGNORED');
+      assert.equal(whQueuedJson.payoutReconciled, false);
+      assert.equal(whQueuedJson.reason, 'UNSUPPORTED_EVENT_TYPE');
+      const queuedDbStatus = await withTenantTx(pool, { tenantId: TENANT_B }, async (client) => {
+        const r = await client.query<{ status: string }>(
+          `SELECT status FROM atithi_v14.webhook_events WHERE tenant_id = $1 AND provider_event_id = $2`,
+          [TENANT_B, queuedEventId]
+        );
+        return r.rows[0]?.status;
+      });
+      assert.equal(queuedDbStatus, 'IGNORED');
+
       // RBAC check: BUYER denied GET /api/payouts/reconcile (403)
       const buyerRec = await fetch(`${base}/api/payouts/reconcile`, {
         method: 'GET',
@@ -1704,7 +1738,7 @@ test(
       assert.equal(recJson.totalDisbursedPaise, 120_000);
       assert.equal(recJson.reversalOutstandingPaise, 0);
       assert.equal(recJson.netDisbursedPaise, 120_000);
-      assert.equal(recJson.unmatchedWebhookCount, 5);
+      assert.equal(recJson.unmatchedWebhookCount, 6);
       assert.equal(recJson.missingUtrCount, 0);
       assert.equal(recJson.outboxConsistent, true);
       assert.equal(recJson.fullySettled, false);
@@ -1915,6 +1949,30 @@ test(
       });
       assert.deepEqual(revDispatch.succeededIds, [poRev]);
 
+      // P1-05 (V14.26.4): Partial payout.reversed (₹2,000 on ₹5,000 payout) MUST be rejected as PARTIAL_REVERSAL_UNSUPPORTED
+      const partialRevBody = JSON.stringify({
+        id: `evt_rev_partial_${crypto.randomUUID()}`,
+        event: 'payout.reversed',
+        payoutId: poRev,
+        amountPaise: 200000,
+        failureReason: 'PARTIAL_ATTEMPT',
+      });
+      const partialRevSig = crypto.createHmac('sha256', webhookSecret).update(Buffer.from(partialRevBody, 'utf8')).digest('hex');
+      const partialRevRes = await fetch(`${base}/api/webhooks/razorpay`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-razorpay-signature': partialRevSig },
+        body: partialRevBody,
+      });
+      assert.equal(partialRevRes.status, 200);
+      const partialRevJson = (await partialRevRes.json()) as {
+        status: string;
+        payoutReconciled: boolean;
+        reason: string;
+      };
+      assert.equal(partialRevJson.status, 'IGNORED');
+      assert.equal(partialRevJson.payoutReconciled, false);
+      assert.equal(partialRevJson.reason, 'PARTIAL_REVERSAL_UNSUPPORTED');
+
       const revEventId = `evt_rev_${crypto.randomUUID()}`;
       const revBody = JSON.stringify({
         id: revEventId,
@@ -1960,17 +2018,37 @@ test(
       assert.equal(revJson2.payoutReconciled, false);
       assert.equal(revJson2.reason, 'REVERSAL_EXCEEDS_DISBURSED');
 
-      // 5. P1-08: Legacy [REVERSED_PAISE:500000] backfill SQL is strictly idempotent when run twice
+      // 5. P1-08 (V14.26.4): Legacy [REVERSED_PAISE:...] backfill uses MAX() across all markers,
+      //    caps at amount_paise, is idempotent, AND skips payouts that already have a modern payout_reversals row.
       const poLegacy = crypto.randomUUID();
+      const poOverlap = crypto.randomUUID();
       await withTenantTx(pool, { tenantId: TENANT_B }, async (client) => {
         await client.query(
           `INSERT INTO atithi_v14.payout_outbox
              (tenant_id, id, idempotency_key, amount_paise, channel, status, attempts, max_attempts, provider_utr, last_error, last_dispatched_at, settled_at, created_at)
            VALUES
-             ($1, $2, $3, 500000, 'UPI', 'SUCCEEDED', 1, 5, 'HDFC261226LEG01', 'NOTE [REVERSED_PAISE:500000]', now() - interval '5 minutes', now() - interval '2 minutes', now() - interval '10 minutes')`,
-          [TENANT_B, poLegacy, `4c3-legacy-${poLegacy}`]
+             ($1, $2, $4, 500000, 'UPI', 'SUCCEEDED', 1, 5, 'HDFC261226LEG01', 'OLD [REVERSED_PAISE:100000] | NEW [REVERSED_PAISE:500000]', now() - interval '5 minutes', now() - interval '2 minutes', now() - interval '10 minutes'),
+             ($1, $3, $5, 500000, 'UPI', 'SUCCEEDED', 1, 5, 'HDFC261226OVL01', 'LEGACY [REVERSED_PAISE:500000]', now() - interval '5 minutes', now() - interval '2 minutes', now() - interval '10 minutes')`,
+          [TENANT_B, poLegacy, poOverlap, `4c3-legacy-${poLegacy}`, `4c4-overlap-${poOverlap}`]
         );
       });
+      // Record a modern reversal row on poOverlap before running the backfill
+      const overlapRevBody = JSON.stringify({
+        id: `evt_rev_overlap_${crypto.randomUUID()}`,
+        event: 'payout.reversed',
+        payoutId: poOverlap,
+        amountPaise: 500000,
+        failureReason: 'MODERN_REVERSAL_BEFORE_BACKFILL',
+      });
+      const overlapRevSig = crypto.createHmac('sha256', webhookSecret).update(Buffer.from(overlapRevBody, 'utf8')).digest('hex');
+      const overlapRevRes = await fetch(`${base}/api/webhooks/razorpay`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-razorpay-signature': overlapRevSig },
+        body: overlapRevBody,
+      });
+      assert.equal(overlapRevRes.status, 200);
+      assert.equal(((await overlapRevRes.json()) as { payoutReconciled: boolean }).payoutReconciled, true);
+
       const backfillSql = `
         INSERT INTO atithi_v14.payout_reversals (
           tenant_id, id, payout_id, provider_event_id, amount_paise, reason
@@ -1980,21 +2058,42 @@ test(
           md5(po.tenant_id::text || ':legacy_reversal:' || po.id::text)::uuid,
           po.id,
           'legacy_backfill_' || po.id::text,
-          LEAST(
-            (substring(po.last_error FROM '\\[REVERSED_PAISE:([0-9]+)\\]'))::numeric,
-            po.amount_paise::numeric
-          )::bigint,
+          LEAST(parsed.max_reversed_paise, po.amount_paise::numeric)::bigint,
           'LEGACY_LAST_ERROR_BACKFILL'
         FROM atithi_v14.payout_outbox po
+        CROSS JOIN LATERAL (
+          SELECT MAX(m[1]::numeric) AS max_reversed_paise
+          FROM regexp_matches(po.last_error, '\\[REVERSED_PAISE:([0-9]+)\\]', 'g') AS m
+        ) parsed
         WHERE po.status = 'SUCCEEDED'
           AND po.last_error ~ '\\[REVERSED_PAISE:[0-9]+\\]'
-          AND (substring(po.last_error FROM '\\[REVERSED_PAISE:([0-9]+)\\]'))::numeric > 0
-          AND (substring(po.last_error FROM '\\[REVERSED_PAISE:([0-9]+)\\]'))::numeric <= 9007199254740991
+          AND parsed.max_reversed_paise > 0
+          AND parsed.max_reversed_paise <= 9007199254740991
+          AND NOT EXISTS (
+            SELECT 1
+            FROM atithi_v14.payout_reversals r
+            WHERE r.tenant_id = po.tenant_id
+              AND r.payout_id = po.id
+          )
         ON CONFLICT (tenant_id, provider_event_id) DO NOTHING`;
       const bfFirst = await withTenantTx(pool, { tenantId: TENANT_B }, (client) => client.query(backfillSql));
       const bfSecond = await withTenantTx(pool, { tenantId: TENANT_B }, (client) => client.query(backfillSql));
-      assert.equal(bfFirst.rowCount, 1);
+      assert.equal(bfFirst.rowCount, 1, 'Backfill must insert poLegacy only and skip poOverlap which already has a modern reversal row');
       assert.equal(bfSecond.rowCount, 0);
+
+      const legacyRevCheck = await withTenantTx(pool, { tenantId: TENANT_B }, async (client) => {
+        const leg = await client.query<{ amount_paise: string }>(
+          `SELECT amount_paise::text AS amount_paise FROM atithi_v14.payout_reversals WHERE tenant_id = $1 AND payout_id = $2`,
+          [TENANT_B, poLegacy]
+        );
+        const ovl = await client.query<{ c: number }>(
+          `SELECT COUNT(*)::int AS c FROM atithi_v14.payout_reversals WHERE tenant_id = $1 AND payout_id = $2`,
+          [TENANT_B, poOverlap]
+        );
+        return { legacyAmount: leg.rows[0]?.amount_paise, overlapCount: ovl.rows[0]?.c };
+      });
+      assert.equal(legacyRevCheck.legacyAmount, '500000', 'MAX() must extract 500000 instead of first match 100000');
+      assert.equal(legacyRevCheck.overlapCount, 1, 'Modern reversal row must never be double-reversed by legacy backfill');
 
       const recAfter = (await (
         await fetch(`${base}/api/payouts/reconcile`, { method: 'GET', headers: adminHeaders })
@@ -2006,11 +2105,11 @@ test(
         fullySettled: boolean;
         reconciled: boolean;
       };
-      // Both poRev (₹5,000 reversed via webhook) and poLegacy (₹5,000 backfilled) contribute ₹0 net disbursed!
-      assert.equal(recAfter.totalSucceededPaise - recBeforeRev.totalSucceededPaise, 1_000_000);
-      assert.equal(recAfter.reversalOutstandingPaise - recBeforeRev.reversalOutstandingPaise, 1_000_000);
+      // poRev (₹5,000), poOverlap (₹5,000), and poLegacy (₹5,000 backfilled) ALL contribute ₹0 net disbursed (never -₹5k)!
+      assert.equal(recAfter.totalSucceededPaise - recBeforeRev.totalSucceededPaise, 1_500_000);
+      assert.equal(recAfter.reversalOutstandingPaise - recBeforeRev.reversalOutstandingPaise, 1_500_000);
       assert.equal(recAfter.netDisbursedPaise - recBeforeRev.netDisbursedPaise, 0);
-      assert.equal(recAfter.totalSucceededPaise - recBefore.totalSucceededPaise, 1_300_000);
+      assert.equal(recAfter.totalSucceededPaise - recBefore.totalSucceededPaise, 1_800_000);
       assert.equal(recAfter.ambiguousOutcomeCount - recBefore.ambiguousOutcomeCount, 3);
       assert.equal(recAfter.fullySettled, false);
       assert.equal(recAfter.reconciled, false);

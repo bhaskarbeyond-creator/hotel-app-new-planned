@@ -3968,7 +3968,8 @@ test('[T-V14231-01] V14.23.1 Closure: L-18/R1/R4 SQL & CI 42501, L-22 launchDay/
     assert.ok(text.includes('V14.26 (5df2f6a): ChatGPT 5.50 / 10 — Stage 4C-1: HOLD (126/126 CI, 1 P0 / 7 P1)'), `${label} missing V14.26 HOLD badge`);
     assert.ok(text.includes('v14.25.3.4-stage4b-frozen (312ff4c): ChatGPT 9.62 / 10 (Systems 9.65 · CFO 9.55 · Ops 9.65 · 0 P0 / 0 P1 / 0 P2 · 124/124 CI)'), `${label} missing v14.25.3.4-stage4b-frozen 9.62/10 badge`);
     assert.ok(text.includes('V14.22.3 (c5fa19f): arena.ai 9.50 / 10 (PG16.16)'), `${label} missing V14.22.3 9.50/10 badge`);
-    assert.ok(text.includes('V14.26.3') && text.includes('pending independent audit'), `${label} must mark V14.26.3 Stage 4C-4 pending independent audit`);
+    assert.ok(text.includes('V14.26.3 (2f7f724): ChatGPT 8.10 / 10 — Stage 4C: HOLD (130/130 CI, 0 P0 / 3 P1 / 0 P2)'), `${label} missing V14.26.3 HOLD badge`);
+    assert.ok(text.includes('V14.26.4') && text.includes('pending independent audit'), `${label} must mark V14.26.4 Stage 4C-5 pending independent audit`);
   }
   assert.ok(execText.includes('Missing / unverified telemetry (fail-closed lock)'));
   assert.ok(execText.includes('item.actionLabel'));

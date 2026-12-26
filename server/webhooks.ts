@@ -5,6 +5,11 @@ import { sanitizeDiagnosticError } from './payoutWorker';
 
 const HEX64_REGEX = /^[0-9a-f]{64}$/i;
 const STRICT_PROVIDER_UTR_REGEX = /^(?=.*[A-Za-z0-9])[A-Za-z0-9_-]{6,128}$/;
+const SUPPORTED_PAYOUT_EVENTS = new Set([
+  'payout.processed',
+  'payout.failed',
+  'payout.reversed',
+]);
 
 export type RazorpayWebhookVerifyResult =
   | { status: 'VERIFIED'; verified: true }
@@ -77,8 +82,10 @@ export interface ProcessRazorpayWebhookInput {
 }
 
 export type WebhookIgnoredReason =
+  | 'UNSUPPORTED_EVENT_TYPE'
   | 'PAYOUT_NOT_FOUND'
   | 'AMOUNT_MISSING_OR_MISMATCH'
+  | 'PARTIAL_REVERSAL_UNSUPPORTED'
   | 'REVERSAL_EXCEEDS_DISBURSED'
   | 'PAYOUT_NOT_SUCCEEDED';
 
@@ -213,7 +220,12 @@ export async function processRazorpayWebhookEvent(
     const isPayoutEvent = eventType.startsWith('payout.');
 
     if (isPayoutEvent) {
-      // P1-04: Any payout.* event missing a valid UUID payoutId is recorded as IGNORED (never PROCESSED).
+      // P1-04 (V14.26.4): Explicitly whitelist supported payout.* events; all others are recorded as IGNORED (never PROCESSED).
+      if (!SUPPORTED_PAYOUT_EVENTS.has(eventType)) {
+        return await markIgnored('UNSUPPORTED_EVENT_TYPE');
+      }
+
+      // P1-04: Any supported payout.* event missing a valid UUID payoutId is recorded as IGNORED (never PROCESSED).
       if (typeof input.payoutId !== 'string' || !STRICT_UUID_REGEX.test(input.payoutId)) {
         return await markIgnored('PAYOUT_NOT_FOUND');
       }
@@ -305,8 +317,13 @@ export async function processRazorpayWebhookEvent(
           [tenantId, payoutId]
         );
         const existingSumBigInt = BigInt(existingRevRes.rows[0]?.existing_sum ?? '0');
-        if (existingSumBigInt + BigInt(reversalAmountPaise) > BigInt(dbAmountPaise)) {
+        // P1-05 (V14.26.4): Full-reversal-only policy — reject any second reversal when existingReversedSum > 0
+        // and reject partial reversals (amountPaise !== payout.amount_paise).
+        if (existingSumBigInt > 0n || existingSumBigInt + BigInt(reversalAmountPaise) > BigInt(dbAmountPaise)) {
           return await markIgnored('REVERSAL_EXCEEDS_DISBURSED');
+        }
+        if (reversalAmountPaise !== dbAmountPaise) {
+          return await markIgnored('PARTIAL_REVERSAL_UNSUPPORTED');
         }
 
         // P1-05: Append durably to dedicated payout_reversals table (never depends on truncatable last_error!)

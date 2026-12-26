@@ -88,7 +88,7 @@ BEGIN
   END IF;
 END $$;
 
--- Idempotent legacy reversal backfill from payout_outbox.last_error marker (V14.26.3 P1-08)
+-- Idempotent legacy reversal backfill from payout_outbox.last_error marker (V14.26.4 P1-08)
 INSERT INTO atithi_v14.payout_reversals (
   tenant_id,
   id,
@@ -102,16 +102,23 @@ SELECT
   md5(po.tenant_id::text || ':legacy_reversal:' || po.id::text)::uuid,
   po.id,
   'legacy_backfill_' || po.id::text,
-  LEAST(
-    (substring(po.last_error FROM '\[REVERSED_PAISE:([0-9]+)\]'))::numeric,
-    po.amount_paise::numeric
-  )::bigint,
+  LEAST(parsed.max_reversed_paise, po.amount_paise::numeric)::bigint,
   'LEGACY_LAST_ERROR_BACKFILL'
 FROM atithi_v14.payout_outbox po
+CROSS JOIN LATERAL (
+  SELECT MAX(m[1]::numeric) AS max_reversed_paise
+  FROM regexp_matches(po.last_error, '\[REVERSED_PAISE:([0-9]+)\]', 'g') AS m
+) parsed
 WHERE po.status = 'SUCCEEDED'
   AND po.last_error ~ '\[REVERSED_PAISE:[0-9]+\]'
-  AND (substring(po.last_error FROM '\[REVERSED_PAISE:([0-9]+)\]'))::numeric > 0
-  AND (substring(po.last_error FROM '\[REVERSED_PAISE:([0-9]+)\]'))::numeric <= 9007199254740991
+  AND parsed.max_reversed_paise > 0
+  AND parsed.max_reversed_paise <= 9007199254740991
+  AND NOT EXISTS (
+    SELECT 1
+    FROM atithi_v14.payout_reversals r
+    WHERE r.tenant_id = po.tenant_id
+      AND r.payout_id = po.id
+  )
 ON CONFLICT (tenant_id, provider_event_id) DO NOTHING;
 
 COMMIT;

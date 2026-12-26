@@ -1770,6 +1770,41 @@ test('[S-18] V14.26.3: default-quarantine NOT_FOUND without supportsProviderIdem
   assert.equal(revNoAmt.status, 'IGNORED');
   assert.equal(revNoAmt.reason, 'AMOUNT_MISSING_OR_MISMATCH');
 
+  // P1-04 (V14.26.4): Unsupported payout.* event (payout.queued) -> IGNORED (UNSUPPORTED_EVENT_TYPE)
+  const queuedEv = await processRazorpayWebhookEvent(
+    mockWebhookPool as unknown as Parameters<typeof processRazorpayWebhookEvent>[0],
+    {
+      tenantId,
+      eventId: 'evt_payout_queued',
+      eventType: 'payout.queued',
+      rawBody: Buffer.from('{"event":"payout.queued","id":"evt_payout_queued"}'),
+      payoutId: poId,
+      amountPaise: 500_000,
+    }
+  );
+  assert.equal(queuedEv.accepted, true);
+  assert.equal(queuedEv.status, 'IGNORED');
+  assert.equal(queuedEv.payoutReconciled, false);
+  assert.equal(queuedEv.reason, 'UNSUPPORTED_EVENT_TYPE');
+  assert.equal(events.get('evt_payout_queued')?.status, 'IGNORED');
+
+  // P1-05 (V14.26.4): Partial payout.reversed before any reversal -> IGNORED (PARTIAL_REVERSAL_UNSUPPORTED)
+  const partialRev = await processRazorpayWebhookEvent(
+    mockWebhookPool as unknown as Parameters<typeof processRazorpayWebhookEvent>[0],
+    {
+      tenantId,
+      eventId: 'evt_rev_partial',
+      eventType: 'payout.reversed',
+      rawBody: Buffer.from('{"event":"payout.reversed","id":"evt_rev_partial"}'),
+      payoutId: poId,
+      amountPaise: 200_000,
+    }
+  );
+  assert.equal(partialRev.status, 'IGNORED');
+  assert.equal(partialRev.payoutReconciled, false);
+  assert.equal(partialRev.reason, 'PARTIAL_REVERSAL_UNSUPPORTED');
+  assert.equal(reversals.size, 0);
+
   const rev1 = await processRazorpayWebhookEvent(
     mockWebhookPool as unknown as Parameters<typeof processRazorpayWebhookEvent>[0],
     {
@@ -1801,10 +1836,16 @@ test('[S-18] V14.26.3: default-quarantine NOT_FOUND without supportsProviderIdem
   assert.equal(rev2.reason, 'REVERSAL_EXCEEDS_DISBURSED');
   assert.equal(Array.from(reversals.values()).reduce((a, b) => a + b, 0), 500_000);
 
-  // 3. P1-08: Verify migration 003 contains idempotent legacy_backfill_ query
+  // 3. P1-08 (V14.26.4): Verify migration 003 uses MAX() over regexp_matches(..., 'g'), LEAST cap, and NOT EXISTS overlap guard
   const migSql = fs.readFileSync(path.join(process.cwd(), 'db/migrations/003_v14_26_reversals.sql'), 'utf8');
   assert.ok(migSql.includes(String.raw`\[REVERSED_PAISE:[0-9]+\]`));
   assert.ok(migSql.includes("'legacy_backfill_' || po.id::text"));
+  assert.ok(migSql.includes("regexp_matches(po.last_error, '\\[REVERSED_PAISE:([0-9]+)\\]', 'g')"));
+  assert.ok(migSql.includes('MAX(m[1]::numeric)'));
+  assert.ok(migSql.includes('LEAST(parsed.max_reversed_paise, po.amount_paise::numeric)::bigint'));
+  assert.ok(migSql.includes('AND NOT EXISTS ('));
+  assert.ok(migSql.includes('r.tenant_id = po.tenant_id'));
+  assert.ok(migSql.includes('r.payout_id = po.id'));
   assert.ok(migSql.includes('ON CONFLICT (tenant_id, provider_event_id) DO NOTHING'));
 });
 
