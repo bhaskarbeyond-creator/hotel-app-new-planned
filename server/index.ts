@@ -17,7 +17,7 @@
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import { verifyRazorpayWebhookSignature } from '../src/domain/paymentProvider';
 import { evaluateZeroToleranceFraudGate } from '../src/domain/fraudGuard';
-import { verifyGateQrToken } from '../src/domain/geoLocation';
+import { mintGateQrToken, verifyGateQrToken } from '../src/domain/geoLocation';
 import { sha256HexSync } from '../src/domain/ledger';
 
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MB hard cap
@@ -31,7 +31,7 @@ export interface ServerConfig {
   qrSigningSecret?: string;
 }
 
-function sendJson(res: ServerResponse, status: number, body: unknown): void {
+function sendJson(res: ServerResponse, status: number, body: unknown, extraHeaders?: Record<string, string>): void {
   const payload = JSON.stringify(body);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -39,6 +39,7 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
     'X-Frame-Options': 'DENY',
     'Cache-Control': 'no-store',
     'Content-Length': Buffer.byteLength(payload),
+    ...(extraHeaders ?? {}),
   });
   res.end(payload);
 }
@@ -53,7 +54,8 @@ function readRawBody(req: IncomingMessage): Promise<string> {
       total += chunk.length;
       if (total > MAX_BODY_BYTES) {
         aborted = true;
-        req.pause();
+        // F-01 FIX: Drain stream cleanly with req.resume() so keep-alive sockets never wedge!
+        req.resume();
         reject(new Error('PAYLOAD_TOO_LARGE'));
         return;
       }
@@ -124,6 +126,48 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           payloadFingerprint: sha256HexSync(rawBody),
           persistence: 'PENDING_PG16_POOL', // Next: INSERT INTO atithi_v14.webhook_events
         });
+        return;
+      }
+
+      if (method === 'POST' && url === '/api/qr/mint') {
+        if (!internalApiToken || !qrSigningSecret) {
+          sendJson(res, 503, { error: 'QR_MINT_NOT_CONFIGURED' });
+          return;
+        }
+        const authHeader = Array.isArray(req.headers.authorization) ? req.headers.authorization[0] : req.headers.authorization;
+        const tenantHeader = Array.isArray(req.headers['x-tenant-id']) ? req.headers['x-tenant-id'][0] : req.headers['x-tenant-id'];
+        if (!authHeader || authHeader !== `Bearer ${internalApiToken}`) {
+          sendJson(res, 401, { error: 'UNAUTHORIZED' });
+          return;
+        }
+        if (!tenantHeader || !/^[0-9a-f-]{36}$/i.test(tenantHeader.trim())) {
+          sendJson(res, 400, { error: 'MISSING_OR_INVALID_TENANT_ID' });
+          return;
+        }
+        const rawBody = await readRawBody(req);
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(rawBody);
+        } catch {
+          sendJson(res, 400, { error: 'INVALID_JSON_PAYLOAD' });
+          return;
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
+          return;
+        }
+        const { venueId, ttlMs } = parsed as { venueId?: unknown; ttlMs?: unknown };
+        if (typeof venueId !== 'string' || !venueId.trim() || venueId.length > 128) {
+          sendJson(res, 400, { error: 'INVALID_VENUE_ID' });
+          return;
+        }
+        const safeTtl = typeof ttlMs === 'number' && Number.isSafeInteger(ttlMs) ? ttlMs : 5 * 60 * 1000;
+        try {
+          const token = mintGateQrToken(venueId, Date.now(), qrSigningSecret, safeTtl);
+          sendJson(res, 200, { token, venueId: venueId.trim(), ttlMs: safeTtl });
+        } catch {
+          sendJson(res, 400, { error: 'INVALID_TTL' });
+        }
         return;
       }
 
@@ -227,7 +271,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
       sendJson(res, 404, { error: 'NOT_FOUND', path: url });
     } catch (err) {
       if (err instanceof Error && err.message === 'PAYLOAD_TOO_LARGE') {
-        sendJson(res, 413, { error: 'PAYLOAD_TOO_LARGE' });
+        sendJson(res, 413, { error: 'PAYLOAD_TOO_LARGE' }, { Connection: 'close' });
         return;
       }
       sendJson(res, 500, { error: 'INTERNAL_SERVER_ERROR' });

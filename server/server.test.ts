@@ -223,3 +223,42 @@ test('[S-05] POST /api/qr/verify fails closed (503) when unconfigured, rejects f
     assert.equal(numVenue.status, 400);
   });
 });
+
+test('[S-06] V14.11: POST /api/qr/mint requires auth (401/503), mints verifiable token (200), and 413 sends Connection: close', async () => {
+  await withServer({ internalApiToken: 'tok_mint', qrSigningSecret: 'qr_mint_sec' }, async (base) => {
+    const unauth = await fetch(`${base}/api/qr/mint`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ venueId: 'vizag.hall.01' }),
+    });
+    assert.equal(unauth.status, 401);
+
+    const minted = await fetch(`${base}/api/qr/mint`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer tok_mint',
+        'x-tenant-id': '11111111-1111-4111-8111-111111111111',
+      },
+      body: JSON.stringify({ venueId: 'vizag.hall.01', ttlMs: 60_000 }),
+    });
+    assert.equal(minted.status, 200);
+    const { token } = (await minted.json()) as { token: string };
+
+    const verified = await fetch(`${base}/api/qr/verify`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token, venueId: 'vizag.hall.01' }),
+    });
+    assert.equal(verified.status, 200);
+
+    // F-01: Oversized >1 MB body MUST return 413 with Connection: close (never wedge keep-alive)
+    const big = await fetch(`${base}/api/qr/verify`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: 'x'.repeat(1024 * 1024 + 512),
+    });
+    assert.equal(big.status, 413);
+    assert.equal(big.headers.get('connection')?.toLowerCase(), 'close');
+  });
+});

@@ -170,10 +170,11 @@ export function quoteTierWithPromo(input: PromoApplicationInput): PromoQuoteResu
   }
 
   const manualDiscount = input.manualDiscountPaise ?? 0;
-  if (!Number.isFinite(manualDiscount) || manualDiscount < 0) {
+  // F-05 FIX: Enforce integer paise (reject fractional paise like 0.5!)
+  if (typeof manualDiscount !== 'number' || !Number.isSafeInteger(manualDiscount) || manualDiscount < 0) {
     return {
       allowed: false,
-      reason: 'Invalid/negative manual discount amount.',
+      reason: 'Invalid/negative/fractional manual discount amount (must be safe integer paise).',
       tier: input.tier,
       effectiveAnnualArrExGstPaise: plan.annualPriceExGstPaise,
       effectiveSetupFeeExGstPaise: plan.setupFeeExGstPaise,

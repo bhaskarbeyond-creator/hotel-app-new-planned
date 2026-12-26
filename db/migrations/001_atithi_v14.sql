@@ -552,7 +552,27 @@ CREATE TRIGGER trg_webhook_event_transition
   BEFORE UPDATE ON atithi_v14.webhook_events
   FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_webhook_event_transition();
 
--- [D-03 FIX] Pooled Multi-Tenant RLS across ALL 13 tables (including tenants via id = require_tenant_id() and webhook_events)
+-- [F-02 FIX] Durable transactional payout outbox table with tenant-scoped idempotency & RLS
+CREATE TABLE atithi_v14.payout_outbox (
+  tenant_id           UUID NOT NULL,
+  id                  UUID NOT NULL,
+  idempotency_key     TEXT NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 128),
+  amount_paise        BIGINT NOT NULL CHECK (amount_paise > 0),
+  channel             TEXT NOT NULL CHECK (channel IN ('UPI','IMPS','NEFT','BANK_TRANSFER')),
+  status              TEXT NOT NULL CHECK (status IN ('PENDING','DISPATCHING','RETRY_WAIT','SUCCEEDED','DEAD_LETTER')),
+  attempts            SMALLINT NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  max_attempts        SMALLINT NOT NULL DEFAULT 5 CHECK (max_attempts BETWEEN 1 AND 12),
+  provider_utr        TEXT,
+  last_error          TEXT,
+  next_attempt_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE (tenant_id, idempotency_key),
+  CHECK (status <> 'SUCCEEDED' OR provider_utr IS NOT NULL),
+  FOREIGN KEY (tenant_id) REFERENCES atithi_v14.tenants(id)
+);
+
+-- [D-03 FIX] Pooled Multi-Tenant RLS across ALL 14 tables (including tenants, webhook_events & payout_outbox)
 ALTER TABLE atithi_v14.tenants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE atithi_v14.tenants FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_self_isolation ON atithi_v14.tenants
@@ -565,7 +585,7 @@ BEGIN
   FOREACH t IN ARRAY ARRAY[
     'properties','actors','property_delegations','commands','bookings',
     'cancellations','assignments','attendance_events','banquet_reports',
-    'journal_entries','journal_lines','webhook_events'
+    'journal_entries','journal_lines','webhook_events','payout_outbox'
   ] LOOP
     EXECUTE format('ALTER TABLE atithi_v14.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE atithi_v14.%I FORCE ROW LEVEL SECURITY', t);

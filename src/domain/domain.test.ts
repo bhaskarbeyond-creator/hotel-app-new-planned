@@ -913,6 +913,11 @@ test('[T-V1410-01] V14.10 ChatGPT P0 Fixes: Matches node:crypto HMAC, immutable 
   );
   assert.equal(pro.quotePayPerEventOnRamp({ verifiedEventsCount: 6, expectedEventsPerMonth: 2 }).totalFeeExGstPaise, 49900);
   assert.equal(pro.quotePayPerEventOnRamp({ verifiedEventsCount: 4, expectedEventsPerMonth: 2 }).remainingFreeEvents, 1);
+
+  // F-04 & F-05 (V14.11): reject negative nowMs on QR tokens & fractional paise on manual discount
+  assert.throws(() => geo.mintGateQrToken(venue, -1, 'qr_sec_native', 60_000), RangeError);
+  assert.equal(geo.verifyGateQrToken(tok, venue, -1, 'qr_sec_native').valid, false);
+  assert.equal(pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: [], manualDiscountPaise: 0.5, nowMs: now }).allowed, false);
 });
 
 test('[T-OUT-01] PayoutOutbox V14.9: Exponential backoff, dead-letter escalation, 4h SLA breach, and ₹0.01 drift reconciler', async () => {

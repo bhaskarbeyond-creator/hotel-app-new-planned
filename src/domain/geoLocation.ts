@@ -129,6 +129,7 @@ export function mintGateQrToken(
     !cleanVenue ||
     !cleanSecret ||
     !Number.isSafeInteger(nowMs) ||
+    nowMs < 0 ||
     !Number.isSafeInteger(ttlMs) ||
     ttlMs <= 0 ||
     ttlMs > MAX_QR_TTL_MS ||
@@ -153,7 +154,7 @@ export function verifyGateQrToken(
   const cleanExpectedVenue = typeof expectedVenueId === 'string' ? expectedVenueId.trim() : '';
   if (!cleanSecret) return { valid: false, reason: 'QR signing secret not configured — fail-closed.' };
   if (!cleanExpectedVenue) return { valid: false, reason: 'Expected venueId is required.' };
-  if (typeof token !== 'string' || !Number.isSafeInteger(nowMs)) return { valid: false, reason: 'Malformed token or clock.' };
+  if (typeof token !== 'string' || !Number.isSafeInteger(nowMs) || nowMs < 0) return { valid: false, reason: 'Malformed token or clock.' };
   const parts = token.split('.');
   if (parts.length !== 5 || parts[0] !== 'v2') return { valid: false, reason: 'Invalid QR token format.' };
   const [, encodedVenue, iatStr, expStr, sig] = parts;

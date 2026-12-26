@@ -8,6 +8,7 @@ DROP TRIGGER IF EXISTS trg_guard_earn ON atithi_v14.journal_entries;
 DROP TRIGGER IF EXISTS trg_banquet_report_integrity ON atithi_v14.banquet_reports;
 DROP TRIGGER IF EXISTS trg_attendance_integrity ON atithi_v14.attendance_events;
 DROP TRIGGER IF EXISTS trg_assignment_seat_capacity ON atithi_v14.assignments;
+DROP TABLE IF EXISTS atithi_v14.payout_outbox;
 DROP TABLE IF EXISTS atithi_v14.webhook_events;
 DROP TABLE IF EXISTS atithi_v14.journal_lines;
 DROP TABLE IF EXISTS atithi_v14.journal_entries;
