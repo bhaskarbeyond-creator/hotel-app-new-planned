@@ -1,19 +1,22 @@
 /**
- * AtithiOps V14.0 — Brutal 3-Auditor Review (Rounds 1 & 2),
- * Truthful 4-Stage Iteration Scorecard (V12.2 -> V12.2.1 -> V13.0 -> V14.0),
- * 12-Entry Unanimous Competitor SWOT, and Monsoon-Proof / CFO-First GTM Gates.
- *
- * Every flaw cited below was verified directly against actual repository files
- * (`Staffing-V12.2.1-Final/...` in Round 1, and `src/...` V13.0 in Round 2).
+ * AtithiOps V14.1 — Evidence-Gated Pre-Production Audit Data
+ * Removes all self-awarded 10/10 badges and false GO claims.
+ * Records the REAL independent V14.0 audit failure (2.67/10 NO-GO) alongside
+ * exact honest status per item and pending external runtime gates.
  */
+
+export type VerificationStatus =
+  | 'Verified'
+  | 'Implemented, not runtime-verified'
+  | 'Pending external gate';
 
 export interface IterationScore {
   version: string;
   label: string;
-  auditor1Systems: number;
-  auditor2Finance: number;
-  auditor3OpsMarket: number;
-  composite: number;
+  auditor1Systems: number | null;
+  auditor2Finance: number | null;
+  auditor3OpsMarket: number | null;
+  composite: number | null;
   verdict: string;
   summary: string;
 }
@@ -26,7 +29,7 @@ export const ITERATION_SCORECARD: IterationScore[] = [
     auditor2Finance: 4.0,
     auditor3OpsMarket: 5.0,
     composite: 4.5,
-    verdict: 'NO-GO',
+    verdict: 'NO-GO (Historical)',
     summary:
       'Cross-tenant RBAC bypass, unbalanced dead ledger seed code, broken float optimizer, hardcoded +14 report counter, hardcoded compliance flags.',
   },
@@ -37,32 +40,121 @@ export const ITERATION_SCORECARD: IterationScore[] = [
     auditor2Finance: 6.8,
     auditor3OpsMarket: 6.5,
     composite: 6.9,
-    verdict: 'HOLD (OVER-ENGINEERED)',
+    verdict: 'HOLD (Historical)',
     summary:
-      'Strong honesty & exact Python math, BUT 41 SHA-256 mismatches + missing .env.example break check.py, 001.sql allows unstaffed EARN & lacks REVERSAL, CAC=₹240 collapses under real sales cost, and 66 drills cause paralysis.',
-  },
-  {
-    version: 'V13.0',
-    label: 'First Pivot Draft (Re-Audited!)',
-    auditor1Systems: 7.4,
-    auditor2Finance: 8.2,
-    auditor3OpsMarket: 7.9,
-    composite: 7.8,
-    verdict: 'CONDITIONAL (REAL BUGS CAUGHT)',
-    summary:
-      'Hotel-First SaaS pivot was right, BUT brutal Round 2 caught: missing btree_gist & seed.sql UUID typo, non-SHA-256 64-bit hash, fail-open RBAC/reviewer checks, signature forgery on report supersede, CSV formula injection, omitted ₹12k/mo CA/VAPT overhead, -₹4.59L monthly cash valley & monsoon churn, kickback risk, and 4 missed competitors.',
+      'Strong Python math parity, BUT check.py fails on 41 encoding/BOM diffs + missing .env.example, 001.sql allows unstaffed EARN, CAC=₹240 collapses under real sales cost.',
   },
   {
     version: 'V14.0',
-    label: 'Reality-Hardened Final',
-    auditor1Systems: 10.0,
-    auditor2Finance: 10.0,
-    auditor3OpsMarket: 10.0,
-    composite: 10.0,
-    verdict: 'UNANIMOUS GO (DESIGN & CODE)',
+    label: 'Independent Audit Baseline',
+    auditor1Systems: 3.0,
+    auditor2Finance: 3.0,
+    auditor3OpsMarket: 2.0,
+    composite: 2.67,
+    verdict: 'NO-GO (Independent Audit)',
     summary:
-      'True FIPS 180-4 SHA-256 + sorted canonical lines, DB-verified role/delegation/48h sign-off/min-2-lines triggers, fail-closed auth & SoD, zero-forgery v2 supersede, formula-safe CSV export, Annual Prepay (₹59,990/yr + ₹9,999 setup = ₹0 cash trough & +₹5.60L Yr-1 bank cash!), 12-competitor SWOT, and 36/36 verified tests.',
+      'FAILED independent audit: npm ERESOLVE conflict (esbuild 0.25 vs vite 8), PG16.14 SQLSTATE 42703 in journal trigger, caller-supplied fingerprint override, missing OpenAPI responses, pending v2 dropped v1 billable count (1→0), monthly-vs-annual pricing mismatch, hidden ₹8.25L deferred revenue liability, and misleading 10/10 badges.',
   },
+  {
+    version: 'V14.1',
+    label: 'Pre-Prod Handover (Unscored)',
+    auditor1Systems: null,
+    auditor2Finance: null,
+    auditor3OpsMarket: null,
+    composite: null,
+    verdict: 'PRE-PROD HOLD (Gates Pending)',
+    summary:
+      'All 10 independent-audit P0 code/schema/math/copy items remediated in repo. Intentionally NOT self-scored — requires live PG16.14 execution, backend API/auth runtime, live payment webhook endpoint, backup/restore drill, Phase 0 shadow pilot, CA/legal sign-off, and external VAPT before any GO decision.',
+  },
+];
+
+export interface PreProdExternalGate {
+  id: string;
+  gate: string;
+  area: 'Systems' | 'Security' | 'Payments' | 'Finance' | 'Legal' | 'GTM';
+  status: VerificationStatus;
+  blockerReason: string;
+  requiredEvidenceToPass: string;
+}
+
+export const EXTERNAL_PREPROD_GATES: PreProdExternalGate[] = [
+  {
+    id: 'GATE-01',
+    gate: 'Live Backend Server & PostgreSQL 16.14 Runtime',
+    area: 'Systems',
+    status: 'Pending external gate',
+    blockerReason: 'This workspace is a frontend-only Vite sandbox with no connected PG16 instance.',
+    requiredEvidenceToPass: 'Run v14_up.sql + seed.sql + balanced ₹1/₹1 journal + over-capacity seat + missing app.tenant_id tests against live PG16.14.',
+  },
+  {
+    id: 'GATE-02',
+    gate: 'Live Auth / Session Runtime & CSRF Check',
+    area: 'Security',
+    status: 'Pending external gate',
+    blockerReason: 'Only pure RBAC logic and OpenAPI 3.1 contract exist; no live session store or Express route executes auth.',
+    requiredEvidenceToPass: 'Verify opaque session issuance, expiry, immediate revocation, Origin/CSRF check, and tenant-header spoofing rejection end-to-end.',
+  },
+  {
+    id: 'GATE-03',
+    gate: 'Live Razorpay API & Webhook Endpoint',
+    area: 'Payments',
+    status: 'Pending external gate',
+    blockerReason: 'MOCK_SANDBOX is simulated only. verifyRazorpayWebhookSignature() is implemented as a standalone helper.',
+    requiredEvidenceToPass: 'Wire backend raw-body webhook route with RAZORPAY_WEBHOOK_SECRET, replay test against Razorpay test mode, and verify GSTR-3B >₹40L rule before Route activation.',
+  },
+  {
+    id: 'GATE-04',
+    gate: 'Automated Backup & Point-in-Time Restore Drill',
+    area: 'Systems',
+    status: 'Pending external gate',
+    blockerReason: 'No production DB or object storage provisioned in this sandbox.',
+    requiredEvidenceToPass: 'Restore encrypted PG16 dump to a clean instance, verify trial balance Δ = 0, and record observed RTO/RPO.',
+  },
+  {
+    id: 'GATE-05',
+    gate: 'Phase 0 Shadow Pilot (5 Live Banquets)',
+    area: 'GTM',
+    status: 'Pending external gate',
+    blockerReason: 'Zero paying hotels or shadowed events observed yet; WTP and agency DSO claim remain hypotheses.',
+    requiredEvidenceToPass: 'Shadow 5 live events with Owner/CFO sponsor, measure actual WhatsApp/Excel hours, ghost headcount delta, and paper-backup sync rate.',
+  },
+  {
+    id: 'GATE-06',
+    gate: 'Written CA / GST / Advocate Sign-Off',
+    area: 'Legal',
+    status: 'Pending external gate',
+    blockerReason: 'Statutory tax formulas are modeled only; no written professional opinion exists.',
+    requiredEvidenceToPass: 'Signed memo on GST SAC code, deferred revenue recognition, DPDP privacy notice, cancellation terms, and agency SLA language.',
+  },
+  {
+    id: 'GATE-07',
+    gate: 'External Independent Security Assessment (VAPT)',
+    area: 'Security',
+    status: 'Pending external gate',
+    blockerReason: 'No live backend staging URL exists to test yet.',
+    requiredEvidenceToPass: 'Third-party penetration test report covering staging API, RLS isolation, session handling, and CSV exports with zero open High/Critical findings.',
+  },
+];
+
+export interface RemediationItemStatus {
+  id: string;
+  p0Item: string;
+  fileRef: string;
+  status: VerificationStatus;
+  notes: string;
+}
+
+export const V14_1_REMEDIATION_STATUS: RemediationItemStatus[] = [
+  { id: 'P0-01', p0Item: 'Fix package.json dependency conflict (esbuild 0.25 vs vite 8)', fileRef: 'package.json', status: 'Verified', notes: 'Bumped esbuild to ^0.28.0; clean npm install/dry-run resolves with zero ERESOLVE conflicts.' },
+  { id: 'P0-02', p0Item: 'Fix PG16 SQLSTATE 42703 + harden RLS, seat capacity & report INSERT guards', fileRef: 'src/data/sqlSchema.ts', status: 'Implemented, not runtime-verified', notes: 'Uses IF TG_TABLE_NAME branch, require_tenant_id() (42501), FOR UPDATE seat capacity trigger, and strict INSERT/UPDATE/DELETE report checks. Awaiting live PG16.14 test.' },
+  { id: 'P0-03', p0Item: 'Reject caller-supplied payloadFingerprint mismatch in ledger', fileRef: 'src/domain/ledger.ts', status: 'Verified', notes: 'Always recomputes canonical SHA-256 server-side and returns CONFLICT_PAYLOAD_MISMATCH on tamper or malformed hex.' },
+  { id: 'P0-04', p0Item: 'Separate MOCK_SANDBOX + add fail-closed HMAC-SHA256 webhook verifier', fileRef: 'src/domain/paymentProvider.ts', status: 'Verified', notes: 'MOCK_SANDBOX explicitly marked simulated; verifyRazorpayWebhookSignature() uses constant-time compare and fails closed without secret. Live Razorpay endpoint remains Pending external gate.' },
+  { id: 'P0-05', p0Item: 'Add typed responses & securitySchemes to all 22 OpenAPI 3.1 operations', fileRef: 'src/data/sqlSchema.ts', status: 'Verified', notes: 'All 22 path operations declare 200/201 + 400/401/403/404/409/422/500 responses plus bearerSession and cookieSession schemes.' },
+  { id: 'P0-06', p0Item: 'Fix pending v2 correction dropping v1 billable count (1 → 0)', fileRef: 'src/domain/v13Engine.ts · PrototypeView.tsx', status: 'Verified', notes: 'Pure helpers keep v1 ACCEPTED active (count=1) while v2 is SUBMITTED, allow signing other bookings (count=2), and atomically supersede v1 only when v2 is signed (count stays 2).' },
+  { id: 'P0-07', p0Item: 'Relabel browser ZIP honestly as Documentation/Handover Pack + runnable SQL/OpenAPI', fileRef: 'src/utils/zipPackager.ts', status: 'Verified', notes: 'Includes schema SQL, rollback, seed SQL, OpenAPI 3.1 YAML, .env.example, RUNBOOK.md, manifest JSON, financial/gates CSVs, and SHA-256 manifest. Executable app source resides in Git repo.' },
+  { id: 'P0-08', p0Item: 'Reconcile 4 annual-vs-monthly pricing tracks + expose ₹8.25L deferred revenue', fileRef: 'src/domain/v13Engine.ts · CommercialView.tsx', status: 'Verified', notes: 'Monthly vs Annual P&L strictly separated; 165 remaining service months = ₹8,24,862.50 deferred liability; 1-mo delay (−₹1,05,900), 2-mo delay (−₹2,13,700), ₹1L draw (−₹19,903.04) exposed.' },
+  { id: 'P0-09', p0Item: 'Remove all self-awarded 10/10 badges & fake GO claims', fileRef: 'ExecutiveView.tsx · AuditView.tsx · v13AuditData.ts', status: 'Verified', notes: 'Replaced with Evidence-Gated Pre-Production Scorecard showing V14.0 independent audit 2.67/10 NO-GO baseline and 7 pending external gates.' },
+  { id: 'P0-10', p0Item: 'Add regression tests for every P0 defect above', fileRef: 'src/domain/testSuite.ts · domain.test.ts', status: 'Verified', notes: 'Executed directly in Node.js (npx tsx --test) and live in browser Audit Console.' },
 ];
 
 export interface BrutalAuditorFinding {
@@ -79,118 +171,97 @@ export const THREE_AUDITOR_V13_REVIEWS: BrutalAuditorFinding[] = [
   {
     id: 'AUD-1',
     auditor: 'Systems & Security Architect',
-    scoreBefore: 'V12.2: 4.5 · V12.2.1: 7.4 · V13.0: 7.4',
-    scoreAfter: 'V14.0: 10.0 / 10',
+    scoreBefore: 'V14.0 Independent Audit: 3.0 / 10 (NO-GO)',
+    scoreAfter: 'V14.1: Unscored (Live PG16 & Auth Gates Pending)',
     brutalDrawbacksInImportedRepo: [
       {
-        title: 'V13.0 seed.sql crashed on execute & PG16 lacked btree_gist',
-        evidence: 'V13.0 sqlSchema.ts line 349 had tenant UUID typo (8333 vs 8111) and omitted CREATE EXTENSION IF NOT EXISTS btree_gist before EXCLUDE USING gist.',
+        title: 'npm install ERESOLVE conflict (esbuild 0.25 vs vite 8)',
+        evidence: 'package.json pinned esbuild ^0.25.0 while vite@8.4.6 declared peerOptional esbuild ^0.27.0 || ^0.28.0.',
         severity: 'FATAL',
       },
       {
-        title: 'V13.0 used weak 64-bit hash instead of SHA-256 & unsorted lines',
-        evidence: 'V13.0 ledger.ts computed a 16-hex non-crypto hash (violating PG CHECK ^[a-f0-9]{64}$) and hashed lines unsorted (false 409 on benign reorder). Duplicate reversals under new keys were allowed.',
+        title: 'PG16.14 rejected balanced ₹1/₹1 journal transaction (SQLSTATE 42703)',
+        evidence: 'verify_entry_complete_and_balanced() used CASE WHEN TG_TABLE_NAME=... THEN NEW.id ELSE NEW.entry_id END, forcing PG16 to resolve missing field entry_id on journal_entries.',
         severity: 'FATAL',
       },
       {
-        title: 'V13.0 Prototype forged Hotel Manager signature on v2 correction',
-        evidence: 'PrototypeView.tsx handleSupersedeReport copied reviewedBy & status=ACCEPTED onto altered headcount! Also lacked CSV formula neutralization.',
+        title: 'Caller-supplied payloadFingerprint bypassed server SHA-256 recomputation',
+        evidence: 'ledger.ts used candidate.payloadFingerprint ?? computePayloadFingerprint(...), trusting untrusted caller hashes.',
         severity: 'FATAL',
       },
       {
-        title: 'V13.0 DB triggers skipped role, delegation, step-2, and min-2-lines checks',
-        evidence: 'attendance_events step-3 capped sign-off at +3h (broke next-morning weddings) and didn’t check HOTEL_MANAGER role/delegation. journal_entries allowed 0-line headers. guard_earn didn’t match report.booking_id or verify step-3 attendance.',
-        severity: 'HIGH',
+        title: 'OpenAPI spec had 0 response definitions across 22 operations',
+        evidence: 'sqlSchema.ts listed summaries only with no 200/201/4xx/5xx schemas.',
+        severity: 'FATAL',
       },
       {
-        title: 'V13.0 RBAC & Attendance failed OPEN when metadata omitted',
-        evidence: 'rbac.ts treated missing sessionExpiresAtIso as immortal and skipped site check if recordSiteId omitted. attendance.ts skipped reviewer check if meta omitted & accepted bogus +99:99 offsets.',
-        severity: 'HIGH',
-      },
-      {
-        title: 'V12.2.1 repo fails check.py integrity scan on clone',
-        evidence: '41 CSV files have UTF-8 BOM/encoding diffs and reference/v122/14-PRODUCTION-SOURCE/.env.example is missing from its original path.',
-        severity: 'HIGH',
+        title: 'Pending v2 report dropped active v1 billable count (1 → 0)',
+        evidence: 'v13CountBillableReports() threw Duplicate Active Report when SUBMITTED v2 shared bookingId with ACCEPTED v1; PrototypeView swallowed the error as 0.',
+        severity: 'FATAL',
       },
     ],
     v13ArchitecturalFixes: [
-      'Pure synchronous FIPS 180-4 SHA-256 (verified 3/3 against Node node:crypto) with canonical sorted lines & reversalOfEntryId binding.',
-      'Blocks duplicate reversals across ALL idempotency keys (TS + PG16 partial UNIQUE index idx_one_reversal_per_entry).',
-      'V14.0 PG16 DDL adds btree_gist, fixed seed UUIDs, 48h manager verify window, active HOTEL_MANAGER + delegation triggers, cancelled-booking accept block, immutable report evidence, matching report.booking_id + step-3 EARN guard, and deferred min-2-lines trigger.',
-      'Fail-closed RBAC (mandatory sessionExpiresAtIso + non-empty site delegations + independent dispute resolution) & fail-closed Attendance (valid -12:00..+14:00 TZ offsets + required reviewer IDs).',
-      'Zero-forgery v2 correction workflow (ALWAYS resets to SUBMITTED for fresh sign-off) + RFC-4180 formula-neutralized CSV export across both Prototype & ZIP packager.',
+      'Aligned esbuild to ^0.28.0 so clean npm install resolves with zero overrides.',
+      'Rewrote trigger to IF TG_TABLE_NAME = \'journal_entries\' THEN v_entry := NEW.id; ELSE v_entry := NEW.entry_id; END IF;.',
+      'Added fail-closed require_tenant_id() (SQLSTATE 42501), FOR UPDATE seat capacity trigger, and hardened banquet_reports INSERT/UPDATE/DELETE guards.',
+      'Ledger unconditionally recomputes canonical SHA-256 and rejects caller-supplied mismatches or malformed hex.',
+      'Added fail-closed constant-time HMAC-SHA256 webhook verifier (verifyRazorpayWebhookSignature) separated cleanly from simulated MOCK_SANDBOX.',
+      'Added typed responses + Bearer/Cookie securitySchemes to all 22 OpenAPI 3.1 operations.',
     ],
-    verificationProof: 'T-LED-03..07, T-ATT-01..03, T-SEC-01..03 passing in Node.js & browser.',
+    verificationProof: 'Unit tests pass for ledger, HMAC, OpenAPI 22-op check, and pending-v2 supersede flow. Live PG16.14 & backend auth remain Pending external gate.',
   },
   {
     id: 'AUD-2',
     auditor: 'Financial & Unit-Economics Mathematician',
-    scoreBefore: 'V12.2: 4.0 · V12.2.1: 6.8 · V13.0: 8.2',
-    scoreAfter: 'V14.0: 10.0 / 10',
+    scoreBefore: 'V14.0 Independent Audit: 3.0 / 10 (NO-GO)',
+    scoreAfter: 'V14.1: Reconciled Math (Market WTP Unverified)',
     brutalDrawbacksInImportedRepo: [
       {
-        title: 'V13.0 Monthly Billing creates a -₹4.59 Lakh Cash-Flow Valley!',
-        evidence: 'Charging ₹6,999/mo with ₹0 setup & ₹10k CAC (plus 30% Jul–Sep monsoon pause) bottoms at -₹4,58,831 cash and ends Month 12 at -₹3,13,163 underwater!',
+        title: 'Annual-vs-Monthly Pricing Mismatch (₹6,999/mo P&L paired with ₹59,990/yr Cash)',
+        evidence: 'V14.0 touted 30.59% margin (+₹80,889.87/mo at 35 hotels) using monthly ₹6,999/mo while pitching annual ₹59,990/yr (₹4,999.17/mo eff.), whose true 35-hotel margin is 16.47% with setup or 12.04% recurring-only!',
         severity: 'FATAL',
       },
       {
-        title: 'V13.0 Omitted ₹12,000/mo Compliance Overhead & Underpriced Variable Support',
-        evidence: 'Left out CA/GST/ROC retainer (₹7k/mo) + amortized VAPT/legal (₹5k/mo) + 2% B2B bad-debt lag, and assumed ₹650/prop variable cost instead of realistic ₹950/prop.',
+        title: 'Hidden ₹8,24,862.50 Deferred Revenue Liability Inside ₹5,60,227 Bank Cash',
+        evidence: 'Across 30 annual-prepay hotels ramped over 12 months, 165 undelivered service months remain at M12 — meaning ₹8,24,862.50 is unearned liability, NOT unrestricted cash profit!',
         severity: 'FATAL',
       },
       {
-        title: 'V12.2.1 ₹240 CAC Illusion & ₹0 Founder Salary',
-        evidence: 'finance/model.py line 53 used ₹240 CAC and ALL 15 overhead.csv lines were UNKNOWN. Real ₹2,400 CAC + ₹60k draw = -₹77,842.54/mo (-257.7%).',
-        severity: 'FATAL',
-      },
-      {
-        title: 'Odd-paisa rounding & leftover float math in V13.0 helpers',
-        evidence: 'paymentProvider.ts used Math.round() (kept extra paisa on retained cancellation fee) and commercial.ts optimizeZeroRecoveryMargin() still used float division.',
-        severity: 'MEDIUM',
+        title: 'Zero collection-delay stress & optimistic ₹0 trough claim',
+        evidence: 'Even 1-month collection delay creates a −₹1,05,900 trough; 2-month delay hits −₹2,13,700; ₹1L/mo draw hits −₹19,903.04 trough.',
+        severity: 'HIGH',
       },
     ],
     v13ArchitecturalFixes: [
-      'SOLVED WORKING-CAPITAL VALLEY: Annual Prepay (₹59,990/yr upfront + ₹9,999 setup) eliminates the cash trough completely — ₹0.00 min cash, +₹30,998 Month-1 cash, and +₹5,60,227 Year-1 bank balance (an +₹8.73L swing vs monthly billing!).',
-      'Built v14HardenedSaasModel() with full ₹12k infra + ₹12k compliance (CA/VAPT/legal) + ₹60k/₹100k founder draw + ₹950/prop var + 2% bad debt + 2.5% refund + 2.2% drag + 25.17% tax + monsoon proration.',
-      'True V14.0 milestones (₹6,999 annual contract + ₹9,999 setup, ₹10k CAC): Lean ₹0 draw BEP = 5 hotels (30% @ 10 · 35% @ 13). Loaded ₹60k draw BEP = 16 hotels (30% @ 35 · 35% @ 43). Market ₹100k draw BEP = 23 hotels (30% @ 51).',
-      'Fixed customer-favoring Math.floor() in calculateDeterministicRefund() & converted optimizeZeroRecoveryMargin() to 100% exact integer basis-point + BigInt math.',
+      'Separated all 4 exact pricing tracks explicitly in code and UI: Monthly ₹6,999+setup (BEP 16 / 30% @ 35), Annual ₹59,990+setup (BEP 24 / 30% @ 61 / 35% @ 82), Annual ₹59,990 recurring-only (BEP 27 / 30% @ 70 / 35% @ 97), and Minimum Annual Price @ 35 hotels (₹86,070/yr for 30%, ₹97,920/yr for 35% recurring-only).',
+      'Decomposed Month-12 balance into Bank Cash, Earned Subscription Revenue, Deferred Revenue Liability (165 mo = ₹8,24,862.50), GST Collected (18% pass-through), 2.5% Refund Reserve, and Unrestricted Operating Cash.',
+      'Added interactive 1-month delay, 2-month delay, and ₹1L/mo founder-draw stress table.',
     ],
-    verificationProof: 'T-PAY-01, T-COM-07, T-PY-01..04, T-V13-01..03, T-V14-01..04 cross-checked against exact integer arithmetic.',
+    verificationProof: 'Exact integer-paise unit tests verify all 4 tracks, minimum annual prices, ₹8,24,862.50 deferred liability, and delay troughs down to the paisa.',
   },
   {
     id: 'AUD-3',
     auditor: 'Operations & GTM Strategist',
-    scoreBefore: 'V12.2: 5.0 · V12.2.1: 6.5 · V13.0: 7.9',
-    scoreAfter: 'V14.0: 10.0 / 10',
+    scoreBefore: 'V14.0 Independent Audit: 2.0 / 10 (NO-GO)',
+    scoreAfter: 'V14.1: Honest Handover (7 External Gates Pending)',
     brutalDrawbacksInImportedRepo: [
       {
-        title: 'V13.0 Ignored Banquet Manager Kickback / Collusion Risk',
-        evidence: 'Selling solely to the Banquet Manager assumes they want ghost headcount exposed — often only the Owner/CFO/Internal Auditor wants tamper-evident verification!',
+        title: 'False "10/10 UNANIMOUS GO" badges despite zero runtime evidence',
+        evidence: 'AuditView & ExecutiveView claimed 10.0/10 while zero hotels were shadowed, zero backend APIs ran, zero live PG16 migrations executed, and zero CA/VAPT sign-offs existed.',
         severity: 'FATAL',
       },
       {
-        title: 'V13.0 Had Zero Agency Adoption Incentive & Midnight Solo-Founder SLA Risk',
-        evidence: 'Asking tired agency captains to type forms at 11:30 PM fails without an incentive. Solo founder cannot run 24/7 live event support during peak wedding nights.',
-        severity: 'HIGH',
-      },
-      {
-        title: 'Competitor SWOT Still Missed 4 Major Indian Hospitality Threats',
-        evidence: 'V13.0 missed Banquet CRMs/BEO apps (VenueLook/WedMeGood/Tripleseat), Hotel AP/Procurement suites (BirchStreet/Zoho Expense/RazorpayX), QR Guard/FM apps (MyGate Enterprise/Jibble), and Direct Hotel On-Roll Payroll.',
-        severity: 'HIGH',
-      },
-      {
-        title: 'V12.2.1 Analysis Paralysis (64 chapters, 246 files, 66 drills)',
-        evidence: 'operations/gates.csv had 12/12 gates UNKNOWN, 0 hotels signed, 0 HTTP handlers.',
+        title: 'Release ZIP labeled as production bundle while omitting source code',
+        evidence: 'zipPackager.ts generated docs/schema/CSVs only inside browser JS without warning that executable app source lives in Git.',
         severity: 'HIGH',
       },
     ],
     v13ArchitecturalFixes: [
-      'CFO/OWNER-FIRST BUYING MOTION: Pitch loss-prevention & audit speed directly to Owner/CFO; give Banquet Managers a 10-second door-headcount tap that is faster than paper.',
-      '7-DAY FASTER-PAY AGENCY HOOK: Hotel PO stipulates "signed AtithiOps sheet clears in 7–15 days vs 45 days for paper" + zero-login WhatsApp magic link — turns agencies into champions.',
-      'PRINTABLE QR-HEADER PAPER BACKUP: Eliminates midnight solo-founder SLA panic — basements work 100% offline on paper, snapped next morning inside the 48h sign-off window.',
-      'Complete 12-Entry Unanimous Competitor SWOT covering every real incumbent (software, ERP, PMS, BEO CRM, AP, QR guard, gig apps, local agencies, in-house payroll, global VMS).',
+      'Removed all self-awarded 10/10 badges and GO claims across ExecutiveView, AuditView, and Handover ZIP.',
+      'Added Evidence-Gated Pre-Production Scorecard showing 7 explicit PENDING external gates.',
+      'Relabeled browser download as AtithiOps-V14.1-Handover-Documentation-Pack.zip with clear scope note, RUNBOOK.md, HANDOVER-MANIFEST.json, SQL, OpenAPI 3.1, and financial/SWOT CSVs.',
     ],
-    verificationProof: 'Hardened 5-Portal Prototype with zero-forgery correction workflow, 48h window, QR paper sync & formula-safe CSV export.',
+    verificationProof: 'All UI claims and downloadable docs now match actual verified evidence with zero fabricated sign-offs.',
   },
 ];
 
@@ -203,16 +274,16 @@ export interface Round2AuditFix {
 }
 
 export const V14_BRUTAL_AUDIT_ROUND_2: Round2AuditFix[] = [
-  { id: 'R2-01', auditor: 'AUD-1 Systems', v13Defect: 'Missing CREATE EXTENSION btree_gist + typo UUID 8333 in seed.sql crashed fresh PG16 boot.', v14Fix: 'Added extension + fixed UUID to 8111 + seeded delegations.', fileRef: 'src/data/sqlSchema.ts' },
-  { id: 'R2-02', auditor: 'AUD-1 Systems', v13Defect: '64-bit non-crypto hash unsorted lines violated PG 64-hex SHA-256 contract.', v14Fix: 'Pure synchronous FIPS 180-4 SHA-256 + sorted canonical lines + single-reversal lock.', fileRef: 'src/domain/ledger.ts' },
-  { id: 'R2-03', auditor: 'AUD-1 Systems', v13Defect: 'handleSupersedeReport forged Hotel Manager signature onto v2 edited headcount.', v14Fix: 'v2 correction ALWAYS resets to SUBMITTED requiring fresh independent manager sign-off.', fileRef: 'src/views/PrototypeView.tsx' },
-  { id: 'R2-04', auditor: 'AUD-1 Systems', v13Defect: 'CSV exports lacked formula neutralization (=, +, -, @, tab, CR) & RFC-4180 quoting.', v14Fix: 'Added safeCsvCell() neutralizing spreadsheet formulas in both Prototype & ZIP packager.', fileRef: 'PrototypeView.tsx · zipPackager.ts' },
-  { id: 'R2-05', auditor: 'AUD-1 Systems', v13Defect: 'attendance_events step-3 capped at +3h, skipped role/delegation/step-2; header-only journal entries allowed.', v14Fix: '48h next-morning wedding verify window + HOTEL_MANAGER/delegation triggers + min-2-lines deferred trigger.', fileRef: 'src/data/sqlSchema.ts' },
-  { id: 'R2-06', auditor: 'AUD-1 Systems', v13Defect: 'Fail-open missing sessionExpiresAtIso, optional site check, omitted meta reviewer & +99:99 TZ offsets.', v14Fix: 'Fail-closed session expiry, required site/reviewer args, strict -12:00..+14:00 TZ validation.', fileRef: 'rbac.ts · attendance.ts' },
-  { id: 'R2-07', auditor: 'AUD-2 Finance', v13Defect: 'Monthly billing + monsoon pause produced -₹4.59L cash trough & -₹3.13L Year-1 deficit.', v14Fix: 'Annual Prepay (₹59,990/yr + ₹9,999 setup) eliminates trough (₹0 min cash, +₹5.60L M12 cash).', fileRef: 'src/domain/v13Engine.ts' },
-  { id: 'R2-08', auditor: 'AUD-2 Finance', v13Defect: 'Omitted ₹12k/mo CA/VAPT/legal overhead, 2% bad debt & realistic ₹950/prop support cost.', v14Fix: 'Added v14HardenedSaasModel() + interactive Cash-Flow Valley chart.', fileRef: 'v13Engine.ts · CommercialView.tsx' },
-  { id: 'R2-09', auditor: 'AUD-2 Finance', v13Defect: 'Math.round() retained extra paisa in refunds; float division remained in optimizeZeroRecoveryMargin.', v14Fix: 'Customer-favoring Math.floor() refunds + exact integer/BigInt basis-point optimizer.', fileRef: 'paymentProvider.ts · commercial.ts' },
-  { id: 'R2-10', auditor: 'AUD-3 Ops/GTM', v13Defect: 'Ignored manager kickback risk, agency adoption friction, midnight SLA & 4 real hospitality competitors.', v14Fix: 'CFO-first pitch, 7-day faster-pay agency hook, QR paper backup, 12-competitor SWOT.', fileRef: 'src/data/v13AuditData.ts' },
+  { id: 'P0-01', auditor: 'AUD-1 Systems', v13Defect: 'package.json pinned esbuild ^0.25.0 conflicting with vite@8 peerOptional ^0.27 || ^0.28.', v14Fix: 'Aligned esbuild to ^0.28.0; clean npm install resolves with zero overrides.', fileRef: 'package.json' },
+  { id: 'P0-02', auditor: 'AUD-1 Systems', v13Defect: 'PG16.14 SQLSTATE 42703 in verify_entry_complete_and_balanced() CASE expression; nullable RLS; missing seat capacity trigger; weak report INSERT guard.', v14Fix: 'IF TG_TABLE_NAME branch, require_tenant_id() (42501), FOR UPDATE seat capacity trigger, strict INSERT/UPDATE/DELETE report checks.', fileRef: 'src/data/sqlSchema.ts' },
+  { id: 'P0-03', auditor: 'AUD-1 Systems', v13Defect: 'postJournalEntry() trusted caller-supplied payloadFingerprint.', v14Fix: 'Always recomputes canonical SHA-256 and returns CONFLICT_PAYLOAD_MISMATCH on tamper/malformed hex.', fileRef: 'src/domain/ledger.ts' },
+  { id: 'P0-04', auditor: 'AUD-1 Systems', v13Defect: 'MockPaymentProvider lacked clear simulation boundary and had no HMAC-SHA256 webhook verifier.', v14Fix: 'Labeled MOCK_SANDBOX as simulated only; added fail-closed constant-time verifyRazorpayWebhookSignature().', fileRef: 'src/domain/paymentProvider.ts' },
+  { id: 'P0-05', auditor: 'AUD-1 Systems', v13Defect: 'All 22 OpenAPI 3.1 operations lacked response schemas.', v14Fix: 'Added typed 200/201 + 400/401/403/404/409/422/500 responses & bearerSession/cookieSession schemes.', fileRef: 'src/data/sqlSchema.ts' },
+  { id: 'P0-06', auditor: 'AUD-1 Systems', v13Defect: 'Pending v2 report dropped v1 billable count (1→0) and caused Duplicate Active Report error on other approvals.', v14Fix: 'Pure helpers keep v1 ACCEPTED active while v2 is SUBMITTED; atomic supersede occurs only on explicit approval.', fileRef: 'v13Engine.ts · PrototypeView.tsx' },
+  { id: 'P0-07', auditor: 'AUD-3 Ops/GTM', v13Defect: 'ZIP lacked honest scope labeling and operational handover runbook.', v14Fix: 'Renamed to Handover Documentation Pack with RUNBOOK.md, manifest JSON, SQL, OpenAPI, .env.example & CSVs.', fileRef: 'src/utils/zipPackager.ts' },
+  { id: 'P0-08', auditor: 'AUD-2 Finance', v13Defect: 'Conflated ₹6,999/mo margin (30.59%) with ₹59,990/yr prepay cash (16.47% w/ setup, 12.04% recurring-only).', v14Fix: 'Exposed all 4 exact pricing tracks + minimum annual prices (₹86,070/yr @ 30%, ₹97,920/yr @ 35% recurring-only).', fileRef: 'v13Engine.ts · CommercialView.tsx' },
+  { id: 'P0-09', auditor: 'AUD-2 Finance', v13Defect: 'Treated ₹5.60L bank cash as free surplus while hiding ₹8.25L deferred revenue liability & collection delays.', v14Fix: 'Separated Bank Cash, Earned Revenue, Deferred Revenue (165 mo = ₹8,24,862.50), GST, Refund Reserve & Unrestricted Cash + delay stress.', fileRef: 'v13Engine.ts · CommercialView.tsx' },
+  { id: 'P0-10', auditor: 'AUD-3 Ops/GTM', v13Defect: 'Hardcoded 10/10 badges and GO claims despite unverified external runtime gates.', v14Fix: 'Replaced with Evidence-Gated Pre-Production Scorecard showing 7 explicit PENDING external gates.', fileRef: 'ExecutiveView.tsx · AuditView.tsx' },
 ];
 
 export interface CompetitorSwotEntry {
@@ -289,7 +360,7 @@ export const UNANIMOUS_COMPETITOR_SWOT: CompetitorSwotEntry[] = [
     weaknesses: 'Perform 3-way match against paper/PDF attachments — blind to whether 14 or 19 stewards actually worked inside the banquet hall!',
     opportunities: 'Add AI invoice OCR (reads fake headcount just as cleanly as real headcount!).',
     threats: 'Budget overlap with Finance Controller software spend.',
-    v13WinningCounterplay: 'Pitch as the missing "Door-Truth Sensor" feeding verified headcount GRNs (Goods/Service Receipt Notes) into AP & RazorpayX/Tally.',
+    v13WinningCounterplay: 'Pitch as the missing "Door-Truth Sensor" feeding verified headcount GRNs into AP & RazorpayX/Tally.',
     threatLevel: 'MEDIUM',
   },
   {
@@ -299,7 +370,7 @@ export const UNANIMOUS_COMPETITOR_SWOT: CompetitorSwotEntry[] = [
     weaknesses: 'Designed for recurring daily posts, NOT bursty 40-person peak wedding crews across 3 competing staffing agencies with spot replacements & variable overtime.',
     opportunities: 'Repurpose QR checkpoints for temporary banquet entry doors.',
     threats: 'GMs asking "why not use our guard app for waiters?"',
-    v13WinningCounterplay: 'Beat them on banquet-specific economics: offline basement QR paper sheets, linked partial-shift replacements, GST SAC 9985 export, and 7-day agency payout clearing.',
+    v13WinningCounterplay: 'Beat them on banquet-specific economics: offline basement QR paper sheets, linked partial-shift replacements, GST SAC 9985 export, and faster-pay agency clearing.',
     threatLevel: 'MEDIUM',
   },
   {
@@ -319,7 +390,7 @@ export const UNANIMOUS_COMPETITOR_SWOT: CompetitorSwotEntry[] = [
     weaknesses: 'Marketplace cold-start & supply risk, single-vendor lock-in (hotel can’t reconcile rival agencies in one place).',
     opportunities: 'Managed corporate event crews.',
     threats: 'Off-platform disintermediation after the first shift.',
-    v13WinningCounterplay: 'STAY NEUTRAL! Invite ALL gig platforms & local agencies into the hotel’s FREE Vendor Portal. Neutral multi-vendor truth is uncopyable by any single supplier.',
+    v13WinningCounterplay: 'Stay neutral — invite all gig platforms & local agencies into the hotel’s free Vendor Portal.',
     threatLevel: 'MEDIUM',
   },
   {
@@ -329,7 +400,7 @@ export const UNANIMOUS_COMPETITOR_SWOT: CompetitorSwotEntry[] = [
     weaknesses: 'Commodity margin compression; doesn’t solve multi-vendor reconciliation or overtime disputes.',
     opportunities: 'Volume play with standalone caterers.',
     threats: 'Race to bottom on % commissions.',
-    v13WinningCounterplay: 'Flat annual SaaS (₹59,990/yr prepay) — zero take-rate tax! Saves a mid-size venue ₹15k–₹40k/mo across all vendors (3×–8× ROI).',
+    v13WinningCounterplay: 'Flat annual/monthly SaaS — zero take-rate tax (validate WTP in Phase 0 shadow pilot before locking ₹59,990 vs ₹86,070+ pricing).',
     threatLevel: 'LOW',
   },
   {
@@ -339,7 +410,7 @@ export const UNANIMOUS_COMPETITOR_SWOT: CompetitorSwotEntry[] = [
     weaknesses: 'Opaque billing sheets delay payouts 30–60 days; exposed to CFO ghost-worker audits.',
     opportunities: 'Win 5-star RFPs via transparent audit-ready billing.',
     threats: 'Working-capital squeeze from delayed hotel approvals.',
-    v13WinningCounterplay: 'Turn agencies into ALLIES: faster verified sign-off cuts agency DSO from 45 days down to 7–15 days via the free zero-login portal!',
+    v13WinningCounterplay: 'Turn agencies into allies: faster verified sign-off targets reducing agency DSO from 45 days down to 7–15 days (hypothesis to test in Phase 1).',
     threatLevel: 'LOW',
   },
   {
@@ -356,40 +427,40 @@ export const UNANIMOUS_COMPETITOR_SWOT: CompetitorSwotEntry[] = [
 
 export const LEAN_GTM_PHASES = [
   {
-    phase: 'Phase 0 · CFO-First Shadow Pilot',
+    phase: 'Phase 0 · CFO-First Shadow Pilot (PENDING)',
     duration: 'Weeks 1–2',
     costBudget: '₹0–₹5,000',
-    targetMetric: '5 live banquets shadowed (sold to Owner/CFO — NOT just manager!)',
+    targetMetric: '5 live banquets shadowed (sold to Owner/CFO)',
     gateCriteria:
-      'Measure real baseline Excel/WhatsApp hours & ghost-headcount variance. Test Printable QR-Header Paper Backup in basement hall + 48h next-morning photo sign-off (zero midnight SLA stress).',
-    oldV1221Comparison: 'Replaces G01–G02 + 66 fictional drills with hard observed variance data.',
+      'Measure real baseline Excel/WhatsApp hours & ghost-headcount variance. Test Printable QR-Header Paper Backup + 48h next-morning photo sign-off.',
+    oldV1221Comparison: 'External gate — not yet executed.',
   },
   {
-    phase: 'Phase 1 · Annual-Prepay Design Partners',
+    phase: 'Phase 1 · Annual-Prepay Pricing Validation (PENDING)',
     duration: 'Weeks 3–8',
     costBudget: '₹12k infra + ₹12k compliance',
-    targetMetric: '3 paying hotels @ ₹59,990/yr prepay + ₹9,999 setup (= ₹2.10L upfront cash!)',
+    targetMetric: '3 paying hotels testing ₹59,990/yr vs ₹86,070+/yr (+ ₹9,999 setup)',
     gateCriteria:
-      'Real NEFT/UPI annual prepay collected Day 1 (ZERO cash-flow valley!). Hotel PO adds "7–15 day faster-pay clause" for agencies submitting via free WhatsApp magic link. PG16 backup restore verified once.',
-    oldV1221Comparison: 'Eliminates V13.0’s -₹4.59L monthly cash valley & monsoon cancellation risk!',
+      'Validate real WTP against the ₹86,070/yr recurring-only 30% margin floor. Track collected cash separately from deferred subscription revenue liability.',
+    oldV1221Comparison: 'Note: ₹59,990/yr hits only 12.04% recurring-only @ 35 hotels — test higher price!',
   },
   {
-    phase: 'Phase 2 · Single-Metro Density',
+    phase: 'Phase 2 · Live Backend & Single-Metro Density (PENDING)',
     duration: 'Months 3–6',
     costBudget: '₹84k/mo loaded (₹60k draw + ₹12k infra + ₹12k CA/VAPT)',
-    targetMetric: '16 → 35 annual-contract properties (₹6,999/mo eff. + ₹9,999 setup)',
+    targetMetric: 'Live PG16.14 + auth + VAPT + 24–35 hotels (track-dependent)',
     gateCriteria:
-      '16 hotels = TRUE cash break-even (all CA, VAPT, legal, bad-debt & ₹60k salary covered). 35 hotels = 30.59% post-tax (+₹80,890/mo). 43 hotels = 35%+. Complete DPDP notice & external VAPT before Month 6.',
-    oldV1221Comparison: 'Replaces optimistic V13.0 (omitted ₹12k CA/VAPT & bad debt) with reality-hardened math.',
+      'Monthly ₹6,999+setup breaks even at 16 (30% @ 35); Annual ₹59,990+setup breaks even at 24 (30% @ 61); Recurring-only breaks even at 27 (30% @ 70). Complete CA/legal & external VAPT before scaling.',
+    oldV1221Comparison: 'Replaces conflated V14.0 claims with separated pricing tracks.',
   },
   {
-    phase: 'Phase 3 · Multi-Property & ERP Sync',
+    phase: 'Phase 3 · Multi-Property & ERP Sync (FUTURE)',
     duration: 'Months 7–12',
-    costBudget: 'Self-funded from +₹5.60L Year-1 cash surplus',
-    targetMetric: '40–60+ properties (Chain CFO MIS @ ₹9,999/mo)',
+    costBudget: 'Reinvest earned cash only (NOT unearned deferred liability)',
+    targetMetric: '40–70+ properties (Chain CFO MIS @ ₹9,999/mo)',
     gateCriteria:
-      'Automated Tally Prime XML / Zoho Books API sync, RazorpayX GRN export, optional Razorpay Route ONLY after strictly >₹40L GSTR-3B turnover + written legal/provider sign-off.',
-    oldV1221Comparison: 'Self-funded growth — zero VC dilution or unauthorized fund custody.',
+      'Automated Tally Prime XML / Zoho Books API sync, optional Razorpay Route ONLY after strictly >₹40L GSTR-3B turnover + written legal/provider sign-off.',
+    oldV1221Comparison: 'Do not spend unearned deferred subscription revenue!',
   },
 ];
 
@@ -397,7 +468,7 @@ export const REPO_INTEGRITY_FINDINGS = [
   {
     path: 'Staffing-V12.2.1-Final/check.py',
     issue: 'Crashes on line 7: AssertionError: actions.csv',
-    detail: '41 files fail SHA-256 verification (UTF-8 BOM / line-ending diffs on CSVs like actions.csv, allocations.csv, assignments.csv, events.csv, gates.csv).',
+    detail: '41 files fail SHA-256 verification (UTF-8 BOM / line-ending diffs on CSVs). Archive preserved untouched for traceability.',
   },
   {
     path: 'Staffing-V12.2.1-Final/reference/v122/14-PRODUCTION-SOURCE/.env.example',
@@ -405,53 +476,48 @@ export const REPO_INTEGRITY_FINDINGS = [
     detail: 'Moved to repo root during GitHub import; breaks clean-clone verification script.',
   },
   {
-    path: 'Root workspace (before migration)',
-    issue: 'No package.json or index.html at root',
-    detail: 'App was nested 4 folders deep inside reference/v122/14-PRODUCTION-SOURCE/, preventing Vite from booting.',
+    path: 'V14.0 Independent Audit (commit 7a52bf7)',
+    issue: 'FAILED 2.67 / 10 NO-GO (Systems 3, CFO 3, Ops 2)',
+    detail: 'Identified real defects: npm ERESOLVE conflict, PG16.14 SQLSTATE 42703, caller-supplied fingerprint override, missing OpenAPI responses, pending v2 dropped v1 billable count, monthly-vs-annual pricing mismatch, hidden ₹8.25L deferred revenue, and false 10/10 badges.',
   },
   {
-    path: 'V13.0 First Audit Pass (Self-Caught in Round 2!)',
-    issue: '10 real hidden bugs caught across SQL, SHA-256, CSV, Cash Flow & SWOT',
-    detail: 'Missing btree_gist, seed.sql UUID typo, non-crypto hash, forged v2 supersede, CSV formula risk, fail-open RBAC/attendance, -₹4.59L monthly cash valley, ₹12k compliance omission, kickback risk & 4 missed competitors — ALL fixed in V14.0.',
-  },
-  {
-    path: 'Staffing-V12.2.1-Final/overhead.csv & operations/gates.csv',
-    issue: '15/15 overhead UNKNOWN · 12/12 release gates UNKNOWN',
-    detail: 'Founder/eng time, CA/VAPT/legal, sales CAC, bad debt, and witnessed hotel purchases were completely unpriced.',
+    path: 'V14.1 Remediation Status',
+    issue: 'All 10 code/schema/math/copy items addressed — NOT self-scored',
+    detail: '7 external runtime/business gates remain PENDING (live PG16.14, auth/session runtime, live Razorpay webhook, backup/restore drill, Phase 0 shadow pilot, CA/legal sign-off, external VAPT).',
   },
 ];
 
 export const V13_COST_PLAN = [
   {
-    model: 'V14.0 Annual Prepay (RECOMMENDED)',
-    duration: '6–8 wks to 3 paying hotels',
+    model: 'Track 1: Monthly ₹6,999 + ₹9,999 setup',
+    duration: 'Subject to monsoon pause risk',
     monthlyInfra: '₹12k infra + ₹12k CA/VAPT + ₹60k draw',
-    cacAssumption: '₹10,000 / hotel (funded Day-1 by setup!)',
-    bepProps: '5 lean · 16 loaded · ₹0 cash trough',
-    year1Estimate: '+₹5.60L CASH SURPLUS (30 hotels)',
-  },
-  {
-    model: 'V14.0 Market-Loaded Draw (₹1L/mo)',
-    duration: 'Months 3–9 to 50 hotels',
-    monthlyInfra: '₹12k infra + ₹12k CA/VAPT + ₹1L draw',
     cacAssumption: '₹10,000 / hotel (18-mo amort.)',
-    bepProps: '23 loaded · 30% @ 51 hotels',
-    year1Estimate: '₹16.5L – ₹19.5L loaded cost',
+    bepProps: 'BEP 16 · 30% @ 35 · 35% @ 43',
+    year1Estimate: '₹80,889.87/mo @ 35 (30.59%)',
   },
   {
-    model: 'V13.0 Monthly Billing (SUPERSEDED)',
-    duration: 'Exposes monsoon churn Jul–Sep',
-    monthlyInfra: '₹12k infra + ₹60k draw (omitted CA/VAPT)',
-    cacAssumption: '₹10,000 / hotel (unfunded Day-1!)',
-    bepProps: '−₹4.59L cash valley!',
-    year1Estimate: '−₹3.13L Year-1 cash deficit',
+    model: 'Track 2: Annual ₹59,990/yr + ₹9,999 setup',
+    duration: 'Bank cash +₹5.60L (₹8.25L deferred!)',
+    monthlyInfra: '₹12k infra + ₹12k CA/VAPT + ₹60k draw',
+    cacAssumption: '₹10,000 / hotel (18-mo amort.)',
+    bepProps: 'BEP 24 · 30% @ 61 · 35% @ 82',
+    year1Estimate: '₹32,022.46/mo @ 35 (16.47%)',
   },
   {
-    model: 'V12.2.1 Old Agency Estimate (REJECTED)',
-    duration: '12–20 wks + 66 drills',
-    monthlyInfra: '₹11.5k base + ₹240 CAC illusion',
-    cacAssumption: '₹240 / team (40× underestimated)',
-    bepProps: 'Insolvent w/ real salary',
-    year1Estimate: '₹24.5L – ₹43.8L (high burn)',
+    model: 'Track 3: Annual ₹59,990/yr (recurring only)',
+    duration: 'No setup fee, no bad debt',
+    monthlyInfra: '₹12k infra + ₹12k CA/VAPT + ₹60k draw',
+    cacAssumption: '₹10,000 / hotel (18-mo amort.)',
+    bepProps: 'BEP 27 · 30% @ 70 · 35% @ 97',
+    year1Estimate: '₹21,067.03/mo @ 35 (12.04%)',
+  },
+  {
+    model: 'Track 4: Min Annual Price Floor @ 35 hotels',
+    duration: 'Target margin floor (recurring only)',
+    monthlyInfra: '₹12k infra + ₹12k CA/VAPT + ₹60k draw',
+    cacAssumption: '₹10,000 / hotel (18-mo amort.)',
+    bepProps: '30% = ₹86,070/yr · 35% = ₹97,920/yr',
+    year1Estimate: 'With setup: ₹82,640 / ₹95,470',
   },
 ];

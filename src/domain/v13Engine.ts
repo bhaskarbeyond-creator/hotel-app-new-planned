@@ -302,22 +302,41 @@ export function v13WorkerMinimumPaise(
   return Math.max(agreedPaise, alternativePaise + 1400, floorScaled);
 }
 
-/** Exact V12.2.1/V13.0 billable report counter — NEVER `14 + verifiedShifts.length` */
+/** Exact V14.1 billable report counter — NEVER `14 + verifiedShifts.length` */
+export type ReportLifecycleStatus = 'DRAFT' | 'SUBMITTED' | 'ACCEPTED' | 'REJECTED' | 'SUPERSEDED';
+
 export interface BillableReportEntry {
+  id?: string;
   bookingId: string;
   cancelled: boolean;
   hotelSigned: boolean;
   softwareQualified: boolean;
   version: number;
+  status?: ReportLifecycleStatus;
   supersededById?: string;
 }
 
+/**
+ * Counts distinct billable accepted reports (at most 1 active ACCEPTED per booking).
+ * V14.1 P0 FIX: Pending v(n+1) corrections in DRAFT/SUBMITTED state do NOT invalidate
+ * or collide with the still-valid ACCEPTED v(n) report until the correction is explicitly
+ * signed and atomically supersedes the predecessor.
+ */
 export function v13CountBillableReports(reports: BillableReportEntry[], maxCap?: number): number {
-  const seenBookings = new Set<string>();
+  const seenAcceptedBookings = new Set<string>();
+  const seenAllBookings = new Set<string>();
   let billable = 0;
+
   for (const r of reports) {
-    if (r.supersededById) continue; // Only current active version per booking counts
-    if (seenBookings.has(r.bookingId)) {
+    if (r.supersededById || r.status === 'SUPERSEDED' || r.status === 'REJECTED') continue;
+    // Pending draft/submitted correction does not drop or collide with active ACCEPTED predecessor
+    if (r.status === 'DRAFT' || r.status === 'SUBMITTED') {
+      if (r.softwareQualified) {
+        throw new Error(`Pending report ${r.bookingId} v${r.version} cannot be marked billable before approval.`);
+      }
+      continue;
+    }
+    if (seenAcceptedBookings.has(r.bookingId)) {
       throw new Error(`Duplicate active report for booking ${r.bookingId} blocked.`);
     }
     if (r.cancelled && r.hotelSigned) {
@@ -326,13 +345,91 @@ export function v13CountBillableReports(reports: BillableReportEntry[], maxCap?:
     if (r.softwareQualified && !r.hotelSigned) {
       throw new Error(`Unverified report ${r.bookingId} cannot be billed without independent hotel signature.`);
     }
-    seenBookings.add(r.bookingId);
+    seenAcceptedBookings.add(r.bookingId);
+    seenAllBookings.add(r.bookingId);
     if (r.softwareQualified) billable += 1;
   }
-  if (maxCap !== undefined && seenBookings.size > maxCap) {
+
+  if (maxCap !== undefined && seenAllBookings.size > maxCap) {
     throw new Error(`Booking capacity cap (${maxCap}) exceeded.`);
   }
   return billable;
+}
+
+export interface StatefulReportRecord extends BillableReportEntry {
+  id: string;
+  status: ReportLifecycleStatus;
+  submittedBy: string;
+  reviewedBy?: string;
+}
+
+/** Pure transition helper: draft v(n+1) in SUBMITTED while preserving v(n) ACCEPTED active. */
+export function issueReportCorrection<T extends StatefulReportRecord>(
+  reports: T[],
+  reportId: string,
+  buildReplacement: (orig: T, nextVersion: number, nextId: string) => T
+): { ok: true; nextReports: T[]; replacement: T } | { ok: false; error: string } {
+  const orig = reports.find((r) => r.id === reportId);
+  if (!orig) return { ok: false, error: `Report ${reportId} not found.` };
+  if (orig.status !== 'ACCEPTED') {
+    return { ok: false, error: `Only ACCEPTED reports can have a correction drafted (current: ${orig.status}).` };
+  }
+  const alreadyPending = reports.find(
+    (r) => r.bookingId === orig.bookingId && (r.status === 'SUBMITTED' || r.status === 'DRAFT') && r.version > orig.version
+  );
+  if (alreadyPending) {
+    return { ok: false, error: `Pending correction ${alreadyPending.id} already awaits Hotel Manager sign-off.` };
+  }
+  const maxVer = Math.max(...reports.filter((r) => r.bookingId === orig.bookingId).map((r) => r.version));
+  const nextVer = maxVer + 1;
+  const nextId = `${orig.bookingId}-V${nextVer}`;
+  const replacement = buildReplacement(orig, nextVer, nextId);
+  return {
+    ok: true,
+    nextReports: [...reports, replacement],
+    replacement,
+  };
+}
+
+/** Pure transition helper: approve SUBMITTED report and atomically supersede prior ACCEPTED version. */
+export function approveBanquetReport<T extends StatefulReportRecord>(
+  reports: T[],
+  reportId: string,
+  actorId: string
+): { ok: true; nextReports: T[]; supersededId?: string; billableCount: number } | { ok: false; error: string } {
+  const target = reports.find((r) => r.id === reportId);
+  if (!target) return { ok: false, error: `Report ${reportId} not found.` };
+  if (target.status !== 'SUBMITTED') {
+    return { ok: false, error: `BLOCKED: Only SUBMITTED reports can be signed (current: ${target.status}).` };
+  }
+  if (target.cancelled) {
+    return { ok: false, error: `BLOCKED: Cannot accept report ${reportId} on a cancelled booking.` };
+  }
+  if (!actorId.trim() || actorId === target.submittedBy) {
+    return {
+      ok: false,
+      error: `BLOCKED (Separation of Duties): '${actorId}' submitted ${reportId} and cannot self-approve it.`,
+    };
+  }
+  const supersededOrig = reports.find(
+    (r) => r.bookingId === target.bookingId && r.status === 'ACCEPTED' && r.id !== target.id
+  );
+  const nextReports = reports.map((r) => {
+    if (r.id === reportId) {
+      return { ...r, status: 'ACCEPTED' as const, hotelSigned: true, softwareQualified: true, reviewedBy: actorId };
+    }
+    if (supersededOrig && r.id === supersededOrig.id) {
+      return { ...r, status: 'SUPERSEDED' as const, supersededById: reportId };
+    }
+    return r;
+  });
+  const billableCount = v13CountBillableReports(nextReports);
+  return {
+    ok: true,
+    nextReports,
+    supersededId: supersededOrig?.id,
+    billableCount,
+  };
 }
 
 // ============================================================================
@@ -552,18 +649,250 @@ export function v14FindHardenedMilestones(baseParams: Omit<V14HardenedSaasParams
   return { breakEvenProps, target30Props, target35Props };
 }
 
+// ============================================================================
+// V14.1 EXACT 4-TRACK ANNUAL VS MONTHLY PRICING & DEFERRED REVENUE ENGINE
+// Reconciles the V14.0 mismatch where ₹6,999/mo margins were cited alongside
+// ₹59,990/yr (₹4,999.17/mo) cash collection, and separates bank cash from
+// undelivered deferred subscription revenue liability!
+// ============================================================================
+
+export interface V14AnnualContractParams {
+  properties: number;
+  annualPricePaise?: Paise; // Default ₹59,990/yr (5999000 paise)
+  setupFeePaise?: Paise; // Default ₹9,999 one-time (0 for recurring-only track)
+  fixedInfraPaise?: Paise;
+  complianceOverheadPaise?: Paise;
+  founderEngPaise?: Paise;
+  varPerPropPaise?: Paise;
+  cacPerPropRupees?: number;
+  retentionMonths?: number;
+  dragBps?: number;
+  refundBps?: number;
+  badDebtBps?: number;
+  taxBps?: number;
+}
+
+/** Exact integer monthly-equivalent model from an ANNUAL contract price (no ₹4,999 vs ₹4,999.17 drift). */
+export function v14AnnualContractModel(params: V14AnnualContractParams): V14EconomicsResult {
+  const {
+    properties,
+    annualPricePaise = 5999000,
+    setupFeePaise = 999900,
+    fixedInfraPaise = 1200000,
+    complianceOverheadPaise = 1200000,
+    founderEngPaise = 6000000,
+    varPerPropPaise = 95000,
+    cacPerPropRupees = 10000,
+    retentionMonths = 18,
+    dragBps = 220,
+    refundBps = 250,
+    badDebtBps = 200,
+    taxBps = 2517,
+  } = params;
+
+  assertNonNegInt(
+    properties,
+    annualPricePaise,
+    setupFeePaise,
+    fixedInfraPaise,
+    complianceOverheadPaise,
+    founderEngPaise,
+    varPerPropPaise,
+    cacPerPropRupees,
+    retentionMonths,
+    dragBps,
+    refundBps,
+    badDebtBps,
+    taxBps
+  );
+
+  const subRev = Math.floor((properties * annualPricePaise) / 12);
+  const amortizedSetupRevPaise =
+    properties > 0 ? Math.floor((properties * setupFeePaise) / retentionMonths) : 0;
+  const grossRev = subRev + amortizedSetupRevPaise;
+
+  const monthlyCac =
+    properties > 0 ? exactMonthlyAmortizationPaise(properties * cacPerPropRupees, retentionMonths) : 0;
+  const refundProv = ceilDiv(grossRev * refundBps, 10000);
+  const badDebtProv = ceilDiv(grossRev * badDebtBps, 10000);
+  const badDebtAndRefundPaise = refundProv + badDebtProv;
+
+  const spend =
+    fixedInfraPaise +
+    complianceOverheadPaise +
+    founderEngPaise +
+    properties * varPerPropPaise +
+    monthlyCac +
+    badDebtAndRefundPaise;
+
+  const preTax = Math.floor((grossRev * (10000 - dragBps)) / 10000) - spend;
+  const tax = ceilDiv(Math.max(0, preTax) * taxBps, 10000);
+  const afterTax = preTax - tax;
+
+  return {
+    grossRevenuePaise: grossRev,
+    costBeforeDragPaise: spend,
+    monthlyCacPaise: monthlyCac,
+    preTaxProfitPaise: preTax,
+    taxPaise: tax,
+    afterTaxProfitPaise: afterTax,
+    marginPct: grossRev > 0 ? (afterTax / grossRev) * 100 : null,
+    effectiveMonthlyArpuPaise: Math.floor(annualPricePaise / 12),
+    amortizedSetupRevPaise,
+    badDebtAndRefundPaise,
+    complianceOverheadPaise,
+    day1CashDeltaPerHotelPaise: annualPricePaise + setupFeePaise - cacPerPropRupees * 100,
+  };
+}
+
+export function v14FindAnnualMilestones(baseParams: Omit<V14AnnualContractParams, 'properties'>) {
+  let breakEvenProps: number | null = null;
+  let target30Props: number | null = null;
+  let target35Props: number | null = null;
+  for (let p = 1; p <= 250; p++) {
+    const r = v14AnnualContractModel({ ...baseParams, properties: p });
+    if (breakEvenProps === null && r.afterTaxProfitPaise > 0) breakEvenProps = p;
+    if (target30Props === null && r.marginPct !== null && r.marginPct >= 30) target30Props = p;
+    if (target35Props === null && r.marginPct !== null && r.marginPct >= 35) target35Props = p;
+    if (breakEvenProps !== null && target30Props !== null && target35Props !== null) break;
+  }
+  return { breakEvenProps, target30Props, target35Props };
+}
+
+export function v14FindMinimumAnnualPriceRupees(
+  properties: number,
+  targetPct: number,
+  opts: { includeSetupAndBadDebt: boolean; founderEngPaise?: Paise }
+): number | null {
+  const setupFeePaise = opts.includeSetupAndBadDebt ? 999900 : 0;
+  const badDebtBps = opts.includeSetupAndBadDebt ? 200 : 0;
+  const founderEngPaise = opts.founderEngPaise ?? 6000000;
+  for (let yr = 40000; yr <= 200000; yr += 10) {
+    const r = v14AnnualContractModel({
+      properties,
+      annualPricePaise: yr * 100,
+      setupFeePaise,
+      badDebtBps,
+      founderEngPaise,
+    });
+    if (r.marginPct !== null && r.marginPct >= targetPct) return yr;
+  }
+  return null;
+}
+
+export interface PricingTrackSummary {
+  id: string;
+  label: string;
+  billingBasis: string;
+  breakEvenProps: number | null;
+  target30Props: number | null;
+  target35Props: number | null;
+  at35ProfitPaise: Paise;
+  at35MarginPct: number;
+  note: string;
+}
+
+export function v14FourPricingTracks(founderEngPaise: Paise = 6000000): {
+  tracks: PricingTrackSummary[];
+  minAnnual30RecurringOnlyRupees: number | null;
+  minAnnual35RecurringOnlyRupees: number | null;
+  minAnnual30WithSetupRupees: number | null;
+  minAnnual35WithSetupRupees: number | null;
+} {
+  const t1Ms = v14FindHardenedMilestones({ arpuPaise: 699900, setupFeePaise: 999900, founderEngPaise, cacPerPropRupees: 10000 });
+  const t1At35 = v14HardenedSaasModel({ properties: 35, arpuPaise: 699900, setupFeePaise: 999900, founderEngPaise, cacPerPropRupees: 10000 });
+
+  const t2Ms = v14FindAnnualMilestones({ annualPricePaise: 5999000, setupFeePaise: 999900, badDebtBps: 200, founderEngPaise });
+  const t2At35 = v14AnnualContractModel({ properties: 35, annualPricePaise: 5999000, setupFeePaise: 999900, badDebtBps: 200, founderEngPaise });
+
+  const t3Ms = v14FindAnnualMilestones({ annualPricePaise: 5999000, setupFeePaise: 0, badDebtBps: 0, founderEngPaise });
+  const t3At35 = v14AnnualContractModel({ properties: 35, annualPricePaise: 5999000, setupFeePaise: 0, badDebtBps: 0, founderEngPaise });
+
+  const min30Rec = v14FindMinimumAnnualPriceRupees(35, 30, { includeSetupAndBadDebt: false, founderEngPaise });
+  const min35Rec = v14FindMinimumAnnualPriceRupees(35, 35, { includeSetupAndBadDebt: false, founderEngPaise });
+  const min30Setup = v14FindMinimumAnnualPriceRupees(35, 30, { includeSetupAndBadDebt: true, founderEngPaise });
+  const min35Setup = v14FindMinimumAnnualPriceRupees(35, 35, { includeSetupAndBadDebt: true, founderEngPaise });
+
+  const t4At35 = v14AnnualContractModel({
+    properties: 35,
+    annualPricePaise: (min30Rec ?? 86070) * 100,
+    setupFeePaise: 0,
+    badDebtBps: 0,
+    founderEngPaise,
+  });
+
+  return {
+    tracks: [
+      {
+        id: 'monthly-plus-setup',
+        label: 'Track 1: Monthly ₹6,999 + ₹9,999 setup',
+        billingBasis: '₹6,999/mo · ₹9,999 setup (18-mo) · 2% bad debt',
+        breakEvenProps: t1Ms.breakEvenProps,
+        target30Props: t1Ms.target30Props,
+        target35Props: t1Ms.target35Props,
+        at35ProfitPaise: t1At35.afterTaxProfitPaise,
+        at35MarginPct: t1At35.marginPct ?? 0,
+        note: 'This is the track V14.0 wrongly cited alongside annual prepay cash!',
+      },
+      {
+        id: 'annual-plus-setup',
+        label: 'Track 2: Annual ₹59,990/yr + ₹9,999 setup',
+        billingBasis: '₹4,999.17/mo eff. · ₹9,999 setup · 2% bad debt',
+        breakEvenProps: t2Ms.breakEvenProps,
+        target30Props: t2Ms.target30Props,
+        target35Props: t2Ms.target35Props,
+        at35ProfitPaise: t2At35.afterTaxProfitPaise,
+        at35MarginPct: t2At35.marginPct ?? 0,
+        note: 'True P&L of the advertised ₹59,990/yr prepay offer (includes setup amortization).',
+      },
+      {
+        id: 'annual-recurring-only',
+        label: 'Track 3: Annual ₹59,990/yr (recurring only)',
+        billingBasis: '₹4,999.17/mo eff. · ₹0 setup · 0% bad debt',
+        breakEvenProps: t3Ms.breakEvenProps,
+        target30Props: t3Ms.target30Props,
+        target35Props: t3Ms.target35Props,
+        at35ProfitPaise: t3At35.afterTaxProfitPaise,
+        at35MarginPct: t3At35.marginPct ?? 0,
+        note: 'Steady-state recurring profitability once one-time setup fees do not recur.',
+      },
+      {
+        id: 'annual-min-price-30',
+        label: `Track 4: Min Annual Price @ 35 Hotels (${min30Rec ? `₹${min30Rec.toLocaleString('en-IN')}/yr` : '—'})`,
+        billingBasis: `30% recurring-only floor · 35% needs ₹${(min35Rec ?? 0).toLocaleString('en-IN')}/yr`,
+        breakEvenProps: v14FindAnnualMilestones({ annualPricePaise: (min30Rec ?? 86070) * 100, setupFeePaise: 0, badDebtBps: 0, founderEngPaise }).breakEvenProps,
+        target30Props: 35,
+        target35Props: v14FindAnnualMilestones({ annualPricePaise: (min30Rec ?? 86070) * 100, setupFeePaise: 0, badDebtBps: 0, founderEngPaise }).target35Props,
+        at35ProfitPaise: t4At35.afterTaxProfitPaise,
+        at35MarginPct: t4At35.marginPct ?? 0,
+        note: `With setup + bad debt: 30% @ ₹${(min30Setup ?? 0).toLocaleString('en-IN')}/yr, 35% @ ₹${(min35Setup ?? 0).toLocaleString('en-IN')}/yr.`,
+      },
+    ],
+    minAnnual30RecurringOnlyRupees: min30Rec,
+    minAnnual35RecurringOnlyRupees: min35Rec,
+    minAnnual30WithSetupRupees: min30Setup,
+    minAnnual35WithSetupRupees: min35Setup,
+  };
+}
+
 export interface CashFlowMonthRow {
   month: number;
   activeHotels: number;
   newHotels: number;
   monthlyBillingCumCashPaise: Paise;
   annualPrepayCumCashPaise: Paise;
+  earnedSubRevenuePaise: Paise;
+  remainingServiceMonths: number;
+  deferredRevenueLiabilityPaise: Paise;
+  gstCollectedLiabilityPaise: Paise;
+  refundReservePaise: Paise;
+  unrestrictedOperatingCashPaise: Paise;
 }
 
 /**
- * 12-Month Working-Capital & Cash-Flow Valley Simulator:
- * Compares Monthly Billing (₹0 setup, ₹6,999/mo, 9/12 monsoon drag) vs
- * V14.0 Annual Prepay (₹59,990/yr upfront + ₹9,999 setup, 100% Day-1 CAC funded).
+ * 12-Month Working-Capital, Deferred Revenue & Delay Simulator.
+ * Separates Bank Cash, Earned Revenue, Deferred Revenue Liability (undelivered service months),
+ * GST Payable (18% pass-through), Refund Reserve (2.5%), and Unrestricted Operating Cash.
  */
 export function v14CashFlowValley(params?: {
   newHotelsPerMonth?: number[];
@@ -573,12 +902,19 @@ export function v14CashFlowValley(params?: {
   annualPrepayPaise?: number;
   setupFeePaise?: number;
   monthlyArpuPaise?: number;
+  collectionDelayMonths?: number;
 }): {
   rows: CashFlowMonthRow[];
   monthlyMinCashPaise: Paise;
   annualMinCashPaise: Paise;
   month12MonthlyCashPaise: Paise;
   month12AnnualCashPaise: Paise;
+  closingRemainingServiceMonths: number;
+  closingEarnedSubRevenuePaise: Paise;
+  closingDeferredRevenuePaise: Paise;
+  closingGstCollectedPaise: Paise;
+  closingRefundReservePaise: Paise;
+  closingUnrestrictedOperatingCashPaise: Paise;
 } {
   const newHotelsPerMonth = params?.newHotelsPerMonth ?? [2, 2, 3, 3, 3, 3, 2, 2, 2, 3, 3, 2]; // 30 hotels in Year 1
   const cacPaise = (params?.cacPerPropRupees ?? 10000) * 100;
@@ -587,30 +923,63 @@ export function v14CashFlowValley(params?: {
   const annualPrepayPaise = params?.annualPrepayPaise ?? 5999000; // ₹59,990/yr upfront
   const setupFeePaise = params?.setupFeePaise ?? 999900; // ₹9,999 one-time
   const monthlyArpuPaise = params?.monthlyArpuPaise ?? 699900;
+  const delay = Math.max(0, Math.floor(params?.collectionDelayMonths ?? 0));
 
   let active = 0;
   let mCum = 0;
   let aCum = 0;
   let monthlyMin = 0;
   let annualMin = 0;
+  let cumPrepayCollectedGross = 0;
+  let cumRefundReserve = 0;
+  let cumGstCollected = 0;
+  const delayedAnnualReceipts = new Array(newHotelsPerMonth.length + delay + 1).fill(0);
   const rows: CashFlowMonthRow[] = [];
 
   for (let i = 0; i < newHotelsPerMonth.length; i++) {
     const added = newHotelsPerMonth[i];
     const month = i + 1;
     active += added;
-    // Monsoon dip months 7–9 (Jul–Sep): 30% of monthly-billed hotels pause!
+
     const isMonsoon = month >= 7 && month <= 9;
     const billedMonthly = isMonsoon ? Math.floor((active * 70) / 100) : active;
 
+    // Schedule annual prepay cash receipt (delayed by collectionDelayMonths when stressed)
+    const grossInvoiceExGst = added * (annualPrepayPaise + setupFeePaise);
+    const netAfterDrag = Math.floor((grossInvoiceExGst * 9780) / 10000);
+    delayedAnnualReceipts[i + delay] += netAfterDrag;
+
+    // GST (18%) collected separately as statutory liability (NOT operating cash!)
+    const gstForMonth = Math.round((grossInvoiceExGst * 18) / 100);
+    cumGstCollected += gstForMonth;
+
+    // 2.5% cash refund reserve set aside on collected prepayments
+    const refundResThisMonth = ceilDiv(added * annualPrepayPaise * 250, 10000);
+    cumRefundReserve += refundResThisMonth;
+    cumPrepayCollectedGross += added * annualPrepayPaise;
+
+    // Compute delivered vs remaining undelivered service months across all signed cohorts through month i
+    let deliveredServiceMonths = 0;
+    let remainingServiceMonths = 0;
+    for (let j = 0; j <= i; j++) {
+      const monthsElapsedForCohort = Math.min(12, i - j + 1);
+      deliveredServiceMonths += newHotelsPerMonth[j] * monthsElapsedForCohort;
+      remainingServiceMonths += newHotelsPerMonth[j] * (12 - monthsElapsedForCohort);
+    }
+
+    const earnedSubRevenuePaise = Math.round((deliveredServiceMonths * annualPrepayPaise) / 12);
+    const deferredRevenueLiabilityPaise = Math.round((remainingServiceMonths * annualPrepayPaise) / 12);
+
     const outCash = fixedPaise + active * varPaise + added * cacPaise;
-    const inMonthly = Math.floor((billedMonthly * monthlyArpuPaise * 9580) / 10000); // less 2.2% drag + 2% bad debt
-    const inAnnual = Math.floor((added * (annualPrepayPaise + setupFeePaise) * 9780) / 10000); // less 2.2% drag
+    const inMonthly = Math.floor((billedMonthly * monthlyArpuPaise * 9580) / 10000);
+    const inAnnual = delayedAnnualReceipts[i];
 
     mCum += inMonthly - outCash;
     aCum += inAnnual - outCash;
     if (mCum < monthlyMin) monthlyMin = mCum;
     if (aCum < annualMin) annualMin = aCum;
+
+    const unrestrictedOperatingCashPaise = aCum - deferredRevenueLiabilityPaise - cumRefundReserve;
 
     rows.push({
       month,
@@ -618,15 +987,67 @@ export function v14CashFlowValley(params?: {
       newHotels: added,
       monthlyBillingCumCashPaise: mCum,
       annualPrepayCumCashPaise: aCum,
+      earnedSubRevenuePaise,
+      remainingServiceMonths,
+      deferredRevenueLiabilityPaise,
+      gstCollectedLiabilityPaise: cumGstCollected,
+      refundReservePaise: cumRefundReserve,
+      unrestrictedOperatingCashPaise,
     });
   }
 
+  const last = rows[rows.length - 1];
+  void cumPrepayCollectedGross;
   return {
     rows,
     monthlyMinCashPaise: monthlyMin,
     annualMinCashPaise: annualMin,
     month12MonthlyCashPaise: mCum,
     month12AnnualCashPaise: aCum,
+    closingRemainingServiceMonths: last?.remainingServiceMonths ?? 0,
+    closingEarnedSubRevenuePaise: last?.earnedSubRevenuePaise ?? 0,
+    closingDeferredRevenuePaise: last?.deferredRevenueLiabilityPaise ?? 0,
+    closingGstCollectedPaise: last?.gstCollectedLiabilityPaise ?? 0,
+    closingRefundReservePaise: last?.refundReservePaise ?? 0,
+    closingUnrestrictedOperatingCashPaise: last?.unrestrictedOperatingCashPaise ?? 0,
   };
 }
+
+export function v14CashFlowStressScenarios() {
+  const base = v14CashFlowValley({ collectionDelayMonths: 0 });
+  const delay1 = v14CashFlowValley({ collectionDelayMonths: 1 });
+  const delay2 = v14CashFlowValley({ collectionDelayMonths: 2 });
+  const draw1L = v14CashFlowValley({ collectionDelayMonths: 0, monthlyFixedCashPaise: 12400000 });
+  return [
+    {
+      scenario: 'Annual Prepay — 0-mo delay (₹60k draw)',
+      troughPaise: base.annualMinCashPaise,
+      month12BankCashPaise: base.month12AnnualCashPaise,
+      deferredRevPaise: base.closingDeferredRevenuePaise,
+      unrestrictedCashPaise: base.closingUnrestrictedOperatingCashPaise,
+    },
+    {
+      scenario: 'Annual Prepay — 1-mo collection delay',
+      troughPaise: delay1.annualMinCashPaise,
+      month12BankCashPaise: delay1.month12AnnualCashPaise,
+      deferredRevPaise: delay1.closingDeferredRevenuePaise,
+      unrestrictedCashPaise: delay1.closingUnrestrictedOperatingCashPaise,
+    },
+    {
+      scenario: 'Annual Prepay — 2-mo collection delay',
+      troughPaise: delay2.annualMinCashPaise,
+      month12BankCashPaise: delay2.month12AnnualCashPaise,
+      deferredRevPaise: delay2.closingDeferredRevenuePaise,
+      unrestrictedCashPaise: delay2.closingUnrestrictedOperatingCashPaise,
+    },
+    {
+      scenario: 'Annual Prepay — ₹1L/mo founder draw (0-mo delay)',
+      troughPaise: draw1L.annualMinCashPaise,
+      month12BankCashPaise: draw1L.month12AnnualCashPaise,
+      deferredRevPaise: draw1L.closingDeferredRevenuePaise,
+      unrestrictedCashPaise: draw1L.closingUnrestrictedOperatingCashPaise,
+    },
+  ];
+}
+
 

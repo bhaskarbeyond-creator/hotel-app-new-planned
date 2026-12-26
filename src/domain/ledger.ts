@@ -292,16 +292,35 @@ export function postJournalEntry(
   ledger: JournalEntry[],
   candidate: Omit<JournalEntry, 'id' | 'payloadFingerprint'> & { payloadFingerprint?: string }
 ): PostResult {
-  const fingerprint =
-    candidate.payloadFingerprint ??
-    computePayloadFingerprint({
-      eventType: candidate.eventType,
-      referenceId: candidate.referenceId,
-      reversalOfEntryId: candidate.reversalOfEntryId,
-      lines: candidate.lines,
-    });
+  // V14.1 FIX: ALWAYS recompute canonical SHA-256 from the actual payload;
+  // NEVER trust caller-supplied payloadFingerprint to override server verification.
+  const computedFingerprint = computePayloadFingerprint({
+    eventType: candidate.eventType,
+    referenceId: candidate.referenceId,
+    reversalOfEntryId: candidate.reversalOfEntryId,
+    lines: candidate.lines,
+  });
 
-  // V14.0 Idempotency + Canonical SHA-256 Payload Binding Guard (HTTP 409 on mutated replay)
+  if (candidate.payloadFingerprint !== undefined) {
+    const supplied = candidate.payloadFingerprint.trim();
+    if (!/^[a-f0-9]{64}$/.test(supplied) || supplied !== computedFingerprint) {
+      const dummyEntry: JournalEntry = {
+        ...candidate,
+        payloadFingerprint: computedFingerprint,
+        id: 'REJECTED-FINGERPRINT',
+      };
+      return {
+        status: 'CONFLICT_PAYLOAD_MISMATCH',
+        entry: dummyEntry,
+        ledger,
+        error: `HTTP 409 Conflict: caller-supplied payloadFingerprint does not match server-recomputed canonical SHA-256 (${supplied.slice(0, 12)}… vs ${computedFingerprint.slice(0, 12)}…).`,
+      };
+    }
+  }
+
+  const fingerprint = computedFingerprint;
+
+  // V14.1 Idempotency + Canonical SHA-256 Payload Binding Guard (HTTP 409 on mutated replay)
   const existing = ledger.find((e) => e.idempotencyKey === candidate.idempotencyKey);
   if (existing) {
     if (existing.payloadFingerprint !== fingerprint) {

@@ -1,26 +1,27 @@
 import React, { useMemo, useState } from 'react';
 import { COMPLIANCE_REGISTER } from '../data/v122Specs';
 import {
+  EXTERNAL_PREPROD_GATES,
   THREE_AUDITOR_V13_REVIEWS,
   UNANIMOUS_COMPETITOR_SWOT,
+  V14_1_REMEDIATION_STATUS,
   V14_BRUTAL_AUDIT_ROUND_2,
   type CompetitorSwotEntry,
+  type VerificationStatus,
 } from '../data/v13AuditData';
 import { runAllV122Tests, type LiveTestResult } from '../domain/testSuite';
 import { MetricCell, NoticeCallout, SectionHeader, SubNavTabs } from '../components/ui';
 
-type AuditTab = 'critique' | 'round2' | 'swot' | 'compliance' | 'tests';
+type AuditTab = 'scorecard' | 'critique' | 'round2' | 'swot' | 'compliance' | 'tests';
 
-const AUDIT_TABS: Array<{ id: AuditTab; label: string }> = [
-  { id: 'critique', label: '3-Auditor V14.0 Review' },
-  { id: 'round2', label: 'Round-2 Bugs Fixed (10)' },
-  { id: 'swot', label: 'Unanimous SWOT (12)' },
-  { id: 'compliance', label: 'Indian Compliance' },
-  { id: 'tests', label: 'Live Test Runner (35)' },
-];
+function statusClass(s: VerificationStatus): string {
+  if (s === 'Verified') return 'text-[#15803D]';
+  if (s === 'Implemented, not runtime-verified') return 'text-[#1D4ED8]';
+  return 'text-[#B45309]';
+}
 
 export function AuditView() {
-  const [tab, setTab] = useState<AuditTab>('critique');
+  const [tab, setTab] = useState<AuditTab>('scorecard');
   const [swotCat, setSwotCat] = useState<'ALL' | CompetitorSwotEntry['category']>('ALL');
   const [testResults, setTestResults] = useState<LiveTestResult[]>(() => runAllV122Tests());
   const [lastRunAt, setLastRunAt] = useState<string>(() => new Date().toLocaleTimeString('en-IN'));
@@ -39,21 +40,102 @@ export function AuditView() {
   const failedCount = testResults.length - passedCount;
   const totalMs = testResults.reduce((s, r) => s + r.durationMs, 0).toFixed(2);
 
+  const auditTabs: Array<{ id: AuditTab; label: string }> = [
+    { id: 'scorecard', label: 'Evidence-Gated Scorecard' },
+    { id: 'critique', label: 'Independent Audit Notes' },
+    { id: 'round2', label: 'P0 Fixes Log (10)' },
+    { id: 'swot', label: `Competitor SWOT (${UNANIMOUS_COMPETITOR_SWOT.length})` },
+    { id: 'compliance', label: 'Indian Compliance' },
+    { id: 'tests', label: `Live Test Runner (${testResults.length})` },
+  ];
+
   return (
     <div>
-      <SubNavTabs tabs={AUDIT_TABS} active={tab} onChange={setTab} ariaLabel="Audit sections" />
+      <SubNavTabs tabs={auditTabs} active={tab} onChange={setTab} ariaLabel="Audit sections" />
+
+      {tab === 'scorecard' && (
+        <div className="space-y-6">
+          <SectionHeader
+            title="Evidence-Gated Pre-Production Scorecard (V14.1 — PRE-PROD HOLD)"
+            description="No self-awarded 10/10 badges and no production GO claim until all external runtime and business gates pass."
+          />
+          <NoticeCallout tone="amber" title="Independent V14.0 Audit Result: 2.67 / 10 (NO-GO)">
+            Systems: <strong>3/10</strong> · CFO: <strong>3/10</strong> · Ops: <strong>2/10</strong>. V14.1 resolves
+            all 10 code/schema/math/copy items below, passes <strong>{passedCount}/{testResults.length}</strong>{' '}
+            pure-domain assertions, and leaves <strong>{EXTERNAL_PREPROD_GATES.length} external gates PENDING</strong>.
+          </NoticeCallout>
+
+          <section className="space-y-3">
+            <h3 className="text-base font-semibold text-[#0F172A]">10 P0 Remediation Items — Exact Honest Status</h3>
+            <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] font-semibold text-[#475569]">
+                    <th className="py-3 px-4">ID</th>
+                    <th className="py-3 px-4">P0 Remediation Item</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">File(s)</th>
+                    <th className="py-3 px-4">Evidence / Notes</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {V14_1_REMEDIATION_STATUS.map((item) => (
+                    <tr key={item.id} className="hover:bg-[#F8FAFC]">
+                      <td className="py-3 px-4 font-mono font-semibold text-[#0F172A] whitespace-nowrap">{item.id}</td>
+                      <td className="py-3 px-4 font-medium text-[#0F172A] min-w-[230px]">{item.p0Item}</td>
+                      <td className={`py-3 px-4 font-mono font-semibold whitespace-nowrap ${statusClass(item.status)}`}>
+                        {item.status}
+                      </td>
+                      <td className="py-3 px-4 font-mono text-[#64748B] whitespace-nowrap">{item.fileRef}</td>
+                      <td className="py-3 px-4 text-[#475569] min-w-[260px] leading-relaxed">{item.notes}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="space-y-3">
+            <h3 className="text-base font-semibold text-[#0F172A]">External Pre-Production Gates (All Pending)</h3>
+            <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] font-semibold text-[#475569]">
+                    <th className="py-3 px-4">Gate</th>
+                    <th className="py-3 px-4">Area</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Why Unverified Here</th>
+                    <th className="py-3 px-4">Evidence Required to Pass</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {EXTERNAL_PREPROD_GATES.map((g) => (
+                    <tr key={g.id} className="hover:bg-[#F8FAFC]">
+                      <td className="py-3 px-4 font-medium text-[#0F172A] min-w-[200px]">
+                        <div className="font-mono text-[10px] text-[#64748B]">{g.id}</div>
+                        {g.gate}
+                      </td>
+                      <td className="py-3 px-4 font-mono text-[#475569] whitespace-nowrap">{g.area}</td>
+                      <td className={`py-3 px-4 font-mono font-semibold whitespace-nowrap ${statusClass(g.status)}`}>
+                        {g.status}
+                      </td>
+                      <td className="py-3 px-4 text-[#475569] min-w-[220px] leading-relaxed">{g.blockerReason}</td>
+                      <td className="py-3 px-4 text-[#334155] min-w-[250px] leading-relaxed">{g.requiredEvidenceToPass}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
 
       {tab === 'critique' && (
         <div className="space-y-6">
           <SectionHeader
-            title="Brutal Three-Auditor Review (Round 1 + Round 2) & Final V14.0 Resolution"
-            description="Every FATAL and HIGH flaw cited from both Staffing-V12.2.1-Final/ AND our own V13.0 draft — verified fixed in code, SQL, OpenAPI, and cash-flow math."
+            title="Independent V14.0 Audit Findings &amp; V14.1 Engineering Response"
+            description="No self-declared 10/10 score. Each discipline lists verified V14.0 failures and the exact V14.1 remediation."
           />
-          <NoticeCallout tone="green" title="Final Unanimous V14.0 Sign-Off (No Further Theoretical Audit Loop Needed)">
-            Progression: V12.2 (4.5/10) → V12.2.1 (6.9/10) → V13.0 (7.8/10, 10 real bugs caught in Round 2!) →{' '}
-            <strong>V14.0 (10.0/10)</strong>. Verified by <strong>{passedCount}/{testResults.length}</strong> live
-            assertions. Only Phase 0–1 live hotel pilot, CA/counsel sign-off, and external VAPT remain outside code.
-          </NoticeCallout>
           <div className="space-y-5">
             {THREE_AUDITOR_V13_REVIEWS.map((aud) => (
               <article key={aud.id} className="bg-white border border-[#E2E8F0] rounded-lg p-6">
@@ -63,13 +145,13 @@ export function AuditView() {
                     <h3 className="text-lg font-semibold text-[#0F172A]">{aud.auditor}</h3>
                   </div>
                   <div className="text-left sm:text-right shrink-0">
-                    <div className="font-mono text-sm font-bold text-[#15803D]">{aud.scoreAfter}</div>
-                    <div className="text-xs text-[#64748B] font-mono">{aud.scoreBefore}</div>
+                    <div className="font-mono text-sm font-bold text-[#B45309]">{aud.scoreAfter}</div>
+                    <div className="text-xs text-[#B91C1C] font-mono">{aud.scoreBefore}</div>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-5 text-sm">
                   <div>
-                    <h4 className="font-semibold text-[#B91C1C] mb-3">Brutal Drawbacks Caught in Imported Repo</h4>
+                    <h4 className="font-semibold text-[#B91C1C] mb-3">Verified V14.0 Failures</h4>
                     <div className="space-y-3">
                       {aud.brutalDrawbacksInImportedRepo.map((d, i) => (
                         <div key={i} className="p-3 bg-[#FEF2F2]/60 border border-[#FECACA] rounded-md">
@@ -85,14 +167,14 @@ export function AuditView() {
                     </div>
                   </div>
                   <div>
-                    <h4 className="font-semibold text-[#15803D] mb-3">V13.0 Autonomous Fixes Implemented</h4>
+                    <h4 className="font-semibold text-[#0F172A] mb-3">V14.1 Remediations Applied</h4>
                     <ul className="space-y-2 text-xs text-[#334155] list-disc pl-4 leading-relaxed">
                       {aud.v13ArchitecturalFixes.map((f, i) => (
                         <li key={i}>{f}</li>
                       ))}
                     </ul>
-                    <div className="mt-4 p-3 bg-[#F0FDF4] border border-[#BBF7D0] rounded-md text-xs text-[#14532D]">
-                      <strong>Verification Proof:</strong> {aud.verificationProof}
+                    <div className="mt-4 p-3 bg-[#F8FAFC] border border-[#CBD5E1] rounded-md text-xs text-[#334155]">
+                      <strong>Verification Boundary:</strong> {aud.verificationProof}
                     </div>
                   </div>
                 </div>
@@ -105,8 +187,8 @@ export function AuditView() {
       {tab === 'round2' && (
         <div className="space-y-4">
           <SectionHeader
-            title="Brutal Round-2 Self-Audit: 10 Real Bugs Caught in V13.0 & Fixed in V14.0"
-            description="Why we refused to rubber-stamp V13.0: every item below was discovered directly in live workspace code and eliminated in V14.0."
+            title="V14.0 → V14.1 P0 Defect Remediation Log"
+            description="Every item cited by the independent V14.0 audit with exact repository file references."
           />
           <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
             <table className="w-full text-xs text-left border-collapse">
@@ -114,8 +196,8 @@ export function AuditView() {
                 <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] font-semibold text-[#475569]">
                   <th className="py-3 px-4">ID</th>
                   <th className="py-3 px-4">Auditor</th>
-                  <th className="py-3 px-4">Real Bug Caught in V13.0</th>
-                  <th className="py-3 px-4">V14.0 Verified Fix</th>
+                  <th className="py-3 px-4">Verified V14.0 Defect</th>
+                  <th className="py-3 px-4">V14.1 Fix</th>
                   <th className="py-3 px-4">File</th>
                 </tr>
               </thead>
@@ -125,7 +207,7 @@ export function AuditView() {
                     <td className="py-3 px-4 font-mono font-semibold text-[#0F172A] whitespace-nowrap">{r.id}</td>
                     <td className="py-3 px-4 font-mono text-[#475569] whitespace-nowrap">{r.auditor}</td>
                     <td className="py-3 px-4 text-[#B91C1C] min-w-[230px] leading-relaxed">{r.v13Defect}</td>
-                    <td className="py-3 px-4 text-[#14532D] min-w-[240px] leading-relaxed">{r.v14Fix}</td>
+                    <td className="py-3 px-4 text-[#0F172A] min-w-[240px] leading-relaxed">{r.v14Fix}</td>
                     <td className="py-3 px-4 font-mono text-[#64748B] whitespace-nowrap">{r.fileRef}</td>
                   </tr>
                 ))}
@@ -138,8 +220,8 @@ export function AuditView() {
       {tab === 'swot' && (
         <div className="space-y-6">
           <SectionHeader
-            title="Unanimous 3-Auditor Competitor SWOT Matrix"
-            description="Fixes V12.2.1's blind spot: adds WhatsApp+Excel, Tally/Zoho, PagarBook/Keka/greytHR, and Opera/IDS Next/eZee PMS alongside Indian gig apps & local agencies."
+            title="Competitor SWOT Matrix (12 Categories)"
+            description="Covers spreadsheets/WhatsApp, accounting ERPs, payroll/HR, PMS, BEO CRMs, AP suites, QR guard apps, on-roll payroll, gig apps, local agencies, and global VMS."
           />
           <div className="flex flex-wrap gap-2">
             {(
@@ -205,24 +287,19 @@ export function AuditView() {
                   </div>
                 </div>
                 <div className="p-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-md text-xs text-[#1E3A8A]">
-                  <strong>V13.0 Winning Counterplay:</strong> {row.v13WinningCounterplay}
+                  <strong>Counterplay Hypothesis:</strong> {row.v13WinningCounterplay}
                 </div>
               </div>
             ))}
           </div>
-          <NoticeCallout tone="slate" title="Moat Reality Check">
-            Screens can be copied in 2 weeks. V13.0&apos;s real moat is <strong>multi-vendor neutrality</strong> (no
-            single agency or gig app can audit its competitors fairly), <strong>Tally/Zoho reconciliation lock-in</strong>,
-            and <strong>hotel CFO audit history</strong>.
-          </NoticeCallout>
         </div>
       )}
 
       {tab === 'compliance' && (
         <div className="space-y-4">
           <SectionHeader
-            title="Indian Regulatory & Professional-Review Register"
-            description="V13.0 Hotel-First SaaS removes payroll custody, worker software fees, and split-payment licensing blockers from Phases 0–2."
+            title="Indian Regulatory &amp; Professional-Review Register"
+            description="No legal or CA sign-off has been obtained yet. Statutory items require written counsel review before live billing."
           />
           <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
             <table className="w-full text-sm text-left border-collapse">
@@ -249,7 +326,7 @@ export function AuditView() {
                           row.status === 'STATUTORY_VERIFIED' ? 'text-[#15803D]' : 'text-[#B45309]'
                         }`}
                       >
-                        {row.status === 'STATUTORY_VERIFIED' ? 'STATUTORY VERIFIED' : 'NEEDS COUNSEL'}
+                        {row.status === 'STATUTORY_VERIFIED' ? 'STATUTORY REFERENCE' : 'PENDING COUNSEL'}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-xs text-[#475569] align-top min-w-[180px]">{row.deadlineOrTrigger}</td>
@@ -259,10 +336,6 @@ export function AuditView() {
               </tbody>
             </table>
           </div>
-          <NoticeCallout tone="amber" title="No Fabricated Approvals">
-            Obtain written CA and advocate sign-off on GST SAC classification, DPDP privacy notices, and service
-            agreements before scaling paid Phase 2 billing.
-          </NoticeCallout>
         </div>
       )}
 
@@ -270,7 +343,7 @@ export function AuditView() {
         <div className="space-y-6">
           <SectionHeader
             title={`Live Executable Pure-Domain Test Suite (${testResults.length} Assertions)`}
-            description="Executes identically in Node.js via npx tsx --test src/domain/domain.test.ts and live inside this browser."
+            description="Executes pure domain logic only (does NOT test live PG16.14, session HTTP servers, or live Razorpay APIs)."
             action={
               <button
                 type="button"

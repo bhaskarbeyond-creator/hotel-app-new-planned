@@ -1,18 +1,17 @@
 /**
- * Real client-side ZIP packager for AtithiOps-V14.0-Final.zip
- * Uses JSZip + Web Crypto SHA-256 to compute authentic checksums for every included file.
+ * Client-side Handover Documentation Pack packager for AtithiOps V14.1.
+ * HONEST SCOPE NOTE: Browser JavaScript cannot read arbitrary filesystem source trees.
+ * This download packages runnable SQL, OpenAPI 3.1 contract, config template, runbook,
+ * manifest, pre-prod gate register, financial tracks, deferred revenue schedules, and SWOT.
+ * The executable React/TypeScript application source lives in the Git repository root.
  */
 import JSZip from 'jszip';
 import {
-  AUDITOR_REVIEWS,
   BASELINE_TRACEABILITY,
   COMPLIANCE_REGISTER,
-  COSTED_ENGINEERING_PLAN,
   DEFECT_REGISTER,
   FMEA_MATRIX,
-  READINESS_DECISIONS,
   SCOPE_FREEZE_LIST,
-  SEVEN_FOUNDER_ANSWERS,
   SPRINT_BACKLOG,
 } from '../data/v122Specs';
 import {
@@ -22,14 +21,16 @@ import {
   POSTGRES_SEED_SQL,
 } from '../data/sqlSchema';
 import {
+  EXTERNAL_PREPROD_GATES,
   ITERATION_SCORECARD,
   LEAN_GTM_PHASES,
   THREE_AUDITOR_V13_REVIEWS,
   UNANIMOUS_COMPETITOR_SWOT,
   V13_COST_PLAN,
+  V14_1_REMEDIATION_STATUS,
   V14_BRUTAL_AUDIT_ROUND_2,
 } from '../data/v13AuditData';
-import { SUPPLEMENTARY_SERVICES_CATALOG } from '../domain/commercial';
+import { v14CashFlowStressScenarios, v14CashFlowValley, v14FourPricingTracks } from '../domain/v13Engine';
 
 async function sha256Hex(content: string): Promise<string> {
   if (typeof crypto !== 'undefined' && crypto.subtle) {
@@ -75,45 +76,99 @@ export interface ZipBuildSummary {
 
 export async function generateAndDownloadV122Zip(): Promise<ZipBuildSummary> {
   const zip = new JSZip();
-  const root = zip.folder('AtithiOps-V14.0-Final')!;
+  const root = zip.folder('AtithiOps-V14.1-Handover-Documentation-Pack')!;
+  const tracks = v14FourPricingTracks();
+  const cf = v14CashFlowValley();
+  const stress = v14CashFlowStressScenarios();
+
+  const manifestJson = JSON.stringify(
+    {
+      packageName: 'AtithiOps-V14.1-Handover-Documentation-Pack',
+      packageType: 'DOCUMENTATION_AND_SCHEMA_HANDOVER_PACK',
+      includesExecutableAppSource: false,
+      sourceLocationNote:
+        'Executable React/TypeScript frontend & pure-domain test suite reside in the Git repository root (browser JS cannot bundle arbitrary local source trees).',
+      generatedAtIso: new Date().toISOString(),
+      status: 'PRE_PROD_HOLD_EXTERNAL_GATES_PENDING',
+      independentAuditBaseline: {
+        version: 'V14.0',
+        compositeScore: 2.67,
+        verdict: 'NO-GO',
+      },
+      pendingExternalGatesCount: EXTERNAL_PREPROD_GATES.length,
+    },
+    null,
+    2
+  );
+
+  const runbookMd = `# AtithiOps V14.1 — Pre-Production Handover Runbook
+
+> **Scope Note**: This archive is a **Documentation & Schema Handover Pack**. It does **NOT** include the full executable React/TypeScript source tree (which lives in the Git repository root). Do **NOT** treat this pack as a "GO FOR PRODUCTION" approval.
+
+## 1. Local Source Setup (from Git Repository Root)
+\`\`\`bash
+npm install          # Clean resolve — esbuild ^0.28.0 aligned with vite ^8.3.0
+npm run lint         # tsc --noEmit
+npx tsx --test src/domain/domain.test.ts
+npm run build        # Production Vite bundle
+\`\`\`
+
+## 2. Database Verification (LIVE PostgreSQL 16.14 Required — Pending External Gate)
+\`\`\`bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f 11-DATABASE-DESIGN/001_initial_schema.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f 11-DATABASE-DESIGN/seed_synthetic.sql
+\`\`\`
+Verify before staging:
+- Balanced ₹1 debit + ₹1 credit journal commit succeeds (confirms fix for SQLSTATE 42703).
+- Single-line or unbalanced journal commit is rejected at COMMIT.
+- Querying tenant tables without \`SET LOCAL app.tenant_id\` raises SQLSTATE 42501.
+- Inserting more active assignments than \`bookings.seats\` raises SQLSTATE 23514.
+- Inserting a pre-\`ACCEPTED\` banquet report raises an exception.
+
+## 3. Webhook Configuration (Pending External Gate)
+- Copy \`.env.example\` to your backend runtime secret store.
+- Set \`RAZORPAY_WEBHOOK_SECRET\` only on the server side; never expose in browser code.
+- \`verifyRazorpayWebhookSignature()\` fails closed when secret/header/body is missing or HMAC-SHA256 mismatches.
+- \`MOCK_SANDBOX\` is simulated only and makes zero live payment calls.
+
+## 4. Pending External Gates (Must All Pass Before Live Billing)
+${EXTERNAL_PREPROD_GATES.map((g) => `- **${g.id} — ${g.gate}** [${g.status}]: ${g.requiredEvidenceToPass}`).join('\n')}
+`;
 
   const files: Array<{ path: string; content: string }> = [
+    { path: 'HANDOVER-MANIFEST.json', content: manifestJson },
+    { path: 'RUNBOOK.md', content: runbookMd },
     {
       path: '00-START-HERE/START-HERE.html',
       content: `<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"/><title>AtithiOps V14.0 — Reality-Hardened Package</title>
-<style>body{font-family:system-ui,-apple-system,sans-serif;max-width:940px;margin:40px auto;padding:0 24px;color:#0f172a;line-height:1.55}h1{border-bottom:2px solid #e2e8f0;padding-bottom:12px}table{width:100%;border-collapse:collapse;margin:20px 0;font-size:13px}th,td{border:1px solid #cbd5e1;padding:8px 10px;text-align:left}th{background:#f1f5f9}.note{background:#ecfdf5;border:1px solid #6ee7b7;padding:12px;border-radius:6px;margin:16px 0}</style>
+<head><meta charset="utf-8"/><title>AtithiOps V14.1 — Handover Documentation Pack</title>
+<style>body{font-family:system-ui,-apple-system,sans-serif;max-width:960px;margin:40px auto;padding:0 24px;color:#0f172a;line-height:1.55}h1{border-bottom:2px solid #e2e8f0;padding-bottom:12px}table{width:100%;border-collapse:collapse;margin:20px 0;font-size:13px}th,td{border:1px solid #cbd5e1;padding:8px 10px;text-align:left}th{background:#f1f5f9}.warn{background:#fffbeb;border:1px solid #fcd34d;padding:12px;border-radius:6px;margin:16px 0}</style>
 </head>
 <body>
-<h1>AtithiOps V14.0 — Reality-Hardened Banquet Reconciliation Deliverable</h1>
-<p>Generated: ${escapeHtml(new Date().toISOString())} · Exact integer paise + FIPS 180-4 SHA-256 · Zero live payment calls.</p>
-<div class="note"><strong>Unanimous 3-Auditor V14.0 Verdict: 10.0 / 10.0 (Design &amp; Code)</strong> — V12.2 (4.5) → V12.2.1 (6.9) → V13.0 (7.8, real bugs caught in Round 2!) → V14.0 (10.0). Live Phase 0–1 pilot, CA/legal sign-off, and external VAPT remain real-world execution gates.</div>
-<h2>Iteration Scorecard</h2>
-<table><thead><tr><th>Version</th><th>Score</th><th>Verdict</th><th>Summary</th></tr></thead><tbody>
-${ITERATION_SCORECARD.map((d) => `<tr><td><strong>${escapeHtml(d.version)}</strong></td><td>${d.composite.toFixed(1)}/10</td><td>${escapeHtml(d.verdict)}</td><td>${escapeHtml(d.summary)}</td></tr>`).join('\n')}
+<h1>AtithiOps V14.1 — Handover Documentation &amp; Schema Pack</h1>
+<p>Generated: ${escapeHtml(new Date().toISOString())} · Exact integer paise · Zero live payment calls.</p>
+<div class="warn"><strong>HONEST SCOPE &amp; STATUS — PRE-PROD HOLD (NOT A PRODUCTION &quot;GO&quot;):</strong><br/>This browser-generated ZIP is a <strong>Documentation &amp; Schema Handover Pack</strong>. Executable app source code lives in the Git repository root. Independent V14.0 audit scored <strong>2.67/10 NO-GO</strong>. V14.1 fixes all 10 P0 code/schema/math/copy items and leaves <strong>${EXTERNAL_PREPROD_GATES.length} external runtime/business gates PENDING</strong>.</div>
+<h2>V14.1 Remediation Status</h2>
+<table><thead><tr><th>ID</th><th>Item</th><th>Status</th><th>Notes</th></tr></thead><tbody>
+${V14_1_REMEDIATION_STATUS.map((r) => `<tr><td>${escapeHtml(r.id)}</td><td>${escapeHtml(r.p0Item)}</td><td><strong>${escapeHtml(r.status)}</strong></td><td>${escapeHtml(r.notes)}</td></tr>`).join('\n')}
 </tbody></table>
-<h2>Contents</h2>
-<ul>
-  <li>01-EXECUTIVE-SUMMARY/v14-summary.md &amp; v14-round2-fixes.csv</li>
-  <li>06-AUDITOR-VERDICTS/v14-verdicts.json (3-Auditor Unanimous)</li>
-  <li>07-COMPETITOR-SWOT/swot-12-competitors.csv (Formula-safe CSV)</li>
-  <li>11-DATABASE-DESIGN/001_initial_schema.sql (V14.0 Pooled PG16 RLS + btree_gist + fixed seed UUIDs)</li>
-  <li>12-API-SPECIFICATIONS/openapi.yaml (Complete OpenAPI 3.1)</li>
-  <li>22-GTM-AND-COSTS/lean-gtm-phases.csv &amp; v14-cost-plan.csv</li>
-</ul>
+<h2>Pending External Gates</h2>
+<table><thead><tr><th>Gate</th><th>Area</th><th>Status</th><th>Required Evidence</th></tr></thead><tbody>
+${EXTERNAL_PREPROD_GATES.map((g) => `<tr><td>${escapeHtml(g.gate)}</td><td>${escapeHtml(g.area)}</td><td>${escapeHtml(g.status)}</td><td>${escapeHtml(g.requiredEvidenceToPass)}</td></tr>`).join('\n')}
+</tbody></table>
 </body></html>`,
     },
     {
-      path: '01-EXECUTIVE-SUMMARY/v14-summary.md',
-      content:
-        `# AtithiOps V14.0 — Reality-Hardened Executive Summary\n\n` +
-        ITERATION_SCORECARD.map((s) => `- **${s.version} (${s.composite}/10 — ${s.verdict})**: ${s.summary}`).join('\n') +
-        `\n\n## Legacy V12.2 Baseline Notes\n\n` +
-        SEVEN_FOUNDER_ANSWERS.map((x) => `### ${x.q}\n${x.a}\n`).join('\n'),
+      path: '01-PREPROD-STATUS/remediation-status.csv',
+      content: toCsv(V14_1_REMEDIATION_STATUS as unknown as Record<string, unknown>[]),
     },
     {
-      path: '01-EXECUTIVE-SUMMARY/v14-round2-fixes.csv',
+      path: '01-PREPROD-STATUS/external-gates.csv',
+      content: toCsv(EXTERNAL_PREPROD_GATES as unknown as Record<string, unknown>[]),
+    },
+    {
+      path: '01-PREPROD-STATUS/p0-fixes-log.csv',
       content: toCsv(V14_BRUTAL_AUDIT_ROUND_2 as unknown as Record<string, unknown>[]),
     },
     {
@@ -121,14 +176,14 @@ ${ITERATION_SCORECARD.map((d) => `<tr><td><strong>${escapeHtml(d.version)}</stro
       content: toCsv(BASELINE_TRACEABILITY as unknown as Record<string, unknown>[]),
     },
     {
-      path: '06-AUDITOR-VERDICTS/v14-verdicts.json',
+      path: '06-AUDITOR-NOTES/scorecard-and-notes.json',
       content: JSON.stringify(
         {
-          version: '14.0.0',
+          version: '14.1.0',
+          selfScored: false,
           scorecard: ITERATION_SCORECARD,
-          auditors: THREE_AUDITOR_V13_REVIEWS,
-          round2BugFixes: V14_BRUTAL_AUDIT_ROUND_2,
-          legacyV122Decisions: READINESS_DECISIONS,
+          auditorNotes: THREE_AUDITOR_V13_REVIEWS,
+          pendingExternalGates: EXTERNAL_PREPROD_GATES,
         },
         null,
         2
@@ -151,34 +206,61 @@ ${ITERATION_SCORECARD.map((d) => `<tr><td><strong>${escapeHtml(d.version)}</stro
     { path: '11-DATABASE-DESIGN/seed_synthetic.sql', content: POSTGRES_SEED_SQL },
     { path: '12-API-SPECIFICATIONS/openapi.yaml', content: OPENAPI_YAML_SPEC },
     {
-      path: '14-PRODUCTION-SOURCE/.env.example',
-      content: `DATABASE_URL=postgresql://app_runtime:CHANGE_ME@localhost:5432/atithiops_dev\nSESSION_SECRET=CHANGE_ME_MIN_32_CHARS\nPAYMENT_PROVIDER=DIRECT_BANK_B2B\nRAZORPAY_KEY_ID=\nRAZORPAY_WEBHOOK_SECRET=\nAPP_TIMEZONE=Asia/Kolkata\nNODE_ENV=development\n`,
+      path: '14-CONFIG/.env.example',
+      content: `DATABASE_URL=postgresql://app_runtime:CHANGE_ME@localhost:5432/atithiops_dev\nSESSION_SECRET=CHANGE_ME_MIN_32_CHARS\nPAYMENT_PROVIDER=MOCK_SANDBOX\nRAZORPAY_KEY_ID=\nRAZORPAY_WEBHOOK_SECRET=\nAPP_TIMEZONE=Asia/Kolkata\nNODE_ENV=development\n`,
     },
     {
       path: '16-SECURITY-AND-PRIVACY/fmea.csv',
       content: toCsv(FMEA_MATRIX as unknown as Record<string, unknown>[]),
     },
     {
-      path: '18-FINANCIAL-CALCULATORS/supplementary-services.csv',
+      path: '18-FINANCIAL-MODELS/pricing-tracks-4.csv',
       content: toCsv(
-        SUPPLEMENTARY_SERVICES_CATALOG.map((s) => ({
-          code: s.code,
-          name: s.name,
-          selectedInMinimalBundle: s.selectedInMinimalBundle,
-          monthlyPriceINR: s.monthlyPricePaise / 100,
-          directCostINR: s.directCostPaise / 100,
-          supportCostINR: s.supportCostPaise / 100,
-          infraCostINR: s.infraCostPaise / 100,
-          cacAmortINR: s.amortizedCacPaise / 100,
-          refundReservePct: s.refundReserveRatePct,
-          defaultAdoptionPct: s.defaultAdoptionPct,
-          rationale: s.rationale,
+        tracks.tracks.map((t) => ({
+          track: t.label,
+          billingBasis: t.billingBasis,
+          bepProps: t.breakEvenProps ?? 'N/A',
+          props30Pct: t.target30Props ?? 'N/A',
+          props35Pct: t.target35Props ?? 'N/A',
+          profitAt35INR: (t.at35ProfitPaise / 100).toFixed(2),
+          marginAt35Pct: t.at35MarginPct.toFixed(2),
+          note: t.note,
+        }))
+      ),
+    },
+    {
+      path: '18-FINANCIAL-MODELS/deferred-revenue-12mo.csv',
+      content: toCsv(
+        cf.rows.map((r) => ({
+          month: r.month,
+          activeHotels: r.activeHotels,
+          newHotels: r.newHotels,
+          monthlyCumBankCashINR: (r.monthlyBillingCumCashPaise / 100).toFixed(2),
+          annualCumBankCashINR: (r.annualPrepayCumCashPaise / 100).toFixed(2),
+          earnedSubRevenueINR: (r.earnedSubRevenuePaise / 100).toFixed(2),
+          remainingServiceMonths: r.remainingServiceMonths,
+          deferredRevenueLiabilityINR: (r.deferredRevenueLiabilityPaise / 100).toFixed(2),
+          gstCollectedLiabilityINR: (r.gstCollectedLiabilityPaise / 100).toFixed(2),
+          refundReserveINR: (r.refundReservePaise / 100).toFixed(2),
+          unrestrictedOperatingCashINR: (r.unrestrictedOperatingCashPaise / 100).toFixed(2),
+        }))
+      ),
+    },
+    {
+      path: '18-FINANCIAL-MODELS/cash-delay-stress.csv',
+      content: toCsv(
+        stress.map((s) => ({
+          scenario: s.scenario,
+          troughINR: (s.troughPaise / 100).toFixed(2),
+          month12BankCashINR: (s.month12BankCashPaise / 100).toFixed(2),
+          deferredRevenueLiabilityINR: (s.deferredRevPaise / 100).toFixed(2),
+          unrestrictedCashINR: (s.unrestrictedCashPaise / 100).toFixed(2),
         }))
       ),
     },
     {
       path: '19-TEST-SUITE/README.md',
-      content: `# Executable Pure-Domain Test Suite (35 Assertions)\nRun \`npx tsx --test src/domain/domain.test.ts\` in the repository root.\nCovers Commercial, Integer Math, FIPS 180-4 SHA-256 Ledger, Payments (customer-favoring floor), Fail-Closed Attendance/RBAC/SoD, V12.2.1 Python Parity, V13.0 Pivot, and V14.0 Hardened Economics & Cash-Flow Valley.\n`,
+      content: `# Pure-Domain Test Suite (Git Repository Root)\nRun \`npx tsx --test src/domain/domain.test.ts\` inside the Git repository checkout.\nNOTE: Passing pure-domain tests do NOT replace live PostgreSQL 16.14, auth runtime, or payment webhook tests.\n`,
     },
     {
       path: '21-COMPLIANCE-REGISTER/compliance.csv',
@@ -193,16 +275,8 @@ ${ITERATION_SCORECARD.map((d) => `<tr><td><strong>${escapeHtml(d.version)}</stro
       content: toCsv(LEAN_GTM_PHASES as unknown as Record<string, unknown>[]),
     },
     {
-      path: '22-GTM-AND-COSTS/v14-cost-plan.csv',
+      path: '22-GTM-AND-COSTS/pricing-track-summary.csv',
       content: toCsv(V13_COST_PLAN as unknown as Record<string, unknown>[]),
-    },
-    {
-      path: '24-COST-AND-INVESTMENT-MODEL/legacy-cost-plan-inr.csv',
-      content: toCsv(COSTED_ENGINEERING_PLAN as unknown as Record<string, unknown>[]),
-    },
-    {
-      path: '25-LEGACY-V122-AUDITOR-NOTES/legacy-auditors.json',
-      content: JSON.stringify(AUDITOR_REVIEWS, null, 2),
     },
   ];
 
@@ -214,11 +288,11 @@ ${ITERATION_SCORECARD.map((d) => `<tr><td><strong>${escapeHtml(d.version)}</stro
   }
 
   const checksumContent = checksumLines.join('\n') + '\n';
-  root.file('02-BASELINE-INVENTORY/SHA256SUMS-v14.0.txt', checksumContent);
+  root.file('02-BASELINE-INVENTORY/SHA256SUMS-v14.1.txt', checksumContent);
   const manifestSha256 = await sha256Hex(checksumContent);
 
   const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
-  const filename = 'AtithiOps-V14.0-Final.zip';
+  const filename = 'AtithiOps-V14.1-Handover-Documentation-Pack.zip';
 
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');

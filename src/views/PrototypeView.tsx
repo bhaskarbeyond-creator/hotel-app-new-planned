@@ -2,7 +2,13 @@ import React, { useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import { transitionShiftStatus, workerSoftwareFeePaise, type ShiftAssignmentStatus } from '../domain/attendance';
 import { INR, formatINR } from '../domain/commercial';
-import { v13CountBillableReports, type BillableReportEntry } from '../domain/v13Engine';
+import {
+  approveBanquetReport,
+  issueReportCorrection,
+  v13CountBillableReports,
+  type BillableReportEntry,
+  type ReportLifecycleStatus,
+} from '../domain/v13Engine';
 import { NoticeCallout, SectionHeader, SubNavTabs } from '../components/ui';
 
 type PortalId = 'hotel' | 'operator' | 'worker' | 'offline' | 'finance';
@@ -21,7 +27,7 @@ interface ReportRecord extends BillableReportEntry {
   eventDate: string;
   submittedBy: string;
   reviewedBy?: string;
-  status: 'DRAFT' | 'SUBMITTED' | 'ACCEPTED' | 'REJECTED' | 'SUPERSEDED';
+  status: ReportLifecycleStatus;
   headcountExpected: number;
   headcountVerified: number;
   note: string;
@@ -103,59 +109,24 @@ export function PrototypeView() {
     }
   }, [reports]);
 
+  // V14.1 FIX: Delegates to pure tested helpers so pending v2 NEVER drops v1 billable count!
   const handleApproveReport = (reportId: string, actorId: string) => {
-    const target = reports.find((r) => r.id === reportId);
-    if (!target) return;
-    if (target.status !== 'SUBMITTED') {
-      notify(`BLOCKED: Only SUBMITTED reports can be signed (current: ${target.status}).`, 'red');
+    const res = approveBanquetReport(reports, reportId, actorId);
+    if (!res.ok) {
+      notify(res.error, 'red');
       return;
     }
-    if (target.cancelled) {
-      notify(`BLOCKED: Cannot accept report ${reportId} on a cancelled booking.`, 'red');
-      return;
-    }
-    if (actorId === target.submittedBy) {
-      notify(`BLOCKED (Separation of Duties): '${actorId}' submitted ${reportId} and cannot self-approve it.`, 'red');
-      return;
-    }
-    // If this report supersedes an earlier ACCEPTED version, atomically mark the predecessor SUPERSEDED now
-    const supersededOrig = target.version > 1
-      ? reports.find((r) => r.bookingId === target.bookingId && r.status === 'ACCEPTED' && r.id !== target.id)
-      : undefined;
-
-    const nextReports = reports.map((r) => {
-      if (r.id === reportId) {
-        return { ...r, status: 'ACCEPTED' as const, hotelSigned: true, softwareQualified: true, reviewedBy: actorId };
-      }
-      if (supersededOrig && r.id === supersededOrig.id) {
-        return { ...r, status: 'SUPERSEDED' as const, supersededById: reportId };
-      }
-      return r;
-    });
-    setReports(nextReports);
-    const updatedCount = v13CountBillableReports(nextReports);
+    setReports(res.nextReports);
     notify(
-      supersededOrig
-        ? `${reportId} freshly signed by ${actorId}; ${supersededOrig.id} marked SUPERSEDED. Distinct billable uses: ${updatedCount} (zero double-billing!).`
-        : `${reportId} independently signed by ${actorId}. Distinct billable uses: ${updatedCount}.`
+      res.supersededId
+        ? `${reportId} freshly signed by ${actorId}; ${res.supersededId} atomically marked SUPERSEDED. Distinct billable uses: ${res.billableCount} (zero double-billing).`
+        : `${reportId} independently signed by ${actorId}. Distinct billable uses: ${res.billableCount}.`
     );
   };
 
-  // V14.0 FIX: Correction v(n+1) ALWAYS starts as SUBMITTED (never inherits v1's signature!)
+  // V14.1 FIX: Correction v(n+1) starts as SUBMITTED while v(n) stays ACCEPTED until signed!
   const handleSupersedeReport = (reportId: string) => {
-    const orig = reports.find((r) => r.id === reportId);
-    if (!orig) return;
-    const alreadyPending = reports.find(
-      (r) => r.bookingId === orig.bookingId && r.status === 'SUBMITTED' && r.version > orig.version
-    );
-    if (alreadyPending) {
-      notify(`Pending correction ${alreadyPending.id} already awaits Hotel Manager sign-off.`, 'amber');
-      return;
-    }
-    const maxVer = Math.max(...reports.filter((r) => r.bookingId === orig.bookingId).map((r) => r.version));
-    const nextVer = maxVer + 1;
-    const nextId = `${orig.bookingId}-V${nextVer}`;
-    const replacement: ReportRecord = {
+    const res = issueReportCorrection(reports, reportId, (orig, nextVer, nextId) => ({
       ...orig,
       id: nextId,
       version: nextVer,
@@ -165,12 +136,17 @@ export function PrototypeView() {
       reviewedBy: undefined,
       supersededById: undefined,
       headcountVerified: orig.headcountExpected,
-      note: `Correction v${nextVer} for ${orig.id} — requires FRESH independent Hotel Manager sign-off (V14.0 anti-forgery guard).`,
+      note: `Correction v${nextVer} for ${orig.id} — requires FRESH independent Hotel Manager sign-off (${orig.id} remains active & billable until signed).`,
       timestampIst: new Date().toISOString(),
-    };
-    setReports((prev) => [...prev, replacement]);
+    }));
+    if (!res.ok) {
+      notify(res.error, 'amber');
+      return;
+    }
+    setReports(res.nextReports);
+    const activeCount = v13CountBillableReports(res.nextReports);
     notify(
-      `Drafted ${nextId} in SUBMITTED state (did NOT copy prior signature!). Hotel Manager must sign freshly to replace ${orig.id}.`,
+      `Drafted ${res.replacement.id} in SUBMITTED state (did NOT copy prior signature). Existing billable count remains ${activeCount} until signed.`,
       'amber'
     );
   };
@@ -276,7 +252,7 @@ export function PrototypeView() {
             setReports(SEED_REPORTS);
             setShifts(SEED_SHIFTS);
             setOfflineSeqs([101, 102]);
-            notify('Reset to clean synthetic V13.0 banquet records.');
+            notify('Reset to clean synthetic V14.1 banquet records.');
           }}
           className="px-3 py-1.5 text-xs font-medium text-[#475569] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F8FAFC]"
         >

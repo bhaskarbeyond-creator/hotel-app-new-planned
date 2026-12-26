@@ -1,25 +1,40 @@
 /**
- * AtithiOps V14.0 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema & OpenAPI 3.1 Contract
- * Fixes ALL defects found in V12.2.1 design/001.sql AND ALL 8 bugs caught in our V13.0 brutal re-audit:
- *   [1] Adds missing CREATE EXTENSION IF NOT EXISTS btree_gist; (V13.0 crashed on fresh PG16!)
- *   [2] Fixes seed.sql crashing tenant UUID typo (8333 -> 8111)
- *   [3] Enforces step-3 verifier role = 'HOTEL_MANAGER' + active property_delegation + actor <> step 1 AND step 2
- *   [4] Separates physical clock window (±3h for steps 1 & 2) from 48h next-morning wedding sign-off (step 3)
- *   [5] Blocks accepting reports on cancelled bookings & enforces immutable fields + forward-only transitions
- *   [6] guard_earn checks report.booking_id = NEW.booking_id + NOT cancelled + verified step 3 attendance exists
- *   [7] Enforces reverses_id IS NOT NULL on REVERSAL + partial UNIQUE index preventing double reversal
- *   [8] Deferred min-2-lines trigger on journal_entries (blocks empty header-only commits!)
+ * AtithiOps V14.1 — Reality-Corrected Pooled Multi-Tenant PostgreSQL 16 Schema & OpenAPI 3.1 Contract
+ * Fixes every verified P0 finding from the independent V14.0 audit:
+ *   [P0-SQL-1] Fixes PL/pgSQL trigger SQLSTATE 42703 ("record new has no field entry_id")
+ *              using explicit IF TG_TABLE_NAME = 'journal_entries' branch instead of CASE.
+ *   [P0-SQL-2] Enforces explicit non-null/non-empty app.tenant_id via require_tenant_id() (raises 42501).
+ *   [P0-SQL-3] Enforces true seat capacity via FOR UPDATE locking trigger + partial ACTIVE unique seat index.
+ *   [P0-SQL-4] Tightens guard_banquet_report_integrity() for INSERT, UPDATE, and DELETE
+ *              (cannot insert pre-ACCEPTED, checks supersedes_id chain & version=n-1, active submitter delegation).
+ *   [P0-API-1] Adds typed responses (200/201/400/401/403/404/409/422/500) & Bearer/Session securitySchemes
+ *              to ALL 22 OpenAPI 3.1 operations.
+ *
+ * STATUS: Implemented in repo artifact — NOT YET runtime-executed against live PostgreSQL 16.14 in this sandbox.
  */
 
 export const POSTGRES_V14_MIGRATION_SQL = `-- =============================================================================
--- AtithiOps V14.0 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema
+-- AtithiOps V14.1 — Reality-Corrected Pooled Multi-Tenant PostgreSQL 16 Schema
 -- Run as migration owner; runtime API connects as app_runtime (NOSUPERUSER, NOBYPASSRLS)
+-- NOTE: Re-verify in a live PostgreSQL 16.14 container before staging deployment.
 -- =============================================================================
 
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 CREATE SCHEMA IF NOT EXISTS atithi_v14;
 SET LOCAL search_path = atithi_v14, public, pg_catalog;
+
+-- Fail-closed tenant context helper: raises 42501 instead of silently returning 0 rows
+CREATE FUNCTION require_tenant_id() RETURNS uuid LANGUAGE plpgsql STABLE AS $$
+DECLARE v_raw TEXT;
+BEGIN
+  v_raw := NULLIF(btrim(current_setting('app.tenant_id', true)), '');
+  IF v_raw IS NULL THEN
+    RAISE EXCEPTION 'Missing tenant context: app.tenant_id must be set for every query'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN v_raw::uuid;
+END; $$;
 
 CREATE TABLE tenants (
   id              UUID PRIMARY KEY,
@@ -108,20 +123,75 @@ CREATE TABLE assignments (
   seats           SMALLINT NOT NULL CHECK (seat BETWEEN 1 AND seats),
   starts_at       TIMESTAMPTZ NOT NULL,
   ends_at         TIMESTAMPTZ NOT NULL,
-  worker_fee_paise BIGINT NOT NULL DEFAULT 0 CHECK (worker_fee_paise = 0), -- Hard ₹0 worker fee
+  status          TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','REPLACED')),
+  worker_fee_paise BIGINT NOT NULL DEFAULT 0 CHECK (worker_fee_paise = 0), -- Hard Rs. 0 worker fee
   replaces_id     UUID, -- Linked replacement preserves original worker's partial/waiting minutes
   PRIMARY KEY (tenant_id, id),
   UNIQUE (tenant_id, booking_id, seat, id),
   FOREIGN KEY (tenant_id, booking_id, seats, starts_at, ends_at)
     REFERENCES bookings(tenant_id, id, seats, starts_at, ends_at),
   FOREIGN KEY (tenant_id, replaces_id) REFERENCES assignments(tenant_id, id),
-  -- Per-tenant overlap protection (requires btree_gist)
+  -- Per-tenant overlap protection for ACTIVE assignments (requires btree_gist)
   EXCLUDE USING gist (
     tenant_id WITH =,
     worker_code WITH =,
     tstzrange(starts_at, ends_at, '[)') WITH &&
-  )
+  ) WHERE (status = 'ACTIVE')
 );
+
+-- [V14.1 FIX] True seat uniqueness for ACTIVE seats only (allows linked replacement on same seat)
+CREATE UNIQUE INDEX idx_active_seat_per_booking
+  ON assignments (tenant_id, booking_id, seat)
+  WHERE status = 'ACTIVE';
+
+-- [V14.1 FIX] True seat capacity enforcement with row-level lock to prevent concurrent over-booking
+CREATE FUNCTION enforce_assignment_seat_capacity() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  v_max_seats SMALLINT;
+  v_active_count INTEGER;
+  v_prev_booking UUID;
+BEGIN
+  SELECT seats INTO v_max_seats
+    FROM bookings
+   WHERE tenant_id = NEW.tenant_id AND id = NEW.booking_id
+   FOR UPDATE;
+
+  IF v_max_seats IS NULL THEN
+    RAISE EXCEPTION 'Booking % not found in tenant %', NEW.booking_id, NEW.tenant_id;
+  END IF;
+
+  IF NEW.replaces_id IS NOT NULL THEN
+    SELECT booking_id INTO v_prev_booking
+      FROM assignments
+     WHERE tenant_id = NEW.tenant_id AND id = NEW.replaces_id;
+    IF v_prev_booking IS NULL OR v_prev_booking <> NEW.booking_id THEN
+      RAISE EXCEPTION 'Replacement assignment must belong to the same booking_id';
+    END IF;
+  END IF;
+
+  IF NEW.status = 'ACTIVE' THEN
+    IF NEW.seat > v_max_seats THEN
+      RAISE EXCEPTION 'Seat % exceeds booking capacity %', NEW.seat, v_max_seats
+        USING ERRCODE = '23514';
+    END IF;
+    SELECT COUNT(*) INTO v_active_count
+      FROM assignments
+     WHERE tenant_id = NEW.tenant_id
+       AND booking_id = NEW.booking_id
+       AND status = 'ACTIVE'
+       AND id <> NEW.id;
+    IF v_active_count >= v_max_seats THEN
+      RAISE EXCEPTION 'Booking % seat capacity exceeded (active=%, max=%)',
+        NEW.booking_id, v_active_count + 1, v_max_seats
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+  RETURN NEW;
+END; $$;
+
+CREATE TRIGGER trg_assignment_seat_capacity
+  BEFORE INSERT OR UPDATE ON assignments
+  FOR EACH ROW EXECUTE FUNCTION enforce_assignment_seat_capacity();
 
 -- Append-only attendance chain with DB-enforced role, delegation, window & SoD checks
 CREATE TABLE attendance_events (
@@ -160,7 +230,6 @@ BEGIN
     RAISE EXCEPTION 'Inactive actor cannot record attendance events';
   END IF;
 
-  -- [V14 FIX] Physical clock steps (1,2) strictly +/- 3h; manager sign-off (3) allows 48h post-event!
   IF NEW.step IN (1, 2) THEN
     IF NEW.at_time < v_start - interval '3 hours' OR NEW.at_time > v_end + interval '3 hours' THEN
       RAISE EXCEPTION 'Clock timestamp outside scheduled event window (+/- 3h)';
@@ -169,7 +238,6 @@ BEGIN
     IF NEW.at_time > v_end + interval '48 hours' THEN
       RAISE EXCEPTION 'Verification exceeds 48h post-event sign-off window';
     END IF;
-    -- [V14 FIX] Step 3 MUST be an active HOTEL_MANAGER with active property delegation
     IF v_role <> 'HOTEL_MANAGER' THEN
       RAISE EXCEPTION 'Only HOTEL_MANAGER may verify step 3 attendance';
     END IF;
@@ -180,7 +248,6 @@ BEGIN
     ) THEN
       RAISE EXCEPTION 'Manager lacks active delegation for this property';
     END IF;
-    -- [V14 FIX] Verifier MUST differ from BOTH check-in (1) and check-out (2) actors
     SELECT actor_id INTO v_step1_actor FROM attendance_events
      WHERE tenant_id = NEW.tenant_id AND assignment_id = NEW.assignment_id AND step = 1;
     SELECT actor_id INTO v_step2_actor FROM attendance_events
@@ -196,7 +263,7 @@ CREATE TRIGGER trg_attendance_integrity
   BEFORE INSERT ON attendance_events
   FOR EACH ROW EXECUTE FUNCTION enforce_attendance_integrity();
 
--- First-class Signed Banquet Report lifecycle (immutable version chain, no silent edits/deletes)
+-- First-class Signed Banquet Report lifecycle (immutable version chain, strict INSERT/UPDATE/DELETE guards)
 CREATE TABLE banquet_reports (
   tenant_id       UUID NOT NULL,
   booking_id      UUID NOT NULL,
@@ -213,6 +280,7 @@ CREATE TABLE banquet_reports (
   UNIQUE (tenant_id, booking_id, version),
   CHECK (reviewed_by IS NULL OR reviewed_by <> submitted_by),
   CHECK (status <> 'ACCEPTED' OR (reviewed_by IS NOT NULL AND accepted_at IS NOT NULL)),
+  CHECK ((version = 1 AND supersedes_id IS NULL) OR (version > 1 AND supersedes_id IS NOT NULL)),
   FOREIGN KEY (tenant_id, booking_id) REFERENCES bookings(tenant_id, id),
   FOREIGN KEY (tenant_id, supersedes_id) REFERENCES banquet_reports(tenant_id, id),
   FOREIGN KEY (tenant_id, submitted_by) REFERENCES actors(tenant_id, id),
@@ -224,24 +292,65 @@ CREATE UNIQUE INDEX idx_one_accepted_report_per_booking
   ON banquet_reports (tenant_id, booking_id)
   WHERE status = 'ACCEPTED';
 
--- [V14 FIX] Protect report immutability, delegation, forward-only status, and cancelled booking block
+-- [V14.1 FIX] Strict INSERT, UPDATE, DELETE lifecycle & delegation guards
 CREATE FUNCTION guard_banquet_report_integrity() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE v_prop UUID; v_role TEXT; v_active BOOLEAN;
+DECLARE
+  v_prop UUID;
+  v_role TEXT;
+  v_active BOOLEAN;
+  v_prev_booking UUID;
+  v_prev_version INTEGER;
 BEGIN
   IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'Banquet reports cannot be deleted — issue a linked correction version instead';
   END IF;
 
+  SELECT property_id INTO v_prop FROM bookings WHERE tenant_id = NEW.tenant_id AND id = NEW.booking_id;
+  IF v_prop IS NULL THEN
+    RAISE EXCEPTION 'Booking % not found in tenant %', NEW.booking_id, NEW.tenant_id;
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    -- Prevent inserting pre-ACCEPTED / pre-REJECTED / pre-SUPERSEDED rows bypassing workflow
+    IF NEW.status NOT IN ('DRAFT','SUBMITTED') THEN
+      RAISE EXCEPTION 'New banquet reports must start in DRAFT or SUBMITTED status (got %)', NEW.status;
+    END IF;
+    IF EXISTS (SELECT 1 FROM cancellations WHERE tenant_id = NEW.tenant_id AND booking_id = NEW.booking_id) THEN
+      RAISE EXCEPTION 'Cannot create banquet report on a cancelled booking';
+    END IF;
+    SELECT role, active INTO v_role, v_active FROM actors WHERE tenant_id = NEW.tenant_id AND id = NEW.submitted_by;
+    IF NOT COALESCE(v_active, false) OR NOT EXISTS (
+      SELECT 1 FROM property_delegations
+       WHERE tenant_id = NEW.tenant_id AND actor_id = NEW.submitted_by
+         AND property_id = v_prop AND revoked_at IS NULL
+    ) THEN
+      RAISE EXCEPTION 'Report submitter must be active and delegated to this property';
+    END IF;
+    IF NEW.version > 1 THEN
+      SELECT booking_id, version INTO v_prev_booking, v_prev_version
+        FROM banquet_reports
+       WHERE tenant_id = NEW.tenant_id AND id = NEW.supersedes_id;
+      IF v_prev_booking IS NULL OR v_prev_booking <> NEW.booking_id OR v_prev_version <> NEW.version - 1 THEN
+        RAISE EXCEPTION 'supersedes_id must reference version % of the same booking', NEW.version - 1;
+      END IF;
+    END IF;
+    IF NEW.reviewed_by IS NOT NULL OR NEW.accepted_at IS NOT NULL THEN
+      RAISE EXCEPTION 'New reports cannot carry pre-populated reviewer sign-off fields';
+    END IF;
+  END IF;
+
   IF TG_OP = 'UPDATE' THEN
-    IF NEW.booking_id <> OLD.booking_id OR NEW.version <> OLD.version
+    IF NEW.id <> OLD.id OR NEW.tenant_id <> OLD.tenant_id
+       OR NEW.booking_id <> OLD.booking_id OR NEW.version <> OLD.version
+       OR NEW.supersedes_id IS DISTINCT FROM OLD.supersedes_id
        OR NEW.evidence_hash <> OLD.evidence_hash OR NEW.submitted_by <> OLD.submitted_by
        OR NEW.billing_period <> OLD.billing_period THEN
-      RAISE EXCEPTION 'Report evidence fields are immutable — create a new version instead';
+      RAISE EXCEPTION 'Report evidence and chain fields are immutable — create a new version instead';
     END IF;
     IF NOT (
-      (OLD.status = 'DRAFT'     AND NEW.status IN ('SUBMITTED')) OR
+      (OLD.status = 'DRAFT'     AND NEW.status = 'SUBMITTED') OR
       (OLD.status = 'SUBMITTED' AND NEW.status IN ('ACCEPTED','REJECTED')) OR
-      (OLD.status = 'ACCEPTED'  AND NEW.status IN ('SUPERSEDED'))
+      (OLD.status = 'ACCEPTED'  AND NEW.status = 'SUPERSEDED')
     ) THEN
       RAISE EXCEPTION 'Illegal report transition % -> %', OLD.status, NEW.status;
     END IF;
@@ -251,7 +360,6 @@ BEGIN
     IF EXISTS (SELECT 1 FROM cancellations WHERE tenant_id = NEW.tenant_id AND booking_id = NEW.booking_id) THEN
       RAISE EXCEPTION 'Cannot accept banquet report on a cancelled booking';
     END IF;
-    SELECT property_id INTO v_prop FROM bookings WHERE tenant_id = NEW.tenant_id AND id = NEW.booking_id;
     SELECT role, active INTO v_role, v_active FROM actors WHERE tenant_id = NEW.tenant_id AND id = NEW.reviewed_by;
     IF v_role <> 'HOTEL_MANAGER' OR NOT COALESCE(v_active, false) OR NOT EXISTS (
       SELECT 1 FROM property_delegations
@@ -289,7 +397,6 @@ CREATE TABLE journal_entries (
   FOREIGN KEY (tenant_id, reverses_id) REFERENCES journal_entries(tenant_id, id)
 );
 
--- [V14 FIX] Prevent reversing the same journal entry twice under different idempotency keys
 CREATE UNIQUE INDEX idx_one_reversal_per_entry
   ON journal_entries (tenant_id, reverses_id)
   WHERE event_type = 'REVERSAL';
@@ -308,7 +415,6 @@ CREATE TABLE journal_lines (
   FOREIGN KEY (tenant_id, entry_id) REFERENCES journal_entries(tenant_id, id)
 );
 
--- [V14 FIX] EARN requires matching ACCEPTED report + open booking + step-3 verified attendance
 CREATE FUNCTION guard_earn_requires_acceptance() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW.event_type = 'EARN' THEN
@@ -341,14 +447,20 @@ CREATE TRIGGER trg_guard_earn
   BEFORE INSERT ON journal_entries
   FOR EACH ROW EXECUTE FUNCTION guard_earn_requires_acceptance();
 
--- [V14 FIX] Deferred check on BOTH journal_entries & journal_lines (blocks empty header-only commits!)
+-- [V14.1 P0 FIX] Explicit IF TG_TABLE_NAME branch prevents PG16 SQLSTATE 42703 ("no field entry_id")
 CREATE FUNCTION verify_entry_complete_and_balanced() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE v_entry UUID; v_count INTEGER; v_delta BIGINT;
 BEGIN
-  v_entry := CASE WHEN TG_TABLE_NAME = 'journal_entries' THEN NEW.id ELSE NEW.entry_id END;
+  IF TG_TABLE_NAME = 'journal_entries' THEN
+    v_entry := NEW.id;
+  ELSE
+    v_entry := NEW.entry_id;
+  END IF;
+
   SELECT COUNT(*), COALESCE(SUM(CASE WHEN direction='DEBIT' THEN amount_paise ELSE -amount_paise END), 0)
     INTO v_count, v_delta FROM journal_lines
    WHERE tenant_id = NEW.tenant_id AND entry_id = v_entry;
+
   IF v_count < 2 THEN
     RAISE EXCEPTION 'Incomplete journal entry % (lines=%, min 2 required)', v_entry, v_count;
   END IF;
@@ -371,7 +483,7 @@ CREATE CONSTRAINT TRIGGER trg_entry_balanced
 CREATE FUNCTION deny_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION 'Append-only ledger/audit table — append a REVERSAL instead'; END; $$;
 
--- Pooled Multi-Tenant RLS via current_setting('app.tenant_id', true)
+-- [V14.1 FIX] Pooled Multi-Tenant RLS using fail-closed require_tenant_id()
 DO $$
 DECLARE t text;
 BEGIN
@@ -383,7 +495,7 @@ BEGIN
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format(
-      'CREATE POLICY tenant_isolation ON %I USING (tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid) WITH CHECK (tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid)',
+      'CREATE POLICY tenant_isolation ON %I USING (tenant_id = require_tenant_id()) WITH CHECK (tenant_id = require_tenant_id())',
       t
     );
   END LOOP;
@@ -394,7 +506,7 @@ END $$;
 
 COMMIT;`;
 
-export const POSTGRES_V1221_REFERENCE_SQL = `-- V12.2.1 & V13.0 Forensics — Defects Found & Fixed in V14.0
+export const POSTGRES_V1221_REFERENCE_SQL = `-- V12.2.1, V13.0 & V14.0 Forensics — Defects Found & Remediated in V14.1
 --
 -- [Imported V12.2.1 design/001.sql defects]
 --   1. tenant=current_user -> role-per-tenant fails pooled SaaS hosting
@@ -405,14 +517,20 @@ export const POSTGRES_V1221_REFERENCE_SQL = `-- V12.2.1 & V13.0 Forensics — De
 --   6. attendance.at_time had no event window bound -> 5-year-late fake clock-in
 --   7. Zero banquet_reports table -> report lifecycle absent from SQL & OpenAPI
 --
--- [Additional V13.0 bugs caught in our Brutal Re-Audit Round 2 — fixed in V14.0!]
---   8. Missing CREATE EXTENSION IF NOT EXISTS btree_gist -> crashed on fresh PG16
---   9. seed.sql typo UUID ('...8333' vs '...8111') -> immediate FK/RLS failure
+-- [V13.0 Round-2 bugs fixed]
+--   8. Missing CREATE EXTENSION IF NOT EXISTS btree_gist
+--   9. seed.sql typo UUID ('...8333' vs '...8111')
 --  10. attendance step-3 didn't check HOTEL_MANAGER role, property delegation, or step-2 actor
---  11. attendance step-3 blocked next-morning wedding sign-off (capped at ends_at + 3h vs 48h)
---  12. banquet_reports allowed UPDATE of evidence_hash/submitted_by, DELETE & cancelled accepts
+--  11. attendance step-3 capped at ends_at + 3h instead of 48h
+--  12. banquet_reports lacked immutability, DELETE block & cancelled accept block
 --  13. guard_earn didn't match report.booking_id = NEW.booking_id or verify step-3 exists
---  14. journal_entries lacked reverses_id NOT NULL, unique reversal index & min-2-lines trigger`;
+--  14. journal_entries lacked reverses_id NOT NULL, unique reversal index & min-2-lines trigger
+--
+-- [V14.0 Independent Audit P0 defects fixed in V14.1!]
+--  15. PG16.14 rejected balanced Rs.1/Rs.1 commit (SQLSTATE 42703 in CASE branch) -> fixed w/ IF TG_TABLE_NAME
+--  16. RLS silently evaluated NULL tenant context -> fixed w/ fail-closed require_tenant_id() (SQLSTATE 42501)
+--  17. assignments enforced seat uniqueness only -> added status='ACTIVE' partial unique + FOR UPDATE capacity trigger
+--  18. guard_banquet_report_integrity didn't harden INSERT (pre-ACCEPTED bypass, chain validation, submitter delegation)`;
 
 export const POSTGRES_MIGRATION_SQL = POSTGRES_V14_MIGRATION_SQL;
 
@@ -423,6 +541,7 @@ DROP TRIGGER IF EXISTS trg_entry_min_lines ON atithi_v14.journal_entries;
 DROP TRIGGER IF EXISTS trg_guard_earn ON atithi_v14.journal_entries;
 DROP TRIGGER IF EXISTS trg_banquet_report_integrity ON atithi_v14.banquet_reports;
 DROP TRIGGER IF EXISTS trg_attendance_integrity ON atithi_v14.attendance_events;
+DROP TRIGGER IF EXISTS trg_assignment_seat_capacity ON atithi_v14.assignments;
 DROP TABLE IF EXISTS atithi_v14.journal_lines;
 DROP TABLE IF EXISTS atithi_v14.journal_entries;
 DROP TABLE IF EXISTS atithi_v14.banquet_reports;
@@ -435,15 +554,17 @@ DROP TABLE IF EXISTS atithi_v14.property_delegations;
 DROP TABLE IF EXISTS atithi_v14.actors;
 DROP TABLE IF EXISTS atithi_v14.properties;
 DROP TABLE IF EXISTS atithi_v14.tenants;
+DROP FUNCTION IF EXISTS atithi_v14.enforce_assignment_seat_capacity();
 DROP FUNCTION IF EXISTS atithi_v14.enforce_attendance_integrity();
 DROP FUNCTION IF EXISTS atithi_v14.guard_banquet_report_integrity();
 DROP FUNCTION IF EXISTS atithi_v14.guard_earn_requires_acceptance();
 DROP FUNCTION IF EXISTS atithi_v14.verify_entry_complete_and_balanced();
 DROP FUNCTION IF EXISTS atithi_v14.deny_mutation();
+DROP FUNCTION IF EXISTS atithi_v14.require_tenant_id();
 DROP SCHEMA IF EXISTS atithi_v14;
 COMMIT;`;
 
-export const POSTGRES_SEED_SQL = `-- Synthetic V14.0 Seed (Fixed UUID typo 8333 -> 8111 · Zero real PII · Zero live funds)
+export const POSTGRES_SEED_SQL = `-- Synthetic V14.1 Seed (Zero real PII · Zero live funds)
 BEGIN;
 SELECT set_config('app.tenant_id', '11111111-1111-4111-8111-111111111111', true);
 INSERT INTO atithi_v14.tenants (id, slug)
@@ -462,96 +583,588 @@ COMMIT;`;
 
 export const OPENAPI_YAML_SPEC = `openapi: 3.1.0
 info:
-  title: AtithiOps V14.0 — Hotel-First Banquet Reconciliation API
-  version: 14.0.0
+  title: AtithiOps V14.1 — Hotel-First Banquet Reconciliation API
+  version: 14.1.0
   description: >
-    Complete REST contract closing V12.2.1 & V13.0 gaps: Auth/Sessions (Bearer
-    in-memory token OR HttpOnly; Secure; SameSite=None; Partitioned cookie with
-    Origin/CSRF check), GET reads, full Signed Banquet Report lifecycle (correction
-    versions ALWAYS reset to SUBMITTED for fresh sign-off), Printable QR paper-sheet
-    photo sync, Tally/Zoho formula-safe CSV exports, Disputes, and immutable
-    single-use post-EARN Reversals. All mutations require Idempotency-Key (UUID)
-    bound to canonical FIPS 180-4 SHA-256 payload fingerprint (HTTP 409 on mismatch
-    or duplicate reversal).
+    Contract specification (22 operations) with typed response definitions and
+    Bearer/Session securitySchemes. Server runtime implementation & live
+    PostgreSQL 16 verification remain PENDING EXTERNAL GATE.
+    All mutations require Idempotency-Key (UUID) verified against server-recomputed
+    canonical FIPS 180-4 SHA-256 payload fingerprints (HTTP 409 on mismatch or
+    duplicate reversal).
 servers:
   - url: https://api.atithiops.example/v1
 security:
   - bearerSession: []
+  - cookieSession: []
 paths:
   /auth/login:
     post:
-      summary: Issue expiring, revocable opaque session (explicit sessionExpiresAtIso required)
+      summary: Issue expiring, revocable opaque session
+      security: []
+      responses:
+        '200':
+          description: Authenticated session issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '400': { $ref: '#/components/responses/BadRequest400' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '422': { $ref: '#/components/responses/Unprocessable422' }
+        '500': { $ref: '#/components/responses/ServerError500' }
+
   /auth/logout:
     post:
       summary: Revoke active session immediately
+      responses:
+        '200':
+          description: Session revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckResponse'
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '500': { $ref: '#/components/responses/ServerError500' }
+
   /me:
     get:
       summary: Resolve authenticated actor, tenant, role, expiry & delegated property IDs
+      responses:
+        '200':
+          description: Active actor profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActorProfile'
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '500': { $ref: '#/components/responses/ServerError500' }
 
   /bookings:
     get:
       summary: List bookings scoped to caller's active delegated properties (paginated)
+      responses:
+        '200':
+          description: Paginated booking list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingListResponse'
+        '400': { $ref: '#/components/responses/BadRequest400' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '500': { $ref: '#/components/responses/ServerError500' }
     post:
       summary: Create banquet booking request (HOTEL_MANAGER · Idempotency-Key)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Booking created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingRecord'
+        '400': { $ref: '#/components/responses/BadRequest400' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '409': { $ref: '#/components/responses/Conflict409' }
+        '422': { $ref: '#/components/responses/Unprocessable422' }
+        '500': { $ref: '#/components/responses/ServerError500' }
+
   /bookings/{bookingId}:
     get:
       summary: Fetch single booking + assignments + current active report version
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      responses:
+        '200':
+          description: Booking detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingRecord'
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '404': { $ref: '#/components/responses/NotFound404' }
+        '500': { $ref: '#/components/responses/ServerError500' }
+
   /bookings/{bookingId}/cancellations:
     post:
       summary: Cancel open booking (HOTEL_MANAGER · blocks subsequent report accept/EARN)
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Booking cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckResponse'
+        '400': { $ref: '#/components/responses/BadRequest400' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '404': { $ref: '#/components/responses/NotFound404' }
+        '409': { $ref: '#/components/responses/Conflict409' }
+        '422': { $ref: '#/components/responses/Unprocessable422' }
+        '500': { $ref: '#/components/responses/ServerError500' }
 
   /bookings/{bookingId}/assignments:
     post:
-      summary: Assign worker to seat; supports replacesId preserving worked minutes (AGENCY_DISPATCHER)
+      summary: Assign worker to seat; enforces capacity & supports replacesId (AGENCY_DISPATCHER)
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Assignment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentRecord'
+        '400': { $ref: '#/components/responses/BadRequest400' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '404': { $ref: '#/components/responses/NotFound404' }
+        '409': { $ref: '#/components/responses/Conflict409' }
+        '422': { $ref: '#/components/responses/Unprocessable422' }
+        '500': { $ref: '#/components/responses/ServerError500' }
+
   /assignments/{assignmentId}/clock:
     post:
       summary: Record step 1 (IN) or step 2 (OUT) within +/-3h window & valid TZ offset
+      parameters:
+        - $ref: '#/components/parameters/AssignmentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Clock event recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttendanceEventRecord'
+        '400': { $ref: '#/components/responses/BadRequest400' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '404': { $ref: '#/components/responses/NotFound404' }
+        '409': { $ref: '#/components/responses/Conflict409' }
+        '422': { $ref: '#/components/responses/Unprocessable422' }
+        '500': { $ref: '#/components/responses/ServerError500' }
+
   /assignments/{assignmentId}/verify:
     post:
-      summary: Record step 3 independent verification within 48h (HOTEL_MANAGER w/ delegation, <> step 1 & 2)
+      summary: Record step 3 independent verification within 48h (HOTEL_MANAGER w/ delegation)
+      parameters:
+        - $ref: '#/components/parameters/AssignmentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Attendance independently verified
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttendanceEventRecord'
+        '400': { $ref: '#/components/responses/BadRequest400' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '404': { $ref: '#/components/responses/NotFound404' }
+        '409': { $ref: '#/components/responses/Conflict409' }
+        '422': { $ref: '#/components/responses/Unprocessable422' }
+        '500': { $ref: '#/components/responses/ServerError500' }
 
   /bookings/{bookingId}/reports:
     get:
       summary: Read full immutable version chain of banquet attendance reports
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      responses:
+        '200':
+          description: Report version chain
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportListResponse'
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '404': { $ref: '#/components/responses/NotFound404' }
+        '500': { $ref: '#/components/responses/ServerError500' }
     post:
       summary: Create draft signed attendance report (OPERATOR_ADMIN · Idempotency-Key)
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Draft report created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BanquetReportRecord'
+        '400': { $ref: '#/components/responses/BadRequest400' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '404': { $ref: '#/components/responses/NotFound404' }
+        '409': { $ref: '#/components/responses/Conflict409' }
+        '422': { $ref: '#/components/responses/Unprocessable422' }
+        '500': { $ref: '#/components/responses/ServerError500' }
+
   /reports/paper-upload:
     post:
       summary: Upload signed QR-numbered paper backup sheet (deduplicated by offline_seq)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Paper backup queued/reconciled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AckResponse'
+        '400': { $ref: '#/components/responses/BadRequest400' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '409': { $ref: '#/components/responses/Conflict409' }
+        '422': { $ref: '#/components/responses/Unprocessable422' }
+        '500': { $ref: '#/components/responses/ServerError500' }
+
   /reports/{reportId}/submit:
     post:
-      summary: Freeze SHA-256 evidence hash & submit for independent hotel approval (OPERATOR_ADMIN)
+      summary: Freeze SHA-256 evidence hash & submit for independent hotel approval
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Report submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BanquetReportRecord'
+        '400': { $ref: '#/components/responses/BadRequest400' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '404': { $ref: '#/components/responses/NotFound404' }
+        '409': { $ref: '#/components/responses/Conflict409' }
+        '422': { $ref: '#/components/responses/Unprocessable422' }
+        '500': { $ref: '#/components/responses/ServerError500' }
+
   /reports/{reportId}/accept:
     post:
-      summary: Independent HOTEL_MANAGER sign-off (blocks cancelled bookings & self-approval)
+      summary: Independent HOTEL_MANAGER sign-off (atomically supersedes prior ACCEPTED version if v>1)
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Report accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BanquetReportRecord'
+        '400': { $ref: '#/components/responses/BadRequest400' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '404': { $ref: '#/components/responses/NotFound404' }
+        '409': { $ref: '#/components/responses/Conflict409' }
+        '422': { $ref: '#/components/responses/Unprocessable422' }
+        '500': { $ref: '#/components/responses/ServerError500' }
+
   /reports/{reportId}/reject:
     post:
       summary: Return report with mandatory reason code (HOTEL_MANAGER)
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Report rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BanquetReportRecord'
+        '400': { $ref: '#/components/responses/BadRequest400' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '404': { $ref: '#/components/responses/NotFound404' }
+        '409': { $ref: '#/components/responses/Conflict409' }
+        '422': { $ref: '#/components/responses/Unprocessable422' }
+        '500': { $ref: '#/components/responses/ServerError500' }
+
   /reports/{reportId}/supersede:
     post:
-      summary: Create v(n+1) correction in SUBMITTED state (NEVER inherits prior signature!)
+      summary: Create v(n+1) correction in SUBMITTED state (keeps prior ACCEPTED active until v(n+1) signed)
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Correction draft created in SUBMITTED state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BanquetReportRecord'
+        '400': { $ref: '#/components/responses/BadRequest400' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '404': { $ref: '#/components/responses/NotFound404' }
+        '409': { $ref: '#/components/responses/Conflict409' }
+        '422': { $ref: '#/components/responses/Unprocessable422' }
+        '500': { $ref: '#/components/responses/ServerError500' }
+
   /reports/{reportId}/export:
     get:
       summary: Download RFC-4180 formula-neutralized Tally/Zoho CSV or JSON export
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      responses:
+        '200':
+          description: Export stream
+          content:
+            text/csv:
+              schema: { type: string }
+            application/json:
+              schema: { $ref: '#/components/schemas/BanquetReportRecord' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '404': { $ref: '#/components/responses/NotFound404' }
+        '500': { $ref: '#/components/responses/ServerError500' }
 
   /disputes:
     post:
       summary: Open accessible worker/agency/hotel dispute (free appeal channel)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Dispute opened
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisputeRecord'
+        '400': { $ref: '#/components/responses/BadRequest400' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '409': { $ref: '#/components/responses/Conflict409' }
+        '422': { $ref: '#/components/responses/Unprocessable422' }
+        '500': { $ref: '#/components/responses/ServerError500' }
+
   /disputes/{disputeId}/resolve:
     post:
       summary: Independent reviewer resolution (differs from BOTH opener and subject actor)
+      parameters:
+        - $ref: '#/components/parameters/DisputeId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Dispute resolved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisputeRecord'
+        '400': { $ref: '#/components/responses/BadRequest400' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '404': { $ref: '#/components/responses/NotFound404' }
+        '409': { $ref: '#/components/responses/Conflict409' }
+        '422': { $ref: '#/components/responses/Unprocessable422' }
+        '500': { $ref: '#/components/responses/ServerError500' }
 
   /ledger/trial-balance:
     get:
       summary: Tenant-scoped double-entry trial balance (HOTEL_FINANCE | FINANCE_OPS)
+      responses:
+        '200':
+          description: Balanced trial balance report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrialBalanceResponse'
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '500': { $ref: '#/components/responses/ServerError500' }
+
   /ledger/reversals:
     post:
       summary: Append immutable mirror REVERSAL entry (HTTP 409 on duplicate reversal under any key)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Reversal journal entry appended
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JournalEntryResponse'
+        '400': { $ref: '#/components/responses/BadRequest400' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '404': { $ref: '#/components/responses/NotFound404' }
+        '409': { $ref: '#/components/responses/Conflict409' }
+        '422': { $ref: '#/components/responses/Unprocessable422' }
+        '500': { $ref: '#/components/responses/ServerError500' }
 
 components:
   securitySchemes:
     bearerSession:
       type: http
       scheme: bearer
-      description: Short-lived opaque server-verified token held in memory (or SameSite=None; Partitioned cookie + Origin check)
+      description: Short-lived opaque server-verified token held in memory
+    cookieSession:
+      type: apiKey
+      in: cookie
+      name: atithi_session
+      description: HttpOnly; Secure; SameSite=None; Partitioned session cookie with Origin/CSRF check
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+    BookingId:
+      name: bookingId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    AssignmentId:
+      name: assignmentId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ReportId:
+      name: reportId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    DisputeId:
+      name: disputeId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [code, message, requestId]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        requestId: { type: string }
+    AckResponse:
+      type: object
+      required: [ok, id]
+      properties:
+        ok: { type: boolean }
+        id: { type: string }
+    SessionResponse:
+      type: object
+      required: [token, sessionExpiresAtIso, actor]
+      properties:
+        token: { type: string }
+        sessionExpiresAtIso: { type: string, format: date-time }
+        actor: { $ref: '#/components/schemas/ActorProfile' }
+    ActorProfile:
+      type: object
+      required: [userId, tenantId, role, delegatedSiteIds]
+      properties:
+        userId: { type: string, format: uuid }
+        tenantId: { type: string, format: uuid }
+        role: { type: string }
+        delegatedSiteIds:
+          type: array
+          items: { type: string, format: uuid }
+    BookingRecord:
+      type: object
+      required: [id, propertyId, startsAt, endsAt, seats]
+      properties:
+        id: { type: string, format: uuid }
+        propertyId: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        seats: { type: integer, minimum: 1, maximum: 500 }
+    BookingListResponse:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/BookingRecord' }
+        nextCursor: { type: [string, 'null'] }
+    AssignmentRecord:
+      type: object
+      required: [id, bookingId, seat, status, workerFeePaise]
+      properties:
+        id: { type: string, format: uuid }
+        bookingId: { type: string, format: uuid }
+        seat: { type: integer, minimum: 1 }
+        status: { type: string, enum: [ACTIVE, REPLACED] }
+        workerFeePaise: { type: integer, const: 0 }
+    AttendanceEventRecord:
+      type: object
+      required: [assignmentId, step, atTime, actorId]
+      properties:
+        assignmentId: { type: string, format: uuid }
+        step: { type: integer, enum: [1, 2, 3] }
+        atTime: { type: string, format: date-time }
+        actorId: { type: string, format: uuid }
+    BanquetReportRecord:
+      type: object
+      required: [id, bookingId, version, status, evidenceHash]
+      properties:
+        id: { type: string, format: uuid }
+        bookingId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        status: { type: string, enum: [DRAFT, SUBMITTED, ACCEPTED, REJECTED, SUPERSEDED] }
+        evidenceHash: { type: string, pattern: '^[a-f0-9]{64}$' }
+    ReportListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/BanquetReportRecord' }
+    DisputeRecord:
+      type: object
+      required: [id, status, openedByUserId]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [OPEN, RESOLVED] }
+        openedByUserId: { type: string, format: uuid }
+    TrialBalanceResponse:
+      type: object
+      required: [isBalanced, totalDebitsPaise, totalCreditsPaise, imbalancePaise]
+      properties:
+        isBalanced: { type: boolean }
+        totalDebitsPaise: { type: integer }
+        totalCreditsPaise: { type: integer }
+        imbalancePaise: { type: integer }
+    JournalEntryResponse:
+      type: object
+      required: [id, fingerprint, eventType]
+      properties:
+        id: { type: string, format: uuid }
+        fingerprint: { type: string, pattern: '^[a-f0-9]{64}$' }
+        eventType: { type: string }
+  responses:
+    BadRequest400:
+      description: Malformed request syntax or missing required header
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+    Unauthorized401:
+      description: Missing, expired, or revoked session
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+    Forbidden403:
+      description: Tenant mismatch, missing property delegation, or separation-of-duties violation
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+    NotFound404:
+      description: Resource not found inside caller tenant scope
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+    Conflict409:
+      description: Idempotency fingerprint mismatch, duplicate active report, or duplicate reversal
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+    Unprocessable422:
+      description: Domain rule validation failure (capacity exceeded, cancelled booking, unbalanced journal)
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+    ServerError500:
+      description: Unexpected server error
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
 `;

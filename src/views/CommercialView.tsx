@@ -32,8 +32,11 @@ import {
   v1221ShutdownReserve,
   v13FindHotelMilestones,
   v13HotelSaasModel,
+  v14AnnualContractModel,
+  v14CashFlowStressScenarios,
   v14CashFlowValley,
   v14FindHardenedMilestones,
+  v14FourPricingTracks,
   v14HardenedSaasModel,
 } from '../domain/v13Engine';
 import { MetricCell, NoticeCallout, SectionHeader, SubNavTabs } from '../components/ui';
@@ -174,16 +177,6 @@ export function CommercialView() {
     [hotelCacRupees, founderDrawRupees]
   );
 
-  const v14CashChart = useMemo(
-    () =>
-      v14CashFlow.rows.map((r) => ({
-        month: `M${r.month}`,
-        monthly: Math.round(r.monthlyBillingCumCashPaise / 100),
-        annual: Math.round(r.annualPrepayCumCashPaise / 100),
-      })),
-    [v14CashFlow]
-  );
-
   const v14LoadedRes = useMemo(
     () =>
       v14HardenedSaasModel({
@@ -196,6 +189,18 @@ export function CommercialView() {
     [properties, arpuRupees, founderDrawRupees, hotelCacRupees, retentionMonths]
   );
 
+  const v14Tracks = useMemo(() => v14FourPricingTracks(INR(founderDrawRupees)), [founderDrawRupees]);
+  const v14Stress = useMemo(() => v14CashFlowStressScenarios(), []);
+  const v14AnnualLoaded = useMemo(
+    () =>
+      v14AnnualContractModel({
+        properties,
+        founderEngPaise: INR(founderDrawRupees),
+        cacPerPropRupees: Math.max(6000, hotelCacRupees),
+        retentionMonths,
+      }),
+    [properties, founderDrawRupees, hotelCacRupees, retentionMonths]
+  );
   const v14Milestones = useMemo(
     () => v14FindHardenedMilestones({ founderEngPaise: INR(founderDrawRupees) }),
     [founderDrawRupees]
@@ -436,57 +441,156 @@ export function CommercialView() {
       {tab === 'cashflow' && (
         <div className="space-y-6">
           <SectionHeader
-            title="V14.0 12-Month Cash-Flow Valley & India Wedding-Season Monsoon Stress"
-            description="Why monthly billing silently kills bootstrapped SaaS: upfront CAC (₹10k/hotel) + Jul–Sep monsoon pauses sink monthly billing to −₹4.59L cash. Annual Prepay (₹59,990/yr + ₹9,999 setup) eliminates the cash trough completely."
+            title="V14.1 Reconciled Cash Flow, Deferred Revenue Liability &amp; 4 Pricing Tracks"
+            description="Fixes V14.0's two CFO defects: (1) stops blending ₹6,999/mo margins with ₹59,990/yr prepay cash, and (2) separates Bank Cash from undelivered Deferred Revenue Liability, GST, and Refund Reserve."
           />
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <MetricCell
-              label="Monthly Billing Cash Trough"
-              value={formatINR(v14CashFlow.monthlyMinCashPaise, 0)}
-              subtext="Upfront CAC + Jul–Sep monsoon dip"
+              label="Month-12 Bank Cash (30 Annual)"
+              value={formatINR(v14CashFlow.month12AnnualCashPaise)}
+              subtext={`vs ${formatINR(v14CashFlow.month12MonthlyCashPaise, 0)} monthly billing`}
+            />
+            <MetricCell
+              label="Earned Subscription Rev (Y1)"
+              value={formatINR(v14CashFlow.closingEarnedSubRevenuePaise)}
+              subtext="Delivered service months only"
+            />
+            <MetricCell
+              label={`Deferred Revenue (${v14CashFlow.closingRemainingServiceMonths} mo)`}
+              value={formatINR(v14CashFlow.closingDeferredRevenuePaise)}
+              subtext="Unearned obligation — NOT free cash!"
               tone="danger"
             />
             <MetricCell
-              label="Annual Prepay Cash Trough"
-              value={formatINR(v14CashFlow.annualMinCashPaise, 0)}
-              subtext="Day-1 CAC fully funded by customer!"
-              tone="positive"
+              label="GST Collected (18% Pass-Through)"
+              value={formatINR(v14CashFlow.closingGstCollectedPaise)}
+              subtext="Statutory liability (separate from revenue)"
             />
             <MetricCell
-              label="Month-12 Bank Cash (Annual)"
-              value={formatINR(v14CashFlow.month12AnnualCashPaise, 0)}
-              subtext={`vs ${formatINR(v14CashFlow.month12MonthlyCashPaise, 0)} monthly`}
-              tone={v14CashFlow.month12AnnualCashPaise >= 0 ? 'positive' : 'danger'}
+              label="Refund Reserve (2.5%)"
+              value={formatINR(v14CashFlow.closingRefundReservePaise)}
+              subtext="Held against prepay cancellation risk"
             />
             <MetricCell
-              label="V14.0 Loaded Milestones"
-              value={`${v14Milestones.breakEvenProps ?? '—'} / ${v14Milestones.target30Props ?? '—'} / ${v14Milestones.target35Props ?? '—'}`}
-              subtext="BEP / 30% / 35% (incl. CA/VAPT)"
+              label="Unrestricted Operating Cash"
+              value={formatINR(v14CashFlow.closingUnrestrictedOperatingCashPaise)}
+              subtext="Bank cash minus deferred rev & refund reserve"
+              tone={v14CashFlow.closingUnrestrictedOperatingCashPaise >= 0 ? 'positive' : 'danger'}
             />
           </div>
+
+          <section className="space-y-3">
+            <h3 className="text-sm font-semibold text-[#0F172A]">
+              All 4 Separated Pricing Tracks (Founder Draw: {formatINR(INR(founderDrawRupees), 0)}/mo · ₹10k CAC)
+            </h3>
+            <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] font-semibold text-[#475569]">
+                    <th className="py-2.5 px-4">Track</th>
+                    <th className="py-2.5 px-4 text-right">BEP</th>
+                    <th className="py-2.5 px-4 text-right">30% Margin</th>
+                    <th className="py-2.5 px-4 text-right">35% Margin</th>
+                    <th className="py-2.5 px-4 text-right">@ 35 Hotels / mo</th>
+                    <th className="py-2.5 px-4">Note</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0] font-mono tabular-nums">
+                  {v14Tracks.tracks.map((t) => (
+                    <tr key={t.id}>
+                      <td className="py-2.5 px-4 font-sans min-w-[210px]">
+                        <div className="font-medium text-[#0F172A]">{t.label}</div>
+                        <div className="text-[11px] text-[#64748B]">{t.billingBasis}</div>
+                      </td>
+                      <td className="py-2.5 px-4 text-right">{t.breakEvenProps ?? '—'}</td>
+                      <td className="py-2.5 px-4 text-right">{t.target30Props ?? '—'}</td>
+                      <td className="py-2.5 px-4 text-right">{t.target35Props ?? '—'}</td>
+                      <td className="py-2.5 px-4 text-right font-semibold">
+                        {formatINR(t.at35ProfitPaise)} ({t.at35MarginPct.toFixed(2)}%)
+                      </td>
+                      <td className="py-2.5 px-4 font-sans text-[#475569] min-w-[210px]">{t.note}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-[#475569]">
+              Minimum annual price @ 35 hotels (recurring only, ₹60k draw):{' '}
+              <strong>₹{(v14Tracks.minAnnual30RecurringOnlyRupees ?? 0).toLocaleString('en-IN')}/yr</strong> for 30%
+              post-tax margin ·{' '}
+              <strong>₹{(v14Tracks.minAnnual35RecurringOnlyRupees ?? 0).toLocaleString('en-IN')}/yr</strong> for 35%.
+              Current slider ({properties} hotels) annual ₹59,990+setup P&amp;L:{' '}
+              <strong>{formatINR(v14AnnualLoaded.afterTaxProfitPaise)}</strong> (
+              {(v14AnnualLoaded.marginPct ?? 0).toFixed(2)}%) · Loaded monthly BEP/30%/35%:{' '}
+              <strong>{v14Milestones.breakEvenProps} / {v14Milestones.target30Props} / {v14Milestones.target35Props}</strong>.
+            </p>
+          </section>
+
+          <section className="space-y-3">
+            <h3 className="text-sm font-semibold text-[#0F172A]">Collection Delay &amp; Founder-Draw Stress Scenarios (30 Hotels)</h3>
+            <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] font-semibold text-[#475569]">
+                    <th className="py-2.5 px-4">Scenario</th>
+                    <th className="py-2.5 px-4 text-right">Cash Trough</th>
+                    <th className="py-2.5 px-4 text-right">M12 Bank Cash</th>
+                    <th className="py-2.5 px-4 text-right">Deferred Rev Liab.</th>
+                    <th className="py-2.5 px-4 text-right">Unrestricted Cash</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0] font-mono tabular-nums">
+                  {v14Stress.map((s) => (
+                    <tr key={s.scenario}>
+                      <td className="py-2.5 px-4 font-sans font-medium text-[#0F172A]">{s.scenario}</td>
+                      <td className={`py-2.5 px-4 text-right font-semibold ${s.troughPaise < 0 ? 'text-[#B91C1C]' : 'text-[#15803D]'}`}>
+                        {formatINR(s.troughPaise)}
+                      </td>
+                      <td className="py-2.5 px-4 text-right">{formatINR(s.month12BankCashPaise)}</td>
+                      <td className="py-2.5 px-4 text-right text-[#B45309]">{formatINR(s.deferredRevPaise)}</td>
+                      <td className={`py-2.5 px-4 text-right font-semibold ${s.unrestrictedCashPaise < 0 ? 'text-[#B91C1C]' : 'text-[#15803D]'}`}>
+                        {formatINR(s.unrestrictedCashPaise)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
           <div className="bg-white border border-[#E2E8F0] rounded-lg p-5">
             <h3 className="text-sm font-semibold text-[#0F172A] mb-3">
-              Cumulative Bank Cash — Annual Prepay (Green) vs Monthly Billing w/ Monsoon Pause (Red)
+              Cumulative Bank Cash — Annual Prepay vs Monthly Billing (Red) &amp; Deferred Rev Liability (Amber)
             </h3>
             <div className="h-[280px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={v14CashChart} margin={{ top: 8, right: 16, left: 4, bottom: 0 }}>
+                <LineChart
+                  data={v14CashFlow.rows.map((r) => ({
+                    month: `M${r.month}`,
+                    monthly: Math.round(r.monthlyBillingCumCashPaise / 100),
+                    annual: Math.round(r.annualPrepayCumCashPaise / 100),
+                    deferred: Math.round(r.deferredRevenueLiabilityPaise / 100),
+                  }))}
+                  margin={{ top: 8, right: 16, left: 4, bottom: 0 }}
+                >
                   <CartesianGrid stroke="#E2E8F0" strokeDasharray="3 3" />
                   <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#64748B' }} />
                   <YAxis tick={{ fontSize: 11, fill: '#64748B' }} tickFormatter={(v) => `₹${Math.round(v / 1000)}k`} width={64} />
                   <Tooltip formatter={(val) => `₹${Number(val).toLocaleString('en-IN')}`} />
                   <ReferenceLine y={0} stroke="#0F172A" strokeDasharray="4 4" />
-                  <Line type="monotone" dataKey="annual" name="V14.0 Annual Prepay (₹59,990/yr + ₹9,999)" stroke="#15803D" strokeWidth={2.5} dot={{ r: 3 }} />
-                  <Line type="monotone" dataKey="monthly" name="V13.0 Monthly Billing (₹0 setup + monsoon)" stroke="#B91C1C" strokeWidth={2.5} dot={{ r: 3 }} />
+                  <Line type="monotone" dataKey="annual" name="Annual Prepay Bank Cash (incl. unearned)" stroke="#15803D" strokeWidth={2.5} dot={{ r: 3 }} />
+                  <Line type="monotone" dataKey="deferred" name="Deferred Revenue Liability (undelivered)" stroke="#B45309" strokeWidth={2} strokeDasharray="5 3" dot={{ r: 2 }} />
+                  <Line type="monotone" dataKey="monthly" name="Monthly Billing Bank Cash (monsoon dip)" stroke="#B91C1C" strokeWidth={2.5} dot={{ r: 3 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
           </div>
-          <NoticeCallout tone="green" title="Working-Capital Breakthrough (Zero VC Needed)">
-            Switching from monthly billing to <strong>Annual Prepay (₹59,990/yr) + ₹9,999 onboarding setup</strong>{' '}
-            swings Year-1 cash by{' '}
-            <strong>{formatINR(v14CashFlow.month12AnnualCashPaise - v14CashFlow.month12MonthlyCashPaise, 0)}</strong>{' '}
-            across the exact same 30 hotels, neutralizing both CAC cash burn and Jul–Sep monsoon pauses.
+
+          <NoticeCallout tone="amber" title="Cash Accounting Rule (No Premature Profit Draw)">
+            Annual prepay removes Day-1 CAC burn under 0-month collection delay, <strong>but</strong> the closing
+            ₹5.60L bank balance carries <strong>₹8.25L in undelivered service obligation</strong>. Do not treat
+            prepaid customer cash as unrestricted net profit until service months are delivered.
           </NoticeCallout>
         </div>
       )}

@@ -88,7 +88,7 @@ export default function App() {
               className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
             >
               <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{zipLoading ? 'Packaging...' : 'Download V14.0 ZIP'}</span>
+              <span>{zipLoading ? 'Packaging...' : 'Download Handover Pack'}</span>
             </button>
             <button
               type="button"
@@ -155,8 +155,8 @@ export default function App() {
 
       <footer className="border-t border-[#E2E8F0] bg-white">
         <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#64748B]">
-          <span>AtithiOps V14.0 · Reality-Hardened Banquet Reconciliation (Synthetic Data Only · Zero Live Payments)</span>
-          <span>Exact integer paise + FIPS 180-4 SHA-256 · 35/35 pure-domain checks passing</span>
+          <span>AtithiOps V14.1 · Pre-Production Handover Pack (Synthetic Data Only · Zero Live Payments)</span>
+          <span>External runtime &amp; pilot gates pending · No production GO claimed</span>
         </div>
       </footer>
     </div>

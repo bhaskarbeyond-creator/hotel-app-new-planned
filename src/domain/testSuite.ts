@@ -1,5 +1,5 @@
 /**
- * AtithiOps V13.0 — Unified Executable Pure-Domain Test Suite (28 Assertions)
+ * AtithiOps V14.1 — Unified Executable Pure-Domain Test Suite (41 Assertions)
  * Runs identically inside Node.js (`npx tsx --test src/domain/domain.test.ts`)
  * and live inside the browser Audit Console.
  */
@@ -25,7 +25,9 @@ import {
 import {
   calculateDeterministicRefund,
   checkPaymentProviderEligibility,
+  hmacSha256HexSync,
   MockPaymentProvider,
+  verifyRazorpayWebhookSignature,
 } from './paymentProvider';
 import {
   transitionShiftStatus,
@@ -40,6 +42,8 @@ import {
   type AuthContext,
 } from './rbac';
 import {
+  approveBanquetReport,
+  issueReportCorrection,
   V1221_JOINT_STRESS_STATES,
   v1221CoreFee,
   v1221FleetModel,
@@ -51,10 +55,15 @@ import {
   v13FindHotelMilestones,
   v13HotelSaasModel,
   v13WorkerMinimumPaise,
+  v14AnnualContractModel,
+  v14CashFlowStressScenarios,
   v14CashFlowValley,
   v14FindHardenedMilestones,
+  v14FourPricingTracks,
   v14HardenedSaasModel,
+  type StatefulReportRecord,
 } from './v13Engine';
+import { OPENAPI_YAML_SPEC, POSTGRES_MIGRATION_SQL, POSTGRES_SEED_SQL } from '../data/sqlSchema';
 
 export interface LiveTestResult {
   id: string;
@@ -642,6 +651,228 @@ export function runAllV122Tests(): LiveTestResult[] {
       fn: () => {
         const ms = v14FindHardenedMilestones({ founderEngPaise: 10000000 });
         assert(ms.breakEvenProps === 23 && ms.target30Props === 51 && ms.target35Props === 64, `₹1L draw mismatch: ${JSON.stringify(ms)}`);
+      },
+    },
+
+    // --- V14.1 P0 Audit Remediation Regression Tests ---
+    {
+      id: 'T-LED-08',
+      category: 'V14.1 P0 Fixes',
+      name: 'Ledger recomputes canonical SHA-256 and rejects tampered/malformed caller payloadFingerprint',
+      fn: () => {
+        const seed = createInitialSeedLedger();
+        const lines = [
+          { account: 'CASH_BANK_CLEARING' as const, direction: 'DEBIT' as const, amountPaise: 5000, memo: 'd' },
+          { account: 'CUSTOMER_ADVANCES' as const, direction: 'CREDIT' as const, amountPaise: 5000, memo: 'c' },
+        ];
+        const validFp = computePayloadFingerprint({
+          eventType: 'BOOKING_ADVANCE',
+          referenceId: 'EVT-900',
+          lines,
+        });
+        const tampered = postJournalEntry(seed, {
+          idempotencyKey: 'TEST:FP-TAMPER',
+          timestampIso: '2026-12-26T10:00:00+05:30',
+          eventType: 'BOOKING_ADVANCE',
+          description: 'caller overrides fingerprint',
+          referenceId: 'EVT-900',
+          payloadFingerprint: '0'.repeat(64),
+          lines,
+        });
+        assert(tampered.status === 'CONFLICT_PAYLOAD_MISMATCH', `Expected mismatch on tampered fp, got ${tampered.status}`);
+        const malformed = postJournalEntry(seed, {
+          idempotencyKey: 'TEST:FP-MALFORMED',
+          timestampIso: '2026-12-26T10:00:00+05:30',
+          eventType: 'BOOKING_ADVANCE',
+          description: 'malformed fingerprint',
+          referenceId: 'EVT-900',
+          payloadFingerprint: 'not-a-sha256',
+          lines,
+        });
+        assert(malformed.status === 'CONFLICT_PAYLOAD_MISMATCH', `Expected mismatch on malformed fp, got ${malformed.status}`);
+        const accepted = postJournalEntry(seed, {
+          idempotencyKey: 'TEST:FP-VALID',
+          timestampIso: '2026-12-26T10:00:00+05:30',
+          eventType: 'BOOKING_ADVANCE',
+          description: 'valid caller fingerprint',
+          referenceId: 'EVT-900',
+          payloadFingerprint: validFp,
+          lines,
+        });
+        assert(accepted.status === 'POSTED' && accepted.entry.payloadFingerprint === validFp, 'Valid matching fingerprint must post cleanly');
+      },
+    },
+    {
+      id: 'T-SQL-01',
+      category: 'V14.1 P0 Fixes',
+      name: 'SQL fixes TG_TABLE_NAME journal trigger, enforces fail-closed RLS/seat capacity, and OpenAPI defines 22 typed operations',
+      fn: () => {
+        assert(
+          POSTGRES_MIGRATION_SQL.includes("IF TG_TABLE_NAME = 'journal_entries' THEN") &&
+            POSTGRES_MIGRATION_SQL.includes('v_entry := NEW.id;') &&
+            POSTGRES_MIGRATION_SQL.includes('v_entry := NEW.entry_id;'),
+          'Missing TG_TABLE_NAME branch fix for SQLSTATE 42703'
+        );
+        assert(
+          POSTGRES_MIGRATION_SQL.includes('require_tenant_id()') &&
+            POSTGRES_MIGRATION_SQL.includes("USING ERRCODE = '42501'"),
+          'Missing fail-closed require_tenant_id() guard'
+        );
+        assert(
+          POSTGRES_MIGRATION_SQL.includes('enforce_assignment_seat_capacity()'),
+          'Missing seat capacity trigger'
+        );
+        assert(
+          POSTGRES_MIGRATION_SQL.includes('New banquet reports must start in DRAFT or SUBMITTED status'),
+          'Missing report INSERT status guard'
+        );
+        assert(
+          !POSTGRES_SEED_SQL.includes('11111111-1111-4333-8111-111111111111') &&
+            (POSTGRES_SEED_SQL.match(/11111111-1111-4111-8111-111111111111/g) ?? []).length === 9,
+          'Seed SQL tenant UUID mismatch (expected 9 consistent references to 11111111-1111-4111-8111-111111111111)'
+        );
+        // Verify all 22 OpenAPI operations include typed responses and securitySchemes
+        const opBlocks = OPENAPI_YAML_SPEC.split(/\n    (?:get|post|put|patch|delete):/);
+        const opCount = opBlocks.length - 1;
+        assert(opCount === 22, `Expected 22 OpenAPI operations, found ${opCount}`);
+        for (let i = 1; i < opBlocks.length; i++) {
+          const nextPathIdx = opBlocks[i].indexOf('\n  /');
+          const block = nextPathIdx >= 0 ? opBlocks[i].slice(0, nextPathIdx) : opBlocks[i];
+          assert(block.includes('responses:'), `OpenAPI operation #${i} missing responses: block`);
+          assert(
+            block.includes("'200'") || block.includes("'201'"),
+            `OpenAPI operation #${i} missing 200/201 response`
+          );
+          assert(block.includes("'401'"), `OpenAPI operation #${i} missing 401 response`);
+          assert(block.includes("'500'"), `OpenAPI operation #${i} missing 500 response`);
+        }
+        assert(
+          OPENAPI_YAML_SPEC.includes('bearerSession:') && OPENAPI_YAML_SPEC.includes('cookieSession:'),
+          'OpenAPI missing securitySchemes'
+        );
+      },
+    },
+    {
+      id: 'T-PAY-04',
+      category: 'V14.1 P0 Fixes',
+      name: 'Razorpay webhook HMAC-SHA256 verifier fails closed & MockPaymentProvider is labeled simulated',
+      fn: () => {
+        const mock = new MockPaymentProvider();
+        assert(mock.isSimulated === true && mock.liveIntegrationStatus === 'SIMULATED_SANDBOX_ONLY', 'Mock must be clearly simulated');
+        const body = '{"event":"payment.captured","payload":{"payment":{"entity":{"id":"pay_1"}}}}';
+        const secret = 'whsec_test_only_12345';
+        const validSig = hmacSha256HexSync(secret, body);
+        assert(/^[a-f0-9]{64}$/.test(validSig), 'HMAC-SHA256 must return 64 lowercase hex chars');
+        assert(verifyRazorpayWebhookSignature(body, validSig, secret).verified === true, 'Valid HMAC must pass');
+        assert(verifyRazorpayWebhookSignature(body + ' ', validSig, secret).verified === false, 'Tampered body must fail');
+        assert(verifyRazorpayWebhookSignature(body, validSig, 'wrong_secret').verified === false, 'Wrong secret must fail');
+        assert(verifyRazorpayWebhookSignature(body, validSig, '').verified === false, 'Empty secret must fail closed');
+        assert(verifyRazorpayWebhookSignature(body, validSig, undefined).verified === false, 'Missing secret must fail closed');
+        assert(verifyRazorpayWebhookSignature(body, '', secret).verified === false, 'Missing signature must fail closed');
+        assert(verifyRazorpayWebhookSignature(body, 'xyz', secret).verified === false, 'Malformed signature must fail closed');
+        assert(verifyRazorpayWebhookSignature('', validSig, secret).verified === false, 'Empty body must fail closed');
+      },
+    },
+    {
+      id: 'T-RPT-01',
+      category: 'V14.1 P0 Fixes',
+      name: 'Pending v2 correction preserves v1 billable count (1→1) until approved atomically (→2)',
+      fn: () => {
+        const initial: StatefulReportRecord[] = [
+          {
+            id: 'EVT-101-V1',
+            bookingId: 'EVT-101',
+            cancelled: false,
+            hotelSigned: true,
+            softwareQualified: true,
+            version: 1,
+            status: 'ACCEPTED',
+            submittedBy: 'disp_1',
+            reviewedBy: 'mgr_1',
+          },
+          {
+            id: 'EVT-102-V1',
+            bookingId: 'EVT-102',
+            cancelled: false,
+            hotelSigned: false,
+            softwareQualified: false,
+            version: 1,
+            status: 'SUBMITTED',
+            submittedBy: 'disp_1',
+          },
+        ];
+        assert(v13CountBillableReports(initial) === 1, 'Initial count must be 1');
+
+        const drafted = issueReportCorrection(initial, 'EVT-101-V1', (orig, nextVer, nextId) => ({
+          ...orig,
+          id: nextId,
+          version: nextVer,
+          status: 'SUBMITTED',
+          hotelSigned: false,
+          softwareQualified: false,
+          reviewedBy: undefined,
+        }));
+        assert(drafted.ok === true, 'Drafting v2 correction must succeed');
+        if (!drafted.ok) return;
+        assert(
+          v13CountBillableReports(drafted.nextReports) === 1,
+          'Pending v2 MUST NOT drop still-valid v1 from billable count'
+        );
+
+        const approveSecond = approveBanquetReport(drafted.nextReports, 'EVT-102-V1', 'mgr_1');
+        assert(approveSecond.ok === true, 'Approving another booking while v2 is pending must succeed');
+        if (!approveSecond.ok) return;
+        assert(approveSecond.billableCount === 2, `Expected billable count 2, got ${approveSecond.billableCount}`);
+
+        const approveV2 = approveBanquetReport(approveSecond.nextReports, 'EVT-101-V2', 'mgr_1');
+        assert(approveV2.ok === true, 'Approving v2 must succeed');
+        if (!approveV2.ok) return;
+        assert(approveV2.supersededId === 'EVT-101-V1', 'v2 approval must atomically supersede v1');
+        assert(approveV2.billableCount === 2, `Expected billable count to remain 2, got ${approveV2.billableCount}`);
+        assert(
+          approveV2.nextReports.find((r) => r.id === 'EVT-101-V1')?.status === 'SUPERSEDED',
+          'v1 status must transition to SUPERSEDED'
+        );
+      },
+    },
+    {
+      id: 'T-FIN-01',
+      category: 'V14.1 P0 Fixes',
+      name: 'All 4 pricing tracks reconcile monthly vs annual ₹59,990/yr & minimum annual prices',
+      fn: () => {
+        const tracks = v14FourPricingTracks(6000000);
+        const [t1, t2, t3] = tracks.tracks;
+        assert(t1.breakEvenProps === 16 && t1.target30Props === 35 && t1.target35Props === 43, `Track 1 mismatch: ${JSON.stringify(t1)}`);
+        assert(t2.breakEvenProps === 24 && t2.target30Props === 61 && t2.target35Props === 82, `Track 2 mismatch: ${JSON.stringify(t2)}`);
+        assert(t3.breakEvenProps === 27 && t3.target30Props === 70 && t3.target35Props === 97, `Track 3 mismatch: ${JSON.stringify(t3)}`);
+        const t2At35 = v14AnnualContractModel({ properties: 35, annualPricePaise: 5999000, setupFeePaise: 999900, badDebtBps: 200, founderEngPaise: 6000000 });
+        const t3At35 = v14AnnualContractModel({ properties: 35, annualPricePaise: 5999000, setupFeePaise: 0, badDebtBps: 0, founderEngPaise: 6000000 });
+        assert(
+          t2At35.afterTaxProfitPaise === 3202246 && Number((t2At35.marginPct ?? 0).toFixed(2)) === 16.47,
+          `Track 2 @35 mismatch: ${t2At35.afterTaxProfitPaise} / ${t2At35.marginPct}`
+        );
+        assert(
+          t3At35.afterTaxProfitPaise === 2106703 && Number((t3At35.marginPct ?? 0).toFixed(2)) === 12.04,
+          `Track 3 @35 mismatch: ${t3At35.afterTaxProfitPaise} / ${t3At35.marginPct}`
+        );
+        assert(tracks.minAnnual30RecurringOnlyRupees === 86070, `Expected ₹86,070/yr @ 30%, got ${tracks.minAnnual30RecurringOnlyRupees}`);
+        assert(tracks.minAnnual35RecurringOnlyRupees === 97920, `Expected ₹97,920/yr @ 35%, got ${tracks.minAnnual35RecurringOnlyRupees}`);
+      },
+    },
+    {
+      id: 'T-FIN-02',
+      category: 'V14.1 P0 Fixes',
+      name: 'Exposes ₹8,24,862.50 deferred revenue liability (165 mo) & collection-delay/₹1L draw troughs',
+      fn: () => {
+        const cf = v14CashFlowValley();
+        assert(cf.closingRemainingServiceMonths === 165, `Expected 165 remaining months, got ${cf.closingRemainingServiceMonths}`);
+        assert(cf.closingDeferredRevenuePaise === 82486250, `Expected 82486250 paise deferred revenue, got ${cf.closingDeferredRevenuePaise}`);
+        assert(cf.month12AnnualCashPaise === 56022720, `Expected 56022720 bank cash, got ${cf.month12AnnualCashPaise}`);
+        assert(cf.closingUnrestrictedOperatingCashPaise < 0, 'Unrestricted cash must be negative after deferred revenue + GST + refund reserve');
+        const stress = v14CashFlowStressScenarios();
+        assert(stress[1].troughPaise === -10590000, `1-mo delay trough mismatch: ${stress[1].troughPaise}`);
+        assert(stress[2].troughPaise === -21370000, `2-mo delay trough mismatch: ${stress[2].troughPaise}`);
+        assert(stress[3].troughPaise === -1990304, `₹1L draw trough mismatch: ${stress[3].troughPaise}`);
       },
     },
   ];
