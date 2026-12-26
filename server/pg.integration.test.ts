@@ -252,6 +252,38 @@ test('[PG-06] reserveSponsorBudget idempotent retry does not double-debit sponso
     assert.equal(conflictRef.reserved, false);
     assert.equal(conflictRef.reason, 'IDEMPOTENCY_CONFLICT');
 
+    // P2-03: Uppercase UUID retry MUST normalize and return REPLAY_MATCHED
+    const retryUpperUuid = await withTenantTx(
+      pool,
+      { tenantId: TENANT_A, role: 'app_runtime' },
+      (client) =>
+        reserveSponsorBudget(client, {
+          tenantId: TENANT_A,
+          walletId: WALLET_A.toUpperCase(),
+          idempotencyKey: idemKey,
+          trialHotelRef: 'TRIAL-HOTEL-PG-1',
+          amountPaise: 77_500,
+        })
+    );
+    assert.equal(retryUpperUuid.reserved, false);
+    assert.equal(retryUpperUuid.reason, 'REPLAY_MATCHED');
+
+    // P2-03: Different wallet UUID with same idempotencyKey MUST return IDEMPOTENCY_CONFLICT
+    const conflictWallet = await withTenantTx(
+      pool,
+      { tenantId: TENANT_A, role: 'app_runtime' },
+      (client) =>
+        reserveSponsorBudget(client, {
+          tenantId: TENANT_A,
+          walletId: '55555555-5555-4555-8555-555555555599',
+          idempotencyKey: idemKey,
+          trialHotelRef: 'TRIAL-HOTEL-PG-1',
+          amountPaise: 77_500,
+        })
+    );
+    assert.equal(conflictWallet.reserved, false);
+    assert.equal(conflictWallet.reason, 'IDEMPOTENCY_CONFLICT');
+
     const after = await readReserved();
     assert.equal(after - before, 77_500);
   } finally {
@@ -474,6 +506,211 @@ test(
       assert.ok(persisted.includes(beforeId));
       assert.ok(persisted.includes(afterId));
     } finally {
+      await pool.end();
+    }
+  }
+);
+
+test(
+  '[PG-09] V14.25 Stage 4B: Live HTTP -> PG16 routes enforce 401/403, tenant isolation, DLP, 200 REPLAY_MATCHED vs 409 conflict, and QR replay 409',
+  { skip: skipReason },
+  async () => {
+    const { createAtithiOpsServer } = await import('./index');
+    const { signSessionToken } = await import('./auth');
+    const { mintBoundGateQrToken } = await import('../src/domain/geoLocation');
+    const typeAddressInfo = (addr: unknown) => addr as { port: number };
+
+    const sessionSecret = 'ci_stage4b_session_secret_32chars_ok';
+    const qrSigningSecret = 'ci_stage4b_qr_secret_32chars_ok';
+    const pool = createPgPool({ connectionString: DATABASE_URL });
+    const server = createAtithiOpsServer({
+      pgPool: pool,
+      sessionSecret,
+      qrSigningSecret,
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const { port } = typeAddressInfo(server.address());
+    const base = `http://127.0.0.1:${port}`;
+    const exp = Math.floor(Date.now() / 1000) + 600;
+
+    const bearer = (tenantId: string, role: 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN' | 'SYSTEM') => ({
+      'content-type': 'application/json',
+      authorization: `Bearer ${signSessionToken({ sub: `usr_${role.toLowerCase()}`, tenantId, role, exp }, sessionSecret)}`,
+    });
+
+    try {
+      // 1. Unauthenticated requests -> 401 on all 4 live PG16 routes
+      for (const path of [
+        '/api/qr/redeem',
+        '/api/payouts/claim',
+        '/api/chat/messages',
+        '/api/sponsor/reservations',
+      ]) {
+        const res = await fetch(`${base}${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-tenant-id': TENANT_A },
+          body: '{}',
+        });
+        assert.equal(res.status, 401, `Expected 401 unauthenticated on ${path}`);
+      }
+
+      // 2. Wrong-role RBAC denials -> 403
+      assert.equal(
+        (
+          await fetch(`${base}/api/qr/redeem`, {
+            method: 'POST',
+            headers: bearer(TENANT_A, 'WORKER'),
+            body: '{}',
+          })
+        ).status,
+        403
+      );
+      assert.equal(
+        (
+          await fetch(`${base}/api/payouts/claim`, {
+            method: 'POST',
+            headers: bearer(TENANT_A, 'BUYER'),
+            body: JSON.stringify({ limit: 1 }),
+          })
+        ).status,
+        403
+      );
+      assert.equal(
+        (
+          await fetch(`${base}/api/sponsor/reservations`, {
+            method: 'POST',
+            headers: bearer(TENANT_A, 'AGENCY'),
+            body: '{}',
+          })
+        ).status,
+        403
+      );
+
+      // 3. Cross-tenant isolation + server-side DLP: Tenant A token + spoofed x-tenant-id: Tenant B
+      const chatRes = await fetch(`${base}/api/chat/messages`, {
+        method: 'POST',
+        headers: {
+          ...bearer(TENANT_A, 'WORKER'),
+          'x-tenant-id': TENANT_B,
+        },
+        body: JSON.stringify({
+          tenantId: TENANT_B,
+          senderRole: 'ADMIN',
+          shiftId: 'SHF-HTTP-4B-1',
+          body: 'Ping me on +91 98765 43210 or mail leak@example.com',
+          leak_blocked: false,
+          leakBlocked: false,
+        }),
+      });
+      assert.equal(chatRes.status, 201);
+      const chatJson = (await chatRes.json()) as {
+        message: { id: string; tenantId: string; senderRole: string; bodySanitized: string };
+        leakBlocked: boolean;
+        leakCodes: string[];
+      };
+      assert.equal(chatJson.message.tenantId, TENANT_A, 'Must ignore spoofed x-tenant-id / body tenantId');
+      assert.equal(chatJson.message.senderRole, 'WORKER', 'Must derive senderRole from verified session');
+      assert.equal(chatJson.leakBlocked, true, 'Must ignore spoofed leak_blocked=false');
+      assert.ok(chatJson.leakCodes.includes('PHONE_NUMBER_LEAK'));
+      assert.equal(chatJson.message.bodySanitized.includes('98765'), false);
+
+      // Verify Tenant B cannot read Tenant A's message
+      const visibleToB = await withTenantTx(pool, { tenantId: TENANT_B }, async (client) => {
+        const res = await client.query<{ id: string }>(
+          'SELECT id FROM atithi_v14.shift_messages WHERE id = $1',
+          [chatJson.message.id]
+        );
+        return res.rows;
+      });
+      assert.equal(visibleToB.length, 0);
+
+      // 4. POST /api/sponsor/reservations: 201 -> 200 REPLAY_MATCHED (uppercase UUID) -> 409 IDEMPOTENCY_CONFLICT
+      const idemKey = `http-4b-idem-${crypto.randomUUID()}`;
+      const createRes = await fetch(`${base}/api/sponsor/reservations`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'BUYER'),
+        body: JSON.stringify({
+          walletId: WALLET_A,
+          idempotencyKey: idemKey,
+          trialHotelRef: 'TRIAL-HTTP-4B',
+          amountPaise: 77_500,
+        }),
+      });
+      assert.equal(createRes.status, 201);
+
+      const replayRes = await fetch(`${base}/api/sponsor/reservations`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'BUYER'),
+        body: JSON.stringify({
+          walletId: WALLET_A.toUpperCase(),
+          idempotencyKey: idemKey,
+          trialHotelRef: 'TRIAL-HTTP-4B',
+          amountPaise: 77_500,
+        }),
+      });
+      assert.equal(replayRes.status, 200);
+      assert.equal(((await replayRes.json()) as { reason: string }).reason, 'REPLAY_MATCHED');
+
+      const conflictRes = await fetch(`${base}/api/sponsor/reservations`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'BUYER'),
+        body: JSON.stringify({
+          walletId: WALLET_A,
+          idempotencyKey: idemKey,
+          trialHotelRef: 'TRIAL-HTTP-4B',
+          amountPaise: 85_000,
+        }),
+      });
+      assert.equal(conflictRes.status, 409);
+      assert.equal(((await conflictRes.json()) as { reason: string }).reason, 'IDEMPOTENCY_CONFLICT');
+
+      // 5. POST /api/qr/redeem: 200 on first, 409 on replay
+      const jti = `http-4b-jti-${crypto.randomUUID()}`;
+      const qrToken = mintBoundGateQrToken({
+        tenantId: TENANT_A,
+        venueId: 'VENUE-4B',
+        assignmentId: 'ASG-4B',
+        jti,
+        nowMs: Date.now(),
+        secret: qrSigningSecret,
+        ttlMs: 120_000,
+      });
+      const redeem1 = await fetch(`${base}/api/qr/redeem`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'AGENCY'),
+        body: JSON.stringify({ token: qrToken, venueId: 'VENUE-4B', assignmentId: 'ASG-4B' }),
+      });
+      assert.equal(redeem1.status, 200);
+      const redeem2 = await fetch(`${base}/api/qr/redeem`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'AGENCY'),
+        body: JSON.stringify({ token: qrToken, venueId: 'VENUE-4B', assignmentId: 'ASG-4B' }),
+      });
+      assert.equal(redeem2.status, 409);
+
+      // 6. POST /api/payouts/claim: ADMIN/SYSTEM gets 200 and claims seeded due row
+      const payoutId = crypto.randomUUID();
+      await withTenantTx(pool, { tenantId: TENANT_A }, async (client) => {
+        await client.query(
+          `INSERT INTO atithi_v14.payout_outbox (tenant_id, id, idempotency_key, amount_paise, channel, status, attempts, max_attempts)
+           VALUES ($1, $2, $3, 45000, 'UPI', 'PENDING', 0, 5)`,
+          [TENANT_A, payoutId, `http-4b-po-${payoutId}`]
+        );
+      });
+      const claimRes = await fetch(`${base}/api/payouts/claim`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'SYSTEM'),
+        body: JSON.stringify({ limit: 10 }),
+      });
+      assert.equal(claimRes.status, 200);
+      const claimJson = (await claimRes.json()) as {
+        claimed: Array<{ id: string; status: string }>;
+        count: number;
+      };
+      assert.ok(claimJson.count >= 1);
+      assert.ok(claimJson.claimed.some((r) => r.id === payoutId && r.status === 'DISPATCHING'));
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
       await pool.end();
     }
   }

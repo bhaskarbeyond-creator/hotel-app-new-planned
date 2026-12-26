@@ -19,8 +19,21 @@ import crypto from 'node:crypto';
 import {
   checkPgHealth,
   createPgPool,
+  withTenantTx,
   type QueryablePool,
 } from './db';
+import {
+  authenticateRequest,
+  requireRoles,
+  resolveSessionSecret,
+} from './auth';
+import {
+  ShiftMessageValidationError,
+  appendShiftMessage,
+  claimNextPayoutBatch,
+  redeemQrTokenAtomic,
+  reserveSponsorBudget,
+} from './pgRepositories';
 import { verifyRazorpayWebhookSignature } from '../src/domain/paymentProvider';
 import {
   computeServerKycHash,
@@ -75,6 +88,10 @@ export interface ServerConfig {
   databaseUrl?: string;
   /** V14.24: Optional externally managed PostgreSQL pool (caller retains ownership) */
   pgPool?: QueryablePool;
+  /** V14.25: HMAC-SHA256 secret for verified session tokens (defaults to process.env.SESSION_SECRET) */
+  sessionSecret?: string;
+  /** V14.25: Optional environment override (defaults to process.env.NODE_ENV) */
+  nodeEnv?: string;
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown, extraHeaders?: Record<string, string>): void {
@@ -123,7 +140,13 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
   const qrSigningSecret = config?.qrSigningSecret ?? process.env.QR_SIGNING_SECRET ?? '';
   const serverKycPepper = config?.serverKycPepper ?? process.env.SERVER_KYC_PEPPER ?? '';
   const overrideSigningSecret = config?.overrideSigningSecret ?? process.env.OVERRIDE_SIGNING_SECRET ?? '';
+  const nodeEnv = config?.nodeEnv ?? process.env.NODE_ENV ?? 'development';
+  const sessionSecret = resolveSessionSecret(config?.sessionSecret, nodeEnv);
   const databaseUrl = config?.databaseUrl ?? process.env.DATABASE_URL ?? '';
+  const hasPgConfig = Boolean(config?.pgPool) || databaseUrl.trim().length > 0;
+  if (nodeEnv === 'production' && !hasPgConfig) {
+    throw new Error('DATABASE_URL_REQUIRED_IN_PRODUCTION');
+  }
   const activePgPool: QueryablePool | null =
     config?.pgPool ?? (databaseUrl.trim().length > 0 ? createPgPool({ connectionString: databaseUrl }) : null);
   const dbMode: 'postgres' | 'memory' = activePgPool ? 'postgres' : 'memory';
@@ -731,6 +754,289 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           contactChannelPolicy,
           persistence: 'PENDING_PG16_POOL',
         });
+        return;
+      }
+
+      // V14.25 Stage 4B: Server-verified Auth/RBAC + live HTTP -> PG16 routes (never trust x-tenant-id or body tenantId)
+      if (method === 'POST' && url === '/api/qr/redeem') {
+        if (!sessionSecret || !qrSigningSecret) {
+          sendJson(res, 503, { error: 'QR_REDEEM_NOT_CONFIGURED' });
+          return;
+        }
+        const auth = requireRoles(
+          authenticateRequest(req, { secret: sessionSecret }),
+          ['AGENCY', 'ADMIN']
+        );
+        if (!auth.ok) {
+          sendJson(res, auth.status, { error: auth.error });
+          return;
+        }
+        if (!activePgPool) {
+          sendJson(res, 503, { error: 'DATABASE_NOT_CONFIGURED' });
+          return;
+        }
+        const rawBody = await readRawBody(req);
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(rawBody);
+        } catch {
+          sendJson(res, 400, { error: 'INVALID_JSON_PAYLOAD' });
+          return;
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
+          return;
+        }
+        const { token, venueId, assignmentId } = parsed as {
+          token?: unknown;
+          venueId?: unknown;
+          assignmentId?: unknown;
+        };
+        if (
+          typeof token !== 'string' ||
+          !token.trim() ||
+          token.length > MAX_QR_TOKEN_LENGTH ||
+          !isValidQrIdentifier(venueId) ||
+          !isValidQrIdentifier(assignmentId)
+        ) {
+          sendJson(res, 400, { error: 'INVALID_TOKEN_VENUE_OR_ASSIGNMENT_ID' });
+          return;
+        }
+        const check = verifyBoundGateQrToken({
+          token,
+          expectedTenantId: auth.ctx.tenantId,
+          expectedVenueId: venueId,
+          expectedAssignmentId: assignmentId,
+          nowMs: Date.now(),
+          secret: qrSigningSecret,
+        });
+        if (!check.valid || !check.jti || !check.expiresAtMs) {
+          sendJson(res, 401, { valid: false, reason: check.reason ?? 'Invalid QR token' });
+          return;
+        }
+        const result = await withTenantTx(activePgPool, { tenantId: auth.ctx.tenantId }, (client) =>
+          redeemQrTokenAtomic(client, {
+            tenantId: auth.ctx.tenantId,
+            jti: check.jti!,
+            venueId: venueId.trim(),
+            assignmentId: assignmentId.trim(),
+            expiresAt: new Date(check.expiresAtMs!),
+          })
+        );
+        if (!result.redeemed) {
+          sendJson(res, 409, {
+            redeemed: false,
+            error: 'REPLAY_DETECTED',
+            reason: result.reason,
+          });
+          return;
+        }
+        sendJson(res, 200, {
+          redeemed: true,
+          record: result.record,
+        });
+        return;
+      }
+
+      if (method === 'POST' && url === '/api/payouts/claim') {
+        if (!sessionSecret) {
+          sendJson(res, 503, { error: 'AUTH_NOT_CONFIGURED' });
+          return;
+        }
+        const auth = requireRoles(
+          authenticateRequest(req, { secret: sessionSecret }),
+          ['ADMIN', 'SYSTEM']
+        );
+        if (!auth.ok) {
+          sendJson(res, auth.status, { error: auth.error });
+          return;
+        }
+        if (!activePgPool) {
+          sendJson(res, 503, { error: 'DATABASE_NOT_CONFIGURED' });
+          return;
+        }
+        const rawBody = await readRawBody(req);
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(rawBody);
+        } catch {
+          sendJson(res, 400, { error: 'INVALID_JSON_PAYLOAD' });
+          return;
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
+          return;
+        }
+        const { limit } = parsed as { limit?: unknown };
+        if (
+          typeof limit !== 'number' ||
+          !Number.isSafeInteger(limit) ||
+          limit < 1 ||
+          limit > 50
+        ) {
+          sendJson(res, 400, { error: 'INVALID_BATCH_LIMIT', reason: 'limit must be an integer between 1 and 50.' });
+          return;
+        }
+        const claimed = await withTenantTx(activePgPool, { tenantId: auth.ctx.tenantId }, (client) =>
+          claimNextPayoutBatch(client, limit)
+        );
+        sendJson(res, 200, { claimed, count: claimed.length });
+        return;
+      }
+
+      if (method === 'POST' && url === '/api/chat/messages') {
+        if (!sessionSecret) {
+          sendJson(res, 503, { error: 'AUTH_NOT_CONFIGURED' });
+          return;
+        }
+        const auth = requireRoles(
+          authenticateRequest(req, { secret: sessionSecret }),
+          ['BUYER', 'AGENCY', 'WORKER', 'ADMIN']
+        );
+        if (!auth.ok) {
+          sendJson(res, auth.status, { error: auth.error });
+          return;
+        }
+        if (!activePgPool) {
+          sendJson(res, 503, { error: 'DATABASE_NOT_CONFIGURED' });
+          return;
+        }
+        const rawBody = await readRawBody(req);
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(rawBody);
+        } catch {
+          sendJson(res, 400, { error: 'INVALID_JSON_PAYLOAD' });
+          return;
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
+          return;
+        }
+        // Explicitly ignore any client-supplied tenantId, senderRole, leak_blocked, or leak_codes
+        const { id, shiftId, body } = parsed as { id?: unknown; shiftId?: unknown; body?: unknown };
+        if (typeof shiftId !== 'string' || !shiftId.trim() || typeof body !== 'string') {
+          sendJson(res, 400, { error: 'INVALID_CHAT_MESSAGE_INPUT' });
+          return;
+        }
+        if (id !== undefined && (typeof id !== 'string' || !STRICT_UUID_REGEX.test(id))) {
+          sendJson(res, 400, { error: 'INVALID_MESSAGE_ID' });
+          return;
+        }
+        try {
+          const saved = await withTenantTx(activePgPool, { tenantId: auth.ctx.tenantId }, (client) =>
+            appendShiftMessage(client, {
+              ...(typeof id === 'string' ? { id } : {}),
+              tenantId: auth.ctx.tenantId,
+              shiftId,
+              senderRole: auth.ctx.role,
+              rawBody: body,
+            })
+          );
+          sendJson(res, 201, {
+            message: saved,
+            leakBlocked: saved.leakBlocked,
+            leakCodes: saved.leakCodes,
+          });
+        } catch (err) {
+          if (err instanceof ShiftMessageValidationError) {
+            sendJson(res, 422, { error: err.code });
+            return;
+          }
+          if (err instanceof Error && err.message.startsWith('INVALID_')) {
+            sendJson(res, 400, { error: err.message });
+            return;
+          }
+          throw err;
+        }
+        return;
+      }
+
+      if (method === 'POST' && url === '/api/sponsor/reservations') {
+        if (!sessionSecret) {
+          sendJson(res, 503, { error: 'AUTH_NOT_CONFIGURED' });
+          return;
+        }
+        const auth = requireRoles(
+          authenticateRequest(req, { secret: sessionSecret }),
+          ['BUYER', 'ADMIN']
+        );
+        if (!auth.ok) {
+          sendJson(res, auth.status, { error: auth.error });
+          return;
+        }
+        if (!activePgPool) {
+          sendJson(res, 503, { error: 'DATABASE_NOT_CONFIGURED' });
+          return;
+        }
+        const rawBody = await readRawBody(req);
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(rawBody);
+        } catch {
+          sendJson(res, 400, { error: 'INVALID_JSON_PAYLOAD' });
+          return;
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
+          return;
+        }
+        const { id, walletId, idempotencyKey, trialHotelRef, amountPaise } = parsed as {
+          id?: unknown;
+          walletId?: unknown;
+          idempotencyKey?: unknown;
+          trialHotelRef?: unknown;
+          amountPaise?: unknown;
+        };
+        if (
+          typeof walletId !== 'string' ||
+          !STRICT_UUID_REGEX.test(walletId) ||
+          typeof idempotencyKey !== 'string' ||
+          !idempotencyKey.trim() ||
+          typeof trialHotelRef !== 'string' ||
+          !trialHotelRef.trim() ||
+          typeof amountPaise !== 'number' ||
+          !Number.isSafeInteger(amountPaise)
+        ) {
+          sendJson(res, 400, { error: 'INVALID_RESERVATION_INPUT' });
+          return;
+        }
+        if (id !== undefined && (typeof id !== 'string' || !STRICT_UUID_REGEX.test(id))) {
+          sendJson(res, 400, { error: 'INVALID_RESERVATION_ID' });
+          return;
+        }
+        try {
+          const result = await withTenantTx(activePgPool, { tenantId: auth.ctx.tenantId }, (client) =>
+            reserveSponsorBudget(client, {
+              ...(typeof id === 'string' ? { id } : {}),
+              tenantId: auth.ctx.tenantId,
+              walletId,
+              idempotencyKey,
+              trialHotelRef,
+              amountPaise,
+            })
+          );
+          if (result.reserved) {
+            sendJson(res, 201, result);
+            return;
+          }
+          if (result.reason === 'REPLAY_MATCHED') {
+            sendJson(res, 200, result);
+            return;
+          }
+          sendJson(res, 409, {
+            reserved: false,
+            error: 'IDEMPOTENCY_CONFLICT',
+            reason: result.reason,
+            existing: result.existing,
+          });
+        } catch (err) {
+          if (err instanceof Error && err.message.startsWith('INVALID_')) {
+            sendJson(res, 400, { error: err.message });
+            return;
+          }
+          throw err;
+        }
         return;
       }
 

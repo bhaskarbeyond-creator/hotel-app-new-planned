@@ -9,6 +9,19 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      // P2-02: Fail closed if any frontend module resolves to Node-only PostgreSQL drivers.
+      {
+        name: 'forbid-pg-in-frontend',
+        apply: 'build',
+        resolveId(source: string): null {
+          if (/^(pg|pg-pool|pg-protocol|pg-connection-string|pg-native)(\/|$)/.test(source)) {
+            throw new Error(
+              `[forbid-pg-in-frontend] Forbidden PostgreSQL driver import "${source}" in frontend bundle.`
+            );
+          }
+          return null;
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

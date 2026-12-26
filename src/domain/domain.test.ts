@@ -3033,9 +3033,9 @@ test('[T-V14211-01] V14.21.1: commGuard Unicode property DLP stripping (U+FE00/U
   const auditText = fs.readFileSync(path.join(root, 'src/views/AuditView.tsx'), 'utf8');
   const archText = fs.readFileSync(path.join(root, 'src/views/ArchitectureView.tsx'), 'utf8');
   assert.ok(appText.includes('AtithiOps V14.21 · Pre-Production Engineering Baseline (Synthetic Data Only — Not Yet Live)'));
-  assert.ok(execText.includes('V14.23.2 (3a708eb): ChatGPT 8.83 / 10 — CONDITIONAL GO (Systems 9.00 · Stage 4A: GO)'));
+  assert.ok(execText.includes('V14.24.2 (1fcde08): ChatGPT 9.10 / 10 (Systems 9.15 · CFO 9.05 · Ops 9.10 · 119/119 CI · 0 P0 / 0 P1)'));
   assert.ok(execText.includes('PENDING / NO-GO for live launch'));
-  assert.ok(auditText.includes('V14.22.3 (c5fa19f): arena.ai 9.5 / 10 — PG16.16 (0 P0 / 0 P1 / 0 P2)'));
+  assert.ok(auditText.includes('V14.22.3 (c5fa19f): arena.ai 9.5 / 10 (PG16.16)'));
   assert.ok(archText.includes('PostgreSQL 16 (18/18 Forced RLS)'));
   for (const route of [
     '/api/health',
@@ -3765,11 +3765,11 @@ test('[T-V1423-01] V14.23 UI/UX pass: title, Product/Engineering toggle, stepper
   assert.ok(appText.includes('Engineering View'));
   assert.ok(appText.includes('viewMode={viewMode}'));
 
-  // 3. ExecutiveView.tsx synced to V14.23.2 (ChatGPT 8.83/10 Systems 9.00 Stage 4A: GO) & V14.22.3 (arena.ai 9.5/10 PG16.16)
-  assert.ok(execText.includes('V14.23.2 (3a708eb): ChatGPT 8.83 / 10 — CONDITIONAL GO (Systems 9.00 · Stage 4A: GO)'));
-  assert.ok(execText.includes('V14.22.3 (c5fa19f): arena.ai 9.5 / 10 — PG16.16 (0 P0 / 0 P1 / 0 P2)'));
+  // 3. ExecutiveView.tsx synced to V14.24.2 (ChatGPT 9.10/10 0 P0/0 P1) & V14.22.3 (arena.ai 9.5/10 PG16.16)
+  assert.ok(execText.includes('V14.24.2 (1fcde08): ChatGPT 9.10 / 10 (Systems 9.15 · CFO 9.05 · Ops 9.10 · 119/119 CI · 0 P0 / 0 P1)'));
+  assert.ok(execText.includes('V14.22.3 (c5fa19f): arena.ai 9.5 / 10 (PG16.16)'));
   assert.ok(execText.includes('c5fa19f'));
-  assert.ok(execText.includes('3a708eb'));
+  assert.ok(execText.includes('1fcde08'));
   assert.ok(execText.includes('51974765741'));
 
   // 4. WireframesView.tsx E2E stepper overflow fix + short titles
@@ -3956,9 +3956,9 @@ test('[T-V14231-01] V14.23.1 Closure: L-18/R1/R4 SQL & CI 42501, L-22 launchDay/
   ] as const) {
     assert.ok(!text.includes('V14.22.2: 8.40 / 10'), `${label} still has stale V14.22.2: 8.40 / 10 badge`);
     assert.ok(!text.includes('V14.23.1 Residuals Closed'), `${label} still has premature V14.23.1 Residuals Closed heading`);
-    assert.ok(text.includes('V14.23.2 (3a708eb): ChatGPT 8.83 / 10 — CONDITIONAL GO (Systems 9.00 · Stage 4A: GO)'), `${label} missing V14.23.2 8.83/10 badge`);
-    assert.ok(text.includes('V14.22.3 (c5fa19f): arena.ai 9.5 / 10 — PG16.16 (0 P0 / 0 P1 / 0 P2)'), `${label} missing V14.22.3 9.5/10 badge`);
-    assert.ok(text.includes('pending independent audit'), `${label} must mark V14.24 / V14.24.1 pending independent audit`);
+    assert.ok(text.includes('V14.24.2 (1fcde08): ChatGPT 9.10 / 10 (Systems 9.15 · CFO 9.05 · Ops 9.10 · 119/119 CI · 0 P0 / 0 P1)'), `${label} missing V14.24.2 9.10/10 badge`);
+    assert.ok(text.includes('V14.22.3 (c5fa19f): arena.ai 9.5 / 10 (PG16.16)'), `${label} missing V14.22.3 9.5/10 badge`);
+    assert.ok(text.includes('pending independent audit'), `${label} must mark V14.25 pending independent audit`);
   }
   assert.ok(execText.includes('Missing / unverified telemetry (fail-closed lock)'));
   assert.ok(execText.includes('item.actionLabel'));

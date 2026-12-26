@@ -323,9 +323,9 @@ export async function reserveSponsorBudget(
   input: ReserveSponsorBudgetInput
 ): Promise<ReserveSponsorBudgetResult> {
   const id =
-    input.id !== undefined ? assertUuid(input.id, 'RESERVATION_ID') : crypto.randomUUID();
-  const tenantId = assertUuid(input.tenantId, 'TENANT_ID');
-  const walletId = assertUuid(input.walletId, 'WALLET_ID');
+    input.id !== undefined ? assertUuid(input.id, 'RESERVATION_ID').toLowerCase() : crypto.randomUUID();
+  const tenantId = assertUuid(input.tenantId, 'TENANT_ID').toLowerCase();
+  const walletId = assertUuid(input.walletId, 'WALLET_ID').toLowerCase();
   const idempotencyKey = assertBoundedText(input.idempotencyKey, 'IDEMPOTENCY_KEY', 128);
   const trialHotelRef = assertBoundedText(input.trialHotelRef, 'TRIAL_HOTEL_REF', 128);
 
@@ -355,7 +355,8 @@ export async function reserveSponsorBudget(
   );
 
   if (res.rowCount === 0 || res.rows.length === 0) {
-    // P2-03: Compare immutable payload fields to distinguish safe REPLAY_MATCHED from IDEMPOTENCY_CONFLICT.
+    // P2-03: Compare immutable payload fields (normalizing UUIDs to lowercase) to distinguish
+    // safe REPLAY_MATCHED from IDEMPOTENCY_CONFLICT.
     const existingRes = await client.query<{
       tenant_id: string;
       id: string;
@@ -377,19 +378,24 @@ export async function reserveSponsorBudget(
 
     const row = existingRes.rows[0];
     const existing: SponsorBudgetReservationRecord = {
-      tenantId: row.tenant_id,
-      id: row.id,
-      walletId: row.wallet_id,
+      tenantId: row.tenant_id.toLowerCase(),
+      id: row.id.toLowerCase(),
+      walletId: row.wallet_id.toLowerCase(),
       idempotencyKey: row.idempotency_key,
       trialHotelRef: row.trial_hotel_ref,
       amountPaise: Number(row.amount_paise),
       createdAt: new Date(row.created_at),
     };
 
+    const refMatches =
+      STRICT_UUID_REGEX.test(existing.trialHotelRef) && STRICT_UUID_REGEX.test(trialHotelRef)
+        ? existing.trialHotelRef.toLowerCase() === trialHotelRef.toLowerCase()
+        : existing.trialHotelRef === trialHotelRef;
+
     const payloadMatches =
-      existing.walletId === walletId &&
+      existing.walletId.toLowerCase() === walletId.toLowerCase() &&
       existing.amountPaise === input.amountPaise &&
-      existing.trialHotelRef === trialHotelRef;
+      refMatches;
 
     if (payloadMatches) {
       return { reserved: false, reason: 'REPLAY_MATCHED', reservation: existing };

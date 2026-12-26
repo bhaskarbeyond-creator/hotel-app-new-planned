@@ -22,6 +22,8 @@ jobs:
       - run: npm run build
       - name: Verify pg driver is excluded from frontend dist/
         run: |
+          set -euo pipefail
+          test -d dist
           if grep -rnE "(pg-pool|pg-protocol|pg-connection-string|from ['\"]pg['\"]|node_modules/pg)" dist/; then
             echo "ERROR: PostgreSQL driver code leaked into frontend dist/ bundle"
             exit 1

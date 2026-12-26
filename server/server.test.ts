@@ -162,6 +162,79 @@ test('[S-01d] P2-01: withTenantTx passes rollback failure error to client.releas
   assert.equal((releaseArgs[0] as Error).message, 'CONNECTION_LOST_DURING_ROLLBACK');
 });
 
+test('[S-11] V14.25: server/auth.ts verifies HMAC tokens, enforces exp/signature/RBAC, and ignores untrusted x-tenant-id header', async () => {
+  const { authenticateRequest, requireRoles, signSessionToken } = await import('./auth');
+  const secret = 'sess_secret_unit_test_v1425_min32chars';
+  const tenantA = '11111111-1111-4111-8111-111111111111';
+  const tenantB = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const nowSec = 1_800_000_000;
+
+  const validToken = signSessionToken(
+    { sub: 'usr_buyer_1', tenantId: tenantA.toUpperCase(), role: 'BUYER', exp: nowSec + 300 },
+    secret
+  );
+  const expiredToken = signSessionToken(
+    { sub: 'usr_buyer_1', tenantId: tenantA, role: 'BUYER', exp: nowSec - 1 },
+    secret
+  );
+  const [payloadB64, sigB64] = validToken.split('.');
+  const tamperedToken = `${payloadB64}.${sigB64.slice(0, -1)}${sigB64.endsWith('a') ? 'b' : 'a'}`;
+
+  const fakeReq = (headers: Record<string, string | undefined>) => ({ headers } as never);
+
+  // Valid token + spoofed x-tenant-id: Tenant B MUST still resolve strictly to Tenant A (lowercased)
+  const authed = authenticateRequest(
+    fakeReq({ authorization: `Bearer ${validToken}`, 'x-tenant-id': tenantB }),
+    { secret, nowSec }
+  );
+  assert.ok(authed);
+  assert.equal(authed.tenantId, tenantA);
+  assert.equal(authed.role, 'BUYER');
+  assert.equal(authed.sub, 'usr_buyer_1');
+
+  // Expired, tampered, and missing tokens fail closed (null -> 401)
+  assert.equal(
+    authenticateRequest(fakeReq({ authorization: `Bearer ${expiredToken}` }), { secret, nowSec }),
+    null
+  );
+  assert.equal(
+    authenticateRequest(fakeReq({ authorization: `Bearer ${tamperedToken}` }), { secret, nowSec }),
+    null
+  );
+  assert.equal(authenticateRequest(fakeReq({ 'x-tenant-id': tenantA }), { secret, nowSec }), null);
+
+  // Deny-by-default RBAC: null -> 401, wrong role -> 403, allowed role -> ok
+  assert.deepEqual(requireRoles(null, ['ADMIN']), { ok: false, status: 401, error: 'UNAUTHORIZED' });
+  assert.deepEqual(requireRoles(authed, ['ADMIN', 'SYSTEM']), {
+    ok: false,
+    status: 403,
+    error: 'FORBIDDEN',
+  });
+  const allowed = requireRoles(authed, ['BUYER', 'ADMIN']);
+  assert.equal(allowed.ok, true);
+});
+
+test('[S-12] V14.25: production startup fails closed without DATABASE_URL or SESSION_SECRET (no memory fallback)', () => {
+  assert.throws(
+    () =>
+      createAtithiOpsServer({
+        nodeEnv: 'production',
+        sessionSecret: 'prod_session_secret_ok',
+        databaseUrl: '',
+      }),
+    /DATABASE_URL_REQUIRED_IN_PRODUCTION/
+  );
+  assert.throws(
+    () =>
+      createAtithiOpsServer({
+        nodeEnv: 'production',
+        sessionSecret: '',
+        databaseUrl: 'postgresql://user:pass@127.0.0.1:5432/db',
+      }),
+    /SESSION_SECRET_REQUIRED_IN_PRODUCTION/
+  );
+});
+
 test('[S-02] POST /api/webhooks/razorpay fails closed (503) when secret is unconfigured', async () => {
   await withServer({ razorpayWebhookSecret: '' }, async (base) => {
     const res = await fetch(`${base}/api/webhooks/razorpay`, {
