@@ -633,7 +633,9 @@ test('[T-PRO-02] Promotions: FOUNDER10 waives setup fee ONLY while protecting �
 
   const belowFloor = pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: [], manualDiscountPaise: 1000000, nowMs: now });
   assert.equal(belowFloor.allowed, false);
-  const overridden = pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: [], manualDiscountPaise: 1000000, founderOverrideApprovedBy: 'founder_demo', nowMs: now });
+  // N2: free-text approver rejected; allow-listed usr_founder_01 accepted
+  assert.equal(pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: [], manualDiscountPaise: 1000000, founderOverrideApprovedBy: 'founder_demo', nowMs: now }).allowed, false);
+  const overridden = pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: [], manualDiscountPaise: 1000000, founderOverrideApprovedBy: 'usr_founder_01', nowMs: now });
   assert.equal(overridden.allowed, true);
 });
 
@@ -826,5 +828,40 @@ test('[T-V147-01] V14.7 Arena Closure: Blocks APPROVED mutations (P0-03d/f), fla
   assert.ok(buttonTags.length > 0, 'Expected buttons in WireframesView.tsx');
   const missingMinH = buttonTags.filter((b) => !b.includes('min-h-11'));
   assert.equal(missingMinH.length, 0, `${missingMinH.length} buttons missing min-h-11`);
+});
+
+test('[T-V148-01] V14.8 Hardening: PAY_PER_EVENT/FREE_ONRAMP, N2 approver allow-list, E16 server KYC hash, N4 signed QR tokens', async () => {
+  const pro = await import('./promotions');
+  const fg = await import('./fraudGuard');
+  const geo = await import('./geoLocation');
+
+  // 1. FREE_ONRAMP (<=5 lifetime events, ₹0, no SMS subsidy) & PAY_PER_EVENT (₹499/event, auto-upgrade at >=10/mo)
+  const freeQ = pro.quotePayPerEventOnRamp({ verifiedEventsCount: 5, expectedEventsPerMonth: 3 });
+  assert.equal(freeQ.mode, 'FREE_ONRAMP');
+  assert.equal(freeQ.totalFeeExGstPaise, 0);
+  assert.equal(freeQ.smsOtpIncluded, false);
+  assert.equal(freeQ.workerSoftwareFeePaise, 0);
+  assert.equal(freeQ.recommendAnnualUpgrade, false);
+
+  const ppeQ = pro.quotePayPerEventOnRamp({ verifiedEventsCount: 8, expectedEventsPerMonth: 12 });
+  assert.equal(ppeQ.mode, 'PAY_PER_EVENT');
+  assert.equal(ppeQ.totalFeeExGstPaise, 8 * 49900);
+  assert.equal(ppeQ.recommendAnnualUpgrade, true);
+  assert.equal(ppeQ.recommendedPlan, 'STARTER_15');
+
+  // 2. E16 server-side KYC hash is deterministic & ignores client formatting drift
+  const h1 = fg.computeServerKycHash({ docType: 'PAN', idNormalized: 'abcde 1234f', bankIfsc: 'sbin0001234', bankAccountLast4: ' 9876' }, 'pepper_v1');
+  const h2 = fg.computeServerKycHash({ docType: 'PAN', idNormalized: 'ABCDE1234F', bankIfsc: 'SBIN0001234', bankAccountLast4: '9876' }, 'pepper_v1');
+  assert.match(h1, /^[a-f0-9]{64}$/);
+  assert.equal(h1, h2);
+  assert.throws(() => fg.computeServerKycHash({ docType: 'PAN', idNormalized: 'ABCDE1234F', bankIfsc: 'SBIN0001234', bankAccountLast4: '9876' }, ''), RangeError);
+
+  // 3. N4 signed short-TTL gate QR token
+  const now = 1_700_000_000_000;
+  const tok = geo.mintGateQrToken('PROP-V1', now, 'qr_secret_1', 60_000);
+  assert.equal(geo.verifyGateQrToken(tok, 'PROP-V1', now + 10_000, 'qr_secret_1').valid, true);
+  assert.equal(geo.verifyGateQrToken(tok, 'PROP-V1', now + 61_000, 'qr_secret_1').valid, false);
+  assert.equal(geo.verifyGateQrToken(tok, 'PROP-V2', now + 10_000, 'qr_secret_1').valid, false);
+  assert.equal(geo.verifyGateQrToken(tok, 'PROP-V1', now + 10_000, 'wrong_secret').valid, false);
 });
 

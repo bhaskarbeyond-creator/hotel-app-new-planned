@@ -17,6 +17,7 @@
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import { verifyRazorpayWebhookSignature } from '../src/domain/paymentProvider';
 import { evaluateZeroToleranceFraudGate } from '../src/domain/fraudGuard';
+import { verifyGateQrToken } from '../src/domain/geoLocation';
 import { sha256HexSync } from '../src/domain/ledger';
 
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MB hard cap
@@ -26,6 +27,8 @@ export interface ServerConfig {
   razorpayWebhookSecret?: string;
   /** E18: Bearer API token required for /api/settlements/evaluate (fail-closed when unset) */
   internalApiToken?: string;
+  /** N4: HMAC secret for server-signed short-TTL basement gate QR tokens */
+  qrSigningSecret?: string;
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -69,6 +72,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
   const paymentMode = config?.paymentProvider ?? process.env.PAYMENT_PROVIDER ?? 'MOCK_SANDBOX';
   const webhookSecret = config?.razorpayWebhookSecret ?? process.env.RAZORPAY_WEBHOOK_SECRET ?? '';
   const internalApiToken = config?.internalApiToken ?? process.env.INTERNAL_API_TOKEN ?? '';
+  const qrSigningSecret = config?.qrSigningSecret ?? process.env.QR_SIGNING_SECRET ?? '';
 
   return http.createServer(async (req, res) => {
     const method = req.method ?? 'GET';
@@ -120,6 +124,24 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           payloadFingerprint: sha256HexSync(rawBody),
           persistence: 'PENDING_PG16_POOL', // Next: INSERT INTO atithi_v14.webhook_events
         });
+        return;
+      }
+
+      if (method === 'POST' && url === '/api/qr/verify') {
+        if (!qrSigningSecret) {
+          sendJson(res, 503, { error: 'QR_SIGNING_SECRET_NOT_CONFIGURED' });
+          return;
+        }
+        const rawBody = await readRawBody(req);
+        let body: { token?: string; venueId?: string } = {};
+        try {
+          body = JSON.parse(rawBody) as { token?: string; venueId?: string };
+        } catch {
+          sendJson(res, 400, { error: 'INVALID_JSON_PAYLOAD' });
+          return;
+        }
+        const check = verifyGateQrToken(body.token ?? '', body.venueId ?? '', Date.now(), qrSigningSecret);
+        sendJson(res, check.valid ? 200 : 401, check);
         return;
       }
 

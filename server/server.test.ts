@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { createAtithiOpsServer } from './index';
 
 async function withServer(
-  config: { paymentProvider?: string; razorpayWebhookSecret?: string; internalApiToken?: string },
+  config: { paymentProvider?: string; razorpayWebhookSecret?: string; internalApiToken?: string; qrSigningSecret?: string },
   fn: (baseUrl: string) => Promise<void>
 ) {
   const server = createAtithiOpsServer(config);
@@ -175,5 +175,37 @@ test('[S-04] POST /api/settlements/evaluate blocks fraud (422) and allows clean 
       body: JSON.stringify({ ...cleanPayload, assignments: [null] }),
     });
     assert.equal(nullRowRes.status, 422);
+  });
+});
+
+test('[S-05] POST /api/qr/verify fails closed (503) when unconfigured, rejects forged/wrong-venue (401), accepts valid token (200)', async () => {
+  const { mintGateQrToken } = await import('../src/domain/geoLocation');
+  await withServer({ qrSigningSecret: '' }, async (base) => {
+    const res = await fetch(`${base}/api/qr/verify`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: 'x', venueId: 'V1' }),
+    });
+    assert.equal(res.status, 503);
+  });
+
+  const secret = 'qr_test_secret_v148';
+  const validToken = mintGateQrToken('PROP-VIZAG-01', Date.now(), secret, 60_000);
+  await withServer({ qrSigningSecret: secret }, async (base) => {
+    const badVenue = await fetch(`${base}/api/qr/verify`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: validToken, venueId: 'PROP-OTHER' }),
+    });
+    assert.equal(badVenue.status, 401);
+
+    const ok = await fetch(`${base}/api/qr/verify`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: validToken, venueId: 'PROP-VIZAG-01' }),
+    });
+    assert.equal(ok.status, 200);
+    const json = (await ok.json()) as { valid: boolean };
+    assert.equal(json.valid, true);
   });
 });

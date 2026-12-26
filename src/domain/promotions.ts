@@ -52,6 +52,45 @@ export const SAAS_TIER_PLANS: Record<SaasTierCode, SaasTierPlan> = {
 export const MIN_ANNUAL_ARR_FLOOR_PAISE: Paise = 5400000; // ₹54,000/yr ex-GST
 export const REFERRAL_RENEWAL_CREDIT_PAISE: Paise = 500000; // ₹5,000 renewal-only credit
 export const REFERRAL_MIN_ACTIVE_DAYS = 90;
+export const PAY_PER_EVENT_FEE_PAISE: Paise = 49900; // ₹499 per verified banquet (ex-GST)
+export const FREE_ONRAMP_MAX_EVENTS = 5; // Max 5 lifetime events on ₹0 on-ramp (zero subsidy loss)
+
+/** N2 FIX: Allow-listed approvers permitted to authorize below-floor ARR exceptions */
+export const AUTHORIZED_FLOOR_APPROVERS = new Set(['usr_founder_01', 'usr_cfo_01']);
+
+/** Zero-loss ₹0/mo "Book & Use" on-ramp quote with automatic upgrade recommendation. */
+export function quotePayPerEventOnRamp(params: {
+  verifiedEventsCount: number;
+  expectedEventsPerMonth: number;
+}): {
+  mode: 'FREE_ONRAMP' | 'PAY_PER_EVENT';
+  monthlySubscriptionPaise: 0;
+  workerSoftwareFeePaise: 0;
+  totalFeeExGstPaise: Paise;
+  gst18Paise: Paise;
+  smsOtpIncluded: false;
+  recommendAnnualUpgrade: boolean;
+  recommendedPlan: SaasTierCode | 'PAY_PER_EVENT';
+} {
+  const count = Number.isFinite(params.verifiedEventsCount) && params.verifiedEventsCount > 0 ? Math.floor(params.verifiedEventsCount) : 0;
+  const expMo = Number.isFinite(params.expectedEventsPerMonth) && params.expectedEventsPerMonth > 0 ? Math.floor(params.expectedEventsPerMonth) : 0;
+  const isFree = count <= FREE_ONRAMP_MAX_EVENTS;
+  const totalFeeExGstPaise = isFree ? 0 : count * PAY_PER_EVENT_FEE_PAISE;
+  const gst18Paise = Math.round((totalFeeExGstPaise * 18) / 100);
+  const annualizedPayPerEvent = expMo * 12 * PAY_PER_EVENT_FEE_PAISE;
+  const bestAnnual = recommendBestTierForEvents(expMo);
+  const recommendAnnualUpgrade = annualizedPayPerEvent >= bestAnnual.estimatedAnnualExGstPaise;
+  return {
+    mode: isFree ? 'FREE_ONRAMP' : 'PAY_PER_EVENT',
+    monthlySubscriptionPaise: 0,
+    workerSoftwareFeePaise: 0,
+    totalFeeExGstPaise,
+    gst18Paise,
+    smsOtpIncluded: false,
+    recommendAnnualUpgrade,
+    recommendedPlan: recommendAnnualUpgrade ? bestAnnual.recommendedTier : 'PAY_PER_EVENT',
+  };
+}
 
 export type PromoCode = 'SHADOW14' | 'FOUNDER10';
 
@@ -228,11 +267,13 @@ export function quoteTierWithPromo(input: PromoApplicationInput): PromoQuoteResu
       appliedPromo,
     };
   }
-  const hasValidOverride = typeof input.founderOverrideApprovedBy === 'string' && input.founderOverrideApprovedBy.trim().length > 0;
+  const hasValidOverride =
+    typeof input.founderOverrideApprovedBy === 'string' &&
+    AUTHORIZED_FLOOR_APPROVERS.has(input.founderOverrideApprovedBy.trim());
   if (effectiveArr < MIN_ANNUAL_ARR_FLOOR_PAISE && !hasValidOverride) {
     return {
       allowed: false,
-      reason: `Effective ARR (${effectiveArr}p) breaches ₹54,000/yr ex-GST margin floor without approver ID.`,
+      reason: `Effective ARR (${effectiveArr}p) breaches ₹54,000/yr ex-GST margin floor — requires authorized approver ID (N2 allow-list).`,
       tier: input.tier,
       effectiveAnnualArrExGstPaise: effectiveArr,
       effectiveSetupFeeExGstPaise: effectiveSetup,

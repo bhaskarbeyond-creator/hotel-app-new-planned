@@ -546,6 +546,27 @@ export function checkSettlementCompliance(input: SettlementComplianceInput): Fra
   return findings;
 }
 
+import { hmacSha256HexSync } from './paymentProvider';
+
+/**
+ * E16 FIX: Server-side deterministic KYC identity hash (HMAC-SHA256 with server pepper).
+ * Never trust a client-supplied kycMaskedHash in production — compute from canonical KYC tuple on the server!
+ */
+export function computeServerKycHash(
+  identity: { docType: 'AADHAAR_LAST4' | 'PAN' | 'VOTER_ID'; idNormalized: string; bankIfsc: string; bankAccountLast4: string },
+  serverPepper: string
+): string {
+  const pepper = typeof serverPepper === 'string' ? serverPepper.trim() : '';
+  if (!pepper) throw new RangeError('Server KYC pepper is required');
+  const canonical = [
+    identity.docType.trim().toUpperCase(),
+    identity.idNormalized.trim().toUpperCase().replace(/\s+/g, ''),
+    identity.bankIfsc.trim().toUpperCase(),
+    identity.bankAccountLast4.trim().replace(/\s+/g, ''),
+  ].join('|');
+  return hmacSha256HexSync(canonical, pepper);
+}
+
 /** Combined fail-closed evaluator for pre-settlement release */
 export function evaluateZeroToleranceFraudGate(params: {
   threeWay: ThreeWayMatchInput;

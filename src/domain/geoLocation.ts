@@ -91,6 +91,47 @@ export function detectGpsTeleport(
   };
 }
 
+import { constantTimeEqualHex, hmacSha256HexSync } from './paymentProvider';
+
+/**
+ * N4 FIX: Server-signed short-TTL dynamic service-gate QR tokens (anti-replay, anti-spoof).
+ * Format: `v1.<venueId>.<expiresAtMs>.<hmacHex>`
+ */
+export function mintGateQrToken(
+  venueId: string,
+  nowMs: number,
+  secret: string,
+  ttlMs = 5 * 60 * 1000
+): string {
+  if (!venueId.trim() || !Number.isSafeInteger(nowMs) || !Number.isSafeInteger(ttlMs) || ttlMs <= 0 || !secret.trim()) {
+    throw new RangeError('Invalid arguments for mintGateQrToken');
+  }
+  const exp = nowMs + ttlMs;
+  const payload = `v1.${venueId.trim()}.${exp}`;
+  const sig = hmacSha256HexSync(payload, secret.trim());
+  return `${payload}.${sig}`;
+}
+
+export function verifyGateQrToken(
+  token: string,
+  expectedVenueId: string,
+  nowMs: number,
+  secret: string
+): { valid: boolean; reason?: string } {
+  const cleanSecret = typeof secret === 'string' ? secret.trim() : '';
+  if (!cleanSecret) return { valid: false, reason: 'QR signing secret not configured — fail-closed.' };
+  if (typeof token !== 'string' || !Number.isSafeInteger(nowMs)) return { valid: false, reason: 'Malformed token or clock.' };
+  const parts = token.split('.');
+  if (parts.length !== 4 || parts[0] !== 'v1') return { valid: false, reason: 'Invalid QR token format.' };
+  const [, venueId, expStr, sig] = parts;
+  if (venueId !== expectedVenueId.trim()) return { valid: false, reason: 'QR token venue mismatch.' };
+  const exp = Number(expStr);
+  if (!Number.isSafeInteger(exp) || nowMs > exp) return { valid: false, reason: 'QR token expired.' };
+  const expectedSig = hmacSha256HexSync(`v1.${venueId}.${expStr}`, cleanSecret);
+  if (!constantTimeEqualHex(sig, expectedSig)) return { valid: false, reason: 'Invalid QR token signature.' };
+  return { valid: true };
+}
+
 /** Fail-closed server-side geofence verification with basement QR fallback. */
 export function verifyVenueGeofence(params: {
   venueGate: GeoPoint;
