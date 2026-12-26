@@ -10,9 +10,11 @@ import {
 } from './pgRepositories';
 
 const DATABASE_URL = process.env.DATABASE_URL?.trim() ?? '';
-const TENANT_A = '11111111-1111-4111-8111-111111111111';
-const TENANT_B = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-const WALLET_A = '55555555-5555-4555-8555-555555555501';
+const TENANT_A = '11111111-aaaa-4bbb-8ccc-000000000001';
+const TENANT_B = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+const BOOKING_A = 'bbbbbbbb-aaaa-4ccc-8ddd-0000000000a1';
+const WALLET_A = '55555555-aaaa-4bbb-8ccc-0000000000a1';
+const WALLET_B = '55555555-aaaa-4bbb-8ccc-0000000000b2';
 
 const skipReason = DATABASE_URL ? false : 'DATABASE_URL not set (runs in CI postgres16 job)';
 
@@ -252,7 +254,8 @@ test('[PG-06] reserveSponsorBudget idempotent retry does not double-debit sponso
     assert.equal(conflictRef.reserved, false);
     assert.equal(conflictRef.reason, 'IDEMPOTENCY_CONFLICT');
 
-    // P2-03: Uppercase UUID retry MUST normalize and return REPLAY_MATCHED
+    // P2-02 / P2-03: Mixed-hex uppercase UUID retry MUST genuinely differ from lowercase and return REPLAY_MATCHED
+    assert.notEqual(WALLET_A, WALLET_A.toUpperCase());
     const retryUpperUuid = await withTenantTx(
       pool,
       { tenantId: TENANT_A, role: 'app_runtime' },
@@ -512,7 +515,7 @@ test(
 );
 
 test(
-  '[PG-09] V14.25 Stage 4B: Live HTTP -> PG16 routes enforce 401/403, tenant isolation, DLP, 200 REPLAY_MATCHED vs 409 conflict, and QR replay 409',
+  '[PG-09] V14.25.1 Stage 4B: Live HTTP -> PG16 routes enforce RBAC, unified QR replay, shift/wallet auth, forced auth.sub, bounds, and payout lease reclaim',
   { skip: skipReason },
   async () => {
     const { createAtithiOpsServer } = await import('./index');
@@ -522,20 +525,27 @@ test(
 
     const sessionSecret = 'ci_stage4b_session_secret_32chars_ok';
     const qrSigningSecret = 'ci_stage4b_qr_secret_32chars_ok';
+    const internalApiToken = 'ci_stage4b_internal_token_ok';
     const pool = createPgPool({ connectionString: DATABASE_URL });
     const server = createAtithiOpsServer({
       pgPool: pool,
       sessionSecret,
       qrSigningSecret,
+      internalApiToken,
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
     const { port } = typeAddressInfo(server.address());
     const base = `http://127.0.0.1:${port}`;
-    const exp = Math.floor(Date.now() / 1000) + 600;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const exp = nowSec + 600;
 
-    const bearer = (tenantId: string, role: 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN' | 'SYSTEM') => ({
+    const bearer = (
+      tenantId: string,
+      role: 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN' | 'SYSTEM',
+      sub = `usr_${role.toLowerCase()}`
+    ) => ({
       'content-type': 'application/json',
-      authorization: `Bearer ${signSessionToken({ sub: `usr_${role.toLowerCase()}`, tenantId, role, exp }, sessionSecret)}`,
+      authorization: `Bearer ${signSessionToken({ sub, tenantId, role, iat: nowSec, exp }, sessionSecret)}`,
     });
 
     try {
@@ -586,17 +596,40 @@ test(
         403
       );
 
-      // 3. Cross-tenant isolation + server-side DLP: Tenant A token + spoofed x-tenant-id: Tenant B
+      // 3. P1-02: Shift authorization & forced sender identity from auth.sub
+      const missingShiftRes = await fetch(`${base}/api/chat/messages`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'WORKER', 'usr_worker_a'),
+        body: JSON.stringify({
+          shiftId: 'bbbbbbbb-aaaa-4ccc-8ddd-000000000999',
+          body: 'Should fail 404',
+        }),
+      });
+      assert.equal(missingShiftRes.status, 404);
+      assert.equal(((await missingShiftRes.json()) as { error: string }).error, 'SHIFT_NOT_FOUND');
+
+      const unauthWorkerRes = await fetch(`${base}/api/chat/messages`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'WORKER', 'usr_unassigned'),
+        body: JSON.stringify({
+          shiftId: BOOKING_A,
+          body: 'Unauthorized same-tenant worker',
+        }),
+      });
+      assert.equal(unauthWorkerRes.status, 403);
+      assert.equal(((await unauthWorkerRes.json()) as { error: string }).error, 'SHIFT_FORBIDDEN');
+
       const chatRes = await fetch(`${base}/api/chat/messages`, {
         method: 'POST',
         headers: {
-          ...bearer(TENANT_A, 'WORKER'),
+          ...bearer(TENANT_A, 'WORKER', 'usr_worker_a'),
           'x-tenant-id': TENANT_B,
         },
         body: JSON.stringify({
           tenantId: TENANT_B,
+          senderId: 'usr_spoofed_admin',
           senderRole: 'ADMIN',
-          shiftId: 'SHF-HTTP-4B-1',
+          shiftId: BOOKING_A,
           body: 'Ping me on +91 98765 43210 or mail leak@example.com',
           leak_blocked: false,
           leakBlocked: false,
@@ -604,12 +637,16 @@ test(
       });
       assert.equal(chatRes.status, 201);
       const chatJson = (await chatRes.json()) as {
+        senderId: string;
+        senderRole: string;
         message: { id: string; tenantId: string; senderRole: string; bodySanitized: string };
         leakBlocked: boolean;
         leakCodes: string[];
       };
+      assert.equal(chatJson.senderId, 'usr_worker_a', 'Must derive senderId from verified session');
+      assert.equal(chatJson.senderRole, 'WORKER', 'Must derive senderRole from verified session');
       assert.equal(chatJson.message.tenantId, TENANT_A, 'Must ignore spoofed x-tenant-id / body tenantId');
-      assert.equal(chatJson.message.senderRole, 'WORKER', 'Must derive senderRole from verified session');
+      assert.equal(chatJson.message.senderRole, 'WORKER:usr_worker_a');
       assert.equal(chatJson.leakBlocked, true, 'Must ignore spoofed leak_blocked=false');
       assert.ok(chatJson.leakCodes.includes('PHONE_NUMBER_LEAK'));
       assert.equal(chatJson.message.bodySanitized.includes('98765'), false);
@@ -624,11 +661,49 @@ test(
       });
       assert.equal(visibleToB.length, 0);
 
-      // 4. POST /api/sponsor/reservations: 201 -> 200 REPLAY_MATCHED (uppercase UUID) -> 409 IDEMPOTENCY_CONFLICT
+      // 4. P1-03: Sponsor wallet authorization + amount bounds + 201 -> 200 REPLAY_MATCHED (uppercase mixed-hex UUID) -> 409 conflict
+      const foreignWalletRes = await fetch(`${base}/api/sponsor/reservations`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'BUYER', 'usr_buyer_a'),
+        body: JSON.stringify({
+          walletId: WALLET_B,
+          idempotencyKey: `http-4b-unauth-${crypto.randomUUID()}`,
+          trialHotelRef: 'TRIAL-UNAUTH',
+          amountPaise: 77_500,
+        }),
+      });
+      assert.equal(foreignWalletRes.status, 403);
+      assert.equal(((await foreignWalletRes.json()) as { error: string }).error, 'WALLET_FORBIDDEN');
+
+      const missingWalletRes = await fetch(`${base}/api/sponsor/reservations`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'BUYER', 'usr_buyer_a'),
+        body: JSON.stringify({
+          walletId: '55555555-aaaa-4bbb-8ccc-000000000999',
+          idempotencyKey: `http-4b-miss-${crypto.randomUUID()}`,
+          trialHotelRef: 'TRIAL-MISS',
+          amountPaise: 77_500,
+        }),
+      });
+      assert.equal(missingWalletRes.status, 404);
+      assert.equal(((await missingWalletRes.json()) as { error: string }).error, 'WALLET_NOT_FOUND');
+
+      const overBoundRes = await fetch(`${base}/api/sponsor/reservations`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'BUYER', 'usr_buyer_a'),
+        body: JSON.stringify({
+          walletId: WALLET_A,
+          idempotencyKey: `http-4b-max-${crypto.randomUUID()}`,
+          trialHotelRef: 'TRIAL-OVER',
+          amountPaise: 10_000_001,
+        }),
+      });
+      assert.equal(overBoundRes.status, 400);
+
       const idemKey = `http-4b-idem-${crypto.randomUUID()}`;
       const createRes = await fetch(`${base}/api/sponsor/reservations`, {
         method: 'POST',
-        headers: bearer(TENANT_A, 'BUYER'),
+        headers: bearer(TENANT_A, 'BUYER', 'usr_buyer_a'),
         body: JSON.stringify({
           walletId: WALLET_A,
           idempotencyKey: idemKey,
@@ -640,7 +715,7 @@ test(
 
       const replayRes = await fetch(`${base}/api/sponsor/reservations`, {
         method: 'POST',
-        headers: bearer(TENANT_A, 'BUYER'),
+        headers: bearer(TENANT_A, 'BUYER', 'usr_buyer_a'),
         body: JSON.stringify({
           walletId: WALLET_A.toUpperCase(),
           idempotencyKey: idemKey,
@@ -653,7 +728,7 @@ test(
 
       const conflictRes = await fetch(`${base}/api/sponsor/reservations`, {
         method: 'POST',
-        headers: bearer(TENANT_A, 'BUYER'),
+        headers: bearer(TENANT_A, 'BUYER', 'usr_buyer_a'),
         body: JSON.stringify({
           walletId: WALLET_A,
           idempotencyKey: idemKey,
@@ -664,31 +739,68 @@ test(
       assert.equal(conflictRes.status, 409);
       assert.equal(((await conflictRes.json()) as { reason: string }).reason, 'IDEMPOTENCY_CONFLICT');
 
-      // 5. POST /api/qr/redeem: 200 on first, 409 on replay
-      const jti = `http-4b-jti-${crypto.randomUUID()}`;
-      const qrToken = mintBoundGateQrToken({
+      // 5. P1-01: Unified QR replay across /api/qr/redeem <-> /api/qr/verify (both directions -> 409)
+      const legacyHeaders = {
+        'content-type': 'application/json',
+        authorization: `Bearer ${internalApiToken}`,
+        'x-tenant-id': TENANT_A,
+      };
+      const jtiA = `http-4b-jti-a-${crypto.randomUUID()}`;
+      const qrTokenA = mintBoundGateQrToken({
         tenantId: TENANT_A,
         venueId: 'VENUE-4B',
         assignmentId: 'ASG-4B',
-        jti,
+        jti: jtiA,
         nowMs: Date.now(),
         secret: qrSigningSecret,
         ttlMs: 120_000,
       });
-      const redeem1 = await fetch(`${base}/api/qr/redeem`, {
+      assert.equal(
+        (
+          await fetch(`${base}/api/qr/redeem`, {
+            method: 'POST',
+            headers: bearer(TENANT_A, 'AGENCY'),
+            body: JSON.stringify({ token: qrTokenA, venueId: 'VENUE-4B', assignmentId: 'ASG-4B' }),
+          })
+        ).status,
+        200
+      );
+      const crossVerify = await fetch(`${base}/api/qr/verify`, {
         method: 'POST',
-        headers: bearer(TENANT_A, 'AGENCY'),
-        body: JSON.stringify({ token: qrToken, venueId: 'VENUE-4B', assignmentId: 'ASG-4B' }),
+        headers: legacyHeaders,
+        body: JSON.stringify({ token: qrTokenA, venueId: 'VENUE-4B', assignmentId: 'ASG-4B' }),
       });
-      assert.equal(redeem1.status, 200);
-      const redeem2 = await fetch(`${base}/api/qr/redeem`, {
-        method: 'POST',
-        headers: bearer(TENANT_A, 'AGENCY'),
-        body: JSON.stringify({ token: qrToken, venueId: 'VENUE-4B', assignmentId: 'ASG-4B' }),
-      });
-      assert.equal(redeem2.status, 409);
+      assert.equal(crossVerify.status, 409, 'redeem MUST block legacy /api/qr/verify');
+      assert.equal(((await crossVerify.json()) as { error: string }).error, 'QR_TOKEN_REPLAYED');
 
-      // 6. POST /api/payouts/claim: ADMIN/SYSTEM gets 200 and claims seeded due row
+      const jtiB = `http-4b-jti-b-${crypto.randomUUID()}`;
+      const qrTokenB = mintBoundGateQrToken({
+        tenantId: TENANT_A,
+        venueId: 'VENUE-4B',
+        assignmentId: 'ASG-4B',
+        jti: jtiB,
+        nowMs: Date.now(),
+        secret: qrSigningSecret,
+        ttlMs: 120_000,
+      });
+      const verifyFirst = await fetch(`${base}/api/qr/verify`, {
+        method: 'POST',
+        headers: legacyHeaders,
+        body: JSON.stringify({ token: qrTokenB, venueId: 'VENUE-4B', assignmentId: 'ASG-4B' }),
+      });
+      assert.equal(verifyFirst.status, 200);
+      assert.equal(
+        ((await verifyFirst.json()) as { replayStore: string }).replayStore,
+        'PG16_QR_TOKEN_REDEMPTIONS'
+      );
+      const crossRedeem = await fetch(`${base}/api/qr/redeem`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'AGENCY'),
+        body: JSON.stringify({ token: qrTokenB, venueId: 'VENUE-4B', assignmentId: 'ASG-4B' }),
+      });
+      assert.equal(crossRedeem.status, 409, 'legacy /api/qr/verify MUST block /api/qr/redeem');
+
+      // 6. P1-04: Payout claim records claimOwner/leaseExpiresAt and reclaimExpired recovers stale DISPATCHING lease
       const payoutId = crypto.randomUUID();
       await withTenantTx(pool, { tenantId: TENANT_A }, async (client) => {
         await client.query(
@@ -699,16 +811,52 @@ test(
       });
       const claimRes = await fetch(`${base}/api/payouts/claim`, {
         method: 'POST',
-        headers: bearer(TENANT_A, 'SYSTEM'),
+        headers: bearer(TENANT_A, 'SYSTEM', 'usr_system'),
         body: JSON.stringify({ limit: 10 }),
       });
       assert.equal(claimRes.status, 200);
       const claimJson = (await claimRes.json()) as {
-        claimed: Array<{ id: string; status: string }>;
+        claimed: Array<{
+          id: string;
+          status: string;
+          attempts: number;
+          claimOwner: string;
+          claimedAt: string;
+          leaseExpiresAt: string;
+        }>;
         count: number;
       };
-      assert.ok(claimJson.count >= 1);
-      assert.ok(claimJson.claimed.some((r) => r.id === payoutId && r.status === 'DISPATCHING'));
+      const claimedRow = claimJson.claimed.find((r) => r.id === payoutId);
+      assert.ok(claimedRow);
+      assert.equal(claimedRow.status, 'DISPATCHING');
+      assert.equal(claimedRow.claimOwner, 'usr_system');
+      assert.ok(claimedRow.claimedAt);
+      assert.ok(claimedRow.leaseExpiresAt);
+
+      // Force lease expiry then recover via reclaimExpired: true
+      await withTenantTx(pool, { tenantId: TENANT_A }, async (client) => {
+        await client.query(
+          `UPDATE atithi_v14.payout_outbox
+           SET next_attempt_at = now() - interval '1 minute'
+           WHERE tenant_id = $1 AND id = $2`,
+          [TENANT_A, payoutId]
+        );
+      });
+      const reclaimRes = await fetch(`${base}/api/payouts/claim`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'SYSTEM', 'usr_recovery'),
+        body: JSON.stringify({ limit: 10, reclaimExpired: true, leaseSeconds: 120 }),
+      });
+      assert.equal(reclaimRes.status, 200);
+      const reclaimJson = (await reclaimRes.json()) as {
+        mode: string;
+        claimed: Array<{ id: string; attempts: number; claimOwner: string }>;
+      };
+      assert.equal(reclaimJson.mode, 'RECLAIM_EXPIRED');
+      const reclaimedRow = reclaimJson.claimed.find((r) => r.id === payoutId);
+      assert.ok(reclaimedRow, 'Expected expired DISPATCHING lease to be reclaimed');
+      assert.equal(reclaimedRow.attempts, 2);
+      assert.equal(reclaimedRow.claimOwner, 'usr_recovery');
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await pool.end();

@@ -8,7 +8,11 @@ import {
 import { STRICT_UUID_REGEX } from './db';
 
 export const MIN_SPONSOR_RESERVATION_PAISE = 77_500;
+export const ALLOWED_SPONSOR_MAX_PAISE = 10_000_000; // Rs. 1,00,000 max single reservation bound
 export const MAX_PAYOUT_BATCH_LIMIT = 100;
+export const DEFAULT_PAYOUT_LEASE_SECONDS = 300; // 5 minutes
+export const MIN_PAYOUT_LEASE_SECONDS = 30;
+export const MAX_PAYOUT_LEASE_SECONDS = 3_600;
 
 export type PayoutChannel = 'UPI' | 'IMPS' | 'NEFT' | 'BANK_TRANSFER';
 export type PayoutStatus =
@@ -54,6 +58,14 @@ export interface PayoutOutboxRecord {
   lastDispatchedAt: Date | null;
   settledAt: Date | null;
   createdAt: Date;
+  claimOwner?: string | null;
+  claimedAt?: Date | null;
+  leaseExpiresAt?: Date | null;
+}
+
+export interface ClaimPayoutOptions {
+  claimOwner?: string;
+  leaseSeconds?: number;
 }
 
 export interface AppendShiftMessageInput {
@@ -61,6 +73,8 @@ export interface AppendShiftMessageInput {
   tenantId: string;
   shiftId: string;
   senderRole: string;
+  /** Verified server-derived actor subject (`auth.sub`) stored with `sender_role` when provided. */
+  senderId?: string;
   rawBody: string;
 }
 
@@ -183,34 +197,86 @@ export async function redeemQrTokenAtomic(
   };
 }
 
+function sanitizeClaimOwner(raw?: string): string {
+  if (!raw || typeof raw !== 'string') return 'system';
+  const cleaned = raw.trim();
+  if (!cleaned || cleaned.length > 64 || !/^[A-Za-z0-9_.:@-]+$/.test(cleaned)) {
+    throw new Error('INVALID_CLAIM_OWNER');
+  }
+  return cleaned;
+}
+
+function normalizeLeaseSeconds(raw?: number): number {
+  if (raw === undefined) return DEFAULT_PAYOUT_LEASE_SECONDS;
+  if (!Number.isInteger(raw) || raw < MIN_PAYOUT_LEASE_SECONDS || raw > MAX_PAYOUT_LEASE_SECONDS) {
+    throw new Error('INVALID_LEASE_SECONDS');
+  }
+  return raw;
+}
+
+type PayoutRow = {
+  tenant_id: string;
+  id: string;
+  idempotency_key: string;
+  amount_paise: string | number;
+  channel: PayoutChannel;
+  status: PayoutStatus;
+  attempts: number;
+  max_attempts: number;
+  provider_utr: string | null;
+  last_error: string | null;
+  next_attempt_at: Date;
+  last_dispatched_at: Date | null;
+  settled_at: Date | null;
+  created_at: Date;
+};
+
+function mapPayoutRow(row: PayoutRow, claimOwner?: string): PayoutOutboxRecord {
+  const claimedAt = row.last_dispatched_at ? new Date(row.last_dispatched_at) : null;
+  const leaseExpiresAt = row.next_attempt_at ? new Date(row.next_attempt_at) : null;
+  const parsedOwner =
+    claimOwner ??
+    (typeof row.last_error === 'string' && row.last_error.startsWith('CLAIM_OWNER:')
+      ? row.last_error.slice('CLAIM_OWNER:'.length)
+      : null);
+  return {
+    tenantId: row.tenant_id,
+    id: row.id,
+    idempotencyKey: row.idempotency_key,
+    amountPaise: Number(row.amount_paise),
+    channel: row.channel,
+    status: row.status,
+    attempts: Number(row.attempts),
+    maxAttempts: Number(row.max_attempts),
+    providerUtr: row.provider_utr,
+    lastError: row.last_error,
+    nextAttemptAt: new Date(row.next_attempt_at),
+    lastDispatchedAt: claimedAt,
+    settledAt: row.settled_at ? new Date(row.settled_at) : null,
+    createdAt: new Date(row.created_at),
+    claimOwner: parsedOwner,
+    claimedAt,
+    leaseExpiresAt,
+  };
+}
+
 /**
- * Atomically claims up to `limit` due payout rows using `FOR UPDATE SKIP LOCKED`
- * so concurrent workers never double-claim the same `atithi_v14.payout_outbox` row.
+ * Atomically claims up to `limit` due payout rows using `FOR UPDATE SKIP LOCKED`,
+ * recording `claimOwner` and setting a 5-minute default lease via `next_attempt_at`.
  */
 export async function claimNextPayoutBatch(
   client: PoolClient,
-  limit: number
+  limit: number,
+  options?: ClaimPayoutOptions
 ): Promise<PayoutOutboxRecord[]> {
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAYOUT_BATCH_LIMIT) {
     throw new Error('INVALID_BATCH_LIMIT');
   }
+  const claimOwner = sanitizeClaimOwner(options?.claimOwner);
+  const leaseSeconds = normalizeLeaseSeconds(options?.leaseSeconds);
+  const ownerTag = `CLAIM_OWNER:${claimOwner}`;
 
-  const res = await client.query<{
-    tenant_id: string;
-    id: string;
-    idempotency_key: string;
-    amount_paise: string | number;
-    channel: PayoutChannel;
-    status: PayoutStatus;
-    attempts: number;
-    max_attempts: number;
-    provider_utr: string | null;
-    last_error: string | null;
-    next_attempt_at: Date;
-    last_dispatched_at: Date | null;
-    settled_at: Date | null;
-    created_at: Date;
-  }>(
+  const res = await client.query<PayoutRow>(
     `WITH next_rows AS (
        SELECT tenant_id, id
        FROM atithi_v14.payout_outbox
@@ -224,7 +290,9 @@ export async function claimNextPayoutBatch(
      UPDATE atithi_v14.payout_outbox AS p
      SET status = 'DISPATCHING',
          attempts = p.attempts + 1,
-         last_dispatched_at = GREATEST(now(), p.created_at)
+         last_dispatched_at = GREATEST(now(), p.created_at),
+         next_attempt_at = now() + ($2 * interval '1 second'),
+         last_error = $3
      FROM next_rows
      WHERE p.tenant_id = next_rows.tenant_id
        AND p.id = next_rows.id
@@ -232,25 +300,173 @@ export async function claimNextPayoutBatch(
        p.tenant_id, p.id, p.idempotency_key, p.amount_paise, p.channel,
        p.status, p.attempts, p.max_attempts, p.provider_utr, p.last_error,
        p.next_attempt_at, p.last_dispatched_at, p.settled_at, p.created_at`,
-    [limit]
+    [limit, leaseSeconds, ownerTag]
   );
 
-  return res.rows.map((row) => ({
-    tenantId: row.tenant_id,
-    id: row.id,
-    idempotencyKey: row.idempotency_key,
-    amountPaise: Number(row.amount_paise),
-    channel: row.channel,
-    status: row.status,
-    attempts: Number(row.attempts),
-    maxAttempts: Number(row.max_attempts),
-    providerUtr: row.provider_utr,
-    lastError: row.last_error,
-    nextAttemptAt: new Date(row.next_attempt_at),
-    lastDispatchedAt: row.last_dispatched_at ? new Date(row.last_dispatched_at) : null,
-    settledAt: row.settled_at ? new Date(row.settled_at) : null,
-    createdAt: new Date(row.created_at),
-  }));
+  return res.rows.map((row) => mapPayoutRow(row, claimOwner));
+}
+
+/**
+ * P1-04: Reclaims expired `DISPATCHING` payout leases (`next_attempt_at <= now()`)
+ * using `FOR UPDATE SKIP LOCKED` for lost-response crash recovery.
+ */
+export async function reclaimExpiredPayoutClaims(
+  client: PoolClient,
+  limit: number,
+  options?: ClaimPayoutOptions
+): Promise<PayoutOutboxRecord[]> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAYOUT_BATCH_LIMIT) {
+    throw new Error('INVALID_BATCH_LIMIT');
+  }
+  const claimOwner = sanitizeClaimOwner(options?.claimOwner);
+  const leaseSeconds = normalizeLeaseSeconds(options?.leaseSeconds);
+  const ownerTag = `CLAIM_OWNER:${claimOwner}`;
+
+  const res = await client.query<PayoutRow>(
+    `WITH expired_rows AS (
+       SELECT tenant_id, id
+       FROM atithi_v14.payout_outbox
+       WHERE status = 'DISPATCHING'
+         AND next_attempt_at <= now()
+         AND attempts < max_attempts
+       ORDER BY next_attempt_at ASC, created_at ASC, id ASC
+       LIMIT $1
+       FOR UPDATE SKIP LOCKED
+     )
+     UPDATE atithi_v14.payout_outbox AS p
+     SET attempts = p.attempts + 1,
+         last_dispatched_at = GREATEST(now(), p.created_at),
+         next_attempt_at = now() + ($2 * interval '1 second'),
+         last_error = $3
+     FROM expired_rows
+     WHERE p.tenant_id = expired_rows.tenant_id
+       AND p.id = expired_rows.id
+     RETURNING
+       p.tenant_id, p.id, p.idempotency_key, p.amount_paise, p.channel,
+       p.status, p.attempts, p.max_attempts, p.provider_utr, p.last_error,
+       p.next_attempt_at, p.last_dispatched_at, p.settled_at, p.created_at`,
+    [limit, leaseSeconds, ownerTag]
+  );
+
+  return res.rows.map((row) => mapPayoutRow(row, claimOwner));
+}
+
+export type ResourceAuthResult =
+  | { ok: true }
+  | { ok: false; status: 403 | 404; error: 'SHIFT_NOT_FOUND' | 'SHIFT_FORBIDDEN' | 'WALLET_NOT_FOUND' | 'WALLET_FORBIDDEN' };
+
+/**
+ * P1-02: Verifies that `shiftId` exists in the caller's tenant (`bookings`) AND that non-ADMIN
+ * callers are assigned (`assignments.worker_code`) or actively delegated (`property_delegations.actor_id`).
+ */
+export async function verifyShiftAccess(
+  client: PoolClient,
+  input: {
+    tenantId: string;
+    shiftId: string;
+    actorSub: string;
+    role: 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN' | 'SYSTEM';
+  }
+): Promise<ResourceAuthResult> {
+  const tenantId = assertUuid(input.tenantId, 'TENANT_ID').toLowerCase();
+  const shiftId = assertBoundedText(input.shiftId, 'SHIFT_ID', 128);
+  if (!STRICT_UUID_REGEX.test(shiftId)) {
+    return { ok: false, status: 404, error: 'SHIFT_NOT_FOUND' };
+  }
+
+  const bookingRes = await client.query<{ property_id: string }>(
+    `SELECT property_id
+     FROM atithi_v14.bookings
+     WHERE tenant_id = $1 AND id = $2::uuid`,
+    [tenantId, shiftId.toLowerCase()]
+  );
+  if (bookingRes.rows.length === 0) {
+    return { ok: false, status: 404, error: 'SHIFT_NOT_FOUND' };
+  }
+
+  if (input.role === 'ADMIN') {
+    return { ok: true };
+  }
+
+  if (input.role === 'WORKER') {
+    const asgRes = await client.query<{ ok: number }>(
+      `SELECT 1 AS ok
+       FROM atithi_v14.assignments
+       WHERE tenant_id = $1
+         AND booking_id = $2::uuid
+         AND worker_code = $3
+         AND status = 'ACTIVE'
+       LIMIT 1`,
+      [tenantId, shiftId.toLowerCase(), input.actorSub]
+    );
+    return asgRes.rows.length > 0
+      ? { ok: true }
+      : { ok: false, status: 403, error: 'SHIFT_FORBIDDEN' };
+  }
+
+  if (input.role === 'BUYER' || input.role === 'AGENCY') {
+    if (!STRICT_UUID_REGEX.test(input.actorSub)) {
+      return { ok: false, status: 403, error: 'SHIFT_FORBIDDEN' };
+    }
+    const delRes = await client.query<{ ok: number }>(
+      `SELECT 1 AS ok
+       FROM atithi_v14.property_delegations
+       WHERE tenant_id = $1
+         AND property_id = $2::uuid
+         AND actor_id = $3::uuid
+         AND revoked_at IS NULL
+       LIMIT 1`,
+      [tenantId, bookingRes.rows[0].property_id, input.actorSub.toLowerCase()]
+    );
+    return delRes.rows.length > 0
+      ? { ok: true }
+      : { ok: false, status: 403, error: 'SHIFT_FORBIDDEN' };
+  }
+
+  return { ok: false, status: 403, error: 'SHIFT_FORBIDDEN' };
+}
+
+/**
+ * P1-03: Verifies that `walletId` exists in the caller's tenant and (for non-ADMIN BUYER callers)
+ * requires an explicit `[owner:<auth.sub>]` ownership binding on the wallet label.
+ */
+export async function verifySponsorWalletAccess(
+  client: PoolClient,
+  input: {
+    tenantId: string;
+    walletId: string;
+    actorSub: string;
+    role: 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN' | 'SYSTEM';
+  }
+): Promise<ResourceAuthResult> {
+  const tenantId = assertUuid(input.tenantId, 'TENANT_ID').toLowerCase();
+  const walletId = assertUuid(input.walletId, 'WALLET_ID').toLowerCase();
+
+  const res = await client.query<{ id: string; label: string }>(
+    `SELECT id, label
+     FROM atithi_v14.sponsor_budget_wallets
+     WHERE tenant_id = $1 AND id = $2::uuid`,
+    [tenantId, walletId]
+  );
+  if (res.rows.length === 0) {
+    return { ok: false, status: 404, error: 'WALLET_NOT_FOUND' };
+  }
+
+  if (input.role === 'ADMIN') {
+    return { ok: true };
+  }
+
+  if (input.role !== 'BUYER') {
+    return { ok: false, status: 403, error: 'WALLET_FORBIDDEN' };
+  }
+
+  const label = res.rows[0].label ?? '';
+  const ownerMatch = /(?:^|[\s|;\[])owner:([^\s|;\]]+)/i.exec(label);
+  const authorizedOwner = ownerMatch?.[1]?.trim().toLowerCase() ?? '';
+  if (!authorizedOwner || authorizedOwner !== input.actorSub.trim().toLowerCase()) {
+    return { ok: false, status: 403, error: 'WALLET_FORBIDDEN' };
+  }
+  return { ok: true };
 }
 
 /**
@@ -264,7 +480,11 @@ export async function appendShiftMessage(
   const id = input.id !== undefined ? assertUuid(input.id, 'MESSAGE_ID') : crypto.randomUUID();
   const tenantId = assertUuid(input.tenantId, 'TENANT_ID');
   const shiftId = assertBoundedText(input.shiftId, 'SHIFT_ID', 128);
-  const senderRole = assertBoundedText(input.senderRole, 'SENDER_ROLE', 64);
+  const baseRole = assertBoundedText(input.senderRole, 'SENDER_ROLE', 64);
+  const senderLabel =
+    input.senderId !== undefined
+      ? assertBoundedText(`${baseRole}:${input.senderId.trim()}`, 'SENDER_ROLE', 64)
+      : baseRole;
 
   if (typeof input.rawBody !== 'string') {
     throw new ShiftMessageValidationError('EMPTY_MESSAGE');
@@ -293,7 +513,7 @@ export async function appendShiftMessage(
       id,
       tenantId,
       shiftId,
-      senderRole,
+      senderLabel,
       scan.sanitizedText,
       scan.leakBlocked,
       scan.leakCodes,
@@ -331,7 +551,8 @@ export async function reserveSponsorBudget(
 
   if (
     !Number.isSafeInteger(input.amountPaise) ||
-    input.amountPaise < MIN_SPONSOR_RESERVATION_PAISE
+    input.amountPaise < MIN_SPONSOR_RESERVATION_PAISE ||
+    input.amountPaise > ALLOWED_SPONSOR_MAX_PAISE
   ) {
     throw new Error('INVALID_RESERVATION_AMOUNT');
   }

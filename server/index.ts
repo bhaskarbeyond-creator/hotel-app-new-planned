@@ -31,8 +31,11 @@ import {
   ShiftMessageValidationError,
   appendShiftMessage,
   claimNextPayoutBatch,
+  reclaimExpiredPayoutClaims,
   redeemQrTokenAtomic,
   reserveSponsorBudget,
+  verifyShiftAccess,
+  verifySponsorWalletAccess,
 } from './pgRepositories';
 import { verifyRazorpayWebhookSignature } from '../src/domain/paymentProvider';
 import {
@@ -105,6 +108,30 @@ function sendJson(res: ServerResponse, status: number, body: unknown, extraHeade
     ...(extraHeaders ?? {}),
   });
   res.end(payload);
+}
+
+/**
+ * P2-04: Maps PostgreSQL SQLSTATE codes to safe HTTP statuses and business error codes.
+ * Never leaks raw SQL, table names, constraint names, or driver messages.
+ */
+export function mapPgErrorToHttp(err: unknown): { status: number; error: string } | null {
+  if (!err || typeof err !== 'object' || !('code' in err)) return null;
+  const code = (err as { code?: unknown }).code;
+  if (typeof code !== 'string') return null;
+  switch (code) {
+    case '23505':
+      return { status: 409, error: 'RESOURCE_CONFLICT' };
+    case '23503':
+      return { status: 404, error: 'REFERENCED_RESOURCE_NOT_FOUND' };
+    case '23514':
+      return { status: 400, error: 'CONSTRAINT_VIOLATION' };
+    case '22P02':
+      return { status: 400, error: 'INVALID_IDENTIFIER_FORMAT' };
+    case '42501':
+      return { status: 403, error: 'ACCESS_DENIED' };
+    default:
+      return null;
+  }
 }
 
 function readRawBody(req: IncomingMessage): Promise<string> {
@@ -349,7 +376,6 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           return;
         }
         const nowMs = Date.now();
-        pruneExpiredJtis(nowMs);
         const check = verifyBoundGateQrToken({
           token,
           expectedTenantId: tenantId,
@@ -362,6 +388,36 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 401, { valid: false, reason: check.reason ?? 'Invalid QR token' });
           return;
         }
+        // P1-01: When PostgreSQL is active, legacy /api/qr/verify MUST share the same durable replay table
+        if (activePgPool) {
+          const result = await withTenantTx(activePgPool, { tenantId }, (client) =>
+            redeemQrTokenAtomic(client, {
+              tenantId,
+              jti: check.jti!,
+              venueId: venueId.trim(),
+              assignmentId: assignmentId.trim(),
+              expiresAt: new Date(check.expiresAtMs!),
+            })
+          );
+          if (!result.redeemed) {
+            sendJson(res, 409, {
+              valid: false,
+              error: 'QR_TOKEN_REPLAYED',
+              reason: 'Single-use QR token has already been redeemed.',
+            });
+            return;
+          }
+          sendJson(res, 200, {
+            valid: true,
+            tenantId: result.record.tenantId,
+            jti: result.record.jti,
+            venueId: result.record.venueId,
+            assignmentId: result.record.assignmentId,
+            replayStore: 'PG16_QR_TOKEN_REDEMPTIONS',
+          });
+          return;
+        }
+        pruneExpiredJtis(nowMs);
         const replayKey = `${tenantId}:${check.jti}`;
         if (redeemedGlobalJtis.has(check.jti) || redeemedTenantJtis.has(replayKey)) {
           sendJson(res, 409, {
@@ -867,7 +923,11 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
           return;
         }
-        const { limit } = parsed as { limit?: unknown };
+        const { limit, leaseSeconds, reclaimExpired } = parsed as {
+          limit?: unknown;
+          leaseSeconds?: unknown;
+          reclaimExpired?: unknown;
+        };
         if (
           typeof limit !== 'number' ||
           !Number.isSafeInteger(limit) ||
@@ -877,10 +937,36 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 400, { error: 'INVALID_BATCH_LIMIT', reason: 'limit must be an integer between 1 and 50.' });
           return;
         }
-        const claimed = await withTenantTx(activePgPool, { tenantId: auth.ctx.tenantId }, (client) =>
-          claimNextPayoutBatch(client, limit)
-        );
-        sendJson(res, 200, { claimed, count: claimed.length });
+        if (leaseSeconds !== undefined && (typeof leaseSeconds !== 'number' || !Number.isSafeInteger(leaseSeconds))) {
+          sendJson(res, 400, { error: 'INVALID_LEASE_SECONDS' });
+          return;
+        }
+        if (reclaimExpired !== undefined && typeof reclaimExpired !== 'boolean') {
+          sendJson(res, 400, { error: 'INVALID_RECLAIM_EXPIRED_FLAG' });
+          return;
+        }
+        try {
+          const claimOptions = {
+            claimOwner: auth.ctx.sub,
+            ...(typeof leaseSeconds === 'number' ? { leaseSeconds } : {}),
+          };
+          const claimed = await withTenantTx(activePgPool, { tenantId: auth.ctx.tenantId }, (client) =>
+            reclaimExpired
+              ? reclaimExpiredPayoutClaims(client, limit, claimOptions)
+              : claimNextPayoutBatch(client, limit, claimOptions)
+          );
+          sendJson(res, 200, {
+            claimed,
+            count: claimed.length,
+            mode: reclaimExpired ? 'RECLAIM_EXPIRED' : 'CLAIM_DUE',
+          });
+        } catch (err) {
+          if (err instanceof Error && err.message.startsWith('INVALID_')) {
+            sendJson(res, 400, { error: err.message });
+            return;
+          }
+          throw err;
+        }
         return;
       }
 
@@ -913,7 +999,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
           return;
         }
-        // Explicitly ignore any client-supplied tenantId, senderRole, leak_blocked, or leak_codes
+        // Explicitly ignore any client-supplied tenantId, senderId, senderRole, leak_blocked, or leak_codes
         const { id, shiftId, body } = parsed as { id?: unknown; shiftId?: unknown; body?: unknown };
         if (typeof shiftId !== 'string' || !shiftId.trim() || typeof body !== 'string') {
           sendJson(res, 400, { error: 'INVALID_CHAT_MESSAGE_INPUT' });
@@ -924,19 +1010,36 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           return;
         }
         try {
-          const saved = await withTenantTx(activePgPool, { tenantId: auth.ctx.tenantId }, (client) =>
-            appendShiftMessage(client, {
+          const outcome = await withTenantTx(activePgPool, { tenantId: auth.ctx.tenantId }, async (client) => {
+            const access = await verifyShiftAccess(client, {
+              tenantId: auth.ctx.tenantId,
+              shiftId,
+              actorSub: auth.ctx.sub,
+              role: auth.ctx.role,
+            });
+            if (!access.ok) {
+              return { ok: false as const, status: access.status, error: access.error };
+            }
+            const saved = await appendShiftMessage(client, {
               ...(typeof id === 'string' ? { id } : {}),
               tenantId: auth.ctx.tenantId,
               shiftId,
               senderRole: auth.ctx.role,
+              senderId: auth.ctx.sub,
               rawBody: body,
-            })
-          );
+            });
+            return { ok: true as const, saved };
+          });
+          if (!outcome.ok) {
+            sendJson(res, outcome.status, { error: outcome.error });
+            return;
+          }
           sendJson(res, 201, {
-            message: saved,
-            leakBlocked: saved.leakBlocked,
-            leakCodes: saved.leakCodes,
+            senderId: auth.ctx.sub,
+            senderRole: auth.ctx.role,
+            message: outcome.saved,
+            leakBlocked: outcome.saved.leakBlocked,
+            leakCodes: outcome.saved.leakCodes,
           });
         } catch (err) {
           if (err instanceof ShiftMessageValidationError) {
@@ -1006,16 +1109,31 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           return;
         }
         try {
-          const result = await withTenantTx(activePgPool, { tenantId: auth.ctx.tenantId }, (client) =>
-            reserveSponsorBudget(client, {
+          const outcome = await withTenantTx(activePgPool, { tenantId: auth.ctx.tenantId }, async (client) => {
+            const access = await verifySponsorWalletAccess(client, {
+              tenantId: auth.ctx.tenantId,
+              walletId,
+              actorSub: auth.ctx.sub,
+              role: auth.ctx.role,
+            });
+            if (!access.ok) {
+              return { ok: false as const, status: access.status, error: access.error };
+            }
+            const result = await reserveSponsorBudget(client, {
               ...(typeof id === 'string' ? { id } : {}),
               tenantId: auth.ctx.tenantId,
               walletId,
               idempotencyKey,
               trialHotelRef,
               amountPaise,
-            })
-          );
+            });
+            return { ok: true as const, result };
+          });
+          if (!outcome.ok) {
+            sendJson(res, outcome.status, { error: outcome.error });
+            return;
+          }
+          const result = outcome.result;
           if (result.reserved) {
             sendJson(res, 201, result);
             return;
@@ -1044,6 +1162,11 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
     } catch (err) {
       if (err instanceof Error && err.message === 'PAYLOAD_TOO_LARGE') {
         sendJson(res, 413, { error: 'PAYLOAD_TOO_LARGE' }, { Connection: 'close' });
+        return;
+      }
+      const mapped = mapPgErrorToHttp(err);
+      if (mapped) {
+        sendJson(res, mapped.status, { error: mapped.error });
         return;
       }
       sendJson(res, 500, { error: 'INTERNAL_SERVER_ERROR' });

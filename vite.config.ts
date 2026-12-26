@@ -13,6 +13,7 @@ export default defineConfig(() => {
       {
         name: 'forbid-pg-in-frontend',
         apply: 'build',
+        enforce: 'pre',
         resolveId(source: string): null {
           if (/^(pg|pg-pool|pg-protocol|pg-connection-string|pg-native)(\/|$)/.test(source)) {
             throw new Error(

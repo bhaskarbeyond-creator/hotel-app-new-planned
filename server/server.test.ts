@@ -162,19 +162,21 @@ test('[S-01d] P2-01: withTenantTx passes rollback failure error to client.releas
   assert.equal((releaseArgs[0] as Error).message, 'CONNECTION_LOST_DURING_ROLLBACK');
 });
 
-test('[S-11] V14.25: server/auth.ts verifies HMAC tokens, enforces exp/signature/RBAC, and ignores untrusted x-tenant-id header', async () => {
-  const { authenticateRequest, requireRoles, signSessionToken } = await import('./auth');
-  const secret = 'sess_secret_unit_test_v1425_min32chars';
-  const tenantA = '11111111-1111-4111-8111-111111111111';
-  const tenantB = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+test('[S-11] V14.25.1: server/auth.ts enforces mixed-hex UUIDs, typ=session, max 24h lifetime, strict base64url, RBAC, and ignores untrusted x-tenant-id', async () => {
+  const { authenticateRequest, requireRoles, signSessionToken, verifySessionToken } = await import('./auth');
+  const secret = 'sess_secret_unit_test_v14251_min32chars';
+  const tenantA = '11111111-aaaa-4bbb-8ccc-000000000001';
+  const tenantB = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  assert.notEqual(tenantA, tenantA.toUpperCase());
+  assert.notEqual(tenantB, tenantB.toUpperCase());
   const nowSec = 1_800_000_000;
 
   const validToken = signSessionToken(
-    { sub: 'usr_buyer_1', tenantId: tenantA.toUpperCase(), role: 'BUYER', exp: nowSec + 300 },
+    { sub: 'usr_buyer_1', tenantId: tenantA.toUpperCase(), role: 'BUYER', iat: nowSec, exp: nowSec + 300 },
     secret
   );
   const expiredToken = signSessionToken(
-    { sub: 'usr_buyer_1', tenantId: tenantA, role: 'BUYER', exp: nowSec - 1 },
+    { sub: 'usr_buyer_1', tenantId: tenantA, role: 'BUYER', iat: nowSec - 300, exp: nowSec - 1 },
     secret
   );
   const [payloadB64, sigB64] = validToken.split('.');
@@ -191,6 +193,7 @@ test('[S-11] V14.25: server/auth.ts verifies HMAC tokens, enforces exp/signature
   assert.equal(authed.tenantId, tenantA);
   assert.equal(authed.role, 'BUYER');
   assert.equal(authed.sub, 'usr_buyer_1');
+  assert.equal(authed.typ, 'session');
 
   // Expired, tampered, and missing tokens fail closed (null -> 401)
   assert.equal(
@@ -203,6 +206,42 @@ test('[S-11] V14.25: server/auth.ts verifies HMAC tokens, enforces exp/signature
   );
   assert.equal(authenticateRequest(fakeReq({ 'x-tenant-id': tenantA }), { secret, nowSec }), null);
 
+  // P2-03: Reject lifetime > 24h on signing AND verification
+  assert.throws(
+    () =>
+      signSessionToken(
+        { sub: 'usr_buyer_1', tenantId: tenantA, role: 'BUYER', iat: nowSec, exp: nowSec + 86_401 },
+        secret
+      ),
+    /INVALID_SESSION_LIFETIME/
+  );
+  const manualSign = (obj: Record<string, unknown>) => {
+    const p = Buffer.from(JSON.stringify(obj), 'utf8').toString('base64url');
+    const s = crypto.createHmac('sha256', secret).update(p, 'utf8').digest('base64url');
+    return `${p}.${s}`;
+  };
+  assert.equal(
+    verifySessionToken(
+      manualSign({ sub: 'usr_buyer_1', tenantId: tenantA, role: 'BUYER', typ: 'api_key', iat: nowSec, exp: nowSec + 300 }),
+      secret,
+      nowSec
+    ),
+    null,
+    'Must reject typ !== session'
+  );
+  assert.equal(
+    verifySessionToken(
+      manualSign({ sub: 'usr_buyer_1', tenantId: tenantA, role: 'BUYER', typ: 'session', iat: nowSec, exp: nowSec + 86_401 }),
+      secret,
+      nowSec
+    ),
+    null,
+    'Must reject lifetime > 24h'
+  );
+  // P2-03: Reject padded base64url signature/payload
+  assert.equal(verifySessionToken(`${payloadB64}.${sigB64}=`, secret, nowSec), null, 'Must reject padded signature');
+  assert.equal(verifySessionToken(`${payloadB64}=.${sigB64}`, secret, nowSec), null, 'Must reject padded payload');
+
   // Deny-by-default RBAC: null -> 401, wrong role -> 403, allowed role -> ok
   assert.deepEqual(requireRoles(null, ['ADMIN']), { ok: false, status: 401, error: 'UNAUTHORIZED' });
   assert.deepEqual(requireRoles(authed, ['ADMIN', 'SYSTEM']), {
@@ -214,12 +253,12 @@ test('[S-11] V14.25: server/auth.ts verifies HMAC tokens, enforces exp/signature
   assert.equal(allowed.ok, true);
 });
 
-test('[S-12] V14.25: production startup fails closed without DATABASE_URL or SESSION_SECRET (no memory fallback)', () => {
+test('[S-12] V14.25.1: production startup fails closed without DATABASE_URL, missing SESSION_SECRET, or weak (<32 char) SESSION_SECRET', () => {
   assert.throws(
     () =>
       createAtithiOpsServer({
         nodeEnv: 'production',
-        sessionSecret: 'prod_session_secret_ok',
+        sessionSecret: 'prod_session_secret_strong_32_chars_min',
         databaseUrl: '',
       }),
     /DATABASE_URL_REQUIRED_IN_PRODUCTION/
@@ -233,6 +272,37 @@ test('[S-12] V14.25: production startup fails closed without DATABASE_URL or SES
       }),
     /SESSION_SECRET_REQUIRED_IN_PRODUCTION/
   );
+  assert.throws(
+    () =>
+      createAtithiOpsServer({
+        nodeEnv: 'production',
+        sessionSecret: 'too_short_prod_secret',
+        databaseUrl: 'postgresql://user:pass@127.0.0.1:5432/db',
+      }),
+    /SESSION_SECRET_TOO_WEAK_IN_PRODUCTION/
+  );
+});
+
+test('[S-13] P2-04: mapPgErrorToHttp maps SQLSTATE codes to safe HTTP errors without leaking SQL/constraint details', async () => {
+  const { mapPgErrorToHttp } = await import('./index');
+  const leakMsg = 'duplicate key value violates unique constraint "uq_sponsor_budget_res_idem" on table atithi_v14.sponsor_budget_reservations';
+  const cases: Array<[string, number, string]> = [
+    ['23505', 409, 'RESOURCE_CONFLICT'],
+    ['23503', 404, 'REFERENCED_RESOURCE_NOT_FOUND'],
+    ['23514', 400, 'CONSTRAINT_VIOLATION'],
+    ['22P02', 400, 'INVALID_IDENTIFIER_FORMAT'],
+    ['42501', 403, 'ACCESS_DENIED'],
+  ];
+  for (const [code, expectedStatus, expectedError] of cases) {
+    const mapped = mapPgErrorToHttp(Object.assign(new Error(leakMsg), { code }));
+    assert.ok(mapped, `Expected mapping for SQLSTATE ${code}`);
+    assert.equal(mapped.status, expectedStatus);
+    assert.equal(mapped.error, expectedError);
+    assert.equal(JSON.stringify(mapped).includes('sponsor_budget'), false);
+    assert.equal(JSON.stringify(mapped).includes('uq_'), false);
+  }
+  assert.equal(mapPgErrorToHttp(Object.assign(new Error('unknown'), { code: 'XX000' })), null);
+  assert.equal(mapPgErrorToHttp(new Error('plain error')), null);
 });
 
 test('[S-02] POST /api/webhooks/razorpay fails closed (503) when secret is unconfigured', async () => {
