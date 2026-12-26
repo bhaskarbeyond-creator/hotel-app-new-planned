@@ -865,3 +865,67 @@ test('[T-V148-01] V14.8 Hardening: PAY_PER_EVENT/FREE_ONRAMP, N2 approver allow-
   assert.equal(geo.verifyGateQrToken(tok, 'PROP-V1', now + 10_000, 'wrong_secret').valid, false);
 });
 
+test('[T-OUT-01] PayoutOutbox V14.9: Exponential backoff, dead-letter escalation, 4h SLA breach, and ₹0.01 drift reconciler', async () => {
+  const ob = await import('./payoutOutbox');
+  const t0 = 1_700_000_000_000;
+  let job = ob.createOutboxJob({
+    id: 'JOB-1',
+    tenantId: '11111111-1111-4111-8111-111111111111',
+    idempotencyKey: 'payout-evt-204-w1',
+    amountPaise: 125000,
+    channel: 'UPI',
+    nowMs: t0,
+    maxAttempts: 2,
+  });
+
+  // Claim #1 -> fail -> RETRY_WAIT (30s backoff)
+  const c1 = ob.claimOutboxJobForDispatch(job, t0);
+  assert.equal(c1.ok, true);
+  job = ob.recordOutboxFailure(c1.job, 'BANK_TIMEOUT', t0);
+  assert.equal(job.status, 'RETRY_WAIT');
+  assert.equal(job.nextAttemptAtMs, t0 + 30_000);
+  // Early claim blocked
+  assert.equal(ob.claimOutboxJobForDispatch(job, t0 + 5_000).ok, false);
+
+  // Claim #2 -> fail -> DEAD_LETTER (maxAttempts=2 reached)
+  const c2 = ob.claimOutboxJobForDispatch(job, t0 + 30_000);
+  assert.equal(c2.ok, true);
+  job = ob.recordOutboxFailure(c2.job, 'IFSC_DOWN', t0 + 30_000);
+  assert.equal(job.status, 'DEAD_LETTER');
+  assert.equal(ob.isPayoutSlaBreached(job, t0 + ob.PAYOUT_SLA_BREACH_MS + 1), true);
+
+  // Happy path succeeds with UTR and clears SLA breach
+  const okJob = ob.recordOutboxSuccess(
+    ob.claimOutboxJobForDispatch(
+      ob.createOutboxJob({
+        id: 'JOB-2',
+        tenantId: 't1',
+        idempotencyKey: 'payout-ok',
+        amountPaise: 90000,
+        channel: 'IMPS',
+        nowMs: t0,
+      }),
+      t0
+    ).job,
+    'UTR202612260001'
+  );
+  assert.equal(okJob.status, 'SUCCEEDED');
+  assert.equal(ob.isPayoutSlaBreached(okJob, t0 + ob.PAYOUT_SLA_BREACH_MS * 10), false);
+
+  // Daily bank/ledger reconciler catches even ₹0.01 (1 paisa) drift!
+  const balanced = ob.reconcileSettlementBatch(
+    [{ idempotencyKey: 'k1', amountPaise: 10000 }],
+    [{ idempotencyKey: 'k1', amountPaise: 10000, utr: 'UTR1' }]
+  );
+  assert.equal(balanced.balanced, true);
+
+  const drift = ob.reconcileSettlementBatch(
+    [{ idempotencyKey: 'k1', amountPaise: 10000 }, { idempotencyKey: 'k2', amountPaise: 5000 }],
+    [{ idempotencyKey: 'k1', amountPaise: 9999, utr: 'UTR1' }, { idempotencyKey: 'k3', amountPaise: 2000, utr: 'UTR3' }]
+  );
+  assert.equal(drift.balanced, false);
+  assert.deepEqual(drift.missingInBank, ['k2']);
+  assert.deepEqual(drift.missingInLedger, ['k3']);
+  assert.equal(drift.amountMismatches[0].diffPaise, 1);
+});
+
