@@ -51,6 +51,7 @@ jobs:
           ALTER ROLE app_runtime SET search_path = atithi_v14, pg_temp;
           GRANT USAGE ON SCHEMA atithi_v14 TO app_runtime;
           GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA atithi_v14 TO app_runtime;
+          REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON atithi_v14.sponsor_budget_wallets FROM app_runtime;
 
           -- D-19: Commit balanced 2-line journal entry as restricted role
           SET ROLE app_runtime;
@@ -116,6 +117,30 @@ jobs:
             RAISE EXCEPTION 'R-10 FAILED: DEAD_LETTER payout_outbox allowed amount mutation';
           EXCEPTION WHEN SQLSTATE 'P0001' THEN
             IF SQLERRM NOT LIKE '%Terminal payout_outbox rows (SUCCEEDED / DEAD_LETTER) are immutable%' THEN RAISE; END IF;
+          END $$;
+
+          -- V14.23.1 L-18: app_runtime MUST receive SQLSTATE 42501 (permission denied) on direct INSERT/UPDATE/DELETE to sponsor_budget_wallets
+          DO $$
+          BEGIN
+            INSERT INTO atithi_v14.sponsor_budget_wallets (tenant_id, id, label, total_funded_paise, reserved_paise)
+              VALUES ('11111111-1111-4111-8111-111111111111', '66666666-6666-4666-8666-666666666601', 'ci-tamper', 100000, 0);
+            RAISE EXCEPTION 'L-18 FAILED: app_runtime INSERT on sponsor_budget_wallets succeeded';
+          EXCEPTION WHEN SQLSTATE '42501' THEN
+            IF lower(SQLERRM) NOT LIKE '%permission denied%' THEN RAISE; END IF;
+          END $$;
+          DO $$
+          BEGIN
+            UPDATE atithi_v14.sponsor_budget_wallets SET total_funded_paise = 999999 WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
+            RAISE EXCEPTION 'L-18 FAILED: app_runtime UPDATE on sponsor_budget_wallets succeeded';
+          EXCEPTION WHEN SQLSTATE '42501' THEN
+            IF lower(SQLERRM) NOT LIKE '%permission denied%' THEN RAISE; END IF;
+          END $$;
+          DO $$
+          BEGIN
+            DELETE FROM atithi_v14.sponsor_budget_wallets WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
+            RAISE EXCEPTION 'L-18 FAILED: app_runtime DELETE on sponsor_budget_wallets succeeded';
+          EXCEPTION WHEN SQLSTATE '42501' THEN
+            IF lower(SQLERRM) NOT LIKE '%permission denied%' THEN RAISE; END IF;
           END $$;
 
           RESET ROLE;

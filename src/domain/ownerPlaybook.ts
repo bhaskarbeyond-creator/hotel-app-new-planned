@@ -1,19 +1,20 @@
 /**
- * AtithiOps V14.22.3 — Owner Low-Burn Launch Command Center & 6 Numeric Red-Flag Kill-Switches
+ * AtithiOps V14.23.1 — Owner Low-Burn Launch Command Center & 6 Numeric Red-Flag Kill-Switches
  *
  * Pure, deterministic planning & risk-control module enforcing:
  *   - Stage 0 ₹70,000 gated budget cap (₹20k / +₹20k / +₹15k / ₹15k contingency)
  *   - ₹5,000/mo lean fixed cost target (₹0 office, ₹0 fixed sales, ₹0 paid ads, ₹0 standby subsidy)
  *   - Honest INSUFFICIENT_DATA semantics (NEVER returns GREEN below minimum sample sizes)
- *   - All 6 numeric kill-switches (RF-01..RF-06) + safety/payout critical override
+ *   - All 6 numeric kill-switches (RF-01..RF-06) + safety/payout critical override (distinguishing unverified telemetry vs confirmed incidents)
  *   - 90-day remote-first target roadmap, downside scenario guardrail & competitor failure SWOT
- *   - Commercial viability audit ledger (6.67 / 10) kept strictly distinct from engineering score (8.33 / 10)
+ *   - Commercial viability audit ledger (6.67 / 10) kept strictly distinct from engineering score (8.47 / 10)
  */
 
 import type { Paise } from './commercial';
 
 export type OwnerOperatingState = 'SHADOW' | 'LIMITED_PAID_PILOT' | 'SCALE_LOCKED';
 export type RedFlagStatus = 'GREEN' | 'YELLOW' | 'RED' | 'INSUFFICIENT_DATA';
+export type CriticalOverrideReason = 'NONE' | 'UNVERIFIED_TELEMETRY' | 'CONFIRMED_INCIDENT' | 'BOTH';
 
 export interface BudgetTranche {
   id: 'DAY_1_30' | 'DAY_31_60' | 'DAY_61_90' | 'CONTINGENCY';
@@ -164,8 +165,8 @@ export const NINETY_DAY_ROADMAP: readonly RoadmapMilestone[] = [
 
 export const COMMERCIAL_VIABILITY_SCORECARD = {
   composite: 6.67,
-  engineeringComparisonScore: 8.33,
-  engineeringComparisonVersion: 'V14.21.1 (ChatGPT 6.2 Sol High)',
+  engineeringComparisonScore: 8.47,
+  engineeringComparisonVersion: 'V14.22.3 (ChatGPT 6.2 Sol High · c5fa19f)',
   verdict: 'CONDITIONAL — Low-Burn Remote Pilot Only',
   note: 'Commercial viability is scored separately from software engineering readiness. Live market data is NOT yet measured.',
   disciplines: [
@@ -194,9 +195,9 @@ export interface OwnerRedFlagMetrics {
   postT3hAssignments?: number;
   /** Post-T-3h no-shows. */
   postT3hNoShows?: number;
-  /** Current day number in the 90-day Stage 0 plan. */
+  /** Canonical current day number in the 90-day Stage 0 plan (must match launchDay if both are supplied). */
   dayNumber?: number;
-  /** Optional alias for dayNumber (must be a non-negative safe integer if supplied). */
+  /** Alias for dayNumber (must be a non-negative safe integer; conflicting non-equal values fail closed). */
   launchDay?: number;
   /** Trailing 30-day contribution margin in paise. */
   trailing30dContributionPaise?: number;
@@ -204,7 +205,7 @@ export interface OwnerRedFlagMetrics {
   monthlyFixedCostPaise?: number;
   /** Consecutive months with contribution >= 100% of fixed cost (RF-05 requires >= 2). */
   consecutiveBreakEvenMonths?: number;
-  /** Months of collected cash runway at current burn (RF-05 requires >= 3). */
+  /** Optional collected cash runway in months (RF-05 requires >= 90 days reconciled runway). */
   collectedRunwayMonths?: number;
   /** Percentage (0+) of the current active budget tranche already committed. */
   trancheCommittedPct?: number;
@@ -227,6 +228,8 @@ export interface RedFlagEvaluationItem {
   sampleRequirement: string;
   killSwitchName: string;
   killSwitchTriggered: boolean;
+  warningActive: boolean;
+  actionLabel: string;
   detail: string;
 }
 
@@ -243,6 +246,8 @@ export interface OwnerKillSwitchFlags {
 export interface OwnerRedFlagReport {
   operatingState: OwnerOperatingState;
   criticalOverride: boolean;
+  criticalOverrideReason: CriticalOverrideReason;
+  criticalOverrideMessage: string;
   flags: OwnerKillSwitchFlags;
   items: RedFlagEvaluationItem[];
   redCount: number;
@@ -264,14 +269,31 @@ function isNonNegativeSafeInt(v: unknown): v is number {
  * Missing, fractional, negative, NaN, or under-sampled inputs fail closed (INSUFFICIENT_DATA — never GREEN).
  */
 export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerRedFlagReport {
-  // V14.22.3 L-21: Omitted/null/NaN/negative/fractional safetyIncidents or payoutErrors MUST fail closed.
+  // V14.22.3 L-21 + V14.23.1 L-23: Omitted/null/NaN/negative/fractional safetyIncidents or payoutErrors fail closed,
+  // while clearly distinguishing unverified telemetry from a confirmed safety incident or payout error.
   const validSafety = isNonNegativeSafeInt(metrics.safetyIncidents);
   const validPayout = isNonNegativeSafeInt(metrics.payoutErrors);
-  const criticalOverride =
-    !validSafety ||
-    !validPayout ||
-    (metrics.safetyIncidents ?? -1) > 0 ||
-    (metrics.payoutErrors ?? -1) > 0;
+  const hasUnverifiedSafetyOrPayout = !validSafety || !validPayout;
+  const hasConfirmedIncident =
+    (validSafety && (metrics.safetyIncidents ?? 0) > 0) ||
+    (validPayout && (metrics.payoutErrors ?? 0) > 0);
+  const criticalOverride = hasUnverifiedSafetyOrPayout || hasConfirmedIncident;
+  const criticalOverrideReason: CriticalOverrideReason =
+    hasUnverifiedSafetyOrPayout && hasConfirmedIncident
+      ? 'BOTH'
+      : hasConfirmedIncident
+      ? 'CONFIRMED_INCIDENT'
+      : hasUnverifiedSafetyOrPayout
+      ? 'UNVERIFIED_TELEMETRY'
+      : 'NONE';
+  const criticalOverrideMessage =
+    criticalOverrideReason === 'BOTH'
+      ? 'Confirmed safety incident or payout error AND missing / unverified telemetry (fail-closed lock). Discretionary commitments are frozen and fixed-cost scaling is locked until resolved and verified.'
+      : criticalOverrideReason === 'CONFIRMED_INCIDENT'
+      ? 'A confirmed safety incident or payout error was flagged. Discretionary commitments are frozen and fixed-cost scaling is locked until resolved and re-verified.'
+      : criticalOverrideReason === 'UNVERIFIED_TELEMETRY'
+      ? 'Missing / unverified telemetry (fail-closed lock): safetyIncidents or payoutErrors have not been confirmed — no safety incident is assumed, but discretionary commitments and scaling remain locked until verified at 0.'
+      : 'Safety and payout telemetry verified at 0 incidents / 0 errors.';
 
   // RF-01: Demo -> Paid conversion (min sample: 20 demos)
   let rf01Status: RedFlagStatus = 'INSUFFICIENT_DATA';
@@ -411,8 +433,8 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
   }
 
   // RF-05: Break-even coverage + sustained durability gates
-  // V14.22.3 L-21/L-22: Exact integer comparison (no rounding 499999/500000 -> 100%),
-  // strict launchDay/dayNumber integer check, and unified runway gate using reconciled runwayDays >= 90.
+  // V14.22.3 L-21/L-22 + V14.23.1 L-22: Exact integer comparison (no rounding 499999/500000 -> 100%),
+  // deterministic launchDay/dayNumber reconciliation (conflict fails closed), and unified >= 90 days runway wording.
   const validFixedCost =
     metrics.monthlyFixedCostPaise === undefined
       ? true
@@ -423,9 +445,25 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
     metrics.monthlyFixedCostPaise !== undefined && validFixedCost
       ? metrics.monthlyFixedCostPaise
       : STAGE0_MONTHLY_FIXED_COST.totalMonthlyPaise;
-  const rawLaunchDay = metrics.launchDay !== undefined ? metrics.launchDay : metrics.dayNumber;
-  const launchDayInvalid = rawLaunchDay !== undefined && !isNonNegativeSafeInt(rawLaunchDay);
-  const dayNumber = rawLaunchDay !== undefined && isNonNegativeSafeInt(rawLaunchDay) ? rawLaunchDay : 0;
+  const hasLaunchDay = metrics.launchDay !== undefined;
+  const hasDayNumber = metrics.dayNumber !== undefined;
+  const launchDayValid = !hasLaunchDay || isNonNegativeSafeInt(metrics.launchDay);
+  const dayNumberValid = !hasDayNumber || isNonNegativeSafeInt(metrics.dayNumber);
+  const launchDayConflict =
+    hasLaunchDay &&
+    hasDayNumber &&
+    launchDayValid &&
+    dayNumberValid &&
+    metrics.launchDay !== metrics.dayNumber;
+  const launchDayInvalid = !launchDayValid || !dayNumberValid;
+  const dayNumber =
+    !launchDayInvalid && !launchDayConflict
+      ? hasLaunchDay
+        ? metrics.launchDay!
+        : hasDayNumber
+        ? metrics.dayNumber!
+        : 0
+      : 0;
   const validConsecMonths = isNonNegativeSafeInt(metrics.consecutiveBreakEvenMonths);
   const validRunwayDays = isNonNegativeFinite(metrics.runwayDays);
   const validCollectedRunwayMonths =
@@ -437,8 +475,12 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
   let rf05Status: RedFlagStatus = 'INSUFFICIENT_DATA';
   let rf05Measured = 'Not measured';
   let rf05Detail =
-    'Log trailing 30d contribution, consecutiveBreakEvenMonths (>=2), and reconciled runwayDays (>=90) to unlock scaling.';
-  if (launchDayInvalid) {
+    'Log trailing 30d contribution, consecutiveBreakEvenMonths (>=2), and reconciled runwayDays (>= 90 days) to unlock scaling.';
+  if (launchDayConflict) {
+    rf05Measured = `Conflicting launchDay (${metrics.launchDay}) vs dayNumber (${metrics.dayNumber})`;
+    rf05Detail =
+      'Both launchDay and dayNumber were supplied with different values; supply one canonical value or matching integers — held as INSUFFICIENT_DATA.';
+  } else if (launchDayInvalid) {
     rf05Measured = 'Invalid launchDay / dayNumber';
     rf05Detail = 'launchDay/dayNumber must be a non-negative safe integer — held as INSUFFICIENT_DATA.';
   } else if (validFixedCost && validContribution) {
@@ -463,14 +505,14 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
     } else if (!validConsecMonths || !validRunwayDays || !validCollectedRunwayMonths) {
       rf05Status = 'INSUFFICIENT_DATA';
       rf05Detail =
-        'Coverage >= 100%, but valid consecutiveBreakEvenMonths (>=2) and reconciled runwayDays (>=90) are required before unlocking fixed-cost scale.';
+        'Coverage >= 100%, but valid consecutiveBreakEvenMonths (>=2) and reconciled runwayDays (>= 90 days) are required before unlocking fixed-cost scale.';
     } else if (
       metrics.consecutiveBreakEvenMonths! < 2 ||
       metrics.runwayDays! < 90 ||
       (metrics.collectedRunwayMonths !== undefined && metrics.collectedRunwayMonths < 3)
     ) {
       rf05Status = 'YELLOW';
-      rf05Detail = `Durability gate unmet (need >=2 consecutive break-even months & >=90d reconciled runway; got ${metrics.consecutiveBreakEvenMonths}m BE, ${Math.round(metrics.runwayDays!)}d runway).`;
+      rf05Detail = `Durability gate unmet (need >=2 consecutive break-even months & >= 90 days reconciled runway; got ${metrics.consecutiveBreakEvenMonths}m BE, ${Math.round(metrics.runwayDays!)}d runway).`;
     } else {
       rf05Status = 'GREEN';
       rf05Detail = 'Contribution >= 100% sustained for >= 2 months with >= 90 days reconciled cash runway.';
@@ -510,7 +552,10 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
     rf06Measured = `${committedPct.toFixed(0)}% tranche · ${Math.round(runwayDays)}d runway`;
     if (committedPct >= 80 || runwayDays < 60) {
       rf06Status = 'YELLOW';
-      rf06Detail = 'Tranche >= 80% committed or runway < 60 days; freeze non-essential spending.';
+      rf06Detail =
+        committedPct >= 90
+          ? 'YELLOW warning (90%+ tranche committed): pause non-essential spending; hard kill-switch triggers above 100%.'
+          : 'YELLOW warning: tranche >= 80% committed or runway < 60 days — pause non-essential spending; hard kill-switch triggers above 100% or < 30 days.';
     } else {
       rf06Status = 'GREEN';
       rf06Detail = 'Burn within active tranche (<80%) with >= 60 days runway and zero unapproved spend.';
@@ -525,6 +570,14 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
       'Missing, NaN, negative, or non-boolean unapprovedSpendDetected (must be strictly false) — held as INSUFFICIENT_DATA.';
   }
 
+  const actionLabelFor = (status: RedFlagStatus, isScaleUnlock = false, unlocked = false): string => {
+    if (isScaleUnlock) return unlocked ? 'UNLOCKED (true)' : 'LOCKED (false)';
+    if (status === 'RED') return 'TRIGGERED (true)';
+    if (status === 'YELLOW') return 'WARNING — PAUSE NON-ESSENTIAL';
+    if (status === 'GREEN') return 'CLEAR (false)';
+    return 'HOLD — UNVERIFIED';
+  };
+
   const items: RedFlagEvaluationItem[] = [
     {
       id: 'RF-01',
@@ -535,6 +588,8 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
       sampleRequirement: 'Min sample: 20 demos',
       killSwitchName: 'UNFUNDED_LIVE_TRIALS_DISABLED',
       killSwitchTriggered: rf01Status === 'RED',
+      warningActive: rf01Status === 'YELLOW' || rf01Status === 'RED',
+      actionLabel: actionLabelFor(rf01Status),
       detail: rf01Detail,
     },
     {
@@ -546,6 +601,8 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
       sampleRequirement: 'Rolling live roster',
       killSwitchName: 'UNVERIFIED_AGENCY_DISPATCH_DISABLED',
       killSwitchTriggered: rf02Status === 'RED',
+      warningActive: rf02Status === 'YELLOW' || rf02Status === 'RED',
+      actionLabel: actionLabelFor(rf02Status),
       detail: rf02Detail,
     },
     {
@@ -557,6 +614,8 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
       sampleRequirement: 'Min sample: 30 attempts',
       killSwitchName: 'VENUE_ONLINE_ONLY_CHECKIN_DISABLED',
       killSwitchTriggered: rf03Status === 'RED',
+      warningActive: rf03Status === 'YELLOW' || rf03Status === 'RED',
+      actionLabel: actionLabelFor(rf03Status),
       detail: rf03Detail,
     },
     {
@@ -568,6 +627,8 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
       sampleRequirement: 'Min sample: 50 assignments',
       killSwitchName: 'AFFECTED_ROLE_OR_AGENCY_NEW_BOOKINGS_DISABLED',
       killSwitchTriggered: rf04Status === 'RED',
+      warningActive: rf04Status === 'YELLOW' || rf04Status === 'RED',
+      actionLabel: actionLabelFor(rf04Status),
       detail: rf04Detail,
     },
     {
@@ -575,10 +636,12 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
       title: 'Break-Even Coverage',
       status: rf05Status,
       measuredLabel: rf05Measured,
-      thresholdSummary: 'Green >= 100% · Yellow 70–<100% · Red < 70% after Day 60',
+      thresholdSummary: 'Green >= 100% & >= 90 days runway · Yellow 70–<100% · Red < 70% after Day 60',
       sampleRequirement: 'Trailing 30d contribution',
       killSwitchName: 'FIXED_COST_SCALE_UNLOCK',
       killSwitchTriggered: rf05Status !== 'GREEN',
+      warningActive: rf05Status === 'YELLOW' || rf05Status === 'RED',
+      actionLabel: actionLabelFor(rf05Status, true, false),
       detail: rf05Detail,
     },
     {
@@ -590,6 +653,8 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
       sampleRequirement: 'Active tranche ledger',
       killSwitchName: 'NEW_DISCRETIONARY_COMMITMENTS_DISABLED',
       killSwitchTriggered: rf06Status === 'RED',
+      warningActive: rf06Status === 'YELLOW' || rf06Status === 'RED',
+      actionLabel: actionLabelFor(rf06Status),
       detail: rf06Detail,
     },
   ];
@@ -612,6 +677,12 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
     CRITICAL_SAFETY_OR_PAYOUT_OVERRIDE: criticalOverride,
   };
 
+  // Keep RF-05 actionLabel synced with the final composite scale-unlock gate.
+  const rf05Item = items.find((i) => i.id === 'RF-05');
+  if (rf05Item) {
+    rf05Item.actionLabel = actionLabelFor(rf05Status, true, flags.FIXED_COST_SCALE_UNLOCK);
+  }
+
   let operatingState: OwnerOperatingState = 'SHADOW';
   if (criticalOverride || redCount > 0) {
     operatingState = 'SCALE_LOCKED';
@@ -624,6 +695,8 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
   return {
     operatingState,
     criticalOverride,
+    criticalOverrideReason,
+    criticalOverrideMessage,
     flags,
     items,
     redCount,

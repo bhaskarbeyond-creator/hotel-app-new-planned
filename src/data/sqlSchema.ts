@@ -1,9 +1,10 @@
 /**
- * AtithiOps V14.21 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema & OpenAPI 3.1 Contract
+ * AtithiOps V14.23.1 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema & OpenAPI 3.1 Contract
  * Remediates V14.0, V14.1.1 & subsequent independent-audit defects:
  *   [D-01] Pins `SET search_path = atithi_v14, pg_temp` on ALL trigger/helper functions and
  *          schema-qualifies table refs in trigger bodies (prevents SQLSTATE 42P01 on default search_path).
- *   [D-02] Explicit `ALTER ROLE app_runtime SET search_path = atithi_v14, pg_temp;` contract block.
+ *   [D-02] Explicit `ALTER ROLE app_runtime SET search_path = atithi_v14, pg_temp;` contract block
+ *          (requires cluster admin/superuser, NOT the migration owner role).
  *   [D-03] Enables & FORCEs RLS on ALL 18 tables (incl. `tenants`, `webhook_events`, `payout_outbox`,
  *          `qr_token_redemptions`, `shift_messages`, `sponsor_budget_wallets`, `sponsor_budget_reservations`).
  *   [D-04] Unifies exact 9-event `event_type` taxonomy 1:1 with TypeScript `LEDGER_EVENT_TYPES`.
@@ -14,23 +15,24 @@
  *   [P0-SQL-3] True seat capacity via FOR UPDATE locking trigger + partial ACTIVE unique seat index.
  *   [P0-SQL-4] Strict INSERT, UPDATE, DELETE report integrity guards.
  *
- * STATUS: Verified on live PostgreSQL 16.16 in CI and independent audits (18/18 forced RLS tables).
- *         V14.21/V14.21.1 deltas (sponsor_budget_wallets, webhook_events DELETE guard & TRUNCATE messages)
- *         pending next CI / independent re-audit run.
+ * STATUS: V14.22.3 (c5fa19f) verified on live PostgreSQL 16.16 (18/18 forced RLS tables):
+ *         arena.ai Agent 9.5 / 10 (0 P0/P1/P2; L-18 37/37 PASS, R-02 ~2,200 attempts 0 deadlocks).
+ *         V14.23.1 deltas (explicit guarded app_runtime wallet REVOKE & R1/R4 comments) pending next audit.
  */
 
 export const POSTGRES_V14_MIGRATION_SQL = `-- =============================================================================
--- AtithiOps V14.22.3 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema
+-- AtithiOps V14.23.1 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema (18/18 Forced RLS)
 -- Run as migration owner; runtime API MUST connect as app_runtime (NOSUPERUSER, NOBYPASSRLS).
 --
--- [D-02] MANDATORY RUNTIME ROLE CONTRACT (run once per cluster / database):
+-- [D-02] MANDATORY RUNTIME ROLE CONTRACT (run once per cluster / database;
+--   CREATE ROLE / ALTER ROLE requires cluster admin/superuser, NOT the migration owner role):
 --   CREATE ROLE app_runtime LOGIN PASSWORD '<secret-from-vault>' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
 --   ALTER ROLE app_runtime SET search_path = atithi_v14, pg_temp;
 --   GRANT USAGE ON SCHEMA atithi_v14 TO app_runtime;
 --   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA atithi_v14 TO app_runtime;
 --   REVOKE UPDATE, DELETE, TRUNCATE ON atithi_v14.commands, atithi_v14.attendance_events,
 --     atithi_v14.journal_entries, atithi_v14.journal_lines FROM app_runtime;
---   -- [V14.22.3 L-19] app_runtime MUST NOT hold table-level UPDATE on sponsor_budget_wallets;
+--   -- [V14.22.3 L-19 / V14.23.1 L-18] app_runtime MUST NOT hold table-level DML/TRUNCATE on sponsor_budget_wallets;
 --   -- funding adjustments (total_funded_paise) go through a separate privileged funding path.
 --   REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON atithi_v14.sponsor_budget_wallets FROM app_runtime;
 --   ALTER DEFAULT PRIVILEGES IN SCHEMA atithi_v14 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_runtime;
@@ -900,8 +902,14 @@ BEGIN
 END; $$;
 
 REVOKE ALL ON FUNCTION atithi_v14.reserve_sponsor_budget_atomic() FROM PUBLIC;
--- [V14.22.3 L-19] Least-privilege lock: funding adjustments use a separate privileged funding path.
+-- [V14.22.3 L-19 / V14.23.1 L-18] Least-privilege lock: funding adjustments use a separate privileged funding path.
 REVOKE INSERT, UPDATE, DELETE ON atithi_v14.sponsor_budget_wallets FROM PUBLIC;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_runtime') THEN
+    REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON atithi_v14.sponsor_budget_wallets FROM app_runtime;
+  END IF;
+END $$;
 
 DROP TRIGGER IF EXISTS trg_sponsor_budget_wallets_guard_insert ON atithi_v14.sponsor_budget_wallets;
 CREATE TRIGGER trg_sponsor_budget_wallets_guard_insert

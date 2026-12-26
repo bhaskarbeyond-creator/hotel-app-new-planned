@@ -3033,9 +3033,9 @@ test('[T-V14211-01] V14.21.1: commGuard Unicode property DLP stripping (U+FE00/U
   const auditText = fs.readFileSync(path.join(root, 'src/views/AuditView.tsx'), 'utf8');
   const archText = fs.readFileSync(path.join(root, 'src/views/ArchitectureView.tsx'), 'utf8');
   assert.ok(appText.includes('AtithiOps V14.21 · Pre-Production Engineering Baseline (Synthetic Data Only — Not Yet Live)'));
-  assert.ok(execText.includes('V14.22.2: 8.40 / 10 CONDITIONAL GO'));
+  assert.ok(execText.includes('ChatGPT 6.2 Sol High: 8.47 / 10 — CONDITIONAL GO'));
   assert.ok(execText.includes('PENDING / NO-GO for live launch'));
-  assert.ok(auditText.includes('8.30 / 10 CONDITIONAL GO'));
+  assert.ok(auditText.includes('arena.ai Agent (PG16.16): 9.5 / 10 — 0 P0 / 0 P1 / 0 P2'));
   assert.ok(archText.includes('PostgreSQL 16 (18/18 Forced RLS)'));
   for (const route of [
     '/api/health',
@@ -3765,11 +3765,12 @@ test('[T-V1423-01] V14.23 UI/UX pass: title, Product/Engineering toggle, stepper
   assert.ok(appText.includes('Engineering View'));
   assert.ok(appText.includes('viewMode={viewMode}'));
 
-  // 3. ExecutiveView.tsx updated V14.22.2 audit banner + V14.22.3 verification context
-  assert.ok(execText.includes('V14.22.2: 8.40 / 10 CONDITIONAL GO'));
+  // 3. ExecutiveView.tsx synced to verified V14.22.3 audits (ChatGPT 8.47/10 & arena.ai PG16.16 9.5/10)
+  assert.ok(execText.includes('8.47 / 10 — CONDITIONAL GO'));
+  assert.ok(execText.includes('9.5 / 10 — 0 P0 / 0 P1 / 0 P2'));
   assert.ok(execText.includes('c5fa19f'));
-  assert.ok(execText.includes('51914892582'));
-  assert.ok(execText.includes('105/105'));
+  assert.ok(execText.includes('304b828'));
+  assert.ok(execText.includes('51962111353'));
 
   // 4. WireframesView.tsx E2E stepper overflow fix + short titles
   assert.ok(wireframesText.includes('overflow-hidden min-w-0'));
@@ -3840,6 +3841,127 @@ test('[T-V1423-01] V14.23 UI/UX pass: title, Product/Engineering toggle, stepper
       assert.ok(!content.includes(token), `Mojibake token "${token}" found in ${label}`);
     }
   }
+});
+
+test('[T-V14231-01] V14.23.1 Closure: L-18/R1/R4 SQL & CI 42501, L-22 launchDay/dayNumber conflict & >= 90 days wording, L-23 unverified telemetry wording, L-24 90% YELLOW alignment & V14.22.3 audit badges', async () => {
+  const root = process.cwd();
+  const pb = await import('./ownerPlaybook');
+  const sql = await import('../data/sqlSchema');
+
+  // 1. L-18 + R1 + R4: Exact SQL sync between 001_atithi_v14.sql and sqlSchema.ts, guarded app_runtime revoke & CI 42501 checks
+  const migSql = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  assert.equal(
+    migSql.trim(),
+    sql.POSTGRES_V14_MIGRATION_SQL.trim(),
+    'R1: db/migrations/001_atithi_v14.sql and sqlSchema.ts POSTGRES_V14_MIGRATION_SQL must match byte-for-byte'
+  );
+  assert.ok(
+    migSql.includes("IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_runtime') THEN"),
+    'L-18: migration must guard app_runtime REVOKE with pg_roles check'
+  );
+  assert.ok(
+    migSql.includes('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON atithi_v14.sponsor_budget_wallets FROM app_runtime;'),
+    'L-18: migration must explicitly revoke DML/TRUNCATE on sponsor_budget_wallets from app_runtime'
+  );
+  assert.ok(
+    migSql.includes('requires cluster admin/superuser, NOT the migration owner role'),
+    'R4: D-02 header must clarify CREATE ROLE / ALTER ROLE requires cluster admin/superuser'
+  );
+
+  const ciYml = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
+  assert.ok(ciYml.includes('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON atithi_v14.sponsor_budget_wallets FROM app_runtime;'));
+  assert.ok(ciYml.includes("EXCEPTION WHEN SQLSTATE '42501'"));
+  assert.ok(ciYml.includes('L-18 FAILED: app_runtime INSERT on sponsor_budget_wallets succeeded'));
+  assert.ok(ciYml.includes('L-18 FAILED: app_runtime UPDATE on sponsor_budget_wallets succeeded'));
+  assert.ok(ciYml.includes('L-18 FAILED: app_runtime DELETE on sponsor_budget_wallets succeeded'));
+
+  const baseHealthy = {
+    completedDemos: 25,
+    paidConversions: 6,
+    eligibleAgencies: 3,
+    topAgencySharePct: 45,
+    contactLeakIncidents: 0,
+    qrCheckInAttempts: 40,
+    qrCheckInSuccessWithin60s: 39,
+    postT3hAssignments: 60,
+    postT3hNoShows: 2,
+    dayNumber: 65,
+    trailing30dContributionPaise: 500_000,
+    monthlyFixedCostPaise: 500_000,
+    consecutiveBreakEvenMonths: 2,
+    collectedRunwayMonths: 3,
+    trancheCommittedPct: 50,
+    runwayDays: 90,
+    unapprovedSpendDetected: false,
+    safetyIncidents: 0,
+    payoutErrors: 0,
+  };
+
+  // 2. L-22: Conflicting launchDay vs dayNumber fails closed; matching aliases pass; unified >= 90 days wording
+  const conflictDay = pb.evaluateOwnerRedFlags({ ...baseHealthy, dayNumber: 65, launchDay: 70 });
+  const rf05Conflict = conflictDay.items.find((i) => i.id === 'RF-05')!;
+  assert.equal(rf05Conflict.status, 'INSUFFICIENT_DATA');
+  assert.ok(rf05Conflict.measuredLabel.includes('Conflicting launchDay (70) vs dayNumber (65)'));
+  assert.equal(conflictDay.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  const matchingDay = pb.evaluateOwnerRedFlags({ ...baseHealthy, dayNumber: 65, launchDay: 65 });
+  assert.equal(matchingDay.items.find((i) => i.id === 'RF-05')?.status, 'GREEN');
+  assert.equal(matchingDay.flags.FIXED_COST_SCALE_UNLOCK, true);
+
+  const defaultRf05 = pb.evaluateOwnerRedFlags({}).items.find((i) => i.id === 'RF-05')!;
+  assert.ok(defaultRf05.detail.includes('>= 90 days'));
+  assert.ok(defaultRf05.thresholdSummary.includes('>= 90 days'));
+  const lowRunwayRf05 = pb.evaluateOwnerRedFlags({ ...baseHealthy, runwayDays: 45 }).items.find((i) => i.id === 'RF-05')!;
+  assert.ok(lowRunwayRf05.detail.includes('>= 90 days'));
+  assert.ok(!lowRunwayRf05.detail.includes('>=90d'));
+
+  // 3. L-23: Omitted safetyIncidents/payoutErrors distinguishes unverified telemetry from confirmed incident while failing closed
+  const omittedBoth = pb.evaluateOwnerRedFlags({
+    ...baseHealthy,
+    safetyIncidents: undefined,
+    payoutErrors: undefined,
+  });
+  assert.equal(omittedBoth.criticalOverride, true);
+  assert.equal(omittedBoth.operatingState, 'SCALE_LOCKED');
+  assert.equal(omittedBoth.criticalOverrideReason, 'UNVERIFIED_TELEMETRY');
+  assert.ok(omittedBoth.criticalOverrideMessage.includes('Missing / unverified telemetry (fail-closed lock)'));
+  assert.ok(omittedBoth.criticalOverrideMessage.includes('no safety incident is assumed'));
+  assert.equal(omittedBoth.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  const confirmedSafety = pb.evaluateOwnerRedFlags({ ...baseHealthy, safetyIncidents: 1, payoutErrors: 0 });
+  assert.equal(confirmedSafety.criticalOverride, true);
+  assert.equal(confirmedSafety.criticalOverrideReason, 'CONFIRMED_INCIDENT');
+  assert.ok(confirmedSafety.criticalOverrideMessage.includes('confirmed safety incident'));
+
+  const bothFlags = pb.evaluateOwnerRedFlags({ ...baseHealthy, safetyIncidents: 1, payoutErrors: undefined });
+  assert.equal(bothFlags.criticalOverride, true);
+  assert.equal(bothFlags.criticalOverrideReason, 'BOTH');
+
+  // 4. L-24: 90% tranche spend YELLOW warning alignment (no contradictory bare false label)
+  const ninetyPct = pb.evaluateOwnerRedFlags({ ...baseHealthy, trancheCommittedPct: 90 });
+  const rf06Ninety = ninetyPct.items.find((i) => i.id === 'RF-06')!;
+  assert.equal(rf06Ninety.status, 'YELLOW');
+  assert.equal(rf06Ninety.warningActive, true);
+  assert.equal(rf06Ninety.killSwitchTriggered, false);
+  assert.ok(rf06Ninety.detail.includes('90%+ tranche committed'));
+  assert.ok(rf06Ninety.actionLabel.includes('WARNING'));
+  assert.ok(!rf06Ninety.actionLabel.includes('false'));
+
+  // 5. Live audit badge sync in ExecutiveView.tsx & AuditView.tsx (no stale V14.22.2: 8.40 / 10 banner, no fabricated V14.23/V14.23.1 scores)
+  const execText = fs.readFileSync(path.join(root, 'src/views/ExecutiveView.tsx'), 'utf8');
+  const auditText = fs.readFileSync(path.join(root, 'src/views/AuditView.tsx'), 'utf8');
+  for (const [label, text] of [
+    ['ExecutiveView.tsx', execText],
+    ['AuditView.tsx', auditText],
+  ] as const) {
+    assert.ok(!text.includes('V14.22.2: 8.40 / 10'), `${label} still has stale V14.22.2: 8.40 / 10 badge`);
+    assert.ok(text.includes('8.47 / 10 — CONDITIONAL GO'), `${label} missing ChatGPT 8.47/10 badge`);
+    assert.ok(text.includes('9.5 / 10 — 0 P0 / 0 P1 / 0 P2'), `${label} missing arena.ai 9.5/10 badge`);
+    assert.ok(text.includes('c5fa19f'), `${label} missing c5fa19f commit ref`);
+    assert.ok(text.includes('pending independent audit'), `${label} must mark V14.23/V14.23.1 pending independent audit`);
+  }
+  assert.ok(execText.includes('Missing / unverified telemetry (fail-closed lock)'));
+  assert.ok(execText.includes('item.actionLabel'));
 });
 
 

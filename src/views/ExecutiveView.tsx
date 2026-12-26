@@ -43,8 +43,8 @@ type ExecTab = 'overview' | 'playbook' | 'integrity' | 'gtm' | 'costs';
 type PlaybookPreset = 'default' | 'healthy' | 'redflag';
 
 const EXEC_TABS: Array<{ id: ExecTab; label: string }> = [
-  { id: 'overview', label: 'V14.21 Pre-Prod Status' },
-  { id: 'playbook', label: 'Owner Playbook (V14.22)' },
+  { id: 'overview', label: 'V14.23.1 Pre-Prod Status' },
+  { id: 'playbook', label: 'Owner Playbook (V14.23.1)' },
   { id: 'integrity', label: 'Audit & Gate Forensics' },
   { id: 'gtm', label: '4-Phase GTM (Pending)' },
   { id: 'costs', label: '4 Pricing Tracks' },
@@ -137,25 +137,27 @@ export function ExecutiveView({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-8">
               <div className="inline-flex flex-wrap items-center gap-2 text-xs font-mono font-semibold text-[#B45309] uppercase tracking-wider mb-2">
-                <span>V14.23 Pre-Production Engineering Baseline</span>
+                <span>V14.23.1 Pre-Production Engineering Baseline</span>
                 <span>·</span>
                 <span>External Production Gates: PENDING / NO-GO for live launch</span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-[#0F172A] text-balance leading-tight">
-                V14.22.2: 8.40 / 10 CONDITIONAL GO — V14.22.3 Hardened &amp; V14.23 UX Pass.
+                V14.22.3 Audited: 8.47 / 10 &amp; 9.5 / 10 — V14.23.1 Residuals Closed.
               </h1>
               <p className="mt-3 text-base text-[#475569] leading-relaxed max-w-2xl">
                 Independent audit progression: V14.0 <strong>2.67</strong> → V14.1.1 <strong>6.2</strong> → V14.12{' '}
                 <strong>6.43</strong> → V14.13 <strong>6.83</strong> → V14.14 <strong>7.57</strong> → V14.15{' '}
                 <strong>7.67</strong> → V14.15.1 <strong>8.10</strong> → V14.17.1 <strong>8.00 / 8.50</strong> →
                 V14.18 <strong>8.07</strong> → V14.19 <strong>8.20</strong> → V14.20 <strong>8.30</strong> →
-                V14.21.1 <strong>8.33</strong> → <strong>V14.22.2: 8.40 / 10 CONDITIONAL GO</strong>.{' '}
-                <strong>V14.22.3</strong> (<span className="font-mono text-xs">c5fa19f</span>, CI{' '}
-                <span className="font-mono text-xs">51914892582</span> green, <strong>105/105</strong> tests) closed{' '}
-                <span className="font-mono text-xs">L-18–L-22</span> across{' '}
-                <strong>18/18 forced RLS tables</strong>, split-email DLP, and fail-closed playbook gates.{' '}
-                <strong>V14.23</strong> adds Product/Engineering mode, overflow-safe E2E stepper cards, and an EN/తె/हि
-                worker app preview. External cash remains separated from{' '}
+                V14.21.1 <strong>8.33</strong> → V14.22.2 <strong>8.40</strong> →{' '}
+                <strong>V14.22.3</strong> (<span className="font-mono text-xs">c5fa19f</span>):{' '}
+                <strong>ChatGPT 6.2 Sol High: 8.47 / 10 — CONDITIONAL GO</strong> (0 new P0 exploits) &amp;{' '}
+                <strong>arena.ai Agent (PG16.16): 9.5 / 10 — 0 P0 / 0 P1 / 0 P2</strong> (L-18 37/37 PASS, R-02
+                ~2,200 attempts 0 deadlocks, L-20 26/26 + 16/16 HTTP). <strong>V14.23</strong> (
+                <span className="font-mono text-xs">304b828</span>, CI{' '}
+                <span className="font-mono text-xs">51962111353</span> green) and <strong>V14.23.1</strong> (L-18
+                explicit revoke, L-22–L-24 residuals, R1/R4 sync) are <strong>pending independent audit</strong>.
+                External cash remains separated from{' '}
                 <strong>{formatINR(cf.closingDeferredRevenuePaise)} deferred revenue</strong>.
               </p>
               <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -199,9 +201,9 @@ export function ExecutiveView({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricCell
-              label="Verified V14.22.2 Audit"
-              value="8.40 / 10 COND."
-              subtext="V14.22.3 @ c5fa19f · CI 51914892582 green · 105/105 tests"
+              label="Verified V14.22.3 Audits"
+              value="8.47 / 10 · 9.5 / 10"
+              subtext="ChatGPT 8.47 COND. GO · arena.ai PG16.16 9.5 (c5fa19f) · V14.23 / V14.23.1 pending"
               tone="warning"
             />
             <MetricCell
@@ -227,7 +229,7 @@ export function ExecutiveView({
             <div className="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-lg p-5">
               <h2 className="text-base font-semibold text-[#0F172A]">Historical Independent Audit Scores</h2>
               <p className="text-xs text-[#64748B] mt-0.5 mb-4">
-                Historical baseline chart (V14.0–V14.2). Verified V14.22.2 reached 8.40 / 10 CONDITIONAL GO; V14.22.3 @ c5fa19f CI 51914892582 green (105/105 tests). V14.23 UX pass is intentionally unscored pending re-audit.
+                Historical baseline chart (V14.0–V14.2). Verified V14.22.3 @ c5fa19f: ChatGPT 6.2 Sol High 8.47 / 10 — CONDITIONAL GO &amp; arena.ai Agent (PG16.16) 9.5 / 10 — 0 P0 / 0 P1 / 0 P2. V14.23 (304b828) &amp; V14.23.1 are pending independent audit.
               </p>
               <div className="h-[260px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -331,8 +333,8 @@ export function ExecutiveView({
           {/* (a) Operating State & Stage 0 ₹70,000 Gated Tranches */}
           <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
             <SectionHeader
-              title="Owner Low-Burn Launch Command Center (V14.22)"
-              description="Simulated planning controls using Stage 0 targets only — zero live market telemetry fabricated. Unmeasured metrics always show INSUFFICIENT DATA."
+              title="Owner Low-Burn Launch Command Center (V14.23.1)"
+              description="Simulated planning controls using Stage 0 targets only — zero live market telemetry fabricated. Unmeasured metrics always show INSUFFICIENT DATA; RF-05 requires >= 90 days reconciled runway."
             />
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <span
@@ -353,9 +355,16 @@ export function ExecutiveView({
           </div>
 
           {redFlagReport.criticalOverride && (
-            <NoticeCallout tone="red" title="CRITICAL SAFETY OR PAYOUT OVERRIDE ACTIVE">
-              A safety incident or payout error was flagged. <strong>CRITICAL_SAFETY_OR_PAYOUT_OVERRIDE = true</strong>,{' '}
-              discretionary commitments are frozen, and fixed-cost scaling is locked until resolved and re-verified.
+            <NoticeCallout
+              tone={redFlagReport.criticalOverrideReason === 'UNVERIFIED_TELEMETRY' ? 'amber' : 'red'}
+              title={
+                redFlagReport.criticalOverrideReason === 'UNVERIFIED_TELEMETRY'
+                  ? 'Missing / unverified telemetry (fail-closed lock)'
+                  : 'CRITICAL SAFETY OR PAYOUT OVERRIDE ACTIVE'
+              }
+            >
+              {redFlagReport.criticalOverrideMessage}{' '}
+              <strong>CRITICAL_SAFETY_OR_PAYOUT_OVERRIDE = true</strong> ({redFlagReport.criticalOverrideReason}).
             </NoticeCallout>
           )}
 
@@ -496,14 +505,16 @@ export function ExecutiveView({
                           ? redFlagReport.flags.FIXED_COST_SCALE_UNLOCK
                             ? 'text-[#15803D] font-semibold'
                             : 'text-[#B91C1C] font-semibold'
-                          : item.killSwitchTriggered
+                          : item.status === 'RED'
                           ? 'text-[#B91C1C] font-semibold'
+                          : item.status === 'YELLOW'
+                          ? 'text-[#B45309] font-semibold'
+                          : item.status === 'GREEN'
+                          ? 'text-[#15803D] font-semibold'
                           : 'text-[#475569]'
                       }
                     >
-                      {item.id === 'RF-05'
-                        ? String(redFlagReport.flags.FIXED_COST_SCALE_UNLOCK)
-                        : String(item.killSwitchTriggered)}
+                      {item.actionLabel}
                     </span>
                   </div>
                 </div>
@@ -647,7 +658,7 @@ export function ExecutiveView({
         <div className="space-y-6">
           <SectionHeader
             title="Forensic Repository &amp; Audit Findings"
-            description="Complete historical record of upstream defects, V14.0 (2.67), V14.1.1 (6.2), V14.20 (8.30), verified V14.22.2 (8.40 / 10 CONDITIONAL GO), and V14.22.3 @ c5fa19f (CI 51914892582 green, 105/105 tests)."
+            description="Complete historical record of upstream defects, V14.0 (2.67), V14.1.1 (6.2), V14.20 (8.30), V14.22.2 (8.40), and verified V14.22.3 @ c5fa19f (ChatGPT 6.2 Sol High: 8.47 / 10 — CONDITIONAL GO; arena.ai Agent PG16.16: 9.5 / 10 — 0 P0 / 0 P1 / 0 P2). V14.23 (304b828, CI 51962111353) & V14.23.1 pending independent audit."
           />
           <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
             <table className="w-full text-sm text-left border-collapse">
