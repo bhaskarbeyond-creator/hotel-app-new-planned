@@ -98,10 +98,20 @@ export function verifyVenueGeofence(params: {
   radiusMeters?: number;
   maxAccuracyMeters?: number;
   previousReading?: GpsReading;
+  /** Server-verified timestamp for freshness check (rejects stale GPS replays) */
+  nowMs?: number;
+  maxAgeMs?: number;
+  /** Server-verified QR gate token flag (NEVER trust client-supplied source='QR_GATE_FALLBACK' alone!) */
+  serverVerifiedQrGateToken?: boolean;
 }): GeofenceCheckResult {
   const radius = params.radiusMeters ?? OPEN_MAP_CONFIG.defaultGeofenceRadiusMeters;
   const maxAcc = params.maxAccuracyMeters ?? OPEN_MAP_CONFIG.maxAcceptableAccuracyMeters;
+  const maxAgeMs = params.maxAgeMs ?? 5 * 60 * 1000; // 5-minute GPS freshness window
 
+  // E10: Validate radius & accuracy bounds strictly (fail-closed on NaN/negative/0)
+  if (!Number.isFinite(radius) || radius <= 0 || !Number.isFinite(maxAcc) || maxAcc <= 0) {
+    return { allowed: false, requiresQrFallback: false, distanceMeters: null, reason: 'Invalid geofence radius/accuracy configuration' };
+  }
   if (!isValidGeoPoint(params.venueGate)) {
     return { allowed: false, requiresQrFallback: false, distanceMeters: null, reason: 'Invalid venue coordinates' };
   }
@@ -113,13 +123,37 @@ export function verifyVenueGeofence(params: {
       reason: 'No GPS reading — scan dynamic service-gate QR code (basement fallback).',
     };
   }
+  // E3: Require serverVerifiedQrGateToken === true — client source string alone CANNOT bypass geofence!
   if (params.reading.source === 'QR_GATE_FALLBACK') {
+    if (params.serverVerifiedQrGateToken === true) {
+      return {
+        allowed: true,
+        requiresQrFallback: false,
+        distanceMeters: 0,
+        reason: 'Verified via server-signed dynamic service-gate QR token.',
+      };
+    }
     return {
-      allowed: true,
-      requiresQrFallback: false,
-      distanceMeters: 0,
-      reason: 'Verified via dynamic service-gate QR scan.',
+      allowed: false,
+      requiresQrFallback: true,
+      distanceMeters: null,
+      reason: 'Client-claimed QR_GATE_FALLBACK rejected — server-verified gate token required.',
     };
+  }
+  // E11: Reject stale/future GPS replays when nowMs is provided
+  if (params.nowMs !== undefined) {
+    if (!Number.isFinite(params.reading.timestampMs) || !Number.isFinite(params.nowMs)) {
+      return { allowed: false, requiresQrFallback: true, distanceMeters: null, reason: 'Invalid GPS timestamp.' };
+    }
+    const ageMs = params.nowMs - params.reading.timestampMs;
+    if (ageMs < -30_000 || ageMs > maxAgeMs) {
+      return {
+        allowed: false,
+        requiresQrFallback: true,
+        distanceMeters: null,
+        reason: `Stale or future-dated GPS reading (age=${Math.round(ageMs / 1000)}s) — fresh fix or gate QR required.`,
+      };
+    }
   }
   if (!isValidGeoPoint(params.reading)) {
     return {

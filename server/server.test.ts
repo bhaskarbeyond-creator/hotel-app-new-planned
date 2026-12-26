@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { createAtithiOpsServer } from './index';
 
 async function withServer(
-  config: { paymentProvider?: string; razorpayWebhookSecret?: string },
+  config: { paymentProvider?: string; razorpayWebhookSecret?: string; internalApiToken?: string },
   fn: (baseUrl: string) => Promise<void>
 ) {
   const server = createAtithiOpsServer(config);
@@ -115,10 +115,24 @@ test('[S-04] POST /api/settlements/evaluate blocks fraud (422) and allows clean 
     },
   };
 
-  await withServer({}, async (base) => {
-    const okRes = await fetch(`${base}/api/settlements/evaluate`, {
+  await withServer({ internalApiToken: 'tok_test_internal_123' }, async (base) => {
+    // E18: unauthenticated request MUST return 401
+    const unauth = await fetch(`${base}/api/settlements/evaluate`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(cleanPayload),
+    });
+    assert.equal(unauth.status, 401);
+
+    const authHeaders = {
+      'content-type': 'application/json',
+      authorization: 'Bearer tok_test_internal_123',
+      'x-tenant-id': '11111111-1111-4111-8111-111111111111',
+    };
+
+    const okRes = await fetch(`${base}/api/settlements/evaluate`, {
+      method: 'POST',
+      headers: authHeaders,
       body: JSON.stringify(cleanPayload),
     });
     assert.equal(okRes.status, 200);
@@ -126,18 +140,21 @@ test('[S-04] POST /api/settlements/evaluate blocks fraud (422) and allows clean 
     assert.equal(okJson.decision, 'ALLOW_DBT_QUEUE');
     assert.equal(okJson.passed, true);
 
-    const fraudPayload = {
-      ...cleanPayload,
-      settlement: { ...cleanPayload.settlement, channel: 'PETTY_CASH' },
-    };
-    const blockRes = await fetch(`${base}/api/settlements/evaluate`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(fraudPayload),
-    });
-    assert.equal(blockRes.status, 422);
-    const blockJson = (await blockRes.json()) as { decision: string; passed: boolean };
-    assert.equal(blockJson.decision, 'BLOCK_SETTLEMENT');
-    assert.equal(blockJson.passed, false);
+    // E1/E2: lowercase "cash" and unknown "CRYPTO" MUST return 422!
+    for (const badChannel of ['PETTY_CASH', 'cash', 'CRYPTO']) {
+      const fraudPayload = {
+        ...cleanPayload,
+        settlement: { ...cleanPayload.settlement, channel: badChannel },
+      };
+      const blockRes = await fetch(`${base}/api/settlements/evaluate`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify(fraudPayload),
+      });
+      assert.equal(blockRes.status, 422, `Expected 422 for channel='${badChannel}'`);
+      const blockJson = (await blockRes.json()) as { decision: string; passed: boolean };
+      assert.equal(blockJson.decision, 'BLOCK_SETTLEMENT');
+      assert.equal(blockJson.passed, false);
+    }
   });
 });

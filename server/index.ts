@@ -24,6 +24,8 @@ const MAX_BODY_BYTES = 1024 * 1024; // 1 MB hard cap
 export interface ServerConfig {
   paymentProvider?: string;
   razorpayWebhookSecret?: string;
+  /** E18: Bearer API token required for /api/settlements/evaluate (fail-closed when unset) */
+  internalApiToken?: string;
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -59,6 +61,7 @@ function readRawBody(req: IncomingMessage): Promise<string> {
 export function createAtithiOpsServer(config?: ServerConfig): http.Server {
   const paymentMode = config?.paymentProvider ?? process.env.PAYMENT_PROVIDER ?? 'MOCK_SANDBOX';
   const webhookSecret = config?.razorpayWebhookSecret ?? process.env.RAZORPAY_WEBHOOK_SECRET ?? '';
+  const internalApiToken = config?.internalApiToken ?? process.env.INTERNAL_API_TOKEN ?? '';
 
   return http.createServer(async (req, res) => {
     const method = req.method ?? 'GET';
@@ -114,6 +117,21 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
       }
 
       if (method === 'POST' && url === '/api/settlements/evaluate') {
+        // E18: Fail-closed authentication & tenant header enforcement
+        if (!internalApiToken) {
+          sendJson(res, 503, { error: 'INTERNAL_API_TOKEN_NOT_CONFIGURED' });
+          return;
+        }
+        const authHeader = Array.isArray(req.headers.authorization) ? req.headers.authorization[0] : req.headers.authorization;
+        const tenantHeader = Array.isArray(req.headers['x-tenant-id']) ? req.headers['x-tenant-id'][0] : req.headers['x-tenant-id'];
+        if (!authHeader || authHeader !== `Bearer ${internalApiToken}`) {
+          sendJson(res, 401, { error: 'UNAUTHORIZED' });
+          return;
+        }
+        if (!tenantHeader || !/^[0-9a-f-]{36}$/i.test(tenantHeader.trim())) {
+          sendJson(res, 400, { error: 'MISSING_OR_INVALID_TENANT_ID' });
+          return;
+        }
         const rawBody = await readRawBody(req);
         let payload: Parameters<typeof evaluateZeroToleranceFraudGate>[0];
         try {

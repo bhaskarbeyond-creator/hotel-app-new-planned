@@ -83,7 +83,7 @@ export function WireframesView() {
   const [newDate, setNewDate] = useState('2026-12-30');
   const [newHeadcount, setNewHeadcount] = useState(20);
   const [headcountDraft, setHeadcountDraft] = useState(20);
-  const [v2Note, setV2Note] = useState('Adjusted captain overtime note (+30m verified) â€” pending v2 sign-off');
+  const [v2Note, setV2Note] = useState('Adjusted captain overtime note (+30m verified) — pending v2 sign-off');
 
   // Worker form inputs
   const [selectedCrewId, setSelectedCrewId] = useState<string>('');
@@ -200,7 +200,7 @@ export function WireframesView() {
       {/* Page Title & Synthetic Guardrail Banner */}
       <SectionHeader
         title="Pre-Production Interactive Wireframes (5 Core Flows)"
-        description="Shared synthetic state machine across Hotel, Agency, Worker, Offline Paper Sync, and Finance. Zero real PII, zero live payments, â‚¹0 worker software fee."
+        description="Shared synthetic state machine across Hotel, Agency, Worker, Offline Paper Sync, and Finance. Zero real PII, zero live payments, ₹0 worker software fee."
         action={
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -347,7 +347,7 @@ export function WireframesView() {
         />
         <MetricCell
           label="Worker Software Fee"
-          value="â‚¹0"
+          value="₹0"
           subtext="Protected by workerSoftwareFeePaise()"
           tone="positive"
         />
@@ -495,7 +495,7 @@ export function WireframesView() {
                       >
                         {state.bookings.map((b) => (
                           <option key={b.id} value={b.id}>
-                            {b.id} â€” {b.eventTitle} ({b.requestedHeadcount})
+                            {b.id} — {b.eventTitle} ({b.requestedHeadcount})
                           </option>
                         ))}
                       </select>
@@ -686,10 +686,10 @@ export function WireframesView() {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h3 className="text-sm font-semibold text-[#0F172A]">
-                        Dispatch Workbench â€” {activeBooking?.id} ({headcount.activeAssigned}/{headcount.requested} active)
+                        Dispatch Workbench — {activeBooking?.id} ({headcount.activeAssigned}/{headcount.requested} active)
                       </h3>
                       <p className="text-xs text-[#64748B] mt-0.5">
-                        {headcount.noShowCount} no-show Â· {headcount.replacedCount} replaced Â· {headcount.verifiedCount} verified Â· â‚¹0 worker software fee
+                        {headcount.noShowCount} no-show Â· {headcount.replacedCount} replaced Â· {headcount.verifiedCount} verified Â· ₹0 worker software fee
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -761,9 +761,9 @@ export function WireframesView() {
                               <td className="py-2 px-3">{c.displayName}</td>
                               <td className="py-2 px-3">{c.roleLabel}</td>
                               <td className="py-2 px-3 font-mono font-semibold">{c.status}</td>
-                              <td className="py-2 px-3 font-mono text-xs">{c.replacesId ? c.replacesId.split('-').slice(-2).join('-') : 'â€”'}</td>
+                              <td className="py-2 px-3 font-mono text-xs">{c.replacesId ? c.replacesId.split('-').slice(-2).join('-') : '—'}</td>
                               <td className="py-2 px-3 text-right font-mono tabular-nums">{formatINR(c.wagePaise, 0)}</td>
-                              <td className="py-2 px-3 text-right font-mono font-semibold text-[#15803D]">â‚¹0</td>
+                              <td className="py-2 px-3 text-right font-mono font-semibold text-[#15803D]">₹0</td>
                             </tr>
                           ))}
                         </tbody>
@@ -783,7 +783,7 @@ export function WireframesView() {
                       <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
                       Worker Shift App (Mobile-First)
                     </span>
-                    <span className="font-mono text-[#86EFAC]">Fee: â‚¹0</span>
+                    <span className="font-mono text-[#86EFAC]">Fee: ₹0</span>
                   </div>
                   <div className="p-4 space-y-4">
                     {activeCrewRows.length === 0 ? (
@@ -811,7 +811,7 @@ export function WireframesView() {
                           >
                             {activeCrewRows.map((c) => (
                               <option key={c.id} value={c.id}>
-                                {c.workerCode} â€” {c.displayName} ({c.status})
+                                {c.workerCode} — {c.displayName} ({c.status})
                               </option>
                             ))}
                           </select>
@@ -830,7 +830,7 @@ export function WireframesView() {
                                   <Clock className="h-3 w-3" aria-hidden="true" />
                                   Overtime: <strong>{selectedWorker.overtimeMinutes} min</strong>
                                 </span>
-                                <span className="text-[#15803D] font-semibold">Software Fee: â‚¹0</span>
+                                <span className="text-[#15803D] font-semibold">Software Fee: ₹0</span>
                               </div>
                               <div className="text-xs text-[#64748B] font-mono">
                                 Confirmed: {selectedWorker.workerConfirmed ? 'YES' : 'NO'}
@@ -948,7 +948,7 @@ export function WireframesView() {
                     </div>
                   </div>
                   <NoticeCallout tone="green" title="Worker Protection Policy">
-                    Workers are always charged <strong>â‚¹0 software fee</strong>. Self-verification is blocked by{' '}
+                    Workers are always charged <strong>₹0 software fee</strong>. Self-verification is blocked by{' '}
                     <span className="font-mono text-xs">transitionShiftStatus()</span>; disputes cannot jump directly to{' '}
                     <span className="font-mono text-xs">SETTLED</span> without independent review.
                   </NoticeCallout>
@@ -1204,7 +1204,7 @@ export function WireframesView() {
                       <button
                         type="button"
                         onClick={handleDownloadCsv}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#15803D] rounded hover:bg-[#166534]"
+                        className="inline-flex items-center gap-1.5 px-3 min-h-11 py-2 text-xs font-medium text-white bg-[#15803D] rounded hover:bg-[#166534]"
                       >
                         <Download className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Download CSV</span>
@@ -1229,7 +1229,7 @@ export function WireframesView() {
         </span>
         {mappedOps.map((m) => (
           <span key={m.action} className="text-[#475569]">
-            {m.action} â†’ <span className="font-mono font-semibold text-[#1D4ED8]">{m.operationId}</span>
+            {m.action} → <span className="font-mono font-semibold text-[#1D4ED8]">{m.operationId}</span>
           </span>
         ))}
       </footer>

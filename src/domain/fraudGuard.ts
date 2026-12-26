@@ -1,16 +1,16 @@
 /**
- * Zero-Tolerance Fraud & Financial Protection Engine (AtithiOps — Hardened)
+ * Zero-Tolerance Fraud & Financial Protection Engine (AtithiOps — E1..E16 Hardened)
  *
  * Pure, deterministic, FAIL-CLOSED programmatic controls enforcing:
- *   F-01 Ghost-worker & duplicate KYC/bank/workerId dedup + daily minutes cap
+ *   F-01 Ghost-worker & duplicate KYC/bank/workerId dedup + IST daily minutes cap (safe timestamp bounds)
  *   F-02 Three-way match (BEO <-> Security Gate-Pass <-> Spot-Check <-> Invoice)
  *   F-03 Buddy-punch, required geofence & simultaneous-shift overlap detection
  *   F-04 Exact role-tier substitution / skill-padding blocker (no CAPTAIN<->BARTENDER swap)
- *   F-05 Overtime & surge-rate manipulation blocker (finite/non-negative validated)
+ *   F-05 Ghost-shift (billed > actualWorked), OT, & hard surge ceiling (max 2.5x)
  *   F-06 Manager-agency collusion / rubber-stamp approval velocity monitor
- *   F-07 Zero-cash DBT enforcement (blocks off-book petty cash/imprest payouts)
+ *   F-07 Strict DBT allow-list (UPI|IMPS|NEFT|BANK_TRANSFER ONLY, case-insensitive)
  *   C-01 Statutory compliance shield (CLRA license, EPF/ESIC ECR, min wage,
- *        GST 180-day ITC reversal alert, DPDP Act 2023 NFKC/Indic/dashed Aadhaar blocker)
+ *        GST 180-day ITC reversal alert, DPDP Act 2023 NFKC/multi-Indic/zero-width Aadhaar blocker)
  */
 
 export type RoleTier = 'HELPER' | 'STEWARD' | 'CAPTAIN' | 'BARTENDER' | 'CHEF';
@@ -24,6 +24,7 @@ export const ROLE_RANK: Record<RoleTier, number> = {
 };
 
 export type SettlementChannel = 'UPI' | 'IMPS' | 'NEFT' | 'BANK_TRANSFER' | 'CASH' | 'PETTY_CASH' | 'IMPREST';
+const ALLOWED_DBT_CHANNELS = new Set(['UPI', 'IMPS', 'NEFT', 'BANK_TRANSFER']);
 
 export type FraudSeverity = 'BLOCK' | 'HOLD_REVIEW' | 'WARN';
 
@@ -41,13 +42,16 @@ export interface FraudFinding {
     | 'F04_ROLE_TIER_PADDING'
     | 'F04_ROLE_CROSS_SUBSTITUTION'
     | 'F04_INVALID_ROLE_TIER'
+    | 'F05_GHOST_WORKED_HOURS'
     | 'F05_UNVERIFIED_OVERTIME'
     | 'F05_UNAUTHORIZED_SURGE'
+    | 'F05_SURGE_CEILING_EXCEEDED'
     | 'F05_INVALID_NUMERIC_INPUT'
     | 'F06_COLLUSION_CONCENTRATION'
     | 'F06_RUBBER_STAMP_APPROVAL'
     | 'F06_INVALID_REVIEW_DURATION'
     | 'F07_PROHIBITED_CASH_SETTLEMENT'
+    | 'F07_UNKNOWN_SETTLEMENT_CHANNEL'
     | 'C01_EXPIRED_CLRA_LICENSE'
     | 'C01_MISSING_ECR_CHALLAN'
     | 'C01_BELOW_MIN_WAGE_FLOOR'
@@ -72,14 +76,14 @@ export interface FraudEvaluationResult {
 
 export interface WorkerAssignmentCheck {
   workerId: string;
-  kycMaskedHash: string; // 64-hex SHA-256 of verified KYC/PAN/bank tuple (never raw Aadhaar)
+  kycMaskedHash: string;
   propertyId: string;
   bookingId: string;
   shiftStartMs: number;
   shiftEndMs: number;
   verifiedRole: RoleTier;
   billedRole: RoleTier;
-  clockInDistanceMeters?: number; // If omitted/NaN/negative -> HOLD_REVIEW (fail-closed!)
+  clockInDistanceMeters?: number;
   scheduledMinutes: number;
   billedMinutes: number;
   actualWorkedMinutes: number;
@@ -96,11 +100,11 @@ export interface ThreeWayMatchInput {
   writtenAddendumApproved: boolean;
   securityGatePassCount: number;
   billedHeadcount: number;
-  spotCheckCount?: number; // If omitted -> HOLD_REVIEW (fail-closed!)
+  spotCheckCount?: number;
 }
 
 export interface SettlementComplianceInput {
-  channel: SettlementChannel;
+  channel: SettlementChannel | string;
   agencyLicenseValidUntilMs: number;
   evaluationTimeMs: number;
   monthlyEcrUploaded: boolean;
@@ -119,7 +123,10 @@ export interface CollusionSignalInput {
 
 const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/;
 const MAX_GEOFENCE_METERS = 250;
-const MAX_DAILY_MINUTES_PER_IDENTITY = 540; // 9h cap across sequential bookings
+const MAX_DAILY_MINUTES_PER_IDENTITY = 540; // 9h cap per IST day
+const MAX_SAFE_EPOCH_MS = 8.64e15; // ECMA-262 Date max valid timestamp
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000; // Asia/Kolkata (+05:30)
+const MAX_SURGE_MULTIPLIER_CEILING = 2.5;
 const MIN_HUMAN_REVIEW_SECONDS = 60;
 const COLLUSION_CONCENTRATION_RATIO = 0.85;
 const MIN_EVENTS_FOR_CONCENTRATION = 5;
@@ -128,31 +135,49 @@ function isFiniteNonNeg(n: unknown): n is number {
   return typeof n === 'number' && Number.isFinite(n) && n >= 0;
 }
 
+function isValidEpochMs(t: unknown): t is number {
+  return typeof t === 'number' && Number.isSafeInteger(t) && Math.abs(t) <= MAX_SAFE_EPOCH_MS;
+}
+
 function isValidRole(role: string): role is RoleTier {
-  return Object.prototype.hasOwnProperty.call(ROLE_RANK, role);
+  return Object.hasOwn(ROLE_RANK, role);
+}
+
+/** IST calendar day key (YYYY-MM-DD in Asia/Kolkata, never throws for valid epoch). */
+function toIstDayKey(epochMs: number): string {
+  return new Date(epochMs + IST_OFFSET_MS).toISOString().slice(0, 10);
 }
 
 /**
- * Normalize Unicode NFKC (handles full-width digits ０-９) and map Devanagari (०-९),
- * Telugu (౦-౯), Tamil (௦-௯), Kannada (೦-೯), Bengali (০-৯), Gujarati (૦-૯) digits to ASCII.
+ * Normalize Unicode NFKC, strip zero-width/BOM/soft-hyphen chars, unify dashes/dots/whitespace,
+ * and map ALL common Indic + Arabic-Indic digit blocks to ASCII 0-9.
  */
 function normalizeDigitsForAadhaarScan(input: string): string {
-  const nfkc = input.normalize('NFKC');
-  return nfkc
+  const cleaned = input
+    .normalize('NFKC')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u00AD]/g, '') // zero-width, BOM, soft hyphen
+    .replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, '-') // Unicode dashes -> ASCII hyphen
+    .replace(/[.·•_]/g, ' ') // dots/underscores -> space
+    .replace(/\s+/g, ' '); // collapse multiple spaces
+
+  return cleaned
+    .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660)) // Arabic-Indic
+    .replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06f0)) // Extended Arabic-Indic
     .replace(/[\u0966-\u096F]/g, (c) => String(c.charCodeAt(0) - 0x0966)) // Devanagari
     .replace(/[\u09E6-\u09EF]/g, (c) => String(c.charCodeAt(0) - 0x09e6)) // Bengali
+    .replace(/[\u0A66-\u0A6F]/g, (c) => String(c.charCodeAt(0) - 0x0a66)) // Gurmukhi
     .replace(/[\u0AE6-\u0AEF]/g, (c) => String(c.charCodeAt(0) - 0x0ae6)) // Gujarati
+    .replace(/[\u0B66-\u0B6F]/g, (c) => String(c.charCodeAt(0) - 0x0b66)) // Odia
     .replace(/[\u0BE6-\u0BEF]/g, (c) => String(c.charCodeAt(0) - 0x0be6)) // Tamil
     .replace(/[\u0C66-\u0C6F]/g, (c) => String(c.charCodeAt(0) - 0x0c66)) // Telugu
-    .replace(/[\u0CE6-\u0CEF]/g, (c) => String(c.charCodeAt(0) - 0x0ce6)); // Kannada
+    .replace(/[\u0CE6-\u0CEF]/g, (c) => String(c.charCodeAt(0) - 0x0ce6)) // Kannada
+    .replace(/[\u0D66-\u0D6F]/g, (c) => String(c.charCodeAt(0) - 0x0d66)); // Malayalam
 }
 
-// Catches unspaced, spaced, dashed (9876-5432-1234), and glued alphanumeric tokens (X987654321234)
 const HARDENED_AADHAAR_REGEX = /(?<![0-9])[2-9][0-9]{3}[-\s]?[0-9]{4}[-\s]?[0-9]{4}(?![0-9])/;
 
 function containsRawAadhaar(text: string): boolean {
-  const normalized = normalizeDigitsForAadhaarScan(text);
-  return HARDENED_AADHAAR_REGEX.test(normalized);
+  return HARDENED_AADHAAR_REGEX.test(normalizeDigitsForAadhaarScan(text));
 }
 
 /** F-02: Strict 3-way match (BEO <-> Security Gate-Pass <-> Spot-Check <-> Vendor Invoice) */
@@ -224,7 +249,6 @@ export function checkAssignmentsFraud(assignments: WorkerAssignmentCheck[]): Fra
     const normHash = (a.kycMaskedHash ?? '').trim().toLowerCase();
     const normWorkerId = (a.workerId ?? '').trim().toLowerCase();
 
-    // Validate 64-hex SHA-256 KYC hash
     if (!SHA256_HEX_REGEX.test(normHash)) {
       findings.push({
         code: 'F01_INVALID_KYC_HASH',
@@ -234,7 +258,6 @@ export function checkAssignmentsFraud(assignments: WorkerAssignmentCheck[]): Fra
       });
     }
 
-    // F-01: Duplicate KYC hash OR duplicate workerId inside the same booking
     const kycKey = `${a.bookingId}::${normHash}`;
     const widKey = `${a.bookingId}::${normWorkerId}`;
     if (seenKycByBooking.has(kycKey) || seenWorkerIdByBooking.has(widKey)) {
@@ -249,40 +272,40 @@ export function checkAssignmentsFraud(assignments: WorkerAssignmentCheck[]): Fra
       seenWorkerIdByBooking.add(widKey);
     }
 
-    // Validate timestamps and shift window
-    if (
-      !Number.isFinite(a.shiftStartMs) ||
-      !Number.isFinite(a.shiftEndMs) ||
-      a.shiftEndMs <= a.shiftStartMs
-    ) {
+    // E9: Safe ECMA-262 timestamp validation before ANY Date arithmetic/toISOString
+    const validTimes =
+      isValidEpochMs(a.shiftStartMs) &&
+      isValidEpochMs(a.shiftEndMs) &&
+      a.shiftEndMs > a.shiftStartMs &&
+      isValidEpochMs(a.shiftStartMs + IST_OFFSET_MS);
+    if (!validTimes) {
       findings.push({
         code: 'F05_INVALID_NUMERIC_INPUT',
         severity: 'BLOCK',
-        message: `Invalid shift timestamp window for worker ${a.workerId}`,
+        message: `Invalid or out-of-range shift timestamp window for worker ${a.workerId}`,
         evidenceRef: a.workerId,
       });
     }
 
-    // F-01: Cross-booking daily cumulative minutes cap per KYC identity
-    if (isFiniteNonNeg(a.billedMinutes) && SHA256_HEX_REGEX.test(normHash) && Number.isFinite(a.shiftStartMs)) {
-      const dayKey = `${normHash}::${new Date(a.shiftStartMs).toISOString().slice(0, 10)}`;
+    // E6: Daily fatigue cap bucketed strictly by Asia/Kolkata (IST) calendar day
+    if (isFiniteNonNeg(a.billedMinutes) && SHA256_HEX_REGEX.test(normHash) && validTimes) {
+      const dayKey = `${normHash}::${toIstDayKey(a.shiftStartMs)}`;
       const totalMins = (dailyMinutesByHash.get(dayKey) ?? 0) + a.billedMinutes;
       dailyMinutesByHash.set(dayKey, totalMins);
       if (totalMins > MAX_DAILY_MINUTES_PER_IDENTITY) {
         findings.push({
           code: 'F01_DAILY_SHIFT_FATIGUE_CAP',
           severity: 'HOLD_REVIEW',
-          message: `Daily cumulative billed minutes (${totalMins}m) exceed ${MAX_DAILY_MINUTES_PER_IDENTITY}m cap for ${a.workerId}`,
+          message: `Daily IST cumulative billed minutes (${totalMins}m) exceed ${MAX_DAILY_MINUTES_PER_IDENTITY}m cap for ${a.workerId}`,
           evidenceRef: a.workerId,
         });
       }
     }
 
-    // F-03: Simultaneous overlapping shift across bookings for same normalized KYC identity
     for (let j = i + 1; j < assignments.length; j++) {
       const b = assignments[j];
       const bNormHash = (b.kycMaskedHash ?? '').trim().toLowerCase();
-      if (normHash === bNormHash && a.bookingId !== b.bookingId) {
+      if (normHash === bNormHash && a.bookingId !== b.bookingId && validTimes && isValidEpochMs(b.shiftStartMs) && isValidEpochMs(b.shiftEndMs)) {
         const overlaps = a.shiftStartMs < b.shiftEndMs && b.shiftStartMs < a.shiftEndMs;
         if (overlaps) {
           findings.push({
@@ -295,7 +318,6 @@ export function checkAssignmentsFraud(assignments: WorkerAssignmentCheck[]): Fra
       }
     }
 
-    // F-03: Fail-closed geofence enforcement (missing / NaN / negative -> HOLD_REVIEW)
     if (a.clockInDistanceMeters === undefined || !isFiniteNonNeg(a.clockInDistanceMeters)) {
       findings.push({
         code: 'F03_MISSING_GEOFENCE_DATA',
@@ -312,7 +334,6 @@ export function checkAssignmentsFraud(assignments: WorkerAssignmentCheck[]): Fra
       });
     }
 
-    // F-04: Validate role enums + block rank inflation AND same-rank cross-substitution (CAPTAIN <-> BARTENDER)
     if (!isValidRole(a.verifiedRole) || !isValidRole(a.billedRole)) {
       findings.push({
         code: 'F04_INVALID_ROLE_TIER',
@@ -336,7 +357,6 @@ export function checkAssignmentsFraud(assignments: WorkerAssignmentCheck[]): Fra
       });
     }
 
-    // F-05: Validate minutes + surge numerics (no NaN/negative bypass)
     if (
       !isFiniteNonNeg(a.scheduledMinutes) ||
       !isFiniteNonNeg(a.billedMinutes) ||
@@ -352,6 +372,15 @@ export function checkAssignmentsFraud(assignments: WorkerAssignmentCheck[]): Fra
         evidenceRef: a.workerId,
       });
     } else {
+      // E4: Ghost shift protection — NEVER allow billing more minutes than actually worked!
+      if (a.billedMinutes > a.actualWorkedMinutes) {
+        findings.push({
+          code: 'F05_GHOST_WORKED_HOURS',
+          severity: 'BLOCK',
+          message: `Ghost hours blocked for ${a.workerId}: billed ${a.billedMinutes}m exceeds actual worked ${a.actualWorkedMinutes}m`,
+          evidenceRef: a.workerId,
+        });
+      }
       const billedOvertime = a.billedMinutes > a.scheduledMinutes;
       if (billedOvertime && (a.actualWorkedMinutes < a.billedMinutes || !a.floorExtensionApproved)) {
         findings.push({
@@ -361,7 +390,15 @@ export function checkAssignmentsFraud(assignments: WorkerAssignmentCheck[]): Fra
           evidenceRef: a.workerId,
         });
       }
-      if (a.surgeMultiplierApplied > 1 && !a.surgeApproved) {
+      // E7: Hard surge ceiling regardless of approval flag
+      if (a.surgeMultiplierApplied > MAX_SURGE_MULTIPLIER_CEILING) {
+        findings.push({
+          code: 'F05_SURGE_CEILING_EXCEEDED',
+          severity: 'BLOCK',
+          message: `Surge multiplier (${a.surgeMultiplierApplied}x) exceeds hard ceiling (${MAX_SURGE_MULTIPLIER_CEILING}x) on ${a.workerId}`,
+          evidenceRef: a.workerId,
+        });
+      } else if (a.surgeMultiplierApplied > 1 && !a.surgeApproved) {
         findings.push({
           code: 'F05_UNAUTHORIZED_SURGE',
           severity: 'BLOCK',
@@ -371,7 +408,6 @@ export function checkAssignmentsFraud(assignments: WorkerAssignmentCheck[]): Fra
       }
     }
 
-    // C-01: DPDP Act 2023 explicit consent + hardened raw Aadhaar blocker
     if (!a.dpdpConsentRecorded) {
       findings.push({
         code: 'C01_DPDP_MISSING_CONSENT',
@@ -433,13 +469,13 @@ export function checkCollusionSignals(input: CollusionSignalInput): FraudFinding
   return findings;
 }
 
-/** F-07 & C-01: Zero-cash DBT enforcement, CLRA/EPF/ESIC, Min Wage & GST 180-day ITC shield */
+/** F-07 & C-01: STRICT DBT allow-list (case-insensitive), CLRA/EPF/ESIC, Min Wage & GST 180d ITC */
 export function checkSettlementCompliance(input: SettlementComplianceInput): FraudFinding[] {
   const findings: FraudFinding[] = [];
 
   if (
-    !Number.isFinite(input.agencyLicenseValidUntilMs) ||
-    !Number.isFinite(input.evaluationTimeMs) ||
+    !isValidEpochMs(input.agencyLicenseValidUntilMs) ||
+    !isValidEpochMs(input.evaluationTimeMs) ||
     !isFiniteNonNeg(input.offeredDailyWagePaise) ||
     !isFiniteNonNeg(input.stateMinDailyWagePaise) ||
     !isFiniteNonNeg(input.invoiceAgeDays)
@@ -452,11 +488,19 @@ export function checkSettlementCompliance(input: SettlementComplianceInput): Fra
     return findings;
   }
 
-  if (input.channel === 'CASH' || input.channel === 'PETTY_CASH' || input.channel === 'IMPREST') {
+  // E1/E2: Strict normalized allow-list! Anything outside UPI|IMPS|NEFT|BANK_TRANSFER is BLOCKED.
+  const normChannel = typeof input.channel === 'string' ? input.channel.trim().toUpperCase() : '';
+  if (normChannel === 'CASH' || normChannel === 'PETTY_CASH' || normChannel === 'IMPREST') {
     findings.push({
       code: 'F07_PROHIBITED_CASH_SETTLEMENT',
       severity: 'BLOCK',
-      message: `Prohibited off-book settlement channel '${input.channel}' — only DBT (UPI/IMPS/NEFT/BANK_TRANSFER) is permitted`,
+      message: `Prohibited off-book settlement channel '${normChannel}' — only DBT (UPI/IMPS/NEFT/BANK_TRANSFER) is permitted`,
+    });
+  } else if (!ALLOWED_DBT_CHANNELS.has(normChannel)) {
+    findings.push({
+      code: 'F07_UNKNOWN_SETTLEMENT_CHANNEL',
+      severity: 'BLOCK',
+      message: `Unknown/unapproved settlement channel '${String(input.channel)}' — fail-closed DBT allow-list enforced`,
     });
   }
 

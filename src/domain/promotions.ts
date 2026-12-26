@@ -59,7 +59,8 @@ export interface PromoApplicationInput {
   tier: SaasTierCode;
   promoCodes: string[];
   manualDiscountPaise?: Paise;
-  founderOverrideApproved?: boolean;
+  /** E13: Explicit approver ID required when overriding below ₹54,000/yr ARR floor */
+  founderOverrideApprovedBy?: string;
   existingFounderCohortCount?: number;
   nowMs: number;
   promoExpiresAtMs?: number;
@@ -78,8 +79,8 @@ export interface PromoQuoteResult {
 }
 
 export function quoteTierWithPromo(input: PromoApplicationInput): PromoQuoteResult {
-  const plan = SAAS_TIER_PLANS[input.tier];
-  if (!plan) {
+  // E5: Use Object.hasOwn() so prototype keys like "toString" or "__proto__" are rejected
+  if (!Object.hasOwn(SAAS_TIER_PLANS, input.tier)) {
     return {
       allowed: false,
       reason: `Unknown tier '${String(input.tier)}'`,
@@ -92,6 +93,7 @@ export function quoteTierWithPromo(input: PromoApplicationInput): PromoQuoteResu
       appliedPromo: null,
     };
   }
+  const plan = SAAS_TIER_PLANS[input.tier];
 
   const normalizedCodes = input.promoCodes.map((c) => c.trim().toUpperCase()).filter(Boolean);
   if (normalizedCodes.length > 1) {
@@ -123,10 +125,11 @@ export function quoteTierWithPromo(input: PromoApplicationInput): PromoQuoteResu
     };
   }
 
-  if (input.promoExpiresAtMs !== undefined && normalizedCodes.length === 1 && input.nowMs > input.promoExpiresAtMs) {
+  // E14: Reject non-finite nowMs or promoExpiresAtMs (NaN must NEVER bypass expiry!)
+  if (!Number.isFinite(input.nowMs)) {
     return {
       allowed: false,
-      reason: `Promo code '${normalizedCodes[0]}' has expired.`,
+      reason: 'Invalid nowMs timestamp.',
       tier: input.tier,
       effectiveAnnualArrExGstPaise: plan.annualPriceExGstPaise,
       effectiveSetupFeeExGstPaise: plan.setupFeeExGstPaise,
@@ -135,6 +138,21 @@ export function quoteTierWithPromo(input: PromoApplicationInput): PromoQuoteResu
       pilotDays: 0,
       appliedPromo: null,
     };
+  }
+  if (input.promoExpiresAtMs !== undefined && normalizedCodes.length === 1) {
+    if (!Number.isFinite(input.promoExpiresAtMs) || input.nowMs > input.promoExpiresAtMs) {
+      return {
+        allowed: false,
+        reason: `Promo code '${normalizedCodes[0]}' is expired or has an invalid expiry timestamp.`,
+        tier: input.tier,
+        effectiveAnnualArrExGstPaise: plan.annualPriceExGstPaise,
+        effectiveSetupFeeExGstPaise: plan.setupFeeExGstPaise,
+        gst18Paise: 0,
+        totalFirstYearInclGstPaise: 0,
+        pilotDays: 0,
+        appliedPromo: null,
+      };
+    }
   }
 
   let effectiveArr = plan.annualPriceExGstPaise - manualDiscount;
@@ -148,7 +166,25 @@ export function quoteTierWithPromo(input: PromoApplicationInput): PromoQuoteResu
       pilotDays = 14;
       appliedPromo = 'SHADOW14';
     } else if (code === 'FOUNDER10') {
-      if ((input.existingFounderCohortCount ?? 0) >= 10) {
+      // E12: Require explicit finite integer existingFounderCohortCount (never skip cap when omitted!)
+      if (
+        typeof input.existingFounderCohortCount !== 'number' ||
+        !Number.isInteger(input.existingFounderCohortCount) ||
+        input.existingFounderCohortCount < 0
+      ) {
+        return {
+          allowed: false,
+          reason: 'FOUNDER10 requires an explicit non-negative integer existingFounderCohortCount.',
+          tier: input.tier,
+          effectiveAnnualArrExGstPaise: plan.annualPriceExGstPaise,
+          effectiveSetupFeeExGstPaise: plan.setupFeeExGstPaise,
+          gst18Paise: 0,
+          totalFirstYearInclGstPaise: 0,
+          pilotDays: 0,
+          appliedPromo: null,
+        };
+      }
+      if (input.existingFounderCohortCount >= 10) {
         return {
           allowed: false,
           reason: 'FOUNDER10 cohort cap (10 hotels) reached.',
@@ -178,10 +214,25 @@ export function quoteTierWithPromo(input: PromoApplicationInput): PromoQuoteResu
     }
   }
 
-  if (effectiveArr < MIN_ANNUAL_ARR_FLOOR_PAISE && !input.founderOverrideApproved) {
+  // E13: Never allow negative ARR even with override; require non-empty approver ID
+  if (effectiveArr < 0) {
     return {
       allowed: false,
-      reason: `Effective ARR (${effectiveArr}p) breaches ₹54,000/yr ex-GST margin floor without founder override.`,
+      reason: 'Effective ARR cannot be negative.',
+      tier: input.tier,
+      effectiveAnnualArrExGstPaise: effectiveArr,
+      effectiveSetupFeeExGstPaise: effectiveSetup,
+      gst18Paise: 0,
+      totalFirstYearInclGstPaise: 0,
+      pilotDays,
+      appliedPromo,
+    };
+  }
+  const hasValidOverride = typeof input.founderOverrideApprovedBy === 'string' && input.founderOverrideApprovedBy.trim().length > 0;
+  if (effectiveArr < MIN_ANNUAL_ARR_FLOOR_PAISE && !hasValidOverride) {
+    return {
+      allowed: false,
+      reason: `Effective ARR (${effectiveArr}p) breaches ₹54,000/yr ex-GST margin floor without approver ID.`,
       tier: input.tier,
       effectiveAnnualArrExGstPaise: effectiveArr,
       effectiveSetupFeeExGstPaise: effectiveSetup,

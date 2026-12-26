@@ -584,8 +584,17 @@ test('[T-GEO-02] OpenMaps: Geofence accepts <=250m with good GPS, blocks >250m, 
   const qrOk = geo.verifyVenueGeofence({
     venueGate: gate,
     reading: { lat: 0, lng: 0, accuracyMeters: 0, timestampMs: 1_000_000, source: 'QR_GATE_FALLBACK' },
+    serverVerifiedQrGateToken: true,
   });
   assert.equal(qrOk.allowed, true);
+
+  // E3: Client-claimed QR_GATE_FALLBACK WITHOUT serverVerifiedQrGateToken MUST be rejected!
+  const qrSpoof = geo.verifyVenueGeofence({
+    venueGate: gate,
+    reading: { lat: 17.0, lng: 82.0, accuracyMeters: 5, timestampMs: 1_000_000, source: 'QR_GATE_FALLBACK' },
+  });
+  assert.equal(qrSpoof.allowed, false);
+  assert.equal(qrSpoof.requiresQrFallback, true);
 });
 
 test('[T-GEO-03] OpenMaps: Anti-spoof teleport detector blocks impossible travel jumps', async () => {
@@ -621,7 +630,7 @@ test('[T-PRO-02] Promotions: FOUNDER10 waives setup fee ONLY while protecting �
 
   const belowFloor = pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: [], manualDiscountPaise: 1000000, nowMs: now });
   assert.equal(belowFloor.allowed, false);
-  const overridden = pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: [], manualDiscountPaise: 1000000, founderOverrideApproved: true, nowMs: now });
+  const overridden = pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: [], manualDiscountPaise: 1000000, founderOverrideApprovedBy: 'founder_demo', nowMs: now });
   assert.equal(overridden.allowed, true);
 });
 
@@ -650,5 +659,100 @@ test('[T-PRO-05] Promotions: Agency Gold Compliance Tier grants 7-day faster-pay
   assert.equal(gold.tier, 'GOLD');
   assert.equal(gold.fasterPaySlaDays, 7);
   assert.equal(gold.waterfallPriority, true);
+});
+
+test('[T-EXP-01] Arena E1..E14 Regression: Closes all live-reproduced exploits across fraudGuard, geoLocation, and promotions', async () => {
+  const fg = await import('./fraudGuard');
+  const geo = await import('./geoLocation');
+  const pro = await import('./promotions');
+  const now = Date.UTC(2026, 11, 26, 12, 0, 0);
+  const h = 'a'.repeat(64);
+
+  // E1/E2: lowercase 'cash' & unknown channel blocked
+  const cashRes = fg.checkSettlementCompliance({
+    channel: 'cash',
+    agencyLicenseValidUntilMs: now + 86_400_000,
+    evaluationTimeMs: now,
+    monthlyEcrUploaded: true,
+    offeredDailyWagePaise: 90000,
+    stateMinDailyWagePaise: 70000,
+    invoiceAgeDays: 5,
+    invoicePaid: false,
+  });
+  assert.ok(cashRes.some((f) => f.code === 'F07_PROHIBITED_CASH_SETTLEMENT'));
+  const unkRes = fg.checkSettlementCompliance({
+    channel: 'CRYPTO',
+    agencyLicenseValidUntilMs: now + 86_400_000,
+    evaluationTimeMs: now,
+    monthlyEcrUploaded: true,
+    offeredDailyWagePaise: 90000,
+    stateMinDailyWagePaise: 70000,
+    invoiceAgeDays: 5,
+    invoicePaid: false,
+  });
+  assert.ok(unkRes.some((f) => f.code === 'F07_UNKNOWN_SETTLEMENT_CHANNEL'));
+
+  // E4: ghost shift (billed=480, actualWorked=0) blocked
+  const ghost = fg.checkAssignmentsFraud([
+    {
+      workerId: 'W-GHOST',
+      kycMaskedHash: h,
+      propertyId: 'P1',
+      bookingId: 'B1',
+      shiftStartMs: now,
+      shiftEndMs: now + 480 * 60_000,
+      verifiedRole: 'STEWARD',
+      billedRole: 'STEWARD',
+      clockInDistanceMeters: 20,
+      scheduledMinutes: 480,
+      billedMinutes: 480,
+      actualWorkedMinutes: 0,
+      floorExtensionApproved: false,
+      surgeMultiplierApplied: 1,
+      surgeApproved: false,
+      dpdpConsentRecorded: true,
+    },
+  ]);
+  assert.ok(ghost.some((f) => f.code === 'F05_GHOST_WORKED_HOURS'));
+
+  // E5/E12/E13/E14: prototype tier, missing cohort count, negative ARR, NaN expiry
+  assert.equal(pro.quoteTierWithPromo({ tier: 'toString' as unknown as import('./promotions').SaasTierCode, promoCodes: [], nowMs: now }).allowed, false);
+  assert.equal(pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: ['FOUNDER10'], nowMs: now }).allowed, false);
+  assert.equal(pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: [], manualDiscountPaise: 9999999, founderOverrideApprovedBy: 'f1', nowMs: now }).allowed, false);
+  assert.equal(pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: ['SHADOW14'], nowMs: now, promoExpiresAtMs: Number.NaN }).allowed, false);
+
+  // E6: two 540m shifts on same IST day across UTC midnight (18:30Z -> 00:00 IST next day, 20:00Z -> 01:30 IST)
+  const istShift1 = Date.UTC(2026, 11, 25, 19, 0, 0); // 00:30 IST Dec 26
+  const istShift2 = Date.UTC(2026, 11, 26, 5, 0, 0); // 10:30 IST Dec 26
+  const istCap = fg.checkAssignmentsFraud([
+    { workerId: 'W1', kycMaskedHash: h, propertyId: 'P1', bookingId: 'B1', shiftStartMs: istShift1, shiftEndMs: istShift1 + 300 * 60_000, verifiedRole: 'STEWARD', billedRole: 'STEWARD', clockInDistanceMeters: 10, scheduledMinutes: 300, billedMinutes: 300, actualWorkedMinutes: 300, floorExtensionApproved: false, surgeMultiplierApplied: 1, surgeApproved: false, dpdpConsentRecorded: true },
+    { workerId: 'W1', kycMaskedHash: h, propertyId: 'P1', bookingId: 'B2', shiftStartMs: istShift2, shiftEndMs: istShift2 + 300 * 60_000, verifiedRole: 'STEWARD', billedRole: 'STEWARD', clockInDistanceMeters: 10, scheduledMinutes: 300, billedMinutes: 300, actualWorkedMinutes: 300, floorExtensionApproved: false, surgeMultiplierApplied: 1, surgeApproved: false, dpdpConsentRecorded: true },
+  ]);
+  assert.ok(istCap.some((f) => f.code === 'F01_DAILY_SHIFT_FATIGUE_CAP'));
+
+  // E7: 100x surge ceiling blocked even when surgeApproved=true
+  const surge = fg.checkAssignmentsFraud([
+    { workerId: 'W-S', kycMaskedHash: h, propertyId: 'P1', bookingId: 'B1', shiftStartMs: now, shiftEndMs: now + 60_000, verifiedRole: 'STEWARD', billedRole: 'STEWARD', clockInDistanceMeters: 10, scheduledMinutes: 60, billedMinutes: 60, actualWorkedMinutes: 60, floorExtensionApproved: false, surgeMultiplierApplied: 100, surgeApproved: true, dpdpConsentRecorded: true },
+  ]);
+  assert.ok(surge.some((f) => f.code === 'F05_SURGE_CEILING_EXCEEDED'));
+
+  // E8: Arabic-Indic, Malayalam, Odia, zero-width, and Unicode dash Aadhaar evasions blocked
+  for (const sample of ['٩٨٧٦٥٤٣٢١٢٣٤', '൯൮൭൬൫൪൩൨൧൨൩൬', '୯୮୭୬୫୪୩୨୧୨୩୪', '9876\u20135432\u20131234', '9876\u200B5432\u200B1234']) {
+    const f = fg.checkAssignmentsFraud([
+      { workerId: 'W-A', kycMaskedHash: h, propertyId: 'P1', bookingId: 'B1', shiftStartMs: now, shiftEndMs: now + 60_000, verifiedRole: 'STEWARD', billedRole: 'STEWARD', clockInDistanceMeters: 10, scheduledMinutes: 60, billedMinutes: 60, actualWorkedMinutes: 60, floorExtensionApproved: false, surgeMultiplierApplied: 1, surgeApproved: false, dpdpConsentRecorded: true, rawNotes: sample },
+    ]);
+    assert.ok(f.some((x) => x.code === 'C01_DPDP_RAW_AADHAAR_EXPOSED'), `Missed Aadhaar evasion: ${sample}`);
+  }
+
+  // E9: 1e17 timestamp does NOT crash toISOString()
+  const hugeTs = fg.checkAssignmentsFraud([
+    { workerId: 'W-TS', kycMaskedHash: h, propertyId: 'P1', bookingId: 'B1', shiftStartMs: 1e17, shiftEndMs: 1e17 + 1000, verifiedRole: 'STEWARD', billedRole: 'STEWARD', clockInDistanceMeters: 10, scheduledMinutes: 60, billedMinutes: 60, actualWorkedMinutes: 60, floorExtensionApproved: false, surgeMultiplierApplied: 1, surgeApproved: false, dpdpConsentRecorded: true },
+  ]);
+  assert.ok(hugeTs.some((f) => f.code === 'F05_INVALID_NUMERIC_INPUT'));
+
+  // E10/E11: NaN radius & stale GPS replay rejected
+  const gate = { lat: 17.7105, lng: 83.3186 };
+  assert.equal(geo.verifyVenueGeofence({ venueGate: gate, radiusMeters: Number.NaN, reading: { lat: 17.7105, lng: 83.3186, accuracyMeters: 10, timestampMs: now, source: 'GPS' } }).allowed, false);
+  assert.equal(geo.verifyVenueGeofence({ venueGate: gate, nowMs: now, reading: { lat: 17.7105, lng: 83.3186, accuracyMeters: 10, timestampMs: now - 3_600_000, source: 'GPS' } }).allowed, false);
 });
 
