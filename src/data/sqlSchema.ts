@@ -15,13 +15,16 @@
  *   [P0-SQL-3] True seat capacity via FOR UPDATE locking trigger + partial ACTIVE unique seat index.
  *   [P0-SQL-4] Strict INSERT, UPDATE, DELETE report integrity guards.
  *
- * STATUS: V14.22.3 (c5fa19f) verified on live PostgreSQL 16.16 (18/18 forced RLS tables):
- *         arena.ai Agent 9.5 / 10 (0 P0/P1/P2; L-18 37/37 PASS, R-02 ~2,200 attempts 0 deadlocks).
- *         V14.23.1 deltas (explicit guarded app_runtime wallet REVOKE & R1/R4 comments) pending next audit.
+ * STATUS: V14.23.1 (a42bc61) ChatGPT 6.2 Sol High: 8.67 / 10 — CONDITIONAL GO (Stage 4: GO).
+ *         V14.22.3 (c5fa19f) arena.ai Agent (PG16.16): 9.5 / 10 — 0 P0 / 0 P1 / 0 P2.
+ *         V14.23.2 deltas (L-25 runbook/CI TRUNCATE revoke, R1 byte-exact newline) pending independent audit.
  */
 
+export const APP_RUNTIME_WALLET_REVOKE_SQL = `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON atithi_v14.sponsor_budget_wallets FROM app_runtime;
+REVOKE EXECUTE ON FUNCTION atithi_v14.reserve_sponsor_budget_atomic() FROM app_runtime;`;
+
 export const POSTGRES_V14_MIGRATION_SQL = `-- =============================================================================
--- AtithiOps V14.23.1 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema (18/18 Forced RLS)
+-- AtithiOps V14.23.2 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema (18/18 Forced RLS)
 -- Run as migration owner; runtime API MUST connect as app_runtime (NOSUPERUSER, NOBYPASSRLS).
 --
 -- [D-02] MANDATORY RUNTIME ROLE CONTRACT (run once per cluster / database;
@@ -32,9 +35,10 @@ export const POSTGRES_V14_MIGRATION_SQL = `-- ==================================
 --   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA atithi_v14 TO app_runtime;
 --   REVOKE UPDATE, DELETE, TRUNCATE ON atithi_v14.commands, atithi_v14.attendance_events,
 --     atithi_v14.journal_entries, atithi_v14.journal_lines FROM app_runtime;
---   -- [V14.22.3 L-19 / V14.23.1 L-18] app_runtime MUST NOT hold table-level DML/TRUNCATE on sponsor_budget_wallets;
---   -- funding adjustments (total_funded_paise) go through a separate privileged funding path.
+--   -- [V14.22.3 L-19 / V14.23.1 L-18 / V14.23.2 L-25] app_runtime MUST NOT hold table-level DML/TRUNCATE
+--   -- on sponsor_budget_wallets or direct EXECUTE on reserve_sponsor_budget_atomic(); funding adjustments go through a separate privileged path.
 --   REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON atithi_v14.sponsor_budget_wallets FROM app_runtime;
+--   REVOKE EXECUTE ON FUNCTION atithi_v14.reserve_sponsor_budget_atomic() FROM app_runtime;
 --   ALTER DEFAULT PRIVILEGES IN SCHEMA atithi_v14 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_runtime;
 -- NOTE: Verified on live PostgreSQL 16.16 in CI; re-verify in staging before production deployment.
 -- =============================================================================
@@ -902,12 +906,13 @@ BEGIN
 END; $$;
 
 REVOKE ALL ON FUNCTION atithi_v14.reserve_sponsor_budget_atomic() FROM PUBLIC;
--- [V14.22.3 L-19 / V14.23.1 L-18] Least-privilege lock: funding adjustments use a separate privileged funding path.
+-- [V14.22.3 L-19 / V14.23.1 L-18 / V14.23.2 L-25] Least-privilege lock: funding adjustments use a separate privileged funding path.
 REVOKE INSERT, UPDATE, DELETE ON atithi_v14.sponsor_budget_wallets FROM PUBLIC;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_runtime') THEN
     REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON atithi_v14.sponsor_budget_wallets FROM app_runtime;
+    REVOKE EXECUTE ON FUNCTION atithi_v14.reserve_sponsor_budget_atomic() FROM app_runtime;
   END IF;
 END $$;
 
@@ -974,7 +979,8 @@ BEGIN
   END LOOP;
 END $$;
 
-COMMIT;`;
+COMMIT;
+`;
 
 export const POSTGRES_V1221_REFERENCE_SQL = `-- V12.2.1, V13.0, V14.0 & V14.1.1 Forensics — Remediated in V14.2
 --

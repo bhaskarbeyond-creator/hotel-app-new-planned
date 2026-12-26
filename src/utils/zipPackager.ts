@@ -15,6 +15,7 @@ import {
   SPRINT_BACKLOG,
 } from '../data/v122Specs';
 import {
+  APP_RUNTIME_WALLET_REVOKE_SQL,
   OPENAPI_YAML_SPEC,
   POSTGRES_MIGRATION_SQL,
   POSTGRES_ROLLBACK_SQL,
@@ -74,6 +75,55 @@ export interface ZipBuildSummary {
   manifestSha256: string;
 }
 
+export function buildHandoverRunbookMd(): string {
+  return `# AtithiOps V14.23.2 — Pre-Production Handover Runbook
+
+> **Scope Note**: This archive is a **Documentation & Schema Handover Pack**. It does **NOT** include the full executable React/TypeScript source tree (which lives in the Git repository root). Do **NOT** treat this pack as a production release approval.
+
+## 1. Local Source Setup (from Git Repository Root)
+\`\`\`bash
+npm install          # Clean resolve — unused express/@google/genai removed; esbuild ^0.28.0 aligned with vite ^8.3.0
+npm run lint         # tsc --noEmit
+npx tsx --test src/domain/domain.test.ts
+npm run build        # Production Vite bundle
+\`\`\`
+
+## 2. Database & Runtime Role Setup (LIVE PostgreSQL 16.4+ Required — Pending External Gate)
+Run migration as the schema owner, then configure the non-superuser runtime role (**D-02**; \`CREATE ROLE\` / \`ALTER ROLE\` requires cluster admin/superuser, NOT the migration owner role):
+\`\`\`sql
+CREATE ROLE app_runtime LOGIN PASSWORD '<secret-from-vault>' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+ALTER ROLE app_runtime SET search_path = atithi_v14, pg_temp;
+GRANT USAGE ON SCHEMA atithi_v14 TO app_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA atithi_v14 TO app_runtime;
+REVOKE UPDATE, DELETE, TRUNCATE ON atithi_v14.commands, atithi_v14.attendance_events,
+  atithi_v14.journal_entries, atithi_v14.journal_lines FROM app_runtime;
+-- [V14.23.2 L-25] Explicit wallet & SECURITY DEFINER trigger function revokes after broad GRANT:
+${APP_RUNTIME_WALLET_REVOKE_SQL}
+\`\`\`
+\`\`\`bash
+psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 -f 11-DATABASE-DESIGN/001_initial_schema.sql
+psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 -f 11-DATABASE-DESIGN/seed_synthetic.sql
+\`\`\`
+Verify as \`app_runtime\` (under default session \`search_path\`):
+- Balanced ₹1 debit + ₹1 credit journal commit succeeds (canonical \`event_type\` enum).
+- Single-line or unbalanced journal commit is rejected at COMMIT.
+- Querying ANY of the 18 tenant tables (including \`tenants\`) without \`SET LOCAL app.tenant_id\` raises SQLSTATE 42501.
+- Direct \`INSERT\` / \`UPDATE\` / \`DELETE\` / \`TRUNCATE\` on \`atithi_v14.sponsor_budget_wallets\` raises SQLSTATE 42501 (**L-18 / L-25**).
+- Tenant A cannot enumerate Tenant B inside \`atithi_v14.tenants\` (**D-03**).
+- Inserting more active assignments than \`bookings.seats\` raises SQLSTATE 23514 on default \`search_path\` (**D-01**).
+- Inserting a pre-\`ACCEPTED\` banquet report raises an exception.
+
+## 3. Webhook Configuration (Pending External Gate)
+- Copy \`.env.example\` to your backend runtime secret store.
+- Set \`RAZORPAY_WEBHOOK_SECRET\` only on the server side; never expose in browser code.
+- \`verifyRazorpayWebhookSignature()\` fails closed when secret/header/body is missing or HMAC-SHA256 mismatches.
+- \`MOCK_SANDBOX\` is simulated only and makes zero live payment calls.
+
+## 4. Pending External Gates (Must All Pass Before Live Billing)
+${EXTERNAL_PREPROD_GATES.map((g) => `- **${g.id} — ${g.gate}** [${g.status}]: ${g.requiredEvidenceToPass}`).join('\n')}
+`;
+}
+
 export async function generateAndDownloadV122Zip(): Promise<ZipBuildSummary> {
   const zip = new JSZip();
   const root = zip.folder('AtithiOps-V14.2-Handover-Documentation-Pack')!;
@@ -100,49 +150,7 @@ export async function generateAndDownloadV122Zip(): Promise<ZipBuildSummary> {
     2
   );
 
-  const runbookMd = `# AtithiOps V14.2 — Pre-Production Handover Runbook
-
-> **Scope Note**: This archive is a **Documentation & Schema Handover Pack**. It does **NOT** include the full executable React/TypeScript source tree (which lives in the Git repository root). Do **NOT** treat this pack as a production release approval.
-
-## 1. Local Source Setup (from Git Repository Root)
-\`\`\`bash
-npm install          # Clean resolve — unused express/@google/genai removed; esbuild ^0.28.0 aligned with vite ^8.3.0
-npm run lint         # tsc --noEmit
-npx tsx --test src/domain/domain.test.ts
-npm run build        # Production Vite bundle
-\`\`\`
-
-## 2. Database & Runtime Role Setup (LIVE PostgreSQL 16.4+ Required — Pending External Gate)
-Run migration as the schema owner, then configure the non-superuser runtime role (**D-02**):
-\`\`\`sql
-CREATE ROLE app_runtime LOGIN PASSWORD '<secret-from-vault>' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
-ALTER ROLE app_runtime SET search_path = atithi_v14, pg_temp;
-GRANT USAGE ON SCHEMA atithi_v14 TO app_runtime;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA atithi_v14 TO app_runtime;
-REVOKE UPDATE, DELETE, TRUNCATE ON atithi_v14.commands, atithi_v14.attendance_events,
-  atithi_v14.journal_entries, atithi_v14.journal_lines FROM app_runtime;
-\`\`\`
-\`\`\`bash
-psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 -f 11-DATABASE-DESIGN/001_initial_schema.sql
-psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 -f 11-DATABASE-DESIGN/seed_synthetic.sql
-\`\`\`
-Verify as \`app_runtime\` (under default session \`search_path\`):
-- Balanced ₹1 debit + ₹1 credit journal commit succeeds (canonical \`event_type\` enum).
-- Single-line or unbalanced journal commit is rejected at COMMIT.
-- Querying ANY of the 12 tenant tables (including \`tenants\`) without \`SET LOCAL app.tenant_id\` raises SQLSTATE 42501.
-- Tenant A cannot enumerate Tenant B inside \`atithi_v14.tenants\` (**D-03**).
-- Inserting more active assignments than \`bookings.seats\` raises SQLSTATE 23514 on default \`search_path\` (**D-01**).
-- Inserting a pre-\`ACCEPTED\` banquet report raises an exception.
-
-## 3. Webhook Configuration (Pending External Gate)
-- Copy \`.env.example\` to your backend runtime secret store.
-- Set \`RAZORPAY_WEBHOOK_SECRET\` only on the server side; never expose in browser code.
-- \`verifyRazorpayWebhookSignature()\` fails closed when secret/header/body is missing or HMAC-SHA256 mismatches.
-- \`MOCK_SANDBOX\` is simulated only and makes zero live payment calls.
-
-## 4. Pending External Gates (Must All Pass Before Live Billing)
-${EXTERNAL_PREPROD_GATES.map((g) => `- **${g.id} — ${g.gate}** [${g.status}]: ${g.requiredEvidenceToPass}`).join('\n')}
-`;
+  const runbookMd = buildHandoverRunbookMd();
 
   const files: Array<{ path: string; content: string }> = [
     { path: 'HANDOVER-MANIFEST.json', content: manifestJson },

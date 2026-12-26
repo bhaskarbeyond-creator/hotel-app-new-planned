@@ -1,5 +1,5 @@
 -- =============================================================================
--- AtithiOps V14.23.1 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema (18/18 Forced RLS)
+-- AtithiOps V14.23.2 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema (18/18 Forced RLS)
 -- Run as migration owner; runtime API MUST connect as app_runtime (NOSUPERUSER, NOBYPASSRLS).
 --
 -- [D-02] MANDATORY RUNTIME ROLE CONTRACT (run once per cluster / database;
@@ -10,9 +10,10 @@
 --   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA atithi_v14 TO app_runtime;
 --   REVOKE UPDATE, DELETE, TRUNCATE ON atithi_v14.commands, atithi_v14.attendance_events,
 --     atithi_v14.journal_entries, atithi_v14.journal_lines FROM app_runtime;
---   -- [V14.22.3 L-19 / V14.23.1 L-18] app_runtime MUST NOT hold table-level DML/TRUNCATE on sponsor_budget_wallets;
---   -- funding adjustments (total_funded_paise) go through a separate privileged funding path.
+--   -- [V14.22.3 L-19 / V14.23.1 L-18 / V14.23.2 L-25] app_runtime MUST NOT hold table-level DML/TRUNCATE
+--   -- on sponsor_budget_wallets or direct EXECUTE on reserve_sponsor_budget_atomic(); funding adjustments go through a separate privileged path.
 --   REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON atithi_v14.sponsor_budget_wallets FROM app_runtime;
+--   REVOKE EXECUTE ON FUNCTION atithi_v14.reserve_sponsor_budget_atomic() FROM app_runtime;
 --   ALTER DEFAULT PRIVILEGES IN SCHEMA atithi_v14 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_runtime;
 -- NOTE: Verified on live PostgreSQL 16.16 in CI; re-verify in staging before production deployment.
 -- =============================================================================
@@ -880,12 +881,13 @@ BEGIN
 END; $$;
 
 REVOKE ALL ON FUNCTION atithi_v14.reserve_sponsor_budget_atomic() FROM PUBLIC;
--- [V14.22.3 L-19 / V14.23.1 L-18] Least-privilege lock: funding adjustments use a separate privileged funding path.
+-- [V14.22.3 L-19 / V14.23.1 L-18 / V14.23.2 L-25] Least-privilege lock: funding adjustments use a separate privileged funding path.
 REVOKE INSERT, UPDATE, DELETE ON atithi_v14.sponsor_budget_wallets FROM PUBLIC;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_runtime') THEN
     REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON atithi_v14.sponsor_budget_wallets FROM app_runtime;
+    REVOKE EXECUTE ON FUNCTION atithi_v14.reserve_sponsor_budget_atomic() FROM app_runtime;
   END IF;
 END $$;
 

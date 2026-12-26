@@ -447,6 +447,7 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
       : STAGE0_MONTHLY_FIXED_COST.totalMonthlyPaise;
   const hasLaunchDay = metrics.launchDay !== undefined;
   const hasDayNumber = metrics.dayNumber !== undefined;
+  const missingLaunchDay = !hasLaunchDay && !hasDayNumber;
   const launchDayValid = !hasLaunchDay || isNonNegativeSafeInt(metrics.launchDay);
   const dayNumberValid = !hasDayNumber || isNonNegativeSafeInt(metrics.dayNumber);
   const launchDayConflict =
@@ -457,12 +458,10 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
     metrics.launchDay !== metrics.dayNumber;
   const launchDayInvalid = !launchDayValid || !dayNumberValid;
   const dayNumber =
-    !launchDayInvalid && !launchDayConflict
+    !missingLaunchDay && !launchDayInvalid && !launchDayConflict
       ? hasLaunchDay
         ? metrics.launchDay!
-        : hasDayNumber
-        ? metrics.dayNumber!
-        : 0
+        : metrics.dayNumber!
       : 0;
   const validConsecMonths = isNonNegativeSafeInt(metrics.consecutiveBreakEvenMonths);
   const validRunwayDays = isNonNegativeFinite(metrics.runwayDays);
@@ -475,7 +474,7 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
   let rf05Status: RedFlagStatus = 'INSUFFICIENT_DATA';
   let rf05Measured = 'Not measured';
   let rf05Detail =
-    'Log trailing 30d contribution, consecutiveBreakEvenMonths (>=2), and reconciled runwayDays (>= 90 days) to unlock scaling.';
+    'Log launchDay/dayNumber, trailing 30d contribution, consecutiveBreakEvenMonths (>=2), and reconciled runwayDays (>= 90 days) to unlock scaling.';
   if (launchDayConflict) {
     rf05Measured = `Conflicting launchDay (${metrics.launchDay}) vs dayNumber (${metrics.dayNumber})`;
     rf05Detail =
@@ -483,6 +482,10 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
   } else if (launchDayInvalid) {
     rf05Measured = 'Invalid launchDay / dayNumber';
     rf05Detail = 'launchDay/dayNumber must be a non-negative safe integer — held as INSUFFICIENT_DATA.';
+  } else if (missingLaunchDay && validContribution) {
+    rf05Measured = 'Missing launchDay / dayNumber';
+    rf05Detail =
+      'Both launchDay and dayNumber are omitted; supply a non-negative safe integer day before evaluating RF-05 (>= 90 days reconciled runway) — fail-closed as INSUFFICIENT_DATA / SCALE_LOCKED.';
   } else if (validFixedCost && validContribution) {
     const contribution = metrics.trailing30dContributionPaise!;
     const rawPctFloor = Math.floor((contribution / fixedCost) * 1000) / 10;
@@ -684,7 +687,7 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
   }
 
   let operatingState: OwnerOperatingState = 'SHADOW';
-  if (criticalOverride || redCount > 0) {
+  if (criticalOverride || redCount > 0 || missingLaunchDay) {
     operatingState = 'SCALE_LOCKED';
   } else if (insufficientDataCount === items.length) {
     operatingState = 'SHADOW';

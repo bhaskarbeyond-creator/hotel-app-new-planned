@@ -43,8 +43,8 @@ type ExecTab = 'overview' | 'playbook' | 'integrity' | 'gtm' | 'costs';
 type PlaybookPreset = 'default' | 'healthy' | 'redflag';
 
 const EXEC_TABS: Array<{ id: ExecTab; label: string }> = [
-  { id: 'overview', label: 'V14.23.1 Pre-Prod Status' },
-  { id: 'playbook', label: 'Owner Playbook (V14.23.1)' },
+  { id: 'overview', label: 'V14.23.2 Pre-Prod Status' },
+  { id: 'playbook', label: 'Owner Playbook (V14.23.2)' },
   { id: 'integrity', label: 'Audit & Gate Forensics' },
   { id: 'gtm', label: '4-Phase GTM (Pending)' },
   { id: 'costs', label: '4 Pricing Tracks' },
@@ -137,12 +137,12 @@ export function ExecutiveView({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-8">
               <div className="inline-flex flex-wrap items-center gap-2 text-xs font-mono font-semibold text-[#B45309] uppercase tracking-wider mb-2">
-                <span>V14.23.1 Pre-Production Engineering Baseline</span>
+                <span>V14.23.2 Pre-Production Engineering Baseline</span>
                 <span>·</span>
                 <span>External Production Gates: PENDING / NO-GO for live launch</span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-[#0F172A] text-balance leading-tight">
-                V14.22.3 Audited: 8.47 / 10 &amp; 9.5 / 10 — V14.23.1 Residuals Closed.
+                V14.23.1 (a42bc61): ChatGPT 8.67 / 10 — CONDITIONAL GO (Stage 4: GO).
               </h1>
               <p className="mt-3 text-base text-[#475569] leading-relaxed max-w-2xl">
                 Independent audit progression: V14.0 <strong>2.67</strong> → V14.1.1 <strong>6.2</strong> → V14.12{' '}
@@ -150,14 +150,13 @@ export function ExecutiveView({
                 <strong>7.67</strong> → V14.15.1 <strong>8.10</strong> → V14.17.1 <strong>8.00 / 8.50</strong> →
                 V14.18 <strong>8.07</strong> → V14.19 <strong>8.20</strong> → V14.20 <strong>8.30</strong> →
                 V14.21.1 <strong>8.33</strong> → V14.22.2 <strong>8.40</strong> →{' '}
-                <strong>V14.22.3</strong> (<span className="font-mono text-xs">c5fa19f</span>):{' '}
-                <strong>ChatGPT 6.2 Sol High: 8.47 / 10 — CONDITIONAL GO</strong> (0 new P0 exploits) &amp;{' '}
-                <strong>arena.ai Agent (PG16.16): 9.5 / 10 — 0 P0 / 0 P1 / 0 P2</strong> (L-18 37/37 PASS, R-02
-                ~2,200 attempts 0 deadlocks, L-20 26/26 + 16/16 HTTP). <strong>V14.23</strong> (
-                <span className="font-mono text-xs">304b828</span>, CI{' '}
-                <span className="font-mono text-xs">51962111353</span> green) and <strong>V14.23.1</strong> (L-18
-                explicit revoke, L-22–L-24 residuals, R1/R4 sync) are <strong>pending independent audit</strong>.
-                External cash remains separated from{' '}
+                <strong>V14.22.3 (c5fa19f): arena.ai 9.5 / 10 — PG16.16 (0 P0 / 0 P1 / 0 P2)</strong> &amp; ChatGPT{' '}
+                <strong>8.47 / 10</strong> →{' '}
+                <strong>V14.23.1 (a42bc61): ChatGPT 8.67 / 10 — CONDITIONAL GO (Stage 4: GO)</strong> (CI{' '}
+                <span className="font-mono text-xs">51974765741</span> green, 107/107 tests).{' '}
+                <strong>V14.23.2</strong> (L-25 handover runbook &amp; CI TRUNCATE revoke, L-22 omitted launchDay
+                fail-closed, R1 literal SQL newline parity, UI-06 audit wording) is{' '}
+                <strong>pending independent audit</strong>. External cash remains separated from{' '}
                 <strong>{formatINR(cf.closingDeferredRevenuePaise)} deferred revenue</strong>.
               </p>
               <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -201,9 +200,9 @@ export function ExecutiveView({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricCell
-              label="Verified V14.22.3 Audits"
-              value="8.47 / 10 · 9.5 / 10"
-              subtext="ChatGPT 8.47 COND. GO · arena.ai PG16.16 9.5 (c5fa19f) · V14.23 / V14.23.1 pending"
+              label="Latest Audited Baseline"
+              value="8.67 / 10 · 9.5 / 10"
+              subtext="V14.23.1 (a42bc61) ChatGPT Stage 4: GO · V14.22.3 (c5fa19f) arena.ai PG16.16 · V14.23.2 pending"
               tone="warning"
             />
             <MetricCell
@@ -229,7 +228,7 @@ export function ExecutiveView({
             <div className="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-lg p-5">
               <h2 className="text-base font-semibold text-[#0F172A]">Historical Independent Audit Scores</h2>
               <p className="text-xs text-[#64748B] mt-0.5 mb-4">
-                Historical baseline chart (V14.0–V14.2). Verified V14.22.3 @ c5fa19f: ChatGPT 6.2 Sol High 8.47 / 10 — CONDITIONAL GO &amp; arena.ai Agent (PG16.16) 9.5 / 10 — 0 P0 / 0 P1 / 0 P2. V14.23 (304b828) &amp; V14.23.1 are pending independent audit.
+                Historical baseline chart (V14.0–V14.2). V14.23.1 (a42bc61): ChatGPT 8.67 / 10 — CONDITIONAL GO (Stage 4: GO). V14.22.3 (c5fa19f): arena.ai 9.5 / 10 — PG16.16 (0 P0 / 0 P1 / 0 P2). V14.23.2 is pending independent audit.
               </p>
               <div className="h-[260px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -333,8 +332,8 @@ export function ExecutiveView({
           {/* (a) Operating State & Stage 0 ₹70,000 Gated Tranches */}
           <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
             <SectionHeader
-              title="Owner Low-Burn Launch Command Center (V14.23.1)"
-              description="Simulated planning controls using Stage 0 targets only — zero live market telemetry fabricated. Unmeasured metrics always show INSUFFICIENT DATA; RF-05 requires >= 90 days reconciled runway."
+              title="Owner Low-Burn Launch Command Center (V14.23.2)"
+              description="Simulated planning controls using Stage 0 targets only — zero live market telemetry fabricated. Unmeasured metrics always show INSUFFICIENT DATA; RF-05 requires >= 90 days reconciled runway and explicit launchDay/dayNumber."
             />
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <span
@@ -658,7 +657,7 @@ export function ExecutiveView({
         <div className="space-y-6">
           <SectionHeader
             title="Forensic Repository &amp; Audit Findings"
-            description="Complete historical record of upstream defects, V14.0 (2.67), V14.1.1 (6.2), V14.20 (8.30), V14.22.2 (8.40), and verified V14.22.3 @ c5fa19f (ChatGPT 6.2 Sol High: 8.47 / 10 — CONDITIONAL GO; arena.ai Agent PG16.16: 9.5 / 10 — 0 P0 / 0 P1 / 0 P2). V14.23 (304b828, CI 51962111353) & V14.23.1 pending independent audit."
+            description="Complete historical record of upstream defects, V14.0 (2.67), V14.1.1 (6.2), V14.20 (8.30), V14.22.2 (8.40), V14.22.3 (c5fa19f): arena.ai 9.5 / 10 — PG16.16 (0 P0 / 0 P1 / 0 P2), and V14.23.1 (a42bc61): ChatGPT 8.67 / 10 — CONDITIONAL GO (Stage 4: GO). V14.23.2 is pending independent audit."
           />
           <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
             <table className="w-full text-sm text-left border-collapse">

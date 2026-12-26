@@ -3033,9 +3033,9 @@ test('[T-V14211-01] V14.21.1: commGuard Unicode property DLP stripping (U+FE00/U
   const auditText = fs.readFileSync(path.join(root, 'src/views/AuditView.tsx'), 'utf8');
   const archText = fs.readFileSync(path.join(root, 'src/views/ArchitectureView.tsx'), 'utf8');
   assert.ok(appText.includes('AtithiOps V14.21 · Pre-Production Engineering Baseline (Synthetic Data Only — Not Yet Live)'));
-  assert.ok(execText.includes('ChatGPT 6.2 Sol High: 8.47 / 10 — CONDITIONAL GO'));
+  assert.ok(execText.includes('V14.23.1 (a42bc61): ChatGPT 8.67 / 10 — CONDITIONAL GO (Stage 4: GO)'));
   assert.ok(execText.includes('PENDING / NO-GO for live launch'));
-  assert.ok(auditText.includes('arena.ai Agent (PG16.16): 9.5 / 10 — 0 P0 / 0 P1 / 0 P2'));
+  assert.ok(auditText.includes('V14.22.3 (c5fa19f): arena.ai 9.5 / 10 — PG16.16 (0 P0 / 0 P1 / 0 P2)'));
   assert.ok(archText.includes('PostgreSQL 16 (18/18 Forced RLS)'));
   for (const route of [
     '/api/health',
@@ -3765,12 +3765,12 @@ test('[T-V1423-01] V14.23 UI/UX pass: title, Product/Engineering toggle, stepper
   assert.ok(appText.includes('Engineering View'));
   assert.ok(appText.includes('viewMode={viewMode}'));
 
-  // 3. ExecutiveView.tsx synced to verified V14.22.3 audits (ChatGPT 8.47/10 & arena.ai PG16.16 9.5/10)
-  assert.ok(execText.includes('8.47 / 10 — CONDITIONAL GO'));
-  assert.ok(execText.includes('9.5 / 10 — 0 P0 / 0 P1 / 0 P2'));
+  // 3. ExecutiveView.tsx synced to V14.23.1 (ChatGPT 8.67/10 Stage 4: GO) & V14.22.3 (arena.ai 9.5/10 PG16.16)
+  assert.ok(execText.includes('V14.23.1 (a42bc61): ChatGPT 8.67 / 10 — CONDITIONAL GO (Stage 4: GO)'));
+  assert.ok(execText.includes('V14.22.3 (c5fa19f): arena.ai 9.5 / 10 — PG16.16 (0 P0 / 0 P1 / 0 P2)'));
   assert.ok(execText.includes('c5fa19f'));
-  assert.ok(execText.includes('304b828'));
-  assert.ok(execText.includes('51962111353'));
+  assert.ok(execText.includes('a42bc61'));
+  assert.ok(execText.includes('51974765741'));
 
   // 4. WireframesView.tsx E2E stepper overflow fix + short titles
   assert.ok(wireframesText.includes('overflow-hidden min-w-0'));
@@ -3947,7 +3947,7 @@ test('[T-V14231-01] V14.23.1 Closure: L-18/R1/R4 SQL & CI 42501, L-22 launchDay/
   assert.ok(rf06Ninety.actionLabel.includes('WARNING'));
   assert.ok(!rf06Ninety.actionLabel.includes('false'));
 
-  // 5. Live audit badge sync in ExecutiveView.tsx & AuditView.tsx (no stale V14.22.2: 8.40 / 10 banner, no fabricated V14.23/V14.23.1 scores)
+  // 5. Live audit badge sync in ExecutiveView.tsx & AuditView.tsx (no stale V14.22.2: 8.40 / 10 or premature V14.23.1 Residuals Closed)
   const execText = fs.readFileSync(path.join(root, 'src/views/ExecutiveView.tsx'), 'utf8');
   const auditText = fs.readFileSync(path.join(root, 'src/views/AuditView.tsx'), 'utf8');
   for (const [label, text] of [
@@ -3955,13 +3955,70 @@ test('[T-V14231-01] V14.23.1 Closure: L-18/R1/R4 SQL & CI 42501, L-22 launchDay/
     ['AuditView.tsx', auditText],
   ] as const) {
     assert.ok(!text.includes('V14.22.2: 8.40 / 10'), `${label} still has stale V14.22.2: 8.40 / 10 badge`);
-    assert.ok(text.includes('8.47 / 10 — CONDITIONAL GO'), `${label} missing ChatGPT 8.47/10 badge`);
-    assert.ok(text.includes('9.5 / 10 — 0 P0 / 0 P1 / 0 P2'), `${label} missing arena.ai 9.5/10 badge`);
-    assert.ok(text.includes('c5fa19f'), `${label} missing c5fa19f commit ref`);
-    assert.ok(text.includes('pending independent audit'), `${label} must mark V14.23/V14.23.1 pending independent audit`);
+    assert.ok(!text.includes('V14.23.1 Residuals Closed'), `${label} still has premature V14.23.1 Residuals Closed heading`);
+    assert.ok(text.includes('V14.23.1 (a42bc61): ChatGPT 8.67 / 10 — CONDITIONAL GO (Stage 4: GO)'), `${label} missing V14.23.1 8.67/10 badge`);
+    assert.ok(text.includes('V14.22.3 (c5fa19f): arena.ai 9.5 / 10 — PG16.16 (0 P0 / 0 P1 / 0 P2)'), `${label} missing V14.22.3 9.5/10 badge`);
+    assert.ok(text.includes('pending independent audit'), `${label} must mark V14.23.2 pending independent audit`);
   }
   assert.ok(execText.includes('Missing / unverified telemetry (fail-closed lock)'));
   assert.ok(execText.includes('item.actionLabel'));
+});
+
+test('[T-V14232-01] V14.23.2 Closure: L-25 runbook REVOKE after broad GRANT + CI TRUNCATE 42501, L-22 omitted launchDay/dayNumber fail-closed, R1 byte-exact === SQL parity & UI-06 wording', async () => {
+  const root = process.cwd();
+  const pb = await import('./ownerPlaybook');
+  const sql = await import('../data/sqlSchema');
+  const zip = await import('../utils/zipPackager');
+
+  // 1. R1: Literally byte-for-byte (===) identical including trailing newline
+  const diskSql = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  assert.equal(
+    diskSql,
+    sql.POSTGRES_V14_MIGRATION_SQL,
+    'R1: db/migrations/001_atithi_v14.sql must equal POSTGRES_V14_MIGRATION_SQL byte-for-byte (===) including trailing newline'
+  );
+  assert.ok(diskSql.endsWith('COMMIT;\n'), 'Migration SQL must end with COMMIT;\\n');
+
+  // 2. L-25: Handover runbook contains explicit wallet & trigger function revokes AFTER broad GRANT
+  const runbook = zip.buildHandoverRunbookMd();
+  const broadGrantIdx = runbook.indexOf('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA atithi_v14 TO app_runtime;');
+  const walletRevokeIdx = runbook.indexOf('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON atithi_v14.sponsor_budget_wallets FROM app_runtime;');
+  const fnRevokeIdx = runbook.indexOf('REVOKE EXECUTE ON FUNCTION atithi_v14.reserve_sponsor_budget_atomic() FROM app_runtime;');
+  assert.ok(broadGrantIdx >= 0, 'Runbook missing broad GRANT statement');
+  assert.ok(walletRevokeIdx > broadGrantIdx, 'L-25: wallet REVOKE must appear AFTER broad GRANT in runbook');
+  assert.ok(fnRevokeIdx > broadGrantIdx, 'L-25: trigger function EXECUTE REVOKE must appear AFTER broad GRANT in runbook');
+
+  const ciYml = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
+  assert.ok(ciYml.includes('REVOKE EXECUTE ON FUNCTION atithi_v14.reserve_sponsor_budget_atomic() FROM app_runtime;'));
+  assert.ok(ciYml.includes('TRUNCATE TABLE atithi_v14.sponsor_budget_wallets;'));
+  assert.ok(ciYml.includes('L-25 FAILED: app_runtime TRUNCATE on sponsor_budget_wallets succeeded'));
+
+  // 3. L-22: Omitting BOTH launchDay and dayNumber fails closed (INSUFFICIENT_DATA + SCALE_LOCKED)
+  const omittedDayReport = pb.evaluateOwnerRedFlags({
+    completedDemos: 25,
+    paidConversions: 6,
+    eligibleAgencies: 3,
+    topAgencySharePct: 45,
+    contactLeakIncidents: 0,
+    qrCheckInAttempts: 40,
+    qrCheckInSuccessWithin60s: 39,
+    postT3hAssignments: 60,
+    postT3hNoShows: 2,
+    trailing30dContributionPaise: 500_000,
+    monthlyFixedCostPaise: 500_000,
+    consecutiveBreakEvenMonths: 2,
+    collectedRunwayMonths: 3,
+    trancheCommittedPct: 50,
+    runwayDays: 90,
+    unapprovedSpendDetected: false,
+    safetyIncidents: 0,
+    payoutErrors: 0,
+  });
+  const rf05MissingDay = omittedDayReport.items.find((i) => i.id === 'RF-05')!;
+  assert.equal(rf05MissingDay.status, 'INSUFFICIENT_DATA');
+  assert.equal(rf05MissingDay.measuredLabel, 'Missing launchDay / dayNumber');
+  assert.equal(omittedDayReport.flags.FIXED_COST_SCALE_UNLOCK, false);
+  assert.equal(omittedDayReport.operatingState, 'SCALE_LOCKED');
 });
 
 
