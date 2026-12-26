@@ -25,6 +25,8 @@ export interface PayoutOutboxJob {
   maxAttempts: number;
   createdAtMs: number;
   nextAttemptAtMs: number;
+  /** Recorded when job is claimed for dispatch so settledAtMs can never be backdated before dispatch. */
+  lastDispatchedAtMs?: number;
   /** Recorded when job transitions to SUCCEEDED so historical SLA breaches are preserved forever. */
   settledAtMs?: number;
   providerUtr?: string;
@@ -96,14 +98,14 @@ export function claimOutboxJobForDispatch(job: PayoutOutboxJob, nowMs: number): 
   }
   return {
     ok: true,
-    job: { ...job, status: 'DISPATCHING', attempts: job.attempts + 1 },
+    job: { ...job, status: 'DISPATCHING', attempts: job.attempts + 1, lastDispatchedAtMs: validNow },
   };
 }
 
 export function recordOutboxSuccess(
   job: PayoutOutboxJob,
   providerUtr: string,
-  settledAtMs?: number
+  settledAtMs: number
 ): PayoutOutboxJob {
   if (job.status !== 'DISPATCHING') {
     throw new Error(`Cannot mark job SUCCEEDED from status '${job.status}'`);
@@ -111,13 +113,14 @@ export function recordOutboxSuccess(
   if (!providerUtr.trim()) {
     throw new RangeError('providerUtr is required when marking payout SUCCEEDED');
   }
-  assertValidTimestampMs(job.createdAtMs, 'job.createdAtMs');
-  let validSettledAtMs: number | undefined;
-  if (settledAtMs !== undefined) {
-    validSettledAtMs = assertValidTimestampMs(settledAtMs, 'settledAtMs');
-    if (validSettledAtMs < job.createdAtMs) {
-      throw new RangeError('settledAtMs cannot precede job.createdAtMs');
-    }
+  const validCreatedAtMs = assertValidTimestampMs(job.createdAtMs, 'job.createdAtMs');
+  const minSettledAtMs =
+    job.lastDispatchedAtMs !== undefined
+      ? assertValidTimestampMs(job.lastDispatchedAtMs, 'job.lastDispatchedAtMs')
+      : validCreatedAtMs;
+  const validSettledAtMs = assertValidTimestampMs(settledAtMs, 'settledAtMs');
+  if (validSettledAtMs < minSettledAtMs) {
+    throw new RangeError('settledAtMs cannot precede job.lastDispatchedAtMs (or job.createdAtMs)');
   }
   return {
     ...job,
@@ -160,11 +163,12 @@ export function isPayoutSlaBreached(job: PayoutOutboxJob, nowMs: number): boolea
   const validNow = assertValidTimestampMs(nowMs, 'nowMs');
   const validCreated = assertValidTimestampMs(job.createdAtMs, 'job.createdAtMs');
   if (job.status === 'SUCCEEDED') {
-    if (job.settledAtMs !== undefined) {
-      const validSettled = assertValidTimestampMs(job.settledAtMs, 'job.settledAtMs');
-      return validSettled - validCreated > PAYOUT_SLA_BREACH_MS;
+    if (job.settledAtMs === undefined) {
+      // Fail-closed: SUCCEEDED without settledAtMs cannot erase SLA breach visibility
+      return true;
     }
-    return false;
+    const validSettled = assertValidTimestampMs(job.settledAtMs, 'job.settledAtMs');
+    return validSettled - validCreated > PAYOUT_SLA_BREACH_MS;
   }
   return validNow - validCreated > PAYOUT_SLA_BREACH_MS;
 }

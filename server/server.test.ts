@@ -224,7 +224,7 @@ test('[S-04] POST /api/settlements/evaluate enforces server KYC hash (V14.13), b
   });
 });
 
-test('[S-05] V14.13: POST /api/qr/verify requires auth (401/503), binds assignment (401), blocks replay (409)', async () => {
+test('[S-05] V14.14: POST /api/qr/verify requires auth (401/503), binds tenant & assignment (401), blocks replay (409)', async () => {
   const { mintBoundGateQrToken } = await import('../src/domain/geoLocation');
   await withServer({ internalApiToken: 'tok_qr', qrSigningSecret: '' }, async (base) => {
     const res = await fetch(`${base}/api/qr/verify`, {
@@ -235,13 +235,16 @@ test('[S-05] V14.13: POST /api/qr/verify requires auth (401/503), binds assignme
     assert.equal(res.status, 503);
   });
 
-  const secret = 'qr_test_secret_v1413';
+  const secret = 'qr_test_secret_v1414';
+  const tenantA = '11111111-1111-4111-8111-111111111111';
+  const tenantB = '22222222-2222-4222-8222-222222222222';
   const authHeaders = {
     'content-type': 'application/json',
     authorization: 'Bearer tok_qr',
-    'x-tenant-id': '11111111-1111-4111-8111-111111111111',
+    'x-tenant-id': tenantA,
   };
   const validToken = mintBoundGateQrToken({
+    tenantId: tenantA,
     venueId: 'PROP-VIZAG-01',
     assignmentId: 'ASG-204-W1',
     jti: 'jti-unique-001',
@@ -258,6 +261,14 @@ test('[S-05] V14.13: POST /api/qr/verify requires auth (401/503), binds assignme
       body: JSON.stringify({ token: validToken, venueId: 'PROP-VIZAG-01', assignmentId: 'ASG-204-W1' }),
     });
     assert.equal(anon.status, 401);
+
+    // Cross-tenant reuse MUST return 401 (tenant mismatch)
+    const crossTenant = await fetch(`${base}/api/qr/verify`, {
+      method: 'POST',
+      headers: { ...authHeaders, 'x-tenant-id': tenantB },
+      body: JSON.stringify({ token: validToken, venueId: 'PROP-VIZAG-01', assignmentId: 'ASG-204-W1' }),
+    });
+    assert.equal(crossTenant.status, 401);
 
     // Wrong venueId or wrong assignmentId MUST return 401
     const badVenue = await fetch(`${base}/api/qr/verify`, {
@@ -280,17 +291,20 @@ test('[S-05] V14.13: POST /api/qr/verify requires auth (401/503), binds assignme
       body: JSON.stringify({ token: validToken, venueId: 'PROP-VIZAG-01', assignmentId: 'ASG-204-W1' }),
     });
     assert.equal(ok.status, 200);
-    const json = (await ok.json()) as { valid: boolean; jti: string };
+    const json = (await ok.json()) as { valid: boolean; jti: string; tenantId: string };
     assert.equal(json.valid, true);
+    assert.equal(json.tenantId, tenantA);
     assert.equal(json.jti, 'jti-unique-001');
 
-    // Second redemption (replay!) MUST return 409 Conflict
+    // Second redemption (same-tenant replay!) MUST return 409 QR_TOKEN_REPLAYED
     const replay = await fetch(`${base}/api/qr/verify`, {
       method: 'POST',
       headers: authHeaders,
       body: JSON.stringify({ token: validToken, venueId: 'PROP-VIZAG-01', assignmentId: 'ASG-204-W1' }),
     });
     assert.equal(replay.status, 409);
+    const replayJson = (await replay.json()) as { error: string };
+    assert.equal(replayJson.error, 'QR_TOKEN_REPLAYED');
 
     // P1-06: null JSON body & numeric venueId MUST return 400 (never 500!)
     const nullBody = await fetch(`${base}/api/qr/verify`, {
@@ -330,6 +344,7 @@ test('[S-06] V14.13: POST /api/qr/mint requires auth & assignmentId, mints singl
     assert.equal(minted.status, 200);
     const { token, jti } = (await minted.json()) as { token: string; jti: string };
     assert.ok(token.startsWith('v3.'));
+    assert.equal(token.split('.').length, 8);
     assert.ok(jti.length > 8);
 
     const verified = await fetch(`${base}/api/qr/verify`, {
@@ -347,5 +362,138 @@ test('[S-06] V14.13: POST /api/qr/mint requires auth & assignmentId, mints singl
     });
     assert.equal(big.status, 413);
     assert.equal(big.headers.get('connection')?.toLowerCase(), 'close');
+  });
+});
+
+test('[S-07] V14.14 Audit Closure: Invalid kycMaskedHash (blank/numeric/null/short), Telugu UTF-8 QR round-trip, global jti replay, and 36-hyphen UUID rejection', async () => {
+  const { computeServerKycHash } = await import('../src/domain/fraudGuard');
+  const { mintBoundGateQrToken } = await import('../src/domain/geoLocation');
+  const kycPepper = 'pep_v1414_s07';
+  const qrSecret = 'qr_v1414_s07';
+  const tenantA = '11111111-1111-4111-8111-111111111111';
+  const tenantB = '22222222-2222-4222-8222-222222222222';
+  const now = 2_000_000;
+  const kycIdentity = { docType: 'PAN' as const, idNormalized: 'ABCDE1234F', bankIfsc: 'SBIN0001234', bankAccountLast4: '9876' };
+  const serverHash = computeServerKycHash(kycIdentity, kycPepper);
+
+  const baseEval = {
+    threeWay: {
+      bookingId: 'EVT-1',
+      beoAuthorizedHeadcount: 20,
+      writtenAddendumApproved: false,
+      securityGatePassCount: 20,
+      spotCheckCount: 20,
+      billedHeadcount: 20,
+    },
+    assignments: [
+      {
+        workerId: 'W-1',
+        kycIdentity,
+        propertyId: 'P-1',
+        bookingId: 'EVT-1',
+        shiftStartMs: 0,
+        shiftEndMs: 1000,
+        verifiedRole: 'STEWARD',
+        billedRole: 'STEWARD',
+        clockInDistanceMeters: 50,
+        scheduledMinutes: 480,
+        billedMinutes: 480,
+        actualWorkedMinutes: 480,
+        floorExtensionApproved: false,
+        surgeMultiplierApplied: 1,
+        surgeApproved: false,
+        dpdpConsentRecorded: true,
+      },
+    ],
+    collusion: { managerId: 'M-1', totalBookingsReviewed: 10, topAgencyBookingsCount: 5, reviewDurationSeconds: 180 },
+    settlement: {
+      channel: 'UPI',
+      agencyLicenseValidUntilMs: now + 86_400_000,
+      evaluationTimeMs: now,
+      monthlyEcrUploaded: true,
+      offeredDailyWagePaise: 90000,
+      stateMinDailyWagePaise: 70000,
+      invoiceAgeDays: 10,
+      invoicePaid: false,
+    },
+  };
+
+  await withServer({ internalApiToken: 'tok_v1414', qrSigningSecret: qrSecret, serverKycPepper: kycPepper }, async (base) => {
+    const authA = { 'content-type': 'application/json', authorization: 'Bearer tok_v1414', 'x-tenant-id': tenantA };
+
+    // 1. P2: 36 hyphens MUST be rejected with 400 across ALL tenant-scoped endpoints
+    const badUuidHeaders = { ...authA, 'x-tenant-id': '-'.repeat(36) };
+    for (const ep of ['/api/qr/mint', '/api/qr/verify', '/api/settlements/evaluate']) {
+      const r = await fetch(`${base}${ep}`, { method: 'POST', headers: badUuidHeaders, body: '{}' });
+      assert.equal(r.status, 400, `Expected 400 for 36-hyphen UUID on ${ep}`);
+    }
+
+    // 2. P0: Omitted kycMaskedHash succeeds (server derives it); blank/numeric/null/short MUST return 422 F01_INVALID_KYC_HASH
+    const omittedOk = await fetch(`${base}/api/settlements/evaluate`, {
+      method: 'POST',
+      headers: authA,
+      body: JSON.stringify(baseEval),
+    });
+    assert.equal(omittedOk.status, 200);
+
+    for (const badHash of ['', '   ', 12345, null, 'abc123', 'z'.repeat(64)]) {
+      const r = await fetch(`${base}/api/settlements/evaluate`, {
+        method: 'POST',
+        headers: authA,
+        body: JSON.stringify({
+          ...baseEval,
+          assignments: [{ ...baseEval.assignments[0], kycMaskedHash: badHash }],
+        }),
+      });
+      assert.equal(r.status, 422, `Expected 422 for kycMaskedHash=${JSON.stringify(badHash)}`);
+      const j = (await r.json()) as { findings: Array<{ code: string }> };
+      assert.ok(j.findings.some((f) => f.code === 'F01_INVALID_KYC_HASH'), `Expected F01_INVALID_KYC_HASH for ${JSON.stringify(badHash)}`);
+    }
+
+    // Valid 64-hex uppercase matching hash succeeds
+    const upperOk = await fetch(`${base}/api/settlements/evaluate`, {
+      method: 'POST',
+      headers: authA,
+      body: JSON.stringify({
+        ...baseEval,
+        assignments: [{ ...baseEval.assignments[0], kycMaskedHash: serverHash.toUpperCase() }],
+      }),
+    });
+    assert.equal(upperOk.status, 200);
+
+    // 3. P1: Multi-byte Telugu venueId + assignmentId (<=128 UTF-8 bytes) round-trips through mint & verify
+    const teluguVenue = 'విశాఖ-బ్యాంక్వెట్-హాల్-01'; // 71 UTF-8 bytes
+    const teluguAsg = 'షిఫ్ట్-అసైన్మెంట్-204-01'; // 70 UTF-8 bytes
+    const mintTel = await fetch(`${base}/api/qr/mint`, {
+      method: 'POST',
+      headers: authA,
+      body: JSON.stringify({ venueId: teluguVenue, assignmentId: teluguAsg, ttlMs: 60_000 }),
+    });
+    assert.equal(mintTel.status, 200);
+    const telBody = (await mintTel.json()) as { token: string };
+    const verifyTel = await fetch(`${base}/api/qr/verify`, {
+      method: 'POST',
+      headers: authA,
+      body: JSON.stringify({ token: telBody.token, venueId: teluguVenue, assignmentId: teluguAsg }),
+    });
+    assert.equal(verifyTel.status, 200);
+
+    // Oversized Telugu venueId (>128 UTF-8 bytes) rejected identically at mint
+    const tooLongTel = await fetch(`${base}/api/qr/mint`, {
+      method: 'POST',
+      headers: authA,
+      body: JSON.stringify({ venueId: 'వి'.repeat(45), assignmentId: 'ASG-1', ttlMs: 60_000 }),
+    });
+    assert.equal(tooLongTel.status, 400);
+
+    // 4. P0: Global jti uniqueness blocks even a validly-signed token for tenantB reusing tenantA's redeemed jti
+    const sharedJti = 'jti-global-uniq-999';
+    const tokA = mintBoundGateQrToken({ tenantId: tenantA, venueId: 'V1', assignmentId: 'A1', jti: sharedJti, nowMs: Date.now(), secret: qrSecret, ttlMs: 60_000 });
+    const tokB = mintBoundGateQrToken({ tenantId: tenantB, venueId: 'V1', assignmentId: 'A1', jti: sharedJti, nowMs: Date.now(), secret: qrSecret, ttlMs: 60_000 });
+    const rA = await fetch(`${base}/api/qr/verify`, { method: 'POST', headers: authA, body: JSON.stringify({ token: tokA, venueId: 'V1', assignmentId: 'A1' }) });
+    assert.equal(rA.status, 200);
+    const rB = await fetch(`${base}/api/qr/verify`, { method: 'POST', headers: { ...authA, 'x-tenant-id': tenantB }, body: JSON.stringify({ token: tokB, venueId: 'V1', assignmentId: 'A1' }) });
+    assert.equal(rB.status, 409);
+    assert.equal(((await rB.json()) as { error: string }).error, 'QR_TOKEN_REPLAYED');
   });
 });

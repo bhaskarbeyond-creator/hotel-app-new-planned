@@ -24,6 +24,7 @@ import {
 } from '../domain/paymentProvider';
 import {
   FREE_ONRAMP_MAX_EVENTS,
+  MAX_REASONABLE_EVENTS,
   PAY_PER_EVENT_FEE_PAISE,
   quotePayPerEventOnRamp,
 } from '../domain/promotions';
@@ -101,9 +102,10 @@ export function CommercialView() {
   const [cancelHours, setCancelHours] = useState(30);
   const [shiftStarted, setShiftStarted] = useState(false);
 
-  // V14.9 / V14.10 Free On-Ramp & Pay-Per-Event Calculator state
+  // V14.9 / V14.10 / V14.14 Free On-Ramp & Pay-Per-Event Calculator state
   const [verifiedEventsCount, setVerifiedEventsCount] = useState(5);
   const [expectedEventsPerMonth, setExpectedEventsPerMonth] = useState(12);
+  const [onRampInputError, setOnRampInputError] = useState<string | null>(null);
 
   // V14.9 / V14.10 Anti-Delay Payout Outbox & Daily Drift Reconciler state
   const outboxBaseMs = 1766896200000; // Deterministic synthetic anchor timestamp (2025-12-28T10:00:00+05:30)
@@ -323,14 +325,25 @@ export function CommercialView() {
 
   const providers: ProviderCode[] = ['DIRECT_BANK_B2B', 'RAZORPAY_ROUTE', 'CASHFREE_EASY_SPLIT', 'MOCK_SANDBOX'];
 
-  const onRampQuote = useMemo(
-    () =>
-      quotePayPerEventOnRamp({
-        verifiedEventsCount,
-        expectedEventsPerMonth,
-      }),
-    [verifiedEventsCount, expectedEventsPerMonth]
-  );
+  const { onRampQuote, onRampCalcError } = useMemo(() => {
+    try {
+      return {
+        onRampQuote: quotePayPerEventOnRamp({
+          verifiedEventsCount,
+          expectedEventsPerMonth,
+        }),
+        onRampCalcError: null as string | null,
+      };
+    } catch (err) {
+      return {
+        onRampQuote: quotePayPerEventOnRamp({
+          verifiedEventsCount: 0,
+          expectedEventsPerMonth: 0,
+        }),
+        onRampCalcError: err instanceof Error ? err.message : 'Enter whole numbers between 0 and 1,000,000.',
+      };
+    }
+  }, [verifiedEventsCount, expectedEventsPerMonth]);
 
   const slaBreached = useMemo(
     () => isPayoutSlaBreached(outboxJob, outboxSimNowMs),
@@ -384,7 +397,9 @@ export function CommercialView() {
 
   const handleOutboxSuccess = () => {
     try {
-      const done = recordOutboxSuccess(outboxJob, 'UTR436301928374', outboxSimNowMs);
+      const settledAtMs = Math.max(outboxSimNowMs, outboxJob.lastDispatchedAtMs ?? outboxJob.createdAtMs);
+      const done = recordOutboxSuccess(outboxJob, 'UTR436301928374', settledAtMs);
+      setOutboxSimNowMs(settledAtMs);
       setOutboxJob(done);
       setOutboxNote(`Settled SUCCEEDED with UTR ${done.providerUtr}.`);
     } catch (err) {
@@ -595,9 +610,18 @@ export function CommercialView() {
                       aria-label="Lifetime verified events"
                       type="number"
                       min={0}
-                      max={200}
+                      max={MAX_REASONABLE_EVENTS}
+                      step={1}
                       value={verifiedEventsCount}
-                      onChange={(e) => setVerifiedEventsCount(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                      onChange={(e) => {
+                        const raw = Number(e.target.value);
+                        if (!Number.isSafeInteger(raw) || raw < 0 || raw > MAX_REASONABLE_EVENTS) {
+                          setOnRampInputError(`Lifetime verified events must be a whole number from 0 to ${MAX_REASONABLE_EVENTS.toLocaleString('en-IN')}.`);
+                          return;
+                        }
+                        setOnRampInputError(null);
+                        setVerifiedEventsCount(raw);
+                      }}
                       className="mt-1 w-full min-h-11 px-3 py-2 font-mono text-xs border border-[#CBD5E1] rounded bg-white"
                     />
                   </label>
@@ -607,18 +631,34 @@ export function CommercialView() {
                       aria-label="Expected monthly banquets"
                       type="number"
                       min={0}
-                      max={100}
+                      max={MAX_REASONABLE_EVENTS}
+                      step={1}
                       value={expectedEventsPerMonth}
-                      onChange={(e) => setExpectedEventsPerMonth(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                      onChange={(e) => {
+                        const raw = Number(e.target.value);
+                        if (!Number.isSafeInteger(raw) || raw < 0 || raw > MAX_REASONABLE_EVENTS) {
+                          setOnRampInputError(`Expected monthly banquets must be a whole number from 0 to ${MAX_REASONABLE_EVENTS.toLocaleString('en-IN')}.`);
+                          return;
+                        }
+                        setOnRampInputError(null);
+                        setExpectedEventsPerMonth(raw);
+                      }}
                       className="mt-1 w-full min-h-11 px-3 py-2 font-mono text-xs border border-[#CBD5E1] rounded bg-white"
                     />
                   </label>
                 </div>
 
+                {(onRampInputError || onRampCalcError) && (
+                  <p role="alert" className="text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded px-3 py-2">
+                    {onRampInputError ?? onRampCalcError}
+                  </p>
+                )}
+
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => {
+                      setOnRampInputError(null);
                       setVerifiedEventsCount(3);
                       setExpectedEventsPerMonth(4);
                     }}
@@ -629,6 +669,7 @@ export function CommercialView() {
                   <button
                     type="button"
                     onClick={() => {
+                      setOnRampInputError(null);
                       setVerifiedEventsCount(6);
                       setExpectedEventsPerMonth(6);
                     }}
@@ -639,6 +680,7 @@ export function CommercialView() {
                   <button
                     type="button"
                     onClick={() => {
+                      setOnRampInputError(null);
                       setVerifiedEventsCount(12);
                       setExpectedEventsPerMonth(12);
                     }}
@@ -649,6 +691,7 @@ export function CommercialView() {
                   <button
                     type="button"
                     onClick={() => {
+                      setOnRampInputError(null);
                       setVerifiedEventsCount(22);
                       setExpectedEventsPerMonth(25);
                     }}

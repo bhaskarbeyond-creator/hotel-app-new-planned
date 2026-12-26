@@ -552,7 +552,7 @@ CREATE TRIGGER trg_webhook_event_transition
   BEFORE UPDATE ON atithi_v14.webhook_events
   FOR EACH ROW EXECUTE FUNCTION atithi_v14.guard_webhook_event_transition();
 
--- [F-02 FIX] Durable transactional payout outbox table with tenant-scoped idempotency & RLS
+-- [F-02 / V14.14 FIX] Durable transactional payout outbox table with tenant-scoped idempotency, SLA timestamps & RLS
 CREATE TABLE atithi_v14.payout_outbox (
   tenant_id           UUID NOT NULL,
   id                  UUID NOT NULL,
@@ -565,10 +565,12 @@ CREATE TABLE atithi_v14.payout_outbox (
   provider_utr        TEXT,
   last_error          TEXT,
   next_attempt_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_dispatched_at  TIMESTAMPTZ,
+  settled_at          TIMESTAMPTZ,
   created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, id),
   UNIQUE (tenant_id, idempotency_key),
-  CHECK (status <> 'SUCCEEDED' OR provider_utr IS NOT NULL),
+  CHECK (status <> 'SUCCEEDED' OR (provider_utr IS NOT NULL AND settled_at IS NOT NULL)),
   FOREIGN KEY (tenant_id) REFERENCES atithi_v14.tenants(id)
 );
 

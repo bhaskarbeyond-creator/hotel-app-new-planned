@@ -22,10 +22,24 @@ import {
   evaluateZeroToleranceFraudGate,
   type WorkerAssignmentCheck,
 } from '../src/domain/fraudGuard';
-import { mintBoundGateQrToken, verifyBoundGateQrToken } from '../src/domain/geoLocation';
+import {
+  MAX_QR_ID_BYTES,
+  MAX_QR_TOKEN_LENGTH,
+  mintBoundGateQrToken,
+  verifyBoundGateQrToken,
+} from '../src/domain/geoLocation';
 import { sha256HexSync } from '../src/domain/ledger';
 
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MB hard cap
+const STRICT_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/i;
+
+function isValidQrIdentifier(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  return Buffer.byteLength(trimmed, 'utf8') <= MAX_QR_ID_BYTES;
+}
 
 export interface ServerConfig {
   paymentProvider?: string;
@@ -83,12 +97,16 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
   const internalApiToken = config?.internalApiToken ?? process.env.INTERNAL_API_TOKEN ?? '';
   const qrSigningSecret = config?.qrSigningSecret ?? process.env.QR_SIGNING_SECRET ?? '';
   const serverKycPepper = config?.serverKycPepper ?? process.env.SERVER_KYC_PEPPER ?? '';
-  // Bounded in-memory replay guard (adapter interface ready for PG16 qr_token_redemptions table)
-  const redeemedQrJtis = new Map<string, number>();
+  // Bounded in-memory replay guard keyed globally by jti and scoped by tenant (adapter ready for PG16 qr_token_redemptions)
+  const redeemedGlobalJtis = new Map<string, number>();
+  const redeemedTenantJtis = new Map<string, number>();
 
   const pruneExpiredJtis = (nowMs: number) => {
-    for (const [k, exp] of redeemedQrJtis) {
-      if (exp <= nowMs) redeemedQrJtis.delete(k);
+    for (const [k, exp] of redeemedGlobalJtis) {
+      if (exp <= nowMs) redeemedGlobalJtis.delete(k);
+    }
+    for (const [k, exp] of redeemedTenantJtis) {
+      if (exp <= nowMs) redeemedTenantJtis.delete(k);
     }
   };
 
@@ -156,10 +174,11 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 401, { error: 'UNAUTHORIZED' });
           return;
         }
-        if (!tenantHeader || !/^[0-9a-f-]{36}$/i.test(tenantHeader.trim())) {
+        if (!tenantHeader || !STRICT_UUID_REGEX.test(tenantHeader.trim())) {
           sendJson(res, 400, { error: 'MISSING_OR_INVALID_TENANT_ID' });
           return;
         }
+        const tenantId = tenantHeader.trim().toLowerCase();
         const rawBody = await readRawBody(req);
         let parsed: unknown;
         try {
@@ -173,11 +192,11 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           return;
         }
         const { venueId, assignmentId, ttlMs } = parsed as { venueId?: unknown; assignmentId?: unknown; ttlMs?: unknown };
-        if (typeof venueId !== 'string' || !venueId.trim() || venueId.length > 128) {
+        if (!isValidQrIdentifier(venueId)) {
           sendJson(res, 400, { error: 'INVALID_VENUE_ID' });
           return;
         }
-        if (typeof assignmentId !== 'string' || !assignmentId.trim() || assignmentId.length > 128) {
+        if (!isValidQrIdentifier(assignmentId)) {
           sendJson(res, 400, { error: 'INVALID_ASSIGNMENT_ID' });
           return;
         }
@@ -185,6 +204,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         const jti = crypto.randomUUID();
         try {
           const token = mintBoundGateQrToken({
+            tenantId,
             venueId,
             assignmentId,
             jti,
@@ -192,7 +212,11 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
             secret: qrSigningSecret,
             ttlMs: safeTtl,
           });
-          sendJson(res, 200, { token, venueId: venueId.trim(), assignmentId: assignmentId.trim(), jti, ttlMs: safeTtl });
+          if (token.length > MAX_QR_TOKEN_LENGTH) {
+            sendJson(res, 400, { error: 'QR_TOKEN_TOO_LONG' });
+            return;
+          }
+          sendJson(res, 200, { token, tenantId, venueId: venueId.trim(), assignmentId: assignmentId.trim(), jti, ttlMs: safeTtl });
         } catch {
           sendJson(res, 400, { error: 'INVALID_TTL' });
         }
@@ -210,10 +234,11 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 401, { error: 'UNAUTHORIZED' });
           return;
         }
-        if (!tenantHeader || !/^[0-9a-f-]{36}$/i.test(tenantHeader.trim())) {
+        if (!tenantHeader || !STRICT_UUID_REGEX.test(tenantHeader.trim())) {
           sendJson(res, 400, { error: 'MISSING_OR_INVALID_TENANT_ID' });
           return;
         }
+        const tenantId = tenantHeader.trim().toLowerCase();
         const rawBody = await readRawBody(req);
         let parsed: unknown;
         try {
@@ -229,14 +254,10 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         const { token, venueId, assignmentId } = parsed as { token?: unknown; venueId?: unknown; assignmentId?: unknown };
         if (
           typeof token !== 'string' ||
-          typeof venueId !== 'string' ||
-          typeof assignmentId !== 'string' ||
           !token.trim() ||
-          !venueId.trim() ||
-          !assignmentId.trim() ||
-          token.length > 768 ||
-          venueId.length > 128 ||
-          assignmentId.length > 128
+          token.length > MAX_QR_TOKEN_LENGTH ||
+          !isValidQrIdentifier(venueId) ||
+          !isValidQrIdentifier(assignmentId)
         ) {
           sendJson(res, 400, { error: 'INVALID_TOKEN_VENUE_OR_ASSIGNMENT_ID' });
           return;
@@ -245,6 +266,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         pruneExpiredJtis(nowMs);
         const check = verifyBoundGateQrToken({
           token,
+          expectedTenantId: tenantId,
           expectedVenueId: venueId,
           expectedAssignmentId: assignmentId,
           nowMs,
@@ -254,8 +276,8 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 401, { valid: false, reason: check.reason ?? 'Invalid QR token' });
           return;
         }
-        const replayKey = `${tenantHeader.trim().toLowerCase()}:${check.jti}`;
-        if (redeemedQrJtis.has(replayKey)) {
+        const replayKey = `${tenantId}:${check.jti}`;
+        if (redeemedGlobalJtis.has(check.jti) || redeemedTenantJtis.has(replayKey)) {
           sendJson(res, 409, {
             valid: false,
             error: 'QR_TOKEN_REPLAYED',
@@ -263,9 +285,11 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           });
           return;
         }
-        redeemedQrJtis.set(replayKey, check.expiresAtMs);
+        redeemedGlobalJtis.set(check.jti, check.expiresAtMs);
+        redeemedTenantJtis.set(replayKey, check.expiresAtMs);
         sendJson(res, 200, {
           valid: true,
+          tenantId: check.tenantId,
           jti: check.jti,
           venueId: check.venueId,
           assignmentId: check.assignmentId,
@@ -275,7 +299,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
       }
 
       if (method === 'POST' && url === '/api/settlements/evaluate') {
-        // E18 + V14.13: Fail-closed authentication, tenant header, and server KYC pepper enforcement
+        // E18 + V14.13/V14.14: Fail-closed authentication, tenant header, and server KYC pepper enforcement
         if (!internalApiToken || !serverKycPepper) {
           sendJson(res, 503, { error: 'SETTLEMENT_AUTH_OR_KYC_PEPPER_NOT_CONFIGURED' });
           return;
@@ -286,7 +310,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 401, { error: 'UNAUTHORIZED' });
           return;
         }
-        if (!tenantHeader || !/^[0-9a-f-]{36}$/i.test(tenantHeader.trim())) {
+        if (!tenantHeader || !STRICT_UUID_REGEX.test(tenantHeader.trim())) {
           sendJson(res, 400, { error: 'MISSING_OR_INVALID_TENANT_ID' });
           return;
         }
@@ -384,25 +408,39 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
             });
             return;
           }
-          if (
-            typeof row.kycMaskedHash === 'string' &&
-            row.kycMaskedHash.trim().length > 0 &&
-            row.kycMaskedHash.trim().toLowerCase() !== serverHash
-          ) {
-            sendJson(res, 422, {
-              decision: 'BLOCK_SETTLEMENT',
-              passed: false,
-              noBlock: false,
-              requiresManualReview: true,
-              findings: [
-                {
-                  code: 'F01_KYC_HASH_MISMATCH',
-                  severity: 'BLOCK',
-                  message: `Client-supplied kycMaskedHash does not match server-derived KYC hash (worker ${String(row.workerId ?? 'unknown')}).`,
-                },
-              ],
-            });
-            return;
+          if (row.kycMaskedHash !== undefined) {
+            if (typeof row.kycMaskedHash !== 'string' || !SHA256_HEX_REGEX.test(row.kycMaskedHash.trim())) {
+              sendJson(res, 422, {
+                decision: 'BLOCK_SETTLEMENT',
+                passed: false,
+                noBlock: false,
+                requiresManualReview: true,
+                findings: [
+                  {
+                    code: 'F01_INVALID_KYC_HASH',
+                    severity: 'BLOCK',
+                    message: `Provided kycMaskedHash must be a valid 64-character hex SHA-256/HMAC string (worker ${String(row.workerId ?? 'unknown')}).`,
+                  },
+                ],
+              });
+              return;
+            }
+            if (row.kycMaskedHash.trim().toLowerCase() !== serverHash) {
+              sendJson(res, 422, {
+                decision: 'BLOCK_SETTLEMENT',
+                passed: false,
+                noBlock: false,
+                requiresManualReview: true,
+                findings: [
+                  {
+                    code: 'F01_KYC_HASH_MISMATCH',
+                    severity: 'BLOCK',
+                    message: `Client-supplied kycMaskedHash does not match server-derived KYC hash (worker ${String(row.workerId ?? 'unknown')}).`,
+                  },
+                ],
+              });
+              return;
+            }
           }
           normalizedAssignments.push({ ...row, kycMaskedHash: serverHash });
         }

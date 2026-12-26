@@ -74,17 +74,51 @@ export interface FloorOverrideApproval {
   signatureHex: string;
 }
 
+const MAX_OVERRIDE_ID_LEN = 128;
+const MAX_OVERRIDE_REASON_LEN = 512;
+const CONTROL_CHAR_REGEX = /[\u0000-\u001F\u007F]/;
+
+function assertValidOverrideText(value: unknown, label: string, maxLen: number): string {
+  if (typeof value !== 'string') {
+    throw new RangeError(`${label} must be a non-empty string`);
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    throw new RangeError(`${label} is required and cannot be blank`);
+  }
+  if (trimmed.length > maxLen) {
+    throw new RangeError(`${label} exceeds maximum length of ${maxLen} characters`);
+  }
+  if (CONTROL_CHAR_REGEX.test(trimmed)) {
+    throw new RangeError(`${label} must not contain control characters`);
+  }
+  return trimmed;
+}
+
 function buildFloorOverrideCanonical(payload: Omit<FloorOverrideApproval, 'signatureHex'>): string {
-  return [
-    'OVERRIDE_V1',
-    payload.tenantId.trim(),
-    payload.quoteId.trim(),
+  const tenantId = assertValidOverrideText(payload.tenantId, 'tenantId', MAX_OVERRIDE_ID_LEN);
+  const quoteId = assertValidOverrideText(payload.quoteId, 'quoteId', MAX_OVERRIDE_ID_LEN);
+  const approverId = assertValidOverrideText(payload.approverId, 'approverId', MAX_OVERRIDE_ID_LEN);
+  const reason = assertValidOverrideText(payload.reason, 'reason', MAX_OVERRIDE_REASON_LEN);
+  if (!Object.hasOwn(SAAS_TIER_PLANS, payload.tier)) {
+    throw new RangeError(`Unknown tier '${String(payload.tier)}'`);
+  }
+  if (!Number.isSafeInteger(payload.minAllowedArrPaise) || payload.minAllowedArrPaise <= 0) {
+    throw new RangeError('minAllowedArrPaise must be a positive safe integer');
+  }
+  if (!Number.isSafeInteger(payload.expiresAtMs) || payload.expiresAtMs < 0) {
+    throw new RangeError('expiresAtMs must be a non-negative safe integer');
+  }
+  return JSON.stringify([
+    'OVERRIDE_V2',
+    tenantId,
+    quoteId,
     payload.tier,
-    String(payload.minAllowedArrPaise),
-    payload.approverId.trim(),
-    String(payload.expiresAtMs),
-    payload.reason.trim(),
-  ].join('|');
+    payload.minAllowedArrPaise,
+    approverId,
+    payload.expiresAtMs,
+    reason,
+  ]);
 }
 
 export function signFloorOverrideApproval(
@@ -93,25 +127,23 @@ export function signFloorOverrideApproval(
 ): FloorOverrideApproval {
   const cleanSecret = typeof secret === 'string' ? secret.trim() : '';
   if (!cleanSecret) throw new RangeError('Override signing secret is required');
-  if (!AUTHORIZED_FLOOR_APPROVERS.includes(payload.approverId.trim())) {
-    throw new RangeError(`Approver '${payload.approverId}' is not on AUTHORIZED_FLOOR_APPROVERS allow-list`);
+  const approverId = assertValidOverrideText(payload.approverId, 'approverId', MAX_OVERRIDE_ID_LEN);
+  if (!AUTHORIZED_FLOOR_APPROVERS.includes(approverId)) {
+    throw new RangeError(`Approver '${approverId}' is not on AUTHORIZED_FLOOR_APPROVERS allow-list`);
   }
-  if (!payload.tenantId.trim() || !payload.quoteId.trim() || !payload.reason.trim()) {
-    throw new RangeError('tenantId, quoteId, and reason are required');
-  }
-  if (!Number.isSafeInteger(payload.minAllowedArrPaise) || payload.minAllowedArrPaise <= 0) {
-    throw new RangeError('minAllowedArrPaise must be a positive safe integer');
-  }
-  if (!Number.isSafeInteger(payload.expiresAtMs) || payload.expiresAtMs < 0) {
-    throw new RangeError('expiresAtMs must be a non-negative safe integer');
-  }
-  const canonical = buildFloorOverrideCanonical(payload);
-  return {
+  const tenantId = assertValidOverrideText(payload.tenantId, 'tenantId', MAX_OVERRIDE_ID_LEN);
+  const quoteId = assertValidOverrideText(payload.quoteId, 'quoteId', MAX_OVERRIDE_ID_LEN);
+  const reason = assertValidOverrideText(payload.reason, 'reason', MAX_OVERRIDE_REASON_LEN);
+  const normalizedPayload: Omit<FloorOverrideApproval, 'signatureHex'> = {
     ...payload,
-    tenantId: payload.tenantId.trim(),
-    quoteId: payload.quoteId.trim(),
-    approverId: payload.approverId.trim(),
-    reason: payload.reason.trim(),
+    tenantId,
+    quoteId,
+    approverId,
+    reason,
+  };
+  const canonical = buildFloorOverrideCanonical(normalizedPayload);
+  return {
+    ...normalizedPayload,
     signatureHex: hmacSha256HexSync(cleanSecret, canonical),
   };
 }
@@ -128,31 +160,56 @@ export function verifySignedFloorOverride(params: {
   const { approval, secret, expectedTenantId, expectedQuoteId, tier, effectiveArrPaise, nowMs } = params;
   const cleanSecret = typeof secret === 'string' ? secret.trim() : '';
   if (!cleanSecret) return { valid: false, reason: 'Override signing secret not configured — fail-closed.' };
-  if (!approval) return { valid: false, reason: 'Signed floor-override approval record is required (bare approver ID rejected).' };
-  if (!expectedTenantId?.trim() || !expectedQuoteId?.trim()) {
-    return { valid: false, reason: 'Quote tenantId and quoteId are required to verify floor override.' };
+  if (!approval || typeof approval !== 'object') {
+    return { valid: false, reason: 'Signed floor-override approval record is required (bare approver ID rejected).' };
   }
-  if (!AUTHORIZED_FLOOR_APPROVERS.includes(approval.approverId?.trim?.() ?? '')) {
+  let cleanExpectedTenant: string;
+  let cleanExpectedQuote: string;
+  let approvalTenant: string;
+  let approvalQuote: string;
+  let approvalApprover: string;
+  let approvalReason: string;
+  try {
+    cleanExpectedTenant = assertValidOverrideText(expectedTenantId, 'expectedTenantId', MAX_OVERRIDE_ID_LEN);
+    cleanExpectedQuote = assertValidOverrideText(expectedQuoteId, 'expectedQuoteId', MAX_OVERRIDE_ID_LEN);
+    approvalTenant = assertValidOverrideText(approval.tenantId, 'tenantId', MAX_OVERRIDE_ID_LEN);
+    approvalQuote = assertValidOverrideText(approval.quoteId, 'quoteId', MAX_OVERRIDE_ID_LEN);
+    approvalApprover = assertValidOverrideText(approval.approverId, 'approverId', MAX_OVERRIDE_ID_LEN);
+    approvalReason = assertValidOverrideText(approval.reason, 'reason', MAX_OVERRIDE_REASON_LEN);
+  } catch (err) {
+    return { valid: false, reason: err instanceof Error ? err.message : 'Invalid override identifier.' };
+  }
+  if (!AUTHORIZED_FLOOR_APPROVERS.includes(approvalApprover)) {
     return { valid: false, reason: 'Override approver is not authorized.' };
   }
-  if (approval.tenantId !== expectedTenantId.trim() || approval.quoteId !== expectedQuoteId.trim()) {
+  if (approvalTenant !== cleanExpectedTenant || approvalQuote !== cleanExpectedQuote) {
     return { valid: false, reason: 'Override approval is bound to a different tenant or quote.' };
   }
-  if (approval.tier !== tier) {
+  if (approval.tier !== tier || !Object.hasOwn(SAAS_TIER_PLANS, approval.tier)) {
     return { valid: false, reason: 'Override approval tier mismatch.' };
   }
-  if (!Number.isSafeInteger(approval.expiresAtMs) || !Number.isSafeInteger(nowMs) || nowMs < 0 || nowMs > approval.expiresAtMs) {
+  if (!Number.isSafeInteger(approval.expiresAtMs) || approval.expiresAtMs < 0 || !Number.isSafeInteger(nowMs) || nowMs < 0 || nowMs > approval.expiresAtMs) {
     return { valid: false, reason: 'Override approval expired or invalid timestamp.' };
   }
-  if (!Number.isSafeInteger(approval.minAllowedArrPaise) || effectiveArrPaise < approval.minAllowedArrPaise) {
+  if (!Number.isSafeInteger(approval.minAllowedArrPaise) || approval.minAllowedArrPaise <= 0 || !Number.isSafeInteger(effectiveArrPaise) || effectiveArrPaise < approval.minAllowedArrPaise) {
     return { valid: false, reason: 'Effective ARR is lower than approved minimum.' };
   }
-  if (typeof approval.reason !== 'string' || !approval.reason.trim()) {
-    return { valid: false, reason: 'Override reason is required.' };
+  let canonical: string;
+  try {
+    canonical = buildFloorOverrideCanonical({
+      tenantId: approvalTenant,
+      quoteId: approvalQuote,
+      tier: approval.tier,
+      minAllowedArrPaise: approval.minAllowedArrPaise,
+      approverId: approvalApprover,
+      expiresAtMs: approval.expiresAtMs,
+      reason: approvalReason,
+    });
+  } catch (err) {
+    return { valid: false, reason: err instanceof Error ? err.message : 'Invalid floor-override payload.' };
   }
-  const canonical = buildFloorOverrideCanonical(approval);
   const expectedSig = hmacSha256HexSync(cleanSecret, canonical);
-  if (!constantTimeEqualHex(approval.signatureHex ?? '', expectedSig)) {
+  if (!constantTimeEqualHex(typeof approval.signatureHex === 'string' ? approval.signatureHex : '', expectedSig)) {
     return { valid: false, reason: 'Invalid floor-override HMAC signature.' };
   }
   return { valid: true };
@@ -165,6 +222,22 @@ export function verifySignedFloorOverride(params: {
  *   - Safe-integer arithmetic guard on huge event counts
  *   - Upgrade recommendation compares FULL FIRST-YEAR COST incl. setup fee!
  */
+export const MAX_REASONABLE_EVENTS = 1_000_000;
+
+function assertValidEventCount(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > MAX_REASONABLE_EVENTS) {
+    throw new RangeError(`${label} must be a safe integer between 0 and ${MAX_REASONABLE_EVENTS}`);
+  }
+  return value;
+}
+
+function assertSafeIntegerArithmetic(value: number, label: string): number {
+  if (!Number.isSafeInteger(value)) {
+    throw new RangeError(`Monetary calculation (${label}) exceeded safe integer precision`);
+  }
+  return value;
+}
+
 export function quotePayPerEventOnRamp(params: {
   verifiedEventsCount: number;
   expectedEventsPerMonth: number;
@@ -184,27 +257,24 @@ export function quotePayPerEventOnRamp(params: {
   recommendAnnualUpgrade: boolean;
   recommendedPlan: SaasTierCode | 'FREE_ONRAMP' | 'PAY_PER_EVENT';
 } {
-  const MAX_REASONABLE_EVENTS = 1_000_000;
-  const count = Number.isSafeInteger(params.verifiedEventsCount) && params.verifiedEventsCount > 0 ? params.verifiedEventsCount : 0;
-  const expMo = Number.isSafeInteger(params.expectedEventsPerMonth) && params.expectedEventsPerMonth > 0 ? params.expectedEventsPerMonth : 0;
-  if (count > MAX_REASONABLE_EVENTS || expMo > MAX_REASONABLE_EVENTS) {
-    throw new RangeError(`Event counts must be safe integers <= ${MAX_REASONABLE_EVENTS}`);
-  }
+  const count = assertValidEventCount(params?.verifiedEventsCount, 'verifiedEventsCount');
+  const expMo = assertValidEventCount(params?.expectedEventsPerMonth, 'expectedEventsPerMonth');
   const isFree = count <= FREE_ONRAMP_MAX_EVENTS;
   const billableEventsCount = Math.max(0, count - FREE_ONRAMP_MAX_EVENTS);
   const remainingFreeEvents = Math.max(0, FREE_ONRAMP_MAX_EVENTS - count);
   const nextEventFeeExGstPaise = count >= FREE_ONRAMP_MAX_EVENTS ? PAY_PER_EVENT_FEE_PAISE : 0;
-  const totalFeeExGstPaise = billableEventsCount * PAY_PER_EVENT_FEE_PAISE;
-  const gst18Paise = Math.round((totalFeeExGstPaise * 18) / 100);
-  const totalFeeInclGstPaise = totalFeeExGstPaise + gst18Paise;
-  if (
-    !Number.isSafeInteger(totalFeeExGstPaise) ||
-    !Number.isSafeInteger(gst18Paise) ||
-    !Number.isSafeInteger(totalFeeInclGstPaise)
-  ) {
-    throw new RangeError('Monetary calculation exceeded safe integer precision');
-  }
-  const annualizedPayPerEvent = expMo * 12 * PAY_PER_EVENT_FEE_PAISE;
+  const totalFeeExGstPaise = assertSafeIntegerArithmetic(billableEventsCount * PAY_PER_EVENT_FEE_PAISE, 'totalFeeExGstPaise');
+  const gst18Scaled = assertSafeIntegerArithmetic(totalFeeExGstPaise * 18, 'gst18Scaled');
+  const gst18Paise = assertSafeIntegerArithmetic(Math.round(gst18Scaled / 100), 'gst18Paise');
+  const totalFeeInclGstPaise = assertSafeIntegerArithmetic(totalFeeExGstPaise + gst18Paise, 'totalFeeInclGstPaise');
+
+  // V14.14 FIX: Deduct remaining unused free lifetime events from Year-1 Pay-Per-Event projection
+  const projectedYear1Events = assertSafeIntegerArithmetic(expMo * 12, 'projectedYear1Events');
+  const projectedYear1BillableEvents = Math.max(0, projectedYear1Events - remainingFreeEvents);
+  const annualizedPayPerEvent = assertSafeIntegerArithmetic(
+    projectedYear1BillableEvents * PAY_PER_EVENT_FEE_PAISE,
+    'annualizedPayPerEvent'
+  );
   const bestAnnual = recommendBestTierForEvents(expMo);
   // Compare true first-year total cost INCLUDING one-time setup fee!
   const upgradeEligible = annualizedPayPerEvent >= bestAnnual.estimatedFirstYearExGstPaise;
@@ -463,16 +533,17 @@ export function quoteTierWithPromo(input: PromoApplicationInput): PromoQuoteResu
 
 /** Monthly event overage charge above tier included cap (integer paise, ex-GST). */
 export function calculateTierOveragePaise(tier: SaasTierCode, eventsThisMonth: number): Paise {
-  const plan = SAAS_TIER_PLANS[tier];
-  if (!plan || !Number.isFinite(eventsThisMonth) || eventsThisMonth <= plan.includedEventsPerMonth) {
+  const plan = Object.hasOwn(SAAS_TIER_PLANS, tier) ? SAAS_TIER_PLANS[tier] : undefined;
+  if (!plan || typeof eventsThisMonth !== 'number' || !Number.isFinite(eventsThisMonth) || eventsThisMonth <= plan.includedEventsPerMonth) {
     return 0;
   }
-  return Math.floor(eventsThisMonth - plan.includedEventsPerMonth) * plan.overagePerEventPaise;
+  const overageEvents = Math.floor(eventsThisMonth - plan.includedEventsPerMonth);
+  return assertSafeIntegerArithmetic(overageEvents * plan.overagePerEventPaise, 'tierOveragePaise');
 }
 
 /**
- * P0-11 / V14.13 FIX: Recommend the cheapest annual tier for a given monthly event volume
- * using FULL FIRST-YEAR COST (annual + one-time setup fee + annualized overages).
+ * P0-11 / V14.13 / V14.14 FIX: Recommend the cheapest annual tier for a given monthly event volume
+ * using FULL FIRST-YEAR COST (annual + one-time setup fee + annualized overages), rejecting invalid counts.
  */
 export function recommendBestTierForEvents(eventsPerMonth: number): {
   recommendedTier: SaasTierCode;
@@ -482,7 +553,7 @@ export function recommendBestTierForEvents(eventsPerMonth: number): {
   starterAnnualExGstPaise: Paise;
   savingsVsStarterPaise: Paise;
 } {
-  const safeEvents = Number.isSafeInteger(eventsPerMonth) && eventsPerMonth > 0 ? eventsPerMonth : 0;
+  const safeEvents = assertValidEventCount(eventsPerMonth, 'eventsPerMonth');
   const tiers: SaasTierCode[] = ['STARTER_15', 'GROWTH_40', 'ENTERPRISE'];
   let bestTier: SaasTierCode = 'STARTER_15';
   let bestFirstYearCost = Number.MAX_SAFE_INTEGER;
@@ -491,8 +562,9 @@ export function recommendBestTierForEvents(eventsPerMonth: number): {
 
   for (const t of tiers) {
     const plan = SAAS_TIER_PLANS[t];
-    const recurring = plan.annualPriceExGstPaise + calculateTierOveragePaise(t, safeEvents) * 12;
-    const firstYear = recurring + plan.setupFeeExGstPaise;
+    const annualOverage = assertSafeIntegerArithmetic(calculateTierOveragePaise(t, safeEvents) * 12, `${t}.annualOverage`);
+    const recurring = assertSafeIntegerArithmetic(plan.annualPriceExGstPaise + annualOverage, `${t}.recurring`);
+    const firstYear = assertSafeIntegerArithmetic(recurring + plan.setupFeeExGstPaise, `${t}.firstYear`);
     if (t === 'STARTER_15') starterFirstYearCost = firstYear;
     if (firstYear < bestFirstYearCost) {
       bestFirstYearCost = firstYear;
@@ -506,7 +578,7 @@ export function recommendBestTierForEvents(eventsPerMonth: number): {
     recurringAnnualExGstPaise: bestRecurringCost,
     estimatedAnnualExGstPaise: bestFirstYearCost,
     starterAnnualExGstPaise: starterFirstYearCost,
-    savingsVsStarterPaise: Math.max(0, starterFirstYearCost - bestFirstYearCost),
+    savingsVsStarterPaise: assertSafeIntegerArithmetic(Math.max(0, starterFirstYearCost - bestFirstYearCost), 'savingsVsStarterPaise'),
   };
 }
 

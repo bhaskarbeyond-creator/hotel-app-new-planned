@@ -971,7 +971,7 @@ test('[T-OUT-01] PayoutOutbox V14.9: Exponential backoff, dead-letter escalation
   assert.equal(job.status, 'DEAD_LETTER');
   assert.equal(ob.isPayoutSlaBreached(job, t0 + ob.PAYOUT_SLA_BREACH_MS + 1), true);
 
-  // Happy path succeeds with UTR and clears SLA breach
+  // Happy path succeeds with UTR + mandatory settledAtMs and stays non-breached
   const okJob = ob.recordOutboxSuccess(
     ob.claimOutboxJobForDispatch(
       ob.createOutboxJob({
@@ -984,9 +984,12 @@ test('[T-OUT-01] PayoutOutbox V14.9: Exponential backoff, dead-letter escalation
       }),
       t0
     ).job,
-    'UTR202612260001'
+    'UTR202612260001',
+    t0 + 60_000
   );
   assert.equal(okJob.status, 'SUCCEEDED');
+  assert.equal(okJob.lastDispatchedAtMs, t0);
+  assert.equal(okJob.settledAtMs, t0 + 60_000);
   assert.equal(ob.isPayoutSlaBreached(okJob, t0 + ob.PAYOUT_SLA_BREACH_MS * 10), false);
 
   // Daily bank/ledger reconciler catches even ₹0.01 (1 paisa) drift!
@@ -1117,8 +1120,9 @@ test('[T-V1413-01] V14.13 ChatGPT 6.2 Sol Blockers: Duplicate UTR, late-settled 
   assert.equal(twelvePerMo.recommendedPlan, 'STARTER_15');
   assert.throws(() => pro.quotePayPerEventOnRamp({ verifiedEventsCount: 10_000_000, expectedEventsPerMonth: 5 }), RangeError);
 
-  // 5. P0 geoLocation: v3 assignment-bound QR token rejects wrong assignmentId
+  // 5. P0 geoLocation: v3 tenant- and assignment-bound QR token rejects wrong assignmentId & wrong tenantId
   const v3Tok = geo.mintBoundGateQrToken({
+    tenantId: '11111111-1111-4111-8111-111111111111',
     venueId: 'vizag.hall.01',
     assignmentId: 'ASG-100',
     jti: 'jti-abc',
@@ -1129,6 +1133,7 @@ test('[T-V1413-01] V14.13 ChatGPT 6.2 Sol Blockers: Duplicate UTR, late-settled 
   assert.equal(
     geo.verifyBoundGateQrToken({
       token: v3Tok,
+      expectedTenantId: '11111111-1111-4111-8111-111111111111',
       expectedVenueId: 'vizag.hall.01',
       expectedAssignmentId: 'ASG-100',
       nowMs: t0 + 5_000,
@@ -1139,6 +1144,7 @@ test('[T-V1413-01] V14.13 ChatGPT 6.2 Sol Blockers: Duplicate UTR, late-settled 
   assert.equal(
     geo.verifyBoundGateQrToken({
       token: v3Tok,
+      expectedTenantId: '11111111-1111-4111-8111-111111111111',
       expectedVenueId: 'vizag.hall.01',
       expectedAssignmentId: 'ASG-999',
       nowMs: t0 + 5_000,
@@ -1146,5 +1152,207 @@ test('[T-V1413-01] V14.13 ChatGPT 6.2 Sol Blockers: Duplicate UTR, late-settled 
     }).valid,
     false
   );
+  assert.equal(
+    geo.verifyBoundGateQrToken({
+      token: v3Tok,
+      expectedTenantId: '22222222-2222-4222-8222-222222222222',
+      expectedVenueId: 'vizag.hall.01',
+      expectedAssignmentId: 'ASG-100',
+      nowMs: t0 + 5_000,
+      secret: 'qr_v3_sec',
+    }).valid,
+    false
+  );
 });
 
+test('[T-V1414-01] V14.14 Audit Hardening: JSON override canonicalization (no pipe collision), strict KYC/IFSC regex, tenant QR binding, mandatory non-backdated settledAtMs, SQL check, Year-1 free-event deduction & strict event counts', async () => {
+  const pro = await import('./promotions');
+  const fg = await import('./fraudGuard');
+  const geo = await import('./geoLocation');
+  const ob = await import('./payoutOutbox');
+  const root = path.resolve(import.meta.dirname, '../..');
+  const t0 = 1_700_000_000_000;
+
+  // 1. P0 promotions: Pipe-collision attack blocked by JSON OVERRIDE_V2 canonicalization
+  const sec = 'ov_v1414_secret';
+  const ovA = pro.signFloorOverrideApproval(
+    {
+      tenantId: 'a|b',
+      quoteId: 'c',
+      tier: 'STARTER_15',
+      minAllowedArrPaise: 4800000,
+      approverId: 'usr_founder_01',
+      expiresAtMs: t0 + 60_000,
+      reason: 'Pipe test A',
+    },
+    sec
+  );
+  const crossPipe = pro.verifySignedFloorOverride({
+    approval: { ...ovA, tenantId: 'a', quoteId: 'b|c' },
+    secret: sec,
+    expectedTenantId: 'a',
+    expectedQuoteId: 'b|c',
+    tier: 'STARTER_15',
+    effectiveArrPaise: 4900000,
+    nowMs: t0,
+  });
+  assert.equal(crossPipe.valid, false, 'Pipe-delimited tenant/quote collision must NEVER verify');
+  assert.throws(
+    () =>
+      pro.signFloorOverrideApproval(
+        {
+          tenantId: 'bad\ntenant',
+          quoteId: 'q1',
+          tier: 'STARTER_15',
+          minAllowedArrPaise: 4800000,
+          approverId: 'usr_founder_01',
+          expiresAtMs: t0 + 60_000,
+          reason: 'Control char test',
+        },
+        sec
+      ),
+    RangeError
+  );
+  assert.throws(
+    () =>
+      pro.signFloorOverrideApproval(
+        {
+          tenantId: 't'.repeat(129),
+          quoteId: 'q1',
+          tier: 'STARTER_15',
+          minAllowedArrPaise: 4800000,
+          approverId: 'usr_founder_01',
+          expiresAtMs: t0 + 60_000,
+          reason: 'Oversized tenantId',
+        },
+        sec
+      ),
+    RangeError
+  );
+  assert.throws(
+    () =>
+      pro.signFloorOverrideApproval(
+        {
+          tenantId: 't1',
+          quoteId: 'q1',
+          tier: 'STARTER_15',
+          minAllowedArrPaise: 0,
+          approverId: 'usr_founder_01',
+          expiresAtMs: t0 + 60_000,
+          reason: 'Zero min ARR',
+        },
+        sec
+      ),
+    RangeError
+  );
+
+  // 2. P0 fraudGuard: strict docType allow-list, per-docType ID regex, and RBI IFSC regex
+  assert.match(
+    fg.computeServerKycHash({ docType: 'AADHAAR_LAST4', idNormalized: '4321', bankIfsc: 'HDFC0001234', bankAccountLast4: '8888' }, 'pep'),
+    /^[0-9a-f]{64}$/
+  );
+  assert.match(
+    fg.computeServerKycHash({ docType: 'VOTER_ID', idNormalized: 'ABC1234567', bankIfsc: 'ICIC0009999', bankAccountLast4: '1234' }, 'pep'),
+    /^[0-9a-f]{64}$/
+  );
+  assert.throws(
+    () => fg.computeServerKycHash({ docType: 'PASSPORT' as unknown as 'PAN', idNormalized: 'Z1234567', bankIfsc: 'SBIN0001234', bankAccountLast4: '1234' }, 'pep'),
+    RangeError
+  );
+  assert.throws(
+    () => fg.computeServerKycHash({ docType: 'AADHAAR_LAST4', idNormalized: '12345', bankIfsc: 'SBIN0001234', bankAccountLast4: '1234' }, 'pep'),
+    RangeError
+  );
+  assert.throws(
+    () => fg.computeServerKycHash({ docType: 'PAN', idNormalized: 'INVALIDPAN', bankIfsc: 'SBIN0001234', bankAccountLast4: '1234' }, 'pep'),
+    RangeError
+  );
+  assert.throws(
+    () => fg.computeServerKycHash({ docType: 'VOTER_ID', idNormalized: '123ABC4567', bankIfsc: 'SBIN0001234', bankAccountLast4: '1234' }, 'pep'),
+    RangeError
+  );
+  assert.throws(
+    () => fg.computeServerKycHash({ docType: 'PAN', idNormalized: 'ABCDE1234F', bankIfsc: 'SBIN1001234', bankAccountLast4: '1234' }, 'pep'),
+    RangeError
+  );
+
+  // 3. P1 payoutOutbox: lastDispatchedAtMs set, mandatory settledAtMs, backdating rejected
+  const job0 = ob.createOutboxJob({
+    id: 'JOB-V1414',
+    tenantId: 't1',
+    idempotencyKey: 'k-v1414',
+    amountPaise: 10000,
+    channel: 'UPI',
+    nowMs: t0,
+  });
+  const claimed = ob.claimOutboxJobForDispatch(job0, t0 + 10_000).job;
+  assert.equal(claimed.lastDispatchedAtMs, t0 + 10_000);
+  assert.throws(() => ob.recordOutboxSuccess(claimed, 'UTR1', undefined as unknown as number), RangeError);
+  assert.throws(() => ob.recordOutboxSuccess(claimed, 'UTR1', Number.NaN), RangeError);
+  assert.throws(() => ob.recordOutboxSuccess(claimed, 'UTR1', -1), RangeError);
+  assert.throws(() => ob.recordOutboxSuccess(claimed, 'UTR1', t0 + 9_999), RangeError, 'Backdating before lastDispatchedAtMs must throw');
+  const settledOk = ob.recordOutboxSuccess(claimed, 'UTR1', t0 + 10_000);
+  assert.equal(settledOk.settledAtMs, t0 + 10_000);
+  // Fail-closed SLA check when a corrupted SUCCEEDED job lacks settledAtMs
+  assert.equal(ob.isPayoutSlaBreached({ ...settledOk, settledAtMs: undefined }, t0 + 20_000), true);
+
+  // 4. P1 SQL migration + schema mirror include last_dispatched_at, settled_at, and strengthened CHECK constraint
+  for (const rel of ['db/migrations/001_atithi_v14.sql', 'src/data/sqlSchema.ts']) {
+    const sqlText = fs.readFileSync(path.join(root, rel), 'utf8');
+    assert.ok(sqlText.includes('last_dispatched_at  TIMESTAMPTZ'), `${rel} missing last_dispatched_at`);
+    assert.ok(sqlText.includes('settled_at          TIMESTAMPTZ'), `${rel} missing settled_at`);
+    assert.ok(
+      sqlText.includes("CHECK (status <> 'SUCCEEDED' OR (provider_utr IS NOT NULL AND settled_at IS NOT NULL))"),
+      `${rel} missing strengthened SUCCEEDED CHECK constraint`
+    );
+  }
+
+  // 5. P1 promotions: reject fractional/negative/NaN/unsafe event counts & fix Year-1 free-events deduction
+  for (const bad of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 1_000_001]) {
+    assert.throws(() => pro.quotePayPerEventOnRamp({ verifiedEventsCount: bad, expectedEventsPerMonth: 5 }), RangeError);
+    assert.throws(() => pro.quotePayPerEventOnRamp({ verifiedEventsCount: 0, expectedEventsPerMonth: bad }), RangeError);
+    assert.throws(() => pro.recommendBestTierForEvents(bad), RangeError);
+  }
+  const newHotel12Mo = pro.quotePayPerEventOnRamp({ verifiedEventsCount: 0, expectedEventsPerMonth: 12 });
+  assert.equal(newHotel12Mo.remainingFreeEvents, 5);
+  assert.equal(newHotel12Mo.upgradeEligible, false, '(144 - 5) * ₹499 = ₹69,361 < STARTER_15 Year-1 ₹69,989');
+  assert.equal(newHotel12Mo.recommendedPlan, 'FREE_ONRAMP');
+
+  // 6. P1 geoLocation: v3 QR token rejects missing/oversized UTF-8 segments and uses 8-segment format
+  const teluguVenue = 'హైదరాబాద్-హాల్-01'; // multi-byte Telugu UTF-8 <= 128 bytes
+  assert.ok(geo.utf8ByteLength(teluguVenue) <= geo.MAX_QR_ID_BYTES);
+  const telTok = geo.mintBoundGateQrToken({
+    tenantId: '11111111-1111-4111-8111-111111111111',
+    venueId: teluguVenue,
+    assignmentId: 'శిఫ్ట్-204-W1',
+    jti: 'jti-tel-001',
+    nowMs: t0,
+    secret: 'qr_tel_sec',
+    ttlMs: 60_000,
+  });
+  assert.equal(telTok.split('.').length, 8);
+  assert.ok(telTok.length <= geo.MAX_QR_TOKEN_LENGTH);
+  assert.equal(
+    geo.verifyBoundGateQrToken({
+      token: telTok,
+      expectedTenantId: '11111111-1111-4111-8111-111111111111',
+      expectedVenueId: teluguVenue,
+      expectedAssignmentId: 'శిఫ్ట్-204-W1',
+      nowMs: t0 + 1_000,
+      secret: 'qr_tel_sec',
+    }).valid,
+    true
+  );
+  assert.throws(
+    () =>
+      geo.mintBoundGateQrToken({
+        tenantId: '11111111-1111-4111-8111-111111111111',
+        venueId: 'హ'.repeat(45), // 45 * 3 = 135 UTF-8 bytes > 128 bytes!
+        assignmentId: 'ASG-1',
+        jti: 'jti-big',
+        nowMs: t0,
+        secret: 'qr_tel_sec',
+      }),
+    RangeError
+  );
+});

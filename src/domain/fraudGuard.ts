@@ -548,23 +548,41 @@ export function checkSettlementCompliance(input: SettlementComplianceInput): Fra
 
 import { hmacSha256HexSync } from './paymentProvider';
 
+const KYC_DOC_FORMAT_REGEX: Record<'AADHAAR_LAST4' | 'PAN' | 'VOTER_ID', RegExp> = {
+  AADHAAR_LAST4: /^[0-9]{4}$/,
+  PAN: /^[A-Z]{5}[0-9]{4}[A-Z]$/,
+  VOTER_ID: /^[A-Z]{3}[0-9]{7}$/,
+};
+const BANK_IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+
 /**
- * E16 FIX: Server-side deterministic KYC identity hash (HMAC-SHA256 with server pepper).
- * Never trust a client-supplied kycMaskedHash in production — compute from canonical KYC tuple on the server!
+ * E16 / V14.14 FIX: Server-side deterministic KYC identity hash (HMAC-SHA256 with server pepper).
+ * Strictly validates docType allow-list, per-docType ID format, IFSC format, and account last-4 digits.
  */
 export function computeServerKycHash(
   identity: { docType: 'AADHAAR_LAST4' | 'PAN' | 'VOTER_ID'; idNormalized: string; bankIfsc: string; bankAccountLast4: string },
   serverPepper: string
 ): string {
   const pepper = typeof serverPepper === 'string' ? serverPepper.trim() : '';
+  if (!pepper) throw new RangeError('Server KYC pepper is required');
+  const docTypeRaw = typeof identity?.docType === 'string' ? identity.docType.trim().toUpperCase() : '';
+  if (!Object.hasOwn(KYC_DOC_FORMAT_REGEX, docTypeRaw)) {
+    throw new RangeError(`Unsupported KYC docType '${docTypeRaw}' (allowed: AADHAAR_LAST4, PAN, VOTER_ID)`);
+  }
+  const docType = docTypeRaw as 'AADHAAR_LAST4' | 'PAN' | 'VOTER_ID';
   const idNorm = typeof identity?.idNormalized === 'string' ? identity.idNormalized.trim().toUpperCase().replace(/\s+/g, '') : '';
   const ifsc = typeof identity?.bankIfsc === 'string' ? identity.bankIfsc.trim().toUpperCase() : '';
   const acct = typeof identity?.bankAccountLast4 === 'string' ? identity.bankAccountLast4.trim().replace(/\s+/g, '') : '';
-  if (!pepper) throw new RangeError('Server KYC pepper is required');
-  if (!idNorm || !ifsc || !/^[0-9]{4}$/.test(acct)) {
-    throw new RangeError('All KYC identity fields (idNormalized, bankIfsc, 4-digit bankAccountLast4) are required');
+  if (!KYC_DOC_FORMAT_REGEX[docType].test(idNorm)) {
+    throw new RangeError(`Invalid idNormalized format for docType '${docType}'`);
   }
-  const canonical = [identity.docType.trim().toUpperCase(), idNorm, ifsc, acct].join('|');
+  if (!BANK_IFSC_REGEX.test(ifsc)) {
+    throw new RangeError('Invalid bankIfsc format (expected 11-char RBI IFSC: AAAA0XXXXXX)');
+  }
+  if (!/^[0-9]{4}$/.test(acct)) {
+    throw new RangeError('bankAccountLast4 must be exactly 4 digits');
+  }
+  const canonical = [docType, idNorm, ifsc, acct].join('|');
   // P0-01 FIX: hmacSha256HexSync takes (secret, message) — matches node:crypto.createHmac!
   return hmacSha256HexSync(pepper, canonical);
 }
