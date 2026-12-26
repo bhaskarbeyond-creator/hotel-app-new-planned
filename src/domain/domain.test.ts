@@ -3236,7 +3236,9 @@ test('[T-V1422-01] V14.22 Owner Playbook: ₹70k tranches, ₹5k/mo fixed cost, 
 
   // 3. Honest INSUFFICIENT_DATA semantics (empty & below-minimum sample sizes NEVER return GREEN)
   const emptyReport = pb.evaluateOwnerRedFlags({});
-  assert.equal(emptyReport.operatingState, 'SHADOW');
+  // V14.22.3 L-21: omitted safetyIncidents / payoutErrors fail closed (criticalOverride -> SCALE_LOCKED)
+  assert.equal(emptyReport.operatingState, 'SCALE_LOCKED');
+  assert.equal(emptyReport.criticalOverride, true);
   assert.equal(emptyReport.insufficientDataCount, 6);
   assert.equal(emptyReport.greenCount, 0);
   assert.equal(emptyReport.flags.FIXED_COST_SCALE_UNLOCK, false);
@@ -3303,6 +3305,8 @@ test('[T-V1422-01] V14.22 Owner Playbook: ₹70k tranches, ₹5k/mo fixed cost, 
     trancheCommittedPct: 50,
     runwayDays: 100,
     unapprovedSpendDetected: false,
+    safetyIncidents: 0,
+    payoutErrors: 0,
   });
   assert.equal(healthyReport.operatingState, 'LIMITED_PAID_PILOT');
   assert.equal(healthyReport.greenCount, 6);
@@ -3366,8 +3370,8 @@ test('[T-V14221-01] V14.22.1 P0/P1 Closure: non-forgeable PG16 wallet guard, spl
     assert.ok(text.includes('FOR NO KEY UPDATE'), `${label} missing FOR NO KEY UPDATE deadlock fix`);
     assert.ok(text.includes('total_funded_paise'), `${label} missing total_funded_paise guard`);
     assert.ok(
-      text.includes('REVOKE UPDATE (reserved_paise, total_funded_paise)'),
-      `${label} missing REVOKE UPDATE (reserved_paise, total_funded_paise) guidance`
+      text.includes('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON atithi_v14.sponsor_budget_wallets FROM app_runtime;'),
+      `${label} missing least-privilege app_runtime REVOKE on sponsor_budget_wallets (L-19)`
     );
   }
 
@@ -3435,6 +3439,7 @@ test('[T-V14221-01] V14.22.1 P0/P1 Closure: non-forgeable PG16 wallet guard, spl
     ...baseRf05,
     consecutiveBreakEvenMonths: 1,
     collectedRunwayMonths: 3,
+    runwayDays: 95,
   });
   assert.equal(shortBreakEven.items.find((i) => i.id === 'RF-05')?.status, 'YELLOW');
   assert.equal(shortBreakEven.flags.FIXED_COST_SCALE_UNLOCK, false);
@@ -3443,6 +3448,7 @@ test('[T-V14221-01] V14.22.1 P0/P1 Closure: non-forgeable PG16 wallet guard, spl
     ...baseRf05,
     consecutiveBreakEvenMonths: 2,
     collectedRunwayMonths: 2,
+    runwayDays: 60,
   });
   assert.equal(shortRunway.items.find((i) => i.id === 'RF-05')?.status, 'YELLOW');
   assert.equal(shortRunway.flags.FIXED_COST_SCALE_UNLOCK, false);
@@ -3451,6 +3457,7 @@ test('[T-V14221-01] V14.22.1 P0/P1 Closure: non-forgeable PG16 wallet guard, spl
     ...baseRf05,
     consecutiveBreakEvenMonths: 2,
     collectedRunwayMonths: 3,
+    runwayDays: 95,
   });
   assert.equal(durableBreakEven.items.find((i) => i.id === 'RF-05')?.status, 'GREEN');
   // V14.22.2 L-05: RF-05 alone cannot unlock scale while RF-01..RF-04 / RF-06 remain INSUFFICIENT_DATA
@@ -3558,6 +3565,8 @@ test('[T-V14222-01] V14.22.2 Closure: SECURITY DEFINER PUBLIC revoke + TG_* cont
     trancheCommittedPct: 50,
     runwayDays: 100,
     unapprovedSpendDetected: false,
+    safetyIncidents: 0,
+    payoutErrors: 0,
   };
 
   const fracLeak = pb.evaluateOwnerRedFlags({ ...healthyBase, contactLeakIncidents: 1.5 });
@@ -3599,7 +3608,6 @@ test('[T-V14222-01] V14.22.2 Closure: SECURITY DEFINER PUBLIC revoke + TG_* cont
   const missingRf06 = pb.evaluateOwnerRedFlags({
     ...healthyBase,
     trancheCommittedPct: undefined,
-    runwayDays: undefined,
   });
   assert.equal(missingRf06.items.find((i) => i.id === 'RF-05')?.status, 'GREEN');
   assert.equal(missingRf06.items.find((i) => i.id === 'RF-06')?.status, 'INSUFFICIENT_DATA');
@@ -3614,6 +3622,129 @@ test('[T-V14222-01] V14.22.2 Closure: SECURITY DEFINER PUBLIC revoke + TG_* cont
   const fullHealthy = pb.evaluateOwnerRedFlags(healthyBase);
   assert.equal(fullHealthy.greenCount, 6);
   assert.equal(fullHealthy.flags.FIXED_COST_SCALE_UNLOCK, true);
+});
+
+test('[T-V14223-01] V14.22.3 Closure: L-18/L-19 SQL TG_TABLE_SCHEMA/TG_RELID & PUBLIC revoke, L-20 split email suffix & preceding word, L-21/L-22 fail-closed safety/payout, exact integer RF-05, strict unapprovedSpend/launchDay & unified runwayDays', async () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const comm = await import('./commGuard');
+  const pb = await import('./ownerPlaybook');
+  const sql = await import('../data/sqlSchema');
+
+  // 1. L-18 + L-19: SQL trigger schema/relid binding & PUBLIC wallet revoke
+  const migSql = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  for (const [label, text] of [
+    ['001_atithi_v14.sql', migSql],
+    ['sqlSchema.ts', sql.POSTGRES_MIGRATION_SQL],
+  ] as const) {
+    for (const token of [
+      "TG_TABLE_SCHEMA <> 'atithi_v14'",
+      "TG_RELID <> 'atithi_v14.sponsor_budget_reservations'::regclass",
+      'REVOKE INSERT, UPDATE, DELETE ON atithi_v14.sponsor_budget_wallets FROM PUBLIC;',
+      'CHECK (total_funded_paise >= 0 AND total_funded_paise <= 9007199254740991)',
+      'IF NEW.reserved_paise <> 0 THEN',
+    ]) {
+      assert.ok(text.includes(token), `${label} missing ${token}`);
+    }
+  }
+
+  // 2. L-20: Split email suffixes redacted; preceding single-word line & trailing line preserved
+  for (const raw of ['raj@example.\ncom', 'raj@example.c\nom']) {
+    const res = comm.scanAndRedactMessage(raw);
+    assert.equal(res.ok, true);
+    assert.equal(res.leakBlocked, true, `Expected leakBlocked=true for ${JSON.stringify(raw)}`);
+    assert.ok(res.leakCodes.includes('EMAIL_LEAK'));
+    assert.equal(res.sanitizedText, '[REDACTED_EMAIL]');
+  }
+  assert.equal(comm.scanAndRedactMessage('Hi\nraj@example.com').sanitizedText, 'Hi\n[REDACTED_EMAIL]');
+  assert.equal(comm.scanAndRedactMessage('Contact\nraj@example.com').sanitizedText, 'Contact\n[REDACTED_EMAIL]');
+  assert.equal(
+    comm.scanAndRedactMessage('raj@example.com\nNeed uniform').sanitizedText,
+    '[REDACTED_EMAIL]\nNeed uniform'
+  );
+  for (const raw of ['raj\n@ybl', 'raj\t@ybl', 'ra\nj@ybl', 'raj @ ybl']) {
+    const res = comm.scanAndRedactMessage(raw);
+    assert.equal(res.leakBlocked, true);
+    assert.ok(res.leakCodes.includes('UPI_HANDLE_LEAK'));
+  }
+  const splitYblEmail = comm.scanAndRedactMessage('raj@\nybl.com');
+  assert.equal(splitYblEmail.leakBlocked, true);
+  assert.ok(splitYblEmail.leakCodes.includes('EMAIL_LEAK'));
+
+  // 3. L-21 + L-22: Omitted safetyIncidents/payoutErrors fail closed; exact integer RF-05; unified runwayDays; strict unapprovedSpend & launchDay
+  const healthyBase = {
+    completedDemos: 25,
+    paidConversions: 6,
+    eligibleAgencies: 3,
+    topAgencySharePct: 45,
+    contactLeakIncidents: 0,
+    qrCheckInAttempts: 40,
+    qrCheckInSuccessWithin60s: 39,
+    postT3hAssignments: 60,
+    postT3hNoShows: 2,
+    launchDay: 65,
+    trailing30dContributionPaise: 500_000,
+    monthlyFixedCostPaise: 500_000,
+    consecutiveBreakEvenMonths: 2,
+    collectedRunwayMonths: 3,
+    trancheCommittedPct: 50,
+    runwayDays: 90,
+    unapprovedSpendDetected: false,
+    safetyIncidents: 0,
+    payoutErrors: 0,
+  };
+
+  assert.equal(pb.evaluateOwnerRedFlags(healthyBase).flags.FIXED_COST_SCALE_UNLOCK, true);
+
+  // Omitted safetyIncidents / payoutErrors MUST fail closed
+  const omittedSafety = pb.evaluateOwnerRedFlags({ ...healthyBase, safetyIncidents: undefined });
+  assert.equal(omittedSafety.criticalOverride, true);
+  assert.equal(omittedSafety.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  const omittedPayout = pb.evaluateOwnerRedFlags({ ...healthyBase, payoutErrors: undefined });
+  assert.equal(omittedPayout.criticalOverride, true);
+  assert.equal(omittedPayout.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  // Exact integer comparison: 499999 < 500000 MUST NOT be GREEN and MUST block unlock
+  const onePaisaShort = pb.evaluateOwnerRedFlags({
+    ...healthyBase,
+    trailing30dContributionPaise: 499_999,
+    monthlyFixedCostPaise: 500_000,
+  });
+  const rf05Short = onePaisaShort.items.find((i) => i.id === 'RF-05')!;
+  assert.equal(rf05Short.status, 'YELLOW');
+  assert.equal(rf05Short.measuredLabel.startsWith('100.0%'), false, '499999/500000 must never display 100.0%');
+  assert.equal(onePaisaShort.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  // Unified runway source: runwayDays: 45 blocks RF-05 even if collectedRunwayMonths: 3
+  const conflictingRunway = pb.evaluateOwnerRedFlags({
+    ...healthyBase,
+    runwayDays: 45,
+    collectedRunwayMonths: 3,
+  });
+  assert.equal(conflictingRunway.items.find((i) => i.id === 'RF-05')?.status, 'YELLOW');
+  assert.equal(conflictingRunway.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  // Strict boolean check on unapprovedSpendDetected
+  const stringUnapproved = pb.evaluateOwnerRedFlags({
+    ...healthyBase,
+    unapprovedSpendDetected: 'true' as unknown as boolean,
+  });
+  assert.notEqual(stringUnapproved.items.find((i) => i.id === 'RF-06')?.status, 'GREEN');
+  assert.equal(stringUnapproved.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  const omittedUnapproved = pb.evaluateOwnerRedFlags({
+    ...healthyBase,
+    unapprovedSpendDetected: undefined,
+  });
+  assert.notEqual(omittedUnapproved.items.find((i) => i.id === 'RF-06')?.status, 'GREEN');
+  assert.equal(omittedUnapproved.flags.FIXED_COST_SCALE_UNLOCK, false);
+
+  // Strict launchDay validation
+  for (const badDay of [Number.NaN, -1, 2.5]) {
+    const rep = pb.evaluateOwnerRedFlags({ ...healthyBase, launchDay: badDay });
+    assert.equal(rep.items.find((i) => i.id === 'RF-05')?.status, 'INSUFFICIENT_DATA');
+    assert.equal(rep.flags.FIXED_COST_SCALE_UNLOCK, false);
+  }
 });
 
 

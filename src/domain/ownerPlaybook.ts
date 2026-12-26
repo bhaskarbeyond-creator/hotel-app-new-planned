@@ -1,5 +1,5 @@
 /**
- * AtithiOps V14.22.2 — Owner Low-Burn Launch Command Center & 6 Numeric Red-Flag Kill-Switches
+ * AtithiOps V14.22.3 — Owner Low-Burn Launch Command Center & 6 Numeric Red-Flag Kill-Switches
  *
  * Pure, deterministic planning & risk-control module enforcing:
  *   - Stage 0 ₹70,000 gated budget cap (₹20k / +₹20k / +₹15k / ₹15k contingency)
@@ -196,6 +196,8 @@ export interface OwnerRedFlagMetrics {
   postT3hNoShows?: number;
   /** Current day number in the 90-day Stage 0 plan. */
   dayNumber?: number;
+  /** Optional alias for dayNumber (must be a non-negative safe integer if supplied). */
+  launchDay?: number;
   /** Trailing 30-day contribution margin in paise. */
   trailing30dContributionPaise?: number;
   /** Current trailing 30-day fixed cost in paise (defaults to ₹5,000). */
@@ -262,13 +264,14 @@ function isNonNegativeSafeInt(v: unknown): v is number {
  * Missing, fractional, negative, NaN, or under-sampled inputs fail closed (INSUFFICIENT_DATA — never GREEN).
  */
 export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerRedFlagReport {
-  const invalidSafety =
-    metrics.safetyIncidents !== undefined && !isNonNegativeSafeInt(metrics.safetyIncidents);
-  const invalidPayout =
-    metrics.payoutErrors !== undefined && !isNonNegativeSafeInt(metrics.payoutErrors);
-  const safetyIncidents = isNonNegativeSafeInt(metrics.safetyIncidents) ? metrics.safetyIncidents : 0;
-  const payoutErrors = isNonNegativeSafeInt(metrics.payoutErrors) ? metrics.payoutErrors : 0;
-  const criticalOverride = invalidSafety || invalidPayout || safetyIncidents > 0 || payoutErrors > 0;
+  // V14.22.3 L-21: Omitted/null/NaN/negative/fractional safetyIncidents or payoutErrors MUST fail closed.
+  const validSafety = isNonNegativeSafeInt(metrics.safetyIncidents);
+  const validPayout = isNonNegativeSafeInt(metrics.payoutErrors);
+  const criticalOverride =
+    !validSafety ||
+    !validPayout ||
+    (metrics.safetyIncidents ?? -1) > 0 ||
+    (metrics.payoutErrors ?? -1) > 0;
 
   // RF-01: Demo -> Paid conversion (min sample: 20 demos)
   let rf01Status: RedFlagStatus = 'INSUFFICIENT_DATA';
@@ -407,53 +410,70 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
     rf04Detail = 'Missing, NaN, negative, or inconsistent assignment/no-show inputs — held as INSUFFICIENT_DATA.';
   }
 
-  // RF-05: Break-even coverage + sustained durability gates (L-05: >= 2 consec months & >= 3 mo runway)
+  // RF-05: Break-even coverage + sustained durability gates
+  // V14.22.3 L-21/L-22: Exact integer comparison (no rounding 499999/500000 -> 100%),
+  // strict launchDay/dayNumber integer check, and unified runway gate using reconciled runwayDays >= 90.
   const validFixedCost =
     metrics.monthlyFixedCostPaise === undefined
       ? true
       : typeof metrics.monthlyFixedCostPaise === 'number' &&
-        Number.isFinite(metrics.monthlyFixedCostPaise) &&
+        Number.isSafeInteger(metrics.monthlyFixedCostPaise) &&
         metrics.monthlyFixedCostPaise > 0;
   const fixedCost =
     metrics.monthlyFixedCostPaise !== undefined && validFixedCost
       ? metrics.monthlyFixedCostPaise
       : STAGE0_MONTHLY_FIXED_COST.totalMonthlyPaise;
-  const dayNumber = isNonNegativeFinite(metrics.dayNumber) ? metrics.dayNumber : 0;
+  const rawLaunchDay = metrics.launchDay !== undefined ? metrics.launchDay : metrics.dayNumber;
+  const launchDayInvalid = rawLaunchDay !== undefined && !isNonNegativeSafeInt(rawLaunchDay);
+  const dayNumber = rawLaunchDay !== undefined && isNonNegativeSafeInt(rawLaunchDay) ? rawLaunchDay : 0;
   const validConsecMonths = isNonNegativeSafeInt(metrics.consecutiveBreakEvenMonths);
-  const validRunwayMonths = isNonNegativeFinite(metrics.collectedRunwayMonths);
+  const validRunwayDays = isNonNegativeFinite(metrics.runwayDays);
+  const validCollectedRunwayMonths =
+    metrics.collectedRunwayMonths === undefined ? true : isNonNegativeFinite(metrics.collectedRunwayMonths);
+  const validContribution =
+    typeof metrics.trailing30dContributionPaise === 'number' &&
+    Number.isSafeInteger(metrics.trailing30dContributionPaise);
 
   let rf05Status: RedFlagStatus = 'INSUFFICIENT_DATA';
   let rf05Measured = 'Not measured';
   let rf05Detail =
-    'Log trailing 30d contribution, consecutiveBreakEvenMonths (>=2), and collectedRunwayMonths (>=3) to unlock scaling.';
-  if (
-    validFixedCost &&
-    typeof metrics.trailing30dContributionPaise === 'number' &&
-    Number.isFinite(metrics.trailing30dContributionPaise)
-  ) {
-    const coveragePct = Math.round((metrics.trailing30dContributionPaise / fixedCost) * 10000) / 100;
+    'Log trailing 30d contribution, consecutiveBreakEvenMonths (>=2), and reconciled runwayDays (>=90) to unlock scaling.';
+  if (launchDayInvalid) {
+    rf05Measured = 'Invalid launchDay / dayNumber';
+    rf05Detail = 'launchDay/dayNumber must be a non-negative safe integer — held as INSUFFICIENT_DATA.';
+  } else if (validFixedCost && validContribution) {
+    const contribution = metrics.trailing30dContributionPaise!;
+    const rawPctFloor = Math.floor((contribution / fixedCost) * 1000) / 10;
+    const isBelow100 = contribution < fixedCost;
+    const isBelow70 = BigInt(contribution) * 100n < BigInt(fixedCost) * 70n;
+    const displayPct = isBelow100 ? Math.min(99.9, rawPctFloor) : rawPctFloor;
     const cmLabel = validConsecMonths ? `${metrics.consecutiveBreakEvenMonths}m BE` : 'BE months N/A';
-    const rwLabel = validRunwayMonths ? `${metrics.collectedRunwayMonths}m runway` : 'runway N/A';
-    rf05Measured = `${coveragePct.toFixed(1)}% of ₹${(fixedCost / 100).toLocaleString('en-IN')}/mo · ${cmLabel} · ${rwLabel}`;
-    if (coveragePct < 70 && dayNumber > 60) {
+    const rwLabel = validRunwayDays
+      ? `${(Math.floor((metrics.runwayDays! / 30) * 10) / 10).toFixed(1)}m (${Math.round(metrics.runwayDays!)}d) runway`
+      : 'runway N/A';
+    rf05Measured = `${displayPct.toFixed(1)}% of ₹${(fixedCost / 100).toLocaleString('en-IN')}/mo · ${cmLabel} · ${rwLabel}`;
+    if (isBelow70 && dayNumber > 60) {
       rf05Status = 'RED';
       rf05Detail = 'Coverage < 70% after Day 60; fixed-cost scale unlock strictly denied.';
-    } else if (coveragePct < 100) {
+    } else if (isBelow100) {
       rf05Status = 'YELLOW';
-      rf05Detail =
-        coveragePct >= 70
-          ? 'Coverage 70–<100%; fixed-cost scaling remains locked until sustained >= 100%.'
-          : `Coverage < 70% (Day ${dayNumber} <= 60 ramp); scaling remains locked.`;
-    } else if (!validConsecMonths || !validRunwayMonths) {
+      rf05Detail = !isBelow70
+        ? 'Coverage 70–<100%; fixed-cost scaling remains locked until exact contribution >= 100% of fixed cost.'
+        : `Coverage < 70% (Day ${dayNumber} <= 60 ramp); scaling remains locked.`;
+    } else if (!validConsecMonths || !validRunwayDays || !validCollectedRunwayMonths) {
       rf05Status = 'INSUFFICIENT_DATA';
       rf05Detail =
-        'Coverage >= 100%, but consecutiveBreakEvenMonths (>=2) and collectedRunwayMonths (>=3) are required before unlocking fixed-cost scale.';
-    } else if (metrics.consecutiveBreakEvenMonths! < 2 || metrics.collectedRunwayMonths! < 3) {
+        'Coverage >= 100%, but valid consecutiveBreakEvenMonths (>=2) and reconciled runwayDays (>=90) are required before unlocking fixed-cost scale.';
+    } else if (
+      metrics.consecutiveBreakEvenMonths! < 2 ||
+      metrics.runwayDays! < 90 ||
+      (metrics.collectedRunwayMonths !== undefined && metrics.collectedRunwayMonths < 3)
+    ) {
       rf05Status = 'YELLOW';
-      rf05Detail = `Durability gate unmet (need >=2 consecutive break-even months & >=3 mo collected runway; got ${metrics.consecutiveBreakEvenMonths}m BE, ${metrics.collectedRunwayMonths}m runway).`;
+      rf05Detail = `Durability gate unmet (need >=2 consecutive break-even months & >=90d reconciled runway; got ${metrics.consecutiveBreakEvenMonths}m BE, ${Math.round(metrics.runwayDays!)}d runway).`;
     } else {
       rf05Status = 'GREEN';
-      rf05Detail = 'Contribution >= 100% sustained for >= 2 months with >= 3 months collected runway.';
+      rf05Detail = 'Contribution >= 100% sustained for >= 2 months with >= 90 days reconciled cash runway.';
     }
   } else if (
     metrics.trailing30dContributionPaise !== undefined ||
@@ -462,29 +482,29 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
     metrics.collectedRunwayMonths !== undefined
   ) {
     rf05Measured = 'Invalid or partial input';
-    rf05Detail = 'Missing, NaN, or non-positive fixed cost / contribution input — held as INSUFFICIENT_DATA.';
+    rf05Detail = 'Missing, NaN, or non-integer fixed cost / contribution input — held as INSUFFICIENT_DATA.';
   }
 
-  // RF-06: Cash-burn creep & unapproved spend
+  // RF-06: Cash-burn creep & unapproved spend (strict boolean check on unapprovedSpendDetected)
   const validCommitted = isNonNegativeFinite(metrics.trancheCommittedPct);
-  const validRunwayDays = isNonNegativeFinite(metrics.runwayDays);
-  const unapproved = metrics.unapprovedSpendDetected === true;
+  const unapprovedTrue = metrics.unapprovedSpendDetected === true;
+  const unapprovedStrictlyFalse = metrics.unapprovedSpendDetected === false;
   let rf06Status: RedFlagStatus = 'INSUFFICIENT_DATA';
   let rf06Measured = 'Not measured';
-  let rf06Detail = 'Log active tranche commitment %, cash runway days, and unapproved-spend flag.';
+  let rf06Detail = 'Log active tranche commitment %, cash runway days, and unapprovedSpendDetected === false.';
   if (
-    unapproved ||
+    unapprovedTrue ||
     (validCommitted && metrics.trancheCommittedPct! > 100) ||
     (validRunwayDays && metrics.runwayDays! < 30)
   ) {
     const cLabel = validCommitted ? `${metrics.trancheCommittedPct!.toFixed(0)}% tranche` : 'unknown tranche';
     const rLabel = validRunwayDays ? `${Math.round(metrics.runwayDays!)}d runway` : 'unknown runway';
-    rf06Measured = `${cLabel} · ${rLabel}${unapproved ? ' · UNAPPROVED SPEND' : ''}`;
+    rf06Measured = `${cLabel} · ${rLabel}${unapprovedTrue ? ' · UNAPPROVED SPEND' : ''}`;
     rf06Status = 'RED';
-    rf06Detail = unapproved
+    rf06Detail = unapprovedTrue
       ? 'Unapproved ad, unfunded trial, or standby spend detected; new discretionary commitments disabled.'
       : 'Tranche exceeded (>100%) or runway < 30 days; new discretionary commitments disabled.';
-  } else if (validCommitted && validRunwayDays) {
+  } else if (validCommitted && validRunwayDays && unapprovedStrictlyFalse) {
     const committedPct = metrics.trancheCommittedPct!;
     const runwayDays = metrics.runwayDays!;
     rf06Measured = `${committedPct.toFixed(0)}% tranche · ${Math.round(runwayDays)}d runway`;
@@ -495,9 +515,14 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
       rf06Status = 'GREEN';
       rf06Detail = 'Burn within active tranche (<80%) with >= 60 days runway and zero unapproved spend.';
     }
-  } else if (metrics.trancheCommittedPct !== undefined || metrics.runwayDays !== undefined) {
+  } else if (
+    metrics.trancheCommittedPct !== undefined ||
+    metrics.runwayDays !== undefined ||
+    metrics.unapprovedSpendDetected !== undefined
+  ) {
     rf06Measured = 'Invalid or partial input';
-    rf06Detail = 'Missing, NaN, or negative tranche/runway metrics — held as INSUFFICIENT_DATA.';
+    rf06Detail =
+      'Missing, NaN, negative, or non-boolean unapprovedSpendDetected (must be strictly false) — held as INSUFFICIENT_DATA.';
   }
 
   const items: RedFlagEvaluationItem[] = [

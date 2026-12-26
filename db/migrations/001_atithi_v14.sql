@@ -1,5 +1,5 @@
 -- =============================================================================
--- AtithiOps V14.22.2 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema (18/18 Forced RLS)
+-- AtithiOps V14.22.3 — Hardened Pooled Multi-Tenant PostgreSQL 16 Schema (18/18 Forced RLS)
 -- Run as migration owner; runtime API MUST connect as app_runtime (NOSUPERUSER, NOBYPASSRLS).
 --
 -- [D-02] MANDATORY RUNTIME ROLE CONTRACT (run once per cluster / database):
@@ -9,7 +9,9 @@
 --   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA atithi_v14 TO app_runtime;
 --   REVOKE UPDATE, DELETE, TRUNCATE ON atithi_v14.commands, atithi_v14.attendance_events,
 --     atithi_v14.journal_entries, atithi_v14.journal_lines FROM app_runtime;
---   REVOKE UPDATE (reserved_paise, total_funded_paise) ON atithi_v14.sponsor_budget_wallets FROM app_runtime;
+--   -- [V14.22.3 L-19] app_runtime MUST NOT hold table-level UPDATE on sponsor_budget_wallets;
+--   -- funding adjustments (total_funded_paise) go through a separate privileged funding path.
+--   REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON atithi_v14.sponsor_budget_wallets FROM app_runtime;
 --   ALTER DEFAULT PRIVILEGES IN SCHEMA atithi_v14 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_runtime;
 -- NOTE: Re-verify in a live PostgreSQL 16.16+ container before staging deployment.
 -- =============================================================================
@@ -843,7 +845,9 @@ DECLARE
   v_total BIGINT;
   v_reserved BIGINT;
 BEGIN
-  IF TG_TABLE_NAME <> 'sponsor_budget_reservations'
+  IF TG_TABLE_SCHEMA <> 'atithi_v14'
+     OR TG_RELID <> 'atithi_v14.sponsor_budget_reservations'::regclass
+     OR TG_TABLE_NAME <> 'sponsor_budget_reservations'
      OR TG_OP <> 'INSERT'
      OR TG_LEVEL <> 'ROW'
      OR TG_WHEN <> 'AFTER' THEN
@@ -875,6 +879,8 @@ BEGIN
 END; $$;
 
 REVOKE ALL ON FUNCTION atithi_v14.reserve_sponsor_budget_atomic() FROM PUBLIC;
+-- [V14.22.3 L-19] Least-privilege lock: funding adjustments use a separate privileged funding path.
+REVOKE INSERT, UPDATE, DELETE ON atithi_v14.sponsor_budget_wallets FROM PUBLIC;
 
 DROP TRIGGER IF EXISTS trg_sponsor_budget_wallets_guard_insert ON atithi_v14.sponsor_budget_wallets;
 CREATE TRIGGER trg_sponsor_budget_wallets_guard_insert
