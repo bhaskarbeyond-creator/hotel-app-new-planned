@@ -31,6 +31,11 @@ import {
   type ShiftFlexState,
 } from '../domain/workerPassport';
 import {
+  evaluateCircumventionRisk,
+  evaluateContactChannelPolicy,
+  scanAndRedactMessage,
+} from '../domain/commGuard';
+import {
   E2E_SHORTAGE_STEPS,
   WIREFRAME_OPERATION_MAP,
   agencyAcceptBooking,
@@ -135,6 +140,21 @@ export function WireframesView() {
   const [passportShifts, setPassportShifts] = useState(12);
   const [flexState, setFlexState] = useState<ShiftFlexState>('AVAILABLE');
   const [reliabilityTier, setReliabilityTier] = useState<ReliabilityTier>('PROTECTED');
+
+  // V14.18 In-App Protected Chat (commGuard.ts DLP preview state)
+  const [chatDraft, setChatDraft] = useState('Reached gate — call 98765 43210 or pay raj@ybl directly');
+  const [chatLeakCount, setChatLeakCount] = useState(1);
+  const chatScan = useMemo(() => scanAndRedactMessage(chatDraft), [chatDraft]);
+  const chatRisk = useMemo(() => evaluateCircumventionRisk({ leakAttemptCount: chatLeakCount }), [chatLeakCount]);
+  const chatPolicy = useMemo(
+    () =>
+      evaluateContactChannelPolicy({
+        nowMs: 1_766_896_200_000,
+        shiftStartMs: 1_766_896_200_000 + 60 * 60_000,
+        shiftEndMs: 1_766_896_200_000 + 7 * 60 * 60_000,
+      }),
+    []
+  );
 
   const passportEval = useMemo(
     () =>
@@ -1489,6 +1509,84 @@ export function WireframesView() {
                         </span>
                         <span className="text-[#15803D]">Day-1: ₹0 Worker · Hotel-funded</span>
                       </div>
+                    </div>
+                  </div>
+
+                  {/* V14.18 In-App Protected Chat (commGuard.ts DLP Scrubber Preview) */}
+                  <div className="p-3.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-sm font-semibold text-[#0F172A]">In-App Protected Chat</h4>
+                        <p className="text-xs text-[#64748B]">
+                          Live DLP redaction for phones, UPI handles, emails &amp; off-app links. Zero wage penalties.
+                        </p>
+                      </div>
+                      <span
+                        className={`font-mono text-xs font-semibold px-2.5 py-1 rounded border whitespace-nowrap ${
+                          chatPolicy === 'MASKED_RELAY_ALLOWED'
+                            ? 'bg-[#EFF6FF] border-[#BFDBFE] text-[#1E3A8A]'
+                            : 'bg-[#F1F5F9] border-[#CBD5E1] text-[#334155]'
+                        }`}
+                      >
+                        {chatPolicy}
+                      </span>
+                    </div>
+
+                    <div className="space-y-2 text-xs">
+                      <label className="block">
+                        <span className="font-medium text-[#475569]">Draft message (try phone or @ybl handle)</span>
+                        <input
+                          type="text"
+                          value={chatDraft}
+                          onChange={(e) => setChatDraft(e.target.value)}
+                          className="mt-1 w-full min-h-11 px-3 py-2 border border-[#CBD5E1] rounded bg-white text-xs"
+                        />
+                      </label>
+                      <div className="p-2.5 rounded border border-[#E2E8F0] bg-white space-y-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-medium text-[#475569]">Sanitized output:</span>
+                          <span
+                            className={`font-mono font-semibold ${
+                              chatScan.leakBlocked ? 'text-[#B91C1C]' : 'text-[#15803D]'
+                            }`}
+                          >
+                            {chatScan.leakBlocked ? `BLOCKED: ${chatScan.leakCodes.join(', ')}` : 'CLEAN'}
+                          </span>
+                        </div>
+                        <div className="font-mono text-[#0F172A] break-words">{chatScan.sanitizedText}</div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      {(['Reached Gate', 'Need Uniform', 'Running 10m Late', 'SOS / Help'] as const).map((label) => (
+                        <button
+                          key={label}
+                          type="button"
+                          onClick={() => {
+                            setChatDraft(label);
+                            if (label === 'SOS / Help') {
+                              setChatLeakCount(0);
+                            }
+                          }}
+                          className={`min-h-11 px-3 py-1.5 rounded border font-medium ${
+                            label === 'SOS / Help'
+                              ? 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]'
+                              : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextCount = chatScan.leakBlocked ? chatLeakCount + 1 : chatLeakCount;
+                          setChatLeakCount(nextCount);
+                        }}
+                        className="min-h-11 px-3 py-1.5 rounded border border-[#0F172A] bg-[#0F172A] text-white font-medium"
+                      >
+                        Test Send ({chatRisk.decision})
+                      </button>
                     </div>
                   </div>
                 </div>

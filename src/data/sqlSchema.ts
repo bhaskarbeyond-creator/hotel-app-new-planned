@@ -644,7 +644,7 @@ BEGIN
   IF OLD.settled_at IS NOT NULL AND (NEW.settled_at IS NULL OR NEW.settled_at < OLD.settled_at) THEN
     RAISE EXCEPTION 'payout_outbox.settled_at cannot be cleared or backdated';
   END IF;
-  IF OLD.status = 'SUCCEEDED' THEN
+  IF OLD.status IN ('SUCCEEDED', 'DEAD_LETTER') THEN
     IF NEW.tenant_id <> OLD.tenant_id
       OR NEW.id <> OLD.id
       OR NEW.idempotency_key <> OLD.idempotency_key
@@ -658,7 +658,7 @@ BEGIN
       OR NEW.last_dispatched_at IS DISTINCT FROM OLD.last_dispatched_at
       OR NEW.settled_at IS DISTINCT FROM OLD.settled_at
     THEN
-      RAISE EXCEPTION 'SUCCEEDED payout_outbox rows are immutable except audit notes (last_error)';
+      RAISE EXCEPTION 'Terminal payout_outbox rows (SUCCEEDED / DEAD_LETTER) are immutable except audit notes (last_error)';
     END IF;
   END IF;
   RETURN NEW;
@@ -700,13 +700,38 @@ CREATE TABLE IF NOT EXISTS atithi_v14.qr_token_redemptions (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_qr_redemptions_jti
   ON atithi_v14.qr_token_redemptions (jti);
 
--- [V14.17 P1] Append-only QR redemption registry: prevent un-redeeming (DELETE) or mutating (UPDATE) rows
+-- [V14.17 P1 / V14.18 P2-E] Append-only QR redemption registry: accurate error message (no RECOVERY_REVERSAL reference)
+CREATE OR REPLACE FUNCTION atithi_v14.deny_qr_redemption_mutation() RETURNS trigger
+LANGUAGE plpgsql SET search_path = atithi_v14, pg_temp AS $$
+BEGIN
+  RAISE EXCEPTION 'qr_token_redemptions is append-only (do not mutate or un-redeem QR tokens).';
+END; $$;
+
 DROP TRIGGER IF EXISTS trg_qr_token_redemptions_immutable ON atithi_v14.qr_token_redemptions;
 CREATE TRIGGER trg_qr_token_redemptions_immutable
   BEFORE UPDATE OR DELETE ON atithi_v14.qr_token_redemptions
+  FOR EACH ROW EXECUTE FUNCTION atithi_v14.deny_qr_redemption_mutation();
+
+-- [V14.18] Append-only sanitized in-app shift messages (DLP-redacted body, forced RLS, immutable audit trail)
+CREATE TABLE IF NOT EXISTS atithi_v14.shift_messages (
+  id              UUID NOT NULL,
+  tenant_id       UUID NOT NULL,
+  shift_id        TEXT NOT NULL CHECK (length(shift_id) BETWEEN 1 AND 128 AND length(regexp_replace(shift_id, E'[\\\\s\\\\u000B\\\\u00A0\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u3000\\\\uFEFF]+', '', 'g')) > 0),
+  sender_role     TEXT NOT NULL CHECK (length(sender_role) BETWEEN 1 AND 64),
+  body_sanitized  TEXT NOT NULL CHECK (length(body_sanitized) BETWEEN 1 AND 2000 AND length(regexp_replace(body_sanitized, E'[\\\\s\\\\u000B\\\\u00A0\\\\u2007-\\\\u200F\\\\u2028-\\\\u202F\\\\u205F\\\\u2060\\\\u3000\\\\uFEFF]+', '', 'g')) > 0),
+  leak_blocked    BOOLEAN NOT NULL DEFAULT false,
+  leak_codes      TEXT[] NOT NULL DEFAULT '{}',
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id) REFERENCES atithi_v14.tenants(id)
+);
+
+DROP TRIGGER IF EXISTS trg_shift_messages_immutable ON atithi_v14.shift_messages;
+CREATE TRIGGER trg_shift_messages_immutable
+  BEFORE UPDATE OR DELETE ON atithi_v14.shift_messages
   FOR EACH ROW EXECUTE FUNCTION atithi_v14.deny_mutation();
 
--- [D-03 / V14.15] Pooled Multi-Tenant RLS across ALL 15 tables (including tenants, webhook_events, payout_outbox & qr_token_redemptions)
+-- [D-03 / V14.18] Pooled Multi-Tenant RLS across ALL 16 tables (including tenants, webhook_events, payout_outbox, qr_token_redemptions & shift_messages)
 ALTER TABLE atithi_v14.tenants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE atithi_v14.tenants FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_self_isolation ON atithi_v14.tenants;
@@ -721,7 +746,7 @@ BEGIN
     'properties','actors','property_delegations','commands','bookings',
     'cancellations','assignments','attendance_events','banquet_reports',
     'journal_entries','journal_lines','webhook_events','payout_outbox',
-    'qr_token_redemptions'
+    'qr_token_redemptions','shift_messages'
   ] LOOP
     EXECUTE format('ALTER TABLE atithi_v14.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE atithi_v14.%I FORCE ROW LEVEL SECURITY', t);
@@ -776,6 +801,7 @@ export const POSTGRES_MIGRATION_SQL = POSTGRES_V14_MIGRATION_SQL;
 
 export const POSTGRES_ROLLBACK_SQL = `-- Safe Explicit Rollback (No CASCADE — protects unrelated schemas)
 BEGIN;
+DROP TRIGGER IF EXISTS trg_shift_messages_immutable ON atithi_v14.shift_messages;
 DROP TRIGGER IF EXISTS trg_qr_token_redemptions_immutable ON atithi_v14.qr_token_redemptions;
 DROP TRIGGER IF EXISTS trg_payout_outbox_no_delete_terminal ON atithi_v14.payout_outbox;
 DROP TRIGGER IF EXISTS trg_payout_outbox_immutable ON atithi_v14.payout_outbox;
@@ -787,6 +813,7 @@ DROP TRIGGER IF EXISTS trg_guard_earn ON atithi_v14.journal_entries;
 DROP TRIGGER IF EXISTS trg_banquet_report_integrity ON atithi_v14.banquet_reports;
 DROP TRIGGER IF EXISTS trg_attendance_integrity ON atithi_v14.attendance_events;
 DROP TRIGGER IF EXISTS trg_assignment_seat_capacity ON atithi_v14.assignments;
+DROP TABLE IF EXISTS atithi_v14.shift_messages;
 DROP TABLE IF EXISTS atithi_v14.qr_token_redemptions;
 DROP TABLE IF EXISTS atithi_v14.payout_outbox;
 DROP TABLE IF EXISTS atithi_v14.webhook_events;
@@ -802,6 +829,7 @@ DROP TABLE IF EXISTS atithi_v14.property_delegations;
 DROP TABLE IF EXISTS atithi_v14.actors;
 DROP TABLE IF EXISTS atithi_v14.properties;
 DROP TABLE IF EXISTS atithi_v14.tenants;
+DROP FUNCTION IF EXISTS atithi_v14.deny_qr_redemption_mutation();
 DROP FUNCTION IF EXISTS atithi_v14.guard_payout_outbox_delete();
 DROP FUNCTION IF EXISTS atithi_v14.guard_payout_outbox_update();
 DROP FUNCTION IF EXISTS atithi_v14.guard_webhook_event_transition();

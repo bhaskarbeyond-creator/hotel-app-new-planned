@@ -154,6 +154,7 @@ export interface RoleComplianceLicenceInput {
   role: RoleTier;
   psaraLicenseValid?: boolean;
   fssaiHygieneCertValid?: boolean;
+  alcoholLicenceVerified?: boolean;
 }
 
 export interface RoleComplianceLicenceResult {
@@ -169,6 +170,9 @@ export function evaluateRoleComplianceLicence(input: RoleComplianceLicenceInput)
   }
   if (FOOD_HANDLING_ROLES.has(input.role) && input.fssaiHygieneCertValid !== true) {
     missingRequirements.push(`Valid FSSAI food-hygiene certificate required for ${input.role}.`);
+  }
+  if (input.role === 'BARTENDER' && input.alcoholLicenceVerified !== true) {
+    missingRequirements.push('Verified alcohol service licence required for BARTENDER.');
   }
   return {
     compliant: missingRequirements.length === 0,

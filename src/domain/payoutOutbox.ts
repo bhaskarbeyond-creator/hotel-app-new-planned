@@ -141,6 +141,14 @@ export function claimOutboxJobForDispatch(job: PayoutOutboxJob, nowMs: number): 
   };
 }
 
+const UNICODE_WHITESPACE_REGEX = /[\s\u000B\u00A0\u2007-\u200F\u2028-\u202F\u205F\u2060\u3000\uFEFF]+/g;
+
+/** Shared V14.18 UTR normalizer aligned 1:1 with PostgreSQL uq_payout_outbox_norm_utr. */
+export function normalizeBankUtr(utr: string): string {
+  if (typeof utr !== 'string') return '';
+  return utr.replace(UNICODE_WHITESPACE_REGEX, '').toUpperCase();
+}
+
 export function recordOutboxSuccess(
   job: PayoutOutboxJob,
   providerUtr: string,
@@ -152,7 +160,7 @@ export function recordOutboxSuccess(
   if (typeof providerUtr !== 'string') {
     throw new RangeError('providerUtr is required when marking payout SUCCEEDED');
   }
-  const normalizedUtr = providerUtr.replace(/[\s\u000B\u00A0\u2007-\u200F\u2028-\u202F\u205F\u2060\u3000\uFEFF]+/g, '');
+  const normalizedUtr = normalizeBankUtr(providerUtr);
   if (normalizedUtr.length < 6) {
     throw new RangeError('providerUtr must contain at least 6 non-whitespace characters when marking payout SUCCEEDED');
   }
@@ -264,7 +272,7 @@ export function reconcileSettlementBatch(
   for (let i = 0; i < bankSettlements.length; i++) {
     const b = bankSettlements[i];
     const key = typeof b?.idempotencyKey === 'string' ? b.idempotencyKey.trim() : '';
-    const utr = typeof b?.utr === 'string' ? b.utr.trim().toUpperCase() : '';
+    const utr = normalizeBankUtr(b?.utr);
     if (!key) {
       invalidEntries.push(`bank[${i}]: missing idempotencyKey`);
       continue;

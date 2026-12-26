@@ -566,7 +566,8 @@ export function checkSettlementCompliance(input: SettlementComplianceInput): Fra
     return findings;
   }
 
-  // E1/E2: Strict normalized allow-list! Anything outside UPI|IMPS|NEFT|BANK_TRANSFER is BLOCKED.
+  // E1/E2/P3-A: Compliance screening normalizes channel case so lowercase cash/imprest variants can NEVER evade detection;
+  // payoutOutbox.createOutboxJob() enforces strict uppercase DBT allow-list ('UPI' | 'IMPS' | 'NEFT' | 'BANK_TRANSFER') at dispatch.
   const normChannel = typeof input.channel === 'string' ? input.channel.trim().toUpperCase() : '';
   if (normChannel === 'CASH' || normChannel === 'PETTY_CASH' || normChannel === 'IMPREST') {
     findings.push({

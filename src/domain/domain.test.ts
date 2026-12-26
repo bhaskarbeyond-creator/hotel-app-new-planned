@@ -1988,8 +1988,8 @@ test('[T-V1417-01] V14.17 Residual Hardening, Zero-Pocket-Risk Guard & First-Cla
     assert.ok(
       text.includes('DROP TRIGGER IF EXISTS trg_qr_token_redemptions_immutable ON atithi_v14.qr_token_redemptions;') &&
         text.includes('BEFORE UPDATE OR DELETE ON atithi_v14.qr_token_redemptions') &&
-        text.includes('FOR EACH ROW EXECUTE FUNCTION atithi_v14.deny_mutation();'),
-      `${label} missing append-only deny_mutation trigger on qr_token_redemptions`
+        text.includes('FOR EACH ROW EXECUTE FUNCTION atithi_v14.deny_qr_redemption_mutation();'),
+      `${label} missing append-only deny_qr_redemption_mutation trigger on qr_token_redemptions`
     );
     assert.ok(
       text.includes('CREATE OR REPLACE FUNCTION atithi_v14.guard_payout_outbox_delete()') &&
@@ -2338,8 +2338,123 @@ test('[T-V14171-01] V14.17.1: 16 Hospitality Roles, safetyGuard.ts, strict upper
   for (const [label, text] of [['001_atithi_v14.sql', migSql], ['sqlSchema.ts', sql.POSTGRES_V14_MIGRATION_SQL]] as const) {
     assert.equal(/E'[^']*\\v/.test(text), false, `${label} must not contain invalid PostgreSQL E'\\v' escape`);
     const matches = text.split(fullPattern).length - 1;
-    assert.equal(matches, 6, `${label} expected 6 occurrences of full Unicode whitespace regex, got ${matches}`);
+    assert.equal(matches, 8, `${label} expected 8 occurrences of full Unicode whitespace regex, got ${matches}`);
   }
 });
+
+test('[T-V1418-01] V14.18: commGuard DLP, shared normalizeBankUtr, BARTENDER licence, shift_messages SQL & DEAD_LETTER immutability', async () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const comm = await import('./commGuard');
+  const outbox = await import('./payoutOutbox');
+  const safety = await import('./safetyGuard');
+  const sql = await import('../data/sqlSchema');
+
+  // 1. commGuard.ts DLP redaction
+  const phoneAscii = comm.scanAndRedactMessage('Call me at +91 98765-43210 asap');
+  assert.equal(phoneAscii.leakBlocked, true);
+  assert.ok(phoneAscii.leakCodes.includes('PHONE_NUMBER_LEAK'));
+  assert.equal(phoneAscii.sanitizedText.includes('98765'), false);
+
+  // Telugu digits mobile number (9876543210 in Telugu: ౯౮౭౬౫౪౩౨౧౦)
+  const phoneTelugu = comm.scanAndRedactMessage('ఫోన్ చేయండి ౯౮౭౬౫ ౪౩౨౧౦');
+  assert.equal(phoneTelugu.leakBlocked, true);
+  assert.ok(phoneTelugu.leakCodes.includes('PHONE_NUMBER_LEAK'));
+  assert.ok(phoneTelugu.sanitizedText.includes('[REDACTED_PHONE]'));
+  assert.ok(phoneTelugu.sanitizedText.includes('ఫోన్'), 'Non-number Telugu text should remain intact');
+
+  // UPI handle & wa.me link
+  const upiAndLink = comm.scanAndRedactMessage('Pay raj@ybl or ping https://wa.me/919999999999');
+  assert.equal(upiAndLink.leakBlocked, true);
+  assert.ok(upiAndLink.leakCodes.includes('UPI_HANDLE_LEAK'));
+  assert.ok(upiAndLink.leakCodes.includes('OFF_APP_LINK_LEAK'));
+  assert.equal(upiAndLink.sanitizedText.includes('@ybl'), false);
+  assert.equal(upiAndLink.sanitizedText.includes('wa.me'), false);
+
+  // Email address
+  const emailScan = comm.scanAndRedactMessage('Send invoice to ops@example.com');
+  assert.equal(emailScan.leakBlocked, true);
+  assert.ok(emailScan.leakCodes.includes('EMAIL_LEAK'));
+  assert.equal(emailScan.sanitizedText.includes('ops@example.com'), false);
+
+  // Clean operational message passes untouched
+  const cleanMsg = comm.scanAndRedactMessage('Reached Gate 2, uniform ready');
+  assert.equal(cleanMsg.leakBlocked, false);
+  assert.equal(cleanMsg.leakCodes.length, 0);
+  assert.equal(cleanMsg.sanitizedText, 'Reached Gate 2, uniform ready');
+
+  // Contact channel policy: T-2h..T+2h masked relay window
+  const sStart = 1_766_900_000_000;
+  const sEnd = sStart + 6 * 60 * 60_000;
+  const twoH = 2 * 60 * 60_000;
+  assert.equal(comm.evaluateContactChannelPolicy({ nowMs: sStart - twoH - 1, shiftStartMs: sStart, shiftEndMs: sEnd }), 'STRICT_IN_APP_ONLY');
+  assert.equal(comm.evaluateContactChannelPolicy({ nowMs: sStart - twoH, shiftStartMs: sStart, shiftEndMs: sEnd }), 'MASKED_RELAY_ALLOWED');
+  assert.equal(comm.evaluateContactChannelPolicy({ nowMs: sEnd + twoH, shiftStartMs: sStart, shiftEndMs: sEnd }), 'MASKED_RELAY_ALLOWED');
+  assert.equal(comm.evaluateContactChannelPolicy({ nowMs: sEnd + twoH + 1, shiftStartMs: sStart, shiftEndMs: sEnd }), 'STRICT_IN_APP_ONLY');
+
+  // Circumvention risk never affects worker wages
+  const warn = comm.evaluateCircumventionRisk({ leakAttemptCount: 2 });
+  assert.equal(warn.decision, 'ALLOW_WARN');
+  assert.equal(warn.affectsWorkerWage, false);
+  const hold = comm.evaluateCircumventionRisk({ leakAttemptCount: 3 });
+  assert.equal(hold.decision, 'HOLD_REVIEW');
+  assert.equal(hold.affectsWorkerWage, false);
+
+  // 2. Shared normalizeBankUtr() collapses ideographic space U+3000 & casing
+  assert.equal(outbox.normalizeBankUtr('AB\u3000CD01'), 'ABCD01');
+  assert.equal(outbox.normalizeBankUtr('ab\u00A0cd\u200B01'), 'ABCD01');
+  const reconDup = outbox.reconcileSettlementBatch(
+    [
+      { idempotencyKey: 'K-1', amountPaise: 1000 },
+      { idempotencyKey: 'K-2', amountPaise: 1000 },
+    ],
+    [
+      { idempotencyKey: 'K-1', amountPaise: 1000, utr: 'AB\u3000CD01' },
+      { idempotencyKey: 'K-2', amountPaise: 1000, utr: 'ABCD01' },
+    ]
+  );
+  assert.equal(reconDup.balanced, false);
+  assert.deepEqual(reconDup.duplicateUtrs, ['ABCD01']);
+
+  // 3. P3-F: BARTENDER requires alcoholLicenceVerified === true
+  assert.equal(safety.evaluateRoleComplianceLicence({ role: 'BARTENDER', alcoholLicenceVerified: false }).compliant, false);
+  assert.equal(safety.evaluateRoleComplianceLicence({ role: 'BARTENDER', alcoholLicenceVerified: true }).compliant, true);
+
+  // 4. SQL checks: shift_messages, forced RLS, deny_mutation, DEAD_LETTER immutability, accurate QR error message, rollback drops
+  const migSql = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  const rollbackSql = fs.readFileSync(path.join(root, 'db/rollback.sql'), 'utf8');
+  for (const [label, text] of [['001_atithi_v14.sql', migSql], ['sqlSchema.ts', sql.POSTGRES_V14_MIGRATION_SQL]] as const) {
+    assert.ok(text.includes('CREATE TABLE IF NOT EXISTS atithi_v14.shift_messages'), `${label} missing shift_messages table`);
+    assert.ok(text.includes("'shift_messages'"), `${label} missing shift_messages in RLS loop`);
+    assert.ok(text.includes('trg_shift_messages_immutable'), `${label} missing shift_messages append-only trigger`);
+    assert.ok(
+      text.includes("qr_token_redemptions is append-only (do not mutate or un-redeem QR tokens)."),
+      `${label} missing accurate qr_token_redemptions trigger message (P2-E)`
+    );
+    assert.ok(
+      text.includes("Terminal payout_outbox rows (SUCCEEDED / DEAD_LETTER) are immutable except audit notes (last_error)"),
+      `${label} missing DEAD_LETTER update immutability`
+    );
+  }
+  for (const [label, rb] of [['rollback.sql', rollbackSql], ['POSTGRES_ROLLBACK_SQL', sql.POSTGRES_ROLLBACK_SQL]] as const) {
+    assert.ok(rb.includes('DROP TRIGGER IF EXISTS trg_shift_messages_immutable ON atithi_v14.shift_messages;'), `${label} missing shift_messages trigger drop`);
+    assert.ok(rb.includes('DROP TABLE IF EXISTS atithi_v14.shift_messages;'), `${label} missing shift_messages table drop`);
+    assert.ok(rb.includes('DROP FUNCTION IF EXISTS atithi_v14.deny_qr_redemption_mutation();'), `${label} missing deny_qr_redemption_mutation drop`);
+  }
+
+  // 5. WireframesView.tsx In-App Protected Chat hygiene: zero mojibake + min-h-11 buttons
+  const wfText = fs.readFileSync(path.join(root, 'src/views/WireframesView.tsx'), 'utf8');
+  for (const bad of ['Ã', 'â‚¹', 'Â', 'ðŸ', '\uFFFD']) {
+    assert.equal(wfText.includes(bad), false, `WireframesView.tsx contains mojibake token '${bad}'`);
+  }
+  const chatIdx = wfText.indexOf('>In-App Protected Chat<');
+  assert.ok(chatIdx >= 0, 'WireframesView.tsx missing In-App Protected Chat preview card');
+  const chatSlice = wfText.slice(chatIdx, chatIdx + 4500);
+  const chatBtns = chatSlice.match(/<button[\s\S]*?<\/button>/g) ?? [];
+  assert.ok(chatBtns.length >= 2, 'Expected buttons in In-App Protected Chat preview card');
+  for (const btn of chatBtns) {
+    assert.ok(btn.includes('min-h-11'), `Chat button missing min-h-11 touch target: ${btn.slice(0, 120)}`);
+  }
+});
+
 
 

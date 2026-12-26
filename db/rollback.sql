@@ -1,5 +1,6 @@
 -- Safe Explicit Rollback (No CASCADE — protects unrelated schemas)
 BEGIN;
+DROP TRIGGER IF EXISTS trg_shift_messages_immutable ON atithi_v14.shift_messages;
 DROP TRIGGER IF EXISTS trg_qr_token_redemptions_immutable ON atithi_v14.qr_token_redemptions;
 DROP TRIGGER IF EXISTS trg_payout_outbox_no_delete_terminal ON atithi_v14.payout_outbox;
 DROP TRIGGER IF EXISTS trg_payout_outbox_immutable ON atithi_v14.payout_outbox;
@@ -11,6 +12,7 @@ DROP TRIGGER IF EXISTS trg_guard_earn ON atithi_v14.journal_entries;
 DROP TRIGGER IF EXISTS trg_banquet_report_integrity ON atithi_v14.banquet_reports;
 DROP TRIGGER IF EXISTS trg_attendance_integrity ON atithi_v14.attendance_events;
 DROP TRIGGER IF EXISTS trg_assignment_seat_capacity ON atithi_v14.assignments;
+DROP TABLE IF EXISTS atithi_v14.shift_messages;
 DROP TABLE IF EXISTS atithi_v14.qr_token_redemptions;
 DROP TABLE IF EXISTS atithi_v14.payout_outbox;
 DROP TABLE IF EXISTS atithi_v14.webhook_events;
@@ -26,6 +28,7 @@ DROP TABLE IF EXISTS atithi_v14.property_delegations;
 DROP TABLE IF EXISTS atithi_v14.actors;
 DROP TABLE IF EXISTS atithi_v14.properties;
 DROP TABLE IF EXISTS atithi_v14.tenants;
+DROP FUNCTION IF EXISTS atithi_v14.deny_qr_redemption_mutation();
 DROP FUNCTION IF EXISTS atithi_v14.guard_payout_outbox_delete();
 DROP FUNCTION IF EXISTS atithi_v14.guard_payout_outbox_update();
 DROP FUNCTION IF EXISTS atithi_v14.guard_webhook_event_transition();
