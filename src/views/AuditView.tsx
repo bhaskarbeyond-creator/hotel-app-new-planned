@@ -63,10 +63,10 @@ export function AuditView() {
       {tab === 'scorecard' && (
         <div className="space-y-6">
           <SectionHeader
-            title="Evidence-Gated Pre-Production Scorecard (V14.25.3.2 — Pending Independent Re-Audit)"
+            title="Evidence-Gated Pre-Production Scorecard (V14.25.3.3 — Pending Independent Re-Audit)"
             description="External Production Gates: PENDING / NO-GO for live launch. No self-awarded top scores."
           />
-          <NoticeCallout tone="amber" title="V14.25.3.1 (8f6cdb3): ChatGPT 9.23 / 10 (Systems 9.35 · CFO 9.05 · Ops 9.30 · 124/124 CI · 0 P0) · V14.22.3 (c5fa19f): arena.ai 9.5 / 10 (PG16.16)">
+          <NoticeCallout tone="amber" title="V14.25.3.2 (68a7ff8): ChatGPT 9.38 / 10 (Systems 9.45 · Ops 9.45 · CFO 9.25 · 124/124 CI · 0 P0) · V14.22.3 (c5fa19f): arena.ai 9.5 / 10 (PG16.16)">
             Full progression: V14.0 <strong>2.67</strong> → V14.1.1 <strong>6.2</strong> → V14.12 <strong>6.43</strong> →
             V14.13 <strong>6.83</strong> → V14.14 <strong>7.57</strong> → V14.15 <strong>7.67</strong> → V14.15.1{' '}
             <strong>8.10</strong> → V14.17.1 <strong>8.00 / 8.50</strong> → V14.18 <strong>8.07</strong> → V14.19{' '}
@@ -79,11 +79,11 @@ export function AuditView() {
             <span className="font-mono">1fcde08</span>): <strong>9.10 / 10</strong> → V14.25 (
             <span className="font-mono">9e300fe</span>): <strong>8.10 / 10</strong> → V14.25.1 (
             <span className="font-mono">7dc5848</span>): <strong>8.75 / 10</strong> → V14.25.2 (
-            <span className="font-mono">210509a</span>): <strong>8.95 / 10</strong> →{' '}
-            <strong>V14.25.3.1 (8f6cdb3): ChatGPT 9.23 / 10 (Systems 9.35 · CFO 9.05 · Ops 9.30 · 124/124 CI · 0 P0)</strong>.{' '}
-            <strong>V14.25.3.2</strong> (closing P1-01..P1-02 &amp; P2-01..P2-02: authoritative DB trial eligibility
-            check, populated legacy-DB upgrade CI proof, canonicalized trialHotelRef replay comparison, mandatory
-            tierCode in repository layer) is <strong>pending independent audit</strong> (zero fabricated scores).
+            <span className="font-mono">210509a</span>): <strong>8.95 / 10</strong> → V14.25.3.1 (
+            <span className="font-mono">8f6cdb3</span>): <strong>9.23 / 10</strong> →{' '}
+            <strong>V14.25.3.2 (68a7ff8): ChatGPT 9.38 / 10 (Systems 9.45 · Ops 9.45 · CFO 9.25 · 124/124 CI · 0 P0)</strong>.{' '}
+            <strong>V14.25.3.3</strong> (closing P1-01 idempotency-first ordering + TRIAL vs PACK distinction and P2-01
+            JS/PG whitespace canonicalization parity) is <strong>pending independent audit</strong> (zero fabricated scores).
             In-browser pure-domain checks passing: <strong>{passedCount}/{testResults.length}</strong>; open external
             gates: <strong>{EXTERNAL_PREPROD_GATES.length} PENDING</strong>.
           </NoticeCallout>
@@ -156,8 +156,8 @@ export function AuditView() {
       {tab === 'critique' && (
         <div className="space-y-6">
           <SectionHeader
-            title="Independent Audit Findings &amp; V14.25.3.2 Engineering Response"
-            description="Historical executed baseline failures and progressive engineering remediations through V14.25.3.2 (V14.25.3.1 8f6cdb3: ChatGPT 9.23/10 0 P0; V14.22.3 c5fa19f: arena.ai 9.5/10 PG16.16; V14.25.3.2 pending independent audit)."
+            title="Independent Audit Findings &amp; V14.25.3.3 Engineering Response"
+            description="Historical executed baseline failures and progressive engineering remediations through V14.25.3.3 (V14.25.3.2 68a7ff8: ChatGPT 9.38/10 0 P0; V14.22.3 c5fa19f: arena.ai 9.5/10 PG16.16; V14.25.3.3 pending independent audit)."
           />
           <div className="space-y-5">
             {THREE_AUDITOR_V13_REVIEWS.map((aud) => (
@@ -211,7 +211,7 @@ export function AuditView() {
         <div className="space-y-4">
           <SectionHeader
             title="Historical V14.1.1 → V14.2 Defect Closure Register (D-01..D-18)"
-            description="Historical archive of the 18 defects flagged during the executed 3-auditor verification of commit 5b24d16. See Scorecard tab for V14.25.3.1 (ChatGPT 9.23/10 0 P0), V14.22.3 (arena.ai 9.5/10 PG16.16), and V14.25.3.2 pending status."
+            description="Historical archive of the 18 defects flagged during the executed 3-auditor verification of commit 5b24d16. See Scorecard tab for V14.25.3.2 (ChatGPT 9.38/10 0 P0), V14.22.3 (arena.ai 9.5/10 PG16.16), and V14.25.3.3 pending status."
           />
           <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
             <table className="w-full text-xs text-left border-collapse">

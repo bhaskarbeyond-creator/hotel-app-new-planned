@@ -377,6 +377,10 @@ test('[S-14] V14.25.3: completePayoutClaim rejects missing/invalid UTR before DB
     );
   }
   assert.equal(queried, false, 'Missing/invalid tierCode must fail before executing SQL query');
+
+  const { canonicalizeTrialHotelRef } = await import('./pgRepositories');
+  assert.equal(canonicalizeTrialHotelRef('\tHotel  X\n'), 'HOTEL X');
+  assert.equal(canonicalizeTrialHotelRef('\uFEFF\u00A0hotel\u000B\tX\r\n'), 'HOTEL X');
 });
 
 test('[S-02] POST /api/webhooks/razorpay fails closed (503) when secret is unconfigured', async () => {

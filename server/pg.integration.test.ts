@@ -950,6 +950,88 @@ test(
       assert.equal(mixedHttpReplay.status, 200);
       assert.equal(((await mixedHttpReplay.json()) as { reason: string }).reason, 'REPLAY_MATCHED');
 
+      // V14.25.3.3 P1-01: TRIAL_STANDARD (Key A) -> PACK_10 (Key B, same hotel) -> Retry Key A MUST return 200 REPLAY_MATCHED
+      const hotelXRef = 'HOTEL X CANON';
+      const keyATrial = `http-4b-hx-trial-${crypto.randomUUID()}`;
+      const keyBPack = `http-4b-hx-pack-${crypto.randomUUID()}`;
+      assert.equal(
+        (
+          await fetch(`${base}/api/sponsor/reservations`, {
+            method: 'POST',
+            headers: bearer(TENANT_A, 'BUYER', 'usr_buyer_a'),
+            body: JSON.stringify({
+              walletId: WALLET_A,
+              idempotencyKey: keyATrial,
+              trialHotelRef: hotelXRef,
+              tierCode: 'TRIAL_STANDARD',
+            }),
+          })
+        ).status,
+        201
+      );
+      assert.equal(
+        (
+          await fetch(`${base}/api/sponsor/reservations`, {
+            method: 'POST',
+            headers: bearer(TENANT_A, 'BUYER', 'usr_buyer_a'),
+            body: JSON.stringify({
+              walletId: WALLET_A,
+              idempotencyKey: keyBPack,
+              trialHotelRef: hotelXRef,
+              tierCode: 'PACK_10',
+            }),
+          })
+        ).status,
+        201
+      );
+      const retryKeyARes = await fetch(`${base}/api/sponsor/reservations`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'BUYER', 'usr_buyer_a'),
+        body: JSON.stringify({
+          walletId: WALLET_A,
+          idempotencyKey: keyATrial,
+          trialHotelRef: hotelXRef,
+          tierCode: 'TRIAL_STANDARD',
+        }),
+      });
+      assert.equal(retryKeyARes.status, 200, 'Retry of Key A after PACK_10 MUST return 200 REPLAY_MATCHED, not 409');
+      assert.equal(((await retryKeyARes.json()) as { reason: string }).reason, 'REPLAY_MATCHED');
+
+      // V14.25.3.3 P2-01: Tab/newline/multi-space padded historical row matches canonical replay & blocks distinct trial
+      const tabHistKey = `http-4b-tab-${crypto.randomUUID()}`;
+      await withTenantTx(pool, { tenantId: TENANT_A }, async (client) => {
+        await client.query(
+          `INSERT INTO atithi_v14.sponsor_budget_reservations
+             (tenant_id, id, wallet_id, idempotency_key, trial_hotel_ref, amount_paise)
+           VALUES ($1, $2, $3, $4, E'\\tHotel  Tab\\n', 77500)`,
+          [TENANT_A, crypto.randomUUID(), WALLET_A, tabHistKey]
+        );
+      });
+      const tabReplayRes = await fetch(`${base}/api/sponsor/reservations`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'BUYER', 'usr_buyer_a'),
+        body: JSON.stringify({
+          walletId: WALLET_A,
+          idempotencyKey: tabHistKey,
+          trialHotelRef: 'HOTEL TAB',
+          tierCode: 'TRIAL_STANDARD',
+        }),
+      });
+      assert.equal(tabReplayRes.status, 200);
+      assert.equal(((await tabReplayRes.json()) as { reason: string }).reason, 'REPLAY_MATCHED');
+      const tabDupTrialRes = await fetch(`${base}/api/sponsor/reservations`, {
+        method: 'POST',
+        headers: bearer(TENANT_A, 'BUYER', 'usr_buyer_a'),
+        body: JSON.stringify({
+          walletId: WALLET_A,
+          idempotencyKey: `http-4b-tab-dup-${crypto.randomUUID()}`,
+          trialHotelRef: '\tHotel\u00A0\uFEFFTab\n',
+          tierCode: 'TRIAL_STANDARD',
+        }),
+      });
+      assert.equal(tabDupTrialRes.status, 409);
+      assert.equal(((await tabDupTrialRes.json()) as { error: string }).error, 'TRIAL_ALREADY_REDEEMED');
+
       // 5. P1-01: Unified QR replay across /api/qr/redeem <-> /api/qr/verify (both directions -> 409)
       const legacyHeaders = {
         'content-type': 'application/json',

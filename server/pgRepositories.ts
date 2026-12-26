@@ -666,6 +666,16 @@ export async function appendShiftMessage(
 }
 
 /**
+ * Canonicalizes `trialHotelRef` identically to PostgreSQL:
+ * `UPPER(btrim(regexp_replace(trial_hotel_ref, E'[\\s\\u000B\\u00A0\\uFEFF]+', ' ', 'g')))`.
+ */
+export function canonicalizeTrialHotelRef(raw: string): string {
+  return raw.replace(/[\s\u000B\u00A0\uFEFF]+/g, ' ').trim().toUpperCase();
+}
+
+const SQL_CANONICAL_TRIAL_REF = `UPPER(btrim(regexp_replace(trial_hotel_ref, E'[\\\\s\\\\u000B\\\\u00A0\\\\uFEFF]+', ' ', 'g')))`;
+
+/**
  * Inserts an idempotent sponsor budget reservation into `atithi_v14.sponsor_budget_reservations`.
  * Never writes directly to `sponsor_budget_wallets`: the SECURITY DEFINER AFTER INSERT trigger
  * (`reserve_sponsor_budget_atomic`) atomically debits `reserved_paise` only when a new row is inserted.
@@ -679,7 +689,9 @@ export async function reserveSponsorBudget(
   const tenantId = assertUuid(input.tenantId, 'TENANT_ID').toLowerCase();
   const walletId = assertUuid(input.walletId, 'WALLET_ID').toLowerCase();
   const idempotencyKey = assertBoundedText(input.idempotencyKey, 'IDEMPOTENCY_KEY', 128);
-  const trialHotelRef = assertBoundedText(input.trialHotelRef, 'TRIAL_HOTEL_REF', 128).trim().toUpperCase();
+  const trialHotelRef = canonicalizeTrialHotelRef(
+    assertBoundedText(input.trialHotelRef, 'TRIAL_HOTEL_REF', 128)
+  );
 
   if (
     typeof input.tierCode !== 'string' ||
@@ -695,21 +707,76 @@ export async function reserveSponsorBudget(
     throw new Error('INVALID_TIER_AMOUNT');
   }
 
-  // P1-01: Authoritative single-trial eligibility check inside caller's tenant before INSERT.
-  // Serializes concurrent distinct-key TRIAL_STANDARD claims for the same (tenant_id, trialHotelRef).
+  const resolveExistingByKey = async (): Promise<
+    | { reserved: false; reason: 'REPLAY_MATCHED'; reservation: SponsorBudgetReservationRecord }
+    | { reserved: false; reason: 'IDEMPOTENCY_CONFLICT'; existing: SponsorBudgetReservationRecord }
+    | null
+  > => {
+    const existingRes = await client.query<{
+      tenant_id: string;
+      id: string;
+      wallet_id: string;
+      idempotency_key: string;
+      trial_hotel_ref: string;
+      amount_paise: string | number;
+      created_at: Date;
+    }>(
+      `SELECT tenant_id, id, wallet_id, idempotency_key, trial_hotel_ref, amount_paise, created_at
+       FROM atithi_v14.sponsor_budget_reservations
+       WHERE tenant_id = $1 AND idempotency_key = $2`,
+      [tenantId, idempotencyKey]
+    );
+    if (existingRes.rows.length === 0) {
+      return null;
+    }
+    const row = existingRes.rows[0];
+    const existing: SponsorBudgetReservationRecord = {
+      tenantId: row.tenant_id.toLowerCase(),
+      id: row.id.toLowerCase(),
+      walletId: row.wallet_id.toLowerCase(),
+      idempotencyKey: row.idempotency_key,
+      trialHotelRef: row.trial_hotel_ref,
+      amountPaise: Number(row.amount_paise),
+      createdAt: new Date(row.created_at),
+    };
+    const refMatches = canonicalizeTrialHotelRef(existing.trialHotelRef) === trialHotelRef;
+    const payloadMatches =
+      existing.walletId.toLowerCase() === walletId.toLowerCase() &&
+      existing.amountPaise === input.amountPaise &&
+      refMatches;
+
+    if (payloadMatches) {
+      return { reserved: false, reason: 'REPLAY_MATCHED', reservation: existing };
+    }
+    return { reserved: false, reason: 'IDEMPOTENCY_CONFLICT', existing };
+  };
+
+  // Serialize concurrent TRIAL_STANDARD claims for the same (tenant_id, canonical trialHotelRef).
   if (input.tierCode === 'TRIAL_STANDARD') {
     await client.query(
       `SELECT pg_advisory_xact_lock(hashtextextended($1 || ':trial:' || $2, 0))`,
       [tenantId, trialHotelRef]
     );
+  }
+
+  // Step 1 (P1-01): Always resolve existing (tenant_id, idempotency_key) FIRST so legitimate
+  // retries return REPLAY_MATCHED (or IDEMPOTENCY_CONFLICT) instead of TRIAL_ALREADY_REDEEMED.
+  const preExisting = await resolveExistingByKey();
+  if (preExisting !== null) {
+    return preExisting;
+  }
+
+  // Step 2 (P1-01): Only for a brand-new idempotency_key on TRIAL_STANDARD, block duplicate trials
+  // (matching TRIAL_STANDARD amount_paise only, NOT PACK_10 / PACK_25 purchases).
+  if (input.tierCode === 'TRIAL_STANDARD') {
     const priorTrialRes = await client.query<{ id: string }>(
       `SELECT id
        FROM atithi_v14.sponsor_budget_reservations
        WHERE tenant_id = $1
-         AND UPPER(TRIM(trial_hotel_ref)) = $2
-         AND idempotency_key <> $3
+         AND amount_paise = $3
+         AND ${SQL_CANONICAL_TRIAL_REF} = $2
        LIMIT 1`,
-      [tenantId, trialHotelRef, idempotencyKey]
+      [tenantId, trialHotelRef, SPONSOR_TIER_PRICING_PAISE.TRIAL_STANDARD]
     );
     if (priorTrialRes.rows.length > 0) {
       return { reserved: false, reason: 'TRIAL_ALREADY_REDEEMED' };
@@ -735,49 +802,11 @@ export async function reserveSponsorBudget(
   );
 
   if (res.rowCount === 0 || res.rows.length === 0) {
-    // P2-03: Compare immutable payload fields (normalizing UUIDs to lowercase) to distinguish
-    // safe REPLAY_MATCHED from IDEMPOTENCY_CONFLICT.
-    const existingRes = await client.query<{
-      tenant_id: string;
-      id: string;
-      wallet_id: string;
-      idempotency_key: string;
-      trial_hotel_ref: string;
-      amount_paise: string | number;
-      created_at: Date;
-    }>(
-      `SELECT tenant_id, id, wallet_id, idempotency_key, trial_hotel_ref, amount_paise, created_at
-       FROM atithi_v14.sponsor_budget_reservations
-       WHERE tenant_id = $1 AND idempotency_key = $2`,
-      [tenantId, idempotencyKey]
-    );
-
-    if (existingRes.rows.length === 0) {
+    const raced = await resolveExistingByKey();
+    if (raced === null) {
       throw new Error('RESERVATION_CONFLICT_NOT_FOUND');
     }
-
-    const row = existingRes.rows[0];
-    const existing: SponsorBudgetReservationRecord = {
-      tenantId: row.tenant_id.toLowerCase(),
-      id: row.id.toLowerCase(),
-      walletId: row.wallet_id.toLowerCase(),
-      idempotencyKey: row.idempotency_key,
-      trialHotelRef: row.trial_hotel_ref,
-      amountPaise: Number(row.amount_paise),
-      createdAt: new Date(row.created_at),
-    };
-
-    const refMatches = existing.trialHotelRef.trim().toUpperCase() === trialHotelRef;
-
-    const payloadMatches =
-      existing.walletId.toLowerCase() === walletId.toLowerCase() &&
-      existing.amountPaise === input.amountPaise &&
-      refMatches;
-
-    if (payloadMatches) {
-      return { reserved: false, reason: 'REPLAY_MATCHED', reservation: existing };
-    }
-    return { reserved: false, reason: 'IDEMPOTENCY_CONFLICT', existing };
+    return raced;
   }
 
   const row = res.rows[0];
