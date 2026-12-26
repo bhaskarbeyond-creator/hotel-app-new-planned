@@ -392,6 +392,54 @@ test('[S-14] V14.25.3: completePayoutClaim rejects missing/invalid UTR before DB
   assert.ok(SQL_CANONICAL_TRIAL_REF.includes('\\\\u202F'));
 });
 
+test('[S-15] V14.26 Stage 4C: raw-byte HMAC webhook verifier & fail-closed RazorpayXSandboxAdapter', async () => {
+  const { verifyRazorpayWebhookSignature } = await import('./webhooks');
+  const { RazorpayXSandboxAdapter } = await import('./payoutWorker');
+
+  const secret = 'whsec_stage4c_test_key';
+  const rawBuf = Buffer.from('{"event":"payout.processed","id":"evt_4c_1"}', 'utf8');
+  const validSig = crypto.createHmac('sha256', secret).update(rawBuf).digest('hex');
+
+  assert.equal(verifyRazorpayWebhookSignature(rawBuf, validSig, secret).status, 'VERIFIED');
+  assert.equal(verifyRazorpayWebhookSignature(rawBuf.toString('utf8'), validSig, secret).status, 'VERIFIED');
+  assert.equal(
+    verifyRazorpayWebhookSignature(Buffer.from('{"event":"payout.processed","id":"evt_4c_2"}'), validSig, secret).status,
+    'INVALID'
+  );
+  assert.equal(verifyRazorpayWebhookSignature(rawBuf, undefined, secret).status, 'INVALID');
+  assert.equal(verifyRazorpayWebhookSignature(rawBuf, 'not-hex', secret).status, 'INVALID');
+  assert.equal(verifyRazorpayWebhookSignature(rawBuf, validSig, 'wrong_secret').status, 'INVALID');
+  assert.equal(verifyRazorpayWebhookSignature(rawBuf, validSig, '').status, 'UNCONFIGURED');
+  assert.equal(verifyRazorpayWebhookSignature(rawBuf, validSig, undefined).status, 'UNCONFIGURED');
+
+  // Fail-closed adapter when env vars are unset (never fabricates UTRs)
+  const unconfigured = new RazorpayXSandboxAdapter({ keyId: '', keySecret: '', accountNumber: '' });
+  await assert.rejects(
+    () =>
+      unconfigured.dispatchPayout({
+        tenantId: '11111111-aaaa-4bbb-8ccc-000000000001',
+        id: '11111111-aaaa-4bbb-8ccc-000000000999',
+        idempotencyKey: 's15-po-1',
+        amountPaise: 45_000,
+        channel: 'UPI',
+        status: 'DISPATCHING',
+        attempts: 1,
+        maxAttempts: 5,
+        providerUtr: null,
+        lastError: null,
+        nextAttemptAt: new Date(),
+        lastDispatchedAt: new Date(),
+        settledAt: null,
+        createdAt: new Date(),
+        claimOwner: 'worker-1',
+        claimGeneration: 1,
+        claimedAt: new Date(),
+        leaseExpiresAt: new Date(Date.now() + 60_000),
+      }),
+    /PROVIDER_NOT_CONFIGURED/
+  );
+});
+
 test('[S-02] POST /api/webhooks/razorpay fails closed (503) when secret is unconfigured', async () => {
   await withServer({ razorpayWebhookSecret: '' }, async (base) => {
     const res = await fetch(`${base}/api/webhooks/razorpay`, {

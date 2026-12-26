@@ -39,7 +39,10 @@ import {
   verifySponsorWalletAccess,
   type SponsorTierCode,
 } from './pgRepositories';
-import { verifyRazorpayWebhookSignature } from '../src/domain/paymentProvider';
+import {
+  processRazorpayWebhookEvent,
+  verifyRazorpayWebhookSignature,
+} from './webhooks';
 import {
   computeServerKycHash,
   computeWorkerDocHash,
@@ -97,6 +100,8 @@ export interface ServerConfig {
   sessionSecret?: string;
   /** V14.25: Optional environment override (defaults to process.env.NODE_ENV) */
   nodeEnv?: string;
+  /** V14.26: Optional default server-resolved tenant UUID for Razorpay webhooks */
+  razorpayWebhookTenantId?: string;
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown, extraHeaders?: Record<string, string>): void {
@@ -136,7 +141,7 @@ export function mapPgErrorToHttp(err: unknown): { status: number; error: string 
   }
 }
 
-function readRawBody(req: IncomingMessage): Promise<string> {
+function readRawBodyBytes(req: IncomingMessage): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let total = 0;
@@ -154,12 +159,16 @@ function readRawBody(req: IncomingMessage): Promise<string> {
       chunks.push(chunk);
     });
     req.on('end', () => {
-      if (!aborted) resolve(Buffer.concat(chunks).toString('utf8'));
+      if (!aborted) resolve(Buffer.concat(chunks));
     });
     req.on('error', (err) => {
       if (!aborted) reject(err);
     });
   });
+}
+
+async function readRawBody(req: IncomingMessage): Promise<string> {
+  return (await readRawBodyBytes(req)).toString('utf8');
 }
 
 export function createAtithiOpsServer(config?: ServerConfig): http.Server {
@@ -169,6 +178,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
   const qrSigningSecret = config?.qrSigningSecret ?? process.env.QR_SIGNING_SECRET ?? '';
   const serverKycPepper = config?.serverKycPepper ?? process.env.SERVER_KYC_PEPPER ?? '';
   const overrideSigningSecret = config?.overrideSigningSecret ?? process.env.OVERRIDE_SIGNING_SECRET ?? '';
+  const webhookTenantId = config?.razorpayWebhookTenantId ?? process.env.RAZORPAY_WEBHOOK_TENANT_ID ?? '';
   const nodeEnv = config?.nodeEnv ?? process.env.NODE_ENV ?? 'development';
   const sessionSecret = resolveSessionSecret(config?.sessionSecret, nodeEnv);
   const databaseUrl = config?.databaseUrl ?? process.env.DATABASE_URL ?? '';
@@ -235,39 +245,122 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
       }
 
       if (method === 'POST' && url === '/api/webhooks/razorpay') {
-        if (!webhookSecret) {
+        const sigHeader = req.headers['x-razorpay-signature'];
+        const signature = Array.isArray(sigHeader) ? sigHeader[0] : sigHeader;
+        const rawBuf = await readRawBodyBytes(req);
+        const check = verifyRazorpayWebhookSignature(rawBuf, signature, webhookSecret);
+        if (check.status === 'UNCONFIGURED') {
           sendJson(res, 503, {
             error: 'WEBHOOK_SECRET_NOT_CONFIGURED',
             message: 'Fail-closed: RAZORPAY_WEBHOOK_SECRET must be set to accept webhooks.',
           });
           return;
         }
-        const sigHeader = req.headers['x-razorpay-signature'];
-        const signature = Array.isArray(sigHeader) ? sigHeader[0] ?? '' : sigHeader ?? '';
-        const rawBody = await readRawBody(req);
-        const check = verifyRazorpayWebhookSignature(rawBody, signature, webhookSecret);
-        if (!check.verified) {
+        if (check.status === 'INVALID') {
           sendJson(res, 401, {
             error: 'INVALID_WEBHOOK_SIGNATURE',
             reason: check.reason,
           });
           return;
         }
-        let parsed: { event?: string; id?: string } = {};
+        let parsed: Record<string, unknown>;
         try {
-          parsed = JSON.parse(rawBody) as { event?: string; id?: string };
+          const decoded = JSON.parse(rawBuf.toString('utf8')) as unknown;
+          if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) {
+            sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
+            return;
+          }
+          parsed = decoded as Record<string, unknown>;
         } catch {
           sendJson(res, 400, { error: 'INVALID_JSON_PAYLOAD' });
           return;
         }
-        sendJson(res, 200, {
-          accepted: true,
-          signatureVerified: true,
-          event: parsed.event ?? 'unknown',
-          eventId: parsed.id ?? null,
-          payloadFingerprint: sha256HexSync(rawBody),
-          persistence: 'PENDING_PG16_POOL', // Next: INSERT INTO atithi_v14.webhook_events
-        });
+        const eventIdHeader = req.headers['x-razorpay-event-id'];
+        const rawEventId =
+          typeof parsed.id === 'string' && parsed.id.trim()
+            ? parsed.id.trim()
+            : Array.isArray(eventIdHeader)
+              ? (eventIdHeader[0] ?? '').trim()
+              : (eventIdHeader ?? '').trim();
+        const eventType = typeof parsed.event === 'string' && parsed.event.trim() ? parsed.event.trim() : 'unknown';
+
+        if (!activePgPool) {
+          sendJson(res, 200, {
+            accepted: true,
+            signatureVerified: true,
+            event: eventType,
+            eventId: rawEventId || null,
+            payloadFingerprint: sha256HexSync(rawBuf.toString('utf8')),
+            persistence: 'PENDING_PG16_POOL',
+          });
+          return;
+        }
+
+        if (!rawEventId || rawEventId.length > 128) {
+          sendJson(res, 400, { error: 'INVALID_EVENT_ID' });
+          return;
+        }
+        // Only consult tenant header AFTER raw-body HMAC signature verification succeeded;
+        // prefer server-configured RAZORPAY_WEBHOOK_TENANT_ID mapping.
+        const tenantHeaderRaw = req.headers['x-tenant-id'];
+        const tenantHeader = Array.isArray(tenantHeaderRaw) ? tenantHeaderRaw[0] : tenantHeaderRaw;
+        const resolvedTenantId = webhookTenantId.trim() || (tenantHeader ?? '').trim();
+        if (!resolvedTenantId || !STRICT_UUID_REGEX.test(resolvedTenantId)) {
+          sendJson(res, 400, { error: 'MISSING_OR_INVALID_TENANT_ID' });
+          return;
+        }
+
+        const payoutEntity = (
+          (parsed.payload as { payout?: { entity?: Record<string, unknown> } } | undefined)?.payout?.entity ??
+          undefined
+        );
+        const payoutNotes = (payoutEntity?.notes as Record<string, unknown> | undefined) ?? undefined;
+        const payoutId =
+          typeof parsed.payoutId === 'string'
+            ? parsed.payoutId
+            : typeof payoutNotes?.payout_id === 'string'
+              ? payoutNotes.payout_id
+              : undefined;
+        const providerUtr =
+          typeof parsed.providerUtr === 'string'
+            ? parsed.providerUtr
+            : typeof payoutEntity?.utr === 'string'
+              ? payoutEntity.utr
+              : undefined;
+        const failureReason =
+          typeof parsed.failureReason === 'string'
+            ? parsed.failureReason
+            : typeof payoutEntity?.failure_reason === 'string'
+              ? payoutEntity.failure_reason
+              : undefined;
+
+        try {
+          const outcome = await processRazorpayWebhookEvent(activePgPool, {
+            tenantId: resolvedTenantId,
+            eventId: rawEventId,
+            eventType,
+            rawBody: rawBuf,
+            payoutId,
+            providerUtr,
+            failureReason,
+          });
+          sendJson(res, 200, {
+            accepted: true,
+            signatureVerified: true,
+            status: outcome.status,
+            event: eventType,
+            eventId: rawEventId,
+            payloadFingerprint: outcome.payloadFingerprint,
+            persistence: 'PG16_WEBHOOK_EVENTS',
+            payoutReconciled: outcome.payoutReconciled,
+          });
+        } catch (err) {
+          if (err instanceof Error && err.message.startsWith('INVALID_')) {
+            sendJson(res, 400, { error: err.message });
+            return;
+          }
+          throw err;
+        }
         return;
       }
 
@@ -892,6 +985,72 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         sendJson(res, 200, {
           redeemed: true,
           record: result.record,
+        });
+        return;
+      }
+
+      if (method === 'GET' && url === '/api/payouts/reconcile') {
+        if (!sessionSecret) {
+          sendJson(res, 503, { error: 'AUTH_NOT_CONFIGURED' });
+          return;
+        }
+        const auth = requireRoles(
+          authenticateRequest(req, { secret: sessionSecret }),
+          ['ADMIN', 'SYSTEM']
+        );
+        if (!auth.ok) {
+          sendJson(res, auth.status, { error: auth.error });
+          return;
+        }
+        if (!activePgPool) {
+          sendJson(res, 503, { error: 'DATABASE_NOT_CONFIGURED' });
+          return;
+        }
+        const metrics = await withTenantTx(activePgPool, { tenantId: auth.ctx.tenantId }, async (client) => {
+          const r = await client.query<{
+            pending_count: number;
+            dispatching_count: number;
+            retry_wait_count: number;
+            succeeded_count: number;
+            dead_letter_count: number;
+            stale_lease_count: number;
+            total_disbursed_paise: string;
+            missing_utr_count: number;
+          }>(
+            `SELECT
+               COUNT(*) FILTER (WHERE status = 'PENDING')::int AS pending_count,
+               COUNT(*) FILTER (WHERE status = 'DISPATCHING')::int AS dispatching_count,
+               COUNT(*) FILTER (WHERE status = 'RETRY_WAIT')::int AS retry_wait_count,
+               COUNT(*) FILTER (WHERE status = 'SUCCEEDED')::int AS succeeded_count,
+               COUNT(*) FILTER (WHERE status = 'DEAD_LETTER')::int AS dead_letter_count,
+               COUNT(*) FILTER (
+                 WHERE status = 'DISPATCHING'
+                   AND COALESCE(lease_expires_at, next_attempt_at) < now()
+               )::int AS stale_lease_count,
+               COALESCE(SUM(amount_paise) FILTER (WHERE status = 'SUCCEEDED'), 0)::bigint AS total_disbursed_paise,
+               COUNT(*) FILTER (
+                 WHERE status = 'SUCCEEDED'
+                   AND (provider_utr IS NULL OR btrim(provider_utr) = '')
+               )::int AS missing_utr_count
+             FROM atithi_v14.payout_outbox
+             WHERE tenant_id = $1`,
+            [auth.ctx.tenantId]
+          );
+          return r.rows[0];
+        });
+        const staleLeaseCount = Number(metrics?.stale_lease_count ?? 0);
+        const missingUtrCount = Number(metrics?.missing_utr_count ?? 0);
+        sendJson(res, 200, {
+          tenantId: auth.ctx.tenantId,
+          pendingCount: Number(metrics?.pending_count ?? 0),
+          dispatchingCount: Number(metrics?.dispatching_count ?? 0),
+          retryWaitCount: Number(metrics?.retry_wait_count ?? 0),
+          succeededCount: Number(metrics?.succeeded_count ?? 0),
+          deadLetterCount: Number(metrics?.dead_letter_count ?? 0),
+          staleLeaseCount,
+          totalDisbursedPaise: Number(metrics?.total_disbursed_paise ?? 0),
+          missingUtrCount,
+          reconciled: staleLeaseCount === 0 && missingUtrCount === 0,
         });
         return;
       }

@@ -10,6 +10,7 @@ import {
   redeemQrTokenAtomic,
   reserveSponsorBudget,
 } from './pgRepositories';
+import type { PayoutProviderAdapter } from './payoutWorker';
 
 const DATABASE_URL = process.env.DATABASE_URL?.trim() ?? '';
 const TENANT_A = '11111111-aaaa-4bbb-8ccc-000000000001';
@@ -1334,4 +1335,226 @@ test(
     }
   }
 );
+
+test(
+  '[PG-10] V14.26 Stage 4C: fenced payout worker cycle, stale worker rejection, webhook replay/tamper guard, and GET /api/payouts/reconcile',
+  { skip: skipReason },
+  async () => {
+    const { createAtithiOpsServer } = await import('./index');
+    const { signSessionToken } = await import('./auth');
+    const { runPayoutDispatchCycle } = await import('./payoutWorker');
+
+    const sessionSecret = 'ci-stage4c-session-secret-at-least-32-chars!!';
+    const webhookSecret = 'ci-stage4c-razorpay-webhook-secret';
+    const pool = createPgPool({ connectionString: DATABASE_URL });
+    const server = createAtithiOpsServer({
+      pgPool: pool,
+      sessionSecret,
+      razorpayWebhookSecret: webhookSecret,
+      razorpayWebhookTenantId: TENANT_B,
+      nodeEnv: 'test',
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const addr = server.address();
+    assert.ok(addr && typeof addr === 'object');
+    const base = `http://127.0.0.1:${addr.port}`;
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const exp = nowSec + 3600;
+    const bearer = (tenantId: string, role: 'ADMIN' | 'SYSTEM' | 'BUYER', sub = 'usr_ops_4c') => ({
+      'content-type': 'application/json',
+      authorization: `Bearer ${signSessionToken({ sub, tenantId, role, iat: nowSec, exp }, sessionSecret)}`,
+    });
+
+    try {
+      const poOk = crypto.randomUUID();
+      const poRetry = crypto.randomUUID();
+      const poStale = crypto.randomUUID();
+      const poPerm = crypto.randomUUID();
+
+      await withTenantTx(pool, { tenantId: TENANT_B }, async (client) => {
+        await client.query(
+          `INSERT INTO atithi_v14.payout_outbox (tenant_id, id, idempotency_key, amount_paise, channel, status, attempts, max_attempts, last_error) VALUES
+             ($1, $2, $6, 50000, 'UPI', 'PENDING', 0, 5, NULL),
+             ($1, $3, $7, 60000, 'UPI', 'PENDING', 0, 5, 'INIT_NET_ERR'),
+             ($1, $4, $8, 70000, 'UPI', 'PENDING', 0, 5, NULL),
+             ($1, $5, $9, 80000, 'UPI', 'PENDING', 0, 5, NULL)`,
+          [
+            TENANT_B,
+            poOk,
+            poRetry,
+            poStale,
+            poPerm,
+            `4c-ok-${poOk}`,
+            `4c-retry-${poRetry}`,
+            `4c-stale-${poStale}`,
+            `4c-perm-${poPerm}`,
+          ]
+        );
+      });
+
+      const adapter: PayoutProviderAdapter = {
+        name: 'CI_TEST_ADAPTER',
+        async dispatchPayout(job) {
+          if (job.id === poOk) {
+            return { status: 'SUCCEEDED', providerUtr: 'hdfc261226ok100' };
+          }
+          if (job.id === poRetry) {
+            return { status: 'RETRYABLE_FAILURE', error: 'GATEWAY_503' };
+          }
+          if (job.id === poStale) {
+            // Simulate slow network dispatch whose lease expired before completion commit
+            await withTenantTx(pool, { tenantId: TENANT_B }, async (client) => {
+              await client.query(
+                `UPDATE atithi_v14.payout_outbox
+                 SET lease_expires_at = now() - interval '1 minute',
+                     next_attempt_at = now() - interval '1 minute'
+                 WHERE tenant_id = $1 AND id = $2`,
+                [TENANT_B, poStale]
+              );
+            });
+            return { status: 'SUCCEEDED', providerUtr: 'hdfc261226stl01' };
+          }
+          return { status: 'PERMANENT_FAILURE', error: 'INVALID_VPA' };
+        },
+      };
+
+      const summary = await runPayoutDispatchCycle(pool, TENANT_B, 'worker-4c-1', adapter, {
+        batchLimit: 10,
+        leaseSeconds: 120,
+        reclaimExpired: false,
+        baseBackoffSeconds: 45,
+      });
+
+      assert.equal(summary.claimedCount, 4);
+      assert.deepEqual(summary.succeededIds, [poOk]);
+      assert.deepEqual(summary.retryWaitIds, [poRetry]);
+      assert.deepEqual(summary.failedPermanentIds, [poPerm]);
+      assert.deepEqual(summary.staleRejectedIds, [poStale]);
+
+      // Verify RETRY_WAIT preserves last_error and advances next_attempt_at
+      const retryRow = await withTenantTx(pool, { tenantId: TENANT_B }, async (client) => {
+        const r = await client.query<{ status: string; last_error: string | null; future_backoff: boolean }>(
+          `SELECT status, last_error, (next_attempt_at > now()) AS future_backoff
+           FROM atithi_v14.payout_outbox
+           WHERE tenant_id = $1 AND id = $2`,
+          [TENANT_B, poRetry]
+        );
+        return r.rows[0];
+      });
+      assert.equal(retryRow.status, 'RETRY_WAIT');
+      assert.equal(retryRow.future_backoff, true);
+      assert.ok(retryRow.last_error?.includes('INIT_NET_ERR'));
+      assert.ok(retryRow.last_error?.includes('GATEWAY_503'));
+
+      // Reconcile while poStale has expired lease -> reconciled === false, staleLeaseCount === 1
+      const recBefore = await fetch(`${base}/api/payouts/reconcile`, {
+        method: 'GET',
+        headers: bearer(TENANT_B, 'ADMIN'),
+      });
+      assert.equal(recBefore.status, 200);
+      const recBeforeJson = (await recBefore.json()) as {
+        reconciled: boolean;
+        staleLeaseCount: number;
+      };
+      assert.equal(recBeforeJson.reconciled, false);
+      assert.equal(recBeforeJson.staleLeaseCount, 1);
+
+      // Tampered webhook signature MUST return 401 and insert 0 DB rows
+      const tamperedEventId = `evt_tampered_${crypto.randomUUID()}`;
+      const tamperedBody = JSON.stringify({
+        id: tamperedEventId,
+        event: 'payout.processed',
+        payoutId: poStale,
+        providerUtr: 'HDFC261226FAKE1',
+      });
+      const tamperedRes = await fetch(`${base}/api/webhooks/razorpay`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-razorpay-signature': '0'.repeat(64),
+        },
+        body: tamperedBody,
+      });
+      assert.equal(tamperedRes.status, 401);
+      const tamperedCount = await withTenantTx(pool, { tenantId: TENANT_B }, async (client) => {
+        const r = await client.query<{ c: number }>(
+          'SELECT COUNT(*)::int AS c FROM atithi_v14.webhook_events WHERE tenant_id = $1 AND provider_event_id = $2',
+          [TENANT_B, tamperedEventId]
+        );
+        return r.rows[0].c;
+      });
+      assert.equal(tamperedCount, 0);
+
+      // Valid signed webhook reconciles poStale -> SUCCEEDED; duplicate replay -> DUPLICATE_IGNORED
+      const validEventId = `evt_valid_${crypto.randomUUID()}`;
+      const validBody = JSON.stringify({
+        id: validEventId,
+        event: 'payout.processed',
+        payoutId: poStale,
+        providerUtr: 'hdfc261226whk01',
+      });
+      const validSig = crypto.createHmac('sha256', webhookSecret).update(Buffer.from(validBody, 'utf8')).digest('hex');
+
+      const whFirst = await fetch(`${base}/api/webhooks/razorpay`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-razorpay-signature': validSig },
+        body: validBody,
+      });
+      assert.equal(whFirst.status, 200);
+      const whFirstJson = (await whFirst.json()) as { status: string; payoutReconciled: boolean };
+      assert.equal(whFirstJson.status, 'PROCESSED');
+      assert.equal(whFirstJson.payoutReconciled, true);
+
+      const whDup = await fetch(`${base}/api/webhooks/razorpay`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-razorpay-signature': validSig },
+        body: validBody,
+      });
+      assert.equal(whDup.status, 200);
+      const whDupJson = (await whDup.json()) as { status: string; payoutReconciled: boolean };
+      assert.equal(whDupJson.status, 'DUPLICATE_IGNORED');
+      assert.equal(whDupJson.payoutReconciled, false);
+
+      // RBAC check: BUYER denied GET /api/payouts/reconcile (403)
+      const buyerRec = await fetch(`${base}/api/payouts/reconcile`, {
+        method: 'GET',
+        headers: bearer(TENANT_B, 'BUYER'),
+      });
+      assert.equal(buyerRec.status, 403);
+
+      // Final reconciliation metrics on TENANT_B MUST be exact & clean
+      const recAfter = await fetch(`${base}/api/payouts/reconcile`, {
+        method: 'GET',
+        headers: bearer(TENANT_B, 'SYSTEM'),
+      });
+      assert.equal(recAfter.status, 200);
+      const recJson = (await recAfter.json()) as {
+        pendingCount: number;
+        dispatchingCount: number;
+        retryWaitCount: number;
+        succeededCount: number;
+        deadLetterCount: number;
+        staleLeaseCount: number;
+        totalDisbursedPaise: number;
+        missingUtrCount: number;
+        reconciled: boolean;
+      };
+      assert.equal(recJson.pendingCount, 0);
+      assert.equal(recJson.dispatchingCount, 0);
+      assert.equal(recJson.retryWaitCount, 1);
+      assert.equal(recJson.succeededCount, 2);
+      assert.equal(recJson.deadLetterCount, 1);
+      assert.equal(recJson.staleLeaseCount, 0);
+      assert.equal(recJson.totalDisbursedPaise, 120_000);
+      assert.equal(recJson.missingUtrCount, 0);
+      assert.equal(recJson.reconciled, true);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await pool.end();
+    }
+  }
+);
+
 
