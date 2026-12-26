@@ -5,7 +5,13 @@ import type { AddressInfo } from 'node:net';
 import { createAtithiOpsServer } from './index';
 
 async function withServer(
-  config: { paymentProvider?: string; razorpayWebhookSecret?: string; internalApiToken?: string; qrSigningSecret?: string },
+  config: {
+    paymentProvider?: string;
+    razorpayWebhookSecret?: string;
+    internalApiToken?: string;
+    qrSigningSecret?: string;
+    serverKycPepper?: string;
+  },
   fn: (baseUrl: string) => Promise<void>
 ) {
   const server = createAtithiOpsServer(config);
@@ -71,8 +77,12 @@ test('[S-03] POST /api/webhooks/razorpay rejects forged HMAC (401) and accepts v
   });
 });
 
-test('[S-04] POST /api/settlements/evaluate blocks fraud (422) and allows clean DBT event (200)', async () => {
+test('[S-04] POST /api/settlements/evaluate enforces server KYC hash (V14.13), blocks fraud (422) and allows clean DBT event (200)', async () => {
+  const { computeServerKycHash } = await import('../src/domain/fraudGuard');
   const now = 2_000_000;
+  const kycPepper = 'pepper_server_s04';
+  const kycIdentity = { docType: 'PAN' as const, idNormalized: 'ABCDE1234F', bankIfsc: 'SBIN0001234', bankAccountLast4: '9876' };
+  const serverHash = computeServerKycHash(kycIdentity, kycPepper);
   const cleanPayload = {
     threeWay: {
       bookingId: 'EVT-1',
@@ -85,7 +95,8 @@ test('[S-04] POST /api/settlements/evaluate blocks fraud (422) and allows clean 
     assignments: [
       {
         workerId: 'W-1',
-        kycMaskedHash: 'a'.repeat(64),
+        kycMaskedHash: serverHash,
+        kycIdentity,
         propertyId: 'P-1',
         bookingId: 'EVT-1',
         shiftStartMs: 0,
@@ -115,7 +126,21 @@ test('[S-04] POST /api/settlements/evaluate blocks fraud (422) and allows clean 
     },
   };
 
-  await withServer({ internalApiToken: 'tok_test_internal_123' }, async (base) => {
+  // V14.13: Missing serverKycPepper MUST fail closed (503)
+  await withServer({ internalApiToken: 'tok_test_internal_123', serverKycPepper: '' }, async (base) => {
+    const res = await fetch(`${base}/api/settlements/evaluate`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer tok_test_internal_123',
+        'x-tenant-id': '11111111-1111-4111-8111-111111111111',
+      },
+      body: JSON.stringify(cleanPayload),
+    });
+    assert.equal(res.status, 503);
+  });
+
+  await withServer({ internalApiToken: 'tok_test_internal_123', serverKycPepper: kycPepper }, async (base) => {
     // E18: unauthenticated request MUST return 401
     const unauth = await fetch(`${base}/api/settlements/evaluate`, {
       method: 'POST',
@@ -139,6 +164,27 @@ test('[S-04] POST /api/settlements/evaluate blocks fraud (422) and allows clean 
     const okJson = (await okRes.json()) as { decision: string; passed: boolean };
     assert.equal(okJson.decision, 'ALLOW_DBT_QUEUE');
     assert.equal(okJson.passed, true);
+
+    // V14.13: Missing kycIdentity MUST return 422 F01_MISSING_SERVER_KYC_IDENTITY
+    const { kycIdentity: _drop, ...noIdentityRow } = cleanPayload.assignments[0];
+    const missingIdRes = await fetch(`${base}/api/settlements/evaluate`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ ...cleanPayload, assignments: [noIdentityRow] }),
+    });
+    assert.equal(missingIdRes.status, 422);
+    const missingIdJson = (await missingIdRes.json()) as { findings: Array<{ code: string }> };
+    assert.ok(missingIdJson.findings.some((f) => f.code === 'F01_MISSING_SERVER_KYC_IDENTITY'));
+
+    // V14.13: Spoofed client kycMaskedHash mismatch MUST return 422 F01_KYC_HASH_MISMATCH
+    const mismatchRes = await fetch(`${base}/api/settlements/evaluate`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ ...cleanPayload, assignments: [{ ...cleanPayload.assignments[0], kycMaskedHash: 'f'.repeat(64) }] }),
+    });
+    assert.equal(mismatchRes.status, 422);
+    const mismatchJson = (await mismatchRes.json()) as { findings: Array<{ code: string }> };
+    assert.ok(mismatchJson.findings.some((f) => f.code === 'F01_KYC_HASH_MISMATCH'));
 
     // E1/E2: lowercase "cash" and unknown "CRYPTO" MUST return 422!
     for (const badChannel of ['PETTY_CASH', 'cash', 'CRYPTO']) {
@@ -178,84 +224,125 @@ test('[S-04] POST /api/settlements/evaluate blocks fraud (422) and allows clean 
   });
 });
 
-test('[S-05] POST /api/qr/verify fails closed (503) when unconfigured, rejects forged/wrong-venue (401), accepts valid token (200)', async () => {
-  const { mintGateQrToken } = await import('../src/domain/geoLocation');
-  await withServer({ qrSigningSecret: '' }, async (base) => {
+test('[S-05] V14.13: POST /api/qr/verify requires auth (401/503), binds assignment (401), blocks replay (409)', async () => {
+  const { mintBoundGateQrToken } = await import('../src/domain/geoLocation');
+  await withServer({ internalApiToken: 'tok_qr', qrSigningSecret: '' }, async (base) => {
     const res = await fetch(`${base}/api/qr/verify`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ token: 'x', venueId: 'V1' }),
+      body: JSON.stringify({ token: 'x', venueId: 'V1', assignmentId: 'A1' }),
     });
     assert.equal(res.status, 503);
   });
 
-  const secret = 'qr_test_secret_v148';
-  const validToken = mintGateQrToken('PROP-VIZAG-01', Date.now(), secret, 60_000);
-  await withServer({ qrSigningSecret: secret }, async (base) => {
+  const secret = 'qr_test_secret_v1413';
+  const authHeaders = {
+    'content-type': 'application/json',
+    authorization: 'Bearer tok_qr',
+    'x-tenant-id': '11111111-1111-4111-8111-111111111111',
+  };
+  const validToken = mintBoundGateQrToken({
+    venueId: 'PROP-VIZAG-01',
+    assignmentId: 'ASG-204-W1',
+    jti: 'jti-unique-001',
+    nowMs: Date.now(),
+    secret,
+    ttlMs: 60_000,
+  });
+
+  await withServer({ internalApiToken: 'tok_qr', qrSigningSecret: secret }, async (base) => {
+    // Anonymous verify MUST return 401
+    const anon = await fetch(`${base}/api/qr/verify`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: validToken, venueId: 'PROP-VIZAG-01', assignmentId: 'ASG-204-W1' }),
+    });
+    assert.equal(anon.status, 401);
+
+    // Wrong venueId or wrong assignmentId MUST return 401
     const badVenue = await fetch(`${base}/api/qr/verify`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ token: validToken, venueId: 'PROP-OTHER' }),
+      headers: authHeaders,
+      body: JSON.stringify({ token: validToken, venueId: 'PROP-OTHER', assignmentId: 'ASG-204-W1' }),
     });
     assert.equal(badVenue.status, 401);
+    const badAsg = await fetch(`${base}/api/qr/verify`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ token: validToken, venueId: 'PROP-VIZAG-01', assignmentId: 'ASG-OTHER' }),
+    });
+    assert.equal(badAsg.status, 401);
 
+    // First valid redemption succeeds (200)
     const ok = await fetch(`${base}/api/qr/verify`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ token: validToken, venueId: 'PROP-VIZAG-01' }),
+      headers: authHeaders,
+      body: JSON.stringify({ token: validToken, venueId: 'PROP-VIZAG-01', assignmentId: 'ASG-204-W1' }),
     });
     assert.equal(ok.status, 200);
-    const json = (await ok.json()) as { valid: boolean };
+    const json = (await ok.json()) as { valid: boolean; jti: string };
     assert.equal(json.valid, true);
+    assert.equal(json.jti, 'jti-unique-001');
+
+    // Second redemption (replay!) MUST return 409 Conflict
+    const replay = await fetch(`${base}/api/qr/verify`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ token: validToken, venueId: 'PROP-VIZAG-01', assignmentId: 'ASG-204-W1' }),
+    });
+    assert.equal(replay.status, 409);
 
     // P1-06: null JSON body & numeric venueId MUST return 400 (never 500!)
     const nullBody = await fetch(`${base}/api/qr/verify`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: authHeaders,
       body: 'null',
     });
     assert.equal(nullBody.status, 400);
     const numVenue = await fetch(`${base}/api/qr/verify`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ token: validToken, venueId: 12345 }),
+      headers: authHeaders,
+      body: JSON.stringify({ token: validToken, venueId: 12345, assignmentId: 'ASG-204-W1' }),
     });
     assert.equal(numVenue.status, 400);
   });
 });
 
-test('[S-06] V14.11: POST /api/qr/mint requires auth (401/503), mints verifiable token (200), and 413 sends Connection: close', async () => {
+test('[S-06] V14.13: POST /api/qr/mint requires auth & assignmentId, mints single-use v3 token, and 413 sends Connection: close', async () => {
   await withServer({ internalApiToken: 'tok_mint', qrSigningSecret: 'qr_mint_sec' }, async (base) => {
+    const authHeaders = {
+      'content-type': 'application/json',
+      authorization: 'Bearer tok_mint',
+      'x-tenant-id': '11111111-1111-4111-8111-111111111111',
+    };
     const unauth = await fetch(`${base}/api/qr/mint`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ venueId: 'vizag.hall.01' }),
+      body: JSON.stringify({ venueId: 'vizag.hall.01', assignmentId: 'ASG-1' }),
     });
     assert.equal(unauth.status, 401);
 
     const minted = await fetch(`${base}/api/qr/mint`, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: 'Bearer tok_mint',
-        'x-tenant-id': '11111111-1111-4111-8111-111111111111',
-      },
-      body: JSON.stringify({ venueId: 'vizag.hall.01', ttlMs: 60_000 }),
+      headers: authHeaders,
+      body: JSON.stringify({ venueId: 'vizag.hall.01', assignmentId: 'ASG-1', ttlMs: 60_000 }),
     });
     assert.equal(minted.status, 200);
-    const { token } = (await minted.json()) as { token: string };
+    const { token, jti } = (await minted.json()) as { token: string; jti: string };
+    assert.ok(token.startsWith('v3.'));
+    assert.ok(jti.length > 8);
 
     const verified = await fetch(`${base}/api/qr/verify`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ token, venueId: 'vizag.hall.01' }),
+      headers: authHeaders,
+      body: JSON.stringify({ token, venueId: 'vizag.hall.01', assignmentId: 'ASG-1' }),
     });
     assert.equal(verified.status, 200);
 
     // F-01: Oversized >1 MB body MUST return 413 with Connection: close (never wedge keep-alive)
     const big = await fetch(`${base}/api/qr/verify`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: authHeaders,
       body: 'x'.repeat(1024 * 1024 + 512),
     });
     assert.equal(big.status, 413);

@@ -633,9 +633,31 @@ test('[T-PRO-02] Promotions: FOUNDER10 waives setup fee ONLY while protecting �
 
   const belowFloor = pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: [], manualDiscountPaise: 1000000, nowMs: now });
   assert.equal(belowFloor.allowed, false);
-  // N2: free-text approver rejected; allow-listed usr_founder_01 accepted
+  // N2 + V14.13: bare approver IDs (even allow-listed usr_founder_01) rejected; signed approval accepted
   assert.equal(pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: [], manualDiscountPaise: 1000000, founderOverrideApprovedBy: 'founder_demo', nowMs: now }).allowed, false);
-  const overridden = pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: [], manualDiscountPaise: 1000000, founderOverrideApprovedBy: 'usr_founder_01', nowMs: now });
+  assert.equal(pro.quoteTierWithPromo({ tier: 'STARTER_15', promoCodes: [], manualDiscountPaise: 1000000, founderOverrideApprovedBy: 'usr_founder_01', nowMs: now }).allowed, false);
+  const approval = pro.signFloorOverrideApproval(
+    {
+      tenantId: 'tenant-demo-01',
+      quoteId: 'quote-pro-02',
+      tier: 'STARTER_15',
+      minAllowedArrPaise: 4999000,
+      approverId: 'usr_founder_01',
+      expiresAtMs: now + 60_000,
+      reason: 'Approved launch pilot discount',
+    },
+    'ov_sec_pro02'
+  );
+  const overridden = pro.quoteTierWithPromo({
+    tier: 'STARTER_15',
+    promoCodes: [],
+    manualDiscountPaise: 1000000,
+    floorOverrideApproval: approval,
+    overrideSigningSecret: 'ov_sec_pro02',
+    tenantId: 'tenant-demo-01',
+    quoteId: 'quote-pro-02',
+    nowMs: now,
+  });
   assert.equal(overridden.allowed, true);
 });
 
@@ -982,5 +1004,147 @@ test('[T-OUT-01] PayoutOutbox V14.9: Exponential backoff, dead-letter escalation
   assert.deepEqual(drift.missingInBank, ['k2']);
   assert.deepEqual(drift.missingInLedger, ['k3']);
   assert.equal(drift.amountMismatches[0].diffPaise, 1);
+});
+
+test('[T-V1413-01] V14.13 ChatGPT 6.2 Sol Blockers: Duplicate UTR, late-settled SLA, timestamp validation, signed floor override, Year-1 upgrade economics, v3 QR binding', async () => {
+  const ob = await import('./payoutOutbox');
+  const pro = await import('./promotions');
+  const geo = await import('./geoLocation');
+
+  const t0 = 1_700_000_000_000;
+
+  // 1. P0 payoutOutbox: duplicate UTRs MUST return balanced: false!
+  const dupUtr = ob.reconcileSettlementBatch(
+    [
+      { idempotencyKey: 'k1', amountPaise: 10000 },
+      { idempotencyKey: 'k2', amountPaise: 10000 },
+    ],
+    [
+      { idempotencyKey: 'k1', amountPaise: 10000, utr: 'UTR_SHARED_1' },
+      { idempotencyKey: 'k2', amountPaise: 10000, utr: 'utr_shared_1' },
+    ]
+  );
+  assert.equal(dupUtr.balanced, false);
+  assert.deepEqual(dupUtr.duplicateUtrs, ['UTR_SHARED_1']);
+
+  const badRecon = ob.reconcileSettlementBatch(
+    [{ idempotencyKey: 'k1', amountPaise: 10000 }, { idempotencyKey: 'k1', amountPaise: 10000 }],
+    [{ idempotencyKey: 'k1', amountPaise: -5, utr: '' }]
+  );
+  assert.equal(badRecon.balanced, false);
+  assert.deepEqual(badRecon.duplicateLedgerKeys, ['k1']);
+  assert.ok(badRecon.invalidEntries.length >= 1);
+
+  // 2. P1 payoutOutbox: reject invalid timestamps & preserve historical SLA breach on late-settled payouts
+  assert.throws(
+    () =>
+      ob.createOutboxJob({
+        id: 'JOB-BAD-TS',
+        tenantId: 't1',
+        idempotencyKey: 'k-bad',
+        amountPaise: 1000,
+        channel: 'UPI',
+        nowMs: Number.NaN,
+      }),
+    RangeError
+  );
+  const lateCreated = ob.createOutboxJob({
+    id: 'JOB-LATE',
+    tenantId: 't1',
+    idempotencyKey: 'k-late',
+    amountPaise: 10000,
+    channel: 'UPI',
+    nowMs: t0,
+  });
+  const lateClaimed = ob.claimOutboxJobForDispatch(lateCreated, t0 + ob.PAYOUT_SLA_BREACH_MS + 60_000).job;
+  const lateSettled = ob.recordOutboxSuccess(lateClaimed, 'UTR_LATE_01', t0 + ob.PAYOUT_SLA_BREACH_MS + 60_000);
+  assert.equal(lateSettled.status, 'SUCCEEDED');
+  assert.equal(ob.isPayoutSlaBreached(lateSettled, t0 + ob.PAYOUT_SLA_BREACH_MS * 10), true, 'Late settled job MUST keep historical SLA breach!');
+
+  // 3. P0 promotions: bare approver ID MUST NOT authorize below-floor discount; valid signed approval MUST succeed
+  const bareIdAttempt = pro.quoteTierWithPromo({
+    tier: 'STARTER_15',
+    promoCodes: [],
+    manualDiscountPaise: 1000000, // ₹49,990 < ₹54,000 floor
+    founderOverrideApprovedBy: 'usr_founder_01',
+    nowMs: t0,
+  });
+  assert.equal(bareIdAttempt.allowed, false, 'Bare approver ID string MUST be rejected');
+
+  const ovSecret = 'override_hmac_secret_v1413';
+  const signedApproval = pro.signFloorOverrideApproval(
+    {
+      tenantId: 'tenant-vizag-01',
+      quoteId: 'quote-1001',
+      tier: 'STARTER_15',
+      minAllowedArrPaise: 4800000,
+      approverId: 'usr_cfo_01',
+      expiresAtMs: t0 + 86_400_000,
+      reason: 'Vizag flagship anchor hotel pilot discount',
+    },
+    ovSecret
+  );
+  const validSignedQuote = pro.quoteTierWithPromo({
+    tier: 'STARTER_15',
+    promoCodes: [],
+    manualDiscountPaise: 1000000, // ₹49,990 >= ₹48,000 approved min
+    floorOverrideApproval: signedApproval,
+    overrideSigningSecret: ovSecret,
+    tenantId: 'tenant-vizag-01',
+    quoteId: 'quote-1001',
+    nowMs: t0,
+  });
+  assert.equal(validSignedQuote.allowed, true);
+
+  // Wrong quoteId MUST fail signature binding check
+  const wrongQuoteAttempt = pro.quoteTierWithPromo({
+    tier: 'STARTER_15',
+    promoCodes: [],
+    manualDiscountPaise: 1000000,
+    floorOverrideApproval: signedApproval,
+    overrideSigningSecret: ovSecret,
+    tenantId: 'tenant-vizag-01',
+    quoteId: 'quote-DIFFERENT',
+    nowMs: t0,
+  });
+  assert.equal(wrongQuoteAttempt.allowed, false);
+
+  // 4. P1 promotions: Year-1 upgrade recommendation includes setup fee (10/mo * 12 * ₹499 = ₹59,880 < STARTER_15 Year-1 ₹69,989!)
+  const tenPerMo = pro.quotePayPerEventOnRamp({ verifiedEventsCount: 10, expectedEventsPerMonth: 10 });
+  assert.equal(tenPerMo.upgradeEligible, false, '10/mo pay-per-event (₹59,880/yr) is cheaper than STARTER_15 Year-1 incl. setup (₹69,989)');
+  const twelvePerMo = pro.quotePayPerEventOnRamp({ verifiedEventsCount: 12, expectedEventsPerMonth: 12 });
+  assert.equal(twelvePerMo.upgradeEligible, true, '12/mo pay-per-event (₹71,856/yr) exceeds STARTER_15 Year-1 (₹69,989)');
+  assert.equal(twelvePerMo.recommendedPlan, 'STARTER_15');
+  assert.throws(() => pro.quotePayPerEventOnRamp({ verifiedEventsCount: 10_000_000, expectedEventsPerMonth: 5 }), RangeError);
+
+  // 5. P0 geoLocation: v3 assignment-bound QR token rejects wrong assignmentId
+  const v3Tok = geo.mintBoundGateQrToken({
+    venueId: 'vizag.hall.01',
+    assignmentId: 'ASG-100',
+    jti: 'jti-abc',
+    nowMs: t0,
+    secret: 'qr_v3_sec',
+    ttlMs: 60_000,
+  });
+  assert.equal(
+    geo.verifyBoundGateQrToken({
+      token: v3Tok,
+      expectedVenueId: 'vizag.hall.01',
+      expectedAssignmentId: 'ASG-100',
+      nowMs: t0 + 5_000,
+      secret: 'qr_v3_sec',
+    }).valid,
+    true
+  );
+  assert.equal(
+    geo.verifyBoundGateQrToken({
+      token: v3Tok,
+      expectedVenueId: 'vizag.hall.01',
+      expectedAssignmentId: 'ASG-999',
+      nowMs: t0 + 5_000,
+      secret: 'qr_v3_sec',
+    }).valid,
+    false
+  );
 });
 

@@ -25,6 +25,8 @@ export interface PayoutOutboxJob {
   maxAttempts: number;
   createdAtMs: number;
   nextAttemptAtMs: number;
+  /** Recorded when job transitions to SUCCEEDED so historical SLA breaches are preserved forever. */
+  settledAtMs?: number;
   providerUtr?: string;
   lastError?: string;
 }
@@ -33,7 +35,17 @@ export const PAYOUT_SLA_BREACH_MS = 4 * 60 * 60 * 1000; // 4 hours
 const BASE_BACKOFF_MS = 30_000; // 30s
 const MAX_BACKOFF_MS = 60 * 60 * 1000; // 1h
 
+function assertValidTimestampMs(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    throw new RangeError(`${label} must be a non-negative safe integer timestamp (ms)`);
+  }
+  return value;
+}
+
 export function computeNextBackoffMs(attemptNumber: number): number {
+  if (typeof attemptNumber !== 'number' || !Number.isFinite(attemptNumber)) {
+    throw new RangeError('attemptNumber must be a finite number');
+  }
   const exp = Math.max(0, Math.min(20, Math.floor(attemptNumber) - 1));
   return Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** exp);
 }
@@ -50,15 +62,16 @@ export function createOutboxJob(params: {
   if (!Number.isSafeInteger(params.amountPaise) || params.amountPaise <= 0) {
     throw new RangeError('amountPaise must be a positive safe integer');
   }
-  if (!params.idempotencyKey.trim() || !params.tenantId.trim()) {
-    throw new RangeError('tenantId and idempotencyKey are required');
+  const nowMs = assertValidTimestampMs(params.nowMs, 'nowMs');
+  if (!params.id.trim() || !params.idempotencyKey.trim() || !params.tenantId.trim()) {
+    throw new RangeError('id, tenantId, and idempotencyKey are required');
   }
   const maxAttempts = params.maxAttempts ?? 5;
   if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 12) {
     throw new RangeError('maxAttempts must be an integer between 1 and 12');
   }
   return {
-    id: params.id,
+    id: params.id.trim(),
     tenantId: params.tenantId.trim(),
     idempotencyKey: params.idempotencyKey.trim(),
     amountPaise: params.amountPaise,
@@ -66,16 +79,19 @@ export function createOutboxJob(params: {
     status: 'PENDING',
     attempts: 0,
     maxAttempts,
-    createdAtMs: params.nowMs,
-    nextAttemptAtMs: params.nowMs,
+    createdAtMs: nowMs,
+    nextAttemptAtMs: nowMs,
   };
 }
 
 export function claimOutboxJobForDispatch(job: PayoutOutboxJob, nowMs: number): { ok: boolean; job: PayoutOutboxJob; reason?: string } {
+  const validNow = assertValidTimestampMs(nowMs, 'nowMs');
+  assertValidTimestampMs(job.createdAtMs, 'job.createdAtMs');
+  assertValidTimestampMs(job.nextAttemptAtMs, 'job.nextAttemptAtMs');
   if (job.status !== 'PENDING' && job.status !== 'RETRY_WAIT') {
     return { ok: false, job, reason: `Cannot dispatch job in terminal/active status '${job.status}'.` };
   }
-  if (nowMs < job.nextAttemptAtMs) {
+  if (validNow < job.nextAttemptAtMs) {
     return { ok: false, job, reason: 'Backoff window has not elapsed yet.' };
   }
   return {
@@ -84,37 +100,76 @@ export function claimOutboxJobForDispatch(job: PayoutOutboxJob, nowMs: number): 
   };
 }
 
-export function recordOutboxSuccess(job: PayoutOutboxJob, providerUtr: string): PayoutOutboxJob {
+export function recordOutboxSuccess(
+  job: PayoutOutboxJob,
+  providerUtr: string,
+  settledAtMs?: number
+): PayoutOutboxJob {
   if (job.status !== 'DISPATCHING') {
     throw new Error(`Cannot mark job SUCCEEDED from status '${job.status}'`);
   }
   if (!providerUtr.trim()) {
     throw new RangeError('providerUtr is required when marking payout SUCCEEDED');
   }
-  return { ...job, status: 'SUCCEEDED', providerUtr: providerUtr.trim(), lastError: undefined };
+  assertValidTimestampMs(job.createdAtMs, 'job.createdAtMs');
+  let validSettledAtMs: number | undefined;
+  if (settledAtMs !== undefined) {
+    validSettledAtMs = assertValidTimestampMs(settledAtMs, 'settledAtMs');
+    if (validSettledAtMs < job.createdAtMs) {
+      throw new RangeError('settledAtMs cannot precede job.createdAtMs');
+    }
+  }
+  return {
+    ...job,
+    status: 'SUCCEEDED',
+    providerUtr: providerUtr.trim(),
+    settledAtMs: validSettledAtMs,
+    lastError: undefined,
+  };
 }
 
 export function recordOutboxFailure(job: PayoutOutboxJob, errorMessage: string, nowMs: number): PayoutOutboxJob {
+  const validNow = assertValidTimestampMs(nowMs, 'nowMs');
+  assertValidTimestampMs(job.createdAtMs, 'job.createdAtMs');
+  if (validNow < job.createdAtMs) {
+    throw new RangeError('nowMs cannot precede job.createdAtMs');
+  }
   if (job.status !== 'DISPATCHING') {
     throw new Error(`Cannot mark job failed from status '${job.status}'`);
   }
   if (job.attempts >= job.maxAttempts) {
     return { ...job, status: 'DEAD_LETTER', lastError: errorMessage };
   }
+  const backoff = computeNextBackoffMs(job.attempts);
+  if (!Number.isSafeInteger(validNow + backoff)) {
+    throw new RangeError('nextAttemptAtMs overflow');
+  }
   return {
     ...job,
     status: 'RETRY_WAIT',
-    nextAttemptAtMs: nowMs + computeNextBackoffMs(job.attempts),
+    nextAttemptAtMs: validNow + backoff,
     lastError: errorMessage,
   };
 }
 
+/**
+ * Checks whether a payout breached the 4-hour SLA.
+ * Preserves historical SLA breaches even after a late payout later reaches SUCCEEDED (via settledAtMs).
+ */
 export function isPayoutSlaBreached(job: PayoutOutboxJob, nowMs: number): boolean {
-  if (job.status === 'SUCCEEDED') return false;
-  return nowMs - job.createdAtMs > PAYOUT_SLA_BREACH_MS;
+  const validNow = assertValidTimestampMs(nowMs, 'nowMs');
+  const validCreated = assertValidTimestampMs(job.createdAtMs, 'job.createdAtMs');
+  if (job.status === 'SUCCEEDED') {
+    if (job.settledAtMs !== undefined) {
+      const validSettled = assertValidTimestampMs(job.settledAtMs, 'job.settledAtMs');
+      return validSettled - validCreated > PAYOUT_SLA_BREACH_MS;
+    }
+    return false;
+  }
+  return validNow - validCreated > PAYOUT_SLA_BREACH_MS;
 }
 
-/** Daily bank/settlement reconciliation matcher — flags even ₹0.01 (1 paisa) drift! */
+/** Daily bank/settlement reconciliation matcher — flags ₹0.01 drift, duplicate UTRs, duplicate keys, and invalid rows! */
 export function reconcileSettlementBatch(
   ledgerEntries: Array<{ idempotencyKey: string; amountPaise: number }>,
   bankSettlements: Array<{ idempotencyKey: string; amountPaise: number; utr: string }>
@@ -122,13 +177,65 @@ export function reconcileSettlementBatch(
   balanced: boolean;
   missingInBank: string[];
   missingInLedger: string[];
+  duplicateUtrs: string[];
+  duplicateLedgerKeys: string[];
+  duplicateBankKeys: string[];
+  invalidEntries: string[];
   amountMismatches: Array<{ idempotencyKey: string; ledgerPaise: number; bankPaise: number; diffPaise: number }>;
 } {
   const ledgerMap = new Map<string, number>();
-  for (const l of ledgerEntries) ledgerMap.set(l.idempotencyKey, (ledgerMap.get(l.idempotencyKey) ?? 0) + l.amountPaise);
-
   const bankMap = new Map<string, number>();
-  for (const b of bankSettlements) bankMap.set(b.idempotencyKey, (bankMap.get(b.idempotencyKey) ?? 0) + b.amountPaise);
+  const seenUtrs = new Set<string>();
+  const duplicateUtrs: string[] = [];
+  const duplicateLedgerKeys: string[] = [];
+  const duplicateBankKeys: string[] = [];
+  const invalidEntries: string[] = [];
+
+  for (let i = 0; i < ledgerEntries.length; i++) {
+    const l = ledgerEntries[i];
+    const key = typeof l?.idempotencyKey === 'string' ? l.idempotencyKey.trim() : '';
+    if (!key) {
+      invalidEntries.push(`ledger[${i}]: missing idempotencyKey`);
+      continue;
+    }
+    if (!Number.isSafeInteger(l.amountPaise) || l.amountPaise <= 0) {
+      invalidEntries.push(`ledger[${i}](${key}): amountPaise must be a positive safe integer`);
+      continue;
+    }
+    if (ledgerMap.has(key)) {
+      duplicateLedgerKeys.push(key);
+      continue;
+    }
+    ledgerMap.set(key, l.amountPaise);
+  }
+
+  for (let i = 0; i < bankSettlements.length; i++) {
+    const b = bankSettlements[i];
+    const key = typeof b?.idempotencyKey === 'string' ? b.idempotencyKey.trim() : '';
+    const utr = typeof b?.utr === 'string' ? b.utr.trim().toUpperCase() : '';
+    if (!key) {
+      invalidEntries.push(`bank[${i}]: missing idempotencyKey`);
+      continue;
+    }
+    if (!utr) {
+      invalidEntries.push(`bank[${i}](${key}): missing bank UTR`);
+      continue;
+    }
+    if (!Number.isSafeInteger(b.amountPaise) || b.amountPaise <= 0) {
+      invalidEntries.push(`bank[${i}](${key}): amountPaise must be a positive safe integer`);
+      continue;
+    }
+    if (seenUtrs.has(utr)) {
+      duplicateUtrs.push(utr);
+    } else {
+      seenUtrs.add(utr);
+    }
+    if (bankMap.has(key)) {
+      duplicateBankKeys.push(key);
+      continue;
+    }
+    bankMap.set(key, b.amountPaise);
+  }
 
   const missingInBank: string[] = [];
   const missingInLedger: string[] = [];
@@ -149,9 +256,20 @@ export function reconcileSettlementBatch(
   }
 
   return {
-    balanced: missingInBank.length === 0 && missingInLedger.length === 0 && amountMismatches.length === 0,
+    balanced:
+      missingInBank.length === 0 &&
+      missingInLedger.length === 0 &&
+      duplicateUtrs.length === 0 &&
+      duplicateLedgerKeys.length === 0 &&
+      duplicateBankKeys.length === 0 &&
+      invalidEntries.length === 0 &&
+      amountMismatches.length === 0,
     missingInBank,
     missingInLedger,
+    duplicateUtrs,
+    duplicateLedgerKeys,
+    duplicateBankKeys,
+    invalidEntries,
     amountMismatches,
   };
 }

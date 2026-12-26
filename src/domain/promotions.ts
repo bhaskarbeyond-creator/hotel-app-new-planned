@@ -10,6 +10,7 @@
  */
 
 import type { Paise } from './commercial';
+import { constantTimeEqualHex, hmacSha256HexSync } from './paymentProvider';
 
 export type SaasTierCode = 'STARTER_15' | 'GROWTH_40' | 'ENTERPRISE';
 
@@ -59,10 +60,110 @@ export const FREE_ONRAMP_MAX_EVENTS = 5; // Max 5 lifetime events on ₹0 on-ram
 export const AUTHORIZED_FLOOR_APPROVERS: readonly string[] = Object.freeze(['usr_founder_01', 'usr_cfo_01']);
 
 /**
- * P0-05 / P1-03 / P2-03 / P2-04 FIX:
+ * V14.13 FIX (ChatGPT P0): Quote-specific server-signed approval record.
+ * A bare approver ID string (`usr_founder_01`) can NEVER authorize a below-floor discount.
+ */
+export interface FloorOverrideApproval {
+  tenantId: string;
+  quoteId: string;
+  tier: SaasTierCode;
+  minAllowedArrPaise: Paise;
+  approverId: string;
+  expiresAtMs: number;
+  reason: string;
+  signatureHex: string;
+}
+
+function buildFloorOverrideCanonical(payload: Omit<FloorOverrideApproval, 'signatureHex'>): string {
+  return [
+    'OVERRIDE_V1',
+    payload.tenantId.trim(),
+    payload.quoteId.trim(),
+    payload.tier,
+    String(payload.minAllowedArrPaise),
+    payload.approverId.trim(),
+    String(payload.expiresAtMs),
+    payload.reason.trim(),
+  ].join('|');
+}
+
+export function signFloorOverrideApproval(
+  payload: Omit<FloorOverrideApproval, 'signatureHex'>,
+  secret: string
+): FloorOverrideApproval {
+  const cleanSecret = typeof secret === 'string' ? secret.trim() : '';
+  if (!cleanSecret) throw new RangeError('Override signing secret is required');
+  if (!AUTHORIZED_FLOOR_APPROVERS.includes(payload.approverId.trim())) {
+    throw new RangeError(`Approver '${payload.approverId}' is not on AUTHORIZED_FLOOR_APPROVERS allow-list`);
+  }
+  if (!payload.tenantId.trim() || !payload.quoteId.trim() || !payload.reason.trim()) {
+    throw new RangeError('tenantId, quoteId, and reason are required');
+  }
+  if (!Number.isSafeInteger(payload.minAllowedArrPaise) || payload.minAllowedArrPaise <= 0) {
+    throw new RangeError('minAllowedArrPaise must be a positive safe integer');
+  }
+  if (!Number.isSafeInteger(payload.expiresAtMs) || payload.expiresAtMs < 0) {
+    throw new RangeError('expiresAtMs must be a non-negative safe integer');
+  }
+  const canonical = buildFloorOverrideCanonical(payload);
+  return {
+    ...payload,
+    tenantId: payload.tenantId.trim(),
+    quoteId: payload.quoteId.trim(),
+    approverId: payload.approverId.trim(),
+    reason: payload.reason.trim(),
+    signatureHex: hmacSha256HexSync(cleanSecret, canonical),
+  };
+}
+
+export function verifySignedFloorOverride(params: {
+  approval: FloorOverrideApproval | undefined;
+  secret: string | undefined;
+  expectedTenantId: string | undefined;
+  expectedQuoteId: string | undefined;
+  tier: SaasTierCode;
+  effectiveArrPaise: Paise;
+  nowMs: number;
+}): { valid: boolean; reason?: string } {
+  const { approval, secret, expectedTenantId, expectedQuoteId, tier, effectiveArrPaise, nowMs } = params;
+  const cleanSecret = typeof secret === 'string' ? secret.trim() : '';
+  if (!cleanSecret) return { valid: false, reason: 'Override signing secret not configured — fail-closed.' };
+  if (!approval) return { valid: false, reason: 'Signed floor-override approval record is required (bare approver ID rejected).' };
+  if (!expectedTenantId?.trim() || !expectedQuoteId?.trim()) {
+    return { valid: false, reason: 'Quote tenantId and quoteId are required to verify floor override.' };
+  }
+  if (!AUTHORIZED_FLOOR_APPROVERS.includes(approval.approverId?.trim?.() ?? '')) {
+    return { valid: false, reason: 'Override approver is not authorized.' };
+  }
+  if (approval.tenantId !== expectedTenantId.trim() || approval.quoteId !== expectedQuoteId.trim()) {
+    return { valid: false, reason: 'Override approval is bound to a different tenant or quote.' };
+  }
+  if (approval.tier !== tier) {
+    return { valid: false, reason: 'Override approval tier mismatch.' };
+  }
+  if (!Number.isSafeInteger(approval.expiresAtMs) || !Number.isSafeInteger(nowMs) || nowMs < 0 || nowMs > approval.expiresAtMs) {
+    return { valid: false, reason: 'Override approval expired or invalid timestamp.' };
+  }
+  if (!Number.isSafeInteger(approval.minAllowedArrPaise) || effectiveArrPaise < approval.minAllowedArrPaise) {
+    return { valid: false, reason: 'Effective ARR is lower than approved minimum.' };
+  }
+  if (typeof approval.reason !== 'string' || !approval.reason.trim()) {
+    return { valid: false, reason: 'Override reason is required.' };
+  }
+  const canonical = buildFloorOverrideCanonical(approval);
+  const expectedSig = hmacSha256HexSync(cleanSecret, canonical);
+  if (!constantTimeEqualHex(approval.signatureHex ?? '', expectedSig)) {
+    return { valid: false, reason: 'Invalid floor-override HMAC signature.' };
+  }
+  return { valid: true };
+}
+
+/**
+ * P0-05 / P1-03 / P2-03 / P2-04 / V14.13 FIX:
  * Zero-loss ₹0/mo "Book & Use" on-ramp quote with:
  *   - NO 6th-event billing cliff (bills ONLY events beyond the 5 free lifetime events!)
- *   - Explicit remainingFreeEvents, nextEventFeeExGstPaise, activePlan, upgradeEligible
+ *   - Safe-integer arithmetic guard on huge event counts
+ *   - Upgrade recommendation compares FULL FIRST-YEAR COST incl. setup fee!
  */
 export function quotePayPerEventOnRamp(params: {
   verifiedEventsCount: number;
@@ -83,17 +184,30 @@ export function quotePayPerEventOnRamp(params: {
   recommendAnnualUpgrade: boolean;
   recommendedPlan: SaasTierCode | 'FREE_ONRAMP' | 'PAY_PER_EVENT';
 } {
+  const MAX_REASONABLE_EVENTS = 1_000_000;
   const count = Number.isSafeInteger(params.verifiedEventsCount) && params.verifiedEventsCount > 0 ? params.verifiedEventsCount : 0;
   const expMo = Number.isSafeInteger(params.expectedEventsPerMonth) && params.expectedEventsPerMonth > 0 ? params.expectedEventsPerMonth : 0;
+  if (count > MAX_REASONABLE_EVENTS || expMo > MAX_REASONABLE_EVENTS) {
+    throw new RangeError(`Event counts must be safe integers <= ${MAX_REASONABLE_EVENTS}`);
+  }
   const isFree = count <= FREE_ONRAMP_MAX_EVENTS;
   const billableEventsCount = Math.max(0, count - FREE_ONRAMP_MAX_EVENTS);
   const remainingFreeEvents = Math.max(0, FREE_ONRAMP_MAX_EVENTS - count);
   const nextEventFeeExGstPaise = count >= FREE_ONRAMP_MAX_EVENTS ? PAY_PER_EVENT_FEE_PAISE : 0;
   const totalFeeExGstPaise = billableEventsCount * PAY_PER_EVENT_FEE_PAISE;
   const gst18Paise = Math.round((totalFeeExGstPaise * 18) / 100);
+  const totalFeeInclGstPaise = totalFeeExGstPaise + gst18Paise;
+  if (
+    !Number.isSafeInteger(totalFeeExGstPaise) ||
+    !Number.isSafeInteger(gst18Paise) ||
+    !Number.isSafeInteger(totalFeeInclGstPaise)
+  ) {
+    throw new RangeError('Monetary calculation exceeded safe integer precision');
+  }
   const annualizedPayPerEvent = expMo * 12 * PAY_PER_EVENT_FEE_PAISE;
   const bestAnnual = recommendBestTierForEvents(expMo);
-  const upgradeEligible = expMo >= 10 || annualizedPayPerEvent >= bestAnnual.estimatedAnnualExGstPaise;
+  // Compare true first-year total cost INCLUDING one-time setup fee!
+  const upgradeEligible = annualizedPayPerEvent >= bestAnnual.estimatedFirstYearExGstPaise;
   return {
     mode: isFree ? 'FREE_ONRAMP' : 'PAY_PER_EVENT',
     activePlan: isFree ? 'FREE_ONRAMP' : 'PAY_PER_EVENT',
@@ -104,7 +218,7 @@ export function quotePayPerEventOnRamp(params: {
     nextEventFeeExGstPaise,
     totalFeeExGstPaise,
     gst18Paise,
-    totalFeeInclGstPaise: totalFeeExGstPaise + gst18Paise,
+    totalFeeInclGstPaise,
     smsOtpIncluded: false,
     upgradeEligible,
     recommendAnnualUpgrade: upgradeEligible,
@@ -118,8 +232,13 @@ export interface PromoApplicationInput {
   tier: SaasTierCode;
   promoCodes: string[];
   manualDiscountPaise?: Paise;
-  /** E13: Explicit approver ID required when overriding below ₹54,000/yr ARR floor */
+  /** @deprecated Bare approver ID string is no longer sufficient below ₹54,000/yr ARR floor. Use floorOverrideApproval + overrideSigningSecret. */
   founderOverrideApprovedBy?: string;
+  /** V14.13: Quote-specific HMAC-signed approval record required for below-floor discounts. */
+  floorOverrideApproval?: FloorOverrideApproval;
+  overrideSigningSecret?: string;
+  tenantId?: string;
+  quoteId?: string;
   existingFounderCohortCount?: number;
   nowMs: number;
   promoExpiresAtMs?: number;
@@ -289,13 +408,38 @@ export function quoteTierWithPromo(input: PromoApplicationInput): PromoQuoteResu
       appliedPromo,
     };
   }
-  const hasValidOverride =
-    typeof input.founderOverrideApprovedBy === 'string' &&
-    AUTHORIZED_FLOOR_APPROVERS.includes(input.founderOverrideApprovedBy.trim());
-  if (effectiveArr < MIN_ANNUAL_ARR_FLOOR_PAISE && !hasValidOverride) {
+  if (effectiveArr < MIN_ANNUAL_ARR_FLOOR_PAISE) {
+    const overrideCheck = verifySignedFloorOverride({
+      approval: input.floorOverrideApproval,
+      secret: input.overrideSigningSecret,
+      expectedTenantId: input.tenantId,
+      expectedQuoteId: input.quoteId,
+      tier: input.tier,
+      effectiveArrPaise: effectiveArr,
+      nowMs: input.nowMs,
+    });
+    if (!overrideCheck.valid) {
+      return {
+        allowed: false,
+        reason: `Effective ARR (${effectiveArr}p) breaches ₹54,000/yr ex-GST margin floor — ${overrideCheck.reason}`,
+        tier: input.tier,
+        effectiveAnnualArrExGstPaise: effectiveArr,
+        effectiveSetupFeeExGstPaise: effectiveSetup,
+        gst18Paise: 0,
+        totalFirstYearInclGstPaise: 0,
+        pilotDays,
+        appliedPromo,
+      };
+    }
+  }
+
+  const exGstTotal = Math.max(0, effectiveArr) + effectiveSetup;
+  const gst18Paise = Math.round((exGstTotal * 18) / 100);
+  const totalFirstYearInclGstPaise = exGstTotal + gst18Paise;
+  if (!Number.isSafeInteger(exGstTotal) || !Number.isSafeInteger(gst18Paise) || !Number.isSafeInteger(totalFirstYearInclGstPaise)) {
     return {
       allowed: false,
-      reason: `Effective ARR (${effectiveArr}p) breaches ₹54,000/yr ex-GST margin floor — requires authorized approver ID (N2 allow-list).`,
+      reason: 'Monetary total exceeded safe integer precision.',
       tier: input.tier,
       effectiveAnnualArrExGstPaise: effectiveArr,
       effectiveSetupFeeExGstPaise: effectiveSetup,
@@ -305,16 +449,13 @@ export function quoteTierWithPromo(input: PromoApplicationInput): PromoQuoteResu
       appliedPromo,
     };
   }
-
-  const exGstTotal = Math.max(0, effectiveArr) + effectiveSetup;
-  const gst18Paise = Math.round((exGstTotal * 18) / 100);
   return {
     allowed: true,
     tier: input.tier,
     effectiveAnnualArrExGstPaise: effectiveArr,
     effectiveSetupFeeExGstPaise: effectiveSetup,
     gst18Paise,
-    totalFirstYearInclGstPaise: exGstTotal + gst18Paise,
+    totalFirstYearInclGstPaise,
     pilotDays,
     appliedPromo,
   };
@@ -330,34 +471,42 @@ export function calculateTierOveragePaise(tier: SaasTierCode, eventsThisMonth: n
 }
 
 /**
- * P0-11 FIX: Recommend the cheapest annual tier (+ annualized overages) for a given monthly event volume.
- * Prevents Starter + overage costing ₹1,49,690/yr when Growth is ₹86,070/yr (saves ₹63,620/yr!).
+ * P0-11 / V14.13 FIX: Recommend the cheapest annual tier for a given monthly event volume
+ * using FULL FIRST-YEAR COST (annual + one-time setup fee + annualized overages).
  */
 export function recommendBestTierForEvents(eventsPerMonth: number): {
   recommendedTier: SaasTierCode;
+  estimatedFirstYearExGstPaise: Paise;
+  recurringAnnualExGstPaise: Paise;
   estimatedAnnualExGstPaise: Paise;
   starterAnnualExGstPaise: Paise;
   savingsVsStarterPaise: Paise;
 } {
-  const safeEvents = Number.isFinite(eventsPerMonth) && eventsPerMonth > 0 ? Math.floor(eventsPerMonth) : 0;
+  const safeEvents = Number.isSafeInteger(eventsPerMonth) && eventsPerMonth > 0 ? eventsPerMonth : 0;
   const tiers: SaasTierCode[] = ['STARTER_15', 'GROWTH_40', 'ENTERPRISE'];
   let bestTier: SaasTierCode = 'STARTER_15';
-  let bestCost = Number.MAX_SAFE_INTEGER;
-  let starterCost = 0;
+  let bestFirstYearCost = Number.MAX_SAFE_INTEGER;
+  let bestRecurringCost = Number.MAX_SAFE_INTEGER;
+  let starterFirstYearCost = 0;
 
   for (const t of tiers) {
-    const annual = SAAS_TIER_PLANS[t].annualPriceExGstPaise + calculateTierOveragePaise(t, safeEvents) * 12;
-    if (t === 'STARTER_15') starterCost = annual;
-    if (annual < bestCost) {
-      bestCost = annual;
+    const plan = SAAS_TIER_PLANS[t];
+    const recurring = plan.annualPriceExGstPaise + calculateTierOveragePaise(t, safeEvents) * 12;
+    const firstYear = recurring + plan.setupFeeExGstPaise;
+    if (t === 'STARTER_15') starterFirstYearCost = firstYear;
+    if (firstYear < bestFirstYearCost) {
+      bestFirstYearCost = firstYear;
+      bestRecurringCost = recurring;
       bestTier = t;
     }
   }
   return {
     recommendedTier: bestTier,
-    estimatedAnnualExGstPaise: bestCost,
-    starterAnnualExGstPaise: starterCost,
-    savingsVsStarterPaise: Math.max(0, starterCost - bestCost),
+    estimatedFirstYearExGstPaise: bestFirstYearCost,
+    recurringAnnualExGstPaise: bestRecurringCost,
+    estimatedAnnualExGstPaise: bestFirstYearCost,
+    starterAnnualExGstPaise: starterFirstYearCost,
+    savingsVsStarterPaise: Math.max(0, starterFirstYearCost - bestFirstYearCost),
   };
 }
 

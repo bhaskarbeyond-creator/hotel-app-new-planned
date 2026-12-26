@@ -15,9 +15,14 @@
  */
 
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
+import crypto from 'node:crypto';
 import { verifyRazorpayWebhookSignature } from '../src/domain/paymentProvider';
-import { evaluateZeroToleranceFraudGate } from '../src/domain/fraudGuard';
-import { mintGateQrToken, verifyGateQrToken } from '../src/domain/geoLocation';
+import {
+  computeServerKycHash,
+  evaluateZeroToleranceFraudGate,
+  type WorkerAssignmentCheck,
+} from '../src/domain/fraudGuard';
+import { mintBoundGateQrToken, verifyBoundGateQrToken } from '../src/domain/geoLocation';
 import { sha256HexSync } from '../src/domain/ledger';
 
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MB hard cap
@@ -25,10 +30,12 @@ const MAX_BODY_BYTES = 1024 * 1024; // 1 MB hard cap
 export interface ServerConfig {
   paymentProvider?: string;
   razorpayWebhookSecret?: string;
-  /** E18: Bearer API token required for /api/settlements/evaluate (fail-closed when unset) */
+  /** E18: Bearer API token required for internal mutation/verification endpoints (fail-closed when unset) */
   internalApiToken?: string;
-  /** N4: HMAC secret for server-signed short-TTL basement gate QR tokens */
+  /** N4 / V14.13: HMAC secret for server-signed short-TTL single-use basement gate QR tokens */
   qrSigningSecret?: string;
+  /** V14.13: Server-side pepper for authoritative KYC hash derivation in /api/settlements/evaluate */
+  serverKycPepper?: string;
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown, extraHeaders?: Record<string, string>): void {
@@ -75,6 +82,15 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
   const webhookSecret = config?.razorpayWebhookSecret ?? process.env.RAZORPAY_WEBHOOK_SECRET ?? '';
   const internalApiToken = config?.internalApiToken ?? process.env.INTERNAL_API_TOKEN ?? '';
   const qrSigningSecret = config?.qrSigningSecret ?? process.env.QR_SIGNING_SECRET ?? '';
+  const serverKycPepper = config?.serverKycPepper ?? process.env.SERVER_KYC_PEPPER ?? '';
+  // Bounded in-memory replay guard (adapter interface ready for PG16 qr_token_redemptions table)
+  const redeemedQrJtis = new Map<string, number>();
+
+  const pruneExpiredJtis = (nowMs: number) => {
+    for (const [k, exp] of redeemedQrJtis) {
+      if (exp <= nowMs) redeemedQrJtis.delete(k);
+    }
+  };
 
   return http.createServer(async (req, res) => {
     const method = req.method ?? 'GET';
@@ -156,15 +172,27 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
           return;
         }
-        const { venueId, ttlMs } = parsed as { venueId?: unknown; ttlMs?: unknown };
+        const { venueId, assignmentId, ttlMs } = parsed as { venueId?: unknown; assignmentId?: unknown; ttlMs?: unknown };
         if (typeof venueId !== 'string' || !venueId.trim() || venueId.length > 128) {
           sendJson(res, 400, { error: 'INVALID_VENUE_ID' });
           return;
         }
+        if (typeof assignmentId !== 'string' || !assignmentId.trim() || assignmentId.length > 128) {
+          sendJson(res, 400, { error: 'INVALID_ASSIGNMENT_ID' });
+          return;
+        }
         const safeTtl = typeof ttlMs === 'number' && Number.isSafeInteger(ttlMs) ? ttlMs : 5 * 60 * 1000;
+        const jti = crypto.randomUUID();
         try {
-          const token = mintGateQrToken(venueId, Date.now(), qrSigningSecret, safeTtl);
-          sendJson(res, 200, { token, venueId: venueId.trim(), ttlMs: safeTtl });
+          const token = mintBoundGateQrToken({
+            venueId,
+            assignmentId,
+            jti,
+            nowMs: Date.now(),
+            secret: qrSigningSecret,
+            ttlMs: safeTtl,
+          });
+          sendJson(res, 200, { token, venueId: venueId.trim(), assignmentId: assignmentId.trim(), jti, ttlMs: safeTtl });
         } catch {
           sendJson(res, 400, { error: 'INVALID_TTL' });
         }
@@ -172,8 +200,18 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
       }
 
       if (method === 'POST' && url === '/api/qr/verify') {
-        if (!qrSigningSecret) {
-          sendJson(res, 503, { error: 'QR_SIGNING_SECRET_NOT_CONFIGURED' });
+        if (!internalApiToken || !qrSigningSecret) {
+          sendJson(res, 503, { error: 'QR_VERIFY_NOT_CONFIGURED' });
+          return;
+        }
+        const authHeader = Array.isArray(req.headers.authorization) ? req.headers.authorization[0] : req.headers.authorization;
+        const tenantHeader = Array.isArray(req.headers['x-tenant-id']) ? req.headers['x-tenant-id'][0] : req.headers['x-tenant-id'];
+        if (!authHeader || authHeader !== `Bearer ${internalApiToken}`) {
+          sendJson(res, 401, { error: 'UNAUTHORIZED' });
+          return;
+        }
+        if (!tenantHeader || !/^[0-9a-f-]{36}$/i.test(tenantHeader.trim())) {
+          sendJson(res, 400, { error: 'MISSING_OR_INVALID_TENANT_ID' });
           return;
         }
         const rawBody = await readRawBody(req);
@@ -188,20 +226,58 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
           return;
         }
-        const { token, venueId } = parsed as { token?: unknown; venueId?: unknown };
-        if (typeof token !== 'string' || typeof venueId !== 'string' || !token.trim() || !venueId.trim() || token.length > 512 || venueId.length > 128) {
-          sendJson(res, 400, { error: 'INVALID_TOKEN_OR_VENUE_ID' });
+        const { token, venueId, assignmentId } = parsed as { token?: unknown; venueId?: unknown; assignmentId?: unknown };
+        if (
+          typeof token !== 'string' ||
+          typeof venueId !== 'string' ||
+          typeof assignmentId !== 'string' ||
+          !token.trim() ||
+          !venueId.trim() ||
+          !assignmentId.trim() ||
+          token.length > 768 ||
+          venueId.length > 128 ||
+          assignmentId.length > 128
+        ) {
+          sendJson(res, 400, { error: 'INVALID_TOKEN_VENUE_OR_ASSIGNMENT_ID' });
           return;
         }
-        const check = verifyGateQrToken(token, venueId, Date.now(), qrSigningSecret);
-        sendJson(res, check.valid ? 200 : 401, check);
+        const nowMs = Date.now();
+        pruneExpiredJtis(nowMs);
+        const check = verifyBoundGateQrToken({
+          token,
+          expectedVenueId: venueId,
+          expectedAssignmentId: assignmentId,
+          nowMs,
+          secret: qrSigningSecret,
+        });
+        if (!check.valid || !check.jti || !check.expiresAtMs) {
+          sendJson(res, 401, { valid: false, reason: check.reason ?? 'Invalid QR token' });
+          return;
+        }
+        const replayKey = `${tenantHeader.trim().toLowerCase()}:${check.jti}`;
+        if (redeemedQrJtis.has(replayKey)) {
+          sendJson(res, 409, {
+            valid: false,
+            error: 'QR_TOKEN_REPLAYED',
+            reason: 'Single-use QR token has already been redeemed.',
+          });
+          return;
+        }
+        redeemedQrJtis.set(replayKey, check.expiresAtMs);
+        sendJson(res, 200, {
+          valid: true,
+          jti: check.jti,
+          venueId: check.venueId,
+          assignmentId: check.assignmentId,
+          replayStore: 'IN_MEMORY_READY_FOR_PG16',
+        });
         return;
       }
 
       if (method === 'POST' && url === '/api/settlements/evaluate') {
-        // E18: Fail-closed authentication & tenant header enforcement
-        if (!internalApiToken) {
-          sendJson(res, 503, { error: 'INTERNAL_API_TOKEN_NOT_CONFIGURED' });
+        // E18 + V14.13: Fail-closed authentication, tenant header, and server KYC pepper enforcement
+        if (!internalApiToken || !serverKycPepper) {
+          sendJson(res, 503, { error: 'SETTLEMENT_AUTH_OR_KYC_PEPPER_NOT_CONFIGURED' });
           return;
         }
         const authHeader = Array.isArray(req.headers.authorization) ? req.headers.authorization[0] : req.headers.authorization;
@@ -215,9 +291,19 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           return;
         }
         const rawBody = await readRawBody(req);
-        let payload: Parameters<typeof evaluateZeroToleranceFraudGate>[0];
+        type IncomingAssignment = WorkerAssignmentCheck & {
+          kycIdentity?: {
+            docType: 'AADHAAR_LAST4' | 'PAN' | 'VOTER_ID';
+            idNormalized: string;
+            bankIfsc: string;
+            bankAccountLast4: string;
+          };
+        };
+        let payload: Omit<Parameters<typeof evaluateZeroToleranceFraudGate>[0], 'assignments'> & {
+          assignments: IncomingAssignment[];
+        };
         try {
-          payload = JSON.parse(rawBody) as Parameters<typeof evaluateZeroToleranceFraudGate>[0];
+          payload = JSON.parse(rawBody) as typeof payload;
         } catch {
           sendJson(res, 400, { error: 'INVALID_JSON_PAYLOAD' });
           return;
@@ -260,7 +346,73 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           });
           return;
         }
-        const result = evaluateZeroToleranceFraudGate(payload);
+        // V14.13 (ChatGPT P0): Authoritative server-side KYC hash derivation & mismatch blocking
+        const normalizedAssignments: WorkerAssignmentCheck[] = [];
+        for (const row of payload.assignments) {
+          if (!row.kycIdentity || typeof row.kycIdentity !== 'object') {
+            sendJson(res, 422, {
+              decision: 'BLOCK_SETTLEMENT',
+              passed: false,
+              noBlock: false,
+              requiresManualReview: true,
+              findings: [
+                {
+                  code: 'F01_MISSING_SERVER_KYC_IDENTITY',
+                  severity: 'BLOCK',
+                  message: `Authoritative kycIdentity tuple required for server-side hash derivation (worker ${String(row.workerId ?? 'unknown')}).`,
+                },
+              ],
+            });
+            return;
+          }
+          let serverHash: string;
+          try {
+            serverHash = computeServerKycHash(row.kycIdentity, serverKycPepper);
+          } catch {
+            sendJson(res, 422, {
+              decision: 'BLOCK_SETTLEMENT',
+              passed: false,
+              noBlock: false,
+              requiresManualReview: true,
+              findings: [
+                {
+                  code: 'F01_INVALID_KYC_IDENTITY',
+                  severity: 'BLOCK',
+                  message: `Malformed kycIdentity fields for worker ${String(row.workerId ?? 'unknown')}.`,
+                },
+              ],
+            });
+            return;
+          }
+          if (
+            typeof row.kycMaskedHash === 'string' &&
+            row.kycMaskedHash.trim().length > 0 &&
+            row.kycMaskedHash.trim().toLowerCase() !== serverHash
+          ) {
+            sendJson(res, 422, {
+              decision: 'BLOCK_SETTLEMENT',
+              passed: false,
+              noBlock: false,
+              requiresManualReview: true,
+              findings: [
+                {
+                  code: 'F01_KYC_HASH_MISMATCH',
+                  severity: 'BLOCK',
+                  message: `Client-supplied kycMaskedHash does not match server-derived KYC hash (worker ${String(row.workerId ?? 'unknown')}).`,
+                },
+              ],
+            });
+            return;
+          }
+          normalizedAssignments.push({ ...row, kycMaskedHash: serverHash });
+        }
+
+        const result = evaluateZeroToleranceFraudGate({
+          threeWay: payload.threeWay,
+          assignments: normalizedAssignments,
+          collusion: payload.collusion,
+          settlement: payload.settlement,
+        });
         sendJson(res, result.passed ? 200 : 422, {
           decision: result.passed ? 'ALLOW_DBT_QUEUE' : result.noBlock ? 'HOLD_FOR_MANUAL_REVIEW' : 'BLOCK_SETTLEMENT',
           ...result,

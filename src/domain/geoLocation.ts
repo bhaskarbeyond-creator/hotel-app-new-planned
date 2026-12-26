@@ -177,6 +177,94 @@ export function verifyGateQrToken(
   return { valid: true };
 }
 
+/**
+ * V14.13 (ChatGPT P0): Assignment-bound single-use dynamic gate QR tokens (anti-replay, anti-sharing).
+ * Format: `v3.<encodedVenueId>.<encodedAssignmentId>.<encodedJti>.<issuedAtMs>.<expiresAtMs>.<hmacHex>`
+ */
+export function mintBoundGateQrToken(params: {
+  venueId: string;
+  assignmentId: string;
+  jti: string;
+  nowMs: number;
+  secret: string;
+  ttlMs?: number;
+}): string {
+  const cleanVenue = typeof params.venueId === 'string' ? params.venueId.trim() : '';
+  const cleanAssignment = typeof params.assignmentId === 'string' ? params.assignmentId.trim() : '';
+  const cleanJti = typeof params.jti === 'string' ? params.jti.trim() : '';
+  const cleanSecret = typeof params.secret === 'string' ? params.secret.trim() : '';
+  const ttlMs = params.ttlMs ?? 5 * 60 * 1000;
+  if (
+    !cleanVenue ||
+    !cleanAssignment ||
+    !cleanJti ||
+    !cleanSecret ||
+    !Number.isSafeInteger(params.nowMs) ||
+    params.nowMs < 0 ||
+    !Number.isSafeInteger(ttlMs) ||
+    ttlMs <= 0 ||
+    ttlMs > MAX_QR_TTL_MS ||
+    !Number.isSafeInteger(params.nowMs + ttlMs)
+  ) {
+    throw new RangeError('Invalid arguments for mintBoundGateQrToken (venueId, assignmentId, jti, secret, max TTL 15m required)');
+  }
+  const encodedVenue = encodeVenueSegment(cleanVenue);
+  const encodedAssignment = encodeVenueSegment(cleanAssignment);
+  const encodedJti = encodeVenueSegment(cleanJti);
+  const exp = params.nowMs + ttlMs;
+  const payload = `v3.${encodedVenue}.${encodedAssignment}.${encodedJti}.${params.nowMs}.${exp}`;
+  const sig = hmacSha256HexSync(cleanSecret, payload);
+  return `${payload}.${sig}`;
+}
+
+export function verifyBoundGateQrToken(params: {
+  token: string;
+  expectedVenueId: string;
+  expectedAssignmentId: string;
+  nowMs: number;
+  secret: string;
+}): { valid: boolean; jti?: string; assignmentId?: string; venueId?: string; expiresAtMs?: number; reason?: string } {
+  const cleanSecret = typeof params.secret === 'string' ? params.secret.trim() : '';
+  const cleanVenue = typeof params.expectedVenueId === 'string' ? params.expectedVenueId.trim() : '';
+  const cleanAssignment = typeof params.expectedAssignmentId === 'string' ? params.expectedAssignmentId.trim() : '';
+  if (!cleanSecret) return { valid: false, reason: 'QR signing secret not configured — fail-closed.' };
+  if (!cleanVenue || !cleanAssignment) return { valid: false, reason: 'Expected venueId and assignmentId are required.' };
+  if (typeof params.token !== 'string' || !Number.isSafeInteger(params.nowMs) || params.nowMs < 0) {
+    return { valid: false, reason: 'Malformed token or clock.' };
+  }
+  const parts = params.token.split('.');
+  if (parts.length !== 7 || parts[0] !== 'v3') {
+    return { valid: false, reason: 'Invalid bound QR token format (v3 required).' };
+  }
+  const [, encodedVenue, encodedAssignment, encodedJti, iatStr, expStr, sig] = parts;
+  let venueId: string;
+  let assignmentId: string;
+  let jti: string;
+  try {
+    venueId = decodeVenueSegment(encodedVenue);
+    assignmentId = decodeVenueSegment(encodedAssignment);
+    jti = decodeVenueSegment(encodedJti);
+  } catch {
+    return { valid: false, reason: 'Malformed base64url segment in QR token.' };
+  }
+  if (venueId !== cleanVenue) return { valid: false, reason: 'QR token venue mismatch.' };
+  if (assignmentId !== cleanAssignment) return { valid: false, reason: 'QR token assignment mismatch.' };
+  if (!jti) return { valid: false, reason: 'QR token jti missing.' };
+  const iat = Number(iatStr);
+  const exp = Number(expStr);
+  if (!Number.isSafeInteger(iat) || !Number.isSafeInteger(exp) || exp <= iat || exp - iat > MAX_QR_TTL_MS) {
+    return { valid: false, reason: 'Invalid QR token lifetime.' };
+  }
+  if (params.nowMs < iat) return { valid: false, reason: 'QR token issued in the future.' };
+  if (params.nowMs >= exp) return { valid: false, reason: 'QR token expired.' };
+  const expectedSig = hmacSha256HexSync(
+    cleanSecret,
+    `v3.${encodedVenue}.${encodedAssignment}.${encodedJti}.${iatStr}.${expStr}`
+  );
+  if (!constantTimeEqualHex(sig, expectedSig)) return { valid: false, reason: 'Invalid QR token signature.' };
+  return { valid: true, jti, assignmentId, venueId, expiresAtMs: exp };
+}
+
 /** Fail-closed server-side geofence verification with basement QR fallback. */
 export function verifyVenueGeofence(params: {
   venueGate: GeoPoint;

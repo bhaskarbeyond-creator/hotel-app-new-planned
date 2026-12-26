@@ -384,7 +384,7 @@ export function CommercialView() {
 
   const handleOutboxSuccess = () => {
     try {
-      const done = recordOutboxSuccess(outboxJob, 'UTR436301928374');
+      const done = recordOutboxSuccess(outboxJob, 'UTR436301928374', outboxSimNowMs);
       setOutboxJob(done);
       setOutboxNote(`Settled SUCCEEDED with UTR ${done.providerUtr}.`);
     } catch (err) {
