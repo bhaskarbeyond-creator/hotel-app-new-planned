@@ -141,4 +141,31 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     const critical = axeResults.violations.filter((v) => v.impact === 'critical');
     expect(critical, JSON.stringify(critical, null, 2)).toEqual([]);
   });
+
+  test('All 132 Screens workbench shows 0 Missing, opens L2/O-01/E-08, and has 0 critical axe violations', async ({ page }) => {
+    await page.goto('/');
+    await openNavTab(page, 'Workspace Hub');
+
+    await page.getByTestId('hub-tab-all-screens').click();
+    await expect(page.getByTestId('screen-catalog-workbench')).toBeVisible();
+    await expect(page.getByTestId('catalog-missing-count')).toHaveText('0 Missing');
+
+    const searchInput = page.locator('#catalog-search');
+    for (const id of ['L2', 'O-01', 'E-08']) {
+      await searchInput.fill(id);
+      await page.getByTestId(`catalog-screen-${id}`).click();
+      await expect(page.getByTestId('catalog-selected-id')).toHaveText(id);
+      await expect(page.getByTestId('catalog-preview-pane')).toContainText(
+        'INTERACTIVE PREVIEW — Server persistence pending post-freeze'
+      );
+    }
+
+    await searchInput.fill('');
+    await page.getByTestId('catalog-state-switcher').selectOption('offline');
+    await expect(page.getByTestId('catalog-preview-pane')).toContainText('offline');
+
+    const axeResults = await new AxeBuilder({ page }).analyze();
+    const critical = axeResults.violations.filter((v) => v.impact === 'critical');
+    expect(critical, JSON.stringify(critical, null, 2)).toEqual([]);
+  });
 });

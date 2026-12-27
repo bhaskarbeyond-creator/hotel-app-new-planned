@@ -13,6 +13,7 @@ import {
   FileSpreadsheet,
   IdCard,
   Info,
+  Layers,
   LayoutList,
   PhoneCall,
   PlusSquare,
@@ -48,9 +49,11 @@ const LazyDpdpConsentPanel = lazy(() => import('../components/DpdpConsentPanel')
 const LazyWorkerKycPanel = lazy(() => import('../components/WorkerKycPanel'));
 const LazyBuyerMusterPanel = lazy(() => import('../components/BuyerMusterPanel'));
 const LazyWorkerMyShiftPanel = lazy(() => import('../components/WorkerMyShiftPanel'));
+const LazyScreenCatalogWorkbench = lazy(() => import('../components/ScreenCatalogWorkbench'));
 
 type HubTab =
   | 'directory'
+  | 'all-screens'
   | 'muster'
   | 'approvals'
   | 'reports'
@@ -283,6 +286,7 @@ const HUB_COPY: Record<
       'Synthetic preview data only — no live financial settlement, statutory filing, or production database writes occur in this hub.',
     tabs: {
       directory: 'Bookings',
+      'all-screens': 'All 132 Screens',
       muster: 'Muster',
       approvals: 'Approvals',
       reports: 'Reports & Tax',
@@ -324,6 +328,7 @@ const HUB_COPY: Record<
       'ఇది నమూనా ప్రివ్యూ డేటా మాత్రమే — ఇక్కడ ప్రత్యక్ష చెల్లింపులు, పన్ను దాఖలాలు లేదా ప్రొడక్షన్ డేటాబేస్ మార్పులు జరగవు.',
     tabs: {
       directory: 'బుకింగ్స్',
+      'all-screens': 'అన్ని 132 స్క్రీన్లు',
       muster: 'మస్టర్',
       approvals: 'ఆమోదాలు',
       reports: 'నివేదికలు & పన్ను',
@@ -365,6 +370,7 @@ const HUB_COPY: Record<
       'यह केवल सिंथेटिक प्रीव्यू डेटा है — यहाँ कोई लाइव वित्तीय निपटान, वैधानिक फाइलिंग या प्रोडक्शन डेटाबेस बदलाव नहीं होता।',
     tabs: {
       directory: 'बुकिंग्स',
+      'all-screens': 'सभी 132 स्क्रीन',
       muster: 'मस्टर',
       approvals: 'अनुमोदन',
       reports: 'रिपोर्ट व कर',
@@ -665,6 +671,7 @@ export function EnterpriseHubView() {
 
   const tabItems: Array<{ id: HubTab; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'directory', icon: LayoutList },
+    { id: 'all-screens', icon: Layers },
     { id: 'muster', icon: Users },
     { id: 'approvals', icon: ClipboardCheck },
     { id: 'reports', icon: FileSpreadsheet },
@@ -710,7 +717,7 @@ export function EnterpriseHubView() {
                 key={id}
                 type="button"
                 role="tab"
-                data-testid={`tab-${id}`}
+                data-testid={id === 'all-screens' ? 'hub-tab-all-screens' : `tab-${id}`}
                 aria-selected={active}
                 onClick={() => setTab(id)}
                 className={`min-h-11 px-3.5 py-2 inline-flex items-center gap-2 text-xs font-medium rounded-t-md border-b-2 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
@@ -882,6 +889,21 @@ export function EnterpriseHubView() {
           }
         >
           <LazyAgencyCsvImportPanel />
+        </Suspense>
+      )}
+
+      {tab === 'all-screens' && (
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
+            >
+              Loading all 132 canonical screens workbench…
+            </div>
+          }
+        >
+          <LazyScreenCatalogWorkbench />
         </Suspense>
       )}
 

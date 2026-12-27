@@ -6116,9 +6116,9 @@ test('[T-V1449-01] V14.49 Pilot #001 core screens: masked KYC validator rejects 
   assert.equal(byId.get('W-10')?.status, 'SPEC_TAB_PREVIEW');
   assert.equal(byId.get('W-05')?.status, 'SPEC_TAB_PREVIEW');
   assert.equal(byId.get('L1')?.status, 'SPEC_TAB_PREVIEW');
-  assert.equal(byId.get('C10')?.status, 'MISSING');
-  assert.equal(byId.get('W-09')?.status, 'MISSING');
-  assert.equal(byId.get('E12')?.status, 'MISSING');
+  assert.equal(byId.get('C10')?.status, 'SPEC_TAB_PREVIEW');
+  assert.equal(byId.get('W-09')?.status, 'SPEC_TAB_PREVIEW');
+  assert.equal(byId.get('E12')?.status, 'SPEC_TAB_PREVIEW');
 
   // 6. New i18n namespaces have full EN/TE/HI parity
   const enKeys = Object.keys(enMod.en).sort();
@@ -6128,6 +6128,45 @@ test('[T-V1449-01] V14.49 Pilot #001 core screens: masked KYC validator rejects 
     const keys = enKeys.filter((k) => k.startsWith(prefix));
     assert.ok(keys.length >= 10, `Expected >= 10 keys for ${prefix}`);
   }
+});
+
+test('[T-V1450-01] V14.50 All-132-Screens Workbench: total === 132, MISSING === 0, zero orphaned statuses, and deterministic mapping to 6 archetypes', async () => {
+  const [{ SCREEN_REGISTRY, getScreenCoverageSummary }, { resolveArchetypeForScreen }] =
+    await Promise.all([
+      import('../data/screenRegistry'),
+      import('../components/ScreenCatalogWorkbench'),
+    ]);
+
+  const summary = getScreenCoverageSummary();
+  assert.equal(summary.total, 132, 'Expected exactly 132 canonical screens');
+  assert.equal(summary.byStatus.MISSING, 0, 'Expected 0 MISSING screens after V14.50 workbench');
+  assert.equal(
+    summary.byStatus.API_READY +
+      summary.byStatus.SPEC_TAB_PREVIEW +
+      summary.byStatus.WIREFRAME_SPEC +
+      summary.byStatus.MISSING,
+    132
+  );
+
+  const validStatuses = new Set(['API_READY', 'SPEC_TAB_PREVIEW', 'WIREFRAME_SPEC', 'MISSING']);
+  const validArchetypes = new Set([
+    'DataTablePage',
+    'FormFlowPage',
+    'DetailWorkspacePage',
+    'ApprovalQueuePage',
+    'KpiDashboardPage',
+    'FieldMobileFlow',
+  ]);
+  const usedArchetypes = new Set<string>();
+
+  for (const entry of SCREEN_REGISTRY) {
+    assert.ok(validStatuses.has(entry.status), `Invalid status on ${entry.id}: ${entry.status}`);
+    const arch = resolveArchetypeForScreen(entry);
+    assert.ok(validArchetypes.has(arch), `Invalid archetype for ${entry.id}: ${arch}`);
+    usedArchetypes.add(arch);
+  }
+
+  assert.equal(usedArchetypes.size, 6, 'All 6 enterprise archetypes should be used across the 132 screens');
 });
 
 
