@@ -161,6 +161,13 @@ export const hi: I18nDictionary = {
   'csv.noErrors': 'सभी पंक्तियाँ स्थानीय सत्यापन में उत्तीर्ण रहीं।',
   'csv.fileTypeError': 'कृपया केवल .csv फ़ाइल अपलोड करें।',
   'csv.loadedPrefix': 'लोड की गई फ़ाइल:',
+  'csv.loadingFile': 'फ़ाइल पढ़ी जा रही है…',
+  'csv.errEmpty': 'CSV इनपुट खाली है।',
+  'csv.errSizeCap': 'CSV फ़ाइल 2 MB अधिकतम सीमा से बड़ी है। छोटी फ़ाइलों में विभाजित करें।',
+  'csv.errRowCap': 'CSV फ़ाइल 2,000 पंक्तियों की सीमा से अधिक है। विभाजित करके पुनः प्रयास करें।',
+  'csv.errMalformedQuotes': 'अमान्य CSV फ़ॉर्मेट: अधूरे या गलत कोट्स।',
+  'csv.errMissingColumns': 'आवश्यक कॉलम गायब हैं: नाम और फ़ोन।',
+  'csv.errGeneric': 'CSV इनपुट को प्रोसेस नहीं किया जा सका।',
 
   // City Readiness Panel
   'city.title': 'बहु-शहर 8-गेट सक्रियण तैयारी',

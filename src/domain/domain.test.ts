@@ -5431,7 +5431,7 @@ test('[T-V1441-01] V14.41 Behavioral: Policy pack blockers & two-key gate, Haver
   );
   assert.ok(reversedWindowBlockers.some((b) => b.code === 'INVALID_EFFECTIVE_WINDOW'));
 
-  // Fully verified pack with distinct LEGAL_COUNSEL + CFO approvals passes PILOT gate
+  // Fully verified pack with distinct LEGAL_COUNSEL + CFO approvals & https:// evidence URLs passes PILOT gate
   const approvedPack = {
     ...vizag,
     status: 'PILOT' as const,
@@ -5441,11 +5441,13 @@ test('[T-V1441-01] V14.41 Behavioral: Policy pack blockers & two-key gate, Haver
         approvedBy: 'counsel-rao',
         approverRole: 'LEGAL_COUNSEL' as const,
         approvedAt: '2026-12-26T12:00:00.000Z',
+        approvalEvidenceUrl: 'https://evidence.atithiops.example/legal/ap-vizag-001',
       },
       {
         approvedBy: 'cfo-meera',
         approverRole: 'CFO' as const,
         approvedAt: '2026-12-26T12:05:00.000Z',
+        approvalEvidenceUrl: 'https://evidence.atithiops.example/cfo/ap-vizag-001',
       },
     ],
     minimumWagePaisePerShift: 65000,
@@ -5454,7 +5456,7 @@ test('[T-V1441-01] V14.41 Behavioral: Policy pack blockers & two-key gate, Haver
     shopsAndEstablishmentsRef: 'AP-SHOPS-VERIFIED-REF',
     dpdpGrievanceOfficerRef: 'DPO-VERIFIED-REF',
   };
-  assert.equal(policy.canPromotePolicyPack(approvedPack, 'PILOT'), true);
+  assert.equal(policy.canPromotePolicyPack(approvedPack, 'PILOT', [], '2026-12-26T12:10:00.000Z'), true);
 
   // 4. Haversine geofence checks & offline text-first fallback
   const gate = { lat: 17.7145, lng: 83.3212 };
@@ -5739,6 +5741,155 @@ test('[T-V14411-01] V14.41.1 Behavioral: single-approval policy rejected, asOfDa
   assert.ok(!mapSrc.includes('workerPin ?? gate'));
   assert.ok(!mapSrc.includes('accuracyMeters = 25'));
 });
+
+test('[T-V14412-01] V14.41.2 RC Freeze: expired/future policy rejected, strict 6-digit SAC regex, approvalEvidenceUrl required, two-sided 145m±30m UNCERTAIN geofence, CSV provenance/i18n, and repo hygiene', async () => {
+  const fs = await import('fs');
+  const path = await import('path');
+  const [policy, seeds, geofence, enMod, teMod, hiMod] = await Promise.all([
+    import('./policyPack'),
+    import('../data/policyPacks'),
+    import('./geofence'),
+    import('../i18n/en'),
+    import('../i18n/te'),
+    import('../i18n/hi'),
+  ]);
+
+  const vizag = seeds.getPolicyPackForCity('VIZ', '2026-06-01T00:00:00.000Z');
+  assert.ok(vizag);
+
+  const validVerified = {
+    ...vizag,
+    status: 'PILOT' as const,
+    effectiveFrom: '2026-01-01T00:00:00.000Z',
+    effectiveTo: '2026-06-30T00:00:00.000Z',
+    createdBy: 'ops-alice',
+    approvals: [
+      {
+        approvedBy: 'counsel-rao',
+        approverRole: 'LEGAL_COUNSEL' as const,
+        approvedAt: '2026-01-02T00:00:00.000Z',
+        approvalEvidenceUrl: 'https://evidence.atithiops.example/legal/vizag-h1',
+      },
+      {
+        approvedBy: 'cfo-meera',
+        approverRole: 'CFO' as const,
+        approvedAt: '2026-01-02T01:00:00.000Z',
+        approvalEvidenceUrl: 'https://evidence.atithiops.example/cfo/vizag-h1',
+      },
+    ],
+    minimumWagePaisePerShift: 65000,
+    overtimeMultiplier: 2,
+    gstSacCodesConfirmed: ['998513'],
+    shopsAndEstablishmentsRef: 'AP-SHOPS-VERIFIED-REF',
+    dpdpGrievanceOfficerRef: 'DPO-VERIFIED-REF',
+  };
+
+  // 1. P1-POLICY-02: Expired and not-yet-effective packs rejected by canPromotePolicyPack()
+  assert.equal(policy.canPromotePolicyPack(validVerified, 'PILOT', [], '2026-05-01T00:00:00.000Z'), true);
+  assert.equal(policy.canPromotePolicyPack(validVerified, 'PILOT', [], '2026-07-01T00:00:00.000Z'), false);
+  assert.ok(
+    policy
+      .getPolicyPackBlockers(validVerified, 'PILOT', [], '2026-07-01T00:00:00.000Z')
+      .some((b) => b.code === 'POLICY_EXPIRED')
+  );
+  // Default asOfIso (now = Dec 2026) rejects expired H1 pack
+  assert.equal(policy.canPromotePolicyPack(validVerified, 'PILOT'), false);
+
+  const notYetEffective = {
+    ...validVerified,
+    effectiveFrom: '2027-01-01T00:00:00.000Z',
+    effectiveTo: '2027-12-31T00:00:00.000Z',
+  };
+  assert.equal(policy.canPromotePolicyPack(notYetEffective, 'PILOT', [], '2026-12-26T00:00:00.000Z'), false);
+  assert.ok(
+    policy
+      .getPolicyPackBlockers(notYetEffective, 'PILOT', [], '2026-12-26T00:00:00.000Z')
+      .some((b) => b.code === 'POLICY_NOT_YET_EFFECTIVE')
+  );
+
+  // Canonical cityCode normalization in overlap check ('viz' vs 'VIZ')
+  const lowercasePeer = { ...validVerified, packId: 'AP-VIZAG-LOWER', cityCode: 'viz' };
+  assert.equal(policy.findOverlappingPolicyPacks([validVerified, lowercasePeer]).length, 1);
+
+  // 2. P1-POLICY-03: Strict 6-digit Indian SAC regex & required https:// approvalEvidenceUrl
+  assert.ok(
+    policy
+      .getPolicyPackBlockers({ ...validVerified, gstSacCodesConfirmed: ['not-a-sac'] }, 'PILOT', [], '2026-05-01T00:00:00.000Z')
+      .some((b) => b.code === 'SCHEMA_INVALID')
+  );
+  assert.ok(
+    policy
+      .getPolicyPackBlockers({ ...validVerified, gstSacCodesConfirmed: ['PENDING_COUNSEL'] }, 'PILOT', [], '2026-05-01T00:00:00.000Z')
+      .some((b) => b.code === 'SCHEMA_INVALID')
+  );
+  assert.ok(
+    policy
+      .getPolicyPackBlockers({ ...validVerified, gstSacCodesConfirmed: ['9985'] }, 'PILOT', [], '2026-05-01T00:00:00.000Z')
+      .some((b) => b.code === 'SCHEMA_INVALID')
+  );
+
+  const missingEvidenceUrl = {
+    ...validVerified,
+    approvals: [
+      {
+        approvedBy: 'counsel-rao',
+        approverRole: 'LEGAL_COUNSEL' as const,
+        approvedAt: '2026-01-02T00:00:00.000Z',
+        approvalEvidenceUrl: 'https://evidence.atithiops.example/legal/vizag-h1',
+      },
+      {
+        approvedBy: 'cfo-meera',
+        approverRole: 'CFO' as const,
+        approvedAt: '2026-01-02T01:00:00.000Z',
+      },
+    ],
+  };
+  assert.equal(policy.canPromotePolicyPack(missingEvidenceUrl, 'PILOT', [], '2026-05-01T00:00:00.000Z'), false);
+  assert.ok(
+    policy
+      .getPolicyPackBlockers(missingEvidenceUrl, 'PILOT', [], '2026-05-01T00:00:00.000Z')
+      .some((b) => b.code === 'MISSING_APPROVAL_EVIDENCE_URL')
+  );
+
+  // 3. P2-GEO-02: Two-sided uncertainty check — 145 m from 150 m gate w/ ±30 m accuracy => UNCERTAIN
+  const gate = { lat: 17.7145, lng: 83.3212 };
+  // ~145 m north of gate (145 / 111195 deg ≈ 0.001304)
+  const insideBorderline = geofence.evaluateGeofenceProximity({
+    worker: { lat: 17.7145 + 0.001304, lng: 83.3212 },
+    gate,
+    radiusMeters: 150,
+    accuracyMeters: 30,
+  });
+  assert.ok(insideBorderline.distanceMeters !== null && insideBorderline.distanceMeters >= 143 && insideBorderline.distanceMeters <= 147);
+  assert.equal(insideBorderline.status, 'UNCERTAIN');
+
+  // Clearly inside even after adding ±20 m accuracy (100 + 20 = 120 <= 150) => INSIDE
+  const clearlyInside = geofence.evaluateGeofenceProximity({
+    worker: { lat: 17.7154, lng: 83.3212 },
+    gate,
+    radiusMeters: 150,
+    accuracyMeters: 20,
+  });
+  assert.equal(clearlyInside.status, 'INSIDE');
+
+  // 4. P2-CSV-PROVENANCE-01, P2-CSV-I18N-01 & P2-REPO-HYGIENE-01
+  const root = path.resolve(import.meta.dirname, '../..');
+  const csvPanelSrc = fs.readFileSync(path.join(root, 'src/components/AgencyCsvImportPanel.tsx'), 'utf8');
+  assert.ok(csvPanelSrc.includes('isReadingFile'));
+  assert.ok(csvPanelSrc.includes('disabled={isReadingFile'));
+  assert.ok(csvPanelSrc.includes('localizeCsvError'));
+
+  assert.ok(enMod.en['csv.errMalformedQuotes'].length > 0);
+  assert.ok(teMod.te['csv.errMalformedQuotes'] !== enMod.en['csv.errMalformedQuotes']);
+  assert.ok(hiMod.hi['csv.errMalformedQuotes'] !== enMod.en['csv.errMalformedQuotes']);
+
+  const gitignoreSrc = fs.readFileSync(path.join(root, '.gitignore'), 'utf8');
+  assert.ok(gitignoreSrc.includes('playwright-report/'));
+  assert.ok(gitignoreSrc.includes('test-results/'));
+  assert.ok(gitignoreSrc.includes('playwright/.cache/'));
+  assert.equal(fs.existsSync(path.join(root, 'playwright-report/index.html')), false);
+});
+
 
 
 

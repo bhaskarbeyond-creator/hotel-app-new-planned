@@ -47,11 +47,21 @@ export default function AgencyCsvImportPanel() {
   const [rawCsv, setRawCsv] = useState('');
   const [fileError, setFileError] = useState<string | null>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [isReadingFile, setIsReadingFile] = useState(false);
 
   const result = useMemo(() => {
     if (!rawCsv.trim()) return null;
     return importAgencyRosterCsv(rawCsv);
   }, [rawCsv]);
+
+  const localizeCsvError = (rawError: string): string => {
+    if (rawError.includes('CSV input is empty')) return t('csv.errEmpty');
+    if (rawError.includes('maximum allowed size')) return t('csv.errSizeCap');
+    if (rawError.includes('maximum allowed row count')) return t('csv.errRowCap');
+    if (rawError.startsWith('Malformed CSV:')) return t('csv.errMalformedQuotes');
+    if (rawError.startsWith('Missing required column')) return t('csv.errMissingColumns');
+    return t('csv.errGeneric');
+  };
 
   const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -60,6 +70,7 @@ export default function AgencyCsvImportPanel() {
     const myGen = ++readGenRef.current;
 
     const clearAcceptedRoster = (errorMessage: string) => {
+      setIsReadingFile(false);
       setRawCsv('');
       setUploadedFileName(null);
       setFileError(errorMessage);
@@ -79,6 +90,8 @@ export default function AgencyCsvImportPanel() {
       clearAcceptedRoster(t('csv.fileTypeError'));
       return;
     }
+    setIsReadingFile(true);
+    setFileError(null);
     try {
       const text = await file.text();
       if (readGenRef.current !== myGen) return;
@@ -88,6 +101,10 @@ export default function AgencyCsvImportPanel() {
     } catch {
       if (readGenRef.current !== myGen) return;
       clearAcceptedRoster(t('csv.fileTypeError'));
+    } finally {
+      if (readGenRef.current === myGen) {
+        setIsReadingFile(false);
+      }
     }
   };
 
@@ -174,6 +191,7 @@ export default function AgencyCsvImportPanel() {
           type="button"
           onClick={() => {
             readGenRef.current += 1;
+            setIsReadingFile(false);
             setFileError(null);
             setUploadedFileName('sample-whatsapp-roster.csv');
             setRawCsv(SAMPLE_CSV);
@@ -184,18 +202,19 @@ export default function AgencyCsvImportPanel() {
         </button>
         <button
           type="button"
-          disabled={!result || result.validRows.length === 0}
+          disabled={isReadingFile || !result || result.validRows.length === 0}
           onClick={handleDownloadNormalized}
           className="min-h-11 px-4 py-2 inline-flex items-center gap-2 text-xs font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
         >
           <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{t('csv.downloadBtn')}</span>
         </button>
-        {(rawCsv || uploadedFileName) && (
+        {(rawCsv || uploadedFileName || isReadingFile) && (
           <button
             type="button"
             onClick={() => {
               readGenRef.current += 1;
+              setIsReadingFile(false);
               setRawCsv('');
               setFileError(null);
               setUploadedFileName(null);
@@ -208,7 +227,13 @@ export default function AgencyCsvImportPanel() {
         )}
       </div>
 
-      {uploadedFileName && (
+      {isReadingFile && (
+        <p role="status" className="text-xs font-mono text-[#1D4ED8]">
+          {t('csv.loadingFile')}
+        </p>
+      )}
+
+      {!isReadingFile && uploadedFileName && (
         <p className="text-xs font-mono text-[#475569]">{t('csv.loadedPrefix')} {uploadedFileName}</p>
       )}
 
@@ -222,6 +247,8 @@ export default function AgencyCsvImportPanel() {
           value={rawCsv}
           onChange={(e) => {
             readGenRef.current += 1;
+            setIsReadingFile(false);
+            setUploadedFileName(null);
             setFileError(null);
             setRawCsv(e.target.value);
           }}
@@ -236,7 +263,7 @@ export default function AgencyCsvImportPanel() {
           className="flex items-start gap-2.5 px-4 py-3 bg-[#FEF2F2] border border-[#FECACA] rounded-lg text-xs text-[#7F1D1D]"
         >
           <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-          <span>{fileError ?? result?.error}</span>
+          <span>{fileError ?? (result?.error ? localizeCsvError(result.error) : '')}</span>
         </div>
       )}
 

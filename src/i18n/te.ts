@@ -161,6 +161,13 @@ export const te: I18nDictionary = {
   'csv.noErrors': 'అన్ని వరుసలు స్థానిక తనిఖీలో ఉత్తీర్ణమయ్యాయి.',
   'csv.fileTypeError': 'దయచేసి .csv ఫైల్‌ను మాత్రమే అప్‌లోడ్ చేయండి.',
   'csv.loadedPrefix': 'లోడ్ చేయబడింది:',
+  'csv.loadingFile': 'ఫైల్ చదువుతోంది…',
+  'csv.errEmpty': 'CSV ఇన్‌పుట్ ఖాళీగా ఉంది.',
+  'csv.errSizeCap': 'CSV ఫైల్ 2 MB గరిష్ట పరిమితిని మించింది. చిన్న ఫైళ్లుగా విభజించండి.',
+  'csv.errRowCap': 'CSV ఫైల్ 2,000 వరుసల పరిమితిని మించింది. విభజించి మళ్లీ ప్రయత్నించండి.',
+  'csv.errMalformedQuotes': 'తప్పు CSV ఫార్మాట్: మూసివేయని లేదా చెల్లని కోట్స్ ఉన్నాయి.',
+  'csv.errMissingColumns': 'తప్పనిసరి కాలమ్స్ లోపించాయి: పేరు మరియు ఫోన్.',
+  'csv.errGeneric': 'CSV ఇన్‌పుట్‌ను ప్రాసెస్ చేయడం సాధ్యం కాలేదు.',
 
   // City Readiness Panel
   'city.title': 'బహుళ-నగర 8-గేట్ యాక్టివేషన్ సిద్ధత',

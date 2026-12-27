@@ -163,10 +163,12 @@ export function evaluateGeofenceProximity(input: GeofenceEvaluationInput): Geofe
     rawAccuracy !== null ? Math.min(rawAccuracy, MAX_ACCURACY_ALLOWANCE_METERS) : 0;
   const effectiveRadiusMeters = input.radiusMeters + accuracyAllowanceMeters;
 
+  // P2-GEO-02: Two-sided uncertainty check — if [distance - allowance, distance + allowance]
+  // crosses radiusMeters, classify as UNCERTAIN (e.g., 145m vs 150m gate w/ ±30m => UNCERTAIN).
   let status: GeofenceProximityStatus;
-  if (distanceMeters <= input.radiusMeters) {
+  if (distanceMeters + accuracyAllowanceMeters <= input.radiusMeters) {
     status = 'INSIDE';
-  } else if (distanceMeters <= effectiveRadiusMeters) {
+  } else if (distanceMeters - accuracyAllowanceMeters <= input.radiusMeters) {
     status = 'UNCERTAIN';
   } else {
     status = 'OUTSIDE';

@@ -160,6 +160,13 @@ export const en = {
   'csv.noErrors': 'All parsed rows passed local validation.',
   'csv.fileTypeError': 'Please upload a .csv or plain-text comma-separated file.',
   'csv.loadedPrefix': 'Loaded:',
+  'csv.loadingFile': 'Reading file…',
+  'csv.errEmpty': 'CSV input is empty.',
+  'csv.errSizeCap': 'CSV exceeds the 2 MB maximum size. Split the roster into smaller files.',
+  'csv.errRowCap': 'CSV exceeds the 2,000-row limit. Split the file and retry.',
+  'csv.errMalformedQuotes': 'Malformed CSV: unterminated or invalid quoted field.',
+  'csv.errMissingColumns': 'Missing required columns: name and phone.',
+  'csv.errGeneric': 'Could not parse CSV input.',
 
   // City Readiness Panel
   'city.title': 'Multi-City 8-Gate Activation Readiness',
