@@ -6842,13 +6842,13 @@ test('[T-V1453-01] V14.53 Wave C: zod/mini schemas, keyset query clamping, scree
   );
   assert.equal(marketplaceAuditPageSchema.safeParse({}).success, false);
 
-  // 3. Screen registry honest promotion: total 132, MISSING === 0, API_READY === 29, SPEC_TAB_PREVIEW === 60
+  // 3. Screen registry honest promotion: total 132, MISSING === 0, API_READY === 31, SPEC_TAB_PREVIEW === 60
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 29);
+  assert.equal(summary.byStatus.API_READY, 31);
   assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 60);
-  assert.equal(summary.byStatus.WIREFRAME_SPEC, 43);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 41);
   for (const sid of ['C2', 'G3']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
     assert.ok(entry, `Missing screen ${sid}`);
@@ -7057,13 +7057,13 @@ test('[T-V1454-01] V14.54 Wave D: zod/mini schemas, screen registry, migration, 
     false
   );
 
-  // 2. Honest screen registry counts: total 132, API_READY 29, SPEC_TAB_PREVIEW 60, WIREFRAME_SPEC 43, MISSING 0
+  // 2. Honest screen registry counts: total 132, API_READY 31, SPEC_TAB_PREVIEW 60, WIREFRAME_SPEC 41, MISSING 0
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 29);
+  assert.equal(summary.byStatus.API_READY, 31);
   assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 60);
-  assert.equal(summary.byStatus.WIREFRAME_SPEC, 43);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 41);
   for (const sid of ['O-05', 'W-03', 'W-07']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
     assert.ok(entry, `Missing screen ${sid}`);
@@ -7109,4 +7109,239 @@ test('[T-V1454-01] V14.54 Wave D: zod/mini schemas, screen registry, migration, 
   assert.ok(waveCSrc.includes('runKeysetQuery'));
 });
 
+test('[T-V1455-01] V14.55 Wave E: zod/mini schemas, migration, lazy panel, screen registry & Wave D P2-4 O-05 closure', async () => {
+  const {
+    COMMERCIAL_LIVE_BADGE,
+    COMMERCIAL_OFFLINE_BADGE,
+    APPROVED_AD_SLOT_TYPES,
+    gstInvoicePageSchema,
+    gstAdjustmentNoteSchema,
+    serviceCreditEntrySchema,
+    serviceCreditBalanceSchema,
+    approvedAdSlotSchema,
+    referralAttributionSchema,
+  } = await import('./waveEClient');
+  const { SCREEN_REGISTRY, getScreenCoverageSummary } = await import('../data/screenRegistry');
 
+  // 1. Client zod/mini schemas pass valid payloads and fail closed on invalid/non-closed-system/unapproved values
+  assert.equal(COMMERCIAL_LIVE_BADGE, 'LIVE PG16');
+  assert.equal(COMMERCIAL_OFFLINE_BADGE, 'PREVIEW / OFFLINE — sign in for live PG16');
+  assert.deepEqual([...APPROVED_AD_SLOT_TYPES], [
+    'SPONSORED_URGENT_SHIFT',
+    'PREFERRED_AGENCY',
+    'B2B_PARTNER_CARD',
+  ]);
+
+  assert.equal(
+    gstInvoicePageSchema.safeParse({
+      items: [
+        {
+          id: 'inv-1',
+          tenantId: 't-1',
+          bookingId: null,
+          orgUserId: 'o-1',
+          fyCode: '26-27',
+          invoiceNumber: 'AO2627INV000001',
+          taxablePaise: 100000,
+          gstPaise: 18000,
+          totalPaise: 118000,
+          sacCode: '998513',
+          issueDate: '2026-12-27',
+          createdAt: '2026-12-27T08:00:00.000Z',
+        },
+      ],
+      nextCursor: null,
+    }).success,
+    true
+  );
+  assert.equal(
+    gstInvoicePageSchema.safeParse({
+      items: [
+        {
+          id: 'inv-1',
+          tenantId: 't-1',
+          bookingId: null,
+          orgUserId: 'o-1',
+          fyCode: '26-27',
+          invoiceNumber: 'AO2627INV00000001', // 17 chars (>16 Rule 46 bound)
+          taxablePaise: 100000,
+          gstPaise: 18000,
+          totalPaise: 118000,
+          sacCode: '998513',
+          issueDate: '2026-12-27',
+          createdAt: '2026-12-27T08:00:00.000Z',
+        },
+      ],
+      nextCursor: null,
+    }).success,
+    false
+  );
+
+  assert.equal(
+    gstAdjustmentNoteSchema.safeParse({
+      id: 'cn-1',
+      tenantId: 't-1',
+      invoiceId: 'inv-1',
+      noteKind: 'CN',
+      fyCode: '26-27',
+      noteNumber: 'AO2627CN000001',
+      amountPaise: 5000,
+      reason: 'Shortfall adjustment',
+      issueDate: '2026-12-27',
+      createdAt: '2026-12-27T08:00:00.000Z',
+    }).success,
+    true
+  );
+  assert.equal(
+    gstAdjustmentNoteSchema.safeParse({
+      id: 'cn-1',
+      tenantId: 't-1',
+      invoiceId: 'inv-1',
+      noteKind: 'CN',
+      fyCode: '26-27',
+      noteNumber: 'AO2627CN000001',
+      amountPaise: 0,
+      reason: 'Zero rejected',
+      issueDate: '2026-12-27',
+      createdAt: '2026-12-27T08:00:00.000Z',
+    }).success,
+    false
+  );
+
+  assert.equal(
+    serviceCreditBalanceSchema.safeParse({
+      source: 'PG16_LIVE',
+      mode: 'CLOSED_SYSTEM_NON_CASH',
+      orgUserId: 'o-1',
+      balancePaise: 20000,
+      nonTransferable: true,
+      nonWithdrawable: true,
+    }).success,
+    true
+  );
+  assert.equal(
+    serviceCreditBalanceSchema.safeParse({
+      source: 'PG16_LIVE',
+      mode: 'CASH_WALLET',
+      orgUserId: 'o-1',
+      balancePaise: 20000,
+      nonTransferable: false,
+      nonWithdrawable: false,
+    }).success,
+    false
+  );
+
+  assert.equal(
+    serviceCreditEntrySchema.safeParse({
+      id: 'c-1',
+      tenantId: 't-1',
+      orgUserId: 'o-1',
+      entryKind: 'GRANT',
+      deltaPaise: 0,
+      referenceNote: 'Zero rejected',
+      idempotencyKey: 'k-1',
+      payloadSha256: 'a'.repeat(64),
+      createdAt: '2026-12-27T08:00:00.000Z',
+    }).success,
+    false
+  );
+
+  assert.equal(
+    approvedAdSlotSchema.safeParse({
+      id: 'ad-1',
+      tenantId: 't-1',
+      slotType: 'PREFERRED_AGENCY',
+      sponsorUserId: 's-1',
+      title: 'Featured Hospitality Partner',
+      active: true,
+      startsAt: '2026-12-27T08:00:00.000Z',
+      endsAt: '2027-01-10T08:00:00.000Z',
+      createdAt: '2026-12-27T08:00:00.000Z',
+      updatedAt: '2026-12-27T08:00:00.000Z',
+    }).success,
+    true
+  );
+  assert.equal(
+    approvedAdSlotSchema.safeParse({
+      id: 'ad-1',
+      tenantId: 't-1',
+      slotType: 'BANNER',
+      sponsorUserId: 's-1',
+      title: 'Disallowed banner',
+      active: true,
+      startsAt: '2026-12-27T08:00:00.000Z',
+      endsAt: '2027-01-10T08:00:00.000Z',
+      createdAt: '2026-12-27T08:00:00.000Z',
+      updatedAt: '2026-12-27T08:00:00.000Z',
+    }).success,
+    false
+  );
+
+  assert.equal(
+    referralAttributionSchema.safeParse({
+      id: 'r-1',
+      tenantId: 't-1',
+      referrerUserId: 'u-1',
+      referredUserId: 'u-2',
+      attributionCode: 'HYD-REF-01',
+      createdAt: '2026-12-27T08:00:00.000Z',
+    }).success,
+    true
+  );
+
+  // 2. Honest screen registry counts: 132 total (31 API_READY, 60 SPEC_TAB_PREVIEW, 41 WIREFRAME_SPEC, 0 MISSING)
+  const summary = getScreenCoverageSummary();
+  assert.equal(summary.total, 132);
+  assert.equal(summary.byStatus.MISSING, 0);
+  assert.equal(summary.byStatus.API_READY, 31);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 60);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 41);
+  for (const sid of ['B10', 'E-09']) {
+    const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
+    assert.ok(entry, `Missing screen ${sid}`);
+    assert.equal(entry.status, 'API_READY', `${sid} should be API_READY`);
+    assert.ok(
+      (entry.apiRefs ?? []).some((r) => r.includes('/api/v1/commercial/')),
+      `${sid} should reference /api/v1/commercial/`
+    );
+  }
+  const b10 = SCREEN_REGISTRY.find((s) => s.id === 'B10');
+  assert.ok(b10?.title.includes('pending CA'), 'B10 must preserve pending CA honesty note');
+
+  // 3. Migration, lazy panel, DataTableShell, zero fake offline numbers & Wave D P2-4 O-05 closure check
+  const root = path.resolve(import.meta.dirname, '../..');
+  const migSrc = fs.readFileSync(path.join(root, 'db/migrations/009_v14_55_wave_e.sql'), 'utf8');
+  for (const tbl of [
+    'gst_serial_counters',
+    'gst_invoices',
+    'gst_adjustment_notes',
+    'service_credit_ledger',
+    'approved_ad_slots',
+    'referral_attributions',
+  ]) {
+    assert.ok(migSrc.includes(`atithi_product_v1.${tbl}`), `Missing table ${tbl}`);
+  }
+  assert.ok(migSrc.includes('FOREACH v_table IN ARRAY v_tables LOOP'));
+  assert.ok(migSrc.includes('ENABLE ROW LEVEL SECURITY'));
+  assert.ok(migSrc.includes('FORCE ROW LEVEL SECURITY'));
+  assert.ok(migSrc.includes('CREATE POLICY tenant_isolation'));
+  assert.equal((migSrc.match(/deny_row_mutation/g) ?? []).length >= 4, true);
+  assert.ok(!migSrc.includes('CREATE OR REPLACE FUNCTION atithi_product_v1.require_tenant_id'));
+  assert.ok(!migSrc.includes('CREATE OR REPLACE FUNCTION atithi_product_v1.deny_row_mutation'));
+
+  const hubSrc = fs.readFileSync(path.join(root, 'src/views/EnterpriseHubView.tsx'), 'utf8');
+  assert.ok(/lazy\([\s\S]*CommercialOpsPanel/.test(hubSrc));
+
+  const panelSrc = fs.readFileSync(path.join(root, 'src/components/CommercialOpsPanel.tsx'), 'utf8');
+  assert.ok(panelSrc.includes('usePilotOpsResource'));
+  assert.ok(panelSrc.includes('DataTableShell'));
+  assert.ok(panelSrc.includes('previewData: null'));
+  assert.ok(panelSrc.includes('COMMERCIAL_OFFLINE_BADGE'));
+
+  // Wave D P2-4 closure check: O-05 admin headers gated by isAdmin
+  const trustPanelSrc = fs.readFileSync(path.join(root, 'src/components/WorkerTrustPanel.tsx'), 'utf8');
+  assert.ok(trustPanelSrc.includes('operator-incidents-queue-header'));
+  assert.ok(trustPanelSrc.includes('operator-sos-queue-header'));
+  assert.ok(trustPanelSrc.includes('Safety &amp; SOS Incident Queue (O-05)'));
+  assert.equal((trustPanelSrc.match(/\{isAdmin && \(/g) ?? []).length >= 2, true);
+});

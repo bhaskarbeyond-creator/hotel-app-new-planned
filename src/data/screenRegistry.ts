@@ -137,7 +137,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'B7', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'Overtime / Break Adjustment Approval', status: 'WIREFRAME_SPEC' },
   { id: 'B8', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'Pending v2 Correction Flow', status: 'SPEC_TAB_PREVIEW' },
   { id: 'B9', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'Event Cost Summary & Commercial Quote', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'B10', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'GST Invoice Archive & Tally Export (SAC 998513/998514/998519/998596/998315 pending CA; no predetermined 998434)', status: 'WIREFRAME_SPEC' },
+  { id: 'B10', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'GST Invoice Archive & Tally Export (SAC 998513/998514/998519/998596/998315 pending CA; no predetermined 998434)', status: 'API_READY', apiRefs: ['GET /api/v1/commercial/invoices', 'POST /api/v1/commercial/invoices', 'GET /api/v1/commercial/adjustment-notes'] },
   { id: 'B11', wave: 'W2', module: 'buyer-portal', priority: 'P2', title: 'Agency Performance & Reliability Score', status: 'WIREFRAME_SPEC' },
   { id: 'B12', wave: 'W2', module: 'buyer-portal', priority: 'P2', title: 'Repeat-Event Template Library', status: 'SPEC_TAB_PREVIEW' },
   { id: 'B13', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Supervisor Muster Mode (Committed vs Arrived vs Shortfall)', status: 'API_READY', apiRefs: ['GET /api/v1/pilot-ops/shift-alerts', 'PATCH /api/v1/pilot-ops/shift-alerts/:id', 'GET /api/v1/pilot-ops/standby-pool'] },
@@ -183,7 +183,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'E-06', wave: 'W5', module: 'finance-core', priority: 'P1', title: 'Dead-Letter Payout Manual Review', status: 'WIREFRAME_SPEC' },
   { id: 'E-07', wave: 'W5', module: 'finance-core', priority: 'P1', title: 'Tier 1 / Tier 2 Commercial Solver', status: 'SPEC_TAB_PREVIEW' },
   { id: 'E-08', wave: 'W5', module: 'finance-core', priority: 'P1', title: 'Bank Statement UTR Reconciliation', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'E-09', wave: 'W5', module: 'finance-core', priority: 'P1', title: 'Refund & Credit Note Issuance', status: 'WIREFRAME_SPEC' },
+  { id: 'E-09', wave: 'W5', module: 'finance-core', priority: 'P1', title: 'Refund & Credit Note Issuance', status: 'API_READY', apiRefs: ['GET /api/v1/commercial/adjustment-notes', 'POST /api/v1/commercial/adjustment-notes'] },
   { id: 'E-10', wave: 'W5', module: 'finance-core', priority: 'P2', title: 'Monthly Close & CA Export Pack', status: 'SPEC_TAB_PREVIEW' },
   { id: 'E-11', wave: 'W5', module: 'finance-core', priority: 'P2', title: 'Reserve Fund & Cash-Flow Valley View', status: 'SPEC_TAB_PREVIEW' },
 

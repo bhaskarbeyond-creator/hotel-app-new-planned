@@ -56,12 +56,14 @@ const LazyScreenCatalogWorkbench = lazy(() => import('../components/ScreenCatalo
 const LazyOwnerCommandCentrePanel = lazy(() => import('../components/OwnerCommandCentrePanel'));
 const LazyMarketplaceOpsPanel = lazy(() => import('../components/MarketplaceOpsPanel'));
 const LazyWorkerTrustPanel = lazy(() => import('../components/WorkerTrustPanel'));
+const LazyCommercialOpsPanel = lazy(() => import('../components/CommercialOpsPanel'));
 
 type HubTab =
   | 'directory'
   | 'command'
   | 'marketplace'
   | 'trust'
+  | 'commercial'
   | 'all-screens'
   | 'muster'
   | 'approvals'
@@ -298,6 +300,7 @@ const HUB_COPY: Record<
       command: 'Command Centre',
       marketplace: 'Marketplace Ops',
       trust: 'Trust & Safety',
+      commercial: 'Commercial & GST',
       'all-screens': 'All 132 Screens',
       muster: 'Muster',
       approvals: 'Approvals',
@@ -343,6 +346,7 @@ const HUB_COPY: Record<
       command: 'కమాండ్ సెంటర్',
       marketplace: 'మార్కెట్‌ప్లేస్ ఆప్స్',
       trust: 'భద్రత & నమ్మకం',
+      commercial: 'వాణిజ్య & జీఎస్టీ',
       'all-screens': 'అన్ని 132 స్క్రీన్లు',
       muster: 'మస్టర్',
       approvals: 'ఆమోదాలు',
@@ -388,6 +392,7 @@ const HUB_COPY: Record<
       command: 'कमांड सेंटर',
       marketplace: 'मार्केटप्लेस ऑप्स',
       trust: 'सुरक्षा व भरोसा',
+      commercial: 'वाणिज्य व जीएसटी',
       'all-screens': 'सभी 132 स्क्रीन',
       muster: 'मस्टर',
       approvals: 'अनुमोदन',
@@ -704,6 +709,7 @@ export function EnterpriseHubView({
     { id: 'command', icon: Activity },
     { id: 'marketplace', icon: Layers },
     { id: 'trust', icon: ShieldCheck },
+    { id: 'commercial', icon: FileSpreadsheet },
     { id: 'all-screens', icon: Layers },
     { id: 'muster', icon: Users },
     { id: 'approvals', icon: ClipboardCheck },
@@ -982,6 +988,21 @@ export function EnterpriseHubView({
           }
         >
           <LazyWorkerTrustPanel authToken={authToken} authUser={authUser} />
+        </Suspense>
+      )}
+
+      {tab === 'commercial' && (
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
+            >
+              Loading commercial &amp; GST ledger…
+            </div>
+          }
+        >
+          <LazyCommercialOpsPanel authToken={authToken} authUser={authUser} />
         </Suspense>
       )}
 
