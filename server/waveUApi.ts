@@ -230,6 +230,8 @@ const createTenantSchema = z.object({
   displayName: z.string().check(z.minLength(2), z.maxLength(120)),
   businessType: z.enum(TENANT_BUSINESS_TYPES),
   reason: z.string().check(z.minLength(3), z.maxLength(400)),
+  bootstrapAdminUserId: z.optional(z.string().check(z.refine((v) => STRICT_UUID_REGEX.test(v)))),
+  bootstrapRoleContextLabel: z.optional(z.string().check(z.minLength(1), z.maxLength(80))),
 });
 
 const patchTenantStatusSchema = z.object({
@@ -520,10 +522,35 @@ export async function handleWaveURequest(
           return true;
         }
 
+        const cleanContextLabel =
+          (parsed.data.bootstrapRoleContextLabel
+            ? scrubAdminReason(parsed.data.bootstrapRoleContextLabel).slice(0, 80)
+            : '') || 'Provisioned Admin Context';
+        const bootstrapAdminUserId = parsed.data.bootstrapAdminUserId
+          ? parsed.data.bootstrapAdminUserId.toLowerCase()
+          : null;
+
         const pool = await requireSafePool(res, ctx);
         if (!pool) return true;
 
         const created = await withTenantTx(pool, txOpts, async (c) => {
+          let hasRoleCtxTable = false;
+          if (bootstrapAdminUserId) {
+            const tblQ = await c.query(
+              `SELECT to_regclass('atithi_product_v1.tenant_role_contexts') IS NOT NULL AS has_ctx`
+            );
+            hasRoleCtxTable = Boolean((tblQ.rows[0] as { has_ctx?: unknown } | undefined)?.has_ctx);
+            if (hasRoleCtxTable) {
+              const userQ = await c.query(
+                `SELECT 1 FROM atithi_product_v1.users WHERE tenant_id = $1 AND id = $2 LIMIT 1`,
+                [principal.tenantId, bootstrapAdminUserId]
+              );
+              if (userQ.rows.length === 0) {
+                return { kind: 'INVALID_BOOTSTRAP_USER' as const };
+              }
+            }
+          }
+
           const ins = await c.query(
             `INSERT INTO atithi_product_v1.tenant_lifecycle_records
                (tenant_id, tenant_code, display_name, business_type, status, reason, row_version, created_by, updated_by)
@@ -593,13 +620,56 @@ export async function handleWaveURequest(
             );
           }
 
-          return { item, bootstrappedFlagsCount };
+          let bootstrappedRoleContext = false;
+          if (bootstrapAdminUserId && hasRoleCtxTable) {
+            const roleCtxRes = await c.query(
+              `INSERT INTO atithi_product_v1.tenant_role_contexts
+                 (tenant_id, user_id, role_code, display_label, is_active)
+               VALUES ($1, $2, 'ADMIN', $3, true)
+               ON CONFLICT (tenant_id, user_id, role_code) DO NOTHING
+               RETURNING role_code`,
+              [principal.tenantId, bootstrapAdminUserId, cleanContextLabel]
+            );
+            if (roleCtxRes.rows.length > 0) {
+              bootstrappedRoleContext = true;
+              await c.query(
+                `INSERT INTO atithi_product_v1.admin_control_audit_log
+                   (tenant_id, entity_type, entity_id, action, actor_user_id, before_json, after_json, reason)
+                 VALUES ($1, 'TENANT_LIFECYCLE', $2, 'BOOTSTRAP_ROLE_CONTEXT', $3, NULL, $4::jsonb, $5)`,
+                [
+                  principal.tenantId,
+                  item.id,
+                  principal.userId,
+                  JSON.stringify({
+                    userId: bootstrapAdminUserId,
+                    roleCode: 'ADMIN',
+                    displayLabel: cleanContextLabel,
+                    isActive: true,
+                  }),
+                  'Transactional admin role context bootstrap',
+                ]
+              );
+            }
+          }
+
+          return {
+            kind: 'OK' as const,
+            item,
+            bootstrappedFlagsCount,
+            bootstrappedRoleContext,
+          };
         });
+
+        if (created.kind === 'INVALID_BOOTSTRAP_USER') {
+          sendErr(res, 400, 'INVALID_REFERENCE', 'bootstrapAdminUserId was not found in this tenant');
+          return true;
+        }
 
         sendOk(res, 201, {
           item: created.item,
           tenant: created.item,
           bootstrappedFlagsCount: created.bootstrappedFlagsCount,
+          bootstrappedRoleContext: created.bootstrappedRoleContext,
         });
         return true;
       }

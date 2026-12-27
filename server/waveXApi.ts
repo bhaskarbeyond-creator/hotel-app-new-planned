@@ -4,6 +4,7 @@
  *   - GET  /api/wave-x/opt-in
  *   - POST /api/wave-x/opt-in
  *   - POST /api/wave-x/team-leads/nominate
+ *   - POST /api/wave-x/team-leads/no-show-sweep
  *   - GET  /api/wave-x/team-leads?bookingId=...
  *   - POST /api/wave-x/team-leads/:id/veto
  *   - POST /api/wave-x/team-leads/:id/transition
@@ -198,6 +199,11 @@ const payoutBonusBodySchema = z.object({
   bonusPaise: z.number().check(z.int(), z.minimum(0), z.maximum(MAX_BONUS_PAISE)),
 });
 
+const noShowSweepBodySchema = z.object({
+  bookingId: z.optional(z.string().check(z.refine((v) => STRICT_UUID_REGEX.test(v)))),
+  graceMinutes: z.optional(z.number().check(z.int(), z.minimum(0), z.maximum(120))),
+});
+
 class PayloadTooLargeError extends Error {
   constructor() {
     super('Request body too large');
@@ -247,6 +253,29 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
   }
   const raw = Buffer.concat(chunks).toString('utf8').trim();
   if (!raw) throw new InvalidJsonError();
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new InvalidJsonError();
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new InvalidJsonError();
+  }
+  return parsed as Record<string, unknown>;
+}
+
+async function readOptionalJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > MAX_BODY_BYTES) throw new PayloadTooLargeError();
+    chunks.push(buf);
+  }
+  const raw = Buffer.concat(chunks).toString('utf8').trim();
+  if (!raw) return {};
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -674,6 +703,83 @@ async function assertBookingActorAccess(
   return { ok: false, kind: 'FORBIDDEN' };
 }
 
+export interface TeamLeadNoShowSweepResult {
+  flippedCount: number;
+  atRiskLeadIds: string[];
+}
+
+/**
+ * Pure transaction-scoped T-15min no-show flipper (works inside `withTenantTx` under FORCE RLS).
+ * Transitions `ASSIGNED` / `BACKUP_ACTIVATED` leads whose `valid_from <= now() + graceMinutes`
+ * and who have NO `CHECK_IN` event in `atithi_product_v1.attendance_events` for that booking
+ * to `AT_RISK`, bumping `row_version`.
+ */
+export async function runTeamLeadNoShowSweep(
+  client: QueryableClient,
+  tenantId: string,
+  graceMinutes = 15,
+  bookingId?: string
+): Promise<TeamLeadNoShowSweepResult> {
+  if (!STRICT_UUID_REGEX.test(tenantId)) {
+    return { flippedCount: 0, atRiskLeadIds: [] };
+  }
+  if (bookingId !== undefined && !STRICT_UUID_REGEX.test(bookingId)) {
+    return { flippedCount: 0, atRiskLeadIds: [] };
+  }
+  const safeGrace =
+    Number.isInteger(graceMinutes) && graceMinutes >= 0 && graceMinutes <= 120 ? graceMinutes : 15;
+
+  const tblQ = await client.query(
+    `SELECT to_regclass('atithi_product_v1.attendance_events') IS NOT NULL AS has_att`
+  );
+  const hasAtt = Boolean((tblQ.rows[0] as { has_att?: unknown } | undefined)?.has_att);
+  if (!hasAtt) {
+    return { flippedCount: 0, atRiskLeadIds: [] };
+  }
+
+  const params: unknown[] = [tenantId.toLowerCase(), safeGrace];
+  let bookingFilterSql = '';
+  if (bookingId) {
+    params.push(bookingId.toLowerCase());
+    bookingFilterSql = ` AND btl.booking_id = $3`;
+  }
+
+  const updQ = await client.query(
+    `UPDATE atithi_product_v1.booking_team_leads btl
+     SET status = 'AT_RISK',
+         row_version = btl.row_version + 1,
+         updated_at = now()
+     WHERE btl.tenant_id = $1
+       AND btl.status IN ('ASSIGNED', 'BACKUP_ACTIVATED')
+       AND btl.worker_id IS NOT NULL
+       AND btl.valid_from <= now() + make_interval(mins => $2::int)${bookingFilterSql}
+       AND NOT EXISTS (
+         SELECT 1
+         FROM atithi_product_v1.attendance_events ae
+         JOIN atithi_product_v1.assignments a
+           ON a.tenant_id = ae.tenant_id
+          AND a.booking_id = ae.booking_id
+          AND a.id = ae.assignment_id
+         JOIN atithi_product_v1.workers w
+           ON w.tenant_id = a.tenant_id
+          AND w.id = a.worker_id
+         WHERE ae.tenant_id = btl.tenant_id
+           AND ae.booking_id = btl.booking_id
+           AND a.status = 'ACCEPTED'
+           AND w.user_id = btl.worker_id
+           AND ae.event_type = 'CHECK_IN'
+       )
+     RETURNING btl.id`,
+    params
+  );
+
+  const atRiskLeadIds = (updQ.rows as Array<{ id?: unknown }>).map((r) => String(r.id));
+  return {
+    flippedCount: atRiskLeadIds.length,
+    atRiskLeadIds,
+  };
+}
+
 export async function handleWaveXRequest(
   req: IncomingMessage,
   res: ServerResponse,
@@ -775,7 +881,73 @@ export async function handleWaveXRequest(
       return true;
     }
 
-    // 2. POST /api/wave-x/team-leads/nominate (BUYER / AGENCY / ADMIN)
+    // 2. POST /api/wave-x/team-leads/no-show-sweep (BUYER / AGENCY for owned booking; ADMIN for tenant-wide)
+    if (subpath === 'team-leads/no-show-sweep') {
+      if (method !== 'POST') {
+        sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed on no-show-sweep');
+        return true;
+      }
+      const principal = await resolvePrincipal(req, res, ctx, ['BUYER', 'AGENCY', 'ADMIN']);
+      if (!principal) return true;
+
+      const body = await readOptionalJsonBody(req);
+      const parsed = noShowSweepBodySchema.safeParse(body);
+      if (!parsed.success) {
+        sendErr(res, 400, 'INVALID_INPUT', 'bookingId must be a UUID and graceMinutes must be an integer between 0 and 120');
+        return true;
+      }
+      const bookingId = parsed.data.bookingId ? parsed.data.bookingId.toLowerCase() : undefined;
+      const graceMinutes = parsed.data.graceMinutes ?? 15;
+
+      if (!bookingId && principal.role !== 'ADMIN') {
+        sendErr(res, 403, 'FORBIDDEN', 'Only ADMIN may run a tenant-wide team lead no-show sweep');
+        return true;
+      }
+
+      const pool = await requireSafePool(res, ctx);
+      if (!pool) return true;
+
+      const result = await withTenantTx(
+        pool,
+        { tenantId: principal.tenantId, role: ctx.txRole },
+        async (client) => {
+          if (bookingId) {
+            const access = await assertBookingActorAccess(client, principal.tenantId, bookingId, principal);
+            if (!access.ok) {
+              return { kind: access.kind };
+            }
+          }
+          const sweep = await runTeamLeadNoShowSweep(client, principal.tenantId, graceMinutes, bookingId);
+          return { kind: 'OK' as const, ...sweep };
+        }
+      );
+
+      if (result.kind === 'NOT_FOUND') {
+        sendErr(res, 404, 'BOOKING_NOT_FOUND', 'Booking not found in this tenant');
+        return true;
+      }
+      if (result.kind === 'FORBIDDEN') {
+        sendErr(res, 403, 'FORBIDDEN', 'You do not own this booking');
+        return true;
+      }
+      if (result.kind === 'AGENCY_NOT_ASSIGNED') {
+        sendErr(res, 403, 'AGENCY_NOT_ASSIGNED', 'Agency is not assigned to this booking');
+        return true;
+      }
+      if (result.kind !== 'OK') {
+        sendErr(res, 500, 'INTERNAL_ERROR', 'Unexpected no-show sweep state');
+        return true;
+      }
+
+      sendOk(res, 200, {
+        flippedCount: result.flippedCount,
+        atRiskLeadIds: result.atRiskLeadIds,
+        graceMinutes,
+      });
+      return true;
+    }
+
+    // 3. POST /api/wave-x/team-leads/nominate (BUYER / AGENCY / ADMIN)
     if (subpath === 'team-leads/nominate') {
       if (method !== 'POST') {
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed on nominate');
