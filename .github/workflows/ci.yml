@@ -23,17 +23,18 @@ jobs:
       - run: npx tsx --test server/server.test.ts
       - run: npx tsx --test server/whatsapp.test.ts
       - run: npx tsx --test server/razorpayPayments.test.ts
+      - run: npx tsx --test server/pilotModules.test.ts
       - run: npm run build
-      - name: Verify pg driver is excluded from frontend dist/
+      - name: Verify server-only packages are excluded from frontend dist/
         run: |
           set -euo pipefail
           test -d dist
           set +e
-          grep -rnE "(pg-pool|pg-protocol|pg-connection-string|from ['\"]pg['\"]|node_modules/pg)" dist/
+          grep -rnE "(pg-pool|pg-protocol|pg-connection-string|from ['\"]pg['\"]|node_modules/pg|@cantoo/pdf-lib|libphonenumber-js|pino-http|node_modules/pino|invoicePdf|phoneValidation)" dist/
           rc=$?
           set -e
           if [ "$rc" -eq 0 ]; then
-            echo "FAIL: pg driver code leaked into frontend dist/ bundle"
+            echo "FAIL: server-only module leaked into frontend dist/ bundle"
             exit 1
           elif [ "$rc" -ne 1 ]; then
             echo "FAIL: grep error $rc while scanning dist/"
