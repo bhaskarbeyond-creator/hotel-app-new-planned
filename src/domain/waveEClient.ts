@@ -111,7 +111,7 @@ export const approvedAdSlotSchema = z.object({
   id: nonEmptyStr,
   tenantId: nonEmptyStr,
   slotType: z.enum(APPROVED_AD_SLOT_TYPES),
-  sponsorUserId: nonEmptyStr,
+  sponsorUserId: z.optional(z.nullable(z.string())),
   title: nonEmptyStr,
   active: z.boolean(),
   startsAt: nonEmptyStr,

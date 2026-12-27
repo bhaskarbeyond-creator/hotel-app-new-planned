@@ -7265,6 +7265,21 @@ test('[T-V1455-01] V14.55 Wave E: zod/mini schemas, migration, lazy panel, scree
     approvedAdSlotSchema.safeParse({
       id: 'ad-1',
       tenantId: 't-1',
+      slotType: 'PREFERRED_AGENCY',
+      sponsorUserId: null,
+      title: 'Featured Hospitality Partner (redacted sponsor)',
+      active: true,
+      startsAt: '2026-12-27T08:00:00.000Z',
+      endsAt: '2027-01-10T08:00:00.000Z',
+      createdAt: '2026-12-27T08:00:00.000Z',
+      updatedAt: '2026-12-27T08:00:00.000Z',
+    }).success,
+    true
+  );
+  assert.equal(
+    approvedAdSlotSchema.safeParse({
+      id: 'ad-1',
+      tenantId: 't-1',
       slotType: 'BANNER',
       sponsorUserId: 's-1',
       title: 'Disallowed banner',
@@ -7306,10 +7321,19 @@ test('[T-V1455-01] V14.55 Wave E: zod/mini schemas, migration, lazy panel, scree
     );
   }
   const b10 = SCREEN_REGISTRY.find((s) => s.id === 'B10');
-  assert.ok(b10?.title.includes('pending CA'), 'B10 must preserve pending CA honesty note');
+  assert.equal(b10?.title, 'GST Invoice Archive (Tally export pending)');
+  const e09 = SCREEN_REGISTRY.find((s) => s.id === 'E-09');
+  assert.equal(e09?.title, 'Credit & Debit Note Issuance (refunds pending live PG)');
 
   // 3. Migration, lazy panel, DataTableShell, zero fake offline numbers & Wave D P2-4 O-05 closure check
   const root = path.resolve(import.meta.dirname, '../..');
+  const waveESrc = fs.readFileSync(path.join(root, 'server/waveEApi.ts'), 'utf8');
+  const waveECodeOnly = waveESrc.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+  assert.ok(!/gst_invoices[\s\S]{0,120}FOR UPDATE/i.test(waveECodeOnly), 'Must not SELECT ... FOR UPDATE on gst_invoices');
+  assert.ok(waveESrc.includes('gst_notes:'));
+  assert.ok(waveESrc.includes('NOTE_EXCEEDS_INVOICE'));
+  assert.ok(waveESrc.includes('INVALID_GST_AMOUNT'));
+  assert.ok(waveESrc.includes('INVALID_ISSUE_DATE'));
   const migSrc = fs.readFileSync(path.join(root, 'db/migrations/009_v14_55_wave_e.sql'), 'utf8');
   for (const tbl of [
     'gst_serial_counters',

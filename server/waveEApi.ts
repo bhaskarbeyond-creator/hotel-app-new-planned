@@ -31,6 +31,7 @@ import {
   type ProductApiContext,
   type ProductRole,
 } from './productApi';
+import { getIstIsoDate } from './pilotOpsApi';
 import { containsObviousRawPii, parseIsoDate } from './waveBApi';
 
 const COMMERCIAL_PREFIX = '/api/v1/commercial/';
@@ -49,6 +50,7 @@ export const APPROVED_AD_SLOT_TYPES = [
   'PREFERRED_AGENCY',
   'B2B_PARTNER_CARD',
 ] as const;
+export const ALLOWED_GST_RATE_BPS = [0, 500, 1200, 1800, 2800] as const;
 export type ApprovedAdSlotType = (typeof APPROVED_AD_SLOT_TYPES)[number];
 export type GstDocKind = 'INV' | 'CN' | 'DN';
 export type GstNoteKind = 'CN' | 'DN';
@@ -129,6 +131,35 @@ export function containsCommercialPii(raw: string): boolean {
   return containsObviousRawPii(raw) || EMAIL_REGEX.test(raw);
 }
 
+/**
+ * Returns true iff `isoDate` falls inside the currently open Indian Financial Year (Asia/Kolkata).
+ */
+export function isInOpenIndianFy(isoDate: string, now: Date = new Date()): boolean {
+  if (!parseIsoDate(isoDate)) return false;
+  return deriveIndianFyCode(isoDate) === deriveIndianFyCode(getIstIsoDate(now));
+}
+
+/**
+ * Validates `gstPaise` against `Math.round(taxablePaise * rateBps / 10000)` using allowlisted
+ * Indian GST rate slabs `[0, 500, 1200, 1800, 2800]` (bps). When `gstRateBps` is omitted,
+ * accepts an exact match against any allowlisted slab (default 1800 bps for staffing SAC).
+ */
+export function isValidGstAmount(
+  taxablePaise: number,
+  gstPaise: number,
+  gstRateBps?: number
+): boolean {
+  if (!Number.isSafeInteger(taxablePaise) || taxablePaise < 0) return false;
+  if (!Number.isSafeInteger(gstPaise) || gstPaise < 0) return false;
+  if (gstRateBps !== undefined) {
+    if (!(ALLOWED_GST_RATE_BPS as readonly number[]).includes(gstRateBps)) return false;
+    return gstPaise === Math.round((taxablePaise * gstRateBps) / 10000);
+  }
+  return ALLOWED_GST_RATE_BPS.some(
+    (rateBps) => gstPaise === Math.round((taxablePaise * rateBps) / 10000)
+  );
+}
+
 const uuidSchema = z.string().check(z.refine((v) => STRICT_UUID_REGEX.test(v)));
 const isoDateSchema = z.string().check(z.refine((v) => Boolean(parseIsoDate(v))));
 const isoTimestampSchema = z.string().check(
@@ -149,6 +180,7 @@ const invoiceCreateSchema = z.strictObject({
   orgUserId: uuidSchema,
   taxablePaise: z.number().check(z.int(), z.minimum(0), z.maximum(MAX_SINGLE_AMOUNT_PAISE)),
   gstPaise: z.number().check(z.int(), z.minimum(0), z.maximum(MAX_SINGLE_AMOUNT_PAISE)),
+  gstRateBps: z.optional(z.number().check(z.int(), z.minimum(0), z.maximum(2800))),
   sacCode: z.string().check(z.refine((v) => SAC_CODE_REGEX.test(v))),
   issueDate: isoDateSchema,
 });
@@ -483,12 +515,12 @@ function mapCreditRow(row: Record<string, unknown>) {
   };
 }
 
-function mapAdSlotRow(row: Record<string, unknown>) {
+function mapAdSlotRow(row: Record<string, unknown>, includeSponsorId: boolean) {
   return {
     id: String(row.id),
     tenantId: String(row.tenant_id),
     slotType: String(row.slot_type) as ApprovedAdSlotType,
-    sponsorUserId: String(row.sponsor_user_id),
+    sponsorUserId: includeSponsorId ? String(row.sponsor_user_id) : null,
     title: String(row.title),
     active: Boolean(row.active),
     startsAt: parseIsoTimestamp(row.starts_at),
@@ -641,6 +673,14 @@ export async function handleWaveERequest(
           return true;
         }
         const input = parsed.data;
+        if (!isInOpenIndianFy(input.issueDate)) {
+          sendErr(res, 400, 'INVALID_ISSUE_DATE', 'Invoice issueDate must fall within the open Indian Financial Year');
+          return true;
+        }
+        if (!isValidGstAmount(input.taxablePaise, input.gstPaise, input.gstRateBps)) {
+          sendErr(res, 400, 'INVALID_GST_AMOUNT', 'gstPaise does not match an allowlisted Indian GST rate slab');
+          return true;
+        }
         const totalPaise = input.taxablePaise + input.gstPaise;
         if (!Number.isSafeInteger(totalPaise) || totalPaise < 0) {
           sendErr(res, 400, 'AMOUNT_OVERFLOW', 'Invoice total exceeds safe integer bound');
@@ -786,16 +826,46 @@ export async function handleWaveERequest(
           sendErr(res, 400, 'NOTES_CONTAIN_PII', 'Adjustment reason must not contain raw PII');
           return true;
         }
+        if (!isInOpenIndianFy(input.issueDate)) {
+          sendErr(res, 400, 'INVALID_ISSUE_DATE', 'Adjustment note issueDate must fall within the open Indian Financial Year');
+          return true;
+        }
         const fyCode = deriveIndianFyCode(input.issueDate);
         const pool = await requireSafePool(res, ctx);
         if (!pool) return true;
 
         const txRes = await withTenantTx(pool, txCtx, async (client) => {
+          // NOTE: gst_invoices is SELECT, INSERT only for app_runtime — never use SELECT ... FOR UPDATE on it.
           const iq = await client.query(
-            `SELECT id FROM atithi_product_v1.gst_invoices WHERE id = $1 LIMIT 1`,
+            `SELECT id, total_paise::text AS total_paise, issue_date::text AS issue_date
+             FROM atithi_product_v1.gst_invoices
+             WHERE id = $1
+             LIMIT 1`,
             [input.invoiceId.toLowerCase()]
           );
           if (iq.rows.length === 0) return { kind: 'invoice_not_found' as const };
+          const invoiceTotalPaise = BigInt(String(iq.rows[0].total_paise));
+          const invoiceIssueDate = String(iq.rows[0].issue_date);
+          if (input.issueDate < invoiceIssueDate) {
+            return { kind: 'note_before_invoice' as const };
+          }
+
+          if (input.noteKind === 'CN') {
+            // Serialize concurrent CN issuances against this invoice without updating gst_invoices
+            await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
+              `gst_notes:${principal.tenantId}:${input.invoiceId.toLowerCase()}`,
+            ]);
+            const sumQ = await client.query(
+              `SELECT COALESCE(SUM(amount_paise), 0)::text AS cn_total_paise
+               FROM atithi_product_v1.gst_adjustment_notes
+               WHERE invoice_id = $1 AND note_kind = 'CN'`,
+              [input.invoiceId.toLowerCase()]
+            );
+            const existingCnPaise = BigInt(String(sumQ.rows[0]?.cn_total_paise ?? '0'));
+            if (existingCnPaise + BigInt(input.amountPaise) > invoiceTotalPaise) {
+              return { kind: 'exceeds_invoice' as const };
+            }
+          }
 
           const noteNumber = await nextRule46Serial(client, principal.tenantId, fyCode, input.noteKind);
           const ins = await client.query(
@@ -821,6 +891,14 @@ export async function handleWaveERequest(
 
         if (txRes.kind === 'invoice_not_found') {
           sendErr(res, 404, 'INVOICE_NOT_FOUND', 'Original GST invoice not found in tenant');
+          return true;
+        }
+        if (txRes.kind === 'note_before_invoice') {
+          sendErr(res, 400, 'INVALID_ISSUE_DATE', 'Adjustment note issueDate cannot precede the invoice issueDate');
+          return true;
+        }
+        if (txRes.kind === 'exceeds_invoice') {
+          sendErr(res, 409, 'NOTE_EXCEEDS_INVOICE', 'Cumulative credit notes cannot exceed invoice total_paise');
           return true;
         }
         sendOk(res, 201, mapNoteRow(txRes.row));
@@ -1145,7 +1223,10 @@ export async function handleWaveERequest(
               String(page[page.length - 1].id)
             )
           : null;
-        sendOk(res, 200, { items: page.map(mapAdSlotRow), nextCursor });
+        sendOk(res, 200, {
+          items: page.map((r) => mapAdSlotRow(r, principal.role === 'ADMIN')),
+          nextCursor,
+        });
         return true;
       }
 
@@ -1220,7 +1301,7 @@ export async function handleWaveERequest(
           sendErr(res, 400, 'INVALID_SPONSOR_ROLE', 'Workers cannot sponsor B2B ad slots');
           return true;
         }
-        sendOk(res, 201, mapAdSlotRow(txRes.row));
+        sendOk(res, 201, mapAdSlotRow(txRes.row, true));
         return true;
       }
 

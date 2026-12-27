@@ -29,6 +29,7 @@ import {
   type ProductRole,
 } from './productApi';
 import { encodeKeysetCursor } from './keyset';
+import { getIstIsoDate } from './pilotOpsApi';
 import {
   WAVE_E_DB_ROLE_CACHE_TTL_MS,
   clearWaveERestrictedDbRoleCacheForPool,
@@ -37,6 +38,8 @@ import {
   deriveIndianFyCode,
   formatRule46Serial,
   handleWaveERequest,
+  isInOpenIndianFy,
+  isValidGstAmount,
 } from './waveEApi';
 
 const TEST_SESSION_SECRET = 'wave-e-test-session-secret-0123456789abcdef';
@@ -240,6 +243,21 @@ test('[V14.55] Commercial helpers: Rule 46 FY serials (<=16 chars), credit SHA-2
   assert.equal(containsCommercialPii('PAN ABCDE1234F on invoice'), true);
   assert.equal(containsCommercialPii('Aadhaar 1234 5678 9012 note'), true);
   assert.equal(containsCommercialPii('billing@hotel.example.com'), true);
+
+  // V14.55.1 P1-B: GST slab validation & open Indian FY helper
+  assert.equal(isValidGstAmount(100000, 18000), true);
+  assert.equal(isValidGstAmount(100000, 18000, 1800), true);
+  assert.equal(isValidGstAmount(100000, 5000, 500), true);
+  assert.equal(isValidGstAmount(100000, 0, 0), true);
+  assert.equal(isValidGstAmount(100000, 12345), false);
+  assert.equal(isValidGstAmount(100000, 5000, 1800), false);
+  assert.equal(isValidGstAmount(100000, 10000, 1000), false);
+
+  const fixedNow = new Date('2026-12-27T08:00:00Z');
+  assert.equal(isInOpenIndianFy('2026-04-01', fixedNow), true);
+  assert.equal(isInOpenIndianFy('2027-03-31', fixedNow), true);
+  assert.equal(isInOpenIndianFy('2026-03-31', fixedNow), false);
+  assert.equal(isInOpenIndianFy('2027-04-01', fixedNow), false);
 });
 
 test('[V14.55] Wave E HTTP: auth, RBAC, ad slot allowlist, self-referral, PII, delta sign, cursor, no-DB 503, 60s TTL', async () => {
@@ -268,7 +286,7 @@ test('[V14.55] Wave E HTTP: auth, RBAC, ad slot allowlist, self-referral, PII, d
       const buyerTok = await issueProductToken(repo, BUYER_A, TENANT_A, 'BUYER');
       const workerTok = await issueProductToken(repo, WORKER_A, TENANT_A, 'WORKER');
 
-      // 2. WORKER blocked from invoices, adjustment-notes, credits, credits/balance, POST referrals
+      // 2. WORKER blocked from invoices, adjustment-notes, credits (P2-5), credits/balance, POST referrals
       for (const ep of [
         '/api/v1/commercial/invoices',
         '/api/v1/commercial/adjustment-notes',
@@ -279,6 +297,18 @@ test('[V14.55] Wave E HTTP: auth, RBAC, ad slot allowlist, self-referral, PII, d
         assert.equal(r.status, 403, `Expected 403 for WORKER on GET ${ep}`);
         assert.equal(r.json?.code, 'FORBIDDEN');
       }
+      const wCreditsPost = await jsonReq(baseUrl, '/api/v1/commercial/credits', {
+        method: 'POST',
+        token: workerTok,
+        body: {
+          entryKind: 'CONSUME',
+          deltaPaise: -100,
+          referenceNote: 'Blocked worker credit attempt',
+          idempotencyKey: 'worker-cred-blocked-1',
+        },
+      });
+      assert.equal(wCreditsPost.status, 403, 'P2-5: WORKER POST /credits must return 403');
+      assert.equal(wCreditsPost.json?.code, 'FORBIDDEN');
       const wRef = await jsonReq(baseUrl, '/api/v1/commercial/referrals', {
         method: 'POST',
         token: workerTok,
@@ -447,6 +477,66 @@ test('[V14.55] Wave E HTTP: auth, RBAC, ad slot allowlist, self-referral, PII, d
       assert.equal(posConsume.status, 400);
       assert.equal(posConsume.json?.code, 'INVALID_DELTA_SIGN');
 
+      // 7b. V14.55.1 P1-B: closed-FY backdated issueDate -> 400 INVALID_ISSUE_DATE & mismatched GST -> 400 INVALID_GST_AMOUNT
+      const todayIst = getIstIsoDate();
+      const closedFyDate = '2024-12-27';
+      const closedInv = await jsonReq(baseUrl, '/api/v1/commercial/invoices', {
+        method: 'POST',
+        token: adminTok,
+        body: {
+          orgUserId: BUYER_A,
+          taxablePaise: 100000,
+          gstPaise: 18000,
+          sacCode: '998513',
+          issueDate: closedFyDate,
+        },
+      });
+      assert.equal(closedInv.status, 400, closedInv.text);
+      assert.equal(closedInv.json?.code, 'INVALID_ISSUE_DATE');
+
+      const closedNote = await jsonReq(baseUrl, '/api/v1/commercial/adjustment-notes', {
+        method: 'POST',
+        token: adminTok,
+        body: {
+          invoiceId: crypto.randomUUID(),
+          noteKind: 'CN',
+          amountPaise: 5000,
+          reason: 'Closed FY note rejected',
+          issueDate: closedFyDate,
+        },
+      });
+      assert.equal(closedNote.status, 400, closedNote.text);
+      assert.equal(closedNote.json?.code, 'INVALID_ISSUE_DATE');
+
+      const badGst = await jsonReq(baseUrl, '/api/v1/commercial/invoices', {
+        method: 'POST',
+        token: adminTok,
+        body: {
+          orgUserId: BUYER_A,
+          taxablePaise: 100000,
+          gstPaise: 12345,
+          sacCode: '998513',
+          issueDate: todayIst,
+        },
+      });
+      assert.equal(badGst.status, 400, badGst.text);
+      assert.equal(badGst.json?.code, 'INVALID_GST_AMOUNT');
+
+      const badGstSlab = await jsonReq(baseUrl, '/api/v1/commercial/invoices', {
+        method: 'POST',
+        token: adminTok,
+        body: {
+          orgUserId: BUYER_A,
+          taxablePaise: 100000,
+          gstPaise: 5000,
+          gstRateBps: 1800,
+          sacCode: '998513',
+          issueDate: todayIst,
+        },
+      });
+      assert.equal(badGstSlab.status, 400, badGstSlab.text);
+      assert.equal(badGstSlab.json?.code, 'INVALID_GST_AMOUNT');
+
       // 8. Malformed cursor -> 400 INVALID_CURSOR
       const badCursor = encodeKeysetCursor('createdAt', 'not-a-timestamp', crypto.randomUUID());
       const curRes = await jsonReq(
@@ -545,6 +635,89 @@ test('[V14.55] Wave E HTTP: auth, RBAC, ad slot allowlist, self-referral, PII, d
     clearWaveERestrictedDbRoleCacheForPool(mockPool);
     await stopServer(ttlServer);
   }
+
+  // 11. V14.55.1 P2-3: offline mock-pool check that GET /ad-slots hides sponsorUserId from non-ADMIN callers
+  const redactRepo = createSeededRepo();
+  const redactCtx = createProductApiContext({
+    productSessionSecret: TEST_PRODUCT_SECRET,
+    nodeEnv: 'test',
+    repository: redactRepo,
+  });
+  const adSlotPool: QueryablePool = {
+    async connect() {
+      return {
+        async query(sql: string) {
+          if (sql.includes('approved_ad_slots')) {
+            return {
+              rows: [
+                {
+                  id: crypto.randomUUID(),
+                  tenant_id: TENANT_A,
+                  slot_type: 'PREFERRED_AGENCY',
+                  sponsor_user_id: AGENCY_A,
+                  title: 'Featured Partner',
+                  active: true,
+                  starts_at: '2026-12-27T08:00:00.000Z',
+                  ends_at: '2027-01-10T08:00:00.000Z',
+                  created_at: '2026-12-27T08:00:00.000Z',
+                  created_at_cursor: '2026-12-27 08:00:00+00',
+                  starts_at_cursor: '2026-12-27 08:00:00+00',
+                  ends_at_cursor: '2027-01-10 08:00:00+00',
+                  updated_at: '2026-12-27T08:00:00.000Z',
+                },
+              ],
+              rowCount: 1,
+            };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release() {},
+      } as never;
+    },
+    async query(sql: string) {
+      if (sql.includes('pg_roles')) {
+        return { rows: [{ rolsuper: false, rolbypassrls: false }], rowCount: 1 } as never;
+      }
+      return { rows: [], rowCount: 0 } as never;
+    },
+    async end() {},
+  };
+  clearWaveERestrictedDbRoleCacheForPool(adSlotPool);
+  const redactServer = http.createServer(async (req, res) => {
+    const handled = await handleWaveERequest(req, res, { pool: adSlotPool, productApiCtx: redactCtx });
+    if (!handled) {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise<void>((resolve) => redactServer.listen(0, '127.0.0.1', resolve));
+  try {
+    const port = (redactServer.address() as AddressInfo).port;
+    const adminTok = await issueProductToken(redactRepo, ADMIN_A, TENANT_A, 'ADMIN');
+    const buyerTok = await issueProductToken(redactRepo, BUYER_A, TENANT_A, 'BUYER');
+    const workerTok = await issueProductToken(redactRepo, WORKER_A, TENANT_A, 'WORKER');
+
+    const adminList = await jsonReq(`http://127.0.0.1:${port}`, '/api/v1/commercial/ad-slots', {
+      token: adminTok,
+    });
+    assert.equal(adminList.status, 200);
+    assert.equal(
+      ((adminList.json?.data as { items: Array<{ sponsorUserId: string | null }> }).items[0]).sponsorUserId,
+      AGENCY_A
+    );
+
+    for (const tok of [buyerTok, workerTok]) {
+      const resList = await jsonReq(`http://127.0.0.1:${port}`, '/api/v1/commercial/ad-slots', {
+        token: tok,
+      });
+      assert.equal(resList.status, 200);
+      const row = (resList.json?.data as { items: Array<{ sponsorUserId: string | null }> }).items[0];
+      assert.equal(row.sponsorUserId, null, 'P2-3: non-ADMIN must not see sponsorUserId');
+    }
+  } finally {
+    clearWaveERestrictedDbRoleCacheForPool(adSlotPool);
+    await stopServer(redactServer);
+  }
 });
 
 test(
@@ -628,6 +801,10 @@ test(
       const buyer1Tok = await login(emails.buyerA1);
       const worker1Tok = await login(emails.workerA1);
 
+      const todayIst = getIstIsoDate();
+      const openFyCode = deriveIndianFyCode(todayIst);
+      const openFyDigits = openFyCode.replace('-', '');
+
       // 1. Concurrent Rule 46 GST invoice issuance (5 parallel) -> unique serials <= 16 chars
       const invResults = await Promise.all(
         Array.from({ length: 5 }, () =>
@@ -640,7 +817,7 @@ test(
               taxablePaise: 100000,
               gstPaise: 18000,
               sacCode: '998513',
-              issueDate: '2026-12-27',
+              issueDate: todayIst,
             },
           })
         )
@@ -651,10 +828,10 @@ test(
       const serials = invResults.map((r) => String((r.json?.data as { invoiceNumber: string }).invoiceNumber));
       assert.equal(new Set(serials).size, 5, 'All concurrent Rule 46 serials must be unique');
       for (const s of serials) {
-        assert.ok(s.startsWith('AO2627INV') && s.length <= 16, `Unexpected serial: ${s}`);
+        assert.ok(s.startsWith(`AO${openFyDigits}INV`) && s.length <= 16, `Unexpected serial: ${s}`);
       }
       const firstInv = invResults[0].json?.data as { id: string; issueDate: string; totalPaise: number };
-      assert.equal(firstInv.issueDate, '2026-12-27');
+      assert.equal(firstInv.issueDate, todayIst);
       assert.equal(firstInv.totalPaise, 118000);
 
       // 2. Worker cannot be billed a GST invoice
@@ -666,7 +843,7 @@ test(
           taxablePaise: 1000,
           gstPaise: 180,
           sacCode: '998513',
-          issueDate: '2026-12-27',
+          issueDate: todayIst,
         },
       });
       assert.equal(workerInv.status, 400);
@@ -681,13 +858,60 @@ test(
           noteKind: 'CN',
           amountPaise: 5000,
           reason: 'Shortfall service fee credit',
-          issueDate: '2026-12-27',
+          issueDate: todayIst,
         },
       });
       assert.equal(cnRes.status, 201, cnRes.text);
       const cnData = cnRes.json?.data as { id: string; noteNumber: string; issueDate: string };
-      assert.ok(cnData.noteNumber.startsWith('AO2627CN') && cnData.noteNumber.length <= 16);
-      assert.equal(cnData.issueDate, '2026-12-27');
+      assert.ok(cnData.noteNumber.startsWith(`AO${openFyDigits}CN`) && cnData.noteNumber.length <= 16);
+      assert.equal(cnData.issueDate, todayIst);
+
+      // V14.55.1 P1-A: Cumulative CN exceeding invoice.total_paise (118000) returns 409 NOTE_EXCEEDS_INVOICE
+      const cnOver = await jsonReq(baseUrl, '/api/v1/commercial/adjustment-notes', {
+        method: 'POST',
+        token: adminATok,
+        body: {
+          invoiceId: firstInv.id,
+          noteKind: 'CN',
+          amountPaise: 113001, // 5000 + 113001 = 118001 > 118000
+          reason: 'Exceeds original invoice total',
+          issueDate: todayIst,
+        },
+      });
+      assert.equal(cnOver.status, 409, cnOver.text);
+      assert.equal(cnOver.json?.code, 'NOTE_EXCEEDS_INVOICE');
+
+      // Concurrent CN race: two 70000 CNs against 113000 remaining -> [201, 409 NOTE_EXCEEDS_INVOICE]
+      const cnRace = await Promise.all([
+        jsonReq(baseUrl, '/api/v1/commercial/adjustment-notes', {
+          method: 'POST',
+          token: adminATok,
+          body: {
+            invoiceId: firstInv.id,
+            noteKind: 'CN',
+            amountPaise: 70000,
+            reason: 'Concurrent CN A',
+            issueDate: todayIst,
+          },
+        }),
+        jsonReq(baseUrl, '/api/v1/commercial/adjustment-notes', {
+          method: 'POST',
+          token: adminATok,
+          body: {
+            invoiceId: firstInv.id,
+            noteKind: 'CN',
+            amountPaise: 70000,
+            reason: 'Concurrent CN B',
+            issueDate: todayIst,
+          },
+        }),
+      ]);
+      assert.deepEqual(
+        cnRace.map((r) => r.status).sort((a, b) => a - b),
+        [201, 409],
+        `Expected [201, 409] from concurrent CN race`
+      );
+      assert.equal(cnRace.find((r) => r.status === 409)?.json?.code, 'NOTE_EXCEEDS_INVOICE');
 
       const dnRes = await jsonReq(baseUrl, '/api/v1/commercial/adjustment-notes', {
         method: 'POST',
@@ -697,12 +921,12 @@ test(
           noteKind: 'DN',
           amountPaise: 2500,
           reason: 'Extra banquet staffing adjustment',
-          issueDate: '2026-12-27',
+          issueDate: todayIst,
         },
       });
       assert.equal(dnRes.status, 201, dnRes.text);
       const dnData = dnRes.json?.data as { noteNumber: string };
-      assert.ok(dnData.noteNumber.startsWith('AO2627DN') && dnData.noteNumber.length <= 16);
+      assert.ok(dnData.noteNumber.startsWith(`AO${openFyDigits}DN`) && dnData.noteNumber.length <= 16);
 
       // 4. Service credits: GRANT, idempotent replay, payload mismatch, concurrent CONSUME race
       const grantKey = `grant-${runTag}-1`;
@@ -810,7 +1034,16 @@ test(
         token: worker1Tok,
       });
       assert.equal(workerSlotList.status, 200);
-      assert.equal((workerSlotList.json?.data as { items: unknown[] }).items.length, 1);
+      const workerSlots = (workerSlotList.json?.data as { items: Array<{ sponsorUserId: string | null }> }).items;
+      assert.equal(workerSlots.length, 1);
+      assert.equal(workerSlots[0].sponsorUserId, null, 'P2-3: WORKER must not see sponsorUserId');
+
+      const adminSlotList = await jsonReq(baseUrl, '/api/v1/commercial/ad-slots', {
+        token: adminATok,
+      });
+      assert.equal(adminSlotList.status, 200);
+      const adminSlots = (adminSlotList.json?.data as { items: Array<{ sponsorUserId: string | null }> }).items;
+      assert.equal(adminSlots[0].sponsorUserId, ids.agencyA1, 'ADMIN must see sponsorUserId');
 
       // 6. Referrals: BUYER_1 -> BUYER_2 succeeds; duplicate returns 409 ALREADY_ATTRIBUTED
       const ref1 = await jsonReq(baseUrl, '/api/v1/commercial/referrals', {
