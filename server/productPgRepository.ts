@@ -402,11 +402,14 @@ export function createPgProductRepository(
         } else if (viewer.role === 'AGENCY') {
           roleFilter = `AND b.agency_tenant_id = $1
             AND (
-              NOT EXISTS (
-                SELECT 1 FROM atithi_product_v1.assignments a
-                WHERE a.tenant_id = b.tenant_id
-                  AND a.booking_id = b.id
-                  AND a.status NOT IN ('REPLACED', 'DECLINED')
+              (
+                b.status IN ('OPEN', 'ALLOCATED', 'IN_PROGRESS')
+                AND NOT EXISTS (
+                  SELECT 1 FROM atithi_product_v1.assignments a
+                  WHERE a.tenant_id = b.tenant_id
+                    AND a.booking_id = b.id
+                    AND a.status NOT IN ('REPLACED', 'DECLINED')
+                )
               )
               OR EXISTS (
                 SELECT 1 FROM atithi_product_v1.assignments a

@@ -566,6 +566,12 @@ export const ALLOWED_BOOKING_TRANSITIONS: Readonly<Record<BookingStatus, Readonl
   CANCELLED: new Set([]),
 };
 
+export const AGENCY_OPEN_ALLOCATION_STATUSES: ReadonlySet<BookingStatus> = new Set([
+  'OPEN',
+  'ALLOCATED',
+  'IN_PROGRESS',
+]);
+
 export const ALLOWED_ASSIGNMENT_TRANSITIONS: Readonly<Record<AssignmentStatus, ReadonlySet<AssignmentStatus>>> = {
   OFFERED: new Set(['ACCEPTED', 'DECLINED', 'REPLACED']),
   ACCEPTED: new Set(['REPLACED']),
@@ -909,7 +915,7 @@ export function createInMemoryProductRepository(options?: {
             const w = workers.get(tKey(tid, a.workerId));
             if (w?.agencyId?.toLowerCase() === agencyId) hasAgencyActive = true;
           }
-          return !hasActive || hasAgencyActive;
+          return (!hasActive && AGENCY_OPEN_ALLOCATION_STATUSES.has(b.status)) || hasAgencyActive;
         });
       }
       list.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
@@ -2184,7 +2190,9 @@ export async function handleProductApiRequest(
           const ownsActive = activeAssignments.some(
             (a) => a.workerAgencyId?.toLowerCase() === claims.sub.toLowerCase()
           );
-          if (!agencyTenantMatches || (activeAssignments.length > 0 && !ownsActive)) {
+          const openForAllocation =
+            activeAssignments.length === 0 && AGENCY_OPEN_ALLOCATION_STATUSES.has(booking.status);
+          if (!agencyTenantMatches || !(openForAllocation || ownsActive)) {
             throw new ProductApiError(403, 'FORBIDDEN');
           }
         }

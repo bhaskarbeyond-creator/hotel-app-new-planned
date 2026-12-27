@@ -2386,6 +2386,41 @@ test(
       assert.equal(crossAgencyAssign.status, 403);
       assert.equal(((await crossAgencyAssign.json()) as { error: string }).error, 'FORBIDDEN');
 
+      // V14.29.9: Unassigned CANCELLED booking must be excluded from unrelated AGENCY list and detail (403)
+      const cancelledBookRes = await fetch(`${base}/api/v1/bookings`, {
+        method: 'POST',
+        headers: { ...auth(buyerA.body.token!), 'idempotency-key': `pg12-cancel-${suffix}` },
+        body: JSON.stringify({
+          title: 'PG12 Cancelled Unassigned',
+          roleCode: 'BANQUET_SERVER',
+          headcount: 1,
+          propertyId: propertyAId,
+          startsAt: new Date(Date.now() + 2 * 3600_000).toISOString(),
+          endsAt: new Date(Date.now() + 6 * 3600_000).toISOString(),
+        }),
+      });
+      assert.equal(cancelledBookRes.status, 201);
+      const cancelledBookingId = ((await cancelledBookRes.json()) as { booking: { id: string } }).booking.id;
+      const cancelRes = await fetch(`${base}/api/v1/bookings/${cancelledBookingId}`, {
+        method: 'PATCH',
+        headers: auth(buyerA.body.token!),
+        body: JSON.stringify({ status: 'CANCELLED', expectedVersion: 1 }),
+      });
+      assert.equal(cancelRes.status, 200);
+      const rivalCancelledList = (await (
+        await fetch(`${base}/api/v1/bookings`, { headers: auth(rivalAgency.body.token!) })
+      ).json()) as { items: Array<{ id: string }> };
+      assert.equal(
+        rivalCancelledList.items.some((item) => item.id === cancelledBookingId),
+        false,
+        'Unrelated AGENCY must not see unassigned CANCELLED booking in list'
+      );
+      const rivalCancelledGet = await fetch(`${base}/api/v1/bookings/${cancelledBookingId}`, {
+        headers: auth(rivalAgency.body.token!),
+      });
+      assert.equal(rivalCancelledGet.status, 403);
+      assert.equal(((await rivalCancelledGet.json()) as { error: string }).error, 'FORBIDDEN');
+
       // Assign workerA1 to seat 1
       const assignRes = await fetch(`${base}/api/v1/bookings/${bookingId}/assignments`, {
         method: 'PUT',

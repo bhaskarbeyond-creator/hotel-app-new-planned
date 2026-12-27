@@ -3185,6 +3185,42 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
       });
       assert.equal(rivalAssignedGet.status, 403);
       assert.equal(((await rivalAssignedGet.json()) as { error: string }).error, 'FORBIDDEN');
+
+      // V14.29.9: Unassigned CANCELLED booking must be excluded from unrelated AGENCY list and detail (403)
+      const cancelBookRes = await fetch(`${baBase}/api/v1/bookings`, {
+        method: 'POST',
+        headers: {
+          ...authHeader(ownerToken),
+          'idempotency-key': 'v14-29-9-cancelled-unassigned',
+        },
+        body: JSON.stringify({
+          title: 'Cancelled Unassigned Shift',
+          roleCode: 'CONCIERGE',
+          headcount: 1,
+          startsAt: new Date(nowMs + 7_200_000).toISOString(),
+          endsAt: new Date(nowMs + 14_400_000).toISOString(),
+          propertyId: DEV_PROPERTY_A,
+        }),
+      });
+      assert.equal(cancelBookRes.status, 201);
+      const cancelledBookingId = ((await cancelBookRes.json()) as { booking: { id: string } }).booking.id;
+
+      const cancelPatchRes = await fetch(`${baBase}/api/v1/bookings/${cancelledBookingId}`, {
+        method: 'PATCH',
+        headers: authHeader(ownerToken),
+        body: JSON.stringify({ status: 'CANCELLED', expectedVersion: 1 }),
+      });
+      assert.equal(cancelPatchRes.status, 200);
+
+      const rivalCancelledList = (await (
+        await fetch(`${baBase}/api/v1/bookings`, { headers: authHeader(rivalAgencyToken) })
+      ).json()) as { items: Array<{ id: string }> };
+      assert.equal(rivalCancelledList.items.some((item) => item.id === cancelledBookingId), false);
+      const rivalCancelledGet = await fetch(`${baBase}/api/v1/bookings/${cancelledBookingId}`, {
+        headers: authHeader(rivalAgencyToken),
+      });
+      assert.equal(rivalCancelledGet.status, 403);
+      assert.equal(((await rivalCancelledGet.json()) as { error: string }).error, 'FORBIDDEN');
     } finally {
       await new Promise<void>((resolve) => buyerAuthServer.close(() => resolve()));
     }
