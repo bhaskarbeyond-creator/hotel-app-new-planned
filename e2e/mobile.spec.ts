@@ -8,6 +8,7 @@ async function openMobileNavTab(page: Page, label: string) {
   const menuBox = await menuBtn.boundingBox();
   expect(menuBox, 'Mobile menu button bounding box').not.toBeNull();
   expect(menuBox!.height, 'Mobile menu button height >= 44px').toBeGreaterThanOrEqual(44);
+  expect(menuBox!.width, 'Mobile menu button width >= 44px').toBeGreaterThanOrEqual(44);
 
   await menuBtn.click();
   const mobileNav = page.getByTestId('mobile-nav');
@@ -18,6 +19,7 @@ async function openMobileNavTab(page: Page, label: string) {
   const targetBox = await targetBtn.boundingBox();
   expect(targetBox, `Mobile nav button "${label}" bounding box`).not.toBeNull();
   expect(targetBox!.height, `Mobile nav button "${label}" height >= 44px`).toBeGreaterThanOrEqual(44);
+  expect(targetBox!.width, `Mobile nav button "${label}" width >= 44px`).toBeGreaterThanOrEqual(44);
 
   await targetBtn.click();
 }
@@ -37,7 +39,7 @@ async function assertPrimaryTouchTargets(page: Page, contextLabel: string) {
   const violations = await page.evaluate(() => {
     const selectors = ['button[role="tab"]', '[role="tablist"] button', 'header button', 'button[type="submit"]'];
     const seen = new Set<Element>();
-    const bad: Array<{ text: string; height: number }> = [];
+    const bad: Array<{ text: string; width: number; height: number }> = [];
     for (const sel of selectors) {
       for (const el of document.querySelectorAll(sel)) {
         if (seen.has(el)) continue;
@@ -46,9 +48,10 @@ async function assertPrimaryTouchTargets(page: Page, contextLabel: string) {
         if (style.display === 'none' || style.visibility === 'hidden') continue;
         const rect = el.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0) continue;
-        if (rect.height < 44) {
+        if (rect.height < 44 || rect.width < 44) {
           bad.push({
             text: (el.textContent || el.getAttribute('aria-label') || el.tagName).trim().slice(0, 60),
+            width: Math.round(rect.width * 100) / 100,
             height: Math.round(rect.height * 100) / 100,
           });
         }
@@ -56,7 +59,7 @@ async function assertPrimaryTouchTargets(page: Page, contextLabel: string) {
     }
     return bad;
   });
-  expect(violations, `${contextLabel} primary button/tab touch targets < 44px`).toEqual([]);
+  expect(violations, `${contextLabel} primary button/tab touch targets < 44x44px`).toEqual([]);
 }
 
 test.describe('AtithiOps Wave T Mobile Viewport & Offline Recovery (375x812)', () => {

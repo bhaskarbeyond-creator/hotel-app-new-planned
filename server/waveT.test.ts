@@ -185,12 +185,16 @@ test(
     const buyerA = crypto.randomUUID();
     const agencyAssigned = crypto.randomUUID();
     const agencyUnassigned = crypto.randomUUID();
+    const agencyOther = crypto.randomUUID();
     const workerUserA = crypto.randomUUID();
+    const workerUserOffered = crypto.randomUUID();
     const workerRowA = crypto.randomUUID();
+    const workerRowOffered = crypto.randomUUID();
     const propertyA = crypto.randomUUID();
-    const bookingA = crypto.randomUUID();
     const assignmentA = crypto.randomUUID();
+    const assignmentOffered = crypto.randomUUID();
     const quoteA = crypto.randomUUID();
+    const quoteOther = crypto.randomUUID();
     const invoiceA = crypto.randomUUID();
 
     const pw = `WaveT-${runTag}-9!`;
@@ -201,7 +205,9 @@ test(
       buyerA: `wt-buyer-${runTag}@wavet.test`,
       agencyAssigned: `wt-ag-ok-${runTag}@wavet.test`,
       agencyUnassigned: `wt-ag-no-${runTag}@wavet.test`,
+      agencyOther: `wt-ag-hi-${runTag}@wavet.test`,
       workerA: `wt-worker-${runTag}@wavet.test`,
+      workerOffered: `wt-wk-off-${runTag}@wavet.test`,
     };
 
     try {
@@ -211,7 +217,9 @@ test(
           [buyerA, emails.buyerA, 'BUYER', 'Wave T Buyer', propertyA],
           [agencyAssigned, emails.agencyAssigned, 'AGENCY', 'Wave T Assigned Agency', null],
           [agencyUnassigned, emails.agencyUnassigned, 'AGENCY', 'Wave T Unassigned Agency', null],
-          [workerUserA, emails.workerA, 'WORKER', 'Wave T Worker', null],
+          [agencyOther, emails.agencyOther, 'AGENCY', 'Wave T Higher Quote Agency', null],
+          [workerUserA, emails.workerA, 'WORKER', 'Wave T Accepted Worker', null],
+          [workerUserOffered, emails.workerOffered, 'WORKER', 'Wave T Offered Worker', null],
         ] as const) {
           await c.query(
             `INSERT INTO atithi_product_v1.users (tenant_id, id, email, password_hash, role, display_name, property_id)
@@ -219,41 +227,6 @@ test(
             [tenantA, id, email, pwHash, role, label, propId]
           );
         }
-
-        await c.query(
-          `INSERT INTO atithi_product_v1.bookings
-             (tenant_id, id, buyer_user_id, agency_tenant_id, property_id, title, role_code, headcount, starts_at, ends_at, status)
-           VALUES ($1, $2, $3, $1, $4, 'Wave T Banquet Shift', 'STEWARD', 1, now() - interval '6 hours', now() - interval '1 hour', 'RECONCILING')`,
-          [tenantA, bookingA, buyerA, propertyA]
-        );
-
-        await c.query(
-          `INSERT INTO atithi_product_v1.workers
-             (tenant_id, id, user_id, agency_id, display_name, phone_hash, verified, active)
-           VALUES ($1, $2, $3, $4, 'Wave T Steward', $5, true, true)`,
-          [tenantA, workerRowA, workerUserA, agencyAssigned, sha256Hex(`9198765${runTag}`)]
-        );
-
-        await c.query(
-          `INSERT INTO atithi_product_v1.assignments
-             (tenant_id, id, booking_id, seat_no, worker_id, status)
-           VALUES ($1, $2, $3, 1, $4, 'ACCEPTED')`,
-          [tenantA, assignmentA, bookingA, workerRowA]
-        );
-
-        await c.query(
-          `INSERT INTO atithi_product_v1.shift_quotes
-             (id, tenant_id, booking_id, agency_user_id, quoted_rate_paise, headcount, status)
-           VALUES ($1, $2, $3, $4, 65000, 1, 'ACCEPTED')`,
-          [quoteA, tenantA, bookingA, agencyAssigned]
-        );
-
-        await c.query(
-          `INSERT INTO atithi_product_v1.gst_invoices
-             (id, tenant_id, booking_id, org_user_id, fy_code, invoice_number, taxable_paise, gst_paise, total_paise, sac_code, issue_date)
-           VALUES ($1, $2, $3, $4, '26-27', $5, 65000, 11700, 76700, '998519', CURRENT_DATE)`,
-          [invoiceA, tenantA, bookingA, buyerA, `WT-${runTag.slice(0, 6).toUpperCase()}`]
-        );
       });
 
       // Login helper strictly reading top-level res.json.token
@@ -268,9 +241,71 @@ test(
       };
 
       const adminTok = await login(emails.adminA);
+      const buyerTok = await login(emails.buyerA);
       const agencyAssignedTok = await login(emails.agencyAssigned);
       const agencyUnassignedTok = await login(emails.agencyUnassigned);
       const workerTok = await login(emails.workerA);
+
+      // P2-2: Create golden-path booking via real POST /api/v1/core-ops/bookings (B2)
+      const bkRes = await jsonReq(baseUrl, '/api/v1/core-ops/bookings', {
+        method: 'POST',
+        token: buyerTok,
+        body: {
+          title: 'Wave T Banquet Shift',
+          roleCode: 'STEWARD',
+          headcount: 2,
+          startsAt: '2027-04-01T10:00:00Z',
+          endsAt: '2027-04-01T18:00:00Z',
+        },
+      });
+      assert.equal(bkRes.status, 201, `B2 booking creation failed: ${JSON.stringify(bkRes.json)}`);
+      const bookingA = String(((bkRes.json.data as { booking: { id: string } }).booking).id);
+
+      await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (c) => {
+        await c.query(
+          `INSERT INTO atithi_product_v1.workers
+             (tenant_id, id, user_id, agency_id, display_name, phone_hash, verified, active)
+           VALUES
+             ($1, $2, $3, $4, 'Wave T Accepted Steward', $5, true, true),
+             ($1, $6, $7, $4, 'Wave T Offered Steward', $8, true, true)`,
+          [
+            tenantA,
+            workerRowA,
+            workerUserA,
+            agencyAssigned,
+            sha256Hex(`9198765${runTag}`),
+            workerRowOffered,
+            workerUserOffered,
+            sha256Hex(`9198766${runTag}`),
+          ]
+        );
+
+        await c.query(
+          `INSERT INTO atithi_product_v1.assignments
+             (tenant_id, id, booking_id, seat_no, worker_id, status)
+           VALUES
+             ($1, $2, $3, 1, $4, 'ACCEPTED'),
+             ($1, $5, $3, 2, $6, 'OFFERED')`,
+          [tenantA, assignmentA, bookingA, workerRowA, assignmentOffered, workerRowOffered]
+        );
+
+        // Agency assigned quote = 65000; unrelated agency quote = 99000 (must NOT leak to workerUserA)
+        await c.query(
+          `INSERT INTO atithi_product_v1.shift_quotes
+             (id, tenant_id, booking_id, agency_user_id, quoted_rate_paise, headcount, status)
+           VALUES
+             ($1, $2, $3, $4, 65000, 1, 'ACCEPTED'),
+             ($5, $2, $3, $6, 99000, 1, 'ACCEPTED')`,
+          [quoteA, tenantA, bookingA, agencyAssigned, quoteOther, agencyOther]
+        );
+
+        await c.query(
+          `INSERT INTO atithi_product_v1.gst_invoices
+             (id, tenant_id, booking_id, org_user_id, fy_code, invoice_number, taxable_paise, gst_paise, total_paise, sac_code, issue_date)
+           VALUES ($1, $2, $3, $4, '26-27', $5, 65000, 11700, 76700, '998519', CURRENT_DATE)`,
+          [invoiceA, tenantA, bookingA, buyerA, `WT-${runTag.slice(0, 6).toUpperCase()}`]
+        );
+      });
 
       // A1: Two DIFFERENT phones ending in 3210 do NOT collide on 60s cooldown
       const otp1 = await jsonReq(baseUrl, '/api/wave-r/auth/otp-request', {
@@ -361,25 +396,73 @@ test(
       });
       assert.equal(closeRes.status, 201, `Shift close failed: ${JSON.stringify(closeRes.json)}`);
       const closeData = closeRes.json.data as Record<string, unknown>;
-      const closeId = String(closeData.id);
-      assert.equal(closeData.payoutTrackersQueued, 1);
+      assert.equal(
+        closeData.payoutTrackersQueued,
+        1,
+        'Only ACCEPTED worker should be queued (OFFERED-only worker must be excluded)'
+      );
 
-      // Verify idempotent retry via unique partial index uq_worker_payout_trackers_tenant_worker_close
-      const dupInsertCount = await withTenantTx(
+      // P1-2: Assert exact DB rows — ACCEPTED worker matched to own agency quote (65000), OFFERED worker absent
+      const trackerRows = await withTenantTx(
         pool,
         { tenantId: tenantA, role: 'app_runtime' },
         async (c) => {
-          const ins = await c.query(
-            `INSERT INTO atithi_product_v1.worker_payout_trackers
-               (tenant_id, worker_id, shift_close_id, bank_account_masked, gross_amount_paise, worker_fee_paise, status)
-             VALUES ($1, $2, $3, '****0000', 65000, 0, 'SCHEDULED_SANDBOX')
-             ON CONFLICT (tenant_id, worker_id, shift_close_id) WHERE shift_close_id IS NOT NULL DO NOTHING`,
-            [tenantA, workerUserA, closeId]
+          const q = await c.query(
+            `SELECT worker_id, booking_id, status, bank_account_masked, gross_amount_paise, worker_fee_paise
+             FROM atithi_product_v1.worker_payout_trackers
+             WHERE tenant_id = $1 AND booking_id = $2`,
+            [tenantA, bookingA]
           );
-          return Number(ins.rowCount ?? 0);
+          return q.rows as Array<{
+            worker_id: string;
+            booking_id: string;
+            status: string;
+            bank_account_masked: string;
+            gross_amount_paise: string | number;
+            worker_fee_paise: string | number;
+          }>;
         }
       );
-      assert.equal(dupInsertCount, 0, 'Unique partial index must prevent duplicate tracker per shift close');
+      assert.equal(trackerRows.length, 1);
+      assert.equal(trackerRows[0].worker_id, workerUserA);
+      assert.equal(trackerRows[0].booking_id, bookingA);
+      assert.equal(trackerRows[0].status, 'SCHEDULED_SANDBOX');
+      assert.equal(trackerRows[0].bank_account_masked, '****0000');
+      assert.equal(Number(trackerRows[0].gross_amount_paise), 65000);
+      assert.equal(Number(trackerRows[0].worker_fee_paise), 0);
+
+      // P1-1: Second FINANCE_APPROVED shift close for SAME booking MUST NOT double-queue the worker
+      const closeRes2 = await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-closes', {
+        method: 'POST',
+        token: adminTok,
+        body: {
+          bookingId: bookingA,
+          approvedHeadcount: 1,
+          status: 'FINANCE_APPROVED',
+          notes: 'Repeated finance approval for same booking',
+        },
+      });
+      assert.equal(closeRes2.status, 201, `Second shift close failed: ${JSON.stringify(closeRes2.json)}`);
+      assert.equal(
+        (closeRes2.json.data as Record<string, unknown>).payoutTrackersQueued,
+        0,
+        'Second FINANCE_APPROVED close for same booking must queue 0 duplicate trackers'
+      );
+
+      const postRetryCount = await withTenantTx(
+        pool,
+        { tenantId: tenantA, role: 'app_runtime' },
+        async (c) => {
+          const q = await c.query(
+            `SELECT COUNT(*)::int AS cnt
+             FROM atithi_product_v1.worker_payout_trackers
+             WHERE tenant_id = $1 AND booking_id = $2`,
+            [tenantA, bookingA]
+          );
+          return Number(q.rows[0]?.cnt ?? 0);
+        }
+      );
+      assert.equal(postRetryCount, 1, 'Total tracker count for booking must stay unchanged at 1');
 
       // W-06: Worker payout tracker returns queued row with ₹0 worker fee
       const w06 = await jsonReq(baseUrl, '/api/wave-s/worker/payout-tracker', { token: workerTok });

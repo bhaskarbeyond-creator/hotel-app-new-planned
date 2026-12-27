@@ -749,55 +749,69 @@ export async function handleWaveBRequest(
               | { trackers_tbl?: string | null; quotes_tbl?: string | null; wsa_tbl?: string | null }
               | undefined;
             if (tblRow?.trackers_tbl) {
-              let grossAmountPaise = 0;
-              if (tblRow.quotes_tbl) {
-                const quoteRes = await client.query(
-                  `SELECT COALESCE(MAX(quoted_rate_paise), 0)::bigint AS rate_paise
-                   FROM atithi_product_v1.shift_quotes
-                   WHERE tenant_id = $1 AND booking_id = $2 AND status = 'ACCEPTED'`,
-                  [principal.tenantId, bookingId]
-                );
-                const parsedRate = Number(
-                  (quoteRes.rows[0] as { rate_paise?: unknown } | undefined)?.rate_paise ?? 0
-                );
-                grossAmountPaise = Number.isFinite(parsedRate) && parsedRate > 0 ? Math.trunc(parsedRate) : 0;
-              }
-
               const workerQuery = tblRow.wsa_tbl
-                ? `SELECT DISTINCT worker_user_id AS worker_id
+                ? `SELECT DISTINCT worker_user_id AS worker_id, agency_user_id
                    FROM (
-                     SELECT w.user_id AS worker_user_id
+                     SELECT w.user_id AS worker_user_id, w.agency_id AS agency_user_id
                      FROM atithi_product_v1.assignments a
                      JOIN atithi_product_v1.workers w
                        ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
                      WHERE a.tenant_id = $1
                        AND a.booking_id = $2
-                       AND a.status IN ('OFFERED', 'ACCEPTED')
+                       AND a.status = 'ACCEPTED'
                        AND w.user_id IS NOT NULL
                      UNION
-                     SELECT wsa.worker_user_id
+                     SELECT wsa.worker_user_id, wsa.agency_user_id
                      FROM atithi_product_v1.worker_shift_assignments wsa
                      WHERE wsa.tenant_id = $1
                        AND wsa.booking_id = $2
                        AND wsa.status IN ('ACTIVE', 'CONFIRMED')
                    ) eligible`
-                : `SELECT DISTINCT w.user_id AS worker_id
+                : `SELECT DISTINCT w.user_id AS worker_id, w.agency_id AS agency_user_id
                    FROM atithi_product_v1.assignments a
                    JOIN atithi_product_v1.workers w
                      ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
                    WHERE a.tenant_id = $1
                      AND a.booking_id = $2
-                     AND a.status IN ('OFFERED', 'ACCEPTED')
+                     AND a.status = 'ACCEPTED'
                      AND w.user_id IS NOT NULL`;
 
-              const trackerIns = await client.query(
-                `INSERT INTO atithi_product_v1.worker_payout_trackers
-                   (tenant_id, worker_id, shift_close_id, bank_account_masked, gross_amount_paise, worker_fee_paise, status)
-                 SELECT $1, eligible_workers.worker_id, $3, '****0000', GREATEST(0, $4::bigint), 0, 'SCHEDULED_SANDBOX'
-                 FROM (${workerQuery}) eligible_workers
-                 ON CONFLICT (tenant_id, worker_id, shift_close_id) WHERE shift_close_id IS NOT NULL DO NOTHING`,
-                [principal.tenantId, bookingId, id, String(grossAmountPaise)]
-              );
+              const insertSql = tblRow.quotes_tbl
+                ? `INSERT INTO atithi_product_v1.worker_payout_trackers
+                     (tenant_id, worker_id, shift_close_id, booking_id, bank_account_masked, gross_amount_paise, worker_fee_paise, status)
+                   SELECT
+                     $1,
+                     eligible_workers.worker_id,
+                     $3,
+                     $2,
+                     '****0000',
+                     GREATEST(0, COALESCE(MAX(sq.quoted_rate_paise), 0))::bigint,
+                     0,
+                     'SCHEDULED_SANDBOX'
+                   FROM (${workerQuery}) eligible_workers
+                   LEFT JOIN atithi_product_v1.shift_quotes sq
+                     ON sq.tenant_id = $1
+                    AND sq.booking_id = $2
+                    AND sq.agency_user_id = eligible_workers.agency_user_id
+                    AND sq.status = 'ACCEPTED'
+                   GROUP BY eligible_workers.worker_id
+                   ON CONFLICT (tenant_id, worker_id, booking_id) WHERE booking_id IS NOT NULL DO NOTHING`
+                : `INSERT INTO atithi_product_v1.worker_payout_trackers
+                     (tenant_id, worker_id, shift_close_id, booking_id, bank_account_masked, gross_amount_paise, worker_fee_paise, status)
+                   SELECT
+                     $1,
+                     eligible_workers.worker_id,
+                     $3,
+                     $2,
+                     '****0000',
+                     0::bigint,
+                     0,
+                     'SCHEDULED_SANDBOX'
+                   FROM (${workerQuery}) eligible_workers
+                   GROUP BY eligible_workers.worker_id
+                   ON CONFLICT (tenant_id, worker_id, booking_id) WHERE booking_id IS NOT NULL DO NOTHING`;
+
+              const trackerIns = await client.query(insertSql, [principal.tenantId, bookingId, id]);
               payoutTrackersQueued = Number(trackerIns.rowCount ?? 0);
             }
           }
