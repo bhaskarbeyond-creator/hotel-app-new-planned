@@ -175,14 +175,17 @@ test('[T-WAVE-Q-OFFLINE-01] Wave Q validators, 401/403/400/405/503 matrix & 60s 
     TEST_SESSION_SECRET
   );
 
-  const server = createAtithiOpsServer({
-    nodeEnv: 'test',
-    sessionSecret: TEST_SESSION_SECRET,
-    productSessionSecret: TEST_PRODUCT_SECRET,
-    productRepository: repo,
-  });
-  const baseUrl = await listenServer(server);
+  const prevDbUrl = process.env.DATABASE_URL;
+  delete process.env.DATABASE_URL;
+  let server: http.Server | null = null;
   try {
+    server = createAtithiOpsServer({
+      nodeEnv: 'test',
+      sessionSecret: TEST_SESSION_SECRET,
+      productSessionSecret: TEST_PRODUCT_SECRET,
+      productRepository: repo,
+    });
+    const baseUrl = await listenServer(server);
     // 401 unauthenticated & engine token rejected
     for (const ep of [
       '/api/v1/day-one/swaps',
@@ -268,7 +271,12 @@ test('[T-WAVE-Q-OFFLINE-01] Wave Q validators, 401/403/400/405/503 matrix & 60s 
     assert.equal(noDb.status, 503);
     assert.equal(noDb.json.code, 'DATABASE_UNAVAILABLE');
   } finally {
-    await stopServer(server);
+    if (server) await stopServer(server);
+    if (prevDbUrl === undefined) {
+      delete process.env.DATABASE_URL;
+    } else {
+      process.env.DATABASE_URL = prevDbUrl;
+    }
   }
 
   // 60s TTL unsafe DB role guard
