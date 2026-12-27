@@ -168,6 +168,7 @@ export default function TeamLeadOpsPanel({
   const [attNote, setAttNote] = useState('');
 
   const [bonusBookingId, setBonusBookingId] = useState('');
+  const [bonusWorkerId, setBonusWorkerId] = useState('');
   const [bonusRupees, setBonusRupees] = useState('100');
   const [bonusResult, setBonusResult] = useState<{
     bookingId: string;
@@ -407,6 +408,7 @@ export default function TeamLeadOpsPanel({
       method: 'POST',
       body: {
         bookingId: bonusBookingId.trim(),
+        workerId: bonusWorkerId.trim(),
         bonusPaise,
       },
     });
@@ -889,6 +891,23 @@ export default function TeamLeadOpsPanel({
                 className="w-full min-h-11 px-3 py-2 text-xs font-mono bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
               />
             </div>
+            <div>
+              <label
+                htmlFor="wx-bonus-worker"
+                className="block text-[11px] font-medium text-[#334155] mb-1"
+              >
+                Worker UUID
+              </label>
+              <input
+                id="wx-bonus-worker"
+                type="text"
+                required
+                value={bonusWorkerId}
+                onChange={(e) => setBonusWorkerId(e.target.value)}
+                placeholder="xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx"
+                className="w-full min-h-11 px-3 py-2 text-xs font-mono bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+              />
+            </div>
             <div className="space-y-1">
               <label htmlFor="wx-bonus-rupees" className="block text-xs font-medium text-[#334155]">
                 Flat Bonus per Worker (₹)
@@ -906,7 +925,7 @@ export default function TeamLeadOpsPanel({
             </div>
             <button
               type="submit"
-              disabled={!authToken || busy || !bonusBookingId.trim()}
+              disabled={!authToken || busy || !bonusBookingId.trim() || !bonusWorkerId.trim()}
               className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF] disabled:opacity-50 whitespace-nowrap"
             >
               Apply Bonus
