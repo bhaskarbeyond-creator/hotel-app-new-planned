@@ -5,11 +5,15 @@ import type { AddressInfo } from 'node:net';
 import { createAtithiOpsServer } from './index';
 import {
   DEV_PROPERTY_A,
+  DEV_TENANT_A,
+  DEV_TENANT_B,
   DEV_USER_IDS,
   DEV_WORKER_IDS,
   PRODUCT_TOKEN_AUDIENCE,
   PRODUCT_TOKEN_TYPE,
+  createInMemoryProductRepository,
   createProductApiContext,
+  hashPassword,
 } from './productApi';
 
 async function withServer(
@@ -2081,7 +2085,15 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
     });
     assert.equal(crossTenantGet.status, 404);
 
-    // 7. PATCH /api/v1/bookings/:id — P1-02 CAS STALE_VERSION & P1-04 preconditions
+    // 7. PATCH /api/v1/bookings/:id — P1-02 required expectedVersion, CAS STALE_VERSION & P1-04 preconditions
+    const missingVersionPatch = await fetch(`${base}/api/v1/bookings/${bookingId}`, {
+      method: 'PATCH',
+      headers: authHeader(buyerA.body.token!),
+      body: JSON.stringify({ status: 'CANCELLED' }),
+    });
+    assert.equal(missingVersionPatch.status, 400);
+    assert.equal(((await missingVersionPatch.json()) as { error: string }).error, 'EXPECTED_VERSION_REQUIRED');
+
     const staleVersion = await fetch(`${base}/api/v1/bookings/${bookingId}`, {
       method: 'PATCH',
       headers: authHeader(buyerA.body.token!),
@@ -2106,7 +2118,17 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
     assert.equal(missingPrecond.status, 409);
     assert.equal(((await missingPrecond.json()) as { error: string }).error, 'PRECONDITION_FAILED');
 
-    // 8. PUT /api/v1/bookings/:id/assignments — P1-03 non-destructive seat assignment (OPEN -> ALLOCATED)
+    // 8. PUT /api/v1/bookings/:id/assignments — P1-02 required expectedVersion & P1-03 non-destructive seat assignment
+    const missingVersionAssign = await fetch(`${base}/api/v1/bookings/${bookingId}/assignments`, {
+      method: 'PUT',
+      headers: authHeader(agencyA.body.token!),
+      body: JSON.stringify({
+        assignments: [{ seatNo: 1, workerId: DEV_WORKER_IDS.workerA1 }],
+      }),
+    });
+    assert.equal(missingVersionAssign.status, 400);
+    assert.equal(((await missingVersionAssign.json()) as { error: string }).error, 'EXPECTED_VERSION_REQUIRED');
+
     const assignRes = await fetch(`${base}/api/v1/bookings/${bookingId}/assignments`, {
       method: 'PUT',
       headers: authHeader(agencyA.body.token!),
@@ -2257,6 +2279,29 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
     assert.equal(lockedSwap.status, 409);
     assert.equal(((await lockedSwap.json()) as { error: string }).error, 'ATTENDANCE_RECORDED_LOCKED');
 
+    // P1-06: add seat 2 (workerA2), submit report rev 1 with verifiedHeadcount = 1, then complete seat 2 -> STALE_REPORT_SNAPSHOT
+    const addSeat2Res = await fetch(`${base}/api/v1/bookings/${bookingId}/assignments`, {
+      method: 'PUT',
+      headers: authHeader(agencyA.body.token!),
+      body: JSON.stringify({
+        expectedVersion: Math.max(bookingVersionAfterAssign, clockInBody.booking.rowVersion),
+        assignments: [
+          { seatNo: 1, workerId: DEV_WORKER_IDS.workerA1 },
+          { seatNo: 2, workerId: DEV_WORKER_IDS.workerA2 },
+        ],
+      }),
+    });
+    assert.equal(addSeat2Res.status, 200);
+    const seat2Asg = ((await addSeat2Res.json()) as {
+      assignments: Array<{ id: string; seatNo: number; rowVersion: number }>;
+    }).assignments.find((a) => a.seatNo === 2)!;
+    const seat2Accept = await fetch(`${base}/api/v1/assignments/${seat2Asg.id}`, {
+      method: 'PATCH',
+      headers: authHeader(workerA2.body.token!),
+      body: JSON.stringify({ status: 'ACCEPTED', expectedVersion: seat2Asg.rowVersion }),
+    });
+    assert.equal(seat2Accept.status, 200);
+
     // 12. P1-06: server-computed verifiedHeadcount ignores spoofed client value
     const reportRes = await fetch(`${base}/api/v1/bookings/${bookingId}/reports`, {
       method: 'POST',
@@ -2276,14 +2321,62 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
     assert.equal(reportBody.report.verifiedHeadcount, 1);
     assert.equal(reportBody.booking.status, 'RECONCILING');
 
-    // P1-06: adminA submits rev 2 and attempts self-approval -> 403 SELF_APPROVAL_FORBIDDEN
+    // Complete seat 2 attendance after rev 1 was submitted (live count becomes 2)
+    const seat2InQr = (await (
+      await fetch(`${base}/api/v1/assignments/${seat2Asg.id}/gate-token`, {
+        method: 'POST',
+        headers: authHeader(buyerA.body.token!),
+        body: JSON.stringify({ purpose: 'CHECK_IN', ttlMs: 60_000 }),
+      })
+    ).json()) as { token: string };
+    const seat2In = await fetch(`${base}/api/v1/assignments/${seat2Asg.id}/clock`, {
+      method: 'POST',
+      headers: authHeader(workerA2.body.token!),
+      body: JSON.stringify({ token: seat2InQr.token, action: 'CHECK_IN' }),
+    });
+    assert.equal(seat2In.status, 200);
+    const seat2OutQr = (await (
+      await fetch(`${base}/api/v1/assignments/${seat2Asg.id}/gate-token`, {
+        method: 'POST',
+        headers: authHeader(buyerA.body.token!),
+        body: JSON.stringify({ purpose: 'CHECK_OUT', ttlMs: 60_000 }),
+      })
+    ).json()) as { token: string };
+    const seat2Out = await fetch(`${base}/api/v1/assignments/${seat2Asg.id}/clock`, {
+      method: 'POST',
+      headers: authHeader(workerA2.body.token!),
+      body: JSON.stringify({ token: seat2OutQr.token, action: 'CHECK_OUT' }),
+    });
+    assert.equal(seat2Out.status, 200);
+
+    // P1-06: approving stale rev 1 (verifiedHeadcount=1 while live=2) -> 409 STALE_REPORT_SNAPSHOT
+    const staleSnapApprove = await fetch(`${base}/api/v1/reports/${reportBody.report.id}`, {
+      method: 'PATCH',
+      headers: authHeader(buyerA.body.token!),
+      body: JSON.stringify({ status: 'APPROVED', notes: 'Stale snapshot attempt' }),
+    });
+    assert.equal(staleSnapApprove.status, 409);
+    assert.equal(((await staleSnapApprove.json()) as { error: string }).error, 'STALE_REPORT_SNAPSHOT');
+
+    // Mint a fresh gate token before closing so we can verify P1-05 BOOKING_TERMINAL clock rejection
+    const postCloseQr = (await (
+      await fetch(`${base}/api/v1/assignments/${seat2Asg.id}/gate-token`, {
+        method: 'POST',
+        headers: authHeader(buyerA.body.token!),
+        body: JSON.stringify({ purpose: 'CHECK_OUT', ttlMs: 60_000 }),
+      })
+    ).json()) as { token: string };
+
+    // P1-06: adminA submits rev 2 (verifiedHeadcount = 2) and attempts self-approval -> 403 SELF_APPROVAL_FORBIDDEN
     const adminReportRes = await fetch(`${base}/api/v1/bookings/${bookingId}/reports`, {
       method: 'POST',
       headers: authHeader(adminA.body.token!),
       body: JSON.stringify({ notes: 'Admin reconciliation revision.' }),
     });
     assert.equal(adminReportRes.status, 201);
-    const adminReportId = ((await adminReportRes.json()) as { report: { id: string } }).report.id;
+    const adminReportBody = (await adminReportRes.json()) as { report: { id: string; verifiedHeadcount: number } };
+    assert.equal(adminReportBody.report.verifiedHeadcount, 2);
+    const adminReportId = adminReportBody.report.id;
 
     const selfApprove = await fetch(`${base}/api/v1/reports/${adminReportId}`, {
       method: 'PATCH',
@@ -2315,6 +2408,15 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
     };
     assert.equal(approved.report.status, 'APPROVED');
     assert.equal(approved.booking.status, 'CLOSED');
+
+    // P1-05: clocking on CLOSED booking -> 409 BOOKING_TERMINAL
+    const terminalClock = await fetch(`${base}/api/v1/assignments/${seat2Asg.id}/clock`, {
+      method: 'POST',
+      headers: authHeader(workerA2.body.token!),
+      body: JSON.stringify({ token: postCloseQr.token, action: 'CHECK_OUT' }),
+    });
+    assert.equal(terminalClock.status, 409);
+    assert.equal(((await terminalClock.json()) as { error: string }).error, 'BOOKING_TERMINAL');
 
     const reReview = await fetch(`${base}/api/v1/reports/${adminReportId}`, {
       method: 'PATCH',
@@ -2414,6 +2516,61 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
     });
     assert.equal(afterLogout.status, 401);
     assert.equal(((await afterLogout.json()) as { error: string }).error, 'TOKEN_REVOKED');
+
+    // P1-15: duplicate active email + password across multiple tenants -> 409 TENANT_SELECTION_REQUIRED
+    const sharedPw = 'SharedTenant!Pass99';
+    const sharedEmail = 'shared-ops@multi.demo';
+    const multiRepo = createInMemoryProductRepository({
+      seedUsers: [
+        {
+          tenantId: DEV_TENANT_A,
+          id: DEV_USER_IDS.adminA,
+          email: sharedEmail,
+          role: 'ADMIN',
+          displayName: 'Multi Admin A',
+          propertyId: null,
+          passwordHash: hashPassword(sharedPw),
+        },
+        {
+          tenantId: DEV_TENANT_B,
+          id: DEV_USER_IDS.adminB,
+          email: sharedEmail,
+          role: 'ADMIN',
+          displayName: 'Multi Admin B',
+          propertyId: null,
+          passwordHash: hashPassword(sharedPw),
+        },
+      ],
+    });
+    const multiServer = createAtithiOpsServer({
+      sessionSecret,
+      productSessionSecret,
+      qrSigningSecret,
+      productRepository: multiRepo,
+      nodeEnv: 'test',
+    });
+    await new Promise<void>((resolve) => multiServer.listen(0, '127.0.0.1', () => resolve()));
+    try {
+      const multiBase = `http://127.0.0.1:${(multiServer.address() as AddressInfo).port}`;
+      const ambigRes = await fetch(`${multiBase}/api/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: sharedEmail, password: sharedPw }),
+      });
+      assert.equal(ambigRes.status, 409);
+      assert.equal(((await ambigRes.json()) as { error: string }).error, 'TENANT_SELECTION_REQUIRED');
+
+      const scopedRes = await fetch(`${multiBase}/api/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: sharedEmail, password: sharedPw, tenantId: DEV_TENANT_B }),
+      });
+      assert.equal(scopedRes.status, 200);
+      const scopedBody = (await scopedRes.json()) as { user: { tenantId: string } };
+      assert.equal(scopedBody.user.tenantId, DEV_TENANT_B);
+    } finally {
+      await new Promise<void>((resolve) => multiServer.close(() => resolve()));
+    }
 
     // P1-12: login rate-limit verification (>10 attempts/60s -> 429 w/ Retry-After)
     let saw429 = false;

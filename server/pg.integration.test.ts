@@ -2212,15 +2212,15 @@ test(
       'content-type': 'application/json',
       authorization: `Bearer ${tok}`,
     });
-    const login = async (email: string, password: string) => {
+    const login = async (email: string, password: string, tenantId?: string) => {
       const r = await fetch(`${base}/api/v1/auth/login`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify(tenantId ? { email, password, tenantId } : { email, password }),
       });
       return {
         status: r.status,
-        body: (await r.json()) as { token?: string; persistenceMode?: string; error?: string },
+        body: (await r.json()) as { token?: string; persistenceMode?: string; error?: string; user?: { tenantId: string } },
       };
     };
 
@@ -2273,6 +2273,43 @@ test(
         headers: auth(buyerB.body.token!),
       });
       assert.equal(tenantBGet.status, 404);
+
+      // P1-02: missing expectedVersion rejected with 400 EXPECTED_VERSION_REQUIRED
+      const missingPatchVer = await fetch(`${base}/api/v1/bookings/${bookingId}`, {
+        method: 'PATCH',
+        headers: auth(buyerA.body.token!),
+        body: JSON.stringify({ status: 'CANCELLED' }),
+      });
+      assert.equal(missingPatchVer.status, 400);
+      assert.equal(((await missingPatchVer.json()) as { error: string }).error, 'EXPECTED_VERSION_REQUIRED');
+
+      const missingAssignVer = await fetch(`${base}/api/v1/bookings/${bookingId}/assignments`, {
+        method: 'PUT',
+        headers: auth(agencyA.body.token!),
+        body: JSON.stringify({ assignments: [{ seatNo: 1, workerId: workerA1Id }] }),
+      });
+      assert.equal(missingAssignVer.status, 400);
+      assert.equal(((await missingAssignVer.json()) as { error: string }).error, 'EXPECTED_VERSION_REQUIRED');
+
+      // P1-03: worker without agency_id rejected with 409 WORKER_NOT_ELIGIBLE
+      const orphanWorkerId = crypto.randomUUID();
+      await withTenantTx(pool, { tenantId: TENANT_A, role: 'app_runtime' }, async (client) => {
+        await client.query(
+          `INSERT INTO atithi_product_v1.workers (tenant_id, id, user_id, agency_id, display_name, phone_hash, verified, active)
+           VALUES ($1, $2, NULL, NULL, 'Unlinked Worker', $3, true, true)`,
+          [TENANT_A, orphanWorkerId, crypto.createHash('sha256').update(`+91888${suffix}`).digest('hex')]
+        );
+      });
+      const orphanAssign = await fetch(`${base}/api/v1/bookings/${bookingId}/assignments`, {
+        method: 'PUT',
+        headers: auth(agencyA.body.token!),
+        body: JSON.stringify({
+          expectedVersion: 1,
+          assignments: [{ seatNo: 1, workerId: orphanWorkerId }],
+        }),
+      });
+      assert.equal(orphanAssign.status, 409);
+      assert.equal(((await orphanAssign.json()) as { error: string }).error, 'WORKER_NOT_ELIGIBLE');
 
       // Assign workerA1 to seat 1
       const assignRes = await fetch(`${base}/api/v1/bookings/${bookingId}/assignments`, {
@@ -2355,14 +2392,14 @@ test(
       assert.equal(dupInRes.status, 409);
       assert.equal(((await dupInRes.json()) as { error: string }).error, 'DUPLICATE_ATTENDANCE_EVENT');
 
-      // P1-06: Before CHECK_OUT, verifiedHeadcount is 0; after CHECK_OUT it is 1
+      // P1-06: Before CHECK_OUT, verifiedHeadcount is 0; after CHECK_OUT, stale rev 1 approval fails 409 STALE_REPORT_SNAPSHOT
       const preOutRep = (await (
         await fetch(`${base}/api/v1/bookings/${bookingId}/reports`, {
           method: 'POST',
           headers: auth(agencyA.body.token!),
           body: JSON.stringify({ notes: 'PG12 pre-checkout report' }),
         })
-      ).json()) as { report: { verifiedHeadcount: number } };
+      ).json()) as { report: { id: string; verifiedHeadcount: number } };
       assert.equal(preOutRep.report.verifiedHeadcount, 0);
 
       const outQr = (await (
@@ -2378,6 +2415,14 @@ test(
         body: JSON.stringify({ token: outQr.token, action: 'CHECK_OUT' }),
       });
       assert.equal(outRes.status, 200);
+
+      const staleSnapRes = await fetch(`${base}/api/v1/reports/${preOutRep.report.id}`, {
+        method: 'PATCH',
+        headers: auth(buyerA.body.token!),
+        body: JSON.stringify({ status: 'APPROVED', notes: 'Stale pre-checkout report' }),
+      });
+      assert.equal(staleSnapRes.status, 409);
+      assert.equal(((await staleSnapRes.json()) as { error: string }).error, 'STALE_REPORT_SNAPSHOT');
 
       const repRes = await fetch(`${base}/api/v1/bookings/${bookingId}/reports`, {
         method: 'POST',
@@ -2395,6 +2440,55 @@ test(
       });
       assert.equal(selfApprove.status, 403);
       assert.equal(((await selfApprove.json()) as { error: string }).error, 'SELF_APPROVAL_FORBIDDEN');
+
+      // Mint fresh gate token before closing to verify P1-05 BOOKING_TERMINAL on clock
+      const closedOutQr = (await (
+        await fetch(`${base}/api/v1/assignments/${assignmentId}/gate-token`, {
+          method: 'POST',
+          headers: auth(buyerA.body.token!),
+          body: JSON.stringify({ purpose: 'CHECK_OUT', ttlMs: 60_000 }),
+        })
+      ).json()) as { token: string };
+
+      const approveFinal = await fetch(`${base}/api/v1/reports/${repBody.report.id}`, {
+        method: 'PATCH',
+        headers: auth(buyerA.body.token!),
+        body: JSON.stringify({ status: 'APPROVED', notes: 'PG12 approved' }),
+      });
+      assert.equal(approveFinal.status, 200);
+      assert.equal(((await approveFinal.json()) as { booking: { status: string } }).booking.status, 'CLOSED');
+
+      const closedClock = await fetch(`${base}/api/v1/assignments/${assignmentId}/clock`, {
+        method: 'POST',
+        headers: auth(workerA1.body.token!),
+        body: JSON.stringify({ token: closedOutQr.token, action: 'CHECK_OUT' }),
+      });
+      assert.equal(closedClock.status, 409);
+      assert.equal(((await closedClock.json()) as { error: string }).error, 'BOOKING_TERMINAL');
+
+      // P1-15: duplicate active email + password across tenants returns 409 TENANT_SELECTION_REQUIRED
+      const sharedEmail = `pg12-shared-${suffix}@test.local`;
+      const sharedPw = `PgShared!${suffix}`;
+      await withTenantTx(pool, { tenantId: TENANT_A, role: 'app_runtime' }, async (client) => {
+        await client.query(
+          `INSERT INTO atithi_product_v1.users (tenant_id, id, email, role, display_name, property_id, password_hash)
+           VALUES ($1, $2, $3, 'ADMIN', 'PG12 Shared A', NULL, $4)`,
+          [TENANT_A, crypto.randomUUID(), sharedEmail, hashPassword(sharedPw)]
+        );
+      });
+      await withTenantTx(pool, { tenantId: TENANT_B, role: 'app_runtime' }, async (client) => {
+        await client.query(
+          `INSERT INTO atithi_product_v1.users (tenant_id, id, email, role, display_name, property_id, password_hash)
+           VALUES ($1, $2, $3, 'ADMIN', 'PG12 Shared B', NULL, $4)`,
+          [TENANT_B, crypto.randomUUID(), sharedEmail, hashPassword(sharedPw)]
+        );
+      });
+      const ambigLogin = await login(sharedEmail, sharedPw);
+      assert.equal(ambigLogin.status, 409);
+      assert.equal(ambigLogin.body.error, 'TENANT_SELECTION_REQUIRED');
+      const scopedLogin = await login(sharedEmail, sharedPw, TENANT_B);
+      assert.equal(scopedLogin.status, 200);
+      assert.equal(scopedLogin.body.user?.tenantId, TENANT_B);
 
       // Self-resolution forbidden
       const disputeRes = await fetch(`${base}/api/v1/bookings/${bookingId}/disputes`, {

@@ -171,7 +171,8 @@ export function createPgProductRepository(
       }
       const tenantIds = options?.knownTenantIds ?? [];
       if (tenantIds.length === 0) {
-        // Pre-auth lookup via least-privilege SECURITY DEFINER helper; NEVER swallow DB errors!
+        // P1-15: Return ALL matching active rows across tenants via SECURITY DEFINER helper;
+        // caller returns 409 TENANT_SELECTION_REQUIRED when multiple rows match credentials. NEVER swallow DB errors!
         if (txRole) {
           const client = await pool.connect();
           try {
@@ -439,6 +440,9 @@ export function createPgProductRepository(
     },
 
     async transitionBookingStatus(input) {
+      if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1) {
+        throw new ProductApiError(400, 'EXPECTED_VERSION_REQUIRED', 'Explicit integer expectedVersion (>= 1) is required.');
+      }
       return runTx(input.tenantId, async (client) => {
         const curRes = await client.query(
           `SELECT * FROM atithi_product_v1.bookings WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
@@ -446,7 +450,7 @@ export function createPgProductRepository(
         );
         if (!curRes.rows[0]) throw new ProductApiError(404, 'NOT_FOUND');
         const current = mapBooking(curRes.rows[0]);
-        if (input.expectedVersion !== undefined && current.rowVersion !== input.expectedVersion) {
+        if (current.rowVersion !== input.expectedVersion) {
           throw new ProductApiError(409, 'STALE_VERSION', 'Booking was modified concurrently.');
         }
         if (!ALLOWED_BOOKING_TRANSITIONS[current.status].has(input.nextStatus)) {
@@ -482,12 +486,21 @@ export function createPgProductRepository(
           }
         }
         if (input.nextStatus === 'CLOSED') {
-          const r = await client.query<{ c: number }>(
-            `SELECT COUNT(*)::int AS c FROM atithi_product_v1.report_revisions WHERE tenant_id = $1 AND booking_id = $2 AND status = 'APPROVED'`,
+          // P1-04: Require the LATEST report revision to be APPROVED before closing
+          const r = await client.query<{ status: ReportStatus }>(
+            `SELECT status
+             FROM atithi_product_v1.report_revisions
+             WHERE tenant_id = $1 AND booking_id = $2
+             ORDER BY revision_no DESC
+             LIMIT 1`,
             [input.tenantId, input.bookingId]
           );
-          if ((r.rows[0]?.c ?? 0) < 1) {
-            throw new ProductApiError(409, 'PRECONDITION_FAILED', 'An APPROVED report revision is required to close.');
+          if (!r.rows[0] || r.rows[0].status !== 'APPROVED') {
+            throw new ProductApiError(
+              409,
+              'PRECONDITION_FAILED',
+              'The latest report revision must be APPROVED before closing.'
+            );
           }
         }
         const upd = await client.query(
@@ -546,6 +559,9 @@ export function createPgProductRepository(
     },
 
     async replaceBookingAssignmentsAtomic(input) {
+      if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1) {
+        throw new ProductApiError(400, 'EXPECTED_VERSION_REQUIRED', 'Explicit integer expectedVersion (>= 1) is required.');
+      }
       return runTx(input.tenantId, async (client) => {
         const bRes = await client.query(
           `SELECT * FROM atithi_product_v1.bookings WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
@@ -556,7 +572,7 @@ export function createPgProductRepository(
         if (booking.status === 'CLOSED' || booking.status === 'CANCELLED') {
           throw new ProductApiError(409, 'BOOKING_TERMINAL', 'Cannot modify assignments on a closed or cancelled booking.');
         }
-        if (input.expectedVersion !== undefined && booking.rowVersion !== input.expectedVersion) {
+        if (booking.rowVersion !== input.expectedVersion) {
           throw new ProductApiError(409, 'STALE_VERSION');
         }
 
@@ -573,13 +589,33 @@ export function createPgProductRepository(
             throw new ProductApiError(409, 'DUPLICATE_WORKER_IN_BOOKING');
           }
           seenWorkers.add(wid);
-          const wRes = await client.query<{ id: string; active: boolean; verified: boolean }>(
-            `SELECT id, active, verified FROM atithi_product_v1.workers WHERE tenant_id = $1 AND id = $2`,
+          // P1-03: Verify worker is active, verified, and linked to an active AGENCY user in this tenant
+          const wRes = await client.query<{
+            id: string;
+            active: boolean;
+            verified: boolean;
+            agency_id: string | null;
+            agency_valid: boolean;
+          }>(
+            `SELECT w.id, w.active, w.verified, w.agency_id,
+                    EXISTS (
+                      SELECT 1 FROM atithi_product_v1.users u
+                      WHERE u.tenant_id = w.tenant_id
+                        AND u.id = w.agency_id
+                        AND u.role = 'AGENCY'
+                        AND u.active = true
+                    ) AS agency_valid
+             FROM atithi_product_v1.workers w
+             WHERE w.tenant_id = $1 AND w.id = $2`,
             [input.tenantId, wid]
           );
           if (!wRes.rows[0]) throw new ProductApiError(404, 'WORKER_NOT_FOUND');
-          if (!wRes.rows[0].active || !wRes.rows[0].verified) {
-            throw new ProductApiError(409, 'WORKER_NOT_ELIGIBLE', 'Worker must be active and verified.');
+          if (!wRes.rows[0].active || !wRes.rows[0].verified || !wRes.rows[0].agency_id || !wRes.rows[0].agency_valid) {
+            throw new ProductApiError(
+              409,
+              'WORKER_NOT_ELIGIBLE',
+              'Worker must be active, verified, and linked to an active agency in this tenant context.'
+            );
           }
         }
 
@@ -740,6 +776,15 @@ export function createPgProductRepository(
           [input.tenantId, bookingId]
         );
         if (!bRes.rows[0]) throw new ProductApiError(404, 'NOT_FOUND');
+        // P1-05: Reject clocking on terminal (CLOSED / CANCELLED) bookings inside the locked tx
+        let booking = mapBooking(bRes.rows[0]);
+        if (booking.status === 'CLOSED' || booking.status === 'CANCELLED') {
+          throw new ProductApiError(
+            409,
+            'BOOKING_TERMINAL',
+            'Cannot clock in or out on a closed or cancelled booking.'
+          );
+        }
 
         const aRes = await client.query(
           `SELECT a.*, w.user_id AS worker_user_id
@@ -834,7 +879,6 @@ export function createPgProductRepository(
           recordedAt: toIso(evRow.recorded_at as Date | string) ?? input.nowIso,
         };
 
-        let booking = mapBooking(bRes.rows[0]);
         if (input.purpose === 'CHECK_IN' && booking.status === 'ALLOCATED') {
           const upd = await client.query(
             `UPDATE atithi_product_v1.bookings SET status = 'IN_PROGRESS', row_version = row_version + 1
@@ -953,6 +997,27 @@ export function createPgProductRepository(
               409,
               'SUPERSEDED_REPORT_REVISION',
               'Only the latest report revision may be approved.'
+            );
+          }
+          // P1-06: Reject approving a stale snapshot if completed shifts changed after submission
+          const liveCountRes = await client.query<{ verified: number }>(
+            `SELECT COUNT(*)::int AS verified
+             FROM (
+               SELECT assignment_id
+               FROM atithi_product_v1.attendance_events
+               WHERE tenant_id = $1 AND booking_id = $2
+                 AND event_type IN ('CHECK_IN', 'CHECK_OUT')
+               GROUP BY assignment_id
+               HAVING COUNT(DISTINCT event_type) = 2
+             ) complete_shifts`,
+            [input.tenantId, current.bookingId]
+          );
+          const liveVerified = Number(liveCountRes.rows[0]?.verified ?? 0);
+          if (liveVerified !== current.verifiedHeadcount) {
+            throw new ProductApiError(
+              409,
+              'STALE_REPORT_SNAPSHOT',
+              'Attendance changed after report submission. Submit a fresh report revision before approving.'
             );
           }
         }

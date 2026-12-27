@@ -258,7 +258,7 @@ export interface ProductRepository {
     bookingId: string;
     actorId: string;
     nextStatus: BookingStatus;
-    expectedVersion?: number;
+    expectedVersion: number;
   }): Promise<ProductBooking>;
   listAssignmentsByBooking(tenantId: string, bookingId: string): Promise<ProductAssignment[]>;
   getAssignment(tenantId: string, assignmentId: string): Promise<ProductAssignment | null>;
@@ -267,7 +267,7 @@ export interface ProductRepository {
     tenantId: string;
     bookingId: string;
     actorId: string;
-    expectedVersion?: number;
+    expectedVersion: number;
     seats: Array<{ seatNo: number; workerId: string }>;
   }): Promise<{ booking: ProductBooking; assignments: ProductAssignment[] }>;
   updateAssignmentStatus(input: {
@@ -847,10 +847,13 @@ export function createInMemoryProductRepository(options?: {
     },
 
     async transitionBookingStatus(input) {
+      if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1) {
+        throw new ProductApiError(400, 'EXPECTED_VERSION_REQUIRED', 'Explicit integer expectedVersion (>= 1) is required.');
+      }
       const key = tKey(input.tenantId, input.bookingId);
       const current = bookings.get(key);
       if (!current) throw new ProductApiError(404, 'NOT_FOUND');
-      if (input.expectedVersion !== undefined && current.rowVersion !== input.expectedVersion) {
+      if (current.rowVersion !== input.expectedVersion) {
         throw new ProductApiError(409, 'STALE_VERSION', 'Booking was modified concurrently.');
       }
       if (!ALLOWED_BOOKING_TRANSITIONS[current.status].has(input.nextStatus)) {
@@ -881,10 +884,18 @@ export function createInMemoryProductRepository(options?: {
         if (!hasReport) throw new ProductApiError(409, 'PRECONDITION_FAILED', 'Submit a report revision before reconciling.');
       }
       if (input.nextStatus === 'CLOSED') {
-        const hasApproved = Array.from(reports.values()).some(
-          (r) => r.tenantId === input.tenantId && r.bookingId === input.bookingId && r.status === 'APPROVED'
-        );
-        if (!hasApproved) throw new ProductApiError(409, 'PRECONDITION_FAILED', 'An APPROVED report revision is required to close.');
+        let latest: ProductReportRevision | null = null;
+        for (const r of reports.values()) {
+          if (r.tenantId !== input.tenantId || r.bookingId !== input.bookingId) continue;
+          if (!latest || r.revisionNo > latest.revisionNo) latest = r;
+        }
+        if (!latest || latest.status !== 'APPROVED') {
+          throw new ProductApiError(
+            409,
+            'PRECONDITION_FAILED',
+            'The latest report revision must be APPROVED before closing.'
+          );
+        }
       }
       const next: ProductBooking = { ...current, status: input.nextStatus, rowVersion: current.rowVersion + 1 };
       bookings.set(key, next);
@@ -910,13 +921,16 @@ export function createInMemoryProductRepository(options?: {
     },
 
     async replaceBookingAssignmentsAtomic(input) {
+      if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1) {
+        throw new ProductApiError(400, 'EXPECTED_VERSION_REQUIRED', 'Explicit integer expectedVersion (>= 1) is required.');
+      }
       const bKey = tKey(input.tenantId, input.bookingId);
       const booking = bookings.get(bKey);
       if (!booking) throw new ProductApiError(404, 'NOT_FOUND');
       if (booking.status === 'CLOSED' || booking.status === 'CANCELLED') {
         throw new ProductApiError(409, 'BOOKING_TERMINAL', 'Cannot modify assignments on a closed or cancelled booking.');
       }
-      if (input.expectedVersion !== undefined && booking.rowVersion !== input.expectedVersion) {
+      if (booking.rowVersion !== input.expectedVersion) {
         throw new ProductApiError(409, 'STALE_VERSION');
       }
 
@@ -939,8 +953,20 @@ export function createInMemoryProductRepository(options?: {
         if (!w) {
           throw new ProductApiError(404, 'WORKER_NOT_FOUND');
         }
-        if (!w.active || !w.verified) {
-          throw new ProductApiError(409, 'WORKER_NOT_ELIGIBLE', 'Worker must be active and verified.');
+        if (!w.active || !w.verified || !w.agencyId) {
+          throw new ProductApiError(
+            409,
+            'WORKER_NOT_ELIGIBLE',
+            'Worker must be active, verified, and assigned to an active agency.'
+          );
+        }
+        const agencyUser = users.get(tKey(input.tenantId, w.agencyId));
+        if (!agencyUser || agencyUser.role !== 'AGENCY' || !agencyUser.active) {
+          throw new ProductApiError(
+            409,
+            'WORKER_NOT_ELIGIBLE',
+            'Worker agency does not belong to this booking tenant context.'
+          );
         }
       }
 
@@ -1063,6 +1089,13 @@ export function createInMemoryProductRepository(options?: {
       const bKey = tKey(input.tenantId, assignment.bookingId);
       const booking = bookings.get(bKey);
       if (!booking) throw new ProductApiError(404, 'NOT_FOUND');
+      if (booking.status === 'CLOSED' || booking.status === 'CANCELLED') {
+        throw new ProductApiError(
+          409,
+          'BOOKING_TERMINAL',
+          'Cannot clock in or out on a closed or cancelled booking.'
+        );
+      }
 
       const gKey = tKey(input.tenantId, input.jti);
       const grant = qrGrants.get(gKey);
@@ -1192,6 +1225,14 @@ export function createInMemoryProductRepository(options?: {
             409,
             'SUPERSEDED_REPORT_REVISION',
             'Only the latest report revision may be approved.'
+          );
+        }
+        const liveVerified = countVerifiedHeadcount(input.tenantId, report.bookingId);
+        if (liveVerified !== report.verifiedHeadcount) {
+          throw new ProductApiError(
+            409,
+            'STALE_REPORT_SNAPSHOT',
+            'Attendance changed after report submission. Submit a fresh report revision before approving.'
           );
         }
       }
@@ -1467,6 +1508,18 @@ function parseOptionalVersion(val: unknown): number | undefined | null {
   return val;
 }
 
+function parseRequiredVersion(
+  val: unknown
+): { ok: true; version: number } | { ok: false; error: 'EXPECTED_VERSION_REQUIRED' | 'INVALID_EXPECTED_VERSION' } {
+  if (val === undefined || val === null) {
+    return { ok: false, error: 'EXPECTED_VERSION_REQUIRED' };
+  }
+  if (typeof val !== 'number' || !Number.isSafeInteger(val) || val < 1) {
+    return { ok: false, error: 'INVALID_EXPECTED_VERSION' };
+  }
+  return { ok: true, version: val };
+}
+
 // P1-12: Bounded login rate-limiter map with expired pruning + hard size cap
 function checkLoginRateLimit(
   state: Map<string, number[]>,
@@ -1611,7 +1664,7 @@ export async function handleProductApiRequest(
         tenantFilter ? { tenantId: tenantFilter } : undefined
       );
       // Verify against scrypt hash even if no account matches to limit timing disclosure
-      let matched: ProductUserRecord | null = null;
+      const matches: ProductUserRecord[] = [];
       if (candidates.length === 0) {
         verifyPassword(password, `scrypt$${'0'.repeat(32)}$${'0'.repeat(128)}`);
       } else {
@@ -1619,14 +1672,23 @@ export async function handleProductApiRequest(
           const pwOk = verifyPassword(password, candidate.passwordHash);
           const roleOk = !requestedRole || requestedRole === candidate.role;
           if (pwOk && roleOk && candidate.active) {
-            matched = candidate;
+            matches.push(candidate);
           }
         }
       }
-      if (!matched) {
+      if (matches.length === 0) {
         sendJson(res, 401, { error: 'INVALID_CREDENTIALS' });
         return true;
       }
+      // P1-15: Never silently pick one tenant account when multiple active tenants match
+      if (matches.length > 1) {
+        sendJson(res, 409, {
+          error: 'TENANT_SELECTION_REQUIRED',
+          reason: 'Multiple active tenant accounts match these credentials. Please supply tenantId.',
+        });
+        return true;
+      }
+      const matched = matches[0];
 
       const iat = Math.floor(Date.now() / 1000);
       const exp = iat + SESSION_TTL_SEC;
@@ -1835,8 +1897,8 @@ export async function handleProductApiRequest(
           typeof bodyRes.value.status === 'string'
             ? (bodyRes.value.status.trim().toUpperCase() as BookingStatus)
             : undefined;
-        const expectedVersion = parseOptionalVersion(bodyRes.value.expectedVersion);
-        if (expectedVersion === null) throw new ProductApiError(400, 'INVALID_EXPECTED_VERSION');
+        const versionRes = parseRequiredVersion(bodyRes.value.expectedVersion);
+        if (!versionRes.ok) throw new ProductApiError(400, versionRes.error);
         if (!nextStatus || !(nextStatus in ALLOWED_BOOKING_TRANSITIONS)) {
           throw new ProductApiError(400, 'INVALID_BOOKING_STATUS');
         }
@@ -1845,7 +1907,7 @@ export async function handleProductApiRequest(
           bookingId: bookingId.toLowerCase(),
           actorId: claims.sub,
           nextStatus,
-          expectedVersion,
+          expectedVersion: versionRes.version,
         });
         sendJson(res, 200, { booking: updated, persistenceMode: ctx.repository.persistenceMode });
         return true;
@@ -1862,8 +1924,8 @@ export async function handleProductApiRequest(
 
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
-      const expectedVersion = parseOptionalVersion(bodyRes.value.expectedVersion);
-      if (expectedVersion === null) throw new ProductApiError(400, 'INVALID_EXPECTED_VERSION');
+      const versionRes = parseRequiredVersion(bodyRes.value.expectedVersion);
+      if (!versionRes.ok) throw new ProductApiError(400, versionRes.error);
 
       const rawList = bodyRes.value.assignments;
       if (!Array.isArray(rawList) || rawList.length === 0) {
@@ -1890,7 +1952,7 @@ export async function handleProductApiRequest(
         tenantId: claims.tenantId,
         bookingId: bookingId.toLowerCase(),
         actorId: claims.sub,
-        expectedVersion,
+        expectedVersion: versionRes.version,
         seats,
       });
       sendJson(res, 200, { ...result, persistenceMode: ctx.repository.persistenceMode });

@@ -301,7 +301,9 @@ BEGIN
   END LOOP;
 END $$;
 
--- Safe pre-auth login lookup helper (returns only active login columns; bypasses forced RLS under owner)
+-- P1-14 Assertion: lookup_user_for_login(TEXT) MUST run as SECURITY DEFINER, be owned by a
+-- role with BYPASSRLS or SUPERUSER (so forced RLS on users is safely traversed pre-auth),
+-- return only active login columns, pin search_path, and have PUBLIC EXECUTE revoked.
 CREATE OR REPLACE FUNCTION atithi_product_v1.lookup_user_for_login(p_email TEXT)
 RETURNS TABLE (
   tenant_id     UUID,
@@ -324,6 +326,36 @@ AS $$
     AND u.active = true;
 $$;
 REVOKE ALL ON FUNCTION atithi_product_v1.lookup_user_for_login(TEXT) FROM PUBLIC;
+
+DO $$
+DECLARE
+  v_proc_oid    OID;
+  v_secdef      BOOLEAN;
+  v_owner_name  TEXT;
+  v_can_bypass  BOOLEAN;
+BEGIN
+  SELECT p.oid, p.prosecdef, r.rolname, (r.rolsuper OR r.rolbypassrls)
+    INTO v_proc_oid, v_secdef, v_owner_name, v_can_bypass
+  FROM pg_proc p
+  JOIN pg_namespace n ON n.oid = p.pronamespace
+  JOIN pg_roles r ON r.oid = p.proowner
+  WHERE n.nspname = 'atithi_product_v1'
+    AND p.proname = 'lookup_user_for_login'
+    AND pg_get_function_identity_arguments(p.oid) = 'p_email text';
+
+  IF v_proc_oid IS NULL THEN
+    RAISE EXCEPTION 'P1-14: atithi_product_v1.lookup_user_for_login(text) not found';
+  END IF;
+  IF NOT COALESCE(v_secdef, false) THEN
+    RAISE EXCEPTION 'P1-14: lookup_user_for_login must be SECURITY DEFINER';
+  END IF;
+  IF NOT COALESCE(v_can_bypass, false) THEN
+    RAISE EXCEPTION 'P1-14: lookup_user_for_login owner (%) must have SUPERUSER or BYPASSRLS', v_owner_name;
+  END IF;
+  IF has_function_privilege('public', v_proc_oid, 'EXECUTE') THEN
+    RAISE EXCEPTION 'P1-14: PUBLIC EXECUTE privilege must be revoked on lookup_user_for_login';
+  END IF;
+END $$;
 
 -- Minimal least-privilege grants for `app_runtime` (guarded if role does not exist yet)
 DO $$
