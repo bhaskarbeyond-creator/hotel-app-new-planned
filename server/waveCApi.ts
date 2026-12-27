@@ -6,7 +6,7 @@
  *   - 60s TTL restricted DB role guard (`!rolsuper && !rolbypassrls` -> 503 DB_ROLE_UNSAFE).
  *   - Forced-RLS tenant-scoped transactions (`withTenantTx`).
  *   - Strict allowlist base64url keyset pagination (`server/keyset.ts`).
- *   - Atomic `FOR UPDATE` compliance verification (`409 COMPLIANCE_EXPIRED` if no valid IST-verified doc).
+ *   - Atomic `pg_advisory_xact_lock` compliance verification (`409 COMPLIANCE_EXPIRED` if no valid IST-verified doc).
  *   - PG16 `EXCLUDE USING gist` cross-agency worker shift overlap (`23P01` -> `409 WORKER_SHIFT_CONFLICT`).
  *   - Partial unique standby claim index (`23505` -> `409 STANDBY_ALREADY_CLAIMED`).
  *   - All `DATE` reads cast with `::text` + local-calendar `parseIsoDate`.
@@ -339,6 +339,9 @@ function mapPgError(err: unknown): { status: number; code: string; error: string
   if (pgCode === '22P02') {
     return { status: 400, code: 'INVALID_INPUT', error: 'Invalid input format' };
   }
+  if (pgCode === '22007') {
+    return { status: 400, code: 'INVALID_CURSOR', error: 'Invalid cursor or timestamp format' };
+  }
   if (pgCode === '42501') {
     return { status: 403, code: 'FORBIDDEN', error: 'Operation not permitted' };
   }
@@ -391,19 +394,31 @@ async function appendAuditLog(
 
 /**
  * Checks whether an agency has at least one VERIFIED compliance doc valid on the current
- * `Asia/Kolkata` business date. Acquires row locks (`FOR UPDATE`) inside the active transaction
- * to serialize against concurrent compliance updates.
+ * `Asia/Kolkata` business date. Serializes concurrent reads/inserts via a tenant-scoped
+ * transaction advisory lock (`pg_advisory_xact_lock`) because `app_runtime` holds
+ * `SELECT, INSERT` only on `agency_compliance_docs` (no `UPDATE` privilege for `FOR UPDATE`).
  */
+async function acquireAgencyComplianceLock(
+  client: { query: (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> },
+  tenantId: string,
+  agencyUserId: string
+): Promise<void> {
+  await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
+    `${tenantId}:${agencyUserId.toLowerCase()}`,
+  ]);
+}
+
 async function hasValidIstComplianceDoc(
   client: { query: (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> },
+  tenantId: string,
   agencyUserId: string,
   todayIst: string
 ): Promise<boolean> {
+  await acquireAgencyComplianceLock(client, tenantId, agencyUserId);
   const q = await client.query(
     `SELECT id, status, expiry_date::text AS expiry_date
      FROM atithi_product_v1.agency_compliance_docs
-     WHERE agency_user_id = $1
-     FOR UPDATE`,
+     WHERE agency_user_id = $1`,
     [agencyUserId]
   );
   return q.rows.some((r) => {
@@ -590,7 +605,8 @@ export async function handleWaveCRequest(
           params.push(...ks.values, keyset.params.limit + 1);
           const q = await client.query(
             `SELECT q.id, q.tenant_id, q.booking_id, q.agency_user_id, q.quoted_rate_paise, q.headcount,
-                    q.status, q.valid_until, q.notes, q.created_at, q.updated_at
+                    q.status, q.valid_until, q.notes, q.created_at, q.created_at::text AS created_at_cursor,
+                    q.updated_at
              FROM atithi_product_v1.shift_quotes q
              JOIN atithi_product_v1.bookings b
                ON b.tenant_id = q.tenant_id AND b.id = q.booking_id
@@ -610,7 +626,7 @@ export async function handleWaveCRequest(
           ? encodeKeysetCursor(
               keyset.params.sortKey,
               cursorValueForRow(keyset.params.sortKey, page[page.length - 1], {
-                createdAt: 'created_at',
+                createdAt: 'created_at_cursor',
                 quotedRatePaise: 'quoted_rate_paise',
                 status: 'status',
               }),
@@ -757,6 +773,7 @@ export async function handleWaveCRequest(
 
         const compliant = await hasValidIstComplianceDoc(
           client,
+          principal.tenantId,
           String(quote.agency_user_id),
           todayIst
         );
@@ -844,7 +861,8 @@ export async function handleWaveCRequest(
           const ks = buildKeysetClause(keyset.params, 'id', params.length + 1);
           params.push(...ks.values, keyset.params.limit + 1);
           const q = await client.query(
-            `SELECT id, tenant_id, agency_user_id, doc_type, ref_masked, expiry_date::text AS expiry_date, status, created_at
+            `SELECT id, tenant_id, agency_user_id, doc_type, ref_masked, expiry_date::text AS expiry_date,
+                    status, created_at, created_at::text AS created_at_cursor
              FROM atithi_product_v1.agency_compliance_docs
              WHERE ${scopeSql}
                AND ${ks.predicateSql}
@@ -861,7 +879,7 @@ export async function handleWaveCRequest(
           ? encodeKeysetCursor(
               keyset.params.sortKey,
               cursorValueForRow(keyset.params.sortKey, page[page.length - 1], {
-                createdAt: 'created_at',
+                createdAt: 'created_at_cursor',
                 expiryDate: 'expiry_date',
                 docType: 'doc_type',
               }),
@@ -913,6 +931,7 @@ export async function handleWaveCRequest(
         const now = new Date();
 
         const row = await withTenantTx(pool, txCtx, async (client) => {
+          await acquireAgencyComplianceLock(client, principal.tenantId, targetAgencyId);
           const id = crypto.randomUUID();
           const ins = await client.query(
             `INSERT INTO atithi_product_v1.agency_compliance_docs
@@ -990,7 +1009,8 @@ export async function handleWaveCRequest(
           params.push(...ks.values, keyset.params.limit + 1);
           const q = await client.query(
             `SELECT a.id, a.tenant_id, a.booking_id, a.agency_user_id, a.worker_user_id,
-                    a.shift_start, a.shift_end, a.status, a.created_at, a.updated_at
+                    a.shift_start, a.shift_start::text AS shift_start_cursor, a.shift_end, a.status,
+                    a.created_at, a.created_at::text AS created_at_cursor, a.updated_at
              FROM atithi_product_v1.worker_shift_assignments a
              JOIN atithi_product_v1.bookings b
                ON b.tenant_id = a.tenant_id AND b.id = a.booking_id
@@ -1009,8 +1029,8 @@ export async function handleWaveCRequest(
           ? encodeKeysetCursor(
               keyset.params.sortKey,
               cursorValueForRow(keyset.params.sortKey, page[page.length - 1], {
-                createdAt: 'created_at',
-                shiftStart: 'shift_start',
+                createdAt: 'created_at_cursor',
+                shiftStart: 'shift_start_cursor',
                 status: 'status',
               }),
               String(page[page.length - 1].id)
@@ -1052,7 +1072,44 @@ export async function handleWaveCRequest(
         const todayIst = getIstIsoDate();
 
         const txResult = await withTenantTx(pool, txCtx, async (client) => {
-          const compliant = await hasValidIstComplianceDoc(client, targetAgencyId, todayIst);
+          const bookingId = input.bookingId.toLowerCase();
+          const workerUserId = input.workerUserId.toLowerCase();
+
+          // Non-ADMIN agencies may only assign workers on bookings with an ACCEPTED quote of their own
+          if (principal.role !== 'ADMIN') {
+            const acceptedQuote = await client.query(
+              `SELECT id
+               FROM atithi_product_v1.shift_quotes
+               WHERE booking_id = $1 AND agency_user_id = $2 AND status = 'ACCEPTED'
+               LIMIT 1`,
+              [bookingId, targetAgencyId]
+            );
+            if (acceptedQuote.rows.length === 0) {
+              return { kind: 'quote_not_accepted' as const };
+            }
+          }
+
+          // Worker must exist in the same tenant with role = 'WORKER'
+          const workerRow = await client.query(
+            `SELECT id, role
+             FROM atithi_product_v1.users
+             WHERE id = $1
+             LIMIT 1`,
+            [workerUserId]
+          );
+          if (workerRow.rows.length === 0) {
+            return { kind: 'worker_not_found' as const };
+          }
+          if (String(workerRow.rows[0].role) !== 'WORKER') {
+            return { kind: 'invalid_worker_role' as const };
+          }
+
+          const compliant = await hasValidIstComplianceDoc(
+            client,
+            principal.tenantId,
+            targetAgencyId,
+            todayIst
+          );
           if (!compliant) {
             return { kind: 'compliance_expired' as const };
           }
@@ -1065,9 +1122,9 @@ export async function handleWaveCRequest(
             [
               id,
               principal.tenantId,
-              input.bookingId.toLowerCase(),
+              bookingId,
               targetAgencyId,
-              input.workerUserId.toLowerCase(),
+              workerUserId,
               input.shiftStart,
               input.shiftEnd,
               input.status ?? 'ACTIVE',
@@ -1080,14 +1137,31 @@ export async function handleWaveCRequest(
             entityId: id,
             action: 'ASSIGNMENT_CREATED',
             metadata: {
-              bookingId: input.bookingId.toLowerCase(),
+              bookingId,
               agencyUserId: targetAgencyId,
-              workerUserId: input.workerUserId.toLowerCase(),
+              workerUserId,
             },
           });
           return { kind: 'ok' as const, row: ins.rows[0] };
         });
 
+        if (txResult.kind === 'quote_not_accepted') {
+          sendErr(
+            res,
+            403,
+            'QUOTE_NOT_ACCEPTED',
+            'Agency requires an accepted quote for this booking before assigning workers'
+          );
+          return true;
+        }
+        if (txResult.kind === 'worker_not_found') {
+          sendErr(res, 404, 'WORKER_NOT_FOUND', 'Worker account not found in tenant');
+          return true;
+        }
+        if (txResult.kind === 'invalid_worker_role') {
+          sendErr(res, 400, 'INVALID_WORKER', 'Assigned user must have role WORKER');
+          return true;
+        }
         if (txResult.kind === 'compliance_expired') {
           sendErr(
             res,
@@ -1215,7 +1289,8 @@ export async function handleWaveCRequest(
           const ks = buildKeysetClause(keyset.params, 'c.id', params.length + 1);
           params.push(...ks.values, keyset.params.limit + 1);
           const q = await client.query(
-            `SELECT c.id, c.tenant_id, c.standby_pool_id, c.booking_id, c.claimed_by_user_id, c.status, c.created_at
+            `SELECT c.id, c.tenant_id, c.standby_pool_id, c.booking_id, c.claimed_by_user_id,
+                    c.status, c.created_at, c.created_at::text AS created_at_cursor
              FROM atithi_product_v1.standby_claims c
              JOIN atithi_product_v1.bookings b
                ON b.tenant_id = c.tenant_id AND b.id = c.booking_id
@@ -1234,7 +1309,7 @@ export async function handleWaveCRequest(
           ? encodeKeysetCursor(
               keyset.params.sortKey,
               cursorValueForRow(keyset.params.sortKey, page[page.length - 1], {
-                createdAt: 'created_at',
+                createdAt: 'created_at_cursor',
                 status: 'status',
               }),
               String(page[page.length - 1].id)
@@ -1245,6 +1320,10 @@ export async function handleWaveCRequest(
       }
 
       if (method === 'POST') {
+        if (principal.role !== 'AGENCY' && principal.role !== 'ADMIN') {
+          sendErr(res, 403, 'FORBIDDEN', 'Only owning agencies or admins can claim standby pool members');
+          return true;
+        }
         const bodyRes = await readJsonBody(req);
         if (!bodyRes.ok) {
           sendErr(res, bodyRes.status, bodyRes.code, bodyRes.error);
@@ -1259,20 +1338,33 @@ export async function handleWaveCRequest(
         const pool = await requireSafePool(res, ctx);
         if (!pool) return true;
 
-        const row = await withTenantTx(pool, txCtx, async (client) => {
+        const txResult = await withTenantTx(pool, txCtx, async (client) => {
+          const standbyPoolId = input.standbyPoolId.toLowerCase();
+          const bookingId = input.bookingId.toLowerCase();
+          const sp = await client.query(
+            `SELECT id, owner_agency_id
+             FROM atithi_product_v1.agency_standby_pool
+             WHERE id = $1
+             LIMIT 1`,
+            [standbyPoolId]
+          );
+          if (sp.rows.length === 0) {
+            return { kind: 'not_found' as const };
+          }
+          if (
+            principal.role === 'AGENCY' &&
+            String(sp.rows[0].owner_agency_id).toLowerCase() !== principal.userId.toLowerCase()
+          ) {
+            return { kind: 'forbidden' as const };
+          }
+
           const id = crypto.randomUUID();
           const ins = await client.query(
             `INSERT INTO atithi_product_v1.standby_claims
                (id, tenant_id, standby_pool_id, booking_id, claimed_by_user_id, status)
              VALUES ($1, $2, $3, $4, $5, 'CLAIMED')
              RETURNING id, tenant_id, standby_pool_id, booking_id, claimed_by_user_id, status, created_at`,
-            [
-              id,
-              principal.tenantId,
-              input.standbyPoolId.toLowerCase(),
-              input.bookingId.toLowerCase(),
-              principal.userId,
-            ]
+            [id, principal.tenantId, standbyPoolId, bookingId, principal.userId]
           );
           await appendAuditLog(client, {
             tenantId: principal.tenantId,
@@ -1280,15 +1372,20 @@ export async function handleWaveCRequest(
             entityType: 'STANDBY_CLAIM',
             entityId: id,
             action: 'STANDBY_CLAIMED',
-            metadata: {
-              standbyPoolId: input.standbyPoolId.toLowerCase(),
-              bookingId: input.bookingId.toLowerCase(),
-            },
+            metadata: { standbyPoolId, bookingId },
           });
-          return ins.rows[0];
+          return { kind: 'ok' as const, row: ins.rows[0] };
         });
 
-        sendOk(res, 201, mapStandbyClaimRow(row));
+        if (txResult.kind === 'not_found') {
+          sendErr(res, 404, 'NOT_FOUND', 'Standby pool member not found');
+          return true;
+        }
+        if (txResult.kind === 'forbidden') {
+          sendErr(res, 403, 'FORBIDDEN', 'Only the owning agency or admin can claim this standby member');
+          return true;
+        }
+        sendOk(res, 201, mapStandbyClaimRow(txResult.row));
         return true;
       }
 
@@ -1393,7 +1490,8 @@ export async function handleWaveCRequest(
         const ks = buildKeysetClause(keyset.params, 'id', 1);
         const params = [...ks.values, keyset.params.limit + 1];
         const q = await client.query(
-          `SELECT id, tenant_id, actor_user_id, entity_type, entity_id, action, metadata, created_at
+          `SELECT id, tenant_id, actor_user_id, entity_type, entity_id, action, metadata,
+                  created_at, created_at::text AS created_at_cursor
            FROM atithi_product_v1.marketplace_audit_log
            WHERE ${ks.predicateSql}
            ${ks.orderBySql}
@@ -1409,7 +1507,7 @@ export async function handleWaveCRequest(
         ? encodeKeysetCursor(
             keyset.params.sortKey,
             cursorValueForRow(keyset.params.sortKey, page[page.length - 1], {
-              createdAt: 'created_at',
+              createdAt: 'created_at_cursor',
               entityType: 'entity_type',
               action: 'action',
             }),

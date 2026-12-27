@@ -234,6 +234,20 @@ test('[V14.53] Keyset helper: allowlist, base64url cursor round-trip, default 25
   const protoSort = parseKeysetParams(new URLSearchParams('sort=toString'), allowlist, 'createdAt');
   assert.equal(protoSort.ok, false);
   if (!protoSort.ok) assert.equal(protoSort.code, 'INVALID_SORT');
+
+  // Strict type validation in decodeKeysetCursor (microsecond timestamptz ok, 'abc' rejected)
+  const pgTs = '2026-12-27 08:00:00.123456+00';
+  const pgCursor = encodeKeysetCursor('createdAt', pgTs, id);
+  const pgDecoded = decodeKeysetCursor(pgCursor, 'createdAt', 'timestamptz');
+  assert.equal(pgDecoded.ok, true);
+  if (pgDecoded.ok) assert.equal(pgDecoded.cursor.v, pgTs);
+
+  const badTsCursor = encodeKeysetCursor('createdAt', 'abc', id);
+  assert.equal(decodeKeysetCursor(badTsCursor, 'createdAt', 'timestamptz').ok, false);
+  const badBigintCursor = encodeKeysetCursor('quotedRatePaise', '12.5', id);
+  assert.equal(decodeKeysetCursor(badBigintCursor, 'quotedRatePaise', 'bigint').ok, false);
+  assert.equal(decodeKeysetCursor(encodeKeysetCursor('id', 'not-a-uuid', id), 'id', 'uuid').ok, false);
+  assert.equal(decodeKeysetCursor(encodeKeysetCursor('d', '2026-02-30', id), 'd', 'date').ok, false);
 });
 
 test('[V14.53] Wave C HTTP: auth, RBAC, keyset errors, masked ref, PII rejection, no-DB 503, and 60s DB role TTL', async () => {
@@ -295,6 +309,25 @@ test('[V14.53] Wave C HTTP: auth, RBAC, keyset errors, masked ref, PII rejection
       });
       assert.equal(badCursor.status, 400);
       assert.equal(badCursor.json?.code, 'INVALID_CURSOR');
+
+      // Malformed timestamptz cursor payload ('abc') returns 400 INVALID_CURSOR, never 500
+      const malformedTsCursor = encodeKeysetCursor('createdAt', 'abc', crypto.randomUUID());
+      const badTsRes = await jsonReq(
+        baseUrl,
+        `/api/v1/marketplace/quotes?sort=createdAt&cursor=${encodeURIComponent(malformedTsCursor)}`,
+        { token: adminTok }
+      );
+      assert.equal(badTsRes.status, 400);
+      assert.equal(badTsRes.json?.code, 'INVALID_CURSOR');
+
+      // BUYER is forbidden from claiming standby pool entries
+      const buyerClaim = await jsonReq(baseUrl, '/api/v1/marketplace/standby-claims', {
+        method: 'POST',
+        token: buyerTok,
+        body: { standbyPoolId: crypto.randomUUID(), bookingId: crypto.randomUUID() },
+      });
+      assert.equal(buyerClaim.status, 403);
+      assert.equal(buyerClaim.json?.code, 'FORBIDDEN');
 
       // 5. Raw / unmasked compliance doc refs rejected with 400 INVALID_MASKED_REF
       for (const badRef of ['123456789012', 'GSTIN27ABCDE', 'fss-1234', 'AB-12']) {
@@ -593,7 +626,21 @@ test(
         assert.equal(okDoc.status, 201);
       }
 
-      // Quote accept now succeeds (200)
+      // 3b. Assignment before quote acceptance is blocked with 403 QUOTE_NOT_ACCEPTED
+      const preAcceptAssign = await jsonReq(baseUrl, '/api/v1/marketplace/assignments', {
+        method: 'POST',
+        token: agency1Tok,
+        body: {
+          bookingId: ids.bookingA1,
+          workerUserId: ids.workerA1,
+          shiftStart,
+          shiftEnd,
+        },
+      });
+      assert.equal(preAcceptAssign.status, 403);
+      assert.equal(preAcceptAssign.json?.code, 'QUOTE_NOT_ACCEPTED');
+
+      // Quote accept now succeeds (200) under restricted app_runtime role (advisory lock, no FOR UPDATE)
       const q1Accepted = await jsonReq(
         baseUrl,
         `/api/v1/marketplace/quotes/${q1Id}/accept`,
@@ -602,7 +649,34 @@ test(
       assert.equal(q1Accepted.status, 200);
       assert.equal((q1Accepted.json?.data as { status: string }).status, 'ACCEPTED');
 
-      // Create second quote to test keyset pagination across 2 pages
+      // 3c. Assignment rejects non-WORKER userId (400 INVALID_WORKER) and missing worker (404 WORKER_NOT_FOUND)
+      const nonWorkerAssign = await jsonReq(baseUrl, '/api/v1/marketplace/assignments', {
+        method: 'POST',
+        token: agency1Tok,
+        body: {
+          bookingId: ids.bookingA1,
+          workerUserId: ids.buyerA1,
+          shiftStart,
+          shiftEnd,
+        },
+      });
+      assert.equal(nonWorkerAssign.status, 400);
+      assert.equal(nonWorkerAssign.json?.code, 'INVALID_WORKER');
+
+      const missingWorkerAssign = await jsonReq(baseUrl, '/api/v1/marketplace/assignments', {
+        method: 'POST',
+        token: agency1Tok,
+        body: {
+          bookingId: ids.bookingA1,
+          workerUserId: crypto.randomUUID(),
+          shiftStart,
+          shiftEnd,
+        },
+      });
+      assert.equal(missingWorkerAssign.status, 404);
+      assert.equal(missingWorkerAssign.json?.code, 'WORKER_NOT_FOUND');
+
+      // Create & accept second quote for agency2 so both agencies hold accepted quotes for overlap test
       const q2 = await jsonReq(baseUrl, '/api/v1/marketplace/quotes', {
         method: 'POST',
         token: agency2Tok,
@@ -613,6 +687,56 @@ test(
         },
       });
       assert.equal(q2.status, 201);
+      const q2Id = String((q2.json?.data as { id: string }).id);
+      const q2Accepted = await jsonReq(
+        baseUrl,
+        `/api/v1/marketplace/quotes/${q2Id}/accept`,
+        { method: 'POST', token: buyer1Tok }
+      );
+      assert.equal(q2Accepted.status, 200);
+
+      // 3d. Keyset microsecond precision: 2 quotes sharing the exact same millisecond
+      const microAId = crypto.randomUUID();
+      const microBId = crypto.randomUUID();
+      await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (client) => {
+        await client.query(
+          `INSERT INTO atithi_product_v1.shift_quotes
+             (id, tenant_id, booking_id, agency_user_id, quoted_rate_paise, headcount, status, created_at, updated_at)
+           VALUES
+             ($1, $3, $4, $5, 70001, 4, 'SENT', '2027-02-01 12:00:00.123100+00'::timestamptz, '2027-02-01 12:00:00.123100+00'::timestamptz),
+             ($2, $3, $4, $5, 70002, 4, 'SENT', '2027-02-01 12:00:00.123900+00'::timestamptz, '2027-02-01 12:00:00.123900+00'::timestamptz)`,
+          [microAId, microBId, tenantA, ids.bookingA1, ids.agencyA1]
+        );
+      });
+
+      const msPage1 = await jsonReq(
+        baseUrl,
+        '/api/v1/marketplace/quotes?sort=createdAt&dir=desc&limit=1',
+        { token: adminATok }
+      );
+      assert.equal(msPage1.status, 200);
+      const mp1 = msPage1.json?.data as { items: Array<{ id: string }>; nextCursor: string | null };
+      assert.equal(mp1.items[0].id, microBId);
+      assert.ok(mp1.nextCursor);
+
+      const msPage2 = await jsonReq(
+        baseUrl,
+        `/api/v1/marketplace/quotes?sort=createdAt&dir=desc&limit=1&cursor=${encodeURIComponent(mp1.nextCursor!)}`,
+        { token: adminATok }
+      );
+      assert.equal(msPage2.status, 200);
+      const mp2 = msPage2.json?.data as { items: Array<{ id: string }> };
+      assert.equal(mp2.items[0].id, microAId);
+
+      // Malformed timestamptz cursor rejected with 400 INVALID_CURSOR
+      const badPgCursor = encodeKeysetCursor('createdAt', 'abc', crypto.randomUUID());
+      const badPgRes = await jsonReq(
+        baseUrl,
+        `/api/v1/marketplace/quotes?sort=createdAt&cursor=${encodeURIComponent(badPgCursor)}`,
+        { token: adminATok }
+      );
+      assert.equal(badPgRes.status, 400);
+      assert.equal(badPgRes.json?.code, 'INVALID_CURSOR');
 
       const page1 = await jsonReq(
         baseUrl,
@@ -686,7 +810,24 @@ test(
       });
       assert.equal(reAssign.status, 201);
 
-      // 5. Concurrent standby double-claim rejected (409 STANDBY_ALREADY_CLAIMED)
+      // 5. Standby claim authorization: BUYER and rival AGENCY get 403 FORBIDDEN
+      const buyerClaim = await jsonReq(baseUrl, '/api/v1/marketplace/standby-claims', {
+        method: 'POST',
+        token: buyer1Tok,
+        body: { standbyPoolId: ids.standbyPoolA1, bookingId: ids.bookingA1 },
+      });
+      assert.equal(buyerClaim.status, 403);
+      assert.equal(buyerClaim.json?.code, 'FORBIDDEN');
+
+      const rivalClaim = await jsonReq(baseUrl, '/api/v1/marketplace/standby-claims', {
+        method: 'POST',
+        token: agency2Tok,
+        body: { standbyPoolId: ids.standbyPoolA1, bookingId: ids.bookingA2 },
+      });
+      assert.equal(rivalClaim.status, 403);
+      assert.equal(rivalClaim.json?.code, 'FORBIDDEN');
+
+      // Concurrent standby double-claim by owning agency & admin rejected (409 STANDBY_ALREADY_CLAIMED)
       const [cl1, cl2] = await Promise.all([
         jsonReq(baseUrl, '/api/v1/marketplace/standby-claims', {
           method: 'POST',
@@ -695,7 +836,7 @@ test(
         }),
         jsonReq(baseUrl, '/api/v1/marketplace/standby-claims', {
           method: 'POST',
-          token: buyer1Tok,
+          token: adminATok,
           body: { standbyPoolId: ids.standbyPoolA1, bookingId: ids.bookingA1 },
         }),
       ]);
@@ -704,9 +845,9 @@ test(
       const claimWin = cl1.status === 201 ? cl1 : cl2;
       assert.equal(claimConflict.json?.code, 'STANDBY_ALREADY_CLAIMED');
       const claimId = String((claimWin.json?.data as { id: string }).id);
-      const claimOwnerTok = cl1.status === 201 ? agency1Tok : buyer1Tok;
+      const claimOwnerTok = cl1.status === 201 ? agency1Tok : adminATok;
 
-      // Release allows re-claim
+      // Release allows re-claim by owning agency
       const relClaim = await jsonReq(
         baseUrl,
         `/api/v1/marketplace/standby-claims/${claimId}/release`,
@@ -715,7 +856,7 @@ test(
       assert.equal(relClaim.status, 200);
       const reClaim = await jsonReq(baseUrl, '/api/v1/marketplace/standby-claims', {
         method: 'POST',
-        token: buyer1Tok,
+        token: agency1Tok,
         body: { standbyPoolId: ids.standbyPoolA1, bookingId: ids.bookingA1 },
       });
       assert.equal(reClaim.status, 201);

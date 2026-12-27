@@ -6842,12 +6842,14 @@ test('[T-V1453-01] V14.53 Wave C: zod/mini schemas, keyset query clamping, scree
   );
   assert.equal(marketplaceAuditPageSchema.safeParse({}).success, false);
 
-  // 3. Screen registry honest promotion: total 132, MISSING === 0, API_READY === 28
+  // 3. Screen registry honest promotion: total 132, MISSING === 0, API_READY === 26, SPEC_TAB_PREVIEW === 60
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 28);
-  for (const sid of ['A-01', 'C2', 'C4', 'G3']) {
+  assert.equal(summary.byStatus.API_READY, 26);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 60);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 46);
+  for (const sid of ['C2', 'G3']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
     assert.ok(entry, `Missing screen ${sid}`);
     assert.equal(entry.status, 'API_READY', `${sid} should be API_READY`);
@@ -6855,6 +6857,11 @@ test('[T-V1453-01] V14.53 Wave C: zod/mini schemas, keyset query clamping, scree
       (entry.apiRefs ?? []).some((r) => r.includes('/api/v1/marketplace/')),
       `${sid} should reference /api/v1/marketplace/`
     );
+  }
+  for (const sid of ['A-01', 'C4']) {
+    const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
+    assert.ok(entry, `Missing screen ${sid}`);
+    assert.equal(entry.status, 'SPEC_TAB_PREVIEW', `${sid} should be SPEC_TAB_PREVIEW`);
   }
 
   // 4. Source & migration invariants

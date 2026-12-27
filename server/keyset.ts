@@ -16,11 +16,13 @@ export const MAX_KEYSET_LIMIT = 100;
 
 export type SortDirection = 'asc' | 'desc';
 
+export type KeysetPgType = 'timestamptz' | 'bigint' | 'int' | 'date' | 'uuid' | 'text';
+
 export interface KeysetColumnSpec {
   /** Safe static SQL expression (e.g. `created_at` or `q.quoted_rate_paise`). */
   sqlExpr: string;
-  /** Safe static PostgreSQL cast type (e.g. `timestamptz`, `bigint`, `date`, `text`). */
-  pgType: 'timestamptz' | 'bigint' | 'date' | 'text';
+  /** Safe static PostgreSQL cast type (e.g. `timestamptz`, `bigint`, `int`, `date`, `uuid`, `text`). */
+  pgType: KeysetPgType;
   defaultDir: SortDirection;
 }
 
@@ -36,6 +38,61 @@ const cursorPayloadSchema = z.strictObject({
   id: z.string().check(z.refine((v) => STRICT_UUID_REGEX.test(v))),
 });
 
+const PG_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const PG_INT_REGEX = /^-?\d+$/;
+// Accepts ISO-8601 and PostgreSQL `timestamptz::text` outputs (microsecond precision + offset)
+const PG_TIMESTAMPTZ_REGEX =
+  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,6}))?(Z|[+-]\d{2}(?::?\d{2})?)$/;
+
+function isValidCalendarDate(y: number, m: number, d: number): boolean {
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+export function isValidCursorValueForPgType(value: string, pgType: KeysetPgType): boolean {
+  switch (pgType) {
+    case 'uuid':
+      return STRICT_UUID_REGEX.test(value);
+    case 'bigint':
+    case 'int': {
+      if (!PG_INT_REGEX.test(value)) return false;
+      try {
+        BigInt(value);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    case 'date': {
+      if (!PG_DATE_REGEX.test(value)) return false;
+      const [y, m, d] = value.split('-').map(Number);
+      return isValidCalendarDate(y, m, d);
+    }
+    case 'timestamptz': {
+      const m = PG_TIMESTAMPTZ_REGEX.exec(value);
+      if (!m) return false;
+      const y = Number(m[1]);
+      const mo = Number(m[2]);
+      const d = Number(m[3]);
+      const hh = Number(m[4]);
+      const mm = Number(m[5]);
+      const ss = Number(m[6]);
+      if (!isValidCalendarDate(y, mo, d)) return false;
+      if (hh > 23 || mm > 59 || ss > 59) return false;
+      const tz = m[8];
+      if (tz !== 'Z') {
+        const cleanTz = tz.slice(1).replace(':', '');
+        const tzH = Number(cleanTz.slice(0, 2));
+        const tzM = cleanTz.length === 4 ? Number(cleanTz.slice(2, 4)) : 0;
+        if (tzH > 15 || tzM > 59) return false;
+      }
+      return true;
+    }
+    case 'text':
+      return value.length >= 1 && value.length <= 128 && !value.includes('\u0000');
+  }
+}
+
 export function encodeKeysetCursor(sortKey: string, value: string | number | Date, id: string): string {
   const strVal =
     value instanceof Date ? value.toISOString() : String(value);
@@ -49,7 +106,8 @@ export function encodeKeysetCursor(sortKey: string, value: string | number | Dat
 
 export function decodeKeysetCursor(
   rawCursor: string,
-  expectedSortKey: string
+  expectedSortKey: string,
+  expectedPgType?: KeysetPgType
 ): { ok: true; cursor: KeysetCursorPayload } | { ok: false; code: 'INVALID_CURSOR' } {
   if (!rawCursor || rawCursor.length > 512 || !/^[A-Za-z0-9_-]+$/.test(rawCursor)) {
     return { ok: false, code: 'INVALID_CURSOR' };
@@ -62,6 +120,9 @@ export function decodeKeysetCursor(
   }
   const checked = cursorPayloadSchema.safeParse(parsed);
   if (!checked.success || checked.data.c !== expectedSortKey) {
+    return { ok: false, code: 'INVALID_CURSOR' };
+  }
+  if (expectedPgType && !isValidCursorValueForPgType(checked.data.v, expectedPgType)) {
     return { ok: false, code: 'INVALID_CURSOR' };
   }
   return { ok: true, cursor: { ...checked.data, id: checked.data.id.toLowerCase() } };
@@ -111,7 +172,7 @@ export function parseKeysetParams(
   const rawCursor = searchParams.get('cursor')?.trim();
   let cursor: KeysetCursorPayload | null = null;
   if (rawCursor) {
-    const decoded = decodeKeysetCursor(rawCursor, rawSort);
+    const decoded = decodeKeysetCursor(rawCursor, rawSort, spec.pgType);
     if (!decoded.ok) {
       return { ok: false, code: 'INVALID_CURSOR', error: 'Invalid pagination cursor' };
     }
