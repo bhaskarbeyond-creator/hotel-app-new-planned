@@ -34,9 +34,10 @@ import {
   type FormFlowField,
 } from '../components/archetypes';
 import { SuccessToast } from '../components/AppStates';
+import { CityReadinessPanel } from '../components/CityReadinessPanel';
 import { useI18n, type SupportedLang } from '../i18n';
 
-type HubTab = 'directory' | 'approvals' | 'reports' | 'mobile' | 'composer' | 'detail';
+type HubTab = 'directory' | 'approvals' | 'reports' | 'cities' | 'mobile' | 'composer' | 'detail';
 type ShiftStatus = 'OPEN' | 'ALLOCATED' | 'IN_PROGRESS' | 'RECONCILING' | 'CLOSED' | 'CANCELLED';
 
 interface PreviewBookingRow {
@@ -260,6 +261,7 @@ const HUB_COPY: Record<
       directory: 'Bookings',
       approvals: 'Approvals',
       reports: 'Reports & Tax',
+      cities: 'City Readiness',
       mobile: 'Worker Pass',
       composer: 'Post Shift',
       detail: 'Shift Detail',
@@ -295,6 +297,7 @@ const HUB_COPY: Record<
       directory: 'బుకింగ్స్',
       approvals: 'ఆమోదాలు',
       reports: 'నివేదికలు & పన్ను',
+      cities: 'నగరాల సిద్ధత',
       mobile: 'వర్కర్ పాస్',
       composer: 'షిఫ్ట్ పోస్ట్',
       detail: 'షిఫ్ట్ వివరాలు',
@@ -330,6 +333,7 @@ const HUB_COPY: Record<
       directory: 'बुकिंग्स',
       approvals: 'अनुमोदन',
       reports: 'रिपोर्ट व कर',
+      cities: 'शहर तत्परता',
       mobile: 'वर्कर पास',
       composer: 'शिफ्ट पोस्ट',
       detail: 'शिफ्ट विवरण',
@@ -623,6 +627,7 @@ export function EnterpriseHubView() {
     { id: 'directory', icon: LayoutList },
     { id: 'approvals', icon: ClipboardCheck },
     { id: 'reports', icon: FileSpreadsheet },
+    { id: 'cities', icon: MapPin },
     { id: 'mobile', icon: Smartphone },
     { id: 'composer', icon: PlusSquare },
     { id: 'detail', icon: GitBranch },
@@ -775,6 +780,8 @@ export function EnterpriseHubView() {
           </div>
         </KpiDashboardPage>
       )}
+
+      {tab === 'cities' && <CityReadinessPanel />}
 
       {tab === 'mobile' && (
         <div className="space-y-4">

@@ -4323,3 +4323,117 @@ test('[T-V1432-01] V14.32 Frontend P1 guards: session-gen abort guard, runtime s
   assert.ok(shellSrc.includes('CITY_LAUNCH_REGISTRY'));
   assert.ok(shellSrc.includes('INVALID_RESPONSE_SCHEMA'));
 });
+
+test('[T-V1433-01] V14.33 SWOT solutions: CSV roster importer, 8-gate multi-city readiness panel & offline QR paper backup code UX', async () => {
+  const root = process.cwd();
+  const [csv, cities, cityPanel, qrCard] = await Promise.all([
+    import('./agencyCsvImport'),
+    import('../data/cityLaunchConfig'),
+    import('../components/CityReadinessPanel'),
+    import('../components/OfflineQrTokenCard'),
+  ]);
+
+  // 1. CSV importer: empty input & missing required columns
+  const emptyRes = csv.importAgencyRosterCsv('   \n  ');
+  assert.equal(emptyRes.validRows.length, 0);
+  assert.ok(emptyRes.error?.includes('empty'));
+
+  const missingCols = csv.importAgencyRosterCsv('skill,zone\nSteward,Vizag');
+  assert.equal(missingCols.validRows.length, 0);
+  assert.ok(missingCols.error?.includes('name'));
+  assert.ok(missingCols.error?.includes('phone'));
+
+  // 2. CSV importer: messy headers, quoted commas, BOM, Indian phone variants, Indic digits, duplicates & invalid rows
+  const messyCsv = [
+    '\uFEFF"Worker Full Name (New)","WhatsApp / Contact Number","Trade / Skill","Zone / City"',
+    '"Rao, Ravi Kumar","+91 98765-43210","Banquet Server","Vizag, AP"',
+    '"Suresh Reddy","09876543211","buffet runner","Vijayawada"',
+    '"Lakshmi Devi","౯౮౭౬౫౪౩౨౧౨","Captain","Hyderabad"',
+    '"Duplicate Ravi","9876543210","Steward","Vizag"',
+    '"Bad Phone","12345","Steward","Vizag"',
+    '"A","9876543213","Steward","Tirupati"',
+    '"Alpha Numeric","+91-98765abc10","Steward","Chennai"',
+    '',
+  ].join('\r\n');
+  const imported = csv.importAgencyRosterCsv(messyCsv);
+  assert.equal(imported.error, undefined);
+  assert.equal(imported.totalDataRows, 7);
+  assert.equal(imported.validRows.length, 3);
+  assert.equal(imported.invalidRows.length, 4);
+  assert.equal(imported.duplicateCount, 1);
+
+  assert.equal(imported.columnMap.name, 0);
+  assert.equal(imported.columnMap.phone, 1);
+  assert.equal(imported.columnMap.role, 2);
+  assert.equal(imported.columnMap.city, 3);
+
+  assert.equal(imported.validRows[0].name, 'Rao, Ravi Kumar');
+  assert.equal(imported.validRows[0].phone, '+919876543210');
+  assert.equal(imported.validRows[0].role, 'BANQUET_SERVER');
+  assert.equal(imported.validRows[0].city, 'Vizag, AP');
+
+  assert.equal(imported.validRows[1].phone, '+919876543211');
+  assert.equal(imported.validRows[1].role, 'BUFFET_RUNNER');
+
+  // Telugu digits normalized to +919876543212
+  assert.equal(imported.validRows[2].phone, '+919876543212');
+
+  const dupRow = imported.invalidRows.find((r) => r.duplicateOfRow === 2);
+  assert.ok(dupRow, 'Expected duplicate row referencing row 2');
+  assert.ok(dupRow.reasons.some((msg) => msg.toLowerCase().includes('duplicate')));
+
+  // Direct phone normalizer edge cases
+  assert.equal(csv.normalizeIndianPhone('0091 91234 56789'), '+919123456789');
+  assert.equal(csv.normalizeIndianPhone('5123456789'), null); // must start 6-9
+  assert.equal(csv.normalizeIndianPhone(''), null);
+
+  // 3. 8-gate multi-city readiness panel & honest ACTIVATION BLOCKED state
+  assert.equal(cityPanel.ACTIVATION_GATE_DEFINITIONS.length, 8);
+  const expectedGateLabels = [
+    'Config',
+    'CA Tax/Invoice',
+    'Legal Labour/DPDP',
+    'Verified Agencies',
+    'Paying Hotels',
+    'E2E Test',
+    'Unit Economics',
+    'Ops Sign-Off',
+  ];
+  assert.deepEqual(
+    cityPanel.ACTIVATION_GATE_DEFINITIONS.map((g) => g.label),
+    expectedGateLabels
+  );
+  for (const city of cities.listLaunchCities()) {
+    const gates = cityPanel.evaluateCityGates(city);
+    assert.equal(gates.length, 8);
+    assert.ok(gates.some((g) => g.status !== 'READY'), `City ${city.code} should remain blocked pending external gates`);
+  }
+  const panelSrc = fs.readFileSync(path.join(root, 'src/components/CityReadinessPanel.tsx'), 'utf8');
+  assert.ok(panelSrc.includes('ACTIVATION BLOCKED'));
+  assert.ok(panelSrc.includes('Pilot #001'));
+  assert.ok(panelSrc.includes('min-h-11'));
+  const hubSrc = fs.readFileSync(path.join(root, 'src/views/EnterpriseHubView.tsx'), 'utf8');
+  assert.ok(hubSrc.includes('<CityReadinessPanel'));
+
+  // 4. P1-11 Offline-safe QR preview matrix & 6-char paper backup code
+  const codeA = qrCard.derivePaperBackupCode('jti-abc-12345');
+  const codeA2 = qrCard.derivePaperBackupCode('jti-abc-12345');
+  const codeB = qrCard.derivePaperBackupCode('jti-xyz-99999');
+  assert.equal(codeA.length, 6);
+  assert.equal(codeA, codeA2, 'Backup code must be deterministic for a given jti');
+  assert.notEqual(codeA, codeB, 'Distinct jtis should produce distinct backup codes');
+  assert.ok(/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/.test(codeA), 'Must omit ambiguous 0/O/1/I characters');
+
+  const matrix = qrCard.buildTokenPreviewMatrix('jti-abc-12345', 11);
+  assert.equal(matrix.length, 11);
+  assert.equal(matrix[0].length, 11);
+  assert.equal(matrix[0][0], true); // top-left finder
+  assert.equal(matrix[0][10], true); // top-right finder
+  assert.equal(matrix[10][0], true); // bottom-left finder
+
+  const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
+  assert.ok(shellSrc.includes('<OfflineQrTokenCard'));
+  const qrSrc = fs.readFileSync(path.join(root, 'src/components/OfflineQrTokenCard.tsx'), 'utf8');
+  assert.ok(qrSrc.includes('min-h-11'));
+  assert.ok(qrSrc.includes('does not confirm server attendance'));
+});

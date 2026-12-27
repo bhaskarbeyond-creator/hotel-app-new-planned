@@ -30,6 +30,7 @@ import {
   UnauthenticatedCard,
   ZeroResultsCard,
 } from '../components/AppStates';
+import { OfflineQrTokenCard } from '../components/OfflineQrTokenCard';
 import { CITY_LAUNCH_REGISTRY, getPilotCity } from '../data/cityLaunchConfig';
 import {
   createSessionGenGuard,
@@ -1501,11 +1502,7 @@ export function ProductShellView() {
                                   </button>
                                 )}
                               </div>
-                              {qr && (
-                                <div className="text-[10px] font-mono text-[#475569] break-all bg-white border border-[#E2E8F0] rounded p-2">
-                                  Active {qr.purpose} QR jti: {qr.jti} (single-use; CHECK_OUT requires prior CHECK_IN)
-                                </div>
-                              )}
+                              {qr && <OfflineQrTokenCard jti={qr.jti} purpose={qr.purpose} />}
                             </div>
                           );
                         })}
