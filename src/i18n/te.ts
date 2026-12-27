@@ -170,7 +170,7 @@ export const te: I18nDictionary = {
   'csv.errGeneric': 'CSV ఇన్‌పుట్‌ను ప్రాసెస్ చేయడం సాధ్యం కాలేదు.',
   'csv.reasonMissingName': 'పేరు లేదు లేదా 2 అక్షరాల కంటే తక్కువగా ఉంది.',
   'csv.reasonInvalidPhone': 'చెల్లని భారతీయ మొబైల్ నంబర్.',
-  'csv.reasonDuplicatePhone': 'నకిలీ ఫోన్ నంబర్',
+  'csv.reasonDuplicatePhone': 'ఇప్పటికే మరో వరుసలో ఉన్న ఫోన్ నంబర్',
   'csv.reasonMissingRole': 'పాత్ర వివరాలు లేవు.',
 
   // City Readiness Panel

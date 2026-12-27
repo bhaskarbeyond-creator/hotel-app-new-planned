@@ -5940,6 +5940,8 @@ test('[T-V14413-01] V14.41.3 Behavioral: strict ISO calendar dates, future-dated
   assert.equal(policy.parseStrictIsoTimestampMs('2027-13-01T00:00:00Z'), null);
   assert.equal(policy.parseStrictIsoTimestampMs('2027-01-01T00:00:00'), null); // missing timezone
   assert.equal(policy.parseStrictIsoTimestampMs('2027-01-01'), null); // date-only, missing time & TZ
+  assert.equal(policy.parseStrictIsoTimestampMs('2027-01-01T00:00:00.000001Z'), null); // >3 fractional digits rejected
+  assert.notEqual(policy.parseStrictIsoTimestampMs('2027-01-01T00:00:00.123Z'), null); // millisecond precision allowed
   assert.notEqual(policy.parseStrictIsoTimestampMs('2026-06-15T10:30:00+05:30'), null);
 
   assert.ok(

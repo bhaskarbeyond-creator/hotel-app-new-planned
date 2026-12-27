@@ -33,7 +33,7 @@ export type PendingCounsel = typeof PENDING_COUNSEL;
 const INDIAN_SAC_CODE_REGEX = /^\d{6}$/;
 const HTTPS_URL_REGEX = /^https:\/\/\S+$/i;
 const STRICT_ISO_TIMESTAMP_REGEX =
-  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|([+-])(\d{2}):(\d{2}))$/;
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|([+-])(\d{2}):(\d{2}))$/;
 
 /**
  * Strict calendar-valid ISO-8601 timestamp parser requiring explicit timezone (`Z` or `±HH:MM`).
@@ -72,7 +72,7 @@ export function parseStrictIsoTimestampMs(value: string): number | null {
     return null;
   }
 
-  const ms = fracStr.length > 0 ? Number(fracStr.slice(0, 3).padEnd(3, '0')) : 0;
+  const ms = fracStr.length > 0 ? Number(fracStr.padEnd(3, '0')) : 0;
   let utcMs = Date.UTC(year, month - 1, day, hour, minute, second, ms);
   if (tzSign) {
     const offsetMs = (tzHour * 60 + tzMinute) * 60_000;
