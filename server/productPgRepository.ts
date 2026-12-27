@@ -15,6 +15,10 @@ import {
   ALLOWED_DISPUTE_TRANSITIONS,
   PRODUCT_TOKEN_AUDIENCE,
   ProductApiError,
+  appendEvidenceTag,
+  assertAttendanceTimeWindow,
+  computeEvidenceFingerprint,
+  extractEvidenceTag,
   type AssignmentStatus,
   type BookingStatus,
   type DisputeStatus,
@@ -131,6 +135,43 @@ async function appendAudit(
      VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
     [tenantId, crypto.randomUUID(), actorId, action, targetType, targetId, JSON.stringify(metadata)]
   );
+}
+
+async function computeLiveBookingEvidence(
+  client: PoolClient,
+  tenantId: string,
+  bookingId: string
+): Promise<{ verifiedHeadcount: number; fingerprint: string }> {
+  const [asgRes, evRes] = await Promise.all([
+    client.query<{ id: string; status: string }>(
+      `SELECT id, status
+       FROM atithi_product_v1.assignments
+       WHERE tenant_id = $1 AND booking_id = $2
+         AND status IN ('OFFERED', 'ACCEPTED')`,
+      [tenantId, bookingId]
+    ),
+    client.query<{ id: string; assignment_id: string; event_type: string }>(
+      `SELECT id, assignment_id, event_type
+       FROM atithi_product_v1.attendance_events
+       WHERE tenant_id = $1 AND booking_id = $2`,
+      [tenantId, bookingId]
+    ),
+  ]);
+  const checkedIn = new Set<string>();
+  const checkedOut = new Set<string>();
+  for (const row of evRes.rows) {
+    if (row.event_type === 'CHECK_IN') checkedIn.add(String(row.assignment_id).toLowerCase());
+    if (row.event_type === 'CHECK_OUT') checkedOut.add(String(row.assignment_id).toLowerCase());
+  }
+  let verifiedHeadcount = 0;
+  for (const assignmentId of checkedIn) {
+    if (checkedOut.has(assignmentId)) verifiedHeadcount += 1;
+  }
+  const fingerprint = computeEvidenceFingerprint(
+    asgRes.rows.map((r) => ({ id: String(r.id), status: String(r.status) })),
+    evRes.rows.map((r) => ({ id: String(r.id), eventType: String(r.event_type) }))
+  );
+  return { verifiedHeadcount, fingerprint };
 }
 
 const ASSIGNMENT_SELECT = `
@@ -486,9 +527,9 @@ export function createPgProductRepository(
           }
         }
         if (input.nextStatus === 'CLOSED') {
-          // P1-04: Require the LATEST report revision to be APPROVED before closing
-          const r = await client.query<{ status: ReportStatus }>(
-            `SELECT status
+          // P1-04 & P1-06: Require the LATEST report revision to be APPROVED and match live evidence fingerprint
+          const r = await client.query<{ status: ReportStatus; notes: string }>(
+            `SELECT status, notes
              FROM atithi_product_v1.report_revisions
              WHERE tenant_id = $1 AND booking_id = $2
              ORDER BY revision_no DESC
@@ -500,6 +541,15 @@ export function createPgProductRepository(
               409,
               'PRECONDITION_FAILED',
               'The latest report revision must be APPROVED before closing.'
+            );
+          }
+          const expectedFp = extractEvidenceTag(String(r.rows[0].notes ?? ''));
+          const { fingerprint: liveFp } = await computeLiveBookingEvidence(client, input.tenantId, input.bookingId);
+          if (!expectedFp || expectedFp !== liveFp) {
+            throw new ProductApiError(
+              409,
+              'STALE_REPORT_SNAPSHOT',
+              'Booking evidence changed after report approval. Submit and approve a fresh revision before closing.'
             );
           }
         }
@@ -617,6 +667,13 @@ export function createPgProductRepository(
               'Worker must be active, verified, and linked to an active agency in this tenant context.'
             );
           }
+          if (input.actorRole === 'AGENCY' && String(wRes.rows[0].agency_id).toLowerCase() !== input.actorId.toLowerCase()) {
+            throw new ProductApiError(
+              403,
+              'FORBIDDEN',
+              'Agency may only assign workers owned by its own agency.'
+            );
+          }
         }
 
         const curRes = await client.query<{
@@ -695,6 +752,9 @@ export function createPgProductRepository(
     },
 
     async updateAssignmentStatus(input) {
+      if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1) {
+        throw new ProductApiError(400, 'EXPECTED_VERSION_REQUIRED', 'Explicit integer expectedVersion (>= 1) is required.');
+      }
       return runTx(input.tenantId, async (client) => {
         // P1-02: Lookup booking_id without lock, then lock booking -> assignment
         const refRes = await client.query<{ booking_id: string }>(
@@ -727,7 +787,7 @@ export function createPgProductRepository(
           throw new ProductApiError(403, 'FORBIDDEN');
         }
         const curVersion = Number(row.row_version);
-        if (input.expectedVersion !== undefined && curVersion !== input.expectedVersion) {
+        if (curVersion !== input.expectedVersion) {
           throw new ProductApiError(409, 'STALE_VERSION');
         }
         const curStatus = String(row.status) as AssignmentStatus;
@@ -785,6 +845,7 @@ export function createPgProductRepository(
             'Cannot clock in or out on a closed or cancelled booking.'
           );
         }
+        assertAttendanceTimeWindow(input.purpose, booking.startsAt, booking.endsAt, input.nowIso);
 
         const aRes = await client.query(
           `SELECT a.*, w.user_id AS worker_user_id
@@ -921,17 +982,10 @@ export function createPgProductRepository(
            FROM atithi_product_v1.report_revisions WHERE tenant_id = $1 AND booking_id = $2`,
           [input.tenantId, input.bookingId]
         );
-        const countRes = await client.query<{ verified: number }>(
-          `SELECT COUNT(*)::int AS verified
-           FROM (
-             SELECT assignment_id
-             FROM atithi_product_v1.attendance_events
-             WHERE tenant_id = $1 AND booking_id = $2
-               AND event_type IN ('CHECK_IN', 'CHECK_OUT')
-             GROUP BY assignment_id
-             HAVING COUNT(DISTINCT event_type) = 2
-           ) complete_shifts`,
-          [input.tenantId, input.bookingId]
+        const { verifiedHeadcount, fingerprint } = await computeLiveBookingEvidence(
+          client,
+          input.tenantId,
+          input.bookingId
         );
         const ins = await client.query(
           `INSERT INTO atithi_product_v1.report_revisions
@@ -944,8 +998,8 @@ export function createPgProductRepository(
             input.bookingId,
             Number(revRes.rows[0]?.next_rev ?? 1),
             input.actorId,
-            Number(countRes.rows[0]?.verified ?? 0),
-            input.notes,
+            verifiedHeadcount,
+            appendEvidenceTag(input.notes, fingerprint),
           ]
         );
         if (booking.status === 'IN_PROGRESS') {
@@ -985,6 +1039,7 @@ export function createPgProductRepository(
         if (current.submittedBy === input.actorId) {
           throw new ProductApiError(403, 'SELF_APPROVAL_FORBIDDEN', 'Submitter cannot approve their own report.');
         }
+        const storedFp = extractEvidenceTag(current.notes);
         if (input.nextStatus === 'APPROVED') {
           const latestRes = await client.query<{ max_rev: number }>(
             `SELECT COALESCE(MAX(revision_no), 0)::int AS max_rev
@@ -999,36 +1054,33 @@ export function createPgProductRepository(
               'Only the latest report revision may be approved.'
             );
           }
-          // P1-06: Reject approving a stale snapshot if completed shifts changed after submission
-          const liveCountRes = await client.query<{ verified: number }>(
-            `SELECT COUNT(*)::int AS verified
-             FROM (
-               SELECT assignment_id
-               FROM atithi_product_v1.attendance_events
-               WHERE tenant_id = $1 AND booking_id = $2
-                 AND event_type IN ('CHECK_IN', 'CHECK_OUT')
-               GROUP BY assignment_id
-               HAVING COUNT(DISTINCT event_type) = 2
-             ) complete_shifts`,
-            [input.tenantId, current.bookingId]
+          // P1-06: Reject approving a stale snapshot if completed shifts or evidence fingerprint changed after submission
+          const { verifiedHeadcount: liveVerified, fingerprint: liveFp } = await computeLiveBookingEvidence(
+            client,
+            input.tenantId,
+            current.bookingId
           );
-          const liveVerified = Number(liveCountRes.rows[0]?.verified ?? 0);
-          if (liveVerified !== current.verifiedHeadcount) {
+          if (liveVerified !== current.verifiedHeadcount || !storedFp || storedFp !== liveFp) {
             throw new ProductApiError(
               409,
               'STALE_REPORT_SNAPSHOT',
-              'Attendance changed after report submission. Submit a fresh report revision before approving.'
+              'Attendance or roster evidence changed after report submission. Submit a fresh report revision before approving.'
             );
           }
         }
+        const mergedNotes = input.notes
+          ? storedFp
+            ? appendEvidenceTag(input.notes, storedFp)
+            : input.notes
+          : null;
         const upd = await client.query(
           `UPDATE atithi_product_v1.report_revisions
            SET status = $3,
                approved_by = CASE WHEN $3 = 'APPROVED' THEN $4::uuid ELSE approved_by END,
-               notes = COALESCE(NULLIF($5, ''), notes)
+               notes = COALESCE($5, notes)
            WHERE tenant_id = $1 AND id = $2
            RETURNING *`,
-          [input.tenantId, input.reportId, input.nextStatus, input.actorId, input.notes ?? '']
+          [input.tenantId, input.reportId, input.nextStatus, input.actorId, mergedNotes]
         );
         let booking = mapBooking(bRes.rows[0]);
         if (input.nextStatus === 'APPROVED' && booking.status === 'RECONCILING') {
@@ -1104,6 +1156,9 @@ export function createPgProductRepository(
     },
 
     async updateDispute(input) {
+      if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1) {
+        throw new ProductApiError(400, 'EXPECTED_VERSION_REQUIRED', 'Explicit integer expectedVersion (>= 1) is required.');
+      }
       return runTx(input.tenantId, async (client) => {
         const curRes = await client.query(
           `SELECT * FROM atithi_product_v1.disputes WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
@@ -1111,7 +1166,7 @@ export function createPgProductRepository(
         );
         if (!curRes.rows[0]) throw new ProductApiError(404, 'NOT_FOUND');
         const current = mapDispute(curRes.rows[0]);
-        if (input.expectedVersion !== undefined && current.rowVersion !== input.expectedVersion) {
+        if (current.rowVersion !== input.expectedVersion) {
           throw new ProductApiError(409, 'STALE_VERSION');
         }
         if (!ALLOWED_DISPUTE_TRANSITIONS[current.status].has(input.nextStatus)) {

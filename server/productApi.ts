@@ -267,6 +267,7 @@ export interface ProductRepository {
     tenantId: string;
     bookingId: string;
     actorId: string;
+    actorRole: ProductRole;
     expectedVersion: number;
     seats: Array<{ seatNo: number; workerId: string }>;
   }): Promise<{ booking: ProductBooking; assignments: ProductAssignment[] }>;
@@ -275,7 +276,7 @@ export interface ProductRepository {
     assignmentId: string;
     actor: ProductSessionClaims;
     nextStatus: 'ACCEPTED' | 'DECLINED' | 'REPLACED';
-    expectedVersion?: number;
+    expectedVersion: number;
   }): Promise<ProductAssignment>;
   createQrGrant(grant: ProductQrGrant, actorId: string): Promise<void>;
   consumeQrGrantAndClock(input: {
@@ -317,8 +318,70 @@ export interface ProductRepository {
     actorId: string;
     nextStatus: DisputeStatus;
     resolutionNote?: string;
-    expectedVersion?: number;
+    expectedVersion: number;
   }): Promise<ProductDispute>;
+}
+
+// ---------------------------------------------------------------------------
+// V14.29.4 Shared Integrity Helpers (P1-04, P1-05, P1-06)
+// ---------------------------------------------------------------------------
+
+const HOUR_MS = 60 * 60 * 1000;
+const REPORT_EVIDENCE_TAG_PREFIX = '[evidence_sha256:';
+
+export function assertAttendanceTimeWindow(
+  purpose: QrPurpose,
+  startsAtIso: string,
+  endsAtIso: string,
+  nowIso: string
+): void {
+  const nowMs = Date.parse(nowIso);
+  const startsMs = Date.parse(startsAtIso);
+  const endsMs = Date.parse(endsAtIso);
+  const minMs = purpose === 'CHECK_IN' ? startsMs - 2 * HOUR_MS : startsMs;
+  const maxMs = purpose === 'CHECK_IN' ? endsMs + 1 * HOUR_MS : endsMs + 4 * HOUR_MS;
+  if (
+    !Number.isFinite(nowMs) ||
+    !Number.isFinite(startsMs) ||
+    !Number.isFinite(endsMs) ||
+    nowMs < minMs ||
+    nowMs > maxMs
+  ) {
+    throw new ProductApiError(
+      409,
+      'OUTSIDE_ATTENDANCE_WINDOW',
+      purpose === 'CHECK_IN'
+        ? 'CHECK_IN is only allowed from 2 hours before startsAt to 1 hour after endsAt.'
+        : 'CHECK_OUT is only allowed from startsAt to 4 hours after endsAt.'
+    );
+  }
+}
+
+export function computeEvidenceFingerprint(
+  assignments: ReadonlyArray<{ id: string; status: string }>,
+  events: ReadonlyArray<{ id: string; eventType: string }>
+): string {
+  const activeAsg = assignments
+    .filter((a) => a.status === 'OFFERED' || a.status === 'ACCEPTED')
+    .map((a) => `${a.id.toLowerCase()}:${a.status}`)
+    .sort();
+  const sortedEvents = events
+    .map((e) => `${e.id.toLowerCase()}:${e.eventType}`)
+    .sort();
+  return crypto
+    .createHash('sha256')
+    .update(JSON.stringify({ assignments: activeAsg, events: sortedEvents }), 'utf8')
+    .digest('hex');
+}
+
+export function appendEvidenceTag(notes: string, fingerprint: string): string {
+  const stripped = notes.replace(/\s*\[evidence_sha256:[0-9a-f]{64}\]\s*$/i, '').trim();
+  return `${stripped} ${REPORT_EVIDENCE_TAG_PREFIX}${fingerprint}]`.trim();
+}
+
+export function extractEvidenceTag(notes: string): string | null {
+  const match = notes.match(/\[evidence_sha256:([0-9a-f]{64})\]\s*$/i);
+  return match ? match[1].toLowerCase() : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -896,6 +959,22 @@ export function createInMemoryProductRepository(options?: {
             'The latest report revision must be APPROVED before closing.'
           );
         }
+        const expectedFp = extractEvidenceTag(latest.notes);
+        const liveFp = computeEvidenceFingerprint(
+          Array.from(assignments.values()).filter(
+            (a) => a.tenantId === input.tenantId && a.bookingId === input.bookingId
+          ),
+          Array.from(attendance.values()).filter(
+            (e) => e.tenantId === input.tenantId && e.bookingId === input.bookingId
+          )
+        );
+        if (!expectedFp || expectedFp !== liveFp) {
+          throw new ProductApiError(
+            409,
+            'STALE_REPORT_SNAPSHOT',
+            'Booking evidence changed after report approval. Submit and approve a fresh revision before closing.'
+          );
+        }
       }
       const next: ProductBooking = { ...current, status: input.nextStatus, rowVersion: current.rowVersion + 1 };
       bookings.set(key, next);
@@ -966,6 +1045,13 @@ export function createInMemoryProductRepository(options?: {
             409,
             'WORKER_NOT_ELIGIBLE',
             'Worker agency does not belong to this booking tenant context.'
+          );
+        }
+        if (input.actorRole === 'AGENCY' && w.agencyId.toLowerCase() !== input.actorId.toLowerCase()) {
+          throw new ProductApiError(
+            403,
+            'FORBIDDEN',
+            'Agency may only assign workers owned by its own agency.'
           );
         }
       }
@@ -1044,6 +1130,9 @@ export function createInMemoryProductRepository(options?: {
     },
 
     async updateAssignmentStatus(input) {
+      if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1) {
+        throw new ProductApiError(400, 'EXPECTED_VERSION_REQUIRED', 'Explicit integer expectedVersion (>= 1) is required.');
+      }
       const key = tKey(input.tenantId, input.assignmentId);
       const current = assignments.get(key);
       if (!current) throw new ProductApiError(404, 'NOT_FOUND');
@@ -1056,7 +1145,7 @@ export function createInMemoryProductRepository(options?: {
       if (input.actor.role === 'WORKER' && w?.userId !== input.actor.sub) {
         throw new ProductApiError(403, 'FORBIDDEN');
       }
-      if (input.expectedVersion !== undefined && current.rowVersion !== input.expectedVersion) {
+      if (current.rowVersion !== input.expectedVersion) {
         throw new ProductApiError(409, 'STALE_VERSION');
       }
       if (!ALLOWED_ASSIGNMENT_TRANSITIONS[current.status].has(input.nextStatus)) {
@@ -1096,6 +1185,7 @@ export function createInMemoryProductRepository(options?: {
           'Cannot clock in or out on a closed or cancelled booking.'
         );
       }
+      assertAttendanceTimeWindow(input.purpose, booking.startsAt, booking.endsAt, input.nowIso);
 
       const gKey = tKey(input.tenantId, input.jti);
       const grant = qrGrants.get(gKey);
@@ -1180,8 +1270,16 @@ export function createInMemoryProductRepository(options?: {
         (r) => r.tenantId === input.tenantId && r.bookingId === input.bookingId
       );
       const maxRev = existing.reduce((acc, r) => Math.max(acc, r.revisionNo), 0);
-      // P1-06: Always server-compute verifiedHeadcount from append-only attendance_events
+      // P1-06: Always server-compute verifiedHeadcount and canonical evidence fingerprint
       const verifiedHeadcount = countVerifiedHeadcount(input.tenantId, input.bookingId);
+      const evidenceFp = computeEvidenceFingerprint(
+        Array.from(assignments.values()).filter(
+          (a) => a.tenantId === input.tenantId && a.bookingId === input.bookingId
+        ),
+        Array.from(attendance.values()).filter(
+          (e) => e.tenantId === input.tenantId && e.bookingId === input.bookingId
+        )
+      );
       const report: ProductReportRevision = {
         id: crypto.randomUUID(),
         tenantId: input.tenantId,
@@ -1191,7 +1289,7 @@ export function createInMemoryProductRepository(options?: {
         verifiedHeadcount,
         approvedBy: null,
         status: 'SUBMITTED',
-        notes: input.notes,
+        notes: appendEvidenceTag(input.notes, evidenceFp),
         createdAt: new Date().toISOString(),
       };
       reports.set(tKey(input.tenantId, report.id), report);
@@ -1213,6 +1311,7 @@ export function createInMemoryProductRepository(options?: {
       if (report.submittedBy === input.actorId) {
         throw new ProductApiError(403, 'SELF_APPROVAL_FORBIDDEN', 'Submitter cannot approve their own report.');
       }
+      const storedFp = extractEvidenceTag(report.notes);
       if (input.nextStatus === 'APPROVED') {
         let maxRev = report.revisionNo;
         for (const r of reports.values()) {
@@ -1228,19 +1327,32 @@ export function createInMemoryProductRepository(options?: {
           );
         }
         const liveVerified = countVerifiedHeadcount(input.tenantId, report.bookingId);
-        if (liveVerified !== report.verifiedHeadcount) {
+        const liveFp = computeEvidenceFingerprint(
+          Array.from(assignments.values()).filter(
+            (a) => a.tenantId === input.tenantId && a.bookingId === report.bookingId
+          ),
+          Array.from(attendance.values()).filter(
+            (e) => e.tenantId === input.tenantId && e.bookingId === report.bookingId
+          )
+        );
+        if (liveVerified !== report.verifiedHeadcount || !storedFp || storedFp !== liveFp) {
           throw new ProductApiError(
             409,
             'STALE_REPORT_SNAPSHOT',
-            'Attendance changed after report submission. Submit a fresh report revision before approving.'
+            'Attendance or roster evidence changed after report submission. Submit a fresh report revision before approving.'
           );
         }
       }
+      const nextNotes = input.notes
+        ? storedFp
+          ? appendEvidenceTag(input.notes, storedFp)
+          : input.notes
+        : report.notes;
       const nextReport: ProductReportRevision = {
         ...report,
         status: input.nextStatus,
         approvedBy: input.nextStatus === 'APPROVED' ? input.actorId : report.approvedBy,
-        notes: input.notes ? input.notes : report.notes,
+        notes: nextNotes,
       };
       reports.set(rKey, nextReport);
       const bKey = tKey(input.tenantId, report.bookingId);
@@ -1303,10 +1415,13 @@ export function createInMemoryProductRepository(options?: {
     },
 
     async updateDispute(input) {
+      if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1) {
+        throw new ProductApiError(400, 'EXPECTED_VERSION_REQUIRED', 'Explicit integer expectedVersion (>= 1) is required.');
+      }
       const dKey = tKey(input.tenantId, input.disputeId);
       const current = disputes.get(dKey);
       if (!current) throw new ProductApiError(404, 'NOT_FOUND');
-      if (input.expectedVersion !== undefined && current.rowVersion !== input.expectedVersion) {
+      if (current.rowVersion !== input.expectedVersion) {
         throw new ProductApiError(409, 'STALE_VERSION');
       }
       if (!ALLOWED_DISPUTE_TRANSITIONS[current.status].has(input.nextStatus)) {
@@ -1500,12 +1615,6 @@ function parseIsoTimestamp(val: unknown): string | null {
   if (typeof val !== 'string' || !val.trim()) return null;
   const ms = Date.parse(val);
   return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
-}
-
-function parseOptionalVersion(val: unknown): number | undefined | null {
-  if (val === undefined) return undefined;
-  if (typeof val !== 'number' || !Number.isSafeInteger(val) || val < 1) return null;
-  return val;
 }
 
 function parseRequiredVersion(
@@ -1952,6 +2061,7 @@ export async function handleProductApiRequest(
         tenantId: claims.tenantId,
         bookingId: bookingId.toLowerCase(),
         actorId: claims.sub,
+        actorRole: claims.role,
         expectedVersion: versionRes.version,
         seats,
       });
@@ -1969,8 +2079,8 @@ export async function handleProductApiRequest(
 
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
-      const expectedVersion = parseOptionalVersion(bodyRes.value.expectedVersion);
-      if (expectedVersion === null) throw new ProductApiError(400, 'INVALID_EXPECTED_VERSION');
+      const versionRes = parseRequiredVersion(bodyRes.value.expectedVersion);
+      if (!versionRes.ok) throw new ProductApiError(400, versionRes.error);
       const status = typeof bodyRes.value.status === 'string' ? bodyRes.value.status.trim().toUpperCase() : '';
       if (status !== 'ACCEPTED' && status !== 'DECLINED' && status !== 'REPLACED') {
         throw new ProductApiError(400, 'INVALID_ASSIGNMENT_STATUS');
@@ -1980,7 +2090,7 @@ export async function handleProductApiRequest(
         assignmentId: assignmentId.toLowerCase(),
         actor: claims,
         nextStatus: status,
-        expectedVersion,
+        expectedVersion: versionRes.version,
       });
       sendJson(res, 200, { assignment: updated, persistenceMode: ctx.repository.persistenceMode });
       return true;
@@ -2211,8 +2321,8 @@ export async function handleProductApiRequest(
 
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
-      const expectedVersion = parseOptionalVersion(bodyRes.value.expectedVersion);
-      if (expectedVersion === null) throw new ProductApiError(400, 'INVALID_EXPECTED_VERSION');
+      const versionRes = parseRequiredVersion(bodyRes.value.expectedVersion);
+      if (!versionRes.ok) throw new ProductApiError(400, versionRes.error);
       const status =
         typeof bodyRes.value.status === 'string'
           ? (bodyRes.value.status.trim().toUpperCase() as DisputeStatus)
@@ -2230,7 +2340,7 @@ export async function handleProductApiRequest(
         actorId: claims.sub,
         nextStatus: status,
         resolutionNote,
-        expectedVersion,
+        expectedVersion: versionRes.version,
       });
       sendJson(res, 200, { dispute, persistenceMode: ctx.repository.persistenceMode });
       return true;

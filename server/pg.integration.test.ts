@@ -2261,8 +2261,8 @@ test(
           roleCode: 'BANQUET_SERVER',
           headcount: 2,
           propertyId: propertyAId,
-          startsAt: new Date(Date.now() + 3600_000).toISOString(),
-          endsAt: new Date(Date.now() + 8 * 3600_000).toISOString(),
+          startsAt: new Date(Date.now() - 30 * 60_000).toISOString(),
+          endsAt: new Date(Date.now() + 4 * 3600_000).toISOString(),
         }),
       });
       assert.equal(createRes.status, 201);
@@ -2310,6 +2310,30 @@ test(
       });
       assert.equal(orphanAssign.status, 409);
       assert.equal(((await orphanAssign.json()) as { error: string }).error, 'WORKER_NOT_ELIGIBLE');
+
+      // P1-03: non-ADMIN AGENCY cannot assign a worker owned by another agency -> 403 FORBIDDEN
+      const rivalAgencyId = crypto.randomUUID();
+      const rivalAgencyEmail = `pg12-rival-${suffix}@test.local`;
+      const rivalAgencyPw = `PgRival!${suffix}`;
+      await withTenantTx(pool, { tenantId: TENANT_A, role: 'app_runtime' }, async (client) => {
+        await client.query(
+          `INSERT INTO atithi_product_v1.users (tenant_id, id, email, role, display_name, property_id, password_hash)
+           VALUES ($1, $2, $3, 'AGENCY', 'PG12 Rival Agency', NULL, $4)`,
+          [TENANT_A, rivalAgencyId, rivalAgencyEmail, hashPassword(rivalAgencyPw)]
+        );
+      });
+      const rivalAgency = await login(rivalAgencyEmail, rivalAgencyPw);
+      assert.equal(rivalAgency.status, 200);
+      const crossAgencyAssign = await fetch(`${base}/api/v1/bookings/${bookingId}/assignments`, {
+        method: 'PUT',
+        headers: auth(rivalAgency.body.token!),
+        body: JSON.stringify({
+          expectedVersion: 1,
+          assignments: [{ seatNo: 1, workerId: workerA1Id }],
+        }),
+      });
+      assert.equal(crossAgencyAssign.status, 403);
+      assert.equal(((await crossAgencyAssign.json()) as { error: string }).error, 'FORBIDDEN');
 
       // Assign workerA1 to seat 1
       const assignRes = await fetch(`${base}/api/v1/bookings/${bookingId}/assignments`, {
@@ -2360,6 +2384,15 @@ test(
       });
       assert.equal(preAcceptIn.status, 409);
       assert.equal(((await preAcceptIn.json()) as { error: string }).error, 'ASSIGNMENT_NOT_ACCEPTED');
+
+      // P1-02: missing expectedVersion on PATCH /api/v1/assignments/:id -> 400 EXPECTED_VERSION_REQUIRED
+      const missingAsgPatchVer = await fetch(`${base}/api/v1/assignments/${assignmentId}`, {
+        method: 'PATCH',
+        headers: auth(workerA1.body.token!),
+        body: JSON.stringify({ status: 'ACCEPTED' }),
+      });
+      assert.equal(missingAsgPatchVer.status, 400);
+      assert.equal(((await missingAsgPatchVer.json()) as { error: string }).error, 'EXPECTED_VERSION_REQUIRED');
 
       // Worker accepts assignment, then CHECK_IN succeeds
       const acceptRes = await fetch(`${base}/api/v1/assignments/${assignmentId}`, {
@@ -2430,8 +2463,11 @@ test(
         body: JSON.stringify({ notes: 'PG12 admin report', verifiedHeadcount: 77 }),
       });
       assert.equal(repRes.status, 201);
-      const repBody = (await repRes.json()) as { report: { id: string; verifiedHeadcount: number } };
+      const repBody = (await repRes.json()) as {
+        report: { id: string; verifiedHeadcount: number; notes: string | null };
+      };
       assert.equal(repBody.report.verifiedHeadcount, 1);
+      assert.match(repBody.report.notes ?? '', /\[evidence_sha256:[0-9a-f]{64}\]/);
 
       const selfApprove = await fetch(`${base}/api/v1/reports/${repBody.report.id}`, {
         method: 'PATCH',
@@ -2456,7 +2492,61 @@ test(
         body: JSON.stringify({ status: 'APPROVED', notes: 'PG12 approved' }),
       });
       assert.equal(approveFinal.status, 200);
-      assert.equal(((await approveFinal.json()) as { booking: { status: string } }).booking.status, 'CLOSED');
+      const approveFinalBody = (await approveFinal.json()) as {
+        report: { notes: string | null };
+        booking: { status: string };
+      };
+      assert.equal(approveFinalBody.booking.status, 'CLOSED');
+      assert.match(approveFinalBody.report.notes ?? '', /\[evidence_sha256:[0-9a-f]{64}\]/);
+      assert.match(approveFinalBody.report.notes ?? '', /PG12 approved/);
+
+      // P1-05: future shift outside CHECK_IN window -> 409 OUTSIDE_ATTENDANCE_WINDOW
+      const futureRes = await fetch(`${base}/api/v1/bookings`, {
+        method: 'POST',
+        headers: { ...auth(buyerA.body.token!), 'idempotency-key': `pg12-future-${suffix}` },
+        body: JSON.stringify({
+          title: 'PG12 Future Shift Window',
+          roleCode: 'BANQUET_SERVER',
+          headcount: 1,
+          propertyId: propertyAId,
+          startsAt: new Date(Date.now() + 5 * 3600_000).toISOString(),
+          endsAt: new Date(Date.now() + 9 * 3600_000).toISOString(),
+        }),
+      });
+      assert.equal(futureRes.status, 201);
+      const futureBookingId = ((await futureRes.json()) as { booking: { id: string } }).booking.id;
+      const futureAssignRes = await fetch(`${base}/api/v1/bookings/${futureBookingId}/assignments`, {
+        method: 'PUT',
+        headers: auth(agencyA.body.token!),
+        body: JSON.stringify({
+          expectedVersion: 1,
+          assignments: [{ seatNo: 1, workerId: workerA1Id }],
+        }),
+      });
+      assert.equal(futureAssignRes.status, 200);
+      const futureAsg = ((await futureAssignRes.json()) as {
+        assignments: Array<{ id: string; rowVersion: number }>;
+      }).assignments[0];
+      const futureAccept = await fetch(`${base}/api/v1/assignments/${futureAsg.id}`, {
+        method: 'PATCH',
+        headers: auth(workerA1.body.token!),
+        body: JSON.stringify({ status: 'ACCEPTED', expectedVersion: futureAsg.rowVersion }),
+      });
+      assert.equal(futureAccept.status, 200);
+      const futureQr = (await (
+        await fetch(`${base}/api/v1/assignments/${futureAsg.id}/gate-token`, {
+          method: 'POST',
+          headers: auth(buyerA.body.token!),
+          body: JSON.stringify({ purpose: 'CHECK_IN', ttlMs: 60_000 }),
+        })
+      ).json()) as { token: string };
+      const outsideWinRes = await fetch(`${base}/api/v1/assignments/${futureAsg.id}/clock`, {
+        method: 'POST',
+        headers: auth(workerA1.body.token!),
+        body: JSON.stringify({ token: futureQr.token, action: 'CHECK_IN' }),
+      });
+      assert.equal(outsideWinRes.status, 409);
+      assert.equal(((await outsideWinRes.json()) as { error: string }).error, 'OUTSIDE_ATTENDANCE_WINDOW');
 
       const closedClock = await fetch(`${base}/api/v1/assignments/${assignmentId}/clock`, {
         method: 'POST',
@@ -2498,6 +2588,17 @@ test(
       });
       assert.equal(disputeRes.status, 201);
       const disp = ((await disputeRes.json()) as { dispute: { id: string; rowVersion: number } }).dispute;
+
+      const missingDispVer = await fetch(`${base}/api/v1/disputes/${disp.id}`, {
+        method: 'PATCH',
+        headers: auth(adminA.body.token!),
+        body: JSON.stringify({
+          status: 'RESOLVED',
+          resolutionNote: 'Missing version denied',
+        }),
+      });
+      assert.equal(missingDispVer.status, 400);
+      assert.equal(((await missingDispVer.json()) as { error: string }).error, 'EXPECTED_VERSION_REQUIRED');
 
       const selfResolve = await fetch(`${base}/api/v1/disputes/${disp.id}`, {
         method: 'PATCH',

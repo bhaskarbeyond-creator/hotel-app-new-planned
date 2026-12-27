@@ -2010,9 +2010,9 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
     assert.equal(malformedRes.status, 400);
     assert.equal(((await malformedRes.json()) as { error: string }).error, 'MALFORMED_ID');
 
-    // 5. POST /api/v1/bookings — P1-08 idempotency + RBAC
-    const startIso = new Date(Date.now() + 3600_000).toISOString();
-    const endIso = new Date(Date.now() + 7 * 3600_000).toISOString();
+    // 5. POST /api/v1/bookings — P1-08 idempotency + RBAC (active shift window for CHECK_IN/CHECK_OUT)
+    const startIso = new Date(Date.now() - 30 * 60_000).toISOString();
+    const endIso = new Date(Date.now() + 4 * 3600_000).toISOString();
     const bookingPayload = {
       title: 'Sunset Terrace Reception',
       roleCode: 'BANQUET_SERVER',
@@ -2172,7 +2172,15 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
     });
     assert.equal(worker2Dispute.status, 403);
 
-    // 9. PATCH /api/v1/assignments/:id — workerA2 denied (403), workerA1 accepts (200)
+    // 9. PATCH /api/v1/assignments/:id — P1-02 mandatory expectedVersion, workerA2 denied (403), workerA1 accepts (200)
+    const missingAssignPatchVer = await fetch(`${base}/api/v1/assignments/${assignmentId}`, {
+      method: 'PATCH',
+      headers: authHeader(workerA1.body.token!),
+      body: JSON.stringify({ status: 'ACCEPTED' }),
+    });
+    assert.equal(missingAssignPatchVer.status, 400);
+    assert.equal(((await missingAssignPatchVer.json()) as { error: string }).error, 'EXPECTED_VERSION_REQUIRED');
+
     const worker2Accept = await fetch(`${base}/api/v1/assignments/${assignmentId}`, {
       method: 'PATCH',
       headers: authHeader(workerA2.body.token!),
@@ -2267,6 +2275,55 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
       ((await clockOut.json()) as { assignment: { checkedOutAt: string | null } }).assignment.checkedOutAt
     );
 
+    // P1-05: future shift outside CHECK_IN window (-2h .. endsAt+1h) -> 409 OUTSIDE_ATTENDANCE_WINDOW
+    const futureBookRes = await fetch(`${base}/api/v1/bookings`, {
+      method: 'POST',
+      headers: { ...authHeader(buyerA.body.token!), 'idempotency-key': 'idem-s19-future-win' },
+      body: JSON.stringify({
+        ...bookingPayload,
+        title: 'Future Shift Window Test',
+        startsAt: new Date(Date.now() + 5 * 3600_000).toISOString(),
+        endsAt: new Date(Date.now() + 9 * 3600_000).toISOString(),
+      }),
+    });
+    assert.equal(futureBookRes.status, 201);
+    const futureBookId = ((await futureBookRes.json()) as { booking: { id: string } }).booking.id;
+    const futureAssignRes = await fetch(`${base}/api/v1/bookings/${futureBookId}/assignments`, {
+      method: 'PUT',
+      headers: authHeader(agencyA.body.token!),
+      body: JSON.stringify({
+        expectedVersion: 1,
+        assignments: [{ seatNo: 1, workerId: DEV_WORKER_IDS.workerA1 }],
+      }),
+    });
+    assert.equal(futureAssignRes.status, 200);
+    const futureAsg = ((await futureAssignRes.json()) as {
+      assignments: Array<{ id: string; rowVersion: number }>;
+    }).assignments[0];
+    const futureAcceptRes = await fetch(`${base}/api/v1/assignments/${futureAsg.id}`, {
+      method: 'PATCH',
+      headers: authHeader(workerA1.body.token!),
+      body: JSON.stringify({ status: 'ACCEPTED', expectedVersion: futureAsg.rowVersion }),
+    });
+    assert.equal(futureAcceptRes.status, 200);
+    const futureInQr = (await (
+      await fetch(`${base}/api/v1/assignments/${futureAsg.id}/gate-token`, {
+        method: 'POST',
+        headers: authHeader(buyerA.body.token!),
+        body: JSON.stringify({ purpose: 'CHECK_IN', ttlMs: 60_000 }),
+      })
+    ).json()) as { token: string };
+    const outsideWindowClock = await fetch(`${base}/api/v1/assignments/${futureAsg.id}/clock`, {
+      method: 'POST',
+      headers: authHeader(workerA1.body.token!),
+      body: JSON.stringify({ token: futureInQr.token, action: 'CHECK_IN' }),
+    });
+    assert.equal(outsideWindowClock.status, 409);
+    assert.equal(
+      ((await outsideWindowClock.json()) as { error: string }).error,
+      'OUTSIDE_ATTENDANCE_WINDOW'
+    );
+
     // P1-03: removing/reassigning a seat with recorded attendance -> 409 ATTENDANCE_RECORDED_LOCKED
     const lockedSwap = await fetch(`${base}/api/v1/bookings/${bookingId}/assignments`, {
       method: 'PUT',
@@ -2314,12 +2371,13 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
     });
     assert.equal(reportRes.status, 201);
     const reportBody = (await reportRes.json()) as {
-      report: { id: string; status: string; verifiedHeadcount: number };
+      report: { id: string; status: string; verifiedHeadcount: number; notes: string | null };
       booking: { status: string };
     };
     assert.equal(reportBody.report.status, 'SUBMITTED');
     assert.equal(reportBody.report.verifiedHeadcount, 1);
     assert.equal(reportBody.booking.status, 'RECONCILING');
+    assert.match(reportBody.report.notes ?? '', /\[evidence_sha256:[0-9a-f]{64}\]/);
 
     // Complete seat 2 attendance after rev 1 was submitted (live count becomes 2)
     const seat2InQr = (await (
@@ -2403,11 +2461,13 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
     });
     assert.equal(approveRes.status, 200);
     const approved = (await approveRes.json()) as {
-      report: { status: string };
+      report: { status: string; notes: string | null };
       booking: { status: string };
     };
     assert.equal(approved.report.status, 'APPROVED');
     assert.equal(approved.booking.status, 'CLOSED');
+    assert.match(approved.report.notes ?? '', /\[evidence_sha256:[0-9a-f]{64}\]/);
+    assert.match(approved.report.notes ?? '', /Matches gate count\./);
 
     // P1-05: clocking on CLOSED booking -> 409 BOOKING_TERMINAL
     const terminalClock = await fetch(`${base}/api/v1/assignments/${seat2Asg.id}/clock`, {
@@ -2479,6 +2539,17 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
       }),
     });
     assert.equal(workerResolve.status, 403);
+
+    const missingDisputeVer = await fetch(`${base}/api/v1/disputes/${workerDispute.dispute.id}`, {
+      method: 'PATCH',
+      headers: authHeader(adminA.body.token!),
+      body: JSON.stringify({
+        status: 'RESOLVED',
+        resolutionNote: 'Missing version attempt',
+      }),
+    });
+    assert.equal(missingDisputeVer.status, 400);
+    assert.equal(((await missingDisputeVer.json()) as { error: string }).error, 'EXPECTED_VERSION_REQUIRED');
 
     const staleDispute = await fetch(`${base}/api/v1/disputes/${workerDispute.dispute.id}`, {
       method: 'PATCH',
@@ -2571,6 +2642,135 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
     } finally {
       await new Promise<void>((resolve) => multiServer.close(() => resolve()));
     }
+
+    // P1-03 & P1-04/P1-06: non-ADMIN AGENCY cannot assign another agency's worker; CLOSED rejects stale evidence fingerprint
+    const rivalAgencyId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaa999';
+    const ownerRepo = createInMemoryProductRepository({
+      seedUsers: [
+        {
+          tenantId: DEV_TENANT_A,
+          id: rivalAgencyId,
+          email: 'rival-agency@deccan.demo',
+          role: 'AGENCY',
+          displayName: 'Rival Agency',
+          propertyId: null,
+          passwordHash: hashPassword('RivalAgency!Pass1'),
+        },
+        {
+          tenantId: DEV_TENANT_A,
+          id: DEV_USER_IDS.agencyA,
+          email: 'owner-agency@deccan.demo',
+          role: 'AGENCY',
+          displayName: 'Owner Agency',
+          propertyId: null,
+          passwordHash: hashPassword('OwnerAgency!Pass1'),
+        },
+        {
+          tenantId: DEV_TENANT_A,
+          id: DEV_USER_IDS.adminA,
+          email: 'ops-admin@deccan.demo',
+          role: 'ADMIN',
+          displayName: 'Ops Admin',
+          propertyId: null,
+          passwordHash: hashPassword('OpsAdmin!Pass1'),
+        },
+        {
+          tenantId: DEV_TENANT_A,
+          id: DEV_USER_IDS.buyerA,
+          email: 'ops-buyer@deccan.demo',
+          role: 'BUYER',
+          displayName: 'Ops Buyer',
+          propertyId: DEV_PROPERTY_A,
+          passwordHash: hashPassword('OpsBuyer!Pass1'),
+        },
+      ],
+    });
+    const ownBookId = crypto.randomUUID();
+    await ownerRepo.createBooking({
+      tenantId: DEV_TENANT_A,
+      actorId: DEV_USER_IDS.buyerA,
+      idempotencyKey: 'idem-owner-guard-01',
+      requestFingerprint: 'fp-owner-guard-01',
+      booking: {
+        id: ownBookId,
+        tenantId: DEV_TENANT_A,
+        buyerUserId: DEV_USER_IDS.buyerA,
+        agencyTenantId: null,
+        propertyId: DEV_PROPERTY_A,
+        title: 'Ownership & Fingerprint Guard Shift',
+        roleCode: 'BANQUET_SERVER',
+        headcount: 2,
+        startsAt: new Date(Date.now() - 30 * 60_000).toISOString(),
+        endsAt: new Date(Date.now() + 4 * 3600_000).toISOString(),
+        status: 'OPEN',
+        rowVersion: 1,
+        createdAt: new Date().toISOString(),
+      },
+    });
+    await assert.rejects(
+      () =>
+        ownerRepo.replaceBookingAssignmentsAtomic({
+          tenantId: DEV_TENANT_A,
+          bookingId: ownBookId,
+          actorId: rivalAgencyId,
+          actorRole: 'AGENCY',
+          expectedVersion: 1,
+          seats: [{ seatNo: 1, workerId: DEV_WORKER_IDS.workerA1 }],
+        }),
+      (err: unknown) =>
+        typeof err === 'object' &&
+        err !== null &&
+        'status' in err &&
+        'code' in err &&
+        (err as { status: number; code: string }).status === 403 &&
+        (err as { status: number; code: string }).code === 'FORBIDDEN'
+    );
+    const adminAssigned = await ownerRepo.replaceBookingAssignmentsAtomic({
+      tenantId: DEV_TENANT_A,
+      bookingId: ownBookId,
+      actorId: DEV_USER_IDS.adminA,
+      actorRole: 'ADMIN',
+      expectedVersion: 1,
+      seats: [{ seatNo: 1, workerId: DEV_WORKER_IDS.workerA1 }],
+    });
+    assert.equal(adminAssigned.assignments.length, 1);
+
+    // Submit report rev 1, then add seat 2 (fingerprint changes even with same verifiedHeadcount = 0) -> approve rejects STALE_REPORT_SNAPSHOT
+    const subRep = await ownerRepo.submitReportRevision({
+      tenantId: DEV_TENANT_A,
+      bookingId: ownBookId,
+      actorId: DEV_USER_IDS.agencyA,
+      notes: 'Rev 1 snapshot before seat 2',
+    });
+    assert.match(subRep.report.notes ?? '', /\[evidence_sha256:[0-9a-f]{64}\]/);
+    await ownerRepo.replaceBookingAssignmentsAtomic({
+      tenantId: DEV_TENANT_A,
+      bookingId: ownBookId,
+      actorId: DEV_USER_IDS.agencyA,
+      actorRole: 'AGENCY',
+      expectedVersion: subRep.booking.rowVersion,
+      seats: [
+        { seatNo: 1, workerId: DEV_WORKER_IDS.workerA1 },
+        { seatNo: 2, workerId: DEV_WORKER_IDS.workerA2 },
+      ],
+    });
+    await assert.rejects(
+      () =>
+        ownerRepo.reviewReportRevision({
+          tenantId: DEV_TENANT_A,
+          reportId: subRep.report.id,
+          actorId: DEV_USER_IDS.buyerA,
+          nextStatus: 'APPROVED',
+          notes: 'Should fail on changed assignment fingerprint',
+        }),
+      (err: unknown) =>
+        typeof err === 'object' &&
+        err !== null &&
+        'status' in err &&
+        'code' in err &&
+        (err as { status: number; code: string }).status === 409 &&
+        (err as { status: number; code: string }).code === 'STALE_REPORT_SNAPSHOT'
+    );
 
     // P1-12: login rate-limit verification (>10 attempts/60s -> 429 w/ Retry-After)
     let saw429 = false;
