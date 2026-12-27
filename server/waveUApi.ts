@@ -1,10 +1,11 @@
 /**
- * AtithiOps V14.72.0 — Wave U Granular ADMIN Controls API
+ * AtithiOps V14.73.0 — Wave U / U.2 Granular ADMIN Controls & Live Feature-Flag API
  * Mounted under `/api/wave-u/*`:
  *   - GET   /api/wave-u/admin/tenants
  *   - POST  /api/wave-u/admin/tenants
  *   - PATCH /api/wave-u/admin/tenants/:id/status
  *   - GET   /api/wave-u/admin/feature-flags
+ *   - GET   /api/wave-u/admin/feature-flags/check?key=<flag_key>
  *   - POST  /api/wave-u/admin/feature-flags/propose
  *   - POST  /api/wave-u/admin/feature-flags/:id/decide
  *   - GET   /api/wave-u/admin/control-audit
@@ -141,6 +142,69 @@ const verifiedRoleCache = new WeakMap<
 
 export function clearWaveURestrictedDbRoleCacheForPool(pool: QueryablePool): void {
   verifiedRoleCache.delete(pool);
+}
+
+export interface FeatureFlagQueryableClient {
+  query(text: string, values?: unknown[]): Promise<{ rows: unknown[] }>;
+}
+
+export interface TenantFeatureFlagState {
+  exists: boolean;
+  enabled: boolean;
+  changeStatus: string | null;
+}
+
+/**
+ * Transaction-scoped RLS-safe feature flag state lookup.
+ * Caller MUST pass a PoolClient obtained inside `withTenantTx` so RLS applies cleanly
+ * and no session-level `SET ROLE` can ever leak.
+ * Fail-closed: returns `{ exists: false, enabled: false, changeStatus: null }`
+ * if the table is missing (isolated legacy harnesses) or no row exists.
+ */
+export async function getTenantFeatureFlagState(
+  client: FeatureFlagQueryableClient,
+  tenantId: string,
+  flagKey: string
+): Promise<TenantFeatureFlagState> {
+  if (!STRICT_UUID_REGEX.test(tenantId) || !FLAG_KEY_REGEX.test(flagKey)) {
+    return { exists: false, enabled: false, changeStatus: null };
+  }
+  const tblQ = await client.query(
+    `SELECT to_regclass('atithi_product_v1.tenant_feature_flags') AS tbl`
+  );
+  const tblRow = tblQ.rows[0] as { tbl?: unknown } | undefined;
+  if (!tblRow || !tblRow.tbl) {
+    return { exists: false, enabled: false, changeStatus: null };
+  }
+  const flagQ = await client.query(
+    `SELECT enabled, change_status
+     FROM atithi_product_v1.tenant_feature_flags
+     WHERE tenant_id = $1 AND flag_key = $2
+     LIMIT 1`,
+    [tenantId.toLowerCase(), flagKey]
+  );
+  const row = flagQ.rows[0] as { enabled?: unknown; change_status?: unknown } | undefined;
+  if (!row) {
+    return { exists: false, enabled: false, changeStatus: null };
+  }
+  return {
+    exists: true,
+    enabled: row.enabled === true,
+    changeStatus: row.change_status != null ? String(row.change_status) : null,
+  };
+}
+
+/**
+ * Fail-closed transaction-scoped boolean check for a tenant feature flag.
+ * Returns `false` if the table is absent, no row exists, or `enabled` is not `true`.
+ */
+export async function isTenantFeatureEnabled(
+  client: FeatureFlagQueryableClient,
+  tenantId: string,
+  flagKey: string
+): Promise<boolean> {
+  const state = await getTenantFeatureFlagState(client, tenantId, flagKey);
+  return state.enabled;
 }
 
 const TENANT_SORT_ALLOWLIST: Readonly<Record<string, KeysetColumnSpec>> = {
@@ -631,6 +695,37 @@ export async function handleWaveURequest(
         return { items, nextCursor };
       });
       sendOk(res, 200, data);
+      return true;
+    }
+
+    // ── GET /api/wave-u/admin/feature-flags/check?key=<flag_key> ───────────
+    if (subpath === 'admin/feature-flags/check') {
+      if (method !== 'GET') {
+        sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET is allowed');
+        return true;
+      }
+      const flagKey = (parsedUrl.searchParams.get('key') ?? '').trim();
+      if (!FLAG_KEY_REGEX.test(flagKey)) {
+        sendErr(
+          res,
+          400,
+          'VALIDATION_FAILED',
+          'Query parameter key must match ^[a-z][a-z0-9_]{2,48}$'
+        );
+        return true;
+      }
+      const pool = await requireSafePool(res, ctx);
+      if (!pool) return true;
+
+      const state = await withTenantTx(pool, txOpts, async (c) => {
+        return getTenantFeatureFlagState(c, principal.tenantId, flagKey);
+      });
+      sendOk(res, 200, {
+        flagKey,
+        enabled: state.enabled,
+        exists: state.exists,
+        changeStatus: state.changeStatus,
+      });
       return true;
     }
 

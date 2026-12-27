@@ -38,7 +38,9 @@ import {
 import {
   WAVE_U_DB_ROLE_CACHE_TTL_MS,
   clearWaveURestrictedDbRoleCacheForPool,
+  getTenantFeatureFlagState,
   handleWaveURequest,
+  isTenantFeatureEnabled,
   isValidTenantTransition,
   scrubAdminReason,
   validateFlagKey,
@@ -199,6 +201,67 @@ test('[T-WAVE-U-OFFLINE-01] Wave U transition matrix, validators, PII scrubber, 
       res.end();
     }
   });
+  // Fail-closed feature-flag helper checks (missing table, empty rows, disabled, enabled)
+  const missingTableClient = {
+    query: async (sql: string) => {
+      if (sql.includes('to_regclass')) return { rows: [{ tbl: null }] };
+      throw new Error('Must not query tenant_feature_flags when table is absent');
+    },
+  };
+  assert.deepEqual(
+    await getTenantFeatureFlagState(missingTableClient, TENANT_A, 'multi_hotel_bidding'),
+    { exists: false, enabled: false, changeStatus: null }
+  );
+  assert.equal(
+    await isTenantFeatureEnabled(missingTableClient, TENANT_A, 'multi_hotel_bidding'),
+    false
+  );
+
+  const emptyRowClient = {
+    query: async (sql: string) => {
+      if (sql.includes('to_regclass')) return { rows: [{ tbl: 'atithi_product_v1.tenant_feature_flags' }] };
+      return { rows: [] };
+    },
+  };
+  assert.deepEqual(
+    await getTenantFeatureFlagState(emptyRowClient, TENANT_A, 'multi_hotel_bidding'),
+    { exists: false, enabled: false, changeStatus: null }
+  );
+  assert.equal(
+    await isTenantFeatureEnabled(emptyRowClient, TENANT_A, 'multi_hotel_bidding'),
+    false
+  );
+
+  const disabledRowClient = {
+    query: async (sql: string) => {
+      if (sql.includes('to_regclass')) return { rows: [{ tbl: 'atithi_product_v1.tenant_feature_flags' }] };
+      return { rows: [{ enabled: false, change_status: 'STABLE' }] };
+    },
+  };
+  assert.deepEqual(
+    await getTenantFeatureFlagState(disabledRowClient, TENANT_A, 'multi_hotel_bidding'),
+    { exists: true, enabled: false, changeStatus: 'STABLE' }
+  );
+  assert.equal(
+    await isTenantFeatureEnabled(disabledRowClient, TENANT_A, 'multi_hotel_bidding'),
+    false
+  );
+
+  const enabledRowClient = {
+    query: async (sql: string) => {
+      if (sql.includes('to_regclass')) return { rows: [{ tbl: 'atithi_product_v1.tenant_feature_flags' }] };
+      return { rows: [{ enabled: true, change_status: 'STABLE' }] };
+    },
+  };
+  assert.deepEqual(
+    await getTenantFeatureFlagState(enabledRowClient, TENANT_A, 'multi_hotel_bidding'),
+    { exists: true, enabled: true, changeStatus: 'STABLE' }
+  );
+  assert.equal(
+    await isTenantFeatureEnabled(enabledRowClient, TENANT_A, 'multi_hotel_bidding'),
+    true
+  );
+
   const baseUrl = await listenServer(server);
   try {
     // 401 unauthenticated
@@ -207,6 +270,7 @@ test('[T-WAVE-U-OFFLINE-01] Wave U transition matrix, validators, PII scrubber, 
       ['POST', '/api/wave-u/admin/tenants'],
       ['PATCH', `/api/wave-u/admin/tenants/${ADMIN_A}/status`],
       ['GET', '/api/wave-u/admin/feature-flags'],
+      ['GET', '/api/wave-u/admin/feature-flags/check?key=multi_hotel_bidding'],
       ['POST', '/api/wave-u/admin/feature-flags/propose'],
       ['POST', `/api/wave-u/admin/feature-flags/${ADMIN_A}/decide`],
       ['GET', '/api/wave-u/admin/control-audit'],
@@ -218,6 +282,10 @@ test('[T-WAVE-U-OFFLINE-01] Wave U transition matrix, validators, PII scrubber, 
     for (const tok of [buyerTok, agencyTok, workerTok]) {
       assert.equal((await jsonReq(baseUrl, '/api/wave-u/admin/tenants', { token: tok })).status, 403);
       assert.equal((await jsonReq(baseUrl, '/api/wave-u/admin/feature-flags', { token: tok })).status, 403);
+      assert.equal(
+        (await jsonReq(baseUrl, '/api/wave-u/admin/feature-flags/check?key=multi_hotel_bidding', { token: tok })).status,
+        403
+      );
       assert.equal((await jsonReq(baseUrl, '/api/wave-u/admin/control-audit', { token: tok })).status, 403);
     }
 
@@ -231,9 +299,26 @@ test('[T-WAVE-U-OFFLINE-01] Wave U transition matrix, validators, PII scrubber, 
       405
     );
     assert.equal(
+      (await jsonReq(baseUrl, '/api/wave-u/admin/feature-flags/check?key=multi_hotel_bidding', { method: 'POST', token: adminTok })).status,
+      405
+    );
+    assert.equal(
       (await jsonReq(baseUrl, '/api/wave-u/admin/control-audit', { method: 'POST', token: adminTok })).status,
       405
     );
+
+    // 400 invalid flag key on /check
+    const badCheckKey = await jsonReq(baseUrl, '/api/wave-u/admin/feature-flags/check?key=BAD-KEY', {
+      token: adminTok,
+    });
+    assert.equal(badCheckKey.status, 400);
+    assert.equal(badCheckKey.json.code, 'VALIDATION_FAILED');
+
+    const missingCheckKey = await jsonReq(baseUrl, '/api/wave-u/admin/feature-flags/check', {
+      token: adminTok,
+    });
+    assert.equal(missingCheckKey.status, 400);
+    assert.equal(missingCheckKey.json.code, 'VALIDATION_FAILED');
 
     // 503 DB_ROLE_UNSAFE
     const unsafeRes = await jsonReq(baseUrl, '/api/wave-u/admin/tenants', { token: adminTok });
@@ -424,6 +509,97 @@ test(
       assert.equal(updatedFlag.enabled, true);
       assert.equal(updatedFlag.pendingEnabled, null);
       assert.equal(updatedFlag.changeStatus, 'STABLE');
+
+      // Wave U.2: live runtime enforcement of multi_hotel_bidding kill-switch on M2 bidding-discovery
+      const mhbOffProp = await jsonReq(baseUrl, '/api/wave-u/admin/feature-flags/propose', {
+        method: 'POST',
+        token: adminA1Tok,
+        body: {
+          flagKey: 'multi_hotel_bidding',
+          pendingEnabled: false,
+          reason: 'Pause multi-hotel bidding for pilot check',
+        },
+      });
+      assert.equal(mhbOffProp.status, 200);
+      const mhbFlag = (mhbOffProp.json.data as {
+        item: { id: string; rowVersion: number };
+      }).item;
+
+      const mhbSelfApprove = await jsonReq(baseUrl, `/api/wave-u/admin/feature-flags/${mhbFlag.id}/decide`, {
+        method: 'POST',
+        token: adminA1Tok,
+        body: { decision: 'APPROVE', expectedRowVersion: mhbFlag.rowVersion, reason: 'Self approve denied' },
+      });
+      assert.equal(mhbSelfApprove.status, 403);
+      assert.equal(mhbSelfApprove.json.code, 'SELF_APPROVAL_FORBIDDEN');
+
+      const mhbOffApprove = await jsonReq(baseUrl, `/api/wave-u/admin/feature-flags/${mhbFlag.id}/decide`, {
+        method: 'POST',
+        token: adminA2Tok,
+        body: { decision: 'APPROVE', expectedRowVersion: mhbFlag.rowVersion, reason: 'Approved kill-switch off' },
+      });
+      assert.equal(mhbOffApprove.status, 200);
+
+      const mhbCheckOff = await jsonReq(
+        baseUrl,
+        '/api/wave-u/admin/feature-flags/check?key=multi_hotel_bidding',
+        { token: adminA1Tok }
+      );
+      assert.equal(mhbCheckOff.status, 200);
+      assert.deepEqual(mhbCheckOff.json.data, {
+        flagKey: 'multi_hotel_bidding',
+        enabled: false,
+        exists: true,
+        changeStatus: 'STABLE',
+      });
+
+      const m2Blocked = await jsonReq(baseUrl, '/api/wave-s/marketplace/bidding-discovery?cityCode=VIZ', {
+        token: buyerATok,
+      });
+      assert.equal(m2Blocked.status, 200);
+      const m2BlockedData = m2Blocked.json.data as {
+        cityLive: boolean;
+        featureEnabled: boolean | null;
+        reason: string | null;
+        listings: unknown[];
+      };
+      assert.equal(m2BlockedData.cityLive, false);
+      assert.equal(m2BlockedData.featureEnabled, false);
+      assert.equal(m2BlockedData.reason, 'FEATURE_DISABLED');
+      assert.deepEqual(m2BlockedData.listings, []);
+
+      // Re-enable multi_hotel_bidding via maker-checker -> unblocks past feature-flag gate
+      const mhbOnProp = await jsonReq(baseUrl, '/api/wave-u/admin/feature-flags/propose', {
+        method: 'POST',
+        token: adminA1Tok,
+        body: {
+          flagKey: 'multi_hotel_bidding',
+          pendingEnabled: true,
+          reason: 'Re-enable multi-hotel bidding after check',
+        },
+      });
+      assert.equal(mhbOnProp.status, 200);
+      const mhbOnFlag = (mhbOnProp.json.data as {
+        item: { id: string; rowVersion: number };
+      }).item;
+
+      const mhbOnApprove = await jsonReq(baseUrl, `/api/wave-u/admin/feature-flags/${mhbOnFlag.id}/decide`, {
+        method: 'POST',
+        token: adminA2Tok,
+        body: { decision: 'APPROVE', expectedRowVersion: mhbOnFlag.rowVersion, reason: 'Approved re-enable' },
+      });
+      assert.equal(mhbOnApprove.status, 200);
+
+      const m2Unblocked = await jsonReq(baseUrl, '/api/wave-s/marketplace/bidding-discovery?cityCode=VIZ', {
+        token: buyerATok,
+      });
+      assert.equal(m2Unblocked.status, 200);
+      const m2UnblockedData = m2Unblocked.json.data as {
+        featureEnabled: boolean | null;
+        reason: string | null;
+      };
+      assert.notEqual(m2UnblockedData.reason, 'FEATURE_DISABLED');
+      assert.equal(m2UnblockedData.featureEnabled, true);
 
       // Audit log contains entries and is cross-tenant isolated
       const auditA = await jsonReq(baseUrl, '/api/wave-u/admin/control-audit', { token: adminA1Tok });

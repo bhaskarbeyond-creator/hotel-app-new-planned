@@ -36,6 +36,7 @@ import {
   type ProductApiContext,
   type ProductRole,
 } from './productApi';
+import { getTenantFeatureFlagState } from './waveUApi';
 
 const WAVE_S_PREFIX = '/api/wave-s/';
 const MAX_BODY_BYTES = 32 * 1024;
@@ -881,6 +882,26 @@ export async function handleWaveSRequest(
         ctx.pool,
         { tenantId: principal.tenantId, role: ctx.txRole },
         async (client) => {
+          const flagState = await getTenantFeatureFlagState(
+            client,
+            principal.tenantId,
+            'multi_hotel_bidding'
+          );
+          if (flagState.exists && !flagState.enabled) {
+            return {
+              source: 'PG16_LIVE' as const,
+              cityCode,
+              cityName: null,
+              cityLive: false as const,
+              featureEnabled: false as const,
+              pilotTier: 'DARK',
+              reason: 'FEATURE_DISABLED' as const,
+              listings: [] as Array<Record<string, unknown>>,
+            };
+          }
+
+          const featureEnabled: boolean | null = flagState.exists ? true : null;
+
           const cityRes = await client.query(
             `
               SELECT city_code, city_name, launch_enabled, pilot_tier
@@ -897,6 +918,7 @@ export async function handleWaveSRequest(
               cityCode,
               cityName: city ? String(city.city_name) : null,
               cityLive: false as const,
+              featureEnabled,
               pilotTier: city ? String(city.pilot_tier) : 'DARK',
               reason: 'CITY_NOT_LIVE' as const,
               listings: [] as Array<Record<string, unknown>>,
@@ -929,6 +951,7 @@ export async function handleWaveSRequest(
             cityCode,
             cityName: String(city.city_name),
             cityLive: true as const,
+            featureEnabled,
             pilotTier: String(city.pilot_tier),
             reason: null,
             listings,
