@@ -776,3 +776,166 @@ test('[T-INT-09] V14.48.3 H-04/H-05/H-13/H-14: NODE_ENV=production defaults webh
     }
   }
 });
+
+test('[T-INT-10] V14.48.4 H-17/H-18: Parallel WA send reserves in-flight key (1 dispatch, 1x 409) and REQUIRE_DURABLE_WEBHOOK_STORE=false cannot override production 503', async () => {
+  const prevDurable = process.env.REQUIRE_DURABLE_WEBHOOK_STORE;
+  const prevSandboxMode = process.env.WHATSAPP_SANDBOX_MODE;
+  const prevAllowlist = process.env.WHATSAPP_SANDBOX_ALLOWLIST;
+  const realFetch = globalThis.fetch;
+
+  let graphFetchCount = 0;
+  let releaseGraphFetch: (() => void) | undefined;
+  const graphGate = new Promise<void>((resolve) => {
+    releaseGraphFetch = resolve;
+  });
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (urlStr.startsWith('https://graph.facebook.com/')) {
+      graphFetchCount += 1;
+      await graphGate;
+      return new Response(JSON.stringify({ messages: [{ id: 'wamid.concurrent.1' }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return realFetch(input, init);
+  }) as typeof fetch;
+
+  try {
+    // Part A (H-17): 2 parallel sandbox WA send requests with identical Idempotency-Key -> 1x 200, 1x 409, 1 Graph call
+    process.env.WHATSAPP_SANDBOX_MODE = 'true';
+    process.env.WHATSAPP_SANDBOX_ALLOWLIST = '919848012345';
+
+    await withServer(
+      {
+        whatsappAccessToken: 'EAA_test_sandbox_token_v14484',
+        whatsappPhoneNumberId: '1234567890123',
+        whatsappWabaId: 'waba_test_v14484',
+      },
+      async (baseUrl) => {
+        const headers = {
+          'Content-Type': 'application/json',
+          Authorization: makeAuthHeader('ADMIN'),
+          'Idempotency-Key': 'wa-concurrent-idem-1',
+        };
+        const payload = JSON.stringify({
+          to: '+91 98480 12345',
+          templateName: 'shift_confirmed',
+          consentConfirmed: true,
+        });
+
+        const p1 = realFetch(`${baseUrl}/api/integrations/whatsapp/send`, {
+          method: 'POST',
+          headers,
+          body: payload,
+        });
+        // Give request 1 time to enter sendTemplateMessage and hold the in-flight reservation
+        await new Promise((r) => setTimeout(r, 40));
+        const p2 = realFetch(`${baseUrl}/api/integrations/whatsapp/send`, {
+          method: 'POST',
+          headers,
+          body: payload,
+        });
+        const r2 = await p2;
+        assert.equal(r2.status, 409);
+        assert.equal(((await r2.json()) as { error: string }).error, 'DUPLICATE_SEND_REQUEST');
+
+        releaseGraphFetch?.();
+        const r1 = await p1;
+        assert.equal(r1.status, 200);
+        const r1Json = (await r1.json()) as { sent: boolean; messageId: string; sandbox: boolean };
+        assert.equal(r1Json.sent, true);
+        assert.equal(r1Json.messageId, 'wamid.concurrent.1');
+        assert.equal(r1Json.sandbox, true);
+        assert.equal(graphFetchCount, 1, 'Expected exactly one outbound Graph API dispatch');
+
+        // Completed key stays in seenWhatsAppIdempotencyKeys so a 3rd request also gets 409
+        const r3 = await realFetch(`${baseUrl}/api/integrations/whatsapp/send`, {
+          method: 'POST',
+          headers,
+          body: payload,
+        });
+        assert.equal(r3.status, 409);
+        assert.equal(((await r3.json()) as { error: string }).error, 'DUPLICATE_SEND_REQUEST');
+      }
+    );
+
+    // Part B (H-18): NODE_ENV=production + REQUIRE_DURABLE_WEBHOOK_STORE=false MUST still return 503 DURABLE_STORE_REQUIRED
+    process.env.REQUIRE_DURABLE_WEBHOOK_STORE = 'false';
+    const stubPool = {
+      query: async () => ({ rows: [], rowCount: 0 }),
+      connect: async () => ({
+        query: async () => ({ rows: [], rowCount: 0 }),
+        release: () => undefined,
+      }),
+    } as unknown as ServerConfig['pgPool'];
+
+    await withServer(
+      {
+        nodeEnv: 'production',
+        logLevel: 'silent',
+        pgPool: stubPool,
+        productSessionSecret: 'test-product-session-secret-v14484-32-chars-min',
+        whatsappAppSecret: TEST_WA_APP_SECRET,
+        razorpayPaymentsWebhookSecret: TEST_RZP_WEBHOOK_SECRET,
+      },
+      async (baseUrl) => {
+        const waBody = JSON.stringify({ object: 'whatsapp_business_account', entry: [] });
+        const waSig =
+          'sha256=' + crypto.createHmac('sha256', TEST_WA_APP_SECRET).update(waBody).digest('hex');
+        const waRes = await realFetch(`${baseUrl}/api/integrations/whatsapp/webhook`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': waSig },
+          body: waBody,
+        });
+        assert.equal(waRes.status, 503);
+        assert.equal(((await waRes.json()) as { error: string }).error, 'DURABLE_STORE_REQUIRED');
+
+        const rzpBody = JSON.stringify({
+          event: 'order.paid',
+          created_at: 1735200000,
+          payload: {
+            order: {
+              entity: {
+                id: 'order_prod_override_1',
+                amount: 50000,
+                amount_paid: 50000,
+                amount_due: 0,
+                currency: 'INR',
+                receipt: 'rcpt_prod_ovr_1',
+                status: 'paid',
+              },
+            },
+          },
+        });
+        const rzpSig = crypto.createHmac('sha256', TEST_RZP_WEBHOOK_SECRET).update(rzpBody).digest('hex');
+        const rzpRes = await realFetch(`${baseUrl}/api/integrations/razorpay/payments/webhook`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Razorpay-Signature': rzpSig },
+          body: rzpBody,
+        });
+        assert.equal(rzpRes.status, 503);
+        assert.equal(((await rzpRes.json()) as { error: string }).error, 'DURABLE_STORE_REQUIRED');
+      }
+    );
+  } finally {
+    releaseGraphFetch?.();
+    globalThis.fetch = realFetch;
+    if (prevDurable === undefined) {
+      delete process.env.REQUIRE_DURABLE_WEBHOOK_STORE;
+    } else {
+      process.env.REQUIRE_DURABLE_WEBHOOK_STORE = prevDurable;
+    }
+    if (prevSandboxMode === undefined) {
+      delete process.env.WHATSAPP_SANDBOX_MODE;
+    } else {
+      process.env.WHATSAPP_SANDBOX_MODE = prevSandboxMode;
+    }
+    if (prevAllowlist === undefined) {
+      delete process.env.WHATSAPP_SANDBOX_ALLOWLIST;
+    } else {
+      process.env.WHATSAPP_SANDBOX_ALLOWLIST = prevAllowlist;
+    }
+  }
+});

@@ -390,16 +390,15 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
     RAZORPAY_PAYMENTS_WEBHOOK_SECRET:
       config?.razorpayPaymentsWebhookSecret ?? process.env.RAZORPAY_PAYMENTS_WEBHOOK_SECRET,
   };
-  // H-04/H-05/H-14: Bounded in-process replay/dedupe sets & per-tenant rate limiter
-  const seenWhatsAppSendKeys = new Set<string>();
+  // H-04/H-05/H-14/H-17: Bounded in-process replay/in-flight sets & per-tenant rate limiter
+  const seenWhatsAppIdempotencyKeys = new Set<string>();
+  const inFlightWhatsAppIdempotencyKeys = new Set<string>();
   const seenWhatsAppWebhookKeys = new Set<string>();
   const seenRazorpayPaymentWebhookKeys = new Set<string>();
   const whatsappSendRateBuckets = new Map<string, { count: number; windowStartMs: number }>();
 
-  const isDurableWebhookStoreRequired = (): boolean => {
-    const flag = process.env.REQUIRE_DURABLE_WEBHOOK_STORE;
-    return flag === 'true' || (nodeEnv === 'production' && flag !== 'false');
-  };
+  const isDurableWebhookStoreRequired = (): boolean =>
+    nodeEnv === 'production' || process.env.REQUIRE_DURABLE_WEBHOOK_STORE === 'true';
 
   const checkWhatsAppSendRateLimit = (
     tenantId: string,
@@ -529,7 +528,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         return;
       }
 
-      // V14.48: Meta WhatsApp webhook receiver (raw-body HMAC-SHA256, zero PII logged)
+      // Intentionally fails closed (503 DURABLE_STORE_REQUIRED) in production until a durable DB webhook inbox is authorized post-freeze.
       if (method === 'POST' && url === '/api/integrations/whatsapp/webhook') {
         if (!whatsappAppSecret.trim()) {
           sendJson(res, 503, { error: 'WHATSAPP_APP_SECRET_NOT_CONFIGURED' });
@@ -677,7 +676,10 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           return;
         }
         const scopedSendKey = `${auth.ctx.tenantId}:${idemKey}`;
-        if (seenWhatsAppSendKeys.has(scopedSendKey)) {
+        if (
+          seenWhatsAppIdempotencyKeys.has(scopedSendKey) ||
+          inFlightWhatsAppIdempotencyKeys.has(scopedSendKey)
+        ) {
           sendJson(res, 409, {
             error: 'DUPLICATE_SEND_REQUEST',
             message: 'A WhatsApp send request with this Idempotency-Key has already been received.',
@@ -706,20 +708,27 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           );
           return;
         }
-        const sendResult = await sendTemplateMessage(
-          {
-            to: phoneCheck.digits,
-            templateName: body.templateName.trim(),
-            ...(typeof body.languageCode === 'string' ? { languageCode: body.languageCode } : {}),
-            ...(Array.isArray(body.components)
-              ? { components: body.components as ReadonlyArray<Record<string, unknown>> }
-              : {}),
-          },
-          { env: whatsappEnv }
-        );
-        // H-16: Record idempotency key ONLY when dispatched or outcome is ambiguous (never burn key on NOT_CONFIGURED/REJECTED)
-        if (sendResult.ok || sendResult.outcome === 'UNKNOWN') {
-          recordBoundedKey(seenWhatsAppSendKeys, scopedSendKey);
+        // H-17: Synchronously reserve key in-flight before await to prevent concurrent duplicate sends
+        inFlightWhatsAppIdempotencyKeys.add(scopedSendKey);
+        let sendResult: Awaited<ReturnType<typeof sendTemplateMessage>>;
+        try {
+          sendResult = await sendTemplateMessage(
+            {
+              to: phoneCheck.digits,
+              templateName: body.templateName.trim(),
+              ...(typeof body.languageCode === 'string' ? { languageCode: body.languageCode } : {}),
+              ...(Array.isArray(body.components)
+                ? { components: body.components as ReadonlyArray<Record<string, unknown>> }
+                : {}),
+            },
+            { env: whatsappEnv }
+          );
+          // H-16: Record idempotency key ONLY when dispatched or outcome is ambiguous (never burn key on NOT_CONFIGURED/REJECTED)
+          if (sendResult.ok || sendResult.outcome === 'UNKNOWN') {
+            recordBoundedKey(seenWhatsAppIdempotencyKeys, scopedSendKey);
+          }
+        } finally {
+          inFlightWhatsAppIdempotencyKeys.delete(scopedSendKey);
         }
         if (!sendResult.ok) {
           const status =
@@ -746,7 +755,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         return;
       }
 
-      // V14.48 / V14.48.2: Razorpay Standard Payments webhook receiver (raw-body HMAC-SHA256, durability gate)
+      // Intentionally fails closed (503 DURABLE_STORE_REQUIRED) in production until a durable DB webhook inbox is authorized post-freeze.
       if (method === 'POST' && url === '/api/integrations/razorpay/payments/webhook') {
         if (!razorpayPaymentsWebhookSecret.trim()) {
           sendJson(res, 503, { error: 'RAZORPAY_PAYMENTS_WEBHOOK_SECRET_NOT_CONFIGURED' });
@@ -813,7 +822,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         return;
       }
 
-      // V14.48 / V14.48.2: Authenticated Razorpay order creation (strict validation + unconditional fail-closed 503)
+      // Intentionally fails closed (503 PAYABLE_VERIFICATION_REQUIRED) until an authoritative DB payable table is authorized post-freeze.
       if (method === 'POST' && url === '/api/integrations/razorpay/orders') {
         if (!sessionSecret) {
           sendJson(res, 503, { error: 'AUTH_NOT_CONFIGURED' });
