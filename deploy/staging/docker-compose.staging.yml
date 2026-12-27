@@ -1,0 +1,137 @@
+# AtithiOps V14.46 — Hardened Staging Docker Compose (OVHcloud India 2vCPU / 4GB)
+# Two-network topology:
+#   - `edge`    : external HTTP ingress via host TLS terminator / Cloudflare Tunnel
+#   - `backend` : `internal: true` so PostgreSQL 16 has ZERO internet egress
+#
+# `web` (nginx) and `api` (node) share a network namespace (`network_mode: "service:api"`)
+# so nginx proxies /api/ -> http://127.0.0.1:4000 cleanly without modifying frozen server/index.ts.
+#
+# Pin ALL image digests before deploying to staging:
+#   - nginx:1.27-alpine@sha256:<PIN_CURRENT_VERIFIED_DIGEST>
+#   - postgres:16-alpine@sha256:<PIN_CURRENT_VERIFIED_DIGEST>
+#   - Backup sidecar (age + rclone -> Cloudflare R2 / S3):
+#       <REGISTRY>/atithiops-pg-backup@sha256:<PIN_CURRENT_VERIFIED_DIGEST>
+
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/staging/Dockerfile
+      target: runtime
+    image: atithiops-api:staging
+    restart: unless-stopped
+    env_file:
+      - ./staging.env
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - edge
+      - backend
+    ports:
+      # Exposed by co-located web container via shared network namespace; bind loopback only
+      - "127.0.0.1:8080:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1024m
+    cpus: "0.75"
+    stop_grace_period: 15s
+
+  web:
+    image: nginx:1.27-alpine # Pin @sha256:<PIN_DIGEST> before deploy
+    restart: unless-stopped
+    network_mode: "service:api"
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ../../dist:/usr/share/nginx/html:ro
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx:size=32m
+      - /var/run:size=8m
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - NET_BIND_SERVICE
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: "0.25"
+
+  postgres:
+    image: postgres:16-alpine # Pin @sha256:<PIN_DIGEST> before deploy
+    restart: unless-stopped
+    # Strictly internal network — port 5432 is NEVER published to host or internet
+    networks:
+      - backend
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-atithi_staging}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in staging.env}
+    volumes:
+      - pgdata_staging:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-atithi_staging}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1536m
+    cpus: "0.75"
+
+  # ── Encrypted Off-Host Backup Sidecar Blueprint (6-hour schedule) ──────────
+  # Uncomment and pin digest after provisioning Cloudflare R2 bucket & age public key:
+  #
+  # pg_backup:
+  #   image: ghcr.io/your-org/atithiops-pg-backup:pinned # Pin @sha256:<PIN_DIGEST>
+  #   restart: unless-stopped
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #   networks:
+  #     - backend   # reads pg_dump over internal network
+  #     - edge      # egress only to Cloudflare R2 / S3 HTTPS endpoint
+  #   environment:
+  #     PGHOST: postgres
+  #     PGDATABASE: ${POSTGRES_DB:-atithi_staging}
+  #     PGUSER: ${BACKUP_PG_USER:-pg_backup_ro}
+  #     PGPASSWORD: ${BACKUP_PG_PASSWORD:?Set BACKUP_PG_PASSWORD}
+  #     AGE_RECIPIENT_PUBLIC_KEY: ${AGE_RECIPIENT_PUBLIC_KEY:?Set age1... public key only (no private key on host!)}
+  #     RCLONE_DEST: "r2:atithiops-staging-backups/pg16/"
+  #     BACKUP_INTERVAL_SECONDS: "21600" # Every 6 hours
+  #     # Command blueprint:
+  #     #   pg_dump --format=custom --no-owner | age -r "$AGE_RECIPIENT_PUBLIC_KEY" | rclone rcat "${RCLONE_DEST}$(date -u +%Y%m%dT%H%M%SZ).dump.age"
+  #     # Keep age private key strictly off-host (offline vault) — staging can only encrypt, never decrypt old backups.
+  #   read_only: true
+  #   tmpfs:
+  #     - /tmp:size=256m,noexec,nosuid
+  #   security_opt:
+  #     - no-new-privileges:true
+  #   mem_limit: 256m
+  #   cpus: "0.25"
+
+networks:
+  edge:
+    driver: bridge
+  backend:
+    driver: bridge
+    internal: true
+
+volumes:
+  pgdata_staging:
+    driver: local
