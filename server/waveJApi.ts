@@ -38,7 +38,7 @@ export const DEAD_LETTER_PAYOUT_NOTE =
 export const TRIAL_BALANCE_NOTE =
   'Internal GST invoice sum check (taxable + gst === total)';
 
-function redactLastError(raw: unknown): string | null {
+export function redactLastError(raw: unknown): string | null {
   if (raw === null || raw === undefined) return null;
   const masked = String(raw).replace(/\d{6,}/g, '[REDACTED]');
   return masked.length > 120 ? masked.slice(0, 120) : masked;

@@ -32,9 +32,11 @@ import {
 import {
   DEAD_LETTER_PAYOUT_NOTE,
   STATUTORY_TAX_DISCLAIMER,
+  TRIAL_BALANCE_NOTE,
   WAVE_J_DB_ROLE_CACHE_TTL_MS,
   clearWaveJRestrictedDbRoleCacheForPool,
   handleWaveJRequest,
+  redactLastError,
 } from './waveJApi';
 
 const TEST_SESSION_SECRET = 'wave-j-test-session-secret-0123456789abcdef';
@@ -249,6 +251,22 @@ test('Wave J 60s TTL restricted DB role guard rejects superuser with 503 DB_ROLE
   assert.equal(ok.status, 200);
   assert.equal(ok.json.data.source, 'PG16_LIVE');
   assert.equal(ok.json.data.balanced, true);
+  assert.equal(ok.json.data.balancedNote, TRIAL_BALANCE_NOTE);
+});
+
+test('Wave J redactLastError masks 6+ digit runs, leaves 5-digit numbers untouched, and caps at 120 chars', () => {
+  assert.equal(redactLastError(null), null);
+  assert.equal(redactLastError(undefined), null);
+  assert.equal(redactLastError('HTTP 502 error ref 12345'), 'HTTP 502 error ref 12345');
+  assert.equal(
+    redactLastError('Account 123456789012 rejected UTR 987654 code 54321'),
+    'Account [REDACTED] rejected UTR [REDACTED] code 54321'
+  );
+  const longErr = `Gateway timeout ${'x'.repeat(200)} 99999999`;
+  const redactedLong = redactLastError(longErr);
+  assert.ok(redactedLong !== null);
+  assert.equal(redactedLong.length, 120);
+  assert.equal(redactedLong.includes('99999999'), false);
 });
 
 test(
