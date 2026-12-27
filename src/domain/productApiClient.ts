@@ -1,11 +1,13 @@
 /**
- * AtithiOps V14.34 — Client Session Generation Guard (P1-09A/B/C),
- * Identity-Bound Draft Protection, Date Validation & Strict Runtime
+ * AtithiOps V14.35 — Client Session Generation Guard (P1-09A/B/C),
+ * Identity-Bound Draft Protection, Date Validation & Zod-Backed Runtime
  * Response Schema Validators (P1-10A/B).
  *
  * Pure TypeScript module (zero React / DOM / Node dependencies) so it can be
  * shared by ProductShellView and exercised directly in domain unit tests.
  */
+
+import { z } from 'zod';
 
 export type ClientUserRole = 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN';
 export type ClientPersistenceMode = 'memory' | 'postgres';
@@ -345,11 +347,28 @@ export function validateBookingDateRange(
 }
 
 // ---------------------------------------------------------------------------
-// P1-10A/B: Strict Zero-Dependency Runtime Response Schema Validators
+// P1-10A/B: Strict Zod Runtime Response Schema Validators
 // ---------------------------------------------------------------------------
 
-const VALID_ROLES = new Set<ClientUserRole>(['BUYER', 'AGENCY', 'WORKER', 'ADMIN']);
-const VALID_BOOKING_STATUSES = new Set<ClientBookingStatus>([
+const nonEmptyStringSchema = z
+  .string()
+  .refine((value) => value.trim().length > 0, { message: 'Must be a non-empty string.' });
+
+const safeNonNegIntSchema = z
+  .number()
+  .int()
+  .min(0)
+  .refine((n) => Number.isSafeInteger(n), { message: 'Must be a safe non-negative integer.' });
+
+const safePosIntSchema = z
+  .number()
+  .int()
+  .min(1)
+  .refine((n) => Number.isSafeInteger(n), { message: 'Must be a safe positive integer.' });
+
+const userRoleSchema = z.enum(['BUYER', 'AGENCY', 'WORKER', 'ADMIN']);
+const persistenceModeSchema = z.enum(['memory', 'postgres']);
+const bookingStatusSchema = z.enum([
   'OPEN',
   'ALLOCATED',
   'IN_PROGRESS',
@@ -357,403 +376,259 @@ const VALID_BOOKING_STATUSES = new Set<ClientBookingStatus>([
   'CLOSED',
   'CANCELLED',
 ]);
-const VALID_ASSIGNMENT_STATUSES = new Set<ClientAssignmentStatus>([
-  'OFFERED',
-  'ACCEPTED',
-  'DECLINED',
-  'REPLACED',
-]);
-const VALID_QR_PURPOSES = new Set<ClientQrPurpose>(['CHECK_IN', 'CHECK_OUT']);
-const VALID_REPORT_STATUSES = new Set<ClientReportStatus>([
-  'SUBMITTED',
-  'APPROVED',
-  'REVISION_REQUESTED',
-]);
-const VALID_DISPUTE_STATUSES = new Set<ClientDisputeStatus>([
-  'OPEN',
-  'UNDER_REVIEW',
-  'RESOLVED',
-  'REJECTED',
-]);
+const assignmentStatusSchema = z.enum(['OFFERED', 'ACCEPTED', 'DECLINED', 'REPLACED']);
+const qrPurposeSchema = z.enum(['CHECK_IN', 'CHECK_OUT']);
+const reportStatusSchema = z.enum(['SUBMITTED', 'APPROVED', 'REVISION_REQUESTED']);
+const disputeStatusSchema = z.enum(['OPEN', 'UNDER_REVIEW', 'RESOLVED', 'REJECTED']);
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+export const sessionUserSchema = z.object({
+  sub: nonEmptyStringSchema,
+  tenantId: nonEmptyStringSchema,
+  role: userRoleSchema,
+  displayName: nonEmptyStringSchema,
+  propertyId: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
+});
+
+export const workerOptionSchema = z.object({
+  id: nonEmptyStringSchema,
+  displayName: z.string(),
+});
+
+export const bookingItemSchema = z.object({
+  id: nonEmptyStringSchema,
+  tenantId: nonEmptyStringSchema,
+  buyerUserId: nonEmptyStringSchema,
+  agencyTenantId: z.string().nullable(),
+  propertyId: nonEmptyStringSchema,
+  title: z.string(),
+  roleCode: nonEmptyStringSchema,
+  headcount: safePosIntSchema,
+  startsAt: nonEmptyStringSchema,
+  endsAt: nonEmptyStringSchema,
+  status: bookingStatusSchema,
+  rowVersion: safePosIntSchema,
+  createdAt: nonEmptyStringSchema,
+});
+
+export const assignmentItemSchema = z.object({
+  id: nonEmptyStringSchema,
+  tenantId: nonEmptyStringSchema,
+  bookingId: nonEmptyStringSchema,
+  seatNo: safePosIntSchema,
+  workerId: nonEmptyStringSchema,
+  workerUserId: z.string().nullable(),
+  workerName: z.string(),
+  status: assignmentStatusSchema,
+  replacesId: z.string().nullable(),
+  rowVersion: safePosIntSchema,
+  checkedInAt: z.string().nullable(),
+  checkedOutAt: z.string().nullable(),
+  createdAt: nonEmptyStringSchema,
+});
+
+export const reportItemSchema = z.object({
+  id: nonEmptyStringSchema,
+  tenantId: nonEmptyStringSchema,
+  bookingId: nonEmptyStringSchema,
+  revisionNo: safePosIntSchema,
+  submittedBy: nonEmptyStringSchema,
+  verifiedHeadcount: safeNonNegIntSchema,
+  approvedBy: z.string().nullable(),
+  status: reportStatusSchema,
+  notes: z.string(),
+  createdAt: nonEmptyStringSchema,
+});
+
+export const disputeItemSchema = z.object({
+  id: nonEmptyStringSchema,
+  tenantId: nonEmptyStringSchema,
+  bookingId: nonEmptyStringSchema,
+  openedBy: nonEmptyStringSchema,
+  resolvedBy: z.string().nullable(),
+  status: disputeStatusSchema,
+  evidenceNote: z.string(),
+  resolutionNote: z.string().nullable(),
+  rowVersion: safePosIntSchema,
+  createdAt: nonEmptyStringSchema,
+});
+
+export const loginResponseSchema = z.object({
+  token: nonEmptyStringSchema,
+  audience: z.literal(EXPECTED_PRODUCT_AUDIENCE),
+  persistenceMode: persistenceModeSchema,
+  user: sessionUserSchema,
+});
+
+export const logoutResponseSchema = z.object({
+  loggedOut: z.literal(true),
+  persistenceMode: persistenceModeSchema,
+});
+
+export const bookingsListResponseSchema = z.object({
+  items: z.array(bookingItemSchema),
+  nextCursor: z.string().nullable(),
+  total: safeNonNegIntSchema,
+  availableWorkers: z.array(workerOptionSchema).optional(),
+  persistenceMode: persistenceModeSchema.optional(),
+});
+
+export const bookingDetailResponseSchema = z.object({
+  booking: bookingItemSchema,
+  assignments: z.array(assignmentItemSchema),
+  reports: z.array(reportItemSchema),
+  disputes: z.array(disputeItemSchema),
+  persistenceMode: persistenceModeSchema,
+});
+
+export const bookingMutationResponseSchema = z.object({
+  booking: bookingItemSchema,
+  idempotentReplay: z.boolean().optional(),
+});
+
+export const assignmentMutationResponseSchema = z.object({
+  assignment: assignmentItemSchema,
+  persistenceMode: persistenceModeSchema,
+});
+
+export const gateTokenResponseSchema = z.object({
+  token: nonEmptyStringSchema,
+  jti: nonEmptyStringSchema,
+  purpose: qrPurposeSchema,
+});
+
+export const clockResponseSchema = z.object({
+  clocked: z.literal(true),
+  jti: nonEmptyStringSchema,
+  action: qrPurposeSchema.optional(),
+  assignment: assignmentItemSchema.optional(),
+  booking: bookingItemSchema.optional(),
+  persistenceMode: persistenceModeSchema.optional(),
+});
+
+export const reportMutationResponseSchema = z.object({
+  report: reportItemSchema,
+});
+
+export const reportReviewResponseSchema = z.object({
+  report: reportItemSchema,
+  booking: bookingItemSchema.optional(),
+  persistenceMode: persistenceModeSchema,
+});
+
+export const disputeMutationResponseSchema = z.object({
+  dispute: disputeItemSchema,
+  persistenceMode: persistenceModeSchema,
+});
+
+export const assignmentsMutationResponseSchema = z.object({
+  assignments: z.array(assignmentItemSchema),
+});
+
+function formatZodError(err: z.ZodError, context: string): string {
+  const first = err.issues[0];
+  if (!first) return `${context} failed schema validation.`;
+  const pathStr = first.path.length > 0 ? first.path.join('.') : 'root';
+  return `${context} invalid at "${pathStr}": ${first.message}`;
 }
 
-function isNonEmptyString(v: unknown): v is string {
-  return typeof v === 'string' && v.trim().length > 0;
-}
-
-function isString(v: unknown): v is string {
-  return typeof v === 'string';
-}
-
-function isNullableString(v: unknown): v is string | null {
-  return v === null || typeof v === 'string';
-}
-
-function isSafeNonNegInt(v: unknown): v is number {
-  return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
-}
-
-function isSafePosInt(v: unknown): v is number {
-  return typeof v === 'number' && Number.isSafeInteger(v) && v >= 1;
-}
-
-function isPersistenceMode(v: unknown): v is ClientPersistenceMode {
-  return typeof v === 'string' && ALLOWED_PERSISTENCE_MODES.has(v as ClientPersistenceMode);
+function runZodValidator<T>(
+  schema: z.ZodType<T>,
+  payload: unknown,
+  context: string
+): ValidationResult<T> {
+  const parsed = schema.safeParse(payload);
+  if (!parsed.success) {
+    return { ok: false, reason: formatZodError(parsed.error, context) };
+  }
+  return { ok: true, value: parsed.data };
 }
 
 export function validateSessionUser(payload: unknown): ValidationResult<ClientSessionUser> {
-  if (!isRecord(payload)) return { ok: false, reason: 'Session user payload must be an object.' };
-  if (!isNonEmptyString(payload.sub)) return { ok: false, reason: 'Missing valid user.sub.' };
-  if (!isNonEmptyString(payload.tenantId)) return { ok: false, reason: 'Missing valid user.tenantId.' };
-  if (!isString(payload.role) || !VALID_ROLES.has(payload.role as ClientUserRole)) {
-    return { ok: false, reason: 'Invalid user.role enum value.' };
-  }
-  if (!isNonEmptyString(payload.displayName)) {
-    return { ok: false, reason: 'Missing valid user.displayName.' };
-  }
-  if (payload.propertyId !== undefined && !isNullableString(payload.propertyId)) {
-    return { ok: false, reason: 'Invalid user.propertyId value.' };
-  }
-  return {
-    ok: true,
-    value: {
-      sub: payload.sub,
-      tenantId: payload.tenantId,
-      role: payload.role as ClientUserRole,
-      displayName: payload.displayName,
-      propertyId: (payload.propertyId ?? null) as string | null,
-    },
-  };
+  return runZodValidator(sessionUserSchema, payload, 'Session user');
 }
 
 export function validateLoginResponse(payload: unknown): ValidationResult<ClientLoginResponse> {
-  if (!isRecord(payload)) return { ok: false, reason: 'Login response must be an object.' };
-  if (!isNonEmptyString(payload.token)) return { ok: false, reason: 'Missing session token in login response.' };
-  if (payload.audience !== EXPECTED_PRODUCT_AUDIENCE) {
-    return {
-      ok: false,
-      reason: `Unexpected token audience; expected "${EXPECTED_PRODUCT_AUDIENCE}".`,
-    };
-  }
-  if (!isPersistenceMode(payload.persistenceMode)) {
-    return {
-      ok: false,
-      reason: 'Invalid persistenceMode in login response; expected "memory" or "postgres".',
-    };
-  }
-  const userCheck = validateSessionUser(payload.user);
-  if (!userCheck.ok) return { ok: false, reason: `Login user invalid: ${userCheck.reason}` };
-  return {
-    ok: true,
-    value: {
-      token: payload.token,
-      audience: EXPECTED_PRODUCT_AUDIENCE,
-      persistenceMode: payload.persistenceMode,
-      user: userCheck.value,
-    },
-  };
+  return runZodValidator(loginResponseSchema, payload, 'Login response');
 }
 
 export function validateLogoutResponse(payload: unknown): ValidationResult<ClientLogoutResponse> {
-  if (!isRecord(payload)) return { ok: false, reason: 'Logout response must be an object.' };
-  if (payload.loggedOut !== true) {
-    return { ok: false, reason: 'Logout response must include loggedOut: true.' };
-  }
-  if (!isPersistenceMode(payload.persistenceMode)) {
-    return {
-      ok: false,
-      reason: 'Invalid persistenceMode in logout response; expected "memory" or "postgres".',
-    };
-  }
-  return {
-    ok: true,
-    value: {
-      loggedOut: true,
-      persistenceMode: payload.persistenceMode,
-    },
-  };
+  return runZodValidator(logoutResponseSchema, payload, 'Logout response');
 }
 
 export function validateBookingItem(payload: unknown): ValidationResult<ClientBookingItem> {
-  if (!isRecord(payload)) return { ok: false, reason: 'Booking item must be an object.' };
-  if (!isNonEmptyString(payload.id)) return { ok: false, reason: 'Missing booking.id.' };
-  if (!isNonEmptyString(payload.tenantId)) return { ok: false, reason: 'Missing booking.tenantId.' };
-  if (!isNonEmptyString(payload.buyerUserId)) return { ok: false, reason: 'Missing booking.buyerUserId.' };
-  if (!isNullableString(payload.agencyTenantId)) {
-    return { ok: false, reason: 'Invalid booking.agencyTenantId.' };
-  }
-  if (!isNonEmptyString(payload.propertyId)) return { ok: false, reason: 'Missing booking.propertyId.' };
-  if (!isString(payload.title)) return { ok: false, reason: 'Missing booking.title.' };
-  if (!isNonEmptyString(payload.roleCode)) return { ok: false, reason: 'Missing booking.roleCode.' };
-  if (!isSafePosInt(payload.headcount)) return { ok: false, reason: 'Invalid booking.headcount.' };
-  if (!isNonEmptyString(payload.startsAt) || !isNonEmptyString(payload.endsAt)) {
-    return { ok: false, reason: 'Missing booking start/end timestamps.' };
-  }
-  if (!isString(payload.status) || !VALID_BOOKING_STATUSES.has(payload.status as ClientBookingStatus)) {
-    return { ok: false, reason: 'Invalid booking.status enum.' };
-  }
-  if (!isSafePosInt(payload.rowVersion)) return { ok: false, reason: 'Invalid booking.rowVersion.' };
-  if (!isNonEmptyString(payload.createdAt)) return { ok: false, reason: 'Missing booking.createdAt.' };
-  return { ok: true, value: payload as unknown as ClientBookingItem };
+  return runZodValidator(bookingItemSchema, payload, 'Booking item');
 }
 
 export function validateAssignmentItem(payload: unknown): ValidationResult<ClientAssignmentItem> {
-  if (!isRecord(payload)) return { ok: false, reason: 'Assignment item must be an object.' };
-  if (!isNonEmptyString(payload.id)) return { ok: false, reason: 'Missing assignment.id.' };
-  if (!isNonEmptyString(payload.tenantId)) return { ok: false, reason: 'Missing assignment.tenantId.' };
-  if (!isNonEmptyString(payload.bookingId)) return { ok: false, reason: 'Missing assignment.bookingId.' };
-  if (!isSafePosInt(payload.seatNo)) return { ok: false, reason: 'Invalid assignment.seatNo.' };
-  if (!isNonEmptyString(payload.workerId)) return { ok: false, reason: 'Missing assignment.workerId.' };
-  if (!isNullableString(payload.workerUserId)) return { ok: false, reason: 'Invalid assignment.workerUserId.' };
-  if (!isString(payload.workerName)) return { ok: false, reason: 'Missing assignment.workerName.' };
-  if (
-    !isString(payload.status) ||
-    !VALID_ASSIGNMENT_STATUSES.has(payload.status as ClientAssignmentStatus)
-  ) {
-    return { ok: false, reason: 'Invalid assignment.status enum.' };
-  }
-  if (!isNullableString(payload.replacesId)) return { ok: false, reason: 'Invalid assignment.replacesId.' };
-  if (!isSafePosInt(payload.rowVersion)) return { ok: false, reason: 'Invalid assignment.rowVersion.' };
-  if (!isNullableString(payload.checkedInAt) || !isNullableString(payload.checkedOutAt)) {
-    return { ok: false, reason: 'Invalid assignment attendance timestamps.' };
-  }
-  if (!isNonEmptyString(payload.createdAt)) return { ok: false, reason: 'Missing assignment.createdAt.' };
-  return { ok: true, value: payload as unknown as ClientAssignmentItem };
+  return runZodValidator(assignmentItemSchema, payload, 'Assignment item');
 }
 
 export function validateReportItem(payload: unknown): ValidationResult<ClientReportItem> {
-  if (!isRecord(payload)) return { ok: false, reason: 'Report item must be an object.' };
-  if (!isNonEmptyString(payload.id)) return { ok: false, reason: 'Missing report.id.' };
-  if (!isNonEmptyString(payload.tenantId)) return { ok: false, reason: 'Missing report.tenantId.' };
-  if (!isNonEmptyString(payload.bookingId)) return { ok: false, reason: 'Missing report.bookingId.' };
-  if (!isSafePosInt(payload.revisionNo)) return { ok: false, reason: 'Invalid report.revisionNo.' };
-  if (!isNonEmptyString(payload.submittedBy)) return { ok: false, reason: 'Missing report.submittedBy.' };
-  if (!isSafeNonNegInt(payload.verifiedHeadcount)) {
-    return { ok: false, reason: 'Invalid report.verifiedHeadcount.' };
-  }
-  if (!isNullableString(payload.approvedBy)) return { ok: false, reason: 'Invalid report.approvedBy.' };
-  if (!isString(payload.status) || !VALID_REPORT_STATUSES.has(payload.status as ClientReportStatus)) {
-    return { ok: false, reason: 'Invalid report.status enum.' };
-  }
-  if (!isString(payload.notes)) return { ok: false, reason: 'Missing report.notes.' };
-  if (!isNonEmptyString(payload.createdAt)) return { ok: false, reason: 'Missing report.createdAt.' };
-  return { ok: true, value: payload as unknown as ClientReportItem };
+  return runZodValidator(reportItemSchema, payload, 'Report item');
 }
 
 export function validateDisputeItem(payload: unknown): ValidationResult<ClientDisputeItem> {
-  if (!isRecord(payload)) return { ok: false, reason: 'Dispute item must be an object.' };
-  if (!isNonEmptyString(payload.id)) return { ok: false, reason: 'Missing dispute.id.' };
-  if (!isNonEmptyString(payload.tenantId)) return { ok: false, reason: 'Missing dispute.tenantId.' };
-  if (!isNonEmptyString(payload.bookingId)) return { ok: false, reason: 'Missing dispute.bookingId.' };
-  if (!isNonEmptyString(payload.openedBy)) return { ok: false, reason: 'Missing dispute.openedBy.' };
-  if (!isNullableString(payload.resolvedBy)) return { ok: false, reason: 'Invalid dispute.resolvedBy.' };
-  if (!isString(payload.status) || !VALID_DISPUTE_STATUSES.has(payload.status as ClientDisputeStatus)) {
-    return { ok: false, reason: 'Invalid dispute.status enum.' };
-  }
-  if (!isString(payload.evidenceNote)) return { ok: false, reason: 'Missing dispute.evidenceNote.' };
-  if (!isNullableString(payload.resolutionNote)) {
-    return { ok: false, reason: 'Invalid dispute.resolutionNote.' };
-  }
-  if (!isSafePosInt(payload.rowVersion)) return { ok: false, reason: 'Invalid dispute.rowVersion.' };
-  if (!isNonEmptyString(payload.createdAt)) return { ok: false, reason: 'Missing dispute.createdAt.' };
-  return { ok: true, value: payload as unknown as ClientDisputeItem };
+  return runZodValidator(disputeItemSchema, payload, 'Dispute item');
 }
 
 export function validateBookingsListResponse(
   payload: unknown
 ): ValidationResult<ClientBookingsListResponse> {
-  if (!isRecord(payload)) return { ok: false, reason: 'Bookings list response must be an object.' };
-  if (!Array.isArray(payload.items)) return { ok: false, reason: 'Bookings list missing items array.' };
-  for (let i = 0; i < payload.items.length; i += 1) {
-    const check = validateBookingItem(payload.items[i]);
-    if (!check.ok) return { ok: false, reason: `items[${i}] invalid: ${check.reason}` };
-  }
-  if (!isNullableString(payload.nextCursor)) {
-    return { ok: false, reason: 'Bookings list nextCursor must be string or null.' };
-  }
-  if (!isSafeNonNegInt(payload.total)) {
-    return { ok: false, reason: 'Bookings list total must be a non-negative integer.' };
-  }
-  if (payload.availableWorkers !== undefined) {
-    if (!Array.isArray(payload.availableWorkers)) {
-      return { ok: false, reason: 'availableWorkers must be an array.' };
-    }
-    for (let i = 0; i < payload.availableWorkers.length; i += 1) {
-      const w = payload.availableWorkers[i];
-      if (!isRecord(w) || !isNonEmptyString(w.id) || !isString(w.displayName)) {
-        return { ok: false, reason: `availableWorkers[${i}] invalid.` };
-      }
-    }
-  }
-  if (payload.persistenceMode !== undefined && !isPersistenceMode(payload.persistenceMode)) {
-    return { ok: false, reason: 'persistenceMode must be "memory" or "postgres".' };
-  }
-  return { ok: true, value: payload as unknown as ClientBookingsListResponse };
+  return runZodValidator(bookingsListResponseSchema, payload, 'Bookings list response');
 }
 
 export function validateBookingDetailResponse(
   payload: unknown
 ): ValidationResult<ClientBookingDetail> {
-  if (!isRecord(payload)) return { ok: false, reason: 'Booking detail response must be an object.' };
-  const bookingCheck = validateBookingItem(payload.booking);
-  if (!bookingCheck.ok) return { ok: false, reason: `booking invalid: ${bookingCheck.reason}` };
-  if (!Array.isArray(payload.assignments)) {
-    return { ok: false, reason: 'Booking detail missing assignments array.' };
-  }
-  for (let i = 0; i < payload.assignments.length; i += 1) {
-    const check = validateAssignmentItem(payload.assignments[i]);
-    if (!check.ok) return { ok: false, reason: `assignments[${i}] invalid: ${check.reason}` };
-  }
-  if (!Array.isArray(payload.reports)) {
-    return { ok: false, reason: 'Booking detail missing reports array.' };
-  }
-  for (let i = 0; i < payload.reports.length; i += 1) {
-    const check = validateReportItem(payload.reports[i]);
-    if (!check.ok) return { ok: false, reason: `reports[${i}] invalid: ${check.reason}` };
-  }
-  if (!Array.isArray(payload.disputes)) {
-    return { ok: false, reason: 'Booking detail missing disputes array.' };
-  }
-  for (let i = 0; i < payload.disputes.length; i += 1) {
-    const check = validateDisputeItem(payload.disputes[i]);
-    if (!check.ok) return { ok: false, reason: `disputes[${i}] invalid: ${check.reason}` };
-  }
-  if (!isPersistenceMode(payload.persistenceMode)) {
-    return { ok: false, reason: 'Booking detail persistenceMode must be "memory" or "postgres".' };
-  }
-  return { ok: true, value: payload as unknown as ClientBookingDetail };
+  return runZodValidator(bookingDetailResponseSchema, payload, 'Booking detail response');
 }
 
 export function validateBookingMutationResponse(
   payload: unknown
 ): ValidationResult<ClientBookingMutationResponse> {
-  if (!isRecord(payload)) return { ok: false, reason: 'Booking mutation response must be an object.' };
-  const check = validateBookingItem(payload.booking);
-  if (!check.ok) return { ok: false, reason: `booking invalid: ${check.reason}` };
-  return { ok: true, value: payload as unknown as ClientBookingMutationResponse };
+  return runZodValidator(bookingMutationResponseSchema, payload, 'Booking mutation response');
 }
 
 export function validateAssignmentMutationResponse(
   payload: unknown
 ): ValidationResult<ClientAssignmentMutationResponse> {
-  if (!isRecord(payload)) return { ok: false, reason: 'Assignment mutation response must be an object.' };
-  const check = validateAssignmentItem(payload.assignment);
-  if (!check.ok) return { ok: false, reason: `assignment invalid: ${check.reason}` };
-  if (!isPersistenceMode(payload.persistenceMode)) {
-    return { ok: false, reason: 'Assignment mutation persistenceMode must be "memory" or "postgres".' };
-  }
-  return {
-    ok: true,
-    value: {
-      assignment: check.value,
-      persistenceMode: payload.persistenceMode,
-    },
-  };
+  return runZodValidator(assignmentMutationResponseSchema, payload, 'Assignment mutation response');
 }
 
 export function validateGateTokenResponse(
   payload: unknown
 ): ValidationResult<ClientGateTokenResponse> {
-  if (!isRecord(payload)) return { ok: false, reason: 'Gate token response must be an object.' };
-  if (!isNonEmptyString(payload.token)) return { ok: false, reason: 'Missing QR token.' };
-  if (!isNonEmptyString(payload.jti)) return { ok: false, reason: 'Missing QR jti.' };
-  if (!isString(payload.purpose) || !VALID_QR_PURPOSES.has(payload.purpose as ClientQrPurpose)) {
-    return { ok: false, reason: 'Invalid QR purpose enum.' };
-  }
-  return { ok: true, value: payload as unknown as ClientGateTokenResponse };
+  return runZodValidator(gateTokenResponseSchema, payload, 'Gate token response');
 }
 
 export function validateClockResponse(payload: unknown): ValidationResult<ClientClockResponse> {
-  if (!isRecord(payload)) return { ok: false, reason: 'Clock response must be an object.' };
-  if (payload.clocked !== true) {
-    return { ok: false, reason: 'Clock response must confirm clocked: true.' };
-  }
-  if (!isNonEmptyString(payload.jti)) return { ok: false, reason: 'Missing clock jti.' };
-  if (
-    payload.action !== undefined &&
-    (!isString(payload.action) || !VALID_QR_PURPOSES.has(payload.action as ClientQrPurpose))
-  ) {
-    return { ok: false, reason: 'Invalid clock action enum; expected CHECK_IN or CHECK_OUT.' };
-  }
-  if (payload.assignment !== undefined) {
-    const aCheck = validateAssignmentItem(payload.assignment);
-    if (!aCheck.ok) return { ok: false, reason: `clock assignment invalid: ${aCheck.reason}` };
-  }
-  if (payload.booking !== undefined) {
-    const bCheck = validateBookingItem(payload.booking);
-    if (!bCheck.ok) return { ok: false, reason: `clock booking invalid: ${bCheck.reason}` };
-  }
-  if (payload.persistenceMode !== undefined && !isPersistenceMode(payload.persistenceMode)) {
-    return { ok: false, reason: 'Clock persistenceMode must be "memory" or "postgres".' };
-  }
-  return { ok: true, value: payload as unknown as ClientClockResponse };
+  return runZodValidator(clockResponseSchema, payload, 'Clock response');
 }
 
 export function validateReportMutationResponse(
   payload: unknown
 ): ValidationResult<ClientReportMutationResponse> {
-  if (!isRecord(payload)) return { ok: false, reason: 'Report mutation response must be an object.' };
-  const check = validateReportItem(payload.report);
-  if (!check.ok) return { ok: false, reason: `report invalid: ${check.reason}` };
-  return { ok: true, value: payload as unknown as ClientReportMutationResponse };
+  return runZodValidator(reportMutationResponseSchema, payload, 'Report mutation response');
 }
 
 export function validateReportReviewResponse(
   payload: unknown
 ): ValidationResult<ClientReportReviewResponse> {
-  if (!isRecord(payload)) return { ok: false, reason: 'Report review response must be an object.' };
-  const reportCheck = validateReportItem(payload.report);
-  if (!reportCheck.ok) return { ok: false, reason: `report invalid: ${reportCheck.reason}` };
-  let booking: ClientBookingItem | undefined;
-  if (payload.booking !== undefined) {
-    const bookingCheck = validateBookingItem(payload.booking);
-    if (!bookingCheck.ok) return { ok: false, reason: `booking invalid: ${bookingCheck.reason}` };
-    booking = bookingCheck.value;
-  }
-  if (!isPersistenceMode(payload.persistenceMode)) {
-    return { ok: false, reason: 'Report review persistenceMode must be "memory" or "postgres".' };
-  }
-  return {
-    ok: true,
-    value: {
-      report: reportCheck.value,
-      ...(booking ? { booking } : {}),
-      persistenceMode: payload.persistenceMode,
-    },
-  };
+  return runZodValidator(reportReviewResponseSchema, payload, 'Report review response');
 }
 
 export function validateDisputeMutationResponse(
   payload: unknown
 ): ValidationResult<ClientDisputeMutationResponse> {
-  if (!isRecord(payload)) return { ok: false, reason: 'Dispute mutation response must be an object.' };
-  const check = validateDisputeItem(payload.dispute);
-  if (!check.ok) return { ok: false, reason: `dispute invalid: ${check.reason}` };
-  if (!isPersistenceMode(payload.persistenceMode)) {
-    return { ok: false, reason: 'Dispute mutation persistenceMode must be "memory" or "postgres".' };
-  }
-  return {
-    ok: true,
-    value: {
-      dispute: check.value,
-      persistenceMode: payload.persistenceMode,
-    },
-  };
+  return runZodValidator(disputeMutationResponseSchema, payload, 'Dispute mutation response');
 }
 
 export function validateAssignmentsMutationResponse(
   payload: unknown
 ): ValidationResult<ClientAssignmentsMutationResponse> {
-  if (!isRecord(payload)) return { ok: false, reason: 'Assignments response must be an object.' };
-  if (!Array.isArray(payload.assignments)) {
-    return { ok: false, reason: 'Assignments response missing assignments array.' };
-  }
-  for (let i = 0; i < payload.assignments.length; i += 1) {
-    const check = validateAssignmentItem(payload.assignments[i]);
-    if (!check.ok) return { ok: false, reason: `assignments[${i}] invalid: ${check.reason}` };
-  }
-  return { ok: true, value: payload as unknown as ClientAssignmentsMutationResponse };
+  return runZodValidator(assignmentsMutationResponseSchema, payload, 'Assignments response');
 }

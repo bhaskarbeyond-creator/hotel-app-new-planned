@@ -4672,3 +4672,121 @@ test('[T-V1434-01] V14.34 Behavioral: Strict mutation schemas, semantic checks, 
     assert.equal(validRange.endsAtIso, '2026-12-27T18:00:00.000Z');
   }
 });
+
+test('[T-V1435-01] V14.35 Open-Source Upgrades: zod strict schemas, papaparse multiline CSV, real qrcode DataURL, and idb offline queue wrapper', async () => {
+  const api = await import('./productApiClient');
+  const csv = await import('./agencyCsvImport');
+  const qr = await import('../components/OfflineQrTokenCard');
+  const queue = await import('./offlineActionQueue');
+
+  // 1. Zod strict schema checks (whitespace-only strings, non-int version, semantic checks, {})
+  assert.equal(api.loginResponseSchema.safeParse({}).success, false);
+  assert.equal(api.logoutResponseSchema.safeParse({}).success, false);
+  assert.equal(api.assignmentMutationResponseSchema.safeParse({}).success, false);
+  assert.equal(api.reportReviewResponseSchema.safeParse({}).success, false);
+  assert.equal(api.disputeMutationResponseSchema.safeParse({}).success, false);
+  assert.equal(api.clockResponseSchema.safeParse({}).success, false);
+
+  assert.equal(
+    api.validateLoginResponse({
+      token: '   ',
+      audience: 'product-v1',
+      persistenceMode: 'postgres',
+      user: {
+        sub: 'u-1',
+        tenantId: 't-1',
+        role: 'BUYER',
+        displayName: 'Test User',
+      },
+    }).ok,
+    false,
+    'Zod nonEmptyStringSchema must reject whitespace-only token'
+  );
+  assert.equal(
+    api.validateLoginResponse({
+      token: 'tok-ok',
+      audience: 'legacy-v0',
+      persistenceMode: 'memory',
+      user: {
+        sub: 'u-1',
+        tenantId: 't-1',
+        role: 'BUYER',
+        displayName: 'Test User',
+      },
+    }).ok,
+    false
+  );
+  assert.equal(
+    api.validateClockResponse({ clocked: false, jti: 'jti-123' }).ok,
+    false
+  );
+  assert.equal(
+    api.validateBookingItem({
+      id: 'bk-1',
+      tenantId: 't-1',
+      buyerUserId: 'u-1',
+      agencyTenantId: null,
+      propertyId: 'p-1',
+      title: 'Test',
+      roleCode: 'SERVER',
+      headcount: 4,
+      startsAt: '2026-12-27T10:00:00.000Z',
+      endsAt: '2026-12-27T14:00:00.000Z',
+      status: 'OPEN',
+      rowVersion: 1.5,
+      createdAt: '2026-12-26T10:00:00.000Z',
+    }).ok,
+    false,
+    'Zod safePosIntSchema must reject fractional rowVersion'
+  );
+
+  // 2. papaparse: multiline quoted fields, escaped quotes (""), UTF-8 BOM, CRLF & duplicate detection
+  const multilineCsv = [
+    '\uFEFF"Full Name","WhatsApp Phone","Role","City / Zone"',
+    '"Rao, ""Ravi""\nKumar","+91 98765 43210","Banquet\nServer","Vizag,\nAP"',
+    '"Meera Nair","९८७६५४३२११","Captain","Hyderabad"',
+    '"Duplicate Ravi","09876543210","Steward","Vizag"',
+    '',
+  ].join('\r\n');
+  const parsed = csv.importAgencyRosterCsv(multilineCsv);
+  assert.equal(parsed.error, undefined);
+  assert.equal(parsed.totalDataRows, 3);
+  assert.equal(parsed.validRows.length, 2);
+  assert.equal(parsed.invalidRows.length, 1);
+  assert.equal(parsed.duplicateCount, 1);
+  assert.equal(parsed.validRows[0].name, 'Rao, "Ravi" Kumar');
+  assert.equal(parsed.validRows[0].phone, '+919876543210');
+  assert.equal(parsed.validRows[0].role, 'BANQUET_SERVER');
+  assert.equal(parsed.validRows[0].city, 'Vizag, AP');
+  assert.equal(parsed.validRows[1].phone, '+919876543211'); // Devanagari digits normalized
+  assert.equal(parsed.invalidRows[0].duplicateOfRow, 2);
+
+  // 3. qrcode: real ISO-standard PNG data URL generated completely offline
+  const dataUrl = await qr.generateOfflineQrDataUrl('jti-vizag-hall-001');
+  assert.ok(dataUrl.startsWith('data:image/png;base64,'), 'Must produce real PNG QR data URL');
+  assert.ok(dataUrl.length > 200, 'QR PNG payload should be non-trivial');
+  await assert.rejects(() => qr.generateOfflineQrDataUrl('   '));
+
+  // 4. idb offline action queue wrapper API & fail-closed guard when indexedDB is absent
+  const key1 = queue.createClientIdempotencyKey('gate');
+  const key2 = queue.createClientIdempotencyKey('gate');
+  assert.ok(key1.startsWith('gate-'));
+  assert.notEqual(key1, key2);
+
+  const q = queue.createOfflineActionQueue('atithiops-test-queue');
+  assert.equal(typeof q.enqueue, 'function');
+  assert.equal(typeof q.listPending, 'function');
+  assert.equal(typeof q.markSynced, 'function');
+  assert.equal(typeof q.clearQueue, 'function');
+  if (typeof indexedDB === 'undefined') {
+    await assert.rejects(
+      () =>
+        q.enqueue({
+          actionType: 'CHECK_IN',
+          assignmentId: 'as-1',
+          payload: { jti: 'jti-1' },
+        }),
+      /IndexedDB is not available/
+    );
+  }
+});

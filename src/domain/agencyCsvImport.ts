@@ -1,11 +1,14 @@
 /**
- * AtithiOps V14.33 — 10-Minute WhatsApp/Excel Agency CSV Roster Importer
+ * AtithiOps V14.35 — 10-Minute WhatsApp/Excel Agency CSV Roster Importer
  *
- * Pure, zero-dependency RFC-4180 CSV parser & validator.
- * Auto-maps common agency header aliases, normalizes Indian mobile numbers
- * (+91 / 10-digit / Indic digits), detects duplicate phones, and returns a
- * typed preview with clear per-row error reasons. Never performs network calls.
+ * Uses `papaparse` internally for battle-tested Excel/WhatsApp CSV parsing
+ * (quoted commas, multiline quoted fields, escaped quotes, UTF-8 BOM, and
+ * CRLF/LF/CR endings). Preserves exact exported API, auto-mapped header aliases,
+ * Indian mobile normalization (+91 / 10-digit / Indic digits), and duplicate
+ * phone detection. Never performs network calls.
  */
+
+import Papa from 'papaparse';
 
 export type CsvCanonicalField = 'name' | 'phone' | 'role' | 'city';
 
@@ -142,59 +145,20 @@ export function normalizeIndianPhone(raw: string): string | null {
 }
 
 /**
- * Minimal RFC-4180 CSV parser supporting quoted fields, escaped quotes (""),
- * embedded commas/newlines, BOM stripping, and CRLF/LF/CR line endings.
+ * Parses CSV text via `papaparse`, supporting quoted fields, escaped quotes,
+ * embedded commas, multiline quoted fields, BOM stripping, and CRLF/LF/CR endings.
  */
 export function parseCsvRecords(rawCsv: string): string[][] {
   const text = rawCsv.replace(/^\uFEFF/, '');
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = '';
-  let inQuotes = false;
-
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i];
-    if (inQuotes) {
-      if (ch === '"') {
-        if (text[i + 1] === '"') {
-          field += '"';
-          i += 1;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        field += ch;
-      }
-      continue;
-    }
-    if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === ',') {
-      row.push(field);
-      field = '';
-    } else if (ch === '\r') {
-      row.push(field);
-      field = '';
-      rows.push(row);
-      row = [];
-      if (text[i + 1] === '\n') i += 1;
-    } else if (ch === '\n') {
-      row.push(field);
-      field = '';
-      rows.push(row);
-      row = [];
-    } else {
-      field += ch;
-    }
-  }
-
-  if (inQuotes || field.length > 0 || row.length > 0) {
-    row.push(field);
-    rows.push(row);
-  }
-
-  // Filter out completely blank trailing/spacer lines
-  return rows.filter((r) => r.some((cell) => cell.trim().length > 0));
+  if (text.trim().length === 0) return [];
+  const parsed = Papa.parse<string[]>(text, {
+    header: false,
+    skipEmptyLines: 'greedy',
+    dynamicTyping: false,
+  });
+  return parsed.data
+    .map((row) => row.map((cell) => (typeof cell === 'string' ? cell : String(cell ?? ''))))
+    .filter((r) => r.some((cell) => cell.trim().length > 0));
 }
 
 function autoMapColumns(headers: readonly string[]): {

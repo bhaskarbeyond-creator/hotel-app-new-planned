@@ -1,18 +1,20 @@
 /**
- * AtithiOps V14.33 — P1-11 Offline-Safe High-Contrast QR & Paper Backup Code Card
+ * AtithiOps V14.35 — P1-11 Offline-Safe Real QR Code & Paper Backup Code Card
  *
- * Displays a crisp high-contrast deterministic visual matrix preview + copyable
- * 6-character paper backup code derived from the minted token `jti` for low-signal
- * basement banquet halls. Clearly states that local display does NOT confirm
- * server attendance until verified online.
+ * Generates a real ISO-standard camera-scannable QR code completely offline in
+ * the browser via `qrcode` (`QRCode.toDataURL`), paired with a high-contrast
+ * copyable 6-character unambiguous paper backup code derived from the minted
+ * token `jti` for low-signal basement banquet halls. Clearly states that local
+ * display does NOT confirm server attendance until verified online.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import QRCode from 'qrcode';
 import { Check, Copy, QrCode, WifiOff } from 'lucide-react';
 
 const BACKUP_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // Omits ambiguous 0/O/1/I
 
-/** Deterministic 32-bit FNV-1a hash used only for visual preview & backup code derivation. */
+/** Deterministic 32-bit FNV-1a hash used only for backup code derivation & matrix helper. */
 function fnv1a32(input: string, seed = 0x811c9dc5): number {
   let hash = seed >>> 0;
   for (let i = 0; i < input.length; i += 1) {
@@ -36,7 +38,7 @@ export function derivePaperBackupCode(jti: string): string {
   return out;
 }
 
-/** Builds a deterministic high-contrast 11x11 boolean matrix with corner finder squares. */
+/** Builds a deterministic high-contrast boolean matrix helper (kept exported for legacy tests). */
 export function buildTokenPreviewMatrix(jti: string, size = 11): boolean[][] {
   const grid: boolean[][] = Array.from({ length: size }, () => Array<boolean>(size).fill(false));
   const paintFinder = (ox: number, oy: number) => {
@@ -66,6 +68,23 @@ export function buildTokenPreviewMatrix(jti: string, size = 11): boolean[][] {
   return grid;
 }
 
+/** Generates a real ISO-standard QR code data URL completely offline in the browser. */
+export async function generateOfflineQrDataUrl(payload: string): Promise<string> {
+  const safePayload = payload.trim();
+  if (!safePayload) {
+    throw new Error('Cannot generate QR code for an empty payload.');
+  }
+  return QRCode.toDataURL(safePayload, {
+    width: 176,
+    margin: 2,
+    errorCorrectionLevel: 'M',
+    color: {
+      dark: '#0F172A',
+      light: '#FFFFFF',
+    },
+  });
+}
+
 export function OfflineQrTokenCard({
   jti,
   purpose,
@@ -74,9 +93,26 @@ export function OfflineQrTokenCard({
   purpose: 'CHECK_IN' | 'CHECK_OUT';
 }) {
   const [copied, setCopied] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [qrError, setQrError] = useState<string | null>(null);
   const backupCode = useMemo(() => derivePaperBackupCode(jti), [jti]);
-  const matrix = useMemo(() => buildTokenPreviewMatrix(jti, 11), [jti]);
   const formattedCode = `${backupCode.slice(0, 3)}-${backupCode.slice(3, 6)}`;
+
+  useEffect(() => {
+    let active = true;
+    setQrDataUrl(null);
+    setQrError(null);
+    generateOfflineQrDataUrl(jti)
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrError('QR render unavailable; use the 6-char paper backup code.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [jti]);
 
   const handleCopy = async () => {
     try {
@@ -109,24 +145,23 @@ export function OfflineQrTokenCard({
       </div>
 
       <div className="flex flex-col sm:flex-row gap-3.5 items-start sm:items-center">
-        {/* Deterministic high-contrast visual matrix preview */}
-        <div className="bg-white border-2 border-[#0F172A] p-1.5 rounded shrink-0">
-          <svg
-            width="88"
-            height="88"
-            viewBox="0 0 11 11"
-            role="img"
-            aria-label={`Deterministic visual matrix preview for ${purpose} token`}
-            className="block"
-            shapeRendering="crispEdges"
-          >
-            <rect width="11" height="11" fill="#FFFFFF" />
-            {matrix.map((row, r) =>
-              row.map((filled, c) =>
-                filled ? <rect key={`${r}-${c}`} x={c} y={r} width="1" height="1" fill="#0F172A" /> : null
-              )
-            )}
-          </svg>
+        {/* Real ISO-standard camera-scannable QR code rendered completely offline */}
+        <div className="bg-white border-2 border-[#0F172A] p-1.5 rounded shrink-0 flex items-center justify-center w-[104px] h-[104px]">
+          {qrDataUrl ? (
+            <img
+              src={qrDataUrl}
+              width={88}
+              height={88}
+              alt={`Scannable ${purpose} QR code for token ${jti}`}
+              className="block w-[88px] h-[88px]"
+            />
+          ) : qrError ? (
+            <span className="text-[10px] text-center text-[#9A3412] leading-tight px-1">
+              {qrError}
+            </span>
+          ) : (
+            <span className="text-[10px] font-mono text-[#64748B]">Rendering…</span>
+          )}
         </div>
 
         <div className="space-y-2 flex-1 min-w-0">
@@ -165,7 +200,7 @@ export function OfflineQrTokenCard({
             jti: {jti} (single-use; CHECK_OUT requires prior CHECK_IN)
           </div>
           <p className="text-[11px] text-[#334155] leading-relaxed">
-            Low-signal basement banquet hall fallback: show this visual preview and 6-char code to the gate supervisor for manual log entry if offline. Display alone does not confirm server attendance.
+            Low-signal basement banquet hall fallback: scan this offline-rendered QR code or show the 6-char code to the gate supervisor for manual log entry. Display alone does not confirm server attendance.
           </p>
         </div>
       </div>
