@@ -285,22 +285,32 @@ jobs:
             ON CONFLICT (id) DO NOTHING;
           COMMIT;
           SQL
+          set -euo pipefail
+          rm -f /tmp/pg-step8-*.log
           echo "=== running server/pg.integration.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/pg.integration.test.ts
+          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/pg.integration.test.ts 2>&1 | tee /tmp/pg-step8-pg-integration.log
           echo "=== running server/pilotOps.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/pilotOps.test.ts
+          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/pilotOps.test.ts 2>&1 | tee /tmp/pg-step8-pilot-ops.log
           echo "=== running server/waveB.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveB.test.ts
+          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveB.test.ts 2>&1 | tee /tmp/pg-step8-wave-b.log
           echo "=== running server/waveC.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveC.test.ts
+          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveC.test.ts 2>&1 | tee /tmp/pg-step8-wave-c.log
           echo "=== running server/waveD.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveD.test.ts
+          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveD.test.ts 2>&1 | tee /tmp/pg-step8-wave-d.log
           echo "=== running server/waveE.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveE.test.ts
+          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveE.test.ts 2>&1 | tee /tmp/pg-step8-wave-e.log
           echo "=== running server/waveF.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveF.test.ts
+          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveF.test.ts 2>&1 | tee /tmp/pg-step8-wave-f.log
           echo "=== running server/pilotGoldenPath.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/pilotGoldenPath.test.ts
+          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/pilotGoldenPath.test.ts 2>&1 | tee /tmp/pg-step8-pilot-golden-path.log
+      - name: Upload postgres16 step-8 test logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pg-step8-logs
+          path: /tmp/pg-step8-*.log
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Verify populated legacy-DB upgrade via 002_v14_25_upgrade.sql
         run: |
           set -euo pipefail

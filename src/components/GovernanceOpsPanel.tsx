@@ -886,7 +886,9 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
                   data-testid="outbox-dead-letter-count"
                   className="inline-flex items-center px-2.5 py-1 text-[11px] font-mono rounded border bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA] tabular-nums"
                 >
-                  {deadLetterRes.data?.failedCount ?? 0} FAILED
+                  {deadLetterRes.status === 'live' && deadLetterRes.data !== null
+                    ? `${deadLetterRes.data.failedCount} FAILED`
+                    : '—'}
                 </span>
               </div>
               <DataTableShell

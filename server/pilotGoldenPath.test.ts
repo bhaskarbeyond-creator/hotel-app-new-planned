@@ -414,10 +414,14 @@ test(
     const pwHash = hashPassword(pw);
     const todayIst = getIstIsoDate();
     const futureIst = addDaysIst(todayIst, 120);
-    const shiftStart = new Date(Date.now() + 2 * 3600_000).toISOString();
-    const shiftEnd = new Date(Date.now() + 8 * 3600_000).toISOString();
-    const overlapStart = new Date(Date.now() + 4 * 3600_000).toISOString();
-    const overlapEnd = new Date(Date.now() + 10 * 3600_000).toISOString();
+    const shiftDayIst = addDaysIst(todayIst, 1);
+    const quoteValidUntil = `${addDaysIst(todayIst, 2)}T12:00:00.000Z`;
+    const shiftStart = `${shiftDayIst}T06:30:00.000Z`; // 12:00 IST
+    const shiftEnd = `${shiftDayIst}T12:30:00.000Z`; // 18:00 IST
+    const overlapStart = `${shiftDayIst}T08:30:00.000Z`; // 14:00 IST
+    const overlapEnd = `${shiftDayIst}T14:30:00.000Z`; // 20:00 IST
+    const workerRosterId = crypto.randomUUID();
+    const workerPhoneHash = crypto.createHash('sha256').update(`worker-phone:${runTag}`).digest('hex');
 
     await withTenantTx(pool, { tenantId, role: 'app_runtime' }, async (client) => {
       const users = [
@@ -445,6 +449,20 @@ test(
           [tenantId, bId, ids.buyer, propId, title, shiftStart, shiftEnd]
         );
       }
+
+      // Seed Wave A worker roster & accepted seat assignment required by POST /api/v1/pilot-ops/shift-alerts
+      await client.query(
+        `INSERT INTO atithi_product_v1.workers
+           (tenant_id, id, user_id, agency_id, display_name, phone_hash, verified, active)
+         VALUES ($1, $2, $3, $4, 'Vizag Captain', $5, true, true)`,
+        [tenantId, workerRosterId, ids.worker, ids.agency, workerPhoneHash]
+      );
+      await client.query(
+        `INSERT INTO atithi_product_v1.assignments
+           (tenant_id, id, booking_id, seat_no, worker_id, status, row_version)
+         VALUES ($1, $2, $3, 1, $4, 'ACCEPTED', 1)`,
+        [tenantId, crypto.randomUUID(), bookingId, workerRosterId]
+      );
     });
 
     const repo = createPgProductRepository(pool, { role: 'app_runtime' });
@@ -497,7 +515,7 @@ test(
           bookingId,
           quotedRatePaise: 85000,
           headcount: 4,
-          validUntil: new Date(Date.now() + 24 * 3600_000).toISOString(),
+          validUntil: quoteValidUntil,
           notes: 'Vizag pilot banquet staffing quote',
         },
       });
@@ -511,7 +529,7 @@ test(
           bookingId: bookingOverlapId,
           quotedRatePaise: 85000,
           headcount: 2,
-          validUntil: new Date(Date.now() + 24 * 3600_000).toISOString(),
+          validUntil: quoteValidUntil,
         },
       });
       assert.equal(quote2.status, 201, quote2.text);
