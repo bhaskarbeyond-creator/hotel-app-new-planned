@@ -431,8 +431,13 @@ function parseIsoTimestamp(val: unknown): string {
   return String(val ?? '');
 }
 
-function parseIsoDate(val: unknown): string {
-  if (val instanceof Date) return val.toISOString().slice(0, 10);
+export function parseIsoDate(val: unknown): string {
+  if (val instanceof Date) {
+    const y = val.getFullYear();
+    const m = String(val.getMonth() + 1).padStart(2, '0');
+    const d = String(val.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
   const str = String(val ?? '');
   return str.length >= 10 ? str.slice(0, 10) : str;
 }
@@ -687,7 +692,7 @@ export async function handlePilotOpsRequest(
         const rows = await withTenantTx(pool, txCtx, async (client) => {
           if (principal.role === 'WORKER') {
             const q = await client.query(
-              `SELECT id, tenant_id, worker_user_id, doc_type, last4_masked, expiry_date, status, created_at, updated_at
+              `SELECT id, tenant_id, worker_user_id, doc_type, last4_masked, expiry_date::text AS expiry_date, status, created_at, updated_at
                FROM atithi_product_v1.worker_kyc_docs
                WHERE worker_user_id = $1
                ORDER BY created_at DESC
@@ -699,7 +704,7 @@ export async function handlePilotOpsRequest(
           if (principal.role === 'AGENCY') {
             // A51-05: Agency only reads KYC rows for workers belonging to their agency roster
             const q = await client.query(
-              `SELECT k.id, k.tenant_id, k.worker_user_id, k.doc_type, k.last4_masked, k.expiry_date, k.status, k.created_at, k.updated_at
+              `SELECT k.id, k.tenant_id, k.worker_user_id, k.doc_type, k.last4_masked, k.expiry_date::text AS expiry_date, k.status, k.created_at, k.updated_at
                FROM atithi_product_v1.worker_kyc_docs k
                WHERE EXISTS (
                  SELECT 1 FROM atithi_product_v1.workers w
@@ -714,7 +719,7 @@ export async function handlePilotOpsRequest(
             return q.rows;
           }
           const q = await client.query(
-            `SELECT id, tenant_id, worker_user_id, doc_type, last4_masked, expiry_date, status, created_at, updated_at
+            `SELECT id, tenant_id, worker_user_id, doc_type, last4_masked, expiry_date::text AS expiry_date, status, created_at, updated_at
              FROM atithi_product_v1.worker_kyc_docs
              ORDER BY created_at DESC
              LIMIT 100`
@@ -811,7 +816,7 @@ export async function handlePilotOpsRequest(
             `INSERT INTO atithi_product_v1.worker_kyc_docs
                (tenant_id, id, worker_user_id, doc_type, last4_masked, expiry_date, status)
              VALUES ($1, $2, $3, $4, $5, $6, $7)
-             RETURNING id, tenant_id, worker_user_id, doc_type, last4_masked, expiry_date, status, created_at, updated_at`,
+             RETURNING id, tenant_id, worker_user_id, doc_type, last4_masked, expiry_date::text AS expiry_date, status, created_at, updated_at`,
             [
               principal.tenantId,
               id,

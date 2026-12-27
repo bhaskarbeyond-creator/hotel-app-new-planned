@@ -7,27 +7,8 @@ BEGIN;
 
 CREATE SCHEMA IF NOT EXISTS atithi_product_v1;
 
--- Helpers reused from 004_v14_29_product_v1.sql (created idempotently if missing)
-CREATE OR REPLACE FUNCTION atithi_product_v1.require_tenant_id() RETURNS UUID
-LANGUAGE plpgsql STABLE
-SET search_path = atithi_product_v1, pg_temp AS $$
-DECLARE
-  v_raw TEXT;
-BEGIN
-  v_raw := current_setting('app.tenant_id', true);
-  IF v_raw IS NULL OR btrim(v_raw) = '' THEN
-    RAISE EXCEPTION 'Missing app.tenant_id session setting for tenant isolation'
-      USING ERRCODE = '42501';
-  END IF;
-  RETURN v_raw::uuid;
-END; $$;
-
-CREATE OR REPLACE FUNCTION atithi_product_v1.deny_row_mutation() RETURNS trigger
-LANGUAGE plpgsql
-SET search_path = atithi_product_v1, pg_temp AS $$
-BEGIN
-  RAISE EXCEPTION '% is append-only (do not mutate, delete, or truncate records).', TG_TABLE_NAME;
-END; $$;
+-- Reuses canonical `atithi_product_v1.require_tenant_id()` and `atithi_product_v1.deny_row_mutation()`
+-- defined in `004_v14_29_product_v1.sql` / `005_v14_51_pilot_ops.sql`.
 
 -- Append-only finance shift close log (Wave B)
 CREATE TABLE IF NOT EXISTS atithi_product_v1.finance_shift_closes (

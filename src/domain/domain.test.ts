@@ -6646,6 +6646,7 @@ test('[T-V1452-01] V14.52 Wave B: race guard, zod/mini schemas, PII filter, scre
   assert.equal(b6.status, 'API_READY');
   assert.ok((o00.apiRefs ?? []).some((r) => r.includes('/api/v1/pilot-ops/command-centre/summary')));
   assert.ok((b6.apiRefs ?? []).some((r) => r.includes('/api/v1/pilot-ops/shift-closes')));
+  assert.ok(b6.title.includes('Append-only Shift Close Record (headcount lock pending live attendance feed)'));
 
   // 6. Source wiring & security invariants
   const root = path.resolve(import.meta.dirname, '../..');
@@ -6658,11 +6659,14 @@ test('[T-V1452-01] V14.52 Wave B: race guard, zod/mini schemas, PII filter, scre
   const musterSrc = fs.readFileSync(path.join(root, 'src/components/BuyerMusterPanel.tsx'), 'utf8');
   assert.ok(musterSrc.includes('finance-shift-close-section'));
   assert.ok(musterSrc.includes('hasAuthoritativeBooking'));
-  assert.ok(musterSrc.includes('{!isAgencyRole && <option value="FINANCE_APPROVED">FINANCE_APPROVED</option>}'));
+  assert.ok(musterSrc.includes('{isAdminRole && <option value="FINANCE_APPROVED">FINANCE_APPROVED</option>}'));
+  assert.ok(musterSrc.includes('Append-only Shift Close Record (headcount lock pending live attendance feed)'));
 
   const cmdSrc = fs.readFileSync(path.join(root, 'src/components/OwnerCommandCentrePanel.tsx'), 'utf8');
   assert.ok(cmdSrc.includes('usePilotOpsResource'));
   assert.ok(cmdSrc.includes('ADMIN_PREVIEW_BADGE_LABEL'));
+  assert.ok(!cmdSrc.includes('PREVIEW_SUMMARY'));
+  assert.ok(!cmdSrc.includes("source: 'PG16_LIVE'"));
   assert.equal(ADMIN_PREVIEW_BADGE_LABEL, 'PREVIEW / OFFLINE — sign in as Admin');
 
   const hubSrc = fs.readFileSync(path.join(root, 'src/views/EnterpriseHubView.tsx'), 'utf8');
@@ -6679,4 +6683,13 @@ test('[T-V1452-01] V14.52 Wave B: race guard, zod/mini schemas, PII filter, scre
   assert.ok(migSrc.includes('ENABLE ROW LEVEL SECURITY'));
   assert.ok(migSrc.includes('FORCE ROW LEVEL SECURITY'));
   assert.ok(/REVOKE[\s\S]*UPDATE[\s\S]*DELETE[\s\S]*TRUNCATE/.test(migSrc));
+  assert.ok(!migSrc.includes('CREATE OR REPLACE FUNCTION atithi_product_v1.require_tenant_id'));
+  assert.ok(!migSrc.includes('CREATE OR REPLACE FUNCTION atithi_product_v1.deny_row_mutation'));
+
+  const waveBSrc = fs.readFileSync(path.join(root, 'server/waveBApi.ts'), 'utf8');
+  assert.ok(waveBSrc.includes("(now() AT TIME ZONE 'Asia/Kolkata')::date"));
+  assert.ok(waveBSrc.includes("principal.role !== 'ADMIN' && input.status === 'FINANCE_APPROVED'"));
+
+  const pilotOpsSrc = fs.readFileSync(path.join(root, 'server/pilotOpsApi.ts'), 'utf8');
+  assert.ok(pilotOpsSrc.includes('expiry_date::text AS expiry_date'));
 });

@@ -11,6 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import type { AddressInfo } from 'node:net';
 import { createAtithiOpsServer } from './index';
 import { signSessionToken } from './auth';
@@ -243,18 +244,23 @@ test('[V14.52] Wave B HTTP: isolated no-DB 503 DB_UNAVAILABLE, RBAC, agency FINA
         403
       );
 
-      // 4. AGENCY blocked from self-approving FINANCE_APPROVED
-      const agencySelfApprove = await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-closes', {
-        method: 'POST',
-        token: agencyTok,
-        body: {
-          bookingId: crypto.randomUUID(),
-          approvedHeadcount: 12,
-          status: 'FINANCE_APPROVED',
-        },
-      });
-      assert.equal(agencySelfApprove.status, 403);
-      assert.equal(agencySelfApprove.json?.code, 'FORBIDDEN_STATUS_FOR_ROLE');
+      // 4. Both AGENCY and BUYER blocked from setting FINANCE_APPROVED (ADMIN only)
+      for (const [label, tok] of [
+        ['AGENCY', agencyTok],
+        ['BUYER', buyerTok],
+      ] as const) {
+        const selfApprove = await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-closes', {
+          method: 'POST',
+          token: tok,
+          body: {
+            bookingId: crypto.randomUUID(),
+            approvedHeadcount: 12,
+            status: 'FINANCE_APPROVED',
+          },
+        });
+        assert.equal(selfApprove.status, 403, `Expected 403 for ${label} FINANCE_APPROVED`);
+        assert.equal(selfApprove.json?.code, 'FORBIDDEN_STATUS_FOR_ROLE');
+      }
 
       // 5. Obvious raw PII in notes rejected without echoing
       for (const badNote of [
@@ -294,7 +300,7 @@ test('[V14.52] Wave B HTTP: isolated no-DB 503 DB_UNAVAILABLE, RBAC, agency FINA
         body: {
           bookingId: crypto.randomUUID(),
           approvedHeadcount: 8,
-          status: 'FINANCE_APPROVED',
+          status: 'SUBMITTED',
           notes: 'Gate sign-off verified',
         },
       });
@@ -531,18 +537,20 @@ test(
         );
       }
 
-      // 2. AGENCY self-approval blocked
-      const agencyApprove = await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-closes', {
-        method: 'POST',
-        token: agency1Tok,
-        body: {
-          bookingId: ids.bookingA1,
-          approvedHeadcount: 10,
-          status: 'FINANCE_APPROVED',
-        },
-      });
-      assert.equal(agencyApprove.status, 403);
-      assert.equal(agencyApprove.json?.code, 'FORBIDDEN_STATUS_FOR_ROLE');
+      // 2. Both AGENCY and BUYER blocked from FINANCE_APPROVED (ADMIN only)
+      for (const tok of [agency1Tok, buyer1Tok]) {
+        const blockedApprove = await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-closes', {
+          method: 'POST',
+          token: tok,
+          body: {
+            bookingId: ids.bookingA1,
+            approvedHeadcount: 10,
+            status: 'FINANCE_APPROVED',
+          },
+        });
+        assert.equal(blockedApprove.status, 403);
+        assert.equal(blockedApprove.json?.code, 'FORBIDDEN_STATUS_FOR_ROLE');
+      }
 
       // 3. Unauthorized agency2 & buyer2 rejected from closing bookingA1
       assert.equal(
@@ -560,13 +568,13 @@ test(
           await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-closes', {
             method: 'POST',
             token: buyer2Tok,
-            body: { bookingId: ids.bookingA1, approvedHeadcount: 10, status: 'FINANCE_APPROVED' },
+            body: { bookingId: ids.bookingA1, approvedHeadcount: 10, status: 'SUBMITTED' },
           })
         ).status,
         403
       );
 
-      // 4. Happy-path AGENCY SUBMITTED + BUYER FINANCE_APPROVED
+      // 4. Happy-path AGENCY SUBMITTED + ADMIN FINANCE_APPROVED
       const agencySub = await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-closes', {
         method: 'POST',
         token: agency1Tok,
@@ -580,18 +588,18 @@ test(
       assert.equal(agencySub.status, 201);
       const closeId1 = String((agencySub.json?.data as { id: string }).id);
 
-      const buyerApprove = await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-closes', {
+      const adminApprove = await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-closes', {
         method: 'POST',
-        token: buyer1Tok,
+        token: adminATok,
         body: {
           bookingId: ids.bookingA1,
           approvedHeadcount: 9,
           status: 'FINANCE_APPROVED',
-          notes: 'Supervisor muster confirmed.',
+          notes: 'Admin finance sign-off confirmed.',
         },
       });
-      assert.equal(buyerApprove.status, 201);
-      const closeId2 = String((buyerApprove.json?.data as { id: string }).id);
+      assert.equal(adminApprove.status, 201);
+      const closeId2 = String((adminApprove.json?.data as { id: string }).id);
 
       // Buyer 2 and Agency 2 cannot see Tenant A's shift closes
       assert.equal(
@@ -675,3 +683,24 @@ test(
     }
   }
 );
+
+test('[V14.52.1] TZ=Asia/Kolkata DATE parsing preserves 2026-12-26 without off-by-one shift', () => {
+  const script = `
+    import assert from 'node:assert/strict';
+    import { parseIsoDate as parsePilotDate } from './server/pilotOpsApi.ts';
+    import { parseIsoDate as parseWaveBDate } from './server/waveBApi.ts';
+    const localMidnightIst = new Date(2026, 11, 26); // 2026-12-25T18:30:00.000Z in Asia/Kolkata
+    assert.equal(parsePilotDate(localMidnightIst), '2026-12-26');
+    assert.equal(parseWaveBDate(localMidnightIst), '2026-12-26');
+    assert.equal(parsePilotDate('2026-12-26'), '2026-12-26');
+    assert.equal(parseWaveBDate('2026-12-26'), '2026-12-26');
+    assert.equal(localMidnightIst.toISOString().slice(0, 10), '2026-12-25');
+    console.log('IST_DATE_OK');
+  `;
+  const out = execFileSync(process.execPath, ['--import', 'tsx', '-e', script], {
+    env: { ...process.env, TZ: 'Asia/Kolkata' },
+    encoding: 'utf8',
+  });
+  assert.ok(out.includes('IST_DATE_OK'), `Unexpected output: ${out}`);
+});
+

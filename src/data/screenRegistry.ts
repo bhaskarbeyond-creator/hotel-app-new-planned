@@ -133,7 +133,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'B3', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Role Selector (16 Hospitality Roles)', status: 'SPEC_TAB_PREVIEW' },
   { id: 'B4', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Live Shift Roster & Fill Status', status: 'WIREFRAME_SPEC' },
   { id: 'B5', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Gate QR Mint & Rotation Panel', status: 'API_READY', apiRefs: ['POST /api/qr/mint'] },
-  { id: 'B6', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Attendance Sign-Off & Headcount Lock', status: 'API_READY', apiRefs: ['GET /api/v1/pilot-ops/shift-closes', 'POST /api/v1/pilot-ops/shift-closes'] },
+  { id: 'B6', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Append-only Shift Close Record (headcount lock pending live attendance feed)', status: 'API_READY', apiRefs: ['GET /api/v1/pilot-ops/shift-closes', 'POST /api/v1/pilot-ops/shift-closes'] },
   { id: 'B7', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'Overtime / Break Adjustment Approval', status: 'WIREFRAME_SPEC' },
   { id: 'B8', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'Pending v2 Correction Flow', status: 'SPEC_TAB_PREVIEW' },
   { id: 'B9', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'Event Cost Summary & Commercial Quote', status: 'SPEC_TAB_PREVIEW' },

@@ -8,8 +8,8 @@
  *   - Strict `zod/mini` payload validation + sanitized error responses.
  *   - Tenant-scoped forced-RLS transactions (`withTenantTx`).
  *   - `GET /api/v1/pilot-ops/command-centre/summary` is strictly `ADMIN`-only (`403` otherwise).
- *   - `POST /api/v1/pilot-ops/shift-closes` blocks `AGENCY` from self-approving `FINANCE_APPROVED`
- *     (`403 FORBIDDEN_STATUS_FOR_ROLE`) and rejects obvious raw PII (10+ digits / PAN) in `notes`.
+ *   - `POST /api/v1/pilot-ops/shift-closes` allows only `ADMIN` to set `FINANCE_APPROVED`
+ *     (`BUYER` & `AGENCY` get `403 FORBIDDEN_STATUS_FOR_ROLE`) and rejects obvious raw PII (10+ digits / PAN) in `notes`.
  */
 
 import crypto from 'node:crypto';
@@ -22,7 +22,8 @@ import {
   type ProductApiContext,
   type ProductRole,
 } from './productApi';
-import { computeEffectiveKycStatus, getIstIsoDate } from './pilotOpsApi';
+import { getIstIsoDate, parseIsoDate } from './pilotOpsApi';
+export { parseIsoDate };
 
 const SUMMARY_PATH = '/api/v1/pilot-ops/command-centre/summary';
 const SHIFT_CLOSES_PATH = '/api/v1/pilot-ops/shift-closes';
@@ -335,12 +336,6 @@ function parseIsoTimestamp(val: unknown): string {
   return String(val ?? '');
 }
 
-function parseIsoDate(val: unknown): string {
-  if (val instanceof Date) return val.toISOString().slice(0, 10);
-  const str = String(val ?? '');
-  return str.length >= 10 ? str.slice(0, 10) : str;
-}
-
 function num(val: unknown): number {
   const n = Number(val ?? 0);
   return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : 0;
@@ -437,8 +432,25 @@ export async function handleWaveBRequest(
            FROM atithi_product_v1.shift_alerts`
         );
         const kycQ = await client.query(
-          `SELECT status, expiry_date
-           FROM atithi_product_v1.worker_kyc_docs`
+          `SELECT
+             COUNT(*)::int AS total,
+             COUNT(*) FILTER (WHERE k.status = 'REJECTED')::int AS rejected,
+             COUNT(*) FILTER (WHERE k.status <> 'REJECTED' AND k.expiry_date < tz.today_ist)::int AS expired_ist,
+             COUNT(*) FILTER (
+               WHERE k.status <> 'REJECTED'
+                 AND k.expiry_date >= tz.today_ist
+                 AND k.expiry_date <= tz.today_ist + 30
+             )::int AS expiring_soon_ist,
+             COUNT(*) FILTER (
+               WHERE k.status = 'VERIFIED'
+                 AND k.expiry_date > tz.today_ist + 30
+             )::int AS verified,
+             COUNT(*) FILTER (
+               WHERE k.status NOT IN ('REJECTED', 'VERIFIED')
+                 AND k.expiry_date > tz.today_ist + 30
+             )::int AS pending
+           FROM atithi_product_v1.worker_kyc_docs k
+           CROSS JOIN (SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date AS today_ist) tz`
         );
         const standbyQ = await client.query(
           `SELECT
@@ -465,29 +477,9 @@ export async function handleWaveBRequest(
            FROM atithi_product_v1.finance_shift_closes`
         );
 
-        const kycCounts = {
-          total: kycQ.rows.length,
-          pending: 0,
-          verified: 0,
-          expiringSoon: 0,
-          expired: 0,
-          rejected: 0,
-        };
-        for (const r of kycQ.rows) {
-          const eff = computeEffectiveKycStatus(
-            r.status as 'PENDING' | 'VERIFIED' | 'EXPIRING_SOON' | 'EXPIRED' | 'REJECTED',
-            parseIsoDate(r.expiry_date),
-            now
-          );
-          if (eff === 'PENDING') kycCounts.pending += 1;
-          else if (eff === 'VERIFIED') kycCounts.verified += 1;
-          else if (eff === 'EXPIRING_SOON') kycCounts.expiringSoon += 1;
-          else if (eff === 'EXPIRED') kycCounts.expired += 1;
-          else if (eff === 'REJECTED') kycCounts.rejected += 1;
-        }
-
         const b = bookingsQ.rows[0] ?? {};
         const a = alertsQ.rows[0] ?? {};
+        const k = kycQ.rows[0] ?? {};
         const s = standbyQ.rows[0] ?? {};
         const d = dpdpQ.rows[0] ?? {};
         const c = closesQ.rows[0] ?? {};
@@ -512,7 +504,14 @@ export async function handleWaveBRequest(
             resolved: num(a.resolved),
             sosOpen: num(a.sos_open),
           },
-          workerKyc: kycCounts,
+          workerKyc: {
+            total: num(k.total),
+            pending: num(k.pending),
+            verified: num(k.verified),
+            expiringSoon: num(k.expiring_soon_ist),
+            expired: num(k.expired_ist),
+            rejected: num(k.rejected),
+          },
           standbyPool: {
             total: num(s.total),
             ready: num(s.ready),
@@ -643,13 +642,13 @@ export async function handleWaveBRequest(
         }
         const input = parsed.data;
 
-        // Wave B RBAC guard: AGENCY cannot self-approve FINANCE_APPROVED
-        if (principal.role === 'AGENCY' && input.status === 'FINANCE_APPROVED') {
+        // Wave B.1 strict separation of duties: only ADMIN may set FINANCE_APPROVED
+        if (principal.role !== 'ADMIN' && input.status === 'FINANCE_APPROVED') {
           sendErr(
             res,
             403,
             'FORBIDDEN_STATUS_FOR_ROLE',
-            'Agencies cannot self-approve FINANCE_APPROVED shift closes'
+            'Only ADMIN may approve FINANCE_APPROVED shift closes'
           );
           return true;
         }

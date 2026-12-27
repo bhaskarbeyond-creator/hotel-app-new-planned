@@ -21,18 +21,6 @@ export interface OwnerCommandCentrePanelProps {
   authUser?: ClientSessionUser | null;
 }
 
-const PREVIEW_SUMMARY: CommandCentreSummary = {
-  source: 'PG16_LIVE',
-  generatedAt: '2026-12-27T00:00:00.000Z',
-  istDate: '2026-12-27',
-  bookings: { total: 6, open: 1, allocated: 1, inProgress: 1, reconciling: 1, closed: 1, cancelled: 1 },
-  shiftAlerts: { total: 3, open: 1, acknowledged: 1, resolved: 1, sosOpen: 0 },
-  workerKyc: { total: 14, pending: 2, verified: 9, expiringSoon: 2, expired: 1, rejected: 0 },
-  standbyPool: { total: 8, ready: 5, assigned: 2, unavailable: 1 },
-  dpdpConsents: { total: 22, consents: 18, withdrawals: 2, exports: 2 },
-  financeShiftCloses: { total: 4, submitted: 1, financeApproved: 2, disputed: 1 },
-};
-
 export function OwnerCommandCentrePanel({
   authToken,
   authUser,
@@ -46,11 +34,11 @@ export function OwnerCommandCentrePanel({
     resourceKey: authUser?.tenantId ?? null,
     loader: (tok) => fetchCommandCentreSummary(tok),
     schema: commandCentreSummarySchema,
-    previewData: PREVIEW_SUMMARY,
+    previewData: null,
   });
 
-  const data = resource.data ?? PREVIEW_SUMMARY;
-  const isLive = resource.status === 'live';
+  const isLive = resource.status === 'live' && resource.data !== null;
+  const data = isLive ? resource.data : null;
 
   const badgeText = isLive ? WAVE_B_LIVE_BADGE_LABEL : ADMIN_PREVIEW_BADGE_LABEL;
 
@@ -58,50 +46,62 @@ export function OwnerCommandCentrePanel({
     {
       id: 'bookings',
       label: 'Bookings (Total)',
-      value: data.bookings.total,
-      detail: `Open ${data.bookings.open} · Allocated ${data.bookings.allocated} · In Progress ${data.bookings.inProgress} · Reconciling ${data.bookings.reconciling} · Closed ${data.bookings.closed}`,
+      value: data ? data.bookings.total : '—',
+      detail: data
+        ? `Open ${data.bookings.open} · Allocated ${data.bookings.allocated} · In Progress ${data.bookings.inProgress} · Reconciling ${data.bookings.reconciling} · Closed ${data.bookings.closed}`
+        : 'Connect live PG16 as Admin to view booking counts.',
       icon: Activity,
       tone: 'neutral' as const,
     },
     {
       id: 'alerts',
       label: 'Shift Alerts & SOS',
-      value: data.shiftAlerts.open,
-      detail: `Open ${data.shiftAlerts.open} · SOS Open ${data.shiftAlerts.sosOpen} · Ack ${data.shiftAlerts.acknowledged} · Resolved ${data.shiftAlerts.resolved}`,
+      value: data ? data.shiftAlerts.open : '—',
+      detail: data
+        ? `Open ${data.shiftAlerts.open} · SOS Open ${data.shiftAlerts.sosOpen} · Ack ${data.shiftAlerts.acknowledged} · Resolved ${data.shiftAlerts.resolved}`
+        : 'Connect live PG16 as Admin to view shift alerts.',
       icon: AlertTriangle,
-      tone: data.shiftAlerts.sosOpen > 0 ? ('danger' as const) : ('warning' as const),
+      tone: data && data.shiftAlerts.sosOpen > 0 ? ('danger' as const) : ('neutral' as const),
     },
     {
       id: 'kyc',
       label: 'Worker KYC (IST Expiry)',
-      value: data.workerKyc.expired,
-      detail: `Expired ${data.workerKyc.expired} · Expiring ≤30d ${data.workerKyc.expiringSoon} · Verified ${data.workerKyc.verified} · Pending ${data.workerKyc.pending}`,
+      value: data ? data.workerKyc.expired : '—',
+      detail: data
+        ? `Expired ${data.workerKyc.expired} · Expiring ≤30d ${data.workerKyc.expiringSoon} · Verified ${data.workerKyc.verified} · Pending ${data.workerKyc.pending}`
+        : 'Connect live PG16 as Admin to view IST KYC expiry totals.',
       icon: ShieldCheck,
-      tone: data.workerKyc.expired > 0 ? ('danger' as const) : ('positive' as const),
+      tone: data && data.workerKyc.expired > 0 ? ('danger' as const) : ('neutral' as const),
     },
     {
       id: 'standby',
       label: 'Standby Pool Ready',
-      value: data.standbyPool.ready,
-      detail: `Ready ${data.standbyPool.ready} · Assigned ${data.standbyPool.assigned} · Unavailable ${data.standbyPool.unavailable} (Total ${data.standbyPool.total})`,
+      value: data ? data.standbyPool.ready : '—',
+      detail: data
+        ? `Ready ${data.standbyPool.ready} · Assigned ${data.standbyPool.assigned} · Unavailable ${data.standbyPool.unavailable} (Total ${data.standbyPool.total})`
+        : 'Connect live PG16 as Admin to view standby pool capacity.',
       icon: Users,
       tone: 'neutral' as const,
     },
     {
       id: 'dpdp',
       label: 'DPDP Consent Audit',
-      value: data.dpdpConsents.total,
-      detail: `Consents ${data.dpdpConsents.consents} · Withdrawals ${data.dpdpConsents.withdrawals} · Exports ${data.dpdpConsents.exports}`,
+      value: data ? data.dpdpConsents.total : '—',
+      detail: data
+        ? `Consents ${data.dpdpConsents.consents} · Withdrawals ${data.dpdpConsents.withdrawals} · Exports ${data.dpdpConsents.exports}`
+        : 'Connect live PG16 as Admin to view consent audit totals.',
       icon: ShieldCheck,
       tone: 'neutral' as const,
     },
     {
       id: 'closes',
       label: 'Finance Shift Closes',
-      value: data.financeShiftCloses.total,
-      detail: `Submitted ${data.financeShiftCloses.submitted} · Approved ${data.financeShiftCloses.financeApproved} · Disputed ${data.financeShiftCloses.disputed}`,
+      value: data ? data.financeShiftCloses.total : '—',
+      detail: data
+        ? `Submitted ${data.financeShiftCloses.submitted} · Approved ${data.financeShiftCloses.financeApproved} · Disputed ${data.financeShiftCloses.disputed}`
+        : 'Connect live PG16 as Admin to view shift close totals.',
       icon: CheckCircle2,
-      tone: data.financeShiftCloses.disputed > 0 ? ('warning' as const) : ('positive' as const),
+      tone: data && data.financeShiftCloses.disputed > 0 ? ('warning' as const) : ('neutral' as const),
     },
   ];
 
@@ -155,8 +155,8 @@ export function OwnerCommandCentrePanel({
           </div>
           <p className="text-xs text-[#475569]">
             O-00 · Tenant-scoped PostgreSQL 16 operational aggregates (IST date:{' '}
-            <span className="font-mono">{data.istDate}</span>
-            {isLive ? ` · synced ${data.generatedAt.slice(11, 19)} UTC` : ' · synthetic preview sample'}).
+            <span className="font-mono">{data ? data.istDate : '—'}</span>
+            {data ? ` · synced ${data.generatedAt.slice(11, 19)} UTC` : ' · no live data loaded'}).
           </p>
         </header>
 
@@ -168,8 +168,10 @@ export function OwnerCommandCentrePanel({
             <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>
               {authToken && !isAdmin
-                ? `Signed in as ${authUser?.role ?? 'non-admin'}. Command Centre KPIs require an ADMIN session — showing preview layout only.`
-                : ADMIN_PREVIEW_BADGE_LABEL + '. Counts below are synthetic preview figures until connected to live PG16.'}
+                ? `Signed in as ${authUser?.role ?? 'non-admin'}. Command Centre KPIs require an ADMIN session — no metrics are displayed.`
+                : resource.status === 'loading'
+                ? 'Loading live PostgreSQL 16 metrics…'
+                : `${ADMIN_PREVIEW_BADGE_LABEL}. Live metrics are unavailable until connected to PostgreSQL 16 as an Admin.`}
             </span>
           </div>
         )}

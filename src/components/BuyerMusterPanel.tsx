@@ -118,12 +118,12 @@ export function BuyerMusterPanel({
   const headcountsArePreview = !rows;
   const usingPreview = !isAuthenticated && headcountsArePreview;
   const hasAuthoritativeBooking = Boolean(bookingId && isAuthoritativeShiftId(bookingId));
-  const isAgencyRole = authUserRole === 'AGENCY';
+  const isAdminRole = authUserRole === 'ADMIN';
   const canSubmitShiftClose =
     Boolean(authToken) &&
     hasAuthoritativeBooking &&
     authUserRole !== 'WORKER' &&
-    !(isAgencyRole && closeStatus === 'FINANCE_APPROVED');
+    (isAdminRole || closeStatus !== 'FINANCE_APPROVED');
 
   const totals = useMemo(() => computeMusterTotals(activeRows), [activeRows]);
 
@@ -132,10 +132,10 @@ export function BuyerMusterPanel({
   }, [totals.arrived]);
 
   useEffect(() => {
-    if (isAgencyRole && closeStatus === 'FINANCE_APPROVED') {
+    if (!isAdminRole && closeStatus === 'FINANCE_APPROVED') {
       setCloseStatus('SUBMITTED');
     }
-  }, [isAgencyRole, closeStatus]);
+  }, [isAdminRole, closeStatus]);
 
   useEffect(() => {
     const gen = ++sessionGenRef.current;
@@ -201,8 +201,8 @@ export function BuyerMusterPanel({
       setCloseError('Select an authoritative booking UUID while signed in to submit a live finance shift close.');
       return;
     }
-    if (isAgencyRole && closeStatus === 'FINANCE_APPROVED') {
-      setCloseError('Agencies cannot self-approve FINANCE_APPROVED shift closes.');
+    if (!isAdminRole && closeStatus === 'FINANCE_APPROVED') {
+      setCloseError('Only ADMIN may approve FINANCE_APPROVED shift closes.');
       return;
     }
     const parsedCount = Number(closeHeadcount);
@@ -562,9 +562,11 @@ export function BuyerMusterPanel({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-[#0F172A]">Finance Shift Close (B6 · Append-Only)</h3>
+              <h3 className="text-sm font-semibold text-[#0F172A]">
+                B6 · Append-only Shift Close Record
+              </h3>
               <p className="text-xs text-[#475569]">
-                Records an immutable PG16 headcount close entry. Agencies may submit or dispute; only Buyer or Admin may approve.
+                Append-only Shift Close Record (headcount lock pending live attendance feed). Buyers and agencies may submit or dispute; only Admin may approve FINANCE_APPROVED.
               </p>
             </div>
             <span
@@ -609,7 +611,7 @@ export function BuyerMusterPanel({
                 className="w-full min-h-11 px-3 bg-white border border-[#CBD5E1] rounded-md text-sm text-[#0F172A] disabled:bg-[#F8FAFC] disabled:opacity-60"
               >
                 <option value="SUBMITTED">SUBMITTED</option>
-                {!isAgencyRole && <option value="FINANCE_APPROVED">FINANCE_APPROVED</option>}
+                {isAdminRole && <option value="FINANCE_APPROVED">FINANCE_APPROVED</option>}
                 <option value="DISPUTED">DISPUTED</option>
               </select>
             </label>
