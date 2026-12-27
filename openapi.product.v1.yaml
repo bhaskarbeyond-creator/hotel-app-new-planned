@@ -13,7 +13,7 @@ components:
     productBearer:
       type: http
       scheme: bearer
-      bearerFormat: HMAC-SHA256 (`aud: product-v1`, max 8h TTL)
+      bearerFormat: "HMAC-SHA256 (aud: product-v1, max 8h TTL)"
   schemas:
     ErrorResponse:
       type: object

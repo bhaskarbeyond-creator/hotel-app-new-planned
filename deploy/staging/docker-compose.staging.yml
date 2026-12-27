@@ -92,8 +92,10 @@ services:
         GRANT USAGE ON SCHEMA atithi_product_v1 TO app_runtime;
         GRANT EXECUTE ON FUNCTION atithi_product_v1.lookup_user_for_login(TEXT) TO app_runtime;
         GRANT EXECUTE ON FUNCTION atithi_product_v1.require_tenant_id() TO app_runtime;
+        -- V14.48.1 H-07: Explicitly revoke UPDATE on users; runtime only requires SELECT, INSERT
+        REVOKE UPDATE ON atithi_product_v1.users FROM app_runtime;
+        GRANT SELECT, INSERT ON atithi_product_v1.users TO app_runtime;
         GRANT SELECT, INSERT, UPDATE ON
-          atithi_product_v1.users,
           atithi_product_v1.sessions,
           atithi_product_v1.bookings,
           atithi_product_v1.workers,

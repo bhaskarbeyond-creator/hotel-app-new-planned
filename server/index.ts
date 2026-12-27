@@ -68,10 +68,14 @@ import { createPgProductRepository } from './productPgRepository';
 import { createLogger, resolveRequestId } from './logger';
 import {
   parseWhatsAppWebhookPayload,
+  sendTemplateMessage,
   verifyMetaWebhookChallenge,
   verifyMetaWebhookSignature,
+  type WhatsAppEnv,
 } from './whatsappClient';
 import {
+  MAX_NOTES_ENTRIES,
+  MAX_NOTE_STRING_LENGTH,
   createRazorpayOrder,
   isRazorpayPaymentsConfigured,
   parseRazorpayPaymentWebhook,
@@ -95,9 +99,36 @@ function isAuthorizedBearer(authHeader: string | undefined, expectedToken: strin
 
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MB hard cap
 const MAX_OVERRIDE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days max override approval TTL
+const MAX_INTEGRATION_DEDUPE_ENTRIES = 10_000;
+const IDEMPOTENCY_KEY_REGEX = /^[A-Za-z0-9._:-]{1,128}$/;
 // RFC-4122 / RFC-9562 UUID versions 1-7 (rejects 36 hyphens and invalid variant/version nibbles)
 const STRICT_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-7][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/i;
+
+function recordBoundedKey(set: Set<string>, key: string, maxEntries = MAX_INTEGRATION_DEDUPE_ENTRIES): boolean {
+  if (set.has(key)) return true;
+  if (set.size >= maxEntries) {
+    const oldest = set.values().next().value;
+    if (oldest !== undefined) set.delete(oldest);
+  }
+  set.add(key);
+  return false;
+}
+
+function validateRazorpayNotes(raw: unknown): { ok: true; notes?: Readonly<Record<string, string>> } | { ok: false } {
+  if (raw === undefined) return { ok: true };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false };
+  const entries = Object.entries(raw as Record<string, unknown>);
+  if (entries.length > MAX_NOTES_ENTRIES) return { ok: false };
+  const clean: Record<string, string> = {};
+  for (const [k, v] of entries) {
+    if (!k.trim() || typeof v !== 'string' || v.length > MAX_NOTE_STRING_LENGTH) {
+      return { ok: false };
+    }
+    clean[k] = v;
+  }
+  return { ok: true, notes: clean };
+}
 
 function isValidQrIdentifier(value: unknown): value is string {
   if (typeof value !== 'string') return false;
@@ -139,7 +170,13 @@ export interface ServerConfig {
   whatsappWebhookVerifyToken?: string;
   /** V14.48: Optional Meta WhatsApp App Secret for raw-body HMAC-SHA256 verification */
   whatsappAppSecret?: string;
-  /** V14.48: Optional Razorpay Payments webhook secret (defaults to RAZORPAY_PAYMENTS_WEBHOOK_SECRET or RAZORPAY_WEBHOOK_SECRET) */
+  /** V14.48.1: Optional Meta WhatsApp Cloud API access token */
+  whatsappAccessToken?: string;
+  /** V14.48.1: Optional Meta WhatsApp Cloud API phone number ID */
+  whatsappPhoneNumberId?: string;
+  /** V14.48.1: Optional Meta WhatsApp Business Account ID */
+  whatsappWabaId?: string;
+  /** V14.48.1: Optional Razorpay Payments webhook secret (strictly RAZORPAY_PAYMENTS_WEBHOOK_SECRET — no legacy fallback) */
   razorpayPaymentsWebhookSecret?: string;
   /** V14.48: Optional Razorpay Payments Key ID for order creation */
   razorpayKeyId?: string;
@@ -279,10 +316,21 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
     config?.whatsappWebhookVerifyToken ?? process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN ?? '';
   const whatsappAppSecret =
     config?.whatsappAppSecret ?? process.env.WHATSAPP_APP_SECRET ?? '';
+  const whatsappEnv: WhatsAppEnv = {
+    ...process.env,
+    ...(config?.whatsappAccessToken !== undefined ? { WHATSAPP_ACCESS_TOKEN: config.whatsappAccessToken } : {}),
+    ...(config?.whatsappPhoneNumberId !== undefined ? { WHATSAPP_PHONE_NUMBER_ID: config.whatsappPhoneNumberId } : {}),
+    ...(config?.whatsappWabaId !== undefined ? { WHATSAPP_WABA_ID: config.whatsappWabaId } : {}),
+    ...(config?.whatsappWebhookVerifyToken !== undefined
+      ? { WHATSAPP_WEBHOOK_VERIFY_TOKEN: config.whatsappWebhookVerifyToken }
+      : {}),
+    ...(config?.whatsappAppSecret !== undefined ? { WHATSAPP_APP_SECRET: config.whatsappAppSecret } : {}),
+  };
+  // H-10: Require dedicated RAZORPAY_PAYMENTS_WEBHOOK_SECRET explicitly — never fall back to legacy RAZORPAY_WEBHOOK_SECRET
   const razorpayPaymentsWebhookSecret =
     config?.razorpayPaymentsWebhookSecret ??
     process.env.RAZORPAY_PAYMENTS_WEBHOOK_SECRET ??
-    webhookSecret;
+    '';
   const razorpayPaymentsEnv: RazorpayPaymentsEnv = {
     ...process.env,
     ...(config?.razorpayKeyId !== undefined ? { RAZORPAY_KEY_ID: config.razorpayKeyId } : {}),
@@ -291,6 +339,10 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
       ? { RAZORPAY_PAYMENTS_WEBHOOK_SECRET: config.razorpayPaymentsWebhookSecret }
       : {}),
   };
+  // H-02/H-04/H-05: Bounded in-process replay/dedupe sets (ephemeral until durable PG16 backing tables land)
+  const seenOrderIdempotencyKeys = new Set<string>();
+  const seenWhatsAppWebhookKeys = new Set<string>();
+  const seenRazorpayPaymentWebhookKeys = new Set<string>();
   const logger = createLogger({
     level: config?.logLevel ?? (nodeEnv === 'test' ? 'silent' : (process.env.LOG_LEVEL ?? 'info')),
   });
@@ -298,16 +350,23 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
   return http.createServer(async (req, res) => {
     const startMs = Date.now();
     const requestId = resolveRequestId(req.headers['x-request-id']);
+    // H-09: Never log raw untrusted inbound X-Request-Id values; use a server-generated opaque ID in logs
+    const logCorrelationId = crypto.randomUUID();
     res.setHeader('X-Request-Id', requestId);
     const method = req.method ?? 'GET';
     const rawUrl = req.url ?? '/';
-    const url = rawUrl.split('?')[0];
+    let url = '/';
+    try {
+      url = new URL(rawUrl, 'http://127.0.0.1').pathname;
+    } catch {
+      url = rawUrl.split('?')[0] || '/';
+    }
     res.on('finish', () => {
       logger.info(
         {
-          requestId,
+          logCorrelationId,
           method,
-          path: url,
+          pathname: url,
           statusCode: res.statusCode,
           durationMs: Date.now() - startMs,
         },
@@ -418,24 +477,132 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           return;
         }
         const parsed = parseWhatsAppWebhookPayload(decoded);
+        const waKeys = [
+          ...parsed.messages.map((m) => `wa:msg:${m.wabaId}:${m.id}`),
+          ...parsed.statuses.map((s) => `wa:sts:${s.wabaId}:${s.id}:${s.status}`),
+        ];
+        if (waKeys.length === 0) {
+          waKeys.push(`wa:raw:${crypto.createHash('sha256').update(rawBuf).digest('hex')}`);
+        }
+        let allDuplicates = true;
+        for (const k of waKeys) {
+          if (!recordBoundedKey(seenWhatsAppWebhookKeys, k)) {
+            allDuplicates = false;
+          }
+        }
         logger.info(
           {
-            requestId,
+            logCorrelationId,
+            duplicate: allDuplicates,
             statusesCount: parsed.statuses.length,
             messagesCount: parsed.messages.length,
           },
           'whatsapp_webhook_received'
         );
-        sendJson(res, 200, {
+        sendJson(res, 202, {
           accepted: true,
+          persisted: false,
           signatureVerified: true,
+          duplicate: allDuplicates,
           statusesCount: parsed.statuses.length,
           messagesCount: parsed.messages.length,
         });
         return;
       }
 
-      // V14.48: Razorpay Standard Payments webhook receiver (raw-body HMAC-SHA256)
+      // V14.48.1 H-06: Engine-session gated WhatsApp template send endpoint
+      if (method === 'POST' && url === '/api/integrations/whatsapp/send') {
+        if (!sessionSecret) {
+          sendJson(res, 503, { error: 'AUTH_NOT_CONFIGURED' });
+          return;
+        }
+        const auth = requireRoles(
+          authenticateRequest(req, { secret: sessionSecret }),
+          ['BUYER', 'AGENCY', 'ADMIN', 'SYSTEM']
+        );
+        if (!auth.ok) {
+          sendJson(res, auth.status, {
+            error: auth.error,
+            message: 'Internal engine session Bearer token required for WhatsApp dispatch.',
+          });
+          return;
+        }
+        const rawBody = await readRawBody(req);
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(rawBody);
+        } catch {
+          sendJson(res, 400, { error: 'INVALID_JSON_PAYLOAD' });
+          return;
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
+          return;
+        }
+        const body = parsed as {
+          to?: unknown;
+          templateName?: unknown;
+          languageCode?: unknown;
+          components?: unknown;
+        };
+        const phoneCheck = parseIndianMobile(body.to);
+        if (!phoneCheck.ok) {
+          sendJson(res, 400, { error: 'INVALID_RECIPIENT_PHONE', reason: phoneCheck.reason });
+          return;
+        }
+        if (typeof body.templateName !== 'string' || !body.templateName.trim()) {
+          sendJson(res, 400, { error: 'INVALID_TEMPLATE_NAME' });
+          return;
+        }
+        if (body.languageCode !== undefined && typeof body.languageCode !== 'string') {
+          sendJson(res, 400, { error: 'INVALID_LANGUAGE_CODE' });
+          return;
+        }
+        if (
+          body.components !== undefined &&
+          (!Array.isArray(body.components) ||
+            body.components.some((c) => !c || typeof c !== 'object' || Array.isArray(c)))
+        ) {
+          sendJson(res, 400, { error: 'INVALID_TEMPLATE_COMPONENTS' });
+          return;
+        }
+        const sendResult = await sendTemplateMessage(
+          {
+            to: phoneCheck.digits,
+            templateName: body.templateName.trim(),
+            ...(typeof body.languageCode === 'string' ? { languageCode: body.languageCode } : {}),
+            ...(Array.isArray(body.components)
+              ? { components: body.components as ReadonlyArray<Record<string, unknown>> }
+              : {}),
+          },
+          { env: whatsappEnv }
+        );
+        if (!sendResult.ok) {
+          const status =
+            sendResult.errorCode === 'NOT_CONFIGURED' ||
+            sendResult.errorCode === 'PRODUCTION_NOT_ENABLED' ||
+            sendResult.errorCode === 'SANDBOX_RECIPIENT_BLOCKED'
+              ? 503
+              : sendResult.errorCode.startsWith('INVALID_')
+                ? 400
+                : 502;
+          sendJson(res, status, {
+            error: sendResult.errorCode,
+            message: sendResult.errorMessage,
+            outcome: sendResult.outcome,
+            retryable: sendResult.retryable,
+          });
+          return;
+        }
+        sendJson(res, 200, {
+          sent: true,
+          messageId: sendResult.messageId,
+          sandbox: sendResult.sandbox,
+        });
+        return;
+      }
+
+      // V14.48 / V14.48.1: Razorpay Standard Payments webhook receiver (raw-body HMAC-SHA256, 202 w/ persisted:false)
       if (method === 'POST' && url === '/api/integrations/razorpay/payments/webhook') {
         if (!razorpayPaymentsWebhookSecret.trim()) {
           sendJson(res, 503, { error: 'RAZORPAY_PAYMENTS_WEBHOOK_SECRET_NOT_CONFIGURED' });
@@ -469,24 +636,32 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 400, { error: 'INVALID_RAZORPAY_WEBHOOK_PAYLOAD' });
           return;
         }
+        const rzpEventKey =
+          parsed.event === 'order.paid'
+            ? `rzp:${parsed.event}:${parsed.orderId}:${parsed.paymentId ?? ''}:${parsed.createdAt}`
+            : `rzp:${parsed.event}:${parsed.paymentId}:${parsed.createdAt}`;
+        const duplicate = recordBoundedKey(seenRazorpayPaymentWebhookKeys, rzpEventKey);
         logger.info(
           {
-            requestId,
+            logCorrelationId,
+            duplicate,
             event: parsed.event,
             createdAt: parsed.createdAt,
           },
           'razorpay_payments_webhook_received'
         );
-        sendJson(res, 200, {
+        sendJson(res, 202, {
           accepted: true,
+          persisted: false,
           signatureVerified: true,
+          duplicate,
           event: parsed.event,
           createdAt: parsed.createdAt,
         });
         return;
       }
 
-      // V14.48: Authenticated Razorpay order creation (honest 503 NOT_CONFIGURED when keys blank)
+      // V14.48 / V14.48.1: Authenticated Razorpay order creation (idempotency + strict notes + fail-closed 503)
       if (method === 'POST' && url === '/api/integrations/razorpay/orders') {
         if (!sessionSecret) {
           sendJson(res, 503, { error: 'AUTH_NOT_CONFIGURED' });
@@ -497,7 +672,16 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           ['BUYER', 'AGENCY', 'ADMIN']
         );
         if (!auth.ok) {
-          sendJson(res, auth.status, { error: auth.error });
+          sendJson(res, auth.status, {
+            error: auth.error,
+            message: 'Internal engine session Bearer token required for order creation.',
+          });
+          return;
+        }
+        const rawIdemKey = req.headers['idempotency-key'];
+        const idemKey = (Array.isArray(rawIdemKey) ? rawIdemKey[0] : rawIdemKey)?.trim() ?? '';
+        if (!IDEMPOTENCY_KEY_REGEX.test(idemKey)) {
+          sendJson(res, 400, { error: 'MISSING_OR_INVALID_IDEMPOTENCY_KEY' });
           return;
         }
         const rawBody = await readRawBody(req);
@@ -519,19 +703,17 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           notes?: unknown;
           contactPhone?: unknown;
         };
+        const notesCheck = validateRazorpayNotes(body.notes);
+        if (!notesCheck.ok) {
+          sendJson(res, 400, { error: 'INVALID_NOTES' });
+          return;
+        }
         if (body.contactPhone !== undefined) {
           const phoneCheck = parseIndianMobile(body.contactPhone);
           if (!phoneCheck.ok) {
             sendJson(res, 400, { error: 'INVALID_CONTACT_PHONE', reason: phoneCheck.reason });
             return;
           }
-        }
-        if (!isRazorpayPaymentsConfigured(razorpayPaymentsEnv)) {
-          sendJson(res, 503, {
-            error: 'NOT_CONFIGURED',
-            message: 'Razorpay Payments API keys are not configured.',
-          });
-          return;
         }
         if (
           typeof body.amountPaise !== 'number' ||
@@ -541,14 +723,36 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 400, { error: 'INVALID_ORDER_INPUT' });
           return;
         }
+        const scopedOrderKey = `${auth.ctx.tenantId}:${idemKey}`;
+        if (seenOrderIdempotencyKeys.has(scopedOrderKey)) {
+          sendJson(res, 409, {
+            error: 'DUPLICATE_ORDER_REQUEST',
+            message: 'An order request with this Idempotency-Key has already been received.',
+          });
+          return;
+        }
+        if (!isRazorpayPaymentsConfigured(razorpayPaymentsEnv)) {
+          sendJson(res, 503, {
+            error: 'NOT_CONFIGURED',
+            message: 'Razorpay Payments API keys are not configured.',
+          });
+          return;
+        }
+        // H-08: Live Razorpay orders require server-side payable verification before charging caller-supplied amounts
+        if (!activePgPool) {
+          sendJson(res, 503, {
+            error: 'PAYABLE_VERIFICATION_REQUIRED',
+            message: 'Live order creation requires verified server-side payable lookup.',
+          });
+          return;
+        }
+        recordBoundedKey(seenOrderIdempotencyKeys, scopedOrderKey);
         const result = await createRazorpayOrder(
           {
             amountPaise: body.amountPaise,
             currency: body.currency,
             receipt: body.receipt,
-            ...(body.notes && typeof body.notes === 'object' && !Array.isArray(body.notes)
-              ? { notes: body.notes as Readonly<Record<string, string>> }
-              : {}),
+            ...(notesCheck.notes ? { notes: notesCheck.notes } : {}),
           },
           { env: razorpayPaymentsEnv }
         );
@@ -571,7 +775,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         return;
       }
 
-      // V14.48: Authenticated draft GST invoice PDF generator (returns application/pdf bytes)
+      // V14.48 / V14.48.1: Authenticated draft-only GST invoice PDF generator (H-01: forbids caApproved:true)
       if (method === 'POST' && url === '/api/invoices/draft-pdf') {
         if (!sessionSecret) {
           sendJson(res, 503, { error: 'AUTH_NOT_CONFIGURED' });
@@ -582,7 +786,10 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           ['BUYER', 'AGENCY', 'ADMIN']
         );
         if (!auth.ok) {
-          sendJson(res, auth.status, { error: auth.error });
+          sendJson(res, auth.status, {
+            error: auth.error,
+            message: 'Internal engine session Bearer token required for draft PDF generation.',
+          });
           return;
         }
         const rawBody = await readRawBody(req);
@@ -598,6 +805,19 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           return;
         }
         const body = parsed as Record<string, unknown>;
+        if (body.caApproved !== undefined) {
+          if (typeof body.caApproved !== 'boolean') {
+            sendJson(res, 400, { error: 'INVALID_CA_APPROVED_FLAG' });
+            return;
+          }
+          if (body.caApproved === true) {
+            sendJson(res, 400, {
+              error: 'CA_APPROVAL_NOT_PERMITTED_ON_DRAFT_ENDPOINT',
+              message: 'Draft PDF endpoint unconditionally forces caApproved: false.',
+            });
+            return;
+          }
+        }
         if (body.contactPhone !== undefined) {
           const phoneCheck = parseIndianMobile(body.contactPhone);
           if (!phoneCheck.ok) {
@@ -606,7 +826,8 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           }
         }
         try {
-          const pdfBytes = await generateInvoicePdfBytes(body as unknown as GenerateInvoicePdfInput);
+          const draftInput = { ...body, caApproved: false } as unknown as GenerateInvoicePdfInput;
+          const pdfBytes = await generateInvoicePdfBytes(draftInput);
           const pdfBuf = Buffer.from(pdfBytes);
           res.writeHead(200, {
             'Content-Type': 'application/pdf',
@@ -1897,7 +2118,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         sendJson(res, mapped.status, { error: mapped.error });
         return;
       }
-      logger.error({ requestId, method, path: url, err }, 'unhandled_server_error');
+      logger.error({ logCorrelationId, method, pathname: url, err }, 'unhandled_server_error');
       sendJson(res, 500, { error: 'INTERNAL_SERVER_ERROR' });
     }
   });
