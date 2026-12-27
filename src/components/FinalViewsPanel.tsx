@@ -108,7 +108,7 @@ export function FinalViewsPanel({ authToken, authUser }: FinalViewsPanelProps) {
 
   const ledgerRes = usePilotOpsResource<AgencyPayoutLedgerResponse>({
     authToken,
-    enabled: Boolean(authToken && activeTab === 'payout-ledger'),
+    enabled: Boolean(authToken && isTabAllowed && activeTab === 'payout-ledger'),
     resourceKey: `wn-c7|${cursor ?? ''}`,
     loader: (t) => fetchAgencyPayoutLedger(t, { limit: 20, cursor }),
     schema: agencyPayoutLedgerResponseSchema,

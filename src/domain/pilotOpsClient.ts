@@ -223,7 +223,7 @@ export async function pilotOpsFetch<T>(
   path: string,
   schema: { safeParse: (input: unknown) => { success: true; data: T } | { success: false } },
   options: {
-    method?: 'GET' | 'POST' | 'PATCH';
+    method?: 'GET' | 'POST' | 'PATCH' | 'PUT';
     authToken?: string | null;
     body?: Record<string, unknown>;
     fetchImpl?: typeof fetch;

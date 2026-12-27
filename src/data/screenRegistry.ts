@@ -121,11 +121,11 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'O3', wave: 'W1', module: 'ops-runtime', priority: 'P0', title: 'Payout Reconciliation Console', status: 'API_READY', apiRefs: ['GET /api/payouts/reconcile', 'POST /api/payouts/claim'] },
 
   // W2 — Buyer / Hotel Portal & Event Booking (B-00..B-05, B1–B12)
-  { id: 'B-00', wave: 'W2', module: 'buyer-onboarding', priority: 'P0', title: 'Hotel/Venue Sign-Up & Plan Picker', status: 'WIREFRAME_SPEC' },
-  { id: 'B-01', wave: 'W2', module: 'buyer-onboarding', priority: 'P0', title: 'Venue Property & Geofence Pin Setup', status: 'WIREFRAME_SPEC' },
+  { id: 'B-00', wave: 'W2', module: 'buyer-onboarding', priority: 'P0', title: 'Hotel/Venue Onboarding Profile & Plan Tier (PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/onboarding/profile', 'PUT /api/v1/onboarding/profile'] },
+  { id: 'B-01', wave: 'W2', module: 'buyer-onboarding', priority: 'P0', title: 'Venue Coarse Zone & Radius Config (raw GPS not stored)', status: 'API_READY', apiRefs: ['GET /api/v1/onboarding/venues', 'POST /api/v1/onboarding/venues', 'PATCH /api/v1/onboarding/venues/:id'] },
   { id: 'B-02', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'Basement Gate QR Binding Setup', status: 'API_READY', apiRefs: ['POST /api/qr/mint'] },
   { id: 'B-03', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'Manager Delegation & RBAC Invite', status: 'SPEC_TAB_PREVIEW', apiRefs: ['GET /api/v1/ops-engine/buyer-delegation-notes', 'POST /api/v1/ops-engine/buyer-delegation-notes', 'PATCH /api/v1/ops-engine/buyer-delegation-notes/:id'] },
-  { id: 'B-04', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'GSTIN & Billing Profile Verification', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'B-04', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'Billing Profile Metadata (live GSTIN verification pending)', status: 'API_READY', apiRefs: ['GET /api/v1/onboarding/profile', 'PUT /api/v1/onboarding/profile'] },
   { id: 'B-05', wave: 'W2', module: 'buyer-onboarding', priority: 'P2', title: 'Buyer Walkthrough Checklist (manual checklist records)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/buyer-walkthrough-checklist', 'POST /api/v1/ops-engine/buyer-walkthrough-checklist', 'PATCH /api/v1/ops-engine/buyer-walkthrough-checklist/:id'] },
 
   { id: 'B1', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Buyer Dashboard & Upcoming Banquets (read-only PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/portals/buyer/banquets'] },
@@ -143,7 +143,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'B13', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Supervisor Muster Mode (Committed vs Arrived vs Shortfall)', status: 'API_READY', apiRefs: ['GET /api/v1/pilot-ops/shift-alerts', 'PATCH /api/v1/pilot-ops/shift-alerts/:id', 'GET /api/v1/pilot-ops/standby-pool'] },
 
   // W3 — Worker Portal & Masked Shift Chat (W-00..W-08, C-01)
-  { id: 'W-00', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'Worker Language Toggle (EN / తె / हि)', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'W-00', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'Worker Language Preference (EN / తె / हि — PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/onboarding/locale', 'PUT /api/v1/onboarding/locale'] },
   { id: 'W-01', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'Worker Shift Feed & Zero-Fee Lock (read-only PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/portals/worker/shifts'] },
   { id: 'W-02', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'Shift Detail (read-only PG16, coarse venue ref — no raw GPS)', status: 'API_READY', apiRefs: ['GET /api/v1/portals/worker/shifts/:assignmentId'] },
   { id: 'W-03', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'Worker Passport & Verified History', status: 'API_READY', apiRefs: ['GET /api/v1/trust/passport'] },
@@ -158,10 +158,10 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'C-01', wave: 'W3', module: 'shift-comms', priority: 'P0', title: 'Masked In-Shift Chat (Contact-Leak DLP)', status: 'API_READY', apiRefs: ['POST /api/chat/sanitize', 'POST /api/chat/messages'] },
 
   // W4 — Agency Portal & Field Operations (A-00..A-03, C1–C9)
-  { id: 'A-00', wave: 'W4', module: 'agency-onboarding', priority: 'P0', title: 'Agency Registration & Eligibility Gate', status: 'WIREFRAME_SPEC' },
+  { id: 'A-00', wave: 'W4', module: 'agency-onboarding', priority: 'P0', title: 'Agency Onboarding Profile & Eligibility Metadata (PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/onboarding/profile', 'PUT /api/v1/onboarding/profile'] },
   { id: 'A-01', wave: 'W4', module: 'agency-onboarding', priority: 'P0', title: 'Compliance Docs Vault (read-only — PAN/binary KYC pending)', status: 'API_READY', apiRefs: ['GET /api/v1/marketplace/compliance-docs', 'POST /api/v1/marketplace/compliance-docs', 'GET /api/v1/readiness-views/agency/compliance-vault'] },
   { id: 'A-02', wave: 'W4', module: 'agency-onboarding', priority: 'P1', title: 'Worker Roster Bulk Import', status: 'SPEC_TAB_PREVIEW', apiRefs: ['GET /api/v1/ops-engine/roster-import-batches', 'POST /api/v1/ops-engine/roster-import-batches', 'PATCH /api/v1/ops-engine/roster-import-batches/:id'] },
-  { id: 'A-03', wave: 'W4', module: 'agency-onboarding', priority: 'P1', title: 'Bartender / Specialist Licence Vault', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'A-03', wave: 'W4', module: 'agency-onboarding', priority: 'P1', title: 'Specialist Licence Metadata Vault (masked refs — binary docs pending)', status: 'API_READY', apiRefs: ['GET /api/v1/onboarding/specialist-licences', 'POST /api/v1/onboarding/specialist-licences'] },
 
   { id: 'C1', wave: 'W4', module: 'agency-portal', priority: 'P0', title: 'Agency Active Bookings (read-only PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/portals/agency/bookings'] },
   { id: 'C2', wave: 'W4', module: 'agency-portal', priority: 'P0', title: 'Accept Event & Assign Roster Seats', status: 'API_READY', apiRefs: ['GET /api/v1/marketplace/quotes', 'POST /api/v1/marketplace/quotes', 'POST /api/v1/marketplace/quotes/:id/accept', 'GET /api/v1/marketplace/assignments', 'POST /api/v1/marketplace/assignments', 'POST /api/v1/marketplace/assignments/:id/release'] },
@@ -289,6 +289,6 @@ export function getScreenRegistrySummary(): ScreenRegistrySummary {
     designSystemCount,
     operationalTotal,
     apiReadyOperationalPct,
-    lastWave: 'V14.65.1',
+    lastWave: 'V14.66',
   };
 }

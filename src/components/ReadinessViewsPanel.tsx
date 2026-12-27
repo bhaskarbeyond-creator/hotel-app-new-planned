@@ -107,7 +107,7 @@ export function ReadinessViewsPanel({ authToken, authUser }: ReadinessViewsPanel
 
   const vaultRes = usePilotOpsResource<ComplianceVaultResponse>({
     authToken,
-    enabled: Boolean(authToken && activeTab === 'compliance-vault'),
+    enabled: Boolean(authToken && isTabAllowed && activeTab === 'compliance-vault'),
     resourceKey: `wm-a01|${cursor ?? ''}`,
     loader: (t) => fetchComplianceVault(t, { limit: 20, cursor }),
     schema: complianceVaultResponseSchema,
@@ -116,7 +116,7 @@ export function ReadinessViewsPanel({ authToken, authUser }: ReadinessViewsPanel
 
   const benchRes = usePilotOpsResource<StandbyBenchResponse>({
     authToken,
-    enabled: Boolean(authToken && activeTab === 'standby-bench'),
+    enabled: Boolean(authToken && isTabAllowed && activeTab === 'standby-bench'),
     resourceKey: `wm-c4|${cursor ?? ''}`,
     loader: (t) => fetchStandbyBench(t, { limit: 20, cursor }),
     schema: standbyBenchResponseSchema,

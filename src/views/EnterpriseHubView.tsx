@@ -69,6 +69,7 @@ const LazyPortalReadViewsPanel = lazy(() => import('../components/PortalReadView
 const LazyOpsViewsPanel = lazy(() => import('../components/OpsViewsPanel'));
 const LazyReadinessViewsPanel = lazy(() => import('../components/ReadinessViewsPanel'));
 const LazyFinalViewsPanel = lazy(() => import('../components/FinalViewsPanel'));
+const LazyOnboardingOpsPanel = lazy(() => import('../components/OnboardingOpsPanel'));
 
 type HubTab =
   | 'directory'
@@ -84,6 +85,7 @@ type HubTab =
   | 'ops-views'
   | 'readiness-views'
   | 'final-views'
+  | 'onboarding'
   | 'all-screens'
   | 'muster'
   | 'approvals'
@@ -329,6 +331,7 @@ const HUB_COPY: Record<
       'ops-views': 'Ops & Gates',
       'readiness-views': 'Readiness Views',
       'final-views': 'Final Views',
+      onboarding: 'Onboarding',
       'all-screens': 'All {total} Screens',
       muster: 'Muster',
       approvals: 'Approvals',
@@ -383,6 +386,7 @@ const HUB_COPY: Record<
       'ops-views': 'ఆప్స్ & గేట్లు',
       'readiness-views': 'సిద్ధత వీక్షణలు',
       'final-views': 'తుది వీక్షణలు',
+      onboarding: 'ఆన్‌బోర్డింగ్',
       'all-screens': 'అన్ని {total} స్క్రీన్లు',
       muster: 'మస్టర్',
       approvals: 'ఆమోదాలు',
@@ -437,6 +441,7 @@ const HUB_COPY: Record<
       'ops-views': 'ऑप्स व गेट',
       'readiness-views': 'तत्परता दृश्य',
       'final-views': 'अंतिम दृश्य',
+      onboarding: 'ऑनबोर्डिंग',
       'all-screens': 'सभी {total} स्क्रीन',
       muster: 'मस्टर',
       approvals: 'अनुमोदन',
@@ -769,6 +774,7 @@ export function EnterpriseHubView({
           { id: 'final-views', icon: ClipboardCheck },
         ] as Array<{ id: HubTab; icon: React.ComponentType<{ className?: string }> }>)
       : []),
+    { id: 'onboarding', icon: IdCard },
     { id: 'all-screens', icon: Layers },
     { id: 'muster', icon: Users },
     { id: 'approvals', icon: ClipboardCheck },
@@ -1191,6 +1197,21 @@ export function EnterpriseHubView({
           }
         >
           <LazyFinalViewsPanel authToken={authToken} authUser={authUser} />
+        </Suspense>
+      )}
+
+      {tab === 'onboarding' && (
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
+            >
+              Loading onboarding profiles, venue zones, specialist licences &amp; locale preferences…
+            </div>
+          }
+        >
+          <LazyOnboardingOpsPanel authToken={authToken} authUser={authUser} />
         </Suspense>
       )}
 
