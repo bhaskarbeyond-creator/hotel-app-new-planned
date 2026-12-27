@@ -223,6 +223,7 @@ test('Wave P pure validators & offline auth/method/RBAC/validation/no-DB matrix'
       assert.equal((await jsonReq(baseUrl, '/api/v1/core-ops/overtime', { token: workerTok })).status, 403);
       assert.equal((await jsonReq(baseUrl, `/api/v1/core-ops/overtime/${FAKE_ID}`, { method: 'PATCH', token: agencyTok, body: {} })).status, 403);
       assert.equal((await jsonReq(baseUrl, '/api/v1/core-ops/corrections', { token: workerTok })).status, 403);
+      assert.equal((await jsonReq(baseUrl, `/api/v1/core-ops/corrections/${FAKE_ID}`, { method: 'PATCH', token: agencyTok, body: {} })).status, 403);
       assert.equal((await jsonReq(baseUrl, '/api/v1/core-ops/roster-imports', { token: buyerTok })).status, 403);
       assert.equal((await jsonReq(baseUrl, '/api/v1/core-ops/roster-imports', { token: workerTok })).status, 403);
       assert.equal((await jsonReq(baseUrl, '/api/v1/core-ops/buyer-delegations', { token: agencyTok })).status, 403);
@@ -499,12 +500,35 @@ test(
       assert.equal(corrSelf.status, 403);
       assert.equal(corrSelf.json.code, 'SELF_APPROVAL_FORBIDDEN');
 
-      const corrPeer = await jsonReq(baseUrl, `/api/v1/core-ops/corrections/${corrId}`, {
+      const corrAgencyForbidden = await jsonReq(baseUrl, `/api/v1/core-ops/corrections/${corrId}`, {
         method: 'PATCH',
         token: agencyA1Tok,
         body: { status: 'APPROVED', expectedRowVersion: 1 },
       });
-      assert.equal(corrPeer.status, 200);
+      assert.equal(corrAgencyForbidden.status, 403);
+      assert.equal(corrAgencyForbidden.json.code, 'FORBIDDEN');
+
+      const corrAdminApprove = await jsonReq(baseUrl, `/api/v1/core-ops/corrections/${corrId}`, {
+        method: 'PATCH',
+        token: adminATok,
+        body: { status: 'APPROVED', expectedRowVersion: 1 },
+      });
+      assert.equal(corrAdminApprove.status, 200);
+
+      // Agency submits correction -> owning BUYER approves
+      const corrByAgency = await jsonReq(baseUrl, '/api/v1/core-ops/corrections', {
+        method: 'POST',
+        token: agencyA1Tok,
+        body: { bookingId, fieldName: 'HEADCOUNT', proposedValue: '36', reason: 'Backup server added' },
+      });
+      assert.equal(corrByAgency.status, 201);
+      const corrByAgencyId = String(((corrByAgency.json.data as { item: { id: string } }).item).id);
+      const corrBuyerApprove = await jsonReq(baseUrl, `/api/v1/core-ops/corrections/${corrByAgencyId}`, {
+        method: 'PATCH',
+        token: buyerA1Tok,
+        body: { status: 'APPROVED', expectedRowVersion: 1 },
+      });
+      assert.equal(corrBuyerApprove.status, 200);
 
       // A-02: Roster bulk import inserts valid masked aliases into agency_standby_pool, rejects raw phone/Aadhaar/PAN
       const impRes = await jsonReq(baseUrl, '/api/v1/core-ops/roster-imports', {

@@ -9,7 +9,7 @@
  *   - Strict RBAC & maker-checker:
  *       * POST /bookings                  -> BUYER (property-scoped) or ADMIN; AGENCY/WORKER -> 403.
  *       * GET/POST /overtime, PATCH /:id  -> BUYER/AGENCY/ADMIN (WORKER -> 403); approve/reject ADMIN or owning BUYER, no self-approval (403), row_version lock (409 VERSION_CONFLICT), terminal once decided (409 ALREADY_DECIDED).
- *       * GET/POST /corrections, PATCH /:id -> BUYER/AGENCY/ADMIN (WORKER -> 403); maker-checker (403 SELF_APPROVAL_FORBIDDEN), row_version lock (409 VERSION_CONFLICT), terminal once decided (409 ALREADY_DECIDED).
+ *       * GET/POST /corrections, PATCH /:id -> BUYER/AGENCY/ADMIN (WORKER -> 403); approve/reject ADMIN or owning BUYER, maker-checker (403 SELF_APPROVAL_FORBIDDEN), row_version lock (409 VERSION_CONFLICT), terminal once decided (409 ALREADY_DECIDED).
  *       * GET/POST /roster-imports        -> AGENCY/ADMIN (BUYER/WORKER -> 403); max 500 rows, strict positive allowlist /^[A-Z]{2,4}-[0-9A-F]{4,6}$/, inserts valid masked aliases into agency_standby_pool + append-only roster_import_batches row in the same forced-RLS tx.
  *       * GET/POST /buyer-delegations, PATCH /:id -> BUYER (own only) / ADMIN; AGENCY/WORKER -> 403; row_version lock.
  *       * GET/POST /agency-permissions, PATCH /:id -> AGENCY (own only) / ADMIN; BUYER/WORKER -> 403; row_version lock.
@@ -1056,8 +1056,8 @@ export async function handleWavePRequest(
 
   // ── PATCH /api/v1/core-ops/corrections/:id (`B8` maker-checker) ───────────
   if (isCorrectionItem && correctionItemMatch) {
-    if (principal.role === 'WORKER') {
-      sendErr(res, 403, 'FORBIDDEN', 'Worker role cannot decide booking corrections');
+    if (principal.role !== 'BUYER' && principal.role !== 'ADMIN') {
+      sendErr(res, 403, 'FORBIDDEN', 'Only ADMIN or owning BUYER may decide booking corrections');
       return true;
     }
     const itemId = correctionItemMatch[1];
@@ -1134,7 +1134,7 @@ export async function handleWavePRequest(
         }
       );
       if (outcome.kind === 'NOT_FOUND') sendErr(res, 404, 'NOT_FOUND', 'Booking correction not found');
-      else if (outcome.kind === 'FORBIDDEN') sendErr(res, 403, 'FORBIDDEN', 'Only owning BUYER, AGENCY, or ADMIN may decide');
+      else if (outcome.kind === 'FORBIDDEN') sendErr(res, 403, 'FORBIDDEN', 'Only owning BUYER or ADMIN may decide');
       else if (outcome.kind === 'SELF_APPROVAL') sendErr(res, 403, 'SELF_APPROVAL_FORBIDDEN', 'Maker-checker violation: requester cannot decide their own correction');
       else if (outcome.kind === 'ALREADY_DECIDED') sendErr(res, 409, 'ALREADY_DECIDED', 'Booking correction is already finalized');
       else if (outcome.kind === 'VERSION_CONFLICT') sendErr(res, 409, 'VERSION_CONFLICT', 'Row version mismatch; refresh and retry');
