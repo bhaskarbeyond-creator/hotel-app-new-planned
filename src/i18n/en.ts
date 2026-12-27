@@ -167,6 +167,10 @@ export const en = {
   'csv.errMalformedQuotes': 'Malformed CSV: unterminated or invalid quoted field.',
   'csv.errMissingColumns': 'Missing required columns: name and phone.',
   'csv.errGeneric': 'Could not parse CSV input.',
+  'csv.reasonMissingName': 'Name is missing or shorter than 2 characters.',
+  'csv.reasonInvalidPhone': 'Invalid Indian mobile number.',
+  'csv.reasonDuplicatePhone': 'Duplicate phone number',
+  'csv.reasonMissingRole': 'Role is missing.',
 
   // City Readiness Panel
   'city.title': 'Multi-City 8-Gate Activation Readiness',

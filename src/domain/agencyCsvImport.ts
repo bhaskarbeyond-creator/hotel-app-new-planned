@@ -23,10 +23,17 @@ export interface ImportedWorkerRow {
   city: string;
 }
 
+export type CsvRowReasonCode =
+  | 'MISSING_NAME'
+  | 'INVALID_PHONE'
+  | 'DUPLICATE_PHONE'
+  | 'MISSING_ROLE';
+
 export interface InvalidWorkerRow {
   rowNumber: number;
   rawValues: string[];
   reasons: string[];
+  reasonCodes: CsvRowReasonCode[];
   duplicateOfRow?: number;
 }
 
@@ -334,12 +341,15 @@ export function importAgencyRosterCsv(rawCsv: string): AgencyCsvImportResult {
     const rawCity = columnMap.city !== null ? cleanText(rawValues[columnMap.city]) : '';
 
     const reasons: string[] = [];
+    const reasonCodes: CsvRowReasonCode[] = [];
     if (rawName.length < 2) {
       reasons.push('Name is missing or shorter than 2 characters.');
+      reasonCodes.push('MISSING_NAME');
     }
     const normalizedPhone = normalizeIndianPhone(rawPhone);
     if (!normalizedPhone) {
       reasons.push(`Invalid Indian phone number: "${rawPhone || '(blank)'}".`);
+      reasonCodes.push('INVALID_PHONE');
     }
 
     let duplicateOfRow: number | undefined;
@@ -349,13 +359,14 @@ export function importAgencyRosterCsv(rawCsv: string): AgencyCsvImportResult {
         duplicateOfRow = priorRow;
         duplicateCount += 1;
         reasons.push(`Duplicate phone number (already seen on row ${priorRow}).`);
+        reasonCodes.push('DUPLICATE_PHONE');
       } else {
         seenPhones.set(normalizedPhone, rowNumber);
       }
     }
 
     if (reasons.length > 0) {
-      invalidRows.push({ rowNumber, rawValues, reasons, duplicateOfRow });
+      invalidRows.push({ rowNumber, rawValues, reasons, reasonCodes, duplicateOfRow });
       continue;
     }
 

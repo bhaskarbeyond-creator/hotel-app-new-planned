@@ -1,15 +1,16 @@
 /**
- * AtithiOps V14.41.2 — Effective-Dated Multi-City Policy Pack Engine
+ * AtithiOps V14.41.3 — Effective-Dated Multi-City Policy Pack Engine
  *
  * Enforces:
  *  - Canonical Indian GST state codes (IN-AP->37, IN-TS->36, IN-TN->33, IN-KA->29)
+ *  - Strict calendar-valid ISO-8601 timestamp parsing with explicit timezone
  *  - Half-open [effectiveFrom, effectiveTo) windows & canonical city-code overlap checks
  *  - `asOfIso` enforcement inside `getPolicyPackBlockers()` & `canPromotePolicyPack()`
- *    (expired or not-yet-effective packs cannot pass promotion!)
+ *    (expired, not-yet-effective, and future-dated approvals cannot pass promotion!)
  *  - Strict 6-digit Indian SAC regex (/^\d{6}$/) on `gstSacCodesConfirmed`
  *  - Valid https:// `approvalEvidenceUrl` required on both LEGAL_COUNSEL and CFO approvals
  *  - TRUE two-key approval: BOTH LEGAL_COUNSEL AND CFO independent approvals,
- *    distinct approver IDs, and both !== createdBy
+ *    distinct approver IDs, both !== createdBy, and both approvedAt <= asOfIso
  */
 
 import * as z from 'zod/mini';
@@ -31,6 +32,54 @@ export type PendingCounsel = typeof PENDING_COUNSEL;
 
 const INDIAN_SAC_CODE_REGEX = /^\d{6}$/;
 const HTTPS_URL_REGEX = /^https:\/\/\S+$/i;
+const STRICT_ISO_TIMESTAMP_REGEX =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|([+-])(\d{2}):(\d{2}))$/;
+
+/**
+ * Strict calendar-valid ISO-8601 timestamp parser requiring explicit timezone (`Z` or `±HH:MM`).
+ * Rejects impossible calendar dates (e.g. `2027-02-30T00:00:00Z`, `2027-13-01T00:00:00Z`),
+ * invalid clock times, malformed offsets, and timestamps missing a timezone.
+ */
+export function parseStrictIsoTimestampMs(value: string): number | null {
+  if (typeof value !== 'string' || value.length < 20 || value !== value.trim()) return null;
+  const match = STRICT_ISO_TIMESTAMP_REGEX.exec(value);
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  const fracStr = match[7] ?? '';
+  const tzSign = match[9];
+  const tzHour = match[10] ? Number(match[10]) : 0;
+  const tzMinute = match[11] ? Number(match[11]) : 0;
+
+  if (month < 1 || month > 12) return null;
+  if (hour < 0 || hour > 23) return null;
+  if (minute < 0 || minute > 59) return null;
+  if (second < 0 || second > 59) return null;
+  if (tzSign && (tzHour > 23 || tzMinute > 59)) return null;
+
+  // Verify real Gregorian calendar date (catches 2027-02-30, non-leap 2027-02-29, etc.)
+  const dateCheck = new Date(Date.UTC(year, month - 1, day));
+  if (
+    dateCheck.getUTCFullYear() !== year ||
+    dateCheck.getUTCMonth() + 1 !== month ||
+    dateCheck.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  const ms = fracStr.length > 0 ? Number(fracStr.slice(0, 3).padEnd(3, '0')) : 0;
+  let utcMs = Date.UTC(year, month - 1, day, hour, minute, second, ms);
+  if (tzSign) {
+    const offsetMs = (tzHour * 60 + tzMinute) * 60_000;
+    utcMs += tzSign === '+' ? -offsetMs : offsetMs;
+  }
+  return Number.isFinite(utcMs) ? utcMs : null;
+}
 
 const nonBlankStringSchema = z.string().check(
   z.minLength(1),
@@ -91,8 +140,11 @@ export const policyApproverRoleSchema = z.enum(['LEGAL_COUNSEL', 'CFO']);
 export const policyLangSchema = z.enum(['en', 'te', 'hi']);
 
 const isoTimestampSchema = z.string().check(
-  z.minLength(10),
-  z.refine((v) => v === v.trim() && Number.isFinite(Date.parse(v)), 'Invalid ISO date/timestamp')
+  z.minLength(20),
+  z.refine(
+    (v) => parseStrictIsoTimestampMs(v) !== null,
+    'Invalid calendar ISO-8601 timestamp (explicit timezone required)'
+  )
 );
 
 export const policyApprovalSchema = z.object({
@@ -149,6 +201,7 @@ export type PolicyBlockerCode =
   | 'MISSING_APPROVAL_EVIDENCE_URL'
   | 'SELF_APPROVAL_FORBIDDEN'
   | 'DUPLICATE_APPROVER_FORBIDDEN'
+  | 'FUTURE_DATED_APPROVAL'
   | 'INVALID_APPROVER_ROLE';
 
 export interface PolicyPackBlocker {
@@ -164,9 +217,9 @@ export interface PolicyPackResolution {
   readonly matches: readonly CityPolicyPack[];
 }
 
-function parseWindowBound(iso: string | null): number {
+function parseWindowBound(iso: string | null): number | null {
   if (iso === null) return Number.POSITIVE_INFINITY;
-  return Date.parse(iso);
+  return parseStrictIsoTimestampMs(iso);
 }
 
 /**
@@ -178,12 +231,11 @@ export function effectiveWindowsOverlap(
   a: Pick<CityPolicyPack, 'effectiveFrom' | 'effectiveTo'>,
   b: Pick<CityPolicyPack, 'effectiveFrom' | 'effectiveTo'>
 ): boolean {
-  const aStart = Date.parse(a.effectiveFrom);
+  const aStart = parseStrictIsoTimestampMs(a.effectiveFrom);
   const aEnd = parseWindowBound(a.effectiveTo);
-  const bStart = Date.parse(b.effectiveFrom);
+  const bStart = parseStrictIsoTimestampMs(b.effectiveFrom);
   const bEnd = parseWindowBound(b.effectiveTo);
-  if (!Number.isFinite(aStart) || !Number.isFinite(bStart)) return false;
-  if (Number.isNaN(aEnd) || Number.isNaN(bEnd)) return false;
+  if (aStart === null || bStart === null || aEnd === null || bEnd === null) return false;
   return aStart < bEnd && bStart < aEnd;
 }
 
@@ -221,16 +273,16 @@ export function resolveActivePolicyPackForCity(
   cityCode: string,
   asOfIso: string
 ): PolicyPackResolution {
-  const asOfMs = Date.parse(asOfIso);
-  if (!asOfIso || asOfIso.trim() !== asOfIso || !Number.isFinite(asOfMs)) {
+  const asOfMs = parseStrictIsoTimestampMs(asOfIso);
+  if (asOfMs === null) {
     return { ok: false, reason: 'INVALID_AS_OF_DATE', pack: null, matches: [] };
   }
   const normalizedCity = normalizeCityCode(cityCode);
   const matches = packs.filter((pack) => {
     if (normalizeCityCode(pack.cityCode) !== normalizedCity) return false;
-    const startMs = Date.parse(pack.effectiveFrom);
+    const startMs = parseStrictIsoTimestampMs(pack.effectiveFrom);
     const endMs = parseWindowBound(pack.effectiveTo);
-    if (!Number.isFinite(startMs) || Number.isNaN(endMs) || endMs <= startMs) return false;
+    if (startMs === null || endMs === null || endMs <= startMs) return false;
     return startMs <= asOfMs && asOfMs < endMs;
   });
 
@@ -244,24 +296,36 @@ export function resolveActivePolicyPackForCity(
 }
 
 /**
- * True two-key approval check (`P1-POLICY-01` + `P1-POLICY-03`):
+ * True two-key approval check (`P1-POLICY-01`, `P1-POLICY-02`, `P1-POLICY-03`):
  * Requires BOTH a `LEGAL_COUNSEL` approval AND a `CFO` approval,
- * with distinct approver IDs, neither equal to `createdBy`, and valid
- * https:// `approvalEvidenceUrl` on both.
+ * with distinct approver IDs, neither equal to `createdBy`, valid
+ * https:// `approvalEvidenceUrl` on both, and `approvedAt <= asOfIso`
+ * when `asOfIso` is provided.
  */
-export function hasValidTwoKeyApproval(pack: CityPolicyPack): boolean {
+export function hasValidTwoKeyApproval(pack: CityPolicyPack, asOfIso?: string): boolean {
   const creator = normalizeUserId(pack.createdBy);
+  const asOfMs = asOfIso !== undefined ? parseStrictIsoTimestampMs(asOfIso) : null;
+  if (asOfIso !== undefined && asOfMs === null) return false;
+
+  const isTimely = (approvedAt: string): boolean => {
+    const approvedAtMs = parseStrictIsoTimestampMs(approvedAt);
+    if (approvedAtMs === null) return false;
+    return asOfMs === null || approvedAtMs <= asOfMs;
+  };
+
   const counsel = pack.approvals.find(
     (a) =>
       a.approverRole === 'LEGAL_COUNSEL' &&
       normalizeUserId(a.approvedBy) !== creator &&
-      isValidHttpsUrl(a.approvalEvidenceUrl)
+      isValidHttpsUrl(a.approvalEvidenceUrl) &&
+      isTimely(a.approvedAt)
   );
   const cfo = pack.approvals.find(
     (a) =>
       a.approverRole === 'CFO' &&
       normalizeUserId(a.approvedBy) !== creator &&
-      isValidHttpsUrl(a.approvalEvidenceUrl)
+      isValidHttpsUrl(a.approvalEvidenceUrl) &&
+      isTimely(a.approvedAt)
   );
   if (!counsel || !cfo) return false;
   return normalizeUserId(counsel.approvedBy) !== normalizeUserId(cfo.approvedBy);
@@ -301,9 +365,9 @@ export function getPolicyPackBlockers(
   }
 
   // 2. Half-open [effectiveFrom, effectiveTo) window check
-  const startMs = Date.parse(pack.effectiveFrom);
+  const startMs = parseStrictIsoTimestampMs(pack.effectiveFrom);
   const endMs = parseWindowBound(pack.effectiveTo);
-  const windowValid = Number.isFinite(startMs) && !Number.isNaN(endMs) && endMs > startMs;
+  const windowValid = startMs !== null && endMs !== null && endMs > startMs;
   if (!windowValid) {
     blockers.push({
       code: 'INVALID_EFFECTIVE_WINDOW',
@@ -327,13 +391,13 @@ export function getPolicyPackBlockers(
 
   // 4. `asOfIso` applicability gate for PILOT / ACTIVE promotion (P1-POLICY-02)
   const requiresActivationGate = targetStatus === 'PILOT' || targetStatus === 'ACTIVE';
+  const asOfMs = parseStrictIsoTimestampMs(asOfIso);
   if (requiresActivationGate) {
-    const asOfMs = Date.parse(asOfIso);
-    if (!asOfIso || asOfIso.trim() !== asOfIso || !Number.isFinite(asOfMs)) {
+    if (asOfMs === null) {
       blockers.push({
         code: 'INVALID_AS_OF_DATE',
         field: 'asOfIso',
-        message: 'Promotion check requires a valid ISO-8601 asOfIso timestamp.',
+        message: 'Promotion check requires a calendar-valid ISO-8601 asOfIso timestamp with explicit timezone.',
       });
     } else if (windowValid) {
       if (asOfMs < startMs) {
@@ -352,8 +416,8 @@ export function getPolicyPackBlockers(
     }
   }
 
-  // 5. Reject fabricated statutory numbers without independent LEGAL_COUNSEL + CFO approval (with evidence URLs)
-  const approvedByCounselAndCfo = hasValidTwoKeyApproval(pack);
+  // 5. Reject fabricated statutory numbers without independent, timely LEGAL_COUNSEL + CFO approval (with evidence URLs)
+  const approvedByCounselAndCfo = hasValidTwoKeyApproval(pack, requiresActivationGate ? asOfIso : undefined);
   const hasNumericWage = typeof pack.minimumWagePaisePerShift === 'number';
   const hasNumericOvertime = typeof pack.overtimeMultiplier === 'number';
   const hasConfirmedSac = Array.isArray(pack.gstSacCodesConfirmed);
@@ -380,6 +444,7 @@ export function getPolicyPackBlockers(
   let hasCounsel = false;
   let hasCfo = false;
   let hasMissingEvidenceUrl = false;
+  let hasFutureDatedApproval = false;
 
   for (const entry of pack.approvals) {
     if (entry.approverRole !== 'LEGAL_COUNSEL' && entry.approverRole !== 'CFO') {
@@ -402,8 +467,14 @@ export function getPolicyPackBlockers(
     if (requiresActivationGate && !isValidHttpsUrl(entry.approvalEvidenceUrl)) {
       hasMissingEvidenceUrl = true;
     }
-    if (entry.approverRole === 'LEGAL_COUNSEL' && approverId !== creatorId) hasCounsel = true;
-    if (entry.approverRole === 'CFO' && approverId !== creatorId) hasCfo = true;
+    const approvedAtMs = parseStrictIsoTimestampMs(entry.approvedAt);
+    const isFutureDated =
+      requiresActivationGate && asOfMs !== null && (approvedAtMs === null || approvedAtMs > asOfMs);
+    if (isFutureDated) {
+      hasFutureDatedApproval = true;
+    }
+    if (entry.approverRole === 'LEGAL_COUNSEL' && approverId !== creatorId && !isFutureDated) hasCounsel = true;
+    if (entry.approverRole === 'CFO' && approverId !== creatorId && !isFutureDated) hasCfo = true;
   }
 
   if (hasSelfApproval) {
@@ -425,6 +496,13 @@ export function getPolicyPackBlockers(
       code: 'MISSING_APPROVAL_EVIDENCE_URL',
       field: 'approvals.approvalEvidenceUrl',
       message: 'Promotion requires a valid https:// approvalEvidenceUrl on both LEGAL_COUNSEL and CFO approvals.',
+    });
+  }
+  if (hasFutureDatedApproval) {
+    blockers.push({
+      code: 'FUTURE_DATED_APPROVAL',
+      field: 'approvals.approvedAt',
+      message: `Promotion requires both LEGAL_COUNSEL and CFO approvals to have approvedAt <= ${asOfIso}.`,
     });
   }
 

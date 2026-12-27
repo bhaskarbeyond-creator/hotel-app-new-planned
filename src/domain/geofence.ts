@@ -1,10 +1,11 @@
 /**
- * AtithiOps V14.41.1 — Pure Haversine Geofence & Offline Text-First Proximity Helper
+ * AtithiOps V14.41.3 — Pure Haversine Geofence & Offline Text-First Proximity Helper
  *
  * Works 100% offline in basements and banquet halls with zero map tiles.
  * - Missing GPS fix (`worker == null`) returns `UNKNOWN` / "No GPS fix"
- * - Borderline points (`radiusMeters < distance <= radiusMeters + allowance`)
- *   return `UNCERTAIN` instead of falsely claiming `INSIDE`
+ * - Missing, non-finite, or non-positive `accuracyMeters` returns `UNKNOWN`
+ * - Uses full reported `accuracyMeters` (no 75m cap) for the two-sided
+ *   uncertainty interval `[distance - accuracyMeters, distance + accuracyMeters]`
  * - Very noisy fixes (`accuracyMeters > MAX_TRUSTED_ACCURACY_METERS`) return `LOW_ACCURACY`
  */
 
@@ -49,8 +50,6 @@ export interface GeofenceEvaluation {
 }
 
 const EARTH_RADIUS_METERS = 6_371_000;
-/** Cap GPS accuracy tolerance so wide cell-tower fixes cannot mask distance outside the gate. */
-export const MAX_ACCURACY_ALLOWANCE_METERS = 75;
 /** Fixes worse than this accuracy are flagged LOW_ACCURACY instead of claiming verified presence. */
 export const MAX_TRUSTED_ACCURACY_METERS = 150;
 
@@ -113,10 +112,12 @@ export function formatGeofenceDistanceText(
 /**
  * Evaluates worker proximity against a venue gate geofence radius.
  * - No GPS fix (`worker` absent) => `UNKNOWN` / "No GPS fix"
+ * - Missing/null/undefined/non-finite/`<= 0` `accuracyMeters` => `UNKNOWN`
  * - `accuracyMeters > MAX_TRUSTED_ACCURACY_METERS` => `LOW_ACCURACY`
- * - `distance <= radiusMeters` => `INSIDE`
- * - `radiusMeters < distance <= radiusMeters + allowance` => `UNCERTAIN`
- * - `distance > radiusMeters + allowance` => `OUTSIDE`
+ * - Full reported `accuracyMeters` two-sided check:
+ *   - `distance + accuracyMeters <= radiusMeters` => `INSIDE`
+ *   - `distance - accuracyMeters <= radiusMeters` => `UNCERTAIN`
+ *   - otherwise => `OUTSIDE`
  */
 export function evaluateGeofenceProximity(input: GeofenceEvaluationInput): GeofenceEvaluation {
   if (!Number.isFinite(input.radiusMeters) || input.radiusMeters <= 0) {
@@ -125,8 +126,8 @@ export function evaluateGeofenceProximity(input: GeofenceEvaluationInput): Geofe
   assertValidGeoPoint(input.gate, 'gate');
 
   const rawAccuracy =
-    typeof input.accuracyMeters === 'number' && Number.isFinite(input.accuracyMeters) && input.accuracyMeters >= 0
-      ? Math.round(input.accuracyMeters)
+    typeof input.accuracyMeters === 'number' && Number.isFinite(input.accuracyMeters) && input.accuracyMeters > 0
+      ? Math.ceil(input.accuracyMeters)
       : null;
 
   if (!input.worker) {
@@ -146,7 +147,21 @@ export function evaluateGeofenceProximity(input: GeofenceEvaluationInput): Geofe
   const gateLabel = input.gateLabel?.trim() || 'Venue Gate';
   const fallbackText = formatGeofenceDistanceText(distanceMeters, gateLabel);
 
-  if (rawAccuracy !== null && rawAccuracy > MAX_TRUSTED_ACCURACY_METERS) {
+  // P2-GEO-02: Never treat missing/non-positive accuracy as 0m certainty.
+  if (rawAccuracy === null) {
+    return {
+      status: 'UNKNOWN',
+      statusKey: getGeofenceStatusI18nKey('UNKNOWN'),
+      distanceMeters,
+      radiusMeters: input.radiusMeters,
+      effectiveRadiusMeters: input.radiusMeters,
+      accuracyAllowanceMeters: 0,
+      accuracyMeters: null,
+      fallbackText,
+    };
+  }
+
+  if (rawAccuracy > MAX_TRUSTED_ACCURACY_METERS) {
     return {
       status: 'LOW_ACCURACY',
       statusKey: getGeofenceStatusI18nKey('LOW_ACCURACY'),
@@ -159,12 +174,10 @@ export function evaluateGeofenceProximity(input: GeofenceEvaluationInput): Geofe
     };
   }
 
-  const accuracyAllowanceMeters =
-    rawAccuracy !== null ? Math.min(rawAccuracy, MAX_ACCURACY_ALLOWANCE_METERS) : 0;
+  // P2-GEO-02: Use full reported accuracyMeters (no 75m cap) for two-sided uncertainty check.
+  const accuracyAllowanceMeters = rawAccuracy;
   const effectiveRadiusMeters = input.radiusMeters + accuracyAllowanceMeters;
 
-  // P2-GEO-02: Two-sided uncertainty check — if [distance - allowance, distance + allowance]
-  // crosses radiusMeters, classify as UNCERTAIN (e.g., 145m vs 150m gate w/ ±30m => UNCERTAIN).
   let status: GeofenceProximityStatus;
   if (distanceMeters + accuracyAllowanceMeters <= input.radiusMeters) {
     status = 'INSIDE';

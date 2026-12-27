@@ -5890,6 +5890,174 @@ test('[T-V14412-01] V14.41.2 RC Freeze: expired/future policy rejected, strict 6
   assert.equal(fs.existsSync(path.join(root, 'playwright-report/index.html')), false);
 });
 
+test('[T-V14413-01] V14.41.3 Behavioral: strict ISO calendar dates, future-dated approval rejected, uncapped ±100m geofence UNCERTAIN, missing accuracy UNKNOWN, and structured CSV reasonCodes', async () => {
+  const fs = await import('fs');
+  const path = await import('path');
+  const [policy, seeds, geofence, csv, enMod, teMod, hiMod] = await Promise.all([
+    import('./policyPack'),
+    import('../data/policyPacks'),
+    import('./geofence'),
+    import('./agencyCsvImport'),
+    import('../i18n/en'),
+    import('../i18n/te'),
+    import('../i18n/hi'),
+  ]);
 
+  const vizag = seeds.getPolicyPackForCity('VIZ', '2026-06-01T00:00:00.000Z');
+  assert.ok(vizag);
 
+  const validVerified = {
+    ...vizag,
+    status: 'PILOT' as const,
+    effectiveFrom: '2026-01-01T00:00:00.000Z',
+    effectiveTo: '2026-12-31T23:59:59.000Z',
+    createdBy: 'ops-alice',
+    approvals: [
+      {
+        approvedBy: 'counsel-rao',
+        approverRole: 'LEGAL_COUNSEL' as const,
+        approvedAt: '2026-01-02T00:00:00.000Z',
+        approvalEvidenceUrl: 'https://evidence.atithiops.example/legal/vizag-2026',
+      },
+      {
+        approvedBy: 'cfo-meera',
+        approverRole: 'CFO' as const,
+        approvedAt: '2026-01-02T01:00:00.000Z',
+        approvalEvidenceUrl: 'https://evidence.atithiops.example/cfo/vizag-2026',
+      },
+    ],
+    minimumWagePaisePerShift: 65000,
+    overtimeMultiplier: 2,
+    gstSacCodesConfirmed: ['998513'],
+    shopsAndEstablishmentsRef: 'AP-SHOPS-VERIFIED-REF',
+    dpdpGrievanceOfficerRef: 'DPO-VERIFIED-REF',
+  };
+
+  // 1. P1-POLICY-02: Strict calendar-valid ISO-8601 parser rejects impossible dates & missing TZ
+  assert.equal(policy.parseStrictIsoTimestampMs('2027-02-30T00:00:00Z'), null);
+  assert.equal(policy.parseStrictIsoTimestampMs('2027-02-29T00:00:00Z'), null); // 2027 not leap year
+  assert.notEqual(policy.parseStrictIsoTimestampMs('2028-02-29T00:00:00Z'), null); // 2028 is leap year
+  assert.equal(policy.parseStrictIsoTimestampMs('2027-13-01T00:00:00Z'), null);
+  assert.equal(policy.parseStrictIsoTimestampMs('2027-01-01T00:00:00'), null); // missing timezone
+  assert.equal(policy.parseStrictIsoTimestampMs('2027-01-01'), null); // date-only, missing time & TZ
+  assert.notEqual(policy.parseStrictIsoTimestampMs('2026-06-15T10:30:00+05:30'), null);
+
+  assert.ok(
+    policy
+      .getPolicyPackBlockers(
+        { ...validVerified, effectiveTo: '2027-02-30T00:00:00Z' },
+        'PILOT',
+        [],
+        '2026-06-01T00:00:00.000Z'
+      )
+      .some((b) => b.code === 'SCHEMA_INVALID')
+  );
+  assert.equal(
+    policy.resolveActivePolicyPackForCity([validVerified], 'VIZ', '2027-02-30T00:00:00Z').reason,
+    'INVALID_AS_OF_DATE'
+  );
+  assert.equal(
+    policy.canPromotePolicyPack(validVerified, 'PILOT', [], '2027-02-30T00:00:00Z'),
+    false
+  );
+  assert.ok(
+    policy
+      .getPolicyPackBlockers(validVerified, 'PILOT', [], '2026-06-01T00:00:00')
+      .some((b) => b.code === 'INVALID_AS_OF_DATE')
+  );
+
+  // 2. P1-POLICY-02: Future-dated approval (approvedAt > asOfIso) rejected for BOTH roles
+  const futureCounselApproval = {
+    ...validVerified,
+    approvals: [
+      { ...validVerified.approvals[0], approvedAt: '2026-06-02T00:00:00.000Z' },
+      validVerified.approvals[1],
+    ],
+  };
+  assert.equal(
+    policy.canPromotePolicyPack(futureCounselApproval, 'PILOT', [], '2026-06-01T00:00:00.000Z'),
+    false
+  );
+  assert.ok(
+    policy
+      .getPolicyPackBlockers(futureCounselApproval, 'PILOT', [], '2026-06-01T00:00:00.000Z')
+      .some((b) => b.code === 'FUTURE_DATED_APPROVAL')
+  );
+
+  const futureCfoApproval = {
+    ...validVerified,
+    approvals: [
+      validVerified.approvals[0],
+      { ...validVerified.approvals[1], approvedAt: '2026-06-02T00:00:00.000Z' },
+    ],
+  };
+  assert.equal(
+    policy.canPromotePolicyPack(futureCfoApproval, 'ACTIVE', [], '2026-06-01T00:00:00.000Z'),
+    false
+  );
+  assert.ok(
+    policy
+      .getPolicyPackBlockers(futureCfoApproval, 'ACTIVE', [], '2026-06-01T00:00:00.000Z')
+      .some((b) => b.code === 'FUTURE_DATED_APPROVAL')
+  );
+
+  // Baseline valid pack with both approvedAt <= asOfIso still passes
+  assert.equal(
+    policy.canPromotePolicyPack(validVerified, 'PILOT', [], '2026-06-01T00:00:00.000Z'),
+    true
+  );
+
+  // 3. P2-GEO-02: Uncapped ±100m accuracy at 60m from 150m gate => UNCERTAIN (interval [-40, 160] crosses 150)
+  const gate = { lat: 17.7145, lng: 83.3212 };
+  // ~60 m north (60 / 111195 deg ≈ 0.0005396)
+  const uncappedEval = geofence.evaluateGeofenceProximity({
+    worker: { lat: 17.7145 + 0.0005396, lng: 83.3212 },
+    gate,
+    radiusMeters: 150,
+    accuracyMeters: 100,
+  });
+  assert.ok(uncappedEval.distanceMeters !== null && uncappedEval.distanceMeters >= 58 && uncappedEval.distanceMeters <= 62);
+  assert.equal(uncappedEval.accuracyAllowanceMeters, 100);
+  assert.equal(uncappedEval.status, 'UNCERTAIN');
+
+  // 4. P2-GEO-02: Missing/null/0/NaN accuracy at 100m from 150m gate => UNKNOWN
+  const workerAt100m = { lat: 17.7154, lng: 83.3212 };
+  for (const badAccuracy of [undefined, null, 0, -10, Number.NaN, Number.POSITIVE_INFINITY]) {
+    const missingAccEval = geofence.evaluateGeofenceProximity({
+      worker: workerAt100m,
+      gate,
+      radiusMeters: 150,
+      accuracyMeters: badAccuracy,
+    });
+    assert.equal(missingAccEval.status, 'UNKNOWN');
+    assert.equal(missingAccEval.statusKey, 'geofence.statusUnknown');
+    assert.equal(missingAccEval.accuracyMeters, null);
+  }
+
+  // 5. P2-CSV-I18N-01: Structured reasonCodes populated on invalid & duplicate rows + EN/TE/HI parity
+  const csvResult = csv.importAgencyRosterCsv(
+    [
+      'name,phone,role,city',
+      'Ravi Kumar,9876543210,Steward,Vizag',
+      'A,12345,Server,Vizag',
+      'Duplicate Ravi,9876543210,Captain,Vizag',
+    ].join('\n')
+  );
+  assert.equal(csvResult.validRows.length, 1);
+  assert.equal(csvResult.invalidRows.length, 2);
+  assert.deepEqual(csvResult.invalidRows[0].reasonCodes, ['MISSING_NAME', 'INVALID_PHONE']);
+  assert.deepEqual(csvResult.invalidRows[1].reasonCodes, ['DUPLICATE_PHONE']);
+  assert.equal(csvResult.invalidRows[1].duplicateOfRow, 2);
+
+  const enKeys = Object.keys(enMod.en).sort();
+  assert.deepEqual(Object.keys(teMod.te).sort(), enKeys);
+  assert.deepEqual(Object.keys(hiMod.hi).sort(), enKeys);
+  assert.ok(teMod.te['csv.reasonInvalidPhone'] !== enMod.en['csv.reasonInvalidPhone']);
+  assert.ok(hiMod.hi['csv.reasonDuplicatePhone'] !== enMod.en['csv.reasonDuplicatePhone']);
+
+  const root = path.resolve(import.meta.dirname, '../..');
+  const csvPanelSrc = fs.readFileSync(path.join(root, 'src/components/AgencyCsvImportPanel.tsx'), 'utf8');
+  assert.ok(csvPanelSrc.includes('localizeRowReason'));
+  assert.ok(!csvPanelSrc.includes('bad.reasons.join'));
+});
 

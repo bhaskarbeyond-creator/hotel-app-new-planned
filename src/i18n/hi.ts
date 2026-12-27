@@ -168,6 +168,10 @@ export const hi: I18nDictionary = {
   'csv.errMalformedQuotes': 'अमान्य CSV फ़ॉर्मेट: अधूरे या गलत कोट्स।',
   'csv.errMissingColumns': 'आवश्यक कॉलम गायब हैं: नाम और फ़ोन।',
   'csv.errGeneric': 'CSV इनपुट को प्रोसेस नहीं किया जा सका।',
+  'csv.reasonMissingName': 'नाम गायब है या 2 अक्षरों से छोटा है।',
+  'csv.reasonInvalidPhone': 'अमान्य भारतीय मोबाइल नंबर।',
+  'csv.reasonDuplicatePhone': 'डुप्लिकेट फ़ोन नंबर',
+  'csv.reasonMissingRole': 'भूमिका गायब है।',
 
   // City Readiness Panel
   'city.title': 'बहु-शहर 8-गेट सक्रियण तैयारी',

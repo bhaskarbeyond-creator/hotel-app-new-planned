@@ -23,6 +23,7 @@ import {
   MAX_CSV_ROWS,
   importAgencyRosterCsv,
   type CsvCanonicalField,
+  type CsvRowReasonCode,
 } from '../domain/agencyCsvImport';
 import { useI18n } from '../i18n';
 
@@ -61,6 +62,21 @@ export default function AgencyCsvImportPanel() {
     if (rawError.startsWith('Malformed CSV:')) return t('csv.errMalformedQuotes');
     if (rawError.startsWith('Missing required column')) return t('csv.errMissingColumns');
     return t('csv.errGeneric');
+  };
+
+  const localizeRowReason = (code: CsvRowReasonCode, duplicateOfRow?: number): string => {
+    switch (code) {
+      case 'MISSING_NAME':
+        return t('csv.reasonMissingName');
+      case 'INVALID_PHONE':
+        return t('csv.reasonInvalidPhone');
+      case 'DUPLICATE_PHONE':
+        return duplicateOfRow !== undefined
+          ? `${t('csv.reasonDuplicatePhone')} (#${duplicateOfRow}).`
+          : `${t('csv.reasonDuplicatePhone')}.`;
+      case 'MISSING_ROLE':
+        return t('csv.reasonMissingRole');
+    }
   };
 
   const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -353,7 +369,9 @@ export default function AgencyCsvImportPanel() {
                         <td className="py-2 px-3 font-mono text-[#7F1D1D] whitespace-nowrap">
                           #{bad.rowNumber}
                         </td>
-                        <td className="py-2 px-3 text-[#0F172A]">{bad.reasons.join(' ')}</td>
+                        <td className="py-2 px-3 text-[#0F172A]">
+                          {bad.reasonCodes.map((code) => localizeRowReason(code, bad.duplicateOfRow)).join(' ')}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
