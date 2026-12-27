@@ -8,6 +8,7 @@ import { useI18n } from '../i18n';
 import {
   LIVE_BADGE_LABEL,
   OFFLINE_BADGE_LABEL,
+  isAuthoritativeShiftId,
   listShiftAlerts,
   listStandbyPool,
   updateShiftAlertStatus,
@@ -15,6 +16,14 @@ import {
   type ShiftAlertRecord,
   type StandbyPoolRecord,
 } from '../domain/pilotOpsClient';
+import {
+  containsRawPiiInNotes,
+  createFinanceShiftClose,
+  listFinanceShiftCloses,
+  type FinanceShiftCloseRecord,
+  type ShiftCloseStatus,
+} from '../domain/waveBClient';
+import type { ClientUserRole } from '../domain/productApiClient';
 
 export interface MusterRoleRow {
   roleCode: string;
@@ -30,6 +39,8 @@ export interface BuyerMusterPanelProps {
   isAuthenticated?: boolean;
   snapshotLabel?: string;
   authToken?: string | null;
+  bookingId?: string | null;
+  authUserRole?: ClientUserRole | null;
 }
 
 const PREVIEW_MUSTER_ROWS: readonly MusterRoleRow[] = [
@@ -83,13 +94,22 @@ export function BuyerMusterPanel({
   isAuthenticated = false,
   snapshotLabel = '2026-12-26 18:03 IST',
   authToken,
+  bookingId = null,
+  authUserRole = null,
 }: BuyerMusterPanelProps) {
   const { t } = useI18n();
   const [mode, setMode] = useState<PilotOpsMode>('OFFLINE');
   const [alerts, setAlerts] = useState<ShiftAlertRecord[]>([]);
   const [standby, setStandby] = useState<StandbyPoolRecord[]>([]);
+  const [shiftCloses, setShiftCloses] = useState<FinanceShiftCloseRecord[]>([]);
   const [alertError, setAlertError] = useState<string | null>(null);
   const [standbyError, setStandbyError] = useState<string | null>(null);
+  const [closeError, setCloseError] = useState<string | null>(null);
+  const [closeSuccess, setCloseSuccess] = useState<string | null>(null);
+  const [closeBusy, setCloseBusy] = useState(false);
+  const [closeHeadcount, setCloseHeadcount] = useState<string>('');
+  const [closeStatus, setCloseStatus] = useState<ShiftCloseStatus>('SUBMITTED');
+  const [closeNotes, setCloseNotes] = useState<string>('');
   const [standbyRetrying, setStandbyRetrying] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const sessionGenRef = useRef(0);
@@ -97,16 +117,37 @@ export function BuyerMusterPanel({
   const activeRows = rows ?? PREVIEW_MUSTER_ROWS;
   const headcountsArePreview = !rows;
   const usingPreview = !isAuthenticated && headcountsArePreview;
+  const hasAuthoritativeBooking = Boolean(bookingId && isAuthoritativeShiftId(bookingId));
+  const isAgencyRole = authUserRole === 'AGENCY';
+  const canSubmitShiftClose =
+    Boolean(authToken) &&
+    hasAuthoritativeBooking &&
+    authUserRole !== 'WORKER' &&
+    !(isAgencyRole && closeStatus === 'FINANCE_APPROVED');
 
   const totals = useMemo(() => computeMusterTotals(activeRows), [activeRows]);
+
+  useEffect(() => {
+    setCloseHeadcount(String(totals.arrived));
+  }, [totals.arrived]);
+
+  useEffect(() => {
+    if (isAgencyRole && closeStatus === 'FINANCE_APPROVED') {
+      setCloseStatus('SUBMITTED');
+    }
+  }, [isAgencyRole, closeStatus]);
 
   useEffect(() => {
     const gen = ++sessionGenRef.current;
     // A51-10: Immediately clear prior-session data when authToken changes/clears
     setAlerts([]);
     setStandby([]);
+    setShiftCloses([]);
     setAlertError(null);
     setStandbyError(null);
+    setCloseError(null);
+    setCloseSuccess(null);
+    setCloseBusy(false);
     setStandbyRetrying(false);
     setUpdatingId(null);
 
@@ -115,9 +156,12 @@ export function BuyerMusterPanel({
       return;
     }
     void (async () => {
-      const [alertsRes, standbyRes] = await Promise.all([
+      const [alertsRes, standbyRes, closesRes] = await Promise.all([
         listShiftAlerts(authToken),
         listStandbyPool(authToken),
+        authUserRole === 'WORKER'
+          ? Promise.resolve(null)
+          : listFinanceShiftCloses(authToken, hasAuthoritativeBooking ? bookingId : null),
       ]);
       if (sessionGenRef.current !== gen) return;
       if (alertsRes.ok) {
@@ -133,13 +177,73 @@ export function BuyerMusterPanel({
         setStandby([]);
         setStandbyError(standbyRes.error || 'Unable to load standby pool — retry');
       }
-      if (alertsRes.ok || standbyRes.ok) {
+      if (closesRes) {
+        if (closesRes.ok) {
+          setShiftCloses(closesRes.data);
+          setCloseError(null);
+        } else if (closesRes.mode === 'ERROR') {
+          setCloseError(closesRes.error);
+        }
+      }
+      if (alertsRes.ok || standbyRes.ok || closesRes?.ok) {
         setMode('LIVE');
       } else {
         setMode('OFFLINE');
       }
     })();
-  }, [authToken]);
+  }, [authToken, bookingId, authUserRole, hasAuthoritativeBooking]);
+
+  const handleSubmitShiftClose = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setCloseError(null);
+    setCloseSuccess(null);
+    if (!authToken || !bookingId || !hasAuthoritativeBooking) {
+      setCloseError('Select an authoritative booking UUID while signed in to submit a live finance shift close.');
+      return;
+    }
+    if (isAgencyRole && closeStatus === 'FINANCE_APPROVED') {
+      setCloseError('Agencies cannot self-approve FINANCE_APPROVED shift closes.');
+      return;
+    }
+    const parsedCount = Number(closeHeadcount);
+    if (!Number.isSafeInteger(parsedCount) || parsedCount < 0 || parsedCount > 10_000) {
+      setCloseError('Approved headcount must be a whole number between 0 and 10,000.');
+      return;
+    }
+    const trimmedNotes = closeNotes.trim();
+    if (trimmedNotes.length > 300) {
+      setCloseError('Notes must be 300 characters or fewer.');
+      return;
+    }
+    if (trimmedNotes && containsRawPiiInNotes(trimmedNotes)) {
+      setCloseError('Remove raw phone numbers, Aadhaar, or PAN identifiers from notes.');
+      return;
+    }
+    const gen = sessionGenRef.current;
+    setCloseBusy(true);
+    try {
+      const res = await createFinanceShiftClose(
+        {
+          bookingId,
+          approvedHeadcount: parsedCount,
+          status: closeStatus,
+          notes: trimmedNotes || null,
+        },
+        authToken
+      );
+      if (sessionGenRef.current !== gen) return;
+      if (!res.ok) {
+        setCloseError(res.error);
+        return;
+      }
+      setShiftCloses((prev) => [res.data, ...prev]);
+      setCloseNotes('');
+      setCloseSuccess(`Recorded ${res.data.status} (${res.data.approvedHeadcount} headcount · ref ${res.data.id.slice(0, 8)}).`);
+      setMode('LIVE');
+    } finally {
+      if (sessionGenRef.current === gen) setCloseBusy(false);
+    }
+  };
 
   const handleRetryStandby = async () => {
     if (!authToken) return;
@@ -450,6 +554,114 @@ export function BuyerMusterPanel({
             </div>
           </div>
         )}
+
+        {/* Wave B: Append-Only Finance Shift Close */}
+        <div
+          data-testid="finance-shift-close-section"
+          className="border-t border-[#E2E8F0] pt-5 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-[#0F172A]">Finance Shift Close (B6 · Append-Only)</h3>
+              <p className="text-xs text-[#475569]">
+                Records an immutable PG16 headcount close entry. Agencies may submit or dispute; only Buyer or Admin may approve.
+              </p>
+            </div>
+            <span
+              className={`text-[11px] font-mono px-2 py-0.5 rounded border ${
+                authToken && hasAuthoritativeBooking
+                  ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]'
+                  : 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]'
+              }`}
+            >
+              {authToken && hasAuthoritativeBooking ? `LIVE · ${bookingId?.slice(0, 8)}` : 'DISABLED — demo booking'}
+            </span>
+          </div>
+
+          {(!authToken || !hasAuthoritativeBooking) && (
+            <p role="note" className="px-3 py-2 bg-[#FFFBEB] border border-[#FDE68A] rounded-md text-xs text-[#78350F]">
+              Finance shift close is disabled on demo bookings. Sign in and select a live booking UUID in Product Shell to submit an append-only close record.
+            </p>
+          )}
+
+          <form onSubmit={(e) => void handleSubmitShiftClose(e)} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label className="space-y-1 text-xs font-medium text-[#334155]">
+              <span>Approved Headcount</span>
+              <input
+                type="number"
+                min={0}
+                max={10000}
+                step={1}
+                disabled={closeBusy || !authToken || !hasAuthoritativeBooking || authUserRole === 'WORKER'}
+                value={closeHeadcount}
+                onChange={(e) => setCloseHeadcount(e.target.value)}
+                data-testid="shift-close-headcount"
+                className="w-full min-h-11 px-3 bg-white border border-[#CBD5E1] rounded-md text-sm text-[#0F172A] tabular-nums disabled:bg-[#F8FAFC] disabled:opacity-60"
+              />
+            </label>
+            <label className="space-y-1 text-xs font-medium text-[#334155]">
+              <span>Status</span>
+              <select
+                disabled={closeBusy || !authToken || !hasAuthoritativeBooking || authUserRole === 'WORKER'}
+                value={closeStatus}
+                onChange={(e) => setCloseStatus(e.target.value as ShiftCloseStatus)}
+                data-testid="shift-close-status"
+                className="w-full min-h-11 px-3 bg-white border border-[#CBD5E1] rounded-md text-sm text-[#0F172A] disabled:bg-[#F8FAFC] disabled:opacity-60"
+              >
+                <option value="SUBMITTED">SUBMITTED</option>
+                {!isAgencyRole && <option value="FINANCE_APPROVED">FINANCE_APPROVED</option>}
+                <option value="DISPUTED">DISPUTED</option>
+              </select>
+            </label>
+            <label className="space-y-1 text-xs font-medium text-[#334155]">
+              <span>Notes (no phone/PAN/Aadhaar)</span>
+              <input
+                type="text"
+                maxLength={300}
+                disabled={closeBusy || !authToken || !hasAuthoritativeBooking || authUserRole === 'WORKER'}
+                value={closeNotes}
+                onChange={(e) => setCloseNotes(e.target.value)}
+                placeholder="e.g. Gate 2 tally matched muster"
+                data-testid="shift-close-notes"
+                className="w-full min-h-11 px-3 bg-white border border-[#CBD5E1] rounded-md text-sm text-[#0F172A] disabled:bg-[#F8FAFC] disabled:opacity-60"
+              />
+            </label>
+            <div className="sm:col-span-3 flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={closeBusy || !canSubmitShiftClose}
+                data-testid="shift-close-submit"
+                className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {closeBusy ? 'Submitting…' : 'Record Shift Close'}
+              </button>
+              {closeError && (
+                <span role="alert" className="text-xs text-[#7F1D1D]">
+                  {closeError}
+                </span>
+              )}
+              {closeSuccess && (
+                <span role="status" className="text-xs text-[#14532D]">
+                  {closeSuccess}
+                </span>
+              )}
+            </div>
+          </form>
+
+          {shiftCloses.length > 0 && (
+            <ul className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-md text-xs">
+              {shiftCloses.slice(0, 8).map((sc) => (
+                <li key={sc.id} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-[#0F172A]">
+                    {sc.bookingId.slice(0, 8)} · {sc.actorRole} · {sc.approvedHeadcount} seats
+                    {sc.notes ? ` · ${sc.notes}` : ''}
+                  </span>
+                  <span className="font-mono text-[#475569]">{sc.status}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
     </section>
   );

@@ -119,6 +119,7 @@ function AppShell() {
   // A51-07 & A511-03: Shared in-memory product session state ONLY (no browser storage APIs).
   const [productAuthToken, setProductAuthToken] = useState<string | null>(null);
   const [productAuthUser, setProductAuthUser] = useState<ClientSessionUser | null>(null);
+  const [productSelectedBookingId, setProductSelectedBookingId] = useState<string | null>(null);
   const [productPersistenceMode, setProductPersistenceMode] = useState<string>('memory');
   const [productAudience, setProductAudience] = useState<string>('product-v1');
 
@@ -126,6 +127,7 @@ function AppShell() {
     setProductAuthToken(next);
     if (!next) {
       setProductAuthUser(null);
+      setProductSelectedBookingId(null);
     }
   };
 
@@ -376,6 +378,8 @@ function AppShell() {
                 <EnterpriseHubView
                   authToken={productAuthToken}
                   currentUserId={productAuthUser?.sub ?? null}
+                  authUser={productAuthUser}
+                  authoritativeShiftId={productSelectedBookingId}
                 />
               )}
               {section === 'live' && (
@@ -384,6 +388,7 @@ function AppShell() {
                   onAuthTokenChange={handleProductAuthTokenChange}
                   authUser={productAuthUser}
                   onAuthUserChange={setProductAuthUser}
+                  onSelectedBookingIdChange={setProductSelectedBookingId}
                   initialPersistenceMode={productPersistenceMode}
                   onPersistenceModeChange={setProductPersistenceMode}
                   initialAudience={productAudience}

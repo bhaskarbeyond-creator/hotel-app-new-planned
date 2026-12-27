@@ -105,7 +105,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'DS-X24', wave: 'W0', module: 'design-system', priority: 'P1', title: 'OTP Cooldown Timer Primitive', status: 'WIREFRAME_SPEC' },
 
   // W1 — Operator / Admin Core & System Ops (O-00..O-09, O1–O3)
-  { id: 'O-00', wave: 'W1', module: 'operator-admin', priority: 'P0', title: 'Operator Console Home & KPIs', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'O-00', wave: 'W1', module: 'operator-admin', priority: 'P0', title: 'Operator Console Home & KPIs', status: 'API_READY', apiRefs: ['GET /api/v1/pilot-ops/command-centre/summary'] },
   { id: 'O-01', wave: 'W1', module: 'operator-admin', priority: 'P0', title: 'Tenant Registry & Provisioning', status: 'SPEC_TAB_PREVIEW' },
   { id: 'O-02', wave: 'W1', module: 'operator-admin', priority: 'P0', title: 'Live Shift Roster & Escalations', status: 'WIREFRAME_SPEC' },
   { id: 'O-03', wave: 'W1', module: 'operator-admin', priority: 'P0', title: 'Owner Red-Flag Playbook (RF-01..RF-06)', status: 'SPEC_TAB_PREVIEW' },
@@ -133,7 +133,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'B3', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Role Selector (16 Hospitality Roles)', status: 'SPEC_TAB_PREVIEW' },
   { id: 'B4', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Live Shift Roster & Fill Status', status: 'WIREFRAME_SPEC' },
   { id: 'B5', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Gate QR Mint & Rotation Panel', status: 'API_READY', apiRefs: ['POST /api/qr/mint'] },
-  { id: 'B6', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Attendance Sign-Off & Headcount Lock', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'B6', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Attendance Sign-Off & Headcount Lock', status: 'API_READY', apiRefs: ['GET /api/v1/pilot-ops/shift-closes', 'POST /api/v1/pilot-ops/shift-closes'] },
   { id: 'B7', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'Overtime / Break Adjustment Approval', status: 'WIREFRAME_SPEC' },
   { id: 'B8', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'Pending v2 Correction Flow', status: 'SPEC_TAB_PREVIEW' },
   { id: 'B9', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'Event Cost Summary & Commercial Quote', status: 'SPEC_TAB_PREVIEW' },

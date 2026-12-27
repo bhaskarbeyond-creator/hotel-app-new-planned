@@ -59,7 +59,8 @@ services:
           /migrations/002_v14_25_upgrade.sql \
           /migrations/003_v14_26_reversals.sql \
           /migrations/004_v14_29_product_v1.sql \
-          /migrations/005_v14_51_pilot_ops.sql; do
+          /migrations/005_v14_51_pilot_ops.sql \
+          /migrations/006_v14_52_wave_b.sql; do
           echo "[migrate] Applying $$f"
           psql -v ON_ERROR_STOP=1 -f "$$f"
         done
@@ -108,17 +109,19 @@ services:
           atithi_product_v1.shift_alerts,
           atithi_product_v1.agency_standby_pool
           TO app_runtime;
-        -- V14.51.1 A51-13: dpdp_consents and worker_kyc_docs are strictly SELECT, INSERT only
+        -- V14.51.1 A51-13 & V14.52 Wave B: dpdp_consents, worker_kyc_docs, and finance_shift_closes are strictly SELECT, INSERT only
         REVOKE UPDATE ON
           atithi_product_v1.dpdp_consents,
-          atithi_product_v1.worker_kyc_docs
+          atithi_product_v1.worker_kyc_docs,
+          atithi_product_v1.finance_shift_closes
           FROM app_runtime;
         GRANT SELECT, INSERT ON
           atithi_product_v1.attendance_events,
           atithi_product_v1.idempotency_keys,
           atithi_product_v1.audit_events,
           atithi_product_v1.dpdp_consents,
-          atithi_product_v1.worker_kyc_docs
+          atithi_product_v1.worker_kyc_docs,
+          atithi_product_v1.finance_shift_closes
           TO app_runtime;
         REVOKE DELETE, TRUNCATE ON ALL TABLES IN SCHEMA atithi_product_v1 FROM app_runtime;
         GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA atithi_v14 TO app_runtime;

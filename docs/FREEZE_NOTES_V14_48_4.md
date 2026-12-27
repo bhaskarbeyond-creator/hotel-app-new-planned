@@ -26,3 +26,9 @@ Wave A (`db/migrations/005_v14_51_pilot_ops.sql`) adds four forced-RLS operation
   - `ACKNOWLEDGED -> RESOLVED`
   - Any other transition (including `RESOLVED -> OPEN`, `RESOLVED -> ACKNOWLEDGED`, or same-state updates) returns `409 INVALID_TRANSITION`.
 - `agency_standby_pool` — agency-owned (`owner_agency_id`) masked standby roster (`worker_label_masked`: max 48 chars, no 10+ consecutive digits, no PAN pattern, no `@`).
+
+## 4. Client Storage Invariant
+
+- Auth tokens are strictly in-memory only (`React` state; never written to `localStorage` or `sessionStorage`).
+- The offline action queue uses IndexedDB (`ProductShellView.tsx`) strictly for structurally validated 8-segment `v3` gate tokens while offline, and clears owner records on logout.
+

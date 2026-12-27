@@ -6,6 +6,7 @@
  */
 import React, { Suspense, lazy, useMemo, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   CheckCircle2,
   ClipboardCheck,
@@ -43,6 +44,8 @@ import { SuccessToast } from '../components/AppStates';
 import { CityReadinessPanel } from '../components/CityReadinessPanel';
 import { useI18n, type SupportedLang } from '../i18n';
 
+import type { ClientSessionUser } from '../domain/productApiClient';
+
 const LazyAgencyCsvImportPanel = lazy(() => import('../components/AgencyCsvImportPanel'));
 const LazySupervisorSignOffPad = lazy(() => import('../components/SupervisorSignOffPad'));
 const LazyDpdpConsentPanel = lazy(() => import('../components/DpdpConsentPanel'));
@@ -50,9 +53,11 @@ const LazyWorkerKycPanel = lazy(() => import('../components/WorkerKycPanel'));
 const LazyBuyerMusterPanel = lazy(() => import('../components/BuyerMusterPanel'));
 const LazyWorkerMyShiftPanel = lazy(() => import('../components/WorkerMyShiftPanel'));
 const LazyScreenCatalogWorkbench = lazy(() => import('../components/ScreenCatalogWorkbench'));
+const LazyOwnerCommandCentrePanel = lazy(() => import('../components/OwnerCommandCentrePanel'));
 
 type HubTab =
   | 'directory'
+  | 'command'
   | 'all-screens'
   | 'muster'
   | 'approvals'
@@ -286,6 +291,7 @@ const HUB_COPY: Record<
       'Synthetic preview data only — no live financial settlement, statutory filing, or production database writes occur in this hub.',
     tabs: {
       directory: 'Bookings',
+      command: 'Command Centre',
       'all-screens': 'All 132 Screens',
       muster: 'Muster',
       approvals: 'Approvals',
@@ -328,6 +334,7 @@ const HUB_COPY: Record<
       'ఇది నమూనా ప్రివ్యూ డేటా మాత్రమే — ఇక్కడ ప్రత్యక్ష చెల్లింపులు, పన్ను దాఖలాలు లేదా ప్రొడక్షన్ డేటాబేస్ మార్పులు జరగవు.',
     tabs: {
       directory: 'బుకింగ్స్',
+      command: 'కమాండ్ సెంటర్',
       'all-screens': 'అన్ని 132 స్క్రీన్లు',
       muster: 'మస్టర్',
       approvals: 'ఆమోదాలు',
@@ -370,6 +377,7 @@ const HUB_COPY: Record<
       'यह केवल सिंथेटिक प्रीव्यू डेटा है — यहाँ कोई लाइव वित्तीय निपटान, वैधानिक फाइलिंग या प्रोडक्शन डेटाबेस बदलाव नहीं होता।',
     tabs: {
       directory: 'बुकिंग्स',
+      command: 'कमांड सेंटर',
       'all-screens': 'सभी 132 स्क्रीन',
       muster: 'मस्टर',
       approvals: 'अनुमोदन',
@@ -429,9 +437,16 @@ function downloadStatutoryCsv(rows: typeof STATUTORY_ROWS): void {
 export interface EnterpriseHubViewProps {
   authToken?: string | null;
   currentUserId?: string | null;
+  authUser?: ClientSessionUser | null;
+  authoritativeShiftId?: string | null;
 }
 
-export function EnterpriseHubView({ authToken, currentUserId }: EnterpriseHubViewProps = {}) {
+export function EnterpriseHubView({
+  authToken,
+  currentUserId,
+  authUser = null,
+  authoritativeShiftId = null,
+}: EnterpriseHubViewProps = {}) {
   const { lang, t } = useI18n();
   const copy = HUB_COPY[lang];
 
@@ -676,6 +691,7 @@ export function EnterpriseHubView({ authToken, currentUserId }: EnterpriseHubVie
 
   const tabItems: Array<{ id: HubTab; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'directory', icon: LayoutList },
+    { id: 'command', icon: Activity },
     { id: 'all-screens', icon: Layers },
     { id: 'muster', icon: Users },
     { id: 'approvals', icon: ClipboardCheck },
@@ -912,6 +928,21 @@ export function EnterpriseHubView({ authToken, currentUserId }: EnterpriseHubVie
         </Suspense>
       )}
 
+      {tab === 'command' && (
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
+            >
+              Loading owner command centre…
+            </div>
+          }
+        >
+          <LazyOwnerCommandCentrePanel authToken={authToken} authUser={authUser} />
+        </Suspense>
+      )}
+
       {tab === 'muster' && (
         <Suspense
           fallback={
@@ -923,7 +954,11 @@ export function EnterpriseHubView({ authToken, currentUserId }: EnterpriseHubVie
             </div>
           }
         >
-          <LazyBuyerMusterPanel authToken={authToken} />
+          <LazyBuyerMusterPanel
+            authToken={authToken}
+            bookingId={authoritativeShiftId}
+            authUserRole={authUser?.role ?? null}
+          />
         </Suspense>
       )}
 
@@ -938,7 +973,10 @@ export function EnterpriseHubView({ authToken, currentUserId }: EnterpriseHubVie
             </div>
           }
         >
-          <LazyWorkerMyShiftPanel authToken={authToken} />
+          <LazyWorkerMyShiftPanel
+            authToken={authToken}
+            shiftCode={authoritativeShiftId ?? 'BK-2601'}
+          />
         </Suspense>
       )}
 

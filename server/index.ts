@@ -66,6 +66,7 @@ import {
 } from './productApi';
 import { createPgProductRepository } from './productPgRepository';
 import { handlePilotOpsRequest } from './pilotOpsApi';
+import { handleWaveBRequest } from './waveBApi';
 import { createLogger } from './logger';
 import {
   parseWhatsAppWebhookPayload,
@@ -492,6 +493,16 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           databaseConnected: true,
           dbHealth,
         });
+        return;
+      }
+
+      if (
+        url.startsWith('/api/v1/pilot-ops/') &&
+        (await handleWaveBRequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+        }))
+      ) {
         return;
       }
 

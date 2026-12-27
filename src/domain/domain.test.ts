@@ -6552,5 +6552,131 @@ test('[T-V14512-01] V14.51.2 Closure: per-user DPDP reconciliation, requestGen r
   assert.ok(musterSrc.includes('Unable to load standby pool — retry'));
 });
 
+test('[T-V1452-01] V14.52 Wave B: race guard, zod/mini schemas, PII filter, screen registry & source wiring', async () => {
+  const { shouldApplyResourceResponse } = await import('../hooks/usePilotOpsResource');
+  const {
+    commandCentreSummarySchema,
+    financeShiftCloseRecordSchema,
+    containsRawPiiInNotes,
+    ADMIN_PREVIEW_BADGE_LABEL,
+  } = await import('./waveBClient');
+  const { SCREEN_REGISTRY, getScreenCoverageSummary } = await import('../data/screenRegistry');
 
+  // 1. Race-guard helper: only apply when BOTH sessionGen and requestGen match
+  assert.equal(shouldApplyResourceResponse(1, 1, 3, 3), true);
+  assert.equal(shouldApplyResourceResponse(1, 1, 4, 3), false);
+  assert.equal(shouldApplyResourceResponse(2, 1, 3, 3), false);
+  assert.equal(shouldApplyResourceResponse(2, 1, 4, 3), false);
 
+  // 2. commandCentreSummarySchema accepts valid PG16 payload and fails closed on bad data
+  const validSummary = {
+    source: 'PG16_LIVE' as const,
+    generatedAt: '2026-12-27T10:00:00.000Z',
+    istDate: '2026-12-27',
+    bookings: { total: 10, open: 2, allocated: 3, inProgress: 2, reconciling: 1, closed: 2, cancelled: 0 },
+    shiftAlerts: { total: 4, open: 1, acknowledged: 1, resolved: 2, sosOpen: 1 },
+    workerKyc: { total: 12, pending: 2, verified: 7, expiringSoon: 1, expired: 1, rejected: 1 },
+    standbyPool: { total: 6, ready: 4, assigned: 1, unavailable: 1 },
+    dpdpConsents: { total: 9, consents: 7, withdrawals: 1, exports: 1 },
+    financeShiftCloses: { total: 5, submitted: 2, financeApproved: 2, disputed: 1 },
+  };
+  assert.equal(commandCentreSummarySchema.safeParse(validSummary).success, true);
+  assert.equal(
+    commandCentreSummarySchema.safeParse({ ...validSummary, source: 'MOCK' }).success,
+    false
+  );
+  assert.equal(
+    commandCentreSummarySchema.safeParse({
+      ...validSummary,
+      bookings: { ...validSummary.bookings, total: -1 },
+    }).success,
+    false
+  );
+  assert.equal(
+    commandCentreSummarySchema.safeParse({ ...validSummary, istDate: '27-12-2026' }).success,
+    false
+  );
+  assert.equal(commandCentreSummarySchema.safeParse({}).success, false);
+
+  // 3. financeShiftCloseRecordSchema accepts valid record and fails closed on bad status/role/count
+  const validClose = {
+    id: '11111111-2222-4333-8444-555555555555',
+    tenantId: 'tenant-1',
+    bookingId: '22222222-3333-4444-8555-666666666666',
+    closedByUserId: '33333333-4444-4555-8666-777777777777',
+    actorRole: 'BUYER' as const,
+    approvedHeadcount: 14,
+    status: 'SUBMITTED' as const,
+    notes: 'Banquet hall shift completed smoothly',
+    createdAt: '2026-12-27T10:00:00.000Z',
+  };
+  assert.equal(financeShiftCloseRecordSchema.safeParse(validClose).success, true);
+  assert.equal(
+    financeShiftCloseRecordSchema.safeParse({ ...validClose, status: 'DELETED' }).success,
+    false
+  );
+  assert.equal(
+    financeShiftCloseRecordSchema.safeParse({ ...validClose, actorRole: 'WORKER' }).success,
+    false
+  );
+  assert.equal(
+    financeShiftCloseRecordSchema.safeParse({ ...validClose, approvedHeadcount: 10001 }).success,
+    false
+  );
+  assert.equal(financeShiftCloseRecordSchema.safeParse({}).success, false);
+
+  // 4. containsRawPiiInNotes blocks phone/Aadhaar/Devanagari digits/PAN and allows normal notes
+  assert.equal(containsRawPiiInNotes('Shift closed cleanly — 14 servers checked out'), false);
+  assert.equal(containsRawPiiInNotes('Late exit approved by floor manager'), false);
+  assert.equal(containsRawPiiInNotes('Call 9876543210 for receipt'), true);
+  assert.equal(containsRawPiiInNotes('ID 1234 5678 9012 verified'), true);
+  assert.equal(containsRawPiiInNotes('Ref 1234-5678-9012'), true);
+  assert.equal(containsRawPiiInNotes('फोन ९८७६५४३२१०'), true);
+  assert.equal(containsRawPiiInNotes('PAN ABCDE1234F attached'), true);
+
+  // 5. Screen registry honest promotion: total 132, MISSING === 0, O-00 & B6 API_READY
+  const summary = getScreenCoverageSummary();
+  assert.equal(summary.total, 132);
+  assert.equal(summary.byStatus.MISSING, 0);
+  const o00 = SCREEN_REGISTRY.find((s) => s.id === 'O-00');
+  const b6 = SCREEN_REGISTRY.find((s) => s.id === 'B6');
+  assert.ok(o00, 'Missing screen O-00');
+  assert.ok(b6, 'Missing screen B6');
+  assert.equal(o00.status, 'API_READY');
+  assert.equal(b6.status, 'API_READY');
+  assert.ok((o00.apiRefs ?? []).some((r) => r.includes('/api/v1/pilot-ops/command-centre/summary')));
+  assert.ok((b6.apiRefs ?? []).some((r) => r.includes('/api/v1/pilot-ops/shift-closes')));
+
+  // 6. Source wiring & security invariants
+  const root = path.resolve(import.meta.dirname, '../..');
+  const shiftSrc = fs.readFileSync(path.join(root, 'src/components/WorkerMyShiftPanel.tsx'), 'utf8');
+  assert.ok(shiftSrc.includes('disabled={busy || isDemoShift}'));
+  assert.ok(
+    shiftSrc.includes('Demo shift preview — sign in with an assigned shift to send live alerts')
+  );
+
+  const musterSrc = fs.readFileSync(path.join(root, 'src/components/BuyerMusterPanel.tsx'), 'utf8');
+  assert.ok(musterSrc.includes('finance-shift-close-section'));
+  assert.ok(musterSrc.includes('hasAuthoritativeBooking'));
+  assert.ok(musterSrc.includes('{!isAgencyRole && <option value="FINANCE_APPROVED">FINANCE_APPROVED</option>}'));
+
+  const cmdSrc = fs.readFileSync(path.join(root, 'src/components/OwnerCommandCentrePanel.tsx'), 'utf8');
+  assert.ok(cmdSrc.includes('usePilotOpsResource'));
+  assert.ok(cmdSrc.includes('ADMIN_PREVIEW_BADGE_LABEL'));
+  assert.equal(ADMIN_PREVIEW_BADGE_LABEL, 'PREVIEW / OFFLINE — sign in as Admin');
+
+  const hubSrc = fs.readFileSync(path.join(root, 'src/views/EnterpriseHubView.tsx'), 'utf8');
+  assert.ok(/lazy\([\s\S]*OwnerCommandCentrePanel/.test(hubSrc));
+
+  const appSrc = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+  const appCodeOnly = appSrc
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '');
+  assert.ok(!appCodeOnly.includes('localStorage'));
+  assert.ok(!appCodeOnly.includes('sessionStorage'));
+
+  const migSrc = fs.readFileSync(path.join(root, 'db/migrations/006_v14_52_wave_b.sql'), 'utf8');
+  assert.ok(migSrc.includes('ENABLE ROW LEVEL SECURITY'));
+  assert.ok(migSrc.includes('FORCE ROW LEVEL SECURITY'));
+  assert.ok(/REVOKE[\s\S]*UPDATE[\s\S]*DELETE[\s\S]*TRUNCATE/.test(migSrc));
+});

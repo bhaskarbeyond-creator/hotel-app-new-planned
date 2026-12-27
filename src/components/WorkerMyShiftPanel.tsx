@@ -191,32 +191,41 @@ export function WorkerMyShiftPanel({
 
         <div className="space-y-2.5">
           <h3 className="text-sm font-semibold text-[#0F172A]">{t('myShift.actionsHeading')}</h3>
+          {isDemoShift && (
+            <p
+              role="note"
+              data-testid="myshift-demo-disabled-note"
+              className="px-3 py-2 bg-[#FFFBEB] border border-[#FDE68A] rounded-md text-xs text-[#78350F]"
+            >
+              Demo shift preview — sign in with an assigned shift to send live alerts
+            </p>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || isDemoShift}
               data-testid="myshift-late-15"
               onClick={() => void handleAlertClick('LATE_15')}
-              className="min-h-11 px-4 py-2.5 text-sm font-medium text-[#78350F] bg-[#FFFBEB] border border-[#FCD34D] rounded-md hover:bg-[#FEF3C7] disabled:opacity-60 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97706]"
+              className="min-h-11 px-4 py-2.5 text-sm font-medium text-[#78350F] bg-[#FFFBEB] border border-[#FCD34D] rounded-md hover:bg-[#FEF3C7] disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97706]"
             >
               {t('myShift.late15Btn')}
             </button>
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || isDemoShift}
               data-testid="myshift-late-30"
               onClick={() => void handleAlertClick('LATE_30')}
-              className="min-h-11 px-4 py-2.5 text-sm font-medium text-[#78350F] bg-[#FFFBEB] border border-[#FCD34D] rounded-md hover:bg-[#FEF3C7] disabled:opacity-60 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97706]"
+              className="min-h-11 px-4 py-2.5 text-sm font-medium text-[#78350F] bg-[#FFFBEB] border border-[#FCD34D] rounded-md hover:bg-[#FEF3C7] disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97706]"
             >
               {t('myShift.late30Btn')}
             </button>
           </div>
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || isDemoShift}
             data-testid="myshift-sos-swap"
             onClick={() => void handleAlertClick('SOS_SWAP')}
-            className="w-full min-h-11 px-4 py-2.5 text-sm font-medium text-[#7F1D1D] bg-[#FEF2F2] border border-[#FCA5A5] rounded-md hover:bg-[#FEE2E2] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B91C1C]"
+            className="w-full min-h-11 px-4 py-2.5 text-sm font-medium text-[#7F1D1D] bg-[#FEF2F2] border border-[#FCA5A5] rounded-md hover:bg-[#FEE2E2] disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B91C1C]"
           >
             {t('myShift.sosSwapBtn')}
           </button>

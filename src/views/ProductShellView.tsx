@@ -163,6 +163,7 @@ export interface ProductShellViewProps {
   onAuthTokenChange?: (next: string | null) => void;
   authUser?: SessionUser | null;
   onAuthUserChange?: (next: SessionUser | null) => void;
+  onSelectedBookingIdChange?: (bookingId: string | null) => void;
   initialPersistenceMode?: string;
   onPersistenceModeChange?: (next: string) => void;
   initialAudience?: string;
@@ -174,6 +175,7 @@ export function ProductShellView({
   onAuthTokenChange,
   authUser,
   onAuthUserChange,
+  onSelectedBookingIdChange,
   initialPersistenceMode,
   onPersistenceModeChange,
   initialAudience,
@@ -256,7 +258,8 @@ export function ProductShellView({
   const selectedIdRef = useRef<string | null>(null);
   useEffect(() => {
     selectedIdRef.current = selectedId;
-  }, [selectedId]);
+    onSelectedBookingIdChange?.(selectedId);
+  }, [selectedId, onSelectedBookingIdChange]);
   const [detail, setDetail] = useState<BookingDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
