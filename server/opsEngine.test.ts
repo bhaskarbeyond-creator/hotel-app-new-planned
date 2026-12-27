@@ -193,17 +193,31 @@ test('[V14.58] Wave H offline: recursive PII & forbidden-key scanner, prototype 
   assert.equal(validateOpsPayload({ category: 'checklist', targetCity: 'VTZ', done: false }).ok, true);
   assert.equal(validateOpsPayload({ tags: ['pilot', 'vizag'], count: 4 }).ok, true);
   // Harmless words containing sensitive substrings must NOT be falsely rejected
-  assert.equal(validateOpsPayload({ hotpot: 'veg', tokenized: false, balancedLoad: true }).ok, true);
+  assert.equal(
+    validateOpsPayload({
+      hotpot: 'veg',
+      tokenized: false,
+      balancedLoad: true,
+      company: 'Atithi',
+      panel: 'ops',
+    }).ok,
+    true
+  );
 
-  // Forbidden keys at top level & nested (token/word-boundary matching)
+  // Forbidden keys at top level & nested (token/word-boundary + lowercase compound matching)
   for (const bad of [
     { phone: '9876543210' },
     { nested: { mobileNo: 'abc' } },
     { otp: '123456' },
     { otpCode: '123456' },
+    { otpcode: '123456' },
     { authToken: 'tok_xyz' },
+    { authtoken: 'tok_xyz' },
+    { accesstoken: 'tok_acc' },
     { aadhaar: '1234' },
+    { aadhaarnumber: '123456789012' },
     { walletBalance: 500 },
+    { walletbalance: 500 },
     { bank_account: '1234' },
     { bankAccount: '1234' },
     { nested: { email: 'a@b.com' } },

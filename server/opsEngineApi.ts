@@ -101,6 +101,36 @@ const FORBIDDEN_TOKEN_PAIRS = new Set([
   'wallet:balance',
 ]);
 
+const HARMLESS_KEY_ALLOWLIST = new Set([
+  'hotpot',
+  'tokenized',
+  'balancedload',
+]);
+
+const FORBIDDEN_COMPACT_SUBSTRINGS = [
+  'wallet',
+  'aadhaar',
+  'aadhar',
+  'authtoken',
+  'accesstoken',
+  'refreshtoken',
+  'sessiontoken',
+  'idtoken',
+  'otp',
+  'bankaccount',
+  'ifsc',
+  'apikey',
+  'secret',
+  'password',
+  'passwd',
+  'creditcard',
+  'cvv',
+  'panno',
+  'pannumber',
+  'pancard',
+  'panid',
+] as const;
+
 export const OPS_ENGINE_DB_ROLE_CACHE_TTL_MS = 60_000;
 
 export interface OpsEngineApiContext {
@@ -139,12 +169,14 @@ function escapeIlikePattern(raw: string): string {
 
 function isForbiddenPayloadKey(key: string): boolean {
   if (key === '__proto__' || key === 'constructor' || key === 'prototype') return true;
+  const compact = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (HARMLESS_KEY_ALLOWLIST.has(compact)) return false;
   const tokens = tokenizePayloadKey(key);
   if (tokens.some((tok) => FORBIDDEN_KEY_TOKENS.has(tok))) return true;
   for (let i = 0; i < tokens.length - 1; i += 1) {
     if (FORBIDDEN_TOKEN_PAIRS.has(`${tokens[i]}:${tokens[i + 1]}`)) return true;
   }
-  return false;
+  return FORBIDDEN_COMPACT_SUBSTRINGS.some((term) => compact.includes(term));
 }
 
 export function containsOpsPii(raw: string): boolean {
