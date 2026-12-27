@@ -9,30 +9,81 @@ import { useI18n } from '../i18n';
 
 export type KycDocType = 'AADHAAR' | 'PAN' | 'DRIVING_LICENCE' | 'VOTER_ID';
 
+export type MaskedKycValidationErrorCode =
+  | 'EMPTY'
+  | 'FULL_AADHAAR'
+  | 'FULL_PAN'
+  | 'INVALID_AADHAAR_LAST4'
+  | 'INVALID_PAN_LAST4'
+  | 'INVALID_LAST4';
+
 export type MaskedKycValidationResult =
   | { valid: true; maskedLast4: string }
-  | { valid: false; code: 'EMPTY' | 'FULL_AADHAAR' | 'FULL_PAN' | 'INVALID_LAST4' };
+  | { valid: false; code: MaskedKycValidationErrorCode };
 
 export type KycExpiryEvaluationResult =
   | { valid: false; status: 'INVALID_DATE' }
   | { valid: true; status: 'HARD_BLOCK' | 'PENDING_VERIFICATION'; expiryDate: string };
 
 /**
- * Pure validator rejecting full Aadhaar (12 digits), full PAN (10 chars), or any non-4-char value.
+ * Detects full 12-digit Aadhaar (with/without spaces/hyphens) or full 10-char PAN patterns.
  */
-export function validateMaskedKycInput(raw: string): MaskedKycValidationResult {
+export function containsFullKycId(raw: string): 'FULL_AADHAAR' | 'FULL_PAN' | null {
+  const compact = raw.replace(/[\s-]/g, '');
+  if (/\d{12}/.test(compact)) {
+    return 'FULL_AADHAAR';
+  }
+  if (/[A-Za-z]{5}\d{4}[A-Za-z]/.test(compact)) {
+    return 'FULL_PAN';
+  }
+  return null;
+}
+
+/**
+ * Returns YYYY-MM-DD in Asia/Kolkata (IST) so midnight IST transitions never lag behind UTC.
+ */
+export function getIstIsoDate(date: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+}
+
+/**
+ * Pure validator rejecting full Aadhaar/PAN and enforcing document-specific last-4 formats.
+ * - AADHAAR: 4 digits (/^\d{4}$/)
+ * - PAN: 3 digits + 1 letter (/^\d{3}[A-Za-z]$/)
+ */
+export function validateMaskedKycInput(
+  raw: string,
+  docType?: KycDocType
+): MaskedKycValidationResult {
   const trimmed = raw.trim();
   if (!trimmed) {
     return { valid: false, code: 'EMPTY' };
   }
 
-  const compact = trimmed.replace(/[\s-]/g, '');
-  if (/^\d{12}$/.test(compact) || /\d{12}/.test(compact)) {
-    return { valid: false, code: 'FULL_AADHAAR' };
+  const fullId = containsFullKycId(trimmed);
+  if (fullId) {
+    return { valid: false, code: fullId };
   }
-  if (/^[A-Za-z]{5}\d{4}[A-Za-z]$/.test(compact) || /[A-Za-z]{5}\d{4}[A-Za-z]/.test(compact)) {
-    return { valid: false, code: 'FULL_PAN' };
+
+  if (docType === 'AADHAAR') {
+    if (!/^\d{4}$/.test(trimmed)) {
+      return { valid: false, code: 'INVALID_AADHAAR_LAST4' };
+    }
+    return { valid: true, maskedLast4: trimmed };
   }
+
+  if (docType === 'PAN') {
+    if (!/^\d{3}[A-Za-z]$/.test(trimmed)) {
+      return { valid: false, code: 'INVALID_PAN_LAST4' };
+    }
+    return { valid: true, maskedLast4: trimmed.toUpperCase() };
+  }
+
   if (!/^[A-Za-z0-9]{4}$/.test(trimmed)) {
     return { valid: false, code: 'INVALID_LAST4' };
   }
@@ -41,7 +92,8 @@ export function validateMaskedKycInput(raw: string): MaskedKycValidationResult {
 }
 
 /**
- * Pure expiry evaluator. Expired documents return HARD_BLOCK; valid future dates stay PENDING_VERIFICATION.
+ * Pure expiry evaluator using IST business date by default.
+ * Expired documents return HARD_BLOCK; valid future/current dates stay PENDING_VERIFICATION.
  */
 export function evaluateKycDocumentExpiry(
   expiryIso: string,
@@ -66,9 +118,7 @@ export function evaluateKycDocumentExpiry(
   }
 
   const todayIso =
-    nowIsoDate && /^\d{4}-\d{2}-\d{2}$/.test(nowIsoDate)
-      ? nowIsoDate
-      : new Date().toISOString().slice(0, 10);
+    nowIsoDate && /^\d{4}-\d{2}-\d{2}$/.test(nowIsoDate) ? nowIsoDate : getIstIsoDate();
 
   if (trimmed < todayIso) {
     return { valid: true, status: 'HARD_BLOCK', expiryDate: trimmed };
@@ -90,20 +140,35 @@ export function WorkerKycPanel() {
   const [last4Input, setLast4Input] = useState('');
   const [expiryInput, setExpiryInput] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [clearedFullId, setClearedFullId] = useState(false);
   const [record, setRecord] = useState<PreviewKycRecord | null>(null);
 
-  const liveLast4Check = last4Input.trim() ? validateMaskedKycInput(last4Input) : null;
-
-  const getLast4ErrorText = (code: 'EMPTY' | 'FULL_AADHAAR' | 'FULL_PAN' | 'INVALID_LAST4') => {
+  const getLast4ErrorText = (code: MaskedKycValidationErrorCode) => {
     if (code === 'FULL_AADHAAR') return t('kyc.errFullAadhaar');
     if (code === 'FULL_PAN') return t('kyc.errFullPan');
+    if (code === 'INVALID_AADHAAR_LAST4') return t('kyc.errInvalidAadhaarLast4');
+    if (code === 'INVALID_PAN_LAST4') return t('kyc.errInvalidPanLast4');
     if (code === 'EMPTY') return t('kyc.errEmptyLast4');
     return t('kyc.errInvalidLast4');
   };
 
+  const handleLast4Change = (nextRaw: string) => {
+    setRecord(null);
+    if (containsFullKycId(nextRaw)) {
+      setLast4Input('');
+      setClearedFullId(true);
+      setErrorMsg(null);
+      return;
+    }
+    setClearedFullId(false);
+    setErrorMsg(null);
+    setLast4Input(nextRaw);
+  };
+
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const idCheck = validateMaskedKycInput(last4Input);
+    setClearedFullId(false);
+    const idCheck = validateMaskedKycInput(last4Input, docType);
     if (!idCheck.valid) {
       setErrorMsg(getLast4ErrorText(idCheck.code));
       setRecord(null);
@@ -130,6 +195,7 @@ export function WorkerKycPanel() {
     setLast4Input('');
     setExpiryInput('');
     setErrorMsg(null);
+    setClearedFullId(false);
     setRecord(null);
   };
 
@@ -177,6 +243,8 @@ export function WorkerKycPanel() {
               onChange={(e) => {
                 setDocType(e.target.value as KycDocType);
                 setRecord(null);
+                setErrorMsg(null);
+                setClearedFullId(false);
               }}
               className="w-full min-h-11 px-3 py-2 text-sm text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
             >
@@ -198,36 +266,25 @@ export function WorkerKycPanel() {
               spellCheck={false}
               inputMode="text"
               value={last4Input}
-              onChange={(e) => {
-                setLast4Input(e.target.value);
-                setErrorMsg(null);
-              }}
+              onChange={(e) => handleLast4Change(e.target.value)}
               placeholder={t('kyc.last4Placeholder')}
               aria-describedby="kyc-last4-hint"
-              aria-invalid={
-                liveLast4Check &&
-                !liveLast4Check.valid &&
-                (liveLast4Check.code === 'FULL_AADHAAR' || liveLast4Check.code === 'FULL_PAN')
-                  ? true
-                  : undefined
-              }
+              aria-invalid={clearedFullId ? true : undefined}
               className="w-full min-h-11 px-3 py-2 text-sm font-mono uppercase text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
             />
             <p id="kyc-last4-hint" className="text-xs text-[#475569]">
               {t('kyc.last4Hint')}
             </p>
-            {liveLast4Check &&
-              !liveLast4Check.valid &&
-              (liveLast4Check.code === 'FULL_AADHAAR' || liveLast4Check.code === 'FULL_PAN') && (
-                <p
-                  role="alert"
-                  data-testid="kyc-privacy-alert"
-                  className="flex items-start gap-2 text-xs text-[#7F1D1D] bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3 py-2"
-                >
-                  <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{getLast4ErrorText(liveLast4Check.code)}</span>
-                </p>
-              )}
+            {clearedFullId && (
+              <p
+                role="alert"
+                data-testid="kyc-privacy-alert"
+                className="flex items-start gap-2 text-xs text-[#7F1D1D] bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3 py-2"
+              >
+                <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{t('kyc.errFullIdCleared')}</span>
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -241,6 +298,7 @@ export function WorkerKycPanel() {
               onChange={(e) => {
                 setExpiryInput(e.target.value);
                 setErrorMsg(null);
+                setRecord(null);
               }}
               aria-describedby="kyc-expiry-hint"
               className="w-full min-h-11 px-3 py-2 text-sm tabular-nums text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"

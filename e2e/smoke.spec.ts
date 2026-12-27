@@ -109,7 +109,13 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     expect(critical, JSON.stringify(critical, null, 2)).toEqual([]);
   });
 
-  test('Workspace Hub V14.49 panels (Muster, My Shift, KYC, DPDP) render cleanly with 0 critical axe violations', async ({ page }) => {
+  test('Workspace Hub V14.49 panels (Muster, My Shift, KYC, DPDP) render cleanly with 0 critical axe violations per panel', async ({ page }) => {
+    const assertZeroCriticalAxe = async (label: string) => {
+      const axeResults = await new AxeBuilder({ page }).analyze();
+      const critical = axeResults.violations.filter((v) => v.impact === 'critical');
+      expect(critical, `${label}: ${JSON.stringify(critical, null, 2)}`).toEqual([]);
+    };
+
     await page.goto('/');
     await openNavTab(page, 'Workspace Hub');
 
@@ -117,18 +123,22 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     await page.getByTestId('tab-muster').click();
     await expect(page.getByTestId('buyer-muster-panel')).toBeVisible();
     await expect(page.getByTestId('muster-shortfall-alert')).toBeVisible();
+    await assertZeroCriticalAxe('Buyer Muster');
 
     // Worker My Shift (W-10)
     await page.getByTestId('tab-myshift').click();
     await expect(page.getByTestId('worker-my-shift-panel')).toBeVisible();
     await page.getByTestId('myshift-late-15').click();
     await expect(page.getByTestId('myshift-confirmation')).toBeVisible();
+    await assertZeroCriticalAxe('Worker My Shift');
 
-    // Worker KYC (W-05) — full 12-digit Aadhaar triggers privacy alert
+    // Worker KYC (W-05) — full 12-digit Aadhaar is cleared immediately & triggers privacy alert
     await page.getByTestId('tab-kyc').click();
     await expect(page.getByTestId('worker-kyc-panel')).toBeVisible();
     await page.locator('#kyc-last4').fill('123456789012');
+    await expect(page.locator('#kyc-last4')).toHaveValue('');
     await expect(page.getByTestId('kyc-privacy-alert')).toBeVisible();
+    await assertZeroCriticalAxe('Worker KYC');
 
     // DPDP Rule 3 Consent (L1) — toggles default unchecked
     await page.getByTestId('tab-dpdp').click();
@@ -136,10 +146,7 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     await expect(page.locator('#dpdp-toggle-whatsapp')).not.toBeChecked();
     await expect(page.locator('#dpdp-toggle-qr')).not.toBeChecked();
     await expect(page.locator('#dpdp-toggle-payout')).not.toBeChecked();
-
-    const axeResults = await new AxeBuilder({ page }).analyze();
-    const critical = axeResults.violations.filter((v) => v.impact === 'critical');
-    expect(critical, JSON.stringify(critical, null, 2)).toEqual([]);
+    await assertZeroCriticalAxe('DPDP Consent');
   });
 
   test('All 132 Screens workbench shows 0 Missing, opens L2/O-01/E-08, and has 0 critical axe violations', async ({ page }) => {

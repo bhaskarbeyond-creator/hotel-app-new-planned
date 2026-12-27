@@ -6169,4 +6169,86 @@ test('[T-V1450-01] V14.50 All-132-Screens Workbench: total === 132, MISSING === 
   assert.equal(usedArchetypes.size, 6, 'All 6 enterprise archetypes should be used across the 132 screens');
 });
 
+test('[T-V14501-01] V14.50.1 Closure: F50-01 full-ID detection, F50-02 per-role shortfall, F50-03 Aadhaar/PAN suffix rules, F50-04 IST expiry date, and EN/TE/HI preview honesty', async () => {
+  const [
+    { containsFullKycId, validateMaskedKycInput, getIstIsoDate, evaluateKycDocumentExpiry },
+    { computeMusterTotals },
+    enMod,
+    teMod,
+    hiMod,
+  ] = await Promise.all([
+    import('../components/WorkerKycPanel'),
+    import('../components/BuyerMusterPanel'),
+    import('../i18n/en'),
+    import('../i18n/te'),
+    import('../i18n/hi'),
+  ]);
+
+  // F50-01: Full Aadhaar (raw/spaced/hyphenated) and PAN detection
+  assert.equal(containsFullKycId('123456789012'), 'FULL_AADHAAR');
+  assert.equal(containsFullKycId('1234 5678 9012'), 'FULL_AADHAAR');
+  assert.equal(containsFullKycId('id:1234-5678-9012'), 'FULL_AADHAAR');
+  assert.equal(containsFullKycId('ABCDE1234F'), 'FULL_PAN');
+  assert.equal(containsFullKycId('pan abcde1234f'), 'FULL_PAN');
+  assert.equal(containsFullKycId('4321'), null);
+  assert.equal(containsFullKycId('234F'), null);
+
+  // F50-02: Per-role shortfall sum (surplus in one role must never hide deficit in another)
+  const totals = computeMusterTotals([
+    {
+      roleCode: 'BANQUET_CAPTAIN',
+      roleLabel: 'Banquet Captain',
+      committed: 2,
+      arrived: 3, // +1 surplus
+      replacementEta: null,
+      updatedAt: '18:00 IST',
+    },
+    {
+      roleCode: 'BANQUET_SERVER',
+      roleLabel: 'Banquet Server',
+      committed: 2,
+      arrived: 1, // 1 shortfall
+      replacementEta: '18:20 IST',
+      updatedAt: '18:00 IST',
+    },
+  ]);
+  assert.deepEqual(totals, { committed: 4, arrived: 4, shortfall: 1 });
+
+  // F50-03: Document-specific last-4 suffix format
+  assert.deepEqual(validateMaskedKycInput('4321', 'AADHAAR'), { valid: true, maskedLast4: '4321' });
+  assert.deepEqual(validateMaskedKycInput('ABCD', 'AADHAAR'), {
+    valid: false,
+    code: 'INVALID_AADHAAR_LAST4',
+  });
+  assert.deepEqual(validateMaskedKycInput('234f', 'PAN'), { valid: true, maskedLast4: '234F' });
+  assert.deepEqual(validateMaskedKycInput('1234', 'PAN'), {
+    valid: false,
+    code: 'INVALID_PAN_LAST4',
+  });
+
+  // F50-04: IST business-date calculation across midnight IST transition (UTC+5:30)
+  // 2026-12-26T18:29:59Z == 2026-12-26 23:59:59 IST
+  assert.equal(getIstIsoDate(new Date('2026-12-26T18:29:59Z')), '2026-12-26');
+  // 2026-12-26T18:30:00Z == 2026-12-27 00:00:00 IST
+  assert.equal(getIstIsoDate(new Date('2026-12-26T18:30:00Z')), '2026-12-27');
+  assert.deepEqual(evaluateKycDocumentExpiry('2026-12-26', '2026-12-27'), {
+    valid: true,
+    status: 'HARD_BLOCK',
+    expiryDate: '2026-12-26',
+  });
+  assert.deepEqual(evaluateKycDocumentExpiry('2026-12-27', '2026-12-27'), {
+    valid: true,
+    status: 'PENDING_VERIFICATION',
+    expiryDate: '2026-12-27',
+  });
+
+  // F50-06: EN/TE/HI parity & honest preview simulation copy
+  const enKeys = Object.keys(enMod.en).sort();
+  assert.deepEqual(Object.keys(teMod.te).sort(), enKeys);
+  assert.deepEqual(Object.keys(hiMod.hi).sort(), enKeys);
+  assert.match(enMod.en['kyc.errFullIdCleared'], /cleared/i);
+  assert.match(enMod.en['kyc.statusHardBlockDesc'], /preview simulation/i);
+  assert.match(enMod.en['muster.previewNotice'], /post-freeze/i);
+});
+
 

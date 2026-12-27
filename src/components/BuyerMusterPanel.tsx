@@ -56,6 +56,17 @@ const PREVIEW_MUSTER_ROWS: readonly MusterRoleRow[] = [
   },
 ];
 
+/**
+ * Computes muster totals by summing each role's deficit independently so surplus in
+ * one role never masks a shortfall in another.
+ */
+export function computeMusterTotals(rows: readonly MusterRoleRow[]) {
+  const committed = rows.reduce((sum, r) => sum + Math.max(0, r.committed), 0);
+  const arrived = rows.reduce((sum, r) => sum + Math.max(0, r.arrived), 0);
+  const shortfall = rows.reduce((sum, r) => sum + Math.max(0, r.committed - r.arrived), 0);
+  return { committed, arrived, shortfall };
+}
+
 export function BuyerMusterPanel({
   rows,
   isAuthenticated = false,
@@ -65,19 +76,7 @@ export function BuyerMusterPanel({
   const activeRows = rows ?? PREVIEW_MUSTER_ROWS;
   const usingPreview = !isAuthenticated || !rows;
 
-  const totals = useMemo(() => {
-    let committed = 0;
-    let arrived = 0;
-    for (const row of activeRows) {
-      committed += Math.max(0, row.committed);
-      arrived += Math.max(0, row.arrived);
-    }
-    return {
-      committed,
-      arrived,
-      shortfall: Math.max(0, committed - arrived),
-    };
-  }, [activeRows]);
+  const totals = useMemo(() => computeMusterTotals(activeRows), [activeRows]);
 
   return (
     <section
