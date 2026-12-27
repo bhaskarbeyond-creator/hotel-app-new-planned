@@ -200,7 +200,7 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
       { id: 'netBilled', header: 'Net Billed', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs font-semibold">{formatInrPaise(row.original.netBilledPaise)}</span> },
       {
         id: 'recovery',
-        header: '55/45 Recovery (₹0 Worker)',
+        header: '55/45 Recovery (Worker: not applicable)',
         enableSorting: false,
         cell: ({ row }) => (
           <span className="font-mono text-[11px] text-[#475569]">

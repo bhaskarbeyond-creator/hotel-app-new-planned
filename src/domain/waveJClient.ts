@@ -44,6 +44,7 @@ export const trialBalanceSchema = z.object({
   }),
   gstTotalCheckPaise: nonNegInt,
   balanced: z.boolean(),
+  balancedNote: nonEmptyStr,
   workerFeeZeroInvariant: z.boolean(),
 });
 export type TrialBalanceReport = z.infer<typeof trialBalanceSchema>;

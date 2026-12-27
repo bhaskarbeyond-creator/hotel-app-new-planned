@@ -35,6 +35,14 @@ export const STATUTORY_TAX_DISCLAIMER =
   'TDS/TCS statutory rates pending signed CA confirmation';
 export const DEAD_LETTER_PAYOUT_NOTE =
   'Live RazorpayX payout execution pending';
+export const TRIAL_BALANCE_NOTE =
+  'Internal GST invoice sum check (taxable + gst === total)';
+
+function redactLastError(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null;
+  const masked = String(raw).replace(/\d{6,}/g, '[REDACTED]');
+  return masked.length > 120 ? masked.slice(0, 120) : masked;
+}
 
 export interface WaveJApiContext {
   pool: QueryablePool | null;
@@ -373,6 +381,7 @@ export async function handleWaveJRequest(
           },
           gstTotalCheckPaise,
           balanced: gstTotalCheckPaise === totalPaise,
+          balancedNote: TRIAL_BALANCE_NOTE,
           workerFeeZeroInvariant: workerFeeDeductionPaise === 0,
         };
       });
@@ -510,7 +519,7 @@ export async function handleWaveJRequest(
               channel: String(r.channel),
               attempts: toSafeInt(r.attempts),
               maxAttempts: toSafeInt(r.max_attempts),
-              lastError: r.last_error ? String(r.last_error) : null,
+              lastError: redactLastError(r.last_error),
               createdAt: parseIsoTimestamp(r.created_at),
             }));
           }

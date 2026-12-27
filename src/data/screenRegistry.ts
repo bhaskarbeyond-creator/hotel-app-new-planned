@@ -175,8 +175,8 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'C10', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Agency WhatsApp Roster Blast & Shift Confirmation Tracker', status: 'SPEC_TAB_PREVIEW' },
 
   // W5 — Finance, Settlements, Disputes & Sponsor Wallets (E-01..E-11, E1–E6, D1–D5, F3–F4)
-  { id: 'E-01', wave: 'W5', module: 'finance-core', priority: 'P0', title: 'Ledger Trial Balance Summary (read-only PG16 aggregate)', status: 'API_READY', apiRefs: ['GET /api/v1/finance-reports/trial-balance'] },
-  { id: 'E-02', wave: 'W5', module: 'finance-core', priority: 'P0', title: 'Deferred Revenue & FY Month Schedule (read-only PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/finance-reports/deferred-schedule'] },
+  { id: 'E-01', wave: 'W5', module: 'finance-core', priority: 'P0', title: 'GST Invoice Totals Summary (read-only PG16 aggregate)', status: 'API_READY', apiRefs: ['GET /api/v1/finance-reports/trial-balance'] },
+  { id: 'E-02', wave: 'W5', module: 'finance-core', priority: 'P0', title: 'Invoice Schedule by FY Month (read-only PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/finance-reports/deferred-schedule'] },
   { id: 'E-03', wave: 'W5', module: 'finance-core', priority: 'P0', title: 'GST / SAC Tax Breakdown (TDS/TCS rates pending signed CA confirmation)', status: 'API_READY', apiRefs: ['GET /api/v1/finance-reports/tax-breakdown'] },
   { id: 'E-04', wave: 'W5', module: 'finance-core', priority: 'P0', title: 'Payout Outbox & Lease Queue', status: 'API_READY', apiRefs: ['POST /api/payouts/claim', 'GET /api/payouts/reconcile'] },
   { id: 'E-05', wave: 'W5', module: 'finance-core', priority: 'P0', title: 'Reversals & Quarantine Resolution', status: 'API_READY', apiRefs: ['POST /api/webhooks/razorpay', 'GET /api/payouts/reconcile'] },
@@ -193,7 +193,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'E4', wave: 'W5', module: 'settlement-ops', priority: 'P1', title: 'Signed Floor Override Audit Trail', status: 'API_READY', apiRefs: ['POST /api/overrides/sign'] },
   { id: 'E5', wave: 'W5', module: 'settlement-ops', priority: 'P1', title: 'DBT Batch Release Confirmation', status: 'SPEC_TAB_PREVIEW' },
   { id: 'E6', wave: 'W5', module: 'settlement-ops', priority: 'P2', title: 'Webhook Signature Failure Log', status: 'API_READY', apiRefs: ['POST /api/webhooks/razorpay'] },
-  { id: 'E12', wave: 'W5', module: 'settlement-ops', priority: 'P1', title: 'Event-Level Profitability & Shortfall Reconciliation (read-only PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/finance-reports/event-profitability'] },
+  { id: 'E12', wave: 'W5', module: 'settlement-ops', priority: 'P1', title: 'Event Revenue & Dispute Recovery Split (read-only PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/finance-reports/event-profitability'] },
 
   { id: 'D1', wave: 'W5', module: 'disputes', priority: 'P1', title: 'Dispute Intake & Evidence Hash Log (self-asserted SHA-256 metadata)', status: 'API_READY', apiRefs: ['GET /api/v1/disputes/cases', 'POST /api/v1/disputes/cases', 'PATCH /api/v1/disputes/cases/:id', 'GET /api/v1/disputes/cases/:id/events'] },
   { id: 'D2', wave: 'W5', module: 'disputes', priority: 'P1', title: 'Zero-Fee Recovery Disqualifier Check', status: 'API_READY', apiRefs: ['GET /api/v1/disputes/cases/:id/split', 'PATCH /api/v1/disputes/cases/:id'] },
