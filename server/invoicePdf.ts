@@ -202,10 +202,12 @@ function wrapTextToWidth(text: string, font: PDFFont, fontSize: number, maxWidth
       if (font.widthOfTextAtSize(candidate, fontSize) <= maxWidth) {
         current = candidate;
       } else if (isSpace) {
+        // Keep trailing single/explicit space on current line when splitting at margin
         lines.push(current);
         current = '';
       } else {
-        lines.push(current.trimEnd());
+        // Do not strip explicit spaces before wrapping (A-08)
+        lines.push(current);
         if (font.widthOfTextAtSize(token, fontSize) <= maxWidth) {
           current = token;
         } else {
@@ -542,25 +544,49 @@ export async function generateInvoicePdfBytes(
     }
   };
 
-  const drawContinuationBanner = (subtitle: string) => {
-    const contLines = wrapTextToWidth(subtitle, fontBold, 10, contentWidth - 135);
-    let contY = y - 12;
+  /** Truncates text to fit strictly on a single line within `maxWidth` points. */
+  const truncateToSingleLine = (
+    text: string,
+    font: PDFFont,
+    fontSize: number,
+    maxWidth: number
+  ): string => {
+    const clean = text.replace(/\s+/g, ' ').trim();
+    if (font.widthOfTextAtSize(clean, fontSize) <= maxWidth) return clean;
+    const ellipsis = '...';
+    let out = clean;
+    while (out.length > 0 && font.widthOfTextAtSize(`${out}${ellipsis}`, fontSize) > maxWidth) {
+      out = out.slice(0, -1);
+    }
+    return `${out}${ellipsis}`;
+  };
+
+  /** Compact single-line continuation banner (never wraps into multi-page headers, always keeps suffix) (A-02). */
+  const drawContinuationBanner = (labelPrefix: string, suffix = ' (cont.)') => {
+    const maxWidth = contentWidth - 135;
+    const suffixWidth = fontBold.widthOfTextAtSize(suffix, 9.5);
+    const shortPrefix = truncateToSingleLine(
+      labelPrefix,
+      fontBold,
+      9.5,
+      Math.max(40, maxWidth - suffixWidth)
+    );
+    const bannerY = y - 12;
+    page.drawText(`${shortPrefix}${suffix}`, {
+      x: marginX,
+      y: bannerY,
+      size: 9.5,
+      font: fontBold,
+      color: ink,
+    });
     page.drawText(`Date: ${issuedAtDate}`, {
       x: A4_WIDTH_PT - marginX - 125,
-      y: contY,
+      y: bannerY,
       size: 9,
       font: fontRegular,
       color: muted,
     });
-    for (const cLine of contLines) {
-      if (contY < bottomMargin) {
-        addBarePage(false);
-        contY = y - 12;
-      }
-      page.drawText(cLine, { x: marginX, y: contY, size: 10, font: fontBold, color: ink });
-      contY -= 12;
-    }
-    y = Math.min(y - 24, contY - 6);
+    y -= 24;
   };
 
   const ensureHeaderRoom = (requiredHeight: number, continuationTitle: string) => {
@@ -619,7 +645,7 @@ export async function generateInvoicePdfBytes(
       });
       y = spilledInv ? invY - 14 : Math.min(firstBlockTop - 40, invY - 14);
 
-      ensureHeaderRoom(32, `Invoice Header (continued)`);
+      ensureHeaderRoom(32, 'Invoice Header');
       page.drawLine({
         start: { x: marginX, y },
         end: { x: A4_WIDTH_PT - marginX, y },
@@ -630,7 +656,7 @@ export async function generateInvoicePdfBytes(
 
       const colWidth = contentWidth / 2 - 12;
       const colMid = marginX + contentWidth / 2 + 8;
-      ensureHeaderRoom(28, 'Invoice Parties (continued)');
+      ensureHeaderRoom(28, 'Invoice Parties');
       page.drawText('SUPPLIER', { x: marginX, y, size: 8, font: fontBold, color: muted });
       page.drawText('BILL TO', { x: colMid, y, size: 8, font: fontBold, color: muted });
       y -= 14;
@@ -639,7 +665,7 @@ export async function generateInvoicePdfBytes(
       const custNameLines = wrapTextToWidth(customerName, fontBold, 10, colWidth);
       const nameRows = Math.max(supNameLines.length, custNameLines.length);
       for (let nr = 0; nr < nameRows; nr += 1) {
-        ensureHeaderRoom(15, 'Invoice Parties (continued)');
+        ensureHeaderRoom(15, 'Invoice Parties');
         if (supNameLines[nr]) {
           page.drawText(supNameLines[nr], { x: marginX, y, size: 10, font: fontBold, color: ink });
         }
@@ -649,7 +675,7 @@ export async function generateInvoicePdfBytes(
         y -= 13;
       }
 
-      ensureHeaderRoom(14, 'Invoice Parties (continued)');
+      ensureHeaderRoom(14, 'Invoice Parties');
       drawFittedText(
         page,
         `GSTIN: ${supplierGstin}`,
@@ -682,7 +708,7 @@ export async function generateInvoicePdfBytes(
         : [];
       const metaRows = Math.max(addrLines.length, posLines.length);
       for (let m = 0; m < metaRows; m += 1) {
-        ensureHeaderRoom(13, 'Invoice Parties (continued)');
+        ensureHeaderRoom(13, 'Invoice Parties');
         if (addrLines[m]) {
           page.drawText(addrLines[m], { x: marginX, y, size: 8.5, font: fontRegular, color: muted });
         }
@@ -694,9 +720,9 @@ export async function generateInvoicePdfBytes(
       y -= 10;
 
       // Ensure table header + at least one line item fit before starting the table
-      ensureHeaderRoom(48, `Invoice No: ${invoiceNumber.replace(/\s+/g, ' ')} (continued)`);
+      ensureHeaderRoom(48, `Invoice ${singleLineTitleInv}`);
     } else {
-      drawContinuationBanner(`Invoice No: ${invoiceNumber.replace(/\s+/g, ' ')} (continued)`);
+      drawContinuationBanner(`Invoice ${singleLineTitleInv}`);
     }
   };
 
@@ -714,13 +740,27 @@ export async function generateInvoicePdfBytes(
     let isFirstChunk = true;
 
     while (lineIndex < wrappedDesc.length) {
-      const minChunkHeight = rowPadTop + rowPadBottom;
+      const minChunkHeight = Math.max(isFirstChunk ? 22 : 18, rowPadTop + rowPadBottom);
       if (y - minChunkHeight < bottomMargin) {
         startNewPage(false);
         drawTableHeader();
       }
+      // Recheck remaining height after any continuation banner + table header (A-02)
+      if (y - minChunkHeight < bottomMargin) {
+        throw new InvoicePdfError(
+          'PAGE_LAYOUT_OVERFLOW',
+          'Insufficient vertical page space remaining after drawing continuation header.'
+        );
+      }
       const usableHeight = y - bottomMargin - rowPadBottom - 4;
-      const maxLinesHere = Math.max(1, Math.floor(usableHeight / lineStep));
+      let maxLinesHere = Math.max(1, Math.floor(usableHeight / lineStep));
+      while (
+        maxLinesHere > 1 &&
+        y - Math.max(isFirstChunk ? 22 : 18, maxLinesHere * lineStep + rowPadBottom + 3) <
+          bottomMargin
+      ) {
+        maxLinesHere -= 1;
+      }
       const chunk = wrappedDesc.slice(lineIndex, lineIndex + maxLinesHere);
       const chunkH = Math.max(isFirstChunk ? 22 : 18, chunk.length * lineStep + rowPadBottom + 3);
 
@@ -849,7 +889,7 @@ export async function generateInvoicePdfBytes(
     y -= 8;
     const exemptLines = wrapTextToWidth(`Exempt Reason: ${exemptReason}`, fontRegular, 8, contentWidth);
     for (const eLine of exemptLines) {
-      if (y < bottomMargin) startNewPage(false);
+      if (y - 11 < bottomMargin) startNewPage(false);
       page.drawText(eLine, { x: marginX, y, size: 8, font: fontRegular, color: muted });
       y -= 11;
     }
@@ -859,7 +899,7 @@ export async function generateInvoicePdfBytes(
     y -= 10;
     const noteLines = wrapTextToWidth(`Notes: ${notes}`, fontRegular, 8, contentWidth);
     for (const nLine of noteLines) {
-      if (y < bottomMargin) startNewPage(false);
+      if (y - 11 < bottomMargin) startNewPage(false);
       page.drawText(nLine, { x: marginX, y, size: 8, font: fontRegular, color: muted });
       y -= 11;
     }

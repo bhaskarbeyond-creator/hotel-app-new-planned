@@ -1,9 +1,12 @@
-# AtithiOps V14.46.1 — Hardened Staging Docker Compose (OVHcloud India 2vCPU / 4GB)
+# AtithiOps V14.46.2 — Hardened Staging Docker Compose (OVHcloud India 2vCPU / 4GB)
 # Two-network topology:
 #   - `edge`    : external HTTP ingress via host TLS terminator / Cloudflare Tunnel
 #   - `backend` : `internal: true` so PostgreSQL 16 has ZERO internet egress
 #
-# `web` (nginx) serves the build-time SPA image target (`target: web` — no host ../../dist mount)
+# `migrate` applies SQL migrations AND explicitly provisions the restricted `app_runtime` role
+# (matching `.github/workflows/ci.yml` least-privilege grants).
+# `api` receives ONLY an explicit app-scoped env allowlist (NO admin DB or backup creds!).
+# `web` serves the build-time SPA image target (`target: web` — no host ../../dist mount)
 # and shares a network namespace (`network_mode: "service:api"`) so nginx proxies
 # /api/ -> http://127.0.0.1:4000 cleanly without modifying frozen server/index.ts.
 #
@@ -15,7 +18,7 @@
 #       <REGISTRY>/atithiops-pg-backup@sha256:<PIN_CURRENT_VERIFIED_DIGEST>
 
 services:
-  # Explicit one-shot migration runner (applies schemas, RLS policies, and grants before API starts)
+  # Explicit one-shot migration runner: applies schemas + provisions restricted app_runtime role & grants
   migrate:
     image: postgres:16-alpine # Pin @sha256:<PIN_DIGEST> before deploy
     restart: "no"
@@ -30,6 +33,7 @@ services:
       PGDATABASE: ${POSTGRES_DB:-atithi_staging}
       PGUSER: ${POSTGRES_USER:-postgres}
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in staging.env}
+      APP_RUNTIME_PASSWORD: ${APP_RUNTIME_PASSWORD:?Set APP_RUNTIME_PASSWORD in staging.env}
     volumes:
       - ../../db/migrations:/migrations:ro
     entrypoint:
@@ -45,7 +49,49 @@ services:
           echo "[migrate] Applying $$f"
           psql -v ON_ERROR_STOP=1 -f "$$f"
         done
-        echo "[migrate] All migrations applied cleanly."
+
+        echo "[migrate] Provisioning restricted app_runtime role and least-privilege grants..."
+        psql -v ON_ERROR_STOP=1 -v app_runtime_pw="$$APP_RUNTIME_PASSWORD" <<'SQL'
+        DO $$
+        BEGIN
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_runtime') THEN
+            CREATE ROLE app_runtime NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS LOGIN;
+          END IF;
+        END $$;
+
+        SELECT format(
+          'ALTER ROLE app_runtime NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS LOGIN PASSWORD %L',
+          :'app_runtime_pw'
+        ) \gexec
+
+        ALTER ROLE app_runtime SET search_path = atithi_v14, pg_temp;
+        GRANT USAGE ON SCHEMA atithi_v14 TO app_runtime;
+        GRANT USAGE ON SCHEMA atithi_product_v1 TO app_runtime;
+        GRANT EXECUTE ON FUNCTION atithi_product_v1.lookup_user_for_login(TEXT) TO app_runtime;
+        GRANT EXECUTE ON FUNCTION atithi_product_v1.require_tenant_id() TO app_runtime;
+        GRANT SELECT, INSERT, UPDATE ON
+          atithi_product_v1.users,
+          atithi_product_v1.sessions,
+          atithi_product_v1.bookings,
+          atithi_product_v1.workers,
+          atithi_product_v1.assignments,
+          atithi_product_v1.qr_grants,
+          atithi_product_v1.report_revisions,
+          atithi_product_v1.disputes,
+          atithi_product_v1.invitations
+          TO app_runtime;
+        GRANT SELECT, INSERT ON
+          atithi_product_v1.attendance_events,
+          atithi_product_v1.idempotency_keys,
+          atithi_product_v1.audit_events
+          TO app_runtime;
+        REVOKE DELETE, TRUNCATE ON ALL TABLES IN SCHEMA atithi_product_v1 FROM app_runtime;
+        GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA atithi_v14 TO app_runtime;
+        REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON atithi_v14.sponsor_budget_wallets FROM app_runtime;
+        REVOKE DELETE, TRUNCATE ON ALL TABLES IN SCHEMA atithi_v14 FROM app_runtime;
+        REVOKE EXECUTE ON FUNCTION atithi_v14.reserve_sponsor_budget_atomic() FROM app_runtime;
+        SQL
+        echo "[migrate] Migrations and app_runtime grants applied cleanly."
     security_opt:
       - no-new-privileges:true
 
@@ -56,11 +102,35 @@ services:
       target: runtime
     image: atithiops-api:staging
     restart: unless-stopped
-    env_file:
-      - ./staging.env
+    # Explicit app-scoped env allowlist ONLY (NO admin POSTGRES_*, BACKUP_PG_*, AGE_*, or RCLONE_* creds) (A-06)
     environment:
       NODE_ENV: production
       PORT: "4000"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: ${DATABASE_URL:?Set restricted app_runtime DATABASE_URL in staging.env}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in staging.env}
+      PRODUCT_SESSION_SECRET: ${PRODUCT_SESSION_SECRET:?Set PRODUCT_SESSION_SECRET in staging.env}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?Set INTERNAL_API_TOKEN in staging.env}
+      QR_SIGNING_SECRET: ${QR_SIGNING_SECRET:?Set QR_SIGNING_SECRET in staging.env}
+      SERVER_KYC_PEPPER: ${SERVER_KYC_PEPPER:?Set SERVER_KYC_PEPPER in staging.env}
+      OVERRIDE_SIGNING_SECRET: ${OVERRIDE_SIGNING_SECRET:?Set OVERRIDE_SIGNING_SECRET in staging.env}
+      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_WABA_ID: ${WHATSAPP_WABA_ID:-}
+      WHATSAPP_API_VERSION: ${WHATSAPP_API_VERSION:-v25.0}
+      WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:-}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+      WHATSAPP_SANDBOX_MODE: ${WHATSAPP_SANDBOX_MODE:-true}
+      WHATSAPP_PRODUCTION_ENABLED: ${WHATSAPP_PRODUCTION_ENABLED:-false}
+      WHATSAPP_SANDBOX_ALLOWLIST: ${WHATSAPP_SANDBOX_ALLOWLIST:-}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_PAYMENTS_WEBHOOK_SECRET: ${RAZORPAY_PAYMENTS_WEBHOOK_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      RAZORPAY_WEBHOOK_TENANT_ID: ${RAZORPAY_WEBHOOK_TENANT_ID:-}
+      RAZORPAYX_KEY_ID: ${RAZORPAYX_KEY_ID:-}
+      RAZORPAYX_KEY_SECRET: ${RAZORPAYX_KEY_SECRET:-}
+      RAZORPAYX_ACCOUNT_NUMBER: ${RAZORPAYX_ACCOUNT_NUMBER:-}
     depends_on:
       postgres:
         condition: service_healthy

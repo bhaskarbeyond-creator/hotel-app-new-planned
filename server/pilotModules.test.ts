@@ -770,4 +770,100 @@ test('[T-PILOT-14] V14.46.1 A-09: Whole-input allowlist phone grammar rejects ne
   }
 });
 
+test('[T-PILOT-15] V14.46.2 A-02/A-08: Compact continuation header never collides with footer (all text y >= 58pt except footer at y=34pt)', async () => {
+  const longInv = `INV-${'LONGSEG-'.repeat(25)}END`;
+  const oversizedDesc = Array.from({ length: 140 }, (_, i) => `RowChunk_${i + 1} staffing shift`).join(' ');
+
+  const pdfBytes = await generateInvoicePdfBytes({
+    invoiceNumber: longInv,
+    issuedAtDate: '2026-12-26',
+    supplierName: 'AtithiOps Hospitality Pvt Ltd',
+    supplierGstin: '37AABCU9603R1ZM',
+    supplierAddress: 'Beach Road, Visakhapatnam 530002',
+    customerName: 'Grand Bay Convention Center',
+    gstRateBps: 1800,
+    caApproved: true,
+    lineItems: [
+      {
+        description: oversizedDesc,
+        quantity: 1,
+        unitPricePaise: 125000,
+        sacCode: '998519',
+      },
+    ],
+  });
+
+  const loaded = await PDFDocument.load(pdfBytes);
+  assert.ok(loaded.getPageCount() >= 2, 'Expected multi-page PDF');
+
+  const extracted = extractPdfStrings(pdfBytes);
+  assert.ok(extracted.includes('(cont.)'), 'Expected compact single-line (cont.) continuation header');
+
+  // Inspect content stream text baseline Y coordinates (Tm matrix: 1 0 0 1 x y Tm)
+  const buf = Buffer.from(pdfBytes);
+  const streamMarker = Buffer.from('stream\n');
+  const endMarker = Buffer.from('endstream');
+  let pos = 0;
+  let bodyBaselineCount = 0;
+  while (pos < buf.length) {
+    const start = buf.indexOf(streamMarker, pos);
+    if (start === -1) break;
+    const dataStart = start + streamMarker.length;
+    const end = buf.indexOf(endMarker, dataStart);
+    if (end === -1) break;
+    const slice = buf.subarray(dataStart, end);
+    const trimmed = slice.length > 0 && slice[slice.length - 1] === 0x0a ? slice.subarray(0, slice.length - 1) : slice;
+    let decoded = '';
+    try {
+      const zlibMod = await import('node:zlib');
+      decoded = zlibMod.inflateSync(trimmed).toString('latin1');
+    } catch {
+      decoded = trimmed.toString('latin1');
+    }
+    for (const m of decoded.matchAll(/1 0 0 1 [\d.]+ ([\d.]+) Tm/g)) {
+      const yCoord = Number(m[1]);
+      // Footer is drawn strictly at y = 34pt; every body/header/continuation line must sit at y >= 58pt
+      if (Math.abs(yCoord - 34) > 0.5) {
+        bodyBaselineCount += 1;
+        assert.ok(yCoord >= 58, `PDF text collided below bottom margin 58pt (found y=${yCoord})`);
+      }
+    }
+    pos = end + endMarker.length;
+  }
+  assert.ok(bodyBaselineCount > 10, 'Expected to inspect PDF body text baselines');
+});
+
+test('[T-PILOT-16] V14.46.2 A-04: Logger redacts apiKey, privateKey, JSON-encoded password, lowercase PAN, and full multi-value Cookie header', () => {
+  const sink = createMemoryLogSink();
+  const logger = createLogger({ level: 'info', destination: sink.stream });
+
+  logger.error(
+    {
+      apiKey: 'OBJ_API_KEY_SECRET',
+      privateKey: 'OBJ_PRIVATE_KEY_SECRET',
+      err: new Error(
+        'Upstream failed: {"password":"JSON_PWD_SECRET","token":"JSON_TOK_SECRET"} Cookie: a=1; session=COOKIE_SESSION_SECRET pan=abcde1234f'
+      ),
+    },
+    'Inline payload {"apiKey":"INLINE_API_KEY","privateKey":"INLINE_PRIV_KEY"} Cookie: sid=MULTI_COOKIE_1; csrf=MULTI_COOKIE_2'
+  );
+
+  const out = JSON.stringify(sink.getEntries());
+  for (const leaked of [
+    'OBJ_API_KEY_SECRET',
+    'OBJ_PRIVATE_KEY_SECRET',
+    'JSON_PWD_SECRET',
+    'JSON_TOK_SECRET',
+    'COOKIE_SESSION_SECRET',
+    'abcde1234f',
+    'INLINE_API_KEY',
+    'INLINE_PRIV_KEY',
+    'MULTI_COOKIE_1',
+    'MULTI_COOKIE_2',
+  ]) {
+    assert.ok(!out.includes(leaked), `Logger leaked sensitive value: ${leaked}`);
+  }
+});
+
+
 
