@@ -145,7 +145,8 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
 
   const records: OpsRecord[] =
     recordsRes.status === 'live' && recordsRes.data ? recordsRes.data.items : [];
-  const isLive = catalogRes.status === 'live';
+  const catalogLive = catalogRes.status === 'live';
+  const isLive = catalogLive && recordsRes.status === 'live';
 
   const startEdit = (row: OpsRecord) => {
     setActionErr(null);
@@ -403,7 +404,7 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
           <div className="border border-[#E2E8F0] rounded-md p-3 bg-[#F8FAFC]">
             <p className="text-[11px] font-mono text-[#64748B] uppercase">Accessible Registers</p>
             <p data-testid="ops-engine-resource-count" className="text-lg font-semibold text-[#0F172A] mt-0.5">
-              {isLive ? String(resources.length) : '—'}
+              {catalogLive ? String(resources.length) : '—'}
             </p>
           </div>
           <div className="border border-[#E2E8F0] rounded-md p-3 bg-[#F8FAFC]">
@@ -439,7 +440,7 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
           </div>
         )}
 
-        {isLive && resources.length === 0 && (
+        {catalogLive && resources.length === 0 && (
           <div
             role="status"
             className="bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569] rounded-md p-3 text-xs"
@@ -448,7 +449,7 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
           </div>
         )}
 
-        {isLive && resources.length > 0 && (
+        {catalogLive && resources.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
             <div>
               <label
@@ -526,7 +527,7 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
         )}
       </div>
 
-      {isLive && activeMeta && (
+      {catalogLive && activeMeta && (
         <>
           <DataTableShell
             ariaLabel={`${activeMeta.label} records`}

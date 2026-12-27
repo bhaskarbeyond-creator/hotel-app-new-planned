@@ -6842,12 +6842,12 @@ test('[T-V1453-01] V14.53 Wave C: zod/mini schemas, keyset query clamping, scree
   );
   assert.equal(marketplaceAuditPageSchema.safeParse({}).success, false);
 
-  // 3. Screen registry honest promotion: total 132, MISSING === 0, API_READY === 42, SPEC_TAB_PREVIEW === 52
+  // 3. Screen registry honest promotion: total 132, MISSING === 0, API_READY === 38, SPEC_TAB_PREVIEW === 56
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 42);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 52);
+  assert.equal(summary.byStatus.API_READY, 38);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 56);
   assert.equal(summary.byStatus.WIREFRAME_SPEC, 38);
   for (const sid of ['C2', 'G3']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
@@ -7057,12 +7057,12 @@ test('[T-V1454-01] V14.54 Wave D: zod/mini schemas, screen registry, migration, 
     false
   );
 
-  // 2. Honest screen registry counts: total 132, API_READY 42, SPEC_TAB_PREVIEW 52, WIREFRAME_SPEC 38, MISSING 0
+  // 2. Honest screen registry counts: total 132, API_READY 38, SPEC_TAB_PREVIEW 56, WIREFRAME_SPEC 38, MISSING 0
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 42);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 52);
+  assert.equal(summary.byStatus.API_READY, 38);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 56);
   assert.equal(summary.byStatus.WIREFRAME_SPEC, 38);
   for (const sid of ['O-05', 'W-03', 'W-07']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
@@ -7304,12 +7304,12 @@ test('[T-V1455-01] V14.55 Wave E: zod/mini schemas, migration, lazy panel, scree
     true
   );
 
-  // 2. Honest screen registry counts: 132 total (42 API_READY, 52 SPEC_TAB_PREVIEW, 38 WIREFRAME_SPEC, 0 MISSING)
+  // 2. Honest screen registry counts: 132 total (38 API_READY, 56 SPEC_TAB_PREVIEW, 38 WIREFRAME_SPEC, 0 MISSING)
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 42);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 52);
+  assert.equal(summary.byStatus.API_READY, 38);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 56);
   assert.equal(summary.byStatus.WIREFRAME_SPEC, 38);
   for (const sid of ['B10', 'E-09']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
@@ -7515,12 +7515,12 @@ test('[T-V1456-01] V14.56 Wave F: zod/mini schemas, migration, lazy panel & hone
     false
   );
 
-  // Screen registry honest counts: 132 total (42 API_READY, 52 SPEC_TAB_PREVIEW, 38 WIREFRAME_SPEC, 0 MISSING)
+  // Screen registry honest counts: 132 total (38 API_READY, 56 SPEC_TAB_PREVIEW, 38 WIREFRAME_SPEC, 0 MISSING)
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 42);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 52);
+  assert.equal(summary.byStatus.API_READY, 38);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 56);
   assert.equal(summary.byStatus.WIREFRAME_SPEC, 38);
   const n2 = SCREEN_REGISTRY.find((s) => s.id === 'N2');
   assert.ok(n2, 'Missing screen N2');
@@ -7578,20 +7578,27 @@ test('[T-WAVE-H-01] V14.58 Wave H: Option D Metadata-Driven CRUD Engine registry
   const { OPS_ENGINE_RESOURCES } = await import('../../server/opsEngineConfig');
   const { opsRecordPageSchema, opsResourceCatalogSchema } = await import('./opsEngineClient');
 
-  // 1. Exact screen registry counts after promoting 10 CRUD_ONLY screens
+  // 1. Exact screen registry counts after honest Wave H.1 classification
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 42);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 52);
+  assert.equal(summary.byStatus.API_READY, 38);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 56);
   assert.equal(summary.byStatus.WIREFRAME_SPEC, 38);
 
-  // 2. Every registered resource maps 1:1 to an API_READY screen with /api/v1/ops-engine/<key>
+  // 2. All 10 allowlisted resources reference /api/v1/ops-engine/<key>; only the 6 genuine CRUD screens are API_READY
   assert.equal(OPS_ENGINE_RESOURCES.length, 10);
+  const apiReadyWaveHScreens = new Set(['O-03', 'O-07', 'O-08', 'B12', 'G4', 'J1']);
+  const demotedCompanionScreens = new Set(['A-02', 'C9', 'B-03', 'M1']);
   for (const def of OPS_ENGINE_RESOURCES) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === def.screenId);
     assert.ok(entry, `Missing screen ${def.screenId} for ${def.resourceKey}`);
-    assert.equal(entry.status, 'API_READY', `${def.screenId} must be API_READY`);
+    if (apiReadyWaveHScreens.has(def.screenId)) {
+      assert.equal(entry.status, 'API_READY', `${def.screenId} must be API_READY`);
+    } else {
+      assert.ok(demotedCompanionScreens.has(def.screenId), `Unexpected Wave H screen ${def.screenId}`);
+      assert.equal(entry.status, 'SPEC_TAB_PREVIEW', `${def.screenId} must stay SPEC_TAB_PREVIEW`);
+    }
     assert.ok(
       (entry.apiRefs ?? []).some((r) => r.includes(`/api/v1/ops-engine/${def.resourceKey}`)),
       `${def.screenId} must reference /api/v1/ops-engine/${def.resourceKey}`
@@ -7609,7 +7616,7 @@ test('[T-WAVE-H-01] V14.58 Wave H: Option D Metadata-Driven CRUD Engine registry
     assert.equal(entry.status, 'SPEC_TAB_PREVIEW', `${sid} must remain SPEC_TAB_PREVIEW`);
   }
 
-  // 5. Migration, lazy hub wiring, and honest offline UI invariants
+  // 5. Migration, lazy hub wiring, and honest offline/live UI invariants
   const root = path.resolve(import.meta.dirname, '../..');
   const migSrc = fs.readFileSync(path.join(root, 'db/migrations/012_v14_58_wave_h_ops_records.sql'), 'utf8');
   assert.ok(migSrc.includes('atithi_product_v1.ops_resource_records'));
@@ -7628,5 +7635,6 @@ test('[T-WAVE-H-01] V14.58 Wave H: Option D Metadata-Driven CRUD Engine registry
   assert.ok(panelSrc.includes('DataTableShell'));
   assert.ok(panelSrc.includes('previewData: null'));
   assert.ok(panelSrc.includes('OPS_ENGINE_OFFLINE_BADGE'));
+  assert.ok(panelSrc.includes("const isLive = catalogLive && recordsRes.status === 'live'"));
 });
 

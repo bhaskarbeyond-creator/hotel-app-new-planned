@@ -124,7 +124,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'B-00', wave: 'W2', module: 'buyer-onboarding', priority: 'P0', title: 'Hotel/Venue Sign-Up & Plan Picker', status: 'WIREFRAME_SPEC' },
   { id: 'B-01', wave: 'W2', module: 'buyer-onboarding', priority: 'P0', title: 'Venue Property & Geofence Pin Setup', status: 'WIREFRAME_SPEC' },
   { id: 'B-02', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'Basement Gate QR Binding Setup', status: 'API_READY', apiRefs: ['POST /api/qr/mint'] },
-  { id: 'B-03', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'Manager Delegation & RBAC Invite', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/buyer-delegation-notes', 'POST /api/v1/ops-engine/buyer-delegation-notes', 'PATCH /api/v1/ops-engine/buyer-delegation-notes/:id'] },
+  { id: 'B-03', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'Manager Delegation & RBAC Invite', status: 'SPEC_TAB_PREVIEW', apiRefs: ['GET /api/v1/ops-engine/buyer-delegation-notes', 'POST /api/v1/ops-engine/buyer-delegation-notes', 'PATCH /api/v1/ops-engine/buyer-delegation-notes/:id'] },
   { id: 'B-04', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'GSTIN & Billing Profile Verification', status: 'SPEC_TAB_PREVIEW' },
   { id: 'B-05', wave: 'W2', module: 'buyer-onboarding', priority: 'P2', title: 'First-Event Guided Walkthrough', status: 'WIREFRAME_SPEC' },
 
@@ -160,7 +160,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   // W4 — Agency Portal & Field Operations (A-00..A-03, C1–C9)
   { id: 'A-00', wave: 'W4', module: 'agency-onboarding', priority: 'P0', title: 'Agency Registration & Eligibility Gate', status: 'WIREFRAME_SPEC' },
   { id: 'A-01', wave: 'W4', module: 'agency-onboarding', priority: 'P0', title: 'Agency KYC, PAN & Compliance Docs', status: 'SPEC_TAB_PREVIEW', apiRefs: ['GET /api/v1/marketplace/compliance-docs', 'POST /api/v1/marketplace/compliance-docs'] },
-  { id: 'A-02', wave: 'W4', module: 'agency-onboarding', priority: 'P1', title: 'Worker Roster Bulk Import', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/roster-import-batches', 'POST /api/v1/ops-engine/roster-import-batches', 'PATCH /api/v1/ops-engine/roster-import-batches/:id'] },
+  { id: 'A-02', wave: 'W4', module: 'agency-onboarding', priority: 'P1', title: 'Worker Roster Bulk Import', status: 'SPEC_TAB_PREVIEW', apiRefs: ['GET /api/v1/ops-engine/roster-import-batches', 'POST /api/v1/ops-engine/roster-import-batches', 'PATCH /api/v1/ops-engine/roster-import-batches/:id'] },
   { id: 'A-03', wave: 'W4', module: 'agency-onboarding', priority: 'P1', title: 'Bartender / Specialist Licence Vault', status: 'SPEC_TAB_PREVIEW' },
 
   { id: 'C1', wave: 'W4', module: 'agency-portal', priority: 'P0', title: 'Agency Dashboard & Active Bookings', status: 'SPEC_TAB_PREVIEW' },
@@ -171,7 +171,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'C6', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Pre-Settlement Fraud Gate Review', status: 'API_READY', apiRefs: ['POST /api/settlements/evaluate'] },
   { id: 'C7', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Agency Payout Ledger & UTR Statements', status: 'WIREFRAME_SPEC' },
   { id: 'C8', wave: 'W4', module: 'agency-portal', priority: 'P2', title: 'Shift Quality & Repeat Client Metrics', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'C9', wave: 'W4', module: 'agency-portal', priority: 'P2', title: 'Agency Staff & Supervisor Permissions', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/agency-supervisor-scopes', 'POST /api/v1/ops-engine/agency-supervisor-scopes', 'PATCH /api/v1/ops-engine/agency-supervisor-scopes/:id'] },
+  { id: 'C9', wave: 'W4', module: 'agency-portal', priority: 'P2', title: 'Agency Staff & Supervisor Permissions', status: 'SPEC_TAB_PREVIEW', apiRefs: ['GET /api/v1/ops-engine/agency-supervisor-scopes', 'POST /api/v1/ops-engine/agency-supervisor-scopes', 'PATCH /api/v1/ops-engine/agency-supervisor-scopes/:id'] },
   { id: 'C10', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Agency WhatsApp Roster Blast & Shift Confirmation Tracker', status: 'SPEC_TAB_PREVIEW' },
 
   // W5 — Finance, Settlements, Disputes & Sponsor Wallets (E-01..E-11, E1–E6, D1–D5, F3–F4)
@@ -205,7 +205,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'F4', wave: 'W5', module: 'sponsor-wallets', priority: 'P1', title: 'Prepaid Trial / Pack-10 / Pack-25 Redemption', status: 'API_READY', apiRefs: ['POST /api/sponsor/reservations'] },
 
   // W6 — Governance, Legal/DPDP, Alerts, Integrations, Jobs & Marketplace Gate (M1–M4, G1–G5, N2, L1–L3, I2–I3, J1–J2)
-  { id: 'M1', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Stage C Marketplace Gate Dashboard', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/stage-c-gate-tracker', 'POST /api/v1/ops-engine/stage-c-gate-tracker', 'PATCH /api/v1/ops-engine/stage-c-gate-tracker/:id'] },
+  { id: 'M1', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Stage C Marketplace Gate Dashboard', status: 'SPEC_TAB_PREVIEW', apiRefs: ['GET /api/v1/ops-engine/stage-c-gate-tracker', 'POST /api/v1/ops-engine/stage-c-gate-tracker', 'PATCH /api/v1/ops-engine/stage-c-gate-tracker/:id'] },
   { id: 'M2', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Multi-Hotel Bidding Discovery (Deferred)', status: 'SPEC_TAB_PREVIEW' },
   { id: 'M3', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Dynamic Supply Density Heatmap (Deferred)', status: 'SPEC_TAB_PREVIEW' },
   { id: 'M4', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'ECO Principal-vs-Agent Compliance Gate', status: 'WIREFRAME_SPEC' },

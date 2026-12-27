@@ -51,33 +51,37 @@ const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F]/;
 const EMAIL_REGEX = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
 const EXACT_GPS_PAIR_REGEX = /-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,}/;
 
-const FORBIDDEN_KEY_SUBSTRINGS = [
+const FORBIDDEN_KEY_TOKENS = new Set([
   'phone',
+  'phones',
   'mobile',
+  'mobiles',
   'whatsapp',
   'aadhaar',
   'aadhar',
   'otp',
+  'otps',
   'token',
+  'tokens',
   'secret',
+  'secrets',
   'password',
+  'passwords',
+  'passwd',
   'apikey',
   'wallet',
+  'wallets',
   'balance',
+  'balances',
   'iban',
   'bankaccount',
   'email',
+  'emails',
   'latitude',
   'longitude',
   'gps',
   'coords',
   'coordinates',
-] as const;
-
-const FORBIDDEN_EXACT_KEYS = new Set([
-  '__proto__',
-  'constructor',
-  'prototype',
   'pan',
   'panno',
   'pannumber',
@@ -86,6 +90,15 @@ const FORBIDDEN_EXACT_KEYS = new Set([
   'lat',
   'lng',
   'lon',
+]);
+
+const FORBIDDEN_TOKEN_PAIRS = new Set([
+  'api:key',
+  'bank:account',
+  'pan:no',
+  'pan:number',
+  'upi:id',
+  'wallet:balance',
 ]);
 
 export const OPS_ENGINE_DB_ROLE_CACHE_TTL_MS = 60_000;
@@ -111,15 +124,27 @@ export function clearOpsEngineRestrictedDbRoleCacheForPool(pool: QueryablePool):
   verifiedRoleCache.delete(pool);
 }
 
-function normalizeKeyForCheck(key: string): string {
-  return key.toLowerCase().replace(/[^a-z0-9]/g, '');
+function tokenizePayloadKey(key: string): string[] {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+function escapeIlikePattern(raw: string): string {
+  return raw.replace(/[\\%_]/g, '\\$&');
 }
 
 function isForbiddenPayloadKey(key: string): boolean {
   if (key === '__proto__' || key === 'constructor' || key === 'prototype') return true;
-  const norm = normalizeKeyForCheck(key);
-  if (FORBIDDEN_EXACT_KEYS.has(norm)) return true;
-  return FORBIDDEN_KEY_SUBSTRINGS.some((sub) => norm.includes(sub));
+  const tokens = tokenizePayloadKey(key);
+  if (tokens.some((tok) => FORBIDDEN_KEY_TOKENS.has(tok))) return true;
+  for (let i = 0; i < tokens.length - 1; i += 1) {
+    if (FORBIDDEN_TOKEN_PAIRS.has(`${tokens[i]}:${tokens[i + 1]}`)) return true;
+  }
+  return false;
 }
 
 export function containsOpsPii(raw: string): boolean {
@@ -582,8 +607,8 @@ export async function handleOpsEngineRequest(
               clauses.push(`record_status = $${params.length}`);
             }
             if (searchQ) {
-              params.push(`%${searchQ}%`);
-              clauses.push(`title ILIKE $${params.length}`);
+              params.push(`%${escapeIlikePattern(searchQ)}%`);
+              clauses.push(`title ILIKE $${params.length} ESCAPE '\\'`);
             }
             const ks = buildKeysetClause(keyset.params, 'id', params.length + 1);
             params.push(...ks.values, keyset.params.limit + 1);
@@ -757,6 +782,9 @@ export async function handleOpsEngineRequest(
       );
       if (curQ.rows.length === 0) return { kind: 'not_found' as const };
       const cur = curQ.rows[0];
+      if (String(cur.record_status) === 'ARCHIVED') {
+        return { kind: 'archived' as const };
+      }
       if (Number(cur.row_version) !== input.rowVersion) {
         return { kind: 'version_conflict' as const };
       }
@@ -815,6 +843,10 @@ export async function handleOpsEngineRequest(
 
     if (txRes.kind === 'not_found') {
       sendErr(res, 404, 'NOT_FOUND', 'Record not found');
+      return true;
+    }
+    if (txRes.kind === 'archived') {
+      sendErr(res, 409, 'RECORD_ARCHIVED', 'Archived records are terminal and cannot be modified');
       return true;
     }
     if (txRes.kind === 'version_conflict') {

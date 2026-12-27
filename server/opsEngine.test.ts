@@ -192,16 +192,23 @@ async function withNoDbEnv<T>(fn: () => Promise<T>): Promise<T> {
 test('[V14.58] Wave H offline: recursive PII & forbidden-key scanner, prototype guard, size cap', () => {
   assert.equal(validateOpsPayload({ category: 'checklist', targetCity: 'VTZ', done: false }).ok, true);
   assert.equal(validateOpsPayload({ tags: ['pilot', 'vizag'], count: 4 }).ok, true);
+  // Harmless words containing sensitive substrings must NOT be falsely rejected
+  assert.equal(validateOpsPayload({ hotpot: 'veg', tokenized: false, balancedLoad: true }).ok, true);
 
-  // Forbidden keys at top level & nested
+  // Forbidden keys at top level & nested (token/word-boundary matching)
   for (const bad of [
     { phone: '9876543210' },
     { nested: { mobileNo: 'abc' } },
+    { otp: '123456' },
+    { otpCode: '123456' },
+    { authToken: 'tok_xyz' },
     { aadhaar: '1234' },
     { walletBalance: 500 },
     { bank_account: '1234' },
+    { bankAccount: '1234' },
     { nested: { email: 'a@b.com' } },
     { api_key: 'xyz' },
+    { APIKey: 'xyz' },
     { coords: { lat: 17.68 } },
     { pan: 'ABCDE1234F' },
   ]) {
@@ -383,8 +390,10 @@ test('[V14.58] Wave H offline: 60s TTL restricted-role guard + SQL contract (key
     await stopServer(unsafeServer);
   }
 
-  // Mock restricted pool verifying SQL contract & 409 VERSION_CONFLICT
+  // Mock restricted pool verifying SQL contract, escaped ILIKE, 409 VERSION_CONFLICT & 409 RECORD_ARCHIVED
   const executedSql: string[] = [];
+  const executedParams: unknown[][] = [];
+  let mockStatus: 'ACTIVE' | 'ARCHIVED' = 'ACTIVE';
   const sampleId = crypto.randomUUID();
   const mockPool = {
     query: async (sql: string) => {
@@ -395,8 +404,9 @@ test('[V14.58] Wave H offline: 60s TTL restricted-role guard + SQL contract (key
     },
     connect: async () =>
       ({
-        query: async (sql: string) => {
+        query: async (sql: string, params?: unknown[]) => {
           executedSql.push(sql);
+          executedParams.push(params ?? []);
           if (sql.includes('pg_roles')) {
             return {
               rows: [{ rolsuper: false, rolbypassrls: false }],
@@ -415,7 +425,7 @@ test('[V14.58] Wave H offline: 60s TTL restricted-role guard + SQL contract (key
                 {
                   id: sampleId,
                   title: 'Banquet Template',
-                  record_status: 'ACTIVE',
+                  record_status: mockStatus,
                   priority: 'NORMAL',
                   payload: {},
                   row_version: 2,
@@ -445,13 +455,16 @@ test('[V14.58] Wave H offline: 60s TTL restricted-role guard + SQL contract (key
   try {
     const listRes = await jsonReq(
       `http://127.0.0.1:${contractPort}`,
-      '/api/v1/ops-engine/repeat-event-templates?limit=1',
+      `/api/v1/ops-engine/repeat-event-templates?limit=1&q=${encodeURIComponent('100%_\\test')}`,
       { token: buyerTok }
     );
     assert.equal(listRes.status, 200);
-    const listSql = executedSql.find((s) => s.includes('created_at::text AS created_at_cursor'));
-    assert.ok(listSql, 'Expected created_at::text microsecond cursor projection');
+    const listIdx = executedSql.findIndex((s) => s.includes('created_at::text AS created_at_cursor'));
+    assert.ok(listIdx >= 0, 'Expected created_at::text microsecond cursor projection');
+    const listSql = executedSql[listIdx];
     assert.ok(listSql.includes('owner_user_id = $2'), 'Expected owner scoping for BUYER on defaultOwnerScoped resource');
+    assert.ok(listSql.includes("ILIKE $3 ESCAPE '\\'"), 'Expected escaped ILIKE search query');
+    assert.equal(executedParams[listIdx][2], '%100\\%\\_\\\\test%');
 
     const conflictRes = await jsonReq(
       `http://127.0.0.1:${contractPort}`,
@@ -464,6 +477,19 @@ test('[V14.58] Wave H offline: 60s TTL restricted-role guard + SQL contract (key
     );
     assert.equal(conflictRes.status, 409);
     assert.equal(conflictRes.json.code, 'VERSION_CONFLICT');
+
+    mockStatus = 'ARCHIVED';
+    const archivedRes = await jsonReq(
+      `http://127.0.0.1:${contractPort}`,
+      `/api/v1/ops-engine/repeat-event-templates/${sampleId}`,
+      {
+        method: 'PATCH',
+        token: buyerTok,
+        body: { rowVersion: 2, title: 'Unarchive attempt', recordStatus: 'ACTIVE' },
+      }
+    );
+    assert.equal(archivedRes.status, 409);
+    assert.equal(archivedRes.json.code, 'RECORD_ARCHIVED');
   } finally {
     clearOpsEngineRestrictedDbRoleCacheForPool(mockPool);
     await stopServer(contractServer);
@@ -523,8 +549,9 @@ test(
         method: 'POST',
         body: { email, password: pw },
       });
-      assert.equal(r.status, 200, `Login failed for ${email}`);
-      return String((r.json.data as { token: string }).token);
+      assert.equal(r.status, 200, `Login failed for ${email}: ${JSON.stringify(r.json)}`);
+      assert.equal(typeof r.json?.token, 'string', `Missing top-level token for ${email}`);
+      return String(r.json.token);
     };
 
     try {
@@ -653,6 +680,28 @@ test(
       assert.equal(arch.status, 200);
       assert.equal((arch.json.data as { recordStatus: string; rowVersion: number }).recordStatus, 'ARCHIVED');
       assert.equal((arch.json.data as { rowVersion: number }).rowVersion, 3);
+
+      // ARCHIVED is terminal: subsequent PATCH must return 409 RECORD_ARCHIVED
+      const patchAfterArchive = await jsonReq(
+        baseUrl,
+        `/api/v1/ops-engine/repeat-event-templates/${rec1.id}`,
+        {
+          method: 'PATCH',
+          token: buyerA1Tok,
+          body: { rowVersion: 3, recordStatus: 'ACTIVE', title: 'Reopen attempt' },
+        }
+      );
+      assert.equal(patchAfterArchive.status, 409);
+      assert.equal(patchAfterArchive.json.code, 'RECORD_ARCHIVED');
+
+      // Escaped ILIKE wildcards must not match arbitrary records
+      const wildcardSearch = await jsonReq(
+        baseUrl,
+        `/api/v1/ops-engine/repeat-event-templates?q=${encodeURIComponent('%')}`,
+        { token: buyerA1Tok }
+      );
+      assert.equal(wildcardSearch.status, 200);
+      assert.equal(((wildcardSearch.json.data as { items: unknown[] }).items).length, 0);
 
       // Verify append-only audit trail (CREATED, UPDATED, ARCHIVED)
       const auditActions = await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (client) => {

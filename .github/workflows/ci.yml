@@ -308,6 +308,19 @@ jobs:
           DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/pilotGoldenPath.test.ts 2>&1 | tee /tmp/pg-step8-pilot-golden-path.log
           echo "=== running server/opsEngine.test.ts ==="
           DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/opsEngine.test.ts 2>&1 | tee /tmp/pg-step8-opsEngine.log
+      - name: Print postgres16 step-8 test log tails on failure
+        if: failure()
+        run: |
+          shopt -s nullglob
+          logs=(/tmp/pg-step8-*.log)
+          if [ ${#logs[@]} -eq 0 ]; then
+            echo "No /tmp/pg-step8-*.log files found."
+            exit 0
+          fi
+          for f in "${logs[@]}"; do
+            echo "===== TAIL: $f ====="
+            tail -n 60 "$f"
+          done
       - name: Upload postgres16 step-8 test logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
