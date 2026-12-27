@@ -102,6 +102,66 @@ export function clearWaveRRestrictedDbRoleCacheForPool(pool: QueryablePool): voi
   verifiedRoleCache.delete(pool);
 }
 
+const DEV_TEST_OTP_HMAC_FALLBACK = 'atithi-dev-only-otp-hmac-key-not-for-prod';
+
+/**
+ * Resolves the keyed HMAC-SHA256 secret for OTP digests and cooldown keys.
+ * Fails closed (returns null -> 503 OTP_SECRET_MISSING) in production when neither
+ * OTP_HMAC_SECRET nor SESSION_SECRET is configured.
+ */
+export function resolveOtpHmacSecret(): string | null {
+  const configured = process.env.OTP_HMAC_SECRET?.trim() || process.env.SESSION_SECRET?.trim();
+  if (configured && configured.length > 0) return configured;
+  if (process.env.NODE_ENV === 'production') return null;
+  return DEV_TEST_OTP_HMAC_FALLBACK;
+}
+
+/**
+ * Normalizes an OTP destination without losing uniqueness for cooldown keying:
+ *   - PHONE: digits only (E.164 canonical digits)
+ *   - EMAIL: trimmed lowercase
+ */
+export function normalizeOtpDestination(channel: OtpChannel, rawDestination: string): string {
+  const trimmed = rawDestination.trim();
+  if (channel === 'PHONE') {
+    return trimmed.replace(/\D/g, '');
+  }
+  return trimmed.toLowerCase();
+}
+
+/**
+ * Computes lowercase 64-char keyed HMAC-SHA256 hex digest for an OTP code.
+ */
+export function hashOtpDigest(otp: string, secret?: string): string {
+  const key = secret ?? resolveOtpHmacSecret();
+  if (!key) {
+    throw new Error('OTP_SECRET_MISSING');
+  }
+  return crypto.createHmac('sha256', key).update(otp, 'utf8').digest('hex');
+}
+
+/**
+ * Computes lowercase 64-char keyed HMAC-SHA256 cooldown key from tenant + channel + FULL normalized destination.
+ * Prevents cooldown collisions across distinct phones/emails sharing the same masked last-4 suffix
+ * while storing zero raw phone numbers or email addresses.
+ */
+export function computeCooldownKey(
+  tenantId: string,
+  channel: OtpChannel,
+  normalizedDestination: string,
+  secret?: string
+): string {
+  const key = secret ?? resolveOtpHmacSecret();
+  if (!key) {
+    throw new Error('OTP_SECRET_MISSING');
+  }
+  const canonical = normalizeOtpDestination(channel, normalizedDestination);
+  return crypto
+    .createHmac('sha256', key)
+    .update(`${tenantId.toLowerCase()}:${channel}:${canonical}`, 'utf8')
+    .digest('hex');
+}
+
 /**
  * Computes lowercase 64-char SHA-256 hex digest.
  */
@@ -548,29 +608,40 @@ export async function handleWaveRRequest(
         return true;
       }
 
+      const otpSecret = resolveOtpHmacSecret();
+      if (!otpSecret) {
+        sendErr(res, 503, 'OTP_SECRET_MISSING', 'OTP signing secret is not configured');
+        return true;
+      }
+
       const pool = await requireSafePool(res, ctx);
       if (!pool) return true;
 
       const otpCode = String(crypto.randomInt(100000, 1000000));
-      const otpHash = sha256Hex(otpCode);
+      const otpHash = hashOtpDigest(otpCode, otpSecret);
+      const cooldownKey = computeCooldownKey(
+        tenantId,
+        parsed.data.channel,
+        parsed.data.destination,
+        otpSecret
+      );
 
       const outcome = await withTenantTx(
         pool,
         { tenantId, role: ctx.txRole },
         async (c) => {
-          const lockKey = `${tenantId}:${parsed.data.channel}:${destinationMasked}`;
-          await c.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [lockKey]);
+          await c.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [cooldownKey]);
 
           const recent = await c.query(
             `SELECT cooldown_until
              FROM atithi_product_v1.auth_otp_challenges
              WHERE tenant_id = $1
                AND channel = $2
-               AND destination_masked = $3
+               AND destination_hmac = $3
                AND cooldown_until > now()
              ORDER BY cooldown_until DESC
              LIMIT 1`,
-            [tenantId, parsed.data.channel, destinationMasked]
+            [tenantId, parsed.data.channel, cooldownKey]
           );
           if (recent.rows.length > 0) {
             const cdMs = Date.parse(String(recent.rows[0].cooldown_until));
@@ -580,13 +651,14 @@ export async function handleWaveRRequest(
 
           const inserted = await c.query(
             `INSERT INTO atithi_product_v1.auth_otp_challenges
-               (tenant_id, channel, destination_masked, otp_sha256, attempts, max_attempts, cooldown_until, expires_at, status)
-             VALUES ($1, $2, $3, $4, 0, $5, now() + ($6 || ' seconds')::interval, now() + ($7 || ' seconds')::interval, 'PENDING')
+               (tenant_id, channel, destination_masked, destination_hmac, otp_sha256, attempts, max_attempts, cooldown_until, expires_at, status)
+             VALUES ($1, $2, $3, $4, $5, 0, $6, now() + ($7 || ' seconds')::interval, now() + ($8 || ' seconds')::interval, 'PENDING')
              RETURNING id, channel, destination_masked, cooldown_until::text AS cooldown_until, expires_at::text AS expires_at`,
             [
               tenantId,
               parsed.data.channel,
               destinationMasked,
+              cooldownKey,
               otpHash,
               OTP_MAX_ATTEMPTS,
               String(OTP_COOLDOWN_SECONDS),
@@ -647,10 +719,16 @@ export async function handleWaveRRequest(
         return true;
       }
 
+      const otpSecret = resolveOtpHmacSecret();
+      if (!otpSecret) {
+        sendErr(res, 503, 'OTP_SECRET_MISSING', 'OTP signing secret is not configured');
+        return true;
+      }
+
       const pool = await requireSafePool(res, ctx);
       if (!pool) return true;
 
-      const candidateHash = sha256Hex(parsed.data.otp);
+      const candidateHash = hashOtpDigest(parsed.data.otp, otpSecret);
 
       const outcome = await withTenantTx(
         pool,

@@ -423,12 +423,14 @@ export default function ShellAuthOpsPanel({
           return (
             <button
               key={t.id}
+              id={`wr-tab-${t.id}`}
               ref={(el) => {
                 tabRefs.current[t.id] = el;
               }}
               type="button"
               role="tab"
               aria-selected={selected}
+              aria-controls={`wr-panel-${t.id}`}
               tabIndex={selected ? 0 : -1}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
               onClick={() => {
@@ -467,6 +469,12 @@ export default function ShellAuthOpsPanel({
         </div>
       )}
 
+      <div
+        id={`wr-panel-${activeTab}`}
+        role="tabpanel"
+        aria-labelledby={`wr-tab-${activeTab}`}
+        className="space-y-3"
+      >
       {/* X-01: Shell Context */}
       {activeTab === 'X-01' && (
         <div className="space-y-3">
@@ -915,6 +923,7 @@ export default function ShellAuthOpsPanel({
           </button>
         </div>
       )}
+      </div>
     </section>
   );
 }

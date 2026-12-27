@@ -1025,6 +1025,46 @@ export async function handleWavePRequest(
           ) {
             return { kind: 'FORBIDDEN' as const };
           }
+          if (principal.role === 'AGENCY') {
+            const assignRes = await c.query(
+              `SELECT 1
+               FROM atithi_product_v1.bookings b
+               WHERE b.tenant_id = $1 AND b.id = $2
+                 AND (
+                   EXISTS (
+                     SELECT 1
+                     FROM atithi_product_v1.assignments a
+                     JOIN atithi_product_v1.workers w
+                       ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
+                     WHERE a.tenant_id = b.tenant_id
+                       AND a.booking_id = b.id
+                       AND w.agency_id = $3
+                       AND a.status IN ('OFFERED', 'ACCEPTED')
+                   )
+                   OR EXISTS (
+                     SELECT 1
+                     FROM atithi_product_v1.worker_shift_assignments wsa
+                     WHERE wsa.tenant_id = b.tenant_id
+                       AND wsa.booking_id = b.id
+                       AND wsa.agency_user_id = $3
+                       AND wsa.status IN ('ACTIVE', 'CONFIRMED')
+                   )
+                   OR EXISTS (
+                     SELECT 1
+                     FROM atithi_product_v1.shift_quotes sq
+                     WHERE sq.tenant_id = b.tenant_id
+                       AND sq.booking_id = b.id
+                       AND sq.agency_user_id = $3
+                       AND sq.status = 'ACCEPTED'
+                   )
+                 )
+               LIMIT 1`,
+              [principal.tenantId, input.bookingId.toLowerCase(), principal.userId]
+            );
+            if (assignRes.rows.length === 0) {
+              return { kind: 'AGENCY_NOT_ASSIGNED' as const };
+            }
+          }
           const ins = await c.query(
             `INSERT INTO atithi_product_v1.booking_corrections
                (tenant_id, booking_id, requested_by_user_id, field_name, proposed_value, reason, status, row_version)
@@ -1046,6 +1086,7 @@ export async function handleWavePRequest(
       );
       if (outcome.kind === 'NOT_FOUND') sendErr(res, 404, 'NOT_FOUND', 'Booking not found in tenant');
       else if (outcome.kind === 'FORBIDDEN') sendErr(res, 403, 'FORBIDDEN', 'Cannot request correction for another buyer booking');
+      else if (outcome.kind === 'AGENCY_NOT_ASSIGNED') sendErr(res, 403, 'AGENCY_NOT_ASSIGNED', 'Agency is not assigned to this booking');
       else sendOk(res, 201, { source: 'PG16_LIVE' as const, item: outcome.item });
     } catch (err) {
       const mapped = mapPgError(err);

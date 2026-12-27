@@ -48,6 +48,7 @@ import {
   WAVE_R_DB_ROLE_CACHE_TTL_MS,
   clearWaveRRestrictedDbRoleCacheForPool,
   handleWaveRRequest,
+  hashOtpDigest,
   maskOtpDestination,
   safeEqualSha256Hex,
   scrubClientErrorMessage,
@@ -526,7 +527,7 @@ test(
              (tenant_id, channel, destination_masked, otp_sha256, attempts, max_attempts, cooldown_until, expires_at, status)
            VALUES ($1, 'EMAIL', '****st01', $2, 0, 5, now() + interval '60 seconds', now() + interval '5 minutes', 'PENDING')
            RETURNING id`,
-          [tenantA, sha256Hex(knownOtp)]
+          [tenantA, hashOtpDigest(knownOtp)]
         );
         return String(ins.rows[0].id);
       });
@@ -551,7 +552,7 @@ test(
              (tenant_id, channel, destination_masked, otp_sha256, attempts, max_attempts, cooldown_until, expires_at, status)
            VALUES ($1, 'EMAIL', '****exp1', $2, 0, 5, now() - interval '2 minutes', now() - interval '5 seconds', 'PENDING')
            RETURNING id`,
-          [tenantA, sha256Hex('135790')]
+          [tenantA, hashOtpDigest('135790')]
         );
         return String(ins.rows[0].id);
       });

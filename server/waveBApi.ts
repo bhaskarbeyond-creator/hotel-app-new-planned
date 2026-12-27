@@ -736,7 +736,73 @@ export async function handleWaveBRequest(
               cleanNotes,
             ]
           );
-          return { kind: 'ok' as const, row: ins.rows[0] };
+
+          let payoutTrackersQueued = 0;
+          if (principal.role === 'ADMIN' && input.status === 'FINANCE_APPROVED') {
+            const tblCheck = await client.query(
+              `SELECT
+                 to_regclass('atithi_product_v1.worker_payout_trackers') AS trackers_tbl,
+                 to_regclass('atithi_product_v1.shift_quotes') AS quotes_tbl,
+                 to_regclass('atithi_product_v1.worker_shift_assignments') AS wsa_tbl`
+            );
+            const tblRow = tblCheck.rows[0] as
+              | { trackers_tbl?: string | null; quotes_tbl?: string | null; wsa_tbl?: string | null }
+              | undefined;
+            if (tblRow?.trackers_tbl) {
+              let grossAmountPaise = 0;
+              if (tblRow.quotes_tbl) {
+                const quoteRes = await client.query(
+                  `SELECT COALESCE(MAX(quoted_rate_paise), 0)::bigint AS rate_paise
+                   FROM atithi_product_v1.shift_quotes
+                   WHERE tenant_id = $1 AND booking_id = $2 AND status = 'ACCEPTED'`,
+                  [principal.tenantId, bookingId]
+                );
+                const parsedRate = Number(
+                  (quoteRes.rows[0] as { rate_paise?: unknown } | undefined)?.rate_paise ?? 0
+                );
+                grossAmountPaise = Number.isFinite(parsedRate) && parsedRate > 0 ? Math.trunc(parsedRate) : 0;
+              }
+
+              const workerQuery = tblRow.wsa_tbl
+                ? `SELECT DISTINCT worker_user_id AS worker_id
+                   FROM (
+                     SELECT w.user_id AS worker_user_id
+                     FROM atithi_product_v1.assignments a
+                     JOIN atithi_product_v1.workers w
+                       ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
+                     WHERE a.tenant_id = $1
+                       AND a.booking_id = $2
+                       AND a.status IN ('OFFERED', 'ACCEPTED')
+                       AND w.user_id IS NOT NULL
+                     UNION
+                     SELECT wsa.worker_user_id
+                     FROM atithi_product_v1.worker_shift_assignments wsa
+                     WHERE wsa.tenant_id = $1
+                       AND wsa.booking_id = $2
+                       AND wsa.status IN ('ACTIVE', 'CONFIRMED')
+                   ) eligible`
+                : `SELECT DISTINCT w.user_id AS worker_id
+                   FROM atithi_product_v1.assignments a
+                   JOIN atithi_product_v1.workers w
+                     ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
+                   WHERE a.tenant_id = $1
+                     AND a.booking_id = $2
+                     AND a.status IN ('OFFERED', 'ACCEPTED')
+                     AND w.user_id IS NOT NULL`;
+
+              const trackerIns = await client.query(
+                `INSERT INTO atithi_product_v1.worker_payout_trackers
+                   (tenant_id, worker_id, shift_close_id, bank_account_masked, gross_amount_paise, worker_fee_paise, status)
+                 SELECT $1, eligible_workers.worker_id, $3, '****0000', GREATEST(0, $4::bigint), 0, 'SCHEDULED_SANDBOX'
+                 FROM (${workerQuery}) eligible_workers
+                 ON CONFLICT (tenant_id, worker_id, shift_close_id) WHERE shift_close_id IS NOT NULL DO NOTHING`,
+                [principal.tenantId, bookingId, id, String(grossAmountPaise)]
+              );
+              payoutTrackersQueued = Number(trackerIns.rowCount ?? 0);
+            }
+          }
+
+          return { kind: 'ok' as const, row: ins.rows[0], payoutTrackersQueued };
         });
 
         if (txResult.kind === 'not_found') {
@@ -748,7 +814,10 @@ export async function handleWaveBRequest(
           return true;
         }
 
-        sendOk(res, 201, mapShiftCloseRow(txResult.row));
+        sendOk(res, 201, {
+          ...mapShiftCloseRow(txResult.row),
+          payoutTrackersQueued: txResult.payoutTrackersQueued,
+        });
         return true;
       }
 
