@@ -57,6 +57,8 @@ const LazyShellAuthOpsPanel = lazy(() => import('./ShellAuthOpsPanel'));
 const WAVE_R_SCREEN_IDS = new Set<string>(['X-01', 'X-02', 'X-03', 'X-04', 'A1', 'A2', 'A3', 'A4']);
 const LazyFinalSixOpsPanel = lazy(() => import('./FinalSixOpsPanel'));
 const WAVE_S_SCREEN_IDS = new Set<string>(['W-06', 'C10', 'M2', 'M3', 'L2', 'I2']);
+const LazyAdminControlsPanel = lazy(() => import('./AdminControlsPanel'));
+const WAVE_U_SCREEN_IDS = new Set<string>(['O-01']);
 
 export type ArchetypeKind =
   | 'DataTablePage'
@@ -806,6 +808,25 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
                 authToken={authToken}
                 authUser={authUser}
                 initialScreen={selectedScreen.id as FinalSixScreenId}
+              />
+            </Suspense>
+          )}
+
+          {/* Live Wave U Panel when viewing O-01 */}
+          {WAVE_U_SCREEN_IDS.has(selectedScreen.id) && (
+            <Suspense
+              fallback={
+                <div
+                  role="status"
+                  className="bg-white border border-[#E2E8F0] rounded-lg p-4 text-xs text-[#475569]"
+                >
+                  Loading granular ADMIN controls…
+                </div>
+              }
+            >
+              <LazyAdminControlsPanel
+                authToken={authToken}
+                authUser={authUser}
               />
             </Suspense>
           )}

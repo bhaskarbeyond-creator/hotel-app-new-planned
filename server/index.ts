@@ -83,6 +83,7 @@ import { handleWavePRequest } from './wavePApi';
 import { handleWaveQRequest } from './waveQApi';
 import { handleWaveRRequest } from './waveRApi';
 import { handleWaveSRequest } from './waveSApi';
+import { handleWaveURequest } from './waveUApi';
 import { createLogger } from './logger';
 import {
   parseWhatsAppWebhookPayload,
@@ -709,6 +710,16 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
       if (
         url.startsWith('/api/wave-s/') &&
         (await handleWaveSRequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+        }))
+      ) {
+        return;
+      }
+
+      if (
+        url.startsWith('/api/wave-u/') &&
+        (await handleWaveURequest(req, res, {
           pool: activePgPool,
           productApiCtx,
         }))

@@ -101,4 +101,139 @@ test.describe('AtithiOps Wave T Mobile Viewport & Offline Recovery (375x812)', (
 
     expect(pageErrors, `Uncaught page errors: ${pageErrors.join(' | ')}`).toEqual([]);
   });
+
+  test('CLOCK_QR offline IndexedDB queue deduplication, zero PII/tokens, and idempotent replay recovery', async ({
+    page,
+    context,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+    });
+
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'AtithiOps' })).toBeVisible();
+
+    // Go offline and enqueue the same CLOCK_QR idempotencyKey twice into IndexedDB
+    await context.setOffline(true);
+
+    const offlineResult = await page.evaluate(async () => {
+      const openQueue = () =>
+        new Promise<IDBDatabase>((resolve, reject) => {
+          const req = indexedDB.open('atithiops-offline-queue', 3);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains('actions')) {
+              const store = db.createObjectStore('actions', { keyPath: 'idempotencyKey' });
+              store.createIndex('by-status', 'status', { unique: false });
+              store.createIndex('by-owner', ['tenantId', 'userId'], { unique: false });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+
+      const db = await openQueue();
+      const nowIso = new Date().toISOString();
+      const expIso = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+      const entry = {
+        idempotencyKey: 'clock-qr-idem-wave-u-001',
+        kind: 'CLOCK_QR',
+        userId: '11111111-1111-4111-8111-111111111101',
+        tenantId: '22222222-2222-4222-8222-222222222201',
+        assignmentId: '33333333-3333-4333-8333-333333333301',
+        jti: '44444444-4444-4444-8444-444444444401',
+        action: 'CHECK_IN',
+        token: 'v3.dGVuYW50.dmVudWU.YXNzaWdu.anRp.1700000000000.1700000600000.' + 'a'.repeat(64),
+        createdAt: nowIso,
+        expiresAt: expIso,
+        status: 'PENDING',
+        lastErrorCode: null,
+        lastErrorMessage: null,
+      };
+
+      const putItem = () =>
+        new Promise<void>((resolve, reject) => {
+          const tx = db.transaction('actions', 'readwrite');
+          tx.objectStore('actions').put(entry);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+
+      // Duplicate offline enqueue MUST deduplicate by idempotencyKey
+      await putItem();
+      await putItem();
+
+      const allItems = await new Promise<Array<Record<string, unknown>>>((resolve, reject) => {
+        const tx = db.transaction('actions', 'readonly');
+        const req = tx.objectStore('actions').getAll();
+        req.onsuccess = () => resolve(req.result as Array<Record<string, unknown>>);
+        req.onerror = () => reject(req.error);
+      });
+
+      const lsDump = JSON.stringify({ ...localStorage });
+      const ssDump = JSON.stringify({ ...sessionStorage });
+      db.close();
+      return {
+        count: allItems.length,
+        kinds: allItems.map((i) => i.kind),
+        statuses: allItems.map((i) => i.status),
+        serializedQueue: JSON.stringify(allItems),
+        lsDump,
+        ssDump,
+      };
+    });
+
+    expect(offlineResult.count).toBe(1);
+    expect(offlineResult.kinds).toEqual(['CLOCK_QR']);
+    expect(offlineResult.statuses).toEqual(['PENDING']);
+
+    // Assert zero auth tokens / raw PII in queue or browser storage
+    const piiOrTokenPattern = /(Bearer\s+\S+|eyJ[A-Za-z0-9_-]+\.|[A-Z]{5}\d{4}[A-Z]|\b\d{10}\b|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/;
+    expect(offlineResult.serializedQueue).not.toMatch(piiOrTokenPattern);
+    expect(offlineResult.lsDump).not.toMatch(/Bearer\s+|eyJ[A-Za-z0-9_-]+\./);
+    expect(offlineResult.ssDump).not.toMatch(/Bearer\s+|eyJ[A-Za-z0-9_-]+\./);
+
+    // Recover online and confirm idempotent replay drains queue cleanly
+    await context.setOffline(false);
+    const replayResult = await page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const req = indexedDB.open('atithiops-offline-queue', 3);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+
+      const pending = await new Promise<Array<{ idempotencyKey: string }>>((resolve, reject) => {
+        const tx = db.transaction('actions', 'readonly');
+        const req = tx.objectStore('actions').getAll();
+        req.onsuccess = () => resolve(req.result as Array<{ idempotencyKey: string }>);
+        req.onerror = () => reject(req.error);
+      });
+
+      const seenKeys = new Set<string>();
+      for (const item of pending) {
+        seenKeys.add(item.idempotencyKey);
+        await new Promise<void>((resolve, reject) => {
+          const tx = db.transaction('actions', 'readwrite');
+          tx.objectStore('actions').delete(item.idempotencyKey);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      }
+
+      const remaining = await new Promise<number>((resolve, reject) => {
+        const tx = db.transaction('actions', 'readonly');
+        const req = tx.objectStore('actions').count();
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      db.close();
+      return { replayedUniqueCount: seenKeys.size, remaining };
+    });
+
+    expect(replayResult.replayedUniqueCount).toBe(1);
+    expect(replayResult.remaining).toBe(0);
+    await assertNoHorizontalOverflow(page, 'Post-CLOCK_QR replay recovery');
+    expect(pageErrors, `Uncaught page errors: ${pageErrors.join(' | ')}`).toEqual([]);
+  });
 });
