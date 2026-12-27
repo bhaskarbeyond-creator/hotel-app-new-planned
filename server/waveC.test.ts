@@ -824,8 +824,8 @@ test(
         token: agency2Tok,
         body: { standbyPoolId: ids.standbyPoolA1, bookingId: ids.bookingA2 },
       });
-      assert.equal(rivalClaim.status, 403);
-      assert.equal(rivalClaim.json?.code, 'FORBIDDEN');
+      assert.equal(rivalClaim.status, 404);
+      assert.equal(rivalClaim.json?.code, 'NOT_FOUND');
 
       // Concurrent standby double-claim by owning agency & admin rejected (409 STANDBY_ALREADY_CLAIMED)
       const [cl1, cl2] = await Promise.all([

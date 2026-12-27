@@ -68,6 +68,7 @@ import { createPgProductRepository } from './productPgRepository';
 import { handlePilotOpsRequest } from './pilotOpsApi';
 import { handleWaveBRequest } from './waveBApi';
 import { handleWaveCRequest } from './waveCApi';
+import { handleWaveDRequest } from './waveDApi';
 import { createLogger } from './logger';
 import {
   parseWhatsAppWebhookPayload,
@@ -136,6 +137,7 @@ function normalizeRouteLabel(pathname: string): string {
   if (KNOWN_STATIC_ROUTES.has(pathname)) return pathname;
   if (pathname.startsWith('/api/v1/pilot-ops/')) return '/api/v1/pilot-ops/:route';
   if (pathname.startsWith('/api/v1/marketplace/')) return '/api/v1/marketplace/:route';
+  if (pathname.startsWith('/api/v1/trust/')) return '/api/v1/trust/:route';
   if (pathname.startsWith('/api/v1/')) return '/api/v1/:route';
   return '/:unmatched';
 }
@@ -521,6 +523,16 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
       if (
         url.startsWith('/api/v1/marketplace/') &&
         (await handleWaveCRequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+        }))
+      ) {
+        return;
+      }
+
+      if (
+        url.startsWith('/api/v1/trust/') &&
+        (await handleWaveDRequest(req, res, {
           pool: activePgPool,
           productApiCtx,
         }))

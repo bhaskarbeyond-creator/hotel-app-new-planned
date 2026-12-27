@@ -340,7 +340,7 @@ function mapPgError(err: unknown): { status: number; code: string; error: string
     return { status: 400, code: 'INVALID_INPUT', error: 'Invalid input format' };
   }
   if (pgCode === '22007') {
-    return { status: 400, code: 'INVALID_CURSOR', error: 'Invalid cursor or timestamp format' };
+    return { status: 400, code: 'INVALID_TIMESTAMP', error: 'Invalid timestamp format' };
   }
   if (pgCode === '42501') {
     return { status: 403, code: 'FORBIDDEN', error: 'Operation not permitted' };
@@ -349,6 +349,27 @@ function mapPgError(err: unknown): { status: number; code: string; error: string
     return { status: 400, code: 'FOREIGN_KEY_VIOLATION', error: 'Referenced record does not exist in tenant' };
   }
   return { status: 500, code: 'INTERNAL_ERROR', error: 'Unable to complete database operation' };
+}
+
+class KeysetCursorError extends Error {
+  constructor() {
+    super('Invalid pagination cursor');
+  }
+}
+
+async function runKeysetQuery<T>(hasCursor: boolean, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    const pgCode =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code ?? '')
+        : '';
+    if (hasCursor && pgCode === '22007') {
+      throw new KeysetCursorError();
+    }
+    throw err;
+  }
 }
 
 function parseIsoTimestamp(val: unknown): string {
@@ -585,42 +606,44 @@ export async function handleWaveCRequest(
         const pool = await requireSafePool(res, ctx);
         if (!pool) return true;
 
-        const rows = await withTenantTx(pool, txCtx, async (client) => {
-          let buyerPropertyId: string | null = null;
-          if (principal.role === 'BUYER') {
-            const uq = await client.query(
-              `SELECT property_id FROM atithi_product_v1.users WHERE id = $1 LIMIT 1`,
-              [principal.userId]
+        const rows = await runKeysetQuery(keyset.params.cursor !== null, () =>
+          withTenantTx(pool, txCtx, async (client) => {
+            let buyerPropertyId: string | null = null;
+            if (principal.role === 'BUYER') {
+              const uq = await client.query(
+                `SELECT property_id FROM atithi_product_v1.users WHERE id = $1 LIMIT 1`,
+                [principal.userId]
+              );
+              buyerPropertyId = uq.rows[0]?.property_id ? String(uq.rows[0].property_id) : null;
+            }
+            const params: unknown[] = [statusFilter];
+            let scopeSql = 'TRUE';
+            if (principal.role === 'AGENCY') {
+              params.push(principal.userId);
+              scopeSql = `q.agency_user_id = $${params.length}`;
+            } else if (principal.role === 'BUYER') {
+              params.push(principal.userId, buyerPropertyId);
+              scopeSql = `(b.buyer_user_id = $${params.length - 1} OR ($${params.length}::uuid IS NOT NULL AND b.property_id = $${params.length}::uuid))`;
+            }
+            const ks = buildKeysetClause(keyset.params, 'q.id', params.length + 1);
+            params.push(...ks.values, keyset.params.limit + 1);
+            const q = await client.query(
+              `SELECT q.id, q.tenant_id, q.booking_id, q.agency_user_id, q.quoted_rate_paise, q.headcount,
+                      q.status, q.valid_until, q.notes, q.created_at, q.created_at::text AS created_at_cursor,
+                      q.updated_at
+               FROM atithi_product_v1.shift_quotes q
+               JOIN atithi_product_v1.bookings b
+                 ON b.tenant_id = q.tenant_id AND b.id = q.booking_id
+               WHERE ($1::text IS NULL OR q.status = $1::text)
+                 AND ${scopeSql}
+                 AND ${ks.predicateSql}
+               ${ks.orderBySql}
+               LIMIT $${params.length}`,
+              params
             );
-            buyerPropertyId = uq.rows[0]?.property_id ? String(uq.rows[0].property_id) : null;
-          }
-          const params: unknown[] = [statusFilter];
-          let scopeSql = 'TRUE';
-          if (principal.role === 'AGENCY') {
-            params.push(principal.userId);
-            scopeSql = `q.agency_user_id = $${params.length}`;
-          } else if (principal.role === 'BUYER') {
-            params.push(principal.userId, buyerPropertyId);
-            scopeSql = `(b.buyer_user_id = $${params.length - 1} OR ($${params.length}::uuid IS NOT NULL AND b.property_id = $${params.length}::uuid))`;
-          }
-          const ks = buildKeysetClause(keyset.params, 'q.id', params.length + 1);
-          params.push(...ks.values, keyset.params.limit + 1);
-          const q = await client.query(
-            `SELECT q.id, q.tenant_id, q.booking_id, q.agency_user_id, q.quoted_rate_paise, q.headcount,
-                    q.status, q.valid_until, q.notes, q.created_at, q.created_at::text AS created_at_cursor,
-                    q.updated_at
-             FROM atithi_product_v1.shift_quotes q
-             JOIN atithi_product_v1.bookings b
-               ON b.tenant_id = q.tenant_id AND b.id = q.booking_id
-             WHERE ($1::text IS NULL OR q.status = $1::text)
-               AND ${scopeSql}
-               AND ${ks.predicateSql}
-             ${ks.orderBySql}
-             LIMIT $${params.length}`,
-            params
-          );
-          return q.rows;
-        });
+            return q.rows;
+          })
+        );
 
         const hasMore = rows.length > keyset.params.limit;
         const page = hasMore ? rows.slice(0, keyset.params.limit) : rows;
@@ -853,27 +876,29 @@ export async function handleWaveCRequest(
         if (!pool) return true;
         const now = new Date();
 
-        const rows = await withTenantTx(pool, txCtx, async (client) => {
-          const params: unknown[] = [];
-          let scopeSql = 'TRUE';
-          if (principal.role === 'AGENCY') {
-            params.push(principal.userId);
-            scopeSql = `agency_user_id = $${params.length}`;
-          }
-          const ks = buildKeysetClause(keyset.params, 'id', params.length + 1);
-          params.push(...ks.values, keyset.params.limit + 1);
-          const q = await client.query(
-            `SELECT id, tenant_id, agency_user_id, doc_type, ref_masked, expiry_date::text AS expiry_date,
-                    status, created_at, created_at::text AS created_at_cursor
-             FROM atithi_product_v1.agency_compliance_docs
-             WHERE ${scopeSql}
-               AND ${ks.predicateSql}
-             ${ks.orderBySql}
-             LIMIT $${params.length}`,
-            params
-          );
-          return q.rows;
-        });
+        const rows = await runKeysetQuery(keyset.params.cursor !== null, () =>
+          withTenantTx(pool, txCtx, async (client) => {
+            const params: unknown[] = [];
+            let scopeSql = 'TRUE';
+            if (principal.role === 'AGENCY') {
+              params.push(principal.userId);
+              scopeSql = `agency_user_id = $${params.length}`;
+            }
+            const ks = buildKeysetClause(keyset.params, 'id', params.length + 1);
+            params.push(...ks.values, keyset.params.limit + 1);
+            const q = await client.query(
+              `SELECT id, tenant_id, agency_user_id, doc_type, ref_masked, expiry_date::text AS expiry_date,
+                      status, created_at, created_at::text AS created_at_cursor
+               FROM atithi_product_v1.agency_compliance_docs
+               WHERE ${scopeSql}
+                 AND ${ks.predicateSql}
+               ${ks.orderBySql}
+               LIMIT $${params.length}`,
+              params
+            );
+            return q.rows;
+          })
+        );
 
         const hasMore = rows.length > keyset.params.limit;
         const page = hasMore ? rows.slice(0, keyset.params.limit) : rows;
@@ -986,44 +1011,46 @@ export async function handleWaveCRequest(
         const pool = await requireSafePool(res, ctx);
         if (!pool) return true;
 
-        const rows = await withTenantTx(pool, txCtx, async (client) => {
-          let buyerPropertyId: string | null = null;
-          if (principal.role === 'BUYER') {
-            const uq = await client.query(
-              `SELECT property_id FROM atithi_product_v1.users WHERE id = $1 LIMIT 1`,
-              [principal.userId]
+        const rows = await runKeysetQuery(keyset.params.cursor !== null, () =>
+          withTenantTx(pool, txCtx, async (client) => {
+            let buyerPropertyId: string | null = null;
+            if (principal.role === 'BUYER') {
+              const uq = await client.query(
+                `SELECT property_id FROM atithi_product_v1.users WHERE id = $1 LIMIT 1`,
+                [principal.userId]
+              );
+              buyerPropertyId = uq.rows[0]?.property_id ? String(uq.rows[0].property_id) : null;
+            }
+            const params: unknown[] = [];
+            let scopeSql = 'TRUE';
+            if (principal.role === 'WORKER') {
+              params.push(principal.userId);
+              scopeSql = `a.worker_user_id = $${params.length}`;
+            } else if (principal.role === 'AGENCY') {
+              params.push(principal.userId);
+              scopeSql = `a.agency_user_id = $${params.length}`;
+            } else if (principal.role === 'BUYER') {
+              params.push(principal.userId, buyerPropertyId);
+              scopeSql = `(b.buyer_user_id = $${params.length - 1} OR ($${params.length}::uuid IS NOT NULL AND b.property_id = $${params.length}::uuid))`;
+            }
+            const ks = buildKeysetClause(keyset.params, 'a.id', params.length + 1);
+            params.push(...ks.values, keyset.params.limit + 1);
+            const q = await client.query(
+              `SELECT a.id, a.tenant_id, a.booking_id, a.agency_user_id, a.worker_user_id,
+                      a.shift_start, a.shift_start::text AS shift_start_cursor, a.shift_end, a.status,
+                      a.created_at, a.created_at::text AS created_at_cursor, a.updated_at
+               FROM atithi_product_v1.worker_shift_assignments a
+               JOIN atithi_product_v1.bookings b
+                 ON b.tenant_id = a.tenant_id AND b.id = a.booking_id
+               WHERE ${scopeSql}
+                 AND ${ks.predicateSql}
+               ${ks.orderBySql}
+               LIMIT $${params.length}`,
+              params
             );
-            buyerPropertyId = uq.rows[0]?.property_id ? String(uq.rows[0].property_id) : null;
-          }
-          const params: unknown[] = [];
-          let scopeSql = 'TRUE';
-          if (principal.role === 'WORKER') {
-            params.push(principal.userId);
-            scopeSql = `a.worker_user_id = $${params.length}`;
-          } else if (principal.role === 'AGENCY') {
-            params.push(principal.userId);
-            scopeSql = `a.agency_user_id = $${params.length}`;
-          } else if (principal.role === 'BUYER') {
-            params.push(principal.userId, buyerPropertyId);
-            scopeSql = `(b.buyer_user_id = $${params.length - 1} OR ($${params.length}::uuid IS NOT NULL AND b.property_id = $${params.length}::uuid))`;
-          }
-          const ks = buildKeysetClause(keyset.params, 'a.id', params.length + 1);
-          params.push(...ks.values, keyset.params.limit + 1);
-          const q = await client.query(
-            `SELECT a.id, a.tenant_id, a.booking_id, a.agency_user_id, a.worker_user_id,
-                    a.shift_start, a.shift_start::text AS shift_start_cursor, a.shift_end, a.status,
-                    a.created_at, a.created_at::text AS created_at_cursor, a.updated_at
-             FROM atithi_product_v1.worker_shift_assignments a
-             JOIN atithi_product_v1.bookings b
-               ON b.tenant_id = a.tenant_id AND b.id = a.booking_id
-             WHERE ${scopeSql}
-               AND ${ks.predicateSql}
-             ${ks.orderBySql}
-             LIMIT $${params.length}`,
-            params
-          );
-          return q.rows;
-        });
+            return q.rows;
+          })
+        );
 
         const hasMore = rows.length > keyset.params.limit;
         const page = hasMore ? rows.slice(0, keyset.params.limit) : rows;
@@ -1274,37 +1301,39 @@ export async function handleWaveCRequest(
         const pool = await requireSafePool(res, ctx);
         if (!pool) return true;
 
-        const rows = await withTenantTx(pool, txCtx, async (client) => {
-          const params: unknown[] = [];
-          let scopeSql = 'TRUE';
-          if (principal.role === 'AGENCY') {
-            params.push(principal.userId);
-            scopeSql = `c.claimed_by_user_id = $${params.length}`;
-          } else if (principal.role === 'BUYER') {
-            const uq = await client.query(
-              `SELECT property_id FROM atithi_product_v1.users WHERE id = $1 LIMIT 1`,
-              [principal.userId]
+        const rows = await runKeysetQuery(keyset.params.cursor !== null, () =>
+          withTenantTx(pool, txCtx, async (client) => {
+            const params: unknown[] = [];
+            let scopeSql = 'TRUE';
+            if (principal.role === 'AGENCY') {
+              params.push(principal.userId);
+              scopeSql = `c.claimed_by_user_id = $${params.length}`;
+            } else if (principal.role === 'BUYER') {
+              const uq = await client.query(
+                `SELECT property_id FROM atithi_product_v1.users WHERE id = $1 LIMIT 1`,
+                [principal.userId]
+              );
+              const buyerPropertyId = uq.rows[0]?.property_id ? String(uq.rows[0].property_id) : null;
+              params.push(principal.userId, buyerPropertyId);
+              scopeSql = `(b.buyer_user_id = $${params.length - 1} OR ($${params.length}::uuid IS NOT NULL AND b.property_id = $${params.length}::uuid))`;
+            }
+            const ks = buildKeysetClause(keyset.params, 'c.id', params.length + 1);
+            params.push(...ks.values, keyset.params.limit + 1);
+            const q = await client.query(
+              `SELECT c.id, c.tenant_id, c.standby_pool_id, c.booking_id, c.claimed_by_user_id,
+                      c.status, c.created_at, c.created_at::text AS created_at_cursor
+               FROM atithi_product_v1.standby_claims c
+               JOIN atithi_product_v1.bookings b
+                 ON b.tenant_id = c.tenant_id AND b.id = c.booking_id
+               WHERE ${scopeSql}
+                 AND ${ks.predicateSql}
+               ${ks.orderBySql}
+               LIMIT $${params.length}`,
+              params
             );
-            const buyerPropertyId = uq.rows[0]?.property_id ? String(uq.rows[0].property_id) : null;
-            params.push(principal.userId, buyerPropertyId);
-            scopeSql = `(b.buyer_user_id = $${params.length - 1} OR ($${params.length}::uuid IS NOT NULL AND b.property_id = $${params.length}::uuid))`;
-          }
-          const ks = buildKeysetClause(keyset.params, 'c.id', params.length + 1);
-          params.push(...ks.values, keyset.params.limit + 1);
-          const q = await client.query(
-            `SELECT c.id, c.tenant_id, c.standby_pool_id, c.booking_id, c.claimed_by_user_id,
-                    c.status, c.created_at, c.created_at::text AS created_at_cursor
-             FROM atithi_product_v1.standby_claims c
-             JOIN atithi_product_v1.bookings b
-               ON b.tenant_id = c.tenant_id AND b.id = c.booking_id
-             WHERE ${scopeSql}
-               AND ${ks.predicateSql}
-             ${ks.orderBySql}
-             LIMIT $${params.length}`,
-            params
-          );
-          return q.rows;
-        });
+            return q.rows;
+          })
+        );
 
         const hasMore = rows.length > keyset.params.limit;
         const page = hasMore ? rows.slice(0, keyset.params.limit) : rows;
@@ -1351,14 +1380,13 @@ export async function handleWaveCRequest(
              LIMIT 1`,
             [standbyPoolId]
           );
-          if (sp.rows.length === 0) {
-            return { kind: 'not_found' as const };
-          }
           if (
-            principal.role === 'AGENCY' &&
-            String(sp.rows[0].owner_agency_id).toLowerCase() !== principal.userId.toLowerCase()
+            sp.rows.length === 0 ||
+            (principal.role === 'AGENCY' &&
+              String(sp.rows[0].owner_agency_id).toLowerCase() !== principal.userId.toLowerCase())
           ) {
-            return { kind: 'forbidden' as const };
+            // Return 404 for both unknown and rival-owned standby pool IDs to prevent probing
+            return { kind: 'not_found' as const };
           }
 
           const id = crypto.randomUUID();
@@ -1382,10 +1410,6 @@ export async function handleWaveCRequest(
 
         if (txResult.kind === 'not_found') {
           sendErr(res, 404, 'NOT_FOUND', 'Standby pool member not found');
-          return true;
-        }
-        if (txResult.kind === 'forbidden') {
-          sendErr(res, 403, 'FORBIDDEN', 'Only the owning agency or admin can claim this standby member');
           return true;
         }
         sendOk(res, 201, mapStandbyClaimRow(txResult.row));
@@ -1489,20 +1513,22 @@ export async function handleWaveCRequest(
       const pool = await requireSafePool(res, ctx);
       if (!pool) return true;
 
-      const rows = await withTenantTx(pool, txCtx, async (client) => {
-        const ks = buildKeysetClause(keyset.params, 'id', 1);
-        const params = [...ks.values, keyset.params.limit + 1];
-        const q = await client.query(
-          `SELECT id, tenant_id, actor_user_id, entity_type, entity_id, action, metadata,
-                  created_at, created_at::text AS created_at_cursor
-           FROM atithi_product_v1.marketplace_audit_log
-           WHERE ${ks.predicateSql}
-           ${ks.orderBySql}
-           LIMIT $${params.length}`,
-          params
-        );
-        return q.rows;
-      });
+      const rows = await runKeysetQuery(keyset.params.cursor !== null, () =>
+        withTenantTx(pool, txCtx, async (client) => {
+          const ks = buildKeysetClause(keyset.params, 'id', 1);
+          const params = [...ks.values, keyset.params.limit + 1];
+          const q = await client.query(
+            `SELECT id, tenant_id, actor_user_id, entity_type, entity_id, action, metadata,
+                    created_at, created_at::text AS created_at_cursor
+             FROM atithi_product_v1.marketplace_audit_log
+             WHERE ${ks.predicateSql}
+             ${ks.orderBySql}
+             LIMIT $${params.length}`,
+            params
+          );
+          return q.rows;
+        })
+      );
 
       const hasMore = rows.length > keyset.params.limit;
       const page = hasMore ? rows.slice(0, keyset.params.limit) : rows;
@@ -1524,6 +1550,10 @@ export async function handleWaveCRequest(
     sendErr(res, 404, 'NOT_FOUND', 'Marketplace endpoint not found');
     return true;
   } catch (err) {
+    if (err instanceof KeysetCursorError) {
+      sendErr(res, 400, 'INVALID_CURSOR', 'Invalid pagination cursor');
+      return true;
+    }
     const mapped = mapPgError(err);
     sendErr(res, mapped.status, mapped.code, mapped.error);
     return true;

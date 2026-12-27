@@ -61,7 +61,8 @@ services:
           /migrations/004_v14_29_product_v1.sql \
           /migrations/005_v14_51_pilot_ops.sql \
           /migrations/006_v14_52_wave_b.sql \
-          /migrations/007_v14_53_wave_c.sql; do
+          /migrations/007_v14_53_wave_c.sql \
+          /migrations/008_v14_54_wave_d.sql; do
           echo "[migrate] Applying $$f"
           psql -v ON_ERROR_STOP=1 -f "$$f"
         done
@@ -111,15 +112,20 @@ services:
           atithi_product_v1.agency_standby_pool,
           atithi_product_v1.shift_quotes,
           atithi_product_v1.worker_shift_assignments,
-          atithi_product_v1.standby_claims
+          atithi_product_v1.standby_claims,
+          atithi_product_v1.worker_grievances,
+          atithi_product_v1.incident_reports
           TO app_runtime;
-        -- V14.51.1 A51-13, V14.52 Wave B & V14.53 Wave C: append-only / insert-only tables
+        -- V14.51.1 A51-13, V14.52 Wave B, V14.53 Wave C & V14.54 Wave D: append-only / insert-only tables
         REVOKE UPDATE ON
           atithi_product_v1.dpdp_consents,
           atithi_product_v1.worker_kyc_docs,
           atithi_product_v1.finance_shift_closes,
           atithi_product_v1.agency_compliance_docs,
-          atithi_product_v1.marketplace_audit_log
+          atithi_product_v1.marketplace_audit_log,
+          atithi_product_v1.grievance_events,
+          atithi_product_v1.sos_events,
+          atithi_product_v1.posh_acknowledgements
           FROM app_runtime;
         GRANT SELECT, INSERT ON
           atithi_product_v1.attendance_events,
@@ -129,7 +135,10 @@ services:
           atithi_product_v1.worker_kyc_docs,
           atithi_product_v1.finance_shift_closes,
           atithi_product_v1.agency_compliance_docs,
-          atithi_product_v1.marketplace_audit_log
+          atithi_product_v1.marketplace_audit_log,
+          atithi_product_v1.grievance_events,
+          atithi_product_v1.sos_events,
+          atithi_product_v1.posh_acknowledgements
           TO app_runtime;
         REVOKE DELETE, TRUNCATE ON ALL TABLES IN SCHEMA atithi_product_v1 FROM app_runtime;
         GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA atithi_v14 TO app_runtime;

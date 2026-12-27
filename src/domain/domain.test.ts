@@ -6842,13 +6842,13 @@ test('[T-V1453-01] V14.53 Wave C: zod/mini schemas, keyset query clamping, scree
   );
   assert.equal(marketplaceAuditPageSchema.safeParse({}).success, false);
 
-  // 3. Screen registry honest promotion: total 132, MISSING === 0, API_READY === 26, SPEC_TAB_PREVIEW === 60
+  // 3. Screen registry honest promotion: total 132, MISSING === 0, API_READY === 29, SPEC_TAB_PREVIEW === 60
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 26);
+  assert.equal(summary.byStatus.API_READY, 29);
   assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 60);
-  assert.equal(summary.byStatus.WIREFRAME_SPEC, 46);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 43);
   for (const sid of ['C2', 'G3']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
     assert.ok(entry, `Missing screen ${sid}`);
@@ -6886,4 +6886,227 @@ test('[T-V1453-01] V14.53 Wave C: zod/mini schemas, keyset query clamping, scree
   const tableSrc = fs.readFileSync(path.join(root, 'src/components/DataTableShell.tsx'), 'utf8');
   assert.ok(tableSrc.includes('@tanstack/react-table'));
 });
+
+test('[T-V1454-01] V14.54 Wave D: zod/mini schemas, screen registry, migration, lazy panel & Wave C P2 closure invariants', async () => {
+  const {
+    TRUST_LIVE_BADGE,
+    TRUST_OFFLINE_BADGE,
+    workerPassportSchema,
+    payoutStatusMirrorSchema,
+    grievancePageSchema,
+    incidentRecordSchema,
+    sosRecordSchema,
+    poshAckRecordSchema,
+    sha256HexClient,
+  } = await import('./waveDClient');
+  const { SCREEN_REGISTRY, getScreenCoverageSummary } = await import('../data/screenRegistry');
+
+  // 1. Client zod/mini schemas pass valid payloads and fail closed on invalid/wallet/unmasked data
+  assert.equal(TRUST_LIVE_BADGE, 'LIVE PG16');
+  assert.equal(TRUST_OFFLINE_BADGE, 'PREVIEW / OFFLINE — sign in for live PG16');
+
+  const hashHex = await sha256HexClient('posh-test-v1');
+  assert.match(hashHex, /^[0-9a-f]{64}$/);
+
+  assert.equal(
+    workerPassportSchema.safeParse({
+      source: 'PG16_LIVE',
+      workerUserId: 'w-1',
+      zeroWorkerFee: true,
+      activeAssignments: 2,
+      completedShifts: 5,
+      openGrievances: 1,
+      poshAcknowledged: true,
+      latestPoshPolicyVersion: '2026.1',
+      latestPoshAckAt: '2026-12-27T08:00:00.000Z',
+    }).success,
+    true
+  );
+  assert.equal(
+    workerPassportSchema.safeParse({
+      source: 'PG16_LIVE',
+      workerUserId: 'w-1',
+      zeroWorkerFee: false,
+      activeAssignments: 0,
+      completedShifts: 0,
+      openGrievances: 0,
+      poshAcknowledged: false,
+      latestPoshPolicyVersion: null,
+      latestPoshAckAt: null,
+    }).success,
+    false
+  );
+
+  assert.equal(
+    payoutStatusMirrorSchema.safeParse({
+      source: 'PG16_LIVE',
+      mode: 'STATUS_MIRROR_NO_WALLET',
+      bookingStatuses: [
+        {
+          bookingId: 'b-1',
+          bookingStatus: 'CLOSED',
+          payoutReadinessStatus: 'ELIGIBLE_FOR_BATCH',
+          createdAt: '2026-12-27T08:00:00.000Z',
+        },
+      ],
+      outboxStatuses: [],
+    }).success,
+    true
+  );
+  assert.equal(
+    payoutStatusMirrorSchema.safeParse({
+      source: 'PG16_LIVE',
+      mode: 'WALLET_ENABLED',
+      bookingStatuses: [],
+      outboxStatuses: [],
+    }).success,
+    false
+  );
+
+  assert.equal(
+    grievancePageSchema.safeParse({
+      items: [
+        {
+          id: 'g-1',
+          tenantId: 't-1',
+          workerUserId: 'w-1',
+          category: 'PAY_DELAY',
+          severity: 'HIGH',
+          status: 'OPEN',
+          summary: 'Status confirmation pending',
+          slaDueAt: '2026-12-28T08:00:00.000Z',
+          rowVersion: 1,
+          createdAt: '2026-12-27T08:00:00.000Z',
+          updatedAt: '2026-12-27T08:00:00.000Z',
+        },
+      ],
+      nextCursor: null,
+    }).success,
+    true
+  );
+  assert.equal(grievancePageSchema.safeParse({}).success, false);
+
+  assert.equal(
+    incidentRecordSchema.safeParse({
+      id: 'i-1',
+      tenantId: 't-1',
+      bookingId: null,
+      reporterUserId: 'w-1',
+      refMasked: 'INC-1A2B3C',
+      category: 'INJURY',
+      status: 'OPEN',
+      summary: 'Slip reported in pantry',
+      idempotencyKey: 'key-1',
+      createdAt: '2026-12-27T08:00:00.000Z',
+      updatedAt: '2026-12-27T08:00:00.000Z',
+    }).success,
+    true
+  );
+  assert.equal(
+    incidentRecordSchema.safeParse({
+      id: 'i-1',
+      tenantId: 't-1',
+      bookingId: null,
+      reporterUserId: 'w-1',
+      refMasked: 'RAW-UNMASKED-NAME',
+      category: 'INJURY',
+      status: 'OPEN',
+      summary: 'Slip reported in pantry',
+      idempotencyKey: 'key-1',
+      createdAt: '2026-12-27T08:00:00.000Z',
+      updatedAt: '2026-12-27T08:00:00.000Z',
+    }).success,
+    false
+  );
+
+  assert.equal(
+    sosRecordSchema.safeParse({
+      id: 's-1',
+      tenantId: 't-1',
+      workerUserId: 'w-1',
+      bookingId: null,
+      coarseZone: 'Banjara Hills Zone 3',
+      status: 'TRIGGERED',
+      idempotencyKey: 'sos-1',
+      createdAt: '2026-12-27T08:00:00.000Z',
+    }).success,
+    true
+  );
+  assert.equal(
+    poshAckRecordSchema.safeParse({
+      id: 'p-1',
+      tenantId: 't-1',
+      workerUserId: 'w-1',
+      policyVersion: '2026.1',
+      ackSha256: hashHex,
+      locale: 'en',
+      createdAt: '2026-12-27T08:00:00.000Z',
+    }).success,
+    true
+  );
+  assert.equal(
+    poshAckRecordSchema.safeParse({
+      id: 'p-1',
+      tenantId: 't-1',
+      workerUserId: 'w-1',
+      policyVersion: '2026.1',
+      ackSha256: 'data:image/png;base64,abc',
+      locale: 'en',
+      createdAt: '2026-12-27T08:00:00.000Z',
+    }).success,
+    false
+  );
+
+  // 2. Honest screen registry counts: total 132, API_READY 29, SPEC_TAB_PREVIEW 60, WIREFRAME_SPEC 43, MISSING 0
+  const summary = getScreenCoverageSummary();
+  assert.equal(summary.total, 132);
+  assert.equal(summary.byStatus.MISSING, 0);
+  assert.equal(summary.byStatus.API_READY, 29);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 60);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 43);
+  for (const sid of ['O-05', 'W-03', 'W-07']) {
+    const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
+    assert.ok(entry, `Missing screen ${sid}`);
+    assert.equal(entry.status, 'API_READY', `${sid} should be API_READY`);
+    assert.ok(
+      (entry.apiRefs ?? []).some((r) => r.includes('/api/v1/trust/')),
+      `${sid} should reference /api/v1/trust/`
+    );
+  }
+
+  // 3. Migration, UI lazy-loading & Wave C P2 closure invariants
+  const root = path.resolve(import.meta.dirname, '../..');
+  const migSrc = fs.readFileSync(path.join(root, 'db/migrations/008_v14_54_wave_d.sql'), 'utf8');
+  for (const tbl of [
+    'worker_grievances',
+    'grievance_events',
+    'incident_reports',
+    'sos_events',
+    'posh_acknowledgements',
+  ]) {
+    assert.ok(migSrc.includes(`atithi_product_v1.${tbl}`), `Missing table ${tbl}`);
+  }
+  assert.ok(migSrc.includes('FOREACH v_table IN ARRAY v_tables LOOP'));
+  assert.ok(migSrc.includes('ENABLE ROW LEVEL SECURITY'));
+  assert.ok(migSrc.includes('FORCE ROW LEVEL SECURITY'));
+  assert.ok(migSrc.includes('CREATE POLICY tenant_isolation'));
+  assert.equal((migSrc.match(/deny_row_mutation/g) ?? []).length >= 3, true);
+  assert.ok(!migSrc.includes('CREATE OR REPLACE FUNCTION atithi_product_v1.require_tenant_id'));
+  assert.ok(!migSrc.includes('CREATE OR REPLACE FUNCTION atithi_product_v1.deny_row_mutation'));
+
+  const hubSrc = fs.readFileSync(path.join(root, 'src/views/EnterpriseHubView.tsx'), 'utf8');
+  assert.ok(/lazy\([\s\S]*WorkerTrustPanel/.test(hubSrc));
+
+  const panelSrc = fs.readFileSync(path.join(root, 'src/components/WorkerTrustPanel.tsx'), 'utf8');
+  assert.ok(panelSrc.includes('usePilotOpsResource'));
+  assert.ok(panelSrc.includes('DataTableShell'));
+  assert.ok(panelSrc.includes('signature_pad'));
+  assert.ok(panelSrc.includes('sha256HexClient'));
+  assert.ok(panelSrc.includes('previewData: null'));
+
+  const waveCSrc = fs.readFileSync(path.join(root, 'server/waveCApi.ts'), 'utf8');
+  assert.ok(waveCSrc.includes('KeysetCursorError'));
+  assert.ok(waveCSrc.includes('runKeysetQuery'));
+});
+
 
