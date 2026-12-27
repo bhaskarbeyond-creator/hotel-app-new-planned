@@ -65,6 +65,7 @@ const LazyOpsEnginePanel = lazy(() => import('../components/OpsEnginePanel'));
 const LazyDisputesOpsPanel = lazy(() => import('../components/DisputesOpsPanel'));
 const LazyFinanceReportsPanel = lazy(() => import('../components/FinanceReportsPanel'));
 const LazyPortalReadViewsPanel = lazy(() => import('../components/PortalReadViewsPanel'));
+const LazyOpsViewsPanel = lazy(() => import('../components/OpsViewsPanel'));
 
 type HubTab =
   | 'directory'
@@ -77,6 +78,7 @@ type HubTab =
   | 'disputes'
   | 'finance-reports'
   | 'portals'
+  | 'ops-views'
   | 'all-screens'
   | 'muster'
   | 'approvals'
@@ -319,6 +321,7 @@ const HUB_COPY: Record<
       disputes: 'Disputes & Appeals',
       'finance-reports': 'Finance Reports',
       portals: 'Portal Views',
+      'ops-views': 'Ops & Gates',
       'all-screens': 'All 132 Screens',
       muster: 'Muster',
       approvals: 'Approvals',
@@ -370,6 +373,7 @@ const HUB_COPY: Record<
       disputes: 'వివాదాలు & అప్పీళ్లు',
       'finance-reports': 'ఆర్థిక నివేదికలు',
       portals: 'పోర్టల్ వీక్షణలు',
+      'ops-views': 'ఆప్స్ & గేట్లు',
       'all-screens': 'అన్ని 132 స్క్రీన్లు',
       muster: 'మస్టర్',
       approvals: 'ఆమోదాలు',
@@ -421,6 +425,7 @@ const HUB_COPY: Record<
       disputes: 'विवाद व अपील',
       'finance-reports': 'वित्तीय रिपोर्ट',
       portals: 'पोर्टल दृश्य',
+      'ops-views': 'ऑप्स व गेट',
       'all-screens': 'सभी 132 स्क्रीन',
       muster: 'मस्टर',
       approvals: 'अनुमोदन',
@@ -743,6 +748,7 @@ export function EnterpriseHubView({
     { id: 'disputes', icon: Scale },
     { id: 'finance-reports', icon: BarChart3 },
     { id: 'portals', icon: Users },
+    { id: 'ops-views', icon: Activity },
     { id: 'all-screens', icon: Layers },
     { id: 'muster', icon: Users },
     { id: 'approvals', icon: ClipboardCheck },
@@ -1111,6 +1117,21 @@ export function EnterpriseHubView({
           }
         >
           <LazyPortalReadViewsPanel authToken={authToken} authUser={authUser} />
+        </Suspense>
+      )}
+
+      {tab === 'ops-views' && (
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
+            >
+              Loading read-only ops, quote &amp; pre-prod gate views…
+            </div>
+          }
+        >
+          <LazyOpsViewsPanel authToken={authToken} authUser={authUser} />
         </Suspense>
       )}
 

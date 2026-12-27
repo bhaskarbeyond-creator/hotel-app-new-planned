@@ -75,6 +75,7 @@ import { handleOpsEngineRequest } from './opsEngineApi';
 import { handleWaveIRequest } from './waveIApi';
 import { handleWaveJRequest } from './waveJApi';
 import { handleWaveKRequest } from './waveKApi';
+import { handleWaveLRequest } from './waveLApi';
 import { createLogger } from './logger';
 import {
   parseWhatsAppWebhookPayload,
@@ -155,6 +156,7 @@ function normalizeRouteLabel(pathname: string): string {
   }
   if (pathname.startsWith('/api/v1/finance-reports/')) return '/api/v1/finance-reports/:route';
   if (pathname.startsWith('/api/v1/portals/')) return '/api/v1/portals/:portal/:route';
+  if (pathname.startsWith('/api/v1/ops-views/')) return '/api/v1/ops-views/:scope/:route';
   if (pathname.startsWith('/api/v1/')) return '/api/v1/:route';
   return '/:unmatched';
 }
@@ -613,6 +615,16 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
       if (
         url.startsWith('/api/v1/portals/') &&
         (await handleWaveKRequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+        }))
+      ) {
+        return;
+      }
+
+      if (
+        url.startsWith('/api/v1/ops-views/') &&
+        (await handleWaveLRequest(req, res, {
           pool: activePgPool,
           productApiCtx,
         }))
