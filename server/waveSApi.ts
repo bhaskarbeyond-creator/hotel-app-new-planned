@@ -455,29 +455,41 @@ export async function handleWaveSRequest(
         filters.push(clause.predicateSql);
       }
 
-      const sql = `
-        SELECT
-          wpt.id,
-          wpt.worker_id,
-          wpt.shift_close_id,
-          wpt.bank_account_masked,
-          wpt.upi_handle_masked,
-          wpt.gross_amount_paise,
-          wpt.worker_fee_paise,
-          wpt.status,
-          wpt.utr_masked,
-          wpt.created_at,
-          wpt.updated_at
-        FROM atithi_product_v1.worker_payout_trackers wpt
-        WHERE ${filters.join(' AND ')}
-        ${clause.orderBySql}
-        LIMIT $${params.length}
-      `;
-
       const rows = await withTenantTx(
         ctx.pool,
         { tenantId: principal.tenantId, role: ctx.txRole },
         async (client) => {
+          const colCheck = await client.query(
+            `SELECT 1
+             FROM information_schema.columns
+             WHERE table_schema = 'atithi_product_v1'
+               AND table_name = 'worker_payout_trackers'
+               AND column_name = 'bonus_paise'
+             LIMIT 1`
+          );
+          const bonusSelectSql =
+            colCheck.rows.length > 0
+              ? 'COALESCE(wpt.bonus_paise, 0)::bigint AS bonus_paise'
+              : '0::bigint AS bonus_paise';
+          const sql = `
+            SELECT
+              wpt.id,
+              wpt.worker_id,
+              wpt.shift_close_id,
+              wpt.bank_account_masked,
+              wpt.upi_handle_masked,
+              wpt.gross_amount_paise,
+              wpt.worker_fee_paise,
+              ${bonusSelectSql},
+              wpt.status,
+              wpt.utr_masked,
+              wpt.created_at,
+              wpt.updated_at
+            FROM atithi_product_v1.worker_payout_trackers wpt
+            WHERE ${filters.join(' AND ')}
+            ${clause.orderBySql}
+            LIMIT $${params.length}
+          `;
           const result = await client.query(sql, params);
           return result.rows as Array<Record<string, unknown>>;
         }
@@ -502,6 +514,7 @@ export async function handleWaveSRequest(
           bankAccountMasked: String(r.bank_account_masked),
           upiHandleMasked: r.upi_handle_masked ? String(r.upi_handle_masked) : null,
           grossAmountPaise: Number(r.gross_amount_paise),
+          bonusPaise: Number(r.bonus_paise ?? 0),
           workerFeePaise: 0,
           status: String(r.status),
           utrMasked: r.utr_masked ? String(r.utr_masked) : null,

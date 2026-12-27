@@ -194,6 +194,7 @@ const createAttestationBodySchema = z.object({
 
 const payoutBonusBodySchema = z.object({
   bookingId: z.string().check(z.refine((v) => STRICT_UUID_REGEX.test(v))),
+  workerId: z.optional(z.string().check(z.refine((v) => STRICT_UUID_REGEX.test(v)))),
   bonusPaise: z.number().check(z.int(), z.minimum(0), z.maximum(MAX_BONUS_PAISE)),
 });
 
@@ -583,6 +584,96 @@ async function selectRotationCandidate(
   return { candidate: allEligible[0], isColdStart: true };
 }
 
+type BookingAccessResult =
+  | { ok: true }
+  | { ok: false; kind: 'NOT_FOUND' | 'FORBIDDEN' | 'AGENCY_NOT_ASSIGNED' };
+
+/**
+ * Verifies booking existence and tenant-scoped actor authorization inside `withTenantTx`:
+ *   - `ADMIN`: allowed for any booking in the tenant.
+ *   - `BUYER`: must own `bookings.buyer_user_id`.
+ *   - `AGENCY`: must have an ACCEPTED `shift_quotes` row OR active assignment
+ *     (`assignments.status = 'ACCEPTED'` joined to `workers.agency_id`, or
+ *     `worker_shift_assignments.status IN ('ACTIVE','CONFIRMED')` with `agency_user_id = principal.userId`).
+ */
+async function assertBookingActorAccess(
+  client: QueryableClient,
+  tenantId: string,
+  bookingId: string,
+  principal: WaveXPrincipal
+): Promise<BookingAccessResult> {
+  const bQ = await client.query(
+    `SELECT buyer_user_id
+     FROM atithi_product_v1.bookings
+     WHERE tenant_id = $1 AND id = $2
+     LIMIT 1`,
+    [tenantId, bookingId]
+  );
+  const booking = bQ.rows[0] as { buyer_user_id?: unknown } | undefined;
+  if (!booking) {
+    return { ok: false, kind: 'NOT_FOUND' };
+  }
+  if (principal.role === 'ADMIN') {
+    return { ok: true };
+  }
+  if (principal.role === 'BUYER') {
+    return String(booking.buyer_user_id).toLowerCase() === principal.userId
+      ? { ok: true }
+      : { ok: false, kind: 'FORBIDDEN' };
+  }
+  if (principal.role === 'AGENCY') {
+    const tblQ = await client.query(
+      `SELECT
+         to_regclass('atithi_product_v1.shift_quotes') IS NOT NULL AS has_quotes,
+         to_regclass('atithi_product_v1.worker_shift_assignments') IS NOT NULL AS has_direct`
+    );
+    const tbl = (tblQ.rows[0] ?? {}) as { has_quotes?: boolean; has_direct?: boolean };
+    const checks: string[] = [
+      `EXISTS (
+         SELECT 1
+         FROM atithi_product_v1.assignments a
+         JOIN atithi_product_v1.workers w
+           ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
+         WHERE a.tenant_id = $1
+           AND a.booking_id = $2
+           AND a.status = 'ACCEPTED'
+           AND w.agency_id = $3
+       )`,
+    ];
+    if (tbl.has_quotes) {
+      checks.push(
+        `EXISTS (
+           SELECT 1
+           FROM atithi_product_v1.shift_quotes sq
+           WHERE sq.tenant_id = $1
+             AND sq.booking_id = $2
+             AND sq.agency_user_id = $3
+             AND sq.status = 'ACCEPTED'
+         )`
+      );
+    }
+    if (tbl.has_direct) {
+      checks.push(
+        `EXISTS (
+           SELECT 1
+           FROM atithi_product_v1.worker_shift_assignments wsa
+           WHERE wsa.tenant_id = $1
+             AND wsa.booking_id = $2
+             AND wsa.agency_user_id = $3
+             AND wsa.status IN ('ACTIVE', 'CONFIRMED')
+         )`
+      );
+    }
+    const authQ = await client.query(
+      `SELECT (${checks.join(' OR ')}) AS assigned`,
+      [tenantId, bookingId, principal.userId]
+    );
+    const assigned = Boolean((authQ.rows[0] as { assigned?: unknown } | undefined)?.assigned);
+    return assigned ? { ok: true } : { ok: false, kind: 'AGENCY_NOT_ASSIGNED' };
+  }
+  return { ok: false, kind: 'FORBIDDEN' };
+}
+
 export async function handleWaveXRequest(
   req: IncomingMessage,
   res: ServerResponse,
@@ -715,6 +806,11 @@ export async function handleWaveXRequest(
             [principal.tenantId, bookingId]
           );
 
+          const access = await assertBookingActorAccess(client, principal.tenantId, bookingId, principal);
+          if (!access.ok) {
+            return { kind: access.kind };
+          }
+
           const bookingQ = await client.query(
             `SELECT id, starts_at::text AS starts_at_text, ends_at::text AS ends_at_text
              FROM atithi_product_v1.bookings
@@ -786,12 +882,24 @@ export async function handleWaveXRequest(
         sendErr(res, 404, 'BOOKING_NOT_FOUND', 'Booking not found in this tenant');
         return true;
       }
+      if (result.kind === 'FORBIDDEN') {
+        sendErr(res, 403, 'FORBIDDEN', 'Only the booking owner or ADMIN may nominate a team lead');
+        return true;
+      }
+      if (result.kind === 'AGENCY_NOT_ASSIGNED') {
+        sendErr(res, 403, 'AGENCY_NOT_ASSIGNED', 'Agency is not assigned to this booking');
+        return true;
+      }
       if (result.kind === 'ALREADY_ACTIVE') {
         sendErr(res, 409, 'LEAD_ALREADY_ACTIVE', 'An active team lead is already assigned to this booking');
         return true;
       }
       if (result.kind === 'NO_LEAD_FALLBACK') {
         sendOk(res, 200, { status: 'NO_LEAD_FALLBACK', lead: null });
+        return true;
+      }
+      if (result.kind !== 'ASSIGNED') {
+        sendErr(res, 500, 'INTERNAL_ERROR', 'Unexpected nomination state');
         return true;
       }
       sendOk(res, 201, { status: result.lead.status, lead: result.lead });
@@ -903,6 +1011,11 @@ export async function handleWaveXRequest(
           if (!cur) return { kind: 'NOT_FOUND' as const };
 
           const bookingId = String(cur.booking_id);
+          const access = await assertBookingActorAccess(client, principal.tenantId, bookingId, principal);
+          if (!access.ok) {
+            return { kind: access.kind === 'NOT_FOUND' ? ('NOT_FOUND' as const) : access.kind };
+          }
+
           await client.query(
             `SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))`,
             [principal.tenantId, bookingId]
@@ -1014,6 +1127,14 @@ export async function handleWaveXRequest(
         sendErr(res, 404, 'LEAD_NOT_FOUND', 'Team lead assignment not found');
         return true;
       }
+      if (result.kind === 'FORBIDDEN') {
+        sendErr(res, 403, 'FORBIDDEN', 'Only the booking owner, assigned agency, or ADMIN may veto a lead');
+        return true;
+      }
+      if (result.kind === 'AGENCY_NOT_ASSIGNED') {
+        sendErr(res, 403, 'AGENCY_NOT_ASSIGNED', 'Agency is not assigned to this booking');
+        return true;
+      }
       if (result.kind === 'VERSION_CONFLICT') {
         sendErr(res, 409, 'VERSION_CONFLICT', 'Team lead row version is stale; refresh and retry');
         return true;
@@ -1064,16 +1185,25 @@ export async function handleWaveXRequest(
         { tenantId: principal.tenantId, role: ctx.txRole },
         async (client) => {
           const curQ = await client.query(
-            `SELECT status, row_version, veto_reason
+            `SELECT booking_id, status, row_version, veto_reason
              FROM atithi_product_v1.booking_team_leads
              WHERE tenant_id = $1 AND id = $2
              FOR UPDATE`,
             [principal.tenantId, leadId.toLowerCase()]
           );
           const cur = curQ.rows[0] as
-            | { status: TeamLeadStatus; row_version: number; veto_reason: string | null }
+            | { booking_id: string; status: TeamLeadStatus; row_version: number; veto_reason: string | null }
             | undefined;
           if (!cur) return { kind: 'NOT_FOUND' as const };
+          const access = await assertBookingActorAccess(
+            client,
+            principal.tenantId,
+            String(cur.booking_id),
+            principal
+          );
+          if (!access.ok) {
+            return { kind: access.kind === 'NOT_FOUND' ? ('NOT_FOUND' as const) : access.kind };
+          }
           if (Number(cur.row_version) !== parsed.data.expectedRowVersion) {
             return { kind: 'VERSION_CONFLICT' as const };
           }
@@ -1119,6 +1249,14 @@ export async function handleWaveXRequest(
 
       if (result.kind === 'NOT_FOUND') {
         sendErr(res, 404, 'LEAD_NOT_FOUND', 'Team lead assignment not found');
+        return true;
+      }
+      if (result.kind === 'FORBIDDEN') {
+        sendErr(res, 403, 'FORBIDDEN', 'Only the booking owner, assigned agency, or ADMIN may transition a lead');
+        return true;
+      }
+      if (result.kind === 'AGENCY_NOT_ASSIGNED') {
+        sendErr(res, 403, 'AGENCY_NOT_ASSIGNED', 'Agency is not assigned to this booking');
         return true;
       }
       if (result.kind === 'VERSION_CONFLICT') {
@@ -1171,6 +1309,15 @@ export async function handleWaveXRequest(
             | { id: string; booking_id: string; worker_id: string | null; status: TeamLeadStatus }
             | undefined;
           if (!leadRow) return { kind: 'NOT_FOUND' as const };
+          const access = await assertBookingActorAccess(
+            client,
+            principal.tenantId,
+            leadRow.booking_id,
+            principal
+          );
+          if (!access.ok) {
+            return { kind: access.kind === 'NOT_FOUND' ? ('NOT_FOUND' as const) : access.kind };
+          }
           if (!leadRow.worker_id || leadRow.status === 'NO_LEAD_FALLBACK') {
             return { kind: 'NO_WORKER' as const };
           }
@@ -1314,8 +1461,20 @@ export async function handleWaveXRequest(
         sendErr(res, 404, 'LEAD_NOT_FOUND', 'Team lead assignment not found');
         return true;
       }
+      if (result.kind === 'FORBIDDEN') {
+        sendErr(res, 403, 'FORBIDDEN', 'Only the booking owner or ADMIN may evaluate the booster');
+        return true;
+      }
+      if (result.kind === 'AGENCY_NOT_ASSIGNED') {
+        sendErr(res, 403, 'AGENCY_NOT_ASSIGNED', 'Agency is not assigned to this booking');
+        return true;
+      }
       if (result.kind === 'NO_WORKER') {
         sendErr(res, 409, 'NO_LEAD_ASSIGNED', 'Cannot evaluate booster for NO_LEAD_FALLBACK record');
+        return true;
+      }
+      if (result.kind !== 'EVALUATED') {
+        sendErr(res, 500, 'INTERNAL_ERROR', 'Unexpected booster evaluation state');
         return true;
       }
       sendOk(res, 200, {
@@ -1412,7 +1571,7 @@ export async function handleWaveXRequest(
                (now() >= valid_from AND now() <= valid_until) AS in_window
              FROM atithi_product_v1.booking_team_leads
              WHERE tenant_id = $1 AND id = $2
-             LIMIT 1`,
+             FOR UPDATE`,
             [principal.tenantId, leadId.toLowerCase()]
           );
           const leadRow = leadQ.rows[0] as
@@ -1506,24 +1665,34 @@ export async function handleWaveXRequest(
         return true;
       }
       const bookingId = parsed.data.bookingId.toLowerCase();
+      const targetWorkerId = parsed.data.workerId ? parsed.data.workerId.toLowerCase() : null;
 
       const result = await withTenantTx(
         pool,
         { tenantId: principal.tenantId, role: ctx.txRole },
         async (client) => {
-          const bookingQ = await client.query(
-            `SELECT id FROM atithi_product_v1.bookings WHERE tenant_id = $1 AND id = $2 LIMIT 1`,
-            [principal.tenantId, bookingId]
-          );
-          if (bookingQ.rows.length === 0) return { kind: 'NOT_FOUND' as const };
+          const access = await assertBookingActorAccess(client, principal.tenantId, bookingId, principal);
+          if (!access.ok) {
+            return { kind: access.kind };
+          }
 
+          const updParams: unknown[] = [principal.tenantId, bookingId, bonusCheck.value];
+          let workerFilterSql = '';
+          if (targetWorkerId) {
+            updParams.push(targetWorkerId);
+            workerFilterSql = ` AND worker_id = $4`;
+          }
+
+          // Strictly guard status = 'SCHEDULED_SANDBOX' so PROCESSING/PAID/FAILED trackers are immutable.
           const updQ = await client.query(
             `UPDATE atithi_product_v1.worker_payout_trackers
              SET bonus_paise = $3,
                  updated_at = now()
-             WHERE tenant_id = $1 AND booking_id = $2
-             RETURNING id, worker_id, gross_amount_paise, worker_fee_paise, bonus_paise`,
-            [principal.tenantId, bookingId, bonusCheck.value]
+             WHERE tenant_id = $1
+               AND booking_id = $2
+               AND status = 'SCHEDULED_SANDBOX'${workerFilterSql}
+             RETURNING id, worker_id, gross_amount_paise, worker_fee_paise, bonus_paise, status`,
+            updParams
           );
           return {
             kind: 'UPDATED' as const,
@@ -1533,6 +1702,7 @@ export async function handleWaveXRequest(
               grossAmountPaise: Number(r.gross_amount_paise),
               workerFeePaise: Number(r.worker_fee_paise),
               bonusPaise: Number(r.bonus_paise),
+              status: String(r.status),
             })),
           };
         }
@@ -1542,8 +1712,21 @@ export async function handleWaveXRequest(
         sendErr(res, 404, 'BOOKING_NOT_FOUND', 'Booking not found in this tenant');
         return true;
       }
+      if (result.kind === 'FORBIDDEN') {
+        sendErr(res, 403, 'FORBIDDEN', 'Only the booking owner or ADMIN may set an appreciation bonus');
+        return true;
+      }
+      if (result.kind === 'AGENCY_NOT_ASSIGNED') {
+        sendErr(res, 403, 'AGENCY_NOT_ASSIGNED', 'Agency is not assigned to this booking');
+        return true;
+      }
+      if (result.kind !== 'UPDATED') {
+        sendErr(res, 500, 'INTERNAL_ERROR', 'Unexpected payout bonus state');
+        return true;
+      }
       sendOk(res, 200, {
         bookingId,
+        workerId: targetWorkerId,
         bonusPaise: bonusCheck.value,
         updatedCount: result.rows.length,
         workerFeePaiseLocked: 0,

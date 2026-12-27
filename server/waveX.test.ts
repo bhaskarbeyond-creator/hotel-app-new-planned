@@ -291,6 +291,8 @@ test(
 
     const adminA = crypto.randomUUID();
     const buyerA = crypto.randomUUID();
+    const buyerA2 = crypto.randomUUID();
+    const agencyA = crypto.randomUUID();
     const adminB = crypto.randomUUID();
     // Deterministic UUID ordering so tie-break order is predictable
     const worker1User = 'a0000000-0000-4000-8000-000000000001';
@@ -300,6 +302,7 @@ test(
     const a1Id = crypto.randomUUID();
     const a2Id = crypto.randomUUID();
     const trackerId = crypto.randomUUID();
+    const tracker2Id = crypto.randomUUID();
 
     const pw = `WaveX-${runTag}-9!`;
     const pwHash = hashPassword(pw);
@@ -307,6 +310,8 @@ test(
     const emails = {
       adminA: `wx-admin-a-${runTag}@wavex.test`,
       buyerA: `wx-buyer-a-${runTag}@wavex.test`,
+      buyerA2: `wx-buyer-a2-${runTag}@wavex.test`,
+      agencyA: `wx-agency-a-${runTag}@wavex.test`,
       worker1: `wx-w1-${runTag}@wavex.test`,
       worker2: `wx-w2-${runTag}@wavex.test`,
       adminB: `wx-admin-b-${runTag}@wavex.test`,
@@ -317,6 +322,8 @@ test(
         for (const [id, email, role, label] of [
           [adminA, emails.adminA, 'ADMIN', 'Admin XA'],
           [buyerA, emails.buyerA, 'BUYER', 'Buyer XA'],
+          [buyerA2, emails.buyerA2, 'BUYER', 'Buyer XA2'],
+          [agencyA, emails.agencyA, 'AGENCY', 'Agency XA'],
           [worker1User, emails.worker1, 'WORKER', 'Worker X1'],
           [worker2User, emails.worker2, 'WORKER', 'Worker X2'],
         ] as const) {
@@ -358,8 +365,10 @@ test(
           `INSERT INTO atithi_product_v1.worker_payout_trackers (
              tenant_id, id, worker_id, booking_id, bank_account_masked, gross_amount_paise, worker_fee_paise, status
            )
-           VALUES ($1, $2, $3, $4, '****4321', 75000, 0, 'SCHEDULED_SANDBOX')`,
-          [tenantA, trackerId, worker1User, bookingA]
+           VALUES
+             ($1, $2, $3, $4, '****4321', 75000, 0, 'SCHEDULED_SANDBOX'),
+             ($1, $5, $6, $4, '****8765', 75000, 0, 'SCHEDULED_SANDBOX')`,
+          [tenantA, trackerId, worker1User, bookingA, tracker2Id, worker2User]
         );
       });
 
@@ -383,6 +392,8 @@ test(
 
       const adminATok = await login(emails.adminA);
       const buyerATok = await login(emails.buyerA);
+      const buyerA2Tok = await login(emails.buyerA2);
+      const agencyATok = await login(emails.agencyA);
       const worker1Tok = await login(emails.worker1);
       const worker2Tok = await login(emails.worker2);
       const adminBTok = await login(emails.adminB);
@@ -398,6 +409,31 @@ test(
         body: { workerId: worker2User, leadOptIn: true },
       });
       assert.equal(optTamper.status, 403);
+
+      // Non-owning BUYER & unassigned AGENCY denied on nominate and payout-bonus
+      const nomOtherBuyer = await jsonReq(baseUrl, '/api/wave-x/team-leads/nominate', {
+        method: 'POST',
+        token: buyerA2Tok,
+        body: { bookingId: bookingA },
+      });
+      assert.equal(nomOtherBuyer.status, 403);
+      assert.equal(nomOtherBuyer.json?.code, 'FORBIDDEN');
+
+      const nomUnassignedAgency = await jsonReq(baseUrl, '/api/wave-x/team-leads/nominate', {
+        method: 'POST',
+        token: agencyATok,
+        body: { bookingId: bookingA },
+      });
+      assert.equal(nomUnassignedAgency.status, 403);
+      assert.equal(nomUnassignedAgency.json?.code, 'AGENCY_NOT_ASSIGNED');
+
+      const bonusOtherBuyer = await jsonReq(baseUrl, '/api/wave-x/payout-bonus', {
+        method: 'POST',
+        token: buyerA2Tok,
+        body: { bookingId: bookingA, bonusPaise: 10000 },
+      });
+      assert.equal(bonusOtherBuyer.status, 403);
+      assert.equal(bonusOtherBuyer.json?.code, 'FORBIDDEN');
 
       // Empty pool nomination -> NO_LEAD_FALLBACK (never fails event)
       const nomEmpty = await jsonReq(baseUrl, '/api/wave-x/team-leads/nominate', {
@@ -439,6 +475,30 @@ test(
       });
       assert.equal(nomDup.status, 409);
       assert.equal(nomDup.json?.code, 'LEAD_ALREADY_ACTIVE');
+
+      // Non-owning BUYER & unassigned AGENCY blocked on veto / transition / evaluate-booster
+      const vetoOtherBuyer = await jsonReq(baseUrl, `/api/wave-x/team-leads/${lead1.id}/veto`, {
+        method: 'POST',
+        token: buyerA2Tok,
+        body: { reason: 'Unauthorized veto attempt', expectedRowVersion: 1 },
+      });
+      assert.equal(vetoOtherBuyer.status, 403);
+      assert.equal(vetoOtherBuyer.json?.code, 'FORBIDDEN');
+
+      const transUnassigned = await jsonReq(baseUrl, `/api/wave-x/team-leads/${lead1.id}/transition`, {
+        method: 'POST',
+        token: agencyATok,
+        body: { status: 'AT_RISK', expectedRowVersion: 1 },
+      });
+      assert.equal(transUnassigned.status, 403);
+      assert.equal(transUnassigned.json?.code, 'AGENCY_NOT_ASSIGNED');
+
+      const evalOtherBuyer = await jsonReq(baseUrl, `/api/wave-x/team-leads/${lead1.id}/evaluate-booster`, {
+        method: 'POST',
+        token: buyerA2Tok,
+      });
+      assert.equal(evalOtherBuyer.status, 403);
+      assert.equal(evalOtherBuyer.json?.code, 'FORBIDDEN');
 
       // FORCE RLS cross-tenant isolation: Tenant B sees zero leads from Tenant A
       const listB = await jsonReq(baseUrl, `/api/wave-x/team-leads?bookingId=${bookingA}`, { token: adminBTok });
@@ -559,18 +619,71 @@ test(
       assert.equal(v2Data.replacement.status, 'NO_LEAD_FALLBACK');
       assert.equal(v2Data.replacement.workerId, null);
 
-      // 8. Optional hotel-funded appreciation bonus sets bonus_paise = 10000 and keeps worker_fee_paise === 0
+      // 8. Scoped appreciation bonus: worker1 gets bonusPaise === 10000, worker2 stays 0, both worker_fee_paise === 0
       const bonusRes = await jsonReq(baseUrl, '/api/wave-x/payout-bonus', {
         method: 'POST',
         token: buyerATok,
-        body: { bookingId: bookingA, bonusPaise: 10000 },
+        body: { bookingId: bookingA, workerId: worker1User, bonusPaise: 10000 },
       });
       assert.equal(bonusRes.status, 200);
-      const bData = bonusRes.json?.data as { updatedCount: number; workerFeePaiseLocked: number; trackers: Array<Record<string, unknown>> };
+      const bData = bonusRes.json?.data as {
+        updatedCount: number;
+        workerFeePaiseLocked: number;
+        trackers: Array<Record<string, unknown>>;
+      };
       assert.equal(bData.updatedCount, 1);
       assert.equal(bData.workerFeePaiseLocked, 0);
+      assert.equal(bData.trackers[0].workerId, worker1User);
       assert.equal(bData.trackers[0].bonusPaise, 10000);
       assert.equal(bData.trackers[0].workerFeePaise, 0);
+
+      // Verify worker2 tracker remained at bonus_paise === 0 and worker_fee_paise === 0
+      const w2Check = await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (c) => {
+        const q = await c.query(
+          `SELECT bonus_paise, worker_fee_paise FROM atithi_product_v1.worker_payout_trackers WHERE tenant_id = $1 AND id = $2`,
+          [tenantA, tracker2Id]
+        );
+        return q.rows[0] as { bonus_paise: string | number; worker_fee_paise: string | number };
+      });
+      assert.equal(Number(w2Check.bonus_paise), 0);
+      assert.equal(Number(w2Check.worker_fee_paise), 0);
+
+      // 9. Mark tracker2 PAID -> payout-bonus MUST NOT modify PAID trackers
+      await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (c) => {
+        await c.query(
+          `UPDATE atithi_product_v1.worker_payout_trackers SET status = 'PAID' WHERE tenant_id = $1 AND id = $2`,
+          [tenantA, tracker2Id]
+        );
+      });
+      const bonusPaidRes = await jsonReq(baseUrl, '/api/wave-x/payout-bonus', {
+        method: 'POST',
+        token: buyerATok,
+        body: { bookingId: bookingA, workerId: worker2User, bonusPaise: 25000 },
+      });
+      assert.equal(bonusPaidRes.status, 200);
+      assert.equal((bonusPaidRes.json?.data as { updatedCount: number }).updatedCount, 0);
+
+      const w2PaidCheck = await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (c) => {
+        const q = await c.query(
+          `SELECT status, bonus_paise FROM atithi_product_v1.worker_payout_trackers WHERE tenant_id = $1 AND id = $2`,
+          [tenantA, tracker2Id]
+        );
+        return q.rows[0] as { status: string; bonus_paise: string | number };
+      });
+      assert.equal(w2PaidCheck.status, 'PAID');
+      assert.equal(Number(w2PaidCheck.bonus_paise), 0);
+
+      // 10. W-06 worker payout tracker exposes bonusPaise === 10000 for worker1 and workerFeePaise === 0
+      const w06Res = await jsonReq(baseUrl, '/api/wave-s/worker/payout-tracker', {
+        token: worker1Tok,
+      });
+      assert.equal(w06Res.status, 200);
+      const w06Items = (w06Res.json?.data as { items: Array<Record<string, unknown>> }).items;
+      assert.ok(w06Items.length >= 1);
+      const w1Tracker = w06Items.find((it) => it.id === trackerId);
+      assert.ok(w1Tracker, 'Expected worker1 tracker in W-06 response');
+      assert.equal(w1Tracker.bonusPaise, 10000);
+      assert.equal(w1Tracker.workerFeePaise, 0);
     } finally {
       await stopServer(server);
       await pool.end();
