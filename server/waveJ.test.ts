@@ -267,6 +267,14 @@ test('Wave J redactLastError masks 6+ digit runs, leaves 5-digit numbers untouch
   assert.ok(redactedLong !== null);
   assert.equal(redactedLong.length, 120);
   assert.equal(redactedLong.includes('99999999'), false);
+
+  const longErrEarlySecret = `UTR 1234567890 failed ${'y'.repeat(200)}`;
+  assert.ok(longErrEarlySecret.length >= 200);
+  const redactedEarly = redactLastError(longErrEarlySecret);
+  assert.ok(redactedEarly !== null);
+  assert.equal(redactedEarly.length, 120);
+  assert.ok(redactedEarly.includes('[REDACTED]'));
+  assert.equal(redactedEarly.includes('1234567890'), false);
 });
 
 test(
