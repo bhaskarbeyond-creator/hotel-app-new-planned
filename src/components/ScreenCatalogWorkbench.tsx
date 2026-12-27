@@ -59,6 +59,8 @@ const LazyFinalSixOpsPanel = lazy(() => import('./FinalSixOpsPanel'));
 const WAVE_S_SCREEN_IDS = new Set<string>(['W-06', 'C10', 'M2', 'M3', 'L2', 'I2']);
 const LazyAdminControlsPanel = lazy(() => import('./AdminControlsPanel'));
 const WAVE_U_SCREEN_IDS = new Set<string>(['O-01']);
+const LazyTeamLeadOpsPanel = lazy(() => import('./TeamLeadOpsPanel'));
+const WAVE_X_SCREEN_IDS = new Set<string>(['B13', 'B4', 'O-02', 'W-10']);
 
 export type ArchetypeKind =
   | 'DataTablePage'
@@ -825,6 +827,25 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
               }
             >
               <LazyAdminControlsPanel
+                authToken={authToken}
+                authUser={authUser}
+              />
+            </Suspense>
+          )}
+
+          {/* Live Wave X Panel when viewing B13 / B4 / O-02 / W-10 */}
+          {WAVE_X_SCREEN_IDS.has(selectedScreen.id) && (
+            <Suspense
+              fallback={
+                <div
+                  role="status"
+                  className="bg-white border border-[#E2E8F0] rounded-lg p-4 text-xs text-[#475569]"
+                >
+                  Loading event team lead controls…
+                </div>
+              }
+            >
+              <LazyTeamLeadOpsPanel
                 authToken={authToken}
                 authUser={authUser}
               />
