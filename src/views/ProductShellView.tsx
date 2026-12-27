@@ -30,14 +30,17 @@ import {
   UnauthenticatedCard,
   ZeroResultsCard,
 } from '../components/AppStates';
-import { OfflineQrTokenCard } from '../components/OfflineQrTokenCard';
+import { OfflineQrTokenCard, type QrTokenLifecycleStatus } from '../components/OfflineQrTokenCard';
 import { CITY_LAUNCH_REGISTRY, getPilotCity } from '../data/cityLaunchConfig';
-import { defaultOfflineActionQueue } from '../domain/offlineActionQueue';
+import {
+  defaultOfflineActionQueue,
+  type OfflineActionRecord,
+} from '../domain/offlineActionQueue';
 import {
   createDetailRequestTracker,
+  createSelectionNavTracker,
   createSessionGenGuard,
   shouldPreserveDraftForIdentity,
-  shouldRefreshBookingSelection,
   validateAssignmentMutationResponse,
   validateAssignmentsMutationResponse,
   validateBookingDateRange,
@@ -141,6 +144,14 @@ interface PartialSuccessState {
   retryBookingId?: string;
 }
 
+interface MintedQrEntry {
+  token: string;
+  jti: string;
+  purpose: QrPurpose;
+  expiresAtMs: number;
+  status: QrTokenLifecycleStatus;
+}
+
 const DEFAULT_BOOKING_TITLE = 'Poolside Cocktail Dinner';
 
 export function ProductShellView() {
@@ -155,9 +166,10 @@ export function ProductShellView() {
   const [persistenceMode, setPersistenceMode] = useState<string>('memory');
   const [audience, setAudience] = useState<string>('product-v1');
 
-  // P1-09B / P1-09C: Monotonic session generation + detail request race guards
+  // P1-09B / P1-09C: Monotonic session generation + detail request + selectionNavGen race guards
   const sessionGuardRef = useRef(createSessionGenGuard());
   const detailTrackerRef = useRef(createDetailRequestTracker());
+  const selectionNavRef = useRef(createSelectionNavTracker());
   const userRef = useRef<SessionUser | null>(null);
   useEffect(() => {
     userRef.current = user;
@@ -216,10 +228,14 @@ export function ProductShellView() {
   const [seatNoInput, setSeatNoInput] = useState(1);
 
   // Purpose-bound QR token state & lazy camera scanner toggle (held in memory only)
-  const [mintedQrByAssignment, setMintedQrByAssignment] = useState<
-    Record<string, { token: string; jti: string; purpose: QrPurpose }>
-  >({});
+  const [mintedQrByAssignment, setMintedQrByAssignment] = useState<Record<string, MintedQrEntry>>({});
   const [activeScannerAssignmentId, setActiveScannerAssignmentId] = useState<string | null>(null);
+  const [clockNowMs, setClockNowMs] = useState<number>(() => Date.now());
+
+  // P1-OFFLINE-02: Owner-scoped offline action queue recovery panel state
+  const [pendingOfflineActions, setPendingOfflineActions] = useState<OfflineActionRecord[]>([]);
+  const [expiredOfflineActions, setExpiredOfflineActions] = useState<OfflineActionRecord[]>([]);
+  const [retryingOfflineKey, setRetryingOfflineKey] = useState<string | null>(null);
 
   // Report & Dispute drafts (cleared on logout per P1-10)
   const [reportNotes, setReportNotes] = useState('Shift completed smoothly; gate attendance verified.');
@@ -251,15 +267,61 @@ export function ProductShellView() {
     const onOffline = () => setOnline(false);
     const guard = sessionGuardRef.current;
     const detailTracker = detailTrackerRef.current;
+    const selectionNav = selectionNavRef.current;
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
       detailTracker.cancel();
+      selectionNav.navigateTo(null);
       guard.invalidate();
     };
   }, []);
+
+  // P2-QR-03: Refresh expiry status clock while any active QR token is displayed
+  useEffect(() => {
+    const hasActiveQr = Object.values(mintedQrByAssignment).some((q) => q.status === 'ACTIVE');
+    if (!hasActiveQr) return;
+    const timer = window.setInterval(() => {
+      setClockNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [mintedQrByAssignment]);
+
+  const refreshOfflineQueue = useCallback(async (owner?: { userId: string; tenantId: string } | null) => {
+    const target = owner ?? (userRef.current ? { userId: userRef.current.sub, tenantId: userRef.current.tenantId } : null);
+    if (!target || typeof indexedDB === 'undefined') {
+      setPendingOfflineActions([]);
+      setExpiredOfflineActions([]);
+      return;
+    }
+    try {
+      const [pending, expired] = await Promise.all([
+        defaultOfflineActionQueue.listPendingForOwner(target),
+        defaultOfflineActionQueue.listExpiredForOwner(target),
+      ]);
+      if (
+        userRef.current &&
+        userRef.current.sub === target.userId &&
+        userRef.current.tenantId === target.tenantId
+      ) {
+        setPendingOfflineActions(pending);
+        setExpiredOfflineActions(expired);
+      }
+    } catch {
+      // Keep fail-closed empty list if browser storage is blocked
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setPendingOfflineActions([]);
+      setExpiredOfflineActions([]);
+      return;
+    }
+    void refreshOfflineQueue({ userId: user.sub, tenantId: user.tenantId });
+  }, [user, refreshOfflineQueue]);
 
   useEffect(() => {
     if (cooldownSeconds <= 0) return;
@@ -288,10 +350,17 @@ export function ProductShellView() {
   }, []);
 
   const clearSession = useCallback(
-    (notice?: ApiErrorState, options?: { preserveDraft?: boolean }) => {
+    (notice?: ApiErrorState, options?: { preserveDraft?: boolean; clearOfflineQueue?: boolean }) => {
       detailTrackerRef.current.cancel();
+      selectionNavRef.current.navigateTo(null);
       sessionGuardRef.current.invalidate();
       const activeUser = userRef.current;
+      // P1-OFFLINE-01: Clear owner-scoped offline queue on explicit logout so shared terminals never leak entries
+      if (options?.clearOfflineQueue && activeUser?.sub && activeUser?.tenantId && typeof indexedDB !== 'undefined') {
+        void defaultOfflineActionQueue
+          .clearForOwner({ userId: activeUser.sub, tenantId: activeUser.tenantId })
+          .catch(() => undefined);
+      }
       const canPreserve = Boolean(options?.preserveDraft && activeUser?.sub && activeUser?.tenantId);
       if (canPreserve && activeUser) {
         setPreservedDraft({
@@ -317,6 +386,9 @@ export function ProductShellView() {
       setDetail(null);
       setMintedQrByAssignment({});
       setActiveScannerAssignmentId(null);
+      setPendingOfflineActions([]);
+      setExpiredOfflineActions([]);
+      setRetryingOfflineKey(null);
       setPartialSuccess(null);
       setBookingFormError(null);
       // Always clear non-booking sensitive drafts on session clear/expiry
@@ -557,7 +629,8 @@ export function ProductShellView() {
     async (bookingId: string, activeToken?: string | null, opGen?: number): Promise<boolean> => {
       const callGen = opGen ?? sessionGuardRef.current.current();
       if (!sessionGuardRef.current.isCurrent(callGen)) return false;
-      // P1-09C: Record latest user-requested selection immediately & cancel prior detail fetch
+      // P1-09C: Bump monotonic selectionNavGen on every navigation (defeats A -> B -> A races)
+      selectionNavRef.current.navigateTo(bookingId);
       selectedIdRef.current = bookingId;
       const detailSlot = detailTrackerRef.current.begin();
       setLoadingDetail(true);
@@ -661,8 +734,8 @@ export function ProductShellView() {
       setApiError(res.error);
       return;
     }
-    clearSession();
-    setToast('Signed out, cancelled in-flight requests, cleared drafts, and revoked session token.');
+    clearSession(undefined, { clearOfflineQueue: true });
+    setToast('Signed out, cancelled in-flight requests, cleared drafts/offline queue, and revoked session token.');
   };
 
   const handleCreateBooking = async (e: React.FormEvent) => {
@@ -675,7 +748,7 @@ export function ProductShellView() {
     }
     setBookingFormError(null);
     const opGen = sessionGuardRef.current.current();
-    const selectionAtStart = selectedIdRef.current;
+    const navGenAtStart = selectionNavRef.current.currentGen();
     setActionBusy(true);
     setApiError(null);
     setPartialSuccess(null);
@@ -701,8 +774,8 @@ export function ProductShellView() {
     setBookingIdemKey(makeUuidLikeKey('ui-bk'));
     setPreservedDraft(null);
     setToast(`Created booking "${res.data.booking.title}" (v${res.data.booking.rowVersion}).`);
-    // P1-09C: Never override selection if the user switched bookings while creation was in flight
-    const shouldSelectCreated = selectedIdRef.current === selectionAtStart;
+    // P1-09C: Never override selection if the user navigated anywhere while creation was in flight (even A -> B -> A)
+    const shouldSelectCreated = selectionNavRef.current.currentGen() === navGenAtStart;
     const [listOk, detailOk] = await Promise.all([
       loadBookings({ opGen }),
       shouldSelectCreated
@@ -723,6 +796,7 @@ export function ProductShellView() {
 
   const handleTransitionStatus = async (booking: BookingItem, nextStatus: BookingStatus) => {
     const opGen = sessionGuardRef.current.current();
+    const navGenAtStart = selectionNavRef.current.currentGen();
     const targetBookingId = booking.id;
     setActionBusy(true);
     setApiError(null);
@@ -743,7 +817,7 @@ export function ProductShellView() {
       return;
     }
     setToast(`Booking moved to ${res.data.booking.status} (v${res.data.booking.rowVersion}).`);
-    const shouldRefreshDetail = shouldRefreshBookingSelection(targetBookingId, selectedIdRef.current);
+    const shouldRefreshDetail = selectionNavRef.current.shouldRefresh(navGenAtStart, targetBookingId);
     const [listOk, detailOk] = await Promise.all([
       loadBookings({ opGen }),
       shouldRefreshDetail ? loadBookingDetail(targetBookingId, undefined, opGen) : Promise.resolve(true),
@@ -765,6 +839,7 @@ export function ProductShellView() {
       return;
     }
     const opGen = sessionGuardRef.current.current();
+    const navGenAtStart = selectionNavRef.current.currentGen();
     const targetBookingId = booking.id;
     setActionBusy(true);
     setApiError(null);
@@ -788,7 +863,7 @@ export function ProductShellView() {
       return;
     }
     setToast(`Assigned seat #${seatNoInput} non-destructively.`);
-    const shouldRefreshDetail = shouldRefreshBookingSelection(targetBookingId, selectedIdRef.current);
+    const shouldRefreshDetail = selectionNavRef.current.shouldRefresh(navGenAtStart, targetBookingId);
     const [listOk, detailOk] = await Promise.all([
       loadBookings({ opGen }),
       shouldRefreshDetail ? loadBookingDetail(targetBookingId, undefined, opGen) : Promise.resolve(true),
@@ -807,6 +882,7 @@ export function ProductShellView() {
   const handleAssignmentDecision = async (a: AssignmentItem, status: 'ACCEPTED' | 'DECLINED') => {
     if (!selectedId) return;
     const opGen = sessionGuardRef.current.current();
+    const navGenAtStart = selectionNavRef.current.currentGen();
     const targetBookingId = selectedId;
     setActionBusy(true);
     setApiError(null);
@@ -826,7 +902,7 @@ export function ProductShellView() {
       return;
     }
     setToast(`Assignment updated to ${res.data.assignment.status} (v${res.data.assignment.rowVersion}).`);
-    if (shouldRefreshBookingSelection(targetBookingId, selectedIdRef.current)) {
+    if (selectionNavRef.current.shouldRefresh(navGenAtStart, targetBookingId)) {
       await loadBookingDetail(targetBookingId, undefined, opGen);
     }
   };
@@ -835,10 +911,11 @@ export function ProductShellView() {
     const opGen = sessionGuardRef.current.current();
     setActionBusy(true);
     setApiError(null);
+    const ttlMs = 5 * 60 * 1000;
     const res = await apiFetch(
       `/api/v1/assignments/${encodeURIComponent(assignmentId)}/gate-token`,
       validateGateTokenResponse,
-      { method: 'POST', expectedGen: opGen, body: { purpose, ttlMs: 5 * 60 * 1000 } }
+      { method: 'POST', expectedGen: opGen, body: { purpose, ttlMs } }
     );
     if (!sessionGuardRef.current.isCurrent(opGen)) return;
     setActionBusy(false);
@@ -846,9 +923,17 @@ export function ProductShellView() {
       if (!res.aborted) setApiError(res.error);
       return;
     }
+    const expiresAtMs = res.data.expiresAtMs ?? Date.now() + ttlMs;
+    setClockNowMs(Date.now());
     setMintedQrByAssignment((prev) => ({
       ...prev,
-      [assignmentId]: { token: res.data.token, jti: res.data.jti, purpose: res.data.purpose },
+      [assignmentId]: {
+        token: res.data.token,
+        jti: res.data.jti,
+        purpose: res.data.purpose,
+        expiresAtMs,
+        status: 'ACTIVE',
+      },
     }));
     setToast(`Minted single-use ${res.data.purpose} QR (jti: ${res.data.jti.slice(0, 8)}…).`);
   };
@@ -858,21 +943,25 @@ export function ProductShellView() {
     signedToken: string,
     action: QrPurpose
   ) => {
-    if (!selectedId) return;
+    if (!selectedId || !user) return;
     const opGen = sessionGuardRef.current.current();
+    const navGenAtStart = selectionNavRef.current.currentGen();
     const targetBookingId = selectedId;
     if (!online) {
       try {
         const queued = await defaultOfflineActionQueue.enqueue({
-          actionType: action,
+          userId: user.sub,
+          tenantId: user.tenantId,
           assignmentId,
-          payload: { token: signedToken, action },
+          action,
+          token: signedToken,
         });
         if (!sessionGuardRef.current.isCurrent(opGen)) return;
         setToast(
           `Queued ${action} locally as Pending verification (key: ${queued.idempotencyKey.slice(0, 12)}…). Not confirmed by server.`
         );
         setActiveScannerAssignmentId(null);
+        await refreshOfflineQueue({ userId: user.sub, tenantId: user.tenantId });
       } catch (err) {
         if (!sessionGuardRef.current.isCurrent(opGen)) return;
         setApiError({
@@ -897,18 +986,75 @@ export function ProductShellView() {
       return;
     }
     setActiveScannerAssignmentId(null);
+    // P2-QR-03: Immediately mark the minted QR as REDEEMED and hide its scannable SVG
+    setMintedQrByAssignment((prev) => {
+      const existing = prev[assignmentId];
+      if (!existing) return prev;
+      return {
+        ...prev,
+        [assignmentId]: { ...existing, status: 'REDEEMED' },
+      };
+    });
     setToast(`Recorded ${action} event via single-use QR (${res.data.jti.slice(0, 8)}…).`);
     await loadBookings({ opGen });
     if (!sessionGuardRef.current.isCurrent(opGen)) return;
-    if (shouldRefreshBookingSelection(targetBookingId, selectedIdRef.current)) {
+    if (selectionNavRef.current.shouldRefresh(navGenAtStart, targetBookingId)) {
       await loadBookingDetail(targetBookingId, undefined, opGen);
     }
   };
 
+  // P1-OFFLINE-02: Retry queued offline action with stored Idempotency-Key; markSynced ONLY on real server success
+  const handleRetryOfflineAction = async (record: OfflineActionRecord) => {
+    if (!user || !online) return;
+    const opGen = sessionGuardRef.current.current();
+    setRetryingOfflineKey(record.idempotencyKey);
+    setApiError(null);
+    const res = await apiFetch(
+      `/api/v1/assignments/${encodeURIComponent(record.assignmentId)}/clock`,
+      validateClockResponse,
+      {
+        method: 'POST',
+        expectedGen: opGen,
+        headers: { 'Idempotency-Key': record.idempotencyKey },
+        body: { token: record.token, action: record.action },
+      }
+    );
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
+    setRetryingOfflineKey(null);
+    if (!res.ok) {
+      if (!res.aborted) setApiError(res.error);
+      return;
+    }
+    await defaultOfflineActionQueue.markSynced(record.idempotencyKey, {
+      userId: user.sub,
+      tenantId: user.tenantId,
+    });
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
+    setToast(`Synced queued ${record.action} with server confirmation (jti: ${res.data.jti.slice(0, 8)}…).`);
+    await Promise.all([
+      refreshOfflineQueue({ userId: user.sub, tenantId: user.tenantId }),
+      loadBookings({ opGen }),
+    ]);
+  };
+
+  const handleDiscardOfflineAction = async (record: OfflineActionRecord) => {
+    if (!user) return;
+    await defaultOfflineActionQueue.discard(record.idempotencyKey, {
+      userId: user.sub,
+      tenantId: user.tenantId,
+    });
+    setToast(`Discarded local queued item (${record.idempotencyKey.slice(0, 12)}…).`);
+    await refreshOfflineQueue({ userId: user.sub, tenantId: user.tenantId });
+  };
+
   const handleClockWithQr = async (assignmentId: string, action: QrPurpose) => {
     const qr = mintedQrByAssignment[assignmentId];
-    if (!qr) {
-      setApiError({ status: 400, code: 'QR_TOKEN_REQUIRED', message: `Mint a ${action} QR token first.` });
+    if (!qr || qr.status !== 'ACTIVE' || qr.expiresAtMs <= Date.now()) {
+      setApiError({
+        status: 400,
+        code: 'QR_TOKEN_REQUIRED',
+        message: `Mint a fresh active ${action} QR token first.`,
+      });
       return;
     }
     await handleRedeemSignedToken(assignmentId, qr.token, action);
@@ -918,6 +1064,7 @@ export function ProductShellView() {
     e.preventDefault();
     if (!selectedId) return;
     const opGen = sessionGuardRef.current.current();
+    const navGenAtStart = selectionNavRef.current.currentGen();
     const targetBookingId = selectedId;
     setActionBusy(true);
     setApiError(null);
@@ -941,7 +1088,7 @@ export function ProductShellView() {
     );
     await loadBookings({ opGen });
     if (!sessionGuardRef.current.isCurrent(opGen)) return;
-    if (shouldRefreshBookingSelection(targetBookingId, selectedIdRef.current)) {
+    if (selectionNavRef.current.shouldRefresh(navGenAtStart, targetBookingId)) {
       await loadBookingDetail(targetBookingId, undefined, opGen);
     }
   };
@@ -949,6 +1096,7 @@ export function ProductShellView() {
   const handleReviewReport = async (reportId: string, status: 'APPROVED' | 'REVISION_REQUESTED') => {
     if (!selectedId) return;
     const opGen = sessionGuardRef.current.current();
+    const navGenAtStart = selectionNavRef.current.currentGen();
     const targetBookingId = selectedId;
     setActionBusy(true);
     setApiError(null);
@@ -973,7 +1121,7 @@ export function ProductShellView() {
     setToast(`Report #${res.data.report.revisionNo} marked ${res.data.report.status}.`);
     await loadBookings({ opGen });
     if (!sessionGuardRef.current.isCurrent(opGen)) return;
-    if (shouldRefreshBookingSelection(targetBookingId, selectedIdRef.current)) {
+    if (selectionNavRef.current.shouldRefresh(navGenAtStart, targetBookingId)) {
       await loadBookingDetail(targetBookingId, undefined, opGen);
     }
   };
@@ -982,6 +1130,7 @@ export function ProductShellView() {
     e.preventDefault();
     if (!selectedId) return;
     const opGen = sessionGuardRef.current.current();
+    const navGenAtStart = selectionNavRef.current.currentGen();
     const targetBookingId = selectedId;
     setActionBusy(true);
     setApiError(null);
@@ -1001,7 +1150,7 @@ export function ProductShellView() {
       return;
     }
     setToast(`Dispute opened (${res.data.dispute.status}) for Ops Admin review.`);
-    if (shouldRefreshBookingSelection(targetBookingId, selectedIdRef.current)) {
+    if (selectionNavRef.current.shouldRefresh(navGenAtStart, targetBookingId)) {
       await loadBookingDetail(targetBookingId, undefined, opGen);
     }
   };
@@ -1010,6 +1159,7 @@ export function ProductShellView() {
     if (!selectedId) return;
     const note = (resolutionNotes[d.id] ?? '').trim() || `Marked ${status.toLowerCase()} by Ops Admin.`;
     const opGen = sessionGuardRef.current.current();
+    const navGenAtStart = selectionNavRef.current.currentGen();
     const targetBookingId = selectedId;
     setActionBusy(true);
     setApiError(null);
@@ -1029,7 +1179,7 @@ export function ProductShellView() {
       return;
     }
     setToast(`Dispute ${res.data.dispute.status.toLowerCase()} (v${res.data.dispute.rowVersion}).`);
-    if (shouldRefreshBookingSelection(targetBookingId, selectedIdRef.current)) {
+    if (selectionNavRef.current.shouldRefresh(navGenAtStart, targetBookingId)) {
       await loadBookingDetail(targetBookingId, undefined, opGen);
     }
   };
@@ -1385,6 +1535,91 @@ export function ProductShellView() {
             </span>
           </div>
 
+          {/* P1-OFFLINE-02: Owner-Scoped Pending Offline Actions Recovery Panel */}
+          {(pendingOfflineActions.length > 0 || expiredOfflineActions.length > 0) && (
+            <section
+              role="region"
+              aria-label="Pending offline QR actions recovery"
+              className="bg-[#FFFBEB] border border-[#FCD34D] rounded-lg p-4 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-[#78350F]">
+                  Pending Offline Actions ({pendingOfflineActions.length} ready · {expiredOfflineActions.length} expired)
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => void refreshOfflineQueue({ userId: user.sub, tenantId: user.tenantId })}
+                  className="min-h-11 px-3 py-1.5 text-xs font-medium text-[#78350F] bg-white border border-[#FCD34D] rounded-md hover:bg-[#FEF3C7]"
+                >
+                  Refresh Queue
+                </button>
+              </div>
+              <p className="text-xs text-[#92400E]">
+                Queued scans stay unverified until accepted online by <code>/api/v1/assignments/:id/clock</code> with their stored idempotency key.
+              </p>
+              {pendingOfflineActions.length > 0 && (
+                <div className="space-y-2">
+                  {pendingOfflineActions.map((item) => (
+                    <div
+                      key={item.idempotencyKey}
+                      className="bg-white border border-[#FDE68A] rounded-md p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    >
+                      <div className="text-xs space-y-0.5 min-w-0">
+                        <div className="font-mono font-semibold text-[#0F172A]">
+                          {item.action} · assignment {item.assignmentId.slice(0, 12)}
+                        </div>
+                        <div className="text-[11px] font-mono text-[#64748B] truncate">
+                          key: {item.idempotencyKey} · expires {new Date(item.expiresAt).toLocaleTimeString()}
+                        </div>
+                      </div>
+                      <div className="flex gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={!online || retryingOfflineKey === item.idempotencyKey}
+                          onClick={() => void handleRetryOfflineAction(item)}
+                          className="min-h-11 px-3 py-1.5 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-60"
+                        >
+                          {retryingOfflineKey === item.idempotencyKey ? 'Syncing…' : 'Retry Online'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDiscardOfflineAction(item)}
+                          className="min-h-11 px-3 py-1.5 text-xs font-medium text-[#7F1D1D] bg-[#FEF2F2] border border-[#FECACA] rounded-md hover:bg-[#FEE2E2]"
+                        >
+                          Discard
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {expiredOfflineActions.length > 0 && (
+                <div className="space-y-2 pt-2 border-t border-[#FDE68A]">
+                  <p className="text-[11px] font-semibold text-[#B91C1C]">
+                    Expired Queued Items (cannot be synced — discard and mint fresh QR)
+                  </p>
+                  {expiredOfflineActions.map((item) => (
+                    <div
+                      key={item.idempotencyKey}
+                      className="bg-[#FEF2F2] border border-[#FECACA] rounded-md p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    >
+                      <div className="text-xs font-mono text-[#7F1D1D] truncate">
+                        EXPIRED {item.action} · {item.assignmentId.slice(0, 12)} · key {item.idempotencyKey.slice(0, 14)}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleDiscardOfflineAction(item)}
+                        className="min-h-11 px-3 py-1.5 text-xs font-medium text-[#7F1D1D] bg-white border border-[#FECACA] rounded-md hover:bg-[#FEE2E2] shrink-0"
+                      >
+                        Discard
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-5 space-y-4">
               <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
@@ -1721,6 +1956,13 @@ export function ProductShellView() {
                       <div className="space-y-3">
                         {detail.assignments.map((a) => {
                           const qr = mintedQrByAssignment[a.id];
+                          const qrLifecycle: QrTokenLifecycleStatus | null = qr
+                            ? qr.status === 'REDEEMED'
+                              ? 'REDEEMED'
+                              : qr.expiresAtMs <= clockNowMs
+                                ? 'EXPIRED'
+                                : 'ACTIVE'
+                            : null;
                           return (
                             <div key={a.id} className="p-3 border border-[#E2E8F0] rounded-md bg-[#F8FAFC] space-y-2.5">
                               <div className="text-xs font-semibold text-[#0F172A]">
@@ -1777,16 +2019,18 @@ export function ProductShellView() {
                                     </button>
                                   </>
                                 )}
-                                {qr && (user.role === 'AGENCY' || user.role === 'WORKER' || user.role === 'ADMIN') && (
-                                  <button
-                                    type="button"
-                                    disabled={actionBusy}
-                                    onClick={() => void handleClockWithQr(a.id, qr.purpose)}
-                                    className="min-h-11 px-3 py-1.5 text-xs font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B]"
-                                  >
-                                    Redeem {qr.purpose} QR
-                                  </button>
-                                )}
+                                {qr &&
+                                  qrLifecycle === 'ACTIVE' &&
+                                  (user.role === 'AGENCY' || user.role === 'WORKER' || user.role === 'ADMIN') && (
+                                    <button
+                                      type="button"
+                                      disabled={actionBusy}
+                                      onClick={() => void handleClockWithQr(a.id, qr.purpose)}
+                                      className="min-h-11 px-3 py-1.5 text-xs font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B]"
+                                    >
+                                      Redeem {qr.purpose} QR
+                                    </button>
+                                  )}
                                 {(user.role === 'AGENCY' || user.role === 'WORKER' || user.role === 'ADMIN') && (
                                   <button
                                     type="button"
@@ -1802,11 +2046,13 @@ export function ProductShellView() {
                                   </button>
                                 )}
                               </div>
-                              {qr && (
+                              {qr && qrLifecycle && (
                                 <OfflineQrTokenCard
                                   jti={qr.jti}
                                   signedToken={qr.token}
                                   purpose={qr.purpose}
+                                  lifecycleStatus={qrLifecycle}
+                                  expiresAtMs={qr.expiresAtMs}
                                 />
                               )}
                               {activeScannerAssignmentId === a.id && (

@@ -132,6 +132,7 @@ export interface ClientGateTokenResponse {
   token: string;
   jti: string;
   purpose: ClientQrPurpose;
+  expiresAtMs?: number;
 }
 
 export interface ClientClockResponse {
@@ -323,6 +324,50 @@ export function shouldRefreshBookingSelection(
   return targetBookingId === currentSelectedBookingId;
 }
 
+/**
+ * V14.37 (`P1-09C`): Strict navigation-generation guard that defeats even an
+ * `A -> B -> A` selection sequence while a mutation started on the first `A`
+ * visit is still in flight.
+ */
+export function shouldRefreshSelectionByGen(
+  capturedNavGen: number,
+  currentNavGen: number,
+  targetBookingId: string,
+  currentSelectedBookingId: string | null
+): boolean {
+  if (!Number.isInteger(capturedNavGen) || capturedNavGen !== currentNavGen) {
+    return false;
+  }
+  return shouldRefreshBookingSelection(targetBookingId, currentSelectedBookingId);
+}
+
+export interface SelectionNavTracker {
+  /** Monotonic generation incremented on every user navigation / reset / unmount. */
+  currentGen(): number;
+  /** Records navigation to a booking ID and returns the new monotonic generation. */
+  navigateTo(bookingId: string | null): number;
+  /** Current selected booking ID tracked alongside the generation. */
+  currentBookingId(): string | null;
+  /** Returns true only if both generation AND booking ID still match. */
+  shouldRefresh(capturedGen: number, targetBookingId: string): boolean;
+}
+
+export function createSelectionNavTracker(): SelectionNavTracker {
+  let navGen = 0;
+  let bookingId: string | null = null;
+  return {
+    currentGen: () => navGen,
+    navigateTo: (nextBookingId: string | null) => {
+      navGen += 1;
+      bookingId = nextBookingId;
+      return navGen;
+    },
+    currentBookingId: () => bookingId,
+    shouldRefresh: (capturedGen: number, targetBookingId: string) =>
+      shouldRefreshSelectionByGen(capturedGen, navGen, targetBookingId, bookingId),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // P2-03: Booking Date Range Validation (never throws RangeError)
 // ---------------------------------------------------------------------------
@@ -510,6 +555,7 @@ export const gateTokenResponseSchema = z.object({
   token: nonEmptyStringSchema,
   jti: nonEmptyStringSchema,
   purpose: qrPurposeSchema,
+  expiresAtMs: z.optional(safePosIntSchema),
 });
 
 export const clockResponseSchema = z.object({

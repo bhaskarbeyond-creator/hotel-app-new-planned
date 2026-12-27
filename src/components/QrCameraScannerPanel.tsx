@@ -38,6 +38,7 @@ export default function QrCameraScannerPanel({
 }: QrCameraScannerPanelProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const scannerRef = useRef<QrScanner | null>(null);
+  const startupGenRef = useRef(0);
 
   const [purpose, setPurpose] = useState<ClientQrPurpose>(defaultPurpose);
   const [cameraActive, setCameraActive] = useState(false);
@@ -48,6 +49,8 @@ export default function QrCameraScannerPanel({
   const [lastScanned, setLastScanned] = useState<string | null>(null);
 
   const stopCamera = () => {
+    // P2-QR-04: Invalidate any in-flight camera initialization so stale tracks are stopped immediately
+    startupGenRef.current += 1;
     const active = scannerRef.current;
     scannerRef.current = null;
     if (active) {
@@ -70,8 +73,10 @@ export default function QrCameraScannerPanel({
     const videoEl = videoRef.current;
     if (!videoEl) return;
     stopCamera();
+    const myGen = ++startupGenRef.current;
+    let scanner: QrScanner | null = null;
     try {
-      const scanner = new QrScanner(
+      scanner = new QrScanner(
         videoEl,
         (result) => {
           const decoded = (typeof result === 'string' ? result : result.data).trim();
@@ -89,14 +94,30 @@ export default function QrCameraScannerPanel({
       );
       scannerRef.current = scanner;
       await scanner.start();
+      if (startupGenRef.current !== myGen) {
+        // Component closed or unmounted mid-startup — stop & destroy acquired track immediately
+        scanner.stop();
+        scanner.destroy();
+        if (scannerRef.current === scanner) {
+          scannerRef.current = null;
+        }
+        return;
+      }
       setCameraActive(true);
       try {
         const flashSupported = await scanner.hasFlash();
+        if (startupGenRef.current !== myGen) return;
         setHasFlash(flashSupported);
       } catch {
+        if (startupGenRef.current !== myGen) return;
         setHasFlash(false);
       }
     } catch (err) {
+      if (scanner && startupGenRef.current !== myGen) {
+        scanner.stop();
+        scanner.destroy();
+        return;
+      }
       stopCamera();
       const message =
         err instanceof Error && err.message

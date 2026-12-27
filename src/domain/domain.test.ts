@@ -4775,15 +4775,20 @@ test('[T-V1435-01] V14.35 Open-Source Upgrades: zod strict schemas, papaparse mu
   const q = queue.createOfflineActionQueue('atithiops-test-queue');
   assert.equal(typeof q.enqueue, 'function');
   assert.equal(typeof q.listPending, 'function');
+  assert.equal(typeof q.listPendingForOwner, 'function');
+  assert.equal(typeof q.pruneExpired, 'function');
+  assert.equal(typeof q.clearForOwner, 'function');
   assert.equal(typeof q.markSynced, 'function');
   assert.equal(typeof q.clearQueue, 'function');
   if (typeof indexedDB === 'undefined') {
     await assert.rejects(
       () =>
         q.enqueue({
-          actionType: 'CHECK_IN',
+          userId: 'u-1',
+          tenantId: 't-1',
+          action: 'CHECK_IN',
           assignmentId: 'as-1',
-          payload: { jti: 'jti-1' },
+          token: 'v1.gate.qr.sig.abcdef123456',
         }),
       /IndexedDB is not available/
     );
@@ -4882,4 +4887,152 @@ test('[T-V1436-01] V14.36 Behavioral: zod/mini strictness, P2-QR-01 clipboard tr
     }).ok,
     true
   );
+});
+
+test('[T-V1437-01] V14.37 Behavioral: owner-scoped offline queue zod/mini validation, session-token rejection, A->B->A selectionNavGen, and signed-token QR requirement', async () => {
+  const queue = await import('./offlineActionQueue');
+  const api = await import('./productApiClient');
+  const qr = await import('../components/OfflineQrTokenCard');
+  const reactDomServer = await import('react-dom/server');
+  const React = await import('react');
+  const fs = await import('fs');
+  const path = await import('path');
+
+  // 1. P1-OFFLINE-01: Queue constants & session-token rejection
+  assert.equal(queue.MAX_OFFLINE_QUEUE_PER_OWNER, 100);
+  assert.equal(queue.isSessionTokenPattern('eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJwcm9kdWN0LXYxIn0.sig'), true);
+  assert.equal(queue.isSessionTokenPattern('hdr.payload-with-product-v1.sig'), true);
+  assert.equal(queue.isSessionTokenPattern('part1.part2.product-session'), true);
+  assert.equal(queue.isSessionTokenPattern('a.b.c'), true); // Rejects 3-segment JWT-like strings
+  assert.equal(queue.isSessionTokenPattern('v1.gate.checkin.jti-abc.hmac-sig'), false);
+
+  const nowMs = Date.parse('2026-12-26T12:00:00.000Z');
+  const validRecord = {
+    idempotencyKey: 'off-1234',
+    kind: 'CLOCK_QR',
+    userId: 'user-a',
+    tenantId: 'tenant-a',
+    assignmentId: 'as-100',
+    action: 'CHECK_IN',
+    token: 'v1.gate.checkin.jti-100.hmac-signature',
+    createdAt: '2026-12-26T11:58:00.000Z',
+    expiresAt: '2026-12-26T12:15:00.000Z',
+    status: 'PENDING',
+    syncedAt: null,
+  };
+  assert.equal(queue.validateOfflineActionRecord(validRecord, nowMs).ok, true);
+
+  // Rejects session token inside record
+  assert.equal(
+    queue.validateOfflineActionRecord(
+      { ...validRecord, token: 'eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJwcm9kdWN0LXYxIn0.sig' },
+      nowMs
+    ).ok,
+    false
+  );
+  // Rejects oversized token (> 2048 chars)
+  assert.equal(
+    queue.validateOfflineActionRecord(
+      { ...validRecord, token: 'v1.gate.qr.jti.' + 'x'.repeat(queue.MAX_QR_TOKEN_LENGTH) },
+      nowMs
+    ).ok,
+    false
+  );
+  // Rejects missing owner fields
+  assert.equal(
+    queue.validateOfflineActionRecord({ ...validRecord, userId: '   ' }, nowMs).ok,
+    false
+  );
+  assert.equal(
+    queue.validateOfflineActionRecord({ ...validRecord, tenantId: '' }, nowMs).ok,
+    false
+  );
+  // Rejects expired TTL unless explicitly allowed for discard review
+  const expiredRecord = { ...validRecord, expiresAt: '2026-12-26T11:59:00.000Z' };
+  assert.equal(queue.isOfflineRecordExpired(expiredRecord, nowMs), true);
+  assert.equal(queue.validateOfflineActionRecord(expiredRecord, nowMs).ok, false);
+  assert.equal(
+    queue.validateOfflineActionRecord(expiredRecord, nowMs, { allowExpired: true }).ok,
+    true
+  );
+
+  // 2. P1-09C: A -> B -> A selection sequence must invalidate stale mutation refresh
+  const nav = api.createSelectionNavTracker();
+  const genFirstA = nav.navigateTo('bk-A');
+  assert.equal(nav.shouldRefresh(genFirstA, 'bk-A'), true);
+  nav.navigateTo('bk-B');
+  assert.equal(nav.shouldRefresh(genFirstA, 'bk-A'), false);
+  const genSecondA = nav.navigateTo('bk-A');
+  assert.notEqual(genSecondA, genFirstA);
+  assert.equal(nav.shouldRefresh(genFirstA, 'bk-A'), false, 'Stale mutation from first visit to A MUST NOT refresh second visit to A');
+  assert.equal(nav.shouldRefresh(genSecondA, 'bk-A'), true);
+  assert.equal(api.shouldRefreshSelectionByGen(1, 3, 'bk-A', 'bk-A'), false);
+  assert.equal(api.shouldRefreshSelectionByGen(3, 3, 'bk-A', 'bk-A'), true);
+
+  // 3. P2-QR-02 & P2-QR-03: OfflineQrTokenCard refuses bare jti fallback & hides SVG on REDEEMED/EXPIRED
+  const missingTokenHtml = reactDomServer.renderToStaticMarkup(
+    React.createElement(qr.OfflineQrTokenCard, {
+      jti: 'jti-unsigned-only',
+      signedToken: '',
+      purpose: 'CHECK_IN',
+    })
+  );
+  assert.ok(!missingTokenHtml.includes('width="220"'), 'Must NOT render QRCodeSVG without a signed token');
+  assert.ok(missingTokenHtml.includes('Missing signed QR token'));
+
+  const validQrHtml = reactDomServer.renderToStaticMarkup(
+    React.createElement(qr.OfflineQrTokenCard, {
+      jti: 'jti-valid-01',
+      signedToken: 'v1.gate.checkin.jti-valid-01.sig',
+      purpose: 'CHECK_IN',
+      lifecycleStatus: 'ACTIVE',
+      expiresAtMs: nowMs + 60_000,
+    })
+  );
+  assert.ok(validQrHtml.includes('<svg'));
+  assert.ok(validQrHtml.includes('width="220"'));
+  assert.ok(validQrHtml.includes('Manual Contingency (Unverified)'));
+
+  const redeemedHtml = reactDomServer.renderToStaticMarkup(
+    React.createElement(qr.OfflineQrTokenCard, {
+      jti: 'jti-valid-01',
+      signedToken: 'v1.gate.checkin.jti-valid-01.sig',
+      purpose: 'CHECK_IN',
+      lifecycleStatus: 'REDEEMED',
+    })
+  );
+  assert.ok(redeemedHtml.includes('REDEEMED'));
+  assert.ok(!redeemedHtml.includes('width="220"'), 'Redeemed QR must hide its scannable SVG');
+
+  const expiredHtml = reactDomServer.renderToStaticMarkup(
+    React.createElement(qr.OfflineQrTokenCard, {
+      jti: 'jti-valid-01',
+      signedToken: 'v1.gate.checkin.jti-valid-01.sig',
+      purpose: 'CHECK_OUT',
+      lifecycleStatus: 'EXPIRED',
+      expiresAtMs: nowMs - 5_000,
+    })
+  );
+  assert.ok(expiredHtml.includes('EXPIRED'));
+  assert.ok(!expiredHtml.includes('width="220"'), 'Expired QR must hide its scannable SVG');
+
+  // 4. Optional expiresAtMs on gate token validator
+  assert.equal(
+    api.validateGateTokenResponse({
+      token: 'v1.gate.checkin.jti.sig',
+      jti: 'jti-1',
+      purpose: 'CHECK_IN',
+      expiresAtMs: nowMs + 300_000,
+    }).ok,
+    true
+  );
+
+  // 5. P2-QR-04 & PWA static-only guard checks
+  const root = path.resolve(import.meta.dirname, '../..');
+  const scannerSrc = fs.readFileSync(path.join(root, 'src/components/QrCameraScannerPanel.tsx'), 'utf8');
+  assert.ok(scannerSrc.includes('startupGenRef'));
+  const viteSrc = fs.readFileSync(path.join(root, 'vite.config.ts'), 'utf8');
+  assert.ok(viteSrc.includes('VitePWA'));
+  assert.ok(viteSrc.includes('navigateFallbackDenylist'));
+  assert.ok(viteSrc.includes('/^\\/api\\//'));
 });

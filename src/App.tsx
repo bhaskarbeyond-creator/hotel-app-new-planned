@@ -2,18 +2,50 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { Download, Menu, X } from 'lucide-react';
-import { ExecutiveView } from './views/ExecutiveView';
-import { AuditView } from './views/AuditView';
-import { CommercialView } from './views/CommercialView';
-import { ArchitectureView } from './views/ArchitectureView';
-import { PrototypeView } from './views/PrototypeView';
-import { WireframesView } from './views/WireframesView';
-import { ProductShellView } from './views/ProductShellView';
-import { EnterpriseHubView } from './views/EnterpriseHubView';
-import { generateAndDownloadV122Zip, type ZipBuildSummary } from './utils/zipPackager';
+import type { ZipBuildSummary } from './utils/zipPackager';
 import { I18nProvider, SUPPORTED_LANGUAGES, useI18n, type I18nKey } from './i18n';
+import { PWAInstallButton } from './components/PWAInstallButton';
+
+// P1-PERF-01: Route/tab-level code-splitting so entry bundle stays fast on budget Android (<=150 KB gz)
+const ExecutiveView = lazy(() =>
+  import('./views/ExecutiveView').then((m) => ({ default: m.ExecutiveView }))
+);
+const AuditView = lazy(() =>
+  import('./views/AuditView').then((m) => ({ default: m.AuditView }))
+);
+const CommercialView = lazy(() =>
+  import('./views/CommercialView').then((m) => ({ default: m.CommercialView }))
+);
+const ArchitectureView = lazy(() =>
+  import('./views/ArchitectureView').then((m) => ({ default: m.ArchitectureView }))
+);
+const PrototypeView = lazy(() =>
+  import('./views/PrototypeView').then((m) => ({ default: m.PrototypeView }))
+);
+const WireframesView = lazy(() =>
+  import('./views/WireframesView').then((m) => ({ default: m.WireframesView }))
+);
+const ProductShellView = lazy(() =>
+  import('./views/ProductShellView').then((m) => ({ default: m.ProductShellView }))
+);
+const EnterpriseHubView = lazy(() =>
+  import('./views/EnterpriseHubView').then((m) => ({ default: m.EnterpriseHubView }))
+);
+
+function ViewChunkFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="bg-white border border-[#E2E8F0] rounded-lg p-8 text-center text-sm text-[#475569] space-y-2"
+    >
+      <div className="mx-auto h-5 w-5 rounded-full border-2 border-[#CBD5E1] border-t-[#0F172A] animate-spin" aria-hidden="true" />
+      <p>Loading workspace view…</p>
+    </div>
+  );
+}
 
 type TopSection = 'executive' | 'audit' | 'commercial' | 'architecture' | 'prototype' | 'wireframes' | 'hub' | 'live';
 export type AppViewMode = 'product' | 'engineering';
@@ -88,6 +120,7 @@ function AppShell() {
     setZipLoading(true);
     setZipError('');
     try {
+      const { generateAndDownloadV122Zip } = await import('./utils/zipPackager');
       const summary = await generateAndDownloadV122Zip();
       setZipSummary(summary);
     } catch (err) {
@@ -196,6 +229,7 @@ function AppShell() {
                   <span className="hidden xl:inline">{t('header.mode.engineering')}</span>
                 </button>
               </div>
+              <PWAInstallButton />
               <button
                 type="button"
                 onClick={handleDownloadZip}
@@ -317,14 +351,16 @@ function AppShell() {
           )}
 
           <AppErrorBoundary key={section}>
-            {section === 'executive' && <ExecutiveView onJumpTo={navigate} />}
-            {section === 'audit' && <AuditView />}
-            {section === 'commercial' && <CommercialView />}
-            {section === 'architecture' && <ArchitectureView />}
-            {section === 'prototype' && <PrototypeView />}
-            {section === 'wireframes' && <WireframesView viewMode={viewMode} />}
-            {section === 'hub' && <EnterpriseHubView />}
-            {section === 'live' && <ProductShellView />}
+            <Suspense fallback={<ViewChunkFallback />}>
+              {section === 'executive' && <ExecutiveView onJumpTo={navigate} />}
+              {section === 'audit' && <AuditView />}
+              {section === 'commercial' && <CommercialView />}
+              {section === 'architecture' && <ArchitectureView />}
+              {section === 'prototype' && <PrototypeView />}
+              {section === 'wireframes' && <WireframesView viewMode={viewMode} />}
+              {section === 'hub' && <EnterpriseHubView />}
+              {section === 'live' && <ProductShellView />}
+            </Suspense>
           </AppErrorBoundary>
         </main>
 
