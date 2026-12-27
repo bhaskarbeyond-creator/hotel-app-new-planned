@@ -139,6 +139,7 @@ services:
       NODE_ENV: production
       PORT: "4000"
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      REQUIRE_DURABLE_WEBHOOK_STORE: ${REQUIRE_DURABLE_WEBHOOK_STORE:-true}
       DATABASE_URL: ${DATABASE_URL:?Set restricted app_runtime DATABASE_URL in staging.env}
       SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in staging.env}
       PRODUCT_SESSION_SECRET: ${PRODUCT_SESSION_SECRET:?Set PRODUCT_SESSION_SECRET in staging.env}

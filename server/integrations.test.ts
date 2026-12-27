@@ -566,8 +566,8 @@ test('[T-INT-07] V14.48.1/V14.48.2 H-06/H-07/H-11/H-13/H-14 & OpenAPI: WA send R
     assert.equal(uncfg.status, 503);
     assert.equal(((await uncfg.json()) as { error: string }).error, 'NOT_CONFIGURED');
 
-    // Replaying the same valid Idempotency-Key returns 409 DUPLICATE_SEND_REQUEST
-    const replay = await fetch(`${baseUrl}/api/integrations/whatsapp/send`, {
+    // H-16: Retrying the same Idempotency-Key after 503 NOT_CONFIGURED MUST NOT burn the key (returns 503, not 409)
+    const retryAfter503 = await fetch(`${baseUrl}/api/integrations/whatsapp/send`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -576,8 +576,8 @@ test('[T-INT-07] V14.48.1/V14.48.2 H-06/H-07/H-11/H-13/H-14 & OpenAPI: WA send R
       },
       body: JSON.stringify({ to: '+91 98480 12345', templateName: 'shift_confirmed', consentConfirmed: true }),
     });
-    assert.equal(replay.status, 409);
-    assert.equal(((await replay.json()) as { error: string }).error, 'DUPLICATE_SEND_REQUEST');
+    assert.equal(retryAfter503.status, 503);
+    assert.equal(((await retryAfter503.json()) as { error: string }).error, 'NOT_CONFIGURED');
 
     // Per-tenant rate limit returns 429 RATE_LIMITED after 30 accepted dispatches in window
     let saw429 = false;
@@ -611,6 +611,13 @@ test('[T-INT-07] V14.48.1/V14.48.2 H-06/H-07/H-11/H-13/H-14 & OpenAPI: WA send R
     'utf8'
   );
   assert.ok(composeText.includes('REVOKE UPDATE ON atithi_product_v1.users FROM app_runtime;'));
+  assert.ok(composeText.includes('REQUIRE_DURABLE_WEBHOOK_STORE: ${REQUIRE_DURABLE_WEBHOOK_STORE:-true}'));
+
+  const stagingEnvText = fs.readFileSync(
+    path.resolve(process.cwd(), 'deploy/staging/staging.env.example'),
+    'utf8'
+  );
+  assert.ok(stagingEnvText.includes('REQUIRE_DURABLE_WEBHOOK_STORE='));
 
   const nginxText = fs.readFileSync(path.resolve(process.cwd(), 'deploy/staging/nginx.conf'), 'utf8');
   assert.ok(
@@ -670,6 +677,102 @@ test('[T-INT-08] V14.48.2 H-04/H-05: Both webhooks fail closed with 503 DURABLE_
       delete process.env.REQUIRE_DURABLE_WEBHOOK_STORE;
     } else {
       process.env.REQUIRE_DURABLE_WEBHOOK_STORE = prev;
+    }
+  }
+});
+
+test('[T-INT-09] V14.48.3 H-04/H-05/H-13/H-14: NODE_ENV=production defaults webhooks to 503 DURABLE_STORE_REQUIRED and WHATSAPP_SANDBOX_MODE=false fails closed', async () => {
+  const prevDurable = process.env.REQUIRE_DURABLE_WEBHOOK_STORE;
+  const prevWaSandbox = process.env.WHATSAPP_SANDBOX_MODE;
+  delete process.env.REQUIRE_DURABLE_WEBHOOK_STORE;
+  process.env.WHATSAPP_SANDBOX_MODE = 'false';
+
+  const stubPool = {
+    query: async () => ({ rows: [], rowCount: 0 }),
+    connect: async () => ({
+      query: async () => ({ rows: [], rowCount: 0 }),
+      release: () => undefined,
+    }),
+  } as unknown as ServerConfig['pgPool'];
+
+  try {
+    await withServer(
+      {
+        nodeEnv: 'production',
+        logLevel: 'silent',
+        pgPool: stubPool,
+        productSessionSecret: 'test-product-session-secret-v14483-32-chars-min',
+        whatsappAppSecret: TEST_WA_APP_SECRET,
+        razorpayPaymentsWebhookSecret: TEST_RZP_WEBHOOK_SECRET,
+      },
+      async (baseUrl) => {
+        const waBody = JSON.stringify({ object: 'whatsapp_business_account', entry: [] });
+        const waSig =
+          'sha256=' + crypto.createHmac('sha256', TEST_WA_APP_SECRET).update(waBody).digest('hex');
+        const waRes = await fetch(`${baseUrl}/api/integrations/whatsapp/webhook`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': waSig },
+          body: waBody,
+        });
+        assert.equal(waRes.status, 503);
+        assert.equal(((await waRes.json()) as { error: string }).error, 'DURABLE_STORE_REQUIRED');
+
+        const rzpBody = JSON.stringify({
+          event: 'order.paid',
+          created_at: 1735200000,
+          payload: {
+            order: {
+              entity: {
+                id: 'order_prod_1',
+                amount: 50000,
+                amount_paid: 50000,
+                amount_due: 0,
+                currency: 'INR',
+                receipt: 'rcpt_prod_1',
+                status: 'paid',
+              },
+            },
+          },
+        });
+        const rzpSig = crypto.createHmac('sha256', TEST_RZP_WEBHOOK_SECRET).update(rzpBody).digest('hex');
+        const rzpRes = await fetch(`${baseUrl}/api/integrations/razorpay/payments/webhook`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Razorpay-Signature': rzpSig },
+          body: rzpBody,
+        });
+        assert.equal(rzpRes.status, 503);
+        assert.equal(((await rzpRes.json()) as { error: string }).error, 'DURABLE_STORE_REQUIRED');
+
+        const waSendRes = await fetch(`${baseUrl}/api/integrations/whatsapp/send`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: makeAuthHeader('ADMIN'),
+            'Idempotency-Key': 'wa-prod-gate-1',
+          },
+          body: JSON.stringify({
+            to: '+91 98480 12345',
+            templateName: 'shift_confirmed',
+            consentConfirmed: true,
+          }),
+        });
+        assert.equal(waSendRes.status, 503);
+        assert.equal(
+          ((await waSendRes.json()) as { error: string }).error,
+          'PERSISTENT_CONSENT_AND_IDEMPOTENCY_REQUIRED'
+        );
+      }
+    );
+  } finally {
+    if (prevDurable === undefined) {
+      delete process.env.REQUIRE_DURABLE_WEBHOOK_STORE;
+    } else {
+      process.env.REQUIRE_DURABLE_WEBHOOK_STORE = prevDurable;
+    }
+    if (prevWaSandbox === undefined) {
+      delete process.env.WHATSAPP_SANDBOX_MODE;
+    } else {
+      process.env.WHATSAPP_SANDBOX_MODE = prevWaSandbox;
     }
   }
 });

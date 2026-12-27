@@ -390,12 +390,16 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
     RAZORPAY_PAYMENTS_WEBHOOK_SECRET:
       config?.razorpayPaymentsWebhookSecret ?? process.env.RAZORPAY_PAYMENTS_WEBHOOK_SECRET,
   };
-  // H-02/H-04/H-05/H-14: Bounded in-process replay/dedupe sets & per-tenant rate limiter
-  const seenOrderIdempotencyKeys = new Set<string>();
+  // H-04/H-05/H-14: Bounded in-process replay/dedupe sets & per-tenant rate limiter
   const seenWhatsAppSendKeys = new Set<string>();
   const seenWhatsAppWebhookKeys = new Set<string>();
   const seenRazorpayPaymentWebhookKeys = new Set<string>();
   const whatsappSendRateBuckets = new Map<string, { count: number; windowStartMs: number }>();
+
+  const isDurableWebhookStoreRequired = (): boolean => {
+    const flag = process.env.REQUIRE_DURABLE_WEBHOOK_STORE;
+    return flag === 'true' || (nodeEnv === 'production' && flag !== 'false');
+  };
 
   const checkWhatsAppSendRateLimit = (
     tenantId: string,
@@ -554,10 +558,10 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
           return;
         }
-        if (process.env.REQUIRE_DURABLE_WEBHOOK_STORE === 'true') {
+        if (isDurableWebhookStoreRequired()) {
           sendJson(res, 503, {
             error: 'DURABLE_STORE_REQUIRED',
-            message: 'Durable webhook persistence is required when REQUIRE_DURABLE_WEBHOOK_STORE=true.',
+            message: 'Durable webhook persistence is required in production or when REQUIRE_DURABLE_WEBHOOK_STORE=true.',
           });
           return;
         }
@@ -680,6 +684,15 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           });
           return;
         }
+        // H-13/H-14: Unconditionally fail closed on production WhatsApp dispatch until persistent consent/idempotency DB lands
+        const waSandboxMode = (whatsappEnv.WHATSAPP_SANDBOX_MODE ?? '').trim().toLowerCase();
+        if (waSandboxMode === 'false' || waSandboxMode === '0' || waSandboxMode === 'no') {
+          sendJson(res, 503, {
+            error: 'PERSISTENT_CONSENT_AND_IDEMPOTENCY_REQUIRED',
+            message: 'Production WhatsApp dispatch requires persistent consent and idempotency storage.',
+          });
+          return;
+        }
         const rateCheck = checkWhatsAppSendRateLimit(auth.ctx.tenantId, Date.now());
         if (!rateCheck.allowed) {
           sendJson(
@@ -693,7 +706,6 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           );
           return;
         }
-        recordBoundedKey(seenWhatsAppSendKeys, scopedSendKey);
         const sendResult = await sendTemplateMessage(
           {
             to: phoneCheck.digits,
@@ -705,6 +717,10 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           },
           { env: whatsappEnv }
         );
+        // H-16: Record idempotency key ONLY when dispatched or outcome is ambiguous (never burn key on NOT_CONFIGURED/REJECTED)
+        if (sendResult.ok || sendResult.outcome === 'UNKNOWN') {
+          recordBoundedKey(seenWhatsAppSendKeys, scopedSendKey);
+        }
         if (!sendResult.ok) {
           const status =
             sendResult.errorCode === 'NOT_CONFIGURED' ||
@@ -764,10 +780,10 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 400, { error: 'INVALID_RAZORPAY_WEBHOOK_PAYLOAD' });
           return;
         }
-        if (process.env.REQUIRE_DURABLE_WEBHOOK_STORE === 'true') {
+        if (isDurableWebhookStoreRequired()) {
           sendJson(res, 503, {
             error: 'DURABLE_STORE_REQUIRED',
-            message: 'Durable webhook persistence is required when REQUIRE_DURABLE_WEBHOOK_STORE=true.',
+            message: 'Durable webhook persistence is required in production or when REQUIRE_DURABLE_WEBHOOK_STORE=true.',
           });
           return;
         }
@@ -864,14 +880,6 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           CONTROL_CHARS_REGEX.test(body.receipt)
         ) {
           sendJson(res, 400, { error: 'INVALID_ORDER_INPUT' });
-          return;
-        }
-        const scopedOrderKey = `${auth.ctx.tenantId}:${idemKey}`;
-        if (seenOrderIdempotencyKeys.has(scopedOrderKey)) {
-          sendJson(res, 409, {
-            error: 'DUPLICATE_ORDER_REQUEST',
-            message: 'An order request with this Idempotency-Key has already been received.',
-          });
           return;
         }
         if (!isRazorpayPaymentsConfigured(razorpayPaymentsEnv)) {
