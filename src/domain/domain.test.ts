@@ -4437,3 +4437,238 @@ test('[T-V1433-01] V14.33 SWOT solutions: CSV roster importer, 8-gate multi-city
   assert.ok(qrSrc.includes('min-h-11'));
   assert.ok(qrSrc.includes('does not confirm server attendance'));
 });
+
+test('[T-V1434-01] V14.34 Behavioral: Strict mutation schemas, semantic checks, session/detail race guards, draft identity isolation, and date validation', async () => {
+  const api = await import('./productApiClient');
+
+  const sampleBooking = {
+    id: 'bk-11111111-1111-4111-8111-111111111111',
+    tenantId: 't-aaaa',
+    buyerUserId: 'u-buyer-1',
+    agencyTenantId: 't-aaaa',
+    propertyId: 'prop-1',
+    title: 'Grand Gala Dinner',
+    roleCode: 'BANQUET_SERVER',
+    headcount: 6,
+    startsAt: '2026-12-27T12:00:00.000Z',
+    endsAt: '2026-12-27T18:00:00.000Z',
+    status: 'RECONCILING',
+    rowVersion: 2,
+    createdAt: '2026-12-26T10:00:00.000Z',
+  };
+
+  const sampleAssignment = {
+    id: 'as-11111111-1111-4111-8111-111111111111',
+    tenantId: 't-aaaa',
+    bookingId: sampleBooking.id,
+    seatNo: 1,
+    workerId: 'w-1',
+    workerUserId: 'u-worker-1',
+    workerName: 'Ravi Kumar',
+    status: 'ACCEPTED',
+    replacesId: null,
+    rowVersion: 2,
+    checkedInAt: null,
+    checkedOutAt: null,
+    createdAt: '2026-12-26T10:05:00.000Z',
+  };
+
+  const sampleReport = {
+    id: 'rp-11111111-1111-4111-8111-111111111111',
+    tenantId: 't-aaaa',
+    bookingId: sampleBooking.id,
+    revisionNo: 1,
+    submittedBy: 'u-agency-1',
+    verifiedHeadcount: 1,
+    approvedBy: 'u-buyer-1',
+    status: 'APPROVED',
+    notes: 'Verified against attendance events.',
+    createdAt: '2026-12-26T19:00:00.000Z',
+  };
+
+  const sampleDispute = {
+    id: 'dp-11111111-1111-4111-8111-111111111111',
+    tenantId: 't-aaaa',
+    bookingId: sampleBooking.id,
+    openedBy: 'u-buyer-1',
+    resolvedBy: null,
+    status: 'OPEN',
+    evidenceNote: 'Late breakdown.',
+    resolutionNote: null,
+    rowVersion: 1,
+    createdAt: '2026-12-26T19:30:00.000Z',
+  };
+
+  const sampleUser = {
+    sub: 'u-buyer-1',
+    tenantId: 't-aaaa',
+    role: 'BUYER',
+    displayName: 'Ananya Rao',
+    propertyId: 'prop-1',
+  };
+
+  // 1. P1-10A: Empty object {} MUST be rejected by all 5 strict mutation validators
+  assert.equal(api.validateLogoutResponse({}).ok, false);
+  assert.equal(api.validateAssignmentMutationResponse({}).ok, false);
+  assert.equal(api.validateReportReviewResponse({}).ok, false);
+  assert.equal(api.validateDisputeMutationResponse({}).ok, false);
+  assert.equal(api.validateClockResponse({}).ok, false);
+
+  // 2. P1-10B: Semantic validation on login, logout, clock, list & detail persistenceMode
+  assert.equal(
+    api.validateLoginResponse({
+      token: 'tok-123',
+      audience: 'admin-v1',
+      persistenceMode: 'memory',
+      user: sampleUser,
+    }).ok,
+    false,
+    'Login must reject unexpected audience'
+  );
+  assert.equal(
+    api.validateLoginResponse({
+      token: 'tok-123',
+      audience: 'product-v1',
+      persistenceMode: 'sqlite',
+      user: sampleUser,
+    }).ok,
+    false,
+    'Login must reject unsupported persistenceMode'
+  );
+  assert.equal(
+    api.validateLoginResponse({
+      token: 'tok-123',
+      audience: 'product-v1',
+      persistenceMode: 'postgres',
+      user: sampleUser,
+    }).ok,
+    true
+  );
+
+  assert.equal(api.validateLogoutResponse({ loggedOut: false, persistenceMode: 'memory' }).ok, false);
+  assert.equal(api.validateLogoutResponse({ loggedOut: true, persistenceMode: 'redis' }).ok, false);
+  assert.equal(api.validateLogoutResponse({ loggedOut: true, persistenceMode: 'memory' }).ok, true);
+
+  assert.equal(api.validateClockResponse({ clocked: false, jti: 'jti-1' }).ok, false);
+  assert.equal(api.validateClockResponse({ clocked: true, jti: 'jti-1', action: 'BREAK' }).ok, false);
+  assert.equal(
+    api.validateClockResponse({
+      clocked: true,
+      jti: 'jti-1',
+      action: 'CHECK_IN',
+      assignment: sampleAssignment,
+      booking: sampleBooking,
+      persistenceMode: 'postgres',
+    }).ok,
+    true
+  );
+
+  assert.equal(
+    api.validateAssignmentMutationResponse({ assignment: sampleAssignment, persistenceMode: 'memory' }).ok,
+    true
+  );
+  assert.equal(
+    api.validateAssignmentMutationResponse({ assignment: { id: 'as-1' }, persistenceMode: 'memory' }).ok,
+    false
+  );
+
+  assert.equal(
+    api.validateReportReviewResponse({
+      report: sampleReport,
+      booking: { ...sampleBooking, status: 'CLOSED', rowVersion: 3 },
+      persistenceMode: 'postgres',
+    }).ok,
+    true
+  );
+  assert.equal(
+    api.validateReportReviewResponse({ report: sampleReport, booking: {}, persistenceMode: 'postgres' }).ok,
+    false,
+    'Invalid optional booking must fail report review validation'
+  );
+
+  assert.equal(
+    api.validateDisputeMutationResponse({ dispute: sampleDispute, persistenceMode: 'memory' }).ok,
+    true
+  );
+  assert.equal(
+    api.validateDisputeMutationResponse({ dispute: { ...sampleDispute, status: 'MAGIC' }, persistenceMode: 'memory' }).ok,
+    false
+  );
+
+  assert.equal(
+    api.validateBookingsListResponse({
+      items: [sampleBooking],
+      nextCursor: null,
+      total: 1,
+      persistenceMode: 'invalid',
+    }).ok,
+    false
+  );
+
+  // 3. P1-09B: Session generation guard aborts in-flight requests and rejects stale chains
+  const guard = api.createSessionGenGuard();
+  const opGen1 = guard.current();
+  const req1 = guard.beginRequest();
+  assert.equal(guard.inFlightCount(), 1);
+  assert.equal(guard.isCurrent(opGen1), true);
+  assert.equal(req1.controller.signal.aborted, false);
+
+  const opGen2 = guard.invalidate();
+  assert.ok(opGen2 > opGen1);
+  assert.equal(req1.controller.signal.aborted, true);
+  assert.equal(guard.isCurrent(opGen1), false);
+  assert.equal(guard.isCurrent(opGen2), true);
+  assert.equal(guard.inFlightCount(), 0);
+  req1.release();
+
+  // 4. P1-09C: Detail request tracker cancels earlier fetch and prevents out-of-order overwrite
+  const tracker = api.createDetailRequestTracker();
+  const slot1 = tracker.begin();
+  assert.equal(tracker.isLatest(slot1.seq), true);
+  assert.equal(slot1.controller.signal.aborted, false);
+
+  const slot2 = tracker.begin();
+  assert.equal(slot1.controller.signal.aborted, true, 'Starting detail #2 must abort detail #1');
+  assert.equal(tracker.isLatest(slot1.seq), false, 'Slower detail #1 must be rejected');
+  assert.equal(tracker.isLatest(slot2.seq), true);
+
+  tracker.cancel();
+  assert.equal(slot2.controller.signal.aborted, true);
+  assert.equal(tracker.isLatest(slot2.seq), false);
+  slot1.release();
+  slot2.release();
+
+  // 5. P1-09A: Draft preservation requires exact userId + tenantId match (case-insensitive)
+  const ownerA = { userId: '11111111-AAAA-4111-8111-111111111111', tenantId: '22222222-BBBB-4222-8222-222222222222' };
+  assert.equal(
+    api.shouldPreserveDraftForIdentity(ownerA, {
+      userId: '11111111-aaaa-4111-8111-111111111111',
+      tenantId: '22222222-bbbb-4222-8222-222222222222',
+    }),
+    true
+  );
+  assert.equal(
+    api.shouldPreserveDraftForIdentity(ownerA, { userId: 'other-user', tenantId: ownerA.tenantId }),
+    false
+  );
+  assert.equal(
+    api.shouldPreserveDraftForIdentity(ownerA, { userId: ownerA.userId, tenantId: 'other-tenant' }),
+    false
+  );
+  assert.equal(api.shouldPreserveDraftForIdentity(ownerA, null), false);
+  assert.equal(api.shouldPreserveDraftForIdentity(null, ownerA), false);
+  assert.equal(api.shouldPreserveDraftForIdentity({ userId: '', tenantId: 't' }, { userId: '', tenantId: 't' }), false);
+
+  // 6. P2-03: Date validation never throws RangeError and rejects invalid/reversed ranges
+  assert.equal(api.validateBookingDateRange('', '2026-12-27T18:00').ok, false);
+  assert.equal(api.validateBookingDateRange('not-a-date', '2026-12-27T18:00').ok, false);
+  assert.equal(api.validateBookingDateRange('2026-12-27T18:00', 'bad-end').ok, false);
+  assert.equal(api.validateBookingDateRange('2026-12-27T18:00', '2026-12-27T18:00').ok, false);
+  assert.equal(api.validateBookingDateRange('2026-12-27T19:00', '2026-12-27T18:00').ok, false);
+  const validRange = api.validateBookingDateRange('2026-12-27T12:00:00.000Z', '2026-12-27T18:00:00.000Z');
+  assert.equal(validRange.ok, true);
+  if (validRange.ok) {
+    assert.equal(validRange.startsAtIso, '2026-12-27T12:00:00.000Z');
+    assert.equal(validRange.endsAtIso, '2026-12-27T18:00:00.000Z');
+  }
+});

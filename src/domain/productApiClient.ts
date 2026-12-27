@@ -1,12 +1,14 @@
 /**
- * AtithiOps V14.32 — Client Session Generation Guard (P1-09) &
- * Zero-Dependency Runtime Response Schema Validators (P1-10)
+ * AtithiOps V14.34 — Client Session Generation Guard (P1-09A/B/C),
+ * Identity-Bound Draft Protection, Date Validation & Strict Runtime
+ * Response Schema Validators (P1-10A/B).
  *
  * Pure TypeScript module (zero React / DOM / Node dependencies) so it can be
  * shared by ProductShellView and exercised directly in domain unit tests.
  */
 
 export type ClientUserRole = 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN';
+export type ClientPersistenceMode = 'memory' | 'postgres';
 export type ClientBookingStatus =
   | 'OPEN'
   | 'ALLOCATED'
@@ -18,6 +20,12 @@ export type ClientAssignmentStatus = 'OFFERED' | 'ACCEPTED' | 'DECLINED' | 'REPL
 export type ClientQrPurpose = 'CHECK_IN' | 'CHECK_OUT';
 export type ClientReportStatus = 'SUBMITTED' | 'APPROVED' | 'REVISION_REQUESTED';
 export type ClientDisputeStatus = 'OPEN' | 'UNDER_REVIEW' | 'RESOLVED' | 'REJECTED';
+
+export const EXPECTED_PRODUCT_AUDIENCE = 'product-v1' as const;
+export const ALLOWED_PERSISTENCE_MODES: ReadonlySet<ClientPersistenceMode> = new Set([
+  'memory',
+  'postgres',
+]);
 
 export interface ClientSessionUser {
   sub: string;
@@ -95,7 +103,7 @@ export interface ClientBookingDetail {
   assignments: ClientAssignmentItem[];
   reports: ClientReportItem[];
   disputes: ClientDisputeItem[];
-  persistenceMode: string;
+  persistenceMode: ClientPersistenceMode;
 }
 
 export interface ClientBookingsListResponse {
@@ -103,14 +111,19 @@ export interface ClientBookingsListResponse {
   nextCursor: string | null;
   total: number;
   availableWorkers?: ClientWorkerOption[];
-  persistenceMode?: string;
+  persistenceMode?: ClientPersistenceMode;
 }
 
 export interface ClientLoginResponse {
   token: string;
-  audience: string;
-  persistenceMode: string;
+  audience: typeof EXPECTED_PRODUCT_AUDIENCE;
+  persistenceMode: ClientPersistenceMode;
   user: ClientSessionUser;
+}
+
+export interface ClientLogoutResponse {
+  loggedOut: true;
+  persistenceMode: ClientPersistenceMode;
 }
 
 export interface ClientGateTokenResponse {
@@ -120,8 +133,12 @@ export interface ClientGateTokenResponse {
 }
 
 export interface ClientClockResponse {
-  clocked: boolean;
+  clocked: true;
   jti: string;
+  action?: ClientQrPurpose;
+  assignment?: ClientAssignmentItem;
+  booking?: ClientBookingItem;
+  persistenceMode?: ClientPersistenceMode;
 }
 
 export interface ClientBookingMutationResponse {
@@ -129,8 +146,24 @@ export interface ClientBookingMutationResponse {
   idempotentReplay?: boolean;
 }
 
+export interface ClientAssignmentMutationResponse {
+  assignment: ClientAssignmentItem;
+  persistenceMode: ClientPersistenceMode;
+}
+
 export interface ClientReportMutationResponse {
   report: ClientReportItem;
+}
+
+export interface ClientReportReviewResponse {
+  report: ClientReportItem;
+  booking?: ClientBookingItem;
+  persistenceMode: ClientPersistenceMode;
+}
+
+export interface ClientDisputeMutationResponse {
+  dispute: ClientDisputeItem;
+  persistenceMode: ClientPersistenceMode;
 }
 
 export interface ClientAssignmentsMutationResponse {
@@ -144,7 +177,39 @@ export type ValidationResult<T> =
 export type SchemaValidator<T> = (payload: unknown) => ValidationResult<T>;
 
 // ---------------------------------------------------------------------------
-// P1-09: Monotonic Session Generation + Multi-Request Abort Guard
+// P1-09A: Identity-Bound Draft Preservation
+// ---------------------------------------------------------------------------
+
+export interface DraftOwnerIdentity {
+  userId: string;
+  tenantId: string;
+}
+
+export interface PreservedDraftEnvelope<T> {
+  owner: DraftOwnerIdentity;
+  draft: T;
+}
+
+/**
+ * Preserved drafts may ONLY be restored or kept when the next authenticated
+ * session matches both `userId` and `tenantId` (case-insensitive exact match).
+ * Returns `false` if either identity is missing or differs.
+ */
+export function shouldPreserveDraftForIdentity(
+  preservedOwner: DraftOwnerIdentity | null | undefined,
+  nextOwner: DraftOwnerIdentity | null | undefined
+): boolean {
+  if (!preservedOwner || !nextOwner) return false;
+  const pUser = preservedOwner.userId.trim().toLowerCase();
+  const pTenant = preservedOwner.tenantId.trim().toLowerCase();
+  const nUser = nextOwner.userId.trim().toLowerCase();
+  const nTenant = nextOwner.tenantId.trim().toLowerCase();
+  if (!pUser || !pTenant || !nUser || !nTenant) return false;
+  return pUser === nUser && pTenant === nTenant;
+}
+
+// ---------------------------------------------------------------------------
+// P1-09B: Monotonic Session Generation + Multi-Request Abort Guard
 // ---------------------------------------------------------------------------
 
 export interface SessionGenGuard {
@@ -198,7 +263,89 @@ export function createSessionGenGuard(): SessionGenGuard {
 }
 
 // ---------------------------------------------------------------------------
-// P1-10: Lightweight Zero-Dependency Runtime Response Schema Validators
+// P1-09C: Same-Session Detail Request Race Guard
+// ---------------------------------------------------------------------------
+
+export interface DetailRequestTracker {
+  /** Cancels any previous in-flight detail fetch and starts a new sequence slot. */
+  begin(): { seq: number; controller: AbortController; release: () => void };
+  /** True only if `seq` is still the latest detail request issued. */
+  isLatest(seq: number): boolean;
+  /** Cancels the currently active detail fetch and invalidates its sequence slot. */
+  cancel(): void;
+  /** Current sequence number (monotonic). */
+  currentSeq(): number;
+}
+
+export function createDetailRequestTracker(): DetailRequestTracker {
+  let seq = 0;
+  let activeController: AbortController | null = null;
+
+  return {
+    begin: () => {
+      if (activeController && !activeController.signal.aborted) {
+        activeController.abort();
+      }
+      seq += 1;
+      const requestSeq = seq;
+      const controller = new AbortController();
+      activeController = controller;
+      const release = () => {
+        if (activeController === controller) {
+          activeController = null;
+        }
+      };
+      return { seq: requestSeq, controller, release };
+    },
+    isLatest: (candidateSeq: number) => candidateSeq === seq,
+    cancel: () => {
+      seq += 1;
+      if (activeController && !activeController.signal.aborted) {
+        activeController.abort();
+      }
+      activeController = null;
+    },
+    currentSeq: () => seq,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// P2-03: Booking Date Range Validation (never throws RangeError)
+// ---------------------------------------------------------------------------
+
+export type BookingDateValidationResult =
+  | { ok: true; startsAtIso: string; endsAtIso: string }
+  | { ok: false; reason: string };
+
+export function validateBookingDateRange(
+  startsAtRaw: string,
+  endsAtRaw: string
+): BookingDateValidationResult {
+  const startTrimmed = startsAtRaw.trim();
+  const endTrimmed = endsAtRaw.trim();
+  if (!startTrimmed || !endTrimmed) {
+    return { ok: false, reason: 'Both start and end date/time values are required.' };
+  }
+  const startMs = Date.parse(startTrimmed);
+  if (!Number.isFinite(startMs)) {
+    return { ok: false, reason: 'Start date/time is invalid. Please pick a valid date and time.' };
+  }
+  const endMs = Date.parse(endTrimmed);
+  if (!Number.isFinite(endMs)) {
+    return { ok: false, reason: 'End date/time is invalid. Please pick a valid date and time.' };
+  }
+  if (endMs <= startMs) {
+    return { ok: false, reason: 'End date/time must be strictly after the start date/time.' };
+  }
+  return {
+    ok: true,
+    startsAtIso: new Date(startMs).toISOString(),
+    endsAtIso: new Date(endMs).toISOString(),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// P1-10A/B: Strict Zero-Dependency Runtime Response Schema Validators
 // ---------------------------------------------------------------------------
 
 const VALID_ROLES = new Set<ClientUserRole>(['BUYER', 'AGENCY', 'WORKER', 'ADMIN']);
@@ -253,6 +400,10 @@ function isSafePosInt(v: unknown): v is number {
   return typeof v === 'number' && Number.isSafeInteger(v) && v >= 1;
 }
 
+function isPersistenceMode(v: unknown): v is ClientPersistenceMode {
+  return typeof v === 'string' && ALLOWED_PERSISTENCE_MODES.has(v as ClientPersistenceMode);
+}
+
 export function validateSessionUser(payload: unknown): ValidationResult<ClientSessionUser> {
   if (!isRecord(payload)) return { ok: false, reason: 'Session user payload must be an object.' };
   if (!isNonEmptyString(payload.sub)) return { ok: false, reason: 'Missing valid user.sub.' };
@@ -281,9 +432,17 @@ export function validateSessionUser(payload: unknown): ValidationResult<ClientSe
 export function validateLoginResponse(payload: unknown): ValidationResult<ClientLoginResponse> {
   if (!isRecord(payload)) return { ok: false, reason: 'Login response must be an object.' };
   if (!isNonEmptyString(payload.token)) return { ok: false, reason: 'Missing session token in login response.' };
-  if (!isNonEmptyString(payload.audience)) return { ok: false, reason: 'Missing audience in login response.' };
-  if (!isNonEmptyString(payload.persistenceMode)) {
-    return { ok: false, reason: 'Missing persistenceMode in login response.' };
+  if (payload.audience !== EXPECTED_PRODUCT_AUDIENCE) {
+    return {
+      ok: false,
+      reason: `Unexpected token audience; expected "${EXPECTED_PRODUCT_AUDIENCE}".`,
+    };
+  }
+  if (!isPersistenceMode(payload.persistenceMode)) {
+    return {
+      ok: false,
+      reason: 'Invalid persistenceMode in login response; expected "memory" or "postgres".',
+    };
   }
   const userCheck = validateSessionUser(payload.user);
   if (!userCheck.ok) return { ok: false, reason: `Login user invalid: ${userCheck.reason}` };
@@ -291,9 +450,29 @@ export function validateLoginResponse(payload: unknown): ValidationResult<Client
     ok: true,
     value: {
       token: payload.token,
-      audience: payload.audience,
+      audience: EXPECTED_PRODUCT_AUDIENCE,
       persistenceMode: payload.persistenceMode,
       user: userCheck.value,
+    },
+  };
+}
+
+export function validateLogoutResponse(payload: unknown): ValidationResult<ClientLogoutResponse> {
+  if (!isRecord(payload)) return { ok: false, reason: 'Logout response must be an object.' };
+  if (payload.loggedOut !== true) {
+    return { ok: false, reason: 'Logout response must include loggedOut: true.' };
+  }
+  if (!isPersistenceMode(payload.persistenceMode)) {
+    return {
+      ok: false,
+      reason: 'Invalid persistenceMode in logout response; expected "memory" or "postgres".',
+    };
+  }
+  return {
+    ok: true,
+    value: {
+      loggedOut: true,
+      persistenceMode: payload.persistenceMode,
     },
   };
 }
@@ -321,7 +500,7 @@ export function validateBookingItem(payload: unknown): ValidationResult<ClientBo
   return { ok: true, value: payload as unknown as ClientBookingItem };
 }
 
-function validateAssignmentItem(payload: unknown): ValidationResult<ClientAssignmentItem> {
+export function validateAssignmentItem(payload: unknown): ValidationResult<ClientAssignmentItem> {
   if (!isRecord(payload)) return { ok: false, reason: 'Assignment item must be an object.' };
   if (!isNonEmptyString(payload.id)) return { ok: false, reason: 'Missing assignment.id.' };
   if (!isNonEmptyString(payload.tenantId)) return { ok: false, reason: 'Missing assignment.tenantId.' };
@@ -345,7 +524,7 @@ function validateAssignmentItem(payload: unknown): ValidationResult<ClientAssign
   return { ok: true, value: payload as unknown as ClientAssignmentItem };
 }
 
-function validateReportItem(payload: unknown): ValidationResult<ClientReportItem> {
+export function validateReportItem(payload: unknown): ValidationResult<ClientReportItem> {
   if (!isRecord(payload)) return { ok: false, reason: 'Report item must be an object.' };
   if (!isNonEmptyString(payload.id)) return { ok: false, reason: 'Missing report.id.' };
   if (!isNonEmptyString(payload.tenantId)) return { ok: false, reason: 'Missing report.tenantId.' };
@@ -364,7 +543,7 @@ function validateReportItem(payload: unknown): ValidationResult<ClientReportItem
   return { ok: true, value: payload as unknown as ClientReportItem };
 }
 
-function validateDisputeItem(payload: unknown): ValidationResult<ClientDisputeItem> {
+export function validateDisputeItem(payload: unknown): ValidationResult<ClientDisputeItem> {
   if (!isRecord(payload)) return { ok: false, reason: 'Dispute item must be an object.' };
   if (!isNonEmptyString(payload.id)) return { ok: false, reason: 'Missing dispute.id.' };
   if (!isNonEmptyString(payload.tenantId)) return { ok: false, reason: 'Missing dispute.tenantId.' };
@@ -409,8 +588,8 @@ export function validateBookingsListResponse(
       }
     }
   }
-  if (payload.persistenceMode !== undefined && !isNonEmptyString(payload.persistenceMode)) {
-    return { ok: false, reason: 'persistenceMode must be a non-empty string.' };
+  if (payload.persistenceMode !== undefined && !isPersistenceMode(payload.persistenceMode)) {
+    return { ok: false, reason: 'persistenceMode must be "memory" or "postgres".' };
   }
   return { ok: true, value: payload as unknown as ClientBookingsListResponse };
 }
@@ -442,8 +621,8 @@ export function validateBookingDetailResponse(
     const check = validateDisputeItem(payload.disputes[i]);
     if (!check.ok) return { ok: false, reason: `disputes[${i}] invalid: ${check.reason}` };
   }
-  if (!isNonEmptyString(payload.persistenceMode)) {
-    return { ok: false, reason: 'Booking detail missing persistenceMode.' };
+  if (!isPersistenceMode(payload.persistenceMode)) {
+    return { ok: false, reason: 'Booking detail persistenceMode must be "memory" or "postgres".' };
   }
   return { ok: true, value: payload as unknown as ClientBookingDetail };
 }
@@ -455,6 +634,24 @@ export function validateBookingMutationResponse(
   const check = validateBookingItem(payload.booking);
   if (!check.ok) return { ok: false, reason: `booking invalid: ${check.reason}` };
   return { ok: true, value: payload as unknown as ClientBookingMutationResponse };
+}
+
+export function validateAssignmentMutationResponse(
+  payload: unknown
+): ValidationResult<ClientAssignmentMutationResponse> {
+  if (!isRecord(payload)) return { ok: false, reason: 'Assignment mutation response must be an object.' };
+  const check = validateAssignmentItem(payload.assignment);
+  if (!check.ok) return { ok: false, reason: `assignment invalid: ${check.reason}` };
+  if (!isPersistenceMode(payload.persistenceMode)) {
+    return { ok: false, reason: 'Assignment mutation persistenceMode must be "memory" or "postgres".' };
+  }
+  return {
+    ok: true,
+    value: {
+      assignment: check.value,
+      persistenceMode: payload.persistenceMode,
+    },
+  };
 }
 
 export function validateGateTokenResponse(
@@ -471,8 +668,27 @@ export function validateGateTokenResponse(
 
 export function validateClockResponse(payload: unknown): ValidationResult<ClientClockResponse> {
   if (!isRecord(payload)) return { ok: false, reason: 'Clock response must be an object.' };
-  if (typeof payload.clocked !== 'boolean') return { ok: false, reason: 'Missing clocked boolean.' };
+  if (payload.clocked !== true) {
+    return { ok: false, reason: 'Clock response must confirm clocked: true.' };
+  }
   if (!isNonEmptyString(payload.jti)) return { ok: false, reason: 'Missing clock jti.' };
+  if (
+    payload.action !== undefined &&
+    (!isString(payload.action) || !VALID_QR_PURPOSES.has(payload.action as ClientQrPurpose))
+  ) {
+    return { ok: false, reason: 'Invalid clock action enum; expected CHECK_IN or CHECK_OUT.' };
+  }
+  if (payload.assignment !== undefined) {
+    const aCheck = validateAssignmentItem(payload.assignment);
+    if (!aCheck.ok) return { ok: false, reason: `clock assignment invalid: ${aCheck.reason}` };
+  }
+  if (payload.booking !== undefined) {
+    const bCheck = validateBookingItem(payload.booking);
+    if (!bCheck.ok) return { ok: false, reason: `clock booking invalid: ${bCheck.reason}` };
+  }
+  if (payload.persistenceMode !== undefined && !isPersistenceMode(payload.persistenceMode)) {
+    return { ok: false, reason: 'Clock persistenceMode must be "memory" or "postgres".' };
+  }
   return { ok: true, value: payload as unknown as ClientClockResponse };
 }
 
@@ -483,6 +699,49 @@ export function validateReportMutationResponse(
   const check = validateReportItem(payload.report);
   if (!check.ok) return { ok: false, reason: `report invalid: ${check.reason}` };
   return { ok: true, value: payload as unknown as ClientReportMutationResponse };
+}
+
+export function validateReportReviewResponse(
+  payload: unknown
+): ValidationResult<ClientReportReviewResponse> {
+  if (!isRecord(payload)) return { ok: false, reason: 'Report review response must be an object.' };
+  const reportCheck = validateReportItem(payload.report);
+  if (!reportCheck.ok) return { ok: false, reason: `report invalid: ${reportCheck.reason}` };
+  let booking: ClientBookingItem | undefined;
+  if (payload.booking !== undefined) {
+    const bookingCheck = validateBookingItem(payload.booking);
+    if (!bookingCheck.ok) return { ok: false, reason: `booking invalid: ${bookingCheck.reason}` };
+    booking = bookingCheck.value;
+  }
+  if (!isPersistenceMode(payload.persistenceMode)) {
+    return { ok: false, reason: 'Report review persistenceMode must be "memory" or "postgres".' };
+  }
+  return {
+    ok: true,
+    value: {
+      report: reportCheck.value,
+      ...(booking ? { booking } : {}),
+      persistenceMode: payload.persistenceMode,
+    },
+  };
+}
+
+export function validateDisputeMutationResponse(
+  payload: unknown
+): ValidationResult<ClientDisputeMutationResponse> {
+  if (!isRecord(payload)) return { ok: false, reason: 'Dispute mutation response must be an object.' };
+  const check = validateDisputeItem(payload.dispute);
+  if (!check.ok) return { ok: false, reason: `dispute invalid: ${check.reason}` };
+  if (!isPersistenceMode(payload.persistenceMode)) {
+    return { ok: false, reason: 'Dispute mutation persistenceMode must be "memory" or "postgres".' };
+  }
+  return {
+    ok: true,
+    value: {
+      dispute: check.value,
+      persistenceMode: payload.persistenceMode,
+    },
+  };
 }
 
 export function validateAssignmentsMutationResponse(
@@ -497,11 +756,4 @@ export function validateAssignmentsMutationResponse(
     if (!check.ok) return { ok: false, reason: `assignments[${i}] invalid: ${check.reason}` };
   }
   return { ok: true, value: payload as unknown as ClientAssignmentsMutationResponse };
-}
-
-export function validateGenericObjectResponse(
-  payload: unknown
-): ValidationResult<Record<string, unknown>> {
-  if (!isRecord(payload)) return { ok: false, reason: 'Expected JSON object response.' };
-  return { ok: true, value: payload };
 }

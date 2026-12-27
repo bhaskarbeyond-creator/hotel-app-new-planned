@@ -33,16 +33,22 @@ import {
 import { OfflineQrTokenCard } from '../components/OfflineQrTokenCard';
 import { CITY_LAUNCH_REGISTRY, getPilotCity } from '../data/cityLaunchConfig';
 import {
+  createDetailRequestTracker,
   createSessionGenGuard,
+  shouldPreserveDraftForIdentity,
+  validateAssignmentMutationResponse,
   validateAssignmentsMutationResponse,
+  validateBookingDateRange,
   validateBookingDetailResponse,
   validateBookingMutationResponse,
   validateBookingsListResponse,
   validateClockResponse,
+  validateDisputeMutationResponse,
   validateGateTokenResponse,
-  validateGenericObjectResponse,
   validateLoginResponse,
+  validateLogoutResponse,
   validateReportMutationResponse,
+  validateReportReviewResponse,
   validateSessionUser,
   type ClientAssignmentItem as AssignmentItem,
   type ClientBookingDetail as BookingDetail,
@@ -54,6 +60,7 @@ import {
   type ClientSessionUser as SessionUser,
   type ClientUserRole as UserRole,
   type ClientWorkerOption as WorkerOption,
+  type PreservedDraftEnvelope,
   type SchemaValidator,
 } from '../domain/productApiClient';
 import { useI18n } from '../i18n';
@@ -136,6 +143,7 @@ export function ProductShellView() {
   const { t } = useI18n();
   const pilotCity = useMemo(() => getPilotCity(), []);
   const loginEmailInputRef = useRef<HTMLInputElement | null>(null);
+  const tenantInputRef = useRef<HTMLInputElement | null>(null);
 
   // Bearer session token stays strictly in React memory (never localStorage/sessionStorage).
   const [token, setToken] = useState<string | null>(null);
@@ -143,11 +151,17 @@ export function ProductShellView() {
   const [persistenceMode, setPersistenceMode] = useState<string>('memory');
   const [audience, setAudience] = useState<string>('product-v1');
 
-  // P1-09: Monotonic session generation + multi-request AbortController guard
+  // P1-09B / P1-09C: Monotonic session generation + detail request race guards
   const sessionGuardRef = useRef(createSessionGenGuard());
+  const detailTrackerRef = useRef(createDetailRequestTracker());
+  const userRef = useRef<SessionUser | null>(null);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
 
-  // Login form state (per-user email + password; zero shared passcode, zero stored passwords)
+  // Login form state (per-user email + optional tenant + password; zero stored passwords)
   const [email, setEmail] = useState('buyer@grandpalace.demo');
+  const [tenantId, setTenantId] = useState('');
   const [role, setRole] = useState<UserRole>('BUYER');
   const [password, setPassword] = useState('');
   const [loginLoading, setLoginLoading] = useState(false);
@@ -182,7 +196,12 @@ export function ProductShellView() {
   const [newStartsAt, setNewStartsAt] = useState(() => toLocalDateTimeInput(3));
   const [newEndsAt, setNewEndsAt] = useState(() => toLocalDateTimeInput(9));
   const [bookingIdemKey, setBookingIdemKey] = useState<string>(() => makeUuidLikeKey('ui-bk'));
-  const [preservedDraft, setPreservedDraft] = useState<BookingDraftSnapshot | null>(null);
+  const [bookingFormError, setBookingFormError] = useState<string | null>(null);
+  const [preservedDraft, setPreservedDraft] = useState<PreservedDraftEnvelope<BookingDraftSnapshot> | null>(null);
+  const preservedDraftRef = useRef<PreservedDraftEnvelope<BookingDraftSnapshot> | null>(null);
+  useEffect(() => {
+    preservedDraftRef.current = preservedDraft;
+  }, [preservedDraft]);
 
   // Roster form
   const [selectedWorkerId, setSelectedWorkerId] = useState('');
@@ -222,11 +241,13 @@ export function ProductShellView() {
     const onOnline = () => setOnline(true);
     const onOffline = () => setOnline(false);
     const guard = sessionGuardRef.current;
+    const detailTracker = detailTrackerRef.current;
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      detailTracker.cancel();
       guard.invalidate();
     };
   }, []);
@@ -246,9 +267,11 @@ export function ProductShellView() {
     setNewStartsAt(toLocalDateTimeInput(3));
     setNewEndsAt(toLocalDateTimeInput(9));
     setBookingIdemKey(makeUuidLikeKey('ui-bk'));
+    setBookingFormError(null);
     setReportNotes('Shift completed smoothly; gate attendance verified.');
     setDisputeEvidence('Gate register shows 25 minutes post-event breakdown.');
     setResolutionNotes({});
+    setMintedQrByAssignment({});
     setSelectedWorkerId('');
     setSeatNoInput(1);
     setSearchQuery('');
@@ -257,9 +280,15 @@ export function ProductShellView() {
 
   const clearSession = useCallback(
     (notice?: ApiErrorState, options?: { preserveDraft?: boolean }) => {
+      detailTrackerRef.current.cancel();
       sessionGuardRef.current.invalidate();
-      if (options?.preserveDraft) {
-        setPreservedDraft({ ...latestDraftRef.current });
+      const activeUser = userRef.current;
+      const canPreserve = Boolean(options?.preserveDraft && activeUser?.sub && activeUser?.tenantId);
+      if (canPreserve && activeUser) {
+        setPreservedDraft({
+          owner: { userId: activeUser.sub, tenantId: activeUser.tenantId },
+          draft: { ...latestDraftRef.current },
+        });
       } else {
         setPreservedDraft(null);
       }
@@ -278,7 +307,12 @@ export function ProductShellView() {
       setDetail(null);
       setMintedQrByAssignment({});
       setPartialSuccess(null);
-      if (!options?.preserveDraft) {
+      setBookingFormError(null);
+      // Always clear non-booking sensitive drafts on session clear/expiry
+      setReportNotes('');
+      setDisputeEvidence('');
+      setResolutionNotes({});
+      if (!canPreserve) {
         resetDrafts();
       }
       setApiError(notice ?? null);
@@ -301,12 +335,42 @@ export function ProductShellView() {
     async <T,>(
       path: string,
       validator: SchemaValidator<T>,
-      options: { method?: string; body?: unknown; headers?: Record<string, string>; overrideToken?: string | null } = {}
+      options: {
+        method?: string;
+        body?: unknown;
+        headers?: Record<string, string>;
+        overrideToken?: string | null;
+        expectedGen?: number;
+        externalSignal?: AbortSignal;
+      } = {}
     ): Promise<
       | { ok: true; status: number; data: T; gen: number }
       | { ok: false; aborted?: boolean; stale?: boolean; error: ApiErrorState }
     > => {
+      // P1-09B: Never dispatch a follow-up request from a superseded session generation
+      if (options.expectedGen !== undefined && !sessionGuardRef.current.isCurrent(options.expectedGen)) {
+        return {
+          ok: false,
+          aborted: true,
+          stale: true,
+          error: { status: 0, code: 'STALE_SESSION_RESPONSE', message: 'Ignored stale session request.' },
+        };
+      }
       const { gen, controller, release } = sessionGuardRef.current.beginRequest();
+      const onExternalAbort = () => {
+        if (!controller.signal.aborted) controller.abort();
+      };
+      if (options.externalSignal) {
+        if (options.externalSignal.aborted) {
+          release();
+          return {
+            ok: false,
+            aborted: true,
+            error: { status: 0, code: 'ABORTED', message: 'Request cancelled.' },
+          };
+        }
+        options.externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+      }
       const headers: Record<string, string> = {
         Accept: 'application/json',
         ...(options.headers ?? {}),
@@ -325,7 +389,7 @@ export function ProductShellView() {
           body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
           signal: controller.signal,
         });
-        // P1-09: discard response if session generation changed while in flight
+        // P1-09B: discard response if session generation changed while in flight
         if (!sessionGuardRef.current.isCurrent(gen)) {
           return {
             ok: false,
@@ -415,7 +479,11 @@ export function ProductShellView() {
         }
         return { ok: true, status: res.status, data: validated.value, gen };
       } catch (err) {
-        if (!sessionGuardRef.current.isCurrent(gen) || (err instanceof DOMException && err.name === 'AbortError')) {
+        if (
+          !sessionGuardRef.current.isCurrent(gen) ||
+          options.externalSignal?.aborted ||
+          (err instanceof DOMException && err.name === 'AbortError')
+        ) {
           return {
             ok: false,
             aborted: true,
@@ -427,6 +495,9 @@ export function ProductShellView() {
           error: { status: 0, code: 'NETWORK_ERROR', message: 'Unable to reach /api/v1 server.' },
         };
       } finally {
+        if (options.externalSignal) {
+          options.externalSignal.removeEventListener('abort', onExternalAbort);
+        }
         release();
       }
     },
@@ -434,13 +505,20 @@ export function ProductShellView() {
   );
 
   const loadBookings = useCallback(
-    async (opts?: { activeToken?: string | null; cursor?: string; append?: boolean }): Promise<boolean> => {
-      const callGen = sessionGuardRef.current.current();
+    async (opts?: {
+      activeToken?: string | null;
+      cursor?: string;
+      append?: boolean;
+      opGen?: number;
+    }): Promise<boolean> => {
+      const callGen = opts?.opGen ?? sessionGuardRef.current.current();
+      if (!sessionGuardRef.current.isCurrent(callGen)) return false;
       setLoadingList(true);
       const q = new URLSearchParams({ limit: '10' });
       if (opts?.cursor) q.set('cursor', opts.cursor);
       const res = await apiFetch(`/api/v1/bookings?${q.toString()}`, validateBookingsListResponse, {
         overrideToken: opts?.activeToken,
+        expectedGen: callGen,
       });
       if (!sessionGuardRef.current.isCurrent(callGen)) return false;
       setLoadingList(false);
@@ -465,39 +543,60 @@ export function ProductShellView() {
   );
 
   const loadBookingDetail = useCallback(
-    async (bookingId: string, activeToken?: string | null): Promise<boolean> => {
-      const callGen = sessionGuardRef.current.current();
-      setLoadingDetail(true);
-      const res = await apiFetch(
-        `/api/v1/bookings/${encodeURIComponent(bookingId)}`,
-        validateBookingDetailResponse,
-        { overrideToken: activeToken }
-      );
+    async (bookingId: string, activeToken?: string | null, opGen?: number): Promise<boolean> => {
+      const callGen = opGen ?? sessionGuardRef.current.current();
       if (!sessionGuardRef.current.isCurrent(callGen)) return false;
-      setLoadingDetail(false);
-      if (!res.ok) {
-        if (!res.aborted) setApiError(res.error);
-        return false;
+      // P1-09C: Cancel any previous detail fetch and guard against out-of-order completion
+      const detailSlot = detailTrackerRef.current.begin();
+      setLoadingDetail(true);
+      try {
+        const res = await apiFetch(
+          `/api/v1/bookings/${encodeURIComponent(bookingId)}`,
+          validateBookingDetailResponse,
+          {
+            overrideToken: activeToken,
+            expectedGen: callGen,
+            externalSignal: detailSlot.controller.signal,
+          }
+        );
+        if (!sessionGuardRef.current.isCurrent(callGen) || !detailTrackerRef.current.isLatest(detailSlot.seq)) {
+          return false;
+        }
+        setLoadingDetail(false);
+        if (!res.ok) {
+          if (!res.aborted) setApiError(res.error);
+          return false;
+        }
+        setDetail(res.data);
+        setSelectedId(bookingId);
+        return true;
+      } finally {
+        detailSlot.release();
       }
-      setDetail(res.data);
-      setSelectedId(bookingId);
-      return true;
     },
     [apiFetch]
   );
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const loginGen = sessionGuardRef.current.invalidate();
+    detailTrackerRef.current.cancel();
+    const opGen = sessionGuardRef.current.invalidate();
     setLoginLoading(true);
     setApiError(null);
     setToast(null);
+    const trimmedTenant = tenantId.trim();
     const loginRes = await apiFetch('/api/v1/auth/login', validateLoginResponse, {
       method: 'POST',
       overrideToken: null,
-      body: { email: email.trim(), password, role },
+      expectedGen: opGen,
+      body: {
+        email: email.trim(),
+        password,
+        role,
+        ...(trimmedTenant ? { tenantId: trimmedTenant } : {}),
+      },
     });
-    if (!sessionGuardRef.current.isCurrent(loginGen)) return;
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
     if (!loginRes.ok) {
       setLoginLoading(false);
       if (!loginRes.aborted) setApiError(loginRes.error);
@@ -509,24 +608,42 @@ export function ProductShellView() {
     setAudience(loginRes.data.audience);
     setPersistenceMode(loginRes.data.persistenceMode);
 
-    const meRes = await apiFetch('/api/v1/me', validateSessionUser, { overrideToken: issuedToken });
-    if (!sessionGuardRef.current.isCurrent(loginGen)) return;
+    const meRes = await apiFetch('/api/v1/me', validateSessionUser, {
+      overrideToken: issuedToken,
+      expectedGen: opGen,
+    });
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
     setLoginLoading(false);
     if (!meRes.ok) {
       if (!meRes.aborted) setApiError(meRes.error);
       return;
     }
+    // P1-09A: Only retain preserved draft if the new session matches exact userId + tenantId
+    const priorDraft = preservedDraftRef.current;
+    if (
+      !shouldPreserveDraftForIdentity(priorDraft?.owner, {
+        userId: meRes.data.sub,
+        tenantId: meRes.data.tenantId,
+      })
+    ) {
+      setPreservedDraft(null);
+      resetDrafts();
+    }
     setUser(meRes.data);
     setCooldownSeconds(0);
     setToast(`Signed in as ${meRes.data.displayName} (${meRes.data.role})`);
-    await loadBookings({ activeToken: issuedToken });
+    await loadBookings({ activeToken: issuedToken, opGen });
   };
 
   const handleLogout = async () => {
-    const logoutGen = sessionGuardRef.current.invalidate();
+    detailTrackerRef.current.cancel();
+    const opGen = sessionGuardRef.current.invalidate();
     setActionBusy(true);
-    const res = await apiFetch('/api/v1/auth/logout', validateGenericObjectResponse, { method: 'POST' });
-    if (!sessionGuardRef.current.isCurrent(logoutGen)) return;
+    const res = await apiFetch('/api/v1/auth/logout', validateLogoutResponse, {
+      method: 'POST',
+      expectedGen: opGen,
+    });
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
     setActionBusy(false);
     if (!res.ok && !res.aborted && res.error.status !== 401) {
       setApiError(res.error);
@@ -538,22 +655,30 @@ export function ProductShellView() {
 
   const handleCreateBooking = async (e: React.FormEvent) => {
     e.preventDefault();
-    const callGen = sessionGuardRef.current.current();
+    // P2-03: Validate date range before flipping busy state or invoking toISOString()
+    const dateCheck = validateBookingDateRange(newStartsAt, newEndsAt);
+    if (!dateCheck.ok) {
+      setBookingFormError(dateCheck.reason);
+      return;
+    }
+    setBookingFormError(null);
+    const opGen = sessionGuardRef.current.current();
     setActionBusy(true);
     setApiError(null);
     setPartialSuccess(null);
     const res = await apiFetch('/api/v1/bookings', validateBookingMutationResponse, {
       method: 'POST',
+      expectedGen: opGen,
       headers: { 'Idempotency-Key': bookingIdemKey },
       body: {
         title: newTitle.trim(),
         roleCode: newRoleCode.trim().toUpperCase(),
         headcount: Number(newHeadcount),
-        startsAt: new Date(newStartsAt).toISOString(),
-        endsAt: new Date(newEndsAt).toISOString(),
+        startsAt: dateCheck.startsAtIso,
+        endsAt: dateCheck.endsAtIso,
       },
     });
-    if (!sessionGuardRef.current.isCurrent(callGen)) return;
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
     setActionBusy(false);
     if (!res.ok) {
       if (!res.aborted) setApiError(res.error);
@@ -564,10 +689,10 @@ export function ProductShellView() {
     setPreservedDraft(null);
     setToast(`Created booking "${res.data.booking.title}" (v${res.data.booking.rowVersion}).`);
     const [listOk, detailOk] = await Promise.all([
-      loadBookings(),
-      loadBookingDetail(res.data.booking.id),
+      loadBookings({ opGen }),
+      loadBookingDetail(res.data.booking.id, undefined, opGen),
     ]);
-    if (!sessionGuardRef.current.isCurrent(callGen)) return;
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
     if (!listOk || !detailOk) {
       const failedCount = (listOk ? 0 : 1) + (detailOk ? 0 : 1);
       setPartialSuccess({
@@ -580,7 +705,7 @@ export function ProductShellView() {
   };
 
   const handleTransitionStatus = async (booking: BookingItem, nextStatus: BookingStatus) => {
-    const callGen = sessionGuardRef.current.current();
+    const opGen = sessionGuardRef.current.current();
     setActionBusy(true);
     setApiError(null);
     setPartialSuccess(null);
@@ -589,18 +714,22 @@ export function ProductShellView() {
       validateBookingMutationResponse,
       {
         method: 'PATCH',
+        expectedGen: opGen,
         body: { status: nextStatus, expectedVersion: booking.rowVersion },
       }
     );
-    if (!sessionGuardRef.current.isCurrent(callGen)) return;
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
     setActionBusy(false);
     if (!res.ok) {
       if (!res.aborted) setApiError(res.error);
       return;
     }
     setToast(`Booking moved to ${res.data.booking.status} (v${res.data.booking.rowVersion}).`);
-    const [listOk, detailOk] = await Promise.all([loadBookings(), loadBookingDetail(booking.id)]);
-    if (!sessionGuardRef.current.isCurrent(callGen)) return;
+    const [listOk, detailOk] = await Promise.all([
+      loadBookings({ opGen }),
+      loadBookingDetail(booking.id, undefined, opGen),
+    ]);
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
     if (!listOk || !detailOk) {
       setPartialSuccess({
         succeededCount: 1 + (listOk ? 1 : 0) + (detailOk ? 1 : 0),
@@ -616,7 +745,7 @@ export function ProductShellView() {
       setApiError({ status: 400, code: 'WORKER_REQUIRED', message: 'Select a worker from the roster.' });
       return;
     }
-    const callGen = sessionGuardRef.current.current();
+    const opGen = sessionGuardRef.current.current();
     setActionBusy(true);
     setApiError(null);
     setPartialSuccess(null);
@@ -625,21 +754,25 @@ export function ProductShellView() {
       validateAssignmentsMutationResponse,
       {
         method: 'PUT',
+        expectedGen: opGen,
         body: {
           expectedVersion: booking.rowVersion,
           assignments: [{ seatNo: Number(seatNoInput), workerId: selectedWorkerId }],
         },
       }
     );
-    if (!sessionGuardRef.current.isCurrent(callGen)) return;
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
     setActionBusy(false);
     if (!res.ok) {
       if (!res.aborted) setApiError(res.error);
       return;
     }
     setToast(`Assigned seat #${seatNoInput} non-destructively.`);
-    const [listOk, detailOk] = await Promise.all([loadBookings(), loadBookingDetail(booking.id)]);
-    if (!sessionGuardRef.current.isCurrent(callGen)) return;
+    const [listOk, detailOk] = await Promise.all([
+      loadBookings({ opGen }),
+      loadBookingDetail(booking.id, undefined, opGen),
+    ]);
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
     if (!listOk || !detailOk) {
       setPartialSuccess({
         succeededCount: 1 + (listOk ? 1 : 0) + (detailOk ? 1 : 0),
@@ -652,37 +785,39 @@ export function ProductShellView() {
 
   const handleAssignmentDecision = async (a: AssignmentItem, status: 'ACCEPTED' | 'DECLINED') => {
     if (!selectedId) return;
-    const callGen = sessionGuardRef.current.current();
+    const opGen = sessionGuardRef.current.current();
+    const targetBookingId = selectedId;
     setActionBusy(true);
     setApiError(null);
     const res = await apiFetch(
       `/api/v1/assignments/${encodeURIComponent(a.id)}`,
-      validateGenericObjectResponse,
+      validateAssignmentMutationResponse,
       {
         method: 'PATCH',
+        expectedGen: opGen,
         body: { status, expectedVersion: a.rowVersion },
       }
     );
-    if (!sessionGuardRef.current.isCurrent(callGen)) return;
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
     setActionBusy(false);
     if (!res.ok) {
       if (!res.aborted) setApiError(res.error);
       return;
     }
-    setToast(`Assignment updated to ${status}.`);
-    await loadBookingDetail(selectedId);
+    setToast(`Assignment updated to ${res.data.assignment.status} (v${res.data.assignment.rowVersion}).`);
+    await loadBookingDetail(targetBookingId, undefined, opGen);
   };
 
   const handleMintGateToken = async (assignmentId: string, purpose: QrPurpose) => {
-    const callGen = sessionGuardRef.current.current();
+    const opGen = sessionGuardRef.current.current();
     setActionBusy(true);
     setApiError(null);
     const res = await apiFetch(
       `/api/v1/assignments/${encodeURIComponent(assignmentId)}/gate-token`,
       validateGateTokenResponse,
-      { method: 'POST', body: { purpose, ttlMs: 5 * 60 * 1000 } }
+      { method: 'POST', expectedGen: opGen, body: { purpose, ttlMs: 5 * 60 * 1000 } }
     );
-    if (!sessionGuardRef.current.isCurrent(callGen)) return;
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
     setActionBusy(false);
     if (!res.ok) {
       if (!res.aborted) setApiError(res.error);
@@ -702,40 +837,44 @@ export function ProductShellView() {
       setApiError({ status: 400, code: 'QR_TOKEN_REQUIRED', message: `Mint a ${action} QR token first.` });
       return;
     }
-    const callGen = sessionGuardRef.current.current();
+    const opGen = sessionGuardRef.current.current();
+    const targetBookingId = selectedId;
     setActionBusy(true);
     setApiError(null);
     const res = await apiFetch(
       `/api/v1/assignments/${encodeURIComponent(assignmentId)}/clock`,
       validateClockResponse,
-      { method: 'POST', body: { token: qr.token, action } }
+      { method: 'POST', expectedGen: opGen, body: { token: qr.token, action } }
     );
-    if (!sessionGuardRef.current.isCurrent(callGen)) return;
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
     setActionBusy(false);
     if (!res.ok) {
       if (!res.aborted) setApiError(res.error);
       return;
     }
     setToast(`Recorded ${action} event via single-use QR (${res.data.jti.slice(0, 8)}…).`);
-    await loadBookings();
-    await loadBookingDetail(selectedId);
+    await loadBookings({ opGen });
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
+    await loadBookingDetail(targetBookingId, undefined, opGen);
   };
 
   const handleSubmitReport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedId) return;
-    const callGen = sessionGuardRef.current.current();
+    const opGen = sessionGuardRef.current.current();
+    const targetBookingId = selectedId;
     setActionBusy(true);
     setApiError(null);
     const res = await apiFetch(
-      `/api/v1/bookings/${encodeURIComponent(selectedId)}/reports`,
+      `/api/v1/bookings/${encodeURIComponent(targetBookingId)}/reports`,
       validateReportMutationResponse,
       {
         method: 'POST',
+        expectedGen: opGen,
         body: { notes: reportNotes.trim() },
       }
     );
-    if (!sessionGuardRef.current.isCurrent(callGen)) return;
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
     setActionBusy(false);
     if (!res.ok) {
       if (!res.aborted) setApiError(res.error);
@@ -744,75 +883,91 @@ export function ProductShellView() {
     setToast(
       `Submitted report revision #${res.data.report.revisionNo} (server-verified headcount: ${res.data.report.verifiedHeadcount}).`
     );
-    await loadBookings();
-    await loadBookingDetail(selectedId);
+    await loadBookings({ opGen });
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
+    await loadBookingDetail(targetBookingId, undefined, opGen);
   };
 
   const handleReviewReport = async (reportId: string, status: 'APPROVED' | 'REVISION_REQUESTED') => {
     if (!selectedId) return;
-    const callGen = sessionGuardRef.current.current();
+    const opGen = sessionGuardRef.current.current();
+    const targetBookingId = selectedId;
     setActionBusy(true);
     setApiError(null);
-    const res = await apiFetch(`/api/v1/reports/${encodeURIComponent(reportId)}`, validateGenericObjectResponse, {
-      method: 'PATCH',
-      body: {
-        status,
-        notes: status === 'APPROVED' ? 'Verified against attendance events.' : 'Please verify shift breakdown.',
-      },
-    });
-    if (!sessionGuardRef.current.isCurrent(callGen)) return;
+    const res = await apiFetch(
+      `/api/v1/reports/${encodeURIComponent(reportId)}`,
+      validateReportReviewResponse,
+      {
+        method: 'PATCH',
+        expectedGen: opGen,
+        body: {
+          status,
+          notes: status === 'APPROVED' ? 'Verified against attendance events.' : 'Please verify shift breakdown.',
+        },
+      }
+    );
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
     setActionBusy(false);
     if (!res.ok) {
       if (!res.aborted) setApiError(res.error);
       return;
     }
-    setToast(`Report marked ${status}.`);
-    await loadBookings();
-    await loadBookingDetail(selectedId);
+    setToast(`Report #${res.data.report.revisionNo} marked ${res.data.report.status}.`);
+    await loadBookings({ opGen });
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
+    await loadBookingDetail(targetBookingId, undefined, opGen);
   };
 
   const handleOpenDispute = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedId) return;
-    const callGen = sessionGuardRef.current.current();
+    const opGen = sessionGuardRef.current.current();
+    const targetBookingId = selectedId;
     setActionBusy(true);
     setApiError(null);
     const res = await apiFetch(
-      `/api/v1/bookings/${encodeURIComponent(selectedId)}/disputes`,
-      validateGenericObjectResponse,
+      `/api/v1/bookings/${encodeURIComponent(targetBookingId)}/disputes`,
+      validateDisputeMutationResponse,
       {
         method: 'POST',
+        expectedGen: opGen,
         body: { evidenceNote: disputeEvidence.trim() },
       }
     );
-    if (!sessionGuardRef.current.isCurrent(callGen)) return;
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
     setActionBusy(false);
     if (!res.ok) {
       if (!res.aborted) setApiError(res.error);
       return;
     }
-    setToast('Dispute opened for Ops Admin review.');
-    await loadBookingDetail(selectedId);
+    setToast(`Dispute opened (${res.data.dispute.status}) for Ops Admin review.`);
+    await loadBookingDetail(targetBookingId, undefined, opGen);
   };
 
   const handleResolveDispute = async (d: DisputeItem, status: 'RESOLVED' | 'REJECTED') => {
     if (!selectedId) return;
     const note = (resolutionNotes[d.id] ?? '').trim() || `Marked ${status.toLowerCase()} by Ops Admin.`;
-    const callGen = sessionGuardRef.current.current();
+    const opGen = sessionGuardRef.current.current();
+    const targetBookingId = selectedId;
     setActionBusy(true);
     setApiError(null);
-    const res = await apiFetch(`/api/v1/disputes/${encodeURIComponent(d.id)}`, validateGenericObjectResponse, {
-      method: 'PATCH',
-      body: { status, resolutionNote: note, expectedVersion: d.rowVersion },
-    });
-    if (!sessionGuardRef.current.isCurrent(callGen)) return;
+    const res = await apiFetch(
+      `/api/v1/disputes/${encodeURIComponent(d.id)}`,
+      validateDisputeMutationResponse,
+      {
+        method: 'PATCH',
+        expectedGen: opGen,
+        body: { status, resolutionNote: note, expectedVersion: d.rowVersion },
+      }
+    );
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
     setActionBusy(false);
     if (!res.ok) {
       if (!res.aborted) setApiError(res.error);
       return;
     }
-    setToast(`Dispute ${status.toLowerCase()}.`);
-    await loadBookingDetail(selectedId);
+    setToast(`Dispute ${res.data.dispute.status.toLowerCase()} (v${res.data.dispute.rowVersion}).`);
+    await loadBookingDetail(targetBookingId, undefined, opGen);
   };
 
   const filteredBookings = useMemo(() => {
@@ -847,14 +1002,14 @@ export function ProductShellView() {
       upperCode.includes('INSUFFICIENT_BALANCE') ||
       upperCode.includes('WALLET_EXHAUSTED')
     ) {
+      // P1-UI-01: Never fake a top-up success toast — surface honest unavailable status
       return (
-        <PrepaidExhaustedCard
-          availableLabel="₹0"
-          onTopUp={() => {
-            setApiError(null);
-            setToast(t('state.prepaid-exhausted-mid-flow.cta'));
-          }}
-        />
+        <div className="space-y-2">
+          <PrepaidExhaustedCard availableLabel="₹0" />
+          <p className="text-xs text-[#9A3412] bg-[#FFF7ED] border border-[#FED7AA] rounded-md px-3 py-2">
+            Self-serve wallet top-up is not enabled in this pilot shell. Contact Operations to credit your account before retrying.
+          </p>
+        </div>
       );
     }
     if (
@@ -864,14 +1019,37 @@ export function ProductShellView() {
       upperCode.includes('COMPLIANCE_HOLD') ||
       upperCode.includes('PSARA')
     ) {
+      // P1-UI-01: Never fake a renewal upload toast — surface honest unavailable status
       return (
-        <DocumentExpiredCard
-          documentName="PSARA / Labour Licence"
-          onUpload={() => {
-            setApiError(null);
-            setToast(t('state.document-expired-block.cta'));
-          }}
-        />
+        <div className="space-y-2">
+          <DocumentExpiredCard documentName="PSARA / Labour Licence" />
+          <p className="text-xs text-[#7F1D1D] bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3 py-2">
+            Self-serve document upload is not enabled in this pilot shell. Send renewed compliance documents to Operations for verification.
+          </p>
+        </div>
+      );
+    }
+    if (upperCode === 'TENANT_SELECTION_REQUIRED') {
+      // P1-UI-02: Explicit tenant disambiguation flow instead of generic 409 conflict banner
+      return (
+        <div
+          role="alert"
+          className="bg-[#EFF6FF] border border-[#93C5FD] rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#1E3A8A]"
+        >
+          <div className="space-y-1">
+            <h3 className="font-semibold text-sm">Tenant Selection Required</h3>
+            <p className="leading-relaxed">
+              Multiple accounts match this email and role. Enter your Tenant ID in the sign-in form and submit again.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => tenantInputRef.current?.focus()}
+            className="min-h-11 px-4 py-2 font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF] whitespace-nowrap self-start sm:self-center"
+          >
+            Enter Tenant ID
+          </button>
+        </div>
       );
     }
     if (apiError.status === 409) {
@@ -967,14 +1145,14 @@ export function ProductShellView() {
       {!online && <OfflineBanner message={t('state.offline.title')} />}
       {preservedDraft && !user && (
         <SessionExpiryDraftBar
-          draftLabel={preservedDraft.title || 'unsaved booking draft'}
+          draftLabel={preservedDraft.draft.title || 'unsaved booking draft'}
           onRestore={() => {
-            setNewTitle(preservedDraft.title);
-            setNewRoleCode(preservedDraft.roleCode);
-            setNewHeadcount(preservedDraft.headcount);
-            setNewStartsAt(preservedDraft.startsAt);
-            setNewEndsAt(preservedDraft.endsAt);
-            setBookingIdemKey(preservedDraft.idempotencyKey);
+            setNewTitle(preservedDraft.draft.title);
+            setNewRoleCode(preservedDraft.draft.roleCode);
+            setNewHeadcount(preservedDraft.draft.headcount);
+            setNewStartsAt(preservedDraft.draft.startsAt);
+            setNewEndsAt(preservedDraft.draft.endsAt);
+            setBookingIdemKey(preservedDraft.draft.idempotencyKey);
             loginEmailInputRef.current?.focus();
           }}
           onDiscard={() => {
@@ -1044,6 +1222,21 @@ export function ProductShellView() {
               </select>
             </div>
             <div className="space-y-1.5">
+              <label htmlFor="product-tenant-id" className="block text-xs font-medium text-[#334155]">
+                {t('auth.tenantId')}
+              </label>
+              <input
+                ref={tenantInputRef}
+                id="product-tenant-id"
+                type="text"
+                autoComplete="organization"
+                value={tenantId}
+                onChange={(e) => setTenantId(e.target.value)}
+                placeholder="Leave blank unless prompted for tenant disambiguation"
+                className="w-full min-h-11 px-3 text-xs font-mono border border-[#CBD5E1] rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+              />
+            </div>
+            <div className="space-y-1.5">
               <label htmlFor="product-password" className="block text-xs font-medium text-[#334155]">
                 {t('auth.password')}
               </label>
@@ -1084,7 +1277,9 @@ export function ProductShellView() {
                     sessionGuardRef.current.invalidate();
                     setEmail(hint.email);
                     setRole(hint.role);
+                    setTenantId('');
                     setApiError(null);
+                    setLoginLoading(false);
                   }}
                   className="w-full min-h-11 text-left px-3.5 py-2.5 hover:bg-[#F8FAFC] flex items-center justify-between gap-3 transition-colors"
                 >
@@ -1139,38 +1334,43 @@ export function ProductShellView() {
                   </button>
                 </div>
 
-                <div className="flex gap-2">
-                  <div className="relative flex-1">
-                    <label htmlFor="booking-search" className="sr-only">
-                      Search bookings
+                <div className="space-y-1">
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <label htmlFor="booking-search" className="sr-only">
+                        Filter loaded page bookings
+                      </label>
+                      <Search className="h-3.5 w-3.5 text-[#64748B] absolute left-2.5 top-3.5" aria-hidden="true" />
+                      <input
+                        id="booking-search"
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Filter loaded page (title, role, ID)…"
+                        className="w-full min-h-11 pl-8 pr-2.5 text-xs border border-[#CBD5E1] rounded-md"
+                      />
+                    </div>
+                    <label htmlFor="booking-status-filter" className="sr-only">
+                      Filter by booking status
                     </label>
-                    <Search className="h-3.5 w-3.5 text-[#64748B] absolute left-2.5 top-3.5" aria-hidden="true" />
-                    <input
-                      id="booking-search"
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Filter title, role, ID…"
-                      className="w-full min-h-11 pl-8 pr-2.5 text-xs border border-[#CBD5E1] rounded-md"
-                    />
+                    <select
+                      id="booking-status-filter"
+                      value={statusFilter}
+                      onChange={(e) => setStatusFilter(e.target.value)}
+                      className="min-h-11 px-2 text-xs border border-[#CBD5E1] rounded-md bg-white"
+                    >
+                      <option value="ALL">{t('action.filterAll')}</option>
+                      <option value="OPEN">OPEN</option>
+                      <option value="ALLOCATED">ALLOCATED</option>
+                      <option value="IN_PROGRESS">IN_PROGRESS</option>
+                      <option value="RECONCILING">RECONCILING</option>
+                      <option value="CLOSED">CLOSED</option>
+                      <option value="CANCELLED">CANCELLED</option>
+                    </select>
                   </div>
-                  <label htmlFor="booking-status-filter" className="sr-only">
-                    Filter by booking status
-                  </label>
-                  <select
-                    id="booking-status-filter"
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    className="min-h-11 px-2 text-xs border border-[#CBD5E1] rounded-md bg-white"
-                  >
-                    <option value="ALL">{t('action.filterAll')}</option>
-                    <option value="OPEN">OPEN</option>
-                    <option value="ALLOCATED">ALLOCATED</option>
-                    <option value="IN_PROGRESS">IN_PROGRESS</option>
-                    <option value="RECONCILING">RECONCILING</option>
-                    <option value="CLOSED">CLOSED</option>
-                    <option value="CANCELLED">CANCELLED</option>
-                  </select>
+                  <p className="text-[11px] text-[#64748B]">
+                    Filters loaded page only: showing {filteredBookings.length} of {bookings.length} loaded ({bookingsTotal} total across pages).
+                  </p>
                 </div>
 
                 {loadingList && bookings.length === 0 ? (
@@ -1184,41 +1384,43 @@ export function ProductShellView() {
                         : 'Create a booking to begin the banquet reconciliation workflow.'
                     }
                   />
-                ) : filteredBookings.length === 0 ? (
-                  <ZeroResultsCard
-                    query={searchQuery}
-                    onReset={() => {
-                      setSearchQuery('');
-                      setStatusFilter('ALL');
-                    }}
-                  />
                 ) : (
                   <div className="space-y-2">
-                    {filteredBookings.map((b) => {
-                      const isSelected = selectedId === b.id;
-                      return (
-                        <button
-                          key={b.id}
-                          type="button"
-                          onClick={() => void loadBookingDetail(b.id)}
-                          className={`w-full min-h-11 text-left p-3 rounded-md border transition-colors ${
-                            isSelected
-                              ? 'border-[#1D4ED8] bg-[#EFF6FF]/60'
-                              : 'border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]'
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="text-xs font-semibold text-[#0F172A]">{b.title}</span>
-                            <span className={`px-1.5 py-0.5 text-[10px] font-mono font-semibold border rounded shrink-0 ${STATUS_BADGE[b.status]}`}>
-                              {b.status}
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-[#475569] mt-1 font-mono">
-                            {b.roleCode} · {b.headcount} staff · v{b.rowVersion}
-                          </div>
-                        </button>
-                      );
-                    })}
+                    {filteredBookings.length === 0 ? (
+                      <ZeroResultsCard
+                        query={searchQuery}
+                        onReset={() => {
+                          setSearchQuery('');
+                          setStatusFilter('ALL');
+                        }}
+                      />
+                    ) : (
+                      filteredBookings.map((b) => {
+                        const isSelected = selectedId === b.id;
+                        return (
+                          <button
+                            key={b.id}
+                            type="button"
+                            onClick={() => void loadBookingDetail(b.id)}
+                            className={`w-full min-h-11 text-left p-3 rounded-md border transition-colors ${
+                              isSelected
+                                ? 'border-[#1D4ED8] bg-[#EFF6FF]/60'
+                                : 'border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="text-xs font-semibold text-[#0F172A]">{b.title}</span>
+                              <span className={`px-1.5 py-0.5 text-[10px] font-mono font-semibold border rounded shrink-0 ${STATUS_BADGE[b.status]}`}>
+                                {b.status}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-[#475569] mt-1 font-mono">
+                              {b.roleCode} · {b.headcount} staff · v{b.rowVersion}
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
                     {nextCursor && (
                       <button
                         type="button"
@@ -1296,7 +1498,10 @@ export function ProductShellView() {
                         type="datetime-local"
                         required
                         value={newStartsAt}
-                        onChange={(e) => setNewStartsAt(e.target.value)}
+                        onChange={(e) => {
+                          setNewStartsAt(e.target.value);
+                          setBookingFormError(null);
+                        }}
                         className="w-full min-h-11 px-2 text-[11px] border border-[#CBD5E1] rounded-md"
                       />
                     </div>
@@ -1309,11 +1514,22 @@ export function ProductShellView() {
                         type="datetime-local"
                         required
                         value={newEndsAt}
-                        onChange={(e) => setNewEndsAt(e.target.value)}
+                        onChange={(e) => {
+                          setNewEndsAt(e.target.value);
+                          setBookingFormError(null);
+                        }}
                         className="w-full min-h-11 px-2 text-[11px] border border-[#CBD5E1] rounded-md"
                       />
                     </div>
                   </div>
+                  {bookingFormError && (
+                    <p
+                      role="alert"
+                      className="text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3 py-2"
+                    >
+                      {bookingFormError}
+                    </p>
+                  )}
                   <button
                     type="submit"
                     disabled={actionBusy || !online}
