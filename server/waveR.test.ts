@@ -158,6 +158,15 @@ test('[T-WAVE-R-OFFLINE-01] Wave R scrubber, masking, CLOCK_QR allowlist, auth/R
   assert.ok(!scrubbed.includes('445566'));
   assert.ok(!scrubbed.includes('17.38504'));
 
+  // Scrubber redacts non-Bearer Authorization header schemes
+  const authScrubbed = scrubClientErrorMessage(
+    'Req failed Authorization: Basic dXNlcjpwYXNz Authorization: token ghp_secret1234 Authorization: api-key sk_test_999'
+  );
+  assert.ok(!authScrubbed.includes('dXNlcjpwYXNz'));
+  assert.ok(!authScrubbed.includes('ghp_secret1234'));
+  assert.ok(!authScrubbed.includes('sk_test_999'));
+  assert.ok(authScrubbed.includes('Authorization: [REDACTED]'));
+
   // Mask helper keeps strictly last 4, zero raw phone/email/domain
   assert.equal(maskOtpDestination('PHONE', '+91 98765 43210'), '****3210');
   assert.equal(maskOtpDestination('PHONE', '12345'), null);
@@ -389,8 +398,12 @@ test(
           body: { email, password: 'wave-r-live-1234' },
         });
         assert.equal(res.status, 200);
-        const data = res.json.data as Record<string, unknown>;
-        return String(data.accessToken);
+        assert.equal(
+          typeof res.json?.token,
+          'string',
+          `Missing top-level token for ${email}: ${JSON.stringify(res.json)}`
+        );
+        return String(res.json.token);
       };
 
       const adminATok = await login(`adm-${adminA.slice(0, 8)}@wr.test`);
@@ -521,6 +534,24 @@ test(
       });
       assert.equal(replay.status, 409);
 
+      // A2: Expired challenge returns 410 CHALLENGE_EXPIRED
+      const expiredChallengeId = await withTenantTx(pool, { tenantId: tenantA }, async (c) => {
+        const ins = await c.query(
+          `INSERT INTO atithi_product_v1.auth_otp_challenges
+             (tenant_id, channel, destination_masked, otp_sha256, attempts, max_attempts, cooldown_until, expires_at, status)
+           VALUES ($1, 'EMAIL', '****exp1', $2, 0, 5, now() - interval '2 minutes', now() - interval '5 seconds', 'PENDING')
+           RETURNING id`,
+          [tenantA, sha256Hex('135790')]
+        );
+        return String(ins.rows[0].id);
+      });
+      const expiredResp = await jsonReq(baseUrl, '/api/wave-r/auth/otp-verify', {
+        method: 'POST',
+        body: { challengeId: expiredChallengeId, otp: '135790', tenantId: tenantA },
+      });
+      assert.equal(expiredResp.status, 410);
+      assert.equal(expiredResp.json.code, 'CHALLENGE_EXPIRED');
+
       // A3: Contexts list & strict switch-context
       const ctxList = await jsonReq(baseUrl, '/api/wave-r/auth/contexts', { token: workerATok });
       assert.equal(ctxList.status, 200);
@@ -560,6 +591,26 @@ test(
       const sessStatus = await jsonReq(baseUrl, '/api/wave-r/auth/session-status', { token: workerATok });
       assert.equal(sessStatus.status, 200);
       assert.equal((sessStatus.json.data as Record<string, unknown>).hasActiveMeta, true);
+
+      // A4: Stale expires_at on active auth_sessions_meta is refreshed by reauth-ping
+      const sessionMetaId = String((ping.json.data as Record<string, unknown>).sessionMetaId);
+      await withTenantTx(pool, { tenantId: tenantA }, async (c) => {
+        await c.query(
+          `UPDATE atithi_product_v1.auth_sessions_meta
+           SET expires_at = now() - interval '10 minutes'
+           WHERE tenant_id = $1 AND id = $2`,
+          [tenantA, sessionMetaId]
+        );
+      });
+      const refreshedPing = await jsonReq(baseUrl, '/api/wave-r/auth/reauth-ping', {
+        method: 'POST',
+        token: workerATok,
+      });
+      assert.equal(refreshedPing.status, 200);
+      assert.ok(
+        Number((refreshedPing.json.data as Record<string, unknown>).secondsRemaining) > 0,
+        'reauth-ping must refresh stale expires_at so secondsRemaining > 0'
+      );
     } finally {
       await stopServer(server);
       await pool.end();

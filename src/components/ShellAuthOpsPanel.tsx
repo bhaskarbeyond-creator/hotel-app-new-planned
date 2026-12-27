@@ -9,7 +9,7 @@
  *   - WCAG 2.1 AA: 44px touch targets (`min-h-11`), keyboard tab navigation, `role="status"` feedback.
  *   - Strictly `previewData: null` on authenticated `usePilotOpsResource` hooks.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -80,6 +80,26 @@ export default function ShellAuthOpsPanel({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const tabRefs = useRef<Partial<Record<ShellAuthScreenId, HTMLButtonElement | null>>>({});
+
+  const selectTabWithFocus = (nextId: ShellAuthScreenId) => {
+    setActiveTab(nextId);
+    setStatusMsg(null);
+    setErrorMsg(null);
+    tabRefs.current[nextId]?.focus();
+  };
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % SCREEN_TABS.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + SCREEN_TABS.length) % SCREEN_TABS.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = SCREEN_TABS.length - 1;
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      selectTabWithFocus(SCREEN_TABS[nextIdx].id);
+    }
+  };
 
   // Sync external initialScreen selection cleanly
   useEffect(() => {
@@ -398,14 +418,19 @@ export default function ShellAuthOpsPanel({
         aria-label="Shell and Auth screens"
         className="flex flex-wrap gap-1.5 border-b border-[#E2E8F0] pb-3"
       >
-        {SCREEN_TABS.map((t) => {
+        {SCREEN_TABS.map((t, idx) => {
           const selected = activeTab === t.id;
           return (
             <button
               key={t.id}
+              ref={(el) => {
+                tabRefs.current[t.id] = el;
+              }}
               type="button"
               role="tab"
               aria-selected={selected}
+              tabIndex={selected ? 0 : -1}
+              onKeyDown={(e) => handleTabKeyDown(e, idx)}
               onClick={() => {
                 setActiveTab(t.id);
                 setStatusMsg(null);

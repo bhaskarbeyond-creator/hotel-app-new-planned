@@ -43,6 +43,7 @@ const WAVE_R_PREFIX = '/api/wave-r/';
 const MAX_BODY_BYTES = 16 * 1024;
 const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F]/g;
 const BEARER_REGEX = /\bBearer\s+[A-Za-z0-9._~+/=-]{6,}/gi;
+const NON_BEARER_AUTH_REGEX = /\bAuthorization:\s*(?:token|basic|apikey|api-key|digest)\s+\S+/gi;
 const JWT_LIKE_REGEX = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g;
 const EMAIL_REGEX = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const PAN_REGEX = /\b[A-Z]{5}\d{4}[A-Z]\b/gi;
@@ -148,6 +149,7 @@ export function scrubClientErrorMessage(raw: string): string {
   const cleaned = String(raw ?? '')
     .replace(CONTROL_CHARS_REGEX, ' ')
     .replace(BEARER_REGEX, 'Bearer [REDACTED]')
+    .replace(NON_BEARER_AUTH_REGEX, 'Authorization: [REDACTED]')
     .replace(JWT_LIKE_REGEX, '[JWT_REDACTED]')
     .replace(EMAIL_REGEX, '[EMAIL_REDACTED]')
     .replace(PAN_REGEX, '[PAN_REDACTED]')
@@ -1146,8 +1148,9 @@ export async function handleWaveRRequest(
           if (existing.rows.length > 0) {
             const upd = await c.query(
               `UPDATE atithi_product_v1.auth_sessions_meta
-               SET last_seen_at = now()
-               WHERE tenant_id = $1 AND id = $2
+               SET last_seen_at = now(),
+                   expires_at = GREATEST(expires_at, now() + interval '1 hour')
+               WHERE tenant_id = $1 AND id = $2 AND revoked_at IS NULL
                RETURNING id, expires_at::text AS expires_at`,
               [principal.tenantId, existing.rows[0].id]
             );
