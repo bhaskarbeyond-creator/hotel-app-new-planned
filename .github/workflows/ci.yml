@@ -30,7 +30,7 @@ jobs:
           set -euo pipefail
           test -d dist
           set +e
-          grep -rnE "(pg-pool|pg-protocol|pg-connection-string|from ['\"]pg['\"]|node_modules/pg|@cantoo/pdf-lib|libphonenumber-js|pino-http|node_modules/pino|invoicePdf|phoneValidation)" dist/
+          grep -rnE "(pg-pool|pg-protocol|pg-connection-string|from ['\"]pg['\"]|node_modules/pg|@cantoo/pdf-lib|libphonenumber-js|pino-http|node_modules/pino|from ['\"]pino['\"]|invoicePdf|phoneValidation|server/logger)" dist/ dist/assets/*.js
           rc=$?
           set -e
           if [ "$rc" -eq 0 ]; then

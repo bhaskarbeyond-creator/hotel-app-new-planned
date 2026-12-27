@@ -1,16 +1,16 @@
 /**
- * AtithiOps V14.45.1 — Hardened Lazy-Loaded Supervisor Sign-Off Pad (`signature_pad`)
+ * AtithiOps V14.45.2 — Hardened Lazy-Loaded Supervisor Sign-Off Pad (`signature_pad`)
  *
  * Touch/mouse canvas component designed for `React.lazy(...)` import so `signature_pad`
  * never inflates the initial entry JS bundle.
- * - Preserves drawn strokes across container resizes via `ResizeObserver` + DPR cap `<= 2` (P1-05)
- * - Monotonic `captureGenRef` + unmount/disabled cancellation guard after async SHA-256 (P1-06)
+ * - Proportionally scales drawn stroke points on container resize via `ResizeObserver` + `{ width, height, dpr }` cache (P1-05, P2-06)
+ * - Monotonic `captureGenRef` + unmount/disabled cancellation guard resetting `capturing = false` cleanly (P1-06)
  * - Honest disclaimer requiring caller to bind to authenticated session & server timestamp (P2-07)
  * - Accessible typed-name attestation fallback (`method: 'TYPED_ATTESTATION'`) with 44px targets (P2-08)
  */
 
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
-import SignaturePad from 'signature_pad';
+import SignaturePad, { type PointGroup } from 'signature_pad';
 import { CheckCircle2, Eraser, Keyboard, PenLine } from 'lucide-react';
 import { useI18n, type SupportedLang } from '../i18n';
 
@@ -120,6 +120,21 @@ async function computeSha256Hex(bytes: Uint8Array): Promise<string> {
     .join('');
 }
 
+function scaleStrokeGroups(
+  groups: PointGroup[],
+  scaleX: number,
+  scaleY: number
+): PointGroup[] {
+  return groups.map((group) => ({
+    ...group,
+    points: group.points.map((pt) => ({
+      ...pt,
+      x: pt.x * scaleX,
+      y: pt.y * scaleY,
+    })),
+  }));
+}
+
 export default function SupervisorSignOffPad({
   onCapture,
   signerLabel,
@@ -153,7 +168,11 @@ export default function SupervisorSignOffPad({
   const mountedRef = useRef(true);
   const disabledRef = useRef(disabled);
   const captureGenRef = useRef(0);
-  const lastSizeRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
+  const lastSizeRef = useRef<{ width: number; height: number; dpr: number }>({
+    width: 0,
+    height: 0,
+    dpr: 0,
+  });
 
   const [hasStroke, setHasStroke] = useState(false);
   const [capturing, setCapturing] = useState(false);
@@ -168,24 +187,31 @@ export default function SupervisorSignOffPad({
     const pad = padRef.current;
     if (!canvas || !container || !pad) return;
 
-    const width = Math.max(Math.round(container.clientWidth || canvas.offsetWidth), 280);
+    const width = Math.max(Math.round(container.clientWidth || canvas.offsetWidth), 1);
     const height = 160;
-    if (lastSizeRef.current.width === width && lastSizeRef.current.height === height) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const prev = lastSizeRef.current;
+
+    if (prev.width === width && prev.height === height && prev.dpr === dpr) {
       return;
     }
 
     const previousStrokes = pad.toData();
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(height * ratio);
+    const shouldScale = prev.width > 0 && prev.height > 0 && previousStrokes.length > 0;
+    const scaledStrokes = shouldScale
+      ? scaleStrokeGroups(previousStrokes, width / prev.width, height / prev.height)
+      : previousStrokes;
+
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    lastSizeRef.current = { width, height };
+    lastSizeRef.current = { width, height, dpr };
     pad.clear();
-    if (previousStrokes.length > 0) {
-      pad.fromData(previousStrokes);
+    if (scaledStrokes.length > 0) {
+      pad.fromData(scaledStrokes);
     }
     setHasStroke(!pad.isEmpty());
   }, []);
@@ -200,9 +226,9 @@ export default function SupervisorSignOffPad({
 
   useEffect(() => {
     disabledRef.current = disabled;
-    if (disabled) {
-      captureGenRef.current += 1;
-    }
+    // P1-06: Cancel any in-flight capture and reset capturing so submit never stays stuck disabled
+    captureGenRef.current += 1;
+    setCapturing(false);
     const pad = padRef.current;
     if (!pad) return;
     if (disabled) {
@@ -225,7 +251,7 @@ export default function SupervisorSignOffPad({
       maxWidth: 2.8,
     });
     padRef.current = pad;
-    lastSizeRef.current = { width: 0, height: 0 };
+    lastSizeRef.current = { width: 0, height: 0, dpr: 0 };
     resizeCanvasPreservingStrokes();
 
     if (disabledRef.current) {
@@ -257,6 +283,7 @@ export default function SupervisorSignOffPad({
 
   const handleClear = useCallback(() => {
     captureGenRef.current += 1;
+    setCapturing(false);
     padRef.current?.clear();
     setHasStroke(false);
     setErrorText(null);
@@ -287,7 +314,7 @@ export default function SupervisorSignOffPad({
         setErrorText(labels.hashError);
       }
     } finally {
-      if (mountedRef.current && captureGenRef.current === gen) {
+      if (mountedRef.current) {
         setCapturing(false);
       }
     }
@@ -318,7 +345,7 @@ export default function SupervisorSignOffPad({
         setErrorText(labels.hashError);
       }
     } finally {
-      if (mountedRef.current && captureGenRef.current === gen) {
+      if (mountedRef.current) {
         setCapturing(false);
       }
     }
@@ -406,6 +433,7 @@ export default function SupervisorSignOffPad({
           type="button"
           onClick={() => {
             captureGenRef.current += 1;
+            setCapturing(false);
             setErrorText(null);
             setUseTypedFallback((prev) => !prev);
           }}

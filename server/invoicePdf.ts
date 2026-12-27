@@ -1,16 +1,17 @@
 /**
- * AtithiOps V14.45.1 — Hardened Server-Only GST Invoice PDF Generator (`@cantoo/pdf-lib`)
+ * AtithiOps V14.45.2 — Hardened Server-Only GST Invoice PDF Generator (`@cantoo/pdf-lib`)
  *
  * Server-only module. Never import from frontend `src/` bundles.
- * - Multi-page A4 pagination with repeated column headers & `Page X of Y` footer (P1-01)
+ * - Multi-page A4 pagination INCLUDING splitting oversized single line items across pages (P1-01)
  * - Explicit `UNSUPPORTED_FONT_GLYPHS` error on non-Latin characters without custom font (P1-02)
- * - Strict `caApproved: true` gate requiring GSTIN, supplierAddress, 6-digit SAC, rate/exemptReason, valid ISO date (P1-03)
- * - Word-wrapping inside description column using `font.widthOfTextAtSize` (P2-01)
- * - Strict calendar ISO date validation & structured type errors (P2-02)
+ * - Strict `caApproved: true` gate: supplier GSTIN, optional recipient GSTIN, supplierAddress,
+ *   6-digit SAC on every line, rate/exemptReason exclusivity, valid ISO date (P1-03)
+ * - Word-wrapping for descriptions, supplier/customer names, and invoice number; width-fitted numeric cols (P2-01)
+ * - Strict calendar ISO date & type checks rejecting non-string optional fields and control-only names (P2-02)
  * - Pure integer-paise arithmetic (zero floating-point rounding errors)
  */
 
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from '@cantoo/pdf-lib';
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type RGB } from '@cantoo/pdf-lib';
 
 export const DRAFT_TAX_BANNER = 'DRAFT — PENDING CA TAX SIGN-OFF';
 export const MAX_GST_RATE_BPS = 2800; // 28.00%
@@ -92,10 +93,23 @@ function assertWinAnsiText(raw: string, field: string): string {
 }
 
 function assertNonEmptyString(value: unknown, field: string): string {
-  if (typeof value !== 'string' || value.trim().length === 0) {
+  if (typeof value !== 'string') {
     throw new InvoicePdfError('INVALID_INPUT', `${field} must be a non-empty string.`);
   }
-  return assertWinAnsiText(value, field);
+  const normalized = assertWinAnsiText(value, field);
+  if (normalized.length === 0) {
+    throw new InvoicePdfError('INVALID_INPUT', `${field} must be a non-empty string.`);
+  }
+  return normalized;
+}
+
+function assertOptionalWinAnsiString(value: unknown, field: string): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') {
+    throw new InvoicePdfError('INVALID_INPUT', `${field} must be a string when provided.`);
+  }
+  const normalized = assertWinAnsiText(value, field);
+  return normalized.length > 0 ? normalized : undefined;
 }
 
 /** Strict calendar-valid YYYY-MM-DD validator (rejects impossible dates like 2027-02-30). */
@@ -180,6 +194,25 @@ function wrapTextToWidth(text: string, font: PDFFont, fontSize: number, maxWidth
   return lines.length > 0 ? lines : [''];
 }
 
+/** Draws single-line text scaled down gently if needed to guarantee fit inside `maxWidth`. */
+function drawFittedText(
+  page: PDFPage,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  font: PDFFont,
+  baseSize: number,
+  color: RGB
+): void {
+  let size = baseSize;
+  const minSize = 5.5;
+  while (size > minSize && font.widthOfTextAtSize(text, size) > maxWidth) {
+    size -= 0.5;
+  }
+  page.drawText(text, { x, y, size, font, color });
+}
+
 /**
  * Pure integer-paise invoice math (BigInt half-up rounding for basis-point GST).
  * Throws `InvoicePdfError` on invalid, negative, non-integer, unsafe, or incomplete approved inputs.
@@ -212,11 +245,18 @@ export function computeInvoiceTotalsPaise(input: {
     );
   }
 
-  if (input.caApproved === true && gstRateBps === 0) {
-    if (typeof input.exemptReason !== 'string' || input.exemptReason.trim().length === 0) {
+  const cleanExemptReason = assertOptionalWinAnsiString(input.exemptReason, 'exemptReason');
+  if (input.caApproved === true) {
+    if (gstRateBps === 0 && !cleanExemptReason) {
       throw new InvoicePdfError(
         'MISSING_TAX_OR_EXEMPT_REASON',
         'caApproved invoices require gstRateBps > 0 or an explicit exemptReason.'
+      );
+    }
+    if (gstRateBps > 0 && cleanExemptReason) {
+      throw new InvoicePdfError(
+        'CONTRADICTORY_TAX_AND_EXEMPT_REASON',
+        'caApproved invoices cannot specify both gstRateBps > 0 and an exemptReason.'
       );
     }
   }
@@ -342,24 +382,9 @@ export async function generateInvoicePdfBytes(
   const issuedAtDate = assertStrictIsoDate(input.issuedAtDate, 'issuedAtDate');
   const supplierName = assertNonEmptyString(input.supplierName, 'supplierName');
   const customerName = assertNonEmptyString(input.customerName, 'customerName');
-  const placeOfSupply =
-    input.placeOfSupply !== undefined
-      ? assertWinAnsiText(
-          typeof input.placeOfSupply === 'string' ? input.placeOfSupply : '',
-          'placeOfSupply'
-        )
-      : undefined;
-  const notes =
-    input.notes !== undefined
-      ? assertWinAnsiText(typeof input.notes === 'string' ? input.notes : '', 'notes')
-      : undefined;
-  const exemptReason =
-    input.exemptReason !== undefined
-      ? assertWinAnsiText(
-          typeof input.exemptReason === 'string' ? input.exemptReason : '',
-          'exemptReason'
-        )
-      : undefined;
+  const placeOfSupply = assertOptionalWinAnsiString(input.placeOfSupply, 'placeOfSupply');
+  const notes = assertOptionalWinAnsiString(input.notes, 'notes');
+  const exemptReason = assertOptionalWinAnsiString(input.exemptReason, 'exemptReason');
 
   if (input.isInterState !== undefined && typeof input.isInterState !== 'boolean') {
     throw new InvoicePdfError('INVALID_INTERSTATE_FLAG', 'isInterState must be a boolean.');
@@ -367,38 +392,25 @@ export async function generateInvoicePdfBytes(
   const isInterState = input.isInterState === true;
   const isApproved = input.caApproved === true;
 
-  let supplierGstin = 'PENDING_CA';
-  if (input.supplierGstin !== undefined) {
-    if (typeof input.supplierGstin !== 'string') {
-      throw new InvoicePdfError('INVALID_GSTIN', 'supplierGstin must be a string.');
-    }
-    const clean = assertWinAnsiText(input.supplierGstin, 'supplierGstin').toUpperCase();
-    if (clean.length > 0) supplierGstin = clean;
-  }
+  const rawSupplierGstin = assertOptionalWinAnsiString(input.supplierGstin, 'supplierGstin');
+  const supplierGstin = rawSupplierGstin ? rawSupplierGstin.toUpperCase() : 'PENDING_CA';
 
-  let supplierAddress: string | undefined;
-  if (input.supplierAddress !== undefined) {
-    if (typeof input.supplierAddress !== 'string') {
-      throw new InvoicePdfError('INVALID_ADDRESS', 'supplierAddress must be a string.');
-    }
-    const clean = assertWinAnsiText(input.supplierAddress, 'supplierAddress');
-    if (clean.length > 0) supplierAddress = clean;
-  }
+  const supplierAddress = assertOptionalWinAnsiString(input.supplierAddress, 'supplierAddress');
 
-  let customerGstin = 'UNREGISTERED';
-  if (input.customerGstin !== undefined) {
-    if (typeof input.customerGstin !== 'string') {
-      throw new InvoicePdfError('INVALID_GSTIN', 'customerGstin must be a string.');
-    }
-    const clean = assertWinAnsiText(input.customerGstin, 'customerGstin').toUpperCase();
-    if (clean.length > 0) customerGstin = clean;
-  }
+  const rawCustomerGstin = assertOptionalWinAnsiString(input.customerGstin, 'customerGstin');
+  const customerGstin = rawCustomerGstin ? rawCustomerGstin.toUpperCase() : 'UNREGISTERED';
 
   if (isApproved) {
     if (!GSTIN_REGEX.test(supplierGstin)) {
       throw new InvoicePdfError(
         'INVALID_SUPPLIER_GSTIN',
         'caApproved invoices require a valid 15-character Indian supplier GSTIN.'
+      );
+    }
+    if (rawCustomerGstin && !GSTIN_REGEX.test(customerGstin)) {
+      throw new InvoicePdfError(
+        'INVALID_CUSTOMER_GSTIN',
+        'caApproved invoices with customerGstin must provide a valid 15-character Indian GSTIN.'
       );
     }
     if (!supplierAddress) {
@@ -492,28 +504,32 @@ export async function generateInvoicePdfBytes(
     }
 
     if (isFirst) {
-      page.drawText(isApproved ? 'TAX INVOICE' : 'DRAFT INVOICE (UNAPPROVED)', {
+      const headingLeft = isApproved ? 'TAX INVOICE' : 'DRAFT INVOICE (UNAPPROVED)';
+      const rightColX = A4_WIDTH_PT - marginX - 185;
+      const rightColWidth = 185;
+
+      page.drawText(headingLeft, {
         x: marginX,
         y: y - 16,
-        size: 18,
+        size: isApproved ? 18 : 15,
         font: fontBold,
         color: ink,
       });
-      page.drawText(`Invoice No: ${invoiceNumber}`, {
-        x: A4_WIDTH_PT - marginX - 180,
-        y: y - 10,
-        size: 10,
-        font: fontBold,
-        color: ink,
-      });
+
+      const invLines = wrapTextToWidth(`Invoice No: ${invoiceNumber}`, fontBold, 9.5, rightColWidth);
+      let invY = y - 10;
+      for (const invLine of invLines) {
+        page.drawText(invLine, { x: rightColX, y: invY, size: 9.5, font: fontBold, color: ink });
+        invY -= 12;
+      }
       page.drawText(`Date: ${issuedAtDate}`, {
-        x: A4_WIDTH_PT - marginX - 180,
-        y: y - 24,
+        x: rightColX,
+        y: invY,
         size: 9,
         font: fontRegular,
         color: muted,
       });
-      y -= 44;
+      y = Math.min(y - 40, invY - 14);
 
       page.drawLine({
         start: { x: marginX, y },
@@ -523,20 +539,35 @@ export async function generateInvoicePdfBytes(
       });
       y -= 18;
 
+      const colWidth = contentWidth / 2 - 12;
       const colMid = marginX + contentWidth / 2 + 8;
       page.drawText('SUPPLIER', { x: marginX, y, size: 8, font: fontBold, color: muted });
       page.drawText('BILL TO', { x: colMid, y, size: 8, font: fontBold, color: muted });
       y -= 14;
-      page.drawText(supplierName, { x: marginX, y, size: 10.5, font: fontBold, color: ink });
-      page.drawText(customerName, { x: colMid, y, size: 10.5, font: fontBold, color: ink });
-      y -= 13;
 
-      page.drawText(`GSTIN: ${supplierGstin}`, { x: marginX, y, size: 8.5, font: fontRegular, color: muted });
-      page.drawText(`GSTIN: ${customerGstin}`, { x: colMid, y, size: 8.5, font: fontRegular, color: muted });
+      const supNameLines = wrapTextToWidth(supplierName, fontBold, 10, colWidth);
+      const custNameLines = wrapTextToWidth(customerName, fontBold, 10, colWidth);
+      const nameRows = Math.max(supNameLines.length, custNameLines.length);
+      for (let nr = 0; nr < nameRows; nr += 1) {
+        if (supNameLines[nr]) {
+          page.drawText(supNameLines[nr], { x: marginX, y, size: 10, font: fontBold, color: ink });
+        }
+        if (custNameLines[nr]) {
+          page.drawText(custNameLines[nr], { x: colMid, y, size: 10, font: fontBold, color: ink });
+        }
+        y -= 13;
+      }
+
+      drawFittedText(page, `GSTIN: ${supplierGstin}`, marginX, y, colWidth, fontRegular, 8.5, muted);
+      drawFittedText(page, `GSTIN: ${customerGstin}`, colMid, y, colWidth, fontRegular, 8.5, muted);
       y -= 12;
 
-      const addrLines = supplierAddress ? wrapTextToWidth(supplierAddress, fontRegular, 8.5, contentWidth / 2 - 12) : [];
-      const posLines = placeOfSupply ? wrapTextToWidth(`Place of Supply: ${placeOfSupply}`, fontRegular, 8.5, contentWidth / 2 - 12) : [];
+      const addrLines = supplierAddress
+        ? wrapTextToWidth(supplierAddress, fontRegular, 8.5, colWidth)
+        : [];
+      const posLines = placeOfSupply
+        ? wrapTextToWidth(`Place of Supply: ${placeOfSupply}`, fontRegular, 8.5, colWidth)
+        : [];
       const metaRows = Math.max(addrLines.length, posLines.length);
       for (let m = 0; m < metaRows; m += 1) {
         if (addrLines[m]) {
@@ -549,15 +580,18 @@ export async function generateInvoicePdfBytes(
       }
       y -= 10;
     } else {
-      page.drawText(`Invoice No: ${invoiceNumber} (continued)`, {
-        x: marginX,
-        y: y - 12,
-        size: 11,
-        font: fontBold,
-        color: ink,
-      });
+      drawFittedText(
+        page,
+        `Invoice No: ${invoiceNumber} (continued)`,
+        marginX,
+        y - 12,
+        contentWidth - 135,
+        fontBold,
+        10.5,
+        ink
+      );
       page.drawText(`Date: ${issuedAtDate}`, {
-        x: A4_WIDTH_PT - marginX - 130,
+        x: A4_WIDTH_PT - marginX - 125,
         y: y - 12,
         size: 9,
         font: fontRegular,
@@ -570,61 +604,85 @@ export async function generateInvoicePdfBytes(
   startNewPage(true);
   drawTableHeader();
 
-  // Render every single line item across pages with wrapped description text
+  // Render every line item across pages — splitting even multi-page single descriptions cleanly (P1-01)
+  const lineStep = 11.5;
+  const rowPadTop = 14;
+  const rowPadBottom = 8;
+
   for (const line of totals.lines) {
     const wrappedDesc = wrapTextToWidth(line.description, fontRegular, 9, descColWidth);
-    const rowH = Math.max(22, wrappedDesc.length * 11.5 + 9);
+    let lineIndex = 0;
+    let isFirstChunk = true;
 
-    if (y - rowH < bottomMargin) {
-      startNewPage(false);
-      drawTableHeader();
-    }
+    while (lineIndex < wrappedDesc.length) {
+      const minChunkHeight = rowPadTop + rowPadBottom;
+      if (y - minChunkHeight < bottomMargin) {
+        startNewPage(false);
+        drawTableHeader();
+      }
+      const usableHeight = y - bottomMargin - rowPadBottom - 4;
+      const maxLinesHere = Math.max(1, Math.floor(usableHeight / lineStep));
+      const chunk = wrappedDesc.slice(lineIndex, lineIndex + maxLinesHere);
+      const chunkH = Math.max(isFirstChunk ? 22 : 18, chunk.length * lineStep + rowPadBottom + 3);
 
-    page.drawLine({
-      start: { x: marginX, y: y - rowH },
-      end: { x: A4_WIDTH_PT - marginX, y: y - rowH },
-      thickness: 0.5,
-      color: border,
-    });
+      for (let ci = 0; ci < chunk.length; ci += 1) {
+        page.drawText(chunk[ci], {
+          x: marginX + 8,
+          y: y - rowPadTop - ci * lineStep,
+          size: 9,
+          font: fontRegular,
+          color: ink,
+        });
+      }
 
-    for (let li = 0; li < wrappedDesc.length; li += 1) {
-      page.drawText(wrappedDesc[li], {
-        x: marginX + 8,
-        y: y - 14 - li * 11.5,
-        size: 9,
-        font: fontRegular,
-        color: ink,
+      if (isFirstChunk) {
+        drawFittedText(page, line.sacCode, marginX + 245, y - rowPadTop, 64, fontRegular, 8, muted);
+        drawFittedText(page, String(line.quantity), marginX + 315, y - rowPadTop, 36, fontRegular, 9, ink);
+        drawFittedText(
+          page,
+          formatInrFromPaise(line.unitPricePaise),
+          marginX + 355,
+          y - rowPadTop,
+          74,
+          fontRegular,
+          9,
+          ink
+        );
+        drawFittedText(
+          page,
+          formatInrFromPaise(line.lineTotalPaise),
+          marginX + 435,
+          y - rowPadTop,
+          contentWidth - 441,
+          fontRegular,
+          9,
+          ink
+        );
+      }
+
+      y -= chunkH;
+      const isLastChunk = lineIndex + chunk.length >= wrappedDesc.length;
+      page.drawLine({
+        start: { x: marginX, y },
+        end: { x: A4_WIDTH_PT - marginX, y },
+        thickness: isLastChunk ? 0.5 : 0.25,
+        color: border,
       });
+      lineIndex += chunk.length;
+      isFirstChunk = false;
     }
-    page.drawText(line.sacCode, { x: marginX + 245, y: y - 14, size: 8, font: fontRegular, color: muted });
-    page.drawText(String(line.quantity), { x: marginX + 315, y: y - 14, size: 9, font: fontRegular, color: ink });
-    page.drawText(formatInrFromPaise(line.unitPricePaise), {
-      x: marginX + 355,
-      y: y - 14,
-      size: 9,
-      font: fontRegular,
-      color: ink,
-    });
-    page.drawText(formatInrFromPaise(line.lineTotalPaise), {
-      x: marginX + 435,
-      y: y - 14,
-      size: 9,
-      font: fontRegular,
-      color: ink,
-    });
-
-    y -= rowH;
   }
 
-  // Ensure enough room for totals summary + optional exempt reason + notes
-  const summaryRequiredHeight = 96 + (exemptReason ? 16 : 0) + (notes ? 28 : 0);
+  // Ensure enough room for totals summary + optional exempt reason
+  const summaryRequiredHeight = 96 + (exemptReason ? 16 : 0);
   if (y - summaryRequiredHeight < bottomMargin) {
     startNewPage(false);
   }
 
   y -= 18;
-  const summaryLabelX = marginX + 295;
-  const summaryValueX = marginX + 420;
+  const summaryLabelX = marginX + 290;
+  const summaryValueX = marginX + 415;
+  const summaryValueWidth = contentWidth - 419;
   const gstPct = `${(totals.gstRateBps / 100).toFixed(2)}%`;
 
   const drawSummaryRow = (label: string, value: string, bold = false) => {
@@ -635,13 +693,16 @@ export async function generateInvoicePdfBytes(
       font: bold ? fontBold : fontRegular,
       color: bold ? ink : muted,
     });
-    page.drawText(value, {
-      x: summaryValueX,
+    drawFittedText(
+      page,
+      value,
+      summaryValueX,
       y,
-      size: bold ? 10 : 9,
-      font: bold ? fontBold : fontRegular,
-      color: ink,
-    });
+      summaryValueWidth,
+      bold ? fontBold : fontRegular,
+      bold ? 10 : 9,
+      ink
+    );
     y -= 16;
   };
 
@@ -664,23 +725,19 @@ export async function generateInvoicePdfBytes(
 
   if (exemptReason) {
     y -= 8;
-    page.drawText(`Exempt Reason: ${exemptReason}`, {
-      x: marginX,
-      y,
-      size: 8,
-      font: fontRegular,
-      color: muted,
-    });
-    y -= 12;
+    const exemptLines = wrapTextToWidth(`Exempt Reason: ${exemptReason}`, fontRegular, 8, contentWidth);
+    for (const eLine of exemptLines) {
+      if (y < bottomMargin) startNewPage(false);
+      page.drawText(eLine, { x: marginX, y, size: 8, font: fontRegular, color: muted });
+      y -= 11;
+    }
   }
 
   if (notes) {
     y -= 10;
     const noteLines = wrapTextToWidth(`Notes: ${notes}`, fontRegular, 8, contentWidth);
     for (const nLine of noteLines) {
-      if (y < bottomMargin) {
-        startNewPage(false);
-      }
+      if (y < bottomMargin) startNewPage(false);
       page.drawText(nLine, { x: marginX, y, size: 8, font: fontRegular, color: muted });
       y -= 11;
     }

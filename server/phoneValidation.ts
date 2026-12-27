@@ -1,17 +1,19 @@
 /**
- * AtithiOps V14.45.1 — Hardened Indian Mobile Validation (`libphonenumber-js/max`)
+ * AtithiOps V14.45.2 — Hardened Indian Mobile Validation (`libphonenumber-js/max`)
  *
  * Server-only module. Never import from frontend `src/` bundles.
  * - Rejects prohibited ASCII/Unicode control chars and non-space Unicode whitespace before normalization
  * - Converts Telugu (`౦-౯`) and Devanagari (`०-९`) digits to ASCII digits (P2-05)
- * - Enforces balanced parentheses and passes `{ defaultCountry: 'IN', extract: false }` (P2-04)
- * - Enforces strict `IN` `MOBILE` classification via full `libphonenumber-js/max` metadata
+ * - Strict formatting grammar check rejecting leading/trailing/consecutive hyphens, empty `()`, and stray punctuation (P2-04)
+ * - Passes `{ defaultCountry: 'IN', extract: false }` and enforces strict `IN` `MOBILE` classification
  */
 
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 
 const PROHIBITED_WHITESPACE_OR_CONTROL = /[\u0000-\u001F\u007F\uFEFF]|(?! )\p{White_Space}/u;
 const ALLOWED_PHONE_CHARS = /^[0-9+\-() ]+$/;
+const EMPTY_PARENS_REGEX = /\(\s*\)/;
+const BAD_PUNCTUATION_SEQUENCE_REGEX = /(?:^-|-$|--|\+-|-\+|\(-|-\)|-\(|\)-|\)\()/;
 
 export type IndianMobileFailureReason =
   | 'INVALID_TYPE'
@@ -19,6 +21,7 @@ export type IndianMobileFailureReason =
   | 'PROHIBITED_WHITESPACE_OR_CONTROL'
   | 'UNSUPPORTED_CHARACTERS'
   | 'UNBALANCED_PARENTHESES'
+  | 'INVALID_FORMAT'
   | 'INVALID_NUMBER'
   | 'NOT_INDIAN_NUMBER'
   | 'NOT_MOBILE';
@@ -65,7 +68,8 @@ function hasBalancedParentheses(input: string): boolean {
 /**
  * Validates and normalizes an Indian mobile number using `libphonenumber-js/max`.
  * Accepts ASCII, Telugu (`౦-౯`), and Devanagari (`०-९`) digits; rejects control chars,
- * NBSP/Unicode whitespace, letters, unbalanced parens, trailing garbage, and landlines.
+ * NBSP/Unicode whitespace, letters, empty `()`, bad hyphen grammar, unbalanced parens,
+ * trailing garbage, and landlines.
  */
 export function parseIndianMobile(raw: unknown): ParseIndianMobileResult {
   if (typeof raw !== 'string') {
@@ -89,6 +93,13 @@ export function parseIndianMobile(raw: unknown): ParseIndianMobileResult {
 
   if (!hasBalancedParentheses(asciiNormalized)) {
     return { ok: false, reason: 'UNBALANCED_PARENTHESES' };
+  }
+
+  if (
+    EMPTY_PARENS_REGEX.test(asciiNormalized) ||
+    BAD_PUNCTUATION_SEQUENCE_REGEX.test(asciiNormalized)
+  ) {
+    return { ok: false, reason: 'INVALID_FORMAT' };
   }
 
   const plusCount = (asciiNormalized.match(/\+/g) ?? []).length;

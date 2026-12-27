@@ -516,3 +516,131 @@ test('[T-PILOT-05] Frontend src/ never imports server-only pilot modules (@canto
   };
   walk(srcDir);
 });
+
+test('[T-PILOT-09] V14.45.2 P1-01/P1-03/P2-02: Oversized single-row PDF splits across pages; rejects bad recipient GSTIN, tax+exempt, non-string notes, and control-only name', async () => {
+  const oversizedDesc =
+    'START_MARKER_001 ' +
+    Array.from({ length: 120 }, (_, i) => `Detailed shift staffing service segment ${i + 1}`).join(' ') +
+    ' FINAL_TAIL_TOKEN_END';
+
+  const multiPageSingleRow = await generateInvoicePdfBytes({
+    invoiceNumber: 'INV-OVERSIZED-001',
+    issuedAtDate: '2026-12-26',
+    supplierName: 'AtithiOps Hospitality Pvt Ltd',
+    supplierGstin: '37AABCU9603R1ZM',
+    supplierAddress: 'Beach Road, Visakhapatnam 530002',
+    customerName: 'Vizag Grand Hall',
+    gstRateBps: 1800,
+    caApproved: true,
+    lineItems: [
+      {
+        description: oversizedDesc,
+        quantity: 1,
+        unitPricePaise: 100000,
+        sacCode: '998519',
+      },
+    ],
+  });
+
+  const loaded = await PDFDocument.load(multiPageSingleRow);
+  assert.ok(loaded.getPageCount() >= 2, `Expected >= 2 pages for oversized single row, got ${loaded.getPageCount()}`);
+  const text = extractPdfStrings(multiPageSingleRow);
+  assert.ok(text.includes('START_MARKER_001'), 'Missing start of oversized line item');
+  assert.ok(text.includes('FINAL_TAIL_TOKEN_END'), 'Missing trailing text of oversized line item');
+
+  const validBase = {
+    invoiceNumber: 'INV-CA-STRICT',
+    issuedAtDate: '2026-12-26',
+    supplierName: 'AtithiOps Hospitality Pvt Ltd',
+    supplierGstin: '37AABCU9603R1ZM',
+    supplierAddress: 'Beach Road, Visakhapatnam 530002',
+    customerName: 'Vizag Grand Hall',
+    gstRateBps: 1800,
+    caApproved: true,
+    lineItems: [{ description: 'Crew', quantity: 1, unitPricePaise: 50000, sacCode: '998519' }],
+  };
+
+  // Malformed recipient GSTIN rejected
+  await assert.rejects(
+    () => generateInvoicePdfBytes({ ...validBase, customerGstin: 'BAD_GSTIN_123' }),
+    (err: unknown) => err instanceof InvoicePdfError && err.code === 'INVALID_CUSTOMER_GSTIN'
+  );
+
+  // Nonzero tax + exemptReason rejected
+  await assert.rejects(
+    () =>
+      generateInvoicePdfBytes({
+        ...validBase,
+        gstRateBps: 1800,
+        exemptReason: 'Conflicting exemption',
+      }),
+    (err: unknown) => err instanceof InvoicePdfError && err.code === 'CONTRADICTORY_TAX_AND_EXEMPT_REASON'
+  );
+
+  // Non-string optional fields rejected (not silently coerced)
+  await assert.rejects(
+    () => generateInvoicePdfBytes({ ...validBase, notes: 12345 as unknown as string }),
+    (err: unknown) => err instanceof InvoicePdfError && err.code === 'INVALID_INPUT'
+  );
+  await assert.rejects(
+    () => generateInvoicePdfBytes({ ...validBase, placeOfSupply: {} as unknown as string }),
+    (err: unknown) => err instanceof InvoicePdfError && err.code === 'INVALID_INPUT'
+  );
+  await assert.rejects(
+    () => generateInvoicePdfBytes({ ...validBase, exemptReason: [] as unknown as string }),
+    (err: unknown) => err instanceof InvoicePdfError && err.code === 'INVALID_INPUT'
+  );
+
+  // Control-only supplier name rejected after normalization
+  await assert.rejects(
+    () => generateInvoicePdfBytes({ ...validBase, supplierName: '\u0000\n\t' }),
+    (err: unknown) => err instanceof InvoicePdfError && err.code === 'INVALID_INPUT'
+  );
+});
+
+test('[T-PILOT-10] V14.45.2 P2-04: Phone validator rejects trailing/leading/consecutive hyphens and empty parentheses', () => {
+  for (const bad of [
+    '+91 98480 12345-',
+    '-98480 12345',
+    '98480--12345',
+    '()9848012345',
+    '( ) 98480 12345',
+    '+91-(98480)-12345',
+  ]) {
+    const res = parseIndianMobile(bad);
+    assert.equal(res.ok, false, `Expected failure for "${bad}"`);
+    if (!res.ok) {
+      assert.equal(res.reason, 'INVALID_FORMAT', `Unexpected reason for "${bad}": ${res.reason}`);
+    }
+  }
+});
+
+test('[T-PILOT-11] V14.45.2 P1-04: Injected bare pino logger passed to createRequestLoggerMiddleware still redacts nested secrets/phones', async () => {
+  const { default: pino } = await import('pino');
+  const sink = createMemoryLogSink();
+  // Bare logger with NO formatters or redact paths configured!
+  const bareLogger = pino({ level: 'info' }, sink.stream);
+  const middleware = createRequestLoggerMiddleware({ logger: bareLogger });
+
+  middleware.logger.info(
+    {
+      nested: [
+        {
+          deep: {
+            secret: 'INJECTED_SECRET_MUST_REDACT',
+            phone: '+919848099999',
+            pan: 'ABCDE9999Z',
+          },
+        },
+      ],
+    },
+    'injected-check'
+  );
+
+  const output = JSON.stringify(sink.getEntries());
+  assert.ok(!output.includes('INJECTED_SECRET_MUST_REDACT'));
+  assert.ok(!output.includes('+919848099999'));
+  assert.ok(!output.includes('ABCDE9999Z'));
+  assert.ok(output.includes('[REDACTED]'));
+});
+
