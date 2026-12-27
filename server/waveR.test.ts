@@ -167,6 +167,16 @@ test('[T-WAVE-R-OFFLINE-01] Wave R scrubber, masking, CLOCK_QR allowlist, auth/R
   assert.ok(!authScrubbed.includes('sk_test_999'));
   assert.ok(authScrubbed.includes('Authorization: [REDACTED]'));
 
+  const kvScrubbed = scrubClientErrorMessage(
+    'Upstream X-Api-Key: sk_live_12345 failed on /cb?token=abc123def456&api_key=priv_999'
+  );
+  assert.ok(!kvScrubbed.includes('sk_live_12345'));
+  assert.ok(!kvScrubbed.includes('abc123def456'));
+  assert.ok(!kvScrubbed.includes('priv_999'));
+  assert.ok(kvScrubbed.includes('X-Api-Key: [REDACTED]'));
+  assert.ok(kvScrubbed.includes('token=[REDACTED]'));
+  assert.ok(kvScrubbed.includes('api_key=[REDACTED]'));
+
   // Mask helper keeps strictly last 4, zero raw phone/email/domain
   assert.equal(maskOtpDestination('PHONE', '+91 98765 43210'), '****3210');
   assert.equal(maskOtpDestination('PHONE', '12345'), null);
@@ -607,9 +617,17 @@ test(
         token: workerATok,
       });
       assert.equal(refreshedPing.status, 200);
+      const tokenPayload = JSON.parse(
+        Buffer.from(workerATok.split('.')[0], 'base64url').toString('utf8')
+      ) as { exp?: unknown };
+      const expSec = Number(tokenPayload.exp);
+      assert.ok(Number.isFinite(expSec), 'Expected numeric exp claim in product token');
+      const remaining = Number((refreshedPing.json.data as Record<string, unknown>).secondsRemaining);
+      const maxRemaining = Math.ceil(expSec - Math.floor(Date.now() / 1000)) + 2;
+      assert.ok(remaining > 0, 'reauth-ping must refresh stale expires_at so secondsRemaining > 0');
       assert.ok(
-        Number((refreshedPing.json.data as Record<string, unknown>).secondsRemaining) > 0,
-        'reauth-ping must refresh stale expires_at so secondsRemaining > 0'
+        remaining <= maxRemaining,
+        `reauth-ping must not overstate bearer token lifetime (${remaining} > ${maxRemaining})`
       );
     } finally {
       await stopServer(server);
