@@ -124,7 +124,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'B-00', wave: 'W2', module: 'buyer-onboarding', priority: 'P0', title: 'Hotel/Venue Onboarding Profile & Plan Tier (PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/onboarding/profile', 'PUT /api/v1/onboarding/profile'] },
   { id: 'B-01', wave: 'W2', module: 'buyer-onboarding', priority: 'P0', title: 'Venue Coarse Zone & Radius Config (raw GPS not stored)', status: 'API_READY', apiRefs: ['GET /api/v1/onboarding/venues', 'POST /api/v1/onboarding/venues', 'PATCH /api/v1/onboarding/venues/:id'] },
   { id: 'B-02', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'Basement Gate QR Binding Setup', status: 'API_READY', apiRefs: ['POST /api/qr/mint'] },
-  { id: 'B-03', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'Manager Delegation & RBAC Invite (PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/buyer-delegation-notes', 'POST /api/v1/ops-engine/buyer-delegation-notes', 'PATCH /api/v1/ops-engine/buyer-delegation-notes/:id', 'GET /api/v1/core-ops/buyer-delegations', 'POST /api/v1/core-ops/buyer-delegations', 'PATCH /api/v1/core-ops/buyer-delegations/:id'] },
+  { id: 'B-03', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'Manager Delegation & RBAC Invite (PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/core-ops/buyer-delegations', 'POST /api/v1/core-ops/buyer-delegations', 'PATCH /api/v1/core-ops/buyer-delegations/:id'] },
   { id: 'B-04', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'Billing Profile Metadata (live GSTIN verification pending)', status: 'API_READY', apiRefs: ['GET /api/v1/onboarding/profile', 'PUT /api/v1/onboarding/profile'] },
   { id: 'B-05', wave: 'W2', module: 'buyer-onboarding', priority: 'P2', title: 'Buyer Walkthrough Checklist (manual checklist records)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/buyer-walkthrough-checklist', 'POST /api/v1/ops-engine/buyer-walkthrough-checklist', 'PATCH /api/v1/ops-engine/buyer-walkthrough-checklist/:id'] },
 
@@ -160,7 +160,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   // W4 — Agency Portal & Field Operations (A-00..A-03, C1–C9)
   { id: 'A-00', wave: 'W4', module: 'agency-onboarding', priority: 'P0', title: 'Agency Onboarding Profile & Eligibility Metadata (PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/onboarding/profile', 'PUT /api/v1/onboarding/profile'] },
   { id: 'A-01', wave: 'W4', module: 'agency-onboarding', priority: 'P0', title: 'Compliance Docs Vault (read-only — PAN/binary KYC pending)', status: 'API_READY', apiRefs: ['GET /api/v1/marketplace/compliance-docs', 'POST /api/v1/marketplace/compliance-docs', 'GET /api/v1/readiness-views/agency/compliance-vault'] },
-  { id: 'A-02', wave: 'W4', module: 'agency-onboarding', priority: 'P1', title: 'Worker Roster Bulk Import (Masked CSV PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/roster-import-batches', 'POST /api/v1/ops-engine/roster-import-batches', 'PATCH /api/v1/ops-engine/roster-import-batches/:id', 'GET /api/v1/core-ops/roster-imports', 'POST /api/v1/core-ops/roster-imports'] },
+  { id: 'A-02', wave: 'W4', module: 'agency-onboarding', priority: 'P1', title: 'Worker Roster Bulk Import (Masked CSV PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/core-ops/roster-imports', 'POST /api/v1/core-ops/roster-imports'] },
   { id: 'A-03', wave: 'W4', module: 'agency-onboarding', priority: 'P1', title: 'Specialist Licence Metadata Vault (masked refs — binary docs pending)', status: 'API_READY', apiRefs: ['GET /api/v1/onboarding/specialist-licences', 'POST /api/v1/onboarding/specialist-licences'] },
 
   { id: 'C1', wave: 'W4', module: 'agency-portal', priority: 'P0', title: 'Agency Active Bookings (read-only PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/portals/agency/bookings'] },
@@ -171,7 +171,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'C6', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Pre-Settlement Fraud Gate Review', status: 'API_READY', apiRefs: ['POST /api/settlements/evaluate'] },
   { id: 'C7', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Agency Payout Ledger (read-only — UTR statements pending RazorpayX)', status: 'API_READY', apiRefs: ['GET /api/v1/final-views/agency/payout-ledger'] },
   { id: 'C8', wave: 'W4', module: 'agency-portal', priority: 'P2', title: 'Repeat Property Quote Metrics (read-only PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/portals/agency/repeat-metrics'] },
-  { id: 'C9', wave: 'W4', module: 'agency-portal', priority: 'P2', title: 'Agency Staff & Supervisor Permissions (PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/agency-supervisor-scopes', 'POST /api/v1/ops-engine/agency-supervisor-scopes', 'PATCH /api/v1/ops-engine/agency-supervisor-scopes/:id', 'GET /api/v1/core-ops/agency-permissions', 'POST /api/v1/core-ops/agency-permissions', 'PATCH /api/v1/core-ops/agency-permissions/:id'] },
+  { id: 'C9', wave: 'W4', module: 'agency-portal', priority: 'P2', title: 'Agency Staff & Supervisor Permissions (PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/core-ops/agency-permissions', 'POST /api/v1/core-ops/agency-permissions', 'PATCH /api/v1/core-ops/agency-permissions/:id'] },
   { id: 'C10', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Agency WhatsApp Roster Blast & Shift Confirmation Tracker', status: 'SPEC_TAB_PREVIEW' },
 
   // W5 — Finance, Settlements, Disputes & Sponsor Wallets (E-01..E-11, E1–E6, D1–D5, F3–F4)
@@ -223,7 +223,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'L3', wave: 'W6', module: 'legal-dpdp', priority: 'P1', title: 'Statutory Compliance Summary (read-only PG16 — external CA/legal review pending)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-views/admin/statutory-register'] },
 
   { id: 'I2', wave: 'W6', module: 'integrations', priority: 'P1', title: 'Razorpay / RazorpayX Sandbox Connector', status: 'WIREFRAME_SPEC' },
-  { id: 'I3', wave: 'W6', module: 'integrations', priority: 'P2', title: 'Tally / Zoho Accounting Export Adapter', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'I3', wave: 'W6', module: 'integrations', priority: 'P2', title: 'Tally-Compatible CSV Export (live API sync pending)', status: 'API_READY', apiRefs: ['GET /api/v1/day-one/accounting-export/invoices'] },
 
   { id: 'J1', wave: 'W6', module: 'jobs-handover', priority: 'P1', title: 'Backup & Restore Drill Verification Log', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/backup-restore-drill-log', 'POST /api/v1/ops-engine/backup-restore-drill-log', 'PATCH /api/v1/ops-engine/backup-restore-drill-log/:id'] },
   { id: 'J2', wave: 'W6', module: 'jobs-handover', priority: 'P1', title: 'Pre-Prod Gate Summary (read-only PG16 — external sign-offs pending)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-views/admin/preprod-gates'] },
@@ -289,6 +289,6 @@ export function getScreenRegistrySummary(): ScreenRegistrySummary {
     designSystemCount,
     operationalTotal,
     apiReadyOperationalPct,
-    lastWave: 'V14.67',
+    lastWave: 'V14.68',
   };
 }

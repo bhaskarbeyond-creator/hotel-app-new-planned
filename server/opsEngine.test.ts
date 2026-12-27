@@ -354,6 +354,7 @@ test('[V14.58] Wave H offline: auth 401, allowlist 404, role catalog & RBAC 403,
       const seenKeys = new Set<string>();
       const seenScreens = new Set<string>();
       const companionPreviewScreens = new Set<string>();
+      const supersededByCoreOps = new Set(['B-03', 'A-02', 'C9']);
       const forbiddenRegisterPattern =
         /\b(ledger|gst|invoice|payout|wallet|kyc|aadhaar|pan|whatsapp|sms|razorpay|tally|zoho|settlement|refund|erasure)\b/i;
       const validStatuses = new Set<string>(OPS_RECORD_STATUSES);
@@ -378,10 +379,21 @@ test('[V14.58] Wave H offline: auth 401, allowlist 404, role catalog & RBAC 403,
 
         const screen = SCREEN_REGISTRY.find((s) => s.id === def.screenId);
         assert.ok(screen, `Missing SCREEN_REGISTRY entry for ${def.screenId}`);
-        assert.ok(
-          (screen.apiRefs ?? []).some((r) => r.includes(`/api/v1/ops-engine/${def.resourceKey}`)),
-          `${def.screenId} must reference /api/v1/ops-engine/${def.resourceKey}`
-        );
+        if (supersededByCoreOps.has(def.screenId)) {
+          assert.ok(
+            (screen.apiRefs ?? []).some((r) => r.includes('/api/v1/core-ops/')),
+            `${def.screenId} must reference /api/v1/core-ops/`
+          );
+          assert.ok(
+            (screen.apiRefs ?? []).every((r) => !r.includes('/api/v1/ops-engine/')),
+            `${def.screenId} must not retain stale /api/v1/ops-engine/ refs`
+          );
+        } else {
+          assert.ok(
+            (screen.apiRefs ?? []).some((r) => r.includes(`/api/v1/ops-engine/${def.resourceKey}`)),
+            `${def.screenId} must reference /api/v1/ops-engine/${def.resourceKey}`
+          );
+        }
         if (companionPreviewScreens.has(def.screenId)) {
           assert.equal(screen.status, 'SPEC_TAB_PREVIEW', `${def.screenId} stays companion SPEC_TAB_PREVIEW`);
         } else {

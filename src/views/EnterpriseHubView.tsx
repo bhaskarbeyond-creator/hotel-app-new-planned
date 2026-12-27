@@ -71,6 +71,7 @@ const LazyReadinessViewsPanel = lazy(() => import('../components/ReadinessViewsP
 const LazyFinalViewsPanel = lazy(() => import('../components/FinalViewsPanel'));
 const LazyOnboardingOpsPanel = lazy(() => import('../components/OnboardingOpsPanel'));
 const LazyCoreOpsPanel = lazy(() => import('../components/CoreOpsPanel'));
+const LazyDayOneOpsPanel = lazy(() => import('../components/DayOneOpsPanel'));
 
 type HubTab =
   | 'directory'
@@ -88,6 +89,7 @@ type HubTab =
   | 'final-views'
   | 'onboarding'
   | 'core-ops'
+  | 'day-one'
   | 'all-screens'
   | 'muster'
   | 'approvals'
@@ -335,6 +337,7 @@ const HUB_COPY: Record<
       'final-views': 'Final Views',
       onboarding: 'Onboarding',
       'core-ops': 'Core Ops',
+      'day-one': 'Day-One Ops',
       'all-screens': 'All {total} Screens',
       muster: 'Muster',
       approvals: 'Approvals',
@@ -391,6 +394,7 @@ const HUB_COPY: Record<
       'final-views': 'తుది వీక్షణలు',
       onboarding: 'ఆన్‌బోర్డింగ్',
       'core-ops': 'కోర్ ఆప్స్',
+      'day-one': 'డే-వన్ ఆప్స్',
       'all-screens': 'అన్ని {total} స్క్రీన్లు',
       muster: 'మస్టర్',
       approvals: 'ఆమోదాలు',
@@ -447,6 +451,7 @@ const HUB_COPY: Record<
       'final-views': 'अंतिम दृश्य',
       onboarding: 'ऑनबोर्डिंग',
       'core-ops': 'कोर ऑप्स',
+      'day-one': 'डे-वन ऑप्स',
       'all-screens': 'सभी {total} स्क्रीन',
       muster: 'मस्टर',
       approvals: 'अनुमोदन',
@@ -781,6 +786,7 @@ export function EnterpriseHubView({
       : []),
     { id: 'onboarding', icon: IdCard },
     { id: 'core-ops', icon: ClipboardCheck },
+    { id: 'day-one', icon: Activity },
     { id: 'all-screens', icon: Layers },
     { id: 'muster', icon: Users },
     { id: 'approvals', icon: ClipboardCheck },
@@ -1233,6 +1239,21 @@ export function EnterpriseHubView({
           }
         >
           <LazyCoreOpsPanel authToken={authToken} authUser={authUser} />
+        </Suspense>
+      )}
+
+      {tab === 'day-one' && (
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
+            >
+              Loading day-one operations (shift swaps, notifications, ratings, Tally CSV export)…
+            </div>
+          }
+        >
+          <LazyDayOneOpsPanel authToken={authToken} authUser={authUser} />
         </Suspense>
       )}
 
