@@ -17,6 +17,7 @@ import {
   ProductApiError,
   assertAttendanceTimeWindow,
   computeEvidenceFingerprint,
+  isBuyerAuthorizedForBooking,
   isValidEvidenceFingerprint,
   type AssignmentStatus,
   type BookingStatus,
@@ -498,6 +499,23 @@ export function createPgProductRepository(
         );
         if (!curRes.rows[0]) throw new ProductApiError(404, 'NOT_FOUND');
         const current = mapBooking(curRes.rows[0]);
+        if (input.actorRole === 'BUYER') {
+          const uRes = await client.query<{ id: string; property_id: string | null; active: boolean }>(
+            `SELECT id, property_id, active FROM atithi_product_v1.users WHERE tenant_id = $1 AND id = $2`,
+            [input.tenantId, input.actorId]
+          );
+          const u = uRes.rows[0];
+          if (
+            !u ||
+            !u.active ||
+            !isBuyerAuthorizedForBooking(current, {
+              id: String(u.id),
+              propertyId: u.property_id ? String(u.property_id) : null,
+            })
+          ) {
+            throw new ProductApiError(403, 'FORBIDDEN');
+          }
+        }
         if (current.rowVersion !== input.expectedVersion) {
           throw new ProductApiError(409, 'STALE_VERSION', 'Booking was modified concurrently.');
         }

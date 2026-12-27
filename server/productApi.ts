@@ -37,6 +37,8 @@ const LOGIN_RATE_LIMIT_MAX = 10;
 const LOGIN_RATE_LIMIT_WINDOW_MS = 60_000;
 const MAX_RATE_LIMIT_ENTRIES = 5_000;
 const GLOBAL_LOGIN_RATE_LIMIT_MAX = 200;
+const MAX_CONCURRENT_SCRYPT = 8;
+const MAX_LOGIN_CANDIDATES = 5;
 const MAX_QR_TTL_MS = 15 * 60 * 1000;
 const DEFAULT_QR_TTL_MS = 5 * 60 * 1000;
 
@@ -260,6 +262,7 @@ export interface ProductRepository {
     tenantId: string;
     bookingId: string;
     actorId: string;
+    actorRole?: ProductRole;
     nextStatus: BookingStatus;
     expectedVersion: number;
   }): Promise<ProductBooking>;
@@ -385,8 +388,24 @@ export function isValidEvidenceFingerprint(value: unknown): value is string {
 // Password hashing (P0-01 / P1-12): per-user salted async scrypt + timingSafeEqual
 // ---------------------------------------------------------------------------
 
+export function isBuyerAuthorizedForBooking(
+  booking: Pick<ProductBooking, 'buyerUserId' | 'propertyId'>,
+  buyer: Pick<ProductUserRecord, 'id' | 'propertyId'>
+): boolean {
+  if (booking.buyerUserId.toLowerCase() === buyer.id.toLowerCase()) return true;
+  if (buyer.propertyId && booking.propertyId.toLowerCase() === buyer.propertyId.toLowerCase()) {
+    return true;
+  }
+  return false;
+}
+
 const SCRYPT_KEY_LEN = 64;
 const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1 } as const;
+let activeScryptCount = 0;
+
+export function getActiveScryptCount(): number {
+  return activeScryptCount;
+}
 
 function scryptAsync(
   password: string,
@@ -933,6 +952,12 @@ export function createInMemoryProductRepository(options?: {
       const key = tKey(input.tenantId, input.bookingId);
       const current = bookings.get(key);
       if (!current) throw new ProductApiError(404, 'NOT_FOUND');
+      if (input.actorRole === 'BUYER') {
+        const buyerUser = users.get(tKey(input.tenantId, input.actorId));
+        if (!buyerUser || !buyerUser.active || !isBuyerAuthorizedForBooking(current, buyerUser)) {
+          throw new ProductApiError(403, 'FORBIDDEN');
+        }
+      }
       if (current.rowVersion !== input.expectedVersion) {
         throw new ProductApiError(409, 'STALE_VERSION', 'Booking was modified concurrently.');
       }
@@ -1902,18 +1927,35 @@ export async function handleProductApiRequest(
         email,
         tenantFilter ? { tenantId: tenantFilter } : undefined
       );
+      // Fail closed if too many tenant accounts share this email rather than running unbounded scrypt derivations
+      if (candidates.length > MAX_LOGIN_CANDIDATES) {
+        sendJson(res, 409, {
+          error: 'TENANT_SELECTION_REQUIRED',
+          reason: 'Multiple active tenant accounts match this email. Please supply tenantId.',
+        });
+        return true;
+      }
+      if (activeScryptCount >= MAX_CONCURRENT_SCRYPT) {
+        sendJson(res, 429, { error: 'AUTH_BUSY' }, { 'Retry-After': '1' });
+        return true;
+      }
       // Verify against async scrypt hash even if no account matches to limit timing disclosure without blocking event loop
       const matches: ProductUserRecord[] = [];
-      if (candidates.length === 0) {
-        await verifyPassword(password, `scrypt$${'0'.repeat(32)}$${'0'.repeat(128)}`);
-      } else {
-        for (const candidate of candidates) {
-          const pwOk = await verifyPassword(password, candidate.passwordHash);
-          const roleOk = !requestedRole || requestedRole === candidate.role;
-          if (pwOk && roleOk && candidate.active) {
-            matches.push(candidate);
+      activeScryptCount += 1;
+      try {
+        if (candidates.length === 0) {
+          await verifyPassword(password, `scrypt$${'0'.repeat(32)}$${'0'.repeat(128)}`);
+        } else {
+          for (const candidate of candidates) {
+            const pwOk = await verifyPassword(password, candidate.passwordHash);
+            const roleOk = !requestedRole || requestedRole === candidate.role;
+            if (pwOk && roleOk && candidate.active) {
+              matches.push(candidate);
+            }
           }
         }
+      } finally {
+        activeScryptCount -= 1;
       }
       if (matches.length === 0) {
         sendJson(res, 401, { error: 'INVALID_CREDENTIALS' });
@@ -2104,6 +2146,11 @@ export async function handleProductApiRequest(
         if (claims.role === 'WORKER') {
           const assigned = await ctx.repository.isWorkerAssignedToBooking(claims.tenantId, booking.id, claims.sub);
           if (!assigned) throw new ProductApiError(403, 'FORBIDDEN');
+        } else if (claims.role === 'BUYER') {
+          const buyerUser = await ctx.repository.getUserById(claims.tenantId, claims.sub);
+          if (!buyerUser || !buyerUser.active || !isBuyerAuthorizedForBooking(booking, buyerUser)) {
+            throw new ProductApiError(403, 'FORBIDDEN');
+          }
         }
         const [allAssignments, reports, disputes] = await Promise.all([
           ctx.repository.listAssignmentsByBooking(claims.tenantId, booking.id),
@@ -2145,6 +2192,7 @@ export async function handleProductApiRequest(
           tenantId: claims.tenantId,
           bookingId: bookingId.toLowerCase(),
           actorId: claims.sub,
+          actorRole: claims.role,
           nextStatus,
           expectedVersion: versionRes.version,
         });

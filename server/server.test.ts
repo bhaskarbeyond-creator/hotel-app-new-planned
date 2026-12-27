@@ -14,6 +14,7 @@ import {
   PRODUCT_TOKEN_TYPE,
   createInMemoryProductRepository,
   createProductApiContext,
+  getActiveScryptCount,
   handleProductApiRequest,
   hashPassword,
   verifyPassword,
@@ -3007,6 +3008,184 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
       assert.ok(fourth.headers.get('retry-after'));
     } finally {
       await new Promise<void>((resolve) => globalServer.close(() => resolve()));
+    }
+
+    // V14.29.7: Booking-level BUYER authorization (different property -> 403 on GET & PATCH; ADMIN retains oversight)
+    const buyerAuthPass = 'BuyerAuth!Pass297';
+    const buyerAuthHash = hashPassword(buyerAuthPass);
+    const secondPropertyId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb02';
+    const secondBuyerId = '11111111-1111-4111-8111-111111111199';
+    const buyerAuthCtx = createProductApiContext({
+      productSessionSecret,
+      qrSigningSecret,
+      nodeEnv: 'test',
+      repository: createInMemoryProductRepository({
+        seedUsers: [
+          {
+            tenantId: DEV_TENANT_A,
+            id: DEV_USER_IDS.buyerA,
+            email: 'buyer-owner@authz.demo',
+            role: 'BUYER',
+            displayName: 'Owner Buyer',
+            propertyId: DEV_PROPERTY_A,
+            passwordHash: buyerAuthHash,
+          },
+          {
+            tenantId: DEV_TENANT_A,
+            id: secondBuyerId,
+            email: 'buyer-other@authz.demo',
+            role: 'BUYER',
+            displayName: 'Other Property Buyer',
+            propertyId: secondPropertyId,
+            passwordHash: buyerAuthHash,
+          },
+          {
+            tenantId: DEV_TENANT_A,
+            id: DEV_USER_IDS.adminA,
+            email: 'admin-oversight@authz.demo',
+            role: 'ADMIN',
+            displayName: 'Tenant Admin',
+            propertyId: null,
+            passwordHash: buyerAuthHash,
+          },
+        ],
+      }),
+    });
+    const buyerAuthServer = http.createServer((req, res) => {
+      void handleProductApiRequest(req, res, buyerAuthCtx);
+    });
+    await new Promise<void>((resolve) => buyerAuthServer.listen(0, '127.0.0.1', () => resolve()));
+    try {
+      const baBase = `http://127.0.0.1:${(buyerAuthServer.address() as AddressInfo).port}`;
+      const baLogin = async (email: string) => {
+        const r = await fetch(`${baBase}/api/v1/auth/login`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email, password: buyerAuthPass }),
+        });
+        assert.equal(r.status, 200);
+        return ((await r.json()) as { token: string }).token;
+      };
+      const ownerToken = await baLogin('buyer-owner@authz.demo');
+      const otherBuyerToken = await baLogin('buyer-other@authz.demo');
+      const tenantAdminToken = await baLogin('admin-oversight@authz.demo');
+
+      const nowMs = Date.now();
+      const createRes = await fetch(`${baBase}/api/v1/bookings`, {
+        method: 'POST',
+        headers: {
+          ...authHeader(ownerToken),
+          'idempotency-key': 'v14-29-7-buyer-authz-1',
+        },
+        body: JSON.stringify({
+          title: 'Lobby Concierge Shift',
+          roleCode: 'CONCIERGE',
+          headcount: 2,
+          startsAt: new Date(nowMs + 3_600_000).toISOString(),
+          endsAt: new Date(nowMs + 10_800_000).toISOString(),
+          propertyId: DEV_PROPERTY_A,
+        }),
+      });
+      assert.equal(createRes.status, 201);
+      const createdBookingId = ((await createRes.json()) as { booking: { id: string } }).booking.id;
+
+      // Second buyer at a different property cannot GET or PATCH
+      const otherGet = await fetch(`${baBase}/api/v1/bookings/${createdBookingId}`, {
+        headers: authHeader(otherBuyerToken),
+      });
+      assert.equal(otherGet.status, 403);
+      assert.equal(((await otherGet.json()) as { error: string }).error, 'FORBIDDEN');
+
+      const otherPatch = await fetch(`${baBase}/api/v1/bookings/${createdBookingId}`, {
+        method: 'PATCH',
+        headers: authHeader(otherBuyerToken),
+        body: JSON.stringify({ status: 'CANCELLED', expectedVersion: 1 }),
+      });
+      assert.equal(otherPatch.status, 403);
+      assert.equal(((await otherPatch.json()) as { error: string }).error, 'FORBIDDEN');
+
+      // Owning buyer and ADMIN retain GET access
+      const ownerGet = await fetch(`${baBase}/api/v1/bookings/${createdBookingId}`, {
+        headers: authHeader(ownerToken),
+      });
+      assert.equal(ownerGet.status, 200);
+      const adminGet = await fetch(`${baBase}/api/v1/bookings/${createdBookingId}`, {
+        headers: authHeader(tenantAdminToken),
+      });
+      assert.equal(adminGet.status, 200);
+    } finally {
+      await new Promise<void>((resolve) => buyerAuthServer.close(() => resolve()));
+    }
+
+    // V14.29.7: >5 login candidates fail closed with 409 TENANT_SELECTION_REQUIRED without running scrypt
+    const sharedHash = hashPassword('SharedMany!Pass1');
+    const manyCtx = createProductApiContext({
+      productSessionSecret,
+      qrSigningSecret,
+      nodeEnv: 'test',
+      repository: createInMemoryProductRepository({
+        seedUsers: Array.from({ length: 6 }, (_, idx) => ({
+          tenantId: `cccccccc-cccc-4ccc-8ccc-00000000000${idx + 1}`,
+          id: `dddddddd-dddd-4ddd-8ddd-00000000000${idx + 1}`,
+          email: 'many-tenants@multi.demo',
+          role: 'ADMIN' as const,
+          displayName: `Multi Admin ${idx + 1}`,
+          propertyId: null,
+          passwordHash: sharedHash,
+        })),
+      }),
+    });
+    const manyServer = http.createServer((req, res) => {
+      void handleProductApiRequest(req, res, manyCtx);
+    });
+    await new Promise<void>((resolve) => manyServer.listen(0, '127.0.0.1', () => resolve()));
+    try {
+      const mBase = `http://127.0.0.1:${(manyServer.address() as AddressInfo).port}`;
+      const manyRes = await fetch(`${mBase}/api/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'many-tenants@multi.demo', password: 'SharedMany!Pass1' }),
+      });
+      assert.equal(manyRes.status, 409);
+      assert.equal(((await manyRes.json()) as { error: string }).error, 'TENANT_SELECTION_REQUIRED');
+    } finally {
+      await new Promise<void>((resolve) => manyServer.close(() => resolve()));
+    }
+
+    // V14.29.7: bounded concurrent scrypt semaphore (MAX_CONCURRENT_SCRYPT = 8 -> 429 AUTH_BUSY + Retry-After: 1)
+    const busyCtx = createProductApiContext({
+      productSessionSecret,
+      qrSigningSecret,
+      nodeEnv: 'test',
+      globalLoginRateLimitMax: 50,
+    });
+    const busyServer = http.createServer((req, res) => {
+      void handleProductApiRequest(req, res, busyCtx);
+    });
+    await new Promise<void>((resolve) => busyServer.listen(0, '127.0.0.1', () => resolve()));
+    try {
+      const bBase = `http://127.0.0.1:${(busyServer.address() as AddressInfo).port}`;
+      const results = await Promise.all(
+        Array.from({ length: 12 }, (_, idx) =>
+          fetch(`${bBase}/api/v1/auth/login`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ email: `busy-${idx}@example.demo`, password: 'bad-password-999' }),
+          }).then(async (r) => ({
+            status: r.status,
+            retryAfter: r.headers.get('retry-after'),
+            body: (await r.json()) as { error?: string },
+          }))
+        )
+      );
+      const busyHits = results.filter((r) => r.status === 429 && r.body.error === 'AUTH_BUSY');
+      assert.ok(busyHits.length >= 1, `Expected at least one 429 AUTH_BUSY among 12 concurrent logins, got ${JSON.stringify(results.map((r) => ({ s: r.status, e: r.body.error })))}`);
+      for (const hit of busyHits) {
+        assert.equal(hit.retryAfter, '1');
+      }
+      assert.equal(getActiveScryptCount(), 0, 'Expected activeScryptCount to return to 0 after completion');
+    } finally {
+      await new Promise<void>((resolve) => busyServer.close(() => resolve()));
     }
 
     // P1-12: login rate-limit verification (>10 attempts/60s -> 429 w/ Retry-After)
