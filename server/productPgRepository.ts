@@ -369,20 +369,59 @@ export function createPgProductRepository(
       return runTx(tenantId, async (client) => {
         const offset = options.cursor ? Number.parseInt(options.cursor, 10) : 0;
         const safeOffset = Number.isSafeInteger(offset) && offset >= 0 ? offset : 0;
-        const workerFilter =
-          viewer.role === 'WORKER'
-            ? `AND EXISTS (
+        let roleFilter = '';
+        let params: unknown[] = [tenantId];
+
+        if (viewer.role === 'WORKER') {
+          roleFilter = `AND EXISTS (
                  SELECT 1 FROM atithi_product_v1.assignments a
                  JOIN atithi_product_v1.workers w ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
                  WHERE a.tenant_id = b.tenant_id
                    AND a.booking_id = b.id
                    AND a.status NOT IN ('REPLACED', 'DECLINED')
                    AND w.user_id = $2
-               )`
-            : '';
-        const params: unknown[] = viewer.role === 'WORKER' ? [tenantId, viewer.sub] : [tenantId];
+               )`;
+          params = [tenantId, viewer.sub];
+        } else if (viewer.role === 'BUYER') {
+          const userRes = await client.query<{ property_id: string | null; active: boolean }>(
+            `SELECT property_id, active FROM atithi_product_v1.users WHERE tenant_id = $1 AND id = $2`,
+            [tenantId, viewer.sub]
+          );
+          const buyerRow = userRes.rows[0];
+          if (!buyerRow || !buyerRow.active) {
+            return { items: [], nextCursor: null, total: 0 };
+          }
+          const buyerPropertyId = buyerRow.property_id ? String(buyerRow.property_id) : null;
+          if (buyerPropertyId) {
+            roleFilter = `AND (b.buyer_user_id = $2 OR b.property_id = $3)`;
+            params = [tenantId, viewer.sub, buyerPropertyId];
+          } else {
+            roleFilter = `AND b.buyer_user_id = $2`;
+            params = [tenantId, viewer.sub];
+          }
+        } else if (viewer.role === 'AGENCY') {
+          roleFilter = `AND b.agency_tenant_id = $1
+            AND (
+              NOT EXISTS (
+                SELECT 1 FROM atithi_product_v1.assignments a
+                WHERE a.tenant_id = b.tenant_id
+                  AND a.booking_id = b.id
+                  AND a.status NOT IN ('REPLACED', 'DECLINED')
+              )
+              OR EXISTS (
+                SELECT 1 FROM atithi_product_v1.assignments a
+                JOIN atithi_product_v1.workers w ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
+                WHERE a.tenant_id = b.tenant_id
+                  AND a.booking_id = b.id
+                  AND a.status NOT IN ('REPLACED', 'DECLINED')
+                  AND w.agency_id = $2
+              )
+            )`;
+          params = [tenantId, viewer.sub];
+        }
+
         const countRes = await client.query<{ c: number }>(
-          `SELECT COUNT(*)::int AS c FROM atithi_product_v1.bookings b WHERE b.tenant_id = $1 ${workerFilter}`,
+          `SELECT COUNT(*)::int AS c FROM atithi_product_v1.bookings b WHERE b.tenant_id = $1 ${roleFilter}`,
           params
         );
         const total = Number(countRes.rows[0]?.c ?? 0);
@@ -390,7 +429,7 @@ export function createPgProductRepository(
         const offsetIdx = params.length + 2;
         const rowsRes = await client.query(
           `SELECT b.* FROM atithi_product_v1.bookings b
-           WHERE b.tenant_id = $1 ${workerFilter}
+           WHERE b.tenant_id = $1 ${roleFilter}
            ORDER BY b.created_at DESC, b.id ASC
            LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
           [...params, options.limit, safeOffset]

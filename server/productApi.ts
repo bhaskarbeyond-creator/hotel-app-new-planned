@@ -890,6 +890,27 @@ export function createInMemoryProductRepository(options?: {
           if (w?.userId === viewer.sub) assignedBookingIds.add(a.bookingId);
         }
         list = list.filter((b) => assignedBookingIds.has(b.id));
+      } else if (viewer.role === 'BUYER') {
+        const buyerUser = users.get(tKey(tid, viewer.sub));
+        if (!buyerUser || !buyerUser.active) {
+          return { items: [], nextCursor: null, total: 0 };
+        }
+        list = list.filter((b) => isBuyerAuthorizedForBooking(b, buyerUser));
+      } else if (viewer.role === 'AGENCY') {
+        const agencyId = viewer.sub.toLowerCase();
+        list = list.filter((b) => {
+          if (!b.agencyTenantId || b.agencyTenantId.toLowerCase() !== tid) return false;
+          let hasActive = false;
+          let hasAgencyActive = false;
+          for (const a of assignments.values()) {
+            if (a.tenantId.toLowerCase() !== tid || a.bookingId !== b.id) continue;
+            if (a.status === 'REPLACED' || a.status === 'DECLINED') continue;
+            hasActive = true;
+            const w = workers.get(tKey(tid, a.workerId));
+            if (w?.agencyId?.toLowerCase() === agencyId) hasAgencyActive = true;
+          }
+          return !hasActive || hasAgencyActive;
+        });
       }
       list.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
       const total = list.length;
@@ -2045,7 +2066,7 @@ export async function handleProductApiRequest(
 
     // Helper: read tenant roster (non-route helper kept minimal)
     if (method === 'GET' && pathname === '/api/v1/bookings') {
-      // 4. GET /api/v1/bookings (object-level scoped for WORKER, cursor paginated)
+      // 4. GET /api/v1/bookings (object-level scoped for BUYER, AGENCY, and WORKER; cursor paginated)
       const rawLimit = Number(params.get('limit') ?? '20');
       const limit = Number.isSafeInteger(rawLimit) && rawLimit >= 1 ? Math.min(rawLimit, 50) : 20;
       const cursor = params.get('cursor')?.trim() || undefined;
@@ -2139,7 +2160,7 @@ export async function handleProductApiRequest(
       if (!bookingId) throw new ProductApiError(400, 'MALFORMED_ID');
       if (!STRICT_UUID_REGEX.test(bookingId)) throw new ProductApiError(404, 'NOT_FOUND');
 
-      // 6. GET /api/v1/bookings/:id (P1-01 object-level authz for WORKER)
+      // 6. GET /api/v1/bookings/:id (P1-01 object-level authz for BUYER, AGENCY, and WORKER)
       if (method === 'GET') {
         const booking = await ctx.repository.getBooking(claims.tenantId, bookingId.toLowerCase());
         if (!booking) throw new ProductApiError(404, 'NOT_FOUND');
@@ -2152,8 +2173,22 @@ export async function handleProductApiRequest(
             throw new ProductApiError(403, 'FORBIDDEN');
           }
         }
-        const [allAssignments, reports, disputes] = await Promise.all([
-          ctx.repository.listAssignmentsByBooking(claims.tenantId, booking.id),
+        const allAssignments = await ctx.repository.listAssignmentsByBooking(claims.tenantId, booking.id);
+        if (claims.role === 'AGENCY') {
+          const agencyTenantMatches =
+            booking.agencyTenantId !== null &&
+            booking.agencyTenantId.toLowerCase() === claims.tenantId.toLowerCase();
+          const activeAssignments = allAssignments.filter(
+            (a) => a.status !== 'REPLACED' && a.status !== 'DECLINED'
+          );
+          const ownsActive = activeAssignments.some(
+            (a) => a.workerAgencyId?.toLowerCase() === claims.sub.toLowerCase()
+          );
+          if (!agencyTenantMatches || (activeAssignments.length > 0 && !ownsActive)) {
+            throw new ProductApiError(403, 'FORBIDDEN');
+          }
+        }
+        const [reports, disputes] = await Promise.all([
           ctx.repository.listReportsByBooking(claims.tenantId, booking.id),
           ctx.repository.listDisputesByBooking(claims.tenantId, booking.id),
         ]);

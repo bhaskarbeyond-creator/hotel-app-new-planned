@@ -3048,6 +3048,24 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
             propertyId: null,
             passwordHash: buyerAuthHash,
           },
+          {
+            tenantId: DEV_TENANT_A,
+            id: DEV_USER_IDS.agencyA,
+            email: 'agency-owner@authz.demo',
+            role: 'AGENCY',
+            displayName: 'Owning Agency',
+            propertyId: null,
+            passwordHash: buyerAuthHash,
+          },
+          {
+            tenantId: DEV_TENANT_A,
+            id: '22222222-2222-4222-8222-222222222299',
+            email: 'agency-rival@authz.demo',
+            role: 'AGENCY',
+            displayName: 'Rival Agency',
+            propertyId: null,
+            passwordHash: buyerAuthHash,
+          },
         ],
       }),
     });
@@ -3089,7 +3107,18 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
       assert.equal(createRes.status, 201);
       const createdBookingId = ((await createRes.json()) as { booking: { id: string } }).booking.id;
 
-      // Second buyer at a different property cannot GET or PATCH
+      // Second buyer at a different property does not see booking in list and cannot GET or PATCH
+      const otherListRes = await fetch(`${baBase}/api/v1/bookings`, {
+        headers: authHeader(otherBuyerToken),
+      });
+      assert.equal(otherListRes.status, 200);
+      assert.equal(
+        ((await otherListRes.json()) as { items: Array<{ id: string }> }).items.some(
+          (item) => item.id === createdBookingId
+        ),
+        false
+      );
+
       const otherGet = await fetch(`${baBase}/api/v1/bookings/${createdBookingId}`, {
         headers: authHeader(otherBuyerToken),
       });
@@ -3104,7 +3133,7 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
       assert.equal(otherPatch.status, 403);
       assert.equal(((await otherPatch.json()) as { error: string }).error, 'FORBIDDEN');
 
-      // Owning buyer and ADMIN retain GET access
+      // Owning buyer and ADMIN retain list & GET access
       const ownerGet = await fetch(`${baBase}/api/v1/bookings/${createdBookingId}`, {
         headers: authHeader(ownerToken),
       });
@@ -3113,6 +3142,49 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
         headers: authHeader(tenantAdminToken),
       });
       assert.equal(adminGet.status, 200);
+
+      // V14.29.8: AGENCY list + detail scoping (open booking visible to both; assigned booking scoped to owning agency)
+      const ownerAgencyToken = await baLogin('agency-owner@authz.demo');
+      const rivalAgencyToken = await baLogin('agency-rival@authz.demo');
+
+      const rivalOpenList = (await (
+        await fetch(`${baBase}/api/v1/bookings`, { headers: authHeader(rivalAgencyToken) })
+      ).json()) as { items: Array<{ id: string }> };
+      assert.equal(rivalOpenList.items.some((item) => item.id === createdBookingId), true);
+      const rivalOpenGet = await fetch(`${baBase}/api/v1/bookings/${createdBookingId}`, {
+        headers: authHeader(rivalAgencyToken),
+      });
+      assert.equal(rivalOpenGet.status, 200);
+
+      // Assign workerA1 (owned by agencyA) to the booking
+      const assignAgencyRes = await fetch(`${baBase}/api/v1/bookings/${createdBookingId}/assignments`, {
+        method: 'PUT',
+        headers: authHeader(ownerAgencyToken),
+        body: JSON.stringify({
+          expectedVersion: 1,
+          assignments: [{ seatNo: 1, workerId: DEV_WORKER_IDS.workerA1 }],
+        }),
+      });
+      assert.equal(assignAgencyRes.status, 200);
+
+      const ownerAgencyList = (await (
+        await fetch(`${baBase}/api/v1/bookings`, { headers: authHeader(ownerAgencyToken) })
+      ).json()) as { items: Array<{ id: string }> };
+      assert.equal(ownerAgencyList.items.some((item) => item.id === createdBookingId), true);
+      const ownerAgencyGet = await fetch(`${baBase}/api/v1/bookings/${createdBookingId}`, {
+        headers: authHeader(ownerAgencyToken),
+      });
+      assert.equal(ownerAgencyGet.status, 200);
+
+      const rivalAssignedList = (await (
+        await fetch(`${baBase}/api/v1/bookings`, { headers: authHeader(rivalAgencyToken) })
+      ).json()) as { items: Array<{ id: string }> };
+      assert.equal(rivalAssignedList.items.some((item) => item.id === createdBookingId), false);
+      const rivalAssignedGet = await fetch(`${baBase}/api/v1/bookings/${createdBookingId}`, {
+        headers: authHeader(rivalAgencyToken),
+      });
+      assert.equal(rivalAssignedGet.status, 403);
+      assert.equal(((await rivalAssignedGet.json()) as { error: string }).error, 'FORBIDDEN');
     } finally {
       await new Promise<void>((resolve) => buyerAuthServer.close(() => resolve()));
     }

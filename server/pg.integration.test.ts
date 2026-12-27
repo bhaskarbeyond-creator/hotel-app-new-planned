@@ -2274,6 +2274,46 @@ test(
       });
       assert.equal(tenantBGet.status, 404);
 
+      // V14.29.8: Same-tenant cross-property BUYER isolation (list filter + GET/PATCH 403)
+      const otherBuyerId = crypto.randomUUID();
+      const otherPropertyId = crypto.randomUUID();
+      const otherBuyerEmail = `pg12-buyer2-${suffix}@test.local`;
+      const otherBuyerPw = `PgBuyer2!${suffix}`;
+      await withTenantTx(pool, { tenantId: TENANT_A, role: 'app_runtime' }, async (client) => {
+        await client.query(
+          `INSERT INTO atithi_product_v1.users (tenant_id, id, email, role, display_name, property_id, password_hash)
+           VALUES ($1, $2, $3, 'BUYER', 'PG12 Buyer Other Property', $4, $5)`,
+          [TENANT_A, otherBuyerId, otherBuyerEmail, otherPropertyId, hashPassword(otherBuyerPw)]
+        );
+      });
+      const otherBuyer = await login(otherBuyerEmail, otherBuyerPw);
+      assert.equal(otherBuyer.status, 200);
+
+      const otherBuyerListRes = await fetch(`${base}/api/v1/bookings`, {
+        headers: auth(otherBuyer.body.token!),
+      });
+      assert.equal(otherBuyerListRes.status, 200);
+      const otherBuyerList = (await otherBuyerListRes.json()) as { items: Array<{ id: string }> };
+      assert.equal(
+        otherBuyerList.items.some((item) => item.id === bookingId),
+        false,
+        'Second BUYER at a different property must not see buyerA booking in list'
+      );
+
+      const otherBuyerGet = await fetch(`${base}/api/v1/bookings/${bookingId}`, {
+        headers: auth(otherBuyer.body.token!),
+      });
+      assert.equal(otherBuyerGet.status, 403);
+      assert.equal(((await otherBuyerGet.json()) as { error: string }).error, 'FORBIDDEN');
+
+      const otherBuyerPatch = await fetch(`${base}/api/v1/bookings/${bookingId}`, {
+        method: 'PATCH',
+        headers: auth(otherBuyer.body.token!),
+        body: JSON.stringify({ status: 'CANCELLED', expectedVersion: 1 }),
+      });
+      assert.equal(otherBuyerPatch.status, 403);
+      assert.equal(((await otherBuyerPatch.json()) as { error: string }).error, 'FORBIDDEN');
+
       // P1-02: missing expectedVersion rejected with 400 EXPECTED_VERSION_REQUIRED
       const missingPatchVer = await fetch(`${base}/api/v1/bookings/${bookingId}`, {
         method: 'PATCH',
