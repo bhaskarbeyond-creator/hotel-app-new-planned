@@ -923,41 +923,130 @@ export async function handleWaveXRequest(
         return true;
       }
 
-      const items = await withTenantTx(
+      const result = await withTenantTx(
         pool,
         { tenantId: principal.tenantId, role: ctx.txRole },
         async (client) => {
+          const bookingId = bookingIdParam ? bookingIdParam.toLowerCase() : null;
+          if (bookingId && (principal.role === 'BUYER' || principal.role === 'AGENCY')) {
+            const access = await assertBookingActorAccess(
+              client,
+              principal.tenantId,
+              bookingId,
+              principal
+            );
+            if (!access.ok) {
+              return { kind: access.kind };
+            }
+          }
+
           const params: unknown[] = [principal.tenantId];
-          const clauses = ['tenant_id = $1'];
-          if (bookingIdParam) {
-            params.push(bookingIdParam.toLowerCase());
-            clauses.push(`booking_id = $${params.length}`);
+          const clauses = ['btl.tenant_id = $1'];
+          if (bookingId) {
+            params.push(bookingId);
+            clauses.push(`btl.booking_id = $${params.length}`);
           }
           if (principal.role === 'WORKER') {
             params.push(principal.userId);
-            clauses.push(`worker_id = $${params.length}`);
+            clauses.push(`btl.worker_id = $${params.length}`);
+          } else if (!bookingId && principal.role === 'BUYER') {
+            params.push(principal.userId);
+            clauses.push(
+              `EXISTS (
+                 SELECT 1 FROM atithi_product_v1.bookings b
+                 WHERE b.tenant_id = $1
+                   AND b.id = btl.booking_id
+                   AND b.buyer_user_id = $${params.length}
+               )`
+            );
+          } else if (!bookingId && principal.role === 'AGENCY') {
+            const tblQ = await client.query(
+              `SELECT
+                 to_regclass('atithi_product_v1.shift_quotes') IS NOT NULL AS has_quotes,
+                 to_regclass('atithi_product_v1.worker_shift_assignments') IS NOT NULL AS has_direct`
+            );
+            const tbl = (tblQ.rows[0] ?? {}) as { has_quotes?: boolean; has_direct?: boolean };
+            params.push(principal.userId);
+            const agencyIdx = params.length;
+            const agencyChecks: string[] = [
+              `EXISTS (
+                 SELECT 1
+                 FROM atithi_product_v1.assignments a
+                 JOIN atithi_product_v1.workers w
+                   ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
+                 WHERE a.tenant_id = $1
+                   AND a.booking_id = btl.booking_id
+                   AND a.status = 'ACCEPTED'
+                   AND w.agency_id = $${agencyIdx}
+               )`,
+            ];
+            if (tbl.has_quotes) {
+              agencyChecks.push(
+                `EXISTS (
+                   SELECT 1
+                   FROM atithi_product_v1.shift_quotes sq
+                   WHERE sq.tenant_id = $1
+                     AND sq.booking_id = btl.booking_id
+                     AND sq.agency_user_id = $${agencyIdx}
+                     AND sq.status = 'ACCEPTED'
+                 )`
+              );
+            }
+            if (tbl.has_direct) {
+              agencyChecks.push(
+                `EXISTS (
+                   SELECT 1
+                   FROM atithi_product_v1.worker_shift_assignments wsa
+                   WHERE wsa.tenant_id = $1
+                     AND wsa.booking_id = btl.booking_id
+                     AND wsa.agency_user_id = $${agencyIdx}
+                     AND wsa.status IN ('ACTIVE', 'CONFIRMED')
+                 )`
+              );
+            }
+            clauses.push(`(${agencyChecks.join(' OR ')})`);
           }
+
           const q = await client.query(
             `SELECT
-               id, tenant_id, booking_id, worker_id, assigned_by_user_id,
-               status, is_cold_start,
-               valid_from::text AS valid_from_text,
-               valid_until::text AS valid_until_text,
-               stipend_paise, booster_paise, booster_unlocked, veto_reason,
-               row_version,
-               created_at::text AS created_at_text,
-               updated_at::text AS updated_at_text
-             FROM atithi_product_v1.booking_team_leads
+               btl.id, btl.tenant_id, btl.booking_id, btl.worker_id, btl.assigned_by_user_id,
+               btl.status, btl.is_cold_start,
+               btl.valid_from::text AS valid_from_text,
+               btl.valid_until::text AS valid_until_text,
+               btl.stipend_paise, btl.booster_paise, btl.booster_unlocked, btl.veto_reason,
+               btl.row_version,
+               btl.created_at::text AS created_at_text,
+               btl.updated_at::text AS updated_at_text
+             FROM atithi_product_v1.booking_team_leads btl
              WHERE ${clauses.join(' AND ')}
-             ORDER BY created_at DESC, id DESC
+             ORDER BY btl.created_at DESC, btl.id DESC
              LIMIT 100`,
             params
           );
-          return (q.rows as Array<Record<string, unknown>>).map(mapLeadRow);
+          return {
+            kind: 'OK' as const,
+            items: (q.rows as Array<Record<string, unknown>>).map(mapLeadRow),
+          };
         }
       );
 
-      sendOk(res, 200, { items });
+      if (result.kind === 'NOT_FOUND') {
+        sendErr(res, 404, 'BOOKING_NOT_FOUND', 'Booking not found in this tenant');
+        return true;
+      }
+      if (result.kind === 'FORBIDDEN') {
+        sendErr(res, 403, 'FORBIDDEN', 'Only the booking owner or ADMIN may view team leads for this booking');
+        return true;
+      }
+      if (result.kind === 'AGENCY_NOT_ASSIGNED') {
+        sendErr(res, 403, 'AGENCY_NOT_ASSIGNED', 'Agency is not assigned to this booking');
+        return true;
+      }
+      if (result.kind !== 'OK') {
+        sendErr(res, 500, 'INTERNAL_ERROR', 'Unexpected team lead lookup state');
+        return true;
+      }
+      sendOk(res, 200, { items: result.items });
       return true;
     }
 
@@ -1510,14 +1599,27 @@ export async function handleWaveXRequest(
           { tenantId: principal.tenantId, role: ctx.txRole },
           async (client) => {
             const leadQ = await client.query(
-              `SELECT id, worker_id FROM atithi_product_v1.booking_team_leads
+              `SELECT id, booking_id, worker_id FROM atithi_product_v1.booking_team_leads
                WHERE tenant_id = $1 AND id = $2 LIMIT 1`,
               [principal.tenantId, leadId.toLowerCase()]
             );
-            const leadRow = leadQ.rows[0] as { id: string; worker_id: string | null } | undefined;
+            const leadRow = leadQ.rows[0] as
+              | { id: string; booking_id: string; worker_id: string | null }
+              | undefined;
             if (!leadRow) return { kind: 'NOT_FOUND' as const };
             if (principal.role === 'WORKER' && leadRow.worker_id !== principal.userId) {
               return { kind: 'FORBIDDEN' as const };
+            }
+            if (principal.role === 'BUYER' || principal.role === 'AGENCY') {
+              const access = await assertBookingActorAccess(
+                client,
+                principal.tenantId,
+                leadRow.booking_id,
+                principal
+              );
+              if (!access.ok) {
+                return { kind: access.kind === 'NOT_FOUND' ? ('NOT_FOUND' as const) : access.kind };
+              }
             }
             const q = await client.query(
               `SELECT
@@ -1541,7 +1643,15 @@ export async function handleWaveXRequest(
           return true;
         }
         if (result.kind === 'FORBIDDEN') {
-          sendErr(res, 403, 'FORBIDDEN', 'Only the assigned team lead or ops staff may view attestations');
+          sendErr(res, 403, 'FORBIDDEN', 'Only the assigned team lead, booking owner, or ADMIN may view attestations');
+          return true;
+        }
+        if (result.kind === 'AGENCY_NOT_ASSIGNED') {
+          sendErr(res, 403, 'AGENCY_NOT_ASSIGNED', 'Agency is not assigned to this booking');
+          return true;
+        }
+        if (result.kind !== 'OK') {
+          sendErr(res, 500, 'INTERNAL_ERROR', 'Unexpected attestation lookup state');
           return true;
         }
         sendOk(res, 200, { items: result.items, advisoryOnly: true });

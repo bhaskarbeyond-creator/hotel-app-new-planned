@@ -500,6 +500,40 @@ test(
       assert.equal(evalOtherBuyer.status, 403);
       assert.equal(evalOtherBuyer.json?.code, 'FORBIDDEN');
 
+      // Non-owning BUYER & unassigned AGENCY blocked on GET team-leads?bookingId=... and GET attestations
+      const listOtherBuyer = await jsonReq(baseUrl, `/api/wave-x/team-leads?bookingId=${bookingA}`, {
+        token: buyerA2Tok,
+      });
+      assert.equal(listOtherBuyer.status, 403);
+      assert.equal(listOtherBuyer.json?.code, 'FORBIDDEN');
+
+      const listUnassignedAgency = await jsonReq(baseUrl, `/api/wave-x/team-leads?bookingId=${bookingA}`, {
+        token: agencyATok,
+      });
+      assert.equal(listUnassignedAgency.status, 403);
+      assert.equal(listUnassignedAgency.json?.code, 'AGENCY_NOT_ASSIGNED');
+
+      // Without bookingId filter, non-owning BUYER & unassigned AGENCY see zero leads from bookingA
+      const listAllOtherBuyer = await jsonReq(baseUrl, '/api/wave-x/team-leads', { token: buyerA2Tok });
+      assert.equal(listAllOtherBuyer.status, 200);
+      assert.equal(((listAllOtherBuyer.json?.data as { items: unknown[] }).items).length, 0);
+
+      const listAllUnassignedAgency = await jsonReq(baseUrl, '/api/wave-x/team-leads', { token: agencyATok });
+      assert.equal(listAllUnassignedAgency.status, 200);
+      assert.equal(((listAllUnassignedAgency.json?.data as { items: unknown[] }).items).length, 0);
+
+      const attOtherBuyer = await jsonReq(baseUrl, `/api/wave-x/team-leads/${lead1.id}/attestations`, {
+        token: buyerA2Tok,
+      });
+      assert.equal(attOtherBuyer.status, 403);
+      assert.equal(attOtherBuyer.json?.code, 'FORBIDDEN');
+
+      const attUnassignedAgency = await jsonReq(baseUrl, `/api/wave-x/team-leads/${lead1.id}/attestations`, {
+        token: agencyATok,
+      });
+      assert.equal(attUnassignedAgency.status, 403);
+      assert.equal(attUnassignedAgency.json?.code, 'AGENCY_NOT_ASSIGNED');
+
       // FORCE RLS cross-tenant isolation: Tenant B sees zero leads from Tenant A
       const listB = await jsonReq(baseUrl, `/api/wave-x/team-leads?bookingId=${bookingA}`, { token: adminBTok });
       assert.equal(listB.status, 200);
