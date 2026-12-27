@@ -77,7 +77,10 @@ function isSensitiveKey(key: string): boolean {
   return SENSITIVE_KEY_REGEX.test(key) || SENSITIVE_PAN_REGEX.test(key);
 }
 
-const MAX_JSON_REDACT_DEPTH = 4;
+const MAX_JSON_REDACT_DEPTH = 3;
+const REDACTED_ENCODED_PAYLOAD = '[REDACTED_ENCODED_PAYLOAD]';
+const UNICODE_ESCAPE_PATTERN = /\\u[0-9a-fA-F]{4}/;
+const MULTI_LAYER_ESCAPED_QUOTE_PATTERN = /\\\\"/;
 
 function redactEmbeddedJson(input: string, depth: number): string {
   let out = '';
@@ -136,34 +139,39 @@ function redactEmbeddedJson(input: string, depth: number): string {
   return out;
 }
 
-/** Redacts Cookie headers, bearer/basic tokens, serialized JSON secrets (failing closed past max depth), numeric OTP/PIN fallbacks, key-value secrets, provider keys, PANs (any case), Aadhaar, and Indian phone numbers inside free-form strings. */
+/** Redacts Cookie headers, bearer/basic tokens, serialized JSON secrets (failing closed with [REDACTED_ENCODED_PAYLOAD] on Unicode-escaped JSON payloads, multi-layer escaped quotes, or >=3 decoding rounds), numeric OTP/PIN fallbacks, key-value secrets, provider keys, PANs (any case), Aadhaar, and Indian phone numbers inside free-form strings. */
 export function sanitizeLogString(input: string, jsonDepth = 0): string {
   const hasJsonDelimiters = input.includes('{') || input.includes('[');
+  const hasJsonLikePayload = hasJsonDelimiters || /\\"|"\s*:/.test(input);
+  if (
+    MULTI_LAYER_ESCAPED_QUOTE_PATTERN.test(input) ||
+    (hasJsonLikePayload && UNICODE_ESCAPE_PATTERN.test(input))
+  ) {
+    return REDACTED_ENCODED_PAYLOAD;
+  }
+
   let working = input;
 
   if (hasJsonDelimiters || input.trimStart().startsWith('"')) {
     if (jsonDepth >= MAX_JSON_REDACT_DEPTH) {
-      if (hasJsonDelimiters) {
-        return '[REDACTED_MAX_DEPTH]';
-      }
-    } else {
-      const trimmed = working.trim();
-      if (trimmed.startsWith('{') || trimmed.startsWith('[') || trimmed.startsWith('"')) {
-        try {
-          const parsed: unknown = JSON.parse(trimmed);
-          if (parsed && typeof parsed === 'object') {
-            return JSON.stringify(redactDeep(parsed, new WeakSet(), jsonDepth + 1));
-          }
-          if (typeof parsed === 'string') {
-            return JSON.stringify(sanitizeLogString(parsed, jsonDepth + 1));
-          }
-        } catch {
-          // Fall through to embedded JSON scan + regex fallback
+      return REDACTED_ENCODED_PAYLOAD;
+    }
+    const trimmed = working.trim();
+    if (trimmed.startsWith('{') || trimmed.startsWith('[') || trimmed.startsWith('"')) {
+      try {
+        const parsed: unknown = JSON.parse(trimmed);
+        if (parsed && typeof parsed === 'object') {
+          return JSON.stringify(redactDeep(parsed, new WeakSet(), jsonDepth + 1));
         }
+        if (typeof parsed === 'string') {
+          return JSON.stringify(sanitizeLogString(parsed, jsonDepth + 1));
+        }
+      } catch {
+        // Fall through to embedded JSON scan + regex fallback
       }
-      if (hasJsonDelimiters) {
-        working = redactEmbeddedJson(working, jsonDepth);
-      }
+    }
+    if (hasJsonDelimiters) {
+      working = redactEmbeddedJson(working, jsonDepth);
     }
   }
 

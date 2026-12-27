@@ -916,7 +916,7 @@ test('[T-PILOT-17] V14.46.3 A-04/A-06/A-07/B-03: Serialized/escaped JSON secret 
   assert.ok(dropIdx > -1 && passedIdx > dropIdx, 'Expected PASSED message strictly after dropdb cleanup');
 });
 
-test('[T-PILOT-18] V14.46.4 A-04/A-06: Max-depth JSON fails closed with [REDACTED_MAX_DEPTH], double-encoded numeric OTP/PIN redacted, and Compose verifies live current_user', () => {
+test('[T-PILOT-18] V14.46.4 A-04/A-06: Max-depth JSON fails closed with [REDACTED_ENCODED_PAYLOAD], double-encoded numeric OTP/PIN redacted, and Compose verifies live current_user', () => {
   const sink = createMemoryLogSink();
   const logger = createLogger({ level: 'info', destination: sink.stream });
 
@@ -934,7 +934,7 @@ test('[T-PILOT-18] V14.46.4 A-04/A-06: Max-depth JSON fails closed with [REDACTE
   logger.warn({ deepJson, doubleEncodedOtp, malformedNumeric, escapedNumeric }, 'v14464-check');
 
   const out = JSON.stringify(sink.getEntries());
-  assert.ok(out.includes('[REDACTED_MAX_DEPTH]'), 'Expected [REDACTED_MAX_DEPTH] fail-closed placeholder');
+  assert.ok(out.includes('[REDACTED_ENCODED_PAYLOAD]'), 'Expected [REDACTED_ENCODED_PAYLOAD] fail-closed placeholder');
   for (const leaked of ['DEEP_HIDDEN_SECRET', '482913', '918273', '7391', '554433']) {
     assert.ok(!out.includes(leaked), `Logger leaked secret/OTP/PIN: ${leaked}`);
   }
@@ -958,6 +958,33 @@ test('[T-PILOT-18] V14.46.4 A-04/A-06: Max-depth JSON fails closed with [REDACTE
     composeText.includes('[uU][sS][eE][rR]='),
     'Expected query-parameter user= override rejection in docker-compose.staging.yml'
   );
+});
+
+test('[T-PILOT-19] V14.46.5 A-04: Embedded triple-encoded and Unicode-escaped JSON payloads fail closed with [REDACTED_ENCODED_PAYLOAD]; plain logs pass through unchanged', () => {
+  const sink = createMemoryLogSink();
+  const logger = createLogger({ level: 'info', destination: sink.stream });
+
+  const embeddedTriplePayload = 'err=' + JSON.stringify(JSON.stringify(JSON.stringify({ otp: 482913 })));
+  const embeddedDoubleUnicodePayload =
+    'msg=' + JSON.stringify(JSON.stringify({ '\\u0070assword': 'topsecret' }));
+  const literalUnicodeJsonPayload = 'raw={"\\u0070assword":"topsecret"}';
+  const plainMsg = 'Server started on port 4000';
+
+  logger.info(
+    { embeddedTriplePayload, embeddedDoubleUnicodePayload, literalUnicodeJsonPayload },
+    plainMsg
+  );
+
+  const entries = sink.getEntries();
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].embeddedTriplePayload, '[REDACTED_ENCODED_PAYLOAD]');
+  assert.equal(entries[0].embeddedDoubleUnicodePayload, '[REDACTED_ENCODED_PAYLOAD]');
+  assert.equal(entries[0].literalUnicodeJsonPayload, '[REDACTED_ENCODED_PAYLOAD]');
+  assert.equal(entries[0].msg, plainMsg);
+
+  const serialized = JSON.stringify(entries[0]);
+  assert.ok(!serialized.includes('482913'), 'Logger leaked triple-encoded OTP');
+  assert.ok(!serialized.includes('topsecret'), 'Logger leaked Unicode-escaped password');
 });
 
 
