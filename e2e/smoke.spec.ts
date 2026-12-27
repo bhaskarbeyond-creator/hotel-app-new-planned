@@ -5,13 +5,15 @@ async function openNavTab(page: Page, desktopLabel: string) {
   const mobileMenuBtn = page.getByRole('button', { name: /Open menu/i });
   if (await mobileMenuBtn.isVisible()) {
     await mobileMenuBtn.click();
-    await page.getByRole('navigation', { name: /Mobile navigation/i }).getByRole('button', { name: desktopLabel }).click();
+    const mobileNav = page.getByTestId('mobile-nav');
+    await expect(mobileNav).toBeVisible();
+    await mobileNav.getByRole('button', { name: desktopLabel }).click();
   } else {
-    await page.getByRole('navigation', { name: /Primary navigation/i }).getByRole('button', { name: desktopLabel }).click();
+    await page.getByTestId('primary-nav').getByRole('button', { name: desktopLabel }).click();
   }
 }
 
-test.describe('AtithiOps V14.40 E2E & Accessibility Smoke', () => {
+test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
   test('initial load, EN/తె/हि toggle, and 0 critical axe violations', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('button', { name: 'AtithiOps' })).toBeVisible();
@@ -20,24 +22,41 @@ test.describe('AtithiOps V14.40 E2E & Accessibility Smoke', () => {
     const critical = axeResults.violations.filter((v) => v.impact === 'critical');
     expect(critical, JSON.stringify(critical, null, 2)).toEqual([]);
 
-    // Switch EN -> తెలుగు -> हिन्दी -> EN
+    // Switch EN -> తెలుగు -> हिन्दी -> EN using stable data-testid nav containers
+    // and separately asserting localized aria-label on each switch
     const mobileMenuBtn = page.getByRole('button', { name: /Open menu/i });
     if (await mobileMenuBtn.isVisible()) {
       await mobileMenuBtn.click();
-      await page.getByRole('navigation', { name: /Mobile navigation/i }).getByRole('button', { name: /Telugu/i }).click();
-      await expect(page.getByRole('navigation', { name: /Mobile navigation/i }).getByRole('button', { name: 'వర్క్‌స్పేస్ హబ్' })).toBeVisible();
-      await page.getByRole('navigation', { name: /Mobile navigation/i }).getByRole('button', { name: /Hindi/i }).click();
-      await expect(page.getByRole('navigation', { name: /Mobile navigation/i }).getByRole('button', { name: 'वर्कस्पेस हब' })).toBeVisible();
-      await page.getByRole('navigation', { name: /Mobile navigation/i }).getByRole('button', { name: /English/i }).click();
-      await expect(page.getByRole('navigation', { name: /Mobile navigation/i }).getByRole('button', { name: 'Workspace Hub' })).toBeVisible();
+      const mobileNav = page.getByTestId('mobile-nav');
+      await expect(mobileNav).toHaveAttribute('aria-label', 'Mobile navigation');
+
+      await mobileNav.getByRole('button', { name: /Telugu/i }).click();
+      await expect(mobileNav).toHaveAttribute('aria-label', 'మొబైల్ నావిగేషన్');
+      await expect(mobileNav.getByRole('button', { name: 'వర్క్‌స్పేస్ హబ్' })).toBeVisible();
+
+      await mobileNav.getByRole('button', { name: /Hindi/i }).click();
+      await expect(mobileNav).toHaveAttribute('aria-label', 'मोबाइल नेविगेशन');
+      await expect(mobileNav.getByRole('button', { name: 'वर्कस्पेस हब' })).toBeVisible();
+
+      await mobileNav.getByRole('button', { name: /English/i }).click();
+      await expect(mobileNav).toHaveAttribute('aria-label', 'Mobile navigation');
+      await expect(mobileNav.getByRole('button', { name: 'Workspace Hub' })).toBeVisible();
     } else {
+      const primaryNav = page.getByTestId('primary-nav');
       const langGroup = page.getByTestId('global-lang-toggle');
+      await expect(primaryNav).toHaveAttribute('aria-label', 'Primary navigation');
+
       await langGroup.getByRole('button', { name: /Telugu/i }).click();
-      await expect(page.getByRole('navigation', { name: /Primary navigation/i }).getByRole('button', { name: 'వర్క్‌స్పేస్ హబ్' })).toBeVisible();
+      await expect(primaryNav).toHaveAttribute('aria-label', 'ప్రధాన నావిగేషన్');
+      await expect(primaryNav.getByRole('button', { name: 'వర్క్‌స్పేస్ హబ్' })).toBeVisible();
+
       await langGroup.getByRole('button', { name: /Hindi/i }).click();
-      await expect(page.getByRole('navigation', { name: /Primary navigation/i }).getByRole('button', { name: 'वर्कस्पेस हब' })).toBeVisible();
+      await expect(primaryNav).toHaveAttribute('aria-label', 'मुख्य नेविगेशन');
+      await expect(primaryNav.getByRole('button', { name: 'वर्कस्पेस हब' })).toBeVisible();
+
       await langGroup.getByRole('button', { name: /English/i }).click();
-      await expect(page.getByRole('navigation', { name: /Primary navigation/i }).getByRole('button', { name: 'Workspace Hub' })).toBeVisible();
+      await expect(primaryNav).toHaveAttribute('aria-label', 'Primary navigation');
+      await expect(primaryNav.getByRole('button', { name: 'Workspace Hub' })).toBeVisible();
     }
   });
 

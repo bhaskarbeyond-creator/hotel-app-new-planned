@@ -284,8 +284,6 @@ export function CityReadinessPanel() {
                     gateLabel={previewCoords.gateLabel}
                     gate={{ lat: previewCoords.lat, lng: previewCoords.lng }}
                     radiusMeters={selectedPolicyPack.defaultGeofenceRadiusMeters}
-                    workerPin={{ lat: previewCoords.sampleWorkerLat, lng: previewCoords.sampleWorkerLng }}
-                    accuracyMeters={25}
                   />
                 </Suspense>
               )}

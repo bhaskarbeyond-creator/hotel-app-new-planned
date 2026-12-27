@@ -150,7 +150,7 @@ function AppShell() {
               {t('app.brand')}
             </button>
 
-            <nav aria-label={t('nav.primaryLabel')} className="hidden md:flex items-center gap-3 lg:gap-4 overflow-x-auto min-w-0">
+            <nav data-testid="primary-nav" aria-label={t('nav.primaryLabel')} className="hidden md:flex items-center gap-3 lg:gap-4 overflow-x-auto min-w-0">
               {NAV_ITEMS.map((item) => {
                 const active = section === item.id;
                 return (
@@ -253,7 +253,7 @@ function AppShell() {
           </div>
 
           {mobileMenuOpen && (
-            <nav aria-label={t('nav.mobileLabel')} className="md:hidden border-t border-[#E2E8F0] bg-white px-4 py-3 flex flex-col gap-1">
+            <nav data-testid="mobile-nav" aria-label={t('nav.mobileLabel')} className="md:hidden border-t border-[#E2E8F0] bg-white px-4 py-3 flex flex-col gap-1">
               <div
                 role="group"
                 aria-label={t('app.langSelectorLabel')}

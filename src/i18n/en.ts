@@ -225,8 +225,12 @@ export const en = {
   'geofence.cardTitle': 'Venue Geofence Preview',
   'geofence.radiusLabel': 'Radius',
   'geofence.statusInside': 'INSIDE GEOFENCE',
+  'geofence.statusUncertain': 'UNCERTAIN (GPS MARGIN)',
   'geofence.statusOutside': 'OUTSIDE GEOFENCE',
   'geofence.statusLowAccuracy': 'LOW GPS ACCURACY',
+  'geofence.statusUnknown': 'UNKNOWN',
+  'geofence.noGpsFix': 'No GPS fix',
+  'geofence.distanceFromGate': 'from',
   'geofence.textFallbackNote': 'Offline text fallback',
   'geofence.tilesOffline': 'Map tiles unavailable offline — text-first distance readout remains active.',
 } as const;

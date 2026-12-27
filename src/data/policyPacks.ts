@@ -1,14 +1,16 @@
 /**
- * AtithiOps V14.41 — Seeded Honest BLOCKED Multi-City Policy Pack Drafts
+ * AtithiOps V14.41.1 — Seeded Honest BLOCKED Multi-City Policy Pack Drafts
  *
  * ZERO fabricated minimum wages, overtime multipliers, or statutory numbers.
  * Every legal and tax field is explicitly marked PENDING_COUNSEL and strictly
- * blocks PILOT / ACTIVE promotion until counsel + CFO two-key sign-off.
+ * blocks PILOT / ACTIVE promotion until independent LEGAL_COUNSEL + CFO approvals.
  */
 
 import {
   PENDING_COUNSEL,
+  resolveActivePolicyPackForCity,
   type CityPolicyPack,
+  type PolicyPackResolution,
 } from '../domain/policyPack';
 
 export const SEEDED_POLICY_PACKS: readonly CityPolicyPack[] = [
@@ -26,12 +28,13 @@ export const SEEDED_POLICY_PACKS: readonly CityPolicyPack[] = [
     effectiveFrom: '2026-01-01T00:00:00.000Z',
     effectiveTo: null,
     createdBy: 'ops-seed-draft',
-    approval: null,
+    approvals: [],
     minimumWagePaisePerShift: PENDING_COUNSEL,
     overtimeMultiplier: PENDING_COUNSEL,
     gstSacCodesConfirmed: PENDING_COUNSEL,
     shopsAndEstablishmentsRef: PENDING_COUNSEL,
     dpdpGrievanceOfficerRef: PENDING_COUNSEL,
+    evidenceUrl: null,
     notes: 'Pilot #001 draft for Visakhapatnam (IN-AP, GST 37). All statutory values awaiting written counsel sign-off.',
   },
   {
@@ -48,19 +51,35 @@ export const SEEDED_POLICY_PACKS: readonly CityPolicyPack[] = [
     effectiveFrom: '2026-01-01T00:00:00.000Z',
     effectiveTo: null,
     createdBy: 'ops-seed-draft',
-    approval: null,
+    approvals: [],
     minimumWagePaisePerShift: PENDING_COUNSEL,
     overtimeMultiplier: PENDING_COUNSEL,
     gstSacCodesConfirmed: PENDING_COUNSEL,
     shopsAndEstablishmentsRef: PENDING_COUNSEL,
     dpdpGrievanceOfficerRef: PENDING_COUNSEL,
+    evidenceUrl: null,
     notes: 'Expansion draft for Hyderabad (IN-TS, GST 36). All statutory values awaiting written counsel sign-off.',
   },
 ];
 
-export function getPolicyPackForCity(cityCode: string): CityPolicyPack | undefined {
-  const normalized = cityCode.trim().toUpperCase();
-  return SEEDED_POLICY_PACKS.find((pack) => pack.cityCode === normalized);
+/**
+ * Deterministic `asOfDate` lookup against seeded policy packs.
+ * Defaults `asOfIso` to current ISO timestamp when omitted.
+ */
+export function resolveSeededPolicyPackForCity(
+  cityCode: string,
+  asOfIso: string = new Date().toISOString()
+): PolicyPackResolution {
+  return resolveActivePolicyPackForCity(SEEDED_POLICY_PACKS, cityCode, asOfIso);
+}
+
+/** Convenience wrapper backed by deterministic `asOfDate` lookup (returns undefined on miss/overlap). */
+export function getPolicyPackForCity(
+  cityCode: string,
+  asOfIso: string = new Date().toISOString()
+): CityPolicyPack | undefined {
+  const res = resolveSeededPolicyPackForCity(cityCode, asOfIso);
+  return res.ok ? res.pack ?? undefined : undefined;
 }
 
 /** Reference gate coordinates for city readiness map previews (public city-center landmarks). */

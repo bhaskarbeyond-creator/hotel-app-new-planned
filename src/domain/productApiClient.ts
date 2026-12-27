@@ -378,28 +378,30 @@ export function shouldMarkQrRedeemed(
   confirmedJti: string,
   confirmedPurpose: ClientQrPurpose | null | undefined
 ): boolean {
-  if (!minted || !minted.jti.trim() || !confirmedJti.trim()) return false;
+  if (!minted || typeof minted.jti !== 'string' || typeof confirmedJti !== 'string') return false;
+  if (minted.jti.length === 0 || confirmedJti.length === 0) return false;
+  if (minted.jti.trim() !== minted.jti || confirmedJti.trim() !== confirmedJti) return false;
   if (confirmedPurpose !== 'CHECK_IN' && confirmedPurpose !== 'CHECK_OUT') return false;
   return minted.jti === confirmedJti && minted.purpose === confirmedPurpose;
 }
 
 /**
- * V14.40 (`P1-QR-CONFIRMATION-01`): Strict server confirmation check for both
- * direct QR clocking and queued offline retry settlement. Requires exact match
- * on BOTH `jti` and `action` before deleting/marking a queued record synced or
- * reporting confirmed success.
+ * V14.40 / V14.41.1 (`P1-QR-CONFIRMATION-01`, `P2-QR-STRICT-01`): Strict server
+ * confirmation check for both direct QR clocking and queued offline retry
+ * settlement. Compares opaque `jti` values literally (`===`, zero trim coercion)
+ * and requires exact match on `action`.
  */
 export function isClockConfirmationMatched(
   expected: { jti: string; action: ClientQrPurpose } | null | undefined,
   response: { jti?: string | null; action?: ClientQrPurpose | null } | null | undefined
 ): boolean {
   if (!expected || !response) return false;
-  const expectedJti = expected.jti.trim();
-  const confirmedJti = typeof response.jti === 'string' ? response.jti.trim() : '';
-  if (!expectedJti || !confirmedJti) return false;
+  if (typeof expected.jti !== 'string' || typeof response.jti !== 'string') return false;
+  if (expected.jti.length === 0 || response.jti.length === 0) return false;
+  if (expected.jti.trim() !== expected.jti || response.jti.trim() !== response.jti) return false;
   if (expected.action !== 'CHECK_IN' && expected.action !== 'CHECK_OUT') return false;
   if (response.action !== 'CHECK_IN' && response.action !== 'CHECK_OUT') return false;
-  return confirmedJti === expectedJti && response.action === expected.action;
+  return response.jti === expected.jti && response.action === expected.action;
 }
 
 /**

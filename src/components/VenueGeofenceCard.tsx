@@ -1,10 +1,10 @@
 /**
- * AtithiOps V14.41 — Strictly Lazy-Loaded Leaflet Venue Geofence Map Card
+ * AtithiOps V14.41.1 — Strictly Lazy-Loaded Leaflet Venue Geofence Map Card
  *
  * Imports `leaflet` and `leaflet/dist/leaflet.css` inside this async chunk so
  * zero Leaflet JS or CSS enters the initial entry bundle. Always renders the
- * offline text-first proximity readout ("240 m from Venue Gate") immediately
- * so basements and low-signal halls work with zero map tiles.
+ * offline text-first proximity readout immediately so basements and low-signal
+ * halls work with zero map tiles. Never fakes a worker GPS fix or accuracy.
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -22,8 +22,8 @@ export interface VenueGeofenceCardProps {
   gateLabel?: string;
   gate: GeoPoint;
   radiusMeters: number;
-  workerPin?: GeoPoint;
-  accuracyMeters?: number;
+  workerPin?: GeoPoint | null;
+  accuracyMeters?: number | null;
 }
 
 export default function VenueGeofenceCard({
@@ -31,24 +31,30 @@ export default function VenueGeofenceCard({
   gateLabel = 'Venue Gate',
   gate,
   radiusMeters,
-  workerPin,
-  accuracyMeters = 25,
+  workerPin = null,
+  accuracyMeters = null,
 }: VenueGeofenceCardProps) {
   const { t } = useI18n();
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const [tilesOffline, setTilesOffline] = useState(false);
 
-  const proximity = useMemo(() => {
-    const sampleWorker = workerPin ?? gate;
-    return evaluateGeofenceProximity({
-      worker: sampleWorker,
-      gate,
-      radiusMeters,
-      accuracyMeters,
-      gateLabel,
-    });
-  }, [workerPin, gate, radiusMeters, accuracyMeters, gateLabel]);
+  const proximity = useMemo(
+    () =>
+      evaluateGeofenceProximity({
+        worker: workerPin,
+        gate,
+        radiusMeters,
+        accuracyMeters,
+        gateLabel,
+      }),
+    [workerPin, gate, radiusMeters, accuracyMeters, gateLabel]
+  );
+
+  const localizedReadout =
+    proximity.distanceMeters === null
+      ? t('geofence.noGpsFix')
+      : `${proximity.distanceMeters} m ${t('geofence.distanceFromGate')} (${gateLabel})`;
 
   useEffect(() => {
     const el = mapContainerRef.current;
@@ -95,14 +101,20 @@ export default function VenueGeofenceCard({
       .addTo(map);
 
     if (workerPin) {
+      const markerFill =
+        proximity.status === 'INSIDE'
+          ? '#15803D'
+          : proximity.status === 'UNCERTAIN' || proximity.status === 'LOW_ACCURACY'
+            ? '#B45309'
+            : '#B91C1C';
       L.circleMarker([workerPin.lat, workerPin.lng], {
         radius: 6,
         color: '#FFFFFF',
-        fillColor: proximity.status === 'INSIDE' ? '#15803D' : '#B45309',
+        fillColor: markerFill,
         fillOpacity: 1,
         weight: 2,
       })
-        .bindTooltip(proximity.fallbackText, { direction: 'top' })
+        .bindTooltip(localizedReadout, { direction: 'top' })
         .addTo(map);
     }
 
@@ -110,21 +122,18 @@ export default function VenueGeofenceCard({
       map.remove();
       mapRef.current = null;
     };
-  }, [gate.lat, gate.lng, radiusMeters, venueName, gateLabel, workerPin?.lat, workerPin?.lng, proximity.status, proximity.fallbackText]);
+  }, [gate.lat, gate.lng, radiusMeters, venueName, gateLabel, workerPin?.lat, workerPin?.lng, proximity.status, localizedReadout]);
 
   const statusBadgeClass =
     proximity.status === 'INSIDE'
       ? 'bg-[#F0FDF4] text-[#14532D] border-[#86EFAC]'
-      : proximity.status === 'LOW_ACCURACY'
+      : proximity.status === 'UNCERTAIN' || proximity.status === 'LOW_ACCURACY'
         ? 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]'
-        : 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA]';
+        : proximity.status === 'UNKNOWN'
+          ? 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]'
+          : 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA]';
 
-  const statusLabel =
-    proximity.status === 'INSIDE'
-      ? t('geofence.statusInside')
-      : proximity.status === 'LOW_ACCURACY'
-        ? t('geofence.statusLowAccuracy')
-        : t('geofence.statusOutside');
+  const statusLabel = t(proximity.statusKey);
 
   return (
     <div
@@ -145,6 +154,7 @@ export default function VenueGeofenceCard({
         </div>
 
         <span
+          data-testid="geofence-status-badge"
           className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-mono font-semibold border rounded ${statusBadgeClass}`}
         >
           <Navigation className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -157,9 +167,10 @@ export default function VenueGeofenceCard({
         role="status"
         className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-white border border-[#CBD5E1] rounded-md text-xs text-[#0F172A]"
       >
-        <span className="font-mono font-semibold">{proximity.fallbackText}</span>
+        <span className="font-mono font-semibold">{localizedReadout}</span>
         <span className="text-[11px] text-[#475569]">
-          {t('geofence.textFallbackNote')} (±{proximity.accuracyMeters ?? 0}m)
+          {t('geofence.textFallbackNote')}
+          {proximity.accuracyMeters !== null ? ` (±${proximity.accuracyMeters}m)` : ''}
         </span>
       </div>
 

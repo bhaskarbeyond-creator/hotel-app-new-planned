@@ -42,6 +42,7 @@ const CANONICAL_FIELDS: ReadonlyArray<CsvCanonicalField> = ['name', 'phone', 'ro
 export default function AgencyCsvImportPanel() {
   const { t } = useI18n();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const readGenRef = useRef(0);
 
   const [rawCsv, setRawCsv] = useState('');
   const [fileError, setFileError] = useState<string | null>(null);
@@ -56,8 +57,16 @@ export default function AgencyCsvImportPanel() {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    const myGen = ++readGenRef.current;
+
+    const clearAcceptedRoster = (errorMessage: string) => {
+      setRawCsv('');
+      setUploadedFileName(null);
+      setFileError(errorMessage);
+    };
+
     if (file.size > MAX_CSV_BYTES) {
-      setFileError(t('csv.sizeError'));
+      clearAcceptedRoster(t('csv.sizeError'));
       return;
     }
     const lowerName = file.name.toLowerCase();
@@ -67,16 +76,18 @@ export default function AgencyCsvImportPanel() {
       !file.type.includes('csv') &&
       !file.type.startsWith('text/')
     ) {
-      setFileError(t('csv.fileTypeError'));
+      clearAcceptedRoster(t('csv.fileTypeError'));
       return;
     }
     try {
       const text = await file.text();
+      if (readGenRef.current !== myGen) return;
       setFileError(null);
       setUploadedFileName(file.name);
       setRawCsv(text);
     } catch {
-      setFileError(t('csv.fileTypeError'));
+      if (readGenRef.current !== myGen) return;
+      clearAcceptedRoster(t('csv.fileTypeError'));
     }
   };
 
@@ -162,6 +173,7 @@ export default function AgencyCsvImportPanel() {
         <button
           type="button"
           onClick={() => {
+            readGenRef.current += 1;
             setFileError(null);
             setUploadedFileName('sample-whatsapp-roster.csv');
             setRawCsv(SAMPLE_CSV);
@@ -183,6 +195,7 @@ export default function AgencyCsvImportPanel() {
           <button
             type="button"
             onClick={() => {
+              readGenRef.current += 1;
               setRawCsv('');
               setFileError(null);
               setUploadedFileName(null);
@@ -208,6 +221,7 @@ export default function AgencyCsvImportPanel() {
           rows={6}
           value={rawCsv}
           onChange={(e) => {
+            readGenRef.current += 1;
             setFileError(null);
             setRawCsv(e.target.value);
           }}

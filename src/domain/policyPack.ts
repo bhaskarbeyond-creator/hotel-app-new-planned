@@ -1,12 +1,14 @@
 /**
- * AtithiOps V14.41 — Effective-Dated Multi-City Policy Pack Engine
+ * AtithiOps V14.41.1 — Effective-Dated Multi-City Policy Pack Engine
  *
  * Enforces:
  *  - Canonical Indian GST state codes (IN-AP->37, IN-TS->36, IN-TN->33, IN-KA->29)
  *  - Half-open [effectiveFrom, effectiveTo) windows & non-overlap validation
- *  - Strict PENDING_COUNSEL gating (zero fabricated minimum wages or statutory numbers)
- *  - Two-key approval check (approvedBy !== createdBy, role in LEGAL_COUNSEL | CFO)
- *  - Live computed blocker list for PILOT / ACTIVE promotion
+ *  - Deterministic asOfDate city lookup (`resolveActivePolicyPackForCity`)
+ *  - Strict PENDING_COUNSEL gating (zero fabricated minimum wages, no malformed markers,
+ *    no empty SAC arrays, no whitespace-only evidence refs/URLs)
+ *  - TRUE two-key approval: BOTH LEGAL_COUNSEL AND CFO independent approvals,
+ *    distinct approver IDs, and both !== createdBy
  */
 
 import * as z from 'zod/mini';
@@ -26,6 +28,42 @@ export type PolicyApproverRole = 'LEGAL_COUNSEL' | 'CFO';
 export const PENDING_COUNSEL = 'PENDING_COUNSEL' as const;
 export type PendingCounsel = typeof PENDING_COUNSEL;
 
+const nonBlankStringSchema = z.string().check(
+  z.minLength(1),
+  z.refine((v) => v.trim().length > 0, 'Must not be empty or whitespace-only'),
+  z.refine((v) => v === v.trim(), 'Must not have leading or trailing whitespace')
+);
+
+/** Rejects case/whitespace/punctuation variants like "pending_counsel", " PENDING_COUNSEL", or "PENDING-COUNSEL". */
+function isMalformedPendingCounselMarker(value: string): boolean {
+  if (value === PENDING_COUNSEL) return false;
+  const compact = value.trim().toUpperCase().replace(/[\s-]+/g, '_');
+  return compact === PENDING_COUNSEL;
+}
+
+const strictEvidenceRefSchema = z.string().check(
+  z.minLength(2),
+  z.refine((v) => v.trim().length > 0, 'Evidence reference must not be whitespace-only'),
+  z.refine((v) => v === v.trim(), 'Evidence reference must not have leading or trailing whitespace'),
+  z.refine((v) => !isMalformedPendingCounselMarker(v), 'Malformed PENDING_COUNSEL marker')
+);
+
+const optionalEvidenceUrlSchema = z.optional(
+  z.nullable(
+    z.string().check(
+      z.refine((v) => v.trim().length > 0, 'Evidence URL must not be whitespace-only'),
+      z.refine((v) => v === v.trim(), 'Evidence URL must not have leading or trailing whitespace'),
+      z.refine((v) => /^https:\/\/\S+$/i.test(v), 'Evidence URL must be a valid https:// URL')
+    )
+  )
+);
+
+const sacCodeSchema = z.string().check(
+  z.minLength(4),
+  z.refine((v) => v.trim().length > 0 && v === v.trim(), 'SAC code must be non-blank and trimmed'),
+  z.refine((v) => !isMalformedPendingCounselMarker(v), 'Malformed PENDING_COUNSEL marker')
+);
+
 export const policyStateIsoSchema = z.enum(['IN-AP', 'IN-TS', 'IN-TN', 'IN-KA']);
 export const policyPackStatusSchema = z.enum(['BLOCKED', 'DRAFT', 'PILOT', 'ACTIVE']);
 export const policyApproverRoleSchema = z.enum(['LEGAL_COUNSEL', 'CFO']);
@@ -33,23 +71,24 @@ export const policyLangSchema = z.enum(['en', 'te', 'hi']);
 
 const isoTimestampSchema = z.string().check(
   z.minLength(10),
-  z.refine((v) => Number.isFinite(Date.parse(v)), 'Invalid ISO date/timestamp')
+  z.refine((v) => v === v.trim() && Number.isFinite(Date.parse(v)), 'Invalid ISO date/timestamp')
 );
 
 export const policyApprovalSchema = z.object({
-  approvedBy: z.string().check(z.minLength(2)),
+  approvedBy: nonBlankStringSchema.check(z.minLength(2)),
   approverRole: policyApproverRoleSchema,
   approvedAt: isoTimestampSchema,
+  evidenceUrl: optionalEvidenceUrlSchema,
 });
 
 export type PolicyApproval = z.infer<typeof policyApprovalSchema>;
 
 export const policyPackSchema = z.object({
-  packId: z.string().check(z.minLength(3)),
-  cityCode: z.string().check(z.minLength(2), z.maxLength(8)),
-  cityName: z.string().check(z.minLength(2)),
+  packId: nonBlankStringSchema.check(z.minLength(3)),
+  cityCode: nonBlankStringSchema.check(z.minLength(2), z.maxLength(8)),
+  cityName: nonBlankStringSchema.check(z.minLength(2)),
   stateIso: policyStateIsoSchema,
-  gstStateCode: z.string().check(z.minLength(2), z.maxLength(2)),
+  gstStateCode: nonBlankStringSchema.check(z.minLength(2), z.maxLength(2)),
   currency: z.literal('INR'),
   timezone: z.literal('Asia/Kolkata'),
   defaultGeofenceRadiusMeters: z.number().check(z.gt(0), z.lte(2000)),
@@ -57,14 +96,18 @@ export const policyPackSchema = z.object({
   status: policyPackStatusSchema,
   effectiveFrom: isoTimestampSchema,
   effectiveTo: z.nullable(isoTimestampSchema),
-  createdBy: z.string().check(z.minLength(2)),
-  approval: z.nullable(policyApprovalSchema),
+  createdBy: nonBlankStringSchema.check(z.minLength(2)),
+  approvals: z.array(policyApprovalSchema),
   minimumWagePaisePerShift: z.union([z.literal(PENDING_COUNSEL), z.number().check(z.gt(0))]),
   overtimeMultiplier: z.union([z.literal(PENDING_COUNSEL), z.number().check(z.gte(1), z.lte(3))]),
-  gstSacCodesConfirmed: z.union([z.literal(PENDING_COUNSEL), z.array(z.string().check(z.minLength(4)))]),
-  shopsAndEstablishmentsRef: z.string().check(z.minLength(2)),
-  dpdpGrievanceOfficerRef: z.string().check(z.minLength(2)),
-  notes: z.string(),
+  gstSacCodesConfirmed: z.union([
+    z.literal(PENDING_COUNSEL),
+    z.array(sacCodeSchema).check(z.minLength(1)),
+  ]),
+  shopsAndEstablishmentsRef: strictEvidenceRefSchema,
+  dpdpGrievanceOfficerRef: strictEvidenceRefSchema,
+  evidenceUrl: optionalEvidenceUrlSchema,
+  notes: nonBlankStringSchema,
 });
 
 export type CityPolicyPack = z.infer<typeof policyPackSchema>;
@@ -77,13 +120,23 @@ export type PolicyBlockerCode =
   | 'PENDING_COUNSEL_FIELD'
   | 'FABRICATED_STATUTORY_VALUE'
   | 'MISSING_TWO_KEY_APPROVAL'
+  | 'MISSING_COUNSEL_APPROVAL'
+  | 'MISSING_CFO_APPROVAL'
   | 'SELF_APPROVAL_FORBIDDEN'
+  | 'DUPLICATE_APPROVER_FORBIDDEN'
   | 'INVALID_APPROVER_ROLE';
 
 export interface PolicyPackBlocker {
   readonly code: PolicyBlockerCode;
   readonly field: string;
   readonly message: string;
+}
+
+export interface PolicyPackResolution {
+  readonly ok: boolean;
+  readonly reason: 'RESOLVED' | 'NOT_FOUND' | 'AMBIGUOUS_OVERLAP' | 'INVALID_AS_OF_DATE';
+  readonly pack: CityPolicyPack | null;
+  readonly matches: readonly CityPolicyPack[];
 }
 
 function normalizeUserId(value: string): string {
@@ -135,12 +188,53 @@ export function findOverlappingPolicyPacks(
   return overlaps;
 }
 
-function hasValidTwoKeyApproval(pack: CityPolicyPack): boolean {
-  if (!pack.approval) return false;
-  if (pack.approval.approverRole !== 'LEGAL_COUNSEL' && pack.approval.approverRole !== 'CFO') {
-    return false;
+/**
+ * Deterministic `asOfDate` city lookup (`effectiveFrom <= asOf < effectiveTo`).
+ * Rejects invalid dates and ambiguous overlapping windows instead of returning
+ * the first match.
+ */
+export function resolveActivePolicyPackForCity(
+  packs: readonly CityPolicyPack[],
+  cityCode: string,
+  asOfIso: string
+): PolicyPackResolution {
+  const asOfMs = Date.parse(asOfIso);
+  if (!asOfIso || asOfIso.trim() !== asOfIso || !Number.isFinite(asOfMs)) {
+    return { ok: false, reason: 'INVALID_AS_OF_DATE', pack: null, matches: [] };
   }
-  return normalizeUserId(pack.approval.approvedBy) !== normalizeUserId(pack.createdBy);
+  const normalizedCity = cityCode.trim().toUpperCase();
+  const matches = packs.filter((pack) => {
+    if (pack.cityCode.toUpperCase() !== normalizedCity) return false;
+    const startMs = Date.parse(pack.effectiveFrom);
+    const endMs = parseWindowBound(pack.effectiveTo);
+    if (!Number.isFinite(startMs) || Number.isNaN(endMs) || endMs <= startMs) return false;
+    return startMs <= asOfMs && asOfMs < endMs;
+  });
+
+  if (matches.length === 0) {
+    return { ok: false, reason: 'NOT_FOUND', pack: null, matches: [] };
+  }
+  if (matches.length > 1) {
+    return { ok: false, reason: 'AMBIGUOUS_OVERLAP', pack: null, matches };
+  }
+  return { ok: true, reason: 'RESOLVED', pack: matches[0], matches };
+}
+
+/**
+ * True two-key approval check (`P1-POLICY-01`):
+ * Requires BOTH a `LEGAL_COUNSEL` approval AND a `CFO` approval,
+ * with distinct approver IDs, and neither equal to `createdBy`.
+ */
+export function hasValidTwoKeyApproval(pack: CityPolicyPack): boolean {
+  const creator = normalizeUserId(pack.createdBy);
+  const counsel = pack.approvals.find(
+    (a) => a.approverRole === 'LEGAL_COUNSEL' && normalizeUserId(a.approvedBy) !== creator
+  );
+  const cfo = pack.approvals.find(
+    (a) => a.approverRole === 'CFO' && normalizeUserId(a.approvedBy) !== creator
+  );
+  if (!counsel || !cfo) return false;
+  return normalizeUserId(counsel.approvedBy) !== normalizeUserId(cfo.approvedBy);
 }
 
 /**
@@ -159,7 +253,7 @@ export function getPolicyPackBlockers(
     blockers.push({
       code: 'SCHEMA_INVALID',
       field: 'pack',
-      message: 'Policy pack failed schema validation.',
+      message: 'Policy pack failed strict schema validation (check empty SAC codes, whitespace-only refs/URLs, or malformed PENDING_COUNSEL markers).',
     });
     return blockers;
   }
@@ -199,13 +293,13 @@ export function getPolicyPackBlockers(
     }
   }
 
-  // 4. Reject fabricated statutory numbers in unapproved drafts / blocked packs
-  const approvedByCounselOrCfo = hasValidTwoKeyApproval(pack);
+  // 4. Reject fabricated statutory numbers without true independent LEGAL_COUNSEL + CFO approval
+  const approvedByCounselAndCfo = hasValidTwoKeyApproval(pack);
   const hasNumericWage = typeof pack.minimumWagePaisePerShift === 'number';
   const hasNumericOvertime = typeof pack.overtimeMultiplier === 'number';
   const hasConfirmedSac = Array.isArray(pack.gstSacCodesConfirmed);
 
-  if (!approvedByCounselOrCfo && (hasNumericWage || hasNumericOvertime || hasConfirmedSac)) {
+  if (!approvedByCounselAndCfo && (hasNumericWage || hasNumericOvertime || hasConfirmedSac)) {
     blockers.push({
       code: 'FABRICATED_STATUTORY_VALUE',
       field: hasNumericWage
@@ -214,33 +308,80 @@ export function getPolicyPackBlockers(
           ? 'overtimeMultiplier'
           : 'gstSacCodesConfirmed',
       message:
-        'Unapproved policy packs cannot contain numeric minimum wages, overtime multipliers, or confirmed SAC codes without LEGAL_COUNSEL or CFO two-key approval.',
+        'Unapproved policy packs cannot contain numeric minimum wages, overtime multipliers, or confirmed SAC codes without independent LEGAL_COUNSEL and CFO approvals.',
     });
   }
 
-  // 5. Two-key approval integrity check (when approval is present OR required for promotion)
+  // 5. Strict independent two-key approval check (LEGAL_COUNSEL AND CFO, distinct, both !== createdBy)
   const requiresActivationGate = targetStatus === 'PILOT' || targetStatus === 'ACTIVE';
-  if (pack.approval) {
-    if (pack.approval.approverRole !== 'LEGAL_COUNSEL' && pack.approval.approverRole !== 'CFO') {
+  const creatorId = normalizeUserId(pack.createdBy);
+  const seenApprovers = new Map<string, PolicyApproverRole>();
+
+  let hasSelfApproval = false;
+  let hasDuplicateApprover = false;
+  let hasCounsel = false;
+  let hasCfo = false;
+
+  for (const entry of pack.approvals) {
+    if (entry.approverRole !== 'LEGAL_COUNSEL' && entry.approverRole !== 'CFO') {
       blockers.push({
         code: 'INVALID_APPROVER_ROLE',
-        field: 'approval.approverRole',
+        field: 'approvals',
         message: 'Approver role must be LEGAL_COUNSEL or CFO.',
       });
+      continue;
     }
-    if (normalizeUserId(pack.approval.approvedBy) === normalizeUserId(pack.createdBy)) {
-      blockers.push({
-        code: 'SELF_APPROVAL_FORBIDDEN',
-        field: 'approval.approvedBy',
-        message: 'Two-key control violated: approvedBy must differ from createdBy.',
-      });
+    const approverId = normalizeUserId(entry.approvedBy);
+    if (approverId === creatorId) {
+      hasSelfApproval = true;
     }
-  } else if (requiresActivationGate) {
+    if (seenApprovers.has(approverId)) {
+      hasDuplicateApprover = true;
+    } else {
+      seenApprovers.set(approverId, entry.approverRole);
+    }
+    if (entry.approverRole === 'LEGAL_COUNSEL' && approverId !== creatorId) hasCounsel = true;
+    if (entry.approverRole === 'CFO' && approverId !== creatorId) hasCfo = true;
+  }
+
+  if (hasSelfApproval) {
     blockers.push({
-      code: 'MISSING_TWO_KEY_APPROVAL',
-      field: 'approval',
-      message: `Promotion to ${targetStatus} requires two-key approval from LEGAL_COUNSEL or CFO.`,
+      code: 'SELF_APPROVAL_FORBIDDEN',
+      field: 'approvals',
+      message: 'Two-key control violated: neither LEGAL_COUNSEL nor CFO approver may equal createdBy.',
     });
+  }
+  if (hasDuplicateApprover) {
+    blockers.push({
+      code: 'DUPLICATE_APPROVER_FORBIDDEN',
+      field: 'approvals',
+      message: 'Two-key control violated: LEGAL_COUNSEL and CFO approvals must come from distinct approvers.',
+    });
+  }
+
+  if (requiresActivationGate) {
+    if (pack.approvals.length === 0) {
+      blockers.push({
+        code: 'MISSING_TWO_KEY_APPROVAL',
+        field: 'approvals',
+        message: `Promotion to ${targetStatus} requires two independent approvals: LEGAL_COUNSEL and CFO.`,
+      });
+    } else {
+      if (!hasCounsel) {
+        blockers.push({
+          code: 'MISSING_COUNSEL_APPROVAL',
+          field: 'approvals',
+          message: `Promotion to ${targetStatus} requires an independent LEGAL_COUNSEL approval.`,
+        });
+      }
+      if (!hasCfo) {
+        blockers.push({
+          code: 'MISSING_CFO_APPROVAL',
+          field: 'approvals',
+          message: `Promotion to ${targetStatus} requires an independent CFO approval.`,
+        });
+      }
+    }
   }
 
   // 6. PENDING_COUNSEL strictly blocks PILOT and ACTIVE
