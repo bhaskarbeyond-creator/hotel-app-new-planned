@@ -377,6 +377,15 @@ test(
       const quoteId = String((quoteRes.json?.data as { id?: string } | undefined)?.id ?? '');
       assert.ok(quoteId.length > 0, 'Missing quote ID');
 
+      // Seed verified, non-expired IST compliance document for agency (ref_masked must match ^[A-Z]{2,4}-[0-9A-F]{4,8}$)
+      await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (c) => {
+        await c.query(
+          `INSERT INTO atithi_product_v1.agency_compliance_docs (tenant_id, agency_user_id, doc_type, ref_masked, expiry_date, status)
+           VALUES ($1, $2, 'GST_REG', 'GST-A1B2', (now() AT TIME ZONE 'Asia/Kolkata')::date + 90, 'VERIFIED')`,
+          [tenantA, agencyA]
+        );
+      });
+
       const acceptRes = await jsonReq(baseUrl, `/api/v1/marketplace/quotes/${quoteId}/accept`, {
         method: 'POST',
         token: buyerTok,
