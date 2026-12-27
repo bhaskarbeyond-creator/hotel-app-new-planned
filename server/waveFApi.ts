@@ -871,6 +871,15 @@ export async function handleWaveFRequest(
       if (!pool) return true;
 
       const rows = await withTenantTx(pool, txCtx, async (client) => {
+        await client.query(
+          `UPDATE atithi_product_v1.notification_outbox
+           SET status = 'FAILED',
+               updated_at = now()
+           WHERE status = 'CLAIMED'
+             AND lease_until < now()
+             AND attempts >= max_attempts`
+        );
+
         const q = await client.query(
           `WITH candidates AS (
              SELECT id
@@ -1010,7 +1019,9 @@ export async function handleWaveFRequest(
           const consentQ = await client.query(
             `SELECT granted
              FROM atithi_product_v1.dpdp_consents
-             WHERE user_id = $1 AND purpose = $2
+             WHERE user_id = $1
+               AND purpose = $2
+               AND request_type IN ('CONSENT', 'WITHDRAW')
              ORDER BY created_at DESC, id DESC
              LIMIT 1`,
             [recipientId, cleanPurpose]

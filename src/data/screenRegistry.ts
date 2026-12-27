@@ -219,7 +219,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'N2', wave: 'W6', module: 'notifications', priority: 'P1', title: 'Notification Templates & Outbox Queue (live WhatsApp dispatch pending)', status: 'API_READY', apiRefs: ['GET /api/v1/governance/templates', 'POST /api/v1/governance/templates', 'GET /api/v1/governance/outbox', 'POST /api/v1/governance/outbox', 'POST /api/v1/governance/outbox/claim'] },
 
   { id: 'L1', wave: 'W6', module: 'legal-dpdp', priority: 'P0', title: 'DPDP Rule 3 Privacy Notice & Consent', status: 'API_READY', apiRefs: ['GET /api/v1/pilot-ops/dpdp-consents', 'POST /api/v1/pilot-ops/dpdp-consents'] },
-  { id: 'L2', wave: 'W6', module: 'legal-dpdp', priority: 'P1', title: 'DPDP Rule 14 Data Export / Erasure Request', status: 'API_READY', apiRefs: ['GET /api/v1/governance/dpdp-requests', 'POST /api/v1/governance/dpdp-requests', 'PATCH /api/v1/governance/dpdp-requests/:id'] },
+  { id: 'L2', wave: 'W6', module: 'legal-dpdp', priority: 'P1', title: 'DPDP Rule 14 Request & Hold Queue (automated export/erasure execution pending)', status: 'SPEC_TAB_PREVIEW' },
   { id: 'L3', wave: 'W6', module: 'legal-dpdp', priority: 'P1', title: 'Statutory Compliance Register (GST/§393/DPDP)', status: 'SPEC_TAB_PREVIEW' },
 
   { id: 'I2', wave: 'W6', module: 'integrations', priority: 'P1', title: 'Razorpay / RazorpayX Sandbox Connector', status: 'WIREFRAME_SPEC' },

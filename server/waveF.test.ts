@@ -474,6 +474,93 @@ test('[V14.56] Wave F HTTP: auth, RBAC, self-approval, city default-deny, PII, c
     clearWaveFRestrictedDbRoleCacheForPool(mockPool);
     await stopServer(ttlServer);
   }
+
+  // 9. V14.56.1 offline SQL contract checks for P1-1 (request_type filter) and P2-1 (FAILED sweep)
+  const executedSql: string[] = [];
+  const contractRepo = createSeededRepo();
+  const contractCtx = createProductApiContext({
+    productSessionSecret: TEST_PRODUCT_SECRET,
+    nodeEnv: 'test',
+    repository: contractRepo,
+  });
+  const contractPool: QueryablePool = {
+    async connect() {
+      return {
+        async query(sql: string) {
+          executedSql.push(sql);
+          if (sql.includes('FROM atithi_product_v1.users WHERE id = $1')) {
+            return { rows: [{ id: WORKER_A }], rowCount: 1 };
+          }
+          if (sql.includes('FROM atithi_product_v1.notification_outbox')) {
+            return { rows: [], rowCount: 0 };
+          }
+          if (sql.includes('FROM atithi_product_v1.dpdp_consents')) {
+            return { rows: [], rowCount: 0 };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release() {},
+      } as never;
+    },
+    async query(sql: string) {
+      if (sql.includes('pg_roles')) {
+        return { rows: [{ rolsuper: false, rolbypassrls: false }], rowCount: 1 } as never;
+      }
+      return { rows: [], rowCount: 0 } as never;
+    },
+    async end() {},
+  };
+  clearWaveFRestrictedDbRoleCacheForPool(contractPool);
+  const contractServer = http.createServer(async (req, res) => {
+    const handled = await handleWaveFRequest(req, res, { pool: contractPool, productApiCtx: contractCtx });
+    if (!handled) {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise<void>((resolve) => contractServer.listen(0, '127.0.0.1', resolve));
+  try {
+    const port = (contractServer.address() as AddressInfo).port;
+    const adminTok = await issueProductToken(contractRepo, ADMIN_A, TENANT_A, 'ADMIN');
+
+    const consentGateRes = await jsonReq(`http://127.0.0.1:${port}`, '/api/v1/governance/outbox', {
+      method: 'POST',
+      token: adminTok,
+      body: {
+        recipientUserId: WORKER_A,
+        templateKey: 'shift.reminder',
+        purpose: 'SHIFT_ALERT',
+        locale: 'en',
+        idempotencyKey: 'contract-consent-check',
+      },
+    });
+    assert.equal(consentGateRes.status, 409);
+    assert.equal(consentGateRes.json?.code, 'CONSENT_REQUIRED');
+    const consentSql = executedSql.find((s) => s.includes('FROM atithi_product_v1.dpdp_consents'));
+    assert.ok(consentSql, 'Expected dpdp_consents query');
+    assert.match(consentSql, /request_type\s+IN\s*\(\s*'CONSENT'\s*,\s*'WITHDRAW'\s*\)/i);
+
+    executedSql.length = 0;
+    const claimRes = await jsonReq(`http://127.0.0.1:${port}`, '/api/v1/governance/outbox/claim', {
+      method: 'POST',
+      token: adminTok,
+      body: { workerId: 'sweep-worker', limit: 1 },
+    });
+    assert.equal(claimRes.status, 200);
+    const sweepIdx = executedSql.findIndex(
+      (s) =>
+        s.includes('UPDATE atithi_product_v1.notification_outbox') &&
+        s.includes("status = 'FAILED'") &&
+        s.includes('attempts >= max_attempts') &&
+        s.includes('lease_until < now()')
+    );
+    const claimIdx = executedSql.findIndex((s) => s.includes('FOR UPDATE SKIP LOCKED'));
+    assert.ok(sweepIdx >= 0, 'Expected exhausted outbox FAILED sweep query');
+    assert.ok(claimIdx > sweepIdx, 'Expected FAILED sweep to execute before FOR UPDATE SKIP LOCKED claim');
+  } finally {
+    clearWaveFRestrictedDbRoleCacheForPool(contractPool);
+    await stopServer(contractServer);
+  }
 });
 
 test(
@@ -677,11 +764,35 @@ test(
       assert.equal(noConsent.status, 409, noConsent.text);
       assert.equal(noConsent.json?.code, 'CONSENT_REQUIRED');
 
+      // V14.56.1 P1-1: an 'EXPORT' row with granted = true must NEVER satisfy notification consent
       await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (client) => {
         await client.query(
           `INSERT INTO atithi_product_v1.dpdp_consents
              (tenant_id, id, user_id, purpose, granted, request_type, locale, policy_version)
-           VALUES ($1, $2, $3, 'SHIFT_ALERT', true, 'CONSENT_GRANT', 'en', '2026.1')`,
+           VALUES ($1, $2, $3, 'SHIFT_ALERT', true, 'EXPORT', 'en', '2026.1')`,
+          [tenantA, crypto.randomUUID(), ids.workerA1]
+        );
+      });
+
+      const exportOnlyDenied = await jsonReq(baseUrl, '/api/v1/governance/outbox', {
+        method: 'POST',
+        token: admin1Tok,
+        body: {
+          recipientUserId: ids.workerA1,
+          templateKey: 'shift.reminder',
+          purpose: 'SHIFT_ALERT',
+          locale: 'en',
+          idempotencyKey: `ob-export-denied-${runTag}`,
+        },
+      });
+      assert.equal(exportOnlyDenied.status, 409, exportOnlyDenied.text);
+      assert.equal(exportOnlyDenied.json?.code, 'CONSENT_REQUIRED');
+
+      await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (client) => {
+        await client.query(
+          `INSERT INTO atithi_product_v1.dpdp_consents
+             (tenant_id, id, user_id, purpose, granted, request_type, locale, policy_version)
+           VALUES ($1, $2, $3, 'SHIFT_ALERT', true, 'CONSENT', 'en', '2026.1')`,
           [tenantA, crypto.randomUUID(), ids.workerA1]
         );
       });
@@ -735,6 +846,34 @@ test(
       const wonRow = (winners[0].json?.data as { items: Array<{ attempts: number; status: string }> }).items[0];
       assert.equal(wonRow.status, 'CLAIMED');
       assert.equal(wonRow.attempts, 1);
+
+      // 4b. V14.56.1 P2-1: expired exhausted CLAIMED outbox row is swept to FAILED on claim
+      const exhaustedId = crypto.randomUUID();
+      await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (client) => {
+        await client.query(
+          `INSERT INTO atithi_product_v1.notification_outbox
+             (id, tenant_id, recipient_user_id, template_key, purpose, locale, idempotency_key,
+              status, attempts, max_attempts, lease_until, claimed_by)
+           VALUES ($1, $2, $3, 'shift.reminder', 'SHIFT_ALERT', 'en', $4,
+                   'CLAIMED', 3, 3, now() - interval '1 minute', 'stale-worker')`,
+          [exhaustedId, tenantA, ids.workerA1, `ob-exhausted-${runTag}`]
+        );
+      });
+      const sweepClaim = await jsonReq(baseUrl, '/api/v1/governance/outbox/claim', {
+        method: 'POST',
+        token: admin1Tok,
+        body: { workerId: 'sweeper', limit: 1 },
+      });
+      assert.equal(sweepClaim.status, 200, sweepClaim.text);
+      assert.equal((sweepClaim.json?.data as { items: unknown[] }).items.length, 0);
+      const exhaustedAfter = await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (client) => {
+        const q = await client.query(
+          `SELECT status FROM atithi_product_v1.notification_outbox WHERE id = $1`,
+          [exhaustedId]
+        );
+        return q.rows[0] as { status: string } | undefined;
+      });
+      assert.equal(exhaustedAfter?.status, 'FAILED', 'Expired exhausted CLAIMED row must transition to FAILED');
 
       // 5. Default-deny city_launch_configs
       const vtz = await jsonReq(baseUrl, '/api/v1/governance/cities', {

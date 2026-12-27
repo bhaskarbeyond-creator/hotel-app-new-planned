@@ -6842,12 +6842,12 @@ test('[T-V1453-01] V14.53 Wave C: zod/mini schemas, keyset query clamping, scree
   );
   assert.equal(marketplaceAuditPageSchema.safeParse({}).success, false);
 
-  // 3. Screen registry honest promotion: total 132, MISSING === 0, API_READY === 33, SPEC_TAB_PREVIEW === 58
+  // 3. Screen registry honest promotion: total 132, MISSING === 0, API_READY === 32, SPEC_TAB_PREVIEW === 59
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 33);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 58);
+  assert.equal(summary.byStatus.API_READY, 32);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 59);
   assert.equal(summary.byStatus.WIREFRAME_SPEC, 41);
   for (const sid of ['C2', 'G3']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
@@ -7057,12 +7057,12 @@ test('[T-V1454-01] V14.54 Wave D: zod/mini schemas, screen registry, migration, 
     false
   );
 
-  // 2. Honest screen registry counts: total 132, API_READY 33, SPEC_TAB_PREVIEW 58, WIREFRAME_SPEC 41, MISSING 0
+  // 2. Honest screen registry counts: total 132, API_READY 32, SPEC_TAB_PREVIEW 59, WIREFRAME_SPEC 41, MISSING 0
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 33);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 58);
+  assert.equal(summary.byStatus.API_READY, 32);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 59);
   assert.equal(summary.byStatus.WIREFRAME_SPEC, 41);
   for (const sid of ['O-05', 'W-03', 'W-07']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
@@ -7304,12 +7304,12 @@ test('[T-V1455-01] V14.55 Wave E: zod/mini schemas, migration, lazy panel, scree
     true
   );
 
-  // 2. Honest screen registry counts: 132 total (33 API_READY, 58 SPEC_TAB_PREVIEW, 41 WIREFRAME_SPEC, 0 MISSING)
+  // 2. Honest screen registry counts: 132 total (32 API_READY, 59 SPEC_TAB_PREVIEW, 41 WIREFRAME_SPEC, 0 MISSING)
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 33);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 58);
+  assert.equal(summary.byStatus.API_READY, 32);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 59);
   assert.equal(summary.byStatus.WIREFRAME_SPEC, 41);
   for (const sid of ['B10', 'E-09']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
@@ -7370,7 +7370,7 @@ test('[T-V1455-01] V14.55 Wave E: zod/mini schemas, migration, lazy panel, scree
   assert.equal((trustPanelSrc.match(/\{isAdmin && \(/g) ?? []).length >= 2, true);
 });
 
-test('[T-V1456-01] V14.56 Wave F: zod/mini schemas, migration, lazy panel & honest N2/L2 promotion', async () => {
+test('[T-V1456-01] V14.56 Wave F: zod/mini schemas, migration, lazy panel & honest N2/L2 status', async () => {
   const {
     GOVERNANCE_LIVE_BADGE,
     GOVERNANCE_OFFLINE_BADGE,
@@ -7515,27 +7515,33 @@ test('[T-V1456-01] V14.56 Wave F: zod/mini schemas, migration, lazy panel & hone
     false
   );
 
-  // Screen registry honest counts: 132 total (33 API_READY, 58 SPEC_TAB_PREVIEW, 41 WIREFRAME_SPEC, 0 MISSING)
+  // Screen registry honest counts: 132 total (32 API_READY, 59 SPEC_TAB_PREVIEW, 41 WIREFRAME_SPEC, 0 MISSING)
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 33);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 58);
+  assert.equal(summary.byStatus.API_READY, 32);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 59);
   assert.equal(summary.byStatus.WIREFRAME_SPEC, 41);
-  for (const sid of ['N2', 'L2']) {
-    const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
-    assert.ok(entry, `Missing screen ${sid}`);
-    assert.equal(entry.status, 'API_READY', `${sid} should be API_READY`);
-    assert.ok(
-      (entry.apiRefs ?? []).some((r) => r.includes('/api/v1/governance/')),
-      `${sid} should reference /api/v1/governance/`
-    );
-  }
   const n2 = SCREEN_REGISTRY.find((s) => s.id === 'N2');
-  assert.equal(n2?.title, 'Notification Templates & Outbox Queue (live WhatsApp dispatch pending)');
+  assert.ok(n2, 'Missing screen N2');
+  assert.equal(n2.status, 'API_READY', 'N2 should remain API_READY');
+  assert.ok(
+    (n2.apiRefs ?? []).some((r) => r.includes('/api/v1/governance/')),
+    'N2 should reference /api/v1/governance/'
+  );
+  assert.equal(n2.title, 'Notification Templates & Outbox Queue (live WhatsApp dispatch pending)');
 
-  // Migration & lazy panel invariants
+  const l2 = SCREEN_REGISTRY.find((s) => s.id === 'L2');
+  assert.ok(l2, 'Missing screen L2');
+  assert.equal(l2.status, 'SPEC_TAB_PREVIEW', 'L2 must stay SPEC_TAB_PREVIEW until automated export/erasure execution exists');
+  assert.equal(l2.title, 'DPDP Rule 14 Request & Hold Queue (automated export/erasure execution pending)');
+
+  // Migration, API hardening & lazy panel invariants
   const root = path.resolve(import.meta.dirname, '../..');
+  const waveFSrc = fs.readFileSync(path.join(root, 'server/waveFApi.ts'), 'utf8');
+  assert.ok(waveFSrc.includes("request_type IN ('CONSENT', 'WITHDRAW')"), 'Outbox consent gate must filter request_type');
+  assert.ok(waveFSrc.includes("status = 'FAILED'") && waveFSrc.includes('attempts >= max_attempts'), 'Outbox claim must sweep exhausted expired rows to FAILED');
+
   const migSrc = fs.readFileSync(path.join(root, 'db/migrations/010_v14_56_wave_f.sql'), 'utf8');
   for (const tbl of [
     'dpdp_requests',
@@ -7564,4 +7570,5 @@ test('[T-V1456-01] V14.56 Wave F: zod/mini schemas, migration, lazy panel & hone
   assert.ok(panelSrc.includes('DataTableShell'));
   assert.ok(panelSrc.includes('previewData: null'));
   assert.ok(panelSrc.includes('GOVERNANCE_OFFLINE_BADGE'));
+  assert.ok(panelSrc.includes('automated data export/erasure execution pending'));
 });

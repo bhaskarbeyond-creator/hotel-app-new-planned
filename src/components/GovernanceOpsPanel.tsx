@@ -580,6 +580,12 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
 
       {activeTab === 'dpdp' && (
         <div className="space-y-4">
+          <div
+            data-testid="dpdp-workflow-scope-note"
+            className="p-3 rounded border border-[#BFDBFE] bg-[#EFF6FF] text-xs text-[#1E3A8A]"
+          >
+            Tracks verified DPDP request workflow, legal holds, retention checks &amp; immutable outcomes; automated data export/erasure execution pending.
+          </div>
           <p className="text-xs text-[#475569]">
             Erasure completion is blocked while legal hold is active or the statutory retention date is on or after today (IST). Every status transition appends an immutable outcome record.
           </p>
