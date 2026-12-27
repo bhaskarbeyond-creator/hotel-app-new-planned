@@ -11,6 +11,7 @@ import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { Info, Layers, Search } from 'lucide-react';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import type { ShellAuthScreenId } from './ShellAuthOpsPanel';
+import type { FinalSixScreenId } from './FinalSixOpsPanel';
 import {
   SCREEN_REGISTRY,
   UNIVERSAL_17_STATES,
@@ -54,6 +55,8 @@ import {
 
 const LazyShellAuthOpsPanel = lazy(() => import('./ShellAuthOpsPanel'));
 const WAVE_R_SCREEN_IDS = new Set<string>(['X-01', 'X-02', 'X-03', 'X-04', 'A1', 'A2', 'A3', 'A4']);
+const LazyFinalSixOpsPanel = lazy(() => import('./FinalSixOpsPanel'));
+const WAVE_S_SCREEN_IDS = new Set<string>(['W-06', 'C10', 'M2', 'M3', 'L2', 'I2']);
 
 export type ArchetypeKind =
   | 'DataTablePage'
@@ -783,6 +786,26 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
                 authToken={authToken}
                 authUser={authUser}
                 initialScreen={selectedScreen.id as ShellAuthScreenId}
+              />
+            </Suspense>
+          )}
+
+          {/* Live Wave S Panel when viewing W-06 / C10 / M2 / M3 / L2 / I2 */}
+          {WAVE_S_SCREEN_IDS.has(selectedScreen.id) && (
+            <Suspense
+              fallback={
+                <div
+                  role="status"
+                  className="bg-white border border-[#E2E8F0] rounded-lg p-4 text-xs text-[#475569]"
+                >
+                  Loading final six operational controls…
+                </div>
+              }
+            >
+              <LazyFinalSixOpsPanel
+                authToken={authToken}
+                authUser={authUser}
+                initialScreen={selectedScreen.id as FinalSixScreenId}
               />
             </Suspense>
           )}

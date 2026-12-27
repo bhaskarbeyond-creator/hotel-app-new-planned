@@ -149,7 +149,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'W-03', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'Worker Passport & Verified History', status: 'API_READY', apiRefs: ['GET /api/v1/trust/passport'] },
   { id: 'W-04', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'QR Check-In / Check-Out Scanner', status: 'API_READY', apiRefs: ['POST /api/qr/redeem', 'POST /api/qr/verify'] },
   { id: 'W-05', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'KYC Document Upload & Expiry Status', status: 'API_READY', apiRefs: ['GET /api/v1/pilot-ops/worker-kyc', 'POST /api/v1/pilot-ops/worker-kyc'] },
-  { id: 'W-06', wave: 'W3', module: 'worker-portal', priority: 'P1', title: 'Bank / UPI DBT Payout Tracker', status: 'WIREFRAME_SPEC' },
+  { id: 'W-06', wave: 'W3', module: 'worker-portal', priority: 'P1', title: 'Bank / UPI DBT Payout Tracker (sandbox — live settlement pending)', status: 'API_READY', apiRefs: ['GET /api/wave-s/worker/payout-tracker'] },
   { id: 'W-07', wave: 'W3', module: 'worker-portal', priority: 'P1', title: 'Emergency SOS & Safety Check-In', status: 'API_READY', apiRefs: ['GET /api/v1/trust/sos', 'POST /api/v1/trust/sos', 'GET /api/v1/trust/incidents', 'POST /api/v1/trust/incidents'] },
   { id: 'W-08', wave: 'W3', module: 'worker-portal', priority: 'P2', title: 'Shift Count & Zero-Fee Summary (disbursement/FY TDS pending live RazorpayX/CA)', status: 'API_READY', apiRefs: ['GET /api/v1/portals/worker/earnings-summary'] },
   { id: 'W-09', wave: 'W3', module: 'worker-portal', priority: 'P1', title: 'Worker Rating / Punctuality Appeal & Fairness Review', status: 'API_READY', apiRefs: ['GET /api/v1/disputes/appeals', 'POST /api/v1/disputes/appeals', 'PATCH /api/v1/disputes/appeals/:id'] },
@@ -172,7 +172,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'C7', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Agency Payout Ledger (read-only — UTR statements pending RazorpayX)', status: 'API_READY', apiRefs: ['GET /api/v1/final-views/agency/payout-ledger'] },
   { id: 'C8', wave: 'W4', module: 'agency-portal', priority: 'P2', title: 'Repeat Property Quote Metrics (read-only PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/portals/agency/repeat-metrics'] },
   { id: 'C9', wave: 'W4', module: 'agency-portal', priority: 'P2', title: 'Agency Staff & Supervisor Permissions (PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/core-ops/agency-permissions', 'POST /api/v1/core-ops/agency-permissions', 'PATCH /api/v1/core-ops/agency-permissions/:id'] },
-  { id: 'C10', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Agency WhatsApp Roster Blast & Shift Confirmation Tracker', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'C10', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Agency WhatsApp Roster Blast & Shift Confirmation Tracker (sandbox queued)', status: 'API_READY', apiRefs: ['GET /api/wave-s/agency/roster-blasts', 'POST /api/wave-s/agency/roster-blasts', 'POST /api/wave-s/agency/roster-blasts/:id/respond'] },
 
   // W5 — Finance, Settlements, Disputes & Sponsor Wallets (E-01..E-11, E1–E6, D1–D5, F3–F4)
   { id: 'E-01', wave: 'W5', module: 'finance-core', priority: 'P0', title: 'GST Invoice Totals Summary (read-only PG16 aggregate)', status: 'API_READY', apiRefs: ['GET /api/v1/finance-reports/trial-balance'] },
@@ -206,8 +206,8 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
 
   // W6 — Governance, Legal/DPDP, Alerts, Integrations, Jobs & Marketplace Gate (M1–M4, G1–G5, N2, L1–L3, I2–I3, J1–J2)
   { id: 'M1', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Marketplace Readiness Gate Counts (read-only PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/stage-c-gate-tracker', 'POST /api/v1/ops-engine/stage-c-gate-tracker', 'PATCH /api/v1/ops-engine/stage-c-gate-tracker/:id', 'GET /api/v1/readiness-views/admin/marketplace-gates'] },
-  { id: 'M2', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Multi-Hotel Bidding Discovery (Deferred)', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'M3', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Dynamic Supply Density Heatmap (Deferred)', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'M2', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Multi-Hotel Bidding Discovery (city-launch gated)', status: 'API_READY', apiRefs: ['GET /api/wave-s/marketplace/bidding-discovery'] },
+  { id: 'M3', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Dynamic Supply Density Heatmap (k-anonymized coarse zones)', status: 'API_READY', apiRefs: ['GET /api/wave-s/marketplace/supply-density'] },
   { id: 'M4', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'ECO Principal-vs-Agent Gate Summary (CA opinion pending)', status: 'API_READY', apiRefs: ['GET /api/v1/readiness-views/admin/eco-compliance'] },
 
   { id: 'G1', wave: 'W6', module: 'governance', priority: 'P0', title: 'RBAC Matrix Reference Register (manual register)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/rbac-matrix-register', 'POST /api/v1/ops-engine/rbac-matrix-register', 'PATCH /api/v1/ops-engine/rbac-matrix-register/:id'] },
@@ -219,10 +219,10 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'N2', wave: 'W6', module: 'notifications', priority: 'P1', title: 'Notification Templates & Outbox Queue (live WhatsApp dispatch pending)', status: 'API_READY', apiRefs: ['GET /api/v1/governance/templates', 'POST /api/v1/governance/templates', 'GET /api/v1/governance/outbox', 'POST /api/v1/governance/outbox', 'POST /api/v1/governance/outbox/claim'] },
 
   { id: 'L1', wave: 'W6', module: 'legal-dpdp', priority: 'P0', title: 'DPDP Rule 3 Privacy Notice & Consent', status: 'API_READY', apiRefs: ['GET /api/v1/pilot-ops/dpdp-consents', 'POST /api/v1/pilot-ops/dpdp-consents'] },
-  { id: 'L2', wave: 'W6', module: 'legal-dpdp', priority: 'P1', title: 'DPDP Rule 14 Request & Hold Queue (automated export/erasure execution pending)', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'L2', wave: 'W6', module: 'legal-dpdp', priority: 'P1', title: 'DPDP Rule 14 Request & Hold Queue (export manifest & dry-run — automated erasure pending)', status: 'API_READY', apiRefs: ['GET /api/wave-s/dpdp/requests/:id/export-bundle', 'POST /api/wave-s/dpdp/requests/:id/erasure-dry-run'] },
   { id: 'L3', wave: 'W6', module: 'legal-dpdp', priority: 'P1', title: 'Statutory Compliance Summary (read-only PG16 — external CA/legal review pending)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-views/admin/statutory-register'] },
 
-  { id: 'I2', wave: 'W6', module: 'integrations', priority: 'P1', title: 'Razorpay / RazorpayX Sandbox Connector', status: 'WIREFRAME_SPEC' },
+  { id: 'I2', wave: 'W6', module: 'integrations', priority: 'P1', title: 'Razorpay / RazorpayX Sandbox Connector (read-only status)', status: 'API_READY', apiRefs: ['GET /api/wave-s/integrations/razorpay-sandbox', 'GET /api/wave-s/integrations/webhook-events'] },
   { id: 'I3', wave: 'W6', module: 'integrations', priority: 'P2', title: 'Tally-Compatible CSV Export (live API sync pending)', status: 'API_READY', apiRefs: ['GET /api/v1/day-one/accounting-export/invoices'] },
 
   { id: 'J1', wave: 'W6', module: 'jobs-handover', priority: 'P1', title: 'Backup & Restore Drill Verification Log', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/backup-restore-drill-log', 'POST /api/v1/ops-engine/backup-restore-drill-log', 'PATCH /api/v1/ops-engine/backup-restore-drill-log/:id'] },
@@ -289,6 +289,6 @@ export function getScreenRegistrySummary(): ScreenRegistrySummary {
     designSystemCount,
     operationalTotal,
     apiReadyOperationalPct,
-    lastWave: 'V14.69',
+    lastWave: 'V14.70',
   };
 }
