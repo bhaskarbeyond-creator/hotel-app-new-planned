@@ -105,9 +105,23 @@ const HARMLESS_KEY_ALLOWLIST = new Set([
   'hotpot',
   'tokenized',
   'balancedload',
+  'footprint',
+  'secretary',
 ]);
 
 const FORBIDDEN_COMPACT_SUBSTRINGS = [
+  'phone',
+  'mobile',
+  'whatsapp',
+  'email',
+  'gps',
+  'latitude',
+  'longitude',
+  'coords',
+  'latlong',
+  'token',
+  'balance',
+  'iban',
   'wallet',
   'aadhaar',
   'aadhar',
