@@ -43,6 +43,10 @@ services:
       - -c
       - |
         case "$$DATABASE_URL" in
+          *[?\&][uU][sS][eE][rR]=*)
+            echo "[migrate] ERROR: DATABASE_URL must not include query parameter user= overrides." >&2
+            exit 1
+            ;;
           postgres://app_runtime:*|postgresql://app_runtime:*) ;;
           *)
             echo "[migrate] ERROR: DATABASE_URL must connect as restricted role 'app_runtime'." >&2
@@ -110,7 +114,14 @@ services:
         REVOKE DELETE, TRUNCATE ON ALL TABLES IN SCHEMA atithi_v14 FROM app_runtime;
         REVOKE EXECUTE ON FUNCTION atithi_v14.reserve_sponsor_budget_atomic() FROM app_runtime;
         SQL
-        echo "[migrate] Migrations and app_runtime grants applied cleanly."
+
+        echo "[migrate] Verifying live DATABASE_URL connects strictly as restricted app_runtime role..."
+        RUNTIME_IDENTITY="$$(psql "$$DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "SELECT current_user, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user;")"
+        if [ "$$RUNTIME_IDENTITY" != "app_runtime|f|f" ]; then
+          echo "[migrate] ERROR: Live DATABASE_URL identity check failed (expected app_runtime|f|f, got '$$RUNTIME_IDENTITY')." >&2
+          exit 1
+        fi
+        echo "[migrate] Migrations, app_runtime grants, and live role verification passed."
     security_opt:
       - no-new-privileges:true
 

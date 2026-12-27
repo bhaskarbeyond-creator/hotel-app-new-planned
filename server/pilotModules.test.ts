@@ -916,6 +916,51 @@ test('[T-PILOT-17] V14.46.3 A-04/A-06/A-07/B-03: Serialized/escaped JSON secret 
   assert.ok(dropIdx > -1 && passedIdx > dropIdx, 'Expected PASSED message strictly after dropdb cleanup');
 });
 
+test('[T-PILOT-18] V14.46.4 A-04/A-06: Max-depth JSON fails closed with [REDACTED_MAX_DEPTH], double-encoded numeric OTP/PIN redacted, and Compose verifies live current_user', () => {
+  const sink = createMemoryLogSink();
+  const logger = createLogger({ level: 'info', destination: sink.stream });
+
+  // Build >4 levels of nested JSON-serialized strings hiding a secret at the core
+  let deepJson = JSON.stringify({ secret: 'DEEP_HIDDEN_SECRET' });
+  for (let i = 0; i < 5; i += 1) {
+    deepJson = JSON.stringify({ wrap: deepJson });
+  }
+
+  // Double-encoded numeric OTP & malformed/escaped numeric OTP/PIN payloads
+  const doubleEncodedOtp = JSON.stringify(JSON.stringify({ otp: 482913 }));
+  const malformedNumeric = 'partial {"otp":918273, "pin":7391, broken';
+  const escapedNumeric = 'escaped {\\"otp\\":554433}';
+
+  logger.warn({ deepJson, doubleEncodedOtp, malformedNumeric, escapedNumeric }, 'v14464-check');
+
+  const out = JSON.stringify(sink.getEntries());
+  assert.ok(out.includes('[REDACTED_MAX_DEPTH]'), 'Expected [REDACTED_MAX_DEPTH] fail-closed placeholder');
+  for (const leaked of ['DEEP_HIDDEN_SECRET', '482913', '918273', '7391', '554433']) {
+    assert.ok(!out.includes(leaked), `Logger leaked secret/OTP/PIN: ${leaked}`);
+  }
+
+  // Verify docker-compose.staging.yml checks live current_user via psql and rejects ?user= overrides
+  const composeText = fs.readFileSync(
+    path.resolve(process.cwd(), 'deploy/staging/docker-compose.staging.yml'),
+    'utf8'
+  );
+  assert.ok(
+    composeText.includes(
+      'SELECT current_user, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user;'
+    ),
+    'Expected live current_user identity query via psql in docker-compose.staging.yml'
+  );
+  assert.ok(
+    composeText.includes('app_runtime|f|f'),
+    'Expected strict app_runtime|f|f check in docker-compose.staging.yml'
+  );
+  assert.ok(
+    composeText.includes('[uU][sS][eE][rR]='),
+    'Expected query-parameter user= override rejection in docker-compose.staging.yml'
+  );
+});
+
+
 
 
 

@@ -48,7 +48,7 @@ export const REDACT_PATHS: string[] = [
 ];
 
 const SENSITIVE_KEY_REGEX =
-  /(token|secret|password|authorization|cookie|key[_-]?secret|access[_-]?token|api[_-]?key|private[_-]?key|phone|mobile|bank[_-]?account|aadhaar|otp)/i;
+  /(token|secret|password|authorization|cookie|key[_-]?secret|access[_-]?token|api[_-]?key|private[_-]?key|phone|mobile|bank[_-]?account|aadhaar|otp|pin)/i;
 const SENSITIVE_PAN_REGEX =
   /(?:^|[^a-zA-Z])pan(?:$|[^a-zA-Z])|(?:pan(?:number|no|id|card)|(?:worker|user|vendor|owner|customer|supplier|tax)pan)/i;
 
@@ -56,11 +56,15 @@ const COOKIE_HEADER_PATTERN = /\b((?:Set-)?Cookie\s*:\s*)[^\r\n]+/gi;
 const BEARER_PATTERN = /Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi;
 const BASIC_AUTH_PATTERN = /Basic\s+[A-Za-z0-9+/=]{8,}/gi;
 const JSON_SECRET_PATTERN =
-  /(["'](?:token|secret|password|authorization|cookie|key[_-]?secret|access[_-]?token|api[_-]?key|private[_-]?key|otp|aadhaar|bank[_-]?account|pan|phone|mobile)["']\s*:\s*)(["'])[^"']*\2/gi;
+  /(["'](?:token|secret|password|authorization|cookie|key[_-]?secret|access[_-]?token|api[_-]?key|private[_-]?key|otp|pin|aadhaar|bank[_-]?account|pan|phone|mobile)["']\s*:\s*)(["'])[^"']*\2/gi;
+const JSON_NUMERIC_SECRET_PATTERN =
+  /(["'](?:token|secret|password|otp|pin|aadhaar|bank[_-]?account|phone|mobile)["']\s*:\s*)-?\d+(?:\.\d+)?/gi;
 const ESCAPED_JSON_SECRET_PATTERN =
-  /(\\"(?:token|secret|password|authorization|cookie|key[_-]?secret|access[_-]?token|api[_-]?key|private[_-]?key|otp|aadhaar|bank[_-]?account|pan|phone|mobile)\\"\s*:\s*\\")[^"]*?(\\")/gi;
+  /(\\"(?:token|secret|password|authorization|cookie|key[_-]?secret|access[_-]?token|api[_-]?key|private[_-]?key|otp|pin|aadhaar|bank[_-]?account|pan|phone|mobile)\\"\s*:\s*\\")[^"]*?(\\")/gi;
+const ESCAPED_JSON_NUMERIC_SECRET_PATTERN =
+  /(\\"(?:token|secret|password|otp|pin|aadhaar|bank[_-]?account|phone|mobile)\\"\s*:\s*)-?\d+(?:\.\d+)?/gi;
 const KEY_VALUE_SECRET_PATTERN =
-  /((?:token|secret|password|authorization|cookie|key[_-]?secret|access[_-]?token|api[_-]?key|private[_-]?key|otp|aadhaar|bank[_-]?account)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi;
+  /((?:token|secret|password|authorization|cookie|key[_-]?secret|access[_-]?token|api[_-]?key|private[_-]?key|otp|pin|aadhaar|bank[_-]?account)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi;
 const PROVIDER_KEY_PATTERN = /\b(?:rzp_(?:test|live)_[A-Za-z0-9]+|sk_(?:test|live)_[A-Za-z0-9]+)\b/g;
 const PAN_VALUE_PATTERN = /\b[a-zA-Z]{5}[0-9]{4}[a-zA-Z]\b/gi;
 const INDIAN_PHONE_PATTERN = /(?<![A-Za-z0-9])(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?![A-Za-z0-9])/g;
@@ -132,22 +136,35 @@ function redactEmbeddedJson(input: string, depth: number): string {
   return out;
 }
 
-/** Redacts Cookie headers, bearer/basic tokens, serialized JSON secrets, key-value secrets, provider keys, PANs (any case), Aadhaar, and Indian phone numbers inside free-form strings. */
+/** Redacts Cookie headers, bearer/basic tokens, serialized JSON secrets (failing closed past max depth), numeric OTP/PIN fallbacks, key-value secrets, provider keys, PANs (any case), Aadhaar, and Indian phone numbers inside free-form strings. */
 export function sanitizeLogString(input: string, jsonDepth = 0): string {
+  const hasJsonDelimiters = input.includes('{') || input.includes('[');
   let working = input;
-  if (jsonDepth < MAX_JSON_REDACT_DEPTH && (working.includes('{') || working.includes('['))) {
-    const trimmed = working.trim();
-    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-      try {
-        const parsed: unknown = JSON.parse(trimmed);
-        if (parsed && typeof parsed === 'object') {
-          return JSON.stringify(redactDeep(parsed, new WeakSet(), jsonDepth + 1));
+
+  if (hasJsonDelimiters || input.trimStart().startsWith('"')) {
+    if (jsonDepth >= MAX_JSON_REDACT_DEPTH) {
+      if (hasJsonDelimiters) {
+        return '[REDACTED_MAX_DEPTH]';
+      }
+    } else {
+      const trimmed = working.trim();
+      if (trimmed.startsWith('{') || trimmed.startsWith('[') || trimmed.startsWith('"')) {
+        try {
+          const parsed: unknown = JSON.parse(trimmed);
+          if (parsed && typeof parsed === 'object') {
+            return JSON.stringify(redactDeep(parsed, new WeakSet(), jsonDepth + 1));
+          }
+          if (typeof parsed === 'string') {
+            return JSON.stringify(sanitizeLogString(parsed, jsonDepth + 1));
+          }
+        } catch {
+          // Fall through to embedded JSON scan + regex fallback
         }
-      } catch {
-        // Fall through to embedded JSON scan + regex fallback
+      }
+      if (hasJsonDelimiters) {
+        working = redactEmbeddedJson(working, jsonDepth);
       }
     }
-    working = redactEmbeddedJson(working, jsonDepth);
   }
 
   return working
@@ -155,7 +172,9 @@ export function sanitizeLogString(input: string, jsonDepth = 0): string {
     .replace(BEARER_PATTERN, 'Bearer [REDACTED]')
     .replace(BASIC_AUTH_PATTERN, 'Basic [REDACTED]')
     .replace(JSON_SECRET_PATTERN, '$1$2[REDACTED]$2')
+    .replace(JSON_NUMERIC_SECRET_PATTERN, '$1[REDACTED]')
     .replace(ESCAPED_JSON_SECRET_PATTERN, '$1[REDACTED]$2')
+    .replace(ESCAPED_JSON_NUMERIC_SECRET_PATTERN, '$1[REDACTED]')
     .replace(KEY_VALUE_SECRET_PATTERN, '$1[REDACTED]')
     .replace(PROVIDER_KEY_PATTERN, '[REDACTED_KEY]')
     .replace(PAN_VALUE_PATTERN, '[REDACTED_PAN]')
