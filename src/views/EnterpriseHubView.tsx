@@ -20,6 +20,7 @@ import {
   PhoneCall,
   PlusSquare,
   QrCode,
+  Scale,
   ShieldCheck,
   Smartphone,
   Upload,
@@ -60,6 +61,7 @@ const LazyWorkerTrustPanel = lazy(() => import('../components/WorkerTrustPanel')
 const LazyCommercialOpsPanel = lazy(() => import('../components/CommercialOpsPanel'));
 const LazyGovernanceOpsPanel = lazy(() => import('../components/GovernanceOpsPanel'));
 const LazyOpsEnginePanel = lazy(() => import('../components/OpsEnginePanel'));
+const LazyDisputesOpsPanel = lazy(() => import('../components/DisputesOpsPanel'));
 
 type HubTab =
   | 'directory'
@@ -69,6 +71,7 @@ type HubTab =
   | 'commercial'
   | 'governance'
   | 'ops-engine'
+  | 'disputes'
   | 'all-screens'
   | 'muster'
   | 'approvals'
@@ -308,6 +311,7 @@ const HUB_COPY: Record<
       commercial: 'Commercial & GST',
       governance: 'Governance',
       'ops-engine': 'Ops Engine',
+      disputes: 'Disputes & Appeals',
       'all-screens': 'All 132 Screens',
       muster: 'Muster',
       approvals: 'Approvals',
@@ -356,6 +360,7 @@ const HUB_COPY: Record<
       commercial: 'వాణిజ్య & జీఎస్టీ',
       governance: 'పాలన & DPDP',
       'ops-engine': 'ఆప్స్ ఇంజిన్',
+      disputes: 'వివాదాలు & అప్పీళ్లు',
       'all-screens': 'అన్ని 132 స్క్రీన్లు',
       muster: 'మస్టర్',
       approvals: 'ఆమోదాలు',
@@ -404,6 +409,7 @@ const HUB_COPY: Record<
       commercial: 'वाणिज्य व जीएसटी',
       governance: 'शासन व DPDP',
       'ops-engine': 'ऑप्स इंजन',
+      disputes: 'विवाद व अपील',
       'all-screens': 'सभी 132 स्क्रीन',
       muster: 'मस्टर',
       approvals: 'अनुमोदन',
@@ -723,6 +729,7 @@ export function EnterpriseHubView({
     { id: 'commercial', icon: FileSpreadsheet },
     { id: 'governance', icon: ClipboardCheck },
     { id: 'ops-engine', icon: Database },
+    { id: 'disputes', icon: Scale },
     { id: 'all-screens', icon: Layers },
     { id: 'muster', icon: Users },
     { id: 'approvals', icon: ClipboardCheck },
@@ -1046,6 +1053,21 @@ export function EnterpriseHubView({
           }
         >
           <LazyOpsEnginePanel authToken={authToken} authUser={authUser} />
+        </Suspense>
+      )}
+
+      {tab === 'disputes' && (
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
+            >
+              Loading disputes, 55/45 split &amp; appeals…
+            </div>
+          }
+        >
+          <LazyDisputesOpsPanel authToken={authToken} authUser={authUser} />
         </Suspense>
       )}
 

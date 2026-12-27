@@ -152,7 +152,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'W-06', wave: 'W3', module: 'worker-portal', priority: 'P1', title: 'Bank / UPI DBT Payout Tracker', status: 'WIREFRAME_SPEC' },
   { id: 'W-07', wave: 'W3', module: 'worker-portal', priority: 'P1', title: 'Emergency SOS & Safety Check-In', status: 'API_READY', apiRefs: ['GET /api/v1/trust/sos', 'POST /api/v1/trust/sos', 'GET /api/v1/trust/incidents', 'POST /api/v1/trust/incidents'] },
   { id: 'W-08', wave: 'W3', module: 'worker-portal', priority: 'P2', title: 'Earnings Summary & FY Threshold Meter', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'W-09', wave: 'W3', module: 'worker-portal', priority: 'P1', title: 'Worker Rating / Punctuality Appeal & Fairness Review', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'W-09', wave: 'W3', module: 'worker-portal', priority: 'P1', title: 'Worker Rating / Punctuality Appeal & Fairness Review', status: 'API_READY', apiRefs: ['GET /api/v1/disputes/appeals', 'POST /api/v1/disputes/appeals', 'PATCH /api/v1/disputes/appeals/:id'] },
   { id: 'W-10', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'My Shift & 1-Tap Running Late / SOS Swap (EN / తె / हि)', status: 'API_READY', apiRefs: ['GET /api/v1/pilot-ops/shift-alerts', 'POST /api/v1/pilot-ops/shift-alerts'] },
 
   { id: 'C-01', wave: 'W3', module: 'shift-comms', priority: 'P0', title: 'Masked In-Shift Chat (Contact-Leak DLP)', status: 'API_READY', apiRefs: ['POST /api/chat/sanitize', 'POST /api/chat/messages'] },
@@ -195,11 +195,11 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'E6', wave: 'W5', module: 'settlement-ops', priority: 'P2', title: 'Webhook Signature Failure Log', status: 'API_READY', apiRefs: ['POST /api/webhooks/razorpay'] },
   { id: 'E12', wave: 'W5', module: 'settlement-ops', priority: 'P1', title: 'Event-Level Profitability & Shortfall Penalty Reconciliation', status: 'SPEC_TAB_PREVIEW' },
 
-  { id: 'D1', wave: 'W5', module: 'disputes', priority: 'P1', title: 'Dispute Intake & Evidence Locker', status: 'WIREFRAME_SPEC' },
-  { id: 'D2', wave: 'W5', module: 'disputes', priority: 'P1', title: 'Zero-Fee Recovery Disqualifier Check', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'D3', wave: 'W5', module: 'disputes', priority: 'P1', title: '55/45 Recovery Split Calculator', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'D4', wave: 'W5', module: 'disputes', priority: 'P2', title: 'Arbitration & SLA Escalation Queue', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'D5', wave: 'W5', module: 'disputes', priority: 'P2', title: 'Closed Dispute Audit Summary', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'D1', wave: 'W5', module: 'disputes', priority: 'P1', title: 'Dispute Intake & Evidence Hash Log (SHA-256 metadata — no binary storage)', status: 'API_READY', apiRefs: ['GET /api/v1/disputes/cases', 'POST /api/v1/disputes/cases', 'PATCH /api/v1/disputes/cases/:id', 'GET /api/v1/disputes/cases/:id/events'] },
+  { id: 'D2', wave: 'W5', module: 'disputes', priority: 'P1', title: 'Zero-Fee Recovery Disqualifier Check', status: 'API_READY', apiRefs: ['GET /api/v1/disputes/cases/:id/split', 'PATCH /api/v1/disputes/cases/:id'] },
+  { id: 'D3', wave: 'W5', module: 'disputes', priority: 'P1', title: '55/45 Recovery Split Calculator', status: 'API_READY', apiRefs: ['GET /api/v1/disputes/cases/:id/split'] },
+  { id: 'D4', wave: 'W5', module: 'disputes', priority: 'P2', title: 'Arbitration & SLA Escalation Queue', status: 'API_READY', apiRefs: ['GET /api/v1/disputes/cases', 'PATCH /api/v1/disputes/cases/:id'] },
+  { id: 'D5', wave: 'W5', module: 'disputes', priority: 'P2', title: 'Closed Dispute Audit Summary', status: 'API_READY', apiRefs: ['GET /api/v1/disputes/cases', 'GET /api/v1/disputes/cases/:id/events'] },
 
   { id: 'F3', wave: 'W5', module: 'sponsor-wallets', priority: 'P1', title: 'Sponsor Wallet Balance & Reservation', status: 'API_READY', apiRefs: ['POST /api/sponsor/reservations'] },
   { id: 'F4', wave: 'W5', module: 'sponsor-wallets', priority: 'P1', title: 'Prepaid Trial / Pack-10 / Pack-25 Redemption', status: 'API_READY', apiRefs: ['POST /api/sponsor/reservations'] },
