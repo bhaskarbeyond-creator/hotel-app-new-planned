@@ -8,6 +8,7 @@ import React, { Suspense, lazy, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  BarChart3,
   CheckCircle2,
   ClipboardCheck,
   Clock,
@@ -62,6 +63,7 @@ const LazyCommercialOpsPanel = lazy(() => import('../components/CommercialOpsPan
 const LazyGovernanceOpsPanel = lazy(() => import('../components/GovernanceOpsPanel'));
 const LazyOpsEnginePanel = lazy(() => import('../components/OpsEnginePanel'));
 const LazyDisputesOpsPanel = lazy(() => import('../components/DisputesOpsPanel'));
+const LazyFinanceReportsPanel = lazy(() => import('../components/FinanceReportsPanel'));
 
 type HubTab =
   | 'directory'
@@ -72,6 +74,7 @@ type HubTab =
   | 'governance'
   | 'ops-engine'
   | 'disputes'
+  | 'finance-reports'
   | 'all-screens'
   | 'muster'
   | 'approvals'
@@ -312,6 +315,7 @@ const HUB_COPY: Record<
       governance: 'Governance',
       'ops-engine': 'Ops Engine',
       disputes: 'Disputes & Appeals',
+      'finance-reports': 'Finance Reports',
       'all-screens': 'All 132 Screens',
       muster: 'Muster',
       approvals: 'Approvals',
@@ -361,6 +365,7 @@ const HUB_COPY: Record<
       governance: 'పాలన & DPDP',
       'ops-engine': 'ఆప్స్ ఇంజిన్',
       disputes: 'వివాదాలు & అప్పీళ్లు',
+      'finance-reports': 'ఆర్థిక నివేదికలు',
       'all-screens': 'అన్ని 132 స్క్రీన్లు',
       muster: 'మస్టర్',
       approvals: 'ఆమోదాలు',
@@ -410,6 +415,7 @@ const HUB_COPY: Record<
       governance: 'शासन व DPDP',
       'ops-engine': 'ऑप्स इंजन',
       disputes: 'विवाद व अपील',
+      'finance-reports': 'वित्तीय रिपोर्ट',
       'all-screens': 'सभी 132 स्क्रीन',
       muster: 'मस्टर',
       approvals: 'अनुमोदन',
@@ -730,6 +736,7 @@ export function EnterpriseHubView({
     { id: 'governance', icon: ClipboardCheck },
     { id: 'ops-engine', icon: Database },
     { id: 'disputes', icon: Scale },
+    { id: 'finance-reports', icon: BarChart3 },
     { id: 'all-screens', icon: Layers },
     { id: 'muster', icon: Users },
     { id: 'approvals', icon: ClipboardCheck },
@@ -1068,6 +1075,21 @@ export function EnterpriseHubView({
           }
         >
           <LazyDisputesOpsPanel authToken={authToken} authUser={authUser} />
+        </Suspense>
+      )}
+
+      {tab === 'finance-reports' && (
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
+            >
+              Loading read-only finance reconciliation reports…
+            </div>
+          }
+        >
+          <LazyFinanceReportsPanel authToken={authToken} authUser={authUser} />
         </Suspense>
       )}
 

@@ -34,6 +34,7 @@ jobs:
       - run: npx tsx --test server/pilotGoldenPath.test.ts
       - run: npx tsx --test server/opsEngine.test.ts
       - run: npx tsx --test server/waveI.test.ts
+      - run: npx tsx --test server/waveJ.test.ts
       - run: npm run build
       - name: Verify server-only packages are excluded from frontend dist/
         run: |
@@ -313,6 +314,8 @@ jobs:
           DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/opsEngine.test.ts 2>&1 | tee /tmp/pg-step8-opsEngine.log
           echo "=== running server/waveI.test.ts ==="
           DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveI.test.ts 2>&1 | tee /tmp/pg-step8-wave-i.log
+          echo "=== running server/waveJ.test.ts ==="
+          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveJ.test.ts 2>&1 | tee /tmp/pg-step8-wave-j.log
       - name: Print postgres16 step-8 test log tails on failure
         if: failure()
         run: |

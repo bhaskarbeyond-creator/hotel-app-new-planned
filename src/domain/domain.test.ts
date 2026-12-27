@@ -6109,7 +6109,7 @@ test('[T-V1449-01] V14.49 Pilot #001 core screens: masked KYC validator rejects 
     status: 'INVALID_DATE',
   });
 
-  // 5. Reconciled registry includes B13, W-10, W-05, L1 as API_READY (V14.51), W-09 as API_READY (V14.60 Wave I), and C10, E12 as preview
+  // 5. Reconciled registry includes B13, W-10, W-05, L1 (V14.51), W-09 (V14.60), E12 (V14.61) as API_READY and C10 as preview
   const byId = new Map(SCREEN_REGISTRY.map((entry) => [entry.id, entry]));
   assert.equal(SCREEN_REGISTRY.length, 132);
   assert.equal(byId.get('B13')?.status, 'API_READY');
@@ -6118,7 +6118,7 @@ test('[T-V1449-01] V14.49 Pilot #001 core screens: masked KYC validator rejects 
   assert.equal(byId.get('L1')?.status, 'API_READY');
   assert.equal(byId.get('C10')?.status, 'SPEC_TAB_PREVIEW');
   assert.equal(byId.get('W-09')?.status, 'API_READY');
-  assert.equal(byId.get('E12')?.status, 'SPEC_TAB_PREVIEW');
+  assert.equal(byId.get('E12')?.status, 'API_READY');
 
   // 6. New i18n namespaces have full EN/TE/HI parity
   const enKeys = Object.keys(enMod.en).sort();
@@ -6842,13 +6842,13 @@ test('[T-V1453-01] V14.53 Wave C: zod/mini schemas, keyset query clamping, scree
   );
   assert.equal(marketplaceAuditPageSchema.safeParse({}).success, false);
 
-  // 3. Screen registry honest promotion: total 132, MISSING === 0, API_READY === 49, SPEC_TAB_PREVIEW === 47
+  // 3. Screen registry honest promotion: total 132, MISSING === 0, API_READY === 55, SPEC_TAB_PREVIEW === 42
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 49);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 47);
-  assert.equal(summary.byStatus.WIREFRAME_SPEC, 36);
+  assert.equal(summary.byStatus.API_READY, 55);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 42);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 35);
   for (const sid of ['C2', 'G3']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
     assert.ok(entry, `Missing screen ${sid}`);
@@ -7057,13 +7057,13 @@ test('[T-V1454-01] V14.54 Wave D: zod/mini schemas, screen registry, migration, 
     false
   );
 
-  // 2. Honest screen registry counts: total 132, API_READY 49, SPEC_TAB_PREVIEW 47, WIREFRAME_SPEC 36, MISSING 0
+  // 2. Honest screen registry counts: total 132, API_READY 55, SPEC_TAB_PREVIEW 42, WIREFRAME_SPEC 35, MISSING 0
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 49);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 47);
-  assert.equal(summary.byStatus.WIREFRAME_SPEC, 36);
+  assert.equal(summary.byStatus.API_READY, 55);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 42);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 35);
   for (const sid of ['O-05', 'W-03', 'W-07']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
     assert.ok(entry, `Missing screen ${sid}`);
@@ -7304,13 +7304,13 @@ test('[T-V1455-01] V14.55 Wave E: zod/mini schemas, migration, lazy panel, scree
     true
   );
 
-  // 2. Honest screen registry counts: 132 total (49 API_READY, 47 SPEC_TAB_PREVIEW, 36 WIREFRAME_SPEC, 0 MISSING)
+  // 2. Honest screen registry counts: 132 total (55 API_READY, 42 SPEC_TAB_PREVIEW, 35 WIREFRAME_SPEC, 0 MISSING)
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 49);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 47);
-  assert.equal(summary.byStatus.WIREFRAME_SPEC, 36);
+  assert.equal(summary.byStatus.API_READY, 55);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 42);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 35);
   for (const sid of ['B10', 'E-09']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
     assert.ok(entry, `Missing screen ${sid}`);
@@ -7515,13 +7515,13 @@ test('[T-V1456-01] V14.56 Wave F: zod/mini schemas, migration, lazy panel & hone
     false
   );
 
-  // Screen registry honest counts: 132 total (49 API_READY, 47 SPEC_TAB_PREVIEW, 36 WIREFRAME_SPEC, 0 MISSING)
+  // Screen registry honest counts: 132 total (55 API_READY, 42 SPEC_TAB_PREVIEW, 35 WIREFRAME_SPEC, 0 MISSING)
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 49);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 47);
-  assert.equal(summary.byStatus.WIREFRAME_SPEC, 36);
+  assert.equal(summary.byStatus.API_READY, 55);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 42);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 35);
   const n2 = SCREEN_REGISTRY.find((s) => s.id === 'N2');
   assert.ok(n2, 'Missing screen N2');
   assert.equal(n2.status, 'API_READY', 'N2 should remain API_READY');
@@ -7578,13 +7578,13 @@ test('[T-WAVE-H-01] V14.58 Wave H: Option D Metadata-Driven CRUD Engine registry
   const { OPS_ENGINE_RESOURCES } = await import('../../server/opsEngineConfig');
   const { opsRecordPageSchema, opsResourceCatalogSchema } = await import('./opsEngineClient');
 
-  // 1. Exact screen registry counts after Wave I disputes & appeals promotion
+  // 1. Exact screen registry counts after Wave J read-only finance reports promotion
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 49);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 47);
-  assert.equal(summary.byStatus.WIREFRAME_SPEC, 36);
+  assert.equal(summary.byStatus.API_READY, 55);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 42);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 35);
 
   // 2. All registered resources reference /api/v1/ops-engine/<key>; only the 11 genuine CRUD screens are API_READY
   assert.ok(OPS_ENGINE_RESOURCES.length >= 15);
@@ -7621,8 +7621,8 @@ test('[T-WAVE-H-01] V14.58 Wave H: Option D Metadata-Driven CRUD Engine registry
   assert.equal(opsResourceCatalogSchema.safeParse({ items: [{ bad: true }] }).success, false);
   assert.equal(opsRecordPageSchema.safeParse({ items: [] }).success, false);
 
-  // 4. Non-CRUD / deferred / financial / KYC screens stay untouched (W-09 promoted in Wave I)
-  for (const sid of ['O-01', 'L2', 'L3', 'J2', 'E-08', 'C10', 'E12']) {
+  // 4. Non-CRUD / deferred / financial / KYC screens stay untouched (W-09 Wave I, E12 Wave J)
+  for (const sid of ['O-01', 'L2', 'L3', 'J2', 'E-08', 'C10']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
     assert.ok(entry, `Missing screen ${sid}`);
     assert.equal(entry.status, 'SPEC_TAB_PREVIEW', `${sid} must remain SPEC_TAB_PREVIEW`);
@@ -7666,9 +7666,9 @@ test('[T-WAVE-I-01] V14.60 Wave I: disputes, 55/45 split, SLA, worker appeals re
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 49);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 47);
-  assert.equal(summary.byStatus.WIREFRAME_SPEC, 36);
+  assert.equal(summary.byStatus.API_READY, 55);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 42);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 35);
 
   for (const sid of ['D1', 'D2', 'D3', 'D4', 'D5', 'W-09']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
@@ -7739,5 +7739,54 @@ test('[T-WAVE-I-01] V14.60 Wave I: disputes, 55/45 split, SLA, worker appeals re
   assert.ok(panelSrc.includes('previewData: null'));
   assert.ok(panelSrc.includes('DISPUTES_OFFLINE_BADGE'));
 });
+
+test('[T-WAVE-J-01] V14.61 Wave J: read-only finance reconciliation registry, zod/mini schemas & lazy panel invariants', async () => {
+  const { SCREEN_REGISTRY, getScreenCoverageSummary } = await import('../data/screenRegistry');
+  const {
+    FINANCE_LIVE_BADGE,
+    FINANCE_OFFLINE_BADGE,
+    trialBalanceSchema,
+    taxBreakdownSchema,
+    cashflowReserveSchema,
+    eventProfitabilitySchema,
+  } = await import('./waveJClient');
+
+  assert.equal(FINANCE_LIVE_BADGE, 'LIVE PG16');
+  assert.equal(FINANCE_OFFLINE_BADGE, 'PREVIEW / OFFLINE — sign in as ADMIN for live PG16');
+
+  const summary = getScreenCoverageSummary();
+  assert.equal(summary.total, 132);
+  assert.equal(summary.byStatus.MISSING, 0);
+  assert.equal(summary.byStatus.API_READY, 55);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 42);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 35);
+
+  for (const sid of ['E-01', 'E-02', 'E-03', 'E-06', 'E-11', 'E12']) {
+    const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
+    assert.ok(entry, `Missing screen ${sid}`);
+    assert.equal(entry.status, 'API_READY', `${sid} must be API_READY`);
+    assert.ok(
+      (entry.apiRefs ?? []).some((r) => r.includes('/api/v1/finance-reports/')),
+      `${sid} must reference /api/v1/finance-reports/`
+    );
+  }
+
+  // Fail-closed schemas reject non-zero workerFeeDeductionPaise or missing PG16_LIVE marker
+  assert.equal(trialBalanceSchema.safeParse({ source: 'MOCK' }).success, false);
+  assert.equal(taxBreakdownSchema.safeParse({ items: [] }).success, false);
+  assert.equal(cashflowReserveSchema.safeParse({}).success, false);
+  assert.equal(eventProfitabilitySchema.safeParse({ items: [] }).success, false);
+
+  const root = path.resolve(import.meta.dirname, '../..');
+  const hubSrc = fs.readFileSync(path.join(root, 'src/views/EnterpriseHubView.tsx'), 'utf8');
+  assert.ok(/lazy\([\s\S]*FinanceReportsPanel/.test(hubSrc));
+
+  const panelSrc = fs.readFileSync(path.join(root, 'src/components/FinanceReportsPanel.tsx'), 'utf8');
+  assert.ok(panelSrc.includes('usePilotOpsResource'));
+  assert.ok(panelSrc.includes('DataTableShell'));
+  assert.ok(panelSrc.includes('previewData: null'));
+  assert.ok(panelSrc.includes('FINANCE_OFFLINE_BADGE'));
+});
+
 
 
