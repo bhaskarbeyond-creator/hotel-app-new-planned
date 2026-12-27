@@ -18,6 +18,7 @@ export const te: I18nDictionary = {
   'nav.prototype': 'ప్రోటోటైప్',
   'nav.wireframes': 'వైర్‌ఫ్రేమ్స్',
   'nav.live': 'లైవ్ యాప్ (/api/v1)',
+  'nav.hub': 'వర్క్‌స్పేస్ హబ్',
   'nav.openMenu': 'మెనూ తెరవండి',
   'nav.closeMenu': 'మెనూ మూయండి',
   'nav.primaryLabel': 'ప్రధాన నావిగేషన్',

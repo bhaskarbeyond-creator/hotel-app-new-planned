@@ -17,6 +17,7 @@ export const en = {
   'nav.prototype': 'Prototype',
   'nav.wireframes': 'Wireframes',
   'nav.live': 'Live App (/api/v1)',
+  'nav.hub': 'Workspace Hub',
   'nav.openMenu': 'Open menu',
   'nav.closeMenu': 'Close menu',
   'nav.primaryLabel': 'Primary navigation',

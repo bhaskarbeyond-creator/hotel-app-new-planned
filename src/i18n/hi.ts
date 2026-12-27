@@ -18,6 +18,7 @@ export const hi: I18nDictionary = {
   'nav.prototype': 'प्रोटोटाइप',
   'nav.wireframes': 'वायरफ्रेम्स',
   'nav.live': 'लाइव ऐप (/api/v1)',
+  'nav.hub': 'वर्कस्पेस हब',
   'nav.openMenu': 'मेनू खोलें',
   'nav.closeMenu': 'मेनू बंद करें',
   'nav.primaryLabel': 'मुख्य नेविगेशन',

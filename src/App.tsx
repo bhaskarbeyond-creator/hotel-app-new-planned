@@ -11,10 +11,11 @@ import { ArchitectureView } from './views/ArchitectureView';
 import { PrototypeView } from './views/PrototypeView';
 import { WireframesView } from './views/WireframesView';
 import { ProductShellView } from './views/ProductShellView';
+import { EnterpriseHubView } from './views/EnterpriseHubView';
 import { generateAndDownloadV122Zip, type ZipBuildSummary } from './utils/zipPackager';
 import { I18nProvider, SUPPORTED_LANGUAGES, useI18n, type I18nKey } from './i18n';
 
-type TopSection = 'executive' | 'audit' | 'commercial' | 'architecture' | 'prototype' | 'wireframes' | 'live';
+type TopSection = 'executive' | 'audit' | 'commercial' | 'architecture' | 'prototype' | 'wireframes' | 'hub' | 'live';
 export type AppViewMode = 'product' | 'engineering';
 
 const NAV_ITEMS: Array<{ id: TopSection; labelKey: I18nKey }> = [
@@ -24,6 +25,7 @@ const NAV_ITEMS: Array<{ id: TopSection; labelKey: I18nKey }> = [
   { id: 'architecture', labelKey: 'nav.architecture' },
   { id: 'prototype', labelKey: 'nav.prototype' },
   { id: 'wireframes', labelKey: 'nav.wireframes' },
+  { id: 'hub', labelKey: 'nav.hub' },
   { id: 'live', labelKey: 'nav.live' },
 ];
 
@@ -321,6 +323,7 @@ function AppShell() {
             {section === 'architecture' && <ArchitectureView />}
             {section === 'prototype' && <PrototypeView />}
             {section === 'wireframes' && <WireframesView viewMode={viewMode} />}
+            {section === 'hub' && <EnterpriseHubView />}
             {section === 'live' && <ProductShellView />}
           </AppErrorBoundary>
         </main>
