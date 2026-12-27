@@ -393,7 +393,7 @@ test('[T-WA-09] P1-01: Production mode requires explicit WHATSAPP_PRODUCTION_ENA
   });
 });
 
-test('[T-WA-10] P1-02: Phone normalization rejects unsupported punctuation, misplaced +, and unbalanced parens', () => {
+test('[T-WA-10] P1-02 / R-P2-01: Phone normalization rejects unsupported punctuation, raw control chars/tabs/newlines, misplaced +, and unbalanced parens', () => {
   assert.equal(normalizeWhatsAppRecipient('70322.94339'), null);
   assert.equal(normalizeWhatsAppRecipient('70322,94339'), null);
   assert.equal(normalizeWhatsAppRecipient('70322/94339'), null);
@@ -405,9 +405,14 @@ test('[T-WA-10] P1-02: Phone normalization rejects unsupported punctuation, misp
   assert.equal(normalizeWhatsAppRecipient('9107032294339'), null);
   assert.equal(normalizeWhatsAppRecipient('(91 7032294339'), null);
   assert.equal(normalizeWhatsAppRecipient('91) 7032294339'), null);
+  assert.equal(normalizeWhatsAppRecipient('\t917032294339'), null);
+  assert.equal(normalizeWhatsAppRecipient('917032294339\n'), null);
+  assert.equal(normalizeWhatsAppRecipient('9170322\r94339'), null);
+  assert.equal(normalizeWhatsAppRecipient('9170322\t94339'), null);
+  assert.equal(normalizeWhatsAppRecipient('\u0000917032294339'), null);
 });
 
-test('[T-WA-11] P1-03: HTTP 400/401/403/404 are REJECTED (non-retryable); HTTP 429/503 are REJECTED (retryable)', async () => {
+test('[T-WA-11] P1-03 / R-P1-01: HTTP 400/401/403/404 are REJECTED (non-retryable); HTTP 429 is REJECTED (retryable); HTTP 503 is UNKNOWN_OUTCOME (non-retryable)', async () => {
   for (const status of [400, 401, 403, 404]) {
     const res = await sendTemplateMessage(
       { to: SYNTH_RECIPIENT_E164, templateName: 'jaspers_market_order_confirmation_v1' },
@@ -416,8 +421,8 @@ test('[T-WA-11] P1-03: HTTP 400/401/403/404 are REJECTED (non-retryable); HTTP 4
         fetchImpl: (async () =>
           new Response(JSON.stringify({ error: { code: 100, message: 'evil provider text' } }), {
             status,
-            headers: { 'content-type': 'application/json' },
-          })) as typeof fetch,
+            headers: { 'content-type': 'application/json' } }
+          )) as typeof fetch,
       }
     );
     assert.equal(res.ok, false);
@@ -427,23 +432,39 @@ test('[T-WA-11] P1-03: HTTP 400/401/403/404 are REJECTED (non-retryable); HTTP 4
     }
   }
 
-  for (const status of [429, 503]) {
-    const res = await sendTemplateMessage(
-      { to: SYNTH_RECIPIENT_E164, templateName: 'jaspers_market_order_confirmation_v1' },
-      {
-        env: SANDBOX_ENV,
-        fetchImpl: (async () =>
-          new Response(JSON.stringify({ error: { code: 130429, message: 'throttle' } }), {
-            status,
-            headers: { 'content-type': 'application/json' },
-          })) as typeof fetch,
-      }
-    );
-    assert.equal(res.ok, false);
-    if (!res.ok) {
-      assert.equal(res.outcome, 'REJECTED');
-      assert.equal(res.retryable, true);
+  const rateLimited = await sendTemplateMessage(
+    { to: SYNTH_RECIPIENT_E164, templateName: 'jaspers_market_order_confirmation_v1' },
+    {
+      env: SANDBOX_ENV,
+      fetchImpl: (async () =>
+        new Response(JSON.stringify({ error: { code: 130429, message: 'throttle' } }), {
+          status: 429,
+          headers: { 'content-type': 'application/json' },
+        })) as typeof fetch,
     }
+  );
+  assert.equal(rateLimited.ok, false);
+  if (!rateLimited.ok) {
+    assert.equal(rateLimited.outcome, 'REJECTED');
+    assert.equal(rateLimited.retryable, true);
+  }
+
+  const unavailable503 = await sendTemplateMessage(
+    { to: SYNTH_RECIPIENT_E164, templateName: 'jaspers_market_order_confirmation_v1' },
+    {
+      env: SANDBOX_ENV,
+      fetchImpl: (async () =>
+        new Response(JSON.stringify({ error: { code: 131000, message: 'service unavailable' } }), {
+          status: 503,
+          headers: { 'content-type': 'application/json' },
+        })) as typeof fetch,
+    }
+  );
+  assert.equal(unavailable503.ok, false);
+  if (!unavailable503.ok) {
+    assert.equal(unavailable503.errorCode, 'UNKNOWN_OUTCOME');
+    assert.equal(unavailable503.outcome, 'UNKNOWN');
+    assert.equal(unavailable503.retryable, false);
   }
 });
 
@@ -585,6 +606,56 @@ test('[T-WA-16] P2-03: Webhook parser rejects wrong top-level object, non-messag
   assert.equal(mixed.statuses[0].errorCode, undefined);
   assert.equal(mixed.statuses[0].wabaId, 'WABA_99');
   assert.equal(mixed.statuses[0].phoneNumberId, SYNTH_PHONE_ID);
+
+  // Missing wabaId, missing phoneNumberId, unsafe string timestamp, and unknown errorTitle text
+  const unroutableAndUnsafe = parseWhatsAppWebhookPayload({
+    object: 'whatsapp_business_account',
+    entry: [
+      {
+        changes: [
+          {
+            field: 'messages',
+            value: {
+              metadata: { phone_number_id: SYNTH_PHONE_ID },
+              statuses: [{ id: 'wamid.nowaba', recipient_id: SYNTH_RECIPIENT_E164, status: 'sent', timestamp: '1766800001' }],
+            },
+          },
+        ],
+      },
+      {
+        id: 'WABA_99',
+        changes: [
+          {
+            field: 'messages',
+            value: {
+              statuses: [{ id: 'wamid.nophoneid', recipient_id: SYNTH_RECIPIENT_E164, status: 'sent', timestamp: '1766800001' }],
+            },
+          },
+          {
+            field: 'messages',
+            value: {
+              metadata: { phone_number_id: SYNTH_PHONE_ID },
+              statuses: [
+                { id: 'wamid.unsafets', recipient_id: SYNTH_RECIPIENT_E164, status: 'sent', timestamp: '9999999999999999' },
+                {
+                  id: 'wamid.unkerr',
+                  recipient_id: SYNTH_RECIPIENT_E164,
+                  status: 'failed',
+                  timestamp: '1766800020',
+                  errors: [{ code: 999999, title: 'UNTRUSTED_WEBHOOK_TITLE' }],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(unroutableAndUnsafe.statuses.length, 1);
+  assert.equal(unroutableAndUnsafe.statuses[0].id, 'wamid.unkerr');
+  assert.equal(unroutableAndUnsafe.statuses[0].errorCode, '999999');
+  assert.equal(unroutableAndUnsafe.statuses[0].errorTitle, 'WhatsApp delivery error reported by provider.');
+  assert.ok(!unroutableAndUnsafe.statuses[0].errorTitle?.includes('UNTRUSTED_WEBHOOK_TITLE'));
 });
 
 test('[T-WA-17] P2-04: Known Meta error codes return allowlisted messages; unknown codes never echo provider text', async () => {

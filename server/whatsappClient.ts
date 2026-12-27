@@ -221,6 +221,8 @@ export function isWhatsAppConfigured(env: WhatsAppEnv = process.env): boolean {
  */
 export function normalizeWhatsAppRecipient(raw: string): string | null {
   if (typeof raw !== 'string') return null;
+  // R-P2-01: Reject prohibited whitespace/control chars on original raw input BEFORE trim().
+  if (/[\t\r\n\u0000-\u001F\u007F]/.test(raw)) return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
@@ -312,7 +314,9 @@ function parseStrictUnixTimestamp(raw: unknown): string | null | undefined {
   }
   if (typeof raw === 'string') {
     const trimmed = raw.trim();
-    return UNIX_TIMESTAMP_REGEX.test(trimmed) ? trimmed : undefined;
+    if (!UNIX_TIMESTAMP_REGEX.test(trimmed)) return undefined;
+    const num = Number(trimmed);
+    return Number.isSafeInteger(num) && num > 0 ? trimmed : undefined;
   }
   return undefined;
 }
@@ -327,7 +331,8 @@ function parseStrictUnixTimestamp(raw: unknown): string | null | undefined {
  * - Network/timeout/abort/ambiguous 5xx/missing messageId => `errorCode: 'UNKNOWN_OUTCOME'`, `outcome: 'UNKNOWN'`, `retryable: false`
  *   **Reconciliation is required before re-dispatch** to avoid duplicate WhatsApp messages.
  * - `HTTP 400/401/403/404` => `outcome: 'REJECTED'`, `retryable: false`
- * - `HTTP 429/503` (explicit pre-acceptance throttle/unavailable) => `outcome: 'REJECTED'`, `retryable: true`
+ * - `HTTP 429` (explicit pre-acceptance throttle) => `outcome: 'REJECTED'`, `retryable: true`
+ * - `HTTP 503` and other `5xx` (non-idempotent POST per RFC 9110) => `UNKNOWN_OUTCOME`, `outcome: 'UNKNOWN'`, `retryable: false`
  */
 export async function sendTemplateMessage(
   input: SendTemplateMessageInput,
@@ -491,16 +496,14 @@ export async function sendTemplateMessage(
       const providerCode = extractPrimitiveErrorCode(errObj?.code);
       const allowlistedMessage = providerCode ? META_ERROR_ALLOWLIST[providerCode] : undefined;
 
-      // P1-03: Confirmed pre-acceptance rejection (400/401/403/404) & explicit retryable (429/503)
-      if (response.status === 429 || response.status === 503) {
+      // R-P1-01: Only HTTP 429 is retryable pre-acceptance; generic HTTP 503 is ambiguous on non-idempotent POST (RFC 9110).
+      if (response.status === 429) {
         return {
           ok: false,
-          errorCode: providerCode ?? `HTTP_${response.status}`,
+          errorCode: providerCode ?? 'HTTP_429',
           errorMessage:
             allowlistedMessage ??
-            (response.status === 429
-              ? 'WhatsApp API rate limit exceeded; safe to retry after backoff.'
-              : 'WhatsApp API temporarily unavailable; safe to retry after backoff.'),
+            'WhatsApp API rate limit exceeded; safe to retry after backoff.',
           outcome: 'REJECTED',
           retryable: true,
         };
@@ -670,6 +673,8 @@ export function parseWhatsAppWebhookPayload(body: unknown): ParsedWhatsAppWebhoo
       typeof entryObj.id === 'string' && entryObj.id.trim().length > 0
         ? entryObj.id.trim()
         : undefined;
+    // R-P2-02: Skip unroutable entries missing wabaId.
+    if (!wabaId) continue;
     const changes = entryObj.changes;
     if (!Array.isArray(changes)) continue;
 
@@ -689,6 +694,8 @@ export function parseWhatsAppWebhookPayload(body: unknown): ParsedWhatsAppWebhoo
         typeof metadata?.phone_number_id === 'string' && metadata.phone_number_id.trim().length > 0
           ? metadata.phone_number_id.trim()
           : undefined;
+      // R-P2-02: Skip unroutable changes missing phoneNumberId.
+      if (!phoneNumberId) continue;
 
       const rawStatuses = valueObj.statuses;
       if (Array.isArray(rawStatuses)) {
@@ -713,12 +720,10 @@ export function parseWhatsAppWebhookPayload(body: unknown): ParsedWhatsAppWebhoo
               ? (s.errors[0] as Record<string, unknown>)
               : undefined;
           const errorCode = firstErr ? extractPrimitiveErrorCode(firstErr.code) : null;
+          // R-P2-03: Never echo arbitrary provider errorTitle text for unknown error codes.
           const errorTitle =
             errorCode !== null
-              ? META_ERROR_ALLOWLIST[errorCode] ??
-                (typeof firstErr?.title === 'string' && firstErr.title.trim().length > 0
-                  ? sanitizeWhatsAppError(firstErr.title)
-                  : undefined)
+              ? META_ERROR_ALLOWLIST[errorCode] ?? 'WhatsApp delivery error reported by provider.'
               : undefined;
 
           statuses.push({
