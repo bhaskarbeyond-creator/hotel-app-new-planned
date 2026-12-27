@@ -6846,9 +6846,9 @@ test('[T-V1453-01] V14.53 Wave C: zod/mini schemas, keyset query clamping, scree
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 94);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 16);
-  assert.equal(summary.byStatus.WIREFRAME_SPEC, 22);
+  assert.equal(summary.byStatus.API_READY, 102);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 10);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 20);
   for (const sid of ['C2', 'G3']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
     assert.ok(entry, `Missing screen ${sid}`);
@@ -7061,9 +7061,9 @@ test('[T-V1454-01] V14.54 Wave D: zod/mini schemas, screen registry, migration, 
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 94);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 16);
-  assert.equal(summary.byStatus.WIREFRAME_SPEC, 22);
+  assert.equal(summary.byStatus.API_READY, 102);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 10);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 20);
   for (const sid of ['O-05', 'W-03', 'W-07']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
     assert.ok(entry, `Missing screen ${sid}`);
@@ -7308,9 +7308,9 @@ test('[T-V1455-01] V14.55 Wave E: zod/mini schemas, migration, lazy panel, scree
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 94);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 16);
-  assert.equal(summary.byStatus.WIREFRAME_SPEC, 22);
+  assert.equal(summary.byStatus.API_READY, 102);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 10);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 20);
   for (const sid of ['B10', 'E-09']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
     assert.ok(entry, `Missing screen ${sid}`);
@@ -7519,9 +7519,9 @@ test('[T-V1456-01] V14.56 Wave F: zod/mini schemas, migration, lazy panel & hone
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 94);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 16);
-  assert.equal(summary.byStatus.WIREFRAME_SPEC, 22);
+  assert.equal(summary.byStatus.API_READY, 102);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 10);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 20);
   const n2 = SCREEN_REGISTRY.find((s) => s.id === 'N2');
   assert.ok(n2, 'Missing screen N2');
   assert.equal(n2.status, 'API_READY', 'N2 should remain API_READY');
@@ -7582,9 +7582,9 @@ test('[T-WAVE-H-01] V14.58 Wave H: Option D Metadata-Driven CRUD Engine registry
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 94);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 16);
-  assert.equal(summary.byStatus.WIREFRAME_SPEC, 22);
+  assert.equal(summary.byStatus.API_READY, 102);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 10);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 20);
 
   // 2. All registered resources reference /api/v1/ops-engine/<key>; only the 11 genuine CRUD screens are API_READY
   assert.ok(OPS_ENGINE_RESOURCES.length >= 15);
@@ -7682,9 +7682,9 @@ test('[T-WAVE-I-01] V14.60 Wave I: disputes, 55/45 split, SLA, worker appeals re
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 94);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 16);
-  assert.equal(summary.byStatus.WIREFRAME_SPEC, 22);
+  assert.equal(summary.byStatus.API_READY, 102);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 10);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 20);
 
   for (const sid of ['D1', 'D2', 'D3', 'D4', 'D5', 'W-09']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
@@ -7773,9 +7773,9 @@ test('[T-WAVE-J-01] V14.61 Wave J: read-only finance reconciliation registry, zo
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 94);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 16);
-  assert.equal(summary.byStatus.WIREFRAME_SPEC, 22);
+  assert.equal(summary.byStatus.API_READY, 102);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 10);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 20);
 
   for (const sid of ['E-01', 'E-02', 'E-03', 'E-06', 'E-11', 'E12']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
@@ -7820,9 +7820,9 @@ test('[T-WAVE-K-01] V14.62 Wave K: live portal read-views registry, zod/mini sch
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 94);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 16);
-  assert.equal(summary.byStatus.WIREFRAME_SPEC, 22);
+  assert.equal(summary.byStatus.API_READY, 102);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 10);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 20);
 
   for (const sid of ['B1', 'B4', 'B11', 'C1', 'C8', 'W-01', 'W-02', 'W-08']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
@@ -7882,9 +7882,9 @@ test('[T-WAVE-L-01] V14.63 Wave L: ops-views registry, zod/mini schemas & lazy p
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 94);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 16);
-  assert.equal(summary.byStatus.WIREFRAME_SPEC, 22);
+  assert.equal(summary.byStatus.API_READY, 102);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 10);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 20);
 
   for (const sid of ['O-02', 'O-04', 'B9', 'C5', 'L3', 'J2']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
@@ -7931,9 +7931,9 @@ test('[T-WAVE-M-01] V14.64 Wave M: readiness-views registry, Wave L P2 titles, z
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 94);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 16);
-  assert.equal(summary.byStatus.WIREFRAME_SPEC, 22);
+  assert.equal(summary.byStatus.API_READY, 102);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 10);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 20);
 
   const o02 = SCREEN_REGISTRY.find((s) => s.id === 'O-02');
   const o04 = SCREEN_REGISTRY.find((s) => s.id === 'O-04');
@@ -7987,9 +7987,9 @@ test('[T-WAVE-N-01] V14.65 Wave N: final-views registry, zod/mini schemas, lazy 
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 94);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 16);
-  assert.equal(summary.byStatus.WIREFRAME_SPEC, 22);
+  assert.equal(summary.byStatus.API_READY, 102);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 10);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 20);
 
   for (const sid of ['O-09', 'C7', 'E-07', 'E-08', 'E3', 'E5']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
@@ -8033,13 +8033,13 @@ test('[T-V14651-01] V14.65.1: getScreenRegistrySummary freshness invariants, FIN
     SCREEN_REGISTRY.length
   );
   assert.equal(summary.missing, 0);
-  assert.equal(summary.apiReady, 94);
-  assert.equal(summary.specTabPreview, 16);
-  assert.equal(summary.wireframeSpec, 22);
+  assert.equal(summary.apiReady, 102);
+  assert.equal(summary.specTabPreview, 10);
+  assert.equal(summary.wireframeSpec, 20);
   assert.equal(summary.designSystemCount, 24);
   assert.equal(summary.operationalTotal, 108);
-  assert.equal(summary.apiReadyOperationalPct, 87.0);
-  assert.equal(summary.lastWave, 'V14.68');
+  assert.equal(summary.apiReadyOperationalPct, 94.4);
+  assert.equal(summary.lastWave, 'V14.69');
 
   // 2. Zero duplicate screen IDs
   const seenIds = new Set<string>();
@@ -8111,11 +8111,11 @@ test('[T-WAVE-O-01] V14.66 Wave O: onboarding registry, migration 014 RLS, zod/m
 
   const summary = getScreenRegistrySummary();
   assert.equal(summary.total, 132);
-  assert.equal(summary.apiReady, 94);
-  assert.equal(summary.specTabPreview, 16);
-  assert.equal(summary.wireframeSpec, 22);
+  assert.equal(summary.apiReady, 102);
+  assert.equal(summary.specTabPreview, 10);
+  assert.equal(summary.wireframeSpec, 20);
   assert.equal(summary.missing, 0);
-  assert.equal(summary.apiReadyOperationalPct, 87.0);
+  assert.equal(summary.apiReadyOperationalPct, 94.4);
 
   for (const sid of ['B-00', 'B-01', 'B-04', 'A-00', 'A-03', 'W-00']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
@@ -8190,12 +8190,12 @@ test('[T-WAVE-P-01] V14.67 Wave P: core loop registry (93/17/22/0, 86.1%), migra
 
   const summary = getScreenRegistrySummary();
   assert.equal(summary.total, 132);
-  assert.equal(summary.apiReady, 94);
-  assert.equal(summary.specTabPreview, 16);
-  assert.equal(summary.wireframeSpec, 22);
+  assert.equal(summary.apiReady, 102);
+  assert.equal(summary.specTabPreview, 10);
+  assert.equal(summary.wireframeSpec, 20);
   assert.equal(summary.missing, 0);
-  assert.equal(summary.apiReadyOperationalPct, 87.0);
-  assert.equal(summary.lastWave, 'V14.68');
+  assert.equal(summary.apiReadyOperationalPct, 94.4);
+  assert.equal(summary.lastWave, 'V14.69');
 
   for (const sid of ['B2', 'B7', 'B8', 'A-02', 'B-03', 'C9']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
@@ -8259,12 +8259,12 @@ test('[T-WAVE-Q-01] V14.68 Wave Q: day-one registry (94/16/22/0, 87.0%), migrati
 
   const summary = getScreenRegistrySummary();
   assert.equal(summary.total, 132);
-  assert.equal(summary.apiReady, 94);
-  assert.equal(summary.specTabPreview, 16);
-  assert.equal(summary.wireframeSpec, 22);
+  assert.equal(summary.apiReady, 102);
+  assert.equal(summary.specTabPreview, 10);
+  assert.equal(summary.wireframeSpec, 20);
   assert.equal(summary.missing, 0);
-  assert.equal(summary.apiReadyOperationalPct, 87.0);
-  assert.equal(summary.lastWave, 'V14.68');
+  assert.equal(summary.apiReadyOperationalPct, 94.4);
+  assert.equal(summary.lastWave, 'V14.69');
 
   // I3 promoted to API_READY with honest title
   const i3 = SCREEN_REGISTRY.find((s) => s.id === 'I3');
@@ -8314,4 +8314,104 @@ test('[T-WAVE-Q-01] V14.68 Wave Q: day-one registry (94/16/22/0, 87.0%), migrati
   assert.equal(enabledMatches.length, 4);
   assert.ok(enabledMatches.every((m) => m.includes('isTabAllowed')));
 });
+
+test('[T-WAVE-R-01] V14.69 Wave R: shell/auth registry (102/10/20/0, 94.4%), migration 017 RLS, zod/mini client & ShellAuthOpsPanel', async () => {
+  const { SCREEN_REGISTRY, getScreenRegistrySummary } = await import('../data/screenRegistry');
+  const {
+    SHELL_AUTH_LIVE_BADGE,
+    SHELL_AUTH_OFFLINE_BADGE,
+    shellContextSchema,
+    offlineQueueStatusSchema,
+    otpRequestResponseSchema,
+    sessionStatusSchema,
+  } = await import('./waveRClient');
+
+  assert.equal(SHELL_AUTH_LIVE_BADGE, 'LIVE PG16');
+  assert.equal(SHELL_AUTH_OFFLINE_BADGE, 'PREVIEW / OFFLINE — sign in for live PG16');
+
+  const summary = getScreenRegistrySummary();
+  assert.equal(summary.total, 132);
+  assert.equal(summary.operationalTotal, 108);
+  assert.equal(summary.designSystemCount, 24);
+  assert.equal(summary.apiReady, 102);
+  assert.equal(summary.specTabPreview, 10);
+  assert.equal(summary.wireframeSpec, 20);
+  assert.equal(summary.missing, 0);
+  assert.equal(summary.apiReadyOperationalPct, 94.4);
+  assert.equal(summary.lastWave, 'V14.69');
+
+  for (const sid of ['X-01', 'X-02', 'X-03', 'X-04', 'A1', 'A2', 'A3', 'A4']) {
+    const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
+    assert.ok(entry, `Missing screen ${sid}`);
+    assert.equal(entry.status, 'API_READY', `${sid} should be API_READY`);
+    assert.ok(
+      (entry.apiRefs ?? []).some((r) => r.includes('/api/wave-r/')),
+      `${sid} must reference /api/wave-r/*`
+    );
+  }
+  const x03 = SCREEN_REGISTRY.find((s) => s.id === 'X-03');
+  assert.ok((x03?.apiRefs ?? []).includes('GET /api/health'));
+
+  // zod/mini schemas fail closed
+  assert.equal(shellContextSchema.safeParse({ source: 'MOCK' }).success, false);
+  assert.equal(
+    offlineQueueStatusSchema.safeParse({
+      allowlist: ['OTHER'],
+      maxQueueItems: 100,
+      maxTokenTtlMinutes: 15,
+      maxRetryAttempts: 3,
+      syncWindowSec: 900,
+      storageBackend: 'INDEXED_DB_OWNER_SCOPED',
+      authTokensPersisted: false,
+      workerFeePaise: 0,
+      serverTimeUtc: '2026-12-27T00:00:00.000Z',
+    }).success,
+    false
+  );
+  assert.equal(
+    otpRequestResponseSchema.safeParse({
+      challengeId: 'c1',
+      channel: 'PHONE',
+      maskedDestination: '****3210',
+      cooldownUntil: '2026-12-27T00:01:00.000Z',
+      expiresAt: '2026-12-27T00:05:00.000Z',
+      sandboxMode: false,
+    }).success,
+    false
+  );
+  assert.equal(
+    sessionStatusSchema.safeParse({
+      source: 'PG16_LIVE',
+      hasActiveMeta: false,
+      sessionMetaId: null,
+      roleCode: 'WORKER',
+      expiresAt: '2026-12-27T01:00:00.000Z',
+      secondsRemaining: 600,
+      lastSeenAt: null,
+      draftSafeInMemoryOnly: true,
+    }).success,
+    true
+  );
+
+  const root = path.resolve(import.meta.dirname, '../..');
+  const migSrc = fs.readFileSync(path.join(root, 'db/migrations/017_v14_69_wave_r_shell_auth.sql'), 'utf8');
+  for (const tbl of ['client_error_reports', 'auth_otp_challenges', 'tenant_role_contexts', 'auth_sessions_meta']) {
+    assert.ok(migSrc.includes(`atithi_product_v1.${tbl}`), `Missing table ${tbl}`);
+  }
+  assert.ok(migSrc.includes('ENABLE ROW LEVEL SECURITY'));
+  assert.ok(migSrc.includes('FORCE ROW LEVEL SECURITY'));
+  assert.ok(migSrc.includes('deny_row_mutation()'));
+  assert.ok(migSrc.includes('otp_sha256'));
+
+  const workbenchSrc = fs.readFileSync(path.join(root, 'src/components/ScreenCatalogWorkbench.tsx'), 'utf8');
+  assert.ok(/lazy\([\s\S]*ShellAuthOpsPanel/.test(workbenchSrc));
+
+  const panelSrc = fs.readFileSync(path.join(root, 'src/components/ShellAuthOpsPanel.tsx'), 'utf8');
+  assert.ok(panelSrc.includes('usePilotOpsResource'));
+  assert.ok(panelSrc.includes('previewData: null'));
+  assert.ok(panelSrc.includes('defaultOfflineActionQueue'));
+  assert.ok(!panelSrc.includes('localStorage'));
+  assert.ok(!panelSrc.includes('sessionStorage'));
+});
+
 

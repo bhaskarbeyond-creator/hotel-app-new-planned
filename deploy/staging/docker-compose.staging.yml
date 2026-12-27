@@ -70,7 +70,8 @@ services:
           /migrations/013_v14_60_wave_i_disputes.sql \
           /migrations/014_v14_66_wave_o_onboarding.sql \
           /migrations/015_v14_67_wave_p_core_loop.sql \
-          /migrations/016_v14_68_wave_q_day_one.sql; do
+          /migrations/016_v14_68_wave_q_day_one.sql \
+          /migrations/017_v14_69_wave_r_shell_auth.sql; do
           echo "[migrate] Applying $$f"
           psql -v ON_ERROR_STOP=1 -f "$$f"
         done
@@ -138,7 +139,10 @@ services:
           atithi_product_v1.overtime_adjustments,
           atithi_product_v1.booking_corrections,
           atithi_product_v1.buyer_delegations,
-          atithi_product_v1.agency_staff_permissions
+          atithi_product_v1.agency_staff_permissions,
+          atithi_product_v1.auth_otp_challenges,
+          atithi_product_v1.tenant_role_contexts,
+          atithi_product_v1.auth_sessions_meta
           TO app_runtime;
         -- V14.51.1 A51-13, V14.52 Wave B, V14.53 Wave C, V14.54 Wave D, V14.55 Wave E & V14.56 Wave F: append-only / insert-only tables
         REVOKE UPDATE ON
@@ -160,7 +164,8 @@ services:
           atithi_product_v1.roster_import_batches,
           atithi_product_v1.shift_swaps,
           atithi_product_v1.notification_reads,
-          atithi_product_v1.shift_ratings
+          atithi_product_v1.shift_ratings,
+          atithi_product_v1.client_error_reports
           FROM app_runtime;
         GRANT SELECT, INSERT ON
           atithi_product_v1.attendance_events,
@@ -184,7 +189,8 @@ services:
           atithi_product_v1.roster_import_batches,
           atithi_product_v1.shift_swaps,
           atithi_product_v1.notification_reads,
-          atithi_product_v1.shift_ratings
+          atithi_product_v1.shift_ratings,
+          atithi_product_v1.client_error_reports
           TO app_runtime;
         REVOKE DELETE, TRUNCATE ON ALL TABLES IN SCHEMA atithi_product_v1 FROM app_runtime;
         GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA atithi_v14 TO app_runtime;

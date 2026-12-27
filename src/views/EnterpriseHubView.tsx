@@ -1028,7 +1028,7 @@ export function EnterpriseHubView({
             </div>
           }
         >
-          <LazyScreenCatalogWorkbench />
+          <LazyScreenCatalogWorkbench authToken={authToken} authUser={authUser} />
         </Suspense>
       )}
 

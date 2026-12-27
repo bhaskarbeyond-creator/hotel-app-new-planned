@@ -7,8 +7,10 @@
  *
  * Strictly preview-only — zero live database writes or fake persistence confirmations.
  */
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { Info, Layers, Search } from 'lucide-react';
+import type { ClientSessionUser } from '../domain/productApiClient';
+import type { ShellAuthScreenId } from './ShellAuthOpsPanel';
 import {
   SCREEN_REGISTRY,
   UNIVERSAL_17_STATES,
@@ -49,6 +51,9 @@ import {
   UnauthenticatedCard,
   ZeroResultsCard,
 } from './AppStates';
+
+const LazyShellAuthOpsPanel = lazy(() => import('./ShellAuthOpsPanel'));
+const WAVE_R_SCREEN_IDS = new Set<string>(['X-01', 'X-02', 'X-03', 'X-04', 'A1', 'A2', 'A3', 'A4']);
 
 export type ArchetypeKind =
   | 'DataTablePage'
@@ -339,7 +344,12 @@ function renderUniversalStatePreview(
   }
 }
 
-export function ScreenCatalogWorkbench() {
+export interface ScreenCatalogWorkbenchProps {
+  authToken?: string | null;
+  authUser?: ClientSessionUser | null;
+}
+
+export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: ScreenCatalogWorkbenchProps = {}) {
   const summary = useMemo(() => getScreenRegistrySummary(), []);
   const modules = useMemo(
     () => Array.from(new Set(SCREEN_REGISTRY.map((s) => s.module))).sort(),
@@ -755,6 +765,26 @@ export function ScreenCatalogWorkbench() {
                 Dismiss
               </button>
             </div>
+          )}
+
+          {/* Live Wave R Panel when viewing X-01..X-04 / A1..A4 */}
+          {WAVE_R_SCREEN_IDS.has(selectedScreen.id) && (
+            <Suspense
+              fallback={
+                <div
+                  role="status"
+                  className="bg-white border border-[#E2E8F0] rounded-lg p-4 text-xs text-[#475569]"
+                >
+                  Loading live shell &amp; auth controls…
+                </div>
+              }
+            >
+              <LazyShellAuthOpsPanel
+                authToken={authToken}
+                authUser={authUser}
+                initialScreen={selectedScreen.id as ShellAuthScreenId}
+              />
+            </Suspense>
           )}
 
           {/* Live 17-State or Mapped Archetype Surface */}

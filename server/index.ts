@@ -81,6 +81,7 @@ import { handleWaveNRequest } from './waveNApi';
 import { handleWaveORequest } from './waveOApi';
 import { handleWavePRequest } from './wavePApi';
 import { handleWaveQRequest } from './waveQApi';
+import { handleWaveRRequest } from './waveRApi';
 import { createLogger } from './logger';
 import {
   parseWhatsAppWebhookPayload,
@@ -167,6 +168,7 @@ function normalizeRouteLabel(pathname: string): string {
   if (pathname.startsWith('/api/v1/onboarding/')) return '/api/v1/onboarding/:route';
   if (pathname.startsWith('/api/v1/core-ops/')) return '/api/v1/core-ops/:route';
   if (pathname.startsWith('/api/v1/day-one/')) return '/api/v1/day-one/:route';
+  if (pathname.startsWith('/api/wave-r/')) return '/api/wave-r/:route';
   if (pathname.startsWith('/api/v1/')) return '/api/v1/:route';
   return '/:unmatched';
 }
@@ -685,6 +687,16 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
       if (
         url.startsWith('/api/v1/day-one/') &&
         (await handleWaveQRequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+        }))
+      ) {
+        return;
+      }
+
+      if (
+        url.startsWith('/api/wave-r/') &&
+        (await handleWaveRRequest(req, res, {
           pool: activePgPool,
           productApiCtx,
         }))

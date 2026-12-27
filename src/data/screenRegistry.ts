@@ -69,15 +69,15 @@ export const UNIVERSAL_17_STATES: readonly UniversalStateSpec[] = [
 
 export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   // W0 — System Shells, Auth & Design System (X-01..X-04, A1–A4, DS-X01..X24)
-  { id: 'X-01', wave: 'W0', module: 'shell', priority: 'P0', title: 'App Shell & Top Navigation', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'X-02', wave: 'W0', module: 'shell', priority: 'P0', title: 'Global Error Boundary & 500 Recovery', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'X-03', wave: 'W0', module: 'shell', priority: 'P1', title: 'System Maintenance & 503 Gate', status: 'WIREFRAME_SPEC', apiRefs: ['GET /api/health'] },
-  { id: 'X-04', wave: 'W0', module: 'shell', priority: 'P1', title: 'Offline Banner & Sync Queue Status', status: 'WIREFRAME_SPEC' },
+  { id: 'X-01', wave: 'W0', module: 'shell', priority: 'P0', title: 'App Shell & Top Navigation', status: 'API_READY', apiRefs: ['GET /api/wave-r/shell-context'] },
+  { id: 'X-02', wave: 'W0', module: 'shell', priority: 'P0', title: 'Global Error Boundary & 500 Recovery', status: 'API_READY', apiRefs: ['POST /api/wave-r/client-errors', 'GET /api/wave-r/client-errors'] },
+  { id: 'X-03', wave: 'W0', module: 'shell', priority: 'P1', title: 'System Maintenance & 503 Gate', status: 'API_READY', apiRefs: ['GET /api/health', 'GET /api/wave-r/health-gate'] },
+  { id: 'X-04', wave: 'W0', module: 'shell', priority: 'P1', title: 'Offline Banner & Sync Queue Status', status: 'API_READY', apiRefs: ['GET /api/wave-r/offline-queue-status'] },
 
-  { id: 'A1', wave: 'W0', module: 'auth', priority: 'P0', title: 'Sign-In (Phone OTP / Email)', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'A2', wave: 'W0', module: 'auth', priority: 'P0', title: 'OTP Verification & Cooldown Screen', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'A3', wave: 'W0', module: 'auth', priority: 'P0', title: 'Role & Tenant Context Switcher', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'A4', wave: 'W0', module: 'auth', priority: 'P1', title: 'Session Expiry Re-Auth Modal (Draft Safe)', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'A1', wave: 'W0', module: 'auth', priority: 'P0', title: 'Sign-In (Phone OTP / Email — Sandbox)', status: 'API_READY', apiRefs: ['POST /api/wave-r/auth/otp-request'] },
+  { id: 'A2', wave: 'W0', module: 'auth', priority: 'P0', title: 'OTP Verification & Cooldown Screen', status: 'API_READY', apiRefs: ['POST /api/wave-r/auth/otp-verify'] },
+  { id: 'A3', wave: 'W0', module: 'auth', priority: 'P0', title: 'Role & Tenant Context Switcher', status: 'API_READY', apiRefs: ['GET /api/wave-r/auth/contexts', 'POST /api/wave-r/auth/switch-context'] },
+  { id: 'A4', wave: 'W0', module: 'auth', priority: 'P1', title: 'Session Expiry Re-Auth Modal (Draft Safe)', status: 'API_READY', apiRefs: ['GET /api/wave-r/auth/session-status', 'POST /api/wave-r/auth/reauth-ping'] },
 
   { id: 'DS-X01', wave: 'W0', module: 'design-system', priority: 'P0', title: 'Color & Contrast Token Spec', status: 'SPEC_TAB_PREVIEW' },
   { id: 'DS-X02', wave: 'W0', module: 'design-system', priority: 'P0', title: 'Typography Scale & Tabular Numerals', status: 'SPEC_TAB_PREVIEW' },
@@ -289,6 +289,6 @@ export function getScreenRegistrySummary(): ScreenRegistrySummary {
     designSystemCount,
     operationalTotal,
     apiReadyOperationalPct,
-    lastWave: 'V14.68',
+    lastWave: 'V14.69',
   };
 }
