@@ -49,18 +49,22 @@ function makeAuthHeader(role: 'BUYER' | 'AGENCY' | 'ADMIN' | 'WORKER' = 'BUYER')
   return `Bearer ${token}`;
 }
 
-test('[T-INT-01] GET /api/health always returns X-Request-Id (generated and preserved safe inbound)', async () => {
+test('[T-INT-01] GET /api/health always returns a fresh server-generated UUID X-Request-Id (ignores untrusted inbound header)', async () => {
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   await withServer({}, async (baseUrl) => {
     const r1 = await fetch(`${baseUrl}/api/health`);
     assert.equal(r1.status, 200);
     const id1 = r1.headers.get('x-request-id');
-    assert.ok(id1 && /^[0-9a-f-]{36}$/i.test(id1), `Expected UUID X-Request-Id, got ${id1}`);
+    assert.ok(id1 && uuidRegex.test(id1), `Expected UUID v4 X-Request-Id, got ${id1}`);
 
     const r2 = await fetch(`${baseUrl}/api/health`, {
       headers: { 'X-Request-Id': 'req-v1448.custom_01' },
     });
     assert.equal(r2.status, 200);
-    assert.equal(r2.headers.get('x-request-id'), 'req-v1448.custom_01');
+    const id2 = r2.headers.get('x-request-id');
+    assert.ok(id2 && uuidRegex.test(id2), `Expected server-generated UUID v4, got ${id2}`);
+    assert.notEqual(id2, 'req-v1448.custom_01');
+    assert.notEqual(id2, id1);
   });
 });
 
@@ -151,12 +155,14 @@ test('[T-INT-03] POST /api/integrations/whatsapp/webhook returns 503 unset, 401 
     const json1 = JSON.parse(bodyText1) as {
       accepted: boolean;
       persisted: boolean;
+      durableStorage: boolean;
       duplicate: boolean;
       signatureVerified: boolean;
       messagesCount: number;
     };
     assert.equal(json1.accepted, true);
     assert.equal(json1.persisted, false);
+    assert.equal(json1.durableStorage, false);
     assert.equal(json1.duplicate, false);
     assert.equal(json1.signatureVerified, true);
     assert.equal(json1.messagesCount, 1);
@@ -170,9 +176,15 @@ test('[T-INT-03] POST /api/integrations/whatsapp/webhook returns 503 unset, 401 
       body: payload,
     });
     assert.equal(ok2.status, 202);
-    const json2 = (await ok2.json()) as { accepted: boolean; persisted: boolean; duplicate: boolean };
+    const json2 = (await ok2.json()) as {
+      accepted: boolean;
+      persisted: boolean;
+      durableStorage: boolean;
+      duplicate: boolean;
+    };
     assert.equal(json2.accepted, true);
     assert.equal(json2.persisted, false);
+    assert.equal(json2.durableStorage, false);
     assert.equal(json2.duplicate, true);
   });
 });
@@ -258,12 +270,14 @@ test('[T-INT-04] POST /api/integrations/razorpay/payments/webhook rejects legacy
     const json1 = (await ok1.json()) as {
       accepted: boolean;
       persisted: boolean;
+      durableStorage: boolean;
       duplicate: boolean;
       signatureVerified: boolean;
       event: string;
     };
     assert.equal(json1.accepted, true);
     assert.equal(json1.persisted, false);
+    assert.equal(json1.durableStorage, false);
     assert.equal(json1.duplicate, false);
     assert.equal(json1.signatureVerified, true);
     assert.equal(json1.event, 'order.paid');
@@ -277,9 +291,15 @@ test('[T-INT-04] POST /api/integrations/razorpay/payments/webhook rejects legacy
       body: validPayload,
     });
     assert.equal(ok2.status, 202);
-    const json2 = (await ok2.json()) as { accepted: boolean; persisted: boolean; duplicate: boolean };
+    const json2 = (await ok2.json()) as {
+      accepted: boolean;
+      persisted: boolean;
+      durableStorage: boolean;
+      duplicate: boolean;
+    };
     assert.equal(json2.accepted, true);
     assert.equal(json2.persisted, false);
+    assert.equal(json2.durableStorage, false);
     assert.equal(json2.duplicate, true);
   });
 });
@@ -355,21 +375,59 @@ test('[T-INT-05] POST /api/integrations/razorpay/orders enforces 401 unauth, 400
     assert.equal(json.error, 'NOT_CONFIGURED');
   });
 
-  // H-08: Configured keys without verified server-side payable lookup fail closed with 503
+  // H-08 / H-15: Configured keys unconditionally fail closed with 503 PAYABLE_VERIFICATION_REQUIRED
+  // even when a pgPool is attached; invalid __proto__ notes return 400 without burning the Idempotency-Key
+  const stubPool = {
+    query: async () => ({ rows: [], rowCount: 0 }),
+    connect: async () => ({
+      query: async () => ({ rows: [], rowCount: 0 }),
+      release: () => undefined,
+    }),
+  } as unknown as ServerConfig['pgPool'];
+
   await withServer(
-    { razorpayKeyId: 'rzp_test_synth_id', razorpayKeySecret: 'rzp_test_synth_secret' },
+    {
+      razorpayKeyId: 'rzp_test_synth_id',
+      razorpayKeySecret: 'rzp_test_synth_secret',
+      pgPool: stubPool,
+    },
     async (baseUrl) => {
-      const res = await fetch(`${baseUrl}/api/integrations/razorpay/orders`, {
+      const protoNotesRes = await fetch(`${baseUrl}/api/integrations/razorpay/orders`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: makeAuthHeader('BUYER'),
-          'Idempotency-Key': 'ord-idem-live-guard',
+          'Idempotency-Key': 'ord-idem-reuse-after-400',
+        },
+        body: '{"amountPaise":50000,"currency":"INR","receipt":"rcpt-2","notes":{"__proto__":{"polluted":true}}}',
+      });
+      assert.equal(protoNotesRes.status, 400);
+      const protoJson = (await protoNotesRes.json()) as { error: string };
+      assert.equal(protoJson.error, 'INVALID_NOTES');
+
+      // Reusing the same Idempotency-Key after an invalid request MUST NOT return 409 (key was never burned)
+      const invalidCurrencyRes = await fetch(`${baseUrl}/api/integrations/razorpay/orders`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: makeAuthHeader('BUYER'),
+          'Idempotency-Key': 'ord-idem-reuse-after-400',
+        },
+        body: JSON.stringify({ amountPaise: 50000, currency: 'USD', receipt: 'rcpt-2' }),
+      });
+      assert.equal(invalidCurrencyRes.status, 400);
+
+      const resWithPool = await fetch(`${baseUrl}/api/integrations/razorpay/orders`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: makeAuthHeader('BUYER'),
+          'Idempotency-Key': 'ord-idem-reuse-after-400',
         },
         body: JSON.stringify({ amountPaise: 50000, currency: 'INR', receipt: 'rcpt-2' }),
       });
-      assert.equal(res.status, 503);
-      const json = (await res.json()) as { error: string };
+      assert.equal(resWithPool.status, 503);
+      const json = (await resWithPool.json()) as { error: string };
       assert.equal(json.error, 'PAYABLE_VERIFICATION_REQUIRED');
     }
   );
@@ -435,36 +493,111 @@ test('[T-INT-06] POST /api/invoices/draft-pdf enforces 401 unauth, 400 caApprove
   });
 });
 
-test('[T-INT-07] V14.48.1 H-06/H-07/H-11 & OpenAPI: WhatsApp send route (401/503), staging REVOKE UPDATE on users, nginx access_log off, and quoted bearerFormat', async () => {
+test('[T-INT-07] V14.48.1/V14.48.2 H-06/H-07/H-11/H-13/H-14 & OpenAPI: WA send RBAC/consent/idempotency/rate-limit, staging REVOKE UPDATE, nginx access_log off, and quoted bearerFormat', async () => {
   await withServer({ whatsappAccessToken: '', whatsappPhoneNumberId: '', whatsappWabaId: '' }, async (baseUrl) => {
     const unauth = await fetch(`${baseUrl}/api/integrations/whatsapp/send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to: '+91 98480 12345', templateName: 'shift_confirmed' }),
+      body: JSON.stringify({ to: '+91 98480 12345', templateName: 'shift_confirmed', consentConfirmed: true }),
     });
     assert.equal(unauth.status, 401);
 
+    // Strictly ADMIN or SYSTEM: BUYER and AGENCY get 403
+    for (const deniedRole of ['BUYER', 'AGENCY'] as const) {
+      const denied = await fetch(`${baseUrl}/api/integrations/whatsapp/send`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: makeAuthHeader(deniedRole),
+          'Idempotency-Key': `wa-denied-${deniedRole}`,
+        },
+        body: JSON.stringify({ to: '+91 98480 12345', templateName: 'shift_confirmed', consentConfirmed: true }),
+      });
+      assert.equal(denied.status, 403);
+    }
+
+    // Missing consentConfirmed: true returns 400 CONSENT_REQUIRED
+    const noConsent = await fetch(`${baseUrl}/api/integrations/whatsapp/send`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: makeAuthHeader('ADMIN'),
+        'Idempotency-Key': 'wa-no-consent',
+      },
+      body: JSON.stringify({ to: '+91 98480 12345', templateName: 'shift_confirmed' }),
+    });
+    assert.equal(noConsent.status, 400);
+    assert.equal(((await noConsent.json()) as { error: string }).error, 'CONSENT_REQUIRED');
+
+    // Missing Idempotency-Key returns 400
+    const noIdem = await fetch(`${baseUrl}/api/integrations/whatsapp/send`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: makeAuthHeader('ADMIN'),
+      },
+      body: JSON.stringify({ to: '+91 98480 12345', templateName: 'shift_confirmed', consentConfirmed: true }),
+    });
+    assert.equal(noIdem.status, 400);
+    assert.equal(((await noIdem.json()) as { error: string }).error, 'MISSING_OR_INVALID_IDEMPOTENCY_KEY');
+
+    // Bad phone returns 400 WITHOUT burning the Idempotency-Key
     const badPhone = await fetch(`${baseUrl}/api/integrations/whatsapp/send`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: makeAuthHeader('AGENCY'),
+        Authorization: makeAuthHeader('ADMIN'),
+        'Idempotency-Key': 'wa-idem-reuse-1',
       },
-      body: JSON.stringify({ to: '12345', templateName: 'shift_confirmed' }),
+      body: JSON.stringify({ to: '12345', templateName: 'shift_confirmed', consentConfirmed: true }),
     });
     assert.equal(badPhone.status, 400);
 
+    // Reusing the key after validation failure proceeds and returns honest 503 NOT_CONFIGURED
     const uncfg = await fetch(`${baseUrl}/api/integrations/whatsapp/send`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: makeAuthHeader('AGENCY'),
+        Authorization: makeAuthHeader('ADMIN'),
+        'Idempotency-Key': 'wa-idem-reuse-1',
       },
-      body: JSON.stringify({ to: '+91 98480 12345', templateName: 'shift_confirmed' }),
+      body: JSON.stringify({ to: '+91 98480 12345', templateName: 'shift_confirmed', consentConfirmed: true }),
     });
     assert.equal(uncfg.status, 503);
-    const json = (await uncfg.json()) as { error: string };
-    assert.equal(json.error, 'NOT_CONFIGURED');
+    assert.equal(((await uncfg.json()) as { error: string }).error, 'NOT_CONFIGURED');
+
+    // Replaying the same valid Idempotency-Key returns 409 DUPLICATE_SEND_REQUEST
+    const replay = await fetch(`${baseUrl}/api/integrations/whatsapp/send`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: makeAuthHeader('ADMIN'),
+        'Idempotency-Key': 'wa-idem-reuse-1',
+      },
+      body: JSON.stringify({ to: '+91 98480 12345', templateName: 'shift_confirmed', consentConfirmed: true }),
+    });
+    assert.equal(replay.status, 409);
+    assert.equal(((await replay.json()) as { error: string }).error, 'DUPLICATE_SEND_REQUEST');
+
+    // Per-tenant rate limit returns 429 RATE_LIMITED after 30 accepted dispatches in window
+    let saw429 = false;
+    for (let i = 0; i < 31; i += 1) {
+      const rl = await fetch(`${baseUrl}/api/integrations/whatsapp/send`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: makeAuthHeader('ADMIN'),
+          'Idempotency-Key': `wa-rl-${i}`,
+        },
+        body: JSON.stringify({ to: '+91 98480 12345', templateName: 'shift_confirmed', consentConfirmed: true }),
+      });
+      if (rl.status === 429) {
+        assert.equal(((await rl.json()) as { error: string }).error, 'RATE_LIMITED');
+        saw429 = true;
+        break;
+      }
+    }
+    assert.equal(saw429, true, 'Expected 429 RATE_LIMITED after exceeding per-tenant send limit');
   });
 
   const openapiLines = fs.readFileSync(path.resolve(process.cwd(), 'openapi.product.v1.yaml'), 'utf8').split('\n');
@@ -485,4 +618,58 @@ test('[T-INT-07] V14.48.1 H-06/H-07/H-11 & OpenAPI: WhatsApp send route (401/503
       nginxText.includes('access_log off;'),
     'Expected access_log off on exact WhatsApp webhook location in nginx.conf'
   );
+});
+
+test('[T-INT-08] V14.48.2 H-04/H-05: Both webhooks fail closed with 503 DURABLE_STORE_REQUIRED when REQUIRE_DURABLE_WEBHOOK_STORE=true', async () => {
+  const prev = process.env.REQUIRE_DURABLE_WEBHOOK_STORE;
+  process.env.REQUIRE_DURABLE_WEBHOOK_STORE = 'true';
+  try {
+    await withServer(
+      { whatsappAppSecret: TEST_WA_APP_SECRET, razorpayPaymentsWebhookSecret: TEST_RZP_WEBHOOK_SECRET },
+      async (baseUrl) => {
+        const waBody = JSON.stringify({ object: 'whatsapp_business_account', entry: [] });
+        const waSig =
+          'sha256=' + crypto.createHmac('sha256', TEST_WA_APP_SECRET).update(waBody).digest('hex');
+        const waRes = await fetch(`${baseUrl}/api/integrations/whatsapp/webhook`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': waSig },
+          body: waBody,
+        });
+        assert.equal(waRes.status, 503);
+        assert.equal(((await waRes.json()) as { error: string }).error, 'DURABLE_STORE_REQUIRED');
+
+        const rzpBody = JSON.stringify({
+          event: 'order.paid',
+          created_at: 1735200000,
+          payload: {
+            order: {
+              entity: {
+                id: 'order_gate_1',
+                amount: 50000,
+                amount_paid: 50000,
+                amount_due: 0,
+                currency: 'INR',
+                receipt: 'rcpt_gate_1',
+                status: 'paid',
+              },
+            },
+          },
+        });
+        const rzpSig = crypto.createHmac('sha256', TEST_RZP_WEBHOOK_SECRET).update(rzpBody).digest('hex');
+        const rzpRes = await fetch(`${baseUrl}/api/integrations/razorpay/payments/webhook`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Razorpay-Signature': rzpSig },
+          body: rzpBody,
+        });
+        assert.equal(rzpRes.status, 503);
+        assert.equal(((await rzpRes.json()) as { error: string }).error, 'DURABLE_STORE_REQUIRED');
+      }
+    );
+  } finally {
+    if (prev === undefined) {
+      delete process.env.REQUIRE_DURABLE_WEBHOOK_STORE;
+    } else {
+      process.env.REQUIRE_DURABLE_WEBHOOK_STORE = prev;
+    }
+  }
 });
