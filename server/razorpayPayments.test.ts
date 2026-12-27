@@ -6,6 +6,7 @@ import {
   createRazorpayOrder,
   isRazorpayPaymentsConfigured,
   parseRazorpayPaymentWebhook,
+  serializeRazorpayOrderPayload,
   verifyRazorpayPaymentSignature,
   verifyRazorpayPaymentsWebhook,
 } from './razorpayPayments';
@@ -13,6 +14,7 @@ import {
 const SYNTH_KEY_ID = 'rzp_test_SYNTHKEYID001';
 const SYNTH_KEY_SECRET = 'synth_razorpay_secret_do_not_leak_999';
 const SYNTH_WEBHOOK_SECRET = 'synth_razorpay_webhook_secret_888';
+const SYNTH_ENV = { RAZORPAY_KEY_ID: SYNTH_KEY_ID, RAZORPAY_KEY_SECRET: SYNTH_KEY_SECRET };
 
 test('[T-RZP-01] Unconfigured env returns false and NOT_CONFIGURED without calling fetch', async () => {
   assert.equal(isRazorpayPaymentsConfigured({}), false);
@@ -35,12 +37,12 @@ test('[T-RZP-01] Unconfigured env returns false and NOT_CONFIGURED without calli
     ok: false,
     errorCode: 'NOT_CONFIGURED',
     errorMessage: 'Razorpay Payments credentials are not configured.',
+    outcome: 'REJECTED',
     retryable: false,
   });
 });
 
-test('[T-RZP-02] Invalid amountPaise, non-INR currency, and >40-char receipt are rejected before network call', async () => {
-  const env = { RAZORPAY_KEY_ID: SYNTH_KEY_ID, RAZORPAY_KEY_SECRET: SYNTH_KEY_SECRET };
+test('[T-RZP-02] Invalid amountPaise, non-INR currency, and invalid receipt are rejected before network call', async () => {
   const noFetch = (async () => {
     throw new Error('Should not reach fetch on validation error');
   }) as typeof fetch;
@@ -48,35 +50,38 @@ test('[T-RZP-02] Invalid amountPaise, non-INR currency, and >40-char receipt are
   for (const badAmount of [-100, 0, 99, 500.5, 100_000_001, Number.NaN]) {
     const res = await createRazorpayOrder(
       { amountPaise: badAmount, currency: 'INR', receipt: 'inv-ok' },
-      { env, fetchImpl: noFetch }
+      { env: SYNTH_ENV, fetchImpl: noFetch }
     );
     assert.equal(res.ok, false);
-    if (!res.ok) assert.equal(res.errorCode, 'INVALID_AMOUNT');
+    if (!res.ok) {
+      assert.equal(res.errorCode, 'INVALID_AMOUNT');
+      assert.equal(res.outcome, 'REJECTED');
+    }
   }
 
   const badCurrency = await createRazorpayOrder(
     { amountPaise: 50000, currency: 'USD', receipt: 'inv-ok' },
-    { env, fetchImpl: noFetch }
+    { env: SYNTH_ENV, fetchImpl: noFetch }
   );
   assert.equal(badCurrency.ok, false);
   if (!badCurrency.ok) assert.equal(badCurrency.errorCode, 'INVALID_CURRENCY');
 
   const badReceiptEmpty = await createRazorpayOrder(
     { amountPaise: 50000, currency: 'INR', receipt: '   ' },
-    { env, fetchImpl: noFetch }
+    { env: SYNTH_ENV, fetchImpl: noFetch }
   );
   assert.equal(badReceiptEmpty.ok, false);
   if (!badReceiptEmpty.ok) assert.equal(badReceiptEmpty.errorCode, 'INVALID_RECEIPT');
 
   const badReceiptLong = await createRazorpayOrder(
     { amountPaise: 50000, currency: 'INR', receipt: 'r'.repeat(41) },
-    { env, fetchImpl: noFetch }
+    { env: SYNTH_ENV, fetchImpl: noFetch }
   );
   assert.equal(badReceiptLong.ok, false);
   if (!badReceiptLong.ok) assert.equal(badReceiptLong.errorCode, 'INVALID_RECEIPT');
 });
 
-test('[T-RZP-03] createRazorpayOrder sends exact /v1/orders payload and Basic Auth header', async () => {
+test('[T-RZP-03] createRazorpayOrder sends exact /v1/orders payload, Basic Auth header, and validates full identity', async () => {
   let capturedUrl = '';
   let capturedInit: RequestInit | undefined;
   const expectedAuth = `Basic ${Buffer.from(`${SYNTH_KEY_ID}:${SYNTH_KEY_SECRET}`).toString('base64')}`;
@@ -89,15 +94,17 @@ test('[T-RZP-03] createRazorpayOrder sends exact /v1/orders payload and Basic Au
       notes: { tenant: 'vizag-hotel-01' },
     },
     {
-      env: { RAZORPAY_KEY_ID: SYNTH_KEY_ID, RAZORPAY_KEY_SECRET: SYNTH_KEY_SECRET },
+      env: SYNTH_ENV,
       fetchImpl: (async (url: string | URL | Request, init?: RequestInit) => {
         capturedUrl = String(url);
         capturedInit = init;
         return new Response(
           JSON.stringify({
+            entity: 'order',
             id: 'order_SYNTH20260001',
             amount: 250000,
             currency: 'INR',
+            receipt: 'inv-viz-2026-001',
             status: 'created',
           }),
           { status: 200, headers: { 'content-type': 'application/json' } }
@@ -120,20 +127,20 @@ test('[T-RZP-03] createRazorpayOrder sends exact /v1/orders payload and Basic Au
   assert.deepEqual(res, {
     ok: true,
     orderId: 'order_SYNTH20260001',
+    receipt: 'inv-viz-2026-001',
     amountPaise: 250000,
     currency: 'INR',
     status: 'created',
   });
 });
 
-test('[T-RZP-04] Error & timeout sanitization never leaks keySecret, keyId, or Basic Auth header', async () => {
-  const env = { RAZORPAY_KEY_ID: SYNTH_KEY_ID, RAZORPAY_KEY_SECRET: SYNTH_KEY_SECRET };
+test('[T-RZP-04] Error & timeout sanitization never leaks secrets and marks ambiguous outcomes UNKNOWN', async () => {
   const basicToken = Buffer.from(`${SYNTH_KEY_ID}:${SYNTH_KEY_SECRET}`).toString('base64');
 
   const httpErr = await createRazorpayOrder(
     { amountPaise: 50000, currency: 'INR', receipt: 'inv-err-1' },
     {
-      env,
+      env: SYNTH_ENV,
       fetchImpl: (async () =>
         new Response(
           JSON.stringify({
@@ -148,18 +155,19 @@ test('[T-RZP-04] Error & timeout sanitization never leaks keySecret, keyId, or B
   );
   assert.equal(httpErr.ok, false);
   if (!httpErr.ok) {
-    assert.equal(httpErr.retryable, true);
+    assert.equal(httpErr.errorCode, 'AMBIGUOUS_OUTCOME');
+    assert.equal(httpErr.outcome, 'UNKNOWN');
+    assert.equal(httpErr.retryable, false);
     assert.ok(!httpErr.errorMessage.includes(SYNTH_KEY_SECRET));
     assert.ok(!httpErr.errorMessage.includes(basicToken));
     assert.ok(!httpErr.errorMessage.includes(SYNTH_KEY_ID));
-    assert.ok(httpErr.errorMessage.includes('[REDACTED]'));
   }
 
   const timeoutErr = await createRazorpayOrder(
     { amountPaise: 50000, currency: 'INR', receipt: 'inv-err-2' },
     {
-      env,
-      timeoutMs: 25,
+      env: SYNTH_ENV,
+      timeoutMs: 100,
       fetchImpl: (async (_url: string | URL | Request, init?: RequestInit) =>
         new Promise<Response>((_resolve, reject) => {
           init?.signal?.addEventListener('abort', () => {
@@ -172,8 +180,9 @@ test('[T-RZP-04] Error & timeout sanitization never leaks keySecret, keyId, or B
   );
   assert.equal(timeoutErr.ok, false);
   if (!timeoutErr.ok) {
-    assert.equal(timeoutErr.errorCode, 'TIMEOUT');
-    assert.equal(timeoutErr.retryable, true);
+    assert.equal(timeoutErr.errorCode, 'AMBIGUOUS_OUTCOME');
+    assert.equal(timeoutErr.outcome, 'UNKNOWN');
+    assert.equal(timeoutErr.retryable, false);
     assert.ok(!timeoutErr.errorMessage.includes(SYNTH_KEY_SECRET));
     assert.ok(!timeoutErr.errorMessage.includes(basicToken));
   }
@@ -191,15 +200,11 @@ test('[T-RZP-05] verifyRazorpayPaymentSignature verifies ${orderId}|${paymentId}
     verifyRazorpayPaymentSignature({ orderId, paymentId, signature: validSig }, SYNTH_KEY_SECRET),
     { ok: true, verified: true }
   );
-
-  // Tampered paymentId
   assert.equal(
     verifyRazorpayPaymentSignature({ orderId, paymentId: 'pay_TAMPERED', signature: validSig }, SYNTH_KEY_SECRET)
       .verified,
     false
   );
-
-  // Missing signature / secret
   assert.equal(
     verifyRazorpayPaymentSignature({ orderId, paymentId, signature: '' }, SYNTH_KEY_SECRET).verified,
     false
@@ -211,19 +216,15 @@ test('[T-RZP-05] verifyRazorpayPaymentSignature verifies ${orderId}|${paymentId}
 });
 
 test('[T-RZP-06] verifyRazorpayPaymentsWebhook checks raw-body HMAC-SHA256 fail-closed', () => {
-  const rawBody = Buffer.from('{"event":"payment.captured","payload":{}}', 'utf8');
+  const rawBody = Buffer.from('{"event":"payment.captured","created_at":1766800001,"payload":{}}', 'utf8');
   const validSig = crypto.createHmac('sha256', SYNTH_WEBHOOK_SECRET).update(rawBody).digest('hex');
 
   assert.deepEqual(verifyRazorpayPaymentsWebhook(rawBody, validSig, SYNTH_WEBHOOK_SECRET), {
     ok: true,
     verified: true,
   });
-
-  // Tampered body
-  const tampered = Buffer.from('{"event":"payment.captured","payload":{"x":1}}', 'utf8');
+  const tampered = Buffer.from('{"event":"payment.captured","created_at":1766800002,"payload":{}}', 'utf8');
   assert.equal(verifyRazorpayPaymentsWebhook(tampered, validSig, SYNTH_WEBHOOK_SECRET).verified, false);
-
-  // Missing secret / empty body
   assert.equal(verifyRazorpayPaymentsWebhook(rawBody, validSig, '').verified, false);
   assert.equal(verifyRazorpayPaymentsWebhook('', validSig, SYNTH_WEBHOOK_SECRET).verified, false);
 });
@@ -231,6 +232,7 @@ test('[T-RZP-06] verifyRazorpayPaymentsWebhook checks raw-body HMAC-SHA256 fail-
 test('[T-RZP-07] parseRazorpayPaymentWebhook handles captured, failed, authorized, order.paid, and malformed input', () => {
   const captured = parseRazorpayPaymentWebhook({
     event: 'payment.captured',
+    created_at: 1766800001,
     account_id: 'acc_SYNTH01',
     payload: {
       payment: {
@@ -246,6 +248,7 @@ test('[T-RZP-07] parseRazorpayPaymentWebhook handles captured, failed, authorize
   });
   assert.deepEqual(captured, {
     event: 'payment.captured',
+    createdAt: 1766800001,
     accountId: 'acc_SYNTH01',
     paymentId: 'pay_001',
     orderId: 'order_001',
@@ -256,6 +259,7 @@ test('[T-RZP-07] parseRazorpayPaymentWebhook handles captured, failed, authorize
 
   const failed = parseRazorpayPaymentWebhook({
     event: 'payment.failed',
+    created_at: 1766800002,
     payload: {
       payment: {
         entity: {
@@ -265,30 +269,428 @@ test('[T-RZP-07] parseRazorpayPaymentWebhook handles captured, failed, authorize
           currency: 'INR',
           status: 'failed',
           error_code: 'BAD_REQUEST_ERROR',
-          error_description: 'Payment cancelled by user',
+          error_description: 'UNTRUSTED_ARBITRARY_TEXT',
         },
       },
     },
   });
   assert.equal(failed?.event, 'payment.failed');
-  assert.equal(failed?.errorCode, 'BAD_REQUEST_ERROR');
-  assert.equal(failed?.errorDescription, 'Payment cancelled by user');
+  if (failed?.event === 'payment.failed') {
+    assert.equal(failed.errorCode, 'BAD_REQUEST_ERROR');
+    assert.ok(!failed.errorDescription?.includes('UNTRUSTED_ARBITRARY_TEXT'));
+  }
 
-  const orderPaid = parseRazorpayPaymentWebhook({
-    event: 'order.paid',
-    payload: {
-      order: { entity: { id: 'order_003', amount: 500000, currency: 'INR', status: 'paid' } },
-      payment: { entity: { id: 'pay_003', order_id: 'order_003', amount: 500000, currency: 'INR', status: 'captured' } },
-    },
-  });
-  assert.equal(orderPaid?.event, 'order.paid');
-  assert.equal(orderPaid?.orderId, 'order_003');
-  assert.equal(orderPaid?.paymentId, 'pay_003');
-  assert.equal(orderPaid?.amountPaise, 500000);
-
-  // Unsupported / malformed never throw
-  assert.equal(parseRazorpayPaymentWebhook({ event: 'refund.created' }), null);
+  assert.equal(parseRazorpayPaymentWebhook({ event: 'refund.created', created_at: 1766800003, payload: {} }), null);
   assert.equal(parseRazorpayPaymentWebhook({}), null);
   assert.equal(parseRazorpayPaymentWebhook(null), null);
   assert.equal(parseRazorpayPaymentWebhook('bad-payload'), null);
+});
+
+test('[T-RZP-08] P1-01: Network error, HTTP 502/504, and malformed HTTP 200 return AMBIGUOUS_OUTCOME (non-retryable)', async () => {
+  const netErr = await createRazorpayOrder(
+    { amountPaise: 50000, currency: 'INR', receipt: 'inv-net-1' },
+    {
+      env: SYNTH_ENV,
+      fetchImpl: (async () => {
+        throw new Error('ECONNRESET after send');
+      }) as typeof fetch,
+    }
+  );
+  assert.equal(netErr.ok, false);
+  if (!netErr.ok) {
+    assert.equal(netErr.errorCode, 'AMBIGUOUS_OUTCOME');
+    assert.equal(netErr.outcome, 'UNKNOWN');
+    assert.equal(netErr.retryable, false);
+  }
+
+  for (const status of [502, 504]) {
+    const res = await createRazorpayOrder(
+      { amountPaise: 50000, currency: 'INR', receipt: `inv-http-${status}` },
+      {
+        env: SYNTH_ENV,
+        fetchImpl: (async () => new Response('<html>Bad Gateway</html>', { status })) as typeof fetch,
+      }
+    );
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.errorCode, 'AMBIGUOUS_OUTCOME');
+      assert.equal(res.outcome, 'UNKNOWN');
+      assert.equal(res.retryable, false);
+      assert.ok(!res.errorMessage.includes('Bad Gateway'));
+    }
+  }
+
+  const bad2xx = await createRazorpayOrder(
+    { amountPaise: 50000, currency: 'INR', receipt: 'inv-bad-2xx' },
+    {
+      env: SYNTH_ENV,
+      fetchImpl: (async () => new Response('not-json', { status: 200 })) as typeof fetch,
+    }
+  );
+  assert.equal(bad2xx.ok, false);
+  if (!bad2xx.ok) {
+    assert.equal(bad2xx.errorCode, 'AMBIGUOUS_OUTCOME');
+    assert.equal(bad2xx.outcome, 'UNKNOWN');
+    assert.equal(bad2xx.retryable, false);
+  }
+});
+
+test('[T-RZP-09] P1-01: HTTP 400/401/403/404 return REJECTED (non-retryable)', async () => {
+  for (const status of [400, 401, 403, 404]) {
+    const res = await createRazorpayOrder(
+      { amountPaise: 50000, currency: 'INR', receipt: `inv-4xx-${status}` },
+      {
+        env: SYNTH_ENV,
+        fetchImpl: (async () =>
+          new Response(JSON.stringify({ error: { code: 'BAD_REQUEST_ERROR', description: 'raw' } }), {
+            status,
+            headers: { 'content-type': 'application/json' },
+          })) as typeof fetch,
+      }
+    );
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.outcome, 'REJECTED');
+      assert.equal(res.retryable, false);
+    }
+  }
+});
+
+test('[T-RZP-10] P1-02: Order response identity validation rejects wrong entity, non-order_ id, receipt mismatch, or invalid status', async () => {
+  const base = {
+    entity: 'order',
+    id: 'order_SYNTH001',
+    amount: 50000,
+    currency: 'INR',
+    receipt: 'inv-match-01',
+    status: 'created',
+  };
+
+  const cases = [
+    { ...base, entity: 'payment' },
+    { ...base, id: 'pay_NOTORDER' },
+    { ...base, receipt: 'inv-other-99' },
+    { ...base, amount: 49999 },
+    { ...base, status: 'cancelled' },
+  ];
+
+  for (const payload of cases) {
+    const res = await createRazorpayOrder(
+      { amountPaise: 50000, currency: 'INR', receipt: 'inv-match-01' },
+      {
+        env: SYNTH_ENV,
+        fetchImpl: (async () =>
+          new Response(JSON.stringify(payload), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })) as typeof fetch,
+      }
+    );
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.errorCode, 'AMBIGUOUS_OUTCOME');
+      assert.equal(res.outcome, 'UNKNOWN');
+      assert.equal(res.retryable, false);
+    }
+  }
+});
+
+test('[T-RZP-11] P1-03: order.paid keeps ₹500 order amount strictly distinct from ₹200 final installment payment', () => {
+  const parsed = parseRazorpayPaymentWebhook({
+    event: 'order.paid',
+    created_at: 1766800100,
+    account_id: 'acc_VIZAG01',
+    payload: {
+      order: {
+        entity: {
+          id: 'order_INSTALLMENT_500',
+          amount: 50000,
+          amount_paid: 50000,
+          currency: 'INR',
+          status: 'paid',
+          receipt: 'inv-inst-500',
+        },
+      },
+      payment: {
+        entity: {
+          id: 'pay_FINAL_200',
+          order_id: 'order_INSTALLMENT_500',
+          amount: 20000,
+          currency: 'INR',
+          status: 'captured',
+        },
+      },
+    },
+  });
+
+  assert.deepEqual(parsed, {
+    event: 'order.paid',
+    createdAt: 1766800100,
+    accountId: 'acc_VIZAG01',
+    orderId: 'order_INSTALLMENT_500',
+    orderAmountPaise: 50000,
+    orderAmountPaidPaise: 50000,
+    orderCurrency: 'INR',
+    orderStatus: 'paid',
+    orderReceipt: 'inv-inst-500',
+    paymentId: 'pay_FINAL_200',
+    paymentAmountPaise: 20000,
+    paymentCurrency: 'INR',
+    paymentStatus: 'captured',
+  });
+});
+
+test('[T-RZP-12] P1-03: Webhook parser rejects missing created_at, empty account_id, and incomplete order/payment entities', () => {
+  // Missing created_at
+  assert.equal(
+    parseRazorpayPaymentWebhook({
+      event: 'payment.captured',
+      payload: {
+        payment: {
+          entity: { id: 'pay_001', amount: 1000, currency: 'INR', status: 'captured' },
+        },
+      },
+    }),
+    null
+  );
+
+  // Blank account_id
+  assert.equal(
+    parseRazorpayPaymentWebhook({
+      event: 'payment.captured',
+      created_at: 1766800001,
+      account_id: '   ',
+      payload: {
+        payment: {
+          entity: { id: 'pay_001', amount: 1000, currency: 'INR', status: 'captured' },
+        },
+      },
+    }),
+    null
+  );
+
+  // payment.captured missing amount
+  assert.equal(
+    parseRazorpayPaymentWebhook({
+      event: 'payment.captured',
+      created_at: 1766800001,
+      payload: {
+        payment: {
+          entity: { id: 'pay_001', currency: 'INR', status: 'captured' },
+        },
+      },
+    }),
+    null
+  );
+
+  // order.paid missing amount_paid
+  assert.equal(
+    parseRazorpayPaymentWebhook({
+      event: 'order.paid',
+      created_at: 1766800001,
+      payload: {
+        order: {
+          entity: { id: 'order_001', amount: 50000, currency: 'INR', status: 'paid' },
+        },
+      },
+    }),
+    null
+  );
+});
+
+test('[T-RZP-13] P2-01: Strict receipt rejects leading/trailing whitespace and embedded newlines without trimming', async () => {
+  for (const badReceipt of [' inv-1', 'inv-1 ', 'inv-1\n', 'inv\r-1', 'inv\t1', '']) {
+    const res = await createRazorpayOrder(
+      { amountPaise: 50000, currency: 'INR', receipt: badReceipt },
+      { env: SYNTH_ENV }
+    );
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.errorCode, 'INVALID_RECEIPT');
+      assert.equal(res.outcome, 'REJECTED');
+      assert.equal(res.retryable, false);
+    }
+  }
+});
+
+test('[T-RZP-14] P2-02: Notes validation enforces max 15 entries and max 256 chars per key/value', async () => {
+  const tooManyNotes: Record<string, string> = {};
+  for (let i = 0; i < 16; i += 1) {
+    tooManyNotes[`k${i}`] = `v${i}`;
+  }
+  const tooManyRes = await createRazorpayOrder(
+    { amountPaise: 50000, currency: 'INR', receipt: 'inv-notes-1', notes: tooManyNotes },
+    { env: SYNTH_ENV }
+  );
+  assert.equal(tooManyRes.ok, false);
+  if (!tooManyRes.ok) {
+    assert.equal(tooManyRes.errorCode, 'INVALID_NOTES');
+    assert.equal(tooManyRes.outcome, 'REJECTED');
+  }
+
+  const tooLongVal = await createRazorpayOrder(
+    {
+      amountPaise: 50000,
+      currency: 'INR',
+      receipt: 'inv-notes-2',
+      notes: { memo: 'x'.repeat(257) },
+    },
+    { env: SYNTH_ENV }
+  );
+  assert.equal(tooLongVal.ok, false);
+  if (!tooLongVal.ok) assert.equal(tooLongVal.errorCode, 'INVALID_NOTES');
+});
+
+test('[T-RZP-15] P2-02: Non-serializable payload returns INVALID_PAYLOAD (not NETWORK_ERROR)', async () => {
+  const noFetch = (async () => {
+    throw new Error('Must not call fetch on invalid payload');
+  }) as typeof fetch;
+
+  // Non-string BigInt note value is rejected before fetch
+  const badInput = {
+    amountPaise: 50000,
+    currency: 'INR',
+    receipt: 'inv-payload-err',
+    notes: { boom: BigInt(42) as unknown as string },
+  };
+  const res = await createRazorpayOrder(badInput, { env: SYNTH_ENV, fetchImpl: noFetch });
+  assert.equal(res.ok, false);
+  if (!res.ok) {
+    assert.equal(res.outcome, 'REJECTED');
+    assert.equal(res.retryable, false);
+    assert.equal(res.errorCode, 'INVALID_NOTES');
+  }
+
+  // Circular reference & BigInt directly hit JSON.stringify try/catch and classify as INVALID_PAYLOAD
+  const circular: Record<string, unknown> = {};
+  circular.self = circular;
+  assert.deepEqual(serializeRazorpayOrderPayload(circular), {
+    ok: false,
+    errorCode: 'INVALID_PAYLOAD',
+    errorMessage: 'Order payload could not be serialized to JSON.',
+    outcome: 'REJECTED',
+    retryable: false,
+  });
+  assert.deepEqual(serializeRazorpayOrderPayload({ amount: BigInt(500) }), {
+    ok: false,
+    errorCode: 'INVALID_PAYLOAD',
+    errorMessage: 'Order payload could not be serialized to JSON.',
+    outcome: 'REJECTED',
+    retryable: false,
+  });
+});
+
+test('[T-RZP-16] P2-03: Out-of-range timeoutMs rejected cleanly (no TimeoutOverflowWarning)', async () => {
+  for (const badTimeout of [0, -10, 99, 60_001, 2_147_483_648, Number.NaN, 150.5]) {
+    const res = await createRazorpayOrder(
+      { amountPaise: 50000, currency: 'INR', receipt: 'inv-timeout-bad' },
+      { env: SYNTH_ENV, timeoutMs: badTimeout }
+    );
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.errorCode, 'INVALID_TIMEOUT');
+      assert.equal(res.outcome, 'REJECTED');
+      assert.equal(res.retryable, false);
+    }
+  }
+});
+
+test('[T-RZP-17] P2-03: Hard deadline resolves AMBIGUOUS_OUTCOME even if fetchImpl ignores AbortSignal', async () => {
+  const start = Date.now();
+  const res = await createRazorpayOrder(
+    { amountPaise: 50000, currency: 'INR', receipt: 'inv-deadline' },
+    {
+      env: SYNTH_ENV,
+      timeoutMs: 100,
+      fetchImpl: (async () =>
+        new Promise<Response>(() => {
+          // intentionally never settles
+        })) as typeof fetch,
+    }
+  );
+  const elapsed = Date.now() - start;
+  assert.equal(res.ok, false);
+  if (!res.ok) {
+    assert.equal(res.errorCode, 'AMBIGUOUS_OUTCOME');
+    assert.equal(res.outcome, 'UNKNOWN');
+    assert.equal(res.retryable, false);
+  }
+  assert.ok(elapsed < 1000, `Expected hard deadline ~100ms, got ${elapsed}ms`);
+});
+
+test('[T-RZP-18] P2-04: Allowlisted error codes return stable messages; arbitrary non-JSON text is never echoed', async () => {
+  const res = await createRazorpayOrder(
+    { amountPaise: 50000, currency: 'INR', receipt: 'inv-err-allow' },
+    {
+      env: SYNTH_ENV,
+      fetchImpl: (async () =>
+        new Response('STACKTRACE_SECRET_INTERNAL_DIAGNOSTIC', { status: 400 })) as typeof fetch,
+    }
+  );
+  assert.equal(res.ok, false);
+  if (!res.ok) {
+    assert.equal(res.outcome, 'REJECTED');
+    assert.ok(!res.errorMessage.includes('STACKTRACE_SECRET_INTERNAL_DIAGNOSTIC'));
+    assert.equal(res.errorMessage, 'Razorpay API rejected the order request.');
+  }
+
+  const rateLimit = await createRazorpayOrder(
+    { amountPaise: 50000, currency: 'INR', receipt: 'inv-err-429' },
+    {
+      env: SYNTH_ENV,
+      fetchImpl: (async () =>
+        new Response(
+          JSON.stringify({ error: { code: 'RATE_LIMIT_ERROR', description: 'SECRET_DEBUG' } }),
+          { status: 429, headers: { 'content-type': 'application/json' } }
+        )) as typeof fetch,
+    }
+  );
+  assert.equal(rateLimit.ok, false);
+  if (!rateLimit.ok) {
+    assert.equal(rateLimit.outcome, 'REJECTED');
+    assert.equal(rateLimit.retryable, true);
+    assert.ok(!rateLimit.errorMessage.includes('SECRET_DEBUG'));
+  }
+});
+
+test('[T-RZP-19] P1-03: order.paid without nested payment object still parses cleanly; malformed nested payment rejects', () => {
+  const validOrderOnly = parseRazorpayPaymentWebhook({
+    event: 'order.paid',
+    created_at: 1766800200,
+    payload: {
+      order: {
+        entity: {
+          id: 'order_ONLY_01',
+          amount: 50000,
+          amount_paid: 50000,
+          currency: 'INR',
+          status: 'paid',
+        },
+      },
+    },
+  });
+  assert.equal(validOrderOnly?.event, 'order.paid');
+  if (validOrderOnly?.event === 'order.paid') {
+    assert.equal(validOrderOnly.orderAmountPaise, 50000);
+    assert.equal(validOrderOnly.orderAmountPaidPaise, 50000);
+    assert.equal(validOrderOnly.paymentId, undefined);
+  }
+
+  const badNestedPayment = parseRazorpayPaymentWebhook({
+    event: 'order.paid',
+    created_at: 1766800200,
+    payload: {
+      order: {
+        entity: {
+          id: 'order_ONLY_01',
+          amount: 50000,
+          amount_paid: 50000,
+          currency: 'INR',
+          status: 'paid',
+        },
+      },
+      payment: { entity: { id: 'bad_id', amount: -5 } },
+    },
+  });
+  assert.equal(badNestedPayment, null);
 });
