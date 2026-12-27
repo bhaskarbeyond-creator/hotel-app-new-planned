@@ -694,3 +694,238 @@ test('[T-RZP-19] P1-03: order.paid without nested payment object still parses cl
   });
   assert.equal(badNestedPayment, null);
 });
+
+test('[T-RZP-20] V14.44 P1-01: Webhook parser rejects contradictory order.paid totals/links and payment event/status mismatches', () => {
+  // order.paid with orderAmountPaidPaise !== orderAmountPaise
+  assert.equal(
+    parseRazorpayPaymentWebhook({
+      event: 'order.paid',
+      created_at: 1766800300,
+      payload: {
+        order: {
+          entity: {
+            id: 'order_MISMATCH_1',
+            amount: 50000,
+            amount_paid: 40000,
+            currency: 'INR',
+            status: 'paid',
+          },
+        },
+      },
+    }),
+    null
+  );
+
+  // order.paid with non-paid order status
+  assert.equal(
+    parseRazorpayPaymentWebhook({
+      event: 'order.paid',
+      created_at: 1766800300,
+      payload: {
+        order: {
+          entity: {
+            id: 'order_MISMATCH_2',
+            amount: 50000,
+            amount_paid: 50000,
+            currency: 'INR',
+            status: 'attempted',
+          },
+        },
+      },
+    }),
+    null
+  );
+
+  // order.paid with payment.order_id !== order.id
+  assert.equal(
+    parseRazorpayPaymentWebhook({
+      event: 'order.paid',
+      created_at: 1766800300,
+      payload: {
+        order: {
+          entity: {
+            id: 'order_MISMATCH_3',
+            amount: 50000,
+            amount_paid: 50000,
+            currency: 'INR',
+            status: 'paid',
+          },
+        },
+        payment: {
+          entity: {
+            id: 'pay_OTHER_ORDER',
+            order_id: 'order_DIFFERENT',
+            amount: 50000,
+            currency: 'INR',
+            status: 'captured',
+          },
+        },
+      },
+    }),
+    null
+  );
+
+  // order.paid with paymentAmountPaise > orderAmountPaise
+  assert.equal(
+    parseRazorpayPaymentWebhook({
+      event: 'order.paid',
+      created_at: 1766800300,
+      payload: {
+        order: {
+          entity: {
+            id: 'order_MISMATCH_4',
+            amount: 50000,
+            amount_paid: 50000,
+            currency: 'INR',
+            status: 'paid',
+          },
+        },
+        payment: {
+          entity: {
+            id: 'pay_OVERPAY',
+            order_id: 'order_MISMATCH_4',
+            amount: 60000,
+            currency: 'INR',
+            status: 'captured',
+          },
+        },
+      },
+    }),
+    null
+  );
+
+  // order.paid with non-captured payment status
+  assert.equal(
+    parseRazorpayPaymentWebhook({
+      event: 'order.paid',
+      created_at: 1766800300,
+      payload: {
+        order: {
+          entity: {
+            id: 'order_MISMATCH_5',
+            amount: 50000,
+            amount_paid: 50000,
+            currency: 'INR',
+            status: 'paid',
+          },
+        },
+        payment: {
+          entity: {
+            id: 'pay_FAILED',
+            order_id: 'order_MISMATCH_5',
+            amount: 50000,
+            currency: 'INR',
+            status: 'failed',
+          },
+        },
+      },
+    }),
+    null
+  );
+
+  // Contradictory payment event vs status
+  for (const [event, status] of [
+    ['payment.captured', 'failed'],
+    ['payment.failed', 'captured'],
+    ['payment.authorized', 'failed'],
+  ] as const) {
+    assert.equal(
+      parseRazorpayPaymentWebhook({
+        event,
+        created_at: 1766800301,
+        payload: {
+          payment: {
+            entity: {
+              id: 'pay_CONTRADICT',
+              order_id: 'order_001',
+              amount: 10000,
+              currency: 'INR',
+              status,
+            },
+          },
+        },
+      }),
+      null
+    );
+  }
+});
+
+test('[T-RZP-21] V14.44 P2-01: Rejects non-plain objects in notes (Date, Array, class instance) and non-string JSON output', async () => {
+  class CustomNote {
+    tenant = 'vizag';
+  }
+  const noFetch = (async () => {
+    throw new Error('Must not call fetch for non-plain notes');
+  }) as typeof fetch;
+
+  for (const badNotes of [new Date(), ['a'], new CustomNote()]) {
+    const res = await createRazorpayOrder(
+      {
+        amountPaise: 50000,
+        currency: 'INR',
+        receipt: 'inv-plain-notes',
+        notes: badNotes as unknown as Record<string, string>,
+      },
+      { env: SYNTH_ENV, fetchImpl: noFetch }
+    );
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.errorCode, 'INVALID_NOTES');
+      assert.equal(res.outcome, 'REJECTED');
+      assert.equal(res.retryable, false);
+    }
+  }
+
+  assert.deepEqual(serializeRazorpayOrderPayload(undefined), {
+    ok: false,
+    errorCode: 'INVALID_PAYLOAD',
+    errorMessage: 'Order payload could not be serialized to JSON.',
+    outcome: 'REJECTED',
+    retryable: false,
+  });
+});
+
+test('[T-RZP-22] V14.44 P2-02: Object.hasOwn rejects prototype keys (toString, __proto__, constructor) and unknown error codes', async () => {
+  for (const protoCode of ['toString', '__proto__', 'constructor', 'UNKNOWN_PROVIDER_CODE']) {
+    const res = await createRazorpayOrder(
+      { amountPaise: 50000, currency: 'INR', receipt: 'inv-proto-err' },
+      {
+        env: SYNTH_ENV,
+        fetchImpl: (async () =>
+          new Response(
+            JSON.stringify({ error: { code: protoCode, description: 'LEAK_CHECK' } }),
+            { status: 400, headers: { 'content-type': 'application/json' } }
+          )) as typeof fetch,
+      }
+    );
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.errorCode, 'HTTP_400');
+      assert.equal(res.errorMessage, 'Razorpay API rejected the order request.');
+      assert.equal(typeof res.errorMessage, 'string');
+    }
+
+    const parsed = parseRazorpayPaymentWebhook({
+      event: 'payment.failed',
+      created_at: 1766800305,
+      payload: {
+        payment: {
+          entity: {
+            id: 'pay_PROTO_01',
+            order_id: 'order_001',
+            amount: 10000,
+            currency: 'INR',
+            status: 'failed',
+            error_code: protoCode,
+          },
+        },
+      },
+    });
+    assert.equal(parsed?.event, 'payment.failed');
+    if (parsed?.event === 'payment.failed') {
+      assert.equal(parsed.errorCode, undefined);
+      assert.equal(parsed.errorDescription, undefined);
+    }
+  }
+});
+

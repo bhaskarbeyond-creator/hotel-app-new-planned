@@ -726,3 +726,62 @@ test('[T-WA-18] P2-03: Webhook parser extracts valid numeric unix timestamps and
   assert.equal(parsed.messages[0].wabaId, 'WABA_42');
   assert.equal(parsed.messages[0].phoneNumberId, '998877665544');
 });
+
+test('[T-WA-19] V14.44 P2-01: Rejects prohibited Unicode whitespace (NBSP, em-space, ideographic space, BOM) before trim()', () => {
+  assert.equal(normalizeWhatsAppRecipient('\u00A0917032294339'), null);
+  assert.equal(normalizeWhatsAppRecipient('917032294339\u00A0'), null);
+  assert.equal(normalizeWhatsAppRecipient('9170322\u00A094339'), null);
+  assert.equal(normalizeWhatsAppRecipient('\u2003+91 70322 94339'), null);
+  assert.equal(normalizeWhatsAppRecipient('+91 70322 94339\u3000'), null);
+  assert.equal(normalizeWhatsAppRecipient('\uFEFF917032294339'), null);
+});
+
+test('[T-WA-20] V14.44 P2-02: Object.hasOwn prevents prototype keys (toString, __proto__, constructor) from matching Meta error map', async () => {
+  for (const protoCode of ['toString', '__proto__', 'constructor']) {
+    const res = await sendTemplateMessage(
+      { to: SYNTH_RECIPIENT_E164, templateName: 'jaspers_market_order_confirmation_v1' },
+      {
+        env: SANDBOX_ENV,
+        fetchImpl: (async () =>
+          new Response(
+            JSON.stringify({ error: { code: protoCode, message: 'SHOULD_NOT_LEAK' } }),
+            { status: 400, headers: { 'content-type': 'application/json' } }
+          )) as typeof fetch,
+      }
+    );
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.errorMessage, 'WhatsApp API rejected the request.');
+      assert.equal(typeof res.errorMessage, 'string');
+    }
+
+    const parsed = parseWhatsAppWebhookPayload({
+      object: 'whatsapp_business_account',
+      entry: [
+        {
+          id: 'WABA_PROTO',
+          changes: [
+            {
+              field: 'messages',
+              value: {
+                metadata: { phone_number_id: SYNTH_PHONE_ID },
+                statuses: [
+                  {
+                    id: 'wamid.proto',
+                    recipient_id: SYNTH_RECIPIENT_E164,
+                    status: 'failed',
+                    timestamp: '1766800310',
+                    errors: [{ code: protoCode, title: 'UNTRUSTED_PROTO_TITLE' }],
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    assert.equal(parsed.statuses.length, 1);
+    assert.equal(parsed.statuses[0].errorTitle, 'WhatsApp delivery error reported by provider.');
+  }
+});
+

@@ -221,8 +221,8 @@ export function isWhatsAppConfigured(env: WhatsAppEnv = process.env): boolean {
  */
 export function normalizeWhatsAppRecipient(raw: string): string | null {
   if (typeof raw !== 'string') return null;
-  // R-P2-01: Reject prohibited whitespace/control chars on original raw input BEFORE trim().
-  if (/[\t\r\n\u0000-\u001F\u007F]/.test(raw)) return null;
+  // P2-01: Reject control chars and non-space Unicode whitespace (e.g. \t, \r, \n, \u00A0) on original raw input BEFORE trim().
+  if (/[\u0000-\u001F\u007F\uFEFF]|(?! )\p{White_Space}/u.test(raw)) return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
@@ -305,6 +305,11 @@ function extractPrimitiveErrorCode(raw: unknown): string | null {
     return PROVIDER_ERROR_CODE_REGEX.test(trimmed) ? trimmed : null;
   }
   return null;
+}
+
+function lookupMetaErrorMessage(code: string | null): string | undefined {
+  if (!code || !Object.hasOwn(META_ERROR_ALLOWLIST, code)) return undefined;
+  return META_ERROR_ALLOWLIST[code];
 }
 
 function parseStrictUnixTimestamp(raw: unknown): string | null | undefined {
@@ -494,7 +499,7 @@ export async function sendTemplateMessage(
           ? (parsedBody as { error?: Record<string, unknown> }).error
           : undefined;
       const providerCode = extractPrimitiveErrorCode(errObj?.code);
-      const allowlistedMessage = providerCode ? META_ERROR_ALLOWLIST[providerCode] : undefined;
+      const allowlistedMessage = lookupMetaErrorMessage(providerCode);
 
       // R-P1-01: Only HTTP 429 is retryable pre-acceptance; generic HTTP 503 is ambiguous on non-idempotent POST (RFC 9110).
       if (response.status === 429) {
@@ -723,7 +728,7 @@ export function parseWhatsAppWebhookPayload(body: unknown): ParsedWhatsAppWebhoo
           // R-P2-03: Never echo arbitrary provider errorTitle text for unknown error codes.
           const errorTitle =
             errorCode !== null
-              ? META_ERROR_ALLOWLIST[errorCode] ?? 'WhatsApp delivery error reported by provider.'
+              ? lookupMetaErrorMessage(errorCode) ?? 'WhatsApp delivery error reported by provider.'
               : undefined;
 
           statuses.push({

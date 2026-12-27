@@ -182,6 +182,10 @@ function validateNotes(notes: unknown): { ok: true; value: Record<string, string
   if (!notes || typeof notes !== 'object' || Array.isArray(notes)) {
     return { ok: false, message: 'notes must be a plain object with string keys and values.' };
   }
+  const proto = Object.getPrototypeOf(notes);
+  if (proto !== Object.prototype && proto !== null) {
+    return { ok: false, message: 'notes must be a plain object with string keys and values.' };
+  }
   const entries = Object.entries(notes as Record<string, unknown>);
   if (entries.length > MAX_NOTES_ENTRIES) {
     return { ok: false, message: `notes supports at most ${MAX_NOTES_ENTRIES} entries.` };
@@ -202,15 +206,31 @@ function validateNotes(notes: unknown): { ok: true; value: Record<string, string
 function extractAllowlistedErrorCode(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
-  return PROVIDER_ERROR_CODE_REGEX.test(trimmed) ? trimmed : null;
+  if (!PROVIDER_ERROR_CODE_REGEX.test(trimmed)) return null;
+  return Object.hasOwn(RAZORPAY_ERROR_ALLOWLIST, trimmed) ? trimmed : null;
 }
 
-/** Safely serializes a Razorpay order payload, classifying circular/BigInt failures as INVALID_PAYLOAD. */
+function lookupRazorpayErrorMessage(code: string | null): string | undefined {
+  if (!code || !Object.hasOwn(RAZORPAY_ERROR_ALLOWLIST, code)) return undefined;
+  return RAZORPAY_ERROR_ALLOWLIST[code];
+}
+
+/** Safely serializes a Razorpay order payload, classifying circular/BigInt/non-string failures as INVALID_PAYLOAD. */
 export function serializeRazorpayOrderPayload(
   payload: unknown
 ): { readonly ok: true; readonly body: string } | { readonly ok: false; readonly errorCode: 'INVALID_PAYLOAD'; readonly errorMessage: string; readonly outcome: 'REJECTED'; readonly retryable: false } {
   try {
-    return { ok: true, body: JSON.stringify(payload) };
+    const body = JSON.stringify(payload);
+    if (typeof body !== 'string') {
+      return {
+        ok: false,
+        errorCode: 'INVALID_PAYLOAD',
+        errorMessage: 'Order payload could not be serialized to JSON.',
+        outcome: 'REJECTED',
+        retryable: false,
+      };
+    }
+    return { ok: true, body };
   } catch {
     return {
       ok: false,
@@ -390,7 +410,7 @@ export async function createRazorpayOrder(
           ? (parsedBody as { error?: Record<string, unknown> }).error
           : undefined;
       const providerCode = extractAllowlistedErrorCode(errObj?.code);
-      const allowlistedMessage = providerCode ? RAZORPAY_ERROR_ALLOWLIST[providerCode] : undefined;
+      const allowlistedMessage = lookupRazorpayErrorMessage(providerCode);
 
       // P2-04: Never echo arbitrary non-JSON provider diagnostic text
       if (response.status === 429) {
@@ -627,9 +647,17 @@ export function parseRazorpayPaymentWebhook(body: unknown): ParsedRazorpayPaymen
       return null;
     }
 
+    const expectedStatus =
+      event === 'payment.captured'
+        ? 'captured'
+        : event === 'payment.failed'
+          ? 'failed'
+          : 'authorized';
+    if (status !== expectedStatus) return null;
+
     const orderId = asNonEmptyTrimmedString(paymentEntity.order_id);
     const errorCode = extractAllowlistedErrorCode(paymentEntity.error_code) ?? undefined;
-    const errorDescription = errorCode ? RAZORPAY_ERROR_ALLOWLIST[errorCode] : undefined;
+    const errorDescription = lookupRazorpayErrorMessage(errorCode ?? null);
 
     return {
       event,
@@ -661,7 +689,9 @@ export function parseRazorpayPaymentWebhook(body: unknown): ParsedRazorpayPaymen
       orderAmountPaise === undefined ||
       orderAmountPaidPaise === undefined ||
       !orderCurrency ||
-      !orderStatus
+      !orderStatus ||
+      orderStatus !== 'paid' ||
+      orderAmountPaidPaise !== orderAmountPaise
     ) {
       return null;
     }
@@ -677,15 +707,18 @@ export function parseRazorpayPaymentWebhook(body: unknown): ParsedRazorpayPaymen
     if (payloadObj.payment !== undefined) {
       if (!paymentEntity) return null;
       paymentId = asNonEmptyTrimmedString(paymentEntity.id);
+      const paymentOrderId = asNonEmptyTrimmedString(paymentEntity.order_id);
       paymentAmountPaise = asNonNegativeSafeInt(paymentEntity.amount);
       paymentCurrency = asNonEmptyTrimmedString(paymentEntity.currency);
       paymentStatus = asNonEmptyTrimmedString(paymentEntity.status);
       if (
         !paymentId ||
         !paymentId.startsWith('pay_') ||
+        paymentOrderId !== orderId ||
         paymentAmountPaise === undefined ||
+        paymentAmountPaise > orderAmountPaise ||
         !paymentCurrency ||
-        !paymentStatus
+        paymentStatus !== 'captured'
       ) {
         return null;
       }
