@@ -5154,3 +5154,90 @@ test('[T-V1438-01] V14.38 Behavioral: 2-segment HMAC session token rejected, v3 
   assert.equal(api.shouldMarkQrRedeemed(mintedCheckIn, 'jti-exact-42', 'CHECK_OUT'), false);
   assert.equal(api.shouldMarkQrRedeemed(null, 'jti-exact-42', 'CHECK_IN'), false);
 });
+
+test('[T-V1439-01] V14.39 Behavioral: 401 INVALID_QR_TOKEN stays logged in & maps to FAILED_EXPIRED, genuine 401 clears session, Date bounds enforced, and missing server purpose does not redeem', async () => {
+  const api = await import('./productApiClient');
+  const queue = await import('./offlineActionQueue');
+  const geo = await import('./geoLocation');
+  const fs = await import('fs');
+  const path = await import('path');
+
+  // 1. P1-OFFLINE-01: HTTP 401 INVALID_QR_TOKEN must NOT be AUTH_REQUIRED and must NOT clear session
+  assert.equal(api.isQrDomainErrorCode('INVALID_QR_TOKEN'), true);
+  assert.equal(api.isQrDomainErrorCode('QR_ALREADY_USED'), true);
+  assert.equal(api.isQrDomainErrorCode('AUTH_REQUIRED'), false);
+  assert.equal(api.isQrDomainErrorCode('SESSION_EXPIRED'), false);
+  assert.equal(api.isQrDomainErrorCode('INVALID_SESSION'), false);
+
+  assert.equal(api.classifyOfflineRetryError(401, 'INVALID_QR_TOKEN'), 'QR_INVALID_OR_EXPIRED');
+  assert.equal(api.classifyOfflineRetryError(401, 'QR_ALREADY_USED'), 'QR_ALREADY_USED');
+  assert.equal(api.shouldClearSessionFor401(401, 'INVALID_QR_TOKEN'), false);
+  assert.equal(api.shouldClearSessionFor401(401, 'QR_ALREADY_USED'), false);
+  assert.equal(api.shouldClearSessionFor401(401, 'QR_TOKEN_EXPIRED'), false);
+
+  // Genuine HTTP 401 without QR code MUST still clear session & classify as AUTH_REQUIRED
+  assert.equal(api.shouldClearSessionFor401(401, 'UNAUTHORIZED'), true);
+  assert.equal(api.shouldClearSessionFor401(401, 'SESSION_EXPIRED'), true);
+  assert.equal(api.shouldClearSessionFor401(401, 'INVALID_SESSION'), true);
+  assert.equal(api.shouldClearSessionFor401(401, 'AUTH_REQUIRED'), true);
+  assert.equal(api.classifyOfflineRetryError(401, 'UNAUTHORIZED'), 'AUTH_REQUIRED');
+  assert.equal(api.classifyOfflineRetryError(401, 'SESSION_EXPIRED'), 'AUTH_REQUIRED');
+  assert.equal(api.shouldClearSessionFor401(403, 'FORBIDDEN'), false);
+
+  // 2. P2-QR-CONTRACT-01: Omitted server-confirmed purpose MUST NOT mark minted QR redeemed
+  const minted = { jti: 'jti-contract-1', purpose: 'CHECK_IN' as const };
+  assert.equal(api.shouldMarkQrRedeemed(minted, 'jti-contract-1', undefined), false);
+  assert.equal(api.shouldMarkQrRedeemed(minted, 'jti-contract-1', null), false);
+  assert.equal(api.shouldMarkQrRedeemed(minted, 'jti-contract-1', 'CHECK_IN'), true);
+
+  // 3. P2-QUEUE-VALIDATION-01: Out-of-range JS Date timestamps rejected without throwing RangeError
+  const nowMs = Date.parse('2026-12-26T18:00:00.000Z');
+  assert.equal(queue.isBoundedValidTimestampMs(-1, nowMs), false);
+  assert.equal(queue.isBoundedValidTimestampMs(8_640_000_000_000_001, nowMs), false);
+  assert.equal(queue.isBoundedValidTimestampMs(nowMs + 400 * 24 * 60 * 60 * 1000, nowMs), false);
+  assert.equal(queue.isBoundedValidTimestampMs(nowMs + 60_000, nowMs), true);
+
+  // Out-of-range v3 timestamp segment must fail cleanly (never throw from toISOString)
+  const hugeIat = '99999999999999999';
+  const hugeExp = '99999999999999999';
+  const badTsV3 = `v3.dGVuYW50.dmVudWU.YXNzaWdu.anRp.${hugeIat}.${hugeExp}.${'c'.repeat(64)}`;
+  assert.equal(queue.parseV3GateTokenStructure(badTsV3).ok, false);
+
+  // Valid v3 token whose embedded expiry is > 366 days ahead of nowMs fails sanity bound
+  const farFutureIssued = nowMs + 400 * 24 * 60 * 60 * 1000;
+  const farFutureV3 = geo.mintBoundGateQrToken({
+    tenantId: 'tenant-x',
+    venueId: 'venue-x',
+    assignmentId: 'as-x',
+    jti: 'jti-x',
+    nowMs: farFutureIssued,
+    secret: 'synthetic-test-secret-for-unit-tests-only',
+    ttlMs: 5 * 60 * 1000,
+  });
+  assert.equal(
+    queue.validateOfflineActionRecord(
+      {
+        idempotencyKey: 'off-far-future',
+        kind: 'CLOCK_QR',
+        userId: 'user-x',
+        tenantId: 'tenant-x',
+        assignmentId: 'as-x',
+        jti: 'jti-x',
+        action: 'CHECK_IN',
+        token: farFutureV3,
+        createdAt: new Date(nowMs).toISOString(),
+        expiresAt: new Date(farFutureIssued + 5 * 60 * 1000).toISOString(),
+        status: 'PENDING',
+        lastErrorCode: null,
+        lastErrorMessage: null,
+      },
+      nowMs
+    ).ok,
+    false
+  );
+
+  // 4. P2-DEP-03: CI verify job includes read-only production npm audit gate
+  const root = path.resolve(import.meta.dirname, '../..');
+  const ciSrc = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
+  assert.ok(ciSrc.includes('npm audit --omit=dev --audit-level=moderate'));
+});

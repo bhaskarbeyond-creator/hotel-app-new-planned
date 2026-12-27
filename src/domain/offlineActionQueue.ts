@@ -31,9 +31,20 @@ export type OfflineActionStatus = 'PENDING' | 'FAILED_EXPIRED' | 'AMBIGUOUS_USED
 export const MAX_OFFLINE_QUEUE_PER_OWNER = 100;
 export { MAX_QR_TOKEN_LENGTH };
 const MAX_V3_TOKEN_TTL_MS = 15 * 60 * 1000;
+const MIN_VALID_JS_DATE_MS = 0;
+const MAX_VALID_JS_DATE_MS = 8_640_000_000_000_000;
+const MAX_QUEUE_TIMESTAMP_HORIZON_MS = 366 * 24 * 60 * 60 * 1000;
 const BASE64URL_REGEX = /^[A-Za-z0-9_-]+$/;
 const DIGITS_ONLY_REGEX = /^[0-9]+$/;
 const HMAC_HEX64_REGEX = /^[0-9a-fA-F]{64}$/;
+
+export function isBoundedValidTimestampMs(ms: number, nowMs = Date.now()): boolean {
+  if (!Number.isSafeInteger(ms) || ms < MIN_VALID_JS_DATE_MS || ms > MAX_VALID_JS_DATE_MS) {
+    return false;
+  }
+  const refNow = Number.isFinite(nowMs) ? nowMs : Date.now();
+  return ms <= refNow + MAX_QUEUE_TIMESTAMP_HORIZON_MS;
+}
 
 export interface OfflineQueueOwner {
   userId: string;
@@ -162,11 +173,17 @@ export function parseV3GateTokenStructure(
   if (
     !Number.isSafeInteger(issuedAtMs) ||
     !Number.isSafeInteger(expiresAtMs) ||
-    issuedAtMs < 0 ||
+    issuedAtMs < MIN_VALID_JS_DATE_MS ||
+    issuedAtMs > MAX_VALID_JS_DATE_MS ||
+    expiresAtMs < MIN_VALID_JS_DATE_MS ||
+    expiresAtMs > MAX_VALID_JS_DATE_MS ||
     expiresAtMs <= issuedAtMs ||
     expiresAtMs - issuedAtMs > MAX_V3_TOKEN_TTL_MS
   ) {
-    return { ok: false, reason: 'Invalid v3 gate QR token lifetime (must be >0 and <=15 minutes).' };
+    return {
+      ok: false,
+      reason: 'Invalid v3 gate QR token lifetime or out-of-range timestamp (must be valid Date and <=15 minutes).',
+    };
   }
 
   return {
@@ -259,7 +276,18 @@ export function validateOfflineActionRecord(
     return { ok: false, reason: 'Offline action jti does not match embedded v3 token jti.' };
   }
   const tokenExpMs = tokenInfo.value.expiresAtMs;
+  const createdMs = Date.parse(value.createdAt);
   const recordExpMs = Date.parse(value.expiresAt);
+  if (
+    !isBoundedValidTimestampMs(createdMs, nowMs) ||
+    !isBoundedValidTimestampMs(recordExpMs, nowMs) ||
+    !isBoundedValidTimestampMs(tokenExpMs, nowMs)
+  ) {
+    return {
+      ok: false,
+      reason: 'Offline action timestamp is outside valid Date bounds or exceeds 366-day sanity horizon.',
+    };
+  }
   if (recordExpMs !== tokenExpMs) {
     return { ok: false, reason: 'Offline action expiresAt must match embedded v3 token expiry.' };
   }

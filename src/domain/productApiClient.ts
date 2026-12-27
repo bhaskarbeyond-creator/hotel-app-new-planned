@@ -369,17 +369,50 @@ export function createSelectionNavTracker(): SelectionNavTracker {
 }
 
 /**
- * V14.38 (`P1-QR-LIFECYCLE-01`): A minted QR card may ONLY be marked `REDEEMED`
- * when the server-confirmed `jti` AND `purpose` match that exact minted token.
- * Prevents scanning one token from erroneously marking a different minted token redeemed.
+ * V14.38 / V14.39 (`P1-QR-LIFECYCLE-01`, `P2-QR-CONTRACT-01`): A minted QR card
+ * may ONLY be marked `REDEEMED` when the server response explicitly confirms BOTH
+ * `jti` AND `purpose` (`action`). Never falls back to requested purpose when omitted.
  */
 export function shouldMarkQrRedeemed(
   minted: { jti: string; purpose: ClientQrPurpose } | null | undefined,
   confirmedJti: string,
-  confirmedPurpose: ClientQrPurpose
+  confirmedPurpose: ClientQrPurpose | null | undefined
 ): boolean {
   if (!minted || !minted.jti.trim() || !confirmedJti.trim()) return false;
+  if (confirmedPurpose !== 'CHECK_IN' && confirmedPurpose !== 'CHECK_OUT') return false;
   return minted.jti === confirmedJti && minted.purpose === confirmedPurpose;
+}
+
+/**
+ * V14.39 (`P1-OFFLINE-01`): Identifies QR-domain application error codes that
+ * can be returned with HTTP 401/400/409/422 without meaning the user's bearer
+ * session is invalid or expired.
+ */
+export function isQrDomainErrorCode(errorCode: string): boolean {
+  const upper = errorCode.trim().toUpperCase();
+  if (!upper) return false;
+  return (
+    upper === 'INVALID_QR_TOKEN' ||
+    upper === 'QR_ALREADY_USED' ||
+    upper.startsWith('QR_') ||
+    upper.startsWith('INVALID_QR') ||
+    upper.includes('QR_TOKEN') ||
+    upper.includes('QR_EXPIRED') ||
+    upper.includes('QR_INVALID') ||
+    upper.includes('QR_ALREADY_USED') ||
+    upper.includes('QR_REPLAY')
+  );
+}
+
+/**
+ * V14.39 (`P1-OFFLINE-01`): Determines whether an HTTP error must clear the
+ * authenticated user's session. Never logs out the user for `401 INVALID_QR_TOKEN`
+ * or other QR-domain errors; clears strictly for genuine auth/session failures.
+ */
+export function shouldClearSessionFor401(status: number, errorCode: string): boolean {
+  if (status !== 401) return false;
+  if (isQrDomainErrorCode(errorCode)) return false;
+  return true;
 }
 
 export type OfflineRetryErrorKind =
@@ -389,25 +422,35 @@ export type OfflineRetryErrorKind =
   | 'TRANSIENT_OR_OTHER';
 
 /**
- * V14.38 (`P1-OFFLINE-01`): Classifies offline-queue retry failures so the UI
- * gives honest, safe recovery guidance without faking success or dropping retryable items.
+ * V14.38 / V14.39 (`P1-OFFLINE-01`): Classifies offline-queue retry failures.
+ * Checks exact QR-domain codes (`INVALID_QR_TOKEN`, `QR_ALREADY_USED`, etc.)
+ * BEFORE checking generic HTTP `401`/`403` status so a bad QR never logs the user out.
  */
 export function classifyOfflineRetryError(
   status: number,
   errorCode: string
 ): OfflineRetryErrorKind {
   const upper = errorCode.trim().toUpperCase();
-  if (status === 401 || status === 403) {
-    return 'AUTH_REQUIRED';
-  }
-  if (upper.includes('QR_ALREADY_USED') || upper.includes('ALREADY_USED') || upper.includes('REPLAY')) {
+  if (upper === 'QR_ALREADY_USED' || upper.includes('ALREADY_USED') || upper.includes('REPLAY')) {
     return 'QR_ALREADY_USED';
+  }
+  // Check exact QR-domain error codes (including 401 INVALID_QR_TOKEN) BEFORE generic 401/403
+  if (isQrDomainErrorCode(upper)) {
+    return 'QR_INVALID_OR_EXPIRED';
+  }
+  // Check explicit auth/session error codes and HTTP 401/403 BEFORE generic "EXPIRED" substring
+  if (
+    status === 401 ||
+    status === 403 ||
+    upper === 'AUTH_REQUIRED' ||
+    upper === 'SESSION_EXPIRED' ||
+    upper === 'INVALID_SESSION' ||
+    upper === 'UNAUTHORIZED'
+  ) {
+    return 'AUTH_REQUIRED';
   }
   if (
     upper.includes('EXPIRED') ||
-    upper.includes('INVALID_QR') ||
-    upper.includes('QR_INVALID') ||
-    upper.includes('QR_TOKEN') ||
     upper.includes('INVALID_TOKEN') ||
     upper.includes('MALFORMED_TOKEN') ||
     upper.includes('MISMATCH') ||

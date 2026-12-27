@@ -41,6 +41,7 @@ import {
   createDetailRequestTracker,
   createSelectionNavTracker,
   createSessionGenGuard,
+  shouldClearSessionFor401,
   shouldMarkQrRedeemed,
   shouldPreserveDraftForIdentity,
   validateAssignmentMutationResponse,
@@ -532,7 +533,12 @@ export function ProductShellView() {
           if (res.status === 429) {
             setCooldownSeconds(safeRetry ?? 30);
           }
-          if (res.status === 401 && activeToken && path !== '/api/v1/auth/login') {
+          // V14.39 (`P1-OFFLINE-01`): Never clear session on QR-domain 401s like INVALID_QR_TOKEN
+          if (
+            shouldClearSessionFor401(res.status, code) &&
+            activeToken &&
+            path !== '/api/v1/auth/login'
+          ) {
             clearSession(
               {
                 status: 401,
@@ -1008,17 +1014,19 @@ export function ProductShellView() {
       return;
     }
     setActiveScannerAssignmentId(null);
-    // P1-QR-LIFECYCLE-01: Mark REDEEMED strictly when server-confirmed jti + purpose match the minted token
-    const confirmedPurpose = res.data.action ?? action;
+    // P1-QR-LIFECYCLE-01 / P2-QR-CONTRACT-01: Require explicit server-confirmed jti + action (no fallback)
+    const serverConfirmedPurpose = res.data.action;
     setMintedQrByAssignment((prev) => {
       const existing = prev[assignmentId];
-      if (!shouldMarkQrRedeemed(existing, res.data.jti, confirmedPurpose)) return prev;
+      if (!shouldMarkQrRedeemed(existing, res.data.jti, serverConfirmedPurpose)) return prev;
       return {
         ...prev,
         [assignmentId]: { ...existing, status: 'REDEEMED' },
       };
     });
-    setToast(`Recorded ${confirmedPurpose} event via single-use QR (${res.data.jti.slice(0, 8)}…).`);
+    setToast(
+      `Recorded ${serverConfirmedPurpose ?? action} event via single-use QR (${res.data.jti.slice(0, 8)}…).`
+    );
     await loadBookings({ opGen });
     if (!sessionGuardRef.current.isCurrent(opGen)) return;
     if (selectionNavRef.current.shouldRefresh(navGenAtStart, targetBookingId)) {
@@ -1087,11 +1095,11 @@ export function ProductShellView() {
       }
       return;
     }
-    const confirmedPurpose = res.data.action ?? record.action;
-    // P1-QR-LIFECYCLE-01: Correlate redeemed QR strictly to exact server-confirmed jti + purpose
+    // P1-QR-LIFECYCLE-01 / P2-QR-CONTRACT-01: Require explicit server-confirmed jti + action (no fallback)
+    const serverConfirmedPurpose = res.data.action;
     setMintedQrByAssignment((prev) => {
       const existing = prev[record.assignmentId];
-      if (!shouldMarkQrRedeemed(existing, res.data.jti, confirmedPurpose)) return prev;
+      if (!shouldMarkQrRedeemed(existing, res.data.jti, serverConfirmedPurpose)) return prev;
       return {
         ...prev,
         [record.assignmentId]: { ...existing, status: 'REDEEMED' },
@@ -1100,7 +1108,9 @@ export function ProductShellView() {
     // Purge synced record from IndexedDB immediately so old gate tokens never linger
     await defaultOfflineActionQueue.markSynced(record.idempotencyKey, owner);
     if (!sessionGuardRef.current.isCurrent(opGen)) return;
-    setToast(`Synced queued ${confirmedPurpose} with server confirmation (jti: ${res.data.jti.slice(0, 8)}…).`);
+    setToast(
+      `Synced queued ${serverConfirmedPurpose ?? record.action} with server confirmation (jti: ${res.data.jti.slice(0, 8)}…).`
+    );
     await Promise.all([refreshOfflineQueue(owner), loadBookings({ opGen })]);
   };
 
