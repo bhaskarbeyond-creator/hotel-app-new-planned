@@ -2,7 +2,7 @@
  * B13 — Buyer Supervisor Muster Mode (Preview / Live-Prop Ready)
  * Role-wise Committed vs Arrived vs Shortfall table with replacement ETA & timestamp.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, Users } from 'lucide-react';
 import { useI18n } from '../i18n';
 import {
@@ -90,14 +90,22 @@ export function BuyerMusterPanel({
   const [standby, setStandby] = useState<StandbyPoolRecord[]>([]);
   const [alertError, setAlertError] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const sessionGenRef = useRef(0);
 
   const activeRows = rows ?? PREVIEW_MUSTER_ROWS;
-  const usingPreview = !isAuthenticated && mode !== 'LIVE';
+  const headcountsArePreview = !rows;
+  const usingPreview = !isAuthenticated && headcountsArePreview;
 
   const totals = useMemo(() => computeMusterTotals(activeRows), [activeRows]);
 
   useEffect(() => {
-    let active = true;
+    const gen = ++sessionGenRef.current;
+    // A51-10: Immediately clear prior-session data when authToken changes/clears
+    setAlerts([]);
+    setStandby([]);
+    setAlertError(null);
+    setUpdatingId(null);
+
     if (!authToken) {
       setMode('OFFLINE');
       return;
@@ -107,20 +115,18 @@ export function BuyerMusterPanel({
         listShiftAlerts(authToken),
         listStandbyPool(authToken),
       ]);
-      if (!active) return;
+      if (sessionGenRef.current !== gen) return;
       if (alertsRes.ok) {
         setAlerts(alertsRes.data);
         setMode('LIVE');
       } else {
         setMode('OFFLINE');
+        if (alertsRes.mode === 'ERROR') setAlertError(alertsRes.error);
       }
       if (standbyRes.ok) {
         setStandby(standbyRes.data);
       }
     })();
-    return () => {
-      active = false;
-    };
   }, [authToken]);
 
   const handleAlertTransition = async (id: string, status: 'ACKNOWLEDGED' | 'RESOLVED') => {
@@ -128,10 +134,12 @@ export function BuyerMusterPanel({
       setAlertError(OFFLINE_BADGE_LABEL);
       return;
     }
+    const gen = sessionGenRef.current;
     setAlertError(null);
     setUpdatingId(id);
     try {
       const res = await updateShiftAlertStatus(id, { status }, authToken);
+      if (sessionGenRef.current !== gen) return;
       if (!res.ok) {
         if (res.mode === 'OFFLINE') setMode('OFFLINE');
         setAlertError(res.error);
@@ -140,9 +148,16 @@ export function BuyerMusterPanel({
       setMode('LIVE');
       setAlerts((prev) => prev.map((a) => (a.id === id ? res.data : a)));
     } finally {
-      setUpdatingId(null);
+      if (sessionGenRef.current === gen) setUpdatingId(null);
     }
   };
+
+  const badgeLabel =
+    mode === 'LIVE'
+      ? headcountsArePreview
+        ? 'LIVE ALERTS · Headcounts preview'
+        : LIVE_BADGE_LABEL
+      : OFFLINE_BADGE_LABEL;
 
   return (
     <section
@@ -164,12 +179,12 @@ export function BuyerMusterPanel({
               <span
                 data-testid="muster-mode-badge"
                 className={`text-[11px] font-mono px-2 py-0.5 rounded border ${
-                  mode === 'LIVE'
+                  mode === 'LIVE' && !headcountsArePreview
                     ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]'
                     : 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]'
                 }`}
               >
-                {mode === 'LIVE' ? LIVE_BADGE_LABEL : OFFLINE_BADGE_LABEL}
+                {badgeLabel}
               </span>
               <span className="text-xs font-mono text-[#475569] tabular-nums">
                 B13 · {usingPreview ? t('muster.previewSource') : t('muster.liveSource')} · {t('muster.lastUpdatedLabel')}: {snapshotLabel}

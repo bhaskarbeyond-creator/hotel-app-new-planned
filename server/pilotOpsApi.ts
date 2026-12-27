@@ -1,25 +1,27 @@
 /**
- * AtithiOps V14.51 — Wave A Additive Pilot #001 API Router (`/api/v1/pilot-ops/*`)
+ * AtithiOps V14.51.1 — Wave A Hardened Pilot #001 API Router (`/api/v1/pilot-ops/*`)
  *
- * Security & Integrity Guarantees:
- *   - Fail-closed session auth reusing `verifyProductSessionToken` + durable `isSessionActive`
- *     (plus fallback verification for engine HMAC session tokens when `sub` is a strict UUID).
- *     ZERO edits to frozen `server/auth.ts` or `server/productApi.ts`.
- *   - Never reads `tenantId` or `userId` from client headers or body for scoping.
- *   - Deny-by-default RBAC on every route.
- *   - Strict `zod/mini` (`z.strictObject`) validation on every body and param.
- *   - Fail-closed `400 INVALID_MASKED_KYC` rejecting full Aadhaar/PAN, dotted/spaced/hyphenated,
- *     Devanagari digits, or any non-4-char value without ever echoing raw input.
- *   - Every DB query runs inside `withTenantTx` with `app.tenant_id` (forced RLS).
- *   - Returns honest `503 DB_UNAVAILABLE` when PostgreSQL pool is absent (zero fake persistence).
- *   - Consistent `{ ok: true, data }` / `{ ok: false, error, code }` envelope; zero SQL/stack leaks.
+ * Security & Integrity Guarantees (A51-03..A51-06, A51-09, A51-11, A51-14):
+ *   - A51-03: Verifies connected DB role is restricted (`!rolsuper && !rolbypassrls`),
+ *             cached per pool, failing closed with `503 DB_ROLE_UNSAFE`.
+ *   - A51-04: Requires a verified durable **product session** (`verifyProductSessionToken` +
+ *             `isSessionActive`). Bare engine tokens are rejected with `401 UNAUTHORIZED`.
+ *   - A51-05: Workers access only their own KYC records; agencies/admins creating KYC
+ *             verify `worker_user_id` exists in `atithi_product_v1.users` in the same tenant;
+ *             agencies read only workers scoped to `workers.agency_id`.
+ *   - A51-06: `owner_agency_id` ownership scoping on `agency_standby_pool`; safe `shift_ref`
+ *             regex; explicit `shift_alerts` transition matrix returning `409 INVALID_TRANSITION`.
+ *   - A51-09: Atomic batch `POST /api/v1/pilot-ops/dpdp-consents` (`{ items: [...] }`) in one
+ *             transaction so multi-purpose consent updates succeed or roll back atomically.
+ *   - A51-11: Dynamically recomputes effective KYC status (`EXPIRED` / `EXPIRING_SOON`) against
+ *             `Asia/Kolkata` date on `GET` without needing `UPDATE` privileges.
+ *   - A51-14: Rejects `worker_label_masked` > 48 chars, 10+ consecutive digits, PAN patterns, or `@`.
  */
 
 import crypto from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as z from 'zod/mini';
 import { STRICT_UUID_REGEX, withTenantTx, type QueryablePool } from './db';
-import { authenticateRequest } from './auth';
 import {
   hashToken,
   verifyProductSessionToken,
@@ -33,6 +35,9 @@ const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F]/;
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const AADHAAR_LAST4_REGEX = /^[0-9]{4}$/;
 const PAN_LAST4_REGEX = /^[0-9]{3}[A-Za-z]$/;
+const SAFE_SHIFT_REF_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/;
+const TEN_PLUS_DIGITS_REGEX = /[0-9]{10,}/;
+const FULL_PAN_REGEX = /[A-Za-z]{5}[0-9]{4}[A-Za-z]/;
 
 export type PilotOpsRole = ProductRole;
 
@@ -45,7 +50,6 @@ export interface PilotOpsPrincipal {
 export interface PilotOpsApiContext {
   pool: QueryablePool | null;
   productApiCtx: ProductApiContext;
-  engineSessionSecret: string;
   txRole?: 'app_runtime';
 }
 
@@ -77,6 +81,7 @@ export interface ShiftAlertRow {
   id: string;
   tenantId: string;
   workerUserId: string;
+  createdByUserId: string | null;
   shiftRef: string;
   alertType: 'RUNNING_LATE' | 'CANNOT_MAKE_IT' | 'SOS_STANDBY';
   etaMinutes: number | null;
@@ -89,6 +94,7 @@ export interface ShiftAlertRow {
 export interface StandbyPoolRow {
   id: string;
   tenantId: string;
+  ownerAgencyId: string | null;
   workerLabelMasked: string;
   roleName: string;
   priorityRank: number;
@@ -97,12 +103,8 @@ export interface StandbyPoolRow {
   updatedAt: string;
 }
 
-const VALID_PRODUCT_ROLES: ReadonlySet<string> = new Set<PilotOpsRole>([
-  'BUYER',
-  'AGENCY',
-  'WORKER',
-  'ADMIN',
-]);
+// Per-pool cache for restricted DB role verification (A51-03)
+const verifiedRestrictedRoleCache = new WeakMap<QueryablePool, boolean>();
 
 const nonEmptyCleanText = (maxLen: number) =>
   z.string().check(
@@ -123,12 +125,16 @@ const optionalCleanNote = (maxLen: number) =>
 
 const uuidString = z.string().check(z.refine((v) => STRICT_UUID_REGEX.test(v)));
 
-const dpdpCreateSchema = z.strictObject({
+const dpdpItemSchema = z.strictObject({
   purpose: nonEmptyCleanText(80),
   granted: z.boolean(),
   requestType: z.enum(['CONSENT', 'WITHDRAW', 'EXPORT']),
   locale: z.enum(['en', 'te', 'hi']),
   policyVersion: nonEmptyCleanText(32),
+});
+
+const dpdpBatchSchema = z.strictObject({
+  items: z.array(dpdpItemSchema).check(z.minLength(1), z.maxLength(10)),
 });
 
 const kycCreateSchema = z.strictObject({
@@ -139,23 +145,24 @@ const kycCreateSchema = z.strictObject({
 });
 
 const shiftAlertCreateSchema = z.strictObject({
-  shiftRef: nonEmptyCleanText(64),
+  shiftRef: z.string().check(z.refine((v) => SAFE_SHIFT_REF_REGEX.test(v))),
   alertType: z.enum(['RUNNING_LATE', 'CANNOT_MAKE_IT', 'SOS_STANDBY']),
   etaMinutes: z.optional(z.nullable(z.number().check(z.int(), z.minimum(0), z.maximum(240)))),
   note: optionalCleanNote(200),
 });
 
 const shiftAlertPatchSchema = z.strictObject({
-  status: z.enum(['ACKNOWLEDGED', 'RESOLVED']),
+  status: z.enum(['OPEN', 'ACKNOWLEDGED', 'RESOLVED']),
   note: optionalCleanNote(200),
 });
 
 const standbyCreateSchema = z.strictObject({
-  workerLabelMasked: nonEmptyCleanText(64),
+  workerLabelMasked: nonEmptyCleanText(48),
   roleName: nonEmptyCleanText(64),
   priorityRank: z.number().check(z.int(), z.minimum(1), z.maximum(999)),
   availabilityStatus: z.optional(z.enum(['READY', 'ASSIGNED', 'UNAVAILABLE'])),
   swapReason: optionalCleanNote(200),
+  ownerAgencyId: z.optional(uuidString),
 });
 
 const standbyPatchSchema = z.strictObject({
@@ -164,7 +171,7 @@ const standbyPatchSchema = z.strictObject({
   swapReason: optionalCleanNote(200),
 });
 
-const ALLOWED_ALERT_TRANSITIONS: Readonly<
+export const ALLOWED_ALERT_TRANSITIONS: Readonly<
   Record<ShiftAlertRow['status'], ReadonlySet<ShiftAlertRow['status']>>
 > = {
   OPEN: new Set(['ACKNOWLEDGED', 'RESOLVED']),
@@ -182,7 +189,7 @@ function isValidIsoDate(raw: string): boolean {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
-function getIstIsoDate(now: Date = new Date()): string {
+export function getIstIsoDate(now: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Kolkata',
     year: 'numeric',
@@ -191,25 +198,47 @@ function getIstIsoDate(now: Date = new Date()): string {
   }).format(now);
 }
 
-function deriveInitialKycStatus(
+/**
+ * Computes effective KYC status against the current `Asia/Kolkata` business date.
+ * Never overrides `REJECTED`; dynamically flags `EXPIRED` and `EXPIRING_SOON` (<= 30 days).
+ */
+export function computeEffectiveKycStatus(
+  storedStatus: WorkerKycDocRow['status'],
   expiryDate: string,
   now: Date = new Date()
-): 'PENDING' | 'EXPIRING_SOON' | 'EXPIRED' {
+): WorkerKycDocRow['status'] {
+  if (storedStatus === 'REJECTED') return 'REJECTED';
+  if (!isValidIsoDate(expiryDate)) return storedStatus;
   const todayIst = getIstIsoDate(now);
   if (expiryDate < todayIst) return 'EXPIRED';
   const [ty, tm, td] = todayIst.split('-').map(Number);
   const [ey, em, ed] = expiryDate.split('-').map(Number);
-  const todayMs = Date.UTC(ty, tm - 1, td);
-  const expMs = Date.UTC(ey, em - 1, ed);
-  const diffDays = Math.floor((expMs - todayMs) / (24 * 60 * 60 * 1000));
+  const diffDays = Math.floor(
+    (Date.UTC(ey, em - 1, ed) - Date.UTC(ty, tm - 1, td)) / (24 * 60 * 60 * 1000)
+  );
   if (diffDays <= 30) return 'EXPIRING_SOON';
-  return 'PENDING';
+  return storedStatus === 'VERIFIED' ? 'VERIFIED' : 'PENDING';
 }
 
 export function isStrictMaskedKycLast4(docType: 'AADHAAR' | 'PAN', value: string): boolean {
   if (typeof value !== 'string' || value.length !== 4) return false;
   if (docType === 'AADHAAR') return AADHAAR_LAST4_REGEX.test(value);
   return PAN_LAST4_REGEX.test(value);
+}
+
+/**
+ * A51-14: Strict check ensuring standby labels are genuinely masked (max 48 chars,
+ * no 10+ consecutive digits, no PAN pattern, no '@' email markers).
+ */
+export function isSafeMaskedStandbyLabel(raw: string): boolean {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (trimmed.length < 1 || trimmed.length > 48) return false;
+  if (CONTROL_CHARS_REGEX.test(raw)) return false;
+  if (TEN_PLUS_DIGITS_REGEX.test(trimmed)) return false;
+  if (FULL_PAN_REGEX.test(trimmed)) return false;
+  if (trimmed.includes('@')) return false;
+  return true;
 }
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
@@ -276,49 +305,87 @@ function extractBearerToken(req: IncomingMessage): string | null {
   return token.length > 0 ? token : null;
 }
 
-async function resolvePrincipal(
+/**
+ * A51-04: Strictly requires a valid durable product session (`product-v1`).
+ * Bare engine session tokens are NEVER accepted on `/api/v1/pilot-ops/*`.
+ */
+async function resolveProductPrincipal(
   req: IncomingMessage,
   ctx: PilotOpsApiContext
 ): Promise<PilotOpsPrincipal | null> {
   const token = extractBearerToken(req);
   if (!token) return null;
+  if (!ctx.productApiCtx.productSessionSecret) return null;
 
   const nowSec = Math.floor(Date.now() / 1000);
-  if (ctx.productApiCtx.productSessionSecret) {
-    const prodClaims = verifyProductSessionToken(token, ctx.productApiCtx.productSessionSecret, nowSec);
-    if (prodClaims) {
-      const active = await ctx.productApiCtx.repository.isSessionActive(
-        prodClaims.tenantId,
-        prodClaims.jti,
-        hashToken(token),
-        prodClaims.role,
-        nowSec
+  const prodClaims = verifyProductSessionToken(token, ctx.productApiCtx.productSessionSecret, nowSec);
+  if (!prodClaims) return null;
+
+  const active = await ctx.productApiCtx.repository.isSessionActive(
+    prodClaims.tenantId,
+    prodClaims.jti,
+    hashToken(token),
+    prodClaims.role,
+    nowSec
+  );
+  if (!active) return null;
+
+  return {
+    userId: prodClaims.sub,
+    tenantId: prodClaims.tenantId,
+    role: prodClaims.role,
+  };
+}
+
+/**
+ * A51-03: Verifies the connected PostgreSQL role is neither SUPERUSER nor BYPASSRLS.
+ * Cached per pool instance so hot-path overhead is zero after the initial check.
+ */
+async function ensureRestrictedDbRole(
+  pool: QueryablePool,
+  txRole?: 'app_runtime'
+): Promise<'ok' | 'unsafe' | 'unavailable'> {
+  if (verifiedRestrictedRoleCache.has(pool)) {
+    return verifiedRestrictedRoleCache.get(pool) ? 'ok' : 'unsafe';
+  }
+  try {
+    let row: { rolsuper?: unknown; rolbypassrls?: unknown } | undefined;
+    if (txRole === 'app_runtime') {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('SET LOCAL ROLE app_runtime');
+        const q = await client.query(
+          `SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user`
+        );
+        row = q.rows[0];
+        await client.query('COMMIT');
+      } catch {
+        try {
+          await client.query('ROLLBACK');
+        } catch {
+          // ignore rollback error during probe
+        }
+        return 'unavailable';
+      } finally {
+        client.release();
+      }
+    } else {
+      const q = await pool.query(
+        `SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user`
       );
-      if (!active) return null;
-      return {
-        userId: prodClaims.sub,
-        tenantId: prodClaims.tenantId,
-        role: prodClaims.role,
-      };
+      row = q.rows[0];
     }
-  }
-
-  if (ctx.engineSessionSecret) {
-    const engineClaims = authenticateRequest(req, { secret: ctx.engineSessionSecret, nowSec });
-    if (
-      engineClaims &&
-      VALID_PRODUCT_ROLES.has(engineClaims.role) &&
-      STRICT_UUID_REGEX.test(engineClaims.sub)
-    ) {
-      return {
-        userId: engineClaims.sub.toLowerCase(),
-        tenantId: engineClaims.tenantId,
-        role: engineClaims.role as PilotOpsRole,
-      };
+    if (!row || typeof row.rolsuper !== 'boolean' || typeof row.rolbypassrls !== 'boolean') {
+      verifiedRestrictedRoleCache.set(pool, false);
+      return 'unsafe';
     }
+    const isSafe = !row.rolsuper && !row.rolbypassrls;
+    verifiedRestrictedRoleCache.set(pool, isSafe);
+    return isSafe ? 'ok' : 'unsafe';
+  } catch {
+    return 'unavailable';
   }
-
-  return null;
 }
 
 function safeDecodeUuidParam(rawParam: string): string | null {
@@ -366,6 +433,86 @@ function hasRoles(principal: PilotOpsPrincipal, allowed: readonly PilotOpsRole[]
   return allowed.includes(principal.role);
 }
 
+function mapConsentRow(row: Record<string, unknown>): DpdpConsentRow {
+  return {
+    id: String(row.id),
+    tenantId: String(row.tenant_id),
+    userId: String(row.user_id),
+    purpose: String(row.purpose),
+    granted: Boolean(row.granted),
+    requestType: row.request_type as DpdpConsentRow['requestType'],
+    locale: row.locale as DpdpConsentRow['locale'],
+    policyVersion: String(row.policy_version),
+    createdAt: parseIsoTimestamp(row.created_at),
+  };
+}
+
+function mapKycRow(row: Record<string, unknown>): WorkerKycDocRow {
+  const expiryDate = parseIsoDate(row.expiry_date);
+  const storedStatus = row.status as WorkerKycDocRow['status'];
+  return {
+    id: String(row.id),
+    tenantId: String(row.tenant_id),
+    workerUserId: String(row.worker_user_id),
+    docType: row.doc_type as WorkerKycDocRow['docType'],
+    last4Masked: String(row.last4_masked),
+    expiryDate,
+    status: computeEffectiveKycStatus(storedStatus, expiryDate),
+    createdAt: parseIsoTimestamp(row.created_at),
+    updatedAt: parseIsoTimestamp(row.updated_at),
+  };
+}
+
+function mapShiftAlertRow(row: Record<string, unknown>): ShiftAlertRow {
+  return {
+    id: String(row.id),
+    tenantId: String(row.tenant_id),
+    workerUserId: String(row.worker_user_id),
+    createdByUserId: row.created_by_user_id == null ? null : String(row.created_by_user_id),
+    shiftRef: String(row.shift_ref),
+    alertType: row.alert_type as ShiftAlertRow['alertType'],
+    etaMinutes: row.eta_minutes === null ? null : Number(row.eta_minutes),
+    note: row.note === null ? null : String(row.note),
+    status: row.status as ShiftAlertRow['status'],
+    createdAt: parseIsoTimestamp(row.created_at),
+    resolvedAt: row.resolved_at === null ? null : parseIsoTimestamp(row.resolved_at),
+  };
+}
+
+function mapStandbyRow(row: Record<string, unknown>): StandbyPoolRow {
+  return {
+    id: String(row.id),
+    tenantId: String(row.tenant_id),
+    ownerAgencyId: row.owner_agency_id == null ? null : String(row.owner_agency_id),
+    workerLabelMasked: String(row.worker_label_masked),
+    roleName: String(row.role_name),
+    priorityRank: Number(row.priority_rank),
+    availabilityStatus: row.availability_status as StandbyPoolRow['availabilityStatus'],
+    swapReason: row.swap_reason === null ? null : String(row.swap_reason),
+    updatedAt: parseIsoTimestamp(row.updated_at),
+  };
+}
+
+async function requireSafePool(
+  res: ServerResponse,
+  ctx: PilotOpsApiContext
+): Promise<QueryablePool | null> {
+  if (!ctx.pool) {
+    sendErr(res, 503, 'DB_UNAVAILABLE', 'Database persistence unavailable');
+    return null;
+  }
+  const roleState = await ensureRestrictedDbRole(ctx.pool, ctx.txRole);
+  if (roleState === 'unsafe') {
+    sendErr(res, 503, 'DB_ROLE_UNSAFE', 'Database connection role is not restricted');
+    return null;
+  }
+  if (roleState === 'unavailable') {
+    sendErr(res, 503, 'DB_UNAVAILABLE', 'Database persistence unavailable');
+    return null;
+  }
+  return ctx.pool;
+}
+
 /**
  * Handles all `/api/v1/pilot-ops/*` routes.
  * Returns `true` if the path belongs to pilot-ops and a response was sent, else `false`.
@@ -396,10 +543,10 @@ export async function handlePilotOpsRequest(
     return true;
   }
 
-  // Authenticate strictly via Bearer session token before any route logic
-  const principal = await resolvePrincipal(req, ctx);
+  // A51-04: Strictly require verified durable product session
+  const principal = await resolveProductPrincipal(req, ctx);
   if (!principal) {
-    sendErr(res, 401, 'UNAUTHORIZED', 'Authentication required');
+    sendErr(res, 401, 'UNAUTHORIZED', 'Verified product session required');
     return true;
   }
 
@@ -412,15 +559,13 @@ export async function handlePilotOpsRequest(
 
   try {
     // -----------------------------------------------------------------------
-    // 1. /api/v1/pilot-ops/dpdp-consents (L1/L2 — append-only)
+    // 1. /api/v1/pilot-ops/dpdp-consents (L1/L2 — append-only, atomic batch)
     // -----------------------------------------------------------------------
     if (resource === 'dpdp-consents' && rawId === undefined) {
       if (method === 'GET') {
-        if (!ctx.pool) {
-          sendErr(res, 503, 'DB_UNAVAILABLE', 'Database persistence unavailable');
-          return true;
-        }
-        const rows = await withTenantTx(ctx.pool, txCtx, async (client) => {
+        const pool = await requireSafePool(res, ctx);
+        if (!pool) return true;
+        const rows = await withTenantTx(pool, txCtx, async (client) => {
           if (principal.role === 'ADMIN') {
             const q = await client.query(
               `SELECT id, tenant_id, user_id, purpose, granted, request_type, locale, policy_version, created_at
@@ -440,18 +585,7 @@ export async function handlePilotOpsRequest(
           );
           return q.rows;
         });
-        const data: DpdpConsentRow[] = rows.map((r) => ({
-          id: String(r.id),
-          tenantId: String(r.tenant_id),
-          userId: String(r.user_id),
-          purpose: String(r.purpose),
-          granted: Boolean(r.granted),
-          requestType: r.request_type as DpdpConsentRow['requestType'],
-          locale: r.locale as DpdpConsentRow['locale'],
-          policyVersion: String(r.policy_version),
-          createdAt: parseIsoTimestamp(r.created_at),
-        }));
-        sendOk(res, 200, data);
+        sendOk(res, 200, rows.map(mapConsentRow));
         return true;
       }
 
@@ -461,48 +595,55 @@ export async function handlePilotOpsRequest(
           sendErr(res, bodyRes.status, bodyRes.code, bodyRes.error);
           return true;
         }
-        const parsed = dpdpCreateSchema.safeParse(bodyRes.value);
-        if (!parsed.success) {
-          sendErr(res, 400, 'INVALID_PAYLOAD', 'Invalid DPDP consent payload');
-          return true;
+        const isBatch = 'items' in bodyRes.value;
+        let itemsToInsert: Array<z.infer<typeof dpdpItemSchema>>;
+        if (isBatch) {
+          const parsedBatch = dpdpBatchSchema.safeParse(bodyRes.value);
+          if (!parsedBatch.success) {
+            sendErr(res, 400, 'INVALID_PAYLOAD', 'Invalid DPDP consent batch payload');
+            return true;
+          }
+          itemsToInsert = parsedBatch.data.items;
+        } else {
+          const parsedSingle = dpdpItemSchema.safeParse(bodyRes.value);
+          if (!parsedSingle.success) {
+            sendErr(res, 400, 'INVALID_PAYLOAD', 'Invalid DPDP consent payload');
+            return true;
+          }
+          itemsToInsert = [parsedSingle.data];
         }
-        if (!ctx.pool) {
-          sendErr(res, 503, 'DB_UNAVAILABLE', 'Database persistence unavailable');
-          return true;
-        }
-        const id = crypto.randomUUID();
-        const input = parsed.data;
-        const row = await withTenantTx(ctx.pool, txCtx, async (client) => {
-          const q = await client.query(
-            `INSERT INTO atithi_product_v1.dpdp_consents
-               (tenant_id, id, user_id, purpose, granted, request_type, locale, policy_version)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-             RETURNING id, tenant_id, user_id, purpose, granted, request_type, locale, policy_version, created_at`,
-            [
-              principal.tenantId,
-              id,
-              principal.userId,
-              input.purpose.trim(),
-              input.granted,
-              input.requestType,
-              input.locale,
-              input.policyVersion.trim(),
-            ]
-          );
-          return q.rows[0];
+
+        const pool = await requireSafePool(res, ctx);
+        if (!pool) return true;
+
+        // A51-09: Insert all items atomically inside one transaction
+        const inserted = await withTenantTx(pool, txCtx, async (client) => {
+          const out: Record<string, unknown>[] = [];
+          for (const input of itemsToInsert) {
+            const id = crypto.randomUUID();
+            const q = await client.query(
+              `INSERT INTO atithi_product_v1.dpdp_consents
+                 (tenant_id, id, user_id, purpose, granted, request_type, locale, policy_version)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+               RETURNING id, tenant_id, user_id, purpose, granted, request_type, locale, policy_version, created_at`,
+              [
+                principal.tenantId,
+                id,
+                principal.userId,
+                input.purpose.trim(),
+                input.granted,
+                input.requestType,
+                input.locale,
+                input.policyVersion.trim(),
+              ]
+            );
+            out.push(q.rows[0]);
+          }
+          return out;
         });
-        const data: DpdpConsentRow = {
-          id: String(row.id),
-          tenantId: String(row.tenant_id),
-          userId: String(row.user_id),
-          purpose: String(row.purpose),
-          granted: Boolean(row.granted),
-          requestType: row.request_type as DpdpConsentRow['requestType'],
-          locale: row.locale as DpdpConsentRow['locale'],
-          policyVersion: String(row.policy_version),
-          createdAt: parseIsoTimestamp(row.created_at),
-        };
-        sendOk(res, 201, data);
+
+        const mapped = inserted.map(mapConsentRow);
+        sendOk(res, 201, isBatch ? mapped : mapped[0]);
         return true;
       }
 
@@ -511,7 +652,7 @@ export async function handlePilotOpsRequest(
     }
 
     // -----------------------------------------------------------------------
-    // 2. /api/v1/pilot-ops/worker-kyc (W-05 — masked last-4 ONLY)
+    // 2. /api/v1/pilot-ops/worker-kyc (W-05 — masked last-4 ONLY, no UPDATE)
     // -----------------------------------------------------------------------
     if (resource === 'worker-kyc' && rawId === undefined) {
       if (!hasRoles(principal, ['WORKER', 'AGENCY', 'ADMIN'])) {
@@ -520,17 +661,32 @@ export async function handlePilotOpsRequest(
       }
 
       if (method === 'GET') {
-        if (!ctx.pool) {
-          sendErr(res, 503, 'DB_UNAVAILABLE', 'Database persistence unavailable');
-          return true;
-        }
-        const rows = await withTenantTx(ctx.pool, txCtx, async (client) => {
+        const pool = await requireSafePool(res, ctx);
+        if (!pool) return true;
+        const rows = await withTenantTx(pool, txCtx, async (client) => {
           if (principal.role === 'WORKER') {
             const q = await client.query(
               `SELECT id, tenant_id, worker_user_id, doc_type, last4_masked, expiry_date, status, created_at, updated_at
                FROM atithi_product_v1.worker_kyc_docs
                WHERE worker_user_id = $1
                ORDER BY created_at DESC
+               LIMIT 100`,
+              [principal.userId]
+            );
+            return q.rows;
+          }
+          if (principal.role === 'AGENCY') {
+            // A51-05: Agency only reads KYC rows for workers belonging to their agency roster
+            const q = await client.query(
+              `SELECT k.id, k.tenant_id, k.worker_user_id, k.doc_type, k.last4_masked, k.expiry_date, k.status, k.created_at, k.updated_at
+               FROM atithi_product_v1.worker_kyc_docs k
+               WHERE EXISTS (
+                 SELECT 1 FROM atithi_product_v1.workers w
+                 WHERE w.tenant_id = k.tenant_id
+                   AND w.user_id = k.worker_user_id
+                   AND w.agency_id = $1
+               )
+               ORDER BY k.created_at DESC
                LIMIT 100`,
               [principal.userId]
             );
@@ -544,18 +700,7 @@ export async function handlePilotOpsRequest(
           );
           return q.rows;
         });
-        const data: WorkerKycDocRow[] = rows.map((r) => ({
-          id: String(r.id),
-          tenantId: String(r.tenant_id),
-          workerUserId: String(r.worker_user_id),
-          docType: r.doc_type as WorkerKycDocRow['docType'],
-          last4Masked: String(r.last4_masked),
-          expiryDate: parseIsoDate(r.expiry_date),
-          status: r.status as WorkerKycDocRow['status'],
-          createdAt: parseIsoTimestamp(r.created_at),
-          updatedAt: parseIsoTimestamp(r.updated_at),
-        }));
-        sendOk(res, 200, data);
+        sendOk(res, 200, rows.map(mapKycRow));
         return true;
       }
 
@@ -565,7 +710,7 @@ export async function handlePilotOpsRequest(
           sendErr(res, bodyRes.status, bodyRes.code, bodyRes.error);
           return true;
         }
-        // Fail-closed masked last-4 check before schema errors so all overlength/raw IDs return INVALID_MASKED_KYC
+        // Fail-closed masked last-4 check before schema errors (never echo raw input)
         const rawDocType = bodyRes.value.docType;
         const rawLast4 = bodyRes.value.last4Masked;
         if (
@@ -585,20 +730,62 @@ export async function handlePilotOpsRequest(
           sendErr(res, 400, 'INVALID_MASKED_KYC', 'Only strict masked last 4 characters are permitted');
           return true;
         }
-        const normalizedLast4 =
-          input.docType === 'PAN' ? input.last4Masked.toUpperCase() : input.last4Masked;
+
+        // A51-05: Workers may only submit for their own worker_user_id
+        if (
+          principal.role === 'WORKER' &&
+          input.workerUserId !== undefined &&
+          input.workerUserId.toLowerCase() !== principal.userId
+        ) {
+          sendErr(res, 403, 'FORBIDDEN', 'Workers may only submit KYC metadata for themselves');
+          return true;
+        }
+
         const targetWorkerId =
           principal.role === 'WORKER'
             ? principal.userId
-            : (input.workerUserId ?? principal.userId).toLowerCase();
-        const derivedStatus = deriveInitialKycStatus(input.expiryDate);
+            : (input.workerUserId ?? '').toLowerCase();
 
-        if (!ctx.pool) {
-          sendErr(res, 503, 'DB_UNAVAILABLE', 'Database persistence unavailable');
+        if (!targetWorkerId) {
+          sendErr(res, 400, 'INVALID_PAYLOAD', 'workerUserId is required for agency or admin submissions');
           return true;
         }
-        const id = crypto.randomUUID();
-        const row = await withTenantTx(ctx.pool, txCtx, async (client) => {
+
+        const pool = await requireSafePool(res, ctx);
+        if (!pool) return true;
+
+        const normalizedLast4 =
+          input.docType === 'PAN' ? input.last4Masked.toUpperCase() : input.last4Masked;
+        const derivedStatus = computeEffectiveKycStatus('PENDING', input.expiryDate);
+
+        const txResult = await withTenantTx(pool, txCtx, async (client) => {
+          // A51-05: Verify target worker user exists in same tenant (and belongs to agency roster if AGENCY)
+          if (principal.role === 'AGENCY' || principal.role === 'ADMIN') {
+            const userCheck = await client.query(
+              `SELECT id, role FROM atithi_product_v1.users
+               WHERE id = $1 AND active = true`,
+              [targetWorkerId]
+            );
+            if (userCheck.rows.length === 0) {
+              return { kind: 'not_found' as const };
+            }
+            if (userCheck.rows[0].role !== 'WORKER') {
+              return { kind: 'forbidden' as const };
+            }
+            if (principal.role === 'AGENCY') {
+              const scopeCheck = await client.query(
+                `SELECT 1 FROM atithi_product_v1.workers
+                 WHERE user_id = $1 AND agency_id = $2
+                 LIMIT 1`,
+                [targetWorkerId, principal.userId]
+              );
+              if (scopeCheck.rows.length === 0) {
+                return { kind: 'forbidden' as const };
+              }
+            }
+          }
+
+          const id = crypto.randomUUID();
           const q = await client.query(
             `INSERT INTO atithi_product_v1.worker_kyc_docs
                (tenant_id, id, worker_user_id, doc_type, last4_masked, expiry_date, status)
@@ -614,20 +801,19 @@ export async function handlePilotOpsRequest(
               derivedStatus,
             ]
           );
-          return q.rows[0];
+          return { kind: 'ok' as const, row: q.rows[0] };
         });
-        const data: WorkerKycDocRow = {
-          id: String(row.id),
-          tenantId: String(row.tenant_id),
-          workerUserId: String(row.worker_user_id),
-          docType: row.doc_type as WorkerKycDocRow['docType'],
-          last4Masked: String(row.last4_masked),
-          expiryDate: parseIsoDate(row.expiry_date),
-          status: row.status as WorkerKycDocRow['status'],
-          createdAt: parseIsoTimestamp(row.created_at),
-          updatedAt: parseIsoTimestamp(row.updated_at),
-        };
-        sendOk(res, 201, data);
+
+        if (txResult.kind === 'not_found') {
+          sendErr(res, 404, 'WORKER_NOT_FOUND', 'Target worker not found in tenant');
+          return true;
+        }
+        if (txResult.kind === 'forbidden') {
+          sendErr(res, 403, 'FORBIDDEN', 'Not permitted to submit KYC metadata for this worker');
+          return true;
+        }
+
+        sendOk(res, 201, mapKycRow(txResult.row));
         return true;
       }
 
@@ -640,14 +826,12 @@ export async function handlePilotOpsRequest(
     // -----------------------------------------------------------------------
     if (resource === 'shift-alerts' && rawId === undefined) {
       if (method === 'GET') {
-        if (!ctx.pool) {
-          sendErr(res, 503, 'DB_UNAVAILABLE', 'Database persistence unavailable');
-          return true;
-        }
-        const rows = await withTenantTx(ctx.pool, txCtx, async (client) => {
+        const pool = await requireSafePool(res, ctx);
+        if (!pool) return true;
+        const rows = await withTenantTx(pool, txCtx, async (client) => {
           if (principal.role === 'WORKER') {
             const q = await client.query(
-              `SELECT id, tenant_id, worker_user_id, shift_ref, alert_type, eta_minutes, note, status, created_at, resolved_at
+              `SELECT id, tenant_id, worker_user_id, created_by_user_id, shift_ref, alert_type, eta_minutes, note, status, created_at, resolved_at
                FROM atithi_product_v1.shift_alerts
                WHERE worker_user_id = $1
                ORDER BY created_at DESC
@@ -657,26 +841,14 @@ export async function handlePilotOpsRequest(
             return q.rows;
           }
           const q = await client.query(
-            `SELECT id, tenant_id, worker_user_id, shift_ref, alert_type, eta_minutes, note, status, created_at, resolved_at
+            `SELECT id, tenant_id, worker_user_id, created_by_user_id, shift_ref, alert_type, eta_minutes, note, status, created_at, resolved_at
              FROM atithi_product_v1.shift_alerts
              ORDER BY created_at DESC
              LIMIT 100`
           );
           return q.rows;
         });
-        const data: ShiftAlertRow[] = rows.map((r) => ({
-          id: String(r.id),
-          tenantId: String(r.tenant_id),
-          workerUserId: String(r.worker_user_id),
-          shiftRef: String(r.shift_ref),
-          alertType: r.alert_type as ShiftAlertRow['alertType'],
-          etaMinutes: r.eta_minutes === null ? null : Number(r.eta_minutes),
-          note: r.note === null ? null : String(r.note),
-          status: r.status as ShiftAlertRow['status'],
-          createdAt: parseIsoTimestamp(r.created_at),
-          resolvedAt: r.resolved_at === null ? null : parseIsoTimestamp(r.resolved_at),
-        }));
-        sendOk(res, 200, data);
+        sendOk(res, 200, rows.map(mapShiftAlertRow));
         return true;
       }
 
@@ -695,23 +867,22 @@ export async function handlePilotOpsRequest(
           sendErr(res, 400, 'INVALID_PAYLOAD', 'Invalid shift alert payload');
           return true;
         }
-        if (!ctx.pool) {
-          sendErr(res, 503, 'DB_UNAVAILABLE', 'Database persistence unavailable');
-          return true;
-        }
+        const pool = await requireSafePool(res, ctx);
+        if (!pool) return true;
         const input = parsed.data;
         const id = crypto.randomUUID();
-        const row = await withTenantTx(ctx.pool, txCtx, async (client) => {
+        const row = await withTenantTx(pool, txCtx, async (client) => {
           const q = await client.query(
             `INSERT INTO atithi_product_v1.shift_alerts
-               (tenant_id, id, worker_user_id, shift_ref, alert_type, eta_minutes, note, status)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, 'OPEN')
-             RETURNING id, tenant_id, worker_user_id, shift_ref, alert_type, eta_minutes, note, status, created_at, resolved_at`,
+               (tenant_id, id, worker_user_id, created_by_user_id, shift_ref, alert_type, eta_minutes, note, status)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'OPEN')
+             RETURNING id, tenant_id, worker_user_id, created_by_user_id, shift_ref, alert_type, eta_minutes, note, status, created_at, resolved_at`,
             [
               principal.tenantId,
               id,
               principal.userId,
-              input.shiftRef.trim(),
+              principal.userId,
+              input.shiftRef,
               input.alertType,
               input.etaMinutes ?? null,
               input.note === undefined ? null : input.note,
@@ -719,19 +890,7 @@ export async function handlePilotOpsRequest(
           );
           return q.rows[0];
         });
-        const data: ShiftAlertRow = {
-          id: String(row.id),
-          tenantId: String(row.tenant_id),
-          workerUserId: String(row.worker_user_id),
-          shiftRef: String(row.shift_ref),
-          alertType: row.alert_type as ShiftAlertRow['alertType'],
-          etaMinutes: row.eta_minutes === null ? null : Number(row.eta_minutes),
-          note: row.note === null ? null : String(row.note),
-          status: row.status as ShiftAlertRow['status'],
-          createdAt: parseIsoTimestamp(row.created_at),
-          resolvedAt: row.resolved_at === null ? null : parseIsoTimestamp(row.resolved_at),
-        };
-        sendOk(res, 201, data);
+        sendOk(res, 201, mapShiftAlertRow(row));
         return true;
       }
 
@@ -763,12 +922,10 @@ export async function handlePilotOpsRequest(
         sendErr(res, 400, 'INVALID_PAYLOAD', 'Invalid shift alert update payload');
         return true;
       }
-      if (!ctx.pool) {
-        sendErr(res, 503, 'DB_UNAVAILABLE', 'Database persistence unavailable');
-        return true;
-      }
+      const pool = await requireSafePool(res, ctx);
+      if (!pool) return true;
       const input = parsed.data;
-      const result = await withTenantTx(ctx.pool, txCtx, async (client) => {
+      const result = await withTenantTx(pool, txCtx, async (client) => {
         const cur = await client.query(
           `SELECT status FROM atithi_product_v1.shift_alerts WHERE id = $1 FOR UPDATE`,
           [id]
@@ -784,7 +941,7 @@ export async function handlePilotOpsRequest(
                note = COALESCE($2, note),
                resolved_at = CASE WHEN $1 = 'RESOLVED' THEN now() ELSE resolved_at END
            WHERE id = $3
-           RETURNING id, tenant_id, worker_user_id, shift_ref, alert_type, eta_minutes, note, status, created_at, resolved_at`,
+           RETURNING id, tenant_id, worker_user_id, created_by_user_id, shift_ref, alert_type, eta_minutes, note, status, created_at, resolved_at`,
           [input.status, input.note ?? null, id]
         );
         return { kind: 'ok' as const, row: upd.rows[0] };
@@ -794,23 +951,10 @@ export async function handlePilotOpsRequest(
         return true;
       }
       if (result.kind === 'invalid_transition') {
-        sendErr(res, 409, 'INVALID_STATUS_TRANSITION', 'Requested alert transition is not permitted');
+        sendErr(res, 409, 'INVALID_TRANSITION', 'Requested alert transition is not permitted');
         return true;
       }
-      const r = result.row;
-      const data: ShiftAlertRow = {
-        id: String(r.id),
-        tenantId: String(r.tenant_id),
-        workerUserId: String(r.worker_user_id),
-        shiftRef: String(r.shift_ref),
-        alertType: r.alert_type as ShiftAlertRow['alertType'],
-        etaMinutes: r.eta_minutes === null ? null : Number(r.eta_minutes),
-        note: r.note === null ? null : String(r.note),
-        status: r.status as ShiftAlertRow['status'],
-        createdAt: parseIsoTimestamp(r.created_at),
-        resolvedAt: r.resolved_at === null ? null : parseIsoTimestamp(r.resolved_at),
-      };
-      sendOk(res, 200, data);
+      sendOk(res, 200, mapShiftAlertRow(result.row));
       return true;
     }
 
@@ -823,30 +967,30 @@ export async function handlePilotOpsRequest(
           sendErr(res, 403, 'FORBIDDEN', 'Role not permitted to view standby pool');
           return true;
         }
-        if (!ctx.pool) {
-          sendErr(res, 503, 'DB_UNAVAILABLE', 'Database persistence unavailable');
-          return true;
-        }
-        const rows = await withTenantTx(ctx.pool, txCtx, async (client) => {
+        const pool = await requireSafePool(res, ctx);
+        if (!pool) return true;
+        const rows = await withTenantTx(pool, txCtx, async (client) => {
+          if (principal.role === 'AGENCY') {
+            // A51-06: Agencies only see their own standby entries
+            const q = await client.query(
+              `SELECT id, tenant_id, owner_agency_id, worker_label_masked, role_name, priority_rank, availability_status, swap_reason, updated_at
+               FROM atithi_product_v1.agency_standby_pool
+               WHERE owner_agency_id = $1
+               ORDER BY priority_rank ASC, updated_at DESC
+               LIMIT 100`,
+              [principal.userId]
+            );
+            return q.rows;
+          }
           const q = await client.query(
-            `SELECT id, tenant_id, worker_label_masked, role_name, priority_rank, availability_status, swap_reason, updated_at
+            `SELECT id, tenant_id, owner_agency_id, worker_label_masked, role_name, priority_rank, availability_status, swap_reason, updated_at
              FROM atithi_product_v1.agency_standby_pool
              ORDER BY priority_rank ASC, updated_at DESC
              LIMIT 100`
           );
           return q.rows;
         });
-        const data: StandbyPoolRow[] = rows.map((r) => ({
-          id: String(r.id),
-          tenantId: String(r.tenant_id),
-          workerLabelMasked: String(r.worker_label_masked),
-          roleName: String(r.role_name),
-          priorityRank: Number(r.priority_rank),
-          availabilityStatus: r.availability_status as StandbyPoolRow['availabilityStatus'],
-          swapReason: r.swap_reason === null ? null : String(r.swap_reason),
-          updatedAt: parseIsoTimestamp(r.updated_at),
-        }));
-        sendOk(res, 200, data);
+        sendOk(res, 200, rows.map(mapStandbyRow));
         return true;
       }
 
@@ -860,26 +1004,48 @@ export async function handlePilotOpsRequest(
           sendErr(res, bodyRes.status, bodyRes.code, bodyRes.error);
           return true;
         }
+        const rawLabel = bodyRes.value.workerLabelMasked;
+        if (typeof rawLabel !== 'string' || !isSafeMaskedStandbyLabel(rawLabel)) {
+          sendErr(
+            res,
+            400,
+            'INVALID_STANDBY_LABEL',
+            'Standby label must be masked (max 48 chars; no phone numbers, Aadhaar, PAN, or email)'
+          );
+          return true;
+        }
         const parsed = standbyCreateSchema.safeParse(bodyRes.value);
         if (!parsed.success) {
           sendErr(res, 400, 'INVALID_PAYLOAD', 'Invalid standby pool payload');
           return true;
         }
-        if (!ctx.pool) {
-          sendErr(res, 503, 'DB_UNAVAILABLE', 'Database persistence unavailable');
+        const input = parsed.data;
+        if (!isSafeMaskedStandbyLabel(input.workerLabelMasked)) {
+          sendErr(
+            res,
+            400,
+            'INVALID_STANDBY_LABEL',
+            'Standby label must be masked (max 48 chars; no phone numbers, Aadhaar, PAN, or email)'
+          );
           return true;
         }
-        const input = parsed.data;
+        const pool = await requireSafePool(res, ctx);
+        if (!pool) return true;
+        const ownerAgencyId =
+          principal.role === 'ADMIN' && input.ownerAgencyId
+            ? input.ownerAgencyId.toLowerCase()
+            : principal.userId;
         const id = crypto.randomUUID();
-        const row = await withTenantTx(ctx.pool, txCtx, async (client) => {
+        const row = await withTenantTx(pool, txCtx, async (client) => {
           const q = await client.query(
             `INSERT INTO atithi_product_v1.agency_standby_pool
-               (tenant_id, id, worker_label_masked, role_name, priority_rank, availability_status, swap_reason)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)
-             RETURNING id, tenant_id, worker_label_masked, role_name, priority_rank, availability_status, swap_reason, updated_at`,
+               (tenant_id, id, owner_agency_id, worker_label_masked, role_name, priority_rank, availability_status, swap_reason)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+             RETURNING id, tenant_id, owner_agency_id, worker_label_masked, role_name, priority_rank, availability_status, swap_reason, updated_at`,
             [
               principal.tenantId,
               id,
+              ownerAgencyId,
               input.workerLabelMasked.trim(),
               input.roleName.trim(),
               input.priorityRank,
@@ -889,17 +1055,7 @@ export async function handlePilotOpsRequest(
           );
           return q.rows[0];
         });
-        const data: StandbyPoolRow = {
-          id: String(row.id),
-          tenantId: String(row.tenant_id),
-          workerLabelMasked: String(row.worker_label_masked),
-          roleName: String(row.role_name),
-          priorityRank: Number(row.priority_rank),
-          availabilityStatus: row.availability_status as StandbyPoolRow['availabilityStatus'],
-          swapReason: row.swap_reason === null ? null : String(row.swap_reason),
-          updatedAt: parseIsoTimestamp(row.updated_at),
-        };
-        sendOk(res, 201, data);
+        sendOk(res, 201, mapStandbyRow(row));
         return true;
       }
 
@@ -940,11 +1096,29 @@ export async function handlePilotOpsRequest(
         sendErr(res, 400, 'INVALID_PAYLOAD', 'At least one update field is required');
         return true;
       }
-      if (!ctx.pool) {
-        sendErr(res, 503, 'DB_UNAVAILABLE', 'Database persistence unavailable');
-        return true;
-      }
-      const row = await withTenantTx(ctx.pool, txCtx, async (client) => {
+      const pool = await requireSafePool(res, ctx);
+      if (!pool) return true;
+      const row = await withTenantTx(pool, txCtx, async (client) => {
+        if (principal.role === 'AGENCY') {
+          const upd = await client.query(
+            `UPDATE atithi_product_v1.agency_standby_pool
+             SET availability_status = COALESCE($1, availability_status),
+                 priority_rank = COALESCE($2, priority_rank),
+                 swap_reason = CASE WHEN $3::boolean THEN $4 ELSE swap_reason END,
+                 updated_at = now()
+             WHERE id = $5 AND owner_agency_id = $6
+             RETURNING id, tenant_id, owner_agency_id, worker_label_masked, role_name, priority_rank, availability_status, swap_reason, updated_at`,
+            [
+              input.availabilityStatus ?? null,
+              input.priorityRank ?? null,
+              input.swapReason !== undefined,
+              input.swapReason ?? null,
+              id,
+              principal.userId,
+            ]
+          );
+          return upd.rows[0] ?? null;
+        }
         const upd = await client.query(
           `UPDATE atithi_product_v1.agency_standby_pool
            SET availability_status = COALESCE($1, availability_status),
@@ -952,7 +1126,7 @@ export async function handlePilotOpsRequest(
                swap_reason = CASE WHEN $3::boolean THEN $4 ELSE swap_reason END,
                updated_at = now()
            WHERE id = $5
-           RETURNING id, tenant_id, worker_label_masked, role_name, priority_rank, availability_status, swap_reason, updated_at`,
+           RETURNING id, tenant_id, owner_agency_id, worker_label_masked, role_name, priority_rank, availability_status, swap_reason, updated_at`,
           [
             input.availabilityStatus ?? null,
             input.priorityRank ?? null,
@@ -967,17 +1141,7 @@ export async function handlePilotOpsRequest(
         sendErr(res, 404, 'NOT_FOUND', 'Standby pool member not found');
         return true;
       }
-      const data: StandbyPoolRow = {
-        id: String(row.id),
-        tenantId: String(row.tenant_id),
-        workerLabelMasked: String(row.worker_label_masked),
-        roleName: String(row.role_name),
-        priorityRank: Number(row.priority_rank),
-        availabilityStatus: row.availability_status as StandbyPoolRow['availabilityStatus'],
-        swapReason: row.swap_reason === null ? null : String(row.swap_reason),
-        updatedAt: parseIsoTimestamp(row.updated_at),
-      };
-      sendOk(res, 200, data);
+      sendOk(res, 200, mapStandbyRow(row));
       return true;
     }
 

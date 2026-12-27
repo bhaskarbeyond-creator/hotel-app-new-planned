@@ -3,7 +3,7 @@
  * Strictly rejects full 12-digit Aadhaar or 10-character PAN input.
  * In-memory React state only — zero localStorage/IndexedDB persistence, zero fake approvals.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, IdCard, Info, ShieldAlert } from 'lucide-react';
 import { useI18n } from '../i18n';
 import {
@@ -176,6 +176,19 @@ interface PreviewKycRecord {
   persistedId?: string;
 }
 
+/**
+ * A51-11: Maps server-computed effective `EXPIRED` status to `HARD_BLOCK` for display.
+ */
+export function resolveKycDisplayStatus(
+  status: 'PENDING_VERIFICATION' | 'HARD_BLOCK' | WorkerKycRecord['status']
+): 'HARD_BLOCK' | 'EXPIRING_SOON' | 'VERIFIED' | 'REJECTED' | 'PENDING_VERIFICATION' {
+  if (status === 'HARD_BLOCK' || status === 'EXPIRED') return 'HARD_BLOCK';
+  if (status === 'EXPIRING_SOON') return 'EXPIRING_SOON';
+  if (status === 'VERIFIED') return 'VERIFIED';
+  if (status === 'REJECTED') return 'REJECTED';
+  return 'PENDING_VERIFICATION';
+}
+
 export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
   const { t } = useI18n();
   const [docType, setDocType] = useState<KycDocType>('AADHAAR');
@@ -187,26 +200,34 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
   const [savedDocs, setSavedDocs] = useState<WorkerKycRecord[]>([]);
   const [mode, setMode] = useState<PilotOpsMode>('OFFLINE');
   const [busy, setBusy] = useState(false);
+  const sessionGenRef = useRef(0);
 
   useEffect(() => {
-    let active = true;
+    const gen = ++sessionGenRef.current;
+    // A51-10: Immediately clear prior-session state on authToken change/clear
+    setLast4Input('');
+    setExpiryInput('');
+    setErrorMsg(null);
+    setClearedFullId(false);
+    setRecord(null);
+    setSavedDocs([]);
+    setBusy(false);
+
     if (!authToken) {
       setMode('OFFLINE');
       return;
     }
     void (async () => {
       const res = await listWorkerKycDocs(authToken);
-      if (!active) return;
+      if (sessionGenRef.current !== gen) return;
       if (res.ok) {
         setMode('LIVE');
         setSavedDocs(res.data);
       } else {
         setMode('OFFLINE');
+        if (res.mode === 'ERROR') setErrorMsg(res.error);
       }
     })();
-    return () => {
-      active = false;
-    };
   }, [authToken]);
 
   const getLast4ErrorText = (code: MaskedKycValidationErrorCode) => {
@@ -275,6 +296,7 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
     }
 
     setBusy(true);
+    const gen = sessionGenRef.current;
     try {
       const res = await createWorkerKycDoc(
         {
@@ -284,6 +306,7 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
         },
         authToken
       );
+      if (sessionGenRef.current !== gen) return;
       if (!res.ok) {
         if (res.mode === 'OFFLINE') {
           setMode('OFFLINE');
@@ -309,7 +332,7 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
         persistedId: res.data.id,
       });
     } finally {
-      setBusy(false);
+      if (sessionGenRef.current === gen) setBusy(false);
     }
   };
 
@@ -473,54 +496,65 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
           </div>
         </form>
 
-        {record && (
-          <div
-            role="status"
-            data-testid="kyc-result-card"
-            className={`p-4 border rounded-md space-y-2 ${
-              record.status === 'HARD_BLOCK'
-                ? 'bg-[#FEF2F2] border-[#FECACA] text-[#7F1D1D]'
-                : 'bg-[#F8FAFC] border-[#CBD5E1] text-[#0F172A]'
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-semibold">
-                {t('kyc.statusLabel')}:{' '}
-                <span className="font-mono" data-testid="kyc-result-status">
-                  {record.status === 'HARD_BLOCK' ? t('kyc.statusHardBlock') : t('kyc.statusPending')}
+        {record && (() => {
+          const effectiveDisplay = resolveKycDisplayStatus(record.status);
+          const isHardBlock = effectiveDisplay === 'HARD_BLOCK';
+          return (
+            <div
+              role="status"
+              data-testid="kyc-result-card"
+              className={`p-4 border rounded-md space-y-2 ${
+                isHardBlock
+                  ? 'bg-[#FEF2F2] border-[#FECACA] text-[#7F1D1D]'
+                  : 'bg-[#F8FAFC] border-[#CBD5E1] text-[#0F172A]'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold">
+                  {t('kyc.statusLabel')}:{' '}
+                  <span className="font-mono" data-testid="kyc-result-status">
+                    {isHardBlock ? t('kyc.statusHardBlock') : t('kyc.statusPending')}
+                  </span>
                 </span>
-              </span>
-              <span className="font-mono tabular-nums">
-                {record.docType} · XXXX-{record.maskedLast4} · {record.expiryDate}
-              </span>
+                <span className="font-mono tabular-nums">
+                  {record.docType} · XXXX-{record.maskedLast4} · {record.expiryDate}
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed">
+                {isHardBlock ? t('kyc.statusHardBlockDesc') : t('kyc.statusPendingDesc')}
+              </p>
+              <p className="text-xs opacity-90">
+                {record.persistedId
+                  ? `Saved masked metadata to PostgreSQL (ref: ${record.persistedId.slice(0, 8)}).`
+                  : `${OFFLINE_BADGE_LABEL} — ${t('kyc.submittedMsg')}`}
+              </p>
             </div>
-            <p className="text-xs leading-relaxed">
-              {record.status === 'HARD_BLOCK' || record.status === 'EXPIRED'
-                ? t('kyc.statusHardBlockDesc')
-                : t('kyc.statusPendingDesc')}
-            </p>
-            <p className="text-xs opacity-90">
-              {record.persistedId
-                ? `Saved masked metadata to PostgreSQL (ref: ${record.persistedId.slice(0, 8)}).`
-                : `${OFFLINE_BADGE_LABEL} — ${t('kyc.submittedMsg')}`}
-            </p>
-          </div>
-        )}
+          );
+        })()}
 
         {mode === 'LIVE' && savedDocs.length > 0 && (
           <div className="space-y-2 border-t border-[#E2E8F0] pt-4">
             <h3 className="text-xs font-semibold text-[#0F172A]">Saved Masked KYC Records</h3>
             <ul className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-md text-xs">
-              {savedDocs.slice(0, 6).map((doc) => (
-                <li key={doc.id} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-[#0F172A]">
-                    {doc.docType} · XXXX-{doc.last4Masked}
-                  </span>
-                  <span className="font-mono text-[#475569] tabular-nums">
-                    {doc.expiryDate} · {doc.status}
-                  </span>
-                </li>
-              ))}
+              {savedDocs.slice(0, 6).map((doc) => {
+                const display = resolveKycDisplayStatus(doc.status);
+                const isBlocked = display === 'HARD_BLOCK';
+                return (
+                  <li
+                    key={doc.id}
+                    className={`px-3 py-2 flex flex-wrap items-center justify-between gap-2 ${
+                      isBlocked ? 'bg-[#FEF2F2] text-[#7F1D1D]' : ''
+                    }`}
+                  >
+                    <span className="font-mono">
+                      {doc.docType} · XXXX-{doc.last4Masked}
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      {doc.expiryDate} · {isBlocked ? 'HARD_BLOCK (EXPIRED)' : doc.status}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         )}

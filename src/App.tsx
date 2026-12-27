@@ -115,6 +115,8 @@ function AppShell() {
   const [zipLoading, setZipLoading] = useState(false);
   const [zipSummary, setZipSummary] = useState<ZipBuildSummary | null>(null);
   const [zipError, setZipError] = useState('');
+  // A51-07: Shared in-memory product session token ONLY (never localStorage/sessionStorage).
+  const [productAuthToken, setProductAuthToken] = useState<string | null>(null);
 
   const handleDownloadZip = async () => {
     setZipLoading(true);
@@ -359,8 +361,13 @@ function AppShell() {
               {section === 'architecture' && <ArchitectureView />}
               {section === 'prototype' && <PrototypeView />}
               {section === 'wireframes' && <WireframesView viewMode={viewMode} />}
-              {section === 'hub' && <EnterpriseHubView />}
-              {section === 'live' && <ProductShellView />}
+              {section === 'hub' && <EnterpriseHubView authToken={productAuthToken} />}
+              {section === 'live' && (
+                <ProductShellView
+                  authToken={productAuthToken}
+                  onAuthTokenChange={setProductAuthToken}
+                />
+              )}
             </Suspense>
           </AppErrorBoundary>
         </main>

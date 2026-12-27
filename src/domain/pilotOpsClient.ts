@@ -1,8 +1,13 @@
 /**
- * AtithiOps V14.51 — Pure browser client for `/api/v1/pilot-ops/*` routes.
+ * AtithiOps V14.51.1 — Pure browser client for `/api/v1/pilot-ops/*` routes.
  * Zero Node / DB / server imports (keeps dist/ completely clean).
- * Honest mode reporting: never silently simulates persistence on 401/503/network failures.
+ *   - A51-12: Validates EVERY 2xx API payload with `zod/mini` (fail closed on shape mismatch).
+ *   - A51-09: Atomic batch consent writes + `reconcileConsentStateFromHistory` handling
+ *             `ALL_OPTIONAL_PURPOSES` withdrawals.
+ *   - Honest mode reporting: never silently simulates persistence on 401/503/network failures.
  */
+
+import * as z from 'zod/mini';
 
 export type PilotOpsMode = 'LIVE' | 'OFFLINE';
 
@@ -34,6 +39,7 @@ export interface ShiftAlertRecord {
   id: string;
   tenantId: string;
   workerUserId: string;
+  createdByUserId?: string | null;
   shiftRef: string;
   alertType: 'RUNNING_LATE' | 'CANNOT_MAKE_IT' | 'SOS_STANDBY';
   etaMinutes: number | null;
@@ -46,6 +52,7 @@ export interface ShiftAlertRecord {
 export interface StandbyPoolRecord {
   id: string;
   tenantId: string;
+  ownerAgencyId?: string | null;
   workerLabelMasked: string;
   roleName: string;
   priorityRank: number;
@@ -54,12 +61,128 @@ export interface StandbyPoolRecord {
   updatedAt: string;
 }
 
+export interface ReconciledConsentState {
+  whatsappAlerts: boolean;
+  qrAttendance: boolean;
+  payoutProcessing: boolean;
+}
+
+export interface DpdpConsentWriteItem {
+  purpose: string;
+  granted: boolean;
+  requestType: 'CONSENT' | 'WITHDRAW' | 'EXPORT';
+  locale: 'en' | 'te' | 'hi';
+  policyVersion: string;
+}
+
 export type PilotOpsResult<T> =
   | { ok: true; mode: 'LIVE'; status: number; data: T }
   | { ok: false; mode: 'OFFLINE' | 'ERROR'; status: number; code: string; error: string };
 
 export const LIVE_BADGE_LABEL = 'LIVE PG16';
 export const OFFLINE_BADGE_LABEL = 'PREVIEW / OFFLINE — sign in to save';
+
+const nonEmptyStr = z.string().check(z.minLength(1));
+
+export const dpdpConsentRecordSchema = z.object({
+  id: nonEmptyStr,
+  tenantId: nonEmptyStr,
+  userId: nonEmptyStr,
+  purpose: nonEmptyStr,
+  granted: z.boolean(),
+  requestType: z.enum(['CONSENT', 'WITHDRAW', 'EXPORT']),
+  locale: z.enum(['en', 'te', 'hi']),
+  policyVersion: nonEmptyStr,
+  createdAt: nonEmptyStr,
+});
+
+export const workerKycRecordSchema = z.object({
+  id: nonEmptyStr,
+  tenantId: nonEmptyStr,
+  workerUserId: nonEmptyStr,
+  docType: z.enum(['AADHAAR', 'PAN']),
+  last4Masked: z.string().check(z.minLength(4), z.maxLength(4)),
+  expiryDate: z.string().check(z.regex(/^\d{4}-\d{2}-\d{2}$/)),
+  status: z.enum(['PENDING', 'VERIFIED', 'EXPIRING_SOON', 'EXPIRED', 'REJECTED']),
+  createdAt: nonEmptyStr,
+  updatedAt: nonEmptyStr,
+});
+
+export const shiftAlertRecordSchema = z.object({
+  id: nonEmptyStr,
+  tenantId: nonEmptyStr,
+  workerUserId: nonEmptyStr,
+  createdByUserId: z.optional(z.nullable(z.string())),
+  shiftRef: nonEmptyStr,
+  alertType: z.enum(['RUNNING_LATE', 'CANNOT_MAKE_IT', 'SOS_STANDBY']),
+  etaMinutes: z.nullable(z.number().check(z.int(), z.minimum(0), z.maximum(240))),
+  note: z.nullable(z.string()),
+  status: z.enum(['OPEN', 'ACKNOWLEDGED', 'RESOLVED']),
+  createdAt: nonEmptyStr,
+  resolvedAt: z.nullable(z.string()),
+});
+
+export const standbyPoolRecordSchema = z.object({
+  id: nonEmptyStr,
+  tenantId: nonEmptyStr,
+  ownerAgencyId: z.optional(z.nullable(z.string())),
+  workerLabelMasked: nonEmptyStr,
+  roleName: nonEmptyStr,
+  priorityRank: z.number().check(z.int(), z.minimum(1), z.maximum(999)),
+  availabilityStatus: z.enum(['READY', 'ASSIGNED', 'UNAVAILABLE']),
+  swapReason: z.nullable(z.string()),
+  updatedAt: nonEmptyStr,
+});
+
+const dpdpConsentListSchema = z.array(dpdpConsentRecordSchema);
+const workerKycListSchema = z.array(workerKycRecordSchema);
+const shiftAlertListSchema = z.array(shiftAlertRecordSchema);
+const standbyPoolListSchema = z.array(standbyPoolRecordSchema);
+
+/**
+ * A51-09: Reconciles consent toggles from newest-first append-only history.
+ * Any `ALL_OPTIONAL_PURPOSES` withdrawal stops older `granted: true` rows from
+ * reappearing as active.
+ */
+export function reconcileConsentStateFromHistory(
+  records: readonly DpdpConsentRecord[]
+): ReconciledConsentState {
+  const ordered = [...records].sort((a, b) => {
+    const cmp = b.createdAt.localeCompare(a.createdAt);
+    return cmp !== 0 ? cmp : 0;
+  });
+  const state: ReconciledConsentState = {
+    whatsappAlerts: false,
+    qrAttendance: false,
+    payoutProcessing: false,
+  };
+  const resolved = new Set<keyof ReconciledConsentState>();
+
+  for (const rec of ordered) {
+    if (rec.requestType === 'EXPORT') continue;
+    if (rec.purpose === 'ALL_OPTIONAL_PURPOSES' && rec.requestType === 'WITHDRAW') {
+      // Stop processing older entries for any purpose not explicitly resolved more recently
+      for (const k of ['whatsappAlerts', 'qrAttendance', 'payoutProcessing'] as const) {
+        if (!resolved.has(k)) {
+          state[k] = false;
+          resolved.add(k);
+        }
+      }
+      break;
+    }
+    if (rec.purpose === 'WHATSAPP_ALERTS' && !resolved.has('whatsappAlerts')) {
+      state.whatsappAlerts = rec.requestType === 'WITHDRAW' ? false : rec.granted;
+      resolved.add('whatsappAlerts');
+    } else if (rec.purpose === 'QR_ATTENDANCE' && !resolved.has('qrAttendance')) {
+      state.qrAttendance = rec.requestType === 'WITHDRAW' ? false : rec.granted;
+      resolved.add('qrAttendance');
+    } else if (rec.purpose === 'PAYOUT_PROCESSING' && !resolved.has('payoutProcessing')) {
+      state.payoutProcessing = rec.requestType === 'WITHDRAW' ? false : rec.granted;
+      resolved.add('payoutProcessing');
+    }
+  }
+  return state;
+}
 
 function buildHeaders(authToken?: string | null, hasJsonBody?: boolean): HeadersInit {
   const headers: Record<string, string> = {
@@ -76,6 +199,7 @@ function buildHeaders(authToken?: string | null, hasJsonBody?: boolean): Headers
 
 export async function pilotOpsFetch<T>(
   path: string,
+  schema: { safeParse: (input: unknown) => { success: true; data: T } | { success: false } },
   options: {
     method?: 'GET' | 'POST' | 'PATCH';
     authToken?: string | null;
@@ -120,11 +244,22 @@ export async function pilotOpsFetch<T>(
   }
 
   if (res.ok && parsed && typeof parsed === 'object' && (parsed as { ok?: unknown }).ok === true) {
+    const rawData = (parsed as { data?: unknown }).data;
+    const validated = schema.safeParse(rawData);
+    if (!validated.success) {
+      return {
+        ok: false,
+        mode: 'ERROR',
+        status: res.status,
+        code: 'INVALID_RESPONSE_SCHEMA',
+        error: 'Unexpected response format from server',
+      };
+    }
     return {
       ok: true,
       mode: 'LIVE',
       status: res.status,
-      data: (parsed as { data: T }).data,
+      data: validated.data,
     };
   }
 
@@ -144,44 +279,79 @@ export async function pilotOpsFetch<T>(
   return { ok: false, mode, status: res.status, code, error };
 }
 
-export function listDpdpConsents(authToken?: string | null) {
-  return pilotOpsFetch<DpdpConsentRecord[]>('/api/v1/pilot-ops/dpdp-consents', { authToken });
+export function listDpdpConsents(authToken?: string | null, fetchImpl?: typeof fetch) {
+  return pilotOpsFetch<DpdpConsentRecord[]>(
+    '/api/v1/pilot-ops/dpdp-consents',
+    dpdpConsentListSchema,
+    { authToken, fetchImpl }
+  );
 }
 
 export function createDpdpConsent(
-  body: {
-    purpose: string;
-    granted: boolean;
-    requestType: 'CONSENT' | 'WITHDRAW' | 'EXPORT';
-    locale: 'en' | 'te' | 'hi';
-    policyVersion: string;
-  },
-  authToken?: string | null
+  body: DpdpConsentWriteItem,
+  authToken?: string | null,
+  fetchImpl?: typeof fetch
 ) {
-  return pilotOpsFetch<DpdpConsentRecord>('/api/v1/pilot-ops/dpdp-consents', {
-    method: 'POST',
-    authToken,
-    body,
-  });
+  return pilotOpsFetch<DpdpConsentRecord>(
+    '/api/v1/pilot-ops/dpdp-consents',
+    dpdpConsentRecordSchema,
+    {
+      method: 'POST',
+      authToken,
+      body: body as unknown as Record<string, unknown>,
+      fetchImpl,
+    }
+  );
 }
 
-export function listWorkerKycDocs(authToken?: string | null) {
-  return pilotOpsFetch<WorkerKycRecord[]>('/api/v1/pilot-ops/worker-kyc', { authToken });
+export function createDpdpConsentBatch(
+  items: readonly DpdpConsentWriteItem[],
+  authToken?: string | null,
+  fetchImpl?: typeof fetch
+) {
+  return pilotOpsFetch<DpdpConsentRecord[]>(
+    '/api/v1/pilot-ops/dpdp-consents',
+    dpdpConsentListSchema,
+    {
+      method: 'POST',
+      authToken,
+      body: { items },
+      fetchImpl,
+    }
+  );
+}
+
+export function listWorkerKycDocs(authToken?: string | null, fetchImpl?: typeof fetch) {
+  return pilotOpsFetch<WorkerKycRecord[]>(
+    '/api/v1/pilot-ops/worker-kyc',
+    workerKycListSchema,
+    { authToken, fetchImpl }
+  );
 }
 
 export function createWorkerKycDoc(
   body: { docType: 'AADHAAR' | 'PAN'; last4Masked: string; expiryDate: string },
-  authToken?: string | null
+  authToken?: string | null,
+  fetchImpl?: typeof fetch
 ) {
-  return pilotOpsFetch<WorkerKycRecord>('/api/v1/pilot-ops/worker-kyc', {
-    method: 'POST',
-    authToken,
-    body,
-  });
+  return pilotOpsFetch<WorkerKycRecord>(
+    '/api/v1/pilot-ops/worker-kyc',
+    workerKycRecordSchema,
+    {
+      method: 'POST',
+      authToken,
+      body,
+      fetchImpl,
+    }
+  );
 }
 
-export function listShiftAlerts(authToken?: string | null) {
-  return pilotOpsFetch<ShiftAlertRecord[]>('/api/v1/pilot-ops/shift-alerts', { authToken });
+export function listShiftAlerts(authToken?: string | null, fetchImpl?: typeof fetch) {
+  return pilotOpsFetch<ShiftAlertRecord[]>(
+    '/api/v1/pilot-ops/shift-alerts',
+    shiftAlertListSchema,
+    { authToken, fetchImpl }
+  );
 }
 
 export function createShiftAlert(
@@ -191,27 +361,43 @@ export function createShiftAlert(
     etaMinutes?: number | null;
     note?: string | null;
   },
-  authToken?: string | null
+  authToken?: string | null,
+  fetchImpl?: typeof fetch
 ) {
-  return pilotOpsFetch<ShiftAlertRecord>('/api/v1/pilot-ops/shift-alerts', {
-    method: 'POST',
-    authToken,
-    body,
-  });
+  return pilotOpsFetch<ShiftAlertRecord>(
+    '/api/v1/pilot-ops/shift-alerts',
+    shiftAlertRecordSchema,
+    {
+      method: 'POST',
+      authToken,
+      body,
+      fetchImpl,
+    }
+  );
 }
 
 export function updateShiftAlertStatus(
   id: string,
   body: { status: 'ACKNOWLEDGED' | 'RESOLVED'; note?: string | null },
-  authToken?: string | null
+  authToken?: string | null,
+  fetchImpl?: typeof fetch
 ) {
-  return pilotOpsFetch<ShiftAlertRecord>(`/api/v1/pilot-ops/shift-alerts/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    authToken,
-    body,
-  });
+  return pilotOpsFetch<ShiftAlertRecord>(
+    `/api/v1/pilot-ops/shift-alerts/${encodeURIComponent(id)}`,
+    shiftAlertRecordSchema,
+    {
+      method: 'PATCH',
+      authToken,
+      body,
+      fetchImpl,
+    }
+  );
 }
 
-export function listStandbyPool(authToken?: string | null) {
-  return pilotOpsFetch<StandbyPoolRecord[]>('/api/v1/pilot-ops/standby-pool', { authToken });
+export function listStandbyPool(authToken?: string | null, fetchImpl?: typeof fetch) {
+  return pilotOpsFetch<StandbyPoolRecord[]>(
+    '/api/v1/pilot-ops/standby-pool',
+    standbyPoolListSchema,
+    { authToken, fetchImpl }
+  );
 }

@@ -426,7 +426,11 @@ function downloadStatutoryCsv(rows: typeof STATUTORY_ROWS): void {
   URL.revokeObjectURL(url);
 }
 
-export function EnterpriseHubView() {
+export interface EnterpriseHubViewProps {
+  authToken?: string | null;
+}
+
+export function EnterpriseHubView({ authToken }: EnterpriseHubViewProps = {}) {
   const { lang, t } = useI18n();
   const copy = HUB_COPY[lang];
 
@@ -918,7 +922,7 @@ export function EnterpriseHubView() {
             </div>
           }
         >
-          <LazyBuyerMusterPanel />
+          <LazyBuyerMusterPanel authToken={authToken} />
         </Suspense>
       )}
 
@@ -933,7 +937,7 @@ export function EnterpriseHubView() {
             </div>
           }
         >
-          <LazyWorkerMyShiftPanel />
+          <LazyWorkerMyShiftPanel authToken={authToken} />
         </Suspense>
       )}
 
@@ -948,7 +952,7 @@ export function EnterpriseHubView() {
             </div>
           }
         >
-          <LazyWorkerKycPanel />
+          <LazyWorkerKycPanel authToken={authToken} />
         </Suspense>
       )}
 
@@ -963,7 +967,7 @@ export function EnterpriseHubView() {
             </div>
           }
         >
-          <LazyDpdpConsentPanel />
+          <LazyDpdpConsentPanel authToken={authToken} />
         </Suspense>
       )}
 

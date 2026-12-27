@@ -500,7 +500,6 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         (await handlePilotOpsRequest(req, res, {
           pool: activePgPool,
           productApiCtx,
-          engineSessionSecret: sessionSecret,
         }))
       ) {
         return;

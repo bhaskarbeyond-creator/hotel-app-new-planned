@@ -158,14 +158,26 @@ interface MintedQrEntry {
 
 const DEFAULT_BOOKING_TITLE = 'Poolside Cocktail Dinner';
 
-export function ProductShellView() {
+export interface ProductShellViewProps {
+  authToken?: string | null;
+  onAuthTokenChange?: (next: string | null) => void;
+}
+
+export function ProductShellView({ authToken, onAuthTokenChange }: ProductShellViewProps = {}) {
   const { t } = useI18n();
   const pilotCity = useMemo(() => getPilotCity(), []);
   const loginEmailInputRef = useRef<HTMLInputElement | null>(null);
   const tenantInputRef = useRef<HTMLInputElement | null>(null);
 
   // Bearer session token stays strictly in React memory (never localStorage/sessionStorage).
-  const [token, setToken] = useState<string | null>(null);
+  const [token, setTokenState] = useState<string | null>(authToken ?? null);
+  const setToken = useCallback(
+    (next: string | null) => {
+      setTokenState(next);
+      onAuthTokenChange?.(next);
+    },
+    [onAuthTokenChange]
+  );
   const [user, setUser] = useState<SessionUser | null>(null);
   const [persistenceMode, setPersistenceMode] = useState<string>('memory');
   const [audience, setAudience] = useState<string>('product-v1');

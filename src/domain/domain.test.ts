@@ -6304,4 +6304,121 @@ test('[T-V14501-01] V14.50.1 Closure: F50-01 full-ID detection, F50-02 per-role 
   assert.match(enMod.en['muster.previewNotice'], /post-freeze/i);
 });
 
+test('[T-V14511-01] V14.51.1 Closure: pilotOpsClient zod/mini validation, HARD_BLOCK on live EXPIRED, ALL_OPTIONAL_PURPOSES reconciliation, and sessionGen staleness guard', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const [
+    {
+      listDpdpConsents,
+      reconcileConsentStateFromHistory,
+      listWorkerKycDocs,
+    },
+    { resolveKycDisplayStatus },
+  ] = await Promise.all([
+    import('./pilotOpsClient'),
+    import('../components/WorkerKycPanel'),
+  ]);
+
+  // 1. A51-12: zod/mini fails closed on malformed 200 payload
+  const badFetch = async () =>
+    new Response(JSON.stringify({ ok: true, data: [{ id: 'x', wrongShape: true }] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  const badRes = await listDpdpConsents('tok', badFetch as typeof fetch);
+  assert.equal(badRes.ok, false);
+  if (!badRes.ok) {
+    assert.equal(badRes.code, 'INVALID_RESPONSE_SCHEMA');
+  }
+
+  const badKycFetch = async () =>
+    new Response(
+      JSON.stringify({
+        ok: true,
+        data: [
+          {
+            id: 'k1',
+            tenantId: 't1',
+            workerUserId: 'w1',
+            docType: 'AADHAAR',
+            last4Masked: '123456789012', // violates 4-char schema
+            expiryDate: '2027-01-01',
+            status: 'PENDING',
+            createdAt: '2026-12-27T00:00:00Z',
+            updatedAt: '2026-12-27T00:00:00Z',
+          },
+        ],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  const badKycRes = await listWorkerKycDocs('tok', badKycFetch as typeof fetch);
+  assert.equal(badKycRes.ok, false);
+
+  // 2. A51-11: Live EXPIRED status maps to HARD_BLOCK
+  assert.equal(resolveKycDisplayStatus('EXPIRED'), 'HARD_BLOCK');
+  assert.equal(resolveKycDisplayStatus('HARD_BLOCK'), 'HARD_BLOCK');
+  assert.equal(resolveKycDisplayStatus('PENDING'), 'PENDING_VERIFICATION');
+
+  // 3. A51-09: ALL_OPTIONAL_PURPOSES withdrawal suppresses older granted:true entries
+  const reconciled = reconcileConsentStateFromHistory([
+    {
+      id: 'c3',
+      tenantId: 't1',
+      userId: 'u1',
+      purpose: 'QR_ATTENDANCE',
+      granted: true,
+      requestType: 'CONSENT',
+      locale: 'en',
+      policyVersion: 'dpdp-r3-v1',
+      createdAt: '2026-12-27T10:00:00Z',
+    },
+    {
+      id: 'c2',
+      tenantId: 't1',
+      userId: 'u1',
+      purpose: 'ALL_OPTIONAL_PURPOSES',
+      granted: false,
+      requestType: 'WITHDRAW',
+      locale: 'en',
+      policyVersion: 'dpdp-r3-v1',
+      createdAt: '2026-12-27T09:00:00Z',
+    },
+    {
+      id: 'c1',
+      tenantId: 't1',
+      userId: 'u1',
+      purpose: 'WHATSAPP_ALERTS',
+      granted: true,
+      requestType: 'CONSENT',
+      locale: 'en',
+      policyVersion: 'dpdp-r3-v1',
+      createdAt: '2026-12-27T08:00:00Z',
+    },
+  ]);
+  assert.deepEqual(reconciled, {
+    whatsappAlerts: false,
+    qrAttendance: true,
+    payoutProcessing: false,
+  });
+
+  // 4. A51-10 & A51-07: All 4 panels enforce sessionGenRef and App wires shared in-memory token
+  const root = path.resolve(import.meta.dirname, '../..');
+  for (const rel of [
+    'src/components/DpdpConsentPanel.tsx',
+    'src/components/WorkerKycPanel.tsx',
+    'src/components/BuyerMusterPanel.tsx',
+    'src/components/WorkerMyShiftPanel.tsx',
+  ]) {
+    const src = fs.readFileSync(path.join(root, rel), 'utf8');
+    assert.ok(src.includes('sessionGenRef'), `Expected sessionGenRef race guard in ${rel}`);
+  }
+  const appSrc = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+  const appCodeOnly = appSrc
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '');
+  assert.ok(appCodeOnly.includes('productAuthToken'));
+  assert.ok(!appCodeOnly.includes('localStorage'));
+  assert.ok(!appCodeOnly.includes('sessionStorage'));
+});
+
 

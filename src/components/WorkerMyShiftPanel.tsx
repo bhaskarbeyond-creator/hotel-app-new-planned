@@ -3,7 +3,7 @@
  * Mobile-first shift card with min-h-11 (44px) 1-tap delay and swap alert controls.
  * Live-first PG16 via `/api/v1/pilot-ops/shift-alerts` with honest offline preview fallback.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Clock, Info, MapPin, PhoneCall, Shirt } from 'lucide-react';
 import { useI18n } from '../i18n';
 import {
@@ -40,8 +40,21 @@ export function WorkerMyShiftPanel({
   const [persistedAlertId, setPersistedAlertId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const sessionGenRef = useRef(0);
+  const isDemoShift = shiftCode === 'BK-2601';
+
+  useEffect(() => {
+    // A51-10: Immediately clear prior-session state when authToken changes/clears
+    sessionGenRef.current += 1;
+    setSelectedAlert(null);
+    setPersistedAlertId(null);
+    setErrorMsg(null);
+    setBusy(false);
+    setMode('OFFLINE');
+  }, [authToken]);
 
   const handleAlertClick = async (kind: WorkerShiftAlertKind) => {
+    const gen = sessionGenRef.current;
     setSelectedAlert(kind);
     setPersistedAlertId(null);
     setErrorMsg(null);
@@ -58,6 +71,7 @@ export function WorkerMyShiftPanel({
             ? { shiftRef: shiftCode, alertType: 'RUNNING_LATE' as const, etaMinutes: 30 }
             : { shiftRef: shiftCode, alertType: 'SOS_STANDBY' as const, etaMinutes: null };
       const res = await createShiftAlert(payload, authToken);
+      if (sessionGenRef.current !== gen) return;
       if (!res.ok) {
         if (res.mode === 'OFFLINE') {
           setMode('OFFLINE');
@@ -69,7 +83,7 @@ export function WorkerMyShiftPanel({
       setMode('LIVE');
       setPersistedAlertId(res.data.id);
     } finally {
-      setBusy(false);
+      if (sessionGenRef.current === gen) setBusy(false);
     }
   };
 
@@ -81,6 +95,15 @@ export function WorkerMyShiftPanel({
         : selectedAlert === 'SOS_SWAP'
           ? t('myShift.confirmSosSwap')
           : null;
+
+  const badgeText =
+    mode === 'LIVE'
+      ? isDemoShift
+        ? 'Alert log: LIVE PG16 · Shift: demo preview'
+        : LIVE_BADGE_LABEL
+      : isDemoShift
+        ? `PREVIEW SHIFT · ${OFFLINE_BADGE_LABEL}`
+        : OFFLINE_BADGE_LABEL;
 
   return (
     <section
@@ -102,12 +125,12 @@ export function WorkerMyShiftPanel({
               <span
                 data-testid="myshift-mode-badge"
                 className={`text-[11px] font-mono px-2 py-0.5 rounded border ${
-                  mode === 'LIVE'
+                  mode === 'LIVE' && !isDemoShift
                     ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]'
                     : 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]'
                 }`}
               >
-                {mode === 'LIVE' ? LIVE_BADGE_LABEL : OFFLINE_BADGE_LABEL}
+                {badgeText}
               </span>
               <span className="text-xs font-mono text-[#14532D] tabular-nums">
                 W-10 · {shiftCode}
@@ -119,7 +142,7 @@ export function WorkerMyShiftPanel({
           </p>
         </header>
 
-        {mode === 'OFFLINE' && (
+        {(mode === 'OFFLINE' || isDemoShift) && (
           <div
             role="note"
             className="flex items-start gap-2.5 px-3.5 py-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-md text-xs text-[#1E3A8A]"

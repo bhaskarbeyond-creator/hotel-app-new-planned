@@ -1,17 +1,20 @@
 /**
  * L1 — DPDP Rule 3 Privacy Notice & Granular Consent (Live-First PG16 / Honest Offline Fallback)
- * Persists append-only consent, withdrawal, and export records via `/api/v1/pilot-ops/dpdp-consents`.
- * Never silently simulates server persistence on 401/503/network errors.
+ * A51-09: Uses atomic batch POST and reconciles `ALL_OPTIONAL_PURPOSES` withdrawals on load.
+ * A51-10: Clears prior-session state immediately on `authToken` change and drops stale responses.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Download, Info, ShieldCheck, Trash2 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import {
   LIVE_BADGE_LABEL,
   OFFLINE_BADGE_LABEL,
   createDpdpConsent,
+  createDpdpConsentBatch,
   listDpdpConsents,
+  reconcileConsentStateFromHistory,
   type DpdpConsentRecord,
+  type DpdpConsentWriteItem,
   type PilotOpsMode,
 } from '../domain/pilotOpsClient';
 
@@ -47,39 +50,36 @@ export function DpdpConsentPanel({ authToken }: DpdpConsentPanelProps = {}) {
   const [busy, setBusy] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const sessionGenRef = useRef(0);
 
   const safeLocale: 'en' | 'te' | 'hi' = lang === 'te' || lang === 'hi' ? lang : 'en';
 
   useEffect(() => {
-    let active = true;
+    const gen = ++sessionGenRef.current;
+    // A51-10: Immediately clear previous-session state when authToken changes or clears
+    setConsents(INITIAL_CONSENTS);
+    setHistory([]);
+    setBusy(false);
+    setStatusMessage(null);
+    setErrorMessage(null);
+
     if (!authToken) {
       setMode('OFFLINE');
       return;
     }
+
     void (async () => {
       const res = await listDpdpConsents(authToken);
-      if (!active) return;
+      if (sessionGenRef.current !== gen) return;
       if (res.ok) {
         setMode('LIVE');
         setHistory(res.data);
-        const latest: ConsentState = { ...INITIAL_CONSENTS };
-        const seen = new Set<string>();
-        for (const rec of res.data) {
-          if (seen.has(rec.purpose)) continue;
-          if (rec.requestType === 'EXPORT') continue;
-          seen.add(rec.purpose);
-          if (rec.purpose === 'WHATSAPP_ALERTS') latest.whatsappAlerts = rec.granted;
-          if (rec.purpose === 'QR_ATTENDANCE') latest.qrAttendance = rec.granted;
-          if (rec.purpose === 'PAYOUT_PROCESSING') latest.payoutProcessing = rec.granted;
-        }
-        setConsents(latest);
+        setConsents(reconcileConsentStateFromHistory(res.data));
       } else {
         setMode('OFFLINE');
+        if (res.mode === 'ERROR') setErrorMessage(res.error);
       }
     })();
-    return () => {
-      active = false;
-    };
   }, [authToken]);
 
   const selectedCount =
@@ -94,6 +94,7 @@ export function DpdpConsentPanel({ authToken }: DpdpConsentPanelProps = {}) {
   };
 
   const handleSave = async () => {
+    const gen = sessionGenRef.current;
     setErrorMessage(null);
     setStatusMessage(null);
     if (!authToken) {
@@ -104,38 +105,38 @@ export function DpdpConsentPanel({ authToken }: DpdpConsentPanelProps = {}) {
     setBusy(true);
     try {
       const entries = Object.keys(PURPOSE_MAP) as Array<keyof ConsentState>;
-      const saved: DpdpConsentRecord[] = [];
-      for (const key of entries) {
-        const res = await createDpdpConsent(
-          {
-            purpose: PURPOSE_MAP[key],
-            granted: consents[key],
-            requestType: consents[key] ? 'CONSENT' : 'WITHDRAW',
-            locale: safeLocale,
-            policyVersion: POLICY_VERSION,
-          },
-          authToken
-        );
-        if (!res.ok) {
-          if (res.mode === 'OFFLINE') {
-            setMode('OFFLINE');
-            setStatusMessage(`${OFFLINE_BADGE_LABEL} — ${res.error}`);
-          } else {
-            setErrorMessage(res.error);
-          }
-          return;
+      const batch: DpdpConsentWriteItem[] = entries.map((key) => ({
+        purpose: PURPOSE_MAP[key],
+        granted: consents[key],
+        requestType: consents[key] ? 'CONSENT' : 'WITHDRAW',
+        locale: safeLocale,
+        policyVersion: POLICY_VERSION,
+      }));
+      const res = await createDpdpConsentBatch(batch, authToken);
+      if (sessionGenRef.current !== gen) return;
+      if (!res.ok) {
+        if (res.mode === 'OFFLINE') {
+          setMode('OFFLINE');
+          setStatusMessage(`${OFFLINE_BADGE_LABEL} — ${res.error}`);
+        } else {
+          setErrorMessage(res.error);
         }
-        saved.push(res.data);
+        return;
       }
       setMode('LIVE');
-      setHistory((prev) => [...saved.reverse(), ...prev].slice(0, 20));
-      setStatusMessage(`Saved to PostgreSQL (${saved.length} consent log entries).`);
+      setHistory((prev) => {
+        const next = [...[...res.data].reverse(), ...prev].slice(0, 20);
+        setConsents(reconcileConsentStateFromHistory(next));
+        return next;
+      });
+      setStatusMessage(`Saved atomically to PostgreSQL (${res.data.length} consent log entries).`);
     } finally {
-      setBusy(false);
+      if (sessionGenRef.current === gen) setBusy(false);
     }
   };
 
   const handleExportRequest = async () => {
+    const gen = sessionGenRef.current;
     setErrorMessage(null);
     setStatusMessage(null);
     if (!authToken) {
@@ -155,6 +156,7 @@ export function DpdpConsentPanel({ authToken }: DpdpConsentPanelProps = {}) {
         },
         authToken
       );
+      if (sessionGenRef.current !== gen) return;
       if (!res.ok) {
         if (res.mode === 'OFFLINE') {
           setMode('OFFLINE');
@@ -168,11 +170,12 @@ export function DpdpConsentPanel({ authToken }: DpdpConsentPanelProps = {}) {
       setHistory((prev) => [res.data, ...prev].slice(0, 20));
       setStatusMessage(`Data export request recorded in PostgreSQL (ref: ${res.data.id.slice(0, 8)}).`);
     } finally {
-      setBusy(false);
+      if (sessionGenRef.current === gen) setBusy(false);
     }
   };
 
   const handleWithdrawAll = async () => {
+    const gen = sessionGenRef.current;
     setConsents(INITIAL_CONSENTS);
     setErrorMessage(null);
     setStatusMessage(null);
@@ -193,6 +196,7 @@ export function DpdpConsentPanel({ authToken }: DpdpConsentPanelProps = {}) {
         },
         authToken
       );
+      if (sessionGenRef.current !== gen) return;
       if (!res.ok) {
         if (res.mode === 'OFFLINE') {
           setMode('OFFLINE');
@@ -203,10 +207,14 @@ export function DpdpConsentPanel({ authToken }: DpdpConsentPanelProps = {}) {
         return;
       }
       setMode('LIVE');
-      setHistory((prev) => [res.data, ...prev].slice(0, 20));
+      setHistory((prev) => {
+        const next = [res.data, ...prev].slice(0, 20);
+        setConsents(reconcileConsentStateFromHistory(next));
+        return next;
+      });
       setStatusMessage(`Withdrawal recorded in PostgreSQL (ref: ${res.data.id.slice(0, 8)}).`);
     } finally {
-      setBusy(false);
+      if (sessionGenRef.current === gen) setBusy(false);
     }
   };
 
