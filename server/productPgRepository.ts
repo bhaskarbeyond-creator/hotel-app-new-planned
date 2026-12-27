@@ -79,6 +79,7 @@ function mapAssignment(r: Record<string, unknown>): ProductAssignment {
     seatNo: Number(r.seat_no),
     workerId: String(r.worker_id),
     workerUserId: r.worker_user_id ? String(r.worker_user_id) : null,
+    workerAgencyId: r.worker_agency_id ? String(r.worker_agency_id) : null,
     workerName: r.worker_name ? String(r.worker_name) : String(r.worker_id),
     status: String(r.status) as AssignmentStatus,
     replacesId: r.replaces_id ? String(r.replaces_id) : null,
@@ -183,6 +184,7 @@ const ASSIGNMENT_SELECT = `
   SELECT
     a.tenant_id, a.id, a.booking_id, a.seat_no, a.worker_id, a.status, a.replaces_id, a.row_version, a.created_at,
     w.user_id AS worker_user_id,
+    w.agency_id AS worker_agency_id,
     w.display_name AS worker_name,
     (SELECT MIN(ae.recorded_at) FROM atithi_product_v1.attendance_events ae
       WHERE ae.tenant_id = a.tenant_id AND ae.assignment_id = a.id AND ae.event_type = 'CHECK_IN') AS checked_in_at,
@@ -894,7 +896,7 @@ export function createPgProductRepository(
         assertAttendanceTimeWindow(input.purpose, booking.startsAt, booking.endsAt, input.nowIso);
 
         const aRes = await client.query(
-          `SELECT a.*, w.user_id AS worker_user_id
+          `SELECT a.*, w.user_id AS worker_user_id, w.agency_id AS worker_agency_id
            FROM atithi_product_v1.assignments a
            LEFT JOIN atithi_product_v1.workers w ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
            WHERE a.tenant_id = $1 AND a.id = $2
@@ -904,6 +906,17 @@ export function createPgProductRepository(
         if (!aRes.rows[0]) throw new ProductApiError(404, 'NOT_FOUND');
         if (input.actor.role === 'WORKER' && String(aRes.rows[0].worker_user_id ?? '') !== input.actor.sub) {
           throw new ProductApiError(403, 'FORBIDDEN');
+        }
+        if (
+          input.actor.role === 'AGENCY' &&
+          (!aRes.rows[0].worker_agency_id ||
+            String(aRes.rows[0].worker_agency_id).toLowerCase() !== input.actor.sub.toLowerCase())
+        ) {
+          throw new ProductApiError(
+            403,
+            'FORBIDDEN',
+            'Agency may only clock attendance for workers owned by its own agency.'
+          );
         }
         const assignmentStatus = String(aRes.rows[0].status) as AssignmentStatus;
         if (input.purpose === 'CHECK_IN' && assignmentStatus !== 'ACCEPTED') {

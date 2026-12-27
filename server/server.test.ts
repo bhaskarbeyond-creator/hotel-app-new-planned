@@ -2810,6 +2810,35 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
         (err as { status: number; code: string }).code === 'FORBIDDEN'
     );
 
+    // P1-01: Rival AGENCY cannot clock attendance for an assignment owned by another agency
+    await assert.rejects(
+      () =>
+        ownerRepo.consumeQrGrantAndClock({
+          tenantId: DEV_TENANT_A,
+          assignmentId: adminAssigned.assignments[0].id,
+          jti: crypto.randomUUID(),
+          purpose: 'CHECK_IN',
+          actor: {
+            sub: rivalAgencyId,
+            tenantId: DEV_TENANT_A,
+            role: 'AGENCY',
+            aud: PRODUCT_TOKEN_AUDIENCE,
+            typ: PRODUCT_TOKEN_TYPE,
+            jti: crypto.randomUUID(),
+            iat: Math.floor(Date.now() / 1000),
+            exp: Math.floor(Date.now() / 1000) + 3600,
+          },
+          nowIso: new Date().toISOString(),
+        }),
+      (err: unknown) =>
+        typeof err === 'object' &&
+        err !== null &&
+        'status' in err &&
+        'code' in err &&
+        (err as { status: number; code: string }).status === 403 &&
+        (err as { status: number; code: string }).code === 'FORBIDDEN'
+    );
+
     // Submit report rev 1 (dedicated evidenceFingerprint column, clean notes), then add seat 2 -> approve rejects STALE_REPORT_SNAPSHOT
     const subRep = await ownerRepo.submitReportRevision({
       tenantId: DEV_TENANT_A,
@@ -2901,6 +2930,52 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
       assert.equal(keyAStillLocked.body.scope, 'KEY');
     } finally {
       await new Promise<void>((resolve) => capServer.close(() => resolve()));
+    }
+
+    // P1-12: Partially consumed unexpired key (1 attempt < max) MUST NOT be evicted at capacity
+    const partialCtx = createProductApiContext({
+      productSessionSecret,
+      qrSigningSecret,
+      nodeEnv: 'test',
+      rateLimitMaxEntries: 1,
+      globalLoginRateLimitMax: 25,
+    });
+    const partialServer = http.createServer((req, res) => {
+      void handleProductApiRequest(req, res, partialCtx);
+    });
+    await new Promise<void>((resolve) => partialServer.listen(0, '127.0.0.1', () => resolve()));
+    try {
+      const pBase = `http://127.0.0.1:${(partialServer.address() as AddressInfo).port}`;
+      const pLogin = async (email: string) => {
+        const r = await fetch(`${pBase}/api/v1/auth/login`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email, password: 'bad-password-999' }),
+        });
+        return {
+          status: r.status,
+          body: (await r.json()) as { error?: string; scope?: string },
+        };
+      };
+      // Consume 1 attempt (< 10) for partial-a
+      assert.equal((await pLogin('partial-a@example.demo')).status, 401);
+      assert.equal(partialCtx.rateLimitState.size, 1);
+
+      // Flood key B must return 429 CAPACITY and MUST NOT evict partial-a
+      const floodB = await pLogin('flood-b@example.demo');
+      assert.equal(floodB.status, 429);
+      assert.equal(floodB.body.scope, 'CAPACITY');
+      assert.equal(partialCtx.rateLimitState.size, 1);
+
+      // Confirm partial-a's prior 1 attempt was preserved: only 9 more attempts allowed before 429 KEY
+      for (let i = 0; i < 9; i += 1) {
+        assert.equal((await pLogin('partial-a@example.demo')).status, 401);
+      }
+      const eleventh = await pLogin('partial-a@example.demo');
+      assert.equal(eleventh.status, 429);
+      assert.equal(eleventh.body.scope, 'KEY');
+    } finally {
+      await new Promise<void>((resolve) => partialServer.close(() => resolve()));
     }
 
     const globalCtx = createProductApiContext({

@@ -152,6 +152,7 @@ export interface ProductAssignment {
   seatNo: number;
   workerId: string;
   workerUserId: string | null;
+  workerAgencyId?: string | null;
   workerName: string;
   status: AssignmentStatus;
   replacesId: string | null;
@@ -765,6 +766,7 @@ export function createInMemoryProductRepository(options?: {
     return {
       ...a,
       workerUserId: w?.userId ?? a.workerUserId,
+      workerAgencyId: w?.agencyId ?? a.workerAgencyId ?? null,
       workerName: w?.displayName ?? a.workerName,
       checkedInAt,
       checkedOutAt,
@@ -1144,6 +1146,7 @@ export function createInMemoryProductRepository(options?: {
           seatNo: seat.seatNo,
           workerId: w.id,
           workerUserId: w.userId,
+          workerAgencyId: w.agencyId,
           workerName: w.displayName,
           status: 'OFFERED',
           replacesId: replaced?.id ?? null,
@@ -1221,6 +1224,16 @@ export function createInMemoryProductRepository(options?: {
       const w = workers.get(tKey(input.tenantId, assignment.workerId));
       if (input.actor.role === 'WORKER' && w?.userId !== input.actor.sub) {
         throw new ProductApiError(403, 'FORBIDDEN');
+      }
+      if (
+        input.actor.role === 'AGENCY' &&
+        (!w?.agencyId || w.agencyId.toLowerCase() !== input.actor.sub.toLowerCase())
+      ) {
+        throw new ProductApiError(
+          403,
+          'FORBIDDEN',
+          'Agency may only clock attendance for workers owned by its own agency.'
+        );
       }
       const bKey = tKey(input.tenantId, assignment.bookingId);
       const booking = bookings.get(bKey);
@@ -1755,26 +1768,18 @@ function checkLoginRateLimit(
     return { allowed: false, retryAfterSec, scope: 'KEY' };
   }
 
-  // 3. Enforce map cap WITHOUT evicting active locked-out keys
+  // 3. Enforce map cap WITHOUT evicting ANY unexpired entry (expired entries were pruned in step 2)
   if (!state.has(key) && state.size >= options.maxEntries) {
-    let evicted = false;
     let earliestUnlockMs = Number.POSITIVE_INFINITY;
-    for (const [k, timestamps] of state) {
-      if (timestamps.length < LOGIN_RATE_LIMIT_MAX) {
-        state.delete(k);
-        evicted = true;
-        break;
-      }
+    for (const [, timestamps] of state) {
       if (timestamps[0] < earliestUnlockMs) {
         earliestUnlockMs = timestamps[0];
       }
     }
-    if (!evicted) {
-      const retryAfterSec = Number.isFinite(earliestUnlockMs)
-        ? Math.max(1, Math.ceil((earliestUnlockMs + LOGIN_RATE_LIMIT_WINDOW_MS - nowMs) / 1000))
-        : 60;
-      return { allowed: false, retryAfterSec, scope: 'CAPACITY' };
-    }
+    const retryAfterSec = Number.isFinite(earliestUnlockMs)
+      ? Math.max(1, Math.ceil((earliestUnlockMs + LOGIN_RATE_LIMIT_WINDOW_MS - nowMs) / 1000))
+      : 60;
+    return { allowed: false, retryAfterSec, scope: 'CAPACITY' };
   }
 
   existing.push(nowMs);
@@ -2252,6 +2257,16 @@ export async function handleProductApiRequest(
 
       const assignment = await ctx.repository.getAssignment(claims.tenantId, assignmentId.toLowerCase());
       if (!assignment) throw new ProductApiError(404, 'NOT_FOUND');
+      if (
+        claims.role === 'AGENCY' &&
+        (!assignment.workerAgencyId || assignment.workerAgencyId.toLowerCase() !== claims.sub.toLowerCase())
+      ) {
+        throw new ProductApiError(
+          403,
+          'FORBIDDEN',
+          'Agency may only issue gate tokens for workers owned by its own agency.'
+        );
+      }
       const booking = await ctx.repository.getBooking(claims.tenantId, assignment.bookingId);
       if (!booking) throw new ProductApiError(404, 'NOT_FOUND');
 

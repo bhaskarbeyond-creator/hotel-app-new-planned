@@ -2313,6 +2313,7 @@ test(
 
       // P1-03: non-ADMIN AGENCY cannot assign a worker owned by another agency -> 403 FORBIDDEN
       const rivalAgencyId = crypto.randomUUID();
+      const rivalWorkerId = crypto.randomUUID();
       const rivalAgencyEmail = `pg12-rival-${suffix}@test.local`;
       const rivalAgencyPw = `PgRival!${suffix}`;
       await withTenantTx(pool, { tenantId: TENANT_A, role: 'app_runtime' }, async (client) => {
@@ -2320,6 +2321,16 @@ test(
           `INSERT INTO atithi_product_v1.users (tenant_id, id, email, role, display_name, property_id, password_hash)
            VALUES ($1, $2, $3, 'AGENCY', 'PG12 Rival Agency', NULL, $4)`,
           [TENANT_A, rivalAgencyId, rivalAgencyEmail, hashPassword(rivalAgencyPw)]
+        );
+        await client.query(
+          `INSERT INTO atithi_product_v1.workers (tenant_id, id, user_id, agency_id, display_name, phone_hash, verified, active)
+           VALUES ($1, $2, NULL, $3, 'PG12 Rival Worker', $4, true, true)`,
+          [
+            TENANT_A,
+            rivalWorkerId,
+            rivalAgencyId,
+            crypto.createHash('sha256').update(`+91777${suffix}`).digest('hex'),
+          ]
         );
       });
       const rivalAgency = await login(rivalAgencyEmail, rivalAgencyPw);
@@ -2347,13 +2358,13 @@ test(
       assert.equal(assignRes.status, 200);
       const assignmentId = ((await assignRes.json()) as { assignments: Array<{ id: string }> }).assignments[0].id;
 
-      // P1-01: Rival AGENCY cannot overwrite booking roster containing agencyA's assignment (even with empty roster)
+      // P1-01: Rival AGENCY supplying its OWN worker cannot overwrite booking roster containing agencyA's active assignment
       const rivalOverwrite = await fetch(`${base}/api/v1/bookings/${bookingId}/assignments`, {
         method: 'PUT',
         headers: auth(rivalAgency.body.token!),
         body: JSON.stringify({
           expectedVersion: 2,
-          assignments: [{ seatNo: 1, workerId: workerA1Id }],
+          assignments: [{ seatNo: 1, workerId: rivalWorkerId }],
         }),
       });
       assert.equal(rivalOverwrite.status, 403);
@@ -2367,6 +2378,15 @@ test(
       });
       assert.equal(rivalPatchAsg.status, 403);
       assert.equal(((await rivalPatchAsg.json()) as { error: string }).error, 'FORBIDDEN');
+
+      // P1-01: Rival AGENCY cannot issue gate-token for agencyA's assignment
+      const rivalGateToken = await fetch(`${base}/api/v1/assignments/${assignmentId}/gate-token`, {
+        method: 'POST',
+        headers: auth(rivalAgency.body.token!),
+        body: JSON.stringify({ purpose: 'CHECK_IN', ttlMs: 60_000 }),
+      });
+      assert.equal(rivalGateToken.status, 403);
+      assert.equal(((await rivalGateToken.json()) as { error: string }).error, 'FORBIDDEN');
 
       // Cross-worker isolation
       const w2Get = await fetch(`${base}/api/v1/bookings/${bookingId}`, {
@@ -2398,6 +2418,15 @@ test(
           body: JSON.stringify({ purpose: 'CHECK_IN', ttlMs: 60_000 }),
         })
       ).json()) as { token: string };
+      // P1-01: Rival AGENCY cannot clock attendance for agencyA's assignment
+      const rivalClock = await fetch(`${base}/api/v1/assignments/${assignmentId}/clock`, {
+        method: 'POST',
+        headers: auth(rivalAgency.body.token!),
+        body: JSON.stringify({ token: inQr.token, action: 'CHECK_IN' }),
+      });
+      assert.equal(rivalClock.status, 403);
+      assert.equal(((await rivalClock.json()) as { error: string }).error, 'FORBIDDEN');
+
       const preAcceptIn = await fetch(`${base}/api/v1/assignments/${assignmentId}/clock`, {
         method: 'POST',
         headers: auth(workerA1.body.token!),
