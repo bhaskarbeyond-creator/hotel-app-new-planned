@@ -643,7 +643,7 @@ export function parseRazorpayPaymentWebhook(body: unknown): ParsedRazorpayPaymen
     const amountPaise = asNonNegativeSafeInt(paymentEntity.amount);
     const currency = asNonEmptyTrimmedString(paymentEntity.currency);
     const status = asNonEmptyTrimmedString(paymentEntity.status);
-    if (!paymentId || !paymentId.startsWith('pay_') || amountPaise === undefined || !currency || !status) {
+    if (!paymentId || !paymentId.startsWith('pay_') || amountPaise === undefined || currency !== 'INR' || !status) {
       return null;
     }
 
@@ -688,7 +688,7 @@ export function parseRazorpayPaymentWebhook(body: unknown): ParsedRazorpayPaymen
       !orderId.startsWith('order_') ||
       orderAmountPaise === undefined ||
       orderAmountPaidPaise === undefined ||
-      !orderCurrency ||
+      orderCurrency !== 'INR' ||
       !orderStatus ||
       orderStatus !== 'paid' ||
       orderAmountPaidPaise !== orderAmountPaise
@@ -717,7 +717,7 @@ export function parseRazorpayPaymentWebhook(body: unknown): ParsedRazorpayPaymen
         paymentOrderId !== orderId ||
         paymentAmountPaise === undefined ||
         paymentAmountPaise > orderAmountPaise ||
-        !paymentCurrency ||
+        paymentCurrency !== orderCurrency ||
         paymentStatus !== 'captured'
       ) {
         return null;

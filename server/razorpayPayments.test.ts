@@ -929,3 +929,108 @@ test('[T-RZP-22] V14.44 P2-02: Object.hasOwn rejects prototype keys (toString, _
   }
 });
 
+test('[T-RZP-23] V14.44.1: Webhook parser rejects non-INR currencies and order.paid currency mismatch', () => {
+  // order.paid with order.currency INR and payment.currency USD
+  assert.equal(
+    parseRazorpayPaymentWebhook({
+      event: 'order.paid',
+      created_at: 1766800400,
+      payload: {
+        order: {
+          entity: {
+            id: 'order_CURR_01',
+            amount: 50000,
+            amount_paid: 50000,
+            currency: 'INR',
+            status: 'paid',
+          },
+        },
+        payment: {
+          entity: {
+            id: 'pay_CURR_01',
+            order_id: 'order_CURR_01',
+            amount: 50000,
+            currency: 'USD',
+            status: 'captured',
+          },
+        },
+      },
+    }),
+    null
+  );
+
+  // order.paid with non-INR order currency (order-only and with matching payment currency)
+  assert.equal(
+    parseRazorpayPaymentWebhook({
+      event: 'order.paid',
+      created_at: 1766800401,
+      payload: {
+        order: {
+          entity: {
+            id: 'order_CURR_02',
+            amount: 50000,
+            amount_paid: 50000,
+            currency: 'USD',
+            status: 'paid',
+          },
+        },
+      },
+    }),
+    null
+  );
+  assert.equal(
+    parseRazorpayPaymentWebhook({
+      event: 'order.paid',
+      created_at: 1766800402,
+      payload: {
+        order: {
+          entity: {
+            id: 'order_CURR_03',
+            amount: 50000,
+            amount_paid: 50000,
+            currency: 'USD',
+            status: 'paid',
+          },
+        },
+        payment: {
+          entity: {
+            id: 'pay_CURR_03',
+            order_id: 'order_CURR_03',
+            amount: 50000,
+            currency: 'USD',
+            status: 'captured',
+          },
+        },
+      },
+    }),
+    null
+  );
+
+  // payment.* events with non-INR currency
+  for (const [event, status] of [
+    ['payment.captured', 'captured'],
+    ['payment.failed', 'failed'],
+    ['payment.authorized', 'authorized'],
+  ] as const) {
+    assert.equal(
+      parseRazorpayPaymentWebhook({
+        event,
+        created_at: 1766800403,
+        payload: {
+          payment: {
+            entity: {
+              id: 'pay_CURR_NON_INR',
+              order_id: 'order_001',
+              amount: 10000,
+              currency: 'USD',
+              status,
+            },
+          },
+        },
+      }),
+      null
+    );
+  }
+});
+
+
