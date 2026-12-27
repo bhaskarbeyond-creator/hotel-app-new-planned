@@ -57,6 +57,7 @@ const LazyOwnerCommandCentrePanel = lazy(() => import('../components/OwnerComman
 const LazyMarketplaceOpsPanel = lazy(() => import('../components/MarketplaceOpsPanel'));
 const LazyWorkerTrustPanel = lazy(() => import('../components/WorkerTrustPanel'));
 const LazyCommercialOpsPanel = lazy(() => import('../components/CommercialOpsPanel'));
+const LazyGovernanceOpsPanel = lazy(() => import('../components/GovernanceOpsPanel'));
 
 type HubTab =
   | 'directory'
@@ -64,6 +65,7 @@ type HubTab =
   | 'marketplace'
   | 'trust'
   | 'commercial'
+  | 'governance'
   | 'all-screens'
   | 'muster'
   | 'approvals'
@@ -301,6 +303,7 @@ const HUB_COPY: Record<
       marketplace: 'Marketplace Ops',
       trust: 'Trust & Safety',
       commercial: 'Commercial & GST',
+      governance: 'Governance',
       'all-screens': 'All 132 Screens',
       muster: 'Muster',
       approvals: 'Approvals',
@@ -347,6 +350,7 @@ const HUB_COPY: Record<
       marketplace: 'మార్కెట్‌ప్లేస్ ఆప్స్',
       trust: 'భద్రత & నమ్మకం',
       commercial: 'వాణిజ్య & జీఎస్టీ',
+      governance: 'పాలన & DPDP',
       'all-screens': 'అన్ని 132 స్క్రీన్లు',
       muster: 'మస్టర్',
       approvals: 'ఆమోదాలు',
@@ -393,6 +397,7 @@ const HUB_COPY: Record<
       marketplace: 'मार्केटप्लेस ऑप्स',
       trust: 'सुरक्षा व भरोसा',
       commercial: 'वाणिज्य व जीएसटी',
+      governance: 'शासन व DPDP',
       'all-screens': 'सभी 132 स्क्रीन',
       muster: 'मस्टर',
       approvals: 'अनुमोदन',
@@ -710,6 +715,7 @@ export function EnterpriseHubView({
     { id: 'marketplace', icon: Layers },
     { id: 'trust', icon: ShieldCheck },
     { id: 'commercial', icon: FileSpreadsheet },
+    { id: 'governance', icon: ClipboardCheck },
     { id: 'all-screens', icon: Layers },
     { id: 'muster', icon: Users },
     { id: 'approvals', icon: ClipboardCheck },
@@ -1003,6 +1009,21 @@ export function EnterpriseHubView({
           }
         >
           <LazyCommercialOpsPanel authToken={authToken} authUser={authUser} />
+        </Suspense>
+      )}
+
+      {tab === 'governance' && (
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
+            >
+              Loading governance &amp; DPDP operations…
+            </div>
+          }
+        >
+          <LazyGovernanceOpsPanel authToken={authToken} authUser={authUser} />
         </Suspense>
       )}
 

@@ -1,0 +1,867 @@
+/**
+ * AtithiOps V14.56 — Wave F Forced-RLS PG16 & HTTP Validation Tests (`server/waveF.test.ts`)
+ *
+ * Offline unit/HTTP/RBAC/PII/self-approval/default-deny/cursor/no-DB/TTL tests always run cleanly
+ * (stripping inherited DATABASE_URL / PG* env vars inside the no-DB test).
+ * Live PG16 tests run whenever `DATABASE_URL` is set (GitHub CI `postgres16` job) using REAL
+ * PostgreSQL-backed product sessions (`createPgProductRepository` + `/api/v1/auth/login`).
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import crypto from 'node:crypto';
+import type { AddressInfo } from 'node:net';
+import { createAtithiOpsServer } from './index';
+import { signSessionToken } from './auth';
+import { createPgPool, withTenantTx, type QueryablePool } from './db';
+import { createPgProductRepository } from './productPgRepository';
+import {
+  PRODUCT_TOKEN_AUDIENCE,
+  PRODUCT_TOKEN_TYPE,
+  createInMemoryProductRepository,
+  createProductApiContext,
+  hashPassword,
+  hashToken,
+  signProductSessionToken,
+  type DevSeedUserSpec,
+  type ProductRepository,
+  type ProductRole,
+} from './productApi';
+import { encodeKeysetCursor } from './keyset';
+import { getIstIsoDate } from './pilotOpsApi';
+import {
+  WAVE_F_DB_ROLE_CACHE_TTL_MS,
+  clearWaveFRestrictedDbRoleCacheForPool,
+  containsGovernancePii,
+  handleWaveFRequest,
+} from './waveFApi';
+
+const TEST_SESSION_SECRET = 'wave-f-test-session-secret-0123456789abcdef';
+const TEST_PRODUCT_SECRET = 'wave-f-test-product-secret-fedcba9876543210';
+
+const TENANT_A = '55555555-5555-4555-8555-5555555555f1';
+const ADMIN_A = 'ffffffff-5555-4555-8555-555555555501';
+const BUYER_A = 'bbbbbbbb-5555-4555-8555-555555555501';
+const WORKER_A = 'aaaaaaaa-5555-4555-8555-555555555501';
+
+function createSeededRepo(): ProductRepository {
+  const passwordHash = hashPassword('wave-f-pass-1234');
+  const seedUsers: DevSeedUserSpec[] = [
+    {
+      tenantId: TENANT_A,
+      id: ADMIN_A,
+      email: 'admin-a@wavef.test',
+      role: 'ADMIN',
+      displayName: 'Admin A',
+      propertyId: null,
+      passwordHash,
+    },
+    {
+      tenantId: TENANT_A,
+      id: BUYER_A,
+      email: 'buyer-a@wavef.test',
+      role: 'BUYER',
+      displayName: 'Buyer A',
+      propertyId: null,
+      passwordHash,
+    },
+    {
+      tenantId: TENANT_A,
+      id: WORKER_A,
+      email: 'worker-a@wavef.test',
+      role: 'WORKER',
+      displayName: 'Worker A',
+      propertyId: null,
+      passwordHash,
+    },
+  ];
+  return createInMemoryProductRepository({ seedUsers });
+}
+
+async function issueProductToken(
+  repo: ProductRepository,
+  sub: string,
+  tenantId: string,
+  role: ProductRole,
+  secret = TEST_PRODUCT_SECRET
+): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const jti = crypto.randomUUID();
+  const token = signProductSessionToken(
+    {
+      sub,
+      tenantId,
+      role,
+      aud: PRODUCT_TOKEN_AUDIENCE,
+      typ: PRODUCT_TOKEN_TYPE,
+      jti,
+      iat: now,
+      exp: now + 3600,
+    },
+    secret
+  );
+  await repo.createSession({
+    tenantId,
+    jti,
+    userId: sub,
+    tokenHash: hashToken(token),
+    audience: PRODUCT_TOKEN_AUDIENCE,
+    expiresAt: new Date((now + 3600) * 1000).toISOString(),
+    revokedAt: null,
+    createdAt: new Date(now * 1000).toISOString(),
+  });
+  return token;
+}
+
+function makeBareEngineToken(sub: string, tenantId: string, role: ProductRole): string {
+  const now = Math.floor(Date.now() / 1000);
+  return signSessionToken(
+    { sub, tenantId, role, typ: 'session', iat: now, exp: now + 3600 },
+    TEST_SESSION_SECRET
+  );
+}
+
+async function withNoDbEnv<T>(fn: () => Promise<T>): Promise<T> {
+  const keys = ['DATABASE_URL', 'PGHOST', 'PGPORT', 'PGUSER', 'PGPASSWORD', 'PGDATABASE'];
+  const saved: Record<string, string | undefined> = {};
+  for (const k of keys) {
+    saved[k] = process.env[k];
+    delete process.env[k];
+  }
+  try {
+    return await fn();
+  } finally {
+    for (const k of keys) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  }
+}
+
+async function startServer(repo: ProductRepository, pgPool?: QueryablePool) {
+  const server = createAtithiOpsServer({
+    nodeEnv: 'test',
+    sessionSecret: TEST_SESSION_SECRET,
+    productSessionSecret: TEST_PRODUCT_SECRET,
+    productRepository: repo,
+    ...(pgPool ? { pgPool } : { databaseUrl: '' }),
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  return { server, baseUrl: `http://127.0.0.1:${port}` };
+}
+
+async function stopServer(server: http.Server): Promise<void> {
+  await new Promise<void>((resolve, reject) =>
+    server.close((err) => (err ? reject(err) : resolve()))
+  );
+}
+
+async function jsonReq(
+  baseUrl: string,
+  path: string,
+  init: { method?: string; token?: string; body?: unknown; headers?: Record<string, string> } = {}
+) {
+  const res = await fetch(`${baseUrl}${path}`, {
+    method: init.method ?? 'GET',
+    headers: {
+      Accept: 'application/json',
+      ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
+      ...(init.headers ?? {}),
+    },
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+  });
+  const text = await res.text();
+  let json: Record<string, unknown> | null = null;
+  try {
+    json = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    json = null;
+  }
+  return { status: res.status, text, json };
+}
+
+test('[V14.56] Governance PII guard catches phones, PAN, Aadhaar, and email', () => {
+  assert.equal(containsGovernancePii('Routine DPDP Rule 14 export request'), false);
+  assert.equal(containsGovernancePii('Reach me at 9876543210'), true);
+  assert.equal(containsGovernancePii('PAN ABCDE1234F attached'), true);
+  assert.equal(containsGovernancePii('Aadhaar 1234 5678 9012 note'), true);
+  assert.equal(containsGovernancePii('owner@hotel.example.com'), true);
+});
+
+test('[V14.56] Wave F HTTP: auth, RBAC, self-approval, city default-deny, PII, cursor, no-DB 503, 60s TTL', async () => {
+  await withNoDbEnv(async () => {
+    const repo = createSeededRepo();
+    const { server, baseUrl } = await startServer(repo);
+    try {
+      const bareTok = makeBareEngineToken(ADMIN_A, TENANT_A, 'ADMIN');
+
+      // 1. Unauth & bare engine tokens fail closed with 401 on all governance endpoints
+      for (const ep of [
+        '/api/v1/governance/dpdp-requests',
+        '/api/v1/governance/templates',
+        '/api/v1/governance/outbox',
+        '/api/v1/governance/cities',
+        '/api/v1/governance/policy-approvals',
+      ]) {
+        const unauth = await jsonReq(baseUrl, ep);
+        assert.equal(unauth.status, 401, `Expected 401 unauth on ${ep}`);
+        const bare = await jsonReq(baseUrl, ep, { token: bareTok });
+        assert.equal(bare.status, 401, `Expected 401 bare token on ${ep}`);
+      }
+
+      const adminTok = await issueProductToken(repo, ADMIN_A, TENANT_A, 'ADMIN');
+      const buyerTok = await issueProductToken(repo, BUYER_A, TENANT_A, 'BUYER');
+      const workerTok = await issueProductToken(repo, WORKER_A, TENANT_A, 'WORKER');
+
+      // 2. Non-ADMIN RBAC blocks
+      for (const [label, tok] of [
+        ['BUYER', buyerTok],
+        ['WORKER', workerTok],
+      ] as const) {
+        const dpdpHold = await jsonReq(baseUrl, '/api/v1/governance/dpdp-requests', {
+          method: 'POST',
+          token: tok,
+          body: { requestKind: 'ERASURE', reasonNote: 'Blocked hold flag', legalHold: true },
+        });
+        assert.equal(dpdpHold.status, 403, `${label} must not set legalHold`);
+
+        const dpdpPatch = await jsonReq(baseUrl, `/api/v1/governance/dpdp-requests/${crypto.randomUUID()}`, {
+          method: 'PATCH',
+          token: tok,
+          body: { rowVersion: 1, status: 'VERIFIED', summary: 'Blocked patch' },
+        });
+        assert.equal(dpdpPatch.status, 403, `${label} must not PATCH dpdp-requests`);
+
+        const tplPost = await jsonReq(baseUrl, '/api/v1/governance/templates', {
+          method: 'POST',
+          token: tok,
+          body: {
+            templateKey: 'shift.reminder',
+            purpose: 'SHIFT_ALERT',
+            locale: 'en',
+            bodyTemplate: 'Your shift starts soon.',
+          },
+        });
+        assert.equal(tplPost.status, 403, `${label} must not POST templates`);
+
+        const outboxGet = await jsonReq(baseUrl, '/api/v1/governance/outbox', { token: tok });
+        assert.equal(outboxGet.status, 403, `${label} must not GET outbox`);
+
+        const outboxPost = await jsonReq(baseUrl, '/api/v1/governance/outbox', {
+          method: 'POST',
+          token: tok,
+          body: {
+            recipientUserId: WORKER_A,
+            templateKey: 'shift.reminder',
+            purpose: 'SHIFT_ALERT',
+            locale: 'en',
+            idempotencyKey: `blocked-${label}-1`,
+          },
+        });
+        assert.equal(outboxPost.status, 403, `${label} must not POST outbox`);
+
+        const outboxClaim = await jsonReq(baseUrl, '/api/v1/governance/outbox/claim', {
+          method: 'POST',
+          token: tok,
+          body: { workerId: 'worker-1', limit: 1 },
+        });
+        assert.equal(outboxClaim.status, 403, `${label} must not POST outbox/claim`);
+
+        const cityPost = await jsonReq(baseUrl, '/api/v1/governance/cities', {
+          method: 'POST',
+          token: tok,
+          body: { cityCode: 'VTZ', cityName: 'Visakhapatnam' },
+        });
+        assert.equal(cityPost.status, 403, `${label} must not POST cities`);
+
+        const polPost = await jsonReq(baseUrl, '/api/v1/governance/policy-approvals', {
+          method: 'POST',
+          token: tok,
+          body: {
+            policyKey: 'dpdp.retention.v1',
+            version: 1,
+            policySha256: 'a'.repeat(64),
+            makerUserId: BUYER_A,
+            decision: 'APPROVED',
+            effectiveDate: getIstIsoDate(),
+          },
+        });
+        assert.equal(polPost.status, 403, `${label} must not POST policy-approvals`);
+      }
+
+      // 3. Self-approval blocked
+      const selfApprove = await jsonReq(baseUrl, '/api/v1/governance/policy-approvals', {
+        method: 'POST',
+        token: adminTok,
+        body: {
+          policyKey: 'dpdp.retention.v1',
+          version: 1,
+          policySha256: 'a'.repeat(64),
+          makerUserId: ADMIN_A,
+          decision: 'APPROVED',
+          effectiveDate: getIstIsoDate(),
+        },
+      });
+      assert.equal(selfApprove.status, 400);
+      assert.equal(selfApprove.json?.code, 'SELF_APPROVAL_FORBIDDEN');
+
+      // 4. DARK city cannot have launchEnabled=true
+      const badCity = await jsonReq(baseUrl, '/api/v1/governance/cities', {
+        method: 'POST',
+        token: adminTok,
+        body: { cityCode: 'VTZ', cityName: 'Visakhapatnam', pilotTier: 'DARK', launchEnabled: true },
+      });
+      assert.equal(badCity.status, 400);
+      assert.equal(badCity.json?.code, 'INVALID_CITY_CONFIG');
+
+      // 5. PII rejection across DPDP reason/summary, template body, outbox purpose, city name
+      for (const badText of [
+        'Call 9876543210 for update',
+        'PAN ABCDE1234F check',
+        'Aadhaar 1234 5678 9012',
+        'legal@venue.example.com',
+      ]) {
+        const dCreate = await jsonReq(baseUrl, '/api/v1/governance/dpdp-requests', {
+          method: 'POST',
+          token: workerTok,
+          body: { requestKind: 'EXPORT', reasonNote: badText },
+        });
+        assert.equal(dCreate.status, 400);
+        assert.equal(dCreate.json?.code, 'NOTES_CONTAIN_PII');
+
+        const dPatch = await jsonReq(baseUrl, `/api/v1/governance/dpdp-requests/${crypto.randomUUID()}`, {
+          method: 'PATCH',
+          token: adminTok,
+          body: { rowVersion: 1, status: 'VERIFIED', summary: badText },
+        });
+        assert.equal(dPatch.status, 400);
+        assert.equal(dPatch.json?.code, 'NOTES_CONTAIN_PII');
+
+        const tplPii = await jsonReq(baseUrl, '/api/v1/governance/templates', {
+          method: 'POST',
+          token: adminTok,
+          body: {
+            templateKey: 'shift.reminder',
+            purpose: 'SHIFT_ALERT',
+            locale: 'en',
+            bodyTemplate: badText,
+          },
+        });
+        assert.equal(tplPii.status, 400);
+        assert.equal(tplPii.json?.code, 'NOTES_CONTAIN_PII');
+
+        const obPii = await jsonReq(baseUrl, '/api/v1/governance/outbox', {
+          method: 'POST',
+          token: adminTok,
+          body: {
+            recipientUserId: WORKER_A,
+            templateKey: 'shift.reminder',
+            purpose: badText.slice(0, 60),
+            locale: 'en',
+            idempotencyKey: `ob-pii-${crypto.randomUUID()}`,
+          },
+        });
+        assert.equal(obPii.status, 400);
+        assert.equal(obPii.json?.code, 'NOTES_CONTAIN_PII');
+
+        const cityPii = await jsonReq(baseUrl, '/api/v1/governance/cities', {
+          method: 'POST',
+          token: adminTok,
+          body: { cityCode: 'HYD', cityName: badText },
+        });
+        assert.equal(cityPii.status, 400);
+        assert.equal(cityPii.json?.code, 'NOTES_CONTAIN_PII');
+      }
+
+      // 6. Malformed cursor -> 400 INVALID_CURSOR
+      const badCursor = encodeKeysetCursor('createdAt', 'not-a-timestamp', crypto.randomUUID());
+      const curRes = await jsonReq(
+        baseUrl,
+        `/api/v1/governance/dpdp-requests?cursor=${encodeURIComponent(badCursor)}`,
+        { token: adminTok }
+      );
+      assert.equal(curRes.status, 400);
+      assert.equal(curRes.json?.code, 'INVALID_CURSOR');
+
+      // 7. No-DB returns 503 DB_UNAVAILABLE
+      const noDb = await jsonReq(baseUrl, '/api/v1/governance/dpdp-requests', { token: adminTok });
+      assert.equal(noDb.status, 503);
+      assert.equal(noDb.json?.code, 'DB_UNAVAILABLE');
+    } finally {
+      await stopServer(server);
+    }
+  });
+
+  // 8. 60s TTL restricted DB role guard detects privilege escalation -> 503 DB_ROLE_UNSAFE
+  const repo = createSeededRepo();
+  const productApiCtx = createProductApiContext({
+    productSessionSecret: TEST_PRODUCT_SECRET,
+    nodeEnv: 'test',
+    repository: repo,
+  });
+  let probeCount = 0;
+  let escalated = false;
+  const mockPool: QueryablePool = {
+    async connect() {
+      return {
+        async query(sql: string) {
+          if (sql.includes('pg_roles')) {
+            return { rows: [{ rolsuper: escalated, rolbypassrls: escalated }], rowCount: 1 };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release() {},
+      } as never;
+    },
+    async query(sql: string) {
+      if (sql.includes('pg_roles')) {
+        probeCount += 1;
+        return {
+          rows: [{ rolsuper: escalated, rolbypassrls: escalated }],
+          command: 'SELECT',
+          rowCount: 1,
+          oid: 0,
+          fields: [],
+        } as never;
+      }
+      return { rows: [], rowCount: 0 } as never;
+    },
+    async end() {},
+  };
+  clearWaveFRestrictedDbRoleCacheForPool(mockPool);
+  const realNow = Date.now;
+  let fakeNow = realNow();
+  Date.now = () => fakeNow;
+
+  const ttlServer = http.createServer(async (req, res) => {
+    const handled = await handleWaveFRequest(req, res, { pool: mockPool, productApiCtx });
+    if (!handled) {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise<void>((resolve) => ttlServer.listen(0, '127.0.0.1', resolve));
+  try {
+    const port = (ttlServer.address() as AddressInfo).port;
+    const adminTok = await issueProductToken(repo, ADMIN_A, TENANT_A, 'ADMIN');
+
+    const r1 = await jsonReq(`http://127.0.0.1:${port}`, '/api/v1/governance/dpdp-requests', {
+      token: adminTok,
+    });
+    assert.equal(r1.status, 200);
+    assert.equal(probeCount, 1);
+
+    escalated = true;
+    fakeNow += WAVE_F_DB_ROLE_CACHE_TTL_MS - 1_000;
+    const r2 = await jsonReq(`http://127.0.0.1:${port}`, '/api/v1/governance/dpdp-requests', {
+      token: adminTok,
+    });
+    assert.equal(r2.status, 200);
+    assert.equal(probeCount, 1);
+
+    fakeNow += 2_000;
+    const r3 = await jsonReq(`http://127.0.0.1:${port}`, '/api/v1/governance/dpdp-requests', {
+      token: adminTok,
+    });
+    assert.equal(r3.status, 503);
+    assert.equal(r3.json?.code, 'DB_ROLE_UNSAFE');
+    assert.equal(probeCount, 2);
+  } finally {
+    Date.now = realNow;
+    clearWaveFRestrictedDbRoleCacheForPool(mockPool);
+    await stopServer(ttlServer);
+  }
+});
+
+test(
+  '[V14.56] Wave F PG16: DPDP legal hold & retention gates, consent-gated outbox, concurrent SKIP LOCKED claim, default-deny city, maker-checker, RLS & append-only',
+  { skip: !process.env.DATABASE_URL },
+  async () => {
+    const pool = createPgPool({ connectionString: process.env.DATABASE_URL });
+    const runTag = crypto.randomBytes(6).toString('hex');
+    const tenantA = crypto.randomUUID();
+    const tenantB = crypto.randomUUID();
+
+    const ids = {
+      adminA1: crypto.randomUUID(),
+      adminA2: crypto.randomUUID(),
+      buyerA1: crypto.randomUUID(),
+      workerA1: crypto.randomUUID(),
+      adminB: crypto.randomUUID(),
+    };
+    const pw = `WaveF-${runTag}-9!`;
+    const pwHash = hashPassword(pw);
+    const emails = {
+      adminA1: `wf-admin-1-${runTag}@wavef.test`,
+      adminA2: `wf-admin-2-${runTag}@wavef.test`,
+      buyerA1: `wf-buyer-1-${runTag}@wavef.test`,
+      workerA1: `wf-worker-1-${runTag}@wavef.test`,
+      adminB: `wf-admin-b-${runTag}@wavef.test`,
+    };
+
+    await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (client) => {
+      const users = [
+        [ids.adminA1, emails.adminA1, 'ADMIN', 'Admin A1'],
+        [ids.adminA2, emails.adminA2, 'ADMIN', 'Admin A2'],
+        [ids.buyerA1, emails.buyerA1, 'BUYER', 'Buyer A1'],
+        [ids.workerA1, emails.workerA1, 'WORKER', 'Worker A1'],
+      ] as const;
+      for (const [id, email, role, displayName] of users) {
+        await client.query(
+          `INSERT INTO atithi_product_v1.users (tenant_id, id, email, role, display_name, property_id, password_hash)
+           VALUES ($1, $2, $3, $4, $5, NULL, $6)`,
+          [tenantA, id, email, role, displayName, pwHash]
+        );
+      }
+    });
+
+    await withTenantTx(pool, { tenantId: tenantB, role: 'app_runtime' }, async (client) => {
+      await client.query(
+        `INSERT INTO atithi_product_v1.users (tenant_id, id, email, role, display_name, property_id, password_hash)
+         VALUES ($1, $2, $3, 'ADMIN', 'Admin B', NULL, $4)`,
+        [tenantB, ids.adminB, emails.adminB, pwHash]
+      );
+    });
+
+    const repo = createPgProductRepository(pool, { role: 'app_runtime' });
+    const { server, baseUrl } = await startServer(repo, pool);
+    const login = async (email: string) => {
+      const r = await jsonReq(baseUrl, '/api/v1/auth/login', {
+        method: 'POST',
+        body: { email, password: pw },
+      });
+      assert.equal(r.status, 200, `Login failed for ${email}: ${r.text}`);
+      return String(r.json?.token);
+    };
+
+    try {
+      const admin1Tok = await login(emails.adminA1);
+      const admin2Tok = await login(emails.adminA2);
+      const worker1Tok = await login(emails.workerA1);
+      const adminBTok = await login(emails.adminB);
+      const todayIst = getIstIsoDate();
+
+      // 1. DPDP ERASURE blocked by legalHold -> retention -> completed
+      const dpdpCreate = await jsonReq(baseUrl, '/api/v1/governance/dpdp-requests', {
+        method: 'POST',
+        token: admin1Tok,
+        body: {
+          requestKind: 'ERASURE',
+          reasonNote: 'Audit erasure hold verification',
+          legalHold: true,
+        },
+      });
+      assert.equal(dpdpCreate.status, 201, dpdpCreate.text);
+      const dpdpReq = dpdpCreate.json?.data as { id: string; rowVersion: number };
+
+      const blockedHold = await jsonReq(baseUrl, `/api/v1/governance/dpdp-requests/${dpdpReq.id}`, {
+        method: 'PATCH',
+        token: admin1Tok,
+        body: {
+          rowVersion: 1,
+          status: 'COMPLETED',
+          summary: 'Attempt completion during legal hold',
+        },
+      });
+      assert.equal(blockedHold.status, 409, blockedHold.text);
+      assert.equal(blockedHold.json?.code, 'LEGAL_HOLD_ACTIVE');
+
+      const setRetention = await jsonReq(baseUrl, `/api/v1/governance/dpdp-requests/${dpdpReq.id}`, {
+        method: 'PATCH',
+        token: admin1Tok,
+        body: {
+          rowVersion: 1,
+          status: 'BLOCKED_RETENTION',
+          legalHold: false,
+          statutoryRetentionUntil: todayIst,
+          summary: 'Cleared hold; statutory retention still active today',
+        },
+      });
+      assert.equal(setRetention.status, 200, setRetention.text);
+      assert.equal((setRetention.json?.data as { rowVersion: number }).rowVersion, 2);
+
+      const blockedRet = await jsonReq(baseUrl, `/api/v1/governance/dpdp-requests/${dpdpReq.id}`, {
+        method: 'PATCH',
+        token: admin1Tok,
+        body: {
+          rowVersion: 2,
+          status: 'COMPLETED',
+          summary: 'Attempt completion during statutory retention',
+        },
+      });
+      assert.equal(blockedRet.status, 409, blockedRet.text);
+      assert.equal(blockedRet.json?.code, 'STATUTORY_RETENTION_ACTIVE');
+
+      const staleVer = await jsonReq(baseUrl, `/api/v1/governance/dpdp-requests/${dpdpReq.id}`, {
+        method: 'PATCH',
+        token: admin1Tok,
+        body: {
+          rowVersion: 1,
+          status: 'VERIFIED',
+          summary: 'Stale rowVersion rejected',
+        },
+      });
+      assert.equal(staleVer.status, 409, staleVer.text);
+      assert.equal(staleVer.json?.code, 'VERSION_CONFLICT');
+
+      const completed = await jsonReq(baseUrl, `/api/v1/governance/dpdp-requests/${dpdpReq.id}`, {
+        method: 'PATCH',
+        token: admin1Tok,
+        body: {
+          rowVersion: 2,
+          status: 'COMPLETED',
+          statutoryRetentionUntil: null,
+          summary: 'Retention elapsed; erasure completed',
+        },
+      });
+      assert.equal(completed.status, 200, completed.text);
+      assert.equal((completed.json?.data as { rowVersion: number; status: string }).rowVersion, 3);
+      assert.equal((completed.json?.data as { status: string }).status, 'COMPLETED');
+
+      const outcomeRow = await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (client) => {
+        const q = await client.query(
+          `SELECT id FROM atithi_product_v1.dpdp_request_outcomes WHERE request_id = $1 ORDER BY created_at ASC`,
+          [dpdpReq.id]
+        );
+        return q.rows;
+      });
+      assert.equal(outcomeRow.length, 3, 'Expected 3 immutable outcome rows (REQUESTED, BLOCKED_RETENTION, COMPLETED)');
+
+      // 2. Notification templates: non-ADMIN sees only approved = true
+      const tplApproved = await jsonReq(baseUrl, '/api/v1/governance/templates', {
+        method: 'POST',
+        token: admin1Tok,
+        body: {
+          templateKey: 'shift.reminder',
+          purpose: 'SHIFT_ALERT',
+          locale: 'en',
+          bodyTemplate: 'Your scheduled shift reminder is ready.',
+          approved: true,
+        },
+      });
+      assert.equal(tplApproved.status, 201, tplApproved.text);
+
+      const tplDraft = await jsonReq(baseUrl, '/api/v1/governance/templates', {
+        method: 'POST',
+        token: admin1Tok,
+        body: {
+          templateKey: 'shift.draft',
+          purpose: 'SHIFT_ALERT',
+          locale: 'te',
+          bodyTemplate: 'Draft template pending approval.',
+          approved: false,
+        },
+      });
+      assert.equal(tplDraft.status, 201, tplDraft.text);
+
+      const workerTpls = await jsonReq(baseUrl, '/api/v1/governance/templates', { token: worker1Tok });
+      assert.equal(workerTpls.status, 200);
+      assert.equal((workerTpls.json?.data as { items: unknown[] }).items.length, 1);
+
+      // 3. Notification outbox consent gate & idempotent replay
+      const obKey = `ob-${runTag}-1`;
+      const noConsent = await jsonReq(baseUrl, '/api/v1/governance/outbox', {
+        method: 'POST',
+        token: admin1Tok,
+        body: {
+          recipientUserId: ids.workerA1,
+          templateKey: 'shift.reminder',
+          purpose: 'SHIFT_ALERT',
+          locale: 'en',
+          idempotencyKey: obKey,
+        },
+      });
+      assert.equal(noConsent.status, 409, noConsent.text);
+      assert.equal(noConsent.json?.code, 'CONSENT_REQUIRED');
+
+      await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (client) => {
+        await client.query(
+          `INSERT INTO atithi_product_v1.dpdp_consents
+             (tenant_id, id, user_id, purpose, granted, request_type, locale, policy_version)
+           VALUES ($1, $2, $3, 'SHIFT_ALERT', true, 'CONSENT_GRANT', 'en', '2026.1')`,
+          [tenantA, crypto.randomUUID(), ids.workerA1]
+        );
+      });
+
+      const enqueued = await jsonReq(baseUrl, '/api/v1/governance/outbox', {
+        method: 'POST',
+        token: admin1Tok,
+        body: {
+          recipientUserId: ids.workerA1,
+          templateKey: 'shift.reminder',
+          purpose: 'SHIFT_ALERT',
+          locale: 'en',
+          idempotencyKey: obKey,
+        },
+      });
+      assert.equal(enqueued.status, 201, enqueued.text);
+      assert.equal((enqueued.json?.data as { replayed: boolean }).replayed, false);
+
+      const replayed = await jsonReq(baseUrl, '/api/v1/governance/outbox', {
+        method: 'POST',
+        token: admin1Tok,
+        body: {
+          recipientUserId: ids.workerA1,
+          templateKey: 'shift.reminder',
+          purpose: 'SHIFT_ALERT',
+          locale: 'en',
+          idempotencyKey: obKey,
+        },
+      });
+      assert.equal(replayed.status, 200, replayed.text);
+      assert.equal((replayed.json?.data as { replayed: boolean }).replayed, true);
+
+      // 4. Concurrent FOR UPDATE SKIP LOCKED outbox claim: 5 parallel claims -> exactly 1 wins
+      const claimResults = await Promise.all(
+        Array.from({ length: 5 }, (_, idx) =>
+          jsonReq(baseUrl, '/api/v1/governance/outbox/claim', {
+            method: 'POST',
+            token: admin1Tok,
+            body: { workerId: `worker-${idx}`, limit: 1 },
+          })
+        )
+      );
+      const winners = claimResults.filter(
+        (r) => r.status === 200 && (r.json?.data as { items: unknown[] }).items.length === 1
+      );
+      const empties = claimResults.filter(
+        (r) => r.status === 200 && (r.json?.data as { items: unknown[] }).items.length === 0
+      );
+      assert.equal(winners.length, 1, 'Exactly one concurrent claim must succeed');
+      assert.equal(empties.length, 4, 'Other four concurrent claims must get 0 items');
+      const wonRow = (winners[0].json?.data as { items: Array<{ attempts: number; status: string }> }).items[0];
+      assert.equal(wonRow.status, 'CLAIMED');
+      assert.equal(wonRow.attempts, 1);
+
+      // 5. Default-deny city_launch_configs
+      const vtz = await jsonReq(baseUrl, '/api/v1/governance/cities', {
+        method: 'POST',
+        token: admin1Tok,
+        body: { cityCode: 'VTZ', cityName: 'Visakhapatnam' },
+      });
+      assert.equal(vtz.status, 201, vtz.text);
+      assert.equal((vtz.json?.data as { launchEnabled: boolean; pilotTier: string }).launchEnabled, false);
+      assert.equal((vtz.json?.data as { pilotTier: string }).pilotTier, 'DARK');
+
+      // 6. Maker-checker policy_approvals
+      const selfPol = await jsonReq(baseUrl, '/api/v1/governance/policy-approvals', {
+        method: 'POST',
+        token: admin1Tok,
+        body: {
+          policyKey: 'dpdp.retention.v1',
+          version: 1,
+          policySha256: 'b'.repeat(64),
+          makerUserId: ids.adminA1,
+          decision: 'APPROVED',
+          effectiveDate: todayIst,
+        },
+      });
+      assert.equal(selfPol.status, 400);
+      assert.equal(selfPol.json?.code, 'SELF_APPROVAL_FORBIDDEN');
+
+      const workerMaker = await jsonReq(baseUrl, '/api/v1/governance/policy-approvals', {
+        method: 'POST',
+        token: admin2Tok,
+        body: {
+          policyKey: 'dpdp.retention.v1',
+          version: 1,
+          policySha256: 'b'.repeat(64),
+          makerUserId: ids.workerA1,
+          decision: 'APPROVED',
+          effectiveDate: todayIst,
+        },
+      });
+      assert.equal(workerMaker.status, 400);
+      assert.equal(workerMaker.json?.code, 'INVALID_MAKER_ROLE');
+
+      const polOk = await jsonReq(baseUrl, '/api/v1/governance/policy-approvals', {
+        method: 'POST',
+        token: admin2Tok,
+        body: {
+          policyKey: 'dpdp.retention.v1',
+          version: 1,
+          policySha256: 'b'.repeat(64),
+          makerUserId: ids.adminA1,
+          decision: 'APPROVED',
+          effectiveDate: todayIst,
+        },
+      });
+      assert.equal(polOk.status, 201, polOk.text);
+      const polData = polOk.json?.data as { id: string; effectiveDate: string };
+      assert.equal(polData.effectiveDate, todayIst);
+
+      const polDup = await jsonReq(baseUrl, '/api/v1/governance/policy-approvals', {
+        method: 'POST',
+        token: admin2Tok,
+        body: {
+          policyKey: 'dpdp.retention.v1',
+          version: 1,
+          policySha256: 'b'.repeat(64),
+          makerUserId: ids.adminA1,
+          decision: 'APPROVED',
+          effectiveDate: todayIst,
+        },
+      });
+      assert.equal(polDup.status, 409, polDup.text);
+      assert.equal(polDup.json?.code, 'CONFLICT');
+
+      // 7. Cross-tenant RLS isolation: Tenant B ADMIN sees 0 rows on all list endpoints + outcomes
+      for (const ep of [
+        '/api/v1/governance/dpdp-requests',
+        '/api/v1/governance/templates',
+        '/api/v1/governance/outbox',
+        '/api/v1/governance/cities',
+        '/api/v1/governance/policy-approvals',
+      ]) {
+        const resB = await jsonReq(baseUrl, ep, { token: adminBTok });
+        assert.equal(resB.status, 200, ep);
+        assert.equal((resB.json?.data as { items: unknown[] }).items.length, 0, `RLS leak on ${ep}`);
+      }
+      const tenantBOutcomes = await withTenantTx(pool, { tenantId: tenantB, role: 'app_runtime' }, async (client) => {
+        const q = await client.query(`SELECT id FROM atithi_product_v1.dpdp_request_outcomes`);
+        return q.rows;
+      });
+      assert.equal(tenantBOutcomes.length, 0, 'RLS leak on dpdp_request_outcomes');
+
+      // 8. Append-only enforcement on dpdp_request_outcomes and policy_approvals
+      const appendOnlyChecks = [
+        {
+          label: 'dpdp_request_outcomes',
+          updateSql: `UPDATE atithi_product_v1.dpdp_request_outcomes SET summary = 'TAMPER' WHERE id = $1`,
+          deleteSql: `DELETE FROM atithi_product_v1.dpdp_request_outcomes WHERE id = $1`,
+          id: String(outcomeRow[0].id),
+        },
+        {
+          label: 'policy_approvals',
+          updateSql: `UPDATE atithi_product_v1.policy_approvals SET decision = 'REJECTED' WHERE id = $1`,
+          deleteSql: `DELETE FROM atithi_product_v1.policy_approvals WHERE id = $1`,
+          id: polData.id,
+        },
+      ];
+      for (const chk of appendOnlyChecks) {
+        await assert.rejects(
+          () =>
+            withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, (client) =>
+              client.query(chk.updateSql, [chk.id])
+            ),
+          (err: unknown) => ['42501', 'P0001'].includes(String((err as { code?: string }).code)),
+          `Expected append-only UPDATE rejection on ${chk.label}`
+        );
+        await assert.rejects(
+          () =>
+            withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, (client) =>
+              client.query(chk.deleteSql, [chk.id])
+            ),
+          (err: unknown) => ['42501', 'P0001'].includes(String((err as { code?: string }).code)),
+          `Expected append-only DELETE rejection on ${chk.label}`
+        );
+      }
+    } finally {
+      await stopServer(server);
+      await pool.end();
+    }
+  }
+);

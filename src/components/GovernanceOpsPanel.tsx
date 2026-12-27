@@ -1,0 +1,1143 @@
+/**
+ * AtithiOps V14.56 — Wave F Governance, DPDP Export/Erasure, Notification Outbox,
+ * Multi-City Launch Config & Maker-Checker Policy Approvals Panel (Lazy-Loaded, Live-First PG16)
+ *
+ * Tabs: DPDP Requests, Notification Outbox, Templates, Multi-City Launch, Policy Approvals.
+ * Zero fake governance records when offline — strictly `previewData: null`.
+ * Notification outbox is queue + atomic claim state machine only (live WhatsApp dispatch pending).
+ */
+import React, { useMemo, useState } from 'react';
+import type { ColumnDef } from '@tanstack/react-table';
+import { Bell, CheckSquare, FileText, Globe, ShieldCheck } from 'lucide-react';
+import { DataTableShell } from './DataTableShell';
+import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
+import type { ClientSessionUser } from '../domain/productApiClient';
+import {
+  DPDP_REQUEST_KINDS,
+  DPDP_REQUEST_STATUSES,
+  GOVERNANCE_LIVE_BADGE,
+  GOVERNANCE_OFFLINE_BADGE,
+  PILOT_TIERS,
+  POLICY_DECISIONS,
+  SUPPORTED_LOCALES,
+  cityLaunchConfigPageSchema,
+  claimNotificationOutbox,
+  createDpdpRequest,
+  createPolicyApproval,
+  dpdpRequestPageSchema,
+  enqueueNotificationOutbox,
+  fetchCityLaunchConfigs,
+  fetchDpdpRequests,
+  fetchNotificationOutbox,
+  fetchNotificationTemplates,
+  fetchPolicyApprovals,
+  notificationOutboxPageSchema,
+  notificationTemplatePageSchema,
+  patchDpdpRequest,
+  policyApprovalPageSchema,
+  upsertCityLaunchConfig,
+  upsertNotificationTemplate,
+  type CityLaunchConfigRecord,
+  type DpdpRequestKind,
+  type DpdpRequestRecord,
+  type DpdpRequestStatus,
+  type GovernanceLocale,
+  type NotificationOutboxRecord,
+  type NotificationTemplateRecord,
+  type PilotTier,
+  type PolicyApprovalRecord,
+  type PolicyDecision,
+} from '../domain/waveFClient';
+import type { KeysetPage } from '../domain/waveCClient';
+
+type GovernanceTab = 'dpdp' | 'outbox' | 'templates' | 'cities' | 'approvals';
+
+export interface GovernanceOpsPanelProps {
+  authToken?: string | null;
+  authUser?: ClientSessionUser | null;
+}
+
+const BADGE_CLASSES: Record<string, string> = {
+  REQUESTED: 'bg-[#EFF6FF] text-[#1E3A8A] border-[#BFDBFE]',
+  VERIFIED: 'bg-[#EFF6FF] text-[#1E3A8A] border-[#BFDBFE]',
+  BLOCKED_LEGAL_HOLD: 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA]',
+  BLOCKED_RETENTION: 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]',
+  COMPLETED: 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]',
+  REJECTED: 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA]',
+  APPROVED: 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]',
+  PENDING: 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]',
+  CLAIMED: 'bg-[#EFF6FF] text-[#1E3A8A] border-[#BFDBFE]',
+  SENT: 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]',
+  FAILED: 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA]',
+  CANCELLED: 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]',
+  DARK: 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]',
+  PILOT_ONLY: 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]',
+  GENERAL: 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]',
+};
+
+function StatusBadge({ value }: { value: string }) {
+  return (
+    <span
+      className={`inline-flex px-2 py-0.5 text-[11px] font-mono rounded border ${
+        BADGE_CLASSES[value] ?? 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1]'
+      }`}
+    >
+      {value}
+    </span>
+  );
+}
+
+export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelProps) {
+  const [activeTab, setActiveTab] = useState<GovernanceTab>('dpdp');
+  const [sortKey, setSortKey] = useState<string>('createdAt');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [actionErr, setActionErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // DPDP create state
+  const [dpdpKind, setDpdpKind] = useState<DpdpRequestKind>('EXPORT');
+  const [dpdpReason, setDpdpReason] = useState('');
+  const [dpdpLegalHold, setDpdpLegalHold] = useState(false);
+  const [dpdpRetentionDate, setDpdpRetentionDate] = useState('');
+
+  // DPDP admin patch state
+  const [patchId, setPatchId] = useState('');
+  const [patchRowVersion, setPatchRowVersion] = useState('1');
+  const [patchStatus, setPatchStatus] = useState<DpdpRequestStatus>('VERIFIED');
+  const [patchLegalHold, setPatchLegalHold] = useState(false);
+  const [patchRetentionDate, setPatchRetentionDate] = useState('');
+  const [patchSummary, setPatchSummary] = useState('');
+
+  // Outbox state
+  const [outboxRecipientId, setOutboxRecipientId] = useState('');
+  const [outboxTemplateKey, setOutboxTemplateKey] = useState('shift.reminder');
+  const [outboxPurpose, setOutboxPurpose] = useState('SHIFT_ALERT');
+  const [outboxLocale, setOutboxLocale] = useState<GovernanceLocale>('en');
+  const [claimWorkerId, setClaimWorkerId] = useState('outbox-worker-1');
+
+  // Template state
+  const [tplKey, setTplKey] = useState('');
+  const [tplPurpose, setTplPurpose] = useState('SHIFT_ALERT');
+  const [tplLocale, setTplLocale] = useState<GovernanceLocale>('en');
+  const [tplBody, setTplBody] = useState('');
+  const [tplApproved, setTplApproved] = useState(false);
+
+  // City launch config state
+  const [cityCode, setCityCode] = useState('');
+  const [cityName, setCityName] = useState('');
+  const [cityTier, setCityTier] = useState<PilotTier>('DARK');
+  const [cityEnabled, setCityEnabled] = useState(false);
+
+  // Policy approval state
+  const [polKey, setPolKey] = useState('');
+  const [polVersion, setPolVersion] = useState('1');
+  const [polSha, setPolSha] = useState('');
+  const [polMakerId, setPolMakerId] = useState('');
+  const [polDecision, setPolDecision] = useState<PolicyDecision>('APPROVED');
+  const [polEffectiveDate, setPolEffectiveDate] = useState('2026-12-27');
+
+  const hasAuth = Boolean(authToken);
+  const isAdmin = authUser?.role === 'ADMIN';
+  const callerId = authUser?.sub ?? null;
+
+  const switchTab = (next: GovernanceTab) => {
+    setActiveTab(next);
+    setSortKey(next === 'cities' ? 'updatedAt' : 'createdAt');
+    setSortDir('desc');
+    setCursor(null);
+    setActionMsg(null);
+    setActionErr(null);
+  };
+
+  const resourceKey = `${authUser?.tenantId ?? 'anon'}:${callerId ?? 'none'}:${activeTab}:${sortKey}:${sortDir}:${cursor ?? ''}`;
+
+  const dpdpRes = usePilotOpsResource<KeysetPage<DpdpRequestRecord>>({
+    authToken: hasAuth && activeTab === 'dpdp' ? authToken : null,
+    enabled: hasAuth && activeTab === 'dpdp',
+    resourceKey,
+    loader: (tok) => fetchDpdpRequests(tok, { sort: sortKey, dir: sortDir, limit: 25, cursor }),
+    schema: dpdpRequestPageSchema,
+    previewData: null,
+  });
+
+  const outboxRes = usePilotOpsResource<KeysetPage<NotificationOutboxRecord>>({
+    authToken: hasAuth && isAdmin && activeTab === 'outbox' ? authToken : null,
+    enabled: hasAuth && isAdmin && activeTab === 'outbox',
+    resourceKey,
+    loader: (tok) => fetchNotificationOutbox(tok, { sort: sortKey, dir: sortDir, limit: 25, cursor }),
+    schema: notificationOutboxPageSchema,
+    previewData: null,
+  });
+
+  const templatesRes = usePilotOpsResource<KeysetPage<NotificationTemplateRecord>>({
+    authToken: hasAuth && activeTab === 'templates' ? authToken : null,
+    enabled: hasAuth && activeTab === 'templates',
+    resourceKey,
+    loader: (tok) => fetchNotificationTemplates(tok, { sort: sortKey, dir: sortDir, limit: 25, cursor }),
+    schema: notificationTemplatePageSchema,
+    previewData: null,
+  });
+
+  const citiesRes = usePilotOpsResource<KeysetPage<CityLaunchConfigRecord>>({
+    authToken: hasAuth && activeTab === 'cities' ? authToken : null,
+    enabled: hasAuth && activeTab === 'cities',
+    resourceKey,
+    loader: (tok) => fetchCityLaunchConfigs(tok, { sort: sortKey, dir: sortDir, limit: 25, cursor }),
+    schema: cityLaunchConfigPageSchema,
+    previewData: null,
+  });
+
+  const approvalsRes = usePilotOpsResource<KeysetPage<PolicyApprovalRecord>>({
+    authToken: hasAuth && activeTab === 'approvals' ? authToken : null,
+    enabled: hasAuth && activeTab === 'approvals',
+    resourceKey,
+    loader: (tok) => fetchPolicyApprovals(tok, { sort: sortKey, dir: sortDir, limit: 25, cursor }),
+    schema: policyApprovalPageSchema,
+    previewData: null,
+  });
+
+  const handleSort = (nextKey: string, nextDir: 'asc' | 'desc') => {
+    setSortKey(nextKey);
+    setSortDir(nextDir);
+    setCursor(null);
+  };
+
+  const handleCreateDpdp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken) return;
+    setBusy(true);
+    setActionErr(null);
+    setActionMsg(null);
+    const res = await createDpdpRequest(authToken, {
+      requestKind: dpdpKind,
+      reasonNote: dpdpReason.trim(),
+      ...(isAdmin
+        ? {
+            legalHold: dpdpLegalHold,
+            statutoryRetentionUntil: dpdpRetentionDate.trim() ? dpdpRetentionDate.trim() : null,
+          }
+        : {}),
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setActionErr(`${res.code}: ${res.error}`);
+      return;
+    }
+    setDpdpReason('');
+    setActionMsg(`DPDP ${res.data.requestKind} request created (${res.data.id.slice(0, 8)} · ${res.data.status}).`);
+    dpdpRes.reload();
+  };
+
+  const handlePatchDpdp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !isAdmin) return;
+    setBusy(true);
+    setActionErr(null);
+    setActionMsg(null);
+    const res = await patchDpdpRequest(authToken, patchId.trim(), {
+      rowVersion: Number(patchRowVersion),
+      status: patchStatus,
+      legalHold: patchLegalHold,
+      statutoryRetentionUntil: patchRetentionDate.trim() ? patchRetentionDate.trim() : null,
+      summary: patchSummary.trim(),
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setActionErr(`${res.code}: ${res.error}`);
+      return;
+    }
+    setPatchSummary('');
+    setPatchRowVersion(String(res.data.rowVersion));
+    setActionMsg(`Updated DPDP request ${res.data.id.slice(0, 8)} to ${res.data.status} (v${res.data.rowVersion}).`);
+    dpdpRes.reload();
+  };
+
+  const handleEnqueueOutbox = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !isAdmin) return;
+    setBusy(true);
+    setActionErr(null);
+    setActionMsg(null);
+    const res = await enqueueNotificationOutbox(authToken, {
+      recipientUserId: outboxRecipientId.trim(),
+      templateKey: outboxTemplateKey.trim(),
+      purpose: outboxPurpose.trim(),
+      locale: outboxLocale,
+      idempotencyKey: `outbox-${crypto.randomUUID()}`,
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setActionErr(`${res.code}: ${res.error}`);
+      return;
+    }
+    setActionMsg(
+      `${res.data.replayed ? 'Replayed' : 'Enqueued'} notification ${res.data.templateKey} (${res.data.status}).`
+    );
+    outboxRes.reload();
+  };
+
+  const handleClaimOutbox = async () => {
+    if (!authToken || !isAdmin) return;
+    setBusy(true);
+    setActionErr(null);
+    setActionMsg(null);
+    const res = await claimNotificationOutbox(authToken, {
+      workerId: claimWorkerId.trim() || 'outbox-worker-1',
+      limit: 5,
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setActionErr(`${res.code}: ${res.error}`);
+      return;
+    }
+    setActionMsg(`Claimed ${res.data.items.length} outbox job(s) with FOR UPDATE SKIP LOCKED.`);
+    outboxRes.reload();
+  };
+
+  const handleUpsertTemplate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !isAdmin) return;
+    setBusy(true);
+    setActionErr(null);
+    setActionMsg(null);
+    const res = await upsertNotificationTemplate(authToken, {
+      templateKey: tplKey.trim(),
+      purpose: tplPurpose.trim(),
+      locale: tplLocale,
+      bodyTemplate: tplBody.trim(),
+      approved: tplApproved,
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setActionErr(`${res.code}: ${res.error}`);
+      return;
+    }
+    setTplBody('');
+    setActionMsg(`Saved template ${res.data.templateKey} (${res.data.locale}).`);
+    templatesRes.reload();
+  };
+
+  const handleUpsertCity = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !isAdmin) return;
+    setBusy(true);
+    setActionErr(null);
+    setActionMsg(null);
+    const res = await upsertCityLaunchConfig(authToken, {
+      cityCode: cityCode.trim().toUpperCase(),
+      cityName: cityName.trim(),
+      pilotTier: cityTier,
+      launchEnabled: cityEnabled,
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setActionErr(`${res.code}: ${res.error}`);
+      return;
+    }
+    setActionMsg(`Saved city ${res.data.cityCode} (${res.data.pilotTier}, enabled=${String(res.data.launchEnabled)}).`);
+    citiesRes.reload();
+  };
+
+  const handleCreatePolicyApproval = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !isAdmin) return;
+    setBusy(true);
+    setActionErr(null);
+    setActionMsg(null);
+    const res = await createPolicyApproval(authToken, {
+      policyKey: polKey.trim(),
+      version: Number(polVersion),
+      policySha256: polSha.trim().toLowerCase(),
+      makerUserId: polMakerId.trim(),
+      decision: polDecision,
+      effectiveDate: polEffectiveDate.trim(),
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setActionErr(`${res.code}: ${res.error}`);
+      return;
+    }
+    setActionMsg(
+      `Recorded ${res.data.decision} for ${res.data.policyKey} v${res.data.version} (effective ${res.data.effectiveDate}).`
+    );
+    approvalsRes.reload();
+  };
+
+  const dpdpCols = useMemo<ColumnDef<DpdpRequestRecord, unknown>[]>(
+    () => [
+      {
+        id: 'id',
+        header: 'Request ID',
+        accessorKey: 'id',
+        enableSorting: false,
+        cell: ({ getValue }) => <span className="font-mono text-[11px]">{String(getValue()).slice(0, 8)}</span>,
+      },
+      { id: 'requestKind', header: 'Kind', accessorKey: 'requestKind', enableSorting: false },
+      {
+        id: 'status',
+        header: 'Status',
+        accessorKey: 'status',
+        cell: ({ getValue }) => <StatusBadge value={String(getValue())} />,
+      },
+      {
+        id: 'legalHold',
+        header: 'Legal Hold',
+        accessorKey: 'legalHold',
+        enableSorting: false,
+        cell: ({ getValue }) => (getValue() ? <StatusBadge value="BLOCKED_LEGAL_HOLD" /> : 'No'),
+      },
+      {
+        id: 'statutoryRetentionUntil',
+        header: 'Retention Until',
+        accessorKey: 'statutoryRetentionUntil',
+        enableSorting: false,
+        cell: ({ getValue }) => (getValue() ? String(getValue()) : '—'),
+      },
+      { id: 'rowVersion', header: 'Ver', accessorKey: 'rowVersion', enableSorting: false },
+      { id: 'reasonNote', header: 'Reason', accessorKey: 'reasonNote', enableSorting: false },
+    ],
+    []
+  );
+
+  const outboxCols = useMemo<ColumnDef<NotificationOutboxRecord, unknown>[]>(
+    () => [
+      { id: 'templateKey', header: 'Template', accessorKey: 'templateKey', enableSorting: false },
+      { id: 'purpose', header: 'Purpose', accessorKey: 'purpose', enableSorting: false },
+      { id: 'locale', header: 'Locale', accessorKey: 'locale', enableSorting: false },
+      {
+        id: 'status',
+        header: 'Status',
+        accessorKey: 'status',
+        cell: ({ getValue }) => <StatusBadge value={String(getValue())} />,
+      },
+      {
+        id: 'attempts',
+        header: 'Attempts',
+        accessorKey: 'attempts',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="tabular-nums">
+            {row.original.attempts}/{row.original.maxAttempts}
+          </span>
+        ),
+      },
+      {
+        id: 'claimedBy',
+        header: 'Claimed By',
+        accessorKey: 'claimedBy',
+        enableSorting: false,
+        cell: ({ getValue }) => (getValue() ? String(getValue()) : '—'),
+      },
+    ],
+    []
+  );
+
+  const templateCols = useMemo<ColumnDef<NotificationTemplateRecord, unknown>[]>(
+    () => [
+      { id: 'templateKey', header: 'Template Key', accessorKey: 'templateKey' },
+      { id: 'purpose', header: 'Purpose', accessorKey: 'purpose', enableSorting: false },
+      { id: 'locale', header: 'Locale', accessorKey: 'locale', enableSorting: false },
+      {
+        id: 'approved',
+        header: 'Approved',
+        accessorKey: 'approved',
+        enableSorting: false,
+        cell: ({ getValue }) => <StatusBadge value={getValue() ? 'APPROVED' : 'PENDING'} />,
+      },
+      { id: 'bodyTemplate', header: 'Body', accessorKey: 'bodyTemplate', enableSorting: false },
+    ],
+    []
+  );
+
+  const cityCols = useMemo<ColumnDef<CityLaunchConfigRecord, unknown>[]>(
+    () => [
+      { id: 'cityCode', header: 'Code', accessorKey: 'cityCode' },
+      { id: 'cityName', header: 'City', accessorKey: 'cityName', enableSorting: false },
+      {
+        id: 'pilotTier',
+        header: 'Tier',
+        accessorKey: 'pilotTier',
+        enableSorting: false,
+        cell: ({ getValue }) => <StatusBadge value={String(getValue())} />,
+      },
+      {
+        id: 'launchEnabled',
+        header: 'Launch Enabled',
+        accessorKey: 'launchEnabled',
+        enableSorting: false,
+        cell: ({ getValue }) => (getValue() ? 'Yes' : 'No (default-deny)'),
+      },
+      {
+        id: 'updatedAt',
+        header: 'Updated (UTC)',
+        accessorKey: 'updatedAt',
+        cell: ({ getValue }) => String(getValue()).slice(0, 16).replace('T', ' '),
+      },
+    ],
+    []
+  );
+
+  const approvalCols = useMemo<ColumnDef<PolicyApprovalRecord, unknown>[]>(
+    () => [
+      { id: 'policyKey', header: 'Policy Key', accessorKey: 'policyKey', enableSorting: false },
+      { id: 'version', header: 'Ver', accessorKey: 'version', enableSorting: false },
+      {
+        id: 'decision',
+        header: 'Decision',
+        accessorKey: 'decision',
+        enableSorting: false,
+        cell: ({ getValue }) => <StatusBadge value={String(getValue())} />,
+      },
+      { id: 'effectiveDate', header: 'Effective Date', accessorKey: 'effectiveDate' },
+      {
+        id: 'makerUserId',
+        header: 'Maker',
+        accessorKey: 'makerUserId',
+        enableSorting: false,
+        cell: ({ getValue }) => <span className="font-mono text-[11px]">{String(getValue()).slice(0, 8)}</span>,
+      },
+      {
+        id: 'checkerUserId',
+        header: 'Checker',
+        accessorKey: 'checkerUserId',
+        enableSorting: false,
+        cell: ({ getValue }) => <span className="font-mono text-[11px]">{String(getValue()).slice(0, 8)}</span>,
+      },
+      {
+        id: 'policySha256',
+        header: 'SHA-256',
+        accessorKey: 'policySha256',
+        enableSorting: false,
+        cell: ({ getValue }) => <span className="font-mono text-[11px]">{String(getValue()).slice(0, 12)}</span>,
+      },
+    ],
+    []
+  );
+
+  const tabs: Array<{ id: GovernanceTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+    { id: 'dpdp', label: 'DPDP Requests', icon: ShieldCheck },
+    { id: 'outbox', label: 'Notification Outbox', icon: Bell },
+    { id: 'templates', label: 'Templates', icon: FileText },
+    { id: 'cities', label: 'Multi-City Launch', icon: Globe },
+    { id: 'approvals', label: 'Policy Approvals', icon: CheckSquare },
+  ];
+
+  const liveBadge = hasAuth ? GOVERNANCE_LIVE_BADGE : GOVERNANCE_OFFLINE_BADGE;
+
+  return (
+    <section className="space-y-4" data-testid="governance-ops-panel">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 className="text-base font-semibold text-[#0F172A]">Governance, DPDP &amp; Approvals</h2>
+          <p className="text-xs text-[#475569]">
+            DPDP Rule 14 export/erasure queue with legal hold &amp; statutory retention gates, consent-gated notification outbox, default-deny city launches, and maker-checker policy approvals.
+          </p>
+        </div>
+        <span
+          data-testid="governance-source-badge"
+          className={`inline-flex items-center px-2.5 py-1 text-[11px] font-mono rounded border ${
+            hasAuth
+              ? 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]'
+              : 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]'
+          }`}
+        >
+          {liveBadge}
+        </span>
+      </div>
+
+      <div role="tablist" aria-label="Governance operations sections" className="flex flex-wrap gap-2">
+        {tabs.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === id}
+            onClick={() => switchTab(id)}
+            className={`min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded border text-xs font-medium transition-colors ${
+              activeTab === id
+                ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+            }`}
+          >
+            <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{label}</span>
+          </button>
+        ))}
+      </div>
+
+      {actionMsg && (
+        <div role="status" className="p-3 rounded border border-[#BBF7D0] bg-[#F0FDF4] text-xs text-[#14532D]">
+          {actionMsg}
+        </div>
+      )}
+      {actionErr && (
+        <div role="alert" className="p-3 rounded border border-[#FECACA] bg-[#FEF2F2] text-xs text-[#7F1D1D]">
+          {actionErr}
+        </div>
+      )}
+
+      {activeTab === 'dpdp' && (
+        <div className="space-y-4">
+          <p className="text-xs text-[#475569]">
+            Erasure completion is blocked while legal hold is active or the statutory retention date is on or after today (IST). Every status transition appends an immutable outcome record.
+          </p>
+          {hasAuth && (
+            <form onSubmit={handleCreateDpdp} className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>Request Kind</span>
+                  <select
+                    value={dpdpKind}
+                    onChange={(e) => setDpdpKind(e.target.value as DpdpRequestKind)}
+                    className="w-full min-h-[44px] px-2 rounded border border-[#CBD5E1] bg-white text-xs"
+                  >
+                    {DPDP_REQUEST_KINDS.map((k) => (
+                      <option key={k} value={k}>
+                        {k}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-xs text-[#334155] space-y-1 sm:col-span-2">
+                  <span>Reason Note (no raw PII)</span>
+                  <input
+                    type="text"
+                    maxLength={250}
+                    required
+                    value={dpdpReason}
+                    onChange={(e) => setDpdpReason(e.target.value)}
+                    placeholder="e.g. DPDP Rule 14 self-service data export request"
+                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs"
+                  />
+                </label>
+              </div>
+              {isAdmin && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                  <label className="inline-flex items-center gap-2 text-xs text-[#334155] min-h-[44px]">
+                    <input
+                      type="checkbox"
+                      checked={dpdpLegalHold}
+                      onChange={(e) => setDpdpLegalHold(e.target.checked)}
+                    />
+                    <span>Apply Legal Hold</span>
+                  </label>
+                  <label className="text-xs text-[#334155] space-y-1">
+                    <span>Statutory Retention Until (YYYY-MM-DD, optional)</span>
+                    <input
+                      type="text"
+                      pattern="\d{4}-\d{2}-\d{2}"
+                      value={dpdpRetentionDate}
+                      onChange={(e) => setDpdpRetentionDate(e.target.value)}
+                      placeholder="2027-03-31"
+                      className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
+                    />
+                  </label>
+                </div>
+              )}
+              <button
+                type="submit"
+                disabled={busy}
+                className="min-h-[44px] px-4 rounded bg-[#0F172A] text-white text-xs font-medium disabled:opacity-50"
+              >
+                Submit DPDP Request
+              </button>
+            </form>
+          )}
+
+          {hasAuth && isAdmin && (
+            <form onSubmit={handlePatchDpdp} className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
+              <div className="text-xs font-semibold text-[#0F172A]">Admin: Review / Transition DPDP Request</div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>Request UUID</span>
+                  <input
+                    type="text"
+                    required
+                    value={patchId}
+                    onChange={(e) => setPatchId(e.target.value)}
+                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
+                  />
+                </label>
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>Row Version</span>
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    required
+                    value={patchRowVersion}
+                    onChange={(e) => setPatchRowVersion(e.target.value)}
+                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs tabular-nums"
+                  />
+                </label>
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>Target Status</span>
+                  <select
+                    value={patchStatus}
+                    onChange={(e) => setPatchStatus(e.target.value as DpdpRequestStatus)}
+                    className="w-full min-h-[44px] px-2 rounded border border-[#CBD5E1] bg-white text-xs"
+                  >
+                    {DPDP_REQUEST_STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+                <label className="inline-flex items-center gap-2 text-xs text-[#334155] min-h-[44px]">
+                  <input
+                    type="checkbox"
+                    checked={patchLegalHold}
+                    onChange={(e) => setPatchLegalHold(e.target.checked)}
+                  />
+                  <span>Legal Hold Active</span>
+                </label>
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>Retention Until (optional)</span>
+                  <input
+                    type="text"
+                    pattern="\d{4}-\d{2}-\d{2}"
+                    value={patchRetentionDate}
+                    onChange={(e) => setPatchRetentionDate(e.target.value)}
+                    placeholder="leave blank to clear"
+                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
+                  />
+                </label>
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>Outcome Summary (no raw PII)</span>
+                  <input
+                    type="text"
+                    maxLength={250}
+                    required
+                    value={patchSummary}
+                    onChange={(e) => setPatchSummary(e.target.value)}
+                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs"
+                  />
+                </label>
+              </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="min-h-[44px] px-4 rounded bg-[#0F172A] text-white text-xs font-medium disabled:opacity-50"
+              >
+                Update DPDP Status
+              </button>
+            </form>
+          )}
+
+          <DataTableShell
+            ariaLabel="DPDP export and erasure requests"
+            testId="governance-dpdp-table"
+            data={dpdpRes.data?.items ?? []}
+            columns={dpdpCols}
+            loading={dpdpRes.status === 'loading'}
+            error={dpdpRes.error}
+            emptyMessage={!hasAuth ? 'Sign in to submit or view live PG16 DPDP requests.' : 'No DPDP requests recorded yet.'}
+            sortKey={sortKey}
+            sortDir={sortDir}
+            onSortChange={handleSort}
+            nextCursor={dpdpRes.data?.nextCursor ?? null}
+            onNextPage={() => dpdpRes.data?.nextCursor && setCursor(dpdpRes.data.nextCursor)}
+            onRefresh={dpdpRes.reload}
+          />
+        </div>
+      )}
+
+      {activeTab === 'outbox' && (
+        <div className="space-y-4">
+          <div
+            data-testid="outbox-pending-dispatch-note"
+            className="p-3 rounded border border-[#BFDBFE] bg-[#EFF6FF] text-xs text-[#1E3A8A]"
+          >
+            <strong>Queue &amp; atomic claim state machine only — live WhatsApp dispatch is pending.</strong> Enqueueing requires the recipient&apos;s latest <code>dpdp_consents</code> row for the matching purpose to be granted.
+          </div>
+          {hasAuth && isAdmin && (
+            <form onSubmit={handleEnqueueOutbox} className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>Recipient User UUID</span>
+                  <input
+                    type="text"
+                    required
+                    value={outboxRecipientId}
+                    onChange={(e) => setOutboxRecipientId(e.target.value)}
+                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
+                  />
+                </label>
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>Template Key</span>
+                  <input
+                    type="text"
+                    required
+                    value={outboxTemplateKey}
+                    onChange={(e) => setOutboxTemplateKey(e.target.value)}
+                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
+                  />
+                </label>
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>Consent Purpose</span>
+                  <input
+                    type="text"
+                    required
+                    value={outboxPurpose}
+                    onChange={(e) => setOutboxPurpose(e.target.value)}
+                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs"
+                  />
+                </label>
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>Locale</span>
+                  <select
+                    value={outboxLocale}
+                    onChange={(e) => setOutboxLocale(e.target.value as GovernanceLocale)}
+                    className="w-full min-h-[44px] px-2 rounded border border-[#CBD5E1] bg-white text-xs"
+                  >
+                    {SUPPORTED_LOCALES.map((loc) => (
+                      <option key={loc} value={loc}>
+                        {loc}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="min-h-[44px] px-4 rounded bg-[#0F172A] text-white text-xs font-medium disabled:opacity-50"
+                >
+                  Enqueue Outbox Job
+                </button>
+                <input
+                  type="text"
+                  aria-label="Outbox worker identifier"
+                  value={claimWorkerId}
+                  onChange={(e) => setClaimWorkerId(e.target.value)}
+                  className="min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
+                />
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleClaimOutbox}
+                  className="min-h-[44px] px-4 rounded border border-[#CBD5E1] bg-white text-[#0F172A] text-xs font-medium disabled:opacity-50"
+                >
+                  Claim Next Batch
+                </button>
+              </div>
+            </form>
+          )}
+          <DataTableShell
+            ariaLabel="Notification outbox queue"
+            testId="governance-outbox-table"
+            data={outboxRes.data?.items ?? []}
+            columns={outboxCols}
+            loading={outboxRes.status === 'loading'}
+            error={outboxRes.error}
+            emptyMessage={
+              !hasAuth
+                ? 'Sign in as an admin to inspect the live notification outbox.'
+                : !isAdmin
+                  ? 'Notification outbox management is restricted to admins.'
+                  : 'No notification outbox jobs queued yet.'
+            }
+            sortKey={sortKey}
+            sortDir={sortDir}
+            onSortChange={handleSort}
+            nextCursor={outboxRes.data?.nextCursor ?? null}
+            onNextPage={() => outboxRes.data?.nextCursor && setCursor(outboxRes.data.nextCursor)}
+            onRefresh={outboxRes.reload}
+          />
+        </div>
+      )}
+
+      {activeTab === 'templates' && (
+        <div className="space-y-4">
+          <p className="text-xs text-[#475569]">
+            Localized notification templates (EN / తెలుగు / हिन्दी). Non-admin accounts only see approved templates.
+          </p>
+          {hasAuth && isAdmin && (
+            <form onSubmit={handleUpsertTemplate} className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>Template Key</span>
+                  <input
+                    type="text"
+                    required
+                    value={tplKey}
+                    onChange={(e) => setTplKey(e.target.value)}
+                    placeholder="shift.reminder"
+                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
+                  />
+                </label>
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>Purpose</span>
+                  <input
+                    type="text"
+                    required
+                    value={tplPurpose}
+                    onChange={(e) => setTplPurpose(e.target.value)}
+                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs"
+                  />
+                </label>
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>Locale</span>
+                  <select
+                    value={tplLocale}
+                    onChange={(e) => setTplLocale(e.target.value as GovernanceLocale)}
+                    className="w-full min-h-[44px] px-2 rounded border border-[#CBD5E1] bg-white text-xs"
+                  >
+                    {SUPPORTED_LOCALES.map((loc) => (
+                      <option key={loc} value={loc}>
+                        {loc}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <label className="block text-xs text-[#334155] space-y-1">
+                <span>Body Template (no raw PII)</span>
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  required
+                  value={tplBody}
+                  onChange={(e) => setTplBody(e.target.value)}
+                  className="w-full px-3 py-2 rounded border border-[#CBD5E1] text-xs"
+                />
+              </label>
+              <label className="inline-flex items-center gap-2 text-xs text-[#334155] min-h-[44px]">
+                <input
+                  type="checkbox"
+                  checked={tplApproved}
+                  onChange={(e) => setTplApproved(e.target.checked)}
+                />
+                <span>Mark template approved</span>
+              </label>
+              <div>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="min-h-[44px] px-4 rounded bg-[#0F172A] text-white text-xs font-medium disabled:opacity-50"
+                >
+                  Save Notification Template
+                </button>
+              </div>
+            </form>
+          )}
+          <DataTableShell
+            ariaLabel="Notification templates"
+            testId="governance-templates-table"
+            data={templatesRes.data?.items ?? []}
+            columns={templateCols}
+            loading={templatesRes.status === 'loading'}
+            error={templatesRes.error}
+            emptyMessage={!hasAuth ? 'Sign in to view approved notification templates.' : 'No notification templates found.'}
+            sortKey={sortKey}
+            sortDir={sortDir}
+            onSortChange={handleSort}
+            nextCursor={templatesRes.data?.nextCursor ?? null}
+            onNextPage={() => templatesRes.data?.nextCursor && setCursor(templatesRes.data.nextCursor)}
+            onRefresh={templatesRes.reload}
+          />
+        </div>
+      )}
+
+      {activeTab === 'cities' && (
+        <div className="space-y-4">
+          <div
+            data-testid="city-default-deny-note"
+            className="p-3 rounded border border-[#E2E8F0] bg-[#F8FAFC] text-xs text-[#334155]"
+          >
+            <strong>Default-deny city rollout:</strong> New cities default to <code>DARK</code> with <code>launch_enabled = false</code>. Enabling launch on a <code>DARK</code> city is rejected server-side.
+          </div>
+          {hasAuth && isAdmin && (
+            <form onSubmit={handleUpsertCity} className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>City Code (A-Z)</span>
+                  <input
+                    type="text"
+                    maxLength={8}
+                    required
+                    value={cityCode}
+                    onChange={(e) => setCityCode(e.target.value)}
+                    placeholder="VTZ"
+                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
+                  />
+                </label>
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>City Name</span>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    required
+                    value={cityName}
+                    onChange={(e) => setCityName(e.target.value)}
+                    placeholder="Visakhapatnam"
+                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs"
+                  />
+                </label>
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>Pilot Tier</span>
+                  <select
+                    value={cityTier}
+                    onChange={(e) => setCityTier(e.target.value as PilotTier)}
+                    className="w-full min-h-[44px] px-2 rounded border border-[#CBD5E1] bg-white text-xs"
+                  >
+                    {PILOT_TIERS.map((tier) => (
+                      <option key={tier} value={tier}>
+                        {tier}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="inline-flex items-center gap-2 text-xs text-[#334155] min-h-[44px]">
+                  <input
+                    type="checkbox"
+                    checked={cityEnabled}
+                    onChange={(e) => setCityEnabled(e.target.checked)}
+                  />
+                  <span>Launch Enabled</span>
+                </label>
+              </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="min-h-[44px] px-4 rounded bg-[#0F172A] text-white text-xs font-medium disabled:opacity-50"
+              >
+                Save City Launch Config
+              </button>
+            </form>
+          )}
+          <DataTableShell
+            ariaLabel="Multi-city launch configurations"
+            testId="governance-cities-table"
+            data={citiesRes.data?.items ?? []}
+            columns={cityCols}
+            loading={citiesRes.status === 'loading'}
+            error={citiesRes.error}
+            emptyMessage={!hasAuth ? 'Sign in to inspect city launch flags.' : 'No city launch configurations recorded yet.'}
+            sortKey={sortKey}
+            sortDir={sortDir}
+            onSortChange={handleSort}
+            nextCursor={citiesRes.data?.nextCursor ?? null}
+            onNextPage={() => citiesRes.data?.nextCursor && setCursor(citiesRes.data.nextCursor)}
+            onRefresh={citiesRes.reload}
+          />
+        </div>
+      )}
+
+      {activeTab === 'approvals' && (
+        <div className="space-y-4">
+          <p className="text-xs text-[#475569]">
+            Append-only maker-checker policy decisions. Self-approval is blocked at both API and PostgreSQL CHECK constraint layers.
+          </p>
+          {hasAuth && isAdmin && (
+            <form onSubmit={handleCreatePolicyApproval} className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>Policy Key</span>
+                  <input
+                    type="text"
+                    required
+                    value={polKey}
+                    onChange={(e) => setPolKey(e.target.value)}
+                    placeholder="dpdp.retention.v1"
+                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
+                  />
+                </label>
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>Version</span>
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    required
+                    value={polVersion}
+                    onChange={(e) => setPolVersion(e.target.value)}
+                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs tabular-nums"
+                  />
+                </label>
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>Decision</span>
+                  <select
+                    value={polDecision}
+                    onChange={(e) => setPolDecision(e.target.value as PolicyDecision)}
+                    className="w-full min-h-[44px] px-2 rounded border border-[#CBD5E1] bg-white text-xs"
+                  >
+                    {POLICY_DECISIONS.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>Maker User UUID</span>
+                  <input
+                    type="text"
+                    required
+                    value={polMakerId}
+                    onChange={(e) => setPolMakerId(e.target.value)}
+                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
+                  />
+                </label>
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>Effective Date (YYYY-MM-DD)</span>
+                  <input
+                    type="text"
+                    pattern="\d{4}-\d{2}-\d{2}"
+                    required
+                    value={polEffectiveDate}
+                    onChange={(e) => setPolEffectiveDate(e.target.value)}
+                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
+                  />
+                </label>
+                <label className="text-xs text-[#334155] space-y-1">
+                  <span>Policy SHA-256 (64 hex)</span>
+                  <input
+                    type="text"
+                    pattern="[0-9a-fA-F]{64}"
+                    required
+                    value={polSha}
+                    onChange={(e) => setPolSha(e.target.value)}
+                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
+                  />
+                </label>
+              </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="min-h-[44px] px-4 rounded bg-[#0F172A] text-white text-xs font-medium disabled:opacity-50"
+              >
+                Record Policy Decision
+              </button>
+            </form>
+          )}
+          <DataTableShell
+            ariaLabel="Policy approvals ledger"
+            testId="governance-approvals-table"
+            data={approvalsRes.data?.items ?? []}
+            columns={approvalCols}
+            loading={approvalsRes.status === 'loading'}
+            error={approvalsRes.error}
+            emptyMessage={!hasAuth ? 'Sign in to inspect policy approval records.' : 'No policy approvals recorded yet.'}
+            sortKey={sortKey}
+            sortDir={sortDir}
+            onSortChange={handleSort}
+            nextCursor={approvalsRes.data?.nextCursor ?? null}
+            onNextPage={() => approvalsRes.data?.nextCursor && setCursor(approvalsRes.data.nextCursor)}
+            onRefresh={approvalsRes.reload}
+          />
+        </div>
+      )}
+    </section>
+  );
+}
+
+export default GovernanceOpsPanel;

@@ -6842,12 +6842,12 @@ test('[T-V1453-01] V14.53 Wave C: zod/mini schemas, keyset query clamping, scree
   );
   assert.equal(marketplaceAuditPageSchema.safeParse({}).success, false);
 
-  // 3. Screen registry honest promotion: total 132, MISSING === 0, API_READY === 31, SPEC_TAB_PREVIEW === 60
+  // 3. Screen registry honest promotion: total 132, MISSING === 0, API_READY === 33, SPEC_TAB_PREVIEW === 58
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 31);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 60);
+  assert.equal(summary.byStatus.API_READY, 33);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 58);
   assert.equal(summary.byStatus.WIREFRAME_SPEC, 41);
   for (const sid of ['C2', 'G3']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
@@ -7057,12 +7057,12 @@ test('[T-V1454-01] V14.54 Wave D: zod/mini schemas, screen registry, migration, 
     false
   );
 
-  // 2. Honest screen registry counts: total 132, API_READY 31, SPEC_TAB_PREVIEW 60, WIREFRAME_SPEC 41, MISSING 0
+  // 2. Honest screen registry counts: total 132, API_READY 33, SPEC_TAB_PREVIEW 58, WIREFRAME_SPEC 41, MISSING 0
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 31);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 60);
+  assert.equal(summary.byStatus.API_READY, 33);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 58);
   assert.equal(summary.byStatus.WIREFRAME_SPEC, 41);
   for (const sid of ['O-05', 'W-03', 'W-07']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
@@ -7304,12 +7304,12 @@ test('[T-V1455-01] V14.55 Wave E: zod/mini schemas, migration, lazy panel, scree
     true
   );
 
-  // 2. Honest screen registry counts: 132 total (31 API_READY, 60 SPEC_TAB_PREVIEW, 41 WIREFRAME_SPEC, 0 MISSING)
+  // 2. Honest screen registry counts: 132 total (33 API_READY, 58 SPEC_TAB_PREVIEW, 41 WIREFRAME_SPEC, 0 MISSING)
   const summary = getScreenCoverageSummary();
   assert.equal(summary.total, 132);
   assert.equal(summary.byStatus.MISSING, 0);
-  assert.equal(summary.byStatus.API_READY, 31);
-  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 60);
+  assert.equal(summary.byStatus.API_READY, 33);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 58);
   assert.equal(summary.byStatus.WIREFRAME_SPEC, 41);
   for (const sid of ['B10', 'E-09']) {
     const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
@@ -7368,4 +7368,200 @@ test('[T-V1455-01] V14.55 Wave E: zod/mini schemas, migration, lazy panel, scree
   assert.ok(trustPanelSrc.includes('operator-sos-queue-header'));
   assert.ok(trustPanelSrc.includes('Safety &amp; SOS Incident Queue (O-05)'));
   assert.equal((trustPanelSrc.match(/\{isAdmin && \(/g) ?? []).length >= 2, true);
+});
+
+test('[T-V1456-01] V14.56 Wave F: zod/mini schemas, migration, lazy panel & honest N2/L2 promotion', async () => {
+  const {
+    GOVERNANCE_LIVE_BADGE,
+    GOVERNANCE_OFFLINE_BADGE,
+    dpdpRequestPageSchema,
+    notificationTemplateSchema,
+    notificationOutboxSchema,
+    cityLaunchConfigSchema,
+    policyApprovalSchema,
+  } = await import('./waveFClient');
+  const { SCREEN_REGISTRY, getScreenCoverageSummary } = await import('../data/screenRegistry');
+
+  assert.equal(GOVERNANCE_LIVE_BADGE, 'LIVE PG16');
+  assert.equal(GOVERNANCE_OFFLINE_BADGE, 'PREVIEW / OFFLINE — sign in for live PG16');
+
+  assert.equal(
+    dpdpRequestPageSchema.safeParse({
+      items: [
+        {
+          id: 'd-1',
+          tenantId: 't-1',
+          requesterUserId: 'u-1',
+          requestKind: 'ERASURE',
+          status: 'REQUESTED',
+          legalHold: false,
+          statutoryRetentionUntil: null,
+          reasonNote: 'Rule 14 request',
+          rowVersion: 1,
+          createdAt: '2026-12-27T08:00:00.000Z',
+          updatedAt: '2026-12-27T08:00:00.000Z',
+        },
+      ],
+      nextCursor: null,
+    }).success,
+    true
+  );
+  assert.equal(dpdpRequestPageSchema.safeParse({}).success, false);
+
+  assert.equal(
+    notificationTemplateSchema.safeParse({
+      id: 'nt-1',
+      tenantId: 't-1',
+      templateKey: 'shift.reminder',
+      purpose: 'SHIFT_ALERT',
+      locale: 'te',
+      bodyTemplate: 'Shift reminder template.',
+      approved: true,
+      createdAt: '2026-12-27T08:00:00.000Z',
+      updatedAt: '2026-12-27T08:00:00.000Z',
+    }).success,
+    true
+  );
+  assert.equal(
+    notificationTemplateSchema.safeParse({
+      id: 'nt-1',
+      tenantId: 't-1',
+      templateKey: 'BAD KEY',
+      purpose: 'SHIFT_ALERT',
+      locale: 'fr',
+      bodyTemplate: 'Invalid locale and key.',
+      approved: true,
+      createdAt: '2026-12-27T08:00:00.000Z',
+      updatedAt: '2026-12-27T08:00:00.000Z',
+    }).success,
+    false
+  );
+
+  assert.equal(
+    notificationOutboxSchema.safeParse({
+      id: 'ob-1',
+      tenantId: 't-1',
+      recipientUserId: 'u-1',
+      templateKey: 'shift.reminder',
+      purpose: 'SHIFT_ALERT',
+      locale: 'en',
+      idempotencyKey: 'ob-key-1',
+      status: 'PENDING',
+      attempts: 0,
+      maxAttempts: 3,
+      leaseUntil: null,
+      claimedBy: null,
+      createdAt: '2026-12-27T08:00:00.000Z',
+      updatedAt: '2026-12-27T08:00:00.000Z',
+    }).success,
+    true
+  );
+
+  assert.equal(
+    cityLaunchConfigSchema.safeParse({
+      id: 'c-1',
+      tenantId: 't-1',
+      cityCode: 'VTZ',
+      cityName: 'Visakhapatnam',
+      launchEnabled: false,
+      pilotTier: 'DARK',
+      updatedByUserId: 'a-1',
+      updatedAt: '2026-12-27T08:00:00.000Z',
+    }).success,
+    true
+  );
+  assert.equal(
+    cityLaunchConfigSchema.safeParse({
+      id: 'c-1',
+      tenantId: 't-1',
+      cityCode: 'vizag',
+      cityName: 'Visakhapatnam',
+      launchEnabled: false,
+      pilotTier: 'DARK',
+      updatedByUserId: 'a-1',
+      updatedAt: '2026-12-27T08:00:00.000Z',
+    }).success,
+    false
+  );
+
+  assert.equal(
+    policyApprovalSchema.safeParse({
+      id: 'p-1',
+      tenantId: 't-1',
+      policyKey: 'dpdp.retention.v1',
+      version: 1,
+      policySha256: 'a'.repeat(64),
+      makerUserId: 'm-1',
+      checkerUserId: 'c-1',
+      decision: 'APPROVED',
+      effectiveDate: '2026-12-27',
+      createdAt: '2026-12-27T08:00:00.000Z',
+    }).success,
+    true
+  );
+  assert.equal(
+    policyApprovalSchema.safeParse({
+      id: 'p-1',
+      tenantId: 't-1',
+      policyKey: 'dpdp.retention.v1',
+      version: 0,
+      policySha256: 'short',
+      makerUserId: 'm-1',
+      checkerUserId: 'c-1',
+      decision: 'APPROVED',
+      effectiveDate: '2026-12-27',
+      createdAt: '2026-12-27T08:00:00.000Z',
+    }).success,
+    false
+  );
+
+  // Screen registry honest counts: 132 total (33 API_READY, 58 SPEC_TAB_PREVIEW, 41 WIREFRAME_SPEC, 0 MISSING)
+  const summary = getScreenCoverageSummary();
+  assert.equal(summary.total, 132);
+  assert.equal(summary.byStatus.MISSING, 0);
+  assert.equal(summary.byStatus.API_READY, 33);
+  assert.equal(summary.byStatus.SPEC_TAB_PREVIEW, 58);
+  assert.equal(summary.byStatus.WIREFRAME_SPEC, 41);
+  for (const sid of ['N2', 'L2']) {
+    const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
+    assert.ok(entry, `Missing screen ${sid}`);
+    assert.equal(entry.status, 'API_READY', `${sid} should be API_READY`);
+    assert.ok(
+      (entry.apiRefs ?? []).some((r) => r.includes('/api/v1/governance/')),
+      `${sid} should reference /api/v1/governance/`
+    );
+  }
+  const n2 = SCREEN_REGISTRY.find((s) => s.id === 'N2');
+  assert.equal(n2?.title, 'Notification Templates & Outbox Queue (live WhatsApp dispatch pending)');
+
+  // Migration & lazy panel invariants
+  const root = path.resolve(import.meta.dirname, '../..');
+  const migSrc = fs.readFileSync(path.join(root, 'db/migrations/010_v14_56_wave_f.sql'), 'utf8');
+  for (const tbl of [
+    'dpdp_requests',
+    'dpdp_request_outcomes',
+    'notification_templates',
+    'notification_outbox',
+    'city_launch_configs',
+    'policy_approvals',
+  ]) {
+    assert.ok(migSrc.includes(`atithi_product_v1.${tbl}`), `Missing table ${tbl}`);
+  }
+  assert.ok(migSrc.includes('FOREACH v_table IN ARRAY v_tables LOOP'));
+  assert.ok(migSrc.includes('ENABLE ROW LEVEL SECURITY'));
+  assert.ok(migSrc.includes('FORCE ROW LEVEL SECURITY'));
+  assert.ok(migSrc.includes('CREATE POLICY tenant_isolation'));
+  assert.ok(migSrc.includes('chk_policy_approvals_no_self'));
+  assert.equal((migSrc.match(/deny_row_mutation/g) ?? []).length >= 2, true);
+  assert.ok(!migSrc.includes('CREATE OR REPLACE FUNCTION atithi_product_v1.require_tenant_id'));
+  assert.ok(!migSrc.includes('CREATE OR REPLACE FUNCTION atithi_product_v1.deny_row_mutation'));
+
+  const hubSrc = fs.readFileSync(path.join(root, 'src/views/EnterpriseHubView.tsx'), 'utf8');
+  assert.ok(/lazy\([\s\S]*GovernanceOpsPanel/.test(hubSrc));
+
+  const panelSrc = fs.readFileSync(path.join(root, 'src/components/GovernanceOpsPanel.tsx'), 'utf8');
+  assert.ok(panelSrc.includes('usePilotOpsResource'));
+  assert.ok(panelSrc.includes('DataTableShell'));
+  assert.ok(panelSrc.includes('previewData: null'));
+  assert.ok(panelSrc.includes('GOVERNANCE_OFFLINE_BADGE'));
 });
