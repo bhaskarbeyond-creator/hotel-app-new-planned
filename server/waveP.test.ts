@@ -515,7 +515,24 @@ test(
       });
       assert.equal(corrAdminApprove.status, 200);
 
-      // Agency submits correction -> owning BUYER approves
+      // Unassigned agency submits correction -> 403 AGENCY_NOT_ASSIGNED
+      const corrByAgencyUnassigned = await jsonReq(baseUrl, '/api/v1/core-ops/corrections', {
+        method: 'POST',
+        token: agencyA1Tok,
+        body: { bookingId, fieldName: 'HEADCOUNT', proposedValue: '36', reason: 'Backup server added' },
+      });
+      assert.equal(corrByAgencyUnassigned.status, 403);
+      assert.equal(corrByAgencyUnassigned.json.code, 'AGENCY_NOT_ASSIGNED');
+
+      // Assign agency via ACCEPTED shift_quotes row, then submit correction -> owning BUYER approves
+      await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (c) => {
+        await c.query(
+          `INSERT INTO atithi_product_v1.shift_quotes
+             (tenant_id, booking_id, agency_user_id, quoted_rate_paise, headcount, status)
+           VALUES ($1, $2, $3, 65000, 30, 'ACCEPTED')`,
+          [tenantA, bookingId, ids.agencyA1]
+        );
+      });
       const corrByAgency = await jsonReq(baseUrl, '/api/v1/core-ops/corrections', {
         method: 'POST',
         token: agencyA1Tok,
