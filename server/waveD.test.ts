@@ -535,10 +535,10 @@ test(
 
       await client.query(
         `INSERT INTO atithi_product_v1.worker_shift_assignments
-           (tenant_id, id, booking_id, agency_user_id, worker_user_id, shift_window, status)
+           (tenant_id, id, booking_id, agency_user_id, worker_user_id, shift_start, shift_end, status)
          VALUES
-           ($1, $2, $3, $4, $5, tstzrange($6::timestamptz, $7::timestamptz, '[)'), 'ACTIVE'),
-           ($1, $8, $9, $4, $5, tstzrange(($6::timestamptz + interval '1 day'), ($7::timestamptz + interval '1 day'), '[)'), 'CONFIRMED')`,
+           ($1, $2, $3, $4, $5, $6::timestamptz, $7::timestamptz, 'ACTIVE'),
+           ($1, $8, $9, $4, $5, ($6::timestamptz + interval '1 day'), ($7::timestamptz + interval '1 day'), 'CONFIRMED')`,
         [tenantA, ids.assignA1, ids.bookingA1, ids.agencyA1, ids.workerA1, startsAt, endsAt, ids.assignA2, ids.bookingA2]
       );
     });
@@ -659,6 +659,22 @@ test(
       assert.equal(incData2.replayed, true);
       assert.equal(incData2.id, incData1.id);
 
+      // P1-1: Cross-user incident idempotency key reuse returns 409 IDEMPOTENCY_CONFLICT (never leaks Worker 1's row)
+      const incCrossUser = await jsonReq(baseUrl, '/api/v1/trust/incidents', {
+        method: 'POST',
+        token: worker2Tok,
+        body: {
+          bookingId: ids.bookingA1,
+          refMasked: 'INC-9A8B7C',
+          category: 'OTHER',
+          summary: 'Different worker reusing same idempotency key',
+          idempotencyKey: incKey,
+        },
+      });
+      assert.equal(incCrossUser.status, 409, incCrossUser.text);
+      assert.equal(incCrossUser.json?.code, 'IDEMPOTENCY_CONFLICT');
+      assert.equal(incCrossUser.text.includes(incData1.id), false);
+
       const ag1Inc = await jsonReq(baseUrl, '/api/v1/trust/incidents', { token: agency1Tok });
       assert.equal(ag1Inc.status, 200);
       assert.equal((ag1Inc.json?.data as { items: Array<{ id: string }> }).items.some((r) => r.id === incData1.id), true);
@@ -687,6 +703,16 @@ test(
       const sosData2 = sos2.json?.data as { id: string; replayed: boolean };
       assert.equal(sosData2.replayed, true);
       assert.equal(sosData2.id, sosData1.id);
+
+      // P1-1: Cross-user SOS idempotency key reuse returns 409 IDEMPOTENCY_CONFLICT (never drops SOS or leaks Worker 1's row)
+      const sosCrossUser = await jsonReq(baseUrl, '/api/v1/trust/sos', {
+        method: 'POST',
+        token: worker2Tok,
+        body: { bookingId: ids.bookingA1, coarseZone: 'Gachibowli Zone 1', idempotencyKey: sosKey },
+      });
+      assert.equal(sosCrossUser.status, 409, sosCrossUser.text);
+      assert.equal(sosCrossUser.json?.code, 'IDEMPOTENCY_CONFLICT');
+      assert.equal(sosCrossUser.text.includes(sosData1.id), false);
 
       // 4. PoSH acknowledgement bound to principal.userId, SHA-256 hash only
       const poshRes = await jsonReq(baseUrl, '/api/v1/trust/posh-ack', {
@@ -720,6 +746,24 @@ test(
       assert.equal(passData.latestPoshPolicyVersion, '2026.1');
       assert.equal(JSON.stringify(passData).includes(ids.workerA2), false);
       assertNoWalletKeys(passData, 'passport');
+
+      // P1-2: Admin resolves grievance -> Worker cannot reopen back to OPEN or append note (409 INVALID_TRANSITION)
+      const adminResolve = await jsonReq(baseUrl, `/api/v1/trust/grievances/${grData.id}`, {
+        method: 'PATCH',
+        token: adminATok,
+        body: { rowVersion: 2, status: 'RESOLVED', note: 'Settled in batch' },
+      });
+      assert.equal(adminResolve.status, 200, adminResolve.text);
+      assert.equal((adminResolve.json?.data as { rowVersion: number; status: string }).rowVersion, 3);
+      assert.equal((adminResolve.json?.data as { status: string }).status, 'RESOLVED');
+
+      const workerReopen = await jsonReq(baseUrl, `/api/v1/trust/grievances/${grData.id}`, {
+        method: 'PATCH',
+        token: worker1Tok,
+        body: { rowVersion: 3, status: 'OPEN', note: 'Trying to reopen' },
+      });
+      assert.equal(workerReopen.status, 409, workerReopen.text);
+      assert.equal(workerReopen.json?.code, 'INVALID_TRANSITION');
 
       // 6. Payout status mirror returns status strings only (no amount_paise / wallet / balance)
       for (const tok of [worker1Tok, adminATok]) {

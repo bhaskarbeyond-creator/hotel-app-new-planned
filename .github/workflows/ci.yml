@@ -276,10 +276,15 @@ jobs:
             ON CONFLICT (id) DO NOTHING;
           COMMIT;
           SQL
+          echo "=== running server/pg.integration.test.ts ==="
           DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/pg.integration.test.ts
+          echo "=== running server/pilotOps.test.ts ==="
           DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/pilotOps.test.ts
+          echo "=== running server/waveB.test.ts ==="
           DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveB.test.ts
+          echo "=== running server/waveC.test.ts ==="
           DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveC.test.ts
+          echo "=== running server/waveD.test.ts ==="
           DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveD.test.ts
       - name: Verify populated legacy-DB upgrade via 002_v14_25_upgrade.sql
         run: |

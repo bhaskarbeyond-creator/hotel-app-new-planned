@@ -846,7 +846,15 @@ export async function handleWaveDRequest(
         if (Number(existing.row_version) !== input.rowVersion) {
           return { kind: 'version_conflict' as const };
         }
-        const nextStatus = input.status ?? (String(existing.status) as GrievanceStatus);
+        const currentStatus = String(existing.status) as GrievanceStatus;
+        // P1-2: Workers cannot reopen or mutate RESOLVED / CLOSED grievances
+        if (
+          principal.role !== 'ADMIN' &&
+          (currentStatus === 'RESOLVED' || currentStatus === 'CLOSED')
+        ) {
+          return { kind: 'invalid_transition' as const };
+        }
+        const nextStatus = input.status ?? currentStatus;
         const nextSeverity =
           principal.role === 'ADMIN'
             ? (input.severity ?? (String(existing.severity) as GrievanceSeverity))
@@ -871,7 +879,7 @@ export async function handleWaveDRequest(
           return { kind: 'version_conflict' as const };
         }
         const eventType =
-          nextStatus !== String(existing.status) ? `STATUS_${nextStatus}` : 'NOTE_ADDED';
+          nextStatus !== currentStatus ? `STATUS_${nextStatus}` : 'NOTE_ADDED';
         await client.query(
           `INSERT INTO atithi_product_v1.grievance_events
              (id, tenant_id, grievance_id, actor_user_id, event_type, note)
@@ -883,6 +891,10 @@ export async function handleWaveDRequest(
 
       if (txResult.kind === 'not_found') {
         sendErr(res, 404, 'NOT_FOUND', 'Grievance not found');
+        return true;
+      }
+      if (txResult.kind === 'invalid_transition') {
+        sendErr(res, 409, 'INVALID_TRANSITION', 'Resolved or closed grievances cannot be reopened or modified by workers');
         return true;
       }
       if (txResult.kind === 'version_conflict') {
@@ -1021,21 +1033,31 @@ export async function handleWaveDRequest(
             ]
           );
           if (ins.rows.length > 0) {
-            return { replayed: false, row: ins.rows[0] };
+            return { kind: 'created' as const, row: ins.rows[0] };
           }
+          // P1-1: Scope idempotency replay strictly to the caller (never return another user's row)
           const existing = await client.query(
             `SELECT id, tenant_id, booking_id, reporter_user_id, ref_masked, category, status, summary, idempotency_key, created_at, updated_at
              FROM atithi_product_v1.incident_reports
              WHERE idempotency_key = $1
+               AND reporter_user_id = $2
              LIMIT 1`,
-            [input.idempotencyKey]
+            [input.idempotencyKey, principal.userId]
           );
-          return { replayed: true, row: existing.rows[0] };
+          if (existing.rows.length === 0) {
+            return { kind: 'conflict' as const };
+          }
+          return { kind: 'replayed' as const, row: existing.rows[0] };
         });
 
-        sendOk(res, txResult.replayed ? 200 : 201, {
+        if (txResult.kind === 'conflict') {
+          sendErr(res, 409, 'IDEMPOTENCY_CONFLICT', 'Idempotency key is already in use by another account');
+          return true;
+        }
+        const replayed = txResult.kind === 'replayed';
+        sendOk(res, replayed ? 200 : 201, {
           ...mapIncidentRow(txResult.row),
-          replayed: txResult.replayed,
+          replayed,
         });
         return true;
       }
@@ -1137,21 +1159,31 @@ export async function handleWaveDRequest(
             [crypto.randomUUID(), principal.tenantId, principal.userId, bookingId, cleanZone, input.idempotencyKey]
           );
           if (ins.rows.length > 0) {
-            return { replayed: false, row: ins.rows[0] };
+            return { kind: 'created' as const, row: ins.rows[0] };
           }
+          // P1-1: Scope idempotency replay strictly to the caller (never return another user's row)
           const existing = await client.query(
             `SELECT id, tenant_id, worker_user_id, booking_id, coarse_zone, status, idempotency_key, created_at
              FROM atithi_product_v1.sos_events
              WHERE idempotency_key = $1
+               AND worker_user_id = $2
              LIMIT 1`,
-            [input.idempotencyKey]
+            [input.idempotencyKey, principal.userId]
           );
-          return { replayed: true, row: existing.rows[0] };
+          if (existing.rows.length === 0) {
+            return { kind: 'conflict' as const };
+          }
+          return { kind: 'replayed' as const, row: existing.rows[0] };
         });
 
-        sendOk(res, txResult.replayed ? 200 : 201, {
+        if (txResult.kind === 'conflict') {
+          sendErr(res, 409, 'IDEMPOTENCY_CONFLICT', 'Idempotency key is already in use by another account');
+          return true;
+        }
+        const replayed = txResult.kind === 'replayed';
+        sendOk(res, replayed ? 200 : 201, {
           ...mapSosRow(txResult.row),
-          replayed: txResult.replayed,
+          replayed,
         });
         return true;
       }

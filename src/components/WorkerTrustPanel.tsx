@@ -543,25 +543,53 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
       )}
 
       {activeTab === 'incidents' && (
-        <DataTableShell
-          ariaLabel="Incident reports"
-          testId="trust-incidents-table"
-          data={incidentsRes.data?.items ?? []}
-          columns={incidentCols}
-          loading={incidentsRes.status === 'loading'}
-          error={incidentsRes.error}
-          emptyMessage={!hasAuth ? 'Sign in to view incident reports.' : 'No incident reports recorded.'}
-          sortKey={sortKey}
-          sortDir={sortDir}
-          onSortChange={handleSort}
-          nextCursor={incidentsRes.data?.nextCursor ?? null}
-          onNextPage={() => incidentsRes.data?.nextCursor && setCursor(incidentsRes.data.nextCursor)}
-          onRefresh={incidentsRes.reload}
-        />
+        <div className="space-y-3">
+          {isAdmin && (
+            <div
+              data-testid="operator-incidents-queue-header"
+              className="bg-white border border-[#E2E8F0] rounded-lg px-4 py-3"
+            >
+              <h3 className="text-xs font-semibold text-[#0F172A]">
+                Safety &amp; SOS Incident Queue (O-05) — Masked Incidents
+              </h3>
+              <p className="text-[11px] text-[#475569] mt-0.5">
+                Tenant-wide operator review queue for masked venue and safety incident reports.
+              </p>
+            </div>
+          )}
+          <DataTableShell
+            ariaLabel="Incident reports"
+            testId="trust-incidents-table"
+            data={incidentsRes.data?.items ?? []}
+            columns={incidentCols}
+            loading={incidentsRes.status === 'loading'}
+            error={incidentsRes.error}
+            emptyMessage={!hasAuth ? 'Sign in to view incident reports.' : 'No incident reports recorded.'}
+            sortKey={sortKey}
+            sortDir={sortDir}
+            onSortChange={handleSort}
+            nextCursor={incidentsRes.data?.nextCursor ?? null}
+            onNextPage={() => incidentsRes.data?.nextCursor && setCursor(incidentsRes.data.nextCursor)}
+            onRefresh={incidentsRes.reload}
+          />
+        </div>
       )}
 
       {activeTab === 'sos' && (
         <div className="space-y-4">
+          {isAdmin && (
+            <div
+              data-testid="operator-sos-queue-header"
+              className="bg-white border border-[#FECACA] rounded-lg px-4 py-3"
+            >
+              <h3 className="text-xs font-semibold text-[#7F1D1D]">
+                Safety &amp; SOS Incident Queue (O-05) — Append-Only SOS Signals
+              </h3>
+              <p className="text-[11px] text-[#7F1D1D] mt-0.5">
+                Tenant-wide operator monitor for worker SOS events (coarse zone only, no exact GPS).
+              </p>
+            </div>
+          )}
           {hasAuth && isWorker && (
             <div className="bg-white border border-[#FECACA] rounded-lg p-4 space-y-3">
               <p className="text-xs text-[#7F1D1D]">
