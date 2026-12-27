@@ -138,7 +138,7 @@ export interface ClientGateTokenResponse {
 export interface ClientClockResponse {
   clocked: true;
   jti: string;
-  action?: ClientQrPurpose;
+  action: ClientQrPurpose;
   assignment?: ClientAssignmentItem;
   booking?: ClientBookingItem;
   persistenceMode?: ClientPersistenceMode;
@@ -381,6 +381,25 @@ export function shouldMarkQrRedeemed(
   if (!minted || !minted.jti.trim() || !confirmedJti.trim()) return false;
   if (confirmedPurpose !== 'CHECK_IN' && confirmedPurpose !== 'CHECK_OUT') return false;
   return minted.jti === confirmedJti && minted.purpose === confirmedPurpose;
+}
+
+/**
+ * V14.40 (`P1-QR-CONFIRMATION-01`): Strict server confirmation check for both
+ * direct QR clocking and queued offline retry settlement. Requires exact match
+ * on BOTH `jti` and `action` before deleting/marking a queued record synced or
+ * reporting confirmed success.
+ */
+export function isClockConfirmationMatched(
+  expected: { jti: string; action: ClientQrPurpose } | null | undefined,
+  response: { jti?: string | null; action?: ClientQrPurpose | null } | null | undefined
+): boolean {
+  if (!expected || !response) return false;
+  const expectedJti = expected.jti.trim();
+  const confirmedJti = typeof response.jti === 'string' ? response.jti.trim() : '';
+  if (!expectedJti || !confirmedJti) return false;
+  if (expected.action !== 'CHECK_IN' && expected.action !== 'CHECK_OUT') return false;
+  if (response.action !== 'CHECK_IN' && response.action !== 'CHECK_OUT') return false;
+  return confirmedJti === expectedJti && response.action === expected.action;
 }
 
 /**
@@ -656,7 +675,7 @@ export const gateTokenResponseSchema = z.object({
 export const clockResponseSchema = z.object({
   clocked: z.literal(true),
   jti: nonEmptyStringSchema,
-  action: z.optional(qrPurposeSchema),
+  action: qrPurposeSchema,
   assignment: z.optional(assignmentItemSchema),
   booking: z.optional(bookingItemSchema),
   persistenceMode: z.optional(persistenceModeSchema),

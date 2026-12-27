@@ -34,6 +34,7 @@ import { OfflineQrTokenCard, type QrTokenLifecycleStatus } from '../components/O
 import { CITY_LAUNCH_REGISTRY, getPilotCity } from '../data/cityLaunchConfig';
 import {
   defaultOfflineActionQueue,
+  parseV3GateTokenStructure,
   type OfflineActionRecord,
 } from '../domain/offlineActionQueue';
 import {
@@ -41,6 +42,7 @@ import {
   createDetailRequestTracker,
   createSelectionNavTracker,
   createSessionGenGuard,
+  isClockConfirmationMatched,
   shouldClearSessionFor401,
   shouldMarkQrRedeemed,
   shouldPreserveDraftForIdentity,
@@ -1014,7 +1016,32 @@ export function ProductShellView() {
       return;
     }
     setActiveScannerAssignmentId(null);
-    // P1-QR-LIFECYCLE-01 / P2-QR-CONTRACT-01: Require explicit server-confirmed jti + action (no fallback)
+    // V14.40 (P1-QR-CONFIRMATION-01): Require explicit exact jti + action confirmation (zero fallback)
+    const parsedToken = parseV3GateTokenStructure(signedToken);
+    const expectedJti = parsedToken.ok
+      ? parsedToken.value.jti
+      : mintedQrByAssignment[assignmentId]?.token === signedToken
+        ? mintedQrByAssignment[assignmentId].jti
+        : '';
+    if (
+      !isClockConfirmationMatched(
+        { jti: expectedJti, action },
+        { jti: res.data.jti, action: res.data.action }
+      )
+    ) {
+      setApiError({
+        status: res.status,
+        code: 'CLOCK_CONFIRMATION_MISMATCH',
+        message:
+          'Server returned a mismatched or incomplete QR clock confirmation (jti/action mismatch). Verify attendance status on the booking before retrying.',
+      });
+      await loadBookings({ opGen });
+      if (!sessionGuardRef.current.isCurrent(opGen)) return;
+      if (selectionNavRef.current.shouldRefresh(navGenAtStart, targetBookingId)) {
+        await loadBookingDetail(targetBookingId, undefined, opGen);
+      }
+      return;
+    }
     const serverConfirmedPurpose = res.data.action;
     setMintedQrByAssignment((prev) => {
       const existing = prev[assignmentId];
@@ -1025,7 +1052,7 @@ export function ProductShellView() {
       };
     });
     setToast(
-      `Recorded ${serverConfirmedPurpose ?? action} event via single-use QR (${res.data.jti.slice(0, 8)}…).`
+      `Recorded ${serverConfirmedPurpose} event via single-use QR (${res.data.jti.slice(0, 8)}…).`
     );
     await loadBookings({ opGen });
     if (!sessionGuardRef.current.isCurrent(opGen)) return;
@@ -1095,8 +1122,31 @@ export function ProductShellView() {
       }
       return;
     }
-    // P1-QR-LIFECYCLE-01 / P2-QR-CONTRACT-01: Require explicit server-confirmed jti + action (no fallback)
+    // V14.40 (P1-QR-CONFIRMATION-01): Only delete queued record & confirm success on exact jti + action match
     const serverConfirmedPurpose = res.data.action;
+    if (
+      !isClockConfirmationMatched(
+        { jti: record.jti, action: record.action },
+        { jti: res.data.jti, action: serverConfirmedPurpose }
+      )
+    ) {
+      await defaultOfflineActionQueue.markOutcome(
+        record.idempotencyKey,
+        owner,
+        'AMBIGUOUS_USED',
+        'CLOCK_CONFIRMATION_MISMATCH',
+        'Server confirmation did not match queued jti/action. Verify attendance status before discarding.'
+      );
+      if (!sessionGuardRef.current.isCurrent(opGen)) return;
+      setApiError({
+        status: res.status,
+        code: 'CLOCK_CONFIRMATION_MISMATCH',
+        message:
+          'Queued item retained for reconciliation: server confirmation did not match the queued QR jti and action. Verify attendance status on the booking before discarding.',
+      });
+      await Promise.all([refreshOfflineQueue(owner), loadBookings({ opGen })]);
+      return;
+    }
     setMintedQrByAssignment((prev) => {
       const existing = prev[record.assignmentId];
       if (!shouldMarkQrRedeemed(existing, res.data.jti, serverConfirmedPurpose)) return prev;
@@ -1105,11 +1155,11 @@ export function ProductShellView() {
         [record.assignmentId]: { ...existing, status: 'REDEEMED' },
       };
     });
-    // Purge synced record from IndexedDB immediately so old gate tokens never linger
+    // Purge synced record from IndexedDB ONLY after exact jti + action confirmation
     await defaultOfflineActionQueue.markSynced(record.idempotencyKey, owner);
     if (!sessionGuardRef.current.isCurrent(opGen)) return;
     setToast(
-      `Synced queued ${serverConfirmedPurpose ?? record.action} with server confirmation (jti: ${res.data.jti.slice(0, 8)}…).`
+      `Synced queued ${serverConfirmedPurpose} with server confirmation (jti: ${res.data.jti.slice(0, 8)}…).`
     );
     await Promise.all([refreshOfflineQueue(owner), loadBookings({ opGen })]);
   };

@@ -4,7 +4,7 @@
  * Wires all 6 reusable V14.30 archetypes + centralized useI18n() (EN / తెలుగు / हिन्दी).
  * Honest synthetic preview data only — zero live financial settlement or DB mutation.
  */
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -16,6 +16,7 @@ import {
   PlusSquare,
   QrCode,
   Smartphone,
+  Upload,
   GitBranch,
   MapPin,
 } from 'lucide-react';
@@ -37,7 +38,9 @@ import { SuccessToast } from '../components/AppStates';
 import { CityReadinessPanel } from '../components/CityReadinessPanel';
 import { useI18n, type SupportedLang } from '../i18n';
 
-type HubTab = 'directory' | 'approvals' | 'reports' | 'cities' | 'mobile' | 'composer' | 'detail';
+const LazyAgencyCsvImportPanel = lazy(() => import('../components/AgencyCsvImportPanel'));
+
+type HubTab = 'directory' | 'approvals' | 'reports' | 'cities' | 'csv' | 'mobile' | 'composer' | 'detail';
 type ShiftStatus = 'OPEN' | 'ALLOCATED' | 'IN_PROGRESS' | 'RECONCILING' | 'CLOSED' | 'CANCELLED';
 
 interface PreviewBookingRow {
@@ -262,6 +265,7 @@ const HUB_COPY: Record<
       approvals: 'Approvals',
       reports: 'Reports & Tax',
       cities: 'City Readiness',
+      csv: 'CSV Import',
       mobile: 'Worker Pass',
       composer: 'Post Shift',
       detail: 'Shift Detail',
@@ -298,6 +302,7 @@ const HUB_COPY: Record<
       approvals: 'ఆమోదాలు',
       reports: 'నివేదికలు & పన్ను',
       cities: 'నగరాల సిద్ధత',
+      csv: 'CSV దిగుమతి',
       mobile: 'వర్కర్ పాస్',
       composer: 'షిఫ్ట్ పోస్ట్',
       detail: 'షిఫ్ట్ వివరాలు',
@@ -334,6 +339,7 @@ const HUB_COPY: Record<
       approvals: 'अनुमोदन',
       reports: 'रिपोर्ट व कर',
       cities: 'शहर तत्परता',
+      csv: 'CSV आयात',
       mobile: 'वर्कर पास',
       composer: 'शिफ्ट पोस्ट',
       detail: 'शिफ्ट विवरण',
@@ -628,6 +634,7 @@ export function EnterpriseHubView() {
     { id: 'approvals', icon: ClipboardCheck },
     { id: 'reports', icon: FileSpreadsheet },
     { id: 'cities', icon: MapPin },
+    { id: 'csv', icon: Upload },
     { id: 'mobile', icon: Smartphone },
     { id: 'composer', icon: PlusSquare },
     { id: 'detail', icon: GitBranch },
@@ -782,6 +789,21 @@ export function EnterpriseHubView() {
       )}
 
       {tab === 'cities' && <CityReadinessPanel />}
+
+      {tab === 'csv' && (
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
+            >
+              Loading CSV onboarding preview…
+            </div>
+          }
+        >
+          <LazyAgencyCsvImportPanel />
+        </Suspense>
+      )}
 
       {tab === 'mobile' && (
         <div className="space-y-4">

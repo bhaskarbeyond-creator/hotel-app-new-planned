@@ -4280,8 +4280,9 @@ test('[T-V1432-01] V14.32 Frontend P1 guards: session-gen abort guard, runtime s
     client.validateBookingDetailResponse({ booking: validBooking }).ok,
     false
   );
-  assert.equal(client.validateClockResponse({ clocked: true, jti: 'jti-1' }).ok, true);
-  assert.equal(client.validateClockResponse({ clocked: 'yes', jti: 'jti-1' }).ok, false);
+  assert.equal(client.validateClockResponse({ clocked: true, jti: 'jti-1', action: 'CHECK_IN' }).ok, true);
+  assert.equal(client.validateClockResponse({ clocked: true, jti: 'jti-1' }).ok, false);
+  assert.equal(client.validateClockResponse({ clocked: 'yes', jti: 'jti-1', action: 'CHECK_IN' }).ok, false);
 
   // 3. Multi-city launch registry integrity
   const pilot = cities.getPilotCity();
@@ -5241,3 +5242,73 @@ test('[T-V1439-01] V14.39 Behavioral: 401 INVALID_QR_TOKEN stays logged in & map
   const ciSrc = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
   assert.ok(ciSrc.includes('npm audit --omit=dev --audit-level=moderate'));
 });
+
+test('[T-V1440-01] V14.40 Behavioral: P1-QR-CONFIRMATION-01 strict clockResponseSchema + jti/action matching (direct & queued retry), CSV onboarding escapeFormulae, and web-vitals reporter', async () => {
+  const api = await import('./productApiClient');
+  const fs = await import('fs');
+  const path = await import('path');
+
+  // 1. clockResponseSchema MUST require explicit valid action (no optional fallback)
+  assert.equal(
+    api.clockResponseSchema.safeParse({ clocked: true, jti: 'jti-100' }).success,
+    false,
+    'Missing action MUST fail clockResponseSchema validation'
+  );
+  assert.equal(
+    api.clockResponseSchema.safeParse({ clocked: true, jti: 'jti-100', action: 'UNKNOWN' }).success,
+    false,
+    'Invalid action MUST fail clockResponseSchema validation'
+  );
+  assert.equal(
+    api.clockResponseSchema.safeParse({ clocked: true, jti: '   ', action: 'CHECK_IN' }).success,
+    false,
+    'Blank jti MUST fail clockResponseSchema validation'
+  );
+  assert.equal(
+    api.clockResponseSchema.safeParse({ clocked: true, jti: 'jti-100', action: 'CHECK_IN' }).success,
+    true
+  );
+  assert.equal(
+    api.clockResponseSchema.safeParse({ clocked: true, jti: 'jti-101', action: 'CHECK_OUT' }).success,
+    true
+  );
+
+  // 2. isClockConfirmationMatched enforces exact jti + action for BOTH direct clocking & queued retries
+  const expectedDirect = { jti: 'jti-direct-1', action: 'CHECK_IN' as const };
+  assert.equal(api.isClockConfirmationMatched(expectedDirect, { jti: 'jti-direct-1', action: 'CHECK_IN' }), true);
+  assert.equal(api.isClockConfirmationMatched(expectedDirect, { jti: 'jti-other-2', action: 'CHECK_IN' }), false);
+  assert.equal(api.isClockConfirmationMatched(expectedDirect, { jti: 'jti-direct-1', action: 'CHECK_OUT' }), false);
+  assert.equal(api.isClockConfirmationMatched(expectedDirect, { jti: 'jti-direct-1', action: undefined }), false);
+  assert.equal(api.isClockConfirmationMatched(expectedDirect, { jti: 'jti-direct-1', action: null }), false);
+  assert.equal(api.isClockConfirmationMatched({ jti: '', action: 'CHECK_IN' }, { jti: 'jti-direct-1', action: 'CHECK_IN' }), false);
+  assert.equal(api.isClockConfirmationMatched(null, { jti: 'jti-direct-1', action: 'CHECK_IN' }), false);
+
+  const expectedQueued = { jti: 'jti-queue-9', action: 'CHECK_OUT' as const };
+  assert.equal(api.isClockConfirmationMatched(expectedQueued, { jti: 'jti-queue-9', action: 'CHECK_OUT' }), true);
+  assert.equal(api.isClockConfirmationMatched(expectedQueued, { jti: 'jti-queue-9', action: 'CHECK_IN' }), false);
+  assert.equal(api.isClockConfirmationMatched(expectedQueued, { jti: 'jti-wrong', action: 'CHECK_OUT' }), false);
+
+  // 3. Verify ProductShellView calls isClockConfirmationMatched on BOTH direct clock & queued retry before markSynced
+  const root = path.resolve(import.meta.dirname, '../..');
+  const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
+  const matchCalls = shellSrc.match(/isClockConfirmationMatched\(/g) ?? [];
+  assert.ok(matchCalls.length >= 2, 'ProductShellView must guard both direct clock and queued retry with isClockConfirmationMatched');
+  assert.ok(shellSrc.includes('CLOCK_CONFIRMATION_MISMATCH'));
+  const retryIdx = shellSrc.indexOf('const handleRetryOfflineAction');
+  const markSyncedIdx = shellSrc.indexOf('defaultOfflineActionQueue.markSynced', retryIdx);
+  const retryConfirmIdx = shellSrc.indexOf('isClockConfirmationMatched(', retryIdx);
+  assert.ok(retryIdx > 0 && retryConfirmIdx > retryIdx && markSyncedIdx > retryConfirmIdx, 'markSynced must only run AFTER isClockConfirmationMatched check');
+
+  // 4. Verify CSV onboarding UI uses formula-safe Papa.unparse & honest local-only notice
+  const csvPanelSrc = fs.readFileSync(path.join(root, 'src/components/AgencyCsvImportPanel.tsx'), 'utf8');
+  assert.ok(csvPanelSrc.includes('escapeFormulae: true'));
+  assert.ok(csvPanelSrc.includes('Preview & normalize locally — bulk server import endpoint pending pilot activation'));
+  const hubSrc = fs.readFileSync(path.join(root, 'src/views/EnterpriseHubView.tsx'), 'utf8');
+  assert.ok(hubSrc.includes("lazy(() => import('../components/AgencyCsvImportPanel'))"));
+
+  // 5. Verify web-vitals reporter exists and uses lazy dynamic import (zero PII / zero paid SaaS)
+  const wvSrc = fs.readFileSync(path.join(root, 'src/domain/webVitalsReporter.ts'), 'utf8');
+  assert.ok(wvSrc.includes("import('web-vitals')"));
+  assert.ok(wvSrc.includes('onLCP') && wvSrc.includes('onINP') && wvSrc.includes('onCLS'));
+});
+
