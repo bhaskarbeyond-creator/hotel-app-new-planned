@@ -392,7 +392,7 @@ test(
         // Only agencyA has a valid non-expired compliance doc; agencyA2 intentionally has none
         await c.query(
           `INSERT INTO atithi_product_v1.agency_compliance_docs (tenant_id, agency_user_id, doc_type, ref_masked, expiry_date, status)
-           VALUES ($1, $2, 'GST', 'GST-A101', (now() AT TIME ZONE 'Asia/Kolkata')::date + 90, 'VERIFIED')`,
+           VALUES ($1, $2, 'GST_REG', 'GST-A101', (now() AT TIME ZONE 'Asia/Kolkata')::date + 90, 'VERIFIED')`,
           [tenantA, agencyA]
         );
 
@@ -420,8 +420,8 @@ test(
         );
 
         await c.query(
-          `INSERT INTO atithi_product_v1.dpdp_requests (id, tenant_id, requester_user_id, request_kind, status)
-           VALUES ($1, $2, $3, 'ACCESS', 'OPEN')`,
+          `INSERT INTO atithi_product_v1.dpdp_requests (id, tenant_id, requester_user_id, request_kind, status, reason_note)
+           VALUES ($1, $2, $3, 'EXPORT', 'REQUESTED', 'Export personal shift records')`,
           [dpdpA1, tenantA, workerA1]
         );
 
@@ -460,7 +460,7 @@ test(
         );
         await c.query(
           `INSERT INTO atithi_product_v1.agency_compliance_docs (tenant_id, agency_user_id, doc_type, ref_masked, expiry_date, status)
-           VALUES ($1, $2, 'GST', 'GST-B101', (now() AT TIME ZONE 'Asia/Kolkata')::date + 90, 'VERIFIED')`,
+           VALUES ($1, $2, 'GST_REG', 'GST-B101', (now() AT TIME ZONE 'Asia/Kolkata')::date + 90, 'VERIFIED')`,
           [tenantB, agencyB]
         );
         await c.query(
@@ -489,6 +489,15 @@ test(
         },
       });
       assert.equal(wrongAgency.status, 403);
+
+      // 1b. Non-participant workerA3 (not yet assigned to bookingA1) cannot submit rating for bookingA1
+      const nonParticipantRate = await jsonReq(baseUrl, '/api/v1/day-one/ratings', {
+        method: 'POST',
+        token: workerA3Tok,
+        body: { bookingId: bookingA1, rateeUserId: buyerA, score: 5, note: 'Unauthorized rating' },
+      });
+      assert.equal(nonParticipantRate.status, 403);
+      assert.equal(nonParticipantRate.json.code, 'FORBIDDEN');
 
       // 2. Overlapping replacement worker -> 409 WORKER_SHIFT_CONFLICT & FULL ROLLBACK (assignA1 stays CONFIRMED)
       const conflict = await jsonReq(baseUrl, '/api/v1/day-one/swaps', {
@@ -541,13 +550,13 @@ test(
       assert.equal(statusMap.get(assignA1), 'RELEASED');
       assert.equal(statusMap.get(swapData.replacementAssignmentId), 'CONFIRMED');
 
-      // 4. Compliance expired gate blocks agencyA2 on its own assignment
+      // 4. Compliance expired gate blocks agencyA2 on its own assignment (non-overlapping shift window)
       const expiredAssignId = crypto.randomUUID();
       await withTenantTx(pool, { tenantId: tenantA }, (c) =>
         c.query(
           `INSERT INTO atithi_product_v1.worker_shift_assignments (id, tenant_id, booking_id, agency_user_id, worker_user_id, shift_start, shift_end, status)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, 'CONFIRMED')`,
-          [expiredAssignId, tenantA, bookingA2, agencyA2, workerA1, shiftStart, shiftEnd]
+           VALUES ($1, $2, $3, $4, $5, '2027-03-11T10:00:00Z', '2027-03-11T18:00:00Z', 'CONFIRMED')`,
+          [expiredAssignId, tenantA, bookingA2, agencyA2, workerA1]
         )
       );
       const compBlocked = await jsonReq(baseUrl, '/api/v1/day-one/swaps', {
@@ -631,6 +640,15 @@ test(
       });
       assert.equal(rDup.status, 409);
       assert.equal(rDup.json.code, 'ALREADY_RATED');
+
+      // Non-participant agencyA2 (no assignment or quote on bookingA1) receives 403 FORBIDDEN
+      const nonPartAgencyRate = await jsonReq(baseUrl, '/api/v1/day-one/ratings', {
+        method: 'POST',
+        token: agencyA2Tok,
+        body: { bookingId: bookingA1, rateeUserId: buyerA, score: 4 },
+      });
+      assert.equal(nonPartAgencyRate.status, 403);
+      assert.equal(nonPartAgencyRate.json.code, 'FORBIDDEN');
 
       const w3Ratings = await jsonReq(baseUrl, '/api/v1/day-one/ratings', { token: workerA3Tok });
       assert.equal((w3Ratings.json.data as { items: unknown[] }).items.length, 0);

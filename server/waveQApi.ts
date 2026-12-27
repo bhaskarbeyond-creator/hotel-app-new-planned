@@ -1061,12 +1061,68 @@ export async function handleWaveQRequest(
           { tenantId: principal.tenantId, role: ctx.txRole },
           async (c) => {
             const bQ = await c.query(
-              `SELECT 1 FROM atithi_product_v1.bookings WHERE tenant_id = $1 AND id = $2 LIMIT 1`,
+              `SELECT buyer_user_id, property_id
+               FROM atithi_product_v1.bookings
+               WHERE tenant_id = $1 AND id = $2
+               LIMIT 1`,
               [principal.tenantId, bookingId]
             );
             if (bQ.rows.length === 0) {
               throw new SwapDomainError(404, 'BOOKING_NOT_FOUND', 'Booking not found in tenant');
             }
+            const booking = bQ.rows[0] as { buyer_user_id: string; property_id: string };
+
+            if (principal.role !== 'ADMIN') {
+              let participated = false;
+              if (principal.role === 'BUYER') {
+                if (String(booking.buyer_user_id).toLowerCase() === principal.userId) {
+                  participated = true;
+                } else {
+                  const callerQ = await c.query(
+                    `SELECT property_id
+                     FROM atithi_product_v1.users
+                     WHERE tenant_id = $1 AND id = $2
+                     LIMIT 1`,
+                    [principal.tenantId, principal.userId]
+                  );
+                  const callerPropId = (callerQ.rows[0] as { property_id?: string | null } | undefined)
+                    ?.property_id;
+                  participated =
+                    callerPropId != null &&
+                    String(callerPropId).toLowerCase() === String(booking.property_id).toLowerCase();
+                }
+              } else if (principal.role === 'AGENCY') {
+                const agQ = await c.query(
+                  `SELECT 1
+                   WHERE EXISTS (
+                     SELECT 1 FROM atithi_product_v1.worker_shift_assignments
+                     WHERE tenant_id = $1 AND booking_id = $2 AND agency_user_id = $3
+                   ) OR EXISTS (
+                     SELECT 1 FROM atithi_product_v1.shift_quotes
+                     WHERE tenant_id = $1 AND booking_id = $2 AND agency_user_id = $3
+                   )`,
+                  [principal.tenantId, bookingId, principal.userId]
+                );
+                participated = agQ.rows.length > 0;
+              } else if (principal.role === 'WORKER') {
+                const wkQ = await c.query(
+                  `SELECT 1
+                   FROM atithi_product_v1.worker_shift_assignments
+                   WHERE tenant_id = $1 AND booking_id = $2 AND worker_user_id = $3
+                   LIMIT 1`,
+                  [principal.tenantId, bookingId, principal.userId]
+                );
+                participated = wkQ.rows.length > 0;
+              }
+              if (!participated) {
+                throw new SwapDomainError(
+                  403,
+                  'FORBIDDEN',
+                  'Only booking participants or ADMIN may submit ratings for this booking'
+                );
+              }
+            }
+
             const uQ = await c.query(
               `SELECT 1 FROM atithi_product_v1.users WHERE tenant_id = $1 AND id = $2 LIMIT 1`,
               [principal.tenantId, rateeUserId]
