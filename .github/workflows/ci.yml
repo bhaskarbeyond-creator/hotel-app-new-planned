@@ -31,6 +31,7 @@ jobs:
       - run: npx tsx --test server/waveD.test.ts
       - run: npx tsx --test server/waveE.test.ts
       - run: npx tsx --test server/waveF.test.ts
+      - run: npx tsx --test server/pilotGoldenPath.test.ts
       - run: npm run build
       - name: Verify server-only packages are excluded from frontend dist/
         run: |
@@ -93,6 +94,8 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/009_v14_55_wave_e.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/010_v14_56_wave_f.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/010_v14_56_wave_f.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/011_v14_57_wave_g_hardening.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/011_v14_57_wave_g_hardening.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/seed.sql
       - name: Verify restricted app_runtime RLS, D-19 sealed journals, and D-17 webhook replay
         run: |
@@ -296,6 +299,8 @@ jobs:
           DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveE.test.ts
           echo "=== running server/waveF.test.ts ==="
           DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveF.test.ts
+          echo "=== running server/pilotGoldenPath.test.ts ==="
+          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/pilotGoldenPath.test.ts
       - name: Verify populated legacy-DB upgrade via 002_v14_25_upgrade.sql
         run: |
           set -euo pipefail

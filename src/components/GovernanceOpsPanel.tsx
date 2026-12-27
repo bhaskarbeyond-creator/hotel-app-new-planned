@@ -24,9 +24,11 @@ import {
   claimNotificationOutbox,
   createDpdpRequest,
   createPolicyApproval,
+  deadLetterOutboxPageSchema,
   dpdpRequestPageSchema,
   enqueueNotificationOutbox,
   fetchCityLaunchConfigs,
+  fetchDeadLetterOutbox,
   fetchDpdpRequests,
   fetchNotificationOutbox,
   fetchNotificationTemplates,
@@ -38,6 +40,7 @@ import {
   upsertCityLaunchConfig,
   upsertNotificationTemplate,
   type CityLaunchConfigRecord,
+  type DeadLetterOutboxPage,
   type DpdpRequestKind,
   type DpdpRequestRecord,
   type DpdpRequestStatus,
@@ -162,12 +165,25 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
     previewData: null,
   });
 
+  const [deadLetterCursor, setDeadLetterCursor] = useState<string | null>(null);
+  const deadLetterResourceKey = `${authUser?.tenantId ?? 'anon'}:${callerId ?? 'none'}:outbox-dlq:${deadLetterCursor ?? ''}`;
+
   const outboxRes = usePilotOpsResource<KeysetPage<NotificationOutboxRecord>>({
     authToken: hasAuth && isAdmin && activeTab === 'outbox' ? authToken : null,
     enabled: hasAuth && isAdmin && activeTab === 'outbox',
     resourceKey,
     loader: (tok) => fetchNotificationOutbox(tok, { sort: sortKey, dir: sortDir, limit: 25, cursor }),
     schema: notificationOutboxPageSchema,
+    previewData: null,
+  });
+
+  const deadLetterRes = usePilotOpsResource<DeadLetterOutboxPage>({
+    authToken: hasAuth && isAdmin && activeTab === 'outbox' ? authToken : null,
+    enabled: hasAuth && isAdmin && activeTab === 'outbox',
+    resourceKey: deadLetterResourceKey,
+    loader: (tok) =>
+      fetchDeadLetterOutbox(tok, { sort: 'createdAt', dir: 'desc', limit: 25, cursor: deadLetterCursor }),
+    schema: deadLetterOutboxPageSchema,
     previewData: null,
   });
 
@@ -294,6 +310,7 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
     }
     setActionMsg(`Claimed ${res.data.items.length} outbox job(s) with FOR UPDATE SKIP LOCKED.`);
     outboxRes.reload();
+    deadLetterRes.reload();
   };
 
   const handleUpsertTemplate = async (e: React.FormEvent) => {
@@ -856,6 +873,41 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
             onNextPage={() => outboxRes.data?.nextCursor && setCursor(outboxRes.data.nextCursor)}
             onRefresh={outboxRes.reload}
           />
+          {hasAuth && isAdmin && (
+            <div className="space-y-3 pt-2 border-t border-[#E2E8F0]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#0F172A]">Dead-Letter Queue (FAILED)</h3>
+                  <p className="text-xs text-[#475569]">
+                    Exhausted notification jobs whose lease expired at max attempts.
+                  </p>
+                </div>
+                <span
+                  data-testid="outbox-dead-letter-count"
+                  className="inline-flex items-center px-2.5 py-1 text-[11px] font-mono rounded border bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA] tabular-nums"
+                >
+                  {deadLetterRes.data?.failedCount ?? 0} FAILED
+                </span>
+              </div>
+              <DataTableShell
+                ariaLabel="Notification outbox dead-letter queue"
+                testId="governance-outbox-dead-letter-table"
+                data={deadLetterRes.data?.items ?? []}
+                columns={outboxCols}
+                loading={deadLetterRes.status === 'loading'}
+                error={deadLetterRes.error}
+                emptyMessage="No dead-letter (FAILED) notification jobs."
+                sortKey="createdAt"
+                sortDir="desc"
+                onSortChange={() => {}}
+                nextCursor={deadLetterRes.data?.nextCursor ?? null}
+                onNextPage={() =>
+                  deadLetterRes.data?.nextCursor && setDeadLetterCursor(deadLetterRes.data.nextCursor)
+                }
+                onRefresh={deadLetterRes.reload}
+              />
+            </div>
+          )}
         </div>
       )}
 

@@ -43,6 +43,7 @@ export const gstInvoiceSchema = z.object({
   taxablePaise: nonNegInt,
   gstPaise: nonNegInt,
   totalPaise: nonNegInt,
+  gstRateBps: z.optional(z.nullable(z.number().check(z.int(), z.minimum(0), z.maximum(2800)))),
   sacCode: sacCodeStr,
   issueDate: isoDateStr,
   createdAt: nonEmptyStr,
@@ -156,6 +157,7 @@ export function issueGstInvoice(
     bookingId?: string | null;
     taxablePaise: number;
     gstPaise: number;
+    gstRateBps?: number;
     sacCode: string;
     issueDate: string;
   },

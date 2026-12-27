@@ -160,6 +160,33 @@ export function isValidGstAmount(
   );
 }
 
+/**
+ * Resolves the effective allowlisted Indian GST rate slab (bps) for persistence on `gst_invoices`.
+ * Prefers 1800 bps when omitted and exact-matching (including zero taxable/zero GST).
+ */
+export function resolveGstRateBps(
+  taxablePaise: number,
+  gstPaise: number,
+  explicitRateBps?: number
+): number {
+  if (explicitRateBps !== undefined) {
+    if (!(ALLOWED_GST_RATE_BPS as readonly number[]).includes(explicitRateBps)) {
+      throw new Error(`Unsupported GST rate slab: ${explicitRateBps}`);
+    }
+    return explicitRateBps;
+  }
+  if (gstPaise === Math.round((taxablePaise * 1800) / 10000)) {
+    return 1800;
+  }
+  const matched = ALLOWED_GST_RATE_BPS.find(
+    (rateBps) => gstPaise === Math.round((taxablePaise * rateBps) / 10000)
+  );
+  if (matched === undefined) {
+    throw new Error('gstPaise does not match an allowlisted Indian GST rate slab');
+  }
+  return matched;
+}
+
 const uuidSchema = z.string().check(z.refine((v) => STRICT_UUID_REGEX.test(v)));
 const isoDateSchema = z.string().check(z.refine((v) => Boolean(parseIsoDate(v))));
 const isoTimestampSchema = z.string().check(
@@ -480,6 +507,7 @@ function mapInvoiceRow(row: Record<string, unknown>) {
     taxablePaise: Number(row.taxable_paise),
     gstPaise: Number(row.gst_paise),
     totalPaise: Number(row.total_paise),
+    gstRateBps: row.gst_rate_bps == null ? null : Number(row.gst_rate_bps),
     sacCode: String(row.sac_code),
     issueDate: String(row.issue_date),
     createdAt: parseIsoTimestamp(row.created_at),
@@ -626,7 +654,7 @@ export async function handleWaveERequest(
             const q = await client.query(
               `SELECT id, tenant_id, booking_id, org_user_id, fy_code, invoice_number,
                       taxable_paise::text AS taxable_paise, gst_paise::text AS gst_paise,
-                      total_paise::text AS total_paise, sac_code,
+                      total_paise::text AS total_paise, gst_rate_bps, sac_code,
                       issue_date::text AS issue_date,
                       created_at, created_at::text AS created_at_cursor
                FROM atithi_product_v1.gst_invoices
@@ -681,6 +709,11 @@ export async function handleWaveERequest(
           sendErr(res, 400, 'INVALID_GST_AMOUNT', 'gstPaise does not match an allowlisted Indian GST rate slab');
           return true;
         }
+        const effectiveGstRateBps = resolveGstRateBps(
+          input.taxablePaise,
+          input.gstPaise,
+          input.gstRateBps
+        );
         const totalPaise = input.taxablePaise + input.gstPaise;
         if (!Number.isSafeInteger(totalPaise) || totalPaise < 0) {
           sendErr(res, 400, 'AMOUNT_OVERFLOW', 'Invoice total exceeds safe integer bound');
@@ -701,11 +734,11 @@ export async function handleWaveERequest(
           const invoiceNumber = await nextRule46Serial(client, principal.tenantId, fyCode, 'INV');
           const ins = await client.query(
             `INSERT INTO atithi_product_v1.gst_invoices
-               (id, tenant_id, booking_id, org_user_id, fy_code, invoice_number, taxable_paise, gst_paise, total_paise, sac_code, issue_date)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date)
+               (id, tenant_id, booking_id, org_user_id, fy_code, invoice_number, taxable_paise, gst_paise, total_paise, gst_rate_bps, sac_code, issue_date)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::date)
              RETURNING id, tenant_id, booking_id, org_user_id, fy_code, invoice_number,
                        taxable_paise::text AS taxable_paise, gst_paise::text AS gst_paise,
-                       total_paise::text AS total_paise, sac_code, issue_date::text AS issue_date, created_at`,
+                       total_paise::text AS total_paise, gst_rate_bps, sac_code, issue_date::text AS issue_date, created_at`,
             [
               crypto.randomUUID(),
               principal.tenantId,
@@ -716,6 +749,7 @@ export async function handleWaveERequest(
               input.taxablePaise,
               input.gstPaise,
               totalPaise,
+              effectiveGstRateBps,
               input.sacCode,
               input.issueDate,
             ]

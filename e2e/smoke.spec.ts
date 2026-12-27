@@ -149,6 +149,12 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     await expect(page.locator('#dpdp-toggle-qr')).not.toBeChecked();
     await expect(page.locator('#dpdp-toggle-payout')).not.toBeChecked();
     await assertZeroCriticalAxe('DPDP Consent');
+
+    // Governance DPDP Requests tab — honest scope note rendered visibly
+    await page.getByTestId('tab-governance').click();
+    await expect(page.getByTestId('governance-ops-panel')).toBeVisible();
+    await expect(page.getByTestId('dpdp-workflow-scope-note')).toBeVisible();
+    await assertZeroCriticalAxe('Governance DPDP');
   });
 
   test('All 132 Screens workbench shows 0 Missing, opens L2/O-01/E-08, and has 0 critical axe violations', async ({ page }) => {

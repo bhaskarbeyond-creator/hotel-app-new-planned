@@ -64,7 +64,8 @@ services:
           /migrations/007_v14_53_wave_c.sql \
           /migrations/008_v14_54_wave_d.sql \
           /migrations/009_v14_55_wave_e.sql \
-          /migrations/010_v14_56_wave_f.sql; do
+          /migrations/010_v14_56_wave_f.sql \
+          /migrations/011_v14_57_wave_g_hardening.sql; do
           echo "[migrate] Applying $$f"
           psql -v ON_ERROR_STOP=1 -f "$$f"
         done

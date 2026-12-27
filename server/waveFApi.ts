@@ -914,6 +914,70 @@ export async function handleWaveFRequest(
     }
 
     // -----------------------------------------------------------------------
+    // 4b. GET /api/v1/governance/outbox/dead-letter (ADMIN only, FAILED queue)
+    // -----------------------------------------------------------------------
+    if (resource === 'outbox' && seg1 === 'dead-letter' && segments.length === 2) {
+      if (method !== 'GET') {
+        sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
+        return true;
+      }
+      if (principal.role !== 'ADMIN') {
+        sendErr(res, 403, 'FORBIDDEN', 'Only admins can inspect dead-letter notification jobs');
+        return true;
+      }
+      const keyset = parseKeysetParams(parsedUrl.searchParams, OUTBOX_SORT_ALLOWLIST, 'createdAt');
+      if (!keyset.ok) {
+        sendErr(res, 400, keyset.code, keyset.error);
+        return true;
+      }
+      const pool = await requireSafePool(res, ctx);
+      if (!pool) return true;
+
+      const { rows, failedCount } = await runKeysetQuery(keyset.params.cursor !== null, () =>
+        withTenantTx(pool, txCtx, async (client) => {
+          const params: unknown[] = [];
+          const ks = buildKeysetClause(keyset.params, 'id', 1);
+          params.push(...ks.values, keyset.params.limit + 1);
+          const listQ = await client.query(
+            `SELECT id, tenant_id, recipient_user_id, template_key, purpose, locale,
+                    idempotency_key, status, attempts, max_attempts, lease_until, claimed_by,
+                    created_at, created_at::text AS created_at_cursor, updated_at
+             FROM atithi_product_v1.notification_outbox
+             WHERE status = 'FAILED'
+               AND ${ks.predicateSql}
+             ${ks.orderBySql}
+             LIMIT $${params.length}`,
+            params
+          );
+          const countQ = await client.query(
+            `SELECT COUNT(*)::int AS failed_count
+             FROM atithi_product_v1.notification_outbox
+             WHERE status = 'FAILED'`
+          );
+          return {
+            rows: listQ.rows,
+            failedCount: Number(countQ.rows[0]?.failed_count ?? 0),
+          };
+        })
+      );
+
+      const hasMore = rows.length > keyset.params.limit;
+      const page = hasMore ? rows.slice(0, keyset.params.limit) : rows;
+      const nextCursor = hasMore
+        ? encodeKeysetCursor(
+            keyset.params.sortKey,
+            cursorValueForRow(keyset.params.sortKey, page[page.length - 1], {
+              createdAt: 'created_at_cursor',
+              status: 'status',
+            }),
+            String(page[page.length - 1].id)
+          )
+        : null;
+      sendOk(res, 200, { items: page.map(mapOutboxRow), nextCursor, failedCount });
+      return true;
+    }
+
+    // -----------------------------------------------------------------------
     // 5. GET / POST /api/v1/governance/outbox (ADMIN only, DPDP consent gate)
     // -----------------------------------------------------------------------
     if (resource === 'outbox' && seg1 === undefined) {

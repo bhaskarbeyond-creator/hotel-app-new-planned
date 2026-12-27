@@ -149,6 +149,12 @@ export type PolicyApprovalRecord = z.infer<typeof policyApprovalSchema>;
 export const dpdpRequestPageSchema = makeKeysetPageSchema(dpdpRequestSchema);
 export const notificationTemplatePageSchema = makeKeysetPageSchema(notificationTemplateSchema);
 export const notificationOutboxPageSchema = makeKeysetPageSchema(notificationOutboxSchema);
+export const deadLetterOutboxPageSchema = z.object({
+  items: z.array(notificationOutboxSchema),
+  nextCursor: z.nullable(z.string()),
+  failedCount: nonNegInt,
+});
+export type DeadLetterOutboxPage = z.infer<typeof deadLetterOutboxPageSchema>;
 export const cityLaunchConfigPageSchema = makeKeysetPageSchema(cityLaunchConfigSchema);
 export const policyApprovalPageSchema = makeKeysetPageSchema(policyApprovalSchema);
 
@@ -249,6 +255,18 @@ export function fetchNotificationOutbox(
   return pilotOpsFetch(
     `/api/v1/governance/outbox${buildKeysetQueryString(params)}`,
     notificationOutboxPageSchema,
+    { authToken, fetchImpl }
+  );
+}
+
+export function fetchDeadLetterOutbox(
+  authToken: string,
+  params: KeysetQueryParams = {},
+  fetchImpl?: typeof fetch
+): Promise<PilotOpsResult<DeadLetterOutboxPage>> {
+  return pilotOpsFetch(
+    `/api/v1/governance/outbox/dead-letter${buildKeysetQueryString(params)}`,
+    deadLetterOutboxPageSchema,
     { authToken, fetchImpl }
   );
 }
