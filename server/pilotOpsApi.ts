@@ -35,9 +35,9 @@ const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F]/;
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const AADHAAR_LAST4_REGEX = /^[0-9]{4}$/;
 const PAN_LAST4_REGEX = /^[0-9]{3}[A-Za-z]$/;
-const SAFE_SHIFT_REF_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/;
-const TEN_PLUS_DIGITS_REGEX = /[0-9]{10,}/;
-const FULL_PAN_REGEX = /[A-Za-z]{5}[0-9]{4}[A-Za-z]/;
+// A511-04: Strict positive allowlist for masked standby aliases (e.g. WKR-1042, STF-0089)
+export const MASKED_STANDBY_ALIAS_REGEX = /^[A-Z]{2,4}-[0-9A-F]{4,6}$/;
+export const DB_ROLE_CACHE_TTL_MS = 60_000;
 
 export type PilotOpsRole = ProductRole;
 
@@ -103,8 +103,15 @@ export interface StandbyPoolRow {
   updatedAt: string;
 }
 
-// Per-pool cache for restricted DB role verification (A51-03)
-const verifiedRestrictedRoleCache = new WeakMap<QueryablePool, boolean>();
+// Per-pool TTL cache for restricted DB role verification (A51-03, A511-05)
+const verifiedRestrictedRoleCache = new WeakMap<
+  QueryablePool,
+  { isSafe: boolean; checkedAtMs: number }
+>();
+
+export function clearRestrictedDbRoleCacheForPool(pool: QueryablePool): void {
+  verifiedRestrictedRoleCache.delete(pool);
+}
 
 const nonEmptyCleanText = (maxLen: number) =>
   z.string().check(
@@ -145,7 +152,7 @@ const kycCreateSchema = z.strictObject({
 });
 
 const shiftAlertCreateSchema = z.strictObject({
-  shiftRef: z.string().check(z.refine((v) => SAFE_SHIFT_REF_REGEX.test(v))),
+  shiftRef: uuidString,
   alertType: z.enum(['RUNNING_LATE', 'CANNOT_MAKE_IT', 'SOS_STANDBY']),
   etaMinutes: z.optional(z.nullable(z.number().check(z.int(), z.minimum(0), z.maximum(240)))),
   note: optionalCleanNote(200),
@@ -157,7 +164,7 @@ const shiftAlertPatchSchema = z.strictObject({
 });
 
 const standbyCreateSchema = z.strictObject({
-  workerLabelMasked: nonEmptyCleanText(48),
+  workerLabelMasked: z.string().check(z.refine((v) => MASKED_STANDBY_ALIAS_REGEX.test(v))),
   roleName: nonEmptyCleanText(64),
   priorityRank: z.number().check(z.int(), z.minimum(1), z.maximum(999)),
   availabilityStatus: z.optional(z.enum(['READY', 'ASSIGNED', 'UNAVAILABLE'])),
@@ -227,18 +234,13 @@ export function isStrictMaskedKycLast4(docType: 'AADHAAR' | 'PAN', value: string
 }
 
 /**
- * A51-14: Strict check ensuring standby labels are genuinely masked (max 48 chars,
- * no 10+ consecutive digits, no PAN pattern, no '@' email markers).
+ * A511-04: Strict positive allowlist for generated masked standby roster aliases
+ * (e.g. `WKR-1042`, `STF-0089`). Rejects spaces, lowercase, Devanagari digits, PAN,
+ * Aadhaar, phones, emails, and unmasked names.
  */
 export function isSafeMaskedStandbyLabel(raw: string): boolean {
   if (typeof raw !== 'string') return false;
-  const trimmed = raw.trim();
-  if (trimmed.length < 1 || trimmed.length > 48) return false;
-  if (CONTROL_CHARS_REGEX.test(raw)) return false;
-  if (TEN_PLUS_DIGITS_REGEX.test(trimmed)) return false;
-  if (FULL_PAN_REGEX.test(trimmed)) return false;
-  if (trimmed.includes('@')) return false;
-  return true;
+  return MASKED_STANDBY_ALIAS_REGEX.test(raw);
 }
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
@@ -338,15 +340,18 @@ async function resolveProductPrincipal(
 }
 
 /**
- * A51-03: Verifies the connected PostgreSQL role is neither SUPERUSER nor BYPASSRLS.
- * Cached per pool instance so hot-path overhead is zero after the initial check.
+ * A51-03 & A511-05: Verifies the connected PostgreSQL role is neither SUPERUSER nor BYPASSRLS.
+ * Cached per pool instance with a short TTL (`60_000` ms) so post-startup privilege escalation
+ * is detected and fails closed with `503 DB_ROLE_UNSAFE`.
  */
 async function ensureRestrictedDbRole(
   pool: QueryablePool,
   txRole?: 'app_runtime'
 ): Promise<'ok' | 'unsafe' | 'unavailable'> {
-  if (verifiedRestrictedRoleCache.has(pool)) {
-    return verifiedRestrictedRoleCache.get(pool) ? 'ok' : 'unsafe';
+  const nowMs = Date.now();
+  const cached = verifiedRestrictedRoleCache.get(pool);
+  if (cached && cached.isSafe && nowMs - cached.checkedAtMs < DB_ROLE_CACHE_TTL_MS) {
+    return 'ok';
   }
   try {
     let row: { rolsuper?: unknown; rolbypassrls?: unknown } | undefined;
@@ -377,11 +382,11 @@ async function ensureRestrictedDbRole(
       row = q.rows[0];
     }
     if (!row || typeof row.rolsuper !== 'boolean' || typeof row.rolbypassrls !== 'boolean') {
-      verifiedRestrictedRoleCache.set(pool, false);
+      verifiedRestrictedRoleCache.set(pool, { isSafe: false, checkedAtMs: nowMs });
       return 'unsafe';
     }
     const isSafe = !row.rolsuper && !row.rolbypassrls;
-    verifiedRestrictedRoleCache.set(pool, isSafe);
+    verifiedRestrictedRoleCache.set(pool, { isSafe, checkedAtMs: nowMs });
     return isSafe ? 'ok' : 'unsafe';
   } catch {
     return 'unavailable';
@@ -411,6 +416,9 @@ function mapPilotOpsPgError(err: unknown): { status: number; code: string; error
   }
   if (pgCode === '42501') {
     return { status: 403, code: 'FORBIDDEN', error: 'Operation not permitted' };
+  }
+  if (pgCode === '23503') {
+    return { status: 400, code: 'FOREIGN_KEY_VIOLATION', error: 'Referenced record does not exist in tenant' };
   }
   if (pgCode === '23505') {
     return { status: 409, code: 'CONFLICT', error: 'Record already exists' };
@@ -563,25 +571,38 @@ export async function handlePilotOpsRequest(
     // -----------------------------------------------------------------------
     if (resource === 'dpdp-consents' && rawId === undefined) {
       if (method === 'GET') {
+        // A511-02: Strictly default to req.session.userId (even for ADMIN) unless explicit ?userId=<uuid> is passed.
+        let parsedUrl: URL;
+        try {
+          parsedUrl = new URL(rawUrl, 'http://127.0.0.1');
+        } catch {
+          sendErr(res, 400, 'INVALID_URL', 'Invalid request URL');
+          return true;
+        }
+        const rawUserFilter = parsedUrl.searchParams.get('userId');
+        let targetUserId = principal.userId;
+        if (rawUserFilter !== null && rawUserFilter.trim() !== '') {
+          const normalized = rawUserFilter.trim().toLowerCase();
+          if (!STRICT_UUID_REGEX.test(normalized)) {
+            sendErr(res, 400, 'INVALID_USER_ID', 'userId query parameter must be a valid UUID');
+            return true;
+          }
+          if (principal.role !== 'ADMIN' && normalized !== principal.userId.toLowerCase()) {
+            sendErr(res, 403, 'FORBIDDEN', 'Cannot query consent records for another user');
+            return true;
+          }
+          targetUserId = normalized;
+        }
         const pool = await requireSafePool(res, ctx);
         if (!pool) return true;
         const rows = await withTenantTx(pool, txCtx, async (client) => {
-          if (principal.role === 'ADMIN') {
-            const q = await client.query(
-              `SELECT id, tenant_id, user_id, purpose, granted, request_type, locale, policy_version, created_at
-               FROM atithi_product_v1.dpdp_consents
-               ORDER BY created_at DESC
-               LIMIT 100`
-            );
-            return q.rows;
-          }
           const q = await client.query(
             `SELECT id, tenant_id, user_id, purpose, granted, request_type, locale, policy_version, created_at
              FROM atithi_product_v1.dpdp_consents
              WHERE user_id = $1
              ORDER BY created_at DESC
              LIMIT 100`,
-            [principal.userId]
+            [targetUserId]
           );
           return q.rows;
         });
@@ -829,22 +850,83 @@ export async function handlePilotOpsRequest(
         const pool = await requireSafePool(res, ctx);
         if (!pool) return true;
         const rows = await withTenantTx(pool, txCtx, async (client) => {
-          if (principal.role === 'WORKER') {
+          if (principal.role === 'ADMIN') {
             const q = await client.query(
               `SELECT id, tenant_id, worker_user_id, created_by_user_id, shift_ref, alert_type, eta_minutes, note, status, created_at, resolved_at
                FROM atithi_product_v1.shift_alerts
-               WHERE worker_user_id = $1
                ORDER BY created_at DESC
+               LIMIT 100`
+            );
+            return q.rows;
+          }
+          if (principal.role === 'WORKER') {
+            // A511-01: Workers only read alerts for bookings they are actively assigned to
+            const q = await client.query(
+              `SELECT sa.id, sa.tenant_id, sa.worker_user_id, sa.created_by_user_id, sa.shift_ref, sa.alert_type, sa.eta_minutes, sa.note, sa.status, sa.created_at, sa.resolved_at
+               FROM atithi_product_v1.shift_alerts sa
+               WHERE sa.worker_user_id = $1
+                 AND EXISTS (
+                   SELECT 1
+                   FROM atithi_product_v1.bookings b
+                   JOIN atithi_product_v1.assignments a
+                     ON a.tenant_id = b.tenant_id AND a.booking_id = b.id
+                   JOIN atithi_product_v1.workers w
+                     ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
+                   WHERE b.tenant_id = sa.tenant_id
+                     AND b.id::text = sa.shift_ref
+                     AND w.user_id = $1
+                     AND a.status IN ('OFFERED', 'ACCEPTED')
+                 )
+               ORDER BY sa.created_at DESC
                LIMIT 100`,
               [principal.userId]
             );
             return q.rows;
           }
+          if (principal.role === 'BUYER') {
+            // A511-01: Buyers only read alerts for their own bookings or assigned property_id
+            const uq = await client.query(
+              `SELECT property_id FROM atithi_product_v1.users WHERE id = $1 LIMIT 1`,
+              [principal.userId]
+            );
+            const buyerPropertyId = uq.rows[0]?.property_id ?? null;
+            const q = await client.query(
+              `SELECT sa.id, sa.tenant_id, sa.worker_user_id, sa.created_by_user_id, sa.shift_ref, sa.alert_type, sa.eta_minutes, sa.note, sa.status, sa.created_at, sa.resolved_at
+               FROM atithi_product_v1.shift_alerts sa
+               WHERE EXISTS (
+                 SELECT 1
+                 FROM atithi_product_v1.bookings b
+                 WHERE b.tenant_id = sa.tenant_id
+                   AND b.id::text = sa.shift_ref
+                   AND (
+                     b.buyer_user_id = $1
+                     OR ($2::uuid IS NOT NULL AND b.property_id = $2::uuid)
+                   )
+               )
+               ORDER BY sa.created_at DESC
+               LIMIT 100`,
+              [principal.userId, buyerPropertyId]
+            );
+            return q.rows;
+          }
+          // AGENCY: only alerts for bookings assigned to their tenant AND workers belonging to their agency roster
           const q = await client.query(
-            `SELECT id, tenant_id, worker_user_id, created_by_user_id, shift_ref, alert_type, eta_minutes, note, status, created_at, resolved_at
-             FROM atithi_product_v1.shift_alerts
-             ORDER BY created_at DESC
-             LIMIT 100`
+            `SELECT sa.id, sa.tenant_id, sa.worker_user_id, sa.created_by_user_id, sa.shift_ref, sa.alert_type, sa.eta_minutes, sa.note, sa.status, sa.created_at, sa.resolved_at
+             FROM atithi_product_v1.shift_alerts sa
+             WHERE EXISTS (
+               SELECT 1
+               FROM atithi_product_v1.bookings b
+               JOIN atithi_product_v1.workers w
+                 ON w.tenant_id = b.tenant_id
+                AND w.user_id = sa.worker_user_id
+               WHERE b.tenant_id = sa.tenant_id
+                 AND b.id::text = sa.shift_ref
+                 AND b.agency_tenant_id = $2
+                 AND w.agency_id = $1
+             )
+             ORDER BY sa.created_at DESC
+             LIMIT 100`,
+            [principal.userId, principal.tenantId]
           );
           return q.rows;
         });
@@ -862,6 +944,12 @@ export async function handlePilotOpsRequest(
           sendErr(res, bodyRes.status, bodyRes.code, bodyRes.error);
           return true;
         }
+        // A511-01: Reject demo placeholder shift references (e.g. BK-2601) and non-UUID refs immediately
+        const rawShiftRef = bodyRes.value.shiftRef;
+        if (typeof rawShiftRef !== 'string' || !STRICT_UUID_REGEX.test(rawShiftRef)) {
+          sendErr(res, 400, 'INVALID_SHIFT_REF', 'Shift reference must be an authoritative booking UUID');
+          return true;
+        }
         const parsed = shiftAlertCreateSchema.safeParse(bodyRes.value);
         if (!parsed.success) {
           sendErr(res, 400, 'INVALID_PAYLOAD', 'Invalid shift alert payload');
@@ -870,8 +958,32 @@ export async function handlePilotOpsRequest(
         const pool = await requireSafePool(res, ctx);
         if (!pool) return true;
         const input = parsed.data;
-        const id = crypto.randomUUID();
-        const row = await withTenantTx(pool, txCtx, async (client) => {
+        const bookingId = input.shiftRef.toLowerCase();
+        const txResult = await withTenantTx(pool, txCtx, async (client) => {
+          const bCheck = await client.query(
+            `SELECT id FROM atithi_product_v1.bookings WHERE id = $1 LIMIT 1`,
+            [bookingId]
+          );
+          if (bCheck.rows.length === 0) {
+            return { kind: 'not_found' as const };
+          }
+          if (principal.role === 'WORKER') {
+            const assignCheck = await client.query(
+              `SELECT 1
+               FROM atithi_product_v1.assignments a
+               JOIN atithi_product_v1.workers w
+                 ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
+               WHERE a.booking_id = $1
+                 AND w.user_id = $2
+                 AND a.status IN ('OFFERED', 'ACCEPTED')
+               LIMIT 1`,
+              [bookingId, principal.userId]
+            );
+            if (assignCheck.rows.length === 0) {
+              return { kind: 'forbidden' as const };
+            }
+          }
+          const id = crypto.randomUUID();
           const q = await client.query(
             `INSERT INTO atithi_product_v1.shift_alerts
                (tenant_id, id, worker_user_id, created_by_user_id, shift_ref, alert_type, eta_minutes, note, status)
@@ -882,15 +994,23 @@ export async function handlePilotOpsRequest(
               id,
               principal.userId,
               principal.userId,
-              input.shiftRef,
+              bookingId,
               input.alertType,
               input.etaMinutes ?? null,
               input.note === undefined ? null : input.note,
             ]
           );
-          return q.rows[0];
+          return { kind: 'ok' as const, row: q.rows[0] };
         });
-        sendOk(res, 201, mapShiftAlertRow(row));
+        if (txResult.kind === 'not_found') {
+          sendErr(res, 404, 'SHIFT_NOT_FOUND', 'Authoritative booking not found in tenant');
+          return true;
+        }
+        if (txResult.kind === 'forbidden') {
+          sendErr(res, 403, 'FORBIDDEN', 'Worker is not assigned to this shift');
+          return true;
+        }
+        sendOk(res, 201, mapShiftAlertRow(txResult.row));
         return true;
       }
 
@@ -927,10 +1047,46 @@ export async function handlePilotOpsRequest(
       const input = parsed.data;
       const result = await withTenantTx(pool, txCtx, async (client) => {
         const cur = await client.query(
-          `SELECT status FROM atithi_product_v1.shift_alerts WHERE id = $1 FOR UPDATE`,
+          `SELECT status, shift_ref, worker_user_id FROM atithi_product_v1.shift_alerts WHERE id = $1 FOR UPDATE`,
           [id]
         );
         if (cur.rows.length === 0) return { kind: 'not_found' as const };
+        const rowShiftRef = String(cur.rows[0].shift_ref);
+        const rowWorkerUserId = String(cur.rows[0].worker_user_id);
+
+        // A511-01: Enforce buyer/agency ownership scope on PATCH (ADMIN stays tenant-wide)
+        if (principal.role === 'BUYER') {
+          const uq = await client.query(
+            `SELECT property_id FROM atithi_product_v1.users WHERE id = $1 LIMIT 1`,
+            [principal.userId]
+          );
+          const buyerPropertyId = uq.rows[0]?.property_id ?? null;
+          const scope = await client.query(
+            `SELECT 1 FROM atithi_product_v1.bookings b
+             WHERE b.id::text = $1
+               AND (
+                 b.buyer_user_id = $2
+                 OR ($3::uuid IS NOT NULL AND b.property_id = $3::uuid)
+               )
+             LIMIT 1`,
+            [rowShiftRef, principal.userId, buyerPropertyId]
+          );
+          if (scope.rows.length === 0) return { kind: 'forbidden' as const };
+        } else if (principal.role === 'AGENCY') {
+          const scope = await client.query(
+            `SELECT 1
+             FROM atithi_product_v1.bookings b
+             JOIN atithi_product_v1.workers w
+               ON w.tenant_id = b.tenant_id AND w.user_id = $3
+             WHERE b.id::text = $1
+               AND b.agency_tenant_id = $4
+               AND w.agency_id = $2
+             LIMIT 1`,
+            [rowShiftRef, principal.userId, rowWorkerUserId, principal.tenantId]
+          );
+          if (scope.rows.length === 0) return { kind: 'forbidden' as const };
+        }
+
         const currentStatus = cur.rows[0].status as ShiftAlertRow['status'];
         if (!ALLOWED_ALERT_TRANSITIONS[currentStatus].has(input.status)) {
           return { kind: 'invalid_transition' as const };
@@ -948,6 +1104,10 @@ export async function handlePilotOpsRequest(
       });
       if (result.kind === 'not_found') {
         sendErr(res, 404, 'NOT_FOUND', 'Shift alert not found');
+        return true;
+      }
+      if (result.kind === 'forbidden') {
+        sendErr(res, 403, 'FORBIDDEN', 'Not permitted to update this shift alert');
         return true;
       }
       if (result.kind === 'invalid_transition') {
@@ -1010,7 +1170,7 @@ export async function handlePilotOpsRequest(
             res,
             400,
             'INVALID_STANDBY_LABEL',
-            'Standby label must be masked (max 48 chars; no phone numbers, Aadhaar, PAN, or email)'
+            'Standby alias must match masked format (e.g. WKR-1042 or STF-0089)'
           );
           return true;
         }
@@ -1025,18 +1185,35 @@ export async function handlePilotOpsRequest(
             res,
             400,
             'INVALID_STANDBY_LABEL',
-            'Standby label must be masked (max 48 chars; no phone numbers, Aadhaar, PAN, or email)'
+            'Standby alias must match masked format (e.g. WKR-1042 or STF-0089)'
           );
+          return true;
+        }
+        // A511-07: ADMIN must specify an active AGENCY user within the same tenant
+        if (principal.role === 'ADMIN' && !input.ownerAgencyId) {
+          sendErr(res, 400, 'OWNER_AGENCY_REQUIRED', 'ownerAgencyId is required when creating standby entries as admin');
           return true;
         }
         const pool = await requireSafePool(res, ctx);
         if (!pool) return true;
         const ownerAgencyId =
-          principal.role === 'ADMIN' && input.ownerAgencyId
-            ? input.ownerAgencyId.toLowerCase()
+          principal.role === 'ADMIN'
+            ? input.ownerAgencyId!.toLowerCase()
             : principal.userId;
         const id = crypto.randomUUID();
-        const row = await withTenantTx(pool, txCtx, async (client) => {
+        const txResult = await withTenantTx(pool, txCtx, async (client) => {
+          if (principal.role === 'ADMIN') {
+            const agencyCheck = await client.query(
+              `SELECT id, role FROM atithi_product_v1.users WHERE id = $1 AND active = true LIMIT 1`,
+              [ownerAgencyId]
+            );
+            if (agencyCheck.rows.length === 0) {
+              return { kind: 'agency_not_found' as const };
+            }
+            if (agencyCheck.rows[0].role !== 'AGENCY') {
+              return { kind: 'invalid_agency' as const };
+            }
+          }
           const q = await client.query(
             `INSERT INTO atithi_product_v1.agency_standby_pool
                (tenant_id, id, owner_agency_id, worker_label_masked, role_name, priority_rank, availability_status, swap_reason)
@@ -1046,16 +1223,24 @@ export async function handlePilotOpsRequest(
               principal.tenantId,
               id,
               ownerAgencyId,
-              input.workerLabelMasked.trim(),
+              input.workerLabelMasked,
               input.roleName.trim(),
               input.priorityRank,
               input.availabilityStatus ?? 'READY',
               input.swapReason === undefined ? null : input.swapReason,
             ]
           );
-          return q.rows[0];
+          return { kind: 'ok' as const, row: q.rows[0] };
         });
-        sendOk(res, 201, mapStandbyRow(row));
+        if (txResult.kind === 'agency_not_found') {
+          sendErr(res, 404, 'AGENCY_NOT_FOUND', 'Target owner agency not found in tenant');
+          return true;
+        }
+        if (txResult.kind === 'invalid_agency') {
+          sendErr(res, 400, 'INVALID_OWNER_AGENCY', 'ownerAgencyId must refer to an active AGENCY user');
+          return true;
+        }
+        sendOk(res, 201, mapStandbyRow(txResult.row));
         return true;
       }
 

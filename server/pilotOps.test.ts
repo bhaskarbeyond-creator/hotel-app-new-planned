@@ -1,9 +1,10 @@
 /**
- * AtithiOps V14.51.1 — Pilot #001 Forced-RLS PG16 & HTTP Validation Tests (`server/pilotOps.test.ts`)
+ * AtithiOps V14.51.2 — Pilot #001 Forced-RLS PG16 & HTTP Validation Tests (`server/pilotOps.test.ts`)
  *
- * Always runs HTTP/auth/validation/role-guard tests offline (explicitly clears inherited
+ * Always runs HTTP/auth/validation/role-guard/TTL tests offline (explicitly clears inherited
  * DATABASE_URL / PG* env vars for the no-DB test server — A51-01).
- * Live PG16 tests run whenever `DATABASE_URL` is set (GitHub CI `postgres16` job).
+ * Live PG16 tests run whenever `DATABASE_URL` is set (GitHub CI `postgres16` job) using REAL
+ * PostgreSQL-backed product sessions (`createPgProductRepository` + `/api/v1/auth/login` — A511-08).
  */
 
 import test from 'node:test';
@@ -14,6 +15,7 @@ import type { AddressInfo } from 'node:net';
 import { createAtithiOpsServer } from './index';
 import { signSessionToken } from './auth';
 import { createPgPool, withTenantTx, type QueryablePool } from './db';
+import { createPgProductRepository } from './productPgRepository';
 import {
   PRODUCT_TOKEN_AUDIENCE,
   PRODUCT_TOKEN_TYPE,
@@ -27,6 +29,8 @@ import {
   type ProductRole,
 } from './productApi';
 import {
+  DB_ROLE_CACHE_TTL_MS,
+  clearRestrictedDbRoleCacheForPool,
   computeEffectiveKycStatus,
   handlePilotOpsRequest,
   isSafeMaskedStandbyLabel,
@@ -42,6 +46,24 @@ const BUYER_A = 'bbbbbbbb-1111-4111-8111-111111111101';
 const AGENCY_A = 'cccccccc-1111-4111-8111-111111111101';
 const AGENCY_A2 = 'cccccccc-1111-4111-8111-111111111102';
 const ADMIN_B = 'dddddddd-2222-4222-8222-222222222202';
+
+const BAD_STANDBY_LABELS = [
+  '1234 5678 9012',
+  '12345-67890',
+  'ABCDE 1234 F',
+  '१२३४५६७८९०१२',
+  'WKR-१०४२',
+  'Ravi Kumar',
+  'Standby #14 (Server)',
+  'Staff #1',
+  '9876543210',
+  'Call 987654321099',
+  'PAN ABCDE1234F',
+  'worker@example.com',
+  'wkr-1042',
+  'WKR-1042 ',
+  'X'.repeat(49),
+] as const;
 
 function createSeededRepo(): ProductRepository {
   const passwordHash = hashPassword('test-pass-1234');
@@ -158,10 +180,7 @@ async function withNoDbEnv<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-async function startServer(
-  repo: ProductRepository,
-  pgPool?: QueryablePool
-) {
+async function startServer(repo: ProductRepository, pgPool?: QueryablePool) {
   const server = createAtithiOpsServer({
     nodeEnv: 'test',
     sessionSecret: TEST_SESSION_SECRET,
@@ -204,12 +223,12 @@ async function jsonReq(
   return { status: res.status, text, json };
 }
 
-test('[V14.51.1] Pilot Ops HTTP: A51-01 isolated no-DB 503, A51-03 DB_ROLE_UNSAFE, A51-04 product session only, A51-11 IST expiry, and A51-14 masked standby labels', async () => {
+test('[V14.51.2] Pilot Ops HTTP: A51-01 no-DB 503, A511-01 demo shift reject, A511-02 userId filter guard, A511-04 positive alias allowlist, and A511-05 DB role TTL', async () => {
   await withNoDbEnv(async () => {
     const repo = createSeededRepo();
     const { server, baseUrl } = await startServer(repo);
     try {
-      // 1. Unauthenticated requests & bare engine tokens fail closed with 401 (A51-04)
+      // 1. Unauthenticated requests & bare engine tokens fail closed with 401
       const bareEngineTok = makeBareEngineToken(WORKER_A, TENANT_A, 'WORKER');
       for (const ep of [
         '/api/v1/pilot-ops/dpdp-consents',
@@ -231,14 +250,8 @@ test('[V14.51.1] Pilot Ops HTTP: A51-01 isolated no-DB 503, A51-03 DB_ROLE_UNSAF
       const agencyTok = await issueProductToken(repo, AGENCY_A, TENANT_A, 'AGENCY');
 
       // 2. Deny-by-default RBAC checks
-      assert.equal(
-        (await jsonReq(baseUrl, '/api/v1/pilot-ops/worker-kyc', { token: buyerTok })).status,
-        403
-      );
-      assert.equal(
-        (await jsonReq(baseUrl, '/api/v1/pilot-ops/standby-pool', { token: workerTok })).status,
-        403
-      );
+      assert.equal((await jsonReq(baseUrl, '/api/v1/pilot-ops/worker-kyc', { token: buyerTok })).status, 403);
+      assert.equal((await jsonReq(baseUrl, '/api/v1/pilot-ops/standby-pool', { token: workerTok })).status, 403);
       assert.equal(
         (
           await jsonReq(baseUrl, `/api/v1/pilot-ops/shift-alerts/${crypto.randomUUID()}`, {
@@ -254,11 +267,23 @@ test('[V14.51.1] Pilot Ops HTTP: A51-01 isolated no-DB 503, A51-03 DB_ROLE_UNSAF
           await jsonReq(baseUrl, '/api/v1/pilot-ops/standby-pool', {
             method: 'POST',
             token: buyerTok,
-            body: { workerLabelMasked: 'Staff #1', roleName: 'Server', priorityRank: 1 },
+            body: { workerLabelMasked: 'WKR-1042', roleName: 'Server', priorityRank: 1 },
           })
         ).status,
         403
       );
+
+      // A511-02: DPDP consent ?userId query guard
+      const badUserFilter = await jsonReq(baseUrl, '/api/v1/pilot-ops/dpdp-consents?userId=not-a-uuid', {
+        token: workerTok,
+      });
+      assert.equal(badUserFilter.status, 400);
+      assert.equal(badUserFilter.json?.code, 'INVALID_USER_ID');
+
+      const foreignUserFilter = await jsonReq(baseUrl, `/api/v1/pilot-ops/dpdp-consents?userId=${BUYER_A}`, {
+        token: workerTok,
+      });
+      assert.equal(foreignUserFilter.status, 403);
 
       // Worker cannot submit KYC for another worker (A51-05)
       const otherKyc = await jsonReq(baseUrl, '/api/v1/pilot-ops/worker-kyc', {
@@ -273,14 +298,8 @@ test('[V14.51.1] Pilot Ops HTTP: A51-01 isolated no-DB 503, A51-03 DB_ROLE_UNSAF
       });
       assert.equal(otherKyc.status, 403);
 
-      // 3. Reject all 5 overlength/non-ASCII Aadhaar/PAN counterexamples without echoing raw ID
-      for (const rawId of [
-        '1234.5678.9012',
-        '१२३४५६७८९०१२',
-        '1234 5678 9012',
-        'ABCDE1234F',
-        '12345',
-      ]) {
+      // 3. Reject overlength/non-ASCII Aadhaar/PAN counterexamples without echoing raw ID (F50-01)
+      for (const rawId of ['1234.5678.9012', '१२३४५६७८९०१२', '1234 5678 9012', 'ABCDE1234F', '12345']) {
         for (const docType of ['AADHAAR', 'PAN'] as const) {
           const res = await jsonReq(baseUrl, '/api/v1/pilot-ops/worker-kyc', {
             method: 'POST',
@@ -293,32 +312,31 @@ test('[V14.51.1] Pilot Ops HTTP: A51-01 isolated no-DB 503, A51-03 DB_ROLE_UNSAF
         }
       }
 
-      // 4. Standby label PII rejection (A51-14)
-      for (const badLabel of [
-        '9876543210',
-        'Call 987654321099',
-        'PAN ABCDE1234F',
-        'worker@example.com',
-        'X'.repeat(49),
-      ]) {
-        assert.equal(isSafeMaskedStandbyLabel(badLabel), false);
+      // 4. Strict positive allowlist for standby aliases (A511-04)
+      for (const badLabel of BAD_STANDBY_LABELS) {
+        assert.equal(isSafeMaskedStandbyLabel(badLabel), false, `Expected alias rejected: ${badLabel}`);
         const r = await jsonReq(baseUrl, '/api/v1/pilot-ops/standby-pool', {
           method: 'POST',
           token: agencyTok,
           body: { workerLabelMasked: badLabel, roleName: 'Server', priorityRank: 1 },
         });
-        assert.equal(r.status, 400);
+        assert.equal(r.status, 400, `Expected 400 for standby alias: ${badLabel}`);
         assert.equal(r.json?.code, 'INVALID_STANDBY_LABEL');
       }
-      assert.equal(isSafeMaskedStandbyLabel('Standby #14 (Server)'), true);
+      assert.equal(isSafeMaskedStandbyLabel('WKR-1042'), true);
+      assert.equal(isSafeMaskedStandbyLabel('STF-0089'), true);
+      assert.equal(isSafeMaskedStandbyLabel('STBY-A10F'), true);
 
-      // 5. Unsafe shift_ref rejected (A51-06)
-      const badShift = await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-alerts', {
-        method: 'POST',
-        token: workerTok,
-        body: { shiftRef: 'BK 2601/<script>', alertType: 'RUNNING_LATE', etaMinutes: 15 },
-      });
-      assert.equal(badShift.status, 400);
+      // 5. Demo & unsafe shift_ref rejected (A511-01)
+      for (const badShiftRef of ['BK-2601', 'BK 2601/<script>', 'demo-shift']) {
+        const badShift = await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-alerts', {
+          method: 'POST',
+          token: workerTok,
+          body: { shiftRef: badShiftRef, alertType: 'RUNNING_LATE', etaMinutes: 15 },
+        });
+        assert.equal(badShift.status, 400, `Expected 400 for shiftRef: ${badShiftRef}`);
+        assert.equal(badShift.json?.code, 'INVALID_SHIFT_REF');
+      }
 
       // 6. Isolated no-DB 503 DB_UNAVAILABLE (A51-01)
       const noDbConsent = await jsonReq(baseUrl, '/api/v1/pilot-ops/dpdp-consents', {
@@ -351,128 +369,349 @@ test('[V14.51.1] Pilot Ops HTTP: A51-01 isolated no-DB 503, A51-03 DB_ROLE_UNSAF
     }
   });
 
-  // 8. Restricted DB role guard fails closed with 503 DB_ROLE_UNSAFE (A51-03)
+  // 8. Restricted DB role guard TTL re-verification detects post-startup privilege escalation (A511-05)
   const repo = createSeededRepo();
   const productApiCtx = createProductApiContext({
     productSessionSecret: TEST_PRODUCT_SECRET,
     nodeEnv: 'test',
     repository: repo,
   });
-  const unsafePool: QueryablePool = {
+  let roleProbeCount = 0;
+  let roleEscalated = false;
+  const ttlPool: QueryablePool = {
     async connect() {
-      throw new Error('Should not connect when unsafe');
-    },
-    async query() {
       return {
-        rows: [{ rolsuper: true, rolbypassrls: true }],
-        command: 'SELECT',
-        rowCount: 1,
-        oid: 0,
-        fields: [],
+        async query(sql: string) {
+          if (sql.includes('pg_roles')) {
+            return { rows: [{ rolsuper: roleEscalated, rolbypassrls: roleEscalated }], rowCount: 1 };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release() {},
       } as never;
+    },
+    async query(sql: string) {
+      if (sql.includes('pg_roles')) {
+        roleProbeCount += 1;
+        return {
+          rows: [{ rolsuper: roleEscalated, rolbypassrls: roleEscalated }],
+          command: 'SELECT',
+          rowCount: 1,
+          oid: 0,
+          fields: [],
+        } as never;
+      }
+      return { rows: [], rowCount: 0 } as never;
     },
     async end() {},
   };
-  const unsafeServer = http.createServer(async (req, res) => {
-    const handled = await handlePilotOpsRequest(req, res, { pool: unsafePool, productApiCtx });
+  clearRestrictedDbRoleCacheForPool(ttlPool);
+  const realDateNow = Date.now;
+  let fakeNow = realDateNow();
+  Date.now = () => fakeNow;
+
+  const ttlServer = http.createServer(async (req, res) => {
+    const handled = await handlePilotOpsRequest(req, res, { pool: ttlPool, productApiCtx });
     if (!handled) {
       res.writeHead(404);
       res.end();
     }
   });
-  await new Promise<void>((resolve) => unsafeServer.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => ttlServer.listen(0, '127.0.0.1', resolve));
   try {
-    const port = (unsafeServer.address() as AddressInfo).port;
+    const port = (ttlServer.address() as AddressInfo).port;
     const workerTok = await issueProductToken(repo, WORKER_A, TENANT_A, 'WORKER');
-    const r = await jsonReq(`http://127.0.0.1:${port}`, '/api/v1/pilot-ops/dpdp-consents', {
-      token: workerTok,
-    });
-    assert.equal(r.status, 503);
-    assert.equal(r.json?.code, 'DB_ROLE_UNSAFE');
+
+    // First call probes role (safe)
+    const r1 = await jsonReq(`http://127.0.0.1:${port}`, '/api/v1/pilot-ops/dpdp-consents', { token: workerTok });
+    assert.equal(r1.status, 200);
+    assert.equal(roleProbeCount, 1);
+
+    // Escalate role privileges before TTL expires -> cached safe within TTL window
+    roleEscalated = true;
+    fakeNow += DB_ROLE_CACHE_TTL_MS - 1_000;
+    const r2 = await jsonReq(`http://127.0.0.1:${port}`, '/api/v1/pilot-ops/dpdp-consents', { token: workerTok });
+    assert.equal(r2.status, 200);
+    assert.equal(roleProbeCount, 1);
+
+    // Advance past TTL -> re-probes and fails closed with 503 DB_ROLE_UNSAFE
+    fakeNow += 2_000;
+    const r3 = await jsonReq(`http://127.0.0.1:${port}`, '/api/v1/pilot-ops/dpdp-consents', { token: workerTok });
+    assert.equal(r3.status, 503);
+    assert.equal(r3.json?.code, 'DB_ROLE_UNSAFE');
+    assert.equal(roleProbeCount, 2);
   } finally {
-    await stopServer(unsafeServer);
+    Date.now = realDateNow;
+    clearRestrictedDbRoleCacheForPool(ttlPool);
+    await stopServer(ttlServer);
   }
 });
 
 test(
-  '[V14.51.1] Pilot Ops PG16: forced RLS, atomic DPDP batch, no UPDATE on worker_kyc_docs, agency ownership, and 409 INVALID_TRANSITION',
+  '[V14.51.2] Pilot Ops PG16: real PG sessions, authoritative shift-alert authz, user-scoped DPDP GET, owner_agency_id FK, and positive alias allowlist',
   { skip: !process.env.DATABASE_URL },
   async () => {
     const pool = createPgPool({ connectionString: process.env.DATABASE_URL });
-    const repo = createSeededRepo();
-    const { server, baseUrl } = await startServer(repo, pool);
-    try {
-      const workerTokA = await issueProductToken(repo, WORKER_A, TENANT_A, 'WORKER');
-      const buyerTokA = await issueProductToken(repo, BUYER_A, TENANT_A, 'BUYER');
-      const agencyTokA = await issueProductToken(repo, AGENCY_A, TENANT_A, 'AGENCY');
-      const agencyTokA2 = await issueProductToken(repo, AGENCY_A2, TENANT_A, 'AGENCY');
-      const adminTokB = await issueProductToken(repo, ADMIN_B, TENANT_B, 'ADMIN');
+    const runTag = crypto.randomBytes(6).toString('hex');
+    const tenantA = crypto.randomUUID();
+    const tenantB = crypto.randomUUID();
+    const propA1 = crypto.randomUUID();
+    const propA2 = crypto.randomUUID();
 
-      // 1. Atomic DPDP batch insert + ALL_OPTIONAL_PURPOSES withdrawal (A51-09)
+    const ids = {
+      buyerA1: crypto.randomUUID(),
+      buyerA2: crypto.randomUUID(),
+      agencyA1: crypto.randomUUID(),
+      agencyA2: crypto.randomUUID(),
+      workerA1: crypto.randomUUID(),
+      workerA2: crypto.randomUUID(),
+      adminA: crypto.randomUUID(),
+      adminB: crypto.randomUUID(),
+      workerRowA1: crypto.randomUUID(),
+      workerRowA2: crypto.randomUUID(),
+      bookingA1: crypto.randomUUID(),
+      assignmentA1: crypto.randomUUID(),
+    };
+    const pw = `PilotOps-${runTag}-9!`;
+    const emails = {
+      buyerA1: `buyer1-${runTag}@pilotops.test`,
+      buyerA2: `buyer2-${runTag}@pilotops.test`,
+      agencyA1: `agency1-${runTag}@pilotops.test`,
+      agencyA2: `agency2-${runTag}@pilotops.test`,
+      workerA1: `worker1-${runTag}@pilotops.test`,
+      workerA2: `worker2-${runTag}@pilotops.test`,
+      adminA: `admina-${runTag}@pilotops.test`,
+      adminB: `adminb-${runTag}@pilotops.test`,
+    };
+    const pwHash = hashPassword(pw);
+
+    await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (client) => {
+      const usersToInsert = [
+        [ids.buyerA1, emails.buyerA1, 'BUYER', 'Buyer A1', propA1],
+        [ids.buyerA2, emails.buyerA2, 'BUYER', 'Buyer A2', propA2],
+        [ids.agencyA1, emails.agencyA1, 'AGENCY', 'Agency A1', null],
+        [ids.agencyA2, emails.agencyA2, 'AGENCY', 'Agency A2', null],
+        [ids.workerA1, emails.workerA1, 'WORKER', 'Worker A1', null],
+        [ids.workerA2, emails.workerA2, 'WORKER', 'Worker A2', null],
+        [ids.adminA, emails.adminA, 'ADMIN', 'Admin A', null],
+      ] as const;
+      for (const [id, email, role, displayName, propertyId] of usersToInsert) {
+        await client.query(
+          `INSERT INTO atithi_product_v1.users (tenant_id, id, email, role, display_name, property_id, password_hash)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [tenantA, id, email, role, displayName, propertyId, pwHash]
+        );
+      }
+
+      // Worker 1 belongs to Agency A1; Worker 2 belongs to Agency A2
+      await client.query(
+        `INSERT INTO atithi_product_v1.workers (tenant_id, id, user_id, agency_id, display_name, phone_hash, verified, active)
+         VALUES ($1, $2, $3, $4, 'Worker A1', $5, true, true),
+                ($1, $6, $7, $8, 'Worker A2', $9, true, true)`,
+        [
+          tenantA,
+          ids.workerRowA1,
+          ids.workerA1,
+          ids.agencyA1,
+          crypto.createHash('sha256').update(`p1-${runTag}`).digest('hex'),
+          ids.workerRowA2,
+          ids.workerA2,
+          ids.agencyA2,
+          crypto.createHash('sha256').update(`p2-${runTag}`).digest('hex'),
+        ]
+      );
+
+      // Authoritative booking owned by Buyer A1 / propA1 with agency_tenant_id = tenantA
+      const startsAt = new Date(Date.now() + 3600_000).toISOString();
+      const endsAt = new Date(Date.now() + 6 * 3600_000).toISOString();
+      await client.query(
+        `INSERT INTO atithi_product_v1.bookings
+           (tenant_id, id, buyer_user_id, agency_tenant_id, property_id, title, role_code, headcount, starts_at, ends_at, status, row_version)
+         VALUES ($1, $2, $3, $1, $4, 'PG Pilot Gala', 'BANQUET_SERVER', 4, $5, $6, 'ALLOCATED', 1)`,
+        [tenantA, ids.bookingA1, ids.buyerA1, propA1, startsAt, endsAt]
+      );
+
+      // Assign ONLY workerA1 to bookingA1 (workerA2 is unassigned)
+      await client.query(
+        `INSERT INTO atithi_product_v1.assignments (tenant_id, id, booking_id, seat_no, worker_id, status, row_version)
+         VALUES ($1, $2, $3, 1, $4, 'ACCEPTED', 1)`,
+        [tenantA, ids.assignmentA1, ids.bookingA1, ids.workerRowA1]
+      );
+    });
+
+    await withTenantTx(pool, { tenantId: tenantB, role: 'app_runtime' }, async (client) => {
+      await client.query(
+        `INSERT INTO atithi_product_v1.users (tenant_id, id, email, role, display_name, property_id, password_hash)
+         VALUES ($1, $2, $3, 'ADMIN', 'Admin B', NULL, $4)`,
+        [tenantB, ids.adminB, emails.adminB, pwHash]
+      );
+    });
+
+    // A511-08: Use REAL PostgreSQL-backed product repository & /api/v1/auth/login sessions
+    const repo = createPgProductRepository(pool, { role: 'app_runtime' });
+    const { server, baseUrl } = await startServer(repo, pool);
+    const login = async (email: string) => {
+      const r = await jsonReq(baseUrl, '/api/v1/auth/login', {
+        method: 'POST',
+        body: { email, password: pw },
+      });
+      assert.equal(r.status, 200, `Login failed for ${email}: ${r.text}`);
+      assert.equal(r.json?.persistenceMode, 'postgres');
+      return String(r.json?.token);
+    };
+
+    try {
+      const buyer1Tok = await login(emails.buyerA1);
+      const buyer2Tok = await login(emails.buyerA2);
+      const agency1Tok = await login(emails.agencyA1);
+      const agency2Tok = await login(emails.agencyA2);
+      const worker1Tok = await login(emails.workerA1);
+      const worker2Tok = await login(emails.workerA2);
+      const adminATok = await login(emails.adminA);
+      const adminBTok = await login(emails.adminB);
+
+      // 1. Atomic DPDP batch insert + ALL_OPTIONAL_PURPOSES withdrawal + A511-02 user-scoping
       const batchRes = await jsonReq(baseUrl, '/api/v1/pilot-ops/dpdp-consents', {
         method: 'POST',
-        token: workerTokA,
+        token: worker1Tok,
         body: {
           items: [
-            {
-              purpose: 'WHATSAPP_ALERTS',
-              granted: true,
-              requestType: 'CONSENT',
-              locale: 'te',
-              policyVersion: 'dpdp-r3-v1',
-            },
-            {
-              purpose: 'QR_ATTENDANCE',
-              granted: true,
-              requestType: 'CONSENT',
-              locale: 'te',
-              policyVersion: 'dpdp-r3-v1',
-            },
+            { purpose: 'WHATSAPP_ALERTS', granted: true, requestType: 'CONSENT', locale: 'te', policyVersion: 'dpdp-r3-v1' },
+            { purpose: 'QR_ATTENDANCE', granted: true, requestType: 'CONSENT', locale: 'te', policyVersion: 'dpdp-r3-v1' },
           ],
         },
       });
       assert.equal(batchRes.status, 201);
-      assert.equal((batchRes.json?.data as unknown[]).length, 2);
-      const consentId = String(((batchRes.json?.data as Array<{ id: string }>)[0]).id);
+      const consentId = String((batchRes.json?.data as Array<{ id: string }>)[0].id);
 
       const withdrawRes = await jsonReq(baseUrl, '/api/v1/pilot-ops/dpdp-consents', {
         method: 'POST',
-        token: workerTokA,
-        body: {
-          purpose: 'ALL_OPTIONAL_PURPOSES',
-          granted: false,
-          requestType: 'WITHDRAW',
-          locale: 'te',
-          policyVersion: 'dpdp-r3-v1',
-        },
+        token: worker1Tok,
+        body: { purpose: 'ALL_OPTIONAL_PURPOSES', granted: false, requestType: 'WITHDRAW', locale: 'te', policyVersion: 'dpdp-r3-v1' },
       });
       assert.equal(withdrawRes.status, 201);
 
-      // 2. Worker KYC metadata insert + dynamic IST EXPIRED status (A51-11)
+      // ADMIN default GET must NOT mix worker1's rows
+      const adminDefaultConsents = await jsonReq(baseUrl, '/api/v1/pilot-ops/dpdp-consents', { token: adminATok });
+      assert.equal(adminDefaultConsents.status, 200);
+      assert.equal((adminDefaultConsents.json?.data as Array<unknown>).length, 0);
+
+      // ADMIN explicit ?userId=<workerA1> returns strictly worker1's rows
+      const adminFilteredConsents = await jsonReq(
+        baseUrl,
+        `/api/v1/pilot-ops/dpdp-consents?userId=${ids.workerA1}`,
+        { token: adminATok }
+      );
+      assert.equal(adminFilteredConsents.status, 200);
+      const filteredRows = adminFilteredConsents.json?.data as Array<{ userId: string }>;
+      assert.equal(filteredRows.length, 3);
+      assert.ok(filteredRows.every((r) => r.userId === ids.workerA1));
+
+      // Non-admin cannot pass another user's ID
+      const workerOtherConsent = await jsonReq(
+        baseUrl,
+        `/api/v1/pilot-ops/dpdp-consents?userId=${ids.adminA}`,
+        { token: worker1Tok }
+      );
+      assert.equal(workerOtherConsent.status, 403);
+
+      // 2. Worker KYC metadata insert + dynamic IST EXPIRED status
       const kycRes = await jsonReq(baseUrl, '/api/v1/pilot-ops/worker-kyc', {
         method: 'POST',
-        token: workerTokA,
+        token: worker1Tok,
         body: { docType: 'AADHAAR', last4Masked: '4321', expiryDate: '2025-01-01' },
       });
       assert.equal(kycRes.status, 201);
-      const kycData = kycRes.json?.data as { id: string; status: string };
-      assert.equal(kycData.status, 'EXPIRED');
-      const kycId = kycData.id;
+      assert.equal((kycRes.json?.data as { status: string }).status, 'EXPIRED');
+      const kycId = String((kycRes.json?.data as { id: string }).id);
 
-      // 3. Shift alerts create + allowed transitions + 409 INVALID_TRANSITION (A51-06)
+      // 3. Authoritative shift alerts authz (A511-01)
+      assert.equal(
+        (
+          await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-alerts', {
+            method: 'POST',
+            token: worker1Tok,
+            body: { shiftRef: 'BK-2601', alertType: 'RUNNING_LATE', etaMinutes: 15 },
+          })
+        ).status,
+        400
+      );
+      assert.equal(
+        (
+          await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-alerts', {
+            method: 'POST',
+            token: worker1Tok,
+            body: { shiftRef: crypto.randomUUID(), alertType: 'RUNNING_LATE', etaMinutes: 15 },
+          })
+        ).status,
+        404
+      );
+      // Unassigned worker2 rejected with 403
+      assert.equal(
+        (
+          await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-alerts', {
+            method: 'POST',
+            token: worker2Tok,
+            body: { shiftRef: ids.bookingA1, alertType: 'RUNNING_LATE', etaMinutes: 15 },
+          })
+        ).status,
+        403
+      );
+      // Assigned worker1 succeeds
       const alertRes = await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-alerts', {
         method: 'POST',
-        token: workerTokA,
-        body: { shiftRef: 'BK-2601', alertType: 'RUNNING_LATE', etaMinutes: 15, note: 'Traffic at gate' },
+        token: worker1Tok,
+        body: { shiftRef: ids.bookingA1, alertType: 'RUNNING_LATE', etaMinutes: 15, note: 'Traffic at gate' },
       });
       assert.equal(alertRes.status, 201);
       const alertId = String((alertRes.json?.data as { id: string }).id);
 
+      // Buyer 2 and Agency 2 CANNOT read or patch Buyer 1 / Agency 1's alert
+      assert.ok(
+        !(
+          (await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-alerts', { token: buyer2Tok })).json
+            ?.data as Array<{ id: string }>
+        ).some((r) => r.id === alertId)
+      );
       assert.equal(
         (
           await jsonReq(baseUrl, `/api/v1/pilot-ops/shift-alerts/${alertId}`, {
             method: 'PATCH',
-            token: buyerTokA,
+            token: buyer2Tok,
+            body: { status: 'ACKNOWLEDGED' },
+          })
+        ).status,
+        403
+      );
+      assert.ok(
+        !(
+          (await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-alerts', { token: agency2Tok })).json
+            ?.data as Array<{ id: string }>
+        ).some((r) => r.id === alertId)
+      );
+      assert.equal(
+        (
+          await jsonReq(baseUrl, `/api/v1/pilot-ops/shift-alerts/${alertId}`, {
+            method: 'PATCH',
+            token: agency2Tok,
+            body: { status: 'ACKNOWLEDGED' },
+          })
+        ).status,
+        403
+      );
+
+      // Authorized Agency 1 sees & acknowledges; Buyer 1 resolves; Admin A gets 409 going back to OPEN
+      assert.ok(
+        (
+          (await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-alerts', { token: agency1Tok })).json
+            ?.data as Array<{ id: string }>
+        ).some((r) => r.id === alertId)
+      );
+      assert.equal(
+        (
+          await jsonReq(baseUrl, `/api/v1/pilot-ops/shift-alerts/${alertId}`, {
+            method: 'PATCH',
+            token: agency1Tok,
             body: { status: 'ACKNOWLEDGED' },
           })
         ).status,
@@ -482,7 +721,7 @@ test(
         (
           await jsonReq(baseUrl, `/api/v1/pilot-ops/shift-alerts/${alertId}`, {
             method: 'PATCH',
-            token: buyerTokA,
+            token: buyer1Tok,
             body: { status: 'RESOLVED' },
           })
         ).status,
@@ -490,86 +729,150 @@ test(
       );
       const invalidBack = await jsonReq(baseUrl, `/api/v1/pilot-ops/shift-alerts/${alertId}`, {
         method: 'PATCH',
-        token: buyerTokA,
+        token: adminATok,
         body: { status: 'OPEN' },
       });
       assert.equal(invalidBack.status, 409);
       assert.equal(invalidBack.json?.code, 'INVALID_TRANSITION');
 
-      // 4. Agency standby pool ownership scoping (A51-06)
+      // 4. Agency standby pool owner_agency_id validation (A511-07) + positive alias allowlist (A511-04)
+      assert.equal(
+        (
+          await jsonReq(baseUrl, '/api/v1/pilot-ops/standby-pool', {
+            method: 'POST',
+            token: adminATok,
+            body: { workerLabelMasked: 'STF-0089', roleName: 'Server', priorityRank: 1 },
+          })
+        ).status,
+        400
+      );
+      assert.equal(
+        (
+          await jsonReq(baseUrl, '/api/v1/pilot-ops/standby-pool', {
+            method: 'POST',
+            token: adminATok,
+            body: {
+              workerLabelMasked: 'STF-0089',
+              roleName: 'Server',
+              priorityRank: 1,
+              ownerAgencyId: crypto.randomUUID(),
+            },
+          })
+        ).status,
+        404
+      );
+      assert.equal(
+        (
+          await jsonReq(baseUrl, '/api/v1/pilot-ops/standby-pool', {
+            method: 'POST',
+            token: adminATok,
+            body: {
+              workerLabelMasked: 'STF-0089',
+              roleName: 'Server',
+              priorityRank: 1,
+              ownerAgencyId: ids.workerA1,
+            },
+          })
+        ).status,
+        400
+      );
+      const adminStandbyRes = await jsonReq(baseUrl, '/api/v1/pilot-ops/standby-pool', {
+        method: 'POST',
+        token: adminATok,
+        body: {
+          workerLabelMasked: 'STF-0089',
+          roleName: 'Banquet Server',
+          priorityRank: 2,
+          ownerAgencyId: ids.agencyA1,
+        },
+      });
+      assert.equal(adminStandbyRes.status, 201);
+
       const standbyRes = await jsonReq(baseUrl, '/api/v1/pilot-ops/standby-pool', {
         method: 'POST',
-        token: agencyTokA,
-        body: { workerLabelMasked: 'Standby #14', roleName: 'Banquet Server', priorityRank: 1 },
+        token: agency1Tok,
+        body: { workerLabelMasked: 'WKR-1042', roleName: 'Banquet Server', priorityRank: 1 },
       });
       assert.equal(standbyRes.status, 201);
       const standbyId = String((standbyRes.json?.data as { id: string }).id);
 
-      const agency2List = await jsonReq(baseUrl, '/api/v1/pilot-ops/standby-pool', {
-        token: agencyTokA2,
-      });
-      assert.equal(agency2List.status, 200);
-      assert.ok(!(agency2List.json?.data as Array<{ id: string }>).some((r) => r.id === standbyId));
+      assert.ok(
+        !(
+          (await jsonReq(baseUrl, '/api/v1/pilot-ops/standby-pool', { token: agency2Tok })).json
+            ?.data as Array<{ id: string }>
+        ).some((r) => r.id === standbyId)
+      );
+      assert.equal(
+        (
+          await jsonReq(baseUrl, `/api/v1/pilot-ops/standby-pool/${standbyId}`, {
+            method: 'PATCH',
+            token: agency2Tok,
+            body: { availabilityStatus: 'UNAVAILABLE' },
+          })
+        ).status,
+        404
+      );
 
-      const agency2Patch = await jsonReq(baseUrl, `/api/v1/pilot-ops/standby-pool/${standbyId}`, {
-        method: 'PATCH',
-        token: agencyTokA2,
-        body: { availabilityStatus: 'UNAVAILABLE' },
-      });
-      assert.equal(agency2Patch.status, 404);
+      // 5. All A511-04 counterexamples rejected at BOTH HTTP and PG16 CHECK levels
+      for (const badLabel of ['1234 5678 9012', '12345-67890', 'ABCDE 1234 F', '१२३४५६७८९०१२', 'WKR-१०४२', 'Ravi Kumar']) {
+        assert.equal(
+          (
+            await jsonReq(baseUrl, '/api/v1/pilot-ops/standby-pool', {
+              method: 'POST',
+              token: agency1Tok,
+              body: { workerLabelMasked: badLabel, roleName: 'Server', priorityRank: 3 },
+            })
+          ).status,
+          400
+        );
+        await assert.rejects(
+          () =>
+            withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, (client) =>
+              client.query(
+                `INSERT INTO atithi_product_v1.agency_standby_pool
+                   (tenant_id, id, owner_agency_id, worker_label_masked, role_name, priority_rank, availability_status)
+                 VALUES ($1, $2, $3, $4, 'Server', 1, 'READY')`,
+                [tenantA, crypto.randomUUID(), ids.agencyA1, badLabel]
+              )
+            ),
+          (err: unknown) => (err as { code?: string }).code === '23514'
+        );
+      }
 
-      // 5. Forced RLS cross-tenant isolation
+      // 6. Forced RLS cross-tenant isolation
       for (const ep of [
-        '/api/v1/pilot-ops/dpdp-consents',
+        `/api/v1/pilot-ops/dpdp-consents?userId=${ids.workerA1}`,
         '/api/v1/pilot-ops/worker-kyc',
         '/api/v1/pilot-ops/shift-alerts',
         '/api/v1/pilot-ops/standby-pool',
       ]) {
-        const listB = await jsonReq(baseUrl, ep, { token: adminTokB });
+        const listB = await jsonReq(baseUrl, ep, { token: adminBTok });
         assert.equal(listB.status, 200);
         const rows = listB.json?.data as Array<{ id: string }>;
         assert.ok(!rows.some((r) => [consentId, kycId, alertId, standbyId].includes(r.id)));
       }
 
-      // 6. DB grants: app_runtime denied UPDATE/DELETE on BOTH dpdp_consents and worker_kyc_docs (A51-13)
+      // 7. DB grants: app_runtime denied UPDATE/DELETE on dpdp_consents and UPDATE on worker_kyc_docs
       await assert.rejects(
         () =>
-          withTenantTx(pool, { tenantId: TENANT_A }, (client) =>
-            client.query(`UPDATE atithi_product_v1.dpdp_consents SET granted = false WHERE id = $1`, [
-              consentId,
-            ])
+          withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, (client) =>
+            client.query(`UPDATE atithi_product_v1.dpdp_consents SET granted = false WHERE id = $1`, [consentId])
           ),
         (err: unknown) => ['42501', 'P0001'].includes(String((err as { code?: string }).code))
       );
       await assert.rejects(
         () =>
-          withTenantTx(pool, { tenantId: TENANT_A }, (client) =>
+          withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, (client) =>
             client.query(`DELETE FROM atithi_product_v1.dpdp_consents WHERE id = $1`, [consentId])
           ),
         (err: unknown) => ['42501', 'P0001'].includes(String((err as { code?: string }).code))
       );
       await assert.rejects(
         () =>
-          withTenantTx(pool, { tenantId: TENANT_A }, (client) =>
-            client.query(`UPDATE atithi_product_v1.worker_kyc_docs SET status = 'VERIFIED' WHERE id = $1`, [
-              kycId,
-            ])
+          withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, (client) =>
+            client.query(`UPDATE atithi_product_v1.worker_kyc_docs SET status = 'VERIFIED' WHERE id = $1`, [kycId])
           ),
         (err: unknown) => (err as { code?: string }).code === '42501'
-      );
-
-      // 7. DB CHECK rejects raw Aadhaar, PAN, and unmasked standby label (A51-14)
-      await assert.rejects(
-        () =>
-          withTenantTx(pool, { tenantId: TENANT_A }, (client) =>
-            client.query(
-              `INSERT INTO atithi_product_v1.agency_standby_pool
-                 (tenant_id, id, owner_agency_id, worker_label_masked, role_name, priority_rank, availability_status)
-               VALUES ($1, $2, $3, '9876543210', 'Server', 1, 'READY')`,
-              [TENANT_A, crypto.randomUUID(), AGENCY_A]
-            )
-          ),
-        (err: unknown) => (err as { code?: string }).code === '23514'
       );
     } finally {
       await stopServer(server);

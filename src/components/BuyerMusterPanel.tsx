@@ -89,6 +89,8 @@ export function BuyerMusterPanel({
   const [alerts, setAlerts] = useState<ShiftAlertRecord[]>([]);
   const [standby, setStandby] = useState<StandbyPoolRecord[]>([]);
   const [alertError, setAlertError] = useState<string | null>(null);
+  const [standbyError, setStandbyError] = useState<string | null>(null);
+  const [standbyRetrying, setStandbyRetrying] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const sessionGenRef = useRef(0);
 
@@ -104,6 +106,8 @@ export function BuyerMusterPanel({
     setAlerts([]);
     setStandby([]);
     setAlertError(null);
+    setStandbyError(null);
+    setStandbyRetrying(false);
     setUpdatingId(null);
 
     if (!authToken) {
@@ -118,16 +122,45 @@ export function BuyerMusterPanel({
       if (sessionGenRef.current !== gen) return;
       if (alertsRes.ok) {
         setAlerts(alertsRes.data);
-        setMode('LIVE');
-      } else {
-        setMode('OFFLINE');
-        if (alertsRes.mode === 'ERROR') setAlertError(alertsRes.error);
+        setAlertError(null);
+      } else if (alertsRes.mode === 'ERROR') {
+        setAlertError(alertsRes.error);
       }
       if (standbyRes.ok) {
         setStandby(standbyRes.data);
+        setStandbyError(null);
+      } else {
+        setStandby([]);
+        setStandbyError(standbyRes.error || 'Unable to load standby pool — retry');
+      }
+      if (alertsRes.ok || standbyRes.ok) {
+        setMode('LIVE');
+      } else {
+        setMode('OFFLINE');
       }
     })();
   }, [authToken]);
+
+  const handleRetryStandby = async () => {
+    if (!authToken) return;
+    const gen = sessionGenRef.current;
+    setStandbyRetrying(true);
+    setStandbyError(null);
+    try {
+      const standbyRes = await listStandbyPool(authToken);
+      if (sessionGenRef.current !== gen) return;
+      if (standbyRes.ok) {
+        setStandby(standbyRes.data);
+        setStandbyError(null);
+        setMode('LIVE');
+      } else {
+        setStandby([]);
+        setStandbyError(standbyRes.error || 'Unable to load standby pool — retry');
+      }
+    } finally {
+      if (sessionGenRef.current === gen) setStandbyRetrying(false);
+    }
+  };
 
   const handleAlertTransition = async (id: string, status: 'ACKNOWLEDGED' | 'RESOLVED') => {
     if (!authToken) {
@@ -329,12 +362,15 @@ export function BuyerMusterPanel({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 border-t border-[#E2E8F0] pt-4">
             <div className="space-y-2">
               <h3 className="text-xs font-semibold text-[#0F172A]">Live Worker Shift Alerts</h3>
-              {alertError && (
-                <p role="alert" className="text-xs text-[#7F1D1D]">
+              {alertError ? (
+                <div
+                  role="alert"
+                  data-testid="muster-alerts-error"
+                  className="px-3 py-2.5 bg-[#FEF2F2] border border-[#FECACA] rounded-md text-xs text-[#7F1D1D]"
+                >
                   {alertError}
-                </p>
-              )}
-              {alerts.length === 0 ? (
+                </div>
+              ) : alerts.length === 0 ? (
                 <p className="text-xs text-[#475569] border border-dashed border-[#CBD5E1] rounded-md p-3">
                   No open shift alerts recorded.
                 </p>
@@ -379,7 +415,23 @@ export function BuyerMusterPanel({
 
             <div className="space-y-2">
               <h3 className="text-xs font-semibold text-[#0F172A]">Standby Replacement Pool</h3>
-              {standby.length === 0 ? (
+              {standbyError ? (
+                <div
+                  role="alert"
+                  data-testid="muster-standby-error"
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-[#FEF2F2] border border-[#FECACA] rounded-md text-xs text-[#7F1D1D]"
+                >
+                  <span>Unable to load standby pool — retry ({standbyError})</span>
+                  <button
+                    type="button"
+                    disabled={standbyRetrying}
+                    onClick={() => void handleRetryStandby()}
+                    className="min-h-11 px-3 py-1.5 text-xs font-medium bg-white border border-[#FCA5A5] text-[#7F1D1D] rounded-md hover:bg-[#FEE2E2] disabled:opacity-60"
+                  >
+                    {standbyRetrying ? 'Retrying…' : 'Retry'}
+                  </button>
+                </div>
+              ) : standby.length === 0 ? (
                 <p className="text-xs text-[#475569] border border-dashed border-[#CBD5E1] rounded-md p-3">
                   No standby pool entries configured.
                 </p>

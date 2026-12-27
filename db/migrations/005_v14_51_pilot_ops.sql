@@ -122,16 +122,33 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.agency_standby_pool (
 ALTER TABLE atithi_product_v1.agency_standby_pool
   ADD COLUMN IF NOT EXISTS owner_agency_id UUID;
 
--- A51-14: Enforce strictly masked worker label (max 48 chars, no 10+ digit phones/Aadhaar, no PAN, no '@')
+-- A511-04: Strict positive allowlist for generated masked roster aliases (e.g. WKR-1042, STF-0089).
+-- Mathematically rejects Aadhaar, PAN, phones, Devanagari digits, spaces, and unmasked names.
 ALTER TABLE atithi_product_v1.agency_standby_pool
   DROP CONSTRAINT IF EXISTS chk_agency_standby_label_masked;
 ALTER TABLE atithi_product_v1.agency_standby_pool
   ADD CONSTRAINT chk_agency_standby_label_masked CHECK (
-    char_length(btrim(worker_label_masked)) BETWEEN 1 AND 48
-    AND worker_label_masked !~ '[0-9]{10,}'
-    AND worker_label_masked !~ '[A-Za-z]{5}[0-9]{4}[A-Za-z]'
-    AND position('@' IN worker_label_masked) = 0
+    char_length(worker_label_masked) BETWEEN 7 AND 11
+    AND worker_label_masked::text COLLATE "C" ~ '^[A-Z]{2,4}-[0-9A-F]{4,6}$'
   );
+
+-- A511-07: Constrain owner_agency_id to real users within the same tenant
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1'
+      AND t.relname = 'agency_standby_pool'
+      AND c.conname = 'fk_agency_standby_owner_agency'
+  ) THEN
+    ALTER TABLE atithi_product_v1.agency_standby_pool
+      ADD CONSTRAINT fk_agency_standby_owner_agency
+      FOREIGN KEY (tenant_id, owner_agency_id)
+      REFERENCES atithi_product_v1.users(tenant_id, id);
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_agency_standby_pool_tenant_status_rank
   ON atithi_product_v1.agency_standby_pool (tenant_id, availability_status, priority_rank ASC);

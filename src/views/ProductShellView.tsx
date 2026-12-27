@@ -161,15 +161,30 @@ const DEFAULT_BOOKING_TITLE = 'Poolside Cocktail Dinner';
 export interface ProductShellViewProps {
   authToken?: string | null;
   onAuthTokenChange?: (next: string | null) => void;
+  authUser?: SessionUser | null;
+  onAuthUserChange?: (next: SessionUser | null) => void;
+  initialPersistenceMode?: string;
+  onPersistenceModeChange?: (next: string) => void;
+  initialAudience?: string;
+  onAudienceChange?: (next: string) => void;
 }
 
-export function ProductShellView({ authToken, onAuthTokenChange }: ProductShellViewProps = {}) {
+export function ProductShellView({
+  authToken,
+  onAuthTokenChange,
+  authUser,
+  onAuthUserChange,
+  initialPersistenceMode,
+  onPersistenceModeChange,
+  initialAudience,
+  onAudienceChange,
+}: ProductShellViewProps = {}) {
   const { t } = useI18n();
   const pilotCity = useMemo(() => getPilotCity(), []);
   const loginEmailInputRef = useRef<HTMLInputElement | null>(null);
   const tenantInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Bearer session token stays strictly in React memory (never localStorage/sessionStorage).
+  // Bearer session token and user identity stay strictly in React memory (no browser storage APIs).
   const [token, setTokenState] = useState<string | null>(authToken ?? null);
   const setToken = useCallback(
     (next: string | null) => {
@@ -178,9 +193,30 @@ export function ProductShellView({ authToken, onAuthTokenChange }: ProductShellV
     },
     [onAuthTokenChange]
   );
-  const [user, setUser] = useState<SessionUser | null>(null);
-  const [persistenceMode, setPersistenceMode] = useState<string>('memory');
-  const [audience, setAudience] = useState<string>('product-v1');
+  const [user, setUserState] = useState<SessionUser | null>(authToken ? (authUser ?? null) : null);
+  const setUser = useCallback(
+    (next: SessionUser | null) => {
+      setUserState(next);
+      onAuthUserChange?.(next);
+    },
+    [onAuthUserChange]
+  );
+  const [persistenceMode, setPersistenceModeState] = useState<string>(initialPersistenceMode ?? 'memory');
+  const setPersistenceMode = useCallback(
+    (next: string) => {
+      setPersistenceModeState(next);
+      onPersistenceModeChange?.(next);
+    },
+    [onPersistenceModeChange]
+  );
+  const [audience, setAudienceState] = useState<string>(initialAudience ?? 'product-v1');
+  const setAudience = useCallback(
+    (next: string) => {
+      setAudienceState(next);
+      onAudienceChange?.(next);
+    },
+    [onAudienceChange]
+  );
 
   // P1-09B / P1-09C: Monotonic session generation + detail request + selectionNavGen race guards
   const sessionGuardRef = useRef(createSessionGenGuard());
@@ -410,7 +446,7 @@ export function ProductShellView({ authToken, onAuthTokenChange }: ProductShellV
       }
       setApiError(notice ?? null);
     },
-    [resetDrafts]
+    [resetDrafts, setToken, setUser]
   );
 
   const handleRoleSwitch = useCallback(
@@ -637,8 +673,37 @@ export function ProductShellView({ authToken, onAuthTokenChange }: ProductShellV
       setLastSyncedAt(new Date().toLocaleTimeString());
       return true;
     },
-    [apiFetch, selectedWorkerId]
+    [apiFetch, selectedWorkerId, setPersistenceMode]
   );
+
+  // A511-03: Hydrate session identity from /api/v1/me (or refresh bookings) when remounting with an active token
+  const restoredOnMountRef = useRef(false);
+  useEffect(() => {
+    if (restoredOnMountRef.current || !token) return;
+    restoredOnMountRef.current = true;
+    const opGen = sessionGuardRef.current.current();
+    if (userRef.current) {
+      void loadBookings({ activeToken: token, opGen });
+      return;
+    }
+    setLoginLoading(true);
+    void (async () => {
+      const meRes = await apiFetch('/api/v1/me', validateSessionUser, {
+        overrideToken: token,
+        expectedGen: opGen,
+      });
+      if (!sessionGuardRef.current.isCurrent(opGen)) return;
+      setLoginLoading(false);
+      if (!meRes.ok) {
+        if (!meRes.aborted && meRes.error.status !== 401) {
+          setApiError(meRes.error);
+        }
+        return;
+      }
+      setUser(meRes.data);
+      await loadBookings({ activeToken: token, opGen });
+    })();
+  }, [token, apiFetch, loadBookings, setUser]);
 
   const loadBookingDetail = useCallback(
     async (bookingId: string, activeToken?: string | null, opGen?: number): Promise<boolean> => {

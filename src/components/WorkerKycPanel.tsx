@@ -189,6 +189,19 @@ export function resolveKycDisplayStatus(
   return 'PENDING_VERIFICATION';
 }
 
+/**
+ * A511-06: Ensures an async KYC response is applied only if both session and
+ * same-session request generations match the latest user interaction.
+ */
+export function shouldApplyKycResponse(
+  currentSessionGen: number,
+  capturedSessionGen: number,
+  currentRequestGen: number,
+  capturedRequestGen: number
+): boolean {
+  return currentSessionGen === capturedSessionGen && currentRequestGen === capturedRequestGen;
+}
+
 export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
   const { t } = useI18n();
   const [docType, setDocType] = useState<KycDocType>('AADHAAR');
@@ -201,10 +214,12 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
   const [mode, setMode] = useState<PilotOpsMode>('OFFLINE');
   const [busy, setBusy] = useState(false);
   const sessionGenRef = useRef(0);
+  const requestGenRef = useRef(0);
 
   useEffect(() => {
     const gen = ++sessionGenRef.current;
-    // A51-10: Immediately clear prior-session state on authToken change/clear
+    requestGenRef.current += 1;
+    // A51-10 & A511-06: Immediately clear prior-session state and cancel in-flight requests
     setLast4Input('');
     setExpiryInput('');
     setErrorMsg(null);
@@ -240,6 +255,8 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
   };
 
   const handleLast4Change = (nextRaw: string) => {
+    requestGenRef.current += 1;
+    setBusy(false);
     setRecord(null);
     const guard = guardMaskedKycInputChange(nextRaw, docType);
     if (!guard.accept) {
@@ -297,6 +314,7 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
 
     setBusy(true);
     const gen = sessionGenRef.current;
+    const reqGen = ++requestGenRef.current;
     try {
       const res = await createWorkerKycDoc(
         {
@@ -306,7 +324,7 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
         },
         authToken
       );
-      if (sessionGenRef.current !== gen) return;
+      if (!shouldApplyKycResponse(sessionGenRef.current, gen, requestGenRef.current, reqGen)) return;
       if (!res.ok) {
         if (res.mode === 'OFFLINE') {
           setMode('OFFLINE');
@@ -332,11 +350,15 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
         persistedId: res.data.id,
       });
     } finally {
-      if (sessionGenRef.current === gen) setBusy(false);
+      if (shouldApplyKycResponse(sessionGenRef.current, gen, requestGenRef.current, reqGen)) {
+        setBusy(false);
+      }
     }
   };
 
   const handleClear = () => {
+    requestGenRef.current += 1;
+    setBusy(false);
     setLast4Input('');
     setExpiryInput('');
     setErrorMsg(null);
@@ -398,6 +420,8 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
               id="kyc-doc-type"
               value={docType}
               onChange={(e) => {
+                requestGenRef.current += 1;
+                setBusy(false);
                 setDocType(e.target.value as KycDocType);
                 setRecord(null);
                 setErrorMsg(null);
@@ -453,6 +477,8 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
               type="date"
               value={expiryInput}
               onChange={(e) => {
+                requestGenRef.current += 1;
+                setBusy(false);
                 setExpiryInput(e.target.value);
                 setErrorMsg(null);
                 setRecord(null);

@@ -81,6 +81,18 @@ export type PilotOpsResult<T> =
 
 export const LIVE_BADGE_LABEL = 'LIVE PG16';
 export const OFFLINE_BADGE_LABEL = 'PREVIEW / OFFLINE — sign in to save';
+// A511-04: Strict positive allowlist for generated masked standby roster aliases (e.g. WKR-1042, STF-0089)
+export const MASKED_STANDBY_ALIAS_REGEX = /^[A-Z]{2,4}-[0-9A-F]{4,6}$/;
+const AUTHORITATIVE_SHIFT_UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function isSafeMaskedStandbyAlias(raw: string): boolean {
+  return typeof raw === 'string' && MASKED_STANDBY_ALIAS_REGEX.test(raw);
+}
+
+export function isAuthoritativeShiftId(raw: string): boolean {
+  return typeof raw === 'string' && AUTHORITATIVE_SHIFT_UUID_REGEX.test(raw.trim());
+}
 
 const nonEmptyStr = z.string().check(z.minLength(1));
 
@@ -126,7 +138,7 @@ export const standbyPoolRecordSchema = z.object({
   id: nonEmptyStr,
   tenantId: nonEmptyStr,
   ownerAgencyId: z.optional(z.nullable(z.string())),
-  workerLabelMasked: nonEmptyStr,
+  workerLabelMasked: z.string().check(z.regex(MASKED_STANDBY_ALIAS_REGEX)),
   roleName: nonEmptyStr,
   priorityRank: z.number().check(z.int(), z.minimum(1), z.maximum(999)),
   availabilityStatus: z.enum(['READY', 'ASSIGNED', 'UNAVAILABLE']),
@@ -140,22 +152,32 @@ const shiftAlertListSchema = z.array(shiftAlertRecordSchema);
 const standbyPoolListSchema = z.array(standbyPoolRecordSchema);
 
 /**
- * A51-09: Reconciles consent toggles from newest-first append-only history.
- * Any `ALL_OPTIONAL_PURPOSES` withdrawal stops older `granted: true` rows from
- * reappearing as active.
+ * A51-09 & A511-02: Reconciles consent toggles from newest-first append-only history.
+ * When `currentUserId` is supplied, strictly ignores any row whose `userId !== currentUserId`.
+ * Any `ALL_OPTIONAL_PURPOSES` withdrawal stops older `granted: true` rows from reappearing.
  */
 export function reconcileConsentStateFromHistory(
-  records: readonly DpdpConsentRecord[]
+  records: readonly DpdpConsentRecord[],
+  currentUserId?: string | null
 ): ReconciledConsentState {
-  const ordered = [...records].sort((a, b) => {
-    const cmp = b.createdAt.localeCompare(a.createdAt);
-    return cmp !== 0 ? cmp : 0;
-  });
-  const state: ReconciledConsentState = {
+  const emptyState: ReconciledConsentState = {
     whatsappAlerts: false,
     qrAttendance: false,
     payoutProcessing: false,
   };
+  let scoped = records;
+  if (currentUserId !== undefined) {
+    const normalizedId = typeof currentUserId === 'string' ? currentUserId.trim().toLowerCase() : '';
+    if (!normalizedId) {
+      return emptyState;
+    }
+    scoped = records.filter((rec) => rec.userId.trim().toLowerCase() === normalizedId);
+  }
+  const ordered = [...scoped].sort((a, b) => {
+    const cmp = b.createdAt.localeCompare(a.createdAt);
+    return cmp !== 0 ? cmp : 0;
+  });
+  const state: ReconciledConsentState = { ...emptyState };
   const resolved = new Set<keyof ReconciledConsentState>();
 
   for (const rec of ordered) {

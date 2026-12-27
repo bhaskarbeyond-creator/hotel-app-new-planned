@@ -6421,4 +6421,136 @@ test('[T-V14511-01] V14.51.1 Closure: pilotOpsClient zod/mini validation, HARD_B
   assert.ok(!appCodeOnly.includes('sessionStorage'));
 });
 
+test('[T-V14512-01] V14.51.2 Closure: per-user DPDP reconciliation, requestGen race guard, masked alias allowlist, demo shift write block, lifted authUser & independent standby error', async () => {
+  const {
+    isAuthoritativeShiftId,
+    isSafeMaskedStandbyAlias,
+    reconcileConsentStateFromHistory,
+    standbyPoolRecordSchema,
+  } = await import('./pilotOpsClient');
+  const { shouldApplyKycResponse } = await import('../components/WorkerKycPanel');
+
+  // 1. A511-02: reconcileConsentStateFromHistory strictly ignores rows for other users
+  const mixed = [
+    {
+      id: 'foreign-1',
+      tenantId: 't1',
+      userId: 'user-other',
+      purpose: 'WHATSAPP_ALERTS',
+      granted: true,
+      requestType: 'CONSENT' as const,
+      locale: 'en' as const,
+      policyVersion: 'dpdp-r3-v1',
+      createdAt: '2026-12-27T11:00:00Z',
+    },
+    {
+      id: 'foreign-withdraw',
+      tenantId: 't1',
+      userId: 'user-other',
+      purpose: 'ALL_OPTIONAL_PURPOSES',
+      granted: false,
+      requestType: 'WITHDRAW' as const,
+      locale: 'en' as const,
+      policyVersion: 'dpdp-r3-v1',
+      createdAt: '2026-12-27T12:00:00Z',
+    },
+    {
+      id: 'own-qr',
+      tenantId: 't1',
+      userId: 'user-me',
+      purpose: 'QR_ATTENDANCE',
+      granted: true,
+      requestType: 'CONSENT' as const,
+      locale: 'en' as const,
+      policyVersion: 'dpdp-r3-v1',
+      createdAt: '2026-12-27T09:00:00Z',
+    },
+  ];
+  assert.deepEqual(reconcileConsentStateFromHistory(mixed, 'user-me'), {
+    whatsappAlerts: false,
+    qrAttendance: true,
+    payoutProcessing: false,
+  });
+  assert.deepEqual(reconcileConsentStateFromHistory(mixed, null), {
+    whatsappAlerts: false,
+    qrAttendance: false,
+    payoutProcessing: false,
+  });
+
+  // 2. A511-06: same-session stale requestGen discarded even when sessionGen matches
+  assert.equal(shouldApplyKycResponse(2, 2, 5, 5), true);
+  assert.equal(shouldApplyKycResponse(2, 2, 6, 5), false);
+  assert.equal(shouldApplyKycResponse(3, 2, 5, 5), false);
+
+  // 3. A511-04: strict positive masked alias allowlist rejects all counterexamples
+  for (const good of ['WKR-1042', 'STF-0089', 'STBY-A10F', 'SR-0421']) {
+    assert.equal(isSafeMaskedStandbyAlias(good), true, `Expected valid alias: ${good}`);
+    assert.equal(
+      standbyPoolRecordSchema.safeParse({
+        id: 's1',
+        tenantId: 't1',
+        workerLabelMasked: good,
+        roleName: 'Server',
+        priorityRank: 1,
+        availabilityStatus: 'READY',
+        swapReason: null,
+        updatedAt: '2026-12-27T10:00:00Z',
+      }).success,
+      true
+    );
+  }
+  for (const bad of [
+    '1234 5678 9012',
+    '12345-67890',
+    'ABCDE 1234 F',
+    '१२३४५६७८९०१२',
+    'WKR-१०४२',
+    'Ravi Kumar',
+    'Standby #14',
+    'wkr-1042',
+  ]) {
+    assert.equal(isSafeMaskedStandbyAlias(bad), false, `Expected rejected alias: ${bad}`);
+    assert.equal(
+      standbyPoolRecordSchema.safeParse({
+        id: 's1',
+        tenantId: 't1',
+        workerLabelMasked: bad,
+        roleName: 'Server',
+        priorityRank: 1,
+        availabilityStatus: 'READY',
+        swapReason: null,
+        updatedAt: '2026-12-27T10:00:00Z',
+      }).success,
+      false
+    );
+  }
+
+  // 4. A511-01: demo shift BK-2601 blocked from live PG16 shift-alert posts
+  assert.equal(isAuthoritativeShiftId('BK-2601'), false);
+  assert.equal(isAuthoritativeShiftId(''), false);
+  assert.equal(isAuthoritativeShiftId('11111111-2222-4333-8444-555555555555'), true);
+
+  // 5. Source wiring checks for A511-01, A511-03, A511-06, A511-09
+  const root = path.resolve(import.meta.dirname, '../..');
+  const appSrc = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+  const appCodeOnly = appSrc
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '');
+  assert.ok(appCodeOnly.includes('productAuthUser'));
+  assert.ok(!appCodeOnly.includes('localStorage'));
+  assert.ok(!appCodeOnly.includes('sessionStorage'));
+
+  const shiftSrc = fs.readFileSync(path.join(root, 'src/components/WorkerMyShiftPanel.tsx'), 'utf8');
+  assert.ok(shiftSrc.includes('PREVIEW ONLY — demo shift cannot persist to PG16'));
+  assert.ok(shiftSrc.includes('!isAuthoritativeShift'));
+
+  const kycSrc = fs.readFileSync(path.join(root, 'src/components/WorkerKycPanel.tsx'), 'utf8');
+  assert.ok(kycSrc.includes('requestGenRef'));
+
+  const musterSrc = fs.readFileSync(path.join(root, 'src/components/BuyerMusterPanel.tsx'), 'utf8');
+  assert.ok(musterSrc.includes('standbyError'));
+  assert.ok(musterSrc.includes('Unable to load standby pool — retry'));
+});
+
+
 

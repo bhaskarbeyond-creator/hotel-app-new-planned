@@ -10,6 +10,7 @@ import {
   LIVE_BADGE_LABEL,
   OFFLINE_BADGE_LABEL,
   createShiftAlert,
+  isAuthoritativeShiftId,
   type PilotOpsMode,
 } from '../domain/pilotOpsClient';
 
@@ -41,24 +42,26 @@ export function WorkerMyShiftPanel({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const sessionGenRef = useRef(0);
-  const isDemoShift = shiftCode === 'BK-2601';
+  const isAuthoritativeShift = isAuthoritativeShiftId(shiftCode);
+  const isDemoShift = !isAuthoritativeShift;
 
   useEffect(() => {
-    // A51-10: Immediately clear prior-session state when authToken changes/clears
+    // A51-10: Immediately clear prior-session state when authToken or shiftCode changes/clears
     sessionGenRef.current += 1;
     setSelectedAlert(null);
     setPersistedAlertId(null);
     setErrorMsg(null);
     setBusy(false);
     setMode('OFFLINE');
-  }, [authToken]);
+  }, [authToken, shiftCode]);
 
   const handleAlertClick = async (kind: WorkerShiftAlertKind) => {
     const gen = sessionGenRef.current;
     setSelectedAlert(kind);
     setPersistedAlertId(null);
     setErrorMsg(null);
-    if (!authToken) {
+    // A511-01: Demo / non-authoritative shifts NEVER write to PG16 even when authenticated
+    if (!authToken || !isAuthoritativeShift) {
       setMode('OFFLINE');
       return;
     }
@@ -96,14 +99,11 @@ export function WorkerMyShiftPanel({
           ? t('myShift.confirmSosSwap')
           : null;
 
-  const badgeText =
-    mode === 'LIVE'
-      ? isDemoShift
-        ? 'Alert log: LIVE PG16 · Shift: demo preview'
-        : LIVE_BADGE_LABEL
-      : isDemoShift
-        ? `PREVIEW SHIFT · ${OFFLINE_BADGE_LABEL}`
-        : OFFLINE_BADGE_LABEL;
+  const badgeText = isDemoShift
+    ? 'PREVIEW ONLY — demo shift cannot persist to PG16'
+    : mode === 'LIVE'
+      ? LIVE_BADGE_LABEL
+      : OFFLINE_BADGE_LABEL;
 
   return (
     <section
@@ -253,7 +253,9 @@ export function WorkerMyShiftPanel({
                 <p className="font-mono text-[11px]">
                   {persistedAlertId
                     ? `Saved to PostgreSQL (ref: ${persistedAlertId.slice(0, 8)}).`
-                    : `${OFFLINE_BADGE_LABEL}`}
+                    : isDemoShift
+                      ? 'PREVIEW ONLY — demo shift cannot persist to PG16'
+                      : OFFLINE_BADGE_LABEL}
                 </p>
               </div>
             </div>

@@ -20,6 +20,7 @@ import {
 
 export interface DpdpConsentPanelProps {
   authToken?: string | null;
+  currentUserId?: string | null;
 }
 
 interface ConsentState {
@@ -42,7 +43,7 @@ const PURPOSE_MAP: Record<keyof ConsentState, string> = {
   payoutProcessing: 'PAYOUT_PROCESSING',
 };
 
-export function DpdpConsentPanel({ authToken }: DpdpConsentPanelProps = {}) {
+export function DpdpConsentPanel({ authToken, currentUserId }: DpdpConsentPanelProps = {}) {
   const { t, lang } = useI18n();
   const [consents, setConsents] = useState<ConsentState>(INITIAL_CONSENTS);
   const [mode, setMode] = useState<PilotOpsMode>('OFFLINE');
@@ -54,33 +55,41 @@ export function DpdpConsentPanel({ authToken }: DpdpConsentPanelProps = {}) {
 
   const safeLocale: 'en' | 'te' | 'hi' = lang === 'te' || lang === 'hi' ? lang : 'en';
 
+  const filterToCurrentUser = (rows: readonly DpdpConsentRecord[]): DpdpConsentRecord[] => {
+    const normalized = typeof currentUserId === 'string' ? currentUserId.trim().toLowerCase() : '';
+    if (!normalized) return [];
+    return rows.filter((r) => r.userId.trim().toLowerCase() === normalized);
+  };
+
   useEffect(() => {
     const gen = ++sessionGenRef.current;
-    // A51-10: Immediately clear previous-session state when authToken changes or clears
+    // A51-10: Immediately clear previous-session state when authToken or currentUserId changes
     setConsents(INITIAL_CONSENTS);
     setHistory([]);
     setBusy(false);
     setStatusMessage(null);
     setErrorMessage(null);
 
-    if (!authToken) {
+    if (!authToken || !currentUserId) {
       setMode('OFFLINE');
       return;
     }
 
+    const normalizedUser = currentUserId.trim().toLowerCase();
     void (async () => {
       const res = await listDpdpConsents(authToken);
       if (sessionGenRef.current !== gen) return;
       if (res.ok) {
+        const ownRows = res.data.filter((r) => r.userId.trim().toLowerCase() === normalizedUser);
         setMode('LIVE');
-        setHistory(res.data);
-        setConsents(reconcileConsentStateFromHistory(res.data));
+        setHistory(ownRows);
+        setConsents(reconcileConsentStateFromHistory(ownRows, normalizedUser));
       } else {
         setMode('OFFLINE');
         if (res.mode === 'ERROR') setErrorMessage(res.error);
       }
     })();
-  }, [authToken]);
+  }, [authToken, currentUserId]);
 
   const selectedCount =
     Number(consents.whatsappAlerts) +
@@ -124,12 +133,13 @@ export function DpdpConsentPanel({ authToken }: DpdpConsentPanelProps = {}) {
         return;
       }
       setMode('LIVE');
+      const ownInserted = filterToCurrentUser(res.data);
       setHistory((prev) => {
-        const next = [...[...res.data].reverse(), ...prev].slice(0, 20);
-        setConsents(reconcileConsentStateFromHistory(next));
+        const next = [...[...ownInserted].reverse(), ...prev].slice(0, 20);
+        setConsents(reconcileConsentStateFromHistory(next, currentUserId ?? ''));
         return next;
       });
-      setStatusMessage(`Saved atomically to PostgreSQL (${res.data.length} consent log entries).`);
+      setStatusMessage(`Saved atomically to PostgreSQL (${ownInserted.length} consent log entries).`);
     } finally {
       if (sessionGenRef.current === gen) setBusy(false);
     }
@@ -167,7 +177,10 @@ export function DpdpConsentPanel({ authToken }: DpdpConsentPanelProps = {}) {
         return;
       }
       setMode('LIVE');
-      setHistory((prev) => [res.data, ...prev].slice(0, 20));
+      const ownExport = filterToCurrentUser([res.data]);
+      if (ownExport.length > 0) {
+        setHistory((prev) => [...ownExport, ...prev].slice(0, 20));
+      }
       setStatusMessage(`Data export request recorded in PostgreSQL (ref: ${res.data.id.slice(0, 8)}).`);
     } finally {
       if (sessionGenRef.current === gen) setBusy(false);
@@ -207,9 +220,10 @@ export function DpdpConsentPanel({ authToken }: DpdpConsentPanelProps = {}) {
         return;
       }
       setMode('LIVE');
+      const ownWithdrawal = filterToCurrentUser([res.data]);
       setHistory((prev) => {
-        const next = [res.data, ...prev].slice(0, 20);
-        setConsents(reconcileConsentStateFromHistory(next));
+        const next = [...ownWithdrawal, ...prev].slice(0, 20);
+        setConsents(reconcileConsentStateFromHistory(next, currentUserId ?? ''));
         return next;
       });
       setStatusMessage(`Withdrawal recorded in PostgreSQL (ref: ${res.data.id.slice(0, 8)}).`);

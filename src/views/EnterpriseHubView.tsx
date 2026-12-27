@@ -428,9 +428,10 @@ function downloadStatutoryCsv(rows: typeof STATUTORY_ROWS): void {
 
 export interface EnterpriseHubViewProps {
   authToken?: string | null;
+  currentUserId?: string | null;
 }
 
-export function EnterpriseHubView({ authToken }: EnterpriseHubViewProps = {}) {
+export function EnterpriseHubView({ authToken, currentUserId }: EnterpriseHubViewProps = {}) {
   const { lang, t } = useI18n();
   const copy = HUB_COPY[lang];
 
@@ -967,7 +968,7 @@ export function EnterpriseHubView({ authToken }: EnterpriseHubViewProps = {}) {
             </div>
           }
         >
-          <LazyDpdpConsentPanel authToken={authToken} />
+          <LazyDpdpConsentPanel authToken={authToken} currentUserId={currentUserId} />
         </Suspense>
       )}
 

@@ -7,6 +7,7 @@ import { Download, Menu, X } from 'lucide-react';
 import type { ZipBuildSummary } from './utils/zipPackager';
 import { I18nProvider, SUPPORTED_LANGUAGES, useI18n, type I18nKey } from './i18n';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import type { ClientSessionUser } from './domain/productApiClient';
 
 // P1-PERF-01: Route/tab-level code-splitting so entry bundle stays fast on budget Android (<=150 KB gz)
 const ExecutiveView = lazy(() =>
@@ -115,8 +116,18 @@ function AppShell() {
   const [zipLoading, setZipLoading] = useState(false);
   const [zipSummary, setZipSummary] = useState<ZipBuildSummary | null>(null);
   const [zipError, setZipError] = useState('');
-  // A51-07: Shared in-memory product session token ONLY (never localStorage/sessionStorage).
+  // A51-07 & A511-03: Shared in-memory product session state ONLY (no browser storage APIs).
   const [productAuthToken, setProductAuthToken] = useState<string | null>(null);
+  const [productAuthUser, setProductAuthUser] = useState<ClientSessionUser | null>(null);
+  const [productPersistenceMode, setProductPersistenceMode] = useState<string>('memory');
+  const [productAudience, setProductAudience] = useState<string>('product-v1');
+
+  const handleProductAuthTokenChange = (next: string | null) => {
+    setProductAuthToken(next);
+    if (!next) {
+      setProductAuthUser(null);
+    }
+  };
 
   const handleDownloadZip = async () => {
     setZipLoading(true);
@@ -361,11 +372,22 @@ function AppShell() {
               {section === 'architecture' && <ArchitectureView />}
               {section === 'prototype' && <PrototypeView />}
               {section === 'wireframes' && <WireframesView viewMode={viewMode} />}
-              {section === 'hub' && <EnterpriseHubView authToken={productAuthToken} />}
+              {section === 'hub' && (
+                <EnterpriseHubView
+                  authToken={productAuthToken}
+                  currentUserId={productAuthUser?.sub ?? null}
+                />
+              )}
               {section === 'live' && (
                 <ProductShellView
                   authToken={productAuthToken}
-                  onAuthTokenChange={setProductAuthToken}
+                  onAuthTokenChange={handleProductAuthTokenChange}
+                  authUser={productAuthUser}
+                  onAuthUserChange={setProductAuthUser}
+                  initialPersistenceMode={productPersistenceMode}
+                  onPersistenceModeChange={setProductPersistenceMode}
+                  initialAudience={productAudience}
+                  onAudienceChange={setProductAudience}
                 />
               )}
             </Suspense>
