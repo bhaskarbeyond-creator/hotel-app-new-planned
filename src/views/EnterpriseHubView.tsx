@@ -70,6 +70,7 @@ const LazyOpsViewsPanel = lazy(() => import('../components/OpsViewsPanel'));
 const LazyReadinessViewsPanel = lazy(() => import('../components/ReadinessViewsPanel'));
 const LazyFinalViewsPanel = lazy(() => import('../components/FinalViewsPanel'));
 const LazyOnboardingOpsPanel = lazy(() => import('../components/OnboardingOpsPanel'));
+const LazyCoreOpsPanel = lazy(() => import('../components/CoreOpsPanel'));
 
 type HubTab =
   | 'directory'
@@ -86,6 +87,7 @@ type HubTab =
   | 'readiness-views'
   | 'final-views'
   | 'onboarding'
+  | 'core-ops'
   | 'all-screens'
   | 'muster'
   | 'approvals'
@@ -332,6 +334,7 @@ const HUB_COPY: Record<
       'readiness-views': 'Readiness Views',
       'final-views': 'Final Views',
       onboarding: 'Onboarding',
+      'core-ops': 'Core Ops',
       'all-screens': 'All {total} Screens',
       muster: 'Muster',
       approvals: 'Approvals',
@@ -387,6 +390,7 @@ const HUB_COPY: Record<
       'readiness-views': 'సిద్ధత వీక్షణలు',
       'final-views': 'తుది వీక్షణలు',
       onboarding: 'ఆన్‌బోర్డింగ్',
+      'core-ops': 'కోర్ ఆప్స్',
       'all-screens': 'అన్ని {total} స్క్రీన్లు',
       muster: 'మస్టర్',
       approvals: 'ఆమోదాలు',
@@ -442,6 +446,7 @@ const HUB_COPY: Record<
       'readiness-views': 'तत्परता दृश्य',
       'final-views': 'अंतिम दृश्य',
       onboarding: 'ऑनबोर्डिंग',
+      'core-ops': 'कोर ऑप्स',
       'all-screens': 'सभी {total} स्क्रीन',
       muster: 'मस्टर',
       approvals: 'अनुमोदन',
@@ -775,6 +780,7 @@ export function EnterpriseHubView({
         ] as Array<{ id: HubTab; icon: React.ComponentType<{ className?: string }> }>)
       : []),
     { id: 'onboarding', icon: IdCard },
+    { id: 'core-ops', icon: ClipboardCheck },
     { id: 'all-screens', icon: Layers },
     { id: 'muster', icon: Users },
     { id: 'approvals', icon: ClipboardCheck },
@@ -1212,6 +1218,21 @@ export function EnterpriseHubView({
           }
         >
           <LazyOnboardingOpsPanel authToken={authToken} authUser={authUser} />
+        </Suspense>
+      )}
+
+      {tab === 'core-ops' && (
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
+            >
+              Loading core operating workflows (bookings, overtime, corrections, roster CSV, delegations)…
+            </div>
+          }
+        >
+          <LazyCoreOpsPanel authToken={authToken} authUser={authUser} />
         </Suspense>
       )}
 

@@ -353,7 +353,7 @@ test('[V14.58] Wave H offline: auth 401, allowlist 404, role catalog & RBAC 403,
       // Automated metadata & hygiene loop over EVERY registered resourceKey
       const seenKeys = new Set<string>();
       const seenScreens = new Set<string>();
-      const companionPreviewScreens = new Set(['A-02', 'C9', 'B-03']);
+      const companionPreviewScreens = new Set<string>();
       const forbiddenRegisterPattern =
         /\b(ledger|gst|invoice|payout|wallet|kyc|aadhaar|pan|whatsapp|sms|razorpay|tally|zoho|settlement|refund|erasure)\b/i;
       const validStatuses = new Set<string>(OPS_RECORD_STATUSES);

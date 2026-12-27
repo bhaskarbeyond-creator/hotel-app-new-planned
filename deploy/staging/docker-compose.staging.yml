@@ -68,7 +68,8 @@ services:
           /migrations/011_v14_57_wave_g_hardening.sql \
           /migrations/012_v14_58_wave_h_ops_records.sql \
           /migrations/013_v14_60_wave_i_disputes.sql \
-          /migrations/014_v14_66_wave_o_onboarding.sql; do
+          /migrations/014_v14_66_wave_o_onboarding.sql \
+          /migrations/015_v14_67_wave_p_core_loop.sql; do
           echo "[migrate] Applying $$f"
           psql -v ON_ERROR_STOP=1 -f "$$f"
         done
@@ -132,7 +133,11 @@ services:
           atithi_product_v1.onboarding_profiles,
           atithi_product_v1.venue_geofence_configs,
           atithi_product_v1.specialist_licences,
-          atithi_product_v1.user_locale_preferences
+          atithi_product_v1.user_locale_preferences,
+          atithi_product_v1.overtime_adjustments,
+          atithi_product_v1.booking_corrections,
+          atithi_product_v1.buyer_delegations,
+          atithi_product_v1.agency_staff_permissions
           TO app_runtime;
         -- V14.51.1 A51-13, V14.52 Wave B, V14.53 Wave C, V14.54 Wave D, V14.55 Wave E & V14.56 Wave F: append-only / insert-only tables
         REVOKE UPDATE ON
@@ -150,7 +155,8 @@ services:
           atithi_product_v1.referral_attributions,
           atithi_product_v1.dpdp_request_outcomes,
           atithi_product_v1.policy_approvals,
-          atithi_product_v1.dispute_events
+          atithi_product_v1.dispute_events,
+          atithi_product_v1.roster_import_batches
           FROM app_runtime;
         GRANT SELECT, INSERT ON
           atithi_product_v1.attendance_events,
@@ -170,7 +176,8 @@ services:
           atithi_product_v1.referral_attributions,
           atithi_product_v1.dpdp_request_outcomes,
           atithi_product_v1.policy_approvals,
-          atithi_product_v1.dispute_events
+          atithi_product_v1.dispute_events,
+          atithi_product_v1.roster_import_batches
           TO app_runtime;
         REVOKE DELETE, TRUNCATE ON ALL TABLES IN SCHEMA atithi_product_v1 FROM app_runtime;
         GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA atithi_v14 TO app_runtime;
