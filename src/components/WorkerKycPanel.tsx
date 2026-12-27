@@ -25,6 +25,35 @@ export type KycExpiryEvaluationResult =
   | { valid: false; status: 'INVALID_DATE' }
   | { valid: true; status: 'HARD_BLOCK' | 'PENDING_VERIFICATION'; expiryDate: string };
 
+export type MaskedKycInputGuardResult =
+  | { accept: true; value: string }
+  | { accept: false; nextValue: ''; reason: 'LENGTH_OVER_4' | 'INVALID_CHAR' };
+
+/**
+ * Fail-closed input guard applied synchronously in onChange before updating state:
+ * - Any value with length > 4 is immediately rejected and cleared to '' (covers full Aadhaar,
+ *   dotted/spaced/hyphenated IDs, Devanagari 12-digit IDs, PAN, or any >4-char paste).
+ * - Only strict ASCII prefix characters valid for the selected document type are accepted.
+ */
+export function guardMaskedKycInputChange(
+  raw: string,
+  docType: KycDocType
+): MaskedKycInputGuardResult {
+  if (raw.length > 4) {
+    return { accept: false, nextValue: '', reason: 'LENGTH_OVER_4' };
+  }
+  const allowedPattern =
+    docType === 'AADHAAR'
+      ? /^[0-9]{0,4}$/
+      : docType === 'PAN'
+        ? /^[0-9]{0,3}[A-Za-z]?$/
+        : /^[A-Za-z0-9]{0,4}$/;
+  if (!allowedPattern.test(raw)) {
+    return { accept: false, nextValue: '', reason: 'INVALID_CHAR' };
+  }
+  return { accept: true, value: raw };
+}
+
 /**
  * Detects full 12-digit Aadhaar (with/without spaces/hyphens) or full 10-char PAN patterns.
  */
@@ -154,15 +183,29 @@ export function WorkerKycPanel() {
 
   const handleLast4Change = (nextRaw: string) => {
     setRecord(null);
-    if (containsFullKycId(nextRaw)) {
-      setLast4Input('');
-      setClearedFullId(true);
-      setErrorMsg(null);
+    const guard = guardMaskedKycInputChange(nextRaw, docType);
+    if (!guard.accept) {
+      setLast4Input(guard.nextValue);
+      if (guard.reason === 'LENGTH_OVER_4') {
+        setClearedFullId(true);
+        setErrorMsg(null);
+      } else {
+        setClearedFullId(false);
+        setErrorMsg(
+          getLast4ErrorText(
+            docType === 'AADHAAR'
+              ? 'INVALID_AADHAAR_LAST4'
+              : docType === 'PAN'
+                ? 'INVALID_PAN_LAST4'
+                : 'INVALID_LAST4'
+          )
+        );
+      }
       return;
     }
     setClearedFullId(false);
     setErrorMsg(null);
-    setLast4Input(nextRaw);
+    setLast4Input(guard.value);
   };
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {

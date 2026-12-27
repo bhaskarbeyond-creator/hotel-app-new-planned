@@ -6171,7 +6171,13 @@ test('[T-V1450-01] V14.50 All-132-Screens Workbench: total === 132, MISSING === 
 
 test('[T-V14501-01] V14.50.1 Closure: F50-01 full-ID detection, F50-02 per-role shortfall, F50-03 Aadhaar/PAN suffix rules, F50-04 IST expiry date, and EN/TE/HI preview honesty', async () => {
   const [
-    { containsFullKycId, validateMaskedKycInput, getIstIsoDate, evaluateKycDocumentExpiry },
+    {
+      guardMaskedKycInputChange,
+      containsFullKycId,
+      validateMaskedKycInput,
+      getIstIsoDate,
+      evaluateKycDocumentExpiry,
+    },
     { computeMusterTotals },
     enMod,
     teMod,
@@ -6183,6 +6189,53 @@ test('[T-V14501-01] V14.50.1 Closure: F50-01 full-ID detection, F50-02 per-role 
     import('../i18n/te'),
     import('../i18n/hi'),
   ]);
+
+  // F50-01 (V14.50.2 fail-closed max-4 input grammar): dotted, Devanagari 12-digit, and >4-char values cleared
+  for (const blocked of [
+    '1234.5678.9012',
+    '१२३४५६७८९०१२',
+    '12345',
+    '1234 5678 9012',
+    'ABCDE1234F',
+  ]) {
+    assert.deepEqual(guardMaskedKycInputChange(blocked, 'AADHAAR'), {
+      accept: false,
+      nextValue: '',
+      reason: 'LENGTH_OVER_4',
+    });
+    assert.deepEqual(guardMaskedKycInputChange(blocked, 'PAN'), {
+      accept: false,
+      nextValue: '',
+      reason: 'LENGTH_OVER_4',
+    });
+  }
+  assert.deepEqual(guardMaskedKycInputChange('१२३४', 'AADHAAR'), {
+    accept: false,
+    nextValue: '',
+    reason: 'INVALID_CHAR',
+  });
+  assert.deepEqual(guardMaskedKycInputChange('12.3', 'AADHAAR'), {
+    accept: false,
+    nextValue: '',
+    reason: 'INVALID_CHAR',
+  });
+  assert.deepEqual(guardMaskedKycInputChange('12 3', 'AADHAAR'), {
+    accept: false,
+    nextValue: '',
+    reason: 'INVALID_CHAR',
+  });
+  assert.deepEqual(guardMaskedKycInputChange('12-3', 'AADHAAR'), {
+    accept: false,
+    nextValue: '',
+    reason: 'INVALID_CHAR',
+  });
+  assert.deepEqual(guardMaskedKycInputChange('1234', 'AADHAAR'), { accept: true, value: '1234' });
+  assert.deepEqual(guardMaskedKycInputChange('1234', 'PAN'), {
+    accept: false,
+    nextValue: '',
+    reason: 'INVALID_CHAR',
+  });
+  assert.deepEqual(guardMaskedKycInputChange('234F', 'PAN'), { accept: true, value: '234F' });
 
   // F50-01: Full Aadhaar (raw/spaced/hyphenated) and PAN detection
   assert.equal(containsFullKycId('123456789012'), 'FULL_AADHAAR');
