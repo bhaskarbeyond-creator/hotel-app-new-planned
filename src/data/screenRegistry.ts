@@ -195,11 +195,11 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'E6', wave: 'W5', module: 'settlement-ops', priority: 'P2', title: 'Webhook Signature Failure Log', status: 'API_READY', apiRefs: ['POST /api/webhooks/razorpay'] },
   { id: 'E12', wave: 'W5', module: 'settlement-ops', priority: 'P1', title: 'Event-Level Profitability & Shortfall Penalty Reconciliation', status: 'SPEC_TAB_PREVIEW' },
 
-  { id: 'D1', wave: 'W5', module: 'disputes', priority: 'P1', title: 'Dispute Intake & Evidence Hash Log (SHA-256 metadata — no binary storage)', status: 'API_READY', apiRefs: ['GET /api/v1/disputes/cases', 'POST /api/v1/disputes/cases', 'PATCH /api/v1/disputes/cases/:id', 'GET /api/v1/disputes/cases/:id/events'] },
+  { id: 'D1', wave: 'W5', module: 'disputes', priority: 'P1', title: 'Dispute Intake & Evidence Hash Log (self-asserted SHA-256 metadata)', status: 'API_READY', apiRefs: ['GET /api/v1/disputes/cases', 'POST /api/v1/disputes/cases', 'PATCH /api/v1/disputes/cases/:id', 'GET /api/v1/disputes/cases/:id/events'] },
   { id: 'D2', wave: 'W5', module: 'disputes', priority: 'P1', title: 'Zero-Fee Recovery Disqualifier Check', status: 'API_READY', apiRefs: ['GET /api/v1/disputes/cases/:id/split', 'PATCH /api/v1/disputes/cases/:id'] },
   { id: 'D3', wave: 'W5', module: 'disputes', priority: 'P1', title: '55/45 Recovery Split Calculator', status: 'API_READY', apiRefs: ['GET /api/v1/disputes/cases/:id/split'] },
   { id: 'D4', wave: 'W5', module: 'disputes', priority: 'P2', title: 'Arbitration & SLA Escalation Queue', status: 'API_READY', apiRefs: ['GET /api/v1/disputes/cases', 'PATCH /api/v1/disputes/cases/:id'] },
-  { id: 'D5', wave: 'W5', module: 'disputes', priority: 'P2', title: 'Closed Dispute Audit Summary', status: 'API_READY', apiRefs: ['GET /api/v1/disputes/cases', 'GET /api/v1/disputes/cases/:id/events'] },
+  { id: 'D5', wave: 'W5', module: 'disputes', priority: 'P2', title: 'Closed Dispute History (filtered view of closed cases)', status: 'API_READY', apiRefs: ['GET /api/v1/disputes/cases', 'GET /api/v1/disputes/cases/:id/events'] },
 
   { id: 'F3', wave: 'W5', module: 'sponsor-wallets', priority: 'P1', title: 'Sponsor Wallet Balance & Reservation', status: 'API_READY', apiRefs: ['POST /api/sponsor/reservations'] },
   { id: 'F4', wave: 'W5', module: 'sponsor-wallets', priority: 'P1', title: 'Prepaid Trial / Pack-10 / Pack-25 Redemption', status: 'API_READY', apiRefs: ['POST /api/sponsor/reservations'] },

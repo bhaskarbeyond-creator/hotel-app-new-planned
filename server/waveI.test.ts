@@ -314,12 +314,26 @@ test('Wave I auth boundaries, RBAC, worker fee lock, PII rejection & no-DB 503',
     assert.equal(piiAppeal.status, 400);
     assert.equal(piiAppeal.json.code, 'REASON_CONTAINS_PII');
 
-    // 5. Non-ADMIN cannot escalate to ARBITRATION / CLOSED / disqualifiedZeroFee
+    // 5. Non-ADMIN cannot escalate to ARBITRATION / CLOSED / disqualifiedZeroFee (PATCH or POST)
     const privEsc = await jsonReq(baseUrl, 'PATCH', `/api/v1/disputes/cases/${dummyId}`, {
       token: buyerTok,
       body: { rowVersion: 1, status: 'ARBITRATION' },
     });
     assert.equal(privEsc.status, 403);
+
+    for (const tok of [buyerTok, agencyTok]) {
+      const dqPost = await jsonReq(baseUrl, 'POST', '/api/v1/disputes/cases', {
+        token: tok,
+        body: {
+          disputeKind: 'SHORTFALL',
+          claimedPaise: 10000,
+          disqualifiedZeroFee: true,
+          summary: 'Non-admin cannot self-disqualify zero-fee split',
+        },
+      });
+      assert.equal(dqPost.status, 403);
+      assert.equal(dqPost.json.code, 'FORBIDDEN');
+    }
 
     // 6. No-DB -> 503 DATABASE_UNAVAILABLE
     const noDbRes = await jsonReq(baseUrl, 'GET', '/api/v1/disputes/cases', { token: buyerTok });
@@ -583,6 +597,45 @@ test(
 
       // 1. BUYER creates dispute case -> OPENED event + 55/45 split + ₹0 worker fee
       const sha = 'a'.repeat(64);
+      const buyerDqPost = await jsonReq(baseUrl, 'POST', '/api/v1/disputes/cases', {
+        token: buyerATok,
+        body: {
+          disputeKind: 'SHORTFALL',
+          claimedPaise: 10001,
+          disqualifiedZeroFee: true,
+          summary: 'Buyer attempt to set disqualifiedZeroFee',
+        },
+      });
+      assert.equal(buyerDqPost.status, 403);
+      assert.equal(buyerDqPost.json.code, 'FORBIDDEN');
+
+      const agencyDqPost = await jsonReq(baseUrl, 'POST', '/api/v1/disputes/cases', {
+        token: agencyATok,
+        body: {
+          disputeKind: 'SHORTFALL',
+          claimedPaise: 10001,
+          disqualifiedZeroFee: true,
+          summary: 'Agency attempt to set disqualifiedZeroFee',
+        },
+      });
+      assert.equal(agencyDqPost.status, 403);
+      assert.equal(agencyDqPost.json.code, 'FORBIDDEN');
+
+      const adminDqPost = await jsonReq(baseUrl, 'POST', '/api/v1/disputes/cases', {
+        token: adminATok,
+        body: {
+          disputeKind: 'SHORTFALL',
+          claimedPaise: 10001,
+          disqualifiedZeroFee: true,
+          summary: 'Admin allowed to open disqualified dispute',
+        },
+      });
+      assert.equal(adminDqPost.status, 201, JSON.stringify(adminDqPost.json));
+      assert.equal(adminDqPost.json.data.disqualifiedZeroFee, true);
+      assert.equal(adminDqPost.json.data.split.buyerPaise, 0);
+      assert.equal(adminDqPost.json.data.split.agencyPaise, 0);
+      assert.equal(adminDqPost.json.data.split.workerPaise, 0);
+
       const createRes = await jsonReq(baseUrl, 'POST', '/api/v1/disputes/cases', {
         token: buyerATok,
         body: {

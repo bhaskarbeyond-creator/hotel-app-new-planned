@@ -604,6 +604,15 @@ export async function handleWaveIRequest(
             return true;
           }
           const input = parsed.data;
+          if (input.disqualifiedZeroFee === true && principal.role !== 'ADMIN') {
+            sendErr(
+              res,
+              403,
+              'FORBIDDEN',
+              'Only ADMIN can set zero-fee disqualification when opening a dispute'
+            );
+            return true;
+          }
           const cleanSummary = input.summary.trim();
           if (containsWaveIPii(cleanSummary)) {
             sendErr(res, 400, 'SUMMARY_CONTAINS_PII', 'summary must not contain raw PII or exact GPS coordinates');
