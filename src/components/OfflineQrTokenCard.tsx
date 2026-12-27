@@ -5,12 +5,13 @@
  * QR rendering completely offline in the browser, paired with a high-contrast
  * 6-character unambiguous manual contingency code derived from the minted token
  * `jti`. Never fakes clipboard success (`P2-QR-01`) and never claims server
- * attendance verification from local display alone.
+ * attendance verification from local display alone (does not confirm server attendance).
  */
 
 import React, { useMemo, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { AlertCircle, Check, Copy, QrCode, WifiOff } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 const BACKUP_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // Omits ambiguous 0/O/1/I
 
@@ -105,6 +106,7 @@ export function OfflineQrTokenCard({
   /** Optional epoch ms expiry timestamp shown alongside the token card. */
   expiresAtMs?: number;
 }) {
+  const { t } = useI18n();
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const backupCode = useMemo(() => derivePaperBackupCode(jti), [jti]);
   const formattedCode = `${backupCode.slice(0, 3)}-${backupCode.slice(3, 6)}`;
@@ -141,10 +143,10 @@ export function OfflineQrTokenCard({
           <QrCode className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
             {lifecycleStatus === 'REDEEMED'
-              ? `REDEEMED ${purpose} Token`
+              ? `${t('qrCard.redeemedTitle')} (${purpose})`
               : lifecycleStatus === 'EXPIRED'
-                ? `EXPIRED ${purpose} Token`
-                : `Active ${purpose} Token Card`}
+                ? `${t('qrCard.expiredTitle')} (${purpose})`
+                : `${t('qrCard.activeTitle')} (${purpose})`}
           </span>
         </div>
         <span
@@ -159,10 +161,10 @@ export function OfflineQrTokenCard({
           <WifiOff className="h-3 w-3 shrink-0" aria-hidden="true" />
           <span>
             {lifecycleStatus === 'REDEEMED'
-              ? 'REDEEMED — Single-Use Consumed'
+              ? t('qrCard.badgeRedeemed')
               : lifecycleStatus === 'EXPIRED'
-                ? 'EXPIRED — Mint Fresh QR'
-                : 'Manual Contingency (Unverified)'}
+                ? t('qrCard.badgeExpired')
+                : t('qrCard.badgeActive')}
           </span>
         </span>
       </div>
@@ -172,14 +174,14 @@ export function OfflineQrTokenCard({
           role="status"
           className="text-xs text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] rounded-md px-3 py-2.5 leading-relaxed"
         >
-          This {purpose} single-use QR (jti: <span className="font-mono">{jti}</span>) has been <strong>REDEEMED</strong> and confirmed by the server. Its scannable QR code is now hidden to prevent replay.
+          {t('qrCard.redeemedBody')} (<span className="font-mono">{purpose} · jti: {jti}</span>)
         </div>
       ) : lifecycleStatus === 'EXPIRED' ? (
         <div
           role="alert"
           className="text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3 py-2.5 leading-relaxed"
         >
-          This {purpose} QR token expired{expiryLabel ? ` at ${expiryLabel}` : ''}. Mint a fresh token before scanning at the gate.
+          {t('qrCard.expiredBody')} ({purpose}{expiryLabel ? ` · ${expiryLabel}` : ''})
         </div>
       ) : !hasSignedToken ? (
         <div
@@ -187,9 +189,7 @@ export function OfflineQrTokenCard({
           className="flex items-start gap-2 text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3 py-2.5"
         >
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-          <span>
-            Missing signed QR token — refusing to render an unsigned <code>jti</code> fallback. Mint a fresh signed QR token before scanning.
-          </span>
+          <span>{t('qrCard.missingToken')}</span>
         </div>
       ) : (
         <div className="flex flex-col md:flex-row gap-4 items-start md:items-center">
@@ -211,7 +211,7 @@ export function OfflineQrTokenCard({
           <div className="space-y-2 flex-1 min-w-0">
             <div>
               <div className="text-[10px] uppercase tracking-wider font-semibold text-[#475569]">
-                6-Char Manual Contingency Code (Unverified)
+                {t('qrCard.backupCodeLabel')}
               </div>
               <div className="flex flex-wrap items-center gap-2 mt-1">
                 <span
@@ -228,12 +228,12 @@ export function OfflineQrTokenCard({
                   {copyState === 'copied' ? (
                     <>
                       <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>Copied locally</span>
+                      <span>{t('qrCard.copiedLocal')}</span>
                     </>
                   ) : (
                     <>
                       <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>Copy Code</span>
+                      <span>{t('qrCard.copyBtn')}</span>
                     </>
                   )}
                 </button>
@@ -244,17 +244,17 @@ export function OfflineQrTokenCard({
                   className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-[#B91C1C]"
                 >
                   <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Clipboard unavailable — select and copy {formattedCode} manually.</span>
+                  <span>{t('qrCard.copyFailed')} {formattedCode}</span>
                 </p>
               )}
             </div>
 
             <div className="text-[10px] font-mono text-[#475569] break-all">
-              jti: {jti} (single-use; CHECK_OUT requires prior CHECK_IN)
-              {expiryLabel && <> · Expires: {expiryLabel}</>}
+              jti: {jti} ({t('qrCard.jtiNote')})
+              {expiryLabel && <> · {t('qrCard.expiresLabel')}: {expiryLabel}</>}
             </div>
             <p className="text-[11px] text-[#334155] leading-relaxed">
-              This SVG QR and 6-char code are a manual unverified contingency for low-signal halls. Display alone does not confirm server attendance until scanned and accepted online.
+              {t('qrCard.disclaimer')}
             </p>
           </div>
         </div>

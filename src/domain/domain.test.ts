@@ -5312,3 +5312,207 @@ test('[T-V1440-01] V14.40 Behavioral: P1-QR-CONFIRMATION-01 strict clockResponse
   assert.ok(wvSrc.includes('onLCP') && wvSrc.includes('onINP') && wvSrc.includes('onCLS'));
 });
 
+test('[T-V1441-01] V14.41 Behavioral: Policy pack blockers & two-key gate, Haversine geofence checks, i18n key parity, CI e2e job, and lazy Leaflet map', async () => {
+  const fs = await import('fs');
+  const path = await import('path');
+  const [policy, seeds, geofence, enMod, teMod, hiMod] = await Promise.all([
+    import('./policyPack'),
+    import('../data/policyPacks'),
+    import('./geofence'),
+    import('../i18n/en'),
+    import('../i18n/te'),
+    import('../i18n/hi'),
+  ]);
+
+  // 1. Canonical GST state code mappings
+  assert.deepEqual(policy.CANONICAL_GST_STATE_CODES, {
+    'IN-AP': '37',
+    'IN-TS': '36',
+    'IN-TN': '33',
+    'IN-KA': '29',
+  });
+
+  // 2. Seeded AP-VIZAG-001 & TS-HYD-001 are honest BLOCKED drafts with PENDING_COUNSEL
+  const vizag = seeds.getPolicyPackForCity('VIZ');
+  const hyd = seeds.getPolicyPackForCity('HYD');
+  assert.ok(vizag && hyd);
+  assert.equal(vizag.packId, 'AP-VIZAG-001');
+  assert.equal(vizag.stateIso, 'IN-AP');
+  assert.equal(vizag.gstStateCode, '37');
+  assert.equal(vizag.defaultGeofenceRadiusMeters, 150);
+  assert.equal(vizag.primaryLocalLang, 'te');
+  assert.equal(vizag.status, 'BLOCKED');
+  assert.equal(vizag.minimumWagePaisePerShift, policy.PENDING_COUNSEL);
+  assert.equal(policy.getPolicyPackBlockers(vizag, 'BLOCKED', seeds.SEEDED_POLICY_PACKS).length, 0);
+
+  const vizagPilotBlockers = policy.getPolicyPackBlockers(vizag, 'PILOT', seeds.SEEDED_POLICY_PACKS);
+  assert.ok(vizagPilotBlockers.some((b) => b.code === 'MISSING_TWO_KEY_APPROVAL'));
+  assert.ok(vizagPilotBlockers.filter((b) => b.code === 'PENDING_COUNSEL_FIELD').length === 5);
+  assert.equal(policy.canPromotePolicyPack(vizag, 'PILOT', seeds.SEEDED_POLICY_PACKS), false);
+  assert.equal(policy.canPromotePolicyPack(vizag, 'ACTIVE', seeds.SEEDED_POLICY_PACKS), false);
+
+  assert.equal(hyd.packId, 'TS-HYD-001');
+  assert.equal(hyd.stateIso, 'IN-TS');
+  assert.equal(hyd.gstStateCode, '36');
+  assert.equal(hyd.defaultGeofenceRadiusMeters, 200);
+  assert.equal(hyd.primaryLocalLang, 'te');
+  assert.equal(hyd.status, 'BLOCKED');
+  assert.equal(policy.getPolicyPackBlockers(hyd, 'BLOCKED', seeds.SEEDED_POLICY_PACKS).length, 0);
+  assert.ok(policy.getPolicyPackBlockers(hyd, 'ACTIVE', seeds.SEEDED_POLICY_PACKS).length >= 6);
+
+  // 3. Reject GST mismatch, fabricated wage in unapproved draft, overlapping windows, and self-approval
+  const wrongGstBlockers = policy.getPolicyPackBlockers(
+    { ...vizag, gstStateCode: '36' },
+    'BLOCKED'
+  );
+  assert.ok(wrongGstBlockers.some((b) => b.code === 'GST_CODE_MISMATCH'));
+
+  const fabricatedWageBlockers = policy.getPolicyPackBlockers(
+    { ...vizag, minimumWagePaisePerShift: 65000 },
+    'DRAFT'
+  );
+  assert.ok(fabricatedWageBlockers.some((b) => b.code === 'FABRICATED_STATUTORY_VALUE'));
+
+  const selfApprovalBlockers = policy.getPolicyPackBlockers(
+    {
+      ...vizag,
+      createdBy: 'ops-alice',
+      approval: {
+        approvedBy: 'OPS-ALICE',
+        approverRole: 'LEGAL_COUNSEL',
+        approvedAt: '2026-12-26T10:00:00.000Z',
+      },
+    },
+    'PILOT'
+  );
+  assert.ok(selfApprovalBlockers.some((b) => b.code === 'SELF_APPROVAL_FORBIDDEN'));
+
+  const nonOverlappingA = {
+    ...vizag,
+    packId: 'AP-VIZAG-2026-H1',
+    effectiveFrom: '2026-01-01T00:00:00.000Z',
+    effectiveTo: '2026-07-01T00:00:00.000Z',
+  };
+  const nonOverlappingB = {
+    ...vizag,
+    packId: 'AP-VIZAG-2026-H2',
+    effectiveFrom: '2026-07-01T00:00:00.000Z',
+    effectiveTo: '2027-01-01T00:00:00.000Z',
+  };
+  assert.equal(policy.effectiveWindowsOverlap(nonOverlappingA, nonOverlappingB), false);
+
+  const overlappingB = {
+    ...vizag,
+    packId: 'AP-VIZAG-OVERLAP',
+    effectiveFrom: '2026-06-15T00:00:00.000Z',
+    effectiveTo: '2026-12-31T00:00:00.000Z',
+  };
+  assert.equal(policy.effectiveWindowsOverlap(nonOverlappingA, overlappingB), true);
+  assert.ok(
+    policy
+      .getPolicyPackBlockers(overlappingB, 'BLOCKED', [nonOverlappingA])
+      .some((b) => b.code === 'OVERLAPPING_EFFECTIVE_WINDOW')
+  );
+
+  const reversedWindowBlockers = policy.getPolicyPackBlockers(
+    {
+      ...vizag,
+      effectiveFrom: '2026-07-01T00:00:00.000Z',
+      effectiveTo: '2026-07-01T00:00:00.000Z',
+    },
+    'BLOCKED'
+  );
+  assert.ok(reversedWindowBlockers.some((b) => b.code === 'INVALID_EFFECTIVE_WINDOW'));
+
+  // Fully verified pack with distinct LEGAL_COUNSEL approver passes PILOT gate
+  const approvedPack = {
+    ...vizag,
+    status: 'PILOT' as const,
+    createdBy: 'ops-alice',
+    approval: {
+      approvedBy: 'counsel-rao',
+      approverRole: 'LEGAL_COUNSEL' as const,
+      approvedAt: '2026-12-26T12:00:00.000Z',
+    },
+    minimumWagePaisePerShift: 65000,
+    overtimeMultiplier: 2,
+    gstSacCodesConfirmed: ['998513'],
+    shopsAndEstablishmentsRef: 'AP-SHOPS-VERIFIED-REF',
+    dpdpGrievanceOfficerRef: 'DPO-VERIFIED-REF',
+  };
+  assert.equal(policy.canPromotePolicyPack(approvedPack, 'PILOT'), true);
+
+  // 4. Haversine geofence checks & offline text-first fallback
+  const gate = { lat: 17.7145, lng: 83.3212 };
+  const exactZero = geofence.haversineDistanceMeters(gate, gate);
+  assert.equal(Math.round(exactZero), 0);
+
+  const insideEval = geofence.evaluateGeofenceProximity({
+    worker: { lat: 17.7154, lng: 83.3212 }, // ~100 m north
+    gate,
+    radiusMeters: 150,
+    accuracyMeters: 20,
+    gateLabel: 'Venue Gate',
+  });
+  assert.equal(insideEval.status, 'INSIDE');
+  assert.ok(insideEval.distanceMeters > 85 && insideEval.distanceMeters < 115);
+  assert.match(insideEval.fallbackText, /^\d+ m from Venue Gate$/);
+
+  const outsideEval = geofence.evaluateGeofenceProximity({
+    worker: { lat: 17.7185, lng: 83.3212 }, // ~445 m north
+    gate,
+    radiusMeters: 150,
+    accuracyMeters: 20,
+  });
+  assert.equal(outsideEval.status, 'OUTSIDE');
+  assert.ok(outsideEval.fallbackText.includes('m from Venue Gate'));
+
+  const toleranceEval = geofence.evaluateGeofenceProximity({
+    worker: { lat: 17.71605, lng: 83.3212 }, // ~172 m north; 150 + 30 = 180 m
+    gate,
+    radiusMeters: 150,
+    accuracyMeters: 30,
+  });
+  assert.equal(toleranceEval.status, 'INSIDE');
+
+  const lowAccEval = geofence.evaluateGeofenceProximity({
+    worker: { lat: 17.7146, lng: 83.3212 },
+    gate,
+    radiusMeters: 150,
+    accuracyMeters: 250,
+  });
+  assert.equal(lowAccEval.status, 'LOW_ACCURACY');
+
+  assert.equal(geofence.formatGeofenceDistanceText(240), '240 m from Venue Gate');
+
+  // 5. 100% EN / TE / HI i18n key parity & non-empty strings
+  const enKeys = Object.keys(enMod.en).sort();
+  const teKeys = Object.keys(teMod.te).sort();
+  const hiKeys = Object.keys(hiMod.hi).sort();
+  assert.deepEqual(teKeys, enKeys, 'Telugu dictionary keys must exactly match English');
+  assert.deepEqual(hiKeys, enKeys, 'Hindi dictionary keys must exactly match English');
+  for (const key of enKeys as Array<keyof typeof enMod.en>) {
+    assert.ok(enMod.en[key].trim().length > 0, `Empty EN value for ${key}`);
+    assert.ok(teMod.te[key].trim().length > 0, `Empty TE value for ${key}`);
+    assert.ok(hiMod.hi[key].trim().length > 0, `Empty HI value for ${key}`);
+  }
+
+  // 6. CI Playwright e2e job, CityReadinessPanel live blocker wiring, and lazy Leaflet map
+  const root = path.resolve(import.meta.dirname, '../..');
+  const ciSrc = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
+  assert.ok(ciSrc.includes('\n  e2e:\n'));
+  assert.ok(ciSrc.includes('npx playwright install --with-deps chromium'));
+  assert.ok(ciSrc.includes('npm run test:e2e'));
+  assert.ok(ciSrc.includes('if: failure()'));
+  assert.ok(ciSrc.includes('playwright-report/'));
+
+  const panelSrc = fs.readFileSync(path.join(root, 'src/components/CityReadinessPanel.tsx'), 'utf8');
+  assert.ok(panelSrc.includes('getPolicyPackBlockers'));
+  assert.ok(panelSrc.includes("lazy(() => import('./VenueGeofenceCard'))"));
+
+  const mapSrc = fs.readFileSync(path.join(root, 'src/components/VenueGeofenceCard.tsx'), 'utf8');
+  assert.ok(mapSrc.includes("import 'leaflet/dist/leaflet.css'"));
+  assert.ok(mapSrc.includes('openstreetmap.org'));
+});
+
+
