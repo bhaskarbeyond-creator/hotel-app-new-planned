@@ -144,7 +144,7 @@ export function ExecutiveView({
                 <span>External Production Gates: PENDING / NO-GO for live launch</span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-[#0F172A] text-balance leading-tight">
-                v14.26.4-stage4c-frozen (ca253cb): ChatGPT 9.55 / 10 (0 P0 / 0 P1 / 0 P2, 130/130 CI).
+                AtithiOps V14.78 — 108/108 Operational API_READY · CI 3/3 GREEN (0 warnings)
               </h1>
               <p className="mt-3 text-base text-[#475569] leading-relaxed max-w-2xl">
                 Independent audit progression: V14.0 <strong>2.67</strong> → V14.1.1 <strong>6.2</strong> → V14.12{' '}

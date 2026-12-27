@@ -152,7 +152,12 @@ test('[T-WAVE-Y-OFFLINE-01] Wave Y no-show-sweep RBAC/bounds, missing-table safe
     },
   };
   const noopRes = await runTeamLeadNoShowSweep(missingTblClient, TENANT_A, 15);
-  assert.deepEqual(noopRes, { flippedCount: 0, atRiskLeadIds: [] });
+  assert.deepEqual(noopRes, {
+    flippedCount: 0,
+    atRiskLeadIds: [],
+    promotedLeads: [],
+    fallbackBookingIds: [],
+  });
 
   // Invalid UUID guards return zero without querying DB
   const neverClient = {
@@ -163,11 +168,113 @@ test('[T-WAVE-Y-OFFLINE-01] Wave Y no-show-sweep RBAC/bounds, missing-table safe
   assert.deepEqual(await runTeamLeadNoShowSweep(neverClient, 'not-a-uuid', 15), {
     flippedCount: 0,
     atRiskLeadIds: [],
+    promotedLeads: [],
+    fallbackBookingIds: [],
   });
   assert.deepEqual(await runTeamLeadNoShowSweep(neverClient, TENANT_A, 15, 'bad-booking-id'), {
     flippedCount: 0,
     atRiskLeadIds: [],
+    promotedLeads: [],
+    fallbackBookingIds: [],
   });
+
+  // 1b. autoPromote: true promotes backup candidate when eligible pool has another worker
+  const bookingIdMock = 'f0000000-0000-4000-8000-0000000000b1';
+  const flippedLeadMock = 'f0000000-0000-4000-8000-0000000000c1';
+  const promotedLeadMock = 'f0000000-0000-4000-8000-0000000000c2';
+  const backupWorkerMock = 'f0000000-0000-4000-8000-0000000000d2';
+  let sawBackupInsert = false;
+  const promoteMockClient = {
+    query: async (sql: string) => {
+      if (sql.includes("to_regclass('atithi_product_v1.attendance_events')")) {
+        return { rows: [{ has_att: true }] };
+      }
+      if (sql.includes("SET status = 'AT_RISK'")) {
+        return {
+          rows: [
+            {
+              id: flippedLeadMock,
+              booking_id: bookingIdMock,
+              worker_id: WORKER_A,
+              assigned_by_user_id: BUYER_A,
+              valid_from_text: '2026-12-27T10:00:00Z',
+              valid_until_text: '2026-12-27T16:00:00Z',
+              stipend_paise: 20000,
+              booster_paise: 10000,
+            },
+          ],
+        };
+      }
+      if (sql.includes('pg_advisory_xact_lock')) return { rows: [] };
+      if (sql.includes("status IN ('ASSIGNED', 'BACKUP_ACTIVATED')")) return { rows: [] };
+      if (sql.includes("status IN ('REVOKED', 'AT_RISK')")) {
+        return { rows: [{ worker_id: WORKER_A }] };
+      }
+      if (sql.includes('to_regclass(')) {
+        return { rows: [{ has_direct: false, has_att: true, has_inc: false, has_rat: false }] };
+      }
+      if (sql.includes('lead_opt_in = true')) {
+        return { rows: [{ worker_id: backupWorkerMock, verified_shifts: 0, last_led_at: null, recent_leads_30d: 0 }] };
+      }
+      if (sql.includes("'BACKUP_ACTIVATED'")) {
+        sawBackupInsert = true;
+        return { rows: [{ id: promotedLeadMock, worker_id: backupWorkerMock }] };
+      }
+      return { rows: [] };
+    },
+  };
+  const promoteRes = await runTeamLeadNoShowSweep(promoteMockClient, TENANT_A, 15, bookingIdMock, {
+    autoPromote: true,
+    actorUserId: BUYER_A,
+  });
+  assert.equal(sawBackupInsert, true);
+  assert.equal(promoteRes.flippedCount, 1);
+  assert.deepEqual(promoteRes.atRiskLeadIds, [flippedLeadMock]);
+  assert.equal(promoteRes.promotedLeads.length, 1);
+  assert.equal(promoteRes.promotedLeads[0]?.leadId, promotedLeadMock);
+  assert.equal(promoteRes.promotedLeads[0]?.workerId, backupWorkerMock);
+  assert.deepEqual(promoteRes.fallbackBookingIds, []);
+
+  // 1c. autoPromote: true records NO_LEAD_FALLBACK when eligible pool is empty
+  let sawFallbackInsert = false;
+  const fallbackMockClient = {
+    query: async (sql: string) => {
+      if (sql.includes("to_regclass('atithi_product_v1.attendance_events')")) {
+        return { rows: [{ has_att: true }] };
+      }
+      if (sql.includes("SET status = 'AT_RISK'")) {
+        return {
+          rows: [
+            {
+              id: flippedLeadMock,
+              booking_id: bookingIdMock,
+              worker_id: WORKER_A,
+              assigned_by_user_id: BUYER_A,
+              valid_from_text: '2026-12-27T10:00:00Z',
+              valid_until_text: '2026-12-27T16:00:00Z',
+              stipend_paise: 20000,
+              booster_paise: 10000,
+            },
+          ],
+        };
+      }
+      if (sql.includes('to_regclass(')) {
+        return { rows: [{ has_direct: false, has_att: true, has_inc: false, has_rat: false }] };
+      }
+      if (sql.includes("'NO_LEAD_FALLBACK'")) {
+        sawFallbackInsert = true;
+        return { rows: [] };
+      }
+      return { rows: [] };
+    },
+  };
+  const fallbackRes = await runTeamLeadNoShowSweep(fallbackMockClient, TENANT_A, 15, bookingIdMock, {
+    autoPromote: true,
+    actorUserId: BUYER_A,
+  });
+  assert.equal(sawFallbackInsert, true);
+  assert.equal(fallbackRes.promotedLeads.length, 0);
+  assert.deepEqual(fallbackRes.fallbackBookingIds, [bookingIdMock]);
 
   // 2. HTTP RBAC, method, bounds, and O-01 bootstrap validation guards
   const repo = createSeededRepo();
@@ -426,21 +533,30 @@ test(
       assert.equal(nomData?.lead?.status, 'ASSIGNED');
       assert.equal(nomData?.lead?.isColdStart, true);
 
-      // 6. POST /api/wave-x/team-leads/no-show-sweep (ASSIGNED -> AT_RISK before CHECK_IN)
+      // 6. POST /api/wave-x/team-leads/no-show-sweep (ASSIGNED -> AT_RISK before CHECK_IN, autoPromote: true -> NO_LEAD_FALLBACK)
       const sweepRes = await jsonReq(baseUrl, '/api/wave-x/team-leads/no-show-sweep', {
         method: 'POST',
         token: buyerTok,
-        body: { bookingId, graceMinutes: 15 },
+        body: { bookingId, graceMinutes: 15, autoPromote: true },
       });
       assert.equal(sweepRes.status, 200, `No-show sweep failed: ${sweepRes.text}`);
       const sweepData = sweepRes.json?.data as {
         flippedCount?: number;
         atRiskLeadIds?: string[];
         graceMinutes?: number;
+        autoPromote?: boolean;
+        promotedLeads?: unknown[];
+        fallbackBookingIds?: string[];
+        promotedCount?: number;
+        fallbackCount?: number;
       };
       assert.equal(sweepData?.flippedCount, 1);
       assert.equal(sweepData?.graceMinutes, 15);
+      assert.equal(sweepData?.autoPromote, true);
       assert.ok(Array.isArray(sweepData?.atRiskLeadIds) && sweepData.atRiskLeadIds.includes(leadId));
+      assert.equal(sweepData?.promotedCount, 0);
+      assert.equal(sweepData?.fallbackCount, 1);
+      assert.ok(Array.isArray(sweepData?.fallbackBookingIds) && sweepData.fallbackBookingIds.includes(bookingId));
 
       const leadListRes = await jsonReq(baseUrl, `/api/wave-x/team-leads?bookingId=${bookingId}`, {
         token: buyerTok,
@@ -448,6 +564,7 @@ test(
       assert.equal(leadListRes.status, 200);
       const listedItems = (leadListRes.json?.data as { items?: Array<{ id?: string; status?: string }> })?.items ?? [];
       assert.equal(listedItems.find((r) => r.id === leadId)?.status, 'AT_RISK');
+      assert.ok(listedItems.some((r) => r.status === 'NO_LEAD_FALLBACK'), 'Expected NO_LEAD_FALLBACK row after autoPromote sweep');
 
       // 7. Real gate-token + clock CHECK_IN & CHECK_OUT
       const checkInTokenRes = await jsonReq(baseUrl, `/api/v1/assignments/${assignmentId}/gate-token`, {

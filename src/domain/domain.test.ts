@@ -3755,7 +3755,7 @@ test('[T-V1423-01] V14.23 UI/UX pass: title, Product/Engineering toggle, stepper
   const wireframesText = fs.readFileSync(path.join(root, 'src/views/WireframesView.tsx'), 'utf8');
 
   // 1. index.html updated title & og:title
-  assert.ok(indexHtml.includes('AtithiOps — Banquet &amp; Event Staffing Trust OS (V14.23)'));
+  assert.ok(indexHtml.includes('AtithiOps — Banquet &amp; Event Staffing Trust OS (V14.78)'));
   assert.ok(!indexHtml.includes('V13.0 Hotel-First Banquet Reconciliation'));
 
   // 2. App.tsx Product View / Engineering View toggle defaulting to product

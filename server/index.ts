@@ -16,6 +16,7 @@
 
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import crypto from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import {
   checkPgHealth,
   createPgPool,
@@ -2502,7 +2503,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
 }
 
 // Start standalone when invoked directly: `npx tsx server/index.ts`
-const isMain = import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}`;
+const isMain = Boolean(process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href);
 if (isMain) {
   const port = Number(process.env.PORT ?? 4000);
   const pgPool = process.env.DATABASE_URL?.trim() ? createPgPool() : undefined;

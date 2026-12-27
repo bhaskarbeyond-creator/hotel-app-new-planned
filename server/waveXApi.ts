@@ -195,13 +195,14 @@ const createAttestationBodySchema = z.object({
 
 const payoutBonusBodySchema = z.object({
   bookingId: z.string().check(z.refine((v) => STRICT_UUID_REGEX.test(v))),
-  workerId: z.optional(z.string().check(z.refine((v) => STRICT_UUID_REGEX.test(v)))),
+  workerId: z.string().check(z.refine((v) => STRICT_UUID_REGEX.test(v))),
   bonusPaise: z.number().check(z.int(), z.minimum(0), z.maximum(MAX_BONUS_PAISE)),
 });
 
 const noShowSweepBodySchema = z.object({
   bookingId: z.optional(z.string().check(z.refine((v) => STRICT_UUID_REGEX.test(v)))),
   graceMinutes: z.optional(z.number().check(z.int(), z.minimum(0), z.maximum(120))),
+  autoPromote: z.optional(z.boolean()),
 });
 
 class PayloadTooLargeError extends Error {
@@ -703,9 +704,23 @@ async function assertBookingActorAccess(
   return { ok: false, kind: 'FORBIDDEN' };
 }
 
+export interface TeamLeadNoShowPromotion {
+  bookingId: string;
+  leadId: string;
+  workerId: string;
+  workerAlias: string;
+}
+
 export interface TeamLeadNoShowSweepResult {
   flippedCount: number;
   atRiskLeadIds: string[];
+  promotedLeads: TeamLeadNoShowPromotion[];
+  fallbackBookingIds: string[];
+}
+
+export interface TeamLeadNoShowSweepOptions {
+  autoPromote?: boolean;
+  actorUserId?: string;
 }
 
 /**
@@ -713,31 +728,38 @@ export interface TeamLeadNoShowSweepResult {
  * Transitions `ASSIGNED` / `BACKUP_ACTIVATED` leads whose `valid_from <= now() + graceMinutes`
  * and who have NO `CHECK_IN` event in `atithi_product_v1.attendance_events` for that booking
  * to `AT_RISK`, bumping `row_version`.
+ *
+ * When `options.autoPromote === true`, atomically promotes the next eligible non-vetoed,
+ * non-at-risk qualified worker on each affected booking (`BACKUP_ACTIVATED`) or inserts
+ * `NO_LEAD_FALLBACK` when the eligible pool is empty.
  */
 export async function runTeamLeadNoShowSweep(
   client: QueryableClient,
   tenantId: string,
   graceMinutes = 15,
-  bookingId?: string
+  bookingId?: string,
+  options?: TeamLeadNoShowSweepOptions
 ): Promise<TeamLeadNoShowSweepResult> {
   if (!STRICT_UUID_REGEX.test(tenantId)) {
-    return { flippedCount: 0, atRiskLeadIds: [] };
+    return { flippedCount: 0, atRiskLeadIds: [], promotedLeads: [], fallbackBookingIds: [] };
   }
   if (bookingId !== undefined && !STRICT_UUID_REGEX.test(bookingId)) {
-    return { flippedCount: 0, atRiskLeadIds: [] };
+    return { flippedCount: 0, atRiskLeadIds: [], promotedLeads: [], fallbackBookingIds: [] };
   }
+  const normalizedTenantId = tenantId.toLowerCase();
   const safeGrace =
     Number.isInteger(graceMinutes) && graceMinutes >= 0 && graceMinutes <= 120 ? graceMinutes : 15;
+  const autoPromote = options?.autoPromote === true;
 
   const tblQ = await client.query(
     `SELECT to_regclass('atithi_product_v1.attendance_events') IS NOT NULL AS has_att`
   );
   const hasAtt = Boolean((tblQ.rows[0] as { has_att?: unknown } | undefined)?.has_att);
   if (!hasAtt) {
-    return { flippedCount: 0, atRiskLeadIds: [] };
+    return { flippedCount: 0, atRiskLeadIds: [], promotedLeads: [], fallbackBookingIds: [] };
   }
 
-  const params: unknown[] = [tenantId.toLowerCase(), safeGrace];
+  const params: unknown[] = [normalizedTenantId, safeGrace];
   let bookingFilterSql = '';
   if (bookingId) {
     params.push(bookingId.toLowerCase());
@@ -769,14 +791,131 @@ export async function runTeamLeadNoShowSweep(
            AND w.user_id = btl.worker_id
            AND ae.event_type = 'CHECK_IN'
        )
-     RETURNING btl.id`,
+     RETURNING btl.id, btl.booking_id, btl.worker_id, btl.assigned_by_user_id,
+               btl.valid_from::text AS valid_from_text,
+               btl.valid_until::text AS valid_until_text,
+               btl.stipend_paise, btl.booster_paise`,
     params
   );
 
-  const atRiskLeadIds = (updQ.rows as Array<{ id?: unknown }>).map((r) => String(r.id));
+  const flippedRows = updQ.rows as Array<Record<string, unknown>>;
+  const atRiskLeadIds = flippedRows.map((r) => String(r.id));
+  const promotedLeads: TeamLeadNoShowPromotion[] = [];
+  const fallbackBookingIds: string[] = [];
+
+  if (autoPromote && flippedRows.length > 0) {
+    for (const row of flippedRows) {
+      const rowBookingId = String(row.booking_id);
+      await client.query(
+        `SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))`,
+        [normalizedTenantId, rowBookingId]
+      );
+
+      // Guard against concurrent activation on the same booking.
+      const activeQ = await client.query(
+        `SELECT id
+         FROM atithi_product_v1.booking_team_leads
+         WHERE tenant_id = $1
+           AND booking_id = $2
+           AND status IN ('ASSIGNED', 'BACKUP_ACTIVATED')
+         LIMIT 1`,
+        [normalizedTenantId, rowBookingId]
+      );
+      if (activeQ.rows.length > 0) {
+        continue;
+      }
+
+      // Exclude all previously vetoed (REVOKED) or AT_RISK workers on this booking.
+      const exclQ = await client.query(
+        `SELECT DISTINCT worker_id
+         FROM atithi_product_v1.booking_team_leads
+         WHERE tenant_id = $1
+           AND booking_id = $2
+           AND status IN ('REVOKED', 'AT_RISK')
+           AND worker_id IS NOT NULL`,
+        [normalizedTenantId, rowBookingId]
+      );
+      const excludeWorkerIds = (exclQ.rows as Array<{ worker_id?: unknown }>)
+        .map((r) => (r.worker_id ? String(r.worker_id) : ''))
+        .filter((v) => v.length > 0);
+      if (row.worker_id) {
+        const flippedWorker = String(row.worker_id);
+        if (!excludeWorkerIds.includes(flippedWorker)) {
+          excludeWorkerIds.push(flippedWorker);
+        }
+      }
+
+      const assignedBy =
+        options?.actorUserId && STRICT_UUID_REGEX.test(options.actorUserId)
+          ? options.actorUserId.toLowerCase()
+          : String(row.assigned_by_user_id);
+
+      const pick = await selectRotationCandidate(
+        client,
+        normalizedTenantId,
+        rowBookingId,
+        excludeWorkerIds
+      );
+
+      if (!pick.candidate) {
+        await client.query(
+          `INSERT INTO atithi_product_v1.booking_team_leads (
+             tenant_id, booking_id, worker_id, assigned_by_user_id,
+             status, is_cold_start, valid_from, valid_until,
+             stipend_paise, booster_paise, booster_unlocked, veto_reason, row_version
+           )
+           VALUES ($1, $2, NULL, $3, 'NO_LEAD_FALLBACK', false, $4::timestamptz, $5::timestamptz, 0, 0, false, $6, 1)`,
+          [
+            normalizedTenantId,
+            rowBookingId,
+            assignedBy,
+            String(row.valid_from_text),
+            String(row.valid_until_text),
+            'No eligible backup candidate available after no-show sweep',
+          ]
+        );
+        fallbackBookingIds.push(rowBookingId);
+        continue;
+      }
+
+      const bakQ = await client.query(
+        `INSERT INTO atithi_product_v1.booking_team_leads (
+           tenant_id, booking_id, worker_id, assigned_by_user_id,
+           status, is_cold_start, valid_from, valid_until,
+           stipend_paise, booster_paise, booster_unlocked, row_version
+         )
+         VALUES ($1, $2, $3, $4, 'BACKUP_ACTIVATED', $5, $6::timestamptz, $7::timestamptz, $8, $9, false, 1)
+         RETURNING id, worker_id`,
+        [
+          normalizedTenantId,
+          rowBookingId,
+          pick.candidate.workerId,
+          assignedBy,
+          pick.isColdStart,
+          String(row.valid_from_text),
+          String(row.valid_until_text),
+          Number(row.stipend_paise ?? DEFAULT_STIPEND_PAISE),
+          Number(row.booster_paise ?? DEFAULT_BOOSTER_PAISE),
+        ]
+      );
+      const promotedRow = bakQ.rows[0] as { id?: unknown; worker_id?: unknown } | undefined;
+      if (promotedRow?.id && promotedRow?.worker_id) {
+        const promotedWorkerId = String(promotedRow.worker_id);
+        promotedLeads.push({
+          bookingId: rowBookingId,
+          leadId: String(promotedRow.id),
+          workerId: promotedWorkerId,
+          workerAlias: maskWorkerAlias(promotedWorkerId),
+        });
+      }
+    }
+  }
+
   return {
     flippedCount: atRiskLeadIds.length,
     atRiskLeadIds,
+    promotedLeads,
+    fallbackBookingIds,
   };
 }
 
@@ -898,6 +1037,7 @@ export async function handleWaveXRequest(
       }
       const bookingId = parsed.data.bookingId ? parsed.data.bookingId.toLowerCase() : undefined;
       const graceMinutes = parsed.data.graceMinutes ?? 15;
+      const autoPromote = parsed.data.autoPromote === true;
 
       if (!bookingId && principal.role !== 'ADMIN') {
         sendErr(res, 403, 'FORBIDDEN', 'Only ADMIN may run a tenant-wide team lead no-show sweep');
@@ -917,7 +1057,13 @@ export async function handleWaveXRequest(
               return { kind: access.kind };
             }
           }
-          const sweep = await runTeamLeadNoShowSweep(client, principal.tenantId, graceMinutes, bookingId);
+          const sweep = await runTeamLeadNoShowSweep(
+            client,
+            principal.tenantId,
+            graceMinutes,
+            bookingId,
+            { autoPromote, actorUserId: principal.userId }
+          );
           return { kind: 'OK' as const, ...sweep };
         }
       );
@@ -943,6 +1089,11 @@ export async function handleWaveXRequest(
         flippedCount: result.flippedCount,
         atRiskLeadIds: result.atRiskLeadIds,
         graceMinutes,
+        autoPromote,
+        promotedLeads: result.promotedLeads,
+        fallbackBookingIds: result.fallbackBookingIds,
+        promotedCount: result.promotedLeads.length,
+        fallbackCount: result.fallbackBookingIds.length,
       });
       return true;
     }
@@ -1927,8 +2078,6 @@ export async function handleWaveXRequest(
       }
       const principal = await resolvePrincipal(req, res, ctx, ['BUYER', 'ADMIN']);
       if (!principal) return true;
-      const pool = await requireSafePool(res, ctx);
-      if (!pool) return true;
 
       const body = await readJsonBody(req);
       const parsed = payoutBonusBodySchema.safeParse(body);
@@ -1937,7 +2086,7 @@ export async function handleWaveXRequest(
           res,
           400,
           'INVALID_INPUT',
-          `bookingId (UUID) and bonusPaise (0..${MAX_BONUS_PAISE}) are required`
+          `bookingId (UUID), workerId (UUID), and bonusPaise (0..${MAX_BONUS_PAISE}) are required`
         );
         return true;
       }
@@ -1947,7 +2096,10 @@ export async function handleWaveXRequest(
         return true;
       }
       const bookingId = parsed.data.bookingId.toLowerCase();
-      const targetWorkerId = parsed.data.workerId ? parsed.data.workerId.toLowerCase() : null;
+      const targetWorkerId = parsed.data.workerId.toLowerCase();
+
+      const pool = await requireSafePool(res, ctx);
+      if (!pool) return true;
 
       const result = await withTenantTx(
         pool,
@@ -1958,23 +2110,17 @@ export async function handleWaveXRequest(
             return { kind: access.kind };
           }
 
-          const updParams: unknown[] = [principal.tenantId, bookingId, bonusCheck.value];
-          let workerFilterSql = '';
-          if (targetWorkerId) {
-            updParams.push(targetWorkerId);
-            workerFilterSql = ` AND worker_id = $4`;
-          }
-
-          // Strictly guard status = 'SCHEDULED_SANDBOX' so PROCESSING/PAID/FAILED trackers are immutable.
+          // Strictly guard status = 'SCHEDULED_SANDBOX' and scope to a single workerId.
           const updQ = await client.query(
             `UPDATE atithi_product_v1.worker_payout_trackers
              SET bonus_paise = $3,
                  updated_at = now()
              WHERE tenant_id = $1
                AND booking_id = $2
-               AND status = 'SCHEDULED_SANDBOX'${workerFilterSql}
+               AND status = 'SCHEDULED_SANDBOX'
+               AND worker_id = $4
              RETURNING id, worker_id, gross_amount_paise, worker_fee_paise, bonus_paise, status`,
-            updParams
+            [principal.tenantId, bookingId, bonusCheck.value, targetWorkerId]
           );
           return {
             kind: 'UPDATED' as const,

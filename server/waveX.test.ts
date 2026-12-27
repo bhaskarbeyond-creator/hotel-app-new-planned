@@ -246,13 +246,22 @@ test('[T-WAVE-X-OFFLINE-01] Wave X pure validators, PII scrubber, bonus bounds, 
       403
     );
     assert.equal(
-      (await jsonReq(baseUrl, '/api/wave-x/payout-bonus', { method: 'POST', token: agencyTok, body: { bookingId: FAKE_UUID, bonusPaise: 10000 } })).status,
+      (await jsonReq(baseUrl, '/api/wave-x/payout-bonus', { method: 'POST', token: agencyTok, body: { bookingId: FAKE_UUID, workerId: FAKE_UUID, bonusPaise: 10000 } })).status,
       403
     );
     assert.equal(
-      (await jsonReq(baseUrl, '/api/wave-x/payout-bonus', { method: 'POST', token: workerTok, body: { bookingId: FAKE_UUID, bonusPaise: 10000 } })).status,
+      (await jsonReq(baseUrl, '/api/wave-x/payout-bonus', { method: 'POST', token: workerTok, body: { bookingId: FAKE_UUID, workerId: FAKE_UUID, bonusPaise: 10000 } })).status,
       403
     );
+
+    // 400 missing workerId on payout-bonus (prevents accidental booking-wide overwrite)
+    const missingWorkerBonus = await jsonReq(baseUrl, '/api/wave-x/payout-bonus', {
+      method: 'POST',
+      token: buyerTok,
+      body: { bookingId: FAKE_UUID, bonusPaise: 10000 },
+    });
+    assert.equal(missingWorkerBonus.status, 400);
+    assert.equal(missingWorkerBonus.json?.code, 'INVALID_INPUT');
 
     // 405 method guards
     assert.equal((await jsonReq(baseUrl, '/api/wave-x/opt-in', { method: 'DELETE', token: adminTok })).status, 405);
@@ -430,10 +439,19 @@ test(
       const bonusOtherBuyer = await jsonReq(baseUrl, '/api/wave-x/payout-bonus', {
         method: 'POST',
         token: buyerA2Tok,
-        body: { bookingId: bookingA, bonusPaise: 10000 },
+        body: { bookingId: bookingA, workerId: worker1User, bonusPaise: 10000 },
       });
       assert.equal(bonusOtherBuyer.status, 403);
       assert.equal(bonusOtherBuyer.json?.code, 'FORBIDDEN');
+
+      // Omitting workerId MUST fail with 400 INVALID_INPUT (no booking-wide overwrite allowed)
+      const bonusMissingWorker = await jsonReq(baseUrl, '/api/wave-x/payout-bonus', {
+        method: 'POST',
+        token: buyerATok,
+        body: { bookingId: bookingA, bonusPaise: 10000 },
+      });
+      assert.equal(bonusMissingWorker.status, 400);
+      assert.equal(bonusMissingWorker.json?.code, 'INVALID_INPUT');
 
       // Empty pool nomination -> NO_LEAD_FALLBACK (never fails event)
       const nomEmpty = await jsonReq(baseUrl, '/api/wave-x/team-leads/nominate', {

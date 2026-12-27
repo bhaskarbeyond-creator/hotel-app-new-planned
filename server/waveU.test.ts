@@ -454,6 +454,33 @@ test(
       assert.equal(bTenants.status, 200);
       assert.equal(((bTenants.json.data as { items: unknown[] }).items).length, 0);
 
+      // O-01 cross-tenant negative check: Tenant A ADMIN MUST NOT bootstrap role context for Tenant B user
+      const crossTenantCode = `WX_${runTag.slice(0, 8).toUpperCase()}`;
+      const crossBootstrap = await jsonReq(baseUrl, '/api/wave-u/admin/tenants', {
+        method: 'POST',
+        token: adminA1Tok,
+        body: {
+          tenantCode: crossTenantCode,
+          displayName: 'Cross Tenant Attack Venue',
+          businessType: 'HOTEL',
+          reason: 'Attempt to bind foreign tenant user ID',
+          bootstrapAdminUserId: adminB,
+          bootstrapRoleContextLabel: 'Unauthorized Foreign Admin',
+        },
+      });
+      assert.ok(
+        crossBootstrap.status === 404 || crossBootstrap.status === 403,
+        `Expected 404 or 403 for cross-tenant bootstrapAdminUserId, got ${crossBootstrap.status}: ${JSON.stringify(crossBootstrap.json)}`
+      );
+      const leakedCtxCount = await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (c) => {
+        const q = await c.query(
+          `SELECT COUNT(*)::int AS cnt FROM atithi_product_v1.tenant_role_contexts WHERE tenant_id = $1 AND user_id = $2`,
+          [tenantA, adminB]
+        );
+        return Number((q.rows[0] as { cnt?: unknown } | undefined)?.cnt ?? 0);
+      });
+      assert.equal(leakedCtxCount, 0, 'Cross-tenant user must not be inserted into tenant_role_contexts');
+
       // PROVISIONED -> ACTIVE
       const act = await jsonReq(baseUrl, `/api/wave-u/admin/tenants/${rec.id}/status`, {
         method: 'PATCH',

@@ -536,19 +536,17 @@ export async function handleWaveURequest(
         const created = await withTenantTx(pool, txOpts, async (c) => {
           let hasRoleCtxTable = false;
           if (bootstrapAdminUserId) {
+            const userQ = await c.query(
+              `SELECT 1 FROM atithi_product_v1.users WHERE tenant_id = $1 AND id = $2 LIMIT 1`,
+              [principal.tenantId, bootstrapAdminUserId]
+            );
+            if (userQ.rows.length === 0) {
+              return { kind: 'INVALID_BOOTSTRAP_USER' as const };
+            }
             const tblQ = await c.query(
               `SELECT to_regclass('atithi_product_v1.tenant_role_contexts') IS NOT NULL AS has_ctx`
             );
             hasRoleCtxTable = Boolean((tblQ.rows[0] as { has_ctx?: unknown } | undefined)?.has_ctx);
-            if (hasRoleCtxTable) {
-              const userQ = await c.query(
-                `SELECT 1 FROM atithi_product_v1.users WHERE tenant_id = $1 AND id = $2 LIMIT 1`,
-                [principal.tenantId, bootstrapAdminUserId]
-              );
-              if (userQ.rows.length === 0) {
-                return { kind: 'INVALID_BOOTSTRAP_USER' as const };
-              }
-            }
           }
 
           const ins = await c.query(
@@ -661,7 +659,7 @@ export async function handleWaveURequest(
         });
 
         if (created.kind === 'INVALID_BOOTSTRAP_USER') {
-          sendErr(res, 400, 'INVALID_REFERENCE', 'bootstrapAdminUserId was not found in this tenant');
+          sendErr(res, 404, 'USER_NOT_FOUND', 'bootstrapAdminUserId was not found in this tenant');
           return true;
         }
 
