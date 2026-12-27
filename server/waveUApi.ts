@@ -562,32 +562,36 @@ export async function handleWaveURequest(
                $2,
                1
              FROM unnest($3::text[]) AS fk
-             ON CONFLICT (tenant_id, flag_key) DO NOTHING`,
+             ON CONFLICT (tenant_id, flag_key) DO NOTHING
+             RETURNING flag_key`,
             [
               principal.tenantId,
               'Fail-closed default flag on tenant provision',
               [...DEFAULT_BOOTSTRAP_FEATURE_FLAGS],
             ]
           );
-          const bootstrappedFlagsCount = Number(bootstrapRes.rowCount ?? 0);
-
-          await c.query(
-            `INSERT INTO atithi_product_v1.admin_control_audit_log
-               (tenant_id, entity_type, entity_id, action, actor_user_id, before_json, after_json, reason)
-             VALUES ($1, 'FEATURE_FLAG', $2, 'BOOTSTRAP_FLAGS', $3, NULL, $4::jsonb, $5)`,
-            [
-              principal.tenantId,
-              item.id,
-              principal.userId,
-              JSON.stringify({
-                flagKeys: [...DEFAULT_BOOTSTRAP_FEATURE_FLAGS],
-                enabled: false,
-                changeStatus: 'STABLE',
-                bootstrappedFlagsCount,
-              }),
-              'Transactional fail-closed feature flag bootstrap',
-            ]
+          const insertedKeys = (bootstrapRes.rows as Array<{ flag_key: unknown }>).map((r) =>
+            String(r.flag_key)
           );
+          const bootstrappedFlagsCount = insertedKeys.length;
+
+          if (insertedKeys.length > 0) {
+            await c.query(
+              `INSERT INTO atithi_product_v1.admin_control_audit_log
+                 (tenant_id, entity_type, entity_id, action, actor_user_id, before_json, after_json, reason)
+               VALUES ($1, 'FEATURE_FLAG', $2, 'BOOTSTRAP_FLAGS', $3, NULL, $4::jsonb, $5)`,
+              [
+                principal.tenantId,
+                item.id,
+                principal.userId,
+                JSON.stringify({
+                  bootstrappedKeys: insertedKeys,
+                  enabled: false,
+                }),
+                'Transactional fail-closed feature flag bootstrap',
+              ]
+            );
+          }
 
           return { item, bootstrappedFlagsCount };
         });

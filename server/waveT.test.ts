@@ -439,16 +439,17 @@ test(
       });
       assert.equal(clockOutRes.status, 200, `CHECK_OUT clock failed: ${JSON.stringify(clockOutRes.json)}`);
 
-      // Wave B -> W-06: ADMIN approves FINANCE_APPROVED with approvedHeadcount=1
-      // Must rank verifiedWorker (CHECK_IN+CHECK_OUT) ahead of unverifiedWorker and cap inserts to 1.
+      // Wave B -> W-06: ADMIN approves FINANCE_APPROVED with approvedHeadcount=2
+      // P1-1: unverifiedWorker (has_check_in=false) MUST be excluded even with an open slot!
+      // Only verifiedWorker (CHECK_IN+CHECK_OUT) receives a payout tracker.
       const closeRes = await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-closes', {
         method: 'POST',
         token: adminTok,
         body: {
           bookingId: bookingA,
-          approvedHeadcount: 1,
+          approvedHeadcount: 2,
           status: 'FINANCE_APPROVED',
-          notes: 'Verified attendance close for Wave T/V golden path',
+          notes: 'Verified attendance close for Wave W golden path',
         },
       });
       assert.equal(closeRes.status, 201, `Shift close failed: ${JSON.stringify(closeRes.json)}`);
@@ -456,8 +457,11 @@ test(
         payoutTrackersQueued: number;
         reconciliation: {
           approvedHeadcount: number;
+          alreadyQueuedCount: number;
+          remainingSlotsBeforeClose: number;
           eligibleWorkerCount: number;
           verifiedAttendanceCount: number;
+          unverifiedExcludedCount: number;
           excessAssignmentsExcluded: number;
           headcountShortfall: number;
         };
@@ -465,15 +469,18 @@ test(
       assert.equal(
         closeData.payoutTrackersQueued,
         1,
-        'approvedHeadcount=1 must cap payout trackers queued to 1'
+        'Unverified worker without CHECK_IN must be excluded even when approvedHeadcount=2'
       );
-      assert.equal(closeData.reconciliation.approvedHeadcount, 1);
+      assert.equal(closeData.reconciliation.approvedHeadcount, 2);
+      assert.equal(closeData.reconciliation.alreadyQueuedCount, 0);
+      assert.equal(closeData.reconciliation.remainingSlotsBeforeClose, 2);
       assert.equal(closeData.reconciliation.eligibleWorkerCount, 2);
       assert.ok(closeData.reconciliation.verifiedAttendanceCount >= 1);
-      assert.ok(closeData.reconciliation.excessAssignmentsExcluded >= 1);
-      assert.equal(closeData.reconciliation.headcountShortfall, 0);
+      assert.ok(closeData.reconciliation.unverifiedExcludedCount >= 1);
+      assert.equal(closeData.reconciliation.excessAssignmentsExcluded, 0);
+      assert.equal(closeData.reconciliation.headcountShortfall, 1);
 
-      // P1-2: Assert exact DB rows — verifiedWorker (NOT unverifiedWorker or OFFERED) matched to 65000 quote
+      // Assert exact DB rows — verifiedWorker (NOT unverifiedWorker or OFFERED) matched to 65000 quote
       const trackerRows = await withTenantTx(
         pool,
         { tenantId: tenantA, role: 'app_runtime' },
@@ -502,7 +509,7 @@ test(
       assert.equal(Number(trackerRows[0].gross_amount_paise), 65000);
       assert.equal(Number(trackerRows[0].worker_fee_paise), 0);
 
-      // P1-1: Second FINANCE_APPROVED shift close for SAME booking MUST NOT double-queue the worker
+      // P1-2: Second FINANCE_APPROVED close with approvedHeadcount=1 hits cumulative cap (remainingSlots=0)
       const closeRes2 = await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-closes', {
         method: 'POST',
         token: adminTok,
@@ -510,14 +517,23 @@ test(
           bookingId: bookingA,
           approvedHeadcount: 1,
           status: 'FINANCE_APPROVED',
-          notes: 'Repeated finance approval for same booking',
+          notes: 'Repeated finance approval testing cumulative headcount cap',
         },
       });
       assert.equal(closeRes2.status, 201, `Second shift close failed: ${JSON.stringify(closeRes2.json)}`);
+      const close2Data = closeRes2.json.data as {
+        payoutTrackersQueued: number;
+        reconciliation: {
+          alreadyQueuedCount: number;
+          remainingSlotsBeforeClose: number;
+        };
+      };
+      assert.equal(close2Data.reconciliation.alreadyQueuedCount, 1);
+      assert.equal(close2Data.reconciliation.remainingSlotsBeforeClose, 0);
       assert.equal(
-        (closeRes2.json.data as Record<string, unknown>).payoutTrackersQueued,
+        close2Data.payoutTrackersQueued,
         0,
-        'Second FINANCE_APPROVED close for same booking must queue 0 duplicate trackers'
+        'Second FINANCE_APPROVED close with remainingSlotsBeforeClose=0 must queue 0 trackers'
       );
 
       const postRetryCount = await withTenantTx(

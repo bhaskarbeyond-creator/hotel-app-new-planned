@@ -740,8 +740,11 @@ export async function handleWaveBRequest(
           let payoutTrackersQueued = 0;
           let reconciliation: {
             approvedHeadcount: number;
+            alreadyQueuedCount: number;
+            remainingSlotsBeforeClose: number;
             eligibleWorkerCount: number;
             verifiedAttendanceCount: number;
+            unverifiedExcludedCount: number;
             excessAssignmentsExcluded: number;
             headcountShortfall: number;
           } | null = null;
@@ -763,7 +766,24 @@ export async function handleWaveBRequest(
                 }
               | undefined;
             if (tblRow?.trackers_tbl) {
-              const hasCheckInExpr = tblRow.attendance_tbl
+              // Serialize concurrent FINANCE_APPROVED closes for the same booking so
+              // cumulative approvedHeadcount cap cannot race.
+              await client.query(
+                `SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2, 0))`,
+                [principal.tenantId, bookingId]
+              );
+
+              const queuedRes = await client.query(
+                `SELECT COUNT(*)::int AS cnt
+                 FROM atithi_product_v1.worker_payout_trackers
+                 WHERE tenant_id = $1 AND booking_id = $2`,
+                [principal.tenantId, bookingId]
+              );
+              const alreadyQueuedCount = Number(queuedRes.rows[0]?.cnt ?? 0);
+              const remainingSlots = Math.max(0, input.approvedHeadcount - alreadyQueuedCount);
+
+              const hasAttendanceTable = Boolean(tblRow.attendance_tbl);
+              const hasCheckInExpr = hasAttendanceTable
                 ? `EXISTS (
                      SELECT 1
                      FROM atithi_product_v1.attendance_events ae
@@ -773,7 +793,7 @@ export async function handleWaveBRequest(
                        AND ae.event_type = 'CHECK_IN'
                    )`
                 : `false`;
-              const hasCheckOutExpr = tblRow.attendance_tbl
+              const hasCheckOutExpr = hasAttendanceTable
                 ? `EXISTS (
                      SELECT 1
                      FROM atithi_product_v1.attendance_events ae
@@ -783,6 +803,17 @@ export async function handleWaveBRequest(
                        AND ae.event_type = 'CHECK_OUT'
                    )`
                 : `false`;
+              // Note: `atithi_product_v1.attendance_events` stores check-in time in `recorded_at`.
+              const firstCheckInExpr = hasAttendanceTable
+                ? `(
+                     SELECT MIN(ae.recorded_at)
+                     FROM atithi_product_v1.attendance_events ae
+                     WHERE ae.tenant_id = a.tenant_id
+                       AND ae.booking_id = a.booking_id
+                       AND ae.assignment_id = a.id
+                       AND ae.event_type = 'CHECK_IN'
+                   )`
+                : `NULL::timestamptz`;
 
               const wsaUnionSql = tblRow.wsa_tbl
                 ? `UNION ALL
@@ -790,7 +821,8 @@ export async function handleWaveBRequest(
                      wsa.worker_user_id AS worker_id,
                      wsa.agency_user_id,
                      false AS has_check_in,
-                     false AS has_check_out
+                     false AS has_check_out,
+                     NULL::timestamptz AS first_check_in_at
                    FROM atithi_product_v1.worker_shift_assignments wsa
                    WHERE wsa.tenant_id = $1
                      AND wsa.booking_id = $2
@@ -814,7 +846,8 @@ export async function handleWaveBRequest(
                     w.user_id AS worker_id,
                     w.agency_id AS agency_user_id,
                     ${hasCheckInExpr} AS has_check_in,
-                    ${hasCheckOutExpr} AS has_check_out
+                    ${hasCheckOutExpr} AS has_check_out,
+                    ${firstCheckInExpr} AS first_check_in_at
                   FROM atithi_product_v1.assignments a
                   JOIN atithi_product_v1.workers w
                     ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
@@ -829,6 +862,14 @@ export async function handleWaveBRequest(
                     er.worker_id,
                     BOOL_OR(er.has_check_in) AS has_check_in,
                     BOOL_OR(er.has_check_out) AS has_check_out,
+                    MIN(er.first_check_in_at) AS first_check_in_at,
+                    EXISTS (
+                      SELECT 1
+                      FROM atithi_product_v1.worker_payout_trackers existing
+                      WHERE existing.tenant_id = $1
+                        AND existing.booking_id = $2
+                        AND existing.worker_id = er.worker_id
+                    ) AS already_queued,
                     ${quoteAggExpr} AS gross_amount_paise
                   FROM eligible_raw er
                   ${quotesJoinSql}
@@ -840,56 +881,72 @@ export async function handleWaveBRequest(
                 `${eligibleCteSql}
                  SELECT
                    COUNT(*)::int AS eligible_worker_count,
-                   COUNT(*) FILTER (WHERE has_check_in AND has_check_out)::int AS verified_attendance_count
+                   COUNT(*) FILTER (WHERE has_check_in AND has_check_out)::int AS verified_attendance_count,
+                   COUNT(*) FILTER (WHERE NOT has_check_in)::int AS unverified_excluded_count,
+                   COUNT(*) FILTER (WHERE ${hasAttendanceTable ? 'has_check_in AND ' : ''}NOT already_queued)::int AS new_payable_count
                  FROM eligible_ranked`,
                 [principal.tenantId, bookingId]
               );
               const eligibleWorkerCount = Number(statsRes.rows[0]?.eligible_worker_count ?? 0);
               const verifiedAttendanceCount = Number(statsRes.rows[0]?.verified_attendance_count ?? 0);
+              const unverifiedExcludedCount = hasAttendanceTable
+                ? Number(statsRes.rows[0]?.unverified_excluded_count ?? 0)
+                : 0;
+              const newPayableCount = Number(statsRes.rows[0]?.new_payable_count ?? 0);
 
+              if (remainingSlots > 0) {
+                const insertSql = `
+                  ${eligibleCteSql}
+                  INSERT INTO atithi_product_v1.worker_payout_trackers
+                    (tenant_id, worker_id, shift_close_id, booking_id, bank_account_masked, gross_amount_paise, worker_fee_paise, status)
+                  SELECT
+                    $1,
+                    r.worker_id,
+                    $3,
+                    $2,
+                    '****0000',
+                    r.gross_amount_paise,
+                    0,
+                    'SCHEDULED_SANDBOX'
+                  FROM eligible_ranked r
+                  WHERE ${hasAttendanceTable ? 'r.has_check_in = true AND ' : ''}NOT r.already_queued
+                  ORDER BY
+                    (r.has_check_in AND r.has_check_out) DESC,
+                    r.has_check_in DESC,
+                    r.first_check_in_at ASC NULLS LAST,
+                    r.worker_id ASC
+                  LIMIT $4
+                  ON CONFLICT (tenant_id, worker_id, booking_id) WHERE booking_id IS NOT NULL DO NOTHING
+                `;
+
+                const trackerIns = await client.query(insertSql, [
+                  principal.tenantId,
+                  bookingId,
+                  id,
+                  remainingSlots,
+                ]);
+                payoutTrackersQueued = Number(trackerIns.rowCount ?? 0);
+              }
+
+              const totalQueuedAfter = alreadyQueuedCount + payoutTrackersQueued;
               reconciliation = {
                 approvedHeadcount: input.approvedHeadcount,
+                alreadyQueuedCount,
+                remainingSlotsBeforeClose: remainingSlots,
                 eligibleWorkerCount,
                 verifiedAttendanceCount,
-                excessAssignmentsExcluded: Math.max(0, eligibleWorkerCount - input.approvedHeadcount),
-                headcountShortfall: Math.max(0, input.approvedHeadcount - eligibleWorkerCount),
+                unverifiedExcludedCount,
+                excessAssignmentsExcluded: Math.max(0, newPayableCount - remainingSlots),
+                headcountShortfall: Math.max(0, input.approvedHeadcount - totalQueuedAfter),
               };
-
-              const insertSql = `
-                ${eligibleCteSql}
-                INSERT INTO atithi_product_v1.worker_payout_trackers
-                  (tenant_id, worker_id, shift_close_id, booking_id, bank_account_masked, gross_amount_paise, worker_fee_paise, status)
-                SELECT
-                  $1,
-                  r.worker_id,
-                  $3,
-                  $2,
-                  '****0000',
-                  r.gross_amount_paise,
-                  0,
-                  'SCHEDULED_SANDBOX'
-                FROM eligible_ranked r
-                ORDER BY
-                  (CASE WHEN r.has_check_in AND r.has_check_out THEN 0
-                        WHEN r.has_check_in THEN 1
-                        ELSE 2 END) ASC,
-                  r.worker_id ASC
-                LIMIT $4
-                ON CONFLICT (tenant_id, worker_id, booking_id) WHERE booking_id IS NOT NULL DO NOTHING
-              `;
-
-              const trackerIns = await client.query(insertSql, [
-                principal.tenantId,
-                bookingId,
-                id,
-                input.approvedHeadcount,
-              ]);
-              payoutTrackersQueued = Number(trackerIns.rowCount ?? 0);
             } else {
               reconciliation = {
                 approvedHeadcount: input.approvedHeadcount,
+                alreadyQueuedCount: 0,
+                remainingSlotsBeforeClose: input.approvedHeadcount,
                 eligibleWorkerCount: 0,
                 verifiedAttendanceCount: 0,
+                unverifiedExcludedCount: 0,
                 excessAssignmentsExcluded: 0,
                 headcountShortfall: input.approvedHeadcount,
               };

@@ -629,7 +629,57 @@ test(
       // Audit log contains entries and is cross-tenant isolated
       const auditA = await jsonReq(baseUrl, '/api/wave-u/admin/control-audit', { token: adminA1Tok });
       assert.equal(auditA.status, 200);
-      assert.ok(((auditA.json.data as { items: unknown[] }).items).length >= 6);
+      const auditAItems = (auditA.json.data as {
+        items: Array<{
+          action: string;
+          entityId: string;
+          afterJson: { bootstrappedKeys?: string[]; enabled?: boolean };
+        }>;
+      }).items;
+      assert.ok(auditAItems.length >= 6);
+
+      // Wave W P2-2: BOOTSTRAP_FLAGS audit row strictly lists newly inserted keys
+      const bootstrapAuditsFirst = auditAItems.filter(
+        (r) => r.action === 'BOOTSTRAP_FLAGS' && r.entityId === rec.id
+      );
+      assert.equal(bootstrapAuditsFirst.length, 1);
+      assert.equal(bootstrapAuditsFirst[0].afterJson.enabled, false);
+      assert.deepEqual(
+        [...(bootstrapAuditsFirst[0].afterJson.bootstrappedKeys ?? [])].sort(),
+        ['dpdp_auto_export', 'multi_hotel_bidding', 'roster_blasts']
+      );
+
+      // Provisioning another lifecycle record in same tenant must NOT emit BOOTSTRAP_FLAGS
+      // for pre-existing (including already-enabled!) flags
+      const prov2 = await jsonReq(baseUrl, '/api/wave-u/admin/tenants', {
+        method: 'POST',
+        token: adminA1Tok,
+        body: {
+          tenantCode: `WU2_${runTag.slice(0, 7).toUpperCase()}`,
+          displayName: 'Second Lifecycle Record Same Tenant',
+          businessType: 'HOTEL',
+          reason: 'Verify no false BOOTSTRAP_FLAGS audit row',
+        },
+      });
+      assert.equal(prov2.status, 201);
+      const prov2Data = prov2.json.data as {
+        tenant: { id: string };
+        bootstrappedFlagsCount: number;
+      };
+      assert.equal(prov2Data.bootstrappedFlagsCount, 0);
+
+      const auditAAfter = await jsonReq(baseUrl, '/api/wave-u/admin/control-audit', { token: adminA1Tok });
+      assert.equal(auditAAfter.status, 200);
+      const auditAAfterItems = (auditAAfter.json.data as {
+        items: Array<{ action: string; entityId: string }>;
+      }).items;
+      assert.equal(
+        auditAAfterItems.filter(
+          (r) => r.action === 'BOOTSTRAP_FLAGS' && r.entityId === prov2Data.tenant.id
+        ).length,
+        0,
+        'Pre-existing flags must never produce a BOOTSTRAP_FLAGS audit row'
+      );
 
       const auditB = await jsonReq(baseUrl, '/api/wave-u/admin/control-audit', { token: adminBTok });
       assert.equal(auditB.status, 200);
