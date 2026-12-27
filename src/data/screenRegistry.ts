@@ -159,14 +159,14 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
 
   // W4 — Agency Portal & Field Operations (A-00..A-03, C1–C9)
   { id: 'A-00', wave: 'W4', module: 'agency-onboarding', priority: 'P0', title: 'Agency Registration & Eligibility Gate', status: 'WIREFRAME_SPEC' },
-  { id: 'A-01', wave: 'W4', module: 'agency-onboarding', priority: 'P0', title: 'Agency KYC, PAN & Compliance Docs', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'A-01', wave: 'W4', module: 'agency-onboarding', priority: 'P0', title: 'Agency KYC, PAN & Compliance Docs', status: 'API_READY', apiRefs: ['GET /api/v1/marketplace/compliance-docs', 'POST /api/v1/marketplace/compliance-docs'] },
   { id: 'A-02', wave: 'W4', module: 'agency-onboarding', priority: 'P1', title: 'Worker Roster Bulk Import', status: 'SPEC_TAB_PREVIEW' },
   { id: 'A-03', wave: 'W4', module: 'agency-onboarding', priority: 'P1', title: 'Bartender / Specialist Licence Vault', status: 'SPEC_TAB_PREVIEW' },
 
   { id: 'C1', wave: 'W4', module: 'agency-portal', priority: 'P0', title: 'Agency Dashboard & Active Bookings', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'C2', wave: 'W4', module: 'agency-portal', priority: 'P0', title: 'Accept Event & Assign Roster Seats', status: 'WIREFRAME_SPEC' },
+  { id: 'C2', wave: 'W4', module: 'agency-portal', priority: 'P0', title: 'Accept Event & Assign Roster Seats', status: 'API_READY', apiRefs: ['GET /api/v1/marketplace/quotes', 'POST /api/v1/marketplace/quotes', 'POST /api/v1/marketplace/quotes/:id/accept', 'GET /api/v1/marketplace/assignments', 'POST /api/v1/marketplace/assignments', 'POST /api/v1/marketplace/assignments/:id/release'] },
   { id: 'C3', wave: 'W4', module: 'agency-portal', priority: 'P0', title: 'Gate QR Verification & Redeem Console', status: 'API_READY', apiRefs: ['POST /api/qr/redeem', 'POST /api/qr/verify'] },
-  { id: 'C4', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Standby Replacement & No-Show Desk', status: 'WIREFRAME_SPEC' },
+  { id: 'C4', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Standby Replacement & No-Show Desk', status: 'API_READY', apiRefs: ['GET /api/v1/marketplace/standby-claims', 'POST /api/v1/marketplace/standby-claims', 'POST /api/v1/marketplace/standby-claims/:id/release'] },
   { id: 'C5', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Worker Attendance Variance Queue', status: 'WIREFRAME_SPEC' },
   { id: 'C6', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Pre-Settlement Fraud Gate Review', status: 'API_READY', apiRefs: ['POST /api/settlements/evaluate'] },
   { id: 'C7', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Agency Payout Ledger & UTR Statements', status: 'WIREFRAME_SPEC' },
@@ -212,7 +212,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
 
   { id: 'G1', wave: 'W6', module: 'governance', priority: 'P0', title: 'RBAC Matrix & Role Permissions Viewer', status: 'SPEC_TAB_PREVIEW' },
   { id: 'G2', wave: 'W6', module: 'governance', priority: 'P0', title: 'RLS Tenant Isolation Policy Audit', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'G3', wave: 'W6', module: 'governance', priority: 'P1', title: 'Immutable Audit Log Explorer', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'G3', wave: 'W6', module: 'governance', priority: 'P1', title: 'Immutable Audit Log Explorer', status: 'API_READY', apiRefs: ['GET /api/v1/marketplace/audit-log'] },
   { id: 'G4', wave: 'W6', module: 'governance', priority: 'P1', title: 'Key Rotation & Secrets Readiness Checklist', status: 'WIREFRAME_SPEC' },
   { id: 'G5', wave: 'W6', module: 'governance', priority: 'P2', title: 'Board / Investor Evidence Snapshot', status: 'SPEC_TAB_PREVIEW' },
 

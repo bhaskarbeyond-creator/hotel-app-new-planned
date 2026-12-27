@@ -6693,3 +6693,190 @@ test('[T-V1452-01] V14.52 Wave B: race guard, zod/mini schemas, PII filter, scre
   const pilotOpsSrc = fs.readFileSync(path.join(root, 'server/pilotOpsApi.ts'), 'utf8');
   assert.ok(pilotOpsSrc.includes('expiry_date::text AS expiry_date'));
 });
+
+test('[T-V1453-01] V14.53 Wave C: zod/mini schemas, keyset query clamping, screen registry & source invariants', async () => {
+  const {
+    MARKETPLACE_OFFLINE_BADGE,
+    buildKeysetQueryString,
+    complianceDocPageSchema,
+    marketplaceAuditPageSchema,
+    shiftQuotePageSchema,
+    standbyClaimPageSchema,
+    workerAssignmentPageSchema,
+  } = await import('./waveCClient');
+  const { SCREEN_REGISTRY, getScreenCoverageSummary } = await import('../data/screenRegistry');
+
+  // 1. Keyset query builder clamps limit to 100 and serializes sort/dir/cursor/status
+  assert.equal(buildKeysetQueryString({}), '');
+  assert.equal(
+    buildKeysetQueryString({ sort: 'quotedRatePaise', dir: 'desc', limit: 250, cursor: 'abc123', status: 'SENT' }),
+    '?sort=quotedRatePaise&dir=desc&limit=100&cursor=abc123&status=SENT'
+  );
+  assert.equal(buildKeysetQueryString({ limit: 0 }), '');
+
+  // 2. zod/mini page schemas accept valid records and fail closed on invalid/unmasked data
+  assert.equal(
+    shiftQuotePageSchema.safeParse({
+      items: [
+        {
+          id: 'q-1',
+          tenantId: 't-1',
+          bookingId: 'b-1',
+          agencyUserId: 'a-1',
+          quotedRatePaise: 95000,
+          headcount: 10,
+          status: 'SENT',
+          validUntil: null,
+          notes: 'Standard rate',
+          createdAt: '2026-12-27T08:00:00.000Z',
+          updatedAt: '2026-12-27T08:00:00.000Z',
+        },
+      ],
+      nextCursor: 'cursor-1',
+    }).success,
+    true
+  );
+  assert.equal(shiftQuotePageSchema.safeParse({}).success, false);
+  assert.equal(
+    shiftQuotePageSchema.safeParse({ items: [{ id: 'q-1', quotedRatePaise: 0 }], nextCursor: null }).success,
+    false
+  );
+
+  assert.equal(
+    complianceDocPageSchema.safeParse({
+      items: [
+        {
+          id: 'c-1',
+          tenantId: 't-1',
+          agencyUserId: 'a-1',
+          docType: 'FSSAI',
+          refMasked: 'FSS-1A2B3C',
+          expiryDate: '2028-06-30',
+          status: 'VERIFIED',
+          effectiveStatus: 'VERIFIED',
+          createdAt: '2026-12-27T08:00:00.000Z',
+        },
+      ],
+      nextCursor: null,
+    }).success,
+    true
+  );
+  assert.equal(
+    complianceDocPageSchema.safeParse({
+      items: [
+        {
+          id: 'c-1',
+          tenantId: 't-1',
+          agencyUserId: 'a-1',
+          docType: 'FSSAI',
+          refMasked: '123456789012',
+          expiryDate: '2028-06-30',
+          status: 'VERIFIED',
+          effectiveStatus: 'VERIFIED',
+          createdAt: '2026-12-27T08:00:00.000Z',
+        },
+      ],
+      nextCursor: null,
+    }).success,
+    false
+  );
+
+  assert.equal(
+    workerAssignmentPageSchema.safeParse({
+      items: [
+        {
+          id: 'wa-1',
+          tenantId: 't-1',
+          bookingId: 'b-1',
+          agencyUserId: 'a-1',
+          workerUserId: 'w-1',
+          shiftStart: '2027-01-15T10:00:00.000Z',
+          shiftEnd: '2027-01-15T18:00:00.000Z',
+          status: 'ACTIVE',
+          createdAt: '2026-12-27T08:00:00.000Z',
+          updatedAt: '2026-12-27T08:00:00.000Z',
+        },
+      ],
+      nextCursor: null,
+    }).success,
+    true
+  );
+  assert.equal(workerAssignmentPageSchema.safeParse({ items: [{}], nextCursor: null }).success, false);
+
+  assert.equal(
+    standbyClaimPageSchema.safeParse({
+      items: [
+        {
+          id: 'sc-1',
+          tenantId: 't-1',
+          standbyPoolId: 'sp-1',
+          bookingId: 'b-1',
+          claimedByUserId: 'a-1',
+          status: 'CLAIMED',
+          createdAt: '2026-12-27T08:00:00.000Z',
+        },
+      ],
+      nextCursor: null,
+    }).success,
+    true
+  );
+  assert.equal(standbyClaimPageSchema.safeParse({}).success, false);
+
+  assert.equal(
+    marketplaceAuditPageSchema.safeParse({
+      items: [
+        {
+          id: 'au-1',
+          tenantId: 't-1',
+          actorUserId: 'u-1',
+          entityType: 'QUOTE',
+          entityId: 'q-1',
+          action: 'QUOTE_CREATED',
+          metadata: { headcount: 10 },
+          createdAt: '2026-12-27T08:00:00.000Z',
+        },
+      ],
+      nextCursor: null,
+    }).success,
+    true
+  );
+  assert.equal(marketplaceAuditPageSchema.safeParse({}).success, false);
+
+  // 3. Screen registry honest promotion: total 132, MISSING === 0, API_READY === 28
+  const summary = getScreenCoverageSummary();
+  assert.equal(summary.total, 132);
+  assert.equal(summary.byStatus.MISSING, 0);
+  assert.equal(summary.byStatus.API_READY, 28);
+  for (const sid of ['A-01', 'C2', 'C4', 'G3']) {
+    const entry = SCREEN_REGISTRY.find((s) => s.id === sid);
+    assert.ok(entry, `Missing screen ${sid}`);
+    assert.equal(entry.status, 'API_READY', `${sid} should be API_READY`);
+    assert.ok(
+      (entry.apiRefs ?? []).some((r) => r.includes('/api/v1/marketplace/')),
+      `${sid} should reference /api/v1/marketplace/`
+    );
+  }
+
+  // 4. Source & migration invariants
+  const root = path.resolve(import.meta.dirname, '../..');
+  const migSrc = fs.readFileSync(path.join(root, 'db/migrations/007_v14_53_wave_c.sql'), 'utf8');
+  assert.ok(migSrc.includes('CREATE EXTENSION IF NOT EXISTS btree_gist'));
+  assert.ok(migSrc.includes('EXCLUDE USING gist'));
+  assert.ok(migSrc.includes('uq_standby_claims_active'));
+  assert.ok(migSrc.includes('ENABLE ROW LEVEL SECURITY'));
+  assert.ok(migSrc.includes('FORCE ROW LEVEL SECURITY'));
+  assert.ok(!migSrc.includes('CREATE OR REPLACE FUNCTION atithi_product_v1.require_tenant_id'));
+  assert.ok(!migSrc.includes('CREATE OR REPLACE FUNCTION atithi_product_v1.deny_row_mutation'));
+
+  const hubSrc = fs.readFileSync(path.join(root, 'src/views/EnterpriseHubView.tsx'), 'utf8');
+  assert.ok(/lazy\([\s\S]*MarketplaceOpsPanel/.test(hubSrc));
+
+  const panelSrc = fs.readFileSync(path.join(root, 'src/components/MarketplaceOpsPanel.tsx'), 'utf8');
+  assert.ok(panelSrc.includes('usePilotOpsResource'));
+  assert.ok(panelSrc.includes('MARKETPLACE_OFFLINE_BADGE'));
+  assert.equal(MARKETPLACE_OFFLINE_BADGE, 'PREVIEW / OFFLINE — sign in for live PG16');
+
+  const tableSrc = fs.readFileSync(path.join(root, 'src/components/DataTableShell.tsx'), 'utf8');
+  assert.ok(tableSrc.includes('@tanstack/react-table'));
+});
+
