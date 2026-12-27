@@ -1,10 +1,11 @@
 /**
- * AtithiOps V14.45 — Authoritative Indian Mobile Validation (`libphonenumber-js/max`)
+ * AtithiOps V14.45.1 — Hardened Indian Mobile Validation (`libphonenumber-js/max`)
  *
  * Server-only module. Never import from frontend `src/` bundles.
- * - Rejects prohibited ASCII/Unicode control chars and non-space Unicode whitespace before parsing
- * - Uses full `libphonenumber-js/max` metadata to enforce strict `IN` `MOBILE` classification
- *   (rejects landlines, short numbers, toll-free, invalid prefixes, and unsupported characters)
+ * - Rejects prohibited ASCII/Unicode control chars and non-space Unicode whitespace before normalization
+ * - Converts Telugu (`౦-౯`) and Devanagari (`०-९`) digits to ASCII digits (P2-05)
+ * - Enforces balanced parentheses and passes `{ defaultCountry: 'IN', extract: false }` (P2-04)
+ * - Enforces strict `IN` `MOBILE` classification via full `libphonenumber-js/max` metadata
  */
 
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
@@ -17,6 +18,7 @@ export type IndianMobileFailureReason =
   | 'EMPTY'
   | 'PROHIBITED_WHITESPACE_OR_CONTROL'
   | 'UNSUPPORTED_CHARACTERS'
+  | 'UNBALANCED_PARENTHESES'
   | 'INVALID_NUMBER'
   | 'NOT_INDIAN_NUMBER'
   | 'NOT_MOBILE';
@@ -33,9 +35,37 @@ export type ParseIndianMobileResult =
       readonly reason: IndianMobileFailureReason;
     };
 
+function convertIndicDigitsToAscii(input: string): string {
+  let out = '';
+  for (const ch of input) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code >= 0x0c66 && code <= 0x0c6f) {
+      out += String(code - 0x0c66); // Telugu ౦-౯
+    } else if (code >= 0x0966 && code <= 0x096f) {
+      out += String(code - 0x0966); // Devanagari ०-९
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function hasBalancedParentheses(input: string): boolean {
+  let depth = 0;
+  for (const ch of input) {
+    if (ch === '(') depth += 1;
+    else if (ch === ')') {
+      depth -= 1;
+      if (depth < 0) return false;
+    }
+  }
+  return depth === 0;
+}
+
 /**
  * Validates and normalizes an Indian mobile number using `libphonenumber-js/max`.
- * Rejects control characters, NBSP/Unicode whitespace, letters, landlines, and invalid numbers.
+ * Accepts ASCII, Telugu (`౦-౯`), and Devanagari (`०-९`) digits; rejects control chars,
+ * NBSP/Unicode whitespace, letters, unbalanced parens, trailing garbage, and landlines.
  */
 export function parseIndianMobile(raw: unknown): ParseIndianMobileResult {
   if (typeof raw !== 'string') {
@@ -51,16 +81,25 @@ export function parseIndianMobile(raw: unknown): ParseIndianMobileResult {
     return { ok: false, reason: 'EMPTY' };
   }
 
-  if (!ALLOWED_PHONE_CHARS.test(trimmed)) {
+  const asciiNormalized = convertIndicDigitsToAscii(trimmed);
+
+  if (!ALLOWED_PHONE_CHARS.test(asciiNormalized)) {
     return { ok: false, reason: 'UNSUPPORTED_CHARACTERS' };
   }
 
-  const plusCount = (trimmed.match(/\+/g) ?? []).length;
-  if (plusCount > 1 || (plusCount === 1 && !trimmed.startsWith('+'))) {
+  if (!hasBalancedParentheses(asciiNormalized)) {
+    return { ok: false, reason: 'UNBALANCED_PARENTHESES' };
+  }
+
+  const plusCount = (asciiNormalized.match(/\+/g) ?? []).length;
+  if (plusCount > 1 || (plusCount === 1 && !asciiNormalized.startsWith('+'))) {
     return { ok: false, reason: 'UNSUPPORTED_CHARACTERS' };
   }
 
-  const parsed = parsePhoneNumberFromString(trimmed, 'IN');
+  const parsed = parsePhoneNumberFromString(asciiNormalized, {
+    defaultCountry: 'IN',
+    extract: false,
+  });
   if (!parsed || !parsed.isValid()) {
     return { ok: false, reason: 'INVALID_NUMBER' };
   }

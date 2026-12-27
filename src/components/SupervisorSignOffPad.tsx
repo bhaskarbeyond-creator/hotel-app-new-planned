@@ -1,23 +1,34 @@
 /**
- * AtithiOps V14.45 — Strictly Lazy-Loaded Supervisor Sign-Off Pad (`signature_pad`)
+ * AtithiOps V14.45.1 — Hardened Lazy-Loaded Supervisor Sign-Off Pad (`signature_pad`)
  *
  * Touch/mouse canvas component designed for `React.lazy(...)` import so `signature_pad`
  * never inflates the initial entry JS bundle.
- * Honest disclosure: Drawn sign-off is bound to the authenticated session & timestamp,
- * and is NOT a cryptographic Digital Signature Certificate (DSC).
+ * - Preserves drawn strokes across container resizes via `ResizeObserver` + DPR cap `<= 2` (P1-05)
+ * - Monotonic `captureGenRef` + unmount/disabled cancellation guard after async SHA-256 (P1-06)
+ * - Honest disclaimer requiring caller to bind to authenticated session & server timestamp (P2-07)
+ * - Accessible typed-name attestation fallback (`method: 'TYPED_ATTESTATION'`) with 44px targets (P2-08)
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import SignaturePad from 'signature_pad';
-import { CheckCircle2, Eraser, PenLine } from 'lucide-react';
+import { CheckCircle2, Eraser, Keyboard, PenLine } from 'lucide-react';
 import { useI18n, type SupportedLang } from '../i18n';
 
-export interface SupervisorSignOffCapture {
-  readonly pngDataUrl: string;
-  readonly byteSize: number;
-  readonly capturedAtIso: string;
-  readonly sha256Hex: string;
-}
+export type SupervisorSignOffCapture =
+  | {
+      readonly method: 'DRAWN_CANVAS';
+      readonly pngDataUrl: string;
+      readonly byteSize: number;
+      readonly capturedAtIso: string;
+      readonly sha256Hex: string;
+    }
+  | {
+      readonly method: 'TYPED_ATTESTATION';
+      readonly typedFullName: string;
+      readonly attested: true;
+      readonly capturedAtIso: string;
+      readonly sha256Hex: string;
+    };
 
 export interface SupervisorSignOffLabels {
   readonly title: string;
@@ -26,6 +37,11 @@ export interface SupervisorSignOffLabels {
   readonly disclaimer: string;
   readonly canvasAriaLabel: string;
   readonly hashError: string;
+  readonly fallbackToggle: string;
+  readonly fallbackNameLabel: string;
+  readonly fallbackNamePlaceholder: string;
+  readonly fallbackAttestationLabel: string;
+  readonly fallbackSubmitButton: string;
 }
 
 export interface SupervisorSignOffPadProps {
@@ -41,27 +57,45 @@ const DEFAULT_LABELS: Record<SupportedLang, SupervisorSignOffLabels> = {
     clearButton: 'Clear',
     captureButton: 'Capture Sign-Off',
     disclaimer:
-      'Drawn sign-off — bound to authenticated session & timestamp, not a cryptographic DSC',
+      'Drawn sign-off image & SHA-256 hash — caller must bind to authenticated session & server timestamp on submit (not a cryptographic DSC).',
     canvasAriaLabel: 'Draw supervisor sign-off signature',
     hashError: 'Unable to compute SHA-256 digest in this browser context.',
+    fallbackToggle: 'Unable to draw? Type full name + check attestation',
+    fallbackNameLabel: 'Full name',
+    fallbackNamePlaceholder: 'Enter full legal name',
+    fallbackAttestationLabel:
+      'I attest that I reviewed this shift record and approve it under my signed-in account.',
+    fallbackSubmitButton: 'Submit Typed Attestation',
   },
   te: {
     title: 'సూపర్‌వైజర్ సంతకం',
     clearButton: 'తొలగించు',
     captureButton: 'సంతకం సేవ్ చేయండి',
     disclaimer:
-      'గీసిన సంతకం — ధృవీకరించబడిన సెషన్ & సమయానికి మాత్రమే అనుసంధానించబడింది, ఇది క్రిప్టోగ్రాఫిక్ DSC కాదు',
+      'గీసిన సంతకం చిత్రం & SHA-256 హ్యాష్ — సమర్పించేటప్పుడు కాలర్ దీనిని ధృవీకరించిన సెషన్ & సర్వర్ సమయానికి అనుసంధానించాలి (ఇది క్రిప్టోగ్రాఫిక్ DSC కాదు).',
     canvasAriaLabel: 'సూపర్‌వైజర్ సంతకాన్ని గీయండి',
     hashError: 'ఈ బ్రౌజర్‌లో SHA-256 హ్యాష్ లెక్కించలేకపోయాము.',
+    fallbackToggle: 'గీయలేకపోతున్నారా? పూర్తి పేరు టైప్ చేసి ధృవీకరించండి',
+    fallbackNameLabel: 'పూర్తి పేరు',
+    fallbackNamePlaceholder: 'పూర్తి పేరు నమోదు చేయండి',
+    fallbackAttestationLabel:
+      'ఈ షిఫ్ట్ రికార్డును సమీక్షించి, నా ఖాతా ద్వారా ఆమోదిస్తున్నానని ధృవీకరిస్తున్నాను.',
+    fallbackSubmitButton: 'టైప్ చేసిన ధృవీకరణను సమర్పించండి',
   },
   hi: {
     title: 'सुपरवाइज़र हस्ताक्षर',
     clearButton: 'साफ़ करें',
     captureButton: 'हस्ताक्षर दर्ज करें',
     disclaimer:
-      'हस्तलिखित हस्ताक्षर — प्रमाणित सत्र और समय से जुड़ा है, यह क्रिप्टोग्राफ़िक DSC नहीं है',
+      'हस्तलिखित हस्ताक्षर छवि और SHA-256 हैश — सबमिट करते समय कॉलर को इसे प्रमाणित सत्र और सर्वर समय से जोड़ना होगा (यह क्रिप्टोग्राफ़िक DSC नहीं है)।',
     canvasAriaLabel: 'सुपरवाइज़र हस्ताक्षर यहाँ बनाएं',
     hashError: 'इस ब्राउज़र में SHA-256 हैश गणना उपलब्ध नहीं है।',
+    fallbackToggle: 'ड्रॉ नहीं कर सकते? पूरा नाम लिखें और पुष्टि चुनें',
+    fallbackNameLabel: 'पूरा नाम',
+    fallbackNamePlaceholder: 'अपना पूरा नाम दर्ज करें',
+    fallbackAttestationLabel:
+      'मैं पुष्टि करता/करती हूँ कि मैंने इस शिफ़्ट रिकॉर्ड की समीक्षा की है और अपने खाते से इसे स्वीकृत करता/करती हूँ।',
+    fallbackSubmitButton: 'टाइप की गई पुष्टि दर्ज करें',
   },
 };
 
@@ -101,61 +135,74 @@ export default function SupervisorSignOffPad({
     disclaimer: labelOverrides?.disclaimer ?? baseLabels.disclaimer,
     canvasAriaLabel: labelOverrides?.canvasAriaLabel ?? baseLabels.canvasAriaLabel,
     hashError: labelOverrides?.hashError ?? baseLabels.hashError,
+    fallbackToggle: labelOverrides?.fallbackToggle ?? baseLabels.fallbackToggle,
+    fallbackNameLabel: labelOverrides?.fallbackNameLabel ?? baseLabels.fallbackNameLabel,
+    fallbackNamePlaceholder:
+      labelOverrides?.fallbackNamePlaceholder ?? baseLabels.fallbackNamePlaceholder,
+    fallbackAttestationLabel:
+      labelOverrides?.fallbackAttestationLabel ?? baseLabels.fallbackAttestationLabel,
+    fallbackSubmitButton: labelOverrides?.fallbackSubmitButton ?? baseLabels.fallbackSubmitButton,
   };
 
+  const nameInputId = useId();
+  const attestCheckboxId = useId();
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const padRef = useRef<SignaturePad | null>(null);
+  const mountedRef = useRef(true);
+  const disabledRef = useRef(disabled);
+  const captureGenRef = useRef(0);
+  const lastSizeRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
+
   const [hasStroke, setHasStroke] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [useTypedFallback, setUseTypedFallback] = useState(false);
+  const [typedFullName, setTypedFullName] = useState('');
+  const [attested, setAttested] = useState(false);
 
-  const resizeCanvas = useCallback(() => {
+  const resizeCanvasPreservingStrokes = useCallback(() => {
     const canvas = canvasRef.current;
+    const container = containerRef.current;
     const pad = padRef.current;
-    if (!canvas || !pad) return;
-    const ratio = Math.max(window.devicePixelRatio || 1, 1);
-    const width = Math.max(canvas.offsetWidth, 280);
+    if (!canvas || !container || !pad) return;
+
+    const width = Math.max(Math.round(container.clientWidth || canvas.offsetWidth), 280);
     const height = 160;
+    if (lastSizeRef.current.width === width && lastSizeRef.current.height === height) {
+      return;
+    }
+
+    const previousStrokes = pad.toData();
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
     const ctx = canvas.getContext('2d');
     if (ctx) {
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     }
+    lastSizeRef.current = { width, height };
     pad.clear();
-    setHasStroke(false);
+    if (previousStrokes.length > 0) {
+      pad.fromData(previousStrokes);
+    }
+    setHasStroke(!pad.isEmpty());
   }, []);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const pad = new SignaturePad(canvas, {
-      backgroundColor: '#FFFFFF',
-      penColor: '#0F172A',
-      minWidth: 1.2,
-      maxWidth: 2.8,
-    });
-    padRef.current = pad;
-    resizeCanvas();
-
-    const handleEndStroke = () => {
-      setHasStroke(!pad.isEmpty());
-      setErrorText(null);
-    };
-    pad.addEventListener('endStroke', handleEndStroke);
-
-    const handleResize = () => resizeCanvas();
-    window.addEventListener('resize', handleResize);
-
+    mountedRef.current = true;
     return () => {
-      pad.removeEventListener('endStroke', handleEndStroke);
-      window.removeEventListener('resize', handleResize);
-      pad.off();
-      padRef.current = null;
+      mountedRef.current = false;
+      captureGenRef.current += 1;
     };
-  }, [resizeCanvas]);
+  }, []);
 
   useEffect(() => {
+    disabledRef.current = disabled;
+    if (disabled) {
+      captureGenRef.current += 1;
+    }
     const pad = padRef.current;
     if (!pad) return;
     if (disabled) {
@@ -165,33 +212,119 @@ export default function SupervisorSignOffPad({
     }
   }, [disabled]);
 
+  useEffect(() => {
+    if (useTypedFallback) return;
+    const canvas = canvasRef.current;
+    const container = containerRef.current;
+    if (!canvas || !container) return;
+
+    const pad = new SignaturePad(canvas, {
+      backgroundColor: '#FFFFFF',
+      penColor: '#0F172A',
+      minWidth: 1.2,
+      maxWidth: 2.8,
+    });
+    padRef.current = pad;
+    lastSizeRef.current = { width: 0, height: 0 };
+    resizeCanvasPreservingStrokes();
+
+    if (disabledRef.current) {
+      pad.off();
+    }
+
+    const handleEndStroke = () => {
+      if (!mountedRef.current) return;
+      setHasStroke(!pad.isEmpty());
+      setErrorText(null);
+    };
+    pad.addEventListener('endStroke', handleEndStroke);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => {
+        resizeCanvasPreservingStrokes();
+      });
+      observer.observe(container);
+    }
+
+    return () => {
+      observer?.disconnect();
+      pad.removeEventListener('endStroke', handleEndStroke);
+      pad.off();
+      padRef.current = null;
+    };
+  }, [resizeCanvasPreservingStrokes, useTypedFallback]);
+
   const handleClear = useCallback(() => {
+    captureGenRef.current += 1;
     padRef.current?.clear();
     setHasStroke(false);
     setErrorText(null);
   }, []);
 
-  const handleCapture = useCallback(async () => {
+  const handleCaptureDrawn = useCallback(async () => {
     const pad = padRef.current;
-    if (!pad || pad.isEmpty() || disabled) return;
+    if (!pad || pad.isEmpty() || disabledRef.current) return;
+    const gen = ++captureGenRef.current;
     setCapturing(true);
     setErrorText(null);
     try {
       const pngDataUrl = pad.toDataURL('image/png');
       const bytes = decodeDataUrlBytes(pngDataUrl);
       const sha256Hex = await computeSha256Hex(bytes);
+      if (!mountedRef.current || disabledRef.current || captureGenRef.current !== gen) {
+        return;
+      }
       onCapture({
+        method: 'DRAWN_CANVAS',
         pngDataUrl,
         byteSize: bytes.byteLength,
         capturedAtIso: new Date().toISOString(),
         sha256Hex,
       });
     } catch {
-      setErrorText(labels.hashError);
+      if (mountedRef.current && captureGenRef.current === gen) {
+        setErrorText(labels.hashError);
+      }
     } finally {
-      setCapturing(false);
+      if (mountedRef.current && captureGenRef.current === gen) {
+        setCapturing(false);
+      }
     }
-  }, [disabled, labels.hashError, onCapture]);
+  }, [labels.hashError, onCapture]);
+
+  const handleCaptureTyped = useCallback(async () => {
+    const cleanName = typedFullName.trim();
+    if (cleanName.length < 2 || !attested || disabledRef.current) return;
+    const gen = ++captureGenRef.current;
+    const capturedAtIso = new Date().toISOString();
+    setCapturing(true);
+    setErrorText(null);
+    try {
+      const payload = new TextEncoder().encode(`${cleanName}|${capturedAtIso}|TYPED_ATTESTATION`);
+      const sha256Hex = await computeSha256Hex(payload);
+      if (!mountedRef.current || disabledRef.current || captureGenRef.current !== gen) {
+        return;
+      }
+      onCapture({
+        method: 'TYPED_ATTESTATION',
+        typedFullName: cleanName,
+        attested: true,
+        capturedAtIso,
+        sha256Hex,
+      });
+    } catch {
+      if (mountedRef.current && captureGenRef.current === gen) {
+        setErrorText(labels.hashError);
+      }
+    } finally {
+      if (mountedRef.current && captureGenRef.current === gen) {
+        setCapturing(false);
+      }
+    }
+  }, [attested, labels.hashError, onCapture, typedFullName]);
+
+  const canSubmitTyped = typedFullName.trim().length >= 2 && attested && !disabled && !capturing;
 
   return (
     <section
@@ -200,7 +333,11 @@ export default function SupervisorSignOffPad({
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <PenLine className="h-4 w-4 text-slate-700" aria-hidden="true" />
+          {useTypedFallback ? (
+            <Keyboard className="h-4 w-4 text-slate-700" aria-hidden="true" />
+          ) : (
+            <PenLine className="h-4 w-4 text-slate-700" aria-hidden="true" />
+          )}
           <h3 className="text-sm font-semibold text-slate-900">{labels.title}</h3>
         </div>
         {signerLabel && (
@@ -208,13 +345,53 @@ export default function SupervisorSignOffPad({
         )}
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-dashed border-slate-300 bg-white">
-        <canvas
-          ref={canvasRef}
-          className="block h-40 w-full touch-none"
-          aria-label={labels.canvasAriaLabel}
-        />
-      </div>
+      {!useTypedFallback ? (
+        <div
+          ref={containerRef}
+          className="overflow-hidden rounded-lg border border-dashed border-slate-300 bg-white"
+        >
+          <canvas
+            ref={canvasRef}
+            className="block h-40 w-full touch-none"
+            aria-label={labels.canvasAriaLabel}
+          />
+        </div>
+      ) : (
+        <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+          <div>
+            <label
+              htmlFor={nameInputId}
+              className="mb-1 block text-xs font-semibold text-slate-800"
+            >
+              {labels.fallbackNameLabel}
+            </label>
+            <input
+              id={nameInputId}
+              type="text"
+              value={typedFullName}
+              onChange={(e) => setTypedFullName(e.target.value)}
+              placeholder={labels.fallbackNamePlaceholder}
+              disabled={disabled || capturing}
+              autoComplete="name"
+              className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-300 disabled:opacity-50"
+            />
+          </div>
+          <label
+            htmlFor={attestCheckboxId}
+            className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs leading-relaxed text-slate-800"
+          >
+            <input
+              id={attestCheckboxId}
+              type="checkbox"
+              checked={attested}
+              onChange={(e) => setAttested(e.target.checked)}
+              disabled={disabled || capturing}
+              className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-400 text-slate-900 focus:ring-slate-500"
+            />
+            <span>{labels.fallbackAttestationLabel}</span>
+          </label>
+        </div>
+      )}
 
       <p className="mt-2 text-xs leading-relaxed text-slate-600">{labels.disclaimer}</p>
 
@@ -224,25 +401,55 @@ export default function SupervisorSignOffPad({
         </p>
       )}
 
-      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
-          onClick={handleClear}
-          disabled={disabled || capturing || !hasStroke}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+          onClick={() => {
+            captureGenRef.current += 1;
+            setErrorText(null);
+            setUseTypedFallback((prev) => !prev);
+          }}
+          disabled={disabled || capturing}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-slate-700 underline underline-offset-2 transition-colors hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Eraser className="h-4 w-4" aria-hidden="true" />
-          {labels.clearButton}
+          <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
+          {labels.fallbackToggle}
         </button>
-        <button
-          type="button"
-          onClick={handleCapture}
-          disabled={disabled || capturing || !hasStroke}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-          {labels.captureButton}
-        </button>
+
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {!useTypedFallback ? (
+            <>
+              <button
+                type="button"
+                onClick={handleClear}
+                disabled={disabled || capturing || !hasStroke}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Eraser className="h-4 w-4" aria-hidden="true" />
+                {labels.clearButton}
+              </button>
+              <button
+                type="button"
+                onClick={handleCaptureDrawn}
+                disabled={disabled || capturing || !hasStroke}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                {labels.captureButton}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={handleCaptureTyped}
+              disabled={!canSubmitTyped}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              {labels.fallbackSubmitButton}
+            </button>
+          )}
+        </div>
       </div>
     </section>
   );
