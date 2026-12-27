@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
   OPENAPI_YAML_SPEC,
   POSTGRES_MIGRATION_SQL,

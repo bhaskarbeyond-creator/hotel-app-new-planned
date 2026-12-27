@@ -8,7 +8,7 @@
  * attendance verification from local display alone (does not confirm server attendance).
  */
 
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { AlertCircle, Check, Copy, QrCode, WifiOff } from 'lucide-react';
 import { useI18n } from '../i18n';

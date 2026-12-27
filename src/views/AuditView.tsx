@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { COMPLIANCE_REGISTER } from '../data/v122Specs';
 import { getScreenCoverageSummary, UNIVERSAL_17_STATES } from '../data/screenRegistry';
 import {

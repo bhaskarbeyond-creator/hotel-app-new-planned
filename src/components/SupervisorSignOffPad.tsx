@@ -10,7 +10,7 @@
  * - Accessible typed-name attestation fallback (`method: 'TYPED_ATTESTATION'`) with 44px targets (P2-08)
  */
 
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import SignaturePad, { type PointGroup } from 'signature_pad';
 import { CheckCircle2, Eraser, Keyboard, PenLine } from 'lucide-react';
 import { useI18n, type SupportedLang } from '../i18n';

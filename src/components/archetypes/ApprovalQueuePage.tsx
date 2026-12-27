@@ -2,7 +2,7 @@
  * AtithiOps V14.30 — Enterprise Archetype 4: ApprovalQueuePage
  * Evidence card, Approve / Reject / Escalate controls (min-h-11), and maker-checker safeguard note.
  */
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { AlertTriangle, CheckCircle2, ShieldAlert, XCircle } from 'lucide-react';
 import { EmptyState, ErrorBanner } from '../AppStates';
 import { useI18n } from '../../i18n';

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import { transitionShiftStatus, workerSoftwareFeePaise, type ShiftAssignmentStatus } from '../domain/attendance';
 import { INR, formatINR } from '../domain/commercial';

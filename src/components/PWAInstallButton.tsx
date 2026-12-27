@@ -6,7 +6,7 @@
  * Share -> Add to Home Screen guide modal.
  */
 
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Download, Share, X } from 'lucide-react';
 
 interface BeforeInstallPromptEvent extends Event {

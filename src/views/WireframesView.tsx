@@ -185,7 +185,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
   // Hotel form inputs
   const [newTitle, setNewTitle] = useState('Monsoon Gala Reception (Demo)');
   const [newVenue, setNewVenue] = useState('Sample Hall B (Synthetic)');
-  const [newDate, setNewDate] = useState('2026-12-30');
+  const [newDate] = useState('2026-12-30');
   const [newHeadcount, setNewHeadcount] = useState(20);
   const [headcountDraft, setHeadcountDraft] = useState(20);
   const [v2Note, setV2Note] = useState('Adjusted captain overtime note (+30m verified) — pending v2 sign-off');

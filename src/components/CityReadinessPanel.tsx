@@ -7,7 +7,7 @@
  * Strictly lazy-loads Leaflet VenueGeofenceCard on user toggle.
  */
 
-import React, { Suspense, lazy, useMemo, useState } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
 import { CheckCircle2, Clock, MapPin, ShieldAlert } from 'lucide-react';
 import { listLaunchCities, type CityLaunchConfig } from '../data/cityLaunchConfig';
 import {

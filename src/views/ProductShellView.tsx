@@ -66,7 +66,6 @@ import {
   type ClientBookingStatus as BookingStatus,
   type ClientDisputeItem as DisputeItem,
   type ClientQrPurpose as QrPurpose,
-  type ClientReportItem as ReportItem,
   type ClientSessionUser as SessionUser,
   type ClientUserRole as UserRole,
   type ClientWorkerOption as WorkerOption,
