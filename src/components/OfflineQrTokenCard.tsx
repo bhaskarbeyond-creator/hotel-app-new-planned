@@ -1,16 +1,16 @@
 /**
- * AtithiOps V14.35 — P1-11 Offline-Safe Real QR Code & Paper Backup Code Card
+ * AtithiOps V14.36 — P1-11 Offline-Safe Crisp SVG QR Code & Manual Contingency Card
  *
- * Generates a real ISO-standard camera-scannable QR code completely offline in
- * the browser via `qrcode` (`QRCode.toDataURL`), paired with a high-contrast
- * copyable 6-character unambiguous paper backup code derived from the minted
- * token `jti` for low-signal basement banquet halls. Clearly states that local
- * display does NOT confirm server attendance until verified online.
+ * Uses `qrcode.react` (`QRCodeSVG`) for crisp, printable, zero-latency vector
+ * QR rendering completely offline in the browser, paired with a high-contrast
+ * 6-character unambiguous manual contingency code derived from the minted token
+ * `jti`. Never fakes clipboard success (`P2-QR-01`) and never claims server
+ * attendance verification from local display alone.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
-import QRCode from 'qrcode';
-import { Check, Copy, QrCode, WifiOff } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
+import { AlertCircle, Check, Copy, QrCode, WifiOff } from 'lucide-react';
 
 const BACKUP_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // Omits ambiguous 0/O/1/I
 
@@ -25,7 +25,7 @@ function fnv1a32(input: string, seed = 0x811c9dc5): number {
 }
 
 /**
- * Derives a readable, unambiguous 6-character paper backup code from a token `jti`.
+ * Derives a readable, unambiguous 6-character manual contingency code from a token `jti`.
  * Format: `XXXXXX` (e.g., `K7M4PR`).
  */
 export function derivePaperBackupCode(jti: string): string {
@@ -38,7 +38,7 @@ export function derivePaperBackupCode(jti: string): string {
   return out;
 }
 
-/** Builds a deterministic high-contrast boolean matrix helper (kept exported for legacy tests). */
+/** Builds a deterministic high-contrast boolean matrix helper (kept exported for tests). */
 export function buildTokenPreviewMatrix(jti: string, size = 11): boolean[][] {
   const grid: boolean[][] = Array.from({ length: size }, () => Array<boolean>(size).fill(false));
   const paintFinder = (ox: number, oy: number) => {
@@ -68,69 +68,57 @@ export function buildTokenPreviewMatrix(jti: string, size = 11): boolean[][] {
   return grid;
 }
 
-/** Generates a real ISO-standard QR code data URL completely offline in the browser. */
-export async function generateOfflineQrDataUrl(payload: string): Promise<string> {
-  const safePayload = payload.trim();
-  if (!safePayload) {
-    throw new Error('Cannot generate QR code for an empty payload.');
+/**
+ * Pure helper for `P2-QR-01`: returns true ONLY when clipboard write actually
+ * exists and resolves without error. Never fabricates copy success.
+ */
+export async function copyBackupCodeSafely(
+  text: string,
+  clipboard?: { writeText?: (value: string) => Promise<void> } | null
+): Promise<boolean> {
+  if (!clipboard || typeof clipboard.writeText !== 'function') {
+    return false;
   }
-  return QRCode.toDataURL(safePayload, {
-    width: 176,
-    margin: 2,
-    errorCorrectionLevel: 'M',
-    color: {
-      dark: '#0F172A',
-      light: '#FFFFFF',
-    },
-  });
+  try {
+    await clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function OfflineQrTokenCard({
   jti,
+  signedToken,
   purpose,
 }: {
   jti: string;
+  /** Optional signed gate token to encode directly in the scannable QR; falls back to `jti`. */
+  signedToken?: string;
   purpose: 'CHECK_IN' | 'CHECK_OUT';
 }) {
-  const [copied, setCopied] = useState(false);
-  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
-  const [qrError, setQrError] = useState<string | null>(null);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const backupCode = useMemo(() => derivePaperBackupCode(jti), [jti]);
   const formattedCode = `${backupCode.slice(0, 3)}-${backupCode.slice(3, 6)}`;
-
-  useEffect(() => {
-    let active = true;
-    setQrDataUrl(null);
-    setQrError(null);
-    generateOfflineQrDataUrl(jti)
-      .then((url) => {
-        if (active) setQrDataUrl(url);
-      })
-      .catch(() => {
-        if (active) setQrError('QR render unavailable; use the 6-char paper backup code.');
-      });
-    return () => {
-      active = false;
-    };
-  }, [jti]);
+  const qrValue = (signedToken?.trim() || jti.trim() || 'UNSET');
 
   const handleCopy = async () => {
-    try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(backupCode);
-      }
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard may be blocked in restricted iframes; user can still read code visually
-      setCopied(false);
+    const ok = await copyBackupCodeSafely(
+      backupCode,
+      typeof navigator !== 'undefined' ? navigator.clipboard : null
+    );
+    if (ok) {
+      setCopyState('copied');
+      window.setTimeout(() => setCopyState('idle'), 2000);
+    } else {
+      setCopyState('failed');
     }
   };
 
   return (
     <div
       role="region"
-      aria-label={`Active ${purpose} QR token and paper backup code`}
+      aria-label={`Active ${purpose} QR token and manual contingency code`}
       className="bg-white border-2 border-[#0F172A] rounded-lg p-3.5 text-[#0F172A] space-y-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2">
@@ -140,34 +128,27 @@ export function OfflineQrTokenCard({
         </div>
         <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-0.5 bg-[#FFFBEB] text-[#78350F] border border-[#FCD34D] rounded">
           <WifiOff className="h-3 w-3 shrink-0" aria-hidden="true" />
-          <span>Basement Backup Ready</span>
+          <span>Manual Contingency (Unverified)</span>
         </span>
       </div>
 
       <div className="flex flex-col sm:flex-row gap-3.5 items-start sm:items-center">
-        {/* Real ISO-standard camera-scannable QR code rendered completely offline */}
+        {/* Crisp, printable, zero-latency SVG QR code via qrcode.react */}
         <div className="bg-white border-2 border-[#0F172A] p-1.5 rounded shrink-0 flex items-center justify-center w-[104px] h-[104px]">
-          {qrDataUrl ? (
-            <img
-              src={qrDataUrl}
-              width={88}
-              height={88}
-              alt={`Scannable ${purpose} QR code for token ${jti}`}
-              className="block w-[88px] h-[88px]"
-            />
-          ) : qrError ? (
-            <span className="text-[10px] text-center text-[#9A3412] leading-tight px-1">
-              {qrError}
-            </span>
-          ) : (
-            <span className="text-[10px] font-mono text-[#64748B]">Rendering…</span>
-          )}
+          <QRCodeSVG
+            value={qrValue}
+            size={88}
+            level="M"
+            fgColor="#0F172A"
+            bgColor="#FFFFFF"
+            title={`Scannable ${purpose} QR code for token ${jti}`}
+          />
         </div>
 
         <div className="space-y-2 flex-1 min-w-0">
           <div>
             <div className="text-[10px] uppercase tracking-wider font-semibold text-[#475569]">
-              6-Char Paper Backup Code
+              6-Char Manual Contingency Code (Unverified)
             </div>
             <div className="flex flex-wrap items-center gap-2 mt-1">
               <span
@@ -181,7 +162,7 @@ export function OfflineQrTokenCard({
                 onClick={() => void handleCopy()}
                 className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 text-xs font-medium bg-[#0F172A] text-white rounded hover:bg-[#1E293B]"
               >
-                {copied ? (
+                {copyState === 'copied' ? (
                   <>
                     <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>Copied locally</span>
@@ -194,13 +175,22 @@ export function OfflineQrTokenCard({
                 )}
               </button>
             </div>
+            {copyState === 'failed' && (
+              <p
+                role="alert"
+                className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-[#B91C1C]"
+              >
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Clipboard unavailable — select and copy {formattedCode} manually.</span>
+              </p>
+            )}
           </div>
 
           <div className="text-[10px] font-mono text-[#475569] break-all">
             jti: {jti} (single-use; CHECK_OUT requires prior CHECK_IN)
           </div>
           <p className="text-[11px] text-[#334155] leading-relaxed">
-            Low-signal basement banquet hall fallback: scan this offline-rendered QR code or show the 6-char code to the gate supervisor for manual log entry. Display alone does not confirm server attendance.
+            This SVG QR and 6-char code are a manual unverified contingency for low-signal halls. Display alone does not confirm server attendance until scanned and accepted online.
           </p>
         </div>
       </div>

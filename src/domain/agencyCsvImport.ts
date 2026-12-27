@@ -1,11 +1,10 @@
 /**
- * AtithiOps V14.35 — 10-Minute WhatsApp/Excel Agency CSV Roster Importer
+ * AtithiOps V14.36 — 10-Minute WhatsApp/Excel Agency CSV Roster Importer
  *
  * Uses `papaparse` internally for battle-tested Excel/WhatsApp CSV parsing
  * (quoted commas, multiline quoted fields, escaped quotes, UTF-8 BOM, and
- * CRLF/LF/CR endings). Preserves exact exported API, auto-mapped header aliases,
- * Indian mobile normalization (+91 / 10-digit / Indic digits), and duplicate
- * phone detection. Never performs network calls.
+ * CRLF/LF/CR endings). Enforces safe byte size (`2 MB`) and max row (`2,000`)
+ * caps (`P2-CSV-02`) and rejects unterminated quoted fields cleanly (`P2-CSV-01`).
  */
 
 import Papa from 'papaparse';
@@ -40,6 +39,10 @@ export interface AgencyCsvImportResult {
   totalDataRows: number;
   error?: string;
 }
+
+/** P2-CSV-02: Safe client-side CSV bounds to prevent browser tab freezes/OOM. */
+export const MAX_CSV_BYTES = 2 * 1024 * 1024; // 2 MB
+export const MAX_CSV_ROWS = 2000;
 
 const HEADER_ALIASES: Record<CsvCanonicalField, readonly string[]> = {
   name: [
@@ -93,6 +96,13 @@ const HEADER_ALIASES: Record<CsvCanonicalField, readonly string[]> = {
   ],
 };
 
+function getUtf8ByteLength(text: string): number {
+  if (typeof TextEncoder !== 'undefined') {
+    return new TextEncoder().encode(text).byteLength;
+  }
+  return text.length * 3;
+}
+
 function normalizeHeaderToken(header: string): string {
   return header
     .replace(/^\uFEFF/, '')
@@ -144,21 +154,61 @@ export function normalizeIndianPhone(raw: string): string | null {
   return `+91${tenDigit}`;
 }
 
+interface InternalParseResult {
+  rows: string[][];
+  error?: string;
+}
+
+function parseCsvWithGuards(rawCsv: string): InternalParseResult {
+  if (getUtf8ByteLength(rawCsv) > MAX_CSV_BYTES) {
+    return {
+      rows: [],
+      error: `CSV exceeds maximum allowed size (${MAX_CSV_BYTES / (1024 * 1024)} MB). Split the roster into smaller files.`,
+    };
+  }
+  const text = rawCsv.replace(/^\uFEFF/, '');
+  if (text.trim().length === 0) return { rows: [] };
+
+  const parsed = Papa.parse<string[]>(text, {
+    header: false,
+    skipEmptyLines: 'greedy',
+    dynamicTyping: false,
+    // Stop early if file clearly exceeds header + MAX_CSV_ROWS
+    preview: MAX_CSV_ROWS + 2,
+  });
+
+  // P2-CSV-01: Explicitly reject malformed CSV with unterminated quoted fields
+  const quoteErr = parsed.errors.find(
+    (err) => err.code === 'MissingQuotes' || err.type === 'Quotes'
+  );
+  if (quoteErr) {
+    return {
+      rows: [],
+      error: `Malformed CSV: unterminated or invalid quoted field near row ${(quoteErr.row ?? 0) + 1}.`,
+    };
+  }
+
+  const rows = parsed.data
+    .map((row) => row.map((cell) => (typeof cell === 'string' ? cell : String(cell ?? ''))))
+    .filter((r) => r.some((cell) => cell.trim().length > 0));
+
+  const dataRowCount = Math.max(0, rows.length - 1);
+  if (dataRowCount > MAX_CSV_ROWS) {
+    return {
+      rows: [],
+      error: `CSV exceeds maximum allowed row count (${MAX_CSV_ROWS} worker rows). Split the file and retry.`,
+    };
+  }
+
+  return { rows };
+}
+
 /**
  * Parses CSV text via `papaparse`, supporting quoted fields, escaped quotes,
  * embedded commas, multiline quoted fields, BOM stripping, and CRLF/LF/CR endings.
  */
 export function parseCsvRecords(rawCsv: string): string[][] {
-  const text = rawCsv.replace(/^\uFEFF/, '');
-  if (text.trim().length === 0) return [];
-  const parsed = Papa.parse<string[]>(text, {
-    header: false,
-    skipEmptyLines: 'greedy',
-    dynamicTyping: false,
-  });
-  return parsed.data
-    .map((row) => row.map((cell) => (typeof cell === 'string' ? cell : String(cell ?? ''))))
-    .filter((r) => r.some((cell) => cell.trim().length > 0));
+  return parseCsvWithGuards(rawCsv).rows;
 }
 
 function autoMapColumns(headers: readonly string[]): {
@@ -225,7 +275,20 @@ export function importAgencyRosterCsv(rawCsv: string): AgencyCsvImportResult {
     };
   }
 
-  const records = parseCsvRecords(rawCsv);
+  const parsed = parseCsvWithGuards(rawCsv);
+  if (parsed.error) {
+    return {
+      validRows: [],
+      invalidRows: [],
+      duplicateCount: 0,
+      columnMap: emptyMap,
+      headerMap: emptyHeaderMap,
+      totalDataRows: 0,
+      error: parsed.error,
+    };
+  }
+
+  const records = parsed.rows;
   if (records.length === 0) {
     return {
       validRows: [],

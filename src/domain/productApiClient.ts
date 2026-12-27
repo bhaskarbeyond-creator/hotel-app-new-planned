@@ -1,13 +1,13 @@
 /**
- * AtithiOps V14.35 — Client Session Generation Guard (P1-09A/B/C),
- * Identity-Bound Draft Protection, Date Validation & Zod-Backed Runtime
+ * AtithiOps V14.36 — Client Session Generation Guard (P1-09A/B/C),
+ * Identity-Bound Draft Protection, Date Validation & `zod/mini` Runtime
  * Response Schema Validators (P1-10A/B).
  *
  * Pure TypeScript module (zero React / DOM / Node dependencies) so it can be
  * shared by ProductShellView and exercised directly in domain unit tests.
  */
 
-import { z } from 'zod';
+import * as z from 'zod/mini';
 
 export type ClientUserRole = 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN';
 export type ClientPersistenceMode = 'memory' | 'postgres';
@@ -265,7 +265,7 @@ export function createSessionGenGuard(): SessionGenGuard {
 }
 
 // ---------------------------------------------------------------------------
-// P1-09C: Same-Session Detail Request Race Guard
+// P1-09C: Same-Session Detail Request Race Guard & Selection Protection
 // ---------------------------------------------------------------------------
 
 export interface DetailRequestTracker {
@@ -311,6 +311,18 @@ export function createDetailRequestTracker(): DetailRequestTracker {
   };
 }
 
+/**
+ * Ensures a completing mutation only refreshes detail view for the booking the
+ * user is currently viewing, never overriding a newer selection.
+ */
+export function shouldRefreshBookingSelection(
+  targetBookingId: string,
+  currentSelectedBookingId: string | null
+): boolean {
+  if (!targetBookingId || !currentSelectedBookingId) return false;
+  return targetBookingId === currentSelectedBookingId;
+}
+
 // ---------------------------------------------------------------------------
 // P2-03: Booking Date Range Validation (never throws RangeError)
 // ---------------------------------------------------------------------------
@@ -347,24 +359,28 @@ export function validateBookingDateRange(
 }
 
 // ---------------------------------------------------------------------------
-// P1-10A/B: Strict Zod Runtime Response Schema Validators
+// P1-10A/B: Strict `zod/mini` Runtime Response Schema Validators
 // ---------------------------------------------------------------------------
 
 const nonEmptyStringSchema = z
   .string()
-  .refine((value) => value.trim().length > 0, { message: 'Must be a non-empty string.' });
+  .check(z.refine((value) => value.trim().length > 0, { message: 'Must be a non-empty string.' }));
 
 const safeNonNegIntSchema = z
   .number()
-  .int()
-  .min(0)
-  .refine((n) => Number.isSafeInteger(n), { message: 'Must be a safe non-negative integer.' });
+  .check(
+    z.int(),
+    z.minimum(0),
+    z.refine((n) => Number.isSafeInteger(n), { message: 'Must be a safe non-negative integer.' })
+  );
 
 const safePosIntSchema = z
   .number()
-  .int()
-  .min(1)
-  .refine((n) => Number.isSafeInteger(n), { message: 'Must be a safe positive integer.' });
+  .check(
+    z.int(),
+    z.minimum(1),
+    z.refine((n) => Number.isSafeInteger(n), { message: 'Must be a safe positive integer.' })
+  );
 
 const userRoleSchema = z.enum(['BUYER', 'AGENCY', 'WORKER', 'ADMIN']);
 const persistenceModeSchema = z.enum(['memory', 'postgres']);
@@ -386,11 +402,7 @@ export const sessionUserSchema = z.object({
   tenantId: nonEmptyStringSchema,
   role: userRoleSchema,
   displayName: nonEmptyStringSchema,
-  propertyId: z
-    .string()
-    .nullable()
-    .optional()
-    .transform((v) => v ?? null),
+  propertyId: z.optional(z.nullable(z.string())),
 });
 
 export const workerOptionSchema = z.object({
@@ -402,7 +414,7 @@ export const bookingItemSchema = z.object({
   id: nonEmptyStringSchema,
   tenantId: nonEmptyStringSchema,
   buyerUserId: nonEmptyStringSchema,
-  agencyTenantId: z.string().nullable(),
+  agencyTenantId: z.nullable(z.string()),
   propertyId: nonEmptyStringSchema,
   title: z.string(),
   roleCode: nonEmptyStringSchema,
@@ -420,13 +432,13 @@ export const assignmentItemSchema = z.object({
   bookingId: nonEmptyStringSchema,
   seatNo: safePosIntSchema,
   workerId: nonEmptyStringSchema,
-  workerUserId: z.string().nullable(),
+  workerUserId: z.nullable(z.string()),
   workerName: z.string(),
   status: assignmentStatusSchema,
-  replacesId: z.string().nullable(),
+  replacesId: z.nullable(z.string()),
   rowVersion: safePosIntSchema,
-  checkedInAt: z.string().nullable(),
-  checkedOutAt: z.string().nullable(),
+  checkedInAt: z.nullable(z.string()),
+  checkedOutAt: z.nullable(z.string()),
   createdAt: nonEmptyStringSchema,
 });
 
@@ -437,7 +449,7 @@ export const reportItemSchema = z.object({
   revisionNo: safePosIntSchema,
   submittedBy: nonEmptyStringSchema,
   verifiedHeadcount: safeNonNegIntSchema,
-  approvedBy: z.string().nullable(),
+  approvedBy: z.nullable(z.string()),
   status: reportStatusSchema,
   notes: z.string(),
   createdAt: nonEmptyStringSchema,
@@ -448,10 +460,10 @@ export const disputeItemSchema = z.object({
   tenantId: nonEmptyStringSchema,
   bookingId: nonEmptyStringSchema,
   openedBy: nonEmptyStringSchema,
-  resolvedBy: z.string().nullable(),
+  resolvedBy: z.nullable(z.string()),
   status: disputeStatusSchema,
   evidenceNote: z.string(),
-  resolutionNote: z.string().nullable(),
+  resolutionNote: z.nullable(z.string()),
   rowVersion: safePosIntSchema,
   createdAt: nonEmptyStringSchema,
 });
@@ -470,10 +482,10 @@ export const logoutResponseSchema = z.object({
 
 export const bookingsListResponseSchema = z.object({
   items: z.array(bookingItemSchema),
-  nextCursor: z.string().nullable(),
+  nextCursor: z.nullable(z.string()),
   total: safeNonNegIntSchema,
-  availableWorkers: z.array(workerOptionSchema).optional(),
-  persistenceMode: persistenceModeSchema.optional(),
+  availableWorkers: z.optional(z.array(workerOptionSchema)),
+  persistenceMode: z.optional(persistenceModeSchema),
 });
 
 export const bookingDetailResponseSchema = z.object({
@@ -486,7 +498,7 @@ export const bookingDetailResponseSchema = z.object({
 
 export const bookingMutationResponseSchema = z.object({
   booking: bookingItemSchema,
-  idempotentReplay: z.boolean().optional(),
+  idempotentReplay: z.optional(z.boolean()),
 });
 
 export const assignmentMutationResponseSchema = z.object({
@@ -503,10 +515,10 @@ export const gateTokenResponseSchema = z.object({
 export const clockResponseSchema = z.object({
   clocked: z.literal(true),
   jti: nonEmptyStringSchema,
-  action: qrPurposeSchema.optional(),
-  assignment: assignmentItemSchema.optional(),
-  booking: bookingItemSchema.optional(),
-  persistenceMode: persistenceModeSchema.optional(),
+  action: z.optional(qrPurposeSchema),
+  assignment: z.optional(assignmentItemSchema),
+  booking: z.optional(bookingItemSchema),
+  persistenceMode: z.optional(persistenceModeSchema),
 });
 
 export const reportMutationResponseSchema = z.object({
@@ -515,7 +527,7 @@ export const reportMutationResponseSchema = z.object({
 
 export const reportReviewResponseSchema = z.object({
   report: reportItemSchema,
-  booking: bookingItemSchema.optional(),
+  booking: z.optional(bookingItemSchema),
   persistenceMode: persistenceModeSchema,
 });
 
@@ -528,31 +540,61 @@ export const assignmentsMutationResponseSchema = z.object({
   assignments: z.array(assignmentItemSchema),
 });
 
-function formatZodError(err: z.ZodError, context: string): string {
-  const first = err.issues[0];
+function formatZodError(
+  issues: ReadonlyArray<{ path: PropertyKey[]; message: string }>,
+  context: string
+): string {
+  const first = issues[0];
   if (!first) return `${context} failed schema validation.`;
-  const pathStr = first.path.length > 0 ? first.path.join('.') : 'root';
+  const pathStr = first.path.length > 0 ? first.path.map(String).join('.') : 'root';
   return `${context} invalid at "${pathStr}": ${first.message}`;
 }
 
 function runZodValidator<T>(
-  schema: z.ZodType<T>,
+  schema: { safeParse(data: unknown): { success: true; data: T } | { success: false; error: { issues: ReadonlyArray<{ path: PropertyKey[]; message: string }> } } },
   payload: unknown,
   context: string
 ): ValidationResult<T> {
   const parsed = schema.safeParse(payload);
   if (!parsed.success) {
-    return { ok: false, reason: formatZodError(parsed.error, context) };
+    return { ok: false, reason: formatZodError(parsed.error.issues, context) };
   }
   return { ok: true, value: parsed.data };
 }
 
 export function validateSessionUser(payload: unknown): ValidationResult<ClientSessionUser> {
-  return runZodValidator(sessionUserSchema, payload, 'Session user');
+  const res = runZodValidator(sessionUserSchema, payload, 'Session user');
+  if (!res.ok) return res;
+  return {
+    ok: true,
+    value: {
+      sub: res.value.sub,
+      tenantId: res.value.tenantId,
+      role: res.value.role,
+      displayName: res.value.displayName,
+      propertyId: res.value.propertyId ?? null,
+    },
+  };
 }
 
 export function validateLoginResponse(payload: unknown): ValidationResult<ClientLoginResponse> {
-  return runZodValidator(loginResponseSchema, payload, 'Login response');
+  const res = runZodValidator(loginResponseSchema, payload, 'Login response');
+  if (!res.ok) return res;
+  return {
+    ok: true,
+    value: {
+      token: res.value.token,
+      audience: res.value.audience,
+      persistenceMode: res.value.persistenceMode,
+      user: {
+        sub: res.value.user.sub,
+        tenantId: res.value.user.tenantId,
+        role: res.value.user.role,
+        displayName: res.value.user.displayName,
+        propertyId: res.value.user.propertyId ?? null,
+      },
+    },
+  };
 }
 
 export function validateLogoutResponse(payload: unknown): ValidationResult<ClientLogoutResponse> {

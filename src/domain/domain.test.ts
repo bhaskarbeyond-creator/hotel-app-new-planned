@@ -4761,11 +4761,10 @@ test('[T-V1435-01] V14.35 Open-Source Upgrades: zod strict schemas, papaparse mu
   assert.equal(parsed.validRows[1].phone, '+919876543211'); // Devanagari digits normalized
   assert.equal(parsed.invalidRows[0].duplicateOfRow, 2);
 
-  // 3. qrcode: real ISO-standard PNG data URL generated completely offline
-  const dataUrl = await qr.generateOfflineQrDataUrl('jti-vizag-hall-001');
-  assert.ok(dataUrl.startsWith('data:image/png;base64,'), 'Must produce real PNG QR data URL');
-  assert.ok(dataUrl.length > 200, 'QR PNG payload should be non-trivial');
-  await assert.rejects(() => qr.generateOfflineQrDataUrl('   '));
+  // 3. qrcode.react SVG backup code helper (upgraded from qrcode data URL in V14.36)
+  const backup = qr.derivePaperBackupCode('jti-vizag-hall-001');
+  assert.equal(backup.length, 6);
+  assert.equal(await qr.copyBackupCodeSafely(backup, null), false);
 
   // 4. idb offline action queue wrapper API & fail-closed guard when indexedDB is absent
   const key1 = queue.createClientIdempotencyKey('gate');
@@ -4789,4 +4788,98 @@ test('[T-V1435-01] V14.35 Open-Source Upgrades: zod strict schemas, papaparse mu
       /IndexedDB is not available/
     );
   }
+});
+
+test('[T-V1436-01] V14.36 Behavioral: zod/mini strictness, P2-QR-01 clipboard truth, P1-09C selection guard, and P2-CSV-01/02 bounds & quote errors', async () => {
+  const api = await import('./productApiClient');
+  const csv = await import('./agencyCsvImport');
+  const qr = await import('../components/OfflineQrTokenCard');
+  const reactDomServer = await import('react-dom/server');
+  const React = await import('react');
+
+  // 1. P2-QR-01: Clipboard helper NEVER fakes success when unavailable or throwing
+  assert.equal(await qr.copyBackupCodeSafely('K7M4PR', undefined), false);
+  assert.equal(await qr.copyBackupCodeSafely('K7M4PR', {}), false);
+  assert.equal(
+    await qr.copyBackupCodeSafely('K7M4PR', {
+      writeText: async () => {
+        throw new Error('Permission denied');
+      },
+    }),
+    false
+  );
+  let captured = '';
+  assert.equal(
+    await qr.copyBackupCodeSafely('K7M4PR', {
+      writeText: async (value: string) => {
+        captured = value;
+      },
+    }),
+    true
+  );
+  assert.equal(captured, 'K7M4PR');
+
+  // Real QRCodeSVG rendered to markup with honest manual contingency copy
+  const svgHtml = reactDomServer.renderToStaticMarkup(
+    React.createElement(qr.OfflineQrTokenCard, {
+      jti: 'jti-vizag-001',
+      signedToken: 'signed.gate.token.xyz',
+      purpose: 'CHECK_IN',
+    })
+  );
+  assert.ok(svgHtml.includes('<svg'), 'Expected crisp SVG QR output from qrcode.react');
+  assert.ok(svgHtml.includes('Manual Contingency (Unverified)'));
+  assert.ok(!svgHtml.includes('Basement Backup Ready'));
+
+  // 2. P1-09C: Mutation completion must NOT override user's newly selected booking
+  assert.equal(api.shouldRefreshBookingSelection('bk-1', 'bk-1'), true);
+  assert.equal(api.shouldRefreshBookingSelection('bk-1', 'bk-2'), false);
+  assert.equal(api.shouldRefreshBookingSelection('bk-1', null), false);
+  assert.equal(api.shouldRefreshBookingSelection('', 'bk-1'), false);
+
+  // 3. P2-CSV-01: Unterminated quoted field must fail cleanly with explicit error
+  const unterminated = 'name,phone,role\n"Ravi Kumar,+919876543210,SERVER\n"Suresh,9876543211,STEWARD';
+  const badQuoteRes = csv.importAgencyRosterCsv(unterminated);
+  assert.equal(badQuoteRes.validRows.length, 0);
+  assert.ok(badQuoteRes.error && badQuoteRes.error.toLowerCase().includes('malformed csv'));
+
+  // 4. P2-CSV-02: Oversized byte payload (> 2 MB) rejected before parsing
+  const oversized = 'name,phone\n' + 'A'.repeat(csv.MAX_CSV_BYTES + 100);
+  const sizeRes = csv.importAgencyRosterCsv(oversized);
+  assert.equal(sizeRes.validRows.length, 0);
+  assert.ok(sizeRes.error && sizeRes.error.includes('maximum allowed size'));
+
+  // 5. P2-CSV-02: Excessive row count (> 2,000 worker rows) rejected cleanly
+  const manyRows = ['name,phone'];
+  for (let i = 0; i < csv.MAX_CSV_ROWS + 5; i += 1) {
+    manyRows.push(`Worker ${i},987654${String(i % 10000).padStart(4, '0')}`);
+  }
+  const rowCapRes = csv.importAgencyRosterCsv(manyRows.join('\n'));
+  assert.equal(rowCapRes.validRows.length, 0);
+  assert.ok(rowCapRes.error && rowCapRes.error.includes('maximum allowed row count'));
+
+  // 6. zod/mini preserves strict rejection of {} and semantic violations
+  assert.equal(api.validateLogoutResponse({}).ok, false);
+  assert.equal(api.validateAssignmentMutationResponse({}).ok, false);
+  assert.equal(api.validateReportReviewResponse({}).ok, false);
+  assert.equal(api.validateDisputeMutationResponse({}).ok, false);
+  assert.equal(api.validateClockResponse({ clocked: false, jti: 'jti-1' }).ok, false);
+  assert.equal(
+    api.validateLoginResponse({
+      token: 'tok-ok',
+      audience: 'other-aud',
+      persistenceMode: 'postgres',
+      user: { sub: 'u', tenantId: 't', role: 'BUYER', displayName: 'User' },
+    }).ok,
+    false
+  );
+  assert.equal(
+    api.validateSessionUser({
+      sub: 'u-1',
+      tenantId: 't-1',
+      role: 'BUYER',
+      displayName: 'Ananya',
+    }).ok,
+    true
+  );
 });
