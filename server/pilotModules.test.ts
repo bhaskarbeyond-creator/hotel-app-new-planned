@@ -865,5 +865,57 @@ test('[T-PILOT-16] V14.46.2 A-04: Logger redacts apiKey, privateKey, JSON-encode
   }
 });
 
+test('[T-PILOT-17] V14.46.3 A-04/A-06/A-07/B-03: Serialized/escaped JSON secret redaction, Compose DO $$$$ escaping, and restore-drill f.fqn + post-cleanup PASSED', () => {
+  const sink = createMemoryLogSink();
+  const logger = createLogger({ level: 'info', destination: sink.stream });
+
+  const serializedPayload = JSON.stringify({
+    user: {
+      password: 'NESTED_JSON_PASSWORD',
+      apiKey: 'NESTED_JSON_APIKEY',
+      pan: 'abcde1234f',
+      profile: { note: 'benign' },
+    },
+  });
+  const unicodeEscapedJson = '{"\\u0070assword":"UNICODE_KEY_SECRET","nested":"ok"}';
+  const wrappedInMessage = `Gateway echoed ${JSON.stringify({ inner: serializedPayload })}`;
+
+  logger.info({ payload: serializedPayload, unicodeEscapedJson }, wrappedInMessage);
+  logger.info(serializedPayload);
+
+  const out = JSON.stringify(sink.getEntries());
+  for (const leaked of [
+    'NESTED_JSON_PASSWORD',
+    'NESTED_JSON_APIKEY',
+    'abcde1234f',
+    'UNICODE_KEY_SECRET',
+  ]) {
+    assert.ok(!out.includes(leaked), `Logger leaked JSON secret: ${leaked}`);
+  }
+  assert.ok(out.includes('benign'), 'Expected non-secret sibling field to remain intact');
+
+  // Verify docker-compose.staging.yml escapes DO $$ properly as DO $$$$
+  const composeText = fs.readFileSync(
+    path.resolve(process.cwd(), 'deploy/staging/docker-compose.staging.yml'),
+    'utf8'
+  );
+  assert.ok(composeText.includes('DO $$$$'), 'Expected DO $$$$ escaping in docker-compose.staging.yml');
+  assert.ok(!/DO \$\$(?!\$\$)/.test(composeText), 'Found unescaped bare DO $$ in docker-compose.staging.yml');
+  assert.ok(composeText.includes('END $$$$;'), 'Expected END $$$$; escaping in docker-compose.staging.yml');
+
+  // Verify restore-drill.sh uses f.fqn (not req.fqn), exact COUNT(*), and prints PASSED only inside cleanup after dropdb
+  const drillText = fs.readFileSync(
+    path.resolve(process.cwd(), 'deploy/staging/restore-drill.sh'),
+    'utf8'
+  );
+  assert.ok(!drillText.includes('req.fqn'), 'Found stale req.fqn alias typo in restore-drill.sh');
+  assert.ok(drillText.includes('f.fqn'), 'Expected f.fqn alias in restore-drill.sh');
+  assert.ok(drillText.includes('exact_rows'), 'Expected exact COUNT(*) row verification in restore-drill.sh');
+  const dropIdx = drillText.indexOf('dropdb --if-exists');
+  const passedIdx = drillText.indexOf('[restore-drill] PASSED:');
+  assert.ok(dropIdx > -1 && passedIdx > dropIdx, 'Expected PASSED message strictly after dropdb cleanup');
+});
+
+
 
 

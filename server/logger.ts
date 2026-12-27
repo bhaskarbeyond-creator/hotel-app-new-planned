@@ -73,9 +73,84 @@ function isSensitiveKey(key: string): boolean {
   return SENSITIVE_KEY_REGEX.test(key) || SENSITIVE_PAN_REGEX.test(key);
 }
 
-/** Redacts Cookie headers, bearer/basic tokens, JSON & key-value secrets, provider keys, PANs (any case), Aadhaar, and Indian phone numbers inside free-form strings. */
-export function sanitizeLogString(input: string): string {
-  return input
+const MAX_JSON_REDACT_DEPTH = 4;
+
+function redactEmbeddedJson(input: string, depth: number): string {
+  let out = '';
+  let i = 0;
+  while (i < input.length) {
+    const ch = input[i];
+    if (ch !== '{' && ch !== '[') {
+      out += ch;
+      i += 1;
+      continue;
+    }
+
+    const open = ch;
+    const close = open === '{' ? '}' : ']';
+    let stack = 1;
+    let inString = false;
+    let escaped = false;
+    let j = i + 1;
+    while (j < input.length && stack > 0) {
+      const c = input[j];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (c === '\\') {
+          escaped = true;
+        } else if (c === '"') {
+          inString = false;
+        }
+      } else if (c === '"') {
+        inString = true;
+      } else if (c === open) {
+        stack += 1;
+      } else if (c === close) {
+        stack -= 1;
+      }
+      j += 1;
+    }
+
+    if (stack === 0) {
+      const candidate = input.slice(i, j);
+      try {
+        const parsed: unknown = JSON.parse(candidate);
+        if (parsed && typeof parsed === 'object') {
+          out += JSON.stringify(redactDeep(parsed, new WeakSet(), depth + 1));
+          i = j;
+          continue;
+        }
+      } catch {
+        // Malformed or partial JSON — fall through to regex fallback
+      }
+    }
+
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+/** Redacts Cookie headers, bearer/basic tokens, serialized JSON secrets, key-value secrets, provider keys, PANs (any case), Aadhaar, and Indian phone numbers inside free-form strings. */
+export function sanitizeLogString(input: string, jsonDepth = 0): string {
+  let working = input;
+  if (jsonDepth < MAX_JSON_REDACT_DEPTH && (working.includes('{') || working.includes('['))) {
+    const trimmed = working.trim();
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      try {
+        const parsed: unknown = JSON.parse(trimmed);
+        if (parsed && typeof parsed === 'object') {
+          return JSON.stringify(redactDeep(parsed, new WeakSet(), jsonDepth + 1));
+        }
+      } catch {
+        // Fall through to embedded JSON scan + regex fallback
+      }
+    }
+    working = redactEmbeddedJson(working, jsonDepth);
+  }
+
+  return working
     .replace(COOKIE_HEADER_PATTERN, '$1[REDACTED]')
     .replace(BEARER_PATTERN, 'Bearer [REDACTED]')
     .replace(BASIC_AUTH_PATTERN, 'Basic [REDACTED]')
@@ -92,9 +167,13 @@ export function sanitizeLogString(input: string): string {
  * Recursively redacts sensitive keys and string secret/PII patterns at any object/array depth.
  * Sanitizes Error `message` and `stack`. Guards against circular references without throwing.
  */
-export function redactDeep<T>(value: T, seen: WeakSet<object> = new WeakSet()): T {
+export function redactDeep<T>(
+  value: T,
+  seen: WeakSet<object> = new WeakSet(),
+  jsonDepth = 0
+): T {
   if (typeof value === 'string') {
-    return sanitizeLogString(value) as unknown as T;
+    return sanitizeLogString(value, jsonDepth) as unknown as T;
   }
   if (value === null || value === undefined || typeof value !== 'object') {
     return value;
@@ -108,14 +187,14 @@ export function redactDeep<T>(value: T, seen: WeakSet<object> = new WeakSet()): 
   seen.add(value as object);
 
   if (Array.isArray(value)) {
-    return value.map((item) => redactDeep(item, seen)) as unknown as T;
+    return value.map((item) => redactDeep(item, seen, jsonDepth)) as unknown as T;
   }
 
   if (value instanceof Error) {
     return {
       name: value.name,
-      message: sanitizeLogString(value.message),
-      stack: typeof value.stack === 'string' ? sanitizeLogString(value.stack) : undefined,
+      message: sanitizeLogString(value.message, jsonDepth),
+      stack: typeof value.stack === 'string' ? sanitizeLogString(value.stack, jsonDepth) : undefined,
     } as unknown as T;
   }
 
@@ -124,7 +203,7 @@ export function redactDeep<T>(value: T, seen: WeakSet<object> = new WeakSet()): 
     if (isSensitiveKey(k)) {
       out[k] = '[REDACTED]';
     } else {
-      out[k] = redactDeep(v, seen);
+      out[k] = redactDeep(v, seen, jsonDepth);
     }
   }
   return out as T;

@@ -47,6 +47,7 @@ echo "[restore-drill] Creating temporary database: ${TEMP_DB}"
 createdb "$TEMP_DB"
 
 # Register cleanup trap ONLY after creating our unique timestamped temp DB (A-18)
+VERIFIED_OK=0
 cleanup() {
   local main_rc=$?
   echo "[restore-drill] Cleaning up temporary database: ${TEMP_DB}"
@@ -56,9 +57,10 @@ cleanup() {
   fi
   if ! dropdb --if-exists "$TEMP_DB"; then
     echo "ERROR: DROP DATABASE failed for temporary database ${TEMP_DB}!" >&2
-    if [[ "$main_rc" -eq 0 ]]; then
-      exit 1
-    fi
+    exit 1
+  fi
+  if [[ "$main_rc" -eq 0 && "$VERIFIED_OK" -eq 1 ]]; then
+    echo "[restore-drill] PASSED: Temporary database ${TEMP_DB} restored, verified, and dropped cleanly."
   fi
 }
 trap cleanup EXIT
@@ -112,7 +114,7 @@ BEGIN
   END IF;
 
   -- Verify required core tables exist in both schemas
-  SELECT ARRAY_AGG(req.fqn ORDER BY req.fqn) INTO v_missing_core
+  SELECT ARRAY_AGG(f.fqn ORDER BY f.fqn) INTO v_missing_core
   FROM (VALUES
     ('atithi_v14', 'tenants'),
     ('atithi_v14', 'bookings'),
@@ -202,13 +204,15 @@ SELECT
   c.relname AS table_name,
   c.relrowsecurity AS rls_enabled,
   c.relforcerowsecurity AS force_rls,
-  COALESCE(s.n_live_tup, 0) AS est_rows
+  (xpath(
+    '/row/cnt/text()',
+    query_to_xml(format('SELECT COUNT(*) AS cnt FROM %I.%I', n.nspname, c.relname), false, true, '')
+  ))[1]::text::bigint AS exact_rows
 FROM pg_class c
 JOIN pg_namespace n ON n.oid = c.relnamespace
-LEFT JOIN pg_stat_user_tables s ON s.relid = c.oid
 WHERE n.nspname IN ('atithi_v14', 'atithi_product_v1')
   AND c.relkind = 'r'
 ORDER BY n.nspname, c.relname;
 SQL
 
-echo "[restore-drill] PASSED: Temporary database ${TEMP_DB} restored and verified cleanly."
+VERIFIED_OK=1
