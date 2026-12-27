@@ -106,10 +106,10 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
 
   // W1 — Operator / Admin Core & System Ops (O-00..O-09, O1–O3)
   { id: 'O-00', wave: 'W1', module: 'operator-admin', priority: 'P0', title: 'Operator Console Home & KPIs', status: 'API_READY', apiRefs: ['GET /api/v1/pilot-ops/command-centre/summary'] },
-  { id: 'O-01', wave: 'W1', module: 'operator-admin', priority: 'P0', title: 'Tenant Registry & Provisioning', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'O-02', wave: 'W1', module: 'operator-admin', priority: 'P0', title: 'Live Shift Roster & Open Alert Counts (read-only PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-views/admin/live-roster'] },
+  { id: 'O-01', wave: 'W1', module: 'operator-admin', priority: 'P0', title: 'Tenant Summary (read-only PG16 — provisioning pending)', status: 'API_READY', apiRefs: ['GET /api/v1/readiness-views/admin/tenant-summary'] },
+  { id: 'O-02', wave: 'W1', module: 'operator-admin', priority: 'P0', title: 'Active Shift Roster & Open Alert Counts (read-only PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-views/admin/live-roster'] },
   { id: 'O-03', wave: 'W1', module: 'operator-admin', priority: 'P0', title: 'Owner Red-Flag Playbook (RF-01..RF-06)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/owner-red-flag-playbook', 'POST /api/v1/ops-engine/owner-red-flag-playbook', 'PATCH /api/v1/ops-engine/owner-red-flag-playbook/:id'] },
-  { id: 'O-04', wave: 'W1', module: 'operator-admin', priority: 'P1', title: 'Risk Signal & Zero-Fee Invariant Monitor (read-only PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-views/admin/fraud-monitor'] },
+  { id: 'O-04', wave: 'W1', module: 'operator-admin', priority: 'P1', title: 'Operational Risk Counts & DB Invariants (read-only PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-views/admin/fraud-monitor'] },
   { id: 'O-05', wave: 'W1', module: 'operator-admin', priority: 'P1', title: 'Safety & SOS Incident Queue', status: 'API_READY', apiRefs: ['GET /api/v1/trust/incidents', 'POST /api/v1/trust/incidents', 'GET /api/v1/trust/sos'] },
   { id: 'O-06', wave: 'W1', module: 'operator-admin', priority: 'P1', title: 'Pricing Floor Override Sign-Off', status: 'API_READY', apiRefs: ['POST /api/overrides/sign'] },
   { id: 'O-07', wave: 'W1', module: 'operator-admin', priority: 'P1', title: 'Audit Evidence & Defect Register', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/audit-evidence-register', 'POST /api/v1/ops-engine/audit-evidence-register', 'PATCH /api/v1/ops-engine/audit-evidence-register/:id'] },
@@ -159,14 +159,14 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
 
   // W4 — Agency Portal & Field Operations (A-00..A-03, C1–C9)
   { id: 'A-00', wave: 'W4', module: 'agency-onboarding', priority: 'P0', title: 'Agency Registration & Eligibility Gate', status: 'WIREFRAME_SPEC' },
-  { id: 'A-01', wave: 'W4', module: 'agency-onboarding', priority: 'P0', title: 'Agency KYC, PAN & Compliance Docs', status: 'SPEC_TAB_PREVIEW', apiRefs: ['GET /api/v1/marketplace/compliance-docs', 'POST /api/v1/marketplace/compliance-docs'] },
+  { id: 'A-01', wave: 'W4', module: 'agency-onboarding', priority: 'P0', title: 'Compliance Docs Vault (read-only — PAN/binary KYC pending)', status: 'API_READY', apiRefs: ['GET /api/v1/marketplace/compliance-docs', 'POST /api/v1/marketplace/compliance-docs', 'GET /api/v1/readiness-views/agency/compliance-vault'] },
   { id: 'A-02', wave: 'W4', module: 'agency-onboarding', priority: 'P1', title: 'Worker Roster Bulk Import', status: 'SPEC_TAB_PREVIEW', apiRefs: ['GET /api/v1/ops-engine/roster-import-batches', 'POST /api/v1/ops-engine/roster-import-batches', 'PATCH /api/v1/ops-engine/roster-import-batches/:id'] },
   { id: 'A-03', wave: 'W4', module: 'agency-onboarding', priority: 'P1', title: 'Bartender / Specialist Licence Vault', status: 'SPEC_TAB_PREVIEW' },
 
   { id: 'C1', wave: 'W4', module: 'agency-portal', priority: 'P0', title: 'Agency Active Bookings (read-only PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/portals/agency/bookings'] },
   { id: 'C2', wave: 'W4', module: 'agency-portal', priority: 'P0', title: 'Accept Event & Assign Roster Seats', status: 'API_READY', apiRefs: ['GET /api/v1/marketplace/quotes', 'POST /api/v1/marketplace/quotes', 'POST /api/v1/marketplace/quotes/:id/accept', 'GET /api/v1/marketplace/assignments', 'POST /api/v1/marketplace/assignments', 'POST /api/v1/marketplace/assignments/:id/release'] },
   { id: 'C3', wave: 'W4', module: 'agency-portal', priority: 'P0', title: 'Gate QR Verification & Redeem Console', status: 'API_READY', apiRefs: ['POST /api/qr/redeem', 'POST /api/qr/verify'] },
-  { id: 'C4', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Standby Replacement & No-Show Desk', status: 'SPEC_TAB_PREVIEW', apiRefs: ['GET /api/v1/marketplace/standby-claims', 'POST /api/v1/marketplace/standby-claims', 'POST /api/v1/marketplace/standby-claims/:id/release'] },
+  { id: 'C4', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Standby Bench & Active Claims (read-only PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/marketplace/standby-claims', 'POST /api/v1/marketplace/standby-claims', 'POST /api/v1/marketplace/standby-claims/:id/release', 'GET /api/v1/readiness-views/agency/standby-bench'] },
   { id: 'C5', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Agency Attendance Alerts Queue (read-only PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-views/agency/attendance-alerts'] },
   { id: 'C6', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Pre-Settlement Fraud Gate Review', status: 'API_READY', apiRefs: ['POST /api/settlements/evaluate'] },
   { id: 'C7', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Agency Payout Ledger & UTR Statements', status: 'WIREFRAME_SPEC' },
@@ -184,7 +184,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'E-07', wave: 'W5', module: 'finance-core', priority: 'P1', title: 'Tier 1 / Tier 2 Commercial Solver', status: 'SPEC_TAB_PREVIEW' },
   { id: 'E-08', wave: 'W5', module: 'finance-core', priority: 'P1', title: 'Bank Statement UTR Reconciliation', status: 'SPEC_TAB_PREVIEW' },
   { id: 'E-09', wave: 'W5', module: 'finance-core', priority: 'P1', title: 'Credit & Debit Note Issuance (refunds pending live PG)', status: 'API_READY', apiRefs: ['GET /api/v1/commercial/adjustment-notes', 'POST /api/v1/commercial/adjustment-notes'] },
-  { id: 'E-10', wave: 'W5', module: 'finance-core', priority: 'P2', title: 'Monthly Close & CA Export Pack', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'E-10', wave: 'W5', module: 'finance-core', priority: 'P2', title: 'Monthly Close Summary (read-only — CA export pending)', status: 'API_READY', apiRefs: ['GET /api/v1/readiness-views/admin/monthly-close'] },
   { id: 'E-11', wave: 'W5', module: 'finance-core', priority: 'P2', title: 'Commercial Position & Dispute Exposure View (no live bank feed)', status: 'API_READY', apiRefs: ['GET /api/v1/finance-reports/cashflow-reserve'] },
 
   { id: 'E1', wave: 'W5', module: 'settlement-ops', priority: 'P0', title: 'Pre-Settlement Fraud Gate Evaluator', status: 'API_READY', apiRefs: ['POST /api/settlements/evaluate'] },
@@ -205,10 +205,10 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'F4', wave: 'W5', module: 'sponsor-wallets', priority: 'P1', title: 'Prepaid Trial / Pack-10 / Pack-25 Redemption', status: 'API_READY', apiRefs: ['POST /api/sponsor/reservations'] },
 
   // W6 — Governance, Legal/DPDP, Alerts, Integrations, Jobs & Marketplace Gate (M1–M4, G1–G5, N2, L1–L3, I2–I3, J1–J2)
-  { id: 'M1', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Stage C Marketplace Gate Dashboard', status: 'SPEC_TAB_PREVIEW', apiRefs: ['GET /api/v1/ops-engine/stage-c-gate-tracker', 'POST /api/v1/ops-engine/stage-c-gate-tracker', 'PATCH /api/v1/ops-engine/stage-c-gate-tracker/:id'] },
+  { id: 'M1', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Marketplace Readiness Gate Counts (read-only PG16)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/stage-c-gate-tracker', 'POST /api/v1/ops-engine/stage-c-gate-tracker', 'PATCH /api/v1/ops-engine/stage-c-gate-tracker/:id', 'GET /api/v1/readiness-views/admin/marketplace-gates'] },
   { id: 'M2', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Multi-Hotel Bidding Discovery (Deferred)', status: 'SPEC_TAB_PREVIEW' },
   { id: 'M3', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Dynamic Supply Density Heatmap (Deferred)', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'M4', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'ECO Principal-vs-Agent Compliance Gate', status: 'WIREFRAME_SPEC' },
+  { id: 'M4', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'ECO Principal-vs-Agent Gate Summary (CA opinion pending)', status: 'API_READY', apiRefs: ['GET /api/v1/readiness-views/admin/eco-compliance'] },
 
   { id: 'G1', wave: 'W6', module: 'governance', priority: 'P0', title: 'RBAC Matrix Reference Register (manual register)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/rbac-matrix-register', 'POST /api/v1/ops-engine/rbac-matrix-register', 'PATCH /api/v1/ops-engine/rbac-matrix-register/:id'] },
   { id: 'G2', wave: 'W6', module: 'governance', priority: 'P0', title: 'RLS Policy Audit Register (manual register — automated checks run in CI)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/rls-audit-register', 'POST /api/v1/ops-engine/rls-audit-register', 'PATCH /api/v1/ops-engine/rls-audit-register/:id'] },

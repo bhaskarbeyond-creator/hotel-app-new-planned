@@ -37,6 +37,7 @@ jobs:
       - run: npx tsx --test server/waveJ.test.ts
       - run: npx tsx --test server/waveK.test.ts
       - run: npx tsx --test server/waveL.test.ts
+      - run: npx tsx --test server/waveM.test.ts
       - run: npm run build
       - name: Verify server-only packages are excluded from frontend dist/
         run: |
@@ -322,6 +323,8 @@ jobs:
           DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveK.test.ts 2>&1 | tee /tmp/pg-step8-wave-k.log
           echo "=== running server/waveL.test.ts ==="
           DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveL.test.ts 2>&1 | tee /tmp/pg-step8-wave-l.log
+          echo "=== running server/waveM.test.ts ==="
+          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveM.test.ts 2>&1 | tee /tmp/pg-step8-wave-m.log
       - name: Print postgres16 step-8 test log tails on failure
         if: failure()
         run: |

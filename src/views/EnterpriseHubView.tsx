@@ -66,6 +66,7 @@ const LazyDisputesOpsPanel = lazy(() => import('../components/DisputesOpsPanel')
 const LazyFinanceReportsPanel = lazy(() => import('../components/FinanceReportsPanel'));
 const LazyPortalReadViewsPanel = lazy(() => import('../components/PortalReadViewsPanel'));
 const LazyOpsViewsPanel = lazy(() => import('../components/OpsViewsPanel'));
+const LazyReadinessViewsPanel = lazy(() => import('../components/ReadinessViewsPanel'));
 
 type HubTab =
   | 'directory'
@@ -79,6 +80,7 @@ type HubTab =
   | 'finance-reports'
   | 'portals'
   | 'ops-views'
+  | 'readiness-views'
   | 'all-screens'
   | 'muster'
   | 'approvals'
@@ -322,6 +324,7 @@ const HUB_COPY: Record<
       'finance-reports': 'Finance Reports',
       portals: 'Portal Views',
       'ops-views': 'Ops & Gates',
+      'readiness-views': 'Readiness Views',
       'all-screens': 'All 132 Screens',
       muster: 'Muster',
       approvals: 'Approvals',
@@ -374,6 +377,7 @@ const HUB_COPY: Record<
       'finance-reports': 'ఆర్థిక నివేదికలు',
       portals: 'పోర్టల్ వీక్షణలు',
       'ops-views': 'ఆప్స్ & గేట్లు',
+      'readiness-views': 'సిద్ధత వీక్షణలు',
       'all-screens': 'అన్ని 132 స్క్రీన్లు',
       muster: 'మస్టర్',
       approvals: 'ఆమోదాలు',
@@ -426,6 +430,7 @@ const HUB_COPY: Record<
       'finance-reports': 'वित्तीय रिपोर्ट',
       portals: 'पोर्टल दृश्य',
       'ops-views': 'ऑप्स व गेट',
+      'readiness-views': 'तत्परता दृश्य',
       'all-screens': 'सभी 132 स्क्रीन',
       muster: 'मस्टर',
       approvals: 'अनुमोदन',
@@ -749,6 +754,7 @@ export function EnterpriseHubView({
     { id: 'finance-reports', icon: BarChart3 },
     { id: 'portals', icon: Users },
     { id: 'ops-views', icon: Activity },
+    { id: 'readiness-views', icon: ShieldCheck },
     { id: 'all-screens', icon: Layers },
     { id: 'muster', icon: Users },
     { id: 'approvals', icon: ClipboardCheck },
@@ -1132,6 +1138,21 @@ export function EnterpriseHubView({
           }
         >
           <LazyOpsViewsPanel authToken={authToken} authUser={authUser} />
+        </Suspense>
+      )}
+
+      {tab === 'readiness-views' && (
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
+            >
+              Loading read-only tenant, vault, bench &amp; marketplace readiness views…
+            </div>
+          }
+        >
+          <LazyReadinessViewsPanel authToken={authToken} authUser={authUser} />
         </Suspense>
       )}
 
