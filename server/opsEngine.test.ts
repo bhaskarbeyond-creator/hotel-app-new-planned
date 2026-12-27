@@ -35,6 +35,12 @@ import {
   handleOpsEngineRequest,
   validateOpsPayload,
 } from './opsEngineApi';
+import {
+  OPS_ENGINE_RESOURCES,
+  OPS_RECORD_STATUSES,
+  getOpsResourcesForRole,
+} from './opsEngineConfig';
+import { SCREEN_REGISTRY } from '../src/data/screenRegistry';
 
 const TEST_SESSION_SECRET = 'wave-h-test-session-secret-0123456789abcdef';
 const TEST_PRODUCT_SECRET = 'wave-h-test-product-secret-fedcba9876543210';
@@ -308,28 +314,80 @@ test('[V14.58] Wave H offline: auth 401, allowlist 404, role catalog & RBAC 403,
       assert.equal(unknown.status, 404);
       assert.equal(unknown.json.code, 'RESOURCE_NOT_REGISTERED');
 
-      // Catalog filtering per role
+      // Catalog filtering per role (derived dynamically from OPS_ENGINE_RESOURCES)
       const adminCat = await jsonReq(baseUrl, '/api/v1/ops-engine/resources', { token: adminTok });
       assert.equal(adminCat.status, 200);
-      assert.equal(((adminCat.json.data as { items: unknown[] }).items).length, 10);
+      assert.equal(
+        ((adminCat.json.data as { items: unknown[] }).items).length,
+        OPS_ENGINE_RESOURCES.length
+      );
 
       const buyerCat = await jsonReq(baseUrl, '/api/v1/ops-engine/resources', { token: buyerTok });
       assert.equal(buyerCat.status, 200);
       const buyerKeys = (buyerCat.json.data as { items: Array<{ resourceKey: string }> }).items.map(
         (i) => i.resourceKey
       );
-      assert.deepEqual(buyerKeys.sort(), ['buyer-delegation-notes', 'repeat-event-templates']);
+      assert.deepEqual(
+        buyerKeys.sort(),
+        getOpsResourcesForRole('BUYER').map((d) => d.resourceKey).sort()
+      );
 
       const agencyCat = await jsonReq(baseUrl, '/api/v1/ops-engine/resources', { token: agencyTok });
       assert.equal(agencyCat.status, 200);
       const agencyKeys = (agencyCat.json.data as { items: Array<{ resourceKey: string }> }).items.map(
         (i) => i.resourceKey
       );
-      assert.deepEqual(agencyKeys.sort(), ['agency-supervisor-scopes', 'roster-import-batches']);
+      assert.deepEqual(
+        agencyKeys.sort(),
+        getOpsResourcesForRole('AGENCY').map((d) => d.resourceKey).sort()
+      );
 
       const workerCat = await jsonReq(baseUrl, '/api/v1/ops-engine/resources', { token: workerTok });
       assert.equal(workerCat.status, 200);
+      assert.equal(
+        ((workerCat.json.data as { items: unknown[] }).items).length,
+        getOpsResourcesForRole('WORKER').length
+      );
       assert.equal(((workerCat.json.data as { items: unknown[] }).items).length, 0);
+
+      // Automated metadata & hygiene loop over EVERY registered resourceKey
+      const seenKeys = new Set<string>();
+      const seenScreens = new Set<string>();
+      const companionPreviewScreens = new Set(['A-02', 'C9', 'B-03', 'M1']);
+      const forbiddenRegisterPattern =
+        /\b(ledger|gst|invoice|payout|wallet|kyc|aadhaar|pan|whatsapp|sms|razorpay|tally|zoho|settlement|refund|erasure)\b/i;
+      const validStatuses = new Set<string>(OPS_RECORD_STATUSES);
+
+      for (const def of OPS_ENGINE_RESOURCES) {
+        assert.ok(!seenKeys.has(def.resourceKey), `Duplicate resourceKey: ${def.resourceKey}`);
+        assert.ok(!seenScreens.has(def.screenId), `Duplicate screenId: ${def.screenId}`);
+        seenKeys.add(def.resourceKey);
+        seenScreens.add(def.screenId);
+
+        assert.ok(def.allowedReadRoles.length > 0, `Empty allowedReadRoles: ${def.resourceKey}`);
+        assert.ok(def.allowedWriteRoles.length > 0, `Empty allowedWriteRoles: ${def.resourceKey}`);
+        assert.ok(def.allowedStatuses.length > 0, `Empty allowedStatuses: ${def.resourceKey}`);
+        for (const st of def.allowedStatuses) {
+          assert.ok(validStatuses.has(st), `Invalid status ${st} in ${def.resourceKey}`);
+        }
+        assert.equal(
+          forbiddenRegisterPattern.test(`${def.resourceKey.replace(/-/g, ' ')} ${def.label}`),
+          false,
+          `Forbidden domain keyword in ${def.resourceKey}: ${def.label}`
+        );
+
+        const screen = SCREEN_REGISTRY.find((s) => s.id === def.screenId);
+        assert.ok(screen, `Missing SCREEN_REGISTRY entry for ${def.screenId}`);
+        assert.ok(
+          (screen.apiRefs ?? []).some((r) => r.includes(`/api/v1/ops-engine/${def.resourceKey}`)),
+          `${def.screenId} must reference /api/v1/ops-engine/${def.resourceKey}`
+        );
+        if (companionPreviewScreens.has(def.screenId)) {
+          assert.equal(screen.status, 'SPEC_TAB_PREVIEW', `${def.screenId} stays companion SPEC_TAB_PREVIEW`);
+        } else {
+          assert.equal(screen.status, 'API_READY', `${def.screenId} must be API_READY`);
+        }
+      }
 
       // RBAC 403
       assert.equal(
@@ -542,6 +600,8 @@ test(
       adminA: crypto.randomUUID(),
       buyerA1: crypto.randomUUID(),
       buyerA2: crypto.randomUUID(),
+      agencyA: crypto.randomUUID(),
+      workerA: crypto.randomUUID(),
       adminB: crypto.randomUUID(),
     };
     const pw = `WaveH-${runTag}-9!`;
@@ -550,6 +610,8 @@ test(
       adminA: `wh-admin-a-${runTag}@waveh.test`,
       buyerA1: `wh-buyer-a1-${runTag}@waveh.test`,
       buyerA2: `wh-buyer-a2-${runTag}@waveh.test`,
+      agencyA: `wh-agency-a-${runTag}@waveh.test`,
+      workerA: `wh-worker-a-${runTag}@waveh.test`,
       adminB: `wh-admin-b-${runTag}@waveh.test`,
     };
 
@@ -558,6 +620,8 @@ test(
         [ids.adminA, emails.adminA, 'ADMIN', 'Admin A'],
         [ids.buyerA1, emails.buyerA1, 'BUYER', 'Buyer A1'],
         [ids.buyerA2, emails.buyerA2, 'BUYER', 'Buyer A2'],
+        [ids.agencyA, emails.agencyA, 'AGENCY', 'Agency A'],
+        [ids.workerA, emails.workerA, 'WORKER', 'Worker A'],
       ] as const) {
         await client.query(
           `INSERT INTO atithi_product_v1.users (tenant_id, id, email, role, display_name, property_id, password_hash)
@@ -591,7 +655,31 @@ test(
       const adminATok = await login(emails.adminA);
       const buyerA1Tok = await login(emails.buyerA1);
       const buyerA2Tok = await login(emails.buyerA2);
+      const agencyATok = await login(emails.agencyA);
+      const workerATok = await login(emails.workerA);
       const adminBTok = await login(emails.adminB);
+
+      // Dynamic live PG16 RBAC matrix: every registered resource returns 200 for first allowed role & 403 for a disallowed role
+      const roleTokens: Record<ProductRole, string> = {
+        ADMIN: adminATok,
+        BUYER: buyerA1Tok,
+        AGENCY: agencyATok,
+        WORKER: workerATok,
+      };
+      const allRoles: ProductRole[] = ['ADMIN', 'BUYER', 'AGENCY', 'WORKER'];
+      for (const def of OPS_ENGINE_RESOURCES) {
+        const allowRole = def.allowedReadRoles[0];
+        const denyRole = allRoles.find((r) => !def.allowedReadRoles.includes(r));
+        assert.ok(denyRole, `Expected at least one disallowed role for ${def.resourceKey}`);
+        const allowRes = await jsonReq(baseUrl, `/api/v1/ops-engine/${def.resourceKey}`, {
+          token: roleTokens[allowRole],
+        });
+        assert.equal(allowRes.status, 200, `${def.resourceKey} should return 200 for ${allowRole}`);
+        const denyRes = await jsonReq(baseUrl, `/api/v1/ops-engine/${def.resourceKey}`, {
+          token: roleTokens[denyRole],
+        });
+        assert.equal(denyRes.status, 403, `${def.resourceKey} should return 403 for ${denyRole}`);
+      }
 
       // Reject unknown resource & forbidden payload keys on live path
       assert.equal(

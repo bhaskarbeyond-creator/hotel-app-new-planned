@@ -126,11 +126,11 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'B-02', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'Basement Gate QR Binding Setup', status: 'API_READY', apiRefs: ['POST /api/qr/mint'] },
   { id: 'B-03', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'Manager Delegation & RBAC Invite', status: 'SPEC_TAB_PREVIEW', apiRefs: ['GET /api/v1/ops-engine/buyer-delegation-notes', 'POST /api/v1/ops-engine/buyer-delegation-notes', 'PATCH /api/v1/ops-engine/buyer-delegation-notes/:id'] },
   { id: 'B-04', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'GSTIN & Billing Profile Verification', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'B-05', wave: 'W2', module: 'buyer-onboarding', priority: 'P2', title: 'First-Event Guided Walkthrough', status: 'WIREFRAME_SPEC' },
+  { id: 'B-05', wave: 'W2', module: 'buyer-onboarding', priority: 'P2', title: 'First-Event Guided Walkthrough', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/buyer-walkthrough-checklist', 'POST /api/v1/ops-engine/buyer-walkthrough-checklist', 'PATCH /api/v1/ops-engine/buyer-walkthrough-checklist/:id'] },
 
   { id: 'B1', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Buyer Dashboard & Upcoming Banquets', status: 'SPEC_TAB_PREVIEW' },
   { id: 'B2', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Create Event & Staffing Requirement', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'B3', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Role Selector (16 Hospitality Roles)', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'B3', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Role Selector (16 Hospitality Roles)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/hospitality-role-catalog', 'POST /api/v1/ops-engine/hospitality-role-catalog', 'PATCH /api/v1/ops-engine/hospitality-role-catalog/:id'] },
   { id: 'B4', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Live Shift Roster & Fill Status', status: 'WIREFRAME_SPEC' },
   { id: 'B5', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Gate QR Mint & Rotation Panel', status: 'API_READY', apiRefs: ['POST /api/qr/mint'] },
   { id: 'B6', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Append-only Shift Close Record (headcount lock pending live attendance feed)', status: 'API_READY', apiRefs: ['GET /api/v1/pilot-ops/shift-closes', 'POST /api/v1/pilot-ops/shift-closes'] },
@@ -210,11 +210,11 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'M3', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Dynamic Supply Density Heatmap (Deferred)', status: 'SPEC_TAB_PREVIEW' },
   { id: 'M4', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'ECO Principal-vs-Agent Compliance Gate', status: 'WIREFRAME_SPEC' },
 
-  { id: 'G1', wave: 'W6', module: 'governance', priority: 'P0', title: 'RBAC Matrix & Role Permissions Viewer', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'G2', wave: 'W6', module: 'governance', priority: 'P0', title: 'RLS Tenant Isolation Policy Audit', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'G1', wave: 'W6', module: 'governance', priority: 'P0', title: 'RBAC Matrix & Role Permissions Viewer', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/rbac-matrix-register', 'POST /api/v1/ops-engine/rbac-matrix-register', 'PATCH /api/v1/ops-engine/rbac-matrix-register/:id'] },
+  { id: 'G2', wave: 'W6', module: 'governance', priority: 'P0', title: 'RLS Tenant Isolation Policy Audit', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/rls-audit-register', 'POST /api/v1/ops-engine/rls-audit-register', 'PATCH /api/v1/ops-engine/rls-audit-register/:id'] },
   { id: 'G3', wave: 'W6', module: 'governance', priority: 'P1', title: 'Immutable Audit Log Explorer', status: 'API_READY', apiRefs: ['GET /api/v1/marketplace/audit-log'] },
   { id: 'G4', wave: 'W6', module: 'governance', priority: 'P1', title: 'Key Rotation & Secrets Readiness Checklist', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/key-rotation-checklist', 'POST /api/v1/ops-engine/key-rotation-checklist', 'PATCH /api/v1/ops-engine/key-rotation-checklist/:id'] },
-  { id: 'G5', wave: 'W6', module: 'governance', priority: 'P2', title: 'Board / Investor Evidence Snapshot', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'G5', wave: 'W6', module: 'governance', priority: 'P2', title: 'Board / Investor Evidence Snapshot', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/board-evidence-snapshots', 'POST /api/v1/ops-engine/board-evidence-snapshots', 'PATCH /api/v1/ops-engine/board-evidence-snapshots/:id'] },
 
   { id: 'N2', wave: 'W6', module: 'notifications', priority: 'P1', title: 'Notification Templates & Outbox Queue (live WhatsApp dispatch pending)', status: 'API_READY', apiRefs: ['GET /api/v1/governance/templates', 'POST /api/v1/governance/templates', 'GET /api/v1/governance/outbox', 'POST /api/v1/governance/outbox', 'POST /api/v1/governance/outbox/claim'] },
 
