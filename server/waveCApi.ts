@@ -515,7 +515,9 @@ function cursorValueForRow(
 ): string {
   const col = map[sortKey] ?? 'created_at';
   const raw = row[col];
-  if (raw instanceof Date) return raw.toISOString();
+  if (raw instanceof Date) {
+    throw new Error(`Timestamp cursor column "${col}" must be selected as ::text to preserve microseconds`);
+  }
   return String(raw ?? '');
 }
 
@@ -1075,6 +1077,17 @@ export async function handleWaveCRequest(
           const bookingId = input.bookingId.toLowerCase();
           const workerUserId = input.workerUserId.toLowerCase();
 
+          // Compliance gate runs BEFORE accepted-quote check so expired agencies always receive 409 COMPLIANCE_EXPIRED
+          const compliant = await hasValidIstComplianceDoc(
+            client,
+            principal.tenantId,
+            targetAgencyId,
+            todayIst
+          );
+          if (!compliant) {
+            return { kind: 'compliance_expired' as const };
+          }
+
           // Non-ADMIN agencies may only assign workers on bookings with an ACCEPTED quote of their own
           if (principal.role !== 'ADMIN') {
             const acceptedQuote = await client.query(
@@ -1102,16 +1115,6 @@ export async function handleWaveCRequest(
           }
           if (String(workerRow.rows[0].role) !== 'WORKER') {
             return { kind: 'invalid_worker_role' as const };
-          }
-
-          const compliant = await hasValidIstComplianceDoc(
-            client,
-            principal.tenantId,
-            targetAgencyId,
-            todayIst
-          );
-          if (!compliant) {
-            return { kind: 'compliance_expired' as const };
           }
           const id = crypto.randomUUID();
           const ins = await client.query(
