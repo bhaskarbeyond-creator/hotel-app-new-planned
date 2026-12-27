@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# AtithiOps V14.46 — Non-Destructive Monthly PostgreSQL 16 Restore Drill
+# AtithiOps V14.46.1 — Non-Destructive Monthly PostgreSQL 16 Restore Drill
 #
 # Restores an encrypted `age` backup (.dump.age) OR plain custom dump (.dump)
-# into a brand-new TEMPORARY database, verifies core table counts and Row Level
-# Security (RLS) enforcement, then drops ONLY the temporary database on exit.
+# into a brand-new TEMPORARY database, requires BOTH `atithi_v14` and
+# `atithi_product_v1` schemas, FAILS if ANY table has RLS disabled, verifies
+# `app_runtime` role exists, and drops ONLY the temporary database on exit.
 # NEVER modifies or connects destructively to production/staging databases.
 #
 # Usage:
@@ -39,6 +40,10 @@ if [[ "$TEMP_DB" != atithi_restore_drill_* ]]; then
   exit 1
 fi
 
+echo "[restore-drill] Creating temporary database: ${TEMP_DB}"
+createdb "$TEMP_DB"
+
+# Register cleanup trap ONLY after creating our unique timestamped temp DB (A-18)
 cleanup() {
   echo "[restore-drill] Cleaning up temporary database: ${TEMP_DB}"
   psql -v ON_ERROR_STOP=0 -d postgres -c \
@@ -46,9 +51,6 @@ cleanup() {
   dropdb --if-exists "$TEMP_DB" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
-
-echo "[restore-drill] Creating temporary database: ${TEMP_DB}"
-createdb "$TEMP_DB"
 
 if [[ "$BACKUP_FILE" == *.age ]]; then
   echo "[restore-drill] Decrypting and restoring via age + pg_restore..."
@@ -59,19 +61,20 @@ else
   pg_restore --dbname="$TEMP_DB" --no-owner --no-acl --exit-on-error "$BACKUP_FILE"
 fi
 
-echo "[restore-drill] Verifying schema tables, row counts, and RLS status..."
+echo "[restore-drill] Verifying BOTH schemas, RLS on every table, and app_runtime role..."
 psql -v ON_ERROR_STOP=1 -d "$TEMP_DB" <<'SQL'
 DO $$
 DECLARE
   v_schema_count INTEGER;
   v_rls_disabled INTEGER;
+  v_has_app_runtime BOOLEAN;
 BEGIN
   SELECT COUNT(*) INTO v_schema_count
   FROM information_schema.schemata
   WHERE schema_name IN ('atithi_v14', 'atithi_product_v1');
 
-  IF v_schema_count = 0 THEN
-    RAISE EXCEPTION 'RESTORE DRILL FAILED: Neither atithi_v14 nor atithi_product_v1 schema found!';
+  IF v_schema_count <> 2 THEN
+    RAISE EXCEPTION 'RESTORE DRILL FAILED: Expected BOTH atithi_v14 and atithi_product_v1 schemas, found %!', v_schema_count;
   END IF;
 
   SELECT COUNT(*) INTO v_rls_disabled
@@ -81,7 +84,17 @@ BEGIN
     AND c.relkind = 'r'
     AND c.relrowsecurity = false;
 
-  RAISE NOTICE 'Schemas present: %, tables without RLS: %', v_schema_count, v_rls_disabled;
+  IF v_rls_disabled > 0 THEN
+    RAISE EXCEPTION 'RESTORE DRILL FAILED: % table(s) in atithi_v14/atithi_product_v1 have RLS disabled!', v_rls_disabled;
+  END IF;
+
+  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_runtime') INTO v_has_app_runtime;
+  IF NOT v_has_app_runtime THEN
+    RAISE EXCEPTION 'RESTORE DRILL FAILED: Required least-privilege role "app_runtime" does not exist!';
+  END IF;
+
+  RAISE NOTICE 'Schemas verified: %, tables without RLS: %, app_runtime role present: %',
+    v_schema_count, v_rls_disabled, v_has_app_runtime;
 END $$;
 
 SELECT

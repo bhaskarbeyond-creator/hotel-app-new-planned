@@ -1,12 +1,13 @@
 /**
- * AtithiOps V14.45.2 — Hardened Server-Only GST Invoice PDF Generator (`@cantoo/pdf-lib`)
+ * AtithiOps V14.46.1 — Hardened Server-Only GST Invoice PDF Generator (`@cantoo/pdf-lib`)
  *
  * Server-only module. Never import from frontend `src/` bundles.
- * - Multi-page A4 pagination INCLUDING splitting oversized single line items across pages (P1-01)
+ * - Multi-page A4 pagination INCLUDING long wrapped headers AND oversized single line items (A-02, P1-01)
  * - Explicit `UNSUPPORTED_FONT_GLYPHS` error on non-Latin characters without custom font (P1-02)
  * - Strict `caApproved: true` gate: supplier GSTIN, optional recipient GSTIN, supplierAddress,
  *   6-digit SAC on every line, rate/exemptReason exclusivity, valid ISO date (P1-03)
- * - Word-wrapping for descriptions, supplier/customer names, and invoice number; width-fitted numeric cols (P2-01)
+ * - Explicit `COLUMN_WIDTH_OVERFLOW` rejection when fitted numeric values still exceed column width (A-03)
+ * - Whitespace-preserving word-wrapping for descriptions, headers, and notes (A-08)
  * - Strict calendar ISO date & type checks rejecting non-string optional fields and control-only names (P2-02)
  * - Pure integer-paise arithmetic (zero floating-point rounding errors)
  */
@@ -21,7 +22,7 @@ export const A4_HEIGHT_PT = 841.89;
 const SAC_6_DIGIT_REGEX = /^\d{6}$/;
 const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const ISO_DATE_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
-const UNSUPPORTED_WINANSI_REGEX = /[^\x20-\x7E\u2014]/;
+const UNSUPPORTED_WINANSI_REGEX = /[^\x20-\x7E\u2014\n]/;
 
 export class InvoicePdfError extends Error {
   readonly code: string;
@@ -82,7 +83,11 @@ export interface InvoiceTotals {
  * Telugu, Hindi, or any other non-Latin characters.
  */
 function assertWinAnsiText(raw: string, field: string): string {
-  const normalized = raw.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/₹/g, 'Rs. ').trim();
+  const normalized = raw
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, ' ')
+    .replace(/₹/g, 'Rs. ')
+    .trim();
   if (UNSUPPORTED_WINANSI_REGEX.test(normalized)) {
     throw new InvoicePdfError(
       'UNSUPPORTED_FONT_GLYPHS',
@@ -145,56 +150,82 @@ function formatInrFromPaise(paise: number): string {
   return `${sign}Rs. ${rupeeStr}.${rem}`;
 }
 
-/** Wraps text across multiple lines within `maxWidth` points using font metrics. */
+/** Wraps text across multiple lines within `maxWidth` points while preserving explicit newlines and internal spacing. */
 function wrapTextToWidth(text: string, font: PDFFont, fontSize: number, maxWidth: number): string[] {
   if (text.length === 0) return [''];
-  const words = text.split(/\s+/).filter(Boolean);
+  const paragraphs = text.split('\n');
   const lines: string[] = [];
-  let current = '';
 
-  const pushOversizedWord = (word: string) => {
-    let chunk = '';
-    for (const ch of word) {
-      const candidate = chunk + ch;
-      if (chunk.length > 0 && font.widthOfTextAtSize(candidate, fontSize) > maxWidth) {
-        lines.push(chunk);
-        chunk = ch;
-      } else {
-        chunk = candidate;
-      }
-    }
-    if (chunk.length > 0) {
-      current = chunk;
-    }
-  };
-
-  for (const word of words) {
-    if (!current) {
-      if (font.widthOfTextAtSize(word, fontSize) <= maxWidth) {
-        current = word;
-      } else {
-        pushOversizedWord(word);
-      }
+  for (const paragraph of paragraphs) {
+    if (paragraph.length === 0) {
+      lines.push('');
       continue;
     }
-    const candidate = `${current} ${word}`;
-    if (font.widthOfTextAtSize(candidate, fontSize) <= maxWidth) {
-      current = candidate;
-    } else {
-      lines.push(current);
-      if (font.widthOfTextAtSize(word, fontSize) <= maxWidth) {
-        current = word;
-      } else {
+    const tokens = paragraph.match(/\S+| +/g) ?? [''];
+    let current = '';
+
+    const pushOversizedToken = (token: string) => {
+      let chunk = '';
+      for (const ch of token) {
+        const candidate = chunk + ch;
+        if (chunk.length > 0 && font.widthOfTextAtSize(candidate, fontSize) > maxWidth) {
+          lines.push(chunk);
+          chunk = ch;
+        } else {
+          chunk = candidate;
+        }
+      }
+      if (chunk.length > 0) {
+        current = chunk;
+      }
+    };
+
+    for (const token of tokens) {
+      const isSpace = token.startsWith(' ');
+      if (!current) {
+        if (isSpace) {
+          // Preserve leading indentation inside explicit lines
+          if (font.widthOfTextAtSize(token, fontSize) <= maxWidth) {
+            current = token;
+          }
+          continue;
+        }
+        if (font.widthOfTextAtSize(token, fontSize) <= maxWidth) {
+          current = token;
+        } else {
+          pushOversizedToken(token);
+        }
+        continue;
+      }
+
+      const candidate = `${current}${token}`;
+      if (font.widthOfTextAtSize(candidate, fontSize) <= maxWidth) {
+        current = candidate;
+      } else if (isSpace) {
+        lines.push(current);
         current = '';
-        pushOversizedWord(word);
+      } else {
+        lines.push(current.trimEnd());
+        if (font.widthOfTextAtSize(token, fontSize) <= maxWidth) {
+          current = token;
+        } else {
+          current = '';
+          pushOversizedToken(token);
+        }
       }
     }
+    if (current.length > 0) {
+      lines.push(current);
+    }
   }
-  if (current) lines.push(current);
   return lines.length > 0 ? lines : [''];
 }
 
-/** Draws single-line text scaled down gently if needed to guarantee fit inside `maxWidth`. */
+/**
+ * Draws single-line text scaled down gently inside `maxWidth`.
+ * Never silently overflows past `minSize`: throws `InvoicePdfError('COLUMN_WIDTH_OVERFLOW', ...)`
+ * if the value still cannot fit inside its column.
+ */
 function drawFittedText(
   page: PDFPage,
   text: string,
@@ -203,12 +234,19 @@ function drawFittedText(
   maxWidth: number,
   font: PDFFont,
   baseSize: number,
-  color: RGB
+  color: RGB,
+  fieldLabel = 'value'
 ): void {
   let size = baseSize;
   const minSize = 5.5;
   while (size > minSize && font.widthOfTextAtSize(text, size) > maxWidth) {
-    size -= 0.5;
+    size = Math.max(minSize, size - 0.25);
+  }
+  if (font.widthOfTextAtSize(text, size) > maxWidth) {
+    throw new InvoicePdfError(
+      'COLUMN_WIDTH_OVERFLOW',
+      `Field "${fieldLabel}" ("${text.slice(0, 32)}") exceeds column width (${maxWidth.toFixed(1)}pt) even at ${minSize}pt.`
+    );
   }
   page.drawText(text, { x, y, size, font, color });
 }
@@ -430,8 +468,9 @@ export async function generateInvoicePdfBytes(
   });
 
   const pdfDoc = await PDFDocument.create();
+  const singleLineTitleInv = invoiceNumber.replace(/\s+/g, ' ');
   pdfDoc.setTitle(
-    isApproved ? `Tax Invoice ${invoiceNumber}` : `${DRAFT_TAX_BANNER} - ${invoiceNumber}`
+    isApproved ? `Tax Invoice ${singleLineTitleInv}` : `${DRAFT_TAX_BANNER} - ${singleLineTitleInv}`
   );
   pdfDoc.setCreator('AtithiOps Billing');
   pdfDoc.setProducer('@cantoo/pdf-lib');
@@ -494,14 +533,45 @@ export async function generateInvoicePdfBytes(
     y -= headerH;
   };
 
-  const startNewPage = (isFirst: boolean) => {
+  const addBarePage = (isFirst: boolean) => {
     page = isFirst ? firstPage : pdfDoc.addPage([A4_WIDTH_PT, A4_HEIGHT_PT]);
     pages.push(page);
     y = A4_HEIGHT_PT - 42;
-
     if (!isApproved) {
       drawDraftBanner();
     }
+  };
+
+  const drawContinuationBanner = (subtitle: string) => {
+    const contLines = wrapTextToWidth(subtitle, fontBold, 10, contentWidth - 135);
+    let contY = y - 12;
+    page.drawText(`Date: ${issuedAtDate}`, {
+      x: A4_WIDTH_PT - marginX - 125,
+      y: contY,
+      size: 9,
+      font: fontRegular,
+      color: muted,
+    });
+    for (const cLine of contLines) {
+      if (contY < bottomMargin) {
+        addBarePage(false);
+        contY = y - 12;
+      }
+      page.drawText(cLine, { x: marginX, y: contY, size: 10, font: fontBold, color: ink });
+      contY -= 12;
+    }
+    y = Math.min(y - 24, contY - 6);
+  };
+
+  const ensureHeaderRoom = (requiredHeight: number, continuationTitle: string) => {
+    if (y - requiredHeight < bottomMargin) {
+      addBarePage(false);
+      drawContinuationBanner(continuationTitle);
+    }
+  };
+
+  const startNewPage = (isFirst: boolean) => {
+    addBarePage(isFirst);
 
     if (isFirst) {
       const headingLeft = isApproved ? 'TAX INVOICE' : 'DRAFT INVOICE (UNAPPROVED)';
@@ -518,19 +588,38 @@ export async function generateInvoicePdfBytes(
 
       const invLines = wrapTextToWidth(`Invoice No: ${invoiceNumber}`, fontBold, 9.5, rightColWidth);
       let invY = y - 10;
+      const firstBlockTop = y;
+      let spilledInv = false;
       for (const invLine of invLines) {
-        page.drawText(invLine, { x: rightColX, y: invY, size: 9.5, font: fontBold, color: ink });
+        if (invY - 12 < bottomMargin) {
+          addBarePage(false);
+          invY = y - 12;
+          spilledInv = true;
+        }
+        page.drawText(invLine, {
+          x: spilledInv ? marginX : rightColX,
+          y: invY,
+          size: 9.5,
+          font: fontBold,
+          color: ink,
+        });
         invY -= 12;
       }
+      if (invY - 12 < bottomMargin) {
+        addBarePage(false);
+        invY = y - 12;
+        spilledInv = true;
+      }
       page.drawText(`Date: ${issuedAtDate}`, {
-        x: rightColX,
+        x: spilledInv ? marginX : rightColX,
         y: invY,
         size: 9,
         font: fontRegular,
         color: muted,
       });
-      y = Math.min(y - 40, invY - 14);
+      y = spilledInv ? invY - 14 : Math.min(firstBlockTop - 40, invY - 14);
 
+      ensureHeaderRoom(32, `Invoice Header (continued)`);
       page.drawLine({
         start: { x: marginX, y },
         end: { x: A4_WIDTH_PT - marginX, y },
@@ -541,6 +630,7 @@ export async function generateInvoicePdfBytes(
 
       const colWidth = contentWidth / 2 - 12;
       const colMid = marginX + contentWidth / 2 + 8;
+      ensureHeaderRoom(28, 'Invoice Parties (continued)');
       page.drawText('SUPPLIER', { x: marginX, y, size: 8, font: fontBold, color: muted });
       page.drawText('BILL TO', { x: colMid, y, size: 8, font: fontBold, color: muted });
       y -= 14;
@@ -549,6 +639,7 @@ export async function generateInvoicePdfBytes(
       const custNameLines = wrapTextToWidth(customerName, fontBold, 10, colWidth);
       const nameRows = Math.max(supNameLines.length, custNameLines.length);
       for (let nr = 0; nr < nameRows; nr += 1) {
+        ensureHeaderRoom(15, 'Invoice Parties (continued)');
         if (supNameLines[nr]) {
           page.drawText(supNameLines[nr], { x: marginX, y, size: 10, font: fontBold, color: ink });
         }
@@ -558,8 +649,29 @@ export async function generateInvoicePdfBytes(
         y -= 13;
       }
 
-      drawFittedText(page, `GSTIN: ${supplierGstin}`, marginX, y, colWidth, fontRegular, 8.5, muted);
-      drawFittedText(page, `GSTIN: ${customerGstin}`, colMid, y, colWidth, fontRegular, 8.5, muted);
+      ensureHeaderRoom(14, 'Invoice Parties (continued)');
+      drawFittedText(
+        page,
+        `GSTIN: ${supplierGstin}`,
+        marginX,
+        y,
+        colWidth,
+        fontRegular,
+        8.5,
+        muted,
+        'supplierGstin'
+      );
+      drawFittedText(
+        page,
+        `GSTIN: ${customerGstin}`,
+        colMid,
+        y,
+        colWidth,
+        fontRegular,
+        8.5,
+        muted,
+        'customerGstin'
+      );
       y -= 12;
 
       const addrLines = supplierAddress
@@ -570,6 +682,7 @@ export async function generateInvoicePdfBytes(
         : [];
       const metaRows = Math.max(addrLines.length, posLines.length);
       for (let m = 0; m < metaRows; m += 1) {
+        ensureHeaderRoom(13, 'Invoice Parties (continued)');
         if (addrLines[m]) {
           page.drawText(addrLines[m], { x: marginX, y, size: 8.5, font: fontRegular, color: muted });
         }
@@ -579,25 +692,11 @@ export async function generateInvoicePdfBytes(
         y -= 11;
       }
       y -= 10;
+
+      // Ensure table header + at least one line item fit before starting the table
+      ensureHeaderRoom(48, `Invoice No: ${invoiceNumber.replace(/\s+/g, ' ')} (continued)`);
     } else {
-      drawFittedText(
-        page,
-        `Invoice No: ${invoiceNumber} (continued)`,
-        marginX,
-        y - 12,
-        contentWidth - 135,
-        fontBold,
-        10.5,
-        ink
-      );
-      page.drawText(`Date: ${issuedAtDate}`, {
-        x: A4_WIDTH_PT - marginX - 125,
-        y: y - 12,
-        size: 9,
-        font: fontRegular,
-        color: muted,
-      });
-      y -= 26;
+      drawContinuationBanner(`Invoice No: ${invoiceNumber.replace(/\s+/g, ' ')} (continued)`);
     }
   };
 
@@ -636,8 +735,28 @@ export async function generateInvoicePdfBytes(
       }
 
       if (isFirstChunk) {
-        drawFittedText(page, line.sacCode, marginX + 245, y - rowPadTop, 64, fontRegular, 8, muted);
-        drawFittedText(page, String(line.quantity), marginX + 315, y - rowPadTop, 36, fontRegular, 9, ink);
+        drawFittedText(
+          page,
+          line.sacCode,
+          marginX + 245,
+          y - rowPadTop,
+          64,
+          fontRegular,
+          8,
+          muted,
+          'sacCode'
+        );
+        drawFittedText(
+          page,
+          String(line.quantity),
+          marginX + 315,
+          y - rowPadTop,
+          36,
+          fontRegular,
+          9,
+          ink,
+          'quantity'
+        );
         drawFittedText(
           page,
           formatInrFromPaise(line.unitPricePaise),
@@ -646,7 +765,8 @@ export async function generateInvoicePdfBytes(
           74,
           fontRegular,
           9,
-          ink
+          ink,
+          'unitPrice'
         );
         drawFittedText(
           page,
@@ -656,7 +776,8 @@ export async function generateInvoicePdfBytes(
           contentWidth - 441,
           fontRegular,
           9,
-          ink
+          ink,
+          'lineTotal'
         );
       }
 
@@ -701,7 +822,8 @@ export async function generateInvoicePdfBytes(
       summaryValueWidth,
       bold ? fontBold : fontRegular,
       bold ? 10 : 9,
-      ink
+      ink,
+      label
     );
     y -= 16;
   };

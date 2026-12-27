@@ -1,10 +1,16 @@
+import fs from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
+const EXPECTED_OFFLINE_CONSOLE_ERROR =
+  /Failed to load resource: net::ERR_(?:FAILED|CONNECTION_REFUSED)/i;
+
 async function openNavTab(page: Page, desktopLabel: string) {
-  const mobileMenuBtn = page.getByRole('button', { name: /Open menu/i });
+  const mobileMenuBtn = page.getByTestId('mobile-menu-toggle');
   if (await mobileMenuBtn.isVisible()) {
-    await mobileMenuBtn.click();
+    if ((await mobileMenuBtn.getAttribute('aria-expanded')) !== 'true') {
+      await mobileMenuBtn.click();
+    }
     const mobileNav = page.getByTestId('mobile-nav');
     await expect(mobileNav).toBeVisible();
     await mobileNav.getByRole('button', { name: desktopLabel }).click();
@@ -14,23 +20,24 @@ async function openNavTab(page: Page, desktopLabel: string) {
 }
 
 async function switchLanguage(page: Page, targetAria: RegExp) {
-  const mobileMenuBtn = page.getByRole('button', { name: /Open menu/i });
+  const mobileMenuBtn = page.getByTestId('mobile-menu-toggle');
   if (await mobileMenuBtn.isVisible()) {
-    await mobileMenuBtn.click();
+    if ((await mobileMenuBtn.getAttribute('aria-expanded')) !== 'true') {
+      await mobileMenuBtn.click();
+    }
     const mobileNav = page.getByTestId('mobile-nav');
     await expect(mobileNav).toBeVisible();
     await mobileNav.getByRole('button', { name: targetAria }).click();
-    // Close drawer so underlying view remains interactive
-    const closeBtn = page.getByRole('button', { name: /Close menu/i });
-    if (await closeBtn.isVisible()) {
-      await closeBtn.click();
+    // Close drawer via locale-independent testid so underlying view remains interactive
+    if ((await mobileMenuBtn.getAttribute('aria-expanded')) === 'true') {
+      await mobileMenuBtn.click();
     }
   } else {
     await page.getByTestId('global-lang-toggle').getByRole('button', { name: targetAria }).click();
   }
 }
 
-test.describe('AtithiOps V14.46 Deep Stress Playwright E2E', () => {
+test.describe('AtithiOps V14.46.1 Deep Stress Playwright E2E', () => {
   test('offline / aborted /api/v1 login fails honestly with zero fake success', async ({ page }) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
@@ -59,8 +66,8 @@ test.describe('AtithiOps V14.46 Deep Stress Playwright E2E', () => {
     page.on('console', (msg) => {
       if (msg.type() === 'error') {
         const text = msg.text();
-        // Ignore expected failed network fetch logs when offline API is absent in preview dist/
-        if (!text.includes('Failed to load resource') && !text.includes('ERR_')) {
+        // Ignore only expected offline/aborted network errors when API server is absent in static preview
+        if (!EXPECTED_OFFLINE_CONSOLE_ERROR.test(text)) {
           consoleErrors.push(text);
         }
       }
@@ -89,7 +96,7 @@ test.describe('AtithiOps V14.46 Deep Stress Playwright E2E', () => {
     expect(consoleErrors).toEqual([]);
   });
 
-  test('CSV stress: malformed quotes and formula-injection payload handled safely with zero script execution', async ({
+  test('CSV stress: malformed quotes fail honestly and exported formula-injection payload is escaped', async ({
     page,
   }) => {
     const dialogs: string[] = [];
@@ -111,7 +118,7 @@ test.describe('AtithiOps V14.46 Deep Stress Playwright E2E', () => {
     await pasteBox.fill('name,phone,role,city\n"Unclosed quote,9876543210,Captain,Vizag');
     await expect(page.getByRole('alert').first()).toBeVisible();
 
-    // 2. Formula injection payload parses cleanly without script execution or dialogs
+    // 2. Formula injection payload parses cleanly and escapes formulae on CSV export
     await pasteBox.fill(
       [
         'name,phone,role,city',
@@ -120,7 +127,15 @@ test.describe('AtithiOps V14.46 Deep Stress Playwright E2E', () => {
       ].join('\n')
     );
     await expect(page.getByTestId('csv-total-count')).toHaveText('2');
-    await expect(page.getByRole('button', { name: /Download Normalized CSV/i })).toBeEnabled();
+    const downloadBtn = page.getByRole('button', { name: /Download Normalized CSV/i });
+    await expect(downloadBtn).toBeEnabled();
+
+    const [download] = await Promise.all([page.waitForEvent('download'), downloadBtn.click()]);
+    const downloadPath = await download.path();
+    expect(downloadPath).toBeTruthy();
+    const exportedCsv = fs.readFileSync(downloadPath as string, 'utf8');
+    expect(exportedCsv).toContain("'=CMD|");
+    expect(exportedCsv).toContain("'+SUM(1+1)");
 
     expect(dialogs).toEqual([]);
     expect(pageErrors).toEqual([]);

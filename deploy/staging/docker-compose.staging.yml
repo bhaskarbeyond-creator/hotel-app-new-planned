@@ -1,18 +1,54 @@
-# AtithiOps V14.46 — Hardened Staging Docker Compose (OVHcloud India 2vCPU / 4GB)
+# AtithiOps V14.46.1 — Hardened Staging Docker Compose (OVHcloud India 2vCPU / 4GB)
 # Two-network topology:
 #   - `edge`    : external HTTP ingress via host TLS terminator / Cloudflare Tunnel
 #   - `backend` : `internal: true` so PostgreSQL 16 has ZERO internet egress
 #
-# `web` (nginx) and `api` (node) share a network namespace (`network_mode: "service:api"`)
-# so nginx proxies /api/ -> http://127.0.0.1:4000 cleanly without modifying frozen server/index.ts.
+# `web` (nginx) serves the build-time SPA image target (`target: web` — no host ../../dist mount)
+# and shares a network namespace (`network_mode: "service:api"`) so nginx proxies
+# /api/ -> http://127.0.0.1:4000 cleanly without modifying frozen server/index.ts.
 #
 # Pin ALL image digests before deploying to staging:
+#   - node:22-alpine@sha256:<PIN_CURRENT_VERIFIED_DIGEST>
 #   - nginx:1.27-alpine@sha256:<PIN_CURRENT_VERIFIED_DIGEST>
 #   - postgres:16-alpine@sha256:<PIN_CURRENT_VERIFIED_DIGEST>
 #   - Backup sidecar (age + rclone -> Cloudflare R2 / S3):
 #       <REGISTRY>/atithiops-pg-backup@sha256:<PIN_CURRENT_VERIFIED_DIGEST>
 
 services:
+  # Explicit one-shot migration runner (applies schemas, RLS policies, and grants before API starts)
+  migrate:
+    image: postgres:16-alpine # Pin @sha256:<PIN_DIGEST> before deploy
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - backend
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:-atithi_staging}
+      PGUSER: ${POSTGRES_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in staging.env}
+    volumes:
+      - ../../db/migrations:/migrations:ro
+    entrypoint:
+      - /bin/sh
+      - -eu
+      - -c
+      - |
+        for f in \
+          /migrations/001_atithi_v14.sql \
+          /migrations/002_v14_25_upgrade.sql \
+          /migrations/003_v14_26_reversals.sql \
+          /migrations/004_v14_29_product_v1.sql; do
+          echo "[migrate] Applying $$f"
+          psql -v ON_ERROR_STOP=1 -f "$$f"
+        done
+        echo "[migrate] All migrations applied cleanly."
+    security_opt:
+      - no-new-privileges:true
+
   api:
     build:
       context: ../..
@@ -28,6 +64,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     networks:
       - edge
       - backend
@@ -46,15 +84,16 @@ services:
     stop_grace_period: 15s
 
   web:
-    image: nginx:1.27-alpine # Pin @sha256:<PIN_DIGEST> before deploy
+    build:
+      context: ../..
+      dockerfile: deploy/staging/Dockerfile
+      target: web
+    image: atithiops-web:staging
     restart: unless-stopped
     network_mode: "service:api"
     depends_on:
       api:
         condition: service_healthy
-    volumes:
-      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
-      - ../../dist:/usr/share/nginx/html:ro
     read_only: true
     tmpfs:
       - /var/cache/nginx:size=32m

@@ -7,4 +7,6 @@ dist/
 playwright-report/
 test-results/
 playwright/.cache/
-
+/deploy/staging/staging.env
+deploy/staging/*.env
+!deploy/staging/staging.env.example

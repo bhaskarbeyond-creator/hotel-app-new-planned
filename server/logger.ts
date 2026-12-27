@@ -1,8 +1,9 @@
 /**
- * AtithiOps V14.45.2 — Hardened Structured Server Logger (`pino` + `pino-http`)
+ * AtithiOps V14.46.1 — Hardened Structured Server Logger (`pino` + `pino-http`)
  *
  * Server-only module. Never import from frontend `src/` bundles.
  * - Mandatory deep-redaction proxy wrapping EVERY logger instance (including injected loggers) (P1-04)
+ * - Case-insensitive sensitive key detection + Error/message/arg string sanitization (A-04)
  * - Always sets `x-request-id` response header on every response even for upstream-provided IDs (P2-03)
  */
 
@@ -43,8 +44,18 @@ export const REDACT_PATHS: string[] = [
 ];
 
 const SENSITIVE_KEY_REGEX =
-  /(token|secret|password|authorization|cookie|keysecret|accesstoken|phone|mobile|bankaccount|aadhaar|otp)/i;
-const SENSITIVE_PAN_REGEX = /(?:^|[^a-z])pan(?:$|[^a-z])|[a-z]Pan(?:$|Number|No|Id)/;
+  /(token|secret|password|authorization|cookie|key[_-]?secret|access[_-]?token|phone|mobile|bank[_-]?account|aadhaar|otp)/i;
+const SENSITIVE_PAN_REGEX =
+  /(?:^|[^a-zA-Z])pan(?:$|[^a-zA-Z])|(?:pan(?:number|no|id|card)|(?:worker|user|vendor|owner|customer|supplier|tax)pan)/i;
+
+const BEARER_PATTERN = /Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi;
+const BASIC_AUTH_PATTERN = /Basic\s+[A-Za-z0-9+/=]{8,}/gi;
+const KEY_VALUE_SECRET_PATTERN =
+  /((?:token|secret|password|authorization|cookie|key[_-]?secret|access[_-]?token|api[_-]?key|otp|aadhaar|bank[_-]?account)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi;
+const PROVIDER_KEY_PATTERN = /\b(?:rzp_(?:test|live)_[A-Za-z0-9]+|sk_(?:test|live)_[A-Za-z0-9]+)\b/g;
+const PAN_VALUE_PATTERN = /\b[A-Z]{5}[0-9]{4}[A-Z]\b/g;
+const INDIAN_PHONE_PATTERN = /(?<![A-Za-z0-9])(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?![A-Za-z0-9])/g;
+const AADHAAR_VALUE_PATTERN = /(?<![A-Za-z0-9-])\d{4}(?:[ ]\d{4}[ ]\d{4}|\d{8})(?![A-Za-z0-9-])/g;
 
 const LOG_METHODS = new Set(['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent']);
 const WRAPPED_LOGGERS = new WeakSet<object>();
@@ -53,11 +64,26 @@ function isSensitiveKey(key: string): boolean {
   return SENSITIVE_KEY_REGEX.test(key) || SENSITIVE_PAN_REGEX.test(key);
 }
 
+/** Redacts bearer/basic tokens, key-value secrets, provider keys, PANs, Aadhaar, and Indian phone numbers inside free-form strings. */
+export function sanitizeLogString(input: string): string {
+  return input
+    .replace(BEARER_PATTERN, 'Bearer [REDACTED]')
+    .replace(BASIC_AUTH_PATTERN, 'Basic [REDACTED]')
+    .replace(KEY_VALUE_SECRET_PATTERN, '$1[REDACTED]')
+    .replace(PROVIDER_KEY_PATTERN, '[REDACTED_KEY]')
+    .replace(PAN_VALUE_PATTERN, '[REDACTED_PAN]')
+    .replace(INDIAN_PHONE_PATTERN, '[REDACTED_PHONE]')
+    .replace(AADHAAR_VALUE_PATTERN, '[REDACTED_AADHAAR]');
+}
+
 /**
- * Recursively redacts sensitive keys at any object/array depth.
- * Guards against circular references without throwing.
+ * Recursively redacts sensitive keys and string secret/PII patterns at any object/array depth.
+ * Sanitizes Error `message` and `stack`. Guards against circular references without throwing.
  */
 export function redactDeep<T>(value: T, seen: WeakSet<object> = new WeakSet()): T {
+  if (typeof value === 'string') {
+    return sanitizeLogString(value) as unknown as T;
+  }
   if (value === null || value === undefined || typeof value !== 'object') {
     return value;
   }
@@ -76,8 +102,8 @@ export function redactDeep<T>(value: T, seen: WeakSet<object> = new WeakSet()): 
   if (value instanceof Error) {
     return {
       name: value.name,
-      message: value.message,
-      stack: value.stack,
+      message: sanitizeLogString(value.message),
+      stack: typeof value.stack === 'string' ? sanitizeLogString(value.stack) : undefined,
     } as unknown as T;
   }
 
@@ -105,9 +131,7 @@ export function wrapLoggerWithDeepRedaction(baseLogger: Logger): Logger {
     get(target, prop, receiver) {
       if (prop === 'child') {
         return (...args: Parameters<Logger['child']>) => {
-          const sanitizedArgs = args.map((arg) =>
-            arg && typeof arg === 'object' ? redactDeep(arg) : arg
-          ) as Parameters<Logger['child']>;
+          const sanitizedArgs = args.map((arg) => redactDeep(arg)) as Parameters<Logger['child']>;
           const child = Reflect.apply(target.child, target, sanitizedArgs) as unknown as Logger;
           return wrapLoggerWithDeepRedaction(child);
         };
@@ -117,9 +141,7 @@ export function wrapLoggerWithDeepRedaction(baseLogger: Logger): Logger {
         const method = Reflect.get(target, prop, target);
         if (typeof method === 'function') {
           return (...args: unknown[]) => {
-            const sanitizedArgs = args.map((arg) =>
-              arg && typeof arg === 'object' ? redactDeep(arg) : arg
-            );
+            const sanitizedArgs = args.map((arg) => redactDeep(arg));
             return Reflect.apply(method, target, sanitizedArgs);
           };
         }

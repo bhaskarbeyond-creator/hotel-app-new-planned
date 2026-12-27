@@ -517,10 +517,12 @@ test('[T-PILOT-05] Frontend src/ never imports server-only pilot modules (@canto
   walk(srcDir);
 });
 
-test('[T-PILOT-09] V14.45.2 P1-01/P1-03/P2-02: Oversized single-row PDF splits across pages; rejects bad recipient GSTIN, tax+exempt, non-string notes, and control-only name', async () => {
+test('[T-PILOT-09] V14.45.2/V14.46.1 P1-01/P1-03/P2-02/A-08: Oversized single-row PDF preserves start, middle, and end across pages; rejects bad recipient GSTIN, tax+exempt, non-string notes, and control-only name', async () => {
   const oversizedDesc =
     'START_MARKER_001 ' +
-    Array.from({ length: 120 }, (_, i) => `Detailed shift staffing service segment ${i + 1}`).join(' ') +
+    Array.from({ length: 60 }, (_, i) => `Detailed shift staffing service segment ${i + 1}`).join(' ') +
+    ' MIDDLE_MARKER_060 ' +
+    Array.from({ length: 60 }, (_, i) => `Detailed shift staffing service segment ${i + 61}`).join(' ') +
     ' FINAL_TAIL_TOKEN_END';
 
   const multiPageSingleRow = await generateInvoicePdfBytes({
@@ -546,6 +548,7 @@ test('[T-PILOT-09] V14.45.2 P1-01/P1-03/P2-02: Oversized single-row PDF splits a
   assert.ok(loaded.getPageCount() >= 2, `Expected >= 2 pages for oversized single row, got ${loaded.getPageCount()}`);
   const text = extractPdfStrings(multiPageSingleRow);
   assert.ok(text.includes('START_MARKER_001'), 'Missing start of oversized line item');
+  assert.ok(text.includes('MIDDLE_MARKER_060'), 'Missing middle of oversized line item');
   assert.ok(text.includes('FINAL_TAIL_TOKEN_END'), 'Missing trailing text of oversized line item');
 
   const validBase = {
@@ -643,4 +646,128 @@ test('[T-PILOT-11] V14.45.2 P1-04: Injected bare pino logger passed to createReq
   assert.ok(!output.includes('ABCDE9999Z'));
   assert.ok(output.includes('[REDACTED]'));
 });
+
+test('[T-PILOT-12] V14.46.1 A-02/A-03/A-08: Long header paginates cleanly, huge numeric value throws COLUMN_WIDTH_OVERFLOW, and internal whitespace/newline preserved', async () => {
+  const longAddress =
+    'ADDR_START ' +
+    Array.from({ length: 180 }, (_, i) => `TowerBlock-${i + 1} Hospitality Park`).join(' ') +
+    ' ADDR_END';
+
+  const headerPdf = await generateInvoicePdfBytes({
+    invoiceNumber: 'INV-LONG-HDR-2026',
+    issuedAtDate: '2026-12-26',
+    supplierName: 'AtithiOps Hospitality Pvt Ltd',
+    supplierGstin: '37AABCU9603R1ZM',
+    supplierAddress: longAddress,
+    customerName: 'Vizag Grand Hall',
+    gstRateBps: 1800,
+    caApproved: true,
+    lineItems: [
+      {
+        description: 'Shift A  DoubleSpace\nLineTwoMarker',
+        quantity: 1,
+        unitPricePaise: 50000,
+        sacCode: '998519',
+      },
+    ],
+  });
+  const loadedHeaderPdf = await PDFDocument.load(headerPdf);
+  assert.ok(loadedHeaderPdf.getPageCount() >= 2, 'Expected long header address to paginate cleanly');
+  const extractedHeader = extractPdfStrings(headerPdf);
+  assert.ok(extractedHeader.includes('ADDR_START'), 'Missing header address start');
+  assert.ok(extractedHeader.includes('ADDR_END'), 'Missing header address end');
+  assert.ok(extractedHeader.includes('Shift A  DoubleSpace'), 'Expected internal double space preserved');
+  assert.ok(extractedHeader.includes('LineTwoMarker'), 'Expected newline-separated second line preserved');
+
+  // Unreasonably huge quantity exceeds the 36pt Qty column width even at 5.5pt -> explicit error
+  await assert.rejects(
+    () =>
+      generateInvoicePdfBytes({
+        invoiceNumber: 'INV-OVERFLOW-NUM',
+        issuedAtDate: '2026-12-26',
+        supplierName: 'AtithiOps',
+        customerName: 'Client',
+        gstRateBps: 0,
+        caApproved: false,
+        lineItems: [
+          {
+            description: 'Overflow quantity test',
+            quantity: Number.MAX_SAFE_INTEGER,
+            unitPricePaise: 1,
+          },
+        ],
+      }),
+    (err: unknown) => err instanceof InvoicePdfError && err.code === 'COLUMN_WIDTH_OVERFLOW'
+  );
+});
+
+test('[T-PILOT-13] V14.46.1 A-04: Logger redacts uppercase/snake_case keys, Error message/stack, and string log messages/args', () => {
+  const sink = createMemoryLogSink();
+  const logger = createLogger({ level: 'info', destination: sink.stream });
+
+  const err = new Error('Auth failed for Bearer ERR_SECRET_TOKEN phone +91 98480 77777 PAN ABCDE1234F');
+  logger.error(
+    {
+      PAN: 'UPPER_PAN_SECRET',
+      workerPAN: 'WORKER_PAN_SECRET',
+      KeySecret: 'KEY_SECRET_VAL',
+      AccessToken: 'ACCESS_TOK_VAL',
+      BankAccount: 'BANK_ACC_VAL',
+      Mobile: 'MOBILE_VAL',
+      OTP: '998877',
+      Aadhaar: '123456789012',
+      err,
+    },
+    'Request failed with Bearer MSG_BEARER_JWT rzp_live_SynthKey99 and +919848066666'
+  );
+  logger.info('Interpolation arg secret: %s', 'token=ARG_INLINE_SECRET PAN=PQRSX5678Z');
+
+  const out = JSON.stringify(sink.getEntries());
+  for (const leaked of [
+    'UPPER_PAN_SECRET',
+    'WORKER_PAN_SECRET',
+    'KEY_SECRET_VAL',
+    'ACCESS_TOK_VAL',
+    'BANK_ACC_VAL',
+    'MOBILE_VAL',
+    '998877',
+    '123456789012',
+    'ERR_SECRET_TOKEN',
+    '98480 77777',
+    'ABCDE1234F',
+    'MSG_BEARER_JWT',
+    'rzp_live_SynthKey99',
+    '9848066666',
+    'ARG_INLINE_SECRET',
+    'PQRSX5678Z',
+  ]) {
+    assert.ok(!out.includes(leaked), `Logger leaked sensitive value: ${leaked}`);
+  }
+});
+
+test('[T-PILOT-14] V14.46.1 A-09: Whole-input allowlist phone grammar rejects nested parens, multiple paren groups, and malformed punctuation', () => {
+  for (const bad of [
+    '((98480)) 12345',
+    '(984) (801) 2345',
+    '(98480)(12345)',
+    '+(91) 98480 12345',
+    '+ 91 98480 12345',
+    '98480 - 12345',
+    '(98480 -) 12345',
+    '+91 (98480-) 12345',
+  ]) {
+    const res = parseIndianMobile(bad);
+    assert.equal(res.ok, false, `Expected failure for "${bad}"`);
+    if (!res.ok) {
+      assert.equal(res.reason, 'INVALID_FORMAT', `Unexpected reason for "${bad}": ${res.reason}`);
+    }
+  }
+
+  // Valid single-level paren and hyphenated formats still succeed
+  for (const good of ['+91-98480-12345', '+91 (98480) 12345', '(98480) 12345']) {
+    const res = parseIndianMobile(good);
+    assert.equal(res.ok, true, `Expected valid Indian mobile for "${good}", got ${JSON.stringify(res)}`);
+  }
+});
+
 

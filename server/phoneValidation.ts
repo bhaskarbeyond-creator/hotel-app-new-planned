@@ -1,10 +1,10 @@
 /**
- * AtithiOps V14.45.2 — Hardened Indian Mobile Validation (`libphonenumber-js/max`)
+ * AtithiOps V14.46.1 — Hardened Indian Mobile Validation (`libphonenumber-js/max`)
  *
  * Server-only module. Never import from frontend `src/` bundles.
  * - Rejects prohibited ASCII/Unicode control chars and non-space Unicode whitespace before normalization
  * - Converts Telugu (`౦-౯`) and Devanagari (`०-९`) digits to ASCII digits (P2-05)
- * - Strict formatting grammar check rejecting leading/trailing/consecutive hyphens, empty `()`, and stray punctuation (P2-04)
+ * - Strict whole-input allowlist grammar rejecting nested/empty parens and malformed hyphens (A-09)
  * - Passes `{ defaultCountry: 'IN', extract: false }` and enforces strict `IN` `MOBILE` classification
  */
 
@@ -12,8 +12,10 @@ import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 
 const PROHIBITED_WHITESPACE_OR_CONTROL = /[\u0000-\u001F\u007F\uFEFF]|(?! )\p{White_Space}/u;
 const ALLOWED_PHONE_CHARS = /^[0-9+\-() ]+$/;
-const EMPTY_PARENS_REGEX = /\(\s*\)/;
-const BAD_PUNCTUATION_SEQUENCE_REGEX = /(?:^-|-$|--|\+-|-\+|\(-|-\)|-\(|\)-|\)\()/;
+// Whole-input allowlist: optional `+` immediately before digits, single-level non-empty parens,
+// and hyphens permitted only directly between digits (never leading/trailing/consecutive or touching parens/+).
+const STRICT_WHOLE_PHONE_GRAMMAR =
+  /^(?:\+\d+(?:-\d+)*|\d+(?:-\d+)*|\(\d+(?:(?: +|-)\d+)*\))(?: +(?:\d+(?:-\d+)*|\(\d+(?:(?: +|-)\d+)*\)))*$/;
 
 export type IndianMobileFailureReason =
   | 'INVALID_TYPE'
@@ -95,16 +97,14 @@ export function parseIndianMobile(raw: unknown): ParseIndianMobileResult {
     return { ok: false, reason: 'UNBALANCED_PARENTHESES' };
   }
 
-  if (
-    EMPTY_PARENS_REGEX.test(asciiNormalized) ||
-    BAD_PUNCTUATION_SEQUENCE_REGEX.test(asciiNormalized)
-  ) {
-    return { ok: false, reason: 'INVALID_FORMAT' };
-  }
-
   const plusCount = (asciiNormalized.match(/\+/g) ?? []).length;
   if (plusCount > 1 || (plusCount === 1 && !asciiNormalized.startsWith('+'))) {
     return { ok: false, reason: 'UNSUPPORTED_CHARACTERS' };
+  }
+
+  const parenGroupCount = (asciiNormalized.match(/\(/g) ?? []).length;
+  if (parenGroupCount > 1 || !STRICT_WHOLE_PHONE_GRAMMAR.test(asciiNormalized)) {
+    return { ok: false, reason: 'INVALID_FORMAT' };
   }
 
   const parsed = parsePhoneNumberFromString(asciiNormalized, {

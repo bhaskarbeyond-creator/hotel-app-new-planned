@@ -1,10 +1,11 @@
 /**
- * AtithiOps V14.45.2 — Hardened Lazy-Loaded Supervisor Sign-Off Pad (`signature_pad`)
+ * AtithiOps V14.46.1 — Hardened Lazy-Loaded Supervisor Sign-Off Pad (`signature_pad`)
  *
  * Touch/mouse canvas component designed for `React.lazy(...)` import so `signature_pad`
  * never inflates the initial entry JS bundle.
- * - Proportionally scales drawn stroke points on container resize via `ResizeObserver` + `{ width, height, dpr }` cache (P1-05, P2-06)
- * - Monotonic `captureGenRef` + unmount/disabled cancellation guard resetting `capturing = false` cleanly (P1-06)
+ * - Proportionally scales drawn stroke points on container resize (`ResizeObserver`) and DPR change (`matchMedia`) (A-11, P1-05)
+ * - Keeps canvas mounted with CSS `hidden` when toggling to typed attestation so strokes are never lost (A-12)
+ * - Monotonic `captureGenRef` guards `finally` + unmount/disabled cancellation resets `capturing = false` cleanly (A-10, P1-06)
  * - Honest disclaimer requiring caller to bind to authenticated session & server timestamp (P2-07)
  * - Accessible typed-name attestation fallback (`method: 'TYPED_ATTESTATION'`) with 44px targets (P2-08)
  */
@@ -187,7 +188,11 @@ export default function SupervisorSignOffPad({
     const pad = padRef.current;
     if (!canvas || !container || !pad) return;
 
-    const width = Math.max(Math.round(container.clientWidth || canvas.offsetWidth), 1);
+    // Skip resizing when canvas container is hidden (`display: none`) so strokes are never squashed (A-12)
+    const rawWidth = container.clientWidth || canvas.offsetWidth;
+    if (rawWidth <= 0) return;
+
+    const width = Math.round(rawWidth);
     const height = 160;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const prev = lastSizeRef.current;
@@ -239,7 +244,6 @@ export default function SupervisorSignOffPad({
   }, [disabled]);
 
   useEffect(() => {
-    if (useTypedFallback) return;
     const canvas = canvasRef.current;
     const container = containerRef.current;
     if (!canvas || !container) return;
@@ -273,12 +277,39 @@ export default function SupervisorSignOffPad({
       observer.observe(container);
     }
 
+    // A-11: Re-arm matchMedia listener whenever devicePixelRatio changes (e.g. zoom / monitor move)
+    let dprMediaQuery: MediaQueryList | null = null;
+    let dprListener: (() => void) | null = null;
+    const listenForDprChange = () => {
+      if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+      if (dprMediaQuery && dprListener) {
+        dprMediaQuery.removeEventListener('change', dprListener);
+      }
+      const currentDpr = window.devicePixelRatio || 1;
+      dprMediaQuery = window.matchMedia(`(resolution: ${currentDpr}dppx)`);
+      dprListener = () => {
+        resizeCanvasPreservingStrokes();
+        listenForDprChange();
+      };
+      dprMediaQuery.addEventListener('change', dprListener);
+    };
+    listenForDprChange();
+
     return () => {
+      if (dprMediaQuery && dprListener) {
+        dprMediaQuery.removeEventListener('change', dprListener);
+      }
       observer?.disconnect();
       pad.removeEventListener('endStroke', handleEndStroke);
       pad.off();
       padRef.current = null;
     };
+  }, [resizeCanvasPreservingStrokes]);
+
+  useEffect(() => {
+    if (!useTypedFallback) {
+      resizeCanvasPreservingStrokes();
+    }
   }, [resizeCanvasPreservingStrokes, useTypedFallback]);
 
   const handleClear = useCallback(() => {
@@ -314,7 +345,7 @@ export default function SupervisorSignOffPad({
         setErrorText(labels.hashError);
       }
     } finally {
-      if (mountedRef.current) {
+      if (mountedRef.current && captureGenRef.current === gen) {
         setCapturing(false);
       }
     }
@@ -345,7 +376,7 @@ export default function SupervisorSignOffPad({
         setErrorText(labels.hashError);
       }
     } finally {
-      if (mountedRef.current) {
+      if (mountedRef.current && captureGenRef.current === gen) {
         setCapturing(false);
       }
     }
@@ -372,18 +403,24 @@ export default function SupervisorSignOffPad({
         )}
       </div>
 
-      {!useTypedFallback ? (
-        <div
-          ref={containerRef}
-          className="overflow-hidden rounded-lg border border-dashed border-slate-300 bg-white"
-        >
-          <canvas
-            ref={canvasRef}
-            className="block h-40 w-full touch-none"
-            aria-label={labels.canvasAriaLabel}
-          />
-        </div>
-      ) : (
+      {/* A-12: Keep canvas mounted and hide via CSS so toggling typed mode never destroys strokes */}
+      <div
+        ref={containerRef}
+        aria-hidden={useTypedFallback}
+        className={
+          useTypedFallback
+            ? 'hidden'
+            : 'overflow-hidden rounded-lg border border-dashed border-slate-300 bg-white'
+        }
+      >
+        <canvas
+          ref={canvasRef}
+          className="block h-40 w-full touch-none"
+          aria-label={labels.canvasAriaLabel}
+        />
+      </div>
+
+      {useTypedFallback && (
         <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
           <div>
             <label

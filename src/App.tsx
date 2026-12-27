@@ -242,6 +242,7 @@ function AppShell() {
               </button>
               <button
                 type="button"
+                data-testid="mobile-menu-toggle"
                 aria-label={mobileMenuOpen ? t('nav.closeMenu') : t('nav.openMenu')}
                 aria-expanded={mobileMenuOpen}
                 onClick={() => setMobileMenuOpen((v) => !v)}
