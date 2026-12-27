@@ -3,7 +3,7 @@
  * (`O-09`, `C7`, `E-07`, `E-08`, `E3`, `E5`).
  * Lazy-loaded, strictly `previewData: null`, honest per-tab `LIVE PG16` badge, zero payout execution.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { FileCheck2 } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
@@ -69,19 +69,37 @@ function matchBadgeClass(status: ThreeWayMatchStatus): string {
 }
 
 export function FinalViewsPanel({ authToken, authUser }: FinalViewsPanelProps) {
+  const visibleTabs = useMemo(
+    () =>
+      authUser?.role === 'AGENCY'
+        ? TABS.filter((t) => t.id === 'payout-ledger')
+        : TABS,
+    [authUser?.role]
+  );
+
   const initialTab: FinalViewTab =
     authUser?.role === 'AGENCY' ? 'payout-ledger' : 'handover-manifest';
   const [activeTab, setActiveTab] = useState<FinalViewTab>(initialTab);
   const [cursor, setCursor] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (visibleTabs.length > 0 && !visibleTabs.some((t) => t.id === activeTab)) {
+      setActiveTab(visibleTabs[0].id);
+      setCursor(null);
+    }
+  }, [visibleTabs, activeTab]);
+
+  const isTabAllowed = visibleTabs.some((t) => t.id === activeTab);
+
   const handleTabChange = (next: FinalViewTab) => {
+    if (!visibleTabs.some((t) => t.id === next)) return;
     setActiveTab(next);
     setCursor(null);
   };
 
   const manifestRes = usePilotOpsResource<HandoverManifestResponse>({
     authToken,
-    enabled: Boolean(authToken && activeTab === 'handover-manifest'),
+    enabled: Boolean(authToken && isTabAllowed && activeTab === 'handover-manifest'),
     resourceKey: 'wn-o09',
     loader: (t) => fetchHandoverManifest(t),
     schema: handoverManifestResponseSchema,
@@ -99,7 +117,7 @@ export function FinalViewsPanel({ authToken, authUser }: FinalViewsPanelProps) {
 
   const solverRes = usePilotOpsResource<CommercialSolverResponse>({
     authToken,
-    enabled: Boolean(authToken && activeTab === 'commercial-solver'),
+    enabled: Boolean(authToken && isTabAllowed && activeTab === 'commercial-solver'),
     resourceKey: 'wn-e07',
     loader: (t) => fetchCommercialSolver(t),
     schema: commercialSolverResponseSchema,
@@ -108,7 +126,7 @@ export function FinalViewsPanel({ authToken, authUser }: FinalViewsPanelProps) {
 
   const utrRes = usePilotOpsResource<UtrReconciliationResponse>({
     authToken,
-    enabled: Boolean(authToken && activeTab === 'utr-reconciliation'),
+    enabled: Boolean(authToken && isTabAllowed && activeTab === 'utr-reconciliation'),
     resourceKey: 'wn-e08',
     loader: (t) => fetchUtrReconciliation(t),
     schema: utrReconciliationResponseSchema,
@@ -117,7 +135,7 @@ export function FinalViewsPanel({ authToken, authUser }: FinalViewsPanelProps) {
 
   const matchRes = usePilotOpsResource<ThreeWayMatchResponse>({
     authToken,
-    enabled: Boolean(authToken && activeTab === 'three-way-match'),
+    enabled: Boolean(authToken && isTabAllowed && activeTab === 'three-way-match'),
     resourceKey: `wn-e3|${cursor ?? ''}`,
     loader: (t) => fetchThreeWayMatch(t, { limit: 20, cursor }),
     schema: threeWayMatchResponseSchema,
@@ -126,7 +144,7 @@ export function FinalViewsPanel({ authToken, authUser }: FinalViewsPanelProps) {
 
   const batchRes = usePilotOpsResource<BatchReadinessResponse>({
     authToken,
-    enabled: Boolean(authToken && activeTab === 'batch-readiness'),
+    enabled: Boolean(authToken && isTabAllowed && activeTab === 'batch-readiness'),
     resourceKey: 'wn-e5',
     loader: (t) => fetchBatchReadiness(t),
     schema: batchReadinessResponseSchema,
@@ -221,7 +239,7 @@ export function FinalViewsPanel({ authToken, authUser }: FinalViewsPanelProps) {
           aria-label="Final read-view tabs"
           className="flex flex-wrap gap-2 border-b border-[#E2E8F0] pb-3"
         >
-          {TABS.map((t) => (
+          {visibleTabs.map((t) => (
             <button
               key={t.id}
               role="tab"

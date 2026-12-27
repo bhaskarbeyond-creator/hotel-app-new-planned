@@ -1,7 +1,7 @@
 /**
- * V14.50 — Lazy All-132 Screens Catalog Workbench
+ * Lazy Canonical Screens Catalog Workbench
  *
- * Reads all 132 canonical entries directly from src/data/screenRegistry.ts and maps
+ * Reads all canonical entries directly from src/data/screenRegistry.ts and maps
  * every entry to one of the 6 reusable enterprise archetypes plus a live 17-state
  * switcher backed by src/components/AppStates.tsx.
  *
@@ -12,7 +12,7 @@ import { Info, Layers, Search } from 'lucide-react';
 import {
   SCREEN_REGISTRY,
   UNIVERSAL_17_STATES,
-  getScreenCoverageSummary,
+  getScreenRegistrySummary,
   type ScreenPriority,
   type ScreenRegistryEntry,
   type ScreenStatus,
@@ -340,7 +340,7 @@ function renderUniversalStatePreview(
 }
 
 export function ScreenCatalogWorkbench() {
-  const summary = useMemo(() => getScreenCoverageSummary(), []);
+  const summary = useMemo(() => getScreenRegistrySummary(), []);
   const modules = useMemo(
     () => Array.from(new Set(SCREEN_REGISTRY.map((s) => s.module))).sort(),
     []
@@ -474,16 +474,17 @@ export function ScreenCatalogWorkbench() {
               <span>All {summary.total} Canonical Screens Workbench</span>
             </h2>
             <p className="text-xs text-[#475569] mt-0.5 tabular-nums">
-              {summary.total} Total · {summary.byStatus.API_READY} API Ready ·{' '}
-              {summary.byStatus.SPEC_TAB_PREVIEW} Preview · {summary.byStatus.WIREFRAME_SPEC}{' '}
-              Wireframe Spec ·{' '}
+              {summary.total} Total ({summary.operationalTotal} Operational ·{' '}
+              {summary.designSystemCount} Design System) · {summary.apiReady} API Ready (
+              {summary.apiReadyOperationalPct}% operational) · {summary.specTabPreview} Preview ·{' '}
+              {summary.wireframeSpec} Wireframe Spec ·{' '}
               <strong data-testid="catalog-missing-count" className="text-[#0F172A]">
-                {summary.byStatus.MISSING} Missing
+                {summary.missing} Missing
               </strong>
             </p>
           </div>
           <span className="text-xs font-mono text-[#78350F] bg-[#FFFBEB] border border-[#FDE68A] px-2.5 py-1 rounded w-fit">
-            INTERACTIVE PREVIEW — Server persistence pending post-freeze
+            {summary.lastWave} · INTERACTIVE PREVIEW
           </span>
         </div>
 

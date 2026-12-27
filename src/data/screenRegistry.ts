@@ -1,12 +1,12 @@
 /**
- * AtithiOps V14.27 — Canonical Wave 0 Screen Registry & Universal 17-State Matrix
+ * AtithiOps — Canonical Wave 0–6 Screen Registry & Universal 17-State Matrix
  *
- * Honest pre-production inventory covering all canonical waves W0–W6 (132 screens).
+ * Single source of truth for screen coverage across canonical waves W0–W6.
  * Status reflects actual repository implementation — zero inflated claims:
- *   - API_READY:        Backed by a verified Stage 4B/4C route in server/index.ts (UI still tab-only/unrouted)
- *   - SPEC_TAB_PREVIEW: Previewed inside an existing React tab or the lazy All-132-Screens Workbench (in-memory preview only)
+ *   - API_READY:        Backed by a verified route in server/index.ts
+ *   - SPEC_TAB_PREVIEW: Previewed inside an existing React tab or the lazy Screens Workbench (in-memory preview only)
  *   - WIREFRAME_SPEC:   Specified in domain/wireframe documentation without a live routed page
- *   - MISSING:          Not yet built in routed UI or live API (currently 0 / 132)
+ *   - MISSING:          Not yet built in routed UI or live API (derive live via getScreenRegistrySummary())
  */
 
 export type ScreenWave = 'W0' | 'W1' | 'W2' | 'W3' | 'W4' | 'W5' | 'W6';
@@ -254,5 +254,41 @@ export function getScreenCoverageSummary(): ScreenCoverageSummary {
     total: SCREEN_REGISTRY.length,
     byPriority,
     byStatus,
+  };
+}
+
+export interface ScreenRegistrySummary {
+  total: number;
+  apiReady: number;
+  specTabPreview: number;
+  wireframeSpec: number;
+  missing: number;
+  designSystemCount: number;
+  operationalTotal: number;
+  apiReadyOperationalPct: number;
+  lastWave: string;
+}
+
+/**
+ * Single source of truth for registry totals & operational API readiness.
+ * All numeric fields are computed dynamically from `SCREEN_REGISTRY`.
+ */
+export function getScreenRegistrySummary(): ScreenRegistrySummary {
+  const coverage = getScreenCoverageSummary();
+  const designSystemCount = SCREEN_REGISTRY.filter((e) => e.module === 'design-system').length;
+  const operationalTotal = coverage.total - designSystemCount;
+  const apiReady = coverage.byStatus.API_READY;
+  const apiReadyOperationalPct =
+    operationalTotal === 0 ? 0 : Math.round((apiReady / operationalTotal) * 1000) / 10;
+  return {
+    total: coverage.total,
+    apiReady,
+    specTabPreview: coverage.byStatus.SPEC_TAB_PREVIEW,
+    wireframeSpec: coverage.byStatus.WIREFRAME_SPEC,
+    missing: coverage.byStatus.MISSING,
+    designSystemCount,
+    operationalTotal,
+    apiReadyOperationalPct,
+    lastWave: 'V14.65.1',
   };
 }

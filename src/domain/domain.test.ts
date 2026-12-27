@@ -8006,5 +8006,76 @@ test('[T-WAVE-N-01] V14.65 Wave N: final-views registry, zod/mini schemas, lazy 
   assert.ok(panelSrc.includes('FINAL_VIEWS_OFFLINE_BADGE'));
 });
 
+test('[T-V14651-01] V14.65.1: getScreenRegistrySummary freshness invariants, FINANCE_APPROVED 3-way match & AGENCY sub-tab filtering', async () => {
+  const { SCREEN_REGISTRY, getScreenRegistrySummary } = await import('../data/screenRegistry');
 
+  // 1. Dynamic single-source-of-truth summary sums strictly to SCREEN_REGISTRY.length
+  const summary = getScreenRegistrySummary();
+  assert.equal(summary.total, SCREEN_REGISTRY.length);
+  assert.equal(summary.total, 132);
+  assert.equal(
+    summary.apiReady + summary.specTabPreview + summary.wireframeSpec + summary.missing,
+    SCREEN_REGISTRY.length
+  );
+  assert.equal(summary.missing, 0);
+  assert.equal(summary.apiReady, 81);
+  assert.equal(summary.specTabPreview, 25);
+  assert.equal(summary.wireframeSpec, 26);
+  assert.equal(summary.designSystemCount, 24);
+  assert.equal(summary.operationalTotal, 108);
+  assert.equal(summary.apiReadyOperationalPct, 75);
+  assert.equal(summary.lastWave, 'V14.65.1');
 
+  // 2. Zero duplicate screen IDs
+  const seenIds = new Set<string>();
+  for (const entry of SCREEN_REGISTRY) {
+    assert.ok(!seenIds.has(entry.id), `Duplicate screen ID in SCREEN_REGISTRY: ${entry.id}`);
+    seenIds.add(entry.id);
+  }
+
+  // 3. Every API_READY screen has non-empty apiRefs pointing at valid /api/ routes
+  const validApiRefRe = /^(?:(?:GET|POST|PUT|PATCH|DELETE)\s+)?\/api\//;
+  for (const entry of SCREEN_REGISTRY) {
+    if (entry.status === 'API_READY') {
+      assert.ok(
+        Array.isArray(entry.apiRefs) && entry.apiRefs.length > 0,
+        `API_READY screen ${entry.id} must declare non-empty apiRefs`
+      );
+      for (const ref of entry.apiRefs) {
+        assert.match(ref, validApiRefRe, `Invalid apiRef on ${entry.id}: ${ref}`);
+      }
+    }
+  }
+
+  // 4. UI consumers read getScreenRegistrySummary() and contain zero stale V14.31/V14.27/hardcoded 132 strings
+  const root = path.resolve(import.meta.dirname, '../..');
+  const workbenchSrc = fs.readFileSync(path.join(root, 'src/components/ScreenCatalogWorkbench.tsx'), 'utf8');
+  assert.ok(workbenchSrc.includes('getScreenRegistrySummary'));
+  assert.ok(workbenchSrc.includes('summary.operationalTotal'));
+  assert.ok(workbenchSrc.includes('summary.apiReadyOperationalPct'));
+  assert.ok(workbenchSrc.includes('summary.lastWave'));
+
+  const hubSrc = fs.readFileSync(path.join(root, 'src/views/EnterpriseHubView.tsx'), 'utf8');
+  assert.ok(hubSrc.includes('getScreenRegistrySummary'));
+  assert.ok(!hubSrc.includes('V14.31'));
+  assert.ok(!hubSrc.includes('All 132 Screens'));
+  assert.ok(!hubSrc.includes('132 canonical screens'));
+
+  // 5. Wave N P1 closures: FINANCE_APPROVED required for MATCHED + AGENCY sub-tab filtering & reset
+  const waveNApiSrc = fs.readFileSync(path.join(root, 'server/waveNApi.ts'), 'utf8');
+  assert.ok(waveNApiSrc.includes("latestShiftCloseStatus !== 'FINANCE_APPROVED'"));
+
+  const readinessSrc = fs.readFileSync(path.join(root, 'src/components/ReadinessViewsPanel.tsx'), 'utf8');
+  assert.ok(readinessSrc.includes('visibleTabs'));
+  assert.ok(readinessSrc.includes("t.id === 'compliance-vault' || t.id === 'standby-bench'"));
+  assert.ok(readinessSrc.includes('useEffect'));
+  assert.ok(readinessSrc.includes('setActiveTab(visibleTabs[0].id)'));
+  assert.ok(readinessSrc.includes('visibleTabs.map'));
+
+  const finalSrc = fs.readFileSync(path.join(root, 'src/components/FinalViewsPanel.tsx'), 'utf8');
+  assert.ok(finalSrc.includes('visibleTabs'));
+  assert.ok(finalSrc.includes("t.id === 'payout-ledger'"));
+  assert.ok(finalSrc.includes('useEffect'));
+  assert.ok(finalSrc.includes('setActiveTab(visibleTabs[0].id)'));
+  assert.ok(finalSrc.includes('visibleTabs.map'));
+});

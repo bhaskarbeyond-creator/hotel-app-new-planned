@@ -3,7 +3,7 @@
  * (`O-01`, `A-01`, `C4`, `E-10`, `M1`, `M4`).
  * Lazy-loaded, strictly `previewData: null`, honest per-tab `LIVE PG16` badge, zero synthetic rows.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { ShieldCheck } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
@@ -68,19 +68,37 @@ function istBadgeClass(state: ComplianceVaultItem['istStatus']): string {
 }
 
 export function ReadinessViewsPanel({ authToken, authUser }: ReadinessViewsPanelProps) {
+  const visibleTabs = useMemo(
+    () =>
+      authUser?.role === 'AGENCY'
+        ? TABS.filter((t) => t.id === 'compliance-vault' || t.id === 'standby-bench')
+        : TABS,
+    [authUser?.role]
+  );
+
   const initialTab: ReadinessViewTab =
     authUser?.role === 'AGENCY' ? 'compliance-vault' : 'tenant-summary';
   const [activeTab, setActiveTab] = useState<ReadinessViewTab>(initialTab);
   const [cursor, setCursor] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (visibleTabs.length > 0 && !visibleTabs.some((t) => t.id === activeTab)) {
+      setActiveTab(visibleTabs[0].id);
+      setCursor(null);
+    }
+  }, [visibleTabs, activeTab]);
+
+  const isTabAllowed = visibleTabs.some((t) => t.id === activeTab);
+
   const handleTabChange = (next: ReadinessViewTab) => {
+    if (!visibleTabs.some((t) => t.id === next)) return;
     setActiveTab(next);
     setCursor(null);
   };
 
   const tenantRes = usePilotOpsResource<TenantSummaryResponse>({
     authToken,
-    enabled: Boolean(authToken && activeTab === 'tenant-summary'),
+    enabled: Boolean(authToken && isTabAllowed && activeTab === 'tenant-summary'),
     resourceKey: 'wm-o01',
     loader: (t) => fetchTenantSummary(t),
     schema: tenantSummaryResponseSchema,
@@ -107,7 +125,7 @@ export function ReadinessViewsPanel({ authToken, authUser }: ReadinessViewsPanel
 
   const closeRes = usePilotOpsResource<MonthlyCloseResponse>({
     authToken,
-    enabled: Boolean(authToken && activeTab === 'monthly-close'),
+    enabled: Boolean(authToken && isTabAllowed && activeTab === 'monthly-close'),
     resourceKey: 'wm-e10',
     loader: (t) => fetchMonthlyClose(t),
     schema: monthlyCloseResponseSchema,
@@ -116,7 +134,7 @@ export function ReadinessViewsPanel({ authToken, authUser }: ReadinessViewsPanel
 
   const gatesRes = usePilotOpsResource<MarketplaceGatesResponse>({
     authToken,
-    enabled: Boolean(authToken && activeTab === 'marketplace-gates'),
+    enabled: Boolean(authToken && isTabAllowed && activeTab === 'marketplace-gates'),
     resourceKey: 'wm-m1',
     loader: (t) => fetchMarketplaceGates(t),
     schema: marketplaceGatesResponseSchema,
@@ -125,7 +143,7 @@ export function ReadinessViewsPanel({ authToken, authUser }: ReadinessViewsPanel
 
   const ecoRes = usePilotOpsResource<EcoComplianceResponse>({
     authToken,
-    enabled: Boolean(authToken && activeTab === 'eco-compliance'),
+    enabled: Boolean(authToken && isTabAllowed && activeTab === 'eco-compliance'),
     resourceKey: 'wm-m4',
     loader: (t) => fetchEcoCompliance(t),
     schema: ecoComplianceResponseSchema,
@@ -217,7 +235,7 @@ export function ReadinessViewsPanel({ authToken, authUser }: ReadinessViewsPanel
           aria-label="Readiness read-view tabs"
           className="flex flex-wrap gap-2 border-b border-[#E2E8F0] pb-3"
         >
-          {TABS.map((t) => (
+          {visibleTabs.map((t) => (
             <button
               key={t.id}
               role="tab"

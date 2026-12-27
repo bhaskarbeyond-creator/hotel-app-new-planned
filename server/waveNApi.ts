@@ -656,7 +656,10 @@ export async function handleWaveNRequest(
               let matchStatus: ThreeWayMatchStatus;
               if (acceptedQuoteCount === 0) {
                 matchStatus = 'MISSING_QUOTE';
-              } else if (latestShiftCloseStatus === null || approvedHeadcount === null) {
+              } else if (
+                latestShiftCloseStatus !== 'FINANCE_APPROVED' ||
+                approvedHeadcount === null
+              ) {
                 matchStatus = 'MISSING_CLOSE';
               } else if (invoiceCount === 0) {
                 matchStatus = 'MISSING_INVOICE';

@@ -1,8 +1,8 @@
 /**
- * AtithiOps V14.31 — Enterprise Workspace Hub (Frontend-Only Preview)
+ * AtithiOps — Enterprise Workspace Hub (Preview & Live PG16 Panels)
  *
- * Wires all 6 reusable V14.30 archetypes + centralized useI18n() (EN / తెలుగు / हिन्दी).
- * Honest synthetic preview data only — zero live financial settlement or DB mutation.
+ * Wires all 6 reusable archetypes + centralized useI18n() (EN / తెలుగు / हिन्दी).
+ * Live PG16 panels fail closed when unauthenticated; preview tabs use synthetic data only.
  */
 import React, { Suspense, lazy, useMemo, useState } from 'react';
 import {
@@ -46,6 +46,7 @@ import {
 import { SuccessToast } from '../components/AppStates';
 import { CityReadinessPanel } from '../components/CityReadinessPanel';
 import { useI18n, type SupportedLang } from '../i18n';
+import { getScreenRegistrySummary } from '../data/screenRegistry';
 
 import type { ClientSessionUser } from '../domain/productApiClient';
 
@@ -328,7 +329,7 @@ const HUB_COPY: Record<
       'ops-views': 'Ops & Gates',
       'readiness-views': 'Readiness Views',
       'final-views': 'Final Views',
-      'all-screens': 'All 132 Screens',
+      'all-screens': 'All {total} Screens',
       muster: 'Muster',
       approvals: 'Approvals',
       reports: 'Reports & Tax',
@@ -382,7 +383,7 @@ const HUB_COPY: Record<
       'ops-views': 'ఆప్స్ & గేట్లు',
       'readiness-views': 'సిద్ధత వీక్షణలు',
       'final-views': 'తుది వీక్షణలు',
-      'all-screens': 'అన్ని 132 స్క్రీన్లు',
+      'all-screens': 'అన్ని {total} స్క్రీన్లు',
       muster: 'మస్టర్',
       approvals: 'ఆమోదాలు',
       reports: 'నివేదికలు & పన్ను',
@@ -436,7 +437,7 @@ const HUB_COPY: Record<
       'ops-views': 'ऑप्स व गेट',
       'readiness-views': 'तत्परता दृश्य',
       'final-views': 'अंतिम दृश्य',
-      'all-screens': 'सभी 132 स्क्रीन',
+      'all-screens': 'सभी {total} स्क्रीन',
       muster: 'मस्टर',
       approvals: 'अनुमोदन',
       reports: 'रिपोर्ट व कर',
@@ -783,14 +784,19 @@ export function EnterpriseHubView({
   ];
 
   const currentStageIdx = LIFECYCLE_STEPS.indexOf(selectedBooking.status);
+  const screenSummary = useMemo(() => getScreenRegistrySummary(), []);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <h1 className="text-2xl font-semibold tracking-tight text-[#0F172A]">{copy.heading}</h1>
-          <span className="inline-flex items-center px-2.5 py-1 text-xs font-mono bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded w-fit">
-            V14.31 · PREVIEW ONLY
+          <span
+            data-testid="hub-registry-badge"
+            className="inline-flex items-center px-2.5 py-1 text-xs font-mono bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded w-fit"
+          >
+            {screenSummary.lastWave} · {screenSummary.apiReady}/{screenSummary.operationalTotal}{' '}
+            API_READY ({screenSummary.apiReadyOperationalPct}%)
           </span>
         </div>
 
@@ -824,7 +830,11 @@ export function EnterpriseHubView({
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{copy.tabs[id]}</span>
+                <span>
+                  {id === 'all-screens'
+                    ? copy.tabs[id].replace('{total}', String(screenSummary.total))
+                    : copy.tabs[id]}
+                </span>
               </button>
             );
           })}
@@ -996,7 +1006,7 @@ export function EnterpriseHubView({
               role="status"
               className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
             >
-              Loading all 132 canonical screens workbench…
+              Loading all {screenSummary.total} canonical screens workbench…
             </div>
           }
         >

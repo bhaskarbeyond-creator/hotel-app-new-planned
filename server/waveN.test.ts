@@ -317,6 +317,8 @@ test(
     const bkNoClose = 'e4444444-9999-4999-8999-999999999903';
     const bkNoInv = 'e4444444-9999-4999-8999-999999999904';
     const bkVariance = 'e4444444-9999-4999-8999-999999999905';
+    const bkSubmittedMatch = 'e4444444-9999-4999-8999-999999999906';
+    const bkDisputedMatch = 'e4444444-9999-4999-8999-999999999907';
     const bkTenantB = 'e4444444-9999-4999-8999-9999999999b1';
 
     const qMatched = 'e5555555-9999-4999-8999-999999999901';
@@ -324,22 +326,30 @@ test(
     const qNoInv = 'e5555555-9999-4999-8999-999999999904';
     const qVariance = 'e5555555-9999-4999-8999-999999999905';
     const qDeclined = 'e5555555-9999-4999-8999-999999999906';
+    const qSubmittedMatch = 'e5555555-9999-4999-8999-999999999907';
+    const qDisputedMatch = 'e5555555-9999-4999-8999-999999999908';
 
     const fscMatched = 'e6666666-9999-4999-8999-999999999901';
     const fscNoInv = 'e6666666-9999-4999-8999-999999999904';
     const fscVariance = 'e6666666-9999-4999-8999-999999999905';
+    const fscSubmittedMatch = 'e6666666-9999-4999-8999-999999999906';
+    const fscDisputedMatch = 'e6666666-9999-4999-8999-999999999907';
 
     const invMatched = 'e7777777-9999-4999-8999-999999999901';
     const invVariance = 'e7777777-9999-4999-8999-999999999905';
+    const invSubmittedMatch = 'e7777777-9999-4999-8999-999999999906';
+    const invDisputedMatch = 'e7777777-9999-4999-8999-999999999907';
 
     const disputeA = 'e8888888-9999-4999-8999-999999999901';
     const opsA = 'e9999999-9999-4999-8999-999999999901';
 
     for (const id of [
       tA, tB, propA, propB, uAdminA, uAdminA2, uBuyerA, uAgencyA, uAgencyA2,
-      uAdminB, uBuyerB, bkMatched, bkNoQuote, bkNoClose, bkNoInv, bkVariance, bkTenantB,
-      qMatched, qNoClose, qNoInv, qVariance, qDeclined, fscMatched, fscNoInv, fscVariance,
-      invMatched, invVariance, disputeA, opsA,
+      uAdminB, uBuyerB, bkMatched, bkNoQuote, bkNoClose, bkNoInv, bkVariance,
+      bkSubmittedMatch, bkDisputedMatch, bkTenantB,
+      qMatched, qNoClose, qNoInv, qVariance, qDeclined, qSubmittedMatch, qDisputedMatch,
+      fscMatched, fscNoInv, fscVariance, fscSubmittedMatch, fscDisputedMatch,
+      invMatched, invVariance, invSubmittedMatch, invDisputedMatch, disputeA, opsA,
     ]) {
       assert.match(id, HEX_UUID_RE, `Expected strict hex UUID: ${id}`);
     }
@@ -374,48 +384,61 @@ test(
       await seedUser(tB, uBuyerB, 'waven-buyer-b@atithi.test', 'BUYER', propB);
 
       await withTenantTx(pool, { tenantId: tA }, async (c) => {
-        // 5 bookings spanning all 5 3-way match states
+        // 7 bookings spanning all 5 3-way match states + SUBMITTED/DISPUTED matching-headcount guards
         await c.query(
           `INSERT INTO atithi_product_v1.bookings (tenant_id, id, buyer_user_id, property_id, title, role_code, headcount, starts_at, ends_at, status, created_at)
-           VALUES ($1, $2, $7, $8, 'Matched Banquet', 'STEWARD', 10, now() + interval '1 day', now() + interval '1 day 6 hours', 'CLOSED', '2026-12-20T01:00:00.100001Z'),
-                  ($1, $3, $7, $8, 'Missing Quote Event', 'STEWARD', 5, now() + interval '1 day', now() + interval '1 day 6 hours', 'OPEN', '2026-12-20T02:00:00.200002Z'),
-                  ($1, $4, $7, $8, 'Missing Close Event', 'RUNNER', 4, now() + interval '1 day', now() + interval '1 day 6 hours', 'ALLOCATED', '2026-12-20T03:00:00.300003Z'),
-                  ($1, $5, $7, $8, 'Missing Invoice Event', 'CHEF', 6, now() + interval '1 day', now() + interval '1 day 6 hours', 'RECONCILING', '2026-12-20T04:00:00.400004Z'),
-                  ($1, $6, $7, $8, 'Variance Gala', 'STEWARD', 8, now() + interval '1 day', now() + interval '1 day 6 hours', 'CLOSED', '2026-12-20T05:00:00.500005Z')
+           VALUES ($1, $2, $9, $10, 'Matched Banquet', 'STEWARD', 10, now() + interval '1 day', now() + interval '1 day 6 hours', 'CLOSED', '2026-12-20T01:00:00.100001Z'),
+                  ($1, $3, $9, $10, 'Missing Quote Event', 'STEWARD', 5, now() + interval '1 day', now() + interval '1 day 6 hours', 'OPEN', '2026-12-20T02:00:00.200002Z'),
+                  ($1, $4, $9, $10, 'Missing Close Event', 'RUNNER', 4, now() + interval '1 day', now() + interval '1 day 6 hours', 'ALLOCATED', '2026-12-20T03:00:00.300003Z'),
+                  ($1, $5, $9, $10, 'Missing Invoice Event', 'CHEF', 6, now() + interval '1 day', now() + interval '1 day 6 hours', 'RECONCILING', '2026-12-20T04:00:00.400004Z'),
+                  ($1, $6, $9, $10, 'Variance Gala', 'STEWARD', 8, now() + interval '1 day', now() + interval '1 day 6 hours', 'CLOSED', '2026-12-20T05:00:00.500005Z'),
+                  ($1, $7, $9, $10, 'Submitted Close Guard Event', 'RUNNER', 4, now() + interval '1 day', now() + interval '1 day 6 hours', 'RECONCILING', '2026-12-20T06:00:00.600006Z'),
+                  ($1, $8, $9, $10, 'Disputed Close Guard Event', 'RUNNER', 4, now() + interval '1 day', now() + interval '1 day 6 hours', 'RECONCILING', '2026-12-20T07:00:00.700007Z')
            ON CONFLICT (tenant_id, id) DO NOTHING`,
-          [tA, bkMatched, bkNoQuote, bkNoClose, bkNoInv, bkVariance, uBuyerA, propA]
+          [tA, bkMatched, bkNoQuote, bkNoClose, bkNoInv, bkVariance, bkSubmittedMatch, bkDisputedMatch, uBuyerA, propA]
         );
 
-        // Accepted quotes: Agency A owns 3 (matched, noClose, noInv), Agency A2 owns 1 (variance)
+        // Accepted quotes: Agency A owns 4 (matched, noClose, noInv, submittedMatch), Agency A2 owns 2 (variance, disputedMatch)
         // Plus 1 DECLINED quote (must be excluded from payout-ledger & commercial-solver!)
         await c.query(
           `INSERT INTO atithi_product_v1.shift_quotes (id, tenant_id, booking_id, agency_user_id, quoted_rate_paise, headcount, status, created_at)
-           VALUES ($1, $6, $7, $11, 100000, 10, 'ACCEPTED', '2026-12-21T01:00:00.100001Z'),
-                  ($2, $6, $8, $11, 50000, 4, 'ACCEPTED', '2026-12-21T02:00:00.200002Z'),
-                  ($3, $6, $9, $11, 80000, 6, 'ACCEPTED', '2026-12-21T03:00:00.300003Z'),
-                  ($4, $6, $10, $12, 90000, 8, 'ACCEPTED', '2026-12-21T04:00:00.400004Z'),
-                  ($5, $6, $7, $12, 70000, 10, 'DECLINED', '2026-12-21T05:00:00.500005Z')
+           VALUES ($1, $8, $9, $15, 100000, 10, 'ACCEPTED', '2026-12-21T01:00:00.100001Z'),
+                  ($2, $8, $10, $15, 50000, 4, 'ACCEPTED', '2026-12-21T02:00:00.200002Z'),
+                  ($3, $8, $11, $15, 80000, 6, 'ACCEPTED', '2026-12-21T03:00:00.300003Z'),
+                  ($4, $8, $12, $16, 90000, 8, 'ACCEPTED', '2026-12-21T04:00:00.400004Z'),
+                  ($5, $8, $9, $16, 70000, 10, 'DECLINED', '2026-12-21T05:00:00.500005Z'),
+                  ($6, $8, $13, $15, 50000, 4, 'ACCEPTED', '2026-12-21T06:00:00.600006Z'),
+                  ($7, $8, $14, $16, 50000, 4, 'ACCEPTED', '2026-12-21T07:00:00.700007Z')
            ON CONFLICT (id) DO NOTHING`,
-          [qMatched, qNoClose, qNoInv, qVariance, qDeclined, tA, bkMatched, bkNoClose, bkNoInv, bkVariance, uAgencyA, uAgencyA2]
+          [qMatched, qNoClose, qNoInv, qVariance, qDeclined, qSubmittedMatch, qDisputedMatch, tA, bkMatched, bkNoClose, bkNoInv, bkVariance, bkSubmittedMatch, bkDisputedMatch, uAgencyA, uAgencyA2]
         );
 
-        // Finance shift closes: Matched (10, FINANCE_APPROVED), NoInv (6, SUBMITTED), Variance (6 vs 8, DISPUTED)
+        // Finance shift closes:
+        // - Matched (10, FINANCE_APPROVED) -> MATCHED
+        // - NoInv (6, FINANCE_APPROVED) -> MISSING_INVOICE
+        // - Variance (6 vs 8, FINANCE_APPROVED) -> HEADCOUNT_VARIANCE
+        // - SubmittedMatch (4 vs 4, SUBMITTED) -> MISSING_CLOSE (must NEVER match without FINANCE_APPROVED)
+        // - DisputedMatch (4 vs 4, DISPUTED) -> MISSING_CLOSE (must NEVER match without FINANCE_APPROVED)
         await c.query(
           `INSERT INTO atithi_product_v1.finance_shift_closes (id, tenant_id, booking_id, closed_by_user_id, actor_role, approved_headcount, status, notes)
-           VALUES ($1, $4, $5, $8, 'ADMIN', 10, 'FINANCE_APPROVED', 'Matched approved'),
-                  ($2, $4, $6, $9, 'BUYER', 6, 'SUBMITTED', 'Awaiting invoice'),
-                  ($3, $4, $7, $9, 'BUYER', 6, 'DISPUTED', 'Short 2 seats')
+           VALUES ($1, $6, $7, $12, 'ADMIN', 10, 'FINANCE_APPROVED', 'Matched approved'),
+                  ($2, $6, $8, $12, 'ADMIN', 6, 'FINANCE_APPROVED', 'Approved awaiting invoice'),
+                  ($3, $6, $9, $12, 'ADMIN', 6, 'FINANCE_APPROVED', 'Short 2 seats approved'),
+                  ($4, $6, $10, $13, 'BUYER', 4, 'SUBMITTED', 'Matching headcount but SUBMITTED only'),
+                  ($5, $6, $11, $13, 'BUYER', 4, 'DISPUTED', 'Matching headcount but DISPUTED')
            ON CONFLICT (id) DO NOTHING`,
-          [fscMatched, fscNoInv, fscVariance, tA, bkMatched, bkNoInv, bkVariance, uAdminA, uBuyerA]
+          [fscMatched, fscNoInv, fscVariance, fscSubmittedMatch, fscDisputedMatch, tA, bkMatched, bkNoInv, bkVariance, bkSubmittedMatch, bkDisputedMatch, uAdminA, uBuyerA]
         );
 
-        // GST invoices: Matched (1000000 + 180000 = 1180000), Variance (540000 + 97200 = 637200)
+        // GST invoices: Matched (1180000), Variance (637200), SubmittedMatch (236000), DisputedMatch (236000)
         await c.query(
           `INSERT INTO atithi_product_v1.gst_invoices (id, tenant_id, booking_id, org_user_id, fy_code, invoice_number, taxable_paise, gst_paise, total_paise, sac_code, gst_rate_bps, issue_date)
-           VALUES ($1, $3, $4, $6, '26-27', 'WN2627-0001', 1000000, 180000, 1180000, '998513', 1800, '2026-12-22'),
-                  ($2, $3, $5, $6, '26-27', 'WN2627-0002', 540000, 97200, 637200, '998513', 1800, '2026-12-22')
+           VALUES ($1, $5, $6, $10, '26-27', 'WN2627-0001', 1000000, 180000, 1180000, '998513', 1800, '2026-12-22'),
+                  ($2, $5, $7, $10, '26-27', 'WN2627-0002', 540000, 97200, 637200, '998513', 1800, '2026-12-22'),
+                  ($3, $5, $8, $10, '26-27', 'WN2627-0003', 200000, 36000, 236000, '998513', 1800, '2026-12-22'),
+                  ($4, $5, $9, $10, '26-27', 'WN2627-0004', 200000, 36000, 236000, '998513', 1800, '2026-12-22')
            ON CONFLICT (tenant_id, invoice_number) DO NOTHING`,
-          [invMatched, invVariance, tA, bkMatched, bkVariance, uBuyerA]
+          [invMatched, invVariance, invSubmittedMatch, invDisputedMatch, tA, bkMatched, bkVariance, bkSubmittedMatch, bkDisputedMatch, uBuyerA]
         );
 
         await c.query(
@@ -469,23 +492,23 @@ test(
       assert.equal(r1.status, 200);
       assert.equal(r1.json.data.source, 'PG16_LIVE');
       assert.equal(r1.json.data.note, HANDOVER_MANIFEST_NOTE);
-      assert.equal(r1.json.data.bookingsCount, 5);
-      assert.equal(r1.json.data.invoicesCount, 2);
+      assert.equal(r1.json.data.bookingsCount, 7);
+      assert.equal(r1.json.data.invoicesCount, 4);
       assert.equal(r1.json.data.policiesApprovedCount, 1);
       assert.equal(r1.json.data.citiesCount, 1);
       assert.equal(r1.json.data.disputesCount, 1);
       assert.equal(r1.json.data.opsRecordsCount, 1);
 
-      // 2. C7 agency payout-ledger: ADMIN sees all 4 accepted quotes, AGENCY A sees only own 3, cursor pagination works
-      const r2Admin = await jsonReq(baseUrl, 'GET', '/api/v1/final-views/agency/payout-ledger?limit=2', { token: adminATok });
+      // 2. C7 agency payout-ledger: ADMIN sees all 6 accepted quotes, AGENCY A sees only own 4, cursor pagination works
+      const r2Admin = await jsonReq(baseUrl, 'GET', '/api/v1/final-views/agency/payout-ledger?limit=4', { token: adminATok });
       assert.equal(r2Admin.status, 200);
       assert.equal(r2Admin.json.data.note, AGENCY_PAYOUT_LEDGER_NOTE);
-      assert.equal(r2Admin.json.data.items.length, 2);
+      assert.equal(r2Admin.json.data.items.length, 4);
       assert.ok(r2Admin.json.data.nextCursor);
       const r2AdminP2 = await jsonReq(
         baseUrl,
         'GET',
-        `/api/v1/final-views/agency/payout-ledger?limit=2&cursor=${encodeURIComponent(r2Admin.json.data.nextCursor)}`,
+        `/api/v1/final-views/agency/payout-ledger?limit=4&cursor=${encodeURIComponent(r2Admin.json.data.nextCursor)}`,
         { token: adminATok }
       );
       assert.equal(r2AdminP2.status, 200);
@@ -494,20 +517,20 @@ test(
 
       const r2Agency = await jsonReq(baseUrl, 'GET', '/api/v1/final-views/agency/payout-ledger', { token: agencyATok });
       assert.equal(r2Agency.status, 200);
-      assert.equal(r2Agency.json.data.items.length, 3);
+      assert.equal(r2Agency.json.data.items.length, 4);
       assert.ok(r2Agency.json.data.items.every((i: any) => i.agencyUserId === uAgencyA));
 
       // 3. E-07 commercial-solver exact integer paise math
-      // Accepted quotes: (100000*10) + (50000*4) + (80000*6) + (90000*8) = 1000000 + 200000 + 480000 + 720000 = 2400000
+      // Accepted quotes: (100000*10) + (50000*4) + (80000*6) + (90000*8) + (50000*4) + (50000*4) = 2800000
       const r3 = await jsonReq(baseUrl, 'GET', '/api/v1/final-views/admin/commercial-solver', { token: adminATok });
       assert.equal(r3.status, 200);
       assert.equal(r3.json.data.source, 'PG16_LIVE');
-      assert.equal(r3.json.data.invoiceCount, 2);
-      assert.equal(r3.json.data.acceptedQuotesCount, 4);
-      assert.equal(r3.json.data.totalTaxablePaise, 1540000);
-      assert.equal(r3.json.data.totalGstPaise, 277200);
-      assert.equal(r3.json.data.totalBilledPaise, 1817200);
-      assert.equal(r3.json.data.quotedTotalPaise, 2400000);
+      assert.equal(r3.json.data.invoiceCount, 4);
+      assert.equal(r3.json.data.acceptedQuotesCount, 6);
+      assert.equal(r3.json.data.totalTaxablePaise, 1940000);
+      assert.equal(r3.json.data.totalGstPaise, 349200);
+      assert.equal(r3.json.data.totalBilledPaise, 2289200);
+      assert.equal(r3.json.data.quotedTotalPaise, 2800000);
       assert.equal(r3.json.data.workerFeePaise, 0);
 
       // 4. E-08 utr-reconciliation
@@ -515,21 +538,21 @@ test(
       assert.equal(r4.status, 200);
       assert.equal(r4.json.data.note, UTR_RECON_NOTE);
       assert.equal(typeof r4.json.data.payoutOutboxAccessible, 'boolean');
-      assert.deepEqual(r4.json.data.financeShiftCloses, { submitted: 1, financeApproved: 1, disputed: 1 });
+      assert.deepEqual(r4.json.data.financeShiftCloses, { submitted: 1, financeApproved: 3, disputed: 1 });
 
-      // 5. E3 three-way-match: verify all 5 deterministic statuses + pagination
-      const r5p1 = await jsonReq(baseUrl, 'GET', '/api/v1/final-views/admin/three-way-match?limit=3', { token: adminATok });
+      // 5. E3 three-way-match: verify all 5 deterministic statuses + SUBMITTED/DISPUTED guards + pagination
+      const r5p1 = await jsonReq(baseUrl, 'GET', '/api/v1/final-views/admin/three-way-match?limit=4', { token: adminATok });
       assert.equal(r5p1.status, 200);
-      assert.equal(r5p1.json.data.items.length, 3);
+      assert.equal(r5p1.json.data.items.length, 4);
       assert.ok(r5p1.json.data.nextCursor);
       const r5p2 = await jsonReq(
         baseUrl,
         'GET',
-        `/api/v1/final-views/admin/three-way-match?limit=3&cursor=${encodeURIComponent(r5p1.json.data.nextCursor)}`,
+        `/api/v1/final-views/admin/three-way-match?limit=4&cursor=${encodeURIComponent(r5p1.json.data.nextCursor)}`,
         { token: adminATok }
       );
       assert.equal(r5p2.status, 200);
-      assert.equal(r5p2.json.data.items.length, 2);
+      assert.equal(r5p2.json.data.items.length, 3);
       assert.equal(r5p2.json.data.nextCursor, null);
 
       const byBookingId = new Map<string, any>(
@@ -540,12 +563,16 @@ test(
       assert.equal(byBookingId.get(bkNoClose).matchStatus, 'MISSING_CLOSE');
       assert.equal(byBookingId.get(bkNoInv).matchStatus, 'MISSING_INVOICE');
       assert.equal(byBookingId.get(bkVariance).matchStatus, 'HEADCOUNT_VARIANCE');
+      assert.notEqual(byBookingId.get(bkSubmittedMatch).matchStatus, 'MATCHED');
+      assert.equal(byBookingId.get(bkSubmittedMatch).matchStatus, 'MISSING_CLOSE');
+      assert.notEqual(byBookingId.get(bkDisputedMatch).matchStatus, 'MATCHED');
+      assert.equal(byBookingId.get(bkDisputedMatch).matchStatus, 'MISSING_CLOSE');
 
       // 6. E5 batch-readiness
       const r6 = await jsonReq(baseUrl, 'GET', '/api/v1/final-views/admin/batch-readiness', { token: adminATok });
       assert.equal(r6.status, 200);
-      assert.equal(r6.json.data.financeApprovedCount, 1);
-      assert.equal(r6.json.data.financeApprovedHeadcountTotal, 10);
+      assert.equal(r6.json.data.financeApprovedCount, 3);
+      assert.equal(r6.json.data.financeApprovedHeadcountTotal, 22);
       assert.equal(r6.json.data.submittedPendingCount, 1);
       assert.equal(r6.json.data.disputedCount, 1);
       assert.equal(r6.json.data.executionStatus, 'PENDING_EXTERNAL_RAZORPAYX');
