@@ -2353,7 +2353,7 @@ test(
         headers: auth(rivalAgency.body.token!),
         body: JSON.stringify({
           expectedVersion: 2,
-          assignments: [],
+          assignments: [{ seatNo: 1, workerId: workerA1Id }],
         }),
       });
       assert.equal(rivalOverwrite.status, 403);
