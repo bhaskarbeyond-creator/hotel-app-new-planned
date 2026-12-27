@@ -4088,10 +4088,74 @@ test('[T-V1427-01] V14.27 Wave 0 Foundation: SCREEN_REGISTRY uniqueness, UNIVERS
   }
 });
 
+test('[T-V1430-01] V14.30 Centralized i18n (EN/TE/HI) parity, zero mojibake, 17-state & W0-W6 coverage, and 6 enterprise archetypes', async () => {
+  const root = process.cwd();
+  const [{ en }, { te }, { hi }, { UNIVERSAL_17_STATES }] = await Promise.all([
+    import('../i18n/en'),
+    import('../i18n/te'),
+    import('../i18n/hi'),
+    import('../data/screenRegistry'),
+  ]);
 
+  const enRecord = en as Record<string, string>;
+  const teRecord = te as Record<string, string>;
+  const hiRecord = hi as Record<string, string>;
+  const enKeys = Object.keys(enRecord);
+  const teKeys = Object.keys(teRecord);
+  const hiKeys = Object.keys(hiRecord);
 
+  // 1. Dictionary size and exact key parity across EN / TE / HI
+  assert.ok(enKeys.length >= 80, `Expected at least 80 i18n keys, found ${enKeys.length}`);
+  assert.equal(teKeys.length, enKeys.length, `TE key count (${teKeys.length}) must match EN (${enKeys.length})`);
+  assert.equal(hiKeys.length, enKeys.length, `HI key count (${hiKeys.length}) must match EN (${enKeys.length})`);
 
+  const mojibakePattern = /Ã|à°|à¤|\uFFFD/;
+  for (const key of enKeys) {
+    assert.ok(Object.prototype.hasOwnProperty.call(teRecord, key), `Missing TE key: ${key}`);
+    assert.ok(Object.prototype.hasOwnProperty.call(hiRecord, key), `Missing HI key: ${key}`);
+    for (const [lang, dict] of [
+      ['en', enRecord],
+      ['te', teRecord],
+      ['hi', hiRecord],
+    ] as const) {
+      const value = dict[key];
+      assert.equal(typeof value, 'string', `Expected string value for ${lang}.${key}`);
+      assert.ok(value.trim().length > 0, `Empty translation for ${lang}.${key}`);
+      assert.ok(!mojibakePattern.test(value), `Mojibake detected in ${lang}.${key}: ${value}`);
+    }
+  }
 
+  // 2. Every UNIVERSAL_17_STATES entry has title and cta keys in EN / TE / HI
+  for (const state of UNIVERSAL_17_STATES) {
+    for (const suffix of ['title', 'cta'] as const) {
+      const key = `state.${state.id}.${suffix}`;
+      assert.ok(enRecord[key]?.trim(), `Missing EN ${key}`);
+      assert.ok(teRecord[key]?.trim(), `Missing TE ${key}`);
+      assert.ok(hiRecord[key]?.trim(), `Missing HI ${key}`);
+    }
+  }
 
+  // 3. All 7 waves (W0-W6) exist in EN / TE / HI
+  for (const wave of ['W0', 'W1', 'W2', 'W3', 'W4', 'W5', 'W6']) {
+    const key = `wave.${wave}`;
+    assert.ok(enRecord[key]?.trim(), `Missing EN ${key}`);
+    assert.ok(teRecord[key]?.trim(), `Missing TE ${key}`);
+    assert.ok(hiRecord[key]?.trim(), `Missing HI ${key}`);
+  }
 
-
+  // 4. All 6 reusable enterprise archetypes exist and are barrel-exported
+  const archetypesDir = path.join(root, 'src/components/archetypes');
+  const expectedArchetypes = [
+    'DataTablePage',
+    'FormFlowPage',
+    'DetailWorkspacePage',
+    'ApprovalQueuePage',
+    'KpiDashboardPage',
+    'FieldMobileFlow',
+  ];
+  const barrel = fs.readFileSync(path.join(archetypesDir, 'index.ts'), 'utf8');
+  for (const name of expectedArchetypes) {
+    assert.ok(fs.existsSync(path.join(archetypesDir, `${name}.tsx`)), `Missing archetype file: ${name}.tsx`);
+    assert.ok(barrel.includes(name), `Archetype not exported from index.ts: ${name}`);
+  }
+});
