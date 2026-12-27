@@ -108,12 +108,12 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'O-00', wave: 'W1', module: 'operator-admin', priority: 'P0', title: 'Operator Console Home & KPIs', status: 'API_READY', apiRefs: ['GET /api/v1/pilot-ops/command-centre/summary'] },
   { id: 'O-01', wave: 'W1', module: 'operator-admin', priority: 'P0', title: 'Tenant Registry & Provisioning', status: 'SPEC_TAB_PREVIEW' },
   { id: 'O-02', wave: 'W1', module: 'operator-admin', priority: 'P0', title: 'Live Shift Roster & Escalations', status: 'WIREFRAME_SPEC' },
-  { id: 'O-03', wave: 'W1', module: 'operator-admin', priority: 'P0', title: 'Owner Red-Flag Playbook (RF-01..RF-06)', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'O-03', wave: 'W1', module: 'operator-admin', priority: 'P0', title: 'Owner Red-Flag Playbook (RF-01..RF-06)', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/owner-red-flag-playbook', 'POST /api/v1/ops-engine/owner-red-flag-playbook', 'PATCH /api/v1/ops-engine/owner-red-flag-playbook/:id'] },
   { id: 'O-04', wave: 'W1', module: 'operator-admin', priority: 'P1', title: 'Fraud & Zero-Pocket-Risk Monitor', status: 'WIREFRAME_SPEC' },
   { id: 'O-05', wave: 'W1', module: 'operator-admin', priority: 'P1', title: 'Safety & SOS Incident Queue', status: 'API_READY', apiRefs: ['GET /api/v1/trust/incidents', 'POST /api/v1/trust/incidents', 'GET /api/v1/trust/sos'] },
   { id: 'O-06', wave: 'W1', module: 'operator-admin', priority: 'P1', title: 'Pricing Floor Override Sign-Off', status: 'API_READY', apiRefs: ['POST /api/overrides/sign'] },
-  { id: 'O-07', wave: 'W1', module: 'operator-admin', priority: 'P1', title: 'Audit Evidence & Defect Register', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'O-08', wave: 'W1', module: 'operator-admin', priority: 'P2', title: 'Pilot Readiness & Stage A Checklist', status: 'WIREFRAME_SPEC' },
+  { id: 'O-07', wave: 'W1', module: 'operator-admin', priority: 'P1', title: 'Audit Evidence & Defect Register', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/audit-evidence-register', 'POST /api/v1/ops-engine/audit-evidence-register', 'PATCH /api/v1/ops-engine/audit-evidence-register/:id'] },
+  { id: 'O-08', wave: 'W1', module: 'operator-admin', priority: 'P2', title: 'Pilot Readiness & Stage A Checklist', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/pilot-readiness-checklist', 'POST /api/v1/ops-engine/pilot-readiness-checklist', 'PATCH /api/v1/ops-engine/pilot-readiness-checklist/:id'] },
   { id: 'O-09', wave: 'W1', module: 'operator-admin', priority: 'P2', title: 'Handover ZIP Pack & Runbook Export', status: 'SPEC_TAB_PREVIEW' },
 
   { id: 'O1', wave: 'W1', module: 'ops-runtime', priority: 'P0', title: 'API & Database Health Readiness', status: 'API_READY', apiRefs: ['GET /api/health'] },
@@ -124,7 +124,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'B-00', wave: 'W2', module: 'buyer-onboarding', priority: 'P0', title: 'Hotel/Venue Sign-Up & Plan Picker', status: 'WIREFRAME_SPEC' },
   { id: 'B-01', wave: 'W2', module: 'buyer-onboarding', priority: 'P0', title: 'Venue Property & Geofence Pin Setup', status: 'WIREFRAME_SPEC' },
   { id: 'B-02', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'Basement Gate QR Binding Setup', status: 'API_READY', apiRefs: ['POST /api/qr/mint'] },
-  { id: 'B-03', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'Manager Delegation & RBAC Invite', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'B-03', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'Manager Delegation & RBAC Invite', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/buyer-delegation-notes', 'POST /api/v1/ops-engine/buyer-delegation-notes', 'PATCH /api/v1/ops-engine/buyer-delegation-notes/:id'] },
   { id: 'B-04', wave: 'W2', module: 'buyer-onboarding', priority: 'P1', title: 'GSTIN & Billing Profile Verification', status: 'SPEC_TAB_PREVIEW' },
   { id: 'B-05', wave: 'W2', module: 'buyer-onboarding', priority: 'P2', title: 'First-Event Guided Walkthrough', status: 'WIREFRAME_SPEC' },
 
@@ -139,7 +139,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'B9', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'Event Cost Summary & Commercial Quote', status: 'SPEC_TAB_PREVIEW' },
   { id: 'B10', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'GST Invoice Archive (Tally export pending)', status: 'API_READY', apiRefs: ['GET /api/v1/commercial/invoices', 'POST /api/v1/commercial/invoices', 'GET /api/v1/commercial/adjustment-notes'] },
   { id: 'B11', wave: 'W2', module: 'buyer-portal', priority: 'P2', title: 'Agency Performance & Reliability Score', status: 'WIREFRAME_SPEC' },
-  { id: 'B12', wave: 'W2', module: 'buyer-portal', priority: 'P2', title: 'Repeat-Event Template Library', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'B12', wave: 'W2', module: 'buyer-portal', priority: 'P2', title: 'Repeat-Event Template Library', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/repeat-event-templates', 'POST /api/v1/ops-engine/repeat-event-templates', 'PATCH /api/v1/ops-engine/repeat-event-templates/:id'] },
   { id: 'B13', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Supervisor Muster Mode (Committed vs Arrived vs Shortfall)', status: 'API_READY', apiRefs: ['GET /api/v1/pilot-ops/shift-alerts', 'PATCH /api/v1/pilot-ops/shift-alerts/:id', 'GET /api/v1/pilot-ops/standby-pool'] },
 
   // W3 — Worker Portal & Masked Shift Chat (W-00..W-08, C-01)
@@ -160,7 +160,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   // W4 — Agency Portal & Field Operations (A-00..A-03, C1–C9)
   { id: 'A-00', wave: 'W4', module: 'agency-onboarding', priority: 'P0', title: 'Agency Registration & Eligibility Gate', status: 'WIREFRAME_SPEC' },
   { id: 'A-01', wave: 'W4', module: 'agency-onboarding', priority: 'P0', title: 'Agency KYC, PAN & Compliance Docs', status: 'SPEC_TAB_PREVIEW', apiRefs: ['GET /api/v1/marketplace/compliance-docs', 'POST /api/v1/marketplace/compliance-docs'] },
-  { id: 'A-02', wave: 'W4', module: 'agency-onboarding', priority: 'P1', title: 'Worker Roster Bulk Import', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'A-02', wave: 'W4', module: 'agency-onboarding', priority: 'P1', title: 'Worker Roster Bulk Import', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/roster-import-batches', 'POST /api/v1/ops-engine/roster-import-batches', 'PATCH /api/v1/ops-engine/roster-import-batches/:id'] },
   { id: 'A-03', wave: 'W4', module: 'agency-onboarding', priority: 'P1', title: 'Bartender / Specialist Licence Vault', status: 'SPEC_TAB_PREVIEW' },
 
   { id: 'C1', wave: 'W4', module: 'agency-portal', priority: 'P0', title: 'Agency Dashboard & Active Bookings', status: 'SPEC_TAB_PREVIEW' },
@@ -171,7 +171,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'C6', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Pre-Settlement Fraud Gate Review', status: 'API_READY', apiRefs: ['POST /api/settlements/evaluate'] },
   { id: 'C7', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Agency Payout Ledger & UTR Statements', status: 'WIREFRAME_SPEC' },
   { id: 'C8', wave: 'W4', module: 'agency-portal', priority: 'P2', title: 'Shift Quality & Repeat Client Metrics', status: 'SPEC_TAB_PREVIEW' },
-  { id: 'C9', wave: 'W4', module: 'agency-portal', priority: 'P2', title: 'Agency Staff & Supervisor Permissions', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'C9', wave: 'W4', module: 'agency-portal', priority: 'P2', title: 'Agency Staff & Supervisor Permissions', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/agency-supervisor-scopes', 'POST /api/v1/ops-engine/agency-supervisor-scopes', 'PATCH /api/v1/ops-engine/agency-supervisor-scopes/:id'] },
   { id: 'C10', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Agency WhatsApp Roster Blast & Shift Confirmation Tracker', status: 'SPEC_TAB_PREVIEW' },
 
   // W5 — Finance, Settlements, Disputes & Sponsor Wallets (E-01..E-11, E1–E6, D1–D5, F3–F4)
@@ -205,7 +205,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'F4', wave: 'W5', module: 'sponsor-wallets', priority: 'P1', title: 'Prepaid Trial / Pack-10 / Pack-25 Redemption', status: 'API_READY', apiRefs: ['POST /api/sponsor/reservations'] },
 
   // W6 — Governance, Legal/DPDP, Alerts, Integrations, Jobs & Marketplace Gate (M1–M4, G1–G5, N2, L1–L3, I2–I3, J1–J2)
-  { id: 'M1', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Stage C Marketplace Gate Dashboard', status: 'WIREFRAME_SPEC' },
+  { id: 'M1', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Stage C Marketplace Gate Dashboard', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/stage-c-gate-tracker', 'POST /api/v1/ops-engine/stage-c-gate-tracker', 'PATCH /api/v1/ops-engine/stage-c-gate-tracker/:id'] },
   { id: 'M2', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Multi-Hotel Bidding Discovery (Deferred)', status: 'SPEC_TAB_PREVIEW' },
   { id: 'M3', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'Dynamic Supply Density Heatmap (Deferred)', status: 'SPEC_TAB_PREVIEW' },
   { id: 'M4', wave: 'W6', module: 'marketplace-gate', priority: 'P2', title: 'ECO Principal-vs-Agent Compliance Gate', status: 'WIREFRAME_SPEC' },
@@ -213,7 +213,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'G1', wave: 'W6', module: 'governance', priority: 'P0', title: 'RBAC Matrix & Role Permissions Viewer', status: 'SPEC_TAB_PREVIEW' },
   { id: 'G2', wave: 'W6', module: 'governance', priority: 'P0', title: 'RLS Tenant Isolation Policy Audit', status: 'SPEC_TAB_PREVIEW' },
   { id: 'G3', wave: 'W6', module: 'governance', priority: 'P1', title: 'Immutable Audit Log Explorer', status: 'API_READY', apiRefs: ['GET /api/v1/marketplace/audit-log'] },
-  { id: 'G4', wave: 'W6', module: 'governance', priority: 'P1', title: 'Key Rotation & Secrets Readiness Checklist', status: 'WIREFRAME_SPEC' },
+  { id: 'G4', wave: 'W6', module: 'governance', priority: 'P1', title: 'Key Rotation & Secrets Readiness Checklist', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/key-rotation-checklist', 'POST /api/v1/ops-engine/key-rotation-checklist', 'PATCH /api/v1/ops-engine/key-rotation-checklist/:id'] },
   { id: 'G5', wave: 'W6', module: 'governance', priority: 'P2', title: 'Board / Investor Evidence Snapshot', status: 'SPEC_TAB_PREVIEW' },
 
   { id: 'N2', wave: 'W6', module: 'notifications', priority: 'P1', title: 'Notification Templates & Outbox Queue (live WhatsApp dispatch pending)', status: 'API_READY', apiRefs: ['GET /api/v1/governance/templates', 'POST /api/v1/governance/templates', 'GET /api/v1/governance/outbox', 'POST /api/v1/governance/outbox', 'POST /api/v1/governance/outbox/claim'] },
@@ -225,7 +225,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'I2', wave: 'W6', module: 'integrations', priority: 'P1', title: 'Razorpay / RazorpayX Sandbox Connector', status: 'WIREFRAME_SPEC' },
   { id: 'I3', wave: 'W6', module: 'integrations', priority: 'P2', title: 'Tally / Zoho Accounting Export Adapter', status: 'SPEC_TAB_PREVIEW' },
 
-  { id: 'J1', wave: 'W6', module: 'jobs-handover', priority: 'P1', title: 'Backup & Restore Drill Verification Log', status: 'SPEC_TAB_PREVIEW' },
+  { id: 'J1', wave: 'W6', module: 'jobs-handover', priority: 'P1', title: 'Backup & Restore Drill Verification Log', status: 'API_READY', apiRefs: ['GET /api/v1/ops-engine/backup-restore-drill-log', 'POST /api/v1/ops-engine/backup-restore-drill-log', 'PATCH /api/v1/ops-engine/backup-restore-drill-log/:id'] },
   { id: 'J2', wave: 'W6', module: 'jobs-handover', priority: 'P1', title: 'External Pre-Prod Gate Sign-Off Console', status: 'SPEC_TAB_PREVIEW' },
 ] as const;
 
