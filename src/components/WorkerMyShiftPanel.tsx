@@ -1,11 +1,17 @@
 /**
  * W-10 — Worker My Shift & 1-Tap Running Late / SOS Swap (EN / తె / हि)
  * Mobile-first shift card with min-h-11 (44px) 1-tap delay and swap alert controls.
- * Honest preview-only confirmation state — zero fake server dispatch.
+ * Live-first PG16 via `/api/v1/pilot-ops/shift-alerts` with honest offline preview fallback.
  */
 import React, { useState } from 'react';
 import { AlertCircle, CheckCircle2, Clock, Info, MapPin, PhoneCall, Shirt } from 'lucide-react';
 import { useI18n } from '../i18n';
+import {
+  LIVE_BADGE_LABEL,
+  OFFLINE_BADGE_LABEL,
+  createShiftAlert,
+  type PilotOpsMode,
+} from '../domain/pilotOpsClient';
 
 export type WorkerShiftAlertKind = 'LATE_15' | 'LATE_30' | 'SOS_SWAP';
 
@@ -16,6 +22,7 @@ export interface WorkerMyShiftProps {
   reportingTime?: string;
   supervisorContact?: string;
   dressCode?: string;
+  authToken?: string | null;
 }
 
 export function WorkerMyShiftPanel({
@@ -25,9 +32,46 @@ export function WorkerMyShiftPanel({
   reportingTime = '17:40 IST (Shift 18:00–00:00)',
   supervisorContact,
   dressCode = 'Black trousers, white shirt, clean black shoes',
+  authToken,
 }: WorkerMyShiftProps) {
   const { t } = useI18n();
   const [selectedAlert, setSelectedAlert] = useState<WorkerShiftAlertKind | null>(null);
+  const [mode, setMode] = useState<PilotOpsMode>('OFFLINE');
+  const [persistedAlertId, setPersistedAlertId] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const handleAlertClick = async (kind: WorkerShiftAlertKind) => {
+    setSelectedAlert(kind);
+    setPersistedAlertId(null);
+    setErrorMsg(null);
+    if (!authToken) {
+      setMode('OFFLINE');
+      return;
+    }
+    setBusy(true);
+    try {
+      const payload =
+        kind === 'LATE_15'
+          ? { shiftRef: shiftCode, alertType: 'RUNNING_LATE' as const, etaMinutes: 15 }
+          : kind === 'LATE_30'
+            ? { shiftRef: shiftCode, alertType: 'RUNNING_LATE' as const, etaMinutes: 30 }
+            : { shiftRef: shiftCode, alertType: 'SOS_STANDBY' as const, etaMinutes: null };
+      const res = await createShiftAlert(payload, authToken);
+      if (!res.ok) {
+        if (res.mode === 'OFFLINE') {
+          setMode('OFFLINE');
+        } else {
+          setErrorMsg(res.error);
+        }
+        return;
+      }
+      setMode('LIVE');
+      setPersistedAlertId(res.data.id);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const confirmationText =
     selectedAlert === 'LATE_15'
@@ -54,22 +98,36 @@ export function WorkerMyShiftPanel({
               <Clock className="h-5 w-5 text-[#1D4ED8] shrink-0" aria-hidden="true" />
               <span>{t('myShift.title')}</span>
             </h2>
-            <span className="text-xs font-mono text-[#14532D] tabular-nums">
-              W-10 · {shiftCode}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                data-testid="myshift-mode-badge"
+                className={`text-[11px] font-mono px-2 py-0.5 rounded border ${
+                  mode === 'LIVE'
+                    ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]'
+                    : 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]'
+                }`}
+              >
+                {mode === 'LIVE' ? LIVE_BADGE_LABEL : OFFLINE_BADGE_LABEL}
+              </span>
+              <span className="text-xs font-mono text-[#14532D] tabular-nums">
+                W-10 · {shiftCode}
+              </span>
+            </div>
           </div>
           <p className="text-xs text-[#475569]">
             {t('myShift.subtitle')} · {t('myShift.zeroFeeNote')}
           </p>
         </header>
 
-        <div
-          role="note"
-          className="flex items-start gap-2.5 px-3.5 py-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-md text-xs text-[#1E3A8A]"
-        >
-          <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-          <span>{t('myShift.previewNotice')}</span>
-        </div>
+        {mode === 'OFFLINE' && (
+          <div
+            role="note"
+            className="flex items-start gap-2.5 px-3.5 py-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-md text-xs text-[#1E3A8A]"
+          >
+            <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{t('myShift.previewNotice')}</span>
+          </div>
+        )}
 
         <dl className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-md text-sm">
           <div className="p-3.5 flex flex-col gap-0.5">
@@ -113,31 +171,43 @@ export function WorkerMyShiftPanel({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <button
               type="button"
+              disabled={busy}
               data-testid="myshift-late-15"
-              onClick={() => setSelectedAlert('LATE_15')}
-              className="min-h-11 px-4 py-2.5 text-sm font-medium text-[#78350F] bg-[#FFFBEB] border border-[#FCD34D] rounded-md hover:bg-[#FEF3C7] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97706]"
+              onClick={() => void handleAlertClick('LATE_15')}
+              className="min-h-11 px-4 py-2.5 text-sm font-medium text-[#78350F] bg-[#FFFBEB] border border-[#FCD34D] rounded-md hover:bg-[#FEF3C7] disabled:opacity-60 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97706]"
             >
               {t('myShift.late15Btn')}
             </button>
             <button
               type="button"
+              disabled={busy}
               data-testid="myshift-late-30"
-              onClick={() => setSelectedAlert('LATE_30')}
-              className="min-h-11 px-4 py-2.5 text-sm font-medium text-[#78350F] bg-[#FFFBEB] border border-[#FCD34D] rounded-md hover:bg-[#FEF3C7] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97706]"
+              onClick={() => void handleAlertClick('LATE_30')}
+              className="min-h-11 px-4 py-2.5 text-sm font-medium text-[#78350F] bg-[#FFFBEB] border border-[#FCD34D] rounded-md hover:bg-[#FEF3C7] disabled:opacity-60 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97706]"
             >
               {t('myShift.late30Btn')}
             </button>
           </div>
           <button
             type="button"
+            disabled={busy}
             data-testid="myshift-sos-swap"
-            onClick={() => setSelectedAlert('SOS_SWAP')}
-            className="w-full min-h-11 px-4 py-2.5 text-sm font-medium text-[#7F1D1D] bg-[#FEF2F2] border border-[#FCA5A5] rounded-md hover:bg-[#FEE2E2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B91C1C]"
+            onClick={() => void handleAlertClick('SOS_SWAP')}
+            className="w-full min-h-11 px-4 py-2.5 text-sm font-medium text-[#7F1D1D] bg-[#FEF2F2] border border-[#FCA5A5] rounded-md hover:bg-[#FEE2E2] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B91C1C]"
           >
             {t('myShift.sosSwapBtn')}
           </button>
           <p className="text-xs text-[#475569]">{t('myShift.realEmergencyNote')}</p>
         </div>
+
+        {errorMsg && (
+          <div
+            role="alert"
+            className="px-3.5 py-2.5 bg-[#FEF2F2] border border-[#FECACA] rounded-md text-xs text-[#7F1D1D]"
+          >
+            {errorMsg}
+          </div>
+        )}
 
         {confirmationText && (
           <div
@@ -155,11 +225,22 @@ export function WorkerMyShiftPanel({
               ) : (
                 <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
               )}
-              <span>{confirmationText}</span>
+              <div className="space-y-1">
+                <p>{confirmationText}</p>
+                <p className="font-mono text-[11px]">
+                  {persistedAlertId
+                    ? `Saved to PostgreSQL (ref: ${persistedAlertId.slice(0, 8)}).`
+                    : `${OFFLINE_BADGE_LABEL}`}
+                </p>
+              </div>
             </div>
             <button
               type="button"
-              onClick={() => setSelectedAlert(null)}
+              onClick={() => {
+                setSelectedAlert(null);
+                setPersistedAlertId(null);
+                setErrorMsg(null);
+              }}
               className="min-h-11 px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD5E1] text-[#0F172A] rounded-md hover:bg-[#F8FAFC]"
             >
               {t('myShift.resetBtn')}

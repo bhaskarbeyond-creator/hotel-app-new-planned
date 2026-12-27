@@ -2,9 +2,19 @@
  * B13 — Buyer Supervisor Muster Mode (Preview / Live-Prop Ready)
  * Role-wise Committed vs Arrived vs Shortfall table with replacement ETA & timestamp.
  */
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, Users } from 'lucide-react';
 import { useI18n } from '../i18n';
+import {
+  LIVE_BADGE_LABEL,
+  OFFLINE_BADGE_LABEL,
+  listShiftAlerts,
+  listStandbyPool,
+  updateShiftAlertStatus,
+  type PilotOpsMode,
+  type ShiftAlertRecord,
+  type StandbyPoolRecord,
+} from '../domain/pilotOpsClient';
 
 export interface MusterRoleRow {
   roleCode: string;
@@ -19,6 +29,7 @@ export interface BuyerMusterPanelProps {
   rows?: readonly MusterRoleRow[];
   isAuthenticated?: boolean;
   snapshotLabel?: string;
+  authToken?: string | null;
 }
 
 const PREVIEW_MUSTER_ROWS: readonly MusterRoleRow[] = [
@@ -71,12 +82,67 @@ export function BuyerMusterPanel({
   rows,
   isAuthenticated = false,
   snapshotLabel = '2026-12-26 18:03 IST',
+  authToken,
 }: BuyerMusterPanelProps) {
   const { t } = useI18n();
+  const [mode, setMode] = useState<PilotOpsMode>('OFFLINE');
+  const [alerts, setAlerts] = useState<ShiftAlertRecord[]>([]);
+  const [standby, setStandby] = useState<StandbyPoolRecord[]>([]);
+  const [alertError, setAlertError] = useState<string | null>(null);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+
   const activeRows = rows ?? PREVIEW_MUSTER_ROWS;
-  const usingPreview = !isAuthenticated || !rows;
+  const usingPreview = !isAuthenticated && mode !== 'LIVE';
 
   const totals = useMemo(() => computeMusterTotals(activeRows), [activeRows]);
+
+  useEffect(() => {
+    let active = true;
+    if (!authToken) {
+      setMode('OFFLINE');
+      return;
+    }
+    void (async () => {
+      const [alertsRes, standbyRes] = await Promise.all([
+        listShiftAlerts(authToken),
+        listStandbyPool(authToken),
+      ]);
+      if (!active) return;
+      if (alertsRes.ok) {
+        setAlerts(alertsRes.data);
+        setMode('LIVE');
+      } else {
+        setMode('OFFLINE');
+      }
+      if (standbyRes.ok) {
+        setStandby(standbyRes.data);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [authToken]);
+
+  const handleAlertTransition = async (id: string, status: 'ACKNOWLEDGED' | 'RESOLVED') => {
+    if (!authToken) {
+      setAlertError(OFFLINE_BADGE_LABEL);
+      return;
+    }
+    setAlertError(null);
+    setUpdatingId(id);
+    try {
+      const res = await updateShiftAlertStatus(id, { status }, authToken);
+      if (!res.ok) {
+        if (res.mode === 'OFFLINE') setMode('OFFLINE');
+        setAlertError(res.error);
+        return;
+      }
+      setMode('LIVE');
+      setAlerts((prev) => prev.map((a) => (a.id === id ? res.data : a)));
+    } finally {
+      setUpdatingId(null);
+    }
+  };
 
   return (
     <section
@@ -94,9 +160,21 @@ export function BuyerMusterPanel({
               <Users className="h-5 w-5 text-[#1D4ED8] shrink-0" aria-hidden="true" />
               <span>{t('muster.title')}</span>
             </h2>
-            <span className="text-xs font-mono text-[#475569] tabular-nums">
-              B13 · {usingPreview ? t('muster.previewSource') : t('muster.liveSource')} · {t('muster.lastUpdatedLabel')}: {snapshotLabel}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                data-testid="muster-mode-badge"
+                className={`text-[11px] font-mono px-2 py-0.5 rounded border ${
+                  mode === 'LIVE'
+                    ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]'
+                    : 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]'
+                }`}
+              >
+                {mode === 'LIVE' ? LIVE_BADGE_LABEL : OFFLINE_BADGE_LABEL}
+              </span>
+              <span className="text-xs font-mono text-[#475569] tabular-nums">
+                B13 · {usingPreview ? t('muster.previewSource') : t('muster.liveSource')} · {t('muster.lastUpdatedLabel')}: {snapshotLabel}
+              </span>
+            </div>
           </div>
           <p className="text-sm text-[#475569]">{t('muster.subtitle')}</p>
         </header>
@@ -229,6 +307,80 @@ export function BuyerMusterPanel({
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {mode === 'LIVE' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 border-t border-[#E2E8F0] pt-4">
+            <div className="space-y-2">
+              <h3 className="text-xs font-semibold text-[#0F172A]">Live Worker Shift Alerts</h3>
+              {alertError && (
+                <p role="alert" className="text-xs text-[#7F1D1D]">
+                  {alertError}
+                </p>
+              )}
+              {alerts.length === 0 ? (
+                <p className="text-xs text-[#475569] border border-dashed border-[#CBD5E1] rounded-md p-3">
+                  No open shift alerts recorded.
+                </p>
+              ) : (
+                <ul className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-md text-xs">
+                  {alerts.slice(0, 8).map((alert) => (
+                    <li key={alert.id} className="p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono font-semibold text-[#0F172A]">
+                          {alert.shiftRef} · {alert.alertType}
+                          {alert.etaMinutes !== null ? ` (+${alert.etaMinutes}m)` : ''}
+                        </span>
+                        <span className="font-mono text-[#475569]">{alert.status}</span>
+                      </div>
+                      {alert.status !== 'RESOLVED' && (
+                        <div className="flex flex-wrap gap-2">
+                          {alert.status === 'OPEN' && (
+                            <button
+                              type="button"
+                              disabled={updatingId === alert.id}
+                              onClick={() => void handleAlertTransition(alert.id, 'ACKNOWLEDGED')}
+                              className="min-h-11 px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD5E1] text-[#0F172A] rounded-md hover:bg-[#F8FAFC] disabled:opacity-60"
+                            >
+                              Acknowledge
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={updatingId === alert.id}
+                            onClick={() => void handleAlertTransition(alert.id, 'RESOLVED')}
+                            className="min-h-11 px-3 py-1.5 text-xs font-medium bg-[#1D4ED8] text-white rounded-md hover:bg-[#1E40AF] disabled:opacity-60"
+                          >
+                            Resolve
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-xs font-semibold text-[#0F172A]">Standby Replacement Pool</h3>
+              {standby.length === 0 ? (
+                <p className="text-xs text-[#475569] border border-dashed border-[#CBD5E1] rounded-md p-3">
+                  No standby pool entries configured.
+                </p>
+              ) : (
+                <ul className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-md text-xs">
+                  {standby.slice(0, 8).map((member) => (
+                    <li key={member.id} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium text-[#0F172A]">
+                        #{member.priorityRank} {member.workerLabelMasked} · {member.roleName}
+                      </span>
+                      <span className="font-mono text-[#475569]">{member.availabilityStatus}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
         )}
       </div>

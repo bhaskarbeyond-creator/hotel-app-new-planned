@@ -6109,13 +6109,13 @@ test('[T-V1449-01] V14.49 Pilot #001 core screens: masked KYC validator rejects 
     status: 'INVALID_DATE',
   });
 
-  // 5. Reconciled registry includes B13, C10, W-09, W-10, E12 with honest preview statuses
+  // 5. Reconciled registry includes B13, W-10, W-05, L1 as API_READY (V14.51) and C10, W-09, E12 as preview
   const byId = new Map(SCREEN_REGISTRY.map((entry) => [entry.id, entry]));
   assert.equal(SCREEN_REGISTRY.length, 132);
-  assert.equal(byId.get('B13')?.status, 'SPEC_TAB_PREVIEW');
-  assert.equal(byId.get('W-10')?.status, 'SPEC_TAB_PREVIEW');
-  assert.equal(byId.get('W-05')?.status, 'SPEC_TAB_PREVIEW');
-  assert.equal(byId.get('L1')?.status, 'SPEC_TAB_PREVIEW');
+  assert.equal(byId.get('B13')?.status, 'API_READY');
+  assert.equal(byId.get('W-10')?.status, 'API_READY');
+  assert.equal(byId.get('W-05')?.status, 'API_READY');
+  assert.equal(byId.get('L1')?.status, 'API_READY');
   assert.equal(byId.get('C10')?.status, 'SPEC_TAB_PREVIEW');
   assert.equal(byId.get('W-09')?.status, 'SPEC_TAB_PREVIEW');
   assert.equal(byId.get('E12')?.status, 'SPEC_TAB_PREVIEW');

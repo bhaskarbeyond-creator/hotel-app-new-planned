@@ -1,10 +1,23 @@
 /**
- * L1 — DPDP Rule 3 Privacy Notice & Granular Consent (Preview Only)
- * Honest in-memory state only — zero DB persistence or fake server consent confirmation.
+ * L1 — DPDP Rule 3 Privacy Notice & Granular Consent (Live-First PG16 / Honest Offline Fallback)
+ * Persists append-only consent, withdrawal, and export records via `/api/v1/pilot-ops/dpdp-consents`.
+ * Never silently simulates server persistence on 401/503/network errors.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Download, Info, ShieldCheck, Trash2 } from 'lucide-react';
 import { useI18n } from '../i18n';
+import {
+  LIVE_BADGE_LABEL,
+  OFFLINE_BADGE_LABEL,
+  createDpdpConsent,
+  listDpdpConsents,
+  type DpdpConsentRecord,
+  type PilotOpsMode,
+} from '../domain/pilotOpsClient';
+
+export interface DpdpConsentPanelProps {
+  authToken?: string | null;
+}
 
 interface ConsentState {
   whatsappAlerts: boolean;
@@ -18,10 +31,56 @@ const INITIAL_CONSENTS: ConsentState = {
   payoutProcessing: false,
 };
 
-export function DpdpConsentPanel() {
-  const { t } = useI18n();
+const POLICY_VERSION = 'dpdp-r3-v1';
+
+const PURPOSE_MAP: Record<keyof ConsentState, string> = {
+  whatsappAlerts: 'WHATSAPP_ALERTS',
+  qrAttendance: 'QR_ATTENDANCE',
+  payoutProcessing: 'PAYOUT_PROCESSING',
+};
+
+export function DpdpConsentPanel({ authToken }: DpdpConsentPanelProps = {}) {
+  const { t, lang } = useI18n();
   const [consents, setConsents] = useState<ConsentState>(INITIAL_CONSENTS);
+  const [mode, setMode] = useState<PilotOpsMode>('OFFLINE');
+  const [history, setHistory] = useState<DpdpConsentRecord[]>([]);
+  const [busy, setBusy] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const safeLocale: 'en' | 'te' | 'hi' = lang === 'te' || lang === 'hi' ? lang : 'en';
+
+  useEffect(() => {
+    let active = true;
+    if (!authToken) {
+      setMode('OFFLINE');
+      return;
+    }
+    void (async () => {
+      const res = await listDpdpConsents(authToken);
+      if (!active) return;
+      if (res.ok) {
+        setMode('LIVE');
+        setHistory(res.data);
+        const latest: ConsentState = { ...INITIAL_CONSENTS };
+        const seen = new Set<string>();
+        for (const rec of res.data) {
+          if (seen.has(rec.purpose)) continue;
+          if (rec.requestType === 'EXPORT') continue;
+          seen.add(rec.purpose);
+          if (rec.purpose === 'WHATSAPP_ALERTS') latest.whatsappAlerts = rec.granted;
+          if (rec.purpose === 'QR_ATTENDANCE') latest.qrAttendance = rec.granted;
+          if (rec.purpose === 'PAYOUT_PROCESSING') latest.payoutProcessing = rec.granted;
+        }
+        setConsents(latest);
+      } else {
+        setMode('OFFLINE');
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [authToken]);
 
   const selectedCount =
     Number(consents.whatsappAlerts) +
@@ -31,19 +90,124 @@ export function DpdpConsentPanel() {
   const handleToggle = (key: keyof ConsentState) => {
     setConsents((prev) => ({ ...prev, [key]: !prev[key] }));
     setStatusMessage(null);
+    setErrorMessage(null);
   };
 
-  const handleSavePreview = () => {
-    setStatusMessage(t('dpdp.statusSaved'));
+  const handleSave = async () => {
+    setErrorMessage(null);
+    setStatusMessage(null);
+    if (!authToken) {
+      setMode('OFFLINE');
+      setStatusMessage(`${OFFLINE_BADGE_LABEL} — ${t('dpdp.statusSaved')}`);
+      return;
+    }
+    setBusy(true);
+    try {
+      const entries = Object.keys(PURPOSE_MAP) as Array<keyof ConsentState>;
+      const saved: DpdpConsentRecord[] = [];
+      for (const key of entries) {
+        const res = await createDpdpConsent(
+          {
+            purpose: PURPOSE_MAP[key],
+            granted: consents[key],
+            requestType: consents[key] ? 'CONSENT' : 'WITHDRAW',
+            locale: safeLocale,
+            policyVersion: POLICY_VERSION,
+          },
+          authToken
+        );
+        if (!res.ok) {
+          if (res.mode === 'OFFLINE') {
+            setMode('OFFLINE');
+            setStatusMessage(`${OFFLINE_BADGE_LABEL} — ${res.error}`);
+          } else {
+            setErrorMessage(res.error);
+          }
+          return;
+        }
+        saved.push(res.data);
+      }
+      setMode('LIVE');
+      setHistory((prev) => [...saved.reverse(), ...prev].slice(0, 20));
+      setStatusMessage(`Saved to PostgreSQL (${saved.length} consent log entries).`);
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const handleExportRequest = () => {
-    setStatusMessage(t('dpdp.statusExported'));
+  const handleExportRequest = async () => {
+    setErrorMessage(null);
+    setStatusMessage(null);
+    if (!authToken) {
+      setMode('OFFLINE');
+      setStatusMessage(`${OFFLINE_BADGE_LABEL} — ${t('dpdp.statusExported')}`);
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await createDpdpConsent(
+        {
+          purpose: 'DATA_EXPORT',
+          granted: true,
+          requestType: 'EXPORT',
+          locale: safeLocale,
+          policyVersion: POLICY_VERSION,
+        },
+        authToken
+      );
+      if (!res.ok) {
+        if (res.mode === 'OFFLINE') {
+          setMode('OFFLINE');
+          setStatusMessage(`${OFFLINE_BADGE_LABEL} — ${res.error}`);
+        } else {
+          setErrorMessage(res.error);
+        }
+        return;
+      }
+      setMode('LIVE');
+      setHistory((prev) => [res.data, ...prev].slice(0, 20));
+      setStatusMessage(`Data export request recorded in PostgreSQL (ref: ${res.data.id.slice(0, 8)}).`);
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const handleWithdrawAll = () => {
+  const handleWithdrawAll = async () => {
     setConsents(INITIAL_CONSENTS);
-    setStatusMessage(t('dpdp.statusWithdrawn'));
+    setErrorMessage(null);
+    setStatusMessage(null);
+    if (!authToken) {
+      setMode('OFFLINE');
+      setStatusMessage(`${OFFLINE_BADGE_LABEL} — ${t('dpdp.statusWithdrawn')}`);
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await createDpdpConsent(
+        {
+          purpose: 'ALL_OPTIONAL_PURPOSES',
+          granted: false,
+          requestType: 'WITHDRAW',
+          locale: safeLocale,
+          policyVersion: POLICY_VERSION,
+        },
+        authToken
+      );
+      if (!res.ok) {
+        if (res.mode === 'OFFLINE') {
+          setMode('OFFLINE');
+          setStatusMessage(`${OFFLINE_BADGE_LABEL} — ${res.error}`);
+        } else {
+          setErrorMessage(res.error);
+        }
+        return;
+      }
+      setMode('LIVE');
+      setHistory((prev) => [res.data, ...prev].slice(0, 20));
+      setStatusMessage(`Withdrawal recorded in PostgreSQL (ref: ${res.data.id.slice(0, 8)}).`);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const items: Array<{
@@ -88,20 +252,34 @@ export function DpdpConsentPanel() {
               <ShieldCheck className="h-5 w-5 text-[#1D4ED8] shrink-0" aria-hidden="true" />
               <span>{t('dpdp.title')}</span>
             </h2>
-            <span className="text-xs font-mono text-[#475569] tabular-nums">
-              L1 · {t('dpdp.selectedCount')}: {selectedCount}/3
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                data-testid="dpdp-mode-badge"
+                className={`text-[11px] font-mono px-2 py-0.5 rounded border ${
+                  mode === 'LIVE'
+                    ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]'
+                    : 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]'
+                }`}
+              >
+                {mode === 'LIVE' ? LIVE_BADGE_LABEL : OFFLINE_BADGE_LABEL}
+              </span>
+              <span className="text-xs font-mono text-[#475569] tabular-nums">
+                L1 · {t('dpdp.selectedCount')}: {selectedCount}/3
+              </span>
+            </div>
           </div>
           <p className="text-sm text-[#475569]">{t('dpdp.subtitle')}</p>
         </header>
 
-        <div
-          role="note"
-          className="flex items-start gap-2.5 px-4 py-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-md text-xs text-[#1E3A8A]"
-        >
-          <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-          <span>{t('dpdp.previewNotice')}</span>
-        </div>
+        {mode === 'OFFLINE' && (
+          <div
+            role="note"
+            className="flex items-start gap-2.5 px-4 py-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-md text-xs text-[#1E3A8A]"
+          >
+            <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{t('dpdp.previewNotice')}</span>
+          </div>
+        )}
 
         <div className="space-y-3">
           <h3 className="text-sm font-semibold text-[#0F172A]">{t('dpdp.noticeHeading')}</h3>
@@ -156,28 +334,40 @@ export function DpdpConsentPanel() {
         <div className="flex flex-wrap items-center gap-2 pt-2">
           <button
             type="button"
-            onClick={handleSavePreview}
-            className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-offset-2"
+            disabled={busy}
+            onClick={() => void handleSave()}
+            className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF] disabled:opacity-60 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-offset-2"
           >
             {t('dpdp.saveBtn')}
           </button>
           <button
             type="button"
-            onClick={handleExportRequest}
-            className="min-h-11 px-4 py-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F8FAFC] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+            disabled={busy}
+            onClick={() => void handleExportRequest()}
+            className="min-h-11 px-4 py-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F8FAFC] disabled:opacity-60 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
           >
             <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{t('dpdp.exportBtn')}</span>
           </button>
           <button
             type="button"
-            onClick={handleWithdrawAll}
-            className="min-h-11 px-4 py-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#7F1D1D] bg-[#FEF2F2] border border-[#FECACA] rounded-md hover:bg-[#FEE2E2] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B91C1C]"
+            disabled={busy}
+            onClick={() => void handleWithdrawAll()}
+            className="min-h-11 px-4 py-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#7F1D1D] bg-[#FEF2F2] border border-[#FECACA] rounded-md hover:bg-[#FEE2E2] disabled:opacity-60 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B91C1C]"
           >
             <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{t('dpdp.withdrawBtn')}</span>
           </button>
         </div>
+
+        {errorMessage && (
+          <div
+            role="alert"
+            className="px-4 py-3 bg-[#FEF2F2] border border-[#FECACA] rounded-md text-xs text-[#7F1D1D]"
+          >
+            {errorMessage}
+          </div>
+        )}
 
         {statusMessage && (
           <div
@@ -186,6 +376,24 @@ export function DpdpConsentPanel() {
             className="px-4 py-3 bg-[#F8FAFC] border border-[#CBD5E1] rounded-md text-xs text-[#0F172A]"
           >
             {statusMessage}
+          </div>
+        )}
+
+        {mode === 'LIVE' && history.length > 0 && (
+          <div className="space-y-2 border-t border-[#E2E8F0] pt-4">
+            <h3 className="text-xs font-semibold text-[#0F172A]">Recent Append-Only Consent Log</h3>
+            <ul className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-md text-xs">
+              {history.slice(0, 6).map((item) => (
+                <li key={item.id} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-[#0F172A]">
+                    {item.requestType} · {item.purpose} ({item.granted ? 'GRANTED' : 'DENIED'})
+                  </span>
+                  <span className="font-mono text-[#475569] tabular-nums">
+                    {item.locale.toUpperCase()} · {item.createdAt.slice(0, 19).replace('T', ' ')}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
       </div>

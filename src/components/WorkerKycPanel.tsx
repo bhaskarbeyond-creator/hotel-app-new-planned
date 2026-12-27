@@ -3,9 +3,17 @@
  * Strictly rejects full 12-digit Aadhaar or 10-character PAN input.
  * In-memory React state only — zero localStorage/IndexedDB persistence, zero fake approvals.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertTriangle, IdCard, Info, ShieldAlert } from 'lucide-react';
 import { useI18n } from '../i18n';
+import {
+  LIVE_BADGE_LABEL,
+  OFFLINE_BADGE_LABEL,
+  createWorkerKycDoc,
+  listWorkerKycDocs,
+  type PilotOpsMode,
+  type WorkerKycRecord,
+} from '../domain/pilotOpsClient';
 
 export type KycDocType = 'AADHAAR' | 'PAN' | 'DRIVING_LICENCE' | 'VOTER_ID';
 
@@ -156,14 +164,19 @@ export function evaluateKycDocumentExpiry(
   return { valid: true, status: 'PENDING_VERIFICATION', expiryDate: trimmed };
 }
 
+export interface WorkerKycPanelProps {
+  authToken?: string | null;
+}
+
 interface PreviewKycRecord {
   docType: KycDocType;
   maskedLast4: string;
   expiryDate: string;
-  status: 'PENDING_VERIFICATION' | 'HARD_BLOCK';
+  status: 'PENDING_VERIFICATION' | 'HARD_BLOCK' | WorkerKycRecord['status'];
+  persistedId?: string;
 }
 
-export function WorkerKycPanel() {
+export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
   const { t } = useI18n();
   const [docType, setDocType] = useState<KycDocType>('AADHAAR');
   const [last4Input, setLast4Input] = useState('');
@@ -171,6 +184,30 @@ export function WorkerKycPanel() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [clearedFullId, setClearedFullId] = useState(false);
   const [record, setRecord] = useState<PreviewKycRecord | null>(null);
+  const [savedDocs, setSavedDocs] = useState<WorkerKycRecord[]>([]);
+  const [mode, setMode] = useState<PilotOpsMode>('OFFLINE');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!authToken) {
+      setMode('OFFLINE');
+      return;
+    }
+    void (async () => {
+      const res = await listWorkerKycDocs(authToken);
+      if (!active) return;
+      if (res.ok) {
+        setMode('LIVE');
+        setSavedDocs(res.data);
+      } else {
+        setMode('OFFLINE');
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [authToken]);
 
   const getLast4ErrorText = (code: MaskedKycValidationErrorCode) => {
     if (code === 'FULL_AADHAAR') return t('kyc.errFullAadhaar');
@@ -208,7 +245,7 @@ export function WorkerKycPanel() {
     setLast4Input(guard.value);
   };
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setClearedFullId(false);
     const idCheck = validateMaskedKycInput(last4Input, docType);
@@ -226,12 +263,54 @@ export function WorkerKycPanel() {
     }
 
     setErrorMsg(null);
-    setRecord({
-      docType,
-      maskedLast4: idCheck.maskedLast4,
-      expiryDate: expiryCheck.expiryDate,
-      status: expiryCheck.status,
-    });
+    if (!authToken || (docType !== 'AADHAAR' && docType !== 'PAN')) {
+      setMode('OFFLINE');
+      setRecord({
+        docType,
+        maskedLast4: idCheck.maskedLast4,
+        expiryDate: expiryCheck.expiryDate,
+        status: expiryCheck.status,
+      });
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const res = await createWorkerKycDoc(
+        {
+          docType,
+          last4Masked: idCheck.maskedLast4,
+          expiryDate: expiryCheck.expiryDate,
+        },
+        authToken
+      );
+      if (!res.ok) {
+        if (res.mode === 'OFFLINE') {
+          setMode('OFFLINE');
+          setRecord({
+            docType,
+            maskedLast4: idCheck.maskedLast4,
+            expiryDate: expiryCheck.expiryDate,
+            status: expiryCheck.status,
+          });
+        } else {
+          setErrorMsg(res.error);
+          setRecord(null);
+        }
+        return;
+      }
+      setMode('LIVE');
+      setSavedDocs((prev) => [res.data, ...prev].slice(0, 20));
+      setRecord({
+        docType: res.data.docType,
+        maskedLast4: res.data.last4Masked,
+        expiryDate: res.data.expiryDate,
+        status: res.data.status,
+        persistedId: res.data.id,
+      });
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleClear = () => {
@@ -258,9 +337,21 @@ export function WorkerKycPanel() {
               <IdCard className="h-5 w-5 text-[#1D4ED8] shrink-0" aria-hidden="true" />
               <span>{t('kyc.title')}</span>
             </h2>
-            <span className="text-xs font-mono text-[#475569]">
-              W-05 · {t('kyc.statusPending')}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                data-testid="kyc-mode-badge"
+                className={`text-[11px] font-mono px-2 py-0.5 rounded border ${
+                  mode === 'LIVE'
+                    ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]'
+                    : 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]'
+                }`}
+              >
+                {mode === 'LIVE' ? LIVE_BADGE_LABEL : OFFLINE_BADGE_LABEL}
+              </span>
+              <span className="text-xs font-mono text-[#475569]">
+                W-05 · {t('kyc.statusPending')}
+              </span>
+            </div>
           </div>
           <p className="text-sm text-[#475569]">{t('kyc.subtitle')}</p>
         </header>
@@ -275,7 +366,7 @@ export function WorkerKycPanel() {
           </span>
         </div>
 
-        <form onSubmit={handleSubmit} noValidate className="space-y-4 max-w-xl">
+        <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4 max-w-xl">
           <div className="space-y-1.5">
             <label htmlFor="kyc-doc-type" className="block text-xs font-medium text-[#0F172A]">
               {t('kyc.docTypeLabel')}
@@ -367,7 +458,8 @@ export function WorkerKycPanel() {
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <button
               type="submit"
-              className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-offset-2"
+              disabled={busy}
+              className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF] disabled:opacity-60 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-offset-2"
             >
               {t('kyc.submitBtn')}
             </button>
@@ -403,11 +495,33 @@ export function WorkerKycPanel() {
               </span>
             </div>
             <p className="text-xs leading-relaxed">
-              {record.status === 'HARD_BLOCK'
+              {record.status === 'HARD_BLOCK' || record.status === 'EXPIRED'
                 ? t('kyc.statusHardBlockDesc')
                 : t('kyc.statusPendingDesc')}
             </p>
-            <p className="text-xs opacity-90">{t('kyc.submittedMsg')}</p>
+            <p className="text-xs opacity-90">
+              {record.persistedId
+                ? `Saved masked metadata to PostgreSQL (ref: ${record.persistedId.slice(0, 8)}).`
+                : `${OFFLINE_BADGE_LABEL} — ${t('kyc.submittedMsg')}`}
+            </p>
+          </div>
+        )}
+
+        {mode === 'LIVE' && savedDocs.length > 0 && (
+          <div className="space-y-2 border-t border-[#E2E8F0] pt-4">
+            <h3 className="text-xs font-semibold text-[#0F172A]">Saved Masked KYC Records</h3>
+            <ul className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-md text-xs">
+              {savedDocs.slice(0, 6).map((doc) => (
+                <li key={doc.id} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-[#0F172A]">
+                    {doc.docType} · XXXX-{doc.last4Masked}
+                  </span>
+                  <span className="font-mono text-[#475569] tabular-nums">
+                    {doc.expiryDate} · {doc.status}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
       </div>
