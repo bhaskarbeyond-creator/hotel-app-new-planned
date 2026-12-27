@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/domain/domain.test.ts server/server.test.ts server/whatsapp.test.ts server/razorpayPayments.test.ts server/pilotModules.test.ts",
+    "test": "tsx --test src/domain/domain.test.ts server/server.test.ts server/whatsapp.test.ts server/razorpayPayments.test.ts server/pilotModules.test.ts server/integrations.test.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {
@@ -19,7 +19,6 @@
     "@types/papaparse": "^5.5.3",
     "@types/pg": "^8.23.1",
     "@vitejs/plugin-react": "^6.1.1",
-    "dotenv": "^17.2.3",
     "idb": "^8.0.4",
     "jszip": "^3.10.2",
     "leaflet": "^1.9.4",
@@ -45,7 +44,6 @@
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "autoprefixer": "^10.4.21",
     "esbuild": "^0.28.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",

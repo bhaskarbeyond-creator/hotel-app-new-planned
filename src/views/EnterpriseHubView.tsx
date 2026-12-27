@@ -39,6 +39,7 @@ import { CityReadinessPanel } from '../components/CityReadinessPanel';
 import { useI18n, type SupportedLang } from '../i18n';
 
 const LazyAgencyCsvImportPanel = lazy(() => import('../components/AgencyCsvImportPanel'));
+const LazySupervisorSignOffPad = lazy(() => import('../components/SupervisorSignOffPad'));
 
 type HubTab = 'directory' | 'approvals' | 'reports' | 'cities' | 'csv' | 'mobile' | 'composer' | 'detail';
 type ShiftStatus = 'OPEN' | 'ALLOCATED' | 'IN_PROGRESS' | 'RECONCILING' | 'CLOSED' | 'CANCELLED';
@@ -398,6 +399,7 @@ export function EnterpriseHubView() {
 
   // Approvals state
   const [approvals, setApprovals] = useState<ApprovalQueueItem[]>([...INITIAL_APPROVALS]);
+  const [showSignOffPad, setShowSignOffPad] = useState(false);
 
   // Dashboard state
   const [period, setPeriod] = useState<DashboardPeriod>('30d');
@@ -741,6 +743,47 @@ export function EnterpriseHubView() {
               Reset Preview Queue
             </button>
           )}
+          <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-[#0F172A]">Supervisor Sign-Off Pad (Preview)</h3>
+                <p className="text-xs text-[#64748B]">
+                  Lazy-loaded drawn signature or typed attestation fallback (synthetic preview only — not persisted).
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-expanded={showSignOffPad}
+                onClick={() => setShowSignOffPad((v) => !v)}
+                className="min-h-11 px-3.5 py-2 text-xs font-medium bg-[#F8FAFC] border border-[#CBD5E1] text-[#0F172A] rounded-md hover:bg-[#F1F5F9] w-fit shrink-0"
+              >
+                {showSignOffPad ? 'Hide Sign-Off Pad' : 'Open Sign-Off Pad'}
+              </button>
+            </div>
+            {showSignOffPad && (
+              <Suspense
+                fallback={
+                  <div
+                    role="status"
+                    className="p-4 text-center text-xs text-[#475569] border border-dashed border-[#CBD5E1] rounded-md"
+                  >
+                    Loading supervisor sign-off pad…
+                  </div>
+                }
+              >
+                <LazySupervisorSignOffPad
+                  signerLabel="ops-preview-actor"
+                  onCapture={(capture) => {
+                    setToast(
+                      capture.method === 'DRAWN_CANVAS'
+                        ? `Preview signature captured (SHA-256 ${capture.sha256Hex.slice(0, 12)}…). Not submitted to a live server.`
+                        : `Preview typed attestation captured for "${capture.typedFullName}". Not submitted to a live server.`
+                    );
+                  }}
+                />
+              </Suspense>
+            )}
+          </div>
         </div>
       )}
 

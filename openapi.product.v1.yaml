@@ -111,6 +111,7 @@ paths:
         '200': { description: Idempotent replay matched }
         '201': { description: Booking created }
         '400': { description: Missing Idempotency-Key or invalid payload }
+        '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden role }
         '409': { description: IDEMPOTENCY_CONFLICT }
   /api/v1/bookings/{id}:
@@ -124,6 +125,7 @@ paths:
       responses:
         '200': { description: Booking detail, assignments, reports, and disputes }
         '400': { description: MALFORMED_ID }
+        '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Unassigned WORKER forbidden }
         '404': { description: Not found or other tenant }
     patch:
@@ -145,6 +147,7 @@ paths:
                 expectedVersion: { type: integer, minimum: 1 }
       responses:
         '200': { description: Updated booking }
+        '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden role }
         '409': { description: INVALID_STATE_TRANSITION, PRECONDITION_FAILED, or STALE_VERSION }
   /api/v1/bookings/{id}/assignments:
@@ -176,6 +179,7 @@ paths:
       responses:
         '200': { description: Updated booking and active assignments }
         '400': { description: Invalid seat or worker }
+        '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden role }
         '409': { description: ATTENDANCE_RECORDED_LOCKED or STALE_VERSION }
   /api/v1/assignments/{id}:
@@ -198,6 +202,7 @@ paths:
                 expectedVersion: { type: integer, minimum: 1 }
       responses:
         '200': { description: Updated assignment }
+        '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden role or non-owner WORKER }
         '409': { description: INVALID_STATE_TRANSITION, ATTENDANCE_RECORDED_LOCKED, or STALE_VERSION }
   /api/v1/assignments/{id}/gate-token:
@@ -219,6 +224,7 @@ paths:
                 ttlMs: { type: integer, minimum: 1, maximum: 900000 }
       responses:
         '200': { description: Signed single-use QR token and jti }
+        '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden role }
         '404': { description: Assignment not found }
   /api/v1/assignments/{id}/clock:
@@ -241,7 +247,7 @@ paths:
                 action: { $ref: '#/components/schemas/QrPurpose' }
       responses:
         '200': { description: Attendance event recorded }
-        '401': { description: Invalid or expired QR token }
+        '401': { description: Unauthorized Bearer token or invalid/expired QR token, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden role or non-owner WORKER }
         '409': { description: QR_ALREADY_USED, QR_PURPOSE_MISMATCH, or INVALID_CLOCK_SEQUENCE }
   /api/v1/bookings/{id}/reports:
@@ -263,6 +269,7 @@ paths:
                 notes: { type: string, minLength: 1, maxLength: 2000 }
       responses:
         '201': { description: Report revision created }
+        '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden role }
         '409': { description: Booking closed or cancelled }
   /api/v1/reports/{id}:
@@ -285,6 +292,7 @@ paths:
                 notes: { type: string, maxLength: 1000 }
       responses:
         '200': { description: Report reviewed }
+        '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: SELF_APPROVAL_FORBIDDEN or forbidden role }
         '409': { description: REPORT_ALREADY_APPROVED }
   /api/v1/bookings/{id}/disputes:
@@ -306,6 +314,7 @@ paths:
                 evidenceNote: { type: string, minLength: 1, maxLength: 2000 }
       responses:
         '201': { description: Dispute opened }
+        '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Non-participant forbidden }
         '404': { description: Booking not found }
   /api/v1/disputes/{id}:
@@ -330,5 +339,6 @@ paths:
       responses:
         '200': { description: Dispute updated }
         '400': { description: RESOLUTION_NOTE_REQUIRED }
+        '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: SELF_RESOLUTION_FORBIDDEN or non-ADMIN forbidden }
         '409': { description: INVALID_STATE_TRANSITION or STALE_VERSION }

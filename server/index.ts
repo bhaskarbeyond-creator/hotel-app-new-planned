@@ -65,6 +65,25 @@ import {
   type ProductRepository,
 } from './productApi';
 import { createPgProductRepository } from './productPgRepository';
+import { createLogger, resolveRequestId } from './logger';
+import {
+  parseWhatsAppWebhookPayload,
+  verifyMetaWebhookChallenge,
+  verifyMetaWebhookSignature,
+} from './whatsappClient';
+import {
+  createRazorpayOrder,
+  isRazorpayPaymentsConfigured,
+  parseRazorpayPaymentWebhook,
+  verifyRazorpayPaymentsWebhook,
+  type RazorpayPaymentsEnv,
+} from './razorpayPayments';
+import {
+  InvoicePdfError,
+  generateInvoicePdfBytes,
+  type GenerateInvoicePdfInput,
+} from './invoicePdf';
+import { parseIndianMobile } from './phoneValidation';
 
 function isAuthorizedBearer(authHeader: string | undefined, expectedToken: string): boolean {
   if (!authHeader || !expectedToken) return false;
@@ -116,6 +135,18 @@ export interface ServerConfig {
   productRepository?: ProductRepository;
   /** V14.29: Optional dev/test password overrides for non-production in-memory seed */
   productDevPasswordMap?: Record<string, string>;
+  /** V14.48: Optional Meta WhatsApp webhook verify token (defaults to process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN) */
+  whatsappWebhookVerifyToken?: string;
+  /** V14.48: Optional Meta WhatsApp App Secret for raw-body HMAC-SHA256 verification */
+  whatsappAppSecret?: string;
+  /** V14.48: Optional Razorpay Payments webhook secret (defaults to RAZORPAY_PAYMENTS_WEBHOOK_SECRET or RAZORPAY_WEBHOOK_SECRET) */
+  razorpayPaymentsWebhookSecret?: string;
+  /** V14.48: Optional Razorpay Payments Key ID for order creation */
+  razorpayKeyId?: string;
+  /** V14.48: Optional Razorpay Payments Key Secret for order creation */
+  razorpayKeySecret?: string;
+  /** V14.48: Optional log level override (defaults to process.env.LOG_LEVEL, or 'silent' in test) */
+  logLevel?: string;
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown, extraHeaders?: Record<string, string>): void {
@@ -244,9 +275,45 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
     }
   };
 
+  const whatsappVerifyToken =
+    config?.whatsappWebhookVerifyToken ?? process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN ?? '';
+  const whatsappAppSecret =
+    config?.whatsappAppSecret ?? process.env.WHATSAPP_APP_SECRET ?? '';
+  const razorpayPaymentsWebhookSecret =
+    config?.razorpayPaymentsWebhookSecret ??
+    process.env.RAZORPAY_PAYMENTS_WEBHOOK_SECRET ??
+    webhookSecret;
+  const razorpayPaymentsEnv: RazorpayPaymentsEnv = {
+    ...process.env,
+    ...(config?.razorpayKeyId !== undefined ? { RAZORPAY_KEY_ID: config.razorpayKeyId } : {}),
+    ...(config?.razorpayKeySecret !== undefined ? { RAZORPAY_KEY_SECRET: config.razorpayKeySecret } : {}),
+    ...(config?.razorpayPaymentsWebhookSecret !== undefined
+      ? { RAZORPAY_PAYMENTS_WEBHOOK_SECRET: config.razorpayPaymentsWebhookSecret }
+      : {}),
+  };
+  const logger = createLogger({
+    level: config?.logLevel ?? (nodeEnv === 'test' ? 'silent' : (process.env.LOG_LEVEL ?? 'info')),
+  });
+
   return http.createServer(async (req, res) => {
+    const startMs = Date.now();
+    const requestId = resolveRequestId(req.headers['x-request-id']);
+    res.setHeader('X-Request-Id', requestId);
     const method = req.method ?? 'GET';
-    const url = (req.url ?? '/').split('?')[0];
+    const rawUrl = req.url ?? '/';
+    const url = rawUrl.split('?')[0];
+    res.on('finish', () => {
+      logger.info(
+        {
+          requestId,
+          method,
+          path: url,
+          statusCode: res.statusCode,
+          durationMs: Date.now() - startMs,
+        },
+        'http_request'
+      );
+    });
 
     try {
       if (method === 'GET' && url === '/api/health') {
@@ -287,6 +354,276 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
       }
 
       if (url.startsWith('/api/v1/') && (await handleProductApiRequest(req, res, productApiCtx))) {
+        return;
+      }
+
+      // V14.48: Meta WhatsApp webhook challenge verification (GET)
+      if (method === 'GET' && url === '/api/integrations/whatsapp/webhook') {
+        const parsedUrl = new URL(rawUrl, 'http://127.0.0.1');
+        const result = verifyMetaWebhookChallenge(
+          {
+            mode: parsedUrl.searchParams.get('hub.mode') ?? undefined,
+            verifyToken: parsedUrl.searchParams.get('hub.verify_token') ?? undefined,
+            challenge: parsedUrl.searchParams.get('hub.challenge') ?? undefined,
+          },
+          whatsappVerifyToken
+        );
+        if (!result.ok) {
+          if (result.reason === 'VERIFY_TOKEN_NOT_CONFIGURED') {
+            sendJson(res, 503, { error: 'WHATSAPP_VERIFY_TOKEN_NOT_CONFIGURED' });
+            return;
+          }
+          sendJson(res, 403, { error: 'WEBHOOK_CHALLENGE_FAILED', reason: result.reason });
+          return;
+        }
+        const challengeBuf = Buffer.from(result.challenge, 'utf8');
+        res.writeHead(200, {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'X-Content-Type-Options': 'nosniff',
+          'X-Frame-Options': 'DENY',
+          'Cache-Control': 'no-store',
+          'Content-Length': challengeBuf.length,
+        });
+        res.end(challengeBuf);
+        return;
+      }
+
+      // V14.48: Meta WhatsApp webhook receiver (raw-body HMAC-SHA256, zero PII logged)
+      if (method === 'POST' && url === '/api/integrations/whatsapp/webhook') {
+        if (!whatsappAppSecret.trim()) {
+          sendJson(res, 503, { error: 'WHATSAPP_APP_SECRET_NOT_CONFIGURED' });
+          return;
+        }
+        const sigHeader = req.headers['x-hub-signature-256'];
+        const signature = Array.isArray(sigHeader) ? sigHeader[0] : sigHeader;
+        const rawBuf = await readRawBodyBytes(req);
+        const sigCheck = verifyMetaWebhookSignature(rawBuf, signature, whatsappAppSecret);
+        if (!sigCheck.ok) {
+          if (sigCheck.reason === 'APP_SECRET_NOT_CONFIGURED') {
+            sendJson(res, 503, { error: 'WHATSAPP_APP_SECRET_NOT_CONFIGURED' });
+            return;
+          }
+          sendJson(res, 401, { error: 'INVALID_WEBHOOK_SIGNATURE', reason: sigCheck.reason });
+          return;
+        }
+        let decoded: unknown;
+        try {
+          decoded = JSON.parse(rawBuf.toString('utf8'));
+        } catch {
+          sendJson(res, 400, { error: 'INVALID_JSON_PAYLOAD' });
+          return;
+        }
+        if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) {
+          sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
+          return;
+        }
+        const parsed = parseWhatsAppWebhookPayload(decoded);
+        logger.info(
+          {
+            requestId,
+            statusesCount: parsed.statuses.length,
+            messagesCount: parsed.messages.length,
+          },
+          'whatsapp_webhook_received'
+        );
+        sendJson(res, 200, {
+          accepted: true,
+          signatureVerified: true,
+          statusesCount: parsed.statuses.length,
+          messagesCount: parsed.messages.length,
+        });
+        return;
+      }
+
+      // V14.48: Razorpay Standard Payments webhook receiver (raw-body HMAC-SHA256)
+      if (method === 'POST' && url === '/api/integrations/razorpay/payments/webhook') {
+        if (!razorpayPaymentsWebhookSecret.trim()) {
+          sendJson(res, 503, { error: 'RAZORPAY_PAYMENTS_WEBHOOK_SECRET_NOT_CONFIGURED' });
+          return;
+        }
+        const sigHeader = req.headers['x-razorpay-signature'];
+        const signature = Array.isArray(sigHeader) ? sigHeader[0] : sigHeader;
+        const rawBuf = await readRawBodyBytes(req);
+        const sigCheck = verifyRazorpayPaymentsWebhook(rawBuf, signature, razorpayPaymentsWebhookSecret);
+        if (!sigCheck.ok) {
+          if (sigCheck.reason === 'WEBHOOK_SECRET_NOT_CONFIGURED') {
+            sendJson(res, 503, { error: 'RAZORPAY_PAYMENTS_WEBHOOK_SECRET_NOT_CONFIGURED' });
+            return;
+          }
+          sendJson(res, 401, { error: 'INVALID_WEBHOOK_SIGNATURE', reason: sigCheck.reason });
+          return;
+        }
+        let decoded: unknown;
+        try {
+          decoded = JSON.parse(rawBuf.toString('utf8'));
+        } catch {
+          sendJson(res, 400, { error: 'INVALID_JSON_PAYLOAD' });
+          return;
+        }
+        if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) {
+          sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
+          return;
+        }
+        const parsed = parseRazorpayPaymentWebhook(decoded);
+        if (!parsed) {
+          sendJson(res, 400, { error: 'INVALID_RAZORPAY_WEBHOOK_PAYLOAD' });
+          return;
+        }
+        logger.info(
+          {
+            requestId,
+            event: parsed.event,
+            createdAt: parsed.createdAt,
+          },
+          'razorpay_payments_webhook_received'
+        );
+        sendJson(res, 200, {
+          accepted: true,
+          signatureVerified: true,
+          event: parsed.event,
+          createdAt: parsed.createdAt,
+        });
+        return;
+      }
+
+      // V14.48: Authenticated Razorpay order creation (honest 503 NOT_CONFIGURED when keys blank)
+      if (method === 'POST' && url === '/api/integrations/razorpay/orders') {
+        if (!sessionSecret) {
+          sendJson(res, 503, { error: 'AUTH_NOT_CONFIGURED' });
+          return;
+        }
+        const auth = requireRoles(
+          authenticateRequest(req, { secret: sessionSecret }),
+          ['BUYER', 'AGENCY', 'ADMIN']
+        );
+        if (!auth.ok) {
+          sendJson(res, auth.status, { error: auth.error });
+          return;
+        }
+        const rawBody = await readRawBody(req);
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(rawBody);
+        } catch {
+          sendJson(res, 400, { error: 'INVALID_JSON_PAYLOAD' });
+          return;
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
+          return;
+        }
+        const body = parsed as {
+          amountPaise?: unknown;
+          currency?: unknown;
+          receipt?: unknown;
+          notes?: unknown;
+          contactPhone?: unknown;
+        };
+        if (body.contactPhone !== undefined) {
+          const phoneCheck = parseIndianMobile(body.contactPhone);
+          if (!phoneCheck.ok) {
+            sendJson(res, 400, { error: 'INVALID_CONTACT_PHONE', reason: phoneCheck.reason });
+            return;
+          }
+        }
+        if (!isRazorpayPaymentsConfigured(razorpayPaymentsEnv)) {
+          sendJson(res, 503, {
+            error: 'NOT_CONFIGURED',
+            message: 'Razorpay Payments API keys are not configured.',
+          });
+          return;
+        }
+        if (
+          typeof body.amountPaise !== 'number' ||
+          typeof body.currency !== 'string' ||
+          typeof body.receipt !== 'string'
+        ) {
+          sendJson(res, 400, { error: 'INVALID_ORDER_INPUT' });
+          return;
+        }
+        const result = await createRazorpayOrder(
+          {
+            amountPaise: body.amountPaise,
+            currency: body.currency,
+            receipt: body.receipt,
+            ...(body.notes && typeof body.notes === 'object' && !Array.isArray(body.notes)
+              ? { notes: body.notes as Readonly<Record<string, string>> }
+              : {}),
+          },
+          { env: razorpayPaymentsEnv }
+        );
+        if (!result.ok) {
+          const status =
+            result.errorCode === 'NOT_CONFIGURED'
+              ? 503
+              : result.errorCode.startsWith('INVALID_')
+                ? 400
+                : 502;
+          sendJson(res, status, {
+            error: result.errorCode,
+            message: result.errorMessage,
+            outcome: result.outcome,
+            retryable: result.retryable,
+          });
+          return;
+        }
+        sendJson(res, 201, result);
+        return;
+      }
+
+      // V14.48: Authenticated draft GST invoice PDF generator (returns application/pdf bytes)
+      if (method === 'POST' && url === '/api/invoices/draft-pdf') {
+        if (!sessionSecret) {
+          sendJson(res, 503, { error: 'AUTH_NOT_CONFIGURED' });
+          return;
+        }
+        const auth = requireRoles(
+          authenticateRequest(req, { secret: sessionSecret }),
+          ['BUYER', 'AGENCY', 'ADMIN']
+        );
+        if (!auth.ok) {
+          sendJson(res, auth.status, { error: auth.error });
+          return;
+        }
+        const rawBody = await readRawBody(req);
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(rawBody);
+        } catch {
+          sendJson(res, 400, { error: 'INVALID_JSON_PAYLOAD' });
+          return;
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          sendJson(res, 400, { error: 'INVALID_JSON_OBJECT' });
+          return;
+        }
+        const body = parsed as Record<string, unknown>;
+        if (body.contactPhone !== undefined) {
+          const phoneCheck = parseIndianMobile(body.contactPhone);
+          if (!phoneCheck.ok) {
+            sendJson(res, 400, { error: 'INVALID_CONTACT_PHONE', reason: phoneCheck.reason });
+            return;
+          }
+        }
+        try {
+          const pdfBytes = await generateInvoicePdfBytes(body as unknown as GenerateInvoicePdfInput);
+          const pdfBuf = Buffer.from(pdfBytes);
+          res.writeHead(200, {
+            'Content-Type': 'application/pdf',
+            'Content-Disposition': 'attachment; filename="draft-invoice.pdf"',
+            'X-Content-Type-Options': 'nosniff',
+            'X-Frame-Options': 'DENY',
+            'Cache-Control': 'no-store',
+            'Content-Length': pdfBuf.length,
+          });
+          res.end(pdfBuf);
+        } catch (err) {
+          if (err instanceof InvoicePdfError) {
+            sendJson(res, 400, { error: err.code, message: err.message });
+            return;
+          }
+          throw err;
+        }
         return;
       }
 
@@ -1560,6 +1897,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         sendJson(res, mapped.status, { error: mapped.error });
         return;
       }
+      logger.error({ requestId, method, path: url, err }, 'unhandled_server_error');
       sendJson(res, 500, { error: 'INTERNAL_SERVER_ERROR' });
     }
   });
