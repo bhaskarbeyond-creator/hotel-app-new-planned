@@ -15,13 +15,22 @@ const SYNTH_ACCESS_TOKEN = 'EAAG_SYNTH_TEST_TOKEN_DO_NOT_LEAK_987654321';
 const SYNTH_PHONE_ID = '102030405060708';
 const SYNTH_APP_SECRET = 'synth-meta-app-secret-for-unit-tests';
 const SYNTH_VERIFY_TOKEN = 'synth-verify-token-2026';
+const SYNTH_RECIPIENT_RAW = '+91 70322 94339';
+const SYNTH_RECIPIENT_E164 = '917032294339';
+
+const SANDBOX_ENV = {
+  WHATSAPP_ACCESS_TOKEN: SYNTH_ACCESS_TOKEN,
+  WHATSAPP_PHONE_NUMBER_ID: SYNTH_PHONE_ID,
+  WHATSAPP_SANDBOX_ALLOWLIST: SYNTH_RECIPIENT_RAW,
+};
 
 test('[T-WA-01] Unconfigured env fails honestly with isWhatsAppConfigured() === false and NOT_CONFIGURED', async () => {
   assert.equal(isWhatsAppConfigured({}), false);
-  assert.equal(loadWhatsAppConfig({}).apiVersion, 'v25.0');
-  assert.equal(loadWhatsAppConfig({}).sandbox, true);
+  const cfg = loadWhatsAppConfig({});
+  assert.equal(cfg.apiVersion, 'v25.0');
+  assert.equal(cfg.sandbox, true);
+  assert.equal(cfg.mode, 'DISABLED');
 
-  // Partial config (missing phone ID or token) must also report false
   assert.equal(isWhatsAppConfigured({ WHATSAPP_ACCESS_TOKEN: SYNTH_ACCESS_TOKEN }), false);
   assert.equal(isWhatsAppConfigured({ WHATSAPP_PHONE_NUMBER_ID: SYNTH_PHONE_ID }), false);
   assert.equal(
@@ -34,7 +43,7 @@ test('[T-WA-01] Unconfigured env fails honestly with isWhatsAppConfigured() === 
 
   let fetchCalled = false;
   const result = await sendTemplateMessage(
-    { to: '+91 70322 94339', templateName: 'jaspers_market_order_confirmation_v1' },
+    { to: SYNTH_RECIPIENT_RAW, templateName: 'jaspers_market_order_confirmation_v1' },
     {
       env: {},
       fetchImpl: (async () => {
@@ -48,6 +57,7 @@ test('[T-WA-01] Unconfigured env fails honestly with isWhatsAppConfigured() === 
     ok: false,
     errorCode: 'NOT_CONFIGURED',
     errorMessage: 'WhatsApp Cloud API credentials are not configured.',
+    outcome: 'REJECTED',
     retryable: false,
   });
 });
@@ -58,14 +68,15 @@ test('[T-WA-02] Recipient normalization enforces strict Indian E.164 digits (91X
   assert.equal(normalizeWhatsAppRecipient('070322 94339'), '917032294339');
   assert.equal(normalizeWhatsAppRecipient('7032294339'), '917032294339');
   assert.equal(normalizeWhatsAppRecipient('917032294339'), '917032294339');
+  assert.equal(normalizeWhatsAppRecipient('+91 (70322) 94339'), '917032294339');
   // Telugu & Devanagari digits
   assert.equal(normalizeWhatsAppRecipient('౭౦౩౨౨ ౯౪౩౩౯'), '917032294339');
   assert.equal(normalizeWhatsAppRecipient('७०३२२ ९४३३९'), '917032294339');
 
-  // Invalid / short / non-Indian-mobile / alpha strings rejected
+  // Invalid / short / unsupported chars rejected
   assert.equal(normalizeWhatsAppRecipient(''), null);
   assert.equal(normalizeWhatsAppRecipient('12345'), null);
-  assert.equal(normalizeWhatsAppRecipient('5123456789'), null); // starts with 5
+  assert.equal(normalizeWhatsAppRecipient('5123456789'), null);
   assert.equal(normalizeWhatsAppRecipient('+91 70322 9433a'), null);
   assert.equal(normalizeWhatsAppRecipient('call-me'), null);
 });
@@ -76,7 +87,7 @@ test('[T-WA-03] sendTemplateMessage posts exact Meta Graph v25.0 URL, Bearer hea
 
   const res = await sendTemplateMessage(
     {
-      to: '+91 70322 94339',
+      to: SYNTH_RECIPIENT_RAW,
       templateName: 'jaspers_market_order_confirmation_v1',
       languageCode: 'en_US',
       components: [
@@ -87,10 +98,7 @@ test('[T-WA-03] sendTemplateMessage posts exact Meta Graph v25.0 URL, Bearer hea
       ],
     },
     {
-      env: {
-        WHATSAPP_ACCESS_TOKEN: SYNTH_ACCESS_TOKEN,
-        WHATSAPP_PHONE_NUMBER_ID: SYNTH_PHONE_ID,
-      },
+      env: SANDBOX_ENV,
       fetchImpl: (async (url: string | URL | Request, init?: RequestInit) => {
         capturedUrl = String(url);
         capturedInit = init;
@@ -105,10 +113,7 @@ test('[T-WA-03] sendTemplateMessage posts exact Meta Graph v25.0 URL, Bearer hea
     }
   );
 
-  assert.equal(
-    capturedUrl,
-    `https://graph.facebook.com/v25.0/${SYNTH_PHONE_ID}/messages`
-  );
+  assert.equal(capturedUrl, `https://graph.facebook.com/v25.0/${SYNTH_PHONE_ID}/messages`);
   assert.equal(capturedInit?.method, 'POST');
   const headers = capturedInit?.headers as Record<string, string>;
   assert.equal(headers.Authorization, `Bearer ${SYNTH_ACCESS_TOKEN}`);
@@ -118,7 +123,7 @@ test('[T-WA-03] sendTemplateMessage posts exact Meta Graph v25.0 URL, Bearer hea
   assert.deepEqual(sentBody, {
     messaging_product: 'whatsapp',
     recipient_type: 'individual',
-    to: '917032294339',
+    to: SYNTH_RECIPIENT_E164,
     type: 'template',
     template: {
       name: 'jaspers_market_order_confirmation_v1',
@@ -135,23 +140,24 @@ test('[T-WA-03] sendTemplateMessage posts exact Meta Graph v25.0 URL, Bearer hea
   assert.deepEqual(res, {
     ok: true,
     messageId: 'wamid.HBgMOTE3MDMyMjk0MzM5FQIAERgSQTEyMzQ1',
-    recipient: '917032294339',
+    recipient: SYNTH_RECIPIENT_E164,
     sandbox: true,
   });
 });
 
-test('[T-WA-04] Error & timeout sanitization never leaks access token into returned error', async () => {
-  const env = {
+test('[T-WA-04] Error & timeout sanitization never leaks access token and marks ambiguous failures UNKNOWN_OUTCOME', async () => {
+  const prodEnv = {
     WHATSAPP_ACCESS_TOKEN: SYNTH_ACCESS_TOKEN,
     WHATSAPP_PHONE_NUMBER_ID: SYNTH_PHONE_ID,
     WHATSAPP_SANDBOX_MODE: 'false',
+    WHATSAPP_PRODUCTION_ENABLED: 'true',
   };
 
-  // HTTP 500 response echoing the access token
+  // HTTP 500 echoes token — must return allowlisted message, UNKNOWN_OUTCOME, retryable: false
   const httpErr = await sendTemplateMessage(
-    { to: '917032294339', templateName: 'jaspers_market_order_confirmation_v1' },
+    { to: SYNTH_RECIPIENT_E164, templateName: 'jaspers_market_order_confirmation_v1' },
     {
-      env,
+      env: prodEnv,
       fetchImpl: (async () =>
         new Response(
           JSON.stringify({
@@ -166,16 +172,17 @@ test('[T-WA-04] Error & timeout sanitization never leaks access token into retur
   );
   assert.equal(httpErr.ok, false);
   if (!httpErr.ok) {
-    assert.equal(httpErr.retryable, true);
+    assert.equal(httpErr.errorCode, 'UNKNOWN_OUTCOME');
+    assert.equal(httpErr.outcome, 'UNKNOWN');
+    assert.equal(httpErr.retryable, false);
     assert.ok(!httpErr.errorMessage.includes(SYNTH_ACCESS_TOKEN));
-    assert.ok(httpErr.errorMessage.includes('[REDACTED]'));
   }
 
   // Network error echoing raw token
   const netErr = await sendTemplateMessage(
-    { to: '917032294339', templateName: 'jaspers_market_order_confirmation_v1' },
+    { to: SYNTH_RECIPIENT_E164, templateName: 'jaspers_market_order_confirmation_v1' },
     {
-      env,
+      env: prodEnv,
       fetchImpl: (async () => {
         throw new Error(`Request failed with token ${SYNTH_ACCESS_TOKEN}`);
       }) as typeof fetch,
@@ -183,17 +190,18 @@ test('[T-WA-04] Error & timeout sanitization never leaks access token into retur
   );
   assert.equal(netErr.ok, false);
   if (!netErr.ok) {
-    assert.equal(netErr.errorCode, 'NETWORK_ERROR');
-    assert.equal(netErr.retryable, true);
+    assert.equal(netErr.errorCode, 'UNKNOWN_OUTCOME');
+    assert.equal(netErr.outcome, 'UNKNOWN');
+    assert.equal(netErr.retryable, false);
     assert.ok(!netErr.errorMessage.includes(SYNTH_ACCESS_TOKEN));
   }
 
   // AbortController timeout
   const timeoutErr = await sendTemplateMessage(
-    { to: '917032294339', templateName: 'jaspers_market_order_confirmation_v1' },
+    { to: SYNTH_RECIPIENT_E164, templateName: 'jaspers_market_order_confirmation_v1' },
     {
-      env,
-      timeoutMs: 25,
+      env: prodEnv,
+      timeoutMs: 100,
       fetchImpl: (async (_url: string | URL | Request, init?: RequestInit) =>
         new Promise<Response>((_resolve, reject) => {
           init?.signal?.addEventListener('abort', () => {
@@ -206,8 +214,9 @@ test('[T-WA-04] Error & timeout sanitization never leaks access token into retur
   );
   assert.equal(timeoutErr.ok, false);
   if (!timeoutErr.ok) {
-    assert.equal(timeoutErr.errorCode, 'TIMEOUT');
-    assert.equal(timeoutErr.retryable, true);
+    assert.equal(timeoutErr.errorCode, 'UNKNOWN_OUTCOME');
+    assert.equal(timeoutErr.outcome, 'UNKNOWN');
+    assert.equal(timeoutErr.retryable, false);
     assert.ok(!timeoutErr.errorMessage.includes(SYNTH_ACCESS_TOKEN));
   }
 });
@@ -220,8 +229,6 @@ test('[T-WA-05] verifyMetaWebhookChallenge checks mode, constant-time verifyToke
     ),
     { ok: true, challenge: '1158201444' }
   );
-
-  // Wrong token
   assert.equal(
     verifyMetaWebhookChallenge(
       { mode: 'subscribe', verifyToken: 'wrong-token', challenge: '1158201444' },
@@ -229,8 +236,6 @@ test('[T-WA-05] verifyMetaWebhookChallenge checks mode, constant-time verifyToke
     ).ok,
     false
   );
-
-  // Wrong mode
   assert.equal(
     verifyMetaWebhookChallenge(
       { mode: 'unsubscribe', verifyToken: SYNTH_VERIFY_TOKEN, challenge: '1158201444' },
@@ -238,8 +243,6 @@ test('[T-WA-05] verifyMetaWebhookChallenge checks mode, constant-time verifyToke
     ).ok,
     false
   );
-
-  // Missing expected secret fails closed
   assert.equal(
     verifyMetaWebhookChallenge(
       { mode: 'subscribe', verifyToken: SYNTH_VERIFY_TOKEN, challenge: '1158201444' },
@@ -257,27 +260,19 @@ test('[T-WA-06] verifyMetaWebhookSignature enforces raw-body HMAC-SHA256 fail-cl
     verifyMetaWebhookSignature(rawBody, `sha256=${validHex}`, SYNTH_APP_SECRET),
     { ok: true, verified: true }
   );
-
-  // Tampered body rejected
   const tamperedBody = Buffer.from('{"object":"whatsapp_business_account","entry":[1]}', 'utf8');
   assert.equal(
     verifyMetaWebhookSignature(tamperedBody, `sha256=${validHex}`, SYNTH_APP_SECRET).verified,
     false
   );
-
-  // Missing sha256= prefix rejected
   assert.equal(
     verifyMetaWebhookSignature(rawBody, validHex, SYNTH_APP_SECRET).verified,
     false
   );
-
-  // Missing secret fails closed
   assert.equal(
     verifyMetaWebhookSignature(rawBody, `sha256=${validHex}`, '').verified,
     false
   );
-
-  // Empty body fails closed
   assert.equal(
     verifyMetaWebhookSignature('', `sha256=${validHex}`, SYNTH_APP_SECRET).verified,
     false
@@ -294,23 +289,24 @@ test('[T-WA-07] parseWhatsAppWebhookPayload extracts sent/delivered/read/failed 
           {
             field: 'messages',
             value: {
+              metadata: { phone_number_id: SYNTH_PHONE_ID },
               statuses: [
-                { id: 'wamid.1', recipient_id: '917032294339', status: 'sent', timestamp: '1766800001' },
-                { id: 'wamid.2', recipient_id: '917032294339', status: 'delivered', timestamp: '1766800002' },
-                { id: 'wamid.3', recipient_id: '917032294339', status: 'read', timestamp: '1766800003' },
+                { id: 'wamid.1', recipient_id: SYNTH_RECIPIENT_E164, status: 'sent', timestamp: '1766800001' },
+                { id: 'wamid.2', recipient_id: SYNTH_RECIPIENT_E164, status: 'delivered', timestamp: '1766800002' },
+                { id: 'wamid.3', recipient_id: SYNTH_RECIPIENT_E164, status: 'read', timestamp: '1766800003' },
                 {
                   id: 'wamid.4',
-                  recipient_id: '917032294339',
+                  recipient_id: SYNTH_RECIPIENT_E164,
                   status: 'failed',
                   timestamp: '1766800004',
                   errors: [{ code: 131047, title: 'Re-engagement message' }],
                 },
-                { id: 'wamid.bad', recipient_id: '917032294339', status: 'unknown_status' },
+                { id: 'wamid.bad', recipient_id: SYNTH_RECIPIENT_E164, status: 'unknown_status' },
               ],
               messages: [
                 {
                   id: 'wamid.in1',
-                  from: '917032294339',
+                  from: SYNTH_RECIPIENT_E164,
                   type: 'text',
                   timestamp: '1766800005',
                   text: { body: 'Confirmed for 6 PM shift' },
@@ -329,17 +325,333 @@ test('[T-WA-07] parseWhatsAppWebhookPayload extracts sent/delivered/read/failed 
     parsed.statuses.map((s) => s.status),
     ['sent', 'delivered', 'read', 'failed']
   );
+  assert.equal(parsed.statuses[0].wabaId, 'WABA_1');
+  assert.equal(parsed.statuses[0].phoneNumberId, SYNTH_PHONE_ID);
   assert.equal(parsed.statuses[3].errorCode, '131047');
-  assert.equal(parsed.statuses[3].errorTitle, 'Re-engagement message');
+  assert.ok(parsed.statuses[3].errorTitle?.includes('24-hour'));
   assert.equal(parsed.messages.length, 1);
   assert.equal(parsed.messages[0].textBody, 'Confirmed for 6 PM shift');
+  assert.equal(parsed.messages[0].wabaId, 'WABA_1');
+  assert.equal(parsed.messages[0].phoneNumberId, SYNTH_PHONE_ID);
 
-  // Malformed / empty payloads never throw
   assert.deepEqual(parseWhatsAppWebhookPayload({}), { statuses: [], messages: [] });
   assert.deepEqual(parseWhatsAppWebhookPayload(null), { statuses: [], messages: [] });
   assert.deepEqual(parseWhatsAppWebhookPayload('not-an-object'), { statuses: [], messages: [] });
-  assert.deepEqual(parseWhatsAppWebhookPayload({ entry: [{ changes: [null, { field: 'messages', value: {} }] }] }), {
-    statuses: [],
-    messages: [],
+});
+
+test('[T-WA-08] P1-01: Sandbox blocks unlisted recipients and empty allowlist', async () => {
+  const blocked = await sendTemplateMessage(
+    { to: '+91 98765 43210', templateName: 'jaspers_market_order_confirmation_v1' },
+    {
+      env: SANDBOX_ENV,
+      fetchImpl: (async () => {
+        throw new Error('Must not call fetch for blocked sandbox recipient');
+      }) as typeof fetch,
+    }
+  );
+  assert.deepEqual(blocked, {
+    ok: false,
+    errorCode: 'SANDBOX_RECIPIENT_BLOCKED',
+    errorMessage: 'Recipient is not on WHATSAPP_SANDBOX_ALLOWLIST.',
+    outcome: 'REJECTED',
+    retryable: false,
   });
+
+  const emptyAllowlist = await sendTemplateMessage(
+    { to: SYNTH_RECIPIENT_RAW, templateName: 'jaspers_market_order_confirmation_v1' },
+    {
+      env: {
+        WHATSAPP_ACCESS_TOKEN: SYNTH_ACCESS_TOKEN,
+        WHATSAPP_PHONE_NUMBER_ID: SYNTH_PHONE_ID,
+      },
+    }
+  );
+  assert.equal(emptyAllowlist.ok, false);
+  if (!emptyAllowlist.ok) assert.equal(emptyAllowlist.errorCode, 'SANDBOX_RECIPIENT_BLOCKED');
+});
+
+test('[T-WA-09] P1-01: Production mode requires explicit WHATSAPP_PRODUCTION_ENABLED=true', async () => {
+  const res = await sendTemplateMessage(
+    { to: '+91 98765 43210', templateName: 'jaspers_market_order_confirmation_v1' },
+    {
+      env: {
+        WHATSAPP_ACCESS_TOKEN: SYNTH_ACCESS_TOKEN,
+        WHATSAPP_PHONE_NUMBER_ID: SYNTH_PHONE_ID,
+        WHATSAPP_SANDBOX_MODE: 'false',
+      },
+      fetchImpl: (async () => {
+        throw new Error('Must not dispatch without WHATSAPP_PRODUCTION_ENABLED=true');
+      }) as typeof fetch,
+    }
+  );
+  assert.deepEqual(res, {
+    ok: false,
+    errorCode: 'PRODUCTION_NOT_ENABLED',
+    errorMessage: 'Production WhatsApp sending requires WHATSAPP_PRODUCTION_ENABLED=true.',
+    outcome: 'REJECTED',
+    retryable: false,
+  });
+});
+
+test('[T-WA-10] P1-02: Phone normalization rejects unsupported punctuation, misplaced +, and unbalanced parens', () => {
+  assert.equal(normalizeWhatsAppRecipient('70322.94339'), null);
+  assert.equal(normalizeWhatsAppRecipient('70322,94339'), null);
+  assert.equal(normalizeWhatsAppRecipient('70322/94339'), null);
+  assert.equal(normalizeWhatsAppRecipient('70322_94339'), null);
+  assert.equal(normalizeWhatsAppRecipient('70322+94339'), null);
+  assert.equal(normalizeWhatsAppRecipient('++917032294339'), null);
+  assert.equal(normalizeWhatsAppRecipient('+07032294339'), null);
+  assert.equal(normalizeWhatsAppRecipient('+00917032294339'), null);
+  assert.equal(normalizeWhatsAppRecipient('9107032294339'), null);
+  assert.equal(normalizeWhatsAppRecipient('(91 7032294339'), null);
+  assert.equal(normalizeWhatsAppRecipient('91) 7032294339'), null);
+});
+
+test('[T-WA-11] P1-03: HTTP 400/401/403/404 are REJECTED (non-retryable); HTTP 429/503 are REJECTED (retryable)', async () => {
+  for (const status of [400, 401, 403, 404]) {
+    const res = await sendTemplateMessage(
+      { to: SYNTH_RECIPIENT_E164, templateName: 'jaspers_market_order_confirmation_v1' },
+      {
+        env: SANDBOX_ENV,
+        fetchImpl: (async () =>
+          new Response(JSON.stringify({ error: { code: 100, message: 'evil provider text' } }), {
+            status,
+            headers: { 'content-type': 'application/json' },
+          })) as typeof fetch,
+      }
+    );
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.outcome, 'REJECTED');
+      assert.equal(res.retryable, false);
+    }
+  }
+
+  for (const status of [429, 503]) {
+    const res = await sendTemplateMessage(
+      { to: SYNTH_RECIPIENT_E164, templateName: 'jaspers_market_order_confirmation_v1' },
+      {
+        env: SANDBOX_ENV,
+        fetchImpl: (async () =>
+          new Response(JSON.stringify({ error: { code: 130429, message: 'throttle' } }), {
+            status,
+            headers: { 'content-type': 'application/json' },
+          })) as typeof fetch,
+      }
+    );
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.outcome, 'REJECTED');
+      assert.equal(res.retryable, true);
+    }
+  }
+});
+
+test('[T-WA-12] P1-03: HTTP 200 missing messageId returns UNKNOWN_OUTCOME (non-retryable)', async () => {
+  const res = await sendTemplateMessage(
+    { to: SYNTH_RECIPIENT_E164, templateName: 'jaspers_market_order_confirmation_v1' },
+    {
+      env: SANDBOX_ENV,
+      fetchImpl: (async () =>
+        new Response(JSON.stringify({ messaging_product: 'whatsapp', messages: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })) as typeof fetch,
+    }
+  );
+  assert.equal(res.ok, false);
+  if (!res.ok) {
+    assert.equal(res.errorCode, 'UNKNOWN_OUTCOME');
+    assert.equal(res.outcome, 'UNKNOWN');
+    assert.equal(res.retryable, false);
+  }
+});
+
+test('[T-WA-13] P2-01: Out-of-range timeoutMs rejected cleanly (no TimeoutOverflowWarning)', async () => {
+  for (const badTimeout of [0, -50, 99, 60_001, 2_147_483_648, Number.NaN, 500.5]) {
+    const res = await sendTemplateMessage(
+      { to: SYNTH_RECIPIENT_E164, templateName: 'jaspers_market_order_confirmation_v1' },
+      { env: SANDBOX_ENV, timeoutMs: badTimeout }
+    );
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.errorCode, 'INVALID_TIMEOUT');
+      assert.equal(res.outcome, 'REJECTED');
+      assert.equal(res.retryable, false);
+    }
+  }
+});
+
+test('[T-WA-14] P2-01: Hard deadline resolves UNKNOWN_OUTCOME even if fetchImpl ignores AbortSignal', async () => {
+  const start = Date.now();
+  const res = await sendTemplateMessage(
+    { to: SYNTH_RECIPIENT_E164, templateName: 'jaspers_market_order_confirmation_v1' },
+    {
+      env: SANDBOX_ENV,
+      timeoutMs: 100,
+      fetchImpl: (async () =>
+        new Promise<Response>(() => {
+          // intentionally never settles and ignores AbortSignal
+        })) as typeof fetch,
+    }
+  );
+  const elapsed = Date.now() - start;
+  assert.equal(res.ok, false);
+  if (!res.ok) {
+    assert.equal(res.errorCode, 'UNKNOWN_OUTCOME');
+    assert.equal(res.outcome, 'UNKNOWN');
+    assert.equal(res.retryable, false);
+  }
+  assert.ok(elapsed < 1000, `Expected hard deadline ~100ms, got ${elapsed}ms`);
+});
+
+test('[T-WA-15] P2-02: Non-serializable payload returns INVALID_PAYLOAD instead of throwing TypeError', async () => {
+  const circular: Record<string, unknown> = {};
+  circular.self = circular;
+
+  const res = await sendTemplateMessage(
+    {
+      to: SYNTH_RECIPIENT_E164,
+      templateName: 'jaspers_market_order_confirmation_v1',
+      components: [circular],
+    },
+    { env: SANDBOX_ENV }
+  );
+  assert.deepEqual(res, {
+    ok: false,
+    errorCode: 'INVALID_PAYLOAD',
+    errorMessage: 'Template payload could not be serialized to JSON.',
+    outcome: 'REJECTED',
+    retryable: false,
+  });
+});
+
+test('[T-WA-16] P2-03: Webhook parser rejects wrong top-level object, non-messages field, and invalid timestamps', () => {
+  // Wrong top-level object
+  const wrongObject = parseWhatsAppWebhookPayload({
+    object: 'instagram',
+    entry: [
+      {
+        id: 'WABA_1',
+        changes: [
+          {
+            field: 'messages',
+            value: {
+              statuses: [{ id: 'wamid.1', recipient_id: SYNTH_RECIPIENT_E164, status: 'sent', timestamp: '1766800001' }],
+            },
+          },
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(wrongObject, { statuses: [], messages: [] });
+
+  // Wrong field & invalid timestamps & non-primitive error code
+  const mixed = parseWhatsAppWebhookPayload({
+    object: 'whatsapp_business_account',
+    entry: [
+      {
+        id: 'WABA_99',
+        changes: [
+          {
+            field: 'account_update',
+            value: {
+              statuses: [{ id: 'wamid.ignored', recipient_id: SYNTH_RECIPIENT_E164, status: 'sent', timestamp: '1766800001' }],
+            },
+          },
+          {
+            field: 'messages',
+            value: {
+              metadata: { phone_number_id: SYNTH_PHONE_ID },
+              statuses: [
+                { id: 'wamid.badts1', recipient_id: SYNTH_RECIPIENT_E164, status: 'sent', timestamp: 'not-a-ts' },
+                { id: 'wamid.badts2', recipient_id: SYNTH_RECIPIENT_E164, status: 'sent', timestamp: -5 },
+                {
+                  id: 'wamid.objerr',
+                  recipient_id: SYNTH_RECIPIENT_E164,
+                  status: 'failed',
+                  timestamp: '1766800010',
+                  errors: [{ code: { nested: true }, title: 'ignored' }],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(mixed.statuses.length, 1);
+  assert.equal(mixed.statuses[0].id, 'wamid.objerr');
+  assert.equal(mixed.statuses[0].errorCode, undefined);
+  assert.equal(mixed.statuses[0].wabaId, 'WABA_99');
+  assert.equal(mixed.statuses[0].phoneNumberId, SYNTH_PHONE_ID);
+});
+
+test('[T-WA-17] P2-04: Known Meta error codes return allowlisted messages; unknown codes never echo provider text', async () => {
+  const known = await sendTemplateMessage(
+    { to: SYNTH_RECIPIENT_E164, templateName: 'jaspers_market_order_confirmation_v1' },
+    {
+      env: SANDBOX_ENV,
+      fetchImpl: (async () =>
+        new Response(
+          JSON.stringify({ error: { code: 132001, message: 'INTERNAL_DEBUG_LEAK_XYZ' } }),
+          { status: 404, headers: { 'content-type': 'application/json' } }
+        )) as typeof fetch,
+    }
+  );
+  assert.equal(known.ok, false);
+  if (!known.ok) {
+    assert.equal(known.errorCode, '132001');
+    assert.ok(!known.errorMessage.includes('INTERNAL_DEBUG_LEAK_XYZ'));
+    assert.ok(known.errorMessage.includes('template'));
+  }
+
+  const unknown = await sendTemplateMessage(
+    { to: SYNTH_RECIPIENT_E164, templateName: 'jaspers_market_order_confirmation_v1' },
+    {
+      env: SANDBOX_ENV,
+      fetchImpl: (async () =>
+        new Response(
+          JSON.stringify({ error: { code: 999999, message: 'ARBITRARY_PROVIDER_SECRET_STRING' } }),
+          { status: 400, headers: { 'content-type': 'application/json' } }
+        )) as typeof fetch,
+    }
+  );
+  assert.equal(unknown.ok, false);
+  if (!unknown.ok) {
+    assert.ok(!unknown.errorMessage.includes('ARBITRARY_PROVIDER_SECRET_STRING'));
+    assert.equal(unknown.errorMessage, 'WhatsApp API rejected the request.');
+  }
+});
+
+test('[T-WA-18] P2-03: Webhook parser extracts valid numeric unix timestamps and omits error fields when absent', () => {
+  const parsed = parseWhatsAppWebhookPayload({
+    object: 'whatsapp_business_account',
+    entry: [
+      {
+        id: 'WABA_42',
+        changes: [
+          {
+            field: 'messages',
+            value: {
+              metadata: { phone_number_id: '998877665544' },
+              messages: [
+                {
+                  id: 'wamid.numts',
+                  from: SYNTH_RECIPIENT_E164,
+                  type: 'text',
+                  timestamp: 1766800123,
+                  text: { body: 'Arrived' },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(parsed.messages.length, 1);
+  assert.equal(parsed.messages[0].timestamp, '1766800123');
+  assert.equal(parsed.messages[0].wabaId, 'WABA_42');
+  assert.equal(parsed.messages[0].phoneNumberId, '998877665544');
 });

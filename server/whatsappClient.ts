@@ -1,19 +1,24 @@
 /**
- * AtithiOps V14.42 — Standalone WhatsApp Cloud API (Meta Graph v25.0) Adapter
+ * AtithiOps V14.42.1 — Hardened Standalone WhatsApp Cloud API (Meta Graph v25.0) Adapter
  *
  * Server-only module. Never import from frontend `src/` bundles.
- * - Reads configuration exclusively from env vars (zero hardcoded secrets)
- * - Honest `isWhatsAppConfigured()` / `NOT_CONFIGURED` reporting (never fakes delivery)
- * - Native `fetch` with strict 10s `AbortController` timeout
- * - Strict error & token sanitization so credentials never leak into logs or responses
- * - Constant-time `crypto.timingSafeEqual` webhook challenge & raw-body HMAC-SHA256 verification
- * - Fail-closed on missing/malformed secrets, signatures, or headers
+ * - Explicit mode separation: `DISABLED` (unconfigured) | `SANDBOX` (allowlist enforced) | `PRODUCTION` (opt-in flag required)
+ * - Strict phone normalization preserving ASCII + Telugu (౦-౯) + Devanagari (०-९) digits while rejecting unsupported chars
+ * - Ambiguous post-dispatch failures return `outcome: 'UNKNOWN'`, `errorCode: 'UNKNOWN_OUTCOME'`, `retryable: false`
+ *   (operator/worker MUST reconcile delivery status before re-dispatch to prevent duplicate messages)
+ * - Bounded timeout (`100..60_000 ms`) raced against a hard deadline timer
+ * - Safe JSON payload serialization inside `try/catch` (`INVALID_PAYLOAD`)
+ * - Allowlisted Meta Graph API error codes mapped to stable app-controlled messages (no arbitrary provider text echoed)
+ * - Constant-time `crypto.timingSafeEqual` webhook challenge & raw-body HMAC-SHA256 verification (fail-closed)
+ * - Strict webhook envelope validation preserving `wabaId` and `phoneNumberId` for multi-tenant routing
  */
 
 import crypto from 'node:crypto';
 
 export const DEFAULT_WHATSAPP_API_VERSION = 'v25.0';
 export const DEFAULT_WHATSAPP_TIMEOUT_MS = 10_000;
+export const MIN_WHATSAPP_TIMEOUT_MS = 100;
+export const MAX_WHATSAPP_TIMEOUT_MS = 60_000;
 export const DEFAULT_WHATSAPP_LANGUAGE_CODE = 'en_US';
 
 const WHATSAPP_API_VERSION_REGEX = /^v\d+\.\d+$/;
@@ -21,8 +26,39 @@ const PHONE_NUMBER_ID_REGEX = /^\d{6,32}$/;
 const TEMPLATE_NAME_REGEX = /^[a-z0-9_]{1,512}$/;
 const SHA256_HEADER_REGEX = /^sha256=([0-9a-f]{64})$/i;
 const VALID_DELIVERY_STATUSES = new Set(['sent', 'delivered', 'read', 'failed'] as const);
+const PROVIDER_ERROR_CODE_REGEX = /^[A-Za-z0-9_]{1,32}$/;
+const UNIX_TIMESTAMP_REGEX = /^[1-9]\d{0,15}$/;
+
+const STRICT_E164_PATTERNS = [
+  /^\+91([6-9]\d{9})$/,
+  /^0091([6-9]\d{9})$/,
+  /^91([6-9]\d{9})$/,
+  /^0([6-9]\d{9})$/,
+  /^([6-9]\d{9})$/,
+] as const;
+
+/** P2-04: Stable app-controlled messages for known Meta Graph API error codes (never echoes arbitrary response text). */
+const META_ERROR_ALLOWLIST: Readonly<Record<string, string>> = {
+  '100': 'Invalid template or message parameter.',
+  '190': 'Meta access token is invalid or expired.',
+  '200': 'Insufficient WhatsApp Business API permissions.',
+  '368': 'WhatsApp Business account is temporarily blocked by policy.',
+  '130429': 'WhatsApp API throughput rate limit exceeded.',
+  '131000': 'WhatsApp platform encountered an internal error.',
+  '131026': 'Message undeliverable to recipient.',
+  '131030': 'Recipient phone number is not on the Meta test allowlist.',
+  '131047': 'Outside the 24-hour customer service window; approved template required.',
+  '131056': 'Pair rate limit exceeded for this recipient.',
+  '132000': 'Template parameter count mismatch.',
+  '132001': 'WhatsApp template does not exist or is not approved for this language.',
+  '132012': 'Template parameter format mismatch.',
+  '132015': 'WhatsApp template is paused.',
+  '132016': 'WhatsApp template is disabled.',
+};
 
 export type WhatsAppEnv = Readonly<Record<string, string | undefined>>;
+export type WhatsAppMode = 'DISABLED' | 'SANDBOX' | 'PRODUCTION';
+export type WhatsAppFailureOutcome = 'REJECTED' | 'UNKNOWN';
 
 export interface WhatsAppConfig {
   readonly accessToken: string;
@@ -32,6 +68,9 @@ export interface WhatsAppConfig {
   readonly webhookVerifyToken: string;
   readonly appSecret: string;
   readonly sandbox: boolean;
+  readonly productionEnabled: boolean;
+  readonly sandboxAllowlist: readonly string[];
+  readonly mode: WhatsAppMode;
 }
 
 export interface SendTemplateMessageInput {
@@ -58,6 +97,7 @@ export type SendTemplateMessageResult =
       readonly ok: false;
       readonly errorCode: string;
       readonly errorMessage: string;
+      readonly outcome: WhatsAppFailureOutcome;
       readonly retryable: boolean;
     };
 
@@ -82,6 +122,8 @@ export interface ParsedWhatsAppStatus {
   readonly recipientId: string;
   readonly status: WhatsAppDeliveryStatusValue;
   readonly timestamp: string | null;
+  readonly wabaId?: string;
+  readonly phoneNumberId?: string;
   readonly errorCode?: string;
   readonly errorTitle?: string;
 }
@@ -91,6 +133,8 @@ export interface ParsedWhatsAppMessage {
   readonly from: string;
   readonly type: string;
   readonly timestamp: string | null;
+  readonly wabaId?: string;
+  readonly phoneNumberId?: string;
   readonly textBody?: string;
 }
 
@@ -106,6 +150,21 @@ function parseSandboxFlag(raw: string | undefined): boolean {
   return true;
 }
 
+function parseProductionEnabledFlag(raw: string | undefined): boolean {
+  return typeof raw === 'string' && raw.trim().toLowerCase() === 'true';
+}
+
+function parseSandboxAllowlist(raw: string | undefined): readonly string[] {
+  if (typeof raw !== 'string' || raw.trim().length === 0) return [];
+  const entries = raw.split(',');
+  const normalizedSet = new Set<string>();
+  for (const item of entries) {
+    const clean = normalizeWhatsAppRecipient(item);
+    if (clean) normalizedSet.add(clean);
+  }
+  return Array.from(normalizedSet);
+}
+
 /** Reads WhatsApp Cloud API configuration strictly from environment variables. */
 export function loadWhatsAppConfig(env: WhatsAppEnv = process.env): WhatsAppConfig {
   const accessToken = typeof env.WHATSAPP_ACCESS_TOKEN === 'string' ? env.WHATSAPP_ACCESS_TOKEN.trim() : '';
@@ -119,6 +178,19 @@ export function loadWhatsAppConfig(env: WhatsAppEnv = process.env): WhatsAppConf
     typeof env.WHATSAPP_WEBHOOK_VERIFY_TOKEN === 'string' ? env.WHATSAPP_WEBHOOK_VERIFY_TOKEN.trim() : '';
   const appSecret = typeof env.WHATSAPP_APP_SECRET === 'string' ? env.WHATSAPP_APP_SECRET.trim() : '';
   const sandbox = parseSandboxFlag(env.WHATSAPP_SANDBOX_MODE);
+  const productionEnabled = parseProductionEnabledFlag(env.WHATSAPP_PRODUCTION_ENABLED);
+  const sandboxAllowlist = parseSandboxAllowlist(env.WHATSAPP_SANDBOX_ALLOWLIST);
+
+  const hasValidCredentials =
+    accessToken.length > 0 &&
+    PHONE_NUMBER_ID_REGEX.test(phoneNumberId) &&
+    WHATSAPP_API_VERSION_REGEX.test(apiVersion);
+
+  const mode: WhatsAppMode = !hasValidCredentials
+    ? 'DISABLED'
+    : sandbox
+      ? 'SANDBOX'
+      : 'PRODUCTION';
 
   return {
     accessToken,
@@ -128,63 +200,67 @@ export function loadWhatsAppConfig(env: WhatsAppEnv = process.env): WhatsAppConf
     webhookVerifyToken,
     appSecret,
     sandbox,
+    productionEnabled,
+    sandboxAllowlist,
+    mode,
   };
 }
 
 /** Honest configuration check — returns true only when required outbound credentials are valid. */
 export function isWhatsAppConfigured(env: WhatsAppEnv = process.env): boolean {
-  const cfg = loadWhatsAppConfig(env);
-  return (
-    cfg.accessToken.length > 0 &&
-    PHONE_NUMBER_ID_REGEX.test(cfg.phoneNumberId) &&
-    WHATSAPP_API_VERSION_REGEX.test(cfg.apiVersion)
-  );
-}
-
-/** Converts ASCII, Telugu (U+0C66..U+0C6F), and Devanagari (U+0966..U+096F) digits to ASCII. */
-function toAsciiDigits(input: string): string {
-  let out = '';
-  for (const ch of input) {
-    const code = ch.codePointAt(0) ?? 0;
-    if (code >= 0x30 && code <= 0x39) {
-      out += ch;
-    } else if (code >= 0x0c66 && code <= 0x0c6f) {
-      out += String(code - 0x0c66);
-    } else if (code >= 0x0966 && code <= 0x096f) {
-      out += String(code - 0x0966);
-    }
-  }
-  return out;
+  return loadWhatsAppConfig(env).mode !== 'DISABLED';
 }
 
 /**
- * Normalizes Indian mobile numbers into Meta Cloud API E.164 digit format (`91XXXXXXXXXX`).
- * Handles `+91`, `0091`, `91`, leading `0`, spaces, dashes, parentheses, and Telugu/Devanagari digits.
+ * P1-02: Strict Indian E.164 recipient normalization (`91XXXXXXXXXX`).
+ * Accepts ONLY ASCII digits, Telugu digits (`౦-౯`), Devanagari digits (`०-९`),
+ * optional leading `+`, spaces, `-`, `(`, and `)`. Any unsupported character
+ * (letters, punctuation like `.`, `/`, `_`, `,`, `;`, emoji, control chars) or
+ * misplaced `+` / unbalanced parentheses is rejected immediately instead of
+ * being silently stripped.
  */
 export function normalizeWhatsAppRecipient(raw: string): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
-  if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed) || /[a-zA-Z]/.test(trimmed)) {
-    return null;
+  if (!trimmed) return null;
+
+  let compact = '';
+  let plusCount = 0;
+  let parenDepth = 0;
+
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i];
+    const code = ch.codePointAt(0) ?? 0;
+
+    if (code >= 0x30 && code <= 0x39) {
+      compact += ch;
+    } else if (code >= 0x0c66 && code <= 0x0c6f) {
+      compact += String(code - 0x0c66);
+    } else if (code >= 0x0966 && code <= 0x096f) {
+      compact += String(code - 0x0966);
+    } else if (ch === '+') {
+      plusCount += 1;
+      if (i !== 0 || plusCount > 1) return null;
+      compact += '+';
+    } else if (ch === '(') {
+      parenDepth += 1;
+    } else if (ch === ')') {
+      parenDepth -= 1;
+      if (parenDepth < 0) return null;
+    } else if (ch === ' ' || ch === '-') {
+      continue;
+    } else {
+      return null;
+    }
   }
 
-  const digits = toAsciiDigits(trimmed);
-  let tenDigit: string | null = null;
+  if (parenDepth !== 0) return null;
 
-  if (digits.length === 10) {
-    tenDigit = digits;
-  } else if (digits.length === 11 && digits.startsWith('0')) {
-    tenDigit = digits.slice(1);
-  } else if (digits.length === 12 && digits.startsWith('91')) {
-    tenDigit = digits.slice(2);
-  } else if (digits.length === 14 && digits.startsWith('0091')) {
-    tenDigit = digits.slice(4);
+  for (const pattern of STRICT_E164_PATTERNS) {
+    const match = pattern.exec(compact);
+    if (match) return `91${match[1]}`;
   }
-
-  if (!tenDigit || !/^[6-9]\d{9}$/.test(tenDigit)) {
-    return null;
-  }
-  return `91${tenDigit}`;
+  return null;
 }
 
 /** Redacts access tokens, secrets, Bearer headers, and control chars from error strings. */
@@ -217,9 +293,41 @@ export function sanitizeWhatsAppError(
   return clean.length > 300 ? `${clean.slice(0, 297)}...` : clean;
 }
 
+function extractPrimitiveErrorCode(raw: unknown): string | null {
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    const str = String(raw);
+    return PROVIDER_ERROR_CODE_REGEX.test(str) ? str : null;
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    return PROVIDER_ERROR_CODE_REGEX.test(trimmed) ? trimmed : null;
+  }
+  return null;
+}
+
+function parseStrictUnixTimestamp(raw: unknown): string | null | undefined {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw === 'number') {
+    return Number.isSafeInteger(raw) && raw > 0 ? String(raw) : undefined;
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    return UNIX_TIMESTAMP_REGEX.test(trimmed) ? trimmed : undefined;
+  }
+  return undefined;
+}
+
 /**
  * Sends a WhatsApp Cloud API template message via Meta Graph API (`v25.0` by default).
- * Fails honestly with `NOT_CONFIGURED` when env credentials are missing.
+ *
+ * Mode & outcome contract:
+ * - `DISABLED` (unconfigured) => `NOT_CONFIGURED` (`outcome: 'REJECTED'`, `retryable: false`)
+ * - `SANDBOX` (default) => enforces `WHATSAPP_SANDBOX_ALLOWLIST`; blocks unlisted numbers with `SANDBOX_RECIPIENT_BLOCKED`
+ * - `PRODUCTION` (`WHATSAPP_SANDBOX_MODE=false`) => requires explicit `WHATSAPP_PRODUCTION_ENABLED=true`
+ * - Network/timeout/abort/ambiguous 5xx/missing messageId => `errorCode: 'UNKNOWN_OUTCOME'`, `outcome: 'UNKNOWN'`, `retryable: false`
+ *   **Reconciliation is required before re-dispatch** to avoid duplicate WhatsApp messages.
+ * - `HTTP 400/401/403/404` => `outcome: 'REJECTED'`, `retryable: false`
+ * - `HTTP 429/503` (explicit pre-acceptance throttle/unavailable) => `outcome: 'REJECTED'`, `retryable: true`
  */
 export async function sendTemplateMessage(
   input: SendTemplateMessageInput,
@@ -227,13 +335,41 @@ export async function sendTemplateMessage(
 ): Promise<SendTemplateMessageResult> {
   const env = deps.env ?? process.env;
   const config = loadWhatsAppConfig(env);
-  const secrets = [config.accessToken, config.appSecret, config.webhookVerifyToken];
 
-  if (!isWhatsAppConfigured(env)) {
+  if (config.mode === 'DISABLED') {
     return {
       ok: false,
       errorCode: 'NOT_CONFIGURED',
       errorMessage: 'WhatsApp Cloud API credentials are not configured.',
+      outcome: 'REJECTED',
+      retryable: false,
+    };
+  }
+
+  // P1-01: Explicit production opt-in guard
+  if (config.mode === 'PRODUCTION' && !config.productionEnabled) {
+    return {
+      ok: false,
+      errorCode: 'PRODUCTION_NOT_ENABLED',
+      errorMessage: 'Production WhatsApp sending requires WHATSAPP_PRODUCTION_ENABLED=true.',
+      outcome: 'REJECTED',
+      retryable: false,
+    };
+  }
+
+  // P2-01: Strict timeout boundary check (100..60_000 ms) prevents TimeoutOverflowWarning
+  const timeoutMs = deps.timeoutMs ?? DEFAULT_WHATSAPP_TIMEOUT_MS;
+  if (
+    typeof timeoutMs !== 'number' ||
+    !Number.isSafeInteger(timeoutMs) ||
+    timeoutMs < MIN_WHATSAPP_TIMEOUT_MS ||
+    timeoutMs > MAX_WHATSAPP_TIMEOUT_MS
+  ) {
+    return {
+      ok: false,
+      errorCode: 'INVALID_TIMEOUT',
+      errorMessage: `timeoutMs must be an integer between ${MIN_WHATSAPP_TIMEOUT_MS} and ${MAX_WHATSAPP_TIMEOUT_MS}.`,
+      outcome: 'REJECTED',
       retryable: false,
     };
   }
@@ -244,6 +380,18 @@ export async function sendTemplateMessage(
       ok: false,
       errorCode: 'INVALID_RECIPIENT',
       errorMessage: 'Recipient must be a valid Indian E.164 mobile number (91XXXXXXXXXX).',
+      outcome: 'REJECTED',
+      retryable: false,
+    };
+  }
+
+  // P1-01: Real sandbox isolation — reject any recipient not explicitly on WHATSAPP_SANDBOX_ALLOWLIST
+  if (config.mode === 'SANDBOX' && !config.sandboxAllowlist.includes(recipient)) {
+    return {
+      ok: false,
+      errorCode: 'SANDBOX_RECIPIENT_BLOCKED',
+      errorMessage: 'Recipient is not on WHATSAPP_SANDBOX_ALLOWLIST.',
+      outcome: 'REJECTED',
       retryable: false,
     };
   }
@@ -254,6 +402,7 @@ export async function sendTemplateMessage(
       ok: false,
       errorCode: 'INVALID_TEMPLATE_NAME',
       errorMessage: 'Template name must contain only lowercase letters, digits, and underscores.',
+      outcome: 'REJECTED',
       retryable: false,
     };
   }
@@ -272,24 +421,40 @@ export async function sendTemplateMessage(
     templatePayload.components = input.components;
   }
 
-  const body = JSON.stringify({
-    messaging_product: 'whatsapp',
-    recipient_type: 'individual',
-    to: recipient,
-    type: 'template',
-    template: templatePayload,
-  });
+  // P2-02: Serialize payload inside try/catch so circular/BigInt payloads fail cleanly
+  let body: string;
+  try {
+    body = JSON.stringify({
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: recipient,
+      type: 'template',
+      template: templatePayload,
+    });
+  } catch {
+    return {
+      ok: false,
+      errorCode: 'INVALID_PAYLOAD',
+      errorMessage: 'Template payload could not be serialized to JSON.',
+      outcome: 'REJECTED',
+      retryable: false,
+    };
+  }
 
   const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
-  const timeoutMs =
-    typeof deps.timeoutMs === 'number' && Number.isSafeInteger(deps.timeoutMs) && deps.timeoutMs > 0
-      ? deps.timeoutMs
-      : DEFAULT_WHATSAPP_TIMEOUT_MS;
-
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let timer: ReturnType<typeof setTimeout> | undefined;
 
-  try {
+  const deadlinePromise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      const timeoutErr = new Error('DEADLINE_EXCEEDED');
+      timeoutErr.name = 'AbortError';
+      reject(timeoutErr);
+    }, timeoutMs);
+  });
+
+  const dispatchPromise = (async () => {
     const response = await fetchImpl(url, {
       method: 'POST',
       headers: {
@@ -299,9 +464,17 @@ export async function sendTemplateMessage(
       body,
       signal: controller.signal,
     });
+    const rawText = await response.text();
+    return { response, rawText };
+  })();
+
+  // Prevent unhandled rejection if deadlinePromise wins before fetchPromise settles
+  dispatchPromise.catch(() => undefined);
+
+  try {
+    const { response, rawText } = await Promise.race([dispatchPromise, deadlinePromise]);
 
     let parsedBody: unknown = null;
-    const rawText = await response.text();
     if (rawText.length > 0) {
       try {
         parsedBody = JSON.parse(rawText);
@@ -315,17 +488,43 @@ export async function sendTemplateMessage(
         parsedBody && typeof parsedBody === 'object' && 'error' in parsedBody
           ? (parsedBody as { error?: Record<string, unknown> }).error
           : undefined;
-      const rawCode = errObj?.code !== undefined ? String(errObj.code) : `HTTP_${response.status}`;
-      const rawMsg =
-        typeof errObj?.message === 'string' && errObj.message.trim().length > 0
-          ? errObj.message
-          : rawText || `Meta Graph API returned HTTP ${response.status}`;
+      const providerCode = extractPrimitiveErrorCode(errObj?.code);
+      const allowlistedMessage = providerCode ? META_ERROR_ALLOWLIST[providerCode] : undefined;
 
+      // P1-03: Confirmed pre-acceptance rejection (400/401/403/404) & explicit retryable (429/503)
+      if (response.status === 429 || response.status === 503) {
+        return {
+          ok: false,
+          errorCode: providerCode ?? `HTTP_${response.status}`,
+          errorMessage:
+            allowlistedMessage ??
+            (response.status === 429
+              ? 'WhatsApp API rate limit exceeded; safe to retry after backoff.'
+              : 'WhatsApp API temporarily unavailable; safe to retry after backoff.'),
+          outcome: 'REJECTED',
+          retryable: true,
+        };
+      }
+
+      if (response.status >= 400 && response.status < 500) {
+        return {
+          ok: false,
+          errorCode: providerCode ?? `HTTP_${response.status}`,
+          errorMessage: allowlistedMessage ?? 'WhatsApp API rejected the request.',
+          outcome: 'REJECTED',
+          retryable: false,
+        };
+      }
+
+      // Ambiguous 5xx after dispatch: outcome unknown — reconciliation required before re-dispatch
       return {
         ok: false,
-        errorCode: sanitizeWhatsAppError(rawCode, secrets).slice(0, 64),
-        errorMessage: sanitizeWhatsAppError(rawMsg, secrets),
-        retryable: response.status === 429 || response.status >= 500,
+        errorCode: 'UNKNOWN_OUTCOME',
+        errorMessage:
+          allowlistedMessage ??
+          'Ambiguous WhatsApp API error after dispatch; reconcile delivery status before re-dispatch.',
+        outcome: 'UNKNOWN',
+        retryable: false,
       };
     }
 
@@ -342,8 +541,10 @@ export async function sendTemplateMessage(
     if (!messageId) {
       return {
         ok: false,
-        errorCode: 'MISSING_MESSAGE_ID',
-        errorMessage: 'Meta Graph API response did not include a message ID.',
+        errorCode: 'UNKNOWN_OUTCOME',
+        errorMessage:
+          'Meta Graph API response omitted message ID; reconcile delivery status before re-dispatch.',
+        outcome: 'UNKNOWN',
         retryable: false,
       };
     }
@@ -358,18 +559,19 @@ export async function sendTemplateMessage(
     const isAbort =
       (err instanceof Error && err.name === 'AbortError') ||
       (typeof err === 'object' && err !== null && 'name' in err && err.name === 'AbortError');
-    const rawMsg = err instanceof Error ? err.message : String(err);
 
+    // P1-03: Never auto-retry ambiguous post-dispatch network/timeout/abort failures
     return {
       ok: false,
-      errorCode: isAbort ? 'TIMEOUT' : 'NETWORK_ERROR',
+      errorCode: 'UNKNOWN_OUTCOME',
       errorMessage: isAbort
-        ? `WhatsApp API request timed out after ${timeoutMs}ms.`
-        : sanitizeWhatsAppError(rawMsg, secrets),
-      retryable: true,
+        ? `WhatsApp API request timed out after ${timeoutMs}ms; reconcile delivery status before re-dispatch.`
+        : 'Network error after WhatsApp request dispatch; reconcile delivery status before re-dispatch.',
+      outcome: 'UNKNOWN',
+      retryable: false,
     };
   } finally {
-    clearTimeout(timer);
+    if (timer !== undefined) clearTimeout(timer);
   }
 }
 
@@ -442,8 +644,12 @@ export function verifyMetaWebhookSignature(
 }
 
 /**
- * Safe typed extractor for Meta WhatsApp webhook payloads (`statuses` & `messages`).
- * Never throws on malformed, partial, or unexpected payloads.
+ * P2-03: Strict typed extractor for Meta WhatsApp webhook payloads (`statuses` & `messages`).
+ * - Validates top-level `object === 'whatsapp_business_account'` and `entry` array
+ * - Preserves originating `wabaId` (`entry.id`) and `phoneNumberId` (`value.metadata.phone_number_id`)
+ * - Validates unix timestamp values (positive finite integers)
+ * - Ensures error-code fields are primitive `number | string`
+ * Never throws on malformed payloads.
  */
 export function parseWhatsAppWebhookPayload(body: unknown): ParsedWhatsAppWebhookPayload {
   const statuses: ParsedWhatsAppStatus[] = [];
@@ -452,24 +658,39 @@ export function parseWhatsAppWebhookPayload(body: unknown): ParsedWhatsAppWebhoo
   if (!body || typeof body !== 'object') {
     return { statuses, messages };
   }
-  const entries = (body as { entry?: unknown }).entry;
-  if (!Array.isArray(entries)) {
+  const root = body as Record<string, unknown>;
+  if (root.object !== 'whatsapp_business_account' || !Array.isArray(root.entry)) {
     return { statuses, messages };
   }
 
-  for (const entry of entries) {
+  for (const entry of root.entry) {
     if (!entry || typeof entry !== 'object') continue;
-    const changes = (entry as { changes?: unknown }).changes;
+    const entryObj = entry as Record<string, unknown>;
+    const wabaId =
+      typeof entryObj.id === 'string' && entryObj.id.trim().length > 0
+        ? entryObj.id.trim()
+        : undefined;
+    const changes = entryObj.changes;
     if (!Array.isArray(changes)) continue;
 
     for (const change of changes) {
       if (!change || typeof change !== 'object') continue;
-      const field = (change as { field?: unknown }).field;
-      if (field !== undefined && field !== 'messages') continue;
-      const value = (change as { value?: unknown }).value;
+      const changeObj = change as Record<string, unknown>;
+      if (changeObj.field !== 'messages') continue;
+      const value = changeObj.value;
       if (!value || typeof value !== 'object') continue;
+      const valueObj = value as Record<string, unknown>;
 
-      const rawStatuses = (value as { statuses?: unknown }).statuses;
+      const metadata =
+        valueObj.metadata && typeof valueObj.metadata === 'object'
+          ? (valueObj.metadata as Record<string, unknown>)
+          : undefined;
+      const phoneNumberId =
+        typeof metadata?.phone_number_id === 'string' && metadata.phone_number_id.trim().length > 0
+          ? metadata.phone_number_id.trim()
+          : undefined;
+
+      const rawStatuses = valueObj.statuses;
       if (Array.isArray(rawStatuses)) {
         for (const item of rawStatuses) {
           if (!item || typeof item !== 'object') continue;
@@ -477,30 +698,43 @@ export function parseWhatsAppWebhookPayload(body: unknown): ParsedWhatsAppWebhoo
           const id = typeof s.id === 'string' ? s.id.trim() : '';
           const recipientId = typeof s.recipient_id === 'string' ? s.recipient_id.trim() : '';
           const status = typeof s.status === 'string' ? s.status.trim().toLowerCase() : '';
-          if (!id || !recipientId || !VALID_DELIVERY_STATUSES.has(status as WhatsAppDeliveryStatusValue)) {
+          const timestamp = parseStrictUnixTimestamp(s.timestamp);
+          if (
+            !id ||
+            !recipientId ||
+            timestamp === undefined ||
+            !VALID_DELIVERY_STATUSES.has(status as WhatsAppDeliveryStatusValue)
+          ) {
             continue;
           }
-          const timestamp =
-            typeof s.timestamp === 'string' || typeof s.timestamp === 'number'
-              ? String(s.timestamp)
-              : null;
 
-          const firstErr = Array.isArray(s.errors) && s.errors[0] && typeof s.errors[0] === 'object'
-            ? (s.errors[0] as Record<string, unknown>)
-            : undefined;
-          const parsed: ParsedWhatsAppStatus = {
+          const firstErr =
+            Array.isArray(s.errors) && s.errors[0] && typeof s.errors[0] === 'object'
+              ? (s.errors[0] as Record<string, unknown>)
+              : undefined;
+          const errorCode = firstErr ? extractPrimitiveErrorCode(firstErr.code) : null;
+          const errorTitle =
+            errorCode !== null
+              ? META_ERROR_ALLOWLIST[errorCode] ??
+                (typeof firstErr?.title === 'string' && firstErr.title.trim().length > 0
+                  ? sanitizeWhatsAppError(firstErr.title)
+                  : undefined)
+              : undefined;
+
+          statuses.push({
             id,
             recipientId,
             status: status as WhatsAppDeliveryStatusValue,
             timestamp,
-            ...(firstErr?.code !== undefined ? { errorCode: String(firstErr.code) } : {}),
-            ...(typeof firstErr?.title === 'string' ? { errorTitle: firstErr.title } : {}),
-          };
-          statuses.push(parsed);
+            ...(wabaId !== undefined ? { wabaId } : {}),
+            ...(phoneNumberId !== undefined ? { phoneNumberId } : {}),
+            ...(errorCode !== null ? { errorCode } : {}),
+            ...(errorTitle !== undefined ? { errorTitle } : {}),
+          });
         }
       }
 
-      const rawMessages = (value as { messages?: unknown }).messages;
+      const rawMessages = valueObj.messages;
       if (Array.isArray(rawMessages)) {
         for (const item of rawMessages) {
           if (!item || typeof item !== 'object') continue;
@@ -508,11 +742,8 @@ export function parseWhatsAppWebhookPayload(body: unknown): ParsedWhatsAppWebhoo
           const id = typeof m.id === 'string' ? m.id.trim() : '';
           const from = typeof m.from === 'string' ? m.from.trim() : '';
           const type = typeof m.type === 'string' ? m.type.trim() : '';
-          if (!id || !from || !type) continue;
-          const timestamp =
-            typeof m.timestamp === 'string' || typeof m.timestamp === 'number'
-              ? String(m.timestamp)
-              : null;
+          const timestamp = parseStrictUnixTimestamp(m.timestamp);
+          if (!id || !from || !type || timestamp === undefined) continue;
           const textBody =
             m.text && typeof m.text === 'object' && typeof (m.text as { body?: unknown }).body === 'string'
               ? (m.text as { body: string }).body
@@ -523,6 +754,8 @@ export function parseWhatsAppWebhookPayload(body: unknown): ParsedWhatsAppWebhoo
             from,
             type,
             timestamp,
+            ...(wabaId !== undefined ? { wabaId } : {}),
+            ...(phoneNumberId !== undefined ? { phoneNumberId } : {}),
             ...(textBody !== undefined ? { textBody } : {}),
           });
         }
