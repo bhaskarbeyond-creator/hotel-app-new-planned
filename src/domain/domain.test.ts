@@ -4159,3 +4159,167 @@ test('[T-V1430-01] V14.30 Centralized i18n (EN/TE/HI) parity, zero mojibake, 17-
     assert.ok(barrel.includes(name), `Archetype not exported from index.ts: ${name}`);
   }
 });
+
+test('[T-V1432-01] V14.32 Frontend P1 guards: session-gen abort guard, runtime schema validation, 17-state shell wiring & multi-city launch registry', async () => {
+  const root = process.cwd();
+  const [client, cities] = await Promise.all([
+    import('./productApiClient'),
+    import('../data/cityLaunchConfig'),
+  ]);
+
+  // 1. P1-09: Monotonic session-gen counter + AbortController cancellation
+  const guard = client.createSessionGenGuard();
+  const gen1 = guard.current();
+  const reqA = guard.beginRequest();
+  const reqB = guard.beginRequest();
+  assert.equal(reqA.gen, gen1);
+  assert.equal(reqB.gen, gen1);
+  assert.equal(guard.inFlightCount(), 2);
+  assert.equal(guard.isCurrent(gen1), true);
+
+  // Release one completed request before invalidate
+  reqA.release();
+  assert.equal(guard.inFlightCount(), 1);
+
+  const gen2 = guard.invalidate();
+  assert.ok(gen2 > gen1, 'sessionGen must strictly increment on invalidate()');
+  assert.equal(guard.isCurrent(gen1), false, 'Prior session generation must become stale');
+  assert.equal(guard.isCurrent(gen2), true);
+  assert.equal(reqB.controller.signal.aborted, true, 'In-flight request must be aborted on invalidate()');
+  assert.equal(guard.inFlightCount(), 0);
+
+  const reqC = guard.beginRequest();
+  assert.equal(reqC.gen, gen2);
+  assert.equal(reqC.controller.signal.aborted, false);
+  reqC.release();
+
+  // 2. P1-10: Zero-dependency runtime schema validators fail closed on malformed payloads
+  const validBooking = {
+    id: '11111111-1111-4111-8111-111111111111',
+    tenantId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    buyerUserId: '22222222-2222-4222-8222-222222222222',
+    agencyTenantId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    propertyId: '33333333-3333-4333-8333-333333333333',
+    title: 'Gala Dinner',
+    roleCode: 'BANQUET_SERVER',
+    headcount: 4,
+    startsAt: '2026-12-27T12:00:00.000Z',
+    endsAt: '2026-12-27T18:00:00.000Z',
+    status: 'OPEN',
+    rowVersion: 1,
+    createdAt: '2026-12-26T12:00:00.000Z',
+  };
+  assert.equal(
+    client.validateBookingsListResponse({
+      items: [validBooking],
+      nextCursor: null,
+      total: 1,
+      availableWorkers: [{ id: 'w-1', displayName: 'Ravi' }],
+      persistenceMode: 'postgres',
+    }).ok,
+    true
+  );
+  assert.equal(
+    client.validateBookingsListResponse({ items: 'not-an-array', nextCursor: null, total: 0 }).ok,
+    false
+  );
+  assert.equal(
+    client.validateBookingsListResponse({
+      items: [{ ...validBooking, status: 'UNKNOWN_STATUS' }],
+      nextCursor: null,
+      total: 1,
+    }).ok,
+    false
+  );
+  assert.equal(
+    client.validateBookingsListResponse({
+      items: [{ ...validBooking, rowVersion: 0 }],
+      nextCursor: null,
+      total: 1,
+    }).ok,
+    false
+  );
+  assert.equal(
+    client.validateLoginResponse({
+      token: 'tok-abc',
+      audience: 'product-v1',
+      persistenceMode: 'postgres',
+      user: {
+        sub: 'u-1',
+        tenantId: 't-1',
+        role: 'BUYER',
+        displayName: 'Buyer One',
+        propertyId: 'p-1',
+      },
+    }).ok,
+    true
+  );
+  assert.equal(
+    client.validateLoginResponse({ token: '', audience: 'product-v1', persistenceMode: 'postgres', user: {} }).ok,
+    false
+  );
+  assert.equal(
+    client.validateGateTokenResponse({ token: 'qr-1', jti: 'jti-1', purpose: 'CHECK_IN' }).ok,
+    true
+  );
+  assert.equal(
+    client.validateGateTokenResponse({ token: 'qr-1', jti: 'jti-1', purpose: 'SIDEWAYS' }).ok,
+    false
+  );
+  assert.equal(
+    client.validateBookingDetailResponse({
+      booking: validBooking,
+      assignments: [],
+      reports: [],
+      disputes: [],
+      persistenceMode: 'postgres',
+    }).ok,
+    true
+  );
+  assert.equal(
+    client.validateBookingDetailResponse({ booking: validBooking }).ok,
+    false
+  );
+  assert.equal(client.validateClockResponse({ clocked: true, jti: 'jti-1' }).ok, true);
+  assert.equal(client.validateClockResponse({ clocked: 'yes', jti: 'jti-1' }).ok, false);
+
+  // 3. Multi-city launch registry integrity
+  const pilot = cities.getPilotCity();
+  assert.equal(pilot.code, 'VIZ');
+  assert.equal(pilot.launchStatus, 'PILOT');
+  assert.equal(pilot.launchOrder, 1);
+
+  const allCities = cities.listLaunchCities();
+  const requiredCodes = ['VIZ', 'VGA', 'HYD', 'TIR', 'RJA', 'MAA', 'BLR'];
+  assert.equal(allCities.length, requiredCodes.length);
+  assert.equal(new Set(allCities.map((c) => c.code)).size, requiredCodes.length);
+  assert.equal(new Set(allCities.map((c) => c.id)).size, requiredCodes.length);
+  assert.equal(new Set(allCities.map((c) => c.launchOrder)).size, requiredCodes.length);
+  for (const code of requiredCodes) {
+    const entry = cities.getCityByCode(code);
+    assert.ok(entry, `Missing launch city code: ${code}`);
+    assert.equal(entry.currency, 'INR');
+    assert.equal(entry.timezone, 'Asia/Kolkata');
+    assert.ok(entry.defaultGeofenceRadiusMeters >= 50 && entry.defaultGeofenceRadiusMeters <= 2000);
+    assert.ok(entry.defaultLangOrder.length >= 1);
+    for (const lang of entry.defaultLangOrder) {
+      assert.ok(['en', 'te', 'hi'].includes(lang), `Unsupported lang code ${lang} in ${code}`);
+    }
+    assert.ok(entry.stateGstCodePlaceholder.includes('PENDING-CA'), `Expected placeholder GST code for ${code}`);
+    assert.equal(entry.gstCodeConfirmedByCa, false);
+  }
+  assert.equal(cities.listPlannedCities().length, 6);
+
+  // 4. All 17 components from src/components/AppStates.tsx are wired into ProductShellView.tsx
+  const appStatesSrc = fs.readFileSync(path.join(root, 'src/components/AppStates.tsx'), 'utf8');
+  const exportedStateNames = Array.from(appStatesSrc.matchAll(/^export function (\w+)\s*\(/gm)).map((m) => m[1]);
+  assert.equal(exportedStateNames.length, 17, `Expected 17 AppStates exports, found ${exportedStateNames.length}`);
+  const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
+  for (const name of exportedStateNames) {
+    assert.ok(shellSrc.includes(`<${name}`), `ProductShellView.tsx does not render <${name} />`);
+  }
+  assert.ok(shellSrc.includes('createSessionGenGuard'));
+  assert.ok(shellSrc.includes('useI18n'));
+  assert.ok(shellSrc.includes('CITY_LAUNCH_REGISTRY'));
+  assert.ok(shellSrc.includes('INVALID_RESPONSE_SCHEMA'));
+});

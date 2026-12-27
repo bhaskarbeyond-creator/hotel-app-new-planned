@@ -13,100 +13,49 @@ import {
 } from 'lucide-react';
 import {
   ConflictBanner,
+  DocumentExpiredCard,
   EmptyState,
   ErrorBanner,
   ForbiddenCard,
   LoadingSkeleton,
   MaintenanceBanner,
   OfflineBanner,
+  OtpCooldownTimer,
+  PartialSuccessPanel,
+  PrepaidExhaustedCard,
   RateLimitBanner,
+  SessionExpiryDraftBar,
   StaleDataChip,
   SuccessToast,
+  UnauthenticatedCard,
   ZeroResultsCard,
 } from '../components/AppStates';
-
-type UserRole = 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN';
-type BookingStatus = 'OPEN' | 'ALLOCATED' | 'IN_PROGRESS' | 'RECONCILING' | 'CLOSED' | 'CANCELLED';
-type QrPurpose = 'CHECK_IN' | 'CHECK_OUT';
-
-interface SessionUser {
-  sub: string;
-  tenantId: string;
-  role: UserRole;
-  displayName: string;
-  propertyId: string | null;
-}
-
-interface WorkerOption {
-  id: string;
-  displayName: string;
-}
-
-interface BookingItem {
-  id: string;
-  tenantId: string;
-  buyerUserId: string;
-  agencyTenantId: string | null;
-  propertyId: string;
-  title: string;
-  roleCode: string;
-  headcount: number;
-  startsAt: string;
-  endsAt: string;
-  status: BookingStatus;
-  rowVersion: number;
-  createdAt: string;
-}
-
-interface AssignmentItem {
-  id: string;
-  tenantId: string;
-  bookingId: string;
-  seatNo: number;
-  workerId: string;
-  workerUserId: string | null;
-  workerName: string;
-  status: 'OFFERED' | 'ACCEPTED' | 'DECLINED' | 'REPLACED';
-  replacesId: string | null;
-  rowVersion: number;
-  checkedInAt: string | null;
-  checkedOutAt: string | null;
-  createdAt: string;
-}
-
-interface ReportItem {
-  id: string;
-  tenantId: string;
-  bookingId: string;
-  revisionNo: number;
-  submittedBy: string;
-  verifiedHeadcount: number;
-  approvedBy: string | null;
-  status: 'SUBMITTED' | 'APPROVED' | 'REVISION_REQUESTED';
-  notes: string;
-  createdAt: string;
-}
-
-interface DisputeItem {
-  id: string;
-  tenantId: string;
-  bookingId: string;
-  openedBy: string;
-  resolvedBy: string | null;
-  status: 'OPEN' | 'UNDER_REVIEW' | 'RESOLVED' | 'REJECTED';
-  evidenceNote: string;
-  resolutionNote: string | null;
-  rowVersion: number;
-  createdAt: string;
-}
-
-interface BookingDetail {
-  booking: BookingItem;
-  assignments: AssignmentItem[];
-  reports: ReportItem[];
-  disputes: DisputeItem[];
-  persistenceMode: string;
-}
+import { CITY_LAUNCH_REGISTRY, getPilotCity } from '../data/cityLaunchConfig';
+import {
+  createSessionGenGuard,
+  validateAssignmentsMutationResponse,
+  validateBookingDetailResponse,
+  validateBookingMutationResponse,
+  validateBookingsListResponse,
+  validateClockResponse,
+  validateGateTokenResponse,
+  validateGenericObjectResponse,
+  validateLoginResponse,
+  validateReportMutationResponse,
+  validateSessionUser,
+  type ClientAssignmentItem as AssignmentItem,
+  type ClientBookingDetail as BookingDetail,
+  type ClientBookingItem as BookingItem,
+  type ClientBookingStatus as BookingStatus,
+  type ClientDisputeItem as DisputeItem,
+  type ClientQrPurpose as QrPurpose,
+  type ClientReportItem as ReportItem,
+  type ClientSessionUser as SessionUser,
+  type ClientUserRole as UserRole,
+  type ClientWorkerOption as WorkerOption,
+  type SchemaValidator,
+} from '../domain/productApiClient';
+import { useI18n } from '../i18n';
 
 interface PilotHint {
   email: string;
@@ -164,15 +113,37 @@ function toLocalDateTimeInput(offsetHours: number): string {
   return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
 }
 
+interface BookingDraftSnapshot {
+  title: string;
+  roleCode: string;
+  headcount: number;
+  startsAt: string;
+  endsAt: string;
+  idempotencyKey: string;
+}
+
+interface PartialSuccessState {
+  succeededCount: number;
+  failedCount: number;
+  summary: string;
+  retryBookingId?: string;
+}
+
+const DEFAULT_BOOKING_TITLE = 'Poolside Cocktail Dinner';
+
 export function ProductShellView() {
+  const { t } = useI18n();
+  const pilotCity = useMemo(() => getPilotCity(), []);
+  const loginEmailInputRef = useRef<HTMLInputElement | null>(null);
+
   // Bearer session token stays strictly in React memory (never localStorage/sessionStorage).
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<SessionUser | null>(null);
   const [persistenceMode, setPersistenceMode] = useState<string>('memory');
   const [audience, setAudience] = useState<string>('product-v1');
 
-  // AbortController tracking for P1-09: cancels all in-flight requests on logout / account switch
-  const activeAbortRef = useRef<AbortController | null>(null);
+  // P1-09: Monotonic session generation + multi-request AbortController guard
+  const sessionGuardRef = useRef(createSessionGenGuard());
 
   // Login form state (per-user email + password; zero shared passcode, zero stored passwords)
   const [email, setEmail] = useState('buyer@grandpalace.demo');
@@ -185,6 +156,8 @@ export function ProductShellView() {
   const [apiError, setApiError] = useState<ApiErrorState | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
+  const [partialSuccess, setPartialSuccess] = useState<PartialSuccessState | null>(null);
+  const [cooldownSeconds, setCooldownSeconds] = useState<number>(0);
 
   // Bookings list, pagination & filters
   const [bookings, setBookings] = useState<BookingItem[]>([]);
@@ -202,12 +175,13 @@ export function ProductShellView() {
   const [actionBusy, setActionBusy] = useState(false);
 
   // Create booking draft + stable idempotency key reused on retry (P1-08)
-  const [newTitle, setNewTitle] = useState('Poolside Cocktail Dinner');
+  const [newTitle, setNewTitle] = useState(DEFAULT_BOOKING_TITLE);
   const [newRoleCode, setNewRoleCode] = useState('BANQUET_SERVER');
   const [newHeadcount, setNewHeadcount] = useState(6);
   const [newStartsAt, setNewStartsAt] = useState(() => toLocalDateTimeInput(3));
   const [newEndsAt, setNewEndsAt] = useState(() => toLocalDateTimeInput(9));
   const [bookingIdemKey, setBookingIdemKey] = useState<string>(() => makeUuidLikeKey('ui-bk'));
+  const [preservedDraft, setPreservedDraft] = useState<BookingDraftSnapshot | null>(null);
 
   // Roster form
   const [selectedWorkerId, setSelectedWorkerId] = useState('');
@@ -223,20 +197,49 @@ export function ProductShellView() {
   const [disputeEvidence, setDisputeEvidence] = useState('Gate register shows 25 minutes post-event breakdown.');
   const [resolutionNotes, setResolutionNotes] = useState<Record<string, string>>({});
 
+  // Latest draft ref so 401 expiry can preserve unsaved booking draft safely in tab memory
+  const latestDraftRef = useRef<BookingDraftSnapshot>({
+    title: newTitle,
+    roleCode: newRoleCode,
+    headcount: newHeadcount,
+    startsAt: newStartsAt,
+    endsAt: newEndsAt,
+    idempotencyKey: bookingIdemKey,
+  });
+  useEffect(() => {
+    latestDraftRef.current = {
+      title: newTitle,
+      roleCode: newRoleCode,
+      headcount: newHeadcount,
+      startsAt: newStartsAt,
+      endsAt: newEndsAt,
+      idempotencyKey: bookingIdemKey,
+    };
+  }, [newTitle, newRoleCode, newHeadcount, newStartsAt, newEndsAt, bookingIdemKey]);
+
   useEffect(() => {
     const onOnline = () => setOnline(true);
     const onOffline = () => setOnline(false);
+    const guard = sessionGuardRef.current;
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
-      activeAbortRef.current?.abort();
+      guard.invalidate();
     };
   }, []);
 
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldownSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownSeconds]);
+
   const resetDrafts = useCallback(() => {
-    setNewTitle('Poolside Cocktail Dinner');
+    setNewTitle(DEFAULT_BOOKING_TITLE);
     setNewRoleCode('BANQUET_SERVER');
     setNewHeadcount(6);
     setNewStartsAt(toLocalDateTimeInput(3));
@@ -252,12 +255,20 @@ export function ProductShellView() {
   }, []);
 
   const clearSession = useCallback(
-    (notice?: ApiErrorState) => {
-      activeAbortRef.current?.abort();
-      activeAbortRef.current = null;
+    (notice?: ApiErrorState, options?: { preserveDraft?: boolean }) => {
+      sessionGuardRef.current.invalidate();
+      if (options?.preserveDraft) {
+        setPreservedDraft({ ...latestDraftRef.current });
+      } else {
+        setPreservedDraft(null);
+      }
       setToken(null);
       setUser(null);
       setPassword('');
+      setLoginLoading(false);
+      setLoadingList(false);
+      setLoadingDetail(false);
+      setActionBusy(false);
       setBookings([]);
       setBookingsTotal(0);
       setNextCursor(null);
@@ -265,23 +276,36 @@ export function ProductShellView() {
       setSelectedId(null);
       setDetail(null);
       setMintedQrByAssignment({});
-      resetDrafts();
+      setPartialSuccess(null);
+      if (!options?.preserveDraft) {
+        resetDrafts();
+      }
       setApiError(notice ?? null);
     },
     [resetDrafts]
   );
 
+  const handleRoleSwitch = useCallback(
+    (nextRole: UserRole) => {
+      // P1-09: invalidate any in-flight requests from prior role context
+      sessionGuardRef.current.invalidate();
+      setRole(nextRole);
+      setApiError(null);
+      setLoginLoading(false);
+    },
+    []
+  );
+
   const apiFetch = useCallback(
     async <T,>(
       path: string,
+      validator: SchemaValidator<T>,
       options: { method?: string; body?: unknown; headers?: Record<string, string>; overrideToken?: string | null } = {}
-    ): Promise<{ ok: true; status: number; data: T } | { ok: false; aborted?: boolean; error: ApiErrorState }> => {
-      const controller = new AbortController();
-      const prevController = activeAbortRef.current;
-      // Track latest controller for cancellation on logout/switch
-      if (path !== '/api/v1/auth/logout') {
-        activeAbortRef.current = controller;
-      }
+    ): Promise<
+      | { ok: true; status: number; data: T; gen: number }
+      | { ok: false; aborted?: boolean; stale?: boolean; error: ApiErrorState }
+    > => {
+      const { gen, controller, release } = sessionGuardRef.current.beginRequest();
       const headers: Record<string, string> = {
         Accept: 'application/json',
         ...(options.headers ?? {}),
@@ -300,6 +324,15 @@ export function ProductShellView() {
           body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
           signal: controller.signal,
         });
+        // P1-09: discard response if session generation changed while in flight
+        if (!sessionGuardRef.current.isCurrent(gen)) {
+          return {
+            ok: false,
+            aborted: true,
+            stale: true,
+            error: { status: 0, code: 'STALE_SESSION_RESPONSE', message: 'Ignored stale session response.' },
+          };
+        }
         const retryHeader = res.headers.get('retry-after');
         const retryAfterSec = retryHeader ? Number(retryHeader) : undefined;
         const contentType = res.headers.get('content-type') ?? '';
@@ -314,13 +347,12 @@ export function ProductShellView() {
             },
           };
         }
-        let payload: Record<string, unknown>;
+        let payload: unknown;
         try {
-          const decoded = (await res.json()) as unknown;
-          if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) {
+          payload = (await res.json()) as unknown;
+          if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
             throw new Error('INVALID_JSON_OBJECT');
           }
-          payload = decoded as Record<string, unknown>;
         } catch {
           return {
             ok: false,
@@ -331,27 +363,58 @@ export function ProductShellView() {
             },
           };
         }
+        if (!sessionGuardRef.current.isCurrent(gen)) {
+          return {
+            ok: false,
+            aborted: true,
+            stale: true,
+            error: { status: 0, code: 'STALE_SESSION_RESPONSE', message: 'Ignored stale session response.' },
+          };
+        }
+        const objPayload = payload as Record<string, unknown>;
         if (!res.ok) {
-          const code = typeof payload.error === 'string' ? payload.error : `HTTP_${res.status}`;
-          const detailMsg = typeof payload.reason === 'string' ? payload.reason : code;
+          const code = typeof objPayload.error === 'string' ? objPayload.error : `HTTP_${res.status}`;
+          const detailMsg = typeof objPayload.reason === 'string' ? objPayload.reason : code;
+          const safeRetry =
+            typeof retryAfterSec === 'number' && Number.isFinite(retryAfterSec) && retryAfterSec > 0
+              ? Math.ceil(retryAfterSec)
+              : undefined;
           const errState: ApiErrorState = {
             status: res.status,
             code,
             message: detailMsg,
-            retryAfterSec: Number.isFinite(retryAfterSec) ? retryAfterSec : undefined,
+            retryAfterSec: safeRetry,
           };
+          if (res.status === 429) {
+            setCooldownSeconds(safeRetry ?? 30);
+          }
           if (res.status === 401 && activeToken && path !== '/api/v1/auth/login') {
-            clearSession({
-              status: 401,
-              code,
-              message: `Session rejected (${code}). Please sign in again.`,
-            });
+            clearSession(
+              {
+                status: 401,
+                code,
+                message: `Session rejected (${code}). Please sign in again.`,
+              },
+              { preserveDraft: true }
+            );
           }
           return { ok: false, error: errState };
         }
-        return { ok: true, status: res.status, data: payload as T };
+        // P1-10: Runtime schema validation fails closed into explicit ErrorBanner
+        const validated = validator(payload);
+        if (!validated.ok) {
+          return {
+            ok: false,
+            error: {
+              status: res.status,
+              code: 'INVALID_RESPONSE_SCHEMA',
+              message: `Unexpected payload from ${path}: ${validated.reason}`,
+            },
+          };
+        }
+        return { ok: true, status: res.status, data: validated.value, gen };
       } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') {
+        if (!sessionGuardRef.current.isCurrent(gen) || (err instanceof DOMException && err.name === 'AbortError')) {
           return {
             ok: false,
             aborted: true,
@@ -363,30 +426,26 @@ export function ProductShellView() {
           error: { status: 0, code: 'NETWORK_ERROR', message: 'Unable to reach /api/v1 server.' },
         };
       } finally {
-        if (activeAbortRef.current === controller) {
-          activeAbortRef.current = prevController === controller ? null : null;
-        }
+        release();
       }
     },
     [token, clearSession]
   );
 
   const loadBookings = useCallback(
-    async (opts?: { activeToken?: string | null; cursor?: string; append?: boolean }) => {
+    async (opts?: { activeToken?: string | null; cursor?: string; append?: boolean }): Promise<boolean> => {
+      const callGen = sessionGuardRef.current.current();
       setLoadingList(true);
       const q = new URLSearchParams({ limit: '10' });
       if (opts?.cursor) q.set('cursor', opts.cursor);
-      const res = await apiFetch<{
-        items: BookingItem[];
-        nextCursor: string | null;
-        total: number;
-        availableWorkers?: WorkerOption[];
-        persistenceMode?: string;
-      }>(`/api/v1/bookings?${q.toString()}`, { overrideToken: opts?.activeToken });
+      const res = await apiFetch(`/api/v1/bookings?${q.toString()}`, validateBookingsListResponse, {
+        overrideToken: opts?.activeToken,
+      });
+      if (!sessionGuardRef.current.isCurrent(callGen)) return false;
       setLoadingList(false);
       if (!res.ok) {
         if (!res.aborted) setApiError(res.error);
-        return;
+        return false;
       }
       setBookings((prev) => (opts?.append ? [...prev, ...res.data.items] : res.data.items));
       setNextCursor(res.data.nextCursor);
@@ -399,43 +458,45 @@ export function ProductShellView() {
       }
       if (res.data.persistenceMode) setPersistenceMode(res.data.persistenceMode);
       setLastSyncedAt(new Date().toLocaleTimeString());
+      return true;
     },
     [apiFetch, selectedWorkerId]
   );
 
   const loadBookingDetail = useCallback(
-    async (bookingId: string, activeToken?: string | null) => {
+    async (bookingId: string, activeToken?: string | null): Promise<boolean> => {
+      const callGen = sessionGuardRef.current.current();
       setLoadingDetail(true);
-      const res = await apiFetch<BookingDetail>(`/api/v1/bookings/${encodeURIComponent(bookingId)}`, {
-        overrideToken: activeToken,
-      });
+      const res = await apiFetch(
+        `/api/v1/bookings/${encodeURIComponent(bookingId)}`,
+        validateBookingDetailResponse,
+        { overrideToken: activeToken }
+      );
+      if (!sessionGuardRef.current.isCurrent(callGen)) return false;
       setLoadingDetail(false);
       if (!res.ok) {
         if (!res.aborted) setApiError(res.error);
-        return;
+        return false;
       }
       setDetail(res.data);
       setSelectedId(bookingId);
+      return true;
     },
     [apiFetch]
   );
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    activeAbortRef.current?.abort();
+    const loginGen = sessionGuardRef.current.invalidate();
     setLoginLoading(true);
     setApiError(null);
     setToast(null);
-    const loginRes = await apiFetch<{
-      token: string;
-      audience: string;
-      persistenceMode: string;
-      user: SessionUser;
-    }>('/api/v1/auth/login', {
+    const loginRes = await apiFetch('/api/v1/auth/login', validateLoginResponse, {
       method: 'POST',
       overrideToken: null,
       body: { email: email.trim(), password, role },
     });
+    if (!sessionGuardRef.current.isCurrent(loginGen)) return;
     if (!loginRes.ok) {
       setLoginLoading(false);
       if (!loginRes.aborted) setApiError(loginRes.error);
@@ -447,21 +508,24 @@ export function ProductShellView() {
     setAudience(loginRes.data.audience);
     setPersistenceMode(loginRes.data.persistenceMode);
 
-    const meRes = await apiFetch<SessionUser>('/api/v1/me', { overrideToken: issuedToken });
+    const meRes = await apiFetch('/api/v1/me', validateSessionUser, { overrideToken: issuedToken });
+    if (!sessionGuardRef.current.isCurrent(loginGen)) return;
     setLoginLoading(false);
     if (!meRes.ok) {
       if (!meRes.aborted) setApiError(meRes.error);
       return;
     }
     setUser(meRes.data);
+    setCooldownSeconds(0);
     setToast(`Signed in as ${meRes.data.displayName} (${meRes.data.role})`);
     await loadBookings({ activeToken: issuedToken });
   };
 
   const handleLogout = async () => {
-    activeAbortRef.current?.abort();
+    const logoutGen = sessionGuardRef.current.invalidate();
     setActionBusy(true);
-    const res = await apiFetch('/api/v1/auth/logout', { method: 'POST' });
+    const res = await apiFetch('/api/v1/auth/logout', validateGenericObjectResponse, { method: 'POST' });
+    if (!sessionGuardRef.current.isCurrent(logoutGen)) return;
     setActionBusy(false);
     if (!res.ok && !res.aborted && res.error.status !== 401) {
       setApiError(res.error);
@@ -473,9 +537,11 @@ export function ProductShellView() {
 
   const handleCreateBooking = async (e: React.FormEvent) => {
     e.preventDefault();
+    const callGen = sessionGuardRef.current.current();
     setActionBusy(true);
     setApiError(null);
-    const res = await apiFetch<{ booking: BookingItem; idempotentReplay: boolean }>('/api/v1/bookings', {
+    setPartialSuccess(null);
+    const res = await apiFetch('/api/v1/bookings', validateBookingMutationResponse, {
       method: 'POST',
       headers: { 'Idempotency-Key': bookingIdemKey },
       body: {
@@ -486,6 +552,7 @@ export function ProductShellView() {
         endsAt: new Date(newEndsAt).toISOString(),
       },
     });
+    if (!sessionGuardRef.current.isCurrent(callGen)) return;
     setActionBusy(false);
     if (!res.ok) {
       if (!res.aborted) setApiError(res.error);
@@ -493,26 +560,54 @@ export function ProductShellView() {
     }
     // Rotate Idempotency-Key only after confirmed success so retries reuse the same key!
     setBookingIdemKey(makeUuidLikeKey('ui-bk'));
+    setPreservedDraft(null);
     setToast(`Created booking "${res.data.booking.title}" (v${res.data.booking.rowVersion}).`);
-    await loadBookings();
-    await loadBookingDetail(res.data.booking.id);
+    const [listOk, detailOk] = await Promise.all([
+      loadBookings(),
+      loadBookingDetail(res.data.booking.id),
+    ]);
+    if (!sessionGuardRef.current.isCurrent(callGen)) return;
+    if (!listOk || !detailOk) {
+      const failedCount = (listOk ? 0 : 1) + (detailOk ? 0 : 1);
+      setPartialSuccess({
+        succeededCount: 1 + (listOk ? 1 : 0) + (detailOk ? 1 : 0),
+        failedCount,
+        summary: `Booking "${res.data.booking.title}" was saved, but refreshing the workspace view partially failed.`,
+        retryBookingId: res.data.booking.id,
+      });
+    }
   };
 
   const handleTransitionStatus = async (booking: BookingItem, nextStatus: BookingStatus) => {
+    const callGen = sessionGuardRef.current.current();
     setActionBusy(true);
     setApiError(null);
-    const res = await apiFetch<{ booking: BookingItem }>(`/api/v1/bookings/${encodeURIComponent(booking.id)}`, {
-      method: 'PATCH',
-      body: { status: nextStatus, expectedVersion: booking.rowVersion },
-    });
+    setPartialSuccess(null);
+    const res = await apiFetch(
+      `/api/v1/bookings/${encodeURIComponent(booking.id)}`,
+      validateBookingMutationResponse,
+      {
+        method: 'PATCH',
+        body: { status: nextStatus, expectedVersion: booking.rowVersion },
+      }
+    );
+    if (!sessionGuardRef.current.isCurrent(callGen)) return;
     setActionBusy(false);
     if (!res.ok) {
       if (!res.aborted) setApiError(res.error);
       return;
     }
     setToast(`Booking moved to ${res.data.booking.status} (v${res.data.booking.rowVersion}).`);
-    await loadBookings();
-    await loadBookingDetail(booking.id);
+    const [listOk, detailOk] = await Promise.all([loadBookings(), loadBookingDetail(booking.id)]);
+    if (!sessionGuardRef.current.isCurrent(callGen)) return;
+    if (!listOk || !detailOk) {
+      setPartialSuccess({
+        succeededCount: 1 + (listOk ? 1 : 0) + (detailOk ? 1 : 0),
+        failedCount: (listOk ? 0 : 1) + (detailOk ? 0 : 1),
+        summary: 'Status update committed, but refreshing bookings/detail partially failed.',
+        retryBookingId: booking.id,
+      });
+    }
   };
 
   const handleAssignRoster = async (booking: BookingItem) => {
@@ -520,33 +615,54 @@ export function ProductShellView() {
       setApiError({ status: 400, code: 'WORKER_REQUIRED', message: 'Select a worker from the roster.' });
       return;
     }
+    const callGen = sessionGuardRef.current.current();
     setActionBusy(true);
     setApiError(null);
-    const res = await apiFetch(`/api/v1/bookings/${encodeURIComponent(booking.id)}/assignments`, {
-      method: 'PUT',
-      body: {
-        expectedVersion: booking.rowVersion,
-        assignments: [{ seatNo: Number(seatNoInput), workerId: selectedWorkerId }],
-      },
-    });
+    setPartialSuccess(null);
+    const res = await apiFetch(
+      `/api/v1/bookings/${encodeURIComponent(booking.id)}/assignments`,
+      validateAssignmentsMutationResponse,
+      {
+        method: 'PUT',
+        body: {
+          expectedVersion: booking.rowVersion,
+          assignments: [{ seatNo: Number(seatNoInput), workerId: selectedWorkerId }],
+        },
+      }
+    );
+    if (!sessionGuardRef.current.isCurrent(callGen)) return;
     setActionBusy(false);
     if (!res.ok) {
       if (!res.aborted) setApiError(res.error);
       return;
     }
     setToast(`Assigned seat #${seatNoInput} non-destructively.`);
-    await loadBookings();
-    await loadBookingDetail(booking.id);
+    const [listOk, detailOk] = await Promise.all([loadBookings(), loadBookingDetail(booking.id)]);
+    if (!sessionGuardRef.current.isCurrent(callGen)) return;
+    if (!listOk || !detailOk) {
+      setPartialSuccess({
+        succeededCount: 1 + (listOk ? 1 : 0) + (detailOk ? 1 : 0),
+        failedCount: (listOk ? 0 : 1) + (detailOk ? 0 : 1),
+        summary: 'Seat assignment saved, but refreshing the workspace partially failed.',
+        retryBookingId: booking.id,
+      });
+    }
   };
 
   const handleAssignmentDecision = async (a: AssignmentItem, status: 'ACCEPTED' | 'DECLINED') => {
     if (!selectedId) return;
+    const callGen = sessionGuardRef.current.current();
     setActionBusy(true);
     setApiError(null);
-    const res = await apiFetch(`/api/v1/assignments/${encodeURIComponent(a.id)}`, {
-      method: 'PATCH',
-      body: { status, expectedVersion: a.rowVersion },
-    });
+    const res = await apiFetch(
+      `/api/v1/assignments/${encodeURIComponent(a.id)}`,
+      validateGenericObjectResponse,
+      {
+        method: 'PATCH',
+        body: { status, expectedVersion: a.rowVersion },
+      }
+    );
+    if (!sessionGuardRef.current.isCurrent(callGen)) return;
     setActionBusy(false);
     if (!res.ok) {
       if (!res.aborted) setApiError(res.error);
@@ -557,12 +673,15 @@ export function ProductShellView() {
   };
 
   const handleMintGateToken = async (assignmentId: string, purpose: QrPurpose) => {
+    const callGen = sessionGuardRef.current.current();
     setActionBusy(true);
     setApiError(null);
-    const res = await apiFetch<{ token: string; jti: string; purpose: QrPurpose }>(
+    const res = await apiFetch(
       `/api/v1/assignments/${encodeURIComponent(assignmentId)}/gate-token`,
+      validateGateTokenResponse,
       { method: 'POST', body: { purpose, ttlMs: 5 * 60 * 1000 } }
     );
+    if (!sessionGuardRef.current.isCurrent(callGen)) return;
     setActionBusy(false);
     if (!res.ok) {
       if (!res.aborted) setApiError(res.error);
@@ -582,12 +701,15 @@ export function ProductShellView() {
       setApiError({ status: 400, code: 'QR_TOKEN_REQUIRED', message: `Mint a ${action} QR token first.` });
       return;
     }
+    const callGen = sessionGuardRef.current.current();
     setActionBusy(true);
     setApiError(null);
-    const res = await apiFetch<{ clocked: boolean; jti: string }>(
+    const res = await apiFetch(
       `/api/v1/assignments/${encodeURIComponent(assignmentId)}/clock`,
+      validateClockResponse,
       { method: 'POST', body: { token: qr.token, action } }
     );
+    if (!sessionGuardRef.current.isCurrent(callGen)) return;
     setActionBusy(false);
     if (!res.ok) {
       if (!res.aborted) setApiError(res.error);
@@ -601,12 +723,18 @@ export function ProductShellView() {
   const handleSubmitReport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedId) return;
+    const callGen = sessionGuardRef.current.current();
     setActionBusy(true);
     setApiError(null);
-    const res = await apiFetch<{ report: ReportItem }>(`/api/v1/bookings/${encodeURIComponent(selectedId)}/reports`, {
-      method: 'POST',
-      body: { notes: reportNotes.trim() },
-    });
+    const res = await apiFetch(
+      `/api/v1/bookings/${encodeURIComponent(selectedId)}/reports`,
+      validateReportMutationResponse,
+      {
+        method: 'POST',
+        body: { notes: reportNotes.trim() },
+      }
+    );
+    if (!sessionGuardRef.current.isCurrent(callGen)) return;
     setActionBusy(false);
     if (!res.ok) {
       if (!res.aborted) setApiError(res.error);
@@ -621,15 +749,17 @@ export function ProductShellView() {
 
   const handleReviewReport = async (reportId: string, status: 'APPROVED' | 'REVISION_REQUESTED') => {
     if (!selectedId) return;
+    const callGen = sessionGuardRef.current.current();
     setActionBusy(true);
     setApiError(null);
-    const res = await apiFetch(`/api/v1/reports/${encodeURIComponent(reportId)}`, {
+    const res = await apiFetch(`/api/v1/reports/${encodeURIComponent(reportId)}`, validateGenericObjectResponse, {
       method: 'PATCH',
       body: {
         status,
         notes: status === 'APPROVED' ? 'Verified against attendance events.' : 'Please verify shift breakdown.',
       },
     });
+    if (!sessionGuardRef.current.isCurrent(callGen)) return;
     setActionBusy(false);
     if (!res.ok) {
       if (!res.aborted) setApiError(res.error);
@@ -643,12 +773,18 @@ export function ProductShellView() {
   const handleOpenDispute = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedId) return;
+    const callGen = sessionGuardRef.current.current();
     setActionBusy(true);
     setApiError(null);
-    const res = await apiFetch(`/api/v1/bookings/${encodeURIComponent(selectedId)}/disputes`, {
-      method: 'POST',
-      body: { evidenceNote: disputeEvidence.trim() },
-    });
+    const res = await apiFetch(
+      `/api/v1/bookings/${encodeURIComponent(selectedId)}/disputes`,
+      validateGenericObjectResponse,
+      {
+        method: 'POST',
+        body: { evidenceNote: disputeEvidence.trim() },
+      }
+    );
+    if (!sessionGuardRef.current.isCurrent(callGen)) return;
     setActionBusy(false);
     if (!res.ok) {
       if (!res.aborted) setApiError(res.error);
@@ -661,12 +797,14 @@ export function ProductShellView() {
   const handleResolveDispute = async (d: DisputeItem, status: 'RESOLVED' | 'REJECTED') => {
     if (!selectedId) return;
     const note = (resolutionNotes[d.id] ?? '').trim() || `Marked ${status.toLowerCase()} by Ops Admin.`;
+    const callGen = sessionGuardRef.current.current();
     setActionBusy(true);
     setApiError(null);
-    const res = await apiFetch(`/api/v1/disputes/${encodeURIComponent(d.id)}`, {
+    const res = await apiFetch(`/api/v1/disputes/${encodeURIComponent(d.id)}`, validateGenericObjectResponse, {
       method: 'PATCH',
       body: { status, resolutionNote: note, expectedVersion: d.rowVersion },
     });
+    if (!sessionGuardRef.current.isCurrent(callGen)) return;
     setActionBusy(false);
     if (!res.ok) {
       if (!res.aborted) setApiError(res.error);
@@ -691,6 +829,50 @@ export function ProductShellView() {
 
   const renderApiError = () => {
     if (!apiError) return null;
+    const upperCode = apiError.code.toUpperCase();
+    if (apiError.status === 401) {
+      return (
+        <UnauthenticatedCard
+          title={t('state.401-unauth.title')}
+          message={`${apiError.code} — ${apiError.message}`}
+          actionLabel={t('state.401-unauth.cta')}
+          onAction={() => loginEmailInputRef.current?.focus()}
+        />
+      );
+    }
+    if (
+      apiError.status === 402 ||
+      upperCode.includes('PREPAID') ||
+      upperCode.includes('INSUFFICIENT_BALANCE') ||
+      upperCode.includes('WALLET_EXHAUSTED')
+    ) {
+      return (
+        <PrepaidExhaustedCard
+          availableLabel="₹0"
+          onTopUp={() => {
+            setApiError(null);
+            setToast(t('state.prepaid-exhausted-mid-flow.cta'));
+          }}
+        />
+      );
+    }
+    if (
+      upperCode.includes('DOCUMENT_EXPIRED') ||
+      upperCode.includes('LICENCE_EXPIRED') ||
+      upperCode.includes('LICENSE_EXPIRED') ||
+      upperCode.includes('COMPLIANCE_HOLD') ||
+      upperCode.includes('PSARA')
+    ) {
+      return (
+        <DocumentExpiredCard
+          documentName="PSARA / Labour Licence"
+          onUpload={() => {
+            setApiError(null);
+            setToast(t('state.document-expired-block.cta'));
+          }}
+        />
+      );
+    }
     if (apiError.status === 409) {
       return (
         <ConflictBanner
@@ -706,17 +888,28 @@ export function ProductShellView() {
       );
     }
     if (apiError.status === 429) {
-      return <RateLimitBanner retryAfterSec={apiError.retryAfterSec} />;
+      return (
+        <div className="space-y-2">
+          <RateLimitBanner retryAfterSec={apiError.retryAfterSec} />
+          <OtpCooldownTimer
+            secondsRemaining={cooldownSeconds}
+            onResend={() => {
+              setApiError(null);
+              if (user) void loadBookings();
+            }}
+          />
+        </div>
+      );
     }
     if (apiError.status === 503) {
-      return <MaintenanceBanner message={`${apiError.code} — ${apiError.message}`} />;
+      return <MaintenanceBanner message={`${t('state.503-maintenance.title')} · ${apiError.code} — ${apiError.message}`} />;
     }
     if (apiError.status === 403) {
-      return <ForbiddenCard roleLabel={user?.role} message={`${apiError.code} — ${apiError.message}`} />;
+      return <ForbiddenCard roleLabel={user?.role} message={`${t('state.403-forbidden.title')} · ${apiError.code} — ${apiError.message}`} />;
     }
     return (
       <ErrorBanner
-        title={`API Error (${apiError.status || 'Network'})`}
+        title={`${t('state.error-500.title')} (${apiError.status || 'Network'})`}
         message={`${apiError.code} — ${apiError.message}`}
         onRetry={
           user
@@ -724,7 +917,7 @@ export function ProductShellView() {
                 setApiError(null);
                 void loadBookings();
               }
-            : undefined
+            : () => setApiError(null)
         }
       />
     );
@@ -739,7 +932,11 @@ export function ProductShellView() {
           </h1>
           <p className="text-xs text-[#475569] mt-1">
             Audience-isolated (<span className="font-mono">{audience}</span>) · Persistence:{' '}
-            <span className="font-mono font-semibold text-[#0F172A]">{persistenceMode}</span>
+            <span className="font-mono font-semibold text-[#0F172A]">{persistenceMode}</span> · Pilot:{' '}
+            <span className="font-mono font-semibold text-[#0F172A]">
+              {pilotCity.name} ({pilotCity.code})
+            </span>{' '}
+            · {pilotCity.currency} · {pilotCity.timezone}
           </p>
         </div>
         {user && (
@@ -760,13 +957,44 @@ export function ProductShellView() {
               className="inline-flex items-center gap-1.5 min-h-11 px-3 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F8FAFC] disabled:opacity-60"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Logout</span>
+              <span>{t('auth.signOut')}</span>
             </button>
           </div>
         )}
       </div>
 
-      {!online && <OfflineBanner />}
+      {!online && <OfflineBanner message={t('state.offline.title')} />}
+      {preservedDraft && !user && (
+        <SessionExpiryDraftBar
+          draftLabel={preservedDraft.title || 'unsaved booking draft'}
+          onRestore={() => {
+            setNewTitle(preservedDraft.title);
+            setNewRoleCode(preservedDraft.roleCode);
+            setNewHeadcount(preservedDraft.headcount);
+            setNewStartsAt(preservedDraft.startsAt);
+            setNewEndsAt(preservedDraft.endsAt);
+            setBookingIdemKey(preservedDraft.idempotencyKey);
+            loginEmailInputRef.current?.focus();
+          }}
+          onDiscard={() => {
+            setPreservedDraft(null);
+            resetDrafts();
+          }}
+        />
+      )}
+      {partialSuccess && (
+        <PartialSuccessPanel
+          succeededCount={partialSuccess.succeededCount}
+          failedCount={partialSuccess.failedCount}
+          summary={partialSuccess.summary}
+          onRetryFailed={() => {
+            const targetId = partialSuccess.retryBookingId;
+            setPartialSuccess(null);
+            void loadBookings();
+            if (targetId) void loadBookingDetail(targetId);
+          }}
+        />
+      )}
       {toast && <SuccessToast message={toast} onDismiss={() => setToast(null)} />}
       {renderApiError()}
 
@@ -778,16 +1006,17 @@ export function ProductShellView() {
           >
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-5 w-5 text-[#1D4ED8]" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-[#0F172A]">Invite-Only Sign-In (X-01)</h2>
+              <h2 className="text-base font-semibold text-[#0F172A]">{t('auth.title')}</h2>
             </div>
             <p className="text-xs text-[#475569] leading-relaxed">
-              Authenticates against per-user salted <span className="font-mono">scrypt</span> hashes and issues an audience-isolated <span className="font-mono">product-v1</span> Bearer token stored in memory only (revoked durably on logout).
+              {t('auth.subtitle')}
             </p>
             <div className="space-y-1.5">
               <label htmlFor="product-email" className="block text-xs font-medium text-[#334155]">
-                Account Email
+                {t('auth.email')}
               </label>
               <input
+                ref={loginEmailInputRef}
                 id="product-email"
                 type="email"
                 required
@@ -799,23 +1028,23 @@ export function ProductShellView() {
             </div>
             <div className="space-y-1.5">
               <label htmlFor="product-role" className="block text-xs font-medium text-[#334155]">
-                Expected Role
+                {t('auth.role')}
               </label>
               <select
                 id="product-role"
                 value={role}
-                onChange={(e) => setRole(e.target.value as UserRole)}
+                onChange={(e) => handleRoleSwitch(e.target.value as UserRole)}
                 className="w-full min-h-11 px-3 text-sm border border-[#CBD5E1] rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
               >
-                <option value="BUYER">BUYER (Hotel / Banquet Desk)</option>
-                <option value="AGENCY">AGENCY (Staffing Vendor)</option>
-                <option value="WORKER">WORKER (Crew / Captain)</option>
-                <option value="ADMIN">ADMIN (Ops Dispute Resolver)</option>
+                <option value="BUYER">{t('auth.role.BUYER')}</option>
+                <option value="AGENCY">{t('auth.role.AGENCY')}</option>
+                <option value="WORKER">{t('auth.role.WORKER')}</option>
+                <option value="ADMIN">{t('auth.role.ADMIN')}</option>
               </select>
             </div>
             <div className="space-y-1.5">
               <label htmlFor="product-password" className="block text-xs font-medium text-[#334155]">
-                Password
+                {t('auth.password')}
               </label>
               <input
                 id="product-password"
@@ -828,12 +1057,15 @@ export function ProductShellView() {
                 className="w-full min-h-11 px-3 text-sm border border-[#CBD5E1] rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
               />
             </div>
+            {cooldownSeconds > 0 && apiError?.status !== 429 && (
+              <OtpCooldownTimer secondsRemaining={cooldownSeconds} />
+            )}
             <button
               type="submit"
               disabled={loginLoading || !online}
               className="w-full min-h-11 px-4 py-2 text-sm font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-60 transition-colors"
             >
-              {loginLoading ? 'Signing in…' : 'Sign In via POST /api/v1/auth/login'}
+              {loginLoading ? t('auth.signingIn') : t('auth.signIn')}
             </button>
           </form>
 
@@ -848,6 +1080,7 @@ export function ProductShellView() {
                   key={`${hint.email}-${hint.role}`}
                   type="button"
                   onClick={() => {
+                    sessionGuardRef.current.invalidate();
                     setEmail(hint.email);
                     setRole(hint.role);
                     setApiError(null);
@@ -901,7 +1134,7 @@ export function ProductShellView() {
                     className="inline-flex items-center gap-1 min-h-11 px-3 py-1 text-xs font-medium text-[#334155] border border-[#CBD5E1] rounded hover:bg-[#F8FAFC]"
                   >
                     <RefreshCw className={`h-3 w-3 ${loadingList ? 'animate-spin' : ''}`} aria-hidden="true" />
-                    <span>Refresh</span>
+                    <span>{t('action.refresh')}</span>
                   </button>
                 </div>
 
@@ -929,7 +1162,7 @@ export function ProductShellView() {
                     onChange={(e) => setStatusFilter(e.target.value)}
                     className="min-h-11 px-2 text-xs border border-[#CBD5E1] rounded-md bg-white"
                   >
-                    <option value="ALL">All</option>
+                    <option value="ALL">{t('action.filterAll')}</option>
                     <option value="OPEN">OPEN</option>
                     <option value="ALLOCATED">ALLOCATED</option>
                     <option value="IN_PROGRESS">IN_PROGRESS</option>
@@ -940,10 +1173,10 @@ export function ProductShellView() {
                 </div>
 
                 {loadingList && bookings.length === 0 ? (
-                  <LoadingSkeleton rows={3} label="Loading bookings..." />
+                  <LoadingSkeleton rows={3} label={t('state.loading.title')} />
                 ) : bookings.length === 0 ? (
                   <EmptyState
-                    title="No visible bookings"
+                    title={t('state.empty.title')}
                     description={
                       user.role === 'WORKER'
                         ? 'Workers see only bookings with an active assignment.'
@@ -1448,6 +1681,10 @@ export function ProductShellView() {
       )}
 
       <footer className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-4 py-3 text-[11px] text-[#475569] space-y-1">
+        <p>
+          <strong className="text-[#0F172A]">Multi-City Rollout:</strong>{' '}
+          {CITY_LAUNCH_REGISTRY.map((c) => `${c.name} (${c.code}${c.launchStatus === 'PILOT' ? ' · Pilot #1' : ''})`).join(', ')} — Currency: INR, Timezone: Asia/Kolkata.
+        </p>
         <p>
           <strong className="text-[#0F172A]">Privacy &amp; Grievance (DPDP Act 2023):</strong> Synthetic pilot data only; session Bearer tokens are kept strictly in memory, cancelled on logout, and durably revoked server-side. Grievance Officer contact: pending pilot entity incorporation.
         </p>
