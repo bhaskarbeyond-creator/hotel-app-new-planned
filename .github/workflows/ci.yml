@@ -21,6 +21,7 @@ jobs:
       - run: npx tsc --noEmit
       - run: npx tsx --test src/domain/domain.test.ts
       - run: npx tsx --test server/server.test.ts
+      - run: npx tsx --test server/whatsapp.test.ts
       - run: npm run build
       - name: Verify pg driver is excluded from frontend dist/
         run: |
