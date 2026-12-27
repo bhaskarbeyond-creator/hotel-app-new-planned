@@ -42,6 +42,7 @@ import {
 
 const TEST_SESSION_SECRET = 'wave-t-test-session-secret-0123456789abcdef';
 const TEST_PRODUCT_SECRET = 'wave-t-test-product-secret-fedcba9876543210';
+const TEST_QR_SECRET = 'wave-t-test-qr-signing-secret-0123456789abcdef';
 
 async function listenServer(server: http.Server): Promise<string> {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -174,6 +175,7 @@ test(
       nodeEnv: 'test',
       sessionSecret: TEST_SESSION_SECRET,
       productSessionSecret: TEST_PRODUCT_SECRET,
+      qrSigningSecret: TEST_QR_SECRET,
       productRepository: repo,
       pgPool: pool,
     });
@@ -186,12 +188,18 @@ test(
     const agencyAssigned = crypto.randomUUID();
     const agencyUnassigned = crypto.randomUUID();
     const agencyOther = crypto.randomUUID();
-    const workerUserA = crypto.randomUUID();
+    // Ensure unverifiedWorker UUID sorts strictly BEFORE verifiedWorker UUID so test proves
+    // attendance ranking (CHECK_IN + CHECK_OUT) — NOT UUID sort order — selects the winner!
+    const workerUuidPair = [crypto.randomUUID(), crypto.randomUUID()].sort();
+    const workerUserUnverified = workerUuidPair[0];
+    const workerUserA = workerUuidPair[1];
     const workerUserOffered = crypto.randomUUID();
     const workerRowA = crypto.randomUUID();
+    const workerRowUnverified = crypto.randomUUID();
     const workerRowOffered = crypto.randomUUID();
     const propertyA = crypto.randomUUID();
     const assignmentA = crypto.randomUUID();
+    const assignmentUnverified = crypto.randomUUID();
     const assignmentOffered = crypto.randomUUID();
     const quoteA = crypto.randomUUID();
     const quoteOther = crypto.randomUUID();
@@ -207,6 +215,7 @@ test(
       agencyUnassigned: `wt-ag-no-${runTag}@wavet.test`,
       agencyOther: `wt-ag-hi-${runTag}@wavet.test`,
       workerA: `wt-worker-${runTag}@wavet.test`,
+      workerUnverified: `wt-wk-unv-${runTag}@wavet.test`,
       workerOffered: `wt-wk-off-${runTag}@wavet.test`,
     };
 
@@ -218,7 +227,8 @@ test(
           [agencyAssigned, emails.agencyAssigned, 'AGENCY', 'Wave T Assigned Agency', null],
           [agencyUnassigned, emails.agencyUnassigned, 'AGENCY', 'Wave T Unassigned Agency', null],
           [agencyOther, emails.agencyOther, 'AGENCY', 'Wave T Higher Quote Agency', null],
-          [workerUserA, emails.workerA, 'WORKER', 'Wave T Accepted Worker', null],
+          [workerUserA, emails.workerA, 'WORKER', 'Wave T Verified Worker', null],
+          [workerUserUnverified, emails.workerUnverified, 'WORKER', 'Wave T Unverified Worker', null],
           [workerUserOffered, emails.workerOffered, 'WORKER', 'Wave T Offered Worker', null],
         ] as const) {
           await c.query(
@@ -247,6 +257,7 @@ test(
       const workerTok = await login(emails.workerA);
 
       // P2-2: Create golden-path booking via real POST /api/v1/core-ops/bookings (B2)
+      // Shift window brackets Date.now() so real CHECK_IN and CHECK_OUT API calls succeed.
       const bkRes = await jsonReq(baseUrl, '/api/v1/core-ops/bookings', {
         method: 'POST',
         token: buyerTok,
@@ -254,8 +265,8 @@ test(
           title: 'Wave T Banquet Shift',
           roleCode: 'STEWARD',
           headcount: 2,
-          startsAt: '2027-04-01T10:00:00Z',
-          endsAt: '2027-04-01T18:00:00Z',
+          startsAt: new Date(Date.now() - 60 * 60_000).toISOString(),
+          endsAt: new Date(Date.now() + 6 * 60 * 60_000).toISOString(),
         },
       });
       assert.equal(bkRes.status, 201, `B2 booking creation failed: ${JSON.stringify(bkRes.json)}`);
@@ -266,14 +277,18 @@ test(
           `INSERT INTO atithi_product_v1.workers
              (tenant_id, id, user_id, agency_id, display_name, phone_hash, verified, active)
            VALUES
-             ($1, $2, $3, $4, 'Wave T Accepted Steward', $5, true, true),
-             ($1, $6, $7, $4, 'Wave T Offered Steward', $8, true, true)`,
+             ($1, $2, $3, $4, 'Wave T Verified Steward', $5, true, true),
+             ($1, $6, $7, $4, 'Wave T Unverified Steward', $8, true, true),
+             ($1, $9, $10, $4, 'Wave T Offered Steward', $11, true, true)`,
           [
             tenantA,
             workerRowA,
             workerUserA,
             agencyAssigned,
             sha256Hex(`9198765${runTag}`),
+            workerRowUnverified,
+            workerUserUnverified,
+            sha256Hex(`9198767${runTag}`),
             workerRowOffered,
             workerUserOffered,
             sha256Hex(`9198766${runTag}`),
@@ -285,8 +300,18 @@ test(
              (tenant_id, id, booking_id, seat_no, worker_id, status)
            VALUES
              ($1, $2, $3, 1, $4, 'ACCEPTED'),
-             ($1, $5, $3, 2, $6, 'OFFERED')`,
-          [tenantA, assignmentA, bookingA, workerRowA, assignmentOffered, workerRowOffered]
+             ($1, $5, $3, 2, $6, 'ACCEPTED'),
+             ($1, $7, $3, 3, $8, 'OFFERED')`,
+          [
+            tenantA,
+            assignmentA,
+            bookingA,
+            workerRowA,
+            assignmentUnverified,
+            workerRowUnverified,
+            assignmentOffered,
+            workerRowOffered,
+          ]
         );
 
         // Agency assigned quote = 65000; unrelated agency quote = 99000 (must NOT leak to workerUserA)
@@ -383,7 +408,39 @@ test(
         `Assigned agency correction failed: ${JSON.stringify(allowedCorrection.json)}`
       );
 
-      // Wave B -> W-06: ADMIN approves FINANCE_APPROVED -> atomically queues worker_payout_trackers
+      // P2-A: Real CHECK_IN and CHECK_OUT attendance via gate-token + clock for verifiedWorker ONLY
+      const inQrRes = await jsonReq(baseUrl, `/api/v1/assignments/${assignmentA}/gate-token`, {
+        method: 'POST',
+        token: buyerTok,
+        body: { purpose: 'CHECK_IN', ttlMs: 60_000 },
+      });
+      assert.equal(inQrRes.status, 200, `CHECK_IN gate-token failed: ${JSON.stringify(inQrRes.json)}`);
+      const inQrToken = String(inQrRes.json.token);
+
+      const clockInRes = await jsonReq(baseUrl, `/api/v1/assignments/${assignmentA}/clock`, {
+        method: 'POST',
+        token: workerTok,
+        body: { token: inQrToken, action: 'CHECK_IN' },
+      });
+      assert.equal(clockInRes.status, 200, `CHECK_IN clock failed: ${JSON.stringify(clockInRes.json)}`);
+
+      const outQrRes = await jsonReq(baseUrl, `/api/v1/assignments/${assignmentA}/gate-token`, {
+        method: 'POST',
+        token: buyerTok,
+        body: { purpose: 'CHECK_OUT', ttlMs: 60_000 },
+      });
+      assert.equal(outQrRes.status, 200, `CHECK_OUT gate-token failed: ${JSON.stringify(outQrRes.json)}`);
+      const outQrToken = String(outQrRes.json.token);
+
+      const clockOutRes = await jsonReq(baseUrl, `/api/v1/assignments/${assignmentA}/clock`, {
+        method: 'POST',
+        token: workerTok,
+        body: { token: outQrToken, action: 'CHECK_OUT' },
+      });
+      assert.equal(clockOutRes.status, 200, `CHECK_OUT clock failed: ${JSON.stringify(clockOutRes.json)}`);
+
+      // Wave B -> W-06: ADMIN approves FINANCE_APPROVED with approvedHeadcount=1
+      // Must rank verifiedWorker (CHECK_IN+CHECK_OUT) ahead of unverifiedWorker and cap inserts to 1.
       const closeRes = await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-closes', {
         method: 'POST',
         token: adminTok,
@@ -391,18 +448,32 @@ test(
           bookingId: bookingA,
           approvedHeadcount: 1,
           status: 'FINANCE_APPROVED',
-          notes: 'Verified attendance close for Wave T golden path',
+          notes: 'Verified attendance close for Wave T/V golden path',
         },
       });
       assert.equal(closeRes.status, 201, `Shift close failed: ${JSON.stringify(closeRes.json)}`);
-      const closeData = closeRes.json.data as Record<string, unknown>;
+      const closeData = closeRes.json.data as {
+        payoutTrackersQueued: number;
+        reconciliation: {
+          approvedHeadcount: number;
+          eligibleWorkerCount: number;
+          verifiedAttendanceCount: number;
+          excessAssignmentsExcluded: number;
+          headcountShortfall: number;
+        };
+      };
       assert.equal(
         closeData.payoutTrackersQueued,
         1,
-        'Only ACCEPTED worker should be queued (OFFERED-only worker must be excluded)'
+        'approvedHeadcount=1 must cap payout trackers queued to 1'
       );
+      assert.equal(closeData.reconciliation.approvedHeadcount, 1);
+      assert.equal(closeData.reconciliation.eligibleWorkerCount, 2);
+      assert.ok(closeData.reconciliation.verifiedAttendanceCount >= 1);
+      assert.ok(closeData.reconciliation.excessAssignmentsExcluded >= 1);
+      assert.equal(closeData.reconciliation.headcountShortfall, 0);
 
-      // P1-2: Assert exact DB rows — ACCEPTED worker matched to own agency quote (65000), OFFERED worker absent
+      // P1-2: Assert exact DB rows — verifiedWorker (NOT unverifiedWorker or OFFERED) matched to 65000 quote
       const trackerRows = await withTenantTx(
         pool,
         { tenantId: tenantA, role: 'app_runtime' },

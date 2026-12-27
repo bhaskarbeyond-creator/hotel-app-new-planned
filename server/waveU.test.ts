@@ -419,10 +419,35 @@ test(
         },
       });
       assert.equal(prov.status, 201, `Provision failed: ${JSON.stringify(prov.json)}`);
-      const rec = (prov.json.data as { item: { id: string; status: string; rowVersion: number; reason: string } }).item;
+      const provData = prov.json.data as {
+        item: { id: string; status: string; rowVersion: number; reason: string };
+        tenant: { id: string; status: string; rowVersion: number; reason: string };
+        bootstrappedFlagsCount: number;
+      };
+      const rec = provData.tenant;
+      assert.equal(provData.item.id, rec.id);
       assert.equal(rec.status, 'PROVISIONED');
       assert.equal(rec.rowVersion, 1);
       assert.ok(!rec.reason.includes('9876543210'), 'Reason must be PII-scrubbed');
+      assert.ok(
+        provData.bootstrappedFlagsCount >= 3,
+        `Expected >= 3 bootstrapped default flags, got ${provData.bootstrappedFlagsCount}`
+      );
+
+      for (const defaultKey of ['multi_hotel_bidding', 'roster_blasts', 'dpdp_auto_export'] as const) {
+        const chk = await jsonReq(
+          baseUrl,
+          `/api/wave-u/admin/feature-flags/check?key=${defaultKey}`,
+          { token: adminA1Tok }
+        );
+        assert.equal(chk.status, 200);
+        assert.deepEqual(chk.json.data, {
+          flagKey: defaultKey,
+          enabled: false,
+          exists: true,
+          changeStatus: 'STABLE',
+        });
+      }
 
       // FORCE RLS cross-tenant isolation
       const bTenants = await jsonReq(baseUrl, '/api/wave-u/admin/tenants', { token: adminBTok });

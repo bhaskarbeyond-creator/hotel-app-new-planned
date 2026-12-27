@@ -64,6 +64,12 @@ export type FlagDecision = (typeof FLAG_DECISIONS)[number];
 export const TENANT_CODE_REGEX = /^[A-Z0-9_-]{3,32}$/;
 export const FLAG_KEY_REGEX = /^[a-z][a-z0-9_]{2,48}$/;
 
+export const DEFAULT_BOOTSTRAP_FEATURE_FLAGS = [
+  'multi_hotel_bidding',
+  'roster_blasts',
+  'dpdp_auto_export',
+] as const;
+
 const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F]/g;
 const BEARER_REGEX = /\bBearer\s+[A-Za-z0-9._~+/=-]{6,}/gi;
 const JWT_LIKE_REGEX = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g;
@@ -541,10 +547,56 @@ export async function handleWaveURequest(
              VALUES ($1, 'TENANT_LIFECYCLE', $2, 'PROVISION', $3, NULL, $4::jsonb, $5)`,
             [principal.tenantId, item.id, principal.userId, JSON.stringify(item), cleanReason]
           );
-          return item;
+
+          const bootstrapRes = await c.query(
+            `INSERT INTO atithi_product_v1.tenant_feature_flags
+               (tenant_id, flag_key, enabled, pending_enabled, change_status, requested_by, approved_by, reason, row_version)
+             SELECT
+               $1,
+               fk,
+               false,
+               NULL,
+               'STABLE',
+               NULL,
+               NULL,
+               $2,
+               1
+             FROM unnest($3::text[]) AS fk
+             ON CONFLICT (tenant_id, flag_key) DO NOTHING`,
+            [
+              principal.tenantId,
+              'Fail-closed default flag on tenant provision',
+              [...DEFAULT_BOOTSTRAP_FEATURE_FLAGS],
+            ]
+          );
+          const bootstrappedFlagsCount = Number(bootstrapRes.rowCount ?? 0);
+
+          await c.query(
+            `INSERT INTO atithi_product_v1.admin_control_audit_log
+               (tenant_id, entity_type, entity_id, action, actor_user_id, before_json, after_json, reason)
+             VALUES ($1, 'FEATURE_FLAG', $2, 'BOOTSTRAP_FLAGS', $3, NULL, $4::jsonb, $5)`,
+            [
+              principal.tenantId,
+              item.id,
+              principal.userId,
+              JSON.stringify({
+                flagKeys: [...DEFAULT_BOOTSTRAP_FEATURE_FLAGS],
+                enabled: false,
+                changeStatus: 'STABLE',
+                bootstrappedFlagsCount,
+              }),
+              'Transactional fail-closed feature flag bootstrap',
+            ]
+          );
+
+          return { item, bootstrappedFlagsCount };
         });
 
-        sendOk(res, 201, { item: created });
+        sendOk(res, 201, {
+          item: created.item,
+          tenant: created.item,
+          bootstrappedFlagsCount: created.bootstrappedFlagsCount,
+        });
         return true;
       }
 
