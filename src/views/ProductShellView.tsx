@@ -37,9 +37,11 @@ import {
   type OfflineActionRecord,
 } from '../domain/offlineActionQueue';
 import {
+  classifyOfflineRetryError,
   createDetailRequestTracker,
   createSelectionNavTracker,
   createSessionGenGuard,
+  shouldMarkQrRedeemed,
   shouldPreserveDraftForIdentity,
   validateAssignmentMutationResponse,
   validateAssignmentsMutationResponse,
@@ -350,17 +352,11 @@ export function ProductShellView() {
   }, []);
 
   const clearSession = useCallback(
-    (notice?: ApiErrorState, options?: { preserveDraft?: boolean; clearOfflineQueue?: boolean }) => {
+    (notice?: ApiErrorState, options?: { preserveDraft?: boolean }) => {
       detailTrackerRef.current.cancel();
       selectionNavRef.current.navigateTo(null);
       sessionGuardRef.current.invalidate();
       const activeUser = userRef.current;
-      // P1-OFFLINE-01: Clear owner-scoped offline queue on explicit logout so shared terminals never leak entries
-      if (options?.clearOfflineQueue && activeUser?.sub && activeUser?.tenantId && typeof indexedDB !== 'undefined') {
-        void defaultOfflineActionQueue
-          .clearForOwner({ userId: activeUser.sub, tenantId: activeUser.tenantId })
-          .catch(() => undefined);
-      }
       const canPreserve = Boolean(options?.preserveDraft && activeUser?.sub && activeUser?.tenantId);
       if (canPreserve && activeUser) {
         setPreservedDraft({
@@ -723,6 +719,7 @@ export function ProductShellView() {
   const handleLogout = async () => {
     detailTrackerRef.current.cancel();
     const opGen = sessionGuardRef.current.invalidate();
+    const activeUser = userRef.current;
     setActionBusy(true);
     const res = await apiFetch('/api/v1/auth/logout', validateLogoutResponse, {
       method: 'POST',
@@ -734,8 +731,33 @@ export function ProductShellView() {
       setApiError(res.error);
       return;
     }
-    clearSession(undefined, { clearOfflineQueue: true });
-    setToast('Signed out, cancelled in-flight requests, cleared drafts/offline queue, and revoked session token.');
+    // P1-OFFLINE-02: Await clearForOwner explicitly on logout and surface cleanup errors honestly
+    let queueCleanupError: string | null = null;
+    if (activeUser?.sub && activeUser?.tenantId && typeof indexedDB !== 'undefined') {
+      try {
+        await defaultOfflineActionQueue.clearForOwner({
+          userId: activeUser.sub,
+          tenantId: activeUser.tenantId,
+        });
+      } catch (err) {
+        queueCleanupError =
+          err instanceof Error && err.message
+            ? err.message
+            : 'Unable to clear local offline queue from browser storage.';
+      }
+    }
+    clearSession(
+      queueCleanupError
+        ? {
+            status: 0,
+            code: 'OFFLINE_QUEUE_CLEANUP_FAILED',
+            message: `Signed out, but clearing local offline queue failed: ${queueCleanupError}`,
+          }
+        : undefined
+    );
+    if (!queueCleanupError) {
+      setToast('Signed out, cancelled in-flight requests, cleared drafts/offline queue, and revoked session token.');
+    }
   };
 
   const handleCreateBooking = async (e: React.FormEvent) => {
@@ -986,16 +1008,17 @@ export function ProductShellView() {
       return;
     }
     setActiveScannerAssignmentId(null);
-    // P2-QR-03: Immediately mark the minted QR as REDEEMED and hide its scannable SVG
+    // P1-QR-LIFECYCLE-01: Mark REDEEMED strictly when server-confirmed jti + purpose match the minted token
+    const confirmedPurpose = res.data.action ?? action;
     setMintedQrByAssignment((prev) => {
       const existing = prev[assignmentId];
-      if (!existing) return prev;
+      if (!shouldMarkQrRedeemed(existing, res.data.jti, confirmedPurpose)) return prev;
       return {
         ...prev,
         [assignmentId]: { ...existing, status: 'REDEEMED' },
       };
     });
-    setToast(`Recorded ${action} event via single-use QR (${res.data.jti.slice(0, 8)}…).`);
+    setToast(`Recorded ${confirmedPurpose} event via single-use QR (${res.data.jti.slice(0, 8)}…).`);
     await loadBookings({ opGen });
     if (!sessionGuardRef.current.isCurrent(opGen)) return;
     if (selectionNavRef.current.shouldRefresh(navGenAtStart, targetBookingId)) {
@@ -1003,10 +1026,11 @@ export function ProductShellView() {
     }
   };
 
-  // P1-OFFLINE-02: Retry queued offline action with stored Idempotency-Key; markSynced ONLY on real server success
+  // P1-OFFLINE-01 / P1-OFFLINE-02: Retry queued v3 token with stored Idempotency-Key and honest error classification
   const handleRetryOfflineAction = async (record: OfflineActionRecord) => {
     if (!user || !online) return;
     const opGen = sessionGuardRef.current.current();
+    const owner = { userId: user.sub, tenantId: user.tenantId };
     setRetryingOfflineKey(record.idempotencyKey);
     setApiError(null);
     const res = await apiFetch(
@@ -1022,19 +1046,62 @@ export function ProductShellView() {
     if (!sessionGuardRef.current.isCurrent(opGen)) return;
     setRetryingOfflineKey(null);
     if (!res.ok) {
-      if (!res.aborted) setApiError(res.error);
+      if (res.aborted) return;
+      const errKind = classifyOfflineRetryError(res.error.status, res.error.code);
+      if (errKind === 'AUTH_REQUIRED') {
+        // Keep queued for re-auth; prompt honestly without altering token status
+        setApiError({
+          ...res.error,
+          message: `Session authorization required (${res.error.code}). Item remains queued — sign in again to retry.`,
+        });
+      } else if (errKind === 'QR_ALREADY_USED') {
+        await defaultOfflineActionQueue.markOutcome(
+          record.idempotencyKey,
+          owner,
+          'AMBIGUOUS_USED',
+          res.error.code,
+          'Already used / verify attendance status'
+        );
+        if (!sessionGuardRef.current.isCurrent(opGen)) return;
+        setApiError({
+          ...res.error,
+          message: 'Already used / verify attendance status on the booking before discarding.',
+        });
+        await refreshOfflineQueue(owner);
+      } else if (errKind === 'QR_INVALID_OR_EXPIRED') {
+        await defaultOfflineActionQueue.markOutcome(
+          record.idempotencyKey,
+          owner,
+          'FAILED_EXPIRED',
+          res.error.code,
+          res.error.message
+        );
+        if (!sessionGuardRef.current.isCurrent(opGen)) return;
+        setApiError({
+          ...res.error,
+          message: `Queued QR rejected (${res.error.code}). Marked expired/failed — discard and mint a fresh QR.`,
+        });
+        await refreshOfflineQueue(owner);
+      } else {
+        setApiError(res.error);
+      }
       return;
     }
-    await defaultOfflineActionQueue.markSynced(record.idempotencyKey, {
-      userId: user.sub,
-      tenantId: user.tenantId,
+    const confirmedPurpose = res.data.action ?? record.action;
+    // P1-QR-LIFECYCLE-01: Correlate redeemed QR strictly to exact server-confirmed jti + purpose
+    setMintedQrByAssignment((prev) => {
+      const existing = prev[record.assignmentId];
+      if (!shouldMarkQrRedeemed(existing, res.data.jti, confirmedPurpose)) return prev;
+      return {
+        ...prev,
+        [record.assignmentId]: { ...existing, status: 'REDEEMED' },
+      };
     });
+    // Purge synced record from IndexedDB immediately so old gate tokens never linger
+    await defaultOfflineActionQueue.markSynced(record.idempotencyKey, owner);
     if (!sessionGuardRef.current.isCurrent(opGen)) return;
-    setToast(`Synced queued ${record.action} with server confirmation (jti: ${res.data.jti.slice(0, 8)}…).`);
-    await Promise.all([
-      refreshOfflineQueue({ userId: user.sub, tenantId: user.tenantId }),
-      loadBookings({ opGen }),
-    ]);
+    setToast(`Synced queued ${confirmedPurpose} with server confirmation (jti: ${res.data.jti.slice(0, 8)}…).`);
+    await Promise.all([refreshOfflineQueue(owner), loadBookings({ opGen })]);
   };
 
   const handleDiscardOfflineAction = async (record: OfflineActionRecord) => {
@@ -1559,44 +1626,57 @@ export function ProductShellView() {
               </p>
               {pendingOfflineActions.length > 0 && (
                 <div className="space-y-2">
-                  {pendingOfflineActions.map((item) => (
-                    <div
-                      key={item.idempotencyKey}
-                      className="bg-white border border-[#FDE68A] rounded-md p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                    >
-                      <div className="text-xs space-y-0.5 min-w-0">
-                        <div className="font-mono font-semibold text-[#0F172A]">
-                          {item.action} · assignment {item.assignmentId.slice(0, 12)}
+                  {pendingOfflineActions.map((item) => {
+                    const isAmbiguous = item.status === 'AMBIGUOUS_USED';
+                    return (
+                      <div
+                        key={item.idempotencyKey}
+                        className={`bg-white border rounded-md p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                          isAmbiguous ? 'border-[#93C5FD]' : 'border-[#FDE68A]'
+                        }`}
+                      >
+                        <div className="text-xs space-y-0.5 min-w-0">
+                          <div className="font-mono font-semibold text-[#0F172A] flex flex-wrap items-center gap-1.5">
+                            <span>
+                              {item.action} · assignment {item.assignmentId.slice(0, 12)}
+                            </span>
+                            {isAmbiguous && (
+                              <span className="px-1.5 py-0.5 text-[10px] bg-[#EFF6FF] text-[#1E3A8A] border border-[#93C5FD] rounded">
+                                Already used / verify attendance status
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] font-mono text-[#64748B] truncate">
+                            jti: {item.jti.slice(0, 10)} · key: {item.idempotencyKey} · expires{' '}
+                            {new Date(item.expiresAt).toLocaleTimeString()}
+                          </div>
                         </div>
-                        <div className="text-[11px] font-mono text-[#64748B] truncate">
-                          key: {item.idempotencyKey} · expires {new Date(item.expiresAt).toLocaleTimeString()}
+                        <div className="flex gap-2 shrink-0">
+                          <button
+                            type="button"
+                            disabled={!online || retryingOfflineKey === item.idempotencyKey}
+                            onClick={() => void handleRetryOfflineAction(item)}
+                            className="min-h-11 px-3 py-1.5 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-60"
+                          >
+                            {retryingOfflineKey === item.idempotencyKey ? 'Syncing…' : 'Retry Online'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDiscardOfflineAction(item)}
+                            className="min-h-11 px-3 py-1.5 text-xs font-medium text-[#7F1D1D] bg-[#FEF2F2] border border-[#FECACA] rounded-md hover:bg-[#FEE2E2]"
+                          >
+                            Discard
+                          </button>
                         </div>
                       </div>
-                      <div className="flex gap-2 shrink-0">
-                        <button
-                          type="button"
-                          disabled={!online || retryingOfflineKey === item.idempotencyKey}
-                          onClick={() => void handleRetryOfflineAction(item)}
-                          className="min-h-11 px-3 py-1.5 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-60"
-                        >
-                          {retryingOfflineKey === item.idempotencyKey ? 'Syncing…' : 'Retry Online'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleDiscardOfflineAction(item)}
-                          className="min-h-11 px-3 py-1.5 text-xs font-medium text-[#7F1D1D] bg-[#FEF2F2] border border-[#FECACA] rounded-md hover:bg-[#FEE2E2]"
-                        >
-                          Discard
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
               {expiredOfflineActions.length > 0 && (
                 <div className="space-y-2 pt-2 border-t border-[#FDE68A]">
                   <p className="text-[11px] font-semibold text-[#B91C1C]">
-                    Expired Queued Items (cannot be synced — discard and mint fresh QR)
+                    Expired / Rejected Queued Items (cannot be synced — discard and mint fresh QR)
                   </p>
                   {expiredOfflineActions.map((item) => (
                     <div
@@ -1604,7 +1684,9 @@ export function ProductShellView() {
                       className="bg-[#FEF2F2] border border-[#FECACA] rounded-md p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                     >
                       <div className="text-xs font-mono text-[#7F1D1D] truncate">
-                        EXPIRED {item.action} · {item.assignmentId.slice(0, 12)} · key {item.idempotencyKey.slice(0, 14)}
+                        {item.status === 'FAILED_EXPIRED' ? 'REJECTED' : 'EXPIRED'} {item.action} ·{' '}
+                        {item.assignmentId.slice(0, 12)} · jti {item.jti.slice(0, 10)}
+                        {item.lastErrorCode ? ` (${item.lastErrorCode})` : ''}
                       </div>
                       <button
                         type="button"

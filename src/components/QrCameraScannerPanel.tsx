@@ -79,6 +79,10 @@ export default function QrCameraScannerPanel({
       scanner = new QrScanner(
         videoEl,
         (result) => {
+          // P2-QR-04: Ignore stale decode callbacks after close, stop, or unmount
+          if (startupGenRef.current !== myGen || scannerRef.current !== scanner) {
+            return;
+          }
           const decoded = (typeof result === 'string' ? result : result.data).trim();
           if (!decoded) return;
           setLastScanned(decoded);
@@ -94,7 +98,7 @@ export default function QrCameraScannerPanel({
       );
       scannerRef.current = scanner;
       await scanner.start();
-      if (startupGenRef.current !== myGen) {
+      if (startupGenRef.current !== myGen || scannerRef.current !== scanner) {
         // Component closed or unmounted mid-startup — stop & destroy acquired track immediately
         scanner.stop();
         scanner.destroy();
@@ -106,10 +110,10 @@ export default function QrCameraScannerPanel({
       setCameraActive(true);
       try {
         const flashSupported = await scanner.hasFlash();
-        if (startupGenRef.current !== myGen) return;
+        if (startupGenRef.current !== myGen || scannerRef.current !== scanner) return;
         setHasFlash(flashSupported);
       } catch {
-        if (startupGenRef.current !== myGen) return;
+        if (startupGenRef.current !== myGen || scannerRef.current !== scanner) return;
         setHasFlash(false);
       }
     } catch (err) {
@@ -129,11 +133,14 @@ export default function QrCameraScannerPanel({
 
   const handleToggleFlash = async () => {
     const scanner = scannerRef.current;
+    const activeGen = startupGenRef.current;
     if (!scanner || !hasFlash) return;
     try {
       await scanner.toggleFlash();
+      if (startupGenRef.current !== activeGen || scannerRef.current !== scanner) return;
       setFlashOn(scanner.isFlashOn());
     } catch {
+      if (startupGenRef.current !== activeGen || scannerRef.current !== scanner) return;
       setHasFlash(false);
       setFlashOn(false);
     }

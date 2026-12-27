@@ -4781,6 +4781,16 @@ test('[T-V1435-01] V14.35 Open-Source Upgrades: zod strict schemas, papaparse mu
   assert.equal(typeof q.markSynced, 'function');
   assert.equal(typeof q.clearQueue, 'function');
   if (typeof indexedDB === 'undefined') {
+    const geo = await import('./geoLocation');
+    const validV3 = geo.mintBoundGateQrToken({
+      tenantId: 't-1',
+      venueId: 'v-1',
+      assignmentId: 'as-1',
+      jti: 'jti-1',
+      nowMs: Date.now(),
+      secret: 'test-only-synthetic-secret-32chars!',
+      ttlMs: 5 * 60 * 1000,
+    });
     await assert.rejects(
       () =>
         q.enqueue({
@@ -4788,7 +4798,7 @@ test('[T-V1435-01] V14.35 Open-Source Upgrades: zod strict schemas, papaparse mu
           tenantId: 't-1',
           action: 'CHECK_IN',
           assignmentId: 'as-1',
-          token: 'v1.gate.qr.sig.abcdef123456',
+          token: validV3,
         }),
       /IndexedDB is not available/
     );
@@ -4889,8 +4899,9 @@ test('[T-V1436-01] V14.36 Behavioral: zod/mini strictness, P2-QR-01 clipboard tr
   );
 });
 
-test('[T-V1437-01] V14.37 Behavioral: owner-scoped offline queue zod/mini validation, session-token rejection, A->B->A selectionNavGen, and signed-token QR requirement', async () => {
+test('[T-V1437-01] V14.37 Behavioral: owner-scoped offline queue zod/mini validation, v3 allowlist, A->B->A selectionNavGen, and signed-token QR requirement', async () => {
   const queue = await import('./offlineActionQueue');
+  const geo = await import('./geoLocation');
   const api = await import('./productApiClient');
   const qr = await import('../components/OfflineQrTokenCard');
   const reactDomServer = await import('react-dom/server');
@@ -4898,27 +4909,41 @@ test('[T-V1437-01] V14.37 Behavioral: owner-scoped offline queue zod/mini valida
   const fs = await import('fs');
   const path = await import('path');
 
-  // 1. P1-OFFLINE-01: Queue constants & session-token rejection
-  assert.equal(queue.MAX_OFFLINE_QUEUE_PER_OWNER, 100);
-  assert.equal(queue.isSessionTokenPattern('eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJwcm9kdWN0LXYxIn0.sig'), true);
-  assert.equal(queue.isSessionTokenPattern('hdr.payload-with-product-v1.sig'), true);
-  assert.equal(queue.isSessionTokenPattern('part1.part2.product-session'), true);
-  assert.equal(queue.isSessionTokenPattern('a.b.c'), true); // Rejects 3-segment JWT-like strings
-  assert.equal(queue.isSessionTokenPattern('v1.gate.checkin.jti-abc.hmac-sig'), false);
-
   const nowMs = Date.parse('2026-12-26T12:00:00.000Z');
+  const issuedMs = nowMs - 60_000;
+  const ttlMs = 5 * 60 * 1000;
+  const expMs = issuedMs + ttlMs;
+  const validV3Token = geo.mintBoundGateQrToken({
+    tenantId: 'tenant-a',
+    venueId: 'venue-grand-palace',
+    assignmentId: 'as-100',
+    jti: 'jti-100',
+    nowMs: issuedMs,
+    secret: 'test-only-synthetic-secret-32chars!',
+    ttlMs,
+  });
+
+  // 1. P1-OFFLINE-01 / P1-OFFLINE-02: Strict positive 8-segment v3 allowlist
+  assert.equal(queue.MAX_OFFLINE_QUEUE_PER_OWNER, 100);
+  assert.equal(queue.isValidV3GateTokenFormat('eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJwcm9kdWN0LXYxIn0.sig'), false);
+  assert.equal(queue.isValidV3GateTokenFormat('hdr.payload-with-product-v1.sig'), false);
+  assert.equal(queue.isValidV3GateTokenFormat('v1.gate.checkin.jti-abc.hmac-sig'), false);
+  assert.equal(queue.isValidV3GateTokenFormat(validV3Token), true);
+
   const validRecord = {
     idempotencyKey: 'off-1234',
     kind: 'CLOCK_QR',
     userId: 'user-a',
     tenantId: 'tenant-a',
     assignmentId: 'as-100',
+    jti: 'jti-100',
     action: 'CHECK_IN',
-    token: 'v1.gate.checkin.jti-100.hmac-signature',
-    createdAt: '2026-12-26T11:58:00.000Z',
-    expiresAt: '2026-12-26T12:15:00.000Z',
+    token: validV3Token,
+    createdAt: '2026-12-26T11:59:30.000Z',
+    expiresAt: new Date(expMs).toISOString(),
     status: 'PENDING',
-    syncedAt: null,
+    lastErrorCode: null,
+    lastErrorMessage: null,
   };
   assert.equal(queue.validateOfflineActionRecord(validRecord, nowMs).ok, true);
 
@@ -4930,10 +4955,10 @@ test('[T-V1437-01] V14.37 Behavioral: owner-scoped offline queue zod/mini valida
     ).ok,
     false
   );
-  // Rejects oversized token (> 2048 chars)
+  // Rejects oversized token
   assert.equal(
     queue.validateOfflineActionRecord(
-      { ...validRecord, token: 'v1.gate.qr.jti.' + 'x'.repeat(queue.MAX_QR_TOKEN_LENGTH) },
+      { ...validRecord, token: 'v3.a.b.c.d.1.2.' + 'x'.repeat(queue.MAX_QR_TOKEN_LENGTH) },
       nowMs
     ).ok,
     false
@@ -4948,7 +4973,21 @@ test('[T-V1437-01] V14.37 Behavioral: owner-scoped offline queue zod/mini valida
     false
   );
   // Rejects expired TTL unless explicitly allowed for discard review
-  const expiredRecord = { ...validRecord, expiresAt: '2026-12-26T11:59:00.000Z' };
+  const expiredV3Token = geo.mintBoundGateQrToken({
+    tenantId: 'tenant-a',
+    venueId: 'venue-grand-palace',
+    assignmentId: 'as-100',
+    jti: 'jti-expired',
+    nowMs: nowMs - 10 * 60_000,
+    secret: 'test-only-synthetic-secret-32chars!',
+    ttlMs: 5 * 60_000,
+  });
+  const expiredRecord = {
+    ...validRecord,
+    jti: 'jti-expired',
+    token: expiredV3Token,
+    expiresAt: new Date(nowMs - 5 * 60_000).toISOString(),
+  };
   assert.equal(queue.isOfflineRecordExpired(expiredRecord, nowMs), true);
   assert.equal(queue.validateOfflineActionRecord(expiredRecord, nowMs).ok, false);
   assert.equal(
@@ -4983,7 +5022,7 @@ test('[T-V1437-01] V14.37 Behavioral: owner-scoped offline queue zod/mini valida
   const validQrHtml = reactDomServer.renderToStaticMarkup(
     React.createElement(qr.OfflineQrTokenCard, {
       jti: 'jti-valid-01',
-      signedToken: 'v1.gate.checkin.jti-valid-01.sig',
+      signedToken: validV3Token,
       purpose: 'CHECK_IN',
       lifecycleStatus: 'ACTIVE',
       expiresAtMs: nowMs + 60_000,
@@ -4996,7 +5035,7 @@ test('[T-V1437-01] V14.37 Behavioral: owner-scoped offline queue zod/mini valida
   const redeemedHtml = reactDomServer.renderToStaticMarkup(
     React.createElement(qr.OfflineQrTokenCard, {
       jti: 'jti-valid-01',
-      signedToken: 'v1.gate.checkin.jti-valid-01.sig',
+      signedToken: validV3Token,
       purpose: 'CHECK_IN',
       lifecycleStatus: 'REDEEMED',
     })
@@ -5007,7 +5046,7 @@ test('[T-V1437-01] V14.37 Behavioral: owner-scoped offline queue zod/mini valida
   const expiredHtml = reactDomServer.renderToStaticMarkup(
     React.createElement(qr.OfflineQrTokenCard, {
       jti: 'jti-valid-01',
-      signedToken: 'v1.gate.checkin.jti-valid-01.sig',
+      signedToken: validV3Token,
       purpose: 'CHECK_OUT',
       lifecycleStatus: 'EXPIRED',
       expiresAtMs: nowMs - 5_000,
@@ -5019,8 +5058,8 @@ test('[T-V1437-01] V14.37 Behavioral: owner-scoped offline queue zod/mini valida
   // 4. Optional expiresAtMs on gate token validator
   assert.equal(
     api.validateGateTokenResponse({
-      token: 'v1.gate.checkin.jti.sig',
-      jti: 'jti-1',
+      token: validV3Token,
+      jti: 'jti-100',
       purpose: 'CHECK_IN',
       expiresAtMs: nowMs + 300_000,
     }).ok,
@@ -5035,4 +5074,83 @@ test('[T-V1437-01] V14.37 Behavioral: owner-scoped offline queue zod/mini valida
   assert.ok(viteSrc.includes('VitePWA'));
   assert.ok(viteSrc.includes('navigateFallbackDenylist'));
   assert.ok(viteSrc.includes('/^\\/api\\//'));
+});
+
+test('[T-V1438-01] V14.38 Behavioral: 2-segment HMAC session token rejected, v3 token derives expiresAt, retry error taxonomy, and jti+purpose QR correlation', async () => {
+  const queue = await import('./offlineActionQueue');
+  const geo = await import('./geoLocation');
+  const api = await import('./productApiClient');
+
+  // 1. P1-OFFLINE-02: 2-segment AtithiOps HMAC session token MUST be rejected by strict v3 allowlist
+  const twoPartPayload = Buffer.from(
+    JSON.stringify({ sub: 'u-1', tenantId: 't-1', role: 'BUYER', aud: 'product-v1', typ: 'product-session' })
+  ).toString('base64url');
+  const twoPartSig = 'a'.repeat(64);
+  const twoSegmentHmacSessionToken = `${twoPartPayload}.${twoPartSig}`;
+  assert.equal(queue.parseV3GateTokenStructure(twoSegmentHmacSessionToken).ok, false);
+  assert.equal(queue.isValidV3GateTokenFormat(twoSegmentHmacSessionToken), false);
+  assert.equal(queue.isValidV3GateTokenFormat('arbitrary pasted note'), false);
+  assert.equal(queue.isValidV3GateTokenFormat('v2.dmVudWU.1700000000000.1700000300000.' + 'b'.repeat(64)), false);
+
+  // 2. P1-OFFLINE-01: Valid 8-segment v3 gate token is ACCEPTED and derives exact expiresAt & jti
+  const issuedAtMs = Date.parse('2026-12-26T15:00:00.000Z');
+  const exactTtlMs = 4 * 60 * 1000; // 4 minutes (proves expiresAt is NOT blindly defaulted to 15 min)
+  const expectedExpMs = issuedAtMs + exactTtlMs;
+  const v3Token = geo.mintBoundGateQrToken({
+    tenantId: 'tenant-vizag',
+    venueId: 'venue-bayview',
+    assignmentId: 'assign-42',
+    jti: 'jti-exact-42',
+    nowMs: issuedAtMs,
+    secret: 'synthetic-test-secret-for-unit-tests-only',
+    ttlMs: exactTtlMs,
+  });
+
+  const parsed = queue.parseV3GateTokenStructure(v3Token);
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.equal(parsed.value.tenantId, 'tenant-vizag');
+    assert.equal(parsed.value.assignmentId, 'assign-42');
+    assert.equal(parsed.value.jti, 'jti-exact-42');
+    assert.equal(parsed.value.expiresAtMs, expectedExpMs);
+    assert.equal(parsed.value.expiresAtIso, new Date(expectedExpMs).toISOString());
+  }
+
+  // Record with tampered expiresAt (e.g. pretending it lasts 15m instead of token's 4m) MUST fail validation
+  assert.equal(
+    queue.validateOfflineActionRecord(
+      {
+        idempotencyKey: 'off-tampered',
+        kind: 'CLOCK_QR',
+        userId: 'worker-1',
+        tenantId: 'tenant-vizag',
+        assignmentId: 'assign-42',
+        jti: 'jti-exact-42',
+        action: 'CHECK_IN',
+        token: v3Token,
+        createdAt: new Date(issuedAtMs).toISOString(),
+        expiresAt: new Date(issuedAtMs + 15 * 60 * 1000).toISOString(),
+        status: 'PENDING',
+        lastErrorCode: null,
+        lastErrorMessage: null,
+      },
+      issuedAtMs + 1000
+    ).ok,
+    false
+  );
+
+  // 3. P1-OFFLINE-01: Retry error classification distinguishes 401/403, expired/invalid, and QR_ALREADY_USED
+  assert.equal(api.classifyOfflineRetryError(401, 'UNAUTHORIZED'), 'AUTH_REQUIRED');
+  assert.equal(api.classifyOfflineRetryError(403, 'FORBIDDEN'), 'AUTH_REQUIRED');
+  assert.equal(api.classifyOfflineRetryError(409, 'QR_ALREADY_USED'), 'QR_ALREADY_USED');
+  assert.equal(api.classifyOfflineRetryError(400, 'QR_TOKEN_EXPIRED'), 'QR_INVALID_OR_EXPIRED');
+  assert.equal(api.classifyOfflineRetryError(422, 'INVALID_QR_SIGNATURE'), 'QR_INVALID_OR_EXPIRED');
+  assert.equal(api.classifyOfflineRetryError(503, 'SERVICE_UNAVAILABLE'), 'TRANSIENT_OR_OTHER');
+
+  // 4. P1-QR-LIFECYCLE-01: Mismatched jti or purpose MUST NOT mark another minted QR redeemed
+  const mintedCheckIn = { jti: 'jti-exact-42', purpose: 'CHECK_IN' as const };
+  assert.equal(api.shouldMarkQrRedeemed(mintedCheckIn, 'jti-exact-42', 'CHECK_IN'), true);
+  assert.equal(api.shouldMarkQrRedeemed(mintedCheckIn, 'jti-OTHER-99', 'CHECK_IN'), false);
+  assert.equal(api.shouldMarkQrRedeemed(mintedCheckIn, 'jti-exact-42', 'CHECK_OUT'), false);
+  assert.equal(api.shouldMarkQrRedeemed(null, 'jti-exact-42', 'CHECK_IN'), false);
 });

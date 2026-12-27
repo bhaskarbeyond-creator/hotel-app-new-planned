@@ -368,6 +368,58 @@ export function createSelectionNavTracker(): SelectionNavTracker {
   };
 }
 
+/**
+ * V14.38 (`P1-QR-LIFECYCLE-01`): A minted QR card may ONLY be marked `REDEEMED`
+ * when the server-confirmed `jti` AND `purpose` match that exact minted token.
+ * Prevents scanning one token from erroneously marking a different minted token redeemed.
+ */
+export function shouldMarkQrRedeemed(
+  minted: { jti: string; purpose: ClientQrPurpose } | null | undefined,
+  confirmedJti: string,
+  confirmedPurpose: ClientQrPurpose
+): boolean {
+  if (!minted || !minted.jti.trim() || !confirmedJti.trim()) return false;
+  return minted.jti === confirmedJti && minted.purpose === confirmedPurpose;
+}
+
+export type OfflineRetryErrorKind =
+  | 'AUTH_REQUIRED'
+  | 'QR_ALREADY_USED'
+  | 'QR_INVALID_OR_EXPIRED'
+  | 'TRANSIENT_OR_OTHER';
+
+/**
+ * V14.38 (`P1-OFFLINE-01`): Classifies offline-queue retry failures so the UI
+ * gives honest, safe recovery guidance without faking success or dropping retryable items.
+ */
+export function classifyOfflineRetryError(
+  status: number,
+  errorCode: string
+): OfflineRetryErrorKind {
+  const upper = errorCode.trim().toUpperCase();
+  if (status === 401 || status === 403) {
+    return 'AUTH_REQUIRED';
+  }
+  if (upper.includes('QR_ALREADY_USED') || upper.includes('ALREADY_USED') || upper.includes('REPLAY')) {
+    return 'QR_ALREADY_USED';
+  }
+  if (
+    upper.includes('EXPIRED') ||
+    upper.includes('INVALID_QR') ||
+    upper.includes('QR_INVALID') ||
+    upper.includes('QR_TOKEN') ||
+    upper.includes('INVALID_TOKEN') ||
+    upper.includes('MALFORMED_TOKEN') ||
+    upper.includes('MISMATCH') ||
+    upper.includes('SIGNATURE') ||
+    status === 400 ||
+    status === 422
+  ) {
+    return 'QR_INVALID_OR_EXPIRED';
+  }
+  return 'TRANSIENT_OR_OTHER';
+}
+
 // ---------------------------------------------------------------------------
 // P2-03: Booking Date Range Validation (never throws RangeError)
 // ---------------------------------------------------------------------------
