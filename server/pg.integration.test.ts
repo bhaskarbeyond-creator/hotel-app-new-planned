@@ -2347,6 +2347,27 @@ test(
       assert.equal(assignRes.status, 200);
       const assignmentId = ((await assignRes.json()) as { assignments: Array<{ id: string }> }).assignments[0].id;
 
+      // P1-01: Rival AGENCY cannot overwrite booking roster containing agencyA's assignment (even with empty roster)
+      const rivalOverwrite = await fetch(`${base}/api/v1/bookings/${bookingId}/assignments`, {
+        method: 'PUT',
+        headers: auth(rivalAgency.body.token!),
+        body: JSON.stringify({
+          expectedVersion: 2,
+          assignments: [],
+        }),
+      });
+      assert.equal(rivalOverwrite.status, 403);
+      assert.equal(((await rivalOverwrite.json()) as { error: string }).error, 'FORBIDDEN');
+
+      // P1-01: Rival AGENCY cannot PATCH status of agencyA's assignment
+      const rivalPatchAsg = await fetch(`${base}/api/v1/assignments/${assignmentId}`, {
+        method: 'PATCH',
+        headers: auth(rivalAgency.body.token!),
+        body: JSON.stringify({ status: 'DECLINED', expectedVersion: 1 }),
+      });
+      assert.equal(rivalPatchAsg.status, 403);
+      assert.equal(((await rivalPatchAsg.json()) as { error: string }).error, 'FORBIDDEN');
+
       // Cross-worker isolation
       const w2Get = await fetch(`${base}/api/v1/bookings/${bookingId}`, {
         headers: auth(workerA2.body.token!),
@@ -2432,8 +2453,18 @@ test(
           headers: auth(agencyA.body.token!),
           body: JSON.stringify({ notes: 'PG12 pre-checkout report' }),
         })
-      ).json()) as { report: { id: string; verifiedHeadcount: number } };
+      ).json()) as { report: { id: string; verifiedHeadcount: number; evidenceFingerprint: string | null } };
       assert.equal(preOutRep.report.verifiedHeadcount, 0);
+      assert.match(preOutRep.report.evidenceFingerprint ?? '', /^[0-9a-f]{64}$/);
+
+      // P1-04: Approving report while CHECK_IN has no matching CHECK_OUT -> 409 UNRESOLVED_ATTENDANCE
+      const unresolvedClose = await fetch(`${base}/api/v1/reports/${preOutRep.report.id}`, {
+        method: 'PATCH',
+        headers: auth(buyerA.body.token!),
+        body: JSON.stringify({ status: 'APPROVED', notes: 'Should reject unresolved attendance' }),
+      });
+      assert.equal(unresolvedClose.status, 409);
+      assert.equal(((await unresolvedClose.json()) as { error: string }).error, 'UNRESOLVED_ATTENDANCE');
 
       const outQr = (await (
         await fetch(`${base}/api/v1/assignments/${assignmentId}/gate-token`, {
@@ -2464,10 +2495,11 @@ test(
       });
       assert.equal(repRes.status, 201);
       const repBody = (await repRes.json()) as {
-        report: { id: string; verifiedHeadcount: number; notes: string | null };
+        report: { id: string; verifiedHeadcount: number; notes: string | null; evidenceFingerprint: string | null };
       };
       assert.equal(repBody.report.verifiedHeadcount, 1);
-      assert.match(repBody.report.notes ?? '', /\[evidence_sha256:[0-9a-f]{64}\]/);
+      assert.match(repBody.report.evidenceFingerprint ?? '', /^[0-9a-f]{64}$/);
+      assert.equal(repBody.report.notes, 'PG12 admin report');
 
       const selfApprove = await fetch(`${base}/api/v1/reports/${repBody.report.id}`, {
         method: 'PATCH',
@@ -2486,6 +2518,28 @@ test(
         })
       ).json()) as { token: string };
 
+      // P1-06: Dedicated evidence_fingerprint missing/null fails closed (409 STALE_REPORT_SNAPSHOT)
+      const originalFp = repBody.report.evidenceFingerprint!;
+      await withTenantTx(pool, { tenantId: TENANT_A, role: 'app_runtime' }, async (client) => {
+        await client.query(
+          `UPDATE atithi_product_v1.report_revisions SET evidence_fingerprint = NULL WHERE tenant_id = $1 AND id = $2`,
+          [TENANT_A, repBody.report.id]
+        );
+      });
+      const nullFpApprove = await fetch(`${base}/api/v1/reports/${repBody.report.id}`, {
+        method: 'PATCH',
+        headers: auth(buyerA.body.token!),
+        body: JSON.stringify({ status: 'APPROVED', notes: 'Should fail on NULL fingerprint' }),
+      });
+      assert.equal(nullFpApprove.status, 409);
+      assert.equal(((await nullFpApprove.json()) as { error: string }).error, 'STALE_REPORT_SNAPSHOT');
+      await withTenantTx(pool, { tenantId: TENANT_A, role: 'app_runtime' }, async (client) => {
+        await client.query(
+          `UPDATE atithi_product_v1.report_revisions SET evidence_fingerprint = $3 WHERE tenant_id = $1 AND id = $2`,
+          [TENANT_A, repBody.report.id, originalFp]
+        );
+      });
+
       const approveFinal = await fetch(`${base}/api/v1/reports/${repBody.report.id}`, {
         method: 'PATCH',
         headers: auth(buyerA.body.token!),
@@ -2493,12 +2547,12 @@ test(
       });
       assert.equal(approveFinal.status, 200);
       const approveFinalBody = (await approveFinal.json()) as {
-        report: { notes: string | null };
+        report: { notes: string | null; evidenceFingerprint: string | null };
         booking: { status: string };
       };
       assert.equal(approveFinalBody.booking.status, 'CLOSED');
-      assert.match(approveFinalBody.report.notes ?? '', /\[evidence_sha256:[0-9a-f]{64}\]/);
-      assert.match(approveFinalBody.report.notes ?? '', /PG12 approved/);
+      assert.equal(approveFinalBody.report.evidenceFingerprint, originalFp);
+      assert.equal(approveFinalBody.report.notes, 'PG12 approved');
 
       // P1-05: future shift outside CHECK_IN window -> 409 OUTSIDE_ATTENDANCE_WINDOW
       const futureRes = await fetch(`${base}/api/v1/bookings`, {

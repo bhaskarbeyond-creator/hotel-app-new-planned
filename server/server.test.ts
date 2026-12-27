@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createAtithiOpsServer } from './index';
 import {
@@ -13,7 +14,9 @@ import {
   PRODUCT_TOKEN_TYPE,
   createInMemoryProductRepository,
   createProductApiContext,
+  handleProductApiRequest,
   hashPassword,
+  verifyPassword,
 } from './productApi';
 
 async function withServer(
@@ -2371,13 +2374,20 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
     });
     assert.equal(reportRes.status, 201);
     const reportBody = (await reportRes.json()) as {
-      report: { id: string; status: string; verifiedHeadcount: number; notes: string | null };
+      report: {
+        id: string;
+        status: string;
+        verifiedHeadcount: number;
+        notes: string | null;
+        evidenceFingerprint: string | null;
+      };
       booking: { status: string };
     };
     assert.equal(reportBody.report.status, 'SUBMITTED');
     assert.equal(reportBody.report.verifiedHeadcount, 1);
     assert.equal(reportBody.booking.status, 'RECONCILING');
-    assert.match(reportBody.report.notes ?? '', /\[evidence_sha256:[0-9a-f]{64}\]/);
+    assert.match(reportBody.report.evidenceFingerprint ?? '', /^[0-9a-f]{64}$/);
+    assert.equal((reportBody.report.notes ?? '').includes('[evidence_sha256:'), false);
 
     // Complete seat 2 attendance after rev 1 was submitted (live count becomes 2)
     const seat2InQr = (await (
@@ -2393,6 +2403,23 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
       body: JSON.stringify({ token: seat2InQr.token, action: 'CHECK_IN' }),
     });
     assert.equal(seat2In.status, 200);
+
+    // P1-04: With seat 2 checked IN (no CHECK_OUT yet), approving a fresh matching report -> 409 UNRESOLVED_ATTENDANCE
+    const unresolvedRepRes = await fetch(`${base}/api/v1/bookings/${bookingId}/reports`, {
+      method: 'POST',
+      headers: authHeader(agencyA.body.token!),
+      body: JSON.stringify({ notes: 'Submitted while seat 2 still checked in.' }),
+    });
+    assert.equal(unresolvedRepRes.status, 201);
+    const unresolvedRepId = ((await unresolvedRepRes.json()) as { report: { id: string } }).report.id;
+    const unresolvedApprove = await fetch(`${base}/api/v1/reports/${unresolvedRepId}`, {
+      method: 'PATCH',
+      headers: authHeader(buyerA.body.token!),
+      body: JSON.stringify({ status: 'APPROVED', notes: 'Should block unresolved check-in' }),
+    });
+    assert.equal(unresolvedApprove.status, 409);
+    assert.equal(((await unresolvedApprove.json()) as { error: string }).error, 'UNRESOLVED_ATTENDANCE');
+
     const seat2OutQr = (await (
       await fetch(`${base}/api/v1/assignments/${seat2Asg.id}/gate-token`, {
         method: 'POST',
@@ -2407,8 +2434,8 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
     });
     assert.equal(seat2Out.status, 200);
 
-    // P1-06: approving stale rev 1 (verifiedHeadcount=1 while live=2) -> 409 STALE_REPORT_SNAPSHOT
-    const staleSnapApprove = await fetch(`${base}/api/v1/reports/${reportBody.report.id}`, {
+    // P1-06: approving stale latest rev 2 (verifiedHeadcount=1 while live=2) -> 409 STALE_REPORT_SNAPSHOT
+    const staleSnapApprove = await fetch(`${base}/api/v1/reports/${unresolvedRepId}`, {
       method: 'PATCH',
       headers: authHeader(buyerA.body.token!),
       body: JSON.stringify({ status: 'APPROVED', notes: 'Stale snapshot attempt' }),
@@ -2461,13 +2488,13 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
     });
     assert.equal(approveRes.status, 200);
     const approved = (await approveRes.json()) as {
-      report: { status: string; notes: string | null };
+      report: { status: string; notes: string | null; evidenceFingerprint: string | null };
       booking: { status: string };
     };
     assert.equal(approved.report.status, 'APPROVED');
     assert.equal(approved.booking.status, 'CLOSED');
-    assert.match(approved.report.notes ?? '', /\[evidence_sha256:[0-9a-f]{64}\]/);
-    assert.match(approved.report.notes ?? '', /Matches gate count\./);
+    assert.match(approved.report.evidenceFingerprint ?? '', /^[0-9a-f]{64}$/);
+    assert.equal(approved.report.notes, 'Matches gate count.');
 
     // P1-05: clocking on CLOSED booking -> 409 BOOKING_TERMINAL
     const terminalClock = await fetch(`${base}/api/v1/assignments/${seat2Asg.id}/clock`, {
@@ -2735,20 +2762,69 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
     });
     assert.equal(adminAssigned.assignments.length, 1);
 
-    // Submit report rev 1, then add seat 2 (fingerprint changes even with same verifiedHeadcount = 0) -> approve rejects STALE_REPORT_SNAPSHOT
+    // P1-01: Rival AGENCY cannot overwrite booking containing another agency's assignment (even with empty roster)
+    await assert.rejects(
+      () =>
+        ownerRepo.replaceBookingAssignmentsAtomic({
+          tenantId: DEV_TENANT_A,
+          bookingId: ownBookId,
+          actorId: rivalAgencyId,
+          actorRole: 'AGENCY',
+          expectedVersion: adminAssigned.booking.rowVersion,
+          seats: [],
+        }),
+      (err: unknown) =>
+        typeof err === 'object' &&
+        err !== null &&
+        'status' in err &&
+        'code' in err &&
+        (err as { status: number; code: string }).status === 403 &&
+        (err as { status: number; code: string }).code === 'FORBIDDEN'
+    );
+
+    // P1-01: Rival AGENCY cannot PATCH status of an assignment owned by another agency
+    await assert.rejects(
+      () =>
+        ownerRepo.updateAssignmentStatus({
+          tenantId: DEV_TENANT_A,
+          assignmentId: adminAssigned.assignments[0].id,
+          actor: {
+            sub: rivalAgencyId,
+            tenantId: DEV_TENANT_A,
+            role: 'AGENCY',
+            aud: PRODUCT_TOKEN_AUDIENCE,
+            typ: PRODUCT_TOKEN_TYPE,
+            jti: crypto.randomUUID(),
+            iat: Math.floor(Date.now() / 1000),
+            exp: Math.floor(Date.now() / 1000) + 3600,
+          },
+          nextStatus: 'DECLINED',
+          expectedVersion: adminAssigned.assignments[0].rowVersion,
+        }),
+      (err: unknown) =>
+        typeof err === 'object' &&
+        err !== null &&
+        'status' in err &&
+        'code' in err &&
+        (err as { status: number; code: string }).status === 403 &&
+        (err as { status: number; code: string }).code === 'FORBIDDEN'
+    );
+
+    // Submit report rev 1 (dedicated evidenceFingerprint column, clean notes), then add seat 2 -> approve rejects STALE_REPORT_SNAPSHOT
     const subRep = await ownerRepo.submitReportRevision({
       tenantId: DEV_TENANT_A,
       bookingId: ownBookId,
       actorId: DEV_USER_IDS.agencyA,
       notes: 'Rev 1 snapshot before seat 2',
     });
-    assert.match(subRep.report.notes ?? '', /\[evidence_sha256:[0-9a-f]{64}\]/);
+    assert.match(subRep.report.evidenceFingerprint ?? '', /^[0-9a-f]{64}$/);
+    assert.equal(subRep.report.notes, 'Rev 1 snapshot before seat 2');
     await ownerRepo.replaceBookingAssignmentsAtomic({
       tenantId: DEV_TENANT_A,
       bookingId: ownBookId,
       actorId: DEV_USER_IDS.agencyA,
       actorRole: 'AGENCY',
-      expectedVersion: subRep.booking.rowVersion,
+      expectedVersion: adminAssigned.booking.rowVersion,
       seats: [
         { seatNo: 1, workerId: DEV_WORKER_IDS.workerA1 },
         { seatNo: 2, workerId: DEV_WORKER_IDS.workerA2 },
@@ -2771,6 +2847,92 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
         (err as { status: number; code: string }).status === 409 &&
         (err as { status: number; code: string }).code === 'STALE_REPORT_SNAPSHOT'
     );
+
+    // P1-12: async verifyPassword returns a Promise and validates correctly
+    const asyncHash = hashPassword('AsyncScrypt!Test99');
+    const pwPromise = verifyPassword('AsyncScrypt!Test99', asyncHash);
+    assert.ok(pwPromise instanceof Promise, 'verifyPassword must be async');
+    assert.equal(await pwPromise, true);
+    assert.equal(await verifyPassword('WrongPass!Test99', asyncHash), false);
+
+    // P1-12: bounded rate-limiter map does NOT evict active locked-out keys + explicit global auth cap (429)
+    const capCtx = createProductApiContext({
+      productSessionSecret,
+      qrSigningSecret,
+      nodeEnv: 'test',
+      rateLimitMaxEntries: 1,
+      globalLoginRateLimitMax: 25,
+    });
+    const capServer = http.createServer((req, res) => {
+      void handleProductApiRequest(req, res, capCtx);
+    });
+    await new Promise<void>((resolve) => capServer.listen(0, '127.0.0.1', () => resolve()));
+    try {
+      const capBase = `http://127.0.0.1:${(capServer.address() as AddressInfo).port}`;
+      const capLogin = async (email: string) => {
+        const r = await fetch(`${capBase}/api/v1/auth/login`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email, password: 'bad-password-999' }),
+        });
+        return {
+          status: r.status,
+          body: (await r.json()) as { error?: string; scope?: string },
+        };
+      };
+      // Lock out key A (10 attempts fill its bucket)
+      for (let i = 0; i < 10; i += 1) {
+        const r = await capLogin('locked-a@example.demo');
+        assert.equal(r.status, 401);
+      }
+      const keyALocked = await capLogin('locked-a@example.demo');
+      assert.equal(keyALocked.status, 429);
+      assert.equal(keyALocked.body.scope, 'KEY');
+
+      // New key B must NOT evict locked key A — rejected with 429 CAPACITY
+      const keyBCapacity = await capLogin('flood-b@example.demo');
+      assert.equal(keyBCapacity.status, 429);
+      assert.equal(keyBCapacity.body.scope, 'CAPACITY');
+      assert.equal(capCtx.rateLimitState.size, 1);
+
+      // Key A remains locked out
+      const keyAStillLocked = await capLogin('locked-a@example.demo');
+      assert.equal(keyAStillLocked.status, 429);
+      assert.equal(keyAStillLocked.body.scope, 'KEY');
+    } finally {
+      await new Promise<void>((resolve) => capServer.close(() => resolve()));
+    }
+
+    const globalCtx = createProductApiContext({
+      productSessionSecret,
+      qrSigningSecret,
+      nodeEnv: 'test',
+      globalLoginRateLimitMax: 3,
+    });
+    const globalServer = http.createServer((req, res) => {
+      void handleProductApiRequest(req, res, globalCtx);
+    });
+    await new Promise<void>((resolve) => globalServer.listen(0, '127.0.0.1', () => resolve()));
+    try {
+      const gBase = `http://127.0.0.1:${(globalServer.address() as AddressInfo).port}`;
+      const gLogin = async (email: string) => {
+        const r = await fetch(`${gBase}/api/v1/auth/login`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email, password: 'bad-password-999' }),
+        });
+        return { status: r.status, headers: r.headers, body: (await r.json()) as { scope?: string } };
+      };
+      for (let i = 0; i < 3; i += 1) {
+        assert.equal((await gLogin(`global-${i}@example.demo`)).status, 401);
+      }
+      const fourth = await gLogin('global-3@example.demo');
+      assert.equal(fourth.status, 429);
+      assert.equal(fourth.body.scope, 'GLOBAL');
+      assert.ok(fourth.headers.get('retry-after'));
+    } finally {
+      await new Promise<void>((resolve) => globalServer.close(() => resolve()));
+    }
 
     // P1-12: login rate-limit verification (>10 attempts/60s -> 429 w/ Retry-After)
     let saw429 = false;

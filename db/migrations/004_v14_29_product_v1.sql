@@ -195,18 +195,19 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.idempotency_keys (
   FOREIGN KEY (tenant_id, actor_id) REFERENCES atithi_product_v1.users(tenant_id, id)
 );
 
--- 9. report_revisions — server-computed verified_headcount, no self-approval
+-- 9. report_revisions — server-computed verified_headcount & dedicated evidence_fingerprint, no self-approval
 CREATE TABLE IF NOT EXISTS atithi_product_v1.report_revisions (
-  tenant_id          UUID NOT NULL,
-  id                 UUID NOT NULL,
-  booking_id         UUID NOT NULL,
-  revision_no        INTEGER NOT NULL CHECK (revision_no >= 1),
-  submitted_by       UUID NOT NULL,
-  verified_headcount INTEGER NOT NULL CHECK (verified_headcount >= 0),
-  approved_by        UUID,
-  status             TEXT NOT NULL CHECK (status IN ('SUBMITTED', 'APPROVED', 'REVISION_REQUESTED')),
-  notes              TEXT NOT NULL DEFAULT '',
-  created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  tenant_id            UUID NOT NULL,
+  id                   UUID NOT NULL,
+  booking_id           UUID NOT NULL,
+  revision_no          INTEGER NOT NULL CHECK (revision_no >= 1),
+  submitted_by         UUID NOT NULL,
+  verified_headcount   INTEGER NOT NULL CHECK (verified_headcount >= 0),
+  approved_by          UUID,
+  status               TEXT NOT NULL CHECK (status IN ('SUBMITTED', 'APPROVED', 'REVISION_REQUESTED')),
+  notes                TEXT NOT NULL DEFAULT '',
+  evidence_fingerprint TEXT CHECK (evidence_fingerprint IS NULL OR evidence_fingerprint ~ '^[0-9a-f]{64}$'),
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
   CHECK (approved_by IS NULL OR approved_by <> submitted_by),
   PRIMARY KEY (tenant_id, id),
   UNIQUE (tenant_id, booking_id, revision_no),
@@ -214,6 +215,26 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.report_revisions (
   FOREIGN KEY (tenant_id, submitted_by) REFERENCES atithi_product_v1.users(tenant_id, id),
   FOREIGN KEY (tenant_id, approved_by) REFERENCES atithi_product_v1.users(tenant_id, id)
 );
+
+-- P1-06: Idempotent upgrade for existing V14.29..V14.29.4 databases
+ALTER TABLE atithi_product_v1.report_revisions
+  ADD COLUMN IF NOT EXISTS evidence_fingerprint TEXT;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1'
+      AND t.relname = 'report_revisions'
+      AND c.conname = 'chk_report_revisions_evidence_fingerprint'
+  ) THEN
+    ALTER TABLE atithi_product_v1.report_revisions
+      ADD CONSTRAINT chk_report_revisions_evidence_fingerprint
+      CHECK (evidence_fingerprint IS NULL OR evidence_fingerprint ~ '^[0-9a-f]{64}$');
+  END IF;
+END $$;
 
 -- 10. disputes — CAS row_version, no self-resolution
 CREATE TABLE IF NOT EXISTS atithi_product_v1.disputes (

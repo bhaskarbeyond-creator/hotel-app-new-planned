@@ -15,10 +15,9 @@ import {
   ALLOWED_DISPUTE_TRANSITIONS,
   PRODUCT_TOKEN_AUDIENCE,
   ProductApiError,
-  appendEvidenceTag,
   assertAttendanceTimeWindow,
   computeEvidenceFingerprint,
-  extractEvidenceTag,
+  isValidEvidenceFingerprint,
   type AssignmentStatus,
   type BookingStatus,
   type DisputeStatus,
@@ -101,6 +100,10 @@ function mapReport(r: Record<string, unknown>): ProductReportRevision {
     approvedBy: r.approved_by ? String(r.approved_by) : null,
     status: String(r.status) as ReportStatus,
     notes: String(r.notes ?? ''),
+    evidenceFingerprint:
+      typeof r.evidence_fingerprint === 'string' && r.evidence_fingerprint.length > 0
+        ? r.evidence_fingerprint.toLowerCase()
+        : null,
     createdAt: toIso(r.created_at as Date | string) ?? '',
   };
 }
@@ -141,7 +144,7 @@ async function computeLiveBookingEvidence(
   client: PoolClient,
   tenantId: string,
   bookingId: string
-): Promise<{ verifiedHeadcount: number; fingerprint: string }> {
+): Promise<{ verifiedHeadcount: number; unresolvedCheckIns: number; fingerprint: string }> {
   const [asgRes, evRes] = await Promise.all([
     client.query<{ id: string; status: string }>(
       `SELECT id, status
@@ -164,14 +167,16 @@ async function computeLiveBookingEvidence(
     if (row.event_type === 'CHECK_OUT') checkedOut.add(String(row.assignment_id).toLowerCase());
   }
   let verifiedHeadcount = 0;
+  let unresolvedCheckIns = 0;
   for (const assignmentId of checkedIn) {
     if (checkedOut.has(assignmentId)) verifiedHeadcount += 1;
+    else unresolvedCheckIns += 1;
   }
   const fingerprint = computeEvidenceFingerprint(
     asgRes.rows.map((r) => ({ id: String(r.id), status: String(r.status) })),
     evRes.rows.map((r) => ({ id: String(r.id), eventType: String(r.event_type) }))
   );
-  return { verifiedHeadcount, fingerprint };
+  return { verifiedHeadcount, unresolvedCheckIns, fingerprint };
 }
 
 const ASSIGNMENT_SELECT = `
@@ -527,9 +532,9 @@ export function createPgProductRepository(
           }
         }
         if (input.nextStatus === 'CLOSED') {
-          // P1-04 & P1-06: Require the LATEST report revision to be APPROVED and match live evidence fingerprint
-          const r = await client.query<{ status: ReportStatus; notes: string }>(
-            `SELECT status, notes
+          // P1-04 & P1-06: Require the LATEST report revision to be APPROVED, zero unresolved CHECK_INs, and matching dedicated evidence_fingerprint
+          const r = await client.query<{ status: ReportStatus; evidence_fingerprint: string | null }>(
+            `SELECT status, evidence_fingerprint
              FROM atithi_product_v1.report_revisions
              WHERE tenant_id = $1 AND booking_id = $2
              ORDER BY revision_no DESC
@@ -543,13 +548,27 @@ export function createPgProductRepository(
               'The latest report revision must be APPROVED before closing.'
             );
           }
-          const expectedFp = extractEvidenceTag(String(r.rows[0].notes ?? ''));
-          const { fingerprint: liveFp } = await computeLiveBookingEvidence(client, input.tenantId, input.bookingId);
-          if (!expectedFp || expectedFp !== liveFp) {
+          const { unresolvedCheckIns, fingerprint: liveFp } = await computeLiveBookingEvidence(
+            client,
+            input.tenantId,
+            input.bookingId
+          );
+          if (unresolvedCheckIns > 0) {
+            throw new ProductApiError(
+              409,
+              'UNRESOLVED_ATTENDANCE',
+              'Every checked-in worker must check out before closing the booking.'
+            );
+          }
+          const expectedFp =
+            typeof r.rows[0].evidence_fingerprint === 'string'
+              ? r.rows[0].evidence_fingerprint.toLowerCase()
+              : null;
+          if (!isValidEvidenceFingerprint(expectedFp) || expectedFp !== liveFp) {
             throw new ProductApiError(
               409,
               'STALE_REPORT_SNAPSHOT',
-              'Booking evidence changed after report approval. Submit and approve a fresh revision before closing.'
+              'Booking evidence changed or fingerprint missing after report approval. Submit and approve a fresh revision before closing.'
             );
           }
         }
@@ -680,16 +699,33 @@ export function createPgProductRepository(
           id: string;
           seat_no: number;
           worker_id: string;
+          worker_agency_id: string | null;
           status: AssignmentStatus;
           has_attendance: boolean;
         }>(
-          `SELECT a.id, a.seat_no, a.worker_id, a.status,
+          `SELECT a.id, a.seat_no, a.worker_id, w.agency_id AS worker_agency_id, a.status,
                   EXISTS (SELECT 1 FROM atithi_product_v1.attendance_events ae WHERE ae.tenant_id = a.tenant_id AND ae.assignment_id = a.id) AS has_attendance
            FROM atithi_product_v1.assignments a
+           LEFT JOIN atithi_product_v1.workers w ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
            WHERE a.tenant_id = $1 AND a.booking_id = $2 AND a.status IN ('OFFERED', 'ACCEPTED')
-           FOR UPDATE`,
+           FOR UPDATE OF a`,
           [input.tenantId, input.bookingId]
         );
+        // P1-01: Non-ADMIN AGENCY may not overwrite/modify a booking containing another agency's active assignments
+        if (input.actorRole === 'AGENCY') {
+          for (const cur of curRes.rows) {
+            if (
+              !cur.worker_agency_id ||
+              String(cur.worker_agency_id).toLowerCase() !== input.actorId.toLowerCase()
+            ) {
+              throw new ProductApiError(
+                403,
+                'FORBIDDEN',
+                'Agency cannot modify a booking that contains assignments owned by another agency.'
+              );
+            }
+          }
+        }
         const incomingBySeat = new Map(input.seats.map((s) => [s.seatNo, s.workerId.toLowerCase()]));
         for (const cur of curRes.rows) {
           const nextWorker = incomingBySeat.get(Number(cur.seat_no));
@@ -773,7 +809,7 @@ export function createPgProductRepository(
         }
 
         const curRes = await client.query(
-          `SELECT a.*, w.user_id AS worker_user_id,
+          `SELECT a.*, w.user_id AS worker_user_id, w.agency_id AS worker_agency_id,
                   EXISTS (SELECT 1 FROM atithi_product_v1.attendance_events ae WHERE ae.tenant_id = a.tenant_id AND ae.assignment_id = a.id) AS has_attendance
            FROM atithi_product_v1.assignments a
            LEFT JOIN atithi_product_v1.workers w ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
@@ -785,6 +821,16 @@ export function createPgProductRepository(
         const row = curRes.rows[0];
         if (input.actor.role === 'WORKER' && String(row.worker_user_id ?? '') !== input.actor.sub) {
           throw new ProductApiError(403, 'FORBIDDEN');
+        }
+        if (
+          input.actor.role === 'AGENCY' &&
+          (!row.worker_agency_id || String(row.worker_agency_id).toLowerCase() !== input.actor.sub.toLowerCase())
+        ) {
+          throw new ProductApiError(
+            403,
+            'FORBIDDEN',
+            'Agency may only update assignments for workers owned by its own agency.'
+          );
         }
         const curVersion = Number(row.row_version);
         if (curVersion !== input.expectedVersion) {
@@ -989,8 +1035,8 @@ export function createPgProductRepository(
         );
         const ins = await client.query(
           `INSERT INTO atithi_product_v1.report_revisions
-             (tenant_id, id, booking_id, revision_no, submitted_by, verified_headcount, approved_by, status, notes)
-           VALUES ($1, $2, $3, $4, $5, $6, NULL, 'SUBMITTED', $7)
+             (tenant_id, id, booking_id, revision_no, submitted_by, verified_headcount, approved_by, status, notes, evidence_fingerprint)
+           VALUES ($1, $2, $3, $4, $5, $6, NULL, 'SUBMITTED', $7, $8)
            RETURNING *`,
           [
             input.tenantId,
@@ -999,7 +1045,8 @@ export function createPgProductRepository(
             Number(revRes.rows[0]?.next_rev ?? 1),
             input.actorId,
             verifiedHeadcount,
-            appendEvidenceTag(input.notes, fingerprint),
+            input.notes,
+            fingerprint,
           ]
         );
         if (booking.status === 'IN_PROGRESS') {
@@ -1039,7 +1086,8 @@ export function createPgProductRepository(
         if (current.submittedBy === input.actorId) {
           throw new ProductApiError(403, 'SELF_APPROVAL_FORBIDDEN', 'Submitter cannot approve their own report.');
         }
-        const storedFp = extractEvidenceTag(current.notes);
+        let booking = mapBooking(bRes.rows[0]);
+        const storedFp = current.evidenceFingerprint;
         if (input.nextStatus === 'APPROVED') {
           const latestRes = await client.query<{ max_rev: number }>(
             `SELECT COALESCE(MAX(revision_no), 0)::int AS max_rev
@@ -1054,25 +1102,32 @@ export function createPgProductRepository(
               'Only the latest report revision may be approved.'
             );
           }
-          // P1-06: Reject approving a stale snapshot if completed shifts or evidence fingerprint changed after submission
-          const { verifiedHeadcount: liveVerified, fingerprint: liveFp } = await computeLiveBookingEvidence(
-            client,
-            input.tenantId,
-            current.bookingId
-          );
-          if (liveVerified !== current.verifiedHeadcount || !storedFp || storedFp !== liveFp) {
+          // P1-06: Reject approving a stale snapshot if completed shifts or dedicated evidence_fingerprint changed/missing
+          const {
+            verifiedHeadcount: liveVerified,
+            unresolvedCheckIns,
+            fingerprint: liveFp,
+          } = await computeLiveBookingEvidence(client, input.tenantId, current.bookingId);
+          if (
+            liveVerified !== current.verifiedHeadcount ||
+            !isValidEvidenceFingerprint(storedFp) ||
+            storedFp !== liveFp
+          ) {
             throw new ProductApiError(
               409,
               'STALE_REPORT_SNAPSHOT',
-              'Attendance or roster evidence changed after report submission. Submit a fresh report revision before approving.'
+              'Attendance or roster evidence changed or fingerprint missing after report submission. Submit a fresh report revision before approving.'
+            );
+          }
+          // P1-04: Automatic closure on report approval requires zero unresolved CHECK_INs
+          if (booking.status === 'RECONCILING' && unresolvedCheckIns > 0) {
+            throw new ProductApiError(
+              409,
+              'UNRESOLVED_ATTENDANCE',
+              'Every checked-in worker must check out before closing the booking.'
             );
           }
         }
-        const mergedNotes = input.notes
-          ? storedFp
-            ? appendEvidenceTag(input.notes, storedFp)
-            : input.notes
-          : null;
         const upd = await client.query(
           `UPDATE atithi_product_v1.report_revisions
            SET status = $3,
@@ -1080,9 +1135,8 @@ export function createPgProductRepository(
                notes = COALESCE($5, notes)
            WHERE tenant_id = $1 AND id = $2
            RETURNING *`,
-          [input.tenantId, input.reportId, input.nextStatus, input.actorId, mergedNotes]
+          [input.tenantId, input.reportId, input.nextStatus, input.actorId, input.notes ?? null]
         );
-        let booking = mapBooking(bRes.rows[0]);
         if (input.nextStatus === 'APPROVED' && booking.status === 'RECONCILING') {
           const bUpd = await client.query(
             `UPDATE atithi_product_v1.bookings SET status = 'CLOSED', row_version = row_version + 1

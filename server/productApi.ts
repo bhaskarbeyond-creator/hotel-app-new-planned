@@ -2,20 +2,20 @@
  * AtithiOps V14.29 — Hardened Product V1 API Router (15 `/api/v1` Routes)
  *
  * Security & Integrity Guarantees:
- *   - P0-01: Per-user salted `crypto.scryptSync` + `crypto.timingSafeEqual` (zero shared passcode, zero hardcoded prod creds)
+ *   - P0-01: Per-user salted `crypto.scrypt` + `crypto.timingSafeEqual` (zero shared passcode, zero hardcoded prod creds)
  *   - P0-02: Audience-isolated HMAC-SHA256 product tokens signed with `PRODUCT_SESSION_SECRET`,
  *            `aud: 'product-v1'`, `typ: 'product-session'`, durable `sessions` revocation check (`jti`)
  *   - P0-03: Fail closed in `NODE_ENV=production` unless `PRODUCT_SESSION_SECRET` (>=32 chars, distinct
  *            from `SESSION_SECRET`) AND a durable PostgreSQL repository are configured
- *   - P1-01: Object-level participation authz (WORKER sees ONLY assigned bookings/reports/disputes)
+ *   - P1-01: Object-level participation & agency ownership authz (WORKER assigned-only; AGENCY own-workers & own-booking roster only)
  *   - P1-02: Read-inside-tx / lock semantics + CAS `row_version` (`409 STALE_VERSION`)
  *   - P1-03: Non-destructive roster replacement (`replaces_id`, preserves seats, blocks removing attended seats)
- *   - P1-04: Explicit booking & assignment state-transition matrices with operational preconditions
+ *   - P1-04: Explicit booking & assignment state-transition matrices; blocks `CLOSED` when unresolved `CHECK_IN` exists (`409 UNRESOLVED_ATTENDANCE`)
  *   - P1-05: Purpose-bound single-use QR grants (`CHECK_IN` | `CHECK_OUT`); rejects `CHECK_OUT` without prior `CHECK_IN` (`409 INVALID_CLOCK_SEQUENCE`)
- *   - P1-06: Server-computed `verifiedHeadcount` from append-only `attendance_events`; forbids self-approval (`403`); approved reports immutable (`409`)
+ *   - P1-06: Server-computed `verifiedHeadcount` + dedicated immutable `evidenceFingerprint` column; forbids self-approval (`403`); approved reports immutable (`409`)
  *   - P1-07: Only booking participants may open disputes; forbids self-resolution (`403`)
  *   - P1-08: Scoped idempotency `(tenant_id, actor_id, operation, idempotency_key)` with fingerprint mismatch (`409`)
- *   - P1-12: Bounded rate-limiter map (expired entry pruning + hard max size cap)
+ *   - P1-12: Async `scrypt` password verification, bounded rate-limiter map (never evicts locked keys), global auth-attempt cap (`429`)
  *   - P2-04: Safe `decodeURIComponent` returning `400 MALFORMED_ID`
  */
 
@@ -36,6 +36,7 @@ const MAX_IAT_FUTURE_SKEW_SEC = 60;
 const LOGIN_RATE_LIMIT_MAX = 10;
 const LOGIN_RATE_LIMIT_WINDOW_MS = 60_000;
 const MAX_RATE_LIMIT_ENTRIES = 5_000;
+const GLOBAL_LOGIN_RATE_LIMIT_MAX = 200;
 const MAX_QR_TTL_MS = 15 * 60 * 1000;
 const DEFAULT_QR_TTL_MS = 5 * 60 * 1000;
 
@@ -191,6 +192,7 @@ export interface ProductReportRevision {
   approvedBy: string | null;
   status: ReportStatus;
   notes: string;
+  evidenceFingerprint: string | null;
   createdAt: string;
 }
 
@@ -327,7 +329,7 @@ export interface ProductRepository {
 // ---------------------------------------------------------------------------
 
 const HOUR_MS = 60 * 60 * 1000;
-const REPORT_EVIDENCE_TAG_PREFIX = '[evidence_sha256:';
+const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/;
 
 export function assertAttendanceTimeWindow(
   purpose: QrPurpose,
@@ -374,22 +376,30 @@ export function computeEvidenceFingerprint(
     .digest('hex');
 }
 
-export function appendEvidenceTag(notes: string, fingerprint: string): string {
-  const stripped = notes.replace(/\s*\[evidence_sha256:[0-9a-f]{64}\]\s*$/i, '').trim();
-  return `${stripped} ${REPORT_EVIDENCE_TAG_PREFIX}${fingerprint}]`.trim();
-}
-
-export function extractEvidenceTag(notes: string): string | null {
-  const match = notes.match(/\[evidence_sha256:([0-9a-f]{64})\]\s*$/i);
-  return match ? match[1].toLowerCase() : null;
+export function isValidEvidenceFingerprint(value: unknown): value is string {
+  return typeof value === 'string' && SHA256_HEX_REGEX.test(value);
 }
 
 // ---------------------------------------------------------------------------
-// Password hashing (P0-01): per-user salted scrypt + timingSafeEqual
+// Password hashing (P0-01 / P1-12): per-user salted async scrypt + timingSafeEqual
 // ---------------------------------------------------------------------------
 
 const SCRYPT_KEY_LEN = 64;
 const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1 } as const;
+
+function scryptAsync(
+  password: string,
+  salt: string,
+  keylen: number,
+  options: crypto.ScryptOptions
+): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, keylen, options, (err, derivedKey) => {
+      if (err) reject(err);
+      else resolve(derivedKey);
+    });
+  });
+}
 
 export function hashPassword(password: string): string {
   if (typeof password !== 'string' || password.length < 8) {
@@ -400,14 +410,14 @@ export function hashPassword(password: string): string {
   return `scrypt$${salt}$${derived}`;
 }
 
-export function verifyPassword(password: string, storedHash: string): boolean {
+export async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
   if (typeof password !== 'string' || typeof storedHash !== 'string') return false;
   const parts = storedHash.split('$');
   if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
   const [, saltHex, hashHex] = parts;
   if (!/^[0-9a-f]{32}$/i.test(saltHex) || !/^[0-9a-f]{128}$/i.test(hashHex)) return false;
   try {
-    const derived = crypto.scryptSync(password, saltHex, SCRYPT_KEY_LEN, SCRYPT_PARAMS);
+    const derived = await scryptAsync(password, saltHex, SCRYPT_KEY_LEN, SCRYPT_PARAMS);
     const expected = Buffer.from(hashHex, 'hex');
     if (derived.length !== expected.length) return false;
     return crypto.timingSafeEqual(derived, expected);
@@ -761,7 +771,10 @@ export function createInMemoryProductRepository(options?: {
     };
   };
 
-  const countVerifiedHeadcount = (tenantId: string, bookingId: string): number => {
+  const countAttendanceSummary = (
+    tenantId: string,
+    bookingId: string
+  ): { verifiedHeadcount: number; unresolvedCheckIns: number } => {
     const checkedIn = new Set<string>();
     const checkedOut = new Set<string>();
     for (const ev of attendance.values()) {
@@ -769,11 +782,13 @@ export function createInMemoryProductRepository(options?: {
       if (ev.eventType === 'CHECK_IN') checkedIn.add(ev.assignmentId);
       if (ev.eventType === 'CHECK_OUT') checkedOut.add(ev.assignmentId);
     }
-    let count = 0;
+    let verifiedHeadcount = 0;
+    let unresolvedCheckIns = 0;
     for (const assignmentId of checkedIn) {
-      if (checkedOut.has(assignmentId)) count += 1;
+      if (checkedOut.has(assignmentId)) verifiedHeadcount += 1;
+      else unresolvedCheckIns += 1;
     }
-    return count;
+    return { verifiedHeadcount, unresolvedCheckIns };
   };
 
   const hasAssignmentAttendance = (tenantId: string, assignmentId: string): boolean => {
@@ -959,7 +974,15 @@ export function createInMemoryProductRepository(options?: {
             'The latest report revision must be APPROVED before closing.'
           );
         }
-        const expectedFp = extractEvidenceTag(latest.notes);
+        const { unresolvedCheckIns } = countAttendanceSummary(input.tenantId, input.bookingId);
+        if (unresolvedCheckIns > 0) {
+          throw new ProductApiError(
+            409,
+            'UNRESOLVED_ATTENDANCE',
+            'Every checked-in worker must check out before closing the booking.'
+          );
+        }
+        const expectedFp = latest.evidenceFingerprint;
         const liveFp = computeEvidenceFingerprint(
           Array.from(assignments.values()).filter(
             (a) => a.tenantId === input.tenantId && a.bookingId === input.bookingId
@@ -968,11 +991,11 @@ export function createInMemoryProductRepository(options?: {
             (e) => e.tenantId === input.tenantId && e.bookingId === input.bookingId
           )
         );
-        if (!expectedFp || expectedFp !== liveFp) {
+        if (!isValidEvidenceFingerprint(expectedFp) || expectedFp !== liveFp) {
           throw new ProductApiError(
             409,
             'STALE_REPORT_SNAPSHOT',
-            'Booking evidence changed after report approval. Submit and approve a fresh revision before closing.'
+            'Booking evidence changed or fingerprint missing after report approval. Submit and approve a fresh revision before closing.'
           );
         }
       }
@@ -1056,13 +1079,27 @@ export function createInMemoryProductRepository(options?: {
         }
       }
 
-      // Check non-destructive invariant (P1-03): never remove or replace seats that already have attendance!
+      // P1-01: Non-ADMIN AGENCY may not overwrite/modify a booking containing another agency's active assignments
       const currentActive = Array.from(assignments.values()).filter(
         (a) =>
           a.tenantId === input.tenantId &&
           a.bookingId === input.bookingId &&
           (a.status === 'OFFERED' || a.status === 'ACCEPTED')
       );
+      if (input.actorRole === 'AGENCY') {
+        for (const cur of currentActive) {
+          const curWorker = workers.get(tKey(input.tenantId, cur.workerId));
+          if (!curWorker?.agencyId || curWorker.agencyId.toLowerCase() !== input.actorId.toLowerCase()) {
+            throw new ProductApiError(
+              403,
+              'FORBIDDEN',
+              'Agency cannot modify a booking that contains assignments owned by another agency.'
+            );
+          }
+        }
+      }
+
+      // Check non-destructive invariant (P1-03): never remove or replace seats that already have attendance!
       const seatToIncoming = new Map(input.seats.map((s) => [s.seatNo, s.workerId.toLowerCase()]));
       for (const cur of currentActive) {
         const nextWorker = seatToIncoming.get(cur.seatNo);
@@ -1144,6 +1181,16 @@ export function createInMemoryProductRepository(options?: {
       const w = workers.get(tKey(input.tenantId, current.workerId));
       if (input.actor.role === 'WORKER' && w?.userId !== input.actor.sub) {
         throw new ProductApiError(403, 'FORBIDDEN');
+      }
+      if (
+        input.actor.role === 'AGENCY' &&
+        (!w?.agencyId || w.agencyId.toLowerCase() !== input.actor.sub.toLowerCase())
+      ) {
+        throw new ProductApiError(
+          403,
+          'FORBIDDEN',
+          'Agency may only update assignments for workers owned by its own agency.'
+        );
       }
       if (current.rowVersion !== input.expectedVersion) {
         throw new ProductApiError(409, 'STALE_VERSION');
@@ -1270,8 +1317,8 @@ export function createInMemoryProductRepository(options?: {
         (r) => r.tenantId === input.tenantId && r.bookingId === input.bookingId
       );
       const maxRev = existing.reduce((acc, r) => Math.max(acc, r.revisionNo), 0);
-      // P1-06: Always server-compute verifiedHeadcount and canonical evidence fingerprint
-      const verifiedHeadcount = countVerifiedHeadcount(input.tenantId, input.bookingId);
+      // P1-06: Always server-compute verifiedHeadcount and store canonical SHA-256 evidence fingerprint in dedicated column
+      const { verifiedHeadcount } = countAttendanceSummary(input.tenantId, input.bookingId);
       const evidenceFp = computeEvidenceFingerprint(
         Array.from(assignments.values()).filter(
           (a) => a.tenantId === input.tenantId && a.bookingId === input.bookingId
@@ -1289,7 +1336,8 @@ export function createInMemoryProductRepository(options?: {
         verifiedHeadcount,
         approvedBy: null,
         status: 'SUBMITTED',
-        notes: appendEvidenceTag(input.notes, evidenceFp),
+        notes: input.notes,
+        evidenceFingerprint: evidenceFp,
         createdAt: new Date().toISOString(),
       };
       reports.set(tKey(input.tenantId, report.id), report);
@@ -1311,7 +1359,10 @@ export function createInMemoryProductRepository(options?: {
       if (report.submittedBy === input.actorId) {
         throw new ProductApiError(403, 'SELF_APPROVAL_FORBIDDEN', 'Submitter cannot approve their own report.');
       }
-      const storedFp = extractEvidenceTag(report.notes);
+      const bKey = tKey(input.tenantId, report.bookingId);
+      const booking = bookings.get(bKey);
+      if (!booking) throw new ProductApiError(404, 'NOT_FOUND');
+      const storedFp = report.evidenceFingerprint;
       if (input.nextStatus === 'APPROVED') {
         let maxRev = report.revisionNo;
         for (const r of reports.values()) {
@@ -1326,7 +1377,10 @@ export function createInMemoryProductRepository(options?: {
             'Only the latest report revision may be approved.'
           );
         }
-        const liveVerified = countVerifiedHeadcount(input.tenantId, report.bookingId);
+        const { verifiedHeadcount: liveVerified, unresolvedCheckIns } = countAttendanceSummary(
+          input.tenantId,
+          report.bookingId
+        );
         const liveFp = computeEvidenceFingerprint(
           Array.from(assignments.values()).filter(
             (a) => a.tenantId === input.tenantId && a.bookingId === report.bookingId
@@ -1335,29 +1389,34 @@ export function createInMemoryProductRepository(options?: {
             (e) => e.tenantId === input.tenantId && e.bookingId === report.bookingId
           )
         );
-        if (liveVerified !== report.verifiedHeadcount || !storedFp || storedFp !== liveFp) {
+        if (
+          liveVerified !== report.verifiedHeadcount ||
+          !isValidEvidenceFingerprint(storedFp) ||
+          storedFp !== liveFp
+        ) {
           throw new ProductApiError(
             409,
             'STALE_REPORT_SNAPSHOT',
-            'Attendance or roster evidence changed after report submission. Submit a fresh report revision before approving.'
+            'Attendance or roster evidence changed or fingerprint missing after report submission. Submit a fresh report revision before approving.'
+          );
+        }
+        // P1-04: Automatic closure on report approval requires zero unresolved CHECK_INs
+        if (booking.status === 'RECONCILING' && unresolvedCheckIns > 0) {
+          throw new ProductApiError(
+            409,
+            'UNRESOLVED_ATTENDANCE',
+            'Every checked-in worker must check out before closing the booking.'
           );
         }
       }
-      const nextNotes = input.notes
-        ? storedFp
-          ? appendEvidenceTag(input.notes, storedFp)
-          : input.notes
-        : report.notes;
       const nextReport: ProductReportRevision = {
         ...report,
         status: input.nextStatus,
         approvedBy: input.nextStatus === 'APPROVED' ? input.actorId : report.approvedBy,
-        notes: nextNotes,
+        notes: input.notes ?? report.notes,
+        evidenceFingerprint: storedFp,
       };
       reports.set(rKey, nextReport);
-      const bKey = tKey(input.tenantId, report.bookingId);
-      const booking = bookings.get(bKey);
-      if (!booking) throw new ProductApiError(404, 'NOT_FOUND');
       const nextBooking: ProductBooking =
         input.nextStatus === 'APPROVED' && booking.status === 'RECONCILING'
           ? { ...booking, status: 'CLOSED', rowVersion: booking.rowVersion + 1 }
@@ -1460,6 +1519,9 @@ export interface ProductApiConfig {
   nodeEnv?: string;
   repository?: ProductRepository;
   rateLimitState?: Map<string, number[]>;
+  rateLimitMaxEntries?: number;
+  globalLoginRateLimitMax?: number;
+  globalLoginTimestamps?: number[];
   devPasswordMap?: Record<string, string>;
 }
 
@@ -1469,6 +1531,9 @@ export interface ProductApiContext {
   nodeEnv: string;
   repository: ProductRepository;
   rateLimitState: Map<string, number[]>;
+  rateLimitMaxEntries: number;
+  globalLoginRateLimitMax: number;
+  globalLoginTimestamps: number[];
 }
 
 export function createProductApiContext(config?: ProductApiConfig): ProductApiContext {
@@ -1518,6 +1583,17 @@ export function createProductApiContext(config?: ProductApiConfig): ProductApiCo
     nodeEnv,
     repository: config?.repository ?? createInMemoryProductRepository({ devPasswordMap: envDevPasswordMap }),
     rateLimitState: config?.rateLimitState ?? new Map<string, number[]>(),
+    rateLimitMaxEntries:
+      config?.rateLimitMaxEntries && Number.isSafeInteger(config.rateLimitMaxEntries) && config.rateLimitMaxEntries >= 1
+        ? config.rateLimitMaxEntries
+        : MAX_RATE_LIMIT_ENTRIES,
+    globalLoginRateLimitMax:
+      config?.globalLoginRateLimitMax &&
+      Number.isSafeInteger(config.globalLoginRateLimitMax) &&
+      config.globalLoginRateLimitMax >= 1
+        ? config.globalLoginRateLimitMax
+        : GLOBAL_LOGIN_RATE_LIMIT_MAX,
+    globalLoginTimestamps: config?.globalLoginTimestamps ?? [],
   };
 }
 
@@ -1629,13 +1705,37 @@ function parseRequiredVersion(
   return { ok: true, version: val };
 }
 
-// P1-12: Bounded login rate-limiter map with expired pruning + hard size cap
+// P1-12: Bounded login rate-limiter map (never evicts active locked-out keys) + explicit global cap
 function checkLoginRateLimit(
   state: Map<string, number[]>,
   key: string,
-  nowMs: number
-): { allowed: true } | { allowed: false; retryAfterSec: number } {
+  nowMs: number,
+  options: {
+    maxEntries: number;
+    globalTimestamps: number[];
+    globalMax: number;
+  }
+): { allowed: true } | { allowed: false; retryAfterSec: number; scope: 'KEY' | 'GLOBAL' | 'CAPACITY' } {
   const cutoff = nowMs - LOGIN_RATE_LIMIT_WINDOW_MS;
+
+  // 1. Explicit global auth-attempt cap across all callers
+  let writeIdx = 0;
+  for (let i = 0; i < options.globalTimestamps.length; i += 1) {
+    if (options.globalTimestamps[i] > cutoff) {
+      options.globalTimestamps[writeIdx] = options.globalTimestamps[i];
+      writeIdx += 1;
+    }
+  }
+  options.globalTimestamps.length = writeIdx;
+  if (options.globalTimestamps.length >= options.globalMax) {
+    const retryAfterSec = Math.max(
+      1,
+      Math.ceil((options.globalTimestamps[0] + LOGIN_RATE_LIMIT_WINDOW_MS - nowMs) / 1000)
+    );
+    return { allowed: false, retryAfterSec, scope: 'GLOBAL' };
+  }
+
+  // 2. Prune expired entries/timestamps from bounded map
   for (const [k, timestamps] of state) {
     const kept = timestamps.filter((t) => t > cutoff);
     if (kept.length === 0) {
@@ -1644,6 +1744,7 @@ function checkLoginRateLimit(
       state.set(k, kept);
     }
   }
+
   const existing = (state.get(key) ?? []).filter((t) => t > cutoff);
   if (existing.length >= LOGIN_RATE_LIMIT_MAX) {
     const retryAfterSec = Math.max(
@@ -1651,14 +1752,34 @@ function checkLoginRateLimit(
       Math.ceil((existing[0] + LOGIN_RATE_LIMIT_WINDOW_MS - nowMs) / 1000)
     );
     state.set(key, existing);
-    return { allowed: false, retryAfterSec };
+    return { allowed: false, retryAfterSec, scope: 'KEY' };
   }
-  if (!state.has(key) && state.size >= MAX_RATE_LIMIT_ENTRIES) {
-    const oldestKey = state.keys().next().value;
-    if (oldestKey !== undefined) state.delete(oldestKey);
+
+  // 3. Enforce map cap WITHOUT evicting active locked-out keys
+  if (!state.has(key) && state.size >= options.maxEntries) {
+    let evicted = false;
+    let earliestUnlockMs = Number.POSITIVE_INFINITY;
+    for (const [k, timestamps] of state) {
+      if (timestamps.length < LOGIN_RATE_LIMIT_MAX) {
+        state.delete(k);
+        evicted = true;
+        break;
+      }
+      if (timestamps[0] < earliestUnlockMs) {
+        earliestUnlockMs = timestamps[0];
+      }
+    }
+    if (!evicted) {
+      const retryAfterSec = Number.isFinite(earliestUnlockMs)
+        ? Math.max(1, Math.ceil((earliestUnlockMs + LOGIN_RATE_LIMIT_WINDOW_MS - nowMs) / 1000))
+        : 60;
+      return { allowed: false, retryAfterSec, scope: 'CAPACITY' };
+    }
   }
+
   existing.push(nowMs);
   state.set(key, existing);
+  options.globalTimestamps.push(nowMs);
   return { allowed: true };
 }
 
@@ -1738,12 +1859,16 @@ export async function handleProductApiRequest(
         return true;
       }
 
-      const rate = checkLoginRateLimit(ctx.rateLimitState, getClientRateKey(req, email), Date.now());
+      const rate = checkLoginRateLimit(ctx.rateLimitState, getClientRateKey(req, email), Date.now(), {
+        maxEntries: ctx.rateLimitMaxEntries,
+        globalTimestamps: ctx.globalLoginTimestamps,
+        globalMax: ctx.globalLoginRateLimitMax,
+      });
       if (!rate.allowed) {
         sendJson(
           res,
           429,
-          { error: 'RATE_LIMITED', retryAfterSec: rate.retryAfterSec },
+          { error: 'RATE_LIMITED', scope: rate.scope, retryAfterSec: rate.retryAfterSec },
           { 'Retry-After': String(rate.retryAfterSec) }
         );
         return true;
@@ -1772,13 +1897,13 @@ export async function handleProductApiRequest(
         email,
         tenantFilter ? { tenantId: tenantFilter } : undefined
       );
-      // Verify against scrypt hash even if no account matches to limit timing disclosure
+      // Verify against async scrypt hash even if no account matches to limit timing disclosure without blocking event loop
       const matches: ProductUserRecord[] = [];
       if (candidates.length === 0) {
-        verifyPassword(password, `scrypt$${'0'.repeat(32)}$${'0'.repeat(128)}`);
+        await verifyPassword(password, `scrypt$${'0'.repeat(32)}$${'0'.repeat(128)}`);
       } else {
         for (const candidate of candidates) {
-          const pwOk = verifyPassword(password, candidate.passwordHash);
+          const pwOk = await verifyPassword(password, candidate.passwordHash);
           const roleOk = !requestedRole || requestedRole === candidate.role;
           if (pwOk && roleOk && candidate.active) {
             matches.push(candidate);
