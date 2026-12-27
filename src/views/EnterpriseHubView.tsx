@@ -9,14 +9,18 @@ import {
   AlertTriangle,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   FileSpreadsheet,
+  IdCard,
   Info,
   LayoutList,
   PhoneCall,
   PlusSquare,
   QrCode,
+  ShieldCheck,
   Smartphone,
   Upload,
+  Users,
   GitBranch,
   MapPin,
 } from 'lucide-react';
@@ -40,8 +44,24 @@ import { useI18n, type SupportedLang } from '../i18n';
 
 const LazyAgencyCsvImportPanel = lazy(() => import('../components/AgencyCsvImportPanel'));
 const LazySupervisorSignOffPad = lazy(() => import('../components/SupervisorSignOffPad'));
+const LazyDpdpConsentPanel = lazy(() => import('../components/DpdpConsentPanel'));
+const LazyWorkerKycPanel = lazy(() => import('../components/WorkerKycPanel'));
+const LazyBuyerMusterPanel = lazy(() => import('../components/BuyerMusterPanel'));
+const LazyWorkerMyShiftPanel = lazy(() => import('../components/WorkerMyShiftPanel'));
 
-type HubTab = 'directory' | 'approvals' | 'reports' | 'cities' | 'csv' | 'mobile' | 'composer' | 'detail';
+type HubTab =
+  | 'directory'
+  | 'muster'
+  | 'approvals'
+  | 'reports'
+  | 'cities'
+  | 'csv'
+  | 'mobile'
+  | 'myshift'
+  | 'kyc'
+  | 'dpdp'
+  | 'composer'
+  | 'detail';
 type ShiftStatus = 'OPEN' | 'ALLOCATED' | 'IN_PROGRESS' | 'RECONCILING' | 'CLOSED' | 'CANCELLED';
 
 interface PreviewBookingRow {
@@ -263,11 +283,15 @@ const HUB_COPY: Record<
       'Synthetic preview data only — no live financial settlement, statutory filing, or production database writes occur in this hub.',
     tabs: {
       directory: 'Bookings',
+      muster: 'Muster',
       approvals: 'Approvals',
       reports: 'Reports & Tax',
       cities: 'City Readiness',
       csv: 'CSV Import',
       mobile: 'Worker Pass',
+      myshift: 'My Shift',
+      kyc: 'Worker KYC',
+      dpdp: 'DPDP Consent',
       composer: 'Post Shift',
       detail: 'Shift Detail',
     },
@@ -300,11 +324,15 @@ const HUB_COPY: Record<
       'ఇది నమూనా ప్రివ్యూ డేటా మాత్రమే — ఇక్కడ ప్రత్యక్ష చెల్లింపులు, పన్ను దాఖలాలు లేదా ప్రొడక్షన్ డేటాబేస్ మార్పులు జరగవు.',
     tabs: {
       directory: 'బుకింగ్స్',
+      muster: 'మస్టర్',
       approvals: 'ఆమోదాలు',
       reports: 'నివేదికలు & పన్ను',
       cities: 'నగరాల సిద్ధత',
       csv: 'CSV దిగుమతి',
       mobile: 'వర్కర్ పాస్',
+      myshift: 'నా షిఫ్ట్',
+      kyc: 'వర్కర్ KYC',
+      dpdp: 'DPDP సమ్మతి',
       composer: 'షిఫ్ట్ పోస్ట్',
       detail: 'షిఫ్ట్ వివరాలు',
     },
@@ -337,11 +365,15 @@ const HUB_COPY: Record<
       'यह केवल सिंथेटिक प्रीव्यू डेटा है — यहाँ कोई लाइव वित्तीय निपटान, वैधानिक फाइलिंग या प्रोडक्शन डेटाबेस बदलाव नहीं होता।',
     tabs: {
       directory: 'बुकिंग्स',
+      muster: 'मस्टर',
       approvals: 'अनुमोदन',
       reports: 'रिपोर्ट व कर',
       cities: 'शहर तत्परता',
       csv: 'CSV आयात',
       mobile: 'वर्कर पास',
+      myshift: 'मेरी शिफ्ट',
+      kyc: 'वर्कर KYC',
+      dpdp: 'DPDP सहमति',
       composer: 'शिफ्ट पोस्ट',
       detail: 'शिफ्ट विवरण',
     },
@@ -633,11 +665,15 @@ export function EnterpriseHubView() {
 
   const tabItems: Array<{ id: HubTab; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'directory', icon: LayoutList },
+    { id: 'muster', icon: Users },
     { id: 'approvals', icon: ClipboardCheck },
     { id: 'reports', icon: FileSpreadsheet },
     { id: 'cities', icon: MapPin },
     { id: 'csv', icon: Upload },
     { id: 'mobile', icon: Smartphone },
+    { id: 'myshift', icon: Clock },
+    { id: 'kyc', icon: IdCard },
+    { id: 'dpdp', icon: ShieldCheck },
     { id: 'composer', icon: PlusSquare },
     { id: 'detail', icon: GitBranch },
   ];
@@ -674,6 +710,7 @@ export function EnterpriseHubView() {
                 key={id}
                 type="button"
                 role="tab"
+                data-testid={`tab-${id}`}
                 aria-selected={active}
                 onClick={() => setTab(id)}
                 className={`min-h-11 px-3.5 py-2 inline-flex items-center gap-2 text-xs font-medium rounded-t-md border-b-2 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
@@ -845,6 +882,66 @@ export function EnterpriseHubView() {
           }
         >
           <LazyAgencyCsvImportPanel />
+        </Suspense>
+      )}
+
+      {tab === 'muster' && (
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
+            >
+              Loading supervisor muster mode…
+            </div>
+          }
+        >
+          <LazyBuyerMusterPanel />
+        </Suspense>
+      )}
+
+      {tab === 'myshift' && (
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
+            >
+              Loading shift card…
+            </div>
+          }
+        >
+          <LazyWorkerMyShiftPanel />
+        </Suspense>
+      )}
+
+      {tab === 'kyc' && (
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
+            >
+              Loading worker KYC preview…
+            </div>
+          }
+        >
+          <LazyWorkerKycPanel />
+        </Suspense>
+      )}
+
+      {tab === 'dpdp' && (
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
+            >
+              Loading DPDP privacy & consent notice…
+            </div>
+          }
+        >
+          <LazyDpdpConsentPanel />
         </Suspense>
       )}
 

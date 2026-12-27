@@ -4043,7 +4043,7 @@ test('[T-V1427-01] V14.27 Wave 0 Foundation: SCREEN_REGISTRY uniqueness, UNIVERS
     seen.add(entry.id);
   }
   assert.equal(seen.size, SCREEN_REGISTRY.length);
-  assert.equal(SCREEN_REGISTRY.length, 127, 'Expected all 127 canonical W0–W6 screens');
+  assert.equal(SCREEN_REGISTRY.length, 132, 'Expected all 132 canonical W0–W6 screens');
 
   // 2. UNIVERSAL_17_STATES has exactly 17 unique entries
   assert.equal(UNIVERSAL_17_STATES.length, 17);
@@ -6062,4 +6062,72 @@ test('[T-V14413-01] V14.41.3 Behavioral: strict ISO calendar dates, future-dated
   assert.ok(csvPanelSrc.includes('localizeRowReason'));
   assert.ok(!csvPanelSrc.includes('bad.reasons.join'));
 });
+
+test('[T-V1449-01] V14.49 Pilot #001 core screens: masked KYC validator rejects full Aadhaar/PAN, expiry HARD_BLOCK, registry 132 reconciliation, and EN/TE/HI parity', async () => {
+  const [{ validateMaskedKycInput, evaluateKycDocumentExpiry }, { SCREEN_REGISTRY }, enMod, teMod, hiMod] =
+    await Promise.all([
+      import('../components/WorkerKycPanel'),
+      import('../data/screenRegistry'),
+      import('../i18n/en'),
+      import('../i18n/te'),
+      import('../i18n/hi'),
+    ]);
+
+  // 1. Reject full 12-digit Aadhaar (raw, spaced, hyphenated)
+  assert.deepEqual(validateMaskedKycInput('123456789012'), { valid: false, code: 'FULL_AADHAAR' });
+  assert.deepEqual(validateMaskedKycInput('1234 5678 9012'), { valid: false, code: 'FULL_AADHAAR' });
+  assert.deepEqual(validateMaskedKycInput('1234-5678-9012'), { valid: false, code: 'FULL_AADHAAR' });
+
+  // 2. Reject full 10-char PAN (upper & lower)
+  assert.deepEqual(validateMaskedKycInput('ABCDE1234F'), { valid: false, code: 'FULL_PAN' });
+  assert.deepEqual(validateMaskedKycInput('abcde1234f'), { valid: false, code: 'FULL_PAN' });
+
+  // 3. Reject empty or wrong-length values; accept valid masked last-4
+  assert.deepEqual(validateMaskedKycInput('   '), { valid: false, code: 'EMPTY' });
+  assert.deepEqual(validateMaskedKycInput('12'), { valid: false, code: 'INVALID_LAST4' });
+  assert.deepEqual(validateMaskedKycInput('12345'), { valid: false, code: 'INVALID_LAST4' });
+  assert.deepEqual(validateMaskedKycInput('4321'), { valid: true, maskedLast4: '4321' });
+  assert.deepEqual(validateMaskedKycInput('234f'), { valid: true, maskedLast4: '234F' });
+
+  // 4. Document expiry check flags past dates as HARD_BLOCK and valid future dates as PENDING_VERIFICATION
+  assert.deepEqual(evaluateKycDocumentExpiry('2025-12-31', '2026-12-26'), {
+    valid: true,
+    status: 'HARD_BLOCK',
+    expiryDate: '2025-12-31',
+  });
+  assert.deepEqual(evaluateKycDocumentExpiry('2027-06-30', '2026-12-26'), {
+    valid: true,
+    status: 'PENDING_VERIFICATION',
+    expiryDate: '2027-06-30',
+  });
+  assert.deepEqual(evaluateKycDocumentExpiry('2026-02-30', '2026-12-26'), {
+    valid: false,
+    status: 'INVALID_DATE',
+  });
+  assert.deepEqual(evaluateKycDocumentExpiry('', '2026-12-26'), {
+    valid: false,
+    status: 'INVALID_DATE',
+  });
+
+  // 5. Reconciled registry includes B13, C10, W-09, W-10, E12 with honest preview statuses
+  const byId = new Map(SCREEN_REGISTRY.map((entry) => [entry.id, entry]));
+  assert.equal(SCREEN_REGISTRY.length, 132);
+  assert.equal(byId.get('B13')?.status, 'SPEC_TAB_PREVIEW');
+  assert.equal(byId.get('W-10')?.status, 'SPEC_TAB_PREVIEW');
+  assert.equal(byId.get('W-05')?.status, 'SPEC_TAB_PREVIEW');
+  assert.equal(byId.get('L1')?.status, 'SPEC_TAB_PREVIEW');
+  assert.equal(byId.get('C10')?.status, 'MISSING');
+  assert.equal(byId.get('W-09')?.status, 'MISSING');
+  assert.equal(byId.get('E12')?.status, 'MISSING');
+
+  // 6. New i18n namespaces have full EN/TE/HI parity
+  const enKeys = Object.keys(enMod.en).sort();
+  assert.deepEqual(Object.keys(teMod.te).sort(), enKeys);
+  assert.deepEqual(Object.keys(hiMod.hi).sort(), enKeys);
+  for (const prefix of ['dpdp.', 'kyc.', 'muster.', 'myShift.']) {
+    const keys = enKeys.filter((k) => k.startsWith(prefix));
+    assert.ok(keys.length >= 10, `Expected >= 10 keys for ${prefix}`);
+  }
+});
+
 

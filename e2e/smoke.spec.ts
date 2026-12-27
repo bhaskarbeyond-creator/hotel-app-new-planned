@@ -108,4 +108,37 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     const critical = axeResults.violations.filter((v) => v.impact === 'critical');
     expect(critical, JSON.stringify(critical, null, 2)).toEqual([]);
   });
+
+  test('Workspace Hub V14.49 panels (Muster, My Shift, KYC, DPDP) render cleanly with 0 critical axe violations', async ({ page }) => {
+    await page.goto('/');
+    await openNavTab(page, 'Workspace Hub');
+
+    // Buyer Supervisor Muster (B13)
+    await page.getByTestId('tab-muster').click();
+    await expect(page.getByTestId('buyer-muster-panel')).toBeVisible();
+    await expect(page.getByTestId('muster-shortfall-alert')).toBeVisible();
+
+    // Worker My Shift (W-10)
+    await page.getByTestId('tab-myshift').click();
+    await expect(page.getByTestId('worker-my-shift-panel')).toBeVisible();
+    await page.getByTestId('myshift-late-15').click();
+    await expect(page.getByTestId('myshift-confirmation')).toBeVisible();
+
+    // Worker KYC (W-05) — full 12-digit Aadhaar triggers privacy alert
+    await page.getByTestId('tab-kyc').click();
+    await expect(page.getByTestId('worker-kyc-panel')).toBeVisible();
+    await page.locator('#kyc-last4').fill('123456789012');
+    await expect(page.getByTestId('kyc-privacy-alert')).toBeVisible();
+
+    // DPDP Rule 3 Consent (L1) — toggles default unchecked
+    await page.getByTestId('tab-dpdp').click();
+    await expect(page.getByTestId('dpdp-consent-panel')).toBeVisible();
+    await expect(page.locator('#dpdp-toggle-whatsapp')).not.toBeChecked();
+    await expect(page.locator('#dpdp-toggle-qr')).not.toBeChecked();
+    await expect(page.locator('#dpdp-toggle-payout')).not.toBeChecked();
+
+    const axeResults = await new AxeBuilder({ page }).analyze();
+    const critical = axeResults.violations.filter((v) => v.impact === 'critical');
+    expect(critical, JSON.stringify(critical, null, 2)).toEqual([]);
+  });
 });

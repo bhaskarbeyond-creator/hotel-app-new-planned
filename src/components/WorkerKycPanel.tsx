@@ -1,0 +1,317 @@
+/**
+ * W-05 — Worker KYC Status Preview (Masked Last-4 Only)
+ * Strictly rejects full 12-digit Aadhaar or 10-character PAN input.
+ * In-memory React state only — zero localStorage/IndexedDB persistence, zero fake approvals.
+ */
+import React, { useState } from 'react';
+import { AlertTriangle, IdCard, Info, ShieldAlert } from 'lucide-react';
+import { useI18n } from '../i18n';
+
+export type KycDocType = 'AADHAAR' | 'PAN' | 'DRIVING_LICENCE' | 'VOTER_ID';
+
+export type MaskedKycValidationResult =
+  | { valid: true; maskedLast4: string }
+  | { valid: false; code: 'EMPTY' | 'FULL_AADHAAR' | 'FULL_PAN' | 'INVALID_LAST4' };
+
+export type KycExpiryEvaluationResult =
+  | { valid: false; status: 'INVALID_DATE' }
+  | { valid: true; status: 'HARD_BLOCK' | 'PENDING_VERIFICATION'; expiryDate: string };
+
+/**
+ * Pure validator rejecting full Aadhaar (12 digits), full PAN (10 chars), or any non-4-char value.
+ */
+export function validateMaskedKycInput(raw: string): MaskedKycValidationResult {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { valid: false, code: 'EMPTY' };
+  }
+
+  const compact = trimmed.replace(/[\s-]/g, '');
+  if (/^\d{12}$/.test(compact) || /\d{12}/.test(compact)) {
+    return { valid: false, code: 'FULL_AADHAAR' };
+  }
+  if (/^[A-Za-z]{5}\d{4}[A-Za-z]$/.test(compact) || /[A-Za-z]{5}\d{4}[A-Za-z]/.test(compact)) {
+    return { valid: false, code: 'FULL_PAN' };
+  }
+  if (!/^[A-Za-z0-9]{4}$/.test(trimmed)) {
+    return { valid: false, code: 'INVALID_LAST4' };
+  }
+
+  return { valid: true, maskedLast4: trimmed.toUpperCase() };
+}
+
+/**
+ * Pure expiry evaluator. Expired documents return HARD_BLOCK; valid future dates stay PENDING_VERIFICATION.
+ */
+export function evaluateKycDocumentExpiry(
+  expiryIso: string,
+  nowIsoDate?: string
+): KycExpiryEvaluationResult {
+  const trimmed = expiryIso.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return { valid: false, status: 'INVALID_DATE' };
+  }
+
+  const [yStr, mStr, dStr] = trimmed.split('-');
+  const y = Number(yStr);
+  const m = Number(mStr);
+  const d = Number(dStr);
+  const parsed = new Date(Date.UTC(y, m - 1, d));
+  if (
+    parsed.getUTCFullYear() !== y ||
+    parsed.getUTCMonth() !== m - 1 ||
+    parsed.getUTCDate() !== d
+  ) {
+    return { valid: false, status: 'INVALID_DATE' };
+  }
+
+  const todayIso =
+    nowIsoDate && /^\d{4}-\d{2}-\d{2}$/.test(nowIsoDate)
+      ? nowIsoDate
+      : new Date().toISOString().slice(0, 10);
+
+  if (trimmed < todayIso) {
+    return { valid: true, status: 'HARD_BLOCK', expiryDate: trimmed };
+  }
+
+  return { valid: true, status: 'PENDING_VERIFICATION', expiryDate: trimmed };
+}
+
+interface PreviewKycRecord {
+  docType: KycDocType;
+  maskedLast4: string;
+  expiryDate: string;
+  status: 'PENDING_VERIFICATION' | 'HARD_BLOCK';
+}
+
+export function WorkerKycPanel() {
+  const { t } = useI18n();
+  const [docType, setDocType] = useState<KycDocType>('AADHAAR');
+  const [last4Input, setLast4Input] = useState('');
+  const [expiryInput, setExpiryInput] = useState('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [record, setRecord] = useState<PreviewKycRecord | null>(null);
+
+  const liveLast4Check = last4Input.trim() ? validateMaskedKycInput(last4Input) : null;
+
+  const getLast4ErrorText = (code: 'EMPTY' | 'FULL_AADHAAR' | 'FULL_PAN' | 'INVALID_LAST4') => {
+    if (code === 'FULL_AADHAAR') return t('kyc.errFullAadhaar');
+    if (code === 'FULL_PAN') return t('kyc.errFullPan');
+    if (code === 'EMPTY') return t('kyc.errEmptyLast4');
+    return t('kyc.errInvalidLast4');
+  };
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const idCheck = validateMaskedKycInput(last4Input);
+    if (!idCheck.valid) {
+      setErrorMsg(getLast4ErrorText(idCheck.code));
+      setRecord(null);
+      return;
+    }
+
+    const expiryCheck = evaluateKycDocumentExpiry(expiryInput);
+    if (!expiryCheck.valid) {
+      setErrorMsg(t('kyc.errInvalidExpiry'));
+      setRecord(null);
+      return;
+    }
+
+    setErrorMsg(null);
+    setRecord({
+      docType,
+      maskedLast4: idCheck.maskedLast4,
+      expiryDate: expiryCheck.expiryDate,
+      status: expiryCheck.status,
+    });
+  };
+
+  const handleClear = () => {
+    setLast4Input('');
+    setExpiryInput('');
+    setErrorMsg(null);
+    setRecord(null);
+  };
+
+  return (
+    <section
+      data-testid="worker-kyc-panel"
+      aria-labelledby="kyc-panel-title"
+      className="space-y-4"
+    >
+      <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 sm:p-6 space-y-5">
+        <header className="space-y-1.5 border-b border-[#E2E8F0] pb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h2
+              id="kyc-panel-title"
+              className="text-lg font-semibold text-[#0F172A] flex items-center gap-2"
+            >
+              <IdCard className="h-5 w-5 text-[#1D4ED8] shrink-0" aria-hidden="true" />
+              <span>{t('kyc.title')}</span>
+            </h2>
+            <span className="text-xs font-mono text-[#475569]">
+              W-05 · {t('kyc.statusPending')}
+            </span>
+          </div>
+          <p className="text-sm text-[#475569]">{t('kyc.subtitle')}</p>
+        </header>
+
+        <div
+          role="note"
+          className="flex items-start gap-2.5 px-4 py-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-md text-xs text-[#1E3A8A]"
+        >
+          <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <span>
+            {t('kyc.previewNotice')} {t('kyc.noStorageNote')}
+          </span>
+        </div>
+
+        <form onSubmit={handleSubmit} noValidate className="space-y-4 max-w-xl">
+          <div className="space-y-1.5">
+            <label htmlFor="kyc-doc-type" className="block text-xs font-medium text-[#0F172A]">
+              {t('kyc.docTypeLabel')}
+            </label>
+            <select
+              id="kyc-doc-type"
+              value={docType}
+              onChange={(e) => {
+                setDocType(e.target.value as KycDocType);
+                setRecord(null);
+              }}
+              className="w-full min-h-11 px-3 py-2 text-sm text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+            >
+              <option value="AADHAAR">{t('kyc.docAadhaar')}</option>
+              <option value="PAN">{t('kyc.docPan')}</option>
+              <option value="DRIVING_LICENCE">{t('kyc.docDriving')}</option>
+              <option value="VOTER_ID">{t('kyc.docVoter')}</option>
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="kyc-last4" className="block text-xs font-medium text-[#0F172A]">
+              {t('kyc.last4Label')}
+            </label>
+            <input
+              id="kyc-last4"
+              type="text"
+              autoComplete="off"
+              spellCheck={false}
+              inputMode="text"
+              value={last4Input}
+              onChange={(e) => {
+                setLast4Input(e.target.value);
+                setErrorMsg(null);
+              }}
+              placeholder={t('kyc.last4Placeholder')}
+              aria-describedby="kyc-last4-hint"
+              aria-invalid={
+                liveLast4Check &&
+                !liveLast4Check.valid &&
+                (liveLast4Check.code === 'FULL_AADHAAR' || liveLast4Check.code === 'FULL_PAN')
+                  ? true
+                  : undefined
+              }
+              className="w-full min-h-11 px-3 py-2 text-sm font-mono uppercase text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+            />
+            <p id="kyc-last4-hint" className="text-xs text-[#475569]">
+              {t('kyc.last4Hint')}
+            </p>
+            {liveLast4Check &&
+              !liveLast4Check.valid &&
+              (liveLast4Check.code === 'FULL_AADHAAR' || liveLast4Check.code === 'FULL_PAN') && (
+                <p
+                  role="alert"
+                  data-testid="kyc-privacy-alert"
+                  className="flex items-start gap-2 text-xs text-[#7F1D1D] bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3 py-2"
+                >
+                  <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{getLast4ErrorText(liveLast4Check.code)}</span>
+                </p>
+              )}
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="kyc-expiry" className="block text-xs font-medium text-[#0F172A]">
+              {t('kyc.expiryLabel')}
+            </label>
+            <input
+              id="kyc-expiry"
+              type="date"
+              value={expiryInput}
+              onChange={(e) => {
+                setExpiryInput(e.target.value);
+                setErrorMsg(null);
+              }}
+              aria-describedby="kyc-expiry-hint"
+              className="w-full min-h-11 px-3 py-2 text-sm tabular-nums text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+            />
+            <p id="kyc-expiry-hint" className="text-xs text-[#475569]">
+              {t('kyc.expiryHint')}
+            </p>
+          </div>
+
+          <p className="text-xs text-[#475569]">{t('kyc.privacyWarning')}</p>
+
+          {errorMsg && (
+            <div
+              role="alert"
+              data-testid="kyc-error-banner"
+              className="flex items-start gap-2 px-3.5 py-2.5 bg-[#FEF2F2] border border-[#FECACA] rounded-md text-xs text-[#7F1D1D]"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="submit"
+              className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-offset-2"
+            >
+              {t('kyc.submitBtn')}
+            </button>
+            <button
+              type="button"
+              onClick={handleClear}
+              className="min-h-11 px-4 py-2 text-xs font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F8FAFC] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+            >
+              {t('kyc.clearBtn')}
+            </button>
+          </div>
+        </form>
+
+        {record && (
+          <div
+            role="status"
+            data-testid="kyc-result-card"
+            className={`p-4 border rounded-md space-y-2 ${
+              record.status === 'HARD_BLOCK'
+                ? 'bg-[#FEF2F2] border-[#FECACA] text-[#7F1D1D]'
+                : 'bg-[#F8FAFC] border-[#CBD5E1] text-[#0F172A]'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold">
+                {t('kyc.statusLabel')}:{' '}
+                <span className="font-mono" data-testid="kyc-result-status">
+                  {record.status === 'HARD_BLOCK' ? t('kyc.statusHardBlock') : t('kyc.statusPending')}
+                </span>
+              </span>
+              <span className="font-mono tabular-nums">
+                {record.docType} · XXXX-{record.maskedLast4} · {record.expiryDate}
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed">
+              {record.status === 'HARD_BLOCK'
+                ? t('kyc.statusHardBlockDesc')
+                : t('kyc.statusPendingDesc')}
+            </p>
+            <p className="text-xs opacity-90">{t('kyc.submittedMsg')}</p>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export default WorkerKycPanel;

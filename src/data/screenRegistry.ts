@@ -1,7 +1,7 @@
 /**
  * AtithiOps V14.27 — Canonical Wave 0 Screen Registry & Universal 17-State Matrix
  *
- * Honest pre-production inventory covering all canonical waves W0–W6 (127 screens).
+ * Honest pre-production inventory covering all canonical waves W0–W6 (132 screens).
  * Status reflects actual repository implementation — zero inflated claims:
  *   - API_READY:        Backed by a verified Stage 4B/4C route in server/index.ts (UI still tab-only/unrouted)
  *   - SPEC_TAB_PREVIEW: Previewed inside an existing React tab (in-memory state only)
@@ -140,6 +140,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'B10', wave: 'W2', module: 'buyer-portal', priority: 'P1', title: 'GST Invoice Archive & Tally Export (SAC 998513/998514/998519/998596/998315 pending CA; no predetermined 998434)', status: 'WIREFRAME_SPEC' },
   { id: 'B11', wave: 'W2', module: 'buyer-portal', priority: 'P2', title: 'Agency Performance & Reliability Score', status: 'WIREFRAME_SPEC' },
   { id: 'B12', wave: 'W2', module: 'buyer-portal', priority: 'P2', title: 'Repeat-Event Template Library', status: 'MISSING' },
+  { id: 'B13', wave: 'W2', module: 'buyer-portal', priority: 'P0', title: 'Supervisor Muster Mode (Committed vs Arrived vs Shortfall)', status: 'SPEC_TAB_PREVIEW' },
 
   // W3 — Worker Portal & Masked Shift Chat (W-00..W-08, C-01)
   { id: 'W-00', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'Worker Language Toggle (EN / తె / हि)', status: 'SPEC_TAB_PREVIEW' },
@@ -147,10 +148,12 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'W-02', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'Shift Detail, Dress Code & Gate Pin', status: 'WIREFRAME_SPEC' },
   { id: 'W-03', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'Worker Passport & Verified History', status: 'WIREFRAME_SPEC' },
   { id: 'W-04', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'QR Check-In / Check-Out Scanner', status: 'API_READY', apiRefs: ['POST /api/qr/redeem', 'POST /api/qr/verify'] },
-  { id: 'W-05', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'KYC Document Upload & Expiry Status', status: 'MISSING' },
+  { id: 'W-05', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'KYC Document Upload & Expiry Status', status: 'SPEC_TAB_PREVIEW' },
   { id: 'W-06', wave: 'W3', module: 'worker-portal', priority: 'P1', title: 'Bank / UPI DBT Payout Tracker', status: 'WIREFRAME_SPEC' },
   { id: 'W-07', wave: 'W3', module: 'worker-portal', priority: 'P1', title: 'Emergency SOS & Safety Check-In', status: 'WIREFRAME_SPEC' },
   { id: 'W-08', wave: 'W3', module: 'worker-portal', priority: 'P2', title: 'Earnings Summary & FY Threshold Meter', status: 'MISSING' },
+  { id: 'W-09', wave: 'W3', module: 'worker-portal', priority: 'P1', title: 'Worker Rating / Punctuality Appeal & Fairness Review', status: 'MISSING' },
+  { id: 'W-10', wave: 'W3', module: 'worker-portal', priority: 'P0', title: 'My Shift & 1-Tap Running Late / SOS Swap (EN / తె / हि)', status: 'SPEC_TAB_PREVIEW' },
 
   { id: 'C-01', wave: 'W3', module: 'shift-comms', priority: 'P0', title: 'Masked In-Shift Chat (Contact-Leak DLP)', status: 'API_READY', apiRefs: ['POST /api/chat/sanitize', 'POST /api/chat/messages'] },
 
@@ -169,6 +172,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'C7', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Agency Payout Ledger & UTR Statements', status: 'WIREFRAME_SPEC' },
   { id: 'C8', wave: 'W4', module: 'agency-portal', priority: 'P2', title: 'Shift Quality & Repeat Client Metrics', status: 'MISSING' },
   { id: 'C9', wave: 'W4', module: 'agency-portal', priority: 'P2', title: 'Agency Staff & Supervisor Permissions', status: 'MISSING' },
+  { id: 'C10', wave: 'W4', module: 'agency-portal', priority: 'P1', title: 'Agency WhatsApp Roster Blast & Shift Confirmation Tracker', status: 'MISSING' },
 
   // W5 — Finance, Settlements, Disputes & Sponsor Wallets (E-01..E-11, E1–E6, D1–D5, F3–F4)
   { id: 'E-01', wave: 'W5', module: 'finance-core', priority: 'P0', title: 'Double-Entry Ledger Trial Balance', status: 'SPEC_TAB_PREVIEW' },
@@ -189,6 +193,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
   { id: 'E4', wave: 'W5', module: 'settlement-ops', priority: 'P1', title: 'Signed Floor Override Audit Trail', status: 'API_READY', apiRefs: ['POST /api/overrides/sign'] },
   { id: 'E5', wave: 'W5', module: 'settlement-ops', priority: 'P1', title: 'DBT Batch Release Confirmation', status: 'MISSING' },
   { id: 'E6', wave: 'W5', module: 'settlement-ops', priority: 'P2', title: 'Webhook Signature Failure Log', status: 'API_READY', apiRefs: ['POST /api/webhooks/razorpay'] },
+  { id: 'E12', wave: 'W5', module: 'settlement-ops', priority: 'P1', title: 'Event-Level Profitability & Shortfall Penalty Reconciliation', status: 'MISSING' },
 
   { id: 'D1', wave: 'W5', module: 'disputes', priority: 'P1', title: 'Dispute Intake & Evidence Locker', status: 'WIREFRAME_SPEC' },
   { id: 'D2', wave: 'W5', module: 'disputes', priority: 'P1', title: 'Zero-Fee Recovery Disqualifier Check', status: 'SPEC_TAB_PREVIEW' },
@@ -213,7 +218,7 @@ export const SCREEN_REGISTRY: readonly ScreenRegistryEntry[] = [
 
   { id: 'N2', wave: 'W6', module: 'notifications', priority: 'P1', title: 'Notification Center & Masked Relay Alerts', status: 'MISSING' },
 
-  { id: 'L1', wave: 'W6', module: 'legal-dpdp', priority: 'P0', title: 'DPDP Rule 3 Privacy Notice & Consent', status: 'MISSING' },
+  { id: 'L1', wave: 'W6', module: 'legal-dpdp', priority: 'P0', title: 'DPDP Rule 3 Privacy Notice & Consent', status: 'SPEC_TAB_PREVIEW' },
   { id: 'L2', wave: 'W6', module: 'legal-dpdp', priority: 'P1', title: 'DPDP Rule 14 Data Export / Erasure Request', status: 'MISSING' },
   { id: 'L3', wave: 'W6', module: 'legal-dpdp', priority: 'P1', title: 'Statutory Compliance Register (GST/§393/DPDP)', status: 'SPEC_TAB_PREVIEW' },
 
