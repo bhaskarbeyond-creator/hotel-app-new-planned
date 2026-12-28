@@ -58,7 +58,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
       type={type}
       disabled={isDisabled}
       aria-busy={loading || undefined}
-      className={`ao-focus inline-flex items-center justify-center min-h-[44px] min-w-[44px] font-semibold rounded-[var(--ao-radius-md)] transition-colors duration-[var(--ao-dur-fast)] ease-[var(--ao-ease-standard)] disabled:bg-[var(--ao-disabled-bg)] disabled:text-[var(--ao-disabled-fg)] disabled:border-[var(--ao-border)] disabled:cursor-not-allowed ${
+      className={`ao-focus inline-flex items-center justify-center min-h-11 min-w-11 font-semibold rounded-[var(--ao-radius-md)] transition-colors duration-[var(--ao-dur-fast)] ease-[var(--ao-ease-standard)] disabled:bg-[var(--ao-disabled-bg)] disabled:text-[var(--ao-disabled-fg)] disabled:border-[var(--ao-border)] disabled:cursor-not-allowed ${
         VARIANT_CLASS[variant]
       } ${SIZE_CLASS[size]} ${fullWidth ? 'w-full' : ''} ${className}`.trim()}
       {...rest}

@@ -244,10 +244,11 @@ function runStaticGates() {
     }
   }
 
-  // 6. Frozen-path safety: package-lock.json sha256
+  // 6. Frozen-path safety: package-lock.json sha256 (CRLF -> LF normalized for Windows checkouts)
   const lockPath = path.join(ROOT, 'package-lock.json');
   if (fs.existsSync(lockPath)) {
-    const sha = createHash('sha256').update(fs.readFileSync(lockPath)).digest('hex');
+    const normalizedLock = fs.readFileSync(lockPath, 'utf8').replace(/\r\n/g, '\n');
+    const sha = createHash('sha256').update(normalizedLock, 'utf8').digest('hex');
     if (sha !== EXPECTED_LOCKFILE_SHA256) {
       fail(
         `package-lock.json sha256 mismatch (expected ${EXPECTED_LOCKFILE_SHA256}, got ${sha})`

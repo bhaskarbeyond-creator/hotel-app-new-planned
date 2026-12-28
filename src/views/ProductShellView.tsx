@@ -73,6 +73,7 @@ import {
   type SchemaValidator,
 } from '../domain/productApiClient';
 import { useI18n } from '../i18n';
+import { Button, StatusPill, SurfaceCard } from '../ui';
 
 const LazyQrCameraScannerPanel = lazy(() => import('../components/QrCameraScannerPanel'));
 
@@ -1426,7 +1427,7 @@ export function ProductShellView({
       return (
         <div className="space-y-2">
           <PrepaidExhaustedCard availableLabel="₹0" />
-          <p className="text-xs text-[#9A3412] bg-[#FFF7ED] border border-[#FED7AA] rounded-md px-3 py-2">
+          <p className="text-xs text-[var(--ao-warn-fg)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-md)] px-3 py-2">
             Self-serve wallet top-up is not enabled in this pilot shell. Contact Operations to credit your account before retrying.
           </p>
         </div>
@@ -1443,7 +1444,7 @@ export function ProductShellView({
       return (
         <div className="space-y-2">
           <DocumentExpiredCard documentName="PSARA / Labour Licence" />
-          <p className="text-xs text-[#7F1D1D] bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3 py-2">
+          <p className="text-xs text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] px-3 py-2">
             Self-serve document upload is not enabled in this pilot shell. Send renewed compliance documents to Operations for verification.
           </p>
         </div>
@@ -1454,21 +1455,21 @@ export function ProductShellView({
       return (
         <div
           role="alert"
-          className="bg-[#EFF6FF] border border-[#93C5FD] rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#1E3A8A]"
+          className="bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] rounded-[var(--ao-radius-lg)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[var(--ao-petrol)]"
         >
           <div className="space-y-1">
             <h3 className="font-semibold text-sm">Tenant Selection Required</h3>
-            <p className="leading-relaxed">
+            <p>
               Multiple accounts match this email and role. Enter your Tenant ID in the sign-in form and submit again.
             </p>
           </div>
-          <button
-            type="button"
+          <Button
+            variant="primary"
             onClick={() => tenantInputRef.current?.focus()}
-            className="min-h-11 px-4 py-2 font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF] whitespace-nowrap self-start sm:self-center"
+            className="text-xs whitespace-nowrap self-start sm:self-center"
           >
             Enter Tenant ID
-          </button>
+          </Button>
         </div>
       );
     }
@@ -1524,15 +1525,15 @@ export function ProductShellView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--ao-border)] pb-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#0F172A]">
+          <h1 className="text-xl font-bold tracking-tight text-[var(--ao-ink)]">
             Banquet Reconciliation Lite — Live App (<code>/api/v1</code>)
           </h1>
-          <p className="text-xs text-[#475569] mt-1">
-            Audience-isolated (<span className="font-mono">{audience}</span>) · Persistence:{' '}
-            <span className="font-mono font-semibold text-[#0F172A]">{persistenceMode}</span> · Pilot:{' '}
-            <span className="font-mono font-semibold text-[#0F172A]">
+          <p className="text-xs text-[var(--ao-ink-soft)] mt-1">
+            Audience-isolated (<span className="ao-tabular">{audience}</span>) · Persistence:{' '}
+            <span className="ao-tabular font-semibold text-[var(--ao-ink)]">{persistenceMode}</span> · Pilot:{' '}
+            <span className="ao-tabular font-semibold text-[var(--ao-ink)]">
               {pilotCity.name} ({pilotCity.code})
             </span>{' '}
             · {pilotCity.currency} · {pilotCity.timezone}
@@ -1549,15 +1550,15 @@ export function ProductShellView({
                 }}
               />
             )}
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               onClick={handleLogout}
               disabled={actionBusy}
-              className="inline-flex items-center gap-1.5 min-h-11 px-3 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F8FAFC] disabled:opacity-60"
+              leftIcon={<LogOut className="h-3.5 w-3.5" aria-hidden="true" />}
+              className="text-xs"
             >
-              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t('auth.signOut')}</span>
-            </button>
+              {t('auth.signOut')}
+            </Button>
           </div>
         )}
       </div>
@@ -1607,17 +1608,17 @@ export function ProductShellView({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <form
             onSubmit={handleLogin}
-            className="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-lg p-6 space-y-4"
+            className="lg:col-span-6 bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] shadow-[var(--ao-elevation-2)] p-6 space-y-4"
           >
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-[#1D4ED8]" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-[#0F172A]">{t('auth.title')}</h2>
+              <ShieldCheck className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+              <h2 className="text-base font-semibold text-[var(--ao-ink)]">{t('auth.title')}</h2>
             </div>
-            <p className="text-xs text-[#475569] leading-relaxed">
+            <p className="text-xs text-[var(--ao-ink-soft)]">
               {t('auth.subtitle')}
             </p>
             <div className="space-y-1.5">
-              <label htmlFor="product-email" className="block text-xs font-medium text-[#334155]">
+              <label htmlFor="product-email" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                 {t('auth.email')}
               </label>
               <input
@@ -1628,18 +1629,18 @@ export function ProductShellView({
                 autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full min-h-11 px-3 text-sm border border-[#CBD5E1] rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                className="ao-focus w-full min-h-11 px-3 text-sm border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="product-role" className="block text-xs font-medium text-[#334155]">
+              <label htmlFor="product-role" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                 {t('auth.role')}
               </label>
               <select
                 id="product-role"
                 value={role}
                 onChange={(e) => handleRoleSwitch(e.target.value as UserRole)}
-                className="w-full min-h-11 px-3 text-sm border border-[#CBD5E1] rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                className="ao-focus w-full min-h-11 px-3 text-sm border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
               >
                 <option value="BUYER">{t('auth.role.BUYER')}</option>
                 <option value="AGENCY">{t('auth.role.AGENCY')}</option>
@@ -1648,7 +1649,7 @@ export function ProductShellView({
               </select>
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="product-tenant-id" className="block text-xs font-medium text-[#334155]">
+              <label htmlFor="product-tenant-id" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                 {t('auth.tenantId')}
               </label>
               <input
@@ -1659,11 +1660,11 @@ export function ProductShellView({
                 value={tenantId}
                 onChange={(e) => setTenantId(e.target.value)}
                 placeholder="Leave blank unless prompted for tenant disambiguation"
-                className="w-full min-h-11 px-3 text-xs font-mono border border-[#CBD5E1] rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                className="ao-focus w-full min-h-11 px-3 text-xs ao-tabular border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="product-password" className="block text-xs font-medium text-[#334155]">
+              <label htmlFor="product-password" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                 {t('auth.password')}
               </label>
               <input
@@ -1674,27 +1675,29 @@ export function ProductShellView({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter per-user account password"
-                className="w-full min-h-11 px-3 text-sm border border-[#CBD5E1] rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                className="ao-focus w-full min-h-11 px-3 text-sm border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
               />
             </div>
             {cooldownSeconds > 0 && apiError?.status !== 429 && (
               <OtpCooldownTimer secondsRemaining={cooldownSeconds} />
             )}
-            <button
+            <Button
               type="submit"
-              disabled={loginLoading || !online}
-              className="w-full min-h-11 px-4 py-2 text-sm font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-60 transition-colors"
+              variant="primary"
+              fullWidth
+              loading={loginLoading}
+              disabled={!online}
             >
               {loginLoading ? t('auth.signingIn') : t('auth.signIn')}
-            </button>
+            </Button>
           </form>
 
-          <section className="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-lg p-6 space-y-3">
-            <h2 className="text-sm font-semibold text-[#0F172A]">Synthetic Pilot Account Hints</h2>
-            <p className="text-xs text-[#64748B]">
+          <SurfaceCard as="section" elevation={1} padding="md" className="lg:col-span-6 space-y-3">
+            <h2 className="text-sm font-semibold text-[var(--ao-ink)]">Synthetic Pilot Account Hints</h2>
+            <p className="text-xs text-[var(--ao-muted)]">
               Select a synthetic account to autofill email and role. Account passwords are never stored, exposed, or prefilled in the browser.
             </p>
-            <div className="divide-y divide-[#F1F5F9] border border-[#E2E8F0] rounded-md">
+            <div className="divide-y divide-[var(--ao-border)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] overflow-hidden">
               {PILOT_HINTS.map((hint) => (
                 <button
                   key={`${hint.email}-${hint.role}`}
@@ -1707,60 +1710,61 @@ export function ProductShellView({
                     setApiError(null);
                     setLoginLoading(false);
                   }}
-                  className="w-full min-h-11 text-left px-3.5 py-2.5 hover:bg-[#F8FAFC] flex items-center justify-between gap-3 transition-colors"
+                  className="ao-focus w-full min-h-11 text-left px-3.5 py-2.5 bg-[var(--ao-surface)] hover:bg-[var(--ao-hover-tint)] flex items-center justify-between gap-3 transition-colors"
                 >
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[#0F172A] truncate">{hint.label}</div>
-                    <div className="text-[11px] font-mono text-[#475569] truncate">{hint.email}</div>
+                    <div className="text-xs font-semibold text-[var(--ao-ink)] truncate">{hint.label}</div>
+                    <div className="text-xs ao-tabular text-[var(--ao-muted)] truncate">{hint.email}</div>
                   </div>
                   <div className="text-right shrink-0">
-                    <span className="inline-block px-2 py-0.5 text-[11px] font-mono font-semibold bg-[#F1F5F9] text-[#0F172A] border border-[#CBD5E1] rounded">
-                      {hint.role}
-                    </span>
-                    <div className="text-[10px] text-[#64748B] mt-0.5">{hint.tenantLabel}</div>
+                    <StatusPill tone="neutral" label={hint.role} showDot={false} mono />
+                    <div className="text-xs text-[var(--ao-muted)] mt-0.5">{hint.tenantLabel}</div>
                   </div>
                 </button>
               ))}
             </div>
-          </section>
+          </SurfaceCard>
         </div>
       ) : (
         <div className="space-y-6">
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <SurfaceCard elevation={1} padding="sm" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <UserCheck className="h-5 w-5 text-[#15803D] shrink-0" aria-hidden="true" />
+              <UserCheck className="h-5 w-5 text-[var(--ao-success-fg)] shrink-0" aria-hidden="true" />
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-[#0F172A] truncate">{user.displayName}</div>
-                <div className="text-[11px] font-mono text-[#475569] truncate">
+                <div className="text-sm font-semibold text-[var(--ao-ink)] truncate">{user.displayName}</div>
+                <div className="text-xs ao-tabular text-[var(--ao-muted)] truncate">
                   sub: {user.sub} · tenant: {user.tenantId}
                 </div>
               </div>
             </div>
-            <span className="inline-flex items-center px-2.5 py-1 text-xs font-mono font-semibold bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE] rounded shrink-0 self-start sm:self-center">
-              ROLE: {user.role}
-            </span>
-          </div>
+            <StatusPill
+              tone="petrol"
+              label={`ROLE: ${user.role}`}
+              mono
+              className="shrink-0 self-start sm:self-center"
+            />
+          </SurfaceCard>
 
           {/* P1-OFFLINE-02: Owner-Scoped Pending Offline Actions Recovery Panel */}
           {(pendingOfflineActions.length > 0 || expiredOfflineActions.length > 0) && (
             <section
               role="region"
               aria-label="Pending offline QR actions recovery"
-              className="bg-[#FFFBEB] border border-[#FCD34D] rounded-lg p-4 space-y-3"
+              className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-lg)] p-4 space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-[#78350F]">
+                <h2 className="text-sm font-semibold text-[var(--ao-warn-fg)]">
                   Pending Offline Actions ({pendingOfflineActions.length} ready · {expiredOfflineActions.length} expired)
                 </h2>
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
                   onClick={() => void refreshOfflineQueue({ userId: user.sub, tenantId: user.tenantId })}
-                  className="min-h-11 px-3 py-1.5 text-xs font-medium text-[#78350F] bg-white border border-[#FCD34D] rounded-md hover:bg-[#FEF3C7]"
+                  className="text-xs border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)]"
                 >
                   Refresh Queue
-                </button>
+                </Button>
               </div>
-              <p className="text-xs text-[#92400E]">
+              <p className="text-xs text-[var(--ao-warn-fg)]">
                 Queued scans stay unverified until accepted online by <code>/api/v1/assignments/:id/clock</code> with their stored idempotency key.
               </p>
               {pendingOfflineActions.length > 0 && (
@@ -1770,42 +1774,44 @@ export function ProductShellView({
                     return (
                       <div
                         key={item.idempotencyKey}
-                        className={`bg-white border rounded-md p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
-                          isAmbiguous ? 'border-[#93C5FD]' : 'border-[#FDE68A]'
+                        className={`bg-[var(--ao-surface)] border rounded-[var(--ao-radius-md)] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                          isAmbiguous ? 'border-[var(--ao-petrol-border)]' : 'border-[var(--ao-warn-border)]'
                         }`}
                       >
                         <div className="text-xs space-y-0.5 min-w-0">
-                          <div className="font-mono font-semibold text-[#0F172A] flex flex-wrap items-center gap-1.5">
+                          <div className="ao-tabular font-semibold text-[var(--ao-ink)] flex flex-wrap items-center gap-1.5">
                             <span>
                               {item.action} · assignment {item.assignmentId.slice(0, 12)}
                             </span>
                             {isAmbiguous && (
-                              <span className="px-1.5 py-0.5 text-[10px] bg-[#EFF6FF] text-[#1E3A8A] border border-[#93C5FD] rounded">
-                                Already used / verify attendance status
-                              </span>
+                              <StatusPill
+                                tone="petrol"
+                                label="Already used / verify attendance status"
+                                showDot={false}
+                              />
                             )}
                           </div>
-                          <div className="text-[11px] font-mono text-[#64748B] truncate">
+                          <div className="text-[11px] ao-tabular text-[var(--ao-muted)] truncate">
                             jti: {item.jti.slice(0, 10)} · key: {item.idempotencyKey} · expires{' '}
                             {new Date(item.expiresAt).toLocaleTimeString()}
                           </div>
                         </div>
                         <div className="flex gap-2 shrink-0">
-                          <button
-                            type="button"
+                          <Button
+                            variant="primary"
                             disabled={!online || retryingOfflineKey === item.idempotencyKey}
                             onClick={() => void handleRetryOfflineAction(item)}
-                            className="min-h-11 px-3 py-1.5 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-60"
+                            className="text-xs"
                           >
                             {retryingOfflineKey === item.idempotencyKey ? 'Syncing…' : 'Retry Online'}
-                          </button>
-                          <button
-                            type="button"
+                          </Button>
+                          <Button
+                            variant="secondary"
                             onClick={() => void handleDiscardOfflineAction(item)}
-                            className="min-h-11 px-3 py-1.5 text-xs font-medium text-[#7F1D1D] bg-[#FEF2F2] border border-[#FECACA] rounded-md hover:bg-[#FEE2E2]"
+                            className="text-xs text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border-[var(--ao-danger-border)]"
                           >
                             Discard
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     );
@@ -1813,27 +1819,27 @@ export function ProductShellView({
                 </div>
               )}
               {expiredOfflineActions.length > 0 && (
-                <div className="space-y-2 pt-2 border-t border-[#FDE68A]">
-                  <p className="text-[11px] font-semibold text-[#B91C1C]">
+                <div className="space-y-2 pt-2 border-t border-[var(--ao-warn-border)]">
+                  <p className="text-[11px] font-semibold text-[var(--ao-danger-fg)]">
                     Expired / Rejected Queued Items (cannot be synced — discard and mint fresh QR)
                   </p>
                   {expiredOfflineActions.map((item) => (
                     <div
                       key={item.idempotencyKey}
-                      className="bg-[#FEF2F2] border border-[#FECACA] rounded-md p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                      className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                     >
-                      <div className="text-xs font-mono text-[#7F1D1D] truncate">
+                      <div className="text-xs ao-tabular text-[var(--ao-danger-fg)] truncate">
                         {item.status === 'FAILED_EXPIRED' ? 'REJECTED' : 'EXPIRED'} {item.action} ·{' '}
                         {item.assignmentId.slice(0, 12)} · jti {item.jti.slice(0, 10)}
                         {item.lastErrorCode ? ` (${item.lastErrorCode})` : ''}
                       </div>
-                      <button
-                        type="button"
+                      <Button
+                        variant="secondary"
                         onClick={() => void handleDiscardOfflineAction(item)}
-                        className="min-h-11 px-3 py-1.5 text-xs font-medium text-[#7F1D1D] bg-white border border-[#FECACA] rounded-md hover:bg-[#FEE2E2] shrink-0"
+                        className="text-xs text-[var(--ao-danger-fg)] border-[var(--ao-danger-border)] shrink-0"
                       >
                         Discard
-                      </button>
+                      </Button>
                     </div>
                   ))}
                 </div>

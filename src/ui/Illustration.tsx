@@ -1,16 +1,4 @@
 import React from 'react';
-import banquetKeyUrl from '../../ui-kit/illustrations/banquet-key.svg';
-import brassArchUrl from '../../ui-kit/illustrations/brass-arch.svg';
-import calendarGalaUrl from '../../ui-kit/illustrations/calendar-gala.svg';
-import checkInQrUrl from '../../ui-kit/illustrations/check-in-qr.svg';
-import offlineCloudUrl from '../../ui-kit/illustrations/offline-cloud.svg';
-import rangoliArcUrl from '../../ui-kit/illustrations/rangoli-arc.svg';
-import receiptLedgerUrl from '../../ui-kit/illustrations/receipt-ledger.svg';
-import safeLockUrl from '../../ui-kit/illustrations/safe-lock.svg';
-import teamLeadStarUrl from '../../ui-kit/illustrations/team-lead-star.svg';
-import thaliRingUrl from '../../ui-kit/illustrations/thali-ring.svg';
-import verifiedBellUrl from '../../ui-kit/illustrations/verified-bell.svg';
-import zeroFeeShieldUrl from '../../ui-kit/illustrations/zero-fee-shield.svg';
 
 export type IllustrationName =
   | 'banquet-key'
@@ -27,18 +15,18 @@ export type IllustrationName =
   | 'zero-fee-shield';
 
 const ILLUSTRATION_SRC: Record<IllustrationName, string> = {
-  'banquet-key': banquetKeyUrl,
-  'brass-arch': brassArchUrl,
-  'calendar-gala': calendarGalaUrl,
-  'check-in-qr': checkInQrUrl,
-  'offline-cloud': offlineCloudUrl,
-  'rangoli-arc': rangoliArcUrl,
-  'receipt-ledger': receiptLedgerUrl,
-  'safe-lock': safeLockUrl,
-  'team-lead-star': teamLeadStarUrl,
-  'thali-ring': thaliRingUrl,
-  'verified-bell': verifiedBellUrl,
-  'zero-fee-shield': zeroFeeShieldUrl,
+  'banquet-key': new URL('../../ui-kit/illustrations/banquet-key.svg', import.meta.url).href,
+  'brass-arch': new URL('../../ui-kit/illustrations/brass-arch.svg', import.meta.url).href,
+  'calendar-gala': new URL('../../ui-kit/illustrations/calendar-gala.svg', import.meta.url).href,
+  'check-in-qr': new URL('../../ui-kit/illustrations/check-in-qr.svg', import.meta.url).href,
+  'offline-cloud': new URL('../../ui-kit/illustrations/offline-cloud.svg', import.meta.url).href,
+  'rangoli-arc': new URL('../../ui-kit/illustrations/rangoli-arc.svg', import.meta.url).href,
+  'receipt-ledger': new URL('../../ui-kit/illustrations/receipt-ledger.svg', import.meta.url).href,
+  'safe-lock': new URL('../../ui-kit/illustrations/safe-lock.svg', import.meta.url).href,
+  'team-lead-star': new URL('../../ui-kit/illustrations/team-lead-star.svg', import.meta.url).href,
+  'thali-ring': new URL('../../ui-kit/illustrations/thali-ring.svg', import.meta.url).href,
+  'verified-bell': new URL('../../ui-kit/illustrations/verified-bell.svg', import.meta.url).href,
+  'zero-fee-shield': new URL('../../ui-kit/illustrations/zero-fee-shield.svg', import.meta.url).href,
 };
 
 export const ILLUSTRATION_NAMES: readonly IllustrationName[] = Object.keys(

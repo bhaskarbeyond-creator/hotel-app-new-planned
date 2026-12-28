@@ -9,6 +9,7 @@ import {
   WifiOff,
   Wrench,
 } from 'lucide-react';
+import { Button, Illustration } from '../ui';
 
 export function EmptyState({
   title,
@@ -24,19 +25,16 @@ export function EmptyState({
   return (
     <div
       role="status"
-      className="bg-white border border-dashed border-[#CBD5E1] rounded-lg p-8 text-center space-y-3"
+      className="bg-[var(--ao-surface)] border border-dashed border-[var(--ao-border-control)] rounded-[var(--ao-radius-card)] p-8 text-center space-y-3"
     >
-      <Inbox className="h-6 w-6 text-[#64748B] mx-auto" aria-hidden="true" />
-      <h3 className="text-sm font-semibold text-[#0F172A]">{title}</h3>
-      <p className="text-xs text-[#475569] max-w-md mx-auto leading-relaxed">{description}</p>
+      <Illustration name="calendar-gala" size={72} decorative className="mx-auto" />
+      <Inbox className="h-5 w-5 text-[var(--ao-muted)] mx-auto sr-only" aria-hidden="true" />
+      <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{title}</h3>
+      <p className="text-xs text-[var(--ao-ink-soft)] max-w-md mx-auto">{description}</p>
       {actionLabel && onAction && (
-        <button
-          type="button"
-          onClick={onAction}
-          className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] transition-colors"
-        >
+        <Button variant="primary" onClick={onAction} className="text-xs">
           {actionLabel}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -49,13 +47,13 @@ export function LoadingSkeleton({ rows = 3, label = 'Loading records...' }: { ro
       {Array.from({ length: rows }).map((_, i) => (
         <div
           key={i}
-          className="h-16 bg-white border border-[#E2E8F0] rounded-lg p-4 animate-pulse flex items-center justify-between gap-4"
+          className="min-h-16 bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-lg)] p-4 animate-pulse flex items-center justify-between gap-4"
         >
           <div className="space-y-2 flex-1">
-            <div className="h-3.5 w-2/5 bg-[#E2E8F0] rounded" />
-            <div className="h-2.5 w-3/5 bg-[#F1F5F9] rounded" />
+            <div className="h-3.5 w-2/5 bg-[var(--ao-border)] rounded-[var(--ao-radius-sm)]" />
+            <div className="h-2.5 w-3/5 bg-[var(--ao-tonal)] rounded-[var(--ao-radius-sm)]" />
           </div>
-          <div className="h-6 w-20 bg-[#E2E8F0] rounded shrink-0" />
+          <div className="h-6 w-20 bg-[var(--ao-border)] rounded-[var(--ao-radius-sm)] shrink-0" />
         </div>
       ))}
     </div>
@@ -75,22 +73,22 @@ export function ErrorBanner({
     <div
       role="alert"
       aria-live="assertive"
-      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-lg text-xs"
+      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-lg)] text-xs"
     >
       <div className="flex items-start gap-2.5">
-        <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-[#B91C1C]" aria-hidden="true" />
+        <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-[var(--ao-danger-fg)]" aria-hidden="true" />
         <div>
           <strong className="font-semibold">{title}:</strong> {message}
         </div>
       </div>
       {onRetry && (
-        <button
-          type="button"
+        <Button
+          variant="secondary"
           onClick={onRetry}
-          className="min-h-11 px-3 py-1.5 text-xs font-medium bg-white border border-[#FCA5A5] text-[#7F1D1D] rounded hover:bg-[#FEF2F2] whitespace-nowrap self-start sm:self-center"
+          className="text-xs border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] whitespace-nowrap self-start sm:self-center"
         >
           Retry
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -101,9 +99,9 @@ export function OfflineBanner({ message = 'You appear to be offline. Financial c
     <div
       role="alert"
       aria-live="polite"
-      className="flex items-center gap-2.5 px-4 py-3 bg-[#FFFBEB] border border-[#FDE68A] text-[#78350F] rounded-lg text-xs font-medium"
+      className="flex items-center gap-2.5 px-4 py-3 bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-lg)] text-xs font-medium"
     >
-      <WifiOff className="h-4 w-4 shrink-0 text-[#B45309]" aria-hidden="true" />
+      <WifiOff className="h-4 w-4 shrink-0 text-[var(--ao-warn-fg)]" aria-hidden="true" />
       <span>{message}</span>
     </div>
   );
@@ -120,22 +118,22 @@ export function ConflictBanner({
     <div
       role="alert"
       aria-live="assertive"
-      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 bg-[#FFFBEB] border border-[#F59E0B] text-[#78350F] rounded-lg text-xs"
+      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-lg)] text-xs"
     >
       <div className="flex items-start gap-2.5">
-        <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-[#B45309]" aria-hidden="true" />
+        <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-[var(--ao-warn-fg)]" aria-hidden="true" />
         <div>
           <strong className="font-semibold">Conflict (409):</strong> {message}
         </div>
       </div>
       {onRefresh && (
-        <button
-          type="button"
+        <Button
+          variant="secondary"
           onClick={onRefresh}
-          className="min-h-11 px-3 py-1.5 text-xs font-medium bg-white border border-[#FCD34D] text-[#78350F] rounded hover:bg-[#FFFBEB] whitespace-nowrap self-start sm:self-center"
+          className="text-xs border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] whitespace-nowrap self-start sm:self-center"
         >
           Refresh State
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -150,10 +148,10 @@ export function RateLimitBanner({
     <div
       role="alert"
       aria-live="polite"
-      className="flex items-center gap-2.5 px-4 py-3 bg-[#FFF7ED] border border-[#FDBA74] text-[#9A3412] rounded-lg text-xs font-medium"
+      className="flex items-center gap-2.5 px-4 py-3 bg-[var(--ao-brass-tint)] border border-[var(--ao-brass-border)] text-[var(--ao-brass)] rounded-[var(--ao-radius-lg)] text-xs font-medium"
     >
-      <Clock className="h-4 w-4 shrink-0 text-[#C2410C]" aria-hidden="true" />
-      <span>
+      <Clock className="h-4 w-4 shrink-0 text-[var(--ao-brass)]" aria-hidden="true" />
+      <span className="ao-tabular">
         Too many requests (429). Please wait{retryAfterSec ? ` ${retryAfterSec}s` : ' a moment'} before retrying.
       </span>
     </div>
@@ -169,9 +167,9 @@ export function MaintenanceBanner({
     <div
       role="alert"
       aria-live="polite"
-      className="flex items-center gap-2.5 px-4 py-3 bg-[#F1F5F9] border border-[#94A3B8] text-[#1E293B] rounded-lg text-xs font-medium"
+      className="flex items-center gap-2.5 px-4 py-3 bg-[var(--ao-tonal)] border border-[var(--ao-border-control)] text-[var(--ao-ink)] rounded-[var(--ao-radius-lg)] text-xs font-medium"
     >
-      <Wrench className="h-4 w-4 shrink-0 text-[#475569]" aria-hidden="true" />
+      <Wrench className="h-4 w-4 shrink-0 text-[var(--ao-muted)]" aria-hidden="true" />
       <span>{message}</span>
     </div>
   );
@@ -187,15 +185,15 @@ export function StaleDataChip({
   return (
     <span
       role="status"
-      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-mono bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-md"
+      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs ao-tabular bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)]"
     >
-      <RefreshCw className="h-3 w-3 shrink-0" aria-hidden="true" />
+      <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       <span>Synced {lastSyncedLabel}</span>
       {onRefresh && (
         <button
           type="button"
           onClick={onRefresh}
-          className="min-h-11 px-2 inline-flex items-center underline font-semibold hover:text-[#78350F] ml-1"
+          className="ao-focus min-h-11 min-w-11 px-2 inline-flex items-center justify-center underline font-semibold hover:text-[var(--ao-ink)] ml-1 rounded-[var(--ao-radius-sm)]"
         >
           Refresh
         </button>
@@ -215,17 +213,17 @@ export function SuccessToast({
     <div
       role="status"
       aria-live="polite"
-      className="flex items-center justify-between gap-3 px-4 py-3 bg-[#F0FDF4] border border-[#BBF7D0] text-[#14532D] rounded-lg text-xs font-medium"
+      className="flex items-center justify-between gap-3 px-4 py-3 bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] text-[var(--ao-success-fg)] rounded-[var(--ao-radius-lg)] text-xs font-medium"
     >
       <div className="flex items-center gap-2">
-        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+        <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--ao-success-fg)]" aria-hidden="true" />
         <span>{message}</span>
       </div>
       {onDismiss && (
         <button
           type="button"
           onClick={onDismiss}
-          className="min-h-11 px-2 inline-flex items-center text-xs underline whitespace-nowrap hover:text-[#052E16]"
+          className="ao-focus min-h-11 min-w-11 px-2 inline-flex items-center justify-center text-xs underline whitespace-nowrap hover:text-[var(--ao-ink)] rounded-[var(--ao-radius-sm)]"
         >
           Dismiss
         </button>
@@ -244,14 +242,14 @@ export function ForbiddenCard({
   return (
     <div
       role="alert"
-      className="bg-[#FEF2F2]/70 border border-[#FECACA] rounded-lg p-5 flex items-start gap-3 text-[#7F1D1D]"
+      className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-lg)] p-5 flex items-start gap-3 text-[var(--ao-danger-fg)]"
     >
-      <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5 text-[#B91C1C]" aria-hidden="true" />
+      <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5 text-[var(--ao-danger-fg)]" aria-hidden="true" />
       <div className="space-y-1 text-xs">
         <h3 className="font-semibold text-sm">
           Access Restricted (403){roleLabel ? ` · Role: ${roleLabel}` : ''}
         </h3>
-        <p className="leading-relaxed">{message}</p>
+        <p>{message}</p>
       </div>
     </div>
   );
@@ -267,20 +265,16 @@ export function ZeroResultsCard({
   return (
     <div
       role="status"
-      className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center space-y-2.5"
+      className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] p-6 text-center space-y-2.5"
     >
-      <SearchX className="h-5 w-5 text-[#64748B] mx-auto" aria-hidden="true" />
-      <h3 className="text-sm font-semibold text-[#0F172A]">
+      <SearchX className="h-5 w-5 text-[var(--ao-muted)] mx-auto" aria-hidden="true" />
+      <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
         No matching records{query ? ` for "${query}"` : ''}
       </h3>
-      <p className="text-xs text-[#475569]">Try clearing your search or status filter.</p>
-      <button
-        type="button"
-        onClick={onReset}
-        className="min-h-11 px-3 py-1.5 text-xs font-medium text-[#0F172A] bg-[#F1F5F9] border border-[#CBD5E1] rounded-md hover:bg-[#E2E8F0]"
-      >
+      <p className="text-xs text-[var(--ao-ink-soft)]">Try clearing your search or status filter.</p>
+      <Button variant="secondary" onClick={onReset} className="text-xs">
         Reset Filters
-      </button>
+      </Button>
     </div>
   );
 }
@@ -299,23 +293,19 @@ export function UnauthenticatedCard({
   return (
     <div
       role="alert"
-      className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[#0F172A]"
+      className="bg-[var(--ao-tonal-soft)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-lg)] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[var(--ao-ink)]"
     >
       <div className="flex items-start gap-3">
-        <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5 text-[#334155]" aria-hidden="true" />
+        <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5 text-[var(--ao-petrol)]" aria-hidden="true" />
         <div className="space-y-1 text-xs">
           <h3 className="font-semibold text-sm">{title}</h3>
-          <p className="text-[#475569] leading-relaxed">{message}</p>
+          <p className="text-[var(--ao-ink-soft)]">{message}</p>
         </div>
       </div>
       {onAction && (
-        <button
-          type="button"
-          onClick={onAction}
-          className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] whitespace-nowrap self-start sm:self-center"
-        >
+        <Button variant="primary" onClick={onAction} className="text-xs whitespace-nowrap self-start sm:self-center">
           {actionLabel}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -336,22 +326,22 @@ export function PartialSuccessPanel({
     <div
       role="status"
       aria-live="polite"
-      className="bg-[#FFFBEB] border border-[#FCD34D] rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[#78350F] text-xs"
+      className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-lg)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[var(--ao-warn-fg)] text-xs"
     >
       <div className="space-y-1">
-        <strong className="font-semibold">
+        <strong className="font-semibold ao-tabular">
           Partial Success: {succeededCount} succeeded, {failedCount} failed
         </strong>
-        <p className="leading-relaxed">{summary}</p>
+        <p>{summary}</p>
       </div>
       {onRetryFailed && failedCount > 0 && (
-        <button
-          type="button"
+        <Button
+          variant="secondary"
           onClick={onRetryFailed}
-          className="min-h-11 px-3 py-1.5 text-xs font-medium bg-white border border-[#F59E0B] text-[#78350F] rounded hover:bg-[#FEF3C7] whitespace-nowrap self-start sm:self-center"
+          className="text-xs border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] whitespace-nowrap self-start sm:self-center"
         >
           Retry Failed
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -369,29 +359,21 @@ export function SessionExpiryDraftBar({
   return (
     <div
       role="alert"
-      className="bg-[#EFF6FF] border border-[#93C5FD] rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[#1E3A8A] text-xs"
+      className="bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] rounded-[var(--ao-radius-lg)] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[var(--ao-petrol)] text-xs"
     >
       <span>
         Your session expired, and your <strong>{draftLabel}</strong> was held safely for this tab until you sign in or clear it.
       </span>
       <div className="flex items-center gap-2 shrink-0">
         {onRestore && (
-          <button
-            type="button"
-            onClick={onRestore}
-            className="min-h-11 px-3 py-1.5 font-medium text-white bg-[#1D4ED8] rounded hover:bg-[#1E40AF]"
-          >
+          <Button variant="primary" onClick={onRestore} className="text-xs">
             Sign In &amp; Resume
-          </button>
+          </Button>
         )}
         {onDiscard && (
-          <button
-            type="button"
-            onClick={onDiscard}
-            className="min-h-11 px-3 py-1.5 font-medium bg-white border border-[#93C5FD] text-[#1E3A8A] rounded hover:bg-[#DBEAFE]"
-          >
+          <Button variant="secondary" onClick={onDiscard} className="text-xs">
             Discard Draft
-          </button>
+          </Button>
         )}
       </div>
     </div>
@@ -410,26 +392,22 @@ export function PrepaidExhaustedCard({
   return (
     <div
       role="alert"
-      className="bg-[#FFF7ED] border border-[#FDBA74] rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[#9A3412] text-xs"
+      className="bg-[var(--ao-brass-tint)] border border-[var(--ao-brass-border)] rounded-[var(--ao-radius-lg)] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[var(--ao-brass)] text-xs"
     >
       <div className="flex items-start gap-2.5">
-        <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5 text-[#C2410C]" aria-hidden="true" />
+        <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5 text-[var(--ao-brass)]" aria-hidden="true" />
         <div className="space-y-1">
           <h3 className="font-semibold text-sm">Prepaid Balance Exhausted</h3>
-          <p className="leading-relaxed">
-            Available balance: <strong className="font-mono">{availableLabel}</strong>
+          <p>
+            Available balance: <strong className="ao-tabular">{availableLabel}</strong>
             {requiredLabel ? ` · Required to confirm: ${requiredLabel}` : ''}. Top up before confirming new bookings.
           </p>
         </div>
       </div>
       {onTopUp && (
-        <button
-          type="button"
-          onClick={onTopUp}
-          className="min-h-11 px-4 py-2 font-medium text-white bg-[#C2410C] rounded-md hover:bg-[#9A3412] whitespace-nowrap self-start sm:self-center"
-        >
+        <Button variant="accent" onClick={onTopUp} className="text-xs whitespace-nowrap self-start sm:self-center">
           Add Prepaid Credit
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -447,25 +425,21 @@ export function DocumentExpiredCard({
   return (
     <div
       role="alert"
-      className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[#7F1D1D] text-xs"
+      className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-lg)] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[var(--ao-danger-fg)] text-xs"
     >
       <div className="flex items-start gap-2.5">
-        <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5 text-[#B91C1C]" aria-hidden="true" />
+        <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5 text-[var(--ao-danger-fg)]" aria-hidden="true" />
         <div className="space-y-1">
           <h3 className="font-semibold text-sm">Compliance Hold: {documentName} Expired</h3>
-          <p className="leading-relaxed">
+          <p>
             {expiredOn ? `Expired on ${expiredOn}. ` : ''}Settlements and roster dispatch are blocked fail-closed until a renewed document is verified.
           </p>
         </div>
       </div>
       {onUpload && (
-        <button
-          type="button"
-          onClick={onUpload}
-          className="min-h-11 px-4 py-2 font-medium text-white bg-[#B91C1C] rounded-md hover:bg-[#991B1B] whitespace-nowrap self-start sm:self-center"
-        >
+        <Button variant="danger" onClick={onUpload} className="text-xs whitespace-nowrap self-start sm:self-center">
           Upload Renewal
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -483,16 +457,16 @@ export function OtpCooldownTimer({
     <div
       role="status"
       aria-live="polite"
-      className="inline-flex items-center gap-2 px-3 py-2 bg-[#F8FAFC] border border-[#CBD5E1] rounded-md text-xs text-[#334155]"
+      className="inline-flex items-center gap-2 px-3 py-2 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-ink-soft)]"
     >
-      <Clock className="h-3.5 w-3.5 shrink-0 text-[#64748B]" aria-hidden="true" />
+      <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--ao-muted)]" aria-hidden="true" />
       {locked ? (
-        <span className="font-mono">Resend OTP in {secondsRemaining}s</span>
+        <span className="ao-tabular">Resend OTP in {secondsRemaining}s</span>
       ) : (
         <button
           type="button"
           onClick={onResend}
-          className="min-h-11 px-2 font-medium text-[#1D4ED8] underline hover:text-[#1E40AF]"
+          className="ao-focus min-h-11 min-w-11 px-2 font-semibold text-[var(--ao-petrol)] underline hover:text-[var(--ao-petrol-dark)] rounded-[var(--ao-radius-sm)]"
         >
           Resend OTP
         </button>

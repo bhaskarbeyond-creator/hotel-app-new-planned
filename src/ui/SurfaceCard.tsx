@@ -22,9 +22,9 @@ const ELEVATION_CLASS: Record<SurfaceElevation, string> = {
 
 const PADDING_CLASS: Record<SurfacePadding, string> = {
   none: '',
-  sm: 'p-[var(--ao-space-3)]',
-  md: 'p-[var(--ao-space-4)] sm:p-[var(--ao-space-6)]',
-  lg: 'p-[var(--ao-space-6)] sm:p-[var(--ao-space-8)]',
+  sm: 'p-3',
+  md: 'p-4 sm:p-6',
+  lg: 'p-6 sm:p-8',
 };
 
 export interface SurfaceCardProps extends React.HTMLAttributes<HTMLElement> {

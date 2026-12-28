@@ -140,6 +140,10 @@ export default defineConfig(() => {
       },
     },
     build: {
+      assetsInlineLimit: (filePath: string) =>
+        filePath.includes('ui-kit/illustrations') || filePath.includes('ui-kit\\illustrations')
+          ? false
+          : undefined,
       rollupOptions: {
         output: {
           manualChunks(id: string): string | undefined {

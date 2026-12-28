@@ -8,6 +8,7 @@ import type { ZipBuildSummary } from './utils/zipPackager';
 import { I18nProvider, SUPPORTED_LANGUAGES, useI18n, type I18nKey } from './i18n';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import type { ClientSessionUser } from './domain/productApiClient';
+import { BrandMonogram } from './ui/BrandMonogram';
 
 // P1-PERF-01: Route/tab-level code-splitting so entry bundle stays fast on budget Android (<=150 KB gz)
 const ExecutiveView = lazy(() =>
@@ -40,9 +41,12 @@ function ViewChunkFallback() {
     <div
       role="status"
       aria-live="polite"
-      className="bg-white border border-[#E2E8F0] rounded-lg p-8 text-center text-sm text-[#475569] space-y-2"
+      className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] shadow-[var(--ao-elevation-1)] p-6 sm:p-8 text-center text-sm text-[var(--ao-muted)] space-y-2"
     >
-      <div className="mx-auto h-5 w-5 rounded-full border-2 border-[#CBD5E1] border-t-[#0F172A] animate-spin" aria-hidden="true" />
+      <div
+        className="mx-auto h-5 w-5 rounded-full border-2 border-[var(--ao-border-strong)] border-t-[var(--ao-petrol)] animate-spin"
+        aria-hidden="true"
+      />
       <p>Loading workspace view…</p>
     </div>
   );
@@ -91,16 +95,22 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, Er
   render() {
     if (this.state.hasError) {
       return (
-        <div role="alert" className="m-4 bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-6 text-[#7F1D1D] space-y-3">
-          <h2 className="text-base font-semibold">Something went wrong while rendering this view</h2>
-          <p className="text-xs font-mono break-words">{this.state.message}</p>
-          <button
-            type="button"
-            onClick={() => this.setState({ hasError: false, message: '' })}
-            className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B]"
-          >
-            Try Again
-          </button>
+        <div
+          role="alert"
+          className="m-4 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-card)] shadow-[var(--ao-elevation-2)] p-6 sm:p-8 text-[var(--ao-danger-fg)] flex flex-col sm:flex-row items-start sm:items-center gap-4"
+        >
+          <BrandMonogram size={48} tone="brass" title="" />
+          <div className="space-y-2 min-w-0">
+            <h2 className="text-base font-semibold">Something went wrong while rendering this view</h2>
+            <p className="text-xs ao-tabular break-words">{this.state.message}</p>
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false, message: '' })}
+              className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 px-4 py-2 text-sm font-semibold rounded-[var(--ao-radius-md)] bg-[var(--ao-petrol)] text-[var(--ao-inverse)] hover:bg-[var(--ao-petrol-dark)]"
+            >
+              Try Again
+            </button>
+          </div>
         </div>
       );
     }
@@ -153,19 +163,20 @@ function AppShell() {
 
   return (
     <AppErrorBoundary>
-      <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">
+      <div className="min-h-screen flex flex-col bg-[var(--ao-canvas)] text-[var(--ao-ink)]">
         {/* Clean 3-zone Top Bar Contract */}
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#E2E8F0]">
-          <div className="max-w-[1320px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 lg:gap-4">
+        <header className="sticky top-0 z-[var(--ao-z-header)] bg-[var(--ao-surface)]/95 backdrop-blur border-b border-[var(--ao-border)] shadow-[var(--ao-elevation-1)]">
+          <div className="max-w-[1320px] mx-auto px-4 sm:px-6 min-h-16 py-2 flex items-center justify-between gap-2 lg:gap-4">
             <button
               type="button"
               onClick={() => navigate('executive')}
-              className="text-lg font-bold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] rounded min-h-11 inline-flex items-center"
+              className="ao-focus text-lg font-bold tracking-tight text-[var(--ao-ink)] whitespace-nowrap shrink-0 rounded-[var(--ao-radius-sm)] min-h-11 inline-flex items-center gap-2 pr-1"
             >
-              {t('app.brand')}
+              <BrandMonogram size={28} title="" />
+              <span>{t('app.brand')}</span>
             </button>
 
-            <nav data-testid="primary-nav" aria-label={t('nav.primaryLabel')} className="hidden md:flex items-center gap-3 lg:gap-4 overflow-x-auto min-w-0">
+            <nav data-testid="primary-nav" aria-label={t('nav.primaryLabel')} className="hidden md:flex items-center gap-3 lg:gap-4 overflow-x-auto no-scrollbar min-w-0">
               {NAV_ITEMS.map((item) => {
                 const active = section === item.id;
                 return (
@@ -173,10 +184,10 @@ function AppShell() {
                     key={item.id}
                     type="button"
                     onClick={() => navigate(item.id)}
-                    className={`text-sm font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] rounded py-1 min-h-11 inline-flex items-center ${
+                    className={`ao-focus text-sm font-medium whitespace-nowrap shrink-0 transition-colors rounded-[var(--ao-radius-sm)] py-1 min-h-11 inline-flex items-center ${
                       active
-                        ? 'text-[#1D4ED8] underline underline-offset-8 decoration-2'
-                        : 'text-[#475569] hover:text-[#0F172A]'
+                        ? 'text-[var(--ao-petrol)] underline underline-offset-8 decoration-2'
+                        : 'text-[var(--ao-ink-soft)] hover:text-[var(--ao-ink)]'
                     }`}
                   >
                     {t(item.labelKey)}
@@ -190,7 +201,7 @@ function AppShell() {
                 role="group"
                 aria-label={t('app.langSelectorLabel')}
                 data-testid="global-lang-toggle"
-                className="hidden sm:inline-flex items-center rounded-md border border-[#CBD5E1] bg-[#F1F5F9] p-0.5 shrink-0"
+                className="hidden sm:inline-flex items-center rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-tonal)] p-0.5 shrink-0"
               >
                 {SUPPORTED_LANGUAGES.map((opt) => (
                   <button
@@ -199,10 +210,10 @@ function AppShell() {
                     aria-label={opt.ariaLabel}
                     aria-pressed={lang === opt.code}
                     onClick={() => setLang(opt.code)}
-                    className={`min-h-9 px-2 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+                    className={`ao-focus min-h-11 min-w-11 px-2 py-1 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors whitespace-nowrap ${
                       lang === opt.code
-                        ? 'bg-[#0F172A] text-white shadow-sm'
-                        : 'text-[#475569] hover:text-[#0F172A]'
+                        ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] shadow-[var(--ao-elevation-1)]'
+                        : 'text-[var(--ao-ink-soft)] hover:text-[var(--ao-ink)]'
                     }`}
                   >
                     {opt.nativeLabel}
@@ -213,17 +224,17 @@ function AppShell() {
                 role="group"
                 aria-label="Display mode"
                 data-testid="view-mode-toggle"
-                className="hidden lg:inline-flex items-center rounded-md border border-[#CBD5E1] bg-[#F1F5F9] p-0.5 shrink-0"
+                className="hidden lg:inline-flex items-center rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-tonal)] p-0.5 shrink-0"
               >
                 <button
                   type="button"
                   aria-label="Product View"
                   aria-pressed={viewMode === 'product'}
                   onClick={() => setViewMode('product')}
-                  className={`min-h-9 px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+                  className={`ao-focus min-h-11 px-2.5 py-1 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors whitespace-nowrap ${
                     viewMode === 'product'
-                      ? 'bg-[#0F172A] text-white shadow-sm'
-                      : 'text-[#475569] hover:text-[#0F172A]'
+                      ? 'bg-[var(--ao-ink)] text-[var(--ao-inverse)] shadow-[var(--ao-elevation-1)]'
+                      : 'text-[var(--ao-ink-soft)] hover:text-[var(--ao-ink)]'
                   }`}
                 >
                   <span className="xl:hidden">{t('header.mode.productShort')}</span>
@@ -234,10 +245,10 @@ function AppShell() {
                   aria-label="Engineering View"
                   aria-pressed={viewMode === 'engineering'}
                   onClick={() => setViewMode('engineering')}
-                  className={`min-h-9 px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+                  className={`ao-focus min-h-11 px-2.5 py-1 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors whitespace-nowrap ${
                     viewMode === 'engineering'
-                      ? 'bg-[#1D4ED8] text-white shadow-sm'
-                      : 'text-[#475569] hover:text-[#0F172A]'
+                      ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] shadow-[var(--ao-elevation-1)]'
+                      : 'text-[var(--ao-ink-soft)] hover:text-[var(--ao-ink)]'
                   }`}
                 >
                   <span className="xl:hidden">{t('header.mode.engineeringShort')}</span>
@@ -249,7 +260,7 @@ function AppShell() {
                 type="button"
                 onClick={handleDownloadZip}
                 disabled={zipLoading}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 min-h-11"
+                className="ao-focus inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[var(--ao-inverse)] bg-[var(--ao-petrol)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-petrol-dark)] disabled:bg-[var(--ao-disabled-bg)] disabled:text-[var(--ao-disabled-fg)] transition-colors whitespace-nowrap shrink-0 min-h-11 min-w-11"
               >
                 <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span className="hidden sm:inline">{zipLoading ? t('header.packaging') : t('header.pack')}</span>
@@ -261,7 +272,7 @@ function AppShell() {
                 aria-label={mobileMenuOpen ? t('nav.closeMenu') : t('nav.openMenu')}
                 aria-expanded={mobileMenuOpen}
                 onClick={() => setMobileMenuOpen((v) => !v)}
-                className="md:hidden p-2 text-[#475569] hover:text-[#0F172A] rounded-md min-h-11 min-w-11 inline-flex items-center justify-center"
+                className="ao-focus md:hidden p-2 text-[var(--ao-ink-soft)] hover:text-[var(--ao-ink)] rounded-[var(--ao-radius-md)] min-h-11 min-w-11 inline-flex items-center justify-center"
               >
                 {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
               </button>
@@ -269,11 +280,11 @@ function AppShell() {
           </div>
 
           {mobileMenuOpen && (
-            <nav data-testid="mobile-nav" aria-label={t('nav.mobileLabel')} className="md:hidden border-t border-[#E2E8F0] bg-white px-4 py-3 flex flex-col gap-1">
+            <nav data-testid="mobile-nav" aria-label={t('nav.mobileLabel')} className="md:hidden border-t border-[var(--ao-border)] bg-[var(--ao-surface)] px-4 py-3 flex flex-col gap-1">
               <div
                 role="group"
                 aria-label={t('app.langSelectorLabel')}
-                className="grid grid-cols-3 gap-1.5 pb-2.5 mb-1 border-b border-[#E2E8F0]"
+                className="grid grid-cols-3 gap-1.5 pb-2.5 mb-1 border-b border-[var(--ao-border)]"
               >
                 {SUPPORTED_LANGUAGES.map((opt) => (
                   <button
@@ -282,10 +293,10 @@ function AppShell() {
                     aria-label={opt.ariaLabel}
                     aria-pressed={lang === opt.code}
                     onClick={() => setLang(opt.code)}
-                    className={`min-h-11 px-2 py-2 text-xs font-medium rounded border transition-colors ${
+                    className={`ao-focus min-h-11 px-2 py-2 text-xs font-medium rounded-[var(--ao-radius-sm)] border transition-colors ${
                       lang === opt.code
-                        ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                        : 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1]'
+                        ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                        : 'bg-[var(--ao-canvas)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)]'
                     }`}
                   >
                     {opt.nativeLabel}
@@ -295,17 +306,17 @@ function AppShell() {
               <div
                 role="group"
                 aria-label="Mobile display mode"
-                className="grid grid-cols-2 gap-1.5 pb-2.5 mb-1 border-b border-[#E2E8F0]"
+                className="grid grid-cols-2 gap-1.5 pb-2.5 mb-1 border-b border-[var(--ao-border)]"
               >
                 <button
                   type="button"
                   aria-label="Product View"
                   aria-pressed={viewMode === 'product'}
                   onClick={() => setViewMode('product')}
-                  className={`min-h-11 px-3 py-2 text-xs font-medium rounded border transition-colors ${
+                  className={`ao-focus min-h-11 px-3 py-2 text-xs font-medium rounded-[var(--ao-radius-sm)] border transition-colors ${
                     viewMode === 'product'
-                      ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                      : 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1]'
+                      ? 'bg-[var(--ao-ink)] text-[var(--ao-inverse)] border-[var(--ao-ink)]'
+                      : 'bg-[var(--ao-canvas)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)]'
                   }`}
                 >
                   {t('header.mode.product')}
@@ -315,10 +326,10 @@ function AppShell() {
                   aria-label="Engineering View"
                   aria-pressed={viewMode === 'engineering'}
                   onClick={() => setViewMode('engineering')}
-                  className={`min-h-11 px-3 py-2 text-xs font-medium rounded border transition-colors ${
+                  className={`ao-focus min-h-11 px-3 py-2 text-xs font-medium rounded-[var(--ao-radius-sm)] border transition-colors ${
                     viewMode === 'engineering'
-                      ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
-                      : 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1]'
+                      ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                      : 'bg-[var(--ao-canvas)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)]'
                   }`}
                 >
                   {t('header.mode.engineering')}
@@ -329,8 +340,8 @@ function AppShell() {
                   key={item.id}
                   type="button"
                   onClick={() => navigate(item.id)}
-                  className={`text-left py-2.5 min-h-11 text-sm font-medium border-b last:border-b-0 border-[#F1F5F9] ${
-                    section === item.id ? 'text-[#1D4ED8]' : 'text-[#334155]'
+                  className={`ao-focus text-left py-2.5 min-h-11 text-sm font-medium border-b last:border-b-0 border-[var(--ao-border)] ${
+                    section === item.id ? 'text-[var(--ao-petrol)] font-semibold' : 'text-[var(--ao-ink-soft)]'
                   }`}
                 >
                   {t(item.labelKey)}
@@ -344,24 +355,24 @@ function AppShell() {
           {zipSummary && (
             <div
               role="status"
-              className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 bg-[#F0FDF4] border border-[#BBF7D0] text-[#14532D] rounded-lg text-sm"
+              className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] text-[var(--ao-success-fg)] rounded-[var(--ao-radius-md)] text-sm"
             >
               <div>
                 <strong>Downloaded {zipSummary.filename}</strong> ({zipSummary.fileCount} files,{' '}
                 {(zipSummary.sizeBytes / 1024).toFixed(1)} KB). Manifest SHA-256:{' '}
-                <span className="font-mono text-xs">{zipSummary.manifestSha256.slice(0, 16)}…</span>
+                <span className="ao-tabular text-xs">{zipSummary.manifestSha256.slice(0, 16)}…</span>
               </div>
               <button
                 type="button"
                 onClick={() => setZipSummary(null)}
-                className="min-h-11 px-2 text-xs font-medium underline whitespace-nowrap self-start sm:self-center"
+                className="ao-focus min-h-11 min-w-11 px-2 text-xs font-semibold underline whitespace-nowrap self-start sm:self-center"
               >
                 {t('action.dismiss')}
               </button>
             </div>
           )}
           {zipError && (
-            <div role="alert" className="mb-6 px-4 py-3 bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-lg text-sm">
+            <div role="alert" className="mb-6 px-4 py-3 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] text-sm">
               {zipError}
             </div>
           )}
@@ -399,8 +410,8 @@ function AppShell() {
           </AppErrorBoundary>
         </main>
 
-        <footer className="border-t border-[#E2E8F0] bg-white">
-          <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#64748B]">
+        <footer className="border-t border-[var(--ao-border)] bg-[var(--ao-surface)]">
+          <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--ao-muted)]">
             <span>{lang === 'en' ? 'AtithiOps V14.21 · Pre-Production Engineering Baseline (Synthetic Data Only — Not Yet Live)' : t('footer.baseline')}</span>
             <span>{t('footer.gates')}</span>
           </div>

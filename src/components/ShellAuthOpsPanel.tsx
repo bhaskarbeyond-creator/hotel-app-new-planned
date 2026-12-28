@@ -24,6 +24,7 @@ import {
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import { defaultOfflineActionQueue } from '../domain/offlineActionQueue';
+import { Button, MaskedIdentifierChip, StatusPill, SurfaceCard } from '../ui';
 import {
   SHELL_AUTH_LIVE_BADGE,
   SHELL_AUTH_OFFLINE_BADGE,
@@ -388,35 +389,41 @@ export default function ShellAuthOpsPanel({
 
   const liveBadge = authToken ? SHELL_AUTH_LIVE_BADGE : SHELL_AUTH_OFFLINE_BADGE;
 
+  const inputClass =
+    'ao-focus w-full min-h-11 px-3 py-2 text-xs bg-[var(--ao-surface)] text-[var(--ao-ink)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] placeholder:text-[var(--ao-muted)]';
+  const labelClass = 'block text-xs font-medium text-[var(--ao-ink-soft)]';
+  const metricTileClass =
+    'p-3 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]';
+
   return (
-    <section
+    <SurfaceCard
+      as="section"
       data-testid="shell-auth-ops-panel"
       aria-label="Shell and Auth Operations"
-      className="bg-white border border-[#E2E8F0] rounded-lg p-4 sm:p-5 space-y-4"
+      elevation={2}
+      padding="md"
+      className="space-y-4"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5 text-[#1D4ED8] shrink-0" aria-hidden="true" />
-          <h3 className="text-base font-semibold text-[#0F172A]">
+          <ShieldCheck className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+          <h3 className="text-base font-semibold text-[var(--ao-ink)]">
             Shell &amp; Auth Operations ({activeTab})
           </h3>
         </div>
-        <span
-          className={`text-[11px] font-mono px-2.5 py-1 rounded border w-fit ${
-            authToken
-              ? 'bg-[#EFF6FF] text-[#1E3A8A] border-[#93C5FD]'
-              : 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]'
-          }`}
-        >
-          {liveBadge}
-        </span>
+        <StatusPill
+          tone={authToken ? 'petrol' : 'warn'}
+          label={liveBadge}
+          mono
+          className="w-fit"
+        />
       </div>
 
       {/* Keyboard-accessible tab strip */}
       <div
         role="tablist"
         aria-label="Shell and Auth screens"
-        className="flex flex-wrap gap-1.5 border-b border-[#E2E8F0] pb-3"
+        className="flex flex-wrap gap-1.5 border-b border-[var(--ao-border)] pb-3"
       >
         {SCREEN_TABS.map((t, idx) => {
           const selected = activeTab === t.id;
@@ -438,10 +445,10 @@ export default function ShellAuthOpsPanel({
                 setStatusMsg(null);
                 setErrorMsg(null);
               }}
-              className={`min-h-11 px-3 py-1.5 text-xs font-medium rounded-md border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+              className={`ao-focus min-h-11 px-3 py-1.5 text-xs font-medium rounded-[var(--ao-radius-md)] border transition-colors ${
                 selected
-                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                  : 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1] hover:bg-[#F1F5F9]'
+                  ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                  : 'bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
               }`}
             >
               {t.label}
@@ -453,7 +460,7 @@ export default function ShellAuthOpsPanel({
       {statusMsg && (
         <div
           role="status"
-          className="flex items-center gap-2 px-3 py-2.5 bg-[#ECFDF5] border border-[#A7F3D0] rounded-md text-xs text-[#065F46]"
+          className="flex items-center gap-2 px-3 py-2.5 bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-success-fg)]"
         >
           <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{statusMsg}</span>
@@ -462,7 +469,7 @@ export default function ShellAuthOpsPanel({
       {errorMsg && (
         <div
           role="alert"
-          className="flex items-center gap-2 px-3 py-2.5 bg-[#FEF2F2] border border-[#FECACA] rounded-md text-xs text-[#991B1B]"
+          className="flex items-center gap-2 px-3 py-2.5 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-danger-fg)]"
         >
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{errorMsg}</span>
@@ -479,50 +486,50 @@ export default function ShellAuthOpsPanel({
       {activeTab === 'X-01' && (
         <div className="space-y-3">
           {!authToken ? (
-            <p className="text-xs text-[#475569]">Sign in to load your live workspace context.</p>
+            <p className="text-xs text-[var(--ao-ink-soft)]">Sign in to load your live workspace context.</p>
           ) : shellRes.status === 'loading' ? (
-            <p className="text-xs text-[#475569]">Loading workspace context…</p>
+            <p className="text-xs text-[var(--ao-ink-soft)]">Loading workspace context…</p>
           ) : shellRes.data ? (
             <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-              <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md">
-                <dt className="text-[#475569]">Display Label</dt>
-                <dd className="font-semibold text-[#0F172A] mt-0.5">{shellRes.data.displayLabel}</dd>
+              <div className={metricTileClass}>
+                <dt className="text-[var(--ao-muted)]">Display Label</dt>
+                <dd className="font-semibold text-[var(--ao-ink)] mt-0.5">{shellRes.data.displayLabel}</dd>
               </div>
-              <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md">
-                <dt className="text-[#475569]">Active Role</dt>
-                <dd className="font-mono text-[#0F172A] mt-0.5">{shellRes.data.role}</dd>
+              <div className={metricTileClass}>
+                <dt className="text-[var(--ao-muted)]">Active Role</dt>
+                <dd className="ao-tabular text-[var(--ao-ink)] mt-0.5">{shellRes.data.role}</dd>
               </div>
-              <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md">
-                <dt className="text-[#475569]">Unread Notifications</dt>
-                <dd className="font-mono tabular-nums text-[#0F172A] mt-0.5">
+              <div className={metricTileClass}>
+                <dt className="text-[var(--ao-muted)]">Unread Notifications</dt>
+                <dd className="ao-tabular text-[var(--ao-ink)] mt-0.5">
                   {shellRes.data.unreadNotificationCount}
                 </dd>
               </div>
-              <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md">
-                <dt className="text-[#475569]">Maintenance Mode</dt>
-                <dd className="font-mono text-[#0F172A] mt-0.5">
+              <div className={metricTileClass}>
+                <dt className="text-[var(--ao-muted)]">Maintenance Mode</dt>
+                <dd className="ao-tabular text-[var(--ao-ink)] mt-0.5">
                   {shellRes.data.maintenanceMode ? 'ACTIVE' : 'OFF'}
                 </dd>
               </div>
-              <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md sm:col-span-2">
-                <dt className="text-[#475569]">Server Time (IST)</dt>
-                <dd className="font-mono tabular-nums text-[#0F172A] mt-0.5">
+              <div className={`${metricTileClass} sm:col-span-2`}>
+                <dt className="text-[var(--ao-muted)]">Server Time (IST)</dt>
+                <dd className="ao-tabular text-[var(--ao-ink)] mt-0.5">
                   {shellRes.data.serverTimeIst}
                 </dd>
               </div>
             </dl>
           ) : (
-            <p className="text-xs text-[#991B1B]">{shellRes.error ?? 'Unable to load shell context.'}</p>
+            <p className="text-xs text-[var(--ao-danger-fg)]">{shellRes.error ?? 'Unable to load shell context.'}</p>
           )}
           {authToken && (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              leftIcon={<RefreshCw className="h-4 w-4" aria-hidden="true" />}
               onClick={() => shellRes.reload()}
-              className="min-h-11 px-4 py-2 inline-flex items-center gap-2 text-xs font-medium text-[#0F172A] bg-[#F8FAFC] border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9]"
+              className="text-xs"
             >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
               Refresh Context
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -533,7 +540,7 @@ export default function ShellAuthOpsPanel({
           <form onSubmit={handleSubmitError} className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label htmlFor="wr-err-route" className="block text-xs font-medium text-[#334155]">
+                <label htmlFor="wr-err-route" className={labelClass}>
                   Route Key
                 </label>
                 <input
@@ -541,11 +548,11 @@ export default function ShellAuthOpsPanel({
                   value={errRouteKey}
                   onChange={(e) => setErrRouteKey(e.target.value)}
                   required
-                  className="w-full min-h-11 px-3 py-2 text-xs border border-[#CBD5E1] rounded-md"
+                  className={inputClass}
                 />
               </div>
               <div className="space-y-1">
-                <label htmlFor="wr-err-code" className="block text-xs font-medium text-[#334155]">
+                <label htmlFor="wr-err-code" className={labelClass}>
                   Error Code
                 </label>
                 <input
@@ -553,12 +560,12 @@ export default function ShellAuthOpsPanel({
                   value={errCode}
                   onChange={(e) => setErrCode(e.target.value)}
                   required
-                  className="w-full min-h-11 px-3 py-2 text-xs border border-[#CBD5E1] rounded-md"
+                  className={inputClass}
                 />
               </div>
             </div>
             <div className="space-y-1">
-              <label htmlFor="wr-err-msg" className="block text-xs font-medium text-[#334155]">
+              <label htmlFor="wr-err-msg" className={labelClass}>
                 Diagnostic Message (auto-scrubbed on server)
               </label>
               <textarea
@@ -568,46 +575,48 @@ export default function ShellAuthOpsPanel({
                 onChange={(e) => setErrMessage(e.target.value)}
                 required
                 placeholder="Describe the error — tokens, phones, emails, PAN, and Aadhaar are automatically removed."
-                className="w-full px-3 py-2 text-xs border border-[#CBD5E1] rounded-md"
+                className="ao-focus w-full px-3 py-2 text-xs bg-[var(--ao-surface)] text-[var(--ao-ink)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] placeholder:text-[var(--ao-muted)]"
               />
             </div>
-            <button
+            <Button
               type="submit"
+              variant="primary"
               disabled={!authToken || busy}
-              className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-50"
+              loading={busy}
+              className="text-xs"
             >
               Report Scrubbed Error
-            </button>
+            </Button>
           </form>
 
           {isAdmin && authToken && (
-            <div className="space-y-2 pt-3 border-t border-[#E2E8F0]">
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-semibold text-[#0F172A]">
+            <div className="space-y-2 pt-3 border-t border-[var(--ao-border)]">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-semibold text-[var(--ao-ink)]">
                   Recent Scrubbed Error Reports (ADMIN only)
                 </h4>
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
                   onClick={() => errorsRes.reload()}
-                  className="min-h-11 px-3 py-1 text-xs border border-[#CBD5E1] rounded-md"
+                  className="text-xs"
                 >
                   Reload
-                </button>
+                </Button>
               </div>
               {errorsRes.data && errorsRes.data.items.length > 0 ? (
-                <ul className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-md">
+                <ul className="divide-y divide-[var(--ao-border)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] bg-[var(--ao-tonal-soft)]">
                   {errorsRes.data.items.map((item) => (
                     <li key={item.id} className="p-3 text-xs space-y-1">
-                      <div className="flex justify-between gap-2 font-mono text-[#0F172A]">
+                      <div className="flex justify-between gap-2 ao-tabular text-[var(--ao-ink)]">
                         <span>{item.errorRef}</span>
-                        <span className="text-[#475569]">{item.errorCode}</span>
+                        <span className="text-[var(--ao-muted)]">{item.errorCode}</span>
                       </div>
-                      <p className="text-[#334155]">{item.scrubbedMessage}</p>
+                      <p className="text-[var(--ao-ink-soft)]">{item.scrubbedMessage}</p>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="text-xs text-[#475569]">No error reports recorded yet.</p>
+                <p className="text-xs text-[var(--ao-muted)]">No error reports recorded yet.</p>
               )}
             </div>
           )}
@@ -617,127 +626,127 @@ export default function ShellAuthOpsPanel({
       {/* X-03: Health & Maintenance 503 Gate */}
       {activeTab === 'X-03' && (
         <div className="space-y-3">
-          <div className="flex items-center gap-2 text-xs text-[#334155]">
-            <Activity className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+          <div className="flex items-center gap-2 text-xs text-[var(--ao-ink-soft)]">
+            <Activity className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
             <span>
               Public readiness check (zero secrets exposed). Status:{' '}
-              <strong className="font-mono">{healthState.code}</strong>
+              <strong className="ao-tabular text-[var(--ao-ink)]">{healthState.code}</strong>
             </span>
           </div>
           {healthState.data && (
             <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md">
-                <dt className="text-[#475569]">Database Ping</dt>
-                <dd className="font-mono text-[#0F172A] mt-0.5">
+              <div className={metricTileClass}>
+                <dt className="text-[var(--ao-muted)]">Database Ping</dt>
+                <dd className="ao-tabular text-[var(--ao-ink)] mt-0.5">
                   {healthState.data.dbOk ? 'OK' : 'UNAVAILABLE'}
                 </dd>
               </div>
-              <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md">
-                <dt className="text-[#475569]">Maintenance</dt>
-                <dd className="font-mono text-[#0F172A] mt-0.5">
+              <div className={metricTileClass}>
+                <dt className="text-[var(--ao-muted)]">Maintenance</dt>
+                <dd className="ao-tabular text-[var(--ao-ink)] mt-0.5">
                   {healthState.data.maintenanceMode ? 'ON' : 'OFF'}
                 </dd>
               </div>
-              <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md">
-                <dt className="text-[#475569]">Schema Ready</dt>
-                <dd className="font-mono text-[#0F172A] mt-0.5">
+              <div className={metricTileClass}>
+                <dt className="text-[var(--ao-muted)]">Schema Ready</dt>
+                <dd className="ao-tabular text-[var(--ao-ink)] mt-0.5">
                   {healthState.data.schemaReady ? 'YES' : 'NO'}
                 </dd>
               </div>
-              <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md">
-                <dt className="text-[#475569]">Checked (IST)</dt>
-                <dd className="font-mono tabular-nums text-[#0F172A] mt-0.5 truncate">
+              <div className={metricTileClass}>
+                <dt className="text-[var(--ao-muted)]">Checked (IST)</dt>
+                <dd className="ao-tabular text-[var(--ao-ink)] mt-0.5 truncate">
                   {healthState.data.checkedAtIst}
                 </dd>
               </div>
             </dl>
           )}
           {healthState.error && (
-            <p className="text-xs text-[#78350F] bg-[#FFFBEB] border border-[#FDE68A] p-3 rounded-md">
+            <p className="text-xs text-[var(--ao-warn-fg)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] p-3 rounded-[var(--ao-radius-md)]">
               {healthState.error}
             </p>
           )}
-          <button
-            type="button"
-            disabled={healthState.loading}
+          <Button
+            variant="secondary"
+            loading={healthState.loading}
             onClick={() => void loadHealth()}
-            className="min-h-11 px-4 py-2 text-xs font-medium text-[#0F172A] bg-[#F8FAFC] border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9]"
+            className="text-xs"
           >
             Re-check Health Gate
-          </button>
+          </Button>
         </div>
       )}
 
       {/* X-04: Offline Queue Status */}
       {activeTab === 'X-04' && (
         <div className="space-y-3">
-          <div className="flex items-center gap-2 text-xs text-[#334155]">
-            <WifiOff className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+          <div className="flex items-center gap-2 text-xs text-[var(--ao-ink-soft)]">
+            <WifiOff className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
             <span>
               Offline storage is strictly limited to gate check-in scans (<strong>CLOCK_QR</strong>).
               Auth tokens are never stored offline.
             </span>
           </div>
           <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md">
-              <dt className="text-[#475569]">Allowed Action Types</dt>
-              <dd className="font-mono text-[#0F172A] mt-0.5">
+            <div className={metricTileClass}>
+              <dt className="text-[var(--ao-muted)]">Allowed Action Types</dt>
+              <dd className="ao-tabular text-[var(--ao-ink)] mt-0.5">
                 {queuePolicy ? queuePolicy.allowlist.join(', ') : 'CLOCK_QR'}
               </dd>
             </div>
-            <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md">
-              <dt className="text-[#475569]">Pending / Expired (IndexedDB)</dt>
-              <dd className="font-mono tabular-nums text-[#0F172A] mt-0.5">
+            <div className={metricTileClass}>
+              <dt className="text-[var(--ao-muted)]">Pending / Expired (IndexedDB)</dt>
+              <dd className="ao-tabular text-[var(--ao-ink)] mt-0.5">
                 {localQueueInfo.available
                   ? `${localQueueInfo.pendingCount} pending · ${localQueueInfo.expiredCount} expired`
                   : 'IndexedDB unavailable'}
               </dd>
             </div>
-            <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md">
-              <dt className="text-[#475569]">Sync Window / Max Retries</dt>
-              <dd className="font-mono tabular-nums text-[#0F172A] mt-0.5">
+            <div className={metricTileClass}>
+              <dt className="text-[var(--ao-muted)]">Sync Window / Max Retries</dt>
+              <dd className="ao-tabular text-[var(--ao-ink)] mt-0.5">
                 {queuePolicy
                   ? `${queuePolicy.syncWindowSec}s · ${queuePolicy.maxRetryAttempts} retries`
                   : '—'}
               </dd>
             </div>
           </dl>
-          {queuePolicyErr && <p className="text-xs text-[#991B1B]">{queuePolicyErr}</p>}
-          <button
-            type="button"
+          {queuePolicyErr && <p className="text-xs text-[var(--ao-danger-fg)]">{queuePolicyErr}</p>}
+          <Button
+            variant="secondary"
             onClick={() => void loadOfflineQueue()}
-            className="min-h-11 px-4 py-2 text-xs font-medium text-[#0F172A] bg-[#F8FAFC] border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9]"
+            className="text-xs"
           >
             Refresh Queue Status
-          </button>
+          </Button>
         </div>
       )}
 
       {/* A1: Masked OTP Request (honest sandbox notice) */}
       {activeTab === 'A1' && (
         <form onSubmit={handleRequestOtp} className="space-y-3">
-          <div className="p-3 bg-[#FFFBEB] border border-[#FDE68A] rounded-md text-xs text-[#78350F]">
+          <div className="p-3 bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-warn-fg)]">
             <strong>Sandbox OTP Mode:</strong> Only a hashed code and last-4 masked destination are
             stored. No live SMS or email is dispatched, and the one-time code is never returned to
             the browser.
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label htmlFor="wr-otp-channel" className="block text-xs font-medium text-[#334155]">
+              <label htmlFor="wr-otp-channel" className={labelClass}>
                 Channel
               </label>
               <select
                 id="wr-otp-channel"
                 value={otpChannel}
                 onChange={(e) => setOtpChannel(e.target.value as OtpChannel)}
-                className="w-full min-h-11 px-3 py-2 text-xs border border-[#CBD5E1] rounded-md"
+                className={inputClass}
               >
                 <option value="PHONE">PHONE</option>
                 <option value="EMAIL">EMAIL</option>
               </select>
             </div>
             <div className="space-y-1">
-              <label htmlFor="wr-otp-dest" className="block text-xs font-medium text-[#334155]">
+              <label htmlFor="wr-otp-dest" className={labelClass}>
                 {otpChannel === 'PHONE' ? 'Mobile Number (masked server-side)' : 'Email (masked server-side)'}
               </label>
               <input
@@ -747,13 +756,13 @@ export default function ShellAuthOpsPanel({
                 onChange={(e) => setOtpDestination(e.target.value)}
                 required
                 placeholder={otpChannel === 'PHONE' ? '+91 98765 43210' : 'name@example.com'}
-                className="w-full min-h-11 px-3 py-2 text-xs border border-[#CBD5E1] rounded-md"
+                className={inputClass}
               />
             </div>
           </div>
           {!authUser?.tenantId && (
             <div className="space-y-1">
-              <label htmlFor="wr-otp-tenant" className="block text-xs font-medium text-[#334155]">
+              <label htmlFor="wr-otp-tenant" className={labelClass}>
                 Tenant UUID
               </label>
               <input
@@ -762,20 +771,22 @@ export default function ShellAuthOpsPanel({
                 onChange={(e) => setOtpTenantId(e.target.value)}
                 required
                 placeholder="xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx"
-                className="w-full min-h-11 px-3 py-2 text-xs font-mono border border-[#CBD5E1] rounded-md"
+                className={`${inputClass} ao-tabular`}
               />
             </div>
           )}
-          <button
+          <Button
             type="submit"
+            variant="primary"
             disabled={busy || cooldownRemainingSec > 0}
-            className="min-h-11 px-4 py-2 inline-flex items-center gap-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-50"
+            loading={busy}
+            leftIcon={<KeyRound className="h-4 w-4" aria-hidden="true" />}
+            className="text-xs"
           >
-            <KeyRound className="h-4 w-4" aria-hidden="true" />
             {cooldownRemainingSec > 0
               ? `Resend available in ${cooldownRemainingSec}s`
               : 'Request Sandbox OTP'}
-          </button>
+          </Button>
         </form>
       )}
 
@@ -783,13 +794,14 @@ export default function ShellAuthOpsPanel({
       {activeTab === 'A2' && (
         <form onSubmit={handleVerifyOtp} className="space-y-3">
           {maskedDest && (
-            <p className="text-xs text-[#475569]">
-              Active challenge for <span className="font-mono text-[#0F172A]">{maskedDest}</span>
-            </p>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ao-ink-soft)]">
+              <span>Active challenge for</span>
+              <MaskedIdentifierChip label="Target" maskedValue={maskedDest} />
+            </div>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label htmlFor="wr-challenge-id" className="block text-xs font-medium text-[#334155]">
+              <label htmlFor="wr-challenge-id" className={labelClass}>
                 Challenge ID
               </label>
               <input
@@ -797,11 +809,11 @@ export default function ShellAuthOpsPanel({
                 value={challengeId}
                 onChange={(e) => setChallengeId(e.target.value)}
                 required
-                className="w-full min-h-11 px-3 py-2 text-xs font-mono border border-[#CBD5E1] rounded-md"
+                className={`${inputClass} ao-tabular`}
               />
             </div>
             <div className="space-y-1">
-              <label htmlFor="wr-otp-code" className="block text-xs font-medium text-[#334155]">
+              <label htmlFor="wr-otp-code" className={labelClass}>
                 6-Digit One-Time Code
               </label>
               <input
@@ -812,20 +824,22 @@ export default function ShellAuthOpsPanel({
                 value={otpInput}
                 onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 required
-                className="w-full min-h-11 px-3 py-2 text-xs font-mono tracking-widest border border-[#CBD5E1] rounded-md"
+                className={`${inputClass} ao-tabular tracking-widest`}
               />
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <button
+            <Button
               type="submit"
+              variant="primary"
               disabled={busy}
-              className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-50"
+              loading={busy}
+              className="text-xs"
             >
               Verify Code
-            </button>
-            <span className="inline-flex items-center gap-1.5 text-xs font-mono tabular-nums text-[#475569]">
-              <Clock className="h-4 w-4" aria-hidden="true" />
+            </Button>
+            <span className="inline-flex items-center gap-1.5 text-xs ao-tabular text-[var(--ao-muted)]">
+              <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
               {cooldownRemainingSec > 0
                 ? `Cooldown: ${cooldownRemainingSec}s`
                 : 'Ready for resend'}
@@ -838,36 +852,36 @@ export default function ShellAuthOpsPanel({
       {activeTab === 'A3' && (
         <div className="space-y-3">
           {!authToken ? (
-            <p className="text-xs text-[#475569]">Sign in to view your assigned role contexts.</p>
+            <p className="text-xs text-[var(--ao-ink-soft)]">Sign in to view your assigned role contexts.</p>
           ) : contextsRes.data && contextsRes.data.items.length > 0 ? (
-            <ul className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-md">
+            <ul className="divide-y divide-[var(--ao-border)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] bg-[var(--ao-tonal-soft)]">
               {contextsRes.data.items.map((ctxItem) => (
                 <li
                   key={ctxItem.id}
                   className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                 >
                   <div className="flex items-center gap-2">
-                    <UserCog className="h-4 w-4 text-[#1D4ED8] shrink-0" aria-hidden="true" />
+                    <UserCog className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
                     <div>
-                      <div className="font-semibold text-[#0F172A]">{ctxItem.displayLabel}</div>
-                      <div className="font-mono text-[11px] text-[#475569]">
+                      <div className="font-semibold text-[var(--ao-ink)]">{ctxItem.displayLabel}</div>
+                      <div className="ao-tabular text-xs text-[var(--ao-muted)]">
                         {ctxItem.roleCode} · {ctxItem.tenantId.slice(0, 8)}…
                       </div>
                     </div>
                   </div>
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
                     disabled={busy}
                     onClick={() => void handleSwitchContext(ctxItem.tenantId, ctxItem.roleCode)}
-                    className="min-h-11 px-3 py-1.5 text-xs font-medium text-[#0F172A] bg-[#F8FAFC] border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9]"
+                    className="text-xs"
                   >
                     Switch Context
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-xs text-[#475569]">
+            <p className="text-xs text-[var(--ao-ink-soft)]">
               {contextsRes.error ?? 'No additional active role contexts assigned to your account.'}
             </p>
           )}
@@ -877,32 +891,32 @@ export default function ShellAuthOpsPanel({
       {/* A4: Session Expiry & Draft-Safe Re-Auth Banner */}
       {activeTab === 'A4' && (
         <div className="space-y-3">
-          <div className="p-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-md text-xs text-[#1E3A8A]">
+          <div className="p-3 bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-petrol)]">
             <strong>Draft-Safe In-Memory Mode:</strong> Session tokens stay exclusively in memory
             and are never written to browser storage.
           </div>
           {sessionRes.data && (
             <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md">
-                <dt className="text-[#475569]">Active Role</dt>
-                <dd className="font-mono text-[#0F172A] mt-0.5">{sessionRes.data.roleCode}</dd>
+              <div className={metricTileClass}>
+                <dt className="text-[var(--ao-muted)]">Active Role</dt>
+                <dd className="ao-tabular text-[var(--ao-ink)] mt-0.5">{sessionRes.data.roleCode}</dd>
               </div>
-              <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md">
-                <dt className="text-[#475569]">Countdown</dt>
-                <dd className="font-mono tabular-nums text-[#0F172A] mt-0.5">
+              <div className={metricTileClass}>
+                <dt className="text-[var(--ao-muted)]">Countdown</dt>
+                <dd className="ao-tabular text-[var(--ao-ink)] mt-0.5">
                   {sessionRes.data.secondsRemaining}s remaining
                 </dd>
               </div>
-              <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md">
-                <dt className="text-[#475569]">Expires (UTC)</dt>
-                <dd className="font-mono tabular-nums text-[#0F172A] mt-0.5 truncate">
+              <div className={metricTileClass}>
+                <dt className="text-[var(--ao-muted)]">Expires (UTC)</dt>
+                <dd className="ao-tabular text-[var(--ao-ink)] mt-0.5 truncate">
                   {sessionRes.data.expiresAt}
                 </dd>
               </div>
             </dl>
           )}
           <div className="space-y-1">
-            <label htmlFor="wr-draft-note" className="block text-xs font-medium text-[#334155]">
+            <label htmlFor="wr-draft-note" className={labelClass}>
               In-Memory Draft Check (cleared on refresh/sign-out)
             </label>
             <input
@@ -910,20 +924,21 @@ export default function ShellAuthOpsPanel({
               value={draftNote}
               onChange={(e) => setDraftNote(e.target.value)}
               placeholder="Type a non-sensitive note to test draft preservation during re-auth ping…"
-              className="w-full min-h-11 px-3 py-2 text-xs border border-[#CBD5E1] rounded-md"
+              className={inputClass}
             />
           </div>
-          <button
-            type="button"
+          <Button
+            variant="primary"
             disabled={!authToken || busy}
+            loading={busy}
             onClick={() => void handleReauthPing()}
-            className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-50"
+            className="text-xs"
           >
             Ping Session (Keep Draft Safe)
-          </button>
+          </Button>
         </div>
       )}
       </div>
-    </section>
+    </SurfaceCard>
   );
 }
