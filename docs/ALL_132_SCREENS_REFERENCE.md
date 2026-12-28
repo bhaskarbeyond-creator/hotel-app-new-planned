@@ -1,6 +1,7 @@
 # AtithiOps — Complete Product & Screen-by-Screen Reference (`100%` Coverage)
 
-> **Source of truth:** Dynamically generated from `origin/main` **`src/data/screenRegistry.ts`** at certified tag **`v14.78.x-wave-z-frozen` (`506e7b2`)**. Zero stale hardcoded numbers.
+> **Certified Baseline:** `042b97e` (**`V3-03`**, **`CI #216` `3/3 GREEN`**) · Design system: **`ui-kit-v3.4.2-frozen @ f496821`** (`light-only`) · Token rollout: **`ui-token-rollout-v1.0-frozen @ 57dc727`**. Canonical screen inventory sourced from `src/data/screenRegistry.ts` (`132` total = `108` `API_READY` + `6` `SPEC_TAB_PREVIEW` + `18` `WIREFRAME_SPEC`, `0` missing).
+> **RBAC Roles (Strict 4-Role Model):** Only `ADMIN`, `BUYER`, `AGENCY`, and `WORKER` exist in runtime auth/RBAC. There is **no** separate `FOUNDER` role — any historical `"Founder"` label maps directly to **`ADMIN`**.
 
 ## Executive Coverage Summary
 
@@ -21,7 +22,7 @@
 | # | Product / Surface | Platform Type | Primary Users | Screens | `API_READY` | `SPEC_TAB_PREVIEW` | `WIREFRAME_SPEC` |
 |---|---|---|---|---:|---:|---:|---:|
 | 1 | **Core Platform Shell & Authentication** | Responsive Web + Mobile PWA (EN / తె / हि) | All roles (Admin, Buyer, Agency, Worker) | **8** | `8` | `0` | `0` |
-| 2 | **Operator Command & Admin Console (AtithiOps HQ)** | Web (Desktop-first Operator Console; Responsive Tablet) | Platform Admin / Founder / Ops Lead | **20** | `20` | `0` | `0` |
+| 2 | **Operator Command & Admin Console (AtithiOps HQ)** | Web (Desktop-first Operator Console; Responsive Tablet; `/admin` & `/hq` deep-link to `ADMIN` sign-in) | Platform Admin (`ADMIN`) / Ops Lead *(no `FOUNDER` role)* | **20** | `20` | `0` | `0` |
 | 3 | **Hotel / Venue Buyer Product** | Responsive Web + Mobile PWA (Desktop planning + Mobile basement gate QR) | Hotel Banquet Manager / Procurement / Venue Supervisor | **19** | `19` | `0` | `0` |
 | 4 | **Staffing Agency Product** | Responsive Web + Mobile PWA (Desktop roster + Mobile standby desk) | Hospitality Staffing Agency Owner / Supervisor | **14** | `14` | `0` | `0` |
 | 5 | **Worker Product (₹0 Worker Fee Forever · Zero Wallet)** | Mobile PWA (Android-first, offline-capable queue, EN / తె / हि) | Banquet / Hospitality Shift Workers | **12** | `12` | `0` | `0` |
@@ -52,8 +53,8 @@
 | **`A4`** | Session Expiry Re-Auth Modal (Draft Safe) | Responsive Web + Mobile PWA | `W0` | `P1` | **`API_READY`** | Token-free session metadata & draft-safe re-auth ping (bound to token exp) | `GET /api/wave-r/auth/session-status`, `POST /api/wave-r/auth/reauth-ping` |
 
 ### 2. Operator Command & Admin Console (AtithiOps HQ)
-- **Platform Type:** Web (Desktop-first Operator Console; Responsive Tablet)
-- **Target Users:** Platform Admin / Founder / Ops Lead
+- **Platform Type:** Web (Desktop-first Operator Console; Responsive Tablet; `/admin` and `/hq` deep-link to `ADMIN` sign-in)
+- **Target Users:** Platform Admin (`ADMIN`) / Ops Lead *(historical `"Founder"` references map to `ADMIN`; no separate `FOUNDER` role exists)*
 - **Screen Count:** `20`
 
 | ID | Screen Title | Platform | Wave | Priority | Status | Options & Actions on Screen | API Reference(s) |
@@ -141,7 +142,7 @@
 | **`W-03`** | Worker Passport & Verified History | Mobile PWA (Android-first) | `W3` | `P0` | **`API_READY`** | View/Filter/Search live PG16 records | `GET /api/v1/trust/passport` |
 | **`W-04`** | QR Check-In / Check-Out Scanner | Mobile PWA (Android-first) | `W3` | `P0` | **`API_READY`** | Create/Submit record; Mint / rotate / scan gate QR token | `POST /api/qr/redeem`, `POST /api/qr/verify` |
 | **`W-05`** | KYC Document Upload & Expiry Status | Mobile PWA (Android-first) | `W3` | `P0` | **`API_READY`** | View/Filter/Search live PG16 records; Create/Submit record; Submit masked metadata, check IST expiry status | `GET /api/v1/pilot-ops/worker-kyc`, `POST /api/v1/pilot-ops/worker-kyc` |
-| **`W-06`** | Bank / UPI DBT Payout Tracker (sandbox — live settlement pending) | Mobile PWA (Android-first) | `W3` | `P1` | **`API_READY`** | Read-only DBT payout tracker (masked last-4, DB ₹0 worker fee, zero wallet) | `GET /api/wave-s/worker/payout-tracker` |
+| **`W-06`** | Bank / UPI DBT Payout Tracker (sandbox — live settlement pending) | Mobile PWA (Android-first) | `W3` | `P1` | **`API_READY`** | Read-only DBT payout tracker with V3 `ZeroFeeTrustShield` & direct-bank zero-wallet summary cards (masked last-4, DB ₹0 worker fee, zero wallet) | `GET /api/wave-s/worker/payout-tracker` |
 | **`W-07`** | Emergency SOS & Safety Check-In | Mobile PWA (Android-first) | `W3` | `P1` | **`API_READY`** | View/Filter/Search live PG16 records; Create/Submit record; Submit acknowledgement hash / trigger idempotent SOS event | `GET /api/v1/trust/sos`, `POST /api/v1/trust/sos`, `GET /api/v1/trust/incidents`, `POST /api/v1/trust/incidents` |
 | **`W-08`** | Shift Count & Zero-Fee Summary (disbursement/FY TDS pending live RazorpayX/CA) | Mobile PWA (Android-first) | `W3` | `P2` | **`API_READY`** | View/Filter/Search live PG16 records | `GET /api/v1/portals/worker/earnings-summary` |
 | **`W-09`** | Worker Rating / Punctuality Appeal & Fairness Review | Mobile PWA (Android-first) | `W3` | `P1` | **`API_READY`** | View/Filter/Search live PG16 records; Create/Submit record; Update/Transition (optimistic lock); Open case, attach SHA-256 hash, view 55/45 split, escalate/resolve | `GET /api/v1/disputes/appeals`, `POST /api/v1/disputes/appeals`, `PATCH /api/v1/disputes/appeals/:id` |
@@ -198,7 +199,7 @@
 |---|---|---|---|---|---|---|---|
 | **`M1`** | Marketplace Readiness Gate Counts (read-only PG16) | Responsive Web + Mobile PWA | `W6` | `P2` | **`API_READY`** | View/Filter/Search live PG16 records; Create/Submit record; Update/Transition (optimistic lock) | `GET /api/v1/ops-engine/stage-c-gate-tracker`, `POST /api/v1/ops-engine/stage-c-gate-tracker`, `PATCH /api/v1/ops-engine/stage-c-gate-tracker/:id`, `GET /api/v1/readiness-views/admin/marketplace-gates` |
 | **`M2`** | Multi-Hotel Bidding Discovery (city-launch gated) | Responsive Web + Mobile PWA | `W6` | `P2` | **`API_READY`** | City-launch-gated multi-hotel bidding discovery (fail-closed CITY_NOT_LIVE) | `GET /api/wave-s/marketplace/bidding-discovery` |
-| **`M3`** | Dynamic Supply Density Heatmap (k-anonymized coarse zones) | Responsive Web + Mobile PWA | `W6` | `P2` | **`API_READY`** | Coarse-zone k-anonymous (>= 5) supply density heatmap (zero exact GPS) | `GET /api/wave-s/marketplace/supply-density` |
+| **`M3`** | Dynamic Supply Density Heatmap (k-anonymized band-only coarse zones) | Responsive Web + Mobile PWA | `W6` | `P2` | **`API_READY`** | Coarse-zone band-only k-anonymity (`<5` suppressed, `5-9`, `10-14`, `15+`; zero exact worker counts or `workerCount`/`kSuppressed` keys, zero exact GPS) | `GET /api/wave-s/marketplace/supply-density` |
 | **`M4`** | ECO Principal-vs-Agent Gate Summary (CA opinion pending) | Responsive Web + Mobile PWA | `W6` | `P2` | **`API_READY`** | View/Filter/Search live PG16 records | `GET /api/v1/readiness-views/admin/eco-compliance` |
 | **`N2`** | Notification Templates & Outbox Queue (live WhatsApp dispatch pending) | Responsive Web + Mobile PWA | `W6` | `P1` | **`API_READY`** | View/Filter/Search live PG16 records; Create/Submit record; Enqueue with consent check, claim SKIP LOCKED, review dead-letter / mark read | `GET /api/v1/governance/templates`, `POST /api/v1/governance/templates`, `GET /api/v1/governance/outbox`, `POST /api/v1/governance/outbox`, `POST /api/v1/governance/outbox/claim` |
 | **`L1`** | DPDP Rule 3 Privacy Notice & Consent | Responsive Web + Mobile PWA | `W6` | `P0` | **`API_READY`** | View/Filter/Search live PG16 records; Create/Submit record; Grant / withdraw consent or track Rule 14 hold queue | `GET /api/v1/pilot-ops/dpdp-consents`, `POST /api/v1/pilot-ops/dpdp-consents` |
@@ -222,38 +223,42 @@
 
 | ID | Screen Title | Platform | Wave | Priority | Status | Options & Actions on Screen | API Reference(s) |
 |---|---|---|---|---|---|---|---|
-| **`DS-X01`** | Color & Contrast Token Spec | Design System (Web + Mobile) | `W0` | `P0` | **`SPEC_TAB_PREVIEW`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X02`** | Typography Scale & Tabular Numerals | Design System (Web + Mobile) | `W0` | `P0` | **`SPEC_TAB_PREVIEW`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X03`** | Spacing, Grid & Responsive Breakpoints | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X04`** | Button & Touch-Target (44px) Matrix | Design System (Web + Mobile) | `W0` | `P0` | **`SPEC_TAB_PREVIEW`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X05`** | Form Controls & Inline Validation | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X06`** | Table & Mobile Card Fallback Pattern | Design System (Web + Mobile) | `W0` | `P1` | **`SPEC_TAB_PREVIEW`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X07`** | Status Badges & Severity Palette | Design System (Web + Mobile) | `W0` | `P1` | **`SPEC_TAB_PREVIEW`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X08`** | Universal Empty State Pattern | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X09`** | Universal Loading Skeleton Pattern | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X10`** | Error 500 Safe-ID Callout | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X11`** | Offline Mode Banner | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X12`** | 401 Unauthenticated Gate | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X13`** | 403 Forbidden Boundary Card | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X14`** | 409 Conflict / Replay Resolver | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X15`** | 429 Rate-Limit Countdown Banner | Design System (Web + Mobile) | `W0` | `P2` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X16`** | 503 Maintenance / Fail-Closed Card | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X17`** | Stale-Data Timestamp Indicator | Design System (Web + Mobile) | `W0` | `P2` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X18`** | Partial-Success Batch Report Panel | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X19`** | Session-Expiry Draft Preservation Bar | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X20`** | Prepaid Exhausted Mid-Flow Blocker | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X21`** | Document Expired Hard-Block Card | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X22`** | Success Toast (role=status) | Design System (Web + Mobile) | `W0` | `P2` | **`SPEC_TAB_PREVIEW`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X23`** | Zero-Results Search Reset Card | Design System (Web + Mobile) | `W0` | `P2` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
-| **`DS-X24`** | OTP Cooldown Timer Primitive | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light/dark contrast & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X01`** | Color & Contrast Token Spec | Design System (Web + Mobile) | `W0` | `P0` | **`SPEC_TAB_PREVIEW`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X02`** | Typography Scale & Tabular Numerals | Design System (Web + Mobile) | `W0` | `P0` | **`SPEC_TAB_PREVIEW`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X03`** | Spacing, Grid & Responsive Breakpoints | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X04`** | Button & Touch-Target (44px) Matrix | Design System (Web + Mobile) | `W0` | `P0` | **`SPEC_TAB_PREVIEW`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X05`** | Form Controls & Inline Validation | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X06`** | Table & Mobile Card Fallback Pattern | Design System (Web + Mobile) | `W0` | `P1` | **`SPEC_TAB_PREVIEW`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X07`** | Status Badges & Severity Palette | Design System (Web + Mobile) | `W0` | `P1` | **`SPEC_TAB_PREVIEW`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X08`** | Universal Empty State Pattern | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X09`** | Universal Loading Skeleton Pattern | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X10`** | Error 500 Safe-ID Callout | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X11`** | Offline Mode Banner | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X12`** | 401 Unauthenticated Gate | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X13`** | 403 Forbidden Boundary Card | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X14`** | 409 Conflict / Replay Resolver | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X15`** | 429 Rate-Limit Countdown Banner | Design System (Web + Mobile) | `W0` | `P2` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X16`** | 503 Maintenance / Fail-Closed Card | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X17`** | Stale-Data Timestamp Indicator | Design System (Web + Mobile) | `W0` | `P2` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X18`** | Partial-Success Batch Report Panel | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X19`** | Session-Expiry Draft Preservation Bar | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X20`** | Prepaid Exhausted Mid-Flow Blocker | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X21`** | Document Expired Hard-Block Card | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X22`** | Success Toast (role=status) | Design System (Web + Mobile) | `W0` | `P2` | **`SPEC_TAB_PREVIEW`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X23`** | Zero-Results Search Reset Card | Design System (Web + Mobile) | `W0` | `P2` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
+| **`DS-X24`** | OTP Cooldown Timer Primitive | Design System (Web + Mobile) | `W0` | `P1` | **`WIREFRAME_SPEC`** | Inspect token/pattern spec, light-mode-only contrast (`ui-kit v3.4.2`) & WCAG 2.1 AA state preview (no API required) | — |
 
 ---
 
-**Verified Integrity Check:** `coveredCount = 132 / 132` (`lastWave = V14.68`, `0` skipped).
+**Verified Integrity Check:** `coveredCount = 132 / 132` (`108` `API_READY` + `6` `SPEC_TAB_PREVIEW` + `18` `WIREFRAME_SPEC`, `0` missing; `src/data/screenRegistry.ts` frozen census `lastWave = V14.68`, `0` skipped).
 
 
 ---
 
-## Certified Freeze Progression Through Wave Z (`V14.78`)
+## Certified Freeze Progression Through Wave `V3-04`
 - **Waves T–Y (`v14.71.5` → `v14.77.3`):** Keyed `HMAC-SHA256` OTP + full-destination cooldown, `AGENCY` assignment guard on corrections, mandatory attendance + cumulative headcount cap + `pg_advisory_xact_lock` payout reconciliation, `O-01` tenant lifecycle + fail-closed default feature flags + `tenant_role_contexts` bootstrap, `M2` live kill-switch, Dynamic Event Team Lead (`Model 4` rotation, fail-safe `autoPromote` sweep, zero-gaming booster, read+write `assertBookingActorAccess`), `W-06` `bonusPaise`, `375×812` mobile `44×44` + offline `CLOCK_QR` E2E, unbroken 12-step `[T-WAVE-Y-FULL-E2E-01]`, and `actions/checkout@v5` / `setup-node@v5` (`0` CI warnings).
-- **Wave Z (`V14.78`):** Refreshed `index.html` / `ExecutiveView.tsx` landing copy, Windows `pathToFileURL` `isMain` fix, strict tenant-membership check on `O-01` `bootstrapAdminUserId`, optional `autoPromote` on no-show sweep, and required `workerId` on `POST /api/wave-x/payout-bonus`. *(Follow-up once AI Studio quota resets: add `wx-bonus-worker` input in `TeamLeadOpsPanel.tsx`.)*
+- **Wave Z (`V14.78`, `506e7b2`):** Refreshed `index.html` / `ExecutiveView.tsx` landing copy, Windows `pathToFileURL` `isMain` fix, strict tenant-membership check on `O-01` `bootstrapAdminUserId`, optional `autoPromote` on no-show sweep, and required `workerId` on `POST /api/wave-x/payout-bonus`.
+- **UI Kit & Token Rollout (`ui-kit-v3.4.2-frozen @ f496821`, `ui-token-rollout-v1.0-frozen @ 57dc727`):** Frozen light-mode-only design system (`15/15` WCAG 2.1 AA contrast matrix, zero dark mode, zero external fonts, `18` pure `src/ui/` primitives, `bg-white = 0`, `text-slate-* = 0`, `touchTargetViolations = 0`, `legacyHexOccurrences <= 8`) rolled out across all 9 product surfaces (`UI-02`–`UI-09`).
+- **Wave `V3-01`–`V3-02` (Hospitality Intelligence Shell & Live Data-Viz):** Added shared left-rail/bottom-dock shell and SVG charts (`AppShellRail`, `MobileBottomDock`, `TopAppBar`, `LanguageSelectorPill`, `ArrivalRadialRing`, `VenueScheduleGantt`, `StepDropFunnel`, `SettlementWaterfall`, `GstSplitDonut`, `MakerCheckerDiffCard`) wired into live Buyer, Agency, Worker (`W-06`/`W-10`), Finance/GST, and Operator HQ (`O-00` + `/admin`/`/hq` deep-links) views with honest empty states offline.
+- **Wave `V3-03` (`042b97e`, `CI #216` `3/3 GREEN`):** Closed both P1 audit items — converted `M3` (`GET /api/wave-s/marketplace/supply-density`) to strict rounded **band-only privacy** (`<5` suppressed, `5-9`, `10-14`, `15+`; zero exact worker counts or `workerCount`/`kSuppressed` keys) with `[T-WAVE-S-M3-BAND-01]`, strengthened `e2e/mobile.spec.ts` offline IndexedDB checks (zero tokens, JWTs, passwords, secrets, phone numbers, PAN, emails, or GPS; optional live `PLAYWRIGHT_API_BASE_URL` replay), and upgraded Playwright desktop CI viewport to `1440×900` with key-tab health checks (`0` pageerrors, `0` severe console errors, `0` broken images, `0` dead primary buttons, `0` horizontal overflow).
+- **Wave `V3-04` (Docs Only):** Audited `docs/` and root for redundant standalone wireframe `.md` files (none found; `FREEZE_NOTES_V14_48_4.md` and checksum-sealed `Staffing-V12.2.1-Final/` preserved untouched), created `docs/archive/README.md`, and refreshed this reference to `042b97e` (`V3-03`, `CI #216` `3/3 GREEN`).
