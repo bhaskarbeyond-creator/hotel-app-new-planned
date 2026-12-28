@@ -1706,43 +1706,43 @@ export function ProductShellView({
     standalone && user
       ? user.role === 'ADMIN'
         ? [
-            { id: 'command-centre', label: 'Command', icon: <LayoutDashboard className="h-4 w-4" /> },
-            { id: 'bookings', label: 'Bookings', icon: <ClipboardList className="h-4 w-4" />, badgeCount: bookingsTotal },
-            { id: 'create', label: 'New Booking', icon: <Plus className="h-4 w-4" /> },
-            { id: 'detail', label: 'Shift & QR Gate', icon: <QrCode className="h-4 w-4" /> },
-            { id: 'tenants-flags', label: 'Tenants & Flags', icon: <Settings2 className="h-4 w-4" /> },
-            { id: 'team-leads', label: 'Team Leads', icon: <Users className="h-4 w-4" /> },
-            { id: 'finance-gst', label: 'Finance & GST', icon: <Wallet className="h-4 w-4" /> },
-            { id: 'disputes-trust', label: 'Disputes & Trust', icon: <Scale className="h-4 w-4" /> },
-            { id: 'compliance-dpdp', label: 'DPDP & Vault', icon: <ShieldCheck className="h-4 w-4" /> },
-            { id: 'governance-ops', label: 'Governance', icon: <Gavel className="h-4 w-4" /> },
-            { id: 'adapters-final', label: 'Adapters & Final', icon: <FileText className="h-4 w-4" /> },
-            ...offlineNavItem,
+            { id: 'command-centre', label: 'Command', group: 'Command', icon: <LayoutDashboard className="h-4 w-4" /> },
+            { id: 'bookings', label: 'Bookings', group: 'Command', icon: <ClipboardList className="h-4 w-4" />, badgeCount: bookingsTotal },
+            { id: 'create', label: 'New Booking', group: 'Command', icon: <Plus className="h-4 w-4" /> },
+            { id: 'detail', label: 'Shift & QR Gate', group: 'Command', icon: <QrCode className="h-4 w-4" /> },
+            { id: 'finance-gst', label: 'Finance & GST', group: 'Finance & GST', icon: <Wallet className="h-4 w-4" /> },
+            { id: 'disputes-trust', label: 'Disputes & Trust', group: 'Trust & Risk', icon: <Scale className="h-4 w-4" /> },
+            { id: 'team-leads', label: 'Team Leads', group: 'Trust & Risk', icon: <Users className="h-4 w-4" /> },
+            { id: 'tenants-flags', label: 'Tenants & Flags', group: 'Platform & Governance', icon: <Settings2 className="h-4 w-4" /> },
+            { id: 'compliance-dpdp', label: 'DPDP & Vault', group: 'Platform & Governance', icon: <ShieldCheck className="h-4 w-4" /> },
+            { id: 'governance-ops', label: 'Governance', group: 'Platform & Governance', icon: <Gavel className="h-4 w-4" /> },
+            { id: 'adapters-final', label: 'Adapters & Final', group: 'Platform & Governance', icon: <FileText className="h-4 w-4" /> },
+            ...offlineNavItem.map((it) => ({ ...it, group: 'Platform & Governance' })),
           ]
         : user.role === 'BUYER'
           ? [
-              { id: 'hotel-command', label: 'Hotel Home', icon: <Building2 className="h-4 w-4" /> },
-              { id: 'bookings', label: 'Bookings', icon: <ClipboardList className="h-4 w-4" />, badgeCount: bookingsTotal },
-              { id: 'create', label: 'New Booking', icon: <Plus className="h-4 w-4" /> },
-              { id: 'detail', label: 'QR & Sign-Off', icon: <QrCode className="h-4 w-4" /> },
-              { id: 'ot-corrections', label: 'OT & Edits', icon: <AlertTriangle className="h-4 w-4" /> },
-              { id: 'venue-onboarding', label: 'Venue Map', icon: <MapPin className="h-4 w-4" /> },
-              { id: 'team-leads', label: 'Team Leads', icon: <Users className="h-4 w-4" /> },
-              { id: 'invoices-gst', label: 'Invoices & GST', icon: <Wallet className="h-4 w-4" /> },
-              { id: 'disputes', label: 'Disputes', icon: <Scale className="h-4 w-4" /> },
-              ...offlineNavItem,
+              { id: 'hotel-command', label: 'Hotel Home', group: 'Operations', icon: <Building2 className="h-4 w-4" /> },
+              { id: 'bookings', label: 'Bookings', group: 'Operations', icon: <ClipboardList className="h-4 w-4" />, badgeCount: bookingsTotal },
+              { id: 'create', label: 'New Booking', group: 'Operations', icon: <Plus className="h-4 w-4" /> },
+              { id: 'detail', label: 'QR & Sign-Off', group: 'Operations', icon: <QrCode className="h-4 w-4" /> },
+              { id: 'ot-corrections', label: 'OT & Edits', group: 'Operations', icon: <AlertTriangle className="h-4 w-4" /> },
+              { id: 'venue-onboarding', label: 'Venue Map', group: 'Venues & Partners', icon: <MapPin className="h-4 w-4" /> },
+              { id: 'team-leads', label: 'Team Leads', group: 'Venues & Partners', icon: <Users className="h-4 w-4" /> },
+              { id: 'invoices-gst', label: 'Invoices & GST', group: 'Finance & Issues', icon: <Wallet className="h-4 w-4" /> },
+              { id: 'disputes', label: 'Disputes', group: 'Finance & Issues', icon: <Scale className="h-4 w-4" /> },
+              ...offlineNavItem.map((it) => ({ ...it, group: 'Operations' })),
             ]
           : user.role === 'AGENCY'
             ? [
-                { id: 'agency-command', label: 'Agency Home', icon: <LayoutDashboard className="h-4 w-4" /> },
-                { id: 'bookings', label: 'Bookings', icon: <ClipboardList className="h-4 w-4" />, badgeCount: bookingsTotal },
-                { id: 'detail', label: 'Roster & QR Gate', icon: <QrCode className="h-4 w-4" /> },
-                { id: 'csv-import', label: 'CSV Import', icon: <FileSpreadsheet className="h-4 w-4" /> },
-                { id: 'compliance-vault', label: 'Vault & Ready', icon: <ShieldCheck className="h-4 w-4" /> },
-                { id: 'onboarding', label: 'Onboarding', icon: <Building2 className="h-4 w-4" /> },
-                { id: 'team-leads', label: 'Team Leads', icon: <Users className="h-4 w-4" /> },
-                { id: 'disputes', label: 'Disputes', icon: <Scale className="h-4 w-4" /> },
-                ...offlineNavItem,
+                { id: 'agency-command', label: 'Agency Home', group: 'Dispatch', icon: <LayoutDashboard className="h-4 w-4" /> },
+                { id: 'bookings', label: 'Bookings', group: 'Dispatch', icon: <ClipboardList className="h-4 w-4" />, badgeCount: bookingsTotal },
+                { id: 'detail', label: 'Roster & QR Gate', group: 'Dispatch', icon: <QrCode className="h-4 w-4" /> },
+                { id: 'csv-import', label: 'CSV Import', group: 'Crew & Supply', icon: <FileSpreadsheet className="h-4 w-4" /> },
+                { id: 'team-leads', label: 'Team Leads', group: 'Crew & Supply', icon: <Users className="h-4 w-4" /> },
+                { id: 'compliance-vault', label: 'Vault & Ready', group: 'Compliance & Payouts', icon: <ShieldCheck className="h-4 w-4" /> },
+                { id: 'onboarding', label: 'Onboarding', group: 'Compliance & Payouts', icon: <Building2 className="h-4 w-4" /> },
+                { id: 'disputes', label: 'Disputes', group: 'Compliance & Payouts', icon: <Scale className="h-4 w-4" /> },
+                ...offlineNavItem.map((it) => ({ ...it, group: 'Dispatch' })),
               ]
             : [
                 { id: 'my-shift', label: 'My Shift', icon: <ClipboardList className="h-4 w-4" /> },
@@ -2190,6 +2190,7 @@ export function ProductShellView({
               activeId={effectiveNavId}
               onSelect={handleShellNavSelect}
               ariaLabel="Live workspace navigation"
+              collapsible={standalone}
               footerSlot={
                 <div className="space-y-1">
                   <div className="font-semibold text-[var(--ao-ink)] truncate">{user.displayName}</div>
@@ -2201,23 +2202,25 @@ export function ProductShellView({
             />
           </div>
           <div className="flex-1 min-w-0 w-full space-y-6">
-          <SurfaceCard elevation={1} padding="sm" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <UserCheck className="h-5 w-5 text-[var(--ao-success-fg)] shrink-0" aria-hidden="true" />
-              <div className="min-w-0">
-                <div className="text-sm font-semibold text-[var(--ao-ink)] truncate">{user.displayName}</div>
-                <div className="text-xs ao-tabular text-[var(--ao-muted)] truncate">
-                  sub: {user.sub} · tenant: {user.tenantId}
+          {!standalone && (
+            <SurfaceCard elevation={1} padding="sm" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <UserCheck className="h-5 w-5 text-[var(--ao-success-fg)] shrink-0" aria-hidden="true" />
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-[var(--ao-ink)] truncate">{user.displayName}</div>
+                  <div className="text-xs ao-tabular text-[var(--ao-muted)] truncate">
+                    sub: {user.sub} · tenant: {user.tenantId}
+                  </div>
                 </div>
               </div>
-            </div>
-            <StatusPill
-              tone="petrol"
-              label={`ROLE: ${user.role}`}
-              mono
-              className="shrink-0 self-start sm:self-center"
-            />
-          </SurfaceCard>
+              <StatusPill
+                tone="petrol"
+                label={`ROLE: ${user.role}`}
+                mono
+                className="shrink-0 self-start sm:self-center"
+              />
+            </SurfaceCard>
+          )}
 
           {/* P1-OFFLINE-02: Owner-Scoped Pending Offline Actions Recovery Panel */}
           {(pendingOfflineActions.length > 0 || expiredOfflineActions.length > 0) && (
@@ -2376,7 +2379,10 @@ export function ProductShellView({
                 />,
                 'Loading Hotel Muster Board…'
               )}
-              {renderLazyPanel(<LazyPortalReadViewsPanel authToken={token} authUser={user} />, 'Loading Hotel Portal Views…')}
+              {renderLazyPanel(
+                <LazyPortalReadViewsPanel authToken={token} authUser={user} lockedRole="BUYER" />,
+                'Loading Hotel Portal Views…'
+              )}
             </div>
           )}
 
@@ -2433,7 +2439,10 @@ export function ProductShellView({
 
           {standalone && effectiveNavId === 'agency-command' && user.role === 'AGENCY' && (
             <div className="space-y-6">
-              {renderLazyPanel(<LazyPortalReadViewsPanel authToken={token} authUser={user} />, 'Loading Agency Bookings…')}
+              {renderLazyPanel(
+                <LazyPortalReadViewsPanel authToken={token} authUser={user} lockedRole="AGENCY" />,
+                'Loading Agency Bookings…'
+              )}
               {renderLazyPanel(<LazyDayOneOpsPanel authToken={token} authUser={user} />, 'Loading Day-One Agency Ops…')}
             </div>
           )}
@@ -2513,7 +2522,7 @@ export function ProductShellView({
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold text-[var(--ao-ink)] flex items-center gap-1.5">
                     <ClipboardList className="h-4 w-4 text-[var(--ao-petrol)]" aria-hidden="true" />
-                    <span>Bookings ({bookingsTotal})</span>
+                    <span>{bookingsTotal > 0 ? `Bookings (${bookingsTotal})` : 'Bookings'}</span>
                   </h2>
                   <button
                     type="button"
@@ -2526,44 +2535,46 @@ export function ProductShellView({
                   </button>
                 </div>
 
-                <div className="space-y-1">
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <label htmlFor="booking-search" className="sr-only">
-                        Filter loaded page bookings
+                {bookings.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <label htmlFor="booking-search" className="sr-only">
+                          Filter loaded page bookings
+                        </label>
+                        <Search className="h-3.5 w-3.5 text-[var(--ao-muted)] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                        <input
+                          id="booking-search"
+                          type="text"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder="Filter loaded page (title, role, ID)…"
+                          className="w-full min-h-11 pl-9 pr-3 text-xs border border-[var(--ao-border-strong)] rounded-md"
+                        />
+                      </div>
+                      <label htmlFor="booking-status-filter" className="sr-only">
+                        Filter by booking status
                       </label>
-                      <Search className="h-3.5 w-3.5 text-[var(--ao-muted)] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
-                      <input
-                        id="booking-search"
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Filter loaded page (title, role, ID)…"
-                        className="w-full min-h-11 pl-9 pr-3 text-xs border border-[var(--ao-border-strong)] rounded-md"
-                      />
+                      <select
+                        id="booking-status-filter"
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                        className="min-h-11 px-2 text-xs border border-[var(--ao-border-strong)] rounded-md bg-[var(--ao-surface)]"
+                      >
+                        <option value="ALL">{t('action.filterAll')}</option>
+                        <option value="OPEN">OPEN</option>
+                        <option value="ALLOCATED">ALLOCATED</option>
+                        <option value="IN_PROGRESS">IN_PROGRESS</option>
+                        <option value="RECONCILING">RECONCILING</option>
+                        <option value="CLOSED">CLOSED</option>
+                        <option value="CANCELLED">CANCELLED</option>
+                      </select>
                     </div>
-                    <label htmlFor="booking-status-filter" className="sr-only">
-                      Filter by booking status
-                    </label>
-                    <select
-                      id="booking-status-filter"
-                      value={statusFilter}
-                      onChange={(e) => setStatusFilter(e.target.value)}
-                      className="min-h-11 px-2 text-xs border border-[var(--ao-border-strong)] rounded-md bg-[var(--ao-surface)]"
-                    >
-                      <option value="ALL">{t('action.filterAll')}</option>
-                      <option value="OPEN">OPEN</option>
-                      <option value="ALLOCATED">ALLOCATED</option>
-                      <option value="IN_PROGRESS">IN_PROGRESS</option>
-                      <option value="RECONCILING">RECONCILING</option>
-                      <option value="CLOSED">CLOSED</option>
-                      <option value="CANCELLED">CANCELLED</option>
-                    </select>
+                    <p className="text-[11px] text-[var(--ao-muted)]">
+                      Filters loaded page only: showing {filteredBookings.length} of {bookings.length} loaded ({bookingsTotal} total across pages).
+                    </p>
                   </div>
-                  <p className="text-[11px] text-[var(--ao-muted)]">
-                    Filters loaded page only: showing {filteredBookings.length} of {bookings.length} loaded ({bookingsTotal} total across pages).
-                  </p>
-                </div>
+                )}
 
                 {loadingList && bookings.length === 0 ? (
                   <LoadingSkeleton rows={3} label={t('state.loading.title')} />
@@ -2572,8 +2583,20 @@ export function ProductShellView({
                     title={t('state.empty.title')}
                     description={
                       user.role === 'WORKER'
-                        ? 'Workers see only bookings with an active assignment.'
-                        : 'Create a booking to begin the banquet reconciliation workflow.'
+                        ? 'No assigned shifts yet — confirmed shifts assigned to you will appear here.'
+                        : user.role === 'AGENCY'
+                          ? 'No assigned bookings yet — quote invites and confirmed venue bookings will appear here.'
+                          : 'Create a booking to begin the banquet reconciliation workflow.'
+                    }
+                    actionLabel={
+                      (user.role === 'BUYER' || user.role === 'ADMIN') && effectiveNavId !== 'create'
+                        ? '+ Create Booking'
+                        : undefined
+                    }
+                    onAction={
+                      (user.role === 'BUYER' || user.role === 'ADMIN') && effectiveNavId !== 'create'
+                        ? () => handleShellNavSelect('create')
+                        : undefined
                     }
                   />
                 ) : (

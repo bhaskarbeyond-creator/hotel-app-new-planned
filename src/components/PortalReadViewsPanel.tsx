@@ -48,6 +48,8 @@ import {
 export interface PortalReadViewsPanelProps {
   authToken?: string | null;
   authUser?: ClientSessionUser | null;
+  /** When set (e.g. standalone /buyer, /agency, /worker), hides the cross-role switcher and locks queries to this role. */
+  lockedRole?: 'BUYER' | 'AGENCY' | 'WORKER';
 }
 
 type RoleGroup = 'buyer' | 'agency' | 'worker';
@@ -82,28 +84,38 @@ function shortTs(ts: string): string {
   return ts.slice(0, 16).replace('T', ' ');
 }
 
-export function PortalReadViewsPanel({ authToken, authUser }: PortalReadViewsPanelProps) {
+export function PortalReadViewsPanel({ authToken, authUser, lockedRole }: PortalReadViewsPanelProps) {
+  const lockedGroup: RoleGroup | null = lockedRole ? (lockedRole.toLowerCase() as RoleGroup) : null;
   const initialGroup: RoleGroup =
-    authUser?.role === 'AGENCY'
+    lockedGroup ??
+    (authUser?.role === 'AGENCY'
       ? 'agency'
       : authUser?.role === 'WORKER'
         ? 'worker'
-        : 'buyer';
-  const [group, setGroup] = useState<RoleGroup>(initialGroup);
-  const [activeTab, setActiveTab] = useState<PortalSubTab>(SUB_TABS[initialGroup][0].id);
+        : 'buyer');
+  const [groupState, setGroupState] = useState<RoleGroup>(initialGroup);
+  const group: RoleGroup = lockedGroup ?? groupState;
+  const [activeTabState, setActiveTabState] = useState<PortalSubTab>(SUB_TABS[initialGroup][0].id);
+  const activeTab: PortalSubTab = SUB_TABS[group].some((t) => t.id === activeTabState)
+    ? activeTabState
+    : SUB_TABS[group][0].id;
   const [cursor, setCursor] = useState<string | null>(null);
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>('');
 
   const handleGroupChange = (next: RoleGroup) => {
-    setGroup(next);
-    setActiveTab(SUB_TABS[next][0].id);
+    if (lockedGroup) return;
+    setGroupState(next);
+    setActiveTabState(SUB_TABS[next][0].id);
     setCursor(null);
   };
 
   const handleTabChange = (next: PortalSubTab) => {
-    setActiveTab(next);
+    setActiveTabState(next);
     setCursor(null);
   };
+
+  const formatTabLabel = (label: string) =>
+    lockedGroup ? label.replace(/\s*\([BCW]-?\d+\)\s*$/, '') : label;
 
   const b1Res = usePilotOpsResource<BuyerBanquetsResponse>({
     authToken,
@@ -270,7 +282,7 @@ export function PortalReadViewsPanel({ authToken, authUser }: PortalReadViewsPan
             variant="tertiary"
             onClick={() => {
               setSelectedAssignmentId(row.original.assignmentId);
-              setActiveTab('worker-detail');
+              setActiveTabState('worker-detail');
             }}
             className="text-xs"
           >
@@ -294,12 +306,19 @@ export function PortalReadViewsPanel({ authToken, authUser }: PortalReadViewsPan
             <div className="flex items-center gap-2">
               <Layers className="w-4 h-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
               <h2 className="text-base font-semibold text-[var(--ao-ink)]">
-                Live Portal Read-Views (Read-Only PG16)
+                {lockedGroup === 'buyer'
+                  ? 'Hotel Portal Overview'
+                  : lockedGroup === 'agency'
+                    ? 'Agency Bookings & Repeat Metrics'
+                    : lockedGroup === 'worker'
+                      ? 'My Shifts & Earnings'
+                      : 'Live Portal Read-Views (Read-Only PG16)'}
               </h2>
             </div>
             <p className="text-xs text-[var(--ao-ink-soft)]">
-              Strict role-isolated views for Buyer, Agency, and Worker accounts. Zero synthetic rows,
-              zero worker fees, and zero wallet balances or raw GPS/PII.
+              {lockedGroup
+                ? 'Scoped strictly to your signed-in role and tenant. Zero worker fees, zero wallet balances, and zero raw GPS/PII.'
+                : 'Strict role-isolated views for Buyer, Agency, and Worker accounts. Zero synthetic rows, zero worker fees, and zero wallet balances or raw GPS/PII.'}
             </p>
           </div>
           <span data-testid="portal-read-views-source-badge" className="inline-flex w-fit">
@@ -311,23 +330,25 @@ export function PortalReadViewsPanel({ authToken, authUser }: PortalReadViewsPan
           </span>
         </div>
 
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Portal role group">
-          {(['buyer', 'agency', 'worker'] as const).map((g) => (
-            <button
-              key={g}
-              type="button"
-              onClick={() => handleGroupChange(g)}
-              aria-pressed={group === g}
-              className={`ao-focus min-h-11 px-4 text-xs font-semibold uppercase tracking-wide rounded-[var(--ao-radius-md)] border ${
-                group === g
-                  ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
-                  : 'bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
-              }`}
-            >
-              {g}
-            </button>
-          ))}
-        </div>
+        {!lockedGroup && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Portal role group">
+            {(['buyer', 'agency', 'worker'] as const).map((g) => (
+              <button
+                key={g}
+                type="button"
+                onClick={() => handleGroupChange(g)}
+                aria-pressed={group === g}
+                className={`ao-focus min-h-11 px-4 text-xs font-semibold uppercase tracking-wide rounded-[var(--ao-radius-md)] border ${
+                  group === g
+                    ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                    : 'bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
+                }`}
+              >
+                {g}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div role="tablist" aria-label="Portal read-view tabs" className="flex flex-wrap gap-2 border-b border-[var(--ao-border)] pb-3">
           {SUB_TABS[group].map((t) => (
@@ -343,7 +364,7 @@ export function PortalReadViewsPanel({ authToken, authUser }: PortalReadViewsPan
                   : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
               }`}
             >
-              {t.label}
+              {formatTabLabel(t.label)}
             </button>
           ))}
         </div>

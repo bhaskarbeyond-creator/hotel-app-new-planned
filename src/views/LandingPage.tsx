@@ -199,14 +199,6 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 Sign in with your assigned role to open only the tools and records scoped to your tenant.
               </p>
             </div>
-            <a
-              href="/admin"
-              onClick={handleLink('/admin')}
-              className="ao-focus inline-flex items-center gap-1 min-h-11 text-sm font-medium text-[var(--ao-petrol)] underline whitespace-nowrap shrink-0 rounded-[var(--ao-radius-sm)]"
-            >
-              <span>Operator Console</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
