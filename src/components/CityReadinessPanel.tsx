@@ -149,21 +149,21 @@ export function CityReadinessPanel() {
   return (
     <section
       aria-label={t('city.ariaPanel')}
-      className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-5"
+      className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-5"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--ao-border)] pb-4">
         <div className="space-y-1">
-          <h2 className="text-base font-semibold text-[#0F172A] flex items-center gap-2">
-            <MapPin className="h-4 w-4 text-[#1D4ED8] shrink-0" aria-hidden="true" />
+          <h2 className="text-base font-semibold text-[var(--ao-ink)] flex items-center gap-2">
+            <MapPin className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
             <span>{t('city.title')}</span>
           </h2>
-          <p className="text-xs text-[#475569]">{t('city.subtitle')}</p>
+          <p className="text-xs text-[var(--ao-muted)]">{t('city.subtitle')}</p>
         </div>
         <span
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono font-semibold border rounded-md shrink-0 w-fit ${
             activationAllowed
-              ? 'bg-[#F0FDF4] text-[#14532D] border-[#86EFAC]'
-              : 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA]'
+              ? 'bg-[var(--ao-success-bg)] text-[var(--ao-success-fg)] border-[var(--ao-success-border)]'
+              : 'bg-[var(--ao-danger-bg)] text-[var(--ao-danger-fg)] border-[var(--ao-danger-border)]'
           }`}
         >
           {activationAllowed ? (
@@ -191,10 +191,10 @@ export function CityReadinessPanel() {
               role="tab"
               aria-selected={isSelected}
               onClick={() => setSelectedCode(city.code)}
-              className={`min-h-11 px-3.5 py-2 text-xs font-medium rounded-md border whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+              className={`min-h-11 px-3.5 py-2 text-xs font-medium rounded-md border whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ao-focus-ring)] ${
                 isSelected
-                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                  : 'bg-[#F8FAFC] text-[#0F172A] border-[#CBD5E1] hover:bg-[#E2E8F0]'
+                  ? 'bg-[var(--ao-ink)] text-white border-[var(--ao-ink)]'
+                  : 'bg-[var(--ao-tonal-soft)] text-[var(--ao-ink)] border-[var(--ao-border-strong)] hover:bg-[var(--ao-border)]'
               }`}
             >
               <span className="font-mono font-semibold">{city.code}</span>
@@ -210,22 +210,22 @@ export function CityReadinessPanel() {
       {/* Selected City 8-Gate Detail */}
       {selectedCity && (
         <div className="space-y-4">
-          <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-0.5 text-xs">
-              <div className="text-sm font-semibold text-[#0F172A]">
+              <div className="text-sm font-semibold text-[var(--ao-ink)]">
                 {selectedCity.name} ({selectedCity.code}){' '}
-                <span className="font-mono text-xs font-normal text-[#475569]">
+                <span className="font-mono text-xs font-normal text-[var(--ao-muted)]">
                   · {selectedCity.launchStatus === 'PILOT' ? 'Pilot #001' : `Planned #${selectedCity.launchOrder}`}
                 </span>
               </div>
-              <div className="text-[#475569]">
+              <div className="text-[var(--ao-muted)]">
                 {selectedCity.state} · {selectedCity.currency} · {selectedCity.timezone} · {t('city.languagesLabel')}:{' '}
                 <span className="font-mono uppercase">{selectedCity.defaultLangOrder.join(' / ')}</span> · {t('city.geofenceLabel')}:{' '}
                 <span className="font-mono">
                   {selectedPolicyPack?.defaultGeofenceRadiusMeters ?? selectedCity.defaultGeofenceRadiusMeters}m
                 </span>
               </div>
-              <div className="text-[#334155]">
+              <div className="text-[var(--ao-ink-soft)]">
                 {t('city.policyPackLabel')}:{' '}
                 <span className="font-mono font-semibold">
                   {selectedPolicyPack ? `${selectedPolicyPack.packId} (${selectedPolicyPack.stateIso} → GST ${selectedPolicyPack.gstStateCode})` : t('city.noPolicyDraft')}
@@ -236,23 +236,23 @@ export function CityReadinessPanel() {
               {selectedPolicyPack && (
                 <div
                   data-testid="policy-blocker-count"
-                  className="text-xs font-mono text-[#78350F] bg-[#FFFBEB] border border-[#FDE68A] px-2.5 py-1.5 rounded w-fit"
+                  className="text-xs font-mono text-[var(--ao-warn-fg)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] px-2.5 py-1.5 rounded w-fit"
                 >
                   {t('city.policyBlockersLabel')}: {selectedPolicyBlockers.length}
                 </div>
               )}
-              <div className="text-xs font-mono text-[#7F1D1D] bg-[#FEF2F2] border border-[#FECACA] px-2.5 py-1.5 rounded w-fit">
+              <div className="text-xs font-mono text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] px-2.5 py-1.5 rounded w-fit">
                 {readyCount} / {selectedGates.length} {t('city.readyLabel')} · {pendingCount} {t('city.pendingLabel')} · ACTIVATION BLOCKED
               </div>
             </div>
           </div>
 
           {selectedPolicyBlockers.length > 0 && (
-            <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-4 py-3 space-y-1.5">
-              <div className="text-xs font-semibold text-[#78350F] font-mono">
+            <div className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-lg px-4 py-3 space-y-1.5">
+              <div className="text-xs font-semibold text-[var(--ao-warn-fg)] font-mono">
                 {selectedPolicyPack?.packId} — {selectedPolicyBlockers.length} {t('city.policyBlockersLabel')}
               </div>
-              <ul className="grid grid-cols-1 md:grid-cols-2 gap-1 text-[11px] text-[#78350F] font-mono">
+              <ul className="grid grid-cols-1 md:grid-cols-2 gap-1 text-[11px] text-[var(--ao-warn-fg)] font-mono">
                 {selectedPolicyBlockers.map((blocker) => (
                   <li key={`${blocker.code}-${blocker.field}`}>
                     • {blocker.field}: {blocker.code}
@@ -267,14 +267,14 @@ export function CityReadinessPanel() {
               <button
                 type="button"
                 onClick={() => setShowMap((prev) => !prev)}
-                className="min-h-11 px-4 py-2 text-xs font-medium bg-white border border-[#CBD5E1] text-[#0F172A] rounded-md hover:bg-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                className="min-h-11 px-4 py-2 text-xs font-medium bg-[var(--ao-surface)] border border-[var(--ao-border-strong)] text-[var(--ao-ink)] rounded-md hover:bg-[var(--ao-tonal-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ao-focus-ring)]"
               >
                 {showMap ? t('city.hideMapBtn') : t('city.showMapBtn')}
               </button>
               {showMap && (
                 <Suspense
                   fallback={
-                    <div className="p-4 text-xs text-[#475569] bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg">
+                    <div className="p-4 text-xs text-[var(--ao-muted)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-lg">
                       {t('city.loadingMap')}
                     </div>
                   }
@@ -296,24 +296,24 @@ export function CityReadinessPanel() {
                 key={gate.id}
                 className={`p-3.5 rounded-lg border space-y-1.5 text-xs ${
                   gate.status === 'READY'
-                    ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]'
-                    : 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]'
+                    ? 'bg-[var(--ao-success-bg)] border-[var(--ao-success-border)] text-[var(--ao-success-fg)]'
+                    : 'bg-[var(--ao-warn-bg)] border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-[#0F172A]">
+                  <span className="font-semibold text-[var(--ao-ink)]">
                     {idx + 1}. {gate.label}
                   </span>
                   {gate.status === 'READY' ? (
-                    <CheckCircle2 className="h-4 w-4 text-[#15803D] shrink-0" aria-hidden="true" />
+                    <CheckCircle2 className="h-4 w-4 text-[var(--ao-success-fg)] shrink-0" aria-hidden="true" />
                   ) : (
-                    <Clock className="h-4 w-4 text-[#B45309] shrink-0" aria-hidden="true" />
+                    <Clock className="h-4 w-4 text-[var(--ao-warn-fg)] shrink-0" aria-hidden="true" />
                   )}
                 </div>
                 <div className="font-mono text-[10px] font-semibold">
                   {gate.status}
                 </div>
-                <p className="text-[11px] leading-relaxed text-[#475569]">{gate.detail}</p>
+                <p className="text-[11px] text-[var(--ao-muted)]">{gate.detail}</p>
               </div>
             ))}
           </div>
@@ -321,10 +321,10 @@ export function CityReadinessPanel() {
       )}
 
       {/* Compact All-Cities Summary Table */}
-      <div className="overflow-x-auto border border-[#E2E8F0] rounded-lg">
+      <div className="overflow-x-auto border border-[var(--ao-border)] rounded-lg">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
-            <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#475569] uppercase tracking-wider text-[11px]">
+            <tr className="bg-[var(--ao-tonal-soft)] border-b border-[var(--ao-border)] text-[var(--ao-muted)] uppercase tracking-wider text-[11px]">
               <th className="py-2.5 px-3 whitespace-nowrap">{t('city.colCity')}</th>
               <th className="py-2.5 px-3 whitespace-nowrap">{t('city.colStage')}</th>
               <th className="py-2.5 px-3 whitespace-nowrap">{t('city.colGst')}</th>
@@ -333,7 +333,7 @@ export function CityReadinessPanel() {
               <th className="py-2.5 px-3 whitespace-nowrap">{t('city.colActivation')}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#F1F5F9]">
+          <tbody className="divide-y divide-[var(--ao-border)]">
             {cities.map((city) => {
               const gates = evaluateCityGates(city);
               const ready = gates.filter((g) => g.status === 'READY').length;
@@ -346,24 +346,24 @@ export function CityReadinessPanel() {
                   )
                 : null;
               return (
-                <tr key={city.code} className="hover:bg-[#F8FAFC]">
-                  <td className="py-2.5 px-3 font-medium text-[#0F172A] whitespace-nowrap">
-                    {city.name} <span className="font-mono text-[#64748B]">({city.code})</span>
+                <tr key={city.code} className="hover:bg-[var(--ao-tonal-soft)]">
+                  <td className="py-2.5 px-3 font-medium text-[var(--ao-ink)] whitespace-nowrap">
+                    {city.name} <span className="font-mono text-[var(--ao-muted)]">({city.code})</span>
                   </td>
-                  <td className="py-2.5 px-3 font-mono whitespace-nowrap text-[#334155]">
+                  <td className="py-2.5 px-3 font-mono whitespace-nowrap text-[var(--ao-ink-soft)]">
                     {city.launchStatus === 'PILOT' ? 'PILOT #001' : `PLANNED #${city.launchOrder}`}
                   </td>
-                  <td className="py-2.5 px-3 font-mono whitespace-nowrap text-[#92400E]">
+                  <td className="py-2.5 px-3 font-mono whitespace-nowrap text-[var(--ao-warn-fg)]">
                     {city.stateGstCodePlaceholder}
                   </td>
-                  <td className="py-2.5 px-3 font-mono whitespace-nowrap text-[#78350F]">
+                  <td className="py-2.5 px-3 font-mono whitespace-nowrap text-[var(--ao-warn-fg)]">
                     {blockers ? `${blockers.length} (${pack?.packId})` : t('city.noPolicyDraft')}
                   </td>
-                  <td className="py-2.5 px-3 font-mono whitespace-nowrap text-[#0F172A]">
+                  <td className="py-2.5 px-3 font-mono whitespace-nowrap text-[var(--ao-ink)]">
                     {ready} / {gates.length}
                   </td>
                   <td className="py-2.5 px-3 whitespace-nowrap">
-                    <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-mono font-semibold bg-[#FEF2F2] text-[#7F1D1D] border border-[#FECACA] rounded">
+                    <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-mono font-semibold bg-[var(--ao-danger-bg)] text-[var(--ao-danger-fg)] border border-[var(--ao-danger-border)] rounded">
                       {t('city.activationBlocked')}
                     </span>
                   </td>

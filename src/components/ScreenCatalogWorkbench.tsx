@@ -171,10 +171,10 @@ export function resolveArchetypeForScreen(entry: ScreenRegistryEntry): Archetype
 }
 
 const STATUS_BADGE_CLASSES: Record<ScreenStatus, string> = {
-  API_READY: 'bg-[#EFF6FF] text-[#1E3A8A] border-[#93C5FD]',
-  SPEC_TAB_PREVIEW: 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1]',
-  WIREFRAME_SPEC: 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]',
-  MISSING: 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA]',
+  API_READY: 'bg-[var(--ao-petrol-tint)] text-[var(--ao-petrol)] border-[var(--ao-petrol-border)]',
+  SPEC_TAB_PREVIEW: 'bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-[var(--ao-border-strong)]',
+  WIREFRAME_SPEC: 'bg-[var(--ao-warn-bg)] text-[var(--ao-warn-fg)] border-[var(--ao-warn-border)]',
+  MISSING: 'bg-[var(--ao-danger-bg)] text-[var(--ao-danger-fg)] border-[var(--ao-danger-border)]',
 };
 
 interface SyntheticRow {
@@ -296,7 +296,7 @@ function renderUniversalStatePreview(
       return <MaintenanceBanner />;
     case 'stale-data':
       return (
-        <div className="p-4 bg-white border border-[#E2E8F0] rounded-md">
+        <div className="p-4 bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-md">
           <StaleDataChip lastSyncedLabel="12m ago (preview)" onRefresh={onClearState} />
         </div>
       );
@@ -344,7 +344,7 @@ function renderUniversalStatePreview(
       return <ZeroResultsCard query={screen.id} onReset={onClearState} />;
     case 'otp-cooldown':
       return (
-        <div className="p-4 bg-white border border-[#E2E8F0] rounded-md">
+        <div className="p-4 bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-md">
           <OtpCooldownTimer secondsRemaining={45} onResend={onClearState} />
         </div>
       );
@@ -415,25 +415,25 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
         key: 'reference',
         header: 'Ref',
         csvValue: (r) => r.reference,
-        render: (r) => <span className="font-mono text-xs text-[#475569]">{r.reference}</span>,
+        render: (r) => <span className="font-mono text-xs text-[var(--ao-muted)]">{r.reference}</span>,
       },
       {
         key: 'label',
         header: 'Record',
         csvValue: (r) => r.label,
-        render: (r) => <span className="text-xs font-medium text-[#0F172A]">{r.label}</span>,
+        render: (r) => <span className="text-xs font-medium text-[var(--ao-ink)]">{r.label}</span>,
       },
       {
         key: 'owner',
         header: 'Scope',
         csvValue: (r) => r.owner,
-        render: (r) => <span className="font-mono text-xs text-[#334155]">{r.owner}</span>,
+        render: (r) => <span className="font-mono text-xs text-[var(--ao-ink-soft)]">{r.owner}</span>,
       },
       {
         key: 'status',
         header: 'Status',
         csvValue: (r) => r.status,
-        render: (r) => <span className="font-mono text-[11px] text-[#475569]">{r.status}</span>,
+        render: (r) => <span className="font-mono text-[11px] text-[var(--ao-muted)]">{r.status}</span>,
       },
       {
         key: 'updatedAt',
@@ -441,7 +441,7 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
         align: 'right',
         csvValue: (r) => r.updatedAt,
         render: (r) => (
-          <span className="font-mono text-xs text-[#475569] tabular-nums whitespace-nowrap">
+          <span className="font-mono text-xs text-[var(--ao-muted)] tabular-nums whitespace-nowrap">
             {r.updatedAt}
           </span>
         ),
@@ -480,34 +480,34 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
       className="space-y-5"
     >
       {/* Header & Honest Coverage Strip */}
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 sm:p-5 space-y-4">
+      <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
           <div>
             <h2
               id="catalog-workbench-title"
-              className="text-lg font-semibold text-[#0F172A] flex items-center gap-2"
+              className="text-lg font-semibold text-[var(--ao-ink)] flex items-center gap-2"
             >
-              <Layers className="h-5 w-5 text-[#1D4ED8] shrink-0" aria-hidden="true" />
+              <Layers className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
               <span>All {summary.total} Canonical Screens Workbench</span>
             </h2>
-            <p className="text-xs text-[#475569] mt-0.5 tabular-nums">
+            <p className="text-xs text-[var(--ao-muted)] mt-0.5 tabular-nums">
               {summary.total} Total ({summary.operationalTotal} Operational ·{' '}
               {summary.designSystemCount} Design System) · {summary.apiReady} API Ready (
               {summary.apiReadyOperationalPct}% operational) · {summary.specTabPreview} Preview ·{' '}
               {summary.wireframeSpec} Wireframe Spec ·{' '}
-              <strong data-testid="catalog-missing-count" className="text-[#0F172A]">
+              <strong data-testid="catalog-missing-count" className="text-[var(--ao-ink)]">
                 {summary.missing} Missing
               </strong>
             </p>
           </div>
-          <span className="text-xs font-mono text-[#78350F] bg-[#FFFBEB] border border-[#FDE68A] px-2.5 py-1 rounded w-fit">
+          <span className="text-xs font-mono text-[var(--ao-warn-fg)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] px-2.5 py-1 rounded w-fit">
             {summary.lastWave} · INTERACTIVE PREVIEW
           </span>
         </div>
 
         <div
           role="note"
-          className="flex items-start gap-2.5 px-4 py-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-md text-xs text-[#1E3A8A]"
+          className="flex items-start gap-2.5 px-4 py-3 bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] rounded-md text-xs text-[var(--ao-petrol)]"
         >
           <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span>
@@ -520,12 +520,12 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
         {/* Filters */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
           <div className="sm:col-span-2 lg:col-span-2 space-y-1">
-            <label htmlFor="catalog-search" className="block text-xs font-medium text-[#334155]">
+            <label htmlFor="catalog-search" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
               Search Screens
             </label>
             <div className="relative">
               <Search
-                className="h-4 w-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="h-4 w-4 text-[var(--ao-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
               />
               <input
@@ -534,20 +534,20 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="ID (e.g. L2, O-01, E-08), title, or API…"
-                className="w-full min-h-11 pl-9 pr-3 py-2 text-xs text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                className="w-full min-h-11 pl-9 pr-3 py-2 text-xs text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-strong)] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ao-focus-ring)]"
               />
             </div>
           </div>
 
           <div className="space-y-1">
-            <label htmlFor="catalog-wave" className="block text-xs font-medium text-[#334155]">
+            <label htmlFor="catalog-wave" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
               Wave
             </label>
             <select
               id="catalog-wave"
               value={waveFilter}
               onChange={(e) => setWaveFilter(e.target.value as 'ALL' | ScreenWave)}
-              className="w-full min-h-11 px-2.5 py-2 text-xs text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+              className="w-full min-h-11 px-2.5 py-2 text-xs text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-strong)] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ao-focus-ring)]"
             >
               <option value="ALL">All Waves</option>
               {(['W0', 'W1', 'W2', 'W3', 'W4', 'W5', 'W6'] as const).map((w) => (
@@ -559,14 +559,14 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
           </div>
 
           <div className="space-y-1">
-            <label htmlFor="catalog-module" className="block text-xs font-medium text-[#334155]">
+            <label htmlFor="catalog-module" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
               Module / Product
             </label>
             <select
               id="catalog-module"
               value={moduleFilter}
               onChange={(e) => setModuleFilter(e.target.value)}
-              className="w-full min-h-11 px-2.5 py-2 text-xs text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+              className="w-full min-h-11 px-2.5 py-2 text-xs text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-strong)] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ao-focus-ring)]"
             >
               <option value="ALL">All Modules</option>
               {modules.map((m) => (
@@ -578,14 +578,14 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
           </div>
 
           <div className="space-y-1">
-            <label htmlFor="catalog-priority" className="block text-xs font-medium text-[#334155]">
+            <label htmlFor="catalog-priority" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
               Priority
             </label>
             <select
               id="catalog-priority"
               value={priorityFilter}
               onChange={(e) => setPriorityFilter(e.target.value as 'ALL' | ScreenPriority)}
-              className="w-full min-h-11 px-2.5 py-2 text-xs text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+              className="w-full min-h-11 px-2.5 py-2 text-xs text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-strong)] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ao-focus-ring)]"
             >
               <option value="ALL">All Priorities</option>
               <option value="P0">P0</option>
@@ -595,14 +595,14 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
           </div>
 
           <div className="space-y-1">
-            <label htmlFor="catalog-status" className="block text-xs font-medium text-[#334155]">
+            <label htmlFor="catalog-status" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
               Status
             </label>
             <select
               id="catalog-status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as 'ALL' | ScreenStatus)}
-              className="w-full min-h-11 px-2.5 py-2 text-xs text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+              className="w-full min-h-11 px-2.5 py-2 text-xs text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-strong)] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ao-focus-ring)]"
             >
               <option value="ALL">All Statuses</option>
               <option value="API_READY">API_READY</option>
@@ -613,16 +613,16 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#475569]">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ao-muted)]">
           <span className="tabular-nums">
-            Showing <strong className="text-[#0F172A]">{filteredScreens.length}</strong> of{' '}
+            Showing <strong className="text-[var(--ao-ink)]">{filteredScreens.length}</strong> of{' '}
             {summary.total} screens
           </span>
           {hasActiveFilters && (
             <button
               type="button"
               onClick={resetFilters}
-              className="min-h-11 px-3 py-1.5 text-xs font-medium text-[#0F172A] bg-[#F8FAFC] border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9]"
+              className="min-h-11 px-3 py-1.5 text-xs font-medium text-[var(--ao-ink)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border-strong)] rounded-md hover:bg-[var(--ao-tonal)]"
             >
               Reset Filters
             </button>
@@ -635,9 +635,9 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
         {/* Left: Filterable Canonical List */}
         <div
           aria-label="Canonical screen directory"
-          className="lg:col-span-4 bg-white border border-[#E2E8F0] rounded-lg overflow-hidden"
+          className="lg:col-span-4 bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg overflow-hidden"
         >
-          <div className="px-4 py-2.5 bg-[#F8FAFC] border-b border-[#E2E8F0] text-xs font-medium text-[#475569]">
+          <div className="px-4 py-2.5 bg-[var(--ao-tonal-soft)] border-b border-[var(--ao-border)] text-xs font-medium text-[var(--ao-muted)]">
             Canonical Registry ({filteredScreens.length})
           </div>
           {filteredScreens.length === 0 ? (
@@ -645,7 +645,7 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
               <ZeroResultsCard query={query} onReset={resetFilters} />
             </div>
           ) : (
-            <ul className="divide-y divide-[#E2E8F0] max-h-[640px] overflow-y-auto">
+            <ul className="divide-y divide-[var(--ao-border)] max-h-[640px] overflow-y-auto">
               {filteredScreens.map((entry) => {
                 const isSelected = entry.id === selectedScreen.id;
                 return (
@@ -655,20 +655,20 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
                       data-testid={`catalog-screen-${entry.id}`}
                       aria-pressed={isSelected}
                       onClick={() => handleSelectScreen(entry.id)}
-                      className={`w-full text-left px-4 py-3 min-h-11 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1D4ED8] ${
-                        isSelected ? 'bg-[#EFF6FF]' : 'bg-white hover:bg-[#F8FAFC]'
+                      className={`w-full text-left px-4 py-3 min-h-11 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ao-focus-ring)] ${
+                        isSelected ? 'bg-[var(--ao-petrol-tint)]' : 'bg-[var(--ao-surface)] hover:bg-[var(--ao-tonal-soft)]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-semibold text-[#0F172A]">
+                        <span className="font-mono text-xs font-semibold text-[var(--ao-ink)]">
                           {entry.id}
                         </span>
-                        <span className="text-[11px] font-mono text-[#475569]">
+                        <span className="text-[11px] font-mono text-[var(--ao-muted)]">
                           {entry.wave} · {entry.priority} · {entry.status}
                         </span>
                       </div>
-                      <div className="mt-1 text-xs text-[#334155] leading-snug">{entry.title}</div>
-                      <div className="mt-1 text-[11px] text-[#64748B]">
+                      <div className="mt-1 text-xs text-[var(--ao-ink-soft)]">{entry.title}</div>
+                      <div className="mt-1 text-[11px] text-[var(--ao-muted)]">
                         {entry.module} · {resolveArchetypeForScreen(entry)}
                       </div>
                     </button>
@@ -686,11 +686,11 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
           className="lg:col-span-8 space-y-4"
         >
           {/* Selected Screen Metadata + 17-State Switcher */}
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 sm:p-5 space-y-3">
+          <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-4 sm:p-5 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
               <div className="space-y-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-[#475569]">
-                  <span data-testid="catalog-selected-id" className="font-semibold text-[#0F172A]">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-[var(--ao-muted)]">
+                  <span data-testid="catalog-selected-id" className="font-semibold text-[var(--ao-ink)]">
                     {selectedScreen.id}
                   </span>
                   <span>·</span>
@@ -702,17 +702,17 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
                 </div>
                 <h3
                   data-testid="catalog-selected-title"
-                  className="text-base font-semibold text-[#0F172A]"
+                  className="text-base font-semibold text-[var(--ao-ink)]"
                 >
                   {selectedScreen.title}
                 </h3>
-                <p className="text-xs text-[#475569]">
-                  Archetype: <span className="font-mono text-[#0F172A]">{selectedArchetype}</span>
+                <p className="text-xs text-[var(--ao-muted)]">
+                  Archetype: <span className="font-mono text-[var(--ao-ink)]">{selectedArchetype}</span>
                   {selectedScreen.apiRefs && selectedScreen.apiRefs.length > 0 && (
                     <>
                       {' '}
                       · API:{' '}
-                      <span className="font-mono text-[#1E3A8A]">
+                      <span className="font-mono text-[var(--ao-petrol)]">
                         {selectedScreen.apiRefs.join(', ')}
                       </span>
                     </>
@@ -726,11 +726,11 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
               </span>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pt-2 border-t border-[#E2E8F0]">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pt-2 border-t border-[var(--ao-border)]">
               <div className="space-y-1 flex-1 max-w-sm">
                 <label
                   htmlFor="catalog-state-switcher"
-                  className="block text-xs font-medium text-[#334155]"
+                  className="block text-xs font-medium text-[var(--ao-ink-soft)]"
                 >
                   Universal 17-State Preview
                 </label>
@@ -741,7 +741,7 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
                   onChange={(e) =>
                     setStatePreview(e.target.value as 'NORMAL' | UniversalStateSpec['id'])
                   }
-                  className="w-full min-h-11 px-3 py-2 text-xs text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                  className="w-full min-h-11 px-3 py-2 text-xs text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-strong)] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ao-focus-ring)]"
                 >
                   <option value="NORMAL">Interactive Archetype ({selectedArchetype})</option>
                   {UNIVERSAL_17_STATES.map((st) => (
@@ -751,7 +751,7 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
                   ))}
                 </select>
               </div>
-              <span className="text-[11px] font-mono text-[#78350F] bg-[#FFFBEB] border border-[#FDE68A] px-2.5 py-1.5 rounded w-fit">
+              <span className="text-[11px] font-mono text-[var(--ao-warn-fg)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] px-2.5 py-1.5 rounded w-fit">
                 INTERACTIVE PREVIEW — Server persistence pending post-freeze
               </span>
             </div>
@@ -761,7 +761,7 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
             <div
               role="status"
               data-testid="catalog-preview-note"
-              className="flex items-center justify-between gap-3 px-4 py-3 bg-[#F8FAFC] border border-[#CBD5E1] rounded-md text-xs text-[#0F172A]"
+              className="flex items-center justify-between gap-3 px-4 py-3 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border-strong)] rounded-md text-xs text-[var(--ao-ink)]"
             >
               <span>{previewNote}</span>
               <button
@@ -780,7 +780,7 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
               fallback={
                 <div
                   role="status"
-                  className="bg-white border border-[#E2E8F0] rounded-lg p-4 text-xs text-[#475569]"
+                  className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-4 text-xs text-[var(--ao-muted)]"
                 >
                   Loading live shell &amp; auth controls…
                 </div>
@@ -800,7 +800,7 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
               fallback={
                 <div
                   role="status"
-                  className="bg-white border border-[#E2E8F0] rounded-lg p-4 text-xs text-[#475569]"
+                  className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-4 text-xs text-[var(--ao-muted)]"
                 >
                   Loading final six operational controls…
                 </div>
@@ -820,7 +820,7 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
               fallback={
                 <div
                   role="status"
-                  className="bg-white border border-[#E2E8F0] rounded-lg p-4 text-xs text-[#475569]"
+                  className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-4 text-xs text-[var(--ao-muted)]"
                 >
                   Loading granular ADMIN controls…
                 </div>
@@ -839,7 +839,7 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
               fallback={
                 <div
                   role="status"
-                  className="bg-white border border-[#E2E8F0] rounded-lg p-4 text-xs text-[#475569]"
+                  className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-4 text-xs text-[var(--ao-muted)]"
                 >
                   Loading event team lead controls…
                 </div>
@@ -854,10 +854,10 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
 
           {/* Live 17-State or Mapped Archetype Surface */}
           {statePreview !== 'NORMAL' ? (
-            <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 sm:p-5 space-y-3">
-              <div className="text-xs text-[#475569]">
-                Previewing state <span className="font-mono text-[#0F172A]">{statePreview}</span> on{' '}
-                <span className="font-mono text-[#0F172A]">{selectedScreen.id}</span>
+            <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-4 sm:p-5 space-y-3">
+              <div className="text-xs text-[var(--ao-muted)]">
+                Previewing state <span className="font-mono text-[var(--ao-ink)]">{statePreview}</span> on{' '}
+                <span className="font-mono text-[var(--ao-ink)]">{selectedScreen.id}</span>
               </div>
               {renderUniversalStatePreview(statePreview, selectedScreen, () =>
                 setStatePreview('NORMAL')
@@ -973,16 +973,16 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
                           `INTERACTIVE PREVIEW (${selectedScreen.id}): Diagnostic preview triggered locally — no backend mutation executed.`
                         )
                       }
-                      className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B]"
+                      className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[var(--ao-ink)] rounded-md hover:bg-[var(--ao-petrol-dark)]"
                     >
                       Run Preview Check
                     </button>
                   }
                 >
-                  <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 text-xs text-[#334155] space-y-2">
+                  <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-4 text-xs text-[var(--ao-ink-soft)] space-y-2">
                     <p>
                       Honest pre-production status:{' '}
-                      <strong className="font-mono text-[#0F172A]">{selectedScreen.status}</strong>.
+                      <strong className="font-mono text-[var(--ao-ink)]">{selectedScreen.status}</strong>.
                     </p>
                     <p>
                       Server persistence and production RBAC wiring remain pending post-freeze.
@@ -1061,8 +1061,8 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
                     },
                   ]}
                 >
-                  <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 text-xs text-[#475569]">
-                    Live metrics for <span className="font-mono text-[#0F172A]">{selectedScreen.id}</span>{' '}
+                  <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-4 text-xs text-[var(--ao-muted)]">
+                    Live metrics for <span className="font-mono text-[var(--ao-ink)]">{selectedScreen.id}</span>{' '}
                     will populate once backend aggregation endpoints are enabled after freeze.
                   </div>
                 </KpiDashboardPage>
@@ -1088,10 +1088,10 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
                     )
                   }
                 >
-                  <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-md p-3 text-xs text-[#334155] space-y-1">
-                    <div className="font-semibold text-[#0F172A]">{selectedScreen.title}</div>
+                  <div className="bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-md p-3 text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <div className="font-semibold text-[var(--ao-ink)]">{selectedScreen.title}</div>
                     <div>₹0 worker fee · Preview mode only</div>
-                    <div className="font-mono text-[11px] text-[#475569]">
+                    <div className="font-mono text-[11px] text-[var(--ao-muted)]">
                       {selectedScreen.wave} · {selectedScreen.status}
                     </div>
                   </div>

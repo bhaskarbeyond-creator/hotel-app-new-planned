@@ -184,7 +184,7 @@ function AppShell() {
                     key={item.id}
                     type="button"
                     onClick={() => navigate(item.id)}
-                    className={`ao-focus text-xs font-medium whitespace-nowrap shrink-0 transition-colors rounded-[var(--ao-radius-sm)] px-1 py-1 min-h-11 inline-flex items-center ${
+                    className={`ao-focus text-xs font-medium whitespace-nowrap shrink-0 transition-colors rounded-[var(--ao-radius-sm)] px-1 min-h-11 inline-flex items-center ${
                       active
                         ? 'text-[var(--ao-petrol)] underline underline-offset-8 decoration-2'
                         : 'text-[var(--ao-ink-soft)] hover:text-[var(--ao-ink)]'
@@ -210,9 +210,9 @@ function AppShell() {
                     aria-label={opt.ariaLabel}
                     aria-pressed={lang === opt.code}
                     onClick={() => setLang(opt.code)}
-                    className={`ao-focus min-h-11 min-w-11 px-1.5 py-1 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors whitespace-nowrap ${
+                    className={`ao-focus min-h-11 min-w-11 px-1.5 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors whitespace-nowrap ${
                       lang === opt.code
-                        ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] shadow-[var(--ao-elevation-1)]'
+                        ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)]'
                         : 'text-[var(--ao-ink-soft)] hover:text-[var(--ao-ink)]'
                     }`}
                   >
@@ -226,32 +226,22 @@ function AppShell() {
                 data-testid="view-mode-toggle"
                 className="hidden lg:inline-flex items-center rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-tonal)] p-0.5 shrink-0"
               >
-                <button
-                  type="button"
-                  aria-label="Product View"
-                  aria-pressed={viewMode === 'product'}
-                  onClick={() => setViewMode('product')}
-                  className={`ao-focus min-h-11 px-2 py-1 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors whitespace-nowrap ${
-                    viewMode === 'product'
-                      ? 'bg-[var(--ao-ink)] text-[var(--ao-inverse)] shadow-[var(--ao-elevation-1)]'
-                      : 'text-[var(--ao-ink-soft)] hover:text-[var(--ao-ink)]'
-                  }`}
-                >
-                  {t('header.mode.productShort')}
-                </button>
-                <button
-                  type="button"
-                  aria-label="Engineering View"
-                  aria-pressed={viewMode === 'engineering'}
-                  onClick={() => setViewMode('engineering')}
-                  className={`ao-focus min-h-11 px-2 py-1 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors whitespace-nowrap ${
-                    viewMode === 'engineering'
-                      ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] shadow-[var(--ao-elevation-1)]'
-                      : 'text-[var(--ao-ink-soft)] hover:text-[var(--ao-ink)]'
-                  }`}
-                >
-                  {t('header.mode.engineeringShort')}
-                </button>
+                {(['product', 'engineering'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-label={m === 'product' ? 'Product View' : 'Engineering View'}
+                    aria-pressed={viewMode === m}
+                    onClick={() => setViewMode(m)}
+                    className={`ao-focus min-h-11 px-2 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors whitespace-nowrap ${
+                      viewMode === m
+                        ? `${m === 'product' ? 'bg-[var(--ao-ink)]' : 'bg-[var(--ao-petrol)]'} text-[var(--ao-inverse)]`
+                        : 'text-[var(--ao-ink-soft)] hover:text-[var(--ao-ink)]'
+                    }`}
+                  >
+                    {t(m === 'product' ? 'header.mode.productShort' : 'header.mode.engineeringShort')}
+                  </button>
+                ))}
               </div>
               <PWAInstallButton />
               <button
@@ -306,32 +296,24 @@ function AppShell() {
                 aria-label="Mobile display mode"
                 className="grid grid-cols-2 gap-1.5 pb-2.5 mb-1 border-b border-[var(--ao-border)]"
               >
-                <button
-                  type="button"
-                  aria-label="Product View"
-                  aria-pressed={viewMode === 'product'}
-                  onClick={() => setViewMode('product')}
-                  className={`ao-focus min-h-11 px-3 py-2 text-xs font-medium rounded-[var(--ao-radius-sm)] border transition-colors ${
-                    viewMode === 'product'
-                      ? 'bg-[var(--ao-ink)] text-[var(--ao-inverse)] border-[var(--ao-ink)]'
-                      : 'bg-[var(--ao-canvas)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)]'
-                  }`}
-                >
-                  {t('header.mode.product')}
-                </button>
-                <button
-                  type="button"
-                  aria-label="Engineering View"
-                  aria-pressed={viewMode === 'engineering'}
-                  onClick={() => setViewMode('engineering')}
-                  className={`ao-focus min-h-11 px-3 py-2 text-xs font-medium rounded-[var(--ao-radius-sm)] border transition-colors ${
-                    viewMode === 'engineering'
-                      ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
-                      : 'bg-[var(--ao-canvas)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)]'
-                  }`}
-                >
-                  {t('header.mode.engineering')}
-                </button>
+                {(['product', 'engineering'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-label={m === 'product' ? 'Product View' : 'Engineering View'}
+                    aria-pressed={viewMode === m}
+                    onClick={() => setViewMode(m)}
+                    className={`ao-focus min-h-11 px-3 py-2 text-xs font-medium rounded-[var(--ao-radius-sm)] border transition-colors ${
+                      viewMode === m
+                        ? m === 'product'
+                          ? 'bg-[var(--ao-ink)] text-[var(--ao-inverse)] border-[var(--ao-ink)]'
+                          : 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                        : 'bg-[var(--ao-canvas)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)]'
+                    }`}
+                  >
+                    {t(m === 'product' ? 'header.mode.product' : 'header.mode.engineering')}
+                  </button>
+                ))}
               </div>
               {NAV_ITEMS.map((item) => (
                 <button

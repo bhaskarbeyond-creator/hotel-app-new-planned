@@ -43,6 +43,9 @@ export interface FormFlowPageProps {
   footerSlot?: React.ReactNode;
 }
 
+const INPUT_CLASS =
+  'ao-focus w-full px-3 text-sm bg-[var(--ao-tonal-soft)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)] disabled:opacity-60';
+
 export function FormFlowPage({
   title,
   subtitle,
@@ -63,8 +66,8 @@ export function FormFlowPage({
   return (
     <section className="max-w-2xl space-y-4">
       <div>
-        <h2 className="text-xl font-semibold text-[#0F172A]">{title}</h2>
-        {subtitle && <p className="text-xs text-[#64748B] mt-0.5">{subtitle}</p>}
+        <h2 className="text-xl font-semibold text-[var(--ao-ink)]">{title}</h2>
+        {subtitle && <p className="text-xs text-[var(--ao-muted)] mt-0.5">{subtitle}</p>}
       </div>
 
       {sessionExpiredDraft && (
@@ -78,12 +81,12 @@ export function FormFlowPage({
       {conflict && <ConflictBanner message={conflict.message} onRefresh={conflict.onRefresh} />}
       {error && <ErrorBanner message={error} onRetry={onRetry} />}
 
-      <form onSubmit={onSubmit} className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+      <form onSubmit={onSubmit} className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] p-5 space-y-4">
         {fields.map((field) => (
           <div key={field.id} className="space-y-1.5">
-            <label htmlFor={field.id} className="block text-xs font-medium text-[#334155]">
+            <label htmlFor={field.id} className="block text-xs font-medium text-[var(--ao-ink-soft)]">
               {field.label}
-              {field.required && <span className="text-[#DC2626] ml-0.5">*</span>}
+              {field.required && <span className="text-[var(--ao-danger-fg)] ml-0.5">*</span>}
             </label>
             {field.type === 'textarea' ? (
               <textarea
@@ -94,7 +97,7 @@ export function FormFlowPage({
                 required={field.required}
                 disabled={field.disabled || submitting}
                 rows={4}
-                className="w-full min-h-24 px-3 py-2 text-sm bg-[#F8FAFC] border border-[#CBD5E1] rounded-md focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] disabled:opacity-60"
+                className={`${INPUT_CLASS} min-h-24 py-2`}
               />
             ) : field.type === 'select' ? (
               <select
@@ -103,7 +106,7 @@ export function FormFlowPage({
                 onChange={(e) => field.onChange(e.target.value)}
                 required={field.required}
                 disabled={field.disabled || submitting}
-                className="w-full min-h-11 px-3 text-sm bg-[#F8FAFC] border border-[#CBD5E1] rounded-md focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] disabled:opacity-60"
+                className={`${INPUT_CLASS} min-h-11`}
               >
                 {(field.options ?? []).map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -120,23 +123,23 @@ export function FormFlowPage({
                 placeholder={field.placeholder}
                 required={field.required}
                 disabled={field.disabled || submitting}
-                className="w-full min-h-11 px-3 text-sm bg-[#F8FAFC] border border-[#CBD5E1] rounded-md focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] disabled:opacity-60"
+                className={`${INPUT_CLASS} min-h-11`}
               />
             )}
-            {field.error && <p className="text-xs text-[#B91C1C]">{field.error}</p>}
-            {!field.error && field.helperText && <p className="text-xs text-[#64748B]">{field.helperText}</p>}
+            {field.error && <p className="text-xs text-[var(--ao-danger-fg)]">{field.error}</p>}
+            {!field.error && field.helperText && <p className="text-xs text-[var(--ao-muted)]">{field.helperText}</p>}
           </div>
         ))}
 
         {footerSlot}
 
-        <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[#F1F5F9]">
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[var(--ao-border)]">
           {onCancel && (
             <button
               type="button"
               onClick={onCancel}
               disabled={submitting}
-              className="min-h-11 px-4 py-2 text-xs font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F8FAFC] disabled:opacity-60"
+              className="ao-focus min-h-11 px-4 py-2 text-xs font-medium text-[var(--ao-ink-soft)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-hover-tint)] disabled:opacity-60"
             >
               {cancelLabel ?? t('action.cancel')}
             </button>
@@ -144,7 +147,7 @@ export function FormFlowPage({
           <button
             type="submit"
             disabled={submitting}
-            className="min-h-11 px-5 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-60"
+            className="ao-focus min-h-11 px-5 py-2 text-xs font-semibold text-[var(--ao-inverse)] bg-[var(--ao-petrol)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-petrol-dark)] disabled:opacity-60"
           >
             {submitting ? t('state.loading.title') : (submitLabel ?? t('action.save'))}
           </button>

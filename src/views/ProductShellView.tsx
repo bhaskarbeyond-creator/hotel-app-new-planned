@@ -96,12 +96,12 @@ const PILOT_HINTS: readonly PilotHint[] = [
 ];
 
 const STATUS_BADGE: Record<BookingStatus, string> = {
-  OPEN: 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]',
-  ALLOCATED: 'bg-[#F5F3FF] text-[#6D28D9] border-[#DDD6FE]',
-  IN_PROGRESS: 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]',
-  RECONCILING: 'bg-[#FFF7ED] text-[#9A3412] border-[#FED7AA]',
-  CLOSED: 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]',
-  CANCELLED: 'bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]',
+  OPEN: 'bg-[var(--ao-petrol-tint)] text-[var(--ao-petrol)] border-[var(--ao-petrol-border)]',
+  ALLOCATED: 'bg-[var(--ao-petrol-tint)] text-[var(--ao-petrol)] border-[var(--ao-petrol-border)]',
+  IN_PROGRESS: 'bg-[var(--ao-warn-bg)] text-[var(--ao-warn-fg)] border-[var(--ao-warn-border)]',
+  RECONCILING: 'bg-[var(--ao-warn-bg)] text-[var(--ao-warn-fg)] border-[var(--ao-warn-border)]',
+  CLOSED: 'bg-[var(--ao-success-bg)] text-[var(--ao-success-fg)] border-[var(--ao-success-border)]',
+  CANCELLED: 'bg-[var(--ao-tonal)] text-[var(--ao-muted)] border-[var(--ao-border-strong)]',
 };
 
 const NEXT_BOOKING_STATUSES: Record<BookingStatus, BookingStatus[]> = {
@@ -1849,17 +1849,17 @@ export function ProductShellView({
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-5 space-y-4">
-              <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
+              <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-[#0F172A] flex items-center gap-1.5">
-                    <ClipboardList className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+                  <h2 className="text-sm font-semibold text-[var(--ao-ink)] flex items-center gap-1.5">
+                    <ClipboardList className="h-4 w-4 text-[var(--ao-petrol)]" aria-hidden="true" />
                     <span>Bookings ({bookingsTotal})</span>
                   </h2>
                   <button
                     type="button"
                     onClick={() => void loadBookings()}
                     disabled={loadingList}
-                    className="inline-flex items-center gap-1 min-h-11 px-3 py-1 text-xs font-medium text-[#334155] border border-[#CBD5E1] rounded hover:bg-[#F8FAFC]"
+                    className="inline-flex items-center gap-1 min-h-11 px-3 py-1 text-xs font-medium text-[var(--ao-ink-soft)] border border-[var(--ao-border-strong)] rounded hover:bg-[var(--ao-tonal-soft)]"
                   >
                     <RefreshCw className={`h-3 w-3 ${loadingList ? 'animate-spin' : ''}`} aria-hidden="true" />
                     <span>{t('action.refresh')}</span>
@@ -1872,14 +1872,14 @@ export function ProductShellView({
                       <label htmlFor="booking-search" className="sr-only">
                         Filter loaded page bookings
                       </label>
-                      <Search className="h-3.5 w-3.5 text-[#64748B] absolute left-2.5 top-3.5" aria-hidden="true" />
+                      <Search className="h-3.5 w-3.5 text-[var(--ao-muted)] absolute left-2.5 top-3.5" aria-hidden="true" />
                       <input
                         id="booking-search"
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Filter loaded page (title, role, ID)…"
-                        className="w-full min-h-11 pl-8 pr-2.5 text-xs border border-[#CBD5E1] rounded-md"
+                        className="w-full min-h-11 pl-8 pr-2.5 text-xs border border-[var(--ao-border-strong)] rounded-md"
                       />
                     </div>
                     <label htmlFor="booking-status-filter" className="sr-only">
@@ -1889,7 +1889,7 @@ export function ProductShellView({
                       id="booking-status-filter"
                       value={statusFilter}
                       onChange={(e) => setStatusFilter(e.target.value)}
-                      className="min-h-11 px-2 text-xs border border-[#CBD5E1] rounded-md bg-white"
+                      className="min-h-11 px-2 text-xs border border-[var(--ao-border-strong)] rounded-md bg-[var(--ao-surface)]"
                     >
                       <option value="ALL">{t('action.filterAll')}</option>
                       <option value="OPEN">OPEN</option>
@@ -1900,7 +1900,7 @@ export function ProductShellView({
                       <option value="CANCELLED">CANCELLED</option>
                     </select>
                   </div>
-                  <p className="text-[11px] text-[#64748B]">
+                  <p className="text-[11px] text-[var(--ao-muted)]">
                     Filters loaded page only: showing {filteredBookings.length} of {bookings.length} loaded ({bookingsTotal} total across pages).
                   </p>
                 </div>
@@ -1936,17 +1936,17 @@ export function ProductShellView({
                             onClick={() => void loadBookingDetail(b.id)}
                             className={`w-full min-h-11 text-left p-3 rounded-md border transition-colors ${
                               isSelected
-                                ? 'border-[#1D4ED8] bg-[#EFF6FF]/60'
-                                : 'border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]'
+                                ? 'border-[var(--ao-petrol)] bg-[var(--ao-petrol-tint)]'
+                                : 'border-[var(--ao-border)] bg-[var(--ao-surface)] hover:bg-[var(--ao-tonal-soft)]'
                             }`}
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <span className="text-xs font-semibold text-[#0F172A]">{b.title}</span>
+                              <span className="text-xs font-semibold text-[var(--ao-ink)]">{b.title}</span>
                               <span className={`px-1.5 py-0.5 text-[10px] font-mono font-semibold border rounded shrink-0 ${STATUS_BADGE[b.status]}`}>
                                 {b.status}
                               </span>
                             </div>
-                            <div className="text-[11px] text-[#475569] mt-1 font-mono">
+                            <div className="text-[11px] text-[var(--ao-muted)] mt-1 font-mono">
                               {b.roleCode} · {b.headcount} staff · v{b.rowVersion}
                             </div>
                           </button>
@@ -1958,7 +1958,7 @@ export function ProductShellView({
                         type="button"
                         disabled={loadingList}
                         onClick={() => void loadBookings({ cursor: nextCursor, append: true })}
-                        className="w-full min-h-11 px-3 py-2 text-xs font-medium text-[#1D4ED8] bg-[#EFF6FF] border border-[#BFDBFE] rounded-md hover:bg-[#DBEAFE] disabled:opacity-60"
+                        className="w-full min-h-11 px-3 py-2 text-xs font-medium text-[var(--ao-petrol)] bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] rounded-md hover:bg-[var(--ao-petrol-tint)] disabled:opacity-60"
                       >
                         {loadingList ? 'Loading more…' : 'Load More Bookings'}
                       </button>
@@ -1970,14 +1970,14 @@ export function ProductShellView({
               {(user.role === 'BUYER' || user.role === 'ADMIN') ? (
                 <form
                   onSubmit={handleCreateBooking}
-                  className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3"
+                  className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-4 space-y-3"
                 >
-                  <h3 className="text-sm font-semibold text-[#0F172A] flex items-center gap-1.5">
-                    <Plus className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+                  <h3 className="text-sm font-semibold text-[var(--ao-ink)] flex items-center gap-1.5">
+                    <Plus className="h-4 w-4 text-[var(--ao-success-fg)]" aria-hidden="true" />
                     <span>Create Booking</span>
                   </h3>
                   <div className="space-y-1">
-                    <label htmlFor="new-booking-title" className="block text-[11px] font-medium text-[#334155]">
+                    <label htmlFor="new-booking-title" className="block text-[11px] font-medium text-[var(--ao-ink-soft)]">
                       Event Title
                     </label>
                     <input
@@ -1987,12 +1987,12 @@ export function ProductShellView({
                       minLength={3}
                       value={newTitle}
                       onChange={(e) => setNewTitle(e.target.value)}
-                      className="w-full min-h-11 px-2.5 text-xs border border-[#CBD5E1] rounded-md"
+                      className="w-full min-h-11 px-2.5 text-xs border border-[var(--ao-border-strong)] rounded-md"
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1">
-                      <label htmlFor="new-booking-role" className="block text-[11px] font-medium text-[#334155]">
+                      <label htmlFor="new-booking-role" className="block text-[11px] font-medium text-[var(--ao-ink-soft)]">
                         Role Code
                       </label>
                       <input
@@ -2001,11 +2001,11 @@ export function ProductShellView({
                         required
                         value={newRoleCode}
                         onChange={(e) => setNewRoleCode(e.target.value)}
-                        className="w-full min-h-11 px-2.5 text-xs font-mono border border-[#CBD5E1] rounded-md"
+                        className="w-full min-h-11 px-2.5 text-xs font-mono border border-[var(--ao-border-strong)] rounded-md"
                       />
                     </div>
                     <div className="space-y-1">
-                      <label htmlFor="new-booking-headcount" className="block text-[11px] font-medium text-[#334155]">
+                      <label htmlFor="new-booking-headcount" className="block text-[11px] font-medium text-[var(--ao-ink-soft)]">
                         Headcount
                       </label>
                       <input
@@ -2016,13 +2016,13 @@ export function ProductShellView({
                         max={500}
                         value={newHeadcount}
                         onChange={(e) => setNewHeadcount(Number(e.target.value))}
-                        className="w-full min-h-11 px-2.5 text-xs font-mono border border-[#CBD5E1] rounded-md"
+                        className="w-full min-h-11 px-2.5 text-xs font-mono border border-[var(--ao-border-strong)] rounded-md"
                       />
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1">
-                      <label htmlFor="new-booking-start" className="block text-[11px] font-medium text-[#334155]">
+                      <label htmlFor="new-booking-start" className="block text-[11px] font-medium text-[var(--ao-ink-soft)]">
                         Starts At
                       </label>
                       <input
@@ -2034,11 +2034,11 @@ export function ProductShellView({
                           setNewStartsAt(e.target.value);
                           setBookingFormError(null);
                         }}
-                        className="w-full min-h-11 px-2 text-[11px] border border-[#CBD5E1] rounded-md"
+                        className="w-full min-h-11 px-2 text-[11px] border border-[var(--ao-border-strong)] rounded-md"
                       />
                     </div>
                     <div className="space-y-1">
-                      <label htmlFor="new-booking-end" className="block text-[11px] font-medium text-[#334155]">
+                      <label htmlFor="new-booking-end" className="block text-[11px] font-medium text-[var(--ao-ink-soft)]">
                         Ends At
                       </label>
                       <input
@@ -2050,14 +2050,14 @@ export function ProductShellView({
                           setNewEndsAt(e.target.value);
                           setBookingFormError(null);
                         }}
-                        className="w-full min-h-11 px-2 text-[11px] border border-[#CBD5E1] rounded-md"
+                        className="w-full min-h-11 px-2 text-[11px] border border-[var(--ao-border-strong)] rounded-md"
                       />
                     </div>
                   </div>
                   {bookingFormError && (
                     <p
                       role="alert"
-                      className="text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3 py-2"
+                      className="text-xs text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-md px-3 py-2"
                     >
                       {bookingFormError}
                     </p>
@@ -2065,11 +2065,11 @@ export function ProductShellView({
                   <button
                     type="submit"
                     disabled={actionBusy || !online}
-                    className="w-full min-h-11 px-3 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-60"
+                    className="w-full min-h-11 px-3 py-2 text-xs font-medium text-white bg-[var(--ao-ink)] rounded-md hover:bg-[var(--ao-petrol-dark)] disabled:opacity-60"
                   >
                     Create Booking
                   </button>
-                  <p className="text-[10px] font-mono text-[#64748B] truncate">
+                  <p className="text-[10px] font-mono text-[var(--ao-muted)] truncate">
                     Retry-safe Idempotency-Key: {bookingIdemKey}
                   </p>
                 </form>
@@ -2091,11 +2091,11 @@ export function ProductShellView({
                 />
               ) : (
                 <div className="space-y-4">
-                  <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-3">
+                  <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                       <div>
-                        <h2 className="text-base font-bold text-[#0F172A]">{detail.booking.title}</h2>
-                        <div className="text-[11px] font-mono text-[#475569] mt-0.5 break-all">
+                        <h2 className="text-base font-bold text-[var(--ao-ink)]">{detail.booking.title}</h2>
+                        <div className="text-[11px] font-mono text-[var(--ao-muted)] mt-0.5 break-all">
                           ID: {detail.booking.id} · v{detail.booking.rowVersion} · Property: {detail.booking.propertyId}
                         </div>
                       </div>
@@ -2106,15 +2106,15 @@ export function ProductShellView({
 
                     {(user.role === 'BUYER' || user.role === 'ADMIN') &&
                       NEXT_BOOKING_STATUSES[detail.booking.status].length > 0 && (
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#F1F5F9]">
-                          <span className="text-[11px] font-medium text-[#64748B]">Transition:</span>
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--ao-border)]">
+                          <span className="text-[11px] font-medium text-[var(--ao-muted)]">Transition:</span>
                           {NEXT_BOOKING_STATUSES[detail.booking.status].map((nextSt) => (
                             <button
                               key={nextSt}
                               type="button"
                               disabled={actionBusy}
                               onClick={() => void handleTransitionStatus(detail.booking, nextSt)}
-                              className="min-h-11 px-3 py-1.5 text-xs font-mono font-medium bg-[#F8FAFC] border border-[#CBD5E1] text-[#0F172A] rounded hover:bg-[#E2E8F0] disabled:opacity-60"
+                              className="min-h-11 px-3 py-1.5 text-xs font-mono font-medium bg-[var(--ao-tonal-soft)] border border-[var(--ao-border-strong)] text-[var(--ao-ink)] rounded hover:bg-[var(--ao-border)] disabled:opacity-60"
                             >
                               → {nextSt}
                             </button>
@@ -2124,18 +2124,18 @@ export function ProductShellView({
                   </div>
 
                   {/* Roster Assignments & Purpose-Bound QR Gate Flow */}
-                  <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-3">
-                    <h3 className="text-sm font-semibold text-[#0F172A] flex items-center gap-1.5">
-                      <Users className="h-4 w-4 text-[#6D28D9]" aria-hidden="true" />
+                  <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-3">
+                    <h3 className="text-sm font-semibold text-[var(--ao-ink)] flex items-center gap-1.5">
+                      <Users className="h-4 w-4 text-[var(--ao-petrol)]" aria-hidden="true" />
                       <span>Seat Assignments &amp; Purpose-Bound QR Gate</span>
                     </h3>
 
                     {(user.role === 'AGENCY' || user.role === 'ADMIN') &&
                       detail.booking.status !== 'CLOSED' &&
                       detail.booking.status !== 'CANCELLED' && (
-                        <div className="flex flex-col sm:flex-row gap-2 pb-3 border-b border-[#F1F5F9] items-end">
+                        <div className="flex flex-col sm:flex-row gap-2 pb-3 border-b border-[var(--ao-border)] items-end">
                           <div className="space-y-1 w-full sm:w-20">
-                            <label htmlFor="assign-seat-no" className="block text-[11px] font-medium text-[#334155]">
+                            <label htmlFor="assign-seat-no" className="block text-[11px] font-medium text-[var(--ao-ink-soft)]">
                               Seat #
                             </label>
                             <input
@@ -2145,18 +2145,18 @@ export function ProductShellView({
                               max={detail.booking.headcount}
                               value={seatNoInput}
                               onChange={(e) => setSeatNoInput(Number(e.target.value))}
-                              className="w-full min-h-11 px-2 text-xs font-mono border border-[#CBD5E1] rounded-md"
+                              className="w-full min-h-11 px-2 text-xs font-mono border border-[var(--ao-border-strong)] rounded-md"
                             />
                           </div>
                           <div className="space-y-1 flex-1 w-full">
-                            <label htmlFor="assign-worker-select" className="block text-[11px] font-medium text-[#334155]">
+                            <label htmlFor="assign-worker-select" className="block text-[11px] font-medium text-[var(--ao-ink-soft)]">
                               Worker
                             </label>
                             <select
                               id="assign-worker-select"
                               value={selectedWorkerId}
                               onChange={(e) => setSelectedWorkerId(e.target.value)}
-                              className="w-full min-h-11 px-2.5 text-xs border border-[#CBD5E1] rounded-md bg-white"
+                              className="w-full min-h-11 px-2.5 text-xs border border-[var(--ao-border-strong)] rounded-md bg-[var(--ao-surface)]"
                             >
                               {availableWorkers.length === 0 && <option value="">No workers available</option>}
                               {availableWorkers.map((w) => (
@@ -2170,7 +2170,7 @@ export function ProductShellView({
                             type="button"
                             disabled={actionBusy}
                             onClick={() => void handleAssignRoster(detail.booking)}
-                            className="min-h-11 px-3 py-2 text-xs font-medium text-white bg-[#6D28D9] rounded-md hover:bg-[#5B21B6] disabled:opacity-60 whitespace-nowrap w-full sm:w-auto"
+                            className="min-h-11 px-3 py-2 text-xs font-medium text-white bg-[var(--ao-petrol)] rounded-md hover:bg-[var(--ao-petrol-dark)] disabled:opacity-60 whitespace-nowrap w-full sm:w-auto"
                           >
                             Assign Seat
                           </button>
@@ -2178,7 +2178,7 @@ export function ProductShellView({
                       )}
 
                     {detail.assignments.length === 0 ? (
-                      <p className="text-xs text-[#64748B]">No crew assigned yet.</p>
+                      <p className="text-xs text-[var(--ao-muted)]">No crew assigned yet.</p>
                     ) : (
                       <div className="space-y-3">
                         {detail.assignments.map((a) => {
@@ -2191,14 +2191,14 @@ export function ProductShellView({
                                 : 'ACTIVE'
                             : null;
                           return (
-                            <div key={a.id} className="p-3 border border-[#E2E8F0] rounded-md bg-[#F8FAFC] space-y-2.5">
-                              <div className="text-xs font-semibold text-[#0F172A]">
+                            <div key={a.id} className="p-3 border border-[var(--ao-border)] rounded-md bg-[var(--ao-tonal-soft)] space-y-2.5">
+                              <div className="text-xs font-semibold text-[var(--ao-ink)]">
                                 Seat #{a.seatNo} · {a.workerName}{' '}
-                                <span className="font-mono font-normal text-[#475569]">
+                                <span className="font-mono font-normal text-[var(--ao-muted)]">
                                   ({a.status} · v{a.rowVersion})
                                 </span>
                               </div>
-                              <div className="text-[11px] font-mono text-[#64748B]">
+                              <div className="text-[11px] font-mono text-[var(--ao-muted)]">
                                 In: {a.checkedInAt ? new Date(a.checkedInAt).toLocaleTimeString() : '—'} · Out:{' '}
                                 {a.checkedOutAt ? new Date(a.checkedOutAt).toLocaleTimeString() : '—'}
                               </div>
@@ -2210,7 +2210,7 @@ export function ProductShellView({
                                         type="button"
                                         disabled={actionBusy}
                                         onClick={() => void handleAssignmentDecision(a, 'ACCEPTED')}
-                                        className="min-h-11 px-3 py-1.5 text-xs font-medium bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] rounded"
+                                        className="min-h-11 px-3 py-1.5 text-xs font-medium bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] text-[var(--ao-success-fg)] rounded"
                                       >
                                         Accept
                                       </button>
@@ -2218,7 +2218,7 @@ export function ProductShellView({
                                         type="button"
                                         disabled={actionBusy}
                                         onClick={() => void handleAssignmentDecision(a, 'DECLINED')}
-                                        className="min-h-11 px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD5E1] text-[#334155] rounded"
+                                        className="min-h-11 px-3 py-1.5 text-xs font-medium bg-[var(--ao-surface)] border border-[var(--ao-border-strong)] text-[var(--ao-ink-soft)] rounded"
                                       >
                                         Decline
                                       </button>
@@ -2230,7 +2230,7 @@ export function ProductShellView({
                                       type="button"
                                       disabled={actionBusy}
                                       onClick={() => void handleMintGateToken(a.id, 'CHECK_IN')}
-                                      className="inline-flex items-center gap-1 min-h-11 px-3 py-1.5 text-xs font-medium bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] rounded"
+                                      className="inline-flex items-center gap-1 min-h-11 px-3 py-1.5 text-xs font-medium bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] text-[var(--ao-petrol)] rounded"
                                     >
                                       <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
                                       <span>Mint CHECK_IN QR</span>
@@ -2239,7 +2239,7 @@ export function ProductShellView({
                                       type="button"
                                       disabled={actionBusy}
                                       onClick={() => void handleMintGateToken(a.id, 'CHECK_OUT')}
-                                      className="inline-flex items-center gap-1 min-h-11 px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD5E1] text-[#0F172A] rounded"
+                                      className="inline-flex items-center gap-1 min-h-11 px-3 py-1.5 text-xs font-medium bg-[var(--ao-surface)] border border-[var(--ao-border-strong)] text-[var(--ao-ink)] rounded"
                                     >
                                       <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
                                       <span>Mint CHECK_OUT QR</span>
@@ -2253,7 +2253,7 @@ export function ProductShellView({
                                       type="button"
                                       disabled={actionBusy}
                                       onClick={() => void handleClockWithQr(a.id, qr.purpose)}
-                                      className="min-h-11 px-3 py-1.5 text-xs font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B]"
+                                      className="min-h-11 px-3 py-1.5 text-xs font-medium text-white bg-[var(--ao-ink)] rounded hover:bg-[var(--ao-petrol-dark)]"
                                     >
                                       Redeem {qr.purpose} QR
                                     </button>
@@ -2264,7 +2264,7 @@ export function ProductShellView({
                                     onClick={() =>
                                       setActiveScannerAssignmentId((prev) => (prev === a.id ? null : a.id))
                                     }
-                                    className="inline-flex items-center gap-1 min-h-11 px-3 py-1.5 text-xs font-medium bg-white border border-[#1D4ED8] text-[#1D4ED8] rounded hover:bg-[#EFF6FF]"
+                                    className="inline-flex items-center gap-1 min-h-11 px-3 py-1.5 text-xs font-medium bg-[var(--ao-surface)] border border-[var(--ao-petrol)] text-[var(--ao-petrol)] rounded hover:bg-[var(--ao-petrol-tint)]"
                                   >
                                     <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
                                     <span>
@@ -2307,15 +2307,15 @@ export function ProductShellView({
 
                   {/* Reports (hidden from WORKER per object-level privacy) */}
                   {user.role !== 'WORKER' && (
-                    <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-3">
-                      <h3 className="text-sm font-semibold text-[#0F172A] flex items-center gap-1.5">
-                        <CheckCircle2 className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+                    <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-3">
+                      <h3 className="text-sm font-semibold text-[var(--ao-ink)] flex items-center gap-1.5">
+                        <CheckCircle2 className="h-4 w-4 text-[var(--ao-success-fg)]" aria-hidden="true" />
                         <span>Report Revisions (Server-Verified Headcount)</span>
                       </h3>
 
                       {(user.role === 'AGENCY' || user.role === 'ADMIN') && (
-                        <form onSubmit={handleSubmitReport} className="space-y-2 pb-3 border-b border-[#F1F5F9]">
-                          <label htmlFor="report-notes" className="block text-[11px] font-medium text-[#334155]">
+                        <form onSubmit={handleSubmitReport} className="space-y-2 pb-3 border-b border-[var(--ao-border)]">
+                          <label htmlFor="report-notes" className="block text-[11px] font-medium text-[var(--ao-ink-soft)]">
                             Revision Notes
                           </label>
                           <input
@@ -2324,12 +2324,12 @@ export function ProductShellView({
                             required
                             value={reportNotes}
                             onChange={(e) => setReportNotes(e.target.value)}
-                            className="w-full min-h-11 px-2.5 text-xs border border-[#CBD5E1] rounded-md"
+                            className="w-full min-h-11 px-2.5 text-xs border border-[var(--ao-border-strong)] rounded-md"
                           />
                           <button
                             type="submit"
                             disabled={actionBusy}
-                            className="min-h-11 px-3 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B]"
+                            className="min-h-11 px-3 py-2 text-xs font-medium text-white bg-[var(--ao-ink)] rounded-md hover:bg-[var(--ao-petrol-dark)]"
                           >
                             Submit Report Revision
                           </button>
@@ -2337,20 +2337,20 @@ export function ProductShellView({
                       )}
 
                       {detail.reports.length === 0 ? (
-                        <p className="text-xs text-[#64748B]">No report revisions submitted yet.</p>
+                        <p className="text-xs text-[var(--ao-muted)]">No report revisions submitted yet.</p>
                       ) : (
                         <div className="space-y-2">
                           {detail.reports.map((r) => (
-                            <div key={r.id} className="p-3 border border-[#E2E8F0] rounded-md space-y-1.5 text-xs">
+                            <div key={r.id} className="p-3 border border-[var(--ao-border)] rounded-md space-y-1.5 text-xs">
                               <div className="flex items-center justify-between gap-2">
-                                <span className="font-semibold text-[#0F172A]">
+                                <span className="font-semibold text-[var(--ao-ink)]">
                                   Rev #{r.revisionNo} — {r.notes}
                                 </span>
-                                <span className="font-mono text-[10px] px-1.5 py-0.5 bg-[#F1F5F9] border border-[#CBD5E1] rounded">
+                                <span className="font-mono text-[10px] px-1.5 py-0.5 bg-[var(--ao-tonal)] border border-[var(--ao-border-strong)] rounded">
                                   {r.status}
                                 </span>
                               </div>
-                              <div className="text-[11px] font-mono text-[#475569]">
+                              <div className="text-[11px] font-mono text-[var(--ao-muted)]">
                                 Server-verified headcount: {r.verifiedHeadcount}
                               </div>
                               {r.status !== 'APPROVED' &&
@@ -2361,7 +2361,7 @@ export function ProductShellView({
                                       type="button"
                                       disabled={actionBusy}
                                       onClick={() => void handleReviewReport(r.id, 'APPROVED')}
-                                      className="min-h-11 px-3 py-1.5 text-xs font-medium bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] rounded"
+                                      className="min-h-11 px-3 py-1.5 text-xs font-medium bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] text-[var(--ao-success-fg)] rounded"
                                     >
                                       Approve
                                     </button>
@@ -2369,7 +2369,7 @@ export function ProductShellView({
                                       type="button"
                                       disabled={actionBusy}
                                       onClick={() => void handleReviewReport(r.id, 'REVISION_REQUESTED')}
-                                      className="min-h-11 px-3 py-1.5 text-xs font-medium bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded"
+                                      className="min-h-11 px-3 py-1.5 text-xs font-medium bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded"
                                     >
                                       Request Revision
                                     </button>
@@ -2383,10 +2383,10 @@ export function ProductShellView({
                   )}
 
                   {/* Disputes */}
-                  <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-3">
-                    <h3 className="text-sm font-semibold text-[#0F172A]">Disputes</h3>
-                    <form onSubmit={handleOpenDispute} className="space-y-2 pb-3 border-b border-[#F1F5F9]">
-                      <label htmlFor="dispute-evidence" className="block text-[11px] font-medium text-[#334155]">
+                  <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-3">
+                    <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Disputes</h3>
+                    <form onSubmit={handleOpenDispute} className="space-y-2 pb-3 border-b border-[var(--ao-border)]">
+                      <label htmlFor="dispute-evidence" className="block text-[11px] font-medium text-[var(--ao-ink-soft)]">
                         Evidence Note
                       </label>
                       <input
@@ -2395,33 +2395,33 @@ export function ProductShellView({
                         required
                         value={disputeEvidence}
                         onChange={(e) => setDisputeEvidence(e.target.value)}
-                        className="w-full min-h-11 px-2.5 text-xs border border-[#CBD5E1] rounded-md"
+                        className="w-full min-h-11 px-2.5 text-xs border border-[var(--ao-border-strong)] rounded-md"
                       />
                       <button
                         type="submit"
                         disabled={actionBusy}
-                        className="min-h-11 px-3 py-2 text-xs font-medium bg-white border border-[#CBD5E1] text-[#0F172A] rounded-md hover:bg-[#F8FAFC]"
+                        className="min-h-11 px-3 py-2 text-xs font-medium bg-[var(--ao-surface)] border border-[var(--ao-border-strong)] text-[var(--ao-ink)] rounded-md hover:bg-[var(--ao-tonal-soft)]"
                       >
                         Open Dispute
                       </button>
                     </form>
 
                     {detail.disputes.length === 0 ? (
-                      <p className="text-xs text-[#64748B]">No disputes recorded for this booking.</p>
+                      <p className="text-xs text-[var(--ao-muted)]">No disputes recorded for this booking.</p>
                     ) : (
                       <div className="space-y-2">
                         {detail.disputes.map((d) => (
-                          <div key={d.id} className="p-3 border border-[#E2E8F0] rounded-md space-y-2 text-xs">
+                          <div key={d.id} className="p-3 border border-[var(--ao-border)] rounded-md space-y-2 text-xs">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-[#0F172A]">
-                                {d.evidenceNote} <span className="font-mono font-normal text-[#64748B]">(v{d.rowVersion})</span>
+                              <span className="font-semibold text-[var(--ao-ink)]">
+                                {d.evidenceNote} <span className="font-mono font-normal text-[var(--ao-muted)]">(v{d.rowVersion})</span>
                               </span>
-                              <span className="font-mono text-[10px] px-1.5 py-0.5 bg-[#F1F5F9] border border-[#CBD5E1] rounded">
+                              <span className="font-mono text-[10px] px-1.5 py-0.5 bg-[var(--ao-tonal)] border border-[var(--ao-border-strong)] rounded">
                                 {d.status}
                               </span>
                             </div>
                             {d.resolutionNote && (
-                              <p className="text-[11px] font-medium text-[#15803D]">Resolution: {d.resolutionNote}</p>
+                              <p className="text-[11px] font-medium text-[var(--ao-success-fg)]">Resolution: {d.resolutionNote}</p>
                             )}
                             {user.role === 'ADMIN' &&
                               d.openedBy !== user.sub &&
@@ -2429,7 +2429,7 @@ export function ProductShellView({
                               d.status !== 'REJECTED' && (
                                 <div className="flex flex-col sm:flex-row gap-2 pt-1 items-end">
                                   <div className="flex-1 w-full space-y-1">
-                                    <label htmlFor={`res-note-${d.id}`} className="block text-[11px] font-medium text-[#334155]">
+                                    <label htmlFor={`res-note-${d.id}`} className="block text-[11px] font-medium text-[var(--ao-ink-soft)]">
                                       Resolution Note
                                     </label>
                                     <input
@@ -2439,14 +2439,14 @@ export function ProductShellView({
                                       onChange={(e) =>
                                         setResolutionNotes((prev) => ({ ...prev, [d.id]: e.target.value }))
                                       }
-                                      className="w-full min-h-11 px-2.5 text-xs border border-[#CBD5E1] rounded"
+                                      className="w-full min-h-11 px-2.5 text-xs border border-[var(--ao-border-strong)] rounded"
                                     />
                                   </div>
                                   <button
                                     type="button"
                                     disabled={actionBusy}
                                     onClick={() => void handleResolveDispute(d, 'RESOLVED')}
-                                    className="min-h-11 px-3 py-1.5 text-xs font-medium text-white bg-[#15803D] rounded w-full sm:w-auto"
+                                    className="min-h-11 px-3 py-1.5 text-xs font-medium text-white bg-[var(--ao-success-fg)] rounded w-full sm:w-auto"
                                   >
                                     Resolve
                                   </button>
@@ -2454,7 +2454,7 @@ export function ProductShellView({
                                     type="button"
                                     disabled={actionBusy}
                                     onClick={() => void handleResolveDispute(d, 'REJECTED')}
-                                    className="min-h-11 px-3 py-1.5 text-xs font-medium bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded w-full sm:w-auto"
+                                    className="min-h-11 px-3 py-1.5 text-xs font-medium bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded w-full sm:w-auto"
                                   >
                                     Reject
                                   </button>
@@ -2472,16 +2472,16 @@ export function ProductShellView({
         </div>
       )}
 
-      <footer className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-4 py-3 text-[11px] text-[#475569] space-y-1">
+      <footer className="bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-lg px-4 py-3 text-[11px] text-[var(--ao-muted)] space-y-1">
         <p>
-          <strong className="text-[#0F172A]">Multi-City Rollout:</strong>{' '}
+          <strong className="text-[var(--ao-ink)]">Multi-City Rollout:</strong>{' '}
           {CITY_LAUNCH_REGISTRY.map((c) => `${c.name} (${c.code}${c.launchStatus === 'PILOT' ? ' · Pilot #1' : ''})`).join(', ')} — Currency: INR, Timezone: Asia/Kolkata.
         </p>
         <p>
-          <strong className="text-[#0F172A]">Privacy &amp; Grievance (DPDP Act 2023):</strong> Synthetic pilot data only; session Bearer tokens are kept strictly in memory, cancelled on logout, and durably revoked server-side. Grievance Officer contact: pending pilot entity incorporation.
+          <strong className="text-[var(--ao-ink)]">Privacy &amp; Grievance (DPDP Act 2023):</strong> Synthetic pilot data only; session Bearer tokens are kept strictly in memory, cancelled on logout, and durably revoked server-side. Grievance Officer contact: pending pilot entity incorporation.
         </p>
         <p>
-          <strong className="text-[#0F172A]">FY 2026–27 Tax &amp; SAC Notice:</strong> TDS reference{' '}
+          <strong className="text-[var(--ao-ink)]">FY 2026–27 Tax &amp; SAC Notice:</strong> TDS reference{' '}
           <span className="font-mono">§393 (Income-tax Act 2025, formerly 194-O — CA confirmation required)</span>. SAC codes{' '}
           <span className="font-mono">998513 / 998514 / 998519 / 998596 / 998315</span> pending CA confirmation (no predetermined <span className="font-mono">998434</span> SaaS SAC).
         </p>

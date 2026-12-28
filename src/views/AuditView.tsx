@@ -17,15 +17,15 @@ import { MetricCell, NoticeCallout, SectionHeader, SubNavTabs } from '../compone
 type AuditTab = 'scorecard' | 'critique' | 'round2' | 'swot' | 'compliance' | 'tests';
 
 function statusClass(s: VerificationStatus): string {
-  if (s === 'Verified') return 'text-[#15803D]';
-  if (s === 'Implemented, not runtime-verified') return 'text-[#1D4ED8]';
-  return 'text-[#B45309]';
+  if (s === 'Verified') return 'text-[var(--ao-success-fg)]';
+  if (s === 'Implemented, not runtime-verified') return 'text-[var(--ao-petrol)]';
+  return 'text-[var(--ao-warn-fg)]';
 }
 
 function evidenceTagClass(tag: SwotEvidenceTag): string {
-  if (tag === 'Verified fact') return 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]';
-  if (tag === 'Assumption — validate in Phase 0 pilot') return 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]';
-  return 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]';
+  if (tag === 'Verified fact') return 'bg-[var(--ao-success-bg)] text-[var(--ao-success-fg)] border-[var(--ao-success-border)]';
+  if (tag === 'Assumption — validate in Phase 0 pilot') return 'bg-[var(--ao-warn-bg)] text-[var(--ao-warn-fg)] border-[var(--ao-warn-border)]';
+  return 'bg-[var(--ao-danger-bg)] text-[var(--ao-danger-fg)] border-[var(--ao-danger-border)]';
 }
 
 export function AuditView() {
@@ -101,11 +101,11 @@ export function AuditView() {
           </NoticeCallout>
 
           <section className="space-y-3">
-            <h3 className="text-base font-semibold text-[#0F172A]">Canonical P0 Register (P0-01..P0-10) — Exact Honest Status</h3>
-            <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+            <h3 className="text-base font-semibold text-[var(--ao-ink)]">Canonical P0 Register (P0-01..P0-10) — Exact Honest Status</h3>
+            <div className="overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg">
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] font-semibold text-[#475569]">
+                  <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] font-semibold text-[var(--ao-muted)]">
                     <th className="py-3 px-4">ID</th>
                     <th className="py-3 px-4">P0 Remediation Item</th>
                     <th className="py-3 px-4">Status</th>
@@ -113,16 +113,16 @@ export function AuditView() {
                     <th className="py-3 px-4">Evidence / Notes</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8F0]">
+                <tbody className="divide-y divide-[var(--ao-border)]">
                   {CANONICAL_P0_REGISTER.map((item) => (
-                    <tr key={item.id} className="hover:bg-[#F8FAFC]">
-                      <td className="py-3 px-4 font-mono font-semibold text-[#0F172A] whitespace-nowrap">{item.id}</td>
-                      <td className="py-3 px-4 font-medium text-[#0F172A] min-w-[230px]">{item.p0Item}</td>
+                    <tr key={item.id} className="hover:bg-[var(--ao-tonal-soft)]">
+                      <td className="py-3 px-4 font-mono font-semibold text-[var(--ao-ink)] whitespace-nowrap">{item.id}</td>
+                      <td className="py-3 px-4 font-medium text-[var(--ao-ink)] min-w-[230px]">{item.p0Item}</td>
                       <td className={`py-3 px-4 font-mono font-semibold whitespace-nowrap ${statusClass(item.status)}`}>
                         {item.status}
                       </td>
-                      <td className="py-3 px-4 font-mono text-[#64748B] whitespace-nowrap">{item.fileRef}</td>
-                      <td className="py-3 px-4 text-[#475569] min-w-[260px] leading-relaxed">{item.notes}</td>
+                      <td className="py-3 px-4 font-mono text-[var(--ao-muted)] whitespace-nowrap">{item.fileRef}</td>
+                      <td className="py-3 px-4 text-[var(--ao-muted)] min-w-[260px]">{item.notes}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -131,11 +131,11 @@ export function AuditView() {
           </section>
 
           <section className="space-y-3">
-            <h3 className="text-base font-semibold text-[#0F172A]">External Pre-Production Gates (All Pending)</h3>
-            <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+            <h3 className="text-base font-semibold text-[var(--ao-ink)]">External Pre-Production Gates (All Pending)</h3>
+            <div className="overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg">
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] font-semibold text-[#475569]">
+                  <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] font-semibold text-[var(--ao-muted)]">
                     <th className="py-3 px-4">Gate</th>
                     <th className="py-3 px-4">Area</th>
                     <th className="py-3 px-4">Status</th>
@@ -143,19 +143,19 @@ export function AuditView() {
                     <th className="py-3 px-4">Evidence Required to Pass</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8F0]">
+                <tbody className="divide-y divide-[var(--ao-border)]">
                   {EXTERNAL_PREPROD_GATES.map((g) => (
-                    <tr key={g.id} className="hover:bg-[#F8FAFC]">
-                      <td className="py-3 px-4 font-medium text-[#0F172A] min-w-[200px]">
-                        <div className="font-mono text-[10px] text-[#64748B]">{g.id}</div>
+                    <tr key={g.id} className="hover:bg-[var(--ao-tonal-soft)]">
+                      <td className="py-3 px-4 font-medium text-[var(--ao-ink)] min-w-[200px]">
+                        <div className="font-mono text-[10px] text-[var(--ao-muted)]">{g.id}</div>
                         {g.gate}
                       </td>
-                      <td className="py-3 px-4 font-mono text-[#475569] whitespace-nowrap">{g.area}</td>
+                      <td className="py-3 px-4 font-mono text-[var(--ao-muted)] whitespace-nowrap">{g.area}</td>
                       <td className={`py-3 px-4 font-mono font-semibold whitespace-nowrap ${statusClass(g.status)}`}>
                         {g.status}
                       </td>
-                      <td className="py-3 px-4 text-[#475569] min-w-[220px] leading-relaxed">{g.blockerReason}</td>
-                      <td className="py-3 px-4 text-[#334155] min-w-[250px] leading-relaxed">{g.requiredEvidenceToPass}</td>
+                      <td className="py-3 px-4 text-[var(--ao-muted)] min-w-[220px]">{g.blockerReason}</td>
+                      <td className="py-3 px-4 text-[var(--ao-ink-soft)] min-w-[250px]">{g.requiredEvidenceToPass}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -173,42 +173,42 @@ export function AuditView() {
           />
           <div className="space-y-5">
             {THREE_AUDITOR_V13_REVIEWS.map((aud) => (
-              <article key={aud.id} className="bg-white border border-[#E2E8F0] rounded-lg p-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-[#E2E8F0]">
+              <article key={aud.id} className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-[var(--ao-border)]">
                   <div>
-                    <div className="font-mono text-xs text-[#64748B]">{aud.id}</div>
-                    <h3 className="text-lg font-semibold text-[#0F172A]">{aud.auditor}</h3>
+                    <div className="font-mono text-xs text-[var(--ao-muted)]">{aud.id}</div>
+                    <h3 className="text-lg font-semibold text-[var(--ao-ink)]">{aud.auditor}</h3>
                   </div>
                   <div className="text-left sm:text-right shrink-0">
-                    <div className="font-mono text-sm font-bold text-[#B45309]">{aud.scoreAfter}</div>
-                    <div className="text-xs text-[#B91C1C] font-mono">{aud.scoreBefore}</div>
+                    <div className="font-mono text-sm font-bold text-[var(--ao-warn-fg)]">{aud.scoreAfter}</div>
+                    <div className="text-xs text-[var(--ao-danger-fg)] font-mono">{aud.scoreBefore}</div>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-5 text-sm">
                   <div>
-                    <h4 className="font-semibold text-[#B91C1C] mb-3">Verified Executed Failures</h4>
+                    <h4 className="font-semibold text-[var(--ao-danger-fg)] mb-3">Verified Executed Failures</h4>
                     <div className="space-y-3">
                       {aud.brutalDrawbacksInImportedRepo.map((d, i) => (
-                        <div key={i} className="p-3 bg-[#FEF2F2]/60 border border-[#FECACA] rounded-md">
+                        <div key={i} className="p-3 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-md">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-medium text-[#0F172A] text-xs">{d.title}</span>
-                            <span className="font-mono text-[10px] font-bold text-[#B91C1C] shrink-0">
+                            <span className="font-medium text-[var(--ao-ink)] text-xs">{d.title}</span>
+                            <span className="font-mono text-[10px] font-bold text-[var(--ao-danger-fg)] shrink-0">
                               {d.severity}
                             </span>
                           </div>
-                          <p className="mt-1 text-xs text-[#475569] leading-relaxed">{d.evidence}</p>
+                          <p className="mt-1 text-xs text-[var(--ao-muted)]">{d.evidence}</p>
                         </div>
                       ))}
                     </div>
                   </div>
                   <div>
-                    <h4 className="font-semibold text-[#0F172A] mb-3">V14.2 Remediations Applied</h4>
-                    <ul className="space-y-2 text-xs text-[#334155] list-disc pl-4 leading-relaxed">
+                    <h4 className="font-semibold text-[var(--ao-ink)] mb-3">V14.2 Remediations Applied</h4>
+                    <ul className="space-y-2 text-xs text-[var(--ao-ink-soft)] list-disc pl-4">
                       {aud.v13ArchitecturalFixes.map((f, i) => (
                         <li key={i}>{f}</li>
                       ))}
                     </ul>
-                    <div className="mt-4 p-3 bg-[#F8FAFC] border border-[#CBD5E1] rounded-md text-xs text-[#334155]">
+                    <div className="mt-4 p-3 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border-strong)] rounded-md text-xs text-[var(--ao-ink-soft)]">
                       <strong>Verification Boundary:</strong> {aud.verificationProof}
                     </div>
                   </div>
@@ -225,10 +225,10 @@ export function AuditView() {
             title="Historical V14.1.1 → V14.2 Defect Closure Register (D-01..D-18)"
             description="Historical archive of the 18 defects flagged during the executed 3-auditor verification of commit 5b24d16. See Scorecard tab for v14.26.4-stage4c-frozen (ca253cb: ChatGPT 9.55/10 0 P0/0 P1/0 P2 130/130 CI), v14.25.3.4-stage4b-frozen (312ff4c: ChatGPT 9.62/10 0 P0/0 P1/0 P2), V14.22.3 (c5fa19f: arena.ai PG16.16 9.50/10 0 P0/0 P1/0 P2), and V14.27 Wave 0 screen coverage."
           />
-          <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+          <div className="overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg">
             <table className="w-full text-xs text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] font-semibold text-[#475569]">
+                <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] font-semibold text-[var(--ao-muted)]">
                   <th className="py-3 px-4">ID</th>
                   <th className="py-3 px-4">Sev</th>
                   <th className="py-3 px-4">Defect</th>
@@ -237,15 +237,15 @@ export function AuditView() {
                   <th className="py-3 px-4">File</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8F0]">
+              <tbody className="divide-y divide-[var(--ao-border)]">
                 {V14_2_DEFECT_REGISTER.map((r) => (
-                  <tr key={r.id} className="hover:bg-[#F8FAFC]">
-                    <td className="py-3 px-4 font-mono font-semibold text-[#0F172A] whitespace-nowrap">{r.id}</td>
-                    <td className="py-3 px-4 font-mono font-semibold text-[#B91C1C] whitespace-nowrap">{r.severity}</td>
-                    <td className="py-3 px-4 text-[#475569] min-w-[210px] leading-relaxed">{r.defectSummary}</td>
-                    <td className="py-3 px-4 text-[#0F172A] min-w-[230px] leading-relaxed">{r.v142Fix}</td>
+                  <tr key={r.id} className="hover:bg-[var(--ao-tonal-soft)]">
+                    <td className="py-3 px-4 font-mono font-semibold text-[var(--ao-ink)] whitespace-nowrap">{r.id}</td>
+                    <td className="py-3 px-4 font-mono font-semibold text-[var(--ao-danger-fg)] whitespace-nowrap">{r.severity}</td>
+                    <td className="py-3 px-4 text-[var(--ao-muted)] min-w-[210px]">{r.defectSummary}</td>
+                    <td className="py-3 px-4 text-[var(--ao-ink)] min-w-[230px]">{r.v142Fix}</td>
                     <td className={`py-3 px-4 font-mono font-semibold whitespace-nowrap ${statusClass(r.status)}`}>{r.status}</td>
-                    <td className="py-3 px-4 font-mono text-[#64748B] whitespace-nowrap">{r.fileRef}</td>
+                    <td className="py-3 px-4 font-mono text-[var(--ao-muted)] whitespace-nowrap">{r.fileRef}</td>
                   </tr>
                 ))}
               </tbody>
@@ -277,8 +277,8 @@ export function AuditView() {
                 onClick={() => setSwotCat(cat)}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md border whitespace-nowrap transition-colors ${
                   swotCat === cat
-                    ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                    : 'bg-white text-[#475569] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                    ? 'bg-[var(--ao-ink)] text-white border-[var(--ao-ink)]'
+                    : 'bg-[var(--ao-surface)] text-[var(--ao-muted)] border-[var(--ao-border-strong)] hover:bg-[var(--ao-tonal-soft)]'
                 }`}
               >
                 {cat === 'ALL' ? `All Competitors (${UNANIMOUS_COMPETITOR_SWOT.length})` : cat}
@@ -287,11 +287,11 @@ export function AuditView() {
           </div>
           <div className="grid grid-cols-1 gap-4">
             {filteredSwot.map((row) => (
-              <div key={row.competitor} className="bg-white border border-[#E2E8F0] rounded-lg p-5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#F1F5F9]">
+              <div key={row.competitor} className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[var(--ao-border)]">
                   <div>
-                    <h3 className="text-base font-semibold text-[#0F172A]">{row.competitor}</h3>
-                    <div className="text-xs text-[#64748B] font-mono mt-0.5">{row.category}</div>
+                    <h3 className="text-base font-semibold text-[var(--ao-ink)]">{row.competitor}</h3>
+                    <div className="text-xs text-[var(--ao-muted)] font-mono mt-0.5">{row.category}</div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <span className={`px-2 py-0.5 rounded border text-[11px] font-medium whitespace-nowrap ${evidenceTagClass(row.evidenceTag)}`}>
@@ -300,35 +300,35 @@ export function AuditView() {
                     <span
                       className={`font-mono text-xs font-semibold whitespace-nowrap ${
                         row.threatLevel === 'HIGH'
-                          ? 'text-[#B91C1C]'
+                          ? 'text-[var(--ao-danger-fg)]'
                           : row.threatLevel === 'MEDIUM'
-                          ? 'text-[#B45309]'
-                          : 'text-[#15803D]'
+                          ? 'text-[var(--ao-warn-fg)]'
+                          : 'text-[var(--ao-success-fg)]'
                       }`}
                     >
                       THREAT: {row.threatLevel}
                     </span>
                   </div>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 py-4 text-xs leading-relaxed">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 py-4 text-xs">
                   <div>
-                    <div className="font-semibold text-[#15803D] mb-1">Strengths</div>
-                    <p className="text-[#334155]">{row.strengths}</p>
+                    <div className="font-semibold text-[var(--ao-success-fg)] mb-1">Strengths</div>
+                    <p className="text-[var(--ao-ink-soft)]">{row.strengths}</p>
                   </div>
                   <div>
-                    <div className="font-semibold text-[#B91C1C] mb-1">Weaknesses</div>
-                    <p className="text-[#334155]">{row.weaknesses}</p>
+                    <div className="font-semibold text-[var(--ao-danger-fg)] mb-1">Weaknesses</div>
+                    <p className="text-[var(--ao-ink-soft)]">{row.weaknesses}</p>
                   </div>
                   <div>
-                    <div className="font-semibold text-[#1D4ED8] mb-1">Opportunities</div>
-                    <p className="text-[#334155]">{row.opportunities}</p>
+                    <div className="font-semibold text-[var(--ao-petrol)] mb-1">Opportunities</div>
+                    <p className="text-[var(--ao-ink-soft)]">{row.opportunities}</p>
                   </div>
                   <div>
-                    <div className="font-semibold text-[#B45309] mb-1">Threats</div>
-                    <p className="text-[#334155]">{row.threats}</p>
+                    <div className="font-semibold text-[var(--ao-warn-fg)] mb-1">Threats</div>
+                    <p className="text-[var(--ao-ink-soft)]">{row.threats}</p>
                   </div>
                 </div>
-                <div className="p-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-md text-xs text-[#1E3A8A]">
+                <div className="p-3 bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] rounded-md text-xs text-[var(--ao-petrol)]">
                   <strong>Counterplay Hypothesis:</strong> {row.v13WinningCounterplay}
                 </div>
               </div>
@@ -343,10 +343,10 @@ export function AuditView() {
             title="Indian Regulatory &amp; Professional-Review Register"
             description="No legal or CA sign-off has been obtained yet. Statutory items require written counsel review before live billing."
           />
-          <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+          <div className="overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg">
             <table className="w-full text-sm text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569]">
+                <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-xs font-semibold text-[var(--ao-muted)]">
                   <th className="py-3 px-4">Domain / Authority</th>
                   <th className="py-3 px-4">Requirement Summary</th>
                   <th className="py-3 px-4">Status</th>
@@ -354,25 +354,25 @@ export function AuditView() {
                   <th className="py-3 px-4">Owner</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8F0]">
+              <tbody className="divide-y divide-[var(--ao-border)]">
                 {COMPLIANCE_REGISTER.map((row) => (
-                  <tr key={row.domain} className="hover:bg-[#F8FAFC]">
+                  <tr key={row.domain} className="hover:bg-[var(--ao-tonal-soft)]">
                     <td className="py-3 px-4 align-top min-w-[180px]">
-                      <div className="font-medium text-[#0F172A]">{row.domain}</div>
-                      <div className="text-xs text-[#64748B] font-mono mt-0.5">{row.authority}</div>
+                      <div className="font-medium text-[var(--ao-ink)]">{row.domain}</div>
+                      <div className="text-xs text-[var(--ao-muted)] font-mono mt-0.5">{row.authority}</div>
                     </td>
-                    <td className="py-3 px-4 text-[#334155] align-top min-w-[280px] leading-relaxed">{row.requirement}</td>
+                    <td className="py-3 px-4 text-[var(--ao-ink-soft)] align-top min-w-[280px]">{row.requirement}</td>
                     <td className="py-3 px-4 align-top whitespace-nowrap">
                       <span
                         className={`font-mono text-xs font-semibold ${
-                          row.status === 'STATUTORY_VERIFIED' ? 'text-[#15803D]' : 'text-[#B45309]'
+                          row.status === 'STATUTORY_VERIFIED' ? 'text-[var(--ao-success-fg)]' : 'text-[var(--ao-warn-fg)]'
                         }`}
                       >
                         {row.status === 'STATUTORY_VERIFIED' ? 'STATUTORY REFERENCE' : 'PENDING COUNSEL'}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-xs text-[#475569] align-top min-w-[180px]">{row.deadlineOrTrigger}</td>
-                    <td className="py-3 px-4 text-xs text-[#0F172A] align-top whitespace-nowrap">{row.owner}</td>
+                    <td className="py-3 px-4 text-xs text-[var(--ao-muted)] align-top min-w-[180px]">{row.deadlineOrTrigger}</td>
+                    <td className="py-3 px-4 text-xs text-[var(--ao-ink)] align-top whitespace-nowrap">{row.owner}</td>
                   </tr>
                 ))}
               </tbody>
@@ -390,7 +390,7 @@ export function AuditView() {
               <button
                 type="button"
                 onClick={handleRerunTests}
-                className="px-4 py-2 text-sm font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF] transition-colors whitespace-nowrap"
+                className="px-4 py-2 text-sm font-medium text-white bg-[var(--ao-petrol)] rounded-md hover:bg-[var(--ao-petrol-dark)] transition-colors whitespace-nowrap"
               >
                 Re-Run All {testResults.length} Tests
               </button>
@@ -409,10 +409,10 @@ export function AuditView() {
             />
             <MetricCell label="Total Execution Time" value={`${totalMs} ms`} subtext={`Last run at ${lastRunAt}`} />
           </div>
-          <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+          <div className="overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg">
             <table className="w-full text-sm text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569]">
+                <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-xs font-semibold text-[var(--ao-muted)]">
                   <th className="py-3 px-4">Test ID</th>
                   <th className="py-3 px-4">Category</th>
                   <th className="py-3 px-4">Assertion</th>
@@ -420,21 +420,21 @@ export function AuditView() {
                   <th className="py-3 px-4">Result</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8F0]">
+              <tbody className="divide-y divide-[var(--ao-border)]">
                 {testResults.map((r) => (
-                  <tr key={r.id} className="hover:bg-[#F8FAFC]">
-                    <td className="py-2.5 px-4 font-mono text-xs text-[#64748B] whitespace-nowrap">{r.id}</td>
-                    <td className="py-2.5 px-4 text-xs text-[#475569] whitespace-nowrap">{r.category}</td>
-                    <td className="py-2.5 px-4 text-[#0F172A]">
+                  <tr key={r.id} className="hover:bg-[var(--ao-tonal-soft)]">
+                    <td className="py-2.5 px-4 font-mono text-xs text-[var(--ao-muted)] whitespace-nowrap">{r.id}</td>
+                    <td className="py-2.5 px-4 text-xs text-[var(--ao-muted)] whitespace-nowrap">{r.category}</td>
+                    <td className="py-2.5 px-4 text-[var(--ao-ink)]">
                       {r.name}
-                      {r.error ? <div className="text-xs text-[#B91C1C] mt-0.5 font-mono">{r.error}</div> : null}
+                      {r.error ? <div className="text-xs text-[var(--ao-danger-fg)] mt-0.5 font-mono">{r.error}</div> : null}
                     </td>
-                    <td className="py-2.5 px-4 text-right font-mono text-xs tabular-nums text-[#64748B] whitespace-nowrap">
+                    <td className="py-2.5 px-4 text-right font-mono text-xs tabular-nums text-[var(--ao-muted)] whitespace-nowrap">
                       {r.durationMs} ms
                     </td>
                     <td className="py-2.5 px-4 whitespace-nowrap">
                       <span
-                        className={`font-mono text-xs font-semibold ${r.passed ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}
+                        className={`font-mono text-xs font-semibold ${r.passed ? 'text-[var(--ao-success-fg)]' : 'text-[var(--ao-danger-fg)]'}`}
                       >
                         {r.passed ? 'PASS' : 'FAIL'}
                       </span>

@@ -112,15 +112,15 @@ export function DataTablePage<T extends { id: string }>({
     <section className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold text-[#0F172A]">{title}</h2>
-          {subtitle && <p className="text-xs text-[#64748B] mt-0.5">{subtitle}</p>}
+          <h2 className="text-xl font-semibold text-[var(--ao-ink)]">{title}</h2>
+          {subtitle && <p className="text-xs text-[var(--ao-muted)] mt-0.5">{subtitle}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleExportCsv}
             disabled={filtered.length === 0}
-            className="min-h-11 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-white border border-[#CBD5E1] text-[#0F172A] rounded-md hover:bg-[#F1F5F9] disabled:opacity-50"
+            className="ao-focus min-h-11 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[var(--ao-surface)] border border-[var(--ao-border-control)] text-[var(--ao-ink)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-hover-tint)] disabled:opacity-50"
           >
             <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{t('action.exportCsv')}</span>
@@ -131,21 +131,21 @@ export function DataTablePage<T extends { id: string }>({
 
       {error && <ErrorBanner message={error} onRetry={onRetry} />}
 
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-3 sm:p-4 space-y-3">
+      <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] p-3 sm:p-4 space-y-3">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           {getSearchText && (
             <div className="relative flex-1 max-w-md">
               <label htmlFor="datatable-search" className="sr-only">
                 {t('action.search')}
               </label>
-              <Search className="h-4 w-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+              <Search className="h-4 w-4 text-[var(--ao-muted)] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
               <input
                 id="datatable-search"
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={searchPlaceholder ?? t('archetype.searchPlaceholder')}
-                className="w-full min-h-11 pl-9 pr-3 text-sm bg-[#F8FAFC] border border-[#CBD5E1] rounded-md focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                className="ao-focus w-full min-h-11 pl-9 pr-3 text-sm bg-[var(--ao-tonal-soft)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
               />
             </div>
           )}
@@ -156,10 +156,10 @@ export function DataTablePage<T extends { id: string }>({
                 type="button"
                 aria-pressed={activeFilter === 'ALL'}
                 onClick={() => setActiveFilter('ALL')}
-                className={`min-h-11 px-3 text-xs font-medium rounded-md border transition-colors ${
+                className={`ao-focus min-h-11 px-3 text-xs font-medium rounded-[var(--ao-radius-md)] border transition-colors ${
                   activeFilter === 'ALL'
-                    ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                    : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                    ? 'bg-[var(--ao-ink)] text-[var(--ao-inverse)] border-[var(--ao-ink)]'
+                    : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
                 }`}
               >
                 {t('action.filterAll')}
@@ -170,10 +170,10 @@ export function DataTablePage<T extends { id: string }>({
                   type="button"
                   aria-pressed={activeFilter === opt.value}
                   onClick={() => setActiveFilter(opt.value)}
-                  className={`min-h-11 px-3 text-xs font-medium rounded-md border transition-colors ${
+                  className={`ao-focus min-h-11 px-3 text-xs font-medium rounded-[var(--ao-radius-md)] border transition-colors ${
                     activeFilter === opt.value
-                      ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
-                      : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                      ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                      : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
                   }`}
                 >
                   {opt.label}
@@ -199,7 +199,7 @@ export function DataTablePage<T extends { id: string }>({
             <div className="overflow-x-auto">
               <table className="w-full min-w-[640px] text-left border-collapse text-sm">
                 <thead>
-                  <tr className="border-b border-[#E2E8F0] text-xs font-medium text-[#475569] uppercase tracking-wider">
+                  <tr className="border-b border-[var(--ao-border)] text-xs font-medium text-[var(--ao-muted)] uppercase tracking-wider">
                     {columns.map((col) => (
                       <th
                         key={col.key}
@@ -210,13 +210,13 @@ export function DataTablePage<T extends { id: string }>({
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F1F5F9]">
+                <tbody className="divide-y divide-[var(--ao-border)]">
                   {filtered.map((row) => (
-                    <tr key={row.id} className="hover:bg-[#F8FAFC]">
+                    <tr key={row.id} className="hover:bg-[var(--ao-tonal-soft)]">
                       {columns.map((col) => (
                         <td
                           key={col.key}
-                          className={`py-3 px-3 ${col.align === 'right' ? 'text-right tabular-nums' : 'text-left'}`}
+                          className={`py-3 px-3 ${col.align === 'right' ? 'text-right ao-tabular' : 'text-left'}`}
                         >
                           {col.render(row)}
                         </td>
@@ -227,17 +227,17 @@ export function DataTablePage<T extends { id: string }>({
               </table>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-[#F1F5F9] text-xs text-[#64748B]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-[var(--ao-border)] text-xs text-[var(--ao-muted)]">
               <span>
-                {t('archetype.showingCount')} <strong className="text-[#0F172A] tabular-nums">{filtered.length}</strong>{' '}
-                {t('archetype.ofCount')} <strong className="text-[#0F172A] tabular-nums">{rows.length}</strong>
+                {t('archetype.showingCount')} <strong className="text-[var(--ao-ink)] ao-tabular">{filtered.length}</strong>{' '}
+                {t('archetype.ofCount')} <strong className="text-[var(--ao-ink)] ao-tabular">{rows.length}</strong>
               </span>
               {hasMore && onLoadMore && (
                 <button
                   type="button"
                   onClick={onLoadMore}
                   disabled={loadingMore}
-                  className="min-h-11 px-4 py-2 text-xs font-medium text-[#0F172A] bg-[#F1F5F9] border border-[#CBD5E1] rounded-md hover:bg-[#E2E8F0] disabled:opacity-60"
+                  className="ao-focus min-h-11 px-4 py-2 text-xs font-medium text-[var(--ao-ink)] bg-[var(--ao-tonal)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-hover-tint)] disabled:opacity-60"
                 >
                   {loadingMore ? t('state.loading.title') : t('action.loadMore')}
                 </button>

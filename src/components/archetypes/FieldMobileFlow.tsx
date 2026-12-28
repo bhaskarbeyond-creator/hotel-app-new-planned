@@ -37,17 +37,17 @@ export function FieldMobileFlow({
   return (
     <div
       aria-label={t('archetype.mobileFrameLabel')}
-      className="w-full max-w-[360px] mx-auto bg-white border border-[#CBD5E1] rounded-2xl shadow-sm overflow-hidden"
+      className="w-full max-w-[360px] mx-auto bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-card)] shadow-[var(--ao-elevation-1)] overflow-hidden"
     >
-      <header className="px-4 py-3 bg-[#0F172A] text-white flex items-center justify-between gap-2">
+      <header className="px-4 py-3 bg-[var(--ao-ink)] text-[var(--ao-inverse)] flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold truncate">{title}</h3>
-          {subtitle && <p className="text-[11px] text-[#CBD5E1] truncate">{subtitle}</p>}
+          {subtitle && <p className="text-[11px] opacity-80 truncate">{subtitle}</p>}
         </div>
         <div
           role="group"
           aria-label={t('app.langSelectorLabel')}
-          className="inline-flex items-center rounded bg-[#1E293B] p-0.5 shrink-0"
+          className="inline-flex items-center rounded-[var(--ao-radius-sm)] bg-[var(--ao-petrol-dark)] p-0.5 shrink-0"
         >
           {SUPPORTED_LANGUAGES.map((opt) => (
             <button
@@ -56,8 +56,8 @@ export function FieldMobileFlow({
               aria-label={opt.ariaLabel}
               aria-pressed={lang === opt.code}
               onClick={() => setLang(opt.code)}
-              className={`min-h-8 px-1.5 text-[11px] font-medium rounded transition-colors ${
-                lang === opt.code ? 'bg-white text-[#0F172A]' : 'text-[#CBD5E1] hover:text-white'
+              className={`ao-focus min-h-11 min-w-11 px-1.5 text-[11px] font-medium rounded-[var(--ao-radius-sm)] transition-colors ${
+                lang === opt.code ? 'bg-[var(--ao-surface)] text-[var(--ao-ink)]' : 'text-[var(--ao-inverse)] opacity-85 hover:opacity-100'
               }`}
             >
               {opt.nativeLabel}
@@ -66,7 +66,7 @@ export function FieldMobileFlow({
         </div>
       </header>
 
-      <div className="p-4 space-y-3 bg-[#F8FAFC]">
+      <div className="p-4 space-y-3 bg-[var(--ao-tonal-soft)]">
         {offline && <OfflineBanner />}
 
         {children}
@@ -76,7 +76,7 @@ export function FieldMobileFlow({
             <button
               type="button"
               onClick={onQrAction}
-              className="min-h-11 w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF]"
+              className="ao-focus min-h-11 w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium text-[var(--ao-inverse)] bg-[var(--ao-petrol)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-petrol-dark)]"
             >
               <QrCode className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t('action.showQr')}</span>
@@ -86,7 +86,7 @@ export function FieldMobileFlow({
             <button
               type="button"
               onClick={onGpsAction}
-              className="min-h-11 w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9]"
+              className="ao-focus min-h-11 w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-hover-tint)]"
             >
               <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t('action.checkLocation')}</span>
@@ -96,7 +96,7 @@ export function FieldMobileFlow({
             <button
               type="button"
               onClick={onSosAction}
-              className="min-h-11 w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium text-white bg-[#B91C1C] rounded-md hover:bg-[#991B1B]"
+              className="ao-focus min-h-11 w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium text-[var(--ao-inverse)] bg-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] hover:opacity-95"
             >
               <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t('action.sos')}</span>

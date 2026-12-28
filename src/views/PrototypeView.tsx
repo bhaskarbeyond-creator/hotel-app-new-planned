@@ -242,9 +242,9 @@ export function PrototypeView() {
       <SubNavTabs tabs={PORTAL_TABS} active={portal} onChange={setPortal} ariaLabel="V13.0 prototype portals" />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="text-sm text-[#334155]">
+        <div className="text-sm text-[var(--ao-ink-soft)]">
           Distinct active billable reports (exact V13.0 counter, no <span className="font-mono">+14</span> offset):{' '}
-          <strong className="font-mono text-[#1D4ED8]">{billableCount}</strong>
+          <strong className="font-mono text-[var(--ao-petrol)]">{billableCount}</strong>
         </div>
         <button
           type="button"
@@ -254,7 +254,7 @@ export function PrototypeView() {
             setOfflineSeqs([101, 102]);
             notify('Reset to clean synthetic V14.2 in-memory banquet records.');
           }}
-          className="px-3 py-1.5 text-xs font-medium text-[#475569] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F8FAFC]"
+          className="px-3 py-1.5 text-xs font-medium text-[var(--ao-muted)] bg-[var(--ao-surface)] border border-[var(--ao-border-strong)] rounded-md hover:bg-[var(--ao-tonal-soft)]"
         >
           Reset Synthetic Data
         </button>
@@ -268,10 +268,10 @@ export function PrototypeView() {
             title="Hotel Manager Independent Sign-Off Portal"
             description="Self-approval is blocked at both API and PostgreSQL trigger level. Superseding an accepted report preserves the version chain while still counting as 1 billable use."
           />
-          <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+          <div className="overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg">
             <table className="w-full text-sm text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569]">
+                <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-xs font-semibold text-[var(--ao-muted)]">
                   <th className="py-3 px-4">Report / Version</th>
                   <th className="py-3 px-4">Event &amp; Timestamp</th>
                   <th className="py-3 px-4 text-right">Seats (Ver/Exp)</th>
@@ -279,17 +279,17 @@ export function PrototypeView() {
                   <th className="py-3 px-4">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8F0]">
+              <tbody className="divide-y divide-[var(--ao-border)]">
                 {reports.map((r) => (
                   <tr key={r.id}>
                     <td className="py-3 px-4 font-mono text-xs whitespace-nowrap">
-                      <div className="font-semibold text-[#0F172A]">{r.id}</div>
-                      <div className="text-[#64748B]">by {r.submittedBy}</div>
+                      <div className="font-semibold text-[var(--ao-ink)]">{r.id}</div>
+                      <div className="text-[var(--ao-muted)]">by {r.submittedBy}</div>
                     </td>
                     <td className="py-3 px-4 text-xs min-w-[230px]">
-                      <div className="font-medium text-[#0F172A]">{r.eventTitle}</div>
-                      <div className="text-[#64748B] font-mono">{r.timestampIst}</div>
-                      <div className="text-[#475569] mt-0.5">{r.note}</div>
+                      <div className="font-medium text-[var(--ao-ink)]">{r.eventTitle}</div>
+                      <div className="text-[var(--ao-muted)] font-mono">{r.timestampIst}</div>
+                      <div className="text-[var(--ao-muted)] mt-0.5">{r.note}</div>
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums whitespace-nowrap">
                       {r.headcountVerified} / {r.headcountExpected}
@@ -298,10 +298,10 @@ export function PrototypeView() {
                       <span
                         className={
                           r.status === 'ACCEPTED'
-                            ? 'text-[#15803D]'
+                            ? 'text-[var(--ao-success-fg)]'
                             : r.status === 'SUPERSEDED'
-                            ? 'text-[#64748B]'
-                            : 'text-[#B45309]'
+                            ? 'text-[var(--ao-muted)]'
+                            : 'text-[var(--ao-warn-fg)]'
                         }
                       >
                         {r.status}
@@ -310,20 +310,20 @@ export function PrototypeView() {
                     <td className="py-3 px-4 whitespace-nowrap">
                       {r.status === 'SUBMITTED' && (
                         <div className="flex flex-wrap gap-2">
-                          <button type="button" onClick={() => handleApproveReport(r.id, 'mgr_taj_pune')} className="px-2.5 py-1 text-xs font-medium text-white bg-[#15803D] rounded">
+                          <button type="button" onClick={() => handleApproveReport(r.id, 'mgr_taj_pune')} className="px-2.5 py-1 text-xs font-medium text-white bg-[var(--ao-success-fg)] rounded">
                             Sign as Hotel Manager
                           </button>
-                          <button type="button" onClick={() => handleApproveReport(r.id, r.submittedBy)} className="px-2.5 py-1 text-xs font-medium text-[#B91C1C] border border-[#FECACA] bg-[#FEF2F2] rounded">
+                          <button type="button" onClick={() => handleApproveReport(r.id, r.submittedBy)} className="px-2.5 py-1 text-xs font-medium text-[var(--ao-danger-fg)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-bg)] rounded">
                             Test Self-Approve
                           </button>
                         </div>
                       )}
                       {r.status === 'ACCEPTED' && (
-                        <button type="button" onClick={() => handleSupersedeReport(r.id)} className="px-2.5 py-1 text-xs font-medium text-[#1D4ED8] border border-[#BFDBFE] bg-[#EFF6FF] rounded">
+                        <button type="button" onClick={() => handleSupersedeReport(r.id)} className="px-2.5 py-1 text-xs font-medium text-[var(--ao-petrol)] border border-[var(--ao-petrol-border)] bg-[var(--ao-petrol-tint)] rounded">
                           Issue v{r.version + 1} Correction
                         </button>
                       )}
-                      {r.status === 'SUPERSEDED' && <span className="text-xs text-[#64748B]">→ {r.supersededById}</span>}
+                      {r.status === 'SUPERSEDED' && <span className="text-xs text-[var(--ao-muted)]">→ {r.supersededById}</span>}
                     </td>
                   </tr>
                 ))}
@@ -349,37 +349,37 @@ export function PrototypeView() {
           />
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {shifts.map((s) => (
-              <div key={s.id} className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-3">
+              <div key={s.id} className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-3">
                 <div className="flex justify-between items-start gap-2">
                   <div>
-                    <div className="font-semibold text-[#0F172A]">{s.workerName}</div>
-                    <div className="text-xs text-[#64748B]">{s.role} · {formatINR(INR(s.wageRupees), 0)}</div>
+                    <div className="font-semibold text-[var(--ao-ink)]">{s.workerName}</div>
+                    <div className="text-xs text-[var(--ao-muted)]">{s.role} · {formatINR(INR(s.wageRupees), 0)}</div>
                   </div>
-                  <span className="font-mono text-[11px] font-semibold text-[#1D4ED8]">{s.status}</span>
+                  <span className="font-mono text-[11px] font-semibold text-[var(--ao-petrol)]">{s.status}</span>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {s.status === 'CHECKED_IN' && (
                     <>
-                      <button type="button" onClick={() => handleShiftAction(s.id, 'CHECKED_OUT')} className="px-2.5 py-1 text-xs font-medium text-white bg-[#0F172A] rounded">
+                      <button type="button" onClick={() => handleShiftAction(s.id, 'CHECKED_OUT')} className="px-2.5 py-1 text-xs font-medium text-white bg-[var(--ao-ink)] rounded">
                         Clock Out
                       </button>
-                      <button type="button" onClick={() => handleShiftAction(s.id, 'REPLACED')} className="px-2.5 py-1 text-xs font-medium text-[#B91C1C] border border-[#FECACA] bg-[#FEF2F2] rounded">
+                      <button type="button" onClick={() => handleShiftAction(s.id, 'REPLACED')} className="px-2.5 py-1 text-xs font-medium text-[var(--ao-danger-fg)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-bg)] rounded">
                         Test Silent Replace
                       </button>
                     </>
                   )}
                   {s.status === 'DISPUTED' && (
                     <>
-                      <button type="button" onClick={() => handleShiftAction(s.id, 'SETTLED')} className="px-2.5 py-1 text-xs font-medium text-[#B91C1C] border border-[#FECACA] bg-[#FEF2F2] rounded">
+                      <button type="button" onClick={() => handleShiftAction(s.id, 'SETTLED')} className="px-2.5 py-1 text-xs font-medium text-[var(--ao-danger-fg)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-bg)] rounded">
                         Test Skip Review
                       </button>
-                      <button type="button" onClick={() => handleShiftAction(s.id, 'RESOLVED_BY_REVIEWER', 'auditor_indep')} className="px-2.5 py-1 text-xs font-medium text-white bg-[#15803D] rounded">
+                      <button type="button" onClick={() => handleShiftAction(s.id, 'RESOLVED_BY_REVIEWER', 'auditor_indep')} className="px-2.5 py-1 text-xs font-medium text-white bg-[var(--ao-success-fg)] rounded">
                         Resolve (Indep. Reviewer)
                       </button>
                     </>
                   )}
                   {s.status === 'ACCEPTED' && (
-                    <button type="button" onClick={() => handleShiftAction(s.id, 'CHECKED_IN')} className="px-2.5 py-1 text-xs font-medium text-white bg-[#1D4ED8] rounded">
+                    <button type="button" onClick={() => handleShiftAction(s.id, 'CHECKED_IN')} className="px-2.5 py-1 text-xs font-medium text-white bg-[var(--ao-petrol)] rounded">
                       Clock In
                     </button>
                   )}
@@ -391,15 +391,15 @@ export function PrototypeView() {
       )}
 
       {portal === 'offline' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 max-w-xl space-y-4">
-          <h3 className="text-base font-semibold text-[#0F172A]">Basement Banquet Hall Offline Paper-Sheet Sync</h3>
-          <p className="text-xs text-[#475569]">
-            Already reconciled sheet sequences: <span className="font-mono font-semibold text-[#0F172A]">{offlineSeqs.join(', ')}</span>.
+        <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 max-w-xl space-y-4">
+          <h3 className="text-base font-semibold text-[var(--ao-ink)]">Basement Banquet Hall Offline Paper-Sheet Sync</h3>
+          <p className="text-xs text-[var(--ao-muted)]">
+            Already reconciled sheet sequences: <span className="font-mono font-semibold text-[var(--ao-ink)]">{offlineSeqs.join(', ')}</span>.
             Try syncing duplicate #102 (rejected) or new #103 (accepted).
           </p>
           <div className="flex gap-2">
-            <input type="number" value={offlineInputSeq} onChange={(e) => setOfflineInputSeq(e.target.value)} className="w-28 px-3 py-1.5 font-mono text-sm border border-[#CBD5E1] rounded" />
-            <button type="button" onClick={handleSyncOfflineSheet} className="px-4 py-1.5 text-xs font-medium text-white bg-[#1D4ED8] rounded hover:bg-[#1E40AF]">
+            <input type="number" value={offlineInputSeq} onChange={(e) => setOfflineInputSeq(e.target.value)} className="w-28 px-3 py-1.5 font-mono text-sm border border-[var(--ao-border-strong)] rounded" />
+            <button type="button" onClick={handleSyncOfflineSheet} className="px-4 py-1.5 text-xs font-medium text-white bg-[var(--ao-petrol)] rounded hover:bg-[var(--ao-petrol-dark)]">
               Sync Paper Sheet
             </button>
           </div>
@@ -407,18 +407,18 @@ export function PrototypeView() {
       )}
 
       {portal === 'finance' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-lg p-6 space-y-4">
+        <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h3 className="text-base font-semibold text-[#0F172A]">Tally Prime / Zoho Books Reconciliation Export</h3>
-              <p className="text-xs text-[#64748B] mt-0.5">
+              <h3 className="text-base font-semibold text-[var(--ao-ink)]">Tally Prime / Zoho Books Reconciliation Export</h3>
+              <p className="text-xs text-[var(--ao-muted)] mt-0.5">
                 Exports signed, deduplicated banquet attendance rows ready for purchase voucher import.
               </p>
             </div>
             <button
               type="button"
               onClick={handleExportCsv}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-[var(--ao-ink)] rounded-md hover:bg-[var(--ao-petrol-dark)] whitespace-nowrap"
             >
               <Download className="h-4 w-4" aria-hidden="true" />
               Export CSV

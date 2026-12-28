@@ -515,7 +515,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
             <button
               type="button"
               onClick={() => runE2EStep(10)}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF] transition-colors whitespace-nowrap min-h-11"
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium text-white bg-[var(--ao-petrol)] rounded-md hover:bg-[var(--ao-petrol-dark)] transition-colors whitespace-nowrap min-h-11"
             >
               <Play className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Run 20-Worker Shortage E2E Demo</span>
@@ -523,7 +523,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
             <button
               type="button"
               onClick={handleReset}
-              className="inline-flex items-center gap-1.5 px-3 min-h-11 py-2 text-xs sm:text-sm font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F8FAFC] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 min-h-11 py-2 text-xs sm:text-sm font-medium text-[var(--ao-ink-soft)] bg-[var(--ao-surface)] border border-[var(--ao-border-strong)] rounded-md hover:bg-[var(--ao-tonal-soft)] transition-colors whitespace-nowrap"
             >
               <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Reset</span>
@@ -533,9 +533,9 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
       />
 
       {/* Role Switcher + UI State Preview Controls */}
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-[#64748B] uppercase tracking-wider mr-1">Role:</span>
+          <span className="text-xs font-semibold text-[var(--ao-muted)] uppercase tracking-wider mr-1">Role:</span>
           {ROLE_OPTIONS.map((opt) => (
             <button
               key={opt.id}
@@ -543,8 +543,8 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
               onClick={() => handleRoleChange(opt.id)}
               className={`px-2.5 py-1.5 text-xs font-medium rounded border transition-colors whitespace-nowrap ${
                 role === opt.id
-                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                  : 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1] hover:bg-white'
+                  ? 'bg-[var(--ao-ink)] text-white border-[var(--ao-ink)]'
+                  : 'bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-[var(--ao-border-strong)] hover:bg-[var(--ao-surface)]'
               } min-h-11`}
             >
               {opt.label}
@@ -553,7 +553,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-[#64748B] uppercase tracking-wider mr-1">UI State:</span>
+          <span className="text-xs font-semibold text-[var(--ao-muted)] uppercase tracking-wider mr-1">UI State:</span>
           {UI_STATES.map((st) => (
             <button
               key={st.id}
@@ -562,11 +562,11 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
               className={`px-2.5 py-1.5 text-xs font-medium rounded border transition-colors whitespace-nowrap ${
                 uiState === st.id
                   ? st.id === 'error'
-                    ? 'bg-[#B91C1C] text-white border-[#B91C1C]'
+                    ? 'bg-[var(--ao-danger-fg)] text-white border-[var(--ao-danger-fg)]'
                     : st.id === 'offline'
-                    ? 'bg-[#B45309] text-white border-[#B45309]'
-                    : 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
-                  : 'bg-white text-[#475569] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                    ? 'bg-[var(--ao-warn-fg)] text-white border-[var(--ao-warn-fg)]'
+                    : 'bg-[var(--ao-petrol)] text-white border-[var(--ao-petrol)]'
+                  : 'bg-[var(--ao-surface)] text-[var(--ao-muted)] border-[var(--ao-border-strong)] hover:bg-[var(--ao-tonal-soft)]'
               } min-h-11`}
             >
               {st.label}
@@ -576,13 +576,13 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
       </div>
 
       {/* 10-Step E2E Shortage Stepper */}
-      <section className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3" aria-label="20-Worker Shortage E2E Stepper">
+      <section className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-4 space-y-3" aria-label="20-Worker Shortage E2E Stepper">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-[#0F172A]">
+            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
               20-Worker Shortage E2E Stepper ({state.e2eStep}/10 complete)
             </h3>
-            <p className="text-xs text-[#64748B]">
+            <p className="text-xs text-[var(--ao-muted)]">
               Click any milestone to jump directly to that verified state across the 5 portals.
             </p>
           </div>
@@ -591,7 +591,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
               type="button"
               disabled={state.e2eStep <= 1}
               onClick={() => runE2EStep(Math.max(1, state.e2eStep - 1))}
-              className="px-2.5 py-1 text-xs font-medium border border-[#CBD5E1] rounded bg-white hover:bg-[#F8FAFC] disabled:opacity-40 min-h-11"
+              className="px-2.5 py-1 text-xs font-medium border border-[var(--ao-border-strong)] rounded bg-[var(--ao-surface)] hover:bg-[var(--ao-tonal-soft)] disabled:opacity-40 min-h-11"
             >
               Prev
             </button>
@@ -599,7 +599,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
               type="button"
               disabled={state.e2eStep >= 10}
               onClick={() => runE2EStep(Math.min(10, state.e2eStep + 1))}
-              className="px-2.5 py-1 text-xs font-medium border border-[#0F172A] rounded bg-[#0F172A] text-white hover:bg-[#1E293B] disabled:opacity-40 min-h-11"
+              className="px-2.5 py-1 text-xs font-medium border border-[var(--ao-ink)] rounded bg-[var(--ao-ink)] text-white hover:bg-[var(--ao-petrol-dark)] disabled:opacity-40 min-h-11"
             >
               Next Step
             </button>
@@ -616,12 +616,12 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                 type="button"
                 title={st.description}
                 onClick={() => runE2EStep(st.step)}
-                className={`text-left p-2 rounded border text-xs leading-snug transition-colors overflow-hidden min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+                className={`text-left p-2 rounded border text-xs transition-colors overflow-hidden min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ao-focus-ring)] ${
                   current
-                    ? 'bg-[#EFF6FF] border-[#1D4ED8] text-[#1E3A8A] font-semibold'
+                    ? 'bg-[var(--ao-petrol-tint)] border-[var(--ao-petrol)] text-[var(--ao-petrol)] font-semibold'
                     : done
-                    ? 'bg-[#F0FDF4] border-[#86EFAC] text-[#14532D]'
-                    : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569] hover:border-[#94A3B8]'
+                    ? 'bg-[var(--ao-success-bg)] border-[var(--ao-success-border)] text-[var(--ao-success-fg)]'
+                    : 'bg-[var(--ao-tonal-soft)] border-[var(--ao-border)] text-[var(--ao-muted)] hover:border-[var(--ao-border-control)]'
                 } min-h-11`}
               >
                 <div className="font-mono text-[11px] opacity-80 truncate">
@@ -674,10 +674,10 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
           role={feedback.tone === 'red' ? 'alert' : 'status'}
           className={`px-4 py-3 rounded-lg border text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
             feedback.tone === 'green'
-              ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]'
+              ? 'bg-[var(--ao-success-bg)] border-[var(--ao-success-border)] text-[var(--ao-success-fg)]'
               : feedback.tone === 'amber'
-              ? 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]'
-              : 'bg-[#FEF2F2] border-[#FECACA] text-[#7F1D1D]'
+              ? 'bg-[var(--ao-warn-bg)] border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)]'
+              : 'bg-[var(--ao-danger-bg)] border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)]'
           }`}
         >
           <span>
@@ -703,7 +703,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
       <div
         role="tablist"
         aria-label="Wireframe user flows"
-        className="flex items-center gap-6 overflow-x-auto border-b border-[#E2E8F0]"
+        className="flex items-center gap-6 overflow-x-auto border-b border-[var(--ao-border)]"
       >
         {FLOW_TABS.map((tab, idx) => {
           const isActive = tab.id === activeFlow;
@@ -721,10 +721,10 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
               aria-controls={`wf-panel-${tab.id}`}
               onClick={() => handleSelectFlow(tab.id)}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
-              className={`relative pb-3 text-sm font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-offset-2 ${
+              className={`relative pb-3 text-sm font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ao-focus-ring)] focus-visible:ring-offset-2 ${
                 isActive
-                  ? 'text-[#0F172A] border-b-2 border-[#1D4ED8] -mb-[1px]'
-                  : 'text-[#64748B] hover:text-[#0F172A]'
+                  ? 'text-[var(--ao-ink)] border-b-2 border-[var(--ao-petrol)] -mb-[1px]'
+                  : 'text-[var(--ao-muted)] hover:text-[var(--ao-ink)]'
               } min-h-11`}
             >
               {tab.label}
@@ -741,23 +741,23 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
         className="space-y-6"
       >
         {uiState === 'loading' && (
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-10 text-center space-y-3" aria-busy="true">
-            <Loader2 className="h-6 w-6 animate-spin text-[#1D4ED8] mx-auto" aria-hidden="true" />
-            <div className="text-sm font-medium text-[#0F172A]">Loading wireframe records from API contract…</div>
-            <div className="text-xs text-[#64748B]">Simulated loading skeleton preview (switch UI State to Ready to resume).</div>
+          <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-10 text-center space-y-3" aria-busy="true">
+            <Loader2 className="h-6 w-6 animate-spin text-[var(--ao-petrol)] mx-auto" aria-hidden="true" />
+            <div className="text-sm font-medium text-[var(--ao-ink)]">Loading wireframe records from API contract…</div>
+            <div className="text-xs text-[var(--ao-muted)]">Simulated loading skeleton preview (switch UI State to Ready to resume).</div>
           </div>
         )}
 
         {uiState === 'empty' && (
-          <div className="bg-white border border-dashed border-[#CBD5E1] rounded-lg p-10 text-center space-y-3">
-            <div className="text-sm font-semibold text-[#0F172A]">No synthetic records in this view</div>
-            <p className="text-xs text-[#64748B] max-w-md mx-auto">
+          <div className="bg-[var(--ao-surface)] border border-dashed border-[var(--ao-border-strong)] rounded-lg p-10 text-center space-y-3">
+            <div className="text-sm font-semibold text-[var(--ao-ink)]">No synthetic records in this view</div>
+            <p className="text-xs text-[var(--ao-muted)] max-w-md mx-auto">
               Empty-state preview for onboarding flows. Switch UI State to Ready or launch the 20-Worker Shortage E2E Demo to populate records.
             </p>
             <button
               type="button"
               onClick={() => setUiState('ready')}
-              className="px-3.5 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] min-h-11"
+              className="px-3.5 py-2 text-xs font-medium text-white bg-[var(--ao-ink)] rounded-md hover:bg-[var(--ao-petrol-dark)] min-h-11"
             >
               Return to Ready State
             </button>
@@ -765,19 +765,19 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
         )}
 
         {uiState === 'error' && (
-          <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-6 space-y-3">
-            <div className="flex items-center gap-2 text-[#991B1B] font-semibold text-sm">
+          <div role="alert" className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-lg p-6 space-y-3">
+            <div className="flex items-center gap-2 text-[var(--ao-danger-fg)] font-semibold text-sm">
               <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Simulated API Error (503 ServiceUnavailable503)</span>
             </div>
-            <p className="text-xs text-[#7F1D1D] leading-relaxed">
+            <p className="text-xs text-[var(--ao-danger-fg)]">
               Error-state wireframe preview: fail-closed UI retains the last verified state, never fabricates a billable
               approval, and lets the user retry safely using the same idempotency key.
             </p>
             <button
               type="button"
               onClick={() => setUiState('ready')}
-              className="px-3 py-1.5 text-xs font-medium text-white bg-[#991B1B] rounded hover:bg-[#7F1D1D] min-h-11"
+              className="px-3 py-1.5 text-xs font-medium text-white bg-[var(--ao-danger-fg)] rounded hover:opacity-90 min-h-11"
             >
               Retry Request
             </button>
@@ -799,14 +799,14 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                     </NoticeCallout>
                   )}
 
-                  <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+                  <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-[#0F172A]">Active Bookings &amp; Headcount Control</h3>
+                      <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Active Bookings &amp; Headcount Control</h3>
                       <select
                         aria-label="Select booking"
                         value={activeBooking?.id ?? ''}
                         onChange={(e) => setState((s) => ({ ...s, activeBookingId: e.target.value }))}
-                        className="text-xs border border-[#CBD5E1] rounded px-2.5 py-1.5 bg-white"
+                        className="text-xs border border-[var(--ao-border-strong)] rounded px-2.5 py-1.5 bg-[var(--ao-surface)]"
                       >
                         {state.bookings.map((b) => (
                           <option key={b.id} value={b.id}>
@@ -817,13 +817,13 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                     </div>
 
                     {activeBooking && (
-                      <div className="flex flex-wrap items-center gap-3 text-xs bg-[#F8FAFC] p-3 rounded border border-[#E2E8F0]">
+                      <div className="flex flex-wrap items-center gap-3 text-xs bg-[var(--ao-tonal-soft)] p-3 rounded border border-[var(--ao-border)]">
                         <div>
-                          <div className="font-semibold text-[#0F172A]">{activeBooking.eventTitle}</div>
-                          <div className="text-[#64748B]">{activeBooking.venueName} · {activeBooking.eventDate} · {activeBooking.status}</div>
+                          <div className="font-semibold text-[var(--ao-ink)]">{activeBooking.eventTitle}</div>
+                          <div className="text-[var(--ao-muted)]">{activeBooking.venueName} · {activeBooking.eventDate} · {activeBooking.status}</div>
                         </div>
                         <div className="ml-auto flex items-center gap-2">
-                          <label htmlFor="wf-hc-adjust" className="text-[#475569]">Headcount:</label>
+                          <label htmlFor="wf-hc-adjust" className="text-[var(--ao-muted)]">Headcount:</label>
                           <input
                             id="wf-hc-adjust"
                             type="number"
@@ -831,19 +831,19 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                             max={200}
                             value={headcountDraft}
                             onChange={(e) => setHeadcountDraft(Number(e.target.value))}
-                            className="w-16 border border-[#CBD5E1] rounded px-2 py-1 font-mono bg-white"
+                            className="w-16 border border-[var(--ao-border-strong)] rounded px-2 py-1 font-mono bg-[var(--ao-surface)]"
                           />
                           <button
                             type="button"
                             onClick={() => applyResult(updateBookingHeadcount(state, activeBooking.id, headcountDraft))}
-                            className="px-2.5 py-1 font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B] min-h-11"
+                            className="px-2.5 py-1 font-medium text-white bg-[var(--ao-ink)] rounded hover:bg-[var(--ao-petrol-dark)] min-h-11"
                           >
                             Set
                           </button>
                           <button
                             type="button"
                             onClick={() => applyResult(cancelWireframeBooking(state, activeBooking.id))}
-                            className="px-2.5 py-1 font-medium text-[#B91C1C] border border-[#FECACA] bg-[#FEF2F2] rounded hover:bg-[#FEE2E2] min-h-11"
+                            className="px-2.5 py-1 font-medium text-[var(--ao-danger-fg)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-bg)] rounded hover:bg-[var(--ao-danger-bg)] min-h-11"
                           >
                             Cancel
                           </button>
@@ -863,21 +863,21 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                           })
                         );
                       }}
-                      className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-2 border-t border-[#F1F5F9]"
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-2 border-t border-[var(--ao-border)]"
                     >
                       <input
                         aria-label="New booking title"
                         value={newTitle}
                         onChange={(e) => setNewTitle(e.target.value)}
                         placeholder="Event title (synthetic)"
-                        className="sm:col-span-5 text-xs border border-[#CBD5E1] rounded px-2.5 py-2"
+                        className="sm:col-span-5 text-xs border border-[var(--ao-border-strong)] rounded px-2.5 py-2"
                       />
                       <input
                         aria-label="Venue name"
                         value={newVenue}
                         onChange={(e) => setNewVenue(e.target.value)}
                         placeholder="Venue"
-                        className="sm:col-span-3 text-xs border border-[#CBD5E1] rounded px-2.5 py-2"
+                        className="sm:col-span-3 text-xs border border-[var(--ao-border-strong)] rounded px-2.5 py-2"
                       />
                       <input
                         aria-label="Requested headcount"
@@ -886,12 +886,12 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                         max={200}
                         value={newHeadcount}
                         onChange={(e) => setNewHeadcount(Number(e.target.value))}
-                        className="sm:col-span-2 text-xs font-mono border border-[#CBD5E1] rounded px-2.5 py-2"
+                        className="sm:col-span-2 text-xs font-mono border border-[var(--ao-border-strong)] rounded px-2.5 py-2"
                       />
                       <button
                         type="submit"
                         disabled={uiState === 'offline'}
-                        className="sm:col-span-2 text-xs font-medium text-white bg-[#1D4ED8] rounded px-3 min-h-11 py-2 hover:bg-[#1E40AF] disabled:opacity-40 whitespace-nowrap"
+                        className="sm:col-span-2 text-xs font-medium text-white bg-[var(--ao-petrol)] rounded px-3 min-h-11 py-2 hover:bg-[var(--ao-petrol-dark)] disabled:opacity-40 whitespace-nowrap"
                       >
                         Create
                       </button>
@@ -899,45 +899,45 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                   </div>
 
                   {/* Live Fraud Gate & Tiered SaaS Quote (V14.5 Integrated Engines) */}
-                  <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+                  <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-[#0F172A]">Live Pre-Settlement Fraud Gate</h3>
+                      <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Live Pre-Settlement Fraud Gate</h3>
                       <span
                         className={`px-2.5 py-1 rounded text-xs font-mono font-semibold ${
                           liveFraudGate.passed
-                            ? 'bg-[#DCFCE7] text-[#14532D]'
+                            ? 'bg-[var(--ao-success-bg)] text-[var(--ao-success-fg)]'
                             : liveFraudGate.noBlock
-                            ? 'bg-[#FEF3C7] text-[#92400E]'
-                            : 'bg-[#FEE2E2] text-[#991B1B]'
+                            ? 'bg-[var(--ao-warn-bg)] text-[var(--ao-warn-fg)]'
+                            : 'bg-[var(--ao-danger-bg)] text-[var(--ao-danger-fg)]'
                         }`}
                       >
                         {liveFraudGate.passed ? 'PASS (READY)' : liveFraudGate.noBlock ? 'HOLD_REVIEW' : 'BLOCKED'}
                       </span>
                     </div>
                     {liveFraudGate.findings.length === 0 ? (
-                      <p className="text-xs text-[#15803D]">All F-01..F-07 &amp; C-01 controls passed with zero findings.</p>
+                      <p className="text-xs text-[var(--ao-success-fg)]">All F-01..F-07 &amp; C-01 controls passed with zero findings.</p>
                     ) : (
                       <ul className="space-y-1.5 text-xs">
                         {liveFraudGate.findings.slice(0, 4).map((f, idx) => (
-                          <li key={`${f.code}-${idx}`} className="flex items-start gap-2 text-[#334155]">
-                            <span className="font-mono font-semibold text-[#B91C1C] shrink-0">{f.code}</span>
+                          <li key={`${f.code}-${idx}`} className="flex items-start gap-2 text-[var(--ao-ink-soft)]">
+                            <span className="font-mono font-semibold text-[var(--ao-danger-fg)] shrink-0">{f.code}</span>
                             <span>{f.message}</span>
                           </li>
                         ))}
                       </ul>
                     )}
 
-                    <div className="pt-3 border-t border-[#E2E8F0] space-y-2.5">
+                    <div className="pt-3 border-t border-[var(--ao-border)] space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h4 className="text-xs font-semibold text-[#0F172A] uppercase">Tiered Annual Quote (ex-GST)</h4>
-                        <span className="text-xs font-mono text-[#64748B]">Floor: ₹54,000/yr</span>
+                        <h4 className="text-xs font-semibold text-[var(--ao-ink)] uppercase">Tiered Annual Quote (ex-GST)</h4>
+                        <span className="text-xs font-mono text-[var(--ao-muted)]">Floor: ₹54,000/yr</span>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <select
                           aria-label="SaaS tier plan"
                           value={quoteTier}
                           onChange={(e) => setQuoteTier(e.target.value as SaasTierCode)}
-                          className="min-h-11 text-xs border border-[#CBD5E1] rounded px-2.5 bg-white"
+                          className="min-h-11 text-xs border border-[var(--ao-border-strong)] rounded px-2.5 bg-[var(--ao-surface)]"
                         >
                           <option value="STARTER_15">STARTER_15 (≤15 events/mo · ₹59,990/yr)</option>
                           <option value="GROWTH_40">GROWTH_40 (≤40 events/mo · ₹86,070/yr)</option>
@@ -947,7 +947,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                           aria-label="Promo code"
                           value={quotePromo}
                           onChange={(e) => setQuotePromo(e.target.value)}
-                          className="min-h-11 text-xs border border-[#CBD5E1] rounded px-2.5 bg-white"
+                          className="min-h-11 text-xs border border-[var(--ao-border-strong)] rounded px-2.5 bg-[var(--ao-surface)]"
                         >
                           <option value="NONE">No promo code</option>
                           <option value="FOUNDER10">FOUNDER10 (waives ₹9,999 setup only)</option>
@@ -956,7 +956,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                       </div>
                       <div className="space-y-1.5 text-xs">
                         <div className="flex flex-wrap items-center gap-2">
-                          <label htmlFor="wf-events-mo" className="text-[#475569]">Est. banquets/mo:</label>
+                          <label htmlFor="wf-events-mo" className="text-[var(--ao-muted)]">Est. banquets/mo:</label>
                           <input
                             id="wf-events-mo"
                             type="number"
@@ -973,10 +973,10 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                               setQuoteEventsError(null);
                               setQuoteEventsPerMonth(raw);
                             }}
-                            className="w-24 min-h-11 border border-[#CBD5E1] rounded px-2 font-mono"
+                            className="w-24 min-h-11 border border-[var(--ao-border-strong)] rounded px-2 font-mono"
                           />
                           {tierRecommendation && !quoteEventsError && (
-                            <span className="text-[#15803D] font-medium">
+                            <span className="text-[var(--ao-success-fg)] font-medium">
                               Best value: <strong>{tierRecommendation.recommendedTier}</strong>
                               {tierRecommendation.savingsVsStarterPaise > 0
                                 ? ` (saves ${formatINR(tierRecommendation.savingsVsStarterPaise, 0)}/yr vs Starter)`
@@ -985,24 +985,24 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                           )}
                         </div>
                         {quoteEventsError && (
-                          <div role="alert" className="text-xs font-medium text-[#B91C1C]">
+                          <div role="alert" className="text-xs font-medium text-[var(--ao-danger-fg)]">
                             {quoteEventsError}
                           </div>
                         )}
                       </div>
-                      <div className="text-xs font-mono bg-[#F8FAFC] border border-[#E2E8F0] rounded p-3 flex flex-wrap justify-between gap-2">
+                      <div className="text-xs font-mono bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded p-3 flex flex-wrap justify-between gap-2">
                         <span>ARR: {formatINR(saasQuote.effectiveAnnualArrExGstPaise, 0)}</span>
                         <span>Setup: {formatINR(saasQuote.effectiveSetupFeeExGstPaise, 0)}</span>
-                        <span className="font-semibold text-[#0F172A]">Total incl. 18% GST: {formatINR(saasQuote.totalFirstYearInclGstPaise, 2)}</span>
+                        <span className="font-semibold text-[var(--ao-ink)]">Total incl. 18% GST: {formatINR(saasQuote.totalFirstYearInclGstPaise, 2)}</span>
                       </div>
                     </div>
                   </div>
 
                   {/* Report Approvals & v2 Correction */}
-                  <div className="bg-white border border-[#E2E8F0] rounded-lg overflow-hidden">
-                    <div className="px-5 py-3 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-[#0F172A]">Reports &amp; Versioned Sign-Off</h3>
-                      <span className="font-mono text-xs text-[#475569]">Billable: {finance.billableReportCount}</span>
+                  <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg overflow-hidden">
+                    <div className="px-5 py-3 border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Reports &amp; Versioned Sign-Off</h3>
+                      <span className="font-mono text-xs text-[var(--ao-muted)]">Billable: {finance.billableReportCount}</span>
                     </div>
                     <div className="p-4 space-y-3">
                       <div className="flex flex-col sm:flex-row gap-2">
@@ -1010,23 +1010,23 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                           aria-label="v2 correction note"
                           value={v2Note}
                           onChange={(e) => setV2Note(e.target.value)}
-                          className="flex-1 text-xs border border-[#CBD5E1] rounded px-2.5 py-1.5"
+                          className="flex-1 text-xs border border-[var(--ao-border-strong)] rounded px-2.5 py-1.5"
                           placeholder="Correction reason for v2"
                         />
                       </div>
                       {state.reports.length === 0 ? (
-                        <p className="text-xs text-[#64748B] py-4 text-center">
+                        <p className="text-xs text-[var(--ao-muted)] py-4 text-center">
                           No reports submitted yet. Assign crew &amp; submit a report in Flow 2, or click E2E Step #7.
                         </p>
                       ) : (
-                        <div className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded">
+                        <div className="divide-y divide-[var(--ao-border)] border border-[var(--ao-border)] rounded">
                           {state.reports.map((r) => (
                             <div key={r.id} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                               <div>
-                                <div className="font-mono font-semibold text-[#0F172A]">
-                                  {r.id} · v{r.version} · <span className={r.status === 'ACCEPTED' ? 'text-[#15803D]' : r.status === 'SUPERSEDED' ? 'text-[#64748B]' : 'text-[#B45309]'}>{r.status}</span>
+                                <div className="font-mono font-semibold text-[var(--ao-ink)]">
+                                  {r.id} · v{r.version} · <span className={r.status === 'ACCEPTED' ? 'text-[var(--ao-success-fg)]' : r.status === 'SUPERSEDED' ? 'text-[var(--ao-muted)]' : 'text-[var(--ao-warn-fg)]'}>{r.status}</span>
                                 </div>
-                                <div className="text-[#475569] mt-0.5">
+                                <div className="text-[var(--ao-muted)] mt-0.5">
                                   Verified {r.headcountVerified}/{r.headcountRequested} · {r.overtimeMinutesTotal}m OT · {r.note}
                                 </div>
                               </div>
@@ -1037,7 +1037,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                                       type="button"
                                       disabled={uiState === 'offline'}
                                       onClick={() => applyResult(hotelApproveWireframeReport(state, r.id))}
-                                      className="px-2.5 py-1 font-medium text-white bg-[#15803D] rounded hover:bg-[#166534] disabled:opacity-40 min-h-11"
+                                      className="px-2.5 py-1 font-medium text-white bg-[var(--ao-success-fg)] rounded hover:bg-[var(--ao-petrol-dark)] disabled:opacity-40 min-h-11"
                                     >
                                       Approve
                                     </button>
@@ -1045,7 +1045,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                                       type="button"
                                       disabled={uiState === 'offline'}
                                       onClick={() => applyResult(hotelRejectWireframeReport(state, r.id))}
-                                      className="px-2.5 py-1 font-medium text-[#B91C1C] border border-[#FECACA] bg-white rounded hover:bg-[#FEF2F2] disabled:opacity-40 min-h-11"
+                                      className="px-2.5 py-1 font-medium text-[var(--ao-danger-fg)] border border-[var(--ao-danger-border)] bg-[var(--ao-surface)] rounded hover:bg-[var(--ao-danger-bg)] disabled:opacity-40 min-h-11"
                                     >
                                       Reject
                                     </button>
@@ -1056,7 +1056,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                                     type="button"
                                     disabled={uiState === 'offline'}
                                     onClick={() => applyResult(hotelRequestV2Correction(state, r.id, v2Note))}
-                                    className="px-2.5 py-1 font-medium text-[#1D4ED8] border border-[#BFDBFE] bg-[#EFF6FF] rounded hover:bg-[#DBEAFE] disabled:opacity-40 min-h-11"
+                                    className="px-2.5 py-1 font-medium text-[var(--ao-petrol)] border border-[var(--ao-petrol-border)] bg-[var(--ao-petrol-tint)] rounded hover:bg-[var(--ao-petrol-tint)] disabled:opacity-40 min-h-11"
                                   >
                                     Request v2 Correction
                                   </button>
@@ -1071,20 +1071,20 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                 </div>
 
                 {/* Audit History Panel */}
-                <div className="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-lg overflow-hidden">
-                  <div className="px-5 py-3 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between">
-                    <h3 className="text-sm font-semibold text-[#0F172A]">Audit History ({state.auditLog.length})</h3>
-                    <ShieldCheck className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+                <div className="lg:col-span-5 bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg overflow-hidden">
+                  <div className="px-5 py-3 border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Audit History ({state.auditLog.length})</h3>
+                    <ShieldCheck className="h-4 w-4 text-[var(--ao-success-fg)]" aria-hidden="true" />
                   </div>
-                  <div className="max-h-[420px] overflow-y-auto divide-y divide-[#F1F5F9]">
+                  <div className="max-h-[420px] overflow-y-auto divide-y divide-[var(--ao-border)]">
                     {state.auditLog.map((entry) => (
                       <div key={entry.id} className="px-4 py-2.5 text-xs">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#0F172A]">{entry.action}</span>
-                          {isEngineering && <span className="font-mono text-xs text-[#1D4ED8]">{entry.operationId}</span>}
+                          <span className="font-semibold text-[var(--ao-ink)]">{entry.action}</span>
+                          {isEngineering && <span className="font-mono text-xs text-[var(--ao-petrol)]">{entry.operationId}</span>}
                         </div>
-                        <div className="text-[#475569] mt-0.5">{entry.detail}</div>
-                        <div className="text-xs font-mono text-[#64748B] mt-0.5">
+                        <div className="text-[var(--ao-muted)] mt-0.5">{entry.detail}</div>
+                        <div className="text-xs font-mono text-[var(--ao-muted)] mt-0.5">
                           {entry.timestampIso} · {entry.actor} ({entry.role})
                         </div>
                       </div>
@@ -1097,13 +1097,13 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
             {/* FLOW 2: AGENCY / OPERATOR */}
             {activeFlow === 'operator' && (
               <div className="space-y-5">
-                <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+                <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-sm font-semibold text-[#0F172A]">
+                      <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
                         Dispatch Workbench — {activeBooking?.id} ({headcount.activeAssigned}/{headcount.requested} active)
                       </h3>
-                      <p className="text-xs text-[#64748B] mt-0.5">
+                      <p className="text-xs text-[var(--ao-muted)] mt-0.5">
                         {headcount.noShowCount} no-show · {headcount.replacedCount} replaced · {headcount.verifiedCount} verified · ₹0 worker software fee
                       </p>
                     </div>
@@ -1112,7 +1112,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                         type="button"
                         disabled={uiState === 'offline'}
                         onClick={() => activeBooking && applyResult(agencyAcceptBooking(state, activeBooking.id))}
-                        className="px-3 py-1.5 text-xs font-medium text-[#0F172A] border border-[#CBD5E1] bg-white rounded hover:bg-[#F8FAFC] disabled:opacity-40 min-h-11"
+                        className="px-3 py-1.5 text-xs font-medium text-[var(--ao-ink)] border border-[var(--ao-border-strong)] bg-[var(--ao-surface)] rounded hover:bg-[var(--ao-tonal-soft)] disabled:opacity-40 min-h-11"
                       >
                         Accept Booking
                       </button>
@@ -1120,7 +1120,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                         type="button"
                         disabled={uiState === 'offline' || headcount.shortageCount === 0}
                         onClick={() => activeBooking && applyResult(assignCrewToBooking(state, activeBooking.id))}
-                        className="px-3 py-1.5 text-xs font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B] disabled:opacity-40 min-h-11"
+                        className="px-3 py-1.5 text-xs font-medium text-white bg-[var(--ao-ink)] rounded hover:bg-[var(--ao-petrol-dark)] disabled:opacity-40 min-h-11"
                       >
                         Assign Crew ({headcount.shortageCount})
                       </button>
@@ -1128,7 +1128,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                         type="button"
                         disabled={uiState === 'offline'}
                         onClick={() => activeBooking && applyResult(markCrewArrivedAndNoShows(state, activeBooking.id, 2))}
-                        className="px-3 py-1.5 text-xs font-medium text-[#B45309] border border-[#FDE68A] bg-[#FFFBEB] rounded hover:bg-[#FEF3C7] disabled:opacity-40 min-h-11"
+                        className="px-3 py-1.5 text-xs font-medium text-[var(--ao-warn-fg)] border border-[var(--ao-warn-border)] bg-[var(--ao-warn-bg)] rounded hover:bg-[var(--ao-warn-bg)] disabled:opacity-40 min-h-11"
                       >
                         Simulate 2 No-Shows
                       </button>
@@ -1136,7 +1136,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                         type="button"
                         disabled={uiState === 'offline' || headcount.noShowCount === 0}
                         onClick={() => activeBooking && applyResult(replaceNoShows(state, activeBooking.id))}
-                        className="px-3 py-1.5 text-xs font-medium text-white bg-[#1D4ED8] rounded hover:bg-[#1E40AF] disabled:opacity-40 min-h-11"
+                        className="px-3 py-1.5 text-xs font-medium text-white bg-[var(--ao-petrol)] rounded hover:bg-[var(--ao-petrol-dark)] disabled:opacity-40 min-h-11"
                       >
                         Replace No-Shows ({headcount.noShowCount})
                       </button>
@@ -1144,7 +1144,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                         type="button"
                         disabled={uiState === 'offline'}
                         onClick={() => activeBooking && applyResult(submitSignedBookingReport(state, activeBooking.id))}
-                        className="px-3 py-1.5 text-xs font-medium text-white bg-[#15803D] rounded hover:bg-[#166534] disabled:opacity-40 min-h-11"
+                        className="px-3 py-1.5 text-xs font-medium text-white bg-[var(--ao-success-fg)] rounded hover:bg-[var(--ao-petrol-dark)] disabled:opacity-40 min-h-11"
                       >
                         Submit Signed Report
                       </button>
@@ -1152,37 +1152,37 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                   </div>
 
                   {/* Agency Compliance & Gold Tier Panel (V14.5 Integrated) */}
-                  <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-4 space-y-3">
+                  <div className="bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-lg p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <h4 className="text-xs font-semibold text-[#0F172A] uppercase">Agency Compliance &amp; Faster-Pay Tier</h4>
-                        <p className="text-xs text-[#64748B]">CLRA licence + monthly ECR challan unlocks Gold 7-day SLA &amp; waterfall priority.</p>
+                        <h4 className="text-xs font-semibold text-[var(--ao-ink)] uppercase">Agency Compliance &amp; Faster-Pay Tier</h4>
+                        <p className="text-xs text-[var(--ao-muted)]">CLRA licence + monthly ECR challan unlocks Gold 7-day SLA &amp; waterfall priority.</p>
                       </div>
                       <span
                         className={`px-2.5 py-1 rounded text-xs font-mono font-semibold ${
                           agencyTier.tier === 'GOLD'
-                            ? 'bg-[#DCFCE7] text-[#14532D]'
+                            ? 'bg-[var(--ao-success-bg)] text-[var(--ao-success-fg)]'
                             : agencyTier.tier === 'STANDARD'
-                            ? 'bg-[#FEF3C7] text-[#92400E]'
-                            : 'bg-[#FEE2E2] text-[#991B1B]'
+                            ? 'bg-[var(--ao-warn-bg)] text-[var(--ao-warn-fg)]'
+                            : 'bg-[var(--ao-danger-bg)] text-[var(--ao-danger-fg)]'
                         }`}
                       >
                         {agencyTier.tier} · {agencyTier.fasterPaySlaDays ? `${agencyTier.fasterPaySlaDays}d SLA` : 'PAYOUT HOLD'}
                       </span>
                     </div>
                     <div className="flex flex-wrap gap-3 text-xs">
-                      <label className="inline-flex items-center gap-2 min-h-11 px-2 border border-[#CBD5E1] rounded bg-white">
+                      <label className="inline-flex items-center gap-2 min-h-11 px-2 border border-[var(--ao-border-strong)] rounded bg-[var(--ao-surface)]">
                         <input type="checkbox" checked={agencyClraActive} onChange={(e) => setAgencyClraActive(e.target.checked)} />
                         <span>Active CLRA Licence</span>
                       </label>
-                      <label className="inline-flex items-center gap-2 min-h-11 px-2 border border-[#CBD5E1] rounded bg-white">
+                      <label className="inline-flex items-center gap-2 min-h-11 px-2 border border-[var(--ao-border-strong)] rounded bg-[var(--ao-surface)]">
                         <input type="checkbox" checked={agencyEcrUploaded} onChange={(e) => setAgencyEcrUploaded(e.target.checked)} />
                         <span>Monthly EPF/ESIC ECR</span>
                       </label>
                       <button
                         type="button"
                         onClick={() => setAgencyNoShows((n) => (n === 0 ? 1 : 0))}
-                        className="min-h-11 px-3 border border-[#CBD5E1] rounded bg-white font-medium hover:bg-[#F1F5F9]"
+                        className="min-h-11 px-3 border border-[var(--ao-border-strong)] rounded bg-[var(--ao-surface)] font-medium hover:bg-[var(--ao-tonal)]"
                       >
                         No-Shows (last 10): {agencyNoShows}
                       </button>
@@ -1190,14 +1190,14 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                   </div>
 
                   {activeCrewRows.length === 0 ? (
-                    <p className="text-xs text-[#64748B] py-6 text-center border border-dashed border-[#CBD5E1] rounded">
+                    <p className="text-xs text-[var(--ao-muted)] py-6 text-center border border-dashed border-[var(--ao-border-strong)] rounded">
                       No crew assigned yet. Click <strong>Assign Crew</strong> to populate {headcount.requested} synthetic crew slots.
                     </p>
                   ) : (
-                    <div className="overflow-x-auto border border-[#E2E8F0] rounded">
+                    <div className="overflow-x-auto border border-[var(--ao-border)] rounded">
                       <table className="w-full min-w-[600px] text-xs text-left border-collapse">
                         <thead>
-                          <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#475569] font-semibold">
+                          <tr className="bg-[var(--ao-tonal-soft)] border-b border-[var(--ao-border)] text-[var(--ao-muted)] font-semibold">
                             <th className="py-2 px-3">Code</th>
                             <th className="py-2 px-3">Synthetic Crew</th>
                             <th className="py-2 px-3">Role</th>
@@ -1207,16 +1207,16 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                             <th className="py-2 px-3 text-right">Worker Fee</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#F1F5F9]">
+                        <tbody className="divide-y divide-[var(--ao-border)]">
                           {activeCrewRows.map((c) => (
-                            <tr key={c.id} className={c.status === 'NO_SHOW' ? 'bg-[#FFFBEB]/70' : c.status === 'REPLACED' ? 'bg-[#F8FAFC] text-[#64748B]' : ''}>
+                            <tr key={c.id} className={c.status === 'NO_SHOW' ? 'bg-[var(--ao-warn-bg)]' : c.status === 'REPLACED' ? 'bg-[var(--ao-tonal-soft)] text-[var(--ao-muted)]' : ''}>
                               <td className="py-2 px-3 font-mono font-semibold">{c.workerCode}</td>
                               <td className="py-2 px-3">{c.displayName}</td>
                               <td className="py-2 px-3">{c.roleLabel}</td>
                               <td className="py-2 px-3 font-mono font-semibold">{c.status}</td>
                               <td className="py-2 px-3 font-mono text-xs">{c.replacesId ? c.replacesId.split('-').slice(-2).join('-') : '—'}</td>
                               <td className="py-2 px-3 text-right font-mono tabular-nums">{formatINR(c.wagePaise, 0)}</td>
-                              <td className="py-2 px-3 text-right font-mono font-semibold text-[#15803D]">₹0</td>
+                              <td className="py-2 px-3 text-right font-mono font-semibold text-[var(--ao-success-fg)]">₹0</td>
                             </tr>
                           ))}
                         </tbody>
@@ -1230,14 +1230,14 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
             {/* FLOW 3: WORKER ATTENDANCE (MOBILE-FIRST) */}
             {activeFlow === 'worker' && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                <div className="lg:col-span-5 mx-auto w-full max-w-[390px] bg-white border-2 border-[#0F172A] rounded-2xl overflow-hidden shadow-sm">
-                  <div className="bg-[#0F172A] text-white px-4 py-3 space-y-2 text-xs">
+                <div className="lg:col-span-5 mx-auto w-full max-w-[390px] bg-[var(--ao-surface)] border-2 border-[var(--ao-ink)] rounded-2xl overflow-hidden shadow-sm">
+                  <div className="bg-[var(--ao-ink)] text-white px-4 py-3 space-y-2 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 font-semibold min-w-0 truncate">
                         <Smartphone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span className="truncate">{wText.appTitle}</span>
                       </span>
-                      <span className="font-mono text-[#86EFAC] whitespace-nowrap shrink-0">{wText.feeBadge}</span>
+                      <span className="font-mono text-[var(--ao-success-border)] whitespace-nowrap shrink-0">{wText.feeBadge}</span>
                     </div>
                     <div
                       role="group"
@@ -1245,18 +1245,18 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                       data-testid="worker-lang-toggle"
                       className="flex items-center justify-between gap-2"
                     >
-                      <span className="text-[11px] text-[#94A3B8]">Language</span>
-                      <div className="inline-flex items-center rounded border border-[#334155] bg-[#1E293B] p-0.5 gap-0.5">
+                      <span className="text-[11px] text-[var(--ao-inverse)] opacity-80">Language</span>
+                      <div className="inline-flex items-center rounded border border-[var(--ao-ink-soft)] bg-[var(--ao-petrol-dark)] p-0.5 gap-0.5">
                         {(['EN', 'TE', 'HI'] as const).map((code) => (
                           <button
                             key={code}
                             type="button"
                             aria-pressed={workerLang === code}
                             onClick={() => setWorkerLang(code)}
-                            className={`min-h-11 min-w-11 px-2.5 py-1 rounded text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] ${
+                            className={`min-h-11 min-w-11 px-2.5 py-1 rounded text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ao-inverse)] ${
                               workerLang === code
-                                ? 'bg-[#1D4ED8] text-white'
-                                : 'text-[#CBD5E1] hover:text-white'
+                                ? 'bg-[var(--ao-petrol)] text-white'
+                                : 'text-[var(--ao-inverse)] opacity-80 hover:opacity-100'
                             }`}
                           >
                             {WORKER_I18N[code].codeLabel}
@@ -1267,37 +1267,37 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                   </div>
                   <div className="p-4 space-y-4">
                     {/* Agency Compliance & Gold Tier Panel (V14.5 Integrated) */}
-                  <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-4 space-y-3">
+                  <div className="bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-lg p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <h4 className="text-xs font-semibold text-[#0F172A] uppercase">Agency Compliance &amp; Faster-Pay Tier</h4>
-                        <p className="text-xs text-[#64748B]">CLRA licence + monthly ECR challan unlocks Gold 7-day SLA &amp; waterfall priority.</p>
+                        <h4 className="text-xs font-semibold text-[var(--ao-ink)] uppercase">Agency Compliance &amp; Faster-Pay Tier</h4>
+                        <p className="text-xs text-[var(--ao-muted)]">CLRA licence + monthly ECR challan unlocks Gold 7-day SLA &amp; waterfall priority.</p>
                       </div>
                       <span
                         className={`px-2.5 py-1 rounded text-xs font-mono font-semibold ${
                           agencyTier.tier === 'GOLD'
-                            ? 'bg-[#DCFCE7] text-[#14532D]'
+                            ? 'bg-[var(--ao-success-bg)] text-[var(--ao-success-fg)]'
                             : agencyTier.tier === 'STANDARD'
-                            ? 'bg-[#FEF3C7] text-[#92400E]'
-                            : 'bg-[#FEE2E2] text-[#991B1B]'
+                            ? 'bg-[var(--ao-warn-bg)] text-[var(--ao-warn-fg)]'
+                            : 'bg-[var(--ao-danger-bg)] text-[var(--ao-danger-fg)]'
                         }`}
                       >
                         {agencyTier.tier} · {agencyTier.fasterPaySlaDays ? `${agencyTier.fasterPaySlaDays}d SLA` : 'PAYOUT HOLD'}
                       </span>
                     </div>
                     <div className="flex flex-wrap gap-3 text-xs">
-                      <label className="inline-flex items-center gap-2 min-h-11 px-2 border border-[#CBD5E1] rounded bg-white">
+                      <label className="inline-flex items-center gap-2 min-h-11 px-2 border border-[var(--ao-border-strong)] rounded bg-[var(--ao-surface)]">
                         <input type="checkbox" checked={agencyClraActive} onChange={(e) => setAgencyClraActive(e.target.checked)} />
                         <span>Active CLRA Licence</span>
                       </label>
-                      <label className="inline-flex items-center gap-2 min-h-11 px-2 border border-[#CBD5E1] rounded bg-white">
+                      <label className="inline-flex items-center gap-2 min-h-11 px-2 border border-[var(--ao-border-strong)] rounded bg-[var(--ao-surface)]">
                         <input type="checkbox" checked={agencyEcrUploaded} onChange={(e) => setAgencyEcrUploaded(e.target.checked)} />
                         <span>Monthly EPF/ESIC ECR</span>
                       </label>
                       <button
                         type="button"
                         onClick={() => setAgencyNoShows((n) => (n === 0 ? 1 : 0))}
-                        className="min-h-11 px-3 border border-[#CBD5E1] rounded bg-white font-medium hover:bg-[#F1F5F9]"
+                        className="min-h-11 px-3 border border-[var(--ao-border-strong)] rounded bg-[var(--ao-surface)] font-medium hover:bg-[var(--ao-tonal)]"
                       >
                         No-Shows (last 10): {agencyNoShows}
                       </button>
@@ -1306,11 +1306,11 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
 
                   {activeCrewRows.length === 0 ? (
                       <div className="text-center py-8 space-y-2">
-                        <p className="text-xs text-[#64748B]">No shifts assigned yet. Assign crew in Flow 2 or jump to E2E Step #2.</p>
+                        <p className="text-xs text-[var(--ao-muted)]">No shifts assigned yet. Assign crew in Flow 2 or jump to E2E Step #2.</p>
                         <button
                           type="button"
                           onClick={() => runE2EStep(2)}
-                          className="px-3 py-1.5 text-xs font-medium text-white bg-[#1D4ED8] rounded min-h-11"
+                          className="px-3 py-1.5 text-xs font-medium text-white bg-[var(--ao-petrol)] rounded min-h-11"
                         >
                           Jump to 20 Assigned
                         </button>
@@ -1318,14 +1318,14 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                     ) : (
                       <>
                         <div>
-                          <label htmlFor="wf-worker-select" className="text-xs font-semibold text-[#64748B] uppercase">
+                          <label htmlFor="wf-worker-select" className="text-xs font-semibold text-[var(--ao-muted)] uppercase">
                             Select Synthetic Worker
                           </label>
                           <select
                             id="wf-worker-select"
                             value={selectedWorker?.id ?? ''}
                             onChange={(e) => setSelectedCrewId(e.target.value)}
-                            className="mt-1 w-full text-xs border border-[#CBD5E1] rounded px-2.5 py-2 bg-white"
+                            className="mt-1 w-full text-xs border border-[var(--ao-border-strong)] rounded px-2.5 py-2 bg-[var(--ao-surface)]"
                           >
                             {activeCrewRows.map((c) => (
                               <option key={c.id} value={c.id}>
@@ -1338,10 +1338,10 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                         {selectedWorker && (
                           <div className="space-y-3">
                             {/* Zero-Cost OpenMaps Geofence & DPDP Consent Card (V14.5 Integrated) */}
-                            <div className="p-3 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] space-y-2 text-xs">
+                            <div className="p-3 rounded-lg bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] space-y-2 text-xs">
                               <div className="flex items-center justify-between gap-2">
-                                <span className="font-semibold text-[#1E3A8A]">OpenMaps Gate Geofence (250m)</span>
-                                <span className={`font-mono font-semibold ${geofenceCheck.allowed ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+                                <span className="font-semibold text-[var(--ao-petrol)]">OpenMaps Gate Geofence (250m)</span>
+                                <span className={`font-mono font-semibold ${geofenceCheck.allowed ? 'text-[var(--ao-success-fg)]' : 'text-[var(--ao-danger-fg)]'}`}>
                                   {geofenceCheck.allowed ? 'VERIFIED' : geofenceCheck.requiresQrFallback ? 'QR REQ' : 'OUTSIDE'}
                                 </span>
                               </div>
@@ -1352,7 +1352,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                                     type="button"
                                     onClick={() => setGpsDistanceMode(m)}
                                     className={`min-h-11 px-2 rounded border text-xs font-medium ${
-                                      gpsDistanceMode === m ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]' : 'bg-white text-[#334155] border-[#CBD5E1]'
+                                      gpsDistanceMode === m ? 'bg-[var(--ao-petrol)] text-white border-[var(--ao-petrol)]' : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-strong)]'
                                     }`}
                                   >
                                     {m === 'INSIDE' ? 'GPS 38m (OK)' : m === 'OUTSIDE' ? 'GPS 2.3km' : m === 'WEAK' ? 'Weak GPS 120m' : 'Basement QR'}
@@ -1360,7 +1360,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                                 ))}
                               </div>
                               {gpsDistanceMode === 'QR_TOKEN' && (
-                                <label className="inline-flex items-center gap-2 min-h-11 text-xs text-[#1E293B]">
+                                <label className="inline-flex items-center gap-2 min-h-11 text-xs text-[var(--ao-ink-soft)]">
                                   <input
                                     type="checkbox"
                                     checked={serverQrTokenVerified}
@@ -1369,29 +1369,29 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                                   <span>Server-verified gate QR token (anti-spoof)</span>
                                 </label>
                               )}
-                              <div className="text-[#334155]">
+                              <div className="text-[var(--ao-ink-soft)]">
                                 {geofenceCheck.reason ?? `Distance: ${geofenceCheck.distanceMeters ?? 0}m from service gate (OpenFreeMap / OSM · ₹0 API cost).`}
                               </div>
-                              <label className="inline-flex items-center gap-2 min-h-11 pt-1 border-t border-[#BFDBFE] text-xs text-[#1E293B]">
+                              <label className="inline-flex items-center gap-2 min-h-11 pt-1 border-t border-[var(--ao-petrol-border)] text-xs text-[var(--ao-ink-soft)]">
                                 <input type="checkbox" checked={dpdpConsentChecked} onChange={(e) => setDpdpConsentChecked(e.target.checked)} />
                                 <span>DPDP Act 2023 consent recorded (masked last-4 only)</span>
                               </label>
                             </div>
 
-                            <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] space-y-1 text-xs">
+                            <div className="p-3 rounded-lg bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] space-y-1 text-xs">
                               <div className="flex items-center justify-between">
-                                <span className="font-semibold text-[#0F172A]">{selectedWorker.displayName}</span>
-                                <span className="font-mono font-semibold text-[#1D4ED8]">{selectedWorker.status}</span>
+                                <span className="font-semibold text-[var(--ao-ink)]">{selectedWorker.displayName}</span>
+                                <span className="font-mono font-semibold text-[var(--ao-petrol)]">{selectedWorker.status}</span>
                               </div>
-                              <div className="text-[#475569]">{selectedWorker.roleLabel} · Wage: {formatINR(selectedWorker.wagePaise, 0)}</div>
-                              <div className="text-[#475569] flex items-center justify-between">
+                              <div className="text-[var(--ao-muted)]">{selectedWorker.roleLabel} · Wage: {formatINR(selectedWorker.wagePaise, 0)}</div>
+                              <div className="text-[var(--ao-muted)] flex items-center justify-between">
                                 <span className="inline-flex items-center gap-1">
                                   <Clock className="h-3 w-3" aria-hidden="true" />
                                   Overtime: <strong>{selectedWorker.overtimeMinutes} min</strong>
                                 </span>
-                                <span className="text-[#15803D] font-semibold">{wText.softwareFeeLine}</span>
+                                <span className="text-[var(--ao-success-fg)] font-semibold">{wText.softwareFeeLine}</span>
                               </div>
-                              <div className="text-xs text-[#64748B] font-mono">
+                              <div className="text-xs text-[var(--ao-muted)] font-mono">
                                 Confirmed: {selectedWorker.workerConfirmed ? 'YES' : 'NO'}
                               </div>
                             </div>
@@ -1400,42 +1400,42 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                               <button
                                 type="button"
                                 onClick={() => applyResult(performWorkerShiftAction(state, selectedWorker.id, 'ACCEPT'))}
-                                className="py-2 text-xs font-medium border border-[#CBD5E1] rounded bg-white hover:bg-[#F8FAFC] min-h-11"
+                                className="py-2 text-xs font-medium border border-[var(--ao-border-strong)] rounded bg-[var(--ao-surface)] hover:bg-[var(--ao-tonal-soft)] min-h-11"
                               >
                                 Accept Shift
                               </button>
                               <button
                                 type="button"
                                 onClick={() => applyResult(performWorkerShiftAction(state, selectedWorker.id, 'DECLINE'))}
-                                className="py-2 text-xs font-medium border border-[#FECACA] text-[#B91C1C] rounded bg-[#FEF2F2] hover:bg-[#FEE2E2] min-h-11"
+                                className="py-2 text-xs font-medium border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded bg-[var(--ao-danger-bg)] hover:bg-[var(--ao-danger-bg)] min-h-11"
                               >
                                 Decline Shift
                               </button>
                               <button
                                 type="button"
                                 onClick={() => applyResult(performWorkerShiftAction(state, selectedWorker.id, 'CLOCK_IN'))}
-                                className="py-2 text-xs font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B] min-h-11"
+                                className="py-2 text-xs font-medium text-white bg-[var(--ao-ink)] rounded hover:bg-[var(--ao-petrol-dark)] min-h-11"
                               >
                                 {wText.checkIn}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => applyResult(performWorkerShiftAction(state, selectedWorker.id, 'CLOCK_OUT'))}
-                                className="py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded hover:bg-[#1E40AF] min-h-11"
+                                className="py-2 text-xs font-medium text-white bg-[var(--ao-petrol)] rounded hover:bg-[var(--ao-petrol-dark)] min-h-11"
                               >
                                 {wText.checkOut}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => applyResult(performWorkerShiftAction(state, selectedWorker.id, 'ADD_OVERTIME'))}
-                                className="py-2 text-xs font-medium border border-[#CBD5E1] rounded bg-white hover:bg-[#F8FAFC] min-h-11"
+                                className="py-2 text-xs font-medium border border-[var(--ao-border-strong)] rounded bg-[var(--ao-surface)] hover:bg-[var(--ao-tonal-soft)] min-h-11"
                               >
                                 +30m Overtime
                               </button>
                               <button
                                 type="button"
                                 onClick={() => applyResult(performWorkerShiftAction(state, selectedWorker.id, 'CONFIRM'))}
-                                className="py-2 text-xs font-medium text-white bg-[#15803D] rounded hover:bg-[#166534] min-h-11"
+                                className="py-2 text-xs font-medium text-white bg-[var(--ao-success-fg)] rounded hover:bg-[var(--ao-petrol-dark)] min-h-11"
                               >
                                 Confirm Hours
                               </button>
@@ -1444,17 +1444,17 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                             <button
                               type="button"
                               onClick={() => applyResult(performWorkerShiftAction(state, selectedWorker.id, 'VERIFY'))}
-                              className="w-full py-2 text-xs font-medium text-[#14532D] border border-[#86EFAC] bg-[#F0FDF4] rounded hover:bg-[#DCFCE7] min-h-11"
+                              className="w-full py-2 text-xs font-medium text-[var(--ao-success-fg)] border border-[var(--ao-success-border)] bg-[var(--ao-success-bg)] rounded hover:bg-[var(--ao-success-bg)] min-h-11"
                             >
                               Supervisor Verify Shift (Independent Reviewer)
                             </button>
 
-                            <div className="pt-2 border-t border-[#E2E8F0] space-y-2">
+                            <div className="pt-2 border-t border-[var(--ao-border)] space-y-2">
                               <input
                                 aria-label="Dispute reason"
                                 value={disputeReason}
                                 onChange={(e) => setDisputeReason(e.target.value)}
-                                className="w-full text-xs border border-[#CBD5E1] rounded px-2.5 py-1.5"
+                                className="w-full text-xs border border-[var(--ao-border-strong)] rounded px-2.5 py-1.5"
                                 placeholder="Reason for attendance dispute"
                               />
                               <button
@@ -1464,7 +1464,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                                     performWorkerShiftAction(state, selectedWorker.id, 'DISPUTE', { reason: disputeReason })
                                   )
                                 }
-                                className="w-full py-2 text-xs font-medium text-[#78350F] border border-[#FDE68A] bg-[#FFFBEB] rounded hover:bg-[#FEF3C7] min-h-11"
+                                className="w-full py-2 text-xs font-medium text-[var(--ao-warn-fg)] border border-[var(--ao-warn-border)] bg-[var(--ao-warn-bg)] rounded hover:bg-[var(--ao-warn-bg)] min-h-11"
                               >
                                 Raise Attendance Dispute
                               </button>
@@ -1476,34 +1476,34 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                   </div>
                 </div>
 
-                <div className="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+                <div className="lg:col-span-7 bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-[#0F172A]">Shift Verification Summary</h3>
+                    <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Shift Verification Summary</h3>
                     <button
                       type="button"
                       disabled={uiState === 'offline' || activeCrewRows.length === 0}
                       onClick={() => activeBooking && applyResult(verifyAllActiveAttendance(state, activeBooking.id))}
-                      className="px-3 py-1.5 text-xs font-medium text-white bg-[#15803D] rounded hover:bg-[#166534] disabled:opacity-40 min-h-11"
+                      className="px-3 py-1.5 text-xs font-medium text-white bg-[var(--ao-success-fg)] rounded hover:bg-[var(--ao-petrol-dark)] disabled:opacity-40 min-h-11"
                     >
                       Verify All Active Shifts
                     </button>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                    <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
-                      <div className="text-[#64748B]">Arrived</div>
-                      <div className="text-lg font-mono font-semibold text-[#0F172A]">{headcount.arrivedCount}</div>
+                    <div className="p-3 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded">
+                      <div className="text-[var(--ao-muted)]">Arrived</div>
+                      <div className="text-lg font-mono font-semibold text-[var(--ao-ink)]">{headcount.arrivedCount}</div>
                     </div>
-                    <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
-                      <div className="text-[#64748B]">Verified</div>
-                      <div className="text-lg font-mono font-semibold text-[#15803D]">{headcount.verifiedCount}</div>
+                    <div className="p-3 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded">
+                      <div className="text-[var(--ao-muted)]">Verified</div>
+                      <div className="text-lg font-mono font-semibold text-[var(--ao-success-fg)]">{headcount.verifiedCount}</div>
                     </div>
-                    <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
-                      <div className="text-[#64748B]">Disputed</div>
-                      <div className="text-lg font-mono font-semibold text-[#B45309]">{headcount.disputedCount}</div>
+                    <div className="p-3 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded">
+                      <div className="text-[var(--ao-muted)]">Disputed</div>
+                      <div className="text-lg font-mono font-semibold text-[var(--ao-warn-fg)]">{headcount.disputedCount}</div>
                     </div>
-                    <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
-                      <div className="text-[#64748B]">Total OT (min)</div>
-                      <div className="text-lg font-mono font-semibold text-[#0F172A]">{headcount.overtimeMinutesTotal}</div>
+                    <div className="p-3 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded">
+                      <div className="text-[var(--ao-muted)]">Total OT (min)</div>
+                      <div className="text-lg font-mono font-semibold text-[var(--ao-ink)]">{headcount.overtimeMinutesTotal}</div>
                     </div>
                   </div>
                   <NoticeCallout tone="green" title="Worker Protection Policy">
@@ -1522,13 +1522,13 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                   </NoticeCallout>
 
                   {/* V14.16 Worker Shift Passport, Merit Tiers & Dynamic Shift-Flex Preview */}
-                  <div className="pt-4 border-t border-[#E2E8F0] space-y-3">
+                  <div className="pt-4 border-t border-[var(--ao-border)] space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <h4 className="text-sm font-semibold text-[#0F172A]">Worker Shift Passport &amp; Shift-Flex</h4>
-                        <p className="text-xs text-[#64748B]">₹0 Worker Fee · Zero forced minimums · Appeal before downgrade</p>
+                        <h4 className="text-sm font-semibold text-[var(--ao-ink)]">Worker Shift Passport &amp; Shift-Flex</h4>
+                        <p className="text-xs text-[var(--ao-muted)]">₹0 Worker Fee · Zero forced minimums · Appeal before downgrade</p>
                       </div>
-                      <span className="inline-flex items-center px-2.5 py-1 rounded text-xs font-semibold border bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]">
+                      <span className="inline-flex items-center px-2.5 py-1 rounded text-xs font-semibold border bg-[var(--ao-petrol-tint)] text-[var(--ao-petrol)] border-[var(--ao-petrol-border)]">
                         {passportEval.tier} · {passportEval.bayesianRating.toFixed(2)}/5
                       </span>
                     </div>
@@ -1546,8 +1546,8 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                           onClick={() => setPassportShifts(opt.shifts)}
                           className={`min-h-11 px-2.5 py-1.5 rounded border font-medium ${
                             passportShifts === opt.shifts
-                              ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                              : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                              ? 'bg-[var(--ao-ink)] text-white border-[var(--ao-ink)]'
+                              : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-strong)] hover:bg-[var(--ao-tonal-soft)]'
                           }`}
                         >
                           {opt.label}
@@ -1555,15 +1555,15 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                       ))}
                     </div>
 
-                    <div className="p-3 rounded bg-[#F8FAFC] border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="p-3 rounded bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span>
-                        <strong className="text-[#0F172A]">{passportEval.badgeLabel}</strong> · Priority window:{' '}
+                        <strong className="text-[var(--ao-ink)]">{passportEval.badgeLabel}</strong> · Priority window:{' '}
                         <span className="font-mono">{passportEval.priorityWindowMinutes}m</span>
                         {passportEval.protectedStarterSlotSharePct > 0
                           ? ` · Protected starter share: ${passportEval.protectedStarterSlotSharePct}%`
                           : ''}
                       </span>
-                      <span className="font-mono text-[#15803D]">Fee: ₹0 · Fines: Disabled</span>
+                      <span className="font-mono text-[var(--ao-success-fg)]">Fee: ₹0 · Fines: Disabled</span>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1580,8 +1580,8 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                         }}
                         className={`min-h-11 px-3 py-1.5 rounded border font-medium ${
                           flexState === 'AVAILABLE'
-                            ? 'bg-[#15803D] text-white border-[#15803D]'
-                            : 'bg-white text-[#475569] border-[#CBD5E1]'
+                            ? 'bg-[var(--ao-success-fg)] text-white border-[var(--ao-success-fg)]'
+                            : 'bg-[var(--ao-surface)] text-[var(--ao-muted)] border-[var(--ao-border-strong)]'
                         }`}
                       >
                         {flexState === 'AVAILABLE'
@@ -1601,15 +1601,15 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                                   : transitionShiftFlexState({ currentState: 'OFFLINE', nextState: 'AVAILABLE', assignmentId: 'FLEX-DEMO-1' });
                           if (next.allowed) setFlexState(next.state);
                         }}
-                        className="min-h-11 px-3 py-1.5 rounded border border-[#CBD5E1] bg-white text-[#0F172A] font-medium hover:bg-[#F8FAFC]"
+                        className="min-h-11 px-3 py-1.5 rounded border border-[var(--ao-border-strong)] bg-[var(--ao-surface)] text-[var(--ao-ink)] font-medium hover:bg-[var(--ao-tonal-soft)]"
                       >
                         Advance T-24h / T-3h ({flexState})
                       </button>
                     </div>
 
-                    <div className="p-3 rounded border border-[#E2E8F0] bg-white space-y-2 text-xs">
+                    <div className="p-3 rounded border border-[var(--ao-border)] bg-[var(--ao-surface)] space-y-2 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold text-[#0F172A]">Event Reliability Standby Quote (20-worker banquet)</span>
+                        <span className="font-semibold text-[var(--ao-ink)]">Event Reliability Standby Quote (20-worker banquet)</span>
                         <div className="flex flex-wrap gap-1.5">
                           {(['STANDARD', 'PROTECTED', 'CRITICAL'] as const).map((tier) => (
                             <button
@@ -1618,8 +1618,8 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                               onClick={() => setReliabilityTier(tier)}
                               className={`min-h-11 px-2.5 py-1 rounded border font-medium ${
                                 reliabilityTier === tier
-                                  ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
-                                  : 'bg-white text-[#475569] border-[#CBD5E1]'
+                                  ? 'bg-[var(--ao-petrol)] text-white border-[var(--ao-petrol)]'
+                                  : 'bg-[var(--ao-surface)] text-[var(--ao-muted)] border-[var(--ao-border-strong)]'
                               }`}
                             >
                               {tier}
@@ -1627,7 +1627,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                           ))}
                         </div>
                       </div>
-                      <div className="flex flex-wrap justify-between gap-2 text-[#475569] font-mono">
+                      <div className="flex flex-wrap justify-between gap-2 text-[var(--ao-muted)] font-mono">
                         <span>
                           {standbyQuote.customQuoteRequired
                             ? 'Custom SLA quote required (hotel-funded)'
@@ -1635,25 +1635,25 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                               ? 'Best-effort replacement · ₹0 standby buffer'
                               : `${standbyQuote.standbyWorkers} standby x ${standbyQuote.standbyHours}h = ${formatINR(standbyQuote.standbyCostExGstPaise, 0)} ex-GST (${formatINR(standbyQuote.totalStandbyInclGstPaise, 2)} incl. 18% GST)`}
                         </span>
-                        <span className="text-[#15803D]">Day-1: ₹0 Worker · Hotel-funded</span>
+                        <span className="text-[var(--ao-success-fg)]">Day-1: ₹0 Worker · Hotel-funded</span>
                       </div>
                     </div>
                   </div>
 
                   {/* V14.18 In-App Protected Chat (commGuard.ts DLP Scrubber Preview) */}
-                  <div className="p-3.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] space-y-3">
+                  <div className="p-3.5 rounded-lg border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <h4 className="text-sm font-semibold text-[#0F172A]">In-App Protected Chat</h4>
-                        <p className="text-xs text-[#64748B]">
+                        <h4 className="text-sm font-semibold text-[var(--ao-ink)]">In-App Protected Chat</h4>
+                        <p className="text-xs text-[var(--ao-muted)]">
                           Live DLP redaction for phones, UPI handles, emails &amp; off-app links. Zero wage penalties.
                         </p>
                       </div>
                       <span
                         className={`font-mono text-xs font-semibold px-2.5 py-1 rounded border whitespace-nowrap ${
                           chatPolicy === 'MASKED_RELAY_ALLOWED'
-                            ? 'bg-[#EFF6FF] border-[#BFDBFE] text-[#1E3A8A]'
-                            : 'bg-[#F1F5F9] border-[#CBD5E1] text-[#334155]'
+                            ? 'bg-[var(--ao-petrol-tint)] border-[var(--ao-petrol-border)] text-[var(--ao-petrol)]'
+                            : 'bg-[var(--ao-tonal)] border-[var(--ao-border-strong)] text-[var(--ao-ink-soft)]'
                         }`}
                       >
                         {chatPolicy}
@@ -1662,20 +1662,20 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
 
                     <div className="space-y-2 text-xs">
                       <label className="block">
-                        <span className="font-medium text-[#475569]">Draft message (try phone or @ybl handle)</span>
+                        <span className="font-medium text-[var(--ao-muted)]">Draft message (try phone or @ybl handle)</span>
                         <input
                           type="text"
                           value={chatDraft}
                           onChange={(e) => setChatDraft(e.target.value)}
-                          className="mt-1 w-full min-h-11 px-3 py-2 border border-[#CBD5E1] rounded bg-white text-xs"
+                          className="mt-1 w-full min-h-11 px-3 py-2 border border-[var(--ao-border-strong)] rounded bg-[var(--ao-surface)] text-xs"
                         />
                       </label>
-                      <div className="p-2.5 rounded border border-[#E2E8F0] bg-white space-y-1">
+                      <div className="p-2.5 rounded border border-[var(--ao-border)] bg-[var(--ao-surface)] space-y-1">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-medium text-[#475569]">Sanitized output:</span>
+                          <span className="font-medium text-[var(--ao-muted)]">Sanitized output:</span>
                           <span
                             className={`font-mono font-semibold ${
-                              !chatScan.ok || chatScan.leakBlocked ? 'text-[#B91C1C]' : 'text-[#15803D]'
+                              !chatScan.ok || chatScan.leakBlocked ? 'text-[var(--ao-danger-fg)]' : 'text-[var(--ao-success-fg)]'
                             }`}
                           >
                             {!chatScan.ok
@@ -1686,11 +1686,11 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                           </span>
                         </div>
                         {!chatScan.ok ? (
-                          <div role="alert" className="text-[#B91C1C] font-medium">
+                          <div role="alert" className="text-[var(--ao-danger-fg)] font-medium">
                             Message rejected ({chatScan.reason ?? 'INVALID_MESSAGE'} · {chatScan.codePointLength}/2000 code points). Enter valid non-empty text without NUL bytes.
                           </div>
                         ) : (
-                          <div className="font-mono text-[#0F172A] break-words">{chatScan.sanitizedText}</div>
+                          <div className="font-mono text-[var(--ao-ink)] break-words">{chatScan.sanitizedText}</div>
                         )}
                       </div>
                     </div>
@@ -1698,7 +1698,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                     {sosTriggered && (
                       <div
                         role="alert"
-                        className="p-2.5 rounded border border-[#FECACA] bg-[#FEF2F2] text-xs text-[#991B1B] flex flex-wrap items-center justify-between gap-2"
+                        className="p-2.5 rounded border border-[var(--ao-danger-border)] bg-[var(--ao-danger-bg)] text-xs text-[var(--ao-danger-fg)] flex flex-wrap items-center justify-between gap-2"
                       >
                         <span>
                           <strong>SOS Safety Escalation Active:</strong> Routed to Human Safety Desk (zero wage or rating penalty; audit leak history preserved: {chatLeakCount}).
@@ -1706,7 +1706,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                         <button
                           type="button"
                           onClick={() => setSosTriggered(false)}
-                          className="min-h-11 px-3 py-1 rounded border border-[#FCA5A5] bg-white text-[#991B1B] font-medium"
+                          className="min-h-11 px-3 py-1 rounded border border-[var(--ao-danger-border)] bg-[var(--ao-surface)] text-[var(--ao-danger-fg)] font-medium"
                         >
                           Acknowledge SOS
                         </button>
@@ -1731,8 +1731,8 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                           }}
                           className={`min-h-11 px-3 py-1.5 rounded border font-medium ${
                             item.isSos
-                              ? 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]'
-                              : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                              ? 'bg-[var(--ao-danger-bg)] text-[var(--ao-danger-fg)] border-[var(--ao-danger-border)]'
+                              : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-strong)] hover:bg-[var(--ao-tonal-soft)]'
                           }`}
                         >
                           {item.label}
@@ -1746,7 +1746,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                           const nextCount = chatScan.leakBlocked ? chatLeakCount + 1 : chatLeakCount;
                           setChatLeakCount(nextCount);
                         }}
-                        className="min-h-11 px-3 py-1.5 rounded border border-[#0F172A] bg-[#0F172A] text-white font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="min-h-11 px-3 py-1.5 rounded border border-[var(--ao-ink)] bg-[var(--ao-ink)] text-white font-medium disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         Test Send ({chatRisk.decision})
                       </button>
@@ -1759,10 +1759,10 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
             {/* FLOW 4: OFFLINE PAPER RECONCILIATION */}
             {activeFlow === 'offline' && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <div className="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+                <div className="lg:col-span-5 bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-4">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-semibold text-[#0F172A]">Record Gate Paper Sheet</h3>
-                    <span className={`inline-flex items-center gap-1 text-xs font-mono font-semibold ${uiState === 'offline' ? 'text-[#B45309]' : 'text-[#15803D]'}`}>
+                    <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Record Gate Paper Sheet</h3>
+                    <span className={`inline-flex items-center gap-1 text-xs font-mono font-semibold ${uiState === 'offline' ? 'text-[var(--ao-warn-fg)]' : 'text-[var(--ao-success-fg)]'}`}>
                       {uiState === 'offline' ? <WifiOff className="h-3.5 w-3.5" aria-hidden="true" /> : <Wifi className="h-3.5 w-3.5" aria-hidden="true" />}
                       {uiState === 'offline' ? 'OFFLINE' : 'ONLINE'}
                     </span>
@@ -1774,7 +1774,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                       value={paperRef}
                       onChange={(e) => setPaperRef(e.target.value)}
                       placeholder="Paper ref (e.g., PPR-204-02)"
-                      className="w-full border border-[#CBD5E1] rounded px-2.5 py-2 font-mono"
+                      className="w-full border border-[var(--ao-border-strong)] rounded px-2.5 py-2 font-mono"
                     />
                     <input
                       aria-label="Paper headcount"
@@ -1783,14 +1783,14 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                       max={200}
                       value={paperCount}
                       onChange={(e) => setPaperCount(Number(e.target.value))}
-                      className="w-full border border-[#CBD5E1] rounded px-2.5 py-2 font-mono"
+                      className="w-full border border-[var(--ao-border-strong)] rounded px-2.5 py-2 font-mono"
                     />
                     <input
                       aria-label="Paper note"
                       value={paperNote}
                       onChange={(e) => setPaperNote(e.target.value)}
                       placeholder="Note from signed gate register"
-                      className="w-full border border-[#CBD5E1] rounded px-2.5 py-2"
+                      className="w-full border border-[var(--ao-border-strong)] rounded px-2.5 py-2"
                     />
                     <button
                       type="button"
@@ -1804,14 +1804,14 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                           })
                         )
                       }
-                      className="w-full py-2 font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B] min-h-11"
+                      className="w-full py-2 font-medium text-white bg-[var(--ao-ink)] rounded hover:bg-[var(--ao-petrol-dark)] min-h-11"
                     >
                       Queue Offline Record Locally
                     </button>
                   </div>
 
-                  <div className="pt-3 border-t border-[#F1F5F9] space-y-2 text-xs">
-                    <div className="text-xs font-semibold text-[#64748B] uppercase">Quick Test Scenarios</div>
+                  <div className="pt-3 border-t border-[var(--ao-border)] space-y-2 text-xs">
+                    <div className="text-xs font-semibold text-[var(--ao-muted)] uppercase">Quick Test Scenarios</div>
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
@@ -1825,7 +1825,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                             })
                           )
                         }
-                        className="px-2.5 py-1.5 border border-[#CBD5E1] rounded bg-[#F8FAFC] hover:bg-white min-h-11"
+                        className="px-2.5 py-1.5 border border-[var(--ao-border-strong)] rounded bg-[var(--ao-tonal-soft)] hover:bg-[var(--ao-surface)] min-h-11"
                       >
                         Queue Exact Duplicate
                       </button>
@@ -1841,7 +1841,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                             })
                           )
                         }
-                        className="px-2.5 py-1.5 border border-[#FDE68A] bg-[#FFFBEB] text-[#78350F] rounded hover:bg-[#FEF3C7] min-h-11"
+                        className="px-2.5 py-1.5 border border-[var(--ao-warn-border)] bg-[var(--ao-warn-bg)] text-[var(--ao-warn-fg)] rounded hover:bg-[var(--ao-warn-bg)] min-h-11"
                       >
                         Queue Conflicting Edit
                       </button>
@@ -1851,39 +1851,39 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                   <button
                     type="button"
                     onClick={() => applyResult(syncOfflinePaperQueue(state, uiState === 'offline'))}
-                    className="w-full py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded hover:bg-[#1E40AF] min-h-11"
+                    className="w-full py-2 text-xs font-medium text-white bg-[var(--ao-petrol)] rounded hover:bg-[var(--ao-petrol-dark)] min-h-11"
                   >
                     Simulate Reconnect &amp; Sync Queue
                   </button>
                 </div>
 
-                <div className="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-lg overflow-hidden">
-                  <div className="px-5 py-3 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between">
-                    <h3 className="text-sm font-semibold text-[#0F172A]">Offline Sync Queue ({state.offlineQueue.length})</h3>
-                    <span className="font-mono text-xs text-[#64748B]">Server refs: {state.serverSyncedRefs.length}</span>
+                <div className="lg:col-span-7 bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg overflow-hidden">
+                  <div className="px-5 py-3 border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Offline Sync Queue ({state.offlineQueue.length})</h3>
+                    <span className="font-mono text-xs text-[var(--ao-muted)]">Server refs: {state.serverSyncedRefs.length}</span>
                   </div>
-                  <div className="divide-y divide-[#E2E8F0]">
+                  <div className="divide-y divide-[var(--ao-border)]">
                     {state.offlineQueue.map((item) => (
                       <div key={item.id} className="p-4 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div>
-                          <div className="font-mono font-semibold text-[#0F172A]">
+                          <div className="font-mono font-semibold text-[var(--ao-ink)]">
                             {item.paperRef} · {item.headcount} crew ·{' '}
                             <span
                               className={
                                 item.syncStatus === 'SYNCED'
-                                  ? 'text-[#15803D]'
+                                  ? 'text-[var(--ao-success-fg)]'
                                   : item.syncStatus === 'DUPLICATE_SKIPPED'
-                                  ? 'text-[#475569]'
+                                  ? 'text-[var(--ao-muted)]'
                                   : item.syncStatus === 'CONFLICT'
-                                  ? 'text-[#B91C1C]'
-                                  : 'text-[#B45309]'
+                                  ? 'text-[var(--ao-danger-fg)]'
+                                  : 'text-[var(--ao-warn-fg)]'
                               }
                             >
                               {item.syncStatus}
                             </span>
                           </div>
-                          <div className="text-[#475569] mt-0.5">{item.note}</div>
-                          <div className="font-mono text-xs text-[#64748B] mt-0.5">
+                          <div className="text-[var(--ao-muted)] mt-0.5">{item.note}</div>
+                          <div className="font-mono text-xs text-[var(--ao-muted)] mt-0.5">
                             Key: {item.idempotencyKey} · SHA-256: {item.payloadFingerprint.slice(0, 14)}…
                           </div>
                         </div>
@@ -1892,14 +1892,14 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                             <button
                               type="button"
                               onClick={() => applyResult(resolveOfflinePaperConflict(state, item.id, 'KEEP_SERVER'))}
-                              className="px-2.5 py-1 border border-[#CBD5E1] bg-white rounded hover:bg-[#F8FAFC] min-h-11"
+                              className="px-2.5 py-1 border border-[var(--ao-border-strong)] bg-[var(--ao-surface)] rounded hover:bg-[var(--ao-tonal-soft)] min-h-11"
                             >
                               Keep Server
                             </button>
                             <button
                               type="button"
                               onClick={() => applyResult(resolveOfflinePaperConflict(state, item.id, 'KEEP_PAPER_V2'))}
-                              className="px-2.5 py-1 text-white bg-[#0F172A] rounded hover:bg-[#1E293B] min-h-11"
+                              className="px-2.5 py-1 text-white bg-[var(--ao-ink)] rounded hover:bg-[var(--ao-petrol-dark)] min-h-11"
                             >
                               Accept Paper v2
                             </button>
@@ -1941,8 +1941,8 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                  <div className="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
-                    <h3 className="text-sm font-semibold text-[#0F172A]">Simulated Adjustment / Receipt</h3>
+                  <div className="lg:col-span-5 bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-4">
+                    <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Simulated Adjustment / Receipt</h3>
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
@@ -1961,7 +1961,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                         aria-label="Adjustment type"
                         value={adjType}
                         onChange={(e) => setAdjType(e.target.value as 'PAYMENT_RECEIPT' | 'CREDIT_NOTE' | 'DEBIT_NOTE')}
-                        className="w-full border border-[#CBD5E1] rounded px-2.5 py-2 bg-white"
+                        className="w-full border border-[var(--ao-border-strong)] rounded px-2.5 py-2 bg-[var(--ao-surface)]"
                       >
                         <option value="PAYMENT_RECEIPT">PAYMENT_RECEIPT (updates Collected GST)</option>
                         <option value="CREDIT_NOTE">CREDIT_NOTE (reduces Invoiced Base)</option>
@@ -1973,40 +1973,40 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                         min={1}
                         value={adjRupees}
                         onChange={(e) => setAdjRupees(Number(e.target.value))}
-                        className="w-full border border-[#CBD5E1] rounded px-2.5 py-2 font-mono"
+                        className="w-full border border-[var(--ao-border-strong)] rounded px-2.5 py-2 font-mono"
                       />
                       <input
                         aria-label="Adjustment note"
                         value={adjNote}
                         onChange={(e) => setAdjNote(e.target.value)}
                         placeholder="Note (formula chars like = + - @ are neutralized in CSV)"
-                        className="w-full border border-[#CBD5E1] rounded px-2.5 py-2"
+                        className="w-full border border-[var(--ao-border-strong)] rounded px-2.5 py-2"
                       />
                       <button
                         type="submit"
                         disabled={uiState === 'offline'}
-                        className="w-full min-h-11 py-2 font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B] disabled:opacity-40"
+                        className="w-full min-h-11 py-2 font-medium text-white bg-[var(--ao-ink)] rounded hover:bg-[var(--ao-petrol-dark)] disabled:opacity-40"
                       >
                         Record Simulated Adjustment
                       </button>
                     </form>
-                    <p className="text-xs text-[#64748B]">
+                    <p className="text-xs text-[var(--ao-muted)]">
                       Tip: Enter a note starting with <span className="font-mono">=SUM(A1)</span> to verify RFC-4180 formula neutralization in the CSV preview.
                     </p>
 
                     {/* GST Tax Split Preview + SAC 9985 + Referral Credit Checker */}
-                    <div className="pt-3 border-t border-[#E2E8F0] space-y-2.5 text-xs">
+                    <div className="pt-3 border-t border-[var(--ao-border)] space-y-2.5 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold text-[#0F172A] uppercase">GST Invoice Split (SAC 9985)</span>
+                        <span className="font-semibold text-[var(--ao-ink)] uppercase">GST Invoice Split (SAC 9985)</span>
                         <button
                           type="button"
                           onClick={() => setIsInterStateGst((v) => !v)}
-                          className="min-h-11 px-3 border border-[#CBD5E1] rounded bg-[#F8FAFC] font-medium"
+                          className="min-h-11 px-3 border border-[var(--ao-border-strong)] rounded bg-[var(--ao-tonal-soft)] font-medium"
                         >
                           {isInterStateGst ? 'Inter-State (IGST 18%)' : 'Intra-State (CGST 9% + SGST 9%)'}
                         </button>
                       </div>
-                      <div className="font-mono bg-[#F8FAFC] border border-[#E2E8F0] rounded p-3 space-y-1">
+                      <div className="font-mono bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded p-3 space-y-1">
                         <div>Supplier GSTIN: 37AAACA0000A1Z5 (Synthetic)</div>
                         <div>Buyer GSTIN: 37AABCT1111B1Z2 (Synthetic)</div>
                         {isInterStateGst ? (
@@ -2019,15 +2019,15 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                         )}
                       </div>
 
-                      <div className="pt-2 border-t border-[#E2E8F0] space-y-2">
+                      <div className="pt-2 border-t border-[var(--ao-border)] space-y-2">
                         <div className="flex items-center justify-between">
-                          <span className="font-semibold text-[#0F172A]">Renewal-Only Referral Credit</span>
-                          <span className={`font-mono font-semibold ${referralCheck.eligible ? 'text-[#15803D]' : 'text-[#B45309]'}`}>
+                          <span className="font-semibold text-[var(--ao-ink)]">Renewal-Only Referral Credit</span>
+                          <span className={`font-mono font-semibold ${referralCheck.eligible ? 'text-[var(--ao-success-fg)]' : 'text-[var(--ao-warn-fg)]'}`}>
                             {referralCheck.eligible ? `ELIGIBLE (${formatINR(referralCheck.creditPaise, 0)})` : 'LOCKED'}
                           </span>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                          <label className="inline-flex items-center gap-2 min-h-11 px-2 border border-[#CBD5E1] rounded bg-white">
+                          <label className="inline-flex items-center gap-2 min-h-11 px-2 border border-[var(--ao-border-strong)] rounded bg-[var(--ao-surface)]">
                             <input type="checkbox" checked={refPaid} onChange={(e) => setRefPaid(e.target.checked)} />
                             <span>Invoice paid</span>
                           </label>
@@ -2037,30 +2037,30 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
                             min={0}
                             value={refDays}
                             onChange={(e) => setRefDays(Number(e.target.value))}
-                            className="w-24 min-h-11 border border-[#CBD5E1] rounded px-2 font-mono"
+                            className="w-24 min-h-11 border border-[var(--ao-border-strong)] rounded px-2 font-mono"
                           />
-                          <span className="self-center text-[#64748B]">days active (min 90)</span>
+                          <span className="self-center text-[var(--ao-muted)]">days active (min 90)</span>
                         </div>
                       </div>
                     </div>
                   </div>
 
-                  <div className="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-lg overflow-hidden">
-                    <div className="px-5 py-3 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-2">
+                  <div className="lg:col-span-7 bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg overflow-hidden">
+                    <div className="px-5 py-3 border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <h3 className="text-sm font-semibold text-[#0F172A]">Tally / Zoho CSV Export (Formula-Neutralized)</h3>
-                        <div className="text-xs text-[#64748B]">Exports: {state.csvExportedCount} · Worker fee column fixed at 0.00</div>
+                        <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Tally / Zoho CSV Export (Formula-Neutralized)</h3>
+                        <div className="text-xs text-[var(--ao-muted)]">Exports: {state.csvExportedCount} · Worker fee column fixed at 0.00</div>
                       </div>
                       <button
                         type="button"
                         onClick={handleDownloadCsv}
-                        className="inline-flex items-center gap-1.5 px-3 min-h-11 min-h-11 py-2 text-xs font-medium text-white bg-[#15803D] rounded hover:bg-[#166534]"
+                        className="inline-flex items-center gap-1.5 px-3 min-h-11 min-h-11 py-2 text-xs font-medium text-white bg-[var(--ao-success-fg)] rounded hover:bg-[var(--ao-petrol-dark)]"
                       >
                         <Download className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Download CSV</span>
                       </button>
                     </div>
-                    <pre className="p-4 text-xs font-mono leading-relaxed text-[#1E293B] bg-[#F8FAFC] overflow-x-auto max-h-[260px]">
+                    <pre className="p-4 text-xs font-mono text-[var(--ao-ink-soft)] bg-[var(--ao-tonal-soft)] overflow-x-auto max-h-[260px]">
                       {csvPreview}
                     </pre>
                   </div>
@@ -2073,21 +2073,21 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
 
       {/* Mapped OpenAPI operationId Reference (Engineering View) / Clean Trust Strip (Product View) */}
       {isEngineering ? (
-        <footer className="bg-white border border-[#E2E8F0] rounded-lg px-4 py-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F172A]">
-            <CheckCircle2 className="h-3.5 w-3.5 text-[#1D4ED8]" aria-hidden="true" />
+        <footer className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg px-4 py-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--ao-ink)]">
+            <CheckCircle2 className="h-3.5 w-3.5 text-[var(--ao-petrol)]" aria-hidden="true" />
             OpenAPI Mapping:
           </span>
           {mappedOps.map((m) => (
-            <span key={m.action} className="text-[#475569]">
-              {m.action} → <span className="font-mono font-semibold text-[#1D4ED8]">{m.operationId}</span>
+            <span key={m.action} className="text-[var(--ao-muted)]">
+              {m.action} → <span className="font-mono font-semibold text-[var(--ao-petrol)]">{m.operationId}</span>
             </span>
           ))}
         </footer>
       ) : (
-        <footer className="bg-white border border-[#E2E8F0] rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#475569]">
-          <span className="inline-flex items-center gap-1.5 font-medium text-[#0F172A]">
-            <CheckCircle2 className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
+        <footer className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ao-muted)]">
+          <span className="inline-flex items-center gap-1.5 font-medium text-[var(--ao-ink)]">
+            <CheckCircle2 className="h-3.5 w-3.5 text-[var(--ao-success-fg)]" aria-hidden="true" />
             Hotel-ready banquet staffing walkthrough
           </span>
           <span>Synthetic demo · Zero live charges · Zero personal data · ₹0 worker fee</span>
