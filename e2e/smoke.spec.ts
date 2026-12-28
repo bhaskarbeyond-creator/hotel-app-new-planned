@@ -15,7 +15,7 @@ async function openNavTab(page: Page, desktopLabel: string) {
 
 test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
   test('initial load, EN/తె/हि toggle, and 0 critical axe violations', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/dev');
     await expect(page.getByRole('button', { name: 'AtithiOps' })).toBeVisible();
 
     const axeResults = await new AxeBuilder({ page }).analyze();
@@ -61,7 +61,7 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
   });
 
   test('Product Shell lazy tab exposes login validation & Tenant ID field', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/dev');
     await openNavTab(page, 'Live App (/api/v1)');
 
     await expect(page.locator('#product-email')).toBeVisible();
@@ -77,7 +77,7 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
   });
 
   test('Workspace Hub lazy tab shows ACTIVATION BLOCKED and parses CSV onboarding roster', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/dev');
     await openNavTab(page, 'Workspace Hub');
 
     await page.getByRole('tab', { name: /City Readiness/i }).click();
@@ -116,7 +116,7 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
       expect(critical, `${label}: ${JSON.stringify(critical, null, 2)}`).toEqual([]);
     };
 
-    await page.goto('/');
+    await page.goto('/dev');
     await openNavTab(page, 'Workspace Hub');
 
     // Buyer Supervisor Muster (B13)
@@ -158,7 +158,7 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
   });
 
   test('All 132 Screens workbench shows 0 Missing, opens L2/O-01/E-08, and has 0 critical axe violations', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/dev');
     await openNavTab(page, 'Workspace Hub');
 
     await page.getByTestId('hub-tab-all-screens').click();
@@ -202,7 +202,7 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
       severeConsoleErrors.push(text);
     });
 
-    await page.goto('/');
+    await page.goto('/dev');
     await expect(page.getByTestId('primary-nav')).toBeVisible();
 
     const keyTabs: Array<{ label: string; expectHeadingOrSelector: () => Promise<void> }> = [
@@ -280,5 +280,33 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
 
     expect(pageErrors, `Uncaught pageerrors: ${pageErrors.join(' | ')}`).toEqual([]);
     expect(severeConsoleErrors, `Severe console errors: ${severeConsoleErrors.join(' | ')}`).toEqual([]);
+  });
+
+  test('standalone / landing page and /admin sign-in render free of workbench chrome', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: /Open Dashboard/i })).toBeVisible();
+    await expect(page.getByTestId('primary-nav')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Handover Pack/i })).toHaveCount(0);
+
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.innerWidth + 1);
+
+    await page.getByRole('button', { name: /^Sign In$/i }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.locator('#product-email')).toBeVisible();
+    await expect(page.getByTestId('primary-nav')).toHaveCount(0);
+
+    await page.goto('/admin');
+    await expect(page.locator('#product-email')).toHaveValue('admin@atithiops.demo');
+    await expect(page.locator('#product-password')).toBeVisible();
+    await expect(page.getByTestId('primary-nav')).toHaveCount(0);
+
+    const demoDetails = page.locator('details', { hasText: /Demo accounts/i });
+    await expect(demoDetails).toBeVisible();
+    expect(await demoDetails.evaluate((el) => (el as HTMLDetailsElement).open)).toBe(false);
   });
 });

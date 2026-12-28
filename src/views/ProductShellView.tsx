@@ -180,7 +180,31 @@ export interface ProductShellViewProps {
   onPersistenceModeChange?: (next: string) => void;
   initialAudience?: string;
   onAudienceChange?: (next: string) => void;
+  standalone?: boolean;
+  onNavigate?: (path: string) => void;
+  initialRoleHint?: UserRole;
 }
+
+const ROLE_ROUTE: Record<UserRole, string> = {
+  ADMIN: '/admin',
+  BUYER: '/buyer',
+  AGENCY: '/agency',
+  WORKER: '/worker',
+};
+
+const ROLE_DEFAULT_EMAIL: Record<UserRole, string> = {
+  ADMIN: 'admin@atithiops.demo',
+  BUYER: 'buyer@grandpalace.demo',
+  AGENCY: 'agency@deccancrew.demo',
+  WORKER: 'worker@deccancrew.demo',
+};
+
+const ROLE_WORKSPACE_EYEBROW: Record<UserRole, string> = {
+  ADMIN: 'AtithiOps HQ · Operator Console',
+  BUYER: 'Hotel & Venue Workspace',
+  AGENCY: 'Staffing Agency Workspace',
+  WORKER: 'Worker Shift Workspace · ₹0 Fee',
+};
 
 export function ProductShellView({
   authToken,
@@ -192,13 +216,23 @@ export function ProductShellView({
   onPersistenceModeChange,
   initialAudience,
   onAudienceChange,
+  standalone = false,
+  onNavigate,
+  initialRoleHint,
 }: ProductShellViewProps = {}) {
   const { lang, setLang, t } = useI18n();
   const pilotCity = useMemo(() => getPilotCity(), []);
   const isAdminDeepLink = useMemo(
-    () => typeof window !== 'undefined' && /^\/(admin|hq)\/?$/i.test(window.location.pathname),
-    []
+    () =>
+      initialRoleHint === 'ADMIN' ||
+      (typeof window !== 'undefined' && /^\/(admin|hq)\/?$/i.test(window.location.pathname)),
+    [initialRoleHint]
   );
+  const resolvedInitialRole: UserRole =
+    initialRoleHint ??
+    (typeof window !== 'undefined' && /^\/(admin|hq)\/?$/i.test(window.location.pathname)
+      ? 'ADMIN'
+      : 'BUYER');
   const loginEmailInputRef = useRef<HTMLInputElement | null>(null);
   const tenantInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -246,18 +280,16 @@ export function ProductShellView({
   }, [user]);
 
   // Login form state (per-user email + optional tenant + password; zero stored passwords)
-  const [email, setEmail] = useState(() =>
-    typeof window !== 'undefined' && /^\/(admin|hq)\/?$/i.test(window.location.pathname)
-      ? 'admin@atithiops.demo'
-      : 'buyer@grandpalace.demo'
-  );
+  const [email, setEmail] = useState(() => ROLE_DEFAULT_EMAIL[resolvedInitialRole]);
   const [tenantId, setTenantId] = useState('');
-  const [role, setRole] = useState<UserRole>(() =>
-    typeof window !== 'undefined' && /^\/(admin|hq)\/?$/i.test(window.location.pathname)
-      ? 'ADMIN'
-      : 'BUYER'
-  );
+  const [role, setRole] = useState<UserRole>(() => resolvedInitialRole);
   const [activeNavId, setActiveNavId] = useState<string>('bookings');
+  useEffect(() => {
+    if (!user && initialRoleHint) {
+      setRole(initialRoleHint);
+      setEmail(ROLE_DEFAULT_EMAIL[initialRoleHint]);
+    }
+  }, [initialRoleHint, user]);
   const [password, setPassword] = useState('');
   const [loginLoading, setLoginLoading] = useState(false);
 
@@ -825,6 +857,9 @@ export function ProductShellView({
     setUser(meRes.data);
     setCooldownSeconds(0);
     setToast(`Signed in as ${meRes.data.displayName} (${meRes.data.role})`);
+    if (standalone && onNavigate) {
+      onNavigate(ROLE_ROUTE[meRes.data.role]);
+    }
     await loadBookings({ activeToken: issuedToken, opGen });
   };
 
@@ -869,6 +904,9 @@ export function ProductShellView({
     );
     if (!queueCleanupError) {
       setToast('Signed out, cancelled in-flight requests, cleared drafts/offline queue, and revoked session token.');
+    }
+    if (standalone && onNavigate) {
+      onNavigate('/login');
     }
   };
 
@@ -1602,54 +1640,208 @@ export function ProductShellView({
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const renderHintButtons = (compact = false) => (
+    <div className="divide-y divide-[var(--ao-border)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] overflow-hidden">
+      {PILOT_HINTS.map((hint) => {
+        const isHighlighted =
+          (initialRoleHint ? hint.role === initialRoleHint : isAdminDeepLink && hint.role === 'ADMIN') &&
+          hint.tenantLabel === 'Tenant A';
+        return (
+          <button
+            key={`${hint.email}-${hint.role}`}
+            type="button"
+            onClick={() => {
+              sessionGuardRef.current.invalidate();
+              setEmail(hint.email);
+              setRole(hint.role);
+              setTenantId('');
+              setApiError(null);
+              setLoginLoading(false);
+            }}
+            className={`ao-focus w-full min-h-11 text-left ${compact ? 'px-3 py-2' : 'px-3.5 py-2.5'} flex items-center justify-between gap-3 transition-colors ${
+              isHighlighted
+                ? 'bg-[var(--ao-petrol-tint)] hover:bg-[var(--ao-hover-tint)]'
+                : 'bg-[var(--ao-surface)] hover:bg-[var(--ao-hover-tint)]'
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-[var(--ao-ink)] truncate">{hint.label}</div>
+              <div className="text-xs ao-tabular text-[var(--ao-muted)] truncate">{hint.email}</div>
+            </div>
+            <div className="text-right shrink-0">
+              <StatusPill tone={isHighlighted ? 'petrol' : 'neutral'} label={hint.role} showDot={false} mono />
+              <div className="text-xs text-[var(--ao-muted)] mt-0.5">{hint.tenantLabel}</div>
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const renderLoginFields = () => (
+    <>
+      <div className="space-y-1.5">
+        <label htmlFor="product-email" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
+          {t('auth.email')}
+        </label>
+        <input
+          ref={loginEmailInputRef}
+          id="product-email"
+          type="email"
+          required
+          autoComplete="username"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          className="ao-focus w-full min-h-11 px-3 text-sm border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
+        />
+      </div>
+      <div className="space-y-1.5">
+        <label htmlFor="product-role" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
+          {t('auth.role')}
+        </label>
+        <select
+          id="product-role"
+          value={role}
+          onChange={(e) => handleRoleSwitch(e.target.value as UserRole)}
+          className="ao-focus w-full min-h-11 px-3 text-sm border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
+        >
+          <option value="BUYER">{t('auth.role.BUYER')}</option>
+          <option value="AGENCY">{t('auth.role.AGENCY')}</option>
+          <option value="WORKER">{t('auth.role.WORKER')}</option>
+          <option value="ADMIN">{t('auth.role.ADMIN')}</option>
+        </select>
+      </div>
+      <div className="space-y-1.5">
+        <label htmlFor="product-tenant-id" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
+          {t('auth.tenantId')}
+        </label>
+        <input
+          ref={tenantInputRef}
+          id="product-tenant-id"
+          type="text"
+          autoComplete="organization"
+          value={tenantId}
+          onChange={(e) => setTenantId(e.target.value)}
+          placeholder="Optional — only if prompted"
+          className="ao-focus w-full min-h-11 px-3 text-xs ao-tabular border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
+        />
+      </div>
+      <div className="space-y-1.5">
+        <label htmlFor="product-password" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
+          {t('auth.password')}
+        </label>
+        <input
+          id="product-password"
+          type="password"
+          required
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder="Enter per-user account password"
+          className="ao-focus w-full min-h-11 px-3 text-sm border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
+        />
+      </div>
+      {cooldownSeconds > 0 && apiError?.status !== 429 && (
+        <OtpCooldownTimer secondsRemaining={cooldownSeconds} />
+      )}
+      <Button
+        type="submit"
+        variant="primary"
+        fullWidth
+        loading={loginLoading}
+        disabled={!online}
+      >
+        {loginLoading ? t('auth.signingIn') : t('auth.signIn')}
+      </Button>
+    </>
+  );
+
   return (
-    <div className="space-y-6">
-      <TopAppBar
-        eyebrow={isAdminDeepLink ? 'AtithiOps HQ · Operator Command' : `Live Workspace · ${pilotCity.name} (${pilotCity.code})`}
-        title="Banquet Reconciliation Lite — Live App (/api/v1)"
-        subtitle={`Audience: ${audience} · Persistence: ${persistenceMode} · ${pilotCity.currency} · ${pilotCity.timezone}`}
-        roleBadge={
-          <StatusPill
-            tone={user ? 'petrol' : isAdminDeepLink ? 'warn' : 'neutral'}
-            label={user ? `ROLE: ${user.role}` : isAdminDeepLink ? 'ADMIN HQ' : 'SIGN IN'}
-            mono
+    <div className={standalone ? 'min-h-screen flex flex-col bg-[var(--ao-canvas)] text-[var(--ao-ink)]' : 'space-y-6'}>
+      {standalone && !user ? (
+        <header className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 pt-4 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => onNavigate?.('/')}
+            className="ao-focus inline-flex items-center gap-2 min-h-11 text-base font-bold tracking-tight text-[var(--ao-ink)] rounded-[var(--ao-radius-sm)]"
+          >
+            <BrandMonogram size={28} title="" />
+            <span>AtithiOps</span>
+          </button>
+          <LanguageSelectorPill
+            value={lang}
+            onChange={setLang}
+            groupLabel={t('app.langSelectorLabel')}
           />
-        }
-        leadingAction={<BrandMonogram size={32} tone={isAdminDeepLink ? 'brass' : 'petrol'} title="" />}
-        secondaryActions={
-          <div className="flex flex-wrap items-center gap-2">
-            <LanguageSelectorPill
-              value={lang}
-              onChange={setLang}
-              groupLabel={t('app.langSelectorLabel')}
-              className="hidden sm:inline-flex"
+        </header>
+      ) : (
+        <TopAppBar
+          eyebrow={
+            standalone && user
+              ? ROLE_WORKSPACE_EYEBROW[user.role]
+              : isAdminDeepLink
+                ? 'AtithiOps HQ · Operator Command'
+                : `Live Workspace · ${pilotCity.name} (${pilotCity.code})`
+          }
+          title={
+            standalone && user
+              ? user.displayName
+              : 'Banquet Reconciliation Lite — Live App (/api/v1)'
+          }
+          subtitle={
+            standalone && user
+              ? `${pilotCity.name} · ${pilotCity.currency} · ${pilotCity.timezone}`
+              : `Audience: ${audience} · Persistence: ${persistenceMode} · ${pilotCity.currency} · ${pilotCity.timezone}`
+          }
+          roleBadge={
+            <StatusPill
+              tone={user ? 'petrol' : isAdminDeepLink ? 'warn' : 'neutral'}
+              label={user ? (standalone ? user.role : `ROLE: ${user.role}`) : isAdminDeepLink ? 'ADMIN HQ' : 'SIGN IN'}
+              mono
             />
-            {user && lastSyncedAt && (
-              <StaleDataChip
-                lastSyncedLabel={lastSyncedAt}
-                onRefresh={() => {
-                  void loadBookings();
-                  if (selectedId) void loadBookingDetail(selectedId);
-                }}
+          }
+          leadingAction={<BrandMonogram size={32} tone={isAdminDeepLink || (standalone && user?.role === 'ADMIN') ? 'brass' : 'petrol'} title="" />}
+          secondaryActions={
+            <div className="flex flex-wrap items-center gap-2">
+              <LanguageSelectorPill
+                value={lang}
+                onChange={setLang}
+                groupLabel={t('app.langSelectorLabel')}
+                className="hidden sm:inline-flex"
               />
-            )}
-          </div>
-        }
-        primaryAction={
-          user ? (
-            <Button
-              variant="secondary"
-              onClick={handleLogout}
-              disabled={actionBusy}
-              leftIcon={<LogOut className="h-3.5 w-3.5" aria-hidden="true" />}
-              className="text-xs"
-            >
-              {t('auth.signOut')}
-            </Button>
-          ) : undefined
-        }
-        className="rounded-[var(--ao-radius-card)] border shadow-[var(--ao-elevation-1)]"
-      />
+              {user && lastSyncedAt && (
+                <StaleDataChip
+                  lastSyncedLabel={lastSyncedAt}
+                  onRefresh={() => {
+                    void loadBookings();
+                    if (selectedId) void loadBookingDetail(selectedId);
+                  }}
+                />
+              )}
+            </div>
+          }
+          primaryAction={
+            user ? (
+              <Button
+                variant="secondary"
+                onClick={handleLogout}
+                disabled={actionBusy}
+                leftIcon={<LogOut className="h-3.5 w-3.5" aria-hidden="true" />}
+                className="text-xs"
+              >
+                {t('auth.signOut')}
+              </Button>
+            ) : undefined
+          }
+          className={
+            standalone
+              ? 'bg-[var(--ao-surface)] border-b border-[var(--ao-border)]'
+              : 'rounded-[var(--ao-radius-card)] border shadow-[var(--ao-elevation-1)]'
+          }
+        />
+      )}
+
+      <div className={standalone ? 'flex-1 w-full max-w-[1320px] mx-auto px-4 sm:px-6 py-6 space-y-6' : 'space-y-6'}>
 
       {!online && <OfflineBanner message={t('state.offline.title')} />}
       {/* P1-09A: Never expose a previous user's draft title or Restore action before authentication */}
@@ -1693,133 +1885,78 @@ export function ProductShellView({
       {renderApiError()}
 
       {!user ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <form
-            onSubmit={handleLogin}
-            className="lg:col-span-6 bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] shadow-[var(--ao-elevation-2)] p-6 space-y-4"
-          >
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-[var(--ao-ink)]">{t('auth.title')}</h2>
-            </div>
-            <p className="text-xs text-[var(--ao-ink-soft)]">
-              {t('auth.subtitle')}
-            </p>
-            <div className="space-y-1.5">
-              <label htmlFor="product-email" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
-                {t('auth.email')}
-              </label>
-              <input
-                ref={loginEmailInputRef}
-                id="product-email"
-                type="email"
-                required
-                autoComplete="username"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="ao-focus w-full min-h-11 px-3 text-sm border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="product-role" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
-                {t('auth.role')}
-              </label>
-              <select
-                id="product-role"
-                value={role}
-                onChange={(e) => handleRoleSwitch(e.target.value as UserRole)}
-                className="ao-focus w-full min-h-11 px-3 text-sm border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
-              >
-                <option value="BUYER">{t('auth.role.BUYER')}</option>
-                <option value="AGENCY">{t('auth.role.AGENCY')}</option>
-                <option value="WORKER">{t('auth.role.WORKER')}</option>
-                <option value="ADMIN">{t('auth.role.ADMIN')}</option>
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="product-tenant-id" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
-                {t('auth.tenantId')}
-              </label>
-              <input
-                ref={tenantInputRef}
-                id="product-tenant-id"
-                type="text"
-                autoComplete="organization"
-                value={tenantId}
-                onChange={(e) => setTenantId(e.target.value)}
-                placeholder="Optional — only if prompted"
-                className="ao-focus w-full min-h-11 px-3 text-xs ao-tabular border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="product-password" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
-                {t('auth.password')}
-              </label>
-              <input
-                id="product-password"
-                type="password"
-                required
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter per-user account password"
-                className="ao-focus w-full min-h-11 px-3 text-sm border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
-              />
-            </div>
-            {cooldownSeconds > 0 && apiError?.status !== 429 && (
-              <OtpCooldownTimer secondsRemaining={cooldownSeconds} />
-            )}
-            <Button
-              type="submit"
-              variant="primary"
-              fullWidth
-              loading={loginLoading}
-              disabled={!online}
+        standalone ? (
+          <div className="max-w-md mx-auto py-6 space-y-5">
+            <form
+              onSubmit={handleLogin}
+              className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] shadow-[var(--ao-elevation-2)] p-6 space-y-4"
             >
-              {loginLoading ? t('auth.signingIn') : t('auth.signIn')}
-            </Button>
-          </form>
-
-          <SurfaceCard as="section" elevation={1} padding="md" className="lg:col-span-6 space-y-3">
-            <h2 className="text-sm font-semibold text-[var(--ao-ink)]">Synthetic Pilot Account Hints</h2>
-            <p className="text-xs text-[var(--ao-muted)]">
-              Select a synthetic account to autofill email and role. Account passwords are never stored, exposed, or prefilled in the browser.
-            </p>
-            <div className="divide-y divide-[var(--ao-border)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] overflow-hidden">
-              {PILOT_HINTS.map((hint) => {
-                const isHighlighted = isAdminDeepLink && hint.role === 'ADMIN' && hint.tenantLabel === 'Tenant A';
-                return (
-                  <button
-                    key={`${hint.email}-${hint.role}`}
-                    type="button"
-                    onClick={() => {
-                      sessionGuardRef.current.invalidate();
-                      setEmail(hint.email);
-                      setRole(hint.role);
-                      setTenantId('');
-                      setApiError(null);
-                      setLoginLoading(false);
-                    }}
-                    className={`ao-focus w-full min-h-11 text-left px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors ${
-                      isHighlighted
-                        ? 'bg-[var(--ao-petrol-tint)] hover:bg-[var(--ao-hover-tint)]'
-                        : 'bg-[var(--ao-surface)] hover:bg-[var(--ao-hover-tint)]'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-[var(--ao-ink)] truncate">{hint.label}</div>
-                      <div className="text-xs ao-tabular text-[var(--ao-muted)] truncate">{hint.email}</div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <StatusPill tone={isHighlighted ? 'petrol' : 'neutral'} label={hint.role} showDot={false} mono />
-                      <div className="text-xs text-[var(--ao-muted)] mt-0.5">{hint.tenantLabel}</div>
-                    </div>
-                  </button>
-                );
-              })}
+              <div className="text-center space-y-2 pb-1">
+                <BrandMonogram size={40} tone={initialRoleHint === 'ADMIN' || isAdminDeepLink ? 'brass' : 'petrol'} title="" />
+                <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--ao-ink)]">
+                  {t('auth.title')}
+                </h1>
+                <p className="text-xs text-[var(--ao-ink-soft)]">
+                  {initialRoleHint === 'ADMIN' || isAdminDeepLink
+                    ? 'Operator command sign-in (ADMIN).'
+                    : 'Role-isolated workspace for hotels, agencies, and shift crews.'}
+                </p>
+              </div>
+              {renderLoginFields()}
+              <details className="pt-2 border-t border-[var(--ao-border)]">
+                <summary className="ao-focus cursor-pointer text-xs font-medium text-[var(--ao-muted)] hover:text-[var(--ao-ink)] min-h-11 flex items-center rounded-[var(--ao-radius-sm)]">
+                  Demo accounts (local sandbox)
+                </summary>
+                <div className="pt-2 space-y-2">
+                  <p className="text-xs text-[var(--ao-muted)]">
+                    Select an account to autofill email and role. Passwords are never stored or prefilled.
+                  </p>
+                  {renderHintButtons(true)}
+                </div>
+              </details>
+            </form>
+            <div className="flex items-center justify-between gap-3 text-xs text-[var(--ao-muted)] px-1">
+              <button
+                type="button"
+                onClick={() => onNavigate?.('/')}
+                className="ao-focus min-h-11 px-1 hover:text-[var(--ao-ink)] underline rounded-[var(--ao-radius-sm)]"
+              >
+                ← Back to home
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate?.('/dev')}
+                className="ao-focus min-h-11 px-1 hover:text-[var(--ao-ink)] underline rounded-[var(--ao-radius-sm)]"
+              >
+                Engineering Workbench
+              </button>
             </div>
-          </SurfaceCard>
-        </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <form
+              onSubmit={handleLogin}
+              className="lg:col-span-6 bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] shadow-[var(--ao-elevation-2)] p-6 space-y-4"
+            >
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+                <h2 className="text-base font-semibold text-[var(--ao-ink)]">{t('auth.title')}</h2>
+              </div>
+              <p className="text-xs text-[var(--ao-ink-soft)]">
+                {t('auth.subtitle')}
+              </p>
+              {renderLoginFields()}
+            </form>
+
+            <SurfaceCard as="section" elevation={1} padding="md" className="lg:col-span-6 space-y-3">
+              <h2 className="text-sm font-semibold text-[var(--ao-ink)]">Synthetic Pilot Account Hints</h2>
+              <p className="text-xs text-[var(--ao-muted)]">
+                Select a synthetic account to autofill email and role. Account passwords are never stored, exposed, or prefilled in the browser.
+              </p>
+              {renderHintButtons(false)}
+            </SurfaceCard>
+          </div>
+        )
       ) : (
         <div className="flex flex-col lg:flex-row gap-6 items-start">
           <div className="hidden lg:flex sticky top-0 self-start rounded-[var(--ao-radius-card)] overflow-hidden border border-[var(--ao-border)] shadow-[var(--ao-elevation-1)]">
@@ -1986,14 +2123,14 @@ export function ProductShellView({
                       <label htmlFor="booking-search" className="sr-only">
                         Filter loaded page bookings
                       </label>
-                      <Search className="h-3.5 w-3.5 text-[var(--ao-muted)] absolute left-2.5 top-3.5" aria-hidden="true" />
+                      <Search className="h-3.5 w-3.5 text-[var(--ao-muted)] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
                       <input
                         id="booking-search"
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Filter loaded page (title, role, ID)…"
-                        className="w-full min-h-11 pl-8 pr-2.5 text-xs border border-[var(--ao-border-strong)] rounded-md"
+                        className="w-full min-h-11 pl-9 pr-3 text-xs border border-[var(--ao-border-strong)] rounded-md"
                       />
                     </div>
                     <label htmlFor="booking-status-filter" className="sr-only">
@@ -2228,7 +2365,7 @@ export function ProductShellView({
                               type="button"
                               disabled={actionBusy}
                               onClick={() => void handleTransitionStatus(detail.booking, nextSt)}
-                              className="min-h-11 px-3 py-1.5 text-xs font-mono font-medium bg-[var(--ao-tonal-soft)] border border-[var(--ao-border-strong)] text-[var(--ao-ink)] rounded hover:bg-[var(--ao-border)] disabled:opacity-60"
+                              className="min-h-11 px-3 py-1.5 text-xs font-mono font-medium bg-[var(--ao-tonal-soft)] border border-[var(--ao-border-strong)] text-[var(--ao-ink)] rounded hover:bg-[var(--ao-hover-tint)] disabled:opacity-60"
                             >
                               → {nextSt}
                             </button>
@@ -2595,20 +2732,39 @@ export function ProductShellView({
         </div>
       )}
 
-      <footer className="bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-lg px-4 py-3 text-[11px] text-[var(--ao-muted)] space-y-1">
-        <p>
-          <strong className="text-[var(--ao-ink)]">Multi-City Rollout:</strong>{' '}
-          {CITY_LAUNCH_REGISTRY.map((c) => `${c.name} (${c.code}${c.launchStatus === 'PILOT' ? ' · Pilot #1' : ''})`).join(', ')} — Currency: INR, Timezone: Asia/Kolkata.
-        </p>
-        <p>
-          <strong className="text-[var(--ao-ink)]">Privacy &amp; Grievance (DPDP Act 2023):</strong> Synthetic pilot data only; session Bearer tokens are kept strictly in memory, cancelled on logout, and durably revoked server-side. Grievance Officer contact: pending pilot entity incorporation.
-        </p>
-        <p>
-          <strong className="text-[var(--ao-ink)]">FY 2026–27 Tax &amp; SAC Notice:</strong> TDS reference{' '}
-          <span className="font-mono">§393 (Income-tax Act 2025, formerly 194-O — CA confirmation required)</span>. SAC codes{' '}
-          <span className="font-mono">998513 / 998514 / 998519 / 998596 / 998315</span> pending CA confirmation (no predetermined <span className="font-mono">998434</span> SaaS SAC).
-        </p>
-      </footer>
+      </div>
+
+      {standalone ? (
+        user ? (
+          <footer className="border-t border-[var(--ao-border)] bg-[var(--ao-surface)]">
+            <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--ao-muted)]">
+              <span>AtithiOps · {pilotCity.currency} · {pilotCity.timezone} · Sandbox session</span>
+              <button
+                type="button"
+                onClick={() => onNavigate?.('/dev')}
+                className="ao-focus min-h-11 px-1 text-xs text-[var(--ao-muted)] hover:text-[var(--ao-ink)] underline rounded-[var(--ao-radius-sm)]"
+              >
+                Engineering Workbench → /dev
+              </button>
+            </div>
+          </footer>
+        ) : null
+      ) : (
+        <footer className="bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-lg px-4 py-3 text-[11px] text-[var(--ao-muted)] space-y-1">
+          <p>
+            <strong className="text-[var(--ao-ink)]">Multi-City Rollout:</strong>{' '}
+            {CITY_LAUNCH_REGISTRY.map((c) => `${c.name} (${c.code}${c.launchStatus === 'PILOT' ? ' · Pilot #1' : ''})`).join(', ')} — Currency: INR, Timezone: Asia/Kolkata.
+          </p>
+          <p>
+            <strong className="text-[var(--ao-ink)]">Privacy &amp; Grievance (DPDP Act 2023):</strong> Synthetic pilot data only; session Bearer tokens are kept strictly in memory, cancelled on logout, and durably revoked server-side. Grievance Officer contact: pending pilot entity incorporation.
+          </p>
+          <p>
+            <strong className="text-[var(--ao-ink)]">FY 2026–27 Tax &amp; SAC Notice:</strong> TDS reference{' '}
+            <span className="font-mono">§393 (Income-tax Act 2025, formerly 194-O — CA confirmation required)</span>. SAC codes{' '}
+            <span className="font-mono">998513 / 998514 / 998519 / 998596 / 998315</span> pending CA confirmation (no predetermined <span className="font-mono">998434</span> SaaS SAC).
+          </p>
+        </footer>
+      )}
     </div>
   );
 }

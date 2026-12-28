@@ -2,11 +2,10 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
-import React, { Suspense, lazy, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Download, Menu, X } from 'lucide-react';
 import type { ZipBuildSummary } from './utils/zipPackager';
 import { I18nProvider, SUPPORTED_LANGUAGES, useI18n, type I18nKey } from './i18n';
-import { PWAInstallButton } from './components/PWAInstallButton';
 import type { ClientSessionUser } from './domain/productApiClient';
 import { BrandMonogram } from './ui/BrandMonogram';
 
@@ -35,6 +34,12 @@ const ProductShellView = lazy(() =>
 const EnterpriseHubView = lazy(() =>
   import('./views/EnterpriseHubView').then((m) => ({ default: m.EnterpriseHubView }))
 );
+const LandingPage = lazy(() =>
+  import('./views/LandingPage').then((m) => ({ default: m.LandingPage }))
+);
+const PWAInstallButton = lazy(() =>
+  import('./components/PWAInstallButton').then((m) => ({ default: m.PWAInstallButton }))
+);
 
 function ViewChunkFallback() {
   return (
@@ -54,6 +59,16 @@ function ViewChunkFallback() {
 
 type TopSection = 'executive' | 'audit' | 'commercial' | 'architecture' | 'prototype' | 'wireframes' | 'hub' | 'live';
 export type AppViewMode = 'product' | 'engineering';
+type AppRoute = { mode: 'landing' | 'standalone' | 'workbench'; roleHint?: ClientSessionUser['role'] };
+
+const parseAppRoute = (p: string, s: string): AppRoute => {
+  if (/^\/dev(\/|$)/i.test(p) || /[?&]workbench=1\b/.test(s)) return { mode: 'workbench' };
+  if (/^\/(admin|hq)\/?$/i.test(p)) return { mode: 'standalone', roleHint: 'ADMIN' };
+  if (/^\/buyer\/?$/i.test(p)) return { mode: 'standalone', roleHint: 'BUYER' };
+  if (/^\/agency\/?$/i.test(p)) return { mode: 'standalone', roleHint: 'AGENCY' };
+  if (/^\/worker\/?$/i.test(p)) return { mode: 'standalone', roleHint: 'WORKER' };
+  return /^\/login\/?$/i.test(p) ? { mode: 'standalone' } : { mode: 'landing' };
+};
 
 const NAV_ITEMS: Array<{ id: TopSection; labelKey: I18nKey }> = [
   { id: 'executive', labelKey: 'nav.executive' },
@@ -116,9 +131,8 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, Er
 
 function AppShell() {
   const { lang, setLang, t } = useI18n();
-  const [section, setSection] = useState<TopSection>(() =>
-    /^\/(admin|hq)\/?$/i.test(location.pathname) ? 'live' : 'executive'
-  );
+  const [route, setRoute] = useState<AppRoute>(() => parseAppRoute(location.pathname, location.search));
+  const [section, setSection] = useState<TopSection>('executive');
   const [viewMode, setViewMode] = useState<AppViewMode>('product');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [zipLoading, setZipLoading] = useState(false);
@@ -153,11 +167,55 @@ function AppShell() {
     }
   };
 
+  useEffect(() => {
+    const onPop = () => setRoute(parseAppRoute(location.pathname, location.search));
+    addEventListener('popstate', onPop);
+    return () => removeEventListener('popstate', onPop);
+  }, []);
+
+  const navigatePath = (path: string) => {
+    if (location.pathname + location.search !== path) history.pushState(null, '', path);
+    setRoute(parseAppRoute(location.pathname, location.search));
+    setMobileMenuOpen(false);
+    scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const navigate = (next: TopSection) => {
     setSection(next);
     setMobileMenuOpen(false);
     scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const productProps = {
+    authToken: productAuthToken,
+    onAuthTokenChange: handleProductAuthTokenChange,
+    authUser: productAuthUser,
+    onAuthUserChange: setProductAuthUser,
+    onSelectedBookingIdChange: setProductSelectedBookingId,
+    initialPersistenceMode: productPersistenceMode,
+    onPersistenceModeChange: setProductPersistenceMode,
+    initialAudience: productAudience,
+    onAudienceChange: setProductAudience,
+  };
+
+  if (route.mode !== 'workbench') {
+    return (
+      <AppErrorBoundary key={route.mode}>
+        <Suspense fallback={<ViewChunkFallback />}>
+          {route.mode === 'landing' ? (
+            <LandingPage onNavigate={navigatePath} />
+          ) : (
+            <ProductShellView
+              standalone
+              onNavigate={navigatePath}
+              initialRoleHint={route.roleHint}
+              {...productProps}
+            />
+          )}
+        </Suspense>
+      </AppErrorBoundary>
+    );
+  }
 
   return (
     <AppErrorBoundary>
@@ -241,7 +299,9 @@ function AppShell() {
                   </button>
                 ))}
               </div>
-              <PWAInstallButton />
+              <Suspense fallback={null}>
+                <PWAInstallButton />
+              </Suspense>
               <button
                 type="button"
                 onClick={handleDownloadZip}
@@ -371,19 +431,7 @@ function AppShell() {
                   authoritativeShiftId={productSelectedBookingId}
                 />
               )}
-              {section === 'live' && (
-                <ProductShellView
-                  authToken={productAuthToken}
-                  onAuthTokenChange={handleProductAuthTokenChange}
-                  authUser={productAuthUser}
-                  onAuthUserChange={setProductAuthUser}
-                  onSelectedBookingIdChange={setProductSelectedBookingId}
-                  initialPersistenceMode={productPersistenceMode}
-                  onPersistenceModeChange={setProductPersistenceMode}
-                  initialAudience={productAudience}
-                  onAudienceChange={setProductAudience}
-                />
-              )}
+              {section === 'live' && <ProductShellView {...productProps} />}
             </Suspense>
           </AppErrorBoundary>
         </main>

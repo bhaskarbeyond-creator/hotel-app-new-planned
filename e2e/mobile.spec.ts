@@ -72,7 +72,7 @@ test.describe('AtithiOps Wave T Mobile Viewport & Offline Recovery (375x812)', (
       pageErrors.push(err.message);
     });
 
-    await page.goto('/');
+    await page.goto('/dev');
     await expect(page.getByRole('button', { name: 'AtithiOps' })).toBeVisible();
     await assertNoHorizontalOverflow(page, 'Initial load');
     await assertPrimaryTouchTargets(page, 'Initial load');
@@ -111,7 +111,7 @@ test.describe('AtithiOps Wave T Mobile Viewport & Offline Recovery (375x812)', (
       pageErrors.push(err.message);
     });
 
-    await page.goto('/');
+    await page.goto('/dev');
     await expect(page.getByRole('button', { name: 'AtithiOps' })).toBeVisible();
 
     // Go offline and enqueue the same CLOCK_QR idempotencyKey twice into IndexedDB
@@ -378,7 +378,7 @@ test.describe('AtithiOps Wave T Mobile Viewport & Offline Recovery (375x812)', (
       pageErrors.push(err.message);
     });
 
-    await page.goto('/');
+    await page.goto('/dev');
     await expect(page.getByRole('button', { name: 'AtithiOps' })).toBeVisible();
 
     const menuBtn = page.getByRole('button', { name: /Open menu/i });
@@ -413,6 +413,26 @@ test.describe('AtithiOps Wave T Mobile Viewport & Offline Recovery (375x812)', (
     // Restore English
     await mobileNav.getByRole('button', { name: 'English' }).click();
     await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('en');
+    expect(pageErrors, `Uncaught page errors: ${pageErrors.join(' | ')}`).toEqual([]);
+  });
+
+  test('standalone / and /login have zero overflow and >=44px primary buttons at 375x812', async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: /Open Dashboard/i })).toBeVisible();
+    await expect(page.getByTestId('primary-nav')).toHaveCount(0);
+    await assertNoHorizontalOverflow(page, 'Standalone /');
+    await assertPrimaryTouchTargets(page, 'Standalone /');
+
+    await page.getByRole('button', { name: /Open Dashboard/i }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.locator('#product-email')).toBeVisible();
+    await expect(page.getByTestId('primary-nav')).toHaveCount(0);
+    await assertNoHorizontalOverflow(page, 'Standalone /login');
+    await assertPrimaryTouchTargets(page, 'Standalone /login');
+
     expect(pageErrors, `Uncaught page errors: ${pageErrors.join(' | ')}`).toEqual([]);
   });
 });
