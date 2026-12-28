@@ -1,6 +1,6 @@
-# AtithiOps V3.4.1 — Hospitality Intelligence Reusable UI Kit (`ui-kit/`)
+# AtithiOps V3.4.2 — Hospitality Intelligence Reusable UI Kit (`ui-kit/`)
 
-> **Status:** Design Kit **ONLY** · **Version `3.4.1`** — **ZERO changes** to application code (`src/`, `server/`, `db/`, `package.json`, `package-lock.json`).
+> **Status:** Design Kit **ONLY** · **Version `3.4.2`** — **ZERO changes** to application code (`src/`, `server/`, `db/`, `package.json`, `package-lock.json`).
 > **Baseline:** Approved V3 "Hospitality Intelligence" direction · **Light Mode ONLY (NO dark mode)**.
 > **Platforms:** **Web** (CSS / React / Tailwind v4) · **Android** (Jetpack Compose / Material 3) · **iOS** (SwiftUI / Human Interface Guidelines).
 
@@ -10,11 +10,11 @@
 
 ```text
 ui-kit/
-├── README.md                          # Architecture, rules, adoption guide (v3.4.1)
+├── README.md                          # Architecture, rules, adoption guide (v3.4.2)
 ├── tokens/
-│   ├── tokens.json                    # W3C DTCG single source of truth ($value/$type/$extensions, v3.4.1)
+│   ├── tokens.json                    # DTCG-inspired AtithiOps token format ($value/$type/$extensions, v3.4.2)
 │   ├── elevation-motion-z.json        # Parity-checked elevation 0..4, motion, z-index, breakpoints (ref -> media-packs.json icons)
-│   ├── media-packs.json               # Canonical Brand Mark vs native UI icons, motion, M3 privacy, charts, 12 multi-tone SVGs (v3.4.1)
+│   ├── media-packs.json               # Canonical Brand Mark vs native UI icons, motion, M3 privacy, charts, 12 multi-tone SVGs (v3.4.2)
 │   ├── web.css                        # Generated CSS custom properties + elevation/motion/z/bp/Indic/reduced-motion
 │   ├── ios.swift                      # Generated SwiftUI AtithiTheme tokens (44pt + Dynamic Type + elevation/motion/z/bp/Indic)
 │   └── android.kt                     # Generated Jetpack Compose M3 tokens (48dp + FontFamily + Indic lineHeightSp + elevation/motion/z/bp)
@@ -22,9 +22,9 @@ ui-kit/
 │   ├── LICENSE                        # MIT license — original in-house AtithiOps geometric SVG authorship
 │   └── *.svg                          # 12 lightweight multi-tone Light-Mode-only geometric SVG illustrations
 ├── scripts/
-│   └── generate-tokens.mjs            # Deterministic generator (0 npm deps, CRLF-safe) + unrounded WCAG AA, source light-mode, parity & drift gates
+│   └── generate-tokens.mjs            # Deterministic generator (0 npm deps, CRLF-safe) + SVG palette, unrounded WCAG AA, source light-mode, parity & drift gates
 ├── components/
-│   └── COMPONENT_CATALOG.md           # 100 universal elements × 12 families × 17 UX states × 3 platforms (v3.4.1)
+│   └── COMPONENT_CATALOG.md           # 100 universal elements × 12 families × 17 UX states × 3 platforms (v3.4.2)
 └── preview/
     └── index.html                     # Mobile-safe live gallery (system fonts default; optional webfonts commented out)
 ```
@@ -44,3 +44,4 @@ ui-kit/
    - Never expose raw Aadhaar/PAN/OTP/phone/email/bank/exact GPS — masked last-4 (`••••4821`) only.
 6. **Privacy-Hardened Analytics & Legend Every Viz:** Every chart shows scale/window/unit, and funnel charts show **both** cumulative `%` and **per-step `%` drop** (`−10.0%` / `−11.1%` / `−12.5%`). M3 zone maps enforce `k >= 5`, minimum 60-minute bucketing, rounded count bands, overlapping-query delta suppression, and cooldown/rate-limiting against differencing attacks.
 7. **Zero App Coupling:** Nothing in `src/` imports `ui-kit/` yet. Implementation begins only after **unanimous `10 / 10` acceptance** from all 3 brutal auditors (`arena.ai`, DeepSeek, ChatGPT).
+8. **Token Format Note:** Token manifests use the **DTCG-inspired AtithiOps token format** (`$value`, `$type`, and `$extensions.com.atithiops`) with pragmatic hex/number/CSS-string leaf values rather than strict DTCG 2025.10 color/dimension object serialization.

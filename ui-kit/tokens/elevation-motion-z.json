@@ -1,8 +1,9 @@
 {
-  "$schema": "https://design-tokens.org/draft/2025-10/schema.json",
   "meta": {
     "name": "AtithiOps V3 Universal UI Kit — Layout, Z-Index, Motion, Grid & Breakpoints",
-    "version": "3.4.1",
+    "version": "3.4.2",
+    "format": "DTCG-inspired AtithiOps token format",
+    "formatNote": "Uses $value, $type, and $extensions.com.atithiops conventions with pragmatic hex/number/CSS-string leaf values rather than strict DTCG 2025.10 color/dimension object serialization.",
     "mode": "light-only",
     "canonicalSource": "./tokens.json",
     "coverage": "100% universal Web + Android + iOS foundations (strict parity with tokens.json, enforced by generate-tokens.mjs)"

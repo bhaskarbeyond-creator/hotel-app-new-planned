@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * AtithiOps V3 Universal UI Kit — Deterministic Token Generator & Quality Gate (v3.4.1)
+ * AtithiOps V3 Universal UI Kit — Deterministic Token Generator & Quality Gate (v3.4.2)
  *
  * Single source of truth: ui-kit/tokens/tokens.json (+ parity-verified elevation-motion-z.json & media-packs.json)
+ * Format: DTCG-inspired AtithiOps token format ($value, $type, $extensions.com.atithiops).
  * Outputs:
  *   - ui-kit/tokens/web.css
  *   - ui-kit/tokens/ios.swift
@@ -10,11 +11,12 @@
  *
  * Built-in gates:
  *   1. Source-level Light-Mode-Only assertion (meta.mode === "light-only", invariants.darkMode === false)
- *   2. Cross-file version, DTCG $extensions & canonical token parity assertions
+ *   2. Cross-file version, DTCG-inspired $extensions & canonical token parity assertions
  *   3. Border-only constraint assertion on color.border.control
  *   4. Unrounded mathematical WCAG 2.1 AA contrast matrix (15/15 pairs evaluated BEFORE display rounding)
- *   5. Generated-output dark-mode ban lint
- *   6. --check mode for CI drift detection with CRLF -> LF normalization (exits 1 if any output diverges)
+ *   5. Automated SVG palette-hygiene gate (12/12 SVGs, zero off-palette hexes vs tokens.json)
+ *   6. Generated-output dark-mode ban lint
+ *   7. --check mode for CI drift detection with CRLF -> LF normalization (exits 1 if any output diverges)
  */
 
 import fs from 'node:fs';
@@ -819,7 +821,46 @@ for (const [name, content] of [['web.css', css], ['ios.swift', swift], ['android
 }
 
 // ---------------------------------------------------------------------------
-// Gate 5: Write or CI Drift Check (--check with CRLF -> LF normalization)
+// Gate 5: Automated SVG Palette-Hygiene Gate (12/12 SVGs, 0 off-palette hexes)
+// ---------------------------------------------------------------------------
+const approvedPalette = new Set();
+const collectHexes = (node) => {
+  if (!node || typeof node !== 'object') return;
+  if (typeof node.$value === 'string' && /^#[0-9a-fA-F]{6}$/.test(node.$value)) {
+    approvedPalette.add(node.$value.toUpperCase());
+  }
+  for (const child of Object.values(node)) {
+    if (child && typeof child === 'object') collectHexes(child);
+  }
+};
+collectHexes(tokens.color);
+collectHexes(tokens.interaction);
+
+const illustrationsDir = path.resolve(__dirname, '..', 'illustrations');
+const svgFiles = fs.existsSync(illustrationsDir)
+  ? fs.readdirSync(illustrationsDir).filter((f) => f.endsWith('.svg')).sort()
+  : [];
+if (svgFiles.length !== 12) {
+  failGate(`SVG palette gate failed: expected exactly 12 *.svg files in ui-kit/illustrations/ (found ${svgFiles.length}).`);
+}
+const offPaletteHits = [];
+for (const file of svgFiles) {
+  const svgText = fs.readFileSync(path.join(illustrationsDir, file), 'utf8');
+  const hexes = svgText.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
+  for (const hex of hexes) {
+    const upper = hex.toUpperCase();
+    if (!/^#[0-9A-F]{6}$/.test(upper) || !approvedPalette.has(upper)) {
+      offPaletteHits.push(`${file}:${hex}`);
+    }
+  }
+}
+if (offPaletteHits.length > 0) {
+  failGate(`SVG palette gate failed: off-palette hex literal(s) found: ${offPaletteHits.join(', ')}`);
+}
+console.log(`SVG PALETTE GATE: PASS (${svgFiles.length}/12 SVGs, 0 off-palette hexes)`);
+
+// ---------------------------------------------------------------------------
+// Gate 6: Write or CI Drift Check (--check with CRLF -> LF normalization)
 // ---------------------------------------------------------------------------
 const outputs = [
   ['web.css', css],

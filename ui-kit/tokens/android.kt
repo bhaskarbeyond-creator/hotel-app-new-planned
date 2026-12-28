@@ -1,4 +1,4 @@
-// GENERATED FROM ui-kit/tokens/tokens.json (v3.4.1) — DO NOT EDIT MANUALLY.
+// GENERATED FROM ui-kit/tokens/tokens.json (v3.4.2) — DO NOT EDIT MANUALLY.
 // Run: node ui-kit/scripts/generate-tokens.mjs
 // Light Mode ONLY (NO dark mode by owner mandate).
 
@@ -40,7 +40,7 @@ object AtithiFontFamilies {
 }
 
 object AtithiThemeTokens {
-    const val Version = "3.4.1"
+    const val Version = "3.4.2"
     const val Mode = "light-only"
 
     val Canvas = Color(0xFFF7F5F0)

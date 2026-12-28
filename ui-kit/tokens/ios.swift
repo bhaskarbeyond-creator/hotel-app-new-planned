@@ -1,11 +1,11 @@
-// GENERATED FROM ui-kit/tokens/tokens.json (v3.4.1) — DO NOT EDIT MANUALLY.
+// GENERATED FROM ui-kit/tokens/tokens.json (v3.4.2) — DO NOT EDIT MANUALLY.
 // Run: node ui-kit/scripts/generate-tokens.mjs
 // Light Mode ONLY (NO dark mode by owner mandate).
 
 import SwiftUI
 
 public enum AtithiTheme {
-    public static let version = "3.4.1"
+    public static let version = "3.4.2"
     public static let mode = "light-only"
 
     public enum Colors {

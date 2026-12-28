@@ -1,6 +1,6 @@
-# AtithiOps V3.4.1 — Universal 100% UI Kit Component Catalog (`100` Canonical Elements × `17` States × `3` Platforms)
+# AtithiOps V3.4.2 — Universal 100% UI Kit Component Catalog (`100` Canonical Elements × `17` States × `3` Platforms)
 
-> **Version:** `3.4.1` · **Coverage:** Complete **universal design system** covering **every standard element** for **Web (React/CSS)**, **Android (Jetpack Compose M3)**, and **iOS (SwiftUI HIG)**.
+> **Version:** `3.4.2` · **Format:** DTCG-inspired AtithiOps token format (`$value`, `$type`, `$extensions.com.atithiops`; pragmatic hex/number/CSS-string leaves) · **Coverage:** Complete **universal design system** covering **every standard element** for **Web (React/CSS)**, **Android (Jetpack Compose M3)**, and **iOS (SwiftUI HIG)**.
 > **Mode:** **Light Mode ONLY (NO dark mode).**
 > **Touch Targets:** Web `44×44px` · iOS `44×44pt` · Android `48×48dp` (**always `minHeight`, never fixed `height`** for Indic matra safety at 200% scale).
 > **Accessibility:** WCAG 2.1 AA (`>= 4.5:1` text, `>= 3.0:1` UI/icons, keyboard roving `tabIndex`, `focus-visible`, screen-reader labels, reduced motion).
@@ -187,7 +187,7 @@ Every single element `#1`–`#100` explicitly declares its state contract (`↑`
 
 | # | Element (Family) | def | hov | foc | act | dis | load | emp | err | suc | wrn | sel | chk | ind | ro | skl | off | prs | Overrides & State Notes |
 |---:|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|---|
-| 1 | `ColorToken` (F1) | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | Static W3C token; contrast-verified pairs only |
+| 1 | `ColorToken` (F1) | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | DTCG-inspired token leaf; contrast-verified pairs only |
 | 2 | `TypographyScale` (F1) | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | Scales with Dynamic Type / `200%` Indic font |
 | 3 | `SpacingGrid` (F1) | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | Pure layout metric; `4px/4dp/4pt` base |
 | 4 | `ElevationSurface` (F1) | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | ↑ | Levels `0..4`; shadow tint uses `#132532` ink |
