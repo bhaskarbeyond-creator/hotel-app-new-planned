@@ -115,8 +115,8 @@ export function WorkerMyShiftPanel({
       <SurfaceCard elevation={2} padding="md" className="space-y-5">
         <header className="space-y-2.5 border-b border-[var(--ao-border)] pb-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase text-[var(--ao-muted)] font-mono tabular-nums">
-              W-10 · {shiftCode} · Direct Bank · Zero Wallet
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)] tabular-nums">
+              MY SHIFT · {shiftCode} · Direct Bank · Zero Wallet
             </span>
             <span data-testid="myshift-mode-badge">
               <StatusPill
@@ -130,7 +130,7 @@ export function WorkerMyShiftPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2
               id="my-shift-panel-title"
-              className="text-lg font-semibold tracking-tight text-[var(--ao-ink)] flex items-center gap-2"
+              className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)] flex items-center gap-2"
             >
               <Clock className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
               <span>{t('myShift.title')}</span>
@@ -145,9 +145,9 @@ export function WorkerMyShiftPanel({
         {(mode === 'OFFLINE' || isDemoShift) && (
           <div
             role="note"
-            className="flex items-start gap-2.5 px-3.5 py-3 bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-petrol)]"
+            className="flex items-start gap-2.5 px-3.5 py-2.5 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-ink-soft)]"
           >
-            <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <Info className="h-4 w-4 shrink-0 mt-0.5 text-[var(--ao-petrol)]" aria-hidden="true" />
             <span>{t('myShift.previewNotice')}</span>
           </div>
         )}

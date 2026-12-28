@@ -315,13 +315,18 @@ export function BuyerMusterPanel({
       <SurfaceCard as="div" elevation={1} padding="md" className="space-y-5">
         <header className="space-y-1.5 border-b border-[var(--ao-border)] pb-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <h2
-              id="muster-panel-title"
-              className="text-lg font-semibold text-[var(--ao-ink)] flex items-center gap-2"
-            >
-              <Users className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
-              <span>{t('muster.title')}</span>
-            </h2>
+            <div className="space-y-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)] tabular-nums">
+                LIVE MUSTER · {usingPreview ? t('muster.previewSource') : t('muster.liveSource')} · {t('muster.lastUpdatedLabel')}: {snapshotLabel}
+              </p>
+              <h2
+                id="muster-panel-title"
+                className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)] flex items-center gap-2"
+              >
+                <Users className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+                <span>{t('muster.title')}</span>
+              </h2>
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <span data-testid="muster-mode-badge" className="inline-flex">
                 <StatusPill
@@ -331,9 +336,6 @@ export function BuyerMusterPanel({
                   mono
                 />
               </span>
-              <span className="text-xs font-mono text-[var(--ao-ink-soft)] tabular-nums">
-                B13 · {usingPreview ? t('muster.previewSource') : t('muster.liveSource')} · {t('muster.lastUpdatedLabel')}: {snapshotLabel}
-              </span>
             </div>
           </div>
           <p className="text-sm text-[var(--ao-ink-soft)]">{t('muster.subtitle')}</p>
@@ -342,9 +344,9 @@ export function BuyerMusterPanel({
         {usingPreview && (
           <div
             role="note"
-            className="flex items-start gap-2.5 px-4 py-3 bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] rounded-md text-xs text-[var(--ao-petrol)]"
+            className="flex items-start gap-2.5 px-3.5 py-2.5 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-ink-soft)]"
           >
-            <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <Info className="h-4 w-4 shrink-0 mt-0.5 text-[var(--ao-petrol)]" aria-hidden="true" />
             <span>{t('muster.previewNotice')}</span>
           </div>
         )}
@@ -364,7 +366,7 @@ export function BuyerMusterPanel({
               <div className="text-xs font-medium text-[var(--ao-ink-soft)]">{t('muster.totalCommitted')}</div>
               <div
                 data-testid="muster-total-committed"
-                className="mt-1 text-2xl font-semibold text-[var(--ao-ink)] tabular-nums"
+                className="font-display tracking-tight tabular-nums mt-1 text-2xl font-semibold text-[var(--ao-ink)]"
               >
                 {totals.committed}
               </div>
@@ -373,7 +375,7 @@ export function BuyerMusterPanel({
               <div className="text-xs font-medium text-[var(--ao-ink-soft)]">{t('muster.totalArrived')}</div>
               <div
                 data-testid="muster-total-arrived"
-                className="mt-1 text-2xl font-semibold text-[var(--ao-ink)] tabular-nums"
+                className="font-display tracking-tight tabular-nums mt-1 text-2xl font-semibold text-[var(--ao-ink)]"
               >
                 {totals.arrived}
               </div>
@@ -394,7 +396,7 @@ export function BuyerMusterPanel({
               </div>
               <div
                 data-testid="muster-total-shortfall"
-                className={`mt-1 text-2xl font-semibold tabular-nums ${
+                className={`font-display tracking-tight tabular-nums mt-1 text-2xl font-semibold ${
                   totals.shortfall > 0 ? 'text-[var(--ao-danger-fg)]' : 'text-[var(--ao-success-fg)]'
                 }`}
               >

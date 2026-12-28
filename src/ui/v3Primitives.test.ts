@@ -4,6 +4,7 @@ import { computeArrivalRingMetrics } from './ArrivalRadialRing';
 import { computeGstSplitPaise } from './GstSplitDonut';
 import {
   computeSettlementWaterfall,
+  computeWaterfallSvgLayout,
   formatInrFromPaise,
 } from './SettlementWaterfall';
 import { computeStepDropFunnel } from './StepDropFunnel';
@@ -187,4 +188,40 @@ test('VenueScheduleGantt: clamps shift bars to 4 PM - 12 AM IST window and forma
   assert.equal(computeGanttBarLayout(600, 900).visible, false);
   assert.equal(computeGanttBarLayout(1440, 1500).visible, false);
   assert.equal(computeGanttBarLayout(1200, 1100).visible, false);
+});
+
+test('SettlementWaterfall SVG layout: grounds base/total, floats steps, and guards zero inputs', () => {
+  const wf = computeSettlementWaterfall({
+    basePayoutPaise: 100000,
+    bonusPaise: 20000,
+    workerFeePaise: 0,
+    agencyFeePaise: 12000,
+    gstPaise: 2160,
+  });
+  const layout = computeWaterfallSvgLayout(wf);
+  const byId = Object.fromEntries(layout.bars.map((b) => [b.id, b]));
+
+  // Base and total are grounded on baselineY
+  assert.equal(byId.base.startY, layout.baselineY);
+  assert.equal(byId.base.y + byId.base.height, layout.baselineY);
+  assert.equal(byId.total.startY, layout.baselineY);
+  assert.equal(byId.total.y + byId.total.height, layout.baselineY);
+
+  // Floating steps link continuously from previous bar end level
+  assert.equal(byId.bonus.startY, byId.base.endY);
+  assert.equal(byId.workerFee.isZeroFee, true);
+  assert.equal(byId.workerFee.height, 0);
+  assert.equal(byId.agencyFee.startY, byId.bonus.endY);
+  assert.equal(byId.gst.startY, byId.agencyFee.endY);
+  assert.equal(byId.gst.endY, byId.total.endY);
+  assert.equal(byId.total.connectorToNextY, null);
+
+  // Zero-input safety: no NaN/Infinity values
+  const zeroLayout = computeWaterfallSvgLayout(computeSettlementWaterfall({ basePayoutPaise: 0 }));
+  for (const bar of zeroLayout.bars) {
+    assert.equal(Number.isFinite(bar.x), true);
+    assert.equal(Number.isFinite(bar.y), true);
+    assert.equal(Number.isFinite(bar.height), true);
+    assert.equal(Number.isFinite(bar.valueLabelY), true);
+  }
 });

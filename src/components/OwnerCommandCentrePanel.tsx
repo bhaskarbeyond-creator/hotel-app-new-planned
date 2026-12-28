@@ -15,7 +15,7 @@ import {
   type CommandCentreSummary,
 } from '../domain/waveBClient';
 import type { ClientSessionUser } from '../domain/productApiClient';
-import { Button, StatusPill, SurfaceCard, TopAppBar } from '../ui';
+import { Button, StatusPill, SurfaceCard } from '../ui';
 
 export interface OwnerCommandCentrePanelProps {
   authToken?: string | null;
@@ -120,45 +120,52 @@ export function OwnerCommandCentrePanel({
       className="space-y-4"
     >
       <SurfaceCard elevation={1} padding="md" className="space-y-5">
-        <TopAppBar
-          eyebrow="O-00 · Tenant-Scoped PG16 Aggregates"
-          title="Owner Command Centre KPIs"
-          subtitle={`IST date: ${data ? data.istDate : '—'}${data ? ` · synced ${data.generatedAt.slice(11, 19)} UTC` : ' · no live data loaded'}`}
-          roleBadge={
-            <span data-testid="command-centre-mode-badge">
-              <StatusPill
-                tone={isLive ? 'success' : 'warn'}
-                label={badgeText}
-                mono
+        <header className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--ao-border)] pb-4">
+          <div className="flex items-start gap-3 min-w-0">
+            <Activity className="h-5 w-5 text-[var(--ao-petrol)] shrink-0 mt-1" aria-hidden="true" />
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
+                  OPERATOR HQ · Tenant-Scoped PG16 Aggregates
+                </span>
+                <span data-testid="command-centre-mode-badge">
+                  <StatusPill
+                    tone={isLive ? 'success' : 'warn'}
+                    label={badgeText}
+                    mono
+                  />
+                </span>
+              </div>
+              <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--ao-ink)]">
+                Owner Command Centre KPIs
+              </h1>
+              <p className="text-xs text-[var(--ao-muted)]">
+                {`IST date: ${data ? data.istDate : '—'}${data ? ` · synced ${data.generatedAt.slice(11, 19)} UTC` : ' · no live data loaded'}`}
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={!canQueryLive || resource.status === 'loading'}
+            onClick={resource.reload}
+            leftIcon={
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${resource.status === 'loading' ? 'animate-spin' : ''}`}
               />
-            </span>
-          }
-          leadingAction={<Activity className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />}
-          primaryAction={
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={!canQueryLive || resource.status === 'loading'}
-              onClick={resource.reload}
-              leftIcon={
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${resource.status === 'loading' ? 'animate-spin' : ''}`}
-                />
-              }
-              className="text-xs px-3"
-            >
-              Refresh
-            </Button>
-          }
-          className="rounded-[var(--ao-radius-md)] border"
-        />
+            }
+            className="text-xs px-3 shrink-0"
+          >
+            Refresh
+          </Button>
+        </header>
 
         {!isLive && (
           <div
             role="note"
-            className="flex items-start gap-2.5 px-3.5 py-3 bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-petrol)]"
+            className="flex items-start gap-2.5 px-3.5 py-2.5 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-ink-soft)]"
           >
-            <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <Info className="h-4 w-4 shrink-0 mt-0.5 text-[var(--ao-petrol)]" aria-hidden="true" />
             <span>
               {authToken && !isAdmin
                 ? `Signed in as ${authUser?.role ?? 'non-admin'}. Command Centre KPIs require an ADMIN session — no metrics are displayed.`
@@ -192,7 +199,7 @@ export function OwnerCommandCentrePanel({
                   <span className="text-xs font-medium">{card.label}</span>
                   <Icon className="h-4 w-4 shrink-0 opacity-75" aria-hidden="true" />
                 </div>
-                <div className="text-2xl font-semibold font-mono ao-tabular">{card.value}</div>
+                <div className="font-display tracking-tight tabular-nums text-2xl font-semibold">{card.value}</div>
                 <p className="text-[11px] opacity-85">{card.detail}</p>
               </article>
             );

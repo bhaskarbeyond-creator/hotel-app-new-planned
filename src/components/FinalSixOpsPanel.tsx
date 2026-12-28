@@ -63,12 +63,12 @@ export interface FinalSixOpsPanelProps {
 }
 
 const SCREEN_TABS: Array<{ id: FinalSixScreenId; label: string }> = [
-  { id: 'W-06', label: 'W-06 DBT Payout' },
-  { id: 'C10', label: 'C10 Roster Blast' },
-  { id: 'M2', label: 'M2 Bidding Gate' },
-  { id: 'M3', label: 'M3 Density (k≥5)' },
-  { id: 'L2', label: 'L2 DPDP Rule 14' },
-  { id: 'I2', label: 'I2 Razorpay Sandbox' },
+  { id: 'W-06', label: 'DBT Payouts' },
+  { id: 'C10', label: 'Roster Blast' },
+  { id: 'M2', label: 'Bidding Gate' },
+  { id: 'M3', label: 'Supply Density (k≥5)' },
+  { id: 'L2', label: 'DPDP Privacy' },
+  { id: 'I2', label: 'Razorpay Sandbox' },
 ];
 
 function formatInr(paise: number): string {
@@ -286,12 +286,15 @@ export default function FinalSixOpsPanel({
       padding="none"
       className="overflow-hidden"
     >
-      <div className="px-4 py-3 bg-[var(--ao-tonal-soft)] border-b border-[var(--ao-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
-          <h3 id="final-six-ops-heading" className="text-sm font-semibold text-[var(--ao-ink)]">
-            Final Six Operational Screens (Wave S · V14.70)
-          </h3>
+      <div className="px-4 py-3.5 bg-[var(--ao-tonal-soft)] border-b border-[var(--ao-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex items-start gap-2.5">
+          <ShieldCheck className="h-4 w-4 text-[var(--ao-petrol)] shrink-0 mt-1" aria-hidden="true" />
+          <div className="space-y-0.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">Hospitality Operations</p>
+            <h3 id="final-six-ops-heading" className="font-display text-lg font-semibold tracking-tight text-[var(--ao-ink)]">
+              Payouts, Blasts &amp; Operations
+            </h3>
+          </div>
         </div>
         <StatusPill
           tone={authToken ? 'petrol' : 'warn'}
@@ -304,7 +307,7 @@ export default function FinalSixOpsPanel({
       {/* Keyboard-accessible tablist with roving tabIndex */}
       <div
         role="tablist"
-        aria-label="Wave S operational screens"
+        aria-label="Operational screens"
         className="flex flex-wrap gap-1 px-3 py-2 bg-[var(--ao-surface)] border-b border-[var(--ao-border)]"
       >
         {SCREEN_TABS.map((tab, idx) => {
@@ -390,21 +393,21 @@ export default function FinalSixOpsPanel({
               </p>
               {payoutRes.data && payoutRes.data.items.length > 0 && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-                  <div className="p-2.5 rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] border border-[var(--ao-border)]">
-                    <p className="text-[11px] font-mono uppercase text-[var(--ao-muted)]">Direct Bank Gross</p>
-                    <p className="text-base font-semibold font-mono tabular-nums text-[var(--ao-ink)]">
+                  <div className="p-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] border border-[var(--ao-border)]">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">Direct Bank Gross</p>
+                    <p className="font-display tracking-tight tabular-nums mt-0.5 text-lg font-semibold text-[var(--ao-ink)]">
                       {formatInr(payoutRes.data.items.reduce((s, i) => s + i.grossAmountPaise, 0))}
                     </p>
                   </div>
-                  <div className="p-2.5 rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] border border-[var(--ao-border)]">
-                    <p className="text-[11px] font-mono uppercase text-[var(--ao-muted)]">Gala / Shift Bonus</p>
-                    <p className="text-base font-semibold font-mono tabular-nums text-[var(--ao-brass)]">
+                  <div className="p-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] border border-[var(--ao-border)]">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">Gala / Shift Bonus</p>
+                    <p className="font-display tracking-tight tabular-nums mt-0.5 text-lg font-semibold text-[var(--ao-brass)]">
                       {formatInr(payoutRes.data.items.reduce((s, i) => s + (i.bonusPaise ?? 0), 0))}
                     </p>
                   </div>
-                  <div className="p-2.5 rounded-[var(--ao-radius-md)] bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)]">
-                    <p className="text-[11px] font-mono uppercase text-[var(--ao-success-fg)]">Worker Fee / Wallet</p>
-                    <p className="text-base font-semibold font-mono tabular-nums text-[var(--ao-success-fg)]">
+                  <div className="p-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)]">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-success-fg)]">Worker Fee / Wallet</p>
+                    <p className="font-display tracking-tight tabular-nums mt-0.5 text-lg font-semibold text-[var(--ao-success-fg)]">
                       ₹0 · No Wallet
                     </p>
                   </div>
