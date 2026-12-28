@@ -1104,7 +1104,7 @@ export function ProductShellView({
         expectedGen: opGen,
       });
       if (!sessionGuardRef.current.isCurrent(opGen)) return;
-      if (!sessionRes.ok) {
+      if (!sessionRes.ok || !sessionRes.data.authenticated) {
         if (token) {
           clearSession();
         }

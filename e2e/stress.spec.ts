@@ -74,6 +74,14 @@ test.describe('AtithiOps V14.46.1 Deep Stress Playwright E2E', () => {
     });
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
+    await page.route('**/api/v1/auth/session', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ authenticated: false, user: null, csrfToken: null }),
+      })
+    );
+
     await page.goto('/dev');
     await expect(page.getByRole('button', { name: 'AtithiOps' })).toBeVisible();
 

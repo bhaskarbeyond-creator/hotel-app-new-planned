@@ -327,6 +327,14 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
       }
     });
 
+    await page.route('**/api/v1/auth/session', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ authenticated: false, user: null, csrfToken: null }),
+      })
+    );
+
     await page.setViewportSize({ width: 1440, height: 900 });
     const roleRoutes: ReadonlyArray<{ path: string; email: string }> = [
       { path: '/admin', email: 'admin@atithiops.demo' },
@@ -682,8 +690,18 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     expect(storageDump.ls).not.toMatch(/Bearer|csrf|smoke-pass|cookie-session/i);
     expect(storageDump.ss).not.toMatch(/Bearer|csrf|smoke-pass|cookie-session/i);
 
+    const openNewBooking = async () => {
+      const desktopBtn = page.getByRole('button', { name: 'New Booking' });
+      if (await desktopBtn.first().isVisible().catch(() => false)) {
+        await desktopBtn.first().click();
+      } else {
+        await page.getByRole('button', { name: /^New$/ }).first().click();
+      }
+      await expect(page.locator('#new-booking-title')).toBeVisible();
+    };
+
     // 3. Submit a booking mutation -> verifies X-CSRF-Token is sent
-    await page.getByRole('button', { name: 'New Booking' }).first().click();
+    await openNewBooking();
     await page.locator('#new-booking-title').fill('Jubilee Terrace Cocktail Night');
     await page.getByRole('button', { name: /Create Booking/i }).click();
     await expect(page.getByText('Jubilee Terrace Cocktail Night').first()).toBeVisible();
@@ -701,7 +719,7 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     await page.locator('#product-password').fill('smoke-pass-123');
     await page.getByRole('button', { name: /^Sign In$/i }).click();
     await expect(page.getByTestId('buyer-muster-panel')).toBeVisible();
-    await page.getByRole('button', { name: 'New Booking' }).first().click();
+    await openNewBooking();
     await page.getByRole('button', { name: /Create Booking/i }).click();
     await expect(page.getByText('Unsaved Draft Preserved Across Idle').first()).toBeVisible();
     expect(observedBookingPostCsrf[2]).toBe('csrf-cookie-gen-2');

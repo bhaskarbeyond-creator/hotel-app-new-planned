@@ -127,17 +127,23 @@ export interface ClientLoginResponse {
   user: ClientSessionUser;
 }
 
-export interface ClientSessionProbeResponse {
-  authenticated: true;
-  authMethod?: 'cookie' | 'bearer';
-  csrfToken: string | null;
-  expiresAt?: string | null;
-  idleExpiresAt?: string | null;
-  absoluteExpiresAt?: string | null;
-  audience: typeof EXPECTED_PRODUCT_AUDIENCE;
-  persistenceMode: ClientPersistenceMode;
-  user: ClientSessionUser;
-}
+export type ClientSessionProbeResponse =
+  | {
+      authenticated: true;
+      authMethod?: 'cookie' | 'bearer';
+      csrfToken: string | null;
+      expiresAt?: string | null;
+      idleExpiresAt?: string | null;
+      absoluteExpiresAt?: string | null;
+      audience: typeof EXPECTED_PRODUCT_AUDIENCE;
+      persistenceMode: ClientPersistenceMode;
+      user: ClientSessionUser;
+    }
+  | {
+      authenticated: false;
+      user?: null;
+      csrfToken?: null;
+    };
 
 // Non-secret sentinel marker indicating an active HttpOnly cookie session
 // without holding any raw Bearer or session secret in JS memory.
@@ -751,7 +757,7 @@ export const loginResponseSchema = z.object({
   user: sessionUserSchema,
 });
 
-export const sessionProbeResponseSchema = z.object({
+export const authenticatedSessionProbeSchema = z.object({
   authenticated: z.literal(true),
   authMethod: z.optional(z.enum(['cookie', 'bearer'])),
   csrfToken: z.nullable(nonEmptyStringSchema),
@@ -762,6 +768,17 @@ export const sessionProbeResponseSchema = z.object({
   persistenceMode: persistenceModeSchema,
   user: sessionUserSchema,
 });
+
+export const unauthenticatedSessionProbeSchema = z.object({
+  authenticated: z.literal(false),
+  user: z.optional(z.null()),
+  csrfToken: z.optional(z.null()),
+});
+
+export const sessionProbeResponseSchema = z.union([
+  authenticatedSessionProbeSchema,
+  unauthenticatedSessionProbeSchema,
+]);
 
 export const logoutResponseSchema = z.object({
   loggedOut: z.literal(true),
@@ -897,10 +914,20 @@ export function validateSessionProbeResponse(
 ): ValidationResult<ClientSessionProbeResponse> {
   const res = runZodValidator(sessionProbeResponseSchema, payload, 'Session probe response');
   if (!res.ok) return res;
+  if (!res.value.authenticated) {
+    return {
+      ok: true,
+      value: {
+        authenticated: false,
+        user: null,
+        csrfToken: null,
+      },
+    };
+  }
   return {
     ok: true,
     value: {
-      authenticated: res.value.authenticated,
+      authenticated: true,
       ...(res.value.authMethod !== undefined ? { authMethod: res.value.authMethod } : {}),
       csrfToken: res.value.csrfToken,
       ...(res.value.expiresAt !== undefined ? { expiresAt: res.value.expiresAt } : {}),
