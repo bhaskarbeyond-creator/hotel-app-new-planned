@@ -44,7 +44,7 @@ test.describe('AtithiOps V14.46.1 Deep Stress Playwright E2E', () => {
 
     await page.route('**/api/v1/**', (route) => route.abort('failed'));
 
-    await page.goto('/');
+    await page.goto('/dev');
     await openNavTab(page, 'Live App (/api/v1)');
 
     await page.locator('#product-tenant-id').fill('11111111-1111-4111-8111-111111111111');
@@ -74,7 +74,7 @@ test.describe('AtithiOps V14.46.1 Deep Stress Playwright E2E', () => {
     });
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    await page.goto('/');
+    await page.goto('/dev');
     await expect(page.getByRole('button', { name: 'AtithiOps' })).toBeVisible();
 
     for (let cycle = 0; cycle < 2; cycle += 1) {
@@ -107,7 +107,7 @@ test.describe('AtithiOps V14.46.1 Deep Stress Playwright E2E', () => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    await page.goto('/');
+    await page.goto('/dev');
     await openNavTab(page, 'Workspace Hub');
     await page.getByRole('tab', { name: /CSV Import/i }).click();
     await expect(page.getByTestId('csv-onboarding-panel')).toBeVisible();
@@ -144,7 +144,7 @@ test.describe('AtithiOps V14.46.1 Deep Stress Playwright E2E', () => {
   test('Multi-city policy packs AP-VIZAG-001 & TS-HYD-001 remain ACTIVATION BLOCKED across languages', async ({
     page,
   }) => {
-    await page.goto('/');
+    await page.goto('/dev');
     await openNavTab(page, 'Workspace Hub');
     await page.getByRole('tab', { name: /City Readiness/i }).click();
 
@@ -171,7 +171,7 @@ test.describe('AtithiOps V14.46.1 Deep Stress Playwright E2E', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 393, height: 851 });
-    await page.goto('/');
+    await page.goto('/dev');
 
     await openNavTab(page, 'Live App (/api/v1)');
     await expect(page.locator('#product-email')).toBeVisible();
