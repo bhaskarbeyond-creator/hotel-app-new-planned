@@ -25,6 +25,7 @@ export const payoutTrackerItemSchema = z.object({
   bankAccountMasked: nonEmptyStr,
   upiHandleMasked: z.nullable(z.string()),
   grossAmountPaise: nonNegInt,
+  bonusPaise: z.optional(nonNegInt),
   workerFeePaise: z.literal(0),
   status: z.enum(['SCHEDULED_SANDBOX', 'PROCESSING', 'PAID', 'FAILED']),
   utrMasked: z.nullable(z.string()),

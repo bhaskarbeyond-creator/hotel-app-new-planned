@@ -15,6 +15,7 @@ import QrScanner from 'qr-scanner';
 import { Camera, CameraOff, Flashlight, FlashlightOff, QrCode, WifiOff } from 'lucide-react';
 import type { ClientQrPurpose } from '../domain/productApiClient';
 import { useI18n } from '../i18n';
+import { Button, StatusPill, SurfaceCard } from '../ui';
 
 export interface QrCameraScannerPanelProps {
   assignmentId: string;
@@ -160,32 +161,40 @@ export default function QrCameraScannerPanel({
   };
 
   return (
-    <div
+    <SurfaceCard
+      as="div"
       role="region"
       aria-label={t('qrScan.ariaLabel')}
-      className="bg-white border-2 border-[#1D4ED8] rounded-lg p-3.5 space-y-3"
+      elevation={1}
+      padding="sm"
+      className="border-2 border-[var(--ao-petrol)] space-y-3"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0F172A]">
-          <QrCode className="h-4 w-4 text-[#1D4ED8] shrink-0" aria-hidden="true" />
-          <span>{t('qrScan.title')} ({purpose})</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ao-border)] pb-2">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[var(--ao-ink)]">
+          <QrCode className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+          <span>{t('qrScan.title')}</span>
+          <StatusPill
+            tone={online ? 'petrol' : 'warn'}
+            label={purpose}
+            showDot={false}
+            mono
+          />
         </div>
-        <button
-          type="button"
+        <Button
+          variant="secondary"
           onClick={() => {
             stopCamera();
             onClose();
           }}
-          className="min-h-11 px-3 py-1.5 text-xs font-medium text-[#334155] border border-[#CBD5E1] rounded hover:bg-[#F8FAFC]"
         >
           {t('qrScan.closeBtn')}
-        </button>
+        </Button>
       </div>
 
       {!online && (
         <div
           role="status"
-          className="flex items-start gap-2 text-xs text-[#92400E] bg-[#FFFBEB] border border-[#FCD34D] rounded-md px-3 py-2"
+          className="flex items-start gap-2 text-xs text-[var(--ao-warn-fg)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-md px-3 py-2"
         >
           <WifiOff className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span>{t('qrScan.offlineNote')}</span>
@@ -193,61 +202,61 @@ export default function QrCameraScannerPanel({
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <label htmlFor="qr-scan-purpose" className="text-[11px] font-medium text-[#334155]">
+        <label htmlFor="qr-scan-purpose" className="text-xs font-medium text-[var(--ao-ink-soft)]">
           {t('qrScan.actionLabel')}
         </label>
         <select
           id="qr-scan-purpose"
           value={purpose}
           onChange={(e) => setPurpose(e.target.value as ClientQrPurpose)}
-          className="min-h-11 px-2.5 text-xs font-mono border border-[#CBD5E1] rounded-md bg-white"
+          className="ao-focus min-h-11 px-2.5 text-xs font-mono text-[var(--ao-ink)] border border-[var(--ao-border-control)] rounded-md bg-[var(--ao-surface)]"
         >
           <option value="CHECK_IN">CHECK_IN</option>
           <option value="CHECK_OUT">CHECK_OUT</option>
         </select>
 
         {!cameraActive ? (
-          <button
-            type="button"
+          <Button
+            variant="primary"
             onClick={() => void startCamera()}
-            className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 text-xs font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF]"
+            leftIcon={<Camera className="h-4 w-4" />}
           >
-            <Camera className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{t('qrScan.startBtn')}</span>
-          </button>
+            {t('qrScan.startBtn')}
+          </Button>
         ) : (
-          <button
-            type="button"
+          <Button
+            variant="danger"
             onClick={stopCamera}
-            className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 text-xs font-medium text-white bg-[#B91C1C] rounded-md hover:bg-[#991B1B]"
+            leftIcon={<CameraOff className="h-4 w-4" />}
           >
-            <CameraOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{t('qrScan.stopBtn')}</span>
-          </button>
+            {t('qrScan.stopBtn')}
+          </Button>
         )}
 
         {cameraActive && hasFlash && (
-          <button
-            type="button"
+          <Button
+            variant="accent"
             onClick={() => void handleToggleFlash()}
-            className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 text-xs font-medium bg-[#FFFBEB] text-[#92400E] border border-[#FCD34D] rounded-md"
+            leftIcon={
+              flashOn ? (
+                <FlashlightOff className="h-4 w-4" />
+              ) : (
+                <Flashlight className="h-4 w-4" />
+              )
+            }
           >
-            {flashOn ? (
-              <>
-                <FlashlightOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{t('qrScan.torchOff')}</span>
-              </>
-            ) : (
-              <>
-                <Flashlight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{t('qrScan.torchOn')}</span>
-              </>
-            )}
-          </button>
+            {flashOn ? t('qrScan.torchOff') : t('qrScan.torchOn')}
+          </Button>
         )}
       </div>
 
-      <div className={cameraActive ? 'block rounded-md overflow-hidden border border-[#CBD5E1] bg-[#0F172A]' : 'hidden'}>
+      <div
+        className={
+          cameraActive
+            ? 'block rounded-md overflow-hidden border border-[var(--ao-border-strong)] bg-[var(--ao-ink)]'
+            : 'hidden'
+        }
+      >
         <video
           ref={videoRef}
           muted
@@ -257,20 +266,26 @@ export default function QrCameraScannerPanel({
       </div>
 
       {cameraError && (
-        <p role="alert" className="text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3 py-2">
+        <p
+          role="alert"
+          className="text-xs text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-md px-3 py-2"
+        >
           {cameraError}
         </p>
       )}
 
       {lastScanned && (
-        <p className="text-[11px] font-mono text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] rounded px-2.5 py-1.5 break-all">
+        <p className="text-xs font-mono text-[var(--ao-success-fg)] bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] rounded-md px-3 py-2 break-all">
           {t('qrScan.capturedLocal')} {lastScanned.slice(0, 48)}
           {lastScanned.length > 48 ? '…' : ''}
         </p>
       )}
 
       <form onSubmit={(e) => void handleRedeem(e)} className="space-y-2">
-        <label htmlFor={`qr-manual-token-${assignmentId}`} className="block text-[11px] font-medium text-[#334155]">
+        <label
+          htmlFor={`qr-manual-token-${assignmentId}`}
+          className="block text-xs font-medium text-[var(--ao-ink-soft)]"
+        >
           {t('qrScan.manualLabel')}
         </label>
         <input
@@ -279,16 +294,17 @@ export default function QrCameraScannerPanel({
           value={manualToken}
           onChange={(e) => setManualToken(e.target.value)}
           placeholder={t('qrScan.manualPlaceholder')}
-          className="w-full min-h-11 px-2.5 text-xs font-mono border border-[#CBD5E1] rounded-md"
+          className="ao-focus w-full min-h-11 px-3 text-xs font-mono text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-md"
         />
-        <button
+        <Button
           type="submit"
+          variant="primary"
           disabled={busy || !manualToken.trim()}
-          className="min-h-11 px-3 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-60"
+          loading={busy}
         >
           {online ? `${t('qrScan.submitOnline')} (${purpose})` : `${t('qrScan.submitOffline')} · ${purpose}`}
-        </button>
+        </Button>
       </form>
-    </div>
+    </SurfaceCard>
   );
 }

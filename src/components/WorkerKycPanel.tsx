@@ -14,6 +14,7 @@ import {
   type PilotOpsMode,
   type WorkerKycRecord,
 } from '../domain/pilotOpsClient';
+import { Button, MaskedIdentifierChip, StatusPill, SurfaceCard } from '../ui';
 
 export type KycDocType = 'AADHAAR' | 'PAN' | 'DRIVING_LICENCE' | 'VOTER_ID';
 
@@ -372,38 +373,36 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
       aria-labelledby="kyc-panel-title"
       className="space-y-4"
     >
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 sm:p-6 space-y-5">
-        <header className="space-y-1.5 border-b border-[#E2E8F0] pb-4">
+      <SurfaceCard elevation={2} padding="md" className="space-y-5">
+        <header className="space-y-1.5 border-b border-[var(--ao-border)] pb-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <h2
               id="kyc-panel-title"
-              className="text-lg font-semibold text-[#0F172A] flex items-center gap-2"
+              className="text-lg font-semibold text-[var(--ao-ink)] flex items-center gap-2"
             >
-              <IdCard className="h-5 w-5 text-[#1D4ED8] shrink-0" aria-hidden="true" />
+              <IdCard className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
               <span>{t('kyc.title')}</span>
             </h2>
             <div className="flex flex-wrap items-center gap-2">
-              <span
-                data-testid="kyc-mode-badge"
-                className={`text-[11px] font-mono px-2 py-0.5 rounded border ${
-                  mode === 'LIVE'
-                    ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]'
-                    : 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]'
-                }`}
-              >
-                {mode === 'LIVE' ? LIVE_BADGE_LABEL : OFFLINE_BADGE_LABEL}
+              <span data-testid="kyc-mode-badge">
+                <StatusPill
+                  tone={mode === 'LIVE' ? 'success' : 'warn'}
+                  label={mode === 'LIVE' ? LIVE_BADGE_LABEL : OFFLINE_BADGE_LABEL}
+                  mono
+                  className="text-[11px] whitespace-normal"
+                />
               </span>
-              <span className="text-xs font-mono text-[#475569]">
+              <span className="text-xs ao-tabular text-[var(--ao-muted)]">
                 W-05 · {t('kyc.statusPending')}
               </span>
             </div>
           </div>
-          <p className="text-sm text-[#475569]">{t('kyc.subtitle')}</p>
+          <p className="text-sm text-[var(--ao-ink-soft)]">{t('kyc.subtitle')}</p>
         </header>
 
         <div
           role="note"
-          className="flex items-start gap-2.5 px-4 py-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-md text-xs text-[#1E3A8A]"
+          className="flex items-start gap-2.5 px-4 py-3 bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-petrol)]"
         >
           <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span>
@@ -413,7 +412,7 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
 
         <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4 max-w-xl">
           <div className="space-y-1.5">
-            <label htmlFor="kyc-doc-type" className="block text-xs font-medium text-[#0F172A]">
+            <label htmlFor="kyc-doc-type" className="block text-xs font-medium text-[var(--ao-ink)]">
               {t('kyc.docTypeLabel')}
             </label>
             <select
@@ -427,7 +426,7 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
                 setErrorMsg(null);
                 setClearedFullId(false);
               }}
-              className="w-full min-h-11 px-3 py-2 text-sm text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+              className="ao-focus w-full min-h-11 px-3 py-2 text-sm text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)]"
             >
               <option value="AADHAAR">{t('kyc.docAadhaar')}</option>
               <option value="PAN">{t('kyc.docPan')}</option>
@@ -437,7 +436,7 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="kyc-last4" className="block text-xs font-medium text-[#0F172A]">
+            <label htmlFor="kyc-last4" className="block text-xs font-medium text-[var(--ao-ink)]">
               {t('kyc.last4Label')}
             </label>
             <input
@@ -451,16 +450,16 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
               placeholder={t('kyc.last4Placeholder')}
               aria-describedby="kyc-last4-hint"
               aria-invalid={clearedFullId ? true : undefined}
-              className="w-full min-h-11 px-3 py-2 text-sm font-mono uppercase text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+              className="ao-focus w-full min-h-11 px-3 py-2 text-sm ao-tabular uppercase text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] placeholder:text-[var(--ao-muted)]"
             />
-            <p id="kyc-last4-hint" className="text-xs text-[#475569]">
+            <p id="kyc-last4-hint" className="text-xs text-[var(--ao-muted)]">
               {t('kyc.last4Hint')}
             </p>
             {clearedFullId && (
               <p
                 role="alert"
                 data-testid="kyc-privacy-alert"
-                className="flex items-start gap-2 text-xs text-[#7F1D1D] bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3 py-2"
+                className="flex items-start gap-2 text-xs text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] px-3 py-2"
               >
                 <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{t('kyc.errFullIdCleared')}</span>
@@ -469,7 +468,7 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="kyc-expiry" className="block text-xs font-medium text-[#0F172A]">
+            <label htmlFor="kyc-expiry" className="block text-xs font-medium text-[var(--ao-ink)]">
               {t('kyc.expiryLabel')}
             </label>
             <input
@@ -484,20 +483,20 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
                 setRecord(null);
               }}
               aria-describedby="kyc-expiry-hint"
-              className="w-full min-h-11 px-3 py-2 text-sm tabular-nums text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+              className="ao-focus w-full min-h-11 px-3 py-2 text-sm tabular-nums text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)]"
             />
-            <p id="kyc-expiry-hint" className="text-xs text-[#475569]">
+            <p id="kyc-expiry-hint" className="text-xs text-[var(--ao-muted)]">
               {t('kyc.expiryHint')}
             </p>
           </div>
 
-          <p className="text-xs text-[#475569]">{t('kyc.privacyWarning')}</p>
+          <p className="text-xs text-[var(--ao-muted)]">{t('kyc.privacyWarning')}</p>
 
           {errorMsg && (
             <div
               role="alert"
               data-testid="kyc-error-banner"
-              className="flex items-start gap-2 px-3.5 py-2.5 bg-[#FEF2F2] border border-[#FECACA] rounded-md text-xs text-[#7F1D1D]"
+              className="flex items-start gap-2 px-3.5 py-2.5 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-danger-fg)]"
             >
               <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{errorMsg}</span>
@@ -505,20 +504,21 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
           )}
 
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            <button
+            <Button
               type="submit"
-              disabled={busy}
-              className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF] disabled:opacity-60 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-offset-2"
+              variant="primary"
+              loading={busy}
+              className="text-xs whitespace-nowrap shrink-0"
             >
               {t('kyc.submitBtn')}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="secondary"
               onClick={handleClear}
-              className="min-h-11 px-4 py-2 text-xs font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F8FAFC] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+              className="text-xs whitespace-nowrap shrink-0"
             >
               {t('kyc.clearBtn')}
-            </button>
+            </Button>
           </div>
         </form>
 
@@ -529,24 +529,25 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
             <div
               role="status"
               data-testid="kyc-result-card"
-              className={`p-4 border rounded-md space-y-2 ${
+              className={`p-4 border rounded-[var(--ao-radius-md)] space-y-2 ${
                 isHardBlock
-                  ? 'bg-[#FEF2F2] border-[#FECACA] text-[#7F1D1D]'
-                  : 'bg-[#F8FAFC] border-[#CBD5E1] text-[#0F172A]'
+                  ? 'bg-[var(--ao-danger-bg)] border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)]'
+                  : 'bg-[var(--ao-tonal-soft)] border-[var(--ao-border-strong)] text-[var(--ao-ink)]'
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-semibold">
                   {t('kyc.statusLabel')}:{' '}
-                  <span className="font-mono" data-testid="kyc-result-status">
+                  <span className="ao-tabular" data-testid="kyc-result-status">
                     {isHardBlock ? t('kyc.statusHardBlock') : t('kyc.statusPending')}
                   </span>
                 </span>
-                <span className="font-mono tabular-nums">
-                  {record.docType} · XXXX-{record.maskedLast4} · {record.expiryDate}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <MaskedIdentifierChip label={record.docType} maskedValue={`XXXX-${record.maskedLast4}`} />
+                  <span className="ao-tabular tabular-nums">{record.expiryDate}</span>
+                </div>
               </div>
-              <p className="text-xs leading-relaxed">
+              <p className="text-xs">
                 {isHardBlock ? t('kyc.statusHardBlockDesc') : t('kyc.statusPendingDesc')}
               </p>
               <p className="text-xs opacity-90">
@@ -559,9 +560,9 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
         })()}
 
         {mode === 'LIVE' && savedDocs.length > 0 && (
-          <div className="space-y-2 border-t border-[#E2E8F0] pt-4">
-            <h3 className="text-xs font-semibold text-[#0F172A]">Saved Masked KYC Records</h3>
-            <ul className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-md text-xs">
+          <div className="space-y-2 border-t border-[var(--ao-border)] pt-4">
+            <h3 className="text-xs font-semibold text-[var(--ao-ink)]">Saved Masked KYC Records</h3>
+            <ul className="divide-y divide-[var(--ao-border)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] text-xs">
               {savedDocs.slice(0, 6).map((doc) => {
                 const display = resolveKycDisplayStatus(doc.status);
                 const isBlocked = display === 'HARD_BLOCK';
@@ -569,13 +570,11 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
                   <li
                     key={doc.id}
                     className={`px-3 py-2 flex flex-wrap items-center justify-between gap-2 ${
-                      isBlocked ? 'bg-[#FEF2F2] text-[#7F1D1D]' : ''
+                      isBlocked ? 'bg-[var(--ao-danger-bg)] text-[var(--ao-danger-fg)]' : 'bg-[var(--ao-surface)]'
                     }`}
                   >
-                    <span className="font-mono">
-                      {doc.docType} · XXXX-{doc.last4Masked}
-                    </span>
-                    <span className="font-mono tabular-nums">
+                    <MaskedIdentifierChip label={doc.docType} maskedValue={`XXXX-${doc.last4Masked}`} />
+                    <span className="ao-tabular tabular-nums">
                       {doc.expiryDate} · {isBlocked ? 'HARD_BLOCK (EXPIRED)' : doc.status}
                     </span>
                   </li>
@@ -584,7 +583,7 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
             </ul>
           </div>
         )}
-      </div>
+      </SurfaceCard>
     </section>
   );
 }

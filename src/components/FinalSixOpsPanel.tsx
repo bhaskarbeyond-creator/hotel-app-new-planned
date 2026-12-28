@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
+import { Button, StatusPill, SurfaceCard, ZeroFeeTrustShield } from '../ui';
 import {
   FINAL_SIX_LIVE_BADGE,
   FINAL_SIX_OFFLINE_BADGE,
@@ -277,34 +278,34 @@ export default function FinalSixOpsPanel({
   const badgeText = authToken ? FINAL_SIX_LIVE_BADGE : FINAL_SIX_OFFLINE_BADGE;
 
   return (
-    <section
+    <SurfaceCard
+      as="section"
       data-testid="final-six-ops-panel"
       aria-labelledby="final-six-ops-heading"
-      className="bg-white border border-[#CBD5E1] rounded-lg overflow-hidden"
+      elevation={1}
+      padding="none"
+      className="overflow-hidden"
     >
-      <div className="px-4 py-3 bg-[#F8FAFC] border-b border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className="px-4 py-3 bg-[var(--ao-tonal-soft)] border-b border-[var(--ao-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-[#1D4ED8] shrink-0" aria-hidden="true" />
-          <h3 id="final-six-ops-heading" className="text-sm font-semibold text-[#0F172A]">
+          <ShieldCheck className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+          <h3 id="final-six-ops-heading" className="text-sm font-semibold text-[var(--ao-ink)]">
             Final Six Operational Screens (Wave S · V14.70)
           </h3>
         </div>
-        <span
-          className={`text-[11px] font-mono px-2.5 py-1 rounded border w-fit ${
-            authToken
-              ? 'bg-[#EFF6FF] text-[#1E3A8A] border-[#93C5FD]'
-              : 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]'
-          }`}
-        >
-          {badgeText}
-        </span>
+        <StatusPill
+          tone={authToken ? 'petrol' : 'warn'}
+          label={badgeText}
+          showDot={false}
+          mono
+        />
       </div>
 
       {/* Keyboard-accessible tablist with roving tabIndex */}
       <div
         role="tablist"
         aria-label="Wave S operational screens"
-        className="flex flex-wrap gap-1 px-3 py-2 bg-white border-b border-[#E2E8F0]"
+        className="flex flex-wrap gap-1 px-3 py-2 bg-[var(--ao-surface)] border-b border-[var(--ao-border)]"
       >
         {SCREEN_TABS.map((tab, idx) => {
           const selected = activeTab === tab.id;
@@ -326,10 +327,10 @@ export default function FinalSixOpsPanel({
                 setErrorMsg(null);
               }}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
-              className={`min-h-11 px-3 py-2 text-xs font-medium rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+              className={`ao-focus min-h-11 px-3 py-2 text-xs font-medium rounded-md border transition-colors ${
                 selected
-                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                  : 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1] hover:bg-[#F1F5F9]'
+                  ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                  : 'bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-[var(--ao-border-strong)] hover:bg-[var(--ao-hover-tint)]'
               }`}
             >
               {tab.label}
@@ -342,7 +343,7 @@ export default function FinalSixOpsPanel({
         {statusMsg && (
           <div
             role="status"
-            className="flex items-start gap-2 px-3 py-2.5 text-xs text-[#14532D] bg-[#F0FDF4] border border-[#BBF7D0] rounded-md"
+            className="flex items-start gap-2 px-3 py-2.5 text-xs text-[var(--ao-success-fg)] bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] rounded-md"
           >
             <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{statusMsg}</span>
@@ -351,7 +352,7 @@ export default function FinalSixOpsPanel({
         {errorMsg && (
           <div
             role="alert"
-            className="flex items-start gap-2 px-3 py-2.5 text-xs text-[#7F1D1D] bg-[#FEF2F2] border border-[#FECACA] rounded-md"
+            className="flex items-start gap-2 px-3 py-2.5 text-xs text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-md"
           >
             <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{errorMsg}</span>
@@ -367,66 +368,87 @@ export default function FinalSixOpsPanel({
             className="space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
-                <Wallet className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+              <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[var(--ao-ink)]">
+                <Wallet className="h-4 w-4 text-[var(--ao-petrol)]" aria-hidden="true" />
                 <span>DBT Payout Status Tracker (₹0 Worker Fee Forever)</span>
+                <ZeroFeeTrustShield compact label="₹0 Worker Fee · Zero Wallet" />
               </div>
               {authToken && isWorkerOrAdmin && (
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
                   onClick={() => payoutRes.reload()}
-                  className="min-h-11 px-3 py-2 text-xs font-medium text-[#0F172A] bg-[#F8FAFC] border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9] inline-flex items-center gap-1.5"
+                  leftIcon={<RefreshCw className="h-4 w-4" />}
                 >
-                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   Refresh
-                </button>
+                </Button>
               )}
             </div>
-            <p className="text-xs text-[#475569]">
+            <p className="text-xs text-[var(--ao-ink-soft)]">
               Sandbox read-only view — live bank settlement is pending RazorpayX production keys.
               Zero worker wallet balances are held. Bank &amp; UTR references are masked to last-4 only.
             </p>
             {!authToken ? (
-              <div className="text-xs text-[#78350F] bg-[#FFFBEB] border border-[#FDE68A] px-3 py-2.5 rounded-md">
+              <div className="text-xs text-[var(--ao-warn-fg)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] px-3 py-2.5 rounded-md">
                 Sign in as a Worker or Admin to inspect live payout tracker records.
               </div>
             ) : !isWorkerOrAdmin ? (
-              <div className="text-xs text-[#7F1D1D] bg-[#FEF2F2] border border-[#FECACA] px-3 py-2.5 rounded-md">
+              <div className="text-xs text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] px-3 py-2.5 rounded-md">
                 403 — WORKER or ADMIN role required for payout tracker access.
               </div>
             ) : payoutRes.status === 'loading' ? (
-              <div className="text-xs text-[#475569]">Loading payout tracker…</div>
+              <div className="text-xs text-[var(--ao-ink-soft)]">Loading payout tracker…</div>
             ) : payoutRes.status === 'error' ? (
-              <div role="alert" className="text-xs text-[#7F1D1D]">
+              <div role="alert" className="text-xs text-[var(--ao-danger-fg)]">
                 {payoutRes.error ?? 'Failed to load payout tracker.'}
               </div>
             ) : payoutRes.data && payoutRes.data.items.length === 0 ? (
-              <div className="text-xs text-[#475569] bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-3 rounded-md">
+              <div className="text-xs text-[var(--ao-ink-soft)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] px-3 py-3 rounded-md">
                 No scheduled DBT payouts yet.
               </div>
             ) : (
-              <div className="overflow-x-auto border border-[#E2E8F0] rounded-md">
+              <div className="overflow-x-auto border border-[var(--ao-border)] rounded-md">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-[#F8FAFC] text-[#475569] border-b border-[#E2E8F0]">
+                  <thead className="bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-b border-[var(--ao-border)]">
                     <tr>
                       <th className="px-3 py-2 font-medium">Bank / UPI</th>
-                      <th className="px-3 py-2 font-medium">Gross</th>
+                      <th className="px-3 py-2 font-medium text-right">Gross</th>
+                      <th className="px-3 py-2 font-medium text-right">Bonus</th>
                       <th className="px-3 py-2 font-medium">Worker Fee</th>
                       <th className="px-3 py-2 font-medium">Status</th>
                       <th className="px-3 py-2 font-medium">UTR</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E2E8F0]">
+                  <tbody className="divide-y divide-[var(--ao-border)]">
                     {payoutRes.data?.items.map((item) => (
                       <tr key={item.id}>
-                        <td className="px-3 py-2 font-mono text-[#0F172A]">
+                        <td className="px-3 py-2 font-mono text-[var(--ao-ink)]">
                           {item.bankAccountMasked}
                           {item.upiHandleMasked ? ` · ${item.upiHandleMasked}` : ''}
                         </td>
-                        <td className="px-3 py-2 tabular-nums">{formatInr(item.grossAmountPaise)}</td>
-                        <td className="px-3 py-2 font-mono text-[#14532D]">₹0</td>
-                        <td className="px-3 py-2 font-mono">{item.status}</td>
-                        <td className="px-3 py-2 font-mono text-[#475569]">
+                        <td className="px-3 py-2 text-right tabular-nums text-[var(--ao-ink)]">
+                          {formatInr(item.grossAmountPaise)}
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums text-[var(--ao-brass)] font-medium">
+                          {formatInr(item.bonusPaise ?? 0)}
+                        </td>
+                        <td className="px-3 py-2 font-mono text-[var(--ao-success-fg)] tabular-nums">
+                          ₹0
+                        </td>
+                        <td className="px-3 py-2">
+                          <StatusPill
+                            tone={
+                              item.status === 'PAID'
+                                ? 'success'
+                                : item.status === 'FAILED'
+                                  ? 'danger'
+                                  : 'petrol'
+                            }
+                            label={item.status}
+                            showDot={false}
+                            mono
+                          />
+                        </td>
+                        <td className="px-3 py-2 font-mono text-[var(--ao-muted)]">
                           {item.utrMasked ?? '—'}
                         </td>
                       </tr>
@@ -446,30 +468,30 @@ export default function FinalSixOpsPanel({
             aria-labelledby="ws-tab-C10"
             className="space-y-4"
           >
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
-              <MessageSquare className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-sm font-semibold text-[var(--ao-ink)]">
+              <MessageSquare className="h-4 w-4 text-[var(--ao-petrol)]" aria-hidden="true" />
               <span>Agency Roster Blast &amp; Confirmation Tracker (Sandbox Queued)</span>
             </div>
-            <p className="text-xs text-[#475569]">
+            <p className="text-xs text-[var(--ao-ink-soft)]">
               Zero raw phone numbers are accepted or stored. Use masked worker aliases only. Live
               WhatsApp dispatch stays disabled until Meta production sign-off.
             </p>
             {!authToken ? (
-              <div className="text-xs text-[#78350F] bg-[#FFFBEB] border border-[#FDE68A] px-3 py-2.5 rounded-md">
+              <div className="text-xs text-[var(--ao-warn-fg)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] px-3 py-2.5 rounded-md">
                 Sign in as an Agency or Admin to create and manage roster blasts.
               </div>
             ) : !isAgencyOrAdmin ? (
-              <div className="text-xs text-[#7F1D1D] bg-[#FEF2F2] border border-[#FECACA] px-3 py-2.5 rounded-md">
+              <div className="text-xs text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] px-3 py-2.5 rounded-md">
                 403 — AGENCY or ADMIN role required.
               </div>
             ) : (
               <>
                 <form
                   onSubmit={handleCreateBlast}
-                  className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end bg-[#F8FAFC] border border-[#E2E8F0] rounded-md p-3"
+                  className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-md p-3"
                 >
                   <div className="space-y-1">
-                    <label htmlFor="ws-blast-template" className="block text-xs font-medium text-[#334155]">
+                    <label htmlFor="ws-blast-template" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                       Template Code
                     </label>
                     <input
@@ -478,11 +500,11 @@ export default function FinalSixOpsPanel({
                       value={blastTemplate}
                       onChange={(e) => setBlastTemplate(e.target.value)}
                       required
-                      className="w-full min-h-11 px-3 py-2 text-xs bg-white border border-[#CBD5E1] rounded-md"
+                      className="ao-focus w-full min-h-11 px-3 py-2 text-xs text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-md"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label htmlFor="ws-blast-aliases" className="block text-xs font-medium text-[#334155]">
+                    <label htmlFor="ws-blast-aliases" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                       Masked Worker Aliases (comma-separated)
                     </label>
                     <input
@@ -492,60 +514,54 @@ export default function FinalSixOpsPanel({
                       onChange={(e) => setBlastAliases(e.target.value)}
                       placeholder="Crew-A, Crew-B"
                       required
-                      className="w-full min-h-11 px-3 py-2 text-xs bg-white border border-[#CBD5E1] rounded-md"
+                      className="ao-focus w-full min-h-11 px-3 py-2 text-xs text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-md"
                     />
                   </div>
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-50"
-                  >
+                  <Button type="submit" variant="primary" disabled={busy} loading={busy}>
                     {busy ? 'Queuing…' : 'Queue Sandbox Blast'}
-                  </button>
+                  </Button>
                 </form>
 
                 {blastsRes.data && blastsRes.data.items.length === 0 ? (
-                  <div className="text-xs text-[#475569]">No roster blasts queued yet.</div>
+                  <div className="text-xs text-[var(--ao-ink-soft)]">No roster blasts queued yet.</div>
                 ) : (
                   <div className="space-y-3">
                     {blastsRes.data?.items.map((blast) => (
-                      <div key={blast.id} className="border border-[#E2E8F0] rounded-md p-3 space-y-2">
+                      <div key={blast.id} className="border border-[var(--ao-border)] rounded-md p-3 space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="font-mono font-semibold text-[#0F172A]">
+                          <span className="font-mono font-semibold text-[var(--ao-ink)]">
                             {blast.templateCode}
                           </span>
-                          <span className="font-mono text-[#334155] tabular-nums">
+                          <span className="font-mono text-[var(--ao-ink-soft)] tabular-nums">
                             {blast.status} · {blast.confirmedCount} confirmed / {blast.declinedCount} declined / {blast.totalRecipients} total
                           </span>
                         </div>
-                        <div className="divide-y divide-[#F1F5F9]">
+                        <div className="divide-y divide-[var(--ao-border)]">
                           {blast.recipients.map((rec) => (
                             <div
                               key={rec.id}
                               className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
                             >
-                              <span className="font-mono text-[#0F172A]">{rec.workerAlias}</span>
+                              <span className="font-mono text-[var(--ao-ink)]">{rec.workerAlias}</span>
                               {rec.responseStatus === 'PENDING' ? (
                                 <div className="flex gap-2">
-                                  <button
-                                    type="button"
+                                  <Button
+                                    variant="secondary"
                                     disabled={busy}
                                     onClick={() => handleBlastRespond(blast.id, rec.id, 'CONFIRMED')}
-                                    className="min-h-11 px-3 py-1.5 text-xs font-medium text-[#14532D] bg-[#F0FDF4] border border-[#BBF7D0] rounded-md hover:bg-[#DCFCE7]"
                                   >
                                     Confirm
-                                  </button>
-                                  <button
-                                    type="button"
+                                  </Button>
+                                  <Button
+                                    variant="danger"
                                     disabled={busy}
                                     onClick={() => handleBlastRespond(blast.id, rec.id, 'DECLINED')}
-                                    className="min-h-11 px-3 py-1.5 text-xs font-medium text-[#7F1D1D] bg-[#FEF2F2] border border-[#FECACA] rounded-md hover:bg-[#FEE2E2]"
                                   >
                                     Decline
-                                  </button>
+                                  </Button>
                                 </div>
                               ) : (
-                                <span className="font-mono text-[#475569]">{rec.responseStatus}</span>
+                                <span className="font-mono text-[var(--ao-muted)]">{rec.responseStatus}</span>
                               )}
                             </div>
                           ))}
@@ -568,12 +584,12 @@ export default function FinalSixOpsPanel({
             className="space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
-                <Building2 className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+              <div className="flex items-center gap-2 text-sm font-semibold text-[var(--ao-ink)]">
+                <Building2 className="h-4 w-4 text-[var(--ao-petrol)]" aria-hidden="true" />
                 <span>Multi-Hotel Bidding Discovery (City-Launch Gated)</span>
               </div>
               <div className="flex items-center gap-2">
-                <label htmlFor="ws-m2-city" className="text-xs text-[#475569]">
+                <label htmlFor="ws-m2-city" className="text-xs text-[var(--ao-ink-soft)]">
                   City
                 </label>
                 <input
@@ -581,18 +597,18 @@ export default function FinalSixOpsPanel({
                   type="text"
                   value={discoveryCity}
                   onChange={(e) => setDiscoveryCity(e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 8))}
-                  className="min-h-11 w-24 px-2.5 py-2 text-xs font-mono bg-white border border-[#CBD5E1] rounded-md"
+                  className="ao-focus min-h-11 w-24 px-2.5 py-2 text-xs font-mono text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-md"
                 />
               </div>
             </div>
             {!authToken ? (
-              <div className="text-xs text-[#78350F] bg-[#FFFBEB] border border-[#FDE68A] px-3 py-2.5 rounded-md">
+              <div className="text-xs text-[var(--ao-warn-fg)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] px-3 py-2.5 rounded-md">
                 Sign in to inspect city-launch gated bidding discovery listings.
               </div>
             ) : discoveryRes.data && !discoveryRes.data.cityLive ? (
               <div
                 role="note"
-                className="text-xs text-[#78350F] bg-[#FFFBEB] border border-[#FDE68A] px-3 py-3 rounded-md"
+                className="text-xs text-[var(--ao-warn-fg)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] px-3 py-3 rounded-md"
               >
                 City <strong>{discoveryRes.data.cityCode}</strong> is not live (
                 <span className="font-mono">{discoveryRes.data.reason ?? 'CITY_NOT_LIVE'}</span> ·
@@ -600,15 +616,15 @@ export default function FinalSixOpsPanel({
                 discovery fails closed with 0 listings.
               </div>
             ) : discoveryRes.data && discoveryRes.data.listings.length === 0 ? (
-              <div className="text-xs text-[#475569] bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-3 rounded-md">
+              <div className="text-xs text-[var(--ao-ink-soft)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] px-3 py-3 rounded-md">
                 City <strong>{discoveryRes.data.cityCode}</strong> is live, with 0 active approved listings right now.
               </div>
             ) : (
-              <ul className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-md">
+              <ul className="divide-y divide-[var(--ao-border)] border border-[var(--ao-border)] rounded-md">
                 {discoveryRes.data?.listings.map((slot) => (
                   <li key={slot.id} className="px-3 py-2.5 text-xs flex flex-wrap justify-between gap-2">
-                    <span className="font-medium text-[#0F172A]">{slot.title}</span>
-                    <span className="font-mono text-[#475569]">{slot.slotType}</span>
+                    <span className="font-medium text-[var(--ao-ink)]">{slot.title}</span>
+                    <span className="font-mono text-[var(--ao-muted)]">{slot.slotType}</span>
                   </li>
                 ))}
               </ul>
@@ -625,12 +641,12 @@ export default function FinalSixOpsPanel({
             className="space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
-                <MapPin className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+              <div className="flex items-center gap-2 text-sm font-semibold text-[var(--ao-ink)]">
+                <MapPin className="h-4 w-4 text-[var(--ao-petrol)]" aria-hidden="true" />
                 <span>Coarse Supply Density (k-Anonymized, k ≥ 5)</span>
               </div>
               <div className="flex items-center gap-2">
-                <label htmlFor="ws-m3-city" className="text-xs text-[#475569]">
+                <label htmlFor="ws-m3-city" className="text-xs text-[var(--ao-ink-soft)]">
                   City Filter
                 </label>
                 <input
@@ -639,28 +655,28 @@ export default function FinalSixOpsPanel({
                   value={densityCity}
                   placeholder="ALL"
                   onChange={(e) => setDensityCity(e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 8))}
-                  className="min-h-11 w-24 px-2.5 py-2 text-xs font-mono bg-white border border-[#CBD5E1] rounded-md"
+                  className="ao-focus min-h-11 w-24 px-2.5 py-2 text-xs font-mono text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-md"
                 />
               </div>
             </div>
-            <p className="text-xs text-[#475569]">
+            <p className="text-xs text-[var(--ao-ink-soft)]">
               Zero exact GPS coordinates are exposed. Any coarse zone with fewer than 5 distinct
               assigned workers is strictly suppressed (<code>Suppressed (&lt; 5)</code>).
             </p>
             {!authToken ? (
-              <div className="text-xs text-[#78350F] bg-[#FFFBEB] border border-[#FDE68A] px-3 py-2.5 rounded-md">
+              <div className="text-xs text-[var(--ao-warn-fg)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] px-3 py-2.5 rounded-md">
                 Sign in as a Buyer, Agency, or Admin to view coarse supply density buckets.
               </div>
             ) : !isDensityRole ? (
-              <div className="text-xs text-[#7F1D1D] bg-[#FEF2F2] border border-[#FECACA] px-3 py-2.5 rounded-md">
+              <div className="text-xs text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] px-3 py-2.5 rounded-md">
                 403 — BUYER, AGENCY, or ADMIN role required.
               </div>
             ) : densityRes.data && densityRes.data.buckets.length === 0 ? (
-              <div className="text-xs text-[#475569]">No active coarse zones found.</div>
+              <div className="text-xs text-[var(--ao-ink-soft)]">No active coarse zones found.</div>
             ) : (
-              <div className="overflow-x-auto border border-[#E2E8F0] rounded-md">
+              <div className="overflow-x-auto border border-[var(--ao-border)] rounded-md">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-[#F8FAFC] text-[#475569] border-b border-[#E2E8F0]">
+                  <thead className="bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-b border-[var(--ao-border)]">
                     <tr>
                       <th className="px-3 py-2 font-medium">City</th>
                       <th className="px-3 py-2 font-medium">Coarse Zone</th>
@@ -668,15 +684,15 @@ export default function FinalSixOpsPanel({
                       <th className="px-3 py-2 font-medium">Assigned Workers</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E2E8F0]">
+                  <tbody className="divide-y divide-[var(--ao-border)]">
                     {densityRes.data?.buckets.map((b) => (
                       <tr key={`${b.cityCode}-${b.zoneCode}`}>
-                        <td className="px-3 py-2 font-mono">{b.cityCode}</td>
-                        <td className="px-3 py-2 font-mono text-[#0F172A]">{b.zoneCode}</td>
-                        <td className="px-3 py-2 tabular-nums">{b.activeVenueCount}</td>
+                        <td className="px-3 py-2 font-mono text-[var(--ao-ink)]">{b.cityCode}</td>
+                        <td className="px-3 py-2 font-mono text-[var(--ao-ink)]">{b.zoneCode}</td>
+                        <td className="px-3 py-2 tabular-nums text-[var(--ao-ink)]">{b.activeVenueCount}</td>
                         <td className="px-3 py-2 font-mono tabular-nums">
                           {b.kSuppressed || b.workerCount === null ? (
-                            <span className="text-[#78350F]">Suppressed (&lt; 5)</span>
+                            <span className="text-[var(--ao-warn-fg)]">Suppressed (&lt; 5)</span>
                           ) : (
                             b.workerCount
                           )}
@@ -698,23 +714,23 @@ export default function FinalSixOpsPanel({
             aria-labelledby="ws-tab-L2"
             className="space-y-3"
           >
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
-              <FileText className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-sm font-semibold text-[var(--ao-ink)]">
+              <FileText className="h-4 w-4 text-[var(--ao-petrol)]" aria-hidden="true" />
               <span>DPDP Rule 14 Export Manifest &amp; Erasure Dry-Run</span>
             </div>
-            <p className="text-xs text-[#475569]">
+            <p className="text-xs text-[var(--ao-ink-soft)]">
               Returns a scrubbed metadata-only JSON manifest and read-only legal-hold / statutory
               retention verdict. Automated deletion remains disabled.
             </p>
             {!authToken ? (
-              <div className="text-xs text-[#78350F] bg-[#FFFBEB] border border-[#FDE68A] px-3 py-2.5 rounded-md">
+              <div className="text-xs text-[var(--ao-warn-fg)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] px-3 py-2.5 rounded-md">
                 Sign in as the requester or Admin to inspect a DPDP request manifest.
               </div>
             ) : (
               <>
                 <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-end">
                   <div className="flex-1 space-y-1">
-                    <label htmlFor="ws-l2-req-id" className="block text-xs font-medium text-[#334155]">
+                    <label htmlFor="ws-l2-req-id" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                       DPDP Request UUID
                     </label>
                     <input
@@ -723,36 +739,26 @@ export default function FinalSixOpsPanel({
                       value={dpdpReqId}
                       onChange={(e) => setDpdpReqId(e.target.value)}
                       placeholder="00000000-0000-4000-8000-000000000000"
-                      className="w-full min-h-11 px-3 py-2 text-xs font-mono bg-white border border-[#CBD5E1] rounded-md"
+                      className="ao-focus w-full min-h-11 px-3 py-2 text-xs font-mono text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-md"
                     />
                   </div>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={handleLoadExportBundle}
-                    className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-50"
-                  >
+                  <Button variant="primary" disabled={busy} onClick={handleLoadExportBundle}>
                     Export Manifest
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={handleRunErasureDryRun}
-                    className="min-h-11 px-4 py-2 text-xs font-medium text-[#0F172A] bg-[#F8FAFC] border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9] disabled:opacity-50"
-                  >
+                  </Button>
+                  <Button variant="secondary" disabled={busy} onClick={handleRunErasureDryRun}>
                     Erasure Dry-Run
-                  </button>
+                  </Button>
                 </div>
 
                 {exportBundle && (
-                  <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-md p-3 text-xs space-y-1">
-                    <div className="font-semibold text-[#0F172A]">
+                  <div className="bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-md p-3 text-xs space-y-1">
+                    <div className="font-semibold text-[var(--ao-ink)]">
                       Export Manifest ({exportBundle.requestKind} · {exportBundle.status})
                     </div>
-                    <div className="font-mono text-[11px] text-[#475569] break-all">
+                    <div className="font-mono text-xs text-[var(--ao-muted)] break-all">
                       SHA-256: {exportBundle.manifestSha256}
                     </div>
-                    <ul className="pt-1 space-y-0.5 text-[#334155]">
+                    <ul className="pt-1 space-y-0.5 text-[var(--ao-ink-soft)]">
                       {exportBundle.collections.map((c) => (
                         <li key={c.table} className="font-mono tabular-nums">
                           {c.table}: {c.recordCount} records (scrubbed)
@@ -763,7 +769,7 @@ export default function FinalSixOpsPanel({
                 )}
 
                 {dryRunResult && (
-                  <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-md p-3 text-xs text-[#1E3A8A] space-y-1">
+                  <div className="bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] rounded-md p-3 text-xs text-[var(--ao-petrol)] space-y-1">
                     <div>
                       Verdict: <strong className="font-mono">{dryRunResult.verdict}</strong>
                     </div>
@@ -790,16 +796,16 @@ export default function FinalSixOpsPanel({
             aria-labelledby="ws-tab-I2"
             className="space-y-4"
           >
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
-              <Activity className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-sm font-semibold text-[var(--ao-ink)]">
+              <Activity className="h-4 w-4 text-[var(--ao-petrol)]" aria-hidden="true" />
               <span>Razorpay / RazorpayX Sandbox Connector (Read-Only Flags)</span>
             </div>
-            <p className="text-xs text-[#475569]">
+            <p className="text-xs text-[var(--ao-ink-soft)]">
               ADMIN-only boolean configuration flags and sanitized webhook metadata hashes. Secret
               values and raw webhook payloads are never returned or stored.
             </p>
             {!authToken || !isAdmin ? (
-              <div className="text-xs text-[#78350F] bg-[#FFFBEB] border border-[#FDE68A] px-3 py-2.5 rounded-md">
+              <div className="text-xs text-[var(--ao-warn-fg)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] px-3 py-2.5 rounded-md">
                 Sign in as an ADMIN to inspect connector configuration flags and webhook metadata.
               </div>
             ) : (
@@ -819,12 +825,12 @@ export default function FinalSixOpsPanel({
                     ].map(([label, ok]) => (
                       <div
                         key={String(label)}
-                        className="flex items-center justify-between px-3 py-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md"
+                        className="flex items-center justify-between px-3 py-2 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-md"
                       >
-                        <span className="text-[#334155]">{label}</span>
+                        <span className="text-[var(--ao-ink-soft)]">{label}</span>
                         <span
                           className={`font-mono font-medium ${
-                            ok ? 'text-[#14532D]' : 'text-[#78350F]'
+                            ok ? 'text-[var(--ao-success-fg)]' : 'text-[var(--ao-warn-fg)]'
                           }`}
                         >
                           {ok ? 'SET' : 'UNSET'}
@@ -835,24 +841,20 @@ export default function FinalSixOpsPanel({
                 )}
 
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-semibold text-[#0F172A]">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-semibold text-[var(--ao-ink)]">
                       Sanitized Webhook Events (Append-Only)
                     </h4>
-                    <button
-                      type="button"
-                      onClick={() => webhooksRes.reload()}
-                      className="min-h-11 px-3 py-1.5 text-xs bg-[#F8FAFC] border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9]"
-                    >
+                    <Button variant="secondary" onClick={() => webhooksRes.reload()}>
                       Refresh
-                    </button>
+                    </Button>
                   </div>
                   {webhooksRes.data && webhooksRes.data.items.length === 0 ? (
-                    <div className="text-xs text-[#475569]">No sanitized webhook events recorded.</div>
+                    <div className="text-xs text-[var(--ao-ink-soft)]">No sanitized webhook events recorded.</div>
                   ) : (
-                    <div className="overflow-x-auto border border-[#E2E8F0] rounded-md">
+                    <div className="overflow-x-auto border border-[var(--ao-border)] rounded-md">
                       <table className="w-full text-left text-xs">
-                        <thead className="bg-[#F8FAFC] text-[#475569] border-b border-[#E2E8F0]">
+                        <thead className="bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-b border-[var(--ao-border)]">
                           <tr>
                             <th className="px-3 py-2 font-medium">Provider</th>
                             <th className="px-3 py-2 font-medium">Event Type</th>
@@ -861,16 +863,16 @@ export default function FinalSixOpsPanel({
                             <th className="px-3 py-2 font-medium">Payload SHA-256</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#E2E8F0]">
+                        <tbody className="divide-y divide-[var(--ao-border)]">
                           {webhooksRes.data?.items.map((ev) => (
                             <tr key={ev.id}>
-                              <td className="px-3 py-2 font-mono">{ev.provider}</td>
-                              <td className="px-3 py-2 font-mono text-[#0F172A]">{ev.eventType}</td>
-                              <td className="px-3 py-2 font-mono">
+                              <td className="px-3 py-2 font-mono text-[var(--ao-ink)]">{ev.provider}</td>
+                              <td className="px-3 py-2 font-mono text-[var(--ao-ink)]">{ev.eventType}</td>
+                              <td className="px-3 py-2 font-mono text-[var(--ao-ink-soft)]">
                                 {ev.signatureVerified ? 'YES' : 'NO'}
                               </td>
-                              <td className="px-3 py-2 font-mono tabular-nums">{ev.httpStatus}</td>
-                              <td className="px-3 py-2 font-mono text-[11px] text-[#475569]">
+                              <td className="px-3 py-2 font-mono tabular-nums text-[var(--ao-ink)]">{ev.httpStatus}</td>
+                              <td className="px-3 py-2 font-mono text-xs text-[var(--ao-muted)]">
                                 {ev.payloadSha256.slice(0, 16)}…
                               </td>
                             </tr>
@@ -885,6 +887,6 @@ export default function FinalSixOpsPanel({
           </div>
         )}
       </div>
-    </section>
+    </SurfaceCard>
   );
 }

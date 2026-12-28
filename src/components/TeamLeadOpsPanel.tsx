@@ -23,6 +23,7 @@ import {
   Users,
 } from 'lucide-react';
 import type { ClientSessionUser } from '../domain/productApiClient';
+import { Button, StatusPill, SurfaceCard, ZeroFeeTrustShield } from '../ui';
 
 export type TeamLeadTabId = 'rotation' | 'attestations' | 'bonus';
 
@@ -423,42 +424,53 @@ export default function TeamLeadOpsPanel({
     );
   };
 
+  const leadStatusTone = (status: TeamLeadRecord['status']) => {
+    if (status === 'COMPLETED' || status === 'ASSIGNED') return 'success' as const;
+    if (status === 'BACKUP_ACTIVATED') return 'petrol' as const;
+    if (status === 'AT_RISK' || status === 'NO_LEAD_FALLBACK') return 'warn' as const;
+    return 'danger' as const;
+  };
+
   return (
-    <section
+    <SurfaceCard
+      as="section"
       aria-label="Dynamic Event Team Lead Controls"
-      className="bg-white border border-[#E2E8F0] rounded-lg p-4 sm:p-5 space-y-4 text-[#0F172A]"
+      elevation={1}
+      padding="md"
+      className="space-y-4"
     >
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 border-b border-[#E2E8F0] pb-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-[#1D4ED8] shrink-0" aria-hidden="true" />
-            <h3 className="text-base font-semibold tracking-tight text-[#0F172A]">
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 border-b border-[var(--ao-border)] pb-4">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Users className="w-4 h-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+            <h3 className="text-base font-semibold tracking-tight text-[var(--ao-ink)]">
               Event Team Lead Rotation &amp; Appreciation Bonus
             </h3>
+            <ZeroFeeTrustShield compact label="₹0 Worker Fee · Zero Wallet" />
           </div>
-          <p className="text-xs text-[#475569] leading-relaxed">
+          <p className="text-xs text-[var(--ao-ink-soft)]">
             Advisory coordination only. Team Leads never approve attendance, overtime, payouts, or
             disputes. Worker fee is permanently locked at ₹0; zero customer tipping or escrow pooling.
           </p>
         </div>
-        <button
-          type="button"
+        <Button
+          variant="secondary"
           onClick={() => {
             void loadLeads();
             if (canOptIn) void loadOptIn();
           }}
           disabled={!authToken || busy}
-          className="min-h-11 px-3 py-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#0F172A] bg-[#F8FAFC] border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9] disabled:opacity-50 whitespace-nowrap shrink-0"
+          leftIcon={<RefreshCw className="w-4 h-4" />}
+          className="whitespace-nowrap shrink-0"
         >
-          <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
           Refresh
-        </button>
+        </Button>
       </div>
 
       {!authToken && (
         <div
           role="status"
-          className="flex items-start gap-2.5 p-3 bg-[#FFFBEB] border border-[#FDE68A] rounded-md text-xs text-[#78350F]"
+          className="flex items-start gap-2.5 p-3 bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-md text-xs text-[var(--ao-warn-fg)]"
         >
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span>Sign in to access live Team Lead rotation, advisory notes, and bonus controls.</span>
@@ -468,7 +480,7 @@ export default function TeamLeadOpsPanel({
       {errorMsg && (
         <div
           role="alert"
-          className="flex items-start gap-2 p-3 bg-[#FEF2F2] border border-[#FECACA] rounded-md text-xs text-[#991B1B]"
+          className="flex items-start gap-2 p-3 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-md text-xs text-[var(--ao-danger-fg)]"
         >
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span>{errorMsg}</span>
@@ -478,7 +490,7 @@ export default function TeamLeadOpsPanel({
       {statusMsg && (
         <div
           role="status"
-          className="flex items-start gap-2 p-3 bg-[#ECFDF5] border border-[#A7F3D0] rounded-md text-xs text-[#065F46]"
+          className="flex items-start gap-2 p-3 bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] rounded-md text-xs text-[var(--ao-success-fg)]"
         >
           <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span>{statusMsg}</span>
@@ -489,7 +501,7 @@ export default function TeamLeadOpsPanel({
       <div
         role="tablist"
         aria-label="Team Lead workflow tabs"
-        className="flex items-center gap-1 border-b border-[#E2E8F0] overflow-x-auto"
+        className="flex items-center gap-1 border-b border-[var(--ao-border)] overflow-x-auto"
       >
         {TABS.map((tab, idx) => {
           const isActive = activeTab === tab.id;
@@ -507,10 +519,10 @@ export default function TeamLeadOpsPanel({
               tabIndex={isActive ? 0 : -1}
               onClick={() => setActiveTab(tab.id)}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
-              className={`min-h-11 px-4 py-2 text-xs font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+              className={`ao-focus min-h-11 px-4 py-2 text-xs font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors ${
                 isActive
-                  ? 'border-[#1D4ED8] text-[#1D4ED8]'
-                  : 'border-transparent text-[#475569] hover:text-[#0F172A]'
+                  ? 'border-[var(--ao-petrol)] text-[var(--ao-petrol)] font-semibold'
+                  : 'border-transparent text-[var(--ao-ink-soft)] hover:text-[var(--ao-ink)]'
               }`}
             >
               {tab.label}
@@ -528,30 +540,36 @@ export default function TeamLeadOpsPanel({
         className="space-y-4"
       >
         {canOptIn && (
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md">
+          <SurfaceCard
+            as="div"
+            tone="soft"
+            elevation={0}
+            padding="sm"
+            className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+          >
             <div className="space-y-0.5">
-              <div className="text-xs font-semibold text-[#0F172A]">
+              <div className="text-xs font-semibold text-[var(--ao-ink)]">
                 Voluntary Lead Opt-In ({optIn?.workerAlias ?? 'Current Account'})
               </div>
-              <div className="text-xs text-[#475569]">
+              <div className="text-xs text-[var(--ao-ink-soft)]">
                 Default is opted out with zero penalty. Cooldown: 72 hours, max 2 lead shifts per 7 days.
               </div>
             </div>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               onClick={() => void handleToggleOptIn()}
               disabled={!authToken || busy}
-              className="min-h-11 px-4 py-2 text-xs font-medium rounded-md border border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F1F5F9] disabled:opacity-50 whitespace-nowrap shrink-0"
+              className="whitespace-nowrap shrink-0"
             >
               {optIn?.leadOptIn ? 'Opt Out of Rotation' : 'Opt In to Rotation'}
-            </button>
-          </div>
+            </Button>
+          </SurfaceCard>
         )}
 
         {canNominateOrVeto && (
           <form onSubmit={handleNominate} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
             <div className="sm:col-span-2 space-y-1">
-              <label htmlFor="wx-booking-id" className="block text-xs font-medium text-[#334155]">
+              <label htmlFor="wx-booking-id" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                 Booking UUID
               </label>
               <input
@@ -560,11 +578,11 @@ export default function TeamLeadOpsPanel({
                 value={bookingId}
                 onChange={(e) => setBookingId(e.target.value)}
                 placeholder="xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx"
-                className="w-full min-h-11 px-3 py-2 text-xs font-mono bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                className="ao-focus w-full min-h-11 px-3 py-2 text-xs font-mono text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-md"
               />
             </div>
             <div className="space-y-1">
-              <label htmlFor="wx-stipend" className="block text-xs font-medium text-[#334155]">
+              <label htmlFor="wx-stipend" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                 Stipend / Booster (₹)
               </label>
               <div className="grid grid-cols-2 gap-1.5">
@@ -576,7 +594,7 @@ export default function TeamLeadOpsPanel({
                   value={stipendRupees}
                   onChange={(e) => setStipendRupees(e.target.value)}
                   aria-label="Stipend in rupees"
-                  className="w-full min-h-11 px-2.5 py-2 text-xs tabular-nums bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                  className="ao-focus w-full min-h-11 px-2.5 py-2 text-xs tabular-nums text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-md"
                 />
                 <input
                   id="wx-booster"
@@ -586,23 +604,24 @@ export default function TeamLeadOpsPanel({
                   value={boosterRupees}
                   onChange={(e) => setBoosterRupees(e.target.value)}
                   aria-label="Booster in rupees"
-                  className="w-full min-h-11 px-2.5 py-2 text-xs tabular-nums bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                  className="ao-focus w-full min-h-11 px-2.5 py-2 text-xs tabular-nums text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-md"
                 />
               </div>
             </div>
-            <button
+            <Button
               type="submit"
+              variant="primary"
               disabled={!authToken || busy || !bookingId.trim()}
-              className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF] disabled:opacity-50 whitespace-nowrap"
+              className="whitespace-nowrap"
             >
               Nominate Lead
-            </button>
+            </Button>
           </form>
         )}
 
-        <div className="overflow-x-auto border border-[#E2E8F0] rounded-md">
+        <div className="overflow-x-auto border border-[var(--ao-border)] rounded-md">
           <table className="w-full text-left text-xs border-collapse">
-            <thead className="bg-[#F8FAFC] text-[#475569] border-b border-[#E2E8F0]">
+            <thead className="bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-b border-[var(--ao-border)]">
               <tr>
                 <th className="py-2.5 px-3 font-medium">Alias</th>
                 <th className="py-2.5 px-3 font-medium">Status</th>
@@ -612,10 +631,10 @@ export default function TeamLeadOpsPanel({
                 <th className="py-2.5 px-3 font-medium">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8F0]">
+            <tbody className="divide-y divide-[var(--ao-border)]">
               {leads.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-6 px-3 text-center text-[#64748B]">
+                  <td colSpan={6} className="py-6 px-3 text-center text-[var(--ao-muted)]">
                     No team lead assignments loaded yet.
                   </td>
                 </tr>
@@ -624,36 +643,41 @@ export default function TeamLeadOpsPanel({
                   const isActive =
                     lead.status === 'ASSIGNED' || lead.status === 'BACKUP_ACTIVATED';
                   return (
-                    <tr key={lead.id} className="hover:bg-[#F8FAFC]">
-                      <td className="py-2.5 px-3 font-mono text-[#0F172A] whitespace-nowrap">
+                    <tr key={lead.id} className="hover:bg-[var(--ao-hover-tint)]">
+                      <td className="py-2.5 px-3 font-mono text-[var(--ao-ink)] whitespace-nowrap">
                         {lead.workerAlias}
                       </td>
-                      <td className="py-2.5 px-3 font-mono text-[#334155] whitespace-nowrap">
-                        {lead.status}
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <StatusPill
+                          tone={leadStatusTone(lead.status)}
+                          label={lead.status}
+                          showDot={false}
+                          mono
+                        />
                       </td>
-                      <td className="py-2.5 px-3 text-[#475569] whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-[var(--ao-ink-soft)] whitespace-nowrap">
                         {lead.isColdStart ? 'Cold-start' : 'Merit (≥5)'}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-right tabular-nums text-[var(--ao-ink)] whitespace-nowrap">
                         {formatInr(lead.stipendPaise)}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-right tabular-nums text-[var(--ao-ink)] whitespace-nowrap">
                         {formatInr(lead.boosterPaise)}{' '}
-                        <span className="text-[#475569]">
+                        <span className="text-[var(--ao-muted)]">
                           ({lead.boosterUnlocked ? 'unlocked' : 'locked'})
                         </span>
                       </td>
                       <td className="py-2.5 px-3">
                         <div className="flex flex-wrap items-center gap-2">
                           {canEvaluateBooster && lead.workerId && (
-                            <button
-                              type="button"
+                            <Button
+                              variant="secondary"
                               onClick={() => void handleEvaluateBooster(lead)}
                               disabled={busy}
-                              className="min-h-11 px-3 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9] whitespace-nowrap"
+                              className="whitespace-nowrap"
                             >
                               Check Booster
-                            </button>
+                            </Button>
                           )}
                           {canNominateOrVeto && isActive && (
                             <>
@@ -668,16 +692,16 @@ export default function TeamLeadOpsPanel({
                                     [lead.id]: e.target.value,
                                   }))
                                 }
-                                className="min-h-11 w-36 px-2.5 py-1.5 text-xs bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                                className="ao-focus min-h-11 w-36 px-2.5 py-1.5 text-xs text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-md"
                               />
-                              <button
-                                type="button"
+                              <Button
+                                variant="danger"
                                 onClick={() => void handleVeto(lead)}
                                 disabled={busy}
-                                className="min-h-11 px-3 py-1.5 text-xs font-medium text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-md hover:bg-[#FEE2E2] whitespace-nowrap"
+                                className="whitespace-nowrap"
                               >
                                 Veto &amp; Rotate
-                              </button>
+                              </Button>
                             </>
                           )}
                         </div>
@@ -691,39 +715,39 @@ export default function TeamLeadOpsPanel({
         </div>
 
         {lastSignals && (
-          <div className="p-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md space-y-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#0F172A]">
-              <ShieldCheck className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
+          <SurfaceCard as="div" tone="soft" elevation={0} padding="sm" className="space-y-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ao-ink)]">
+              <ShieldCheck className="w-4 h-4 text-[var(--ao-petrol)]" aria-hidden="true" />
               Last Zero-Gaming Booster Evaluation
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div>
-                <div className="text-[#475569]">Lead Check-In/Out</div>
-                <div className="font-mono text-[#0F172A]">
+                <div className="text-[var(--ao-muted)]">Lead Check-In/Out</div>
+                <div className="font-mono text-[var(--ao-ink)]">
                   {lastSignals.leadCheckedInAndOut ? 'PASS' : 'PENDING'}
                 </div>
               </div>
               <div>
-                <div className="text-[#475569]">Crew Attendance</div>
-                <div className="font-mono tabular-nums text-[#0F172A]">
+                <div className="text-[var(--ao-muted)]">Crew Attendance</div>
+                <div className="font-mono tabular-nums text-[var(--ao-ink)]">
                   {lastSignals.crewAttendancePct}% ({lastSignals.completedWorkersCount}/
                   {lastSignals.acceptedWorkersCount})
                 </div>
               </div>
               <div>
-                <div className="text-[#475569]">Blind Rating</div>
-                <div className="font-mono tabular-nums text-[#0F172A]">
+                <div className="text-[var(--ao-muted)]">Blind Rating</div>
+                <div className="font-mono tabular-nums text-[var(--ao-ink)]">
                   {lastSignals.ratingCount > 0 ? `${lastSignals.avgRating} / 5` : 'No ratings yet'}
                 </div>
               </div>
               <div>
-                <div className="text-[#475569]">Attestations Read</div>
-                <div className="font-mono text-[#0F172A]">
+                <div className="text-[var(--ao-muted)]">Attestations Read</div>
+                <div className="font-mono text-[var(--ao-ink)]">
                   {lastSignals.attestationsConsulted ? 'YES' : 'NO (ignored)'}
                 </div>
               </div>
             </div>
-          </div>
+          </SurfaceCard>
         )}
       </div>
 
@@ -735,8 +759,8 @@ export default function TeamLeadOpsPanel({
         hidden={activeTab !== 'attestations'}
         className="space-y-4"
       >
-        <div className="flex items-start gap-2 p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md text-xs text-[#334155]">
-          <ClipboardList className="w-4 h-4 shrink-0 mt-0.5 text-[#475569]" aria-hidden="true" />
+        <div className="flex items-start gap-2 p-3 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-md text-xs text-[var(--ao-ink-soft)]">
+          <ClipboardList className="w-4 h-4 shrink-0 mt-0.5 text-[var(--ao-muted)]" aria-hidden="true" />
           <span>
             Append-only advisory witness notes. These records never write official attendance events,
             never unlock boosters, and mask worker identities using aliases only.
@@ -745,7 +769,7 @@ export default function TeamLeadOpsPanel({
 
         <div className="flex flex-col sm:flex-row gap-2 items-end">
           <div className="flex-1 space-y-1">
-            <label htmlFor="wx-att-lead-id" className="block text-xs font-medium text-[#334155]">
+            <label htmlFor="wx-att-lead-id" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
               Team Lead Assignment UUID
             </label>
             <input
@@ -754,23 +778,23 @@ export default function TeamLeadOpsPanel({
               value={selectedLeadId}
               onChange={(e) => setSelectedLeadId(e.target.value)}
               placeholder="Select from Rotation tab or paste UUID"
-              className="w-full min-h-11 px-3 py-2 text-xs font-mono bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+              className="ao-focus w-full min-h-11 px-3 py-2 text-xs font-mono text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-md"
             />
           </div>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             onClick={() => void loadAttestations(selectedLeadId)}
             disabled={!authToken || busy || !selectedLeadId.trim()}
-            className="min-h-11 px-4 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9] disabled:opacity-50 whitespace-nowrap"
+            className="whitespace-nowrap"
           >
             Load Notes
-          </button>
+          </Button>
         </div>
 
         {canPostAttestation && (
           <form onSubmit={handlePostAttestation} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
             <div className="space-y-1">
-              <label htmlFor="wx-att-alias" className="block text-xs font-medium text-[#334155]">
+              <label htmlFor="wx-att-alias" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                 Masked Alias
               </label>
               <input
@@ -779,18 +803,18 @@ export default function TeamLeadOpsPanel({
                 value={attAlias}
                 onChange={(e) => setAttAlias(e.target.value)}
                 maxLength={48}
-                className="w-full min-h-11 px-3 py-2 text-xs font-mono bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                className="ao-focus w-full min-h-11 px-3 py-2 text-xs font-mono text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-md"
               />
             </div>
             <div className="space-y-1">
-              <label htmlFor="wx-att-type" className="block text-xs font-medium text-[#334155]">
+              <label htmlFor="wx-att-type" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                 Type
               </label>
               <select
                 id="wx-att-type"
                 value={attType}
                 onChange={(e) => setAttType(e.target.value as AttestationRecord['attestationType'])}
-                className="w-full min-h-11 px-3 py-2 text-xs bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                className="ao-focus w-full min-h-11 px-3 py-2 text-xs text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-md"
               >
                 {ATTESTATION_TYPE_OPTIONS.map((t) => (
                   <option key={t} value={t}>
@@ -800,7 +824,7 @@ export default function TeamLeadOpsPanel({
               </select>
             </div>
             <div className="space-y-1">
-              <label htmlFor="wx-att-note" className="block text-xs font-medium text-[#334155]">
+              <label htmlFor="wx-att-note" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                 Advisory Note
               </label>
               <input
@@ -810,22 +834,23 @@ export default function TeamLeadOpsPanel({
                 onChange={(e) => setAttNote(e.target.value)}
                 placeholder="No phone, email, PAN, or Aadhaar"
                 maxLength={240}
-                className="w-full min-h-11 px-3 py-2 text-xs bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                className="ao-focus w-full min-h-11 px-3 py-2 text-xs text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-md"
               />
             </div>
-            <button
+            <Button
               type="submit"
+              variant="primary"
               disabled={!authToken || busy || !selectedLeadId.trim() || attNote.trim().length < 2}
-              className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF] disabled:opacity-50 whitespace-nowrap"
+              className="whitespace-nowrap"
             >
               Add Note
-            </button>
+            </Button>
           </form>
         )}
 
-        <div className="overflow-x-auto border border-[#E2E8F0] rounded-md">
+        <div className="overflow-x-auto border border-[var(--ao-border)] rounded-md">
           <table className="w-full text-left text-xs border-collapse">
-            <thead className="bg-[#F8FAFC] text-[#475569] border-b border-[#E2E8F0]">
+            <thead className="bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-b border-[var(--ao-border)]">
               <tr>
                 <th className="py-2.5 px-3 font-medium">Alias</th>
                 <th className="py-2.5 px-3 font-medium">Type</th>
@@ -833,22 +858,24 @@ export default function TeamLeadOpsPanel({
                 <th className="py-2.5 px-3 font-medium">Recorded</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8F0]">
+            <tbody className="divide-y divide-[var(--ao-border)]">
               {attestations.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-6 px-3 text-center text-[#64748B]">
+                  <td colSpan={4} className="py-6 px-3 text-center text-[var(--ao-muted)]">
                     No advisory attestations loaded for this assignment.
                   </td>
                 </tr>
               ) : (
                 attestations.map((row) => (
                   <tr key={row.id}>
-                    <td className="py-2.5 px-3 font-mono whitespace-nowrap">{row.workerAlias}</td>
-                    <td className="py-2.5 px-3 font-mono text-[#334155] whitespace-nowrap">
+                    <td className="py-2.5 px-3 font-mono text-[var(--ao-ink)] whitespace-nowrap">
+                      {row.workerAlias}
+                    </td>
+                    <td className="py-2.5 px-3 font-mono text-[var(--ao-ink-soft)] whitespace-nowrap">
                       {row.attestationType}
                     </td>
-                    <td className="py-2.5 px-3 text-[#0F172A]">{row.noteScrubbed}</td>
-                    <td className="py-2.5 px-3 font-mono text-[#475569] whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-[var(--ao-ink)]">{row.noteScrubbed}</td>
+                    <td className="py-2.5 px-3 font-mono text-[var(--ao-muted)] whitespace-nowrap tabular-nums">
                       {row.createdAt.slice(0, 19).replace('T', ' ')}
                     </td>
                   </tr>
@@ -867,19 +894,22 @@ export default function TeamLeadOpsPanel({
         hidden={activeTab !== 'bonus'}
         className="space-y-4"
       >
-        <div className="flex items-start gap-2 p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md text-xs text-[#334155]">
-          <Award className="w-4 h-4 shrink-0 mt-0.5 text-[#1D4ED8]" aria-hidden="true" />
-          <span>
-            Optional flat hotel-funded appreciation bonus (₹0 to ₹5,000 per shift). Never collects
-            customer tips, never pools or splits cash through a Team Lead, and keeps worker fee
-            locked at ₹0 forever.
-          </span>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-md text-xs text-[var(--ao-ink-soft)]">
+          <div className="flex items-start gap-2">
+            <Award className="w-4 h-4 shrink-0 mt-0.5 text-[var(--ao-petrol)]" aria-hidden="true" />
+            <span>
+              Optional flat hotel-funded appreciation bonus (₹0 to ₹5,000 per shift). Never collects
+              customer tips, never pools or splits cash through a Team Lead, and keeps worker fee
+              locked at ₹0 forever.
+            </span>
+          </div>
+          <ZeroFeeTrustShield compact label="₹0 Worker Fee" className="shrink-0 w-fit" />
         </div>
 
         {canSetBonus ? (
           <form onSubmit={handleApplyBonus} className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
             <div className="space-y-1">
-              <label htmlFor="wx-bonus-booking" className="block text-xs font-medium text-[#334155]">
+              <label htmlFor="wx-bonus-booking" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                 Booking UUID
               </label>
               <input
@@ -888,14 +918,11 @@ export default function TeamLeadOpsPanel({
                 value={bonusBookingId}
                 onChange={(e) => setBonusBookingId(e.target.value)}
                 placeholder="xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx"
-                className="w-full min-h-11 px-3 py-2 text-xs font-mono bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                className="ao-focus w-full min-h-11 px-3 py-2 text-xs font-mono text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-md"
               />
             </div>
-            <div>
-              <label
-                htmlFor="wx-bonus-worker"
-                className="block text-[11px] font-medium text-[#334155] mb-1"
-              >
+            <div className="space-y-1">
+              <label htmlFor="wx-bonus-worker" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                 Worker UUID
               </label>
               <input
@@ -905,11 +932,11 @@ export default function TeamLeadOpsPanel({
                 value={bonusWorkerId}
                 onChange={(e) => setBonusWorkerId(e.target.value)}
                 placeholder="xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx"
-                className="w-full min-h-11 px-3 py-2 text-xs font-mono bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                className="ao-focus w-full min-h-11 px-3 py-2 text-xs font-mono text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-md"
               />
             </div>
             <div className="space-y-1">
-              <label htmlFor="wx-bonus-rupees" className="block text-xs font-medium text-[#334155]">
+              <label htmlFor="wx-bonus-rupees" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                 Flat Bonus per Worker (₹)
               </label>
               <input
@@ -920,46 +947,53 @@ export default function TeamLeadOpsPanel({
                 step="1"
                 value={bonusRupees}
                 onChange={(e) => setBonusRupees(e.target.value)}
-                className="w-full min-h-11 px-3 py-2 text-xs tabular-nums bg-white border border-[#CBD5E1] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                className="ao-focus w-full min-h-11 px-3 py-2 text-xs tabular-nums text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-md"
               />
             </div>
-            <button
+            <Button
               type="submit"
+              variant="primary"
               disabled={!authToken || busy || !bonusBookingId.trim() || !bonusWorkerId.trim()}
-              className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF] disabled:opacity-50 whitespace-nowrap"
+              className="whitespace-nowrap"
             >
               Apply Bonus
-            </button>
+            </Button>
           </form>
         ) : (
-          <p className="text-xs text-[#475569]">
+          <p className="text-xs text-[var(--ao-ink-soft)]">
             Only HOTEL/BUYER or ADMIN accounts can allocate an optional appreciation bonus.
           </p>
         )}
 
         {bonusResult && (
-          <div className="p-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+          <SurfaceCard
+            as="div"
+            tone="soft"
+            elevation={0}
+            padding="sm"
+            className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs"
+          >
             <div>
-              <div className="text-[#475569]">Bonus Applied</div>
-              <div className="font-mono tabular-nums font-semibold text-[#0F172A]">
+              <div className="text-[var(--ao-muted)]">Bonus Applied</div>
+              <div className="font-mono tabular-nums font-semibold text-[var(--ao-ink)]">
                 {formatInr(bonusResult.bonusPaise)}
               </div>
             </div>
             <div>
-              <div className="text-[#475569]">Trackers Updated</div>
-              <div className="font-mono tabular-nums font-semibold text-[#0F172A]">
+              <div className="text-[var(--ao-muted)]">Trackers Updated</div>
+              <div className="font-mono tabular-nums font-semibold text-[var(--ao-ink)]">
                 {bonusResult.updatedCount}
               </div>
             </div>
             <div>
-              <div className="text-[#475569]">Worker Fee Lock</div>
-              <div className="font-mono tabular-nums font-semibold text-[#065F46]">
+              <div className="text-[var(--ao-muted)]">Worker Fee Lock</div>
+              <div className="font-mono tabular-nums font-semibold text-[var(--ao-success-fg)]">
                 {formatInr(bonusResult.workerFeePaiseLocked)}
               </div>
             </div>
-          </div>
+          </SurfaceCard>
         )}
       </div>
-    </section>
+    </SurfaceCard>
   );
 }

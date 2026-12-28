@@ -194,7 +194,35 @@ test.describe('AtithiOps Wave T Mobile Viewport & Offline Recovery (375x812)', (
     expect(offlineResult.lsDump).not.toMatch(/Bearer\s+|eyJ[A-Za-z0-9_-]+\./);
     expect(offlineResult.ssDump).not.toMatch(/Bearer\s+|eyJ[A-Za-z0-9_-]+\./);
 
-    // Recover online and confirm idempotent replay drains queue cleanly
+    // Recover online and verify real HTTP replay via intercepted /api/v1/assignments/:id/clock route
+    const receivedKeys: string[] = [];
+    const seenServerKeys = new Set<string>();
+    const receivedBodies: Array<Record<string, unknown>> = [];
+
+    await page.route('**/api/v1/assignments/*/clock', async (route) => {
+      const req = route.request();
+      if (req.method() !== 'POST') {
+        await route.continue();
+        return;
+      }
+      const idemKey = req.headers()['idempotency-key'] ?? '';
+      const payload = (req.postDataJSON() ?? {}) as Record<string, unknown>;
+      receivedKeys.push(idemKey);
+      receivedBodies.push(payload);
+      const duplicate = seenServerKeys.has(idemKey);
+      seenServerKeys.add(idemKey);
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          idempotentReplay: duplicate,
+          idempotencyKey: idemKey,
+          status: 'VERIFIED',
+        }),
+      });
+    });
+
     await context.setOffline(false);
     const replayResult = await page.evaluate(async () => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -203,22 +231,57 @@ test.describe('AtithiOps Wave T Mobile Viewport & Offline Recovery (375x812)', (
         req.onerror = () => reject(req.error);
       });
 
-      const pending = await new Promise<Array<{ idempotencyKey: string }>>((resolve, reject) => {
+      const pending = await new Promise<
+        Array<{
+          idempotencyKey: string;
+          assignmentId: string;
+          action: string;
+          token: string;
+          jti: string;
+        }>
+      >((resolve, reject) => {
         const tx = db.transaction('actions', 'readonly');
         const req = tx.objectStore('actions').getAll();
-        req.onsuccess = () => resolve(req.result as Array<{ idempotencyKey: string }>);
+        req.onsuccess = () =>
+          resolve(
+            req.result as Array<{
+              idempotencyKey: string;
+              assignmentId: string;
+              action: string;
+              token: string;
+              jti: string;
+            }>
+          );
         req.onerror = () => reject(req.error);
       });
 
-      const seenKeys = new Set<string>();
+      const statuses: number[] = [];
+      let drainedCount = 0;
+
       for (const item of pending) {
-        seenKeys.add(item.idempotencyKey);
-        await new Promise<void>((resolve, reject) => {
-          const tx = db.transaction('actions', 'readwrite');
-          tx.objectStore('actions').delete(item.idempotencyKey);
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error);
+        const res = await fetch(`/api/v1/assignments/${item.assignmentId}/clock`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': item.idempotencyKey,
+          },
+          body: JSON.stringify({
+            action: item.action,
+            token: item.token,
+            jti: item.jti,
+          }),
         });
+        statuses.push(res.status);
+        // Drain ONLY after server confirms 2xx
+        if (res.ok) {
+          drainedCount += 1;
+          await new Promise<void>((resolve, reject) => {
+            const tx = db.transaction('actions', 'readwrite');
+            tx.objectStore('actions').delete(item.idempotencyKey);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          });
+        }
       }
 
       const remaining = await new Promise<number>((resolve, reject) => {
@@ -228,12 +291,66 @@ test.describe('AtithiOps Wave T Mobile Viewport & Offline Recovery (375x812)', (
         req.onerror = () => reject(req.error);
       });
       db.close();
-      return { replayedUniqueCount: seenKeys.size, remaining };
+      return { statuses, drainedCount, remaining };
     });
 
-    expect(replayResult.replayedUniqueCount).toBe(1);
+    await page.unroute('**/api/v1/assignments/*/clock');
+
+    expect(replayResult.statuses).toEqual([200]);
+    expect(replayResult.drainedCount).toBe(1);
     expect(replayResult.remaining).toBe(0);
+    expect(receivedKeys).toEqual(['clock-qr-idem-wave-u-001']);
+    expect(seenServerKeys.size).toBe(1);
+    expect(receivedBodies[0]?.action).toBe('CHECK_IN');
+    expect(receivedBodies[0]?.jti).toBe('44444444-4444-4444-8444-444444444401');
+
     await assertNoHorizontalOverflow(page, 'Post-CLOCK_QR replay recovery');
+    expect(pageErrors, `Uncaught page errors: ${pageErrors.join(' | ')}`).toEqual([]);
+  });
+
+  test('Indic typography (te/hi) sets html[lang] and preserves relaxed line-height at 375x812', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+    });
+
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'AtithiOps' })).toBeVisible();
+
+    const menuBtn = page.getByRole('button', { name: /Open menu/i });
+    await menuBtn.click();
+    const mobileNav = page.getByTestId('mobile-nav');
+    await expect(mobileNav).toBeVisible();
+
+    // Telugu (te): target line-height ratio >= 1.55 (ui-kit token is 1.6)
+    await mobileNav.getByRole('button', { name: 'Telugu' }).click();
+    await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('te');
+    const teRatio = await page.evaluate(() => {
+      const style = window.getComputedStyle(document.body);
+      const fs = parseFloat(style.fontSize);
+      const lh = parseFloat(style.lineHeight);
+      return fs > 0 && Number.isFinite(lh) ? lh / fs : 0;
+    });
+    expect(teRatio, 'Telugu computed body lineHeight/fontSize ratio').toBeGreaterThanOrEqual(1.55);
+    await assertNoHorizontalOverflow(page, 'Telugu 375x812');
+
+    // Hindi (hi): target line-height ratio >= 1.5 (ui-kit token is 1.55)
+    await mobileNav.getByRole('button', { name: 'Hindi' }).click();
+    await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('hi');
+    const hiRatio = await page.evaluate(() => {
+      const style = window.getComputedStyle(document.body);
+      const fs = parseFloat(style.fontSize);
+      const lh = parseFloat(style.lineHeight);
+      return fs > 0 && Number.isFinite(lh) ? lh / fs : 0;
+    });
+    expect(hiRatio, 'Hindi computed body lineHeight/fontSize ratio').toBeGreaterThanOrEqual(1.5);
+    await assertNoHorizontalOverflow(page, 'Hindi 375x812');
+
+    // Restore English
+    await mobileNav.getByRole('button', { name: 'English' }).click();
+    await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('en');
     expect(pageErrors, `Uncaught page errors: ${pageErrors.join(' | ')}`).toEqual([]);
   });
 });
