@@ -8516,3 +8516,31 @@ test('[T-WAVE-V407IJK-01] ADMIN V4-07I/J/K: Reports, Approvals inbox, Maker!=Che
   assert.ok(shellSrc.includes('initialTab="tally-export"'), 'Reports Tally CSV should open DayOneOpsPanel on tally-export');
   assert.ok(shellSrc.includes('r.submittedBy !== user.sub'), 'Shift Close approvals must preserve Maker != Checker guard');
 });
+
+test('[T-WAVE-V407L-01] Wave V4-07L: Unknown is not zero muster, rate-neutral GST heading, Approvals scope & Sign In Again durable logout', () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const musterSrc = fs.readFileSync(path.join(root, 'src/components/BuyerMusterPanel.tsx'), 'utf8');
+  assert.ok(!musterSrc.includes('2026-12-26 18:03 IST'), 'BuyerMusterPanel must not hardcode stale 2026-12-26 18:03 IST timestamp');
+  assert.ok(musterSrc.includes('○ Data unavailable'), 'Missing neutral data unavailable pill');
+  assert.ok(musterSrc.includes('— / —'), 'Missing dash placeholder for unavailable totals');
+  assert.ok(musterSrc.includes('Unknown is not zero — awaiting verified attendance feed.'));
+
+  const financeSrc = fs.readFileSync(path.join(root, 'src/components/FinanceReportsPanel.tsx'), 'utf8');
+  assert.ok(!financeSrc.includes('9% / 9%'), 'FinanceReportsPanel must not hardcode 9% / 9% heading');
+  assert.ok(
+    financeSrc.includes('Illustrative equal-split GST view (pending authoritative line-item tax breakup)'),
+    'FinanceReportsPanel must use rate-neutral GST heading'
+  );
+
+  const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
+  assert.ok(
+    shellSrc.includes(
+      'Showing pending approvals for selected booking and loaded controls — full tenant-wide approval queue queued for V4-08.'
+    ),
+    'Missing honest Approvals scope line'
+  );
+  assert.ok(
+    /fetch\('\/api\/v1\/auth\/logout'[\s\S]*clearSession\(undefined,\s*\{\s*preserveDraft:\s*true\s*\}\)/.test(shellSrc),
+    'Sign In Again must dispatch best-effort logout before clearing local session with draft preservation'
+  );
+});

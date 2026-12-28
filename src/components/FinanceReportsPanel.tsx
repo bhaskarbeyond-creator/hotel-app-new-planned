@@ -337,7 +337,7 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
                   workerFeePaise={0}
                 />
                 <GstSplitDonut
-                  label="GST split (illustrative 9% / 9% split)"
+                  label="Illustrative equal-split GST view (pending authoritative line-item tax breakup)"
                   illustrative
                   taxableAmountPaise={tbRes.data.invoices.taxablePaise}
                   gstRateBps={
@@ -360,7 +360,9 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
                 </p>
               </div>
               <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-4 bg-[var(--ao-tonal-soft)] space-y-1">
-                <p className="text-xs font-semibold text-[var(--ao-ink)]">GST Split Donut (Illustrative 9% / 9%)</p>
+                <p className="text-xs font-semibold text-[var(--ao-ink)]">
+                  Illustrative equal-split GST view (pending authoritative line-item tax breakup)
+                </p>
                 <p className="text-xs text-[var(--ao-muted)]">
                   No synthetic revenue ratios displayed offline — live invoice taxable bases populate this illustrative split automatically.
                 </p>

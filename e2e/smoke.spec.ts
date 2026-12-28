@@ -353,4 +353,98 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     expect(pageErrors, `Uncaught pageerrors: ${pageErrors.join(' | ')}`).toEqual([]);
     expect(severeConsoleErrors, `Severe console errors: ${severeConsoleErrors.join(' | ')}`).toEqual([]);
   });
+
+  test('behavioral regressions: authenticated Buyer Muster shows honest unavailable states and CommandPalette traps & restores focus', async ({
+    page,
+  }) => {
+    await page.route('**/api/v1/**', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === '/api/v1/auth/login') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            token: 'smoke-buyer-token',
+            audience: 'product-v1',
+            persistenceMode: 'memory',
+            user: {
+              sub: 'buyer-smoke-1',
+              tenantId: 'tenant-smoke-a',
+              role: 'BUYER',
+              displayName: 'Grand Palace Buyer',
+              propertyId: null,
+            },
+          }),
+        });
+        return;
+      }
+      if (url.pathname === '/api/v1/me') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            sub: 'buyer-smoke-1',
+            tenantId: 'tenant-smoke-a',
+            role: 'BUYER',
+            displayName: 'Grand Palace Buyer',
+            propertyId: null,
+          }),
+        });
+        return;
+      }
+      if (url.pathname === '/api/v1/bookings') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            items: [],
+            nextCursor: null,
+            total: 0,
+            availableWorkers: [],
+            persistenceMode: 'memory',
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: false, error: 'Live feed unavailable in static smoke preview' }),
+      });
+    });
+
+    await page.goto('/buyer');
+    await page.locator('#product-password').fill('smoke-pass-123');
+    await page.getByRole('button', { name: /^Sign In$/i }).click();
+
+    const musterPanel = page.getByTestId('buyer-muster-panel');
+    await expect(musterPanel).toBeVisible();
+    await expect(musterPanel).not.toContainText('2026-12-26 18:03 IST');
+    await expect(musterPanel).not.toContainText('On Track');
+    await expect(musterPanel).toContainText('○ Data unavailable');
+    await expect(musterPanel).toContainText('— / —');
+    await expect(musterPanel).toContainText('Unknown is not zero — awaiting verified attendance feed.');
+
+    const trigger = page
+      .locator('[data-testid="cmd-palette-trigger"]:visible, button[aria-label="Search commands"]:visible')
+      .first();
+    await trigger.focus();
+    await trigger.click();
+
+    const dialog = page.getByTestId('command-palette-dialog');
+    await expect(dialog).toBeVisible();
+    const searchInput = dialog.getByRole('combobox', { name: /Search commands/i });
+    await expect(searchInput).toBeFocused();
+
+    await page.keyboard.press('Tab');
+    const focusInsideAfterTab = await page.evaluate(() => {
+      const dlg = document.querySelector('[data-testid="command-palette-dialog"]');
+      return Boolean(dlg && document.activeElement && dlg.contains(document.activeElement));
+    });
+    expect(focusInsideAfterTab).toBe(true);
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  });
 });

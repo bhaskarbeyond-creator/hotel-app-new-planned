@@ -60,6 +60,7 @@ export interface ArrivalRadialRingProps {
   label?: string;
   size?: number;
   strokeWidth?: number;
+  unavailable?: boolean;
   className?: string;
 }
 
@@ -72,13 +73,19 @@ export function ArrivalRadialRing({
   label = 'Crew arrival rate',
   size = 136,
   strokeWidth = 12,
+  unavailable = false,
   className = '',
 }: ArrivalRadialRingProps) {
   const m = computeArrivalRingMetrics(checkedIn, committed);
   const radius = Math.max(10, (size - strokeWidth) / 2 - 4);
   const circumference = 2 * Math.PI * radius;
-  const dashOffset = circumference * (1 - m.clampedPercent / 100);
-  const pctDisplay = Number.isInteger(m.percent) ? `${m.percent}%` : `${m.percent.toFixed(1)}%`;
+  const dashOffset = unavailable ? circumference : circumference * (1 - m.clampedPercent / 100);
+  const pctDisplay = unavailable
+    ? '—'
+    : Number.isInteger(m.percent)
+      ? `${m.percent}%`
+      : `${m.percent.toFixed(1)}%`;
+  const effectiveTone: ArrivalRingTone = unavailable ? 'neutral' : m.tone;
 
   return (
     <figure className={`inline-flex flex-col items-center gap-2 ${className}`.trim()}>
@@ -88,7 +95,11 @@ export function ArrivalRadialRing({
           height={size}
           viewBox={`0 0 ${size} ${size}`}
           role="img"
-          aria-label={`${label}: ${m.checkedIn} of ${m.committed} checked in (${pctDisplay})`}
+          aria-label={
+            unavailable
+              ? `${label}: Data unavailable`
+              : `${label}: ${m.checkedIn} of ${m.committed} checked in (${pctDisplay})`
+          }
           
         >
           <circle
@@ -104,7 +115,7 @@ export function ArrivalRadialRing({
             cy={size / 2}
             r={radius}
             fill="none"
-            stroke={STROKE_VAR[m.tone]}
+            stroke={STROKE_VAR[effectiveTone]}
             strokeWidth={strokeWidth}
             strokeLinecap="round"
             transform={`rotate(-90 ${size / 2} ${size / 2})`}
@@ -114,17 +125,17 @@ export function ArrivalRadialRing({
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-2">
-          <span className={`text-xl font-bold font-mono tabular-nums tracking-tight ${TEXT_CLASS[m.tone]}`}>
+          <span className={`text-xl font-bold font-mono tabular-nums tracking-tight ${TEXT_CLASS[effectiveTone]}`}>
             {pctDisplay}
           </span>
           <span className="text-xs font-semibold font-mono tabular-nums text-[var(--ao-ink)]">
-            {m.checkedIn}/{m.committed}
+            {unavailable ? '— / —' : `${m.checkedIn}/${m.committed}`}
           </span>
         </div>
       </div>
       <figcaption className="text-xs font-medium text-[var(--ao-muted)] text-center">
         {label}
-        {m.remaining > 0 && (
+        {!unavailable && m.remaining > 0 && (
           <span className="ml-1 font-mono tabular-nums text-[var(--ao-ink-soft)]">
             ({m.remaining} pending)
           </span>

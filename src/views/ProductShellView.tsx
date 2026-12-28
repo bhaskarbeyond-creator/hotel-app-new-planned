@@ -2491,7 +2491,7 @@ export function ProductShellView({
         />
       )}
       {toast && (
-        <div className="fixed bottom-20 md:bottom-4 z-50 w-full max-w-sm p-4">
+        <div className="fixed bottom-20 md:bottom-4 right-0 z-50 w-full max-w-sm p-4">
           <SuccessToast message={toast} onDismiss={() => setToast(null)} />
         </div>
       )}
@@ -2910,6 +2910,9 @@ export function ProductShellView({
                     </div>
                     <p className="text-xs text-[var(--ao-ink-soft)]">
                       Review pending feature flag requests, overtime corrections, escalated disputes, and shift close revisions. Requesters cannot self-approve (server enforces 403).
+                    </p>
+                    <p className="text-xs text-[var(--ao-muted)]">
+                      Showing pending approvals for selected booking and loaded controls — full tenant-wide approval queue queued for V4-08.
                     </p>
                   </div>
                 </div>
@@ -4251,6 +4254,17 @@ export function ProductShellView({
                     variant="primary"
                     disabled={reauthBusy}
                     onClick={() => {
+                      const activeToken = token;
+                      if (activeToken && typeof fetch === 'function') {
+                        void fetch('/api/v1/auth/logout', {
+                          method: 'POST',
+                          headers: {
+                            Accept: 'application/json',
+                            Authorization: `Bearer ${activeToken}`,
+                          },
+                          keepalive: true,
+                        }).catch(() => undefined);
+                      }
                       clearSession(undefined, { preserveDraft: true });
                       if (standalone && onNavigate) onNavigate('/login');
                     }}

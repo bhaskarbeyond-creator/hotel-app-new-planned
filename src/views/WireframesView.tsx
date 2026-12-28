@@ -1230,7 +1230,7 @@ export function WireframesView({ viewMode = 'product' }: WireframesViewProps = {
             {/* FLOW 3: WORKER ATTENDANCE (MOBILE-FIRST) */}
             {activeFlow === 'worker' && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                <div className="lg:col-span-5 mx-auto w-full max-w-[390px] bg-[var(--ao-surface)] border-2 border-[var(--ao-ink)] rounded-2xl overflow-hidden shadow-sm">
+                <div className="lg:col-span-5 mx-auto w-full max-w-[390px] bg-[var(--ao-surface)] border-2 border-[var(--ao-ink)] rounded-[var(--ao-radius-card)] overflow-hidden shadow-[var(--ao-elevation-1)]">
                   <div className="bg-[var(--ao-ink)] text-white px-4 py-3 space-y-2 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 font-semibold min-w-0 truncate">

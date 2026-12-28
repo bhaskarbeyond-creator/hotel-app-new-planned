@@ -98,11 +98,29 @@ export function computeMusterTotals(rows: readonly MusterRoleRow[]) {
   return { committed, arrived, shortfall };
 }
 
+function formatIstTimestampNow(): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(new Date());
+    const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+    return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')} IST`;
+  } catch {
+    return new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+  }
+}
+
 export function BuyerMusterPanel({
   rows,
   scheduleRows,
   isAuthenticated = false,
-  snapshotLabel = '2026-12-26 18:03 IST',
+  snapshotLabel,
   authToken,
   bookingId = null,
   authUserRole = null,
@@ -122,13 +140,17 @@ export function BuyerMusterPanel({
   const [closeNotes, setCloseNotes] = useState<string>('');
   const [standbyRetrying, setStandbyRetrying] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [lastFetchedAt, setLastFetchedAt] = useState<string | null>(null);
   const sessionGenRef = useRef(0);
 
   const isLiveSession = Boolean(isAuthenticated || authToken);
   const activeRows = rows ?? (isLiveSession ? [] : PREVIEW_MUSTER_ROWS);
   const headcountsArePreview = !rows && !isLiveSession;
   const liveFeedUnavailable = isLiveSession && !rows;
+  const attendanceDataUnavailable = liveFeedUnavailable || (isLiveSession && activeRows.length === 0);
   const usingPreview = !isLiveSession && !rows;
+  const resolvedSnapshotLabel =
+    snapshotLabel ?? (usingPreview ? 'Preview snapshot' : lastFetchedAt ?? 'Unavailable');
   const hasAuthoritativeBooking = Boolean(bookingId && isAuthoritativeShiftId(bookingId));
   const isAdminRole = authUserRole === 'ADMIN';
   const canSubmitShiftClose =
@@ -167,6 +189,7 @@ export function BuyerMusterPanel({
     setCloseBusy(false);
     setStandbyRetrying(false);
     setUpdatingId(null);
+    setLastFetchedAt(null);
 
     if (!authToken) {
       setMode('OFFLINE');
@@ -204,6 +227,7 @@ export function BuyerMusterPanel({
       }
       if (alertsRes.ok || standbyRes.ok || closesRes?.ok) {
         setMode('LIVE');
+        setLastFetchedAt(formatIstTimestampNow());
       } else {
         setMode('OFFLINE');
       }
@@ -331,7 +355,7 @@ export function BuyerMusterPanel({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="space-y-1">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)] tabular-nums">
-                Hotel Buyer · Command · {usingPreview ? t('muster.previewSource') : t('muster.liveSource')} · {snapshotLabel}
+                Hotel Buyer · Command · {usingPreview ? t('muster.previewSource') : t('muster.liveSource')} · {resolvedSnapshotLabel}
               </p>
               <h2
                 id="muster-panel-title"
@@ -343,8 +367,14 @@ export function BuyerMusterPanel({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <StatusPill
-                tone={totals.shortfall > 0 ? 'warn' : 'success'}
-                label={totals.shortfall > 0 ? `Gap: ${totals.shortfall}` : 'On Track'}
+                tone={attendanceDataUnavailable ? 'neutral' : totals.shortfall > 0 ? 'warn' : 'success'}
+                label={
+                  attendanceDataUnavailable
+                    ? '○ Data unavailable'
+                    : totals.shortfall > 0
+                      ? `Gap: ${totals.shortfall}`
+                      : 'On Track'
+                }
                 showDot={false}
               />
               <span data-testid="muster-mode-badge" className="inline-flex">
@@ -369,7 +399,7 @@ export function BuyerMusterPanel({
             <span>{t('muster.previewNotice')}</span>
           </div>
         )}
-        {liveFeedUnavailable && (
+        {attendanceDataUnavailable && (
           <div
             role="note"
             data-testid="muster-live-unavailable-notice"
@@ -377,7 +407,7 @@ export function BuyerMusterPanel({
           >
             <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>
-              Live attendance feed unavailable — preview muster numbers are never loaded into authenticated sessions. Enter verified headcount explicitly before recording Shift Close.
+              Unknown is not zero — awaiting verified attendance feed. Preview muster numbers are never loaded into authenticated sessions; enter verified headcount explicitly before recording Shift Close.
             </span>
           </div>
         )}
@@ -388,7 +418,11 @@ export function BuyerMusterPanel({
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Verified Arrivals</h3>
               <span className="text-[11px] font-mono text-[var(--ao-muted)] tabular-nums">
-                {totals.committed > 0 ? `${Math.round((totals.arrived / totals.committed) * 100)}%` : '0%'}
+                {attendanceDataUnavailable
+                  ? '— / —'
+                  : totals.committed > 0
+                    ? `${Math.round((totals.arrived / totals.committed) * 100)}%`
+                    : '0%'}
               </span>
             </div>
             <div className="flex items-center gap-4">
@@ -399,6 +433,7 @@ export function BuyerMusterPanel({
                   label="Crew arrival rate"
                   size={112}
                   strokeWidth={10}
+                  unavailable={attendanceDataUnavailable}
                 />
               </div>
               <div className="flex-1 space-y-2 text-xs">
@@ -408,7 +443,7 @@ export function BuyerMusterPanel({
                     data-testid="muster-total-committed"
                     className="font-mono font-semibold tabular-nums text-[var(--ao-ink)]"
                   >
-                    {totals.committed}
+                    {attendanceDataUnavailable ? '— / —' : totals.committed}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
@@ -417,15 +452,17 @@ export function BuyerMusterPanel({
                     data-testid="muster-total-arrived"
                     className="font-mono font-semibold tabular-nums text-[var(--ao-ink)]"
                   >
-                    {totals.arrived}
+                    {attendanceDataUnavailable ? '— / —' : totals.arrived}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--ao-border)]">
                   <span
                     className={
-                      totals.shortfall > 0
-                        ? 'font-medium text-[var(--ao-danger-fg)]'
-                        : 'font-medium text-[var(--ao-success-fg)]'
+                      attendanceDataUnavailable
+                        ? 'font-medium text-[var(--ao-muted)]'
+                        : totals.shortfall > 0
+                          ? 'font-medium text-[var(--ao-danger-fg)]'
+                          : 'font-medium text-[var(--ao-success-fg)]'
                     }
                   >
                     {t('muster.totalShortfall')}
@@ -433,10 +470,14 @@ export function BuyerMusterPanel({
                   <span
                     data-testid="muster-total-shortfall"
                     className={`font-mono font-semibold tabular-nums ${
-                      totals.shortfall > 0 ? 'text-[var(--ao-danger-fg)]' : 'text-[var(--ao-success-fg)]'
+                      attendanceDataUnavailable
+                        ? 'text-[var(--ao-muted)]'
+                        : totals.shortfall > 0
+                          ? 'text-[var(--ao-danger-fg)]'
+                          : 'text-[var(--ao-success-fg)]'
                     }`}
                   >
-                    {totals.shortfall}
+                    {attendanceDataUnavailable ? '— / —' : totals.shortfall}
                   </span>
                 </div>
               </div>
@@ -526,14 +567,18 @@ export function BuyerMusterPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Time Intervals &amp; Uncovered Gaps</h3>
             <span className="text-xs text-[var(--ao-muted)] tabular-nums">
-              {totals.shortfall > 0
-                ? `${totals.shortfall} position${totals.shortfall === 1 ? '' : 's'} require standby fill`
-                : 'All roles covered'}
+              {attendanceDataUnavailable
+                ? 'Unknown is not zero — awaiting verified attendance feed.'
+                : totals.shortfall > 0
+                  ? `${totals.shortfall} position${totals.shortfall === 1 ? '' : 's'} require standby fill`
+                  : 'All roles covered'}
             </span>
           </div>
           {activeRows.length === 0 ? (
             <div className="p-6 text-center text-sm text-[var(--ao-ink-soft)] border border-dashed border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)]">
-              {t('muster.emptyState')}
+              {attendanceDataUnavailable
+                ? 'Unknown is not zero — awaiting verified attendance feed.'
+                : t('muster.emptyState')}
             </div>
           ) : (
             <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
