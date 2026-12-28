@@ -26,6 +26,21 @@ import {
   mintBoundGateQrToken,
   verifyBoundGateQrToken,
 } from '../src/domain/geoLocation';
+import {
+  buildClearSessionCookieHeader,
+  buildNewCookieSession,
+  deriveCsrfToken,
+  evaluateCookieSessionValidity,
+  extractSessionCookieFromRequest,
+  hashCookieSessionToken,
+  isStateChangingMethod,
+  parseOriginAllowlist,
+  validateSameOriginRequest,
+  verifyCsrfToken,
+  type CookieRevokeReason,
+  type CookieSessionLookupResult,
+  type CookieSessionRecord,
+} from './cookieSession';
 
 const STRICT_UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-7][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -231,6 +246,27 @@ export interface ProductRepository {
     nowSec: number
   ): Promise<boolean>;
   revokeSession(tenantId: string, jti: string, tokenHash: string): Promise<void>;
+  createCookieSession(record: CookieSessionRecord): Promise<void>;
+  lookupCookieSession(sessionDigest: string): Promise<CookieSessionLookupResult | null>;
+  touchCookieSession(
+    tenantId: string,
+    sessionDigest: string,
+    lastSeenAt: string,
+    idleExpiresAt: string
+  ): Promise<boolean>;
+  rotateCookieSession(input: {
+    tenantId: string;
+    oldSessionDigest: string;
+    newRecord: CookieSessionRecord;
+    revokedAt: string;
+  }): Promise<void>;
+  revokeCookieSession(input: {
+    tenantId: string;
+    sessionDigest: string;
+    reason: CookieRevokeReason;
+    revokedAt: string;
+    rotatedToDigest?: string | null;
+  }): Promise<void>;
   getIdempotencyRecord(
     tenantId: string,
     actorId: string,
@@ -710,6 +746,7 @@ export function createInMemoryProductRepository(options?: {
   const users = new Map<string, ProductUserRecord>();
   const workers = new Map<string, ProductWorkerRecord>();
   const sessions = new Map<string, ProductSessionRecord>();
+  const cookieSessions = new Map<string, CookieSessionRecord>();
   const idempotency = new Map<string, IdempotencyRecord>();
   const bookings = new Map<string, ProductBooking>();
   const assignments = new Map<string, ProductAssignment>();
@@ -870,6 +907,75 @@ export function createInMemoryProductRepository(options?: {
       const s = sessions.get(key);
       if (s && s.tokenHash === tokenHash && !s.revokedAt) {
         sessions.set(key, { ...s, revokedAt: new Date().toISOString() });
+      }
+    },
+
+    async createCookieSession(record) {
+      cookieSessions.set(record.sessionDigest.toLowerCase(), { ...record });
+    },
+
+    async lookupCookieSession(sessionDigest) {
+      const s = cookieSessions.get(sessionDigest.toLowerCase());
+      if (!s) return null;
+      const u = users.get(tKey(s.tenantId, s.userId));
+      if (!u) return null;
+      return {
+        session: { ...s },
+        user: {
+          id: u.id,
+          tenantId: u.tenantId,
+          role: u.role,
+          displayName: u.displayName,
+          propertyId: u.propertyId,
+          active: u.active,
+        },
+      };
+    },
+
+    async touchCookieSession(tenantId, sessionDigest, lastSeenAt, idleExpiresAt) {
+      const key = sessionDigest.toLowerCase();
+      const s = cookieSessions.get(key);
+      if (!s || s.tenantId !== tenantId.toLowerCase()) return false;
+      if (s.revokedAt !== null) return false;
+      const nowMs = Date.parse(lastSeenAt);
+      const curIdleMs = Date.parse(s.idleExpiresAt);
+      const absMs = Date.parse(s.absoluteExpiresAt);
+      if (!Number.isFinite(nowMs) || nowMs >= curIdleMs || nowMs >= absMs) return false;
+      const clampedIdleMs = Math.min(Date.parse(idleExpiresAt), absMs);
+      cookieSessions.set(key, {
+        ...s,
+        lastSeenAt,
+        idleExpiresAt: new Date(clampedIdleMs).toISOString(),
+      });
+      return true;
+    },
+
+    async rotateCookieSession(input) {
+      const oldKey = input.oldSessionDigest.toLowerCase();
+      const existing = cookieSessions.get(oldKey);
+      if (existing && existing.tenantId === input.tenantId.toLowerCase() && !existing.revokedAt) {
+        cookieSessions.set(oldKey, {
+          ...existing,
+          revokedAt: input.revokedAt,
+          revokeReason: 'ROTATED',
+          rotatedToDigest: input.newRecord.sessionDigest.toLowerCase(),
+        });
+      }
+      cookieSessions.set(input.newRecord.sessionDigest.toLowerCase(), { ...input.newRecord });
+    },
+
+    async revokeCookieSession(input) {
+      const key = input.sessionDigest.toLowerCase();
+      const existing = cookieSessions.get(key);
+      if (existing && existing.tenantId === input.tenantId.toLowerCase() && !existing.revokedAt) {
+        cookieSessions.set(key, {
+          ...existing,
+          revokedAt: input.revokedAt,
+          revokeReason: input.reason,
+          rotatedToDigest: input.rotatedToDigest
+            ? input.rotatedToDigest.toLowerCase()
+            : existing.rotatedToDigest,
+        });
       }
     },
 
@@ -1588,6 +1694,8 @@ export interface ProductApiConfig {
   globalLoginRateLimitMax?: number;
   globalLoginTimestamps?: number[];
   devPasswordMap?: Record<string, string>;
+  allowedOrigins?: ReadonlySet<string>;
+  nowMs?: () => number;
 }
 
 export interface ProductApiContext {
@@ -1599,6 +1707,8 @@ export interface ProductApiContext {
   rateLimitMaxEntries: number;
   globalLoginRateLimitMax: number;
   globalLoginTimestamps: number[];
+  allowedOrigins: ReadonlySet<string>;
+  nowMs: () => number;
 }
 
 export function createProductApiContext(config?: ProductApiConfig): ProductApiContext {
@@ -1641,6 +1751,8 @@ export function createProductApiContext(config?: ProductApiConfig): ProductApiCo
     rawProdSecret || (nodeEnv === 'production' ? '' : crypto.randomBytes(32).toString('hex'));
   const qrSigningSecret =
     rawQrSecret || (nodeEnv === 'production' ? '' : crypto.randomBytes(32).toString('hex'));
+  const allowedOrigins = config?.allowedOrigins ?? parseOriginAllowlist(process.env.ALLOWED_ORIGINS);
+  const nowMs = config?.nowMs ?? (() => Date.now());
 
   return {
     productSessionSecret,
@@ -1659,6 +1771,8 @@ export function createProductApiContext(config?: ProductApiConfig): ProductApiCo
         ? config.globalLoginRateLimitMax
         : GLOBAL_LOGIN_RATE_LIMIT_MAX,
     globalLoginTimestamps: config?.globalLoginTimestamps ?? [],
+    allowedOrigins,
+    nowMs,
   };
 }
 
@@ -1849,24 +1963,155 @@ async function authenticateProductRequest(
   req: IncomingMessage,
   ctx: ProductApiContext
 ): Promise<
-  | { ok: true; claims: ProductSessionClaims; tokenHash: string }
-  | { ok: false; status: 401; error: 'UNAUTHORIZED' | 'TOKEN_REVOKED' }
+  | {
+      ok: true;
+      claims: ProductSessionClaims;
+      tokenHash: string;
+      authMethod: 'bearer' | 'cookie';
+      cookieSession?: {
+        sessionDigest: string;
+        createdAt: string;
+        idleExpiresAt: string;
+        absoluteExpiresAt: string;
+      };
+    }
+  | {
+      ok: false;
+      status: 401 | 403;
+      error:
+        | 'UNAUTHORIZED'
+        | 'TOKEN_REVOKED'
+        | 'SESSION_IDLE_TIMEOUT'
+        | 'SESSION_EXPIRED'
+        | 'ORIGIN_FORBIDDEN'
+        | 'CSRF_INVALID';
+      reason?: string;
+    }
 > {
-  const token = extractBearerToken(req);
-  if (!token) return { ok: false, status: 401, error: 'UNAUTHORIZED' };
-  const nowSec = Math.floor(Date.now() / 1000);
-  const claims = verifyProductSessionToken(token, ctx.productSessionSecret, nowSec);
-  if (!claims) return { ok: false, status: 401, error: 'UNAUTHORIZED' };
-  const tokHash = hashToken(token);
-  const active = await ctx.repository.isSessionActive(
-    claims.tenantId,
-    claims.jti,
-    tokHash,
-    claims.role,
-    nowSec
+  const nowMs = ctx.nowMs();
+  const nowSec = Math.floor(nowMs / 1000);
+  const bearerToken = extractBearerToken(req);
+  if (bearerToken) {
+    const claims = verifyProductSessionToken(bearerToken, ctx.productSessionSecret, nowSec);
+    if (!claims) return { ok: false, status: 401, error: 'UNAUTHORIZED' };
+    const tokHash = hashToken(bearerToken);
+    const active = await ctx.repository.isSessionActive(
+      claims.tenantId,
+      claims.jti,
+      tokHash,
+      claims.role,
+      nowSec
+    );
+    if (!active) return { ok: false, status: 401, error: 'TOKEN_REVOKED' };
+    return { ok: true, claims, tokenHash: tokHash, authMethod: 'bearer' };
+  }
+
+  // Cookie fallback (__Host-ao_session)
+  const rawCookie = extractSessionCookieFromRequest(req);
+  if (!rawCookie) return { ok: false, status: 401, error: 'UNAUTHORIZED' };
+  const sessionDigest = hashCookieSessionToken(rawCookie);
+  const lookup = await ctx.repository.lookupCookieSession(sessionDigest);
+  if (!lookup) return { ok: false, status: 401, error: 'UNAUTHORIZED' };
+
+  const validity = evaluateCookieSessionValidity(
+    {
+      role: lookup.session.role,
+      createdAt: lookup.session.createdAt,
+      idleExpiresAt: lookup.session.idleExpiresAt,
+      absoluteExpiresAt: lookup.session.absoluteExpiresAt,
+      revokedAt: lookup.session.revokedAt,
+      userActive: lookup.user.active,
+      userRole: lookup.user.role,
+    },
+    nowMs
   );
-  if (!active) return { ok: false, status: 401, error: 'TOKEN_REVOKED' };
-  return { ok: true, claims, tokenHash: tokHash };
+  if (!validity.valid) {
+    if (lookup.session.revokedAt === null) {
+      await ctx.repository.revokeCookieSession({
+        tenantId: lookup.session.tenantId,
+        sessionDigest,
+        reason: validity.reason,
+        revokedAt: new Date(nowMs).toISOString(),
+      });
+    }
+    if (validity.reason === 'IDLE_TIMEOUT') {
+      return {
+        ok: false,
+        status: 401,
+        error: 'SESSION_IDLE_TIMEOUT',
+        reason: 'Session expired due to inactivity.',
+      };
+    }
+    if (validity.reason === 'ABSOLUTE_EXPIRED') {
+      return {
+        ok: false,
+        status: 401,
+        error: 'SESSION_EXPIRED',
+        reason: 'Session exceeded maximum 8-hour lifetime.',
+      };
+    }
+    return { ok: false, status: 401, error: 'TOKEN_REVOKED' };
+  }
+
+  // Enforce strict Origin + session-bound CSRF BEFORE touching sliding idle timeout
+  if (isStateChangingMethod(req.method)) {
+    const originCheck = validateSameOriginRequest(req, {
+      nodeEnv: ctx.nodeEnv,
+      allowedOrigins: ctx.allowedOrigins,
+    });
+    if (!originCheck.ok) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'ORIGIN_FORBIDDEN',
+        reason: originCheck.reason,
+      };
+    }
+    const csrfHeader = headerValue(req, 'x-csrf-token');
+    if (!verifyCsrfToken(csrfHeader, sessionDigest, ctx.productSessionSecret)) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'CSRF_INVALID',
+        reason: 'Missing or invalid X-CSRF-Token header.',
+      };
+    }
+  }
+
+  const touched = await ctx.repository.touchCookieSession(
+    lookup.session.tenantId,
+    sessionDigest,
+    validity.lastSeenAtIso,
+    validity.nextIdleExpiresAtIso
+  );
+  if (!touched) {
+    return { ok: false, status: 401, error: 'TOKEN_REVOKED' };
+  }
+
+  const createdAtSec = Math.floor(Date.parse(lookup.session.createdAt) / 1000);
+  const absExpSec = Math.floor(Date.parse(lookup.session.absoluteExpiresAt) / 1000);
+  const claims: ProductSessionClaims = {
+    sub: lookup.session.userId,
+    tenantId: lookup.session.tenantId,
+    role: lookup.session.role,
+    aud: PRODUCT_TOKEN_AUDIENCE,
+    typ: PRODUCT_TOKEN_TYPE,
+    jti: sessionDigest,
+    iat: createdAtSec,
+    exp: absExpSec,
+  };
+  return {
+    ok: true,
+    claims,
+    tokenHash: sessionDigest,
+    authMethod: 'cookie',
+    cookieSession: {
+      sessionDigest,
+      createdAt: lookup.session.createdAt,
+      idleExpiresAt: validity.nextIdleExpiresAtIso,
+      absoluteExpiresAt: lookup.session.absoluteExpiresAt,
+    },
+  };
 }
 
 function ensureRole(claims: ProductSessionClaims, allowed: readonly ProductRole[]): void {
@@ -1998,7 +2243,8 @@ export async function handleProductApiRequest(
       }
       const matched = matches[0];
 
-      const iat = Math.floor(Date.now() / 1000);
+      const nowMs = ctx.nowMs();
+      const iat = Math.floor(nowMs / 1000);
       const exp = iat + SESSION_TTL_SEC;
       const jti = crypto.randomUUID();
       const token = signProductSessionToken(
@@ -2024,34 +2270,131 @@ export async function handleProductApiRequest(
         revokedAt: null,
         createdAt: new Date(iat * 1000).toISOString(),
       });
-      sendJson(res, 200, {
-        token,
-        expiresAt: new Date(exp * 1000).toISOString(),
-        audience: PRODUCT_TOKEN_AUDIENCE,
-        persistenceMode: ctx.repository.persistenceMode,
-        user: {
-          sub: matched.id,
-          tenantId: matched.tenantId,
-          role: matched.role,
-          displayName: matched.displayName,
-          propertyId: matched.propertyId,
-        } satisfies PublicProductUser,
+
+      const issuedCookie = buildNewCookieSession({
+        tenantId: matched.tenantId,
+        userId: matched.id,
+        role: matched.role,
+        secret: ctx.productSessionSecret,
+        nowMs,
       });
+      const priorRawCookie = extractSessionCookieFromRequest(req);
+      if (priorRawCookie) {
+        const priorDigest = hashCookieSessionToken(priorRawCookie);
+        const priorLookup = await ctx.repository.lookupCookieSession(priorDigest);
+        if (priorLookup && priorLookup.session.revokedAt === null) {
+          await ctx.repository.rotateCookieSession({
+            tenantId: priorLookup.session.tenantId,
+            oldSessionDigest: priorDigest,
+            newRecord: issuedCookie.record,
+            revokedAt: new Date(nowMs).toISOString(),
+          });
+        } else {
+          await ctx.repository.createCookieSession(issuedCookie.record);
+        }
+      } else {
+        await ctx.repository.createCookieSession(issuedCookie.record);
+      }
+
+      sendJson(
+        res,
+        200,
+        {
+          token,
+          csrfToken: issuedCookie.csrfToken,
+          expiresAt: new Date(exp * 1000).toISOString(),
+          idleExpiresAt: issuedCookie.record.idleExpiresAt,
+          absoluteExpiresAt: issuedCookie.record.absoluteExpiresAt,
+          audience: PRODUCT_TOKEN_AUDIENCE,
+          persistenceMode: ctx.repository.persistenceMode,
+          user: {
+            sub: matched.id,
+            tenantId: matched.tenantId,
+            role: matched.role,
+            displayName: matched.displayName,
+            propertyId: matched.propertyId,
+          } satisfies PublicProductUser,
+        },
+        { 'Set-Cookie': issuedCookie.cookieHeader }
+      );
       return true;
     }
 
-    // Require valid, non-revoked `aud: 'product-v1'` session token for all remaining routes
+    // Require valid, non-revoked `aud: 'product-v1'` session token or `__Host-ao_session` cookie
     const auth = await authenticateProductRequest(req, ctx);
     if (!auth.ok) {
-      sendJson(res, auth.status, { error: auth.error });
+      sendJson(res, auth.status, {
+        error: auth.error,
+        ...(auth.reason ? { reason: auth.reason } : {}),
+      });
       return true;
     }
     const { claims, tokenHash } = auth;
 
-    // 2. POST /api/v1/auth/logout (durable session revocation)
+    // 2. POST /api/v1/auth/logout (durable session revocation + clear cookie)
     if (method === 'POST' && pathname === '/api/v1/auth/logout') {
-      await ctx.repository.revokeSession(claims.tenantId, claims.jti, tokenHash);
-      sendJson(res, 200, { loggedOut: true, persistenceMode: ctx.repository.persistenceMode });
+      const nowIso = new Date(ctx.nowMs()).toISOString();
+      if (auth.authMethod === 'cookie' && auth.cookieSession) {
+        await ctx.repository.revokeCookieSession({
+          tenantId: claims.tenantId,
+          sessionDigest: auth.cookieSession.sessionDigest,
+          reason: 'LOGOUT',
+          revokedAt: nowIso,
+        });
+      } else {
+        await ctx.repository.revokeSession(claims.tenantId, claims.jti, tokenHash);
+        const maybeCookie = extractSessionCookieFromRequest(req);
+        if (maybeCookie) {
+          const maybeDigest = hashCookieSessionToken(maybeCookie);
+          const lookup = await ctx.repository.lookupCookieSession(maybeDigest);
+          if (
+            lookup &&
+            lookup.session.userId === claims.sub &&
+            lookup.session.tenantId === claims.tenantId
+          ) {
+            await ctx.repository.revokeCookieSession({
+              tenantId: claims.tenantId,
+              sessionDigest: maybeDigest,
+              reason: 'LOGOUT',
+              revokedAt: nowIso,
+            });
+          }
+        }
+      }
+      sendJson(
+        res,
+        200,
+        { loggedOut: true, persistenceMode: ctx.repository.persistenceMode },
+        { 'Set-Cookie': buildClearSessionCookieHeader() }
+      );
+      return true;
+    }
+
+    // 2b. GET /api/v1/auth/session (current user + session-bound csrfToken)
+    if (method === 'GET' && pathname === '/api/v1/auth/session') {
+      const profile = await ctx.repository.getUserById(claims.tenantId, claims.sub);
+      const csrfToken =
+        auth.authMethod === 'cookie' && auth.cookieSession
+          ? deriveCsrfToken(auth.cookieSession.sessionDigest, ctx.productSessionSecret)
+          : null;
+      sendJson(res, 200, {
+        authenticated: true,
+        authMethod: auth.authMethod,
+        csrfToken,
+        expiresAt:
+          auth.cookieSession?.absoluteExpiresAt ?? new Date(claims.exp * 1000).toISOString(),
+        idleExpiresAt: auth.cookieSession?.idleExpiresAt ?? null,
+        absoluteExpiresAt: auth.cookieSession?.absoluteExpiresAt ?? null,
+        audience: PRODUCT_TOKEN_AUDIENCE,
+        persistenceMode: ctx.repository.persistenceMode,
+        user: {
+          sub: claims.sub,
+          tenantId: claims.tenantId,
+          role: claims.role,
+          displayName: profile?.displayName ?? claims.sub,
+          propertyId: profile?.propertyId ?? null,
+        } satisfies PublicProductUser,
+      });
       return true;
     }
 

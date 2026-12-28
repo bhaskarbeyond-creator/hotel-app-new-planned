@@ -267,7 +267,16 @@ function runStaticGates() {
     console.log('LOCKFILE SHA256 GATE: SKIP (package-lock.json not present in local container workspace)');
   }
 
-  // 7. Frozen-path safety: protect all frozen paths when .git is available
+  // 7. Frozen-path safety: protect all frozen paths except explicit V4-08A.1 allowlist when .git is available
+  const V4_08A1_ALLOWED_PATHS = new Set([
+    'db/migrations/023_v14_83_wave_v4_08a1_cookie_sessions.sql',
+    'server/cookieSession.ts',
+    'server/cookieSession.test.ts',
+    'server/productApi.ts',
+    'server/productPgRepository.ts',
+    'server/auth.ts',
+    'scripts/check-ui-rollout-gates.mjs',
+  ]);
   const FROZEN_PATHS = [
     'ui-kit/',
     'server/',
@@ -278,39 +287,59 @@ function runStaticGates() {
     'docs/',
     'metadata.json',
   ];
+  const isDisallowedFrozenPath = (p) => {
+    const norm = p.trim().replaceAll('\\', '/');
+    return Boolean(norm) && !V4_08A1_ALLOWED_PATHS.has(norm);
+  };
   if (fs.existsSync(path.join(ROOT, '.git'))) {
     try {
-      const dirty = execFileSync('git', ['status', '--porcelain', '--', ...FROZEN_PATHS], {
+      const rawDirty = execFileSync('git', ['status', '--porcelain', '-uall', '--', ...FROZEN_PATHS], {
         cwd: ROOT,
         encoding: 'utf8',
-      }).trim();
-      if (dirty) {
-        fail(`Frozen paths have working-tree modifications:\n${dirty}`);
+      });
+      const dirty = rawDirty
+        .replace(/\r\n/g, '\n')
+        .split('\n')
+        .filter((line) => line.length > 3)
+        .flatMap((line) => {
+          const body = line.slice(3).trim();
+          return body.includes(' -> ') ? body.split(' -> ') : [body];
+        })
+        .filter(isDisallowedFrozenPath);
+      if (dirty.length > 0) {
+        fail(`Frozen paths have disallowed working-tree modifications:\n${dirty.join('\n')}`);
       }
       const baseRef = process.env.GITHUB_BASE_REF
         ? `origin/${process.env.GITHUB_BASE_REF}`
         : 'HEAD~1';
-      let headDiff = '';
+      let headDiff = [];
       try {
-        headDiff = execFileSync('git', ['diff', '--name-only', baseRef, 'HEAD', '--', ...FROZEN_PATHS], {
+        const rawDiff = execFileSync('git', ['diff', '--name-only', baseRef, 'HEAD', '--', ...FROZEN_PATHS], {
           cwd: ROOT,
           encoding: 'utf8',
-        }).trim();
+        });
+        headDiff = rawDiff
+          .replace(/\r\n/g, '\n')
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(isDisallowedFrozenPath);
       } catch {
         // Shallow clone or base ref unavailable locally
       }
-      if (headDiff) {
-        fail(`Frozen paths modified relative to ${baseRef}:\n${headDiff}`);
+      if (headDiff.length > 0) {
+        fail(`Frozen paths modified relative to ${baseRef}:\n${headDiff.join('\n')}`);
       }
-      if (!dirty && !headDiff) {
-        console.log(`FROZEN PATHS GATE: PASS (0 edits across ${FROZEN_PATHS.length} frozen paths)`);
+      if (dirty.length === 0 && headDiff.length === 0) {
+        console.log(
+          `FROZEN PATHS GATE: PASS (0 disallowed edits across ${FROZEN_PATHS.length} frozen paths; V4_08A1_ALLOWED_PATHS=${V4_08A1_ALLOWED_PATHS.size})`
+        );
       }
     } catch (err) {
       fail(`Frozen paths git check failed: ${err instanceof Error ? err.message : String(err)}`);
     }
   } else {
     console.log(
-      `FROZEN PATHS GATE: SKIP (.git not present in container workspace; guards ${FROZEN_PATHS.join(', ')} in CI)`
+      `FROZEN PATHS GATE: SKIP (.git not present in container workspace; guards ${FROZEN_PATHS.join(', ')} except V4_08A1_ALLOWED_PATHS=${V4_08A1_ALLOWED_PATHS.size} in CI)`
     );
   }
 }

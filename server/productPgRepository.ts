@@ -34,6 +34,11 @@ import {
   type QrPurpose,
   type ReportStatus,
 } from './productApi';
+import type {
+  CookieRevokeReason,
+  CookieSessionLookupResult,
+  CookieSessionRole,
+} from './cookieSession';
 
 function toIso(v: Date | string | null | undefined): string | null {
   if (!v) return null;
@@ -122,6 +127,32 @@ function mapDispute(r: Record<string, unknown>): ProductDispute {
     resolutionNote: r.resolution_note ? String(r.resolution_note) : null,
     rowVersion: Number(r.row_version),
     createdAt: toIso(r.created_at as Date | string) ?? '',
+  };
+}
+
+function mapCookieSessionLookup(r: Record<string, unknown>): CookieSessionLookupResult {
+  return {
+    session: {
+      sessionDigest: String(r.session_digest).toLowerCase(),
+      tenantId: String(r.tenant_id).toLowerCase(),
+      userId: String(r.user_id).toLowerCase(),
+      role: String(r.role) as CookieSessionRole,
+      createdAt: toIso(r.created_at as Date | string) ?? '',
+      lastSeenAt: toIso(r.last_seen_at as Date | string) ?? '',
+      idleExpiresAt: toIso(r.idle_expires_at as Date | string) ?? '',
+      absoluteExpiresAt: toIso(r.absolute_expires_at as Date | string) ?? '',
+      revokedAt: toIso(r.revoked_at as Date | string | null),
+      revokeReason: r.revoke_reason ? (String(r.revoke_reason) as CookieRevokeReason) : null,
+      rotatedToDigest: r.rotated_to_digest ? String(r.rotated_to_digest).toLowerCase() : null,
+    },
+    user: {
+      id: String(r.user_id).toLowerCase(),
+      tenantId: String(r.tenant_id).toLowerCase(),
+      role: String(r.user_role) as CookieSessionRole,
+      displayName: String(r.user_display_name),
+      propertyId: r.user_property_id ? String(r.user_property_id).toLowerCase() : null,
+      active: Boolean(r.user_active),
+    },
   };
 }
 
@@ -319,6 +350,134 @@ export function createPgProductRepository(
            SET revoked_at = COALESCE(revoked_at, now())
            WHERE tenant_id = $1 AND jti = $2 AND token_hash = $3`,
           [tenantId, jti, tokenHash]
+        );
+      });
+    },
+
+    async createCookieSession(record) {
+      await runTx(record.tenantId, async (client) => {
+        await client.query(
+          `INSERT INTO atithi_product_v1.cookie_sessions
+             (session_digest, tenant_id, user_id, role, created_at, last_seen_at, idle_expires_at, absolute_expires_at, revoked_at, revoke_reason, rotated_to_digest)
+           VALUES ($1, $2, $3, $4, $5::timestamptz, $6::timestamptz, $7::timestamptz, $8::timestamptz, $9, $10, $11)`,
+          [
+            record.sessionDigest.toLowerCase(),
+            record.tenantId,
+            record.userId,
+            record.role,
+            record.createdAt,
+            record.lastSeenAt,
+            record.idleExpiresAt,
+            record.absoluteExpiresAt,
+            record.revokedAt,
+            record.revokeReason,
+            record.rotatedToDigest ? record.rotatedToDigest.toLowerCase() : null,
+          ]
+        );
+      });
+    },
+
+    async lookupCookieSession(sessionDigest) {
+      const normalized = sessionDigest.trim().toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(normalized)) return null;
+      if (txRole) {
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          await client.query(`SET LOCAL ROLE ${txRole}`);
+          const r = await client.query(
+            `SELECT * FROM atithi_product_v1.lookup_cookie_session_by_digest($1)`,
+            [normalized]
+          );
+          await client.query('COMMIT');
+          return r.rows[0] ? mapCookieSessionLookup(r.rows[0]) : null;
+        } catch (err) {
+          await client.query('ROLLBACK').catch(() => {});
+          throw err;
+        } finally {
+          client.release();
+        }
+      }
+      const r = await pool.query(
+        `SELECT * FROM atithi_product_v1.lookup_cookie_session_by_digest($1)`,
+        [normalized]
+      );
+      return r.rows[0] ? mapCookieSessionLookup(r.rows[0]) : null;
+    },
+
+    async touchCookieSession(tenantId, sessionDigest, lastSeenAt, idleExpiresAt) {
+      return runTx(tenantId, async (client) => {
+        const r = await client.query(
+          `UPDATE atithi_product_v1.cookie_sessions
+           SET last_seen_at = $3::timestamptz,
+               idle_expires_at = LEAST($4::timestamptz, absolute_expires_at)
+           WHERE tenant_id = $1
+             AND session_digest = $2
+             AND revoked_at IS NULL
+             AND idle_expires_at > $3::timestamptz
+             AND absolute_expires_at > $3::timestamptz`,
+          [tenantId, sessionDigest.toLowerCase(), lastSeenAt, idleExpiresAt]
+        );
+        return (r.rowCount ?? 0) === 1;
+      });
+    },
+
+    async rotateCookieSession(input) {
+      await runTx(input.tenantId, async (client) => {
+        await client.query(
+          `UPDATE atithi_product_v1.cookie_sessions
+           SET revoked_at = COALESCE(revoked_at, $3::timestamptz),
+               revoke_reason = COALESCE(revoke_reason, 'ROTATED'),
+               rotated_to_digest = COALESCE(rotated_to_digest, $4)
+           WHERE tenant_id = $1 AND session_digest = $2`,
+          [
+            input.tenantId,
+            input.oldSessionDigest.toLowerCase(),
+            input.revokedAt,
+            input.newRecord.sessionDigest.toLowerCase(),
+          ]
+        );
+        if (input.newRecord.tenantId.toLowerCase() === input.tenantId.toLowerCase()) {
+          await client.query(
+            `INSERT INTO atithi_product_v1.cookie_sessions
+               (session_digest, tenant_id, user_id, role, created_at, last_seen_at, idle_expires_at, absolute_expires_at, revoked_at, revoke_reason, rotated_to_digest)
+             VALUES ($1, $2, $3, $4, $5::timestamptz, $6::timestamptz, $7::timestamptz, $8::timestamptz, $9, $10, $11)`,
+            [
+              input.newRecord.sessionDigest.toLowerCase(),
+              input.newRecord.tenantId,
+              input.newRecord.userId,
+              input.newRecord.role,
+              input.newRecord.createdAt,
+              input.newRecord.lastSeenAt,
+              input.newRecord.idleExpiresAt,
+              input.newRecord.absoluteExpiresAt,
+              input.newRecord.revokedAt,
+              input.newRecord.revokeReason,
+              input.newRecord.rotatedToDigest ? input.newRecord.rotatedToDigest.toLowerCase() : null,
+            ]
+          );
+        }
+      });
+      if (input.newRecord.tenantId.toLowerCase() !== input.tenantId.toLowerCase()) {
+        await this.createCookieSession(input.newRecord);
+      }
+    },
+
+    async revokeCookieSession(input) {
+      await runTx(input.tenantId, async (client) => {
+        await client.query(
+          `UPDATE atithi_product_v1.cookie_sessions
+           SET revoked_at = COALESCE(revoked_at, $3::timestamptz),
+               revoke_reason = COALESCE(revoke_reason, $4),
+               rotated_to_digest = COALESCE(rotated_to_digest, $5)
+           WHERE tenant_id = $1 AND session_digest = $2`,
+          [
+            input.tenantId,
+            input.sessionDigest.toLowerCase(),
+            input.revokedAt,
+            input.reason,
+            input.rotatedToDigest ? input.rotatedToDigest.toLowerCase() : null,
+          ]
         );
       });
     },

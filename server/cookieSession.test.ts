@@ -1,0 +1,900 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import type { AddressInfo } from 'node:net';
+import {
+  ABSOLUTE_SESSION_LIFETIME_SEC,
+  ADMIN_IDLE_TIMEOUT_SEC,
+  RAW_COOKIE_TOKEN_BYTES,
+  SESSION_COOKIE_NAME,
+  STANDARD_IDLE_TIMEOUT_SEC,
+  buildClearSessionCookieHeader,
+  buildNewCookieSession,
+  buildSessionSetCookieHeader,
+  deriveCsrfToken,
+  evaluateCookieSessionValidity,
+  extractSessionCookieFromRequest,
+  generateCookieSessionToken,
+  hashCookieSessionToken,
+  parseOriginAllowlist,
+  validateSameOriginRequest,
+  verifyCsrfToken,
+  type CookieSessionRecord,
+} from './cookieSession';
+import { createAtithiOpsServer } from './index';
+import {
+  DEV_PROPERTY_A,
+  DEV_TENANT_A,
+  createInMemoryProductRepository,
+  createProductApiContext,
+  handleProductApiRequest,
+} from './productApi';
+import { createPgProductRepository } from './productPgRepository';
+
+interface RawHttpResponse {
+  status: number;
+  headers: http.IncomingHttpHeaders;
+  bodyText: string;
+  json: Record<string, unknown>;
+}
+
+async function rawHttpRequest(
+  port: number,
+  options: {
+    method: string;
+    path: string;
+    headers?: Record<string, string>;
+    body?: unknown;
+  }
+): Promise<RawHttpResponse> {
+  const payload = options.body !== undefined ? JSON.stringify(options.body) : '';
+  const headers: Record<string, string> = {
+    Host: `127.0.0.1:${port}`,
+    ...(options.body !== undefined
+      ? {
+          'Content-Type': 'application/json',
+          'Content-Length': String(Buffer.byteLength(payload)),
+        }
+      : {}),
+    ...(options.headers ?? {}),
+  };
+
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port,
+        method: options.method,
+        path: options.path,
+        headers,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => {
+          const bodyText = Buffer.concat(chunks).toString('utf8');
+          let json: Record<string, unknown> = {};
+          try {
+            json = bodyText ? (JSON.parse(bodyText) as Record<string, unknown>) : {};
+          } catch {
+            json = {};
+          }
+          resolve({
+            status: res.statusCode ?? 0,
+            headers: res.headers,
+            bodyText,
+            json,
+          });
+        });
+      }
+    );
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+function getSetCookieHeaders(headers: http.IncomingHttpHeaders): string[] {
+  const raw = headers['set-cookie'];
+  if (!raw) return [];
+  return Array.isArray(raw) ? raw : [raw];
+}
+
+function extractRawSessionCookieValue(setCookieHeader: string): string {
+  const firstSegment = setCookieHeader.split(';')[0] ?? '';
+  const eqIdx = firstSegment.indexOf('=');
+  assert.ok(eqIdx > 0, 'Set-Cookie header must include name=value');
+  assert.equal(firstSegment.slice(0, eqIdx), SESSION_COOKIE_NAME);
+  return firstSegment.slice(eqIdx + 1);
+}
+
+function buildTestSecrets() {
+  return {
+    productSessionSecret: crypto.randomBytes(32).toString('hex'),
+    qrSigningSecret: crypto.randomBytes(32).toString('hex'),
+    passwords: {
+      'buyer@grandpalace.demo': crypto.randomBytes(18).toString('base64url'),
+      'agency@deccancrew.demo': crypto.randomBytes(18).toString('base64url'),
+      'worker@deccancrew.demo': crypto.randomBytes(18).toString('base64url'),
+      'admin@atithiops.demo': crypto.randomBytes(18).toString('base64url'),
+    },
+  };
+}
+
+async function withControlledProductServer(
+  options: {
+    initialNowMs?: number;
+    nodeEnv?: string;
+    allowedOrigins?: ReadonlySet<string>;
+    captureRepo?: boolean;
+  },
+  fn: (env: {
+    port: number;
+    baseOrigin: string;
+    getNowMs: () => number;
+    setNowMs: (ms: number) => void;
+    advanceSec: (sec: number) => void;
+    passwords: Record<string, string>;
+    secret: string;
+    repo: ReturnType<typeof createInMemoryProductRepository>;
+  }) => Promise<void>
+) {
+  const { productSessionSecret, qrSigningSecret, passwords } = buildTestSecrets();
+  let currentNowMs = options.initialNowMs ?? Date.UTC(2026, 11, 28, 10, 0, 0);
+  const repo = createInMemoryProductRepository({ devPasswordMap: passwords });
+  const ctx = createProductApiContext({
+    productSessionSecret,
+    qrSigningSecret,
+    nodeEnv: options.nodeEnv ?? 'development',
+    repository: repo,
+    allowedOrigins: options.allowedOrigins,
+    nowMs: () => currentNowMs,
+  });
+
+  const server = http.createServer(async (req, res) => {
+    const handled = await handleProductApiRequest(req, res, ctx);
+    if (!handled) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'NOT_FOUND' }));
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const { port } = server.address() as AddressInfo;
+  try {
+    await fn({
+      port,
+      baseOrigin: `http://127.0.0.1:${port}`,
+      getNowMs: () => currentNowMs,
+      setNowMs: (ms) => {
+        currentNowMs = ms;
+      },
+      advanceSec: (sec) => {
+        currentNowMs += sec * 1000;
+      },
+      passwords,
+      secret: productSessionSecret,
+      repo,
+    });
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+test('[V4-08A.1-01] Cookie entropy, __Host- attributes, NO Domain attribute, and duplicate-cookie fail-closed', () => {
+  const first = generateCookieSessionToken();
+  const second = generateCookieSessionToken();
+  assert.notEqual(first.rawToken, second.rawToken);
+  assert.notEqual(first.sessionDigest, second.sessionDigest);
+
+  // >= 32 CSPRNG bytes in base64url
+  assert.ok(Buffer.from(first.rawToken, 'base64url').length >= RAW_COOKIE_TOKEN_BYTES);
+  assert.match(first.sessionDigest, /^[0-9a-f]{64}$/);
+  assert.equal(first.sessionDigest, hashCookieSessionToken(first.rawToken));
+  assert.notEqual(first.sessionDigest, first.rawToken);
+
+  const issuedHeader = buildSessionSetCookieHeader(first.rawToken);
+  assert.ok(issuedHeader.startsWith(`${SESSION_COOKIE_NAME}=${first.rawToken};`));
+  assert.ok(issuedHeader.includes('HttpOnly'));
+  assert.ok(issuedHeader.includes('Secure'));
+  assert.ok(issuedHeader.includes('SameSite=Lax'));
+  assert.ok(issuedHeader.includes('Path=/'));
+  assert.ok(issuedHeader.includes(`Max-Age=${ABSOLUTE_SESSION_LIFETIME_SEC}`));
+  assert.equal(/\bDomain=/i.test(issuedHeader), false, '__Host- cookie MUST NEVER set Domain');
+
+  const clearHeader = buildClearSessionCookieHeader();
+  assert.ok(clearHeader.startsWith(`${SESSION_COOKIE_NAME}=;`));
+  assert.ok(clearHeader.includes('HttpOnly'));
+  assert.ok(clearHeader.includes('Secure'));
+  assert.ok(clearHeader.includes('SameSite=Lax'));
+  assert.ok(clearHeader.includes('Path=/'));
+  assert.ok(clearHeader.includes('Max-Age=0'));
+  assert.equal(/\bDomain=/i.test(clearHeader), false, 'Clear cookie MUST NEVER set Domain');
+
+  // Cookie extraction fails closed on duplicate __Host-ao_session cookies (cookie tossing guard)
+  const singleReq = { headers: { cookie: `other=1; ${SESSION_COOKIE_NAME}=${first.rawToken}; foo=bar` } } as http.IncomingMessage;
+  assert.equal(extractSessionCookieFromRequest(singleReq), first.rawToken);
+
+  const dupReq = {
+    headers: {
+      cookie: `${SESSION_COOKIE_NAME}=${first.rawToken}; ${SESSION_COOKIE_NAME}=${second.rawToken}`,
+    },
+  } as http.IncomingMessage;
+  assert.equal(extractSessionCookieFromRequest(dupReq), null);
+});
+
+test('[V4-08A.1-02] Session-bound CSRF derivation and constant-time verification', () => {
+  const secret = crypto.randomBytes(32).toString('hex');
+  const a = generateCookieSessionToken();
+  const b = generateCookieSessionToken();
+
+  const csrfA = deriveCsrfToken(a.sessionDigest, secret);
+  const csrfB = deriveCsrfToken(b.sessionDigest, secret);
+  assert.notEqual(csrfA, csrfB);
+  assert.equal(verifyCsrfToken(csrfA, a.sessionDigest, secret), true);
+  assert.equal(verifyCsrfToken(csrfB, a.sessionDigest, secret), false);
+  assert.equal(verifyCsrfToken(csrfA.slice(0, -1), a.sessionDigest, secret), false);
+  assert.equal(verifyCsrfToken('', a.sessionDigest, secret), false);
+  assert.equal(verifyCsrfToken(undefined, a.sessionDigest, secret), false);
+  assert.equal(verifyCsrfToken(csrfA, a.sessionDigest, 'different-secret'), false);
+});
+
+test('[V4-08A.1-03] Login issues HttpOnly cookie + digest-only persistence + GET /api/v1/auth/session works cookie-only', async () => {
+  await withControlledProductServer({}, async ({ port, baseOrigin, passwords, repo, secret }) => {
+    const unauth = await rawHttpRequest(port, { method: 'GET', path: '/api/v1/auth/session' });
+    assert.equal(unauth.status, 401);
+    assert.equal(unauth.json.error, 'UNAUTHORIZED');
+
+    const loginRes = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/auth/login',
+      headers: { Origin: baseOrigin },
+      body: {
+        email: 'buyer@grandpalace.demo',
+        password: passwords['buyer@grandpalace.demo'],
+      },
+    });
+    assert.equal(loginRes.status, 200);
+    assert.equal(typeof loginRes.json.token, 'string', 'Commit 1 keeps Bearer token backward compat');
+    assert.equal(typeof loginRes.json.csrfToken, 'string');
+    assert.equal(typeof loginRes.json.idleExpiresAt, 'string');
+    assert.equal(typeof loginRes.json.absoluteExpiresAt, 'string');
+
+    const setCookies = getSetCookieHeaders(loginRes.headers);
+    assert.equal(setCookies.length, 1);
+    const setCookie = setCookies[0];
+    assert.ok(setCookie.includes('HttpOnly'));
+    assert.ok(setCookie.includes('Secure'));
+    assert.ok(setCookie.includes('SameSite=Lax'));
+    assert.ok(setCookie.includes('Path=/'));
+    assert.equal(/\bDomain=/i.test(setCookie), false);
+
+    const rawCookieValue = extractRawSessionCookieValue(setCookie);
+    assert.ok(Buffer.from(rawCookieValue, 'base64url').length >= RAW_COOKIE_TOKEN_BYTES);
+    const expectedDigest = hashCookieSessionToken(rawCookieValue);
+    assert.equal(loginRes.json.csrfToken, deriveCsrfToken(expectedDigest, secret));
+
+    // Digest-only verification: DB stores SHA-256 hex digest, NEVER raw token
+    const lookup = await repo.lookupCookieSession(expectedDigest);
+    assert.ok(lookup, 'Persisted cookie session must be retrievable by SHA-256 digest');
+    assert.equal(lookup.session.sessionDigest, expectedDigest);
+    assert.equal(JSON.stringify(lookup).includes(rawCookieValue), false, 'Raw token must never appear in persisted state');
+
+    // Also raw token as lookup key returns null (since DB indexes SHA-256 digest only)
+    assert.equal(await repo.lookupCookieSession(rawCookieValue), null);
+
+    // Cookie-only GET /api/v1/auth/session returns authenticated user + csrfToken
+    const sessionRes = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/session',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${rawCookieValue}` },
+    });
+    assert.equal(sessionRes.status, 200);
+    assert.equal(sessionRes.json.authenticated, true);
+    assert.equal(sessionRes.json.authMethod, 'cookie');
+    assert.equal(sessionRes.json.csrfToken, loginRes.json.csrfToken);
+    const user = sessionRes.json.user as { role: string; tenantId: string };
+    assert.equal(user.role, 'BUYER');
+    assert.equal(user.tenantId, DEV_TENANT_A);
+  });
+});
+
+test('[V4-08A.1-04] CSRF and Strict Origin enforcement on cookie-authenticated mutations (and rejected requests never slide idle timeout)', async () => {
+  const allowlistedOrigin = 'https://ops-portal.atithiops.example';
+  await withControlledProductServer(
+    { allowedOrigins: parseOriginAllowlist(allowlistedOrigin) },
+    async ({ port, baseOrigin, passwords, advanceSec, repo }) => {
+      const loginRes = await rawHttpRequest(port, {
+        method: 'POST',
+        path: '/api/v1/auth/login',
+        body: {
+          email: 'buyer@grandpalace.demo',
+          password: passwords['buyer@grandpalace.demo'],
+        },
+      });
+      assert.equal(loginRes.status, 200);
+      const rawCookie = extractRawSessionCookieValue(getSetCookieHeaders(loginRes.headers)[0]);
+      const csrfToken = String(loginRes.json.csrfToken);
+      const digest = hashCookieSessionToken(rawCookie);
+
+      const initialSession = await repo.lookupCookieSession(digest);
+      assert.ok(initialSession);
+      const initialIdleExpiresAt = initialSession.session.idleExpiresAt;
+
+      // Advance clock by 60s before testing rejected mutations so we verify idleExpiresAt does NOT slide
+      advanceSec(60);
+
+      const bookingPayload = {
+        propertyId: DEV_PROPERTY_A,
+        title: 'CSRF Guard Banquet',
+        roleCode: 'STEWARD',
+        headcount: 2,
+        startsAt: '2026-12-29T18:00:00.000Z',
+        endsAt: '2026-12-30T00:00:00.000Z',
+      };
+
+      // 1. Missing both Origin & Referer -> 403 ORIGIN_FORBIDDEN
+      const noOriginRes = await rawHttpRequest(port, {
+        method: 'POST',
+        path: '/api/v1/bookings',
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${rawCookie}`,
+          'X-CSRF-Token': csrfToken,
+          'Idempotency-Key': 'idem-no-origin-1',
+        },
+        body: bookingPayload,
+      });
+      assert.equal(noOriginRes.status, 403);
+      assert.equal(noOriginRes.json.error, 'ORIGIN_FORBIDDEN');
+
+      // 2. Cross-origin Origin -> 403 ORIGIN_FORBIDDEN
+      const crossOriginRes = await rawHttpRequest(port, {
+        method: 'POST',
+        path: '/api/v1/bookings',
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${rawCookie}`,
+          Origin: 'https://attacker.example',
+          'X-CSRF-Token': csrfToken,
+          'Idempotency-Key': 'idem-cross-origin-1',
+        },
+        body: bookingPayload,
+      });
+      assert.equal(crossOriginRes.status, 403);
+      assert.equal(crossOriginRes.json.error, 'ORIGIN_FORBIDDEN');
+
+      // 3. Null Origin -> 403 ORIGIN_FORBIDDEN
+      const nullOriginRes = await rawHttpRequest(port, {
+        method: 'POST',
+        path: '/api/v1/bookings',
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${rawCookie}`,
+          Origin: 'null',
+          'X-CSRF-Token': csrfToken,
+          'Idempotency-Key': 'idem-null-origin-1',
+        },
+        body: bookingPayload,
+      });
+      assert.equal(nullOriginRes.status, 403);
+      assert.equal(nullOriginRes.json.error, 'ORIGIN_FORBIDDEN');
+
+      // 4. Sec-Fetch-Site: cross-site -> 403 ORIGIN_FORBIDDEN
+      const fetchSiteRes = await rawHttpRequest(port, {
+        method: 'POST',
+        path: '/api/v1/bookings',
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${rawCookie}`,
+          Origin: baseOrigin,
+          'Sec-Fetch-Site': 'cross-site',
+          'X-CSRF-Token': csrfToken,
+          'Idempotency-Key': 'idem-fetchsite-1',
+        },
+        body: bookingPayload,
+      });
+      assert.equal(fetchSiteRes.status, 403);
+      assert.equal(fetchSiteRes.json.error, 'ORIGIN_FORBIDDEN');
+
+      // 5. Port mismatch Origin -> 403 ORIGIN_FORBIDDEN
+      const badPortRes = await rawHttpRequest(port, {
+        method: 'POST',
+        path: '/api/v1/bookings',
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${rawCookie}`,
+          Origin: 'http://127.0.0.1:65000',
+          'X-CSRF-Token': csrfToken,
+          'Idempotency-Key': 'idem-badport-1',
+        },
+        body: bookingPayload,
+      });
+      assert.equal(badPortRes.status, 403);
+      assert.equal(badPortRes.json.error, 'ORIGIN_FORBIDDEN');
+
+      // 6. Cross-origin Referer (when Origin omitted) -> 403 ORIGIN_FORBIDDEN
+      const badRefererRes = await rawHttpRequest(port, {
+        method: 'POST',
+        path: '/api/v1/bookings',
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${rawCookie}`,
+          Referer: 'https://phish.example/form.html',
+          'X-CSRF-Token': csrfToken,
+          'Idempotency-Key': 'idem-badref-1',
+        },
+        body: bookingPayload,
+      });
+      assert.equal(badRefererRes.status, 403);
+      assert.equal(badRefererRes.json.error, 'ORIGIN_FORBIDDEN');
+
+      // 7. Missing X-CSRF-Token on same-origin mutation -> 403 CSRF_INVALID
+      const missingCsrfRes = await rawHttpRequest(port, {
+        method: 'POST',
+        path: '/api/v1/bookings',
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${rawCookie}`,
+          Origin: baseOrigin,
+          'Idempotency-Key': 'idem-nocsrf-1',
+        },
+        body: bookingPayload,
+      });
+      assert.equal(missingCsrfRes.status, 403);
+      assert.equal(missingCsrfRes.json.error, 'CSRF_INVALID');
+
+      // 8. Tampered / wrong-session X-CSRF-Token -> 403 CSRF_INVALID
+      const badCsrfRes = await rawHttpRequest(port, {
+        method: 'POST',
+        path: '/api/v1/bookings',
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${rawCookie}`,
+          Origin: baseOrigin,
+          'X-CSRF-Token': `${csrfToken.slice(0, -2)}XX`,
+          'Idempotency-Key': 'idem-badcsrf-1',
+        },
+        body: bookingPayload,
+      });
+      assert.equal(badCsrfRes.status, 403);
+      assert.equal(badCsrfRes.json.error, 'CSRF_INVALID');
+
+      // Verify rejected Origin/CSRF requests did NOT extend sliding idleExpiresAt
+      const afterRejections = await repo.lookupCookieSession(digest);
+      assert.equal(afterRejections?.session.idleExpiresAt, initialIdleExpiresAt);
+
+      // 9. Valid same-origin + matching X-CSRF-Token -> 201 Created
+      const validPostRes = await rawHttpRequest(port, {
+        method: 'POST',
+        path: '/api/v1/bookings',
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${rawCookie}`,
+          Origin: baseOrigin,
+          'X-CSRF-Token': csrfToken,
+          'Idempotency-Key': 'idem-valid-cookie-1',
+        },
+        body: bookingPayload,
+      });
+      assert.equal(validPostRes.status, 201);
+
+      // 10. Valid same-origin Referer fallback (when Origin omitted) + X-CSRF-Token -> 200 idempotent replay
+      const refererFallbackRes = await rawHttpRequest(port, {
+        method: 'POST',
+        path: '/api/v1/bookings',
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${rawCookie}`,
+          Referer: `${baseOrigin}/buyer?tab=bookings`,
+          'X-CSRF-Token': csrfToken,
+          'Idempotency-Key': 'idem-valid-cookie-1',
+        },
+        body: bookingPayload,
+      });
+      assert.equal(refererFallbackRes.status, 200);
+      assert.equal(refererFallbackRes.json.idempotentReplay, true);
+
+      // 11. Configured allowedOrigins entry -> 200 on PATCH/POST mutation
+      const booking = validPostRes.json.booking as { id: string; rowVersion: number };
+      const allowlistRes = await rawHttpRequest(port, {
+        method: 'PATCH',
+        path: `/api/v1/bookings/${booking.id}`,
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${rawCookie}`,
+          Origin: allowlistedOrigin,
+          'X-CSRF-Token': csrfToken,
+        },
+        body: { status: 'CANCELLED', expectedVersion: booking.rowVersion },
+      });
+      assert.equal(allowlistRes.status, 200);
+    }
+  );
+});
+
+test('[V4-08A.1-05] Production scheme mismatch check in validateSameOriginRequest', () => {
+  const mkReq = (headers: Record<string, string>) => ({ headers }) as unknown as http.IncomingMessage;
+  const prodHttpOrigin = validateSameOriginRequest(
+    mkReq({ host: 'app.atithiops.in', origin: 'http://app.atithiops.in' }),
+    { nodeEnv: 'production' }
+  );
+  assert.equal(prodHttpOrigin.ok, false);
+  if (!prodHttpOrigin.ok) assert.equal(prodHttpOrigin.code, 'ORIGIN_FORBIDDEN');
+
+  const prodHttpsOrigin = validateSameOriginRequest(
+    mkReq({ host: 'app.atithiops.in', origin: 'https://app.atithiops.in' }),
+    { nodeEnv: 'production' }
+  );
+  assert.equal(prodHttpsOrigin.ok, true);
+});
+
+test('[V4-08A.1-06] Sliding idle timeout (15m ADMIN, 30m standard) & strict 8h absolute cap', async () => {
+  const startMs = Date.UTC(2026, 11, 28, 8, 0, 0);
+  await withControlledProductServer({ initialNowMs: startMs }, async ({ port, passwords, setNowMs, advanceSec, repo }) => {
+    // A. ADMIN: 15m idle timeout
+    const adminLogin = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/auth/login',
+      body: { email: 'admin@atithiops.demo', password: passwords['admin@atithiops.demo'] },
+    });
+    assert.equal(adminLogin.status, 200);
+    const adminCookie = extractRawSessionCookieValue(getSetCookieHeaders(adminLogin.headers)[0]);
+    const adminDigest = hashCookieSessionToken(adminCookie);
+
+    // At 14m59s, still alive and slides forward another 15m
+    advanceSec(ADMIN_IDLE_TIMEOUT_SEC - 1);
+    const adminAlive = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/session',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${adminCookie}` },
+    });
+    assert.equal(adminAlive.status, 200);
+    assert.equal(
+      adminAlive.json.idleExpiresAt,
+      new Date(startMs + (ADMIN_IDLE_TIMEOUT_SEC - 1 + ADMIN_IDLE_TIMEOUT_SEC) * 1000).toISOString()
+    );
+
+    // Now sit idle for full 15m -> rejected with SESSION_IDLE_TIMEOUT & durably revoked
+    advanceSec(ADMIN_IDLE_TIMEOUT_SEC);
+    const adminTimedOut = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/session',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${adminCookie}` },
+    });
+    assert.equal(adminTimedOut.status, 401);
+    assert.equal(adminTimedOut.json.error, 'SESSION_IDLE_TIMEOUT');
+    const adminRecord = await repo.lookupCookieSession(adminDigest);
+    assert.equal(adminRecord?.session.revokeReason, 'IDLE_TIMEOUT');
+
+    // B. BUYER: 30m idle timeout (survives 20m, expires at 30m) + 8h absolute ceiling
+    const buyerStartMs = startMs + 60 * 60 * 1000;
+    setNowMs(buyerStartMs);
+    const buyerLogin = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/auth/login',
+      body: { email: 'buyer@grandpalace.demo', password: passwords['buyer@grandpalace.demo'] },
+    });
+    assert.equal(buyerLogin.status, 200);
+    const buyerCookie = extractRawSessionCookieValue(getSetCookieHeaders(buyerLogin.headers)[0]);
+    const buyerDigest = hashCookieSessionToken(buyerCookie);
+    const buyerAbsExpIso = new Date(buyerStartMs + ABSOLUTE_SESSION_LIFETIME_SEC * 1000).toISOString();
+    assert.equal(buyerLogin.json.absoluteExpiresAt, buyerAbsExpIso);
+
+    // Idle 20m (exceeds ADMIN 15m, within BUYER 30m) -> still active & slides forward
+    advanceSec(20 * 60);
+    const buyerAt20m = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/session',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${buyerCookie}` },
+    });
+    assert.equal(buyerAt20m.status, 200);
+
+    // Keep session active every 20m right up to 7h50m — idleExpiresAt must stay clamped <= createdAt + 8h
+    for (let step = 1; step <= 22; step += 1) {
+      advanceSec(20 * 60);
+      const ping = await rawHttpRequest(port, {
+        method: 'GET',
+        path: '/api/v1/auth/session',
+        headers: { Cookie: `${SESSION_COOKIE_NAME}=${buyerCookie}` },
+      });
+      assert.equal(ping.status, 200);
+      assert.ok(
+        Date.parse(String(ping.json.idleExpiresAt)) <= Date.parse(buyerAbsExpIso),
+        'Sliding idleExpiresAt must NEVER exceed createdAt + 8h'
+      );
+    }
+
+    // Step across exact 8h boundary -> SESSION_EXPIRED even though idle timer had not elapsed
+    setNowMs(buyerStartMs + ABSOLUTE_SESSION_LIFETIME_SEC * 1000);
+    const buyerAt8h = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/session',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${buyerCookie}` },
+    });
+    assert.equal(buyerAt8h.status, 401);
+    assert.equal(buyerAt8h.json.error, 'SESSION_EXPIRED');
+    const buyerRecord = await repo.lookupCookieSession(buyerDigest);
+    assert.equal(buyerRecord?.session.revokeReason, 'ABSOLUTE_EXPIRED');
+
+    // C. Verify WORKER idle timeout expires cleanly at 30m
+    const workerStartMs = buyerStartMs + 9 * 60 * 60 * 1000;
+    setNowMs(workerStartMs);
+    const workerLogin = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/auth/login',
+      body: { email: 'worker@deccancrew.demo', password: passwords['worker@deccancrew.demo'] },
+    });
+    assert.equal(workerLogin.status, 200);
+    const workerCookie = extractRawSessionCookieValue(getSetCookieHeaders(workerLogin.headers)[0]);
+    advanceSec(STANDARD_IDLE_TIMEOUT_SEC);
+    const workerExpired = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/session',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${workerCookie}` },
+    });
+    assert.equal(workerExpired.status, 401);
+    assert.equal(workerExpired.json.error, 'SESSION_IDLE_TIMEOUT');
+  });
+});
+
+test('[V4-08A.1-07] Session rotation on re-login, role-change invalidation, durable logout revocation, and Bearer compat', async () => {
+  await withControlledProductServer({}, async ({ port, baseOrigin, passwords, repo, secret }) => {
+    // 1. Initial login
+    const login1 = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/auth/login',
+      body: { email: 'agency@deccancrew.demo', password: passwords['agency@deccancrew.demo'] },
+    });
+    assert.equal(login1.status, 200);
+    const cookie1 = extractRawSessionCookieValue(getSetCookieHeaders(login1.headers)[0]);
+    const digest1 = hashCookieSessionToken(cookie1);
+    const csrf1 = String(login1.json.csrfToken);
+
+    // 2. Re-login while presenting cookie1 -> rotates session immediately
+    const login2 = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/auth/login',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${cookie1}` },
+      body: { email: 'agency@deccancrew.demo', password: passwords['agency@deccancrew.demo'] },
+    });
+    assert.equal(login2.status, 200);
+    const cookie2 = extractRawSessionCookieValue(getSetCookieHeaders(login2.headers)[0]);
+    const digest2 = hashCookieSessionToken(cookie2);
+    const csrf2 = String(login2.json.csrfToken);
+    assert.notEqual(cookie1, cookie2);
+    assert.notEqual(csrf1, csrf2);
+
+    const oldRec = await repo.lookupCookieSession(digest1);
+    assert.equal(oldRec?.session.revokeReason, 'ROTATED');
+    assert.equal(oldRec?.session.rotatedToDigest, digest2);
+
+    // Old cookie1 must immediately fail (401 TOKEN_REVOKED)
+    const staleRes = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/session',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${cookie1}` },
+    });
+    assert.equal(staleRes.status, 401);
+    assert.equal(staleRes.json.error, 'TOKEN_REVOKED');
+
+    // Old CSRF token paired with cookie2 also fails (403 CSRF_INVALID)
+    const mismatchedCsrfLogout = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/auth/logout',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${cookie2}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': csrf1,
+      },
+    });
+    assert.equal(mismatchedCsrfLogout.status, 403);
+    assert.equal(mismatchedCsrfLogout.json.error, 'CSRF_INVALID');
+
+    // 3. Logout with cookie2 + valid Origin + CSRF revokes durably & clears cookie
+    const logoutRes = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/auth/logout',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${cookie2}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': csrf2,
+      },
+    });
+    assert.equal(logoutRes.status, 200);
+    assert.equal(logoutRes.json.loggedOut, true);
+    const clearCookies = getSetCookieHeaders(logoutRes.headers);
+    assert.equal(clearCookies.length, 1);
+    assert.ok(clearCookies[0].includes('Max-Age=0'));
+    assert.equal(/\bDomain=/i.test(clearCookies[0]), false);
+
+    const revokedRec = await repo.lookupCookieSession(digest2);
+    assert.ok(revokedRec?.session.revokedAt);
+    assert.equal(revokedRec?.session.revokeReason, 'LOGOUT');
+
+    // Reusing cookie2 after logout fails closed
+    const reuseRes = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/session',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${cookie2}` },
+    });
+    assert.equal(reuseRes.status, 401);
+    assert.equal(reuseRes.json.error, 'TOKEN_REVOKED');
+
+    // 4. Role change invalidation unit test (evaluateCookieSessionValidity fail-closed)
+    const issued = buildNewCookieSession({
+      tenantId: DEV_TENANT_A,
+      userId: '11111111-0001-4111-8111-111111111101',
+      role: 'BUYER',
+      secret,
+      nowMs: Date.UTC(2026, 11, 28, 10, 0, 0),
+    });
+    const roleChangedValidity = evaluateCookieSessionValidity(
+      {
+        role: issued.record.role,
+        createdAt: issued.record.createdAt,
+        idleExpiresAt: issued.record.idleExpiresAt,
+        absoluteExpiresAt: issued.record.absoluteExpiresAt,
+        revokedAt: null,
+        userActive: true,
+        userRole: 'ADMIN',
+      },
+      Date.UTC(2026, 11, 28, 10, 5, 0)
+    );
+    assert.deepEqual(roleChangedValidity, { valid: false, reason: 'ROLE_CHANGED' });
+
+    // 5. Commit 1 backward compatibility: Bearer auth still works without CSRF header
+    const bearerLogin = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/auth/login',
+      body: { email: 'buyer@grandpalace.demo', password: passwords['buyer@grandpalace.demo'] },
+    });
+    const bearerToken = String(bearerLogin.json.token);
+    const bearerSession = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/session',
+      headers: { Authorization: `Bearer ${bearerToken}` },
+    });
+    assert.equal(bearerSession.status, 200);
+    assert.equal(bearerSession.json.authMethod, 'bearer');
+  });
+});
+
+test('[V4-08A.1-08] createAtithiOpsServer end-to-end cookie login, session probe, and CSRF-protected booking creation', async () => {
+  const { productSessionSecret, qrSigningSecret, passwords } = buildTestSecrets();
+  const server = createAtithiOpsServer({
+    productSessionSecret,
+    qrSigningSecret,
+    productDevPasswordMap: passwords,
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const { port } = server.address() as AddressInfo;
+  try {
+    const login = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/auth/login',
+      body: { email: 'buyer@grandpalace.demo', password: passwords['buyer@grandpalace.demo'] },
+    });
+    assert.equal(login.status, 200);
+    const rawCookie = extractRawSessionCookieValue(getSetCookieHeaders(login.headers)[0]);
+    const csrfToken = String(login.json.csrfToken);
+
+    const createBooking = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/bookings',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${rawCookie}`,
+        Origin: `http://127.0.0.1:${port}`,
+        'X-CSRF-Token': csrfToken,
+        'Idempotency-Key': 'e2e-cookie-booking-1',
+      },
+      body: {
+        propertyId: DEV_PROPERTY_A,
+        title: 'Server Wrapper Cookie Shift',
+        roleCode: 'STEWARD',
+        headcount: 3,
+        startsAt: '2026-12-29T18:00:00.000Z',
+        endsAt: '2026-12-30T00:00:00.000Z',
+      },
+    });
+    assert.equal(createBooking.status, 201);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('[V4-08A.1-09] PG repository cookie session queries enforce forced-RLS app_runtime, digest-only storage, and LEAST clamping', async () => {
+  const executedQueries: Array<{ sql: string; params?: unknown[] }> = [];
+  const fakeRow: Record<string, unknown> = {
+    session_digest: 'a'.repeat(64),
+    tenant_id: DEV_TENANT_A,
+    user_id: '11111111-0001-4111-8111-111111111101',
+    role: 'BUYER',
+    created_at: new Date('2026-12-28T10:00:00.000Z'),
+    last_seen_at: new Date('2026-12-28T10:00:00.000Z'),
+    idle_expires_at: new Date('2026-12-28T10:30:00.000Z'),
+    absolute_expires_at: new Date('2026-12-28T18:00:00.000Z'),
+    revoked_at: null,
+    revoke_reason: null,
+    rotated_to_digest: null,
+    user_role: 'BUYER',
+    user_display_name: 'Ananya Rao',
+    user_property_id: DEV_PROPERTY_A,
+    user_active: true,
+  };
+
+  const fakePool = {
+    async connect() {
+      return {
+        async query(sql: string, params?: unknown[]) {
+          executedQueries.push({ sql, params });
+          if (sql.includes('lookup_cookie_session_by_digest')) {
+            return { rows: [fakeRow], rowCount: 1 };
+          }
+          if (sql.includes('UPDATE atithi_product_v1.cookie_sessions')) {
+            return { rows: [], rowCount: 1 };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release() {},
+      };
+    },
+    async query(sql: string, params?: unknown[]) {
+      executedQueries.push({ sql, params });
+      return { rows: [], rowCount: 0 };
+    },
+  };
+
+  const pgRepo = createPgProductRepository(fakePool as never, { role: 'app_runtime' });
+  const record: CookieSessionRecord = {
+    sessionDigest: 'a'.repeat(64),
+    tenantId: DEV_TENANT_A,
+    userId: '11111111-0001-4111-8111-111111111101',
+    role: 'BUYER',
+    createdAt: '2026-12-28T10:00:00.000Z',
+    lastSeenAt: '2026-12-28T10:00:00.000Z',
+    idleExpiresAt: '2026-12-28T10:30:00.000Z',
+    absoluteExpiresAt: '2026-12-28T18:00:00.000Z',
+    revokedAt: null,
+    revokeReason: null,
+    rotatedToDigest: null,
+  };
+
+  await pgRepo.createCookieSession(record);
+  const lookedUp = await pgRepo.lookupCookieSession(record.sessionDigest);
+  assert.equal(lookedUp?.session.sessionDigest, record.sessionDigest);
+  assert.equal(lookedUp?.user.role, 'BUYER');
+
+  const touched = await pgRepo.touchCookieSession(
+    DEV_TENANT_A,
+    record.sessionDigest,
+    '2026-12-28T10:05:00.000Z',
+    '2026-12-28T10:35:00.000Z'
+  );
+  assert.equal(touched, true);
+
+  await pgRepo.rotateCookieSession({
+    tenantId: DEV_TENANT_A,
+    oldSessionDigest: record.sessionDigest,
+    newRecord: { ...record, sessionDigest: 'b'.repeat(64) },
+    revokedAt: '2026-12-28T10:06:00.000Z',
+  });
+
+  await pgRepo.revokeCookieSession({
+    tenantId: DEV_TENANT_A,
+    sessionDigest: 'b'.repeat(64),
+    reason: 'LOGOUT',
+    revokedAt: '2026-12-28T10:07:00.000Z',
+  });
+
+  const sqlText = executedQueries.map((q) => q.sql).join('\n');
+  assert.ok(sqlText.includes('SET LOCAL ROLE app_runtime'));
+  assert.ok(sqlText.includes(`set_config('app.tenant_id'`));
+  assert.ok(sqlText.includes('atithi_product_v1.lookup_cookie_session_by_digest($1)'));
+  assert.ok(sqlText.includes('LEAST($4::timestamptz, absolute_expires_at)'));
+  assert.ok(sqlText.includes("revoke_reason = COALESCE(revoke_reason, 'ROTATED')"));
+
+  // Migration 023 static contract check
+  const mig023 = fs.readFileSync(
+    path.resolve(process.cwd(), 'db/migrations/023_v14_83_wave_v4_08a1_cookie_sessions.sql'),
+    'utf8'
+  );
+  assert.ok(mig023.includes('ENABLE ROW LEVEL SECURITY'));
+  assert.ok(mig023.includes('FORCE ROW LEVEL SECURITY'));
+  assert.ok(mig023.includes('SECURITY DEFINER'));
+  assert.ok(mig023.includes('SET search_path = atithi_product_v1, pg_temp'));
+  assert.ok(mig023.includes('REVOKE ALL ON FUNCTION atithi_product_v1.lookup_cookie_session_by_digest(TEXT) FROM PUBLIC'));
+  assert.ok(mig023.includes('REVOKE DELETE, TRUNCATE ON atithi_product_v1.cookie_sessions FROM app_runtime'));
+  assert.ok(mig023.includes("interval '8 hours'"));
+});
