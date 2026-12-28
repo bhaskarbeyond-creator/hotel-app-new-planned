@@ -19,8 +19,8 @@ export default defineConfig(() => {
           short_name: 'AtithiOps',
           description:
             'Banquet & event staffing reconciliation, purpose-bound QR attendance, and offline-safe venue operations.',
-          theme_color: '#0F172A',
-          background_color: '#F8FAFC',
+          theme_color: '#F7F5F0',
+          background_color: '#F7F5F0',
           display: 'standalone',
           orientation: 'portrait',
           start_url: '/',
@@ -51,25 +51,7 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           navigateFallbackDenylist: [/^\/api\//],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
-          runtimeCaching: [
-            {
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-              handler: 'StaleWhileRevalidate',
-              options: {
-                cacheName: 'google-fonts-stylesheets',
-                expiration: {maxEntries: 8, maxAgeSeconds: 60 * 60 * 24 * 30},
-              },
-            },
-            {
-              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'google-fonts-webfonts',
-                expiration: {maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 365},
-                cacheableResponse: {statuses: [0, 200]},
-              },
-            },
-          ],
+          runtimeCaching: [],
         },
         devOptions: {
           enabled: true,
@@ -155,6 +137,21 @@ export default defineConfig(() => {
       dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
+      },
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id: string): string | undefined {
+            if (!id.includes('node_modules')) return undefined;
+            if (/\/node_modules\/(?:react|react-dom|scheduler)\//.test(id)) return 'react';
+            if (/\/node_modules\/recharts\//.test(id)) return 'recharts';
+            if (/\/node_modules\/leaflet\//.test(id)) return 'leaflet';
+            if (/\/node_modules\/@tanstack\/react-table\//.test(id)) return 'tanstack-table';
+            if (/\/node_modules\/lucide-react\//.test(id)) return 'lucide';
+            return undefined;
+          },
+        },
       },
     },
     server: {

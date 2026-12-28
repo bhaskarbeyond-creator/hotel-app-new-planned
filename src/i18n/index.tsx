@@ -1,7 +1,7 @@
 /**
  * AtithiOps V14.30 — Centralized i18n Provider & Hook (EN / TE / HI)
  */
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { en, type I18nDictionary, type I18nKey } from './en';
 import { te } from './te';
 import { hi } from './hi';
@@ -71,6 +71,12 @@ export function I18nProvider({
   initialLang?: SupportedLang;
 }) {
   const [lang, setLangState] = useState<SupportedLang>(() => initialLang ?? readStoredLang());
+
+  useEffect(() => {
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.lang = lang;
+    }
+  }, [lang]);
 
   const setLang = useCallback((next: SupportedLang) => {
     setLangState(next);
