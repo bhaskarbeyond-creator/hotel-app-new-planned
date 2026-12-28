@@ -602,11 +602,13 @@ export function ProductShellView({
   }, [standalone, user]);
 
   const loadNotifications = useCallback(async (activeTok: string, silent = false) => {
+    const opGen = sessionGuardRef.current.current();
     if (!silent) {
       setNotifLoading(true);
       setNotifError(null);
     }
     const res = await fetchNotifications(activeTok, { limit: 25 });
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
     if (!silent) setNotifLoading(false);
     if (res.ok) {
       setNotifItems(res.data.items);
@@ -616,6 +618,14 @@ export function ProductShellView({
       setNotifError(res.mode === 'OFFLINE' ? 'Notifications unavailable offline.' : res.error);
     }
   }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => {
+      setToast(null);
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   useEffect(() => {
     if (!standalone || !token || !user) return;
@@ -629,10 +639,11 @@ export function ProductShellView({
       return;
     }
     let cancelled = false;
+    const opGen = sessionGuardRef.current.current();
     const poll = async () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       const res = await fetchSessionStatus(token);
-      if (cancelled) return;
+      if (cancelled || !sessionGuardRef.current.isCurrent(opGen)) return;
       if (res.ok && res.data.hasActiveMeta) {
         setSessionSecondsRemaining(res.data.secondsRemaining);
       }
@@ -657,8 +668,10 @@ export function ProductShellView({
 
   const handleMarkNotifRead = async (item: NotificationItem) => {
     if (!token || item.read) return;
+    const opGen = sessionGuardRef.current.current();
     setNotifBusyId(`${item.itemKind}:${item.itemId}`);
     const res = await markNotificationRead(token, { itemKind: item.itemKind, itemId: item.itemId });
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
     setNotifBusyId(null);
     if (res.ok) {
       setNotifItems((prev) =>
@@ -676,13 +689,15 @@ export function ProductShellView({
 
   const handleStaySignedIn = async () => {
     if (!token) return;
+    const opGen = sessionGuardRef.current.current();
     setReauthBusy(true);
     setReauthError(null);
     const res = await sendReauthPing(token);
+    if (!sessionGuardRef.current.isCurrent(opGen)) return;
     setReauthBusy(false);
     if (res.ok) {
       setSessionSecondsRemaining(res.data.secondsRemaining);
-      setToast('Session extended. Unsaved draft remains safely in memory.');
+      setToast('Draft preserved — session cannot be extended in-place; sign in again before expiry to continue.');
     } else {
       setReauthError(res.error);
     }
@@ -785,6 +800,8 @@ export function ProductShellView({
       setNotifItems([]);
       setNotifUnread(0);
       setNotifError(null);
+      setNotifBusyId(null);
+      setNotifLoading(false);
       setSessionSecondsRemaining(null);
       setReauthError(null);
       setBookings([]);
@@ -2016,6 +2033,7 @@ export function ProductShellView({
   const dockOverflowItems = hasOverflowDockItems ? railItems.slice(4) : [];
   const isOverflowActive = dockOverflowItems.some((item) => item.id === effectiveNavId);
 
+  const isWorkerStandalone = Boolean(standalone && user?.role === 'WORKER');
   const dockItems: MobileBottomDockItem[] = [
     ...dockPrimaryItems.map((item) => ({
       id: item.id,
@@ -2023,6 +2041,15 @@ export function ProductShellView({
       icon: item.icon ?? <ClipboardList className="h-4 w-4" />,
       badgeCount: item.badgeCount,
     })),
+    ...(isWorkerStandalone && !hasOverflowDockItems
+      ? [
+          {
+            id: '__signout__',
+            label: 'Sign Out',
+            icon: <LogOut className="h-4 w-4" />,
+          },
+        ]
+      : []),
     ...(hasOverflowDockItems
       ? [
           {
@@ -2036,6 +2063,10 @@ export function ProductShellView({
   ];
 
   const handleShellNavSelect = (id: string) => {
+    if (id === '__signout__') {
+      void handleLogout();
+      return;
+    }
     if (id === '__more__') {
       setMoreDrawerOpen((prev) => !prev);
       return;
@@ -2207,6 +2238,52 @@ export function ProductShellView({
         </header>
       ) : (
         <>
+          {standalone && user && user.role === 'WORKER' && (
+            <header
+              data-testid="worker-mobile-header"
+              className="md:hidden sticky top-0 z-[var(--ao-z-header)] flex items-center justify-between gap-2 px-3 py-1.5 bg-[var(--ao-surface)] border-b border-[var(--ao-border)]"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <BrandMonogram size={26} tone="petrol" title="" />
+                <span className="text-sm font-bold tracking-tight text-[var(--ao-ink)] truncate">
+                  AtithiOps
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span
+                  role="status"
+                  title={online ? (lastSyncedAt ? `Synced ${lastSyncedAt}` : 'Online') : 'Offline'}
+                  aria-label={online ? 'Online and synced' : 'Offline'}
+                  className="inline-flex items-center justify-center min-h-11 px-1.5"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`h-2 w-2 rounded-full ${
+                      online && !apiError ? 'bg-[var(--ao-success-fg)]' : 'bg-[var(--ao-warn-fg)]'
+                    }`}
+                  />
+                </span>
+                <button
+                  type="button"
+                  data-testid="worker-mobile-bell"
+                  onClick={() => {
+                    setNotifOpen(true);
+                    if (token) void loadNotifications(token, false);
+                  }}
+                  aria-label={notifUnread > 0 ? `Notifications (${notifUnread} unread)` : 'Notifications'}
+                  className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 px-2 gap-1 rounded-[var(--ao-radius-md)] text-[var(--ao-ink-soft)] hover:bg-[var(--ao-tonal-soft)]"
+                >
+                  <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {notifUnread > 0 && (
+                    <span className="px-1.5 py-0.5 text-[11px] font-mono font-semibold rounded-full bg-[var(--ao-petrol)] text-[var(--ao-inverse)]">
+                      {notifUnread}
+                    </span>
+                  )}
+                </button>
+              </div>
+            </header>
+          )}
+          <div className={standalone && user && user.role === 'WORKER' ? 'hidden md:flex flex-col' : ''}>
           <TopAppBar
             eyebrow={
               standalone && user
@@ -2275,6 +2352,8 @@ export function ProductShellView({
                 {user && lastSyncedAt && (
                   <StaleDataChip
                     lastSyncedLabel={lastSyncedAt}
+                    isOffline={!online}
+                    hasError={Boolean(apiError)}
                     onRefresh={() => {
                       void loadBookings();
                       if (selectedId) void loadBookingDetail(selectedId);
@@ -2302,7 +2381,8 @@ export function ProductShellView({
                 : 'rounded-[var(--ao-radius-card)] border shadow-[var(--ao-elevation-1)]'
             }
           />
-          {user && (
+          </div>
+          {user && user.role !== 'WORKER' && (
             <div className="sm:hidden flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-[var(--ao-surface)] border-b border-[var(--ao-border)]">
               <div className="flex items-center gap-2">
                 {standalone && (
@@ -2342,6 +2422,8 @@ export function ProductShellView({
               {lastSyncedAt && (
                 <StaleDataChip
                   lastSyncedLabel={lastSyncedAt}
+                  isOffline={!online}
+                  hasError={Boolean(apiError)}
                   onRefresh={() => {
                     void loadBookings();
                     if (selectedId) void loadBookingDetail(selectedId);
@@ -2353,7 +2435,15 @@ export function ProductShellView({
         </>
       )}
 
-      <div className={standalone ? 'flex-1 w-full max-w-[1320px] mx-auto px-4 sm:px-6 py-6 space-y-6' : 'space-y-6'}>
+      <div
+        className={
+          standalone
+            ? user
+              ? 'flex-1 w-full flex flex-col'
+              : 'flex-1 w-full max-w-[1320px] mx-auto px-4 sm:px-6 py-6 space-y-6'
+            : 'space-y-6'
+        }
+      >
 
       {!online && <OfflineBanner message={t('state.offline.title')} />}
       {/* P1-09A: Never expose a previous user's draft title or Restore action before authentication */}
@@ -2393,7 +2483,11 @@ export function ProductShellView({
           }}
         />
       )}
-      {toast && <SuccessToast message={toast} onDismiss={() => setToast(null)} />}
+      {toast && (
+        <div className="fixed bottom-0 z-50 w-full max-w-sm p-4">
+          <SuccessToast message={toast} onDismiss={() => setToast(null)} />
+        </div>
+      )}
       {renderApiError()}
 
       {!user ? (
@@ -2532,8 +2626,14 @@ export function ProductShellView({
           </div>
         )
       ) : (
-        <div className="flex flex-col lg:flex-row gap-6 items-start">
-          <div className="hidden lg:flex sticky top-0 self-start rounded-[var(--ao-radius-card)] overflow-hidden border border-[var(--ao-border)] shadow-[var(--ao-elevation-1)]">
+        <div className={standalone ? 'flex flex-col lg:flex-row flex-1 items-stretch' : 'flex flex-col lg:flex-row gap-6 items-start'}>
+          <div
+            className={
+              standalone
+                ? 'hidden lg:flex sticky top-0 self-start min-h-screen bg-[var(--ao-surface)]'
+                : 'hidden lg:flex sticky top-0 self-start rounded-[var(--ao-radius-card)] overflow-hidden border border-[var(--ao-border)] shadow-[var(--ao-elevation-1)]'
+            }
+          >
             <AppShellRail
               roleLabel={`${user.role} Workspace`}
               items={railItems}
@@ -2551,7 +2651,7 @@ export function ProductShellView({
               }
             />
           </div>
-          <div className="flex-1 min-w-0 w-full space-y-6">
+          <div className={standalone ? 'flex-1 min-w-0 w-full px-3 py-3 sm:p-5 space-y-5' : 'flex-1 min-w-0 w-full space-y-6'}>
           {!standalone && (
             <SurfaceCard elevation={1} padding="sm" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
@@ -2838,6 +2938,47 @@ export function ProductShellView({
 
           {standalone && effectiveNavId === 'trust-kyc' && user.role === 'WORKER' && (
             <div className="space-y-6">
+              <SurfaceCard elevation={1} padding="md" className="md:hidden space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
+                      Profile &amp; Preferences
+                    </p>
+                    <p className="text-sm font-semibold text-[var(--ao-ink)] truncate">
+                      {user.displayName}
+                    </p>
+                  </div>
+                  <StatusPill tone="petrol" label={user.role} mono />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--ao-border)]">
+                  <LanguageSelectorPill
+                    value={lang}
+                    onChange={setLang}
+                    groupLabel={t('app.langSelectorLabel')}
+                  />
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => setCmdPaletteOpen(true)}
+                      leftIcon={<Search className="h-3.5 w-3.5" aria-hidden="true" />}
+                      className="text-xs"
+                    >
+                      Search
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={handleLogout}
+                      disabled={actionBusy}
+                      leftIcon={<LogOut className="h-3.5 w-3.5" aria-hidden="true" />}
+                      className="text-xs"
+                    >
+                      {t('auth.signOut')}
+                    </Button>
+                  </div>
+                </div>
+              </SurfaceCard>
               {renderLazyPanel(<LazyWorkerKycPanel authToken={token} />, 'Loading Worker KYC…')}
               {renderLazyPanel(<LazyWorkerTrustPanel authToken={token} authUser={user} />, 'Loading Trust & Reliability…')}
               {renderLazyPanel(<LazyTeamLeadOpsPanel authToken={token} authUser={user} />, 'Loading Shift Support…')}
@@ -3845,7 +3986,7 @@ export function ProductShellView({
                       <strong className="font-mono tabular-nums text-[var(--ao-ink)]">
                         {sessionSecondsRemaining}s
                       </strong>
-                      . Unsaved drafts remain safely in memory only.
+                      . Draft preserved — session cannot be extended in-place; sign in again before expiry to continue.
                     </p>
                   </div>
                 </div>
@@ -3858,8 +3999,19 @@ export function ProductShellView({
                   <Button type="button" variant="secondary" onClick={handleLogout} disabled={reauthBusy}>
                     Sign Out
                   </Button>
-                  <Button type="button" variant="primary" loading={reauthBusy} onClick={() => void handleStaySignedIn()}>
-                    Stay Signed In
+                  <Button type="button" variant="secondary" loading={reauthBusy} onClick={() => void handleStaySignedIn()}>
+                    Refresh Timer
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    disabled={reauthBusy}
+                    onClick={() => {
+                      clearSession(undefined, { preserveDraft: true });
+                      if (standalone && onNavigate) onNavigate('/login');
+                    }}
+                  >
+                    Sign In Again
                   </Button>
                 </div>
               </div>

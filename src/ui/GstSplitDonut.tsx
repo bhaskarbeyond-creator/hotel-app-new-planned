@@ -49,6 +49,7 @@ export interface GstSplitDonutProps {
   taxableAmountPaise: number;
   gstRateBps?: number;
   label?: string;
+  illustrative?: boolean;
   size?: number;
   strokeWidth?: number;
   className?: string;
@@ -61,6 +62,7 @@ export function GstSplitDonut({
   taxableAmountPaise,
   gstRateBps = 1800,
   label = 'GST split (CGST / SGST)',
+  illustrative = true,
   size = 136,
   strokeWidth = 14,
   className = '',
@@ -138,7 +140,14 @@ export function GstSplitDonut({
       </div>
 
       <div className="w-full min-w-0 space-y-2.5">
-        <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{label}</h3>
+        <div className="space-y-0.5">
+          <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{label}</h3>
+          {illustrative && (
+            <p className="text-[11px] text-[var(--ao-muted)]">
+              Illustrative {cgstPctLabel} / {sgstPctLabel} split — authoritative server CGST/SGST breakdown pending.
+            </p>
+          )}
+        </div>
         <dl className="space-y-1.5 text-xs">
           <div className="flex items-center justify-between gap-2">
             <dt className="inline-flex items-center gap-2 text-[var(--ao-ink-soft)]">

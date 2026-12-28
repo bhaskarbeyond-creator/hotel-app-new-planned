@@ -739,13 +739,15 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                 </div>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   <SettlementWaterfall
-                    title="Loaded page GST settlement (worker fee: ₹0)"
+                    mode="invoice"
+                    title="Loaded page Invoice Value Bridge (₹0 worker fee separate)"
                     basePayoutPaise={taxablePaise}
                     gstPaise={gstPaise}
                     workerFeePaise={0}
                   />
                   <GstSplitDonut
-                    label="Loaded page GST split (CGST / SGST)"
+                    label="Loaded page GST split (illustrative 9% / 9% split)"
+                    illustrative
                     taxableAmountPaise={taxablePaise}
                     gstRateBps={gstRateBps}
                   />

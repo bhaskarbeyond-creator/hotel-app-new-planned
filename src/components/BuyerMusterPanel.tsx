@@ -124,22 +124,29 @@ export function BuyerMusterPanel({
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const sessionGenRef = useRef(0);
 
-  const activeRows = rows ?? PREVIEW_MUSTER_ROWS;
-  const headcountsArePreview = !rows;
-  const usingPreview = !isAuthenticated && headcountsArePreview;
+  const isLiveSession = Boolean(isAuthenticated || authToken);
+  const activeRows = rows ?? (isLiveSession ? [] : PREVIEW_MUSTER_ROWS);
+  const headcountsArePreview = !rows && !isLiveSession;
+  const liveFeedUnavailable = isLiveSession && !rows;
+  const usingPreview = !isLiveSession && !rows;
   const hasAuthoritativeBooking = Boolean(bookingId && isAuthoritativeShiftId(bookingId));
   const isAdminRole = authUserRole === 'ADMIN';
   const canSubmitShiftClose =
     Boolean(authToken) &&
     hasAuthoritativeBooking &&
     authUserRole !== 'WORKER' &&
+    closeHeadcount.trim() !== '' &&
     (isAdminRole || closeStatus !== 'FINANCE_APPROVED');
 
   const totals = useMemo(() => computeMusterTotals(activeRows), [activeRows]);
 
   useEffect(() => {
-    setCloseHeadcount(String(totals.arrived));
-  }, [totals.arrived]);
+    if (rows && rows.length > 0) {
+      setCloseHeadcount(String(totals.arrived));
+    } else {
+      setCloseHeadcount('');
+    }
+  }, [rows, totals.arrived]);
 
   useEffect(() => {
     if (!isAdminRole && closeStatus === 'FINANCE_APPROVED') {
@@ -215,7 +222,12 @@ export function BuyerMusterPanel({
       setCloseError('Only ADMIN may approve FINANCE_APPROVED shift closes.');
       return;
     }
-    const parsedCount = Number(closeHeadcount);
+    const rawHeadcount = closeHeadcount.trim();
+    if (!rawHeadcount) {
+      setCloseError('Enter an explicit verified headcount (0–10,000) before recording Shift Close.');
+      return;
+    }
+    const parsedCount = Number(rawHeadcount);
     if (!Number.isSafeInteger(parsedCount) || parsedCount < 0 || parsedCount > 10_000) {
       setCloseError('Approved headcount must be a whole number between 0 and 10,000.');
       return;
@@ -301,9 +313,11 @@ export function BuyerMusterPanel({
 
   const badgeLabel =
     mode === 'LIVE'
-      ? headcountsArePreview
-        ? 'LIVE ALERTS · Headcounts preview'
-        : LIVE_BADGE_LABEL
+      ? liveFeedUnavailable
+        ? 'LIVE ALERTS · Attendance feed unavailable'
+        : headcountsArePreview
+          ? 'LIVE ALERTS · Headcounts preview'
+          : LIVE_BADGE_LABEL
       : OFFLINE_BADGE_LABEL;
 
   return (
@@ -353,6 +367,18 @@ export function BuyerMusterPanel({
           >
             <Info className="h-4 w-4 shrink-0 mt-0.5 text-[var(--ao-petrol)]" aria-hidden="true" />
             <span>{t('muster.previewNotice')}</span>
+          </div>
+        )}
+        {liveFeedUnavailable && (
+          <div
+            role="note"
+            data-testid="muster-live-unavailable-notice"
+            className="flex items-start gap-2.5 px-3.5 py-2.5 bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-warn-fg)]"
+          >
+            <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              Live attendance feed unavailable — preview muster numbers are never loaded into authenticated sessions. Enter verified headcount explicitly before recording Shift Close.
+            </span>
           </div>
         )}
 
@@ -731,6 +757,7 @@ export function BuyerMusterPanel({
                 min={0}
                 max={10000}
                 step={1}
+                placeholder="Enter verified count"
                 disabled={closeBusy || !authToken || !hasAuthoritativeBooking || authUserRole === 'WORKER'}
                 value={closeHeadcount}
                 onChange={(e) => setCloseHeadcount(e.target.value)}

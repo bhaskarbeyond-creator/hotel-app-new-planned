@@ -401,7 +401,7 @@ export default function FinalSixOpsPanel({
 
               <div className="flex flex-wrap items-center gap-2">
                 <ZeroFeeTrustShield compact label="₹0 Fee Forever" />
-                <StatusPill tone="success" label="Zero wallet balance" showDot={false} />
+                <StatusPill tone="success" label="No worker wallet · Direct bank payout" showDot={false} />
               </div>
 
               <p className="text-xs text-[var(--ao-ink-soft)]">
@@ -424,9 +424,9 @@ export default function FinalSixOpsPanel({
                     </p>
                   </div>
                   <div className="p-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)]">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-success-fg)]">Fee / Wallet</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-success-fg)]">Direct Bank Payout</p>
                     <p className="font-display tracking-tight tabular-nums mt-0.5 text-lg font-semibold text-[var(--ao-success-fg)]">
-                      ₹0 · No Wallet
+                      No worker wallet · ₹0 fee
                     </p>
                   </div>
                 </div>

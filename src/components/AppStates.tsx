@@ -51,7 +51,7 @@ export function LoadingSkeleton({ rows = 3, label = 'Loading records...' }: { ro
         >
           <div className="space-y-2 flex-1">
             <div className="h-3.5 w-2/5 bg-[var(--ao-border)] rounded-[var(--ao-radius-sm)]" />
-            <div className="h-2.5 w-3/5 bg-[var(--ao-tonal)] rounded-[var(--ao-radius-sm)]" />
+            <div className="h-2 w-full bg-[var(--ao-tonal)] rounded-[var(--ao-radius-sm)]" />
           </div>
           <div className="h-6 w-20 bg-[var(--ao-border)] rounded-[var(--ao-radius-sm)] shrink-0" />
         </div>
@@ -178,24 +178,42 @@ export function MaintenanceBanner({
 export function StaleDataChip({
   lastSyncedLabel,
   onRefresh,
+  isOffline = false,
+  hasError = false,
 }: {
   lastSyncedLabel: string;
   onRefresh?: () => void;
+  isOffline?: boolean;
+  hasError?: boolean;
 }) {
+  const showWarn = isOffline || hasError;
   return (
     <span
       role="status"
-      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs ao-tabular bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)]"
+      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs ao-tabular rounded-full border ${
+        showWarn
+          ? 'bg-[var(--ao-warn-bg)] border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)]'
+          : 'bg-[var(--ao-tonal-soft)] border-[var(--ao-border)] text-[var(--ao-muted)]'
+      }`}
     >
-      <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <span>Synced {lastSyncedLabel}</span>
+      <span
+        aria-hidden="true"
+        className={`h-2 w-2 rounded-full shrink-0 ${
+          showWarn ? 'bg-[var(--ao-warn-fg)]' : 'bg-[var(--ao-success-fg)]'
+        }`}
+      />
+      <span title={`Last synced ${lastSyncedLabel}`}>
+        {isOffline ? 'Offline' : hasError ? 'Sync issue' : 'Synced'}
+      </span>
       {onRefresh && (
         <button
           type="button"
           onClick={onRefresh}
-          className="ao-focus min-h-11 min-w-11 px-2 inline-flex items-center justify-center underline font-semibold hover:text-[var(--ao-ink)] ml-1 rounded-[var(--ao-radius-sm)]"
+          aria-label={`Refresh data (synced ${lastSyncedLabel})`}
+          title={`Refresh (synced ${lastSyncedLabel})`}
+          className="ao-focus min-h-11 min-w-11 inline-flex items-center justify-center hover:text-[var(--ao-ink)] rounded-full"
         >
-          Refresh
+          <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         </button>
       )}
     </span>
@@ -213,17 +231,17 @@ export function SuccessToast({
     <div
       role="status"
       aria-live="polite"
-      className="flex items-center justify-between gap-3 px-4 py-3 bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] text-[var(--ao-success-fg)] rounded-[var(--ao-radius-lg)] text-xs font-medium"
+      className="flex items-center justify-between gap-3 px-4 py-2.5 bg-[var(--ao-surface)] border border-[var(--ao-success-border)] text-[var(--ao-ink)] shadow-[var(--ao-elevation-3)] rounded-[var(--ao-radius-lg)] text-xs font-medium"
     >
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 min-w-0">
         <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--ao-success-fg)]" aria-hidden="true" />
-        <span>{message}</span>
+        <span className="truncate">{message}</span>
       </div>
       {onDismiss && (
         <button
           type="button"
           onClick={onDismiss}
-          className="ao-focus min-h-11 min-w-11 px-2 inline-flex items-center justify-center text-xs underline whitespace-nowrap hover:text-[var(--ao-ink)] rounded-[var(--ao-radius-sm)]"
+          className="ao-focus min-h-11 min-w-11 px-2 inline-flex items-center justify-center text-xs text-[var(--ao-muted)] underline whitespace-nowrap hover:text-[var(--ao-ink)] rounded-[var(--ao-radius-sm)] shrink-0"
         >
           Dismiss
         </button>

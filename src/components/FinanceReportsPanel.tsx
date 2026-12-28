@@ -330,13 +330,15 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
             <>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
                 <SettlementWaterfall
-                  title="Ledger settlement waterfall (live PG16 paise)"
+                  mode="invoice"
+                  title="Invoice Value Bridge (live PG16 paise)"
                   basePayoutPaise={tbRes.data.invoices.taxablePaise}
                   gstPaise={tbRes.data.invoices.gstPaise}
                   workerFeePaise={0}
                 />
                 <GstSplitDonut
-                  label="GST split (CGST / SGST — live taxable base)"
+                  label="GST split (illustrative 9% / 9% split)"
+                  illustrative
                   taxableAmountPaise={tbRes.data.invoices.taxablePaise}
                   gstRateBps={
                     tbRes.data.invoices.taxablePaise > 0
@@ -352,15 +354,15 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
               <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-4 bg-[var(--ao-tonal-soft)] space-y-1">
-                <p className="text-xs font-semibold text-[var(--ao-ink)]">Settlement Waterfall</p>
+                <p className="text-xs font-semibold text-[var(--ao-ink)]">Invoice Value Bridge</p>
                 <p className="text-xs text-[var(--ao-muted)]">
-                  Connect live PG16 as Admin to render verified taxable payout, 18% GST split, and locked ₹0 worker fee waterfall.
+                  Connect live PG16 as Admin to render taxable invoice value + GST = total invoiced, with ₹0 worker fee noted separately.
                 </p>
               </div>
               <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-4 bg-[var(--ao-tonal-soft)] space-y-1">
-                <p className="text-xs font-semibold text-[var(--ao-ink)]">GST Split Donut (CGST / SGST)</p>
+                <p className="text-xs font-semibold text-[var(--ao-ink)]">GST Split Donut (Illustrative 9% / 9%)</p>
                 <p className="text-xs text-[var(--ao-muted)]">
-                  No synthetic revenue ratios displayed offline — live invoice taxable bases populate this donut automatically.
+                  No synthetic revenue ratios displayed offline — live invoice taxable bases populate this illustrative split automatically.
                 </p>
               </div>
             </div>

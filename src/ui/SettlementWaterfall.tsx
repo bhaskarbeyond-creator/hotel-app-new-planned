@@ -5,6 +5,7 @@ export interface SettlementWaterfallInput {
   agencyFeePaise?: number;
   gstPaise?: number;
   deductionsPaise?: number;
+  mode?: 'payout' | 'invoice';
 }
 
 export type WaterfallRowTone = 'petrol' | 'brass' | 'success' | 'danger' | 'neutral';
@@ -71,10 +72,11 @@ export function computeSettlementWaterfall(
   const totalPlatformAndTaxPaise = agencyFeePaise + gstPaise + workerFeePaise;
   const invoiceTotalPaise = grossWorkerPaise + agencyFeePaise + gstPaise - deductionsPaise;
 
+  const isInvoiceMode = input.mode === 'invoice';
   const rows: WaterfallRow[] = [
     {
       id: 'base',
-      label: 'Worker base payout',
+      label: isInvoiceMode ? 'Taxable invoice value' : 'Worker base payout',
       amountPaise: basePayoutPaise,
       offsetPaise: 0,
       tone: 'petrol',
@@ -95,7 +97,7 @@ export function computeSettlementWaterfall(
 
   rows.push({
     id: 'workerFee',
-    label: 'Worker platform fee',
+    label: isInvoiceMode ? 'Worker fee (separate, ₹0)' : 'Worker platform fee',
     amountPaise: -workerFeePaise,
     offsetPaise: workerFeePaise > 0 ? Math.max(0, cursor - workerFeePaise) : cursor,
     tone: workerFeePaise === 0 ? 'success' : 'danger',
@@ -137,7 +139,7 @@ export function computeSettlementWaterfall(
 
   rows.push({
     id: 'total',
-    label: 'Total buyer invoice',
+    label: isInvoiceMode ? 'Total invoiced' : 'Total buyer invoice',
     amountPaise: invoiceTotalPaise,
     offsetPaise: 0,
     tone: 'petrol',
@@ -330,6 +332,7 @@ export function SettlementWaterfall({
   className = '',
   ...input
 }: SettlementWaterfallProps) {
+  const isInvoiceMode = input.mode === 'invoice';
   const result = computeSettlementWaterfall(input);
   const layout = computeWaterfallSvgLayout(result);
   const gridLevels = [0.25, 0.5, 0.75, 1];
@@ -341,7 +344,9 @@ export function SettlementWaterfall({
     >
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 space-y-0.5">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">Exact Paise Bridge</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
+            {isInvoiceMode ? 'Invoice Value Bridge' : 'Exact Paise Bridge'}
+          </p>
           <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{title}</h3>
         </div>
         <span
@@ -351,7 +356,7 @@ export function SettlementWaterfall({
               : 'bg-[var(--ao-danger-bg)] text-[var(--ao-danger-fg)] border-[var(--ao-danger-border)]'
           }`}
         >
-          {result.zeroFeeVerified ? '₹0 worker fee verified' : `Fee warning: ${formatInrFromPaise(result.workerFeePaise)}`}
+          {result.zeroFeeVerified ? '₹0 worker fee (separate)' : `Fee warning: ${formatInrFromPaise(result.workerFeePaise)}`}
         </span>
       </header>
 
@@ -359,13 +364,18 @@ export function SettlementWaterfall({
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           role="img"
-          aria-label={`${title}: worker take-home ${formatInrFromPaise(result.netWorkerTakeHomePaise)}, total invoice ${formatInrFromPaise(result.invoiceTotalPaise)}, worker fee ${formatInrFromPaise(result.workerFeePaise)}`}
+          aria-label={
+            isInvoiceMode
+              ? `${title}: taxable invoice ${formatInrFromPaise(result.netWorkerTakeHomePaise)}, total invoiced ${formatInrFromPaise(result.invoiceTotalPaise)}, worker fee ${formatInrFromPaise(result.workerFeePaise)} (separate from invoice)`
+              : `${title}: worker take-home ${formatInrFromPaise(result.netWorkerTakeHomePaise)}, total invoice ${formatInrFromPaise(result.invoiceTotalPaise)}, worker fee ${formatInrFromPaise(result.workerFeePaise)}`
+          }
           className="w-full h-auto block"
         >
           <title>{title}</title>
           <desc>
-            Vertical floating settlement bridge in exact integer paise showing worker base payout,
-            bonus, zero worker fee marker, B2B agency fee, GST, and grounded buyer invoice total.
+            {isInvoiceMode
+              ? 'Invoice value bridge in exact integer paise showing taxable invoice value, GST, total invoiced, and separate ₹0 worker fee policy.'
+              : 'Vertical floating settlement bridge in exact integer paise showing worker base payout, bonus, zero worker fee marker, B2B agency fee, GST, and grounded buyer invoice total.'}
           </desc>
 
           {/* Subtle horizontal guide ticks */}
@@ -489,7 +499,7 @@ export function SettlementWaterfall({
                 fontWeight={bar.id === 'total' || bar.id === 'base' ? 600 : 500}
                 fill={bar.id === 'total' ? 'var(--ao-ink)' : 'var(--ao-ink-soft)'}
               >
-                {bar.shortLabel}
+                {isInvoiceMode && bar.id === 'base' ? 'Taxable' : bar.shortLabel}
               </text>
               <text
                 x={bar.centerX}
@@ -499,7 +509,7 @@ export function SettlementWaterfall({
                 fill={bar.isZeroFee ? 'var(--ao-success-fg)' : 'var(--ao-muted)'}
                 fontFamily="var(--ao-font-mono)"
               >
-                {bar.isZeroFee ? 'fee free' : bar.id === 'total' ? 'invoice' : bar.id === 'base' ? 'grounded' : 'step'}
+                {bar.isZeroFee ? 'fee free' : bar.id === 'total' ? 'invoiced' : bar.id === 'base' ? (isInvoiceMode ? 'taxable' : 'grounded') : 'step'}
               </text>
             </g>
           ))}
@@ -508,27 +518,27 @@ export function SettlementWaterfall({
 
       <dl className="grid grid-cols-2 gap-3 pt-3 border-t border-[var(--ao-border)] text-xs">
         <div>
-          <dt className="text-[var(--ao-muted)]">Worker take-home</dt>
+          <dt className="text-[var(--ao-muted)]">{isInvoiceMode ? 'Taxable invoice' : 'Worker take-home'}</dt>
           <dd className="mt-0.5 font-mono tabular-nums font-semibold text-[var(--ao-ink)]">
-            {formatInrFromPaise(result.netWorkerTakeHomePaise)}
+            {formatInrFromPaise(isInvoiceMode ? input.basePayoutPaise : result.netWorkerTakeHomePaise)}
           </dd>
         </div>
         <div>
-          <dt className="text-[var(--ao-muted)]">Platform &amp; GST</dt>
+          <dt className="text-[var(--ao-muted)]">{isInvoiceMode ? 'GST (invoice tax)' : 'Platform & GST'}</dt>
           <dd className="mt-0.5 font-mono tabular-nums font-semibold text-[var(--ao-ink)]">
-            {formatInrFromPaise(result.totalPlatformAndTaxPaise)}
+            {formatInrFromPaise(isInvoiceMode ? (input.gstPaise ?? 0) : result.totalPlatformAndTaxPaise)}
           </dd>
         </div>
         <div>
-          <dt className="text-[var(--ao-muted)]">Total invoice</dt>
+          <dt className="text-[var(--ao-muted)]">{isInvoiceMode ? 'Total invoiced' : 'Total invoice'}</dt>
           <dd className="mt-0.5 font-mono tabular-nums font-semibold text-[var(--ao-petrol)]">
             {formatInrFromPaise(result.invoiceTotalPaise)}
           </dd>
         </div>
         <div>
-          <dt className="text-[var(--ao-muted)]">Ledger check</dt>
-          <dd className={`mt-0.5 font-mono tabular-nums font-semibold ${result.balanced ? 'text-[var(--ao-success-fg)]' : 'text-[var(--ao-danger-fg)]'}`}>
-            {result.balanced ? 'Paise balanced' : 'Check balance'}
+          <dt className="text-[var(--ao-muted)]">{isInvoiceMode ? 'Worker fee (separate)' : 'Ledger check'}</dt>
+          <dd className={`mt-0.5 font-mono tabular-nums font-semibold ${isInvoiceMode ? (result.zeroFeeVerified ? 'text-[var(--ao-success-fg)]' : 'text-[var(--ao-danger-fg)]') : (result.balanced ? 'text-[var(--ao-success-fg)]' : 'text-[var(--ao-danger-fg)]')}`}>
+            {isInvoiceMode ? `${formatInrFromPaise(result.workerFeePaise)} (separate)` : result.balanced ? 'Paise balanced' : 'Check balance'}
           </dd>
         </div>
       </dl>
