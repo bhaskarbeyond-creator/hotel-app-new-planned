@@ -26,6 +26,7 @@ import {
   type CsvRowReasonCode,
 } from '../domain/agencyCsvImport';
 import { useI18n } from '../i18n';
+import { Button, StatusPill, SurfaceCard } from '../ui';
 
 const SAMPLE_CSV = [
   'Worker Full Name,WhatsApp Mobile,Trade Role,City Hub',
@@ -159,29 +160,35 @@ export default function AgencyCsvImportPanel() {
   };
 
   return (
-    <section
+    <SurfaceCard
+      as="section"
+      elevation={1}
       aria-label={t('csv.title')}
       data-testid="csv-onboarding-panel"
-      className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-5"
+      className="space-y-5"
     >
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-[var(--ao-border)] pb-4">
         <div className="space-y-1">
-          <h2 className="text-base font-semibold text-[#0F172A] flex items-center gap-2">
-            <FileSpreadsheet className="h-4 w-4 text-[#1D4ED8] shrink-0" aria-hidden="true" />
+          <h2 className="text-base font-semibold text-[var(--ao-ink)] flex items-center gap-2">
+            <FileSpreadsheet className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
             <span>{t('csv.title')}</span>
           </h2>
-          <p className="text-xs text-[#475569]">{t('csv.subtitle')}</p>
+          <p className="text-xs text-[var(--ao-ink-soft)]">{t('csv.subtitle')}</p>
         </div>
-        <span className="inline-flex items-center px-2.5 py-1 text-xs font-mono bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded shrink-0 w-fit">
-          ≤2 MB · ≤{MAX_CSV_ROWS} rows
-        </span>
+        <StatusPill
+          tone="warn"
+          label={`≤2 MB · ≤${MAX_CSV_ROWS} rows`}
+          showDot={false}
+          mono
+          className="w-fit shrink-0"
+        />
       </div>
 
       <div
         role="note"
-        className="flex items-start gap-2.5 px-4 py-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg text-xs text-[#1E3A8A]"
+        className="flex items-start gap-2.5 px-4 py-3 bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-ink)]"
       >
-        <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+        <Info className="h-4 w-4 shrink-0 mt-0.5 text-[var(--ao-petrol)]" aria-hidden="true" />
         <span>{t('csv.honestNote')}</span>
       </div>
 
@@ -195,16 +202,16 @@ export default function AgencyCsvImportPanel() {
           className="sr-only"
           data-testid="csv-file-input"
         />
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          leftIcon={<Upload className="h-4 w-4" />}
           onClick={() => fileInputRef.current?.click()}
-          className="min-h-11 px-4 py-2 inline-flex items-center gap-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+          className="text-xs"
         >
-          <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{t('csv.uploadBtn')}</span>
-        </button>
-        <button
-          type="button"
+          {t('csv.uploadBtn')}
+        </Button>
+        <Button
+          variant="secondary"
           onClick={() => {
             readGenRef.current += 1;
             setIsReadingFile(false);
@@ -212,22 +219,23 @@ export default function AgencyCsvImportPanel() {
             setUploadedFileName('sample-whatsapp-roster.csv');
             setRawCsv(SAMPLE_CSV);
           }}
-          className="min-h-11 px-4 py-2 text-xs font-medium bg-[#F8FAFC] border border-[#CBD5E1] text-[#0F172A] rounded-md hover:bg-[#E2E8F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+          className="text-xs"
         >
           {t('csv.sampleBtn')}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="accent"
+          leftIcon={<Download className="h-4 w-4" />}
           disabled={isReadingFile || !result || result.validRows.length === 0}
           onClick={handleDownloadNormalized}
-          className="min-h-11 px-4 py-2 inline-flex items-center gap-2 text-xs font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+          className="text-xs"
         >
-          <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{t('csv.downloadBtn')}</span>
-        </button>
+          {t('csv.downloadBtn')}
+        </Button>
         {(rawCsv || uploadedFileName || isReadingFile) && (
-          <button
-            type="button"
+          <Button
+            variant="danger"
+            leftIcon={<Trash2 className="h-4 w-4" />}
             onClick={() => {
               readGenRef.current += 1;
               setIsReadingFile(false);
@@ -235,26 +243,27 @@ export default function AgencyCsvImportPanel() {
               setFileError(null);
               setUploadedFileName(null);
             }}
-            className="min-h-11 px-3 py-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#7F1D1D] bg-[#FEF2F2] border border-[#FECACA] rounded-md hover:bg-[#FEE2E2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B91C1C]"
+            className="text-xs"
           >
-            <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{t('csv.clearBtn')}</span>
-          </button>
+            {t('csv.clearBtn')}
+          </Button>
         )}
       </div>
 
       {isReadingFile && (
-        <p role="status" className="text-xs font-mono text-[#1D4ED8]">
+        <p role="status" className="text-xs font-mono text-[var(--ao-petrol)]">
           {t('csv.loadingFile')}
         </p>
       )}
 
       {!isReadingFile && uploadedFileName && (
-        <p className="text-xs font-mono text-[#475569]">{t('csv.loadedPrefix')} {uploadedFileName}</p>
+        <p className="text-xs font-mono text-[var(--ao-ink-soft)]">
+          {t('csv.loadedPrefix')} {uploadedFileName}
+        </p>
       )}
 
       <div className="space-y-1.5">
-        <label htmlFor="agency-csv-paste" className="block text-xs font-medium text-[#334155]">
+        <label htmlFor="agency-csv-paste" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
           {t('csv.pasteLabel')}
         </label>
         <textarea
@@ -269,14 +278,14 @@ export default function AgencyCsvImportPanel() {
             setRawCsv(e.target.value);
           }}
           placeholder={PASTE_PLACEHOLDER}
-          className="w-full p-3 text-xs font-mono border border-[#CBD5E1] rounded-md bg-[#F8FAFC] text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+          className="ao-focus w-full p-3 text-xs font-mono border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-tonal-soft)] text-[var(--ao-ink)]"
         />
       </div>
 
       {(fileError || result?.error) && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 px-4 py-3 bg-[#FEF2F2] border border-[#FECACA] rounded-lg text-xs text-[#7F1D1D]"
+          className="flex items-start gap-2.5 px-4 py-3 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-danger-fg)]"
         >
           <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span>{fileError ?? (result?.error ? localizeCsvError(result.error) : '')}</span>
@@ -284,7 +293,7 @@ export default function AgencyCsvImportPanel() {
       )}
 
       {!result && !fileError && (
-        <p className="text-xs text-[#64748B] bg-[#F8FAFC] border border-dashed border-[#CBD5E1] rounded-lg p-4 text-center">
+        <p className="text-xs text-[var(--ao-muted)] bg-[var(--ao-tonal-soft)] border border-dashed border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] p-4 text-center">
           {t('csv.emptyPrompt')}
         </p>
       )}
@@ -293,27 +302,27 @@ export default function AgencyCsvImportPanel() {
         <div className="space-y-5">
           {/* Summary KPI cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="p-3.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC]">
-              <div className="text-[11px] font-medium text-[#475569]">{t('csv.totalLabel')}</div>
-              <div className="text-xl font-bold font-mono text-[#0F172A]" data-testid="csv-total-count">
+            <div className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
+              <div className="text-xs font-medium text-[var(--ao-ink-soft)]">{t('csv.totalLabel')}</div>
+              <div className="text-xl font-bold font-mono tabular-nums text-[var(--ao-ink)]" data-testid="csv-total-count">
                 {result.totalDataRows}
               </div>
             </div>
-            <div className="p-3.5 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4]">
-              <div className="text-[11px] font-medium text-[#14532D]">{t('csv.validLabel')}</div>
-              <div className="text-xl font-bold font-mono text-[#15803D]" data-testid="csv-valid-count">
+            <div className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-success-border)] bg-[var(--ao-success-bg)]">
+              <div className="text-xs font-medium text-[var(--ao-success-fg)]">{t('csv.validLabel')}</div>
+              <div className="text-xl font-bold font-mono tabular-nums text-[var(--ao-success-fg)]" data-testid="csv-valid-count">
                 {result.validRows.length}
               </div>
             </div>
-            <div className="p-3.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2]">
-              <div className="text-[11px] font-medium text-[#7F1D1D]">{t('csv.invalidLabel')}</div>
-              <div className="text-xl font-bold font-mono text-[#B91C1C]" data-testid="csv-invalid-count">
+            <div className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-bg)]">
+              <div className="text-xs font-medium text-[var(--ao-danger-fg)]">{t('csv.invalidLabel')}</div>
+              <div className="text-xl font-bold font-mono tabular-nums text-[var(--ao-danger-fg)]" data-testid="csv-invalid-count">
                 {result.invalidRows.length}
               </div>
             </div>
-            <div className="p-3.5 rounded-lg border border-[#FDE68A] bg-[#FFFBEB]">
-              <div className="text-[11px] font-medium text-[#78350F]">{t('csv.dupLabel')}</div>
-              <div className="text-xl font-bold font-mono text-[#B45309]" data-testid="csv-duplicate-count">
+            <div className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-warn-border)] bg-[var(--ao-warn-bg)]">
+              <div className="text-xs font-medium text-[var(--ao-warn-fg)]">{t('csv.dupLabel')}</div>
+              <div className="text-xl font-bold font-mono tabular-nums text-[var(--ao-warn-fg)]" data-testid="csv-duplicate-count">
                 {result.duplicateCount}
               </div>
             </div>
@@ -321,7 +330,7 @@ export default function AgencyCsvImportPanel() {
 
           {/* Auto-mapped headers */}
           <div className="space-y-2">
-            <h3 className="text-xs font-semibold text-[#0F172A] uppercase tracking-wider">
+            <h3 className="text-xs font-semibold text-[var(--ao-ink)] uppercase tracking-wider">
               {t('csv.mappingHeading')}
             </h3>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
@@ -330,13 +339,13 @@ export default function AgencyCsvImportPanel() {
                 return (
                   <div
                     key={field}
-                    className={`p-2.5 rounded border text-xs ${
+                    className={`p-3 rounded-[var(--ao-radius-md)] border text-xs ${
                       mappedHeader
-                        ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]'
-                        : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569]'
+                        ? 'bg-[var(--ao-success-bg)] border-[var(--ao-success-border)] text-[var(--ao-success-fg)]'
+                        : 'bg-[var(--ao-tonal-soft)] border-[var(--ao-border)] text-[var(--ao-ink-soft)]'
                     }`}
                   >
-                    <div className="font-mono text-[10px] uppercase">{fieldLabel(field)}</div>
+                    <div className="font-mono text-xs uppercase">{fieldLabel(field)}</div>
                     <div className="font-medium truncate">{mappedHeader ?? t('csv.unmapped')}</div>
                   </div>
                 );
@@ -346,30 +355,30 @@ export default function AgencyCsvImportPanel() {
 
           {/* Per-row validation errors */}
           {result.invalidRows.length === 0 ? (
-            <div className="flex items-center gap-2 px-4 py-3 bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg text-xs text-[#14532D]">
+            <div className="flex items-center gap-2 px-4 py-3 bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-success-fg)]">
               <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t('csv.noErrors')}</span>
             </div>
           ) : (
             <div className="space-y-2">
-              <h3 className="text-xs font-semibold text-[#7F1D1D] uppercase tracking-wider">
+              <h3 className="text-xs font-semibold text-[var(--ao-danger-fg)] uppercase tracking-wider">
                 {t('csv.errorRowsHeading')} ({result.invalidRows.length})
               </h3>
-              <div className="overflow-x-auto border border-[#FECACA] rounded-lg">
+              <div className="overflow-x-auto border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="bg-[#FEF2F2] border-b border-[#FECACA] text-[#7F1D1D] text-[11px] uppercase">
+                    <tr className="bg-[var(--ao-danger-bg)] border-b border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] text-xs uppercase">
                       <th className="py-2 px-3 whitespace-nowrap">{t('csv.rowCol')}</th>
                       <th className="py-2 px-3">{t('csv.reasonCol')}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#FEE2E2]">
+                  <tbody className="divide-y divide-[var(--ao-border)]">
                     {result.invalidRows.slice(0, 50).map((bad) => (
                       <tr key={`err-${bad.rowNumber}`}>
-                        <td className="py-2 px-3 font-mono text-[#7F1D1D] whitespace-nowrap">
+                        <td className="py-2 px-3 font-mono tabular-nums text-[var(--ao-danger-fg)] whitespace-nowrap">
                           #{bad.rowNumber}
                         </td>
-                        <td className="py-2 px-3 text-[#0F172A]">
+                        <td className="py-2 px-3 text-[var(--ao-ink)]">
                           {bad.reasonCodes.map((code) => localizeRowReason(code, bad.duplicateOfRow)).join(' ')}
                         </td>
                       </tr>
@@ -383,13 +392,13 @@ export default function AgencyCsvImportPanel() {
           {/* Valid normalized rows preview */}
           {result.validRows.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-xs font-semibold text-[#0F172A] uppercase tracking-wider">
+              <h3 className="text-xs font-semibold text-[var(--ao-ink)] uppercase tracking-wider">
                 {t('csv.validRowsHeading')}
               </h3>
-              <div className="overflow-x-auto border border-[#E2E8F0] rounded-lg">
+              <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#475569] text-[11px] uppercase">
+                    <tr className="bg-[var(--ao-tonal-soft)] border-b border-[var(--ao-border)] text-[var(--ao-ink-soft)] text-xs uppercase">
                       <th className="py-2 px-3 whitespace-nowrap">{t('csv.rowCol')}</th>
                       <th className="py-2 px-3 whitespace-nowrap">{t('csv.nameCol')}</th>
                       <th className="py-2 px-3 whitespace-nowrap">{t('csv.phoneCol')}</th>
@@ -397,22 +406,22 @@ export default function AgencyCsvImportPanel() {
                       <th className="py-2 px-3 whitespace-nowrap">{t('csv.cityCol')}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#F1F5F9]">
+                  <tbody className="divide-y divide-[var(--ao-border)]">
                     {result.validRows.slice(0, 25).map((row) => (
-                      <tr key={`ok-${row.rowNumber}`} className="hover:bg-[#F8FAFC]">
-                        <td className="py-2 px-3 font-mono text-[#64748B] whitespace-nowrap">
+                      <tr key={`ok-${row.rowNumber}`} className="hover:bg-[var(--ao-hover-tint)]">
+                        <td className="py-2 px-3 font-mono tabular-nums text-[var(--ao-muted)] whitespace-nowrap">
                           #{row.rowNumber}
                         </td>
-                        <td className="py-2 px-3 font-medium text-[#0F172A] whitespace-nowrap">
+                        <td className="py-2 px-3 font-medium text-[var(--ao-ink)] whitespace-nowrap">
                           {row.name}
                         </td>
-                        <td className="py-2 px-3 font-mono text-[#0F172A] whitespace-nowrap">
+                        <td className="py-2 px-3 font-mono tabular-nums text-[var(--ao-ink)] whitespace-nowrap">
                           {row.phone}
                         </td>
-                        <td className="py-2 px-3 font-mono text-[#334155] whitespace-nowrap">
+                        <td className="py-2 px-3 font-mono text-[var(--ao-ink-soft)] whitespace-nowrap">
                           {row.role}
                         </td>
-                        <td className="py-2 px-3 text-[#475569] whitespace-nowrap">
+                        <td className="py-2 px-3 text-[var(--ao-ink-soft)] whitespace-nowrap">
                           {row.city || '—'}
                         </td>
                       </tr>
@@ -424,6 +433,6 @@ export default function AgencyCsvImportPanel() {
           )}
         </div>
       )}
-    </section>
+    </SurfaceCard>
   );
 }

@@ -9,6 +9,13 @@ import React, { useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Briefcase, FileCheck, Info, ShieldAlert, Users } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
+import {
+  Button,
+  MaskedIdentifierChip,
+  StatusPill,
+  SurfaceCard,
+  type StatusPillTone,
+} from '../ui';
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import {
@@ -42,33 +49,25 @@ export interface MarketplaceOpsPanelProps {
   authUser?: ClientSessionUser | null;
 }
 
-const BADGE_CLASSES: Record<string, string> = {
-  SENT: 'bg-[#EFF6FF] text-[#1E3A8A] border-[#BFDBFE]',
-  DRAFT: 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1]',
-  ACCEPTED: 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]',
-  ACTIVE: 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]',
-  CONFIRMED: 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]',
-  VERIFIED: 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]',
-  CLAIMED: 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]',
-  PENDING: 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]',
-  EXPIRING_SOON: 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]',
-  RELEASED: 'bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]',
-  DECLINED: 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA]',
-  EXPIRED: 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA]',
-  REJECTED: 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA]',
-  CANCELLED: 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA]',
+const STATUS_TONES: Record<string, StatusPillTone> = {
+  SENT: 'petrol',
+  DRAFT: 'neutral',
+  ACCEPTED: 'success',
+  ACTIVE: 'success',
+  CONFIRMED: 'success',
+  VERIFIED: 'success',
+  CLAIMED: 'warn',
+  PENDING: 'warn',
+  EXPIRING_SOON: 'warn',
+  RELEASED: 'neutral',
+  DECLINED: 'danger',
+  EXPIRED: 'danger',
+  REJECTED: 'danger',
+  CANCELLED: 'danger',
 };
 
 function StatusBadge({ value }: { value: string }) {
-  return (
-    <span
-      className={`inline-flex px-2 py-0.5 text-[11px] font-mono rounded border ${
-        BADGE_CLASSES[value] ?? 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1]'
-      }`}
-    >
-      {value}
-    </span>
-  );
+  return <StatusPill tone={STATUS_TONES[value] ?? 'neutral'} label={value} mono />;
 }
 
 export function MarketplaceOpsPanel({ authToken, authUser }: MarketplaceOpsPanelProps) {
@@ -242,25 +241,25 @@ export function MarketplaceOpsPanel({ authToken, authUser }: MarketplaceOpsPanel
 
   const quoteColumns = useMemo<ColumnDef<ShiftQuoteRecord, unknown>[]>(
     () => [
-      { id: 'id', header: 'Quote', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.id.slice(0, 8)}</span> },
-      { id: 'bookingId', header: 'Booking', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.bookingId.slice(0, 8)}</span> },
+      { id: 'id', header: 'Quote', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs text-[var(--ao-ink-soft)]">{row.original.id.slice(0, 8)}</span> },
+      { id: 'bookingId', header: 'Booking', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs text-[var(--ao-ink-soft)]">{row.original.bookingId.slice(0, 8)}</span> },
       {
         id: 'quotedRatePaise',
         header: 'Rate (₹)',
         enableSorting: true,
         cell: ({ row }) => (
-          <span className="font-mono tabular-nums">
+          <span className="font-mono tabular-nums font-medium text-[var(--ao-ink)]">
             ₹{(row.original.quotedRatePaise / 100).toFixed(2)}
           </span>
         ),
       },
-      { id: 'headcount', header: 'Seats', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums">{row.original.headcount}</span> },
+      { id: 'headcount', header: 'Seats', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-[var(--ao-ink)]">{row.original.headcount}</span> },
       { id: 'status', header: 'Status', enableSorting: true, cell: ({ row }) => <StatusBadge value={row.original.status} /> },
       {
         id: 'createdAt',
         header: 'Created',
         enableSorting: true,
-        cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.createdAt.slice(0, 10)}</span>,
+        cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink-soft)]">{row.original.createdAt.slice(0, 10)}</span>,
       },
       {
         id: 'actions',
@@ -270,16 +269,16 @@ export function MarketplaceOpsPanel({ authToken, authUser }: MarketplaceOpsPanel
           const canAccept =
             (authUser?.role === 'BUYER' || isAdmin) &&
             (row.original.status === 'SENT' || row.original.status === 'DRAFT');
-          if (!canAccept) return <span className="text-[#94A3B8]">—</span>;
+          if (!canAccept) return <span className="text-[var(--ao-muted)]">—</span>;
           return (
-            <button
-              type="button"
+            <Button
+              variant="primary"
               disabled={actionBusyId === row.original.id}
               onClick={() => void handleAcceptQuote(row.original.id)}
-              className="min-h-11 px-3 py-1 text-xs font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B] disabled:opacity-50"
+              className="text-xs"
             >
               Accept
-            </button>
+            </Button>
           );
         },
       },
@@ -289,26 +288,26 @@ export function MarketplaceOpsPanel({ authToken, authUser }: MarketplaceOpsPanel
 
   const assignmentColumns = useMemo<ColumnDef<WorkerAssignmentRecord, unknown>[]>(
     () => [
-      { id: 'id', header: 'Assignment', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.id.slice(0, 8)}</span> },
-      { id: 'workerUserId', header: 'Worker', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.workerUserId.slice(0, 8)}</span> },
+      { id: 'id', header: 'Assignment', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs text-[var(--ao-ink-soft)]">{row.original.id.slice(0, 8)}</span> },
+      { id: 'workerUserId', header: 'Worker', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs text-[var(--ao-ink-soft)]">{row.original.workerUserId.slice(0, 8)}</span> },
       {
         id: 'shiftStart',
         header: 'Shift Start',
         enableSorting: true,
-        cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.shiftStart.slice(0, 16).replace('T', ' ')}</span>,
+        cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink-soft)]">{row.original.shiftStart.slice(0, 16).replace('T', ' ')}</span>,
       },
       {
         id: 'shiftEnd',
         header: 'Shift End',
         enableSorting: false,
-        cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.shiftEnd.slice(0, 16).replace('T', ' ')}</span>,
+        cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink-soft)]">{row.original.shiftEnd.slice(0, 16).replace('T', ' ')}</span>,
       },
       { id: 'status', header: 'Status', enableSorting: true, cell: ({ row }) => <StatusBadge value={row.original.status} /> },
       {
         id: 'createdAt',
         header: 'Created',
         enableSorting: true,
-        cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.createdAt.slice(0, 10)}</span>,
+        cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink-soft)]">{row.original.createdAt.slice(0, 10)}</span>,
       },
       {
         id: 'actions',
@@ -318,16 +317,16 @@ export function MarketplaceOpsPanel({ authToken, authUser }: MarketplaceOpsPanel
           const canRelease =
             (authUser?.role === 'AGENCY' || isAdmin) &&
             (row.original.status === 'ACTIVE' || row.original.status === 'CONFIRMED');
-          if (!canRelease) return <span className="text-[#94A3B8]">—</span>;
+          if (!canRelease) return <span className="text-[var(--ao-muted)]">—</span>;
           return (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               disabled={actionBusyId === row.original.id}
               onClick={() => void handleReleaseAssignment(row.original.id)}
-              className="min-h-11 px-3 py-1 text-xs font-medium bg-white border border-[#CBD5E1] rounded hover:bg-[#F8FAFC] disabled:opacity-50"
+              className="text-xs"
             >
               Release
-            </button>
+            </Button>
           );
         },
       },
@@ -337,37 +336,37 @@ export function MarketplaceOpsPanel({ authToken, authUser }: MarketplaceOpsPanel
 
   const complianceColumns = useMemo<ColumnDef<ComplianceDocRecord, unknown>[]>(
     () => [
-      { id: 'docType', header: 'Document', enableSorting: true, cell: ({ row }) => <span className="font-medium">{row.original.docType}</span> },
-      { id: 'refMasked', header: 'Masked Ref', enableSorting: false, cell: ({ row }) => <span className="font-mono">{row.original.refMasked}</span> },
-      { id: 'expiryDate', header: 'Expiry (IST)', enableSorting: true, cell: ({ row }) => <span className="font-mono">{row.original.expiryDate}</span> },
+      { id: 'docType', header: 'Document', enableSorting: true, cell: ({ row }) => <span className="font-medium text-[var(--ao-ink)]">{row.original.docType}</span> },
+      { id: 'refMasked', header: 'Masked Ref', enableSorting: false, cell: ({ row }) => <MaskedIdentifierChip label="Ref" maskedValue={row.original.refMasked} /> },
+      { id: 'expiryDate', header: 'Expiry (IST)', enableSorting: true, cell: ({ row }) => <span className="font-mono tabular-nums text-[var(--ao-ink)]">{row.original.expiryDate}</span> },
       { id: 'effectiveStatus', header: 'Effective Status', enableSorting: false, cell: ({ row }) => <StatusBadge value={row.original.effectiveStatus} /> },
-      { id: 'createdAt', header: 'Recorded', enableSorting: true, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.createdAt.slice(0, 10)}</span> },
+      { id: 'createdAt', header: 'Recorded', enableSorting: true, cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink-soft)]">{row.original.createdAt.slice(0, 10)}</span> },
     ],
     []
   );
 
   const claimColumns = useMemo<ColumnDef<StandbyClaimRecord, unknown>[]>(
     () => [
-      { id: 'id', header: 'Claim', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.id.slice(0, 8)}</span> },
-      { id: 'standbyPoolId', header: 'Standby Row', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.standbyPoolId.slice(0, 8)}</span> },
-      { id: 'bookingId', header: 'Booking', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.bookingId.slice(0, 8)}</span> },
+      { id: 'id', header: 'Claim', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs text-[var(--ao-ink-soft)]">{row.original.id.slice(0, 8)}</span> },
+      { id: 'standbyPoolId', header: 'Standby Row', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs text-[var(--ao-ink-soft)]">{row.original.standbyPoolId.slice(0, 8)}</span> },
+      { id: 'bookingId', header: 'Booking', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs text-[var(--ao-ink-soft)]">{row.original.bookingId.slice(0, 8)}</span> },
       { id: 'status', header: 'Status', enableSorting: true, cell: ({ row }) => <StatusBadge value={row.original.status} /> },
-      { id: 'createdAt', header: 'Created', enableSorting: true, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.createdAt.slice(0, 10)}</span> },
+      { id: 'createdAt', header: 'Created', enableSorting: true, cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink-soft)]">{row.original.createdAt.slice(0, 10)}</span> },
       {
         id: 'actions',
         header: 'Action',
         enableSorting: false,
         cell: ({ row }) => {
-          if (row.original.status !== 'CLAIMED') return <span className="text-[#94A3B8]">—</span>;
+          if (row.original.status !== 'CLAIMED') return <span className="text-[var(--ao-muted)]">—</span>;
           return (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               disabled={actionBusyId === row.original.id}
               onClick={() => void handleReleaseClaim(row.original.id)}
-              className="min-h-11 px-3 py-1 text-xs font-medium bg-white border border-[#CBD5E1] rounded hover:bg-[#F8FAFC] disabled:opacity-50"
+              className="text-xs"
             >
               Release
-            </button>
+            </Button>
           );
         },
       },
@@ -377,10 +376,10 @@ export function MarketplaceOpsPanel({ authToken, authUser }: MarketplaceOpsPanel
 
   const auditColumns = useMemo<ColumnDef<MarketplaceAuditRecord, unknown>[]>(
     () => [
-      { id: 'createdAt', header: 'Timestamp', enableSorting: true, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.createdAt.slice(0, 19).replace('T', ' ')}</span> },
-      { id: 'entityType', header: 'Entity', enableSorting: true, cell: ({ row }) => <span className="font-mono">{row.original.entityType}</span> },
-      { id: 'action', header: 'Action', enableSorting: true, cell: ({ row }) => <span className="font-medium">{row.original.action}</span> },
-      { id: 'entityId', header: 'Entity ID', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.entityId.slice(0, 8)}</span> },
+      { id: 'createdAt', header: 'Timestamp', enableSorting: true, cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink-soft)]">{row.original.createdAt.slice(0, 19).replace('T', ' ')}</span> },
+      { id: 'entityType', header: 'Entity', enableSorting: true, cell: ({ row }) => <span className="font-mono text-xs text-[var(--ao-ink)]">{row.original.entityType}</span> },
+      { id: 'action', header: 'Action', enableSorting: true, cell: ({ row }) => <span className="font-medium text-[var(--ao-ink)]">{row.original.action}</span> },
+      { id: 'entityId', header: 'Entity ID', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs text-[var(--ao-ink-soft)]">{row.original.entityId.slice(0, 8)}</span> },
     ],
     []
   );
@@ -400,36 +399,35 @@ export function MarketplaceOpsPanel({ authToken, authUser }: MarketplaceOpsPanel
   };
 
   return (
-    <section
+    <SurfaceCard
+      as="section"
+      elevation={1}
       data-testid="marketplace-ops-panel"
       aria-labelledby="marketplace-ops-title"
-      className="bg-white border border-[#E2E8F0] rounded-lg p-4 sm:p-6 space-y-4"
+      className="space-y-4"
     >
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E2E8F0] pb-4">
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[var(--ao-border)] pb-4">
         <div>
-          <h2 id="marketplace-ops-title" className="text-lg font-semibold text-[#0F172A]">
+          <h2 id="marketplace-ops-title" className="text-lg font-semibold text-[var(--ao-ink)]">
             Marketplace Ops (Wave C)
           </h2>
-          <p className="text-xs text-[#475569]">
+          <p className="text-xs text-[var(--ao-ink-soft)]">
             Keyset-paginated PG16 quotes, GiST overlap-guarded assignments, masked compliance docs, standby claims &amp; audit log.
           </p>
         </div>
-        <span
-          data-testid="marketplace-mode-badge"
-          className={`text-[11px] font-mono px-2 py-0.5 rounded border w-fit ${
-            isLive
-              ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]'
-              : 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]'
-          }`}
-        >
-          {isLive ? MARKETPLACE_LIVE_BADGE : MARKETPLACE_OFFLINE_BADGE}
+        <span data-testid="marketplace-mode-badge" className="inline-flex w-fit">
+          <StatusPill
+            tone={isLive ? 'success' : 'warn'}
+            label={isLive ? MARKETPLACE_LIVE_BADGE : MARKETPLACE_OFFLINE_BADGE}
+            mono
+          />
         </span>
       </header>
 
       <div
         role="tablist"
         aria-label="Marketplace Operations Tabs"
-        className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-[#E2E8F0]"
+        className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-[var(--ao-border)]"
       >
         {tabs.map(({ id, label, icon: Icon }) => {
           const active = activeTab === id;
@@ -441,10 +439,10 @@ export function MarketplaceOpsPanel({ authToken, authUser }: MarketplaceOpsPanel
               aria-selected={active}
               data-testid={`market-tab-${id}`}
               onClick={() => switchTab(id)}
-              className={`min-h-11 px-3 py-2 inline-flex items-center gap-1.5 text-xs font-medium rounded-t-md border-b-2 whitespace-nowrap shrink-0 ${
+              className={`ao-focus min-h-11 px-3 py-2 inline-flex items-center gap-1.5 text-xs font-medium rounded-t-[var(--ao-radius-md)] border-b-2 whitespace-nowrap shrink-0 ${
                 active
-                  ? 'border-[#1D4ED8] text-[#1D4ED8] bg-[#F8FAFC]'
-                  : 'border-transparent text-[#475569] hover:text-[#0F172A]'
+                  ? 'border-[var(--ao-petrol)] text-[var(--ao-petrol)] bg-[var(--ao-petrol-tint)]'
+                  : 'border-transparent text-[var(--ao-ink-soft)] hover:text-[var(--ao-ink)] hover:bg-[var(--ao-hover-tint)]'
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -457,9 +455,9 @@ export function MarketplaceOpsPanel({ authToken, authUser }: MarketplaceOpsPanel
       {!hasAuth && (
         <div
           role="note"
-          className="flex items-start gap-2.5 px-3.5 py-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-md text-xs text-[#1E3A8A]"
+          className="flex items-start gap-2.5 px-3 py-3 bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-ink)]"
         >
-          <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <Info className="h-4 w-4 shrink-0 mt-0.5 text-[var(--ao-petrol)]" aria-hidden="true" />
           <span>{MARKETPLACE_OFFLINE_BADGE}. No live records are fabricated while signed out.</span>
         </div>
       )}
@@ -467,19 +465,19 @@ export function MarketplaceOpsPanel({ authToken, authUser }: MarketplaceOpsPanel
       {hasAuth && activeTab === 'audit' && !isAdmin && (
         <div
           role="note"
-          className="px-3.5 py-3 bg-[#FFFBEB] border border-[#FDE68A] rounded-md text-xs text-[#78350F]"
+          className="px-3 py-3 bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-warn-fg)]"
         >
           Audit log requires an ADMIN session.
         </div>
       )}
 
       {actionMsg && (
-        <div role="status" className="px-3.5 py-2.5 bg-[#F0FDF4] border border-[#BBF7D0] rounded-md text-xs text-[#14532D]">
+        <div role="status" className="px-3 py-2 bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-success-fg)]">
           {actionMsg}
         </div>
       )}
       {actionErr && (
-        <div role="alert" className="px-3.5 py-2.5 bg-[#FEF2F2] border border-[#FECACA] rounded-md text-xs text-[#7F1D1D]">
+        <div role="alert" className="px-3 py-2 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-danger-fg)]">
           {actionErr}
         </div>
       )}
@@ -585,7 +583,7 @@ export function MarketplaceOpsPanel({ authToken, authUser }: MarketplaceOpsPanel
           onRefresh={hasAuth && isAdmin ? auditRes.reload : undefined}
         />
       )}
-    </section>
+    </SurfaceCard>
   );
 }
 

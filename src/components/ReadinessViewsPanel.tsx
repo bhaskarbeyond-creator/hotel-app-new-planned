@@ -7,6 +7,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { ShieldCheck } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
+import {
+  MaskedIdentifierChip,
+  StatusPill,
+  SurfaceCard,
+  type StatusPillTone,
+} from '../ui';
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import { formatInrPaise } from '../domain/waveLClient';
@@ -61,10 +67,10 @@ function shortTs(ts: string): string {
   return ts.slice(0, 16).replace('T', ' ');
 }
 
-function istBadgeClass(state: ComplianceVaultItem['istStatus']): string {
-  if (state === 'EXPIRED') return 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FCA5A5]';
-  if (state === 'EXPIRING_SOON') return 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]';
-  return 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]';
+function istPillTone(state: ComplianceVaultItem['istStatus']): StatusPillTone {
+  if (state === 'EXPIRED') return 'danger';
+  if (state === 'EXPIRING_SOON') return 'warn';
+  return 'success';
 }
 
 export function ReadinessViewsPanel({ authToken, authUser }: ReadinessViewsPanelProps) {
@@ -167,33 +173,128 @@ export function ReadinessViewsPanel({ authToken, authUser }: ReadinessViewsPanel
 
   const vaultCols = useMemo<ColumnDef<ComplianceVaultItem, unknown>[]>(
     () => [
-      { id: 'docType', header: 'Document Type', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs font-medium text-[#0F172A]">{row.original.docType}</span> },
-      { id: 'ref', header: 'Masked Ref', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.refMasked}</span> },
-      { id: 'expiry', header: 'Expiry (IST)', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.expiryDate}</span> },
+      {
+        id: 'docType',
+        header: 'Document Type',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-mono text-xs font-medium text-[var(--ao-ink)]">
+            {row.original.docType}
+          </span>
+        ),
+      },
+      {
+        id: 'ref',
+        header: 'Masked Ref',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <MaskedIdentifierChip label="Ref" maskedValue={row.original.refMasked} />
+        ),
+      },
+      {
+        id: 'expiry',
+        header: 'Expiry (IST)',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">
+            {row.original.expiryDate}
+          </span>
+        ),
+      },
       {
         id: 'istStatus',
         header: 'IST Status',
         enableSorting: false,
         cell: ({ row }) => (
-          <span className={`inline-flex items-center px-2 py-0.5 text-[11px] font-mono rounded border ${istBadgeClass(row.original.istStatus)}`}>
-            {row.original.istStatus}
+          <StatusPill
+            tone={istPillTone(row.original.istStatus)}
+            label={row.original.istStatus}
+            mono
+          />
+        ),
+      },
+      {
+        id: 'verif',
+        header: 'Verification',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-mono text-[11px] text-[var(--ao-ink-soft)]">
+            {row.original.verificationStatus}
           </span>
         ),
       },
-      { id: 'verif', header: 'Verification', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.verificationStatus}</span> },
-      { id: 'created', header: 'Created', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px] text-[#475569]">{shortTs(row.original.createdAt)}</span> },
+      {
+        id: 'created',
+        header: 'Created',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-[11px] text-[var(--ao-muted)]">
+            {shortTs(row.original.createdAt)}
+          </span>
+        ),
+      },
     ],
     []
   );
 
   const benchCols = useMemo<ColumnDef<StandbyBenchItem, unknown>[]>(
     () => [
-      { id: 'label', header: 'Masked Worker Label', enableSorting: false, cell: ({ row }) => <span className="text-xs font-medium text-[#0F172A]">{row.original.workerLabelMasked}</span> },
-      { id: 'role', header: 'Role', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.roleName}</span> },
-      { id: 'priority', header: 'Priority', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.priorityRank}</span> },
-      { id: 'avail', header: 'Availability', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.availabilityStatus}</span> },
-      { id: 'claim', header: 'Active Claim', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.activeClaimStatus ?? '—'}</span> },
-      { id: 'updated', header: 'Updated', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px] text-[#475569]">{shortTs(row.original.updatedAt)}</span> },
+      {
+        id: 'label',
+        header: 'Masked Worker Label',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <MaskedIdentifierChip label="Worker" maskedValue={row.original.workerLabelMasked} />
+        ),
+      },
+      {
+        id: 'role',
+        header: 'Role',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-mono text-xs text-[var(--ao-ink)]">{row.original.roleName}</span>
+        ),
+      },
+      {
+        id: 'priority',
+        header: 'Priority',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">
+            {row.original.priorityRank}
+          </span>
+        ),
+      },
+      {
+        id: 'avail',
+        header: 'Availability',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-mono text-[11px] text-[var(--ao-ink-soft)]">
+            {row.original.availabilityStatus}
+          </span>
+        ),
+      },
+      {
+        id: 'claim',
+        header: 'Active Claim',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-mono text-[11px] text-[var(--ao-ink-soft)]">
+            {row.original.activeClaimStatus ?? '—'}
+          </span>
+        ),
+      },
+      {
+        id: 'updated',
+        header: 'Updated',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-[11px] text-[var(--ao-muted)]">
+            {shortTs(row.original.updatedAt)}
+          </span>
+        ),
+      },
     ],
     []
   );
@@ -204,36 +305,34 @@ export function ReadinessViewsPanel({ authToken, authUser }: ReadinessViewsPanel
       aria-label="Read-Only Tenant, Compliance Vault, Standby Bench, Monthly Close & Marketplace Gates"
       className="space-y-5"
     >
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+      <SurfaceCard padding="md" elevation={1} className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#0F172A]" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-[#0F172A]">
+              <ShieldCheck className="w-4 h-4 text-[var(--ao-petrol)]" aria-hidden="true" />
+              <h2 className="text-base font-semibold text-[var(--ao-ink)]">
                 Tenant, Vault, Bench &amp; Marketplace Readiness (Read-Only PG16)
               </h2>
             </div>
-            <p className="text-xs text-[#475569]">
+            <p className="text-xs text-[var(--ao-muted)]">
               Live PostgreSQL read-views over tenant totals, masked agency compliance expiry, standby
               bench claims, monthly close rollups, and marketplace/ECO gates. Zero raw PII or synthetic rows.
             </p>
           </div>
-          <span
-            data-testid="readiness-views-source-badge"
-            className={`inline-flex items-center px-2.5 py-1 text-[11px] font-mono rounded border w-fit ${
-              isLive
-                ? 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]'
-                : 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]'
-            }`}
-          >
-            {isLive ? READINESS_VIEWS_LIVE_BADGE : READINESS_VIEWS_OFFLINE_BADGE}
+          <span data-testid="readiness-views-source-badge" className="inline-flex w-fit">
+            <StatusPill
+              tone={isLive ? 'success' : 'warn'}
+              label={isLive ? READINESS_VIEWS_LIVE_BADGE : READINESS_VIEWS_OFFLINE_BADGE}
+              showDot
+              mono
+            />
           </span>
         </div>
 
         <div
           role="tablist"
           aria-label="Readiness read-view tabs"
-          className="flex flex-wrap gap-2 border-b border-[#E2E8F0] pb-3"
+          className="flex flex-wrap gap-2 border-b border-[var(--ao-border)] pb-3"
         >
           {visibleTabs.map((t) => (
             <button
@@ -242,10 +341,10 @@ export function ReadinessViewsPanel({ authToken, authUser }: ReadinessViewsPanel
               type="button"
               aria-selected={activeTab === t.id}
               onClick={() => handleTabChange(t.id)}
-              className={`min-h-[44px] px-3 text-xs font-medium rounded-md border ${
+              className={`ao-focus min-h-11 px-3 text-xs font-medium rounded-[var(--ao-radius-md)] border transition-colors ${
                 activeTab === t.id
-                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                  : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                  ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                  : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
               }`}
             >
               {t.label}
@@ -256,21 +355,24 @@ export function ReadinessViewsPanel({ authToken, authUser }: ReadinessViewsPanel
         {!authToken && (
           <div
             role="status"
-            className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-md p-3 text-xs"
+            className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
           >
             Sign in with a verified product session to load live PG16 readiness views. Zero synthetic
             rows are substituted offline.
           </div>
         )}
-      </div>
+      </SurfaceCard>
 
       {activeTab === 'tenant-summary' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
-          <div className="bg-[#EFF6FF] border border-[#BFDBFE] text-[#1E3A8A] rounded-md p-3 text-xs">
+        <SurfaceCard padding="md" elevation={1} className="space-y-4">
+          <div className="bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] text-[var(--ao-petrol-dark)] rounded-[var(--ao-radius-md)] p-3 text-xs">
             Read-only tenant aggregate summary. New tenant provisioning stays gated pending multi-tenant ops approval.
           </div>
           {tenantRes.status === 'error' && (
-            <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-md p-3 text-xs">
+            <div
+              role="alert"
+              className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
+            >
               {tenantRes.errorCode}: {tenantRes.error}
             </div>
           )}
@@ -283,12 +385,12 @@ export function ReadinessViewsPanel({ authToken, authUser }: ReadinessViewsPanel
             <MetricCard label="Active Launch Cities" value={tenantRes.status === 'live' && tenantRes.data ? String(tenantRes.data.activeCitiesCount) : '—'} />
             <MetricCard label="Total City Configs" value={tenantRes.status === 'live' && tenantRes.data ? String(tenantRes.data.cityLaunchCount) : '—'} />
           </div>
-        </div>
+        </SurfaceCard>
       )}
 
       {activeTab === 'compliance-vault' && (
         <div className="space-y-3">
-          <div className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-md p-3 text-xs">
+          <div className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
             {vaultRes.status === 'live' && vaultRes.data
               ? vaultRes.data.note
               : 'PAN/binary document verification pending external KYC'}
@@ -313,14 +415,14 @@ export function ReadinessViewsPanel({ authToken, authUser }: ReadinessViewsPanel
 
       {activeTab === 'standby-bench' && (
         <div className="space-y-3">
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-4">
+          <SurfaceCard padding="sm" elevation={1}>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <MetricCard label="Ready" value={benchRes.status === 'live' && benchRes.data ? String(benchRes.data.counts.ready) : '—'} accent="green" />
               <MetricCard label="Assigned" value={benchRes.status === 'live' && benchRes.data ? String(benchRes.data.counts.assigned) : '—'} />
               <MetricCard label="Unavailable" value={benchRes.status === 'live' && benchRes.data ? String(benchRes.data.counts.unavailable) : '—'} />
               <MetricCard label="Active Claims" value={benchRes.status === 'live' && benchRes.data ? String(benchRes.data.counts.activeClaimed) : '—'} />
             </div>
-          </div>
+          </SurfaceCard>
           <DataTableShell
             ariaLabel="Agency standby bench and active claims"
             testId="readiness-standby-bench-table"
@@ -340,14 +442,17 @@ export function ReadinessViewsPanel({ authToken, authUser }: ReadinessViewsPanel
       )}
 
       {activeTab === 'monthly-close' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
-          <div className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-md p-3 text-xs">
+        <SurfaceCard padding="md" elevation={1} className="space-y-4">
+          <div className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
             {closeRes.status === 'live' && closeRes.data
               ? closeRes.data.note
               : 'CA export pack sign-off pending external review'}
           </div>
           {closeRes.status === 'error' && (
-            <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-md p-3 text-xs">
+            <div
+              role="alert"
+              className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
+            >
               {closeRes.errorCode}: {closeRes.error}
             </div>
           )}
@@ -397,13 +502,16 @@ export function ReadinessViewsPanel({ authToken, authUser }: ReadinessViewsPanel
               }
             />
           </div>
-        </div>
+        </SurfaceCard>
       )}
 
       {activeTab === 'marketplace-gates' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+        <SurfaceCard padding="md" elevation={1} className="space-y-4">
           {gatesRes.status === 'error' && (
-            <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-md p-3 text-xs">
+            <div
+              role="alert"
+              className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
+            >
               {gatesRes.errorCode}: {gatesRes.error}
             </div>
           )}
@@ -414,16 +522,19 @@ export function ReadinessViewsPanel({ authToken, authUser }: ReadinessViewsPanel
             <MetricCard label="Approved Policies" value={gatesRes.status === 'live' && gatesRes.data ? String(gatesRes.data.approvedPoliciesCount) : '—'} />
             <MetricCard label="Pilot-Enabled Cities" value={gatesRes.status === 'live' && gatesRes.data ? String(gatesRes.data.pilotEnabledCitiesCount) : '—'} />
           </div>
-        </div>
+        </SurfaceCard>
       )}
 
       {activeTab === 'eco-compliance' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
-          <div className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-md p-3 text-xs">
+        <SurfaceCard padding="md" elevation={1} className="space-y-4">
+          <div className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
             ECO Principal-vs-Agent determination: <strong>PENDING_EXTERNAL</strong> — external CA legal opinion required before marketplace expansion.
           </div>
           {ecoRes.status === 'error' && (
-            <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-md p-3 text-xs">
+            <div
+              role="alert"
+              className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
+            >
               {ecoRes.errorCode}: {ecoRes.error}
             </div>
           )}
@@ -439,7 +550,7 @@ export function ReadinessViewsPanel({ authToken, authUser }: ReadinessViewsPanel
             <MetricCard label="Dispute Cases" value={ecoRes.status === 'live' && ecoRes.data ? String(ecoRes.data.disputeCount) : '—'} />
             <MetricCard label="GST Invoices" value={ecoRes.status === 'live' && ecoRes.data ? String(ecoRes.data.invoiceCount) : '—'} />
           </div>
-        </div>
+        </SurfaceCard>
       )}
     </section>
   );
@@ -456,16 +567,16 @@ function MetricCard({
 }) {
   return (
     <div
-      className={`border rounded-md p-3 ${
+      className={`border rounded-[var(--ao-radius-md)] p-3 ${
         accent === 'green'
-          ? 'border-[#BBF7D0] bg-[#F0FDF4]'
-          : 'border-[#E2E8F0] bg-[#F8FAFC]'
+          ? 'border-[var(--ao-success-border)] bg-[var(--ao-success-bg)]'
+          : 'border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]'
       }`}
     >
-      <p className="text-[11px] font-mono text-[#64748B] uppercase">{label}</p>
+      <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase">{label}</p>
       <p
-        className={`text-sm font-semibold mt-1 font-mono break-all ${
-          accent === 'green' ? 'text-[#14532D]' : 'text-[#0F172A]'
+        className={`text-sm font-semibold mt-1 font-mono tabular-nums break-all ${
+          accent === 'green' ? 'text-[var(--ao-success-fg)]' : 'text-[var(--ao-ink)]'
         }`}
       >
         {value}

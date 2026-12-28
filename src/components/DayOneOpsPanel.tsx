@@ -12,6 +12,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import Papa from 'papaparse';
 import { Bell, Download, Repeat2, Star } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
+import { Button, StatusPill, SurfaceCard, type StatusPillTone } from '../ui';
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import {
@@ -58,10 +59,10 @@ const TABS: Array<{
   { id: 'tally-export', label: 'Tally CSV (I3)', roles: ['ADMIN'] },
 ];
 
-function severityBadgeClass(severity: string): string {
-  if (severity === 'HIGH') return 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]';
-  if (severity === 'MEDIUM') return 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]';
-  return 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1]';
+function severityPillTone(severity: string): StatusPillTone {
+  if (severity === 'HIGH') return 'danger';
+  if (severity === 'MEDIUM') return 'warn';
+  return 'neutral';
 }
 
 function formatPaiseInr(paise: number): string {
@@ -265,11 +266,39 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
 
   const swapColumns = useMemo<ColumnDef<ShiftSwapItem, unknown>[]>(
     () => [
-      { header: 'Booking', accessorFn: (r) => r.bookingId.slice(0, 8) },
-      { header: 'Released', accessorFn: (r) => r.releasedAssignmentId.slice(0, 8) },
-      { header: 'Replacement', accessorFn: (r) => r.replacementAssignmentId.slice(0, 8) },
+      {
+        header: 'Booking',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">
+            {row.original.bookingId.slice(0, 8)}
+          </span>
+        ),
+      },
+      {
+        header: 'Released',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs text-[var(--ao-ink-soft)]">
+            {row.original.releasedAssignmentId.slice(0, 8)}
+          </span>
+        ),
+      },
+      {
+        header: 'Replacement',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">
+            {row.original.replacementAssignmentId.slice(0, 8)}
+          </span>
+        ),
+      },
       { header: 'Reason', accessorKey: 'reason' },
-      { header: 'Created', accessorFn: (r) => r.createdAt.slice(0, 19).replace('T', ' ') },
+      {
+        header: 'Created',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-[11px] text-[var(--ao-muted)]">
+            {row.original.createdAt.slice(0, 19).replace('T', ' ')}
+          </span>
+        ),
+      },
     ],
     []
   );
@@ -284,13 +313,11 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
       {
         header: 'Severity',
         cell: ({ row }) => (
-          <span
-            className={`inline-block rounded border px-2 py-0.5 text-[11px] font-medium ${severityBadgeClass(
-              row.original.severity
-            )}`}
-          >
-            {row.original.severity}
-          </span>
+          <StatusPill
+            tone={severityPillTone(row.original.severity)}
+            label={row.original.severity}
+            mono
+          />
         ),
       },
       { header: 'Status', accessorKey: 'status' },
@@ -298,16 +325,16 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
         header: 'Read State',
         cell: ({ row }) =>
           row.original.read ? (
-            <span className="text-xs text-[#64748B]">Read</span>
+            <span className="text-xs text-[var(--ao-muted)]">Read</span>
           ) : (
-            <button
+            <Button
               type="button"
+              variant="secondary"
               disabled={saving || !authToken}
               onClick={() => void handleMarkRead(row.original)}
-              className="min-h-11 rounded border border-[#CBD5E1] bg-white px-3 py-1 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50"
             >
               Mark read
-            </button>
+            </Button>
           ),
       },
     ],
@@ -316,15 +343,36 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
 
   const ratingColumns = useMemo<ColumnDef<ShiftRatingItem, unknown>[]>(
     () => [
-      { header: 'Booking', accessorFn: (r) => r.bookingId.slice(0, 8) },
+      {
+        header: 'Booking',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">
+            {row.original.bookingId.slice(0, 8)}
+          </span>
+        ),
+      },
       {
         header: 'Direction',
         accessorFn: (r) =>
           r.raterUserId.toLowerCase() === currentUserId ? 'Given' : 'Received',
       },
-      { header: 'Score', accessorFn: (r) => `${r.score} / 5` },
+      {
+        header: 'Score',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs font-medium text-[var(--ao-ink)]">
+            {row.original.score} / 5
+          </span>
+        ),
+      },
       { header: 'Note', accessorFn: (r) => r.note ?? '—' },
-      { header: 'Created', accessorFn: (r) => r.createdAt.slice(0, 19).replace('T', ' ') },
+      {
+        header: 'Created',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-[11px] text-[var(--ao-muted)]">
+            {row.original.createdAt.slice(0, 19).replace('T', ' ')}
+          </span>
+        ),
+      },
     ],
     [currentUserId]
   );
@@ -332,39 +380,95 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
   const tallyColumns = useMemo<ColumnDef<AccountingExportRow, unknown>[]>(
     () => [
       { header: 'Type', accessorKey: 'docKind' },
-      { header: 'FY', accessorKey: 'fyCode' },
-      { header: 'Number', accessorKey: 'invoiceNumber' },
-      { header: 'Issue Date', accessorKey: 'issueDate' },
-      { header: 'SAC', accessorKey: 'sacCode' },
-      { header: 'Taxable', accessorFn: (r) => formatPaiseInr(r.taxablePaise) },
-      { header: 'GST', accessorFn: (r) => formatPaiseInr(r.gstPaise) },
-      { header: 'Total', accessorFn: (r) => formatPaiseInr(r.totalPaise) },
-      { header: 'Ref Invoice', accessorFn: (r) => r.referenceInvoiceNumber ?? '—' },
+      {
+        header: 'FY',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">
+            {row.original.fyCode}
+          </span>
+        ),
+      },
+      {
+        header: 'Number',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">
+            {row.original.invoiceNumber}
+          </span>
+        ),
+      },
+      {
+        header: 'Issue Date',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs text-[var(--ao-ink-soft)]">
+            {row.original.issueDate}
+          </span>
+        ),
+      },
+      {
+        header: 'SAC',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs text-[var(--ao-ink-soft)]">
+            {row.original.sacCode}
+          </span>
+        ),
+      },
+      {
+        header: 'Taxable',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">
+            {formatPaiseInr(row.original.taxablePaise)}
+          </span>
+        ),
+      },
+      {
+        header: 'GST',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">
+            {formatPaiseInr(row.original.gstPaise)}
+          </span>
+        ),
+      },
+      {
+        header: 'Total',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs font-semibold text-[var(--ao-ink)]">
+            {formatPaiseInr(row.original.totalPaise)}
+          </span>
+        ),
+      },
+      {
+        header: 'Ref Invoice',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs text-[var(--ao-ink-soft)]">
+            {row.original.referenceInvoiceNumber ?? '—'}
+          </span>
+        ),
+      },
     ],
     []
   );
 
   return (
-    <section
+    <SurfaceCard
+      as="section"
+      elevation={1}
+      padding="md"
       aria-label="Day-One Operations"
-      className="space-y-4 rounded-lg border border-[#E2E8F0] bg-white p-4 sm:p-6"
+      className="space-y-4"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ao-border)] pb-4">
         <div>
-          <h2 className="text-base font-semibold text-[#0F172A]">Day-One Operations</h2>
-          <p className="mt-0.5 text-xs text-[#475569]">
+          <h2 className="text-base font-semibold text-[var(--ao-ink)]">Day-One Operations</h2>
+          <p className="mt-0.5 text-xs text-[var(--ao-muted)]">
             Atomic shift swaps, caller-scoped notification bell, mutual ratings, and Tally-compatible CSV export (live API sync pending). ₹0 worker fee forever.
           </p>
         </div>
-        <span
-          className={`inline-flex items-center rounded border px-2.5 py-1 text-[11px] font-semibold ${
-            isLive
-              ? 'border-[#BBF7D0] bg-[#F0FDF4] text-[#14532D]'
-              : 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]'
-          }`}
-        >
-          {isLive ? DAY_ONE_LIVE_BADGE : DAY_ONE_OFFLINE_BADGE}
-        </span>
+        <StatusPill
+          tone={isLive ? 'success' : 'warn'}
+          label={isLive ? DAY_ONE_LIVE_BADGE : DAY_ONE_OFFLINE_BADGE}
+          showDot
+          mono
+        />
       </div>
 
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Day-One sections">
@@ -377,10 +481,10 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
               role="tab"
               aria-selected={active}
               onClick={() => handleTabChange(t.id)}
-              className={`min-h-11 inline-flex items-center gap-2 rounded-md border px-3.5 text-xs font-medium transition-colors ${
+              className={`ao-focus min-h-11 inline-flex items-center gap-2 rounded-[var(--ao-radius-md)] border px-3.5 text-xs font-medium transition-colors ${
                 active
-                  ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                  : 'border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F8FAFC]'
+                  ? 'border-[var(--ao-petrol)] bg-[var(--ao-petrol)] text-[var(--ao-inverse)]'
+                  : 'border-[var(--ao-border-control)] bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] hover:bg-[var(--ao-hover-tint)]'
               }`}
             >
               {t.id === 'swaps' && <Repeat2 className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -389,7 +493,7 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
               {t.id === 'tally-export' && <Download className="h-3.5 w-3.5" aria-hidden="true" />}
               {t.label}
               {t.id === 'notifications' && activeTab === 'notifications' && (
-                <span className="ml-1 rounded bg-white/20 px-1.5 py-0.5 text-[10px]">
+                <span className="ml-1 rounded bg-[var(--ao-surface)] px-1.5 py-0.5 text-[10px] font-mono tabular-nums text-[var(--ao-petrol)]">
                   {unreadCountDisplay}
                 </span>
               )}
@@ -401,7 +505,7 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
       {feedback && (
         <div
           role="status"
-          className="rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-xs text-[#14532D]"
+          className="rounded-[var(--ao-radius-md)] border border-[var(--ao-success-border)] bg-[var(--ao-success-bg)] px-3 py-2 text-xs text-[var(--ao-success-fg)]"
         >
           {feedback}
         </div>
@@ -409,14 +513,14 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
       {mutError && (
         <div
           role="alert"
-          className="rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]"
+          className="rounded-[var(--ao-radius-md)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-bg)] px-3 py-2 text-xs text-[var(--ao-danger-fg)]"
         >
           {mutError}
         </div>
       )}
 
       {!authToken && (
-        <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs text-[#475569]">
+        <div className="rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-4 text-xs text-[var(--ao-muted)]">
           Sign in with a verified session to load live records or submit updates. No synthetic rows are shown.
         </div>
       )}
@@ -425,9 +529,9 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
         <div className="space-y-4">
           <form
             onSubmit={handleSwapSubmit}
-            className="grid grid-cols-1 gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:grid-cols-3"
+            className="grid grid-cols-1 gap-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-4 sm:grid-cols-3"
           >
-            <label className="block text-xs font-medium text-[#334155]">
+            <label className="block text-xs font-medium text-[var(--ao-ink-soft)]">
               Released Assignment UUID
               <input
                 type="text"
@@ -435,10 +539,10 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
                 value={releasedAssignmentId}
                 onChange={(e) => setReleasedAssignmentId(e.target.value)}
                 placeholder="xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx"
-                className="mt-1 min-h-11 w-full rounded-md border border-[#CBD5E1] bg-white px-3 text-xs text-[#0F172A]"
+                className="ao-focus mt-1 min-h-11 w-full rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] px-3 text-xs font-mono text-[var(--ao-ink)]"
               />
             </label>
-            <label className="block text-xs font-medium text-[#334155]">
+            <label className="block text-xs font-medium text-[var(--ao-ink-soft)]">
               Replacement Worker UUID
               <input
                 type="text"
@@ -446,10 +550,10 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
                 value={replacementWorkerUserId}
                 onChange={(e) => setReplacementWorkerUserId(e.target.value)}
                 placeholder="xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx"
-                className="mt-1 min-h-11 w-full rounded-md border border-[#CBD5E1] bg-white px-3 text-xs text-[#0F172A]"
+                className="ao-focus mt-1 min-h-11 w-full rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] px-3 text-xs font-mono text-[var(--ao-ink)]"
               />
             </label>
-            <label className="block text-xs font-medium text-[#334155]">
+            <label className="block text-xs font-medium text-[var(--ao-ink-soft)]">
               Reason (masked — no PII)
               <input
                 type="text"
@@ -458,20 +562,16 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
                 value={swapReason}
                 onChange={(e) => setSwapReason(e.target.value)}
                 placeholder="Shift handover due to transit delay"
-                className="mt-1 min-h-11 w-full rounded-md border border-[#CBD5E1] bg-white px-3 text-xs text-[#0F172A]"
+                className="ao-focus mt-1 min-h-11 w-full rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] px-3 text-xs text-[var(--ao-ink)]"
               />
             </label>
-            <div className="sm:col-span-3 flex items-center justify-between gap-2">
-              <p className="text-[11px] text-[#64748B]">
+            <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] text-[var(--ao-muted)]">
                 Runs atomically: if the replacement worker overlaps another shift, the original assignment remains active.
               </p>
-              <button
-                type="submit"
-                disabled={saving || !authToken}
-                className="min-h-11 rounded-md bg-[#0F172A] px-4 text-xs font-medium text-white hover:bg-[#1E293B] disabled:opacity-50"
-              >
+              <Button type="submit" variant="primary" disabled={saving || !authToken}>
                 {saving ? 'Swapping…' : 'Execute Atomic Swap'}
-              </button>
+              </Button>
             </div>
           </form>
 
@@ -493,14 +593,14 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
 
       {isTabAllowed && activeTab === 'notifications' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-3">
             <div className="flex flex-wrap items-center gap-3">
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-[#334155]">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--ao-ink-soft)]">
                 Source
                 <select
                   value={notifKindFilter}
                   onChange={(e) => setNotifKindFilter(e.target.value as 'ALL' | NotificationKind)}
-                  className="min-h-11 rounded-md border border-[#CBD5E1] bg-white px-2.5 text-xs text-[#0F172A]"
+                  className="ao-focus min-h-11 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] px-2.5 text-xs text-[var(--ao-ink)]"
                 >
                   <option value="ALL">All</option>
                   <option value="SHIFT_ALERT">Shift Alerts</option>
@@ -508,7 +608,7 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
                   <option value="DPDP_REQUEST">Privacy Requests</option>
                 </select>
               </label>
-              <label className="inline-flex min-h-11 items-center gap-2 text-xs text-[#334155]">
+              <label className="inline-flex min-h-11 items-center gap-2 text-xs text-[var(--ao-ink-soft)]">
                 <input
                   type="checkbox"
                   checked={unreadOnly}
@@ -517,8 +617,8 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
                 Unread only
               </label>
             </div>
-            <div className="text-xs font-medium text-[#0F172A]">
-              Unread: <span className="tabular-nums font-semibold">{unreadCountDisplay}</span>
+            <div className="text-xs font-medium text-[var(--ao-ink)]">
+              Unread: <span className="font-mono tabular-nums font-semibold">{unreadCountDisplay}</span>
             </div>
           </div>
 
@@ -538,9 +638,9 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
         <div className="space-y-4">
           <form
             onSubmit={handleRatingSubmit}
-            className="grid grid-cols-1 gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:grid-cols-4"
+            className="grid grid-cols-1 gap-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-4 sm:grid-cols-4"
           >
-            <label className="block text-xs font-medium text-[#334155]">
+            <label className="block text-xs font-medium text-[var(--ao-ink-soft)]">
               Booking UUID
               <input
                 type="text"
@@ -548,10 +648,10 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
                 value={ratingBookingId}
                 onChange={(e) => setRatingBookingId(e.target.value)}
                 placeholder="xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx"
-                className="mt-1 min-h-11 w-full rounded-md border border-[#CBD5E1] bg-white px-3 text-xs text-[#0F172A]"
+                className="ao-focus mt-1 min-h-11 w-full rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] px-3 text-xs font-mono text-[var(--ao-ink)]"
               />
             </label>
-            <label className="block text-xs font-medium text-[#334155]">
+            <label className="block text-xs font-medium text-[var(--ao-ink-soft)]">
               Ratee User UUID
               <input
                 type="text"
@@ -559,15 +659,15 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
                 value={rateeUserId}
                 onChange={(e) => setRateeUserId(e.target.value)}
                 placeholder="xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx"
-                className="mt-1 min-h-11 w-full rounded-md border border-[#CBD5E1] bg-white px-3 text-xs text-[#0F172A]"
+                className="ao-focus mt-1 min-h-11 w-full rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] px-3 text-xs font-mono text-[var(--ao-ink)]"
               />
             </label>
-            <label className="block text-xs font-medium text-[#334155]">
+            <label className="block text-xs font-medium text-[var(--ao-ink-soft)]">
               Score (1–5)
               <select
                 value={ratingScore}
                 onChange={(e) => setRatingScore(e.target.value)}
-                className="mt-1 min-h-11 w-full rounded-md border border-[#CBD5E1] bg-white px-3 text-xs text-[#0F172A]"
+                className="ao-focus mt-1 min-h-11 w-full rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] px-3 text-xs text-[var(--ao-ink)]"
               >
                 <option value="5">5 — Excellent</option>
                 <option value="4">4 — Good</option>
@@ -576,7 +676,7 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
                 <option value="1">1 — Issue Reported</option>
               </select>
             </label>
-            <label className="block text-xs font-medium text-[#334155]">
+            <label className="block text-xs font-medium text-[var(--ao-ink-soft)]">
               Note (optional, no PII)
               <input
                 type="text"
@@ -584,20 +684,16 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
                 value={ratingNote}
                 onChange={(e) => setRatingNote(e.target.value)}
                 placeholder="Punctual handover"
-                className="mt-1 min-h-11 w-full rounded-md border border-[#CBD5E1] bg-white px-3 text-xs text-[#0F172A]"
+                className="ao-focus mt-1 min-h-11 w-full rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] px-3 text-xs text-[var(--ao-ink)]"
               />
             </label>
-            <div className="sm:col-span-4 flex items-center justify-between gap-2">
-              <p className="text-[11px] text-[#64748B]">
+            <div className="sm:col-span-4 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] text-[var(--ao-muted)]">
                 Ratings are append-only. Self-ratings and duplicate ratings per booking are blocked by the database.
               </p>
-              <button
-                type="submit"
-                disabled={saving || !authToken}
-                className="min-h-11 rounded-md bg-[#0F172A] px-4 text-xs font-medium text-white hover:bg-[#1E293B] disabled:opacity-50"
-              >
+              <Button type="submit" variant="primary" disabled={saving || !authToken}>
                 {saving ? 'Submitting…' : 'Submit Rating'}
-              </button>
+              </Button>
             </div>
           </form>
 
@@ -619,9 +715,9 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
 
       {isTabAllowed && activeTab === 'tally-export' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+          <div className="flex flex-wrap items-end justify-between gap-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-4">
             <div className="flex flex-wrap items-end gap-3">
-              <label className="block text-xs font-medium text-[#334155]">
+              <label className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                 Financial Year (optional, NN-NN)
                 <input
                   type="text"
@@ -629,34 +725,34 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
                   onChange={(e) => setFyCodeFilter(e.target.value)}
                   placeholder="26-27"
                   pattern="[0-9]{2}-[0-9]{2}"
-                  className="mt-1 min-h-11 w-32 rounded-md border border-[#CBD5E1] bg-white px-3 text-xs text-[#0F172A]"
+                  className="ao-focus mt-1 min-h-11 w-32 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] px-3 text-xs font-mono tabular-nums text-[var(--ao-ink)]"
                 />
               </label>
-              <button
+              <Button
                 type="button"
+                variant="secondary"
                 onClick={() => setAppliedFyCode(fyCodeFilter.trim())}
-                className="min-h-11 rounded-md border border-[#CBD5E1] bg-white px-3.5 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
               >
                 Apply Filter
-              </button>
+              </Button>
             </div>
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-[#475569]">
-                Rows: <strong className="tabular-nums text-[#0F172A]">{tallyRowCountDisplay}</strong>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xs text-[var(--ao-muted)]">
+                Rows: <strong className="font-mono tabular-nums text-[var(--ao-ink)]">{tallyRowCountDisplay}</strong>
               </span>
-              <button
+              <Button
                 type="button"
+                variant="primary"
                 disabled={!tallyRes.data || tallyRes.data.rows.length === 0}
                 onClick={handleExportCsv}
-                className="min-h-11 inline-flex items-center gap-2 rounded-md bg-[#0F172A] px-4 text-xs font-medium text-white hover:bg-[#1E293B] disabled:opacity-50"
+                leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
               >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
                 Export Formula-Safe CSV
-              </button>
+              </Button>
             </div>
           </div>
 
-          <p className="text-[11px] text-[#64748B]">
+          <p className="text-[11px] text-[var(--ao-muted)]">
             Tally-compatible CSV export — live API sync pending. Values are formula-escaped before download; worker fee stays ₹0.
           </p>
 
@@ -671,6 +767,6 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
           />
         </div>
       )}
-    </section>
+    </SurfaceCard>
   );
 }

@@ -475,7 +475,7 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
                       onChange={(e) =>
                         setResolutionNotes((prev) => ({ ...prev, [a.id]: e.target.value }))
                       }
-                      className="min-h-[36px] px-2 text-xs border border-[#CBD5E1] rounded bg-white text-[#0F172A]"
+                      className="ao-focus min-h-11 px-2 text-xs border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
                     />
                     <div className="flex items-center gap-1.5">
                       <button
