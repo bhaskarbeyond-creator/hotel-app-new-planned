@@ -717,7 +717,7 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
 
     // Re-authenticate -> rotated CSRF token issued & preserved draft bar available
     await page.locator('#product-password').fill('smoke-pass-123');
-    await page.getByRole('button', { name: /^Sign In$/i }).click();
+    await page.locator('form').getByRole('button', { name: /^Sign In$/i }).click();
     await expect(page.getByTestId('buyer-muster-panel')).toBeVisible();
     await openNewBooking();
     await page.getByRole('button', { name: /Create Booking/i }).click();
