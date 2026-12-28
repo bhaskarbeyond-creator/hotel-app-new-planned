@@ -14,9 +14,12 @@ ui-kit/
 ├── tokens/
 │   ├── tokens.json                    # W3C DTCG single source of truth
 │   ├── elevation-motion-z.json        # Breakpoints, z-index, elevation 0..4, motion, icons
-│   ├── web.css                        # Drop-in CSS custom properties + focus/reduced-motion
-│   ├── ios.swift                      # SwiftUI AtithiTheme tokens (44pt touch target)
-│   └── android.kt                     # Jetpack Compose M3 tokens (48dp touch target)
+│   ├── media-packs.json               # Approved Icon/Motion/Map/Infographic/SVG packs
+│   ├── web.css                        # Generated CSS custom properties + reduced-motion
+│   ├── ios.swift                      # Generated SwiftUI AtithiTheme tokens (44pt)
+│   └── android.kt                     # Generated Jetpack Compose M3 tokens (48dp)
+├── scripts/
+│   └── generate-tokens.mjs            # Deterministic generator + WCAG AA + dark-mode ban gate
 ├── components/
 │   └── COMPONENT_CATALOG.md           # 100 universal elements × 12 families × 17 UX states × 3 platforms
 └── preview/

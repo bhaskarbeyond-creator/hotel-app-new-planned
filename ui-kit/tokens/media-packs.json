@@ -1,0 +1,88 @@
+{
+  "$schema": "https://design-tokens.org/draft/2025-10/schema.json",
+  "meta": {
+    "name": "AtithiOps V3 Universal UI Kit — Approved Drop-In Media, Icon, Motion, Map & Infographic Packs",
+    "version": "3.2.0",
+    "mode": "light-only",
+    "zeroAppEdits": true,
+    "reviewedBy": ["arena.ai", "DeepSeek", "ChatGPT AtithiOps Audit"]
+  },
+  "icons": {
+    "primary": {
+      "web": { "package": "lucide-react", "license": "ISC", "strokeWidthPx": 1.75, "note": "Already installed, tree-shaken (~1 KB/icon), razor-sharp geometric parity" },
+      "android": { "package": "Material Symbols Rounded", "license": "Apache-2.0", "weight": 400 },
+      "ios": { "package": "SF Symbols (Regular / Medium)", "license": "Apple SDK", "note": "Native Dynamic Type & weight matching" }
+    },
+    "warmAccentAlternative": {
+      "name": "Phosphor Icons (Duotone)",
+      "license": "MIT",
+      "useCase": "Optional selective Duotone accent for hero trust shields & hospitality badges only"
+    }
+  },
+  "motion": {
+    "durationsMs": { "micro": 100, "fast": 160, "normal": 200, "sheet": 320 },
+    "easing": "cubic-bezier(0.2, 0.7, 0.3, 1)",
+    "reducedMotion": "Mandatory: collapse all animations to <=1ms and disable parallax/bounce when prefers-reduced-motion / Reduce Motion is enabled",
+    "web": {
+      "lightweightDefault": "CSS transitions + AutoAnimate (~2 KB gz, MIT) for list/card reorder",
+      "complexSpring": "motion (formerly framer-motion, MIT, lazy-loaded with useReducedMotion())"
+    },
+    "android": "Compose animate*AsState + AnimatedVisibility (zero extra dep)",
+    "ios": "SwiftUI withAnimation(.spring) respecting @Environment(\\.accessibilityReduceMotion)"
+  },
+  "maps": {
+    "m3SupplyDensity": {
+      "name": "AtithiOps Local Zone SVG (Zero Basemap)",
+      "license": "MIT (original renderer)",
+      "cost": "₹0 / no API keys / no meter",
+      "web": "Inline SVG coarse zone polygons on #F7F5F0 canvas",
+      "android": "Jetpack Compose Canvas",
+      "ios": "SwiftUI Shape / Path",
+      "privacyRules": [
+        "Server-enforced k-anonymity >= 5",
+        "Zero street basemap (prevents address re-identification under small zones)",
+        "Hatch-fill for kSuppressed zones (never silent omission)",
+        "Zero exact GPS pins, zero lat/lng markers, zero remote tile requests"
+      ]
+    },
+    "venueGeofenceOnly": {
+      "web": "Leaflet 1.9.4 (BSD-2, ~42 KB gz) + self-hosted Protomaps PMTiles (light flavor, zero API keys)",
+      "android": "MapLibre Native Android (BSD-2) or Compose Canvas",
+      "ios": "Apple MapKit or MapLibre Native iOS (BSD-2)",
+      "note": "Strictly for single publicly-known hotel/banquet venue address screens only"
+    }
+  },
+  "infographicsAndCharts": {
+    "seriesPaletteVerified": ["#14454C", "#8C6226", "#166534", "#92400E", "#991B1B"],
+    "contrastRule": "All series colors >= 5.32:1 on #FFFDFC; pair with direct data labels / patterns (WCAG 1.4.11 non-color redundancy)",
+    "web": {
+      "primary": "Apache ECharts (tree-shaken echarts/core + SVGRenderer, Apache-2.0, lazy console chunk only)",
+      "lightweight": "Native SVG primitives inside ui-kit/ (radial ring, sparkline, funnel, waterfall, Gantt, matrix) <= 30 KB gz",
+      "legacyKept": "Recharts (MIT) remains untouched in existing legacy views"
+    },
+    "android": { "primary": "Vico (Apache-2.0, Compose-first)" },
+    "ios": { "primary": "Swift Charts (Apple SDK, native VoiceOver & Dynamic Type)" },
+    "canonicalViz": [
+      "ArrivalRadialRing",
+      "Sparkline (with time window + min/max)",
+      "StepDropFunnel (cumulative % + exact per-step % drop)",
+      "SettlementWaterfall (exact integer paise)",
+      "GstSplitDonut (CGST/SGST + total)",
+      "VenueScheduleGantt (time axis + NOW marker + Team Lead diamond)",
+      "CityReadinessMatrix (legend + numeric score)",
+      "ComplianceCountdownRing (IST expiry)"
+    ]
+  },
+  "illustrations": {
+    "winner": "In-house 'Hospitality Motif' Geometric SVG Set (MIT / CC0, our copyright)",
+    "count": 12,
+    "sizeBudget": "1–3 KB each (<= 25 KB total gz)",
+    "formats": {
+      "web": "Inline SVG using currentColor",
+      "android": "VectorDrawable XML",
+      "ios": "PDF / Vector Asset Catalog"
+    },
+    "themes": ["brass arch", "banquet key", "check-in QR", "zero-fee shield", "team lead star", "verified bell", "receipt ledger", "offline cloud", "calendar gala", "rangoli arc", "thali ring", "safe lock"],
+    "licenseWarning": "NEVER vendor unDraw or Storyset into a reusable UI kit (their licenses restrict asset-pack redistribution). Keep any unDraw SVGs strictly app-only if ever used."
+  }
+}
