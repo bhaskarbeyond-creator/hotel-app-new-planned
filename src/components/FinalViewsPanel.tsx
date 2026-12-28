@@ -7,6 +7,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { FileCheck2 } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
+import { StatusPill, SurfaceCard, type StatusPillTone } from '../ui';
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import { formatInrPaise } from '../domain/waveLClient';
@@ -62,10 +63,10 @@ function shortTs(ts: string): string {
   return ts.slice(0, 16).replace('T', ' ');
 }
 
-function matchBadgeClass(status: ThreeWayMatchStatus): string {
-  if (status === 'MATCHED') return 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]';
-  if (status === 'HEADCOUNT_VARIANCE') return 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FCA5A5]';
-  return 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]';
+function matchPillTone(status: ThreeWayMatchStatus): StatusPillTone {
+  if (status === 'MATCHED') return 'success';
+  if (status === 'HEADCOUNT_VARIANCE') return 'danger';
+  return 'warn';
 }
 
 export function FinalViewsPanel({ authToken, authUser }: FinalViewsPanelProps) {
@@ -168,33 +169,152 @@ export function FinalViewsPanel({ authToken, authUser }: FinalViewsPanelProps) {
 
   const ledgerCols = useMemo<ColumnDef<AgencyPayoutLedgerItem, unknown>[]>(
     () => [
-      { id: 'booking', header: 'Booking', enableSorting: false, cell: ({ row }) => <span className="text-xs font-medium text-[#0F172A]">{row.original.bookingTitle}</span> },
-      { id: 'bookingStatus', header: 'Booking Status', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.bookingStatus}</span> },
-      { id: 'rate', header: 'Rate / Seat', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{formatInrPaise(row.original.quotedRatePaise)}</span> },
-      { id: 'headcount', header: 'Seats', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.headcount}</span> },
-      { id: 'total', header: 'Accepted Total', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs font-semibold">{formatInrPaise(row.original.estimatedTotalPaise)}</span> },
-      { id: 'close', header: 'Shift Close', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.latestShiftCloseStatus ?? '—'}</span> },
-      { id: 'created', header: 'Created', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px] text-[#475569]">{shortTs(row.original.createdAt)}</span> },
+      {
+        id: 'booking',
+        header: 'Booking',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="text-xs font-medium text-[var(--ao-ink)]">
+            {row.original.bookingTitle}
+          </span>
+        ),
+      },
+      {
+        id: 'bookingStatus',
+        header: 'Booking Status',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-mono text-[11px] text-[var(--ao-ink-soft)]">
+            {row.original.bookingStatus}
+          </span>
+        ),
+      },
+      {
+        id: 'rate',
+        header: 'Rate / Seat',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">
+            {formatInrPaise(row.original.quotedRatePaise)}
+          </span>
+        ),
+      },
+      {
+        id: 'headcount',
+        header: 'Seats',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">
+            {row.original.headcount}
+          </span>
+        ),
+      },
+      {
+        id: 'total',
+        header: 'Accepted Total',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs font-semibold text-[var(--ao-ink)]">
+            {formatInrPaise(row.original.estimatedTotalPaise)}
+          </span>
+        ),
+      },
+      {
+        id: 'close',
+        header: 'Shift Close',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-mono text-[11px] text-[var(--ao-ink-soft)]">
+            {row.original.latestShiftCloseStatus ?? '—'}
+          </span>
+        ),
+      },
+      {
+        id: 'created',
+        header: 'Created',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-[11px] text-[var(--ao-muted)]">
+            {shortTs(row.original.createdAt)}
+          </span>
+        ),
+      },
     ],
     []
   );
 
   const matchCols = useMemo<ColumnDef<ThreeWayMatchItem, unknown>[]>(
     () => [
-      { id: 'booking', header: 'Booking', enableSorting: false, cell: ({ row }) => <span className="text-xs font-medium text-[#0F172A]">{row.original.bookingTitle}</span> },
-      { id: 'booked', header: 'Booked HC', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.bookedHeadcount}</span> },
-      { id: 'quoted', header: 'Quoted HC', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.quotedHeadcount}</span> },
-      { id: 'approved', header: 'Approved HC', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.approvedHeadcount ?? '—'}</span> },
-      { id: 'quotedAmt', header: 'Quoted Amt', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{formatInrPaise(row.original.quotedTotalPaise)}</span> },
-      { id: 'invoicedAmt', header: 'Invoiced Amt', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{formatInrPaise(row.original.invoicedTotalPaise)}</span> },
+      {
+        id: 'booking',
+        header: 'Booking',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="text-xs font-medium text-[var(--ao-ink)]">
+            {row.original.bookingTitle}
+          </span>
+        ),
+      },
+      {
+        id: 'booked',
+        header: 'Booked HC',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">
+            {row.original.bookedHeadcount}
+          </span>
+        ),
+      },
+      {
+        id: 'quoted',
+        header: 'Quoted HC',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">
+            {row.original.quotedHeadcount}
+          </span>
+        ),
+      },
+      {
+        id: 'approved',
+        header: 'Approved HC',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">
+            {row.original.approvedHeadcount ?? '—'}
+          </span>
+        ),
+      },
+      {
+        id: 'quotedAmt',
+        header: 'Quoted Amt',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">
+            {formatInrPaise(row.original.quotedTotalPaise)}
+          </span>
+        ),
+      },
+      {
+        id: 'invoicedAmt',
+        header: 'Invoiced Amt',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">
+            {formatInrPaise(row.original.invoicedTotalPaise)}
+          </span>
+        ),
+      },
       {
         id: 'matchStatus',
         header: 'Match Status',
         enableSorting: false,
         cell: ({ row }) => (
-          <span className={`inline-flex items-center px-2 py-0.5 text-[11px] font-mono rounded border ${matchBadgeClass(row.original.matchStatus)}`}>
-            {row.original.matchStatus}
-          </span>
+          <StatusPill
+            tone={matchPillTone(row.original.matchStatus)}
+            label={row.original.matchStatus}
+            mono
+          />
         ),
       },
     ],
@@ -207,37 +327,35 @@ export function FinalViewsPanel({ authToken, authUser }: FinalViewsPanelProps) {
       aria-label="Read-Only Handover Manifest, Agency Payout Ledger, Commercial Solver, UTR Reconciliation, 3-Way Match & Batch Readiness"
       className="space-y-5"
     >
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+      <SurfaceCard padding="md" elevation={1} className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <FileCheck2 className="w-4 h-4 text-[#0F172A]" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-[#0F172A]">
+              <FileCheck2 className="w-4 h-4 text-[var(--ao-petrol)]" aria-hidden="true" />
+              <h2 className="text-base font-semibold text-[var(--ao-ink)]">
                 Handover, Recon &amp; Batch Readiness Views (Read-Only PG16)
               </h2>
             </div>
-            <p className="text-xs text-[#475569]">
+            <p className="text-xs text-[var(--ao-muted)]">
               Live PostgreSQL read-views covering handover manifest counts, accepted agency quotes,
               server-side commercial totals, UTR outbox status, 3-way match exceptions, and DBT
               batch readiness. Zero money movement and ₹0 worker fee enforced.
             </p>
           </div>
-          <span
-            data-testid="final-views-source-badge"
-            className={`inline-flex items-center px-2.5 py-1 text-[11px] font-mono rounded border w-fit ${
-              isLive
-                ? 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]'
-                : 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]'
-            }`}
-          >
-            {isLive ? FINAL_VIEWS_LIVE_BADGE : FINAL_VIEWS_OFFLINE_BADGE}
+          <span data-testid="final-views-source-badge" className="inline-flex w-fit">
+            <StatusPill
+              tone={isLive ? 'success' : 'warn'}
+              label={isLive ? FINAL_VIEWS_LIVE_BADGE : FINAL_VIEWS_OFFLINE_BADGE}
+              showDot
+              mono
+            />
           </span>
         </div>
 
         <div
           role="tablist"
           aria-label="Final read-view tabs"
-          className="flex flex-wrap gap-2 border-b border-[#E2E8F0] pb-3"
+          className="flex flex-wrap gap-2 border-b border-[var(--ao-border)] pb-3"
         >
           {visibleTabs.map((t) => (
             <button
@@ -246,10 +364,10 @@ export function FinalViewsPanel({ authToken, authUser }: FinalViewsPanelProps) {
               type="button"
               aria-selected={activeTab === t.id}
               onClick={() => handleTabChange(t.id)}
-              className={`min-h-[44px] px-3 text-xs font-medium rounded-md border ${
+              className={`ao-focus min-h-11 px-3 text-xs font-medium rounded-[var(--ao-radius-md)] border transition-colors ${
                 activeTab === t.id
-                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                  : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                  ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                  : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
               }`}
             >
               {t.label}
@@ -260,23 +378,26 @@ export function FinalViewsPanel({ authToken, authUser }: FinalViewsPanelProps) {
         {!authToken && (
           <div
             role="status"
-            className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-md p-3 text-xs"
+            className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
           >
             Sign in with a verified product session to load live PG16 final views. Zero synthetic
             rows are substituted offline.
           </div>
         )}
-      </div>
+      </SurfaceCard>
 
       {activeTab === 'handover-manifest' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
-          <div className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-md p-3 text-xs">
+        <SurfaceCard padding="md" elevation={1} className="space-y-4">
+          <div className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
             {manifestRes.status === 'live' && manifestRes.data
               ? manifestRes.data.note
               : 'ZIP export & runbook download pending'}
           </div>
           {manifestRes.status === 'error' && (
-            <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-md p-3 text-xs">
+            <div
+              role="alert"
+              className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
+            >
               {manifestRes.errorCode}: {manifestRes.error}
             </div>
           )}
@@ -288,12 +409,12 @@ export function FinalViewsPanel({ authToken, authUser }: FinalViewsPanelProps) {
             <MetricCard label="Dispute Cases" value={manifestRes.status === 'live' && manifestRes.data ? String(manifestRes.data.disputesCount) : '—'} />
             <MetricCard label="Ops Records" value={manifestRes.status === 'live' && manifestRes.data ? String(manifestRes.data.opsRecordsCount) : '—'} />
           </div>
-        </div>
+        </SurfaceCard>
       )}
 
       {activeTab === 'payout-ledger' && (
         <div className="space-y-3">
-          <div className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-md p-3 text-xs">
+          <div className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
             {ledgerRes.status === 'live' && ledgerRes.data
               ? ledgerRes.data.note
               : 'UTR bank statements pending live RazorpayX'}
@@ -317,9 +438,12 @@ export function FinalViewsPanel({ authToken, authUser }: FinalViewsPanelProps) {
       )}
 
       {activeTab === 'commercial-solver' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+        <SurfaceCard padding="md" elevation={1} className="space-y-4">
           {solverRes.status === 'error' && (
-            <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-md p-3 text-xs">
+            <div
+              role="alert"
+              className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
+            >
               {solverRes.errorCode}: {solverRes.error}
             </div>
           )}
@@ -332,23 +456,29 @@ export function FinalViewsPanel({ authToken, authUser }: FinalViewsPanelProps) {
             <MetricCard label="Accepted Quote Total" value={solverRes.status === 'live' && solverRes.data ? formatInrPaise(solverRes.data.quotedTotalPaise) : '—'} />
             <MetricCard label="Worker Fee Forever" value={solverRes.status === 'live' && solverRes.data ? formatInrPaise(solverRes.data.workerFeePaise) : '—'} accent="green" />
           </div>
-        </div>
+        </SurfaceCard>
       )}
 
       {activeTab === 'utr-reconciliation' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
-          <div className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-md p-3 text-xs">
+        <SurfaceCard padding="md" elevation={1} className="space-y-4">
+          <div className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
             {utrRes.status === 'live' && utrRes.data
               ? utrRes.data.note
               : 'Bank statement UTR feed pending live RazorpayX'}
           </div>
           {utrRes.status === 'live' && utrRes.data && !utrRes.data.payoutOutboxAccessible && (
-            <div role="status" className="bg-[#EFF6FF] border border-[#BFDBFE] text-[#1E3A8A] rounded-md p-3 text-xs">
+            <div
+              role="status"
+              className="bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] text-[var(--ao-petrol-dark)] rounded-[var(--ao-radius-md)] p-3 text-xs"
+            >
               Legacy payout outbox table is not granted SELECT to the active DB role — showing zeroed outbox counters alongside live shift-close counts.
             </div>
           )}
           {utrRes.status === 'error' && (
-            <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-md p-3 text-xs">
+            <div
+              role="alert"
+              className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
+            >
               {utrRes.errorCode}: {utrRes.error}
             </div>
           )}
@@ -368,7 +498,7 @@ export function FinalViewsPanel({ authToken, authUser }: FinalViewsPanelProps) {
               }
             />
           </div>
-        </div>
+        </SurfaceCard>
       )}
 
       {activeTab === 'three-way-match' && (
@@ -390,13 +520,16 @@ export function FinalViewsPanel({ authToken, authUser }: FinalViewsPanelProps) {
       )}
 
       {activeTab === 'batch-readiness' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
-          <div className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-md p-3 text-xs">
+        <SurfaceCard padding="md" elevation={1} className="space-y-4">
+          <div className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
             Execution status: <strong>PENDING_EXTERNAL_RAZORPAYX</strong> — read-only readiness
             count only; zero money movement occurs in this view.
           </div>
           {batchRes.status === 'error' && (
-            <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-md p-3 text-xs">
+            <div
+              role="alert"
+              className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
+            >
               {batchRes.errorCode}: {batchRes.error}
             </div>
           )}
@@ -406,7 +539,7 @@ export function FinalViewsPanel({ authToken, authUser }: FinalViewsPanelProps) {
             <MetricCard label="Submitted Pending" value={batchRes.status === 'live' && batchRes.data ? String(batchRes.data.submittedPendingCount) : '—'} />
             <MetricCard label="Disputed Closes" value={batchRes.status === 'live' && batchRes.data ? String(batchRes.data.disputedCount) : '—'} />
           </div>
-        </div>
+        </SurfaceCard>
       )}
     </section>
   );
@@ -423,16 +556,16 @@ function MetricCard({
 }) {
   return (
     <div
-      className={`border rounded-md p-3 ${
+      className={`border rounded-[var(--ao-radius-md)] p-3 ${
         accent === 'green'
-          ? 'border-[#BBF7D0] bg-[#F0FDF4]'
-          : 'border-[#E2E8F0] bg-[#F8FAFC]'
+          ? 'border-[var(--ao-success-border)] bg-[var(--ao-success-bg)]'
+          : 'border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]'
       }`}
     >
-      <p className="text-[11px] font-mono text-[#64748B] uppercase">{label}</p>
+      <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase">{label}</p>
       <p
-        className={`text-sm font-semibold mt-1 font-mono break-all ${
-          accent === 'green' ? 'text-[#14532D]' : 'text-[#0F172A]'
+        className={`text-sm font-semibold mt-1 font-mono tabular-nums break-all ${
+          accent === 'green' ? 'text-[var(--ao-success-fg)]' : 'text-[var(--ao-ink)]'
         }`}
       >
         {value}
