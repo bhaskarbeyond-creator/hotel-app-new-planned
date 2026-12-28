@@ -57,9 +57,14 @@ export function StatusPill({
   className = '',
 }: StatusPillProps) {
   const styles = PILL_STYLES[tone];
+  const wrapClass = className.includes('whitespace-')
+    ? ''
+    : label.length > 22
+      ? 'whitespace-normal'
+      : 'whitespace-nowrap';
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold border rounded-full whitespace-nowrap ${
+      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold border rounded-full max-w-full ${wrapClass} ${
         mono ? 'ao-tabular' : ''
       } ${styles.wrap} ${className}`.trim()}
     >

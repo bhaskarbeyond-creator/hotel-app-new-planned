@@ -309,4 +309,46 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     await expect(demoDetails).toBeVisible();
     expect(await demoDetails.evaluate((el) => (el as HTMLDetailsElement).open)).toBe(false);
   });
+
+  test('standalone /admin, /buyer, /agency, /worker routes have zero overflow and zero console errors at 1440x900', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    const severeConsoleErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        const text = msg.text();
+        if (!/WebSocket|favicon|401|net::ERR_CONNECTION_REFUSED/i.test(text)) {
+          severeConsoleErrors.push(text);
+        }
+      }
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const roleRoutes: ReadonlyArray<{ path: string; email: string }> = [
+      { path: '/admin', email: 'admin@atithiops.demo' },
+      { path: '/buyer', email: 'buyer@grandpalace.demo' },
+      { path: '/agency', email: 'agency@deccancrew.demo' },
+      { path: '/worker', email: 'worker@deccancrew.demo' },
+    ];
+
+    for (const route of roleRoutes) {
+      await page.goto(route.path);
+      await expect(page.locator('#product-email')).toHaveValue(route.email);
+      await expect(page.locator('#product-password')).toBeVisible();
+      await expect(page.getByTestId('primary-nav')).toHaveCount(0);
+
+      const overflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }));
+      expect(overflow.scrollWidth, `${route.path} desktop overflow`).toBeLessThanOrEqual(
+        overflow.innerWidth + 1
+      );
+    }
+
+    expect(pageErrors, `Uncaught pageerrors: ${pageErrors.join(' | ')}`).toEqual([]);
+    expect(severeConsoleErrors, `Severe console errors: ${severeConsoleErrors.join(' | ')}`).toEqual([]);
+  });
 });

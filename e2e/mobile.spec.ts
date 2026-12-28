@@ -435,4 +435,28 @@ test.describe('AtithiOps Wave T Mobile Viewport & Offline Recovery (375x812)', (
 
     expect(pageErrors, `Uncaught page errors: ${pageErrors.join(' | ')}`).toEqual([]);
   });
+
+  test('standalone /admin, /buyer, /agency, /worker have zero overflow and >=44px targets at 375x812', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    const roleRoutes: ReadonlyArray<{ path: string; email: string }> = [
+      { path: '/admin', email: 'admin@atithiops.demo' },
+      { path: '/buyer', email: 'buyer@grandpalace.demo' },
+      { path: '/agency', email: 'agency@deccancrew.demo' },
+      { path: '/worker', email: 'worker@deccancrew.demo' },
+    ];
+
+    for (const route of roleRoutes) {
+      await page.goto(route.path);
+      await expect(page.locator('#product-email')).toHaveValue(route.email);
+      await expect(page.getByTestId('primary-nav')).toHaveCount(0);
+      await assertNoHorizontalOverflow(page, `Standalone ${route.path}`);
+      await assertPrimaryTouchTargets(page, `Standalone ${route.path}`);
+    }
+
+    expect(pageErrors, `Uncaught page errors: ${pageErrors.join(' | ')}`).toEqual([]);
+  });
 });

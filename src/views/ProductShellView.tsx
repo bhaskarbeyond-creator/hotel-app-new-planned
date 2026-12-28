@@ -1,15 +1,27 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  Building2,
   CheckCircle2,
   ClipboardList,
+  FileSpreadsheet,
+  FileText,
+  Gavel,
+  LayoutDashboard,
   LogOut,
+  MapPin,
+  Menu,
   Plus,
   QrCode,
   RefreshCw,
+  Scale,
   Search,
+  Settings2,
   ShieldCheck,
   UserCheck,
   Users,
+  Wallet,
+  X,
 } from 'lucide-react';
 import {
   ConflictBanner,
@@ -32,6 +44,8 @@ import {
 } from '../components/AppStates';
 import { OfflineQrTokenCard, type QrTokenLifecycleStatus } from '../components/OfflineQrTokenCard';
 import { CITY_LAUNCH_REGISTRY, getPilotCity } from '../data/cityLaunchConfig';
+import { CITY_PREVIEW_GATE_COORDS } from '../data/policyPacks';
+import type { SupervisorSignOffCapture } from '../components/SupervisorSignOffPad';
 import {
   defaultOfflineActionQueue,
   parseV3GateTokenStructure,
@@ -87,6 +101,73 @@ import {
 } from '../ui';
 
 const LazyQrCameraScannerPanel = lazy(() => import('../components/QrCameraScannerPanel'));
+const LazyAdminControlsPanel = lazy(() => import('../components/AdminControlsPanel'));
+const LazyAgencyCsvImportPanel = lazy(() => import('../components/AgencyCsvImportPanel'));
+const LazyDayOneOpsPanel = lazy(() => import('../components/DayOneOpsPanel'));
+const LazyFinalSixOpsPanel = lazy(() => import('../components/FinalSixOpsPanel'));
+const LazyShellAuthOpsPanel = lazy(() => import('../components/ShellAuthOpsPanel'));
+const LazySupervisorSignOffPad = lazy(() => import('../components/SupervisorSignOffPad'));
+const LazyTeamLeadOpsPanel = lazy(() => import('../components/TeamLeadOpsPanel'));
+const LazyVenueGeofenceCard = lazy(() => import('../components/VenueGeofenceCard'));
+
+const LazyBuyerMusterPanel = lazy(() =>
+  import('../components/BuyerMusterPanel').then((m) => ({ default: m.BuyerMusterPanel }))
+);
+const LazyCommercialOpsPanel = lazy(() =>
+  import('../components/CommercialOpsPanel').then((m) => ({ default: m.CommercialOpsPanel }))
+);
+const LazyCoreOpsPanel = lazy(() =>
+  import('../components/CoreOpsPanel').then((m) => ({ default: m.CoreOpsPanel }))
+);
+const LazyDisputesOpsPanel = lazy(() =>
+  import('../components/DisputesOpsPanel').then((m) => ({ default: m.DisputesOpsPanel }))
+);
+const LazyDpdpConsentPanel = lazy(() =>
+  import('../components/DpdpConsentPanel').then((m) => ({ default: m.DpdpConsentPanel }))
+);
+const LazyFinalViewsPanel = lazy(() =>
+  import('../components/FinalViewsPanel').then((m) => ({ default: m.FinalViewsPanel }))
+);
+const LazyFinanceReportsPanel = lazy(() =>
+  import('../components/FinanceReportsPanel').then((m) => ({ default: m.FinanceReportsPanel }))
+);
+const LazyGovernanceOpsPanel = lazy(() =>
+  import('../components/GovernanceOpsPanel').then((m) => ({ default: m.GovernanceOpsPanel }))
+);
+const LazyMarketplaceOpsPanel = lazy(() =>
+  import('../components/MarketplaceOpsPanel').then((m) => ({ default: m.MarketplaceOpsPanel }))
+);
+const LazyOnboardingOpsPanel = lazy(() =>
+  import('../components/OnboardingOpsPanel').then((m) => ({ default: m.OnboardingOpsPanel }))
+);
+const LazyOpsEnginePanel = lazy(() =>
+  import('../components/OpsEnginePanel').then((m) => ({ default: m.OpsEnginePanel }))
+);
+const LazyOpsViewsPanel = lazy(() =>
+  import('../components/OpsViewsPanel').then((m) => ({ default: m.OpsViewsPanel }))
+);
+const LazyOwnerCommandCentrePanel = lazy(() =>
+  import('../components/OwnerCommandCentrePanel').then((m) => ({ default: m.OwnerCommandCentrePanel }))
+);
+const LazyPortalReadViewsPanel = lazy(() =>
+  import('../components/PortalReadViewsPanel').then((m) => ({ default: m.PortalReadViewsPanel }))
+);
+const LazyReadinessViewsPanel = lazy(() =>
+  import('../components/ReadinessViewsPanel').then((m) => ({ default: m.ReadinessViewsPanel }))
+);
+const LazyWorkerKycPanel = lazy(() =>
+  import('../components/WorkerKycPanel').then((m) => ({ default: m.WorkerKycPanel }))
+);
+const LazyWorkerMyShiftPanel = lazy(() =>
+  import('../components/WorkerMyShiftPanel').then((m) => ({ default: m.WorkerMyShiftPanel }))
+);
+const LazyWorkerTrustPanel = lazy(() =>
+  import('../components/WorkerTrustPanel').then((m) => ({ default: m.WorkerTrustPanel }))
+);
+
+function renderLazyPanel(node: React.ReactNode, label: string) {
+  return <Suspense fallback={<LoadingSkeleton rows={3} label={label} />}>{node}</Suspense>;
+}
 
 interface PilotHint {
   email: string;
@@ -206,6 +287,13 @@ const ROLE_WORKSPACE_EYEBROW: Record<UserRole, string> = {
   WORKER: 'Worker Shift Workspace · ₹0 Fee',
 };
 
+const DEFAULT_NAV_BY_ROLE: Record<UserRole, string> = {
+  ADMIN: 'command-centre',
+  BUYER: 'hotel-command',
+  AGENCY: 'agency-command',
+  WORKER: 'my-shift',
+};
+
 export function ProductShellView({
   authToken,
   onAuthTokenChange,
@@ -283,13 +371,24 @@ export function ProductShellView({
   const [email, setEmail] = useState(() => ROLE_DEFAULT_EMAIL[resolvedInitialRole]);
   const [tenantId, setTenantId] = useState('');
   const [role, setRole] = useState<UserRole>(() => resolvedInitialRole);
-  const [activeNavId, setActiveNavId] = useState<string>('bookings');
+  const [activeNavId, setActiveNavId] = useState<string>(() =>
+    standalone && authUser ? DEFAULT_NAV_BY_ROLE[authUser.role] : 'bookings'
+  );
+  const [moreDrawerOpen, setMoreDrawerOpen] = useState(false);
+  const [showVenueMap, setShowVenueMap] = useState(false);
+  const [showSignOffPad, setShowSignOffPad] = useState(false);
+  const [lastSignOff, setLastSignOff] = useState<SupervisorSignOffCapture | null>(null);
   useEffect(() => {
     if (!user && initialRoleHint) {
       setRole(initialRoleHint);
       setEmail(ROLE_DEFAULT_EMAIL[initialRoleHint]);
     }
   }, [initialRoleHint, user]);
+  useEffect(() => {
+    if (standalone && user) {
+      setActiveNavId((prev) => (prev === 'bookings' ? DEFAULT_NAV_BY_ROLE[user.role] : prev));
+    }
+  }, [standalone, user?.sub, user?.role]);
   const [password, setPassword] = useState('');
   const [loginLoading, setLoginLoading] = useState(false);
 
@@ -855,6 +954,11 @@ export function ProductShellView({
       resetDrafts();
     }
     setUser(meRes.data);
+    setActiveNavId(standalone ? DEFAULT_NAV_BY_ROLE[meRes.data.role] : 'bookings');
+    setMoreDrawerOpen(false);
+    setShowVenueMap(false);
+    setShowSignOffPad(false);
+    setLastSignOff(null);
     setCooldownSeconds(0);
     setToast(`Signed in as ${meRes.data.displayName} (${meRes.data.role})`);
     if (standalone && onNavigate) {
@@ -1586,28 +1690,8 @@ export function ProductShellView({
   };
 
   const offlineBadgeCount = pendingOfflineActions.length + expiredOfflineActions.length;
-  const railItems: AppShellRailItem[] = [
-    {
-      id: 'bookings',
-      label: 'Bookings',
-      icon: <ClipboardList className="h-4 w-4" />,
-      badgeCount: bookingsTotal,
-    },
-    ...(user && (user.role === 'BUYER' || user.role === 'ADMIN')
-      ? [
-          {
-            id: 'create',
-            label: 'New Booking',
-            icon: <Plus className="h-4 w-4" />,
-          },
-        ]
-      : []),
-    {
-      id: 'detail',
-      label: 'Shift & QR Gate',
-      icon: <QrCode className="h-4 w-4" />,
-    },
-    ...(offlineBadgeCount > 0
+  const offlineNavItem: AppShellRailItem[] =
+    offlineBadgeCount > 0
       ? [
           {
             id: 'offline',
@@ -1616,28 +1700,149 @@ export function ProductShellView({
             badgeCount: offlineBadgeCount,
           },
         ]
+      : [];
+
+  const railItems: AppShellRailItem[] =
+    standalone && user
+      ? user.role === 'ADMIN'
+        ? [
+            { id: 'command-centre', label: 'Command', icon: <LayoutDashboard className="h-4 w-4" /> },
+            { id: 'bookings', label: 'Bookings', icon: <ClipboardList className="h-4 w-4" />, badgeCount: bookingsTotal },
+            { id: 'create', label: 'New Booking', icon: <Plus className="h-4 w-4" /> },
+            { id: 'detail', label: 'Shift & QR Gate', icon: <QrCode className="h-4 w-4" /> },
+            { id: 'tenants-flags', label: 'Tenants & Flags', icon: <Settings2 className="h-4 w-4" /> },
+            { id: 'team-leads', label: 'Team Leads', icon: <Users className="h-4 w-4" /> },
+            { id: 'finance-gst', label: 'Finance & GST', icon: <Wallet className="h-4 w-4" /> },
+            { id: 'disputes-trust', label: 'Disputes & Trust', icon: <Scale className="h-4 w-4" /> },
+            { id: 'compliance-dpdp', label: 'DPDP & Vault', icon: <ShieldCheck className="h-4 w-4" /> },
+            { id: 'governance-ops', label: 'Governance', icon: <Gavel className="h-4 w-4" /> },
+            { id: 'adapters-final', label: 'Adapters & Final', icon: <FileText className="h-4 w-4" /> },
+            ...offlineNavItem,
+          ]
+        : user.role === 'BUYER'
+          ? [
+              { id: 'hotel-command', label: 'Hotel Home', icon: <Building2 className="h-4 w-4" /> },
+              { id: 'bookings', label: 'Bookings', icon: <ClipboardList className="h-4 w-4" />, badgeCount: bookingsTotal },
+              { id: 'create', label: 'New Booking', icon: <Plus className="h-4 w-4" /> },
+              { id: 'detail', label: 'QR & Sign-Off', icon: <QrCode className="h-4 w-4" /> },
+              { id: 'ot-corrections', label: 'OT & Edits', icon: <AlertTriangle className="h-4 w-4" /> },
+              { id: 'venue-onboarding', label: 'Venue Map', icon: <MapPin className="h-4 w-4" /> },
+              { id: 'team-leads', label: 'Team Leads', icon: <Users className="h-4 w-4" /> },
+              { id: 'invoices-gst', label: 'Invoices & GST', icon: <Wallet className="h-4 w-4" /> },
+              { id: 'disputes', label: 'Disputes', icon: <Scale className="h-4 w-4" /> },
+              ...offlineNavItem,
+            ]
+          : user.role === 'AGENCY'
+            ? [
+                { id: 'agency-command', label: 'Agency Home', icon: <LayoutDashboard className="h-4 w-4" /> },
+                { id: 'bookings', label: 'Bookings', icon: <ClipboardList className="h-4 w-4" />, badgeCount: bookingsTotal },
+                { id: 'detail', label: 'Roster & QR Gate', icon: <QrCode className="h-4 w-4" /> },
+                { id: 'csv-import', label: 'CSV Import', icon: <FileSpreadsheet className="h-4 w-4" /> },
+                { id: 'compliance-vault', label: 'Vault & Ready', icon: <ShieldCheck className="h-4 w-4" /> },
+                { id: 'onboarding', label: 'Onboarding', icon: <Building2 className="h-4 w-4" /> },
+                { id: 'team-leads', label: 'Team Leads', icon: <Users className="h-4 w-4" /> },
+                { id: 'disputes', label: 'Disputes', icon: <Scale className="h-4 w-4" /> },
+                ...offlineNavItem,
+              ]
+            : [
+                { id: 'my-shift', label: 'My Shift', icon: <ClipboardList className="h-4 w-4" /> },
+                { id: 'scan-qr', label: 'Scan QR', icon: <QrCode className="h-4 w-4" /> },
+                { id: 'earnings', label: 'Earnings', icon: <Wallet className="h-4 w-4" /> },
+                { id: 'trust-kyc', label: 'Trust & KYC', icon: <ShieldCheck className="h-4 w-4" /> },
+                ...offlineNavItem,
+              ]
+      : [
+          {
+            id: 'bookings',
+            label: 'Bookings',
+            icon: <ClipboardList className="h-4 w-4" />,
+            badgeCount: bookingsTotal,
+          },
+          ...(user && (user.role === 'BUYER' || user.role === 'ADMIN')
+            ? [
+                {
+                  id: 'create',
+                  label: 'New Booking',
+                  icon: <Plus className="h-4 w-4" />,
+                },
+              ]
+            : []),
+          {
+            id: 'detail',
+            label: 'Shift & QR Gate',
+            icon: <QrCode className="h-4 w-4" />,
+          },
+          ...offlineNavItem,
+        ];
+
+  const effectiveNavId =
+    user && railItems.some((item) => item.id === activeNavId)
+      ? activeNavId
+      : standalone && user
+        ? DEFAULT_NAV_BY_ROLE[user.role]
+        : 'bookings';
+
+  const toShortDockLabel = (label: string) =>
+    label === 'Shift & QR Gate' || label === 'Roster & QR Gate' || label === 'QR & Sign-Off'
+      ? 'QR Gate'
+      : label === 'Offline Queue'
+        ? 'Queue'
+        : label === 'New Booking'
+          ? 'New'
+          : label === 'Hotel Home' || label === 'Agency Home' || label === 'Command'
+            ? 'Home'
+            : label === 'Trust & KYC'
+              ? 'KYC'
+              : label;
+
+  const hasOverflowDockItems = railItems.length > 4;
+  const dockPrimaryItems = hasOverflowDockItems ? railItems.slice(0, 4) : railItems;
+  const dockOverflowItems = hasOverflowDockItems ? railItems.slice(4) : [];
+  const isOverflowActive = dockOverflowItems.some((item) => item.id === effectiveNavId);
+
+  const dockItems: MobileBottomDockItem[] = [
+    ...dockPrimaryItems.map((item) => ({
+      id: item.id,
+      label: toShortDockLabel(item.label),
+      icon: item.icon ?? <ClipboardList className="h-4 w-4" />,
+      badgeCount: item.badgeCount,
+    })),
+    ...(hasOverflowDockItems
+      ? [
+          {
+            id: '__more__',
+            label: 'More',
+            icon: <Menu className="h-4 w-4" />,
+            badgeCount: dockOverflowItems.reduce((sum, item) => sum + (item.badgeCount ?? 0), 0) || undefined,
+          },
+        ]
       : []),
   ];
-  const dockItems: MobileBottomDockItem[] = railItems.slice(0, 5).map((item) => ({
-    id: item.id,
-    label: item.label === 'Shift & QR Gate' ? 'QR Gate' : item.label === 'Offline Queue' ? 'Queue' : item.label === 'New Booking' ? 'New' : item.label,
-    icon: item.icon ?? <ClipboardList className="h-4 w-4" />,
-    badgeCount: item.badgeCount,
-  }));
 
   const handleShellNavSelect = (id: string) => {
+    if (id === '__more__') {
+      setMoreDrawerOpen((prev) => !prev);
+      return;
+    }
     setActiveNavId(id);
+    setMoreDrawerOpen(false);
     if (typeof document === 'undefined') return;
-    const targetId =
-      id === 'create'
-        ? 'new-booking-title'
-        : id === 'detail'
-          ? 'live-booking-detail-section'
-          : id === 'offline'
-            ? 'live-offline-queue-section'
-            : 'booking-search';
-    const el = document.getElementById(targetId);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (id === 'create' || id === 'detail' || id === 'offline' || id === 'bookings') {
+      const targetId =
+        id === 'create'
+          ? 'new-booking-title'
+          : id === 'detail'
+            ? 'live-booking-detail-section'
+            : id === 'offline'
+              ? 'live-offline-queue-section'
+              : 'booking-search';
+      requestAnimationFrame(() => {
+        const el = document.getElementById(targetId);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    } else if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const renderHintButtons = (compact = false) => (
@@ -1759,7 +1964,7 @@ export function ProductShellView({
   return (
     <div className={standalone ? 'min-h-screen flex flex-col bg-[var(--ao-canvas)] text-[var(--ao-ink)]' : 'space-y-6'}>
       {standalone && !user ? (
-        <header className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 pt-4 flex items-center justify-between gap-3">
+        <header className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 pt-4 flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => onNavigate?.('/')}
@@ -1775,41 +1980,78 @@ export function ProductShellView({
           />
         </header>
       ) : (
-        <TopAppBar
-          eyebrow={
-            standalone && user
-              ? ROLE_WORKSPACE_EYEBROW[user.role]
-              : isAdminDeepLink
-                ? 'AtithiOps HQ · Operator Command'
-                : `Live Workspace · ${pilotCity.name} (${pilotCity.code})`
-          }
-          title={
-            standalone && user
-              ? user.displayName
-              : 'Banquet Reconciliation Lite — Live App (/api/v1)'
-          }
-          subtitle={
-            standalone && user
-              ? `${pilotCity.name} · ${pilotCity.currency} · ${pilotCity.timezone}`
-              : `Audience: ${audience} · Persistence: ${persistenceMode} · ${pilotCity.currency} · ${pilotCity.timezone}`
-          }
-          roleBadge={
-            <StatusPill
-              tone={user ? 'petrol' : isAdminDeepLink ? 'warn' : 'neutral'}
-              label={user ? (standalone ? user.role : `ROLE: ${user.role}`) : isAdminDeepLink ? 'ADMIN HQ' : 'SIGN IN'}
-              mono
-            />
-          }
-          leadingAction={<BrandMonogram size={32} tone={isAdminDeepLink || (standalone && user?.role === 'ADMIN') ? 'brass' : 'petrol'} title="" />}
-          secondaryActions={
-            <div className="flex flex-wrap items-center gap-2">
+        <>
+          <TopAppBar
+            eyebrow={
+              standalone && user
+                ? ROLE_WORKSPACE_EYEBROW[user.role]
+                : isAdminDeepLink
+                  ? 'AtithiOps HQ · Operator Command'
+                  : `Live Workspace · ${pilotCity.name} (${pilotCity.code})`
+            }
+            title={
+              standalone && user
+                ? user.displayName
+                : 'Banquet Reconciliation Lite — Live App (/api/v1)'
+            }
+            subtitle={
+              standalone && user
+                ? `${pilotCity.name} · ${pilotCity.currency} · ${pilotCity.timezone}`
+                : `Audience: ${audience} · Persistence: ${persistenceMode} · ${pilotCity.currency} · ${pilotCity.timezone}`
+            }
+            roleBadge={
+              <StatusPill
+                tone={user ? 'petrol' : isAdminDeepLink ? 'warn' : 'neutral'}
+                label={user ? (standalone ? user.role : `ROLE: ${user.role}`) : isAdminDeepLink ? 'ADMIN HQ' : 'SIGN IN'}
+                mono
+              />
+            }
+            leadingAction={<BrandMonogram size={32} tone={isAdminDeepLink || (standalone && user?.role === 'ADMIN') ? 'brass' : 'petrol'} title="" />}
+            secondaryActions={
+              <div className="hidden sm:flex flex-wrap items-center gap-2">
+                <LanguageSelectorPill
+                  value={lang}
+                  onChange={setLang}
+                  groupLabel={t('app.langSelectorLabel')}
+                />
+                {user && lastSyncedAt && (
+                  <StaleDataChip
+                    lastSyncedLabel={lastSyncedAt}
+                    onRefresh={() => {
+                      void loadBookings();
+                      if (selectedId) void loadBookingDetail(selectedId);
+                    }}
+                  />
+                )}
+              </div>
+            }
+            primaryAction={
+              user ? (
+                <Button
+                  variant="secondary"
+                  onClick={handleLogout}
+                  disabled={actionBusy}
+                  leftIcon={<LogOut className="h-3.5 w-3.5" aria-hidden="true" />}
+                  className="text-xs"
+                >
+                  {t('auth.signOut')}
+                </Button>
+              ) : undefined
+            }
+            className={
+              standalone
+                ? 'bg-[var(--ao-surface)] border-b border-[var(--ao-border)]'
+                : 'rounded-[var(--ao-radius-card)] border shadow-[var(--ao-elevation-1)]'
+            }
+          />
+          {user && (
+            <div className="sm:hidden flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-[var(--ao-surface)] border-b border-[var(--ao-border)]">
               <LanguageSelectorPill
                 value={lang}
                 onChange={setLang}
                 groupLabel={t('app.langSelectorLabel')}
-                className="hidden sm:inline-flex"
               />
-              {user && lastSyncedAt && (
+              {lastSyncedAt && (
                 <StaleDataChip
                   lastSyncedLabel={lastSyncedAt}
                   onRefresh={() => {
@@ -1819,26 +2061,8 @@ export function ProductShellView({
                 />
               )}
             </div>
-          }
-          primaryAction={
-            user ? (
-              <Button
-                variant="secondary"
-                onClick={handleLogout}
-                disabled={actionBusy}
-                leftIcon={<LogOut className="h-3.5 w-3.5" aria-hidden="true" />}
-                className="text-xs"
-              >
-                {t('auth.signOut')}
-              </Button>
-            ) : undefined
-          }
-          className={
-            standalone
-              ? 'bg-[var(--ao-surface)] border-b border-[var(--ao-border)]'
-              : 'rounded-[var(--ao-radius-card)] border shadow-[var(--ao-elevation-1)]'
-          }
-        />
+          )}
+        </>
       )}
 
       <div className={standalone ? 'flex-1 w-full max-w-[1320px] mx-auto px-4 sm:px-6 py-6 space-y-6' : 'space-y-6'}>
@@ -1963,7 +2187,7 @@ export function ProductShellView({
             <AppShellRail
               roleLabel={`${user.role} Workspace`}
               items={railItems}
-              activeId={activeNavId}
+              activeId={effectiveNavId}
               onSelect={handleShellNavSelect}
               ariaLabel="Live workspace navigation"
               footerSlot={
@@ -2098,6 +2322,191 @@ export function ProductShellView({
             </section>
           )}
 
+          {standalone && effectiveNavId === 'command-centre' && user.role === 'ADMIN' &&
+            renderLazyPanel(<LazyOwnerCommandCentrePanel authToken={token} authUser={user} />, 'Loading Operator Command Centre…')}
+
+          {standalone && effectiveNavId === 'tenants-flags' && user.role === 'ADMIN' &&
+            renderLazyPanel(<LazyAdminControlsPanel authToken={token} authUser={user} />, 'Loading Tenant & Feature Flag Controls…')}
+
+          {standalone && effectiveNavId === 'team-leads' &&
+            renderLazyPanel(<LazyTeamLeadOpsPanel authToken={token} authUser={user} />, 'Loading Team Leads & Attendance Ops…')}
+
+          {standalone && effectiveNavId === 'finance-gst' && user.role === 'ADMIN' && (
+            <div className="space-y-6">
+              {renderLazyPanel(<LazyFinanceReportsPanel authToken={token} authUser={user} />, 'Loading Finance Reports…')}
+              {renderLazyPanel(<LazyCommercialOpsPanel authToken={token} authUser={user} />, 'Loading Commercial GST & Settlements…')}
+            </div>
+          )}
+
+          {standalone && (effectiveNavId === 'disputes-trust' || effectiveNavId === 'disputes') &&
+            renderLazyPanel(<LazyDisputesOpsPanel authToken={token} authUser={user} />, 'Loading Disputes & Recovery Split…')}
+
+          {standalone && effectiveNavId === 'compliance-dpdp' && user.role === 'ADMIN' && (
+            <div className="space-y-6">
+              {renderLazyPanel(<LazyDpdpConsentPanel authToken={token} currentUserId={user.sub} />, 'Loading DPDP Consent Console…')}
+              {renderLazyPanel(<LazyMarketplaceOpsPanel authToken={token} authUser={user} />, 'Loading Marketplace Compliance…')}
+              {renderLazyPanel(<LazyReadinessViewsPanel authToken={token} authUser={user} />, 'Loading Readiness Views…')}
+            </div>
+          )}
+
+          {standalone && effectiveNavId === 'governance-ops' && user.role === 'ADMIN' && (
+            <div className="space-y-6">
+              {renderLazyPanel(<LazyGovernanceOpsPanel authToken={token} authUser={user} />, 'Loading Governance Ops…')}
+              {renderLazyPanel(<LazyOpsEnginePanel authToken={token} authUser={user} />, 'Loading Ops Engine…')}
+              {renderLazyPanel(<LazyOpsViewsPanel authToken={token} authUser={user} />, 'Loading Operational Views…')}
+            </div>
+          )}
+
+          {standalone && effectiveNavId === 'adapters-final' && user.role === 'ADMIN' && (
+            <div className="space-y-6">
+              {renderLazyPanel(<LazyFinalSixOpsPanel authToken={token} authUser={user} />, 'Loading Final Ops & Density…')}
+              {renderLazyPanel(<LazyFinalViewsPanel authToken={token} authUser={user} />, 'Loading Final Read Views…')}
+              {renderLazyPanel(<LazyShellAuthOpsPanel authToken={token} authUser={user} />, 'Loading Shell & Auth Ops…')}
+            </div>
+          )}
+
+          {standalone && effectiveNavId === 'hotel-command' && user.role === 'BUYER' && (
+            <div className="space-y-6">
+              {renderLazyPanel(
+                <LazyBuyerMusterPanel
+                  isAuthenticated={Boolean(token)}
+                  authToken={token}
+                  bookingId={detail?.booking.id ?? null}
+                  authUserRole={user.role}
+                />,
+                'Loading Hotel Muster Board…'
+              )}
+              {renderLazyPanel(<LazyPortalReadViewsPanel authToken={token} authUser={user} />, 'Loading Hotel Portal Views…')}
+            </div>
+          )}
+
+          {standalone && effectiveNavId === 'ot-corrections' && user.role === 'BUYER' &&
+            renderLazyPanel(<LazyCoreOpsPanel authToken={token} authUser={user} />, 'Loading OT & Shift Corrections…')}
+
+          {standalone && effectiveNavId === 'venue-onboarding' && user.role === 'BUYER' && (() => {
+            const previewCoords = CITY_PREVIEW_GATE_COORDS[pilotCity.code];
+            return (
+              <div className="space-y-6">
+                {previewCoords && (
+                  <SurfaceCard elevation={1} padding="md" className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <h2 className="text-sm font-semibold text-[var(--ao-ink)]">
+                          Venue Geofence Gate Preview ({pilotCity.name})
+                        </h2>
+                        <p className="text-xs text-[var(--ao-muted)]">
+                          Venue-pin-only gate boundary ({pilotCity.defaultGeofenceRadiusMeters}m default). Never plots worker GPS locations.
+                        </p>
+                      </div>
+                      <Button
+                        variant="secondary"
+                        onClick={() => setShowVenueMap((prev) => !prev)}
+                        leftIcon={<MapPin className="h-3.5 w-3.5" aria-hidden="true" />}
+                        className="text-xs"
+                      >
+                        {showVenueMap ? 'Hide Venue Map' : 'Show Venue Map'}
+                      </Button>
+                    </div>
+                    {showVenueMap &&
+                      renderLazyPanel(
+                        <LazyVenueGeofenceCard
+                          venueName={`${pilotCity.name} Pilot Venue`}
+                          gateLabel={previewCoords.gateLabel}
+                          gate={{ lat: previewCoords.lat, lng: previewCoords.lng }}
+                          radiusMeters={pilotCity.defaultGeofenceRadiusMeters}
+                        />,
+                        'Loading venue geofence map…'
+                      )}
+                  </SurfaceCard>
+                )}
+                {renderLazyPanel(<LazyOnboardingOpsPanel authToken={token} authUser={user} />, 'Loading Venue Onboarding…')}
+              </div>
+            );
+          })()}
+
+          {standalone && effectiveNavId === 'invoices-gst' && user.role === 'BUYER' && (
+            <div className="space-y-6">
+              {renderLazyPanel(<LazyCommercialOpsPanel authToken={token} authUser={user} />, 'Loading Invoices & GST…')}
+              {renderLazyPanel(<LazyOpsViewsPanel authToken={token} authUser={user} />, 'Loading Billing Views…')}
+            </div>
+          )}
+
+          {standalone && effectiveNavId === 'agency-command' && user.role === 'AGENCY' && (
+            <div className="space-y-6">
+              {renderLazyPanel(<LazyPortalReadViewsPanel authToken={token} authUser={user} />, 'Loading Agency Bookings…')}
+              {renderLazyPanel(<LazyDayOneOpsPanel authToken={token} authUser={user} />, 'Loading Day-One Agency Ops…')}
+            </div>
+          )}
+
+          {standalone && effectiveNavId === 'csv-import' && user.role === 'AGENCY' &&
+            renderLazyPanel(<LazyAgencyCsvImportPanel />, 'Loading CSV Roster Importer…')}
+
+          {standalone && effectiveNavId === 'compliance-vault' && user.role === 'AGENCY' && (
+            <div className="space-y-6">
+              {renderLazyPanel(<LazyMarketplaceOpsPanel authToken={token} authUser={user} />, 'Loading Compliance Vault…')}
+              {renderLazyPanel(<LazyReadinessViewsPanel authToken={token} authUser={user} />, 'Loading Readiness Checklist…')}
+            </div>
+          )}
+
+          {standalone && effectiveNavId === 'onboarding' && user.role === 'AGENCY' &&
+            renderLazyPanel(<LazyOnboardingOpsPanel authToken={token} authUser={user} />, 'Loading Agency Onboarding…')}
+
+          {standalone && effectiveNavId === 'my-shift' && user.role === 'WORKER' &&
+            renderLazyPanel(
+              <LazyWorkerMyShiftPanel
+                authToken={token}
+                shiftCode={detail?.booking.id ?? undefined}
+                roleTitle={detail?.booking.roleCode ?? undefined}
+                venueName={detail?.booking.title ?? undefined}
+              />,
+              'Loading My Shift…'
+            )}
+
+          {standalone && effectiveNavId === 'earnings' && user.role === 'WORKER' &&
+            renderLazyPanel(
+              <LazyFinalSixOpsPanel authToken={token} authUser={user} initialScreen="W-06" />,
+              'Loading Earnings & Payouts…'
+            )}
+
+          {standalone && effectiveNavId === 'trust-kyc' && user.role === 'WORKER' && (
+            <div className="space-y-6">
+              {renderLazyPanel(<LazyWorkerKycPanel authToken={token} />, 'Loading Worker KYC…')}
+              {renderLazyPanel(<LazyWorkerTrustPanel authToken={token} authUser={user} />, 'Loading Trust & Reliability…')}
+              {renderLazyPanel(<LazyTeamLeadOpsPanel authToken={token} authUser={user} />, 'Loading Shift Support…')}
+              {renderLazyPanel(<LazyDpdpConsentPanel authToken={token} currentUserId={user.sub} />, 'Loading DPDP Privacy Consent…')}
+            </div>
+          )}
+
+          {standalone && effectiveNavId === 'scan-qr' && user.role === 'WORKER' && detail?.assignments[0] && (
+            <SurfaceCard elevation={1} padding="md" className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="text-sm font-semibold text-[var(--ao-ink)]">Shift QR Camera Scanner</h2>
+                  <p className="text-xs text-[var(--ao-muted)]">
+                    Scan or paste a signed gate token for {detail.booking.title}. Offline scans stay queued until verified online.
+                  </p>
+                </div>
+              </div>
+              {renderLazyPanel(
+                <LazyQrCameraScannerPanel
+                  assignmentId={activeScannerAssignmentId ?? detail.assignments[0].id}
+                  defaultPurpose={detail.assignments[0].checkedInAt ? 'CHECK_OUT' : 'CHECK_IN'}
+                  online={online}
+                  busy={actionBusy}
+                  onSubmitSignedToken={handleRedeemSignedToken}
+                  onClose={() => setActiveNavId('my-shift')}
+                />,
+                'Loading camera QR scanner…'
+              )}
+            </SurfaceCard>
+          )}
+
+          {(!standalone ||
+            effectiveNavId === 'bookings' ||
+            effectiveNavId === 'create' ||
+            effectiveNavId === 'detail' ||
+            effectiveNavId === 'scan-qr' ||
+            effectiveNavId === 'offline') && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-5 space-y-4">
               <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-4 space-y-3">
@@ -2218,7 +2627,8 @@ export function ProductShellView({
                 )}
               </div>
 
-              {(user.role === 'BUYER' || user.role === 'ADMIN') ? (
+              {(effectiveNavId === 'create' || (!standalone && (user.role === 'BUYER' || user.role === 'ADMIN'))) &&
+                ((user.role === 'BUYER' || user.role === 'ADMIN') ? (
                 <form
                   onSubmit={handleCreateBooking}
                   className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-4 space-y-3"
@@ -2329,7 +2739,7 @@ export function ProductShellView({
                   roleLabel={user.role}
                   message="Only BUYER or ADMIN roles can create new banquet bookings."
                 />
-              )}
+              ))}
             </div>
 
             <div id="live-booking-detail-section" className="lg:col-span-7 space-y-4">
@@ -2373,6 +2783,43 @@ export function ProductShellView({
                         </div>
                       )}
                   </div>
+
+                  {standalone && user.role === 'BUYER' && (
+                    <SurfaceCard elevation={1} padding="md" className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Supervisor Sign-Off Pad</h3>
+                          <p className="text-xs text-[var(--ao-muted)]">
+                            Capture drawn or typed attestation bound to {detail.booking.title} (local SHA-256 preview).
+                          </p>
+                        </div>
+                        <Button
+                          variant="secondary"
+                          onClick={() => setShowSignOffPad((prev) => !prev)}
+                          className="text-xs"
+                        >
+                          {showSignOffPad ? 'Hide Sign-Off Pad' : 'Open Sign-Off Pad'}
+                        </Button>
+                      </div>
+                      {lastSignOff && (
+                        <p className="text-xs font-mono text-[var(--ao-success-fg)] break-all">
+                          Captured ({lastSignOff.method}) · sha256: {lastSignOff.sha256Hex.slice(0, 16)}…
+                        </p>
+                      )}
+                      {showSignOffPad &&
+                        renderLazyPanel(
+                          <LazySupervisorSignOffPad
+                            signerLabel={user.displayName}
+                            disabled={actionBusy}
+                            onCapture={(capture) => {
+                              setLastSignOff(capture);
+                              setToast('Supervisor sign-off captured locally (SHA-256 computed).');
+                            }}
+                          />,
+                          'Loading supervisor sign-off pad…'
+                        )}
+                    </SurfaceCard>
+                  )}
 
                   {/* Roster Assignments & Purpose-Bound QR Gate Flow */}
                   <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-3">
@@ -2720,11 +3167,51 @@ export function ProductShellView({
               )}
             </div>
           </div>
+          )}
           </div>
           <div className="lg:hidden sticky bottom-0 z-[var(--ao-z-header)] w-full">
+            {moreDrawerOpen && hasOverflowDockItems && (
+              <div
+                role="dialog"
+                aria-label="More workspace sections"
+                className="bg-[var(--ao-surface)] border-t border-[var(--ao-border-strong)] shadow-[var(--ao-elevation-2)] p-4 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--ao-border)]">
+                  <span className="text-xs font-semibold text-[var(--ao-ink)]">More Sections</span>
+                  <button
+                    type="button"
+                    onClick={() => setMoreDrawerOpen(false)}
+                    aria-label="Close more menu"
+                    className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 rounded-[var(--ao-radius-sm)] text-[var(--ao-muted)] hover:bg-[var(--ao-tonal-soft)]"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {dockOverflowItems.map((item) => {
+                    const isActive = effectiveNavId === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleShellNavSelect(item.id)}
+                        className={`ao-focus flex items-center gap-2 min-h-11 px-3 py-2 text-xs font-medium rounded-[var(--ao-radius-md)] border text-left ${
+                          isActive
+                            ? 'border-[var(--ao-petrol)] bg-[var(--ao-petrol-tint)] text-[var(--ao-petrol)]'
+                            : 'border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] hover:bg-[var(--ao-tonal-soft)]'
+                        }`}
+                      >
+                        <span className="shrink-0" aria-hidden="true">{item.icon}</span>
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <MobileBottomDock
               items={dockItems}
-              activeId={activeNavId}
+              activeId={isOverflowActive ? '__more__' : effectiveNavId}
               onSelect={handleShellNavSelect}
               ariaLabel="Mobile live workspace navigation"
             />
