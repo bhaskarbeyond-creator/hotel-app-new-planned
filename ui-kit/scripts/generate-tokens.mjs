@@ -57,6 +57,8 @@ const contrastChecks = [
   ['dangerFg / dangerBg', c.semantic.danger.fg.$value, c.semantic.danger.bg.$value, 4.5],
   ['brassChart / card (UI 3:1)', c.brand.brassChart.$value, c.surface.card.$value, 3.0],
   ['border.control / card (UI 3:1)', c.border.control.$value, c.surface.card.$value, 3.0],
+  ['border.control / canvas (UI 3:1)', c.border.control.$value, c.surface.canvas.$value, 3.0],
+  ['disabledFg / disabledBg (4.5:1)', tokens.interaction.disabledFg.$value, tokens.interaction.disabledBg.$value, 4.5],
 ];
 
 let failed = false;
@@ -141,9 +143,14 @@ const css = `/* GENERATED FROM ui-kit/tokens/tokens.json — DO NOT EDIT MANUALL
   --ao-radius-hero: ${tokens.radius.hero}px;
   --ao-radius-pill: ${tokens.radius.pill}px;
 
-  /* Elevation & Motion */
+  /* Elevation, Interaction & Motion */
   --ao-shadow-sm: ${tokens.elevation.sm};
   --ao-shadow-md: ${tokens.elevation.md};
+  --ao-focus-ring: ${tokens.interaction.focusRing.$value};
+  --ao-hover-tint: ${tokens.interaction.hoverTint.$value};
+  --ao-pressed-dark: ${tokens.interaction.pressedDark.$value};
+  --ao-disabled-bg: ${tokens.interaction.disabledBg.$value};
+  --ao-disabled-fg: ${tokens.interaction.disabledFg.$value};
   --ao-ease: ${tokens.motion.easing};
   --ao-dur-fast: ${tokens.motion.fastMs}ms;
   --ao-dur-normal: ${tokens.motion.normalMs}ms;
@@ -251,6 +258,15 @@ public enum AtithiTheme {
 
     public enum TouchTarget {
         public static let minSize: CGFloat = ${tokens.touchTarget.iosMinPt}
+        public static let homeIndicatorPadding: CGFloat = ${tokens.safeArea.iosHomeIndicatorPt}
+    }
+
+    public enum Interaction {
+        public static let focusRing = Color(hex: ${hexSwift(tokens.interaction.focusRing.$value)})
+        public static let hoverTint = Color(hex: ${hexSwift(tokens.interaction.hoverTint.$value)})
+        public static let pressedDark = Color(hex: ${hexSwift(tokens.interaction.pressedDark.$value)})
+        public static let disabledBg = Color(hex: ${hexSwift(tokens.interaction.disabledBg.$value)})
+        public static let disabledFg = Color(hex: ${hexSwift(tokens.interaction.disabledFg.$value)})
     }
 
     public enum Typography {
@@ -334,6 +350,12 @@ object AtithiThemeTokens {
     val Space3xl = ${tokens.spacing['3xl']}.dp
 
     val MinTouchTarget = ${tokens.touchTarget.androidMinDp}.dp
+    val NavBarSafePadding = ${tokens.safeArea.androidNavBarDp}.dp
+    val FocusRing = Color(${hexKt(tokens.interaction.focusRing.$value)})
+    val HoverTint = Color(${hexKt(tokens.interaction.hoverTint.$value)})
+    val PressedDark = Color(${hexKt(tokens.interaction.pressedDark.$value)})
+    val DisabledBg = Color(${hexKt(tokens.interaction.disabledBg.$value)})
+    val DisabledFg = Color(${hexKt(tokens.interaction.disabledFg.$value)})
 }
 
 val AtithiLightColorScheme = lightColorScheme(

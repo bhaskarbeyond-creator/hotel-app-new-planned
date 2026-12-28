@@ -61,6 +61,15 @@ public enum AtithiTheme {
 
     public enum TouchTarget {
         public static let minSize: CGFloat = 44
+        public static let homeIndicatorPadding: CGFloat = 34
+    }
+
+    public enum Interaction {
+        public static let focusRing = Color(hex: 0x14454C)
+        public static let hoverTint = Color(hex: 0xE8F1F2)
+        public static let pressedDark = Color(hex: 0x0D3035)
+        public static let disabledBg = Color(hex: 0xEFEEE9)
+        public static let disabledFg = Color(hex: 0x52606C)
     }
 
     public enum Typography {

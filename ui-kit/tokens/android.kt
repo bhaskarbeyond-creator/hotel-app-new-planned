@@ -57,6 +57,12 @@ object AtithiThemeTokens {
     val Space3xl = 48.dp
 
     val MinTouchTarget = 48.dp
+    val NavBarSafePadding = 48.dp
+    val FocusRing = Color(0xFF14454C)
+    val HoverTint = Color(0xFFE8F1F2)
+    val PressedDark = Color(0xFF0D3035)
+    val DisabledBg = Color(0xFFEFEEE9)
+    val DisabledFg = Color(0xFF52606C)
 }
 
 val AtithiLightColorScheme = lightColorScheme(
