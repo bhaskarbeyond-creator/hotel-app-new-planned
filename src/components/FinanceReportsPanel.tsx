@@ -12,7 +12,7 @@ import React, { useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { BarChart3, ShieldAlert } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
-import { StatusPill, SurfaceCard } from '../ui';
+import { GstSplitDonut, SettlementWaterfall, StatusPill, SurfaceCard } from '../ui';
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import {
@@ -314,9 +314,28 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
             />
           </div>
           {tbRes.status === 'live' && tbRes.data && (
-            <p className="text-[11px] font-mono tabular-nums text-[var(--ao-muted)]">
-              Source: {tbRes.data.source} · Generated {tbRes.data.generatedAt}
-            </p>
+            <>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
+                <SettlementWaterfall
+                  title="Ledger settlement waterfall (live PG16 paise)"
+                  basePayoutPaise={tbRes.data.invoices.taxablePaise}
+                  gstPaise={tbRes.data.invoices.gstPaise}
+                  workerFeePaise={0}
+                />
+                <GstSplitDonut
+                  label="GST split (CGST / SGST — live taxable base)"
+                  taxableAmountPaise={tbRes.data.invoices.taxablePaise}
+                  gstRateBps={
+                    tbRes.data.invoices.taxablePaise > 0
+                      ? Math.round((tbRes.data.invoices.gstPaise / tbRes.data.invoices.taxablePaise) * 10000)
+                      : 1800
+                  }
+                />
+              </div>
+              <p className="text-[11px] font-mono tabular-nums text-[var(--ao-muted)]">
+                Source: {tbRes.data.source} · Generated {tbRes.data.generatedAt}
+              </p>
+            </>
           )}
         </SurfaceCard>
       )}

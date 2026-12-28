@@ -75,7 +75,7 @@ export function ArrivalRadialRing({
   className = '',
 }: ArrivalRadialRingProps) {
   const m = computeArrivalRingMetrics(checkedIn, committed);
-  const radius = Math.max(10, (size - strokeWidth) / 2);
+  const radius = Math.max(10, (size - strokeWidth) / 2 - 4);
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - m.clampedPercent / 100);
   const pctDisplay = Number.isInteger(m.percent) ? `${m.percent}%` : `${m.percent.toFixed(1)}%`;

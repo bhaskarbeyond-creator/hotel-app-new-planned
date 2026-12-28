@@ -15,7 +15,7 @@ import {
   type CommandCentreSummary,
 } from '../domain/waveBClient';
 import type { ClientSessionUser } from '../domain/productApiClient';
-import { Button, StatusPill, SurfaceCard } from '../ui';
+import { Button, StatusPill, SurfaceCard, TopAppBar } from '../ui';
 
 export interface OwnerCommandCentrePanelProps {
   authToken?: string | null;
@@ -116,49 +116,42 @@ export function OwnerCommandCentrePanel({
   return (
     <section
       data-testid="owner-command-centre-panel"
-      aria-labelledby="owner-command-centre-title"
+      aria-label="Owner Command Centre KPIs"
       className="space-y-4"
     >
       <SurfaceCard elevation={1} padding="md" className="space-y-5">
-        <header className="space-y-2 border-b border-[var(--ao-border)] pb-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <h2
-              id="owner-command-centre-title"
-              className="text-lg font-semibold text-[var(--ao-ink)] flex items-center gap-2"
-            >
-              <Activity className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
-              <span>Owner Command Centre KPIs</span>
-            </h2>
-            <div className="flex flex-wrap items-center gap-2">
-              <span data-testid="command-centre-mode-badge">
-                <StatusPill
-                  tone={isLive ? 'success' : 'warn'}
-                  label={badgeText}
-                  mono
+        <TopAppBar
+          eyebrow="O-00 · Tenant-Scoped PG16 Aggregates"
+          title="Owner Command Centre KPIs"
+          subtitle={`IST date: ${data ? data.istDate : '—'}${data ? ` · synced ${data.generatedAt.slice(11, 19)} UTC` : ' · no live data loaded'}`}
+          roleBadge={
+            <span data-testid="command-centre-mode-badge">
+              <StatusPill
+                tone={isLive ? 'success' : 'warn'}
+                label={badgeText}
+                mono
+              />
+            </span>
+          }
+          leadingAction={<Activity className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />}
+          primaryAction={
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={!canQueryLive || resource.status === 'loading'}
+              onClick={resource.reload}
+              leftIcon={
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${resource.status === 'loading' ? 'animate-spin' : ''}`}
                 />
-              </span>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={!canQueryLive || resource.status === 'loading'}
-                onClick={resource.reload}
-                leftIcon={
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 ${resource.status === 'loading' ? 'animate-spin' : ''}`}
-                  />
-                }
-                className="text-xs px-3"
-              >
-                Refresh
-              </Button>
-            </div>
-          </div>
-          <p className="text-xs text-[var(--ao-muted)]">
-            O-00 · Tenant-scoped PostgreSQL 16 operational aggregates (IST date:{' '}
-            <span className="font-mono ao-tabular">{data ? data.istDate : '—'}</span>
-            {data ? ` · synced ${data.generatedAt.slice(11, 19)} UTC` : ' · no live data loaded'}).
-          </p>
-        </header>
+              }
+              className="text-xs px-3"
+            >
+              Refresh
+            </Button>
+          }
+          className="rounded-[var(--ao-radius-md)] border"
+        />
 
         {!isLive && (
           <div

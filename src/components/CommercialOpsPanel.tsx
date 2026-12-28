@@ -10,7 +10,14 @@ import React, { useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Coins, FileMinus2, FileSpreadsheet, Megaphone, UserPlus } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
-import { Button, StatusPill, SurfaceCard, type StatusPillTone } from '../ui';
+import {
+  Button,
+  GstSplitDonut,
+  SettlementWaterfall,
+  StatusPill,
+  SurfaceCard,
+  type StatusPillTone,
+} from '../ui';
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import {
@@ -673,9 +680,45 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                 <Button type="submit" variant="primary" disabled={busy} className="text-xs">
                   Issue Rule 46 GST Invoice
                 </Button>
+                {Number.isSafeInteger(Number(invTaxable)) &&
+                  Number(invTaxable) >= 0 &&
+                  Number.isSafeInteger(Number(invGst)) &&
+                  Number(invGst) >= 0 && (
+                    <GstSplitDonut
+                      label="Draft invoice GST preview (CA sign-off pending)"
+                      taxableAmountPaise={Number(invTaxable)}
+                      gstRateBps={
+                        Number(invTaxable) > 0
+                          ? Math.round((Number(invGst) / Number(invTaxable)) * 10000)
+                          : 1800
+                      }
+                      size={112}
+                      strokeWidth={12}
+                    />
+                  )}
               </form>
             </SurfaceCard>
           )}
+          {invoicesRes.status === 'live' && invoicesRes.data && invoicesRes.data.items.length > 0 && (() => {
+            const taxablePaise = invoicesRes.data.items.reduce((s, r) => s + r.taxablePaise, 0);
+            const gstPaise = invoicesRes.data.items.reduce((s, r) => s + r.gstPaise, 0);
+            const gstRateBps = taxablePaise > 0 ? Math.round((gstPaise / taxablePaise) * 10000) : 1800;
+            return (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <SettlementWaterfall
+                  title="Loaded page GST settlement (worker fee: ₹0)"
+                  basePayoutPaise={taxablePaise}
+                  gstPaise={gstPaise}
+                  workerFeePaise={0}
+                />
+                <GstSplitDonut
+                  label="Loaded page GST split (CGST / SGST)"
+                  taxableAmountPaise={taxablePaise}
+                  gstRateBps={gstRateBps}
+                />
+              </div>
+            );
+          })()}
           <DataTableShell
             ariaLabel="GST invoices"
             testId="commercial-invoices-table"

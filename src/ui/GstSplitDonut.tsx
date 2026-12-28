@@ -66,7 +66,7 @@ export function GstSplitDonut({
   className = '',
 }: GstSplitDonutProps) {
   const split = computeGstSplitPaise(taxableAmountPaise, gstRateBps);
-  const radius = Math.max(10, (size - strokeWidth) / 2);
+  const radius = Math.max(10, (size - strokeWidth) / 2 - 4);
   const circumference = 2 * Math.PI * radius;
 
   const cgstFraction = split.totalGstPaise === 0 ? 0 : split.cgstPaise / split.totalGstPaise;

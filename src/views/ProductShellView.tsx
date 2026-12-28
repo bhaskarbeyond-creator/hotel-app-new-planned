@@ -73,7 +73,18 @@ import {
   type SchemaValidator,
 } from '../domain/productApiClient';
 import { useI18n } from '../i18n';
-import { Button, StatusPill, SurfaceCard } from '../ui';
+import {
+  AppShellRail,
+  BrandMonogram,
+  Button,
+  LanguageSelectorPill,
+  MobileBottomDock,
+  StatusPill,
+  SurfaceCard,
+  TopAppBar,
+  type AppShellRailItem,
+  type MobileBottomDockItem,
+} from '../ui';
 
 const LazyQrCameraScannerPanel = lazy(() => import('../components/QrCameraScannerPanel'));
 
@@ -182,8 +193,12 @@ export function ProductShellView({
   initialAudience,
   onAudienceChange,
 }: ProductShellViewProps = {}) {
-  const { t } = useI18n();
+  const { lang, setLang, t } = useI18n();
   const pilotCity = useMemo(() => getPilotCity(), []);
+  const isAdminDeepLink = useMemo(
+    () => typeof window !== 'undefined' && /^\/(admin|hq)\/?$/i.test(window.location.pathname),
+    []
+  );
   const loginEmailInputRef = useRef<HTMLInputElement | null>(null);
   const tenantInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -231,9 +246,18 @@ export function ProductShellView({
   }, [user]);
 
   // Login form state (per-user email + optional tenant + password; zero stored passwords)
-  const [email, setEmail] = useState('buyer@grandpalace.demo');
+  const [email, setEmail] = useState(() =>
+    typeof window !== 'undefined' && /^\/(admin|hq)\/?$/i.test(window.location.pathname)
+      ? 'admin@atithiops.demo'
+      : 'buyer@grandpalace.demo'
+  );
   const [tenantId, setTenantId] = useState('');
-  const [role, setRole] = useState<UserRole>('BUYER');
+  const [role, setRole] = useState<UserRole>(() =>
+    typeof window !== 'undefined' && /^\/(admin|hq)\/?$/i.test(window.location.pathname)
+      ? 'ADMIN'
+      : 'BUYER'
+  );
+  const [activeNavId, setActiveNavId] = useState<string>('bookings');
   const [password, setPassword] = useState('');
   const [loginLoading, setLoginLoading] = useState(false);
 
@@ -1523,25 +1547,84 @@ export function ProductShellView({
     );
   };
 
+  const offlineBadgeCount = pendingOfflineActions.length + expiredOfflineActions.length;
+  const railItems: AppShellRailItem[] = [
+    {
+      id: 'bookings',
+      label: 'Bookings',
+      icon: <ClipboardList className="h-4 w-4" />,
+      badgeCount: bookingsTotal,
+    },
+    ...(user && (user.role === 'BUYER' || user.role === 'ADMIN')
+      ? [
+          {
+            id: 'create',
+            label: 'New Booking',
+            icon: <Plus className="h-4 w-4" />,
+          },
+        ]
+      : []),
+    {
+      id: 'detail',
+      label: 'Shift & QR Gate',
+      icon: <QrCode className="h-4 w-4" />,
+    },
+    ...(offlineBadgeCount > 0
+      ? [
+          {
+            id: 'offline',
+            label: 'Offline Queue',
+            icon: <RefreshCw className="h-4 w-4" />,
+            badgeCount: offlineBadgeCount,
+          },
+        ]
+      : []),
+  ];
+  const dockItems: MobileBottomDockItem[] = railItems.slice(0, 5).map((item) => ({
+    id: item.id,
+    label: item.label === 'Shift & QR Gate' ? 'QR Gate' : item.label === 'Offline Queue' ? 'Queue' : item.label === 'New Booking' ? 'New' : item.label,
+    icon: item.icon ?? <ClipboardList className="h-4 w-4" />,
+    badgeCount: item.badgeCount,
+  }));
+
+  const handleShellNavSelect = (id: string) => {
+    setActiveNavId(id);
+    if (typeof document === 'undefined') return;
+    const targetId =
+      id === 'create'
+        ? 'new-booking-title'
+        : id === 'detail'
+          ? 'live-booking-detail-section'
+          : id === 'offline'
+            ? 'live-offline-queue-section'
+            : 'booking-search';
+    const el = document.getElementById(targetId);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--ao-border)] pb-4">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-[var(--ao-ink)]">
-            Banquet Reconciliation Lite — Live App (<code>/api/v1</code>)
-          </h1>
-          <p className="text-xs text-[var(--ao-ink-soft)] mt-1">
-            Audience-isolated (<span className="ao-tabular">{audience}</span>) · Persistence:{' '}
-            <span className="ao-tabular font-semibold text-[var(--ao-ink)]">{persistenceMode}</span> · Pilot:{' '}
-            <span className="ao-tabular font-semibold text-[var(--ao-ink)]">
-              {pilotCity.name} ({pilotCity.code})
-            </span>{' '}
-            · {pilotCity.currency} · {pilotCity.timezone}
-          </p>
-        </div>
-        {user && (
+      <TopAppBar
+        eyebrow={isAdminDeepLink ? 'AtithiOps HQ · Operator Command' : `Live Workspace · ${pilotCity.name} (${pilotCity.code})`}
+        title="Banquet Reconciliation Lite — Live App (/api/v1)"
+        subtitle={`Audience: ${audience} · Persistence: ${persistenceMode} · ${pilotCity.currency} · ${pilotCity.timezone}`}
+        roleBadge={
+          <StatusPill
+            tone={user ? 'petrol' : isAdminDeepLink ? 'warn' : 'neutral'}
+            label={user ? `ROLE: ${user.role}` : isAdminDeepLink ? 'ADMIN HQ' : 'SIGN IN'}
+            mono
+          />
+        }
+        leadingAction={<BrandMonogram size={32} tone={isAdminDeepLink ? 'brass' : 'petrol'} title="" />}
+        secondaryActions={
           <div className="flex flex-wrap items-center gap-2">
-            {lastSyncedAt && (
+            <LanguageSelectorPill
+              value={lang}
+              onChange={setLang}
+              groupLabel={t('app.langSelectorLabel')}
+              className="hidden sm:inline-flex"
+            />
+            {user && lastSyncedAt && (
               <StaleDataChip
                 lastSyncedLabel={lastSyncedAt}
                 onRefresh={() => {
@@ -1550,6 +1633,10 @@ export function ProductShellView({
                 }}
               />
             )}
+          </div>
+        }
+        primaryAction={
+          user ? (
             <Button
               variant="secondary"
               onClick={handleLogout}
@@ -1559,9 +1646,10 @@ export function ProductShellView({
             >
               {t('auth.signOut')}
             </Button>
-          </div>
-        )}
-      </div>
+          ) : undefined
+        }
+        className="rounded-[var(--ao-radius-card)] border shadow-[var(--ao-elevation-1)]"
+      />
 
       {!online && <OfflineBanner message={t('state.offline.title')} />}
       {/* P1-09A: Never expose a previous user's draft title or Restore action before authentication */}
@@ -1698,35 +1786,60 @@ export function ProductShellView({
               Select a synthetic account to autofill email and role. Account passwords are never stored, exposed, or prefilled in the browser.
             </p>
             <div className="divide-y divide-[var(--ao-border)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] overflow-hidden">
-              {PILOT_HINTS.map((hint) => (
-                <button
-                  key={`${hint.email}-${hint.role}`}
-                  type="button"
-                  onClick={() => {
-                    sessionGuardRef.current.invalidate();
-                    setEmail(hint.email);
-                    setRole(hint.role);
-                    setTenantId('');
-                    setApiError(null);
-                    setLoginLoading(false);
-                  }}
-                  className="ao-focus w-full min-h-11 text-left px-3.5 py-2.5 bg-[var(--ao-surface)] hover:bg-[var(--ao-hover-tint)] flex items-center justify-between gap-3 transition-colors"
-                >
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[var(--ao-ink)] truncate">{hint.label}</div>
-                    <div className="text-xs ao-tabular text-[var(--ao-muted)] truncate">{hint.email}</div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <StatusPill tone="neutral" label={hint.role} showDot={false} mono />
-                    <div className="text-xs text-[var(--ao-muted)] mt-0.5">{hint.tenantLabel}</div>
-                  </div>
-                </button>
-              ))}
+              {PILOT_HINTS.map((hint) => {
+                const isHighlighted = isAdminDeepLink && hint.role === 'ADMIN' && hint.tenantLabel === 'Tenant A';
+                return (
+                  <button
+                    key={`${hint.email}-${hint.role}`}
+                    type="button"
+                    onClick={() => {
+                      sessionGuardRef.current.invalidate();
+                      setEmail(hint.email);
+                      setRole(hint.role);
+                      setTenantId('');
+                      setApiError(null);
+                      setLoginLoading(false);
+                    }}
+                    className={`ao-focus w-full min-h-11 text-left px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors ${
+                      isHighlighted
+                        ? 'bg-[var(--ao-petrol-tint)] hover:bg-[var(--ao-hover-tint)]'
+                        : 'bg-[var(--ao-surface)] hover:bg-[var(--ao-hover-tint)]'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[var(--ao-ink)] truncate">{hint.label}</div>
+                      <div className="text-xs ao-tabular text-[var(--ao-muted)] truncate">{hint.email}</div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <StatusPill tone={isHighlighted ? 'petrol' : 'neutral'} label={hint.role} showDot={false} mono />
+                      <div className="text-xs text-[var(--ao-muted)] mt-0.5">{hint.tenantLabel}</div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </SurfaceCard>
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="flex flex-col lg:flex-row gap-6 items-start">
+          <div className="hidden lg:flex sticky top-0 self-start rounded-[var(--ao-radius-card)] overflow-hidden border border-[var(--ao-border)] shadow-[var(--ao-elevation-1)]">
+            <AppShellRail
+              roleLabel={`${user.role} Workspace`}
+              items={railItems}
+              activeId={activeNavId}
+              onSelect={handleShellNavSelect}
+              ariaLabel="Live workspace navigation"
+              footerSlot={
+                <div className="space-y-1">
+                  <div className="font-semibold text-[var(--ao-ink)] truncate">{user.displayName}</div>
+                  <div className="font-mono text-[11px] text-[var(--ao-muted)] truncate">
+                    Tenant: {user.tenantId}
+                  </div>
+                </div>
+              }
+            />
+          </div>
+          <div className="flex-1 min-w-0 w-full space-y-6">
           <SurfaceCard elevation={1} padding="sm" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <UserCheck className="h-5 w-5 text-[var(--ao-success-fg)] shrink-0" aria-hidden="true" />
@@ -1748,6 +1861,7 @@ export function ProductShellView({
           {/* P1-OFFLINE-02: Owner-Scoped Pending Offline Actions Recovery Panel */}
           {(pendingOfflineActions.length > 0 || expiredOfflineActions.length > 0) && (
             <section
+              id="live-offline-queue-section"
               role="region"
               aria-label="Pending offline QR actions recovery"
               className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-lg)] p-4 space-y-3"
@@ -2081,7 +2195,7 @@ export function ProductShellView({
               )}
             </div>
 
-            <div className="lg:col-span-7 space-y-4">
+            <div id="live-booking-detail-section" className="lg:col-span-7 space-y-4">
               {loadingDetail ? (
                 <LoadingSkeleton rows={4} label="Loading booking detail..." />
               ) : !detail ? (
@@ -2468,6 +2582,15 @@ export function ProductShellView({
                 </div>
               )}
             </div>
+          </div>
+          </div>
+          <div className="lg:hidden sticky bottom-0 z-[var(--ao-z-header)] w-full">
+            <MobileBottomDock
+              items={dockItems}
+              activeId={activeNavId}
+              onSelect={handleShellNavSelect}
+              ariaLabel="Mobile live workspace navigation"
+            />
           </div>
         </div>
       )}

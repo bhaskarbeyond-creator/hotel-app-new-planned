@@ -7,7 +7,7 @@ import React, { useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Layers, ShieldCheck } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
-import { Button, StatusPill, SurfaceCard } from '../ui';
+import { Button, StatusPill, StepDropFunnel, SurfaceCard } from '../ui';
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import {
@@ -413,34 +413,84 @@ export function PortalReadViewsPanel({ authToken, authUser }: PortalReadViewsPan
       )}
 
       {activeTab === 'agency-bookings' && (
-        <DataTableShell
-          ariaLabel="Agency active bookings"
-          testId="portal-agency-bookings-table"
-          data={c1Res.status === 'live' && c1Res.data ? c1Res.data.items : []}
-          columns={c1Cols}
-          loading={c1Res.status === 'loading'}
-          error={c1Res.status === 'error' ? `${c1Res.errorCode}: ${c1Res.error}` : null}
-          emptyMessage="No bookings found for this agency scope."
-          nextCursor={c1Res.data?.nextCursor ?? null}
-          onNextPage={() => c1Res.data?.nextCursor && setCursor(c1Res.data.nextCursor)}
-          onRefresh={() => {
-            setCursor(null);
-            c1Res.reload();
-          }}
-        />
+        <div className="space-y-4">
+          <StepDropFunnel
+            title="Agency booking-to-crew funnel (loaded page)"
+            ariaLabel="Agency booking conversion funnel"
+            stages={
+              c1Res.status === 'live' && c1Res.data && c1Res.data.items.length > 0
+                ? [
+                    { id: 'bookings', label: 'Bookings Listed', count: c1Res.data.items.length },
+                    {
+                      id: 'quoted',
+                      label: 'Bookings With Quotes',
+                      count: c1Res.data.items.filter((i) => i.quotesCount > 0).length,
+                    },
+                    {
+                      id: 'assigned',
+                      label: 'With Active Crew Assigned',
+                      count: c1Res.data.items.filter((i) => i.activeAssignedCount > 0).length,
+                    },
+                  ]
+                : []
+            }
+          />
+          <DataTableShell
+            ariaLabel="Agency active bookings"
+            testId="portal-agency-bookings-table"
+            data={c1Res.status === 'live' && c1Res.data ? c1Res.data.items : []}
+            columns={c1Cols}
+            loading={c1Res.status === 'loading'}
+            error={c1Res.status === 'error' ? `${c1Res.errorCode}: ${c1Res.error}` : null}
+            emptyMessage="No bookings found for this agency scope."
+            nextCursor={c1Res.data?.nextCursor ?? null}
+            onNextPage={() => c1Res.data?.nextCursor && setCursor(c1Res.data.nextCursor)}
+            onRefresh={() => {
+              setCursor(null);
+              c1Res.reload();
+            }}
+          />
+        </div>
       )}
 
       {activeTab === 'agency-repeat' && (
-        <DataTableShell
-          ariaLabel="Agency repeat property metrics"
-          testId="portal-agency-repeat-table"
-          data={c8Res.status === 'live' && c8Res.data ? c8Res.data.items : []}
-          columns={c8Cols}
-          loading={c8Res.status === 'loading'}
-          error={c8Res.status === 'error' ? `${c8Res.errorCode}: ${c8Res.error}` : null}
-          emptyMessage="No quoted properties recorded yet."
-          onRefresh={() => c8Res.reload()}
-        />
+        <div className="space-y-4">
+          <StepDropFunnel
+            title="Quote-to-close repeat funnel (live PG16)"
+            ariaLabel="Agency repeat property conversion funnel"
+            stages={
+              c8Res.status === 'live' && c8Res.data && c8Res.data.items.length > 0
+                ? [
+                    {
+                      id: 'total-quotes',
+                      label: 'Total Quotes Submitted',
+                      count: c8Res.data.items.reduce((sum, i) => sum + i.totalQuotesCount, 0),
+                    },
+                    {
+                      id: 'accepted-quotes',
+                      label: 'Accepted Quotes',
+                      count: c8Res.data.items.reduce((sum, i) => sum + i.acceptedQuotesCount, 0),
+                    },
+                    {
+                      id: 'closed-bookings',
+                      label: 'Closed Bookings',
+                      count: c8Res.data.items.reduce((sum, i) => sum + i.closedBookingsCount, 0),
+                    },
+                  ]
+                : []
+            }
+          />
+          <DataTableShell
+            ariaLabel="Agency repeat property metrics"
+            testId="portal-agency-repeat-table"
+            data={c8Res.status === 'live' && c8Res.data ? c8Res.data.items : []}
+            columns={c8Cols}
+            loading={c8Res.status === 'loading'}
+            error={c8Res.status === 'error' ? `${c8Res.errorCode}: ${c8Res.error}` : null}
+            emptyMessage="No quoted properties recorded yet."
+            onRefresh={() => c8Res.reload()}
+          />
+        </div>
       )}
 
       {activeTab === 'worker-shifts' && (

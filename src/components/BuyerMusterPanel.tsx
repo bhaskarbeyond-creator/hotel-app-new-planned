@@ -24,7 +24,14 @@ import {
   type ShiftCloseStatus,
 } from '../domain/waveBClient';
 import type { ClientUserRole } from '../domain/productApiClient';
-import { Button, StatusPill, SurfaceCard } from '../ui';
+import {
+  ArrivalRadialRing,
+  Button,
+  StatusPill,
+  SurfaceCard,
+  VenueScheduleGantt,
+  type GanttShiftBarInput,
+} from '../ui';
 
 export interface MusterRoleRow {
   roleCode: string;
@@ -37,6 +44,7 @@ export interface MusterRoleRow {
 
 export interface BuyerMusterPanelProps {
   rows?: readonly MusterRoleRow[];
+  scheduleRows?: readonly GanttShiftBarInput[];
   isAuthenticated?: boolean;
   snapshotLabel?: string;
   authToken?: string | null;
@@ -92,6 +100,7 @@ export function computeMusterTotals(rows: readonly MusterRoleRow[]) {
 
 export function BuyerMusterPanel({
   rows,
+  scheduleRows,
   isAuthenticated = false,
   snapshotLabel = '2026-12-26 18:03 IST',
   authToken,
@@ -340,49 +349,65 @@ export function BuyerMusterPanel({
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <SurfaceCard as="div" tone="soft" elevation={0} padding="sm">
-            <div className="text-xs font-medium text-[var(--ao-ink-soft)]">{t('muster.totalCommitted')}</div>
+        <div className="flex flex-col sm:flex-row items-center gap-4">
+          <div className="shrink-0">
+            <ArrivalRadialRing
+              checkedIn={totals.arrived}
+              committed={totals.committed}
+              label="Crew arrival rate"
+              size={128}
+              strokeWidth={11}
+            />
+          </div>
+          <div className="flex-1 w-full grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <SurfaceCard as="div" tone="soft" elevation={0} padding="sm">
+              <div className="text-xs font-medium text-[var(--ao-ink-soft)]">{t('muster.totalCommitted')}</div>
+              <div
+                data-testid="muster-total-committed"
+                className="mt-1 text-2xl font-semibold text-[var(--ao-ink)] tabular-nums"
+              >
+                {totals.committed}
+              </div>
+            </SurfaceCard>
+            <SurfaceCard as="div" tone="soft" elevation={0} padding="sm">
+              <div className="text-xs font-medium text-[var(--ao-ink-soft)]">{t('muster.totalArrived')}</div>
+              <div
+                data-testid="muster-total-arrived"
+                className="mt-1 text-2xl font-semibold text-[var(--ao-ink)] tabular-nums"
+              >
+                {totals.arrived}
+              </div>
+            </SurfaceCard>
             <div
-              data-testid="muster-total-committed"
-              className="mt-1 text-2xl font-semibold text-[var(--ao-ink)] tabular-nums"
-            >
-              {totals.committed}
-            </div>
-          </SurfaceCard>
-          <SurfaceCard as="div" tone="soft" elevation={0} padding="sm">
-            <div className="text-xs font-medium text-[var(--ao-ink-soft)]">{t('muster.totalArrived')}</div>
-            <div
-              data-testid="muster-total-arrived"
-              className="mt-1 text-2xl font-semibold text-[var(--ao-ink)] tabular-nums"
-            >
-              {totals.arrived}
-            </div>
-          </SurfaceCard>
-          <div
-            className={`p-3 border rounded-[var(--ao-radius-card)] ${
-              totals.shortfall > 0
-                ? 'bg-[var(--ao-danger-bg)] border-[var(--ao-danger-border)]'
-                : 'bg-[var(--ao-success-bg)] border-[var(--ao-success-border)]'
-            }`}
-          >
-            <div
-              className={`text-xs font-medium ${
-                totals.shortfall > 0 ? 'text-[var(--ao-danger-fg)]' : 'text-[var(--ao-success-fg)]'
+              className={`p-3 border rounded-[var(--ao-radius-card)] ${
+                totals.shortfall > 0
+                  ? 'bg-[var(--ao-danger-bg)] border-[var(--ao-danger-border)]'
+                  : 'bg-[var(--ao-success-bg)] border-[var(--ao-success-border)]'
               }`}
             >
-              {t('muster.totalShortfall')}
-            </div>
-            <div
-              data-testid="muster-total-shortfall"
-              className={`mt-1 text-2xl font-semibold tabular-nums ${
-                totals.shortfall > 0 ? 'text-[var(--ao-danger-fg)]' : 'text-[var(--ao-success-fg)]'
-              }`}
-            >
-              {totals.shortfall}
+              <div
+                className={`text-xs font-medium ${
+                  totals.shortfall > 0 ? 'text-[var(--ao-danger-fg)]' : 'text-[var(--ao-success-fg)]'
+                }`}
+              >
+                {t('muster.totalShortfall')}
+              </div>
+              <div
+                data-testid="muster-total-shortfall"
+                className={`mt-1 text-2xl font-semibold tabular-nums ${
+                  totals.shortfall > 0 ? 'text-[var(--ao-danger-fg)]' : 'text-[var(--ao-success-fg)]'
+                }`}
+              >
+                {totals.shortfall}
+              </div>
             </div>
           </div>
         </div>
+
+        <VenueScheduleGantt
+          rows={scheduleRows ?? []}
+          title="Venue crew coverage (4 PM – 12 AM IST)"
+        />
 
         {activeRows.length > 0 && (
           totals.shortfall > 0 ? (

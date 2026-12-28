@@ -34,7 +34,7 @@ export function TopAppBar({
       } ${className}`.trim()}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
           {leadingAction && <div className="shrink-0">{leadingAction}</div>}
           <div className="min-w-0 space-y-0.5">
             {(eyebrow || roleBadge) && (
@@ -47,11 +47,11 @@ export function TopAppBar({
                 {roleBadge}
               </div>
             )}
-            <h1 className="text-base font-semibold tracking-tight text-[var(--ao-ink)] truncate">
+            <h1 className="text-base font-semibold tracking-tight text-[var(--ao-ink)]">
               {title}
             </h1>
             {subtitle && (
-              <p className="text-xs text-[var(--ao-muted)] truncate">{subtitle}</p>
+              <p className="text-xs text-[var(--ao-muted)]">{subtitle}</p>
             )}
           </div>
         </div>

@@ -113,35 +113,33 @@ export function WorkerMyShiftPanel({
       className="space-y-4 max-w-lg mx-auto"
     >
       <SurfaceCard elevation={2} padding="md" className="space-y-5">
-        <header className="space-y-2 border-b border-[var(--ao-border)] pb-4">
+        <header className="space-y-2.5 border-b border-[var(--ao-border)] pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase text-[var(--ao-muted)] font-mono tabular-nums">
+              W-10 · {shiftCode} · Direct Bank · Zero Wallet
+            </span>
+            <span data-testid="myshift-mode-badge">
+              <StatusPill
+                tone={mode === 'LIVE' && !isDemoShift ? 'success' : 'warn'}
+                label={badgeText}
+                mono
+                className="text-[11px] whitespace-normal"
+              />
+            </span>
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2
               id="my-shift-panel-title"
-              className="text-lg font-semibold text-[var(--ao-ink)] flex items-center gap-2"
+              className="text-lg font-semibold tracking-tight text-[var(--ao-ink)] flex items-center gap-2"
             >
               <Clock className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
               <span>{t('myShift.title')}</span>
             </h2>
-            <div className="flex flex-wrap items-center gap-2">
-              <span data-testid="myshift-mode-badge">
-                <StatusPill
-                  tone={mode === 'LIVE' && !isDemoShift ? 'success' : 'warn'}
-                  label={badgeText}
-                  mono
-                  className="text-[11px] whitespace-normal"
-                />
-              </span>
-              <span className="text-xs ao-tabular text-[var(--ao-success-fg)] tabular-nums">
-                W-10 · {shiftCode}
-              </span>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-[var(--ao-ink-soft)]">
-              {t('myShift.subtitle')} · {t('myShift.zeroFeeNote')}
-            </p>
             <ZeroFeeTrustShield compact label="₹0 Worker Fee · Zero Wallet" />
           </div>
+          <p className="text-xs text-[var(--ao-ink-soft)]">
+            {t('myShift.subtitle')} · {t('myShift.zeroFeeNote')}
+          </p>
         </header>
 
         {(mode === 'OFFLINE' || isDemoShift) && (

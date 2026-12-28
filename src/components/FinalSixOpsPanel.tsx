@@ -367,26 +367,50 @@ export default function FinalSixOpsPanel({
             aria-labelledby="ws-tab-W-06"
             className="space-y-3"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[var(--ao-ink)]">
-                <Wallet className="h-4 w-4 text-[var(--ao-petrol)]" aria-hidden="true" />
-                <span>DBT Payout Status Tracker (₹0 Worker Fee Forever)</span>
-                <ZeroFeeTrustShield compact label="₹0 Worker Fee · Zero Wallet" />
+            <SurfaceCard tone="soft" elevation={0} padding="sm" className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[var(--ao-ink)]">
+                  <Wallet className="h-4 w-4 text-[var(--ao-petrol)]" aria-hidden="true" />
+                  <span>DBT Payout Status Tracker (₹0 Worker Fee Forever)</span>
+                  <ZeroFeeTrustShield compact label="₹0 Fee · Direct to Bank" />
+                </div>
+                {authToken && isWorkerOrAdmin && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => payoutRes.reload()}
+                    leftIcon={<RefreshCw className="h-4 w-4" />}
+                  >
+                    Refresh
+                  </Button>
+                )}
               </div>
-              {authToken && isWorkerOrAdmin && (
-                <Button
-                  variant="secondary"
-                  onClick={() => payoutRes.reload()}
-                  leftIcon={<RefreshCw className="h-4 w-4" />}
-                >
-                  Refresh
-                </Button>
+              <p className="text-xs text-[var(--ao-ink-soft)]">
+                Sandbox read-only view — live bank settlement is pending RazorpayX production keys.
+                Zero worker wallet balances are held. Bank &amp; UTR references are masked to last-4 only.
+              </p>
+              {payoutRes.data && payoutRes.data.items.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                  <div className="p-2.5 rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] border border-[var(--ao-border)]">
+                    <p className="text-[11px] font-mono uppercase text-[var(--ao-muted)]">Direct Bank Gross</p>
+                    <p className="text-base font-semibold font-mono tabular-nums text-[var(--ao-ink)]">
+                      {formatInr(payoutRes.data.items.reduce((s, i) => s + i.grossAmountPaise, 0))}
+                    </p>
+                  </div>
+                  <div className="p-2.5 rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] border border-[var(--ao-border)]">
+                    <p className="text-[11px] font-mono uppercase text-[var(--ao-muted)]">Gala / Shift Bonus</p>
+                    <p className="text-base font-semibold font-mono tabular-nums text-[var(--ao-brass)]">
+                      {formatInr(payoutRes.data.items.reduce((s, i) => s + (i.bonusPaise ?? 0), 0))}
+                    </p>
+                  </div>
+                  <div className="p-2.5 rounded-[var(--ao-radius-md)] bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)]">
+                    <p className="text-[11px] font-mono uppercase text-[var(--ao-success-fg)]">Worker Fee / Wallet</p>
+                    <p className="text-base font-semibold font-mono tabular-nums text-[var(--ao-success-fg)]">
+                      ₹0 · No Wallet
+                    </p>
+                  </div>
+                </div>
               )}
-            </div>
-            <p className="text-xs text-[var(--ao-ink-soft)]">
-              Sandbox read-only view — live bank settlement is pending RazorpayX production keys.
-              Zero worker wallet balances are held. Bank &amp; UTR references are masked to last-4 only.
-            </p>
+            </SurfaceCard>
             {!authToken ? (
               <div className="text-xs text-[var(--ao-warn-fg)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] px-3 py-2.5 rounded-md">
                 Sign in as a Worker or Admin to inspect live payout tracker records.

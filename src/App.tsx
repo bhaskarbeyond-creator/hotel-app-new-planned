@@ -85,11 +85,7 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, Er
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.error('[AtithiOps ErrorBoundary]', {
-      name: error?.name ?? 'Error',
-      message: error?.message ?? 'Unexpected rendering error',
-      componentStack: info?.componentStack?.slice(0, 500) ?? '',
-    });
+    console.error('[AtithiOps]', error?.message, info?.componentStack?.slice(0, 500));
   }
 
   render() {
@@ -120,7 +116,9 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, Er
 
 function AppShell() {
   const { lang, setLang, t } = useI18n();
-  const [section, setSection] = useState<TopSection>('executive');
+  const [section, setSection] = useState<TopSection>(() =>
+    /^\/(admin|hq)\/?$/i.test(location.pathname) ? 'live' : 'executive'
+  );
   const [viewMode, setViewMode] = useState<AppViewMode>('product');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [zipLoading, setZipLoading] = useState(false);
@@ -158,7 +156,7 @@ function AppShell() {
   const navigate = (next: TopSection) => {
     setSection(next);
     setMobileMenuOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
