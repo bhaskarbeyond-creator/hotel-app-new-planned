@@ -50,7 +50,7 @@ export function LoadingSkeleton({ rows = 3, label = 'Loading records...' }: { ro
           className="min-h-16 bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-lg)] p-4 animate-pulse flex items-center justify-between gap-4"
         >
           <div className="space-y-2 flex-1">
-            <div className="h-3.5 w-2/5 bg-[var(--ao-border)] rounded-[var(--ao-radius-sm)]" />
+            <div className="h-3.5 w-24 bg-[var(--ao-border)] rounded-[var(--ao-radius-sm)]" />
             <div className="h-2 w-full bg-[var(--ao-tonal)] rounded-[var(--ao-radius-sm)]" />
           </div>
           <div className="h-6 w-20 bg-[var(--ao-border)] rounded-[var(--ao-radius-sm)] shrink-0" />

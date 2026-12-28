@@ -8498,3 +8498,21 @@ test('[T-WAVE-S-01] V14.70 Wave S: final six operational screens reach 108/108 (
   assert.ok(!panelSrc.includes('localStorage'));
   assert.ok(!panelSrc.includes('sessionStorage'));
 });
+
+test('[T-WAVE-V407IJK-01] ADMIN V4-07I/J/K: Reports, Approvals inbox, Maker!=Checker, V4-08 roadmap honesty, and mobile toast dock clearance', () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
+  for (const group of ['Command', 'Operations & Finance', 'Trust & Compliance', 'Platform & Access']) {
+    assert.ok(shellSrc.includes(`group: '${group}'`), `Missing ADMIN rail group: ${group}`);
+  }
+  assert.ok(shellSrc.includes("id: 'reports', label: 'Reports'"), 'Missing Reports nav item');
+  assert.ok(shellSrc.includes("id: 'approvals', label: 'Approvals'"), 'Missing Approvals nav item');
+  assert.ok(shellSrc.includes('data-testid="admin-reports-destination"'), 'Missing Reports destination');
+  assert.ok(shellSrc.includes('data-testid="admin-approvals-destination"'), 'Missing Approvals destination');
+  assert.ok(shellSrc.includes('data-testid="admin-people-access-roadmap"'), 'Missing People & Access roadmap card');
+  assert.ok(shellSrc.includes('Maker != Checker'), 'Missing Maker != Checker trust notice');
+  assert.ok(shellSrc.includes('Planned — requires backend API'), 'Missing honest backend-required marker');
+  assert.ok(shellSrc.includes('bottom-20 md:bottom-4'), 'Missing mobile toast clearance above bottom dock');
+  assert.ok(shellSrc.includes('initialTab="tally-export"'), 'Reports Tally CSV should open DayOneOpsPanel on tally-export');
+  assert.ok(shellSrc.includes('r.submittedBy !== user.sub'), 'Shift Close approvals must preserve Maker != Checker guard');
+});

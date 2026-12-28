@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BarChart3,
   Bell,
   Building2,
   CheckCircle2,
@@ -390,6 +391,8 @@ export function ProductShellView({
     standalone && authUser ? DEFAULT_NAV_BY_ROLE[authUser.role] : 'bookings'
   );
   const [moreDrawerOpen, setMoreDrawerOpen] = useState(false);
+  const [reportsSubTab, setReportsSubTab] = useState<'finance' | 'tally'>('finance');
+  const [approvalsSubTab, setApprovalsSubTab] = useState<'flags' | 'ot' | 'disputes' | 'shift-close'>('flags');
   const [showVenueMap, setShowVenueMap] = useState(false);
   const [showSignOffPad, setShowSignOffPad] = useState(false);
   const [lastSignOff, setLastSignOff] = useState<SupervisorSignOffCapture | null>(null);
@@ -822,6 +825,8 @@ export function ProductShellView({
       setReportNotes('');
       setDisputeEvidence('');
       setResolutionNotes({});
+      setReportsSubTab('finance');
+      setApprovalsSubTab('flags');
       if (!canPreserve) {
         resetDrafts();
       }
@@ -1943,14 +1948,16 @@ export function ProductShellView({
             { id: 'bookings', label: 'Bookings', group: 'Command', icon: <ClipboardList className="h-4 w-4" />, badgeCount: bookingsTotal },
             { id: 'create', label: 'New Booking', group: 'Command', icon: <Plus className="h-4 w-4" /> },
             { id: 'detail', label: 'Shift & QR Gate', group: 'Command', icon: <QrCode className="h-4 w-4" /> },
-            { id: 'finance-gst', label: 'Finance & GST', group: 'Finance & GST', icon: <Wallet className="h-4 w-4" /> },
-            { id: 'disputes-trust', label: 'Disputes & Trust', group: 'Trust & Risk', icon: <Scale className="h-4 w-4" /> },
-            { id: 'team-leads', label: 'Team Leads', group: 'Trust & Risk', icon: <Users className="h-4 w-4" /> },
-            { id: 'tenants-flags', label: 'Tenants & Flags', group: 'Platform & Governance', icon: <Settings2 className="h-4 w-4" /> },
-            { id: 'compliance-dpdp', label: 'DPDP & Vault', group: 'Platform & Governance', icon: <ShieldCheck className="h-4 w-4" /> },
-            { id: 'governance-ops', label: 'Governance', group: 'Platform & Governance', icon: <Gavel className="h-4 w-4" /> },
-            { id: 'adapters-final', label: 'Adapters & Final', group: 'Platform & Governance', icon: <FileText className="h-4 w-4" /> },
-            ...offlineNavItem.map((it) => ({ ...it, group: 'Platform & Governance' })),
+            { id: 'finance-gst', label: 'Finance & GST', group: 'Operations & Finance', icon: <Wallet className="h-4 w-4" /> },
+            { id: 'reports', label: 'Reports', group: 'Operations & Finance', icon: <BarChart3 className="h-4 w-4" /> },
+            { id: 'approvals', label: 'Approvals', group: 'Operations & Finance', icon: <CheckCircle2 className="h-4 w-4" /> },
+            { id: 'team-leads', label: 'Team Leads', group: 'Operations & Finance', icon: <Users className="h-4 w-4" /> },
+            { id: 'disputes-trust', label: 'Disputes & Trust', group: 'Trust & Compliance', icon: <Scale className="h-4 w-4" /> },
+            { id: 'compliance-dpdp', label: 'DPDP & Vault', group: 'Trust & Compliance', icon: <ShieldCheck className="h-4 w-4" /> },
+            { id: 'governance-ops', label: 'Governance', group: 'Trust & Compliance', icon: <Gavel className="h-4 w-4" /> },
+            { id: 'adapters-final', label: 'Adapters & Final', group: 'Trust & Compliance', icon: <FileText className="h-4 w-4" /> },
+            { id: 'tenants-flags', label: 'Tenants & Flags', group: 'Platform & Access', icon: <Settings2 className="h-4 w-4" /> },
+            ...offlineNavItem.map((it) => ({ ...it, group: 'Platform & Access' })),
           ]
         : user.role === 'BUYER'
           ? [
@@ -2484,7 +2491,7 @@ export function ProductShellView({
         />
       )}
       {toast && (
-        <div className="fixed bottom-0 z-50 w-full max-w-sm p-4">
+        <div className="fixed bottom-20 md:bottom-4 z-50 w-full max-w-sm p-4">
           <SuccessToast message={toast} onDismiss={() => setToast(null)} />
         </div>
       )}
@@ -2785,8 +2792,43 @@ export function ProductShellView({
               'Loading Operator Command Centre…'
             )}
 
-          {standalone && effectiveNavId === 'tenants-flags' && user.role === 'ADMIN' &&
-            renderLazyPanel(<LazyAdminControlsPanel authToken={token} authUser={user} />, 'Loading Tenant & Feature Flag Controls…')}
+          {standalone && effectiveNavId === 'tenants-flags' && user.role === 'ADMIN' && (
+            <div className="space-y-6">
+              {renderLazyPanel(<LazyAdminControlsPanel authToken={token} authUser={user} />, 'Loading Tenant & Feature Flag Controls…')}
+              <SurfaceCard
+                elevation={1}
+                padding="md"
+                data-testid="admin-people-access-roadmap"
+                className="space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-semibold text-[var(--ao-ink)]">
+                      People &amp; Access — Backend Track V4-08
+                    </h2>
+                    <p className="text-xs text-[var(--ao-muted)]">
+                      Read-only roadmap notice. Only verified PG16 Tenant &amp; Feature Flag controls above are active.
+                    </p>
+                  </div>
+                  <StatusPill tone="neutral" label="Planned — requires backend API" />
+                </div>
+                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[var(--ao-ink-soft)]">
+                  <li className="px-3 py-2 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
+                    User Directory &amp; CRUD — Planned (V4-08)
+                  </li>
+                  <li className="px-3 py-2 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
+                    Role Invites &amp; Provisioning — Planned (V4-08)
+                  </li>
+                  <li className="px-3 py-2 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
+                    MFA Enrolment &amp; Recovery — Planned (V4-08)
+                  </li>
+                  <li className="px-3 py-2 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
+                    Multi-Device Session Revoke — Planned (V4-08)
+                  </li>
+                </ul>
+              </SurfaceCard>
+            </div>
+          )}
 
           {standalone && effectiveNavId === 'team-leads' &&
             renderLazyPanel(<LazyTeamLeadOpsPanel authToken={token} authUser={user} />, 'Loading Team Leads & Attendance Ops…')}
@@ -2795,6 +2837,208 @@ export function ProductShellView({
             <div className="space-y-6">
               {renderLazyPanel(<LazyFinanceReportsPanel authToken={token} authUser={user} />, 'Loading Finance Reports…')}
               {renderLazyPanel(<LazyCommercialOpsPanel authToken={token} authUser={user} />, 'Loading Commercial GST & Settlements…')}
+            </div>
+          )}
+
+          {standalone && effectiveNavId === 'reports' && user.role === 'ADMIN' && (
+            <div className="space-y-5" data-testid="admin-reports-destination">
+              <SurfaceCard elevation={1} padding="md" className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="ao-editorial-h1 text-xl text-[var(--ao-ink)]">
+                        Reports &amp; Analytics
+                      </h2>
+                      <StatusPill tone="success" label="Live PG16" mono />
+                    </div>
+                    <p className="text-xs text-[var(--ao-ink-soft)]">
+                      Read-only 6-category finance reconciliation and formula-safe Tally CSV export backed by verified PostgreSQL endpoints.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Button
+                      type="button"
+                      variant={reportsSubTab === 'finance' ? 'primary' : 'secondary'}
+                      onClick={() => setReportsSubTab('finance')}
+                      aria-pressed={reportsSubTab === 'finance'}
+                      className="text-xs"
+                    >
+                      6-Category Reports
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={reportsSubTab === 'tally' ? 'primary' : 'secondary'}
+                      onClick={() => setReportsSubTab('tally')}
+                      aria-pressed={reportsSubTab === 'tally'}
+                      leftIcon={<FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />}
+                      className="text-xs"
+                    >
+                      Tally CSV Export
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => setActiveNavId('compliance-dpdp')}
+                      leftIcon={<ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />}
+                      className="text-xs"
+                    >
+                      DPDP Export
+                    </Button>
+                  </div>
+                </div>
+                <p className="text-xs text-[var(--ao-muted)] border-t border-[var(--ao-border)] pt-3">
+                  Extended analytics (Growth trends, Historical BI warehousing, and Scheduled report delivery) are Planned — requires backend API.
+                </p>
+              </SurfaceCard>
+              {reportsSubTab === 'finance'
+                ? renderLazyPanel(<LazyFinanceReportsPanel authToken={token} authUser={user} />, 'Loading Finance Reports…')
+                : renderLazyPanel(<LazyDayOneOpsPanel authToken={token} authUser={user} initialTab="tally-export" />, 'Loading Tally CSV Export…')}
+            </div>
+          )}
+
+          {standalone && effectiveNavId === 'approvals' && user.role === 'ADMIN' && (
+            <div className="space-y-5" data-testid="admin-approvals-destination">
+              <SurfaceCard elevation={1} padding="md" className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="ao-editorial-h1 text-xl text-[var(--ao-ink)]">
+                        Approvals Inbox
+                      </h2>
+                      <StatusPill tone="brass" label="Maker != Checker" mono />
+                      <StatusPill tone="success" label="Live PG16" mono />
+                    </div>
+                    <p className="text-xs text-[var(--ao-ink-soft)]">
+                      Review pending feature flag requests, overtime corrections, escalated disputes, and shift close revisions. Requesters cannot self-approve (server enforces 403).
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 border-t border-[var(--ao-border)] pt-3">
+                  {([
+                    { id: 'flags', label: 'Feature Flags' },
+                    { id: 'ot', label: 'OT & Corrections' },
+                    { id: 'disputes', label: 'Disputes Escalation' },
+                    { id: 'shift-close', label: 'Shift Close' },
+                  ] as const).map((tab) => (
+                    <Button
+                      key={tab.id}
+                      type="button"
+                      variant={approvalsSubTab === tab.id ? 'primary' : 'secondary'}
+                      onClick={() => setApprovalsSubTab(tab.id)}
+                      aria-pressed={approvalsSubTab === tab.id}
+                      className="text-xs"
+                    >
+                      {tab.label}
+                    </Button>
+                  ))}
+                </div>
+              </SurfaceCard>
+
+              {approvalsSubTab === 'flags' &&
+                renderLazyPanel(<LazyAdminControlsPanel authToken={token} authUser={user} />, 'Loading Feature Flag Approvals…')}
+
+              {approvalsSubTab === 'ot' &&
+                renderLazyPanel(<LazyCoreOpsPanel authToken={token} authUser={user} />, 'Loading Overtime & Correction Approvals…')}
+
+              {approvalsSubTab === 'disputes' &&
+                renderLazyPanel(<LazyDisputesOpsPanel authToken={token} authUser={user} />, 'Loading Escalated Disputes…')}
+
+              {approvalsSubTab === 'shift-close' && (
+                <SurfaceCard elevation={1} padding="md" className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
+                        Shift Close Report Approvals
+                      </h3>
+                      <p className="text-xs text-[var(--ao-muted)]">
+                        Maker != Checker enforced: submitted reports cannot be approved by their own submitter.
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => setActiveNavId('detail')}
+                      className="text-xs"
+                    >
+                      Open Shift &amp; QR Gate
+                    </Button>
+                  </div>
+                  {detail ? (
+                    detail.reports.length === 0 ? (
+                      <p className="text-xs text-[var(--ao-muted)]">
+                        No report revisions submitted yet for booking &ldquo;{detail.booking.title}&rdquo;.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {detail.reports.map((r) => (
+                          <div key={r.id} className="p-3 border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] space-y-1.5 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-semibold text-[var(--ao-ink)]">
+                                Rev #{r.revisionNo} — {r.notes}
+                              </span>
+                              <StatusPill tone={r.status === 'APPROVED' ? 'success' : 'warn'} label={r.status} mono />
+                            </div>
+                            <div className="text-[11px] font-mono text-[var(--ao-muted)]">
+                              Server-verified headcount: {r.verifiedHeadcount}
+                            </div>
+                            {r.status !== 'APPROVED' && r.submittedBy !== user.sub && (
+                              <div className="flex flex-wrap gap-2 pt-1">
+                                <Button
+                                  type="button"
+                                  variant="primary"
+                                  disabled={actionBusy}
+                                  onClick={() => void handleReviewReport(r.id, 'APPROVED')}
+                                  className="text-xs"
+                                >
+                                  Approve
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  disabled={actionBusy}
+                                  onClick={() => void handleReviewReport(r.id, 'REVISION_REQUESTED')}
+                                  className="text-xs"
+                                >
+                                  Request Revision
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )
+                  ) : bookings.length === 0 ? (
+                    <p className="text-xs text-[var(--ao-muted)]">
+                      No bookings loaded yet. Open Bookings to select a shift for Shift Close review.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {bookings.slice(0, 8).map((b) => (
+                        <div
+                          key={b.id}
+                          className="flex flex-wrap items-center justify-between gap-2 p-3 border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-semibold text-[var(--ao-ink)] truncate">{b.title}</div>
+                            <div className="font-mono text-[11px] text-[var(--ao-muted)]">{b.status}</div>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() => {
+                              setActiveNavId('detail');
+                              void loadBookingDetail(b.id);
+                            }}
+                            className="text-xs"
+                          >
+                            Review Shift Close
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </SurfaceCard>
+              )}
             </div>
           )}
 

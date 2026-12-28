@@ -189,7 +189,7 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
         header: 'Booking',
         enableSorting: false,
         cell: ({ row }) => (
-          <div className="min-w-[160px]">
+          <div className="min-w-[180px]">
             <p className="text-xs font-medium text-[var(--ao-ink)]">{row.original.title}</p>
             <p className="text-[11px] font-mono tabular-nums text-[var(--ao-muted)]">
               {row.original.roleCode} · {row.original.headcount} seats

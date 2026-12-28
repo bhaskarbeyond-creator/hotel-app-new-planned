@@ -296,7 +296,7 @@ export function ExecutiveView({
                         </span>
                       </td>
                       <td className="py-3 px-4 align-top text-xs text-[var(--ao-ink-soft)]">
-                        <div className="font-mono font-semibold text-[var(--ao-ink)] mb-0.5">{row.verdict}</div>
+                        <div className="font-mono font-semibold text-[var(--ao-ink)] mb-1">{row.verdict}</div>
                         {row.summary}
                       </td>
                     </tr>

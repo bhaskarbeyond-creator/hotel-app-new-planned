@@ -43,6 +43,7 @@ import {
 export interface DayOneOpsPanelProps {
   authToken?: string | null;
   authUser?: ClientSessionUser | null;
+  initialTab?: DayOneTab;
 }
 
 type DayOneTab = 'swaps' | 'notifications' | 'ratings' | 'tally-export';
@@ -69,7 +70,7 @@ function formatPaiseInr(paise: number): string {
   return `₹${(paise / 100).toFixed(2)}`;
 }
 
-export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelProps) {
+export default function DayOneOpsPanel({ authToken, authUser, initialTab }: DayOneOpsPanelProps) {
   const role = (authUser?.role ?? 'WORKER') as RoleCode;
   const currentUserId = authUser?.sub?.toLowerCase() ?? '';
   const visibleTabs = useMemo(
@@ -77,7 +78,11 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
     [role]
   );
 
-  const [activeTab, setActiveTab] = useState<DayOneTab>(() => visibleTabs[0]?.id ?? 'notifications');
+  const [activeTab, setActiveTab] = useState<DayOneTab>(() =>
+    initialTab && visibleTabs.some((t) => t.id === initialTab)
+      ? initialTab
+      : visibleTabs[0]?.id ?? 'notifications'
+  );
   const [cursor, setCursor] = useState<string | null>(null);
   const [notifKindFilter, setNotifKindFilter] = useState<'ALL' | NotificationKind>('ALL');
   const [unreadOnly, setUnreadOnly] = useState(false);
