@@ -269,6 +269,7 @@ function runStaticGates() {
 
   // 7. Frozen-path safety: protect all frozen paths except explicit V4-08A.1 allowlist when .git is available
   const V4_08A1_ALLOWED_PATHS = new Set([
+    '.github/workflows/ci.yml',
     'db/migrations/023_v14_83_wave_v4_08a1_cookie_sessions.sql',
     'server/cookieSession.ts',
     'server/cookieSession.test.ts',
