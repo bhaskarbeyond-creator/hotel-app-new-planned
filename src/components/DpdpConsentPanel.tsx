@@ -267,15 +267,20 @@ export function DpdpConsentPanel({ authToken, currentUserId }: DpdpConsentPanelP
     >
       <SurfaceCard padding="md" elevation={1} className="space-y-5">
         <header className="space-y-1.5 border-b border-[var(--ao-border)] pb-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <h2
-              id="dpdp-panel-title"
-              className="text-lg font-semibold text-[var(--ao-ink)] flex items-center gap-2"
-            >
-              <ShieldCheck className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
-              <span>{t('dpdp.title')}</span>
-            </h2>
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+            <div className="space-y-0.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
+                DPDP Privacy · Append-Only Consent Ledger
+              </span>
+              <h2
+                id="dpdp-panel-title"
+                className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)] flex items-center gap-2"
+              >
+                <ShieldCheck className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+                <span>{t('dpdp.title')}</span>
+              </h2>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <span data-testid="dpdp-mode-badge" className="inline-flex">
                 <StatusPill
                   tone={mode === 'LIVE' ? 'success' : 'warn'}
@@ -284,9 +289,11 @@ export function DpdpConsentPanel({ authToken, currentUserId }: DpdpConsentPanelP
                   mono
                 />
               </span>
-              <span className="text-xs font-mono text-[var(--ao-muted)] tabular-nums">
-                L1 · {t('dpdp.selectedCount')}: {selectedCount}/3
-              </span>
+              <StatusPill
+                tone="petrol"
+                label={`${t('dpdp.selectedCount')}: ${selectedCount}/3`}
+                mono
+              />
             </div>
           </div>
           <p className="text-sm text-[var(--ao-muted)]">{t('dpdp.subtitle')}</p>

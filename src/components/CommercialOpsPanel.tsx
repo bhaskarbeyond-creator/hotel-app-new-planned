@@ -558,16 +558,24 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
 
   return (
     <section className="space-y-4" data-testid="commercial-ops-panel">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div>
-          <h2 className="text-base font-semibold text-[var(--ao-ink)]">Commercial, GST Ledger &amp; Credits</h2>
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+        <div className="space-y-1">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
+            Finance &amp; GST · Rule 46 Ledger &amp; Credits
+          </span>
+          <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)]">
+            Commercial &amp; GST Ledger
+          </h2>
           <p className="text-xs text-[var(--ao-muted)]">
             Immutable Rule 46 GST serials (&le;16 chars), append-only CN/DN adjustments, closed-system non-cash credits, approved B2B ad slots, and first-intro referrals.
           </p>
         </div>
-        <span data-testid="commercial-source-badge" className="inline-flex w-fit">
-          <StatusPill tone={hasAuth ? 'success' : 'warn'} label={liveBadge} showDot mono />
-        </span>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <StatusPill tone="success" label="Worker fee: ₹0" mono />
+          <span data-testid="commercial-source-badge" className="inline-flex w-fit">
+            <StatusPill tone={hasAuth ? 'success' : 'warn'} label={liveBadge} showDot mono />
+          </span>
+        </div>
       </div>
 
       <div role="tablist" aria-label="Commercial operations sections" className="flex flex-wrap gap-2">
@@ -609,9 +617,14 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
 
       {activeTab === 'invoices' && (
         <div className="space-y-4">
-          <p className="text-xs text-[var(--ao-muted)]">
-            SAC classifications (e.g. 998513/998514/998519/998596/998315) remain pending external CA sign-off. Issued invoices are immutable.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-muted)]">
+            <span>
+              SAC classifications (e.g. 998513/998514/998519/998596/998315) remain pending external CA sign-off. Issued invoices are immutable.
+            </span>
+            <span className="font-mono text-[11px] font-semibold text-[var(--ao-petrol)]">
+              Formula-safe Tally CSV export in Day-One Ops
+            </span>
+          </div>
           {hasAuth && isAdmin && (
             <SurfaceCard padding="sm" elevation={1}>
               <form onSubmit={handleIssueInvoice} className="space-y-3">
@@ -702,20 +715,41 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
           {invoicesRes.status === 'live' && invoicesRes.data && invoicesRes.data.items.length > 0 && (() => {
             const taxablePaise = invoicesRes.data.items.reduce((s, r) => s + r.taxablePaise, 0);
             const gstPaise = invoicesRes.data.items.reduce((s, r) => s + r.gstPaise, 0);
+            const grossPaise = taxablePaise + gstPaise;
             const gstRateBps = taxablePaise > 0 ? Math.round((gstPaise / taxablePaise) * 10000) : 1800;
             return (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <SettlementWaterfall
-                  title="Loaded page GST settlement (worker fee: ₹0)"
-                  basePayoutPaise={taxablePaise}
-                  gstPaise={gstPaise}
-                  workerFeePaise={0}
-                />
-                <GstSplitDonut
-                  label="Loaded page GST split (CGST / SGST)"
-                  taxableAmountPaise={taxablePaise}
-                  gstRateBps={gstRateBps}
-                />
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-tonal-soft)]">
+                    <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase">Page Taxable</p>
+                    <p className="text-lg font-semibold text-[var(--ao-ink)] mt-0.5 font-mono tabular-nums">{formatPaiseInr(taxablePaise)}</p>
+                  </div>
+                  <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-tonal-soft)]">
+                    <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase">Page GST</p>
+                    <p className="text-lg font-semibold text-[var(--ao-ink)] mt-0.5 font-mono tabular-nums">{formatPaiseInr(gstPaise)}</p>
+                  </div>
+                  <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-tonal-soft)]">
+                    <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase">Page Total</p>
+                    <p className="text-lg font-semibold text-[var(--ao-ink)] mt-0.5 font-mono tabular-nums">{formatPaiseInr(grossPaise)}</p>
+                  </div>
+                  <div className="border border-[var(--ao-success-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-success-bg)]">
+                    <p className="text-[11px] font-mono text-[var(--ao-success-fg)] uppercase">Worker Fee Lock</p>
+                    <p className="text-lg font-semibold text-[var(--ao-success-fg)] mt-0.5 font-mono tabular-nums">₹0.00</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <SettlementWaterfall
+                    title="Loaded page GST settlement (worker fee: ₹0)"
+                    basePayoutPaise={taxablePaise}
+                    gstPaise={gstPaise}
+                    workerFeePaise={0}
+                  />
+                  <GstSplitDonut
+                    label="Loaded page GST split (CGST / SGST)"
+                    taxableAmountPaise={taxablePaise}
+                    gstRateBps={gstRateBps}
+                  />
+                </div>
               </div>
             );
           })()}

@@ -353,11 +353,16 @@ export default function AdminControlsPanel({
       className="space-y-4"
     >
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
-          <h3 className="text-base font-semibold text-[var(--ao-ink)]">
-            Granular ADMIN Controls (O-01)
-          </h3>
+        <div className="flex items-start gap-2.5">
+          <ShieldCheck className="h-5 w-5 text-[var(--ao-petrol)] shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="space-y-0.5">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
+              Operator HQ · Tenant Lifecycle &amp; Feature Flags
+            </span>
+            <h3 className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)]">
+              Tenant Lifecycle &amp; Governance Controls
+            </h3>
+          </div>
         </div>
         <Button
           type="button"
@@ -526,6 +531,17 @@ export default function AdminControlsPanel({
                 </div>
               </form>
 
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-ink-soft)]">
+                <span>
+                  <strong>Zero hard deletes:</strong> Tenants transition strictly through <span className="font-mono">PROVISIONED → ACTIVE → SUSPENDED / ARCHIVED</span> with full audit trail.
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <StatusPill tone="success" label="ACTIVE" mono />
+                  <StatusPill tone="warn" label="SUSPENDED" mono />
+                  <StatusPill tone="neutral" label="ARCHIVED" mono />
+                </div>
+              </div>
+
               <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
                 <table className="w-full min-w-[640px] text-left text-xs">
                   <thead className="bg-[var(--ao-tonal-soft)] text-[var(--ao-muted)] border-b border-[var(--ao-border)]">
@@ -643,44 +659,80 @@ export default function AdminControlsPanel({
 
               {pendingFlags.length > 0 && (
                 <div className="space-y-3" aria-label="Pending maker-checker flag reviews">
-                  {pendingFlags.map((f) => (
-                    <MakerCheckerDiffCard
-                      key={`diff-${f.id}`}
-                      title={`Feature Flag: ${f.flagKey}`}
-                      referenceId={`FLAG v${f.rowVersion} · ${f.id.slice(0, 8)}`}
-                      statusLabel="PENDING_APPROVAL"
-                      statusTone="warn"
-                      makerLabel={maskActorRef(f.requestedBy)}
-                      reason={f.reason}
-                      diffs={[
-                        {
-                          field: 'enabled',
-                          before: String(f.enabled),
-                          after: f.pendingEnabled === null ? '—' : String(f.pendingEnabled),
-                        },
-                      ]}
-                      footer={
-                        <>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleDecideFlag(f, 'APPROVE')}
-                            className="ao-focus min-h-11 px-3 py-1.5 text-xs font-semibold text-[var(--ao-success-fg)] bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-tonal)] disabled:opacity-50"
-                          >
-                            Approve
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleDecideFlag(f, 'REJECT')}
-                            className="ao-focus min-h-11 px-3 py-1.5 text-xs font-semibold text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-tonal)] disabled:opacity-50"
-                          >
-                            Reject
-                          </button>
-                        </>
-                      }
-                    />
-                  ))}
+                  {pendingFlags.map((f) => {
+                    const isMaker = Boolean(
+                      authUser?.sub &&
+                        f.requestedBy &&
+                        authUser.sub.toLowerCase() === f.requestedBy.toLowerCase()
+                    );
+                    return (
+                      <MakerCheckerDiffCard
+                        key={`diff-${f.id}`}
+                        title={`Feature Flag: ${f.flagKey}`}
+                        referenceId={`FLAG v${f.rowVersion} · ${f.id.slice(0, 8)}`}
+                        statusLabel={isMaker ? 'SELF-APPROVAL BLOCKED' : 'PENDING_APPROVAL'}
+                        statusTone={isMaker ? 'danger' : 'warn'}
+                        makerLabel={
+                          isMaker
+                            ? `${maskActorRef(f.requestedBy)} (You)`
+                            : maskActorRef(f.requestedBy)
+                        }
+                        checkerLabel={
+                          isMaker ? 'Second ADMIN required' : 'Eligible (distinct ADMIN)'
+                        }
+                        reason={f.reason}
+                        diffs={[
+                          {
+                            field: 'enabled',
+                            before: String(f.enabled),
+                            after: f.pendingEnabled === null ? '—' : String(f.pendingEnabled),
+                          },
+                        ]}
+                        footer={
+                          <div className="w-full space-y-2.5">
+                            {isMaker ? (
+                              <div
+                                role="note"
+                                className="flex items-start gap-2 px-3 py-2 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-danger-fg)]"
+                              >
+                                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                                <span>
+                                  <strong>Cannot Approve (Maker-Checker):</strong> You requested this change. A second <span className="font-mono">ADMIN</span> must approve it (<span className="font-mono">403 SELF_APPROVAL_FORBIDDEN</span>).
+                                </span>
+                              </div>
+                            ) : (
+                              <p className="text-[11px] text-[var(--ao-muted)]">
+                                Second <span className="font-mono">ADMIN</span> verification satisfied — review diff before approving.
+                              </p>
+                            )}
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={busy || isMaker}
+                                title={
+                                  isMaker
+                                    ? 'Maker-Checker: requester cannot self-approve (403 SELF_APPROVAL_FORBIDDEN)'
+                                    : undefined
+                                }
+                                onClick={() => void handleDecideFlag(f, 'APPROVE')}
+                                className="ao-focus min-h-11 px-3 py-1.5 text-xs font-semibold text-[var(--ao-success-fg)] bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-tonal)] disabled:opacity-50"
+                              >
+                                {isMaker ? 'Approve Blocked (Maker)' : 'Approve'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleDecideFlag(f, 'REJECT')}
+                                className="ao-focus min-h-11 px-3 py-1.5 text-xs font-semibold text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-tonal)] disabled:opacity-50"
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          </div>
+                        }
+                      />
+                    );
+                  })}
                 </div>
               )}
 
@@ -718,26 +770,38 @@ export default function AdminControlsPanel({
                             {f.pendingEnabled === null ? '—' : String(f.pendingEnabled)}
                           </td>
                           <td className="px-3 py-2">
-                            {f.changeStatus === 'PENDING_APPROVAL' ? (
-                              <div className="flex flex-wrap gap-1.5">
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => void handleDecideFlag(f, 'APPROVE')}
-                                  className="ao-focus min-h-11 px-2.5 py-1 text-[11px] font-medium text-[var(--ao-success-fg)] bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] rounded-[var(--ao-radius-sm)] hover:bg-[var(--ao-tonal)] disabled:opacity-50"
-                                >
-                                  Approve
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => void handleDecideFlag(f, 'REJECT')}
-                                  className="ao-focus min-h-11 px-2.5 py-1 text-[11px] font-medium text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-sm)] hover:bg-[var(--ao-tonal)] disabled:opacity-50"
-                                >
-                                  Reject
-                                </button>
-                              </div>
-                            ) : (
+                            {f.changeStatus === 'PENDING_APPROVAL' ? (() => {
+                              const isMakerRow = Boolean(
+                                authUser?.sub &&
+                                  f.requestedBy &&
+                                  authUser.sub.toLowerCase() === f.requestedBy.toLowerCase()
+                              );
+                              return (
+                                <div className="flex flex-wrap gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={busy || isMakerRow}
+                                    title={
+                                      isMakerRow
+                                        ? 'Maker-Checker: requester cannot self-approve (403 SELF_APPROVAL_FORBIDDEN)'
+                                        : undefined
+                                    }
+                                    onClick={() => void handleDecideFlag(f, 'APPROVE')}
+                                    className="ao-focus min-h-11 px-2.5 py-1 text-[11px] font-medium text-[var(--ao-success-fg)] bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] rounded-[var(--ao-radius-sm)] hover:bg-[var(--ao-tonal)] disabled:opacity-50"
+                                  >
+                                    {isMakerRow ? 'Blocked' : 'Approve'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => void handleDecideFlag(f, 'REJECT')}
+                                    className="ao-focus min-h-11 px-2.5 py-1 text-[11px] font-medium text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-sm)] hover:bg-[var(--ao-tonal)] disabled:opacity-50"
+                                  >
+                                    Reject
+                                  </button>
+                                </div>
+                              );
+                            })() : (
                               <span className="text-[var(--ao-muted)] ao-tabular">Stable (v{f.rowVersion})</span>
                             )}
                           </td>

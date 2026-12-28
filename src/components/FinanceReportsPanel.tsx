@@ -57,12 +57,12 @@ type FinanceTab =
   | 'profitability';
 
 const TABS: Array<{ id: FinanceTab; label: string }> = [
-  { id: 'trial-balance', label: 'Trial Balance (E-01)' },
-  { id: 'deferred-schedule', label: 'Deferred Schedule (E-02)' },
-  { id: 'tax-breakdown', label: 'Tax Breakdown (E-03)' },
-  { id: 'dead-letter', label: 'Dead-Letter Review (E-06)' },
-  { id: 'cashflow', label: 'Cash-Flow Reserve (E-11)' },
-  { id: 'profitability', label: 'Event Profitability (E12)' },
+  { id: 'trial-balance', label: 'Trial Balance' },
+  { id: 'deferred-schedule', label: 'Deferred Schedule' },
+  { id: 'tax-breakdown', label: 'Tax Breakdown' },
+  { id: 'dead-letter', label: 'Dead-Letter Review' },
+  { id: 'cashflow', label: 'Cash-Flow Reserve' },
+  { id: 'profitability', label: 'Event Profitability' },
 ];
 
 export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanelProps) {
@@ -232,12 +232,15 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
       className="space-y-5"
     >
       <SurfaceCard padding="md" elevation={1} className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div className="space-y-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
+              Finance &amp; GST · Read-Only Ledger Reconciliation
+            </span>
             <div className="flex items-center gap-2">
-              <BarChart3 className="w-4 h-4 text-[var(--ao-petrol)]" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-[var(--ao-ink)]">
-                Finance Reconciliation &amp; Ledger Reports (Read-Only)
+              <BarChart3 className="w-5 h-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+              <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)]">
+                Finance Reconciliation &amp; Ledger Reports
               </h2>
             </div>
             <p className="text-xs text-[var(--ao-muted)]">
@@ -245,14 +248,24 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
               credits, disputes, outbox failures, and bookings. No payouts or writes execute here.
             </p>
           </div>
-          <span data-testid="finance-reports-source-badge" className="inline-flex w-fit">
-            <StatusPill
-              tone={activeTabIsLive ? 'success' : 'warn'}
-              label={activeTabIsLive ? FINANCE_LIVE_BADGE : FINANCE_OFFLINE_BADGE}
-              showDot
-              mono
-            />
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <StatusPill tone="success" label="Worker Fee: ₹0" mono />
+            <span data-testid="finance-reports-source-badge" className="inline-flex w-fit">
+              <StatusPill
+                tone={activeTabIsLive ? 'success' : 'warn'}
+                label={activeTabIsLive ? FINANCE_LIVE_BADGE : FINANCE_OFFLINE_BADGE}
+                showDot
+                mono
+              />
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-ink-soft)]">
+          <span>
+            <strong>Tally Export:</strong> Formula-safe CSV export is available in Day-One Ops. Direct Tally API sync is pending integration.
           </span>
+          <StatusPill tone="petrol" label="18% CGST / SGST · Formula-Safe CSV" mono />
         </div>
 
         <div role="tablist" aria-label="Finance report views" className="flex flex-wrap gap-2 border-b border-[var(--ao-border)] pb-3">
@@ -313,7 +326,7 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
               accent="green"
             />
           </div>
-          {tbRes.status === 'live' && tbRes.data && (
+          {tbRes.status === 'live' && tbRes.data ? (
             <>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
                 <SettlementWaterfall
@@ -336,6 +349,21 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
                 Source: {tbRes.data.source} · Generated {tbRes.data.generatedAt}
               </p>
             </>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
+              <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-4 bg-[var(--ao-tonal-soft)] space-y-1">
+                <p className="text-xs font-semibold text-[var(--ao-ink)]">Settlement Waterfall</p>
+                <p className="text-xs text-[var(--ao-muted)]">
+                  Connect live PG16 as Admin to render verified taxable payout, 18% GST split, and locked ₹0 worker fee waterfall.
+                </p>
+              </div>
+              <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-4 bg-[var(--ao-tonal-soft)] space-y-1">
+                <p className="text-xs font-semibold text-[var(--ao-ink)]">GST Split Donut (CGST / SGST)</p>
+                <p className="text-xs text-[var(--ao-muted)]">
+                  No synthetic revenue ratios displayed offline — live invoice taxable bases populate this donut automatically.
+                </p>
+              </div>
+            </div>
           )}
         </SurfaceCard>
       )}

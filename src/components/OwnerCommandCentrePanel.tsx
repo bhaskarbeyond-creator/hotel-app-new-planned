@@ -20,11 +20,13 @@ import { Button, StatusPill, SurfaceCard } from '../ui';
 export interface OwnerCommandCentrePanelProps {
   authToken?: string | null;
   authUser?: ClientSessionUser | null;
+  onSelectSection?: (sectionId: string) => void;
 }
 
 export function OwnerCommandCentrePanel({
   authToken,
   authUser,
+  onSelectSection,
 }: OwnerCommandCentrePanelProps) {
   const isAdmin = authUser?.role === 'ADMIN';
   const canQueryLive = Boolean(authToken) && isAdmin;
@@ -43,66 +45,115 @@ export function OwnerCommandCentrePanel({
 
   const badgeText = isLive ? WAVE_B_LIVE_BADGE_LABEL : ADMIN_PREVIEW_BADGE_LABEL;
 
+  const exceptionCount = data
+    ? data.shiftAlerts.sosOpen + data.workerKyc.expired + data.financeShiftCloses.disputed
+    : null;
+
+  const healthItems = [
+    {
+      id: 'sos',
+      label: 'SOS Open',
+      count: data ? data.shiftAlerts.sosOpen : null,
+      target: 'disputes-trust',
+    },
+    {
+      id: 'expired-kyc',
+      label: 'Expired KYC',
+      count: data ? data.workerKyc.expired : null,
+      target: 'compliance-dpdp',
+    },
+    {
+      id: 'disputed-closes',
+      label: 'Disputed Closes',
+      count: data ? data.financeShiftCloses.disputed : null,
+      target: 'finance-gst',
+    },
+  ];
+
   const cards = [
     {
       id: 'bookings',
+      sectionId: 'governance-ops',
       label: 'Bookings (Total)',
       value: data ? data.bookings.total : '—',
       detail: data
-        ? `Open ${data.bookings.open} · Allocated ${data.bookings.allocated} · In Progress ${data.bookings.inProgress} · Reconciling ${data.bookings.reconciling} · Closed ${data.bookings.closed}`
+        ? data.bookings.total === 0
+          ? 'No active bookings recorded in this tenant yet.'
+          : `Open ${data.bookings.open} · Allocated ${data.bookings.allocated} · In Progress ${data.bookings.inProgress} · Reconciling ${data.bookings.reconciling} · Closed ${data.bookings.closed}`
         : 'Connect live PG16 as Admin to view booking counts.',
       icon: Activity,
       tone: 'neutral' as const,
+      actionLabel: 'Open Ops Queue',
     },
     {
       id: 'alerts',
+      sectionId: 'disputes-trust',
       label: 'Shift Alerts & SOS',
       value: data ? data.shiftAlerts.open : '—',
       detail: data
-        ? `Open ${data.shiftAlerts.open} · SOS Open ${data.shiftAlerts.sosOpen} · Ack ${data.shiftAlerts.acknowledged} · Resolved ${data.shiftAlerts.resolved}`
+        ? data.shiftAlerts.open === 0 && data.shiftAlerts.sosOpen === 0
+          ? 'All clear — zero open shift alerts or SOS escalations.'
+          : `Open ${data.shiftAlerts.open} · SOS Open ${data.shiftAlerts.sosOpen} · Ack ${data.shiftAlerts.acknowledged} · Resolved ${data.shiftAlerts.resolved}`
         : 'Connect live PG16 as Admin to view shift alerts.',
       icon: AlertTriangle,
-      tone: data && data.shiftAlerts.sosOpen > 0 ? ('danger' as const) : ('neutral' as const),
+      tone: data && data.shiftAlerts.sosOpen > 0 ? ('danger' as const) : data ? ('positive' as const) : ('neutral' as const),
+      actionLabel: 'Review Alerts',
     },
     {
       id: 'kyc',
+      sectionId: 'compliance-dpdp',
       label: 'Worker KYC (IST Expiry)',
       value: data ? data.workerKyc.expired : '—',
       detail: data
-        ? `Expired ${data.workerKyc.expired} · Expiring ≤30d ${data.workerKyc.expiringSoon} · Verified ${data.workerKyc.verified} · Pending ${data.workerKyc.pending}`
+        ? data.workerKyc.expired === 0 && data.workerKyc.pending === 0
+          ? 'No expired or pending worker KYC records today.'
+          : `Expired ${data.workerKyc.expired} · Expiring ≤30d ${data.workerKyc.expiringSoon} · Verified ${data.workerKyc.verified} · Pending ${data.workerKyc.pending}`
         : 'Connect live PG16 as Admin to view IST KYC expiry totals.',
       icon: ShieldCheck,
-      tone: data && data.workerKyc.expired > 0 ? ('danger' as const) : ('neutral' as const),
+      tone: data && data.workerKyc.expired > 0 ? ('danger' as const) : data ? ('positive' as const) : ('neutral' as const),
+      actionLabel: 'Inspect KYC',
     },
     {
       id: 'standby',
+      sectionId: 'team-leads',
       label: 'Standby Pool Ready',
       value: data ? data.standbyPool.ready : '—',
       detail: data
-        ? `Ready ${data.standbyPool.ready} · Assigned ${data.standbyPool.assigned} · Unavailable ${data.standbyPool.unavailable} (Total ${data.standbyPool.total})`
+        ? data.standbyPool.total === 0
+          ? 'No standby pool capacity registered yet.'
+          : `Ready ${data.standbyPool.ready} · Assigned ${data.standbyPool.assigned} · Unavailable ${data.standbyPool.unavailable} (Total ${data.standbyPool.total})`
         : 'Connect live PG16 as Admin to view standby pool capacity.',
       icon: Users,
       tone: 'neutral' as const,
+      actionLabel: 'Team Leads',
     },
     {
       id: 'dpdp',
+      sectionId: 'compliance-dpdp',
       label: 'DPDP Consent Audit',
       value: data ? data.dpdpConsents.total : '—',
       detail: data
-        ? `Consents ${data.dpdpConsents.consents} · Withdrawals ${data.dpdpConsents.withdrawals} · Exports ${data.dpdpConsents.exports}`
+        ? data.dpdpConsents.total === 0
+          ? 'No append-only DPDP consent events recorded yet.'
+          : `Consents ${data.dpdpConsents.consents} · Withdrawals ${data.dpdpConsents.withdrawals} · Exports ${data.dpdpConsents.exports}`
         : 'Connect live PG16 as Admin to view consent audit totals.',
       icon: ShieldCheck,
       tone: 'neutral' as const,
+      actionLabel: 'Consent Log',
     },
     {
       id: 'closes',
+      sectionId: 'finance-gst',
       label: 'Finance Shift Closes',
       value: data ? data.financeShiftCloses.total : '—',
       detail: data
-        ? `Submitted ${data.financeShiftCloses.submitted} · Approved ${data.financeShiftCloses.financeApproved} · Disputed ${data.financeShiftCloses.disputed}`
+        ? data.financeShiftCloses.total === 0
+          ? 'No shift close records submitted yet.'
+          : `Submitted ${data.financeShiftCloses.submitted} · Approved ${data.financeShiftCloses.financeApproved} · Disputed ${data.financeShiftCloses.disputed}`
         : 'Connect live PG16 as Admin to view shift close totals.',
       icon: CheckCircle2,
-      tone: data && data.financeShiftCloses.disputed > 0 ? ('warning' as const) : ('neutral' as const),
+      tone: data && data.financeShiftCloses.disputed > 0 ? ('warning' as const) : data ? ('positive' as const) : ('neutral' as const),
+      actionLabel: 'Finance & GST',
     },
   ];
 
@@ -126,7 +177,7 @@ export function OwnerCommandCentrePanel({
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
-                  OPERATOR HQ · Tenant-Scoped PG16 Aggregates
+                  Operator HQ · Tenant-Scoped PG16 Aggregates
                 </span>
                 <span data-testid="command-centre-mode-badge">
                   <StatusPill
@@ -139,7 +190,7 @@ export function OwnerCommandCentrePanel({
               <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--ao-ink)]">
                 Owner Command Centre KPIs
               </h1>
-              <p className="text-xs text-[var(--ao-muted)]">
+              <p className="text-xs text-[var(--ao-muted)] tabular-nums">
                 {`IST date: ${data ? data.istDate : '—'}${data ? ` · synced ${data.generatedAt.slice(11, 19)} UTC` : ' · no live data loaded'}`}
               </p>
             </div>
@@ -159,6 +210,62 @@ export function OwnerCommandCentrePanel({
             Refresh
           </Button>
         </header>
+
+        {/* Exception-first Readiness & Health strip */}
+        <div
+          aria-label="Operational readiness and exceptions"
+          className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
+              Readiness
+            </span>
+            <StatusPill
+              tone={
+                exceptionCount === null
+                  ? 'neutral'
+                  : exceptionCount > 0
+                    ? 'danger'
+                    : 'success'
+              }
+              label={
+                exceptionCount === null
+                  ? 'Awaiting Live PG16'
+                  : exceptionCount > 0
+                    ? `${exceptionCount} Needs Action`
+                    : 'Healthy · 0 Exceptions'
+              }
+              showDot
+              mono
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {healthItems.map((item) => {
+              const hasIssue = item.count !== null && item.count > 0;
+              const pill = (
+                <StatusPill
+                  tone={item.count === null ? 'neutral' : hasIssue ? 'danger' : 'success'}
+                  label={`${item.label}: ${item.count === null ? '—' : item.count}`}
+                  mono
+                />
+              );
+              return onSelectSection ? (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectSection(item.target)}
+                  className="ao-focus min-h-11 inline-flex items-center px-1 rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-hover-tint)] transition-colors"
+                >
+                  {pill}
+                </button>
+              ) : (
+                <span key={item.id} className="inline-flex items-center">
+                  {pill}
+                </span>
+              );
+            })}
+          </div>
+        </div>
 
         {!isLive && (
           <div
@@ -189,18 +296,38 @@ export function OwnerCommandCentrePanel({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {cards.map((card) => {
             const Icon = card.icon;
-            return (
-              <article
-                key={card.id}
-                data-testid={`command-kpi-${card.id}`}
-                className={`p-4 border rounded-[var(--ao-radius-md)] space-y-1.5 ${toneClasses[card.tone]}`}
-              >
-                <div className="flex items-center justify-between gap-2">
+            const body = (
+              <>
+                <div className="flex items-center justify-between gap-2 w-full">
                   <span className="text-xs font-medium">{card.label}</span>
                   <Icon className="h-4 w-4 shrink-0 opacity-75" aria-hidden="true" />
                 </div>
                 <div className="font-display tracking-tight tabular-nums text-2xl font-semibold">{card.value}</div>
                 <p className="text-[11px] opacity-85">{card.detail}</p>
+                {onSelectSection && (
+                  <p className="text-[11px] font-semibold text-[var(--ao-petrol)] pt-1">
+                    {card.actionLabel} →
+                  </p>
+                )}
+              </>
+            );
+            return onSelectSection ? (
+              <button
+                key={card.id}
+                type="button"
+                data-testid={`command-kpi-${card.id}`}
+                onClick={() => onSelectSection(card.sectionId)}
+                className={`ao-focus min-h-11 w-full text-left p-4 border rounded-[var(--ao-radius-md)] space-y-1.5 transition-colors hover:bg-[var(--ao-hover-tint)] ${toneClasses[card.tone]}`}
+              >
+                {body}
+              </button>
+            ) : (
+              <article
+                key={card.id}
+                data-testid={`command-kpi-${card.id}`}
+                className={`p-4 border rounded-[var(--ao-radius-md)] space-y-1.5 ${toneClasses[card.tone]}`}
+              >
+                {body}
               </article>
             );
           })}

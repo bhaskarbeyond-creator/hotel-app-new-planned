@@ -516,11 +516,14 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
       className="space-y-5"
     >
       <SurfaceCard elevation={1} padding="md" className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div className="space-y-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
+              Trust &amp; Governance · Arbitration Triage Queue
+            </span>
             <div className="flex items-center gap-2">
-              <Scale className="w-4 h-4 text-[var(--ao-petrol)]" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-[var(--ao-ink)]">
+              <Scale className="w-5 h-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+              <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)]">
                 Disputes, 55/45 Recovery Split &amp; Worker Appeals
               </h2>
             </div>
@@ -529,13 +532,16 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
               permanent ₹0 worker fee lock, and append-only audit timelines.
             </p>
           </div>
-          <span data-testid="disputes-source-badge" className="inline-flex w-fit">
-            <StatusPill
-              tone={activeTabIsLive ? 'success' : 'warn'}
-              label={activeTabIsLive ? DISPUTES_LIVE_BADGE : DISPUTES_OFFLINE_BADGE}
-              mono
-            />
-          </span>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <StatusPill tone="petrol" label="72h Arbitration SLA" mono />
+            <span data-testid="disputes-source-badge" className="inline-flex w-fit">
+              <StatusPill
+                tone={activeTabIsLive ? 'success' : 'warn'}
+                label={activeTabIsLive ? DISPUTES_LIVE_BADGE : DISPUTES_OFFLINE_BADGE}
+                mono
+              />
+            </span>
+          </div>
         </div>
 
         <div
@@ -556,7 +562,7 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
                     : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
                 }`}
               >
-                Dispute Cases &amp; SLA (D1 / D4 / D5)
+                Dispute Cases &amp; SLA
               </button>
               <button
                 role="tab"
@@ -569,7 +575,7 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
                     : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
                 }`}
               >
-                Zero-Fee Check &amp; 55/45 Split (D2 / D3)
+                Zero-Fee Check &amp; 55/45 Split
               </button>
             </>
           )}
@@ -585,15 +591,20 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
                   : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
               }`}
             >
-              Worker Appeals (W-09)
+              Worker Appeals
             </button>
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="border border-[var(--ao-success-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-success-bg)]">
             <p className="text-[11px] font-mono text-[var(--ao-success-fg)] uppercase">Worker Fee Lock</p>
             <p className="text-lg font-semibold text-[var(--ao-success-fg)] mt-0.5 tabular-nums">₹0.00</p>
+          </div>
+          <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-tonal-soft)]">
+            <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase">Recovery Split</p>
+            <p className="text-lg font-semibold text-[var(--ao-ink)] mt-0.5 tabular-nums">55% / 45% / 0%</p>
+            <p className="text-[11px] text-[var(--ao-muted)]">Buyer / Agency / Worker</p>
           </div>
           <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-tonal-soft)]">
             <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase">Loaded Cases</p>
@@ -675,7 +686,7 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
               <form onSubmit={(e) => void handleCreateCase(e)} className="space-y-3">
                 <div className="flex items-center gap-2">
                   <Plus className="w-4 h-4 text-[var(--ao-petrol)]" aria-hidden="true" />
-                  <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Open Dispute Case (D1)</h3>
+                  <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Open Dispute Case</h3>
                 </div>
                 <p className="text-[11px] text-[var(--ao-muted)]">
                   Evidence is SHA-256 hash metadata only (no binary file upload). Worker fee
@@ -762,7 +773,7 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
                 <div className="flex items-center gap-2">
                   <History className="w-4 h-4 text-[var(--ao-petrol)]" aria-hidden="true" />
                   <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
-                    Case Timeline &amp; Transition (D4 / D5)
+                    Case Timeline &amp; Transition
                   </h3>
                 </div>
                 {selectedCase?.evidenceSha256 && (
@@ -866,7 +877,7 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-[var(--ao-success-fg)]" aria-hidden="true" />
               <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
-                Zero-Fee Disqualifier Check &amp; Deterministic 55/45 Recovery Split (D2 / D3)
+                Zero-Fee Disqualifier Check &amp; Deterministic 55/45 Recovery Split
               </h3>
             </div>
             {selectedCase?.evidenceSha256 && (
@@ -914,7 +925,7 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
                 </div>
               </div>
               <MakerCheckerDiffCard
-                title="Recovery Split Evaluation (D2 / D3)"
+                title="Recovery Split Evaluation (55% Buyer / 45% Agency / ₹0 Worker)"
                 referenceId={`Case ${selectedCase.id.slice(0, 8)} · v${selectedCase.rowVersion}`}
                 statusLabel={splitRes.data.disqualifiedZeroFee ? 'DISQUALIFIED (0 / 0 / 0)' : 'ELIGIBLE (55 / 45 / 0)'}
                 statusTone={splitRes.data.disqualifiedZeroFee ? 'danger' : 'success'}
@@ -998,7 +1009,7 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
           {isWorker && (
             <SurfaceCard elevation={1} padding="md">
               <form onSubmit={(e) => void handleCreateAppeal(e)} className="space-y-3">
-                <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Submit Worker Fairness Appeal (W-09)</h3>
+                <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Submit Worker Fairness Appeal</h3>
                 <div>
                   <label htmlFor="appeal-kind" className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
                     Appeal Kind

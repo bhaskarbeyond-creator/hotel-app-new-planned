@@ -2676,7 +2676,14 @@ export function ProductShellView({
           )}
 
           {standalone && effectiveNavId === 'command-centre' && user.role === 'ADMIN' &&
-            renderLazyPanel(<LazyOwnerCommandCentrePanel authToken={token} authUser={user} />, 'Loading Operator Command Centre…')}
+            renderLazyPanel(
+              <LazyOwnerCommandCentrePanel
+                authToken={token}
+                authUser={user}
+                onSelectSection={(id) => setActiveNavId(id)}
+              />,
+              'Loading Operator Command Centre…'
+            )}
 
           {standalone && effectiveNavId === 'tenants-flags' && user.role === 'ADMIN' &&
             renderLazyPanel(<LazyAdminControlsPanel authToken={token} authUser={user} />, 'Loading Tenant & Feature Flag Controls…')}
