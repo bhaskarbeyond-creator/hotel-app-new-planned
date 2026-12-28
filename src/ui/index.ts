@@ -13,6 +13,13 @@ export {
 export { BrandMonogram, type BrandMonogramProps } from './BrandMonogram';
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './Button';
 export {
+  CommandPalette,
+  filterCommandPaletteItems,
+  type CommandPaletteCategory,
+  type CommandPaletteItem,
+  type CommandPaletteProps,
+} from './CommandPalette';
+export {
   GstSplitDonut,
   computeGstSplitPaise,
   type GstSplitDonutProps,

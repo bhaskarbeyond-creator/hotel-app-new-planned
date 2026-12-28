@@ -1,9 +1,11 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Bell,
   Building2,
   CheckCircle2,
   ClipboardList,
+  Clock,
   FileSpreadsheet,
   FileText,
   Gavel,
@@ -86,17 +88,30 @@ import {
   type PreservedDraftEnvelope,
   type SchemaValidator,
 } from '../domain/productApiClient';
+import {
+  fetchNotifications,
+  markNotificationRead,
+  type NotificationItem,
+} from '../domain/waveQClient';
+import {
+  fetchSessionStatus,
+  requestOtpChallenge,
+  sendReauthPing,
+  verifyOtpChallenge,
+} from '../domain/waveRClient';
 import { useI18n } from '../i18n';
 import {
   AppShellRail,
   BrandMonogram,
   Button,
+  CommandPalette,
   LanguageSelectorPill,
   MobileBottomDock,
   StatusPill,
   SurfaceCard,
   TopAppBar,
   type AppShellRailItem,
+  type CommandPaletteItem,
   type MobileBottomDockItem,
 } from '../ui';
 
@@ -400,6 +415,30 @@ export function ProductShellView({
   const [partialSuccess, setPartialSuccess] = useState<PartialSuccessState | null>(null);
   const [cooldownSeconds, setCooldownSeconds] = useState<number>(0);
 
+  // V4-03 Productivity Core state (strictly cleared on logout/clearSession)
+  const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifItems, setNotifItems] = useState<NotificationItem[]>([]);
+  const [notifUnread, setNotifUnread] = useState(0);
+  const [notifLoading, setNotifLoading] = useState(false);
+  const [notifError, setNotifError] = useState<string | null>(null);
+  const [notifBusyId, setNotifBusyId] = useState<string | null>(null);
+
+  const [sessionSecondsRemaining, setSessionSecondsRemaining] = useState<number | null>(null);
+  const [reauthBusy, setReauthBusy] = useState(false);
+  const [reauthError, setReauthError] = useState<string | null>(null);
+
+  // Sandbox Phone OTP login toggle state
+  const [otpDest, setOtpDest] = useState('');
+  const [otpChallengeId, setOtpChallengeId] = useState<string | null>(null);
+  const [otpMaskedDest, setOtpMaskedDest] = useState<string | null>(null);
+  const [otpCode, setOtpCode] = useState('');
+  const [otpCooldownSec, setOtpCooldownSec] = useState(0);
+  const [otpBusy, setOtpBusy] = useState(false);
+  const [otpMsg, setOtpMsg] = useState<string | null>(null);
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [otpVerified, setOtpVerified] = useState(false);
+
   // Bookings list, pagination & filters
   const [bookings, setBookings] = useState<BookingItem[]>([]);
   const [bookingsTotal, setBookingsTotal] = useState(0);
@@ -542,6 +581,165 @@ export function ProductShellView({
     return () => window.clearInterval(timer);
   }, [cooldownSeconds]);
 
+  useEffect(() => {
+    if (otpCooldownSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setOtpCooldownSec((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [otpCooldownSec]);
+
+  useEffect(() => {
+    if (!standalone || !user) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [standalone, user]);
+
+  const loadNotifications = useCallback(async (activeTok: string, silent = false) => {
+    if (!silent) {
+      setNotifLoading(true);
+      setNotifError(null);
+    }
+    const res = await fetchNotifications(activeTok, { limit: 25 });
+    if (!silent) setNotifLoading(false);
+    if (res.ok) {
+      setNotifItems(res.data.items);
+      setNotifUnread(res.data.unreadCount);
+      setNotifError(null);
+    } else if (!silent) {
+      setNotifError(res.mode === 'OFFLINE' ? 'Notifications unavailable offline.' : res.error);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!standalone || !token || !user) return;
+    void loadNotifications(token, true);
+  }, [standalone, token, user, loadNotifications]);
+
+  useEffect(() => {
+    if (!standalone || !token || !user) {
+      setSessionSecondsRemaining(null);
+      setReauthError(null);
+      return;
+    }
+    let cancelled = false;
+    const poll = async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const res = await fetchSessionStatus(token);
+      if (cancelled) return;
+      if (res.ok && res.data.hasActiveMeta) {
+        setSessionSecondsRemaining(res.data.secondsRemaining);
+      }
+    };
+    void poll();
+    const interval = window.setInterval(() => {
+      void poll();
+    }, 60000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [standalone, token, user]);
+
+  useEffect(() => {
+    if (!standalone || !user || sessionSecondsRemaining === null || sessionSecondsRemaining <= 0) return;
+    const timer = window.setInterval(() => {
+      setSessionSecondsRemaining((prev) => (prev === null ? null : Math.max(0, prev - 1)));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [standalone, user, sessionSecondsRemaining !== null]);
+
+  const handleMarkNotifRead = async (item: NotificationItem) => {
+    if (!token || item.read) return;
+    setNotifBusyId(`${item.itemKind}:${item.itemId}`);
+    const res = await markNotificationRead(token, { itemKind: item.itemKind, itemId: item.itemId });
+    setNotifBusyId(null);
+    if (res.ok) {
+      setNotifItems((prev) =>
+        prev.map((n) =>
+          n.itemKind === item.itemKind && n.itemId === item.itemId
+            ? { ...n, read: true, readAt: new Date().toISOString() }
+            : n
+        )
+      );
+      setNotifUnread((prev) => Math.max(0, prev - 1));
+    } else {
+      setNotifError(res.error);
+    }
+  };
+
+  const handleStaySignedIn = async () => {
+    if (!token) return;
+    setReauthBusy(true);
+    setReauthError(null);
+    const res = await sendReauthPing(token);
+    setReauthBusy(false);
+    if (res.ok) {
+      setSessionSecondsRemaining(res.data.secondsRemaining);
+      setToast('Session extended. Unsaved draft remains safely in memory.');
+    } else {
+      setReauthError(res.error);
+    }
+  };
+
+  const handleRequestOtp = async () => {
+    const dest = otpDest.trim();
+    if (!dest) {
+      setOtpError('Enter a phone number for sandbox OTP.');
+      return;
+    }
+    setOtpBusy(true);
+    setOtpError(null);
+    setOtpMsg(null);
+    setOtpVerified(false);
+    const res = await requestOtpChallenge({
+      channel: 'PHONE',
+      destination: dest,
+      ...(tenantId.trim() ? { tenantId: tenantId.trim() } : {}),
+    });
+    setOtpBusy(false);
+    if (res.ok) {
+      setOtpChallengeId(res.data.challengeId);
+      setOtpMaskedDest(res.data.maskedDestination);
+      const msLeft = new Date(res.data.cooldownUntil).getTime() - Date.now();
+      setOtpCooldownSec(msLeft > 0 ? Math.ceil(msLeft / 1000) : 30);
+      setOtpMsg(`Sandbox OTP queued for ${res.data.maskedDestination}.`);
+    } else {
+      if (res.status === 429) {
+        setOtpCooldownSec(30);
+        setApiError({ status: 429, code: res.code, message: res.error, retryAfterSec: 30 });
+      }
+      setOtpError(res.error);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    if (!otpChallengeId || otpCode.trim().length < 4) {
+      setOtpError('Enter the verification code sent to your sandbox destination.');
+      return;
+    }
+    setOtpBusy(true);
+    setOtpError(null);
+    const res = await verifyOtpChallenge({
+      challengeId: otpChallengeId,
+      otp: otpCode.trim(),
+      ...(tenantId.trim() ? { tenantId: tenantId.trim() } : {}),
+    });
+    setOtpBusy(false);
+    if (res.ok) {
+      setOtpVerified(true);
+      setOtpMsg(`Sandbox phone verified for ${res.data.maskedDestination}. Sign in with your password above to start a live session.`);
+    } else {
+      setOtpError(res.error);
+    }
+  };
+
   const resetDrafts = useCallback(() => {
     setNewTitle(DEFAULT_BOOKING_TITLE);
     setNewRoleCode('BANQUET_SERVER');
@@ -582,6 +780,13 @@ export function ProductShellView({
       setLoadingList(false);
       setLoadingDetail(false);
       setActionBusy(false);
+      setCmdPaletteOpen(false);
+      setNotifOpen(false);
+      setNotifItems([]);
+      setNotifUnread(0);
+      setNotifError(null);
+      setSessionSecondsRemaining(null);
+      setReauthError(null);
       setBookings([]);
       setBookingsTotal(0);
       setNextCursor(null);
@@ -726,12 +931,23 @@ export function ProductShellView({
         }
         const objPayload = payload as Record<string, unknown>;
         if (!res.ok) {
-          const code = typeof objPayload.error === 'string' ? objPayload.error : `HTTP_${res.status}`;
+          const code =
+            typeof objPayload.error === 'string'
+              ? objPayload.error
+              : typeof objPayload.code === 'string'
+                ? objPayload.code
+                : `HTTP_${res.status}`;
           const detailMsg = typeof objPayload.reason === 'string' ? objPayload.reason : code;
+          const payloadRetry =
+            typeof objPayload.retryAfterSec === 'number' && Number.isFinite(objPayload.retryAfterSec)
+              ? objPayload.retryAfterSec
+              : undefined;
           const safeRetry =
             typeof retryAfterSec === 'number' && Number.isFinite(retryAfterSec) && retryAfterSec > 0
               ? Math.ceil(retryAfterSec)
-              : undefined;
+              : payloadRetry && payloadRetry > 0
+                ? Math.ceil(payloadRetry)
+                : undefined;
           const errState: ApiErrorState = {
             status: res.status,
             code,
@@ -1946,6 +2162,12 @@ export function ProductShellView({
           className="ao-focus w-full min-h-11 px-3 text-sm border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
         />
       </div>
+      {standalone && apiError?.status === 429 && (
+        <div data-testid="login-lockout-banner" className="space-y-2">
+          <RateLimitBanner retryAfterSec={cooldownSeconds > 0 ? cooldownSeconds : apiError.retryAfterSec} />
+          <OtpCooldownTimer secondsRemaining={cooldownSeconds} />
+        </div>
+      )}
       {cooldownSeconds > 0 && apiError?.status !== 429 && (
         <OtpCooldownTimer secondsRemaining={cooldownSeconds} />
       )}
@@ -1954,9 +2176,13 @@ export function ProductShellView({
         variant="primary"
         fullWidth
         loading={loginLoading}
-        disabled={!online}
+        disabled={!online || cooldownSeconds > 0}
       >
-        {loginLoading ? t('auth.signingIn') : t('auth.signIn')}
+        {loginLoading
+          ? t('auth.signingIn')
+          : cooldownSeconds > 0
+            ? `Wait ${cooldownSeconds}s`
+            : t('auth.signIn')}
       </Button>
     </>
   );
@@ -2009,6 +2235,38 @@ export function ProductShellView({
             leadingAction={<BrandMonogram size={32} tone={isAdminDeepLink || (standalone && user?.role === 'ADMIN') ? 'brass' : 'petrol'} title="" />}
             secondaryActions={
               <div className="hidden sm:flex flex-wrap items-center gap-2">
+                {standalone && user && (
+                  <>
+                    <button
+                      type="button"
+                      data-testid="cmd-palette-trigger"
+                      onClick={() => setCmdPaletteOpen(true)}
+                      aria-label="Search commands (Cmd+K)"
+                      title="Search (Cmd+K / Ctrl+K)"
+                      className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 px-2.5 gap-1.5 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-xs text-[var(--ao-ink-soft)] hover:bg-[var(--ao-tonal-soft)] hover:text-[var(--ao-ink)]"
+                    >
+                      <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className="font-mono text-[11px]">⌘K</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="notifications-bell-trigger"
+                      onClick={() => {
+                        setNotifOpen(true);
+                        if (token) void loadNotifications(token, false);
+                      }}
+                      aria-label={notifUnread > 0 ? `Notifications (${notifUnread} unread)` : 'Notifications'}
+                      className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 px-2.5 gap-1 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] hover:bg-[var(--ao-tonal-soft)] hover:text-[var(--ao-ink)]"
+                    >
+                      <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {notifUnread > 0 && (
+                        <span className="px-1.5 py-0.5 text-[11px] font-mono font-semibold rounded-full bg-[var(--ao-petrol)] text-[var(--ao-inverse)]">
+                          {notifUnread}
+                        </span>
+                      )}
+                    </button>
+                  </>
+                )}
                 <LanguageSelectorPill
                   value={lang}
                   onChange={setLang}
@@ -2046,11 +2304,41 @@ export function ProductShellView({
           />
           {user && (
             <div className="sm:hidden flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-[var(--ao-surface)] border-b border-[var(--ao-border)]">
-              <LanguageSelectorPill
-                value={lang}
-                onChange={setLang}
-                groupLabel={t('app.langSelectorLabel')}
-              />
+              <div className="flex items-center gap-2">
+                {standalone && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setCmdPaletteOpen(true)}
+                      aria-label="Search commands"
+                      className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] hover:bg-[var(--ao-tonal-soft)]"
+                    >
+                      <Search className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNotifOpen(true);
+                        if (token) void loadNotifications(token, false);
+                      }}
+                      aria-label={notifUnread > 0 ? `Notifications (${notifUnread} unread)` : 'Notifications'}
+                      className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 px-2 gap-1 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] hover:bg-[var(--ao-tonal-soft)]"
+                    >
+                      <Bell className="h-4 w-4" aria-hidden="true" />
+                      {notifUnread > 0 && (
+                        <span className="text-[11px] font-mono font-semibold text-[var(--ao-petrol)]">
+                          {notifUnread}
+                        </span>
+                      )}
+                    </button>
+                  </>
+                )}
+                <LanguageSelectorPill
+                  value={lang}
+                  onChange={setLang}
+                  groupLabel={t('app.langSelectorLabel')}
+                />
+              </div>
               {lastSyncedAt && (
                 <StaleDataChip
                   lastSyncedLabel={lastSyncedAt}
@@ -2127,6 +2415,68 @@ export function ProductShellView({
                 </p>
               </div>
               {renderLoginFields()}
+              <details data-testid="login-otp-sandbox-toggle" className="pt-2 border-t border-[var(--ao-border)]">
+                <summary className="ao-focus cursor-pointer text-xs font-medium text-[var(--ao-petrol)] hover:text-[var(--ao-ink)] min-h-11 flex items-center rounded-[var(--ao-radius-sm)]">
+                  Sign in with Phone OTP (Sandbox)
+                </summary>
+                <div className="pt-2 space-y-2.5">
+                  <p className="text-xs text-[var(--ao-muted)]">
+                    Verifies masked phone challenges in sandbox mode only. No SMS is dispatched and no OTP is stored locally.
+                  </p>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="tel"
+                      value={otpDest}
+                      onChange={(e) => setOtpDest(e.target.value)}
+                      placeholder="+91 98XXXXXX10"
+                      aria-label="Sandbox phone number"
+                      className="ao-focus flex-1 min-h-11 px-3 text-xs border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      loading={otpBusy && !otpChallengeId}
+                      disabled={otpBusy || otpCooldownSec > 0 || !online}
+                      onClick={() => void handleRequestOtp()}
+                    >
+                      {otpCooldownSec > 0 ? `${otpCooldownSec}s` : 'Send OTP'}
+                    </Button>
+                  </div>
+                  {otpChallengeId && (
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value)}
+                        placeholder={`OTP for ${otpMaskedDest ?? 'phone'}`}
+                        aria-label="Sandbox OTP code"
+                        className="ao-focus flex-1 min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
+                      />
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        loading={otpBusy}
+                        disabled={otpBusy || !online}
+                        onClick={() => void handleVerifyOtp()}
+                      >
+                        Verify OTP
+                      </Button>
+                    </div>
+                  )}
+                  {otpCooldownSec > 0 && <OtpCooldownTimer secondsRemaining={otpCooldownSec} />}
+                  {otpError && (
+                    <p role="alert" className="text-xs text-[var(--ao-danger-fg)]">
+                      {otpError}
+                    </p>
+                  )}
+                  {otpMsg && (
+                    <p role="status" className={`text-xs ${otpVerified ? 'text-[var(--ao-success-fg)]' : 'text-[var(--ao-ink-soft)]'}`}>
+                      {otpMsg}
+                    </p>
+                  )}
+                </div>
+              </details>
               <details className="pt-2 border-t border-[var(--ao-border)]">
                 <summary className="ao-focus cursor-pointer text-xs font-medium text-[var(--ao-muted)] hover:text-[var(--ao-ink)] min-h-11 flex items-center rounded-[var(--ao-radius-sm)]">
                   Demo accounts (local sandbox)
@@ -3274,6 +3624,239 @@ export function ProductShellView({
             <span className="font-mono">998513 / 998514 / 998519 / 998596 / 998315</span> pending CA confirmation (no predetermined <span className="font-mono">998434</span> SaaS SAC).
           </p>
         </footer>
+      )}
+      {standalone && user && (
+        <>
+          <CommandPalette
+            open={cmdPaletteOpen}
+            onClose={() => setCmdPaletteOpen(false)}
+            userRole={user.role}
+            items={[
+              ...railItems.map<CommandPaletteItem>((item) => ({
+                id: `nav-${item.id}`,
+                label: item.label,
+                description: item.group,
+                category: 'Navigation',
+                icon: item.icon,
+                onSelect: () => handleShellNavSelect(item.id),
+              })),
+              {
+                id: 'action-create-booking',
+                label: 'Create Booking',
+                description: 'Open new banquet shift request form',
+                category: 'Quick Action',
+                allowedRoles: ['ADMIN', 'BUYER'],
+                icon: <Plus className="h-4 w-4" />,
+                onSelect: () => handleShellNavSelect('create'),
+              },
+              {
+                id: 'action-refresh',
+                label: 'Refresh Bookings',
+                description: 'Reload live records from server',
+                category: 'Quick Action',
+                icon: <RefreshCw className="h-4 w-4" />,
+                onSelect: () => {
+                  void loadBookings();
+                  if (selectedId) void loadBookingDetail(selectedId);
+                },
+              },
+              {
+                id: 'action-notifications',
+                label: 'Open Notifications',
+                description: `${notifUnread} unread`,
+                category: 'Quick Action',
+                icon: <Bell className="h-4 w-4" />,
+                onSelect: () => {
+                  setNotifOpen(true);
+                  if (token) void loadNotifications(token, false);
+                },
+              },
+              {
+                id: 'lang-en',
+                label: 'Switch Language: English',
+                category: 'Language',
+                keywords: ['en', 'language'],
+                onSelect: () => setLang('en'),
+              },
+              {
+                id: 'lang-te',
+                label: 'Switch Language: తెలుగు (Telugu)',
+                category: 'Language',
+                keywords: ['te', 'telugu', 'language'],
+                onSelect: () => setLang('te'),
+              },
+              {
+                id: 'lang-hi',
+                label: 'Switch Language: हिन्दी (Hindi)',
+                category: 'Language',
+                keywords: ['hi', 'hindi', 'language'],
+                onSelect: () => setLang('hi'),
+              },
+              {
+                id: 'action-sign-out',
+                label: 'Sign Out',
+                description: 'Revoke session and return to sign-in',
+                category: 'Quick Action',
+                icon: <LogOut className="h-4 w-4" />,
+                onSelect: () => {
+                  void handleLogout();
+                },
+              },
+              ...bookings.slice(0, 12).map<CommandPaletteItem>((bk) => ({
+                id: `bk-${bk.id}`,
+                label: bk.title,
+                description: `${bk.roleCode} · ${bk.status} · ${bk.headcount} pax`,
+                category: 'Booking',
+                keywords: [bk.id, bk.roleCode, bk.status],
+                icon: <ClipboardList className="h-4 w-4" />,
+                onSelect: () => {
+                  setSelectedId(bk.id);
+                  void loadBookingDetail(bk.id);
+                  handleShellNavSelect('detail');
+                },
+              })),
+            ]}
+          />
+
+          {notifOpen && (
+            <div
+              className="fixed inset-0 z-50 flex justify-end bg-black/50"
+              onMouseDown={(e) => {
+                if (e.target === e.currentTarget) setNotifOpen(false);
+              }}
+            >
+              <aside
+                role="dialog"
+                aria-modal="true"
+                aria-label="Notifications"
+                data-testid="notifications-drawer"
+                className="w-full max-w-sm h-full bg-[var(--ao-surface)] border border-[var(--ao-border)] shadow-[var(--ao-elevation-4)] flex flex-col"
+              >
+                <div className="px-4 py-3 border-b border-[var(--ao-border)] flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Bell className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+                    <h2 className="font-display text-lg font-semibold text-[var(--ao-ink)] truncate">
+                      Notifications
+                    </h2>
+                    {notifUnread > 0 && <StatusPill tone="petrol" label={`${notifUnread}`} showDot={false} mono />}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => token && void loadNotifications(token, false)}
+                      disabled={notifLoading}
+                      aria-label="Refresh notifications"
+                      className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 rounded-[var(--ao-radius-sm)] text-[var(--ao-muted)] hover:bg-[var(--ao-tonal-soft)]"
+                    >
+                      <RefreshCw className={`h-4 w-4 ${notifLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNotifOpen(false)}
+                      aria-label="Close notifications"
+                      className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 rounded-[var(--ao-radius-sm)] text-[var(--ao-muted)] hover:bg-[var(--ao-tonal-soft)]"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                  {notifError && (
+                    <div role="alert" className="px-3 py-2 text-xs text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)]">
+                      {notifError}
+                    </div>
+                  )}
+                  {notifLoading && notifItems.length === 0 ? (
+                    <p className="text-xs text-[var(--ao-muted)]">Loading notifications…</p>
+                  ) : notifItems.length === 0 ? (
+                    <div className="px-4 py-6 text-center rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] space-y-1">
+                      <p className="text-sm font-medium text-[var(--ao-ink)]">All caught up</p>
+                      <p className="text-xs text-[var(--ao-muted)]">
+                        Shift alerts, outbox events, and DPDP updates will appear here.
+                      </p>
+                    </div>
+                  ) : (
+                    notifItems.map((n) => (
+                      <article
+                        key={`${n.itemKind}:${n.itemId}`}
+                        className={`p-3 rounded-[var(--ao-radius-md)] border space-y-2 ${
+                          n.read
+                            ? 'bg-[var(--ao-surface)] border-[var(--ao-border)]'
+                            : 'bg-[var(--ao-tonal-soft)] border-[var(--ao-petrol-border)]'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <StatusPill
+                            tone={n.severity === 'HIGH' ? 'danger' : n.severity === 'MEDIUM' ? 'warn' : 'neutral'}
+                            label={n.itemKind}
+                            showDot={false}
+                            mono
+                          />
+                          <span className="text-[11px] font-mono tabular-nums text-[var(--ao-muted)]">
+                            {n.createdAt.slice(0, 16).replace('T', ' ')}
+                          </span>
+                        </div>
+                        <p className="text-xs font-medium text-[var(--ao-ink)]">{n.title}</p>
+                        {!n.read && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            loading={notifBusyId === `${n.itemKind}:${n.itemId}`}
+                            onClick={() => void handleMarkNotifRead(n)}
+                          >
+                            Mark read
+                          </Button>
+                        )}
+                      </article>
+                    ))
+                  )}
+                </div>
+              </aside>
+            </div>
+          )}
+
+          {sessionSecondsRemaining !== null && sessionSecondsRemaining < 120 && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Session expiring soon"
+                data-testid="idle-timeout-modal"
+                className="w-full max-w-md bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] shadow-[var(--ao-elevation-4)] p-6 space-y-4"
+              >
+                <div className="flex items-start gap-3">
+                  <Clock className="h-5 w-5 text-[var(--ao-warn-fg)] shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="space-y-1">
+                    <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)]">
+                      Session expiring soon
+                    </h2>
+                    <p className="text-xs text-[var(--ao-ink-soft)]">
+                      Your session expires in{' '}
+                      <strong className="font-mono tabular-nums text-[var(--ao-ink)]">
+                        {sessionSecondsRemaining}s
+                      </strong>
+                      . Unsaved drafts remain safely in memory only.
+                    </p>
+                  </div>
+                </div>
+                {reauthError && (
+                  <p role="alert" className="text-xs text-[var(--ao-danger-fg)]">
+                    {reauthError}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[var(--ao-border)]">
+                  <Button type="button" variant="secondary" onClick={handleLogout} disabled={reauthBusy}>
+                    Sign Out
+                  </Button>
+                  <Button type="button" variant="primary" loading={reauthBusy} onClick={() => void handleStaySignedIn()}>
+                    Stay Signed In
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

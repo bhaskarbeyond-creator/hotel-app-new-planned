@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { computeArrivalRingMetrics } from './ArrivalRadialRing';
+import { filterCommandPaletteItems, type CommandPaletteItem } from './CommandPalette';
 import { computeGstSplitPaise } from './GstSplitDonut';
 import {
   computeSettlementWaterfall,
@@ -224,4 +225,33 @@ test('SettlementWaterfall SVG layout: grounds base/total, floats steps, and guar
     assert.equal(Number.isFinite(bar.height), true);
     assert.equal(Number.isFinite(bar.valueLabelY), true);
   }
+});
+
+test('CommandPalette: filters by label/description/keywords and enforces fail-closed role scoping', () => {
+  const noop = () => {};
+  const sampleItems: CommandPaletteItem[] = [
+    { id: 'home', label: 'Home Overview', category: 'Navigation', keywords: ['dashboard'], onSelect: noop },
+    { id: 'new-booking', label: 'Create Booking', description: 'Open banquet request form', category: 'Quick Action', allowedRoles: ['ADMIN', 'BUYER'], onSelect: noop },
+    { id: 'governance', label: 'Governance Controls', category: 'Navigation', allowedRoles: ['ADMIN'], onSelect: noop },
+    { id: 'my-shift', label: 'My Upcoming Shift', category: 'Navigation', allowedRoles: ['WORKER'], onSelect: noop },
+    { id: 'bk-1', label: 'Gala Reception', description: 'BK-2601 · OPEN', category: 'Booking', keywords: ['banquet'], onSelect: noop },
+  ];
+
+  // Unauthenticated / missing role cannot see any allowedRoles-restricted items
+  const anon = filterCommandPaletteItems(sampleItems, '', null);
+  assert.deepEqual(anon.map((i) => i.id), ['home', 'bk-1']);
+
+  // WORKER never sees ADMIN or BUYER actions
+  const worker = filterCommandPaletteItems(sampleItems, '', 'WORKER');
+  assert.deepEqual(worker.map((i) => i.id), ['home', 'my-shift', 'bk-1']);
+
+  // BUYER sees Create Booking, never Governance or My Shift
+  const buyer = filterCommandPaletteItems(sampleItems, '', 'buyer');
+  assert.deepEqual(buyer.map((i) => i.id), ['home', 'new-booking', 'bk-1']);
+
+  // Query searches label, description, category, and keywords case-insensitively
+  assert.deepEqual(filterCommandPaletteItems(sampleItems, 'DASHBOARD', 'ADMIN').map((i) => i.id), ['home']);
+  assert.deepEqual(filterCommandPaletteItems(sampleItems, 'bk-2601', 'ADMIN').map((i) => i.id), ['bk-1']);
+  assert.deepEqual(filterCommandPaletteItems(sampleItems, 'banquet', 'ADMIN').map((i) => i.id), ['new-booking', 'bk-1']);
+  assert.deepEqual(filterCommandPaletteItems(sampleItems, 'governance', 'WORKER'), []);
 });
