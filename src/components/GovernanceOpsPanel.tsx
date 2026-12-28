@@ -10,6 +10,14 @@ import React, { useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Bell, CheckSquare, FileText, Globe, ShieldCheck } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
+import {
+  Button,
+  MakerCheckerDiffCard,
+  MaskedIdentifierChip,
+  StatusPill,
+  SurfaceCard,
+  type StatusPillTone,
+} from '../ui';
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import {
@@ -60,35 +68,33 @@ export interface GovernanceOpsPanelProps {
   authUser?: ClientSessionUser | null;
 }
 
-const BADGE_CLASSES: Record<string, string> = {
-  REQUESTED: 'bg-[#EFF6FF] text-[#1E3A8A] border-[#BFDBFE]',
-  VERIFIED: 'bg-[#EFF6FF] text-[#1E3A8A] border-[#BFDBFE]',
-  BLOCKED_LEGAL_HOLD: 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA]',
-  BLOCKED_RETENTION: 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]',
-  COMPLETED: 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]',
-  REJECTED: 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA]',
-  APPROVED: 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]',
-  PENDING: 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]',
-  CLAIMED: 'bg-[#EFF6FF] text-[#1E3A8A] border-[#BFDBFE]',
-  SENT: 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]',
-  FAILED: 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA]',
-  CANCELLED: 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]',
-  DARK: 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]',
-  PILOT_ONLY: 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]',
-  GENERAL: 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]',
+const BADGE_TONES: Record<string, StatusPillTone> = {
+  REQUESTED: 'petrol',
+  VERIFIED: 'petrol',
+  BLOCKED_LEGAL_HOLD: 'danger',
+  BLOCKED_RETENTION: 'warn',
+  COMPLETED: 'success',
+  REJECTED: 'danger',
+  APPROVED: 'success',
+  PENDING: 'warn',
+  CLAIMED: 'petrol',
+  SENT: 'success',
+  FAILED: 'danger',
+  CANCELLED: 'neutral',
+  DARK: 'neutral',
+  PILOT_ONLY: 'warn',
+  GENERAL: 'success',
 };
 
 function StatusBadge({ value }: { value: string }) {
-  return (
-    <span
-      className={`inline-flex px-2 py-0.5 text-[11px] font-mono rounded border ${
-        BADGE_CLASSES[value] ?? 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1]'
-      }`}
-    >
-      {value}
-    </span>
-  );
+  return <StatusPill tone={BADGE_TONES[value] ?? 'neutral'} label={value} mono />;
 }
+
+const FIELD_CLASS =
+  'ao-focus w-full min-h-11 px-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] text-xs text-[var(--ao-ink)]';
+
+const TEXTAREA_CLASS =
+  'ao-focus w-full px-3 py-2 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] text-xs text-[var(--ao-ink)]';
 
 export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelProps) {
   const [activeTab, setActiveTab] = useState<GovernanceTab>('dpdp');
@@ -410,9 +416,17 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
         header: 'Retention Until',
         accessorKey: 'statutoryRetentionUntil',
         enableSorting: false,
-        cell: ({ getValue }) => (getValue() ? String(getValue()) : '—'),
+        cell: ({ getValue }) => (
+          <span className="tabular-nums font-mono text-[11px]">{getValue() ? String(getValue()) : '—'}</span>
+        ),
       },
-      { id: 'rowVersion', header: 'Ver', accessorKey: 'rowVersion', enableSorting: false },
+      {
+        id: 'rowVersion',
+        header: 'Ver',
+        accessorKey: 'rowVersion',
+        enableSorting: false,
+        cell: ({ getValue }) => <span className="tabular-nums font-mono text-[11px]">{String(getValue())}</span>,
+      },
       { id: 'reasonNote', header: 'Reason', accessorKey: 'reasonNote', enableSorting: false },
     ],
     []
@@ -490,7 +504,11 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
         id: 'updatedAt',
         header: 'Updated (UTC)',
         accessorKey: 'updatedAt',
-        cell: ({ getValue }) => String(getValue()).slice(0, 16).replace('T', ' '),
+        cell: ({ getValue }) => (
+          <span className="tabular-nums font-mono text-[11px]">
+            {String(getValue()).slice(0, 16).replace('T', ' ')}
+          </span>
+        ),
       },
     ],
     []
@@ -499,7 +517,13 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
   const approvalCols = useMemo<ColumnDef<PolicyApprovalRecord, unknown>[]>(
     () => [
       { id: 'policyKey', header: 'Policy Key', accessorKey: 'policyKey', enableSorting: false },
-      { id: 'version', header: 'Ver', accessorKey: 'version', enableSorting: false },
+      {
+        id: 'version',
+        header: 'Ver',
+        accessorKey: 'version',
+        enableSorting: false,
+        cell: ({ getValue }) => <span className="tabular-nums font-mono text-[11px]">{String(getValue())}</span>,
+      },
       {
         id: 'decision',
         header: 'Decision',
@@ -507,7 +531,12 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
         enableSorting: false,
         cell: ({ getValue }) => <StatusBadge value={String(getValue())} />,
       },
-      { id: 'effectiveDate', header: 'Effective Date', accessorKey: 'effectiveDate' },
+      {
+        id: 'effectiveDate',
+        header: 'Effective Date',
+        accessorKey: 'effectiveDate',
+        cell: ({ getValue }) => <span className="tabular-nums font-mono text-[11px]">{String(getValue())}</span>,
+      },
       {
         id: 'makerUserId',
         header: 'Maker',
@@ -542,25 +571,19 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
   ];
 
   const liveBadge = hasAuth ? GOVERNANCE_LIVE_BADGE : GOVERNANCE_OFFLINE_BADGE;
+  const latestApproval = approvalsRes.status === 'live' ? approvalsRes.data?.items[0] ?? null : null;
 
   return (
     <section className="space-y-4" data-testid="governance-ops-panel">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
-          <h2 className="text-base font-semibold text-[#0F172A]">Governance, DPDP &amp; Approvals</h2>
-          <p className="text-xs text-[#475569]">
+          <h2 className="text-base font-semibold text-[var(--ao-ink)]">Governance, DPDP &amp; Approvals</h2>
+          <p className="text-xs text-[var(--ao-ink-soft)]">
             DPDP Rule 14 export/erasure queue with legal hold &amp; statutory retention gates, consent-gated notification outbox, default-deny city launches, and maker-checker policy approvals.
           </p>
         </div>
-        <span
-          data-testid="governance-source-badge"
-          className={`inline-flex items-center px-2.5 py-1 text-[11px] font-mono rounded border ${
-            hasAuth
-              ? 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]'
-              : 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]'
-          }`}
-        >
-          {liveBadge}
+        <span data-testid="governance-source-badge" className="inline-flex w-fit">
+          <StatusPill tone={hasAuth ? 'success' : 'warn'} label={liveBadge} mono />
         </span>
       </div>
 
@@ -572,10 +595,10 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
             role="tab"
             aria-selected={activeTab === id}
             onClick={() => switchTab(id)}
-            className={`min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded border text-xs font-medium transition-colors ${
+            className={`ao-focus min-h-11 inline-flex items-center gap-1.5 px-3 rounded-[var(--ao-radius-md)] border text-xs font-medium transition-colors ${
               activeTab === id
-                ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
             }`}
           >
             <Icon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -585,12 +608,18 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
       </div>
 
       {actionMsg && (
-        <div role="status" className="p-3 rounded border border-[#BBF7D0] bg-[#F0FDF4] text-xs text-[#14532D]">
+        <div
+          role="status"
+          className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-success-border)] bg-[var(--ao-success-bg)] text-xs text-[var(--ao-success-fg)]"
+        >
           {actionMsg}
         </div>
       )}
       {actionErr && (
-        <div role="alert" className="p-3 rounded border border-[#FECACA] bg-[#FEF2F2] text-xs text-[#7F1D1D]">
+        <div
+          role="alert"
+          className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-bg)] text-xs text-[var(--ao-danger-fg)]"
+        >
           {actionErr}
         </div>
       )}
@@ -599,157 +628,153 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
         <div className="space-y-4">
           <div
             data-testid="dpdp-workflow-scope-note"
-            className="p-3 rounded border border-[#BFDBFE] bg-[#EFF6FF] text-xs text-[#1E3A8A]"
+            className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-petrol-border)] bg-[var(--ao-petrol-tint)] text-xs text-[var(--ao-petrol)]"
           >
             Tracks verified DPDP request workflow, legal holds, retention checks &amp; immutable outcomes; automated data export/erasure execution pending.
           </div>
-          <p className="text-xs text-[#475569]">
+          <p className="text-xs text-[var(--ao-ink-soft)]">
             Erasure completion is blocked while legal hold is active or the statutory retention date is on or after today (IST). Every status transition appends an immutable outcome record.
           </p>
           {hasAuth && (
-            <form onSubmit={handleCreateDpdp} className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Request Kind</span>
-                  <select
-                    value={dpdpKind}
-                    onChange={(e) => setDpdpKind(e.target.value as DpdpRequestKind)}
-                    className="w-full min-h-[44px] px-2 rounded border border-[#CBD5E1] bg-white text-xs"
-                  >
-                    {DPDP_REQUEST_KINDS.map((k) => (
-                      <option key={k} value={k}>
-                        {k}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="text-xs text-[#334155] space-y-1 sm:col-span-2">
-                  <span>Reason Note (no raw PII)</span>
-                  <input
-                    type="text"
-                    maxLength={250}
-                    required
-                    value={dpdpReason}
-                    onChange={(e) => setDpdpReason(e.target.value)}
-                    placeholder="e.g. DPDP Rule 14 self-service data export request"
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs"
-                  />
-                </label>
-              </div>
-              {isAdmin && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-                  <label className="inline-flex items-center gap-2 text-xs text-[#334155] min-h-[44px]">
-                    <input
-                      type="checkbox"
-                      checked={dpdpLegalHold}
-                      onChange={(e) => setDpdpLegalHold(e.target.checked)}
-                    />
-                    <span>Apply Legal Hold</span>
+            <SurfaceCard elevation={1} padding="md">
+              <form onSubmit={handleCreateDpdp} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Request Kind</span>
+                    <select
+                      value={dpdpKind}
+                      onChange={(e) => setDpdpKind(e.target.value as DpdpRequestKind)}
+                      className={FIELD_CLASS}
+                    >
+                      {DPDP_REQUEST_KINDS.map((k) => (
+                        <option key={k} value={k}>
+                          {k}
+                        </option>
+                      ))}
+                    </select>
                   </label>
-                  <label className="text-xs text-[#334155] space-y-1">
-                    <span>Statutory Retention Until (YYYY-MM-DD, optional)</span>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1 sm:col-span-2">
+                    <span>Reason Note (no raw PII)</span>
                     <input
                       type="text"
-                      pattern="\d{4}-\d{2}-\d{2}"
-                      value={dpdpRetentionDate}
-                      onChange={(e) => setDpdpRetentionDate(e.target.value)}
-                      placeholder="2027-03-31"
-                      className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
+                      maxLength={250}
+                      required
+                      value={dpdpReason}
+                      onChange={(e) => setDpdpReason(e.target.value)}
+                      placeholder="e.g. DPDP Rule 14 self-service data export request"
+                      className={FIELD_CLASS}
                     />
                   </label>
                 </div>
-              )}
-              <button
-                type="submit"
-                disabled={busy}
-                className="min-h-[44px] px-4 rounded bg-[#0F172A] text-white text-xs font-medium disabled:opacity-50"
-              >
-                Submit DPDP Request
-              </button>
-            </form>
+                {isAdmin && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                    <label className="inline-flex items-center gap-2 text-xs text-[var(--ao-ink-soft)] min-h-11">
+                      <input
+                        type="checkbox"
+                        checked={dpdpLegalHold}
+                        onChange={(e) => setDpdpLegalHold(e.target.checked)}
+                      />
+                      <span>Apply Legal Hold</span>
+                    </label>
+                    <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                      <span>Statutory Retention Until (YYYY-MM-DD, optional)</span>
+                      <input
+                        type="text"
+                        pattern="\d{4}-\d{2}-\d{2}"
+                        value={dpdpRetentionDate}
+                        onChange={(e) => setDpdpRetentionDate(e.target.value)}
+                        placeholder="2027-03-31"
+                        className={`${FIELD_CLASS} font-mono tabular-nums`}
+                      />
+                    </label>
+                  </div>
+                )}
+                <Button type="submit" variant="primary" disabled={busy} className="text-xs">
+                  Submit DPDP Request
+                </Button>
+              </form>
+            </SurfaceCard>
           )}
 
           {hasAuth && isAdmin && (
-            <form onSubmit={handlePatchDpdp} className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
-              <div className="text-xs font-semibold text-[#0F172A]">Admin: Review / Transition DPDP Request</div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Request UUID</span>
-                  <input
-                    type="text"
-                    required
-                    value={patchId}
-                    onChange={(e) => setPatchId(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
-                  />
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Row Version</span>
-                  <input
-                    type="number"
-                    min={1}
-                    step={1}
-                    required
-                    value={patchRowVersion}
-                    onChange={(e) => setPatchRowVersion(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs tabular-nums"
-                  />
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Target Status</span>
-                  <select
-                    value={patchStatus}
-                    onChange={(e) => setPatchStatus(e.target.value as DpdpRequestStatus)}
-                    className="w-full min-h-[44px] px-2 rounded border border-[#CBD5E1] bg-white text-xs"
-                  >
-                    {DPDP_REQUEST_STATUSES.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
-                <label className="inline-flex items-center gap-2 text-xs text-[#334155] min-h-[44px]">
-                  <input
-                    type="checkbox"
-                    checked={patchLegalHold}
-                    onChange={(e) => setPatchLegalHold(e.target.checked)}
-                  />
-                  <span>Legal Hold Active</span>
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Retention Until (optional)</span>
-                  <input
-                    type="text"
-                    pattern="\d{4}-\d{2}-\d{2}"
-                    value={patchRetentionDate}
-                    onChange={(e) => setPatchRetentionDate(e.target.value)}
-                    placeholder="leave blank to clear"
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
-                  />
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Outcome Summary (no raw PII)</span>
-                  <input
-                    type="text"
-                    maxLength={250}
-                    required
-                    value={patchSummary}
-                    onChange={(e) => setPatchSummary(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs"
-                  />
-                </label>
-              </div>
-              <button
-                type="submit"
-                disabled={busy}
-                className="min-h-[44px] px-4 rounded bg-[#0F172A] text-white text-xs font-medium disabled:opacity-50"
-              >
-                Update DPDP Status
-              </button>
-            </form>
+            <SurfaceCard elevation={1} padding="md">
+              <form onSubmit={handlePatchDpdp} className="space-y-3">
+                <div className="text-xs font-semibold text-[var(--ao-ink)]">Admin: Review / Transition DPDP Request</div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Request UUID</span>
+                    <input
+                      type="text"
+                      required
+                      value={patchId}
+                      onChange={(e) => setPatchId(e.target.value)}
+                      className={`${FIELD_CLASS} font-mono`}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Row Version</span>
+                    <input
+                      type="number"
+                      min={1}
+                      step={1}
+                      required
+                      value={patchRowVersion}
+                      onChange={(e) => setPatchRowVersion(e.target.value)}
+                      className={`${FIELD_CLASS} tabular-nums`}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Target Status</span>
+                    <select
+                      value={patchStatus}
+                      onChange={(e) => setPatchStatus(e.target.value as DpdpRequestStatus)}
+                      className={FIELD_CLASS}
+                    >
+                      {DPDP_REQUEST_STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+                  <label className="inline-flex items-center gap-2 text-xs text-[var(--ao-ink-soft)] min-h-11">
+                    <input
+                      type="checkbox"
+                      checked={patchLegalHold}
+                      onChange={(e) => setPatchLegalHold(e.target.checked)}
+                    />
+                    <span>Legal Hold Active</span>
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Retention Until (optional)</span>
+                    <input
+                      type="text"
+                      pattern="\d{4}-\d{2}-\d{2}"
+                      value={patchRetentionDate}
+                      onChange={(e) => setPatchRetentionDate(e.target.value)}
+                      placeholder="leave blank to clear"
+                      className={`${FIELD_CLASS} font-mono tabular-nums`}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Outcome Summary (no raw PII)</span>
+                    <input
+                      type="text"
+                      maxLength={250}
+                      required
+                      value={patchSummary}
+                      onChange={(e) => setPatchSummary(e.target.value)}
+                      className={FIELD_CLASS}
+                    />
+                  </label>
+                </div>
+                <Button type="submit" variant="primary" disabled={busy} className="text-xs">
+                  Update DPDP Status
+                </Button>
+              </form>
+            </SurfaceCard>
           )}
 
           <DataTableShell
@@ -774,83 +799,82 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
         <div className="space-y-4">
           <div
             data-testid="outbox-pending-dispatch-note"
-            className="p-3 rounded border border-[#BFDBFE] bg-[#EFF6FF] text-xs text-[#1E3A8A]"
+            className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-petrol-border)] bg-[var(--ao-petrol-tint)] text-xs text-[var(--ao-petrol)]"
           >
             <strong>Queue &amp; atomic claim state machine only — live WhatsApp dispatch is pending.</strong> Enqueueing requires the recipient&apos;s latest <code>dpdp_consents</code> row for the matching purpose to be granted.
           </div>
           {hasAuth && isAdmin && (
-            <form onSubmit={handleEnqueueOutbox} className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Recipient User UUID</span>
+            <SurfaceCard elevation={1} padding="md">
+              <form onSubmit={handleEnqueueOutbox} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Recipient User UUID</span>
+                    <input
+                      type="text"
+                      required
+                      value={outboxRecipientId}
+                      onChange={(e) => setOutboxRecipientId(e.target.value)}
+                      className={`${FIELD_CLASS} font-mono`}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Template Key</span>
+                    <input
+                      type="text"
+                      required
+                      value={outboxTemplateKey}
+                      onChange={(e) => setOutboxTemplateKey(e.target.value)}
+                      className={`${FIELD_CLASS} font-mono`}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Consent Purpose</span>
+                    <input
+                      type="text"
+                      required
+                      value={outboxPurpose}
+                      onChange={(e) => setOutboxPurpose(e.target.value)}
+                      className={FIELD_CLASS}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Locale</span>
+                    <select
+                      value={outboxLocale}
+                      onChange={(e) => setOutboxLocale(e.target.value as GovernanceLocale)}
+                      className={FIELD_CLASS}
+                    >
+                      {SUPPORTED_LOCALES.map((loc) => (
+                        <option key={loc} value={loc}>
+                          {loc}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button type="submit" variant="primary" disabled={busy} className="text-xs">
+                    Enqueue Outbox Job
+                  </Button>
                   <input
                     type="text"
-                    required
-                    value={outboxRecipientId}
-                    onChange={(e) => setOutboxRecipientId(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
+                    aria-label="Outbox worker identifier"
+                    value={claimWorkerId}
+                    onChange={(e) => setClaimWorkerId(e.target.value)}
+                    className="ao-focus min-h-11 px-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] text-xs font-mono text-[var(--ao-ink)]"
                   />
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Template Key</span>
-                  <input
-                    type="text"
-                    required
-                    value={outboxTemplateKey}
-                    onChange={(e) => setOutboxTemplateKey(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
-                  />
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Consent Purpose</span>
-                  <input
-                    type="text"
-                    required
-                    value={outboxPurpose}
-                    onChange={(e) => setOutboxPurpose(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs"
-                  />
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Locale</span>
-                  <select
-                    value={outboxLocale}
-                    onChange={(e) => setOutboxLocale(e.target.value as GovernanceLocale)}
-                    className="w-full min-h-[44px] px-2 rounded border border-[#CBD5E1] bg-white text-xs"
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={handleClaimOutbox}
+                    className="text-xs"
                   >
-                    {SUPPORTED_LOCALES.map((loc) => (
-                      <option key={loc} value={loc}>
-                        {loc}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="min-h-[44px] px-4 rounded bg-[#0F172A] text-white text-xs font-medium disabled:opacity-50"
-                >
-                  Enqueue Outbox Job
-                </button>
-                <input
-                  type="text"
-                  aria-label="Outbox worker identifier"
-                  value={claimWorkerId}
-                  onChange={(e) => setClaimWorkerId(e.target.value)}
-                  className="min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
-                />
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={handleClaimOutbox}
-                  className="min-h-[44px] px-4 rounded border border-[#CBD5E1] bg-white text-[#0F172A] text-xs font-medium disabled:opacity-50"
-                >
-                  Claim Next Batch
-                </button>
-              </div>
-            </form>
+                    Claim Next Batch
+                  </Button>
+                </div>
+              </form>
+            </SurfaceCard>
           )}
           <DataTableShell
             ariaLabel="Notification outbox queue"
@@ -874,21 +898,24 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
             onRefresh={outboxRes.reload}
           />
           {hasAuth && isAdmin && (
-            <div className="space-y-3 pt-2 border-t border-[#E2E8F0]">
+            <div className="space-y-3 pt-2 border-t border-[var(--ao-border)]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold text-[#0F172A]">Dead-Letter Queue (FAILED)</h3>
-                  <p className="text-xs text-[#475569]">
+                  <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Dead-Letter Queue (FAILED)</h3>
+                  <p className="text-xs text-[var(--ao-ink-soft)]">
                     Exhausted notification jobs whose lease expired at max attempts.
                   </p>
                 </div>
-                <span
-                  data-testid="outbox-dead-letter-count"
-                  className="inline-flex items-center px-2.5 py-1 text-[11px] font-mono rounded border bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA] tabular-nums"
-                >
-                  {deadLetterRes.status === 'live' && deadLetterRes.data !== null
-                    ? `${deadLetterRes.data.failedCount} FAILED`
-                    : '—'}
+                <span data-testid="outbox-dead-letter-count" className="inline-flex">
+                  <StatusPill
+                    tone="danger"
+                    label={
+                      deadLetterRes.status === 'live' && deadLetterRes.data !== null
+                        ? `${deadLetterRes.data.failedCount} FAILED`
+                        : '—'
+                    }
+                    mono
+                  />
                 </span>
               </div>
               <DataTableShell
@@ -915,77 +942,75 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
 
       {activeTab === 'templates' && (
         <div className="space-y-4">
-          <p className="text-xs text-[#475569]">
+          <p className="text-xs text-[var(--ao-ink-soft)]">
             Localized notification templates (EN / తెలుగు / हिन्दी). Non-admin accounts only see approved templates.
           </p>
           {hasAuth && isAdmin && (
-            <form onSubmit={handleUpsertTemplate} className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Template Key</span>
-                  <input
-                    type="text"
+            <SurfaceCard elevation={1} padding="md">
+              <form onSubmit={handleUpsertTemplate} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Template Key</span>
+                    <input
+                      type="text"
+                      required
+                      value={tplKey}
+                      onChange={(e) => setTplKey(e.target.value)}
+                      placeholder="shift.reminder"
+                      className={`${FIELD_CLASS} font-mono`}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Purpose</span>
+                    <input
+                      type="text"
+                      required
+                      value={tplPurpose}
+                      onChange={(e) => setTplPurpose(e.target.value)}
+                      className={FIELD_CLASS}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Locale</span>
+                    <select
+                      value={tplLocale}
+                      onChange={(e) => setTplLocale(e.target.value as GovernanceLocale)}
+                      className={FIELD_CLASS}
+                    >
+                      {SUPPORTED_LOCALES.map((loc) => (
+                        <option key={loc} value={loc}>
+                          {loc}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <label className="block text-xs text-[var(--ao-ink-soft)] space-y-1">
+                  <span>Body Template (no raw PII)</span>
+                  <textarea
+                    rows={2}
+                    maxLength={500}
                     required
-                    value={tplKey}
-                    onChange={(e) => setTplKey(e.target.value)}
-                    placeholder="shift.reminder"
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
+                    value={tplBody}
+                    onChange={(e) => setTplBody(e.target.value)}
+                    className={TEXTAREA_CLASS}
                   />
                 </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Purpose</span>
+                <label className="inline-flex items-center gap-2 text-xs text-[var(--ao-ink-soft)] min-h-11">
                   <input
-                    type="text"
-                    required
-                    value={tplPurpose}
-                    onChange={(e) => setTplPurpose(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs"
+                    type="checkbox"
+                    checked={tplApproved}
+                    onChange={(e) => setTplApproved(e.target.checked)}
                   />
+                  <span>Mark template approved</span>
                 </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Locale</span>
-                  <select
-                    value={tplLocale}
-                    onChange={(e) => setTplLocale(e.target.value as GovernanceLocale)}
-                    className="w-full min-h-[44px] px-2 rounded border border-[#CBD5E1] bg-white text-xs"
-                  >
-                    {SUPPORTED_LOCALES.map((loc) => (
-                      <option key={loc} value={loc}>
-                        {loc}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <label className="block text-xs text-[#334155] space-y-1">
-                <span>Body Template (no raw PII)</span>
-                <textarea
-                  rows={2}
-                  maxLength={500}
-                  required
-                  value={tplBody}
-                  onChange={(e) => setTplBody(e.target.value)}
-                  className="w-full px-3 py-2 rounded border border-[#CBD5E1] text-xs"
-                />
-              </label>
-              <label className="inline-flex items-center gap-2 text-xs text-[#334155] min-h-[44px]">
-                <input
-                  type="checkbox"
-                  checked={tplApproved}
-                  onChange={(e) => setTplApproved(e.target.checked)}
-                />
-                <span>Mark template approved</span>
-              </label>
-              <div>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="min-h-[44px] px-4 rounded bg-[#0F172A] text-white text-xs font-medium disabled:opacity-50"
-                >
-                  Save Notification Template
-                </button>
-              </div>
-            </form>
+                <div>
+                  <Button type="submit" variant="primary" disabled={busy} className="text-xs">
+                    Save Notification Template
+                  </Button>
+                </div>
+              </form>
+            </SurfaceCard>
           )}
           <DataTableShell
             ariaLabel="Notification templates"
@@ -1009,68 +1034,66 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
         <div className="space-y-4">
           <div
             data-testid="city-default-deny-note"
-            className="p-3 rounded border border-[#E2E8F0] bg-[#F8FAFC] text-xs text-[#334155]"
+            className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-xs text-[var(--ao-ink-soft)]"
           >
             <strong>Default-deny city rollout:</strong> New cities default to <code>DARK</code> with <code>launch_enabled = false</code>. Enabling launch on a <code>DARK</code> city is rejected server-side.
           </div>
           {hasAuth && isAdmin && (
-            <form onSubmit={handleUpsertCity} className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>City Code (A-Z)</span>
-                  <input
-                    type="text"
-                    maxLength={8}
-                    required
-                    value={cityCode}
-                    onChange={(e) => setCityCode(e.target.value)}
-                    placeholder="VTZ"
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
-                  />
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>City Name</span>
-                  <input
-                    type="text"
-                    maxLength={80}
-                    required
-                    value={cityName}
-                    onChange={(e) => setCityName(e.target.value)}
-                    placeholder="Visakhapatnam"
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs"
-                  />
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Pilot Tier</span>
-                  <select
-                    value={cityTier}
-                    onChange={(e) => setCityTier(e.target.value as PilotTier)}
-                    className="w-full min-h-[44px] px-2 rounded border border-[#CBD5E1] bg-white text-xs"
-                  >
-                    {PILOT_TIERS.map((tier) => (
-                      <option key={tier} value={tier}>
-                        {tier}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="inline-flex items-center gap-2 text-xs text-[#334155] min-h-[44px]">
-                  <input
-                    type="checkbox"
-                    checked={cityEnabled}
-                    onChange={(e) => setCityEnabled(e.target.checked)}
-                  />
-                  <span>Launch Enabled</span>
-                </label>
-              </div>
-              <button
-                type="submit"
-                disabled={busy}
-                className="min-h-[44px] px-4 rounded bg-[#0F172A] text-white text-xs font-medium disabled:opacity-50"
-              >
-                Save City Launch Config
-              </button>
-            </form>
+            <SurfaceCard elevation={1} padding="md">
+              <form onSubmit={handleUpsertCity} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>City Code (A-Z)</span>
+                    <input
+                      type="text"
+                      maxLength={8}
+                      required
+                      value={cityCode}
+                      onChange={(e) => setCityCode(e.target.value)}
+                      placeholder="VTZ"
+                      className={`${FIELD_CLASS} font-mono`}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>City Name</span>
+                    <input
+                      type="text"
+                      maxLength={80}
+                      required
+                      value={cityName}
+                      onChange={(e) => setCityName(e.target.value)}
+                      placeholder="Visakhapatnam"
+                      className={FIELD_CLASS}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Pilot Tier</span>
+                    <select
+                      value={cityTier}
+                      onChange={(e) => setCityTier(e.target.value as PilotTier)}
+                      className={FIELD_CLASS}
+                    >
+                      {PILOT_TIERS.map((tier) => (
+                        <option key={tier} value={tier}>
+                          {tier}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-xs text-[var(--ao-ink-soft)] min-h-11">
+                    <input
+                      type="checkbox"
+                      checked={cityEnabled}
+                      onChange={(e) => setCityEnabled(e.target.checked)}
+                    />
+                    <span>Launch Enabled</span>
+                  </label>
+                </div>
+                <Button type="submit" variant="primary" disabled={busy} className="text-xs">
+                  Save City Launch Config
+                </Button>
+              </form>
+            </SurfaceCard>
           )}
           <DataTableShell
             ariaLabel="Multi-city launch configurations"
@@ -1092,92 +1115,125 @@ export function GovernanceOpsPanel({ authToken, authUser }: GovernanceOpsPanelPr
 
       {activeTab === 'approvals' && (
         <div className="space-y-4">
-          <p className="text-xs text-[#475569]">
+          <p className="text-xs text-[var(--ao-ink-soft)]">
             Append-only maker-checker policy decisions. Self-approval is blocked at both API and PostgreSQL CHECK constraint layers.
           </p>
+          {latestApproval && (
+            <MakerCheckerDiffCard
+              title={`Latest Policy Decision: ${latestApproval.policyKey}`}
+              referenceId={`v${latestApproval.version} · Effective ${latestApproval.effectiveDate}`}
+              statusLabel={latestApproval.decision}
+              statusTone={BADGE_TONES[latestApproval.decision] ?? 'neutral'}
+              makerLabel={latestApproval.makerUserId.slice(0, 8)}
+              checkerLabel={latestApproval.checkerUserId.slice(0, 8)}
+              diffs={[
+                {
+                  field: 'Decision',
+                  before: 'PENDING',
+                  after: latestApproval.decision,
+                },
+                {
+                  field: 'Policy Version',
+                  before: latestApproval.version > 1 ? `v${latestApproval.version - 1}` : 'Draft',
+                  after: `v${latestApproval.version}`,
+                  numeric: true,
+                },
+                {
+                  field: 'Effective Date',
+                  before: 'Unscheduled',
+                  after: latestApproval.effectiveDate,
+                  numeric: true,
+                },
+              ]}
+              footer={
+                <MaskedIdentifierChip
+                  label="Policy SHA-256"
+                  maskedValue={`${latestApproval.policySha256.slice(0, 10)}…${latestApproval.policySha256.slice(-6)}`}
+                />
+              }
+            />
+          )}
           {hasAuth && isAdmin && (
-            <form onSubmit={handleCreatePolicyApproval} className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Policy Key</span>
-                  <input
-                    type="text"
-                    required
-                    value={polKey}
-                    onChange={(e) => setPolKey(e.target.value)}
-                    placeholder="dpdp.retention.v1"
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
-                  />
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Version</span>
-                  <input
-                    type="number"
-                    min={1}
-                    step={1}
-                    required
-                    value={polVersion}
-                    onChange={(e) => setPolVersion(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs tabular-nums"
-                  />
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Decision</span>
-                  <select
-                    value={polDecision}
-                    onChange={(e) => setPolDecision(e.target.value as PolicyDecision)}
-                    className="w-full min-h-[44px] px-2 rounded border border-[#CBD5E1] bg-white text-xs"
-                  >
-                    {POLICY_DECISIONS.map((d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Maker User UUID</span>
-                  <input
-                    type="text"
-                    required
-                    value={polMakerId}
-                    onChange={(e) => setPolMakerId(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
-                  />
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Effective Date (YYYY-MM-DD)</span>
-                  <input
-                    type="text"
-                    pattern="\d{4}-\d{2}-\d{2}"
-                    required
-                    value={polEffectiveDate}
-                    onChange={(e) => setPolEffectiveDate(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
-                  />
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Policy SHA-256 (64 hex)</span>
-                  <input
-                    type="text"
-                    pattern="[0-9a-fA-F]{64}"
-                    required
-                    value={polSha}
-                    onChange={(e) => setPolSha(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
-                  />
-                </label>
-              </div>
-              <button
-                type="submit"
-                disabled={busy}
-                className="min-h-[44px] px-4 rounded bg-[#0F172A] text-white text-xs font-medium disabled:opacity-50"
-              >
-                Record Policy Decision
-              </button>
-            </form>
+            <SurfaceCard elevation={1} padding="md">
+              <form onSubmit={handleCreatePolicyApproval} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Policy Key</span>
+                    <input
+                      type="text"
+                      required
+                      value={polKey}
+                      onChange={(e) => setPolKey(e.target.value)}
+                      placeholder="dpdp.retention.v1"
+                      className={`${FIELD_CLASS} font-mono`}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Version</span>
+                    <input
+                      type="number"
+                      min={1}
+                      step={1}
+                      required
+                      value={polVersion}
+                      onChange={(e) => setPolVersion(e.target.value)}
+                      className={`${FIELD_CLASS} tabular-nums`}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Decision</span>
+                    <select
+                      value={polDecision}
+                      onChange={(e) => setPolDecision(e.target.value as PolicyDecision)}
+                      className={FIELD_CLASS}
+                    >
+                      {POLICY_DECISIONS.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Maker User UUID</span>
+                    <input
+                      type="text"
+                      required
+                      value={polMakerId}
+                      onChange={(e) => setPolMakerId(e.target.value)}
+                      className={`${FIELD_CLASS} font-mono`}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Effective Date (YYYY-MM-DD)</span>
+                    <input
+                      type="text"
+                      pattern="\d{4}-\d{2}-\d{2}"
+                      required
+                      value={polEffectiveDate}
+                      onChange={(e) => setPolEffectiveDate(e.target.value)}
+                      className={`${FIELD_CLASS} font-mono tabular-nums`}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Policy SHA-256 (64 hex)</span>
+                    <input
+                      type="text"
+                      pattern="[0-9a-fA-F]{64}"
+                      required
+                      value={polSha}
+                      onChange={(e) => setPolSha(e.target.value)}
+                      className={`${FIELD_CLASS} font-mono`}
+                    />
+                  </label>
+                </div>
+                <Button type="submit" variant="primary" disabled={busy} className="text-xs">
+                  Record Policy Decision
+                </Button>
+              </form>
+            </SurfaceCard>
           )}
           <DataTableShell
             ariaLabel="Policy approvals ledger"

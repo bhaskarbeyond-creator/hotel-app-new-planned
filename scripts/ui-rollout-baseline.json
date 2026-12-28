@@ -1,8 +1,8 @@
 {
-  "wave": "UI-06",
+  "wave": "UI-07",
   "uiKitVersion": "3.4.2",
   "lockfileSha256": "9d6d6bd9e2fbfd58d97db91a2b917f86c9f36f1d15925ae016ee5f5e3dff9f71",
-  "legacyHexOccurrences": 2133,
+  "legacyHexOccurrences": 1806,
   "uniqueHexCount": 53,
   "uniqueHexesOutsideUiKitCount": 44,
   "uniqueHexesOutsideUiKit": [
@@ -52,15 +52,15 @@
     "#FFFFFF"
   ],
   "legacyTailwind": {
-    "bgWhite": 226,
+    "bgWhite": 192,
     "textSlate": 0,
     "textGray": 0,
-    "total": 226
+    "total": 192
   },
   "touchTargetViolations": 0,
   "bundle": {
-    "entryJsFile": "assets/index-HQ0bxZdw.js",
-    "entryJsGzBytes": 26107,
+    "entryJsFile": "assets/index-BghJWq84.js",
+    "entryJsGzBytes": 26099,
     "largestLazyChunkName": "assets/recharts-DkF9ivZm.js",
     "largestLazyChunkGzBytes": 124733,
     "initialCssFiles": [

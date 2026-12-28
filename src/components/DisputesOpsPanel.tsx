@@ -13,6 +13,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Clock, History, Plus, Scale, ShieldCheck } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
+import {
+  Button,
+  MakerCheckerDiffCard,
+  MaskedIdentifierChip,
+  StatusPill,
+  SurfaceCard,
+  type StatusPillTone,
+} from '../ui';
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import {
@@ -53,19 +61,25 @@ export interface DisputesOpsPanelProps {
 
 type DisputesTab = 'cases' | 'split' | 'appeals';
 
-const CASE_STATUS_CLASSES: Record<DisputeStatus, string> = {
-  OPEN: 'bg-[#EFF6FF] text-[#1E3A8A] border-[#BFDBFE]',
-  UNDER_REVIEW: 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]',
-  ARBITRATION: 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA]',
-  CLOSED: 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]',
+const CASE_STATUS_TONES: Record<DisputeStatus, StatusPillTone> = {
+  OPEN: 'petrol',
+  UNDER_REVIEW: 'warn',
+  ARBITRATION: 'danger',
+  CLOSED: 'neutral',
 };
 
-const APPEAL_STATUS_CLASSES: Record<AppealStatus, string> = {
-  SUBMITTED: 'bg-[#EFF6FF] text-[#1E3A8A] border-[#BFDBFE]',
-  UNDER_REVIEW: 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]',
-  UPHELD: 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]',
-  DISMISSED: 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]',
+const APPEAL_STATUS_TONES: Record<AppealStatus, StatusPillTone> = {
+  SUBMITTED: 'petrol',
+  UNDER_REVIEW: 'warn',
+  UPHELD: 'success',
+  DISMISSED: 'neutral',
 };
+
+const FIELD_CLASS =
+  'ao-focus w-full min-h-11 px-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] text-xs text-[var(--ao-ink)]';
+
+const TEXTAREA_CLASS =
+  'ao-focus w-full px-3 py-2 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] text-xs text-[var(--ao-ink)]';
 
 export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps) {
   const role = authUser?.role ?? null;
@@ -349,8 +363,8 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
         enableSorting: false,
         cell: ({ row }) => (
           <div className="min-w-[180px]">
-            <p className="text-xs font-medium text-[#0F172A]">{row.original.summary}</p>
-            <p className="text-[11px] font-mono text-[#64748B]">
+            <p className="text-xs font-medium text-[var(--ao-ink)]">{row.original.summary}</p>
+            <p className="text-[11px] font-mono text-[var(--ao-muted)] tabular-nums">
               {row.original.disputeKind} · v{row.original.rowVersion}
               {row.original.evidenceSha256 ? ' · SHA-256 attached' : ''}
             </p>
@@ -362,13 +376,7 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
         header: 'Status',
         enableSorting: true,
         cell: ({ row }) => (
-          <span
-            className={`inline-flex px-2 py-0.5 text-[11px] font-mono rounded border ${
-              CASE_STATUS_CLASSES[row.original.status]
-            }`}
-          >
-            {row.original.status}
-          </span>
+          <StatusPill tone={CASE_STATUS_TONES[row.original.status]} label={row.original.status} mono />
         ),
       },
       {
@@ -376,9 +384,9 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
         header: 'Claimed (₹0 Worker Fee)',
         enableSorting: false,
         cell: ({ row }) => (
-          <div className="text-xs font-mono text-[#0F172A]">
+          <div className="text-xs font-mono text-[var(--ao-ink)] tabular-nums">
             <p>{formatInrFromPaise(row.original.claimedPaise)}</p>
-            <p className="text-[11px] text-[#14532D]">Worker fee: ₹0.00</p>
+            <p className="text-[11px] text-[var(--ao-success-fg)]">Worker fee: ₹0.00</p>
           </div>
         ),
       },
@@ -387,7 +395,7 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
         header: 'SLA Due',
         enableSorting: true,
         cell: ({ row }) => (
-          <span className="text-[11px] font-mono text-[#475569]">
+          <span className="text-[11px] font-mono text-[var(--ao-ink-soft)] tabular-nums">
             {row.original.slaDueAt.slice(0, 16).replace('T', ' ')}
           </span>
         ),
@@ -397,17 +405,14 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
         header: 'Inspect',
         enableSorting: false,
         cell: ({ row }) => (
-          <button
+          <Button
             type="button"
+            variant={selectedCaseId === row.original.id ? 'primary' : 'secondary'}
             onClick={() => setSelectedCaseId(row.original.id)}
-            className={`min-h-[44px] px-3 text-xs font-medium rounded border ${
-              selectedCaseId === row.original.id
-                ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                : 'bg-white text-[#0F172A] border-[#CBD5E1] hover:bg-[#F8FAFC]'
-            }`}
+            className="text-xs px-3"
           >
             {selectedCaseId === row.original.id ? 'Selected' : 'Select'}
-          </button>
+          </Button>
         ),
       },
     ],
@@ -422,8 +427,8 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
         enableSorting: false,
         cell: ({ row }) => (
           <div className="min-w-[180px]">
-            <p className="text-xs font-medium text-[#0F172A]">{row.original.reason}</p>
-            <p className="text-[11px] font-mono text-[#64748B]">
+            <p className="text-xs font-medium text-[var(--ao-ink)]">{row.original.reason}</p>
+            <p className="text-[11px] font-mono text-[var(--ao-muted)] tabular-nums">
               {row.original.appealKind} · v{row.original.rowVersion}
             </p>
           </div>
@@ -434,13 +439,7 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
         header: 'Status',
         enableSorting: true,
         cell: ({ row }) => (
-          <span
-            className={`inline-flex px-2 py-0.5 text-[11px] font-mono rounded border ${
-              APPEAL_STATUS_CLASSES[row.original.status]
-            }`}
-          >
-            {row.original.status}
-          </span>
+          <StatusPill tone={APPEAL_STATUS_TONES[row.original.status]} label={row.original.status} mono />
         ),
       },
       {
@@ -448,7 +447,7 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
         header: 'Resolution Note',
         enableSorting: false,
         cell: ({ row }) => (
-          <span className="text-xs text-[#475569]">
+          <span className="text-xs text-[var(--ao-ink-soft)]">
             {row.original.resolutionNote ?? '—'}
           </span>
         ),
@@ -463,7 +462,7 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
                 const a = row.original;
                 const terminal = a.status === 'UPHELD' || a.status === 'DISMISSED';
                 if (terminal) {
-                  return <span className="text-[11px] font-mono text-[#64748B]">Terminal</span>;
+                  return <span className="text-[11px] font-mono text-[var(--ao-muted)]">Terminal</span>;
                 }
                 return (
                   <div className="flex flex-col gap-1.5 min-w-[220px]">
@@ -482,18 +481,19 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
                         type="button"
                         disabled={busy}
                         onClick={() => void handleResolveAppeal(a, 'UPHELD')}
-                        className="min-h-[44px] px-2.5 text-xs font-medium rounded border border-[#BBF7D0] bg-[#F0FDF4] text-[#14532D] hover:bg-[#DCFCE7] disabled:opacity-50"
+                        className="ao-focus min-h-11 px-2.5 text-xs font-medium rounded-[var(--ao-radius-md)] border border-[var(--ao-success-border)] bg-[var(--ao-success-bg)] text-[var(--ao-success-fg)] hover:opacity-95 disabled:opacity-50"
                       >
                         Uphold
                       </button>
-                      <button
+                      <Button
                         type="button"
+                        variant="secondary"
                         disabled={busy}
                         onClick={() => void handleResolveAppeal(a, 'DISMISSED')}
-                        className="min-h-[44px] px-2.5 text-xs font-medium rounded border border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-50"
+                        className="text-xs px-2.5"
                       >
                         Dismiss
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 );
@@ -515,33 +515,34 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
       aria-label="Disputes, 55/45 Recovery Split and Worker Appeals"
       className="space-y-5"
     >
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+      <SurfaceCard elevation={1} padding="md" className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <Scale className="w-4 h-4 text-[#0F172A]" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-[#0F172A]">
+              <Scale className="w-4 h-4 text-[var(--ao-petrol)]" aria-hidden="true" />
+              <h2 className="text-base font-semibold text-[var(--ao-ink)]">
                 Disputes, 55/45 Recovery Split &amp; Worker Appeals
               </h2>
             </div>
-            <p className="text-xs text-[#475569]">
+            <p className="text-xs text-[var(--ao-ink-soft)]">
               72-hour arbitration SLA, hash-only SHA-256 evidence metadata (no binary uploads),
               permanent ₹0 worker fee lock, and append-only audit timelines.
             </p>
           </div>
-          <span
-            data-testid="disputes-source-badge"
-            className={`inline-flex items-center px-2.5 py-1 text-[11px] font-mono rounded border w-fit ${
-              activeTabIsLive
-                ? 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]'
-                : 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]'
-            }`}
-          >
-            {activeTabIsLive ? DISPUTES_LIVE_BADGE : DISPUTES_OFFLINE_BADGE}
+          <span data-testid="disputes-source-badge" className="inline-flex w-fit">
+            <StatusPill
+              tone={activeTabIsLive ? 'success' : 'warn'}
+              label={activeTabIsLive ? DISPUTES_LIVE_BADGE : DISPUTES_OFFLINE_BADGE}
+              mono
+            />
           </span>
         </div>
 
-        <div role="tablist" aria-label="Disputes sections" className="flex flex-wrap gap-2 border-b border-[#E2E8F0] pb-3">
+        <div
+          role="tablist"
+          aria-label="Disputes sections"
+          className="flex flex-wrap gap-2 border-b border-[var(--ao-border)] pb-3"
+        >
           {canAccessCases && (
             <>
               <button
@@ -549,10 +550,10 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
                 type="button"
                 aria-selected={activeTab === 'cases'}
                 onClick={() => setActiveTab('cases')}
-                className={`min-h-[44px] px-3 text-xs font-medium rounded-md border ${
+                className={`ao-focus min-h-11 px-3 text-xs font-medium rounded-[var(--ao-radius-md)] border transition-colors ${
                   activeTab === 'cases'
-                    ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                    : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                    ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                    : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
                 }`}
               >
                 Dispute Cases &amp; SLA (D1 / D4 / D5)
@@ -562,10 +563,10 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
                 type="button"
                 aria-selected={activeTab === 'split'}
                 onClick={() => setActiveTab('split')}
-                className={`min-h-[44px] px-3 text-xs font-medium rounded-md border ${
+                className={`ao-focus min-h-11 px-3 text-xs font-medium rounded-[var(--ao-radius-md)] border transition-colors ${
                   activeTab === 'split'
-                    ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                    : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                    ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                    : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
                 }`}
               >
                 Zero-Fee Check &amp; 55/45 Split (D2 / D3)
@@ -578,10 +579,10 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
               type="button"
               aria-selected={activeTab === 'appeals'}
               onClick={() => setActiveTab('appeals')}
-              className={`min-h-[44px] px-3 text-xs font-medium rounded-md border ${
+              className={`ao-focus min-h-11 px-3 text-xs font-medium rounded-[var(--ao-radius-md)] border transition-colors ${
                 activeTab === 'appeals'
-                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                  : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                  ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                  : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
               }`}
             >
               Worker Appeals (W-09)
@@ -590,41 +591,50 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="border border-[#E2E8F0] rounded-md p-3 bg-[#F8FAFC]">
-            <p className="text-[11px] font-mono text-[#64748B] uppercase">Worker Fee Lock</p>
-            <p className="text-lg font-semibold text-[#14532D] mt-0.5">₹0.00</p>
+          <div className="border border-[var(--ao-success-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-success-bg)]">
+            <p className="text-[11px] font-mono text-[var(--ao-success-fg)] uppercase">Worker Fee Lock</p>
+            <p className="text-lg font-semibold text-[var(--ao-success-fg)] mt-0.5 tabular-nums">₹0.00</p>
           </div>
-          <div className="border border-[#E2E8F0] rounded-md p-3 bg-[#F8FAFC]">
-            <p className="text-[11px] font-mono text-[#64748B] uppercase">Loaded Cases</p>
-            <p className="text-lg font-semibold text-[#0F172A] mt-0.5">
+          <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-tonal-soft)]">
+            <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase">Loaded Cases</p>
+            <p className="text-lg font-semibold text-[var(--ao-ink)] mt-0.5 tabular-nums">
               {casesRes.status === 'live' ? String(cases.length) : '—'}
             </p>
           </div>
-          <div className="border border-[#E2E8F0] rounded-md p-3 bg-[#F8FAFC]">
-            <p className="text-[11px] font-mono text-[#64748B] uppercase">Loaded Appeals</p>
-            <p className="text-lg font-semibold text-[#0F172A] mt-0.5">
+          <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-tonal-soft)]">
+            <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase">Loaded Appeals</p>
+            <p className="text-lg font-semibold text-[var(--ao-ink)] mt-0.5 tabular-nums">
               {appealsRes.status === 'live' ? String(appeals.length) : '—'}
             </p>
           </div>
         </div>
 
         {!authToken && (
-          <div role="status" className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-md p-3 text-xs">
+          <div
+            role="status"
+            className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
+          >
             Sign in with a verified product session to load live dispute cases, 55/45 recovery
             splits, and worker appeals from PG16. Zero synthetic rows are shown offline.
           </div>
         )}
         {actionMsg && (
-          <div role="status" className="bg-[#F0FDF4] border border-[#BBF7D0] text-[#14532D] rounded-md p-3 text-xs">
+          <div
+            role="status"
+            className="bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] text-[var(--ao-success-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
+          >
             {actionMsg}
           </div>
         )}
         {actionErr && (
-          <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-md p-3 text-xs">
+          <div
+            role="alert"
+            className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
+          >
             {actionErr}
           </div>
         )}
-      </div>
+      </SurfaceCard>
 
       {activeTab === 'cases' && canAccessCases && (
         <div className="space-y-4">
@@ -661,145 +671,153 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
           />
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <form
-              onSubmit={(e) => void handleCreateCase(e)}
-              className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-3"
-            >
-              <div className="flex items-center gap-2">
-                <Plus className="w-4 h-4 text-[#0F172A]" aria-hidden="true" />
-                <h3 className="text-sm font-semibold text-[#0F172A]">Open Dispute Case (D1)</h3>
-              </div>
-              <p className="text-[11px] text-[#64748B]">
-                Evidence is SHA-256 hash metadata only (no binary file upload). Worker fee
-                deduction is locked at ₹0.00 forever.
-              </p>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="dispute-kind" className="block text-xs font-medium text-[#334155] mb-1">
-                    Kind
-                  </label>
-                  <select
-                    id="dispute-kind"
-                    value={newKind}
-                    onChange={(e) => setNewKind(e.target.value as DisputeKind)}
-                    className="w-full min-h-[44px] px-3 text-xs border border-[#CBD5E1] rounded-md bg-white text-[#0F172A]"
-                  >
-                    {DISPUTE_KINDS.map((k) => (
-                      <option key={k} value={k}>
-                        {k}
-                      </option>
-                    ))}
-                  </select>
+            <SurfaceCard elevation={1} padding="md">
+              <form onSubmit={(e) => void handleCreateCase(e)} className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <Plus className="w-4 h-4 text-[var(--ao-petrol)]" aria-hidden="true" />
+                  <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Open Dispute Case (D1)</h3>
+                </div>
+                <p className="text-[11px] text-[var(--ao-muted)]">
+                  Evidence is SHA-256 hash metadata only (no binary file upload). Worker fee
+                  deduction is locked at ₹0.00 forever.
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="dispute-kind" className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
+                      Kind
+                    </label>
+                    <select
+                      id="dispute-kind"
+                      value={newKind}
+                      onChange={(e) => setNewKind(e.target.value as DisputeKind)}
+                      className={FIELD_CLASS}
+                    >
+                      {DISPUTE_KINDS.map((k) => (
+                        <option key={k} value={k}>
+                          {k}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="dispute-amount" className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
+                      Claimed Amount (INR)
+                    </label>
+                    <input
+                      id="dispute-amount"
+                      type="number"
+                      min="0"
+                      max="1000000"
+                      step="0.01"
+                      required
+                      value={newClaimedInr}
+                      onChange={(e) => setNewClaimedInr(e.target.value)}
+                      className={`${FIELD_CLASS} tabular-nums`}
+                    />
+                  </div>
                 </div>
                 <div>
-                  <label htmlFor="dispute-amount" className="block text-xs font-medium text-[#334155] mb-1">
-                    Claimed Amount (INR)
+                  <label htmlFor="dispute-sha" className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
+                    Evidence SHA-256 Digest (optional, 64 lowercase hex)
                   </label>
                   <input
-                    id="dispute-amount"
-                    type="number"
-                    min="0"
-                    max="1000000"
-                    step="0.01"
-                    required
-                    value={newClaimedInr}
-                    onChange={(e) => setNewClaimedInr(e.target.value)}
-                    className="w-full min-h-[44px] px-3 text-xs border border-[#CBD5E1] rounded-md bg-white text-[#0F172A]"
+                    id="dispute-sha"
+                    type="text"
+                    maxLength={64}
+                    value={newEvidenceSha}
+                    onChange={(e) => setNewEvidenceSha(e.target.value)}
+                    placeholder="Optional SHA-256 digest of external evidence bundle"
+                    className={`${FIELD_CLASS} font-mono`}
                   />
                 </div>
-              </div>
-              <div>
-                <label htmlFor="dispute-sha" className="block text-xs font-medium text-[#334155] mb-1">
-                  Evidence SHA-256 Digest (optional, 64 lowercase hex)
-                </label>
-                <input
-                  id="dispute-sha"
-                  type="text"
-                  maxLength={64}
-                  value={newEvidenceSha}
-                  onChange={(e) => setNewEvidenceSha(e.target.value)}
-                  placeholder="Optional SHA-256 digest of external evidence bundle"
-                  className="w-full min-h-[44px] px-3 text-xs font-mono border border-[#CBD5E1] rounded-md bg-white text-[#0F172A]"
-                />
-              </div>
-              <div>
-                <label htmlFor="dispute-summary" className="block text-xs font-medium text-[#334155] mb-1">
-                  Summary (no raw PII or exact GPS)
-                </label>
-                <textarea
-                  id="dispute-summary"
-                  rows={2}
-                  required
-                  maxLength={300}
-                  value={newSummary}
-                  onChange={(e) => setNewSummary(e.target.value)}
-                  placeholder="Brief factual summary of the shift discrepancy"
-                  className="w-full px-3 py-2 text-xs border border-[#CBD5E1] rounded-md bg-white text-[#0F172A]"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={busy || !authToken}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-4 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-50"
-              >
-                <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-                Open Dispute (72h SLA)
-              </button>
-            </form>
+                <div>
+                  <label htmlFor="dispute-summary" className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
+                    Summary (no raw PII or exact GPS)
+                  </label>
+                  <textarea
+                    id="dispute-summary"
+                    rows={2}
+                    required
+                    maxLength={300}
+                    value={newSummary}
+                    onChange={(e) => setNewSummary(e.target.value)}
+                    placeholder="Brief factual summary of the shift discrepancy"
+                    className={TEXTAREA_CLASS}
+                  />
+                </div>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={busy || !authToken}
+                  leftIcon={<Clock className="w-3.5 h-3.5" aria-hidden="true" />}
+                  className="text-xs"
+                >
+                  Open Dispute (72h SLA)
+                </Button>
+              </form>
+            </SurfaceCard>
 
-            <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
-              <div className="flex items-center gap-2">
-                <History className="w-4 h-4 text-[#0F172A]" aria-hidden="true" />
-                <h3 className="text-sm font-semibold text-[#0F172A]">
-                  Case Timeline &amp; Transition (D4 / D5)
-                </h3>
+            <SurfaceCard elevation={1} padding="md" className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <History className="w-4 h-4 text-[var(--ao-petrol)]" aria-hidden="true" />
+                  <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
+                    Case Timeline &amp; Transition (D4 / D5)
+                  </h3>
+                </div>
+                {selectedCase?.evidenceSha256 && (
+                  <MaskedIdentifierChip
+                    label="SHA-256"
+                    maskedValue={`${selectedCase.evidenceSha256.slice(0, 10)}…${selectedCase.evidenceSha256.slice(-6)}`}
+                  />
+                )}
               </div>
               {!selectedCase ? (
-                <p className="text-xs text-[#64748B]">
+                <p className="text-xs text-[var(--ao-muted)]">
                   Select a dispute case above to inspect its append-only event log or update status.
                 </p>
               ) : (
                 <>
-                  <div className="border border-[#E2E8F0] rounded-md p-3 bg-[#F8FAFC] space-y-2 max-h-48 overflow-y-auto">
+                  <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-tonal-soft)] space-y-2 max-h-48 overflow-y-auto">
                     {eventsRes.status === 'loading' && (
-                      <p className="text-xs text-[#64748B]">Loading append-only events…</p>
+                      <p className="text-xs text-[var(--ao-muted)]">Loading append-only events…</p>
                     )}
                     {eventsRes.status === 'error' && (
-                      <p className="text-xs text-[#7F1D1D]">{eventsRes.error}</p>
+                      <p className="text-xs text-[var(--ao-danger-fg)]">{eventsRes.error}</p>
                     )}
                     {eventsRes.status === 'live' && eventsRes.data && eventsRes.data.items.length === 0 && (
-                      <p className="text-xs text-[#64748B]">No timeline events recorded.</p>
+                      <p className="text-xs text-[var(--ao-muted)]">No timeline events recorded.</p>
                     )}
                     {eventsRes.status === 'live' &&
                       eventsRes.data?.items.map((ev) => (
-                        <div key={ev.id} className="text-xs border-b last:border-b-0 border-[#E2E8F0] pb-1.5">
-                          <span className="font-mono text-[11px] font-semibold text-[#0F172A]">
+                        <div key={ev.id} className="text-xs border-b last:border-b-0 border-[var(--ao-border)] pb-1.5">
+                          <span className="font-mono text-[11px] font-semibold text-[var(--ao-ink)]">
                             {ev.eventType}
                           </span>
-                          <span className="text-[11px] font-mono text-[#64748B] ml-2">
+                          <span className="text-[11px] font-mono text-[var(--ao-muted)] ml-2 tabular-nums">
                             {ev.createdAt.slice(0, 19).replace('T', ' ')}
                           </span>
-                          <p className="text-[#475569] mt-0.5">{ev.note || '—'}</p>
+                          <p className="text-[var(--ao-ink-soft)] mt-0.5">{ev.note || '—'}</p>
                         </div>
                       ))}
                   </div>
 
                   {selectedCase.status === 'CLOSED' ? (
-                    <p className="text-xs text-[#475569] font-mono">
+                    <p className="text-xs text-[var(--ao-ink-soft)] font-mono">
                       CLOSED — terminal audit summary (immutable).
                     </p>
                   ) : (
                     <form onSubmit={(e) => void handlePatchCase(e)} className="space-y-2.5">
                       <div className="grid grid-cols-2 gap-2.5">
                         <div>
-                          <label htmlFor="patch-status" className="block text-xs font-medium text-[#334155] mb-1">
+                          <label htmlFor="patch-status" className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
                             Next Status
                           </label>
                           <select
                             id="patch-status"
                             value={patchStatus}
                             onChange={(e) => setPatchStatus(e.target.value as DisputeStatus)}
-                            className="w-full min-h-[44px] px-3 text-xs border border-[#CBD5E1] rounded-md bg-white text-[#0F172A]"
+                            className={FIELD_CLASS}
                           >
                             {allowedCaseStatusesForRole.map((s) => (
                               <option key={s} value={s}>
@@ -809,7 +827,7 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
                           </select>
                         </div>
                         <div>
-                          <label htmlFor="patch-sha" className="block text-xs font-medium text-[#334155] mb-1">
+                          <label htmlFor="patch-sha" className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
                             Attach SHA-256 (opt)
                           </label>
                           <input
@@ -818,7 +836,7 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
                             maxLength={64}
                             value={patchEvidenceSha}
                             onChange={(e) => setPatchEvidenceSha(e.target.value)}
-                            className="w-full min-h-[44px] px-3 text-xs font-mono border border-[#CBD5E1] rounded-md bg-white text-[#0F172A]"
+                            className={`${FIELD_CLASS} font-mono`}
                           />
                         </div>
                       </div>
@@ -828,92 +846,119 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
                         placeholder="Event note (no raw PII)"
                         value={patchNote}
                         onChange={(e) => setPatchNote(e.target.value)}
-                        className="w-full min-h-[44px] px-3 text-xs border border-[#CBD5E1] rounded-md bg-white text-[#0F172A]"
+                        className={FIELD_CLASS}
                       />
-                      <button
-                        type="submit"
-                        disabled={busy}
-                        className="min-h-[44px] px-4 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-50"
-                      >
+                      <Button type="submit" variant="primary" disabled={busy} className="text-xs tabular-nums">
                         Record Update (v{selectedCase.rowVersion + 1})
-                      </button>
+                      </Button>
                     </form>
                   )}
                 </>
               )}
-            </div>
+            </SurfaceCard>
           </div>
         </div>
       )}
 
       {activeTab === 'split' && canAccessCases && (
-        <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#14532D]" aria-hidden="true" />
-            <h3 className="text-sm font-semibold text-[#0F172A]">
-              Zero-Fee Disqualifier Check &amp; Deterministic 55/45 Recovery Split (D2 / D3)
-            </h3>
+        <SurfaceCard elevation={1} padding="md" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[var(--ao-success-fg)]" aria-hidden="true" />
+              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
+                Zero-Fee Disqualifier Check &amp; Deterministic 55/45 Recovery Split (D2 / D3)
+              </h3>
+            </div>
+            {selectedCase?.evidenceSha256 && (
+              <MaskedIdentifierChip
+                label="SHA-256"
+                maskedValue={`${selectedCase.evidenceSha256.slice(0, 10)}…${selectedCase.evidenceSha256.slice(-6)}`}
+              />
+            )}
           </div>
           {!selectedCase ? (
-            <p className="text-xs text-[#64748B]">
+            <p className="text-xs text-[var(--ao-muted)]">
               Select a live dispute case from the Dispute Cases tab to compute its server-verified
               55/45 integer paise recovery split.
             </p>
           ) : splitRes.status === 'loading' ? (
-            <p className="text-xs text-[#64748B]">Loading server split calculation…</p>
+            <p className="text-xs text-[var(--ao-muted)]">Loading server split calculation…</p>
           ) : splitRes.status === 'error' ? (
-            <p className="text-xs text-[#7F1D1D]">{splitRes.errorCode}: {splitRes.error}</p>
+            <p className="text-xs text-[var(--ao-danger-fg)]">{splitRes.errorCode}: {splitRes.error}</p>
           ) : splitRes.data ? (
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                <div className="border border-[#E2E8F0] rounded-md p-3 bg-[#F8FAFC]">
-                  <p className="text-[11px] font-mono text-[#64748B] uppercase">Claimed</p>
-                  <p className="text-lg font-semibold text-[#0F172A] mt-0.5">
+                <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-tonal-soft)]">
+                  <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase">Claimed</p>
+                  <p className="text-lg font-semibold text-[var(--ao-ink)] mt-0.5 tabular-nums">
                     {formatInrFromPaise(splitRes.data.claimedPaise)}
                   </p>
                 </div>
-                <div className="border border-[#E2E8F0] rounded-md p-3 bg-[#F8FAFC]">
-                  <p className="text-[11px] font-mono text-[#64748B] uppercase">Buyer Share (55%)</p>
-                  <p className="text-lg font-semibold text-[#0F172A] mt-0.5">
+                <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-tonal-soft)]">
+                  <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase tabular-nums">Buyer Share (55%)</p>
+                  <p className="text-lg font-semibold text-[var(--ao-ink)] mt-0.5 tabular-nums">
                     {formatInrFromPaise(splitRes.data.buyerPaise)}
                   </p>
                 </div>
-                <div className="border border-[#E2E8F0] rounded-md p-3 bg-[#F8FAFC]">
-                  <p className="text-[11px] font-mono text-[#64748B] uppercase">Agency Share (45%)</p>
-                  <p className="text-lg font-semibold text-[#0F172A] mt-0.5">
+                <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-tonal-soft)]">
+                  <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase tabular-nums">Agency Share (45%)</p>
+                  <p className="text-lg font-semibold text-[var(--ao-ink)] mt-0.5 tabular-nums">
                     {formatInrFromPaise(splitRes.data.agencyPaise)}
                   </p>
                 </div>
-                <div className="border border-[#BBF7D0] rounded-md p-3 bg-[#F0FDF4]">
-                  <p className="text-[11px] font-mono text-[#14532D] uppercase">Worker Deduction</p>
-                  <p className="text-lg font-semibold text-[#14532D] mt-0.5">
+                <div className="border border-[var(--ao-success-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-success-bg)]">
+                  <p className="text-[11px] font-mono text-[var(--ao-success-fg)] uppercase">Worker Deduction</p>
+                  <p className="text-lg font-semibold text-[var(--ao-success-fg)] mt-0.5 tabular-nums">
                     {formatInrFromPaise(splitRes.data.workerPaise)}
                   </p>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] pt-3">
-                <p className="text-xs text-[#475569]">
-                  Zero-fee disqualifier:{' '}
-                  <span className="font-mono font-semibold text-[#0F172A]">
-                    {splitRes.data.disqualifiedZeroFee ? 'DISQUALIFIED (0 / 0 / 0)' : 'ELIGIBLE (55 / 45 / 0)'}
-                  </span>
-                </p>
-                {isAdmin && selectedCase.status !== 'CLOSED' && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleToggleDisqualified(!splitRes.data!.disqualifiedZeroFee)}
-                    className="min-h-[44px] px-3 text-xs font-medium rounded-md border border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50"
-                  >
-                    {splitRes.data.disqualifiedZeroFee
-                      ? 'Clear Zero-Fee Disqualifier'
-                      : 'Mark Disqualified (0/0/0)'}
-                  </button>
-                )}
-              </div>
+              <MakerCheckerDiffCard
+                title="Recovery Split Evaluation (D2 / D3)"
+                referenceId={`Case ${selectedCase.id.slice(0, 8)} · v${selectedCase.rowVersion}`}
+                statusLabel={splitRes.data.disqualifiedZeroFee ? 'DISQUALIFIED (0 / 0 / 0)' : 'ELIGIBLE (55 / 45 / 0)'}
+                statusTone={splitRes.data.disqualifiedZeroFee ? 'danger' : 'success'}
+                makerLabel={`Role ${role ?? 'ADMIN'}`}
+                checkerLabel="Server integer-paise split guard"
+                diffs={[
+                  {
+                    field: 'Buyer Share (55%)',
+                    before: formatInrFromPaise(splitRes.data.claimedPaise),
+                    after: formatInrFromPaise(splitRes.data.buyerPaise),
+                    numeric: true,
+                  },
+                  {
+                    field: 'Agency Share (45%)',
+                    before: formatInrFromPaise(splitRes.data.claimedPaise),
+                    after: formatInrFromPaise(splitRes.data.agencyPaise),
+                    numeric: true,
+                  },
+                  {
+                    field: 'Worker Fee Deduction',
+                    before: '₹0.00',
+                    after: formatInrFromPaise(splitRes.data.workerPaise),
+                    numeric: true,
+                  },
+                ]}
+                footer={
+                  isAdmin && selectedCase.status !== 'CLOSED' ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => void handleToggleDisqualified(!splitRes.data!.disqualifiedZeroFee)}
+                      className="text-xs"
+                    >
+                      {splitRes.data.disqualifiedZeroFee
+                        ? 'Clear Zero-Fee Disqualifier'
+                        : 'Mark Disqualified (0/0/0)'}
+                    </Button>
+                  ) : undefined
+                }
+              />
             </div>
           ) : null}
-        </div>
+        </SurfaceCard>
       )}
 
       {activeTab === 'appeals' && (
@@ -951,51 +996,46 @@ export function DisputesOpsPanel({ authToken, authUser }: DisputesOpsPanelProps)
           />
 
           {isWorker && (
-            <form
-              onSubmit={(e) => void handleCreateAppeal(e)}
-              className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-3"
-            >
-              <h3 className="text-sm font-semibold text-[#0F172A]">Submit Worker Fairness Appeal (W-09)</h3>
-              <div>
-                <label htmlFor="appeal-kind" className="block text-xs font-medium text-[#334155] mb-1">
-                  Appeal Kind
-                </label>
-                <select
-                  id="appeal-kind"
-                  value={newAppealKind}
-                  onChange={(e) => setNewAppealKind(e.target.value as AppealKind)}
-                  className="w-full min-h-[44px] px-3 text-xs border border-[#CBD5E1] rounded-md bg-white text-[#0F172A]"
-                >
-                  {APPEAL_KINDS.map((k) => (
-                    <option key={k} value={k}>
-                      {k}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="appeal-reason" className="block text-xs font-medium text-[#334155] mb-1">
-                  Reason (no raw PII or phone numbers)
-                </label>
-                <textarea
-                  id="appeal-reason"
-                  rows={2}
-                  required
-                  maxLength={300}
-                  value={newAppealReason}
-                  onChange={(e) => setNewAppealReason(e.target.value)}
-                  placeholder="Describe why the rating, punctuality mark, or no-show flag should be reviewed"
-                  className="w-full px-3 py-2 text-xs border border-[#CBD5E1] rounded-md bg-white text-[#0F172A]"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={busy}
-                className="min-h-[44px] px-4 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-50"
-              >
-                Submit Appeal
-              </button>
-            </form>
+            <SurfaceCard elevation={1} padding="md">
+              <form onSubmit={(e) => void handleCreateAppeal(e)} className="space-y-3">
+                <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Submit Worker Fairness Appeal (W-09)</h3>
+                <div>
+                  <label htmlFor="appeal-kind" className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
+                    Appeal Kind
+                  </label>
+                  <select
+                    id="appeal-kind"
+                    value={newAppealKind}
+                    onChange={(e) => setNewAppealKind(e.target.value as AppealKind)}
+                    className={FIELD_CLASS}
+                  >
+                    {APPEAL_KINDS.map((k) => (
+                      <option key={k} value={k}>
+                        {k}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="appeal-reason" className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
+                    Reason (no raw PII or phone numbers)
+                  </label>
+                  <textarea
+                    id="appeal-reason"
+                    rows={2}
+                    required
+                    maxLength={300}
+                    value={newAppealReason}
+                    onChange={(e) => setNewAppealReason(e.target.value)}
+                    placeholder="Describe why the rating, punctuality mark, or no-show flag should be reviewed"
+                    className={TEXTAREA_CLASS}
+                  />
+                </div>
+                <Button type="submit" variant="primary" disabled={busy} className="text-xs">
+                  Submit Appeal
+                </Button>
+              </form>
+            </SurfaceCard>
           )}
         </div>
       )}

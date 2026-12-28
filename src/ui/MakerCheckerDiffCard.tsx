@@ -1,5 +1,4 @@
 import React from 'react';
-import { ArrowRight } from 'lucide-react';
 import { StatusPill, type StatusPillTone } from './StatusPill';
 import { SurfaceCard } from './SurfaceCard';
 
@@ -64,7 +63,7 @@ export function MakerCheckerDiffCard({
               >
                 {row.before}
               </span>
-              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[var(--ao-muted)]" aria-hidden="true" />
+              <span className="shrink-0 text-[var(--ao-muted)] font-semibold" aria-hidden="true">→</span>
               <span
                 className={`px-2 py-0.5 rounded-[var(--ao-radius-sm)] bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] text-[var(--ao-success-fg)] font-semibold ${
                   row.numeric ? 'ao-tabular' : ''
