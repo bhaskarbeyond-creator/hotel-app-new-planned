@@ -500,6 +500,7 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     page,
   }) => {
     let activeCookieSession: { csrfToken: string; loginCount: number } | null = null;
+    let totalLogins = 0;
     let simulateIdleExpiryOnNextBookingPost = false;
     const observedAuthHeaders: Array<string | undefined> = [];
     const observedBookingPostCsrf: string[] = [];
@@ -521,7 +522,7 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
       const url = new URL(req.url());
 
       if (url.pathname === '/api/v1/auth/login' && req.method() === 'POST') {
-        const nextCount = (activeCookieSession?.loginCount ?? 0) + 1;
+        const nextCount = ++totalLogins;
         const csrfToken = `csrf-cookie-gen-${nextCount}`;
         activeCookieSession = { csrfToken, loginCount: nextCount };
         await route.fulfill({
