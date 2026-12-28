@@ -1,0 +1,113 @@
+/* GENERATED FROM ui-kit/tokens/tokens.json — DO NOT EDIT MANUALLY.
+ * Run: node ui-kit/scripts/generate-tokens.mjs
+ * Light Mode ONLY (NO dark mode by owner mandate).
+ */
+
+:root {
+  /* Surfaces */
+  --ao-canvas: #F7F5F0;
+  --ao-surface: #FFFDFC;
+  --ao-tonal: #EFEEE9;
+  --ao-tonal-soft: #FAF9F6;
+
+  /* Borders */
+  --ao-border: #E2DED6;
+  --ao-border-strong: #CFC9BE;
+  --ao-border-control: #7D766A;
+
+  /* Ink */
+  --ao-ink: #132532;
+  --ao-ink-soft: #3B4E5E;
+  --ao-muted: #52606C;
+  --ao-inverse: #FFFDFC;
+
+  /* Brand */
+  --ao-petrol: #14454C;
+  --ao-petrol-dark: #0D3035;
+  --ao-petrol-tint: #E8F1F2;
+  --ao-petrol-border: #BDD3D6;
+  --ao-brass: #7A4E14;
+  --ao-brass-tint: #FBF4E6;
+  --ao-brass-border: #DFC38D;
+  --ao-brass-chart: #8C6226;
+
+  /* Semantic */
+  --ao-success-fg: #166534;
+  --ao-success-bg: #ECFDF5;
+  --ao-success-border: #A7F3D0;
+  --ao-warn-fg: #92400E;
+  --ao-warn-bg: #FFFBEB;
+  --ao-warn-border: #FCD34D;
+  --ao-danger-fg: #991B1B;
+  --ao-danger-bg: #FEF2F2;
+  --ao-danger-border: #FECACA;
+
+  /* Typography & Indic Line Heights */
+  --ao-font-display: Fraunces, Georgia, serif;
+  --ao-font-ui: Inter, Noto Sans Telugu, Noto Sans Devanagari, system-ui, sans-serif;
+  --ao-font-mono: IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ao-lh-en: 1.45;
+  --ao-lh-te: 1.6;
+  --ao-lh-hi: 1.55;
+
+  /* Spacing (4px base / 8px grid) */
+  --ao-space-1: 4px;
+  --ao-space-2: 8px;
+  --ao-space-3: 12px;
+  --ao-space-4: 16px;
+  --ao-space-6: 24px;
+  --ao-space-8: 32px;
+  --ao-space-12: 48px;
+
+  /* Radii */
+  --ao-radius-sm: 8px;
+  --ao-radius-md: 10px;
+  --ao-radius-lg: 12px;
+  --ao-radius-card: 16px;
+  --ao-radius-hero: 18px;
+  --ao-radius-pill: 999px;
+
+  /* Elevation & Motion */
+  --ao-shadow-sm: 0 1px 2px rgba(19,37,50,0.04), 0 4px 12px -4px rgba(19,37,50,0.06);
+  --ao-shadow-md: 0 2px 4px rgba(19,37,50,0.05), 0 14px 34px -12px rgba(19,37,50,0.11);
+  --ao-ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --ao-dur-fast: 160ms;
+  --ao-dur-normal: 200ms;
+  --ao-touch-min: 44px;
+
+  /* Z-Index */
+  --ao-z-sticky: 10;
+  --ao-z-dropdown: 20;
+  --ao-z-header: 30;
+  --ao-z-drawer: 40;
+  --ao-z-modal: 60;
+  --ao-z-toast: 80;
+  --ao-z-sos: 100;
+}
+
+:lang(te) { line-height: var(--ao-lh-te); }
+:lang(hi) { line-height: var(--ao-lh-hi); }
+
+.ao-tabular {
+  font-family: var(--ao-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ao-card {
+  background: var(--ao-surface);
+  border: 1px solid var(--ao-border);
+  border-radius: var(--ao-radius-card);
+  box-shadow: var(--ao-shadow-sm);
+}
+
+.ao-focus:focus-visible {
+  outline: 2px solid var(--ao-petrol);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

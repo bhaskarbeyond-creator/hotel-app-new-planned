@@ -1,0 +1,55 @@
+{
+  "$schema": "https://design-tokens.org/draft/2025-10/schema.json",
+  "meta": {
+    "name": "AtithiOps V3 Universal UI Kit — Layout, Z-Index, Motion, Grid & Breakpoints",
+    "version": "3.1.0",
+    "mode": "light-only",
+    "coverage": "100% universal Web + Android + iOS foundations"
+  },
+  "breakpoints": {
+    "xs": { "minPx": 0, "columns": 4, "gutterPx": 12, "marginPx": 16, "target": "Phone portrait (375x812 baseline)" },
+    "sm": { "minPx": 640, "columns": 8, "gutterPx": 16, "marginPx": 20, "target": "Large phone / foldable" },
+    "md": { "minPx": 768, "columns": 8, "gutterPx": 16, "marginPx": 24, "target": "Tablet portrait" },
+    "lg": { "minPx": 1024, "columns": 12, "gutterPx": 20, "marginPx": 28, "target": "Tablet landscape / laptop" },
+    "xl": { "minPx": 1280, "columns": 12, "gutterPx": 24, "marginPx": 32, "target": "Desktop" },
+    "2xl": { "minPx": 1536, "columns": 12, "gutterPx": 24, "marginPx": 40, "target": "Wide desktop" }
+  },
+  "zIndex": {
+    "base": 0,
+    "sticky": 10,
+    "dropdown": 20,
+    "header": 30,
+    "drawer": 40,
+    "modalBackdrop": 50,
+    "modal": 60,
+    "popover": 70,
+    "toast": 80,
+    "tooltip": 90,
+    "sosOverlay": 100
+  },
+  "elevation": {
+    "0": "none",
+    "1": "0 1px 2px rgba(19,37,50,0.04), 0 2px 6px -2px rgba(19,37,50,0.05)",
+    "2": "0 1px 2px rgba(19,37,50,0.04), 0 4px 12px -4px rgba(19,37,50,0.06)",
+    "3": "0 2px 4px rgba(19,37,50,0.05), 0 14px 34px -12px rgba(19,37,50,0.11)",
+    "4": "0 6px 12px rgba(19,37,50,0.07), 0 24px 56px -18px rgba(19,37,50,0.16)"
+  },
+  "motion": {
+    "durationsMs": { "instant": 0, "micro": 100, "fast": 160, "normal": 200, "slow": 280, "sheet": 320 },
+    "easings": {
+      "standard": "cubic-bezier(0.2, 0.7, 0.3, 1)",
+      "decelerate": "cubic-bezier(0.0, 0.0, 0.2, 1)",
+      "accelerate": "cubic-bezier(0.4, 0.0, 1, 1)"
+    },
+    "reducedMotion": "Always collapse durations to <= 1ms and disable parallax/bounce when prefers-reduced-motion / Reduce Motion is enabled."
+  },
+  "iconography": {
+    "gridPx": 24,
+    "strokeWidthPx": 1.75,
+    "sizes": { "xs": 14, "sm": 16, "md": 20, "lg": 24, "xl": 32 },
+    "cornerStyle": "rounded",
+    "web": "lucide-react",
+    "android": "Material Symbols Rounded",
+    "ios": "SF Symbols (Regular / Medium)"
+  }
+}
