@@ -1,5 +1,5 @@
 {
-  "wave": "UI-09",
+  "wave": "V4-08A.2",
   "uiKitVersion": "3.4.2",
   "lockfileSha256": "9d6d6bd9e2fbfd58d97db91a2b917f86c9f36f1d15925ae016ee5f5e3dff9f71",
   "legacyHexOccurrences": 8,
@@ -23,10 +23,10 @@
     "entryJsFile": "assets/index-B7R0Np2h.js",
     "entryJsGzBytes": 26077,
     "largestLazyChunkName": "assets/recharts-DkF9ivZm.js",
-    "largestLazyChunkGzBytes": 124733,
+    "largestLazyChunkGzBytes": 124734,
     "initialCssFiles": [
       "assets/index-Cb2R8r7T.css"
     ],
-    "initialCssGzBytes": 9479
+    "initialCssGzBytes": 9541
   }
 }

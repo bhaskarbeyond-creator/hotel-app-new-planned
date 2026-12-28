@@ -736,5 +736,256 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     // 6. Assert zero Authorization: Bearer headers ever sent by React browser session
     expect(observedAuthHeaders.filter(Boolean)).toEqual([]);
   });
+
+  test('Wave V4-08A.2: active sessions list marks Current device and revokes single or other sessions with X-CSRF-Token', async ({
+    page,
+  }) => {
+    const observedAuthHeaders: Array<string | undefined> = [];
+    const observedRevokeCsrf: string[] = [];
+    const observedRevokeOthersCsrf: string[] = [];
+
+    const buyerUser = {
+      sub: 'buyer-sessions-1',
+      tenantId: 'tenant-sessions-a',
+      role: 'BUYER',
+      displayName: 'Ananya Rao',
+      propertyId: null,
+    };
+
+    const nowMs = Date.now();
+    let sessions = [
+      {
+        sessionRef: 'sess_aaaa1111',
+        userId: buyerUser.sub,
+        displayName: buyerUser.displayName,
+        role: 'BUYER',
+        createdAt: new Date(nowMs - 600_000).toISOString(),
+        lastSeenAt: new Date(nowMs - 5_000).toISOString(),
+        idleExpiresAt: new Date(nowMs + 1_795_000).toISOString(),
+        absoluteExpiresAt: new Date(nowMs + 28_200_000).toISOString(),
+        isCurrent: true,
+      },
+      {
+        sessionRef: 'sess_bbbb2222',
+        userId: buyerUser.sub,
+        displayName: buyerUser.displayName,
+        role: 'BUYER',
+        createdAt: new Date(nowMs - 1_800_000).toISOString(),
+        lastSeenAt: new Date(nowMs - 300_000).toISOString(),
+        idleExpiresAt: new Date(nowMs + 1_500_000).toISOString(),
+        absoluteExpiresAt: new Date(nowMs + 27_000_000).toISOString(),
+        isCurrent: false,
+      },
+      {
+        sessionRef: 'sess_cccc3333',
+        userId: buyerUser.sub,
+        displayName: buyerUser.displayName,
+        role: 'BUYER',
+        createdAt: new Date(nowMs - 3_600_000).toISOString(),
+        lastSeenAt: new Date(nowMs - 900_000).toISOString(),
+        idleExpiresAt: new Date(nowMs + 900_000).toISOString(),
+        absoluteExpiresAt: new Date(nowMs + 25_200_000).toISOString(),
+        isCurrent: false,
+      },
+    ];
+
+    let signedIn = false;
+    const csrfToken = 'csrf-v408a2-1';
+
+    await page.route('**/api/v1/**', async (route) => {
+      const req = route.request();
+      const hdrs = req.headers();
+      observedAuthHeaders.push(hdrs.authorization);
+      const url = new URL(req.url());
+
+      if (url.pathname === '/api/v1/auth/login' && req.method() === 'POST') {
+        signedIn = true;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            csrfToken,
+            expiresAt: new Date(nowMs + 8 * 3600_000).toISOString(),
+            idleExpiresAt: new Date(nowMs + 1800_000).toISOString(),
+            absoluteExpiresAt: new Date(nowMs + 8 * 3600_000).toISOString(),
+            audience: 'product-v1',
+            persistenceMode: 'postgres',
+            user: buyerUser,
+          }),
+        });
+        return;
+      }
+
+      if (url.pathname === '/api/v1/auth/session' && req.method() === 'GET') {
+        if (!signedIn) {
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({ authenticated: false, user: null, csrfToken: null }),
+          });
+          return;
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            authenticated: true,
+            authMethod: 'cookie',
+            csrfToken,
+            expiresAt: new Date(nowMs + 8 * 3600_000).toISOString(),
+            idleExpiresAt: new Date(nowMs + 1800_000).toISOString(),
+            absoluteExpiresAt: new Date(nowMs + 8 * 3600_000).toISOString(),
+            audience: 'product-v1',
+            persistenceMode: 'postgres',
+            user: buyerUser,
+          }),
+        });
+        return;
+      }
+
+      if (!signedIn) {
+        await route.fulfill({
+          status: 401,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'UNAUTHORIZED' }),
+        });
+        return;
+      }
+
+      if (url.pathname === '/api/v1/me') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(buyerUser),
+        });
+        return;
+      }
+
+      if (url.pathname === '/api/v1/bookings' && req.method() === 'GET') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            items: [],
+            nextCursor: null,
+            total: 0,
+            availableWorkers: [],
+            persistenceMode: 'postgres',
+          }),
+        });
+        return;
+      }
+
+      if (url.pathname === '/api/v1/auth/sessions' && req.method() === 'GET') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            scope: 'self',
+            sessions,
+            persistenceMode: 'postgres',
+          }),
+        });
+        return;
+      }
+
+      const revokeMatch = url.pathname.match(/^\/api\/v1\/auth\/sessions\/(sess_[0-9a-f]{8})\/revoke$/);
+      if (revokeMatch && req.method() === 'POST') {
+        const sentCsrf = hdrs['x-csrf-token'] ?? '';
+        observedRevokeCsrf.push(sentCsrf);
+        if (sentCsrf !== csrfToken) {
+          await route.fulfill({
+            status: 403,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'CSRF_INVALID' }),
+          });
+          return;
+        }
+        const targetRef = revokeMatch[1];
+        sessions = sessions.filter((s) => s.sessionRef !== targetRef);
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            revoked: true,
+            currentSessionRevoked: targetRef === 'sess_aaaa1111',
+            sessionRef: targetRef,
+            persistenceMode: 'postgres',
+          }),
+        });
+        return;
+      }
+
+      if (url.pathname === '/api/v1/auth/sessions/revoke-others' && req.method() === 'POST') {
+        const sentCsrf = hdrs['x-csrf-token'] ?? '';
+        observedRevokeOthersCsrf.push(sentCsrf);
+        if (sentCsrf !== csrfToken) {
+          await route.fulfill({
+            status: 403,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'CSRF_INVALID' }),
+          });
+          return;
+        }
+        const prevCount = sessions.length;
+        sessions = sessions.filter((s) => s.isCurrent);
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            revokedCount: prevCount - sessions.length,
+            persistenceMode: 'postgres',
+          }),
+        });
+        return;
+      }
+
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: false, error: 'Live feed unavailable in static smoke preview' }),
+      });
+    });
+
+    await page.goto('/buyer');
+    await page.locator('#product-password').fill('smoke-pass-123');
+    await page.locator('form').getByRole('button', { name: /^Sign In$/i }).click();
+    await expect(page.getByTestId('buyer-muster-panel')).toBeVisible();
+
+    // Open Active Sessions drawer via responsive trigger
+    const trigger = page
+      .locator('[data-testid="active-sessions-trigger"]:visible, [data-testid="mobile-active-sessions-trigger"]:visible')
+      .first();
+    await trigger.click();
+    const drawer = page.getByTestId('active-sessions-drawer');
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByTestId('active-sessions-panel')).toBeVisible();
+
+    // Current device marker + all 3 masked session rows rendered
+    const currentRow = drawer.getByTestId('session-row-sess_aaaa1111');
+    await expect(currentRow).toBeVisible();
+    await expect(currentRow).toContainText('Current device');
+    await expect(drawer.getByTestId('session-row-sess_bbbb2222')).toBeVisible();
+    await expect(drawer.getByTestId('session-row-sess_cccc3333')).toBeVisible();
+
+    // Selectively revoke sess_bbbb2222 using inline confirmation + X-CSRF-Token
+    await drawer.getByTestId('revoke-session-sess_bbbb2222').click();
+    await drawer.getByTestId('confirm-revoke-sess_bbbb2222').click();
+    await expect(drawer.getByTestId('session-row-sess_bbbb2222')).toHaveCount(0);
+    await expect(drawer.getByTestId('active-sessions-status')).toContainText('sess_bbbb2222');
+    expect(observedRevokeCsrf).toEqual([csrfToken]);
+
+    // Sign out all other sessions (removes sess_cccc3333, preserves sess_aaaa1111)
+    await drawer.getByTestId('revoke-other-sessions-btn').click();
+    await drawer.getByTestId('confirm-revoke-others-btn').click();
+    await expect(drawer.getByTestId('session-row-sess_cccc3333')).toHaveCount(0);
+    await expect(drawer.getByTestId('session-row-sess_aaaa1111')).toBeVisible();
+    await expect(drawer.getByTestId('active-sessions-status')).toContainText('Signed out 1 other active session');
+    expect(observedRevokeOthersCsrf).toEqual([csrfToken]);
+
+    // Zero Bearer tokens leaked
+    expect(observedAuthHeaders.filter(Boolean)).toEqual([]);
+  });
 });
+
 

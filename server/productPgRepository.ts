@@ -17,8 +17,10 @@ import {
   ProductApiError,
   assertAttendanceTimeWindow,
   computeEvidenceFingerprint,
+  deriveSessionRefHandle,
   isBuyerAuthorizedForBooking,
   isValidEvidenceFingerprint,
+  type ActiveCookieSessionItem,
   type AssignmentStatus,
   type BookingStatus,
   type DisputeStatus,
@@ -479,6 +481,127 @@ export function createPgProductRepository(
             input.rotatedToDigest ? input.rotatedToDigest.toLowerCase() : null,
           ]
         );
+      });
+    },
+
+    async listActiveCookieSessions(input) {
+      return runTx(input.tenantId, async (client) => {
+        const params: unknown[] = [input.tenantId, input.nowIso];
+        const userFilterSql = input.userId ? 'AND cs.user_id = $3' : '';
+        if (input.userId) {
+          params.push(input.userId);
+        }
+        const r = await client.query<{
+          session_digest: string;
+          user_id: string;
+          role: string;
+          created_at: Date | string;
+          last_seen_at: Date | string;
+          idle_expires_at: Date | string;
+          absolute_expires_at: Date | string;
+          display_name: string;
+        }>(
+          `SELECT
+             cs.session_digest,
+             cs.user_id,
+             cs.role,
+             cs.created_at,
+             cs.last_seen_at,
+             cs.idle_expires_at,
+             cs.absolute_expires_at,
+             u.display_name
+           FROM atithi_product_v1.cookie_sessions cs
+           JOIN atithi_product_v1.users u
+             ON u.tenant_id = cs.tenant_id AND u.id = cs.user_id
+           WHERE cs.tenant_id = $1
+             AND cs.revoked_at IS NULL
+             AND cs.idle_expires_at > $2::timestamptz
+             AND cs.absolute_expires_at > $2::timestamptz
+             AND u.active = true
+             AND u.role = cs.role
+             ${userFilterSql}
+           ORDER BY cs.last_seen_at DESC, cs.created_at DESC`,
+          params
+        );
+        const currentDigest = input.currentSessionDigest?.trim().toLowerCase() ?? null;
+        return r.rows.map((row): ActiveCookieSessionItem => {
+          const digest = String(row.session_digest).toLowerCase();
+          return {
+            sessionRef: deriveSessionRefHandle(digest),
+            userId: String(row.user_id),
+            displayName: String(row.display_name),
+            role: String(row.role) as ProductRole,
+            createdAt: toIso(row.created_at) ?? '',
+            lastSeenAt: toIso(row.last_seen_at) ?? '',
+            idleExpiresAt: toIso(row.idle_expires_at) ?? '',
+            absoluteExpiresAt: toIso(row.absolute_expires_at) ?? '',
+            isCurrent: Boolean(currentDigest && digest === currentDigest),
+          };
+        });
+      });
+    },
+
+    async revokeCookieSessionByRef(input) {
+      const targetRef = input.sessionRef.trim().toLowerCase();
+      if (!/^sess_[0-9a-f]{8}$/.test(targetRef)) {
+        return { status: 'NOT_FOUND' };
+      }
+      return runTx(input.tenantId, async (client) => {
+        const r = await client.query<{
+          session_digest: string;
+          user_id: string;
+        }>(
+          `SELECT session_digest, user_id
+           FROM atithi_product_v1.cookie_sessions
+           WHERE tenant_id = $1
+             AND revoked_at IS NULL
+             AND idle_expires_at > $2::timestamptz
+             AND absolute_expires_at > $2::timestamptz
+           FOR UPDATE`,
+          [input.tenantId, input.nowIso]
+        );
+        const match = r.rows.find(
+          (row) => deriveSessionRefHandle(String(row.session_digest)) === targetRef
+        );
+        if (!match) {
+          return { status: 'NOT_FOUND' };
+        }
+        const targetUserId = String(match.user_id);
+        if (targetUserId !== input.actorUserId && input.actorRole !== 'ADMIN') {
+          return { status: 'FORBIDDEN' };
+        }
+        const targetDigest = String(match.session_digest).toLowerCase();
+        await client.query(
+          `UPDATE atithi_product_v1.cookie_sessions
+           SET revoked_at = COALESCE(revoked_at, $3::timestamptz),
+               revoke_reason = COALESCE(revoke_reason, 'REVOKED')
+           WHERE tenant_id = $1 AND session_digest = $2 AND revoked_at IS NULL`,
+          [input.tenantId, targetDigest, input.nowIso]
+        );
+        return {
+          status: 'REVOKED',
+          targetDigest,
+          targetUserId,
+        };
+      });
+    },
+
+    async revokeOtherCookieSessions(input) {
+      return runTx(input.tenantId, async (client) => {
+        const keepDigest = input.keepSessionDigest?.trim().toLowerCase() ?? null;
+        const r = await client.query(
+          `UPDATE atithi_product_v1.cookie_sessions
+           SET revoked_at = COALESCE(revoked_at, $3::timestamptz),
+               revoke_reason = COALESCE(revoke_reason, 'REVOKED')
+           WHERE tenant_id = $1
+             AND user_id = $2
+             AND revoked_at IS NULL
+             AND idle_expires_at > $3::timestamptz
+             AND absolute_expires_at > $3::timestamptz
+             AND ($4::text IS NULL OR session_digest <> $4)`,
+          [input.tenantId, input.userId, input.nowIso, keepDigest]
+        );
+        return r.rowCount ?? 0;
       });
     },
 

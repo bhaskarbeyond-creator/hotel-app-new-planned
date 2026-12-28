@@ -28,8 +28,10 @@ import { createAtithiOpsServer } from './index';
 import {
   DEV_PROPERTY_A,
   DEV_TENANT_A,
+  DEV_TENANT_B,
   createInMemoryProductRepository,
   createProductApiContext,
+  deriveSessionRefHandle,
   handleProductApiRequest,
 } from './productApi';
 import { createPgProductRepository } from './productPgRepository';
@@ -120,6 +122,8 @@ function buildTestSecrets() {
       'agency@deccancrew.demo': crypto.randomBytes(18).toString('base64url'),
       'worker@deccancrew.demo': crypto.randomBytes(18).toString('base64url'),
       'admin@atithiops.demo': crypto.randomBytes(18).toString('base64url'),
+      'buyer@royalcourt.demo': crypto.randomBytes(18).toString('base64url'),
+      'admin@royalcourt.demo': crypto.randomBytes(18).toString('base64url'),
     },
   };
 }
@@ -898,3 +902,422 @@ test('[V4-08A.1-09] PG repository cookie session queries enforce forced-RLS app_
   assert.ok(mig023.includes('REVOKE DELETE, TRUNCATE ON atithi_product_v1.cookie_sessions FROM app_runtime'));
   assert.ok(mig023.includes("interval '8 hours'"));
 });
+
+test('[V4-08A.2-01] GET /api/v1/auth/sessions enforces own vs tenant scope, cross-tenant isolation, masked handles, and isCurrent', async () => {
+  await withControlledProductServer({}, async ({ port, passwords, advanceSec }) => {
+    const loginCookie = async (email: string) => {
+      const res = await rawHttpRequest(port, {
+        method: 'POST',
+        path: '/api/v1/auth/login',
+        body: { email, password: passwords[email] },
+      });
+      assert.equal(res.status, 200);
+      const rawCookie = extractRawSessionCookieValue(getSetCookieHeaders(res.headers)[0]);
+      return {
+        rawCookie,
+        digest: hashCookieSessionToken(rawCookie),
+        sessionRef: deriveSessionRefHandle(hashCookieSessionToken(rawCookie)),
+        csrfToken: String(res.json.csrfToken),
+        bearerToken: String(res.json.token),
+      };
+    };
+
+    // Two distinct devices for Tenant A buyer
+    const buyerDev1 = await loginCookie('buyer@grandpalace.demo');
+    advanceSec(5);
+    const buyerDev2 = await loginCookie('buyer@grandpalace.demo');
+    advanceSec(5);
+    // Tenant A worker & admin
+    const workerA = await loginCookie('worker@deccancrew.demo');
+    advanceSec(5);
+    const adminA = await loginCookie('admin@atithiops.demo');
+    advanceSec(5);
+    // Tenant B buyer & admin
+    const buyerB = await loginCookie('buyer@royalcourt.demo');
+    const adminB = await loginCookie('admin@royalcourt.demo');
+
+    // 1. BUYER sees ONLY own sessions, even if ?scope=tenant is passed
+    const buyerListRes = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/sessions?scope=tenant',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${buyerDev1.rawCookie}` },
+    });
+    assert.equal(buyerListRes.status, 200);
+    assert.equal(buyerListRes.json.scope, 'self');
+    const buyerSessions = buyerListRes.json.sessions as Array<Record<string, unknown>>;
+    assert.equal(buyerSessions.length, 2);
+    const refs = buyerSessions.map((s) => s.sessionRef);
+    assert.ok(refs.includes(buyerDev1.sessionRef));
+    assert.ok(refs.includes(buyerDev2.sessionRef));
+    assert.equal(buyerSessions.find((s) => s.sessionRef === buyerDev1.sessionRef)?.isCurrent, true);
+    assert.equal(buyerSessions.find((s) => s.sessionRef === buyerDev2.sessionRef)?.isCurrent, false);
+
+    // Zero raw tokens & zero 64-char SHA-256 digests exposed in payload
+    const buyerJsonText = JSON.stringify(buyerListRes.json);
+    assert.equal(/[0-9a-f]{64}/i.test(buyerJsonText), false, 'Must NEVER leak 64-hex SHA-256 digests');
+    assert.equal(buyerJsonText.includes(buyerDev1.rawCookie), false);
+    assert.equal(buyerJsonText.includes(buyerDev2.rawCookie), false);
+    assert.equal(buyerJsonText.includes(buyerDev1.digest), false);
+    for (const row of buyerSessions) {
+      assert.match(String(row.sessionRef), /^sess_[0-9a-f]{8}$/);
+      assert.equal('sessionDigest' in row, false);
+    }
+
+    // 2. Bearer auth returns sessions with isCurrent: false
+    const bearerList = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/sessions',
+      headers: { Authorization: `Bearer ${buyerDev1.bearerToken}` },
+    });
+    assert.equal(bearerList.status, 200);
+    const bearerRows = bearerList.json.sessions as Array<Record<string, unknown>>;
+    assert.equal(bearerRows.every((r) => r.isCurrent === false), true);
+
+    // 3. Tenant A ADMIN sees all Tenant A active sessions (4 total: 2 buyer + 1 worker + 1 admin), ZERO Tenant B
+    const adminATenantRes = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/sessions',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${adminA.rawCookie}` },
+    });
+    assert.equal(adminATenantRes.status, 200);
+    assert.equal(adminATenantRes.json.scope, 'tenant');
+    const adminASessions = adminATenantRes.json.sessions as Array<Record<string, unknown>>;
+    assert.equal(adminASessions.length, 4);
+    const adminARefs = adminASessions.map((s) => s.sessionRef);
+    assert.ok(adminARefs.includes(buyerDev1.sessionRef));
+    assert.ok(adminARefs.includes(workerA.sessionRef));
+    assert.ok(adminARefs.includes(adminA.sessionRef));
+    assert.equal(adminARefs.includes(buyerB.sessionRef), false, 'Tenant A ADMIN must NEVER see Tenant B buyer');
+    assert.equal(adminARefs.includes(adminB.sessionRef), false, 'Tenant A ADMIN must NEVER see Tenant B admin');
+    assert.equal(adminASessions.find((s) => s.sessionRef === adminA.sessionRef)?.isCurrent, true);
+
+    // 4. Tenant A ADMIN ?scope=self sees only own session
+    const adminASelfRes = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/sessions?scope=self',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${adminA.rawCookie}` },
+    });
+    assert.equal(adminASelfRes.status, 200);
+    assert.equal(adminASelfRes.json.scope, 'self');
+    const adminASelfRows = adminASelfRes.json.sessions as Array<Record<string, unknown>>;
+    assert.equal(adminASelfRows.length, 1);
+    assert.equal(adminASelfRows[0].sessionRef, adminA.sessionRef);
+
+    // 5. Tenant B ADMIN sees ONLY Tenant B sessions (2 total), ZERO Tenant A
+    const adminBTenantRes = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/sessions',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${adminB.rawCookie}` },
+    });
+    assert.equal(adminBTenantRes.status, 200);
+    const adminBSessions = adminBTenantRes.json.sessions as Array<Record<string, unknown>>;
+    assert.equal(adminBSessions.length, 2);
+    const adminBRefs = adminBSessions.map((s) => s.sessionRef);
+    assert.ok(adminBRefs.includes(buyerB.sessionRef));
+    assert.ok(adminBRefs.includes(adminB.sessionRef));
+    assert.equal(adminBRefs.includes(buyerDev1.sessionRef), false);
+
+    // 6. Invalid scope rejected cleanly
+    const badScopeRes = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/sessions?scope=all',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${adminA.rawCookie}` },
+    });
+    assert.equal(badScopeRes.status, 400);
+    assert.equal(badScopeRes.json.error, 'INVALID_SCOPE');
+  });
+});
+
+test('[V4-08A.2-02] Selective session revoke & revoke-others enforce CSRF, Origin, tenant/role authz, and Max-Age=0 clear cookie', async () => {
+  await withControlledProductServer({}, async ({ port, baseOrigin, passwords }) => {
+    const loginCookie = async (email: string) => {
+      const res = await rawHttpRequest(port, {
+        method: 'POST',
+        path: '/api/v1/auth/login',
+        body: { email, password: passwords[email] },
+      });
+      assert.equal(res.status, 200);
+      const rawCookie = extractRawSessionCookieValue(getSetCookieHeaders(res.headers)[0]);
+      return {
+        rawCookie,
+        sessionRef: deriveSessionRefHandle(hashCookieSessionToken(rawCookie)),
+        csrfToken: String(res.json.csrfToken),
+      };
+    };
+
+    const buyer1 = await loginCookie('buyer@grandpalace.demo');
+    const buyer2 = await loginCookie('buyer@grandpalace.demo');
+    const buyer3 = await loginCookie('buyer@grandpalace.demo');
+    const workerA = await loginCookie('worker@deccancrew.demo');
+    const adminA = await loginCookie('admin@atithiops.demo');
+    const buyerB = await loginCookie('buyer@royalcourt.demo');
+
+    // 1. CSRF & Origin enforcement on revoke-others and :sessionRef/revoke
+    const missingOriginRevoke = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/auth/sessions/${buyer2.sessionRef}/revoke`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${buyer1.rawCookie}`,
+        'X-CSRF-Token': buyer1.csrfToken,
+      },
+    });
+    assert.equal(missingOriginRevoke.status, 403);
+    assert.equal(missingOriginRevoke.json.error, 'ORIGIN_FORBIDDEN');
+
+    const badCsrfRevokeOthers = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/auth/sessions/revoke-others',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${buyer1.rawCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': 'wrong-csrf',
+      },
+    });
+    assert.equal(badCsrfRevokeOthers.status, 403);
+    assert.equal(badCsrfRevokeOthers.json.error, 'CSRF_INVALID');
+
+    // 2. Non-ADMIN cannot revoke another user's session in same tenant (403 FORBIDDEN)
+    const crossUserForbidden = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/auth/sessions/${workerA.sessionRef}/revoke`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${buyer1.rawCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': buyer1.csrfToken,
+      },
+    });
+    assert.equal(crossUserForbidden.status, 403);
+    assert.equal(crossUserForbidden.json.error, 'FORBIDDEN');
+
+    // 3. Cross-tenant revoke attempt by Tenant A ADMIN fails closed with 404 SESSION_NOT_FOUND
+    const crossTenantRevoke = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/auth/sessions/${buyerB.sessionRef}/revoke`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${adminA.rawCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': adminA.csrfToken,
+      },
+    });
+    assert.equal(crossTenantRevoke.status, 404);
+    assert.equal(crossTenantRevoke.json.error, 'SESSION_NOT_FOUND');
+
+    // Invalid ref syntax -> 400 INVALID_SESSION_REF
+    const badRefRes = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/auth/sessions/not-a-valid-ref/revoke',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${buyer1.rawCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': buyer1.csrfToken,
+      },
+    });
+    assert.equal(badRefRes.status, 400);
+    assert.equal(badRefRes.json.error, 'INVALID_SESSION_REF');
+
+    // 4. Buyer revokes own OTHER session (buyer2) -> current (buyer1) remains valid
+    const revokeOtherSingle = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/auth/sessions/${buyer2.sessionRef}/revoke`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${buyer1.rawCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': buyer1.csrfToken,
+      },
+    });
+    assert.equal(revokeOtherSingle.status, 200);
+    assert.equal(revokeOtherSingle.json.revoked, true);
+    assert.equal(revokeOtherSingle.json.currentSessionRevoked, false);
+    assert.equal(getSetCookieHeaders(revokeOtherSingle.headers).length, 0);
+
+    // Revoked buyer2 cookie fails immediately
+    const buyer2Probe = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/session',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${buyer2.rawCookie}` },
+    });
+    assert.equal(buyer2Probe.status, 401);
+    assert.equal(buyer2Probe.json.error, 'TOKEN_REVOKED');
+
+    // buyer1 stays 200 OK
+    const buyer1Probe = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/session',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${buyer1.rawCookie}` },
+    });
+    assert.equal(buyer1Probe.status, 200);
+
+    // 5. Buyer revoke-others revokes buyer3 while preserving buyer1
+    const revokeOthersRes = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/auth/sessions/revoke-others',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${buyer1.rawCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': buyer1.csrfToken,
+      },
+    });
+    assert.equal(revokeOthersRes.status, 200);
+    assert.equal(revokeOthersRes.json.revokedCount, 1);
+
+    const buyer3Probe = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/session',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${buyer3.rawCookie}` },
+    });
+    assert.equal(buyer3Probe.status, 401);
+
+    const buyer1StillAlive = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/session',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${buyer1.rawCookie}` },
+    });
+    assert.equal(buyer1StillAlive.status, 200);
+
+    // 6. Tenant A ADMIN revokes Tenant A worker session -> succeeds without clearing ADMIN cookie
+    const adminRevokeWorker = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/auth/sessions/${workerA.sessionRef}/revoke`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${adminA.rawCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': adminA.csrfToken,
+      },
+    });
+    assert.equal(adminRevokeWorker.status, 200);
+    assert.equal(adminRevokeWorker.json.currentSessionRevoked, false);
+
+    // 7. User revoking OWN current session emits Max-Age=0 clear cookie and invalidates session
+    const revokeCurrentRes = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/auth/sessions/${buyer1.sessionRef}/revoke`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${buyer1.rawCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': buyer1.csrfToken,
+      },
+    });
+    assert.equal(revokeCurrentRes.status, 200);
+    assert.equal(revokeCurrentRes.json.revoked, true);
+    assert.equal(revokeCurrentRes.json.currentSessionRevoked, true);
+    const clearHdrs = getSetCookieHeaders(revokeCurrentRes.headers);
+    assert.equal(clearHdrs.length, 1);
+    assert.ok(clearHdrs[0].includes('Max-Age=0'));
+    assert.equal(/\bDomain=/i.test(clearHdrs[0]), false);
+
+    const buyer1AfterSelfRevoke = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/session',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${buyer1.rawCookie}` },
+    });
+    assert.equal(buyer1AfterSelfRevoke.status, 401);
+    assert.equal(buyer1AfterSelfRevoke.json.error, 'TOKEN_REVOKED');
+  });
+});
+
+test('[V4-08A.2-03] PG repository active session listing and selective revoke enforce forced-RLS app_runtime and masked refs', async () => {
+  const executedQueries: Array<{ sql: string; params?: unknown[] }> = [];
+  const digestA = '1'.repeat(64);
+  const digestB = '2'.repeat(64);
+  const refB = deriveSessionRefHandle(digestB);
+
+  const fakePool = {
+    async connect() {
+      return {
+        async query(sql: string, params?: unknown[]) {
+          executedQueries.push({ sql, params });
+          if (sql.includes('JOIN atithi_product_v1.users u')) {
+            return {
+              rows: [
+                {
+                  session_digest: digestA,
+                  user_id: '11111111-0001-4111-8111-111111111101',
+                  role: 'BUYER',
+                  created_at: new Date('2026-12-28T10:00:00.000Z'),
+                  last_seen_at: new Date('2026-12-28T10:05:00.000Z'),
+                  idle_expires_at: new Date('2026-12-28T10:35:00.000Z'),
+                  absolute_expires_at: new Date('2026-12-28T18:00:00.000Z'),
+                  display_name: 'Ananya Rao',
+                },
+                {
+                  session_digest: digestB,
+                  user_id: '11111111-0001-4111-8111-111111111101',
+                  role: 'BUYER',
+                  created_at: new Date('2026-12-28T09:50:00.000Z'),
+                  last_seen_at: new Date('2026-12-28T09:55:00.000Z'),
+                  idle_expires_at: new Date('2026-12-28T10:25:00.000Z'),
+                  absolute_expires_at: new Date('2026-12-28T17:50:00.000Z'),
+                  display_name: 'Ananya Rao',
+                },
+              ],
+              rowCount: 2,
+            };
+          }
+          if (sql.includes('FOR UPDATE')) {
+            return {
+              rows: [
+                { session_digest: digestA, user_id: '11111111-0001-4111-8111-111111111101' },
+                { session_digest: digestB, user_id: '11111111-0001-4111-8111-111111111101' },
+              ],
+              rowCount: 2,
+            };
+          }
+          if (sql.includes('UPDATE atithi_product_v1.cookie_sessions')) {
+            return { rows: [], rowCount: 1 };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release() {},
+      };
+    },
+    async query(sql: string, params?: unknown[]) {
+      executedQueries.push({ sql, params });
+      return { rows: [], rowCount: 0 };
+    },
+  };
+
+  const pgRepo = createPgProductRepository(fakePool as never, { role: 'app_runtime' });
+  const nowIso = '2026-12-28T10:06:00.000Z';
+
+  const sessions = await pgRepo.listActiveCookieSessions({
+    tenantId: DEV_TENANT_A,
+    userId: '11111111-0001-4111-8111-111111111101',
+    nowIso,
+    currentSessionDigest: digestA,
+  });
+  assert.equal(sessions.length, 2);
+  assert.equal(sessions[0].sessionRef, deriveSessionRefHandle(digestA));
+  assert.equal(sessions[0].isCurrent, true);
+  assert.equal(sessions[1].isCurrent, false);
+  assert.equal(JSON.stringify(sessions).includes(digestA), false);
+
+  const revokeOutcome = await pgRepo.revokeCookieSessionByRef({
+    tenantId: DEV_TENANT_A,
+    actorUserId: '11111111-0001-4111-8111-111111111101',
+    actorRole: 'BUYER',
+    sessionRef: refB,
+    nowIso,
+  });
+  assert.equal(revokeOutcome.status, 'REVOKED');
+  if (revokeOutcome.status === 'REVOKED') {
+    assert.equal(revokeOutcome.targetDigest, digestB);
+  }
+
+  const revokedOthersCount = await pgRepo.revokeOtherCookieSessions({
+    tenantId: DEV_TENANT_A,
+    userId: '11111111-0001-4111-8111-111111111101',
+    keepSessionDigest: digestA,
+    nowIso,
+  });
+  assert.equal(revokedOthersCount, 1);
+
+  const sqlText = executedQueries.map((q) => q.sql).join('\n');
+  assert.ok(sqlText.includes('SET LOCAL ROLE app_runtime'));
+  assert.ok(sqlText.includes(`set_config('app.tenant_id'`));
+  assert.ok(sqlText.includes('FOR UPDATE'));
+  assert.ok(sqlText.includes("revoke_reason = COALESCE(revoke_reason, 'REVOKED')"));
+  assert.equal(/\bDELETE\s+FROM\b/i.test(sqlText), false);
+  // Ensure Tenant B constant is referenced for isolation coverage
+  assert.notEqual(DEV_TENANT_A, DEV_TENANT_B);
+});
+

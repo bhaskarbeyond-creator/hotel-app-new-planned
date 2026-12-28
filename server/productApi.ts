@@ -233,6 +233,23 @@ export interface IdempotencyRecord {
   responseBody: Record<string, unknown>;
 }
 
+export interface ActiveCookieSessionItem {
+  sessionRef: string;
+  userId: string;
+  displayName: string;
+  role: ProductRole;
+  createdAt: string;
+  lastSeenAt: string;
+  idleExpiresAt: string;
+  absoluteExpiresAt: string;
+  isCurrent: boolean;
+}
+
+export type RevokeCookieSessionByRefResult =
+  | { status: 'REVOKED'; targetDigest: string; targetUserId: string }
+  | { status: 'NOT_FOUND' }
+  | { status: 'FORBIDDEN' };
+
 export interface ProductRepository {
   readonly persistenceMode: 'memory' | 'postgres';
   findUsersByEmail(email: string, options?: { tenantId?: string }): Promise<ProductUserRecord[]>;
@@ -267,6 +284,25 @@ export interface ProductRepository {
     revokedAt: string;
     rotatedToDigest?: string | null;
   }): Promise<void>;
+  listActiveCookieSessions(input: {
+    tenantId: string;
+    userId?: string;
+    nowIso: string;
+    currentSessionDigest?: string | null;
+  }): Promise<ActiveCookieSessionItem[]>;
+  revokeCookieSessionByRef(input: {
+    tenantId: string;
+    actorUserId: string;
+    actorRole: ProductRole;
+    sessionRef: string;
+    nowIso: string;
+  }): Promise<RevokeCookieSessionByRefResult>;
+  revokeOtherCookieSessions(input: {
+    tenantId: string;
+    userId: string;
+    keepSessionDigest: string | null;
+    nowIso: string;
+  }): Promise<number>;
   getIdempotencyRecord(
     tenantId: string,
     actorId: string,
@@ -370,6 +406,19 @@ export interface ProductRepository {
 
 const HOUR_MS = 60 * 60 * 1000;
 const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/;
+const SESSION_REF_REGEX = /^sess_[0-9a-f]{8}$/;
+
+export function deriveSessionRefHandle(sessionDigest: string): string {
+  const normalized = sessionDigest.trim().toLowerCase();
+  if (!SHA256_HEX_REGEX.test(normalized)) {
+    throw new ProductApiError(400, 'INVALID_SESSION_DIGEST');
+  }
+  const refHash = crypto
+    .createHash('sha256')
+    .update(`${normalized}:ref`, 'utf8')
+    .digest('hex');
+  return `sess_${refHash.slice(0, 8)}`;
+}
 
 export function assertAttendanceTimeWindow(
   purpose: QrPurpose,
@@ -977,6 +1026,95 @@ export function createInMemoryProductRepository(options?: {
             : existing.rotatedToDigest,
         });
       }
+    },
+
+    async listActiveCookieSessions(input) {
+      const tid = input.tenantId.toLowerCase();
+      const nowMs = Date.parse(input.nowIso);
+      const currentDigest = input.currentSessionDigest?.trim().toLowerCase() ?? null;
+      const items: ActiveCookieSessionItem[] = [];
+      for (const s of cookieSessions.values()) {
+        if (s.tenantId !== tid) continue;
+        if (input.userId && s.userId !== input.userId) continue;
+        if (s.revokedAt !== null) continue;
+        if (Date.parse(s.idleExpiresAt) <= nowMs || Date.parse(s.absoluteExpiresAt) <= nowMs) {
+          continue;
+        }
+        const u = users.get(tKey(tid, s.userId));
+        if (!u || !u.active || u.role !== s.role) continue;
+        const digest = s.sessionDigest.toLowerCase();
+        items.push({
+          sessionRef: deriveSessionRefHandle(digest),
+          userId: s.userId,
+          displayName: u.displayName,
+          role: s.role,
+          createdAt: s.createdAt,
+          lastSeenAt: s.lastSeenAt,
+          idleExpiresAt: s.idleExpiresAt,
+          absoluteExpiresAt: s.absoluteExpiresAt,
+          isCurrent: Boolean(currentDigest && digest === currentDigest),
+        });
+      }
+      items.sort(
+        (a, b) =>
+          b.lastSeenAt.localeCompare(a.lastSeenAt) ||
+          b.createdAt.localeCompare(a.createdAt) ||
+          a.sessionRef.localeCompare(b.sessionRef)
+      );
+      return items;
+    },
+
+    async revokeCookieSessionByRef(input) {
+      const tid = input.tenantId.toLowerCase();
+      const targetRef = input.sessionRef.trim().toLowerCase();
+      if (!SESSION_REF_REGEX.test(targetRef)) {
+        return { status: 'NOT_FOUND' };
+      }
+      const nowMs = Date.parse(input.nowIso);
+      for (const [key, s] of cookieSessions.entries()) {
+        if (s.tenantId !== tid) continue;
+        if (s.revokedAt !== null) continue;
+        if (Date.parse(s.idleExpiresAt) <= nowMs || Date.parse(s.absoluteExpiresAt) <= nowMs) {
+          continue;
+        }
+        if (deriveSessionRefHandle(s.sessionDigest) !== targetRef) continue;
+        if (s.userId !== input.actorUserId && input.actorRole !== 'ADMIN') {
+          return { status: 'FORBIDDEN' };
+        }
+        cookieSessions.set(key, {
+          ...s,
+          revokedAt: input.nowIso,
+          revokeReason: 'REVOKED',
+        });
+        return {
+          status: 'REVOKED',
+          targetDigest: s.sessionDigest.toLowerCase(),
+          targetUserId: s.userId,
+        };
+      }
+      return { status: 'NOT_FOUND' };
+    },
+
+    async revokeOtherCookieSessions(input) {
+      const tid = input.tenantId.toLowerCase();
+      const nowMs = Date.parse(input.nowIso);
+      const keepDigest = input.keepSessionDigest?.trim().toLowerCase() ?? null;
+      let revokedCount = 0;
+      for (const [key, s] of cookieSessions.entries()) {
+        if (s.tenantId !== tid || s.userId !== input.userId) continue;
+        if (s.revokedAt !== null) continue;
+        if (Date.parse(s.idleExpiresAt) <= nowMs || Date.parse(s.absoluteExpiresAt) <= nowMs) {
+          continue;
+        }
+        if (keepDigest && s.sessionDigest.toLowerCase() === keepDigest) continue;
+        cookieSessions.set(key, {
+          ...s,
+          revokedAt: input.nowIso,
+          revokeReason: 'REVOKED',
+        });
+        revokedCount += 1;
+      }
+      return revokedCount;
     },
 
     async getIdempotencyRecord(tenantId, actorId, operation, key) {
@@ -2395,6 +2533,105 @@ export async function handleProductApiRequest(
           propertyId: profile?.propertyId ?? null,
         } satisfies PublicProductUser,
       });
+      return true;
+    }
+
+    // 2c. GET /api/v1/auth/sessions (active cookie sessions — own-only for non-ADMIN, tenant-scoped for ADMIN)
+    if (method === 'GET' && pathname === '/api/v1/auth/sessions') {
+      const rawScope = params.get('scope')?.trim().toLowerCase() ?? '';
+      if (rawScope && rawScope !== 'self' && rawScope !== 'tenant') {
+        sendJson(res, 400, { error: 'INVALID_SCOPE' });
+        return true;
+      }
+      const effectiveScope: 'self' | 'tenant' =
+        claims.role === 'ADMIN' && rawScope !== 'self' ? 'tenant' : 'self';
+      const nowIso = new Date(ctx.nowMs()).toISOString();
+      const currentCookieDigest =
+        auth.authMethod === 'cookie' && auth.cookieSession
+          ? auth.cookieSession.sessionDigest
+          : null;
+      const sessions = await ctx.repository.listActiveCookieSessions({
+        tenantId: claims.tenantId,
+        ...(effectiveScope === 'self' ? { userId: claims.sub } : {}),
+        nowIso,
+        currentSessionDigest: currentCookieDigest,
+      });
+      sendJson(res, 200, {
+        scope: effectiveScope,
+        sessions,
+        persistenceMode: ctx.repository.persistenceMode,
+      });
+      return true;
+    }
+
+    // 2d. POST /api/v1/auth/sessions/revoke-others (revoke all OTHER active cookie sessions for caller)
+    if (method === 'POST' && pathname === '/api/v1/auth/sessions/revoke-others') {
+      const nowIso = new Date(ctx.nowMs()).toISOString();
+      const keepSessionDigest =
+        auth.authMethod === 'cookie' && auth.cookieSession
+          ? auth.cookieSession.sessionDigest
+          : null;
+      const revokedCount = await ctx.repository.revokeOtherCookieSessions({
+        tenantId: claims.tenantId,
+        userId: claims.sub,
+        keepSessionDigest,
+        nowIso,
+      });
+      sendJson(res, 200, {
+        revokedCount,
+        persistenceMode: ctx.repository.persistenceMode,
+      });
+      return true;
+    }
+
+    // 2e. POST /api/v1/auth/sessions/:sessionRef/revoke (selective session revoke — CSRF + Origin enforced on cookie auth)
+    const sessionRevokeMatch = pathname.match(/^\/api\/v1\/auth\/sessions\/([^/]+)\/revoke$/);
+    if (method === 'POST' && sessionRevokeMatch) {
+      let decodedRef = '';
+      try {
+        decodedRef = decodeURIComponent(sessionRevokeMatch[1]).trim().toLowerCase();
+      } catch {
+        sendJson(res, 400, { error: 'INVALID_SESSION_REF' });
+        return true;
+      }
+      if (!SESSION_REF_REGEX.test(decodedRef)) {
+        sendJson(res, 400, { error: 'INVALID_SESSION_REF' });
+        return true;
+      }
+      const nowIso = new Date(ctx.nowMs()).toISOString();
+      const outcome = await ctx.repository.revokeCookieSessionByRef({
+        tenantId: claims.tenantId,
+        actorUserId: claims.sub,
+        actorRole: claims.role,
+        sessionRef: decodedRef,
+        nowIso,
+      });
+      if (outcome.status === 'NOT_FOUND') {
+        sendJson(res, 404, { error: 'SESSION_NOT_FOUND' });
+        return true;
+      }
+      if (outcome.status === 'FORBIDDEN') {
+        sendJson(res, 403, { error: 'FORBIDDEN' });
+        return true;
+      }
+      const currentCookieDigest =
+        auth.authMethod === 'cookie' && auth.cookieSession
+          ? auth.cookieSession.sessionDigest.toLowerCase()
+          : null;
+      const currentSessionRevoked = Boolean(
+        currentCookieDigest && currentCookieDigest === outcome.targetDigest.toLowerCase()
+      );
+      sendJson(
+        res,
+        200,
+        {
+          revoked: true,
+          currentSessionRevoked,
+          sessionRef: decodedRef,
+          persistenceMode: ctx.repository.persistenceMode,
+        },
+        currentSessionRevoked ? { 'Set-Cookie': buildClearSessionCookieHeader() } : undefined
+      );
       return true;
     }
 

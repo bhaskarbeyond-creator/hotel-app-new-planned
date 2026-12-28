@@ -205,6 +205,38 @@ export interface ClientLogoutResponse {
   persistenceMode: ClientPersistenceMode;
 }
 
+export type ClientActiveSessionScope = 'self' | 'tenant';
+
+export interface ClientActiveSessionItem {
+  sessionRef: string;
+  userId: string;
+  displayName: string;
+  role: ClientUserRole;
+  createdAt: string;
+  lastSeenAt: string;
+  idleExpiresAt: string;
+  absoluteExpiresAt: string;
+  isCurrent: boolean;
+}
+
+export interface ClientActiveSessionsListResponse {
+  scope: ClientActiveSessionScope;
+  sessions: ClientActiveSessionItem[];
+  persistenceMode?: ClientPersistenceMode;
+}
+
+export interface ClientRevokeSessionResponse {
+  revoked: true;
+  currentSessionRevoked: boolean;
+  sessionRef: string;
+  persistenceMode?: ClientPersistenceMode;
+}
+
+export interface ClientRevokeOtherSessionsResponse {
+  revokedCount: number;
+  persistenceMode?: ClientPersistenceMode;
+}
+
 export interface ClientGateTokenResponse {
   token: string;
   jti: string;
@@ -785,6 +817,44 @@ export const logoutResponseSchema = z.object({
   persistenceMode: persistenceModeSchema,
 });
 
+const sessionRefSchema = z
+  .string()
+  .check(
+    z.refine((value) => /^sess_[0-9a-f]{8}$/.test(value), {
+      message: 'Session reference must be masked (sess_xxxxxxxx).',
+    })
+  );
+
+export const activeSessionItemSchema = z.object({
+  sessionRef: sessionRefSchema,
+  userId: nonEmptyStringSchema,
+  displayName: nonEmptyStringSchema,
+  role: userRoleSchema,
+  createdAt: nonEmptyStringSchema,
+  lastSeenAt: nonEmptyStringSchema,
+  idleExpiresAt: nonEmptyStringSchema,
+  absoluteExpiresAt: nonEmptyStringSchema,
+  isCurrent: z.boolean(),
+});
+
+export const activeSessionsListResponseSchema = z.object({
+  scope: z.enum(['self', 'tenant']),
+  sessions: z.array(activeSessionItemSchema),
+  persistenceMode: z.optional(persistenceModeSchema),
+});
+
+export const revokeSessionResponseSchema = z.object({
+  revoked: z.literal(true),
+  currentSessionRevoked: z.boolean(),
+  sessionRef: sessionRefSchema,
+  persistenceMode: z.optional(persistenceModeSchema),
+});
+
+export const revokeOtherSessionsResponseSchema = z.object({
+  revokedCount: safeNonNegIntSchema,
+  persistenceMode: z.optional(persistenceModeSchema),
+});
+
 export const bookingsListResponseSchema = z.object({
   items: z.array(bookingItemSchema),
   nextCursor: z.nullable(z.string()),
@@ -1024,4 +1094,22 @@ export function validateAssignmentsMutationResponse(
   payload: unknown
 ): ValidationResult<ClientAssignmentsMutationResponse> {
   return runZodValidator(assignmentsMutationResponseSchema, payload, 'Assignments response');
+}
+
+export function validateActiveSessionsResponse(
+  payload: unknown
+): ValidationResult<ClientActiveSessionsListResponse> {
+  return runZodValidator(activeSessionsListResponseSchema, payload, 'Active sessions response');
+}
+
+export function validateRevokeSessionResponse(
+  payload: unknown
+): ValidationResult<ClientRevokeSessionResponse> {
+  return runZodValidator(revokeSessionResponseSchema, payload, 'Revoke session response');
+}
+
+export function validateRevokeOtherSessionsResponse(
+  payload: unknown
+): ValidationResult<ClientRevokeOtherSessionsResponse> {
+  return runZodValidator(revokeOtherSessionsResponseSchema, payload, 'Revoke other sessions response');
 }

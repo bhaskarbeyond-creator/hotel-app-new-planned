@@ -10,6 +10,7 @@ import {
   FileSpreadsheet,
   FileText,
   Gavel,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   MapPin,
@@ -124,6 +125,7 @@ import {
 } from '../ui';
 
 const LazyQrCameraScannerPanel = lazy(() => import('../components/QrCameraScannerPanel'));
+const LazyActiveSessionsPanel = lazy(() => import('../components/ActiveSessionsPanel'));
 const LazyAdminControlsPanel = lazy(() => import('../components/AdminControlsPanel'));
 const LazyAgencyCsvImportPanel = lazy(() => import('../components/AgencyCsvImportPanel'));
 const LazyDayOneOpsPanel = lazy(() => import('../components/DayOneOpsPanel'));
@@ -433,6 +435,7 @@ export function ProductShellView({
   // V4-03 Productivity Core state (strictly cleared on logout/clearSession)
   const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [sessionsDrawerOpen, setSessionsDrawerOpen] = useState(false);
   const [notifItems, setNotifItems] = useState<NotificationItem[]>([]);
   const [notifUnread, setNotifUnread] = useState(0);
   const [notifLoading, setNotifLoading] = useState(false);
@@ -813,6 +816,7 @@ export function ProductShellView({
       setActionBusy(false);
       setCmdPaletteOpen(false);
       setNotifOpen(false);
+      setSessionsDrawerOpen(false);
       setNotifItems([]);
       setNotifUnread(0);
       setNotifError(null);
@@ -2008,6 +2012,7 @@ export function ProductShellView({
             { id: 'governance-ops', label: 'Governance', group: 'Trust & Compliance', icon: <Gavel className="h-4 w-4" /> },
             { id: 'adapters-final', label: 'Adapters & Final', group: 'Trust & Compliance', icon: <FileText className="h-4 w-4" /> },
             { id: 'tenants-flags', label: 'Tenants & Flags', group: 'Platform & Access', icon: <Settings2 className="h-4 w-4" /> },
+            { id: 'active-sessions', label: 'Active Sessions', group: 'Platform & Access', icon: <KeyRound className="h-4 w-4" /> },
             ...offlineNavItem.map((it) => ({ ...it, group: 'Platform & Access' })),
           ]
         : user.role === 'BUYER'
@@ -2338,6 +2343,15 @@ export function ProductShellView({
                     </span>
                   )}
                 </button>
+                <button
+                  type="button"
+                  data-testid="worker-mobile-sessions"
+                  onClick={() => setSessionsDrawerOpen(true)}
+                  aria-label="Active sessions"
+                  className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 px-2 rounded-[var(--ao-radius-md)] text-[var(--ao-ink-soft)] hover:bg-[var(--ao-tonal-soft)]"
+                >
+                  <KeyRound className="h-4 w-4 shrink-0" aria-hidden="true" />
+                </button>
               </div>
             </header>
           )}
@@ -2399,6 +2413,17 @@ export function ProductShellView({
                           {notifUnread}
                         </span>
                       )}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="active-sessions-trigger"
+                      onClick={() => setSessionsDrawerOpen(true)}
+                      aria-label="Active sessions"
+                      title="Active sessions & devices"
+                      className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 px-2.5 gap-1.5 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-xs text-[var(--ao-ink-soft)] hover:bg-[var(--ao-tonal-soft)] hover:text-[var(--ao-ink)]"
+                    >
+                      <KeyRound className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className="hidden lg:inline">Sessions</span>
                     </button>
                   </>
                 )}
@@ -2468,6 +2493,15 @@ export function ProductShellView({
                           {notifUnread}
                         </span>
                       )}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="mobile-active-sessions-trigger"
+                      onClick={() => setSessionsDrawerOpen(true)}
+                      aria-label="Active sessions"
+                      className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 px-2 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] hover:bg-[var(--ao-tonal-soft)]"
+                    >
+                      <KeyRound className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </>
                 )}
@@ -2873,13 +2907,33 @@ export function ProductShellView({
                   <li className="px-3 py-2 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
                     MFA Enrolment &amp; Recovery — Planned (V4-08)
                   </li>
-                  <li className="px-3 py-2 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
-                    Multi-Device Session Revoke — Planned (V4-08)
+                  <li className="px-3 py-2 rounded-[var(--ao-radius-md)] border border-[var(--ao-petrol-border)] bg-[var(--ao-petrol-tint)] text-[var(--ao-ink)] flex items-center justify-between gap-2">
+                    <span>Multi-Device Session Revoke — Live (V4-08A.2)</span>
+                    <button
+                      type="button"
+                      onClick={() => handleShellNavSelect('active-sessions')}
+                      className="ao-focus min-h-11 px-2 text-xs font-semibold text-[var(--ao-petrol)] underline underline-offset-2"
+                    >
+                      Open
+                    </button>
                   </li>
                 </ul>
               </SurfaceCard>
             </div>
           )}
+
+          {standalone && effectiveNavId === 'active-sessions' && user.role === 'ADMIN' &&
+            renderLazyPanel(
+              <LazyActiveSessionsPanel
+                authToken={token}
+                authUser={user}
+                allowTenantScope
+                onCurrentSessionRevoked={(notice) => {
+                  clearSession(notice, { preserveDraft: true });
+                }}
+              />,
+              'Loading Active Sessions…'
+            )}
 
           {standalone && effectiveNavId === 'team-leads' &&
             renderLazyPanel(<LazyTeamLeadOpsPanel authToken={token} authUser={user} />, 'Loading Team Leads & Attendance Ops…')}
@@ -4120,6 +4174,20 @@ export function ProductShellView({
                 },
               },
               {
+                id: 'action-active-sessions',
+                label: 'Active Sessions',
+                description: user.role === 'ADMIN' ? 'Manage tenant and own sessions' : 'Inspect and revoke active devices',
+                category: 'Quick Action',
+                icon: <KeyRound className="h-4 w-4" />,
+                onSelect: () => {
+                  if (user.role === 'ADMIN') {
+                    handleShellNavSelect('active-sessions');
+                  } else {
+                    setSessionsDrawerOpen(true);
+                  }
+                },
+              },
+              {
                 id: 'lang-en',
                 label: 'Switch Language: English',
                 category: 'Language',
@@ -4258,6 +4326,54 @@ export function ProductShellView({
                         )}
                       </article>
                     ))
+                  )}
+                </div>
+              </aside>
+            </div>
+          )}
+
+          {sessionsDrawerOpen && (
+            <div
+              className="fixed inset-0 z-50 flex justify-end bg-black/50"
+              onMouseDown={(e) => {
+                if (e.target === e.currentTarget) setSessionsDrawerOpen(false);
+              }}
+            >
+              <aside
+                role="dialog"
+                aria-modal="true"
+                aria-label="Active Sessions"
+                data-testid="active-sessions-drawer"
+                className="w-full max-w-lg h-full bg-[var(--ao-surface)] border border-[var(--ao-border)] shadow-[var(--ao-elevation-4)] flex flex-col"
+              >
+                <div className="px-4 py-3 border-b border-[var(--ao-border)] flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <KeyRound className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+                    <h2 className="font-display text-lg font-semibold text-[var(--ao-ink)] truncate">
+                      Active Sessions &amp; Devices
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="close-active-sessions-drawer"
+                    onClick={() => setSessionsDrawerOpen(false)}
+                    aria-label="Close active sessions"
+                    className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 rounded-[var(--ao-radius-sm)] text-[var(--ao-muted)] hover:bg-[var(--ao-tonal-soft)]"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+                <div className="flex-1 overflow-y-auto p-4">
+                  {renderLazyPanel(
+                    <LazyActiveSessionsPanel
+                      authToken={token}
+                      authUser={user}
+                      compact
+                      onCurrentSessionRevoked={(notice) => {
+                        clearSession(notice, { preserveDraft: true });
+                      }}
+                    />,
+                    'Loading Active Sessions…'
                   )}
                 </div>
               </aside>
