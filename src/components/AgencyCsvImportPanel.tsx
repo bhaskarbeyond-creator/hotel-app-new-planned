@@ -125,6 +125,36 @@ export default function AgencyCsvImportPanel() {
     }
   };
 
+  const handleDownloadTemplate = () => {
+    const csvOutput = Papa.unparse(
+      [
+        {
+          name: 'Ravi Kumar',
+          phone: '9876543210',
+          role: 'Banquet Captain',
+          city: 'Visakhapatnam',
+        },
+        {
+          name: 'Suresh Reddy',
+          phone: '9123456789',
+          role: 'Steward',
+          city: 'Hyderabad',
+        },
+      ],
+      {
+        columns: ['name', 'phone', 'role', 'city'],
+        escapeFormulae: true,
+      }
+    );
+    const blob = new Blob([csvOutput], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'atithiops-roster-template.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   const handleDownloadNormalized = () => {
     if (!result || result.validRows.length === 0) return;
     const rows = result.validRows.map((row) => ({
@@ -169,8 +199,11 @@ export default function AgencyCsvImportPanel() {
     >
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-[var(--ao-border)] pb-4">
         <div className="space-y-1">
-          <h2 className="text-base font-semibold text-[var(--ao-ink)] flex items-center gap-2">
-            <FileSpreadsheet className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
+            Agency Roster Onboarding
+          </p>
+          <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)] flex items-center gap-2">
+            <FileSpreadsheet className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
             <span>{t('csv.title')}</span>
           </h2>
           <p className="text-xs text-[var(--ao-ink-soft)]">{t('csv.subtitle')}</p>
@@ -183,6 +216,34 @@ export default function AgencyCsvImportPanel() {
           className="w-fit shrink-0"
         />
       </div>
+
+      {/* 3-Step Visual Workflow Header */}
+      <ol className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+        <li className="rounded-[var(--ao-radius-md)] border border-[var(--ao-petrol-border)] bg-[var(--ao-petrol-tint)] px-3.5 py-2.5 flex items-center gap-2 font-medium text-[var(--ao-petrol)]">
+          <span className="font-mono font-semibold tabular-nums">1.</span>
+          <span>Download Template</span>
+        </li>
+        <li
+          className={`rounded-[var(--ao-radius-md)] border px-3.5 py-2.5 flex items-center gap-2 font-medium ${
+            result && !result.error
+              ? 'border-[var(--ao-success-border)] bg-[var(--ao-success-bg)] text-[var(--ao-success-fg)]'
+              : 'border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-[var(--ao-ink)]'
+          }`}
+        >
+          <span className="font-mono font-semibold tabular-nums">2.</span>
+          <span>Validate Masked CSV</span>
+        </li>
+        <li
+          className={`rounded-[var(--ao-radius-md)] border px-3.5 py-2.5 flex items-center gap-2 font-medium ${
+            result && !result.error && result.validRows.length > 0
+              ? 'border-[var(--ao-brass-border)] bg-[var(--ao-brass-tint)] text-[var(--ao-brass)]'
+              : 'border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-[var(--ao-muted)]'
+          }`}
+        >
+          <span className="font-mono font-semibold tabular-nums">3.</span>
+          <span>Submit Roster</span>
+        </li>
+      </ol>
 
       <div
         role="note"
@@ -209,6 +270,14 @@ export default function AgencyCsvImportPanel() {
           className="text-xs"
         >
           {t('csv.uploadBtn')}
+        </Button>
+        <Button
+          variant="secondary"
+          leftIcon={<Download className="h-4 w-4" />}
+          onClick={handleDownloadTemplate}
+          className="text-xs"
+        >
+          Download Template
         </Button>
         <Button
           variant="secondary"

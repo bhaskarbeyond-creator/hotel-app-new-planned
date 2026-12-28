@@ -10,9 +10,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import Papa from 'papaparse';
-import { Bell, Download, Repeat2, Star } from 'lucide-react';
+import { Bell, Download, Repeat2, ShieldCheck, Star } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
-import { Button, StatusPill, SurfaceCard, type StatusPillTone } from '../ui';
+import { Button, StatusPill, StepDropFunnel, SurfaceCard, type StatusPillTone } from '../ui';
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import {
@@ -56,7 +56,7 @@ const TABS: Array<{
   { id: 'swaps', label: 'Shift Swaps', roles: ['AGENCY', 'ADMIN'] },
   { id: 'notifications', label: 'Notifications', roles: ['BUYER', 'AGENCY', 'WORKER', 'ADMIN'] },
   { id: 'ratings', label: 'Mutual Ratings', roles: ['BUYER', 'AGENCY', 'WORKER', 'ADMIN'] },
-  { id: 'tally-export', label: 'Tally CSV (I3)', roles: ['ADMIN'] },
+  { id: 'tally-export', label: 'Tally CSV', roles: ['ADMIN'] },
 ];
 
 function severityPillTone(severity: string): StatusPillTone {
@@ -457,9 +457,14 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
       className="space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ao-border)] pb-4">
-        <div>
-          <h2 className="text-base font-semibold text-[var(--ao-ink)]">Day-One Operations</h2>
-          <p className="mt-0.5 text-xs text-[var(--ao-muted)]">
+        <div className="space-y-1">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
+            {role === 'AGENCY' ? 'Agency Command' : 'Day-One Operations'}
+          </p>
+          <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)]">
+            {role === 'AGENCY' ? 'Crew Operations & Compliance' : 'Day-One Operations'}
+          </h2>
+          <p className="text-xs text-[var(--ao-muted)]">
             Atomic shift swaps, caller-scoped notification bell, mutual ratings, and Tally-compatible CSV export (live API sync pending). ₹0 worker fee forever.
           </p>
         </div>
@@ -469,6 +474,89 @@ export default function DayOneOpsPanel({ authToken, authUser }: DayOneOpsPanelPr
           showDot
           mono
         />
+      </div>
+
+      {/* KPI Summary Strip — strictly live counts or honest "—" */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-3.5">
+          <p className="text-xs text-[var(--ao-ink-soft)]">Shift Swaps Logged</p>
+          <p className="font-display text-2xl font-semibold tabular-nums text-[var(--ao-ink)] mt-0.5">
+            {swapsRes.status === 'live' && swapsRes.data ? swapsRes.data.items.length : '—'}
+          </p>
+        </div>
+        <div className="rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-3.5">
+          <p className="text-xs text-[var(--ao-ink-soft)]">Unread Notifications</p>
+          <p className="font-display text-2xl font-semibold tabular-nums text-[var(--ao-ink)] mt-0.5">
+            {unreadCountDisplay}
+          </p>
+        </div>
+        <div className="rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-3.5">
+          <p className="text-xs text-[var(--ao-ink-soft)]">Mutual Ratings</p>
+          <p className="font-display text-2xl font-semibold tabular-nums text-[var(--ao-ink)] mt-0.5">
+            {ratingsRes.status === 'live' && ratingsRes.data ? ratingsRes.data.items.length : '—'}
+          </p>
+        </div>
+      </div>
+
+      {/* 2-Column Agency Command Overview: StepDropFunnel + Compliance Countdown */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+        <StepDropFunnel
+          title="Live Activity Funnel (Loaded Records)"
+          ariaLabel="Live activity step-drop summary"
+          stages={[
+            {
+              id: 'notif-total',
+              label: 'Notifications Fetched',
+              count: notifRes.status === 'live' && notifRes.data ? notifRes.data.items.length : 0,
+            },
+            {
+              id: 'notif-unread',
+              label: 'Unread Action Items',
+              count: notifRes.status === 'live' && notifRes.data ? notifRes.data.unreadCount : 0,
+            },
+            {
+              id: 'swaps-count',
+              label: 'Swaps Committed',
+              count: swapsRes.status === 'live' && swapsRes.data ? swapsRes.data.items.length : 0,
+            },
+            {
+              id: 'ratings-count',
+              label: 'Ratings Recorded',
+              count: ratingsRes.status === 'live' && ratingsRes.data ? ratingsRes.data.items.length : 0,
+            },
+          ]}
+        />
+
+        <div className="rounded-[var(--ao-radius-card)] bg-[var(--ao-surface)] border border-[var(--ao-border)] p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-[var(--ao-ink)] flex items-center gap-1.5">
+              <ShieldCheck className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+              <span>Compliance Countdown</span>
+            </h3>
+            <StatusPill
+              tone="warn"
+              label={authToken ? 'Check Vault' : 'Sign-in required'}
+              showDot={false}
+            />
+          </div>
+          <ul className="divide-y divide-[var(--ao-border)] text-xs">
+            <li className="py-2.5 flex items-center justify-between gap-2">
+              <span className="font-medium text-[var(--ao-ink)]">GST Registration</span>
+              <span className="font-mono text-[var(--ao-muted)] tabular-nums">Verify in Vault</span>
+            </li>
+            <li className="py-2.5 flex items-center justify-between gap-2">
+              <span className="font-medium text-[var(--ao-ink)]">CLRA Labour Licence</span>
+              <span className="font-mono text-[var(--ao-muted)] tabular-nums">Verify in Vault</span>
+            </li>
+            <li className="py-2.5 flex items-center justify-between gap-2">
+              <span className="font-medium text-[var(--ao-ink)]">Statutory Docs (PF / ESIC)</span>
+              <span className="font-mono text-[var(--ao-muted)] tabular-nums">Verify in Vault</span>
+            </li>
+          </ul>
+          <p className="text-[11px] text-[var(--ao-muted)]">
+            Expiry dates load exclusively from verified Vault records — zero simulated countdowns shown.
+          </p>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Day-One sections">

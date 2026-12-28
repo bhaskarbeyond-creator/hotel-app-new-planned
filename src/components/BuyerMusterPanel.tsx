@@ -317,17 +317,22 @@ export function BuyerMusterPanel({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="space-y-1">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)] tabular-nums">
-                LIVE MUSTER · {usingPreview ? t('muster.previewSource') : t('muster.liveSource')} · {t('muster.lastUpdatedLabel')}: {snapshotLabel}
+                Hotel Buyer · Command · {usingPreview ? t('muster.previewSource') : t('muster.liveSource')} · {snapshotLabel}
               </p>
               <h2
                 id="muster-panel-title"
-                className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)] flex items-center gap-2"
+                className="font-display text-2xl font-semibold tracking-tight text-[var(--ao-ink)] flex items-center gap-2"
               >
                 <Users className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
                 <span>{t('muster.title')}</span>
               </h2>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <StatusPill
+                tone={totals.shortfall > 0 ? 'warn' : 'success'}
+                label={totals.shortfall > 0 ? `Gap: ${totals.shortfall}` : 'On Track'}
+                showDot={false}
+              />
               <span data-testid="muster-mode-badge" className="inline-flex">
                 <StatusPill
                   tone={mode === 'LIVE' && !headcountsArePreview ? 'success' : 'warn'}
@@ -351,58 +356,113 @@ export function BuyerMusterPanel({
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row items-center gap-4">
-          <div className="shrink-0">
-            <ArrivalRadialRing
-              checkedIn={totals.arrived}
-              committed={totals.committed}
-              label="Crew arrival rate"
-              size={128}
-              strokeWidth={11}
-            />
-          </div>
-          <div className="flex-1 w-full grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <SurfaceCard as="div" tone="soft" elevation={0} padding="sm">
-              <div className="text-xs font-medium text-[var(--ao-ink-soft)]">{t('muster.totalCommitted')}</div>
-              <div
-                data-testid="muster-total-committed"
-                className="font-display tracking-tight tabular-nums mt-1 text-2xl font-semibold text-[var(--ao-ink)]"
-              >
-                {totals.committed}
+        {/* Top row: Verified Arrivals + Staffing Coverage Bars */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+          <div className="rounded-[var(--ao-radius-card)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 flex flex-col justify-between gap-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Verified Arrivals</h3>
+              <span className="text-[11px] font-mono text-[var(--ao-muted)] tabular-nums">
+                {totals.committed > 0 ? `${Math.round((totals.arrived / totals.committed) * 100)}%` : '0%'}
+              </span>
+            </div>
+            <div className="flex items-center gap-4">
+              <div className="shrink-0">
+                <ArrivalRadialRing
+                  checkedIn={totals.arrived}
+                  committed={totals.committed}
+                  label="Crew arrival rate"
+                  size={112}
+                  strokeWidth={10}
+                />
               </div>
-            </SurfaceCard>
-            <SurfaceCard as="div" tone="soft" elevation={0} padding="sm">
-              <div className="text-xs font-medium text-[var(--ao-ink-soft)]">{t('muster.totalArrived')}</div>
-              <div
-                data-testid="muster-total-arrived"
-                className="font-display tracking-tight tabular-nums mt-1 text-2xl font-semibold text-[var(--ao-ink)]"
-              >
-                {totals.arrived}
-              </div>
-            </SurfaceCard>
-            <div
-              className={`p-3 border rounded-[var(--ao-radius-card)] ${
-                totals.shortfall > 0
-                  ? 'bg-[var(--ao-danger-bg)] border-[var(--ao-danger-border)]'
-                  : 'bg-[var(--ao-success-bg)] border-[var(--ao-success-border)]'
-              }`}
-            >
-              <div
-                className={`text-xs font-medium ${
-                  totals.shortfall > 0 ? 'text-[var(--ao-danger-fg)]' : 'text-[var(--ao-success-fg)]'
-                }`}
-              >
-                {t('muster.totalShortfall')}
-              </div>
-              <div
-                data-testid="muster-total-shortfall"
-                className={`font-display tracking-tight tabular-nums mt-1 text-2xl font-semibold ${
-                  totals.shortfall > 0 ? 'text-[var(--ao-danger-fg)]' : 'text-[var(--ao-success-fg)]'
-                }`}
-              >
-                {totals.shortfall}
+              <div className="flex-1 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[var(--ao-ink-soft)]">{t('muster.totalCommitted')}</span>
+                  <span
+                    data-testid="muster-total-committed"
+                    className="font-mono font-semibold tabular-nums text-[var(--ao-ink)]"
+                  >
+                    {totals.committed}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[var(--ao-ink-soft)]">{t('muster.totalArrived')}</span>
+                  <span
+                    data-testid="muster-total-arrived"
+                    className="font-mono font-semibold tabular-nums text-[var(--ao-ink)]"
+                  >
+                    {totals.arrived}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--ao-border)]">
+                  <span
+                    className={
+                      totals.shortfall > 0
+                        ? 'font-medium text-[var(--ao-danger-fg)]'
+                        : 'font-medium text-[var(--ao-success-fg)]'
+                    }
+                  >
+                    {t('muster.totalShortfall')}
+                  </span>
+                  <span
+                    data-testid="muster-total-shortfall"
+                    className={`font-mono font-semibold tabular-nums ${
+                      totals.shortfall > 0 ? 'text-[var(--ao-danger-fg)]' : 'text-[var(--ao-success-fg)]'
+                    }`}
+                  >
+                    {totals.shortfall}
+                  </span>
+                </div>
               </div>
             </div>
+          </div>
+
+          <div className="rounded-[var(--ao-radius-card)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Staffing Coverage</h3>
+              <span className="text-[11px] font-mono text-[var(--ao-muted)] tabular-nums">
+                {activeRows.length} roles
+              </span>
+            </div>
+            {activeRows.length === 0 ? (
+              <p className="text-xs text-[var(--ao-muted)] py-4 text-center">{t('muster.emptyState')}</p>
+            ) : (
+              <ul className="space-y-3 flex-1 flex flex-col justify-center">
+                {activeRows.map((row) => {
+                  const pct = row.committed > 0 ? Math.min(100, Math.round((row.arrived / row.committed) * 100)) : 0;
+                  const gap = Math.max(0, row.committed - row.arrived);
+                  return (
+                    <li key={row.roleCode} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-medium text-[var(--ao-ink)] truncate">{row.roleLabel}</span>
+                        <span className="flex items-center gap-1.5 font-mono tabular-nums shrink-0">
+                          <span className={gap > 0 ? 'text-[var(--ao-brass)] font-semibold' : 'text-[var(--ao-ink-soft)]'}>
+                            {row.arrived} / {row.committed}
+                          </span>
+                          {gap > 0 ? (
+                            <AlertTriangle className="h-3.5 w-3.5 text-[var(--ao-brass)]" aria-hidden="true" />
+                          ) : (
+                            <CheckCircle2 className="h-3.5 w-3.5 text-[var(--ao-success-fg)]" aria-hidden="true" />
+                          )}
+                        </span>
+                      </div>
+                      <div
+                        className="h-3 w-full rounded-full bg-[var(--ao-tonal)] overflow-hidden"
+                        role="img"
+                        aria-label={`${row.roleLabel}: ${row.arrived} of ${row.committed} arrived`}
+                      >
+                        <div
+                          className={`h-full rounded-full ${
+                            gap > 0 ? 'bg-brass-chart' : 'bg-[var(--ao-petrol)]'
+                          }`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </div>
         </div>
 
@@ -416,7 +476,7 @@ export function BuyerMusterPanel({
             <div
               role="alert"
               data-testid="muster-shortfall-alert"
-              className="flex items-start gap-2.5 px-4 py-3 bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-md text-xs text-[var(--ao-warn-fg)]"
+              className="flex items-start gap-2.5 px-4 py-3 bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-warn-fg)]"
             >
               <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
               <div>
@@ -427,7 +487,7 @@ export function BuyerMusterPanel({
           ) : (
             <div
               role="status"
-              className="flex items-center gap-2 px-4 py-3 bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] rounded-md text-xs text-[var(--ao-success-fg)]"
+              className="flex items-center gap-2 px-4 py-3 bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-success-fg)]"
             >
               <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t('muster.allPresent')}</span>
@@ -435,149 +495,205 @@ export function BuyerMusterPanel({
           )
         )}
 
-        {activeRows.length === 0 ? (
-          <div className="p-6 text-center text-sm text-[var(--ao-ink-soft)] border border-dashed border-[var(--ao-border-strong)] rounded-md">
-            {t('muster.emptyState')}
+        {/* Bottom row: Time Intervals & Uncovered Gaps Table */}
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Time Intervals &amp; Uncovered Gaps</h3>
+            <span className="text-xs text-[var(--ao-muted)] tabular-nums">
+              {totals.shortfall > 0
+                ? `${totals.shortfall} position${totals.shortfall === 1 ? '' : 's'} require standby fill`
+                : 'All roles covered'}
+            </span>
           </div>
-        ) : (
-          <div className="overflow-x-auto border border-[var(--ao-border)] rounded-md">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr className="bg-[var(--ao-tonal-soft)] border-b border-[var(--ao-border)] text-xs font-medium text-[var(--ao-ink-soft)]">
-                  <th scope="col" className="py-2.5 px-4 whitespace-nowrap">{t('muster.colRole')}</th>
-                  <th scope="col" className="py-2.5 px-4 text-right whitespace-nowrap">{t('muster.colCommitted')}</th>
-                  <th scope="col" className="py-2.5 px-4 text-right whitespace-nowrap">{t('muster.colArrived')}</th>
-                  <th scope="col" className="py-2.5 px-4 text-right whitespace-nowrap">{t('muster.colShortfall')}</th>
-                  <th scope="col" className="py-2.5 px-4 whitespace-nowrap">{t('muster.colEta')}</th>
-                  <th scope="col" className="py-2.5 px-4 text-right whitespace-nowrap">{t('muster.colTimestamp')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--ao-border)]">
-                {activeRows.map((row) => {
-                  const shortfall = Math.max(0, row.committed - row.arrived);
-                  return (
-                    <tr key={row.roleCode} className="hover:bg-[var(--ao-hover-tint)]">
-                      <td className="py-3 px-4">
-                        <div className="font-medium text-[var(--ao-ink)]">{row.roleLabel}</div>
-                        <div className="text-xs font-mono text-[var(--ao-muted)]">{row.roleCode}</div>
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono text-xs text-[var(--ao-ink)] tabular-nums">
-                        {row.committed}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono text-xs text-[var(--ao-ink)] tabular-nums">
-                        {row.arrived}
-                      </td>
-                      <td
-                        className={`py-3 px-4 text-right font-mono text-xs font-semibold tabular-nums ${
-                          shortfall > 0 ? 'text-[var(--ao-danger-fg)]' : 'text-[var(--ao-success-fg)]'
-                        }`}
+          {activeRows.length === 0 ? (
+            <div className="p-6 text-center text-sm text-[var(--ao-ink-soft)] border border-dashed border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)]">
+              {t('muster.emptyState')}
+            </div>
+          ) : (
+            <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="bg-[var(--ao-tonal-soft)] border-b border-[var(--ao-border)] text-xs font-medium text-[var(--ao-ink-soft)]">
+                    <th scope="col" className="py-2.5 px-4 whitespace-nowrap">{t('muster.colRole')}</th>
+                    <th scope="col" className="py-2.5 px-4 text-right whitespace-nowrap">{t('muster.colCommitted')}</th>
+                    <th scope="col" className="py-2.5 px-4 text-right whitespace-nowrap">{t('muster.colArrived')}</th>
+                    <th scope="col" className="py-2.5 px-4 text-right whitespace-nowrap">{t('muster.colShortfall')}</th>
+                    <th scope="col" className="py-2.5 px-4 whitespace-nowrap">{t('muster.colEta')}</th>
+                    <th scope="col" className="py-2.5 px-4 text-right whitespace-nowrap">{t('muster.colTimestamp')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--ao-border)]">
+                  {activeRows.map((row) => {
+                    const shortfall = Math.max(0, row.committed - row.arrived);
+                    return (
+                      <tr
+                        key={row.roleCode}
+                        className={
+                          shortfall > 0
+                            ? 'bg-[var(--ao-brass-tint)] hover:bg-[var(--ao-warn-bg)]'
+                            : 'hover:bg-[var(--ao-hover-tint)]'
+                        }
                       >
-                        {shortfall}
-                      </td>
-                      <td className="py-3 px-4 text-xs text-[var(--ao-ink-soft)]">
-                        {shortfall > 0 ? row.replacementEta ?? 'TBD' : t('muster.etaNotNeeded')}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono text-xs text-[var(--ao-muted)] tabular-nums whitespace-nowrap">
-                        {row.updatedAt}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {mode === 'LIVE' && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 border-t border-[var(--ao-border)] pt-4">
-            <div className="space-y-2">
-              <h3 className="text-xs font-semibold text-[var(--ao-ink)]">Live Worker Shift Alerts</h3>
-              {alertError ? (
-                <div
-                  role="alert"
-                  data-testid="muster-alerts-error"
-                  className="px-3 py-2.5 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-md text-xs text-[var(--ao-danger-fg)]"
-                >
-                  {alertError}
-                </div>
-              ) : alerts.length === 0 ? (
-                <p className="text-xs text-[var(--ao-ink-soft)] border border-dashed border-[var(--ao-border-strong)] rounded-md p-3">
-                  No open shift alerts recorded.
-                </p>
-              ) : (
-                <ul className="divide-y divide-[var(--ao-border)] border border-[var(--ao-border)] rounded-md text-xs">
-                  {alerts.slice(0, 8).map((alert) => (
-                    <li key={alert.id} className="p-3 space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono font-semibold text-[var(--ao-ink)]">
-                          {alert.shiftRef} · {alert.alertType}
-                          {alert.etaMinutes !== null ? ` (+${alert.etaMinutes}m)` : ''}
-                        </span>
-                        <span className="font-mono text-[var(--ao-muted)]">{alert.status}</span>
-                      </div>
-                      {alert.status !== 'RESOLVED' && (
-                        <div className="flex flex-wrap gap-2">
-                          {alert.status === 'OPEN' && (
-                            <Button
-                              variant="secondary"
-                              disabled={updatingId === alert.id}
-                              onClick={() => void handleAlertTransition(alert.id, 'ACKNOWLEDGED')}
-                            >
-                              Acknowledge
-                            </Button>
+                        <td className="py-3 px-4">
+                          <div className="font-medium text-[var(--ao-ink)]">{row.roleLabel}</div>
+                          <div className="text-[11px] font-mono text-[var(--ao-muted)]">{row.roleCode}</div>
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono text-xs text-[var(--ao-ink)] tabular-nums">
+                          {row.committed}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono text-xs text-[var(--ao-ink)] tabular-nums">
+                          {row.arrived}
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          {shortfall > 0 ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] font-mono text-xs font-semibold tabular-nums">
+                              Gap: {shortfall}
+                            </span>
+                          ) : (
+                            <span className="font-mono text-xs font-semibold tabular-nums text-[var(--ao-success-fg)]">
+                              Covered
+                            </span>
                           )}
-                          <Button
-                            variant="primary"
-                            disabled={updatingId === alert.id}
-                            onClick={() => void handleAlertTransition(alert.id, 'RESOLVED')}
-                          >
-                            Resolve
-                          </Button>
-                        </div>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
+                        </td>
+                        <td className="py-3 px-4 text-xs text-[var(--ao-ink-soft)]">
+                          {shortfall > 0 ? row.replacementEta ?? 'TBD' : t('muster.etaNotNeeded')}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono text-xs text-[var(--ao-muted)] tabular-nums whitespace-nowrap">
+                          {row.updatedAt}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
+          )}
+        </div>
 
-            <div className="space-y-2">
-              <h3 className="text-xs font-semibold text-[var(--ao-ink)]">Standby Replacement Pool</h3>
-              {standbyError ? (
-                <div
-                  role="alert"
-                  data-testid="muster-standby-error"
-                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-md text-xs text-[var(--ao-danger-fg)]"
-                >
-                  <span>Unable to load standby pool — retry ({standbyError})</span>
-                  <Button
-                    variant="secondary"
-                    disabled={standbyRetrying}
-                    loading={standbyRetrying}
-                    onClick={() => void handleRetryStandby()}
-                  >
-                    {standbyRetrying ? 'Retrying…' : 'Retry'}
-                  </Button>
-                </div>
-              ) : standby.length === 0 ? (
-                <p className="text-xs text-[var(--ao-ink-soft)] border border-dashed border-[var(--ao-border-strong)] rounded-md p-3">
-                  No standby pool entries configured.
-                </p>
-              ) : (
-                <ul className="divide-y divide-[var(--ao-border)] border border-[var(--ao-border)] rounded-md text-xs">
-                  {standby.slice(0, 8).map((member) => (
-                    <li key={member.id} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-medium text-[var(--ao-ink)]">
-                        #{member.priorityRank} {member.workerLabelMasked} · {member.roleName}
+        {/* Live Worker Shift Alerts & Standby Replacement Pool */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 border-t border-[var(--ao-border)] pt-4">
+          <div className="rounded-[var(--ao-radius-card)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Live Worker Shift Alerts</h3>
+              <StatusPill
+                tone={mode === 'LIVE' ? (alerts.length > 0 ? 'warn' : 'success') : 'neutral'}
+                label={mode === 'LIVE' ? `${alerts.length} alerts` : 'Sign-in required'}
+                showDot={false}
+              />
+            </div>
+            {mode !== 'LIVE' ? (
+              <p className="text-xs text-[var(--ao-ink-soft)] border border-dashed border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] p-3">
+                Sign in with an active buyer session to receive real-time running late and SOS swap alerts.
+              </p>
+            ) : alertError ? (
+              <div
+                role="alert"
+                data-testid="muster-alerts-error"
+                className="px-3 py-2.5 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-danger-fg)]"
+              >
+                {alertError}
+              </div>
+            ) : alerts.length === 0 ? (
+              <p className="text-xs text-[var(--ao-ink-soft)] border border-dashed border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] p-3">
+                No open shift alerts recorded.
+              </p>
+            ) : (
+              <ul className="divide-y divide-[var(--ao-border)] border border-[var(--ao-border)] bg-[var(--ao-surface)] rounded-[var(--ao-radius-md)] text-xs">
+                {alerts.slice(0, 8).map((alert) => (
+                  <li key={alert.id} className="p-3 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono font-semibold text-[var(--ao-ink)] tabular-nums">
+                        {alert.shiftRef} · {alert.alertType}
+                        {alert.etaMinutes !== null ? ` (+${alert.etaMinutes}m)` : ''}
                       </span>
-                      <span className="font-mono text-[var(--ao-muted)]">{member.availabilityStatus}</span>
-                    </li>
-                  ))}
-                </ul>
+                      <span className="font-mono text-[var(--ao-muted)]">{alert.status}</span>
+                    </div>
+                    {alert.status !== 'RESOLVED' && (
+                      <div className="flex flex-wrap gap-2">
+                        {alert.status === 'OPEN' && (
+                          <Button
+                            variant="secondary"
+                            disabled={updatingId === alert.id}
+                            onClick={() => void handleAlertTransition(alert.id, 'ACKNOWLEDGED')}
+                          >
+                            Acknowledge
+                          </Button>
+                        )}
+                        <Button
+                          variant="primary"
+                          disabled={updatingId === alert.id}
+                          onClick={() => void handleAlertTransition(alert.id, 'RESOLVED')}
+                        >
+                          Resolve
+                        </Button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="rounded-[var(--ao-radius-card)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Standby Replacement Pool</h3>
+              {mode === 'LIVE' && authToken ? (
+                <Button
+                  variant="secondary"
+                  disabled={standbyRetrying}
+                  loading={standbyRetrying}
+                  onClick={() => void handleRetryStandby()}
+                  className="text-xs"
+                >
+                  {standbyRetrying ? 'Refreshing…' : 'Refresh Pool'}
+                </Button>
+              ) : (
+                <StatusPill tone="neutral" label="Read-only" showDot={false} />
               )}
             </div>
+            {mode !== 'LIVE' ? (
+              <p className="text-xs text-[var(--ao-ink-soft)] border border-dashed border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] p-3">
+                Sign in with an active buyer session to view standby crew availability and dispatch replacements.
+              </p>
+            ) : standbyError ? (
+              <div
+                role="alert"
+                data-testid="muster-standby-error"
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-danger-fg)]"
+              >
+                <span>Unable to load standby pool — retry ({standbyError})</span>
+                <Button
+                  variant="secondary"
+                  disabled={standbyRetrying}
+                  loading={standbyRetrying}
+                  onClick={() => void handleRetryStandby()}
+                >
+                  {standbyRetrying ? 'Retrying…' : 'Retry'}
+                </Button>
+              </div>
+            ) : standby.length === 0 ? (
+              <p className="text-xs text-[var(--ao-ink-soft)] border border-dashed border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] p-3">
+                No standby pool entries configured.
+              </p>
+            ) : (
+              <ul className="divide-y divide-[var(--ao-border)] border border-[var(--ao-border)] bg-[var(--ao-surface)] rounded-[var(--ao-radius-md)] text-xs">
+                {standby.slice(0, 8).map((member) => (
+                  <li key={member.id} className="px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium text-[var(--ao-ink)]">
+                      #{member.priorityRank} {member.workerLabelMasked} · {member.roleName}
+                    </span>
+                    <StatusPill
+                      tone={member.availabilityStatus === 'READY' ? 'success' : 'neutral'}
+                      label={member.availabilityStatus}
+                      showDot={false}
+                      mono
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-        )}
+        </div>
 
         {/* Wave B: Append-Only Finance Shift Close */}
         <div
@@ -587,7 +703,7 @@ export function BuyerMusterPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
-                B6 · Append-only Shift Close Record
+                Append-only Shift Close Record
               </h3>
               <p className="text-xs text-[var(--ao-ink-soft)]">
                 Append-only Shift Close Record (headcount lock pending live attendance feed). Buyers and agencies may submit or dispute; only Admin may approve FINANCE_APPROVED.

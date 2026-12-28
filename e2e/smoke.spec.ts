@@ -125,12 +125,14 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     await expect(page.getByTestId('muster-shortfall-alert')).toBeVisible();
     await assertZeroCriticalAxe('Buyer Muster');
 
-    // Worker My Shift (W-10) — demo shift BK-2601 disables live alert actions when unauthenticated
+    // Worker My Shift — demo shift BK-2601 disables live alert actions inside inline drawers when unauthenticated
     await page.getByTestId('tab-myshift').click();
     await expect(page.getByTestId('worker-my-shift-panel')).toBeVisible();
     await expect(page.getByTestId('myshift-demo-disabled-note')).toBeVisible();
+    await page.getByTestId('myshift-toggle-late').click();
     await expect(page.getByTestId('myshift-late-15')).toBeDisabled();
     await expect(page.getByTestId('myshift-late-30')).toBeDisabled();
+    await page.getByTestId('myshift-toggle-sos').click();
     await expect(page.getByTestId('myshift-sos-swap')).toBeDisabled();
     await assertZeroCriticalAxe('Worker My Shift');
 

@@ -10,7 +10,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import Papa from 'papaparse';
-import { Briefcase } from 'lucide-react';
+import { Briefcase, ShieldCheck } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
 import { Button, StatusPill, SurfaceCard, type StatusPillTone } from '../ui';
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
@@ -69,12 +69,12 @@ const TABS: Array<{
   label: string;
   roles: Array<'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN'>;
 }> = [
-  { id: 'create-event', label: 'Post Event (B2)', roles: ['BUYER', 'ADMIN'] },
-  { id: 'overtime', label: 'Overtime (B7)', roles: ['BUYER', 'AGENCY', 'ADMIN'] },
-  { id: 'corrections', label: 'Corrections (B8)', roles: ['BUYER', 'AGENCY', 'ADMIN'] },
-  { id: 'roster-imports', label: 'Roster CSV (A-02)', roles: ['AGENCY', 'ADMIN'] },
-  { id: 'buyer-delegations', label: 'Delegations (B-03)', roles: ['BUYER', 'ADMIN'] },
-  { id: 'agency-permissions', label: 'Staff Scopes (C9)', roles: ['AGENCY', 'ADMIN'] },
+  { id: 'create-event', label: 'Post Event', roles: ['BUYER', 'ADMIN'] },
+  { id: 'overtime', label: 'Overtime', roles: ['BUYER', 'AGENCY', 'ADMIN'] },
+  { id: 'corrections', label: 'Corrections', roles: ['BUYER', 'AGENCY', 'ADMIN'] },
+  { id: 'roster-imports', label: 'Roster CSV', roles: ['AGENCY', 'ADMIN'] },
+  { id: 'buyer-delegations', label: 'Delegations', roles: ['BUYER', 'ADMIN'] },
+  { id: 'agency-permissions', label: 'Staff Scopes', roles: ['AGENCY', 'ADMIN'] },
 ];
 
 interface ParsedCsvPreviewRow {
@@ -685,12 +685,17 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
 
   return (
     <section className="space-y-4">
-      <SurfaceCard elevation={1} padding="sm" className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Briefcase className="w-4 h-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
-          <h2 className="text-sm font-semibold text-[var(--ao-ink)]">
-            Core Operating Loop (B2, B7, B8, A-02, B-03, C9)
-          </h2>
+      <SurfaceCard elevation={1} padding="md" className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-1">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
+            Buyer &amp; Agency Operations
+          </p>
+          <div className="flex items-center gap-2">
+            <Briefcase className="w-5 h-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+            <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)]">
+              Bookings, Overtime &amp; Approvals
+            </h2>
+          </div>
         </div>
         <StatusPill
           tone={isLive ? 'success' : 'neutral'}
@@ -729,80 +734,146 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
         </div>
       )}
 
-      {activeTab === 'create-event' && (
-        <SurfaceCard elevation={1} padding="sm">
-          <form onSubmit={(e) => void handleCreateBooking(e)} className="space-y-3">
-            <p className="text-xs text-[var(--ao-ink-soft)]">
-              Create a real OPEN shift requirement in PG16. Buyer property scope is enforced server-side.
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <input
-                required
-                minLength={3}
-                maxLength={120}
-                value={bkTitle}
-                onChange={(e) => setBkTitle(e.target.value)}
-                placeholder="Event title (3–120 chars)"
-                className={fieldClass}
-              />
-              <input
-                required
-                value={bkRoleCode}
-                onChange={(e) => setBkRoleCode(e.target.value)}
-                placeholder="Role code (e.g. BANQUET_SERVER)"
-                className={`${fieldClass} font-mono`}
-              />
-              <input
-                required
-                type="number"
-                min={1}
-                max={500}
-                value={bkHeadcount}
-                onChange={(e) => setBkHeadcount(e.target.value)}
-                placeholder="Headcount (1–500)"
-                className={`${fieldClass} font-mono tabular-nums`}
-              />
-              <input
-                required
-                value={bkStartsAt}
-                onChange={(e) => setBkStartsAt(e.target.value)}
-                placeholder="Start ISO (e.g. 2027-01-10T10:00:00Z)"
-                className={`${fieldClass} font-mono tabular-nums`}
-              />
-              <input
-                required
-                value={bkEndsAt}
-                onChange={(e) => setBkEndsAt(e.target.value)}
-                placeholder="End ISO (must be after start)"
-                className={`${fieldClass} font-mono tabular-nums`}
-              />
-              <input
-                value={bkPropertyId}
-                onChange={(e) => setBkPropertyId(e.target.value)}
-                placeholder="Property UUID (optional for bound buyer)"
-                className={`${fieldClass} font-mono`}
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={!authToken || saving}
-                className="text-xs"
-              >
-                {saving ? 'Saving…' : 'Create OPEN Booking'}
-              </Button>
-              <span className="text-xs text-[var(--ao-muted)] font-mono">
-                Last created: {lastBookingId ? lastBookingId : '—'}
-              </span>
-            </div>
-          </form>
-        </SurfaceCard>
-      )}
+      {activeTab === 'create-event' && (() => {
+        const invalidTimeOrder =
+          Boolean(bkStartsAt.trim() && bkEndsAt.trim()) &&
+          !Number.isNaN(Date.parse(bkStartsAt)) &&
+          !Number.isNaN(Date.parse(bkEndsAt)) &&
+          Date.parse(bkEndsAt) <= Date.parse(bkStartsAt);
+        const invalidHeadcount =
+          bkHeadcount.trim() !== '' &&
+          (!Number.isInteger(Number(bkHeadcount)) || Number(bkHeadcount) < 1 || Number(bkHeadcount) > 500);
+        return (
+          <SurfaceCard elevation={1} padding="md">
+            <form onSubmit={(e) => void handleCreateBooking(e)} className="space-y-5">
+              <div className="space-y-1">
+                <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Create Shift Booking</h3>
+                <p className="text-xs text-[var(--ao-ink-soft)]">
+                  Publish an open shift requirement directly to PG16. Buyer property scope is enforced server-side.
+                </p>
+              </div>
+
+              <div className="rounded-[var(--ao-radius-md)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 space-y-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
+                  01. Event &amp; Crew Role
+                </p>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <label className="space-y-1 text-xs font-medium text-[var(--ao-ink-soft)]">
+                    <span>Event Title (3–120 chars)</span>
+                    <input
+                      required
+                      minLength={3}
+                      maxLength={120}
+                      value={bkTitle}
+                      onChange={(e) => setBkTitle(e.target.value)}
+                      placeholder="Grand Ballroom Reception"
+                      className={`${fieldClass} w-full`}
+                    />
+                  </label>
+                  <label className="space-y-1 text-xs font-medium text-[var(--ao-ink-soft)]">
+                    <span>Role Code</span>
+                    <input
+                      required
+                      value={bkRoleCode}
+                      onChange={(e) => setBkRoleCode(e.target.value)}
+                      placeholder="BANQUET_SERVER"
+                      className={`${fieldClass} w-full font-mono`}
+                    />
+                  </label>
+                  <label className="space-y-1 text-xs font-medium text-[var(--ao-ink-soft)]">
+                    <span>Headcount (1–500)</span>
+                    <input
+                      required
+                      type="number"
+                      min={1}
+                      max={500}
+                      value={bkHeadcount}
+                      onChange={(e) => setBkHeadcount(e.target.value)}
+                      placeholder="25"
+                      className={`${fieldClass} w-full font-mono tabular-nums`}
+                    />
+                    {invalidHeadcount && (
+                      <span className="block text-[11px] text-[var(--ao-danger-fg)]">
+                        Enter a whole number between 1 and 500.
+                      </span>
+                    )}
+                  </label>
+                </div>
+              </div>
+
+              <div className="rounded-[var(--ao-radius-md)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 space-y-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
+                  02. Schedule &amp; Property Scope
+                </p>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <label className="space-y-1 text-xs font-medium text-[var(--ao-ink-soft)]">
+                    <span>Start Time (ISO)</span>
+                    <input
+                      required
+                      value={bkStartsAt}
+                      onChange={(e) => setBkStartsAt(e.target.value)}
+                      placeholder="2027-01-10T10:00:00Z"
+                      className={`${fieldClass} w-full font-mono tabular-nums`}
+                    />
+                  </label>
+                  <label className="space-y-1 text-xs font-medium text-[var(--ao-ink-soft)]">
+                    <span>End Time (ISO)</span>
+                    <input
+                      required
+                      value={bkEndsAt}
+                      onChange={(e) => setBkEndsAt(e.target.value)}
+                      placeholder="2027-01-10T18:00:00Z"
+                      className={`${fieldClass} w-full font-mono tabular-nums`}
+                    />
+                    {invalidTimeOrder && (
+                      <span className="block text-[11px] text-[var(--ao-danger-fg)]">
+                        End time must be after start time.
+                      </span>
+                    )}
+                  </label>
+                  <label className="space-y-1 text-xs font-medium text-[var(--ao-ink-soft)]">
+                    <span>Property UUID (optional)</span>
+                    <input
+                      value={bkPropertyId}
+                      onChange={(e) => setBkPropertyId(e.target.value)}
+                      placeholder="Bound buyer default"
+                      className={`${fieldClass} w-full font-mono`}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <span className="text-xs text-[var(--ao-muted)] font-mono tabular-nums">
+                  Last created: {lastBookingId ? lastBookingId : '—'}
+                </span>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={!authToken || saving || invalidTimeOrder || invalidHeadcount}
+                  className="text-xs"
+                >
+                  {saving ? 'Saving…' : 'Create OPEN Booking'}
+                </Button>
+              </div>
+            </form>
+          </SurfaceCard>
+        );
+      })()}
 
       {activeTab === 'overtime' && (
         <div className="space-y-4">
-          <SurfaceCard elevation={1} padding="sm">
+          <div
+            role="note"
+            className="flex items-start gap-2.5 px-4 py-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-brass-tint)] border border-[var(--ao-brass-border)] text-xs text-[var(--ao-brass)]"
+          >
+            <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              <strong>Maker-Checker Control:</strong> Requesters cannot approve their own overtime entries. Final sign-off requires an authorized Buyer or Admin reviewer.
+            </span>
+          </div>
+          <SurfaceCard elevation={1} padding="md" className="space-y-3">
+            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Request Overtime Adjustment</h3>
             <form onSubmit={(e) => void handleCreateOvertime(e)} className="grid grid-cols-1 md:grid-cols-5 gap-3">
               <input
                 required
@@ -860,7 +931,17 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
 
       {activeTab === 'corrections' && (
         <div className="space-y-4">
-          <SurfaceCard elevation={1} padding="sm">
+          <div
+            role="note"
+            className="flex items-start gap-2.5 px-4 py-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-brass-tint)] border border-[var(--ao-brass-border)] text-xs text-[var(--ao-brass)]"
+          >
+            <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              <strong>Maker-Checker Review:</strong> Submitted corrections create an immutable audit record. A separate authorized reviewer must approve or reject.
+            </span>
+          </div>
+          <SurfaceCard elevation={1} padding="md" className="space-y-3">
+            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Submit Shift Correction</h3>
             <form onSubmit={(e) => void handleCreateCorrection(e)} className="grid grid-cols-1 md:grid-cols-5 gap-3">
               <input
                 required
@@ -916,7 +997,30 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
 
       {activeTab === 'roster-imports' && (
         <div className="space-y-4">
-          <SurfaceCard elevation={1} padding="sm" className="space-y-3">
+          <SurfaceCard elevation={1} padding="md" className="space-y-4">
+            <ol className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              <li className="rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] px-3 py-2 font-medium text-[var(--ao-ink)]">
+                1. Download Template
+              </li>
+              <li
+                className={`rounded-[var(--ao-radius-md)] border px-3 py-2 font-medium ${
+                  previewRows.length > 0
+                    ? 'border-[var(--ao-success-border)] bg-[var(--ao-success-bg)] text-[var(--ao-success-fg)]'
+                    : 'border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-[var(--ao-ink)]'
+                }`}
+              >
+                2. Validate Masked CSV
+              </li>
+              <li
+                className={`rounded-[var(--ao-radius-md)] border px-3 py-2 font-medium ${
+                  previewRows.length > 0 && authToken
+                    ? 'border-[var(--ao-petrol-border)] bg-[var(--ao-petrol-tint)] text-[var(--ao-petrol)]'
+                    : 'border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-[var(--ao-muted)]'
+                }`}
+              >
+                3. Submit Roster
+              </li>
+            </ol>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-[var(--ao-ink-soft)]">
                 Masked aliases only (<code>^[A-Z]&#123;2,4&#125;-[0-9A-F]&#123;4,6&#125;$</code>). Raw phone/Aadhaar/PAN/names are rejected automatically.
