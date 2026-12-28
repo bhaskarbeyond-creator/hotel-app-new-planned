@@ -20,7 +20,7 @@ export function ZeroFeeTrustShield({
     <span
       role="status"
       aria-label={label}
-      className={`inline-flex items-center gap-1.5 border rounded-[var(--ao-radius-pill)] bg-[var(--ao-brass-tint)] border-[var(--ao-brass-border)] text-[var(--ao-brass)] font-semibold whitespace-nowrap ${
+      className={`inline-flex items-center gap-1.5 border rounded-full bg-[var(--ao-brass-tint)] border-[var(--ao-brass-border)] text-[var(--ao-brass)] font-semibold whitespace-nowrap ${
         compact ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-sm'
       } ${className}`.trim()}
     >

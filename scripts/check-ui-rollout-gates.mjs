@@ -224,11 +224,16 @@ function runStaticGates() {
   }
 
   // 4. index.html exact title contract
-  const indexHtml = readText(path.join(ROOT, 'index.html'));
-  if (!indexHtml.includes(`<title>${EXPECTED_TITLE}</title>`)) {
-    fail(`index.html <title> contract violated (expected "${EXPECTED_TITLE}")`);
+  const indexHtmlPath = path.join(ROOT, 'index.html');
+  if (!fs.existsSync(indexHtmlPath)) {
+    fail('index.html is missing — cannot verify <title> contract');
   } else {
-    console.log('INDEX TITLE CONTRACT: PASS');
+    const indexHtml = readText(indexHtmlPath);
+    if (!indexHtml.includes(`<title>${EXPECTED_TITLE}</title>`)) {
+      fail(`index.html <title> contract violated (expected "${EXPECTED_TITLE}")`);
+    } else {
+      console.log('INDEX TITLE CONTRACT: PASS');
+    }
   }
 
   // 5. Frozen-path safety: .env.example contract
@@ -262,36 +267,51 @@ function runStaticGates() {
     console.log('LOCKFILE SHA256 GATE: SKIP (package-lock.json not present in local container workspace)');
   }
 
-  // 7. Frozen-path safety: ui-kit/** unmodified (when .git is available)
+  // 7. Frozen-path safety: protect all frozen paths when .git is available
+  const FROZEN_PATHS = [
+    'ui-kit/',
+    'server/',
+    'db/',
+    'package.json',
+    'package-lock.json',
+    '.env.example',
+    'docs/',
+    'metadata.json',
+  ];
   if (fs.existsSync(path.join(ROOT, '.git'))) {
     try {
-      const dirty = execFileSync('git', ['status', '--porcelain', '--', 'ui-kit/'], {
+      const dirty = execFileSync('git', ['status', '--porcelain', '--', ...FROZEN_PATHS], {
         cwd: ROOT,
         encoding: 'utf8',
       }).trim();
       if (dirty) {
-        fail(`Frozen ui-kit/ has working-tree modifications:\n${dirty}`);
+        fail(`Frozen paths have working-tree modifications:\n${dirty}`);
       }
+      const baseRef = process.env.GITHUB_BASE_REF
+        ? `origin/${process.env.GITHUB_BASE_REF}`
+        : 'HEAD~1';
       let headDiff = '';
       try {
-        headDiff = execFileSync('git', ['diff', '--name-only', 'HEAD~1', 'HEAD', '--', 'ui-kit/'], {
+        headDiff = execFileSync('git', ['diff', '--name-only', baseRef, 'HEAD', '--', ...FROZEN_PATHS], {
           cwd: ROOT,
           encoding: 'utf8',
         }).trim();
       } catch {
-        // Shallow clone without HEAD~1
+        // Shallow clone or base ref unavailable locally
       }
       if (headDiff) {
-        fail(`Frozen ui-kit/ modified in HEAD commit:\n${headDiff}`);
+        fail(`Frozen paths modified relative to ${baseRef}:\n${headDiff}`);
       }
       if (!dirty && !headDiff) {
-        console.log('FROZEN UI-KIT GATE: PASS (0 edits)');
+        console.log(`FROZEN PATHS GATE: PASS (0 edits across ${FROZEN_PATHS.length} frozen paths)`);
       }
     } catch (err) {
-      fail(`Frozen ui-kit/ git check failed: ${err instanceof Error ? err.message : String(err)}`);
+      fail(`Frozen paths git check failed: ${err instanceof Error ? err.message : String(err)}`);
     }
   } else {
-    console.log('FROZEN UI-KIT GATE: SKIP (.git not present in container workspace; enforced in CI)');
+    console.log(
+      `FROZEN PATHS GATE: SKIP (.git not present in container workspace; guards ${FROZEN_PATHS.join(', ')} in CI)`
+    );
   }
 }
 

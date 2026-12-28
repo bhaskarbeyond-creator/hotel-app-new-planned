@@ -176,7 +176,7 @@ function AppShell() {
               <span>{t('app.brand')}</span>
             </button>
 
-            <nav data-testid="primary-nav" aria-label={t('nav.primaryLabel')} className="hidden md:flex items-center gap-2.5 overflow-x-auto no-scrollbar min-w-0">
+            <nav data-testid="primary-nav" aria-label={t('nav.primaryLabel')} className="hidden md:flex items-center gap-2 overflow-x-auto no-scrollbar min-w-0">
               {NAV_ITEMS.map((item) => {
                 const active = section === item.id;
                 return (
@@ -233,13 +233,13 @@ function AppShell() {
                     aria-label={m === 'product' ? 'Product View' : 'Engineering View'}
                     aria-pressed={viewMode === m}
                     onClick={() => setViewMode(m)}
-                    className={`ao-focus min-h-11 px-2 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors whitespace-nowrap ${
+                    className={`ao-focus min-h-11 px-2.5 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors whitespace-nowrap shrink-0 ${
                       viewMode === m
                         ? `${m === 'product' ? 'bg-[var(--ao-ink)]' : 'bg-[var(--ao-petrol)]'} text-[var(--ao-inverse)]`
                         : 'text-[var(--ao-ink-soft)] hover:text-[var(--ao-ink)]'
                     }`}
                   >
-                    {t(m === 'product' ? 'header.mode.productShort' : 'header.mode.engineeringShort')}
+                    {t(m === 'product' ? 'header.mode.product' : 'header.mode.engineering')}
                   </button>
                 ))}
               </div>

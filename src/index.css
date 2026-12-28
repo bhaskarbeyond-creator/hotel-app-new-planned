@@ -35,10 +35,6 @@
   a[href] {
     cursor: pointer;
   }
-
-  .tabular-nums {
-    font-variant-numeric: tabular-nums;
-  }
 }
 
 /* Smooth horizontal scrolling for dense sub-navs and tables on narrow viewports */
@@ -48,13 +44,4 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
 }

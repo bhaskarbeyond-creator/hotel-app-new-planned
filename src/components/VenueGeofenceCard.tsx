@@ -3,28 +3,23 @@
  *
  * Imports `leaflet` and `leaflet/dist/leaflet.css` inside this async chunk so
  * zero Leaflet JS or CSS enters the initial entry bundle. Always renders the
- * offline text-first proximity readout immediately so basements and low-signal
- * halls work with zero map tiles. Never fakes a worker GPS fix or accuracy.
+ * offline text-first venue gate readout immediately so basements and low-signal
+ * halls work with zero map tiles. Strictly venue-pin-only (zero worker GPS pin).
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { MapPin, Navigation, WifiOff } from 'lucide-react';
-import {
-  evaluateGeofenceProximity,
-  type GeoPoint,
-} from '../domain/geofence';
+import { MapPin, WifiOff } from 'lucide-react';
+import type { GeoPoint } from '../domain/geofence';
 import { useI18n } from '../i18n';
-import { StatusPill, SurfaceCard, type StatusPillTone } from '../ui';
+import { StatusPill, SurfaceCard } from '../ui';
 
 export interface VenueGeofenceCardProps {
   venueName: string;
   gateLabel?: string;
   gate: GeoPoint;
   radiusMeters: number;
-  workerPin?: GeoPoint | null;
-  accuracyMeters?: number | null;
 }
 
 export default function VenueGeofenceCard({
@@ -32,30 +27,13 @@ export default function VenueGeofenceCard({
   gateLabel = 'Venue Gate',
   gate,
   radiusMeters,
-  workerPin = null,
-  accuracyMeters = null,
 }: VenueGeofenceCardProps) {
   const { t } = useI18n();
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const [tilesOffline, setTilesOffline] = useState(false);
 
-  const proximity = useMemo(
-    () =>
-      evaluateGeofenceProximity({
-        worker: workerPin,
-        gate,
-        radiusMeters,
-        accuracyMeters,
-        gateLabel,
-      }),
-    [workerPin, gate, radiusMeters, accuracyMeters, gateLabel]
-  );
-
-  const localizedReadout =
-    proximity.distanceMeters === null
-      ? t('geofence.noGpsFix')
-      : `${proximity.distanceMeters} m ${t('geofence.distanceFromGate')} (${gateLabel})`;
+  const venueReadout = `${venueName} · ${gateLabel} (${radiusMeters}m)`;
 
   useEffect(() => {
     const el = mapContainerRef.current;
@@ -89,12 +67,8 @@ export default function VenueGeofenceCard({
 
     const petrol = readTok('--ao-petrol', 'teal');
     const ink = readTok('--ao-ink', 'black');
-    const surface = readTok('--ao-surface', 'white');
-    const successFg = readTok('--ao-success-fg', 'green');
-    const warnFg = readTok('--ao-warn-fg', 'orange');
-    const dangerFg = readTok('--ao-danger-fg', 'red');
 
-    // Vector-only markers avoid broken PNG marker URLs under Vite bundling
+    // Venue-pin-only vector markers avoid broken PNG marker URLs and never track worker GPS
     L.circle([gate.lat, gate.lng], {
       radius: radiusMeters,
       color: petrol,
@@ -113,40 +87,11 @@ export default function VenueGeofenceCard({
       .bindTooltip(`${venueName} — ${gateLabel}`, { direction: 'top' })
       .addTo(map);
 
-    if (workerPin) {
-      const markerFill =
-        proximity.status === 'INSIDE'
-          ? successFg
-          : proximity.status === 'UNCERTAIN' || proximity.status === 'LOW_ACCURACY'
-            ? warnFg
-            : dangerFg;
-      L.circleMarker([workerPin.lat, workerPin.lng], {
-        radius: 6,
-        color: surface,
-        fillColor: markerFill,
-        fillOpacity: 1,
-        weight: 2,
-      })
-        .bindTooltip(localizedReadout, { direction: 'top' })
-        .addTo(map);
-    }
-
     return () => {
       map.remove();
       mapRef.current = null;
     };
-  }, [gate.lat, gate.lng, radiusMeters, venueName, gateLabel, workerPin?.lat, workerPin?.lng, proximity.status, localizedReadout]);
-
-  const statusTone: StatusPillTone =
-    proximity.status === 'INSIDE'
-      ? 'success'
-      : proximity.status === 'UNCERTAIN' || proximity.status === 'LOW_ACCURACY'
-        ? 'warn'
-        : proximity.status === 'UNKNOWN'
-          ? 'neutral'
-          : 'danger';
-
-  const statusLabel = t(proximity.statusKey);
+  }, [gate.lat, gate.lng, radiusMeters, venueName, gateLabel]);
 
   return (
     <SurfaceCard
@@ -172,23 +117,22 @@ export default function VenueGeofenceCard({
 
         <span data-testid="geofence-status-badge" className="inline-flex">
           <StatusPill
-            tone={statusTone}
-            label={statusLabel}
-            icon={<Navigation className="h-3.5 w-3.5" />}
+            tone="neutral"
+            label="Venue Pin Only"
+            icon={<MapPin className="h-3.5 w-3.5" />}
             mono
           />
         </span>
       </div>
 
-      {/* Offline-safe text-first proximity readout (always shown without tiles) */}
+      {/* Offline-safe text-first venue readout (always shown without tiles) */}
       <div
         role="status"
         className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[var(--ao-surface)] border border-[var(--ao-border-strong)] rounded-md text-xs text-[var(--ao-ink)]"
       >
-        <span className="font-mono font-semibold tabular-nums">{localizedReadout}</span>
+        <span className="font-mono font-semibold tabular-nums">{venueReadout}</span>
         <span className="text-xs text-[var(--ao-ink-soft)]">
           {t('geofence.textFallbackNote')}
-          {proximity.accuracyMeters !== null ? ` (±${proximity.accuracyMeters}m)` : ''}
         </span>
       </div>
 
@@ -202,7 +146,7 @@ export default function VenueGeofenceCard({
       <div
         ref={mapContainerRef}
         className="h-56 w-full rounded-md overflow-hidden border border-[var(--ao-border-strong)] bg-[var(--ao-tonal)] z-0"
-        aria-label={`${venueName} OpenStreetMap geofence preview`}
+        aria-label={`${venueName} OpenStreetMap venue geofence preview`}
       />
     </SurfaceCard>
   );

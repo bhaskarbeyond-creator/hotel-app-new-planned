@@ -1,0 +1,68 @@
+import React from 'react';
+
+export interface MobileBottomDockItem {
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+  badgeCount?: number;
+  disabled?: boolean;
+}
+
+export interface MobileBottomDockProps {
+  items: MobileBottomDockItem[];
+  activeId: string;
+  onSelect: (id: string) => void;
+  ariaLabel?: string;
+  className?: string;
+}
+
+/**
+ * Mobile bottom navigation dock designed for 375x812 viewports.
+ * Enforces >= 44px touch targets and safe-area-inset-bottom padding.
+ */
+export function MobileBottomDock({
+  items,
+  activeId,
+  onSelect,
+  ariaLabel = 'Mobile bottom navigation',
+  className = '',
+}: MobileBottomDockProps) {
+  return (
+    <nav
+      aria-label={ariaLabel}
+      className={`w-full bg-[var(--ao-surface)] border-t border-[var(--ao-border)] shadow-[var(--ao-elevation-2)] p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] ${className}`.trim()}
+    >
+      <ul className="flex items-stretch justify-between gap-1">
+        {items.map((item) => {
+          const isActive = item.id === activeId;
+          const showBadge = typeof item.badgeCount === 'number' && item.badgeCount > 0;
+          return (
+            <li key={item.id} className="flex-1 min-w-0">
+              <button
+                type="button"
+                disabled={item.disabled}
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => onSelect(item.id)}
+                className={`ao-focus relative w-full min-h-11 min-w-11 px-1.5 py-1.5 flex flex-col items-center justify-center gap-0.5 rounded-[var(--ao-radius-md)] text-[11px] font-medium transition-colors disabled:text-[var(--ao-disabled-fg)] disabled:cursor-not-allowed ${
+                  isActive
+                    ? 'bg-[var(--ao-petrol-tint)] text-[var(--ao-petrol)] font-semibold'
+                    : 'text-[var(--ao-muted)] hover:bg-[var(--ao-tonal-soft)] hover:text-[var(--ao-ink)]'
+                }`}
+              >
+                <span className="relative inline-flex items-center justify-center" aria-hidden="true">
+                  {item.icon}
+                  {showBadge && (
+                    <span className="ml-1 px-1 text-[10px] font-bold font-mono tabular-nums rounded-full bg-[var(--ao-danger-fg)] text-[var(--ao-inverse)] ">
+                      {item.badgeCount! > 99 ? '99+' : item.badgeCount}
+                    </span>
+                  )}
+                </span>
+                <span className="truncate w-full text-center">{item.label}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

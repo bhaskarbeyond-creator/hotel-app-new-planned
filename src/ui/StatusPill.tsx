@@ -59,7 +59,7 @@ export function StatusPill({
   const styles = PILL_STYLES[tone];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold border rounded-[var(--ao-radius-pill)] whitespace-nowrap ${
+      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold border rounded-full whitespace-nowrap ${
         mono ? 'ao-tabular' : ''
       } ${styles.wrap} ${className}`.trim()}
     >
