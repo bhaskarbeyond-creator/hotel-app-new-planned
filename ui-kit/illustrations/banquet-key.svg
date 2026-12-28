@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" fill="none" role="img" aria-labelledby="title-banquet-key">
+  <title id="title-banquet-key">Banquet Key</title>
+  <rect x="6" y="6" width="108" height="108" rx="20" fill="#F7F5F0" stroke="#E2DED6" stroke-width="1.5"/>
+  <circle cx="44" cy="60" r="24" fill="#FBF4E6" stroke="#8C6226" stroke-width="2.5"/>
+  <circle cx="44" cy="60" r="14" fill="#FFFDFC" stroke="#14454C" stroke-width="2.5"/>
+  <circle cx="44" cy="60" r="5" fill="#7A4E14"/>
+  <rect x="66" y="55" width="34" height="10" rx="5" fill="#14454C"/>
+  <rect x="80" y="65" width="6" height="13" rx="2" fill="#132532"/>
+  <rect x="90" y="65" width="6" height="9" rx="2" fill="#8C6226"/>
+  <path d="M44 26L47 32L44 38L41 32L44 26Z" fill="#7A4E14"/>
+  <rect x="20" y="92" width="80" height="3" rx="1.5" fill="#E2DED6"/>
+</svg>

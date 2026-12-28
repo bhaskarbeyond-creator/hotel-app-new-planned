@@ -2,33 +2,72 @@
   "$schema": "https://design-tokens.org/draft/2025-10/schema.json",
   "meta": {
     "name": "AtithiOps V3 Universal UI Kit — Approved Drop-In Media, Icon, Motion, Map & Infographic Packs",
-    "version": "3.2.0",
+    "version": "3.4.0",
     "mode": "light-only",
     "zeroAppEdits": true,
     "reviewedBy": ["arena.ai", "DeepSeek", "ChatGPT AtithiOps Audit"]
   },
   "icons": {
-    "primary": {
-      "web": { "package": "lucide-react", "license": "ISC", "strokeWidthPx": 1.75, "note": "Already installed, tree-shaken (~1 KB/icon), razor-sharp geometric parity" },
-      "android": { "package": "Material Symbols Rounded", "license": "Apache-2.0", "weight": 400 },
-      "ios": { "package": "SF Symbols (Regular / Medium)", "license": "Apple SDK", "note": "Native Dynamic Type & weight matching" }
+    "strategy": "One shared geometric Brand Mark across all platforms + native-idiomatic UI system icon sets per platform.",
+    "sizing": {
+      "gridPx": 24,
+      "sizes": { "xs": 14, "sm": 16, "md": 20, "lg": 24, "xl": 32 },
+      "cornerStyle": "rounded"
+    },
+    "brandMark": {
+      "name": "AtithiOps Monogram Emblem",
+      "id": "atithiops-monogram",
+      "parity": "Identical shared geometry across Web, Android, and iOS (single brand mark invariant)",
+      "license": "Proprietary / AtithiOps in-house",
+      "formats": {
+        "web": "Inline SVG monogram (currentColor or #14454C primary)",
+        "android": "VectorDrawable XML (app/res/drawable)",
+        "ios": "PDF / SVG Vector Asset Catalog (single-scale vector)"
+      }
+    },
+    "systemIcons": {
+      "web": {
+        "package": "lucide-react",
+        "license": "ISC",
+        "strokeWidthPx": 1.75,
+        "strokeScope": "Web-only (lucide-react geometric stroke spec)",
+        "note": "Already installed, tree-shaken (~1 KB/icon), razor-sharp geometric parity"
+      },
+      "android": {
+        "package": "Material Symbols Rounded",
+        "license": "Apache-2.0",
+        "weight": 400,
+        "opticalSize": 24,
+        "note": "Native Compose M3 Rounded iconography; do not force Web 1.75px strokeWidthPx"
+      },
+      "ios": {
+        "package": "SF Symbols (Regular / Medium)",
+        "license": "Apple SDK",
+        "renderingMode": "monochrome / hierarchical",
+        "note": "Native Dynamic Type & optical weight matching; do not force Web 1.75px strokeWidthPx"
+      }
     },
     "warmAccentAlternative": {
       "name": "Phosphor Icons (Duotone)",
       "license": "MIT",
-      "useCase": "Optional selective Duotone accent for hero trust shields & hospitality badges only"
+      "scope": "Optional selective Duotone accent for hero trust shields & hospitality badges only"
     }
   },
   "motion": {
-    "durationsMs": { "micro": 100, "fast": 160, "normal": 200, "sheet": 320 },
-    "easing": "cubic-bezier(0.2, 0.7, 0.3, 1)",
+    "canonicalSource": "./tokens.json#/motion",
+    "durationsMs": { "instant": 0, "micro": 100, "fast": 160, "normal": 200, "slow": 280, "sheet": 320 },
+    "easings": {
+      "standard": "cubic-bezier(0.2, 0.7, 0.3, 1)",
+      "decelerate": "cubic-bezier(0.0, 0.0, 0.2, 1)",
+      "accelerate": "cubic-bezier(0.4, 0.0, 1, 1)"
+    },
     "reducedMotion": "Mandatory: collapse all animations to <=1ms and disable parallax/bounce when prefers-reduced-motion / Reduce Motion is enabled",
     "web": {
       "lightweightDefault": "CSS transitions + AutoAnimate (~2 KB gz, MIT) for list/card reorder",
       "complexSpring": "motion (formerly framer-motion, MIT, lazy-loaded with useReducedMotion())"
     },
     "android": "Compose animate*AsState + AnimatedVisibility (zero extra dep)",
-    "ios": "SwiftUI withAnimation(.spring) respecting @Environment(\\.accessibilityReduceMotion)"
+    "ios": "SwiftUI withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) respecting @Environment(\\.accessibilityReduceMotion)"
   },
   "maps": {
     "m3SupplyDensity": {
@@ -39,11 +78,28 @@
       "android": "Jetpack Compose Canvas",
       "ios": "SwiftUI Shape / Path",
       "privacyRules": [
-        "Server-enforced k-anonymity >= 5",
+        "Server-enforced k-anonymity >= 5 per coarse zone before any cell is released",
+        "Minimum time-window bucketing (>= 60 min / full shift window); never expose sub-minute sliding windows",
+        "Rounded count buckets (step of 5 or bands: 5-9, 10-14, 15+); never return exact small-zone headcounts",
+        "Delta suppression: suppress diffs between overlapping time windows or nested/adjacent zone queries whose implied delta < k (5)",
+        "Rate limiting & cooldown: enforce >= 300s cooldown per repeated zone query and cap <= 12 density queries/hour/actor with audit log fingerprints",
         "Zero street basemap (prevents address re-identification under small zones)",
         "Hatch-fill for kSuppressed zones (never silent omission)",
-        "Zero exact GPS pins, zero lat/lng markers, zero remote tile requests"
-      ]
+        "Zero exact GPS pins, zero lat/lng markers, zero PII, zero remote tile requests"
+      ],
+      "differencingProtection": {
+        "kAnonymityMin": 5,
+        "minTimeBucketMinutes": 60,
+        "countRoundingStep": 5,
+        "countBands": ["<5 (kSuppressed)", "5-9", "10-14", "15+"],
+        "suppressOverlappingQueryDeltas": true,
+        "deltaSuppressionThreshold": 5,
+        "minRepeatedQueryCooldownSeconds": 300,
+        "maxQueriesPerHourPerActor": 12,
+        "auditLogQueryFingerprint": true,
+        "exactGpsAllowed": false,
+        "piiFieldsAllowed": false
+      }
     },
     "venueGeofenceOnly": {
       "web": "Leaflet 1.9.4 (BSD-2, ~42 KB gz) + self-hosted Protomaps PMTiles (light flavor, zero API keys)",
@@ -74,15 +130,32 @@
     ]
   },
   "illustrations": {
-    "winner": "In-house 'Hospitality Motif' Geometric SVG Set (MIT / CC0, our copyright)",
+    "winner": "In-house 'Hospitality Motif' Geometric SVG Set (MIT, original AtithiOps authorship)",
+    "license": "MIT",
+    "licenseFile": "illustrations/LICENSE",
+    "directory": "illustrations",
     "count": 12,
-    "sizeBudget": "1–3 KB each (<= 25 KB total gz)",
+    "sizeBudget": "1–3 KB each (<= 25 KB each / <= 25 KB total gz)",
+    "paletteLightOnly": ["#F7F5F0", "#FFFDFC", "#EFEEE9", "#E2DED6", "#132532", "#14454C", "#7A4E14", "#8C6226", "#FBF4E6"],
     "formats": {
-      "web": "Inline SVG using currentColor",
-      "android": "VectorDrawable XML",
-      "ios": "PDF / Vector Asset Catalog"
+      "web": "Inline SVG or <img> from ui-kit/illustrations/*.svg (Light Mode palette only)",
+      "android": "VectorDrawable XML converted from canonical SVG",
+      "ios": "PDF / SVG Vector Asset Catalog converted from canonical SVG"
     },
-    "themes": ["brass arch", "banquet key", "check-in QR", "zero-fee shield", "team lead star", "verified bell", "receipt ledger", "offline cloud", "calendar gala", "rangoli arc", "thali ring", "safe lock"],
-    "licenseWarning": "NEVER vendor unDraw or Storyset into a reusable UI kit (their licenses restrict asset-pack redistribution). Keep any unDraw SVGs strictly app-only if ever used."
+    "assets": [
+      { "id": "brass-arch", "title": "Brass Arch", "file": "illustrations/brass-arch.svg", "useCase": "Welcome / venue foyer / hero empty state" },
+      { "id": "banquet-key", "title": "Banquet Key", "file": "illustrations/banquet-key.svg", "useCase": "Access grant / role activation" },
+      { "id": "check-in-qr", "title": "Check-in QR", "file": "illustrations/check-in-qr.svg", "useCase": "Purpose-bound QR scan prompt" },
+      { "id": "zero-fee-shield", "title": "Zero-Fee Shield", "file": "illustrations/zero-fee-shield.svg", "useCase": "₹0 Worker Fee Forever assurance" },
+      { "id": "team-lead-star", "title": "Team Lead Star", "file": "illustrations/team-lead-star.svg", "useCase": "Rotating hospitality captain recognition" },
+      { "id": "verified-bell", "title": "Verified Bell", "file": "illustrations/verified-bell.svg", "useCase": "Service readiness / notification inbox empty" },
+      { "id": "receipt-ledger", "title": "Receipt Ledger", "file": "illustrations/receipt-ledger.svg", "useCase": "Exact integer-paise settlement & audit" },
+      { "id": "offline-cloud", "title": "Offline Cloud", "file": "illustrations/offline-cloud.svg", "useCase": "Offline queue active / sync recovery" },
+      { "id": "calendar-gala", "title": "Calendar Gala", "file": "illustrations/calendar-gala.svg", "useCase": "No upcoming shifts / gala schedule empty" },
+      { "id": "rangoli-arc", "title": "Rangoli Arc", "file": "illustrations/rangoli-arc.svg", "useCase": "Festive Indian hospitality accent motif" },
+      { "id": "thali-ring", "title": "Thali Ring", "file": "illustrations/thali-ring.svg", "useCase": "Banquet catering / service briefing" },
+      { "id": "safe-lock", "title": "Safe Lock", "file": "illustrations/safe-lock.svg", "useCase": "403 maker-checker lock / DPDP consent" }
+    ],
+    "licenseWarning": "NEVER vendor unDraw or Storyset into a reusable UI kit (their licenses restrict asset-pack redistribution). All 12 SVGs in ui-kit/illustrations/ are 100% original in-house geometric artwork under MIT."
   }
 }

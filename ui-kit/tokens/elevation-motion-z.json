@@ -2,54 +2,93 @@
   "$schema": "https://design-tokens.org/draft/2025-10/schema.json",
   "meta": {
     "name": "AtithiOps V3 Universal UI Kit — Layout, Z-Index, Motion, Grid & Breakpoints",
-    "version": "3.1.0",
+    "version": "3.4.0",
     "mode": "light-only",
-    "coverage": "100% universal Web + Android + iOS foundations"
+    "canonicalSource": "./tokens.json",
+    "coverage": "100% universal Web + Android + iOS foundations (strict parity with tokens.json, enforced by generate-tokens.mjs)"
   },
   "breakpoints": {
-    "xs": { "minPx": 0, "columns": 4, "gutterPx": 12, "marginPx": 16, "target": "Phone portrait (375x812 baseline)" },
-    "sm": { "minPx": 640, "columns": 8, "gutterPx": 16, "marginPx": 20, "target": "Large phone / foldable" },
-    "md": { "minPx": 768, "columns": 8, "gutterPx": 16, "marginPx": 24, "target": "Tablet portrait" },
-    "lg": { "minPx": 1024, "columns": 12, "gutterPx": 20, "marginPx": 28, "target": "Tablet landscape / laptop" },
-    "xl": { "minPx": 1280, "columns": 12, "gutterPx": 24, "marginPx": 32, "target": "Desktop" },
-    "2xl": { "minPx": 1536, "columns": 12, "gutterPx": 24, "marginPx": 40, "target": "Wide desktop" }
+    "xs": { "minPx": { "$type": "dimension", "$value": 0 }, "columns": { "$type": "number", "$value": 4 }, "gutterPx": { "$type": "dimension", "$value": 12 }, "marginPx": { "$type": "dimension", "$value": 16 }, "target": "Phone portrait (375x812 baseline)" },
+    "sm": { "minPx": { "$type": "dimension", "$value": 640 }, "columns": { "$type": "number", "$value": 8 }, "gutterPx": { "$type": "dimension", "$value": 16 }, "marginPx": { "$type": "dimension", "$value": 20 }, "target": "Large phone / foldable" },
+    "md": { "minPx": { "$type": "dimension", "$value": 768 }, "columns": { "$type": "number", "$value": 8 }, "gutterPx": { "$type": "dimension", "$value": 16 }, "marginPx": { "$type": "dimension", "$value": 24 }, "target": "Tablet portrait" },
+    "lg": { "minPx": { "$type": "dimension", "$value": 1024 }, "columns": { "$type": "number", "$value": 12 }, "gutterPx": { "$type": "dimension", "$value": 20 }, "marginPx": { "$type": "dimension", "$value": 28 }, "target": "Tablet landscape / laptop" },
+    "xl": { "minPx": { "$type": "dimension", "$value": 1280 }, "columns": { "$type": "number", "$value": 12 }, "gutterPx": { "$type": "dimension", "$value": 24 }, "marginPx": { "$type": "dimension", "$value": 32 }, "target": "Desktop" },
+    "2xl": { "minPx": { "$type": "dimension", "$value": 1536 }, "columns": { "$type": "number", "$value": 12 }, "gutterPx": { "$type": "dimension", "$value": 24 }, "marginPx": { "$type": "dimension", "$value": 40 }, "target": "Wide desktop" }
   },
   "zIndex": {
-    "base": 0,
-    "sticky": 10,
-    "dropdown": 20,
-    "header": 30,
-    "drawer": 40,
-    "modalBackdrop": 50,
-    "modal": 60,
-    "popover": 70,
-    "toast": 80,
-    "tooltip": 90,
-    "sosOverlay": 100
+    "base": { "$type": "number", "$value": 0 },
+    "sticky": { "$type": "number", "$value": 10 },
+    "dropdown": { "$type": "number", "$value": 20 },
+    "header": { "$type": "number", "$value": 30 },
+    "drawer": { "$type": "number", "$value": 40 },
+    "modalBackdrop": { "$type": "number", "$value": 50 },
+    "modal": { "$type": "number", "$value": 60 },
+    "popover": { "$type": "number", "$value": 70 },
+    "toast": { "$type": "number", "$value": 80 },
+    "tooltip": { "$type": "number", "$value": 90 },
+    "sosOverlay": { "$type": "number", "$value": 100 }
   },
   "elevation": {
-    "0": "none",
-    "1": "0 1px 2px rgba(19,37,50,0.04), 0 2px 6px -2px rgba(19,37,50,0.05)",
-    "2": "0 1px 2px rgba(19,37,50,0.04), 0 4px 12px -4px rgba(19,37,50,0.06)",
-    "3": "0 2px 4px rgba(19,37,50,0.05), 0 14px 34px -12px rgba(19,37,50,0.11)",
-    "4": "0 6px 12px rgba(19,37,50,0.07), 0 24px 56px -18px rgba(19,37,50,0.16)"
+    "0": {
+      "$type": "shadow",
+      "$value": "none",
+      "$description": "Flat canvas / recessed surface",
+      "androidDp": 0,
+      "ios": { "primaryOpacity": 0.0, "primaryRadius": 0, "primaryY": 0, "secondaryOpacity": 0.0, "secondaryRadius": 0, "secondaryY": 0 }
+    },
+    "1": {
+      "$type": "shadow",
+      "$value": "0 1px 2px rgba(19,37,50,0.04), 0 2px 6px -2px rgba(19,37,50,0.05)",
+      "$description": "Subtle lifted chip / recessed card",
+      "androidDp": 1,
+      "ios": { "primaryOpacity": 0.04, "primaryRadius": 2, "primaryY": 1, "secondaryOpacity": 0.05, "secondaryRadius": 6, "secondaryY": 2 }
+    },
+    "2": {
+      "$type": "shadow",
+      "$value": "0 1px 2px rgba(19,37,50,0.04), 0 4px 12px -4px rgba(19,37,50,0.06)",
+      "$description": "Default card / surface elevation",
+      "androidDp": 3,
+      "ios": { "primaryOpacity": 0.04, "primaryRadius": 2, "primaryY": 1, "secondaryOpacity": 0.06, "secondaryRadius": 12, "secondaryY": 4 }
+    },
+    "3": {
+      "$type": "shadow",
+      "$value": "0 2px 4px rgba(19,37,50,0.05), 0 14px 34px -12px rgba(19,37,50,0.11)",
+      "$description": "Sticky header / dropdown / popover elevation",
+      "androidDp": 6,
+      "ios": { "primaryOpacity": 0.05, "primaryRadius": 4, "primaryY": 2, "secondaryOpacity": 0.11, "secondaryRadius": 34, "secondaryY": 14 }
+    },
+    "4": {
+      "$type": "shadow",
+      "$value": "0 6px 12px rgba(19,37,50,0.07), 0 24px 56px -18px rgba(19,37,50,0.16)",
+      "$description": "Modal / drawer / bottom sheet / SOS overlay elevation",
+      "androidDp": 12,
+      "ios": { "primaryOpacity": 0.07, "primaryRadius": 12, "primaryY": 6, "secondaryOpacity": 0.16, "secondaryRadius": 56, "secondaryY": 24 }
+    }
   },
   "motion": {
-    "durationsMs": { "instant": 0, "micro": 100, "fast": 160, "normal": 200, "slow": 280, "sheet": 320 },
-    "easings": {
-      "standard": "cubic-bezier(0.2, 0.7, 0.3, 1)",
-      "decelerate": "cubic-bezier(0.0, 0.0, 0.2, 1)",
-      "accelerate": "cubic-bezier(0.4, 0.0, 1, 1)"
+    "durationsMs": {
+      "instant": { "$type": "duration", "$value": 0, "$description": "No transition / reduced-motion floor" },
+      "micro": { "$type": "duration", "$value": 100, "$description": "Tap ripple, focus ring, checkbox tick" },
+      "fast": { "$type": "duration", "$value": 160, "$description": "Hover tint, toggle thumb, pill swap" },
+      "normal": { "$type": "duration", "$value": 200, "$description": "Accordion reveal, tab indicator, fade" },
+      "slow": { "$type": "duration", "$value": 280, "$description": "Card expand, filter bar reflow, modal fade" },
+      "sheet": { "$type": "duration", "$value": 320, "$description": "Bottom sheet & navigation drawer slide" }
     },
-    "reducedMotion": "Always collapse durations to <= 1ms and disable parallax/bounce when prefers-reduced-motion / Reduce Motion is enabled."
+    "easings": {
+      "standard": { "$type": "cubicBezier", "$value": "cubic-bezier(0.2, 0.7, 0.3, 1)", "$points": [0.2, 0.7, 0.3, 1.0], "$description": "Default balanced hospitality transition" },
+      "decelerate": { "$type": "cubicBezier", "$value": "cubic-bezier(0.0, 0.0, 0.2, 1)", "$points": [0.0, 0.0, 0.2, 1.0], "$description": "Entering sheets, dialogs, and toasts" },
+      "accelerate": { "$type": "cubicBezier", "$value": "cubic-bezier(0.4, 0.0, 1, 1)", "$points": [0.4, 0.0, 1.0, 1.0], "$description": "Exiting overlays and dismissals" }
+    },
+    "spring": {
+      "iosResponse": { "$type": "number", "$value": 0.32, "$description": "SwiftUI spring response (seconds)" },
+      "iosDampingFraction": { "$type": "number", "$value": 0.84, "$description": "SwiftUI subtle overdamped spring (no overshoot jitter)" }
+    },
+    "reducedMotion": { "$type": "string", "$value": "Always collapse durations to <= 1ms and disable parallax/bounce when prefers-reduced-motion / Reduce Motion is enabled." },
+    "respectReducedMotion": { "$type": "boolean", "$value": true }
   },
-  "iconography": {
-    "gridPx": 24,
-    "strokeWidthPx": 1.75,
-    "sizes": { "xs": 14, "sm": 16, "md": 20, "lg": 24, "xl": 32 },
-    "cornerStyle": "rounded",
-    "web": "lucide-react",
-    "android": "Material Symbols Rounded",
-    "ios": "SF Symbols (Regular / Medium)"
+  "iconographyRef": {
+    "$type": "string",
+    "$value": "./media-packs.json#/icons",
+    "$description": "Duplicated iconography block removed in v3.4.0. media-packs.json#/icons is the single canonical spec for Brand Mark vs native UI System Icon sets."
   }
 }

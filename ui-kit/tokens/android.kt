@@ -1,9 +1,10 @@
-// GENERATED FROM ui-kit/tokens/tokens.json — DO NOT EDIT MANUALLY.
+// GENERATED FROM ui-kit/tokens/tokens.json (v3.4.0) — DO NOT EDIT MANUALLY.
 // Run: node ui-kit/scripts/generate-tokens.mjs
 // Light Mode ONLY (NO dark mode by owner mandate).
 
 package com.atithiops.uikit
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -11,10 +12,21 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+data class AtithiBreakpointSpec(
+    val minWidth: Dp,
+    val columns: Int,
+    val gutter: Dp,
+    val margin: Dp
+)
+
 object AtithiThemeTokens {
+    const val Version = "3.4.0"
+    const val Mode = "light-only"
+
     val Canvas = Color(0xFFF7F5F0)
     val Surface = Color(0xFFFFFDFC)
     val Tonal = Color(0xFFEFEEE9)
@@ -56,13 +68,68 @@ object AtithiThemeTokens {
     val Space2xl = 32.dp
     val Space3xl = 48.dp
 
+    // Always apply Modifier.defaultMinSize(minHeight = MinTouchTarget) — NEVER fixed height.
     val MinTouchTarget = 48.dp
+    const val UseMinHeightNeverFixed = true
     val NavBarSafePadding = 48.dp
+
     val FocusRing = Color(0xFF14454C)
     val HoverTint = Color(0xFFE8F1F2)
     val PressedDark = Color(0xFF0D3035)
     val DisabledBg = Color(0xFFEFEEE9)
     val DisabledFg = Color(0xFF52606C)
+
+    object Elevation {
+        val E0: Dp = 0.dp
+        val E1: Dp = 1.dp
+        val E2: Dp = 3.dp
+        val E3: Dp = 6.dp
+        val E4: Dp = 12.dp
+    }
+
+    object Motion {
+        const val InstantMs: Int = 0
+        const val MicroMs: Int = 100
+        const val FastMs: Int = 160
+        const val NormalMs: Int = 200
+        const val SlowMs: Int = 280
+        const val SheetMs: Int = 320
+        const val ReducedMotionMaxMs: Int = 1
+
+        val EaseStandard = CubicBezierEasing(0.2f, 0.7f, 0.3f, 1.0f)
+        val EaseDecelerate = CubicBezierEasing(0.0f, 0.0f, 0.2f, 1.0f)
+        val EaseAccelerate = CubicBezierEasing(0.4f, 0.0f, 1.0f, 1.0f)
+    }
+
+    object ZIndex {
+        const val Base: Float = 0f
+        const val Sticky: Float = 10f
+        const val Dropdown: Float = 20f
+        const val Header: Float = 30f
+        const val Drawer: Float = 40f
+        const val ModalBackdrop: Float = 50f
+        const val Modal: Float = 60f
+        const val Popover: Float = 70f
+        const val Toast: Float = 80f
+        const val Tooltip: Float = 90f
+        const val SosOverlay: Float = 100f
+    }
+
+    object Breakpoints {
+        val Xs = AtithiBreakpointSpec(minWidth = 0.dp, columns = 4, gutter = 12.dp, margin = 16.dp)
+        val Sm = AtithiBreakpointSpec(minWidth = 640.dp, columns = 8, gutter = 16.dp, margin = 20.dp)
+        val Md = AtithiBreakpointSpec(minWidth = 768.dp, columns = 8, gutter = 16.dp, margin = 24.dp)
+        val Lg = AtithiBreakpointSpec(minWidth = 1024.dp, columns = 12, gutter = 20.dp, margin = 28.dp)
+        val Xl = AtithiBreakpointSpec(minWidth = 1280.dp, columns = 12, gutter = 24.dp, margin = 32.dp)
+        val Xxl = AtithiBreakpointSpec(minWidth = 1536.dp, columns = 12, gutter = 24.dp, margin = 40.dp)
+    }
+
+    object IndicLineHeight {
+        const val En: Float = 1.45f
+        const val Te: Float = 1.6f
+        const val Hi: Float = 1.55f
+        const val UseMinHeightNeverFixed: Boolean = true
+    }
 }
 
 val AtithiLightColorScheme = lightColorScheme(

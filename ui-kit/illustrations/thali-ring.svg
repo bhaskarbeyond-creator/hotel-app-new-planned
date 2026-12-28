@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" fill="none" role="img" aria-labelledby="title-thali-ring">
+  <title id="title-thali-ring">Thali Ring</title>
+  <rect x="6" y="6" width="108" height="108" rx="20" fill="#F7F5F0" stroke="#E2DED6" stroke-width="1.5"/>
+  <circle cx="60" cy="60" r="40" fill="#FFFDFC" stroke="#8C6226" stroke-width="3"/>
+  <circle cx="60" cy="60" r="32" fill="#EFEEE9" stroke="#E2DED6" stroke-width="1.5"/>
+  <circle cx="60" cy="60" r="11" fill="#FBF4E6" stroke="#14454C" stroke-width="2.5"/>
+  <circle cx="60" cy="37" r="7" fill="#FFFDFC" stroke="#14454C" stroke-width="2"/>
+  <circle cx="80" cy="49" r="7" fill="#FBF4E6" stroke="#7A4E14" stroke-width="2"/>
+  <circle cx="80" cy="71" r="7" fill="#FFFDFC" stroke="#14454C" stroke-width="2"/>
+  <circle cx="60" cy="83" r="7" fill="#FBF4E6" stroke="#8C6226" stroke-width="2"/>
+  <circle cx="40" cy="71" r="7" fill="#FFFDFC" stroke="#132532" stroke-width="2"/>
+  <circle cx="40" cy="49" r="7" fill="#FBF4E6" stroke="#8C6226" stroke-width="2"/>
+  <circle cx="60" cy="60" r="3.5" fill="#14454C"/>
+</svg>

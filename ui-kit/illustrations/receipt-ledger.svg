@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" fill="none" role="img" aria-labelledby="title-receipt-ledger">
+  <title id="title-receipt-ledger">Receipt Ledger</title>
+  <rect x="6" y="6" width="108" height="108" rx="20" fill="#F7F5F0" stroke="#E2DED6" stroke-width="1.5"/>
+  <path d="M28 22H92V96L82 89L72 96L60 89L48 96L38 89L28 96V22Z" fill="#FFFDFC" stroke="#132532" stroke-width="2.5" stroke-linejoin="round"/>
+  <rect x="38" y="34" width="44" height="10" rx="4" fill="#FBF4E6" stroke="#8C6226" stroke-width="1.5"/>
+  <line x1="38" y1="54" x2="64" y2="54" stroke="#14454C" stroke-width="3" stroke-linecap="round"/>
+  <line x1="72" y1="54" x2="82" y2="54" stroke="#7A4E14" stroke-width="3" stroke-linecap="round"/>
+  <line x1="38" y1="66" x2="58" y2="66" stroke="#E2DED6" stroke-width="3" stroke-linecap="round"/>
+  <line x1="68" y1="66" x2="82" y2="66" stroke="#132532" stroke-width="3" stroke-linecap="round"/>
+  <line x1="38" y1="78" x2="54" y2="78" stroke="#E2DED6" stroke-width="3" stroke-linecap="round"/>
+  <line x1="66" y1="78" x2="82" y2="78" stroke="#14454C" stroke-width="3" stroke-linecap="round"/>
+</svg>

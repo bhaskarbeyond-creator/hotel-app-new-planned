@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" fill="none" role="img" aria-labelledby="title-offline-cloud">
+  <title id="title-offline-cloud">Offline Cloud</title>
+  <rect x="6" y="6" width="108" height="108" rx="20" fill="#F7F5F0" stroke="#E2DED6" stroke-width="1.5"/>
+  <path d="M36 74H82C90.284 74 97 67.284 97 59C97 51.31 91.217 44.97 83.762 44.1C80.832 34.765 72.11 28 61.8 28C49.76 28 40 37.76 40 49.8C40 50.25 40.015 50.695 40.042 51.135C32.725 52.34 27 58.69 27 66.35C27 70.575 31.029 74 36 74Z" fill="#FFFDFC" stroke="#14454C" stroke-width="2.8" stroke-linejoin="round"/>
+  <circle cx="60" cy="84" r="16" fill="#FBF4E6" stroke="#8C6226" stroke-width="2.5"/>
+  <path d="M54 84C54 80.686 56.686 78 60 78C62.2 78 64.125 79.185 65.17 80.95" stroke="#14454C" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M66 84C66 87.314 63.314 90 60 90C57.8 90 55.875 88.815 54.83 87.05" stroke="#132532" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M66 77.5V81.5H62" stroke="#14454C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M54 90.5V86.5H58" stroke="#132532" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

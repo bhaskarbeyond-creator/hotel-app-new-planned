@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" fill="none" role="img" aria-labelledby="title-brass-arch">
+  <title id="title-brass-arch">Brass Arch</title>
+  <rect x="6" y="6" width="108" height="108" rx="20" fill="#F7F5F0" stroke="#E2DED6" stroke-width="1.5"/>
+  <path d="M26 92V56C26 37.222 41.222 22 60 22C78.778 22 94 37.222 94 56V92" fill="#FBF4E6" stroke="#8C6226" stroke-width="2.5"/>
+  <path d="M36 92V58C36 44.745 46.745 34 60 34C73.255 34 84 44.745 84 58V92" fill="#FFFDFC" stroke="#14454C" stroke-width="2.5"/>
+  <path d="M46 92V62C46 54.268 52.268 48 60 48C67.732 48 74 54.268 74 62V92" fill="#EFEEE9" stroke="#E2DED6" stroke-width="1.5"/>
+  <path d="M60 16L64 22L60 28L56 22L60 16Z" fill="#7A4E14"/>
+  <rect x="18" y="90" width="84" height="6" rx="3" fill="#132532"/>
+  <circle cx="60" cy="68" r="5" fill="#14454C"/>
+</svg>

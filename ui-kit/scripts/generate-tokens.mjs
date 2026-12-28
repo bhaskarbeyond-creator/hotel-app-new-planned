@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 /**
- * AtithiOps V3 Universal UI Kit — Deterministic Token Generator & Quality Gate
+ * AtithiOps V3 Universal UI Kit — Deterministic Token Generator & Quality Gate (v3.4.0)
  *
- * Single source of truth: ui-kit/tokens/tokens.json (+ elevation-motion-z.json)
+ * Single source of truth: ui-kit/tokens/tokens.json (+ parity-verified elevation-motion-z.json & media-packs.json)
  * Outputs:
  *   - ui-kit/tokens/web.css
  *   - ui-kit/tokens/ios.swift
  *   - ui-kit/tokens/android.kt
  *
  * Built-in gates:
- *   1. Mathematical WCAG 2.1 AA contrast check (>=4.5:1 text, >=3.0:1 UI/charts)
- *   2. Light-mode-only enforcement (bans prefers-color-scheme: dark / darkColorScheme)
- *   3. --check mode for CI drift detection (exits non-zero if any output diverges)
+ *   1. Source-level Light-Mode-Only assertion (meta.mode === "light-only", invariants.darkMode === false)
+ *   2. Cross-file version & token parity assertions (tokens.json === elevation-motion-z.json === media-packs.json)
+ *   3. Mathematical WCAG 2.1 AA contrast matrix (15/15 pairs: >=4.5:1 text, >=3.0:1 UI/charts)
+ *   4. Generated-output dark-mode ban lint
+ *   5. --check mode for CI drift detection (exits 1 if any output diverges)
  */
 
 import fs from 'node:fs';
@@ -24,7 +26,80 @@ const checkOnly = process.argv.includes('--check');
 
 const tokens = JSON.parse(fs.readFileSync(path.join(tokensDir, 'tokens.json'), 'utf8'));
 const layout = JSON.parse(fs.readFileSync(path.join(tokensDir, 'elevation-motion-z.json'), 'utf8'));
+const mediaPacks = JSON.parse(fs.readFileSync(path.join(tokensDir, 'media-packs.json'), 'utf8'));
 
+// Helper to unwrap W3C DTCG { $value } leaves seamlessly
+const val = (node) => (node && typeof node === 'object' && '$value' in node ? node.$value : node);
+
+function failGate(msg) {
+  console.error(`ERROR: ${msg}`);
+  process.exit(1);
+}
+
+// ---------------------------------------------------------------------------
+// Gate 1: Source-level Light-Mode-Only Assertion (runs BEFORE any generation)
+// ---------------------------------------------------------------------------
+if (tokens.meta?.mode !== 'light-only') {
+  failGate(`Source light-mode assertion failed: tokens.json meta.mode must be "light-only" (got ${JSON.stringify(tokens.meta?.mode)}).`);
+}
+if (tokens.meta?.invariants?.darkMode !== false) {
+  failGate(`Source light-mode assertion failed: tokens.json meta.invariants.darkMode must be false (got ${JSON.stringify(tokens.meta?.invariants?.darkMode)}).`);
+}
+if (layout.meta?.mode !== 'light-only') {
+  failGate(`Source light-mode assertion failed: elevation-motion-z.json meta.mode must be "light-only" (got ${JSON.stringify(layout.meta?.mode)}).`);
+}
+if (mediaPacks.meta?.mode !== 'light-only') {
+  failGate(`Source light-mode assertion failed: media-packs.json meta.mode must be "light-only" (got ${JSON.stringify(mediaPacks.meta?.mode)}).`);
+}
+console.log('SOURCE LIGHT-MODE ASSERTION: PASS (tokens.json + elevation-motion-z.json + media-packs.json === "light-only")');
+
+// ---------------------------------------------------------------------------
+// Gate 2: Cross-file Version & Canonical Token Parity Assertion
+// ---------------------------------------------------------------------------
+const versions = {
+  'tokens.json': tokens.meta?.version,
+  'elevation-motion-z.json': layout.meta?.version,
+  'media-packs.json': mediaPacks.meta?.version,
+};
+const uniqueVersions = new Set(Object.values(versions));
+if (uniqueVersions.size !== 1 || !tokens.meta?.version) {
+  failGate(`Version mismatch across token manifests: ${JSON.stringify(versions)}`);
+}
+
+const canonicalSections = [
+  ['elevation', tokens.elevation, layout.elevation],
+  ['zIndex', tokens.zIndex, layout.zIndex],
+  ['breakpoints', tokens.breakpoints, layout.breakpoints],
+  ['motion.durationsMs', tokens.motion.durationsMs, layout.motion.durationsMs],
+  ['motion.easings', tokens.motion.easings, layout.motion.easings],
+  ['motion.spring', tokens.motion.spring, layout.motion.spring],
+];
+for (const [label, a, b] of canonicalSections) {
+  if (JSON.stringify(a) !== JSON.stringify(b)) {
+    failGate(`Parity mismatch in "${label}" between tokens.json and elevation-motion-z.json.`);
+  }
+}
+
+// Verify media-packs.json motion durations & easings stay aligned
+for (const [k, v] of Object.entries(tokens.motion.durationsMs)) {
+  if (mediaPacks.motion?.durationsMs?.[k] !== val(v)) {
+    failGate(`Parity mismatch in media-packs.json motion.durationsMs.${k} (expected ${val(v)}, got ${mediaPacks.motion?.durationsMs?.[k]}).`);
+  }
+}
+for (const [k, v] of Object.entries(tokens.motion.easings)) {
+  if (mediaPacks.motion?.easings?.[k] !== val(v)) {
+    failGate(`Parity mismatch in media-packs.json motion.easings.${k}.`);
+  }
+}
+// Verify icon duplication removed from elevation-motion-z.json
+if ('iconography' in layout) {
+  failGate('Duplicated "iconography" block must not exist in elevation-motion-z.json; use iconographyRef -> media-packs.json#/icons.');
+}
+console.log(`PARITY ASSERTION: PASS (version ${tokens.meta.version}, elevation 0..4, motion, zIndex 0..100, breakpoints xs..2xl)`);
+
+// ---------------------------------------------------------------------------
+// Gate 3: Mathematical WCAG 2.1 AA Contrast Matrix (15/15 pairs)
+// ---------------------------------------------------------------------------
 function relLum(hex) {
   const clean = hex.replace('#', '');
   const rgb = [0, 2, 4].map((i) => {
@@ -44,21 +119,21 @@ function contrastRatio(fg, bg) {
 
 const c = tokens.color;
 const contrastChecks = [
-  ['ink / canvas', c.text.primary.$value, c.surface.canvas.$value, 4.5],
-  ['ink / card', c.text.primary.$value, c.surface.card.$value, 4.5],
-  ['secondary / card', c.text.secondary.$value, c.surface.card.$value, 4.5],
-  ['muted / card', c.text.muted.$value, c.surface.card.$value, 4.5],
-  ['petrol / card', c.brand.petrol.$value, c.surface.card.$value, 4.5],
-  ['petrol / petrolTint', c.brand.petrol.$value, c.brand.petrolTint.$value, 4.5],
-  ['inverse / petrol', c.text.inverse.$value, c.brand.petrol.$value, 4.5],
-  ['brass / brassTint', c.brand.brass.$value, c.brand.brassTint.$value, 4.5],
-  ['successFg / successBg', c.semantic.success.fg.$value, c.semantic.success.bg.$value, 4.5],
-  ['warnFg / warnBg', c.semantic.warning.fg.$value, c.semantic.warning.bg.$value, 4.5],
-  ['dangerFg / dangerBg', c.semantic.danger.fg.$value, c.semantic.danger.bg.$value, 4.5],
-  ['brassChart / card (UI 3:1)', c.brand.brassChart.$value, c.surface.card.$value, 3.0],
-  ['border.control / card (UI 3:1)', c.border.control.$value, c.surface.card.$value, 3.0],
-  ['border.control / canvas (UI 3:1)', c.border.control.$value, c.surface.canvas.$value, 3.0],
-  ['disabledFg / disabledBg (4.5:1)', tokens.interaction.disabledFg.$value, tokens.interaction.disabledBg.$value, 4.5],
+  ['ink / canvas', val(c.text.primary), val(c.surface.canvas), 4.5],
+  ['ink / card', val(c.text.primary), val(c.surface.card), 4.5],
+  ['secondary / card', val(c.text.secondary), val(c.surface.card), 4.5],
+  ['muted / card', val(c.text.muted), val(c.surface.card), 4.5],
+  ['petrol / card', val(c.brand.petrol), val(c.surface.card), 4.5],
+  ['petrol / petrolTint', val(c.brand.petrol), val(c.brand.petrolTint), 4.5],
+  ['inverse / petrol', val(c.text.inverse), val(c.brand.petrol), 4.5],
+  ['brass / brassTint', val(c.brand.brass), val(c.brand.brassTint), 4.5],
+  ['successFg / successBg', val(c.semantic.success.fg), val(c.semantic.success.bg), 4.5],
+  ['warnFg / warnBg', val(c.semantic.warning.fg), val(c.semantic.warning.bg), 4.5],
+  ['dangerFg / dangerBg', val(c.semantic.danger.fg), val(c.semantic.danger.bg), 4.5],
+  ['brassChart / card (UI 3:1)', val(c.brand.brassChart), val(c.surface.card), 3.0],
+  ['border.control / card (UI 3:1)', val(c.border.control), val(c.surface.card), 3.0],
+  ['border.control / canvas (UI 3:1)', val(c.border.control), val(c.surface.canvas), 3.0],
+  ['disabledFg / disabledBg (4.5:1)', val(tokens.interaction.disabledFg), val(tokens.interaction.disabledBg), 4.5],
 ];
 
 let failed = false;
@@ -70,102 +145,147 @@ for (const [label, fg, bg, min] of contrastChecks) {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${label.padEnd(32)} ${fg} on ${bg}  =  ${ratio.toFixed(2)}:1 (min ${min.toFixed(1)}:1)`);
 }
 if (failed) {
-  console.error('ERROR: One or more contrast checks failed.');
-  process.exit(1);
+  failGate('One or more contrast checks failed.');
 }
 
-const css = `/* GENERATED FROM ui-kit/tokens/tokens.json — DO NOT EDIT MANUALLY.
+// Extract unwrapped token groups
+const sp = tokens.spacing;
+const rad = tokens.radius;
+const elev = tokens.elevation;
+const mot = tokens.motion;
+const z = tokens.zIndex;
+const bp = tokens.breakpoints;
+const ty = tokens.typography;
+const tt = tokens.touchTarget;
+const sa = tokens.safeArea;
+const inter = tokens.interaction;
+
+const version = tokens.meta.version;
+const durKeys = ['instant', 'micro', 'fast', 'normal', 'slow', 'sheet'];
+const zKeys = ['base', 'sticky', 'dropdown', 'header', 'drawer', 'modalBackdrop', 'modal', 'popover', 'toast', 'tooltip', 'sosOverlay'];
+const bpEntries = [
+  ['xs', 'xs', 'Xs'],
+  ['sm', 'sm', 'Sm'],
+  ['md', 'md', 'Md'],
+  ['lg', 'lg', 'Lg'],
+  ['xl', 'xl', 'Xl'],
+  ['2xl', 'xxl', 'Xxl'],
+];
+
+const kebab = (s) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+const pascal = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const fmtFloat = (n) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
+
+// ---------------------------------------------------------------------------
+// Generate Web CSS (web.css)
+// ---------------------------------------------------------------------------
+const css = `/* GENERATED FROM ui-kit/tokens/tokens.json (v${version}) — DO NOT EDIT MANUALLY.
  * Run: node ui-kit/scripts/generate-tokens.mjs
  * Light Mode ONLY (NO dark mode by owner mandate).
  */
 
 :root {
   /* Surfaces */
-  --ao-canvas: ${c.surface.canvas.$value};
-  --ao-surface: ${c.surface.card.$value};
-  --ao-tonal: ${c.surface.tonal.$value};
-  --ao-tonal-soft: ${c.surface.tonalSoft.$value};
+  --ao-canvas: ${val(c.surface.canvas)};
+  --ao-surface: ${val(c.surface.card)};
+  --ao-tonal: ${val(c.surface.tonal)};
+  --ao-tonal-soft: ${val(c.surface.tonalSoft)};
 
   /* Borders */
-  --ao-border: ${c.border.hairline.$value};
-  --ao-border-strong: ${c.border.strong.$value};
-  --ao-border-control: ${c.border.control.$value};
+  --ao-border: ${val(c.border.hairline)};
+  --ao-border-strong: ${val(c.border.strong)};
+  --ao-border-control: ${val(c.border.control)};
 
   /* Ink */
-  --ao-ink: ${c.text.primary.$value};
-  --ao-ink-soft: ${c.text.secondary.$value};
-  --ao-muted: ${c.text.muted.$value};
-  --ao-inverse: ${c.text.inverse.$value};
+  --ao-ink: ${val(c.text.primary)};
+  --ao-ink-soft: ${val(c.text.secondary)};
+  --ao-muted: ${val(c.text.muted)};
+  --ao-inverse: ${val(c.text.inverse)};
 
   /* Brand */
-  --ao-petrol: ${c.brand.petrol.$value};
-  --ao-petrol-dark: ${c.brand.petrolDark.$value};
-  --ao-petrol-tint: ${c.brand.petrolTint.$value};
-  --ao-petrol-border: ${c.brand.petrolBorder.$value};
-  --ao-brass: ${c.brand.brass.$value};
-  --ao-brass-tint: ${c.brand.brassTint.$value};
-  --ao-brass-border: ${c.brand.brassBorder.$value};
-  --ao-brass-chart: ${c.brand.brassChart.$value};
+  --ao-petrol: ${val(c.brand.petrol)};
+  --ao-petrol-dark: ${val(c.brand.petrolDark)};
+  --ao-petrol-tint: ${val(c.brand.petrolTint)};
+  --ao-petrol-border: ${val(c.brand.petrolBorder)};
+  --ao-brass: ${val(c.brand.brass)};
+  --ao-brass-tint: ${val(c.brand.brassTint)};
+  --ao-brass-border: ${val(c.brand.brassBorder)};
+  --ao-brass-chart: ${val(c.brand.brassChart)};
 
   /* Semantic */
-  --ao-success-fg: ${c.semantic.success.fg.$value};
-  --ao-success-bg: ${c.semantic.success.bg.$value};
-  --ao-success-border: ${c.semantic.success.border.$value};
-  --ao-warn-fg: ${c.semantic.warning.fg.$value};
-  --ao-warn-bg: ${c.semantic.warning.bg.$value};
-  --ao-warn-border: ${c.semantic.warning.border.$value};
-  --ao-danger-fg: ${c.semantic.danger.fg.$value};
-  --ao-danger-bg: ${c.semantic.danger.bg.$value};
-  --ao-danger-border: ${c.semantic.danger.border.$value};
+  --ao-success-fg: ${val(c.semantic.success.fg)};
+  --ao-success-bg: ${val(c.semantic.success.bg)};
+  --ao-success-border: ${val(c.semantic.success.border)};
+  --ao-warn-fg: ${val(c.semantic.warning.fg)};
+  --ao-warn-bg: ${val(c.semantic.warning.bg)};
+  --ao-warn-border: ${val(c.semantic.warning.border)};
+  --ao-danger-fg: ${val(c.semantic.danger.fg)};
+  --ao-danger-bg: ${val(c.semantic.danger.bg)};
+  --ao-danger-border: ${val(c.semantic.danger.border)};
 
   /* Typography & Indic Line Heights */
-  --ao-font-display: ${tokens.typography.family.display};
-  --ao-font-ui: ${tokens.typography.family.ui};
-  --ao-font-mono: ${tokens.typography.family.mono};
-  --ao-lh-en: ${tokens.typography.indicLineHeight.en};
-  --ao-lh-te: ${tokens.typography.indicLineHeight.te};
-  --ao-lh-hi: ${tokens.typography.indicLineHeight.hi};
+  --ao-font-display: ${val(ty.family.display)};
+  --ao-font-ui: ${val(ty.family.ui)};
+  --ao-font-mono: ${val(ty.family.mono)};
+  --ao-lh-en: ${val(ty.indicLineHeight.en)};
+  --ao-lh-te: ${val(ty.indicLineHeight.te)};
+  --ao-lh-hi: ${val(ty.indicLineHeight.hi)};
 
   /* Spacing (4px base / 8px grid) */
-  --ao-space-1: ${tokens.spacing.xs}px;
-  --ao-space-2: ${tokens.spacing.sm}px;
-  --ao-space-3: ${tokens.spacing.md}px;
-  --ao-space-4: ${tokens.spacing.lg}px;
-  --ao-space-6: ${tokens.spacing.xl}px;
-  --ao-space-8: ${tokens.spacing['2xl']}px;
-  --ao-space-12: ${tokens.spacing['3xl']}px;
+  --ao-space-1: ${val(sp.xs)}px;
+  --ao-space-2: ${val(sp.sm)}px;
+  --ao-space-3: ${val(sp.md)}px;
+  --ao-space-4: ${val(sp.lg)}px;
+  --ao-space-6: ${val(sp.xl)}px;
+  --ao-space-8: ${val(sp['2xl'])}px;
+  --ao-space-12: ${val(sp['3xl'])}px;
 
   /* Radii */
-  --ao-radius-sm: ${tokens.radius.sm}px;
-  --ao-radius-md: ${tokens.radius.md}px;
-  --ao-radius-lg: ${tokens.radius.lg}px;
-  --ao-radius-card: ${tokens.radius.card}px;
-  --ao-radius-hero: ${tokens.radius.hero}px;
-  --ao-radius-pill: ${tokens.radius.pill}px;
+  --ao-radius-sm: ${val(rad.sm)}px;
+  --ao-radius-md: ${val(rad.md)}px;
+  --ao-radius-lg: ${val(rad.lg)}px;
+  --ao-radius-card: ${val(rad.card)}px;
+  --ao-radius-hero: ${val(rad.hero)}px;
+  --ao-radius-pill: ${val(rad.pill)}px;
 
-  /* Elevation, Interaction & Motion */
-  --ao-shadow-sm: ${tokens.elevation.sm};
-  --ao-shadow-md: ${tokens.elevation.md};
-  --ao-focus-ring: ${tokens.interaction.focusRing.$value};
-  --ao-hover-tint: ${tokens.interaction.hoverTint.$value};
-  --ao-pressed-dark: ${tokens.interaction.pressedDark.$value};
-  --ao-disabled-bg: ${tokens.interaction.disabledBg.$value};
-  --ao-disabled-fg: ${tokens.interaction.disabledFg.$value};
-  --ao-ease: ${tokens.motion.easing};
-  --ao-dur-fast: ${tokens.motion.fastMs}ms;
-  --ao-dur-normal: ${tokens.motion.normalMs}ms;
-  --ao-touch-min: ${tokens.touchTarget.webMinPx}px;
+  /* Canonical Elevation Scale (0..4) */
+  --ao-elevation-0: ${val(elev['0'])};
+  --ao-elevation-1: ${val(elev['1'])};
+  --ao-elevation-2: ${val(elev['2'])};
+  --ao-elevation-3: ${val(elev['3'])};
+  --ao-elevation-4: ${val(elev['4'])};
 
-  /* Z-Index */
-  --ao-z-sticky: ${layout.zIndex.sticky};
-  --ao-z-dropdown: ${layout.zIndex.dropdown};
-  --ao-z-header: ${layout.zIndex.header};
-  --ao-z-drawer: ${layout.zIndex.drawer};
-  --ao-z-modal: ${layout.zIndex.modal};
-  --ao-z-toast: ${layout.zIndex.toast};
-  --ao-z-sos: ${layout.zIndex.sosOverlay};
+  /* Interaction States */
+  --ao-focus-ring: ${val(inter.focusRing)};
+  --ao-hover-tint: ${val(inter.hoverTint)};
+  --ao-pressed-dark: ${val(inter.pressedDark)};
+  --ao-disabled-bg: ${val(inter.disabledBg)};
+  --ao-disabled-fg: ${val(inter.disabledFg)};
+
+  /* Canonical Motion Durations & Easings */
+${durKeys.map((k) => `  --ao-dur-${k}: ${val(mot.durationsMs[k])}ms;`).join('\n')}
+  --ao-ease-standard: ${val(mot.easings.standard)};
+  --ao-ease-decelerate: ${val(mot.easings.decelerate)};
+  --ao-ease-accelerate: ${val(mot.easings.accelerate)};
+  --ao-ease: var(--ao-ease-standard);
+
+  /* Touch Targets & Safe Areas (Always use min-height, never fixed height) */
+  --ao-touch-min: ${val(tt.webMinPx)}px;
+  --ao-safe-ios-top: ${val(sa.iosTopNotchPt)}px;
+  --ao-safe-ios-bottom: ${val(sa.iosHomeIndicatorPt)}px;
+  --ao-safe-android-nav: ${val(sa.androidNavBarDp)}px;
+
+  /* Canonical Z-Index / Layering Scale (0..100) */
+${zKeys.map((k) => `  --ao-z-${kebab(k)}: ${val(z[k])};`).join('\n')}
+
+  /* Canonical Responsive Breakpoints (xs..2xl) */
+${bpEntries.map(([k]) => `  --ao-bp-${k}: ${val(bp[k].minPx)}px;`).join('\n')}
+${bpEntries.map(([k]) => `  --ao-bp-${k}-cols: ${val(bp[k].columns)};`).join('\n')}
+${bpEntries.map(([k]) => `  --ao-bp-${k}-gutter: ${val(bp[k].gutterPx)}px;`).join('\n')}
+${bpEntries.map(([k]) => `  --ao-bp-${k}-margin: ${val(bp[k].marginPx)}px;`).join('\n')}
 }
 
+:lang(en) { line-height: var(--ao-lh-en); }
 :lang(te) { line-height: var(--ao-lh-te); }
 :lang(hi) { line-height: var(--ao-lh-hi); }
 
@@ -178,11 +298,17 @@ const css = `/* GENERATED FROM ui-kit/tokens/tokens.json — DO NOT EDIT MANUALL
   background: var(--ao-surface);
   border: 1px solid var(--ao-border);
   border-radius: var(--ao-radius-card);
-  box-shadow: var(--ao-shadow-sm);
+  box-shadow: var(--ao-elevation-2);
+}
+
+/* Indic-safe touch target: ALWAYS min-height, NEVER fixed height */
+.ao-touch-target {
+  min-width: var(--ao-touch-min);
+  min-height: var(--ao-touch-min);
 }
 
 .ao-focus:focus-visible {
-  outline: 2px solid var(--ao-petrol);
+  outline: 2px solid var(--ao-focus-ring);
   outline-offset: 2px;
 }
 
@@ -190,93 +316,191 @@ const css = `/* GENERATED FROM ui-kit/tokens/tokens.json — DO NOT EDIT MANUALL
   * {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 `;
 
+// ---------------------------------------------------------------------------
+// Generate iOS SwiftUI (ios.swift)
+// ---------------------------------------------------------------------------
 const hexSwift = (h) => '0x' + h.replace('#', '').toUpperCase();
-const swift = `// GENERATED FROM ui-kit/tokens/tokens.json — DO NOT EDIT MANUALLY.
+const ePts = {
+  standard: mot.easings.standard.$points,
+  decelerate: mot.easings.decelerate.$points,
+  accelerate: mot.easings.accelerate.$points,
+};
+
+const swift = `// GENERATED FROM ui-kit/tokens/tokens.json (v${version}) — DO NOT EDIT MANUALLY.
 // Run: node ui-kit/scripts/generate-tokens.mjs
 // Light Mode ONLY (NO dark mode by owner mandate).
 
 import SwiftUI
 
 public enum AtithiTheme {
+    public static let version = "${version}"
+    public static let mode = "light-only"
+
     public enum Colors {
-        public static let canvas = Color(hex: ${hexSwift(c.surface.canvas.$value)})
-        public static let surface = Color(hex: ${hexSwift(c.surface.card.$value)})
-        public static let tonal = Color(hex: ${hexSwift(c.surface.tonal.$value)})
-        public static let tonalSoft = Color(hex: ${hexSwift(c.surface.tonalSoft.$value)})
+        public static let canvas = Color(hex: ${hexSwift(val(c.surface.canvas))})
+        public static let surface = Color(hex: ${hexSwift(val(c.surface.card))})
+        public static let tonal = Color(hex: ${hexSwift(val(c.surface.tonal))})
+        public static let tonalSoft = Color(hex: ${hexSwift(val(c.surface.tonalSoft))})
 
-        public static let hairline = Color(hex: ${hexSwift(c.border.hairline.$value)})
-        public static let borderStrong = Color(hex: ${hexSwift(c.border.strong.$value)})
-        public static let borderControl = Color(hex: ${hexSwift(c.border.control.$value)})
+        public static let hairline = Color(hex: ${hexSwift(val(c.border.hairline))})
+        public static let borderStrong = Color(hex: ${hexSwift(val(c.border.strong))})
+        public static let borderControl = Color(hex: ${hexSwift(val(c.border.control))})
 
-        public static let ink = Color(hex: ${hexSwift(c.text.primary.$value)})
-        public static let inkSoft = Color(hex: ${hexSwift(c.text.secondary.$value)})
-        public static let muted = Color(hex: ${hexSwift(c.text.muted.$value)})
-        public static let inverse = Color(hex: ${hexSwift(c.text.inverse.$value)})
+        public static let ink = Color(hex: ${hexSwift(val(c.text.primary))})
+        public static let inkSoft = Color(hex: ${hexSwift(val(c.text.secondary))})
+        public static let muted = Color(hex: ${hexSwift(val(c.text.muted))})
+        public static let inverse = Color(hex: ${hexSwift(val(c.text.inverse))})
 
-        public static let petrol = Color(hex: ${hexSwift(c.brand.petrol.$value)})
-        public static let petrolDark = Color(hex: ${hexSwift(c.brand.petrolDark.$value)})
-        public static let petrolTint = Color(hex: ${hexSwift(c.brand.petrolTint.$value)})
-        public static let petrolBorder = Color(hex: ${hexSwift(c.brand.petrolBorder.$value)})
-        public static let brass = Color(hex: ${hexSwift(c.brand.brass.$value)})
-        public static let brassTint = Color(hex: ${hexSwift(c.brand.brassTint.$value)})
-        public static let brassBorder = Color(hex: ${hexSwift(c.brand.brassBorder.$value)})
-        public static let brassChart = Color(hex: ${hexSwift(c.brand.brassChart.$value)})
+        public static let petrol = Color(hex: ${hexSwift(val(c.brand.petrol))})
+        public static let petrolDark = Color(hex: ${hexSwift(val(c.brand.petrolDark))})
+        public static let petrolTint = Color(hex: ${hexSwift(val(c.brand.petrolTint))})
+        public static let petrolBorder = Color(hex: ${hexSwift(val(c.brand.petrolBorder))})
+        public static let brass = Color(hex: ${hexSwift(val(c.brand.brass))})
+        public static let brassTint = Color(hex: ${hexSwift(val(c.brand.brassTint))})
+        public static let brassBorder = Color(hex: ${hexSwift(val(c.brand.brassBorder))})
+        public static let brassChart = Color(hex: ${hexSwift(val(c.brand.brassChart))})
 
-        public static let successFg = Color(hex: ${hexSwift(c.semantic.success.fg.$value)})
-        public static let successBg = Color(hex: ${hexSwift(c.semantic.success.bg.$value)})
-        public static let successBorder = Color(hex: ${hexSwift(c.semantic.success.border.$value)})
-        public static let warnFg = Color(hex: ${hexSwift(c.semantic.warning.fg.$value)})
-        public static let warnBg = Color(hex: ${hexSwift(c.semantic.warning.bg.$value)})
-        public static let warnBorder = Color(hex: ${hexSwift(c.semantic.warning.border.$value)})
-        public static let dangerFg = Color(hex: ${hexSwift(c.semantic.danger.fg.$value)})
-        public static let dangerBg = Color(hex: ${hexSwift(c.semantic.danger.bg.$value)})
-        public static let dangerBorder = Color(hex: ${hexSwift(c.semantic.danger.border.$value)})
+        public static let successFg = Color(hex: ${hexSwift(val(c.semantic.success.fg))})
+        public static let successBg = Color(hex: ${hexSwift(val(c.semantic.success.bg))})
+        public static let successBorder = Color(hex: ${hexSwift(val(c.semantic.success.border))})
+        public static let warnFg = Color(hex: ${hexSwift(val(c.semantic.warning.fg))})
+        public static let warnBg = Color(hex: ${hexSwift(val(c.semantic.warning.bg))})
+        public static let warnBorder = Color(hex: ${hexSwift(val(c.semantic.warning.border))})
+        public static let dangerFg = Color(hex: ${hexSwift(val(c.semantic.danger.fg))})
+        public static let dangerBg = Color(hex: ${hexSwift(val(c.semantic.danger.bg))})
+        public static let dangerBorder = Color(hex: ${hexSwift(val(c.semantic.danger.border))})
     }
 
     public enum Spacing {
-        public static let xs: CGFloat = ${tokens.spacing.xs}
-        public static let sm: CGFloat = ${tokens.spacing.sm}
-        public static let md: CGFloat = ${tokens.spacing.md}
-        public static let lg: CGFloat = ${tokens.spacing.lg}
-        public static let xl: CGFloat = ${tokens.spacing.xl}
-        public static let xxl: CGFloat = ${tokens.spacing['2xl']}
-        public static let xxxl: CGFloat = ${tokens.spacing['3xl']}
+        public static let xs: CGFloat = ${val(sp.xs)}
+        public static let sm: CGFloat = ${val(sp.sm)}
+        public static let md: CGFloat = ${val(sp.md)}
+        public static let lg: CGFloat = ${val(sp.lg)}
+        public static let xl: CGFloat = ${val(sp.xl)}
+        public static let xxl: CGFloat = ${val(sp['2xl'])}
+        public static let xxxl: CGFloat = ${val(sp['3xl'])}
     }
 
     public enum Radius {
-        public static let sm: CGFloat = ${tokens.radius.sm}
-        public static let md: CGFloat = ${tokens.radius.md}
-        public static let lg: CGFloat = ${tokens.radius.lg}
-        public static let card: CGFloat = ${tokens.radius.card}
-        public static let hero: CGFloat = ${tokens.radius.hero}
-        public static let pill: CGFloat = ${tokens.radius.pill}
+        public static let sm: CGFloat = ${val(rad.sm)}
+        public static let md: CGFloat = ${val(rad.md)}
+        public static let lg: CGFloat = ${val(rad.lg)}
+        public static let card: CGFloat = ${val(rad.card)}
+        public static let hero: CGFloat = ${val(rad.hero)}
+        public static let pill: CGFloat = ${val(rad.pill)}
+    }
+
+    public struct ElevationSpec: Equatable, Sendable {
+        public let level: Int
+        public let primaryOpacity: Double
+        public let primaryRadius: CGFloat
+        public let primaryY: CGFloat
+        public let secondaryOpacity: Double
+        public let secondaryRadius: CGFloat
+        public let secondaryY: CGFloat
+    }
+
+    public enum Elevation {
+${['0', '1', '2', '3', '4'].map((lv) => {
+  const s = elev[lv].ios;
+  return `        public static let e${lv} = ElevationSpec(level: ${lv}, primaryOpacity: ${fmtFloat(s.primaryOpacity)}, primaryRadius: ${s.primaryRadius}, primaryY: ${s.primaryY}, secondaryOpacity: ${fmtFloat(s.secondaryOpacity)}, secondaryRadius: ${s.secondaryRadius}, secondaryY: ${s.secondaryY})`;
+}).join('\n')}
+    }
+
+    public enum Motion {
+${durKeys.map((k) => `        public static let ${k}Ms: Int = ${val(mot.durationsMs[k])}`).join('\n')}
+${durKeys.map((k) => `        public static let ${k}: Double = ${val(mot.durationsMs[k]) / 1000}`).join('\n')}
+        public static let reducedMotionDuration: Double = 0.001
+
+        public static let standardCurve: (Double, Double, Double, Double) = (${ePts.standard.join(', ')})
+        public static let decelerateCurve: (Double, Double, Double, Double) = (${ePts.decelerate.join(', ')})
+        public static let accelerateCurve: (Double, Double, Double, Double) = (${ePts.accelerate.join(', ')})
+
+        public static let springResponse: Double = ${val(mot.spring.iosResponse)}
+        public static let springDampingFraction: Double = ${val(mot.spring.iosDampingFraction)}
+
+        public static func standard(duration: Double = normal) -> Animation {
+            .timingCurve(${ePts.standard.join(', ')}, duration: duration)
+        }
+
+        public static func decelerate(duration: Double = sheet) -> Animation {
+            .timingCurve(${ePts.decelerate.join(', ')}, duration: duration)
+        }
+
+        public static func accelerate(duration: Double = fast) -> Animation {
+            .timingCurve(${ePts.accelerate.join(', ')}, duration: duration)
+        }
+
+        public static let spring: Animation = .spring(response: springResponse, dampingFraction: springDampingFraction)
+    }
+
+    public enum ZIndex {
+${zKeys.map((k) => `        public static let ${k}: Double = ${val(z[k])}`).join('\n')}
+    }
+
+    public struct BreakpointSpec: Equatable, Sendable {
+        public let minWidth: CGFloat
+        public let columns: Int
+        public let gutter: CGFloat
+        public let margin: CGFloat
+    }
+
+    public enum Breakpoints {
+${bpEntries.map(([k, swiftName]) => {
+  const b = bp[k];
+  return `        public static let ${swiftName} = BreakpointSpec(minWidth: ${val(b.minPx)}, columns: ${val(b.columns)}, gutter: ${val(b.gutterPx)}, margin: ${val(b.marginPx)})`;
+}).join('\n')}
+    }
+
+    public enum IndicLineHeight {
+        public static let en: CGFloat = ${val(ty.indicLineHeight.en)}
+        public static let te: CGFloat = ${val(ty.indicLineHeight.te)}
+        public static let hi: CGFloat = ${val(ty.indicLineHeight.hi)}
+        public static let useMinHeightNeverFixed: Bool = ${val(tt.useMinHeightNeverFixedHeight)}
     }
 
     public enum TouchTarget {
-        public static let minSize: CGFloat = ${tokens.touchTarget.iosMinPt}
-        public static let homeIndicatorPadding: CGFloat = ${tokens.safeArea.iosHomeIndicatorPt}
+        public static let minSize: CGFloat = ${val(tt.iosMinPt)}
+        public static let useMinHeightNeverFixed: Bool = ${val(tt.useMinHeightNeverFixedHeight)}
+        public static let topNotchPadding: CGFloat = ${val(sa.iosTopNotchPt)}
+        public static let homeIndicatorPadding: CGFloat = ${val(sa.iosHomeIndicatorPt)}
     }
 
     public enum Interaction {
-        public static let focusRing = Color(hex: ${hexSwift(tokens.interaction.focusRing.$value)})
-        public static let hoverTint = Color(hex: ${hexSwift(tokens.interaction.hoverTint.$value)})
-        public static let pressedDark = Color(hex: ${hexSwift(tokens.interaction.pressedDark.$value)})
-        public static let disabledBg = Color(hex: ${hexSwift(tokens.interaction.disabledBg.$value)})
-        public static let disabledFg = Color(hex: ${hexSwift(tokens.interaction.disabledFg.$value)})
+        public static let focusRing = Color(hex: ${hexSwift(val(inter.focusRing))})
+        public static let hoverTint = Color(hex: ${hexSwift(val(inter.hoverTint))})
+        public static let pressedDark = Color(hex: ${hexSwift(val(inter.pressedDark))})
+        public static let disabledBg = Color(hex: ${hexSwift(val(inter.disabledBg))})
+        public static let disabledFg = Color(hex: ${hexSwift(val(inter.disabledFg))})
     }
 
     public enum Typography {
-        public static let kpi = Font.custom("Fraunces", size: ${tokens.typography.scale.kpi.size}, relativeTo: .largeTitle).weight(.semibold).monospacedDigit()
-        public static let title = Font.custom("Fraunces", size: ${tokens.typography.scale.title.size}, relativeTo: .title).weight(.semibold)
-        public static let section = Font.custom("Fraunces", size: ${tokens.typography.scale.section.size}, relativeTo: .title3).weight(.semibold)
-        public static let body = Font.system(size: ${tokens.typography.scale.body.size}, weight: .regular)
-        public static let bodyStrong = Font.system(size: ${tokens.typography.scale.bodyMedium.size}, weight: .semibold)
-        public static let caption = Font.system(size: ${tokens.typography.scale.caption.size}, weight: .medium)
-        public static let money = Font.custom("IBM Plex Mono", size: ${tokens.typography.scale.body.size}, relativeTo: .body).weight(.semibold).monospacedDigit()
+        public static let kpi = Font.custom("Fraunces", size: ${val(ty.scale.kpi.size)}, relativeTo: .largeTitle).weight(.semibold).monospacedDigit()
+        public static let title = Font.custom("Fraunces", size: ${val(ty.scale.title.size)}, relativeTo: .title).weight(.semibold)
+        public static let section = Font.custom("Fraunces", size: ${val(ty.scale.section.size)}, relativeTo: .title3).weight(.semibold)
+        public static let body = Font.system(size: ${val(ty.scale.body.size)}, weight: .regular)
+        public static let bodyStrong = Font.system(size: ${val(ty.scale.bodyMedium.size)}, weight: .semibold)
+        public static let caption = Font.system(size: ${val(ty.scale.caption.size)}, weight: .medium)
+        public static let money = Font.custom("IBM Plex Mono", size: ${val(ty.scale.body.size)}, relativeTo: .body).weight(.semibold).monospacedDigit()
+    }
+}
+
+public extension View {
+    /// Applies a canonical AtithiOps elevation shadow (levels 0..4) using deep ink tint.
+    func aoElevation(_ spec: AtithiTheme.ElevationSpec) -> some View {
+        self
+            .shadow(color: AtithiTheme.Colors.ink.opacity(spec.primaryOpacity), radius: spec.primaryRadius, x: 0, y: spec.primaryY)
+            .shadow(color: AtithiTheme.Colors.ink.opacity(spec.secondaryOpacity), radius: spec.secondaryRadius, x: 0, y: spec.secondaryY)
+    }
+
+    /// Enforces Indic-safe minimum touch target (never fixed height) so matras never clip at 200% Dynamic Type.
+    func aoTouchTarget() -> some View {
+        self.frame(minWidth: AtithiTheme.TouchTarget.minSize, minHeight: AtithiTheme.TouchTarget.minSize)
     }
 }
 
@@ -290,13 +514,17 @@ public extension Color {
 }
 `;
 
+// ---------------------------------------------------------------------------
+// Generate Android Jetpack Compose M3 (android.kt)
+// ---------------------------------------------------------------------------
 const hexKt = (h) => '0xFF' + h.replace('#', '').toUpperCase();
-const kotlin = `// GENERATED FROM ui-kit/tokens/tokens.json — DO NOT EDIT MANUALLY.
+const kotlin = `// GENERATED FROM ui-kit/tokens/tokens.json (v${version}) — DO NOT EDIT MANUALLY.
 // Run: node ui-kit/scripts/generate-tokens.mjs
 // Light Mode ONLY (NO dark mode by owner mandate).
 
 package com.atithiops.uikit
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -304,58 +532,103 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+data class AtithiBreakpointSpec(
+    val minWidth: Dp,
+    val columns: Int,
+    val gutter: Dp,
+    val margin: Dp
+)
+
 object AtithiThemeTokens {
-    val Canvas = Color(${hexKt(c.surface.canvas.$value)})
-    val Surface = Color(${hexKt(c.surface.card.$value)})
-    val Tonal = Color(${hexKt(c.surface.tonal.$value)})
-    val TonalSoft = Color(${hexKt(c.surface.tonalSoft.$value)})
+    const val Version = "${version}"
+    const val Mode = "light-only"
 
-    val Hairline = Color(${hexKt(c.border.hairline.$value)})
-    val BorderStrong = Color(${hexKt(c.border.strong.$value)})
-    val BorderControl = Color(${hexKt(c.border.control.$value)})
+    val Canvas = Color(${hexKt(val(c.surface.canvas))})
+    val Surface = Color(${hexKt(val(c.surface.card))})
+    val Tonal = Color(${hexKt(val(c.surface.tonal))})
+    val TonalSoft = Color(${hexKt(val(c.surface.tonalSoft))})
 
-    val Ink = Color(${hexKt(c.text.primary.$value)})
-    val InkSoft = Color(${hexKt(c.text.secondary.$value)})
-    val Muted = Color(${hexKt(c.text.muted.$value)})
-    val Inverse = Color(${hexKt(c.text.inverse.$value)})
+    val Hairline = Color(${hexKt(val(c.border.hairline))})
+    val BorderStrong = Color(${hexKt(val(c.border.strong))})
+    val BorderControl = Color(${hexKt(val(c.border.control))})
 
-    val Petrol = Color(${hexKt(c.brand.petrol.$value)})
-    val PetrolDark = Color(${hexKt(c.brand.petrolDark.$value)})
-    val PetrolTint = Color(${hexKt(c.brand.petrolTint.$value)})
-    val PetrolBorder = Color(${hexKt(c.brand.petrolBorder.$value)})
-    val Brass = Color(${hexKt(c.brand.brass.$value)})
-    val BrassTint = Color(${hexKt(c.brand.brassTint.$value)})
-    val BrassBorder = Color(${hexKt(c.brand.brassBorder.$value)})
-    val BrassChart = Color(${hexKt(c.brand.brassChart.$value)})
+    val Ink = Color(${hexKt(val(c.text.primary))})
+    val InkSoft = Color(${hexKt(val(c.text.secondary))})
+    val Muted = Color(${hexKt(val(c.text.muted))})
+    val Inverse = Color(${hexKt(val(c.text.inverse))})
 
-    val SuccessFg = Color(${hexKt(c.semantic.success.fg.$value)})
-    val SuccessBg = Color(${hexKt(c.semantic.success.bg.$value)})
-    val SuccessBorder = Color(${hexKt(c.semantic.success.border.$value)})
-    val WarnFg = Color(${hexKt(c.semantic.warning.fg.$value)})
-    val WarnBg = Color(${hexKt(c.semantic.warning.bg.$value)})
-    val WarnBorder = Color(${hexKt(c.semantic.warning.border.$value)})
-    val DangerFg = Color(${hexKt(c.semantic.danger.fg.$value)})
-    val DangerBg = Color(${hexKt(c.semantic.danger.bg.$value)})
-    val DangerBorder = Color(${hexKt(c.semantic.danger.border.$value)})
+    val Petrol = Color(${hexKt(val(c.brand.petrol))})
+    val PetrolDark = Color(${hexKt(val(c.brand.petrolDark))})
+    val PetrolTint = Color(${hexKt(val(c.brand.petrolTint))})
+    val PetrolBorder = Color(${hexKt(val(c.brand.petrolBorder))})
+    val Brass = Color(${hexKt(val(c.brand.brass))})
+    val BrassTint = Color(${hexKt(val(c.brand.brassTint))})
+    val BrassBorder = Color(${hexKt(val(c.brand.brassBorder))})
+    val BrassChart = Color(${hexKt(val(c.brand.brassChart))})
 
-    val SpaceXs = ${tokens.spacing.xs}.dp
-    val SpaceSm = ${tokens.spacing.sm}.dp
-    val SpaceMd = ${tokens.spacing.md}.dp
-    val SpaceLg = ${tokens.spacing.lg}.dp
-    val SpaceXl = ${tokens.spacing.xl}.dp
-    val Space2xl = ${tokens.spacing['2xl']}.dp
-    val Space3xl = ${tokens.spacing['3xl']}.dp
+    val SuccessFg = Color(${hexKt(val(c.semantic.success.fg))})
+    val SuccessBg = Color(${hexKt(val(c.semantic.success.bg))})
+    val SuccessBorder = Color(${hexKt(val(c.semantic.success.border))})
+    val WarnFg = Color(${hexKt(val(c.semantic.warning.fg))})
+    val WarnBg = Color(${hexKt(val(c.semantic.warning.bg))})
+    val WarnBorder = Color(${hexKt(val(c.semantic.warning.border))})
+    val DangerFg = Color(${hexKt(val(c.semantic.danger.fg))})
+    val DangerBg = Color(${hexKt(val(c.semantic.danger.bg))})
+    val DangerBorder = Color(${hexKt(val(c.semantic.danger.border))})
 
-    val MinTouchTarget = ${tokens.touchTarget.androidMinDp}.dp
-    val NavBarSafePadding = ${tokens.safeArea.androidNavBarDp}.dp
-    val FocusRing = Color(${hexKt(tokens.interaction.focusRing.$value)})
-    val HoverTint = Color(${hexKt(tokens.interaction.hoverTint.$value)})
-    val PressedDark = Color(${hexKt(tokens.interaction.pressedDark.$value)})
-    val DisabledBg = Color(${hexKt(tokens.interaction.disabledBg.$value)})
-    val DisabledFg = Color(${hexKt(tokens.interaction.disabledFg.$value)})
+    val SpaceXs = ${val(sp.xs)}.dp
+    val SpaceSm = ${val(sp.sm)}.dp
+    val SpaceMd = ${val(sp.md)}.dp
+    val SpaceLg = ${val(sp.lg)}.dp
+    val SpaceXl = ${val(sp.xl)}.dp
+    val Space2xl = ${val(sp['2xl'])}.dp
+    val Space3xl = ${val(sp['3xl'])}.dp
+
+    // Always apply Modifier.defaultMinSize(minHeight = MinTouchTarget) — NEVER fixed height.
+    val MinTouchTarget = ${val(tt.androidMinDp)}.dp
+    const val UseMinHeightNeverFixed = ${val(tt.useMinHeightNeverFixedHeight)}
+    val NavBarSafePadding = ${val(sa.androidNavBarDp)}.dp
+
+    val FocusRing = Color(${hexKt(val(inter.focusRing))})
+    val HoverTint = Color(${hexKt(val(inter.hoverTint))})
+    val PressedDark = Color(${hexKt(val(inter.pressedDark))})
+    val DisabledBg = Color(${hexKt(val(inter.disabledBg))})
+    val DisabledFg = Color(${hexKt(val(inter.disabledFg))})
+
+    object Elevation {
+${['0', '1', '2', '3', '4'].map((lv) => `        val E${lv}: Dp = ${elev[lv].androidDp}.dp`).join('\n')}
+    }
+
+    object Motion {
+${durKeys.map((k) => `        const val ${pascal(k)}Ms: Int = ${val(mot.durationsMs[k])}`).join('\n')}
+        const val ReducedMotionMaxMs: Int = 1
+
+        val EaseStandard = CubicBezierEasing(${ePts.standard.map((n) => `${fmtFloat(n)}f`).join(', ')})
+        val EaseDecelerate = CubicBezierEasing(${ePts.decelerate.map((n) => `${fmtFloat(n)}f`).join(', ')})
+        val EaseAccelerate = CubicBezierEasing(${ePts.accelerate.map((n) => `${fmtFloat(n)}f`).join(', ')})
+    }
+
+    object ZIndex {
+${zKeys.map((k) => `        const val ${pascal(k)}: Float = ${val(z[k])}f`).join('\n')}
+    }
+
+    object Breakpoints {
+${bpEntries.map(([k, , ktName]) => {
+  const b = bp[k];
+  return `        val ${ktName} = AtithiBreakpointSpec(minWidth = ${val(b.minPx)}.dp, columns = ${val(b.columns)}, gutter = ${val(b.gutterPx)}.dp, margin = ${val(b.marginPx)}.dp)`;
+}).join('\n')}
+    }
+
+    object IndicLineHeight {
+        const val En: Float = ${val(ty.indicLineHeight.en)}f
+        const val Te: Float = ${val(ty.indicLineHeight.te)}f
+        const val Hi: Float = ${val(ty.indicLineHeight.hi)}f
+        const val UseMinHeightNeverFixed: Boolean = ${val(tt.useMinHeightNeverFixedHeight)}
+    }
 }
 
 val AtithiLightColorScheme = lightColorScheme(
@@ -382,57 +655,65 @@ val AtithiLightColorScheme = lightColorScheme(
 )
 
 val AtithiShapes = Shapes(
-    small = RoundedCornerShape(${tokens.radius.sm}.dp),
-    medium = RoundedCornerShape(${tokens.radius.lg}.dp),
-    large = RoundedCornerShape(${tokens.radius.card}.dp),
-    extraLarge = RoundedCornerShape(${tokens.radius.hero}.dp)
+    small = RoundedCornerShape(${val(rad.sm)}.dp),
+    medium = RoundedCornerShape(${val(rad.lg)}.dp),
+    large = RoundedCornerShape(${val(rad.card)}.dp),
+    extraLarge = RoundedCornerShape(${val(rad.hero)}.dp)
 )
 
 val AtithiTypography = Typography(
     displaySmall = TextStyle(
-        fontSize = ${tokens.typography.scale.kpi.size}.sp,
-        lineHeight = ${tokens.typography.scale.kpi.lineHeight}.sp,
+        fontSize = ${val(ty.scale.kpi.size)}.sp,
+        lineHeight = ${val(ty.scale.kpi.lineHeight)}.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.9).sp,
         fontFeatureSettings = "tnum"
     ),
     headlineMedium = TextStyle(
-        fontSize = ${tokens.typography.scale.title.size}.sp,
-        lineHeight = ${tokens.typography.scale.title.lineHeight}.sp,
+        fontSize = ${val(ty.scale.title.size)}.sp,
+        lineHeight = ${val(ty.scale.title.lineHeight)}.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.7).sp
     ),
     titleMedium = TextStyle(
-        fontSize = ${tokens.typography.scale.section.size}.sp,
-        lineHeight = ${tokens.typography.scale.section.lineHeight}.sp,
+        fontSize = ${val(ty.scale.section.size)}.sp,
+        lineHeight = ${val(ty.scale.section.lineHeight)}.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.3).sp
     ),
     bodyMedium = TextStyle(
-        fontSize = ${tokens.typography.scale.body.size}.sp,
-        lineHeight = ${tokens.typography.scale.body.lineHeight}.sp,
+        fontSize = ${val(ty.scale.body.size)}.sp,
+        lineHeight = ${val(ty.scale.body.lineHeight)}.sp,
         fontWeight = FontWeight.Normal
     ),
     labelSmall = TextStyle(
-        fontSize = ${tokens.typography.scale.overline.size}.sp,
-        lineHeight = ${tokens.typography.scale.overline.lineHeight}.sp,
+        fontSize = ${val(ty.scale.overline.size)}.sp,
+        lineHeight = ${val(ty.scale.overline.lineHeight)}.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.88.sp
     )
 )
 `;
 
-// Light-mode-only lint
-const banned = [/prefers-color-scheme\s*:\s*dark/i, /darkColorScheme/i];
+// ---------------------------------------------------------------------------
+// Gate 4: Generated-output Dark-Mode Ban Lint
+// ---------------------------------------------------------------------------
+const banned = [
+  /prefers-color-scheme\s*:\s*dark/i,
+  /darkColorScheme/i,
+  /preferredColorScheme\s*\(\s*\.dark\s*\)/i,
+];
 for (const [name, content] of [['web.css', css], ['ios.swift', swift], ['android.kt', kotlin]]) {
   for (const re of banned) {
     if (re.test(content)) {
-      console.error(`ERROR: Dark-mode pattern ${re} detected in generated ${name}!`);
-      process.exit(1);
+      failGate(`Dark-mode pattern ${re} detected in generated ${name}!`);
     }
   }
 }
 
+// ---------------------------------------------------------------------------
+// Gate 5: Write or CI Drift Check (--check)
+// ---------------------------------------------------------------------------
 const outputs = [
   ['web.css', css],
   ['ios.swift', swift],
@@ -444,8 +725,7 @@ for (const [name, content] of outputs) {
   if (checkOnly) {
     const existing = fs.existsSync(outPath) ? fs.readFileSync(outPath, 'utf8') : '';
     if (existing !== content) {
-      console.error(`DRIFT DETECTED: ${name} differs from generated output.`);
-      process.exit(1);
+      failGate(`DRIFT DETECTED: ${name} differs from generated output.`);
     }
     console.log(`SYNC OK: ${name}`);
   } else {
@@ -453,4 +733,4 @@ for (const [name, content] of outputs) {
     console.log(`WROTE: ${name}`);
   }
 }
-console.log('ALL TOKEN GATES PASSED (WCAG AA + Light-Mode-Only + Parity).');
+console.log(`ALL TOKEN GATES PASSED (v${version} · WCAG AA 15/15 + Source Light-Mode-Only + Full Native Parity).`);

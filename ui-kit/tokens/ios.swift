@@ -1,10 +1,13 @@
-// GENERATED FROM ui-kit/tokens/tokens.json — DO NOT EDIT MANUALLY.
+// GENERATED FROM ui-kit/tokens/tokens.json (v3.4.0) — DO NOT EDIT MANUALLY.
 // Run: node ui-kit/scripts/generate-tokens.mjs
 // Light Mode ONLY (NO dark mode by owner mandate).
 
 import SwiftUI
 
 public enum AtithiTheme {
+    public static let version = "3.4.0"
+    public static let mode = "light-only"
+
     public enum Colors {
         public static let canvas = Color(hex: 0xF7F5F0)
         public static let surface = Color(hex: 0xFFFDFC)
@@ -59,8 +62,102 @@ public enum AtithiTheme {
         public static let pill: CGFloat = 999
     }
 
+    public struct ElevationSpec: Equatable, Sendable {
+        public let level: Int
+        public let primaryOpacity: Double
+        public let primaryRadius: CGFloat
+        public let primaryY: CGFloat
+        public let secondaryOpacity: Double
+        public let secondaryRadius: CGFloat
+        public let secondaryY: CGFloat
+    }
+
+    public enum Elevation {
+        public static let e0 = ElevationSpec(level: 0, primaryOpacity: 0.0, primaryRadius: 0, primaryY: 0, secondaryOpacity: 0.0, secondaryRadius: 0, secondaryY: 0)
+        public static let e1 = ElevationSpec(level: 1, primaryOpacity: 0.04, primaryRadius: 2, primaryY: 1, secondaryOpacity: 0.05, secondaryRadius: 6, secondaryY: 2)
+        public static let e2 = ElevationSpec(level: 2, primaryOpacity: 0.04, primaryRadius: 2, primaryY: 1, secondaryOpacity: 0.06, secondaryRadius: 12, secondaryY: 4)
+        public static let e3 = ElevationSpec(level: 3, primaryOpacity: 0.05, primaryRadius: 4, primaryY: 2, secondaryOpacity: 0.11, secondaryRadius: 34, secondaryY: 14)
+        public static let e4 = ElevationSpec(level: 4, primaryOpacity: 0.07, primaryRadius: 12, primaryY: 6, secondaryOpacity: 0.16, secondaryRadius: 56, secondaryY: 24)
+    }
+
+    public enum Motion {
+        public static let instantMs: Int = 0
+        public static let microMs: Int = 100
+        public static let fastMs: Int = 160
+        public static let normalMs: Int = 200
+        public static let slowMs: Int = 280
+        public static let sheetMs: Int = 320
+        public static let instant: Double = 0
+        public static let micro: Double = 0.1
+        public static let fast: Double = 0.16
+        public static let normal: Double = 0.2
+        public static let slow: Double = 0.28
+        public static let sheet: Double = 0.32
+        public static let reducedMotionDuration: Double = 0.001
+
+        public static let standardCurve: (Double, Double, Double, Double) = (0.2, 0.7, 0.3, 1)
+        public static let decelerateCurve: (Double, Double, Double, Double) = (0, 0, 0.2, 1)
+        public static let accelerateCurve: (Double, Double, Double, Double) = (0.4, 0, 1, 1)
+
+        public static let springResponse: Double = 0.32
+        public static let springDampingFraction: Double = 0.84
+
+        public static func standard(duration: Double = normal) -> Animation {
+            .timingCurve(0.2, 0.7, 0.3, 1, duration: duration)
+        }
+
+        public static func decelerate(duration: Double = sheet) -> Animation {
+            .timingCurve(0, 0, 0.2, 1, duration: duration)
+        }
+
+        public static func accelerate(duration: Double = fast) -> Animation {
+            .timingCurve(0.4, 0, 1, 1, duration: duration)
+        }
+
+        public static let spring: Animation = .spring(response: springResponse, dampingFraction: springDampingFraction)
+    }
+
+    public enum ZIndex {
+        public static let base: Double = 0
+        public static let sticky: Double = 10
+        public static let dropdown: Double = 20
+        public static let header: Double = 30
+        public static let drawer: Double = 40
+        public static let modalBackdrop: Double = 50
+        public static let modal: Double = 60
+        public static let popover: Double = 70
+        public static let toast: Double = 80
+        public static let tooltip: Double = 90
+        public static let sosOverlay: Double = 100
+    }
+
+    public struct BreakpointSpec: Equatable, Sendable {
+        public let minWidth: CGFloat
+        public let columns: Int
+        public let gutter: CGFloat
+        public let margin: CGFloat
+    }
+
+    public enum Breakpoints {
+        public static let xs = BreakpointSpec(minWidth: 0, columns: 4, gutter: 12, margin: 16)
+        public static let sm = BreakpointSpec(minWidth: 640, columns: 8, gutter: 16, margin: 20)
+        public static let md = BreakpointSpec(minWidth: 768, columns: 8, gutter: 16, margin: 24)
+        public static let lg = BreakpointSpec(minWidth: 1024, columns: 12, gutter: 20, margin: 28)
+        public static let xl = BreakpointSpec(minWidth: 1280, columns: 12, gutter: 24, margin: 32)
+        public static let xxl = BreakpointSpec(minWidth: 1536, columns: 12, gutter: 24, margin: 40)
+    }
+
+    public enum IndicLineHeight {
+        public static let en: CGFloat = 1.45
+        public static let te: CGFloat = 1.6
+        public static let hi: CGFloat = 1.55
+        public static let useMinHeightNeverFixed: Bool = true
+    }
+
     public enum TouchTarget {
         public static let minSize: CGFloat = 44
+        public static let useMinHeightNeverFixed: Bool = true
+        public static let topNotchPadding: CGFloat = 59
         public static let homeIndicatorPadding: CGFloat = 34
     }
 
@@ -80,6 +177,20 @@ public enum AtithiTheme {
         public static let bodyStrong = Font.system(size: 14, weight: .semibold)
         public static let caption = Font.system(size: 12, weight: .medium)
         public static let money = Font.custom("IBM Plex Mono", size: 14, relativeTo: .body).weight(.semibold).monospacedDigit()
+    }
+}
+
+public extension View {
+    /// Applies a canonical AtithiOps elevation shadow (levels 0..4) using deep ink tint.
+    func aoElevation(_ spec: AtithiTheme.ElevationSpec) -> some View {
+        self
+            .shadow(color: AtithiTheme.Colors.ink.opacity(spec.primaryOpacity), radius: spec.primaryRadius, x: 0, y: spec.primaryY)
+            .shadow(color: AtithiTheme.Colors.ink.opacity(spec.secondaryOpacity), radius: spec.secondaryRadius, x: 0, y: spec.secondaryY)
+    }
+
+    /// Enforces Indic-safe minimum touch target (never fixed height) so matras never clip at 200% Dynamic Type.
+    func aoTouchTarget() -> some View {
+        self.frame(minWidth: AtithiTheme.TouchTarget.minSize, minHeight: AtithiTheme.TouchTarget.minSize)
     }
 }
 

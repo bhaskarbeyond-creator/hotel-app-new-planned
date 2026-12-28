@@ -3,27 +3,45 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>AtithiOps V3 Reusable UI Kit — Web · Android · iOS</title>
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;600&family=Noto+Sans+Telugu:wght@400;600&display=swap" rel="stylesheet" />
+<title>AtithiOps V3.4.0 Reusable UI Kit — Web · Android · iOS</title>
+<!--
+  OPTIONAL progressive webfont enhancement (never required for offline/on-prem rendering).
+  Default preview uses crisp system-font fallback stacks with zero external network requests:
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;600&family=Noto+Sans+Telugu:wght@400;600&display=swap" rel="stylesheet" />
+-->
 <link rel="stylesheet" href="../tokens/web.css" />
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { background: var(--ao-canvas); color: var(--ao-ink); font-family: var(--ao-font-ui); font-size: 14px; line-height: 1.45; }
-  .top {
-    position: sticky; top: 0; z-index: 40;
-    background: rgba(247,245,240,0.95); backdrop-filter: blur(12px);
-    border-bottom: 1px solid var(--ao-border);
-    padding: 14px 28px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  html, body {
+    background: var(--ao-canvas);
+    color: var(--ao-ink);
+    font-family: var(--ao-font-ui);
+    font-size: 14px;
+    line-height: var(--ao-lh-en);
+    overflow-x: hidden;
   }
-  .mono { font-family: var(--ao-font-mono); font-variant-numeric: tabular-nums; }
+  .top {
+    position: sticky; top: 0; z-index: var(--ao-z-header);
+    background: rgba(247,245,240,0.96); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--ao-border);
+    padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .mono { font-family: var(--ao-font-mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .serif { font-family: var(--ao-font-display); }
-  .wrap { max-width: 1320px; margin: 0 auto; padding: 28px 24px 64px; display: flex; flex-direction: column; gap: 28px; }
+  .wrap { max-width: 1320px; width: 100%; margin: 0 auto; padding: 24px 16px 64px; display: flex; flex-direction: column; gap: 28px; }
   .section-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ao-brass); margin-bottom: 4px; }
-  .section-title { font-family: var(--ao-font-display); font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 14px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
-  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; }
+  .section-title { font-family: var(--ao-font-display); font-size: clamp(20px, 4vw, 24px); font-weight: 600; letter-spacing: -0.02em; margin-bottom: 14px; line-height: 1.25; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; }
+  .ill-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 12px; }
+  .ill-card {
+    padding: 12px; border-radius: var(--ao-radius-lg); border: 1px solid var(--ao-border);
+    background: var(--ao-surface); display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;
+  }
+  .ill-card img { width: 84px; height: 84px; display: block; }
+  .ill-card span { font-size: 12px; font-weight: 600; color: var(--ao-ink); }
   .swatch { padding: 12px; border-radius: 12px; border: 1px solid var(--ao-border); background: var(--ao-surface); }
   .swatch-box { height: 52px; border-radius: 9px; border: 1px solid rgba(19,37,50,0.08); margin-bottom: 8px; }
   .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid transparent; }
@@ -32,27 +50,33 @@
   .pill-warn { background: var(--ao-warn-bg); color: var(--ao-warn-fg); border-color: var(--ao-warn-border); }
   .pill-bad { background: var(--ao-danger-bg); color: var(--ao-danger-fg); border-color: var(--ao-danger-border); }
   .pill-petrol { background: var(--ao-petrol-tint); color: var(--ao-petrol); border-color: var(--ao-petrol-border); }
-  .btn { min-height: 44px; padding: 0 18px; border-radius: 10px; font-weight: 600; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; font-family: var(--ao-font-ui); }
+  .btn { min-height: var(--ao-touch-min); padding: 8px 18px; border-radius: 10px; font-weight: 600; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-family: var(--ao-font-ui); transition: background var(--ao-dur-fast) var(--ao-ease-standard); }
   .btn-primary { background: linear-gradient(135deg, var(--ao-petrol), var(--ao-petrol-dark)); color: #FFFDFC; border: 1px solid #0B272B; }
-  .btn-primary:disabled { background: var(--ao-tonal); color: var(--ao-muted); border-color: var(--ao-border); cursor: not-allowed; }
+  .btn-primary:disabled { background: var(--ao-disabled-bg); color: var(--ao-disabled-fg); border-color: var(--ao-border-control); cursor: not-allowed; }
   .btn-brass { background: var(--ao-brass-tint); color: var(--ao-brass); border: 1px solid var(--ao-brass-border); }
-  .btn-ghost { background: var(--ao-surface); color: var(--ao-ink); border: 1px solid var(--ao-border-strong); }
+  .btn-ghost { background: var(--ao-surface); color: var(--ao-ink); border: 1px solid var(--ao-border-control); }
   .btn-danger { background: var(--ao-danger-bg); color: var(--ao-danger-fg); border: 1px solid var(--ao-danger-border); }
-  .state-chip { padding: 8px 12px; border-radius: 10px; border: 1px solid var(--ao-border); background: var(--ao-surface); font-size: 12px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+  .state-chip { padding: 8px 12px; border-radius: 10px; border: 1px solid var(--ao-border); background: var(--ao-surface); font-size: 12px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; }
   .platform-badge { font-family: var(--ao-font-mono); font-size: 11px; padding: 4px 10px; border-radius: 999px; background: var(--ao-tonal); border: 1px solid var(--ao-border); color: var(--ao-ink-soft); }
-  .brand-dot { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, var(--ao-petrol), var(--ao-petrol-dark)); color: #F7F2E8; display: grid; place-items: center; font-family: var(--ao-font-display); font-weight: 600; font-size: 15px; }
+  .brand-dot { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, var(--ao-petrol), var(--ao-petrol-dark)); color: #F7F2E8; display: grid; place-items: center; font-family: var(--ao-font-display); font-weight: 600; font-size: 15px; flex-shrink: 0; }
+  .elev-card { padding: 14px; border-radius: var(--ao-radius-lg); background: var(--ao-surface); border: 1px solid var(--ao-border); }
+  .list-tight { margin-top: 8px; padding-left: 18px; color: var(--ao-ink-soft); font-size: 13px; line-height: 1.85; overflow-wrap: anywhere; }
+  @media (min-width: 640px) {
+    .top { padding: 14px 28px; }
+    .wrap { padding: 28px 24px 64px; }
+  }
 </style>
 </head>
 <body>
 <header class="top">
-  <div style="display:flex;align-items:center;gap:10px;">
-    <div class="brand-dot">A</div>
-    <div>
-      <div class="serif" style="font-size:17px;font-weight:600;">AtithiOps V3 · Reusable UI Kit</div>
-      <div style="font-size:11px;color:var(--ao-muted);font-weight:600;letter-spacing:0.05em;text-transform:uppercase;">Zero App Implementation · Tokens + 18 Components + 17 UX States</div>
+  <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+    <div class="brand-dot" aria-hidden="true">A</div>
+    <div style="min-width:0;">
+      <div class="serif" style="font-size:17px;font-weight:600;">AtithiOps V3.4.0 · Reusable UI Kit</div>
+      <div style="font-size:11px;color:var(--ao-muted);font-weight:600;letter-spacing:0.04em;text-transform:uppercase;">Zero App Edits · System Fonts Offline-Safe · Optional Webfonts</div>
     </div>
   </div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+  <div style="display:flex;gap:6px;flex-wrap:wrap;">
     <span class="platform-badge">Web · 44px · web.css</span>
     <span class="platform-badge">Android · 48dp · android.kt</span>
     <span class="platform-badge">iOS · 44pt · ios.swift</span>
@@ -62,31 +86,32 @@
 
 <main class="wrap">
   <section>
-    <div class="section-kicker">01 · Color &amp; Contrast Tokens (WCAG 2.1 AA >= 4.5:1)</div>
+    <div class="section-kicker">01 · Color &amp; Contrast Tokens (WCAG 2.1 AA · 15/15 PASS)</div>
     <h2 class="section-title">Warm Alabaster, Deep Petrol &amp; Champagne Brass</h2>
     <div class="grid">
       <div class="swatch"><div class="swatch-box" style="background:#F7F5F0;"></div><strong>Canvas</strong><div class="mono" style="font-size:11px;color:var(--ao-muted);">#F7F5F0 · App bg</div></div>
       <div class="swatch"><div class="swatch-box" style="background:#FFFDFC;"></div><strong>Surface</strong><div class="mono" style="font-size:11px;color:var(--ao-muted);">#FFFDFC · Card</div></div>
-      <div class="swatch"><div class="swatch-box" style="background:#132532;"></div><strong>Ink</strong><div class="mono" style="font-size:11px;color:var(--ao-muted);">#132532 · 14.3:1</div></div>
-      <div class="swatch"><div class="swatch-box" style="background:#14454C;"></div><strong>Petrol Primary</strong><div class="mono" style="font-size:11px;color:var(--ao-muted);">#14454C · 10.6:1</div></div>
-      <div class="swatch"><div class="swatch-box" style="background:#7A4E14;"></div><strong>Brass Text</strong><div class="mono" style="font-size:11px;color:var(--ao-muted);">#7A4E14 · 6.9:1 on tint</div></div>
-      <div class="swatch"><div class="swatch-box" style="background:#166534;"></div><strong>Success FG</strong><div class="mono" style="font-size:11px;color:var(--ao-muted);">#166534 · Verified</div></div>
+      <div class="swatch"><div class="swatch-box" style="background:#132532;"></div><strong>Ink</strong><div class="mono" style="font-size:11px;color:var(--ao-muted);">#132532 · 15.47:1</div></div>
+      <div class="swatch"><div class="swatch-box" style="background:#14454C;"></div><strong>Petrol Primary</strong><div class="mono" style="font-size:11px;color:var(--ao-muted);">#14454C · 10.43:1</div></div>
+      <div class="swatch"><div class="swatch-box" style="background:#7A4E14;"></div><strong>Brass Text</strong><div class="mono" style="font-size:11px;color:var(--ao-muted);">#7A4E14 · 6.55:1 on tint</div></div>
+      <div class="swatch"><div class="swatch-box" style="background:#8C6226;"></div><strong>Brass Chart</strong><div class="mono" style="font-size:11px;color:var(--ao-muted);">#8C6226 · 5.32:1 on card</div></div>
     </div>
   </section>
 
   <section>
-    <div class="section-kicker">02 · Typography Scale &amp; Multilingual Parity</div>
-    <h2 class="section-title">Fraunces Display + Inter UI + IBM Plex Mono Tabular Numerals</h2>
-    <div class="ao-card" style="padding:20px;display:flex;flex-direction:column;gap:12px;">
+    <div class="section-kicker">02 · Typography Scale &amp; Multilingual Parity (Indic minHeight Safe)</div>
+    <h2 class="section-title">Display + UI + Tabular Mono (Offline-Safe System Fallbacks)</h2>
+    <div class="ao-card" style="padding:18px;display:flex;flex-direction:column;gap:12px;">
       <div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:10px;border-bottom:1px solid var(--ao-border);padding-bottom:12px;">
-        <span class="serif" style="font-size:36px;font-weight:600;letter-spacing:-0.03em;">₹2,48,000.00</span>
-        <span class="mono" style="font-size:11px;color:var(--ao-muted);">KPI · Fraunces 36px/600 · tabular-nums</span>
+        <span class="serif" style="font-size:clamp(28px, 8vw, 36px);font-weight:600;letter-spacing:-0.03em;">₹2,48,000.00</span>
+        <span class="mono" style="font-size:11px;color:var(--ao-muted);">KPI · 36px/600 · tabular-nums</span>
       </div>
-      <div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:10px;border-bottom:1px solid var(--ao-border);padding-bottom:12px;">
-        <span style="font-size:15px;font-weight:500;">Scan check-in QR · చెక్-ఇన్ QR స్కాన్ చేయండి · चेक-इन QR स्कैन करें</span>
-        <span class="mono" style="font-size:11px;color:var(--ao-muted);">EN · తెలుగు · हिन्दी</span>
+      <div style="display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--ao-border);padding-bottom:12px;">
+        <span lang="en">Scan check-in QR <span class="mono" style="font-size:11px;color:var(--ao-muted);">(EN · lh 1.45)</span></span>
+        <span lang="te">చెక్-ఇన్ QR స్కాన్ చేయండి <span class="mono" style="font-size:11px;color:var(--ao-muted);">(TE · lh 1.60)</span></span>
+        <span lang="hi">चेक-इन QR स्कैन करें <span class="mono" style="font-size:11px;color:var(--ao-muted);">(HI · lh 1.55)</span></span>
       </div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
         <span class="pill pill-ok">₹0 Worker Fee Forever</span>
         <span class="pill pill-brass">★ Rotating Team Lead</span>
         <span class="pill pill-petrol">Bank ••••4821</span>
@@ -97,60 +122,95 @@
   </section>
 
   <section>
-    <div class="section-kicker">03 · Interactive Buttons &amp; Trust Primitives (44px Web/iOS · 48dp Android)</div>
+    <div class="section-kicker">03 · Canonical 5-Step Elevation Scale (0..4)</div>
+    <h2 class="section-title">Unified Web Box-Shadow · iOS Shadow · Android Dp</h2>
+    <div class="grid">
+      <div class="elev-card" style="box-shadow:var(--ao-elevation-0);"><strong>Level 0</strong><div class="mono" style="font-size:11px;color:var(--ao-muted);">none · 0dp · canvas</div></div>
+      <div class="elev-card" style="box-shadow:var(--ao-elevation-1);"><strong>Level 1</strong><div class="mono" style="font-size:11px;color:var(--ao-muted);">1dp · lifted chip</div></div>
+      <div class="elev-card" style="box-shadow:var(--ao-elevation-2);"><strong>Level 2</strong><div class="mono" style="font-size:11px;color:var(--ao-muted);">3dp · default card</div></div>
+      <div class="elev-card" style="box-shadow:var(--ao-elevation-3);"><strong>Level 3</strong><div class="mono" style="font-size:11px;color:var(--ao-muted);">6dp · popover / header</div></div>
+      <div class="elev-card" style="box-shadow:var(--ao-elevation-4);"><strong>Level 4</strong><div class="mono" style="font-size:11px;color:var(--ao-muted);">12dp · modal / SOS</div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-kicker">04 · Interactive Buttons &amp; Trust Primitives (min-height, never fixed height)</div>
     <h2 class="section-title">Clear Disabled States &amp; Keyboard Focus Rings</h2>
-    <div class="ao-card" style="padding:20px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+    <div class="ao-card" style="padding:18px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
       <button class="btn btn-primary ao-focus">Primary Action</button>
-      <button class="btn btn-brass ao-focus">⏱ Running Late</button>
+      <button class="btn btn-brass ao-focus">Running Late</button>
       <button class="btn btn-ghost ao-focus">Secondary Ghost</button>
-      <button class="btn btn-danger ao-focus">🛡 Emergency SOS</button>
+      <button class="btn btn-danger ao-focus">Emergency SOS</button>
       <button class="btn btn-primary" disabled>Approve (403 Self-Blocked)</button>
     </div>
   </section>
 
   <section>
-    <div class="section-kicker">04 · Mandatory 17-State UX Contract</div>
-    <h2 class="section-title">Zero Silent Failures Across Every Data-Backed Screen</h2>
-    <div class="grid">
-      <div class="state-chip"><span>1. loading</span><span class="pill pill-petrol">Skeleton</span></div>
-      <div class="state-chip"><span>2. empty</span><span class="pill pill-petrol">Next CTA</span></div>
-      <div class="state-chip"><span>3. populated</span><span class="pill pill-ok">Live</span></div>
-      <div class="state-chip"><span>4. partial</span><span class="pill pill-warn">Banner</span></div>
-      <div class="state-chip"><span>5. error-500</span><span class="pill pill-bad">Safe ID</span></div>
-      <div class="state-chip"><span>6. offline</span><span class="pill pill-warn">Queue N</span></div>
-      <div class="state-chip"><span>7. 401-unauth</span><span class="pill pill-warn">Re-Auth</span></div>
-      <div class="state-chip"><span>8. 403-forbidden</span><span class="pill pill-bad">Locked</span></div>
-      <div class="state-chip"><span>9. 409-conflict</span><span class="pill pill-warn">Refresh</span></div>
-      <div class="state-chip"><span>10. 429-rate-limit</span><span class="pill pill-warn">Cooldown</span></div>
-      <div class="state-chip"><span>11. 503-maint</span><span class="pill pill-bad">Fail-Closed</span></div>
-      <div class="state-chip"><span>12. stale-data</span><span class="pill pill-petrol">Timestamp</span></div>
-      <div class="state-chip"><span>13. batch-partial</span><span class="pill pill-warn">Report</span></div>
-      <div class="state-chip"><span>14. draft-safe</span><span class="pill pill-ok">In-Memory</span></div>
-      <div class="state-chip"><span>15. prepaid-empty</span><span class="pill pill-warn">Blocker</span></div>
-      <div class="state-chip"><span>16. doc-expired</span><span class="pill pill-bad">Hard-Block</span></div>
-      <div class="state-chip"><span>17. success-toast</span><span class="pill pill-ok">role=status</span></div>
+    <div class="section-kicker">05 · 12 In-House Geometric SVG Illustrations (MIT · Light Mode Only)</div>
+    <h2 class="section-title">Hospitality Motif Set (<code>ui-kit/illustrations/</code>)</h2>
+    <div class="ill-grid">
+      <div class="ill-card"><img src="../illustrations/brass-arch.svg" alt="Brass Arch" /><span>Brass Arch</span></div>
+      <div class="ill-card"><img src="../illustrations/banquet-key.svg" alt="Banquet Key" /><span>Banquet Key</span></div>
+      <div class="ill-card"><img src="../illustrations/check-in-qr.svg" alt="Check-in QR" /><span>Check-in QR</span></div>
+      <div class="ill-card"><img src="../illustrations/zero-fee-shield.svg" alt="Zero-Fee Shield" /><span>Zero-Fee Shield</span></div>
+      <div class="ill-card"><img src="../illustrations/team-lead-star.svg" alt="Team Lead Star" /><span>Team Lead Star</span></div>
+      <div class="ill-card"><img src="../illustrations/verified-bell.svg" alt="Verified Bell" /><span>Verified Bell</span></div>
+      <div class="ill-card"><img src="../illustrations/receipt-ledger.svg" alt="Receipt Ledger" /><span>Receipt Ledger</span></div>
+      <div class="ill-card"><img src="../illustrations/offline-cloud.svg" alt="Offline Cloud" /><span>Offline Cloud</span></div>
+      <div class="ill-card"><img src="../illustrations/calendar-gala.svg" alt="Calendar Gala" /><span>Calendar Gala</span></div>
+      <div class="ill-card"><img src="../illustrations/rangoli-arc.svg" alt="Rangoli Arc" /><span>Rangoli Arc</span></div>
+      <div class="ill-card"><img src="../illustrations/thali-ring.svg" alt="Thali Ring" /><span>Thali Ring</span></div>
+      <div class="ill-card"><img src="../illustrations/safe-lock.svg" alt="Safe Lock" /><span>Safe Lock</span></div>
     </div>
   </section>
 
   <section>
-    <div class="section-kicker">05 · Exact Platform Parity Files (Ready for Review — Zero App Edits)</div>
+    <div class="section-kicker">06 · Canonical 17 Component UX States</div>
+    <h2 class="section-title">Zero Silent Failures Across All 100 Canonical Elements</h2>
+    <div class="grid">
+      <div class="state-chip"><span>1. default</span><span class="pill pill-ok">Ready</span></div>
+      <div class="state-chip"><span>2. hover</span><span class="pill pill-petrol">Pointer</span></div>
+      <div class="state-chip"><span>3. focus</span><span class="pill pill-petrol">2px Ring</span></div>
+      <div class="state-chip"><span>4. active</span><span class="pill pill-petrol">Current</span></div>
+      <div class="state-chip"><span>5. disabled</span><span class="pill pill-warn">Locked</span></div>
+      <div class="state-chip"><span>6. loading</span><span class="pill pill-petrol">Spinner</span></div>
+      <div class="state-chip"><span>7. empty</span><span class="pill pill-petrol">Next CTA</span></div>
+      <div class="state-chip"><span>8. error</span><span class="pill pill-bad">Safe ID</span></div>
+      <div class="state-chip"><span>9. success</span><span class="pill pill-ok">Verified</span></div>
+      <div class="state-chip"><span>10. warning</span><span class="pill pill-warn">Check</span></div>
+      <div class="state-chip"><span>11. selected</span><span class="pill pill-petrol">Chosen</span></div>
+      <div class="state-chip"><span>12. checked</span><span class="pill pill-ok">On</span></div>
+      <div class="state-chip"><span>13. indeterminate</span><span class="pill pill-brass">Mixed</span></div>
+      <div class="state-chip"><span>14. readonly</span><span class="pill pill-petrol">Locked</span></div>
+      <div class="state-chip"><span>15. skeleton</span><span class="pill pill-petrol">Pulse</span></div>
+      <div class="state-chip"><span>16. offline</span><span class="pill pill-warn">Queue N</span></div>
+      <div class="state-chip"><span>17. pressed</span><span class="pill pill-petrol">Tactile</span></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-kicker">07 · Exact Platform Parity Files (v3.4.0 · Zero App Edits)</div>
     <h2 class="section-title">Single Source of Truth in <code>ui-kit/</code></h2>
     <div class="grid-2">
       <div class="ao-card" style="padding:18px;">
         <strong>Design Tokens &amp; Specs</strong>
-        <ul style="margin-top:8px;padding-left:18px;color:var(--ao-ink-soft);font-size:13px;line-height:1.9;" class="mono">
-          <li>ui-kit/tokens/tokens.json (W3C DTCG)</li>
+        <ul class="list-tight mono">
+          <li>ui-kit/tokens/tokens.json (W3C DTCG v3.4.0)</li>
+          <li>ui-kit/tokens/elevation-motion-z.json (parity-checked)</li>
+          <li>ui-kit/tokens/media-packs.json (icons + M3 privacy + 12 SVGs)</li>
           <li>ui-kit/tokens/web.css (CSS Custom Properties)</li>
           <li>ui-kit/tokens/ios.swift (SwiftUI 44pt)</li>
           <li>ui-kit/tokens/android.kt (Compose M3 48dp)</li>
         </ul>
       </div>
       <div class="ao-card" style="padding:18px;">
-        <strong>Documentation &amp; Preview</strong>
-        <ul style="margin-top:8px;padding-left:18px;color:var(--ao-ink-soft);font-size:13px;line-height:1.9;" class="mono">
-          <li>ui-kit/README.md</li>
-          <li>ui-kit/components/COMPONENT_CATALOG.md (18×17)</li>
-          <li>ui-kit/preview/index.html (live gallery)</li>
+        <strong>Assets, Catalog &amp; Generator</strong>
+        <ul class="list-tight mono">
+          <li>ui-kit/illustrations/ (12 MIT geometric SVGs + LICENSE)</li>
+          <li>ui-kit/scripts/generate-tokens.mjs (--check drift gate)</li>
+          <li>ui-kit/components/COMPONENT_CATALOG.md (100×17 matrix)</li>
+          <li>ui-kit/README.md (adoption &amp; trust rules)</li>
+          <li>ui-kit/preview/index.html (mobile-safe 375px gallery)</li>
         </ul>
       </div>
     </div>

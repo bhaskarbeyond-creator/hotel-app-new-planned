@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" fill="none" role="img" aria-labelledby="title-safe-lock">
+  <title id="title-safe-lock">Safe Lock</title>
+  <rect x="6" y="6" width="108" height="108" rx="20" fill="#F7F5F0" stroke="#E2DED6" stroke-width="1.5"/>
+  <path d="M40 52V40C40 28.954 48.954 20 60 20C71.046 20 80 28.954 80 40V52" stroke="#14454C" stroke-width="6" stroke-linecap="round"/>
+  <rect x="26" y="50" width="68" height="48" rx="12" fill="#FFFDFC" stroke="#132532" stroke-width="2.8"/>
+  <rect x="34" y="58" width="52" height="32" rx="7" fill="#FBF4E6" stroke="#8C6226" stroke-width="1.8"/>
+  <circle cx="60" cy="71" r="6" fill="#14454C"/>
+  <rect x="57" y="75" width="6" height="9" rx="3" fill="#132532"/>
+</svg>

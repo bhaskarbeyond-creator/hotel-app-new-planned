@@ -1,4 +1,4 @@
-/* GENERATED FROM ui-kit/tokens/tokens.json — DO NOT EDIT MANUALLY.
+/* GENERATED FROM ui-kit/tokens/tokens.json (v3.4.0) — DO NOT EDIT MANUALLY.
  * Run: node ui-kit/scripts/generate-tokens.mjs
  * Light Mode ONLY (NO dark mode by owner mandate).
  */
@@ -44,8 +44,8 @@
 
   /* Typography & Indic Line Heights */
   --ao-font-display: Fraunces, Georgia, serif;
-  --ao-font-ui: Inter, Noto Sans Telugu, Noto Sans Devanagari, system-ui, sans-serif;
-  --ao-font-mono: IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ao-font-ui: Inter, "Noto Sans Telugu", "Noto Sans Devanagari", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ao-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --ao-lh-en: 1.45;
   --ao-lh-te: 1.6;
   --ao-lh-hi: 1.55;
@@ -67,29 +67,79 @@
   --ao-radius-hero: 18px;
   --ao-radius-pill: 999px;
 
-  /* Elevation, Interaction & Motion */
-  --ao-shadow-sm: 0 1px 2px rgba(19,37,50,0.04), 0 4px 12px -4px rgba(19,37,50,0.06);
-  --ao-shadow-md: 0 2px 4px rgba(19,37,50,0.05), 0 14px 34px -12px rgba(19,37,50,0.11);
+  /* Canonical Elevation Scale (0..4) */
+  --ao-elevation-0: none;
+  --ao-elevation-1: 0 1px 2px rgba(19,37,50,0.04), 0 2px 6px -2px rgba(19,37,50,0.05);
+  --ao-elevation-2: 0 1px 2px rgba(19,37,50,0.04), 0 4px 12px -4px rgba(19,37,50,0.06);
+  --ao-elevation-3: 0 2px 4px rgba(19,37,50,0.05), 0 14px 34px -12px rgba(19,37,50,0.11);
+  --ao-elevation-4: 0 6px 12px rgba(19,37,50,0.07), 0 24px 56px -18px rgba(19,37,50,0.16);
+
+  /* Interaction States */
   --ao-focus-ring: #14454C;
   --ao-hover-tint: #E8F1F2;
   --ao-pressed-dark: #0D3035;
   --ao-disabled-bg: #EFEEE9;
   --ao-disabled-fg: #52606C;
-  --ao-ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+
+  /* Canonical Motion Durations & Easings */
+  --ao-dur-instant: 0ms;
+  --ao-dur-micro: 100ms;
   --ao-dur-fast: 160ms;
   --ao-dur-normal: 200ms;
-  --ao-touch-min: 44px;
+  --ao-dur-slow: 280ms;
+  --ao-dur-sheet: 320ms;
+  --ao-ease-standard: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --ao-ease-decelerate: cubic-bezier(0.0, 0.0, 0.2, 1);
+  --ao-ease-accelerate: cubic-bezier(0.4, 0.0, 1, 1);
+  --ao-ease: var(--ao-ease-standard);
 
-  /* Z-Index */
+  /* Touch Targets & Safe Areas (Always use min-height, never fixed height) */
+  --ao-touch-min: 44px;
+  --ao-safe-ios-top: 59px;
+  --ao-safe-ios-bottom: 34px;
+  --ao-safe-android-nav: 48px;
+
+  /* Canonical Z-Index / Layering Scale (0..100) */
+  --ao-z-base: 0;
   --ao-z-sticky: 10;
   --ao-z-dropdown: 20;
   --ao-z-header: 30;
   --ao-z-drawer: 40;
+  --ao-z-modal-backdrop: 50;
   --ao-z-modal: 60;
+  --ao-z-popover: 70;
   --ao-z-toast: 80;
-  --ao-z-sos: 100;
+  --ao-z-tooltip: 90;
+  --ao-z-sos-overlay: 100;
+
+  /* Canonical Responsive Breakpoints (xs..2xl) */
+  --ao-bp-xs: 0px;
+  --ao-bp-sm: 640px;
+  --ao-bp-md: 768px;
+  --ao-bp-lg: 1024px;
+  --ao-bp-xl: 1280px;
+  --ao-bp-2xl: 1536px;
+  --ao-bp-xs-cols: 4;
+  --ao-bp-sm-cols: 8;
+  --ao-bp-md-cols: 8;
+  --ao-bp-lg-cols: 12;
+  --ao-bp-xl-cols: 12;
+  --ao-bp-2xl-cols: 12;
+  --ao-bp-xs-gutter: 12px;
+  --ao-bp-sm-gutter: 16px;
+  --ao-bp-md-gutter: 16px;
+  --ao-bp-lg-gutter: 20px;
+  --ao-bp-xl-gutter: 24px;
+  --ao-bp-2xl-gutter: 24px;
+  --ao-bp-xs-margin: 16px;
+  --ao-bp-sm-margin: 20px;
+  --ao-bp-md-margin: 24px;
+  --ao-bp-lg-margin: 28px;
+  --ao-bp-xl-margin: 32px;
+  --ao-bp-2xl-margin: 40px;
 }
 
+:lang(en) { line-height: var(--ao-lh-en); }
 :lang(te) { line-height: var(--ao-lh-te); }
 :lang(hi) { line-height: var(--ao-lh-hi); }
 
@@ -102,11 +152,17 @@
   background: var(--ao-surface);
   border: 1px solid var(--ao-border);
   border-radius: var(--ao-radius-card);
-  box-shadow: var(--ao-shadow-sm);
+  box-shadow: var(--ao-elevation-2);
+}
+
+/* Indic-safe touch target: ALWAYS min-height, NEVER fixed height */
+.ao-touch-target {
+  min-width: var(--ao-touch-min);
+  min-height: var(--ao-touch-min);
 }
 
 .ao-focus:focus-visible {
-  outline: 2px solid var(--ao-petrol);
+  outline: 2px solid var(--ao-focus-ring);
   outline-offset: 2px;
 }
 
@@ -114,5 +170,6 @@
   * {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

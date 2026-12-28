@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" fill="none" role="img" aria-labelledby="title-verified-bell">
+  <title id="title-verified-bell">Verified Bell</title>
+  <rect x="6" y="6" width="108" height="108" rx="20" fill="#F7F5F0" stroke="#E2DED6" stroke-width="1.5"/>
+  <rect x="52" y="28" width="16" height="6" rx="3" fill="#8C6226"/>
+  <circle cx="60" cy="24" r="4.5" fill="#7A4E14"/>
+  <path d="M26 78C26 57.013 41.222 36 60 36C78.778 36 94 57.013 94 78H26Z" fill="#FFFDFC" stroke="#14454C" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M36 74C38 59 47 46 60 44" stroke="#8C6226" stroke-width="2.5" stroke-linecap="round"/>
+  <rect x="19" y="78" width="82" height="10" rx="5" fill="#14454C"/>
+  <rect x="25" y="88" width="70" height="6" rx="3" fill="#132532"/>
+  <circle cx="84" cy="40" r="14" fill="#FBF4E6" stroke="#8C6226" stroke-width="2.5"/>
+  <path d="M78 40L82 44L90 36" stroke="#14454C" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

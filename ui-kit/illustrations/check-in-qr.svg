@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" fill="none" role="img" aria-labelledby="title-check-in-qr">
+  <title id="title-check-in-qr">Check-in QR</title>
+  <rect x="6" y="6" width="108" height="108" rx="20" fill="#F7F5F0" stroke="#E2DED6" stroke-width="1.5"/>
+  <rect x="24" y="24" width="72" height="72" rx="12" fill="#FFFDFC" stroke="#E2DED6" stroke-width="2"/>
+  <path d="M22 38V26C22 23.791 23.791 22 26 22H38" stroke="#14454C" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M82 22H94C96.209 22 98 23.791 98 26V38" stroke="#14454C" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M98 82V94C98 96.209 96.209 98 94 98H82" stroke="#14454C" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M38 98H26C23.791 98 22 96.209 22 94V82" stroke="#14454C" stroke-width="3.5" stroke-linecap="round"/>
+  <rect x="34" y="34" width="20" height="20" rx="3" stroke="#132532" stroke-width="2.5" fill="#FBF4E6"/>
+  <rect x="40" y="40" width="8" height="8" rx="1.5" fill="#132532"/>
+  <rect x="66" y="34" width="20" height="20" rx="3" stroke="#132532" stroke-width="2.5" fill="#EFEEE9"/>
+  <rect x="72" y="40" width="8" height="8" rx="1.5" fill="#14454C"/>
+  <rect x="34" y="66" width="20" height="20" rx="3" stroke="#132532" stroke-width="2.5" fill="#EFEEE9"/>
+  <rect x="40" y="72" width="8" height="8" rx="1.5" fill="#14454C"/>
+  <rect x="66" y="66" width="9" height="9" rx="1.5" fill="#8C6226"/>
+  <rect x="77" y="77" width="9" height="9" rx="1.5" fill="#132532"/>
+  <rect x="77" y="66" width="9" height="9" rx="1.5" fill="#E2DED6"/>
+  <rect x="66" y="77" width="9" height="9" rx="1.5" fill="#14454C"/>
+  <line x1="20" y1="60" x2="100" y2="60" stroke="#8C6226" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

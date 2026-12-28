@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" fill="none" role="img" aria-labelledby="title-rangoli-arc">
+  <title id="title-rangoli-arc">Rangoli Arc</title>
+  <rect x="6" y="6" width="108" height="108" rx="20" fill="#F7F5F0" stroke="#E2DED6" stroke-width="1.5"/>
+  <path d="M20 88A40 40 0 0 1 100 88" fill="#FBF4E6" stroke="#8C6226" stroke-width="2.5"/>
+  <path d="M31 88A29 29 0 0 1 89 88" fill="#FFFDFC" stroke="#14454C" stroke-width="2.5"/>
+  <path d="M42 88A18 18 0 0 1 78 88" fill="#EFEEE9" stroke="#7A4E14" stroke-width="2"/>
+  <path d="M51 88A9 9 0 0 1 69 88" fill="#14454C"/>
+  <circle cx="60" cy="36" r="4.5" fill="#7A4E14"/>
+  <circle cx="34" cy="48" r="3.5" fill="#8C6226"/>
+  <circle cx="86" cy="48" r="3.5" fill="#8C6226"/>
+  <path d="M60 20L63 26L60 32L57 26L60 20Z" fill="#132532"/>
+  <rect x="16" y="88" width="88" height="5" rx="2.5" fill="#132532"/>
+</svg>
