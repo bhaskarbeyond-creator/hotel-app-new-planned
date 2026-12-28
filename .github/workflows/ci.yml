@@ -19,6 +19,8 @@ jobs:
       - name: Production runtime dependency audit (read-only)
         run: npm audit --omit=dev --audit-level=moderate
       - run: npx tsc --noEmit
+      - name: Verify UI kit token parity & WCAG AA gates
+        run: node ui-kit/scripts/generate-tokens.mjs --check
       - run: npx tsx --test src/domain/domain.test.ts
       - run: npx tsx --test server/server.test.ts
       - run: npx tsx --test server/whatsapp.test.ts

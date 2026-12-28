@@ -1,4 +1,4 @@
-/* GENERATED FROM ui-kit/tokens/tokens.json (v3.4.0) — DO NOT EDIT MANUALLY.
+/* GENERATED FROM ui-kit/tokens/tokens.json (v3.4.1) — DO NOT EDIT MANUALLY.
  * Run: node ui-kit/scripts/generate-tokens.mjs
  * Light Mode ONLY (NO dark mode by owner mandate).
  */
@@ -10,7 +10,7 @@
   --ao-tonal: #EFEEE9;
   --ao-tonal-soft: #FAF9F6;
 
-  /* Borders */
+  /* Borders (--ao-border-control is border-only; never use for body text) */
   --ao-border: #E2DED6;
   --ao-border-strong: #CFC9BE;
   --ao-border-control: #7D766A;

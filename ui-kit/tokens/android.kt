@@ -1,4 +1,4 @@
-// GENERATED FROM ui-kit/tokens/tokens.json (v3.4.0) — DO NOT EDIT MANUALLY.
+// GENERATED FROM ui-kit/tokens/tokens.json (v3.4.1) — DO NOT EDIT MANUALLY.
 // Run: node ui-kit/scripts/generate-tokens.mjs
 // Light Mode ONLY (NO dark mode by owner mandate).
 
@@ -11,8 +11,10 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -23,8 +25,22 @@ data class AtithiBreakpointSpec(
     val margin: Dp
 )
 
+/**
+ * FontFamily token constants (bind bundled FontResource files in app layer when desired;
+ * defaults safely to platform system families for zero-crash offline rendering).
+ */
+object AtithiFontFamilies {
+    const val DisplayFamilyName = "Fraunces"
+    const val UiFamilyName = "Inter"
+    const val MonoFamilyName = "IBM Plex Mono"
+
+    val Display: FontFamily = FontFamily.Serif
+    val Ui: FontFamily = FontFamily.SansSerif
+    val Mono: FontFamily = FontFamily.Monospace
+}
+
 object AtithiThemeTokens {
-    const val Version = "3.4.0"
+    const val Version = "3.4.1"
     const val Mode = "light-only"
 
     val Canvas = Color(0xFFF7F5F0)
@@ -34,6 +50,7 @@ object AtithiThemeTokens {
 
     val Hairline = Color(0xFFE2DED6)
     val BorderStrong = Color(0xFFCFC9BE)
+    // UI boundary only — never use as body text color (4.43:1 on card, 4.13:1 on canvas).
     val BorderControl = Color(0xFF7D766A)
 
     val Ink = Color(0xFF132532)
@@ -129,6 +146,16 @@ object AtithiThemeTokens {
         const val Te: Float = 1.6f
         const val Hi: Float = 1.55f
         const val UseMinHeightNeverFixed: Boolean = true
+
+        fun multiplier(lang: String): Float = when (lang.lowercase()) {
+            "te" -> Te
+            "hi" -> Hi
+            else -> En
+        }
+
+        /** Returns explicit Indic-safe lineHeight in sp for a given base font size. */
+        fun lineHeightSp(baseSizeSp: Float, lang: String): TextUnit =
+            (baseSizeSp * multiplier(lang)).sp
     }
 }
 
@@ -162,8 +189,14 @@ val AtithiShapes = Shapes(
     extraLarge = RoundedCornerShape(18.dp)
 )
 
-val AtithiTypography = Typography(
+/** Builds locale-aware AtithiTypography with explicit Indic line-height clearance (en=1.45, te=1.6, hi=1.55). */
+fun atithiTypography(
+    lang: String = "en",
+    displayFamily: FontFamily = AtithiFontFamilies.Display,
+    uiFamily: FontFamily = AtithiFontFamilies.Ui
+): Typography = Typography(
     displaySmall = TextStyle(
+        fontFamily = displayFamily,
         fontSize = 36.sp,
         lineHeight = 38.sp,
         fontWeight = FontWeight.SemiBold,
@@ -171,26 +204,52 @@ val AtithiTypography = Typography(
         fontFeatureSettings = "tnum"
     ),
     headlineMedium = TextStyle(
+        fontFamily = displayFamily,
         fontSize = 28.sp,
         lineHeight = 34.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.7).sp
     ),
     titleMedium = TextStyle(
+        fontFamily = displayFamily,
         fontSize = 20.sp,
         lineHeight = 26.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.3).sp
     ),
-    bodyMedium = TextStyle(
+    bodyLarge = TextStyle(
+        fontFamily = uiFamily,
         fontSize = 14.sp,
-        lineHeight = 20.sp,
+        lineHeight = AtithiThemeTokens.IndicLineHeight.lineHeightSp(14f, lang),
+        fontWeight = FontWeight.SemiBold
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = uiFamily,
+        fontSize = 14.sp,
+        lineHeight = AtithiThemeTokens.IndicLineHeight.lineHeightSp(14f, lang),
         fontWeight = FontWeight.Normal
     ),
+    bodySmall = TextStyle(
+        fontFamily = uiFamily,
+        fontSize = 12.sp,
+        lineHeight = AtithiThemeTokens.IndicLineHeight.lineHeightSp(12f, lang),
+        fontWeight = FontWeight.Medium
+    ),
     labelSmall = TextStyle(
+        fontFamily = uiFamily,
         fontSize = 11.sp,
         lineHeight = 14.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.88.sp
     )
+)
+
+val AtithiTypography: Typography = atithiTypography(lang = "en")
+
+val AtithiMoneyTextStyle = TextStyle(
+    fontFamily = AtithiFontFamilies.Mono,
+    fontSize = 14.sp,
+    lineHeight = 20.sp,
+    fontWeight = FontWeight.SemiBold,
+    fontFeatureSettings = "tnum"
 )

@@ -1,6 +1,6 @@
-# AtithiOps V3.4.0 — Universal 100% UI Kit Component Catalog (`100` Canonical Elements × `17` States × `3` Platforms)
+# AtithiOps V3.4.1 — Universal 100% UI Kit Component Catalog (`100` Canonical Elements × `17` States × `3` Platforms)
 
-> **Version:** `3.4.0` · **Coverage:** Complete **universal design system** covering **every standard element** for **Web (React/CSS)**, **Android (Jetpack Compose M3)**, and **iOS (SwiftUI HIG)**.
+> **Version:** `3.4.1` · **Coverage:** Complete **universal design system** covering **every standard element** for **Web (React/CSS)**, **Android (Jetpack Compose M3)**, and **iOS (SwiftUI HIG)**.
 > **Mode:** **Light Mode ONLY (NO dark mode).**
 > **Touch Targets:** Web `44×44px` · iOS `44×44pt` · Android `48×48dp` (**always `minHeight`, never fixed `height`** for Indic matra safety at 200% scale).
 > **Accessibility:** WCAG 2.1 AA (`>= 4.5:1` text, `>= 3.0:1` UI/icons, keyboard roving `tabIndex`, `focus-visible`, screen-reader labels, reduced motion).

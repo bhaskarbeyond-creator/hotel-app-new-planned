@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * AtithiOps V3 Universal UI Kit — Deterministic Token Generator & Quality Gate (v3.4.0)
+ * AtithiOps V3 Universal UI Kit — Deterministic Token Generator & Quality Gate (v3.4.1)
  *
  * Single source of truth: ui-kit/tokens/tokens.json (+ parity-verified elevation-motion-z.json & media-packs.json)
  * Outputs:
@@ -10,10 +10,11 @@
  *
  * Built-in gates:
  *   1. Source-level Light-Mode-Only assertion (meta.mode === "light-only", invariants.darkMode === false)
- *   2. Cross-file version & token parity assertions (tokens.json === elevation-motion-z.json === media-packs.json)
- *   3. Mathematical WCAG 2.1 AA contrast matrix (15/15 pairs: >=4.5:1 text, >=3.0:1 UI/charts)
- *   4. Generated-output dark-mode ban lint
- *   5. --check mode for CI drift detection (exits 1 if any output diverges)
+ *   2. Cross-file version, DTCG $extensions & canonical token parity assertions
+ *   3. Border-only constraint assertion on color.border.control
+ *   4. Unrounded mathematical WCAG 2.1 AA contrast matrix (15/15 pairs evaluated BEFORE display rounding)
+ *   5. Generated-output dark-mode ban lint
+ *   6. --check mode for CI drift detection with CRLF -> LF normalization (exits 1 if any output diverges)
  */
 
 import fs from 'node:fs';
@@ -30,6 +31,8 @@ const mediaPacks = JSON.parse(fs.readFileSync(path.join(tokensDir, 'media-packs.
 
 // Helper to unwrap W3C DTCG { $value } leaves seamlessly
 const val = (node) => (node && typeof node === 'object' && '$value' in node ? node.$value : node);
+const ext = (node) => node?.$extensions?.['com.atithiops'];
+const normalizeLf = (text) => text.replace(/\r\n/g, '\n');
 
 function failGate(msg) {
   console.error(`ERROR: ${msg}`);
@@ -54,7 +57,7 @@ if (mediaPacks.meta?.mode !== 'light-only') {
 console.log('SOURCE LIGHT-MODE ASSERTION: PASS (tokens.json + elevation-motion-z.json + media-packs.json === "light-only")');
 
 // ---------------------------------------------------------------------------
-// Gate 2: Cross-file Version & Canonical Token Parity Assertion
+// Gate 2: Cross-file Version, DTCG $extensions & Canonical Token Parity
 // ---------------------------------------------------------------------------
 const versions = {
   'tokens.json': tokens.meta?.version,
@@ -64,6 +67,11 @@ const versions = {
 const uniqueVersions = new Set(Object.values(versions));
 if (uniqueVersions.size !== 1 || !tokens.meta?.version) {
   failGate(`Version mismatch across token manifests: ${JSON.stringify(versions)}`);
+}
+
+const borderControlExt = ext(tokens.color.border.control);
+if (borderControlExt?.usage !== 'border-only' || borderControlExt?.allowBodyText !== false) {
+  failGate('color.border.control must declare $extensions.com.atithiops usage="border-only" and allowBodyText=false.');
 }
 
 const canonicalSections = [
@@ -80,7 +88,6 @@ for (const [label, a, b] of canonicalSections) {
   }
 }
 
-// Verify media-packs.json motion durations & easings stay aligned
 for (const [k, v] of Object.entries(tokens.motion.durationsMs)) {
   if (mediaPacks.motion?.durationsMs?.[k] !== val(v)) {
     failGate(`Parity mismatch in media-packs.json motion.durationsMs.${k} (expected ${val(v)}, got ${mediaPacks.motion?.durationsMs?.[k]}).`);
@@ -91,14 +98,13 @@ for (const [k, v] of Object.entries(tokens.motion.easings)) {
     failGate(`Parity mismatch in media-packs.json motion.easings.${k}.`);
   }
 }
-// Verify icon duplication removed from elevation-motion-z.json
 if ('iconography' in layout) {
   failGate('Duplicated "iconography" block must not exist in elevation-motion-z.json; use iconographyRef -> media-packs.json#/icons.');
 }
-console.log(`PARITY ASSERTION: PASS (version ${tokens.meta.version}, elevation 0..4, motion, zIndex 0..100, breakpoints xs..2xl)`);
+console.log(`PARITY ASSERTION: PASS (version ${tokens.meta.version}, DTCG $extensions, border-only constraint, elevation 0..4, motion, zIndex 0..100, breakpoints xs..2xl)`);
 
 // ---------------------------------------------------------------------------
-// Gate 3: Mathematical WCAG 2.1 AA Contrast Matrix (15/15 pairs)
+// Gate 3: Unrounded Mathematical WCAG 2.1 AA Contrast Matrix (15/15 pairs)
 // ---------------------------------------------------------------------------
 function relLum(hex) {
   const clean = hex.replace('#', '');
@@ -109,12 +115,13 @@ function relLum(hex) {
   return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
 }
 
+// Returns UNROUNDED contrast ratio so borderline pairs can never falsely pass via rounding.
 function contrastRatio(fg, bg) {
   const l1 = relLum(fg);
   const l2 = relLum(bg);
   const hi = Math.max(l1, l2);
   const lo = Math.min(l1, l2);
-  return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
+  return (hi + 0.05) / (lo + 0.05);
 }
 
 const c = tokens.color;
@@ -137,15 +144,15 @@ const contrastChecks = [
 ];
 
 let failed = false;
-console.log('=== WCAG 2.1 AA Contrast Matrix ===');
+console.log('=== WCAG 2.1 AA Contrast Matrix (unrounded threshold check) ===');
 for (const [label, fg, bg, min] of contrastChecks) {
-  const ratio = contrastRatio(fg, bg);
-  const ok = ratio >= min;
+  const rawRatio = contrastRatio(fg, bg);
+  const ok = rawRatio >= min;
   if (!ok) failed = true;
-  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label.padEnd(32)} ${fg} on ${bg}  =  ${ratio.toFixed(2)}:1 (min ${min.toFixed(1)}:1)`);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label.padEnd(32)} ${fg} on ${bg}  =  ${rawRatio.toFixed(2)}:1 (min ${min.toFixed(1)}:1)`);
 }
 if (failed) {
-  failGate('One or more contrast checks failed.');
+  failGate('One or more contrast checks failed (evaluated unrounded).');
 }
 
 // Extract unwrapped token groups
@@ -176,6 +183,12 @@ const kebab = (s) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
 const pascal = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const fmtFloat = (n) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
 
+const ePts = {
+  standard: ext(mot.easings.standard).points,
+  decelerate: ext(mot.easings.decelerate).points,
+  accelerate: ext(mot.easings.accelerate).points,
+};
+
 // ---------------------------------------------------------------------------
 // Generate Web CSS (web.css)
 // ---------------------------------------------------------------------------
@@ -191,7 +204,7 @@ const css = `/* GENERATED FROM ui-kit/tokens/tokens.json (v${version}) — DO NO
   --ao-tonal: ${val(c.surface.tonal)};
   --ao-tonal-soft: ${val(c.surface.tonalSoft)};
 
-  /* Borders */
+  /* Borders (--ao-border-control is border-only; never use for body text) */
   --ao-border: ${val(c.border.hairline)};
   --ao-border-strong: ${val(c.border.strong)};
   --ao-border-control: ${val(c.border.control)};
@@ -322,14 +335,9 @@ ${bpEntries.map(([k]) => `  --ao-bp-${k}-margin: ${val(bp[k].marginPx)}px;`).joi
 `;
 
 // ---------------------------------------------------------------------------
-// Generate iOS SwiftUI (ios.swift)
+// Generate iOS SwiftUI (ios.swift) — Dynamic Type-first Typography
 // ---------------------------------------------------------------------------
 const hexSwift = (h) => '0x' + h.replace('#', '').toUpperCase();
-const ePts = {
-  standard: mot.easings.standard.$points,
-  decelerate: mot.easings.decelerate.$points,
-  accelerate: mot.easings.accelerate.$points,
-};
 
 const swift = `// GENERATED FROM ui-kit/tokens/tokens.json (v${version}) — DO NOT EDIT MANUALLY.
 // Run: node ui-kit/scripts/generate-tokens.mjs
@@ -349,6 +357,7 @@ public enum AtithiTheme {
 
         public static let hairline = Color(hex: ${hexSwift(val(c.border.hairline))})
         public static let borderStrong = Color(hex: ${hexSwift(val(c.border.strong))})
+        /// UI boundary only — never use as body text color (4.43:1 on card, 4.13:1 on canvas).
         public static let borderControl = Color(hex: ${hexSwift(val(c.border.control))})
 
         public static let ink = Color(hex: ${hexSwift(val(c.text.primary))})
@@ -407,7 +416,7 @@ public enum AtithiTheme {
 
     public enum Elevation {
 ${['0', '1', '2', '3', '4'].map((lv) => {
-  const s = elev[lv].ios;
+  const s = ext(elev[lv]).ios;
   return `        public static let e${lv} = ElevationSpec(level: ${lv}, primaryOpacity: ${fmtFloat(s.primaryOpacity)}, primaryRadius: ${s.primaryRadius}, primaryY: ${s.primaryY}, secondaryOpacity: ${fmtFloat(s.secondaryOpacity)}, secondaryRadius: ${s.secondaryRadius}, secondaryY: ${s.secondaryY})`;
 }).join('\n')}
     }
@@ -462,6 +471,20 @@ ${bpEntries.map(([k, swiftName]) => {
         public static let te: CGFloat = ${val(ty.indicLineHeight.te)}
         public static let hi: CGFloat = ${val(ty.indicLineHeight.hi)}
         public static let useMinHeightNeverFixed: Bool = ${val(tt.useMinHeightNeverFixedHeight)}
+
+        public static func multiplier(for languageCode: String) -> CGFloat {
+            switch languageCode.lowercased() {
+            case "te": return te
+            case "hi": return hi
+            default: return en
+            }
+        }
+
+        /// Extra lineSpacing (pt) to apply above natural font height for Indic matra clearance.
+        public static func extraLineSpacing(for languageCode: String, fontSize: CGFloat) -> CGFloat {
+            let target = fontSize * multiplier(for: languageCode)
+            return max(0, target - (fontSize * 1.2))
+        }
     }
 
     public enum TouchTarget {
@@ -480,13 +503,33 @@ ${bpEntries.map(([k, swiftName]) => {
     }
 
     public enum Typography {
-        public static let kpi = Font.custom("Fraunces", size: ${val(ty.scale.kpi.size)}, relativeTo: .largeTitle).weight(.semibold).monospacedDigit()
-        public static let title = Font.custom("Fraunces", size: ${val(ty.scale.title.size)}, relativeTo: .title).weight(.semibold)
-        public static let section = Font.custom("Fraunces", size: ${val(ty.scale.section.size)}, relativeTo: .title3).weight(.semibold)
-        public static let body = Font.system(size: ${val(ty.scale.body.size)}, weight: .regular)
-        public static let bodyStrong = Font.system(size: ${val(ty.scale.bodyMedium.size)}, weight: .semibold)
-        public static let caption = Font.system(size: ${val(ty.scale.caption.size)}, weight: .medium)
-        public static let money = Font.custom("IBM Plex Mono", size: ${val(ty.scale.body.size)}, relativeTo: .body).weight(.semibold).monospacedDigit()
+        public static let displayFamilyName = "Fraunces"
+        public static let uiFamilyName = "Inter"
+        public static let monoFamilyName = "IBM Plex Mono"
+
+        /// Dynamic Type-scaled custom font helper (prefers semantic Font.TextStyle over rigid fixed sizes).
+        public static func scaledCustom(_ familyName: String, size: CGFloat, relativeTo style: Font.TextStyle, weight: Font.Weight = .regular) -> Font {
+            Font.custom(familyName, size: size, relativeTo: style).weight(weight)
+        }
+
+        /// Dynamic Type-native system font helper aligned with HIG TextStyles.
+        public static func system(_ style: Font.TextStyle, weight: Font.Weight = .regular) -> Font {
+            Font.system(style, design: .default).weight(weight)
+        }
+
+        public static let kpi = Font.custom(displayFamilyName, size: ${val(ty.scale.kpi.size)}, relativeTo: .largeTitle).weight(.semibold).monospacedDigit()
+        public static let title = Font.custom(displayFamilyName, size: ${val(ty.scale.title.size)}, relativeTo: .title).weight(.semibold)
+        public static let section = Font.custom(displayFamilyName, size: ${val(ty.scale.section.size)}, relativeTo: .title3).weight(.semibold)
+        public static let body = Font.custom(uiFamilyName, size: ${val(ty.scale.body.size)}, relativeTo: .subheadline).weight(.regular)
+        public static let bodyStrong = Font.custom(uiFamilyName, size: ${val(ty.scale.bodyMedium.size)}, relativeTo: .subheadline).weight(.semibold)
+        public static let caption = Font.custom(uiFamilyName, size: ${val(ty.scale.caption.size)}, relativeTo: .caption).weight(.medium)
+        public static let overline = Font.custom(uiFamilyName, size: ${val(ty.scale.overline.size)}, relativeTo: .caption2).weight(.bold)
+        public static let money = Font.custom(monoFamilyName, size: ${val(ty.scale.body.size)}, relativeTo: .body).weight(.semibold).monospacedDigit()
+
+        /// Pure system Dynamic Type alternatives when optional custom fonts are not bundled.
+        public static let systemBody = Font.system(.subheadline, design: .default).weight(.regular)
+        public static let systemBodyStrong = Font.system(.subheadline, design: .default).weight(.semibold)
+        public static let systemCaption = Font.system(.caption, design: .default).weight(.medium)
     }
 }
 
@@ -502,6 +545,11 @@ public extension View {
     func aoTouchTarget() -> some View {
         self.frame(minWidth: AtithiTheme.TouchTarget.minSize, minHeight: AtithiTheme.TouchTarget.minSize)
     }
+
+    /// Applies Indic-safe line spacing so Telugu/Devanagari matras never collide at large Dynamic Type sizes.
+    func aoIndicLineSpacing(for languageCode: String, fontSize: CGFloat = ${val(ty.scale.body.size)}) -> some View {
+        self.lineSpacing(AtithiTheme.IndicLineHeight.extraLineSpacing(for: languageCode, fontSize: fontSize))
+    }
 }
 
 public extension Color {
@@ -515,7 +563,7 @@ public extension Color {
 `;
 
 // ---------------------------------------------------------------------------
-// Generate Android Jetpack Compose M3 (android.kt)
+// Generate Android Jetpack Compose M3 (android.kt) — FontFamily + Indic helpers
 // ---------------------------------------------------------------------------
 const hexKt = (h) => '0xFF' + h.replace('#', '').toUpperCase();
 const kotlin = `// GENERATED FROM ui-kit/tokens/tokens.json (v${version}) — DO NOT EDIT MANUALLY.
@@ -531,8 +579,10 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -542,6 +592,20 @@ data class AtithiBreakpointSpec(
     val gutter: Dp,
     val margin: Dp
 )
+
+/**
+ * FontFamily token constants (bind bundled FontResource files in app layer when desired;
+ * defaults safely to platform system families for zero-crash offline rendering).
+ */
+object AtithiFontFamilies {
+    const val DisplayFamilyName = "Fraunces"
+    const val UiFamilyName = "Inter"
+    const val MonoFamilyName = "IBM Plex Mono"
+
+    val Display: FontFamily = FontFamily.Serif
+    val Ui: FontFamily = FontFamily.SansSerif
+    val Mono: FontFamily = FontFamily.Monospace
+}
 
 object AtithiThemeTokens {
     const val Version = "${version}"
@@ -554,6 +618,7 @@ object AtithiThemeTokens {
 
     val Hairline = Color(${hexKt(val(c.border.hairline))})
     val BorderStrong = Color(${hexKt(val(c.border.strong))})
+    // UI boundary only — never use as body text color (4.43:1 on card, 4.13:1 on canvas).
     val BorderControl = Color(${hexKt(val(c.border.control))})
 
     val Ink = Color(${hexKt(val(c.text.primary))})
@@ -600,7 +665,7 @@ object AtithiThemeTokens {
     val DisabledFg = Color(${hexKt(val(inter.disabledFg))})
 
     object Elevation {
-${['0', '1', '2', '3', '4'].map((lv) => `        val E${lv}: Dp = ${elev[lv].androidDp}.dp`).join('\n')}
+${['0', '1', '2', '3', '4'].map((lv) => `        val E${lv}: Dp = ${ext(elev[lv]).androidDp}.dp`).join('\n')}
     }
 
     object Motion {
@@ -628,6 +693,16 @@ ${bpEntries.map(([k, , ktName]) => {
         const val Te: Float = ${val(ty.indicLineHeight.te)}f
         const val Hi: Float = ${val(ty.indicLineHeight.hi)}f
         const val UseMinHeightNeverFixed: Boolean = ${val(tt.useMinHeightNeverFixedHeight)}
+
+        fun multiplier(lang: String): Float = when (lang.lowercase()) {
+            "te" -> Te
+            "hi" -> Hi
+            else -> En
+        }
+
+        /** Returns explicit Indic-safe lineHeight in sp for a given base font size. */
+        fun lineHeightSp(baseSizeSp: Float, lang: String): TextUnit =
+            (baseSizeSp * multiplier(lang)).sp
     }
 }
 
@@ -661,8 +736,14 @@ val AtithiShapes = Shapes(
     extraLarge = RoundedCornerShape(${val(rad.hero)}.dp)
 )
 
-val AtithiTypography = Typography(
+/** Builds locale-aware AtithiTypography with explicit Indic line-height clearance (en=1.45, te=1.6, hi=1.55). */
+fun atithiTypography(
+    lang: String = "en",
+    displayFamily: FontFamily = AtithiFontFamilies.Display,
+    uiFamily: FontFamily = AtithiFontFamilies.Ui
+): Typography = Typography(
     displaySmall = TextStyle(
+        fontFamily = displayFamily,
         fontSize = ${val(ty.scale.kpi.size)}.sp,
         lineHeight = ${val(ty.scale.kpi.lineHeight)}.sp,
         fontWeight = FontWeight.SemiBold,
@@ -670,28 +751,54 @@ val AtithiTypography = Typography(
         fontFeatureSettings = "tnum"
     ),
     headlineMedium = TextStyle(
+        fontFamily = displayFamily,
         fontSize = ${val(ty.scale.title.size)}.sp,
         lineHeight = ${val(ty.scale.title.lineHeight)}.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.7).sp
     ),
     titleMedium = TextStyle(
+        fontFamily = displayFamily,
         fontSize = ${val(ty.scale.section.size)}.sp,
         lineHeight = ${val(ty.scale.section.lineHeight)}.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.3).sp
     ),
+    bodyLarge = TextStyle(
+        fontFamily = uiFamily,
+        fontSize = ${val(ty.scale.bodyMedium.size)}.sp,
+        lineHeight = AtithiThemeTokens.IndicLineHeight.lineHeightSp(${val(ty.scale.bodyMedium.size)}f, lang),
+        fontWeight = FontWeight.SemiBold
+    ),
     bodyMedium = TextStyle(
+        fontFamily = uiFamily,
         fontSize = ${val(ty.scale.body.size)}.sp,
-        lineHeight = ${val(ty.scale.body.lineHeight)}.sp,
+        lineHeight = AtithiThemeTokens.IndicLineHeight.lineHeightSp(${val(ty.scale.body.size)}f, lang),
         fontWeight = FontWeight.Normal
     ),
+    bodySmall = TextStyle(
+        fontFamily = uiFamily,
+        fontSize = ${val(ty.scale.caption.size)}.sp,
+        lineHeight = AtithiThemeTokens.IndicLineHeight.lineHeightSp(${val(ty.scale.caption.size)}f, lang),
+        fontWeight = FontWeight.Medium
+    ),
     labelSmall = TextStyle(
+        fontFamily = uiFamily,
         fontSize = ${val(ty.scale.overline.size)}.sp,
         lineHeight = ${val(ty.scale.overline.lineHeight)}.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.88.sp
     )
+)
+
+val AtithiTypography: Typography = atithiTypography(lang = "en")
+
+val AtithiMoneyTextStyle = TextStyle(
+    fontFamily = AtithiFontFamilies.Mono,
+    fontSize = ${val(ty.scale.body.size)}.sp,
+    lineHeight = ${val(ty.scale.body.lineHeight)}.sp,
+    fontWeight = FontWeight.SemiBold,
+    fontFeatureSettings = "tnum"
 )
 `;
 
@@ -712,7 +819,7 @@ for (const [name, content] of [['web.css', css], ['ios.swift', swift], ['android
 }
 
 // ---------------------------------------------------------------------------
-// Gate 5: Write or CI Drift Check (--check)
+// Gate 5: Write or CI Drift Check (--check with CRLF -> LF normalization)
 // ---------------------------------------------------------------------------
 const outputs = [
   ['web.css', css],
@@ -723,14 +830,14 @@ const outputs = [
 for (const [name, content] of outputs) {
   const outPath = path.join(tokensDir, name);
   if (checkOnly) {
-    const existing = fs.existsSync(outPath) ? fs.readFileSync(outPath, 'utf8') : '';
-    if (existing !== content) {
+    const existing = fs.existsSync(outPath) ? normalizeLf(fs.readFileSync(outPath, 'utf8')) : '';
+    if (existing !== normalizeLf(content)) {
       failGate(`DRIFT DETECTED: ${name} differs from generated output.`);
     }
     console.log(`SYNC OK: ${name}`);
   } else {
-    fs.writeFileSync(outPath, content, 'utf8');
+    fs.writeFileSync(outPath, normalizeLf(content), 'utf8');
     console.log(`WROTE: ${name}`);
   }
 }
-console.log(`ALL TOKEN GATES PASSED (v${version} · WCAG AA 15/15 + Source Light-Mode-Only + Full Native Parity).`);
+console.log(`ALL TOKEN GATES PASSED (v${version} · WCAG AA 15/15 unrounded + Source Light-Mode-Only + Full Native Parity).`);

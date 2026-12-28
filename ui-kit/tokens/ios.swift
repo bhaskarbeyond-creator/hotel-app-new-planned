@@ -1,11 +1,11 @@
-// GENERATED FROM ui-kit/tokens/tokens.json (v3.4.0) — DO NOT EDIT MANUALLY.
+// GENERATED FROM ui-kit/tokens/tokens.json (v3.4.1) — DO NOT EDIT MANUALLY.
 // Run: node ui-kit/scripts/generate-tokens.mjs
 // Light Mode ONLY (NO dark mode by owner mandate).
 
 import SwiftUI
 
 public enum AtithiTheme {
-    public static let version = "3.4.0"
+    public static let version = "3.4.1"
     public static let mode = "light-only"
 
     public enum Colors {
@@ -16,6 +16,7 @@ public enum AtithiTheme {
 
         public static let hairline = Color(hex: 0xE2DED6)
         public static let borderStrong = Color(hex: 0xCFC9BE)
+        /// UI boundary only — never use as body text color (4.43:1 on card, 4.13:1 on canvas).
         public static let borderControl = Color(hex: 0x7D766A)
 
         public static let ink = Color(hex: 0x132532)
@@ -152,6 +153,20 @@ public enum AtithiTheme {
         public static let te: CGFloat = 1.6
         public static let hi: CGFloat = 1.55
         public static let useMinHeightNeverFixed: Bool = true
+
+        public static func multiplier(for languageCode: String) -> CGFloat {
+            switch languageCode.lowercased() {
+            case "te": return te
+            case "hi": return hi
+            default: return en
+            }
+        }
+
+        /// Extra lineSpacing (pt) to apply above natural font height for Indic matra clearance.
+        public static func extraLineSpacing(for languageCode: String, fontSize: CGFloat) -> CGFloat {
+            let target = fontSize * multiplier(for: languageCode)
+            return max(0, target - (fontSize * 1.2))
+        }
     }
 
     public enum TouchTarget {
@@ -170,13 +185,33 @@ public enum AtithiTheme {
     }
 
     public enum Typography {
-        public static let kpi = Font.custom("Fraunces", size: 36, relativeTo: .largeTitle).weight(.semibold).monospacedDigit()
-        public static let title = Font.custom("Fraunces", size: 28, relativeTo: .title).weight(.semibold)
-        public static let section = Font.custom("Fraunces", size: 20, relativeTo: .title3).weight(.semibold)
-        public static let body = Font.system(size: 14, weight: .regular)
-        public static let bodyStrong = Font.system(size: 14, weight: .semibold)
-        public static let caption = Font.system(size: 12, weight: .medium)
-        public static let money = Font.custom("IBM Plex Mono", size: 14, relativeTo: .body).weight(.semibold).monospacedDigit()
+        public static let displayFamilyName = "Fraunces"
+        public static let uiFamilyName = "Inter"
+        public static let monoFamilyName = "IBM Plex Mono"
+
+        /// Dynamic Type-scaled custom font helper (prefers semantic Font.TextStyle over rigid fixed sizes).
+        public static func scaledCustom(_ familyName: String, size: CGFloat, relativeTo style: Font.TextStyle, weight: Font.Weight = .regular) -> Font {
+            Font.custom(familyName, size: size, relativeTo: style).weight(weight)
+        }
+
+        /// Dynamic Type-native system font helper aligned with HIG TextStyles.
+        public static func system(_ style: Font.TextStyle, weight: Font.Weight = .regular) -> Font {
+            Font.system(style, design: .default).weight(weight)
+        }
+
+        public static let kpi = Font.custom(displayFamilyName, size: 36, relativeTo: .largeTitle).weight(.semibold).monospacedDigit()
+        public static let title = Font.custom(displayFamilyName, size: 28, relativeTo: .title).weight(.semibold)
+        public static let section = Font.custom(displayFamilyName, size: 20, relativeTo: .title3).weight(.semibold)
+        public static let body = Font.custom(uiFamilyName, size: 14, relativeTo: .subheadline).weight(.regular)
+        public static let bodyStrong = Font.custom(uiFamilyName, size: 14, relativeTo: .subheadline).weight(.semibold)
+        public static let caption = Font.custom(uiFamilyName, size: 12, relativeTo: .caption).weight(.medium)
+        public static let overline = Font.custom(uiFamilyName, size: 11, relativeTo: .caption2).weight(.bold)
+        public static let money = Font.custom(monoFamilyName, size: 14, relativeTo: .body).weight(.semibold).monospacedDigit()
+
+        /// Pure system Dynamic Type alternatives when optional custom fonts are not bundled.
+        public static let systemBody = Font.system(.subheadline, design: .default).weight(.regular)
+        public static let systemBodyStrong = Font.system(.subheadline, design: .default).weight(.semibold)
+        public static let systemCaption = Font.system(.caption, design: .default).weight(.medium)
     }
 }
 
@@ -191,6 +226,11 @@ public extension View {
     /// Enforces Indic-safe minimum touch target (never fixed height) so matras never clip at 200% Dynamic Type.
     func aoTouchTarget() -> some View {
         self.frame(minWidth: AtithiTheme.TouchTarget.minSize, minHeight: AtithiTheme.TouchTarget.minSize)
+    }
+
+    /// Applies Indic-safe line spacing so Telugu/Devanagari matras never collide at large Dynamic Type sizes.
+    func aoIndicLineSpacing(for languageCode: String, fontSize: CGFloat = 14) -> some View {
+        self.lineSpacing(AtithiTheme.IndicLineHeight.extraLineSpacing(for: languageCode, fontSize: fontSize))
     }
 }
 

@@ -2,7 +2,7 @@
   "$schema": "https://design-tokens.org/draft/2025-10/schema.json",
   "meta": {
     "name": "AtithiOps V3 Universal UI Kit — Layout, Z-Index, Motion, Grid & Breakpoints",
-    "version": "3.4.0",
+    "version": "3.4.1",
     "mode": "light-only",
     "canonicalSource": "./tokens.json",
     "coverage": "100% universal Web + Android + iOS foundations (strict parity with tokens.json, enforced by generate-tokens.mjs)"
@@ -33,36 +33,56 @@
       "$type": "shadow",
       "$value": "none",
       "$description": "Flat canvas / recessed surface",
-      "androidDp": 0,
-      "ios": { "primaryOpacity": 0.0, "primaryRadius": 0, "primaryY": 0, "secondaryOpacity": 0.0, "secondaryRadius": 0, "secondaryY": 0 }
+      "$extensions": {
+        "com.atithiops": {
+          "androidDp": 0,
+          "ios": { "primaryOpacity": 0.0, "primaryRadius": 0, "primaryY": 0, "secondaryOpacity": 0.0, "secondaryRadius": 0, "secondaryY": 0 }
+        }
+      }
     },
     "1": {
       "$type": "shadow",
       "$value": "0 1px 2px rgba(19,37,50,0.04), 0 2px 6px -2px rgba(19,37,50,0.05)",
       "$description": "Subtle lifted chip / recessed card",
-      "androidDp": 1,
-      "ios": { "primaryOpacity": 0.04, "primaryRadius": 2, "primaryY": 1, "secondaryOpacity": 0.05, "secondaryRadius": 6, "secondaryY": 2 }
+      "$extensions": {
+        "com.atithiops": {
+          "androidDp": 1,
+          "ios": { "primaryOpacity": 0.04, "primaryRadius": 2, "primaryY": 1, "secondaryOpacity": 0.05, "secondaryRadius": 6, "secondaryY": 2 }
+        }
+      }
     },
     "2": {
       "$type": "shadow",
       "$value": "0 1px 2px rgba(19,37,50,0.04), 0 4px 12px -4px rgba(19,37,50,0.06)",
       "$description": "Default card / surface elevation",
-      "androidDp": 3,
-      "ios": { "primaryOpacity": 0.04, "primaryRadius": 2, "primaryY": 1, "secondaryOpacity": 0.06, "secondaryRadius": 12, "secondaryY": 4 }
+      "$extensions": {
+        "com.atithiops": {
+          "androidDp": 3,
+          "ios": { "primaryOpacity": 0.04, "primaryRadius": 2, "primaryY": 1, "secondaryOpacity": 0.06, "secondaryRadius": 12, "secondaryY": 4 }
+        }
+      }
     },
     "3": {
       "$type": "shadow",
       "$value": "0 2px 4px rgba(19,37,50,0.05), 0 14px 34px -12px rgba(19,37,50,0.11)",
       "$description": "Sticky header / dropdown / popover elevation",
-      "androidDp": 6,
-      "ios": { "primaryOpacity": 0.05, "primaryRadius": 4, "primaryY": 2, "secondaryOpacity": 0.11, "secondaryRadius": 34, "secondaryY": 14 }
+      "$extensions": {
+        "com.atithiops": {
+          "androidDp": 6,
+          "ios": { "primaryOpacity": 0.05, "primaryRadius": 4, "primaryY": 2, "secondaryOpacity": 0.11, "secondaryRadius": 34, "secondaryY": 14 }
+        }
+      }
     },
     "4": {
       "$type": "shadow",
       "$value": "0 6px 12px rgba(19,37,50,0.07), 0 24px 56px -18px rgba(19,37,50,0.16)",
       "$description": "Modal / drawer / bottom sheet / SOS overlay elevation",
-      "androidDp": 12,
-      "ios": { "primaryOpacity": 0.07, "primaryRadius": 12, "primaryY": 6, "secondaryOpacity": 0.16, "secondaryRadius": 56, "secondaryY": 24 }
+      "$extensions": {
+        "com.atithiops": {
+          "androidDp": 12,
+          "ios": { "primaryOpacity": 0.07, "primaryRadius": 12, "primaryY": 6, "secondaryOpacity": 0.16, "secondaryRadius": 56, "secondaryY": 24 }
+        }
+      }
     }
   },
   "motion": {
@@ -75,9 +95,24 @@
       "sheet": { "$type": "duration", "$value": 320, "$description": "Bottom sheet & navigation drawer slide" }
     },
     "easings": {
-      "standard": { "$type": "cubicBezier", "$value": "cubic-bezier(0.2, 0.7, 0.3, 1)", "$points": [0.2, 0.7, 0.3, 1.0], "$description": "Default balanced hospitality transition" },
-      "decelerate": { "$type": "cubicBezier", "$value": "cubic-bezier(0.0, 0.0, 0.2, 1)", "$points": [0.0, 0.0, 0.2, 1.0], "$description": "Entering sheets, dialogs, and toasts" },
-      "accelerate": { "$type": "cubicBezier", "$value": "cubic-bezier(0.4, 0.0, 1, 1)", "$points": [0.4, 0.0, 1.0, 1.0], "$description": "Exiting overlays and dismissals" }
+      "standard": {
+        "$type": "cubicBezier",
+        "$value": "cubic-bezier(0.2, 0.7, 0.3, 1)",
+        "$description": "Default balanced hospitality transition",
+        "$extensions": { "com.atithiops": { "points": [0.2, 0.7, 0.3, 1.0] } }
+      },
+      "decelerate": {
+        "$type": "cubicBezier",
+        "$value": "cubic-bezier(0.0, 0.0, 0.2, 1)",
+        "$description": "Entering sheets, dialogs, and toasts",
+        "$extensions": { "com.atithiops": { "points": [0.0, 0.0, 0.2, 1.0] } }
+      },
+      "accelerate": {
+        "$type": "cubicBezier",
+        "$value": "cubic-bezier(0.4, 0.0, 1, 1)",
+        "$description": "Exiting overlays and dismissals",
+        "$extensions": { "com.atithiops": { "points": [0.4, 0.0, 1.0, 1.0] } }
+      }
     },
     "spring": {
       "iosResponse": { "$type": "number", "$value": 0.32, "$description": "SwiftUI spring response (seconds)" },
