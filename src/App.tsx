@@ -166,17 +166,17 @@ function AppShell() {
       <div className="min-h-screen flex flex-col bg-[var(--ao-canvas)] text-[var(--ao-ink)]">
         {/* Clean 3-zone Top Bar Contract */}
         <header className="sticky top-0 z-[var(--ao-z-header)] bg-[var(--ao-surface)]/95 backdrop-blur border-b border-[var(--ao-border)] shadow-[var(--ao-elevation-1)]">
-          <div className="max-w-[1320px] mx-auto px-4 sm:px-6 min-h-16 py-2 flex items-center justify-between gap-2 lg:gap-4">
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-5 min-h-16 py-2 flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => navigate('executive')}
-              className="ao-focus text-lg font-bold tracking-tight text-[var(--ao-ink)] whitespace-nowrap shrink-0 rounded-[var(--ao-radius-sm)] min-h-11 inline-flex items-center gap-2 pr-1"
+              className="ao-focus text-base font-bold tracking-tight text-[var(--ao-ink)] whitespace-nowrap shrink-0 rounded-[var(--ao-radius-sm)] min-h-11 inline-flex items-center gap-2 pr-1"
             >
               <BrandMonogram size={28} title="" />
               <span>{t('app.brand')}</span>
             </button>
 
-            <nav data-testid="primary-nav" aria-label={t('nav.primaryLabel')} className="hidden md:flex items-center gap-3 lg:gap-4 overflow-x-auto no-scrollbar min-w-0">
+            <nav data-testid="primary-nav" aria-label={t('nav.primaryLabel')} className="hidden md:flex items-center gap-2.5 overflow-x-auto no-scrollbar min-w-0">
               {NAV_ITEMS.map((item) => {
                 const active = section === item.id;
                 return (
@@ -184,7 +184,7 @@ function AppShell() {
                     key={item.id}
                     type="button"
                     onClick={() => navigate(item.id)}
-                    className={`ao-focus text-sm font-medium whitespace-nowrap shrink-0 transition-colors rounded-[var(--ao-radius-sm)] py-1 min-h-11 inline-flex items-center ${
+                    className={`ao-focus text-xs font-medium whitespace-nowrap shrink-0 transition-colors rounded-[var(--ao-radius-sm)] px-1 py-1 min-h-11 inline-flex items-center ${
                       active
                         ? 'text-[var(--ao-petrol)] underline underline-offset-8 decoration-2'
                         : 'text-[var(--ao-ink-soft)] hover:text-[var(--ao-ink)]'
@@ -196,7 +196,7 @@ function AppShell() {
               })}
             </nav>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <div
                 role="group"
                 aria-label={t('app.langSelectorLabel')}
@@ -210,7 +210,7 @@ function AppShell() {
                     aria-label={opt.ariaLabel}
                     aria-pressed={lang === opt.code}
                     onClick={() => setLang(opt.code)}
-                    className={`ao-focus min-h-11 min-w-11 px-2 py-1 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors whitespace-nowrap ${
+                    className={`ao-focus min-h-11 min-w-11 px-1.5 py-1 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors whitespace-nowrap ${
                       lang === opt.code
                         ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] shadow-[var(--ao-elevation-1)]'
                         : 'text-[var(--ao-ink-soft)] hover:text-[var(--ao-ink)]'
@@ -231,28 +231,26 @@ function AppShell() {
                   aria-label="Product View"
                   aria-pressed={viewMode === 'product'}
                   onClick={() => setViewMode('product')}
-                  className={`ao-focus min-h-11 px-2.5 py-1 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors whitespace-nowrap ${
+                  className={`ao-focus min-h-11 px-2 py-1 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors whitespace-nowrap ${
                     viewMode === 'product'
                       ? 'bg-[var(--ao-ink)] text-[var(--ao-inverse)] shadow-[var(--ao-elevation-1)]'
                       : 'text-[var(--ao-ink-soft)] hover:text-[var(--ao-ink)]'
                   }`}
                 >
-                  <span className="xl:hidden">{t('header.mode.productShort')}</span>
-                  <span className="hidden xl:inline">{t('header.mode.product')}</span>
+                  {t('header.mode.productShort')}
                 </button>
                 <button
                   type="button"
                   aria-label="Engineering View"
                   aria-pressed={viewMode === 'engineering'}
                   onClick={() => setViewMode('engineering')}
-                  className={`ao-focus min-h-11 px-2.5 py-1 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors whitespace-nowrap ${
+                  className={`ao-focus min-h-11 px-2 py-1 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors whitespace-nowrap ${
                     viewMode === 'engineering'
                       ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] shadow-[var(--ao-elevation-1)]'
                       : 'text-[var(--ao-ink-soft)] hover:text-[var(--ao-ink)]'
                   }`}
                 >
-                  <span className="xl:hidden">{t('header.mode.engineeringShort')}</span>
-                  <span className="hidden xl:inline">{t('header.mode.engineering')}</span>
+                  {t('header.mode.engineeringShort')}
                 </button>
               </div>
               <PWAInstallButton />
@@ -260,7 +258,7 @@ function AppShell() {
                 type="button"
                 onClick={handleDownloadZip}
                 disabled={zipLoading}
-                className="ao-focus inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[var(--ao-inverse)] bg-[var(--ao-petrol)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-petrol-dark)] disabled:bg-[var(--ao-disabled-bg)] disabled:text-[var(--ao-disabled-fg)] transition-colors whitespace-nowrap shrink-0 min-h-11 min-w-11"
+                className="ao-focus inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-[var(--ao-inverse)] bg-[var(--ao-petrol)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-petrol-dark)] disabled:bg-[var(--ao-disabled-bg)] disabled:text-[var(--ao-disabled-fg)] transition-colors whitespace-nowrap shrink-0 min-h-11 min-w-11"
               >
                 <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span className="hidden sm:inline">{zipLoading ? t('header.packaging') : t('header.pack')}</span>

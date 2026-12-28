@@ -20,6 +20,14 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { ClientSessionUser } from '../domain/productApiClient';
+import {
+  Button,
+  MakerCheckerDiffCard,
+  MaskedIdentifierChip,
+  StatusPill,
+  SurfaceCard,
+  type StatusPillTone,
+} from '../ui';
 
 export type AdminControlsTabId = 'tenants' | 'flags' | 'audit';
 
@@ -84,6 +92,16 @@ const NEXT_STATUSES: Record<TenantRecord['status'], Array<TenantRecord['status']
   ARCHIVED: [],
 };
 
+const TENANT_STATUS_TONE: Record<TenantRecord['status'], StatusPillTone> = {
+  PROVISIONED: 'petrol',
+  ACTIVE: 'success',
+  SUSPENDED: 'warn',
+  ARCHIVED: 'neutral',
+};
+
+const FIELD_CLASS =
+  'ao-focus w-full min-h-11 px-3 py-2 text-xs bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]';
+
 async function apiJson<T>(
   path: string,
   token: string,
@@ -114,6 +132,13 @@ async function apiJson<T>(
     };
   }
   return { ok: true, data: json.data };
+}
+
+function maskActorRef(raw: string | null | undefined): string {
+  const value = (raw ?? '').trim();
+  if (!value) return '••••';
+  if (value.length <= 8) return `${value.slice(0, 2)}••${value.slice(-2)}`;
+  return `${value.slice(0, 4)}…${value.slice(-4)}`;
 }
 
 export default function AdminControlsPanel({
@@ -317,31 +342,37 @@ export default function AdminControlsPanel({
     }
   };
 
+  const pendingFlags = flags.filter((f) => f.changeStatus === 'PENDING_APPROVAL');
+
   return (
-    <section
+    <SurfaceCard
+      as="section"
+      elevation={1}
+      padding="md"
       aria-label="Wave U Admin Controls"
-      className="bg-white border border-[#CBD5E1] rounded-lg p-4 sm:p-5 space-y-4"
+      className="space-y-4"
     >
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5 text-[#1D4ED8] shrink-0" aria-hidden="true" />
-          <h3 className="text-base font-semibold text-[#0F172A]">
+          <ShieldCheck className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+          <h3 className="text-base font-semibold text-[var(--ao-ink)]">
             Granular ADMIN Controls (O-01)
           </h3>
         </div>
-        <button
+        <Button
           type="button"
+          variant="secondary"
           disabled={!authToken || !isAdmin || busy}
           onClick={() => void loadActiveTab()}
-          className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 py-2 text-xs font-medium text-[#0F172A] bg-[#F8FAFC] border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9] disabled:opacity-50"
+          leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+          className="text-xs px-3"
         >
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           Refresh
-        </button>
+        </Button>
       </div>
 
       {/* Honest Maker-Checker Notice */}
-      <div className="flex items-start gap-2 px-3 py-2.5 bg-[#FFFBEB] border border-[#FDE68A] rounded-md text-xs text-[#78350F]">
+      <div className="flex items-start gap-2 px-3 py-2.5 bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-warn-fg)]">
         <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
         <p>
           <strong>Maker-checker enforced:</strong> Proposing a feature flag never flips it
@@ -355,7 +386,7 @@ export default function AdminControlsPanel({
       <div
         role="tablist"
         aria-label="Admin control sections"
-        className="flex flex-wrap gap-1.5 border-b border-[#E2E8F0] pb-3"
+        className="flex flex-wrap gap-1.5 border-b border-[var(--ao-border)] pb-3"
       >
         {TABS.map((t, idx) => {
           const selected = activeTab === t.id;
@@ -377,10 +408,10 @@ export default function AdminControlsPanel({
                 setStatusMsg(null);
                 setErrorMsg(null);
               }}
-              className={`min-h-11 px-3 py-2 text-xs font-medium rounded-md border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+              className={`ao-focus min-h-11 px-3 py-2 text-xs font-medium rounded-[var(--ao-radius-md)] border transition-colors ${
                 selected
-                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                  : 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1] hover:bg-[#F1F5F9]'
+                  ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                  : 'bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
               }`}
             >
               {t.label}
@@ -392,7 +423,7 @@ export default function AdminControlsPanel({
       {statusMsg && (
         <div
           role="status"
-          className="flex items-center gap-2 px-3 py-2.5 bg-[#ECFDF5] border border-[#A7F3D0] rounded-md text-xs text-[#065F46]"
+          className="flex items-center gap-2 px-3 py-2.5 bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-success-fg)]"
         >
           <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{statusMsg}</span>
@@ -401,7 +432,7 @@ export default function AdminControlsPanel({
       {errorMsg && (
         <div
           role="alert"
-          className="flex items-center gap-2 px-3 py-2.5 bg-[#FEF2F2] border border-[#FECACA] rounded-md text-xs text-[#991B1B]"
+          className="flex items-center gap-2 px-3 py-2.5 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-danger-fg)]"
         >
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{errorMsg}</span>
@@ -409,9 +440,9 @@ export default function AdminControlsPanel({
       )}
 
       {!authToken ? (
-        <p className="text-xs text-[#475569]">Sign in as an ADMIN to manage tenant lifecycle and feature flags.</p>
+        <p className="text-xs text-[var(--ao-muted)]">Sign in as an ADMIN to manage tenant lifecycle and feature flags.</p>
       ) : !isAdmin ? (
-        <p className="text-xs text-[#991B1B]">
+        <p className="text-xs text-[var(--ao-danger-fg)]">
           Access restricted: active role is <span className="font-mono">{authUser?.role ?? 'UNKNOWN'}</span>. ADMIN required.
         </p>
       ) : (
@@ -425,10 +456,10 @@ export default function AdminControlsPanel({
             <div className="space-y-4">
               <form
                 onSubmit={(e) => void handleProvisionTenant(e)}
-                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md"
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]"
               >
                 <div className="space-y-1">
-                  <label htmlFor="wu-tenant-code" className="block text-xs font-medium text-[#334155]">
+                  <label htmlFor="wu-tenant-code" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                     Tenant Code
                   </label>
                   <input
@@ -437,11 +468,11 @@ export default function AdminControlsPanel({
                     value={tenantCode}
                     onChange={(e) => setTenantCode(e.target.value)}
                     placeholder="GRAND_VIZAG"
-                    className="w-full min-h-11 px-3 py-2 text-xs bg-white border border-[#CBD5E1] rounded-md"
+                    className={FIELD_CLASS}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="wu-tenant-name" className="block text-xs font-medium text-[#334155]">
+                  <label htmlFor="wu-tenant-name" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                     Display Name
                   </label>
                   <input
@@ -450,18 +481,18 @@ export default function AdminControlsPanel({
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder="Grand Vizag Banquet"
-                    className="w-full min-h-11 px-3 py-2 text-xs bg-white border border-[#CBD5E1] rounded-md"
+                    className={FIELD_CLASS}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="wu-business-type" className="block text-xs font-medium text-[#334155]">
+                  <label htmlFor="wu-business-type" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                     Business Type
                   </label>
                   <select
                     id="wu-business-type"
                     value={businessType}
                     onChange={(e) => setBusinessType(e.target.value as TenantRecord['businessType'])}
-                    className="w-full min-h-11 px-3 py-2 text-xs bg-white border border-[#CBD5E1] rounded-md"
+                    className={FIELD_CLASS}
                   >
                     {BUSINESS_TYPES.map((bt) => (
                       <option key={bt} value={bt}>
@@ -471,7 +502,7 @@ export default function AdminControlsPanel({
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="wu-tenant-reason" className="block text-xs font-medium text-[#334155]">
+                  <label htmlFor="wu-tenant-reason" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                     Reason
                   </label>
                   <input
@@ -480,24 +511,24 @@ export default function AdminControlsPanel({
                     value={tenantReason}
                     onChange={(e) => setTenantReason(e.target.value)}
                     placeholder="Onboarding pilot venue"
-                    className="w-full min-h-11 px-3 py-2 text-xs bg-white border border-[#CBD5E1] rounded-md"
+                    className={FIELD_CLASS}
                   />
                 </div>
                 <div className="sm:col-span-2 lg:col-span-4">
-                  <button
+                  <Button
                     type="submit"
                     disabled={busy}
-                    className="inline-flex items-center gap-1.5 min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-50"
+                    leftIcon={<Building2 className="h-3.5 w-3.5" />}
+                    className="text-xs px-4"
                   >
-                    <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
                     Provision Tenant
-                  </button>
+                  </Button>
                 </div>
               </form>
 
-              <div className="overflow-x-auto border border-[#E2E8F0] rounded-md">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-[#F8FAFC] text-[#475569] border-b border-[#E2E8F0]">
+              <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
+                <table className="w-full min-w-[640px] text-left text-xs">
+                  <thead className="bg-[var(--ao-tonal-soft)] text-[var(--ao-muted)] border-b border-[var(--ao-border)]">
                     <tr>
                       <th className="px-3 py-2 font-medium">Code</th>
                       <th className="px-3 py-2 font-medium">Name</th>
@@ -507,25 +538,27 @@ export default function AdminControlsPanel({
                       <th className="px-3 py-2 font-medium">Transitions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E2E8F0]">
+                  <tbody className="divide-y divide-[var(--ao-border)]">
                     {tenants.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="px-3 py-4 text-center text-[#64748B]">
+                        <td colSpan={6} className="px-3 py-4 text-center text-[var(--ao-muted)]">
                           No tenant lifecycle records yet.
                         </td>
                       </tr>
                     ) : (
                       tenants.map((t) => (
                         <tr key={t.id}>
-                          <td className="px-3 py-2 font-mono text-[#0F172A]">{t.tenantCode}</td>
-                          <td className="px-3 py-2 text-[#0F172A]">{t.displayName}</td>
-                          <td className="px-3 py-2 text-[#475569]">{t.businessType}</td>
-                          <td className="px-3 py-2 font-mono text-[#0F172A]">{t.status}</td>
-                          <td className="px-3 py-2 font-mono tabular-nums text-[#475569]">v{t.rowVersion}</td>
+                          <td className="px-3 py-2 font-mono text-[var(--ao-ink)]">{t.tenantCode}</td>
+                          <td className="px-3 py-2 text-[var(--ao-ink)]">{t.displayName}</td>
+                          <td className="px-3 py-2 text-[var(--ao-muted)]">{t.businessType}</td>
+                          <td className="px-3 py-2">
+                            <StatusPill tone={TENANT_STATUS_TONE[t.status]} label={t.status} mono />
+                          </td>
+                          <td className="px-3 py-2 font-mono ao-tabular text-[var(--ao-muted)]">v{t.rowVersion}</td>
                           <td className="px-3 py-2">
                             <div className="flex flex-wrap gap-1.5">
                               {NEXT_STATUSES[t.status].length === 0 ? (
-                                <span className="text-[#64748B]">Terminal</span>
+                                <span className="text-[var(--ao-muted)]">Terminal</span>
                               ) : (
                                 NEXT_STATUSES[t.status].map((next) => (
                                   <button
@@ -533,7 +566,7 @@ export default function AdminControlsPanel({
                                     type="button"
                                     disabled={busy}
                                     onClick={() => void handleTransitionTenant(t, next)}
-                                    className="min-h-11 px-2.5 py-1 text-[11px] font-medium text-[#0F172A] bg-white border border-[#CBD5E1] rounded hover:bg-[#F1F5F9] disabled:opacity-50"
+                                    className="ao-focus min-h-11 px-2.5 py-1 text-[11px] font-medium text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-sm)] hover:bg-[var(--ao-hover-tint)] disabled:opacity-50"
                                   >
                                     {next}
                                   </button>
@@ -554,10 +587,10 @@ export default function AdminControlsPanel({
             <div className="space-y-4">
               <form
                 onSubmit={(e) => void handleProposeFlag(e)}
-                className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md"
+                className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]"
               >
                 <div className="space-y-1">
-                  <label htmlFor="wu-flag-key" className="block text-xs font-medium text-[#334155]">
+                  <label htmlFor="wu-flag-key" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                     Flag Key
                   </label>
                   <input
@@ -566,25 +599,25 @@ export default function AdminControlsPanel({
                     value={flagKey}
                     onChange={(e) => setFlagKey(e.target.value)}
                     placeholder="gate_qr_offline_mode"
-                    className="w-full min-h-11 px-3 py-2 text-xs bg-white border border-[#CBD5E1] rounded-md"
+                    className={FIELD_CLASS}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="wu-flag-target" className="block text-xs font-medium text-[#334155]">
+                  <label htmlFor="wu-flag-target" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                     Proposed State
                   </label>
                   <select
                     id="wu-flag-target"
                     value={pendingEnabled ? 'true' : 'false'}
                     onChange={(e) => setPendingEnabled(e.target.value === 'true')}
-                    className="w-full min-h-11 px-3 py-2 text-xs bg-white border border-[#CBD5E1] rounded-md"
+                    className={FIELD_CLASS}
                   >
                     <option value="true">Enabled (true)</option>
                     <option value="false">Disabled (false)</option>
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="wu-flag-reason" className="block text-xs font-medium text-[#334155]">
+                  <label htmlFor="wu-flag-reason" className="block text-xs font-medium text-[var(--ao-ink-soft)]">
                     Reason
                   </label>
                   <input
@@ -593,24 +626,67 @@ export default function AdminControlsPanel({
                     value={flagReason}
                     onChange={(e) => setFlagReason(e.target.value)}
                     placeholder="Pilot rollout gate"
-                    className="w-full min-h-11 px-3 py-2 text-xs bg-white border border-[#CBD5E1] rounded-md"
+                    className={FIELD_CLASS}
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <button
+                  <Button
                     type="submit"
                     disabled={busy}
-                    className="inline-flex items-center gap-1.5 min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-50"
+                    leftIcon={<Flag className="h-3.5 w-3.5" />}
+                    className="text-xs px-4"
                   >
-                    <Flag className="h-3.5 w-3.5" aria-hidden="true" />
                     Propose Flag Change
-                  </button>
+                  </Button>
                 </div>
               </form>
 
-              <div className="overflow-x-auto border border-[#E2E8F0] rounded-md">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-[#F8FAFC] text-[#475569] border-b border-[#E2E8F0]">
+              {pendingFlags.length > 0 && (
+                <div className="space-y-3" aria-label="Pending maker-checker flag reviews">
+                  {pendingFlags.map((f) => (
+                    <MakerCheckerDiffCard
+                      key={`diff-${f.id}`}
+                      title={`Feature Flag: ${f.flagKey}`}
+                      referenceId={`FLAG v${f.rowVersion} · ${f.id.slice(0, 8)}`}
+                      statusLabel="PENDING_APPROVAL"
+                      statusTone="warn"
+                      makerLabel={maskActorRef(f.requestedBy)}
+                      reason={f.reason}
+                      diffs={[
+                        {
+                          field: 'enabled',
+                          before: String(f.enabled),
+                          after: f.pendingEnabled === null ? '—' : String(f.pendingEnabled),
+                        },
+                      ]}
+                      footer={
+                        <>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleDecideFlag(f, 'APPROVE')}
+                            className="ao-focus min-h-11 px-3 py-1.5 text-xs font-semibold text-[var(--ao-success-fg)] bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-tonal)] disabled:opacity-50"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleDecideFlag(f, 'REJECT')}
+                            className="ao-focus min-h-11 px-3 py-1.5 text-xs font-semibold text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-tonal)] disabled:opacity-50"
+                          >
+                            Reject
+                          </button>
+                        </>
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+
+              <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
+                <table className="w-full min-w-[600px] text-left text-xs">
+                  <thead className="bg-[var(--ao-tonal-soft)] text-[var(--ao-muted)] border-b border-[var(--ao-border)]">
                     <tr>
                       <th className="px-3 py-2 font-medium">Flag Key</th>
                       <th className="px-3 py-2 font-medium">Enabled</th>
@@ -619,20 +695,26 @@ export default function AdminControlsPanel({
                       <th className="px-3 py-2 font-medium">Maker-Checker</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E2E8F0]">
+                  <tbody className="divide-y divide-[var(--ao-border)]">
                     {flags.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="px-3 py-4 text-center text-[#64748B]">
+                        <td colSpan={5} className="px-3 py-4 text-center text-[var(--ao-muted)]">
                           No feature flags proposed yet.
                         </td>
                       </tr>
                     ) : (
                       flags.map((f) => (
                         <tr key={f.id}>
-                          <td className="px-3 py-2 font-mono text-[#0F172A]">{f.flagKey}</td>
-                          <td className="px-3 py-2 font-mono text-[#0F172A]">{String(f.enabled)}</td>
-                          <td className="px-3 py-2 font-mono text-[#475569]">{f.changeStatus}</td>
-                          <td className="px-3 py-2 font-mono text-[#475569]">
+                          <td className="px-3 py-2 font-mono text-[var(--ao-ink)]">{f.flagKey}</td>
+                          <td className="px-3 py-2 font-mono text-[var(--ao-ink)]">{String(f.enabled)}</td>
+                          <td className="px-3 py-2">
+                            <StatusPill
+                              tone={f.changeStatus === 'PENDING_APPROVAL' ? 'warn' : 'success'}
+                              label={f.changeStatus}
+                              mono
+                            />
+                          </td>
+                          <td className="px-3 py-2 font-mono text-[var(--ao-muted)]">
                             {f.pendingEnabled === null ? '—' : String(f.pendingEnabled)}
                           </td>
                           <td className="px-3 py-2">
@@ -642,7 +724,7 @@ export default function AdminControlsPanel({
                                   type="button"
                                   disabled={busy}
                                   onClick={() => void handleDecideFlag(f, 'APPROVE')}
-                                  className="min-h-11 px-2.5 py-1 text-[11px] font-medium text-[#065F46] bg-[#ECFDF5] border border-[#A7F3D0] rounded hover:bg-[#D1FAE5] disabled:opacity-50"
+                                  className="ao-focus min-h-11 px-2.5 py-1 text-[11px] font-medium text-[var(--ao-success-fg)] bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] rounded-[var(--ao-radius-sm)] hover:bg-[var(--ao-tonal)] disabled:opacity-50"
                                 >
                                   Approve
                                 </button>
@@ -650,13 +732,13 @@ export default function AdminControlsPanel({
                                   type="button"
                                   disabled={busy}
                                   onClick={() => void handleDecideFlag(f, 'REJECT')}
-                                  className="min-h-11 px-2.5 py-1 text-[11px] font-medium text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded hover:bg-[#FEE2E2] disabled:opacity-50"
+                                  className="ao-focus min-h-11 px-2.5 py-1 text-[11px] font-medium text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-sm)] hover:bg-[var(--ao-tonal)] disabled:opacity-50"
                                 >
                                   Reject
                                 </button>
                               </div>
                             ) : (
-                              <span className="text-[#64748B]">Stable (v{f.rowVersion})</span>
+                              <span className="text-[var(--ao-muted)] ao-tabular">Stable (v{f.rowVersion})</span>
                             )}
                           </td>
                         </tr>
@@ -669,34 +751,38 @@ export default function AdminControlsPanel({
           )}
 
           {activeTab === 'audit' && (
-            <div className="overflow-x-auto border border-[#E2E8F0] rounded-md">
-              <div className="flex items-center gap-1.5 px-3 py-2 bg-[#F8FAFC] border-b border-[#E2E8F0] text-xs text-[#475569]">
+            <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
+              <div className="flex items-center gap-1.5 px-3 py-2 bg-[var(--ao-tonal-soft)] border-b border-[var(--ao-border)] text-xs text-[var(--ao-muted)]">
                 <History className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Append-only audit log (UPDATE / DELETE / TRUNCATE blocked by DB triggers)</span>
               </div>
-              <table className="w-full text-left text-xs">
-                <thead className="bg-[#F8FAFC] text-[#475569] border-b border-[#E2E8F0]">
+              <table className="w-full min-w-[680px] text-left text-xs">
+                <thead className="bg-[var(--ao-tonal-soft)] text-[var(--ao-muted)] border-b border-[var(--ao-border)]">
                   <tr>
                     <th className="px-3 py-2 font-medium">Entity</th>
                     <th className="px-3 py-2 font-medium">Action</th>
+                    <th className="px-3 py-2 font-medium">Actor</th>
                     <th className="px-3 py-2 font-medium">Reason (Scrubbed)</th>
                     <th className="px-3 py-2 font-medium">Timestamp</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8F0]">
+                <tbody className="divide-y divide-[var(--ao-border)]">
                   {auditRows.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="px-3 py-4 text-center text-[#64748B]">
+                      <td colSpan={5} className="px-3 py-4 text-center text-[var(--ao-muted)]">
                         No audit entries recorded yet.
                       </td>
                     </tr>
                   ) : (
                     auditRows.map((row) => (
                       <tr key={row.id}>
-                        <td className="px-3 py-2 font-mono text-[#0F172A]">{row.entityType}</td>
-                        <td className="px-3 py-2 font-mono text-[#1D4ED8]">{row.action}</td>
-                        <td className="px-3 py-2 text-[#334155]">{row.reason}</td>
-                        <td className="px-3 py-2 font-mono text-[#64748B]">{row.createdAt}</td>
+                        <td className="px-3 py-2 font-mono text-[var(--ao-ink)]">{row.entityType}</td>
+                        <td className="px-3 py-2 font-mono text-[var(--ao-petrol)]">{row.action}</td>
+                        <td className="px-3 py-2">
+                          <MaskedIdentifierChip label="ID" maskedValue={maskActorRef(row.actorUserId)} />
+                        </td>
+                        <td className="px-3 py-2 text-[var(--ao-ink-soft)]">{row.reason}</td>
+                        <td className="px-3 py-2 font-mono ao-tabular text-[var(--ao-muted)]">{row.createdAt}</td>
                       </tr>
                     ))
                   )}
@@ -706,6 +792,6 @@ export default function AdminControlsPanel({
           )}
         </div>
       )}
-    </section>
+    </SurfaceCard>
   );
 }

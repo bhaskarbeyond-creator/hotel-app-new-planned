@@ -47,6 +47,7 @@ import { SuccessToast } from '../components/AppStates';
 import { CityReadinessPanel } from '../components/CityReadinessPanel';
 import { useI18n, type SupportedLang } from '../i18n';
 import { getScreenRegistrySummary } from '../data/screenRegistry';
+import { StatusPill, type StatusPillTone } from '../ui';
 
 import type { ClientSessionUser } from '../domain/productApiClient';
 
@@ -72,6 +73,9 @@ const LazyFinalViewsPanel = lazy(() => import('../components/FinalViewsPanel'));
 const LazyOnboardingOpsPanel = lazy(() => import('../components/OnboardingOpsPanel'));
 const LazyCoreOpsPanel = lazy(() => import('../components/CoreOpsPanel'));
 const LazyDayOneOpsPanel = lazy(() => import('../components/DayOneOpsPanel'));
+
+const FALLBACK_CLASS =
+  'bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] p-6 text-center text-xs text-[var(--ao-muted)]';
 
 type HubTab =
   | 'directory'
@@ -278,13 +282,13 @@ const LIFECYCLE_STEPS: readonly ShiftStatus[] = [
   'CLOSED',
 ];
 
-const STATUS_BADGE_CLASSES: Record<ShiftStatus, string> = {
-  OPEN: 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]',
-  ALLOCATED: 'bg-[#EFF6FF] text-[#1E3A8A] border-[#93C5FD]',
-  IN_PROGRESS: 'bg-[#FFFBEB] text-[#78350F] border-[#FCD34D]',
-  RECONCILING: 'bg-[#F5F3FF] text-[#5B21B6] border-[#DDD6FE]',
-  CLOSED: 'bg-[#F0FDF4] text-[#14532D] border-[#86EFAC]',
-  CANCELLED: 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FCA5A5]',
+const STATUS_PILL_TONE: Record<ShiftStatus, StatusPillTone> = {
+  OPEN: 'neutral',
+  ALLOCATED: 'petrol',
+  IN_PROGRESS: 'warn',
+  RECONCILING: 'brass',
+  CLOSED: 'success',
+  CANCELLED: 'danger',
 };
 
 const HUB_COPY: Record<
@@ -562,16 +566,16 @@ export function EnterpriseHubView({
         key: 'id',
         header: 'ID',
         csvValue: (r) => r.id,
-        render: (r) => <span className="font-mono text-xs text-[#475569]">{r.id}</span>,
+        render: (r) => <span className="font-mono ao-tabular text-xs text-[var(--ao-muted)] whitespace-nowrap">{r.id}</span>,
       },
       {
         key: 'title',
         header: 'Shift / Venue',
         csvValue: (r) => `${r.title} (${r.venue})`,
         render: (r) => (
-          <div>
-            <div className="font-medium text-[#0F172A]">{r.title}</div>
-            <div className="text-xs text-[#64748B]">{r.venue}</div>
+          <div className="min-w-[190px]">
+            <div className="font-medium text-[var(--ao-ink)]">{r.title}</div>
+            <div className="text-xs text-[var(--ao-muted)]">{r.venue}</div>
           </div>
         ),
       },
@@ -579,7 +583,7 @@ export function EnterpriseHubView({
         key: 'role',
         header: 'Role',
         csvValue: (r) => r.roleCode,
-        render: (r) => <span className="font-mono text-xs text-[#334155]">{r.roleCode}</span>,
+        render: (r) => <span className="font-mono text-xs text-[var(--ao-ink-soft)] whitespace-nowrap">{r.roleCode}</span>,
       },
       {
         key: 'count',
@@ -587,7 +591,7 @@ export function EnterpriseHubView({
         align: 'right',
         csvValue: (r) => `${r.verifiedCount}/${r.headcount}`,
         render: (r) => (
-          <span className="font-mono text-xs text-[#0F172A]">
+          <span className="font-mono ao-tabular text-xs text-[var(--ao-ink)] whitespace-nowrap">
             {r.verifiedCount}/{r.headcount}
           </span>
         ),
@@ -596,18 +600,14 @@ export function EnterpriseHubView({
         key: 'status',
         header: 'Status',
         csvValue: (r) => r.status,
-        render: (r) => (
-          <span className={`inline-flex px-2 py-0.5 text-[11px] font-medium border rounded ${STATUS_BADGE_CLASSES[r.status]}`}>
-            {r.status}
-          </span>
-        ),
+        render: (r) => <StatusPill tone={STATUS_PILL_TONE[r.status]} label={r.status} mono />,
       },
       {
         key: 'estimate',
         header: 'Est. Value',
         align: 'right',
         csvValue: (r) => r.estimateInr,
-        render: (r) => <span className="font-medium text-xs text-[#0F172A]">{r.estimateInr}</span>,
+        render: (r) => <span className="font-medium ao-tabular text-xs text-[var(--ao-ink)] whitespace-nowrap">{r.estimateInr}</span>,
       },
       {
         key: 'action',
@@ -620,7 +620,7 @@ export function EnterpriseHubView({
               setSelectedBookingId(r.id);
               setTab('detail');
             }}
-            className="min-h-11 px-3 text-xs font-medium text-[#1D4ED8] hover:underline whitespace-nowrap"
+            className="ao-focus min-h-11 px-3 text-xs font-medium text-[var(--ao-petrol)] hover:underline whitespace-nowrap rounded-[var(--ao-radius-sm)]"
           >
             {copy.viewDetail}
           </button>
@@ -808,19 +808,19 @@ export function EnterpriseHubView({
     <div className="space-y-6">
       <div className="flex flex-col gap-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight text-[#0F172A]">{copy.heading}</h1>
-          <span
-            data-testid="hub-registry-badge"
-            className="inline-flex items-center px-2.5 py-1 text-xs font-mono bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded w-fit"
-          >
-            {screenSummary.lastWave} · {screenSummary.apiReady}/{screenSummary.operationalTotal}{' '}
-            API_READY ({screenSummary.apiReadyOperationalPct}%)
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--ao-ink)]">{copy.heading}</h1>
+          <span data-testid="hub-registry-badge" className="w-fit">
+            <StatusPill
+              tone="warn"
+              mono
+              label={`${screenSummary.lastWave} · ${screenSummary.apiReady}/${screenSummary.operationalTotal} API_READY (${screenSummary.apiReadyOperationalPct}%)`}
+            />
           </span>
         </div>
 
         <div
           role="note"
-          className="flex items-start gap-2.5 px-4 py-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg text-xs text-[#1E3A8A]"
+          className="flex items-start gap-2.5 px-4 py-3 bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] rounded-[var(--ao-radius-card)] text-xs text-[var(--ao-petrol)]"
         >
           <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span>{copy.notice}</span>
@@ -829,7 +829,7 @@ export function EnterpriseHubView({
         <div
           role="tablist"
           aria-label={copy.heading}
-          className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-[#E2E8F0]"
+          className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-[var(--ao-border)]"
         >
           {tabItems.map(({ id, icon: Icon }) => {
             const active = tab === id;
@@ -841,10 +841,10 @@ export function EnterpriseHubView({
                 data-testid={id === 'all-screens' ? 'hub-tab-all-screens' : `tab-${id}`}
                 aria-selected={active}
                 onClick={() => setTab(id)}
-                className={`min-h-11 px-3.5 py-2 inline-flex items-center gap-2 text-xs font-medium rounded-t-md border-b-2 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+                className={`ao-focus min-h-11 px-3.5 py-2 inline-flex items-center gap-2 text-xs font-medium rounded-t-[var(--ao-radius-md)] border-b-2 whitespace-nowrap shrink-0 transition-colors ${
                   active
-                    ? 'border-[#1D4ED8] text-[#1D4ED8] bg-white'
-                    : 'border-transparent text-[#475569] hover:text-[#0F172A] hover:bg-white/60'
+                    ? 'border-[var(--ao-petrol)] text-[var(--ao-petrol)] bg-[var(--ao-surface)]'
+                    : 'border-transparent text-[var(--ao-muted)] hover:text-[var(--ao-ink)] hover:bg-[var(--ao-hover-tint)]'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -884,7 +884,7 @@ export function EnterpriseHubView({
             <button
               type="button"
               onClick={() => setSimulateEmpty((v) => !v)}
-              className="min-h-11 px-3 py-2 text-xs font-medium bg-[#F8FAFC] border border-[#CBD5E1] text-[#334155] rounded-md hover:bg-[#F1F5F9]"
+              className="ao-focus min-h-11 px-3 py-2 text-xs font-medium bg-[var(--ao-tonal-soft)] border border-[var(--ao-border-control)] text-[var(--ao-ink-soft)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-hover-tint)]"
             >
               {simulateEmpty ? copy.showSampleRows : copy.simulateEmpty}
             </button>
@@ -907,16 +907,16 @@ export function EnterpriseHubView({
             <button
               type="button"
               onClick={() => setApprovals([...INITIAL_APPROVALS])}
-              className="min-h-11 px-4 py-2 text-xs font-medium bg-white border border-[#CBD5E1] text-[#0F172A] rounded-md hover:bg-[#F1F5F9]"
+              className="ao-focus min-h-11 px-4 py-2 text-xs font-medium bg-[var(--ao-surface)] border border-[var(--ao-border-control)] text-[var(--ao-ink)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-hover-tint)]"
             >
               Reset Preview Queue
             </button>
           )}
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
+          <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] p-4 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-semibold text-[#0F172A]">Supervisor Sign-Off Pad (Preview)</h3>
-                <p className="text-xs text-[#64748B]">
+                <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Supervisor Sign-Off Pad (Preview)</h3>
+                <p className="text-xs text-[var(--ao-muted)]">
                   Lazy-loaded drawn signature or typed attestation fallback (synthetic preview only — not persisted).
                 </p>
               </div>
@@ -924,7 +924,7 @@ export function EnterpriseHubView({
                 type="button"
                 aria-expanded={showSignOffPad}
                 onClick={() => setShowSignOffPad((v) => !v)}
-                className="min-h-11 px-3.5 py-2 text-xs font-medium bg-[#F8FAFC] border border-[#CBD5E1] text-[#0F172A] rounded-md hover:bg-[#F1F5F9] w-fit shrink-0"
+                className="ao-focus min-h-11 px-3.5 py-2 text-xs font-medium bg-[var(--ao-tonal-soft)] border border-[var(--ao-border-control)] text-[var(--ao-ink)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-hover-tint)] w-fit shrink-0"
               >
                 {showSignOffPad ? 'Hide Sign-Off Pad' : 'Open Sign-Off Pad'}
               </button>
@@ -934,7 +934,7 @@ export function EnterpriseHubView({
                 fallback={
                   <div
                     role="status"
-                    className="p-4 text-center text-xs text-[#475569] border border-dashed border-[#CBD5E1] rounded-md"
+                    className="p-4 text-center text-xs text-[var(--ao-muted)] border border-dashed border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)]"
                   >
                     Loading supervisor sign-off pad…
                   </div>
@@ -967,30 +967,28 @@ export function EnterpriseHubView({
           onExport={() => downloadStatutoryCsv(STATUTORY_ROWS)}
           kpis={dashboardKpis}
         >
-          <div className="bg-white border border-[#E2E8F0] rounded-lg overflow-hidden">
-            <div className="px-4 py-3 border-b border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[#0F172A]">{copy.statutoryHeading}</h3>
-              <span className="text-xs font-mono text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] px-2 py-0.5 rounded w-fit">
-                PENDING CA REVIEW
-              </span>
+          <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] overflow-hidden">
+            <div className="px-4 py-3 border-b border-[var(--ao-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{copy.statutoryHeading}</h3>
+              <StatusPill tone="warn" label="PENDING CA REVIEW" mono />
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-sm">
+              <table className="w-full min-w-[640px] text-left border-collapse text-sm">
                 <thead>
-                  <tr className="border-b border-[#E2E8F0] text-xs font-medium text-[#475569] uppercase tracking-wider bg-[#F8FAFC]">
+                  <tr className="border-b border-[var(--ao-border)] text-xs font-medium text-[var(--ao-muted)] uppercase tracking-wider bg-[var(--ao-tonal-soft)]">
                     <th className="py-2.5 px-4 whitespace-nowrap">Code</th>
                     <th className="py-2.5 px-4 whitespace-nowrap">Category</th>
                     <th className="py-2.5 px-4">Applicability</th>
                     <th className="py-2.5 px-4 whitespace-nowrap">Rate Note</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F1F5F9]">
+                <tbody className="divide-y divide-[var(--ao-border)]">
                   {STATUTORY_ROWS.map((row) => (
-                    <tr key={row.code} className="hover:bg-[#F8FAFC]">
-                      <td className="py-3 px-4 font-mono text-xs text-[#0F172A] whitespace-nowrap">{row.code}</td>
-                      <td className="py-3 px-4 text-xs font-medium text-[#0F172A] whitespace-nowrap">{row.category}</td>
-                      <td className="py-3 px-4 text-xs text-[#475569]">{row.applicability}</td>
-                      <td className="py-3 px-4 text-xs text-[#92400E] whitespace-nowrap">{row.rateLabel}</td>
+                    <tr key={row.code} className="hover:bg-[var(--ao-tonal-soft)]">
+                      <td className="py-3 px-4 font-mono text-xs text-[var(--ao-ink)] whitespace-nowrap">{row.code}</td>
+                      <td className="py-3 px-4 text-xs font-medium text-[var(--ao-ink)] whitespace-nowrap">{row.category}</td>
+                      <td className="py-3 px-4 text-xs text-[var(--ao-muted)]">{row.applicability}</td>
+                      <td className="py-3 px-4 text-xs text-[var(--ao-warn-fg)] whitespace-nowrap">{row.rateLabel}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1003,16 +1001,7 @@ export function EnterpriseHubView({
       {tab === 'cities' && <CityReadinessPanel />}
 
       {tab === 'csv' && (
-        <Suspense
-          fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
-              Loading CSV onboarding preview…
-            </div>
-          }
-        >
+        <Suspense fallback={<div role="status" className={FALLBACK_CLASS}>Loading CSV onboarding preview…</div>}>
           <LazyAgencyCsvImportPanel />
         </Suspense>
       )}
@@ -1020,10 +1009,7 @@ export function EnterpriseHubView({
       {tab === 'all-screens' && (
         <Suspense
           fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
+            <div role="status" className={FALLBACK_CLASS}>
               Loading all {screenSummary.total} canonical screens workbench…
             </div>
           }
@@ -1033,151 +1019,61 @@ export function EnterpriseHubView({
       )}
 
       {tab === 'command' && (
-        <Suspense
-          fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
-              Loading owner command centre…
-            </div>
-          }
-        >
+        <Suspense fallback={<div role="status" className={FALLBACK_CLASS}>Loading owner command centre…</div>}>
           <LazyOwnerCommandCentrePanel authToken={authToken} authUser={authUser} />
         </Suspense>
       )}
 
       {tab === 'marketplace' && (
-        <Suspense
-          fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
-              Loading marketplace operations…
-            </div>
-          }
-        >
+        <Suspense fallback={<div role="status" className={FALLBACK_CLASS}>Loading marketplace operations…</div>}>
           <LazyMarketplaceOpsPanel authToken={authToken} authUser={authUser} />
         </Suspense>
       )}
 
       {tab === 'trust' && (
-        <Suspense
-          fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
-              Loading worker trust &amp; safety…
-            </div>
-          }
-        >
+        <Suspense fallback={<div role="status" className={FALLBACK_CLASS}>Loading worker trust &amp; safety…</div>}>
           <LazyWorkerTrustPanel authToken={authToken} authUser={authUser} />
         </Suspense>
       )}
 
       {tab === 'commercial' && (
-        <Suspense
-          fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
-              Loading commercial &amp; GST ledger…
-            </div>
-          }
-        >
+        <Suspense fallback={<div role="status" className={FALLBACK_CLASS}>Loading commercial &amp; GST ledger…</div>}>
           <LazyCommercialOpsPanel authToken={authToken} authUser={authUser} />
         </Suspense>
       )}
 
       {tab === 'governance' && (
-        <Suspense
-          fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
-              Loading governance &amp; DPDP operations…
-            </div>
-          }
-        >
+        <Suspense fallback={<div role="status" className={FALLBACK_CLASS}>Loading governance &amp; DPDP operations…</div>}>
           <LazyGovernanceOpsPanel authToken={authToken} authUser={authUser} />
         </Suspense>
       )}
 
       {tab === 'ops-engine' && (
-        <Suspense
-          fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
-              Loading metadata-driven operations engine…
-            </div>
-          }
-        >
+        <Suspense fallback={<div role="status" className={FALLBACK_CLASS}>Loading metadata-driven operations engine…</div>}>
           <LazyOpsEnginePanel authToken={authToken} authUser={authUser} />
         </Suspense>
       )}
 
       {tab === 'disputes' && (
-        <Suspense
-          fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
-              Loading disputes, 55/45 split &amp; appeals…
-            </div>
-          }
-        >
+        <Suspense fallback={<div role="status" className={FALLBACK_CLASS}>Loading disputes, 55/45 split &amp; appeals…</div>}>
           <LazyDisputesOpsPanel authToken={authToken} authUser={authUser} />
         </Suspense>
       )}
 
       {tab === 'finance-reports' && (
-        <Suspense
-          fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
-              Loading read-only finance reconciliation reports…
-            </div>
-          }
-        >
+        <Suspense fallback={<div role="status" className={FALLBACK_CLASS}>Loading read-only finance reconciliation reports…</div>}>
           <LazyFinanceReportsPanel authToken={authToken} authUser={authUser} />
         </Suspense>
       )}
 
       {tab === 'portals' && (
-        <Suspense
-          fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
-              Loading live portal read-views…
-            </div>
-          }
-        >
+        <Suspense fallback={<div role="status" className={FALLBACK_CLASS}>Loading live portal read-views…</div>}>
           <LazyPortalReadViewsPanel authToken={authToken} authUser={authUser} />
         </Suspense>
       )}
 
       {tab === 'ops-views' && (
-        <Suspense
-          fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
-              Loading read-only ops, quote &amp; pre-prod gate views…
-            </div>
-          }
-        >
+        <Suspense fallback={<div role="status" className={FALLBACK_CLASS}>Loading read-only ops, quote &amp; pre-prod gate views…</div>}>
           <LazyOpsViewsPanel authToken={authToken} authUser={authUser} />
         </Suspense>
       )}
@@ -1185,10 +1081,7 @@ export function EnterpriseHubView({
       {canViewReadinessAndFinal && tab === 'readiness-views' && (
         <Suspense
           fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
+            <div role="status" className={FALLBACK_CLASS}>
               Loading read-only tenant, vault, bench &amp; marketplace readiness views…
             </div>
           }
@@ -1200,10 +1093,7 @@ export function EnterpriseHubView({
       {canViewReadinessAndFinal && tab === 'final-views' && (
         <Suspense
           fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
+            <div role="status" className={FALLBACK_CLASS}>
               Loading handover manifest, agency payout ledger, UTR recon &amp; 3-way match views…
             </div>
           }
@@ -1215,10 +1105,7 @@ export function EnterpriseHubView({
       {tab === 'onboarding' && (
         <Suspense
           fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
+            <div role="status" className={FALLBACK_CLASS}>
               Loading onboarding profiles, venue zones, specialist licences &amp; locale preferences…
             </div>
           }
@@ -1230,10 +1117,7 @@ export function EnterpriseHubView({
       {tab === 'core-ops' && (
         <Suspense
           fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
+            <div role="status" className={FALLBACK_CLASS}>
               Loading core operating workflows (bookings, overtime, corrections, roster CSV, delegations)…
             </div>
           }
@@ -1245,10 +1129,7 @@ export function EnterpriseHubView({
       {tab === 'day-one' && (
         <Suspense
           fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
+            <div role="status" className={FALLBACK_CLASS}>
               Loading day-one operations (shift swaps, notifications, ratings, Tally CSV export)…
             </div>
           }
@@ -1258,16 +1139,7 @@ export function EnterpriseHubView({
       )}
 
       {tab === 'muster' && (
-        <Suspense
-          fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
-              Loading supervisor muster mode…
-            </div>
-          }
-        >
+        <Suspense fallback={<div role="status" className={FALLBACK_CLASS}>Loading supervisor muster mode…</div>}>
           <LazyBuyerMusterPanel
             authToken={authToken}
             bookingId={authoritativeShiftId}
@@ -1277,16 +1149,7 @@ export function EnterpriseHubView({
       )}
 
       {tab === 'myshift' && (
-        <Suspense
-          fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
-              Loading shift card…
-            </div>
-          }
-        >
+        <Suspense fallback={<div role="status" className={FALLBACK_CLASS}>Loading shift card…</div>}>
           <LazyWorkerMyShiftPanel
             authToken={authToken}
             shiftCode={authoritativeShiftId ?? 'BK-2601'}
@@ -1295,31 +1158,13 @@ export function EnterpriseHubView({
       )}
 
       {tab === 'kyc' && (
-        <Suspense
-          fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
-              Loading worker KYC preview…
-            </div>
-          }
-        >
+        <Suspense fallback={<div role="status" className={FALLBACK_CLASS}>Loading worker KYC preview…</div>}>
           <LazyWorkerKycPanel authToken={authToken} />
         </Suspense>
       )}
 
       {tab === 'dpdp' && (
-        <Suspense
-          fallback={
-            <div
-              role="status"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]"
-            >
-              Loading DPDP privacy & consent notice…
-            </div>
-          }
-        >
+        <Suspense fallback={<div role="status" className={FALLBACK_CLASS}>Loading DPDP privacy & consent notice…</div>}>
           <LazyDpdpConsentPanel authToken={authToken} currentUserId={currentUserId} />
         </Suspense>
       )}
@@ -1330,7 +1175,7 @@ export function EnterpriseHubView({
             <button
               type="button"
               onClick={() => setMobileOffline((v) => !v)}
-              className="min-h-11 px-4 py-2 text-xs font-medium bg-white border border-[#CBD5E1] text-[#0F172A] rounded-md hover:bg-[#F1F5F9]"
+              className="ao-focus min-h-11 px-4 py-2 text-xs font-medium bg-[var(--ao-surface)] border border-[var(--ao-border-control)] text-[var(--ao-ink)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-hover-tint)]"
             >
               {copy.toggleOffline}: {mobileOffline ? 'ON' : 'OFF'}
             </button>
@@ -1343,31 +1188,29 @@ export function EnterpriseHubView({
             onGpsAction={() => setMobileStatus('GPS preview: 17.4399, 78.4483 · Inside Jubilee Hills gate radius (sample).')}
             onSosAction={() => setMobileStatus(copy.sosNotice)}
           >
-            <div className="bg-white border border-[#E2E8F0] rounded-lg p-3.5 space-y-2">
+            <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] p-3.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#14532D] bg-[#F0FDF4] border border-[#BBF7D0] px-2 py-0.5 rounded">
-                  {copy.zeroFeeBadge}
-                </span>
-                <span className="text-[11px] font-mono text-[#64748B]">BK-2601</span>
+                <StatusPill tone="success" label={copy.zeroFeeBadge} />
+                <span className="text-[11px] font-mono ao-tabular text-[var(--ao-muted)]">BK-2601</span>
               </div>
-              <div className="text-sm font-semibold text-[#0F172A]">Ravi Kumar · Banquet Captain</div>
-              <div className="text-xs text-[#475569] flex items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5 shrink-0 text-[#64748B]" aria-hidden="true" />
+              <div className="text-sm font-semibold text-[var(--ao-ink)]">Ravi Kumar · Banquet Captain</div>
+              <div className="text-xs text-[var(--ao-muted)] flex items-center gap-1.5">
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--ao-muted)]" aria-hidden="true" />
                 <span>Grand Palace Convention · 18:00–00:00 IST</span>
               </div>
-              <div className="flex items-center gap-2 p-2.5 bg-[#F8FAFC] border border-dashed border-[#CBD5E1] rounded text-xs text-[#334155]">
-                <QrCode className="h-6 w-6 shrink-0 text-[#1D4ED8]" aria-hidden="true" />
+              <div className="flex items-center gap-2 p-2.5 bg-[var(--ao-tonal-soft)] border border-dashed border-[var(--ao-border-control)] rounded-[var(--ao-radius-sm)] text-xs text-[var(--ao-ink-soft)]">
+                <QrCode className="h-6 w-6 shrink-0 text-[var(--ao-petrol)]" aria-hidden="true" />
                 <span>{copy.qrPreviewNote}</span>
               </div>
               {mobileStatus && (
                 <div
                   role="status"
-                  className="p-2.5 bg-[#EFF6FF] border border-[#BFDBFE] rounded text-xs text-[#1E3A8A] flex items-start gap-2"
+                  className="p-2.5 bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] rounded-[var(--ao-radius-sm)] text-xs text-[var(--ao-petrol)] flex items-start gap-2"
                 >
                   {mobileStatus === copy.sosNotice ? (
-                    <PhoneCall className="h-4 w-4 shrink-0 text-[#B91C1C]" aria-hidden="true" />
+                    <PhoneCall className="h-4 w-4 shrink-0 text-[var(--ao-danger-fg)]" aria-hidden="true" />
                   ) : (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--ao-success-fg)]" aria-hidden="true" />
                   )}
                   <span>{mobileStatus}</span>
                 </div>
@@ -1383,14 +1226,14 @@ export function EnterpriseHubView({
             <button
               type="button"
               onClick={() => setShow401Draft((v) => !v)}
-              className="min-h-11 px-3 py-2 text-xs font-medium bg-white border border-[#CBD5E1] text-[#334155] rounded-md hover:bg-[#F1F5F9]"
+              className="ao-focus min-h-11 px-3 py-2 text-xs font-medium bg-[var(--ao-surface)] border border-[var(--ao-border-control)] text-[var(--ao-ink-soft)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-hover-tint)]"
             >
               {copy.simulate401}
             </button>
             <button
               type="button"
               onClick={() => setShow409Conflict((v) => !v)}
-              className="min-h-11 px-3 py-2 text-xs font-medium bg-white border border-[#CBD5E1] text-[#334155] rounded-md hover:bg-[#F1F5F9]"
+              className="ao-focus min-h-11 px-3 py-2 text-xs font-medium bg-[var(--ao-surface)] border border-[var(--ao-border-control)] text-[var(--ao-ink-soft)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-hover-tint)]"
             >
               {copy.simulate409}
             </button>
@@ -1461,15 +1304,15 @@ export function EnterpriseHubView({
             <button
               type="button"
               onClick={() => setTab('approvals')}
-              className="min-h-11 px-4 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B]"
+              className="ao-focus min-h-11 px-4 py-2 text-xs font-semibold text-[var(--ao-inverse)] bg-[var(--ao-petrol)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-petrol-dark)]"
             >
               {copy.tabs.approvals}
             </button>
           }
         >
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 sm:p-5 space-y-3">
-            <h3 className="text-sm font-semibold text-[#0F172A]">Shift Lifecycle</h3>
-            <p className="text-xs text-[#64748B]">{copy.detailSubtitle}</p>
+          <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] p-4 sm:p-5 space-y-3">
+            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Shift Lifecycle</h3>
+            <p className="text-xs text-[var(--ao-muted)]">{copy.detailSubtitle}</p>
             <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
               {LIFECYCLE_STEPS.map((step, idx) => {
                 const done = currentStageIdx >= 0 && idx < currentStageIdx;
@@ -1477,12 +1320,12 @@ export function EnterpriseHubView({
                 return (
                   <div
                     key={step}
-                    className={`px-2.5 py-2 rounded border text-center text-[11px] font-mono ${
+                    className={`px-2.5 py-2 rounded-[var(--ao-radius-sm)] border text-center text-[11px] font-mono ${
                       active
-                        ? 'bg-[#1D4ED8] text-white border-[#1D4ED8] font-semibold'
+                        ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)] font-semibold'
                         : done
-                          ? 'bg-[#F0FDF4] text-[#14532D] border-[#86EFAC]'
-                          : 'bg-[#F8FAFC] text-[#64748B] border-[#E2E8F0]'
+                          ? 'bg-[var(--ao-success-bg)] text-[var(--ao-success-fg)] border-[var(--ao-success-border)]'
+                          : 'bg-[var(--ao-tonal-soft)] text-[var(--ao-muted)] border-[var(--ao-border)]'
                     }`}
                   >
                     {step}
@@ -1491,16 +1334,16 @@ export function EnterpriseHubView({
               })}
             </div>
             {selectedBooking.status === 'CANCELLED' && (
-              <div className="flex items-center gap-2 p-2.5 bg-[#FEF2F2] border border-[#FECACA] rounded text-xs text-[#7F1D1D]">
+              <div className="flex items-center gap-2 p-2.5 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-sm)] text-xs text-[var(--ao-danger-fg)]">
                 <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Terminal state: CANCELLED bookings reject clock-in, clock-out, and roster edits (409 BOOKING_TERMINAL).</span>
               </div>
             )}
           </div>
 
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 sm:p-5 space-y-2 text-xs text-[#475569]">
-            <h3 className="text-sm font-semibold text-[#0F172A]">Integrity & Settlement Guardrails</h3>
-            <p>Shift Window: <strong className="text-[#0F172A]">{selectedBooking.shiftWindow}</strong></p>
+          <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] p-4 sm:p-5 space-y-2 text-xs text-[var(--ao-muted)]">
+            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Integrity & Settlement Guardrails</h3>
+            <p>Shift Window: <strong className="text-[var(--ao-ink)]">{selectedBooking.shiftWindow}</strong></p>
             <p>Clocking requires <span className="font-mono">ACCEPTED</span> assignment + purpose-bound single-use QR.</p>
             <p>Closing requires latest report revision <span className="font-mono">APPROVED</span> matching live completed shifts.</p>
           </div>

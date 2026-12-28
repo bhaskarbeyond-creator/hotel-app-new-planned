@@ -33,24 +33,28 @@ import {
   type OpsResourceMeta,
 } from '../domain/opsEngineClient';
 import type { KeysetPage } from '../domain/waveCClient';
+import { Button, StatusPill, SurfaceCard, type StatusPillTone } from '../ui';
 
 export interface OpsEnginePanelProps {
   authToken?: string | null;
   authUser?: ClientSessionUser | null;
 }
 
-const STATUS_BADGE_CLASSES: Record<OpsRecordStatus, string> = {
-  DRAFT: 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]',
-  ACTIVE: 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]',
-  PAUSED: 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]',
-  ARCHIVED: 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA]',
+const STATUS_TONE: Record<OpsRecordStatus, StatusPillTone> = {
+  DRAFT: 'neutral',
+  ACTIVE: 'success',
+  PAUSED: 'warn',
+  ARCHIVED: 'danger',
 };
 
-const PRIORITY_BADGE_CLASSES: Record<OpsRecordPriority, string> = {
-  LOW: 'bg-[#F8FAFC] text-[#475569] border-[#E2E8F0]',
-  NORMAL: 'bg-[#EFF6FF] text-[#1E3A8A] border-[#BFDBFE]',
-  HIGH: 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA]',
+const PRIORITY_TONE: Record<OpsRecordPriority, StatusPillTone> = {
+  LOW: 'neutral',
+  NORMAL: 'petrol',
+  HIGH: 'danger',
 };
+
+const FIELD_CLASS =
+  'ao-focus w-full min-h-11 px-3 text-xs bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]';
 
 function parseMetadataJson(raw: string): { ok: true; value: Record<string, unknown> } | { ok: false; error: string } {
   const trimmed = raw.trim();
@@ -274,8 +278,8 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
         enableSorting: false,
         cell: ({ row }) => (
           <div className="min-w-[180px]">
-            <p className="text-xs font-medium text-[#0F172A]">{row.original.title}</p>
-            <p className="text-[11px] font-mono text-[#64748B]">
+            <p className="text-xs font-medium text-[var(--ao-ink)]">{row.original.title}</p>
+            <p className="text-[11px] font-mono ao-tabular text-[var(--ao-muted)]">
               {row.original.screenId} · v{row.original.rowVersion}
             </p>
           </div>
@@ -286,13 +290,7 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
         header: 'Status',
         enableSorting: true,
         cell: ({ row }) => (
-          <span
-            className={`inline-flex px-2 py-0.5 text-[11px] font-mono rounded border ${
-              STATUS_BADGE_CLASSES[row.original.recordStatus]
-            }`}
-          >
-            {row.original.recordStatus}
-          </span>
+          <StatusPill tone={STATUS_TONE[row.original.recordStatus]} label={row.original.recordStatus} mono />
         ),
       },
       {
@@ -300,13 +298,7 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
         header: 'Priority',
         enableSorting: true,
         cell: ({ row }) => (
-          <span
-            className={`inline-flex px-2 py-0.5 text-[11px] font-mono rounded border ${
-              PRIORITY_BADGE_CLASSES[row.original.priority]
-            }`}
-          >
-            {row.original.priority}
-          </span>
+          <StatusPill tone={PRIORITY_TONE[row.original.priority]} label={row.original.priority} mono />
         ),
       },
       {
@@ -316,7 +308,7 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
         cell: ({ row }) => {
           const keys = Object.keys(row.original.payload);
           return (
-            <span className="text-[11px] font-mono text-[#475569]">
+            <span className="text-[11px] font-mono text-[var(--ao-muted)]">
               {keys.length > 0 ? keys.slice(0, 4).join(', ') + (keys.length > 4 ? '…' : '') : '—'}
             </span>
           );
@@ -327,7 +319,7 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
         header: 'Updated',
         enableSorting: true,
         cell: ({ row }) => (
-          <span className="text-[11px] font-mono text-[#475569]">
+          <span className="text-[11px] font-mono ao-tabular text-[var(--ao-muted)]">
             {row.original.updatedAt.slice(0, 19).replace('T', ' ')}
           </span>
         ),
@@ -343,7 +335,7 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
                 type="button"
                 onClick={() => startEdit(row.original)}
                 disabled={busy}
-                className="min-h-[44px] inline-flex items-center gap-1 px-2.5 text-xs font-medium text-[#0F172A] bg-white border border-[#CBD5E1] rounded hover:bg-[#F8FAFC] disabled:opacity-50"
+                className="ao-focus min-h-11 inline-flex items-center gap-1 px-2.5 text-xs font-medium text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-sm)] hover:bg-[var(--ao-hover-tint)] disabled:opacity-50"
               >
                 <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
                 Edit
@@ -353,7 +345,7 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
                   type="button"
                   onClick={() => void handleArchive(row.original)}
                   disabled={busy}
-                  className="min-h-[44px] inline-flex items-center gap-1 px-2.5 text-xs font-medium text-[#7F1D1D] bg-[#FEF2F2] border border-[#FECACA] rounded hover:bg-[#FEE2E2] disabled:opacity-50"
+                  className="ao-focus min-h-11 inline-flex items-center gap-1 px-2.5 text-xs font-medium text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-sm)] hover:bg-[var(--ao-tonal)] disabled:opacity-50"
                 >
                   <Archive className="w-3.5 h-3.5" aria-hidden="true" />
                   Archive
@@ -361,7 +353,7 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
               )}
             </div>
           ) : (
-            <span className="text-[11px] text-[#64748B]">Read-only</span>
+            <span className="text-[11px] text-[var(--ao-muted)]">Read-only</span>
           ),
       },
     ],
@@ -374,48 +366,45 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
       aria-label="Metadata-Driven Operations Engine"
       className="space-y-5"
     >
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+      <SurfaceCard elevation={1} padding="md" className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <Database className="w-4 h-4 text-[#0F172A]" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-[#0F172A]">
+              <Database className="w-4 h-4 text-[var(--ao-petrol)]" aria-hidden="true" />
+              <h2 className="text-base font-semibold text-[var(--ao-ink)]">
                 Metadata-Driven Operations Engine
               </h2>
             </div>
-            <p className="text-xs text-[#475569]">
+            <p className="text-xs text-[var(--ao-muted)]">
               Explicitly allowlisted non-financial, non-KYC operational registers backed by forced-RLS
               PostgreSQL storage, optimistic locking, and append-only audit logs.
             </p>
           </div>
-          <span
-            data-testid="ops-engine-source-badge"
-            className={`inline-flex items-center px-2.5 py-1 text-[11px] font-mono rounded border w-fit ${
-              isLive
-                ? 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]'
-                : 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]'
-            }`}
-          >
-            {isLive ? OPS_ENGINE_LIVE_BADGE : OPS_ENGINE_OFFLINE_BADGE}
+          <span data-testid="ops-engine-source-badge" className="w-fit">
+            <StatusPill
+              tone={isLive ? 'success' : 'warn'}
+              label={isLive ? OPS_ENGINE_LIVE_BADGE : OPS_ENGINE_OFFLINE_BADGE}
+              mono
+            />
           </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="border border-[#E2E8F0] rounded-md p-3 bg-[#F8FAFC]">
-            <p className="text-[11px] font-mono text-[#64748B] uppercase">Accessible Registers</p>
-            <p data-testid="ops-engine-resource-count" className="text-lg font-semibold text-[#0F172A] mt-0.5">
+          <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-tonal-soft)]">
+            <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase">Accessible Registers</p>
+            <p data-testid="ops-engine-resource-count" className="text-lg font-semibold ao-tabular text-[var(--ao-ink)] mt-0.5">
               {catalogLive ? String(resources.length) : '—'}
             </p>
           </div>
-          <div className="border border-[#E2E8F0] rounded-md p-3 bg-[#F8FAFC]">
-            <p className="text-[11px] font-mono text-[#64748B] uppercase">Loaded Records</p>
-            <p data-testid="ops-engine-record-count" className="text-lg font-semibold text-[#0F172A] mt-0.5">
+          <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-tonal-soft)]">
+            <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase">Loaded Records</p>
+            <p data-testid="ops-engine-record-count" className="text-lg font-semibold ao-tabular text-[var(--ao-ink)] mt-0.5">
               {recordsRes.status === 'live' ? String(records.length) : '—'}
             </p>
           </div>
-          <div className="border border-[#E2E8F0] rounded-md p-3 bg-[#F8FAFC]">
-            <p className="text-[11px] font-mono text-[#64748B] uppercase">Active Role</p>
-            <p className="text-lg font-semibold text-[#0F172A] mt-0.5">
+          <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] p-3 bg-[var(--ao-tonal-soft)]">
+            <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase">Active Role</p>
+            <p className="text-lg font-semibold text-[var(--ao-ink)] mt-0.5">
               {authUser?.role ?? '—'}
             </p>
           </div>
@@ -424,7 +413,7 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
         {!authToken && (
           <div
             role="status"
-            className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-md p-3 text-xs"
+            className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
           >
             Sign in with a verified product session to load allowlisted registers from live PG16.
             Zero synthetic rows are shown offline.
@@ -434,7 +423,7 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
         {catalogRes.status === 'error' && (
           <div
             role="alert"
-            className="bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-md p-3 text-xs"
+            className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
           >
             {catalogRes.errorCode}: {catalogRes.error}
           </div>
@@ -443,7 +432,7 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
         {catalogLive && resources.length === 0 && (
           <div
             role="status"
-            className="bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569] rounded-md p-3 text-xs"
+            className="bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] text-[var(--ao-muted)] rounded-[var(--ao-radius-md)] p-3 text-xs"
           >
             No operational registers are assigned to role {authUser?.role ?? 'UNKNOWN'}.
           </div>
@@ -454,7 +443,7 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
             <div>
               <label
                 htmlFor="ops-engine-resource-select"
-                className="block text-xs font-medium text-[#334155] mb-1"
+                className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1"
               >
                 Register (Screen ID)
               </label>
@@ -463,7 +452,7 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
                 data-testid="ops-engine-resource-select"
                 value={selectedKey}
                 onChange={(e) => handleResourceChange(e.target.value)}
-                className="w-full min-h-[44px] px-3 text-xs bg-white border border-[#CBD5E1] rounded-md text-[#0F172A]"
+                className={FIELD_CLASS}
               >
                 {resources.map((res) => (
                   <option key={res.resourceKey} value={res.resourceKey}>
@@ -484,7 +473,7 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
               <div className="flex-1">
                 <label
                   htmlFor="ops-engine-search-input"
-                  className="block text-xs font-medium text-[#334155] mb-1"
+                  className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1"
                 >
                   Search Title
                 </label>
@@ -495,16 +484,16 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
                   onChange={(e) => setSearchInput(e.target.value)}
                   placeholder="Filter by title keyword…"
                   maxLength={100}
-                  className="w-full min-h-[44px] px-3 text-xs bg-white border border-[#CBD5E1] rounded-md text-[#0F172A]"
+                  className={FIELD_CLASS}
                 />
               </div>
-              <button
+              <Button
                 type="submit"
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B]"
+                leftIcon={<Search className="w-3.5 h-3.5" />}
+                className="text-xs px-3"
               >
-                <Search className="w-3.5 h-3.5" aria-hidden="true" />
                 Search
-              </button>
+              </Button>
             </form>
           </div>
         )}
@@ -512,7 +501,7 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
         {actionMsg && (
           <div
             role="status"
-            className="bg-[#F0FDF4] border border-[#BBF7D0] text-[#14532D] rounded-md p-3 text-xs"
+            className="bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] text-[var(--ao-success-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
           >
             {actionMsg}
           </div>
@@ -520,12 +509,12 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
         {actionErr && (
           <div
             role="alert"
-            className="bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-md p-3 text-xs"
+            className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
           >
             {actionErr}
           </div>
         )}
-      </div>
+      </SurfaceCard>
 
       {catalogLive && activeMeta && (
         <>
@@ -565,197 +554,191 @@ export function OpsEnginePanel({ authToken, authUser }: OpsEnginePanelProps) {
 
           {activeMeta.canWrite && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <form
-                onSubmit={(e) => void handleCreate(e)}
-                className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-3"
-              >
-                <div className="flex items-center gap-2">
-                  <Plus className="w-4 h-4 text-[#0F172A]" aria-hidden="true" />
-                  <h3 className="text-sm font-semibold text-[#0F172A]">
-                    Add Record to {activeMeta.screenId}
-                  </h3>
-                </div>
-                <p className="text-[11px] text-[#64748B]">
-                  No raw PII, phone numbers, Aadhaar/PAN, bank details, or exact GPS coordinates are
-                  accepted.
-                </p>
-                <div>
-                  <label htmlFor="ops-create-title" className="block text-xs font-medium text-[#334155] mb-1">
-                    Title
-                  </label>
-                  <input
-                    id="ops-create-title"
-                    type="text"
-                    required
-                    maxLength={160}
-                    value={newTitle}
-                    onChange={(e) => setNewTitle(e.target.value)}
-                    placeholder="Concise operational entry title"
-                    className="w-full min-h-[44px] px-3 text-xs bg-white border border-[#CBD5E1] rounded-md text-[#0F172A]"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="ops-create-status" className="block text-xs font-medium text-[#334155] mb-1">
-                      Status
-                    </label>
-                    <select
-                      id="ops-create-status"
-                      value={newStatus}
-                      onChange={(e) => setNewStatus(e.target.value as OpsRecordStatus)}
-                      className="w-full min-h-[44px] px-3 text-xs bg-white border border-[#CBD5E1] rounded-md text-[#0F172A]"
-                    >
-                      {activeMeta.allowedStatuses.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="ops-create-priority" className="block text-xs font-medium text-[#334155] mb-1">
-                      Priority
-                    </label>
-                    <select
-                      id="ops-create-priority"
-                      value={newPriority}
-                      onChange={(e) => setNewPriority(e.target.value as OpsRecordPriority)}
-                      className="w-full min-h-[44px] px-3 text-xs bg-white border border-[#CBD5E1] rounded-md text-[#0F172A]"
-                    >
-                      {OPS_RECORD_PRIORITIES.map((p) => (
-                        <option key={p} value={p}>
-                          {p}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                <div>
-                  <label htmlFor="ops-create-payload" className="block text-xs font-medium text-[#334155] mb-1">
-                    Metadata JSON (Optional)
-                  </label>
-                  <textarea
-                    id="ops-create-payload"
-                    rows={3}
-                    value={newPayloadRaw}
-                    onChange={(e) => setNewPayloadRaw(e.target.value)}
-                    placeholder='{"category":"checklist","targetCity":"VTZ"}'
-                    className="w-full px-3 py-2 text-xs font-mono bg-white border border-[#CBD5E1] rounded-md text-[#0F172A]"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="min-h-[44px] inline-flex items-center gap-1.5 px-4 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-50"
-                >
-                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                  Create Record
-                </button>
-              </form>
-
-              <form
-                onSubmit={(e) => void handleUpdate(e)}
-                className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-3"
-              >
-                <div className="flex items-center justify-between gap-2">
+              <SurfaceCard elevation={1} padding="md">
+                <form onSubmit={(e) => void handleCreate(e)} className="space-y-3">
                   <div className="flex items-center gap-2">
-                    <Edit3 className="w-4 h-4 text-[#0F172A]" aria-hidden="true" />
-                    <h3 className="text-sm font-semibold text-[#0F172A]">
-                      {editing ? `Edit Record (v${editing.rowVersion})` : 'Edit Selected Record'}
+                    <Plus className="w-4 h-4 text-[var(--ao-petrol)]" aria-hidden="true" />
+                    <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
+                      Add Record to {activeMeta.screenId}
                     </h3>
                   </div>
-                  {editing && (
-                    <button
-                      type="button"
-                      onClick={() => setEditing(null)}
-                      className="min-h-[44px] px-2.5 text-xs text-[#475569] hover:text-[#0F172A]"
-                    >
-                      Cancel
-                    </button>
-                  )}
-                </div>
-
-                {!editing ? (
-                  <p className="text-xs text-[#64748B] py-6">
-                    Select &ldquo;Edit&rdquo; on any row above to modify fields or change status with
-                    optimistic version locking.
+                  <p className="text-[11px] text-[var(--ao-muted)]">
+                    No raw PII, phone numbers, Aadhaar/PAN, bank details, or exact GPS coordinates are
+                    accepted.
                   </p>
-                ) : (
-                  <>
+                  <div>
+                    <label htmlFor="ops-create-title" className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
+                      Title
+                    </label>
+                    <input
+                      id="ops-create-title"
+                      type="text"
+                      required
+                      maxLength={160}
+                      value={newTitle}
+                      onChange={(e) => setNewTitle(e.target.value)}
+                      placeholder="Concise operational entry title"
+                      className={FIELD_CLASS}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label htmlFor="ops-edit-title" className="block text-xs font-medium text-[#334155] mb-1">
-                        Title
+                      <label htmlFor="ops-create-status" className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
+                        Status
                       </label>
-                      <input
-                        id="ops-edit-title"
-                        type="text"
-                        required
-                        maxLength={160}
-                        value={editTitle}
-                        onChange={(e) => setEditTitle(e.target.value)}
-                        className="w-full min-h-[44px] px-3 text-xs bg-white border border-[#CBD5E1] rounded-md text-[#0F172A]"
-                      />
+                      <select
+                        id="ops-create-status"
+                        value={newStatus}
+                        onChange={(e) => setNewStatus(e.target.value as OpsRecordStatus)}
+                        className={FIELD_CLASS}
+                      >
+                        {activeMeta.allowedStatuses.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </select>
                     </div>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="ops-create-priority" className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
+                        Priority
+                      </label>
+                      <select
+                        id="ops-create-priority"
+                        value={newPriority}
+                        onChange={(e) => setNewPriority(e.target.value as OpsRecordPriority)}
+                        className={FIELD_CLASS}
+                      >
+                        {OPS_RECORD_PRIORITIES.map((p) => (
+                          <option key={p} value={p}>
+                            {p}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label htmlFor="ops-create-payload" className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
+                      Metadata JSON (Optional)
+                    </label>
+                    <textarea
+                      id="ops-create-payload"
+                      rows={3}
+                      value={newPayloadRaw}
+                      onChange={(e) => setNewPayloadRaw(e.target.value)}
+                      placeholder='{"category":"checklist","targetCity":"VTZ"}'
+                      className="ao-focus w-full px-3 py-2 text-xs font-mono bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
+                    />
+                  </div>
+                  <Button
+                    type="submit"
+                    disabled={busy}
+                    leftIcon={<Plus className="w-3.5 h-3.5" />}
+                    className="text-xs px-4"
+                  >
+                    Create Record
+                  </Button>
+                </form>
+              </SurfaceCard>
+
+              <SurfaceCard elevation={1} padding="md">
+                <form onSubmit={(e) => void handleUpdate(e)} className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Edit3 className="w-4 h-4 text-[var(--ao-petrol)]" aria-hidden="true" />
+                      <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
+                        {editing ? `Edit Record (v${editing.rowVersion})` : 'Edit Selected Record'}
+                      </h3>
+                    </div>
+                    {editing && (
+                      <button
+                        type="button"
+                        onClick={() => setEditing(null)}
+                        className="ao-focus min-h-11 px-2.5 text-xs text-[var(--ao-muted)] hover:text-[var(--ao-ink)] rounded-[var(--ao-radius-sm)]"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+
+                  {!editing ? (
+                    <p className="text-xs text-[var(--ao-muted)] py-6">
+                      Select &ldquo;Edit&rdquo; on any row above to modify fields or change status with
+                      optimistic version locking.
+                    </p>
+                  ) : (
+                    <>
                       <div>
-                        <label htmlFor="ops-edit-status" className="block text-xs font-medium text-[#334155] mb-1">
-                          Status
+                        <label htmlFor="ops-edit-title" className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
+                          Title
                         </label>
-                        <select
-                          id="ops-edit-status"
-                          value={editStatus}
-                          onChange={(e) => setEditStatus(e.target.value as OpsRecordStatus)}
-                          className="w-full min-h-[44px] px-3 text-xs bg-white border border-[#CBD5E1] rounded-md text-[#0F172A]"
-                        >
-                          {OPS_RECORD_STATUSES.filter((s) => activeMeta.allowedStatuses.includes(s)).map(
-                            (s) => (
-                              <option key={s} value={s}>
-                                {s}
+                        <input
+                          id="ops-edit-title"
+                          type="text"
+                          required
+                          maxLength={160}
+                          value={editTitle}
+                          onChange={(e) => setEditTitle(e.target.value)}
+                          className={FIELD_CLASS}
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label htmlFor="ops-edit-status" className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
+                            Status
+                          </label>
+                          <select
+                            id="ops-edit-status"
+                            value={editStatus}
+                            onChange={(e) => setEditStatus(e.target.value as OpsRecordStatus)}
+                            className={FIELD_CLASS}
+                          >
+                            {OPS_RECORD_STATUSES.filter((s) => activeMeta.allowedStatuses.includes(s)).map(
+                              (s) => (
+                                <option key={s} value={s}>
+                                  {s}
+                                </option>
+                              )
+                            )}
+                          </select>
+                        </div>
+                        <div>
+                          <label htmlFor="ops-edit-priority" className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
+                            Priority
+                          </label>
+                          <select
+                            id="ops-edit-priority"
+                            value={editPriority}
+                            onChange={(e) => setEditPriority(e.target.value as OpsRecordPriority)}
+                            className={FIELD_CLASS}
+                          >
+                            {OPS_RECORD_PRIORITIES.map((p) => (
+                              <option key={p} value={p}>
+                                {p}
                               </option>
-                            )
-                          )}
-                        </select>
+                            ))}
+                          </select>
+                        </div>
                       </div>
                       <div>
-                        <label htmlFor="ops-edit-priority" className="block text-xs font-medium text-[#334155] mb-1">
-                          Priority
+                        <label htmlFor="ops-edit-payload" className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
+                          Metadata JSON
                         </label>
-                        <select
-                          id="ops-edit-priority"
-                          value={editPriority}
-                          onChange={(e) => setEditPriority(e.target.value as OpsRecordPriority)}
-                          className="w-full min-h-[44px] px-3 text-xs bg-white border border-[#CBD5E1] rounded-md text-[#0F172A]"
-                        >
-                          {OPS_RECORD_PRIORITIES.map((p) => (
-                            <option key={p} value={p}>
-                              {p}
-                            </option>
-                          ))}
-                        </select>
+                        <textarea
+                          id="ops-edit-payload"
+                          rows={3}
+                          value={editPayloadRaw}
+                          onChange={(e) => setEditPayloadRaw(e.target.value)}
+                          className="ao-focus w-full px-3 py-2 text-xs font-mono bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] text-[var(--ao-ink)]"
+                        />
                       </div>
-                    </div>
-                    <div>
-                      <label htmlFor="ops-edit-payload" className="block text-xs font-medium text-[#334155] mb-1">
-                        Metadata JSON
-                      </label>
-                      <textarea
-                        id="ops-edit-payload"
-                        rows={3}
-                        value={editPayloadRaw}
-                        onChange={(e) => setEditPayloadRaw(e.target.value)}
-                        className="w-full px-3 py-2 text-xs font-mono bg-white border border-[#CBD5E1] rounded-md text-[#0F172A]"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={busy}
-                      className="min-h-[44px] inline-flex items-center gap-1.5 px-4 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] disabled:opacity-50"
-                    >
-                      Save Update (v{editing.rowVersion + 1})
-                    </button>
-                  </>
-                )}
-              </form>
+                      <Button type="submit" disabled={busy} className="text-xs px-4">
+                        Save Update (v{editing.rowVersion + 1})
+                      </Button>
+                    </>
+                  )}
+                </form>
+              </SurfaceCard>
             </div>
           )}
         </>

@@ -197,7 +197,7 @@ export function DataTablePage<T extends { id: string }>({
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-sm">
+              <table className="w-full min-w-[640px] text-left border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-[#E2E8F0] text-xs font-medium text-[#475569] uppercase tracking-wider">
                     {columns.map((col) => (

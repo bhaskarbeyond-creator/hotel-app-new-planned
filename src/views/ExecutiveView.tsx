@@ -39,6 +39,7 @@ import {
   type RedFlagStatus,
 } from '../domain/ownerPlaybook';
 import { MetricCell, NoticeCallout, SectionHeader, SubNavTabs } from '../components/ui';
+import { StatusPill, type StatusPillTone } from '../ui';
 
 type ExecTab = 'overview' | 'playbook' | 'integrity' | 'gtm' | 'costs';
 type PlaybookPreset = 'default' | 'healthy' | 'redflag';
@@ -95,11 +96,11 @@ const PLAYBOOK_PRESETS: Record<PlaybookPreset, OwnerRedFlagMetrics> = {
   },
 };
 
-function redFlagToneClasses(status: RedFlagStatus): string {
-  if (status === 'GREEN') return 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]';
-  if (status === 'YELLOW') return 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]';
-  if (status === 'RED') return 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]';
-  return 'bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]';
+function redFlagTone(status: RedFlagStatus): StatusPillTone {
+  if (status === 'GREEN') return 'success';
+  if (status === 'YELLOW') return 'warn';
+  if (status === 'RED') return 'danger';
+  return 'neutral';
 }
 
 export function ExecutiveView({
@@ -138,15 +139,15 @@ export function ExecutiveView({
         <div className="space-y-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-8">
-              <div className="inline-flex flex-wrap items-center gap-2 text-xs font-mono font-semibold text-[#B45309] uppercase tracking-wider mb-2">
+              <div className="inline-flex flex-wrap items-center gap-2 text-xs font-mono font-semibold text-[var(--ao-warn-fg)] uppercase tracking-wider mb-2">
                 <span>V14.27 (Wave 0 Foundation) Pre-Production Engineering Baseline</span>
                 <span>·</span>
                 <span>External Production Gates: PENDING / NO-GO for live launch</span>
               </div>
-              <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-[#0F172A] text-balance leading-tight">
+              <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-[var(--ao-ink)] text-balance">
                 AtithiOps V14.78 — 108/108 Operational API_READY · CI 3/3 GREEN (0 warnings)
               </h1>
-              <p className="mt-3 text-base text-[#475569] leading-relaxed max-w-2xl">
+              <p className="mt-3 text-base text-[var(--ao-muted)] max-w-2xl">
                 Independent audit progression: V14.0 <strong>2.67</strong> → V14.1.1 <strong>6.2</strong> → V14.12{' '}
                 <strong>6.43</strong> → V14.13 <strong>6.83</strong> → V14.14 <strong>7.57</strong> → V14.15{' '}
                 <strong>7.67</strong> → V14.15.1 <strong>8.10</strong> → V14.17.1 <strong>8.00 / 8.50</strong> →
@@ -179,21 +180,21 @@ export function ExecutiveView({
                 <button
                   type="button"
                   onClick={() => onJumpTo('audit')}
-                  className="px-4 py-2 text-sm font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#1E293B] transition-colors whitespace-nowrap"
+                  className="ao-focus min-h-11 px-4 py-2 text-sm font-medium text-[var(--ao-inverse)] bg-[var(--ao-petrol)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-petrol-dark)] transition-colors whitespace-nowrap"
                 >
                   Open Evidence-Gated Scorecard
                 </button>
                 <button
                   type="button"
                   onClick={() => onJumpTo('commercial')}
-                  className="px-4 py-2 text-sm font-medium text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F8FAFC] transition-colors whitespace-nowrap"
+                  className="ao-focus min-h-11 px-4 py-2 text-sm font-medium text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-hover-tint)] transition-colors whitespace-nowrap"
                 >
                   Inspect 4 Tracks &amp; Deferred Revenue
                 </button>
                 <button
                   type="button"
                   onClick={() => onJumpTo('prototype')}
-                  className="px-4 py-2 text-sm font-medium text-[#475569] hover:text-[#0F172A] transition-colors whitespace-nowrap"
+                  className="ao-focus min-h-11 px-4 py-2 text-sm font-medium text-[var(--ao-muted)] hover:text-[var(--ao-ink)] transition-colors whitespace-nowrap rounded-[var(--ao-radius-md)]"
                 >
                   Test Pending v2 Correction Flow
                 </button>
@@ -241,61 +242,61 @@ export function ExecutiveView({
           </div>
 
           <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-lg p-5">
-              <h2 className="text-base font-semibold text-[#0F172A]">Historical Independent Audit Scores</h2>
-              <p className="text-xs text-[#64748B] mt-0.5 mb-4">
+            <div className="lg:col-span-6 bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] p-5">
+              <h2 className="text-base font-semibold text-[var(--ao-ink)]">Historical Independent Audit Scores</h2>
+              <p className="text-xs text-[var(--ao-muted)] mt-0.5 mb-4">
                 Historical baseline chart (V14.0–V14.2). v14.26.4-stage4c-frozen (ca253cb): ChatGPT 9.55 / 10 (0 P0 / 0 P1 / 0 P2, 130/130 CI). v14.25.3.4-stage4b-frozen (312ff4c): ChatGPT 9.62 / 10 (0 P0 / 0 P1 / 0 P2). V14.22.3 (c5fa19f): arena.ai 9.50 / 10 (PG16.16). Screen registry W0–W6 ({screenSummary.total} screens: {screenSummary.byStatus.API_READY} API_READY, {screenSummary.byStatus.SPEC_TAB_PREVIEW} SPEC_TAB_PREVIEW, {screenSummary.byStatus.WIREFRAME_SPEC} WIREFRAME_SPEC, {screenSummary.byStatus.MISSING} MISSING) — routed product UI &amp; external gates pending.
               </p>
               <div className="h-[260px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={scoreChartData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-                    <CartesianGrid stroke="#E2E8F0" strokeDasharray="3 3" />
-                    <XAxis dataKey="version" tick={{ fontSize: 12, fill: '#0F172A' }} />
-                    <YAxis domain={[0, 10]} ticks={[0, 2, 4, 6, 8, 10]} tick={{ fontSize: 11, fill: '#64748B' }} />
+                    <CartesianGrid stroke="var(--ao-border)" strokeDasharray="3 3" />
+                    <XAxis dataKey="version" tick={{ fontSize: 12, fill: 'var(--ao-ink)' }} />
+                    <YAxis domain={[0, 10]} ticks={[0, 2, 4, 6, 8, 10]} tick={{ fontSize: 11, fill: 'var(--ao-muted)' }} />
                     <Tooltip />
                     <Legend wrapperStyle={{ fontSize: 11 }} />
-                    <Bar dataKey="Systems & Security" fill="#0F172A" radius={[3, 3, 0, 0]} />
-                    <Bar dataKey="Finance & Economics" fill="#1D4ED8" radius={[3, 3, 0, 0]} />
-                    <Bar dataKey="Operations & GTM" fill="#B45309" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="Systems & Security" fill="var(--ao-ink)" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="Finance & Economics" fill="var(--ao-petrol)" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="Operations & GTM" fill="var(--ao-brass-chart)" radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </div>
 
-            <div className="lg:col-span-6 overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
-              <div className="px-5 py-3 border-b border-[#E2E8F0] bg-[#F8FAFC]">
-                <h2 className="text-sm font-semibold text-[#0F172A]">Evidence-Gated Version Ledger</h2>
+            <div className="lg:col-span-6 overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
+              <div className="px-5 py-3 border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
+                <h2 className="text-sm font-semibold text-[var(--ao-ink)]">Evidence-Gated Version Ledger</h2>
               </div>
               <table className="w-full text-sm text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[#E2E8F0] text-xs font-semibold text-[#475569]">
+                  <tr className="border-b border-[var(--ao-border)] text-xs font-semibold text-[var(--ao-muted)]">
                     <th className="py-2.5 px-4">Build</th>
                     <th className="py-2.5 px-4 text-right">Score</th>
                     <th className="py-2.5 px-4">Verdict &amp; Core Reason</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8F0]">
+                <tbody className="divide-y divide-[var(--ao-border)]">
                   {ITERATION_SCORECARD.map((row) => (
-                    <tr key={row.version} className={row.version === 'V14.2' ? 'bg-[#FFFBEB]/60' : ''}>
+                    <tr key={row.version} className={row.version === 'V14.2' ? 'bg-[var(--ao-warn-bg)]' : ''}>
                       <td className="py-3 px-4 align-top whitespace-nowrap">
-                        <div className="font-mono font-semibold text-[#0F172A]">{row.version}</div>
-                        <div className="text-xs text-[#64748B]">{row.label}</div>
+                        <div className="font-mono font-semibold text-[var(--ao-ink)]">{row.version}</div>
+                        <div className="text-xs text-[var(--ao-muted)]">{row.label}</div>
                       </td>
-                      <td className="py-3 px-4 align-top text-right font-mono font-semibold tabular-nums whitespace-nowrap">
+                      <td className="py-3 px-4 align-top text-right font-mono font-semibold ao-tabular whitespace-nowrap">
                         <span
                           className={
                             row.composite === null
-                              ? 'text-[#B45309]'
+                              ? 'text-[var(--ao-warn-fg)]'
                               : row.composite >= 6.5
-                              ? 'text-[#B45309]'
-                              : 'text-[#B91C1C]'
+                              ? 'text-[var(--ao-warn-fg)]'
+                              : 'text-[var(--ao-danger-fg)]'
                           }
                         >
                           {row.composite === null ? 'PENDING' : `${row.composite.toFixed(2)}/10`}
                         </span>
                       </td>
-                      <td className="py-3 px-4 align-top text-xs text-[#334155] leading-relaxed">
-                        <div className="font-mono font-semibold text-[#0F172A] mb-0.5">{row.verdict}</div>
+                      <td className="py-3 px-4 align-top text-xs text-[var(--ao-ink-soft)]">
+                        <div className="font-mono font-semibold text-[var(--ao-ink)] mb-0.5">{row.verdict}</div>
                         {row.summary}
                       </td>
                     </tr>
@@ -310,10 +311,10 @@ export function ExecutiveView({
               title="Key Pricing &amp; Stress Summary (V14.21 Unblended Tracks)"
               description={`V12.2.1 @ ₹2,400 CAC + ₹60k draw = ${formatINR(v1221RealCac.afterTaxProfitPaise)} / mo. Below are the exact, unblended V14.21 tracks (₹60k draw, ₹10k CAC geometric ~16.36 eff. mo, ex-GST).`}
             />
-            <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+            <div className="overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
               <table className="w-full text-sm text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569]">
+                  <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-xs font-semibold text-[var(--ao-muted)]">
                     <th className="py-3 px-4">Track</th>
                     <th className="py-3 px-4 text-right">BEP</th>
                     <th className="py-3 px-4 text-right">30% Margin</th>
@@ -321,12 +322,12 @@ export function ExecutiveView({
                     <th className="py-3 px-4 text-right">@ 35 Hotels</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8F0] font-mono tabular-nums text-xs">
+                <tbody className="divide-y divide-[var(--ao-border)] font-mono ao-tabular text-xs">
                   {trackSummary.tracks.map((t) => (
                     <tr key={t.id}>
                       <td className="py-3 px-4 font-sans">
-                        <div className="font-medium text-[#0F172A]">{t.label}</div>
-                        <div className="text-[11px] text-[#64748B]">{t.billingBasis}</div>
+                        <div className="font-medium text-[var(--ao-ink)]">{t.label}</div>
+                        <div className="text-[11px] text-[var(--ao-muted)]">{t.billingBasis}</div>
                       </td>
                       <td className="py-3 px-4 text-right">{t.breakEvenProps ?? '—'}</td>
                       <td className="py-3 px-4 text-right">{t.target30Props ?? '—'}</td>
@@ -352,20 +353,22 @@ export function ExecutiveView({
               description="Simulated planning controls using Stage 0 targets only — zero live market telemetry fabricated. Unmeasured metrics always show INSUFFICIENT DATA; RF-05 requires >= 90 days reconciled runway and explicit launchDay/dayNumber."
             />
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <span
-                className={`px-3 py-1.5 rounded border font-mono text-xs font-semibold whitespace-nowrap ${
+              <StatusPill
+                tone={
                   redFlagReport.operatingState === 'SCALE_LOCKED'
-                    ? 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
+                    ? 'danger'
                     : redFlagReport.operatingState === 'LIMITED_PAID_PILOT'
-                    ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
-                    : 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]'
-                }`}
-              >
-                STATE: {redFlagReport.operatingState}
-              </span>
-              <span className="px-3 py-1.5 rounded border font-mono text-xs font-semibold bg-[#FFFBEB] text-[#B45309] border-[#FDE68A] whitespace-nowrap">
-                STAGE 0 CAP: {formatINR(STAGE0_TOTAL_BUDGET_CAP_PAISE, 0)}
-              </span>
+                    ? 'success'
+                    : 'neutral'
+                }
+                mono
+                label={`STATE: ${redFlagReport.operatingState}`}
+              />
+              <StatusPill
+                tone="warn"
+                mono
+                label={`STAGE 0 CAP: ${formatINR(STAGE0_TOTAL_BUDGET_CAP_PAISE, 0)}`}
+              />
             </div>
           </div>
 
@@ -387,62 +390,64 @@ export function ExecutiveView({
             {STAGE0_BUDGET_TRANCHES.map((tr) => (
               <div
                 key={tr.id}
-                className={`rounded-lg border p-4 space-y-1.5 ${
-                  tr.isContingency ? 'bg-[#FFFBEB]/60 border-[#FDE68A]' : 'bg-white border-[#E2E8F0]'
+                className={`rounded-[var(--ao-radius-card)] border p-4 space-y-1.5 ${
+                  tr.isContingency
+                    ? 'bg-[var(--ao-warn-bg)] border-[var(--ao-warn-border)]'
+                    : 'bg-[var(--ao-surface)] border-[var(--ao-border)]'
                 }`}
               >
-                <div className="text-[11px] font-mono uppercase tracking-wider text-[#64748B]">{tr.window}</div>
-                <div className="text-xl font-semibold font-mono tabular-nums text-[#0F172A]">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--ao-muted)]">{tr.window}</div>
+                <div className="text-xl font-semibold font-mono ao-tabular text-[var(--ao-ink)]">
                   {formatINR(tr.amountPaise, 0)}
                 </div>
-                <div className="text-xs font-medium text-[#0F172A]">{tr.label}</div>
-                <p className="text-[11px] text-[#475569] leading-relaxed">{tr.unlockGate}</p>
+                <div className="text-xs font-medium text-[var(--ao-ink)]">{tr.label}</div>
+                <p className="text-[11px] text-[var(--ao-muted)]">{tr.unlockGate}</p>
               </div>
             ))}
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-2">
-              <h3 className="text-sm font-semibold text-[#0F172A]">Stage 0 Monthly Fixed Cost Target</h3>
-              <div className="text-2xl font-mono font-semibold tabular-nums text-[#0F172A]">
+            <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] p-5 space-y-2">
+              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Stage 0 Monthly Fixed Cost Target</h3>
+              <div className="text-2xl font-mono font-semibold ao-tabular text-[var(--ao-ink)]">
                 {formatINR(STAGE0_MONTHLY_FIXED_COST.totalMonthlyPaise, 0)} / mo
               </div>
-              <p className="text-xs text-[#475569] leading-relaxed">
+              <p className="text-xs text-[var(--ao-muted)]">
                 Cloud {formatINR(STAGE0_MONTHLY_FIXED_COST.cloudPaise, 0)} · Comms{' '}
                 {formatINR(STAGE0_MONTHLY_FIXED_COST.commsPaise, 0)} · Admin{' '}
                 {formatINR(STAGE0_MONTHLY_FIXED_COST.adminPaise, 0)} · Office ₹0 · Fixed Sales ₹0 · Paid Ads ₹0 ·
                 Founder-funded Standby ₹0.
               </p>
             </div>
-            <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-2">
-              <h3 className="text-sm font-semibold text-[#0F172A]">Commission-Only Partner Cap (Max {COMMISSION_ONLY_PARTNER_CAPS.maxNetEarnedRevenuePct}% Net)</h3>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 font-mono text-xs tabular-nums">
-                <div className="p-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
-                  <div className="text-[10px] text-[#64748B] font-sans">Single ₹499</div>
-                  <div className="font-semibold text-[#0F172A]">{formatINR(COMMISSION_ONLY_PARTNER_CAPS.singleEventPaise)}</div>
+            <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] p-5 space-y-2">
+              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Commission-Only Partner Cap (Max {COMMISSION_ONLY_PARTNER_CAPS.maxNetEarnedRevenuePct}% Net)</h3>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 font-mono text-xs ao-tabular">
+                <div className="p-2.5 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-sm)]">
+                  <div className="text-[10px] text-[var(--ao-muted)] font-sans">Single ₹499</div>
+                  <div className="font-semibold text-[var(--ao-ink)]">{formatINR(COMMISSION_ONLY_PARTNER_CAPS.singleEventPaise)}</div>
                 </div>
-                <div className="p-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
-                  <div className="text-[10px] text-[#64748B] font-sans">PACK_10</div>
-                  <div className="font-semibold text-[#0F172A]">{formatINR(COMMISSION_ONLY_PARTNER_CAPS.pack10Paise, 0)}</div>
+                <div className="p-2.5 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-sm)]">
+                  <div className="text-[10px] text-[var(--ao-muted)] font-sans">PACK_10</div>
+                  <div className="font-semibold text-[var(--ao-ink)]">{formatINR(COMMISSION_ONLY_PARTNER_CAPS.pack10Paise, 0)}</div>
                 </div>
-                <div className="p-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
-                  <div className="text-[10px] text-[#64748B] font-sans">PACK_25</div>
-                  <div className="font-semibold text-[#0F172A]">{formatINR(COMMISSION_ONLY_PARTNER_CAPS.pack25Paise)}</div>
+                <div className="p-2.5 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-sm)]">
+                  <div className="text-[10px] text-[var(--ao-muted)] font-sans">PACK_25</div>
+                  <div className="font-semibold text-[var(--ao-ink)]">{formatINR(COMMISSION_ONLY_PARTNER_CAPS.pack25Paise)}</div>
                 </div>
-                <div className="p-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
-                  <div className="text-[10px] text-[#64748B] font-sans">Annual</div>
-                  <div className="font-semibold text-[#0F172A]">{formatINR(COMMISSION_ONLY_PARTNER_CAPS.annualContractPaise, 0)}</div>
+                <div className="p-2.5 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-sm)]">
+                  <div className="text-[10px] text-[var(--ao-muted)] font-sans">Annual</div>
+                  <div className="font-semibold text-[var(--ao-ink)]">{formatINR(COMMISSION_ONLY_PARTNER_CAPS.annualContractPaise, 0)}</div>
                 </div>
               </div>
             </div>
           </div>
 
           {/* (b) Interactive 6 Red-Flag Kill-Switch Simulator */}
-          <section className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+          <section className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] p-5 space-y-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-semibold text-[#0F172A]">Interactive 6 Red-Flag Kill-Switch Simulator</h2>
-                <p className="text-xs text-[#64748B] mt-0.5">
+                <h2 className="text-base font-semibold text-[var(--ao-ink)]">Interactive 6 Red-Flag Kill-Switch Simulator</h2>
+                <p className="text-xs text-[var(--ao-muted)] mt-0.5">
                   Defaults honestly to INSUFFICIENT DATA (never GREEN below minimum samples). Toggle scenarios to test every kill-switch live.
                 </p>
               </div>
@@ -458,10 +463,10 @@ export function ExecutiveView({
                     key={id}
                     type="button"
                     onClick={() => setPlaybookPreset(id)}
-                    className={`min-h-11 px-3.5 py-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
+                    className={`ao-focus min-h-11 px-3.5 py-2 text-xs font-medium rounded-[var(--ao-radius-md)] border transition-colors whitespace-nowrap ${
                       playbookPreset === id
-                        ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                        : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                        ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                        : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
                     }`}
                   >
                     {label}
@@ -470,10 +475,10 @@ export function ExecutiveView({
                 <button
                   type="button"
                   onClick={() => setForceSafetyAlert((v) => !v)}
-                  className={`min-h-11 px-3.5 py-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
+                  className={`ao-focus min-h-11 px-3.5 py-2 text-xs font-medium rounded-[var(--ao-radius-md)] border transition-colors whitespace-nowrap ${
                     forceSafetyAlert
-                      ? 'bg-[#B91C1C] text-white border-[#B91C1C]'
-                      : 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA] hover:bg-[#FEE2E2]'
+                      ? 'bg-[var(--ao-danger-fg)] text-[var(--ao-inverse)] border-[var(--ao-danger-fg)]'
+                      : 'bg-[var(--ao-danger-bg)] text-[var(--ao-danger-fg)] border-[var(--ao-danger-border)] hover:bg-[var(--ao-tonal)]'
                   }`}
                 >
                   {forceSafetyAlert ? 'Clear Safety Alert' : 'Simulate Safety Alert'}
@@ -482,51 +487,49 @@ export function ExecutiveView({
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
-              <div className="p-3 rounded border bg-[#F1F5F9] border-[#CBD5E1] text-[#334155]">
+              <div className="p-3 rounded-[var(--ao-radius-sm)] border bg-[var(--ao-tonal)] border-[var(--ao-border-strong)] text-[var(--ao-ink-soft)]">
                 INSUFFICIENT DATA: <strong>{redFlagReport.insufficientDataCount}</strong>
               </div>
-              <div className="p-3 rounded border bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D]">
+              <div className="p-3 rounded-[var(--ao-radius-sm)] border bg-[var(--ao-success-bg)] border-[var(--ao-success-border)] text-[var(--ao-success-fg)]">
                 GREEN: <strong>{redFlagReport.greenCount}</strong>
               </div>
-              <div className="p-3 rounded border bg-[#FFFBEB] border-[#FDE68A] text-[#B45309]">
+              <div className="p-3 rounded-[var(--ao-radius-sm)] border bg-[var(--ao-warn-bg)] border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)]">
                 YELLOW: <strong>{redFlagReport.yellowCount}</strong>
               </div>
-              <div className="p-3 rounded border bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]">
+              <div className="p-3 rounded-[var(--ao-radius-sm)] border bg-[var(--ao-danger-bg)] border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)]">
                 RED: <strong>{redFlagReport.redCount}</strong>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {redFlagReport.items.map((item) => (
-                <div key={item.id} className="border border-[#E2E8F0] rounded-lg p-4 space-y-2">
+                <div key={item.id} className="border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] p-4 space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="font-mono text-[11px] text-[#64748B]">
+                      <div className="font-mono text-[11px] text-[var(--ao-muted)]">
                         {item.id} · {item.sampleRequirement}
                       </div>
-                      <div className="text-sm font-semibold text-[#0F172A]">{item.title}</div>
+                      <div className="text-sm font-semibold text-[var(--ao-ink)]">{item.title}</div>
                     </div>
-                    <span className={`px-2 py-0.5 rounded border font-mono text-[10px] font-semibold whitespace-nowrap ${redFlagToneClasses(item.status)}`}>
-                      {item.status.replace(/_/g, ' ')}
-                    </span>
+                    <StatusPill tone={redFlagTone(item.status)} label={item.status.replace(/_/g, ' ')} mono />
                   </div>
-                  <div className="text-xs font-mono text-[#0F172A]">{item.measuredLabel}</div>
-                  <div className="text-[11px] text-[#475569] leading-relaxed">{item.detail}</div>
-                  <div className="pt-1 border-t border-[#F1F5F9] flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono">
-                    <span className="text-[#64748B]">{item.killSwitchName}</span>
+                  <div className="text-xs font-mono text-[var(--ao-ink)]">{item.measuredLabel}</div>
+                  <div className="text-[11px] text-[var(--ao-muted)]">{item.detail}</div>
+                  <div className="pt-1 border-t border-[var(--ao-border)] flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono">
+                    <span className="text-[var(--ao-muted)]">{item.killSwitchName}</span>
                     <span
                       className={
                         item.id === 'RF-05'
                           ? redFlagReport.flags.FIXED_COST_SCALE_UNLOCK
-                            ? 'text-[#15803D] font-semibold'
-                            : 'text-[#B91C1C] font-semibold'
+                            ? 'text-[var(--ao-success-fg)] font-semibold'
+                            : 'text-[var(--ao-danger-fg)] font-semibold'
                           : item.status === 'RED'
-                          ? 'text-[#B91C1C] font-semibold'
+                          ? 'text-[var(--ao-danger-fg)] font-semibold'
                           : item.status === 'YELLOW'
-                          ? 'text-[#B45309] font-semibold'
+                          ? 'text-[var(--ao-warn-fg)] font-semibold'
                           : item.status === 'GREEN'
-                          ? 'text-[#15803D] font-semibold'
-                          : 'text-[#475569]'
+                          ? 'text-[var(--ao-success-fg)] font-semibold'
+                          : 'text-[var(--ao-muted)]'
                       }
                     >
                       {item.actionLabel}
@@ -543,10 +546,10 @@ export function ExecutiveView({
               title="90-Day Remote-First Roadmap (TARGETS — Not Measured Live Data)"
               description="Gated plan starting from ₹20,000 Day 1–30 cap instead of committing ₹1.85L upfront."
             />
-            <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+            <div className="overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] font-semibold text-[#475569]">
+                  <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] font-semibold text-[var(--ao-muted)]">
                     <th className="py-3 px-4">Window</th>
                     <th className="py-3 px-4 text-right">Contacts</th>
                     <th className="py-3 px-4 text-right">Remote Demos</th>
@@ -559,12 +562,12 @@ export function ExecutiveView({
                     <th className="py-3 px-4 text-right">Max Cum. Spend</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8F0] font-mono tabular-nums">
+                <tbody className="divide-y divide-[var(--ao-border)] font-mono ao-tabular">
                   {NINETY_DAY_ROADMAP.map((m) => (
-                    <tr key={m.window} className="hover:bg-[#F8FAFC]">
+                    <tr key={m.window} className="hover:bg-[var(--ao-tonal-soft)]">
                       <td className="py-3 px-4 font-sans whitespace-nowrap">
-                        <div className="font-semibold text-[#0F172A]">{m.window}</div>
-                        <div className="text-[11px] text-[#64748B]">{m.phaseLabel}</div>
+                        <div className="font-semibold text-[var(--ao-ink)]">{m.window}</div>
+                        <div className="text-[11px] text-[var(--ao-muted)]">{m.phaseLabel}</div>
                       </td>
                       <td className="py-3 px-4 text-right">{m.qualifiedContactsTarget}</td>
                       <td className="py-3 px-4 text-right">{m.remoteDemosTarget}</td>
@@ -573,10 +576,10 @@ export function ExecutiveView({
                       <td className="py-3 px-4 text-right">{m.annualContractsTarget}</td>
                       <td className="py-3 px-4 whitespace-nowrap">{m.foundingAgenciesTarget}</td>
                       <td className="py-3 px-4 whitespace-nowrap">{m.kycWorkersTarget}</td>
-                      <td className="py-3 px-4 text-right text-[#15803D] font-semibold">
+                      <td className="py-3 px-4 text-right text-[var(--ao-success-fg)] font-semibold">
                         {formatINR(m.exGstCashTargetPaise, 0)}
                       </td>
-                      <td className="py-3 px-4 text-right text-[#B45309] font-semibold">
+                      <td className="py-3 px-4 text-right text-[var(--ao-warn-fg)] font-semibold">
                         {formatINR(m.maxCumulativeSpendPaise, 0)}
                       </td>
                     </tr>
@@ -597,7 +600,7 @@ export function ExecutiveView({
                     <strong>{formatINR(DOWNSIDE_SCENARIO_GUARDRAIL.grossRevenueExGstPaise, 0)}</strong> ex-GST revenue vs{' '}
                     <strong>{formatINR(DOWNSIDE_SCENARIO_GUARDRAIL.cumulativeSpendPaise, 0)}</strong> Day 1–90 max spend.
                   </p>
-                  <p className="font-mono font-semibold text-[#B91C1C]">
+                  <p className="font-mono font-semibold text-[var(--ao-danger-fg)]">
                     Illustrative Shortfall (assuming 60 paid events, 0 annual contracts, ₹55k spend):{' '}
                     {formatINR(DOWNSIDE_SCENARIO_GUARDRAIL.shortfallPaise, 0)} (contingency ₹15,000 remains protected).
                   </p>
@@ -605,29 +608,29 @@ export function ExecutiveView({
               </NoticeCallout>
             </div>
 
-            <div className="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-3">
-              <div className="flex flex-wrap items-start justify-between gap-2 pb-2 border-b border-[#F1F5F9]">
+            <div className="lg:col-span-7 bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] p-5 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-2 pb-2 border-b border-[var(--ao-border)]">
                 <div>
-                  <h3 className="text-sm font-semibold text-[#0F172A]">3-Auditor Commercial Viability Scorecard</h3>
-                  <p className="text-xs text-[#64748B] mt-0.5">{COMMERCIAL_VIABILITY_SCORECARD.note}</p>
+                  <h3 className="text-sm font-semibold text-[var(--ao-ink)]">3-Auditor Commercial Viability Scorecard</h3>
+                  <p className="text-xs text-[var(--ao-muted)] mt-0.5">{COMMERCIAL_VIABILITY_SCORECARD.note}</p>
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="font-mono text-lg font-bold text-[#B45309]">
+                  <div className="font-mono ao-tabular text-lg font-bold text-[var(--ao-warn-fg)]">
                     {COMMERCIAL_VIABILITY_SCORECARD.composite.toFixed(2)} / 10
                   </div>
-                  <div className="font-mono text-[10px] text-[#64748B]">
+                  <div className="font-mono ao-tabular text-[10px] text-[var(--ao-muted)]">
                     vs {COMMERCIAL_VIABILITY_SCORECARD.engineeringComparisonScore.toFixed(2)}/10 engineering
                   </div>
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {COMMERCIAL_VIABILITY_SCORECARD.disciplines.map((d) => (
-                  <div key={d.name} className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md space-y-1">
+                  <div key={d.name} className="p-3 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] space-y-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#0F172A]">{d.name}</span>
-                      <span className="font-mono text-xs font-bold text-[#B45309]">{d.score.toFixed(1)}</span>
+                      <span className="text-xs font-semibold text-[var(--ao-ink)]">{d.name}</span>
+                      <span className="font-mono ao-tabular text-xs font-bold text-[var(--ao-warn-fg)]">{d.score.toFixed(1)}</span>
                     </div>
-                    <p className="text-[11px] text-[#475569] leading-relaxed">{d.rationale}</p>
+                    <p className="text-[11px] text-[var(--ao-muted)]">{d.rationale}</p>
                   </div>
                 ))}
               </div>
@@ -640,26 +643,26 @@ export function ExecutiveView({
               title="Competitor Failure-Mode SWOT (Banquet Dispatch &amp; Reconciliation)"
               description="Why manual workflows, job boards, consumer apps, and global marketplaces fail on Indian banquet surges."
             />
-            <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+            <div className="overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] font-semibold text-[#475569]">
+                  <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] font-semibold text-[var(--ao-muted)]">
                     <th className="py-3 px-4">Competitor</th>
                     <th className="py-3 px-4">Failure Mode in Banquets</th>
                     <th className="py-3 px-4">AtithiOps Wedge</th>
                     <th className="py-3 px-4">Vulnerability to Watch</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8F0]">
+                <tbody className="divide-y divide-[var(--ao-border)]">
                   {COMPETITOR_FAILURE_SWOT.map((row) => (
-                    <tr key={row.competitor} className="hover:bg-[#F8FAFC] align-top">
+                    <tr key={row.competitor} className="hover:bg-[var(--ao-tonal-soft)] align-top">
                       <td className="py-3 px-4 min-w-[170px]">
-                        <div className="font-semibold text-[#0F172A]">{row.competitor}</div>
-                        <div className="text-[11px] text-[#64748B] mt-0.5">{row.primaryModel}</div>
+                        <div className="font-semibold text-[var(--ao-ink)]">{row.competitor}</div>
+                        <div className="text-[11px] text-[var(--ao-muted)] mt-0.5">{row.primaryModel}</div>
                       </td>
-                      <td className="py-3 px-4 text-[#475569] min-w-[220px] leading-relaxed">{row.failureModeInBanquets}</td>
-                      <td className="py-3 px-4 text-[#0F172A] min-w-[210px] leading-relaxed">{row.atithiOpsWedge}</td>
-                      <td className="py-3 px-4 text-[#B45309] min-w-[200px] leading-relaxed">{row.keyVulnerabilityToWatch}</td>
+                      <td className="py-3 px-4 text-[var(--ao-muted)] min-w-[220px]">{row.failureModeInBanquets}</td>
+                      <td className="py-3 px-4 text-[var(--ao-ink)] min-w-[210px]">{row.atithiOpsWedge}</td>
+                      <td className="py-3 px-4 text-[var(--ao-warn-fg)] min-w-[200px]">{row.keyVulnerabilityToWatch}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -675,21 +678,21 @@ export function ExecutiveView({
             title="Forensic Repository &amp; Audit Findings"
             description={`Complete historical record of upstream defects, V14.0 (2.67), V14.1.1 (6.2), V14.20 (8.30), V14.22.2 (8.40), V14.22.3 (c5fa19f): arena.ai PG16.16 9.50 / 10 (0 P0 / 0 P1 / 0 P2), V14.23.2 (3a708eb): 8.83 / 10, V14.24.2 (1fcde08): 9.10 / 10, V14.25 (9e300fe): 8.10 / 10, V14.25.1 (7dc5848): 8.75 / 10, V14.25.2 (210509a): 8.95 / 10, V14.25.3.1 (8f6cdb3): 9.23 / 10, V14.25.3.2 (68a7ff8): 9.38 / 10, V14.25.3.3 (437345a): 9.48 / 10, v14.25.3.4-stage4b-frozen (312ff4c): ChatGPT 9.62 / 10 (0 P0 / 0 P1 / 0 P2), V14.26 (5df2f6a): ChatGPT 5.50 / 10 — Stage 4C-1: HOLD (126/126 CI, 1 P0 / 7 P1), V14.26.1 (fb48e70): ChatGPT 6.40 / 10 — Stage 4C-2: HOLD (128/128 CI, 1 P0 / 5 P1), V14.26.2 (abb9fb0): ChatGPT 7.10 / 10 — Stage 4C-3: HOLD (129/129 CI), V14.26.3 (2f7f724): ChatGPT 8.10 / 10 — Stage 4C: HOLD (130/130 CI, 0 P0 / 3 P1 / 0 P2), and v14.26.4-stage4c-frozen (ca253cb): ChatGPT 9.55 / 10 (0 P0 / 0 P1 / 0 P2, 130/130 CI). V14.27 Wave 0 tracks ${screenSummary.total} screens across W0–W6 (routed product UI & external gates pending).`}
           />
-          <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+          <div className="overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
             <table className="w-full text-sm text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569]">
+                <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-xs font-semibold text-[var(--ao-muted)]">
                   <th className="py-3 px-4">File / Area</th>
                   <th className="py-3 px-4">Observed Finding</th>
                   <th className="py-3 px-4">Detail</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8F0]">
+              <tbody className="divide-y divide-[var(--ao-border)]">
                 {REPO_INTEGRITY_FINDINGS.map((f) => (
                   <tr key={f.path}>
-                    <td className="py-3 px-4 font-mono text-xs text-[#0F172A] min-w-[220px]">{f.path}</td>
-                    <td className="py-3 px-4 font-medium text-[#B91C1C] min-w-[200px]">{f.issue}</td>
-                    <td className="py-3 px-4 text-xs text-[#475569] min-w-[280px] leading-relaxed">{f.detail}</td>
+                    <td className="py-3 px-4 font-mono text-xs text-[var(--ao-ink)] min-w-[220px]">{f.path}</td>
+                    <td className="py-3 px-4 font-medium text-[var(--ao-danger-fg)] min-w-[200px]">{f.issue}</td>
+                    <td className="py-3 px-4 text-xs text-[var(--ao-muted)] min-w-[280px]">{f.detail}</td>
                   </tr>
                 ))}
               </tbody>
@@ -711,16 +714,16 @@ export function ExecutiveView({
           />
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {LEAN_GTM_PHASES.map((p) => (
-              <div key={p.phase} className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-2.5">
-                <div className="flex items-start justify-between gap-2 pb-2 border-b border-[#F1F5F9]">
+              <div key={p.phase} className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] p-5 space-y-2.5">
+                <div className="flex items-start justify-between gap-2 pb-2 border-b border-[var(--ao-border)]">
                   <div>
-                    <h3 className="text-base font-semibold text-[#0F172A]">{p.phase}</h3>
-                    <div className="text-xs font-mono text-[#1D4ED8] mt-0.5">{p.duration} · Budget: {p.costBudget}</div>
+                    <h3 className="text-base font-semibold text-[var(--ao-ink)]">{p.phase}</h3>
+                    <div className="text-xs font-mono text-[var(--ao-petrol)] mt-0.5">{p.duration} · Budget: {p.costBudget}</div>
                   </div>
                 </div>
-                <div className="text-sm font-medium text-[#0F172A]">Target: {p.targetMetric}</div>
-                <p className="text-xs text-[#334155] leading-relaxed">{p.gateCriteria}</p>
-                <p className="text-[11px] text-[#64748B] pt-1 border-t border-[#F8FAFC]">{p.oldV1221Comparison}</p>
+                <div className="text-sm font-medium text-[var(--ao-ink)]">Target: {p.targetMetric}</div>
+                <p className="text-xs text-[var(--ao-ink-soft)]">{p.gateCriteria}</p>
+                <p className="text-[11px] text-[var(--ao-muted)] pt-1 border-t border-[var(--ao-border)]">{p.oldV1221Comparison}</p>
               </div>
             ))}
           </div>
@@ -733,10 +736,10 @@ export function ExecutiveView({
             title="4 Separated Pricing Tracks (₹60k Draw, ₹10k CAC)"
             description="No longer blends monthly ₹6,999 P&L with annual ₹59,990 cash receipts."
           />
-          <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+          <div className="overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
             <table className="w-full text-sm text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569]">
+                <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-xs font-semibold text-[var(--ao-muted)]">
                   <th className="py-3 px-4">Track</th>
                   <th className="py-3 px-4">Notes</th>
                   <th className="py-3 px-4">Fixed Overhead</th>
@@ -745,15 +748,15 @@ export function ExecutiveView({
                   <th className="py-3 px-4">35-Hotel Result</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8F0]">
+              <tbody className="divide-y divide-[var(--ao-border)]">
                 {V13_COST_PLAN.map((c) => (
                   <tr key={c.model}>
-                    <td className="py-3 px-4 font-medium text-[#0F172A] min-w-[210px]">{c.model}</td>
-                    <td className="py-3 px-4 text-xs text-[#475569] whitespace-nowrap">{c.duration}</td>
-                    <td className="py-3 px-4 font-mono text-xs tabular-nums whitespace-nowrap">{c.monthlyInfra}</td>
-                    <td className="py-3 px-4 text-xs text-[#475569] whitespace-nowrap">{c.cacAssumption}</td>
-                    <td className="py-3 px-4 text-xs font-semibold text-[#0F172A] whitespace-nowrap">{c.bepProps}</td>
-                    <td className="py-3 px-4 font-mono text-xs font-semibold text-[#0F172A] tabular-nums whitespace-nowrap">
+                    <td className="py-3 px-4 font-medium text-[var(--ao-ink)] min-w-[210px]">{c.model}</td>
+                    <td className="py-3 px-4 text-xs text-[var(--ao-muted)] whitespace-nowrap">{c.duration}</td>
+                    <td className="py-3 px-4 font-mono text-xs ao-tabular whitespace-nowrap">{c.monthlyInfra}</td>
+                    <td className="py-3 px-4 text-xs text-[var(--ao-muted)] whitespace-nowrap">{c.cacAssumption}</td>
+                    <td className="py-3 px-4 text-xs font-semibold text-[var(--ao-ink)] whitespace-nowrap">{c.bepProps}</td>
+                    <td className="py-3 px-4 font-mono text-xs font-semibold text-[var(--ao-ink)] ao-tabular whitespace-nowrap">
                       {c.year1Estimate}
                     </td>
                   </tr>

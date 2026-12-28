@@ -557,7 +557,7 @@ export function CommercialView() {
                   <label htmlFor="v13-props" className="font-medium text-[var(--ao-ink-soft)]">Paying Hotel Properties</label>
                   <span className="font-mono font-semibold text-[var(--ao-petrol)]">{properties}</span>
                 </div>
-                <input id="v13-props" type="range" min={1} max={60} value={properties} onChange={(e) => setProperties(Number(e.target.value))} className="w-full mt-1" />
+                <input id="v13-props" type="range" min={1} max={60} value={properties} onChange={(e) => setProperties(Number(e.target.value))} className="w-full mt-1 accent-[var(--ao-petrol)]" />
               </div>
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <label className="block">
@@ -633,9 +633,9 @@ export function CommercialView() {
                 <h3 className="text-sm font-semibold text-[var(--ao-ink)] mb-3">V14.21 Profit &amp; Revenue Scaling Curve (0–50 Hotels)</h3>
                 <div className="h-[240px] w-full">
                   <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={v13Curve} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                    <LineChart data={v13Curve} margin={{ top: 8, right: 16, left: 0, bottom: 18 }}>
                       <CartesianGrid stroke="var(--ao-border)" strokeDasharray="3 3" />
-                      <XAxis dataKey="props" tick={{ fontSize: 12, fill: 'var(--ao-muted)' }} label={{ value: 'Hotels', position: 'insideBottomRight', offset: -4, fontSize: 11 }} />
+                      <XAxis dataKey="props" tick={{ fontSize: 12, fill: 'var(--ao-muted)' }} label={{ value: 'Hotels', position: 'insideBottomRight', offset: -10, fontSize: 11 }} />
                       <YAxis tick={{ fontSize: 11, fill: 'var(--ao-muted)' }} tickFormatter={(v) => `₹${Math.round(v / 1000)}k`} width={58} />
                       <Tooltip formatter={(val) => `₹${Number(val).toLocaleString('en-IN')}`} />
                       <ReferenceLine y={0} stroke="var(--ao-danger-fg)" strokeDasharray="4 4" />
@@ -1837,7 +1837,7 @@ export function CommercialView() {
               <label htmlFor="turnover-range" className="font-medium text-[var(--ao-ink)]">Simulated Annual Domestic Turnover (GSTR-3B)</label>
               <span className="font-mono font-semibold text-[var(--ao-petrol)]">₹{annualTurnoverLakhs} Lakh</span>
             </div>
-            <input id="turnover-range" type="range" min={0} max={80} value={annualTurnoverLakhs} onChange={(e) => setAnnualTurnoverLakhs(Number(e.target.value))} className="w-full" />
+            <input id="turnover-range" type="range" min={0} max={80} value={annualTurnoverLakhs} onChange={(e) => setAnnualTurnoverLakhs(Number(e.target.value))} className="w-full accent-[var(--ao-petrol)]" />
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {providers.map((p) => {
@@ -1860,7 +1860,7 @@ export function CommercialView() {
               <label htmlFor="cancel-hrs" className="block text-xs font-medium text-[var(--ao-muted)] mb-1">
                 Contract Template — Hours Before Event: <span className="font-mono font-semibold text-[var(--ao-ink)]">{cancelHours}h</span>
               </label>
-              <input id="cancel-hrs" type="range" min={0} max={96} value={cancelHours} onChange={(e) => setCancelHours(Number(e.target.value))} className="w-full" />
+              <input id="cancel-hrs" type="range" min={0} max={96} value={cancelHours} onChange={(e) => setCancelHours(Number(e.target.value))} className="w-full accent-[var(--ao-petrol)]" />
               <label className="mt-2 flex items-center gap-2 text-xs text-[var(--ao-ink-soft)]">
                 <input type="checkbox" checked={shiftStarted} onChange={(e) => setShiftStarted(e.target.checked)}  />
                 Shift already started (protects worker wages)

@@ -15,6 +15,7 @@ import {
   type CommandCentreSummary,
 } from '../domain/waveBClient';
 import type { ClientSessionUser } from '../domain/productApiClient';
+import { Button, StatusPill, SurfaceCard } from '../ui';
 
 export interface OwnerCommandCentrePanelProps {
   authToken?: string | null;
@@ -106,10 +107,10 @@ export function OwnerCommandCentrePanel({
   ];
 
   const toneClasses = {
-    neutral: 'bg-[#F8FAFC] border-[#E2E8F0] text-[#0F172A]',
-    positive: 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]',
-    warning: 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]',
-    danger: 'bg-[#FEF2F2] border-[#FECACA] text-[#7F1D1D]',
+    neutral: 'bg-[var(--ao-tonal-soft)] border-[var(--ao-border)] text-[var(--ao-ink)]',
+    positive: 'bg-[var(--ao-success-bg)] border-[var(--ao-success-border)] text-[var(--ao-success-fg)]',
+    warning: 'bg-[var(--ao-warn-bg)] border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)]',
+    danger: 'bg-[var(--ao-danger-bg)] border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)]',
   };
 
   return (
@@ -118,44 +119,43 @@ export function OwnerCommandCentrePanel({
       aria-labelledby="owner-command-centre-title"
       className="space-y-4"
     >
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 sm:p-6 space-y-5">
-        <header className="space-y-2 border-b border-[#E2E8F0] pb-4">
+      <SurfaceCard elevation={1} padding="md" className="space-y-5">
+        <header className="space-y-2 border-b border-[var(--ao-border)] pb-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <h2
               id="owner-command-centre-title"
-              className="text-lg font-semibold text-[#0F172A] flex items-center gap-2"
+              className="text-lg font-semibold text-[var(--ao-ink)] flex items-center gap-2"
             >
-              <Activity className="h-5 w-5 text-[#1D4ED8] shrink-0" aria-hidden="true" />
+              <Activity className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
               <span>Owner Command Centre KPIs</span>
             </h2>
             <div className="flex flex-wrap items-center gap-2">
-              <span
-                data-testid="command-centre-mode-badge"
-                className={`text-[11px] font-mono px-2 py-0.5 rounded border ${
-                  isLive
-                    ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]'
-                    : 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]'
-                }`}
-              >
-                {badgeText}
+              <span data-testid="command-centre-mode-badge">
+                <StatusPill
+                  tone={isLive ? 'success' : 'warn'}
+                  label={badgeText}
+                  mono
+                />
               </span>
-              <button
+              <Button
                 type="button"
+                variant="secondary"
                 disabled={!canQueryLive || resource.status === 'loading'}
                 onClick={resource.reload}
-                className="min-h-11 px-3 py-1.5 inline-flex items-center gap-1.5 text-xs font-medium bg-white border border-[#CBD5E1] text-[#0F172A] rounded-md hover:bg-[#F8FAFC] disabled:opacity-50 disabled:cursor-not-allowed"
+                leftIcon={
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${resource.status === 'loading' ? 'animate-spin' : ''}`}
+                  />
+                }
+                className="text-xs px-3"
               >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${resource.status === 'loading' ? 'animate-spin' : ''}`}
-                  aria-hidden="true"
-                />
-                <span>Refresh</span>
-              </button>
+                Refresh
+              </Button>
             </div>
           </div>
-          <p className="text-xs text-[#475569]">
+          <p className="text-xs text-[var(--ao-muted)]">
             O-00 · Tenant-scoped PostgreSQL 16 operational aggregates (IST date:{' '}
-            <span className="font-mono">{data ? data.istDate : '—'}</span>
+            <span className="font-mono ao-tabular">{data ? data.istDate : '—'}</span>
             {data ? ` · synced ${data.generatedAt.slice(11, 19)} UTC` : ' · no live data loaded'}).
           </p>
         </header>
@@ -163,7 +163,7 @@ export function OwnerCommandCentrePanel({
         {!isLive && (
           <div
             role="note"
-            className="flex items-start gap-2.5 px-3.5 py-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-md text-xs text-[#1E3A8A]"
+            className="flex items-start gap-2.5 px-3.5 py-3 bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-petrol)]"
           >
             <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>
@@ -180,7 +180,7 @@ export function OwnerCommandCentrePanel({
           <div
             role="alert"
             data-testid="command-centre-error"
-            className="px-3.5 py-3 bg-[#FEF2F2] border border-[#FECACA] rounded-md text-xs text-[#7F1D1D]"
+            className="px-3.5 py-3 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-danger-fg)]"
           >
             {resource.error} ({resource.errorCode})
           </div>
@@ -193,19 +193,19 @@ export function OwnerCommandCentrePanel({
               <article
                 key={card.id}
                 data-testid={`command-kpi-${card.id}`}
-                className={`p-4 border rounded-md space-y-1.5 ${toneClasses[card.tone]}`}
+                className={`p-4 border rounded-[var(--ao-radius-md)] space-y-1.5 ${toneClasses[card.tone]}`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium opacity-90">{card.label}</span>
+                  <span className="text-xs font-medium">{card.label}</span>
                   <Icon className="h-4 w-4 shrink-0 opacity-75" aria-hidden="true" />
                 </div>
-                <div className="text-2xl font-semibold font-mono tabular-nums">{card.value}</div>
-                <p className="text-[11px] opacity-80 leading-relaxed">{card.detail}</p>
+                <div className="text-2xl font-semibold font-mono ao-tabular">{card.value}</div>
+                <p className="text-[11px] opacity-85">{card.detail}</p>
               </article>
             );
           })}
         </div>
-      </div>
+      </SurfaceCard>
     </section>
   );
 }

@@ -1659,7 +1659,7 @@ export function ProductShellView({
                 autoComplete="organization"
                 value={tenantId}
                 onChange={(e) => setTenantId(e.target.value)}
-                placeholder="Leave blank unless prompted for tenant disambiguation"
+                placeholder="Optional — only if prompted"
                 className="ao-focus w-full min-h-11 px-3 text-xs ao-tabular border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
               />
             </div>
