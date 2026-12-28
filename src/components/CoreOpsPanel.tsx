@@ -12,6 +12,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import Papa from 'papaparse';
 import { Briefcase } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
+import { Button, StatusPill, SurfaceCard, type StatusPillTone } from '../ui';
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import {
@@ -83,14 +84,10 @@ interface ParsedCsvPreviewRow {
   valid: boolean;
 }
 
-function statusBadgeClass(status: string): string {
-  if (status === 'APPROVED' || status === 'COMPLETED') {
-    return 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]';
-  }
-  if (status === 'REJECTED') {
-    return 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FCA5A5]';
-  }
-  return 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]';
+function statusPillTone(status: string): StatusPillTone {
+  if (status === 'APPROVED' || status === 'COMPLETED') return 'success';
+  if (status === 'REJECTED') return 'danger';
+  return 'warn';
 }
 
 export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
@@ -467,15 +464,27 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
   const overtimeCols = useMemo<ColumnDef<OvertimeItem>[]>(
     () => [
       { header: 'Booking', accessorFn: (r) => r.bookingId.slice(0, 8) },
-      { header: 'Extra (m)', accessorKey: 'extraMinutes' },
-      { header: 'Break (m)', accessorKey: 'breakMinutes' },
+      {
+        header: 'Extra (m)',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-[var(--ao-ink)]">
+            {row.original.extraMinutes}
+          </span>
+        ),
+      },
+      {
+        header: 'Break (m)',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-[var(--ao-ink-soft)]">
+            {row.original.breakMinutes}
+          </span>
+        ),
+      },
       { header: 'Reason', accessorKey: 'reason' },
       {
         header: 'Status',
         cell: ({ row }) => (
-          <span className={`px-2 py-0.5 text-[11px] font-medium border rounded ${statusBadgeClass(row.original.status)}`}>
-            {row.original.status}
-          </span>
+          <StatusPill tone={statusPillTone(row.original.status)} label={row.original.status} />
         ),
       },
       {
@@ -486,25 +495,25 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
             item.status === 'SUBMITTED' &&
             (authUser?.role === 'ADMIN' || authUser?.role === 'BUYER') &&
             item.requestedByUserId !== authUser?.sub;
-          if (!canDecide) return <span className="text-xs text-[#64748B]">—</span>;
+          if (!canDecide) return <span className="text-xs text-[var(--ao-muted)]">—</span>;
           return (
-            <div className="flex gap-1">
-              <button
-                type="button"
+            <div className="flex flex-wrap gap-1.5">
+              <Button
+                variant="primary"
                 disabled={saving}
                 onClick={() => void handleDecideOvertime(item, 'APPROVED')}
-                className="px-2 py-1 text-[11px] font-medium bg-[#14532D] text-white rounded min-h-[32px]"
+                className="text-xs"
               >
                 Approve
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="danger"
                 disabled={saving}
                 onClick={() => void handleDecideOvertime(item, 'REJECTED')}
-                className="px-2 py-1 text-[11px] font-medium bg-[#7F1D1D] text-white rounded min-h-[32px]"
+                className="text-xs"
               >
                 Reject
-              </button>
+              </Button>
             </div>
           );
         },
@@ -522,9 +531,7 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
       {
         header: 'Status',
         cell: ({ row }) => (
-          <span className={`px-2 py-0.5 text-[11px] font-medium border rounded ${statusBadgeClass(row.original.status)}`}>
-            {row.original.status}
-          </span>
+          <StatusPill tone={statusPillTone(row.original.status)} label={row.original.status} />
         ),
       },
       {
@@ -532,26 +539,26 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
         cell: ({ row }) => {
           const item = row.original;
           if (item.status !== 'SUBMITTED' || item.requestedByUserId === authUser?.sub) {
-            return <span className="text-xs text-[#64748B]">—</span>;
+            return <span className="text-xs text-[var(--ao-muted)]">—</span>;
           }
           return (
-            <div className="flex gap-1">
-              <button
-                type="button"
+            <div className="flex flex-wrap gap-1.5">
+              <Button
+                variant="primary"
                 disabled={saving}
                 onClick={() => void handleDecideCorrection(item, 'APPROVED')}
-                className="px-2 py-1 text-[11px] font-medium bg-[#14532D] text-white rounded min-h-[32px]"
+                className="text-xs"
               >
                 Approve
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="danger"
                 disabled={saving}
                 onClick={() => void handleDecideCorrection(item, 'REJECTED')}
-                className="px-2 py-1 text-[11px] font-medium bg-[#7F1D1D] text-white rounded min-h-[32px]"
+                className="text-xs"
               >
                 Reject
-              </button>
+              </Button>
             </div>
           );
         },
@@ -563,18 +570,44 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
   const rosterCols = useMemo<ColumnDef<RosterBatch>[]>(
     () => [
       { header: 'Batch', accessorFn: (r) => r.id.slice(0, 8) },
-      { header: 'Total', accessorKey: 'totalRows' },
-      { header: 'Accepted', accessorKey: 'acceptedRows' },
-      { header: 'Rejected', accessorKey: 'rejectedRows' },
       {
-        header: 'Status',
+        header: 'Total',
         cell: ({ row }) => (
-          <span className={`px-2 py-0.5 text-[11px] font-medium border rounded ${statusBadgeClass(row.original.status)}`}>
-            {row.original.status}
+          <span className="font-mono tabular-nums text-[var(--ao-ink)]">
+            {row.original.totalRows}
           </span>
         ),
       },
-      { header: 'Created', accessorFn: (r) => r.createdAt.slice(0, 19) },
+      {
+        header: 'Accepted',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-[var(--ao-success-fg)]">
+            {row.original.acceptedRows}
+          </span>
+        ),
+      },
+      {
+        header: 'Rejected',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-[var(--ao-danger-fg)]">
+            {row.original.rejectedRows}
+          </span>
+        ),
+      },
+      {
+        header: 'Status',
+        cell: ({ row }) => (
+          <StatusPill tone={statusPillTone(row.original.status)} label={row.original.status} />
+        ),
+      },
+      {
+        header: 'Created',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-[var(--ao-ink-soft)]">
+            {row.original.createdAt.slice(0, 19)}
+          </span>
+        ),
+      },
     ],
     []
   );
@@ -584,18 +617,25 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
       { header: 'Delegate', accessorKey: 'delegateLabelMasked' },
       { header: 'Scope', accessorKey: 'permissionScope' },
       { header: 'Active', accessorFn: (r) => (r.active ? 'YES' : 'NO') },
-      { header: 'Ver', accessorKey: 'rowVersion' },
+      {
+        header: 'Ver',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-[var(--ao-ink-soft)]">
+            {row.original.rowVersion}
+          </span>
+        ),
+      },
       {
         header: 'Toggle',
         cell: ({ row }) => (
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             disabled={saving}
             onClick={() => void handleToggleDelegation(row.original)}
-            className="px-2.5 py-1 text-[11px] font-medium border border-[#CBD5E1] rounded hover:bg-[#F8FAFC] min-h-[32px]"
+            className="text-xs"
           >
             {row.original.active ? 'Revoke' : 'Activate'}
-          </button>
+          </Button>
         ),
       },
     ],
@@ -607,62 +647,70 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
       { header: 'Staff Alias', accessorKey: 'staffLabelMasked' },
       { header: 'Scope', accessorKey: 'permissionScope' },
       { header: 'Active', accessorFn: (r) => (r.active ? 'YES' : 'NO') },
-      { header: 'Ver', accessorKey: 'rowVersion' },
+      {
+        header: 'Ver',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-[var(--ao-ink-soft)]">
+            {row.original.rowVersion}
+          </span>
+        ),
+      },
       {
         header: 'Toggle',
         cell: ({ row }) => (
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             disabled={saving}
             onClick={() => void handleToggleAgencyPerm(row.original)}
-            className="px-2.5 py-1 text-[11px] font-medium border border-[#CBD5E1] rounded hover:bg-[#F8FAFC] min-h-[32px]"
+            className="text-xs"
           >
             {row.original.active ? 'Revoke' : 'Activate'}
-          </button>
+          </Button>
         ),
       },
     ],
     [saving]
   );
 
+  const fieldClass =
+    'ao-focus min-h-11 border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] px-3 py-2 text-xs bg-[var(--ao-surface)] text-[var(--ao-ink)]';
+
   if (visibleTabs.length === 0) {
     return (
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-center text-xs text-[#475569]">
+      <SurfaceCard elevation={1} className="text-center text-xs text-[var(--ao-ink-soft)]">
         Core operating workflows are scoped to BUYER, AGENCY, and ADMIN accounts. Worker fees remain ₹0 forever.
-      </div>
+      </SurfaceCard>
     );
   }
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-[#E2E8F0] rounded-lg p-4">
+      <SurfaceCard elevation={1} padding="sm" className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Briefcase className="w-4 h-4 text-[#0F172A]" />
-          <h2 className="text-sm font-semibold text-[#0F172A]">
+          <Briefcase className="w-4 h-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+          <h2 className="text-sm font-semibold text-[var(--ao-ink)]">
             Core Operating Loop (B2, B7, B8, A-02, B-03, C9)
           </h2>
         </div>
-        <span
-          className={`px-2 py-0.5 text-[11px] font-semibold border rounded ${
-            isLive
-              ? 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]'
-              : 'bg-[#F8FAFC] text-[#475569] border-[#CBD5E1]'
-          }`}
-        >
-          {isLive ? CORE_OPS_LIVE_BADGE : CORE_OPS_OFFLINE_BADGE}
-        </span>
-      </div>
+        <StatusPill
+          tone={isLive ? 'success' : 'neutral'}
+          label={isLive ? CORE_OPS_LIVE_BADGE : CORE_OPS_OFFLINE_BADGE}
+          mono
+        />
+      </SurfaceCard>
 
-      <div className="flex flex-wrap gap-2">
+      <div role="tablist" aria-label="Core operating loop tabs" className="flex flex-wrap gap-2">
         {visibleTabs.map((t) => (
           <button
             key={t.id}
+            role="tab"
             type="button"
+            aria-selected={activeTab === t.id}
             onClick={() => handleTabChange(t.id)}
-            className={`px-3 py-2 text-xs font-medium rounded border min-h-[40px] ${
+            className={`ao-focus px-3 py-2 text-xs font-medium rounded-[var(--ao-radius-md)] border min-h-11 ${
               activeTab === t.id
-                ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
             }`}
           >
             {t.label}
@@ -671,130 +719,136 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
       </div>
 
       {feedback && (
-        <div role="status" className="bg-[#F0FDF4] border border-[#BBF7D0] text-[#14532D] text-xs rounded p-3">
+        <div role="status" className="bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] text-[var(--ao-success-fg)] text-xs rounded-[var(--ao-radius-md)] p-3">
           {feedback}
         </div>
       )}
       {mutError && (
-        <div role="alert" className="bg-[#FEF2F2] border border-[#FCA5A5] text-[#7F1D1D] text-xs rounded p-3">
+        <div role="alert" className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] text-xs rounded-[var(--ao-radius-md)] p-3">
           {mutError}
         </div>
       )}
 
       {activeTab === 'create-event' && (
-        <form onSubmit={(e) => void handleCreateBooking(e)} className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
-          <p className="text-xs text-[#475569]">
-            Create a real OPEN shift requirement in PG16. Buyer property scope is enforced server-side.
-          </p>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <input
-              required
-              minLength={3}
-              maxLength={120}
-              value={bkTitle}
-              onChange={(e) => setBkTitle(e.target.value)}
-              placeholder="Event title (3–120 chars)"
-              className="border border-[#CBD5E1] rounded px-3 py-2 text-xs"
-            />
-            <input
-              required
-              value={bkRoleCode}
-              onChange={(e) => setBkRoleCode(e.target.value)}
-              placeholder="Role code (e.g. BANQUET_SERVER)"
-              className="border border-[#CBD5E1] rounded px-3 py-2 text-xs"
-            />
-            <input
-              required
-              type="number"
-              min={1}
-              max={500}
-              value={bkHeadcount}
-              onChange={(e) => setBkHeadcount(e.target.value)}
-              placeholder="Headcount (1–500)"
-              className="border border-[#CBD5E1] rounded px-3 py-2 text-xs"
-            />
-            <input
-              required
-              value={bkStartsAt}
-              onChange={(e) => setBkStartsAt(e.target.value)}
-              placeholder="Start ISO (e.g. 2027-01-10T10:00:00Z)"
-              className="border border-[#CBD5E1] rounded px-3 py-2 text-xs"
-            />
-            <input
-              required
-              value={bkEndsAt}
-              onChange={(e) => setBkEndsAt(e.target.value)}
-              placeholder="End ISO (must be after start)"
-              className="border border-[#CBD5E1] rounded px-3 py-2 text-xs"
-            />
-            <input
-              value={bkPropertyId}
-              onChange={(e) => setBkPropertyId(e.target.value)}
-              placeholder="Property UUID (optional for bound buyer)"
-              className="border border-[#CBD5E1] rounded px-3 py-2 text-xs"
-            />
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              type="submit"
-              disabled={!authToken || saving}
-              className="px-4 py-2 text-xs font-semibold bg-[#0F172A] text-white rounded disabled:opacity-50 min-h-[40px]"
-            >
-              {saving ? 'Saving…' : 'Create OPEN Booking'}
-            </button>
-            <span className="text-xs text-[#64748B]">
-              Last created: {lastBookingId ? lastBookingId : '—'}
-            </span>
-          </div>
-        </form>
+        <SurfaceCard elevation={1} padding="sm">
+          <form onSubmit={(e) => void handleCreateBooking(e)} className="space-y-3">
+            <p className="text-xs text-[var(--ao-ink-soft)]">
+              Create a real OPEN shift requirement in PG16. Buyer property scope is enforced server-side.
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <input
+                required
+                minLength={3}
+                maxLength={120}
+                value={bkTitle}
+                onChange={(e) => setBkTitle(e.target.value)}
+                placeholder="Event title (3–120 chars)"
+                className={fieldClass}
+              />
+              <input
+                required
+                value={bkRoleCode}
+                onChange={(e) => setBkRoleCode(e.target.value)}
+                placeholder="Role code (e.g. BANQUET_SERVER)"
+                className={`${fieldClass} font-mono`}
+              />
+              <input
+                required
+                type="number"
+                min={1}
+                max={500}
+                value={bkHeadcount}
+                onChange={(e) => setBkHeadcount(e.target.value)}
+                placeholder="Headcount (1–500)"
+                className={`${fieldClass} font-mono tabular-nums`}
+              />
+              <input
+                required
+                value={bkStartsAt}
+                onChange={(e) => setBkStartsAt(e.target.value)}
+                placeholder="Start ISO (e.g. 2027-01-10T10:00:00Z)"
+                className={`${fieldClass} font-mono tabular-nums`}
+              />
+              <input
+                required
+                value={bkEndsAt}
+                onChange={(e) => setBkEndsAt(e.target.value)}
+                placeholder="End ISO (must be after start)"
+                className={`${fieldClass} font-mono tabular-nums`}
+              />
+              <input
+                value={bkPropertyId}
+                onChange={(e) => setBkPropertyId(e.target.value)}
+                placeholder="Property UUID (optional for bound buyer)"
+                className={`${fieldClass} font-mono`}
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={!authToken || saving}
+                className="text-xs"
+              >
+                {saving ? 'Saving…' : 'Create OPEN Booking'}
+              </Button>
+              <span className="text-xs text-[var(--ao-muted)] font-mono">
+                Last created: {lastBookingId ? lastBookingId : '—'}
+              </span>
+            </div>
+          </form>
+        </SurfaceCard>
       )}
 
       {activeTab === 'overtime' && (
         <div className="space-y-4">
-          <form onSubmit={(e) => void handleCreateOvertime(e)} className="bg-white border border-[#E2E8F0] rounded-lg p-4 grid grid-cols-1 md:grid-cols-5 gap-3">
-            <input
-              required
-              value={otBookingId}
-              onChange={(e) => setOtBookingId(e.target.value)}
-              placeholder="Booking UUID"
-              className="border border-[#CBD5E1] rounded px-3 py-2 text-xs"
-            />
-            <input
-              required
-              type="number"
-              min={1}
-              max={480}
-              value={otExtraMin}
-              onChange={(e) => setOtExtraMin(e.target.value)}
-              placeholder="Extra min (1–480)"
-              className="border border-[#CBD5E1] rounded px-3 py-2 text-xs"
-            />
-            <input
-              required
-              type="number"
-              min={0}
-              max={120}
-              value={otBreakMin}
-              onChange={(e) => setOtBreakMin(e.target.value)}
-              placeholder="Break min (0–120)"
-              className="border border-[#CBD5E1] rounded px-3 py-2 text-xs"
-            />
-            <input
-              required
-              maxLength={250}
-              value={otReason}
-              onChange={(e) => setOtReason(e.target.value)}
-              placeholder="Reason (no raw PII)"
-              className="border border-[#CBD5E1] rounded px-3 py-2 text-xs"
-            />
-            <button
-              type="submit"
-              disabled={!authToken || saving}
-              className="px-3 py-2 text-xs font-semibold bg-[#0F172A] text-white rounded disabled:opacity-50 min-h-[40px]"
-            >
-              Request OT
-            </button>
-          </form>
+          <SurfaceCard elevation={1} padding="sm">
+            <form onSubmit={(e) => void handleCreateOvertime(e)} className="grid grid-cols-1 md:grid-cols-5 gap-3">
+              <input
+                required
+                value={otBookingId}
+                onChange={(e) => setOtBookingId(e.target.value)}
+                placeholder="Booking UUID"
+                className={`${fieldClass} font-mono`}
+              />
+              <input
+                required
+                type="number"
+                min={1}
+                max={480}
+                value={otExtraMin}
+                onChange={(e) => setOtExtraMin(e.target.value)}
+                placeholder="Extra min (1–480)"
+                className={`${fieldClass} font-mono tabular-nums`}
+              />
+              <input
+                required
+                type="number"
+                min={0}
+                max={120}
+                value={otBreakMin}
+                onChange={(e) => setOtBreakMin(e.target.value)}
+                placeholder="Break min (0–120)"
+                className={`${fieldClass} font-mono tabular-nums`}
+              />
+              <input
+                required
+                maxLength={250}
+                value={otReason}
+                onChange={(e) => setOtReason(e.target.value)}
+                placeholder="Reason (no raw PII)"
+                className={fieldClass}
+              />
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={!authToken || saving}
+                className="text-xs"
+              >
+                Request OT
+              </Button>
+            </form>
+          </SurfaceCard>
           <DataTableShell
             ariaLabel="Overtime adjustments"
             columns={overtimeCols}
@@ -806,48 +860,51 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
 
       {activeTab === 'corrections' && (
         <div className="space-y-4">
-          <form onSubmit={(e) => void handleCreateCorrection(e)} className="bg-white border border-[#E2E8F0] rounded-lg p-4 grid grid-cols-1 md:grid-cols-5 gap-3">
-            <input
-              required
-              value={crBookingId}
-              onChange={(e) => setCrBookingId(e.target.value)}
-              placeholder="Booking UUID"
-              className="border border-[#CBD5E1] rounded px-3 py-2 text-xs"
-            />
-            <select
-              value={crField}
-              onChange={(e) => setCrField(e.target.value as typeof crField)}
-              className="border border-[#CBD5E1] rounded px-3 py-2 text-xs"
-            >
-              <option value="HEADCOUNT">HEADCOUNT</option>
-              <option value="SHIFT_TIME">SHIFT_TIME</option>
-              <option value="ROLE_CODE">ROLE_CODE</option>
-              <option value="TITLE">TITLE</option>
-            </select>
-            <input
-              required
-              maxLength={120}
-              value={crValue}
-              onChange={(e) => setCrValue(e.target.value)}
-              placeholder="Proposed value"
-              className="border border-[#CBD5E1] rounded px-3 py-2 text-xs"
-            />
-            <input
-              required
-              maxLength={250}
-              value={crReason}
-              onChange={(e) => setCrReason(e.target.value)}
-              placeholder="Reason (no raw PII)"
-              className="border border-[#CBD5E1] rounded px-3 py-2 text-xs"
-            />
-            <button
-              type="submit"
-              disabled={!authToken || saving}
-              className="px-3 py-2 text-xs font-semibold bg-[#0F172A] text-white rounded disabled:opacity-50 min-h-[40px]"
-            >
-              Submit v2
-            </button>
-          </form>
+          <SurfaceCard elevation={1} padding="sm">
+            <form onSubmit={(e) => void handleCreateCorrection(e)} className="grid grid-cols-1 md:grid-cols-5 gap-3">
+              <input
+                required
+                value={crBookingId}
+                onChange={(e) => setCrBookingId(e.target.value)}
+                placeholder="Booking UUID"
+                className={`${fieldClass} font-mono`}
+              />
+              <select
+                value={crField}
+                onChange={(e) => setCrField(e.target.value as typeof crField)}
+                className={fieldClass}
+              >
+                <option value="HEADCOUNT">HEADCOUNT</option>
+                <option value="SHIFT_TIME">SHIFT_TIME</option>
+                <option value="ROLE_CODE">ROLE_CODE</option>
+                <option value="TITLE">TITLE</option>
+              </select>
+              <input
+                required
+                maxLength={120}
+                value={crValue}
+                onChange={(e) => setCrValue(e.target.value)}
+                placeholder="Proposed value"
+                className={fieldClass}
+              />
+              <input
+                required
+                maxLength={250}
+                value={crReason}
+                onChange={(e) => setCrReason(e.target.value)}
+                placeholder="Reason (no raw PII)"
+                className={fieldClass}
+              />
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={!authToken || saving}
+                className="text-xs"
+              >
+                Submit v2
+              </Button>
+            </form>
+          </SurfaceCard>
           <DataTableShell
             ariaLabel="Booking corrections"
             columns={correctionCols}
@@ -859,43 +916,35 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
 
       {activeTab === 'roster-imports' && (
         <div className="space-y-4">
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
+          <SurfaceCard elevation={1} padding="sm" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-[#475569]">
+              <p className="text-xs text-[var(--ao-ink-soft)]">
                 Masked aliases only (<code>^[A-Z]&#123;2,4&#125;-[0-9A-F]&#123;4,6&#125;$</code>). Raw phone/Aadhaar/PAN/names are rejected automatically.
               </p>
-              <button
-                type="button"
-                onClick={handleDownloadTemplate}
-                className="px-3 py-1.5 text-xs font-medium border border-[#CBD5E1] rounded hover:bg-[#F8FAFC]"
-              >
+              <Button variant="secondary" onClick={handleDownloadTemplate} className="text-xs">
                 Download Formula-Safe Template
-              </button>
+              </Button>
             </div>
             <textarea
               rows={4}
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
-              className="w-full font-mono text-xs border border-[#CBD5E1] rounded p-2"
+              className="ao-focus w-full font-mono text-xs border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] p-2 bg-[var(--ao-surface)] text-[var(--ao-ink)]"
             />
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={handlePreviewCsv}
-                className="px-3 py-2 text-xs font-medium border border-[#CBD5E1] rounded hover:bg-[#F8FAFC] min-h-[40px]"
-              >
+              <Button variant="secondary" onClick={handlePreviewCsv} className="text-xs">
                 Preview CSV Rows
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="primary"
                 disabled={!authToken || saving || previewRows.length === 0}
                 onClick={() => void handleImportRoster()}
-                className="px-4 py-2 text-xs font-semibold bg-[#0F172A] text-white rounded disabled:opacity-50 min-h-[40px]"
+                className="text-xs"
               >
                 Import Masked Batch ({previewRows.length})
-              </button>
+              </Button>
             </div>
-          </div>
+          </SurfaceCard>
           <DataTableShell
             ariaLabel="Roster import batches"
             columns={rosterCols}
@@ -907,32 +956,35 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
 
       {activeTab === 'buyer-delegations' && (
         <div className="space-y-4">
-          <form onSubmit={(e) => void handleCreateDelegation(e)} className="bg-white border border-[#E2E8F0] rounded-lg p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
-            <input
-              required
-              value={delLabel}
-              onChange={(e) => setDelLabel(e.target.value)}
-              placeholder="Masked alias (e.g. MGR-10A2)"
-              className="border border-[#CBD5E1] rounded px-3 py-2 text-xs"
-            />
-            <select
-              value={delScope}
-              onChange={(e) => setDelScope(e.target.value as typeof delScope)}
-              className="border border-[#CBD5E1] rounded px-3 py-2 text-xs"
-            >
-              <option value="CREATE_EVENT">CREATE_EVENT</option>
-              <option value="VIEW_QUOTES">VIEW_QUOTES</option>
-              <option value="APPROVE_OVERTIME">APPROVE_OVERTIME</option>
-              <option value="GATE_QR">GATE_QR</option>
-            </select>
-            <button
-              type="submit"
-              disabled={!authToken || saving}
-              className="px-3 py-2 text-xs font-semibold bg-[#0F172A] text-white rounded disabled:opacity-50 min-h-[40px]"
-            >
-              Add Delegation
-            </button>
-          </form>
+          <SurfaceCard elevation={1} padding="sm">
+            <form onSubmit={(e) => void handleCreateDelegation(e)} className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <input
+                required
+                value={delLabel}
+                onChange={(e) => setDelLabel(e.target.value)}
+                placeholder="Masked alias (e.g. MGR-10A2)"
+                className={`${fieldClass} font-mono`}
+              />
+              <select
+                value={delScope}
+                onChange={(e) => setDelScope(e.target.value as typeof delScope)}
+                className={fieldClass}
+              >
+                <option value="CREATE_EVENT">CREATE_EVENT</option>
+                <option value="VIEW_QUOTES">VIEW_QUOTES</option>
+                <option value="APPROVE_OVERTIME">APPROVE_OVERTIME</option>
+                <option value="GATE_QR">GATE_QR</option>
+              </select>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={!authToken || saving}
+                className="text-xs"
+              >
+                Add Delegation
+              </Button>
+            </form>
+          </SurfaceCard>
           <DataTableShell
             ariaLabel="Buyer delegations"
             columns={delegationCols}
@@ -944,32 +996,35 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
 
       {activeTab === 'agency-permissions' && (
         <div className="space-y-4">
-          <form onSubmit={(e) => void handleCreateAgencyPerm(e)} className="bg-white border border-[#E2E8F0] rounded-lg p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
-            <input
-              required
-              value={agLabel}
-              onChange={(e) => setAgLabel(e.target.value)}
-              placeholder="Masked alias (e.g. SUP-44F0)"
-              className="border border-[#CBD5E1] rounded px-3 py-2 text-xs"
-            />
-            <select
-              value={agScope}
-              onChange={(e) => setAgScope(e.target.value as typeof agScope)}
-              className="border border-[#CBD5E1] rounded px-3 py-2 text-xs"
-            >
-              <option value="MANAGE_ROSTER">MANAGE_ROSTER</option>
-              <option value="SUBMIT_QUOTES">SUBMIT_QUOTES</option>
-              <option value="STANDBY_DESK">STANDBY_DESK</option>
-              <option value="COMPLIANCE_READ">COMPLIANCE_READ</option>
-            </select>
-            <button
-              type="submit"
-              disabled={!authToken || saving}
-              className="px-3 py-2 text-xs font-semibold bg-[#0F172A] text-white rounded disabled:opacity-50 min-h-[40px]"
-            >
-              Add Scope
-            </button>
-          </form>
+          <SurfaceCard elevation={1} padding="sm">
+            <form onSubmit={(e) => void handleCreateAgencyPerm(e)} className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <input
+                required
+                value={agLabel}
+                onChange={(e) => setAgLabel(e.target.value)}
+                placeholder="Masked alias (e.g. SUP-44F0)"
+                className={`${fieldClass} font-mono`}
+              />
+              <select
+                value={agScope}
+                onChange={(e) => setAgScope(e.target.value as typeof agScope)}
+                className={fieldClass}
+              >
+                <option value="MANAGE_ROSTER">MANAGE_ROSTER</option>
+                <option value="SUBMIT_QUOTES">SUBMIT_QUOTES</option>
+                <option value="STANDBY_DESK">STANDBY_DESK</option>
+                <option value="COMPLIANCE_READ">COMPLIANCE_READ</option>
+              </select>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={!authToken || saving}
+                className="text-xs"
+              >
+                Add Scope
+              </Button>
+            </form>
+          </SurfaceCard>
           <DataTableShell
             ariaLabel="Agency staff permissions"
             columns={agencyPermCols}

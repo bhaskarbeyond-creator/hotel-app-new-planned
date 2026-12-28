@@ -7,6 +7,7 @@ import React, { useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Layers, ShieldCheck } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
+import { Button, StatusPill, SurfaceCard } from '../ui';
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import {
@@ -197,57 +198,57 @@ export function PortalReadViewsPanel({ authToken, authUser }: PortalReadViewsPan
 
   const b1Cols: ColumnDef<BuyerBanquetItem, unknown>[] = useMemo(
     () => [
-      { id: 'title', header: 'Booking', enableSorting: false, cell: ({ row }) => <span className="text-xs font-medium text-[#0F172A]">{row.original.title}</span> },
+      { id: 'title', header: 'Booking', enableSorting: false, cell: ({ row }) => <span className="text-xs font-medium text-[var(--ao-ink)]">{row.original.title}</span> },
       { id: 'role', header: 'Role', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.roleCode}</span> },
-      { id: 'startsAt', header: 'Starts', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{shortTs(row.original.startsAt)}</span> },
-      { id: 'headcount', header: 'Headcount', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.headcount}</span> },
-      { id: 'accepted', header: 'Accepted Quotes', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.acceptedQuotesCount}</span> },
-      { id: 'alerts', header: 'Open Alerts', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.openShiftAlertsCount}</span> },
-      { id: 'status', header: 'Status', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.status}</span> },
+      { id: 'startsAt', header: 'Starts', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink-soft)]">{shortTs(row.original.startsAt)}</span> },
+      { id: 'headcount', header: 'Headcount', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs">{row.original.headcount}</span> },
+      { id: 'accepted', header: 'Accepted Quotes', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs">{row.original.acceptedQuotesCount}</span> },
+      { id: 'alerts', header: 'Open Alerts', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs">{row.original.openShiftAlertsCount}</span> },
+      { id: 'status', header: 'Status', enableSorting: false, cell: ({ row }) => <StatusPill tone="neutral" label={row.original.status} mono showDot={false} /> },
     ],
     []
   );
 
   const b4Cols: ColumnDef<BuyerFillItem, unknown>[] = useMemo(
     () => [
-      { id: 'title', header: 'Booking', enableSorting: false, cell: ({ row }) => <span className="text-xs font-medium text-[#0F172A]">{row.original.title}</span> },
-      { id: 'status', header: 'Status', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.status}</span> },
-      { id: 'filled', header: 'Filled / Requested', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.filledCount} / {row.original.requestedHeadcount}</span> },
-      { id: 'shortfall', header: 'Shortfall', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.shortfallCount}</span> },
-      { id: 'pct', header: 'Fill %', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs font-semibold">{row.original.fillPct}%</span> },
+      { id: 'title', header: 'Booking', enableSorting: false, cell: ({ row }) => <span className="text-xs font-medium text-[var(--ao-ink)]">{row.original.title}</span> },
+      { id: 'status', header: 'Status', enableSorting: false, cell: ({ row }) => <StatusPill tone="neutral" label={row.original.status} mono showDot={false} /> },
+      { id: 'filled', header: 'Filled / Requested', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs">{row.original.filledCount} / {row.original.requestedHeadcount}</span> },
+      { id: 'shortfall', header: 'Shortfall', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs">{row.original.shortfallCount}</span> },
+      { id: 'pct', header: 'Fill %', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs font-semibold text-[var(--ao-ink)]">{row.original.fillPct}%</span> },
     ],
     []
   );
 
   const b11Cols: ColumnDef<AgencyReliabilityItem, unknown>[] = useMemo(
     () => [
-      { id: 'agency', header: 'Agency', enableSorting: false, cell: ({ row }) => <span className="text-xs font-medium text-[#0F172A]">{row.original.agencyDisplayName}</span> },
-      { id: 'quotes', header: 'Accepted Quotes', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.acceptedQuotesCount}</span> },
-      { id: 'assigned', header: 'Active / Confirmed', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.activeConfirmedAssignmentsCount}</span> },
-      { id: 'openDisp', header: 'Open Disputes', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.openDisputesCount}</span> },
-      { id: 'closedDisp', header: 'Closed Disputes', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.closedDisputesCount}</span> },
+      { id: 'agency', header: 'Agency', enableSorting: false, cell: ({ row }) => <span className="text-xs font-medium text-[var(--ao-ink)]">{row.original.agencyDisplayName}</span> },
+      { id: 'quotes', header: 'Accepted Quotes', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs">{row.original.acceptedQuotesCount}</span> },
+      { id: 'assigned', header: 'Active / Confirmed', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs">{row.original.activeConfirmedAssignmentsCount}</span> },
+      { id: 'openDisp', header: 'Open Disputes', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs">{row.original.openDisputesCount}</span> },
+      { id: 'closedDisp', header: 'Closed Disputes', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs">{row.original.closedDisputesCount}</span> },
     ],
     []
   );
 
   const c1Cols: ColumnDef<AgencyBookingItem, unknown>[] = useMemo(
     () => [
-      { id: 'title', header: 'Booking', enableSorting: false, cell: ({ row }) => <span className="text-xs font-medium text-[#0F172A]">{row.original.title}</span> },
+      { id: 'title', header: 'Booking', enableSorting: false, cell: ({ row }) => <span className="text-xs font-medium text-[var(--ao-ink)]">{row.original.title}</span> },
       { id: 'role', header: 'Role', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.roleCode}</span> },
-      { id: 'startsAt', header: 'Starts', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{shortTs(row.original.startsAt)}</span> },
-      { id: 'quotes', header: 'Quotes', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.quotesCount}</span> },
-      { id: 'assigned', header: 'Active Assigned', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.activeAssignedCount}</span> },
-      { id: 'status', header: 'Status', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.status}</span> },
+      { id: 'startsAt', header: 'Starts', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink-soft)]">{shortTs(row.original.startsAt)}</span> },
+      { id: 'quotes', header: 'Quotes', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs">{row.original.quotesCount}</span> },
+      { id: 'assigned', header: 'Active Assigned', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs">{row.original.activeAssignedCount}</span> },
+      { id: 'status', header: 'Status', enableSorting: false, cell: ({ row }) => <StatusPill tone="neutral" label={row.original.status} mono showDot={false} /> },
     ],
     []
   );
 
   const c8Cols: ColumnDef<AgencyRepeatItem, unknown>[] = useMemo(
     () => [
-      { id: 'property', header: 'Property ID', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.propertyId}</span> },
-      { id: 'bookings', header: 'Bookings', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.totalBookingsCount}</span> },
-      { id: 'closed', header: 'Closed', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.closedBookingsCount}</span> },
-      { id: 'accepted', header: 'Accepted / Total Quotes', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.acceptedQuotesCount} / {row.original.totalQuotesCount}</span> },
+      { id: 'property', header: 'Property ID', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs text-[var(--ao-ink-soft)]">{row.original.propertyId}</span> },
+      { id: 'bookings', header: 'Bookings', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs">{row.original.totalBookingsCount}</span> },
+      { id: 'closed', header: 'Closed', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs">{row.original.closedBookingsCount}</span> },
+      { id: 'accepted', header: 'Accepted / Total Quotes', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs">{row.original.acceptedQuotesCount} / {row.original.totalQuotesCount}</span> },
       { id: 'repeat', header: 'Repeat', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.isRepeatProperty ? 'YES' : 'NO'}</span> },
     ],
     []
@@ -255,26 +256,26 @@ export function PortalReadViewsPanel({ authToken, authUser }: PortalReadViewsPan
 
   const w1Cols = useMemo<ColumnDef<WorkerShiftItem, unknown>[]>(
     () => [
-      { id: 'title', header: 'Shift', enableSorting: false, cell: ({ row }) => <span className="text-xs font-medium text-[#0F172A]">{row.original.bookingTitle}</span> },
+      { id: 'title', header: 'Shift', enableSorting: false, cell: ({ row }) => <span className="text-xs font-medium text-[var(--ao-ink)]">{row.original.bookingTitle}</span> },
       { id: 'role', header: 'Role', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.roleCode}</span> },
-      { id: 'window', header: 'Shift Window', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{shortTs(row.original.shiftStart)} → {shortTs(row.original.shiftEnd)}</span> },
-      { id: 'status', header: 'Status', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.assignmentStatus}</span> },
-      { id: 'fee', header: 'Worker Fee', enableSorting: false, cell: () => <span className="font-mono text-xs text-[#14532D] font-semibold">₹0</span> },
+      { id: 'window', header: 'Shift Window', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink-soft)]">{shortTs(row.original.shiftStart)} → {shortTs(row.original.shiftEnd)}</span> },
+      { id: 'status', header: 'Status', enableSorting: false, cell: ({ row }) => <StatusPill tone="neutral" label={row.original.assignmentStatus} mono showDot={false} /> },
+      { id: 'fee', header: 'Worker Fee', enableSorting: false, cell: () => <span className="font-mono tabular-nums text-xs text-[var(--ao-success-fg)] font-semibold">₹0</span> },
       {
         id: 'detail',
         header: 'Detail',
         enableSorting: false,
         cell: ({ row }) => (
-          <button
-            type="button"
+          <Button
+            variant="tertiary"
             onClick={() => {
               setSelectedAssignmentId(row.original.assignmentId);
               setActiveTab('worker-detail');
             }}
-            className="min-h-[36px] px-2.5 text-xs font-medium text-[#1D4ED8] hover:underline"
+            className="text-xs"
           >
             Inspect
-          </button>
+          </Button>
         ),
       },
     ],
@@ -287,29 +288,26 @@ export function PortalReadViewsPanel({ authToken, authUser }: PortalReadViewsPan
       aria-label="Live Portal Read-Views"
       className="space-y-5"
     >
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+      <SurfaceCard elevation={1} className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <Layers className="w-4 h-4 text-[#0F172A]" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-[#0F172A]">
+              <Layers className="w-4 h-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+              <h2 className="text-base font-semibold text-[var(--ao-ink)]">
                 Live Portal Read-Views (Read-Only PG16)
               </h2>
             </div>
-            <p className="text-xs text-[#475569]">
+            <p className="text-xs text-[var(--ao-ink-soft)]">
               Strict role-isolated views for Buyer, Agency, and Worker accounts. Zero synthetic rows,
               zero worker fees, and zero wallet balances or raw GPS/PII.
             </p>
           </div>
-          <span
-            data-testid="portal-read-views-source-badge"
-            className={`inline-flex items-center px-2.5 py-1 text-[11px] font-mono rounded border w-fit ${
-              isLive
-                ? 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]'
-                : 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]'
-            }`}
-          >
-            {isLive ? PORTAL_LIVE_BADGE : PORTAL_OFFLINE_BADGE}
+          <span data-testid="portal-read-views-source-badge" className="inline-flex w-fit">
+            <StatusPill
+              tone={isLive ? 'success' : 'warn'}
+              label={isLive ? PORTAL_LIVE_BADGE : PORTAL_OFFLINE_BADGE}
+              mono
+            />
           </span>
         </div>
 
@@ -320,10 +318,10 @@ export function PortalReadViewsPanel({ authToken, authUser }: PortalReadViewsPan
               type="button"
               onClick={() => handleGroupChange(g)}
               aria-pressed={group === g}
-              className={`min-h-[44px] px-4 text-xs font-semibold uppercase tracking-wide rounded-md border ${
+              className={`ao-focus min-h-11 px-4 text-xs font-semibold uppercase tracking-wide rounded-[var(--ao-radius-md)] border ${
                 group === g
-                  ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
-                  : 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1] hover:bg-[#F1F5F9]'
+                  ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                  : 'bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
               }`}
             >
               {g}
@@ -331,7 +329,7 @@ export function PortalReadViewsPanel({ authToken, authUser }: PortalReadViewsPan
           ))}
         </div>
 
-        <div role="tablist" aria-label="Portal read-view tabs" className="flex flex-wrap gap-2 border-b border-[#E2E8F0] pb-3">
+        <div role="tablist" aria-label="Portal read-view tabs" className="flex flex-wrap gap-2 border-b border-[var(--ao-border)] pb-3">
           {SUB_TABS[group].map((t) => (
             <button
               key={t.id}
@@ -339,10 +337,10 @@ export function PortalReadViewsPanel({ authToken, authUser }: PortalReadViewsPan
               type="button"
               aria-selected={activeTab === t.id}
               onClick={() => handleTabChange(t.id)}
-              className={`min-h-[44px] px-3 text-xs font-medium rounded-md border ${
+              className={`ao-focus min-h-11 px-3 text-xs font-medium rounded-[var(--ao-radius-md)] border ${
                 activeTab === t.id
-                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                  : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                  ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                  : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
               }`}
             >
               {t.label}
@@ -351,12 +349,12 @@ export function PortalReadViewsPanel({ authToken, authUser }: PortalReadViewsPan
         </div>
 
         {!authToken && (
-          <div role="status" className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-md p-3 text-xs">
+          <div role="status" className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
             Sign in with a verified product session to load live PG16 portal views. Zero sample rows
             are substituted offline.
           </div>
         )}
-      </div>
+      </SurfaceCard>
 
       {activeTab === 'buyer-banquets' && (
         <DataTableShell
@@ -396,7 +394,7 @@ export function PortalReadViewsPanel({ authToken, authUser }: PortalReadViewsPan
 
       {activeTab === 'buyer-reliability' && (
         <div className="space-y-3">
-          <div className="bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] rounded-md p-3 text-xs">
+          <div className="bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] text-[var(--ao-ink-soft)] rounded-[var(--ao-radius-md)] p-3 text-xs">
             {b11Res.status === 'live' && b11Res.data
               ? b11Res.data.note
               : 'Raw operational counts only — no star ratings or composite scores'}
@@ -447,7 +445,7 @@ export function PortalReadViewsPanel({ authToken, authUser }: PortalReadViewsPan
 
       {activeTab === 'worker-shifts' && (
         <div className="space-y-3">
-          <div className="bg-[#F0FDF4] border border-[#BBF7D0] text-[#14532D] rounded-md p-3 text-xs flex items-center gap-2">
+          <div className="bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] text-[var(--ao-success-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Worker Fee: ₹0 forever. Showing strictly your own shift assignments.</span>
           </div>
@@ -470,7 +468,7 @@ export function PortalReadViewsPanel({ authToken, authUser }: PortalReadViewsPan
       )}
 
       {activeTab === 'worker-detail' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+        <SurfaceCard elevation={1} className="space-y-4">
           <div className="flex flex-col sm:flex-row gap-2">
             <input
               type="text"
@@ -478,18 +476,14 @@ export function PortalReadViewsPanel({ authToken, authUser }: PortalReadViewsPan
               onChange={(e) => setSelectedAssignmentId(e.target.value)}
               placeholder="Enter shift assignment UUID"
               aria-label="Shift assignment UUID"
-              className="flex-1 min-h-[44px] px-3 text-xs font-mono border border-[#CBD5E1] rounded-md"
+              className="ao-focus flex-1 min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
             />
-            <button
-              type="button"
-              onClick={() => w2Res.reload()}
-              className="min-h-[44px] px-4 text-xs font-medium bg-[#0F172A] text-white rounded-md"
-            >
+            <Button variant="primary" onClick={() => w2Res.reload()} className="text-xs">
               Load Detail
-            </button>
+            </Button>
           </div>
           {w2Res.status === 'error' && (
-            <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-md p-3 text-xs">
+            <div role="alert" className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
               {w2Res.errorCode}: {w2Res.error}
             </div>
           )}
@@ -501,18 +495,18 @@ export function PortalReadViewsPanel({ authToken, authUser }: PortalReadViewsPan
             <StatCard label="Shift End" value={w2Res.status === 'live' && w2Res.data ? shortTs(w2Res.data.shiftEnd) : '—'} />
             <StatCard label="Venue Ref (Coarse)" value={w2Res.status === 'live' && w2Res.data ? w2Res.data.propertyId : '—'} />
           </div>
-          <p className="text-[11px] font-mono text-[#64748B]">
+          <p className="text-xs font-mono text-[var(--ao-muted)]">
             {w2Res.status === 'live' && w2Res.data
               ? w2Res.data.venueNote
               : 'Coarse venue briefing only — exact gate pass issued separately before shift'}
           </p>
-        </div>
+        </SurfaceCard>
       )}
 
       {activeTab === 'worker-earnings' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+        <SurfaceCard elevation={1} className="space-y-4">
           {w8Res.status === 'error' && (
-            <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-md p-3 text-xs">
+            <div role="alert" className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
               {w8Res.errorCode}: {w8Res.error}
             </div>
           )}
@@ -522,12 +516,12 @@ export function PortalReadViewsPanel({ authToken, authUser }: PortalReadViewsPan
             <StatCard label="Released / Cancelled" value={w8Res.status === 'live' && w8Res.data ? `${w8Res.data.releasedCount} / ${w8Res.data.cancelledCount}` : '—'} />
             <StatCard label="Worker Fee" value={w8Res.status === 'live' && w8Res.data ? `₹${w8Res.data.workerFeePaise}` : '—'} accent="green" />
           </div>
-          <div className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-md p-3 text-xs">
+          <div className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
             {w8Res.status === 'live' && w8Res.data
               ? `${w8Res.data.note} · Wallet balance supported: ${w8Res.data.walletBalanceSupported ? 'YES' : 'NO'}`
               : 'Disbursement amounts & FY TDS threshold tracking pending live RazorpayX/CA'}
           </div>
-        </div>
+        </SurfaceCard>
       )}
     </section>
   );
@@ -544,16 +538,16 @@ function StatCard({
 }) {
   return (
     <div
-      className={`border rounded-md p-3 ${
+      className={`border rounded-[var(--ao-radius-md)] p-3 ${
         accent === 'green'
-          ? 'border-[#BBF7D0] bg-[#F0FDF4]'
-          : 'border-[#E2E8F0] bg-[#F8FAFC]'
+          ? 'border-[var(--ao-success-border)] bg-[var(--ao-success-bg)]'
+          : 'border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]'
       }`}
     >
-      <p className="text-[11px] font-mono text-[#64748B] uppercase">{label}</p>
+      <p className="text-xs font-mono text-[var(--ao-muted)] uppercase">{label}</p>
       <p
-        className={`text-sm font-semibold mt-1 font-mono break-all ${
-          accent === 'green' ? 'text-[#14532D]' : 'text-[#0F172A]'
+        className={`text-sm font-semibold mt-1 font-mono tabular-nums break-all ${
+          accent === 'green' ? 'text-[var(--ao-success-fg)]' : 'text-[var(--ao-ink)]'
         }`}
       >
         {value}

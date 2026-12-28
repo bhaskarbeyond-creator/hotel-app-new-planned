@@ -6,6 +6,7 @@ import React, { useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Activity, ShieldAlert } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
+import { StatusPill, SurfaceCard } from '../ui';
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import {
@@ -147,33 +148,33 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
 
   const rosterCols = useMemo<ColumnDef<LiveRosterItem, unknown>[]>(
     () => [
-      { id: 'booking', header: 'Booking', enableSorting: false, cell: ({ row }) => <span className="text-xs font-medium text-[#0F172A]">{row.original.bookingTitle}</span> },
+      { id: 'booking', header: 'Booking', enableSorting: false, cell: ({ row }) => <span className="text-xs font-medium text-[var(--ao-ink)]">{row.original.bookingTitle}</span> },
       { id: 'role', header: 'Role', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.roleCode}</span> },
-      { id: 'window', header: 'Shift Window', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{shortTs(row.original.shiftStart)} → {shortTs(row.original.shiftEnd)}</span> },
-      { id: 'status', header: 'Status', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.assignmentStatus}</span> },
-      { id: 'alerts', header: 'Open Alerts', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs font-semibold">{row.original.openShiftAlertsCount}</span> },
+      { id: 'window', header: 'Shift Window', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink-soft)]">{shortTs(row.original.shiftStart)} → {shortTs(row.original.shiftEnd)}</span> },
+      { id: 'status', header: 'Status', enableSorting: false, cell: ({ row }) => <StatusPill tone="neutral" label={row.original.assignmentStatus} mono showDot={false} /> },
+      { id: 'alerts', header: 'Open Alerts', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs font-semibold text-[var(--ao-ink)]">{row.original.openShiftAlertsCount}</span> },
     ],
     []
   );
 
   const quoteCols = useMemo<ColumnDef<EventQuoteItem, unknown>[]>(
     () => [
-      { id: 'booking', header: 'Booking', enableSorting: false, cell: ({ row }) => <span className="text-xs font-medium text-[#0F172A]">{row.original.bookingTitle}</span> },
-      { id: 'rate', header: 'Rate / Seat', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{formatInrPaise(row.original.quotedRatePaise)}</span> },
-      { id: 'headcount', header: 'Seats', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.headcount}</span> },
-      { id: 'total', header: 'Estimated Total', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs font-semibold">{formatInrPaise(row.original.estimatedTotalPaise)}</span> },
-      { id: 'status', header: 'Status', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.status}</span> },
+      { id: 'booking', header: 'Booking', enableSorting: false, cell: ({ row }) => <span className="text-xs font-medium text-[var(--ao-ink)]">{row.original.bookingTitle}</span> },
+      { id: 'rate', header: 'Rate / Seat', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs">{formatInrPaise(row.original.quotedRatePaise)}</span> },
+      { id: 'headcount', header: 'Seats', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs">{row.original.headcount}</span> },
+      { id: 'total', header: 'Estimated Total', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs font-semibold text-[var(--ao-ink)]">{formatInrPaise(row.original.estimatedTotalPaise)}</span> },
+      { id: 'status', header: 'Status', enableSorting: false, cell: ({ row }) => <StatusPill tone="neutral" label={row.original.status} mono showDot={false} /> },
     ],
     []
   );
 
   const alertCols = useMemo<ColumnDef<AgencyAlertItem, unknown>[]>(
     () => [
-      { id: 'shiftRef', header: 'Shift Ref', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.shiftRef}</span> },
+      { id: 'shiftRef', header: 'Shift Ref', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs text-[var(--ao-ink-soft)]">{row.original.shiftRef}</span> },
       { id: 'type', header: 'Alert Type', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.alertType}</span> },
-      { id: 'eta', header: 'ETA (min)', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.etaMinutes ?? '—'}</span> },
-      { id: 'status', header: 'Status', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.status}</span> },
-      { id: 'created', header: 'Created', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px] text-[#475569]">{shortTs(row.original.createdAt)}</span> },
+      { id: 'eta', header: 'ETA (min)', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs">{row.original.etaMinutes ?? '—'}</span> },
+      { id: 'status', header: 'Status', enableSorting: false, cell: ({ row }) => <StatusPill tone="neutral" label={row.original.status} mono showDot={false} /> },
+      { id: 'created', header: 'Created', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink-soft)]">{shortTs(row.original.createdAt)}</span> },
     ],
     []
   );
@@ -184,33 +185,30 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
       aria-label="Read-Only Operator, Buyer Quote, Agency Alert & Gate Views"
       className="space-y-5"
     >
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+      <SurfaceCard elevation={1} className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <Activity className="w-4 h-4 text-[#0F172A]" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-[#0F172A]">
+              <Activity className="w-4 h-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+              <h2 className="text-base font-semibold text-[var(--ao-ink)]">
                 Ops, Quote &amp; Pre-Prod Gate Views (Read-Only PG16)
               </h2>
             </div>
-            <p className="text-xs text-[#475569]">
+            <p className="text-xs text-[var(--ao-ink-soft)]">
               Live PostgreSQL aggregates over rosters, risk signals, commercial quotes, shift alerts,
               statutory records, and external launch gates. Zero fabricated scores or mock rows.
             </p>
           </div>
-          <span
-            data-testid="ops-views-source-badge"
-            className={`inline-flex items-center px-2.5 py-1 text-[11px] font-mono rounded border w-fit ${
-              isLive
-                ? 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]'
-                : 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]'
-            }`}
-          >
-            {isLive ? OPS_VIEWS_LIVE_BADGE : OPS_VIEWS_OFFLINE_BADGE}
+          <span data-testid="ops-views-source-badge" className="inline-flex w-fit">
+            <StatusPill
+              tone={isLive ? 'success' : 'warn'}
+              label={isLive ? OPS_VIEWS_LIVE_BADGE : OPS_VIEWS_OFFLINE_BADGE}
+              mono
+            />
           </span>
         </div>
 
-        <div role="tablist" aria-label="Ops read-view tabs" className="flex flex-wrap gap-2 border-b border-[#E2E8F0] pb-3">
+        <div role="tablist" aria-label="Ops read-view tabs" className="flex flex-wrap gap-2 border-b border-[var(--ao-border)] pb-3">
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -218,10 +216,10 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
               type="button"
               aria-selected={activeTab === t.id}
               onClick={() => handleTabChange(t.id)}
-              className={`min-h-[44px] px-3 text-xs font-medium rounded-md border ${
+              className={`ao-focus min-h-11 px-3 text-xs font-medium rounded-[var(--ao-radius-md)] border ${
                 activeTab === t.id
-                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                  : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                  ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                  : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
               }`}
             >
               {t.label}
@@ -230,21 +228,21 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
         </div>
 
         {!authToken && (
-          <div role="status" className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-md p-3 text-xs">
+          <div role="status" className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
             Sign in with a verified product session to load live PG16 ops views. Zero synthetic rows
             are substituted offline.
           </div>
         )}
-      </div>
+      </SurfaceCard>
 
       {activeTab === 'live-roster' && (
         <div className="space-y-3">
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-4">
+          <SurfaceCard elevation={1} padding="sm">
             <MetricCard
               label="Total Open Shift Alerts"
               value={rosterRes.status === 'live' && rosterRes.data ? String(rosterRes.data.totalOpenShiftAlertsCount) : '—'}
             />
-          </div>
+          </SurfaceCard>
           <DataTableShell
             ariaLabel="Admin live shift roster"
             testId="ops-live-roster-table"
@@ -264,9 +262,9 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
       )}
 
       {activeTab === 'fraud-monitor' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+        <SurfaceCard elevation={1} className="space-y-4">
           {fraudRes.status === 'error' && (
-            <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-md p-3 text-xs flex items-center gap-2">
+            <div role="alert" className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{fraudRes.errorCode}: {fraudRes.error}</span>
             </div>
@@ -279,7 +277,7 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
             <MetricCard label="Self-Referral Check" value={fraudRes.status === 'live' && fraudRes.data ? fraudRes.data.selfReferralBlockedCheck : '—'} accent="green" />
             <MetricCard label="Worker Fee Invariant" value={fraudRes.status === 'live' && fraudRes.data ? fraudRes.data.workerFeeInvariant : '—'} accent="green" />
           </div>
-        </div>
+        </SurfaceCard>
       )}
 
       {activeTab === 'event-quotes' && (
@@ -319,14 +317,14 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
       )}
 
       {activeTab === 'statutory' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
-          <div className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-md p-3 text-xs">
+        <SurfaceCard elevation={1} className="space-y-4">
+          <div className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
             {statRes.status === 'live' && statRes.data
               ? statRes.data.disclaimer
               : 'Legal/CA statutory sign-off pending external review'}
           </div>
           {statRes.status === 'error' && (
-            <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-md p-3 text-xs">
+            <div role="alert" className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
               {statRes.errorCode}: {statRes.error}
             </div>
           )}
@@ -343,13 +341,13 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
             <MetricCard label="DPDP Legal Holds" value={statRes.status === 'live' && statRes.data ? String(statRes.data.dpdpLegalHoldCount) : '—'} />
             <MetricCard label="PoSH Acknowledgements" value={statRes.status === 'live' && statRes.data ? String(statRes.data.poshAcknowledgementsCount) : '—'} />
           </div>
-        </div>
+        </SurfaceCard>
       )}
 
       {activeTab === 'preprod-gates' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+        <SurfaceCard elevation={1} className="space-y-4">
           {gatesRes.status === 'error' && (
-            <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-md p-3 text-xs">
+            <div role="alert" className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
               {gatesRes.errorCode}: {gatesRes.error}
             </div>
           )}
@@ -370,11 +368,11 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
             />
           </div>
           {gatesRes.status === 'live' && gatesRes.data && (
-            <p className="text-[11px] font-mono text-[#64748B]">
+            <p className="text-xs font-mono text-[var(--ao-muted)]">
               Pending external sign-offs: {gatesRes.data.externalGatesPending.join(', ')}
             </p>
           )}
-        </div>
+        </SurfaceCard>
       )}
     </section>
   );
@@ -391,16 +389,16 @@ function MetricCard({
 }) {
   return (
     <div
-      className={`border rounded-md p-3 ${
+      className={`border rounded-[var(--ao-radius-md)] p-3 ${
         accent === 'green'
-          ? 'border-[#BBF7D0] bg-[#F0FDF4]'
-          : 'border-[#E2E8F0] bg-[#F8FAFC]'
+          ? 'border-[var(--ao-success-border)] bg-[var(--ao-success-bg)]'
+          : 'border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]'
       }`}
     >
-      <p className="text-[11px] font-mono text-[#64748B] uppercase">{label}</p>
+      <p className="text-xs font-mono text-[var(--ao-muted)] uppercase">{label}</p>
       <p
-        className={`text-sm font-semibold mt-1 font-mono break-all ${
-          accent === 'green' ? 'text-[#14532D]' : 'text-[#0F172A]'
+        className={`text-sm font-semibold mt-1 font-mono tabular-nums break-all ${
+          accent === 'green' ? 'text-[var(--ao-success-fg)]' : 'text-[var(--ao-ink)]'
         }`}
       >
         {value}

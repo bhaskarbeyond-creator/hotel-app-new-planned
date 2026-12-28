@@ -14,6 +14,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import SignaturePad, { type PointGroup } from 'signature_pad';
 import { CheckCircle2, Eraser, Keyboard, PenLine } from 'lucide-react';
 import { useI18n, type SupportedLang } from '../i18n';
+import { Button, SurfaceCard } from '../ui';
 
 export type SupervisorSignOffCapture =
   | {
@@ -248,9 +249,11 @@ export default function SupervisorSignOffPad({
     const container = containerRef.current;
     if (!canvas || !container) return;
 
+    const rootStyle =
+      typeof window !== 'undefined' ? window.getComputedStyle(document.documentElement) : null;
     const pad = new SignaturePad(canvas, {
-      backgroundColor: '#FFFFFF',
-      penColor: '#0F172A',
+      backgroundColor: rootStyle?.getPropertyValue('--ao-surface').trim() || 'white',
+      penColor: rootStyle?.getPropertyValue('--ao-ink').trim() || 'black',
       minWidth: 1.2,
       maxWidth: 2.8,
     });
@@ -385,21 +388,23 @@ export default function SupervisorSignOffPad({
   const canSubmitTyped = typedFullName.trim().length >= 2 && attested && !disabled && !capturing;
 
   return (
-    <section
-      className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+    <SurfaceCard
+      as="section"
+      elevation={1}
+      padding="md"
       aria-label={labels.title}
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           {useTypedFallback ? (
-            <Keyboard className="h-4 w-4 text-slate-700" aria-hidden="true" />
+            <Keyboard className="h-4 w-4 text-[var(--ao-petrol)]" aria-hidden="true" />
           ) : (
-            <PenLine className="h-4 w-4 text-slate-700" aria-hidden="true" />
+            <PenLine className="h-4 w-4 text-[var(--ao-petrol)]" aria-hidden="true" />
           )}
-          <h3 className="text-sm font-semibold text-slate-900">{labels.title}</h3>
+          <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{labels.title}</h3>
         </div>
         {signerLabel && (
-          <span className="text-xs font-medium text-slate-600">{signerLabel}</span>
+          <span className="text-xs font-medium text-[var(--ao-ink-soft)]">{signerLabel}</span>
         )}
       </div>
 
@@ -410,7 +415,7 @@ export default function SupervisorSignOffPad({
         className={
           useTypedFallback
             ? 'hidden'
-            : 'overflow-hidden rounded-lg border border-dashed border-slate-300 bg-white'
+            : 'overflow-hidden rounded-lg border border-dashed border-[var(--ao-border-control)] bg-[var(--ao-surface)]'
         }
       >
         <canvas
@@ -421,11 +426,11 @@ export default function SupervisorSignOffPad({
       </div>
 
       {useTypedFallback && (
-        <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+        <div className="space-y-3 rounded-lg border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-3">
           <div>
             <label
               htmlFor={nameInputId}
-              className="mb-1 block text-xs font-semibold text-slate-800"
+              className="mb-1 block text-xs font-semibold text-[var(--ao-ink)]"
             >
               {labels.fallbackNameLabel}
             </label>
@@ -437,12 +442,12 @@ export default function SupervisorSignOffPad({
               placeholder={labels.fallbackNamePlaceholder}
               disabled={disabled || capturing}
               autoComplete="name"
-              className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-300 disabled:opacity-50"
+              className="ao-focus min-h-11 w-full rounded-md border border-[var(--ao-border-control)] bg-[var(--ao-surface)] px-3 text-sm text-[var(--ao-ink)] disabled:opacity-50"
             />
           </div>
           <label
             htmlFor={attestCheckboxId}
-            className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs leading-relaxed text-slate-800"
+            className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-md border border-[var(--ao-border)] bg-[var(--ao-surface)] px-3 py-2.5 text-xs text-[var(--ao-ink)]"
           >
             <input
               id={attestCheckboxId}
@@ -450,24 +455,24 @@ export default function SupervisorSignOffPad({
               checked={attested}
               onChange={(e) => setAttested(e.target.checked)}
               disabled={disabled || capturing}
-              className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-400 text-slate-900 focus:ring-slate-500"
+              className="ao-focus mt-0.5 h-5 w-5 shrink-0 rounded border-[var(--ao-border-control)]"
             />
             <span>{labels.fallbackAttestationLabel}</span>
           </label>
         </div>
       )}
 
-      <p className="mt-2 text-xs leading-relaxed text-slate-600">{labels.disclaimer}</p>
+      <p className="mt-2 text-xs text-[var(--ao-ink-soft)]">{labels.disclaimer}</p>
 
       {errorText && (
-        <p role="alert" className="mt-2 text-xs font-medium text-red-700">
+        <p role="alert" className="mt-2 text-xs font-medium text-[var(--ao-danger-fg)]">
           {errorText}
         </p>
       )}
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
+        <Button
+          variant="tertiary"
           onClick={() => {
             captureGenRef.current += 1;
             setCapturing(false);
@@ -475,47 +480,46 @@ export default function SupervisorSignOffPad({
             setUseTypedFallback((prev) => !prev);
           }}
           disabled={disabled || capturing}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-slate-700 underline underline-offset-2 transition-colors hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-50"
+          leftIcon={<Keyboard className="h-4 w-4" />}
+          className="underline underline-offset-2 text-xs"
         >
-          <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
           {labels.fallbackToggle}
-        </button>
+        </Button>
 
         <div className="flex flex-wrap items-center justify-end gap-2">
           {!useTypedFallback ? (
             <>
-              <button
-                type="button"
+              <Button
+                variant="secondary"
                 onClick={handleClear}
                 disabled={disabled || capturing || !hasStroke}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                leftIcon={<Eraser className="h-4 w-4" />}
               >
-                <Eraser className="h-4 w-4" aria-hidden="true" />
                 {labels.clearButton}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="primary"
                 onClick={handleCaptureDrawn}
                 disabled={disabled || capturing || !hasStroke}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                loading={capturing}
+                leftIcon={<CheckCircle2 className="h-4 w-4" />}
               >
-                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                 {labels.captureButton}
-              </button>
+              </Button>
             </>
           ) : (
-            <button
-              type="button"
+            <Button
+              variant="primary"
               onClick={handleCaptureTyped}
               disabled={!canSubmitTyped}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+              loading={capturing}
+              leftIcon={<CheckCircle2 className="h-4 w-4" />}
             >
-              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
               {labels.fallbackSubmitButton}
-            </button>
+            </Button>
           )}
         </div>
       </div>
-    </section>
+    </SurfaceCard>
   );
 }

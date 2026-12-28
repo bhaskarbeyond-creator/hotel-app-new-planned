@@ -16,6 +16,7 @@ import {
   type GeoPoint,
 } from '../domain/geofence';
 import { useI18n } from '../i18n';
+import { StatusPill, SurfaceCard, type StatusPillTone } from '../ui';
 
 export interface VenueGeofenceCardProps {
   venueName: string;
@@ -81,19 +82,31 @@ export default function VenueGeofenceCard({
     tileLayer.on('tileload', () => setTilesOffline(false));
     tileLayer.addTo(map);
 
+    const rootStyle =
+      typeof window !== 'undefined' ? window.getComputedStyle(document.documentElement) : null;
+    const readTok = (name: string, fallback: string) =>
+      rootStyle?.getPropertyValue(name).trim() || fallback;
+
+    const petrol = readTok('--ao-petrol', 'teal');
+    const ink = readTok('--ao-ink', 'black');
+    const surface = readTok('--ao-surface', 'white');
+    const successFg = readTok('--ao-success-fg', 'green');
+    const warnFg = readTok('--ao-warn-fg', 'orange');
+    const dangerFg = readTok('--ao-danger-fg', 'red');
+
     // Vector-only markers avoid broken PNG marker URLs under Vite bundling
     L.circle([gate.lat, gate.lng], {
       radius: radiusMeters,
-      color: '#1D4ED8',
-      fillColor: '#3B82F6',
+      color: petrol,
+      fillColor: petrol,
       fillOpacity: 0.14,
       weight: 2,
     }).addTo(map);
 
     L.circleMarker([gate.lat, gate.lng], {
       radius: 7,
-      color: '#0F172A',
-      fillColor: '#1D4ED8',
+      color: ink,
+      fillColor: petrol,
       fillOpacity: 1,
       weight: 2,
     })
@@ -103,13 +116,13 @@ export default function VenueGeofenceCard({
     if (workerPin) {
       const markerFill =
         proximity.status === 'INSIDE'
-          ? '#15803D'
+          ? successFg
           : proximity.status === 'UNCERTAIN' || proximity.status === 'LOW_ACCURACY'
-            ? '#B45309'
-            : '#B91C1C';
+            ? warnFg
+            : dangerFg;
       L.circleMarker([workerPin.lat, workerPin.lng], {
         radius: 6,
-        color: '#FFFFFF',
+        color: surface,
         fillColor: markerFill,
         fillOpacity: 1,
         weight: 2,
@@ -124,68 +137,73 @@ export default function VenueGeofenceCard({
     };
   }, [gate.lat, gate.lng, radiusMeters, venueName, gateLabel, workerPin?.lat, workerPin?.lng, proximity.status, localizedReadout]);
 
-  const statusBadgeClass =
+  const statusTone: StatusPillTone =
     proximity.status === 'INSIDE'
-      ? 'bg-[#F0FDF4] text-[#14532D] border-[#86EFAC]'
+      ? 'success'
       : proximity.status === 'UNCERTAIN' || proximity.status === 'LOW_ACCURACY'
-        ? 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]'
+        ? 'warn'
         : proximity.status === 'UNKNOWN'
-          ? 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]'
-          : 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA]';
+          ? 'neutral'
+          : 'danger';
 
   const statusLabel = t(proximity.statusKey);
 
   return (
-    <div
+    <SurfaceCard
+      as="div"
       role="region"
       aria-label={`${venueName} — ${t('geofence.cardTitle')}`}
       data-testid="venue-geofence-card"
-      className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-4 space-y-3"
+      tone="soft"
+      elevation={0}
+      padding="md"
+      className="space-y-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-0.5">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0F172A]">
-            <MapPin className="h-4 w-4 text-[#1D4ED8] shrink-0" aria-hidden="true" />
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ao-ink)]">
+            <MapPin className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
             <span>{t('geofence.cardTitle')}</span>
           </div>
-          <p className="text-[11px] text-[#475569]">
-            {venueName} · {t('geofence.radiusLabel')}: <span className="font-mono">{radiusMeters}m</span>
+          <p className="text-xs text-[var(--ao-ink-soft)]">
+            {venueName} · {t('geofence.radiusLabel')}: <span className="font-mono tabular-nums">{radiusMeters}m</span>
           </p>
         </div>
 
-        <span
-          data-testid="geofence-status-badge"
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-mono font-semibold border rounded ${statusBadgeClass}`}
-        >
-          <Navigation className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{statusLabel}</span>
+        <span data-testid="geofence-status-badge" className="inline-flex">
+          <StatusPill
+            tone={statusTone}
+            label={statusLabel}
+            icon={<Navigation className="h-3.5 w-3.5" />}
+            mono
+          />
         </span>
       </div>
 
       {/* Offline-safe text-first proximity readout (always shown without tiles) */}
       <div
         role="status"
-        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-white border border-[#CBD5E1] rounded-md text-xs text-[#0F172A]"
+        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[var(--ao-surface)] border border-[var(--ao-border-strong)] rounded-md text-xs text-[var(--ao-ink)]"
       >
-        <span className="font-mono font-semibold">{localizedReadout}</span>
-        <span className="text-[11px] text-[#475569]">
+        <span className="font-mono font-semibold tabular-nums">{localizedReadout}</span>
+        <span className="text-xs text-[var(--ao-ink-soft)]">
           {t('geofence.textFallbackNote')}
           {proximity.accuracyMeters !== null ? ` (±${proximity.accuracyMeters}m)` : ''}
         </span>
       </div>
 
       {tilesOffline && (
-        <div className="flex items-center gap-2 text-[11px] text-[#78350F] bg-[#FFFBEB] border border-[#FDE68A] rounded px-3 py-1.5">
-          <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <div className="flex items-center gap-2 text-xs text-[var(--ao-warn-fg)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-md px-3 py-2">
+          <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{t('geofence.tilesOffline')}</span>
         </div>
       )}
 
       <div
         ref={mapContainerRef}
-        className="h-56 w-full rounded-md overflow-hidden border border-[#CBD5E1] bg-[#E2E8F0] z-0"
+        className="h-56 w-full rounded-md overflow-hidden border border-[var(--ao-border-strong)] bg-[var(--ao-tonal)] z-0"
         aria-label={`${venueName} OpenStreetMap geofence preview`}
       />
-    </div>
+    </SurfaceCard>
   );
 }

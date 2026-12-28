@@ -10,6 +10,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { UserCheck } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
+import { Button, StatusPill, SurfaceCard, type StatusPillTone } from '../ui';
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import {
@@ -61,10 +62,10 @@ const TABS: Array<{
   { id: 'worker-locale', label: 'Language Pref (W-00)', roles: ['WORKER', 'ADMIN'] },
 ];
 
-function istBadgeClass(state: SpecialistLicence['istStatus']): string {
-  if (state === 'EXPIRED') return 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FCA5A5]';
-  if (state === 'EXPIRING_SOON') return 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]';
-  return 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]';
+function istPillTone(state: SpecialistLicence['istStatus']): StatusPillTone {
+  if (state === 'EXPIRED') return 'danger';
+  if (state === 'EXPIRING_SOON') return 'warn';
+  return 'success';
 }
 
 export function OnboardingOpsPanel({ authToken, authUser }: OnboardingOpsPanelProps) {
@@ -262,9 +263,23 @@ export function OnboardingOpsPanel({ authToken, authUser }: OnboardingOpsPanelPr
     () => [
       { header: 'Venue', accessorKey: 'venueLabel' },
       { header: 'Zone Code', accessorKey: 'zoneCode' },
-      { header: 'Radius (m)', accessorKey: 'radiusMeters' },
+      {
+        header: 'Radius (m)',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-[var(--ao-ink)]">
+            {row.original.radiusMeters}
+          </span>
+        ),
+      },
       { header: 'Active', cell: ({ row }) => (row.original.active ? 'YES' : 'NO') },
-      { header: 'Ver', accessorKey: 'rowVersion' },
+      {
+        header: 'Ver',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-[var(--ao-ink-soft)]">
+            {row.original.rowVersion}
+          </span>
+        ),
+      },
     ],
     []
   );
@@ -273,15 +288,18 @@ export function OnboardingOpsPanel({ authToken, authUser }: OnboardingOpsPanelPr
     () => [
       { header: 'Category', accessorKey: 'licenceCategory' },
       { header: 'Masked Ref', accessorKey: 'refMasked' },
-      { header: 'Expiry', accessorKey: 'expiryDate' },
+      {
+        header: 'Expiry',
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums text-[var(--ao-ink)]">
+            {row.original.expiryDate}
+          </span>
+        ),
+      },
       {
         header: 'IST Status',
         cell: ({ row }) => (
-          <span
-            className={`inline-flex px-2 py-0.5 text-[11px] font-mono rounded border ${istBadgeClass(row.original.istStatus)}`}
-          >
-            {row.original.istStatus}
-          </span>
+          <StatusPill tone={istPillTone(row.original.istStatus)} label={row.original.istStatus} mono />
         ),
       },
       { header: 'Review', accessorKey: 'status' },
@@ -289,42 +307,42 @@ export function OnboardingOpsPanel({ authToken, authUser }: OnboardingOpsPanelPr
     []
   );
 
+  const inputClass =
+    'ao-focus w-full min-h-11 px-3 border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] text-xs bg-[var(--ao-surface)] text-[var(--ao-ink)]';
+
   return (
     <section
       data-testid="onboarding-ops-panel"
       aria-labelledby="onboarding-ops-heading"
       className="space-y-4"
     >
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+      <SurfaceCard elevation={1} className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2
               id="onboarding-ops-heading"
-              className="text-lg font-semibold text-[#0F172A] flex items-center gap-2"
+              className="text-lg font-semibold text-[var(--ao-ink)] flex items-center gap-2"
             >
-              <UserCheck className="h-5 w-5 text-[#1D4ED8] shrink-0" aria-hidden="true" />
+              <UserCheck className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
               <span>Onboarding, Venue Config &amp; Preferences (Wave O)</span>
             </h2>
-            <p className="text-xs text-[#475569] mt-0.5">
+            <p className="text-xs text-[var(--ao-ink-soft)] mt-0.5">
               Forced-RLS PG16 onboarding metadata · masked refs &amp; coarse zone codes only · ₹0 worker fee forever.
             </p>
           </div>
-          <span
-            data-testid="onboarding-source-badge"
-            className={`inline-flex items-center px-2.5 py-1 text-[11px] font-mono rounded border w-fit ${
-              isLive
-                ? 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]'
-                : 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]'
-            }`}
-          >
-            {isLive ? ONBOARDING_LIVE_BADGE : ONBOARDING_OFFLINE_BADGE}
+          <span data-testid="onboarding-source-badge" className="inline-flex w-fit">
+            <StatusPill
+              tone={isLive ? 'success' : 'warn'}
+              label={isLive ? ONBOARDING_LIVE_BADGE : ONBOARDING_OFFLINE_BADGE}
+              mono
+            />
           </span>
         </div>
 
         <div
           role="tablist"
           aria-label="Onboarding workspace tabs"
-          className="flex flex-wrap gap-2 border-b border-[#E2E8F0] pb-3"
+          className="flex flex-wrap gap-2 border-b border-[var(--ao-border)] pb-3"
         >
           {visibleTabs.map((t) => (
             <button
@@ -333,10 +351,10 @@ export function OnboardingOpsPanel({ authToken, authUser }: OnboardingOpsPanelPr
               type="button"
               aria-selected={activeTab === t.id}
               onClick={() => handleTabChange(t.id)}
-              className={`min-h-[44px] px-3 text-xs font-medium rounded-md border ${
+              className={`ao-focus min-h-11 px-3 text-xs font-medium rounded-[var(--ao-radius-md)] border ${
                 activeTab === t.id
-                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                  : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                  ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                  : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
               }`}
             >
               {t.label}
@@ -347,7 +365,7 @@ export function OnboardingOpsPanel({ authToken, authUser }: OnboardingOpsPanelPr
         {!authToken && (
           <div
             role="status"
-            className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-md p-3 text-xs"
+            className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
           >
             Sign in with a verified product session to load or save live PG16 onboarding records.
           </div>
@@ -355,7 +373,7 @@ export function OnboardingOpsPanel({ authToken, authUser }: OnboardingOpsPanelPr
         {feedback && (
           <div
             role="status"
-            className="bg-[#F0FDF4] border border-[#BBF7D0] text-[#14532D] rounded-md p-3 text-xs"
+            className="bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] text-[var(--ao-success-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
           >
             {feedback}
           </div>
@@ -363,17 +381,17 @@ export function OnboardingOpsPanel({ authToken, authUser }: OnboardingOpsPanelPr
         {mutError && (
           <div
             role="alert"
-            className="bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-md p-3 text-xs"
+            className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
           >
             {mutError}
           </div>
         )}
-      </div>
+      </SurfaceCard>
 
       {isProfileTab && isTabAllowed && (
-        <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+        <SurfaceCard elevation={1} className="space-y-4">
           {activeTab === 'buyer-billing' && (
-            <div className="bg-[#EFF6FF] border border-[#BFDBFE] text-[#1E3A8A] rounded-md p-3 text-xs">
+            <div className="bg-[var(--ao-petrol-tint)] border border-[var(--ao-petrol-border)] text-[var(--ao-ink)] rounded-[var(--ao-radius-md)] p-3 text-xs">
               Billing profile metadata only — live GSTIN verification is pending external API review. Enter masked refs only (never raw GSTIN/PAN/Aadhaar).
             </div>
           )}
@@ -394,106 +412,104 @@ export function OnboardingOpsPanel({ authToken, authUser }: OnboardingOpsPanelPr
           {authToken && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="block text-xs space-y-1">
-                <span className="text-[#334155] font-medium">Organization Label</span>
+                <span className="text-[var(--ao-ink-soft)] font-medium">Organization Label</span>
                 <input
                   value={orgLabel}
                   onChange={(e) => setOrgLabel(e.target.value)}
                   placeholder="Masked org name"
-                  className="w-full min-h-[44px] px-3 border border-[#CBD5E1] rounded-md text-xs"
+                  className={inputClass}
                 />
               </label>
               <label className="block text-xs space-y-1">
-                <span className="text-[#334155] font-medium">Plan Tier</span>
+                <span className="text-[var(--ao-ink-soft)] font-medium">Plan Tier</span>
                 <select
                   value={planTier}
                   onChange={(e) => setPlanTier(e.target.value as 'PAY_PER_EVENT' | 'STARTER_15')}
-                  className="w-full min-h-[44px] px-3 border border-[#CBD5E1] rounded-md text-xs bg-white"
+                  className={inputClass}
                 >
                   <option value="PAY_PER_EVENT">PAY_PER_EVENT</option>
                   <option value="STARTER_15">STARTER_15</option>
                 </select>
               </label>
               <label className="block text-xs space-y-1">
-                <span className="text-[#334155] font-medium">Masked Tax Ref</span>
+                <span className="text-[var(--ao-ink-soft)] font-medium">Masked Tax Ref</span>
                 <input
                   value={taxRefMasked}
                   onChange={(e) => setTaxRefMasked(e.target.value.toUpperCase())}
                   placeholder="TAX-9A2B (4–20 chars)"
-                  className="w-full min-h-[44px] px-3 border border-[#CBD5E1] rounded-md text-xs font-mono"
+                  className={`${inputClass} font-mono`}
                 />
               </label>
             </div>
           )}
           {authToken && (
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
+              <Button
+                variant="secondary"
                 disabled={saving}
                 onClick={() => void handleSaveProfile('DRAFT')}
-                className="min-h-[44px] px-4 text-xs font-medium rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] disabled:opacity-60"
+                className="text-xs"
               >
                 Save Draft
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="primary"
                 disabled={saving}
                 onClick={() => void handleSaveProfile('SUBMITTED')}
-                className="min-h-[44px] px-4 text-xs font-medium rounded-md bg-[#0F172A] text-white hover:bg-[#1E293B] disabled:opacity-60"
+                className="text-xs"
               >
                 Submit for Review
-              </button>
+              </Button>
             </div>
           )}
-        </div>
+        </SurfaceCard>
       )}
 
       {activeTab === 'buyer-venues' && isTabAllowed && (
         <div className="space-y-4">
           {authToken && (
-            <form
-              onSubmit={(e) => void handleCreateVenue(e)}
-              className="bg-white border border-[#E2E8F0] rounded-lg p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
-            >
-              <label className="block text-xs space-y-1">
-                <span className="text-[#334155] font-medium">Venue Label</span>
-                <input
-                  required
-                  value={venueLabel}
-                  onChange={(e) => setVenueLabel(e.target.value)}
-                  placeholder="Grand Ballroom"
-                  className="w-full min-h-[44px] px-3 border border-[#CBD5E1] rounded-md text-xs"
-                />
-              </label>
-              <label className="block text-xs space-y-1">
-                <span className="text-[#334155] font-medium">Coarse Zone Code</span>
-                <input
-                  required
-                  value={zoneCode}
-                  onChange={(e) => setZoneCode(e.target.value.toUpperCase())}
-                  placeholder="HYD_WEST_01"
-                  className="w-full min-h-[44px] px-3 border border-[#CBD5E1] rounded-md text-xs font-mono"
-                />
-              </label>
-              <label className="block text-xs space-y-1">
-                <span className="text-[#334155] font-medium">Radius (50–1000m)</span>
-                <input
-                  required
-                  type="number"
-                  min={50}
-                  max={1000}
-                  value={radiusMeters}
-                  onChange={(e) => setRadiusMeters(e.target.value)}
-                  className="w-full min-h-[44px] px-3 border border-[#CBD5E1] rounded-md text-xs font-mono"
-                />
-              </label>
-              <button
-                type="submit"
-                disabled={saving}
-                className="min-h-[44px] px-4 text-xs font-medium rounded-md bg-[#0F172A] text-white hover:bg-[#1E293B] disabled:opacity-60"
+            <SurfaceCard elevation={1} padding="sm">
+              <form
+                onSubmit={(e) => void handleCreateVenue(e)}
+                className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
               >
-                Add Zone
-              </button>
-            </form>
+                <label className="block text-xs space-y-1">
+                  <span className="text-[var(--ao-ink-soft)] font-medium">Venue Label</span>
+                  <input
+                    required
+                    value={venueLabel}
+                    onChange={(e) => setVenueLabel(e.target.value)}
+                    placeholder="Grand Ballroom"
+                    className={inputClass}
+                  />
+                </label>
+                <label className="block text-xs space-y-1">
+                  <span className="text-[var(--ao-ink-soft)] font-medium">Coarse Zone Code</span>
+                  <input
+                    required
+                    value={zoneCode}
+                    onChange={(e) => setZoneCode(e.target.value.toUpperCase())}
+                    placeholder="HYD_WEST_01"
+                    className={`${inputClass} font-mono`}
+                  />
+                </label>
+                <label className="block text-xs space-y-1">
+                  <span className="text-[var(--ao-ink-soft)] font-medium">Radius (50–1000m)</span>
+                  <input
+                    required
+                    type="number"
+                    min={50}
+                    max={1000}
+                    value={radiusMeters}
+                    onChange={(e) => setRadiusMeters(e.target.value)}
+                    className={`${inputClass} font-mono tabular-nums`}
+                  />
+                </label>
+                <Button type="submit" variant="primary" disabled={saving} className="text-xs">
+                  Add Zone
+                </Button>
+              </form>
+            </SurfaceCard>
           )}
           <DataTableShell
             ariaLabel="Venue coarse zone and radius configs"
@@ -516,55 +532,53 @@ export function OnboardingOpsPanel({ authToken, authUser }: OnboardingOpsPanelPr
       {activeTab === 'agency-licences' && isTabAllowed && (
         <div className="space-y-4">
           {authToken && (
-            <form
-              onSubmit={(e) => void handleCreateLicence(e)}
-              className="bg-white border border-[#E2E8F0] rounded-lg p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
-            >
-              <label className="block text-xs space-y-1">
-                <span className="text-[#334155] font-medium">Category</span>
-                <select
-                  value={licenceCategory}
-                  onChange={(e) =>
-                    setLicenceCategory(
-                      e.target.value as 'BARTENDER' | 'FSSAI_FOOD' | 'FIRE_SAFETY' | 'FIRST_AID'
-                    )
-                  }
-                  className="w-full min-h-[44px] px-3 border border-[#CBD5E1] rounded-md text-xs bg-white"
-                >
-                  <option value="BARTENDER">BARTENDER</option>
-                  <option value="FSSAI_FOOD">FSSAI_FOOD</option>
-                  <option value="FIRE_SAFETY">FIRE_SAFETY</option>
-                  <option value="FIRST_AID">FIRST_AID</option>
-                </select>
-              </label>
-              <label className="block text-xs space-y-1">
-                <span className="text-[#334155] font-medium">Masked Ref</span>
-                <input
-                  required
-                  value={refMasked}
-                  onChange={(e) => setRefMasked(e.target.value.toUpperCase())}
-                  placeholder="BL-A1B2C3"
-                  className="w-full min-h-[44px] px-3 border border-[#CBD5E1] rounded-md text-xs font-mono"
-                />
-              </label>
-              <label className="block text-xs space-y-1">
-                <span className="text-[#334155] font-medium">Expiry Date</span>
-                <input
-                  required
-                  type="date"
-                  value={expiryDate}
-                  onChange={(e) => setExpiryDate(e.target.value)}
-                  className="w-full min-h-[44px] px-3 border border-[#CBD5E1] rounded-md text-xs font-mono"
-                />
-              </label>
-              <button
-                type="submit"
-                disabled={saving}
-                className="min-h-[44px] px-4 text-xs font-medium rounded-md bg-[#0F172A] text-white hover:bg-[#1E293B] disabled:opacity-60"
+            <SurfaceCard elevation={1} padding="sm">
+              <form
+                onSubmit={(e) => void handleCreateLicence(e)}
+                className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
               >
-                Submit Licence
-              </button>
-            </form>
+                <label className="block text-xs space-y-1">
+                  <span className="text-[var(--ao-ink-soft)] font-medium">Category</span>
+                  <select
+                    value={licenceCategory}
+                    onChange={(e) =>
+                      setLicenceCategory(
+                        e.target.value as 'BARTENDER' | 'FSSAI_FOOD' | 'FIRE_SAFETY' | 'FIRST_AID'
+                      )
+                    }
+                    className={inputClass}
+                  >
+                    <option value="BARTENDER">BARTENDER</option>
+                    <option value="FSSAI_FOOD">FSSAI_FOOD</option>
+                    <option value="FIRE_SAFETY">FIRE_SAFETY</option>
+                    <option value="FIRST_AID">FIRST_AID</option>
+                  </select>
+                </label>
+                <label className="block text-xs space-y-1">
+                  <span className="text-[var(--ao-ink-soft)] font-medium">Masked Ref</span>
+                  <input
+                    required
+                    value={refMasked}
+                    onChange={(e) => setRefMasked(e.target.value.toUpperCase())}
+                    placeholder="BL-A1B2C3"
+                    className={`${inputClass} font-mono`}
+                  />
+                </label>
+                <label className="block text-xs space-y-1">
+                  <span className="text-[var(--ao-ink-soft)] font-medium">Expiry Date</span>
+                  <input
+                    required
+                    type="date"
+                    value={expiryDate}
+                    onChange={(e) => setExpiryDate(e.target.value)}
+                    className={`${inputClass} font-mono tabular-nums`}
+                  />
+                </label>
+                <Button type="submit" variant="primary" disabled={saving} className="text-xs">
+                  Submit Licence
+                </Button>
+              </form>
+            </SurfaceCard>
           )}
           <DataTableShell
             ariaLabel="Agency specialist licences"
@@ -591,48 +605,43 @@ export function OnboardingOpsPanel({ authToken, authUser }: OnboardingOpsPanelPr
       )}
 
       {activeTab === 'worker-locale' && isTabAllowed && (
-        <form
-          onSubmit={(e) => void handleSaveLocale(e)}
-          className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4"
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <MetricBox
-              label="Persisted Locale"
-              value={localeRes.status === 'live' && localeRes.data ? localeRes.data.locale : '—'}
-            />
-            <MetricBox
-              label="Last Updated"
-              value={
-                localeRes.status === 'live' && localeRes.data?.updatedAt
-                  ? localeRes.data.updatedAt.slice(0, 16).replace('T', ' ')
-                  : '—'
-              }
-            />
-          </div>
-          {authToken && (
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="block text-xs space-y-1">
-                <span className="text-[#334155] font-medium">Preferred Language</span>
-                <select
-                  value={localeChoice}
-                  onChange={(e) => setLocaleChoice(e.target.value as 'en' | 'te' | 'hi')}
-                  className="min-h-[44px] px-3 border border-[#CBD5E1] rounded-md text-xs bg-white"
-                >
-                  <option value="en">English (en)</option>
-                  <option value="te">తెలుగు (te)</option>
-                  <option value="hi">हिन्दी (hi)</option>
-                </select>
-              </label>
-              <button
-                type="submit"
-                disabled={saving}
-                className="min-h-[44px] px-4 text-xs font-medium rounded-md bg-[#0F172A] text-white hover:bg-[#1E293B] disabled:opacity-60"
-              >
-                Save Language Preference
-              </button>
+        <SurfaceCard elevation={1}>
+          <form onSubmit={(e) => void handleSaveLocale(e)} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <MetricBox
+                label="Persisted Locale"
+                value={localeRes.status === 'live' && localeRes.data ? localeRes.data.locale : '—'}
+              />
+              <MetricBox
+                label="Last Updated"
+                value={
+                  localeRes.status === 'live' && localeRes.data?.updatedAt
+                    ? localeRes.data.updatedAt.slice(0, 16).replace('T', ' ')
+                    : '—'
+                }
+              />
             </div>
-          )}
-        </form>
+            {authToken && (
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="block text-xs space-y-1">
+                  <span className="text-[var(--ao-ink-soft)] font-medium">Preferred Language</span>
+                  <select
+                    value={localeChoice}
+                    onChange={(e) => setLocaleChoice(e.target.value as 'en' | 'te' | 'hi')}
+                    className={inputClass}
+                  >
+                    <option value="en">English (en)</option>
+                    <option value="te">తెలుగు (te)</option>
+                    <option value="hi">हिन्दी (hi)</option>
+                  </select>
+                </label>
+                <Button type="submit" variant="primary" disabled={saving} className="text-xs">
+                  Save Language Preference
+                </Button>
+              </div>
+            )}
+          </form>
+        </SurfaceCard>
       )}
     </section>
   );
@@ -640,9 +649,9 @@ export function OnboardingOpsPanel({ authToken, authUser }: OnboardingOpsPanelPr
 
 function MetricBox({ label, value }: { label: string; value: string }) {
   return (
-    <div className="border border-[#E2E8F0] bg-[#F8FAFC] rounded-md p-3">
-      <p className="text-[11px] font-mono text-[#64748B] uppercase">{label}</p>
-      <p className="text-sm font-semibold mt-1 font-mono text-[#0F172A]">{value}</p>
+    <div className="border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] rounded-[var(--ao-radius-md)] p-3">
+      <p className="text-xs font-mono text-[var(--ao-muted)] uppercase">{label}</p>
+      <p className="text-sm font-semibold mt-1 font-mono tabular-nums text-[var(--ao-ink)]">{value}</p>
     </div>
   );
 }
