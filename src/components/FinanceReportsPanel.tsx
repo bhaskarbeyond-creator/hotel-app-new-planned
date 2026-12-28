@@ -12,6 +12,7 @@ import React, { useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { BarChart3, ShieldAlert } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
+import { StatusPill, SurfaceCard } from '../ui';
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import {
@@ -149,34 +150,34 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
 
   const deferredCols: ColumnDef<DeferredScheduleItem, unknown>[] = useMemo(
     () => [
-      { id: 'fyCode', header: 'FY Code', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.fyCode}</span> },
-      { id: 'issueMonth', header: 'Month', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.issueMonth}</span> },
-      { id: 'invoiceCount', header: 'Invoices', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.invoiceCount}</span> },
-      { id: 'taxablePaise', header: 'Taxable', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{formatInrPaise(row.original.taxablePaise)}</span> },
-      { id: 'gstPaise', header: 'GST', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{formatInrPaise(row.original.gstPaise)}</span> },
-      { id: 'totalPaise', header: 'Total', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs font-semibold">{formatInrPaise(row.original.totalPaise)}</span> },
+      { id: 'fyCode', header: 'FY Code', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">{row.original.fyCode}</span> },
+      { id: 'issueMonth', header: 'Month', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">{row.original.issueMonth}</span> },
+      { id: 'invoiceCount', header: 'Invoices', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">{row.original.invoiceCount}</span> },
+      { id: 'taxablePaise', header: 'Taxable', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">{formatInrPaise(row.original.taxablePaise)}</span> },
+      { id: 'gstPaise', header: 'GST', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">{formatInrPaise(row.original.gstPaise)}</span> },
+      { id: 'totalPaise', header: 'Total', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs font-semibold text-[var(--ao-ink)]">{formatInrPaise(row.original.totalPaise)}</span> },
     ],
     []
   );
 
   const taxCols: ColumnDef<TaxBreakdownItem, unknown>[] = useMemo(
     () => [
-      { id: 'sacCode', header: 'SAC Code', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.sacCode}</span> },
-      { id: 'rateBucket', header: 'GST Slab', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.rateBucket}</span> },
-      { id: 'invoiceCount', header: 'Invoices', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.invoiceCount}</span> },
-      { id: 'taxablePaise', header: 'Taxable', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{formatInrPaise(row.original.taxablePaise)}</span> },
-      { id: 'gstPaise', header: 'GST', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs font-semibold">{formatInrPaise(row.original.gstPaise)}</span> },
+      { id: 'sacCode', header: 'SAC Code', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">{row.original.sacCode}</span> },
+      { id: 'rateBucket', header: 'GST Slab', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">{row.original.rateBucket}</span> },
+      { id: 'invoiceCount', header: 'Invoices', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">{row.original.invoiceCount}</span> },
+      { id: 'taxablePaise', header: 'Taxable', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">{formatInrPaise(row.original.taxablePaise)}</span> },
+      { id: 'gstPaise', header: 'GST', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs font-semibold text-[var(--ao-ink)]">{formatInrPaise(row.original.gstPaise)}</span> },
     ],
     []
   );
 
   const dlqCols: ColumnDef<DeadLetterNotifItem, unknown>[] = useMemo(
     () => [
-      { id: 'templateKey', header: 'Template Key', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.templateKey}</span> },
-      { id: 'purpose', header: 'Purpose', enableSorting: false, cell: ({ row }) => <span className="text-xs">{row.original.purpose}</span> },
-      { id: 'locale', header: 'Locale', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.locale}</span> },
-      { id: 'attempts', header: 'Attempts', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.attempts} / {row.original.maxAttempts}</span> },
-      { id: 'updatedAt', header: 'Updated', enableSorting: false, cell: ({ row }) => <span className="font-mono text-[11px] text-[#475569]">{row.original.updatedAt.slice(0, 19).replace('T', ' ')}</span> },
+      { id: 'templateKey', header: 'Template Key', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs text-[var(--ao-ink)]">{row.original.templateKey}</span> },
+      { id: 'purpose', header: 'Purpose', enableSorting: false, cell: ({ row }) => <span className="text-xs text-[var(--ao-ink)]">{row.original.purpose}</span> },
+      { id: 'locale', header: 'Locale', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs text-[var(--ao-ink)]">{row.original.locale}</span> },
+      { id: 'attempts', header: 'Attempts', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink)]">{row.original.attempts} / {row.original.maxAttempts}</span> },
+      { id: 'updatedAt', header: 'Updated', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-[11px] text-[var(--ao-muted)]">{row.original.updatedAt.slice(0, 19).replace('T', ' ')}</span> },
     ],
     []
   );
@@ -189,21 +190,21 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
         enableSorting: false,
         cell: ({ row }) => (
           <div className="min-w-[160px]">
-            <p className="text-xs font-medium text-[#0F172A]">{row.original.title}</p>
-            <p className="text-[11px] font-mono text-[#64748B]">
+            <p className="text-xs font-medium text-[var(--ao-ink)]">{row.original.title}</p>
+            <p className="text-[11px] font-mono tabular-nums text-[var(--ao-muted)]">
               {row.original.roleCode} · {row.original.headcount} seats
             </p>
           </div>
         ),
       },
-      { id: 'status', header: 'Status', enableSorting: true, cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.bookingStatus}</span> },
-      { id: 'netBilled', header: 'Net Billed', enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs font-semibold">{formatInrPaise(row.original.netBilledPaise)}</span> },
+      { id: 'status', header: 'Status', enableSorting: true, cell: ({ row }) => <span className="font-mono text-[11px] text-[var(--ao-ink-soft)]">{row.original.bookingStatus}</span> },
+      { id: 'netBilled', header: 'Net Billed', enableSorting: false, cell: ({ row }) => <span className="font-mono tabular-nums text-xs font-semibold text-[var(--ao-ink)]">{formatInrPaise(row.original.netBilledPaise)}</span> },
       {
         id: 'recovery',
         header: '55/45 Recovery (Worker: not applicable)',
         enableSorting: false,
         cell: ({ row }) => (
-          <span className="font-mono text-[11px] text-[#475569]">
+          <span className="font-mono tabular-nums text-[11px] text-[var(--ao-muted)]">
             B:{formatInrPaise(row.original.buyerRecoveryPaise)} / A:{formatInrPaise(row.original.agencyRecoveryPaise)}
           </span>
         ),
@@ -213,7 +214,7 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
         header: 'Shift Close',
         enableSorting: false,
         cell: ({ row }) => (
-          <span className="font-mono text-[11px] text-[#475569]">
+          <span className="font-mono tabular-nums text-[11px] text-[var(--ao-muted)]">
             {row.original.latestCloseStatus
               ? `${row.original.latestCloseStatus} (${row.original.latestApprovedHeadcount ?? '—'})`
               : '—'}
@@ -230,33 +231,31 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
       aria-label="Read-Only Finance Reconciliation & Ledger Reporting"
       className="space-y-5"
     >
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+      <SurfaceCard padding="md" elevation={1} className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <BarChart3 className="w-4 h-4 text-[#0F172A]" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-[#0F172A]">
+              <BarChart3 className="w-4 h-4 text-[var(--ao-petrol)]" aria-hidden="true" />
+              <h2 className="text-base font-semibold text-[var(--ao-ink)]">
                 Finance Reconciliation &amp; Ledger Reports (Read-Only)
               </h2>
             </div>
-            <p className="text-xs text-[#475569]">
+            <p className="text-xs text-[var(--ao-muted)]">
               Live PostgreSQL aggregates over GST invoices, adjustment notes, closed-system service
               credits, disputes, outbox failures, and bookings. No payouts or writes execute here.
             </p>
           </div>
-          <span
-            data-testid="finance-reports-source-badge"
-            className={`inline-flex items-center px-2.5 py-1 text-[11px] font-mono rounded border w-fit ${
-              activeTabIsLive
-                ? 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]'
-                : 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]'
-            }`}
-          >
-            {activeTabIsLive ? FINANCE_LIVE_BADGE : FINANCE_OFFLINE_BADGE}
+          <span data-testid="finance-reports-source-badge" className="inline-flex w-fit">
+            <StatusPill
+              tone={activeTabIsLive ? 'success' : 'warn'}
+              label={activeTabIsLive ? FINANCE_LIVE_BADGE : FINANCE_OFFLINE_BADGE}
+              showDot
+              mono
+            />
           </span>
         </div>
 
-        <div role="tablist" aria-label="Finance report views" className="flex flex-wrap gap-2 border-b border-[#E2E8F0] pb-3">
+        <div role="tablist" aria-label="Finance report views" className="flex flex-wrap gap-2 border-b border-[var(--ao-border)] pb-3">
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -264,10 +263,10 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
               type="button"
               aria-selected={activeTab === t.id}
               onClick={() => setActiveTab(t.id)}
-              className={`min-h-[44px] px-3 text-xs font-medium rounded-md border ${
+              className={`ao-focus min-h-11 px-3 text-xs font-medium rounded-[var(--ao-radius-md)] border transition-colors ${
                 activeTab === t.id
-                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                  : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                  ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                  : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
               }`}
             >
               {t.label}
@@ -276,23 +275,23 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
         </div>
 
         {!authToken && (
-          <div role="status" className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-md p-3 text-xs">
+          <div role="status" className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
             Sign in with an ADMIN product session to load live PG16 reconciliation figures.
             Zero synthetic balances are displayed offline.
           </div>
         )}
         {authToken && !isAdmin && (
-          <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-md p-3 text-xs flex items-center gap-2">
+          <div role="alert" className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs flex items-center gap-2">
             <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Finance reconciliation reports are restricted to ADMIN role (403 FORBIDDEN).</span>
           </div>
         )}
-      </div>
+      </SurfaceCard>
 
       {activeTab === 'trial-balance' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+        <SurfaceCard padding="md" elevation={1} className="space-y-4">
           {tbRes.status === 'error' && (
-            <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-md p-3 text-xs">
+            <div role="alert" className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
               {tbRes.errorCode}: {tbRes.error}
             </div>
           )}
@@ -315,21 +314,21 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
             />
           </div>
           {tbRes.status === 'live' && tbRes.data && (
-            <p className="text-[11px] font-mono text-[#64748B]">
+            <p className="text-[11px] font-mono tabular-nums text-[var(--ao-muted)]">
               Source: {tbRes.data.source} · Generated {tbRes.data.generatedAt}
             </p>
           )}
-        </div>
+        </SurfaceCard>
       )}
 
       {activeTab === 'deferred-schedule' && (
         <div className="space-y-4">
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-4">
+          <SurfaceCard padding="sm" elevation={1}>
             <MetricCard
               label="Open / Active Bookings"
               value={defRes.status === 'live' && defRes.data ? String(defRes.data.openBookingsCount) : '—'}
             />
-          </div>
+          </SurfaceCard>
           <DataTableShell
             ariaLabel="Deferred revenue and invoice schedule by FY month"
             testId="finance-deferred-table"
@@ -345,7 +344,7 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
 
       {activeTab === 'tax-breakdown' && (
         <div className="space-y-4">
-          <div className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-md p-3 text-xs">
+          <div className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
             {taxRes.status === 'live' && taxRes.data
               ? taxRes.data.disclaimer
               : 'TDS/TCS statutory rates pending signed CA confirmation'}
@@ -365,7 +364,7 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
 
       {activeTab === 'dead-letter' && (
         <div className="space-y-4">
-          <div className="bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] rounded-md p-3 text-xs">
+          <div className="bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] text-[var(--ao-ink-soft)] rounded-[var(--ao-radius-md)] p-3 text-xs">
             {dlqRes.status === 'live' && dlqRes.data
               ? `${dlqRes.data.note} · Legacy payout_outbox accessible: ${dlqRes.data.payoutOutboxAccessible ? `YES (${dlqRes.data.payoutDeadLetters.length} DEAD_LETTER)` : 'NO'}`
               : 'Live RazorpayX payout execution pending'}
@@ -391,9 +390,9 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
       )}
 
       {activeTab === 'cashflow' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+        <SurfaceCard padding="md" elevation={1} className="space-y-4">
           {cfRes.status === 'error' && (
-            <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] text-[#7F1D1D] rounded-md p-3 text-xs">
+            <div role="alert" className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
               {cfRes.errorCode}: {cfRes.error}
             </div>
           )}
@@ -411,12 +410,12 @@ export function FinanceReportsPanel({ authToken, authUser }: FinanceReportsPanel
               value={cfRes.status === 'live' && cfRes.data ? formatInrPaise(cfRes.data.openDisputeExposurePaise) : '—'}
             />
           </div>
-          <p className="text-[11px] font-mono text-[#64748B]">
+          <p className="text-[11px] font-mono text-[var(--ao-muted)]">
             {cfRes.status === 'live' && cfRes.data
               ? `${cfRes.data.note} · Source: ${cfRes.data.source}`
               : 'Commercial ledger position only — live bank balance integration not connected'}
           </p>
-        </div>
+        </SurfaceCard>
       )}
 
       {activeTab === 'profitability' && (
@@ -460,16 +459,16 @@ function MetricCard({
 }) {
   return (
     <div
-      className={`border rounded-md p-3 ${
+      className={`border rounded-[var(--ao-radius-md)] p-3 ${
         accent === 'green'
-          ? 'border-[#BBF7D0] bg-[#F0FDF4]'
-          : 'border-[#E2E8F0] bg-[#F8FAFC]'
+          ? 'border-[var(--ao-success-border)] bg-[var(--ao-success-bg)]'
+          : 'border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]'
       }`}
     >
-      <p className="text-[11px] font-mono text-[#64748B] uppercase">{label}</p>
+      <p className="text-[11px] font-mono text-[var(--ao-muted)] uppercase">{label}</p>
       <p
-        className={`text-lg font-semibold mt-0.5 font-mono ${
-          accent === 'green' ? 'text-[#14532D]' : 'text-[#0F172A]'
+        className={`text-lg font-semibold mt-0.5 font-mono tabular-nums ${
+          accent === 'green' ? 'text-[var(--ao-success-fg)]' : 'text-[var(--ao-ink)]'
         }`}
       >
         {value}

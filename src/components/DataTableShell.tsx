@@ -81,13 +81,13 @@ export function DataTableShell<TData extends object>({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             {filterOptions && filterOptions.length > 0 && onFilterChange && (
-              <label className="inline-flex items-center gap-2 text-xs text-[#334155]">
+              <label className="inline-flex items-center gap-2 text-xs text-[var(--ao-ink-soft)]">
                 <span className="font-medium">{filterLabel}</span>
                 <select
                   aria-label={filterLabel}
                   value={filterValue}
                   onChange={(e) => onFilterChange(e.target.value)}
-                  className="min-h-11 px-3 bg-white border border-[#CBD5E1] rounded-md text-xs text-[#0F172A]"
+                  className="ao-focus min-h-11 px-3 bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-ink)]"
                 >
                   <option value="">All</option>
                   {filterOptions.map((opt) => (
@@ -105,7 +105,7 @@ export function DataTableShell<TData extends object>({
               onClick={onRefresh}
               disabled={loading}
               aria-label={`Refresh ${ariaLabel}`}
-              className="min-h-11 px-3 py-1.5 inline-flex items-center gap-1.5 text-xs font-medium bg-white border border-[#CBD5E1] text-[#0F172A] rounded-md hover:bg-[#F8FAFC] disabled:opacity-50"
+              className="ao-focus min-h-11 px-3 py-1.5 inline-flex items-center gap-1.5 text-xs font-medium bg-[var(--ao-surface)] border border-[var(--ao-border-control)] text-[var(--ao-ink)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-hover-tint)] disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
               <span>Refresh</span>
@@ -117,18 +117,18 @@ export function DataTableShell<TData extends object>({
       {error && (
         <div
           role="alert"
-          className="px-3.5 py-3 bg-[#FEF2F2] border border-[#FECACA] rounded-md text-xs text-[#7F1D1D]"
+          className="px-3.5 py-3 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-danger-fg)]"
         >
           {error}
         </div>
       )}
 
-      <div className="border border-[#E2E8F0] rounded-lg overflow-hidden bg-white">
+      <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] overflow-hidden bg-[var(--ao-surface)]">
         <div className="overflow-x-auto">
           <table aria-label={ariaLabel} className="w-full text-left border-collapse text-xs">
             <thead>
               {table.getHeaderGroups().map((headerGroup) => (
-                <tr key={headerGroup.id} className="border-b border-[#E2E8F0] bg-[#F8FAFC]">
+                <tr key={headerGroup.id} className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
                   {headerGroup.headers.map((header) => {
                     const canSort = Boolean(onSortChange) && header.column.getCanSort();
                     const isSorted = sortKey === header.column.id;
@@ -139,13 +139,13 @@ export function DataTableShell<TData extends object>({
                         aria-sort={
                           isSorted ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'
                         }
-                        className="py-2.5 px-3 font-medium text-[#475569] uppercase tracking-wider whitespace-nowrap"
+                        className="py-2.5 px-3 font-medium text-[var(--ao-muted)] uppercase tracking-wider whitespace-nowrap"
                       >
                         {header.isPlaceholder ? null : canSort ? (
                           <button
                             type="button"
                             onClick={() => handleSortClick(header.column.id, canSort)}
-                            className="min-h-11 inline-flex items-center gap-1 hover:text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] rounded px-1 -mx-1"
+                            className="ao-focus min-h-11 inline-flex items-center gap-1 hover:text-[var(--ao-petrol-dark)] rounded px-1 -mx-1"
                           >
                             <span>
                               {flexRender(header.column.columnDef.header, header.getContext())}
@@ -169,13 +169,13 @@ export function DataTableShell<TData extends object>({
                 </tr>
               ))}
             </thead>
-            <tbody className="divide-y divide-[#F1F5F9]">
+            <tbody className="divide-y divide-[var(--ao-border)]">
               {loading ? (
                 <tr>
                   <td
                     colSpan={Math.max(columns.length, 1)}
                     role="status"
-                    className="py-8 px-4 text-center text-xs text-[#475569]"
+                    className="py-8 px-4 text-center text-xs text-[var(--ao-muted)]"
                   >
                     Loading records…
                   </td>
@@ -184,16 +184,16 @@ export function DataTableShell<TData extends object>({
                 <tr>
                   <td
                     colSpan={Math.max(columns.length, 1)}
-                    className="py-8 px-4 text-center text-xs text-[#64748B]"
+                    className="py-8 px-4 text-center text-xs text-[var(--ao-muted)]"
                   >
                     {emptyMessage}
                   </td>
                 </tr>
               ) : (
                 table.getRowModel().rows.map((row) => (
-                  <tr key={row.id} className="hover:bg-[#F8FAFC]">
+                  <tr key={row.id} className="hover:bg-[var(--ao-hover-tint)]">
                     {row.getVisibleCells().map((cell) => (
-                      <td key={cell.id} className="py-3 px-3 text-[#0F172A] align-middle">
+                      <td key={cell.id} className="py-3 px-3 text-[var(--ao-ink)] align-middle">
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </td>
                     ))}
@@ -212,7 +212,7 @@ export function DataTableShell<TData extends object>({
             disabled={!nextCursor || loading}
             onClick={onNextPage}
             aria-label={`Next page of ${ariaLabel}`}
-            className="min-h-11 px-3.5 py-2 inline-flex items-center gap-1.5 text-xs font-medium bg-white border border-[#CBD5E1] text-[#0F172A] rounded-md hover:bg-[#F8FAFC] disabled:opacity-50 disabled:cursor-not-allowed"
+            className="ao-focus min-h-11 px-3.5 py-2 inline-flex items-center gap-1.5 text-xs font-medium bg-[var(--ao-surface)] border border-[var(--ao-border-control)] text-[var(--ao-ink)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-hover-tint)] disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <span>Next Page</span>
             <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />

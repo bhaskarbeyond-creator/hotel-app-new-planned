@@ -10,6 +10,7 @@ import React, { useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Coins, FileMinus2, FileSpreadsheet, Megaphone, UserPlus } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
+import { Button, StatusPill, SurfaceCard, type StatusPillTone } from '../ui';
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import {
@@ -62,28 +63,25 @@ function formatPaiseInr(paise: number): string {
   })}`;
 }
 
-const BADGE_CLASSES: Record<string, string> = {
-  CN: 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]',
-  DN: 'bg-[#EFF6FF] text-[#1E3A8A] border-[#BFDBFE]',
-  GRANT: 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]',
-  CONSUME: 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]',
-  EXPIRE: 'bg-[#FEF2F2] text-[#7F1D1D] border-[#FECACA]',
-  SPONSORED_URGENT_SHIFT: 'bg-[#EFF6FF] text-[#1E3A8A] border-[#BFDBFE]',
-  PREFERRED_AGENCY: 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]',
-  B2B_PARTNER_CARD: 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1]',
+const BADGE_TONES: Record<string, StatusPillTone> = {
+  CN: 'warn',
+  DN: 'petrol',
+  GRANT: 'success',
+  CONSUME: 'neutral',
+  EXPIRE: 'danger',
+  SPONSORED_URGENT_SHIFT: 'petrol',
+  PREFERRED_AGENCY: 'success',
+  B2B_PARTNER_CARD: 'neutral',
+  ACTIVE: 'success',
+  PAUSED: 'warn',
 };
 
 function CommercialBadge({ value }: { value: string }) {
-  return (
-    <span
-      className={`inline-flex px-2 py-0.5 text-[11px] font-mono rounded border ${
-        BADGE_CLASSES[value] ?? 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1]'
-      }`}
-    >
-      {value}
-    </span>
-  );
+  return <StatusPill tone={BADGE_TONES[value] ?? 'neutral'} label={value} mono />;
 }
+
+const FIELD_CLASS =
+  'ao-focus w-full min-h-11 px-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] text-xs text-[var(--ao-ink)]';
 
 export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelProps) {
   const [activeTab, setActiveTab] = useState<CommercialTab>('invoices');
@@ -342,30 +340,53 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
 
   const invoiceCols = useMemo<ColumnDef<GstInvoiceRecord, unknown>[]>(
     () => [
-      { id: 'invoiceNumber', header: 'Rule 46 Serial', accessorKey: 'invoiceNumber', enableSorting: false },
-      { id: 'fyCode', header: 'FY', accessorKey: 'fyCode', enableSorting: false },
-      { id: 'sacCode', header: 'SAC', accessorKey: 'sacCode', enableSorting: false },
-      { id: 'issueDate', header: 'Issue Date', accessorKey: 'issueDate' },
+      {
+        id: 'invoiceNumber',
+        header: 'Rule 46 Serial',
+        accessorKey: 'invoiceNumber',
+        enableSorting: false,
+        cell: ({ getValue }) => <span className="font-mono tabular-nums">{String(getValue())}</span>,
+      },
+      {
+        id: 'fyCode',
+        header: 'FY',
+        accessorKey: 'fyCode',
+        enableSorting: false,
+        cell: ({ getValue }) => <span className="font-mono tabular-nums">{String(getValue())}</span>,
+      },
+      {
+        id: 'sacCode',
+        header: 'SAC',
+        accessorKey: 'sacCode',
+        enableSorting: false,
+        cell: ({ getValue }) => <span className="font-mono tabular-nums">{String(getValue())}</span>,
+      },
+      {
+        id: 'issueDate',
+        header: 'Issue Date',
+        accessorKey: 'issueDate',
+        cell: ({ getValue }) => <span className="font-mono tabular-nums">{String(getValue())}</span>,
+      },
       {
         id: 'taxablePaise',
         header: 'Taxable',
         accessorKey: 'taxablePaise',
         enableSorting: false,
-        cell: ({ getValue }) => <span className="tabular-nums">{formatPaiseInr(Number(getValue()))}</span>,
+        cell: ({ getValue }) => <span className="font-mono tabular-nums">{formatPaiseInr(Number(getValue()))}</span>,
       },
       {
         id: 'gstPaise',
         header: 'GST',
         accessorKey: 'gstPaise',
         enableSorting: false,
-        cell: ({ getValue }) => <span className="tabular-nums">{formatPaiseInr(Number(getValue()))}</span>,
+        cell: ({ getValue }) => <span className="font-mono tabular-nums">{formatPaiseInr(Number(getValue()))}</span>,
       },
       {
         id: 'totalPaise',
         header: 'Total',
         accessorKey: 'totalPaise',
         cell: ({ getValue }) => (
-          <span className="font-medium tabular-nums">{formatPaiseInr(Number(getValue()))}</span>
+          <span className="font-mono font-semibold tabular-nums">{formatPaiseInr(Number(getValue()))}</span>
         ),
       },
     ],
@@ -374,7 +395,13 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
 
   const noteCols = useMemo<ColumnDef<GstAdjustmentNoteRecord, unknown>[]>(
     () => [
-      { id: 'noteNumber', header: 'Note Serial', accessorKey: 'noteNumber', enableSorting: false },
+      {
+        id: 'noteNumber',
+        header: 'Note Serial',
+        accessorKey: 'noteNumber',
+        enableSorting: false,
+        cell: ({ getValue }) => <span className="font-mono tabular-nums">{String(getValue())}</span>,
+      },
       {
         id: 'noteKind',
         header: 'Kind',
@@ -382,13 +409,24 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
         enableSorting: false,
         cell: ({ getValue }) => <CommercialBadge value={String(getValue())} />,
       },
-      { id: 'fyCode', header: 'FY', accessorKey: 'fyCode', enableSorting: false },
-      { id: 'issueDate', header: 'Issue Date', accessorKey: 'issueDate' },
+      {
+        id: 'fyCode',
+        header: 'FY',
+        accessorKey: 'fyCode',
+        enableSorting: false,
+        cell: ({ getValue }) => <span className="font-mono tabular-nums">{String(getValue())}</span>,
+      },
+      {
+        id: 'issueDate',
+        header: 'Issue Date',
+        accessorKey: 'issueDate',
+        cell: ({ getValue }) => <span className="font-mono tabular-nums">{String(getValue())}</span>,
+      },
       {
         id: 'amountPaise',
         header: 'Amount',
         accessorKey: 'amountPaise',
-        cell: ({ getValue }) => <span className="tabular-nums">{formatPaiseInr(Number(getValue()))}</span>,
+        cell: ({ getValue }) => <span className="font-mono tabular-nums">{formatPaiseInr(Number(getValue()))}</span>,
       },
       { id: 'reason', header: 'Reason', accessorKey: 'reason', enableSorting: false },
     ],
@@ -408,14 +446,18 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
         id: 'deltaPaise',
         header: 'Delta',
         accessorKey: 'deltaPaise',
-        cell: ({ getValue }) => <span className="tabular-nums">{formatPaiseInr(Number(getValue()))}</span>,
+        cell: ({ getValue }) => <span className="font-mono tabular-nums">{formatPaiseInr(Number(getValue()))}</span>,
       },
       { id: 'referenceNote', header: 'Reference', accessorKey: 'referenceNote', enableSorting: false },
       {
         id: 'createdAt',
         header: 'Logged (UTC)',
         accessorKey: 'createdAt',
-        cell: ({ getValue }) => String(getValue()).slice(0, 16).replace('T', ' '),
+        cell: ({ getValue }) => (
+          <span className="font-mono tabular-nums text-[var(--ao-muted)]">
+            {String(getValue()).slice(0, 16).replace('T', ' ')}
+          </span>
+        ),
       },
     ],
     []
@@ -442,13 +484,21 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
         id: 'startsAt',
         header: 'Starts (UTC)',
         accessorKey: 'startsAt',
-        cell: ({ getValue }) => String(getValue()).slice(0, 16).replace('T', ' '),
+        cell: ({ getValue }) => (
+          <span className="font-mono tabular-nums text-[var(--ao-muted)]">
+            {String(getValue()).slice(0, 16).replace('T', ' ')}
+          </span>
+        ),
       },
       {
         id: 'endsAt',
         header: 'Ends (UTC)',
         accessorKey: 'endsAt',
-        cell: ({ getValue }) => String(getValue()).slice(0, 16).replace('T', ' '),
+        cell: ({ getValue }) => (
+          <span className="font-mono tabular-nums text-[var(--ao-muted)]">
+            {String(getValue()).slice(0, 16).replace('T', ' ')}
+          </span>
+        ),
       },
     ],
     []
@@ -462,20 +512,28 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
         header: 'Referrer',
         accessorKey: 'referrerUserId',
         enableSorting: false,
-        cell: ({ getValue }) => <span className="font-mono text-[11px]">{String(getValue()).slice(0, 8)}</span>,
+        cell: ({ getValue }) => (
+          <span className="font-mono tabular-nums text-[11px]">{String(getValue()).slice(0, 8)}</span>
+        ),
       },
       {
         id: 'referredUserId',
         header: 'Referred',
         accessorKey: 'referredUserId',
         enableSorting: false,
-        cell: ({ getValue }) => <span className="font-mono text-[11px]">{String(getValue()).slice(0, 8)}</span>,
+        cell: ({ getValue }) => (
+          <span className="font-mono tabular-nums text-[11px]">{String(getValue()).slice(0, 8)}</span>
+        ),
       },
       {
         id: 'createdAt',
         header: 'Attributed (UTC)',
         accessorKey: 'createdAt',
-        cell: ({ getValue }) => String(getValue()).slice(0, 16).replace('T', ' '),
+        cell: ({ getValue }) => (
+          <span className="font-mono tabular-nums text-[var(--ao-muted)]">
+            {String(getValue()).slice(0, 16).replace('T', ' ')}
+          </span>
+        ),
       },
     ],
     []
@@ -495,20 +553,13 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
     <section className="space-y-4" data-testid="commercial-ops-panel">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
-          <h2 className="text-base font-semibold text-[#0F172A]">Commercial, GST Ledger &amp; Credits</h2>
-          <p className="text-xs text-[#475569]">
+          <h2 className="text-base font-semibold text-[var(--ao-ink)]">Commercial, GST Ledger &amp; Credits</h2>
+          <p className="text-xs text-[var(--ao-muted)]">
             Immutable Rule 46 GST serials (&le;16 chars), append-only CN/DN adjustments, closed-system non-cash credits, approved B2B ad slots, and first-intro referrals.
           </p>
         </div>
-        <span
-          data-testid="commercial-source-badge"
-          className={`inline-flex items-center px-2.5 py-1 text-[11px] font-mono rounded border ${
-            hasAuth
-              ? 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0]'
-              : 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]'
-          }`}
-        >
-          {liveBadge}
+        <span data-testid="commercial-source-badge" className="inline-flex w-fit">
+          <StatusPill tone={hasAuth ? 'success' : 'warn'} label={liveBadge} showDot mono />
         </span>
       </div>
 
@@ -520,10 +571,10 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
             role="tab"
             aria-selected={activeTab === id}
             onClick={() => switchTab(id)}
-            className={`min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded border text-xs font-medium transition-colors ${
+            className={`ao-focus min-h-11 inline-flex items-center gap-1.5 px-3 rounded-[var(--ao-radius-md)] border text-xs font-medium transition-colors ${
               activeTab === id
-                ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
             }`}
           >
             <Icon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -533,93 +584,97 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
       </div>
 
       {actionMsg && (
-        <div role="status" className="p-3 rounded border border-[#BBF7D0] bg-[#F0FDF4] text-xs text-[#14532D]">
+        <div
+          role="status"
+          className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-success-border)] bg-[var(--ao-success-bg)] text-xs text-[var(--ao-success-fg)]"
+        >
           {actionMsg}
         </div>
       )}
       {actionErr && (
-        <div role="alert" className="p-3 rounded border border-[#FECACA] bg-[#FEF2F2] text-xs text-[#7F1D1D]">
+        <div
+          role="alert"
+          className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-bg)] text-xs text-[var(--ao-danger-fg)]"
+        >
           {actionErr}
         </div>
       )}
 
       {activeTab === 'invoices' && (
         <div className="space-y-4">
-          <p className="text-xs text-[#475569]">
+          <p className="text-xs text-[var(--ao-muted)]">
             SAC classifications (e.g. 998513/998514/998519/998596/998315) remain pending external CA sign-off. Issued invoices are immutable.
           </p>
           {hasAuth && isAdmin && (
-            <form onSubmit={handleIssueInvoice} className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Org User UUID</span>
-                  <input
-                    type="text"
-                    required
-                    value={invOrgId}
-                    onChange={(e) => setInvOrgId(e.target.value)}
-                    placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
-                  />
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Taxable (paise)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    step={1}
-                    required
-                    value={invTaxable}
-                    onChange={(e) => setInvTaxable(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs tabular-nums"
-                  />
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>GST (paise)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    step={1}
-                    required
-                    value={invGst}
-                    onChange={(e) => setInvGst(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs tabular-nums"
-                  />
-                </label>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>SAC Code (6 digits)</span>
-                  <input
-                    type="text"
-                    pattern="[0-9]{6}"
-                    maxLength={6}
-                    required
-                    value={invSac}
-                    onChange={(e) => setInvSac(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
-                  />
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Issue Date (YYYY-MM-DD)</span>
-                  <input
-                    type="text"
-                    pattern="\d{4}-\d{2}-\d{2}"
-                    required
-                    value={invDate}
-                    onChange={(e) => setInvDate(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
-                  />
-                </label>
-              </div>
-              <button
-                type="submit"
-                disabled={busy}
-                className="min-h-[44px] px-4 rounded bg-[#0F172A] text-white text-xs font-medium disabled:opacity-50"
-              >
-                Issue Rule 46 GST Invoice
-              </button>
-            </form>
+            <SurfaceCard padding="sm" elevation={1}>
+              <form onSubmit={handleIssueInvoice} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Org User UUID</span>
+                    <input
+                      type="text"
+                      required
+                      value={invOrgId}
+                      onChange={(e) => setInvOrgId(e.target.value)}
+                      placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                      className={`${FIELD_CLASS} font-mono`}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Taxable (paise)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      required
+                      value={invTaxable}
+                      onChange={(e) => setInvTaxable(e.target.value)}
+                      className={`${FIELD_CLASS} font-mono tabular-nums`}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>GST (paise)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      required
+                      value={invGst}
+                      onChange={(e) => setInvGst(e.target.value)}
+                      className={`${FIELD_CLASS} font-mono tabular-nums`}
+                    />
+                  </label>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>SAC Code (6 digits)</span>
+                    <input
+                      type="text"
+                      pattern="[0-9]{6}"
+                      maxLength={6}
+                      required
+                      value={invSac}
+                      onChange={(e) => setInvSac(e.target.value)}
+                      className={`${FIELD_CLASS} font-mono tabular-nums`}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Issue Date (YYYY-MM-DD)</span>
+                    <input
+                      type="text"
+                      pattern="\d{4}-\d{2}-\d{2}"
+                      required
+                      value={invDate}
+                      onChange={(e) => setInvDate(e.target.value)}
+                      className={`${FIELD_CLASS} font-mono tabular-nums`}
+                    />
+                  </label>
+                </div>
+                <Button type="submit" variant="primary" disabled={busy} className="text-xs">
+                  Issue Rule 46 GST Invoice
+                </Button>
+              </form>
+            </SurfaceCard>
           )}
           <DataTableShell
             ariaLabel="GST invoices"
@@ -647,78 +702,76 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
 
       {activeTab === 'notes' && (
         <div className="space-y-4">
-          <p className="text-xs text-[#475569]">
+          <p className="text-xs text-[var(--ao-muted)]">
             Credit notes (CN) and debit notes (DN) are append-only adjustments linked to an existing invoice — original invoices are never mutated.
           </p>
           {hasAuth && isAdmin && (
-            <form onSubmit={handleIssueNote} className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Invoice UUID</span>
-                  <input
-                    type="text"
-                    required
-                    value={noteInvoiceId}
-                    onChange={(e) => setNoteInvoiceId(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
-                  />
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Note Kind</span>
-                  <select
-                    value={noteKind}
-                    onChange={(e) => setNoteKind(e.target.value as 'CN' | 'DN')}
-                    className="w-full min-h-[44px] px-2 rounded border border-[#CBD5E1] bg-white text-xs"
-                  >
-                    <option value="CN">CN (Credit Note)</option>
-                    <option value="DN">DN (Debit Note)</option>
-                  </select>
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Amount (paise)</span>
-                  <input
-                    type="number"
-                    min={1}
-                    step={1}
-                    required
-                    value={noteAmount}
-                    onChange={(e) => setNoteAmount(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs tabular-nums"
-                  />
-                </label>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Reason (no raw PII)</span>
-                  <input
-                    type="text"
-                    maxLength={200}
-                    required
-                    value={noteReason}
-                    onChange={(e) => setNoteReason(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs"
-                  />
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Issue Date (YYYY-MM-DD)</span>
-                  <input
-                    type="text"
-                    pattern="\d{4}-\d{2}-\d{2}"
-                    required
-                    value={noteDate}
-                    onChange={(e) => setNoteDate(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
-                  />
-                </label>
-              </div>
-              <button
-                type="submit"
-                disabled={busy}
-                className="min-h-[44px] px-4 rounded bg-[#0F172A] text-white text-xs font-medium disabled:opacity-50"
-              >
-                Issue Adjustment Note
-              </button>
-            </form>
+            <SurfaceCard padding="sm" elevation={1}>
+              <form onSubmit={handleIssueNote} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Invoice UUID</span>
+                    <input
+                      type="text"
+                      required
+                      value={noteInvoiceId}
+                      onChange={(e) => setNoteInvoiceId(e.target.value)}
+                      className={`${FIELD_CLASS} font-mono`}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Note Kind</span>
+                    <select
+                      value={noteKind}
+                      onChange={(e) => setNoteKind(e.target.value as 'CN' | 'DN')}
+                      className={FIELD_CLASS}
+                    >
+                      <option value="CN">CN (Credit Note)</option>
+                      <option value="DN">DN (Debit Note)</option>
+                    </select>
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Amount (paise)</span>
+                    <input
+                      type="number"
+                      min={1}
+                      step={1}
+                      required
+                      value={noteAmount}
+                      onChange={(e) => setNoteAmount(e.target.value)}
+                      className={`${FIELD_CLASS} font-mono tabular-nums`}
+                    />
+                  </label>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Reason (no raw PII)</span>
+                    <input
+                      type="text"
+                      maxLength={200}
+                      required
+                      value={noteReason}
+                      onChange={(e) => setNoteReason(e.target.value)}
+                      className={FIELD_CLASS}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Issue Date (YYYY-MM-DD)</span>
+                    <input
+                      type="text"
+                      pattern="\d{4}-\d{2}-\d{2}"
+                      required
+                      value={noteDate}
+                      onChange={(e) => setNoteDate(e.target.value)}
+                      className={`${FIELD_CLASS} font-mono tabular-nums`}
+                    />
+                  </label>
+                </div>
+                <Button type="submit" variant="primary" disabled={busy} className="text-xs">
+                  Issue Adjustment Note
+                </Button>
+              </form>
+            </SurfaceCard>
           )}
           <DataTableShell
             ariaLabel="GST adjustment notes"
@@ -748,16 +801,16 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
         <div className="space-y-4">
           <div
             data-testid="non-cash-credits-notice"
-            className="p-3 rounded border border-[#BFDBFE] bg-[#EFF6FF] text-xs text-[#1E3A8A]"
+            className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-petrol-border)] bg-[var(--ao-petrol-tint)] text-xs text-[var(--ao-petrol-dark)]"
           >
             <strong>Closed-system non-cash service credits only.</strong> Non-transferable, non-withdrawable, and redeemable solely for platform service fees — not a cash wallet or PPI.
           </div>
 
           {canReadCommercial && (
-            <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <SurfaceCard padding="sm" elevation={1} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <div className="text-[11px] text-[#475569]">Current Live Service Credit Balance</div>
-                <div className="text-lg font-semibold text-[#0F172A] tabular-nums">
+                <div className="text-[11px] text-[var(--ao-muted)]">Current Live Service Credit Balance</div>
+                <div className="text-lg font-semibold font-mono text-[var(--ao-ink)] tabular-nums">
                   {balanceEnabled
                     ? balanceRes.status === 'loading'
                       ? 'Loading…'
@@ -774,73 +827,71 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                   value={balanceOrgLookup}
                   onChange={(e) => setBalanceOrgLookup(e.target.value)}
                   placeholder="Org UUID to check balance"
-                  className="sm:w-80 min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
+                  className="ao-focus sm:w-80 min-h-11 px-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] text-xs font-mono text-[var(--ao-ink)]"
                 />
               )}
-            </div>
+            </SurfaceCard>
           )}
 
           {canReadCommercial && (
-            <form onSubmit={handlePostCredit} className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {isAdmin && (
-                  <label className="text-xs text-[#334155] space-y-1">
-                    <span>Org User UUID</span>
+            <SurfaceCard padding="sm" elevation={1}>
+              <form onSubmit={handlePostCredit} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {isAdmin && (
+                    <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                      <span>Org User UUID</span>
+                      <input
+                        type="text"
+                        required
+                        value={creditOrgId}
+                        onChange={(e) => setCreditOrgId(e.target.value)}
+                        className={`${FIELD_CLASS} font-mono`}
+                      />
+                    </label>
+                  )}
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Entry Kind</span>
+                    <select
+                      value={isAdmin ? creditKind : 'CONSUME'}
+                      disabled={!isAdmin}
+                      onChange={(e) => setCreditKind(e.target.value as 'GRANT' | 'CONSUME' | 'EXPIRE')}
+                      className={`${FIELD_CLASS} disabled:opacity-60`}
+                    >
+                      {isAdmin && <option value="GRANT">GRANT (+)</option>}
+                      <option value="CONSUME">CONSUME (-)</option>
+                      {isAdmin && <option value="EXPIRE">EXPIRE (-)</option>}
+                    </select>
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Amount (positive paise)</span>
                     <input
-                      type="text"
+                      type="number"
+                      min={1}
+                      step={1}
                       required
-                      value={creditOrgId}
-                      onChange={(e) => setCreditOrgId(e.target.value)}
-                      className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
+                      value={creditDelta}
+                      onChange={(e) => setCreditDelta(e.target.value)}
+                      className={`${FIELD_CLASS} font-mono tabular-nums`}
                     />
                   </label>
-                )}
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Entry Kind</span>
-                  <select
-                    value={isAdmin ? creditKind : 'CONSUME'}
-                    disabled={!isAdmin}
-                    onChange={(e) => setCreditKind(e.target.value as 'GRANT' | 'CONSUME' | 'EXPIRE')}
-                    className="w-full min-h-[44px] px-2 rounded border border-[#CBD5E1] bg-white text-xs disabled:opacity-60"
-                  >
-                    {isAdmin && <option value="GRANT">GRANT (+)</option>}
-                    <option value="CONSUME">CONSUME (-)</option>
-                    {isAdmin && <option value="EXPIRE">EXPIRE (-)</option>}
-                  </select>
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Amount (positive paise)</span>
+                </div>
+                <label className="block text-xs text-[var(--ao-ink-soft)] space-y-1">
+                  <span>Reference Note (no raw PII)</span>
                   <input
-                    type="number"
-                    min={1}
-                    step={1}
+                    type="text"
+                    maxLength={200}
                     required
-                    value={creditDelta}
-                    onChange={(e) => setCreditDelta(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs tabular-nums"
+                    value={creditNote}
+                    onChange={(e) => setCreditNote(e.target.value)}
+                    placeholder="e.g. Shift booking fee redemption"
+                    className={FIELD_CLASS}
                   />
                 </label>
-              </div>
-              <label className="block text-xs text-[#334155] space-y-1">
-                <span>Reference Note (no raw PII)</span>
-                <input
-                  type="text"
-                  maxLength={200}
-                  required
-                  value={creditNote}
-                  onChange={(e) => setCreditNote(e.target.value)}
-                  placeholder="e.g. Shift booking fee redemption"
-                  className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs"
-                />
-              </label>
-              <button
-                type="submit"
-                disabled={busy}
-                className="min-h-[44px] px-4 rounded bg-[#0F172A] text-white text-xs font-medium disabled:opacity-50"
-              >
-                Post Credit Entry
-              </button>
-            </form>
+                <Button type="submit" variant="primary" disabled={busy} className="text-xs">
+                  Post Credit Entry
+                </Button>
+              </form>
+            </SurfaceCard>
           )}
 
           <DataTableShell
@@ -871,79 +922,77 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
         <div className="space-y-4">
           <div
             data-testid="approved-ad-slots-notice"
-            className="p-3 rounded border border-[#E2E8F0] bg-[#F8FAFC] text-xs text-[#334155]"
+            className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-xs text-[var(--ao-ink-soft)]"
           >
             <strong>Approved B2B slots only:</strong> <code>SPONSORED_URGENT_SHIFT</code>, <code>PREFERRED_AGENCY</code>, and <code>B2B_PARTNER_CARD</code>. Third-party banners, pop-ups, and worker-DB unlocks are strictly disallowed.
           </div>
           {hasAuth && isAdmin && (
-            <form onSubmit={handleCreateAdSlot} className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Approved Slot Type</span>
-                  <select
-                    value={slotType}
-                    onChange={(e) => setSlotType(e.target.value as ApprovedAdSlotType)}
-                    className="w-full min-h-[44px] px-2 rounded border border-[#CBD5E1] bg-white text-xs"
-                  >
-                    {APPROVED_AD_SLOT_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Sponsor User UUID</span>
-                  <input
-                    type="text"
-                    required
-                    value={slotSponsorId}
-                    onChange={(e) => setSlotSponsorId(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
-                  />
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Title (no raw PII)</span>
-                  <input
-                    type="text"
-                    maxLength={120}
-                    required
-                    value={slotTitle}
-                    onChange={(e) => setSlotTitle(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs"
-                  />
-                </label>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Starts At (ISO UTC)</span>
-                  <input
-                    type="text"
-                    required
-                    value={slotStartsAt}
-                    onChange={(e) => setSlotStartsAt(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
-                  />
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Ends At (ISO UTC)</span>
-                  <input
-                    type="text"
-                    required
-                    value={slotEndsAt}
-                    onChange={(e) => setSlotEndsAt(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
-                  />
-                </label>
-              </div>
-              <button
-                type="submit"
-                disabled={busy}
-                className="min-h-[44px] px-4 rounded bg-[#0F172A] text-white text-xs font-medium disabled:opacity-50"
-              >
-                Publish Approved Ad Slot
-              </button>
-            </form>
+            <SurfaceCard padding="sm" elevation={1}>
+              <form onSubmit={handleCreateAdSlot} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Approved Slot Type</span>
+                    <select
+                      value={slotType}
+                      onChange={(e) => setSlotType(e.target.value as ApprovedAdSlotType)}
+                      className={FIELD_CLASS}
+                    >
+                      {APPROVED_AD_SLOT_TYPES.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Sponsor User UUID</span>
+                    <input
+                      type="text"
+                      required
+                      value={slotSponsorId}
+                      onChange={(e) => setSlotSponsorId(e.target.value)}
+                      className={`${FIELD_CLASS} font-mono`}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Title (no raw PII)</span>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      required
+                      value={slotTitle}
+                      onChange={(e) => setSlotTitle(e.target.value)}
+                      className={FIELD_CLASS}
+                    />
+                  </label>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Starts At (ISO UTC)</span>
+                    <input
+                      type="text"
+                      required
+                      value={slotStartsAt}
+                      onChange={(e) => setSlotStartsAt(e.target.value)}
+                      className={`${FIELD_CLASS} font-mono tabular-nums`}
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Ends At (ISO UTC)</span>
+                    <input
+                      type="text"
+                      required
+                      value={slotEndsAt}
+                      onChange={(e) => setSlotEndsAt(e.target.value)}
+                      className={`${FIELD_CLASS} font-mono tabular-nums`}
+                    />
+                  </label>
+                </div>
+                <Button type="submit" variant="primary" disabled={busy} className="text-xs">
+                  Publish Approved Ad Slot
+                </Button>
+              </form>
+            </SurfaceCard>
           )}
           <DataTableShell
             ariaLabel="Approved ad slots"
@@ -965,56 +1014,54 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
 
       {activeTab === 'referrals' && (
         <div className="space-y-4">
-          <p className="text-xs text-[#475569]">
+          <p className="text-xs text-[var(--ao-muted)]">
             Append-only first-intro B2B attribution. Self-referrals and worker-funded referral commissions are blocked by schema and API rules.
           </p>
           {canReadCommercial && (
-            <form onSubmit={handleCreateReferral} className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {isAdmin && (
-                  <label className="text-xs text-[#334155] space-y-1">
-                    <span>Referrer UUID</span>
+            <SurfaceCard padding="sm" elevation={1}>
+              <form onSubmit={handleCreateReferral} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {isAdmin && (
+                    <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                      <span>Referrer UUID</span>
+                      <input
+                        type="text"
+                        required
+                        value={refReferrerId}
+                        onChange={(e) => setRefReferrerId(e.target.value)}
+                        className={`${FIELD_CLASS} font-mono`}
+                      />
+                    </label>
+                  )}
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Referred Business UUID</span>
                     <input
                       type="text"
                       required
-                      value={refReferrerId}
-                      onChange={(e) => setRefReferrerId(e.target.value)}
-                      className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
+                      value={refReferredId}
+                      onChange={(e) => setRefReferredId(e.target.value)}
+                      className={`${FIELD_CLASS} font-mono`}
                     />
                   </label>
-                )}
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Referred Business UUID</span>
-                  <input
-                    type="text"
-                    required
-                    value={refReferredId}
-                    onChange={(e) => setRefReferredId(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
-                  />
-                </label>
-                <label className="text-xs text-[#334155] space-y-1">
-                  <span>Attribution Code (A-Z0-9-)</span>
-                  <input
-                    type="text"
-                    pattern="[A-Za-z0-9-]{4,32}"
-                    maxLength={32}
-                    required
-                    value={refCode}
-                    onChange={(e) => setRefCode(e.target.value)}
-                    placeholder="HYD-REF-01"
-                    className="w-full min-h-[44px] px-3 rounded border border-[#CBD5E1] text-xs font-mono"
-                  />
-                </label>
-              </div>
-              <button
-                type="submit"
-                disabled={busy}
-                className="min-h-[44px] px-4 rounded bg-[#0F172A] text-white text-xs font-medium disabled:opacity-50"
-              >
-                Log First-Intro Attribution
-              </button>
-            </form>
+                  <label className="text-xs text-[var(--ao-ink-soft)] space-y-1">
+                    <span>Attribution Code (A-Z0-9-)</span>
+                    <input
+                      type="text"
+                      pattern="[A-Za-z0-9-]{4,32}"
+                      maxLength={32}
+                      required
+                      value={refCode}
+                      onChange={(e) => setRefCode(e.target.value)}
+                      placeholder="HYD-REF-01"
+                      className={`${FIELD_CLASS} font-mono`}
+                    />
+                  </label>
+                </div>
+                <Button type="submit" variant="primary" disabled={busy} className="text-xs">
+                  Log First-Intro Attribution
+                </Button>
+              </form>
+            </SurfaceCard>
           )}
           <DataTableShell
             ariaLabel="Referral attributions"

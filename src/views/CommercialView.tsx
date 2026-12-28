@@ -550,60 +550,60 @@ export function CommercialView() {
           />
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
-              <h3 className="text-sm font-semibold text-[#0F172A]">V14.21 Hotel-First SaaS Parameters</h3>
+            <div className="lg:col-span-5 bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-4">
+              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">V14.21 Hotel-First SaaS Parameters</h3>
               <div>
                 <div className="flex justify-between text-xs">
-                  <label htmlFor="v13-props" className="font-medium text-[#334155]">Paying Hotel Properties</label>
-                  <span className="font-mono font-semibold text-[#1D4ED8]">{properties}</span>
+                  <label htmlFor="v13-props" className="font-medium text-[var(--ao-ink-soft)]">Paying Hotel Properties</label>
+                  <span className="font-mono font-semibold text-[var(--ao-petrol)]">{properties}</span>
                 </div>
-                <input id="v13-props" type="range" min={1} max={60} value={properties} onChange={(e) => setProperties(Number(e.target.value))} className="w-full mt-1 accent-[#1D4ED8]" />
+                <input id="v13-props" type="range" min={1} max={60} value={properties} onChange={(e) => setProperties(Number(e.target.value))} className="w-full mt-1" />
               </div>
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <label className="block">
-                  <span className="font-medium text-[#475569]">ARPU / Hotel / Mo (₹)</span>
-                  <input type="number" min={1999} value={arpuRupees} onChange={(e) => setArpuRupees(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2.5 py-1.5 font-mono border border-[#CBD5E1] rounded" />
+                  <span className="font-medium text-[var(--ao-muted)]">ARPU / Hotel / Mo (₹)</span>
+                  <input type="number" min={1999} value={arpuRupees} onChange={(e) => setArpuRupees(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2.5 py-1.5 font-mono border border-[var(--ao-border-control)] rounded" />
                 </label>
                 <label className="block">
-                  <span className="font-medium text-[#475569]">Founder / Eng Draw (₹/mo)</span>
-                  <input type="number" min={0} step={10000} value={founderDrawRupees} onChange={(e) => setFounderDrawRupees(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2.5 py-1.5 font-mono border border-[#CBD5E1] rounded" />
+                  <span className="font-medium text-[var(--ao-muted)]">Founder / Eng Draw (₹/mo)</span>
+                  <input type="number" min={0} step={10000} value={founderDrawRupees} onChange={(e) => setFounderDrawRupees(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2.5 py-1.5 font-mono border border-[var(--ao-border-control)] rounded" />
                 </label>
                 <label className="block">
-                  <span className="font-medium text-[#475569]">B2B Sales CAC (₹/hotel)</span>
-                  <input type="number" min={0} step={500} value={hotelCacRupees} onChange={(e) => setHotelCacRupees(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2.5 py-1.5 font-mono border border-[#CBD5E1] rounded" />
+                  <span className="font-medium text-[var(--ao-muted)]">B2B Sales CAC (₹/hotel)</span>
+                  <input type="number" min={0} step={500} value={hotelCacRupees} onChange={(e) => setHotelCacRupees(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2.5 py-1.5 font-mono border border-[var(--ao-border-control)] rounded" />
                 </label>
                 <label className="block">
-                  <span className="font-medium text-[#475569]">Retention Horizon (mo)</span>
-                  <input type="number" min={3} max={48} value={retentionMonths} onChange={(e) => setRetentionMonths(Math.max(1, Number(e.target.value)))} className="mt-1 w-full px-2.5 py-1.5 font-mono border border-[#CBD5E1] rounded" />
+                  <span className="font-medium text-[var(--ao-muted)]">Retention Horizon (mo)</span>
+                  <input type="number" min={3} max={48} value={retentionMonths} onChange={(e) => setRetentionMonths(Math.max(1, Number(e.target.value)))} className="mt-1 w-full px-2.5 py-1.5 font-mono border border-[var(--ao-border-control)] rounded" />
                 </label>
               </div>
               <div className="flex flex-wrap gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => { setFounderDrawRupees(0); setProperties(5); setArpuRupees(6999); setHotelCacRupees(6000); }}
-                  className="px-2.5 py-1 text-xs border border-[#CBD5E1] rounded hover:bg-[#F8FAFC]"
+                  className="px-2.5 py-1 text-xs border border-[var(--ao-border-control)] rounded hover:bg-[var(--ao-hover-tint)]"
                 >
                   Lean Pre-Seed (5 Hotels, ₹0 Draw)
                 </button>
                 <button
                   type="button"
                   onClick={() => { setFounderDrawRupees(60000); setProperties(25); setArpuRupees(6999); setHotelCacRupees(6000); }}
-                  className="px-2.5 py-1 text-xs border border-[#1D4ED8]/40 bg-[#EFF6FF] text-[#1D4ED8] rounded hover:bg-[#DBEAFE]"
+                  className="px-2.5 py-1 text-xs border border-[var(--ao-petrol-border)] bg-[var(--ao-petrol-tint)] text-[var(--ao-petrol)] rounded hover:bg-[var(--ao-hover-tint)]"
                 >
                   Loaded Target (25 Hotels, ₹60k Draw)
                 </button>
               </div>
 
-              <div className="pt-4 border-t border-[#E2E8F0] space-y-3">
-                <h4 className="text-xs font-semibold text-[#B91C1C]">Stress-Test Imported V12.2.1 (64 Active Teams)</h4>
+              <div className="pt-4 border-t border-[var(--ao-border)] space-y-3">
+                <h4 className="text-xs font-semibold text-[var(--ao-danger-fg)]">Stress-Test Imported V12.2.1 (64 Active Teams)</h4>
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <label className="block">
-                    <span className="font-medium text-[#475569]">Real CAC / Team (₹)</span>
-                    <input type="number" min={240} step={240} value={v1221CacRupees} onChange={(e) => setV1221CacRupees(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2.5 py-1.5 font-mono border border-[#CBD5E1] rounded" />
+                    <span className="font-medium text-[var(--ao-muted)]">Real CAC / Team (₹)</span>
+                    <input type="number" min={240} step={240} value={v1221CacRupees} onChange={(e) => setV1221CacRupees(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2.5 py-1.5 font-mono border border-[var(--ao-border-control)] rounded" />
                   </label>
                   <label className="block">
-                    <span className="font-medium text-[#475569]">Founder Draw (₹/mo)</span>
-                    <input type="number" min={0} step={10000} value={v1221FounderDraw} onChange={(e) => setV1221FounderDraw(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2.5 py-1.5 font-mono border border-[#CBD5E1] rounded" />
+                    <span className="font-medium text-[var(--ao-muted)]">Founder Draw (₹/mo)</span>
+                    <input type="number" min={0} step={10000} value={v1221FounderDraw} onChange={(e) => setV1221FounderDraw(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2.5 py-1.5 font-mono border border-[var(--ao-border-control)] rounded" />
                   </label>
                 </div>
               </div>
@@ -629,27 +629,27 @@ export function CommercialView() {
                 />
               </div>
 
-              <div className="bg-white border border-[#E2E8F0] rounded-lg p-5">
-                <h3 className="text-sm font-semibold text-[#0F172A] mb-3">V14.21 Profit &amp; Revenue Scaling Curve (0–50 Hotels)</h3>
+              <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5">
+                <h3 className="text-sm font-semibold text-[var(--ao-ink)] mb-3">V14.21 Profit &amp; Revenue Scaling Curve (0–50 Hotels)</h3>
                 <div className="h-[240px] w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={v13Curve} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-                      <CartesianGrid stroke="#E2E8F0" strokeDasharray="3 3" />
-                      <XAxis dataKey="props" tick={{ fontSize: 12, fill: '#64748B' }} label={{ value: 'Hotels', position: 'insideBottomRight', offset: -4, fontSize: 11 }} />
-                      <YAxis tick={{ fontSize: 11, fill: '#64748B' }} tickFormatter={(v) => `₹${Math.round(v / 1000)}k`} width={58} />
+                      <CartesianGrid stroke="var(--ao-border)" strokeDasharray="3 3" />
+                      <XAxis dataKey="props" tick={{ fontSize: 12, fill: 'var(--ao-muted)' }} label={{ value: 'Hotels', position: 'insideBottomRight', offset: -4, fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11, fill: 'var(--ao-muted)' }} tickFormatter={(v) => `₹${Math.round(v / 1000)}k`} width={58} />
                       <Tooltip formatter={(val) => `₹${Number(val).toLocaleString('en-IN')}`} />
-                      <ReferenceLine y={0} stroke="#B91C1C" strokeDasharray="4 4" />
-                      <Line type="monotone" dataKey="revenue" name="Monthly Revenue" stroke="#1D4ED8" strokeWidth={2} dot={{ r: 2 }} />
-                      <Line type="monotone" dataKey="profit" name="Post-Tax Profit" stroke="#15803D" strokeWidth={2.5} dot={{ r: 2 }} />
+                      <ReferenceLine y={0} stroke="var(--ao-danger-fg)" strokeDasharray="4 4" />
+                      <Line type="monotone" dataKey="revenue" name="Monthly Revenue" stroke="var(--ao-petrol)" strokeWidth={2} dot={{ r: 2 }} />
+                      <Line type="monotone" dataKey="profit" name="Post-Tax Profit" stroke="var(--ao-success-fg)" strokeWidth={2.5} dot={{ r: 2 }} />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
               </div>
 
-              <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+              <div className="overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg">
                 <table className="w-full text-xs text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] font-semibold text-[#475569]">
+                    <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] font-semibold text-[var(--ao-muted)]">
                       <th className="py-2.5 px-4">Scenario</th>
                       <th className="py-2.5 px-4 text-right">Gross Rev</th>
                       <th className="py-2.5 px-4 text-right">Cost</th>
@@ -657,29 +657,29 @@ export function CommercialView() {
                       <th className="py-2.5 px-4 text-right">Margin</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E2E8F0] font-mono tabular-nums">
+                  <tbody className="divide-y divide-[var(--ao-border)] font-mono tabular-nums">
                     <tr>
-                      <td className="py-2.5 px-4 font-sans font-medium text-[#0F172A]">V12.2.1 Claimed (CAC ₹240, ₹0 draw)</td>
+                      <td className="py-2.5 px-4 font-sans font-medium text-[var(--ao-ink)]">V12.2.1 Claimed (CAC ₹240, ₹0 draw)</td>
                       <td className="py-2.5 px-4 text-right">{formatINR(v1221Claimed.grossRevenuePaise)}</td>
                       <td className="py-2.5 px-4 text-right">{formatINR(v1221Claimed.costBeforeDragPaise)}</td>
-                      <td className="py-2.5 px-4 text-right text-[#15803D]">{formatINR(v1221Claimed.afterTaxProfitPaise)}</td>
+                      <td className="py-2.5 px-4 text-right text-[var(--ao-success-fg)]">{formatINR(v1221Claimed.afterTaxProfitPaise)}</td>
                       <td className="py-2.5 px-4 text-right">{v1221Claimed.marginPct?.toFixed(2)}%</td>
                     </tr>
-                    <tr className="bg-[#FEF2F2]/60">
-                      <td className="py-2.5 px-4 font-sans font-medium text-[#7F1D1D]">V12.2.1 Stressed (CAC ₹{v1221CacRupees}, ₹{v1221FounderDraw / 1000}k draw)</td>
+                    <tr className="bg-[var(--ao-danger-bg)]">
+                      <td className="py-2.5 px-4 font-sans font-medium text-[var(--ao-danger-fg)]">V12.2.1 Stressed (CAC ₹{v1221CacRupees}, ₹{v1221FounderDraw / 1000}k draw)</td>
                       <td className="py-2.5 px-4 text-right">{formatINR(v1221Stressed.grossRevenuePaise)}</td>
                       <td className="py-2.5 px-4 text-right">{formatINR(v1221Stressed.costBeforeDragPaise)}</td>
-                      <td className="py-2.5 px-4 text-right font-semibold text-[#B91C1C]">{formatINR(v1221Stressed.afterTaxProfitPaise)}</td>
-                      <td className="py-2.5 px-4 text-right text-[#B91C1C]">{v1221Stressed.marginPct?.toFixed(2)}%</td>
+                      <td className="py-2.5 px-4 text-right font-semibold text-[var(--ao-danger-fg)]">{formatINR(v1221Stressed.afterTaxProfitPaise)}</td>
+                      <td className="py-2.5 px-4 text-right text-[var(--ao-danger-fg)]">{v1221Stressed.marginPct?.toFixed(2)}%</td>
                     </tr>
-                    <tr className="bg-[#F0FDF4]/60">
-                      <td className="py-2.5 px-4 font-sans font-medium text-[#14532D]">V14.21 Loaded ({properties} props, +CA/VAPT/bad-debt)</td>
+                    <tr className="bg-[var(--ao-success-bg)]">
+                      <td className="py-2.5 px-4 font-sans font-medium text-[var(--ao-success-fg)]">V14.21 Loaded ({properties} props, +CA/VAPT/bad-debt)</td>
                       <td className="py-2.5 px-4 text-right">{formatINR(v14LoadedRes.grossRevenuePaise)}</td>
                       <td className="py-2.5 px-4 text-right">{formatINR(v14LoadedRes.costBeforeDragPaise)}</td>
-                      <td className={`py-2.5 px-4 text-right font-semibold ${v14LoadedRes.afterTaxProfitPaise >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+                      <td className={`py-2.5 px-4 text-right font-semibold ${v14LoadedRes.afterTaxProfitPaise >= 0 ? 'text-[var(--ao-success-fg)]' : 'text-[var(--ao-danger-fg)]'}`}>
                         {formatINR(v14LoadedRes.afterTaxProfitPaise)}
                       </td>
-                      <td className={`py-2.5 px-4 text-right ${v14LoadedRes.afterTaxProfitPaise >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+                      <td className={`py-2.5 px-4 text-right ${v14LoadedRes.afterTaxProfitPaise >= 0 ? 'text-[var(--ao-success-fg)]' : 'text-[var(--ao-danger-fg)]'}`}>
                         {v14LoadedRes.marginPct?.toFixed(2)}%
                       </td>
                     </tr>
@@ -700,20 +700,20 @@ export function CommercialView() {
               {/* Card 1: Free On-Ramp & Pay-Per-Event Calculator */}
               <section
                 aria-label="Free On-Ramp and Pay-Per-Event Calculator"
-                className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4"
+                className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-4"
               >
-                <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[#F1F5F9]">
+                <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[var(--ao-border)]">
                   <div>
-                    <h3 className="text-sm font-semibold text-[#0F172A]">Free On-Ramp &amp; Pay-Per-Event Calculator</h3>
-                    <p className="text-xs text-[#64748B] mt-0.5">
+                    <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Free On-Ramp &amp; Pay-Per-Event Calculator</h3>
+                    <p className="text-xs text-[var(--ao-muted)] mt-0.5">
                       ≤{FREE_ONRAMP_MAX_EVENTS} lifetime verified events free (no SMS subsidy), then {formatINR(PAY_PER_EVENT_FEE_PAISE, 0)}/verified event ex-GST.
                     </p>
                   </div>
                   <span
                     className={`font-mono text-xs font-semibold px-2.5 py-1 rounded border whitespace-nowrap ${
                       onRampQuote.mode === 'FREE_ONRAMP'
-                        ? 'bg-[#F0FDF4] border-[#86EFAC] text-[#14532D]'
-                        : 'bg-[#EFF6FF] border-[#BFDBFE] text-[#1E3A8A]'
+                        ? 'bg-[var(--ao-success-bg)] border-[var(--ao-success-border)] text-[var(--ao-success-fg)]'
+                        : 'bg-[var(--ao-petrol-tint)] border-[var(--ao-petrol-border)] text-[var(--ao-petrol-dark)]'
                     }`}
                   >
                     {onRampQuote.mode}
@@ -722,7 +722,7 @@ export function CommercialView() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <label className="block">
-                    <span className="font-medium text-[#475569]">Lifetime Verified Events</span>
+                    <span className="font-medium text-[var(--ao-muted)]">Lifetime Verified Events</span>
                     <input
                       aria-label="Lifetime verified events"
                       type="number"
@@ -739,11 +739,11 @@ export function CommercialView() {
                         setOnRampInputError(null);
                         setVerifiedEventsCount(raw);
                       }}
-                      className="mt-1 w-full min-h-11 px-3 py-2 font-mono text-xs border border-[#CBD5E1] rounded bg-white"
+                      className="mt-1 w-full min-h-11 px-3 py-2 font-mono text-xs border border-[var(--ao-border-control)] rounded bg-[var(--ao-surface)]"
                     />
                   </label>
                   <label className="block">
-                    <span className="font-medium text-[#475569]">Expected Banquets / Month</span>
+                    <span className="font-medium text-[var(--ao-muted)]">Expected Banquets / Month</span>
                     <input
                       aria-label="Expected monthly banquets"
                       type="number"
@@ -760,13 +760,13 @@ export function CommercialView() {
                         setOnRampInputError(null);
                         setExpectedEventsPerMonth(raw);
                       }}
-                      className="mt-1 w-full min-h-11 px-3 py-2 font-mono text-xs border border-[#CBD5E1] rounded bg-white"
+                      className="mt-1 w-full min-h-11 px-3 py-2 font-mono text-xs border border-[var(--ao-border-control)] rounded bg-[var(--ao-surface)]"
                     />
                   </label>
                 </div>
 
                 {(onRampInputError || onRampCalcError) && (
-                  <p role="alert" className="text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded px-3 py-2">
+                  <p role="alert" className="text-xs font-medium text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded px-3 py-2">
                     {onRampInputError ?? onRampCalcError}
                   </p>
                 )}
@@ -779,7 +779,7 @@ export function CommercialView() {
                       setVerifiedEventsCount(3);
                       setExpectedEventsPerMonth(4);
                     }}
-                    className="min-h-11 px-3 py-2 text-xs font-medium border border-[#CBD5E1] rounded bg-[#F8FAFC] hover:bg-white"
+                    className="min-h-11 px-3 py-2 text-xs font-medium border border-[var(--ao-border-control)] rounded bg-[var(--ao-tonal-soft)] hover:bg-[var(--ao-hover-tint)]"
                   >
                     3 Events (Free)
                   </button>
@@ -790,7 +790,7 @@ export function CommercialView() {
                       setVerifiedEventsCount(6);
                       setExpectedEventsPerMonth(6);
                     }}
-                    className="min-h-11 px-3 py-2 text-xs font-medium border border-[#CBD5E1] rounded bg-[#F8FAFC] hover:bg-white"
+                    className="min-h-11 px-3 py-2 text-xs font-medium border border-[var(--ao-border-control)] rounded bg-[var(--ao-tonal-soft)] hover:bg-[var(--ao-hover-tint)]"
                   >
                     6 Events (₹499 x1)
                   </button>
@@ -801,7 +801,7 @@ export function CommercialView() {
                       setVerifiedEventsCount(12);
                       setExpectedEventsPerMonth(12);
                     }}
-                    className="min-h-11 px-3 py-2 text-xs font-medium border border-[#BFDBFE] bg-[#EFF6FF] text-[#1E3A8A] rounded hover:bg-[#DBEAFE]"
+                    className="min-h-11 px-3 py-2 text-xs font-medium border border-[var(--ao-petrol-border)] bg-[var(--ao-petrol-tint)] text-[var(--ao-petrol-dark)] rounded hover:bg-[var(--ao-hover-tint)]"
                   >
                     12/mo (STARTER_15)
                   </button>
@@ -812,61 +812,61 @@ export function CommercialView() {
                       setVerifiedEventsCount(22);
                       setExpectedEventsPerMonth(25);
                     }}
-                    className="min-h-11 px-3 py-2 text-xs font-medium border border-[#FDE68A] bg-[#FFFBEB] text-[#78350F] rounded hover:bg-[#FEF3C7]"
+                    className="min-h-11 px-3 py-2 text-xs font-medium border border-[var(--ao-warn-border)] bg-[var(--ao-warn-bg)] text-[var(--ao-warn-fg)] rounded hover:bg-[var(--ao-tonal)]"
                   >
                     25/mo (GROWTH_40)
                   </button>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="min-w-0 p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
-                    <div className="text-xs text-[#64748B]">remainingFreeEvents</div>
-                    <div className="mt-1 text-lg sm:text-xl font-mono font-semibold text-[#0F172A] tabular-nums">
+                  <div className="min-w-0 p-3 rounded-lg bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)]">
+                    <div className="text-xs text-[var(--ao-muted)]">remainingFreeEvents</div>
+                    <div className="mt-1 text-lg sm:text-xl font-mono font-semibold text-[var(--ao-ink)] tabular-nums">
                       {onRampQuote.remainingFreeEvents} / {FREE_ONRAMP_MAX_EVENTS}
                     </div>
                   </div>
-                  <div className="min-w-0 p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
-                    <div className="text-xs text-[#64748B]">nextEventFeeExGstPaise</div>
-                    <div className="mt-1 text-lg sm:text-xl font-mono font-semibold text-[#1D4ED8] tabular-nums">
+                  <div className="min-w-0 p-3 rounded-lg bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)]">
+                    <div className="text-xs text-[var(--ao-muted)]">nextEventFeeExGstPaise</div>
+                    <div className="mt-1 text-lg sm:text-xl font-mono font-semibold text-[var(--ao-petrol)] tabular-nums">
                       {formatINR(onRampQuote.nextEventFeeExGstPaise, 0)}
                     </div>
                   </div>
                 </div>
 
-                <div className="rounded-lg border border-[#E2E8F0] divide-y divide-[#F1F5F9] text-xs">
+                <div className="rounded-lg border border-[var(--ao-border)] divide-y divide-[var(--ao-border)] text-xs">
                   <div className="px-3 py-2 flex items-center justify-between gap-2">
-                    <span className="text-[#475569]">Billable Events (&gt;{FREE_ONRAMP_MAX_EVENTS} lifetime)</span>
-                    <span className="font-mono font-semibold text-[#0F172A]">{onRampQuote.billableEventsCount}</span>
+                    <span className="text-[var(--ao-muted)]">Billable Events (&gt;{FREE_ONRAMP_MAX_EVENTS} lifetime)</span>
+                    <span className="font-mono font-semibold text-[var(--ao-ink)]">{onRampQuote.billableEventsCount}</span>
                   </div>
                   <div className="px-3 py-2 flex items-center justify-between gap-2">
-                    <span className="text-[#475569]">Total ex-GST / 18% GST</span>
-                    <span className="font-mono tabular-nums text-[#0F172A]">
+                    <span className="text-[var(--ao-muted)]">Total ex-GST / 18% GST</span>
+                    <span className="font-mono tabular-nums text-[var(--ao-ink)]">
                       {formatINR(onRampQuote.totalFeeExGstPaise)} / {formatINR(onRampQuote.gst18Paise)}
                     </span>
                   </div>
                   <div className="px-3 py-2 flex items-center justify-between gap-2">
-                    <span className="text-[#475569]">Total incl. GST · SMS OTP Subsidy</span>
-                    <span className="font-mono tabular-nums text-[#0F172A]">
+                    <span className="text-[var(--ao-muted)]">Total incl. GST · SMS OTP Subsidy</span>
+                    <span className="font-mono tabular-nums text-[var(--ao-ink)]">
                       {formatINR(onRampQuote.totalFeeInclGstPaise)} · {onRampQuote.smsOtpIncluded ? 'YES' : 'NO'}
                     </span>
                   </div>
                   <div className="px-3 py-2 flex items-center justify-between gap-2">
-                    <span className="text-[#475569]">Worker Software Fee</span>
-                    <span className="font-mono font-semibold text-[#15803D]">₹0</span>
+                    <span className="text-[var(--ao-muted)]">Worker Software Fee</span>
+                    <span className="font-mono font-semibold text-[var(--ao-success-fg)]">₹0</span>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs">
-                  <span className="text-[#334155]">
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] text-xs">
+                  <span className="text-[var(--ao-ink-soft)]">
                     {onRampQuote.upgradeEligible ? 'Auto-upgrade recommended:' : 'Best current option:'}
                   </span>
                   <span
                     className={`font-mono font-semibold px-2.5 py-1 rounded border ${
                       onRampQuote.recommendedPlan === 'GROWTH_40'
-                        ? 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]'
+                        ? 'bg-[var(--ao-warn-bg)] border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)]'
                         : onRampQuote.recommendedPlan === 'STARTER_15' || onRampQuote.recommendedPlan === 'ENTERPRISE'
-                        ? 'bg-[#EFF6FF] border-[#BFDBFE] text-[#1E3A8A]'
-                        : 'bg-[#F0FDF4] border-[#86EFAC] text-[#14532D]'
+                        ? 'bg-[var(--ao-petrol-tint)] border-[var(--ao-petrol-border)] text-[var(--ao-petrol-dark)]'
+                        : 'bg-[var(--ao-success-bg)] border-[var(--ao-success-border)] text-[var(--ao-success-fg)]'
                     }`}
                   >
                     {onRampQuote.recommendedPlan}
@@ -877,20 +877,20 @@ export function CommercialView() {
               {/* Card 2: Anti-Delay Payout Outbox & Daily Drift Reconciler Preview */}
               <section
                 aria-label="Anti-Delay Payout Outbox and Daily Drift Reconciler Preview"
-                className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4"
+                className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-4"
               >
-                <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[#F1F5F9]">
+                <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[var(--ao-border)]">
                   <div>
-                    <h3 className="text-sm font-semibold text-[#0F172A]">Anti-Delay Payout Outbox &amp; Drift Reconciler</h3>
-                    <p className="text-xs text-[#64748B] mt-0.5">
+                    <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Anti-Delay Payout Outbox &amp; Drift Reconciler</h3>
+                    <p className="text-xs text-[var(--ao-muted)] mt-0.5">
                       Idempotent retry state machine with 4h SLA guard and 1-paisa (₹0.01) bank/ledger drift detection.
                     </p>
                   </div>
                   <span
                     className={`font-mono text-xs font-semibold px-2.5 py-1 rounded border whitespace-nowrap ${
                       slaBreached
-                        ? 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
-                        : 'bg-[#F0FDF4] border-[#86EFAC] text-[#14532D]'
+                        ? 'bg-[var(--ao-danger-bg)] border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)]'
+                        : 'bg-[var(--ao-success-bg)] border-[var(--ao-success-border)] text-[var(--ao-success-fg)]'
                     }`}
                   >
                     {slaBreached ? `SLA BREACH (${elapsedHours.toFixed(1)}h > 4h)` : `4h SLA OK (${elapsedHours.toFixed(1)}h)`}
@@ -907,11 +907,11 @@ export function CommercialView() {
                         className={`px-2.5 py-2 rounded border text-center truncate ${
                           active
                             ? st === 'DEAD_LETTER'
-                              ? 'bg-[#FEF2F2] border-[#B91C1C] text-[#991B1B] font-semibold'
+                              ? 'bg-[var(--ao-danger-bg)] border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] font-semibold'
                               : st === 'SUCCEEDED'
-                              ? 'bg-[#F0FDF4] border-[#15803D] text-[#14532D] font-semibold'
-                              : 'bg-[#EFF6FF] border-[#1D4ED8] text-[#1E3A8A] font-semibold'
-                            : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#64748B]'
+                              ? 'bg-[var(--ao-success-bg)] border-[var(--ao-success-border)] text-[var(--ao-success-fg)] font-semibold'
+                              : 'bg-[var(--ao-petrol-tint)] border-[var(--ao-petrol)] text-[var(--ao-petrol-dark)] font-semibold'
+                            : 'bg-[var(--ao-tonal-soft)] border-[var(--ao-border)] text-[var(--ao-muted)]'
                         }`}
                       >
                         {st}
@@ -920,68 +920,68 @@ export function CommercialView() {
                   })}
                 </div>
 
-                <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs space-y-1">
+                <div className="p-3 rounded-lg bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] text-xs space-y-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono font-semibold text-[#0F172A]">
+                    <span className="font-mono font-semibold text-[var(--ao-ink)]">
                       {outboxJob.id} · {formatINR(outboxJob.amountPaise)} ({outboxJob.channel})
                     </span>
-                    <span className="font-mono text-[#475569]">
+                    <span className="font-mono text-[var(--ao-muted)]">
                       Status: <strong>{outboxJob.status}</strong> · {outboxJob.attempts}/{outboxJob.maxAttempts}
                     </span>
                   </div>
-                  <div className="text-[#475569]">{outboxNote}</div>
+                  <div className="text-[var(--ao-muted)]">{outboxNote}</div>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={handleClaimOutbox}
-                    className="min-h-11 px-3 py-2 text-xs font-medium text-white bg-[#0F172A] rounded hover:bg-[#1E293B]"
+                    className="min-h-11 px-3 py-2 text-xs font-medium text-[var(--ao-inverse)] bg-[var(--ao-petrol)] rounded hover:bg-[var(--ao-petrol-dark)]"
                   >
                     Claim Dispatch
                   </button>
                   <button
                     type="button"
                     onClick={handleOutboxSuccess}
-                    className="min-h-11 px-3 py-2 text-xs font-medium text-white bg-[#15803D] rounded hover:bg-[#166534]"
+                    className="min-h-11 px-3 py-2 text-xs font-medium text-[var(--ao-inverse)] bg-[var(--ao-petrol)] rounded hover:opacity-95"
                   >
                     Mark Succeeded
                   </button>
                   <button
                     type="button"
                     onClick={handleOutboxFailure}
-                    className="min-h-11 px-3 py-2 text-xs font-medium text-[#991B1B] border border-[#FECACA] bg-[#FEF2F2] rounded hover:bg-[#FEE2E2]"
+                    className="min-h-11 px-3 py-2 text-xs font-medium text-[var(--ao-danger-fg)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-bg)] rounded hover:bg-[var(--ao-tonal)]"
                   >
                     Simulate Failure
                   </button>
                   <button
                     type="button"
                     onClick={() => setOutboxSimNowMs((ms) => ms + PAYOUT_SLA_BREACH_MS + 60_000)}
-                    className="min-h-11 px-3 py-2 text-xs font-medium text-[#78350F] border border-[#FDE68A] bg-[#FFFBEB] rounded hover:bg-[#FEF3C7]"
+                    className="min-h-11 px-3 py-2 text-xs font-medium text-[var(--ao-warn-fg)] border border-[var(--ao-warn-border)] bg-[var(--ao-warn-bg)] rounded hover:bg-[var(--ao-tonal)]"
                   >
                     +4h SLA Test
                   </button>
                   <button
                     type="button"
                     onClick={handleResetOutbox}
-                    className="col-span-1 sm:col-span-2 min-h-11 px-3 py-2 text-xs font-medium text-[#334155] border border-[#CBD5E1] bg-white rounded hover:bg-[#F8FAFC]"
+                    className="col-span-1 sm:col-span-2 min-h-11 px-3 py-2 text-xs font-medium text-[var(--ao-ink-soft)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] rounded hover:bg-[var(--ao-hover-tint)]"
                   >
                     Reset Outbox Job
                   </button>
                 </div>
 
                 {/* Daily Drift Reconciler (₹0.01 precision) */}
-                <div className="pt-3 border-t border-[#E2E8F0] space-y-2.5 text-xs">
+                <div className="pt-3 border-t border-[var(--ao-border)] space-y-2.5 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-[#0F172A]">Daily Settlement Drift Reconciler</span>
+                    <span className="font-semibold text-[var(--ao-ink)]">Daily Settlement Drift Reconciler</span>
                     <div className="flex flex-wrap gap-1.5">
                       <button
                         type="button"
                         onClick={() => setDriftPaise(0)}
                         className={`min-h-11 px-3 py-1.5 rounded border font-medium ${
                           driftPaise === 0
-                            ? 'bg-[#15803D] text-white border-[#15803D]'
-                            : 'bg-white text-[#475569] border-[#CBD5E1]'
+                            ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-success-border)]'
+                            : 'bg-[var(--ao-surface)] text-[var(--ao-muted)] border-[var(--ao-border-control)]'
                         }`}
                       >
                         Exact Match
@@ -991,8 +991,8 @@ export function CommercialView() {
                         onClick={() => setDriftPaise(1)}
                         className={`min-h-11 px-3 py-1.5 rounded border font-medium ${
                           driftPaise === 1
-                            ? 'bg-[#B91C1C] text-white border-[#B91C1C]'
-                            : 'bg-white text-[#475569] border-[#CBD5E1]'
+                            ? 'bg-[var(--ao-danger-fg)] text-[var(--ao-inverse)] border-[var(--ao-danger-border)]'
+                            : 'bg-[var(--ao-surface)] text-[var(--ao-muted)] border-[var(--ao-border-control)]'
                         }`}
                       >
                         ₹0.01 Drift
@@ -1019,22 +1019,22 @@ export function CommercialView() {
             </div>
 
             {/* V14.21 Card 3: Day-1 Open-Access Ecosystem Pricer */}
-            <section className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
+            <section className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold text-[#0F172A]">Day-1 Open-Access Ecosystem Pricer</h3>
-                  <p className="text-xs text-[#64748B] mt-0.5">
+                  <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Day-1 Open-Access Ecosystem Pricer</h3>
+                  <p className="text-xs text-[var(--ao-muted)] mt-0.5">
                     Hotels Group HQ {formatINR(DAY_ONE_ADDONS.hotelGroupHqMonthlyPaise, 0)}/mo · Emergency {formatINR(DAY_ONE_ADDONS.emergencyMatchFeePaise, 0)}/swap · Family Micro-Pack {formatINR(DAY_ONE_ADDONS.eventHostMicroPack.feePerEventPaise, 0)}/event (prepaid) · Agency Pro {formatINR(DAY_ONE_ADDONS.agencyProMonthlyPaise, 0)}/mo
                   </p>
                 </div>
-                <span className="inline-flex items-center px-2.5 py-1 rounded text-xs font-semibold border bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]">
+                <span className="inline-flex items-center px-2.5 py-1 rounded text-xs font-semibold border bg-[var(--ao-success-bg)] text-[var(--ao-success-fg)] border-[var(--ao-success-border)]">
                   ₹0 Worker Fee &amp; Passport
                 </span>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
                 <label className="space-y-1">
-                  <span className="block text-[#475569] font-medium">Group HQ / mo</span>
+                  <span className="block text-[var(--ao-muted)] font-medium">Group HQ / mo</span>
                   <input
                     type="number"
                     min={0}
@@ -1045,11 +1045,11 @@ export function CommercialView() {
                       const v = Number(e.target.value);
                       if (Number.isSafeInteger(v) && v >= 0 && v <= MAX_REASONABLE_EVENTS) setEcoGroupHq(v);
                     }}
-                    className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                    className="w-full min-h-11 px-2.5 border border-[var(--ao-border-control)] rounded font-mono text-xs bg-[var(--ao-surface)]"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="block text-[#475569] font-medium">Emergency swaps</span>
+                  <span className="block text-[var(--ao-muted)] font-medium">Emergency swaps</span>
                   <input
                     type="number"
                     min={0}
@@ -1060,11 +1060,11 @@ export function CommercialView() {
                       const v = Number(e.target.value);
                       if (Number.isSafeInteger(v) && v >= 0 && v <= MAX_REASONABLE_EVENTS) setEcoEmergency(v);
                     }}
-                    className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                    className="w-full min-h-11 px-2.5 border border-[var(--ao-border-control)] rounded font-mono text-xs bg-[var(--ao-surface)]"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="block text-[#475569] font-medium">Family events</span>
+                  <span className="block text-[var(--ao-muted)] font-medium">Family events</span>
                   <input
                     type="number"
                     min={0}
@@ -1075,11 +1075,11 @@ export function CommercialView() {
                       const v = Number(e.target.value);
                       if (Number.isSafeInteger(v) && v >= 0 && v <= MAX_REASONABLE_EVENTS) setEcoHostEvents(v);
                     }}
-                    className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                    className="w-full min-h-11 px-2.5 border border-[var(--ao-border-control)] rounded font-mono text-xs bg-[var(--ao-surface)]"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="block text-[#475569] font-medium">Agency Pro</span>
+                  <span className="block text-[var(--ao-muted)] font-medium">Agency Pro</span>
                   <input
                     type="number"
                     min={0}
@@ -1090,11 +1090,11 @@ export function CommercialView() {
                       const v = Number(e.target.value);
                       if (Number.isSafeInteger(v) && v >= 0 && v <= MAX_REASONABLE_EVENTS) setEcoAgencyPro(v);
                     }}
-                    className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                    className="w-full min-h-11 px-2.5 border border-[var(--ao-border-control)] rounded font-mono text-xs bg-[var(--ao-surface)]"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="block text-[#475569] font-medium">Trial hotels</span>
+                  <span className="block text-[var(--ao-muted)] font-medium">Trial hotels</span>
                   <input
                     type="number"
                     min={0}
@@ -1105,11 +1105,11 @@ export function CommercialView() {
                       const v = Number(e.target.value);
                       if (Number.isSafeInteger(v) && v >= 0 && v <= MAX_REASONABLE_EVENTS) setEcoTrialHotels(v);
                     }}
-                    className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                    className="w-full min-h-11 px-2.5 border border-[var(--ao-border-control)] rounded font-mono text-xs bg-[var(--ao-surface)]"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="block text-[#475569] font-medium">Sponsor cap (₹)</span>
+                  <span className="block text-[var(--ao-muted)] font-medium">Sponsor cap (₹)</span>
                   <input
                     type="number"
                     min={0}
@@ -1120,31 +1120,31 @@ export function CommercialView() {
                       const v = Number(e.target.value);
                       if (Number.isSafeInteger(v) && v >= 0 && v <= 10_000_000) setEcoSponsorBudgetRupees(v);
                     }}
-                    className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                    className="w-full min-h-11 px-2.5 border border-[var(--ao-border-control)] rounded font-mono text-xs bg-[var(--ao-surface)]"
                   />
                 </label>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
-                  <div className="text-[#64748B]">Add-ons ex-GST</div>
-                  <div className="font-mono font-semibold text-[#0F172A] mt-0.5">{formatINR(dayOneQuote.totalRevenueExGstPaise, 0)}</div>
+                <div className="p-3 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded">
+                  <div className="text-[var(--ao-muted)]">Add-ons ex-GST</div>
+                  <div className="font-mono font-semibold text-[var(--ao-ink)] mt-0.5">{formatINR(dayOneQuote.totalRevenueExGstPaise, 0)}</div>
                 </div>
-                <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
-                  <div className="text-[#64748B]">Incl. 18% GST</div>
-                  <div className="font-mono font-semibold text-[#0F172A] mt-0.5">{formatINR(dayOneQuote.totalRevenueInclGstPaise, 2)}</div>
+                <div className="p-3 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded">
+                  <div className="text-[var(--ao-muted)]">Incl. 18% GST</div>
+                  <div className="font-mono font-semibold text-[var(--ao-ink)] mt-0.5">{formatINR(dayOneQuote.totalRevenueInclGstPaise, 2)}</div>
                 </div>
-                <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
-                  <div className="text-[#64748B]">Agency Basic / Worker</div>
-                  <div className="font-mono font-semibold text-[#15803D] mt-0.5">₹0 / ₹0</div>
+                <div className="p-3 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded">
+                  <div className="text-[var(--ao-muted)]">Agency Basic / Worker</div>
+                  <div className="font-mono font-semibold text-[var(--ao-success-fg)] mt-0.5">₹0 / ₹0</div>
                 </div>
-                <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
-                  <div className="text-[#64748B]">Lending / Insurance</div>
-                  <div className="font-mono font-semibold text-[#475569] mt-0.5">₹0 / ₹0 (locked)</div>
+                <div className="p-3 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded">
+                  <div className="text-[var(--ao-muted)]">Lending / Insurance</div>
+                  <div className="font-mono font-semibold text-[var(--ao-muted)] mt-0.5">₹0 / ₹0 (locked)</div>
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#64748B]">
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--ao-muted)]">
                 <span>Family micro-pack: prepaid only, free trial disabled, paid ads disabled.</span>
                 <span>Trial cost estimate: {formatINR(DAY_ONE_ADDONS.freeOnRampTrialCostEstimatePaise, 0)}/hotel ({formatINR(dayOneQuote.estimatedTrialSubsidyCostPaise, 0)} total).</span>
               </div>
@@ -1159,20 +1159,20 @@ export function CommercialView() {
             {/* V14.21 Card 4: Zero-Pocket-Risk & Buyer-Type Pricer */}
             <section
               aria-label="Zero-Pocket-Risk and Buyer-Type Pricer"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4"
+              className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-4"
             >
-              <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[#F1F5F9]">
+              <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[var(--ao-border)]">
                 <div>
-                  <h3 className="text-sm font-semibold text-[#0F172A]">Zero-Pocket-Risk &amp; Buyer-Type Pricer</h3>
-                  <p className="text-xs text-[#64748B] mt-0.5">
+                  <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Zero-Pocket-Risk &amp; Buyer-Type Pricer</h3>
+                  <p className="text-xs text-[var(--ao-muted)] mt-0.5">
                     Hard kill-switches blocking unfunded live trials, unpaid prepaid QR minting, unsubsidized standby, and premature fixed-cost burn.
                   </p>
                 </div>
                 <span
                   className={`inline-flex items-center px-2.5 py-1 rounded text-xs font-mono font-semibold border whitespace-nowrap ${
                     fixedCostUnlock.unlocked
-                      ? 'bg-[#F0FDF4] text-[#14532D] border-[#86EFAC]'
-                      : 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A]'
+                      ? 'bg-[var(--ao-success-bg)] text-[var(--ao-success-fg)] border-[var(--ao-success-border)]'
+                      : 'bg-[var(--ao-warn-bg)] text-[var(--ao-warn-fg)] border-[var(--ao-warn-border)]'
                   }`}
                 >
                   {fixedCostUnlock.stageMode}
@@ -1189,8 +1189,8 @@ export function CommercialView() {
                       onClick={() => setSelectedBuyerType(bt)}
                       className={`min-h-11 px-3 py-2 text-xs font-medium rounded border text-center ${
                         active
-                          ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                          : 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1] hover:bg-white'
+                          ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                          : 'bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
                       }`}
                     >
                       {BUYER_TYPE_PROFILES[bt].code}
@@ -1201,7 +1201,7 @@ export function CommercialView() {
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                 <label className="space-y-1">
-                  <span className="block text-[#475569] font-medium">Events / month</span>
+                  <span className="block text-[var(--ao-muted)] font-medium">Events / month</span>
                   <input
                     type="number"
                     min={0}
@@ -1212,11 +1212,11 @@ export function CommercialView() {
                       const v = Number(e.target.value);
                       if (Number.isSafeInteger(v) && v >= 0 && v <= MAX_REASONABLE_EVENTS) setBuyerEventsPerMonth(v);
                     }}
-                    className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                    className="w-full min-h-11 px-2.5 border border-[var(--ao-border-control)] rounded font-mono text-xs bg-[var(--ao-surface)]"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="block text-[#475569] font-medium">Venues count</span>
+                  <span className="block text-[var(--ao-muted)] font-medium">Venues count</span>
                   <input
                     type="number"
                     min={1}
@@ -1227,11 +1227,11 @@ export function CommercialView() {
                       const v = Number(e.target.value);
                       if (Number.isSafeInteger(v) && v >= 1 && v <= 10000) setBuyerVenuesCount(v);
                     }}
-                    className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                    className="w-full min-h-11 px-2.5 border border-[var(--ao-border-control)] rounded font-mono text-xs bg-[var(--ao-surface)]"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="block text-[#475569] font-medium">Fixed cost (₹/mo)</span>
+                  <span className="block text-[var(--ao-muted)] font-medium">Fixed cost (₹/mo)</span>
                   <input
                     type="number"
                     min={0}
@@ -1242,11 +1242,11 @@ export function CommercialView() {
                       const v = Number(e.target.value);
                       if (Number.isSafeInteger(v) && v >= 0 && v <= 10_000_000) setRiskMonthlyFixedRupees(v);
                     }}
-                    className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                    className="w-full min-h-11 px-2.5 border border-[var(--ao-border-control)] rounded font-mono text-xs bg-[var(--ao-surface)]"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="block text-[#475569] font-medium">Collected cash (₹)</span>
+                  <span className="block text-[var(--ao-muted)] font-medium">Collected cash (₹)</span>
                   <input
                     type="number"
                     min={0}
@@ -1257,7 +1257,7 @@ export function CommercialView() {
                       const v = Number(e.target.value);
                       if (Number.isSafeInteger(v) && v >= 0 && v <= 100_000_000) setRiskCollectedCashRupees(v);
                     }}
-                    className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                    className="w-full min-h-11 px-2.5 border border-[var(--ao-border-control)] rounded font-mono text-xs bg-[var(--ao-surface)]"
                   />
                 </label>
               </div>
@@ -1268,8 +1268,8 @@ export function CommercialView() {
                   onClick={() => setRiskPaymentConfirmed((v) => !v)}
                   className={`min-h-11 px-3 py-2 text-xs font-medium rounded border ${
                     riskPaymentConfirmed
-                      ? 'bg-[#15803D] text-white border-[#15803D]'
-                      : 'bg-white text-[#334155] border-[#CBD5E1]'
+                      ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-success-border)]'
+                      : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)]'
                   }`}
                 >
                   Prepaid Payment: {riskPaymentConfirmed ? 'CONFIRMED' : 'UNPAID'}
@@ -1279,8 +1279,8 @@ export function CommercialView() {
                   onClick={() => setRiskStandbyRequested((v) => !v)}
                   className={`min-h-11 px-3 py-2 text-xs font-medium rounded border ${
                     riskStandbyRequested
-                      ? 'bg-[#EFF6FF] text-[#1E3A8A] border-[#BFDBFE]'
-                      : 'bg-white text-[#334155] border-[#CBD5E1]'
+                      ? 'bg-[var(--ao-petrol-tint)] text-[var(--ao-petrol-dark)] border-[var(--ao-petrol-border)]'
+                      : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)]'
                   }`}
                 >
                   Standby: {riskStandbyRequested ? 'REQUESTED' : 'NONE'}
@@ -1290,8 +1290,8 @@ export function CommercialView() {
                   onClick={() => setRiskStandbyPrepaid((v) => !v)}
                   className={`min-h-11 px-3 py-2 text-xs font-medium rounded border ${
                     riskStandbyPrepaid
-                      ? 'bg-[#15803D] text-white border-[#15803D]'
-                      : 'bg-white text-[#334155] border-[#CBD5E1]'
+                      ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-success-border)]'
+                      : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)]'
                   }`}
                 >
                   Standby Prepaid: {riskStandbyPrepaid ? 'YES' : 'NO'}
@@ -1299,47 +1299,47 @@ export function CommercialView() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded space-y-1">
-                  <div className="text-[#64748B]">Buyer Plan Recommendation</div>
-                  <div className="font-mono font-semibold text-[#0F172A]">{buyerRec.recommendedPlan}</div>
-                  <div className="text-[#475569]">
+                <div className="p-3 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded space-y-1">
+                  <div className="text-[var(--ao-muted)]">Buyer Plan Recommendation</div>
+                  <div className="font-mono font-semibold text-[var(--ao-ink)]">{buyerRec.recommendedPlan}</div>
+                  <div className="text-[var(--ao-muted)]">
                     Yr-1 est: <span className="font-mono">{formatINR(buyerRec.estimatedFirstYearExGstPaise, 0)}</span> ex-GST
                     {buyerRec.groupHqAddonRecommended ? ' (+ Group HQ)' : ''}
                   </div>
                 </div>
                 <div
                   className={`p-3 border rounded space-y-1 ${
-                    trialSafety.allowed ? 'bg-[#F0FDF4] border-[#BBF7D0]' : 'bg-[#FFFBEB] border-[#FDE68A]'
+                    trialSafety.allowed ? 'bg-[var(--ao-success-bg)] border-[var(--ao-success-border)]' : 'bg-[var(--ao-warn-bg)] border-[var(--ao-warn-border)]'
                   }`}
                 >
-                  <div className="text-[#64748B]">Trial Safety Guard</div>
-                  <div className="font-mono font-semibold text-[#0F172A]">{trialSafety.fallbackMode}</div>
-                  <div className="text-[#475569]">
+                  <div className="text-[var(--ao-muted)]">Trial Safety Guard</div>
+                  <div className="font-mono font-semibold text-[var(--ao-ink)]">{trialSafety.fallbackMode}</div>
+                  <div className="text-[var(--ao-muted)]">
                     Unfunded: <span className="font-mono">{formatINR(trialSafety.unfundedExposurePaise, 0)}</span>
                   </div>
                 </div>
                 <div
                   className={`p-3 border rounded space-y-1 ${
-                    prepaidGate.dispatchAllowed ? 'bg-[#F0FDF4] border-[#BBF7D0]' : 'bg-[#FEF2F2] border-[#FECACA]'
+                    prepaidGate.dispatchAllowed ? 'bg-[var(--ao-success-bg)] border-[var(--ao-success-border)]' : 'bg-[var(--ao-danger-bg)] border-[var(--ao-danger-border)]'
                   }`}
                 >
-                  <div className="text-[#64748B]">Prepaid QR &amp; Dispatch Gate</div>
-                  <div className="font-mono font-semibold text-[#0F172A]">
+                  <div className="text-[var(--ao-muted)]">Prepaid QR &amp; Dispatch Gate</div>
+                  <div className="font-mono font-semibold text-[var(--ao-ink)]">
                     QR: {prepaidGate.qrMintAllowed ? 'ALLOW' : 'BLOCK'} · Dispatch: {prepaidGate.dispatchAllowed ? 'ALLOW' : 'BLOCK'}
                   </div>
-                  <div className="text-[#475569]">
+                  <div className="text-[var(--ao-muted)]">
                     Runway: <span className="font-mono">{Number.isFinite(fixedCostUnlock.runwayMonths) ? `${fixedCostUnlock.runwayMonths} mo` : '∞'}</span> (3 mo gate)
                   </div>
                 </div>
               </div>
 
-              <div className="text-xs text-[#475569] space-y-1">
+              <div className="text-xs text-[var(--ao-muted)] space-y-1">
                 <div>{buyerRec.rationale}</div>
                 {prepaidGate.blockedReason && (
-                  <div className="font-medium text-[#991B1B]">{prepaidGate.blockedReason}</div>
+                  <div className="font-medium text-[var(--ao-danger-fg)]">{prepaidGate.blockedReason}</div>
                 )}
                 {!fixedCostUnlock.unlocked && (
-                  <div className="font-medium text-[#92400E]">{fixedCostUnlock.reason}</div>
+                  <div className="font-medium text-[var(--ao-warn-fg)]">{fixedCostUnlock.reason}</div>
                 )}
               </div>
             </section>
@@ -1347,20 +1347,20 @@ export function CommercialView() {
             {/* V14.21 Card 5: Prepaid Buyer Credit Packs & Margin-Floor Gate */}
             <section
               aria-label="Prepaid Buyer Credit Packs and Margin-Floor Gate"
-              className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4"
+              className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-4"
             >
-              <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[#F1F5F9]">
+              <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[var(--ao-border)]">
                 <div>
-                  <h3 className="text-sm font-semibold text-[#0F172A]">Prepaid Buyer Credit Packs &amp; Margin-Floor Gate</h3>
-                  <p className="text-xs text-[#64748B] mt-0.5">
+                  <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Prepaid Buyer Credit Packs &amp; Margin-Floor Gate</h3>
+                  <p className="text-xs text-[var(--ao-muted)] mt-0.5">
                     PACK_10 (₹4,490 ex-GST) &amp; PACK_25 (₹10,475 ex-GST) for B2B buyers only, plus combined discount + referral net-margin guard (≥20%).
                   </p>
                 </div>
                 <span
                   className={`inline-flex items-center px-2.5 py-1 rounded text-xs font-mono font-semibold border whitespace-nowrap ${
                     dealMarginGate.allowed
-                      ? 'bg-[#F0FDF4] text-[#14532D] border-[#86EFAC]'
-                      : 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]'
+                      ? 'bg-[var(--ao-success-bg)] text-[var(--ao-success-fg)] border-[var(--ao-success-border)]'
+                      : 'bg-[var(--ao-danger-bg)] text-[var(--ao-danger-fg)] border-[var(--ao-danger-border)]'
                   }`}
                 >
                   {dealMarginGate.allowed ? 'MARGIN FLOOR OK' : 'MARGIN BLOCKED'}
@@ -1369,7 +1369,7 @@ export function CommercialView() {
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <div className="space-y-3">
-                  <div className="text-xs font-semibold text-[#0F172A]">
+                  <div className="text-xs font-semibold text-[var(--ao-ink)]">
                     Buyer Credit Pack ({selectedBuyerType})
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -1383,8 +1383,8 @@ export function CommercialView() {
                           onClick={() => setSelectedPackCode(code)}
                           className={`min-h-11 px-3 py-2 text-xs font-medium rounded border ${
                             active
-                              ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                              : 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1] hover:bg-white'
+                              ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                              : 'bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
                           }`}
                         >
                           {code} ({pack.eventsIncluded} · {formatINR(pack.priceExGstPaise, 0)})
@@ -1396,8 +1396,8 @@ export function CommercialView() {
                       onClick={() => setPackPaymentConfirmed((v) => !v)}
                       className={`min-h-11 px-3 py-2 text-xs font-medium rounded border ${
                         packPaymentConfirmed
-                          ? 'bg-[#15803D] text-white border-[#15803D]'
-                          : 'bg-white text-[#334155] border-[#CBD5E1]'
+                          ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-success-border)]'
+                          : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)]'
                       }`}
                     >
                       Payment: {packPaymentConfirmed ? 'CONFIRMED' : 'UNPAID'}
@@ -1407,10 +1407,10 @@ export function CommercialView() {
                   <div
                     className={`p-3 border rounded text-xs space-y-1 ${
                       !creditPackQuote.allowed
-                        ? 'bg-[#FEF2F2] border-[#FECACA] text-[#7F1D1D]'
+                        ? 'bg-[var(--ao-danger-bg)] border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)]'
                         : creditPackQuote.creditsActive
-                        ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]'
-                        : 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]'
+                        ? 'bg-[var(--ao-success-bg)] border-[var(--ao-success-border)] text-[var(--ao-success-fg)]'
+                        : 'bg-[var(--ao-warn-bg)] border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)]'
                     }`}
                   >
                     <div className="font-mono font-semibold">
@@ -1421,18 +1421,18 @@ export function CommercialView() {
                         {formatINR(creditPackQuote.priceExGstPaise, 0)} ex-GST + {formatINR(creditPackQuote.gst18Paise)} GST = {formatINR(creditPackQuote.totalInclGstPaise)}
                       </div>
                     )}
-                    <div className="text-[#334155]">{creditPackQuote.reason}</div>
-                    <div className="font-mono text-[#475569]">
+                    <div className="text-[var(--ao-ink-soft)]">{creditPackQuote.reason}</div>
+                    <div className="font-mono text-[var(--ao-muted)]">
                       Worker Fee: ₹{creditPackQuote.workerSoftwareFeePaise} · Mandatory Agency Fee: ₹{creditPackQuote.mandatoryAgencyFeePaise} · RBI Worker Wallet: {creditPackQuote.rbiWorkerWalletTriggered ? 'YES' : 'NO'}
                     </div>
                   </div>
                 </div>
 
                 <div className="space-y-3">
-                  <div className="text-xs font-semibold text-[#0F172A]">Combined Deal Margin-Floor Gate (≥20%)</div>
+                  <div className="text-xs font-semibold text-[var(--ao-ink)]">Combined Deal Margin-Floor Gate (≥20%)</div>
                   <div className="grid grid-cols-2 gap-2.5 text-xs">
                     <label className="space-y-1">
-                      <span className="block text-[#475569] font-medium">Annual list (₹)</span>
+                      <span className="block text-[var(--ao-muted)] font-medium">Annual list (₹)</span>
                       <input
                         type="number"
                         min={0}
@@ -1442,11 +1442,11 @@ export function CommercialView() {
                           const v = Number(e.target.value);
                           if (Number.isSafeInteger(v) && v >= 0 && v <= 10_000_000) setDealListPriceRupees(v);
                         }}
-                        className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                        className="w-full min-h-11 px-2.5 border border-[var(--ao-border-control)] rounded font-mono text-xs bg-[var(--ao-surface)]"
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="block text-[#475569] font-medium">Discount (₹)</span>
+                      <span className="block text-[var(--ao-muted)] font-medium">Discount (₹)</span>
                       <input
                         type="number"
                         min={0}
@@ -1456,11 +1456,11 @@ export function CommercialView() {
                           const v = Number(e.target.value);
                           if (Number.isSafeInteger(v) && v >= 0 && v <= 10_000_000) setDealDiscountRupees(v);
                         }}
-                        className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                        className="w-full min-h-11 px-2.5 border border-[var(--ao-border-control)] rounded font-mono text-xs bg-[var(--ao-surface)]"
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="block text-[#475569] font-medium">Referral credit (₹)</span>
+                      <span className="block text-[var(--ao-muted)] font-medium">Referral credit (₹)</span>
                       <input
                         type="number"
                         min={0}
@@ -1470,11 +1470,11 @@ export function CommercialView() {
                           const v = Number(e.target.value);
                           if (Number.isSafeInteger(v) && v >= 0 && v <= 10_000_000) setDealReferralRupees(v);
                         }}
-                        className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                        className="w-full min-h-11 px-2.5 border border-[var(--ao-border-control)] rounded font-mono text-xs bg-[var(--ao-surface)]"
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="block text-[#475569] font-medium">Variable cost (₹)</span>
+                      <span className="block text-[var(--ao-muted)] font-medium">Variable cost (₹)</span>
                       <input
                         type="number"
                         min={0}
@@ -1484,15 +1484,15 @@ export function CommercialView() {
                           const v = Number(e.target.value);
                           if (Number.isSafeInteger(v) && v >= 0 && v <= 10_000_000) setDealVarCostRupees(v);
                         }}
-                        className="w-full min-h-11 px-2.5 border border-[#CBD5E1] rounded font-mono text-xs bg-white"
+                        className="w-full min-h-11 px-2.5 border border-[var(--ao-border-control)] rounded font-mono text-xs bg-[var(--ao-surface)]"
                       />
                     </label>
                   </div>
                   <div
                     className={`p-3 border rounded text-xs space-y-1 ${
                       dealMarginGate.allowed
-                        ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]'
-                        : 'bg-[#FEF2F2] border-[#FECACA] text-[#7F1D1D]'
+                        ? 'bg-[var(--ao-success-bg)] border-[var(--ao-success-border)] text-[var(--ao-success-fg)]'
+                        : 'bg-[var(--ao-danger-bg)] border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)]'
                     }`}
                   >
                     <div className="font-mono font-semibold tabular-nums">
@@ -1550,13 +1550,13 @@ export function CommercialView() {
           </div>
 
           <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-[#0F172A]">
+            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
               All 4 Separated Pricing Tracks (Founder Draw: {formatINR(INR(founderDrawRupees), 0)}/mo · ₹10k CAC)
             </h3>
-            <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+            <div className="overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg">
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] font-semibold text-[#475569]">
+                  <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] font-semibold text-[var(--ao-muted)]">
                     <th className="py-2.5 px-4">Track</th>
                     <th className="py-2.5 px-4 text-right">BEP</th>
                     <th className="py-2.5 px-4 text-right">30% Margin</th>
@@ -1565,12 +1565,12 @@ export function CommercialView() {
                     <th className="py-2.5 px-4">Note</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8F0] font-mono tabular-nums">
+                <tbody className="divide-y divide-[var(--ao-border)] font-mono tabular-nums">
                   {v14Tracks.tracks.map((t) => (
                     <tr key={t.id}>
                       <td className="py-2.5 px-4 font-sans min-w-[210px]">
-                        <div className="font-medium text-[#0F172A]">{t.label}</div>
-                        <div className="text-[11px] text-[#64748B]">{t.billingBasis}</div>
+                        <div className="font-medium text-[var(--ao-ink)]">{t.label}</div>
+                        <div className="text-[11px] text-[var(--ao-muted)]">{t.billingBasis}</div>
                       </td>
                       <td className="py-2.5 px-4 text-right">{t.breakEvenProps ?? '—'}</td>
                       <td className="py-2.5 px-4 text-right">{t.target30Props ?? '—'}</td>
@@ -1578,13 +1578,13 @@ export function CommercialView() {
                       <td className="py-2.5 px-4 text-right font-semibold">
                         {formatINR(t.at35ProfitPaise)} ({t.at35MarginPct.toFixed(2)}%)
                       </td>
-                      <td className="py-2.5 px-4 font-sans text-[#475569] min-w-[210px]">{t.note}</td>
+                      <td className="py-2.5 px-4 font-sans text-[var(--ao-muted)] min-w-[210px]">{t.note}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <p className="text-xs text-[#475569]">
+            <p className="text-xs text-[var(--ao-muted)]">
               Minimum annual price @ 35 hotels (recurring only, ₹60k draw, <strong>ex-GST</strong>):{' '}
               <strong>₹{(v14Tracks.minAnnual30RecurringOnlyRupees ?? 0).toLocaleString('en-IN')}/yr</strong> for 30%
               post-tax margin ·{' '}
@@ -1599,11 +1599,11 @@ export function CommercialView() {
           </section>
 
           <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-[#0F172A]">Collection Delay &amp; Founder-Draw Stress Scenarios (30 Hotels)</h3>
-            <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
+            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Collection Delay &amp; Founder-Draw Stress Scenarios (30 Hotels)</h3>
+            <div className="overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg">
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] font-semibold text-[#475569]">
+                  <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] font-semibold text-[var(--ao-muted)]">
                     <th className="py-2.5 px-4">Scenario</th>
                     <th className="py-2.5 px-4 text-right">Cash Trough</th>
                     <th className="py-2.5 px-4 text-right">M12 Bank Cash</th>
@@ -1611,16 +1611,16 @@ export function CommercialView() {
                     <th className="py-2.5 px-4 text-right">Unrestricted Cash</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8F0] font-mono tabular-nums">
+                <tbody className="divide-y divide-[var(--ao-border)] font-mono tabular-nums">
                   {v14Stress.map((s) => (
                     <tr key={s.scenario}>
-                      <td className="py-2.5 px-4 font-sans font-medium text-[#0F172A]">{s.scenario}</td>
-                      <td className={`py-2.5 px-4 text-right font-semibold ${s.troughPaise < 0 ? 'text-[#B91C1C]' : 'text-[#15803D]'}`}>
+                      <td className="py-2.5 px-4 font-sans font-medium text-[var(--ao-ink)]">{s.scenario}</td>
+                      <td className={`py-2.5 px-4 text-right font-semibold ${s.troughPaise < 0 ? 'text-[var(--ao-danger-fg)]' : 'text-[var(--ao-success-fg)]'}`}>
                         {formatINR(s.troughPaise)}
                       </td>
                       <td className="py-2.5 px-4 text-right">{formatINR(s.month12BankCashPaise)}</td>
-                      <td className="py-2.5 px-4 text-right text-[#B45309]">{formatINR(s.deferredRevPaise)}</td>
-                      <td className={`py-2.5 px-4 text-right font-semibold ${s.unrestrictedCashPaise < 0 ? 'text-[#B91C1C]' : 'text-[#15803D]'}`}>
+                      <td className="py-2.5 px-4 text-right text-[var(--ao-brass)]">{formatINR(s.deferredRevPaise)}</td>
+                      <td className={`py-2.5 px-4 text-right font-semibold ${s.unrestrictedCashPaise < 0 ? 'text-[var(--ao-danger-fg)]' : 'text-[var(--ao-success-fg)]'}`}>
                         {formatINR(s.unrestrictedCashPaise)}
                       </td>
                     </tr>
@@ -1630,8 +1630,8 @@ export function CommercialView() {
             </div>
           </section>
 
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-5">
-            <h3 className="text-sm font-semibold text-[#0F172A] mb-3">
+          <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5">
+            <h3 className="text-sm font-semibold text-[var(--ao-ink)] mb-3">
               Cumulative Bank Cash — Annual Prepay vs Monthly Billing (Red) &amp; Deferred Rev Liability (Amber)
             </h3>
             <div className="h-[280px] w-full">
@@ -1645,14 +1645,14 @@ export function CommercialView() {
                   }))}
                   margin={{ top: 8, right: 16, left: 4, bottom: 0 }}
                 >
-                  <CartesianGrid stroke="#E2E8F0" strokeDasharray="3 3" />
-                  <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#64748B' }} />
-                  <YAxis tick={{ fontSize: 11, fill: '#64748B' }} tickFormatter={(v) => `₹${Math.round(v / 1000)}k`} width={64} />
+                  <CartesianGrid stroke="var(--ao-border)" strokeDasharray="3 3" />
+                  <XAxis dataKey="month" tick={{ fontSize: 12, fill: 'var(--ao-muted)' }} />
+                  <YAxis tick={{ fontSize: 11, fill: 'var(--ao-muted)' }} tickFormatter={(v) => `₹${Math.round(v / 1000)}k`} width={64} />
                   <Tooltip formatter={(val) => `₹${Number(val).toLocaleString('en-IN')}`} />
-                  <ReferenceLine y={0} stroke="#0F172A" strokeDasharray="4 4" />
-                  <Line type="monotone" dataKey="annual" name="Annual Prepay Bank Cash (incl. unearned)" stroke="#15803D" strokeWidth={2.5} dot={{ r: 3 }} />
-                  <Line type="monotone" dataKey="deferred" name="Deferred Revenue Liability (undelivered)" stroke="#B45309" strokeWidth={2} strokeDasharray="5 3" dot={{ r: 2 }} />
-                  <Line type="monotone" dataKey="monthly" name="Monthly Billing Bank Cash (monsoon dip)" stroke="#B91C1C" strokeWidth={2.5} dot={{ r: 3 }} />
+                  <ReferenceLine y={0} stroke="var(--ao-ink)" strokeDasharray="4 4" />
+                  <Line type="monotone" dataKey="annual" name="Annual Prepay Bank Cash (incl. unearned)" stroke="var(--ao-success-fg)" strokeWidth={2.5} dot={{ r: 3 }} />
+                  <Line type="monotone" dataKey="deferred" name="Deferred Revenue Liability (undelivered)" stroke="var(--ao-brass-chart)" strokeWidth={2} strokeDasharray="5 3" dot={{ r: 2 }} />
+                  <Line type="monotone" dataKey="monthly" name="Monthly Billing Bank Cash (monsoon dip)" stroke="var(--ao-danger-fg)" strokeWidth={2.5} dot={{ r: 3 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -1674,80 +1674,80 @@ export function CommercialView() {
           />
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
-              <h3 className="text-sm font-semibold text-[#0F172A]">Operator Alternative Check (12-Booking Batch)</h3>
+            <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-4">
+              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Operator Alternative Check (12-Booking Batch)</h3>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
                 <label className="block">
                   <span>Delivered</span>
-                  <input type="number" min={0} max={12} value={opDelivered} onChange={(e) => setOpDelivered(Math.min(12, Math.max(0, Number(e.target.value))))} className="mt-1 w-full px-2 py-1 font-mono border border-[#CBD5E1] rounded" />
+                  <input type="number" min={0} max={12} value={opDelivered} onChange={(e) => setOpDelivered(Math.min(12, Math.max(0, Number(e.target.value))))} className="mt-1 w-full px-2 py-1 font-mono border border-[var(--ao-border-control)] rounded" />
                 </label>
                 <label className="block">
                   <span>Accepted (u)</span>
-                  <input type="number" min={0} max={opDelivered} value={opAccepted} onChange={(e) => setOpAccepted(Math.min(opDelivered, Math.max(0, Number(e.target.value))))} className="mt-1 w-full px-2 py-1 font-mono border border-[#CBD5E1] rounded" />
+                  <input type="number" min={0} max={opDelivered} value={opAccepted} onChange={(e) => setOpAccepted(Math.min(opDelivered, Math.max(0, Number(e.target.value))))} className="mt-1 w-full px-2 py-1 font-mono border border-[var(--ao-border-control)] rounded" />
                 </label>
                 <label className="block">
                   <span>Local Rival</span>
-                  <input type="number" min={0} max={opDelivered} value={opLocal} onChange={(e) => setOpLocal(Math.min(opDelivered, Math.max(0, Number(e.target.value))))} className="mt-1 w-full px-2 py-1 font-mono border border-[#CBD5E1] rounded" />
+                  <input type="number" min={0} max={opDelivered} value={opLocal} onChange={(e) => setOpLocal(Math.min(opDelivered, Math.max(0, Number(e.target.value))))} className="mt-1 w-full px-2 py-1 font-mono border border-[var(--ao-border-control)] rounded" />
                 </label>
                 <label className="block">
                   <span>Cancellations</span>
-                  <input type="number" min={0} max={12 - opDelivered} value={opCancel} onChange={(e) => setOpCancel(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2 py-1 font-mono border border-[#CBD5E1] rounded" />
+                  <input type="number" min={0} max={12 - opDelivered} value={opCancel} onChange={(e) => setOpCancel(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2 py-1 font-mono border border-[var(--ao-border-control)] rounded" />
                 </label>
                 <label className="block col-span-2">
                   <span>Extra Uncounted Cost (₹ — try ₹3.01!)</span>
-                  <input type="number" min={0} step={0.5} value={opExtraRupees} onChange={(e) => setOpExtraRupees(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2 py-1 font-mono border border-[#CBD5E1] rounded" />
+                  <input type="number" min={0} step={0.5} value={opExtraRupees} onChange={(e) => setOpExtraRupees(Math.max(0, Number(e.target.value)))} className="mt-1 w-full px-2 py-1 font-mono border border-[var(--ao-border-control)] rounded" />
                 </label>
               </div>
-              <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded text-xs font-mono space-y-1">
+              <div className="p-3 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded text-xs font-mono space-y-1">
                 <div className="flex justify-between"><span>Manual Baseline:</span><span>{formatINR(opCheck.manualPaise)}</span></div>
                 <div className="flex justify-between"><span>Best Local Rival:</span><span>{formatINR(opCheck.localPaise)}</span></div>
                 <div className="flex justify-between font-semibold"><span>Tier 1 Operator Profit:</span><span>{formatINR(opCheck.tier1Paise)}</span></div>
                 <div className="flex justify-between"><span>Core Fee (u={opAccepted}):</span><span>{formatINR(v1221CoreFee(opAccepted))}</span></div>
-                <div className={`flex justify-between pt-1 border-t border-[#E2E8F0] font-semibold ${opCheck.pass ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+                <div className={`flex justify-between pt-1 border-t border-[var(--ao-border)] font-semibold ${opCheck.pass ? 'text-[var(--ao-success-fg)]' : 'text-[var(--ao-danger-fg)]'}`}>
                   <span>Edge vs Local (min ₹10.00):</span>
                   <span>{formatINR(opCheck.edgeVsLocalPaise)} · {opCheck.pass ? 'PASS' : 'FAIL'}</span>
                 </div>
               </div>
             </div>
 
-            <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-4">
-              <h3 className="text-sm font-semibold text-[#0F172A]">Standalone Cleanup Quote Floor (quote.py)</h3>
+            <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 space-y-4">
+              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Standalone Cleanup Quote Floor (quote.py)</h3>
               <label className="block text-xs">
-                <span className="font-medium text-[#475569]">All-In Loaded Cost (₹)</span>
-                <input type="number" min={100} step={100} value={quoteCostRupees} onChange={(e) => setQuoteCostRupees(Math.max(100, Number(e.target.value)))} className="mt-1 w-full px-3 py-1.5 font-mono border border-[#CBD5E1] rounded" />
+                <span className="font-medium text-[var(--ao-muted)]">All-In Loaded Cost (₹)</span>
+                <input type="number" min={100} step={100} value={quoteCostRupees} onChange={(e) => setQuoteCostRupees(Math.max(100, Number(e.target.value)))} className="mt-1 w-full px-3 py-1.5 font-mono border border-[var(--ao-border-control)] rounded" />
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <MetricCell label="Min Quote @ 30% Margin" value={quote30 ? `₹${quote30.toLocaleString('en-IN')}` : 'Infeasible'} subtext="5% drag · 25.17% tax" />
                 <MetricCell label="Min Quote @ 35% Margin" value={quote35 ? `₹${quote35.toLocaleString('en-IN')}` : 'Infeasible'} subtext="5% drag · 25.17% tax" />
               </div>
-              <div className="p-3 bg-[#FFFBEB] border border-[#FDE68A] rounded text-xs text-[#78350F]">
+              <div className="p-3 bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded text-xs text-[var(--ao-warn-fg)]">
                 <strong>Old V12.2.1 Shutdown Reserve Exposure:</strong> 2 claims = {formatINR(reserveBase.requiredExitCashPaise)} exit + {formatINR(reserveBase.separateAcquisitionCashPaise)} acq. 64 claims = <strong>{formatINR(reserve64.requiredExitCashPaise + reserve64.separateAcquisitionCashPaise)}</strong> before operating cash.
               </div>
             </div>
           </div>
 
-          <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
-            <div className="px-5 py-3 border-b border-[#E2E8F0] bg-[#F8FAFC]">
-              <h3 className="text-sm font-semibold text-[#0F172A]">Exact Integer Add-On Search (Admin A ₹2,499 · Export B ₹1,199)</h3>
+          <div className="overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg">
+            <div className="px-5 py-3 border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
+              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Exact Integer Add-On Search (Admin A ₹2,499 · Export B ₹1,199)</h3>
             </div>
             <table className="w-full text-sm text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#E2E8F0] text-xs font-semibold text-[#475569]">
+                <tr className="border-b border-[var(--ao-border)] text-xs font-semibold text-[var(--ao-muted)]">
                   <th className="py-2.5 px-4">Stress State</th>
                   <th className="py-2.5 px-4">30% Target Min Bundle</th>
                   <th className="py-2.5 px-4">35% Target Min Bundle</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8F0] font-mono text-xs">
+              <tbody className="divide-y divide-[var(--ao-border)] font-mono text-xs">
                 <tr>
-                  <td className="py-3 px-4 font-sans font-medium text-[#0F172A]">Base (64 active, cap 64)</td>
+                  <td className="py-3 px-4 font-sans font-medium text-[var(--ao-ink)]">Base (64 active, cap 64)</td>
                   <td className="py-3 px-4">{minBundles.b30 ? `${minBundles.b30.a} A + ${minBundles.b30.b} B (${formatINR(minBundles.b30.totalAddOnPaise, 0)})` : 'No pair'}</td>
                   <td className="py-3 px-4">{minBundles.b35 ? `${minBundles.b35.a} A + ${minBundles.b35.b} B (${formatINR(minBundles.b35.totalAddOnPaise, 0)})` : 'No pair'}</td>
                 </tr>
                 <tr>
-                  <td className="py-3 px-4 font-sans font-medium text-[#0F172A]">Base + Joint Stress (48 retained, cap 48)</td>
-                  <td className="py-3 px-4 text-[#B45309]">{minBundles.j30 ? `${minBundles.j30.a} A + ${minBundles.j30.b} B (${formatINR(minBundles.j30.totalAddOnPaise, 0)})` : 'No pair'}</td>
-                  <td className="py-3 px-4 text-[#B91C1C] font-semibold">{minBundles.j35 ? `${minBundles.j35.a} A + ${minBundles.j35.b} B` : 'INFEASIBLE (None)'}</td>
+                  <td className="py-3 px-4 font-sans font-medium text-[var(--ao-ink)]">Base + Joint Stress (48 retained, cap 48)</td>
+                  <td className="py-3 px-4 text-[var(--ao-brass)]">{minBundles.j30 ? `${minBundles.j30.a} A + ${minBundles.j30.b} B (${formatINR(minBundles.j30.totalAddOnPaise, 0)})` : 'No pair'}</td>
+                  <td className="py-3 px-4 text-[var(--ao-danger-fg)] font-semibold">{minBundles.j35 ? `${minBundles.j35.a} A + ${minBundles.j35.b} B` : 'INFEASIBLE (None)'}</td>
                 </tr>
               </tbody>
             </table>
@@ -1762,19 +1762,19 @@ export function CommercialView() {
             description="Fixes V12.2 dead unbalanced seed code and V12.2.1's missing REVERSAL path. Test identical replay vs tampered-amount 409 conflict live below."
           />
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={handlePostSaas} className="px-3.5 py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF]">
+            <button type="button" onClick={handlePostSaas} className="ao-focus min-h-11 px-3.5 py-2 text-xs font-medium text-[var(--ao-inverse)] bg-[var(--ao-petrol)] rounded-md hover:bg-[var(--ao-petrol-dark)]">
               Post ₹6,999 SaaS Invoice
             </button>
-            <button type="button" onClick={handleReplayIdentical} className="px-3.5 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F8FAFC]">
+            <button type="button" onClick={handleReplayIdentical} className="ao-focus min-h-11 px-3.5 py-2 text-xs font-medium text-[var(--ao-ink)] bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-md hover:bg-[var(--ao-hover-tint)]">
               Replay Identical Key
             </button>
-            <button type="button" onClick={handleReplayAlteredAttack} className="px-3.5 py-2 text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-md hover:bg-[#FEE2E2]">
+            <button type="button" onClick={handleReplayAlteredAttack} className="ao-focus min-h-11 px-3.5 py-2 text-xs font-medium text-[var(--ao-danger-fg)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-md hover:bg-[var(--ao-tonal)]">
               Test Tampered Replay (HTTP 409)
             </button>
-            <button type="button" onClick={handleReverseLatest} className="px-3.5 py-2 text-xs font-medium text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-md hover:bg-[#FEF3C7]">
+            <button type="button" onClick={handleReverseLatest} className="ao-focus min-h-11 px-3.5 py-2 text-xs font-medium text-[var(--ao-brass)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-md hover:bg-[var(--ao-tonal)]">
               Append Immutable Reversal
             </button>
-            <button type="button" onClick={() => { setLedger(createInitialSeedLedger()); setSeq(102); setLedgerTone('green'); setLedgerMessage('Ledger reset to 4 clean V14.21 seed entries. Δ = ₹0.00.'); }} className="px-3.5 py-2 text-xs font-medium text-[#64748B] hover:text-[#0F172A]">
+            <button type="button" onClick={() => { setLedger(createInitialSeedLedger()); setSeq(102); setLedgerTone('green'); setLedgerMessage('Ledger reset to 4 clean V14.21 seed entries. Δ = ₹0.00.'); }} className="px-3.5 py-2 text-xs font-medium text-[var(--ao-muted)] hover:text-[var(--ao-petrol-dark)]">
               Reset
             </button>
           </div>
@@ -1782,28 +1782,28 @@ export function CommercialView() {
             {ledgerMessage}
           </NoticeCallout>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-6 overflow-x-auto bg-white border border-[#E2E8F0] rounded-lg">
-              <div className="px-4 py-3 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-[#0F172A]">Trial Balance</h3>
-                <span className="font-mono text-xs text-[#15803D] font-semibold">
+            <div className="lg:col-span-6 overflow-x-auto bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg">
+              <div className="px-4 py-3 border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Trial Balance</h3>
+                <span className="font-mono text-xs text-[var(--ao-success-fg)] font-semibold">
                   Dr {formatINR(trialBalance.totalDebitsPaise)} = Cr {formatINR(trialBalance.totalCreditsPaise)}
                 </span>
               </div>
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[#E2E8F0] text-[#64748B]">
+                  <tr className="border-b border-[var(--ao-border)] text-[var(--ao-muted)]">
                     <th className="py-2.5 px-4">Account</th>
                     <th className="py-2.5 px-4 text-right">Net Balance</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8F0]">
+                <tbody className="divide-y divide-[var(--ao-border)]">
                   {trialBalance.rows.filter((r) => r.totalDebitsPaise > 0 || r.totalCreditsPaise > 0).map((r) => (
                     <tr key={r.account}>
                       <td className="py-2.5 px-4">
-                        <div className="font-medium text-[#0F172A]">{r.name}</div>
-                        <div className="font-mono text-[10px] text-[#64748B]">{r.account}</div>
+                        <div className="font-medium text-[var(--ao-ink)]">{r.name}</div>
+                        <div className="font-mono text-[10px] text-[var(--ao-muted)]">{r.account}</div>
                       </td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold text-[#0F172A]">
+                      <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold text-[var(--ao-ink)]">
                         {formatINR(r.netBalancePaise)}
                       </td>
                     </tr>
@@ -1813,12 +1813,12 @@ export function CommercialView() {
             </div>
             <div className="lg:col-span-6 space-y-3 max-h-[420px] overflow-y-auto pr-1">
               {[...ledger].reverse().map((entry) => (
-                <div key={entry.id} className="bg-white border border-[#E2E8F0] rounded-lg p-3.5 text-xs">
-                  <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#F1F5F9]">
-                    <span className="font-mono font-semibold text-[#0F172A]">{entry.id} · {entry.eventType}</span>
-                    <span className="font-mono text-[10px] text-[#64748B]">fp: {entry.payloadFingerprint}</span>
+                <div key={entry.id} className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-3.5 text-xs">
+                  <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--ao-border)]">
+                    <span className="font-mono font-semibold text-[var(--ao-ink)]">{entry.id} · {entry.eventType}</span>
+                    <span className="font-mono text-[10px] text-[var(--ao-muted)]">fp: {entry.payloadFingerprint}</span>
                   </div>
-                  <p className="mt-1.5 text-[#334155]">{entry.description}</p>
+                  <p className="mt-1.5 text-[var(--ao-ink-soft)]">{entry.description}</p>
                 </div>
               ))}
             </div>
@@ -1832,45 +1832,45 @@ export function CommercialView() {
             title="Payment Provider Gate & Contractual Refund Template"
             description="V14.21 uses Direct B2B NEFT/UPI SaaS invoicing in Phases 0–2 — zero split-PA onboarding blocker or customer fund custody."
           />
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-5">
+          <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5">
             <div className="flex justify-between text-sm mb-2">
-              <label htmlFor="turnover-range" className="font-medium text-[#0F172A]">Simulated Annual Domestic Turnover (GSTR-3B)</label>
-              <span className="font-mono font-semibold text-[#1D4ED8]">₹{annualTurnoverLakhs} Lakh</span>
+              <label htmlFor="turnover-range" className="font-medium text-[var(--ao-ink)]">Simulated Annual Domestic Turnover (GSTR-3B)</label>
+              <span className="font-mono font-semibold text-[var(--ao-petrol)]">₹{annualTurnoverLakhs} Lakh</span>
             </div>
-            <input id="turnover-range" type="range" min={0} max={80} value={annualTurnoverLakhs} onChange={(e) => setAnnualTurnoverLakhs(Number(e.target.value))} className="w-full accent-[#1D4ED8]" />
+            <input id="turnover-range" type="range" min={0} max={80} value={annualTurnoverLakhs} onChange={(e) => setAnnualTurnoverLakhs(Number(e.target.value))} className="w-full" />
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {providers.map((p) => {
               const check = checkPaymentProviderEligibility(p, INR(annualTurnoverLakhs * 100000));
               return (
-                <div key={p} className="bg-white border border-[#E2E8F0] rounded-lg p-5">
-                  <div className="flex justify-between gap-2 pb-2 border-b border-[#F1F5F9]">
-                    <span className="font-mono text-sm font-semibold text-[#0F172A]">{p}</span>
-                    <span className={`font-mono text-xs font-semibold ${check.allowed ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+                <div key={p} className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5">
+                  <div className="flex justify-between gap-2 pb-2 border-b border-[var(--ao-border)]">
+                    <span className="font-mono text-sm font-semibold text-[var(--ao-ink)]">{p}</span>
+                    <span className={`font-mono text-xs font-semibold ${check.allowed ? 'text-[var(--ao-success-fg)]' : 'text-[var(--ao-danger-fg)]'}`}>
                       {check.allowed ? 'ELIGIBLE' : 'BLOCKED'}
                     </span>
                   </div>
-                  <div className="mt-2 text-xs text-[#475569]">{check.estimatedFeeNote}</div>
+                  <div className="mt-2 text-xs text-[var(--ao-muted)]">{check.estimatedFeeNote}</div>
                 </div>
               );
             })}
           </div>
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 flex flex-col sm:flex-row gap-6">
+          <div className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-lg p-5 flex flex-col sm:flex-row gap-6">
             <div className="flex-1">
-              <label htmlFor="cancel-hrs" className="block text-xs font-medium text-[#475569] mb-1">
-                Contract Template — Hours Before Event: <span className="font-mono font-semibold text-[#0F172A]">{cancelHours}h</span>
+              <label htmlFor="cancel-hrs" className="block text-xs font-medium text-[var(--ao-muted)] mb-1">
+                Contract Template — Hours Before Event: <span className="font-mono font-semibold text-[var(--ao-ink)]">{cancelHours}h</span>
               </label>
-              <input id="cancel-hrs" type="range" min={0} max={96} value={cancelHours} onChange={(e) => setCancelHours(Number(e.target.value))} className="w-full accent-[#1D4ED8]" />
-              <label className="mt-2 flex items-center gap-2 text-xs text-[#334155]">
-                <input type="checkbox" checked={shiftStarted} onChange={(e) => setShiftStarted(e.target.checked)} className="accent-[#1D4ED8]" />
+              <input id="cancel-hrs" type="range" min={0} max={96} value={cancelHours} onChange={(e) => setCancelHours(Number(e.target.value))} className="w-full" />
+              <label className="mt-2 flex items-center gap-2 text-xs text-[var(--ao-ink-soft)]">
+                <input type="checkbox" checked={shiftStarted} onChange={(e) => setShiftStarted(e.target.checked)}  />
                 Shift already started (protects worker wages)
               </label>
             </div>
-            <div className="sm:w-72 p-4 bg-[#F8FAFC] border border-[#E2E8F0] rounded text-xs space-y-1">
-              <div className="text-[#475569]">{refundQuote.tierApplied}</div>
-              <div className="flex justify-between font-mono pt-1 border-t border-[#E2E8F0]">
+            <div className="sm:w-72 p-4 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded text-xs space-y-1">
+              <div className="text-[var(--ao-muted)]">{refundQuote.tierApplied}</div>
+              <div className="flex justify-between font-mono pt-1 border-t border-[var(--ao-border)]">
                 <span>Refundable</span>
-                <span className="font-semibold text-[#15803D]">{formatINR(refundQuote.refundablePaise)}</span>
+                <span className="font-semibold text-[var(--ao-success-fg)]">{formatINR(refundQuote.refundablePaise)}</span>
               </div>
             </div>
           </div>
