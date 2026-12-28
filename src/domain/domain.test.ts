@@ -8544,3 +8544,158 @@ test('[T-WAVE-V407L-01] Wave V4-07L: Unknown is not zero muster, rate-neutral GS
     'Sign In Again must dispatch best-effort logout before clearing local session with draft preservation'
   );
 });
+
+test('[T-WAVE-V408A1-02] Wave V4-08A.1 Commit 2: HttpOnly cookie bootstrap, X-CSRF-Token mutations, zero Bearer headers, and draft-safe re-auth', async () => {
+  const api = await import('./productApiClient');
+  const pilotOps = await import('./pilotOpsClient');
+  const waveR = await import('./waveRClient');
+  const fs = await import('fs');
+  const path = await import('path');
+
+  // 1. Session probe & cookie-mode login validation
+  assert.equal(
+    api.validateSessionProbeResponse({
+      authenticated: true,
+      authMethod: 'cookie',
+      csrfToken: 'csrf-tok-123',
+      expiresAt: '2026-12-28T20:00:00.000Z',
+      idleExpiresAt: '2026-12-28T18:30:00.000Z',
+      absoluteExpiresAt: '2026-12-28T20:00:00.000Z',
+      audience: 'product-v1',
+      persistenceMode: 'postgres',
+      user: {
+        sub: 'u-buyer-1',
+        tenantId: 't-a',
+        role: 'BUYER',
+        displayName: 'Ananya Rao',
+        propertyId: null,
+      },
+    }).ok,
+    true
+  );
+  assert.equal(
+    api.validateSessionProbeResponse({
+      authenticated: false,
+      csrfToken: null,
+      audience: 'product-v1',
+      persistenceMode: 'postgres',
+      user: { sub: 'u', tenantId: 't', role: 'BUYER', displayName: 'A' },
+    }).ok,
+    false
+  );
+  assert.equal(
+    api.validateLoginResponse({
+      csrfToken: 'csrf-from-login',
+      audience: 'product-v1',
+      persistenceMode: 'postgres',
+      user: { sub: 'u-1', tenantId: 't-1', role: 'BUYER', displayName: 'Ananya' },
+    }).ok,
+    true,
+    'Cookie-only login payload omitting raw token must still pass schema validation'
+  );
+
+  // 2. Auth/CSRF error classification triggers draft-safe re-auth while sparing QR errors & RBAC 403
+  assert.equal(api.shouldClearSessionForAuthError(401, 'SESSION_IDLE_TIMEOUT'), true);
+  assert.equal(api.shouldClearSessionForAuthError(401, 'SESSION_EXPIRED'), true);
+  assert.equal(api.shouldClearSessionForAuthError(401, 'TOKEN_REVOKED'), true);
+  assert.equal(api.shouldClearSessionForAuthError(401, 'UNAUTHORIZED'), true);
+  assert.equal(api.shouldClearSessionForAuthError(403, 'CSRF_INVALID'), true);
+  assert.equal(api.shouldClearSessionForAuthError(401, 'INVALID_QR_TOKEN'), false);
+  assert.equal(api.shouldClearSessionForAuthError(403, 'FORBIDDEN'), false);
+
+  // 3. In-memory CSRF store + buildCookieRequestHeaders
+  api.clearClientCsrfToken();
+  assert.equal(api.getClientCsrfToken(), null);
+  api.setClientCsrfToken('csrf-mem-abc');
+  assert.equal(api.getClientCsrfToken(), 'csrf-mem-abc');
+
+  const getHeaders = api.buildCookieRequestHeaders({ method: 'GET' });
+  assert.equal(getHeaders['X-CSRF-Token'], undefined);
+  assert.equal(getHeaders.Authorization, undefined);
+
+  const postHeaders = api.buildCookieRequestHeaders({ method: 'POST', hasJsonBody: true });
+  assert.equal(postHeaders['X-CSRF-Token'], 'csrf-mem-abc');
+  assert.equal(postHeaders['Content-Type'], 'application/json');
+  assert.equal(postHeaders.Authorization, undefined);
+
+  // 4. pilotOpsFetch & fetchHealthGate send credentials: 'include', X-CSRF-Token on mutations, and ZERO Bearer
+  const capturedCalls: Array<{ url: string; init: RequestInit | undefined }> = [];
+  const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    capturedCalls.push({ url, init });
+    if (url.includes('/api/wave-r/health-gate')) {
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          data: {
+            status: 'READY',
+            dbOk: true,
+            maintenanceMode: false,
+            schemaReady: true,
+            checkedAtUtc: '2026-12-28T10:00:00.000Z',
+            checkedAtIst: '2026-12-28 15:30 IST',
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    return new Response(JSON.stringify({ ok: true, data: [] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  await pilotOps.listShiftAlerts(api.COOKIE_SESSION_MARKER, mockFetch);
+  await pilotOps.createDpdpConsentBatch(
+    [
+      {
+        purpose: 'QR_ATTENDANCE',
+        granted: true,
+        requestType: 'CONSENT',
+        locale: 'en',
+        policyVersion: '2026-01',
+      },
+    ],
+    api.COOKIE_SESSION_MARKER,
+    mockFetch
+  );
+  await waveR.fetchHealthGate(api.COOKIE_SESSION_MARKER, mockFetch);
+
+  assert.equal(capturedCalls.length, 3);
+  for (const call of capturedCalls) {
+    assert.equal(call.init?.credentials, 'include', `Expected credentials: include for ${call.url}`);
+    const hdrs = (call.init?.headers ?? {}) as Record<string, string>;
+    assert.equal(hdrs.Authorization, undefined, `Must NOT send Authorization header for ${call.url}`);
+  }
+  const mutHdrs = (capturedCalls[1].init?.headers ?? {}) as Record<string, string>;
+  assert.equal(mutHdrs['X-CSRF-Token'], 'csrf-mem-abc');
+  api.clearClientCsrfToken();
+
+  // 5. Expiry countdown computation
+  const nowMs = Date.parse('2026-12-28T10:00:00.000Z');
+  assert.equal(api.computeSecondsRemainingFromIso('2026-12-28T10:05:00.000Z', nowMs), 300);
+  assert.equal(api.computeSecondsRemainingFromIso('2026-12-28T09:59:00.000Z', nowMs), 0);
+  assert.equal(api.computeSecondsRemainingFromIso(null, nowMs), null);
+
+  // 6. Static browser security audit across migrated React files
+  const root = path.resolve(import.meta.dirname, '../..');
+  for (const relPath of [
+    'src/App.tsx',
+    'src/domain/productApiClient.ts',
+    'src/domain/pilotOpsClient.ts',
+    'src/domain/waveRClient.ts',
+    'src/components/AdminControlsPanel.tsx',
+    'src/components/TeamLeadOpsPanel.tsx',
+    'src/views/ProductShellView.tsx',
+  ]) {
+    const src = fs.readFileSync(path.join(root, relPath), 'utf8');
+    assert.ok(!/Authorization\s*:\s*`Bearer/i.test(src), `${relPath} must not emit Authorization: Bearer`);
+    assert.ok(!/headers\.Authorization\s*=/.test(src), `${relPath} must not assign headers.Authorization`);
+    assert.ok(!/\blocalStorage\b/.test(src), `${relPath} must not use localStorage`);
+    assert.ok(!/\bsessionStorage\b/.test(src), `${relPath} must not use sessionStorage`);
+  }
+  const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
+  assert.ok(shellSrc.includes("'/api/v1/auth/session'"), 'ProductShellView must bootstrap via /api/v1/auth/session');
+  assert.ok(shellSrc.includes("credentials: 'include'"), 'ProductShellView must use credentials: include');
+});
+

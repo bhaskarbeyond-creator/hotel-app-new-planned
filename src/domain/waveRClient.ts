@@ -211,7 +211,8 @@ export async function fetchHealthGate(
   try {
     const res = await fn('/api/wave-r/health-gate', {
       method: 'GET',
-      headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
       cache: 'no-store',
     });
     const parsed = (await res.json()) as {

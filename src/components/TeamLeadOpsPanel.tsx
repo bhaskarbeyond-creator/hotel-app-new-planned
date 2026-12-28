@@ -22,7 +22,7 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react';
-import type { ClientSessionUser } from '../domain/productApiClient';
+import { buildCookieRequestHeaders, type ClientSessionUser } from '../domain/productApiClient';
 import { Button, StatusPill, SurfaceCard, ZeroFeeTrustShield } from '../ui';
 
 export type TeamLeadTabId = 'rotation' | 'attestations' | 'bonus';
@@ -107,17 +107,18 @@ function formatInr(paise: number): string {
 
 async function apiJson<T>(
   path: string,
-  token: string,
+  _token: string,
   opts: { method?: string; body?: unknown } = {}
 ): Promise<{ ok: true; data: T } | { ok: false; code: string; error: string }> {
-  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
-  let payload: string | undefined;
-  if (opts.body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-    payload = JSON.stringify(opts.body);
-  }
+  const method = opts.method ?? 'GET';
+  const payload = opts.body !== undefined ? JSON.stringify(opts.body) : undefined;
+  const headers = buildCookieRequestHeaders({
+    method,
+    hasJsonBody: opts.body !== undefined,
+  });
   const res = await fetch(path, {
-    method: opts.method ?? 'GET',
+    method,
+    credentials: 'include',
     headers,
     body: payload,
   });

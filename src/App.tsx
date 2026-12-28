@@ -138,7 +138,7 @@ function AppShell() {
   const [zipLoading, setZipLoading] = useState(false);
   const [zipSummary, setZipSummary] = useState<ZipBuildSummary | null>(null);
   const [zipError, setZipError] = useState('');
-  // A51-07 & A511-03: Shared in-memory product session state ONLY (no browser storage APIs).
+  // A51-07 & A511-03: Shared in-memory product session state ONLY (non-secret cookie marker + profile; zero raw tokens/storage).
   const [productAuthToken, setProductAuthToken] = useState<string | null>(null);
   const [productAuthUser, setProductAuthUser] = useState<ClientSessionUser | null>(null);
   const [productSelectedBookingId, setProductSelectedBookingId] = useState<string | null>(null);
@@ -148,6 +148,7 @@ function AppShell() {
   const handleProductAuthTokenChange = (next: string | null) => {
     setProductAuthToken(next);
     if (!next) {
+      void import('./domain/productApiClient').then((m) => m.clearClientCsrfToken());
       setProductAuthUser(null);
       setProductSelectedBookingId(null);
     }

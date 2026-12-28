@@ -8,6 +8,7 @@
  */
 
 import * as z from 'zod/mini';
+import { buildCookieRequestHeaders } from './productApiClient';
 
 export type PilotOpsMode = 'LIVE' | 'OFFLINE';
 
@@ -206,17 +207,14 @@ export function reconcileConsentStateFromHistory(
   return state;
 }
 
-function buildHeaders(authToken?: string | null, hasJsonBody?: boolean): HeadersInit {
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-  };
-  if (hasJsonBody) {
-    headers['Content-Type'] = 'application/json';
-  }
-  if (authToken && authToken.trim().length > 0) {
-    headers.Authorization = `Bearer ${authToken.trim()}`;
-  }
-  return headers;
+function buildHeaders(
+  method: string,
+  hasJsonBody?: boolean
+): HeadersInit {
+  return buildCookieRequestHeaders({
+    method,
+    hasJsonBody,
+  });
 }
 
 export async function pilotOpsFetch<T>(
@@ -240,11 +238,13 @@ export async function pilotOpsFetch<T>(
     };
   }
 
+  const method = options.method ?? 'GET';
   let res: Response;
   try {
     res = await fetchFn(path, {
-      method: options.method ?? 'GET',
-      headers: buildHeaders(options.authToken, options.body !== undefined),
+      method,
+      credentials: 'include',
+      headers: buildHeaders(method, options.body !== undefined),
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       cache: 'no-store',
     });

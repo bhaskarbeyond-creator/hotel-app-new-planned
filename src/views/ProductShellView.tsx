@@ -55,12 +55,18 @@ import {
   type OfflineActionRecord,
 } from '../domain/offlineActionQueue';
 import {
+  COOKIE_SESSION_MARKER,
+  buildCookieRequestHeaders,
   classifyOfflineRetryError,
+  computeSecondsRemainingFromIso,
   createDetailRequestTracker,
   createSelectionNavTracker,
   createSessionGenGuard,
+  formatReauthBannerMessage,
+  getClientCsrfToken,
   isClockConfirmationMatched,
-  shouldClearSessionFor401,
+  setClientCsrfToken,
+  shouldClearSessionForAuthError,
   shouldMarkQrRedeemed,
   shouldPreserveDraftForIdentity,
   validateAssignmentMutationResponse,
@@ -76,6 +82,7 @@ import {
   validateLogoutResponse,
   validateReportMutationResponse,
   validateReportReviewResponse,
+  validateSessionProbeResponse,
   validateSessionUser,
   type ClientAssignmentItem as AssignmentItem,
   type ClientBookingDetail as BookingDetail,
@@ -340,7 +347,7 @@ export function ProductShellView({
   const loginEmailInputRef = useRef<HTMLInputElement | null>(null);
   const tenantInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Bearer session token and user identity stay strictly in React memory (no browser storage APIs).
+  // HttpOnly cookie session marker, CSRF token, and user identity stay strictly in React memory (zero raw Bearer tokens, zero browser storage APIs).
   const [token, setTokenState] = useState<string | null>(authToken ?? null);
   const setToken = useCallback(
     (next: string | null) => {
@@ -349,6 +356,11 @@ export function ProductShellView({
     },
     [onAuthTokenChange]
   );
+  const csrfTokenRef = useRef<string | null>(getClientCsrfToken());
+  const setCsrfToken = useCallback((next: string | null) => {
+    setClientCsrfToken(next);
+    csrfTokenRef.current = getClientCsrfToken();
+  }, []);
   const [user, setUserState] = useState<SessionUser | null>(authToken ? (authUser ?? null) : null);
   const setUser = useCallback(
     (next: SessionUser | null) => {
@@ -792,6 +804,7 @@ export function ProductShellView({
         setPreservedDraft(null);
       }
       setToken(null);
+      setCsrfToken(null);
       setUser(null);
       setPassword('');
       setLoginLoading(false);
@@ -832,7 +845,7 @@ export function ProductShellView({
       }
       setApiError(notice ?? null);
     },
-    [resetDrafts, setToken, setUser]
+    [resetDrafts, setCsrfToken, setToken, setUser]
   );
 
   const handleRoleSwitch = useCallback(
@@ -886,20 +899,20 @@ export function ProductShellView({
         }
         options.externalSignal.addEventListener('abort', onExternalAbort, { once: true });
       }
-      const headers: Record<string, string> = {
-        Accept: 'application/json',
-        ...(options.headers ?? {}),
-      };
-      if (options.body !== undefined) {
-        headers['Content-Type'] = 'application/json';
-      }
-      const activeToken = options.overrideToken !== undefined ? options.overrideToken : token;
-      if (activeToken) {
-        headers.Authorization = `Bearer ${activeToken}`;
-      }
+      const method = options.method ?? 'GET';
+      const headers = buildCookieRequestHeaders({
+        method,
+        csrfToken: csrfTokenRef.current,
+        includeCsrf: path !== '/api/v1/auth/login',
+        hasJsonBody: options.body !== undefined,
+        extraHeaders: options.headers,
+      });
+      const hasActiveSession =
+        options.overrideToken !== undefined ? Boolean(options.overrideToken) : Boolean(token);
       try {
         const res = await fetch(path, {
-          method: options.method ?? 'GET',
+          method,
+          credentials: 'include',
           headers,
           body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
           signal: controller.signal,
@@ -979,17 +992,19 @@ export function ProductShellView({
           if (res.status === 429) {
             setCooldownSeconds(safeRetry ?? 30);
           }
-          // V14.39 (`P1-OFFLINE-01`): Never clear session on QR-domain 401s like INVALID_QR_TOKEN
+          // V14.39 / V4-08A.1: Never clear session on QR-domain 401s like INVALID_QR_TOKEN;
+          // clear with draft preservation on genuine 401 session errors and 403 CSRF_INVALID.
           if (
-            shouldClearSessionFor401(res.status, code) &&
-            activeToken &&
-            path !== '/api/v1/auth/login'
+            shouldClearSessionForAuthError(res.status, code) &&
+            hasActiveSession &&
+            path !== '/api/v1/auth/login' &&
+            path !== '/api/v1/auth/session'
           ) {
             clearSession(
               {
-                status: 401,
+                status: res.status,
                 code,
-                message: `Session rejected (${code}). Please sign in again.`,
+                message: formatReauthBannerMessage(code),
               },
               { preserveDraft: true }
             );
@@ -1073,34 +1088,52 @@ export function ProductShellView({
     [apiFetch, selectedWorkerId, setPersistenceMode]
   );
 
-  // A511-03: Hydrate session identity from /api/v1/me (or refresh bookings) when remounting with an active token
+  // V4-08A.1: Authoritative session bootstrap via GET /api/v1/auth/session using HttpOnly cookie
   const restoredOnMountRef = useRef(false);
   useEffect(() => {
-    if (restoredOnMountRef.current || !token) return;
+    if (restoredOnMountRef.current) return;
     restoredOnMountRef.current = true;
     const opGen = sessionGuardRef.current.current();
-    if (userRef.current) {
-      void loadBookings({ activeToken: token, opGen });
+    if (token && userRef.current && csrfTokenRef.current) {
+      void loadBookings({ activeToken: COOKIE_SESSION_MARKER, opGen });
       return;
     }
-    setLoginLoading(true);
     void (async () => {
-      const meRes = await apiFetch('/api/v1/me', validateSessionUser, {
-        overrideToken: token,
+      const sessionRes = await apiFetch('/api/v1/auth/session', validateSessionProbeResponse, {
+        overrideToken: null,
         expectedGen: opGen,
       });
       if (!sessionGuardRef.current.isCurrent(opGen)) return;
-      setLoginLoading(false);
-      if (!meRes.ok) {
-        if (!meRes.aborted && meRes.error.status !== 401) {
-          setApiError(meRes.error);
+      if (!sessionRes.ok) {
+        if (token) {
+          clearSession();
         }
         return;
       }
-      setUser(meRes.data);
-      await loadBookings({ activeToken: token, opGen });
+      setCsrfToken(sessionRes.data.csrfToken ?? null);
+      setToken(COOKIE_SESSION_MARKER);
+      setAudience(sessionRes.data.audience);
+      setPersistenceMode(sessionRes.data.persistenceMode);
+      setUser(sessionRes.data.user);
+      const secs = computeSecondsRemainingFromIso(
+        sessionRes.data.idleExpiresAt ?? sessionRes.data.expiresAt ?? null
+      );
+      if (secs !== null) {
+        setSessionSecondsRemaining(secs);
+      }
+      await loadBookings({ activeToken: COOKIE_SESSION_MARKER, opGen });
     })();
-  }, [token, apiFetch, loadBookings, setUser]);
+  }, [
+    token,
+    apiFetch,
+    loadBookings,
+    clearSession,
+    setAudience,
+    setCsrfToken,
+    setPersistenceMode,
+    setToken,
+    setUser,
+  ]);
 
   const loadBookingDetail = useCallback(
     async (bookingId: string, activeToken?: string | null, opGen?: number): Promise<boolean> => {
@@ -1164,14 +1197,21 @@ export function ProductShellView({
       if (!loginRes.aborted) setApiError(loginRes.error);
       return;
     }
-    const issuedToken = loginRes.data.token;
     setPassword('');
-    setToken(issuedToken);
+    // Hold ONLY non-secret cookie session marker + session-bound CSRF token in memory (zero raw Bearer token).
+    setCsrfToken(loginRes.data.csrfToken ?? null);
+    setToken(COOKIE_SESSION_MARKER);
     setAudience(loginRes.data.audience);
     setPersistenceMode(loginRes.data.persistenceMode);
+    const initialSecs = computeSecondsRemainingFromIso(
+      loginRes.data.idleExpiresAt ?? loginRes.data.expiresAt ?? null
+    );
+    if (initialSecs !== null) {
+      setSessionSecondsRemaining(initialSecs);
+    }
 
     const meRes = await apiFetch('/api/v1/me', validateSessionUser, {
-      overrideToken: issuedToken,
+      overrideToken: COOKIE_SESSION_MARKER,
       expectedGen: opGen,
     });
     if (!sessionGuardRef.current.isCurrent(opGen)) return;
@@ -1202,7 +1242,7 @@ export function ProductShellView({
     if (standalone && onNavigate) {
       onNavigate(ROLE_ROUTE[meRes.data.role]);
     }
-    await loadBookings({ activeToken: issuedToken, opGen });
+    await loadBookings({ activeToken: COOKIE_SESSION_MARKER, opGen });
   };
 
   const handleLogout = async () => {
@@ -1216,7 +1256,7 @@ export function ProductShellView({
     });
     if (!sessionGuardRef.current.isCurrent(opGen)) return;
     setActionBusy(false);
-    if (!res.ok && !res.aborted && res.error.status !== 401) {
+    if (!res.ok && !res.aborted && res.error.status !== 401 && res.error.status !== 403) {
       setApiError(res.error);
       return;
     }
@@ -1245,7 +1285,7 @@ export function ProductShellView({
         : undefined
     );
     if (!queueCleanupError) {
-      setToast('Signed out, cancelled in-flight requests, cleared drafts/offline queue, and revoked session token.');
+      setToast('Signed out, cancelled in-flight requests, cleared drafts/offline queue, and revoked cookie session.');
     }
     if (standalone && onNavigate) {
       onNavigate('/login');
@@ -1811,14 +1851,25 @@ export function ProductShellView({
   const renderApiError = () => {
     if (!apiError) return null;
     const upperCode = apiError.code.toUpperCase();
-    if (apiError.status === 401) {
+    if (apiError.status === 401 || (apiError.status === 403 && upperCode === 'CSRF_INVALID')) {
       return (
-        <UnauthenticatedCard
-          title={t('state.401-unauth.title')}
-          message={`${apiError.code} — ${apiError.message}`}
-          actionLabel={t('state.401-unauth.cta')}
-          onAction={() => loginEmailInputRef.current?.focus()}
-        />
+        <div className="space-y-2" data-testid="reauth-session-banner">
+          <UnauthenticatedCard
+            title={t('state.401-unauth.title')}
+            message={`${apiError.code} — ${apiError.message}`}
+            actionLabel={t('state.401-unauth.cta')}
+            onAction={() => loginEmailInputRef.current?.focus()}
+          />
+          {!user && preservedDraft && (
+            <p
+              role="status"
+              data-testid="reauth-draft-preserved-note"
+              className="text-xs text-[var(--ao-warn-fg)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-md)] px-3 py-2"
+            >
+              Unsaved form draft preserved safely in tab memory. Re-enter your password below for the same account to restore it.
+            </p>
+          )}
+        </div>
       );
     }
     if (
@@ -4013,7 +4064,7 @@ export function ProductShellView({
             {CITY_LAUNCH_REGISTRY.map((c) => `${c.name} (${c.code}${c.launchStatus === 'PILOT' ? ' · Pilot #1' : ''})`).join(', ')} — Currency: INR, Timezone: Asia/Kolkata.
           </p>
           <p>
-            <strong className="text-[var(--ao-ink)]">Privacy &amp; Grievance (DPDP Act 2023):</strong> Synthetic pilot data only; session Bearer tokens are kept strictly in memory, cancelled on logout, and durably revoked server-side. Grievance Officer contact: pending pilot entity incorporation.
+            <strong className="text-[var(--ao-ink)]">Privacy &amp; Grievance (DPDP Act 2023):</strong> Synthetic pilot data only; sessions use HttpOnly cookies with session-bound CSRF tokens, in-flight requests are aborted on logout, and sessions are durably revoked server-side. Grievance Officer contact: pending pilot entity incorporation.
           </p>
           <p>
             <strong className="text-[var(--ao-ink)]">FY 2026–27 Tax &amp; SAC Notice:</strong> TDS reference{' '}
@@ -4255,13 +4306,15 @@ export function ProductShellView({
                     disabled={reauthBusy}
                     onClick={() => {
                       const activeToken = token;
+                      const activeCsrf = csrfTokenRef.current;
                       if (activeToken && typeof fetch === 'function') {
                         void fetch('/api/v1/auth/logout', {
                           method: 'POST',
-                          headers: {
-                            Accept: 'application/json',
-                            Authorization: `Bearer ${activeToken}`,
-                          },
+                          credentials: 'include',
+                          headers: buildCookieRequestHeaders({
+                            method: 'POST',
+                            csrfToken: activeCsrf,
+                          }),
                           keepalive: true,
                         }).catch(() => undefined);
                       }

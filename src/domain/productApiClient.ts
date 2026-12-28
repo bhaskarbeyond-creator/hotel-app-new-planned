@@ -117,10 +117,81 @@ export interface ClientBookingsListResponse {
 }
 
 export interface ClientLoginResponse {
-  token: string;
+  token?: string;
+  csrfToken?: string | null;
+  expiresAt?: string;
+  idleExpiresAt?: string | null;
+  absoluteExpiresAt?: string | null;
   audience: typeof EXPECTED_PRODUCT_AUDIENCE;
   persistenceMode: ClientPersistenceMode;
   user: ClientSessionUser;
+}
+
+export interface ClientSessionProbeResponse {
+  authenticated: true;
+  authMethod?: 'cookie' | 'bearer';
+  csrfToken: string | null;
+  expiresAt?: string | null;
+  idleExpiresAt?: string | null;
+  absoluteExpiresAt?: string | null;
+  audience: typeof EXPECTED_PRODUCT_AUDIENCE;
+  persistenceMode: ClientPersistenceMode;
+  user: ClientSessionUser;
+}
+
+// Non-secret sentinel marker indicating an active HttpOnly cookie session
+// without holding any raw Bearer or session secret in JS memory.
+export const COOKIE_SESSION_MARKER = 'cookie-session' as const;
+
+export function isCookieSessionMarker(value: string | null | undefined): boolean {
+  return value === COOKIE_SESSION_MARKER;
+}
+
+let inMemoryCsrfToken: string | null = null;
+
+export function setClientCsrfToken(token: string | null | undefined): void {
+  const trimmed = typeof token === 'string' ? token.trim() : '';
+  inMemoryCsrfToken = trimmed.length > 0 ? trimmed : null;
+}
+
+export function getClientCsrfToken(): string | null {
+  return inMemoryCsrfToken;
+}
+
+export function clearClientCsrfToken(): void {
+  inMemoryCsrfToken = null;
+}
+
+export function isStateChangingMethod(method?: string): boolean {
+  const upper = (method ?? 'GET').trim().toUpperCase();
+  return upper === 'POST' || upper === 'PUT' || upper === 'PATCH' || upper === 'DELETE';
+}
+
+export function buildCookieRequestHeaders(options: {
+  method?: string;
+  csrfToken?: string | null;
+  includeCsrf?: boolean;
+  hasJsonBody?: boolean;
+  extraHeaders?: Record<string, string>;
+}): Record<string, string> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    ...(options.extraHeaders ?? {}),
+  };
+  if (options.hasJsonBody) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const activeCsrf =
+    options.csrfToken !== undefined ? options.csrfToken : getClientCsrfToken();
+  if (
+    options.includeCsrf !== false &&
+    isStateChangingMethod(options.method) &&
+    typeof activeCsrf === 'string' &&
+    activeCsrf.trim().length > 0
+  ) {
+    headers['X-CSRF-Token'] = activeCsrf.trim();
+  }
+  return headers;
 }
 
 export interface ClientLogoutResponse {
@@ -436,6 +507,46 @@ export function shouldClearSessionFor401(status: number, errorCode: string): boo
   return true;
 }
 
+/**
+ * Determines whether an HTTP error must invalidate the active cookie session
+ * and prompt draft-preserving re-authentication. Clears on genuine 401 session
+ * failures (SESSION_IDLE_TIMEOUT, SESSION_EXPIRED, TOKEN_REVOKED, UNAUTHORIZED)
+ * as well as `403 CSRF_INVALID`, while never clearing on QR-domain 401s or
+ * ordinary RBAC `403 FORBIDDEN`.
+ */
+export function shouldClearSessionForAuthError(status: number, errorCode: string): boolean {
+  if (shouldClearSessionFor401(status, errorCode)) return true;
+  const upper = errorCode.trim().toUpperCase();
+  return status === 403 && upper === 'CSRF_INVALID';
+}
+
+export function computeSecondsRemainingFromIso(
+  expiresAtIso: string | null | undefined,
+  nowMs: number = Date.now()
+): number | null {
+  if (typeof expiresAtIso !== 'string' || !expiresAtIso.trim()) return null;
+  const ms = Date.parse(expiresAtIso);
+  if (!Number.isFinite(ms)) return null;
+  return Math.max(0, Math.floor((ms - nowMs) / 1000));
+}
+
+export function formatReauthBannerMessage(errorCode: string): string {
+  const upper = errorCode.trim().toUpperCase();
+  if (upper === 'SESSION_IDLE_TIMEOUT') {
+    return 'Session timed out due to inactivity (SESSION_IDLE_TIMEOUT). Sign in again to continue.';
+  }
+  if (upper === 'SESSION_EXPIRED') {
+    return 'Session expired (SESSION_EXPIRED). Sign in again to continue.';
+  }
+  if (upper === 'TOKEN_REVOKED') {
+    return 'Session was signed out or revoked (TOKEN_REVOKED). Sign in again to continue.';
+  }
+  if (upper === 'CSRF_INVALID') {
+    return 'Session security token expired or mismatched (CSRF_INVALID). Sign in again to continue.';
+  }
+  return `Session rejected (${errorCode}). Please sign in again.`;
+}
+
 export type OfflineRetryErrorKind =
   | 'AUTH_REQUIRED'
   | 'QR_ALREADY_USED'
@@ -630,7 +741,23 @@ export const disputeItemSchema = z.object({
 });
 
 export const loginResponseSchema = z.object({
-  token: nonEmptyStringSchema,
+  token: z.optional(nonEmptyStringSchema),
+  csrfToken: z.optional(z.nullable(nonEmptyStringSchema)),
+  expiresAt: z.optional(nonEmptyStringSchema),
+  idleExpiresAt: z.optional(z.nullable(nonEmptyStringSchema)),
+  absoluteExpiresAt: z.optional(z.nullable(nonEmptyStringSchema)),
+  audience: z.literal(EXPECTED_PRODUCT_AUDIENCE),
+  persistenceMode: persistenceModeSchema,
+  user: sessionUserSchema,
+});
+
+export const sessionProbeResponseSchema = z.object({
+  authenticated: z.literal(true),
+  authMethod: z.optional(z.enum(['cookie', 'bearer'])),
+  csrfToken: z.nullable(nonEmptyStringSchema),
+  expiresAt: z.optional(z.nullable(nonEmptyStringSchema)),
+  idleExpiresAt: z.optional(z.nullable(nonEmptyStringSchema)),
+  absoluteExpiresAt: z.optional(z.nullable(nonEmptyStringSchema)),
   audience: z.literal(EXPECTED_PRODUCT_AUDIENCE),
   persistenceMode: persistenceModeSchema,
   user: sessionUserSchema,
@@ -745,7 +872,42 @@ export function validateLoginResponse(payload: unknown): ValidationResult<Client
   return {
     ok: true,
     value: {
-      token: res.value.token,
+      ...(res.value.token !== undefined ? { token: res.value.token } : {}),
+      ...(res.value.csrfToken !== undefined ? { csrfToken: res.value.csrfToken } : {}),
+      ...(res.value.expiresAt !== undefined ? { expiresAt: res.value.expiresAt } : {}),
+      ...(res.value.idleExpiresAt !== undefined ? { idleExpiresAt: res.value.idleExpiresAt } : {}),
+      ...(res.value.absoluteExpiresAt !== undefined
+        ? { absoluteExpiresAt: res.value.absoluteExpiresAt }
+        : {}),
+      audience: res.value.audience,
+      persistenceMode: res.value.persistenceMode,
+      user: {
+        sub: res.value.user.sub,
+        tenantId: res.value.user.tenantId,
+        role: res.value.user.role,
+        displayName: res.value.user.displayName,
+        propertyId: res.value.user.propertyId ?? null,
+      },
+    },
+  };
+}
+
+export function validateSessionProbeResponse(
+  payload: unknown
+): ValidationResult<ClientSessionProbeResponse> {
+  const res = runZodValidator(sessionProbeResponseSchema, payload, 'Session probe response');
+  if (!res.ok) return res;
+  return {
+    ok: true,
+    value: {
+      authenticated: res.value.authenticated,
+      ...(res.value.authMethod !== undefined ? { authMethod: res.value.authMethod } : {}),
+      csrfToken: res.value.csrfToken,
+      ...(res.value.expiresAt !== undefined ? { expiresAt: res.value.expiresAt } : {}),
+      ...(res.value.idleExpiresAt !== undefined ? { idleExpiresAt: res.value.idleExpiresAt } : {}),
+      ...(res.value.absoluteExpiresAt !== undefined
+        ? { absoluteExpiresAt: res.value.absoluteExpiresAt }
+        : {}),
       audience: res.value.audience,
       persistenceMode: res.value.persistenceMode,
       user: {

@@ -357,14 +357,16 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
   test('behavioral regressions: authenticated Buyer Muster shows honest unavailable states and CommandPalette traps & restores focus', async ({
     page,
   }) => {
+    let loggedIn = false;
     await page.route('**/api/v1/**', async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname === '/api/v1/auth/login') {
+        loggedIn = true;
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify({
-            token: 'smoke-buyer-token',
+            csrfToken: 'smoke-csrf-token-1',
             audience: 'product-v1',
             persistenceMode: 'memory',
             user: {
@@ -375,6 +377,44 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
               propertyId: null,
             },
           }),
+        });
+        return;
+      }
+      if (url.pathname === '/api/v1/auth/session') {
+        if (!loggedIn) {
+          await route.fulfill({
+            status: 401,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'AUTH_REQUIRED' }),
+          });
+          return;
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            authenticated: true,
+            authMethod: 'cookie',
+            csrfToken: 'smoke-csrf-token-1',
+            audience: 'product-v1',
+            persistenceMode: 'memory',
+            user: {
+              sub: 'buyer-smoke-1',
+              tenantId: 'tenant-smoke-a',
+              role: 'BUYER',
+              displayName: 'Grand Palace Buyer',
+              propertyId: null,
+            },
+          }),
+        });
+        return;
+      }
+      if (url.pathname === '/api/v1/auth/logout') {
+        loggedIn = false;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ loggedOut: true, persistenceMode: 'memory' }),
         });
         return;
       }
@@ -447,4 +487,235 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     await expect(dialog).toHaveCount(0);
     await expect(trigger).toBeFocused();
   });
+
+  test('Wave V4-08A.1: cookie session survives reload, attaches X-CSRF-Token without Bearer, preserves draft on idle/CSRF re-auth, and revokes on logout', async ({
+    page,
+  }) => {
+    let activeCookieSession: { csrfToken: string; loginCount: number } | null = null;
+    let simulateIdleExpiryOnNextBookingPost = false;
+    const observedAuthHeaders: Array<string | undefined> = [];
+    const observedBookingPostCsrf: string[] = [];
+    const observedLogoutCsrf: string[] = [];
+    const createdBookings: Array<Record<string, unknown>> = [];
+
+    const buyerUser = {
+      sub: 'buyer-cookie-1',
+      tenantId: 'tenant-cookie-a',
+      role: 'BUYER',
+      displayName: 'Ananya Rao',
+      propertyId: null,
+    };
+
+    await page.route('**/api/v1/**', async (route) => {
+      const req = route.request();
+      const hdrs = req.headers();
+      observedAuthHeaders.push(hdrs.authorization);
+      const url = new URL(req.url());
+
+      if (url.pathname === '/api/v1/auth/login' && req.method() === 'POST') {
+        const nextCount = (activeCookieSession?.loginCount ?? 0) + 1;
+        const csrfToken = `csrf-cookie-gen-${nextCount}`;
+        activeCookieSession = { csrfToken, loginCount: nextCount };
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            csrfToken,
+            expiresAt: new Date(Date.now() + 8 * 3600_000).toISOString(),
+            idleExpiresAt: new Date(Date.now() + 1800_000).toISOString(),
+            absoluteExpiresAt: new Date(Date.now() + 8 * 3600_000).toISOString(),
+            audience: 'product-v1',
+            persistenceMode: 'postgres',
+            user: buyerUser,
+          }),
+        });
+        return;
+      }
+
+      if (url.pathname === '/api/v1/auth/session' && req.method() === 'GET') {
+        if (!activeCookieSession) {
+          await route.fulfill({
+            status: 401,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'AUTH_REQUIRED' }),
+          });
+          return;
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            authenticated: true,
+            authMethod: 'cookie',
+            csrfToken: activeCookieSession.csrfToken,
+            expiresAt: new Date(Date.now() + 8 * 3600_000).toISOString(),
+            idleExpiresAt: new Date(Date.now() + 1800_000).toISOString(),
+            absoluteExpiresAt: new Date(Date.now() + 8 * 3600_000).toISOString(),
+            audience: 'product-v1',
+            persistenceMode: 'postgres',
+            user: buyerUser,
+          }),
+        });
+        return;
+      }
+
+      if (url.pathname === '/api/v1/auth/logout' && req.method() === 'POST') {
+        const sentCsrf = hdrs['x-csrf-token'] ?? '';
+        observedLogoutCsrf.push(sentCsrf);
+        if (!activeCookieSession || sentCsrf !== activeCookieSession.csrfToken) {
+          await route.fulfill({
+            status: 403,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'CSRF_INVALID' }),
+          });
+          return;
+        }
+        activeCookieSession = null;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ loggedOut: true, persistenceMode: 'postgres' }),
+        });
+        return;
+      }
+
+      if (!activeCookieSession) {
+        await route.fulfill({
+          status: 401,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'UNAUTHORIZED' }),
+        });
+        return;
+      }
+
+      if (url.pathname === '/api/v1/me') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(buyerUser),
+        });
+        return;
+      }
+
+      if (url.pathname === '/api/v1/bookings' && req.method() === 'GET') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            items: createdBookings,
+            nextCursor: null,
+            total: createdBookings.length,
+            availableWorkers: [],
+            persistenceMode: 'postgres',
+          }),
+        });
+        return;
+      }
+
+      if (url.pathname === '/api/v1/bookings' && req.method() === 'POST') {
+        const sentCsrf = hdrs['x-csrf-token'] ?? '';
+        observedBookingPostCsrf.push(sentCsrf);
+        if (simulateIdleExpiryOnNextBookingPost) {
+          simulateIdleExpiryOnNextBookingPost = false;
+          activeCookieSession = null;
+          await route.fulfill({
+            status: 401,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'SESSION_IDLE_TIMEOUT' }),
+          });
+          return;
+        }
+        if (sentCsrf !== activeCookieSession.csrfToken) {
+          await route.fulfill({
+            status: 403,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'CSRF_INVALID' }),
+          });
+          return;
+        }
+        const body = (req.postDataJSON() ?? {}) as Record<string, unknown>;
+        const booking = {
+          id: `bk-cookie-${createdBookings.length + 1}`,
+          tenantId: buyerUser.tenantId,
+          buyerUserId: buyerUser.sub,
+          agencyTenantId: null,
+          propertyId: 'prop-1',
+          title: String(body.title ?? 'Booking'),
+          roleCode: String(body.roleCode ?? 'BANQUET_SERVER'),
+          headcount: Number(body.headcount ?? 6),
+          startsAt: String(body.startsAt ?? new Date(Date.now() + 3600_000).toISOString()),
+          endsAt: String(body.endsAt ?? new Date(Date.now() + 7200_000).toISOString()),
+          status: 'OPEN',
+          rowVersion: 1,
+          createdAt: new Date().toISOString(),
+        };
+        createdBookings.unshift(booking);
+        await route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({ booking }),
+        });
+        return;
+      }
+
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: false, error: 'Live feed unavailable in static smoke preview' }),
+      });
+    });
+
+    await page.goto('/buyer');
+    await page.locator('#product-password').fill('smoke-pass-123');
+    await page.getByRole('button', { name: /^Sign In$/i }).click();
+    await expect(page.getByTestId('buyer-muster-panel')).toBeVisible();
+
+    // 1. Reload /buyer — session MUST restore via GET /api/v1/auth/session cookie bootstrap
+    await page.reload();
+    await expect(page.getByTestId('buyer-muster-panel')).toBeVisible();
+
+    // 2. Verify zero Bearer/tokens in localStorage or sessionStorage
+    const storageDump = await page.evaluate(() => ({
+      ls: JSON.stringify({ ...localStorage }),
+      ss: JSON.stringify({ ...sessionStorage }),
+    }));
+    expect(storageDump.ls).not.toMatch(/Bearer|csrf|smoke-pass|cookie-session/i);
+    expect(storageDump.ss).not.toMatch(/Bearer|csrf|smoke-pass|cookie-session/i);
+
+    // 3. Submit a booking mutation -> verifies X-CSRF-Token is sent
+    await page.getByRole('button', { name: 'New Booking' }).first().click();
+    await page.locator('#new-booking-title').fill('Jubilee Terrace Cocktail Night');
+    await page.getByRole('button', { name: /Create Booking/i }).click();
+    await expect(page.getByText('Jubilee Terrace Cocktail Night').first()).toBeVisible();
+    expect(observedBookingPostCsrf[0]).toBe('csrf-cookie-gen-1');
+
+    // 4. Simulate 401 SESSION_IDLE_TIMEOUT during a mutation while an unsaved draft is typed
+    simulateIdleExpiryOnNextBookingPost = true;
+    await page.locator('#new-booking-title').fill('Unsaved Draft Preserved Across Idle');
+    await page.getByRole('button', { name: /Create Booking/i }).click();
+    await expect(page.getByTestId('reauth-session-banner')).toBeVisible();
+    await expect(page.getByTestId('reauth-draft-preserved-note')).toBeVisible();
+    await expect(page.locator('#product-password')).toBeVisible();
+
+    // Re-authenticate -> rotated CSRF token issued & preserved draft bar available
+    await page.locator('#product-password').fill('smoke-pass-123');
+    await page.getByRole('button', { name: /^Sign In$/i }).click();
+    await expect(page.getByTestId('buyer-muster-panel')).toBeVisible();
+    await page.getByRole('button', { name: 'New Booking' }).first().click();
+    await page.getByRole('button', { name: /Create Booking/i }).click();
+    await expect(page.getByText('Unsaved Draft Preserved Across Idle').first()).toBeVisible();
+    expect(observedBookingPostCsrf[2]).toBe('csrf-cookie-gen-2');
+
+    // 5. Logout revokes session with rotated X-CSRF-Token and stays signed out across reload
+    await page.getByRole('button', { name: /Sign Out/i }).first().click();
+    await expect(page.locator('#product-password')).toBeVisible();
+    expect(observedLogoutCsrf).toEqual(['csrf-cookie-gen-2']);
+
+    await page.reload();
+    await expect(page.locator('#product-password')).toBeVisible();
+
+    // 6. Assert zero Authorization: Bearer headers ever sent by React browser session
+    expect(observedAuthHeaders.filter(Boolean)).toEqual([]);
+  });
 });
+
