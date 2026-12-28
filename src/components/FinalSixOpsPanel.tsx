@@ -5,7 +5,7 @@
  * Security & Accessibility Invariants:
  *   - ₹0 worker fee forever; ZERO worker wallets; ZERO raw phone/email/PAN/Aadhaar/GPS/secrets.
  *   - Honest sandbox / external-pending notices where live dispatch or settlement is off.
- *   - Strict k-anonymity (`>= 5`) display on `M3` (`Suppressed (< 5)` when `kSuppressed: true`).
+ *   - Strict k-anonymity (`>= 5`) band-only display on `M3` (`Suppressed (< 5)` when `<5`, plus `5-9`, `10-14`, `15+`; zero exact worker counts).
  *   - WCAG 2.1 AA: 44px touch targets (`min-h-11`), roving tabIndex + arrow/Home/End keys, `role="tabpanel"`.
  *   - Strictly `previewData: null` on authenticated `usePilotOpsResource` hooks.
  */
@@ -684,8 +684,9 @@ export default function FinalSixOpsPanel({
               </div>
             </div>
             <p className="text-xs text-[var(--ao-ink-soft)]">
-              Zero exact GPS coordinates are exposed. Any coarse zone with fewer than 5 distinct
-              assigned workers is strictly suppressed (<code>Suppressed (&lt; 5)</code>).
+              Zero exact GPS coordinates or exact worker counts are exposed. Coarse zones report
+              privacy-safe bands only (<code>&lt;5</code> suppressed, <code>5-9</code>,{' '}
+              <code>10-14</code>, <code>15+</code>).
             </p>
             {!authToken ? (
               <div className="text-xs text-[var(--ao-warn-fg)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] px-3 py-2.5 rounded-md">
@@ -705,7 +706,7 @@ export default function FinalSixOpsPanel({
                       <th className="px-3 py-2 font-medium">City</th>
                       <th className="px-3 py-2 font-medium">Coarse Zone</th>
                       <th className="px-3 py-2 font-medium">Active Venues</th>
-                      <th className="px-3 py-2 font-medium">Assigned Workers</th>
+                      <th className="px-3 py-2 font-medium">Worker Band</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--ao-border)]">
@@ -715,10 +716,10 @@ export default function FinalSixOpsPanel({
                         <td className="px-3 py-2 font-mono text-[var(--ao-ink)]">{b.zoneCode}</td>
                         <td className="px-3 py-2 tabular-nums text-[var(--ao-ink)]">{b.activeVenueCount}</td>
                         <td className="px-3 py-2 font-mono tabular-nums">
-                          {b.kSuppressed || b.workerCount === null ? (
-                            <span className="text-[var(--ao-warn-fg)]">Suppressed (&lt; 5)</span>
+                          {b.suppressed || b.band === '<5' ? (
+                            <span className="text-[var(--ao-warn-fg)]">Suppressed (&lt;5)</span>
                           ) : (
-                            b.workerCount
+                            <span className="text-[var(--ao-ink)]">{b.band}</span>
                           )}
                         </td>
                       </tr>

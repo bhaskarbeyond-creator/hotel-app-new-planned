@@ -183,4 +183,102 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     const critical = axeResults.violations.filter((v) => v.impact === 'critical');
     expect(critical, JSON.stringify(critical, null, 2)).toEqual([]);
   });
+
+  test('desktop 1440x900 key tabs: 0 pageerrors, 0 severe console errors, 0 broken images, 0 dead primary buttons, 0 overflow', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const pageErrors: string[] = [];
+    const severeConsoleErrors: string[] = [];
+
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('console', (msg) => {
+      if (msg.type() !== 'error') return;
+      const text = msg.text();
+      // Static `dist/` preview runs without a backend API server; ignore expected unauth /api/ fetch probe errors only.
+      const locUrl = msg.location().url || '';
+      if (locUrl.includes('/api/') || /status of (404|502|503)/i.test(text)) return;
+      severeConsoleErrors.push(text);
+    });
+
+    await page.goto('/');
+    await expect(page.getByTestId('primary-nav')).toBeVisible();
+
+    const keyTabs: Array<{ label: string; expectHeadingOrSelector: () => Promise<void> }> = [
+      {
+        label: 'Executive',
+        expectHeadingOrSelector: async () => {
+          await expect(page.locator('main')).not.toBeEmpty();
+        },
+      },
+      {
+        label: 'Commercial',
+        expectHeadingOrSelector: async () => {
+          await expect(page.locator('main')).not.toBeEmpty();
+        },
+      },
+      {
+        label: 'Workspace Hub',
+        expectHeadingOrSelector: async () => {
+          await expect(page.getByRole('tablist', { name: /Enterprise Workspace Hub/i })).toBeVisible();
+        },
+      },
+      {
+        label: 'Live App (/api/v1)',
+        expectHeadingOrSelector: async () => {
+          await expect(page.locator('#product-email')).toBeVisible();
+        },
+      },
+    ];
+
+    for (const tab of keyTabs) {
+      const navBtn = page.getByTestId('primary-nav').getByRole('button', { name: tab.label });
+      await expect(navBtn, `Primary nav button "${tab.label}" visible`).toBeVisible();
+      await navBtn.click();
+      await tab.expectHeadingOrSelector();
+
+      // Zero horizontal overflow at 1440x900
+      const overflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }));
+      expect(
+        overflow.scrollWidth,
+        `${tab.label} horizontal overflow at 1440x900 (${overflow.scrollWidth} > ${overflow.innerWidth + 1})`
+      ).toBeLessThanOrEqual(overflow.innerWidth + 1);
+
+      // Zero broken images
+      const brokenImages = await page.evaluate(() =>
+        Array.from(document.querySelectorAll('img'))
+          .filter((img) => {
+            const style = window.getComputedStyle(img);
+            return style.display !== 'none' && style.visibility !== 'hidden';
+          })
+          .filter((img) => !img.complete || img.naturalWidth === 0)
+          .map((img) => img.getAttribute('src') || '<no-src>')
+      );
+      expect(brokenImages, `${tab.label} broken images`).toEqual([]);
+
+      // Zero dead / unlabeled / zero-sized enabled primary buttons
+      const deadButtons = await page.evaluate(() =>
+        Array.from(document.querySelectorAll('[data-testid="primary-nav"] button, main button[type="submit"]'))
+          .filter((btn) => {
+            const el = btn as HTMLButtonElement;
+            const style = window.getComputedStyle(el);
+            return !el.disabled && style.display !== 'none' && style.visibility !== 'hidden';
+          })
+          .filter((btn) => {
+            const rect = btn.getBoundingClientRect();
+            const label = (btn.getAttribute('aria-label') || btn.textContent || '').trim();
+            return rect.width === 0 || rect.height === 0 || label.length === 0;
+          })
+          .map((btn) => btn.outerHTML.slice(0, 80))
+      );
+      expect(deadButtons, `${tab.label} dead primary buttons`).toEqual([]);
+    }
+
+    expect(pageErrors, `Uncaught pageerrors: ${pageErrors.join(' | ')}`).toEqual([]);
+    expect(severeConsoleErrors, `Severe console errors: ${severeConsoleErrors.join(' | ')}`).toEqual([]);
+  });
 });

@@ -2,7 +2,7 @@
  * AtithiOps V14.70 — Wave S Final Six Operational Screens Tests (`server/waveS.test.ts`)
  *
  * Offline tests run unconditionally (with `DATABASE_URL` isolated via try/finally):
- *   - k-anonymity suppressor (`< 5` -> `{ workerCount: null, kSuppressed: true }`, `>= 5` -> exact count)
+ *   - k-anonymity band suppressor (`< 5` -> `{ band: '<5', suppressed: true }`, `5-9`, `10-14`, `15+`; zero exact counts)
  *   - Masked last-4 validation & raw PII rejection in roster blast aliases
  *   - Erasure dry-run verdict evaluator (`LEGAL_HOLD_ACTIVE`, `STATUTORY_RETENTION_ACTIVE`, `ELIGIBLE_FOR_REVIEW`)
  *   - Offline 503 `DB_UNAVAILABLE` check, 401/403/405 guards & 60s TTL unsafe DB role guard
@@ -15,7 +15,7 @@
  *   - `W-06` worker-scoped DBT payout tracker (`workerFeePaise: 0`, masked last-4 only)
  *   - `C10` blast create (zero raw phone rejected) + atomic respond counts & `409 ALREADY_RESPONDED`
  *   - `M2` fail-closed `CITY_NOT_LIVE` with `listings: []`, then active slot when `launch_enabled = true`
- *   - `M3` k-anonymity suppression (`< 5` -> `workerCount: null, kSuppressed: true`) with zero exact GPS
+ *   - `M3` k-anonymity band-only output (`<5` suppressed, `5-9`, `10-14`, `15+`) with zero exact counts or GPS
  *   - `L2` export bundle manifest & erasure dry-run verdicts
  *   - `I2` `ADMIN`-only booleans (zero secret values!) & sanitized webhook metadata
  */
@@ -165,14 +165,23 @@ function createFakeSafePool(opts?: {
 }
 
 test('[T-WAVE-S-OFFLINE-01] k-anonymity, ₹0 fee invariant, masks, PII rejection, verdicts & auth/RBAC/role guards', async () => {
-  // 1. k-anonymity (>= 5)
+  // 1. k-anonymity band-only (>= 5; zero exact counts exposed)
   assert.equal(K_ANONYMITY_MIN_K, 5);
-  assert.deepEqual(applyKAnonymityBucket(0), { workerCount: null, kSuppressed: true });
-  assert.deepEqual(applyKAnonymityBucket(4), { workerCount: null, kSuppressed: true });
-  assert.deepEqual(applyKAnonymityBucket(5), { workerCount: 5, kSuppressed: false });
-  assert.deepEqual(applyKAnonymityBucket(12), { workerCount: 12, kSuppressed: false });
+  assert.deepEqual(applyKAnonymityBucket(0), { band: '<5', suppressed: true });
+  assert.deepEqual(applyKAnonymityBucket(4), { band: '<5', suppressed: true });
+  assert.deepEqual(applyKAnonymityBucket(5), { band: '5-9', suppressed: false });
+  assert.deepEqual(applyKAnonymityBucket(9), { band: '5-9', suppressed: false });
+  assert.deepEqual(applyKAnonymityBucket(10), { band: '10-14', suppressed: false });
+  assert.deepEqual(applyKAnonymityBucket(14), { band: '10-14', suppressed: false });
+  assert.deepEqual(applyKAnonymityBucket(15), { band: '15+', suppressed: false });
+  assert.deepEqual(applyKAnonymityBucket(42), { band: '15+', suppressed: false });
   // Cannot weaken below 5
-  assert.deepEqual(applyKAnonymityBucket(3, 2), { workerCount: null, kSuppressed: true });
+  assert.deepEqual(applyKAnonymityBucket(3, 2), { band: '<5', suppressed: true });
+  for (const n of [0, 4, 5, 9, 10, 14, 15, 27]) {
+    const out = applyKAnonymityBucket(n) as Record<string, unknown>;
+    assert.equal('workerCount' in out, false);
+    assert.equal('kSuppressed' in out, false);
+  }
 
   // 2. Masked last-4 format
   assert.equal(isValidMaskedLast4('****1234'), true);
@@ -303,6 +312,92 @@ test('[T-WAVE-S-OFFLINE-01] k-anonymity, ₹0 fee invariant, masks, PII rejectio
     else process.env.RAZORPAY_KEY_ID = prevRzpKey;
     if (prevRzpSec === undefined) delete process.env.RAZORPAY_KEY_SECRET;
     else process.env.RAZORPAY_KEY_SECRET = prevRzpSec;
+  }
+});
+
+test('[T-WAVE-S-M3-BAND-01] M3 supply-density HTTP endpoint returns rounded bands only and never leaks exact counts >= 5', async () => {
+  const repo = createSeededRepo();
+  const productApiCtx = createProductApiContext({
+    productSessionSecret: TEST_PRODUCT_SECRET,
+    engineSessionSecret: TEST_SESSION_SECRET,
+    nodeEnv: 'test',
+    repository: repo,
+  });
+  const buyerTok = await issueProductToken(repo, BUYER_A, TENANT_A, 'BUYER');
+
+  const rawRows = [
+    { zone_code: 'VIZ_ZERO', active_venue_count: '2', raw_worker_count: '0' },
+    { zone_code: 'VIZ_FOUR', active_venue_count: '1', raw_worker_count: '4' },
+    { zone_code: 'VIZ_FIVE', active_venue_count: '2', raw_worker_count: '5' },
+    { zone_code: 'VIZ_NINE', active_venue_count: '3', raw_worker_count: '9' },
+    { zone_code: 'VIZ_TEN', active_venue_count: '2', raw_worker_count: '10' },
+    { zone_code: 'VIZ_FOURTEEN', active_venue_count: '4', raw_worker_count: '14' },
+    { zone_code: 'VIZ_FIFTEEN', active_venue_count: '3', raw_worker_count: '15' },
+    { zone_code: 'VIZ_TWENTYSEVEN', active_venue_count: '5', raw_worker_count: '27' },
+  ];
+
+  const pool = createFakeSafePool({
+    rolsuper: false,
+    rolbypassrls: false,
+    onQuery: (sql) => {
+      if (sql.includes('venue_geofence_configs')) {
+        return { rows: rawRows, rowCount: rawRows.length };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+  });
+  clearWaveSRestrictedDbRoleCacheForPool(pool);
+
+  const server = http.createServer(async (req, res) => {
+    const handled = await handleWaveSRequest(req, res, { pool, productApiCtx });
+    if (!handled) {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const m3 = await httpReq(server, 'GET', '/api/wave-s/marketplace/supply-density?cityCode=VIZ', {
+      token: buyerTok,
+    });
+    assert.equal(m3.status, 200);
+    assert.equal(m3.json.ok, true);
+    assert.equal(m3.json.data.minK, 5);
+    assert.equal(m3.json.data.exactGpsExposed, false);
+
+    const byZone = new Map<string, Record<string, unknown>>(
+      (m3.json.data.buckets as Array<Record<string, unknown>>).map((b) => [String(b.zoneCode), b])
+    );
+    assert.equal(byZone.size, 8);
+    assert.deepEqual(byZone.get('VIZ_ZERO'), { cityCode: 'VIZ', zoneCode: 'VIZ_ZERO', activeVenueCount: 2, band: '<5', suppressed: true });
+    assert.deepEqual(byZone.get('VIZ_FOUR'), { cityCode: 'VIZ', zoneCode: 'VIZ_FOUR', activeVenueCount: 1, band: '<5', suppressed: true });
+    assert.deepEqual(byZone.get('VIZ_FIVE'), { cityCode: 'VIZ', zoneCode: 'VIZ_FIVE', activeVenueCount: 2, band: '5-9', suppressed: false });
+    assert.deepEqual(byZone.get('VIZ_NINE'), { cityCode: 'VIZ', zoneCode: 'VIZ_NINE', activeVenueCount: 3, band: '5-9', suppressed: false });
+    assert.deepEqual(byZone.get('VIZ_TEN'), { cityCode: 'VIZ', zoneCode: 'VIZ_TEN', activeVenueCount: 2, band: '10-14', suppressed: false });
+    assert.deepEqual(byZone.get('VIZ_FOURTEEN'), { cityCode: 'VIZ', zoneCode: 'VIZ_FOURTEEN', activeVenueCount: 4, band: '10-14', suppressed: false });
+    assert.deepEqual(byZone.get('VIZ_FIFTEEN'), { cityCode: 'VIZ', zoneCode: 'VIZ_FIFTEEN', activeVenueCount: 3, band: '15+', suppressed: false });
+    assert.deepEqual(byZone.get('VIZ_TWENTYSEVEN'), { cityCode: 'VIZ', zoneCode: 'VIZ_TWENTYSEVEN', activeVenueCount: 5, band: '15+', suppressed: false });
+
+    const serialized = JSON.stringify(m3.json);
+    assert.equal(serialized.includes('workerCount'), false);
+    assert.equal(serialized.includes('raw_worker_count'), false);
+    assert.equal(serialized.includes('rawWorkerCount'), false);
+    assert.equal(serialized.includes('kSuppressed'), false);
+    assert.equal(serialized.includes('27'), false);
+    assert.equal(serialized.includes(':14'), false);
+    assert.equal(serialized.includes(':15'), false);
+    for (const bucket of m3.json.data.buckets as Array<Record<string, unknown>>) {
+      assert.deepEqual(Object.keys(bucket).sort(), [
+        'activeVenueCount',
+        'band',
+        'cityCode',
+        'suppressed',
+        'zoneCode',
+      ]);
+      assert.equal(['<5', '5-9', '10-14', '15+'].includes(String(bucket.band)), true);
+    }
+  } finally {
+    await new Promise<void>((r) => server.close(() => r()));
   }
 });
 
@@ -539,15 +634,17 @@ test('[T-WAVE-S-PG16-01] live PG16 FORCE RLS, ₹0 CHECK, C10 atomic blast, M2 g
       assert.equal(m2Live.json.data.cityLive, true);
       assert.equal(m2Live.json.data.listings.length, 1);
 
-      // M3: k-anonymity suppression (1 distinct worker < 5 -> null & kSuppressed: true)
+      // M3: k-anonymity band-only suppression (1 distinct worker < 5 -> band '<5' & suppressed: true, no workerCount)
       const m3 = await httpReq(server, 'GET', '/api/wave-s/marketplace/supply-density?cityCode=VIZ', { token: buyerATok });
       assert.equal(m3.status, 200);
       assert.equal(m3.json.data.minK, 5);
       assert.equal(m3.json.data.exactGpsExposed, false);
       assert.equal(m3.json.data.buckets.length, 1);
       assert.equal(m3.json.data.buckets[0].zoneCode, 'VIZ_BEACH');
-      assert.equal(m3.json.data.buckets[0].workerCount, null);
-      assert.equal(m3.json.data.buckets[0].kSuppressed, true);
+      assert.equal(m3.json.data.buckets[0].band, '<5');
+      assert.equal(m3.json.data.buckets[0].suppressed, true);
+      assert.equal('workerCount' in m3.json.data.buckets[0], false);
+      assert.equal('kSuppressed' in m3.json.data.buckets[0], false);
 
       // L2: export manifest & erasure dry-run
       const l2Export = await httpReq(server, 'GET', `/api/wave-s/dpdp/requests/${dpdpEligibleId}/export-bundle`, { token: workerATok });

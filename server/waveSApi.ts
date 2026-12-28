@@ -15,7 +15,7 @@
  * Security & Compliance Guarantees:
  *   - ₹0 worker fee forever (`workerFeePaise: 0`). ZERO worker wallets/balances.
  *   - ZERO raw phone numbers, emails, PAN, Aadhaar, bank numbers, tokens, secrets, webhook payloads, or exact GPS.
- *   - Strict k-anonymity (`>= 5`) on M3 supply density buckets (`workerCount: null, kSuppressed: true` when `< 5`).
+ *   - Strict k-anonymity (`>= 5`) band-only output on M3 supply density buckets (`<5`, `5-9`, `10-14`, `15+`; zero exact worker counts).
  *   - 60s TTL restricted DB role guard (`!rolsuper && !rolbypassrls` -> 503 DB_ROLE_UNSAFE).
  *   - Forced-RLS tenant-scoped transactions (`withTenantTx`).
  */
@@ -79,20 +79,30 @@ export function clearWaveSRestrictedDbRoleCacheForPool(pool: QueryablePool): voi
   verifiedRoleCache.delete(pool);
 }
 
+export type SupplyDensityBand = '<5' | '5-9' | '10-14' | '15+';
+
 /**
- * Pure k-anonymity suppressor (`M3`): counts strictly below `minK` (default 5)
- * MUST return `{ workerCount: null, kSuppressed: true }`.
+ * Pure k-anonymity band suppressor (`M3`): NEVER returns exact worker counts.
+ * Counts strictly below `minK` (default 5) return `{ band: '<5', suppressed: true }`.
+ * Higher counts map to coarse rounded bands (`'5-9'`, `'10-14'`, `'15+'`) to prevent
+ * repeated-query differencing leaks.
  */
 export function applyKAnonymityBucket(
   rawCount: number,
   minK: number = K_ANONYMITY_MIN_K
-): { workerCount: number | null; kSuppressed: boolean } {
+): { band: SupplyDensityBand; suppressed: boolean } {
   const safeMin = Math.max(5, Math.floor(minK));
   const safeCount = Number.isFinite(rawCount) && rawCount > 0 ? Math.floor(rawCount) : 0;
   if (safeCount < safeMin) {
-    return { workerCount: null, kSuppressed: true };
+    return { band: '<5', suppressed: true };
   }
-  return { workerCount: safeCount, kSuppressed: false };
+  if (safeCount <= 9) {
+    return { band: '5-9', suppressed: false };
+  }
+  if (safeCount <= 14) {
+    return { band: '10-14', suppressed: false };
+  }
+  return { band: '15+', suppressed: false };
 }
 
 /**
@@ -1029,8 +1039,8 @@ export async function handleWaveSRequest(
                 cityCode,
                 zoneCode,
                 activeVenueCount: Number(row.active_venue_count ?? 0),
-                workerCount: kBucket.workerCount,
-                kSuppressed: kBucket.kSuppressed,
+                band: kBucket.band,
+                suppressed: kBucket.suppressed,
               };
             })
             .filter((b) => (cityFilterRaw ? b.cityCode === cityFilterRaw : true));

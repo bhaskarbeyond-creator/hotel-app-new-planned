@@ -188,121 +188,183 @@ test.describe('AtithiOps Wave T Mobile Viewport & Offline Recovery (375x812)', (
     expect(offlineResult.kinds).toEqual(['CLOCK_QR']);
     expect(offlineResult.statuses).toEqual(['PENDING']);
 
-    // Assert zero auth tokens / raw PII in queue or browser storage
-    const piiOrTokenPattern = /(Bearer\s+\S+|eyJ[A-Za-z0-9_-]+\.|[A-Z]{5}\d{4}[A-Z]|\b\d{10}\b|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/;
+    // Assert zero auth tokens, JWTs, passwords, secrets, raw phone numbers, PAN, emails, or exact GPS in queue or browser storage
+    const piiOrTokenPattern = /(Bearer\s+\S+|eyJ[A-Za-z0-9_-]+\.|[A-Z]{5}\d{4}[A-Z]|\+91[\s-]?\d{5}[\s-]?\d{5}|\b\d{10}\b|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/;
+    const secretOrGpsPattern = /("password"|"passwd"|"secret"|"clientSecret"|"lat"|"lng"|"latitude"|"longitude"|"coords")/i;
     expect(offlineResult.serializedQueue).not.toMatch(piiOrTokenPattern);
-    expect(offlineResult.lsDump).not.toMatch(/Bearer\s+|eyJ[A-Za-z0-9_-]+\./);
-    expect(offlineResult.ssDump).not.toMatch(/Bearer\s+|eyJ[A-Za-z0-9_-]+\./);
+    expect(offlineResult.serializedQueue).not.toMatch(secretOrGpsPattern);
+    expect(offlineResult.lsDump).not.toMatch(/Bearer\s+|eyJ[A-Za-z0-9_-]+\.|"password"|"passwd"|"secret"/i);
+    expect(offlineResult.ssDump).not.toMatch(/Bearer\s+|eyJ[A-Za-z0-9_-]+\.|"password"|"passwd"|"secret"/i);
 
-    // Recover online and verify real HTTP replay via intercepted /api/v1/assignments/:id/clock route
-    const receivedKeys: string[] = [];
-    const seenServerKeys = new Set<string>();
-    const receivedBodies: Array<Record<string, unknown>> = [];
+    // Recover online and verify idempotent CLOCK_QR replay.
+    // NOTE: In standard Playwright CI, `npm run preview` serves static `dist/` without the backend API.
+    // When `PLAYWRIGHT_API_BASE_URL` is configured, exercise live HTTP replay against the real API server;
+    // otherwise verify the exact client-side transport & idempotency contract via route interception.
+    const liveApiBase = process.env.PLAYWRIGHT_API_BASE_URL?.trim().replace(/\/+$/, '') || '';
+    const liveApiToken = process.env.PLAYWRIGHT_API_AUTH_TOKEN?.trim() || '';
 
-    await page.route('**/api/v1/assignments/*/clock', async (route) => {
-      const req = route.request();
-      if (req.method() !== 'POST') {
-        await route.continue();
-        return;
+    if (liveApiBase) {
+      const targetUrl = `${liveApiBase}/api/v1/assignments/33333333-3333-4333-8333-333333333301/clock`;
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': 'clock-qr-idem-wave-u-001',
+      };
+      if (liveApiToken) {
+        headers.Authorization = `Bearer ${liveApiToken}`;
       }
-      const idemKey = req.headers()['idempotency-key'] ?? '';
-      const payload = (req.postDataJSON() ?? {}) as Record<string, unknown>;
-      receivedKeys.push(idemKey);
-      receivedBodies.push(payload);
-      const duplicate = seenServerKeys.has(idemKey);
-      seenServerKeys.add(idemKey);
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          ok: true,
-          idempotentReplay: duplicate,
-          idempotencyKey: idemKey,
-          status: 'VERIFIED',
-        }),
-      });
-    });
+      const bodyPayload = {
+        action: 'CHECK_IN',
+        token: 'v3.dGVuYW50.dmVudWU.YXNzaWdu.anRp.1700000000000.1700000600000.' + 'a'.repeat(64),
+        jti: '44444444-4444-4444-8444-444444444401',
+      };
 
-    await context.setOffline(false);
-    const replayResult = await page.evaluate(async () => {
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const req = indexedDB.open('atithiops-offline-queue', 3);
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
+      await context.setOffline(false);
+      const firstRes = await fetch(targetUrl, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(bodyPayload),
+      });
+      const secondRes = await fetch(targetUrl, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(bodyPayload),
       });
 
-      const pending = await new Promise<
-        Array<{
-          idempotencyKey: string;
-          assignmentId: string;
-          action: string;
-          token: string;
-          jti: string;
-        }>
-      >((resolve, reject) => {
-        const tx = db.transaction('actions', 'readonly');
-        const req = tx.objectStore('actions').getAll();
-        req.onsuccess = () =>
-          resolve(
-            req.result as Array<{
-              idempotencyKey: string;
-              assignmentId: string;
-              action: string;
-              token: string;
-              jti: string;
-            }>
-          );
-        req.onerror = () => reject(req.error);
-      });
+      // Must fail closed (401/403/400/409/422) or succeed idempotently (2xx) — never 5xx
+      expect(firstRes.status, 'Live API first CLOCK_QR replay must not 5xx').toBeLessThan(500);
+      expect(secondRes.status, 'Live API duplicate CLOCK_QR replay must not 5xx').toBeLessThan(500);
+      expect(secondRes.status, 'Live API duplicate replay must return consistent status').toBe(firstRes.status);
+    } else {
+      const receivedKeys: string[] = [];
+      const seenServerKeys = new Set<string>();
+      const receivedBodies: Array<Record<string, unknown>> = [];
 
-      const statuses: number[] = [];
-      let drainedCount = 0;
-
-      for (const item of pending) {
-        const res = await fetch(`/api/v1/assignments/${item.assignmentId}/clock`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Idempotency-Key': item.idempotencyKey,
-          },
+      await page.route('**/api/v1/assignments/*/clock', async (route) => {
+        const req = route.request();
+        if (req.method() !== 'POST') {
+          await route.continue();
+          return;
+        }
+        const idemKey = req.headers()['idempotency-key'] ?? '';
+        const payload = (req.postDataJSON() ?? {}) as Record<string, unknown>;
+        receivedKeys.push(idemKey);
+        receivedBodies.push(payload);
+        const duplicate = seenServerKeys.has(idemKey);
+        seenServerKeys.add(idemKey);
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
           body: JSON.stringify({
-            action: item.action,
-            token: item.token,
-            jti: item.jti,
+            ok: true,
+            idempotentReplay: duplicate,
+            idempotencyKey: idemKey,
+            status: 'VERIFIED',
           }),
         });
-        statuses.push(res.status);
-        // Drain ONLY after server confirms 2xx
-        if (res.ok) {
-          drainedCount += 1;
-          await new Promise<void>((resolve, reject) => {
-            const tx = db.transaction('actions', 'readwrite');
-            tx.objectStore('actions').delete(item.idempotencyKey);
-            tx.oncomplete = () => resolve();
-            tx.onerror = () => reject(tx.error);
-          });
-        }
-      }
-
-      const remaining = await new Promise<number>((resolve, reject) => {
-        const tx = db.transaction('actions', 'readonly');
-        const req = tx.objectStore('actions').count();
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
       });
-      db.close();
-      return { statuses, drainedCount, remaining };
-    });
 
-    await page.unroute('**/api/v1/assignments/*/clock');
+      await context.setOffline(false);
+      const replayResult = await page.evaluate(async () => {
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+          const req = indexedDB.open('atithiops-offline-queue', 3);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
 
-    expect(replayResult.statuses).toEqual([200]);
-    expect(replayResult.drainedCount).toBe(1);
-    expect(replayResult.remaining).toBe(0);
-    expect(receivedKeys).toEqual(['clock-qr-idem-wave-u-001']);
-    expect(seenServerKeys.size).toBe(1);
-    expect(receivedBodies[0]?.action).toBe('CHECK_IN');
-    expect(receivedBodies[0]?.jti).toBe('44444444-4444-4444-8444-444444444401');
+        const pending = await new Promise<
+          Array<{
+            idempotencyKey: string;
+            assignmentId: string;
+            action: string;
+            token: string;
+            jti: string;
+          }>
+        >((resolve, reject) => {
+          const tx = db.transaction('actions', 'readonly');
+          const req = tx.objectStore('actions').getAll();
+          req.onsuccess = () =>
+            resolve(
+              req.result as Array<{
+                idempotencyKey: string;
+                assignmentId: string;
+                action: string;
+                token: string;
+                jti: string;
+              }>
+            );
+          req.onerror = () => reject(req.error);
+        });
+
+        const statuses: number[] = [];
+        const duplicateFlags: boolean[] = [];
+        let drainedCount = 0;
+
+        for (const item of pending) {
+          const res = await fetch(`/api/v1/assignments/${item.assignmentId}/clock`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Idempotency-Key': item.idempotencyKey,
+            },
+            body: JSON.stringify({
+              action: item.action,
+              token: item.token,
+              jti: item.jti,
+            }),
+          });
+          statuses.push(res.status);
+          const firstJson = (await res.json()) as { idempotentReplay?: boolean };
+          duplicateFlags.push(Boolean(firstJson.idempotentReplay));
+
+          // Re-send same Idempotency-Key once to verify server replay contract
+          const dupRes = await fetch(`/api/v1/assignments/${item.assignmentId}/clock`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Idempotency-Key': item.idempotencyKey,
+            },
+            body: JSON.stringify({
+              action: item.action,
+              token: item.token,
+              jti: item.jti,
+            }),
+          });
+          const dupJson = (await dupRes.json()) as { idempotentReplay?: boolean };
+          duplicateFlags.push(Boolean(dupJson.idempotentReplay));
+
+          // Drain ONLY after server confirms 2xx
+          if (res.ok && dupRes.ok) {
+            drainedCount += 1;
+            await new Promise<void>((resolve, reject) => {
+              const tx = db.transaction('actions', 'readwrite');
+              tx.objectStore('actions').delete(item.idempotencyKey);
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => reject(tx.error);
+            });
+          }
+        }
+
+        const remaining = await new Promise<number>((resolve, reject) => {
+          const tx = db.transaction('actions', 'readonly');
+          const req = tx.objectStore('actions').count();
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        db.close();
+        return { statuses, duplicateFlags, drainedCount, remaining };
+      });
+
+      await page.unroute('**/api/v1/assignments/*/clock');
+
+      expect(replayResult.statuses).toEqual([200]);
+      expect(replayResult.duplicateFlags).toEqual([false, true]);
+      expect(replayResult.drainedCount).toBe(1);
+      expect(replayResult.remaining).toBe(0);
+      expect(receivedKeys).toEqual(['clock-qr-idem-wave-u-001', 'clock-qr-idem-wave-u-001']);
+      expect(seenServerKeys.size).toBe(1);
+      expect(receivedBodies[0]?.action).toBe('CHECK_IN');
+      expect(receivedBodies[0]?.jti).toBe('44444444-4444-4444-8444-444444444401');
+    }
 
     await assertNoHorizontalOverflow(page, 'Post-CLOCK_QR replay recovery');
     expect(pageErrors, `Uncaught page errors: ${pageErrors.join(' | ')}`).toEqual([]);

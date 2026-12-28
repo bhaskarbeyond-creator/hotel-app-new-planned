@@ -135,12 +135,15 @@ export const biddingDiscoverySchema = z.object({
 });
 export type BiddingDiscoveryPayload = z.infer<typeof biddingDiscoverySchema>;
 
+export const supplyDensityBandSchema = z.enum(['<5', '5-9', '10-14', '15+']);
+export type SupplyDensityBand = z.infer<typeof supplyDensityBandSchema>;
+
 export const supplyDensityBucketSchema = z.object({
   cityCode: nonEmptyStr,
   zoneCode: nonEmptyStr,
   activeVenueCount: nonNegInt,
-  workerCount: z.nullable(nonNegInt),
-  kSuppressed: z.boolean(),
+  band: supplyDensityBandSchema,
+  suppressed: z.boolean(),
 });
 
 export const supplyDensitySchema = z.object({
