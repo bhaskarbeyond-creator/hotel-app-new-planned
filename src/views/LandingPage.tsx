@@ -77,7 +77,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
     <div className="min-h-screen flex flex-col bg-[var(--ao-canvas)] text-[var(--ao-ink)]">
       {/* Minimal SaaS Header */}
       <header className="sticky top-0 z-[var(--ao-z-header)] bg-[var(--ao-surface)] border-b border-[var(--ao-border)]">
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 min-h-16 py-2 flex items-center justify-between gap-4">
+        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 min-h-16 py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
           <a
             href="/"
             onClick={handleLink('/')}
@@ -87,13 +87,14 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
             <span>AtithiOps</span>
           </a>
 
-          <div className="flex items-center gap-3 shrink-0">
-            <LanguageSelectorPill
-              value={lang}
-              onChange={setLang}
-              groupLabel={t('app.langSelectorLabel')}
-              className="hidden sm:inline-flex"
-            />
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
+            <div className="hidden sm:inline-flex">
+              <LanguageSelectorPill
+                value={lang}
+                onChange={setLang}
+                groupLabel={t('app.langSelectorLabel')}
+              />
+            </div>
             <Button variant="primary" onClick={() => onNavigate('/login')}>
               Sign In
             </Button>
@@ -164,7 +165,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   {PILLARS.map((item) => (
                     <div
                       key={item.label}
-                      className="py-3 flex items-center justify-between gap-4 text-sm"
+                      className="py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm"
                     >
                       <dt className="text-[var(--ao-muted)]">{item.label}</dt>
                       <dd className="font-mono tabular-nums font-semibold text-[var(--ao-ink)] text-right">
@@ -174,7 +175,10 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   ))}
                 </dl>
 
-                <ZeroFeeTrustShield label="₹0 Worker Fee Forever · Direct Bank Only" />
+                <ZeroFeeTrustShield
+                  label="₹0 Worker Fee · DBT Only"
+                  className="max-w-full"
+                />
               </SurfaceCard>
             </div>
           </div>
@@ -263,7 +267,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
 
       {/* Quiet Minimal Footer */}
       <footer className="border-t border-[var(--ao-border)] bg-[var(--ao-surface)]">
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--ao-muted)]">
+        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--ao-muted)] text-center sm:text-left">
           <span>AtithiOps · Banquet &amp; Event Staffing Trust OS · INR · Asia/Kolkata</span>
           <a
             href="/dev"
