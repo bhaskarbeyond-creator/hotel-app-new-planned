@@ -2817,6 +2817,8 @@ export function ProductShellView({
                 shiftCode={detail?.booking.id ?? undefined}
                 roleTitle={detail?.booking.roleCode ?? undefined}
                 venueName={detail?.booking.title ?? undefined}
+                online={online}
+                onScanQrClick={detail?.assignments[0] ? () => setActiveNavId('scan-qr') : undefined}
               />,
               'Loading My Shift…'
             )}

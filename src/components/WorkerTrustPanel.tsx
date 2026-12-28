@@ -347,42 +347,50 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
 
   return (
     <section className="space-y-4" data-testid="worker-trust-panel">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div>
-          <h2 className="text-base font-semibold text-[var(--ao-ink)]">Worker Trust &amp; Safety</h2>
-          <p className="text-xs text-[var(--ao-ink-soft)]">
-            Shift passport, read-only payout status mirror, grievances, incidents, SOS logs, and hash-only PoSH acknowledgements.
-          </p>
+      <SurfaceCard elevation={1} padding="sm" className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="space-y-0.5">
+            <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)]">
+              Worker Trust &amp; Safety
+            </h2>
+            <p className="text-xs text-[var(--ao-ink-soft)]">
+              Shift passport, read-only payout status mirror, grievances, incidents, SOS logs, and hash-only PoSH acknowledgements.
+            </p>
+          </div>
+          <span data-testid="trust-source-badge" className="shrink-0">
+            <StatusPill
+              tone={hasAuth ? 'success' : 'warn'}
+              label={liveBadge}
+              mono
+              className="text-[11px]"
+            />
+          </span>
         </div>
-        <span data-testid="trust-source-badge">
-          <StatusPill
-            tone={hasAuth ? 'success' : 'warn'}
-            label={liveBadge}
-            mono
-            className="text-[11px]"
-          />
-        </span>
-      </div>
 
-      <div role="tablist" aria-label="Worker trust sections" className="flex flex-wrap gap-2">
-        {tabs.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === id}
-            onClick={() => switchTab(id)}
-            className={`ao-focus min-h-11 inline-flex items-center gap-1.5 px-3 rounded-[var(--ao-radius-md)] border text-xs font-medium transition-colors ${
-              activeTab === id
-                ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
-                : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
-            }`}
-          >
-            <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{label}</span>
-          </button>
-        ))}
-      </div>
+        <div
+          role="tablist"
+          aria-label="Worker trust sections"
+          className="grid grid-cols-2 sm:grid-cols-3 gap-2"
+        >
+          {tabs.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === id}
+              onClick={() => switchTab(id)}
+              className={`ao-focus min-h-11 inline-flex items-center justify-center gap-1.5 px-3 rounded-[var(--ao-radius-md)] border text-xs font-medium transition-colors ${
+                activeTab === id
+                  ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                  : 'bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{label}</span>
+            </button>
+          ))}
+        </div>
+      </SurfaceCard>
 
       {actionMsg && (
         <div role="status" className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-success-border)] bg-[var(--ao-success-bg)] text-xs text-[var(--ao-success-fg)]">
@@ -442,7 +450,10 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
             <p className="text-xs text-[var(--ao-ink-soft)]">
               Read-only status mirror only — zero stored-value wallet or balance ledger is maintained here.
             </p>
-            <ZeroFeeTrustShield compact label="₹0 Worker Fee · Direct Bank/DBT" />
+            <div className="flex flex-wrap items-center gap-2">
+              <ZeroFeeTrustShield compact label="₹0 Fee Forever" />
+              <StatusPill tone="success" label="Zero wallet balance" showDot={false} />
+            </div>
           </div>
           {!hasAuth ? (
             <p className="text-xs text-[var(--ao-ink-soft)]">Sign in to view live booking and payout status strings.</p>
@@ -589,8 +600,8 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
             </div>
           )}
           {hasAuth && isWorker && (
-            <div className="bg-[var(--ao-surface)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-lg)] p-4 space-y-3">
-              <p className="text-xs text-[var(--ao-danger-fg)]">
+            <div className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-lg)] p-4 space-y-3">
+              <p className="text-xs text-[var(--ao-danger-fg)] font-medium">
                 In a life-safety emergency, call <strong>112</strong> immediately. Coarse zone only — never enter exact GPS coordinates or phone numbers.
               </p>
               <div className="flex flex-col sm:flex-row gap-2">

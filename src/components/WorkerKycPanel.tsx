@@ -367,6 +367,43 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
     setRecord(null);
   };
 
+  const hasVerifiedLiveDoc = savedDocs.some((d) => resolveKycDisplayStatus(d.status) === 'VERIFIED');
+  const hasBlockedDoc =
+    (record != null && resolveKycDisplayStatus(record.status) === 'HARD_BLOCK') ||
+    savedDocs.some((d) => resolveKycDisplayStatus(d.status) === 'HARD_BLOCK');
+  const hasSubmittedId = savedDocs.length > 0 || record != null;
+
+  const checklistSteps = [
+    {
+      label: 'Masked ID',
+      status: hasVerifiedLiveDoc
+        ? ('Verified' as const)
+        : hasBlockedDoc
+          ? ('Expired' as const)
+          : hasSubmittedId
+            ? ('Submitted' as const)
+            : ('Needed' as const),
+      tone: hasVerifiedLiveDoc
+        ? ('success' as const)
+        : hasBlockedDoc
+          ? ('danger' as const)
+          : hasSubmittedId
+            ? ('petrol' as const)
+            : ('warn' as const),
+    },
+    { label: 'Bank Ref', status: 'Pending link', tone: 'neutral' as const },
+    { label: 'Safety Brief', status: 'In Trust tab', tone: 'neutral' as const },
+    {
+      label: 'Ready',
+      status: hasVerifiedLiveDoc && !hasBlockedDoc ? 'Verified' : hasBlockedDoc ? 'Action needed' : 'In review',
+      tone: hasVerifiedLiveDoc && !hasBlockedDoc
+        ? ('success' as const)
+        : hasBlockedDoc
+          ? ('danger' as const)
+          : ('warn' as const),
+    },
+  ];
+
   return (
     <section
       data-testid="worker-kyc-panel"
@@ -374,11 +411,11 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
       className="space-y-4"
     >
       <SurfaceCard elevation={2} padding="md" className="space-y-5">
-        <header className="space-y-1.5 border-b border-[var(--ao-border)] pb-4">
+        <header className="space-y-2 border-b border-[var(--ao-border)] pb-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <h2
               id="kyc-panel-title"
-              className="text-lg font-semibold text-[var(--ao-ink)] flex items-center gap-2"
+              className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)] flex items-center gap-2"
             >
               <IdCard className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
               <span>{t('kyc.title')}</span>
@@ -393,12 +430,30 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
                 />
               </span>
               <span className="text-xs ao-tabular text-[var(--ao-muted)]">
-                W-05 · {t('kyc.statusPending')}
+                {t('kyc.statusPending')}
               </span>
             </div>
           </div>
           <p className="text-sm text-[var(--ao-ink-soft)]">{t('kyc.subtitle')}</p>
         </header>
+
+        {/* 4-step Verification Checklist (honest state, zero fake approvals) */}
+        <ol
+          aria-label="Verification checklist"
+          className="grid grid-cols-2 sm:grid-cols-4 gap-2.5"
+        >
+          {checklistSteps.map((step, idx) => (
+            <li
+              key={step.label}
+              className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] space-y-1.5 min-w-0"
+            >
+              <p className="text-[11px] font-medium text-[var(--ao-muted)]">
+                {idx + 1}. {step.label}
+              </p>
+              <StatusPill tone={step.tone} label={step.status} showDot={false} />
+            </li>
+          ))}
+        </ol>
 
         <div
           role="note"
@@ -550,7 +605,7 @@ export function WorkerKycPanel({ authToken }: WorkerKycPanelProps = {}) {
               <p className="text-xs">
                 {isHardBlock ? t('kyc.statusHardBlockDesc') : t('kyc.statusPendingDesc')}
               </p>
-              <p className="text-xs opacity-90">
+              <p className="text-xs text-[var(--ao-muted)]">
                 {record.persistedId
                   ? `Saved masked metadata to PostgreSQL (ref: ${record.persistedId.slice(0, 8)}).`
                   : `${OFFLINE_BADGE_LABEL} — ${t('kyc.submittedMsg')}`}

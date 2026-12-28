@@ -1,10 +1,23 @@
 /**
- * W-10 — Worker My Shift & 1-Tap Running Late / SOS Swap (EN / తె / हि)
- * Mobile-first shift card with min-h-11 (44px) 1-tap delay and swap alert controls.
- * Live-first PG16 via `/api/v1/pilot-ops/shift-alerts` with honest offline preview fallback.
+ * Worker My Shift & 1-Tap Running Late / SOS Swap (EN / తె / हि)
+ * Thumb-first Shift Home Hero with >=48px Scan QR CTA, 2-up quick actions,
+ * inline confirmation drawers, and honest offline/demo guards.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Clock, Info, MapPin, PhoneCall, Shirt } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Info,
+  MapPin,
+  PhoneCall,
+  QrCode,
+  Shirt,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
 import { useI18n } from '../i18n';
 import {
   LIVE_BADGE_LABEL,
@@ -25,6 +38,18 @@ export interface WorkerMyShiftProps {
   supervisorContact?: string;
   dressCode?: string;
   authToken?: string | null;
+  onScanQrClick?: () => void;
+  basePayPaise?: number;
+  boosterPayPaise?: number;
+  online?: boolean;
+}
+
+function formatInrWhole(paise: number): string {
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  }).format(Math.round(paise) / 100);
 }
 
 export function WorkerMyShiftPanel({
@@ -35,9 +60,14 @@ export function WorkerMyShiftPanel({
   supervisorContact,
   dressCode = 'Black trousers, white shirt, clean black shoes',
   authToken,
+  onScanQrClick,
+  basePayPaise,
+  boosterPayPaise,
+  online = true,
 }: WorkerMyShiftProps) {
   const { t } = useI18n();
   const [selectedAlert, setSelectedAlert] = useState<WorkerShiftAlertKind | null>(null);
+  const [openDrawer, setOpenDrawer] = useState<'LATE' | 'SOS' | null>(null);
   const [mode, setMode] = useState<PilotOpsMode>('OFFLINE');
   const [persistedAlertId, setPersistedAlertId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -50,6 +80,7 @@ export function WorkerMyShiftPanel({
     // A51-10: Immediately clear prior-session state when authToken or shiftCode changes/clears
     sessionGenRef.current += 1;
     setSelectedAlert(null);
+    setOpenDrawer(null);
     setPersistedAlertId(null);
     setErrorMsg(null);
     setBusy(false);
@@ -106,18 +137,93 @@ export function WorkerMyShiftPanel({
       ? LIVE_BADGE_LABEL
       : OFFLINE_BADGE_LABEL;
 
+  const isSynced = online && mode === 'LIVE' && !isDemoShift;
+
   return (
     <section
       data-testid="worker-my-shift-panel"
       aria-labelledby="my-shift-panel-title"
       className="space-y-4 max-w-lg mx-auto"
     >
-      <SurfaceCard elevation={2} padding="md" className="space-y-5">
-        <header className="space-y-2.5 border-b border-[var(--ao-border)] pb-4">
+      <SurfaceCard elevation={2} padding="none" className="overflow-hidden">
+        {/* Shift Home Hero — deep petrol hospitality header */}
+        <header className="bg-[var(--ao-petrol)] text-[var(--ao-inverse)] p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)] tabular-nums">
-              MY SHIFT · {shiftCode} · Direct Bank · Zero Wallet
+            <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[var(--ao-petrol-dark)] text-[var(--ao-inverse)] text-xs font-semibold">
+              {roleTitle}
             </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--ao-petrol-dark)] text-[var(--ao-inverse)] text-[11px] font-medium whitespace-nowrap">
+              {isSynced ? (
+                <Wifi className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span>{isSynced ? 'Synced' : 'Offline queue ready'}</span>
+            </span>
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="text-[11px] uppercase tracking-wider text-[var(--ao-inverse)] tabular-nums">
+              {t('myShift.title')} · {shiftCode}
+            </p>
+            <h2
+              id="my-shift-panel-title"
+              className="font-display text-2xl font-semibold tracking-tight"
+            >
+              {venueName}
+            </h2>
+            <p className="flex items-center gap-1.5 text-sm text-[var(--ao-inverse)] tabular-nums">
+              <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{reportingTime}</span>
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <ZeroFeeTrustShield compact label="₹0 Fee Forever · Zero Wallet" />
+          </div>
+
+          {/* Guaranteed base pay vs optional conditional booster */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="space-y-0.5 min-w-0 rounded-[var(--ao-radius-md)] bg-[var(--ao-petrol-dark)] p-3">
+              <p className="text-[11px] text-[var(--ao-inverse)]">Guaranteed Base Pay</p>
+              <p className="font-display text-lg font-semibold tabular-nums">
+                {typeof basePayPaise === 'number' && basePayPaise > 0
+                  ? formatInrWhole(basePayPaise)
+                  : 'Per Roster'}
+              </p>
+              <p className="text-[11px] text-[var(--ao-inverse)]">Direct to bank</p>
+            </div>
+            <div className="space-y-0.5 min-w-0 rounded-[var(--ao-radius-md)] bg-[var(--ao-petrol-dark)] p-3">
+              <p className="text-[11px] text-[var(--ao-inverse)]">Optional Booster</p>
+              <p className="font-display text-lg font-semibold tabular-nums">
+                {typeof boosterPayPaise === 'number' && boosterPayPaise > 0
+                  ? `+${formatInrWhole(boosterPayPaise)}`
+                  : 'Conditional'}
+              </p>
+              <p className="text-[11px] text-[var(--ao-inverse)]">If awarded</p>
+            </div>
+          </div>
+
+          {onScanQrClick ? (
+            <button
+              type="button"
+              onClick={onScanQrClick}
+              data-testid="myshift-scan-qr-cta"
+              className="ao-focus w-full min-h-11 px-4 py-4 rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-petrol)] hover:bg-[var(--ao-hover-tint)] font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+            >
+              <QrCode className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span>Scan Check-In QR</span>
+            </button>
+          ) : (
+            <div className="w-full min-h-11 px-4 py-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-petrol-dark)] text-[var(--ao-inverse)] text-xs flex items-center justify-center gap-2 text-center">
+              <QrCode className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Check in via the Scan QR tab when assigned</span>
+            </div>
+          )}
+        </header>
+
+        <div className="p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span data-testid="myshift-mode-badge">
               <StatusPill
                 tone={mode === 'LIVE' && !isDemoShift ? 'success' : 'warn'}
@@ -127,161 +233,200 @@ export function WorkerMyShiftPanel({
               />
             </span>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2
-              id="my-shift-panel-title"
-              className="font-display text-xl font-semibold tracking-tight text-[var(--ao-ink)] flex items-center gap-2"
-            >
-              <Clock className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
-              <span>{t('myShift.title')}</span>
-            </h2>
-            <ZeroFeeTrustShield compact label="₹0 Worker Fee · Zero Wallet" />
-          </div>
-          <p className="text-xs text-[var(--ao-ink-soft)]">
-            {t('myShift.subtitle')} · {t('myShift.zeroFeeNote')}
-          </p>
-        </header>
 
-        {(mode === 'OFFLINE' || isDemoShift) && (
-          <div
-            role="note"
-            className="flex items-start gap-2.5 px-3.5 py-2.5 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-ink-soft)]"
-          >
-            <Info className="h-4 w-4 shrink-0 mt-0.5 text-[var(--ao-petrol)]" aria-hidden="true" />
-            <span>{t('myShift.previewNotice')}</span>
-          </div>
-        )}
-
-        <dl className="divide-y divide-[var(--ao-border)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] bg-[var(--ao-tonal-soft)] text-sm">
-          <div className="p-3.5 flex flex-col gap-0.5">
-            <dt className="text-xs font-medium text-[var(--ao-muted)]">{t('myShift.roleLabel')}</dt>
-            <dd className="font-semibold text-[var(--ao-ink)]">{roleTitle}</dd>
-          </div>
-          <div className="p-3.5 flex flex-col gap-0.5">
-            <dt className="text-xs font-medium text-[var(--ao-muted)] flex items-center gap-1.5">
-              <MapPin className="h-3.5 w-3.5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
-              <span>{t('myShift.venueLabel')}</span>
-            </dt>
-            <dd className="text-[var(--ao-ink)]">{venueName}</dd>
-          </div>
-          <div className="p-3.5 flex flex-col gap-0.5">
-            <dt className="text-xs font-medium text-[var(--ao-muted)] flex items-center gap-1.5">
-              <Clock className="h-3.5 w-3.5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
-              <span>{t('myShift.reportingTimeLabel')}</span>
-            </dt>
-            <dd className="text-[var(--ao-ink)] tabular-nums">{reportingTime}</dd>
-          </div>
-          <div className="p-3.5 flex flex-col gap-0.5">
-            <dt className="text-xs font-medium text-[var(--ao-muted)] flex items-center gap-1.5">
-              <PhoneCall className="h-3.5 w-3.5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
-              <span>{t('myShift.supervisorLabel')}</span>
-            </dt>
-            <dd className="ao-tabular text-xs text-[var(--ao-ink)]">
-              {supervisorContact ?? t('myShift.supervisorPlaceholder')}
-            </dd>
-          </div>
-          <div className="p-3.5 flex flex-col gap-0.5">
-            <dt className="text-xs font-medium text-[var(--ao-muted)] flex items-center gap-1.5">
-              <Shirt className="h-3.5 w-3.5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
-              <span>{t('myShift.dressCodeLabel')}</span>
-            </dt>
-            <dd className="text-xs text-[var(--ao-ink)]">{dressCode}</dd>
-          </div>
-        </dl>
-
-        <div className="space-y-2.5">
-          <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{t('myShift.actionsHeading')}</h3>
-          {isDemoShift && (
-            <p
+          {(mode === 'OFFLINE' || isDemoShift) && (
+            <div
               role="note"
-              data-testid="myshift-demo-disabled-note"
-              className="px-3 py-2 bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-warn-fg)]"
+              className="flex items-start gap-2.5 px-3.5 py-2.5 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-ink-soft)]"
             >
-              Demo shift preview — sign in with an assigned shift to send live alerts
-            </p>
-          )}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <Button
-              variant="accent"
-              disabled={busy || isDemoShift}
-              data-testid="myshift-late-15"
-              onClick={() => void handleAlertClick('LATE_15')}
-              className="text-sm whitespace-nowrap"
-            >
-              {t('myShift.late15Btn')}
-            </Button>
-            <Button
-              variant="accent"
-              disabled={busy || isDemoShift}
-              data-testid="myshift-late-30"
-              onClick={() => void handleAlertClick('LATE_30')}
-              className="text-sm whitespace-nowrap"
-            >
-              {t('myShift.late30Btn')}
-            </Button>
-          </div>
-          <Button
-            variant="danger"
-            fullWidth
-            disabled={busy || isDemoShift}
-            data-testid="myshift-sos-swap"
-            onClick={() => void handleAlertClick('SOS_SWAP')}
-            className="text-sm"
-          >
-            {t('myShift.sosSwapBtn')}
-          </Button>
-          <p className="text-xs text-[var(--ao-muted)]">{t('myShift.realEmergencyNote')}</p>
-        </div>
-
-        {errorMsg && (
-          <div
-            role="alert"
-            className="px-3.5 py-2.5 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-danger-fg)]"
-          >
-            {errorMsg}
-          </div>
-        )}
-
-        {confirmationText && (
-          <div
-            role="status"
-            data-testid="myshift-confirmation"
-            className={`p-3.5 border rounded-[var(--ao-radius-md)] space-y-2 text-xs ${
-              selectedAlert === 'SOS_SWAP'
-                ? 'bg-[var(--ao-danger-bg)] border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)]'
-                : 'bg-[var(--ao-success-bg)] border-[var(--ao-success-border)] text-[var(--ao-success-fg)]'
-            }`}
-          >
-            <div className="flex items-start gap-2">
-              {selectedAlert === 'SOS_SWAP' ? (
-                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-              ) : (
-                <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-              )}
-              <div className="space-y-1">
-                <p>{confirmationText}</p>
-                <p className="ao-tabular text-[11px]">
-                  {persistedAlertId
-                    ? `Saved to PostgreSQL (ref: ${persistedAlertId.slice(0, 8)}).`
-                    : isDemoShift
-                      ? 'PREVIEW ONLY — demo shift cannot persist to PG16'
-                      : OFFLINE_BADGE_LABEL}
-                </p>
+              <Info className="h-4 w-4 shrink-0 mt-0.5 text-[var(--ao-petrol)]" aria-hidden="true" />
+              <div className="space-y-0.5">
+                <p>{t('myShift.previewNotice')}</p>
+                <p className="font-medium text-[var(--ao-ink)]">{t('myShift.zeroFeeNote')}</p>
               </div>
             </div>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setSelectedAlert(null);
-                setPersistedAlertId(null);
-                setErrorMsg(null);
-              }}
-              className="text-xs"
-            >
-              {t('myShift.resetBtn')}
-            </Button>
+          )}
+
+          {/* 2-up Quick Action Row: Running Late & Emergency SOS */}
+          <div className="space-y-2.5">
+            <h3 className="text-xs font-semibold text-[var(--ao-muted)] uppercase tracking-wider">
+              {t('myShift.actionsHeading')}
+            </h3>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                aria-expanded={openDrawer === 'LATE'}
+                aria-controls="myshift-late-drawer"
+                data-testid="myshift-toggle-late"
+                onClick={() => setOpenDrawer((prev) => (prev === 'LATE' ? null : 'LATE'))}
+                className="ao-focus min-h-11 px-2.5 py-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-brass-tint)] border border-[var(--ao-brass-border)] text-[var(--ao-brass)] hover:bg-[var(--ao-tonal)] font-semibold text-xs whitespace-nowrap inline-flex items-center justify-center gap-1 transition-colors"
+              >
+                <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Running Late</span>
+                {openDrawer === 'LATE' ? (
+                  <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
+                aria-expanded={openDrawer === 'SOS'}
+                aria-controls="myshift-sos-drawer"
+                data-testid="myshift-toggle-sos"
+                onClick={() => setOpenDrawer((prev) => (prev === 'SOS' ? null : 'SOS'))}
+                className="ao-focus min-h-11 px-2.5 py-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] hover:opacity-95 font-semibold text-xs whitespace-nowrap inline-flex items-center justify-center gap-1 transition-colors"
+              >
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Emergency SOS</span>
+                {openDrawer === 'SOS' ? (
+                  <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+
+            {isDemoShift && (
+              <p
+                role="note"
+                data-testid="myshift-demo-disabled-note"
+                className="px-3 py-2 bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-warn-fg)]"
+              >
+                Demo shift preview — sign in with an assigned shift to send live alerts
+              </p>
+            )}
+
+            {openDrawer === 'LATE' && (
+              <div
+                id="myshift-late-drawer"
+                className="p-3.5 rounded-[var(--ao-radius-md)] bg-[var(--ao-brass-tint)] border border-[var(--ao-brass-border)] space-y-2.5"
+              >
+                <p className="text-xs font-medium text-[var(--ao-brass)]">
+                  Notify the duty desk of your estimated arrival delay.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <Button
+                    variant="accent"
+                    disabled={busy || isDemoShift}
+                    data-testid="myshift-late-15"
+                    onClick={() => void handleAlertClick('LATE_15')}
+                    className="text-sm whitespace-nowrap"
+                  >
+                    {t('myShift.late15Btn')}
+                  </Button>
+                  <Button
+                    variant="accent"
+                    disabled={busy || isDemoShift}
+                    data-testid="myshift-late-30"
+                    onClick={() => void handleAlertClick('LATE_30')}
+                    className="text-sm whitespace-nowrap"
+                  >
+                    {t('myShift.late30Btn')}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {openDrawer === 'SOS' && (
+              <div
+                id="myshift-sos-drawer"
+                className="p-3.5 rounded-[var(--ao-radius-md)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] space-y-2.5"
+              >
+                <p className="text-xs font-medium text-[var(--ao-danger-fg)]">
+                  {t('myShift.realEmergencyNote')}
+                </p>
+                <Button
+                  variant="danger"
+                  fullWidth
+                  disabled={busy || isDemoShift}
+                  data-testid="myshift-sos-swap"
+                  onClick={() => void handleAlertClick('SOS_SWAP')}
+                  className="text-sm"
+                >
+                  {t('myShift.sosSwapBtn')}
+                </Button>
+              </div>
+            )}
           </div>
-        )}
+
+          {errorMsg && (
+            <div
+              role="alert"
+              className="px-3.5 py-2.5 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-danger-fg)]"
+            >
+              {errorMsg}
+            </div>
+          )}
+
+          {confirmationText && (
+            <div
+              role="status"
+              data-testid="myshift-confirmation"
+              className={`p-3.5 border rounded-[var(--ao-radius-md)] space-y-2 text-xs ${
+                selectedAlert === 'SOS_SWAP'
+                  ? 'bg-[var(--ao-danger-bg)] border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)]'
+                  : 'bg-[var(--ao-success-bg)] border-[var(--ao-success-border)] text-[var(--ao-success-fg)]'
+              }`}
+            >
+              <div className="flex items-start gap-2">
+                {selectedAlert === 'SOS_SWAP' ? (
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                )}
+                <div className="space-y-1">
+                  <p>{confirmationText}</p>
+                  <p className="ao-tabular text-[11px]">
+                    {persistedAlertId
+                      ? `Saved to PostgreSQL (ref: ${persistedAlertId.slice(0, 8)}).`
+                      : isDemoShift
+                        ? 'PREVIEW ONLY — demo shift cannot persist to PG16'
+                        : OFFLINE_BADGE_LABEL}
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setSelectedAlert(null);
+                  setPersistedAlertId(null);
+                  setErrorMsg(null);
+                }}
+                className="text-xs"
+              >
+                {t('myShift.resetBtn')}
+              </Button>
+            </div>
+          )}
+
+          {/* Compact reporting info */}
+          <dl className="divide-y divide-[var(--ao-border)] border-t border-[var(--ao-border)] pt-2 text-sm">
+            <div className="py-2.5 flex items-start justify-between gap-3">
+              <dt className="text-xs font-medium text-[var(--ao-muted)] flex items-center gap-1.5 shrink-0">
+                <MapPin className="h-3.5 w-3.5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+                <span>{t('myShift.venueLabel')}</span>
+              </dt>
+              <dd className="text-xs text-right text-[var(--ao-ink)] min-w-0">{venueName}</dd>
+            </div>
+            <div className="py-2.5 flex items-start justify-between gap-3">
+              <dt className="text-xs font-medium text-[var(--ao-muted)] flex items-center gap-1.5 shrink-0">
+                <PhoneCall className="h-3.5 w-3.5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+                <span>{t('myShift.supervisorLabel')}</span>
+              </dt>
+              <dd className="ao-tabular text-xs text-right text-[var(--ao-ink)] min-w-0">
+                {supervisorContact ?? t('myShift.supervisorPlaceholder')}
+              </dd>
+            </div>
+            <div className="py-2.5 flex items-start justify-between gap-3">
+              <dt className="text-xs font-medium text-[var(--ao-muted)] flex items-center gap-1.5 shrink-0">
+                <Shirt className="h-3.5 w-3.5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+                <span>{t('myShift.dressCodeLabel')}</span>
+              </dt>
+              <dd className="text-xs text-right text-[var(--ao-ink)] min-w-0">{dressCode}</dd>
+            </div>
+          </dl>
+        </div>
       </SurfaceCard>
     </section>
   );

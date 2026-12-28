@@ -286,7 +286,7 @@ export default function FinalSixOpsPanel({
       padding="none"
       className="overflow-hidden"
     >
-      <div className="px-4 py-3.5 bg-[var(--ao-tonal-soft)] border-b border-[var(--ao-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className="px-4 py-3 bg-[var(--ao-tonal-soft)] border-b border-[var(--ao-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex items-start gap-2.5">
           <ShieldCheck className="h-4 w-4 text-[var(--ao-petrol)] shrink-0 mt-1" aria-hidden="true" />
           <div className="space-y-0.5">
@@ -362,35 +362,53 @@ export default function FinalSixOpsPanel({
           </div>
         )}
 
-        {/* ── W-06: Bank / UPI DBT Payout Tracker ── */}
+        {/* ── Bank / UPI DBT Payout Tracker ── */}
         {activeTab === 'W-06' && (
           <div
             role="tabpanel"
             id="ws-panel-W-06"
             aria-labelledby="ws-tab-W-06"
-            className="space-y-3"
+            className="space-y-4"
           >
-            <SurfaceCard tone="soft" elevation={0} padding="sm" className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[var(--ao-ink)]">
-                  <Wallet className="h-4 w-4 text-[var(--ao-petrol)]" aria-hidden="true" />
-                  <span>DBT Payout Status Tracker (₹0 Worker Fee Forever)</span>
-                  <ZeroFeeTrustShield compact label="₹0 Fee · Direct to Bank" />
+            <div className="rounded-[var(--ao-radius-card)] border border-[var(--ao-brass-border)] bg-[var(--ao-brass-tint)] p-4 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 text-base font-semibold text-[var(--ao-ink)]">
+                    <Wallet className="h-4 w-4 text-[var(--ao-brass)] shrink-0" aria-hidden="true" />
+                    <span className="font-display">Direct Bank Earnings</span>
+                  </div>
+                  <p className="text-xs text-[var(--ao-brass)] ao-tabular">
+                    {payoutRes.data?.items[0]
+                      ? `Bank ref: ${payoutRes.data.items[0].bankAccountMasked}${
+                          payoutRes.data.items[0].upiHandleMasked
+                            ? ` · ${payoutRes.data.items[0].upiHandleMasked}`
+                            : ''
+                        }`
+                      : 'Bank ref: Pending link'}
+                  </p>
                 </div>
                 {authToken && isWorkerOrAdmin && (
                   <Button
                     variant="secondary"
                     onClick={() => payoutRes.reload()}
                     leftIcon={<RefreshCw className="h-4 w-4" />}
+                    className="text-xs"
                   >
                     Refresh
                   </Button>
                 )}
               </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <ZeroFeeTrustShield compact label="₹0 Fee Forever" />
+                <StatusPill tone="success" label="Zero wallet balance" showDot={false} />
+              </div>
+
               <p className="text-xs text-[var(--ao-ink-soft)]">
                 Sandbox read-only view — live bank settlement is pending RazorpayX production keys.
-                Zero worker wallet balances are held. Bank &amp; UTR references are masked to last-4 only.
+                Every rupee goes directly to your bank account with zero fee and masked last-4 references.
               </p>
+
               {payoutRes.data && payoutRes.data.items.length > 0 && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
                   <div className="p-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] border border-[var(--ao-border)]">
@@ -400,20 +418,21 @@ export default function FinalSixOpsPanel({
                     </p>
                   </div>
                   <div className="p-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] border border-[var(--ao-border)]">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">Gala / Shift Bonus</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">Shift Bonus</p>
                     <p className="font-display tracking-tight tabular-nums mt-0.5 text-lg font-semibold text-[var(--ao-brass)]">
                       {formatInr(payoutRes.data.items.reduce((s, i) => s + (i.bonusPaise ?? 0), 0))}
                     </p>
                   </div>
                   <div className="p-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)]">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-success-fg)]">Worker Fee / Wallet</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-success-fg)]">Fee / Wallet</p>
                     <p className="font-display tracking-tight tabular-nums mt-0.5 text-lg font-semibold text-[var(--ao-success-fg)]">
                       ₹0 · No Wallet
                     </p>
                   </div>
                 </div>
               )}
-            </SurfaceCard>
+            </div>
+
             {!authToken ? (
               <div className="text-xs text-[var(--ao-warn-fg)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] px-3 py-2.5 rounded-md">
                 Sign in as a Worker or Admin to inspect live payout tracker records.
@@ -433,56 +452,59 @@ export default function FinalSixOpsPanel({
                 No scheduled DBT payouts yet.
               </div>
             ) : (
-              <div className="overflow-x-auto border border-[var(--ao-border)] rounded-md">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] border-b border-[var(--ao-border)]">
-                    <tr>
-                      <th className="px-3 py-2 font-medium">Bank / UPI</th>
-                      <th className="px-3 py-2 font-medium text-right">Gross</th>
-                      <th className="px-3 py-2 font-medium text-right">Bonus</th>
-                      <th className="px-3 py-2 font-medium">Worker Fee</th>
-                      <th className="px-3 py-2 font-medium">Status</th>
-                      <th className="px-3 py-2 font-medium">UTR</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--ao-border)]">
-                    {payoutRes.data?.items.map((item) => (
-                      <tr key={item.id}>
-                        <td className="px-3 py-2 font-mono text-[var(--ao-ink)]">
-                          {item.bankAccountMasked}
-                          {item.upiHandleMasked ? ` · ${item.upiHandleMasked}` : ''}
-                        </td>
-                        <td className="px-3 py-2 text-right tabular-nums text-[var(--ao-ink)]">
+              <ul className="divide-y divide-[var(--ao-border)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)]">
+                {payoutRes.data?.items.map((item) => {
+                  const statusLabel =
+                    item.status === 'PAID'
+                      ? 'Paid'
+                      : item.status === 'SCHEDULED_SANDBOX'
+                        ? 'Scheduled (Sandbox)'
+                        : item.status === 'FAILED'
+                          ? 'Failed'
+                          : 'Pending';
+                  const statusTone =
+                    item.status === 'PAID'
+                      ? 'success'
+                      : item.status === 'FAILED'
+                        ? 'danger'
+                        : 'petrol';
+                  const bonus = item.bonusPaise ?? 0;
+                  return (
+                    <li
+                      key={item.id}
+                      className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs font-semibold text-[var(--ao-ink)]">
+                            {item.bankAccountMasked}
+                          </span>
+                          {item.upiHandleMasked && (
+                            <span className="text-xs text-[var(--ao-muted)] font-mono">
+                              · {item.upiHandleMasked}
+                            </span>
+                          )}
+                          <StatusPill tone={statusTone} label={statusLabel} showDot={false} />
+                        </div>
+                        <p className="text-[11px] text-[var(--ao-muted)] tabular-nums">
+                          {item.createdAt.slice(0, 10)} · Worker fee ₹0
+                          {item.utrMasked ? ` · UTR ${item.utrMasked}` : ''}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between sm:block sm:text-right gap-2 shrink-0 tabular-nums">
+                        <div className="font-display text-base font-semibold text-[var(--ao-ink)]">
                           {formatInr(item.grossAmountPaise)}
-                        </td>
-                        <td className="px-3 py-2 text-right tabular-nums text-[var(--ao-brass)] font-medium">
-                          {formatInr(item.bonusPaise ?? 0)}
-                        </td>
-                        <td className="px-3 py-2 font-mono text-[var(--ao-success-fg)] tabular-nums">
-                          ₹0
-                        </td>
-                        <td className="px-3 py-2">
-                          <StatusPill
-                            tone={
-                              item.status === 'PAID'
-                                ? 'success'
-                                : item.status === 'FAILED'
-                                  ? 'danger'
-                                  : 'petrol'
-                            }
-                            label={item.status}
-                            showDot={false}
-                            mono
-                          />
-                        </td>
-                        <td className="px-3 py-2 font-mono text-[var(--ao-muted)]">
-                          {item.utrMasked ?? '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                        </div>
+                        {bonus > 0 && (
+                          <div className="text-xs font-semibold text-[var(--ao-brass)]">
+                            Bonus +{formatInr(bonus)}
+                          </div>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </div>
         )}
