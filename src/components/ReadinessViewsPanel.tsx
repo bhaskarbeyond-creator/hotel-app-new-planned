@@ -390,10 +390,18 @@ export function ReadinessViewsPanel({ authToken, authUser }: ReadinessViewsPanel
 
       {activeTab === 'compliance-vault' && (
         <div className="space-y-3">
-          <div className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
-            {vaultRes.status === 'live' && vaultRes.data
-              ? vaultRes.data.note
-              : 'PAN/binary document verification pending external KYC'}
+          <div
+            data-testid="vault-masked-metadata-notice"
+            className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
+          >
+            <p>
+              {vaultRes.status === 'live' && vaultRes.data
+                ? vaultRes.data.note
+                : 'PAN/binary document verification pending external KYC'}
+            </p>
+            <p className="mt-1">
+              Masked licence metadata is stored for record-keeping only and does not constitute independently verified statutory compliance.
+            </p>
           </div>
           <DataTableShell
             ariaLabel="Agency compliance vault documents"

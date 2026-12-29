@@ -39,9 +39,10 @@ import {
 export interface OpsViewsPanelProps {
   authToken?: string | null;
   authUser?: ClientSessionUser | null;
+  allowedTabs?: readonly OpsViewTab[];
 }
 
-type OpsViewTab =
+export type OpsViewTab =
   | 'live-roster'
   | 'fraud-monitor'
   | 'event-quotes'
@@ -62,24 +63,32 @@ function shortTs(ts: string): string {
   return ts.slice(0, 16).replace('T', ' ');
 }
 
-export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
-  const initialTab: OpsViewTab =
+export function OpsViewsPanel({ authToken, authUser, allowedTabs }: OpsViewsPanelProps) {
+  const defaultAllowedTabs: readonly OpsViewTab[] =
     authUser?.role === 'BUYER'
-      ? 'event-quotes'
+      ? ['event-quotes']
       : authUser?.role === 'AGENCY'
-        ? 'agency-alerts'
-        : 'live-roster';
+        ? ['agency-alerts']
+        : TABS.map((t) => t.id);
+  const resolvedAllowedTabs =
+    allowedTabs && allowedTabs.length > 0 ? allowedTabs : defaultAllowedTabs;
+  const allowedTabSet = new Set<OpsViewTab>(resolvedAllowedTabs);
+  const visibleTabs = TABS.filter((t) => allowedTabSet.has(t.id));
+  const initialTab: OpsViewTab = visibleTabs[0]?.id ?? 'live-roster';
   const [activeTab, setActiveTab] = useState<OpsViewTab>(initialTab);
   const [cursor, setCursor] = useState<string | null>(null);
+  const isTabAllowed = (tab: OpsViewTab) => allowedTabSet.has(tab);
+  const effectiveTab: OpsViewTab = isTabAllowed(activeTab) ? activeTab : initialTab;
 
   const handleTabChange = (next: OpsViewTab) => {
+    if (!isTabAllowed(next)) return;
     setActiveTab(next);
     setCursor(null);
   };
 
   const rosterRes = usePilotOpsResource<LiveRosterResponse>({
     authToken,
-    enabled: Boolean(authToken && activeTab === 'live-roster'),
+    enabled: Boolean(authToken && isTabAllowed('live-roster') && effectiveTab === 'live-roster'),
     resourceKey: `wl-o02|${cursor ?? ''}`,
     loader: (t) => fetchLiveRoster(t, { limit: 20, cursor }),
     schema: liveRosterResponseSchema,
@@ -88,7 +97,7 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
 
   const fraudRes = usePilotOpsResource<FraudMonitorResponse>({
     authToken,
-    enabled: Boolean(authToken && activeTab === 'fraud-monitor'),
+    enabled: Boolean(authToken && isTabAllowed('fraud-monitor') && effectiveTab === 'fraud-monitor'),
     resourceKey: 'wl-o04',
     loader: (t) => fetchFraudMonitor(t),
     schema: fraudMonitorResponseSchema,
@@ -97,7 +106,7 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
 
   const quotesRes = usePilotOpsResource<EventQuotesResponse>({
     authToken,
-    enabled: Boolean(authToken && activeTab === 'event-quotes'),
+    enabled: Boolean(authToken && isTabAllowed('event-quotes') && effectiveTab === 'event-quotes'),
     resourceKey: `wl-b9|${cursor ?? ''}`,
     loader: (t) => fetchEventQuotes(t, { limit: 20, cursor }),
     schema: eventQuotesResponseSchema,
@@ -106,7 +115,7 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
 
   const alertsRes = usePilotOpsResource<AgencyAlertsResponse>({
     authToken,
-    enabled: Boolean(authToken && activeTab === 'agency-alerts'),
+    enabled: Boolean(authToken && isTabAllowed('agency-alerts') && effectiveTab === 'agency-alerts'),
     resourceKey: `wl-c5|${cursor ?? ''}`,
     loader: (t) => fetchAgencyAttendanceAlerts(t, { limit: 20, cursor }),
     schema: agencyAlertsResponseSchema,
@@ -115,7 +124,7 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
 
   const statRes = usePilotOpsResource<StatutoryRegisterResponse>({
     authToken,
-    enabled: Boolean(authToken && activeTab === 'statutory'),
+    enabled: Boolean(authToken && isTabAllowed('statutory') && effectiveTab === 'statutory'),
     resourceKey: 'wl-l3',
     loader: (t) => fetchStatutoryRegister(t),
     schema: statutoryRegisterResponseSchema,
@@ -124,7 +133,7 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
 
   const gatesRes = usePilotOpsResource<PreprodGatesResponse>({
     authToken,
-    enabled: Boolean(authToken && activeTab === 'preprod-gates'),
+    enabled: Boolean(authToken && isTabAllowed('preprod-gates') && effectiveTab === 'preprod-gates'),
     resourceKey: 'wl-j2',
     loader: (t) => fetchPreprodGates(t),
     schema: preprodGatesResponseSchema,
@@ -132,15 +141,15 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
   });
 
   const activeStatus =
-    activeTab === 'live-roster'
+    effectiveTab === 'live-roster'
       ? rosterRes.status
-      : activeTab === 'fraud-monitor'
+      : effectiveTab === 'fraud-monitor'
         ? fraudRes.status
-        : activeTab === 'event-quotes'
+        : effectiveTab === 'event-quotes'
           ? quotesRes.status
-          : activeTab === 'agency-alerts'
+          : effectiveTab === 'agency-alerts'
             ? alertsRes.status
-            : activeTab === 'statutory'
+            : effectiveTab === 'statutory'
               ? statRes.status
               : gatesRes.status;
 
@@ -209,15 +218,15 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
         </div>
 
         <div role="tablist" aria-label="Ops read-view tabs" className="flex flex-wrap gap-2 border-b border-[var(--ao-border)] pb-3">
-          {TABS.map((t) => (
+          {visibleTabs.map((t) => (
             <button
               key={t.id}
               role="tab"
               type="button"
-              aria-selected={activeTab === t.id}
+              aria-selected={effectiveTab === t.id}
               onClick={() => handleTabChange(t.id)}
               className={`ao-focus min-h-11 px-3 text-xs font-medium rounded-[var(--ao-radius-md)] border ${
-                activeTab === t.id
+                effectiveTab === t.id
                   ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
                   : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
               }`}
@@ -235,7 +244,7 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
         )}
       </SurfaceCard>
 
-      {activeTab === 'live-roster' && (
+      {effectiveTab === 'live-roster' && (
         <div className="space-y-3">
           <SurfaceCard elevation={1} padding="sm">
             <MetricCard
@@ -261,7 +270,7 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
         </div>
       )}
 
-      {activeTab === 'fraud-monitor' && (
+      {effectiveTab === 'fraud-monitor' && (
         <SurfaceCard elevation={1} className="space-y-4">
           {fraudRes.status === 'error' && (
             <div role="alert" className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs flex items-center gap-2">
@@ -280,7 +289,7 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
         </SurfaceCard>
       )}
 
-      {activeTab === 'event-quotes' && (
+      {effectiveTab === 'event-quotes' && (
         <DataTableShell
           ariaLabel="Buyer event quote cost summaries"
           testId="ops-event-quotes-table"
@@ -298,7 +307,7 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
         />
       )}
 
-      {activeTab === 'agency-alerts' && (
+      {effectiveTab === 'agency-alerts' && (
         <DataTableShell
           ariaLabel="Agency attendance alerts queue"
           testId="ops-agency-alerts-table"
@@ -316,7 +325,7 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
         />
       )}
 
-      {activeTab === 'statutory' && (
+      {effectiveTab === 'statutory' && (
         <SurfaceCard elevation={1} className="space-y-4">
           <div className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
             {statRes.status === 'live' && statRes.data
@@ -344,7 +353,7 @@ export function OpsViewsPanel({ authToken, authUser }: OpsViewsPanelProps) {
         </SurfaceCard>
       )}
 
-      {activeTab === 'preprod-gates' && (
+      {effectiveTab === 'preprod-gates' && (
         <SurfaceCard elevation={1} className="space-y-4">
           {gatesRes.status === 'error' && (
             <div role="alert" className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">

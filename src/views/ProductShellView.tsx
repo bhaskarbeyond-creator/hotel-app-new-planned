@@ -2056,17 +2056,36 @@ export function ProductShellView({
               return [...mapped, ...offlineNavItem.map((it) => ({ ...it, group: 'Operations' }))];
             })()
           : user.role === 'AGENCY'
-            ? [
-                { id: 'agency-command', label: 'Agency Home', group: 'Dispatch', icon: <LayoutDashboard className="h-4 w-4" /> },
-                { id: 'bookings', label: 'Bookings', group: 'Dispatch', icon: <ClipboardList className="h-4 w-4" />, badgeCount: bookingsTotal },
-                { id: 'detail', label: 'Roster & QR Gate', group: 'Dispatch', icon: <QrCode className="h-4 w-4" /> },
-                { id: 'csv-import', label: 'CSV Import', group: 'Crew & Supply', icon: <FileSpreadsheet className="h-4 w-4" /> },
-                { id: 'team-leads', label: 'Team Leads', group: 'Crew & Supply', icon: <Users className="h-4 w-4" /> },
-                { id: 'compliance-vault', label: 'Vault & Ready', group: 'Compliance & Payouts', icon: <ShieldCheck className="h-4 w-4" /> },
-                { id: 'onboarding', label: 'Onboarding', group: 'Compliance & Payouts', icon: <Building2 className="h-4 w-4" /> },
-                { id: 'disputes', label: 'Disputes', group: 'Compliance & Payouts', icon: <Scale className="h-4 w-4" /> },
-                ...offlineNavItem.map((it) => ({ ...it, group: 'Dispatch' })),
-              ]
+            ? (() => {
+                const agencyIconByTab: Record<string, React.ReactNode> = {
+                  'agency-command': <LayoutDashboard className="h-4 w-4" />,
+                  bookings: <ClipboardList className="h-4 w-4" />,
+                  detail: <QrCode className="h-4 w-4" />,
+                  'csv-import': <FileSpreadsheet className="h-4 w-4" />,
+                  'team-leads': <Users className="h-4 w-4" />,
+                  'compliance-vault': <ShieldCheck className="h-4 w-4" />,
+                  onboarding: <Building2 className="h-4 w-4" />,
+                  disputes: <Scale className="h-4 w-4" />,
+                };
+                const mapped: AppShellRailItem[] = getVisibleRailModules('AGENCY')
+                  .flatMap((mod) =>
+                    mod.destinations.map((dest) => {
+                      const tabId = dest.legacyTabId;
+                      if (!tabId) return null;
+                      const icon = agencyIconByTab[tabId];
+                      if (!icon) return null;
+                      return {
+                        id: tabId,
+                        label: dest.label,
+                        group: mod.group,
+                        icon,
+                        ...(tabId === 'bookings' ? { badgeCount: bookingsTotal } : {}),
+                      } as AppShellRailItem;
+                    })
+                  )
+                  .filter((item): item is AppShellRailItem => item !== null);
+                return [...mapped, ...offlineNavItem.map((it) => ({ ...it, group: 'Dispatch' }))];
+              })()
             : [
                 { id: 'my-shift', label: 'My Shift', icon: <ClipboardList className="h-4 w-4" /> },
                 { id: 'scan-qr', label: 'Scan QR', icon: <QrCode className="h-4 w-4" /> },

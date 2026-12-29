@@ -136,9 +136,10 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
   const role = authUser?.role ?? null;
   const isAdmin = role === 'ADMIN';
   const isBuyer = role === 'BUYER';
+  const isAgency = role === 'AGENCY';
   const isWorker = role === 'WORKER';
   const canReadCommercial = hasAuth && !isWorker;
-  const showMarketplaceTabs = !isBuyer && !isWorker;
+  const showMarketplaceTabs = !isBuyer && !isAgency && !isWorker;
   const canAccessMarketplace = hasAuth && showMarketplaceTabs;
   const effectiveTab: CommercialTab =
     !showMarketplaceTabs && (activeTab === 'ads' || activeTab === 'referrals')
@@ -578,7 +579,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
             Commercial &amp; GST Ledger
           </h2>
           <p className="text-xs text-[var(--ao-muted)]">
-            {isBuyer
+            {!showMarketplaceTabs
               ? 'Immutable Rule 46 GST serials (≤16 chars), append-only CN/DN adjustments, and closed-system non-cash service credits.'
               : 'Immutable Rule 46 GST serials (≤16 chars), append-only CN/DN adjustments, closed-system non-cash credits, approved B2B ad slots, and first-intro referrals.'}
           </p>

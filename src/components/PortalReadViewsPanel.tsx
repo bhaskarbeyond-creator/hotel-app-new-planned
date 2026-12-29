@@ -477,7 +477,7 @@ export function PortalReadViewsPanel({ authToken, authUser, lockedRole }: Portal
       {activeTab === 'agency-repeat' && (
         <div className="space-y-4">
           <StepDropFunnel
-            title="Quote-to-close repeat funnel (live PG16)"
+            title="Quote-to-close repeat funnel (loaded page)"
             ariaLabel="Agency repeat property conversion funnel"
             stages={
               c8Res.status === 'live' && c8Res.data && c8Res.data.items.length > 0

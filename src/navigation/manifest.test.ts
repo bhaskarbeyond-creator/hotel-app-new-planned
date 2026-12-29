@@ -285,3 +285,43 @@ test('[V4-08C.3a-01] BUYER rail and Event Context Bar quick jumps derive strictl
     assert.ok(destId, `BUYER quick jump '${tabId}' must resolve via legacyBindings`);
   }
 });
+
+test('[V4-08C.4a-01] AGENCY rail derives strictly from API_READY + WIRED + VERIFIED manifest destinations and preserves 51/288 totals', () => {
+  const root = process.cwd();
+  const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
+
+  assert.ok(shellSrc.includes("getVisibleRailModules('AGENCY')"));
+
+  const liveAgencyTabs = new Set(
+    getVisibleRailModules('AGENCY')
+      .flatMap((mod) => mod.destinations)
+      .filter(
+        (d) =>
+          d.capabilityStatus === 'API_READY' &&
+          d.deliveryStatus === 'WIRED' &&
+          d.verificationStatus === 'VERIFIED' &&
+          d.legacyTabId
+      )
+      .map((d) => d.legacyTabId as string)
+  );
+
+  const expectedAgencyTabs = [
+    'agency-command',
+    'bookings',
+    'detail',
+    'csv-import',
+    'team-leads',
+    'compliance-vault',
+    'onboarding',
+    'disputes',
+  ];
+  assert.equal(liveAgencyTabs.size, expectedAgencyTabs.length);
+  for (const tabId of expectedAgencyTabs) {
+    assert.ok(liveAgencyTabs.has(tabId), `AGENCY rail tab '${tabId}' must be API_READY + WIRED + VERIFIED`);
+    assert.ok(resolveLegacyTabToDestinationId('AGENCY', tabId), `AGENCY tab '${tabId}' must resolve via legacyBindings`);
+  }
+
+  const counts = getManifestCounts();
+  assert.equal(counts.totalModules, 51);
+  assert.equal(counts.totalDestinations, 288);
+});

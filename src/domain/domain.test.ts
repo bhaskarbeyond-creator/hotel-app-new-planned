@@ -8781,9 +8781,10 @@ test('[T-WAVE-V408C3A-01] Wave V4-08C.3a: BUYER Event Context Bar, CommercialOps
   const commercialSrc = fs.readFileSync(path.join(root, 'src/components/CommercialOpsPanel.tsx'), 'utf8');
   const musterSrc = fs.readFileSync(path.join(root, 'src/components/BuyerMusterPanel.tsx'), 'utf8');
 
-  // 1. CommercialOpsPanel hides and disables marketplace/B2B tabs & fetches for BUYER/WORKER
+  // 1. CommercialOpsPanel hides and disables marketplace/B2B tabs & fetches for BUYER/AGENCY/WORKER
   assert.ok(commercialSrc.includes("const isBuyer = role === 'BUYER';"));
-  assert.ok(commercialSrc.includes('const showMarketplaceTabs = !isBuyer && !isWorker;'));
+  assert.ok(commercialSrc.includes("const isAgency = role === 'AGENCY';"));
+  assert.ok(commercialSrc.includes('const showMarketplaceTabs = !isBuyer && !isAgency && !isWorker;'));
   assert.ok(commercialSrc.includes('const canAccessMarketplace = hasAuth && showMarketplaceTabs;'));
   assert.ok(commercialSrc.includes("enabled: canAccessMarketplace && effectiveTab === 'ads'"));
   assert.ok(commercialSrc.includes("enabled: canAccessMarketplace && effectiveTab === 'referrals'"));
@@ -8806,5 +8807,55 @@ test('[T-WAVE-V408C3A-01] Wave V4-08C.3a: BUYER Event Context Bar, CommercialOps
   const bannedUtilityRe = new RegExp(`\\b(?:${['bg', 'white'].join('-')}|${['text', 'white'].join('-')})\\b`);
   assert.equal(bannedUtilityRe.test(commercialSrc), false);
   assert.equal(bannedUtilityRe.test(musterSrc), false);
+});
+
+test('[T-WAVE-V408C4A-01] Wave V4-08C.4a: ZeroFeeTrustShield mobile wrap, OpsViewsPanel role scoping, CommercialOpsPanel AGENCY gating & AGENCY honesty strings', () => {
+  const root = process.cwd();
+  const shieldSrc = fs.readFileSync(path.join(root, 'src/ui/ZeroFeeTrustShield.tsx'), 'utf8');
+  const opsSrc = fs.readFileSync(path.join(root, 'src/components/OpsViewsPanel.tsx'), 'utf8');
+  const commercialSrc = fs.readFileSync(path.join(root, 'src/components/CommercialOpsPanel.tsx'), 'utf8');
+  const portalReadSrc = fs.readFileSync(path.join(root, 'src/components/PortalReadViewsPanel.tsx'), 'utf8');
+  const readinessSrc = fs.readFileSync(path.join(root, 'src/components/ReadinessViewsPanel.tsx'), 'utf8');
+
+  // 1. ZeroFeeTrustShield wraps cleanly on 375x812 instead of overflowing
+  assert.equal(shieldSrc.includes('whitespace-nowrap'), false);
+  assert.ok(shieldSrc.includes('flex-wrap'));
+  assert.ok(shieldSrc.includes('max-w-full'));
+  assert.ok(shieldSrc.includes('min-w-0'));
+
+  // 2. OpsViewsPanel exports OpsViewTab, scopes BUYER/AGENCY via allowedTabs & gates all 6 fetches
+  assert.ok(opsSrc.includes('export type OpsViewTab ='));
+  assert.ok(opsSrc.includes('allowedTabs?: readonly OpsViewTab[];'));
+  assert.ok(opsSrc.includes("? ['event-quotes']"));
+  assert.ok(opsSrc.includes("? ['agency-alerts']"));
+  for (const tab of ['live-roster', 'fraud-monitor', 'event-quotes', 'agency-alerts', 'statutory', 'preprod-gates']) {
+    assert.ok(
+      opsSrc.includes(`isTabAllowed('${tab}') && effectiveTab === '${tab}'`),
+      `OpsViewsPanel must gate '${tab}' fetch behind isTabAllowed + effectiveTab`
+    );
+  }
+  assert.ok(opsSrc.includes('visibleTabs.map('));
+  assert.equal(/localStorage|sessionStorage|window\.confirm/.test(opsSrc), false);
+
+  // 3. CommercialOpsPanel hides B2B ad/referral copy & tabs for AGENCY too
+  assert.ok(commercialSrc.includes("const isAgency = role === 'AGENCY';"));
+  assert.ok(commercialSrc.includes('const showMarketplaceTabs = !isBuyer && !isAgency && !isWorker;'));
+  assert.ok(commercialSrc.includes('{!showMarketplaceTabs'));
+
+  // 4. PortalReadViewsPanel marks both agency funnels honestly as (loaded page)
+  assert.ok(portalReadSrc.includes('title="Agency booking-to-crew funnel (loaded page)"'));
+  assert.ok(portalReadSrc.includes('title="Quote-to-close repeat funnel (loaded page)"'));
+  assert.equal(portalReadSrc.includes('Quote-to-close repeat funnel (live PG16)'), false);
+
+  // 5. ReadinessViewsPanel clarifies masked licence metadata is not independently verified statutory compliance
+  assert.ok(readinessSrc.includes('data-testid="vault-masked-metadata-notice"'));
+  assert.ok(readinessSrc.includes('does not constitute independently verified statutory compliance'));
+
+  // 6. Purity checks across touched files
+  const bannedUtilityRe = new RegExp(`\\b(?:${['bg', 'white'].join('-')}|${['text', 'white'].join('-')})\\b`);
+  for (const src of [shieldSrc, opsSrc, commercialSrc, portalReadSrc, readinessSrc]) {
+    assert.equal(bannedUtilityRe.test(src), false);
+    assert.equal(/\bC2B\b/i.test(src), false);
+  }
 });
 
