@@ -71,6 +71,7 @@ const AGENCY_A2 = 'e1000000-0000-4000-8000-000000000006';
 const WORKER_A1 = 'e1000000-0000-4000-8000-000000000007';
 const WORKER_A2 = 'e1000000-0000-4000-8000-000000000008';
 const BUYER_B1 = 'e1000000-0000-4000-8000-000000000009';
+const WORKER_A3 = 'e1000000-0000-4000-8000-000000000010';
 
 const PROP_A1 = 'e2000000-0000-4000-8000-000000000001';
 const PROP_A2 = 'e2000000-0000-4000-8000-000000000002';
@@ -78,6 +79,7 @@ const PROP_B1 = 'e2000000-0000-4000-8000-000000000003';
 
 const BOOKING_A1 = 'e3000000-0000-4000-8000-000000000001';
 const BOOKING_A2 = 'e3000000-0000-4000-8000-000000000002';
+const BOOKING_A3 = 'e3000000-0000-4000-8000-000000000003';
 
 interface IncidentRec {
   id: string;
@@ -171,12 +173,14 @@ function createMockSafetyPool() {
     [AGENCY_A2, { id: AGENCY_A2, tenant_id: TENANT_A, property_id: null, active: true }],
     [WORKER_A1, { id: WORKER_A1, tenant_id: TENANT_A, property_id: null, active: true }],
     [WORKER_A2, { id: WORKER_A2, tenant_id: TENANT_A, property_id: null, active: true }],
+    [WORKER_A3, { id: WORKER_A3, tenant_id: TENANT_A, property_id: null, active: true }],
     [BUYER_B1, { id: BUYER_B1, tenant_id: TENANT_B, property_id: PROP_B1, active: true }],
   ]);
 
   const bookings = new Map<string, { id: string; tenant_id: string; buyer_user_id: string; property_id: string }>([
     [BOOKING_A1, { id: BOOKING_A1, tenant_id: TENANT_A, buyer_user_id: BUYER_A1, property_id: PROP_A1 }],
     [BOOKING_A2, { id: BOOKING_A2, tenant_id: TENANT_A, buyer_user_id: BUYER_A2, property_id: PROP_A2 }],
+    [BOOKING_A3, { id: BOOKING_A3, tenant_id: TENANT_A, buyer_user_id: BUYER_A2, property_id: PROP_A2 }],
   ]);
 
   const shiftAssignments: Array<{
@@ -187,13 +191,16 @@ function createMockSafetyPool() {
     status: string;
   }> = [
     { tenant_id: TENANT_A, booking_id: BOOKING_A1, worker_user_id: WORKER_A1, agency_user_id: AGENCY_A1, status: 'CONFIRMED' },
+    { tenant_id: TENANT_A, booking_id: BOOKING_A1, worker_user_id: WORKER_A3, agency_user_id: AGENCY_A2, status: 'ACTIVE' },
     { tenant_id: TENANT_A, booking_id: BOOKING_A2, worker_user_id: WORKER_A2, agency_user_id: AGENCY_A2, status: 'CONFIRMED' },
+    { tenant_id: TENANT_A, booking_id: BOOKING_A3, worker_user_id: WORKER_A1, agency_user_id: AGENCY_A1, status: 'RELEASED' },
   ];
 
-  const zoneCounts = new Map<string, number>([
-    ['VIZAG-BEACH-CORRIDOR', 3], // <5 suppressed
-    ['VIZAG-PORT-ZONE', 7], // 5-9
-    ['HYD-BANJARA-HILLS', 16], // 15+
+  const zoneDefs = new Map<string, { buyerUserId: string; propertyId: string; count: number }>([
+    ['VIZAG-BEACH-CORRIDOR', { buyerUserId: BUYER_A1, propertyId: PROP_A1, count: 3 }], // <5 suppressed
+    ['HYD-BANJARA-HILLS', { buyerUserId: BUYER_A1, propertyId: PROP_A1, count: 16 }], // 15+
+    ['VIZAG-PORT-ZONE', { buyerUserId: BUYER_A2, propertyId: PROP_A2, count: 7 }], // 5-9
+    ['VIZAG-ZERO-ZONE', { buyerUserId: BUYER_A2, propertyId: PROP_A2, count: 0 }], // 0 -> UNKNOWN
   ]);
 
   const incidents = new Map<string, IncidentRec>();
@@ -254,13 +261,19 @@ function createMockSafetyPool() {
     return b.buyer_user_id === buyerId || (propId !== null && b.property_id === propId);
   };
 
-  const canAgencySeeBooking = (tenantId: string, agencyId: string, bookingId: string | null) => {
-    if (!bookingId) return false;
+  const canAgencySeeWorkerOnBooking = (
+    tenantId: string,
+    agencyId: string,
+    bookingId: string | null,
+    workerId: string | null
+  ) => {
+    if (!bookingId || !workerId) return false;
     return shiftAssignments.some(
       (a) =>
         a.tenant_id === tenantId &&
         a.booking_id === bookingId.toLowerCase() &&
         a.agency_user_id === agencyId &&
+        a.worker_user_id === workerId.toLowerCase() &&
         ['ACTIVE', 'CONFIRMED'].includes(a.status)
     );
   };
@@ -363,13 +376,26 @@ function createMockSafetyPool() {
     if (/FROM atithi_product_v1\.worker_shift_assignments/i.test(s) && /UNION ALL/i.test(s)) {
       const tid = String(values[0]).toLowerCase();
       const bid = String(values[1]).toLowerCase();
+      if (/agency_user_id = \$3\s+AND worker_user_id = \$4/i.test(s)) {
+        const aid = String(values[2]).toLowerCase();
+        const wid = String(values[3]).toLowerCase();
+        const matched = shiftAssignments.some(
+          (a) =>
+            a.tenant_id === tid &&
+            a.booking_id === bid &&
+            a.agency_user_id === aid &&
+            a.worker_user_id === wid &&
+            ['ACTIVE', 'CONFIRMED'].includes(a.status)
+        );
+        return matched ? { rows: [{ '?column?': 1 }], rowCount: 1 } : { rows: [], rowCount: 0 };
+      }
       const actorId = String(values[2]).toLowerCase();
       const isWorkerCheck = /worker_user_id = \$3/i.test(s);
       const matched = shiftAssignments.some(
         (a) =>
           a.tenant_id === tid &&
           a.booking_id === bid &&
-          a.status !== 'CANCELLED' &&
+          ['ACTIVE', 'CONFIRMED'].includes(a.status) &&
           (isWorkerCheck ? a.worker_user_id === actorId : a.agency_user_id === actorId)
       );
       return matched ? { rows: [{ '?column?': 1 }], rowCount: 1 } : { rows: [], rowCount: 0 };
@@ -387,7 +413,7 @@ function createMockSafetyPool() {
         list = list.filter((i) => canBuyerSeeBooking(tid, bid, pid, i.booking_id));
       } else if (/a\.agency_user_id = \$2/i.test(s)) {
         const aid = String(values[1]).toLowerCase();
-        list = list.filter((i) => canAgencySeeBooking(tid, aid, i.booking_id));
+        list = list.filter((i) => canAgencySeeWorkerOnBooking(tid, aid, i.booking_id, i.reporter_user_id));
       }
       return {
         rows: [
@@ -412,7 +438,7 @@ function createMockSafetyPool() {
         list = list.filter((x) => canBuyerSeeBooking(tid, bid, pid, x.booking_id));
       } else if (/a\.agency_user_id = \$2/i.test(s)) {
         const aid = String(values[1]).toLowerCase();
-        list = list.filter((x) => canAgencySeeBooking(tid, aid, x.booking_id));
+        list = list.filter((x) => canAgencySeeWorkerOnBooking(tid, aid, x.booking_id, x.worker_user_id));
       }
       const acked = list.filter((x) =>
         safetyEvents.some((e) => e.tenant_id === tid && e.sos_id === x.id && e.event_kind === 'SOS_ACKED')
@@ -449,9 +475,26 @@ function createMockSafetyPool() {
     if (/FROM atithi_product_v1\.venue_geofence_configs vgc/i.test(s)) {
       const tid = String(values[0]).toLowerCase();
       if (tid !== TENANT_A) return { rows: [], rowCount: 0 };
-      const rows = [...zoneCounts.entries()]
+      let entries = [...zoneDefs.entries()];
+      if (/vgc\.buyer_user_id = \$2/i.test(s)) {
+        const buyerId = String(values[1]).toLowerCase();
+        const propId = values[2] ? String(values[2]).toLowerCase() : null;
+        entries = entries.filter(
+          ([, z]) => z.buyerUserId === buyerId || (propId !== null && z.propertyId === propId)
+        );
+      } else if (/wsa\.agency_user_id = \$2/i.test(s)) {
+        const agencyId = String(values[1]).toLowerCase();
+        const activeBuyerIds = new Set(
+          shiftAssignments
+            .filter((a) => a.tenant_id === tid && a.agency_user_id === agencyId && ['ACTIVE', 'CONFIRMED'].includes(a.status))
+            .map((a) => bookings.get(a.booking_id)?.buyer_user_id)
+            .filter((x): x is string => Boolean(x))
+        );
+        entries = entries.filter(([, z]) => z.count > 0 && activeBuyerIds.has(z.buyerUserId));
+      }
+      const rows = entries
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([zone_code, raw_worker_count]) => ({ zone_code, raw_worker_count }));
+        .map(([zone_code, z]) => ({ zone_code, raw_worker_count: z.count }));
       return { rows, rowCount: rows.length };
     }
 
@@ -506,7 +549,7 @@ function createMockSafetyPool() {
         list = list.filter((i) => canBuyerSeeBooking(tid, bid, pid, i.booking_id));
       } else if (/a\.agency_user_id = \$2/i.test(s)) {
         const aid = String(values[1]).toLowerCase();
-        list = list.filter((i) => canAgencySeeBooking(tid, aid, i.booking_id));
+        list = list.filter((i) => canAgencySeeWorkerOnBooking(tid, aid, i.booking_id, i.reporter_user_id));
       }
       list.sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
       const limit = Number(values[values.length - 1] ?? 26);
@@ -573,7 +616,7 @@ function createMockSafetyPool() {
         list = list.filter((x) => canBuyerSeeBooking(tid, bid, pid, x.booking_id));
       } else if (/a\.agency_user_id = \$2/i.test(s)) {
         const aid = String(values[1]).toLowerCase();
-        list = list.filter((x) => canAgencySeeBooking(tid, aid, x.booking_id));
+        list = list.filter((x) => canAgencySeeWorkerOnBooking(tid, aid, x.booking_id, x.worker_user_id));
       }
       list.sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
       const limit = Number(values[values.length - 1] ?? 26);
@@ -588,6 +631,21 @@ function createMockSafetyPool() {
     // Safety case events (shared across incidents, SOS, appeals)
     if (/SELECT id, actor_user_id FROM atithi_product_v1\.safety_case_events/i.test(s)) {
       const tid = String(values[0]).toLowerCase();
+      const targetId = String(values[1]).toLowerCase();
+      const isAppeal = /appeal_id = \$2/i.test(s);
+      const matching = safetyEvents
+        .filter(
+          (e) =>
+            e.tenant_id === tid &&
+            e.event_kind === 'PROPOSAL_SUBMITTED' &&
+            (isAppeal ? e.appeal_id === targetId : e.incident_id === targetId)
+        )
+        .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
+      const latest = matching[0];
+      return latest ? { rows: [{ id: latest.id, actor_user_id: latest.actor_user_id }], rowCount: 1 } : { rows: [], rowCount: 0 };
+    }
+    if (/SELECT id FROM atithi_product_v1\.safety_case_events/i.test(s)) {
+      const tid = String(values[0]).toLowerCase();
       const evId = String(values[1]).toLowerCase();
       const targetId = String(values[2]).toLowerCase();
       const isAppeal = /appeal_id = \$3/i.test(s);
@@ -598,7 +656,7 @@ function createMockSafetyPool() {
           e.event_kind === 'PROPOSAL_SUBMITTED' &&
           (isAppeal ? e.appeal_id === targetId : e.incident_id === targetId)
       );
-      return found ? { rows: [{ id: found.id, actor_user_id: found.actor_user_id }], rowCount: 1 } : { rows: [], rowCount: 0 };
+      return found ? { rows: [{ id: found.id }], rowCount: 1 } : { rows: [], rowCount: 0 };
     }
     if (/INSERT INTO atithi_product_v1\.safety_case_events/i.test(s)) {
       const ts = nextIso();
@@ -959,6 +1017,7 @@ async function seedTokens(repo: ReturnType<typeof createInMemoryProductRepositor
     agency2: await mint(AGENCY_A2, TENANT_A, 'AGENCY'),
     worker1: await mint(WORKER_A1, TENANT_A, 'WORKER'),
     worker2: await mint(WORKER_A2, TENANT_A, 'WORKER'),
+    worker3: await mint(WORKER_A3, TENANT_A, 'WORKER'),
     buyerB: await mint(BUYER_B1, TENANT_B, 'BUYER'),
   };
 }
@@ -1018,6 +1077,7 @@ test('safetySosApi HTTP: auth, role visibility, immediate SOS ack, Maker!=Checke
     { id: AGENCY_A2, tenantId: TENANT_A, email: 'safety-ag2@t.local', role: 'AGENCY', displayName: 'Safety Agency 2', propertyId: null, passwordHash: pwHash },
     { id: WORKER_A1, tenantId: TENANT_A, email: 'safety-w1@t.local', role: 'WORKER', displayName: 'Safety Worker 1', propertyId: null, passwordHash: pwHash },
     { id: WORKER_A2, tenantId: TENANT_A, email: 'safety-w2@t.local', role: 'WORKER', displayName: 'Safety Worker 2', propertyId: null, passwordHash: pwHash },
+    { id: WORKER_A3, tenantId: TENANT_A, email: 'safety-w3@t.local', role: 'WORKER', displayName: 'Safety Worker 3', propertyId: null, passwordHash: pwHash },
     { id: BUYER_B1, tenantId: TENANT_B, email: 'safety-buyerb@t.local', role: 'BUYER', displayName: 'Safety Buyer B', propertyId: PROP_B1, passwordHash: pwHash },
   ];
   const repo = createInMemoryProductRepository({ seedUsers });
@@ -1126,6 +1186,33 @@ test('safetySosApi HTTP: auth, role visibility, immediate SOS ack, Maker!=Checke
     });
     assert.equal(unownedTrustSos.status, 403);
 
+    // P1-04: RELEASED worker_shift_assignment does NOT grant booking access on either router
+    const releasedSafetyInc = await httpRequest(baseUrl, '/api/v1/safety/incidents', {
+      method: 'POST',
+      token: tokens.worker1.token,
+      body: {
+        bookingId: BOOKING_A3,
+        refMasked: 'INC-3333CC',
+        category: 'INJURY',
+        summary: 'RELEASED booking assignment must be blocked',
+        idempotencyKey: 'inc-released-bk-1',
+      },
+    });
+    assert.equal(releasedSafetyInc.status, 403);
+
+    const releasedTrustInc = await httpRequest(baseUrl, '/api/v1/trust/incidents', {
+      method: 'POST',
+      token: tokens.worker1.token,
+      body: {
+        bookingId: BOOKING_A3,
+        refMasked: 'INC-3334CC',
+        category: 'INJURY',
+        summary: 'RELEASED booking assignment blocked on Wave D',
+        idempotencyKey: 'trust-inc-released-1',
+      },
+    });
+    assert.equal(releasedTrustInc.status, 403);
+
     // 3. WORKER_A1 reports an incident and triggers an SOS on owned BOOKING_A1
     const incCreate = await httpRequest(baseUrl, '/api/v1/safety/incidents', {
       method: 'POST',
@@ -1185,7 +1272,49 @@ test('safetySosApi HTTP: auth, role visibility, immediate SOS ack, Maker!=Checke
     const sosObj = sosCreate.json.sos as { id: string; acknowledged: boolean };
     assert.equal(sosObj.acknowledged, false);
 
-    // 4. 4-role visibility + M3 k>=5 band-only summary
+    // Rival agency's worker (WORKER_A3 under AGENCY_A2) also reports incident + SOS on SAME booking (BOOKING_A1)
+    const incW3Create = await httpRequest(baseUrl, '/api/v1/safety/incidents', {
+      method: 'POST',
+      token: tokens.worker3.token,
+      body: {
+        bookingId: BOOKING_A1,
+        refMasked: 'INC-3A4B5C',
+        category: 'OTHER',
+        summary: 'Rival agency worker hazard report on shared venue booking',
+        idempotencyKey: 'safety-inc-w3',
+      },
+    });
+    assert.equal(incW3Create.status, 201, incW3Create.text);
+    const incW3Obj = incW3Create.json.incident as { id: string };
+
+    const sosW3Create = await httpRequest(baseUrl, '/api/v1/safety/sos', {
+      method: 'POST',
+      token: tokens.worker3.token,
+      body: {
+        bookingId: BOOKING_A1,
+        coarseZone: 'Vizag Harbor Zone 2',
+        idempotencyKey: 'safety-sos-w3',
+      },
+    });
+    assert.equal(sosW3Create.status, 201, sosW3Create.text);
+    const sosW3Obj = sosW3Create.json.sos as { id: string };
+
+    // 4. 4-role visibility + M3 k>=5 role-scoped band-only summary (ADMIN full + UNKNOWN, BUYER own, AGENCY own workers)
+    const adminSummary = await httpRequest(baseUrl, '/api/v1/safety/summary', { token: tokens.admin1.token });
+    assert.equal(adminSummary.status, 200);
+    const aSum = adminSummary.json.summary as {
+      zoneSupplyBands: Array<{ zoneCode: string; band: string; suppressed: boolean }>;
+    };
+    assert.deepEqual(
+      aSum.zoneSupplyBands.map((z) => [z.zoneCode, z.band, z.suppressed]),
+      [
+        ['HYD-BANJARA-HILLS', '15+', false],
+        ['VIZAG-BEACH-CORRIDOR', '<5', true],
+        ['VIZAG-PORT-ZONE', '5-9', false],
+        ['VIZAG-ZERO-ZONE', 'UNKNOWN', true],
+      ]
+    );
+
     const buyerSummary = await httpRequest(baseUrl, '/api/v1/safety/summary', { token: tokens.buyer1.token });
     assert.equal(buyerSummary.status, 200);
     const bSum = buyerSummary.json.summary as {
@@ -1200,13 +1329,12 @@ test('safetySosApi HTTP: auth, role visibility, immediate SOS ack, Maker!=Checke
     assert.equal(bSum.rawPiiExposed, false);
     assert.equal(bSum.zeroWorkerFee, true);
     assert.equal(bSum.minK, 5);
-    assert.equal(bSum.openIncidents, 1);
+    assert.equal(bSum.openIncidents, 2);
     assert.deepEqual(
       bSum.zoneSupplyBands.map((z) => [z.zoneCode, z.band, z.suppressed]),
       [
         ['HYD-BANJARA-HILLS', '15+', false],
         ['VIZAG-BEACH-CORRIDOR', '<5', true],
-        ['VIZAG-PORT-ZONE', '5-9', false],
       ]
     );
 
@@ -1217,18 +1345,46 @@ test('safetySosApi HTTP: auth, role visibility, immediate SOS ack, Maker!=Checke
     const buyer1List = await httpRequest(baseUrl, '/api/v1/safety/incidents', { token: tokens.buyer1.token });
     assert.equal((buyer1List.json.items as Array<Record<string, unknown>>)[0].reporterUserId, null);
 
+    // P1-03: AGENCY_A1 sees ONLY WORKER_A1 (not WORKER_A3 under AGENCY_A2 on SAME BOOKING_A1), and vice versa
+    const agency1Summary = await httpRequest(baseUrl, '/api/v1/safety/summary', { token: tokens.agency1.token });
+    assert.equal(agency1Summary.status, 200);
+    const ag1Sum = agency1Summary.json.summary as {
+      openIncidents: number;
+      totalSos: number;
+      zoneSupplyBands: Array<{ zoneCode: string; band: string; suppressed: boolean }>;
+    };
+    assert.equal(ag1Sum.openIncidents, 1);
+    assert.equal(ag1Sum.totalSos, 1);
+    assert.deepEqual(
+      ag1Sum.zoneSupplyBands.map((z) => [z.zoneCode, z.band, z.suppressed]),
+      [
+        ['HYD-BANJARA-HILLS', '15+', false],
+        ['VIZAG-BEACH-CORRIDOR', '<5', true],
+      ]
+    );
+
+    const agency2Inc = await httpRequest(baseUrl, '/api/v1/safety/incidents', { token: tokens.agency2.token });
+    const ag2IncItems = agency2Inc.json.items as Array<{ id: string }>;
+    assert.equal(ag2IncItems.length, 1);
+    assert.equal(ag2IncItems[0].id, incW3Obj.id);
+
     const agency2Sos = await httpRequest(baseUrl, '/api/v1/safety/sos', { token: tokens.agency2.token });
-    assert.equal((agency2Sos.json.items as unknown[]).length, 0);
+    const ag2SosItems = agency2Sos.json.items as Array<{ id: string }>;
+    assert.equal(ag2SosItems.length, 1);
+    assert.equal(ag2SosItems[0].id, sosW3Obj.id);
 
     const agency1Sos = await httpRequest(baseUrl, '/api/v1/safety/sos', { token: tokens.agency1.token });
-    assert.equal((agency1Sos.json.items as Array<Record<string, unknown>>)[0].workerUserId, null);
+    const ag1SosItems = agency1Sos.json.items as Array<Record<string, unknown>>;
+    assert.equal(ag1SosItems.length, 1);
+    assert.equal(ag1SosItems[0].id, sosObj.id);
+    assert.equal(ag1SosItems[0].workerUserId, null);
 
     const workerSummary = await httpRequest(baseUrl, '/api/v1/safety/summary', { token: tokens.worker1.token });
     assert.equal(workerSummary.status, 200);
     assert.equal((workerSummary.json.summary as { poshAcknowledged: boolean }).poshAcknowledged, true);
     assert.equal((workerSummary.json.summary as { zoneSupplyBands: unknown[] }).zoneSupplyBands.length, 0);
 
-    // 5. Immediate SOS acknowledgement NEVER waits for MFA, blocks WORKER & unauthorized BUYER, preserves sos_events
+    // 5. Immediate SOS acknowledgement NEVER waits for MFA, blocks WORKER, unauthorized BUYER, and rival AGENCY on same booking
     const workerAckDenied = await httpRequest(baseUrl, `/api/v1/safety/sos/${sosObj.id}/ack`, {
       method: 'POST',
       token: tokens.worker1.token,
@@ -1243,7 +1399,23 @@ test('safetySosApi HTTP: auth, role visibility, immediate SOS ack, Maker!=Checke
     });
     assert.equal(buyer2AckDenied.status, 403);
 
+    const rivalAgencyAckDenied = await httpRequest(baseUrl, `/api/v1/safety/sos/${sosObj.id}/ack`, {
+      method: 'POST',
+      token: tokens.agency2.token,
+      body: { reason: 'Rival agency on same booking cannot ack other agency worker SOS' },
+    });
+    assert.equal(rivalAgencyAckDenied.status, 403);
+
     const sosBeforeAck = { ...mock.sosEvents.get(sosObj.id)! };
+    const agency1AckOk = await httpRequest(baseUrl, `/api/v1/safety/sos/${sosObj.id}/ack`, {
+      method: 'POST',
+      token: tokens.agency1.token,
+      body: { reason: 'Assigned agency supervisor verified worker on floor' },
+    });
+    assert.equal(agency1AckOk.status, 200, agency1AckOk.text);
+    assert.equal(agency1AckOk.json.acknowledged, true);
+    assert.equal(agency1AckOk.json.mfaRequired, false);
+
     const buyerAckOk = await httpRequest(baseUrl, `/api/v1/safety/sos/${sosObj.id}/ack`, {
       method: 'POST',
       token: tokens.buyer1.token,
@@ -1351,6 +1523,35 @@ test('safetySosApi HTTP: auth, role visibility, immediate SOS ack, Maker!=Checke
     assert.equal((incClosedOk.json.incident as { status: string; rowVersion: number }).status, 'CLOSED');
     assert.equal((incClosedOk.json.incident as { status: string; rowVersion: number }).rowVersion, 3);
 
+    // P1-05: Superseded proposal CANNOT bypass Maker!=Checker using older proposalEventId
+    const w3Prop1 = await httpRequest(baseUrl, `/api/v1/safety/incidents/${incW3Obj.id}/propose`, {
+      method: 'POST',
+      token: tokens.admin1.token,
+      body: { expectedRowVersion: 1, reason: 'Admin 1 first incident closure proposal' },
+    });
+    assert.equal(w3Prop1.status, 200);
+    const w3Prop1Id = String(w3Prop1.json.proposalEventId);
+
+    const w3Prop2 = await httpRequest(baseUrl, `/api/v1/safety/incidents/${incW3Obj.id}/propose`, {
+      method: 'POST',
+      token: tokens.admin2.token,
+      body: { expectedRowVersion: 2, reason: 'Admin 2 superseding closure proposal' },
+    });
+    assert.equal(w3Prop2.status, 200);
+
+    const supersededTry = await httpRequest(baseUrl, `/api/v1/safety/incidents/${incW3Obj.id}/decide`, {
+      method: 'POST',
+      token: tokens.admin2.token,
+      body: {
+        decision: 'CLOSED',
+        expectedRowVersion: 3,
+        proposalEventId: w3Prop1Id,
+        reason: 'Attempting to decide superseded first proposal by same admin',
+      },
+    });
+    assert.equal(supersededTry.status, 409);
+    assert.equal(supersededTry.json.code, 'PROPOSAL_SUPERSEDED');
+
     // 7. Worker Appeals: WORKER submits, ADMIN1 proposes, ADMIN2 checks expiry + replay + valid step-up
     const appealCreate = await httpRequest(baseUrl, '/api/v1/safety/appeals', {
       method: 'POST',
@@ -1415,6 +1616,16 @@ test('safetySosApi HTTP: auth, role visibility, immediate SOS ack, Maker!=Checke
       intentDigest: apIntentDigest,
       nowMs,
     });
+    // P1-05: Tampered decision bound to MFA step-up intent -> 403 STEP_UP_INTENT_MISMATCH
+    const tamperedAppealDecision = await httpRequest(baseUrl, apDecidePath, {
+      method: 'POST',
+      token: tokens.admin2.token,
+      stepUpToken: freshApStepUp.stepUpToken,
+      body: { ...apDecideBody, decision: 'DISMISSED' },
+    });
+    assert.equal(tamperedAppealDecision.status, 403);
+    assert.equal(tamperedAppealDecision.json.code, 'STEP_UP_INTENT_MISMATCH');
+
     const apOk = await httpRequest(baseUrl, apDecidePath, {
       method: 'POST',
       token: tokens.admin2.token,
@@ -1435,6 +1646,15 @@ test('safetySosApi HTTP: auth, role visibility, immediate SOS ack, Maker!=Checke
     });
     assert.equal(apReplay.status, 403);
     assert.equal(apReplay.json.code, 'STEP_UP_ALREADY_CONSUMED');
+
+    // P0-02: Legacy appeal PATCH route rejects terminal UPHELD/DISMISSED transitions
+    const legacyAppealPatch = await httpRequest(baseUrl, `/api/v1/disputes/appeals/${apObj.id}`, {
+      method: 'PATCH',
+      token: tokens.admin2.token,
+      body: { rowVersion: 2, status: 'DISMISSED', resolutionNote: 'Legacy bypass attempt' },
+    });
+    assert.equal(legacyAppealPatch.status, 409);
+    assert.equal(legacyAppealPatch.json.code, 'USE_AUTHORITATIVE_SAFETY_ROUTE');
 
     // 8. DPDP Consents, Erasure legal hold & statutory retention blocks, and ADMIN2 MFA completion
     const consentOk = await httpRequest(baseUrl, '/api/v1/safety/dpdp/consents', {
@@ -1476,40 +1696,90 @@ test('safetySosApi HTTP: auth, role visibility, immediate SOS ack, Maker!=Checke
     assert.equal(legalHoldBlocked.status, 409);
     assert.equal(legalHoldBlocked.json.code, 'LEGAL_HOLD_ACTIVE');
 
-    // Statutory retention blocks ERASURE COMPLETED even if legalHold cleared
-    const retentionBlocked = await httpRequest(baseUrl, `/api/v1/safety/dpdp/requests/${dpdpObj.id}/decide`, {
+    // P0-01: Legacy governance DPDP PATCH rejects terminal COMPLETED/REJECTED
+    const legacyDpdpPatch = await httpRequest(baseUrl, `/api/v1/governance/dpdp-requests/${dpdpObj.id}`, {
+      method: 'PATCH',
+      token: tokens.admin2.token,
+      body: { rowVersion: 1, status: 'COMPLETED', summary: 'Legacy DPDP bypass attempt' },
+    });
+    assert.equal(legacyDpdpPatch.status, 409);
+    assert.equal(legacyDpdpPatch.json.code, 'USE_AUTHORITATIVE_SAFETY_ROUTE');
+
+    // P1-01: Cannot mix legalHold:false with terminal COMPLETED in one payload
+    const mixedHoldRelease = await httpRequest(baseUrl, `/api/v1/safety/dpdp/requests/${dpdpObj.id}/decide`, {
       method: 'POST',
       token: tokens.admin2.token,
       body: {
         expectedRowVersion: 1,
         status: 'COMPLETED',
         legalHold: false,
+        summary: 'Attempted one-shot hold clear and erasure completion',
+      },
+    });
+    assert.equal(mixedHoldRelease.status, 409);
+    assert.equal(mixedHoldRelease.json.code, 'MIXED_HOLD_RELEASE_FORBIDDEN');
+
+    // Lift legal hold first in non-terminal BLOCKED_RETENTION step
+    const liftHoldStep = await httpRequest(baseUrl, `/api/v1/safety/dpdp/requests/${dpdpObj.id}/decide`, {
+      method: 'POST',
+      token: tokens.admin2.token,
+      body: {
+        expectedRowVersion: 1,
+        status: 'BLOCKED_RETENTION',
+        legalHold: false,
+        summary: 'Lifted legal hold; statutory retention remains active',
+      },
+    });
+    assert.equal(liftHoldStep.status, 200);
+    assert.equal((liftHoldStep.json.request as { status: string; rowVersion: number }).status, 'BLOCKED_RETENTION');
+    assert.equal((liftHoldStep.json.request as { rowVersion: number }).rowVersion, 2);
+
+    // P1-01: Cannot mix shortened retention deadline with terminal COMPLETED
+    const mixedRetClear = await httpRequest(baseUrl, `/api/v1/safety/dpdp/requests/${dpdpObj.id}/decide`, {
+      method: 'POST',
+      token: tokens.admin2.token,
+      body: {
+        expectedRowVersion: 2,
+        status: 'COMPLETED',
+        statutoryRetentionUntil: '2025-01-01',
+        summary: 'Attempted retention shorten during COMPLETED',
+      },
+    });
+    assert.equal(mixedRetClear.status, 409);
+    assert.equal(mixedRetClear.json.code, 'MIXED_HOLD_RELEASE_FORBIDDEN');
+
+    // Active statutory retention still blocks COMPLETED -> 409 STATUTORY_RETENTION_ACTIVE
+    const retentionBlocked = await httpRequest(baseUrl, `/api/v1/safety/dpdp/requests/${dpdpObj.id}/decide`, {
+      method: 'POST',
+      token: tokens.admin2.token,
+      body: {
+        expectedRowVersion: 2,
+        status: 'COMPLETED',
         summary: 'Attempting erasure before statutory retention expires',
       },
     });
     assert.equal(retentionBlocked.status, 409);
     assert.equal(retentionBlocked.json.code, 'STATUTORY_RETENTION_ACTIVE');
 
-    // ADMIN2 blocks via BLOCKED_LEGAL_HOLD -> 200 without releasing statutory lock (non-terminal intermediate state)
-    const dpdpHoldBlockOk = await httpRequest(baseUrl, `/api/v1/safety/dpdp/requests/${dpdpObj.id}/decide`, {
+    // Update retention deadline in non-terminal VERIFIED step -> 200
+    const clearRetentionStep = await httpRequest(baseUrl, `/api/v1/safety/dpdp/requests/${dpdpObj.id}/decide`, {
       method: 'POST',
       token: tokens.admin2.token,
       body: {
-        expectedRowVersion: 1,
-        status: 'BLOCKED_LEGAL_HOLD',
-        summary: 'Documented statutory hold under GST 7-year compliance',
+        expectedRowVersion: 2,
+        status: 'VERIFIED',
+        statutoryRetentionUntil: '2025-01-01',
+        summary: 'Retention elapsed and documented before erasure',
       },
     });
-    assert.equal(dpdpHoldBlockOk.status, 200);
-    assert.equal((dpdpHoldBlockOk.json.request as { status: string }).status, 'BLOCKED_LEGAL_HOLD');
+    assert.equal(clearRetentionStep.status, 200);
+    assert.equal((clearRetentionStep.json.request as { rowVersion: number }).rowVersion, 3);
 
-    // ADMIN2 completes ERASURE once legalHold cleared and statutoryRetentionUntil expired, with MFA step-up
+    // ADMIN2 completes ERASURE cleanly with MFA step-up
     const dpdpDonePath = `/api/v1/safety/dpdp/requests/${dpdpObj.id}/decide`;
     const dpdpDoneBody = {
-      expectedRowVersion: 2,
+      expectedRowVersion: 3,
       status: 'COMPLETED',
-      legalHold: false,
-      statutoryRetentionUntil: '2025-01-01',
       summary: 'Retention elapsed and hold lifted; erasure completed',
     };
     const dpdpStepUp = await mfaService.issueActionStepUp({
@@ -1533,7 +1803,7 @@ test('safetySosApi HTTP: auth, role visibility, immediate SOS ack, Maker!=Checke
       stepUpToken: dpdpStepUp.stepUpToken,
       body: dpdpDoneBody,
     });
-    assert.equal(dpdpDoneOk.status, 200);
+    assert.equal(dpdpDoneOk.status, 200, dpdpDoneOk.text);
     assert.equal((dpdpDoneOk.json.request as { status: string }).status, 'COMPLETED');
     assert.ok(dpdpDoneOk.json.mfaGrantId);
 
@@ -1587,6 +1857,117 @@ test('safetySosApi HTTP: auth, role visibility, immediate SOS ack, Maker!=Checke
     if (prevAllowed === undefined) delete process.env.ALLOWED_ORIGINS;
     else process.env.ALLOWED_ORIGINS = prevAllowed;
   }
+});
+
+test('P1-02: PG adminMfa consumeActionStepUp rejects expired grant based on database clock_timestamp()', async () => {
+  const issuedAtMs = Date.UTC(2026, 11, 15, 10, 0, 0);
+  const expiresAtIso = new Date(issuedAtMs + 300_000).toISOString();
+  const dbNowFutureIso = new Date(issuedAtMs + 350_000).toISOString();
+  const rawStepUp = 'db-clock-stepup-secret-token';
+  const sessionDigest = hashOpaqueToken('db-clock-session');
+  const intentDigest = buildStepUpIntentDigest({
+    tenantId: TENANT_A,
+    userId: ADMIN_A2,
+    action: SAFETY_STEP_UP_ACTION,
+    method: 'POST',
+    path: '/api/v1/safety/incidents/inc-1/decide',
+    targetId: 'inc-1',
+    body: { decision: 'CLOSED', expectedRowVersion: 2, proposalEventId: 'prop-1', reason: 'Clock test' },
+  });
+
+  const enabledAtIso = new Date(issuedAtMs - 60_000).toISOString();
+  const verifiedAtIso = new Date(issuedAtMs - 30_000).toISOString();
+  const tokenDigest = hashOpaqueToken(rawStepUp);
+
+  let grantQueryHasDbClock = false;
+  const txClient = {
+    async query(sql: string) {
+      if (/FROM atithi_product_v1\.admin_mfa\s+/i.test(sql)) {
+        return {
+          rows: [
+            {
+              tenant_id: TENANT_A,
+              user_id: ADMIN_A2,
+              encrypted_seed: '00'.repeat(40),
+              key_version: 1,
+              enabled_at: enabledAtIso,
+              last_step: 1,
+              failed_attempts: 0,
+              locked_until: null,
+              epoch: 1,
+              db_now: dbNowFutureIso,
+            },
+          ],
+          rowCount: 1,
+        };
+      }
+      if (/FROM atithi_product_v1\.admin_mfa_sessions/i.test(sql)) {
+        return {
+          rows: [
+            {
+              tenant_id: TENANT_A,
+              user_id: ADMIN_A2,
+              session_digest: sessionDigest,
+              epoch: 1,
+              state: 'VERIFIED',
+              verified_at: verifiedAtIso,
+              expires_at: new Date(issuedAtMs + 3_600_000).toISOString(),
+              db_now: dbNowFutureIso,
+            },
+          ],
+          rowCount: 1,
+        };
+      }
+      if (/FROM atithi_product_v1\.admin_step_up_grants/i.test(sql)) {
+        grantQueryHasDbClock = /clock_timestamp\(\)\s+AS\s+db_now/i.test(sql);
+        return {
+          rows: [
+            {
+              id: 'grant-db-clock-1',
+              tenant_id: TENANT_A,
+              token_digest: tokenDigest,
+              user_id: ADMIN_A2,
+              action: SAFETY_STEP_UP_ACTION,
+              session_digest: sessionDigest,
+              intent_digest: intentDigest,
+              issued_at: new Date(issuedAtMs).toISOString(),
+              expires_at: expiresAtIso,
+              consumed_at: null,
+              db_now: dbNowFutureIso,
+            },
+          ],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+  };
+
+  const pgMfa = createPgAdminMfaService({
+    pool: {
+      query: async () => ({ rows: [], rowCount: 0 }),
+      connect: async () => ({
+        query: async () => ({ rows: [], rowCount: 0 }),
+        release: () => undefined,
+      }),
+    } as unknown as QueryablePool,
+    keyMaterial: resolveAdminMfaKeyMaterial({ encKey: TEST_ADMIN_MFA_ENC_KEY, nodeEnv: 'production' }),
+  });
+
+  await assert.rejects(
+    () =>
+      pgMfa.consumeActionStepUp({
+        tenantId: TENANT_A,
+        userId: ADMIN_A2,
+        sessionDigest,
+        intentDigest,
+        stepUpToken: rawStepUp,
+        nowMs: issuedAtMs + 5_000,
+        txClient,
+      }),
+    (err: unknown) => err instanceof Error && 'code' in err && (err as { code?: string }).code === 'STEP_UP_EXPIRED'
+  );
+  assert.equal(grantQueryHasDbClock, true);
 });
 
 // ---------------------------------------------------------------------------
@@ -1652,9 +2033,9 @@ test(
 
       await client.query(
         `INSERT INTO atithi_product_v1.worker_shift_assignments
-           (id, tenant_id, booking_id, worker_user_id, agency_user_id, role_code, status)
+           (id, tenant_id, booking_id, worker_user_id, agency_user_id, shift_start, shift_end, status)
          VALUES
-           ($1, $2, $3, $4, $5, 'STEWARD', 'CONFIRMED')`,
+           ($1, $2, $3, $4, $5, '2027-06-15T10:00:00Z'::timestamptz, '2027-06-15T18:00:00Z'::timestamptz, 'CONFIRMED')`,
         [crypto.randomUUID(), tA, bookingId, worker1Id, agency1Id]
       );
 
@@ -1664,7 +2045,7 @@ test(
         `INSERT INTO atithi_product_v1.incident_reports
            (id, tenant_id, booking_id, reporter_user_id, ref_masked, category, status, summary, idempotency_key, row_version)
          VALUES
-           ($1, $2, $3, $4, 'INC-PG0001', 'OTHER', 'OPEN', 'Seed incident for migration 031 constraint tests', $5, 1)`,
+           ($1, $2, $3, $4, 'INC-A00001', 'OTHER', 'OPEN', 'Seed incident for migration 031 constraint tests', $5, 1)`,
         [seedIncId, tA, bookingId, worker1Id, `pg-seed-inc-${runTag}`]
       );
 
@@ -1821,7 +2202,7 @@ test(
         token: workerAuth.token,
         body: {
           bookingId,
-          refMasked: 'INC-PG1001',
+          refMasked: 'INC-A10001',
           category: 'INJURY',
           summary: 'PG16 pantry ramp safety alert',
           idempotencyKey: `pg-inc-${runTag}`,

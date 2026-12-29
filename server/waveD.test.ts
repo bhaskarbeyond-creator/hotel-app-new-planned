@@ -222,6 +222,9 @@ test('[V14.54] Trust helpers: SLA offsets (4h/24h/72h/168h) and PII / exact GPS 
   assert.equal(containsTrustPiiOrExactGps('Email worker@example.com for details'), true);
   assert.equal(containsTrustPiiOrExactGps('17.3850, 78.4867', false), false);
   assert.equal(containsTrustPiiOrExactGps('17.3850, 78.4867', true), true);
+  assert.equal(containsTrustPiiOrExactGps('-17.3850, -78.4867', true), true);
+  assert.equal(containsTrustPiiOrExactGps('౧౭.౬౮౬౮, ౮౩.౨౧౮౫', true), true);
+  assert.equal(containsTrustPiiOrExactGps('Call ౯౮౭౬౫౪౩౨౧౦ now'), true);
   assert.equal(containsTrustPiiOrExactGps('Banjara Hills Zone 3', true), false);
 });
 
@@ -320,8 +323,14 @@ test('[V14.54] Wave D HTTP: auth, RBAC, PII/GPS, masked ref, PoSH SHA-256, curso
         assert.equal(inc.json?.code, 'NOTES_CONTAIN_PII');
       }
 
-      // 4. SOS coarseZone blocks phone & exact GPS lat/long
-      for (const badZone of ['17.3850, 78.4867', 'Call 9876543210']) {
+      // 4. SOS coarseZone blocks phone & exact GPS lat/long (ASCII, negative, and Telugu numerals)
+      for (const badZone of [
+        '17.3850, 78.4867',
+        '-17.3850, -78.4867',
+        '౧౭.౬౮౬౮, ౮౩.౨౧౮౫',
+        'Call 9876543210',
+        'Call ౯౮౭౬౫౪౩౨౧౦',
+      ]) {
         const sos = await jsonReq(baseUrl, '/api/v1/trust/sos', {
           method: 'POST',
           token: workerTok,

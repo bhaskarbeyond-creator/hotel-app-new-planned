@@ -33,9 +33,14 @@ import { containsObviousRawPii } from './waveBApi';
 
 const TRUST_PREFIX = '/api/v1/trust/';
 const MAX_BODY_BYTES = 64 * 1024;
-const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F]/;
+export const TRUST_CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F-\u009F]/;
+const INVISIBLE_FORMAT_REGEX = /[\p{Cf}\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/gu;
+const DECIMAL_ZERO_BASES = [
+  0x0030, 0x0660, 0x06f0, 0x07c0, 0x0966, 0x09e6, 0x0a66, 0x0ae6, 0x0b66, 0x0be6,
+  0x0c66, 0x0ce6, 0x0d66, 0x0de6, 0x0e50, 0x0ed0, 0x0f20, 0x1040, 0x17e0, 0x1810, 0xff10,
+] as const;
 const EMAIL_REGEX = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
-const EXACT_GPS_REGEX = /\b-?\d{1,2}\.\d{3,}\s*[,/]\s*-?\d{1,3}\.\d{3,}\b/;
+const EXACT_GPS_REGEX = /(?:^|[^\d.])-?\d{1,3}\.\d{3,}\s*[,/]\s*-?\d{1,3}\.\d{3,}(?=$|[^\d.])/;
 const IDEMPOTENCY_KEY_REGEX = /^[A-Za-z0-9._:-]{1,128}$/;
 export const MASKED_INCIDENT_REF_REGEX = /^[A-Z]{2,4}-[0-9A-F]{4,8}$/;
 export const SHA256_LOWER_HEX_REGEX = /^[0-9a-f]{64}$/;
@@ -81,10 +86,31 @@ export function computeGrievanceSlaDueAt(severity: GrievanceSeverity, fromMs = D
   return new Date(fromMs + SLA_HOURS_BY_SEVERITY[severity] * 3_600_000).toISOString();
 }
 
+export function normalizeTrustSafetyText(raw: string): string {
+  const nfkc = raw.normalize('NFKC').replace(INVISIBLE_FORMAT_REGEX, '');
+  let out = '';
+  for (const ch of nfkc) {
+    const cp = ch.codePointAt(0);
+    if (cp === undefined) continue;
+    let mapped = ch;
+    for (const base of DECIMAL_ZERO_BASES) {
+      if (cp >= base && cp <= base + 9) {
+        mapped = String(cp - base);
+        break;
+      }
+    }
+    out += mapped;
+  }
+  return out.replace(/[\u2010-\u2015\u2212]/g, '-');
+}
+
 export function containsTrustPiiOrExactGps(raw: string, checkGps = false): boolean {
-  if (containsObviousRawPii(raw)) return true;
-  if (EMAIL_REGEX.test(raw)) return true;
-  if (checkGps && EXACT_GPS_REGEX.test(raw)) return true;
+  const normalized = normalizeTrustSafetyText(raw);
+  for (const candidate of [raw, normalized]) {
+    if (containsObviousRawPii(candidate)) return true;
+    if (EMAIL_REGEX.test(candidate)) return true;
+    if (checkGps && EXACT_GPS_REGEX.test(candidate)) return true;
+  }
   return false;
 }
 
@@ -92,13 +118,13 @@ const uuidSchema = z.string().check(z.refine((v) => STRICT_UUID_REGEX.test(v)));
 const boundedText300 = z.string().check(
   z.minLength(1),
   z.maxLength(300),
-  z.refine((v) => v.trim().length > 0 && !CONTROL_CHARS_REGEX.test(v))
+  z.refine((v) => v.trim().length > 0 && !TRUST_CONTROL_CHARS_REGEX.test(v))
 );
 const optionalNote300 = z.optional(
   z.nullable(
     z.string().check(
       z.maxLength(300),
-      z.refine((v) => !CONTROL_CHARS_REGEX.test(v))
+      z.refine((v) => !TRUST_CONTROL_CHARS_REGEX.test(v))
     )
   )
 );
@@ -129,7 +155,7 @@ const sosCreateSchema = z.strictObject({
   coarseZone: z.string().check(
     z.minLength(1),
     z.maxLength(64),
-    z.refine((v) => v.trim().length > 0 && !CONTROL_CHARS_REGEX.test(v))
+    z.refine((v) => v.trim().length > 0 && !TRUST_CONTROL_CHARS_REGEX.test(v))
   ),
   idempotencyKey: z.string().check(z.refine((v) => IDEMPOTENCY_KEY_REGEX.test(v))),
 });
@@ -516,7 +542,7 @@ async function verifyWaveDBookingAccess(
        WHERE tenant_id = $1
          AND booking_id = $2
          AND worker_user_id = $3
-         AND status <> 'CANCELLED'
+         AND status IN ('ACTIVE', 'CONFIRMED')
        UNION ALL
        SELECT 1
        FROM atithi_product_v1.assignments a
@@ -525,7 +551,7 @@ async function verifyWaveDBookingAccess(
        WHERE a.tenant_id = $1
          AND a.booking_id = $2
          AND w.user_id = $3
-         AND a.status IN ('OFFERED', 'ACCEPTED')
+         AND a.status = 'ACCEPTED'
        LIMIT 1`,
       [principal.tenantId, bookingId, principal.userId]
     );
@@ -538,13 +564,7 @@ async function verifyWaveDBookingAccess(
        WHERE tenant_id = $1
          AND booking_id = $2
          AND agency_user_id = $3
-         AND status <> 'CANCELLED'
-       UNION ALL
-       SELECT 1
-       FROM atithi_product_v1.shift_quotes
-       WHERE tenant_id = $1
-         AND booking_id = $2
-         AND agency_user_id = $3
+         AND status IN ('ACTIVE', 'CONFIRMED')
        UNION ALL
        SELECT 1
        FROM atithi_product_v1.assignments a
@@ -553,6 +573,7 @@ async function verifyWaveDBookingAccess(
        WHERE a.tenant_id = $1
          AND a.booking_id = $2
          AND w.agency_id = $3
+         AND a.status = 'ACCEPTED'
        LIMIT 1`,
       [principal.tenantId, bookingId, principal.userId]
     );
@@ -1266,7 +1287,10 @@ export async function handleWaveDRequest(
         }
         const input = parsed.data;
         const cleanZone = input.coarseZone.trim();
-        if (containsTrustPiiOrExactGps(cleanZone, true)) {
+        if (
+          TRUST_CONTROL_CHARS_REGEX.test(normalizeTrustSafetyText(cleanZone)) ||
+          containsTrustPiiOrExactGps(cleanZone, true)
+        ) {
           sendErr(res, 400, 'INVALID_COARSE_ZONE', 'Coarse zone must not contain raw PII or exact GPS coordinates');
           return true;
         }

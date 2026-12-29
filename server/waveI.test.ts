@@ -531,10 +531,17 @@ test('Wave I 60s TTL restricted DB role guard & mock-pool SQL contract', async (
   assert.equal(cc.status, 409);
   assert.equal(cc.json.code, 'CASE_CLOSED');
 
+  const legacyTerm = await invoke('PATCH', '/api/v1/disputes/appeals/33333333-3333-4333-8333-333333333333', {
+    rowVersion: 3,
+    status: 'DISMISSED',
+  });
+  assert.equal(legacyTerm.status, 409);
+  assert.equal(legacyTerm.json.code, 'USE_AUTHORITATIVE_SAFETY_ROUTE');
+
   mockAppealStatus = 'UPHELD';
   const ac = await invoke('PATCH', '/api/v1/disputes/appeals/33333333-3333-4333-8333-333333333333', {
     rowVersion: 3,
-    status: 'DISMISSED',
+    status: 'UNDER_REVIEW',
   });
   assert.equal(ac.status, 409);
   assert.equal(ac.json.code, 'APPEAL_CLOSED');
@@ -780,19 +787,26 @@ test(
       assert.equal(bAdminAppeals.status, 200);
       assert.equal(bAdminAppeals.json.data.items.length, 0);
 
-      const uphold = await jsonReq(baseUrl, 'PATCH', `/api/v1/disputes/appeals/${appealId}`, {
+      const upholdBypass = await jsonReq(baseUrl, 'PATCH', `/api/v1/disputes/appeals/${appealId}`, {
         token: adminATok,
-        body: { rowVersion: 1, status: 'UPHELD', resolutionNote: 'Verified gate log' },
+        body: { rowVersion: 1, status: 'UPHELD', resolutionNote: 'Legacy bypass attempt' },
       });
-      assert.equal(uphold.status, 200);
-      assert.equal(uphold.json.data.status, 'UPHELD');
+      assert.equal(upholdBypass.status, 409);
+      assert.equal(upholdBypass.json.code, 'USE_AUTHORITATIVE_SAFETY_ROUTE');
 
-      const reResolve = await jsonReq(baseUrl, 'PATCH', `/api/v1/disputes/appeals/${appealId}`, {
+      const reviewPatch = await jsonReq(baseUrl, 'PATCH', `/api/v1/disputes/appeals/${appealId}`, {
+        token: adminATok,
+        body: { rowVersion: 1, status: 'UNDER_REVIEW', resolutionNote: 'Queued for dual-admin review' },
+      });
+      assert.equal(reviewPatch.status, 200);
+      assert.equal(reviewPatch.json.data.status, 'UNDER_REVIEW');
+
+      const dismissBypass = await jsonReq(baseUrl, 'PATCH', `/api/v1/disputes/appeals/${appealId}`, {
         token: adminATok,
         body: { rowVersion: 2, status: 'DISMISSED' },
       });
-      assert.equal(reResolve.status, 409);
-      assert.equal(reResolve.json.code, 'APPEAL_CLOSED');
+      assert.equal(dismissBypass.status, 409);
+      assert.equal(dismissBypass.json.code, 'USE_AUTHORITATIVE_SAFETY_ROUTE');
 
       await assert.rejects(
         () =>

@@ -386,6 +386,17 @@ test('[V14.56] Wave F HTTP: auth, RBAC, self-approval, city default-deny, PII, c
       assert.equal(curRes.status, 400);
       assert.equal(curRes.json?.code, 'INVALID_CURSOR');
 
+      // 6b. P0-01: Legacy DPDP PATCH rejects terminal COMPLETED / REJECTED
+      for (const terminalStatus of ['COMPLETED', 'REJECTED'] as const) {
+        const legTerm = await jsonReq(baseUrl, `/api/v1/governance/dpdp-requests/${crypto.randomUUID()}`, {
+          method: 'PATCH',
+          token: adminTok,
+          body: { rowVersion: 1, status: terminalStatus, summary: 'Legacy terminal mutation attempt' },
+        });
+        assert.equal(legTerm.status, 409);
+        assert.equal(legTerm.json?.code, 'USE_AUTHORITATIVE_SAFETY_ROUTE');
+      }
+
       // 7. No-DB returns 503 DB_UNAVAILABLE
       const noDb = await jsonReq(baseUrl, '/api/v1/governance/dpdp-requests', { token: adminTok });
       assert.equal(noDb.status, 503);
@@ -644,11 +655,23 @@ test(
       assert.equal(dpdpCreate.status, 201, dpdpCreate.text);
       const dpdpReq = dpdpCreate.json?.data as { id: string; rowVersion: number };
 
-      const blockedHold = await jsonReq(baseUrl, `/api/v1/governance/dpdp-requests/${dpdpReq.id}`, {
+      const legacyBlocked = await jsonReq(baseUrl, `/api/v1/governance/dpdp-requests/${dpdpReq.id}`, {
         method: 'PATCH',
         token: admin1Tok,
         body: {
           rowVersion: 1,
+          status: 'COMPLETED',
+          summary: 'Attempt legacy completion bypass',
+        },
+      });
+      assert.equal(legacyBlocked.status, 409, legacyBlocked.text);
+      assert.equal(legacyBlocked.json?.code, 'USE_AUTHORITATIVE_SAFETY_ROUTE');
+
+      const blockedHold = await jsonReq(baseUrl, `/api/v1/safety/dpdp/requests/${dpdpReq.id}/decide`, {
+        method: 'POST',
+        token: admin2Tok,
+        body: {
+          expectedRowVersion: 1,
           status: 'COMPLETED',
           summary: 'Attempt completion during legal hold',
         },
@@ -670,11 +693,11 @@ test(
       assert.equal(setRetention.status, 200, setRetention.text);
       assert.equal((setRetention.json?.data as { rowVersion: number }).rowVersion, 2);
 
-      const blockedRet = await jsonReq(baseUrl, `/api/v1/governance/dpdp-requests/${dpdpReq.id}`, {
-        method: 'PATCH',
-        token: admin1Tok,
+      const blockedRet = await jsonReq(baseUrl, `/api/v1/safety/dpdp/requests/${dpdpReq.id}/decide`, {
+        method: 'POST',
+        token: admin2Tok,
         body: {
-          rowVersion: 2,
+          expectedRowVersion: 2,
           status: 'COMPLETED',
           summary: 'Attempt completion during statutory retention',
         },
@@ -694,20 +717,6 @@ test(
       assert.equal(staleVer.status, 409, staleVer.text);
       assert.equal(staleVer.json?.code, 'VERSION_CONFLICT');
 
-      const completed = await jsonReq(baseUrl, `/api/v1/governance/dpdp-requests/${dpdpReq.id}`, {
-        method: 'PATCH',
-        token: admin1Tok,
-        body: {
-          rowVersion: 2,
-          status: 'COMPLETED',
-          statutoryRetentionUntil: null,
-          summary: 'Retention elapsed; erasure completed',
-        },
-      });
-      assert.equal(completed.status, 200, completed.text);
-      assert.equal((completed.json?.data as { rowVersion: number; status: string }).rowVersion, 3);
-      assert.equal((completed.json?.data as { status: string }).status, 'COMPLETED');
-
       const outcomeRow = await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (client) => {
         const q = await client.query(
           `SELECT id FROM atithi_product_v1.dpdp_request_outcomes WHERE request_id = $1 ORDER BY created_at ASC`,
@@ -715,7 +724,7 @@ test(
         );
         return q.rows;
       });
-      assert.equal(outcomeRow.length, 3, 'Expected 3 immutable outcome rows (REQUESTED, BLOCKED_RETENTION, COMPLETED)');
+      assert.equal(outcomeRow.length, 2, 'Expected 2 immutable outcome rows (REQUESTED, BLOCKED_RETENTION)');
 
       // 2. Notification templates: non-ADMIN sees only approved = true
       const tplApproved = await jsonReq(baseUrl, '/api/v1/governance/templates', {

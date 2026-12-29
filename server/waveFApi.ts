@@ -658,6 +658,15 @@ export async function handleWaveFRequest(
         sendErr(res, 400, 'NOTES_CONTAIN_PII', 'DPDP outcome summary must not contain raw PII');
         return true;
       }
+      if (input.status === 'COMPLETED' || input.status === 'REJECTED') {
+        sendErr(
+          res,
+          409,
+          'USE_AUTHORITATIVE_SAFETY_ROUTE',
+          'Terminal DPDP decisions require POST /api/v1/safety/dpdp/requests/:id/decide with Maker!=Checker and 5-minute MFA step-up'
+        );
+        return true;
+      }
       const pool = await requireSafePool(res, ctx);
       if (!pool) return true;
 
@@ -674,6 +683,9 @@ export async function handleWaveFRequest(
         );
         if (curQ.rows.length === 0) return { kind: 'not_found' as const };
         const cur = curQ.rows[0];
+        if (cur.status === 'COMPLETED' || cur.status === 'REJECTED') {
+          return { kind: 'request_closed' as const };
+        }
         if (Number(cur.row_version) !== input.rowVersion) {
           return { kind: 'version_conflict' as const };
         }
@@ -684,15 +696,6 @@ export async function handleWaveFRequest(
             : cur.statutory_retention_until == null
               ? null
               : String(cur.statutory_retention_until);
-
-        if (String(cur.request_kind) === 'ERASURE' && input.status === 'COMPLETED') {
-          if (nextLegalHold) {
-            return { kind: 'legal_hold' as const };
-          }
-          if (nextRetentionUntil !== null && nextRetentionUntil >= todayIst) {
-            return { kind: 'retention_active' as const };
-          }
-        }
 
         const updQ = await client.query(
           `UPDATE atithi_product_v1.dpdp_requests
@@ -722,16 +725,12 @@ export async function handleWaveFRequest(
         sendErr(res, 404, 'NOT_FOUND', 'DPDP request not found');
         return true;
       }
+      if (txRes.kind === 'request_closed') {
+        sendErr(res, 409, 'REQUEST_CLOSED', 'Closed DPDP requests cannot be modified');
+        return true;
+      }
       if (txRes.kind === 'version_conflict') {
         sendErr(res, 409, 'VERSION_CONFLICT', 'DPDP request was modified concurrently');
-        return true;
-      }
-      if (txRes.kind === 'legal_hold') {
-        sendErr(res, 409, 'LEGAL_HOLD_ACTIVE', 'Erasure cannot be completed while legal hold is active');
-        return true;
-      }
-      if (txRes.kind === 'retention_active') {
-        sendErr(res, 409, 'STATUTORY_RETENTION_ACTIVE', 'Erasure cannot be completed during statutory retention period');
         return true;
       }
       sendOk(res, 200, mapDpdpRequestRow(txRes.row));

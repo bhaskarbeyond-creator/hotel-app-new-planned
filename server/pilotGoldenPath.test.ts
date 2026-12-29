@@ -848,11 +848,23 @@ test(
       });
       assert.equal(holdSet.status, 200, holdSet.text);
 
-      const blockedComplete = await jsonReq(baseUrl, `/api/v1/governance/dpdp-requests/${erasureId}`, {
+      const legacyComplete = await jsonReq(baseUrl, `/api/v1/governance/dpdp-requests/${erasureId}`, {
         method: 'PATCH',
         token: adminTok,
         body: {
           rowVersion: 2,
+          status: 'COMPLETED',
+          summary: 'Attempted legacy completion while legal hold is active',
+        },
+      });
+      assert.equal(legacyComplete.status, 409, legacyComplete.text);
+      assert.equal(legacyComplete.json?.code, 'USE_AUTHORITATIVE_SAFETY_ROUTE');
+
+      const blockedComplete = await jsonReq(baseUrl, `/api/v1/safety/dpdp/requests/${erasureId}/decide`, {
+        method: 'POST',
+        token: adminTok,
+        body: {
+          expectedRowVersion: 2,
           status: 'COMPLETED',
           summary: 'Attempted completion while legal hold is active',
         },

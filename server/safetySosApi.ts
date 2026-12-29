@@ -63,7 +63,12 @@ import {
   type ProductRole,
 } from './productApi';
 import { parseIsoDate } from './waveBApi';
-import { containsTrustPiiOrExactGps, MASKED_INCIDENT_REF_REGEX } from './waveDApi';
+import {
+  containsTrustPiiOrExactGps,
+  MASKED_INCIDENT_REF_REGEX,
+  normalizeTrustSafetyText,
+  TRUST_CONTROL_CHARS_REGEX,
+} from './waveDApi';
 import { applyKAnonymityBucket, K_ANONYMITY_MIN_K, type SupplyDensityBand } from './waveSApi';
 
 const SAFETY_PREFIX = '/api/v1/safety/';
@@ -72,13 +77,6 @@ export const SAFETY_DB_ROLE_CACHE_TTL_MS = 60_000;
 export const SAFETY_STEP_UP_ACTION = 'SAFETY_TERMINAL_DECIDE' as const;
 export const SAFETY_STEP_UP_TTL_SEC = STEP_UP_TTL_SEC;
 
-const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F-\u009F]/;
-const INVISIBLE_FORMAT_REGEX = /[\p{Cf}\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/gu;
-const DECIMAL_ZERO_BASES = [
-  0x0030, 0x0660, 0x06f0, 0x07c0, 0x0966, 0x09e6, 0x0a66, 0x0ae6, 0x0b66, 0x0be6,
-  0x0c66, 0x0ce6, 0x0d66, 0x0de6, 0x0e50, 0x0ed0, 0x0f20, 0x1040, 0x17e0, 0x1810, 0xff10,
-] as const;
-const EXACT_GPS_PAIR_REGEX = /-?\d{1,3}\.\d{3,}\s*[,/]\s*-?\d{1,3}\.\d{3,}/;
 const IDEMPOTENCY_KEY_REGEX = /^[A-Za-z0-9._:-]{1,128}$/;
 
 export type SafetyZoneBand = SupplyDensityBand | 'UNKNOWN';
@@ -119,24 +117,6 @@ export function summarizeSafetyZoneBand(rawCount: number | null | undefined): {
   return applyKAnonymityBucket(rawCount, K_ANONYMITY_MIN_K);
 }
 
-function normalizeForSafetyScan(raw: string): string {
-  const nfkc = raw.normalize('NFKC').replace(INVISIBLE_FORMAT_REGEX, '');
-  let out = '';
-  for (const ch of nfkc) {
-    const cp = ch.codePointAt(0);
-    if (cp === undefined) continue;
-    let mapped = ch;
-    for (const base of DECIMAL_ZERO_BASES) {
-      if (cp >= base && cp <= base + 9) {
-        mapped = String(cp - base);
-        break;
-      }
-    }
-    out += mapped;
-  }
-  return out.replace(/[\u2010-\u2015\u2212]/g, '-');
-}
-
 export function validateSafeSafetyText(
   raw: unknown,
   minLen = 3,
@@ -145,7 +125,7 @@ export function validateSafeSafetyText(
   if (typeof raw !== 'string') {
     return { ok: false, code: 'INVALID_TEXT', error: `Text must be ${minLen}-${maxLen} safe characters` };
   }
-  if (CONTROL_CHARS_REGEX.test(raw)) {
+  if (TRUST_CONTROL_CHARS_REGEX.test(raw)) {
     return { ok: false, code: 'INVALID_TEXT', error: 'Text must not contain control characters' };
   }
   let safeText: string;
@@ -157,11 +137,11 @@ export function validateSafeSafetyText(
     }
     return { ok: false, code: 'NOTES_CONTAIN_PII', error: 'Text must not contain raw PII or blocked links' };
   }
-  const normalized = normalizeForSafetyScan(safeText);
+  const normalized = normalizeTrustSafetyText(safeText);
   if (
     safeText.length < minLen ||
     safeText.length > maxLen ||
-    CONTROL_CHARS_REGEX.test(normalized)
+    TRUST_CONTROL_CHARS_REGEX.test(normalized)
   ) {
     return {
       ok: false,
@@ -169,11 +149,7 @@ export function validateSafeSafetyText(
       error: `Text must be ${minLen}-${maxLen} safe characters`,
     };
   }
-  if (
-    containsTrustPiiOrExactGps(safeText, true) ||
-    containsTrustPiiOrExactGps(normalized, true) ||
-    EXACT_GPS_PAIR_REGEX.test(normalized)
-  ) {
+  if (containsTrustPiiOrExactGps(safeText, true)) {
     return {
       ok: false,
       code: 'NOTES_CONTAIN_PII',
@@ -189,7 +165,7 @@ const boundedString = (min: number, max: number) =>
   z.string().check(
     z.minLength(min),
     z.maxLength(max),
-    z.refine((v) => v.trim().length >= min && !CONTROL_CHARS_REGEX.test(v))
+    z.refine((v) => v.trim().length >= min && !TRUST_CONTROL_CHARS_REGEX.test(v))
   );
 
 const incidentCreateSchema = z.strictObject({
@@ -558,7 +534,7 @@ async function verifySafetyBookingAccess(
         WHERE tenant_id = $1
           AND booking_id = $2
           AND worker_user_id = $3
-          AND status <> 'CANCELLED'
+          AND status IN ('ACTIVE', 'CONFIRMED')
        UNION ALL
        SELECT 1
          FROM atithi_product_v1.assignments a
@@ -567,7 +543,7 @@ async function verifySafetyBookingAccess(
         WHERE a.tenant_id = $1
           AND a.booking_id = $2
           AND w.user_id = $3
-          AND a.status IN ('OFFERED', 'ACCEPTED')
+          AND a.status = 'ACCEPTED'
        LIMIT 1`,
       [principal.tenantId, bookingId, principal.userId]
     );
@@ -580,13 +556,7 @@ async function verifySafetyBookingAccess(
         WHERE tenant_id = $1
           AND booking_id = $2
           AND agency_user_id = $3
-          AND status <> 'CANCELLED'
-       UNION ALL
-       SELECT 1
-         FROM atithi_product_v1.shift_quotes
-        WHERE tenant_id = $1
-          AND booking_id = $2
-          AND agency_user_id = $3
+          AND status IN ('ACTIVE', 'CONFIRMED')
        UNION ALL
        SELECT 1
          FROM atithi_product_v1.assignments a
@@ -595,12 +565,43 @@ async function verifySafetyBookingAccess(
         WHERE a.tenant_id = $1
           AND a.booking_id = $2
           AND w.agency_id = $3
+          AND a.status = 'ACCEPTED'
        LIMIT 1`,
       [principal.tenantId, bookingId, principal.userId]
     );
     return q.rows.length > 0 ? 'ok' : 'forbidden';
   }
   return 'forbidden';
+}
+
+async function verifyAgencyWorkerBookingAccess(
+  client: QueryClient,
+  principal: SafetyPrincipal,
+  bookingId: string,
+  workerUserId: string
+): Promise<boolean> {
+  const q = await client.query(
+    `SELECT 1
+       FROM atithi_product_v1.worker_shift_assignments
+      WHERE tenant_id = $1
+        AND booking_id = $2
+        AND agency_user_id = $3
+        AND worker_user_id = $4
+        AND status IN ('ACTIVE', 'CONFIRMED')
+     UNION ALL
+     SELECT 1
+       FROM atithi_product_v1.assignments a
+       JOIN atithi_product_v1.workers w
+         ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
+      WHERE a.tenant_id = $1
+        AND a.booking_id = $2
+        AND w.agency_id = $3
+        AND w.user_id = $4
+        AND a.status = 'ACCEPTED'
+     LIMIT 1`,
+    [principal.tenantId, bookingId, principal.userId, workerUserId.toLowerCase()]
+  );
+  return q.rows.length > 0;
 }
 
 async function verifyAndConsumeAdminMfaStepUp(
@@ -611,7 +612,7 @@ async function verifyAndConsumeAdminMfaStepUp(
   pathname: string,
   body: Record<string, unknown>,
   txClient: QueryClient,
-  nowMs: number
+  nowMs?: number
 ): Promise<
   | { ok: true; mfaGrantId: string | null }
   | { ok: false; status: number; code: string; error: string }
@@ -649,7 +650,7 @@ async function verifyAndConsumeAdminMfaStepUp(
       sessionDigest: principal.sessionDigest,
       intentDigest,
       stepUpToken,
-      nowMs,
+      nowMs: nowMs ?? ctx.productApiCtx.nowMs(),
       txClient: txClient as Parameters<AdminMfaService['consumeActionStepUp']>[0]['txClient'],
     });
     return { ok: true, mfaGrantId: hashOpaqueToken(stepUpToken) };
@@ -831,26 +832,38 @@ export async function handleSafetySosRequest(
           incScope = `i.booking_id IS NOT NULL AND (
             EXISTS (
               SELECT 1 FROM atithi_product_v1.worker_shift_assignments a
-               WHERE a.tenant_id = i.tenant_id AND a.booking_id = i.booking_id
-                 AND a.agency_user_id = $2 AND a.status IN ('ACTIVE', 'CONFIRMED')
+               WHERE a.tenant_id = i.tenant_id
+                 AND a.booking_id = i.booking_id
+                 AND a.agency_user_id = $2
+                 AND a.worker_user_id = i.reporter_user_id
+                 AND a.status IN ('ACTIVE', 'CONFIRMED')
             ) OR EXISTS (
               SELECT 1 FROM atithi_product_v1.assignments a
               JOIN atithi_product_v1.workers w ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
-               WHERE a.tenant_id = i.tenant_id AND a.booking_id = i.booking_id
-                 AND w.agency_id = $2 AND a.status IN ('OFFERED', 'ACCEPTED')
+               WHERE a.tenant_id = i.tenant_id
+                 AND a.booking_id = i.booking_id
+                 AND w.agency_id = $2
+                 AND w.user_id = i.reporter_user_id
+                 AND a.status = 'ACCEPTED'
             )
           )`;
           sosParams.push(principal.userId);
           sosScope = `s.booking_id IS NOT NULL AND (
             EXISTS (
               SELECT 1 FROM atithi_product_v1.worker_shift_assignments a
-               WHERE a.tenant_id = s.tenant_id AND a.booking_id = s.booking_id
-                 AND a.agency_user_id = $2 AND a.status IN ('ACTIVE', 'CONFIRMED')
+               WHERE a.tenant_id = s.tenant_id
+                 AND a.booking_id = s.booking_id
+                 AND a.agency_user_id = $2
+                 AND a.worker_user_id = s.worker_user_id
+                 AND a.status IN ('ACTIVE', 'CONFIRMED')
             ) OR EXISTS (
               SELECT 1 FROM atithi_product_v1.assignments a
               JOIN atithi_product_v1.workers w ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
-               WHERE a.tenant_id = s.tenant_id AND a.booking_id = s.booking_id
-                 AND w.agency_id = $2 AND a.status IN ('OFFERED', 'ACCEPTED')
+               WHERE a.tenant_id = s.tenant_id
+                 AND a.booking_id = s.booking_id
+                 AND w.agency_id = $2
+                 AND w.user_id = s.worker_user_id
+                 AND a.status = 'ACCEPTED'
             )
           )`;
         }
@@ -910,28 +923,75 @@ export async function handleSafetySosRequest(
 
         let zoneSupplyBands: Array<{ zoneCode: string; band: SafetyZoneBand; suppressed: boolean }> = [];
         if (principal.role !== 'WORKER') {
-          const zRes = await client.query(
-            `SELECT
-               vgc.zone_code,
-               COUNT(DISTINCT wsa.worker_user_id)::int AS raw_worker_count
-              FROM atithi_product_v1.venue_geofence_configs vgc
-              LEFT JOIN atithi_product_v1.bookings b
-                ON b.tenant_id = vgc.tenant_id AND b.buyer_user_id = vgc.buyer_user_id
-              LEFT JOIN atithi_product_v1.worker_shift_assignments wsa
-                ON wsa.tenant_id = b.tenant_id
-               AND wsa.booking_id = b.id
-               AND wsa.status IN ('ACTIVE', 'CONFIRMED')
-             WHERE vgc.tenant_id = $1 AND vgc.active = true
-             GROUP BY vgc.zone_code
-             ORDER BY vgc.zone_code ASC
-             LIMIT 50`,
-            [principal.tenantId]
-          );
-          zoneSupplyBands = (zRes.rows as Array<Record<string, unknown>>).map((row) => {
-            const rawCount =
+          let zRes: { rows: Array<Record<string, unknown>> };
+          if (principal.role === 'BUYER') {
+            zRes = await client.query(
+              `SELECT
+                 vgc.zone_code,
+                 COUNT(DISTINCT wsa.worker_user_id)::int AS raw_worker_count
+                FROM atithi_product_v1.venue_geofence_configs vgc
+                JOIN atithi_product_v1.users vu
+                  ON vu.tenant_id = vgc.tenant_id AND vu.id = vgc.buyer_user_id
+                LEFT JOIN atithi_product_v1.bookings b
+                  ON b.tenant_id = vgc.tenant_id
+                 AND (b.buyer_user_id = vgc.buyer_user_id OR ($3::uuid IS NOT NULL AND b.property_id = $3::uuid))
+                LEFT JOIN atithi_product_v1.worker_shift_assignments wsa
+                  ON wsa.tenant_id = b.tenant_id
+                 AND wsa.booking_id = b.id
+                 AND wsa.status IN ('ACTIVE', 'CONFIRMED')
+               WHERE vgc.tenant_id = $1
+                 AND vgc.active = true
+                 AND (vgc.buyer_user_id = $2 OR ($3::uuid IS NOT NULL AND vu.property_id = $3::uuid))
+               GROUP BY vgc.zone_code
+               ORDER BY vgc.zone_code ASC
+               LIMIT 50`,
+              [principal.tenantId, principal.userId, profile.propertyId]
+            );
+          } else if (principal.role === 'AGENCY') {
+            zRes = await client.query(
+              `SELECT
+                 vgc.zone_code,
+                 COUNT(DISTINCT wsa.worker_user_id)::int AS raw_worker_count
+                FROM atithi_product_v1.venue_geofence_configs vgc
+                JOIN atithi_product_v1.bookings b
+                  ON b.tenant_id = vgc.tenant_id AND b.buyer_user_id = vgc.buyer_user_id
+                JOIN atithi_product_v1.worker_shift_assignments wsa
+                  ON wsa.tenant_id = b.tenant_id
+                 AND wsa.booking_id = b.id
+                 AND wsa.agency_user_id = $2
+                 AND wsa.status IN ('ACTIVE', 'CONFIRMED')
+               WHERE vgc.tenant_id = $1
+                 AND vgc.active = true
+               GROUP BY vgc.zone_code
+               ORDER BY vgc.zone_code ASC
+               LIMIT 50`,
+              [principal.tenantId, principal.userId]
+            );
+          } else {
+            zRes = await client.query(
+              `SELECT
+                 vgc.zone_code,
+                 COUNT(DISTINCT wsa.worker_user_id)::int AS raw_worker_count
+                FROM atithi_product_v1.venue_geofence_configs vgc
+                LEFT JOIN atithi_product_v1.bookings b
+                  ON b.tenant_id = vgc.tenant_id AND b.buyer_user_id = vgc.buyer_user_id
+                LEFT JOIN atithi_product_v1.worker_shift_assignments wsa
+                  ON wsa.tenant_id = b.tenant_id
+                 AND wsa.booking_id = b.id
+                 AND wsa.status IN ('ACTIVE', 'CONFIRMED')
+               WHERE vgc.tenant_id = $1 AND vgc.active = true
+               GROUP BY vgc.zone_code
+               ORDER BY vgc.zone_code ASC
+               LIMIT 50`,
+              [principal.tenantId]
+            );
+          }
+          zoneSupplyBands = zRes.rows.map((row) => {
+            const parsedCount =
               row.raw_worker_count === null || row.raw_worker_count === undefined
                 ? null
                 : Number(row.raw_worker_count);
+            const rawCount = parsedCount !== null && parsedCount > 0 ? parsedCount : null;
             const bucket = summarizeSafetyZoneBand(rawCount);
             return {
               zoneCode: String(row.zone_code),
@@ -1005,13 +1065,19 @@ export async function handleSafetySosRequest(
               scopeSql = `i.booking_id IS NOT NULL AND (
                 EXISTS (
                   SELECT 1 FROM atithi_product_v1.worker_shift_assignments a
-                   WHERE a.tenant_id = i.tenant_id AND a.booking_id = i.booking_id
-                     AND a.agency_user_id = $2 AND a.status IN ('ACTIVE', 'CONFIRMED')
+                   WHERE a.tenant_id = i.tenant_id
+                     AND a.booking_id = i.booking_id
+                     AND a.agency_user_id = $2
+                     AND a.worker_user_id = i.reporter_user_id
+                     AND a.status IN ('ACTIVE', 'CONFIRMED')
                 ) OR EXISTS (
                   SELECT 1 FROM atithi_product_v1.assignments a
                   JOIN atithi_product_v1.workers w ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
-                   WHERE a.tenant_id = i.tenant_id AND a.booking_id = i.booking_id
-                     AND w.agency_id = $2 AND a.status IN ('OFFERED', 'ACCEPTED')
+                   WHERE a.tenant_id = i.tenant_id
+                     AND a.booking_id = i.booking_id
+                     AND w.agency_id = $2
+                     AND w.user_id = i.reporter_user_id
+                     AND a.status = 'ACCEPTED'
                 )
               )`;
             }
@@ -1278,16 +1344,16 @@ export async function handleSafetySosRequest(
             };
           }
 
-          const propQ = await client.query(
+          const latestPropQ = await client.query(
             `SELECT id, actor_user_id FROM atithi_product_v1.safety_case_events
               WHERE tenant_id = $1
-                AND id = $2
-                AND incident_id = $3
+                AND incident_id = $2
                 AND event_kind = 'PROPOSAL_SUBMITTED'
+              ORDER BY created_at DESC, id DESC
               LIMIT 1`,
-            [principal.tenantId, parsed.data.proposalEventId.toLowerCase(), incidentId]
+            [principal.tenantId, incidentId]
           );
-          if (propQ.rows.length === 0) {
+          if (latestPropQ.rows.length === 0) {
             return {
               kind: 'err' as const,
               status: 404,
@@ -1295,7 +1361,34 @@ export async function handleSafetySosRequest(
               error: 'Matching safety proposal event not found',
             };
           }
-          const proposerUserId = String((propQ.rows[0] as { actor_user_id: unknown }).actor_user_id).toLowerCase();
+          const latestProp = latestPropQ.rows[0] as { id: unknown; actor_user_id: unknown };
+          const requestedPropId = parsed.data.proposalEventId.toLowerCase();
+          if (String(latestProp.id).toLowerCase() !== requestedPropId) {
+            const priorPropQ = await client.query(
+              `SELECT id FROM atithi_product_v1.safety_case_events
+                WHERE tenant_id = $1
+                  AND id = $2
+                  AND incident_id = $3
+                  AND event_kind = 'PROPOSAL_SUBMITTED'
+                LIMIT 1`,
+              [principal.tenantId, requestedPropId, incidentId]
+            );
+            if (priorPropQ.rows.length > 0) {
+              return {
+                kind: 'err' as const,
+                status: 409,
+                code: 'PROPOSAL_SUPERSEDED',
+                error: 'This proposal was superseded by a newer proposal; refresh and decide the latest proposal',
+              };
+            }
+            return {
+              kind: 'err' as const,
+              status: 404,
+              code: 'PROPOSAL_NOT_FOUND',
+              error: 'Matching safety proposal event not found',
+            };
+          }
+          const proposerUserId = String(latestProp.actor_user_id).toLowerCase();
           if (proposerUserId === principal.userId) {
             return {
               kind: 'err' as const,
@@ -1305,15 +1398,20 @@ export async function handleSafetySosRequest(
             };
           }
 
+          const decideIntentBody = {
+            decision: parsed.data.decision,
+            expectedRowVersion: parsed.data.expectedRowVersion,
+            proposalEventId: requestedPropId,
+            reason: bodyRes.value.reason,
+          };
           const mfaRes = await verifyAndConsumeAdminMfaStepUp(
             req,
             ctx,
             principal,
             incidentId,
             pathname,
-            bodyRes.value,
-            client,
-            ctx.productApiCtx.nowMs()
+            decideIntentBody,
+            client
           );
           if (!mfaRes.ok) {
             return { kind: 'err' as const, status: mfaRes.status, code: mfaRes.code, error: mfaRes.error };
@@ -1409,13 +1507,19 @@ export async function handleSafetySosRequest(
               scopeSql = `s.booking_id IS NOT NULL AND (
                 EXISTS (
                   SELECT 1 FROM atithi_product_v1.worker_shift_assignments a
-                   WHERE a.tenant_id = s.tenant_id AND a.booking_id = s.booking_id
-                     AND a.agency_user_id = $2 AND a.status IN ('ACTIVE', 'CONFIRMED')
+                   WHERE a.tenant_id = s.tenant_id
+                     AND a.booking_id = s.booking_id
+                     AND a.agency_user_id = $2
+                     AND a.worker_user_id = s.worker_user_id
+                     AND a.status IN ('ACTIVE', 'CONFIRMED')
                 ) OR EXISTS (
                   SELECT 1 FROM atithi_product_v1.assignments a
                   JOIN atithi_product_v1.workers w ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
-                   WHERE a.tenant_id = s.tenant_id AND a.booking_id = s.booking_id
-                     AND w.agency_id = $2 AND a.status IN ('OFFERED', 'ACCEPTED')
+                   WHERE a.tenant_id = s.tenant_id
+                     AND a.booking_id = s.booking_id
+                     AND w.agency_id = $2
+                     AND w.user_id = s.worker_user_id
+                     AND a.status = 'ACCEPTED'
                 )
               )`;
             }
@@ -1595,8 +1699,15 @@ export async function handleSafetySosRequest(
         const bookingId = sos.booking_id ? String(sos.booking_id).toLowerCase() : null;
         if (principal.role !== 'ADMIN') {
           if (!bookingId) return { kind: 'forbidden' as const };
-          const access = await verifySafetyBookingAccess(client, principal, bookingId);
-          if (access !== 'ok') return { kind: 'forbidden' as const };
+          if (principal.role === 'AGENCY') {
+            const sosWorkerId = sos.worker_user_id ? String(sos.worker_user_id).toLowerCase() : null;
+            if (!sosWorkerId) return { kind: 'forbidden' as const };
+            const allowedAgency = await verifyAgencyWorkerBookingAccess(client, principal, bookingId, sosWorkerId);
+            if (!allowedAgency) return { kind: 'forbidden' as const };
+          } else {
+            const access = await verifySafetyBookingAccess(client, principal, bookingId);
+            if (access !== 'ok') return { kind: 'forbidden' as const };
+          }
         }
         const ackEventId = crypto.randomUUID();
         const ev = await client.query(
@@ -1876,19 +1987,41 @@ export async function handleSafetySosRequest(
             return { kind: 'err' as const, status: 409, code: 'VERSION_CONFLICT', error: 'Appeal version conflict' };
           }
 
-          const propQ = await client.query(
+          const latestPropQ = await client.query(
             `SELECT id, actor_user_id FROM atithi_product_v1.safety_case_events
               WHERE tenant_id = $1
-                AND id = $2
-                AND appeal_id = $3
+                AND appeal_id = $2
                 AND event_kind = 'PROPOSAL_SUBMITTED'
+              ORDER BY created_at DESC, id DESC
               LIMIT 1`,
-            [principal.tenantId, parsed.data.proposalEventId.toLowerCase(), appealId]
+            [principal.tenantId, appealId]
           );
-          if (propQ.rows.length === 0) {
+          if (latestPropQ.rows.length === 0) {
             return { kind: 'err' as const, status: 404, code: 'PROPOSAL_NOT_FOUND', error: 'Proposal event not found' };
           }
-          const proposerUserId = String((propQ.rows[0] as { actor_user_id: unknown }).actor_user_id).toLowerCase();
+          const latestProp = latestPropQ.rows[0] as { id: unknown; actor_user_id: unknown };
+          const requestedPropId = parsed.data.proposalEventId.toLowerCase();
+          if (String(latestProp.id).toLowerCase() !== requestedPropId) {
+            const priorPropQ = await client.query(
+              `SELECT id FROM atithi_product_v1.safety_case_events
+                WHERE tenant_id = $1
+                  AND id = $2
+                  AND appeal_id = $3
+                  AND event_kind = 'PROPOSAL_SUBMITTED'
+                LIMIT 1`,
+              [principal.tenantId, requestedPropId, appealId]
+            );
+            if (priorPropQ.rows.length > 0) {
+              return {
+                kind: 'err' as const,
+                status: 409,
+                code: 'PROPOSAL_SUPERSEDED',
+                error: 'This proposal was superseded by a newer proposal; refresh and decide the latest proposal',
+              };
+            }
+            return { kind: 'err' as const, status: 404, code: 'PROPOSAL_NOT_FOUND', error: 'Proposal event not found' };
+          }
+          const proposerUserId = String(latestProp.actor_user_id).toLowerCase();
           if (proposerUserId === principal.userId) {
             return {
               kind: 'err' as const,
@@ -1898,15 +2031,20 @@ export async function handleSafetySosRequest(
             };
           }
 
+          const decideIntentBody = {
+            decision: parsed.data.decision,
+            expectedRowVersion: parsed.data.expectedRowVersion,
+            proposalEventId: requestedPropId,
+            reason: bodyRes.value.reason,
+          };
           const mfaRes = await verifyAndConsumeAdminMfaStepUp(
             req,
             ctx,
             principal,
             appealId,
             pathname,
-            bodyRes.value,
-            client,
-            ctx.productApiCtx.nowMs()
+            decideIntentBody,
+            client
           );
           if (!mfaRes.ok) {
             return { kind: 'err' as const, status: mfaRes.status, code: mfaRes.code, error: mfaRes.error };
@@ -2250,20 +2388,38 @@ export async function handleSafetySosRequest(
             return { kind: 'err' as const, status: 409, code: 'VERSION_CONFLICT', error: 'Version conflict' };
           }
 
-          const effectiveLegalHold =
-            parsed.data.legalHold !== undefined ? parsed.data.legalHold : Boolean(rec.legal_hold);
-          const effectiveRetention =
-            parsed.data.statutoryRetentionUntil !== undefined
-              ? parsed.data.statutoryRetentionUntil
-              : rec.statutory_retention_until_text
-                ? String(rec.statutory_retention_until_text)
-                : null;
+          const existingLegalHold = Boolean(rec.legal_hold);
+          const existingRetention = rec.statutory_retention_until_text
+            ? String(rec.statutory_retention_until_text)
+            : null;
+          const todayIst = getIstIsoDate(new Date(ctx.productApiCtx.nowMs()));
 
           if (String(rec.request_kind) === 'ERASURE' && parsed.data.status === 'COMPLETED') {
-            if (effectiveLegalHold) {
+            if (existingLegalHold && parsed.data.legalHold === false) {
+              return {
+                kind: 'err' as const,
+                status: 409,
+                code: 'MIXED_HOLD_RELEASE_FORBIDDEN',
+                error: 'Cannot release an active legal hold while completing erasure; lift legal hold in a non-terminal step first',
+              };
+            }
+            if (
+              existingRetention !== null &&
+              parsed.data.statutoryRetentionUntil !== undefined &&
+              (parsed.data.statutoryRetentionUntil === null ||
+                parsed.data.statutoryRetentionUntil < existingRetention)
+            ) {
+              return {
+                kind: 'err' as const,
+                status: 409,
+                code: 'MIXED_HOLD_RELEASE_FORBIDDEN',
+                error: 'Cannot clear or shorten a statutory retention deadline while completing erasure; update it in a non-terminal step first',
+              };
+            }
+            if (existingLegalHold) {
               return { kind: 'err' as const, status: 409, code: 'LEGAL_HOLD_ACTIVE', error: 'Legal hold blocks erasure completion' };
             }
-            if (effectiveRetention && effectiveRetention >= getIstIsoDate(new Date(ctx.productApiCtx.nowMs()))) {
+            if (existingRetention && existingRetention >= todayIst) {
               return {
                 kind: 'err' as const,
                 status: 409,
@@ -2272,6 +2428,13 @@ export async function handleSafetySosRequest(
               };
             }
           }
+
+          const effectiveLegalHold =
+            parsed.data.legalHold !== undefined ? parsed.data.legalHold : existingLegalHold;
+          const effectiveRetention =
+            parsed.data.statutoryRetentionUntil !== undefined
+              ? parsed.data.statutoryRetentionUntil
+              : existingRetention;
 
           let mfaGrantId: string | null = null;
           if (parsed.data.status === 'COMPLETED' || parsed.data.status === 'REJECTED') {
@@ -2282,8 +2445,7 @@ export async function handleSafetySosRequest(
               dpdpId,
               pathname,
               bodyRes.value,
-              client,
-              ctx.productApiCtx.nowMs()
+              client
             );
             if (!mfaRes.ok) {
               return { kind: 'err' as const, status: mfaRes.status, code: mfaRes.code, error: mfaRes.error };

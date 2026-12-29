@@ -1085,6 +1085,15 @@ export async function handleWaveIRequest(
         );
         return true;
       }
+      if (input.status === 'UPHELD' || input.status === 'DISMISSED') {
+        sendErr(
+          res,
+          409,
+          'USE_AUTHORITATIVE_SAFETY_ROUTE',
+          'Terminal worker appeal decisions require POST /api/v1/safety/appeals/:id/propose and /:id/decide with Maker!=Checker, 5-minute MFA step-up, and safety audit ledger'
+        );
+        return true;
+      }
 
       const pool = await requireSafePool(res, ctx);
       if (!pool) return true;
