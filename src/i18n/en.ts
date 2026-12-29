@@ -174,7 +174,7 @@ export const en = {
 
   // City Readiness Panel
   'city.title': 'Multi-City 8-Gate Activation Readiness',
-  'city.subtitle': 'Vizag (VIZ) is Pilot #001. Six expansion cities remain pre-configured and blocked until all 8 mandatory gates pass.',
+  'city.subtitle': 'Pan-India multi-city rollout readiness. Each active and expansion city remains blocked until all 8 mandatory gates pass.',
   'city.ariaPanel': 'Multi-City 8-Gate Readiness Panel',
   'city.ariaTabs': 'Select city to inspect activation gates',
   'city.readyForLaunch': 'READY FOR LAUNCH',
