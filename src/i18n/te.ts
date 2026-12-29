@@ -355,7 +355,7 @@ export const te: I18nDictionary = {
   'myShift.closeBtn': 'మూసేయి',
   'myShift.scanCheckInQrBtn': 'QR స్కాన్ చేసి చెక్-ఇన్',
   'myShift.noActiveShift': 'ఇంకా షిఫ్ట్ కేటాయించలేదు — ఏజెన్సీ లీడ్‌ను సంప్రదించండి',
-  'myShift.zeroFeeDbtGuarantee': 'వర్కర్ ఫీజు ఎప్పటికీ ₹0 · వాలెట్ లేదు · నేరుగా బ్యాంక్ DBT',
+  'myShift.zeroFeeDbtGuarantee': 'వర్కర్ ఫీజు ₹0 · వర్కర్ వాలెట్ లేదు · బ్యాంక్ చెల్లింపులు ఇంకా ప్రారంభం కాలేదు',
   'myShift.offlineSaved': 'ఆఫ్‌లైన్ — ఫోన్‌లో సేవ్ అయింది',
   'myShift.syncedStatus': 'సింక్ అయింది',
   'myShift.waitingBankPayout': 'బ్యాంక్ పేమెంట్ కోసం వేచి ఉంది',

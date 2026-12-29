@@ -8872,9 +8872,9 @@ test('[T-WAVE-V408C5B-01] Wave V4-08C.5b: DeepSeek EN/TE/HI worker i18n parity &
     ],
     [
       'myShift.zeroFeeDbtGuarantee',
-      '₹0 worker fee forever · No worker wallet · Direct bank DBT',
-      'వర్కర్ ఫీజు ఎప్పటికీ ₹0 · వాలెట్ లేదు · నేరుగా బ్యాంక్ DBT',
-      'वर्कर फीस हमेशा ₹0 · कोई वॉलेट नहीं · सीधे बैंक DBT',
+      '₹0 worker fee · No worker wallet · Bank payouts not live yet',
+      'వర్కర్ ఫీజు ₹0 · వర్కర్ వాలెట్ లేదు · బ్యాంక్ చెల్లింపులు ఇంకా ప్రారంభం కాలేదు',
+      'वर्कर फीस ₹0 · कोई वर्कर वॉलेट नहीं · बैंक में भुगतान अभी शुरू नहीं हुआ है',
     ],
     ['myShift.offlineSaved', 'Offline — saved on phone', 'ఆఫ్‌లైన్ — ఫోన్‌లో సేవ్ అయింది', 'ऑफ़लाइन — फ़ोन में सेव है'],
     ['myShift.syncedStatus', 'Synced', 'సింక్ అయింది', 'सिंक हो गया'],
@@ -9398,7 +9398,7 @@ test('[T-WAVE-V408E2-UI-01] Wave V4-08E.2 (2/2): Attendance summary & venue cove
     'visibilitychange',
     '15_000',
     'Unmapped zone',
-    'M3 privacy k<5 active',
+    'Privacy protection active (<5 workers)',
     'Unknown is not zero — awaiting verified attendance feed.',
   ]) {
     assert.ok(musterSrc.includes(token), `BuyerMusterPanel missing required feature: ${token}`);

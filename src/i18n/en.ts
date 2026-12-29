@@ -354,7 +354,7 @@ export const en = {
   'myShift.closeBtn': 'Close',
   'myShift.scanCheckInQrBtn': 'Scan Check-In QR',
   'myShift.noActiveShift': 'No active shift assigned yet — contact your agency lead',
-  'myShift.zeroFeeDbtGuarantee': '₹0 worker fee forever · No worker wallet · Direct bank DBT',
+  'myShift.zeroFeeDbtGuarantee': '₹0 worker fee · No worker wallet · Bank payouts not live yet',
   'myShift.offlineSaved': 'Offline — saved on phone',
   'myShift.syncedStatus': 'Synced',
   'myShift.waitingBankPayout': 'Waiting for bank payout',

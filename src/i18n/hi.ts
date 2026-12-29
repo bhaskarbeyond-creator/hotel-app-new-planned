@@ -355,7 +355,7 @@ export const hi: I18nDictionary = {
   'myShift.closeBtn': 'बंद करें',
   'myShift.scanCheckInQrBtn': 'QR स्कैन करके चेक-इन करें',
   'myShift.noActiveShift': 'अभी कोई शिफ्ट नहीं दी गई है — एजेंसी लीड से संपर्क करें',
-  'myShift.zeroFeeDbtGuarantee': 'वर्कर फीस हमेशा ₹0 · कोई वॉलेट नहीं · सीधे बैंक DBT',
+  'myShift.zeroFeeDbtGuarantee': 'वर्कर फीस ₹0 · कोई वर्कर वॉलेट नहीं · बैंक में भुगतान अभी शुरू नहीं हुआ है',
   'myShift.offlineSaved': 'ऑफ़लाइन — फ़ोन में सेव है',
   'myShift.syncedStatus': 'सिंक हो गया',
   'myShift.waitingBankPayout': 'बैंक पेमेंट का इंतज़ार है',

@@ -103,7 +103,7 @@ const LOCALE_BY_LANG: Record<SupportedLang, string> = {
 const COVERAGE_BAND_LABELS: Record<SupportedLang, Record<ClientVenueCoverageBand, string>> = {
   en: {
     UNKNOWN: 'Unknown',
-    SUPPRESSED: 'Suppressed (k < 5)',
+    SUPPRESSED: 'Privacy-protected (<5)',
     FULL: 'Full (100%+)',
     HIGH: 'High (80–99%)',
     PARTIAL: 'Partial (50–79%)',
@@ -111,7 +111,7 @@ const COVERAGE_BAND_LABELS: Record<SupportedLang, Record<ClientVenueCoverageBand
   },
   te: {
     UNKNOWN: 'తెలియదు (Unknown)',
-    SUPPRESSED: 'గోప్యత రక్షితం (k < 5)',
+    SUPPRESSED: 'గోప్యత రక్షితం (<5)',
     FULL: 'పూర్తి (100%+)',
     HIGH: 'అధికం (80–99%)',
     PARTIAL: 'పాక్షికం (50–79%)',
@@ -119,7 +119,7 @@ const COVERAGE_BAND_LABELS: Record<SupportedLang, Record<ClientVenueCoverageBand
   },
   hi: {
     UNKNOWN: 'अज्ञात (Unknown)',
-    SUPPRESSED: 'गोपनीयता रक्षित (k < 5)',
+    SUPPRESSED: 'गोपनीयता रक्षित (<5)',
     FULL: 'पूर्ण (100%+)',
     HIGH: 'उच्च (80–99%)',
     PARTIAL: 'आंशिक (50–79%)',
@@ -260,7 +260,7 @@ const MUSTER_COPY: Record<SupportedLang, MusterCopy> = {
     crewArrivalRateAria: 'Crew arrival rate',
     staffingCoverageHeading: 'Staffing Coverage',
     rolesUnit: 'roles',
-    liveCoverageHeading: 'Live Venue Coverage (M3 k≥5 Band-Protected)',
+    liveCoverageHeading: 'Live Venue Coverage (Privacy Band-Protected)',
     liveCoverageDesc:
       'Worker counts under 5 are privacy-suppressed to band labels (<5). Unmapped zones display Unknown.',
     windowDaysSuffix: 'd window',
@@ -271,7 +271,7 @@ const MUSTER_COPY: Record<SupportedLang, MusterCopy> = {
     assignedBandLabel: 'Assigned band',
     arrivedBandLabel: 'Arrived band',
     shortfallBandLabel: 'Shortfall band',
-    m3PrivacyActive: 'M3 privacy k<5 active',
+    m3PrivacyActive: 'Privacy protection active (<5 workers)',
     noCoverageBookings: 'No bookings in selected coverage window.',
     inspectingMuster: 'Inspecting Muster',
     loadMuster: 'Load Muster',
@@ -363,7 +363,7 @@ const MUSTER_COPY: Record<SupportedLang, MusterCopy> = {
     crewArrivalRateAria: 'సిబ్బంది రాక శాతం',
     staffingCoverageHeading: 'సిబ్బంది కవరేజ్',
     rolesUnit: 'పాత్రలు',
-    liveCoverageHeading: 'లైవ్ వేదిక కవరేజ్ (M3 k≥5 గోప్యత)',
+    liveCoverageHeading: 'లైవ్ వేదిక కవరేజ్ (గోప్యతా బ్యాండ్ రక్షణ)',
     liveCoverageDesc:
       '5 కంటే తక్కువ సిబ్బంది సంఖ్యలు గోప్యత కోసం బ్యాండ్‌లుగా (<5) చూపబడతాయి. మ్యాప్ కాని జోన్లు తెలియదు అని చూపుతాయి.',
     windowDaysSuffix: 'రోజుల విండో',
@@ -374,7 +374,7 @@ const MUSTER_COPY: Record<SupportedLang, MusterCopy> = {
     assignedBandLabel: 'కేటాయించిన బ్యాండ్',
     arrivedBandLabel: 'వచ్చిన బ్యాండ్',
     shortfallBandLabel: 'లోటు బ్యాండ్',
-    m3PrivacyActive: 'M3 గోప్యత k<5 అమలులో ఉంది',
+    m3PrivacyActive: 'గోప్యతా రక్షణ అమలులో ఉంది (<5 సిబ్బంది)',
     noCoverageBookings: 'ఎంచుకున్న కవరేజ్ విండోలో బుకింగ్‌లు లేవు.',
     inspectingMuster: 'మస్టర్ పరిశీలిస్తోంది',
     loadMuster: 'మస్టర్ లోడ్ చేయండి',
@@ -462,7 +462,7 @@ const MUSTER_COPY: Record<SupportedLang, MusterCopy> = {
     crewArrivalRateAria: 'क्रू आगमन दर',
     staffingCoverageHeading: 'स्टाफ़िंग कवरेज',
     rolesUnit: 'भूमिकाएँ',
-    liveCoverageHeading: 'लाइव वेन्यू कवरेज (M3 k≥5 गोपनीयता)',
+    liveCoverageHeading: 'लाइव वेन्यू कवरेज (गोपनीयता बैंड सुरक्षित)',
     liveCoverageDesc:
       '5 से कम कर्मियों की गिनती गोपनीयता हेतु बैंड (<5) में दिखती है। अनमैप्ड ज़ोन अज्ञात दिखते हैं।',
     windowDaysSuffix: 'दिन विंडो',
@@ -473,7 +473,7 @@ const MUSTER_COPY: Record<SupportedLang, MusterCopy> = {
     assignedBandLabel: 'आवंटित बैंड',
     arrivedBandLabel: 'आगमन बैंड',
     shortfallBandLabel: 'कमी बैंड',
-    m3PrivacyActive: 'M3 गोपनीयता k<5 सक्रिय',
+    m3PrivacyActive: 'गोपनीयता सुरक्षा सक्रिय (<5 कर्मी)',
     noCoverageBookings: 'चयनित कवरेज विंडो में कोई बुकिंग नहीं है।',
     inspectingMuster: 'मस्टर देख रहे हैं',
     loadMuster: 'मस्टर लोड करें',

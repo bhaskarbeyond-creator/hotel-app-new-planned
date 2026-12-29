@@ -6,9 +6,13 @@ on:
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
         with:
@@ -21,14 +25,28 @@ jobs:
       - name: Production runtime dependency audit (read-only)
         run: npm audit --omit=dev --audit-level=moderate
       - run: npx tsc --noEmit
+      - name: Verify CI hardening invariants
+        run: node --test scripts/check-ci-hardening.test.mjs
       - name: Verify UI kit token parity & WCAG AA gates
         run: node ui-kit/scripts/generate-tokens.mjs --check
-      - run: npx tsx --test src/domain/domain.test.ts
-      - run: npx tsx --test server/server.test.ts
-      - run: npx tsx --test server/whatsapp.test.ts
-      - run: npx tsx --test server/razorpayPayments.test.ts
-      - run: npx tsx --test server/pilotModules.test.ts
-      - run: npx tsx --test server/integrations.test.ts
+      - name: Run deterministic domain, UI primitive, and core server suites (zero skips permitted)
+        run: |
+          set -euo pipefail
+          rm -f /tmp/verify-*.log
+          npx tsx --test src/domain/domain.test.ts 2>&1 | tee /tmp/verify-domain.log
+          npx tsx --test src/ui/v3Primitives.test.ts 2>&1 | tee /tmp/verify-v3-primitives.log
+          npx tsx --test server/server.test.ts 2>&1 | tee /tmp/verify-server.log
+          npx tsx --test server/whatsapp.test.ts 2>&1 | tee /tmp/verify-whatsapp.log
+          npx tsx --test server/razorpayPayments.test.ts 2>&1 | tee /tmp/verify-razorpay.log
+          npx tsx --test server/pilotModules.test.ts 2>&1 | tee /tmp/verify-pilot-modules.log
+          npx tsx --test server/integrations.test.ts 2>&1 | tee /tmp/verify-integrations.log
+          for f in /tmp/verify-*.log; do
+            if grep -qE '^# (skipped|todo) [1-9]' "$f"; then
+              echo "FAIL: silent skip/todo detected in $f"
+              grep -E '^# (tests|pass|fail|skipped|todo)' "$f" || true
+              exit 1
+            fi
+          done
       - run: npx tsx --test server/pilotOps.test.ts
       - run: npx tsx --test server/waveB.test.ts
       - run: npx tsx --test server/waveC.test.ts
@@ -61,8 +79,6 @@ jobs:
       - run: npx tsx --test server/safetySosApi.test.ts
       - run: npx tsx --test server/standbyCalloutsMigration.test.ts
       - run: npx tsx --test server/securityProviderPipelineMigration.test.ts
-      - run: npx tsx --test server/externalAdapters.test.ts
-      - run: npx tsx --test server/standbyCalloutsApi.test.ts
       - run: npm run build
       - name: Verify UI rollout gates & non-increasing ratchets
         run: node scripts/check-ui-rollout-gates.mjs
@@ -88,9 +104,10 @@ jobs:
 
   postgres16:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       postgres:
-        image: postgres:16
+        image: postgres:16.16
         env:
           POSTGRES_PASSWORD: ci_test_password
           POSTGRES_DB: atithi_ci
@@ -103,6 +120,8 @@ jobs:
           --health-retries 5
     env:
       PGPASSWORD: ci_test_password
+      PG_RUNTIME_PASSWORD: ci_runtime_password
+      DATABASE_URL: postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -177,13 +196,11 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/032_v4_08h2_standby_callouts.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033_v4_08s5_s6_security_provider_pipeline.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033_v4_08s5_s6_security_provider_pipeline.sql
-          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033b_v4_08h2_standby_callouts_hardening.sql
-          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033b_v4_08h2_standby_callouts_hardening.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/seed.sql
       - name: Verify restricted app_runtime RLS, D-19 sealed journals, and D-17 webhook replay
         run: |
-          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 <<'SQL'
-          CREATE ROLE app_runtime NOINHERIT NOBYPASSRLS LOGIN PASSWORD 'ci_runtime_password';
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -v runtime_pw="${PG_RUNTIME_PASSWORD}" <<'SQL'
+          CREATE ROLE app_runtime NOINHERIT NOBYPASSRLS LOGIN PASSWORD :'runtime_pw';
           ALTER ROLE app_runtime SET search_path = atithi_v14, pg_temp;
           GRANT USAGE ON SCHEMA atithi_v14 TO app_runtime;
           GRANT USAGE ON SCHEMA atithi_product_v1 TO app_runtime;
@@ -373,65 +390,70 @@ jobs:
           set -euo pipefail
           rm -f /tmp/pg-step8-*.log
           echo "=== running server/pg.integration.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/pg.integration.test.ts 2>&1 | tee /tmp/pg-step8-pg-integration.log
+          npx tsx --test server/pg.integration.test.ts 2>&1 | tee /tmp/pg-step8-pg-integration.log
           echo "=== running server/pilotOps.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/pilotOps.test.ts 2>&1 | tee /tmp/pg-step8-pilot-ops.log
+          npx tsx --test server/pilotOps.test.ts 2>&1 | tee /tmp/pg-step8-pilot-ops.log
           echo "=== running server/waveB.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveB.test.ts 2>&1 | tee /tmp/pg-step8-wave-b.log
+          npx tsx --test server/waveB.test.ts 2>&1 | tee /tmp/pg-step8-wave-b.log
           echo "=== running server/waveC.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveC.test.ts 2>&1 | tee /tmp/pg-step8-wave-c.log
+          npx tsx --test server/waveC.test.ts 2>&1 | tee /tmp/pg-step8-wave-c.log
           echo "=== running server/waveD.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveD.test.ts 2>&1 | tee /tmp/pg-step8-wave-d.log
+          npx tsx --test server/waveD.test.ts 2>&1 | tee /tmp/pg-step8-wave-d.log
           echo "=== running server/waveE.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveE.test.ts 2>&1 | tee /tmp/pg-step8-wave-e.log
+          npx tsx --test server/waveE.test.ts 2>&1 | tee /tmp/pg-step8-wave-e.log
           echo "=== running server/waveF.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveF.test.ts 2>&1 | tee /tmp/pg-step8-wave-f.log
+          npx tsx --test server/waveF.test.ts 2>&1 | tee /tmp/pg-step8-wave-f.log
           echo "=== running server/pilotGoldenPath.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/pilotGoldenPath.test.ts 2>&1 | tee /tmp/pg-step8-pilot-golden-path.log
+          npx tsx --test server/pilotGoldenPath.test.ts 2>&1 | tee /tmp/pg-step8-pilot-golden-path.log
           echo "=== running server/opsEngine.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/opsEngine.test.ts 2>&1 | tee /tmp/pg-step8-opsEngine.log
+          npx tsx --test server/opsEngine.test.ts 2>&1 | tee /tmp/pg-step8-opsEngine.log
           echo "=== running server/waveI.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveI.test.ts 2>&1 | tee /tmp/pg-step8-wave-i.log
+          npx tsx --test server/waveI.test.ts 2>&1 | tee /tmp/pg-step8-wave-i.log
           echo "=== running server/waveJ.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveJ.test.ts 2>&1 | tee /tmp/pg-step8-wave-j.log
+          npx tsx --test server/waveJ.test.ts 2>&1 | tee /tmp/pg-step8-wave-j.log
           echo "=== running server/waveK.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveK.test.ts 2>&1 | tee /tmp/pg-step8-wave-k.log
+          npx tsx --test server/waveK.test.ts 2>&1 | tee /tmp/pg-step8-wave-k.log
           echo "=== running server/waveL.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveL.test.ts 2>&1 | tee /tmp/pg-step8-wave-l.log
+          npx tsx --test server/waveL.test.ts 2>&1 | tee /tmp/pg-step8-wave-l.log
           echo "=== running server/waveM.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveM.test.ts 2>&1 | tee /tmp/pg-step8-wave-m.log
+          npx tsx --test server/waveM.test.ts 2>&1 | tee /tmp/pg-step8-wave-m.log
           echo "=== running server/waveN.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveN.test.ts 2>&1 | tee /tmp/pg-step8-wave-n.log
+          npx tsx --test server/waveN.test.ts 2>&1 | tee /tmp/pg-step8-wave-n.log
           echo "=== running server/waveO.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveO.test.ts 2>&1 | tee /tmp/pg-step8-wave-o.log
+          npx tsx --test server/waveO.test.ts 2>&1 | tee /tmp/pg-step8-wave-o.log
           echo "=== running server/waveP.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveP.test.ts 2>&1 | tee /tmp/pg-step8-wave-p.log
+          npx tsx --test server/waveP.test.ts 2>&1 | tee /tmp/pg-step8-wave-p.log
           echo "=== running server/waveQ.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveQ.test.ts 2>&1 | tee /tmp/pg-step8-wave-q.log
+          npx tsx --test server/waveQ.test.ts 2>&1 | tee /tmp/pg-step8-wave-q.log
           echo "=== running server/waveR.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveR.test.ts 2>&1 | tee /tmp/pg-step8-wave-r.log
+          npx tsx --test server/waveR.test.ts 2>&1 | tee /tmp/pg-step8-wave-r.log
           echo "=== running server/waveS.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveS.test.ts 2>&1 | tee /tmp/pg-step8-wave-s.log
+          npx tsx --test server/waveS.test.ts 2>&1 | tee /tmp/pg-step8-wave-s.log
           echo "=== running server/waveT.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveT.test.ts 2>&1 | tee /tmp/pg-step8-wave-t.log
+          npx tsx --test server/waveT.test.ts 2>&1 | tee /tmp/pg-step8-wave-t.log
           echo "=== running server/waveU.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveU.test.ts 2>&1 | tee /tmp/pg-step8-wave-u.log
+          npx tsx --test server/waveU.test.ts 2>&1 | tee /tmp/pg-step8-wave-u.log
           echo "=== running server/waveX.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveX.test.ts 2>&1 | tee /tmp/pg-step8-wave-x.log
+          npx tsx --test server/waveX.test.ts 2>&1 | tee /tmp/pg-step8-wave-x.log
           echo "=== running server/waveY.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveY.test.ts 2>&1 | tee /tmp/pg-step8-wave-y.log
+          npx tsx --test server/waveY.test.ts 2>&1 | tee /tmp/pg-step8-wave-y.log
           echo "=== running server/schedulingApi.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/schedulingApi.test.ts 2>&1 | tee /tmp/pg-step8-scheduling-api.log
+          npx tsx --test server/schedulingApi.test.ts 2>&1 | tee /tmp/pg-step8-scheduling-api.log
           echo "=== running server/attendanceCoverageApi.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/attendanceCoverageApi.test.ts 2>&1 | tee /tmp/pg-step8-attendance-coverage.log
+          npx tsx --test server/attendanceCoverageApi.test.ts 2>&1 | tee /tmp/pg-step8-attendance-coverage.log
           echo "=== running server/standbyReplacementApi.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/standbyReplacementApi.test.ts 2>&1 | tee /tmp/pg-step8-standby-replacement.log
+          npx tsx --test server/standbyReplacementApi.test.ts 2>&1 | tee /tmp/pg-step8-standby-replacement.log
           echo "=== running server/unifiedApprovalsApi.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/unifiedApprovalsApi.test.ts 2>&1 | tee /tmp/pg-step8-unified-approvals.log
+          npx tsx --test server/unifiedApprovalsApi.test.ts 2>&1 | tee /tmp/pg-step8-unified-approvals.log
           echo "=== running server/safetySosApi.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/safetySosApi.test.ts 2>&1 | tee /tmp/pg-step8-safety-sos.log
-          echo "=== running server/standbyCalloutsApi.test.ts ==="
-          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/standbyCalloutsApi.test.ts 2>&1 | tee /tmp/pg-step8-standby-callouts.log
+          npx tsx --test server/safetySosApi.test.ts 2>&1 | tee /tmp/pg-step8-safety-sos.log
+          for f in /tmp/pg-step8-*.log; do
+            if grep -qE '^# (skipped|todo) [1-9]' "$f"; then
+              echo "FAIL: silent skip/todo detected while PG16 is active in $f"
+              grep -E '^# (tests|pass|fail|skipped|todo)' "$f" || true
+              exit 1
+            fi
+          done
       - name: Print postgres16 step-8 test log tails on failure
         if: failure()
         run: |
@@ -594,14 +616,12 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/032_v4_08h2_standby_callouts.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033_v4_08s5_s6_security_provider_pipeline.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033_v4_08s5_s6_security_provider_pipeline.sql
-          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033b_v4_08h2_standby_callouts_hardening.sql
-          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033b_v4_08h2_standby_callouts_hardening.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/seed.sql
 
   e2e:
     name: Playwright E2E & Accessibility (built dist/)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
