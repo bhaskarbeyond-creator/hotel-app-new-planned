@@ -16,6 +16,7 @@ import {
   buildStepUpIntentDigest,
   computeStepUpBodyDigest,
   createInMemoryAdminMfaService,
+  createPgAdminMfaService,
   decryptMfaSeed,
   encryptMfaSeed,
   generateHotpCode,
@@ -23,6 +24,7 @@ import {
   hashOpaqueToken,
   resolveAdminMfaKeyMaterial,
 } from './adminMfa';
+import type { QueryablePool } from './db';
 import { SESSION_COOKIE_NAME } from './cookieSession';
 import {
   createInMemoryProductRepository,
@@ -1681,5 +1683,120 @@ test('[V4-08A.3b-02] waveUApi, waveCApi, and waveIApi accept cookie sessions and
       assert.equal(res.json.code, 'ORIGIN_FORBIDDEN', `Expected ORIGIN_FORBIDDEN on ${tc.path}`);
     }
   });
+});
+
+test('[P1-02] PG consumeActionStepUp acquires all FOR UPDATE row locks before running SELECT clock_timestamp() AS server_now', async () => {
+  const keyMaterial = makeKeyMaterial();
+  const t0 = Date.UTC(2026, 11, 29, 8, 0, 0);
+  const rawToken = 'p102-call-order-token';
+  const tokenDigest = hashOpaqueToken(rawToken);
+  const intentDigest = buildStepUpIntentDigest({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    action: 'SAFETY_TERMINAL_DECIDE',
+    method: 'POST',
+    path: '/api/v1/safety/incidents/inc-order/decide',
+    targetId: 'inc-order',
+    body: { decision: 'CLOSED', expectedRowVersion: 2 },
+  });
+
+  const calls: string[] = [];
+  const txClient = {
+    async query(sql: string) {
+      if (/FOR UPDATE/i.test(sql)) {
+        assert.equal(/clock_timestamp/i.test(sql), false, 'FOR UPDATE lock query must not embed clock_timestamp()');
+      }
+      if (/FROM atithi_product_v1\.admin_mfa\b/i.test(sql)) {
+        calls.push('FOR_UPDATE_MFA');
+        return {
+          rows: [
+            {
+              tenant_id: TENANT_A,
+              user_id: ADMIN_A,
+              encrypted_seed: '00'.repeat(40),
+              key_version: 1,
+              enabled_at: new Date(t0 - 120_000).toISOString(),
+              last_step: 1,
+              failed_attempts: 0,
+              locked_until: null,
+              epoch: 1,
+            },
+          ],
+          rowCount: 1,
+        };
+      }
+      if (/FROM atithi_product_v1\.admin_mfa_sessions\b/i.test(sql)) {
+        calls.push('FOR_UPDATE_SESSION');
+        return {
+          rows: [
+            {
+              tenant_id: TENANT_A,
+              user_id: ADMIN_A,
+              session_digest: SESSION_A,
+              epoch: 1,
+              state: 'VERIFIED',
+              verified_at: new Date(t0 - 60_000).toISOString(),
+              expires_at: new Date(t0 + 3_600_000).toISOString(),
+            },
+          ],
+          rowCount: 1,
+        };
+      }
+      if (/FROM atithi_product_v1\.admin_step_up_grants\b/i.test(sql)) {
+        calls.push('FOR_UPDATE_GRANT');
+        return {
+          rows: [
+            {
+              id: 'g-order-1',
+              tenant_id: TENANT_A,
+              token_digest: tokenDigest,
+              user_id: ADMIN_A,
+              session_digest: SESSION_A,
+              intent_digest: intentDigest,
+              issued_at: new Date(t0).toISOString(),
+              expires_at: new Date(t0 + 300_000).toISOString(),
+              consumed_at: null,
+            },
+          ],
+          rowCount: 1,
+        };
+      }
+      if (/SELECT\s+clock_timestamp\(\)\s+AS\s+server_now/i.test(sql)) {
+        calls.push('CLOCK_TIMESTAMP');
+        return { rows: [{ server_now: new Date(t0 + 10_000).toISOString() }], rowCount: 1 };
+      }
+      if (/UPDATE atithi_product_v1\.admin_step_up_grants/i.test(sql)) {
+        calls.push('UPDATE_CONSUME');
+        return { rows: [], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+  };
+
+  const pgMfa = createPgAdminMfaService({
+    pool: {
+      query: async () => ({ rows: [], rowCount: 0 }),
+      connect: async () => ({ query: async () => ({ rows: [], rowCount: 0 }), release: () => undefined }),
+    } as unknown as QueryablePool,
+    keyMaterial,
+  });
+
+  const out = await pgMfa.consumeActionStepUp({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    sessionDigest: SESSION_A,
+    intentDigest,
+    stepUpToken: rawToken,
+    nowMs: t0 + 10_000,
+    txClient,
+  });
+  assert.equal(out.consumedAt, new Date(t0 + 10_000).toISOString());
+  assert.deepEqual(calls, [
+    'FOR_UPDATE_MFA',
+    'FOR_UPDATE_SESSION',
+    'FOR_UPDATE_GRANT',
+    'CLOCK_TIMESTAMP',
+    'UPDATE_CONSUME',
+  ]);
 });
 

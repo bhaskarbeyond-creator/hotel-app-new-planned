@@ -1044,13 +1044,26 @@ export async function handleWaveDRequest(
               scopeSql = `i.reporter_user_id = $${params.length}`;
             } else if (principal.role === 'AGENCY') {
               params.push(principal.userId);
-              scopeSql = `i.booking_id IS NOT NULL AND EXISTS (
-                SELECT 1
-                FROM atithi_product_v1.worker_shift_assignments a
-                WHERE a.tenant_id = i.tenant_id
-                  AND a.booking_id = i.booking_id
-                  AND a.agency_user_id = $${params.length}
-                  AND a.status IN ('ACTIVE', 'CONFIRMED')
+              scopeSql = `i.booking_id IS NOT NULL AND (
+                EXISTS (
+                  SELECT 1
+                  FROM atithi_product_v1.worker_shift_assignments a
+                  WHERE a.tenant_id = i.tenant_id
+                    AND a.booking_id = i.booking_id
+                    AND a.agency_user_id = $${params.length}
+                    AND a.worker_user_id = i.reporter_user_id
+                    AND a.status IN ('ACTIVE', 'CONFIRMED')
+                ) OR EXISTS (
+                  SELECT 1
+                  FROM atithi_product_v1.assignments a
+                  JOIN atithi_product_v1.workers w
+                    ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
+                  WHERE a.tenant_id = i.tenant_id
+                    AND a.booking_id = i.booking_id
+                    AND w.agency_id = $${params.length}
+                    AND w.user_id = i.reporter_user_id
+                    AND a.status = 'ACCEPTED'
+                )
               )`;
             } else if (principal.role === 'BUYER') {
               const uq = await client.query(

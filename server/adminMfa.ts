@@ -1509,14 +1509,14 @@ export function createPgAdminMfaService(options: {
       nowMs: number;
     }
   ): Promise<{ consumedAt: string }> {
-    const parseDbNowMs = (row: Record<string, unknown> | undefined): number | null => {
-      if (!row || row.db_now === undefined || row.db_now === null) return null;
-      const parsed = row.db_now instanceof Date ? row.db_now.getTime() : Date.parse(String(row.db_now));
+    const parseServerNowMs = (row: Record<string, unknown> | undefined): number | null => {
+      if (!row || row.server_now === undefined || row.server_now === null) return null;
+      const parsed = row.server_now instanceof Date ? row.server_now.getTime() : Date.parse(String(row.server_now));
       return Number.isFinite(parsed) ? parsed : null;
     };
 
     const mfaQ = await client.query(
-      `SELECT *, clock_timestamp() AS db_now FROM atithi_product_v1.admin_mfa
+      `SELECT * FROM atithi_product_v1.admin_mfa
        WHERE tenant_id = $1 AND user_id = $2
        FOR UPDATE`,
       [input.tenantId, input.userId]
@@ -1525,15 +1525,13 @@ export function createPgAdminMfaService(options: {
       throw new AdminMfaError('MFA_NOT_ENROLLED', 403, 'MFA is not enabled for this admin account.');
     }
     const mfaRow = mfaQ.rows[0] as Record<string, unknown>;
-    const mfaNowMs = Math.max(input.nowMs, parseDbNowMs(mfaRow) ?? input.nowMs);
     const mfaRec = mapPgMfaRow(mfaRow);
     if (!mfaRec.enabledAt) {
       throw new AdminMfaError('MFA_NOT_ENROLLED', 403, 'MFA is not enabled for this admin account.');
     }
-    assertNotLocked(mfaRec, mfaNowMs);
 
     const sessQ = await client.query(
-      `SELECT *, clock_timestamp() AS db_now FROM atithi_product_v1.admin_mfa_sessions
+      `SELECT * FROM atithi_product_v1.admin_mfa_sessions
        WHERE tenant_id = $1 AND session_digest = $2
        FOR UPDATE`,
       [input.tenantId, input.sessionDigest]
@@ -1542,13 +1540,36 @@ export function createPgAdminMfaService(options: {
       throw new AdminMfaError('STEP_UP_INVALID', 403, 'MFA session state missing');
     }
     const sessRow = sessQ.rows[0] as Record<string, unknown>;
-    const sessNowMs = Math.max(mfaNowMs, parseDbNowMs(sessRow) ?? mfaNowMs);
     const sessionState = mapPgSessionRow(sessRow);
+
+    if (typeof input.stepUpToken !== 'string' || !input.stepUpToken.trim()) {
+      throw new AdminMfaError('STEP_UP_INVALID', 403, 'Missing step-up grant token.');
+    }
+    const tokenDigest = hashOpaqueToken(input.stepUpToken.trim());
+    const grantQ = await client.query(
+      `SELECT * FROM atithi_product_v1.admin_step_up_grants
+       WHERE tenant_id = $1 AND token_digest = $2
+       FOR UPDATE`,
+      [input.tenantId, tokenDigest]
+    );
+    if (grantQ.rows.length === 0) {
+      throw new AdminMfaError('STEP_UP_INVALID', 403, 'Invalid step-up grant token.');
+    }
+    const g = grantQ.rows[0] as Record<string, unknown>;
+
+    // Evaluate clock_timestamp() only AFTER all FOR UPDATE row locks have been acquired.
+    const nowQ = await client.query(`SELECT clock_timestamp() AS server_now`);
+    const serverNowMs = Math.max(
+      input.nowMs,
+      parseServerNowMs(nowQ.rows[0] as Record<string, unknown> | undefined) ?? input.nowMs
+    );
+
+    assertNotLocked(mfaRec, serverNowMs);
     if (
       sessionState.userId !== input.userId ||
       sessionState.epoch !== mfaRec.epoch ||
       !Number.isFinite(Date.parse(sessionState.expiresAt)) ||
-      sessNowMs >= Date.parse(sessionState.expiresAt)
+      serverNowMs >= Date.parse(sessionState.expiresAt)
     ) {
       throw new AdminMfaError(
         'STEP_UP_INVALID',
@@ -1564,28 +1585,6 @@ export function createPgAdminMfaService(options: {
       );
     }
 
-    if (typeof input.stepUpToken !== 'string' || !input.stepUpToken.trim()) {
-      throw new AdminMfaError('STEP_UP_INVALID', 403, 'Missing step-up grant token.');
-    }
-    const tokenDigest = hashOpaqueToken(input.stepUpToken.trim());
-    const grantQ = await client.query(
-      `SELECT *, clock_timestamp() AS db_now FROM atithi_product_v1.admin_step_up_grants
-       WHERE tenant_id = $1 AND token_digest = $2
-       FOR UPDATE`,
-      [input.tenantId, tokenDigest]
-    );
-    if (grantQ.rows.length === 0) {
-      throw new AdminMfaError('STEP_UP_INVALID', 403, 'Invalid step-up grant token.');
-    }
-    const g = grantQ.rows[0] as Record<string, unknown>;
-    const grantNowMs = Math.max(sessNowMs, parseDbNowMs(g) ?? sessNowMs);
-    if (grantNowMs >= Date.parse(sessionState.expiresAt)) {
-      throw new AdminMfaError(
-        'STEP_UP_INVALID',
-        403,
-        'Active MFA-verified session required to consume step-up grant.'
-      );
-    }
     const issuedAtIso = toIsoString(g.issued_at) ?? '';
     const record: AdminStepUpGrantRecord = {
       tenantId: String(g.tenant_id).toLowerCase(),
@@ -1617,13 +1616,13 @@ export function createPgAdminMfaService(options: {
       epoch: mfaRec.epoch,
       intentDigest: input.intentDigest,
       rawToken: input.stepUpToken,
-      nowMs: grantNowMs,
+      nowMs: serverNowMs,
     });
     if (!verdict.ok) {
       throw new AdminMfaError(verdict.code, 403, 'Step-up grant verification failed.');
     }
 
-    const consumedAt = new Date(grantNowMs).toISOString();
+    const consumedAt = new Date(serverNowMs).toISOString();
     const upd = await client.query(
       `UPDATE atithi_product_v1.admin_step_up_grants
        SET consumed_at = $3

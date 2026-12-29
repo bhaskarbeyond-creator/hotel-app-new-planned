@@ -934,14 +934,27 @@ export async function handleSafetySosRequest(
                   ON vu.tenant_id = vgc.tenant_id AND vu.id = vgc.buyer_user_id
                 LEFT JOIN atithi_product_v1.bookings b
                   ON b.tenant_id = vgc.tenant_id
-                 AND (b.buyer_user_id = vgc.buyer_user_id OR ($3::uuid IS NOT NULL AND b.property_id = $3::uuid))
+                 AND (
+                   b.venue_config_id = vgc.id
+                   OR (
+                     b.venue_config_id IS NULL
+                     AND (
+                       (vgc.property_id IS NOT NULL AND b.property_id = vgc.property_id)
+                       OR (vgc.property_id IS NULL AND vu.property_id IS NOT NULL AND b.property_id = vu.property_id)
+                       OR (vgc.property_id IS NULL AND vu.property_id IS NULL AND b.buyer_user_id = vgc.buyer_user_id)
+                     )
+                   )
+                 )
                 LEFT JOIN atithi_product_v1.worker_shift_assignments wsa
                   ON wsa.tenant_id = b.tenant_id
                  AND wsa.booking_id = b.id
                  AND wsa.status IN ('ACTIVE', 'CONFIRMED')
                WHERE vgc.tenant_id = $1
                  AND vgc.active = true
-                 AND (vgc.buyer_user_id = $2 OR ($3::uuid IS NOT NULL AND vu.property_id = $3::uuid))
+                 AND (
+                   ($3::uuid IS NOT NULL AND COALESCE(vgc.property_id, vu.property_id) = $3::uuid)
+                   OR ($3::uuid IS NULL AND vgc.buyer_user_id = $2)
+                 )
                GROUP BY vgc.zone_code
                ORDER BY vgc.zone_code ASC
                LIMIT 50`,
@@ -954,7 +967,17 @@ export async function handleSafetySosRequest(
                  COUNT(DISTINCT wsa.worker_user_id)::int AS raw_worker_count
                 FROM atithi_product_v1.venue_geofence_configs vgc
                 JOIN atithi_product_v1.bookings b
-                  ON b.tenant_id = vgc.tenant_id AND b.buyer_user_id = vgc.buyer_user_id
+                  ON b.tenant_id = vgc.tenant_id
+                 AND (
+                   b.venue_config_id = vgc.id
+                   OR (
+                     b.venue_config_id IS NULL
+                     AND (
+                       (vgc.property_id IS NOT NULL AND b.property_id = vgc.property_id)
+                       OR (vgc.property_id IS NULL AND b.buyer_user_id = vgc.buyer_user_id)
+                     )
+                   )
+                 )
                 JOIN atithi_product_v1.worker_shift_assignments wsa
                   ON wsa.tenant_id = b.tenant_id
                  AND wsa.booking_id = b.id
@@ -974,7 +997,17 @@ export async function handleSafetySosRequest(
                  COUNT(DISTINCT wsa.worker_user_id)::int AS raw_worker_count
                 FROM atithi_product_v1.venue_geofence_configs vgc
                 LEFT JOIN atithi_product_v1.bookings b
-                  ON b.tenant_id = vgc.tenant_id AND b.buyer_user_id = vgc.buyer_user_id
+                  ON b.tenant_id = vgc.tenant_id
+                 AND (
+                   b.venue_config_id = vgc.id
+                   OR (
+                     b.venue_config_id IS NULL
+                     AND (
+                       (vgc.property_id IS NOT NULL AND b.property_id = vgc.property_id)
+                       OR (vgc.property_id IS NULL AND b.buyer_user_id = vgc.buyer_user_id)
+                     )
+                   )
+                 )
                 LEFT JOIN atithi_product_v1.worker_shift_assignments wsa
                   ON wsa.tenant_id = b.tenant_id
                  AND wsa.booking_id = b.id
@@ -1090,14 +1123,37 @@ export async function handleSafetySosRequest(
                       (SELECT e.id FROM atithi_product_v1.safety_case_events e
                         WHERE e.tenant_id = i.tenant_id AND e.incident_id = i.id
                           AND e.event_kind = 'PROPOSAL_SUBMITTED'
-                        ORDER BY e.created_at DESC, e.id DESC LIMIT 1) AS pending_proposal_event_id,
+                          AND (e.mfa_grant_id IS NULL OR e.mfa_grant_id = 'case_rv:' || lpad(i.row_version::text, 10, '0'))
+                        ORDER BY
+                          CASE
+                            WHEN e.mfa_grant_id ~ '^case_rv:[0-9]{1,12}$'
+                              THEN substring(e.mfa_grant_id FROM 9)::bigint
+                            ELSE 0
+                          END DESC,
+                          e.created_at DESC,
+                          e.id DESC LIMIT 1) AS pending_proposal_event_id,
                       (SELECT e.actor_user_id FROM atithi_product_v1.safety_case_events e
                         WHERE e.tenant_id = i.tenant_id AND e.incident_id = i.id
                           AND e.event_kind = 'PROPOSAL_SUBMITTED'
-                        ORDER BY e.created_at DESC, e.id DESC LIMIT 1) AS pending_proposer_user_id,
+                          AND (e.mfa_grant_id IS NULL OR e.mfa_grant_id = 'case_rv:' || lpad(i.row_version::text, 10, '0'))
+                        ORDER BY
+                          CASE
+                            WHEN e.mfa_grant_id ~ '^case_rv:[0-9]{1,12}$'
+                              THEN substring(e.mfa_grant_id FROM 9)::bigint
+                            ELSE 0
+                          END DESC,
+                          e.created_at DESC,
+                          e.id DESC LIMIT 1) AS pending_proposer_user_id,
                       (SELECT e.event_kind FROM atithi_product_v1.safety_case_events e
                         WHERE e.tenant_id = i.tenant_id AND e.incident_id = i.id
-                        ORDER BY e.created_at DESC, e.id DESC LIMIT 1) AS last_event_kind
+                        ORDER BY
+                          CASE
+                            WHEN e.mfa_grant_id ~ '^case_rv:[0-9]{1,12}$'
+                              THEN substring(e.mfa_grant_id FROM 9)::bigint
+                            ELSE 0
+                          END DESC,
+                          e.created_at DESC,
+                          e.id DESC LIMIT 1) AS last_event_kind
                  FROM atithi_product_v1.incident_reports i
                 WHERE i.tenant_id = $1
                   AND ${scopeSql}
@@ -1277,13 +1333,15 @@ export async function handleSafetySosRequest(
           );
           if (upd.rows.length === 0) return { kind: 'conflict' as const };
           const proposalEventId = crypto.randomUUID();
+          const updatedRow = upd.rows[0] as Record<string, unknown>;
+          const proposalVersionTag = `case_rv:${String(Math.max(1, Math.trunc(Number(updatedRow.row_version)))).padStart(10, '0')}`;
           await client.query(
             `INSERT INTO atithi_product_v1.safety_case_events
-               (tenant_id, id, incident_id, actor_user_id, event_kind, reason)
-             VALUES ($1, $2, $3, $4, 'PROPOSAL_SUBMITTED', $5)`,
-            [principal.tenantId, proposalEventId, incidentId, principal.userId, cleanReason.text]
+               (tenant_id, id, incident_id, actor_user_id, event_kind, reason, mfa_grant_id)
+             VALUES ($1, $2, $3, $4, 'PROPOSAL_SUBMITTED', $5, $6)`,
+            [principal.tenantId, proposalEventId, incidentId, principal.userId, cleanReason.text, proposalVersionTag]
           );
-          return { kind: 'ok' as const, proposalEventId, row: upd.rows[0] as Record<string, unknown> };
+          return { kind: 'ok' as const, proposalEventId, row: updatedRow };
         });
 
         if (out.kind === 'not_found') {
@@ -1345,11 +1403,18 @@ export async function handleSafetySosRequest(
           }
 
           const latestPropQ = await client.query(
-            `SELECT id, actor_user_id FROM atithi_product_v1.safety_case_events
+            `SELECT id, actor_user_id, mfa_grant_id FROM atithi_product_v1.safety_case_events
               WHERE tenant_id = $1
                 AND incident_id = $2
                 AND event_kind = 'PROPOSAL_SUBMITTED'
-              ORDER BY created_at DESC, id DESC
+              ORDER BY
+                CASE
+                  WHEN mfa_grant_id ~ '^case_rv:[0-9]{1,12}$'
+                    THEN substring(mfa_grant_id FROM 9)::bigint
+                  ELSE 0
+                END DESC,
+                created_at DESC,
+                id DESC
               LIMIT 1`,
             [principal.tenantId, incidentId]
           );
@@ -1361,7 +1426,26 @@ export async function handleSafetySosRequest(
               error: 'Matching safety proposal event not found',
             };
           }
-          const latestProp = latestPropQ.rows[0] as { id: unknown; actor_user_id: unknown };
+          const latestProp = latestPropQ.rows[0] as {
+            id: unknown;
+            actor_user_id: unknown;
+            mfa_grant_id?: unknown;
+          };
+          const propVersionMatch =
+            typeof latestProp.mfa_grant_id === 'string'
+              ? /^case_rv:(\d{1,12})$/.exec(latestProp.mfa_grant_id.trim())
+              : null;
+          if (propVersionMatch) {
+            const boundVersion = Number(propVersionMatch[1]);
+            if (boundVersion !== Number(inc.row_version)) {
+              return {
+                kind: 'err' as const,
+                status: 409,
+                code: 'PROPOSAL_SUPERSEDED',
+                error: 'Latest proposal is not bound to the current case version; submit a fresh proposal',
+              };
+            }
+          }
           const requestedPropId = parsed.data.proposalEventId.toLowerCase();
           if (String(latestProp.id).toLowerCase() !== requestedPropId) {
             const priorPropQ = await client.query(
@@ -1778,11 +1862,27 @@ export async function handleSafetySosRequest(
                       (SELECT e.id FROM atithi_product_v1.safety_case_events e
                         WHERE e.tenant_id = wa.tenant_id AND e.appeal_id = wa.id
                           AND e.event_kind = 'PROPOSAL_SUBMITTED'
-                        ORDER BY e.created_at DESC, e.id DESC LIMIT 1) AS pending_proposal_event_id,
+                          AND (e.mfa_grant_id IS NULL OR e.mfa_grant_id = 'case_rv:' || lpad(wa.row_version::text, 10, '0'))
+                        ORDER BY
+                          CASE
+                            WHEN e.mfa_grant_id ~ '^case_rv:[0-9]{1,12}$'
+                              THEN substring(e.mfa_grant_id FROM 9)::bigint
+                            ELSE 0
+                          END DESC,
+                          e.created_at DESC,
+                          e.id DESC LIMIT 1) AS pending_proposal_event_id,
                       (SELECT e.actor_user_id FROM atithi_product_v1.safety_case_events e
                         WHERE e.tenant_id = wa.tenant_id AND e.appeal_id = wa.id
                           AND e.event_kind = 'PROPOSAL_SUBMITTED'
-                        ORDER BY e.created_at DESC, e.id DESC LIMIT 1) AS pending_proposer_user_id
+                          AND (e.mfa_grant_id IS NULL OR e.mfa_grant_id = 'case_rv:' || lpad(wa.row_version::text, 10, '0'))
+                        ORDER BY
+                          CASE
+                            WHEN e.mfa_grant_id ~ '^case_rv:[0-9]{1,12}$'
+                              THEN substring(e.mfa_grant_id FROM 9)::bigint
+                            ELSE 0
+                          END DESC,
+                          e.created_at DESC,
+                          e.id DESC LIMIT 1) AS pending_proposer_user_id
                  FROM atithi_product_v1.worker_appeals wa
                 WHERE wa.tenant_id = $1
                   AND ${scopeSql}
@@ -1926,13 +2026,15 @@ export async function handleSafetySosRequest(
           );
           if (upd.rows.length === 0) return { kind: 'conflict' as const };
           const proposalEventId = crypto.randomUUID();
+          const updatedRow = upd.rows[0] as Record<string, unknown>;
+          const proposalVersionTag = `case_rv:${String(Math.max(1, Math.trunc(Number(updatedRow.row_version)))).padStart(10, '0')}`;
           await client.query(
             `INSERT INTO atithi_product_v1.safety_case_events
-               (tenant_id, id, appeal_id, actor_user_id, event_kind, reason)
-             VALUES ($1, $2, $3, $4, 'PROPOSAL_SUBMITTED', $5)`,
-            [principal.tenantId, proposalEventId, appealId, principal.userId, cleanReason.text]
+               (tenant_id, id, appeal_id, actor_user_id, event_kind, reason, mfa_grant_id)
+             VALUES ($1, $2, $3, $4, 'PROPOSAL_SUBMITTED', $5, $6)`,
+            [principal.tenantId, proposalEventId, appealId, principal.userId, cleanReason.text, proposalVersionTag]
           );
-          return { kind: 'ok' as const, proposalEventId, row: upd.rows[0] as Record<string, unknown> };
+          return { kind: 'ok' as const, proposalEventId, row: updatedRow };
         });
 
         if (out.kind === 'not_found') {
@@ -1988,18 +2090,44 @@ export async function handleSafetySosRequest(
           }
 
           const latestPropQ = await client.query(
-            `SELECT id, actor_user_id FROM atithi_product_v1.safety_case_events
+            `SELECT id, actor_user_id, mfa_grant_id FROM atithi_product_v1.safety_case_events
               WHERE tenant_id = $1
                 AND appeal_id = $2
                 AND event_kind = 'PROPOSAL_SUBMITTED'
-              ORDER BY created_at DESC, id DESC
+              ORDER BY
+                CASE
+                  WHEN mfa_grant_id ~ '^case_rv:[0-9]{1,12}$'
+                    THEN substring(mfa_grant_id FROM 9)::bigint
+                  ELSE 0
+                END DESC,
+                created_at DESC,
+                id DESC
               LIMIT 1`,
             [principal.tenantId, appealId]
           );
           if (latestPropQ.rows.length === 0) {
             return { kind: 'err' as const, status: 404, code: 'PROPOSAL_NOT_FOUND', error: 'Proposal event not found' };
           }
-          const latestProp = latestPropQ.rows[0] as { id: unknown; actor_user_id: unknown };
+          const latestProp = latestPropQ.rows[0] as {
+            id: unknown;
+            actor_user_id: unknown;
+            mfa_grant_id?: unknown;
+          };
+          const propVersionMatch =
+            typeof latestProp.mfa_grant_id === 'string'
+              ? /^case_rv:(\d{1,12})$/.exec(latestProp.mfa_grant_id.trim())
+              : null;
+          if (propVersionMatch) {
+            const boundVersion = Number(propVersionMatch[1]);
+            if (boundVersion !== Number(ap.row_version)) {
+              return {
+                kind: 'err' as const,
+                status: 409,
+                code: 'PROPOSAL_SUPERSEDED',
+                error: 'Latest proposal is not bound to the current case version; submit a fresh proposal',
+              };
+            }
+          }
           const requestedPropId = parsed.data.proposalEventId.toLowerCase();
           if (String(latestProp.id).toLowerCase() !== requestedPropId) {
             const priorPropQ = await client.query(
@@ -2392,6 +2520,12 @@ export async function handleSafetySosRequest(
           const existingRetention = rec.statutory_retention_until_text
             ? String(rec.statutory_retention_until_text)
             : null;
+          const effectiveLegalHold =
+            parsed.data.legalHold !== undefined ? parsed.data.legalHold : existingLegalHold;
+          const effectiveRetention =
+            parsed.data.statutoryRetentionUntil !== undefined
+              ? parsed.data.statutoryRetentionUntil
+              : existingRetention;
           const todayIst = getIstIsoDate(new Date(ctx.productApiCtx.nowMs()));
 
           if (String(rec.request_kind) === 'ERASURE' && parsed.data.status === 'COMPLETED') {
@@ -2416,10 +2550,10 @@ export async function handleSafetySosRequest(
                 error: 'Cannot clear or shorten a statutory retention deadline while completing erasure; update it in a non-terminal step first',
               };
             }
-            if (existingLegalHold) {
+            if (effectiveLegalHold) {
               return { kind: 'err' as const, status: 409, code: 'LEGAL_HOLD_ACTIVE', error: 'Legal hold blocks erasure completion' };
             }
-            if (existingRetention && existingRetention >= todayIst) {
+            if (effectiveRetention && effectiveRetention >= todayIst) {
               return {
                 kind: 'err' as const,
                 status: 409,
@@ -2428,13 +2562,6 @@ export async function handleSafetySosRequest(
               };
             }
           }
-
-          const effectiveLegalHold =
-            parsed.data.legalHold !== undefined ? parsed.data.legalHold : existingLegalHold;
-          const effectiveRetention =
-            parsed.data.statutoryRetentionUntil !== undefined
-              ? parsed.data.statutoryRetentionUntil
-              : existingRetention;
 
           let mfaGrantId: string | null = null;
           if (parsed.data.status === 'COMPLETED' || parsed.data.status === 'REJECTED') {

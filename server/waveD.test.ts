@@ -476,6 +476,107 @@ test('[V14.54] Wave D HTTP: auth, RBAC, PII/GPS, masked ref, PoSH SHA-256, curso
   }
 });
 
+test('[P1-03] Wave D GET /api/v1/trust/incidents binds AGENCY scope strictly to reporter-worker ownership', async () => {
+  const repo = createSeededRepo();
+  const productApiCtx = createProductApiContext({
+    productSessionSecret: TEST_PRODUCT_SECRET,
+    nodeEnv: 'test',
+    repository: repo,
+  });
+  const capturedSql: string[] = [];
+  const otherWorkerId = 'aaaaaaaa-3333-4333-8333-333333333399';
+  const sharedBookingId = 'bbbbbbbb-4444-4444-8444-444444444401';
+  const fakeIncidents = [
+    {
+      id: '11111111-1111-4111-8111-111111111101',
+      booking_id: sharedBookingId,
+      reporter_user_id: WORKER_A,
+      category: 'SAFETY_HAZARD',
+      severity: 'HIGH',
+      status: 'OPEN',
+      summary: 'Owned worker incident',
+      created_at: new Date('2026-04-10T10:00:00.000Z'),
+      resolved_at: null,
+    },
+    {
+      id: '11111111-1111-4111-8111-111111111102',
+      booking_id: sharedBookingId,
+      reporter_user_id: otherWorkerId,
+      category: 'SAFETY_HAZARD',
+      severity: 'HIGH',
+      status: 'OPEN',
+      summary: 'Foreign worker on shared booking',
+      created_at: new Date('2026-04-10T10:05:00.000Z'),
+      resolved_at: null,
+    },
+  ];
+  const assignedPairs = new Set([`${AGENCY_A}:${sharedBookingId}:${WORKER_A}`]);
+
+  const mockPool: QueryablePool = {
+    async connect() {
+      return {
+        async query(sql: string, params: unknown[] = []) {
+          if (sql.includes('pg_roles')) {
+            return { rows: [{ rolsuper: false, rolbypassrls: false }], rowCount: 1 };
+          }
+          if (sql.includes('FROM atithi_product_v1.incident_reports')) {
+            capturedSql.push(sql);
+            assert.match(sql, /a\.worker_user_id = i\.reporter_user_id/);
+            assert.match(sql, /w\.user_id = i\.reporter_user_id/);
+            const agencyUserId = String(params[0]);
+            const rows = fakeIncidents.filter((row) =>
+              assignedPairs.has(`${agencyUserId}:${row.booking_id}:${row.reporter_user_id}`)
+            );
+            return { rows, rowCount: rows.length };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release() {},
+      } as never;
+    },
+    async query(sql: string) {
+      if (sql.includes('pg_roles')) {
+        return {
+          rows: [{ rolsuper: false, rolbypassrls: false }],
+          command: 'SELECT',
+          rowCount: 1,
+          oid: 0,
+          fields: [],
+        } as never;
+      }
+      return { rows: [], rowCount: 0 } as never;
+    },
+    async end() {},
+  };
+  clearWaveDRestrictedDbRoleCacheForPool(mockPool);
+
+  const server = http.createServer(async (req, res) => {
+    const handled = await handleWaveDRequest(req, res, { pool: mockPool, productApiCtx });
+    if (!handled) {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const port = (server.address() as AddressInfo).port;
+    const agencyTok = await issueProductToken(repo, AGENCY_A, TENANT_A, 'AGENCY');
+    const res = await jsonReq(`http://127.0.0.1:${port}`, '/api/v1/trust/incidents', {
+      token: agencyTok,
+    });
+    assert.equal(res.status, 200);
+    assert.equal(capturedSql.length, 1);
+    const data = (res.json?.data ?? {}) as { items?: Array<Record<string, unknown>> };
+    const items = Array.isArray(data.items) ? data.items : [];
+    assert.equal(items.length, 1);
+    assert.equal(items[0]?.id, '11111111-1111-4111-8111-111111111101');
+    assert.equal(items[0]?.reporterUserId, WORKER_A);
+  } finally {
+    clearWaveDRestrictedDbRoleCacheForPool(mockPool);
+    await stopServer(server);
+  }
+});
+
 test(
   '[V14.54] Wave D PG16: grievances optimistic lock, idempotent incidents/SOS, agency scoping, PoSH hash, passport, payout status mirror, RLS, append-only',
   { skip: !process.env.DATABASE_URL },

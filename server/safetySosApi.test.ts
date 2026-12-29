@@ -278,11 +278,22 @@ function createMockSafetyPool() {
     );
   };
 
+  const parseCaseRv = (tag: string | null | undefined): number => {
+    const m = typeof tag === 'string' ? /^case_rv:(\d{1,12})$/.exec(tag) : null;
+    return m ? Number(m[1]) : 0;
+  };
+
   const enrichIncident = (inc: IncidentRec) => {
     const evs = safetyEvents
       .filter((e) => e.tenant_id === inc.tenant_id && e.incident_id === inc.id)
-      .sort((a, b) => a.created_at.localeCompare(b.created_at));
-    const latestProp = [...evs].reverse().find((e) => e.event_kind === 'PROPOSAL_SUBMITTED');
+      .sort((a, b) => parseCaseRv(a.mfa_grant_id) - parseCaseRv(b.mfa_grant_id) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+    const latestProp = [...evs]
+      .reverse()
+      .find(
+        (e) =>
+          e.event_kind === 'PROPOSAL_SUBMITTED' &&
+          (!e.mfa_grant_id || parseCaseRv(e.mfa_grant_id) === inc.row_version)
+      );
     const lastEv = evs[evs.length - 1];
     return {
       ...inc,
@@ -310,8 +321,10 @@ function createMockSafetyPool() {
   const enrichAppeal = (ap: AppealRec) => {
     const evs = safetyEvents
       .filter((e) => e.tenant_id === ap.tenant_id && e.appeal_id === ap.id && e.event_kind === 'PROPOSAL_SUBMITTED')
-      .sort((a, b) => a.created_at.localeCompare(b.created_at));
-    const latestProp = evs[evs.length - 1];
+      .sort((a, b) => parseCaseRv(a.mfa_grant_id) - parseCaseRv(b.mfa_grant_id) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+    const latestProp = [...evs]
+      .reverse()
+      .find((e) => !e.mfa_grant_id || parseCaseRv(e.mfa_grant_id) === ap.row_version);
     return {
       ...ap,
       created_at_cursor: ap.created_at,
@@ -476,21 +489,21 @@ function createMockSafetyPool() {
       const tid = String(values[0]).toLowerCase();
       if (tid !== TENANT_A) return { rows: [], rowCount: 0 };
       let entries = [...zoneDefs.entries()];
-      if (/vgc\.buyer_user_id = \$2/i.test(s)) {
+      if (/COALESCE\(vgc\.property_id, vu\.property_id\)/i.test(s)) {
         const buyerId = String(values[1]).toLowerCase();
         const propId = values[2] ? String(values[2]).toLowerCase() : null;
-        entries = entries.filter(
-          ([, z]) => z.buyerUserId === buyerId || (propId !== null && z.propertyId === propId)
+        entries = entries.filter(([, z]) =>
+          propId !== null ? z.propertyId === propId : z.buyerUserId === buyerId
         );
       } else if (/wsa\.agency_user_id = \$2/i.test(s)) {
         const agencyId = String(values[1]).toLowerCase();
-        const activeBuyerIds = new Set(
+        const activePropertyIds = new Set(
           shiftAssignments
             .filter((a) => a.tenant_id === tid && a.agency_user_id === agencyId && ['ACTIVE', 'CONFIRMED'].includes(a.status))
-            .map((a) => bookings.get(a.booking_id)?.buyer_user_id)
+            .map((a) => bookings.get(a.booking_id)?.property_id)
             .filter((x): x is string => Boolean(x))
         );
-        entries = entries.filter(([, z]) => z.count > 0 && activeBuyerIds.has(z.buyerUserId));
+        entries = entries.filter(([, z]) => z.count > 0 && activePropertyIds.has(z.propertyId));
       }
       const rows = entries
         .sort(([a], [b]) => a.localeCompare(b))
@@ -629,7 +642,7 @@ function createMockSafetyPool() {
     }
 
     // Safety case events (shared across incidents, SOS, appeals)
-    if (/SELECT id, actor_user_id FROM atithi_product_v1\.safety_case_events/i.test(s)) {
+    if (/SELECT id, actor_user_id(?:, mfa_grant_id)? FROM atithi_product_v1\.safety_case_events/i.test(s)) {
       const tid = String(values[0]).toLowerCase();
       const targetId = String(values[1]).toLowerCase();
       const isAppeal = /appeal_id = \$2/i.test(s);
@@ -640,9 +653,16 @@ function createMockSafetyPool() {
             e.event_kind === 'PROPOSAL_SUBMITTED' &&
             (isAppeal ? e.appeal_id === targetId : e.incident_id === targetId)
         )
-        .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
+        .sort(
+          (a, b) =>
+            parseCaseRv(b.mfa_grant_id) - parseCaseRv(a.mfa_grant_id) ||
+            b.created_at.localeCompare(a.created_at) ||
+            b.id.localeCompare(a.id)
+        );
       const latest = matching[0];
-      return latest ? { rows: [{ id: latest.id, actor_user_id: latest.actor_user_id }], rowCount: 1 } : { rows: [], rowCount: 0 };
+      return latest
+        ? { rows: [{ id: latest.id, actor_user_id: latest.actor_user_id, mfa_grant_id: latest.mfa_grant_id }], rowCount: 1 }
+        : { rows: [], rowCount: 0 };
     }
     if (/SELECT id FROM atithi_product_v1\.safety_case_events/i.test(s)) {
       const tid = String(values[0]).toLowerCase();
@@ -708,7 +728,14 @@ function createMockSafetyPool() {
       }
       const isAppeal = /appeal_id/i.test(s);
       const isProposal = /PROPOSAL_SUBMITTED/.test(s);
-      const [tid, id, targetId, actorId, reason] = values as [string, string, string, string, string];
+      const [tid, id, targetId, actorId, reason, propTag] = values as [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string | undefined,
+      ];
       safetyEvents.push({
         tenant_id: tid.toLowerCase(),
         id: id.toLowerCase(),
@@ -720,7 +747,7 @@ function createMockSafetyPool() {
         actor_user_id: actorId.toLowerCase(),
         event_kind: isProposal ? 'PROPOSAL_SUBMITTED' : 'REPORTED',
         reason,
-        mfa_grant_id: null,
+        mfa_grant_id: isProposal ? (propTag ?? null) : null,
         created_at: ts,
       });
       return { rows: [], rowCount: 1 };
@@ -1775,6 +1802,33 @@ test('safetySosApi HTTP: auth, role visibility, immediate SOS ack, Maker!=Checke
     assert.equal(clearRetentionStep.status, 200);
     assert.equal((clearRetentionStep.json.request as { rowVersion: number }).rowVersion, 3);
 
+    // P1-01 (V4-08H.1d): Newly imposed legalHold=true or future statutoryRetentionUntil CANNOT accompany COMPLETED
+    const newHoldWithComplete = await httpRequest(baseUrl, `/api/v1/safety/dpdp/requests/${dpdpObj.id}/decide`, {
+      method: 'POST',
+      token: tokens.admin2.token,
+      body: {
+        expectedRowVersion: 3,
+        status: 'COMPLETED',
+        legalHold: true,
+        summary: 'Attempted COMPLETED while simultaneously imposing legal hold',
+      },
+    });
+    assert.equal(newHoldWithComplete.status, 409);
+    assert.equal(newHoldWithComplete.json.code, 'LEGAL_HOLD_ACTIVE');
+
+    const newFutureRetWithComplete = await httpRequest(baseUrl, `/api/v1/safety/dpdp/requests/${dpdpObj.id}/decide`, {
+      method: 'POST',
+      token: tokens.admin2.token,
+      body: {
+        expectedRowVersion: 3,
+        status: 'COMPLETED',
+        statutoryRetentionUntil: '2099-01-01',
+        summary: 'Attempted COMPLETED while simultaneously setting future retention',
+      },
+    });
+    assert.equal(newFutureRetWithComplete.status, 409);
+    assert.equal(newFutureRetWithComplete.json.code, 'STATUTORY_RETENTION_ACTIVE');
+
     // ADMIN2 completes ERASURE cleanly with MFA step-up
     const dpdpDonePath = `/api/v1/safety/dpdp/requests/${dpdpObj.id}/decide`;
     const dpdpDoneBody = {
@@ -1859,7 +1913,7 @@ test('safetySosApi HTTP: auth, role visibility, immediate SOS ack, Maker!=Checke
   }
 });
 
-test('P1-02: PG adminMfa consumeActionStepUp rejects expired grant based on database clock_timestamp()', async () => {
+test('P1-02: PG adminMfa consumeActionStepUp executes separate clock_timestamp() after FOR UPDATE locks and rejects expired grant', async () => {
   const issuedAtMs = Date.UTC(2026, 11, 15, 10, 0, 0);
   const expiresAtIso = new Date(issuedAtMs + 300_000).toISOString();
   const dbNowFutureIso = new Date(issuedAtMs + 350_000).toISOString();
@@ -1879,10 +1933,15 @@ test('P1-02: PG adminMfa consumeActionStepUp rejects expired grant based on data
   const verifiedAtIso = new Date(issuedAtMs - 30_000).toISOString();
   const tokenDigest = hashOpaqueToken(rawStepUp);
 
-  let grantQueryHasDbClock = false;
+  const queryOrder: string[] = [];
+  let lockSelectsHadClock = false;
   const txClient = {
     async query(sql: string) {
+      if (/FOR UPDATE/i.test(sql) && /clock_timestamp/i.test(sql)) {
+        lockSelectsHadClock = true;
+      }
       if (/FROM atithi_product_v1\.admin_mfa\s+/i.test(sql)) {
+        queryOrder.push('lock_mfa');
         return {
           rows: [
             {
@@ -1895,13 +1954,13 @@ test('P1-02: PG adminMfa consumeActionStepUp rejects expired grant based on data
               failed_attempts: 0,
               locked_until: null,
               epoch: 1,
-              db_now: dbNowFutureIso,
             },
           ],
           rowCount: 1,
         };
       }
       if (/FROM atithi_product_v1\.admin_mfa_sessions/i.test(sql)) {
+        queryOrder.push('lock_session');
         return {
           rows: [
             {
@@ -1912,14 +1971,13 @@ test('P1-02: PG adminMfa consumeActionStepUp rejects expired grant based on data
               state: 'VERIFIED',
               verified_at: verifiedAtIso,
               expires_at: new Date(issuedAtMs + 3_600_000).toISOString(),
-              db_now: dbNowFutureIso,
             },
           ],
           rowCount: 1,
         };
       }
       if (/FROM atithi_product_v1\.admin_step_up_grants/i.test(sql)) {
-        grantQueryHasDbClock = /clock_timestamp\(\)\s+AS\s+db_now/i.test(sql);
+        queryOrder.push('lock_grant');
         return {
           rows: [
             {
@@ -1933,11 +1991,14 @@ test('P1-02: PG adminMfa consumeActionStepUp rejects expired grant based on data
               issued_at: new Date(issuedAtMs).toISOString(),
               expires_at: expiresAtIso,
               consumed_at: null,
-              db_now: dbNowFutureIso,
             },
           ],
           rowCount: 1,
         };
+      }
+      if (/SELECT\s+clock_timestamp\(\)\s+AS\s+server_now/i.test(sql)) {
+        queryOrder.push('server_now');
+        return { rows: [{ server_now: dbNowFutureIso }], rowCount: 1 };
       }
       return { rows: [], rowCount: 0 };
     },
@@ -1967,7 +2028,195 @@ test('P1-02: PG adminMfa consumeActionStepUp rejects expired grant based on data
       }),
     (err: unknown) => err instanceof Error && 'code' in err && (err as { code?: string }).code === 'STEP_UP_EXPIRED'
   );
-  assert.equal(grantQueryHasDbClock, true);
+  assert.equal(lockSelectsHadClock, false, 'clock_timestamp() must NEVER run inside LockRows FOR UPDATE queries');
+  assert.deepEqual(queryOrder, ['lock_mfa', 'lock_session', 'lock_grant', 'server_now']);
+});
+
+test('P1-05 & P1-06 (V4-08H.1d): proposal ordering uses monotonic case row_version (never transaction-start created_at) and zone supply joins bookings by property_id', async () => {
+  const nowMs = Date.UTC(2026, 11, 29, 10, 0, 0);
+  const pwHash = hashPassword('SafetyPass#2026!');
+  const repo = createInMemoryProductRepository({
+    seedUsers: [
+      { id: ADMIN_A1, tenantId: TENANT_A, email: 'p105-admin1@t.local', role: 'ADMIN', displayName: 'Admin 1', propertyId: null, passwordHash: pwHash },
+      { id: ADMIN_A2, tenantId: TENANT_A, email: 'p105-admin2@t.local', role: 'ADMIN', displayName: 'Admin 2', propertyId: null, passwordHash: pwHash },
+      { id: BUYER_A1, tenantId: TENANT_A, email: 'p105-buyer1@t.local', role: 'BUYER', displayName: 'Buyer 1', propertyId: PROP_A1, passwordHash: pwHash },
+    ],
+  });
+  const tokens = await seedTokens(repo, nowMs);
+  const incId = 'e4000000-0000-4000-8000-000000000091';
+  const apId = 'e4000000-0000-4000-8000-000000000092';
+  const propOldInc = 'e5000000-0000-4000-8000-000000000001';
+  const propNewInc = 'e5000000-0000-4000-8000-000000000002';
+  const propOldAp = 'e5000000-0000-4000-8000-000000000003';
+  const propNewAp = 'e5000000-0000-4000-8000-000000000004';
+  const capturedSummarySql: string[] = [];
+
+  const mockPool = {
+    async query() {
+      return { rows: [{ rolsuper: false, rolbypassrls: false }], rowCount: 1 };
+    },
+    async connect() {
+      return {
+        release() {},
+        async query(sql: string, values: unknown[] = []) {
+          const s = sql.trim();
+          if (/pg_roles/i.test(s)) return { rows: [{ rolsuper: false, rolbypassrls: false }], rowCount: 1 };
+          if (/FROM atithi_product_v1\.users\s+WHERE tenant_id = \$1 AND id = \$2/i.test(s)) {
+            return { rows: [{ property_id: PROP_A1, active: true }], rowCount: 1 };
+          }
+          if (/FROM atithi_product_v1\.incident_reports\s+WHERE tenant_id = \$1 AND id = \$2 FOR UPDATE/i.test(s)) {
+            return { rows: [{ id: incId, status: 'UNDER_REVIEW', row_version: 3 }], rowCount: 1 };
+          }
+          if (/FROM atithi_product_v1\.worker_appeals\s+WHERE tenant_id = \$1 AND id = \$2 FOR UPDATE/i.test(s)) {
+            return { rows: [{ id: apId, status: 'UNDER_REVIEW', row_version: 3 }], rowCount: 1 };
+          }
+          if (/SELECT id, actor_user_id, mfa_grant_id FROM atithi_product_v1\.safety_case_events/i.test(s)) {
+            // Confirm SQL orders by monotonic case_rv tag extracted from mfa_grant_id BEFORE created_at
+            assert.match(s, /case_rv:/);
+            assert.match(s, /substring\(mfa_grant_id FROM 9\)::bigint/i);
+            const isAppeal = /appeal_id = \$2/i.test(s);
+            // Simulate out-of-order created_at: v2 has LATER created_at than v3, yet v3 MUST sort first
+            const simulated = isAppeal
+              ? [
+                  { id: propOldAp, actor_user_id: ADMIN_A1, mfa_grant_id: 'case_rv:0000000002', created_at: '2026-12-29T10:00:09.000Z' },
+                  { id: propNewAp, actor_user_id: ADMIN_A1, mfa_grant_id: 'case_rv:0000000003', created_at: '2026-12-29T10:00:01.000Z' },
+                ]
+              : [
+                  { id: propOldInc, actor_user_id: ADMIN_A1, mfa_grant_id: 'case_rv:0000000002', created_at: '2026-12-29T10:00:09.000Z' },
+                  { id: propNewInc, actor_user_id: ADMIN_A1, mfa_grant_id: 'case_rv:0000000003', created_at: '2026-12-29T10:00:01.000Z' },
+                ];
+            simulated.sort((a, b) => Number(b.mfa_grant_id.slice(8)) - Number(a.mfa_grant_id.slice(8)));
+            return { rows: [simulated[0]], rowCount: 1 };
+          }
+          if (/SELECT id FROM atithi_product_v1\.safety_case_events/i.test(s)) {
+            return { rows: [{ id: String(values[1]) }], rowCount: 1 };
+          }
+          if (/FROM atithi_product_v1\.venue_geofence_configs vgc/i.test(s)) {
+            capturedSummarySql.push(s);
+            // Same BUYER_A1 owns BOTH PROP_A1 (2 workers) and PROP_A2 (12 workers): PROP_A1 must NOT absorb PROP_A2
+            return { rows: [{ zone_code: 'PROP-A1-ONLY', raw_worker_count: 2 }], rowCount: 1 };
+          }
+          if (/incident_reports/i.test(s) && /open_cnt/i.test(s)) {
+            return { rows: [{ open_cnt: 0, review_cnt: 0, closed_cnt: 0 }], rowCount: 1 };
+          }
+          if (/sos_events/i.test(s) && /total_cnt/i.test(s)) {
+            return { rows: [{ total_cnt: 0, acked_cnt: 0 }], rowCount: 1 };
+          }
+          if (/dpdp_requests/i.test(s) && /pending_cnt/i.test(s)) {
+            return { rows: [{ pending_cnt: 0 }], rowCount: 1 };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+      };
+    },
+  } as unknown as QueryablePool;
+
+  const mfaService = createInMemoryAdminMfaService({
+    keyMaterial: resolveAdminMfaKeyMaterial({ encKey: TEST_ADMIN_MFA_ENC_KEY, nodeEnv: 'test' }),
+  });
+  const enrolled = await mfaService.beginEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_A2,
+    issuer: 'AtithiOps',
+    accountLabel: 'admin2@test',
+    nowMs,
+  });
+  const seed = base32Decode(enrolled.secretBase32);
+  await mfaService.confirmEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_A2,
+    enrollmentToken: enrolled.enrollmentToken,
+    code: generateTotpCode(seed, nowMs),
+    sessionDigest: tokens.admin2.tokenHash,
+    sessionExpiresAt: new Date(nowMs + 3_600_000).toISOString(),
+    nowMs,
+  });
+
+  clearSafetyRestrictedDbRoleCacheForPool(mockPool);
+  const prevAllowed = process.env.ALLOWED_ORIGINS;
+  process.env.ALLOWED_ORIGINS = 'https://app.atithiops.demo';
+  const server = createAtithiOpsServer({
+    pgPool: mockPool,
+    productRepository: repo,
+    productSessionSecret: TEST_PRODUCT_SECRET,
+    sessionSecret: TEST_SESSION_SECRET,
+    adminMfaEncKey: TEST_ADMIN_MFA_ENC_KEY,
+    adminMfaService: mfaService,
+    enforceAdminMfaStepUp: true,
+    nodeEnv: 'test',
+    nowMs: () => nowMs,
+    logLevel: 'silent',
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+    // P1-05: Stale v2 incident proposal (even with newer created_at) MUST be rejected as PROPOSAL_SUPERSEDED
+    const incPath = `/api/v1/safety/incidents/${incId}/decide`;
+    const incBody = { decision: 'CLOSED', expectedRowVersion: 3, proposalEventId: propOldInc, reason: 'Stale v2 proposal' };
+    const incStepUp = await mfaService.issueActionStepUp({
+      tenantId: TENANT_A,
+      userId: ADMIN_A2,
+      sessionDigest: tokens.admin2.tokenHash,
+      intentDigest: buildStepUpIntentDigest({
+        tenantId: TENANT_A,
+        userId: ADMIN_A2,
+        action: SAFETY_STEP_UP_ACTION,
+        method: 'POST',
+        path: incPath,
+        targetId: incId,
+        body: incBody,
+      }),
+      nowMs,
+    });
+    const staleInc = await httpRequest(baseUrl, incPath, {
+      method: 'POST',
+      token: tokens.admin2.token,
+      stepUpToken: incStepUp.stepUpToken,
+      body: incBody,
+    });
+    assert.equal(staleInc.status, 409, staleInc.text);
+    assert.equal(staleInc.json.code, 'PROPOSAL_SUPERSEDED');
+
+    // P1-05: Stale v2 appeal proposal MUST also be rejected as PROPOSAL_SUPERSEDED
+    const apPath = `/api/v1/safety/appeals/${apId}/decide`;
+    const apBody = { decision: 'UPHELD', expectedRowVersion: 3, proposalEventId: propOldAp, reason: 'Stale v2 appeal' };
+    const apStepUp = await mfaService.issueActionStepUp({
+      tenantId: TENANT_A,
+      userId: ADMIN_A2,
+      sessionDigest: tokens.admin2.tokenHash,
+      intentDigest: buildStepUpIntentDigest({
+        tenantId: TENANT_A,
+        userId: ADMIN_A2,
+        action: SAFETY_STEP_UP_ACTION,
+        method: 'POST',
+        path: apPath,
+        targetId: apId,
+        body: apBody,
+      }),
+      nowMs,
+    });
+    const staleAp = await httpRequest(baseUrl, apPath, {
+      method: 'POST',
+      token: tokens.admin2.token,
+      stepUpToken: apStepUp.stepUpToken,
+      body: apBody,
+    });
+    assert.equal(staleAp.status, 409, staleAp.text);
+    assert.equal(staleAp.json.code, 'PROPOSAL_SUPERSEDED');
+
+    // P1-06: BUYER zone summary SQL joins bookings via authoritative venue_geofence_configs.property_id & venue_config_id
+    const buyerSum = await httpRequest(baseUrl, '/api/v1/safety/summary', { token: tokens.buyer1.token });
+    assert.equal(buyerSum.status, 200, buyerSum.text);
+    assert.equal(capturedSummarySql.length, 1);
+    assert.match(capturedSummarySql[0], /vgc\.property_id IS NOT NULL AND b\.property_id = vgc\.property_id/i);
+    assert.match(capturedSummarySql[0], /b\.venue_config_id = vgc\.id/i);
+    assert.match(capturedSummarySql[0], /COALESCE\(vgc\.property_id, vu\.property_id\)\s*=\s*\$3::uuid/i);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (prevAllowed === undefined) delete process.env.ALLOWED_ORIGINS;
+    else process.env.ALLOWED_ORIGINS = prevAllowed;
+  }
 });
 
 // ---------------------------------------------------------------------------
