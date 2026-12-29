@@ -21,7 +21,7 @@
   "touchTargetViolations": 0,
   "bundle": {
     "entryJsFile": "assets/index-CkiurdKM.js",
-    "entryJsGzBytes": 28005,
+    "entryJsGzBytes": 28006,
     "largestLazyChunkName": "assets/recharts-7b5HB3IY.js",
     "largestLazyChunkGzBytes": 124736,
     "initialCssFiles": [
