@@ -490,7 +490,7 @@ export interface ProductRepository {
 
 const HOUR_MS = 60 * 60 * 1000;
 const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/;
-const SESSION_REF_REGEX = /^sess_[0-9a-f]{8}$/;
+const SESSION_REF_REGEX = /^sess_[0-9a-f]{16}$/;
 
 export function deriveSessionRefHandle(sessionDigest: string): string {
   const normalized = sessionDigest.trim().toLowerCase();
@@ -501,7 +501,7 @@ export function deriveSessionRefHandle(sessionDigest: string): string {
     .createHash('sha256')
     .update(`${normalized}:ref`, 'utf8')
     .digest('hex');
-  return `sess_${refHash.slice(0, 8)}`;
+  return `sess_${refHash.slice(0, 16)}`;
 }
 
 export function maskEmail(email: string): string {
@@ -517,7 +517,9 @@ export function maskEmail(email: string): string {
 }
 
 export const AUDIT_REASON_SENSITIVE_PATTERNS: ReadonlyArray<RegExp> = [
-  /\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/,
+  /(?<!\d)\d{4}[\s-]?\d{4}[\s-]?\d{4}(?!\d)/,
+  /(?:\+91[\s-]?)?[6-9]\d{9}\b/,
+  /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i,
   /\b[A-Z]{5}\d{4}[A-Z]\b/i,
   /\bbearer\s+/i,
   /\beyJ[A-Za-z0-9_-]{10,}/,
@@ -527,7 +529,10 @@ export const AUDIT_REASON_SENSITIVE_PATTERNS: ReadonlyArray<RegExp> = [
 ];
 
 export function assertSafeAuditReason(rawReason: unknown): string {
-  const reason = typeof rawReason === 'string' ? rawReason.trim() : '';
+  const reason =
+    typeof rawReason === 'string'
+      ? rawReason.normalize('NFKC').replace(/\p{Cf}/gu, '').trim()
+      : '';
   if (reason.length < 5 || reason.length > 500) {
     throw new ProductApiError(
       400,
@@ -2724,6 +2729,26 @@ export async function handleProductApiRequest(
     if (method === 'POST' && pathname === '/api/v1/auth/login') {
       if (!ctx.productSessionSecret) {
         sendJson(res, 503, { error: 'AUTH_NOT_CONFIGURED' });
+        return true;
+      }
+      const loginOrigin = headerValue(req, 'origin');
+      const loginSecFetchSite = headerValue(req, 'sec-fetch-site')?.trim().toLowerCase();
+      if (loginOrigin !== undefined || loginSecFetchSite === 'cross-site') {
+        const originCheck = validateSameOriginRequest(req, {
+          nodeEnv: ctx.nodeEnv,
+          allowedOrigins: ctx.allowedOrigins,
+        });
+        if (!originCheck.ok) {
+          sendJson(res, 403, { error: 'ORIGIN_FORBIDDEN', reason: originCheck.reason });
+          return true;
+        }
+      }
+      const loginMediaType = (headerValue(req, 'content-type') ?? '')
+        .split(';')[0]
+        ?.trim()
+        .toLowerCase();
+      if (loginMediaType !== 'application/json') {
+        sendJson(res, 415, { error: 'UNSUPPORTED_MEDIA_TYPE' });
         return true;
       }
       const bodyRes = await readJsonObject(req);

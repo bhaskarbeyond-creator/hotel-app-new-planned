@@ -557,7 +557,7 @@ export function createPgProductRepository(
 
     async revokeCookieSessionByRef(input) {
       const targetRef = input.sessionRef.trim().toLowerCase();
-      if (!/^sess_[0-9a-f]{8}$/.test(targetRef)) {
+      if (!/^sess_[0-9a-f]{16}$/.test(targetRef)) {
         return { status: 'NOT_FOUND' };
       }
       return runTx(input.tenantId, async (client) => {

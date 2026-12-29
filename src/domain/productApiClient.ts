@@ -864,8 +864,8 @@ export const logoutResponseSchema = z.object({
 const sessionRefSchema = z
   .string()
   .check(
-    z.refine((value) => /^sess_[0-9a-f]{8}$/.test(value), {
-      message: 'Session reference must be masked (sess_xxxxxxxx).',
+    z.refine((value) => /^sess_[0-9a-f]{8,16}$/.test(value), {
+      message: 'Session reference must be masked (sess_xxxxxxxxxxxxxxxx).',
     })
   );
 

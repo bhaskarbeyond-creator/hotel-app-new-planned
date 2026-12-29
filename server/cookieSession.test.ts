@@ -960,7 +960,7 @@ test('[V4-08A.2-01] GET /api/v1/auth/sessions enforces own vs tenant scope, cros
     assert.equal(buyerJsonText.includes(buyerDev2.rawCookie), false);
     assert.equal(buyerJsonText.includes(buyerDev1.digest), false);
     for (const row of buyerSessions) {
-      assert.match(String(row.sessionRef), /^sess_[0-9a-f]{8}$/);
+      assert.match(String(row.sessionRef), /^sess_[0-9a-f]{16}$/);
       assert.equal('sessionDigest' in row, false);
     }
 
@@ -2148,6 +2148,16 @@ test('[V4-08C.1-P1-01] Admin audit reason rejects Aadhaar, PAN, OTP, Bearer, JWT
       { label: 'api-key-kv', reason: 'Rotated api_key: sk_live_demo999' },
       { label: 'secret-kv', reason: 'Leaked secret=topsecret99' },
       { label: 'token-kv', reason: 'Revoked token: zxy987654' },
+      { label: 'bearer-zero-width', reason: 'Saw be\u200Barer abcdefghij in log' },
+      { label: 'aadhaar-zero-width', reason: 'Checked 1234\u200B5678\u200B9012 id' },
+      { label: 'aadhaar-fullwidth', reason: 'ID \uFF11\uFF12\uFF13\uFF14\uFF15\uFF16\uFF17\uFF18\uFF19\uFF10\uFF11\uFF12 noted' },
+      { label: 'aadhaar-unseparated-prefixed', reason: 'Flagged ID123456789012 account' },
+      { label: 'phone-plain', reason: 'Called 9876543210 earlier today' },
+      { label: 'phone-plus91-spaced', reason: 'Dialed +91 9876543210 for check' },
+      { label: 'phone-plus91-dashed', reason: 'Reached +91-8123456789 directly' },
+      { label: 'phone-fullwidth', reason: 'Phone \uFF19\uFF18\uFF17\uFF16\uFF15\uFF14\uFF13\uFF12\uFF11\uFF10 logged' },
+      { label: 'email-plain', reason: 'Sent notice to alice.smith@example.com' },
+      { label: 'email-fullwidth', reason: 'Contact \uFF41\uFF4C\uFF49\uFF43\uFF45\uFF20\uFF45\uFF58\uFF41\uFF4D\uFF50\uFF4C\uFF45\uFF0E\uFF43\uFF4F\uFF4D' },
     ];
 
     for (const sample of sensitiveSamples) {
@@ -2178,6 +2188,20 @@ test('[V4-08C.1-P1-01] Admin audit reason rejects Aadhaar, PAN, OTP, Bearer, JWT
       assert.equal(roleRes.json.error, 'REASON_SENSITIVE_DATA_REJECTED', sample.label);
     }
 
+    // Zero-width-only string fails length check after stripping format characters
+    const invisibleOnlyRes = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/admin/users/${worker.userId}/status`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${adminA.rawCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': adminA.csrfToken,
+      },
+      body: { active: false, reason: '\u200B\u200B\u200B\u200B\u200B\u200B' },
+    });
+    assert.equal(invisibleOnlyRes.status, 400);
+    assert.equal(invisibleOnlyRes.json.error, 'INVALID_REASON');
+
     // Direct repository call defense-in-depth also rejects without persisting
     await assert.rejects(
       () =>
@@ -2200,6 +2224,104 @@ test('[V4-08C.1-P1-01] Admin audit reason rejects Aadhaar, PAN, OTP, Bearer, JWT
 
     const workerStillActive = await repo.getUserById(DEV_TENANT_A, worker.userId);
     assert.equal(workerStillActive?.active, true, 'Rejected suspension must leave user active');
+  });
+});
+
+test('[V4-08S.1-01] Login enforces application/json Content-Type, blocks cross-origin/cross-site login CSRF, and emits 16-hex sessionRef handles', async () => {
+  await withControlledProductServer({}, async ({ port, baseOrigin, passwords }) => {
+    const email = 'buyer@grandpalace.demo';
+    const password = passwords[email];
+    const sendRawLogin = (opts: {
+      headers?: Record<string, string>;
+      rawBody: string;
+    }): Promise<RawHttpResponse> =>
+      new Promise((resolve, reject) => {
+        const req = http.request(
+          {
+            hostname: '127.0.0.1',
+            port,
+            method: 'POST',
+            path: '/api/v1/auth/login',
+            headers: {
+              Host: `127.0.0.1:${port}`,
+              'Content-Length': String(Buffer.byteLength(opts.rawBody)),
+              ...(opts.headers ?? {}),
+            },
+          },
+          (res) => {
+            const chunks: Buffer[] = [];
+            res.on('data', (c: Buffer) => chunks.push(c));
+            res.on('end', () => {
+              const text = Buffer.concat(chunks).toString('utf8');
+              resolve({
+                status: res.statusCode ?? 0,
+                headers: res.headers,
+                bodyText: text,
+                json: text ? (JSON.parse(text) as Record<string, unknown>) : {},
+              });
+            });
+          }
+        );
+        req.on('error', reject);
+        req.write(opts.rawBody);
+        req.end();
+      });
+
+    const jsonBody = JSON.stringify({ email, password });
+
+    // 1. Non-JSON Content-Type headers -> 415 UNSUPPORTED_MEDIA_TYPE
+    const badContentTypes = [
+      undefined,
+      'text/plain',
+      'application/x-www-form-urlencoded',
+      'multipart/form-data; boundary=----ao',
+      'application/jsonfoo',
+    ];
+    for (const ct of badContentTypes) {
+      const res = await sendRawLogin({
+        headers: ct ? { 'Content-Type': ct } : {},
+        rawBody: jsonBody,
+      });
+      assert.equal(res.status, 415, `expected 415 for Content-Type=${String(ct)}`);
+      assert.equal(res.json.error, 'UNSUPPORTED_MEDIA_TYPE');
+    }
+
+    // 2. Cross-origin / null / empty Origin and Sec-Fetch-Site: cross-site -> 403 ORIGIN_FORBIDDEN
+    const badOriginHeaders: Array<{ label: string; headers: Record<string, string> }> = [
+      { label: 'cross-origin', headers: { Origin: 'https://evil.example' } },
+      { label: 'null-origin', headers: { Origin: 'null' } },
+      { label: 'empty-origin', headers: { Origin: '' } },
+      { label: 'sec-fetch-cross-site', headers: { 'Sec-Fetch-Site': 'cross-site' } },
+    ];
+    for (const sample of badOriginHeaders) {
+      const res = await sendRawLogin({
+        headers: { 'Content-Type': 'application/json', ...sample.headers },
+        rawBody: jsonBody,
+      });
+      assert.equal(res.status, 403, `expected 403 for ${sample.label}`);
+      assert.equal(res.json.error, 'ORIGIN_FORBIDDEN');
+    }
+
+    // 3. Valid same-origin login with charset suffix -> 200 OK
+    const charsetSameOriginRes = await sendRawLogin({
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        Origin: baseOrigin,
+      },
+      rawBody: jsonBody,
+    });
+    assert.equal(charsetSameOriginRes.status, 200);
+
+    // 4. Non-browser login without Origin and with charset suffix -> 200 OK
+    const nonBrowserRes = await sendRawLogin({
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      rawBody: jsonBody,
+    });
+    assert.equal(nonBrowserRes.status, 200);
+
+    // 5. Masked sessionRef handle is 16 hex chars (64-bit)
+    const refHandle = deriveSessionRefHandle('a'.repeat(64));
+    assert.match(refHandle, /^sess_[0-9a-f]{16}$/);
   });
 });
 
