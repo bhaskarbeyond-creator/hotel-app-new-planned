@@ -135,6 +135,7 @@ const LazyQrCameraScannerPanel = lazy(() => import('../components/QrCameraScanne
 const LazyActiveSessionsPanel = lazy(() => import('../components/ActiveSessionsPanel'));
 const LazyAdminMfaPanel = lazy(() => import('../components/AdminMfaPanel'));
 const LazyScheduleCalendarPanel = lazy(() => import('../components/ScheduleCalendarPanel'));
+const LazyStandbyReplacementsPanel = lazy(() => import('../components/StandbyReplacementsPanel'));
 const LazyUserDirectoryPanel = lazy(() => import('../components/UserDirectoryPanel'));
 const LazyAdminControlsPanel = lazy(() => import('../components/AdminControlsPanel'));
 const LazyAgencyCsvImportPanel = lazy(() => import('../components/AgencyCsvImportPanel'));
@@ -2015,6 +2016,7 @@ export function ProductShellView({
             { id: 'detail', label: 'Shift & QR Gate', group: 'Command', icon: <QrCode className="h-4 w-4" /> },
             { id: 'schedule-calendar', label: 'Schedule Calendar', group: 'Command', icon: <Calendar className="h-4 w-4" /> },
             { id: 'live-muster', label: 'Muster & Shortfall', group: 'Command', icon: <Users className="h-4 w-4" /> },
+            { id: 'standby-replacements', label: 'No-Show Recovery', group: 'Command', icon: <RefreshCw className="h-4 w-4" /> },
             { id: 'finance-gst', label: 'Finance & GST', group: 'Operations & Finance', icon: <Wallet className="h-4 w-4" /> },
             { id: 'reports', label: 'Reports', group: 'Operations & Finance', icon: <BarChart3 className="h-4 w-4" /> },
             { id: 'approvals', label: 'Approvals', group: 'Operations & Finance', icon: <CheckCircle2 className="h-4 w-4" /> },
@@ -2062,6 +2064,7 @@ export function ProductShellView({
                 ...mapped,
                 { id: 'schedule-calendar', label: 'Event Calendar', group: 'Operations', icon: <Calendar className="h-4 w-4" /> },
                 { id: 'live-muster', label: 'Live Muster Sheet', group: 'Operations', icon: <Users className="h-4 w-4" /> },
+                { id: 'standby-replacements', label: 'Replacement Log', group: 'Operations', icon: <RefreshCw className="h-4 w-4" /> },
                 ...offlineNavItem.map((it) => ({ ...it, group: 'Operations' })),
               ];
             })()
@@ -2097,6 +2100,9 @@ export function ProductShellView({
                 return [
                   ...mapped,
                   { id: 'schedule-calendar', label: 'Confirmed Calendar', group: 'Dispatch', icon: <Calendar className="h-4 w-4" /> },
+                  { id: 'standby-replacements', label: 'Swap & Replace', group: 'Dispatch', icon: <RefreshCw className="h-4 w-4" /> },
+                  { id: 'quote-builder', label: 'Quote Builder', group: 'Dispatch', icon: <FileText className="h-4 w-4" /> },
+                  { id: 'standby-pool', label: 'Standby Pool', group: 'Crew & Supply', icon: <Users className="h-4 w-4" /> },
                   ...offlineNavItem.map((it) => ({ ...it, group: 'Dispatch' })),
                 ];
               })()
@@ -2106,6 +2112,7 @@ export function ProductShellView({
                 { id: 'earnings', label: 'Earnings', icon: <Wallet className="h-4 w-4" /> },
                 { id: 'trust-kyc', label: 'Trust & KYC', icon: <ShieldCheck className="h-4 w-4" /> },
                 { id: 'schedule-calendar', label: 'Upcoming Shifts', icon: <Calendar className="h-4 w-4" /> },
+                { id: 'standby-replacements', label: 'Shift Offers', icon: <RefreshCw className="h-4 w-4" /> },
                 ...offlineNavItem,
               ]
       : [
@@ -3127,6 +3134,36 @@ export function ProductShellView({
                 }}
               />,
               'Loading Schedule Calendar…'
+            )}
+
+          {standalone &&
+            (effectiveNavId === 'standby-replacements' ||
+              effectiveNavId === 'quote-builder' ||
+              effectiveNavId === 'standby-pool') &&
+            renderLazyPanel(
+              <LazyStandbyReplacementsPanel
+                authToken={token}
+                authUser={user}
+                bookingId={detail?.booking.id ?? selectedId ?? bookings[0]?.id ?? null}
+                bookings={bookings}
+                detail={detail}
+                availableWorkers={availableWorkers}
+                initialTab={
+                  effectiveNavId === 'quote-builder'
+                    ? 'quotes'
+                    : effectiveNavId === 'standby-pool'
+                      ? 'standby'
+                      : 'swaps'
+                }
+                onBookingUpdated={(updatedBookingId) => {
+                  void loadBookings();
+                  if (selectedId === updatedBookingId) void loadBookingDetail(updatedBookingId);
+                }}
+                onCurrentSessionRevoked={(notice) => {
+                  clearSession(notice, { preserveDraft: true });
+                }}
+              />,
+              'Loading Standby Pool & Replacements…'
             )}
 
           {standalone && effectiveNavId === 'team-leads' &&

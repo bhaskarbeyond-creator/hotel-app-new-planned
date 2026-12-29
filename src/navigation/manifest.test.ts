@@ -454,4 +454,48 @@ test('[V4-08E.2-01] Wave V4-08E.2 (2/2): Live Muster & Shortfall destinations st
   assert.ok(shellSrc.includes('detail?.booking.id ?? selectedId ?? bookings[0]?.id ?? null'));
 });
 
+test('[V4-08E.3-01] Wave V4-08E.3 (2/2): 6 Standby, Swap & Quote destinations across 4 roles stay honestly UNVERIFIED while preserving 51/288 counts and lazy ProductShellView wiring', () => {
+  const counts = getManifestCounts();
+  assert.equal(counts.totalModules, 51);
+  assert.equal(counts.totalDestinations, 288);
+
+  const expectedTargets: Array<{ surface: AppSurface; destId: string; legacyTabId: string }> = [
+    { surface: 'ADMIN', destId: 'admin.bookings.no-show-queue', legacyTabId: 'standby-replacements' },
+    { surface: 'BUYER', destId: 'buyer.gate.replacements', legacyTabId: 'standby-replacements' },
+    { surface: 'AGENCY', destId: 'agency.dispatch.replacements', legacyTabId: 'standby-replacements' },
+    { surface: 'AGENCY', destId: 'agency.jobs.quotes', legacyTabId: 'quote-builder' },
+    { surface: 'AGENCY', destId: 'agency.standby.pool', legacyTabId: 'standby-pool' },
+    { surface: 'WORKER', destId: 'worker.schedule.offers', legacyTabId: 'standby-replacements' },
+  ];
+
+  for (const { surface, destId, legacyTabId } of expectedTargets) {
+    const dest = NAVIGATION_MODULES_BY_SURFACE[surface]
+      .flatMap((m) => m.destinations)
+      .find((d) => d.id === destId);
+    assert.ok(dest, `Missing standby/quote destination ${destId} on ${surface}`);
+    assert.equal(dest.capabilityStatus, 'API_READY');
+    assert.equal(dest.deliveryStatus, 'WIRED');
+    assert.equal(dest.verificationStatus, 'UNVERIFIED');
+    assert.equal(dest.legacyTabId, legacyTabId);
+    assert.equal(resolveLegacyTabToDestinationId(surface, legacyTabId), destId);
+    assert.equal(resolveDestinationIdToLegacyTab(destId), legacyTabId);
+  }
+
+  const root = process.cwd();
+  const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
+  assert.ok(shellSrc.includes("import('../components/StandbyReplacementsPanel')"));
+  assert.ok(shellSrc.includes("effectiveNavId === 'standby-replacements'"));
+  assert.ok(shellSrc.includes("effectiveNavId === 'quote-builder'"));
+  assert.ok(shellSrc.includes("effectiveNavId === 'standby-pool'"));
+  assert.ok(shellSrc.includes('<LazyStandbyReplacementsPanel'));
+  assert.equal(
+    (shellSrc.match(/id:\s*'standby-replacements'/g) ?? []).length >= 4,
+    true,
+    'ProductShellView must expose standby-replacements nav entries for ADMIN, BUYER, AGENCY, and WORKER'
+  );
+  assert.ok(shellSrc.includes("id: 'quote-builder'"));
+  assert.ok(shellSrc.includes("id: 'standby-pool'"));
+});
+
+
 

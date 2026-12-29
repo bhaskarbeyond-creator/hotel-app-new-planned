@@ -9496,4 +9496,213 @@ test('[T-WAVE-V408E2B-01] Wave V4-08E.2b: DeepSeek 5 BuyerMusterPanel fixes (M3 
   assert.ok(teRows[0].updatedAt.endsWith('IST'));
 });
 
+test('[T-WAVE-V408E3-UI-01] Wave V4-08E.3 (2/2): StandbyReplacementsPanel Zod validators, Maker!=Checker guard, quote precheck, en/te/hi dictionaries & Light Mode hygiene', async () => {
+  const panelMod = await import('../components/StandbyReplacementsPanel');
+
+  // 1. Query string builder clamps limits to [1, 100] and includes optional filters
+  const q1 = panelMod.buildSwapRequestsQuery({
+    bookingId: '11111111-1111-4111-8111-111111111111',
+    status: 'OFFERED',
+    cursor: 'cur_swap_9',
+    limit: 500,
+  });
+  const sp1 = new URLSearchParams(q1);
+  assert.equal(sp1.get('bookingId'), '11111111-1111-4111-8111-111111111111');
+  assert.equal(sp1.get('status'), 'OFFERED');
+  assert.equal(sp1.get('cursor'), 'cur_swap_9');
+  assert.equal(sp1.get('limit'), '100');
+
+  const q2 = panelMod.buildSwapRequestsQuery({ status: 'ALL', limit: 0 });
+  const sp2 = new URLSearchParams(q2);
+  assert.equal(sp2.has('status'), false);
+  assert.equal(sp2.has('limit'), false);
+
+  // 2. Response validators enforce workerFeePaise === 0 and non-empty fields
+  const sampleSwap = {
+    id: '22222222-2222-4222-8222-222222222222',
+    tenantId: '33333333-3333-4333-8333-333333333333',
+    bookingId: '11111111-1111-4111-8111-111111111111',
+    originalAssignmentId: '44444444-4444-4444-8444-444444444444',
+    standbyClaimId: null,
+    replacementWorkerId: '55555555-5555-4555-8555-555555555555',
+    replacementAssignmentId: null,
+    requestedByUserId: '66666666-6666-4666-8666-666666666666',
+    decidedByUserId: null,
+    consentedAt: null,
+    reason: 'Banquet steward unwell before reporting time',
+    status: 'OFFERED' as const,
+    expectedBookingVersion: 1,
+    expectedAssignmentVersion: 2,
+    rowVersion: 1,
+    expiresAt: '2026-12-29T12:00:00.000Z',
+    createdAt: '2026-12-29T10:00:00.000Z',
+    updatedAt: '2026-12-29T10:00:00.000Z',
+    workerFeePaise: 0 as const,
+  };
+
+  const listOk = panelMod.validateSwapRequestsListResponse({
+    ok: true,
+    items: [sampleSwap],
+    nextCursor: 'next_cur_1',
+    asOf: '2026-12-29T10:05:00.000Z',
+  });
+  assert.equal(listOk.ok, true);
+
+  const nonZeroWorkerFee = panelMod.validateSwapRequestSingleResponse({
+    ok: true,
+    item: { ...sampleSwap, workerFeePaise: 100 },
+  });
+  assert.equal(nonZeroWorkerFee.ok, false, 'Must reject non-zero workerFeePaise');
+
+  const applyOk = panelMod.validateSwapApplyResponse({
+    ok: true,
+    item: { ...sampleSwap, status: 'APPLIED', replacementAssignmentId: '77777777-7777-4777-8777-777777777777' },
+    replacementAssignment: {
+      id: '77777777-7777-4777-8777-777777777777',
+      tenantId: sampleSwap.tenantId,
+      bookingId: sampleSwap.bookingId,
+      seatNo: 3,
+      workerId: sampleSwap.replacementWorkerId,
+      status: 'ASSIGNED',
+      replacesId: sampleSwap.originalAssignmentId,
+      rowVersion: 1,
+      workerFeePaise: 0,
+      createdAt: '2026-12-29T10:04:00.000Z',
+    },
+    bookingRowVersion: 2,
+    expiredQrGrantsCount: 2,
+  });
+  assert.equal(applyOk.ok, true);
+
+  const quoteOk = panelMod.validateQuoteSubmitResponse({
+    ok: true,
+    idempotentReplay: true,
+    item: {
+      id: '88888888-8888-4888-8888-888888888888',
+      tenantId: sampleSwap.tenantId,
+      bookingId: sampleSwap.bookingId,
+      agencyUserId: '99999999-9999-4999-8999-999999999999',
+      quotedRatePaise: 145000,
+      headcount: 12,
+      status: 'SUBMITTED',
+      validUntil: null,
+      notes: '12 banquet stewards for ballroom service',
+      rowVersion: 1,
+      idempotencyKey: 'quote-abc-123456',
+      createdAt: '2026-12-29T10:05:00.000Z',
+      updatedAt: '2026-12-29T10:05:00.000Z',
+    },
+  });
+  assert.equal(quoteOk.ok, true);
+
+  // 3. Maker != Checker & role/status permission helpers
+  const makerCheckSameUser = panelMod.canWorkerDecideSwap(sampleSwap, {
+    role: 'WORKER',
+    sub: '66666666-6666-4666-8666-666666666666',
+  });
+  assert.equal(makerCheckSameUser.allowed, false);
+  assert.equal(makerCheckSameUser.reasonCode, 'MAKER_CHECKER_REQUIRED');
+
+  const workerAllowed = panelMod.canWorkerDecideSwap(sampleSwap, {
+    role: 'WORKER',
+    sub: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  });
+  assert.equal(workerAllowed.allowed, true);
+  assert.equal(workerAllowed.reasonCode, 'OK');
+
+  const agencyCannotConsent = panelMod.canWorkerDecideSwap(sampleSwap, {
+    role: 'AGENCY',
+    sub: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  });
+  assert.equal(agencyCannotConsent.allowed, false);
+  assert.equal(agencyCannotConsent.reasonCode, 'WRONG_ROLE');
+
+  assert.equal(panelMod.canOperatorApplySwap({ status: 'OFFERED' }, 'AGENCY'), false);
+  assert.equal(panelMod.canOperatorApplySwap({ status: 'CONSENTED' }, 'AGENCY'), true);
+  assert.equal(panelMod.canOperatorApplySwap({ status: 'CONSENTED' }, 'BUYER'), false);
+  assert.equal(panelMod.canOperatorCancelSwap({ status: 'REQUESTED' }, 'ADMIN'), true);
+  assert.equal(panelMod.canOperatorCancelSwap({ status: 'APPLIED' }, 'ADMIN'), false);
+
+  // 4. Reason PII/length guard & quote submit precheck
+  assert.equal(panelMod.isSafeSwapReason('abc'), false);
+  assert.equal(panelMod.isSafeSwapReason('Call me at +91 9876543210 for shift'), false);
+  assert.equal(panelMod.isSafeSwapReason('Gate steward unwell, certified standby confirmed'), true);
+
+  const missingKeyCheck = panelMod.evaluateQuoteSubmitPrecheck({
+    bookingId: sampleSwap.bookingId,
+    agencyUserId: '99999999-9999-4999-8999-999999999999',
+    role: 'AGENCY',
+    quotedRatePaise: 120000,
+    headcount: 5,
+    idempotencyKey: '   ',
+    notes: 'Uniformed banquet stewards',
+  });
+  assert.equal(missingKeyCheck.ok, false);
+  if (!missingKeyCheck.ok) {
+    assert.equal(missingKeyCheck.code, 'IDEMPOTENCY_KEY_REQUIRED');
+  }
+
+  const buyerQuoteForbidden = panelMod.evaluateQuoteSubmitPrecheck({
+    bookingId: sampleSwap.bookingId,
+    agencyUserId: '99999999-9999-4999-8999-999999999999',
+    role: 'BUYER',
+    quotedRatePaise: 120000,
+    headcount: 5,
+    idempotencyKey: panelMod.generateClientIdempotencyKey('q'),
+    notes: '',
+  });
+  assert.equal(buyerQuoteForbidden.ok, false);
+
+  const validQuoteCheck = panelMod.evaluateQuoteSubmitPrecheck({
+    bookingId: sampleSwap.bookingId,
+    agencyUserId: '99999999-9999-4999-8999-999999999999',
+    role: 'AGENCY',
+    quotedRatePaise: 120000,
+    headcount: 5,
+    idempotencyKey: panelMod.generateClientIdempotencyKey('q'),
+    notes: 'Certified banquet stewards',
+  });
+  assert.equal(validQuoteCheck.ok, true);
+
+  // 5. en/te/hi dictionaries & trust invariant copy
+  for (const lang of ['en', 'te', 'hi'] as const) {
+    assert.ok(panelMod.STANDBY_REPLACEMENT_COPY[lang].title.length > 0);
+    assert.ok(panelMod.STANDBY_REPLACEMENT_COPY[lang].trustBadge.includes('Rs. 0'));
+  }
+
+  // 6. Static Light Mode / Security / Accessibility audit on StandbyReplacementsPanel.tsx
+  const root = process.cwd();
+  const src = fs.readFileSync(path.join(root, 'src/components/StandbyReplacementsPanel.tsx'), 'utf8');
+  assert.equal(/#[0-9A-Fa-f]{6}\b/.test(src), false, 'StandbyReplacementsPanel must use --ao-* tokens only');
+  const bannedUtilityRe = new RegExp(
+    `\\b(?:${['bg', 'white'].join('-')}|${['text', 'white'].join('-')}|${['text', 'slate'].join('-')}-\\d+|${['text', 'gray'].join('-')}-\\d+)\\b`
+  );
+  assert.equal(bannedUtilityRe.test(src), false, 'StandbyReplacementsPanel must contain zero banned utility classes');
+  assert.equal(
+    /\bFOUNDER\b|\bC2B\b|localStorage|sessionStorage|window\.alert|window\.confirm|window\.open|\bdark:/.test(src),
+    false,
+    'StandbyReplacementsPanel must not use banned terms, browser storage, blocking dialogs, or dark classes'
+  );
+  for (const requiredToken of [
+    'AbortController',
+    "credentials: 'include'",
+    'buildCookieRequestHeaders',
+    'Idempotency-Key',
+    '/api/v1/swap-requests',
+    '/api/v1/quotes',
+    'expiredQrGrantsCount',
+    'MAKER_CHECKER_REQUIRED',
+    'min-h-11',
+    'overflow-x-auto min-w-0',
+    'useId()',
+    'role="status"',
+    'aria-live="polite"',
+    'role="alert"',
+    'Rs. 0 worker fee forever · No worker wallet · Direct bank DBT',
+  ]) {
+    assert.ok(src.includes(requiredToken), `StandbyReplacementsPanel missing required feature: ${requiredToken}`);
+  }
+});
+
+
 
