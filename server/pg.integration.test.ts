@@ -649,7 +649,7 @@ test(
 
     const bearer = (
       tenantId: string,
-      role: 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN' | 'SYSTEM',
+      role: 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN',
       sub = `usr_${role.toLowerCase()}`
     ) => ({
       'content-type': 'application/json',
@@ -1144,7 +1144,7 @@ test(
       });
       const claimRes = await fetch(`${base}/api/payouts/claim`, {
         method: 'POST',
-        headers: bearer(TENANT_A, 'SYSTEM', 'usr_system'),
+        headers: bearer(TENANT_A, 'ADMIN', 'usr_system'),
         body: JSON.stringify({ limit: 10 }),
       });
       assert.equal(claimRes.status, 200);
@@ -1182,7 +1182,7 @@ test(
       });
       const reclaimRes = await fetch(`${base}/api/payouts/claim`, {
         method: 'POST',
-        headers: bearer(TENANT_A, 'SYSTEM', 'usr_recovery'),
+        headers: bearer(TENANT_A, 'ADMIN', 'usr_recovery'),
         body: JSON.stringify({ limit: 10, reclaimExpired: true, leaseSeconds: 120 }),
       });
       assert.equal(reclaimRes.status, 200);
@@ -1237,7 +1237,7 @@ test(
       // Reclaim sweep on exhausted expired DISPATCHING row MUST report separate deadLetteredCount & deadLetteredIds
       const deadLetterRes = await fetch(`${base}/api/payouts/claim`, {
         method: 'POST',
-        headers: bearer(TENANT_A, 'SYSTEM', 'usr_sweeper'),
+        headers: bearer(TENANT_A, 'ADMIN', 'usr_sweeper'),
         body: JSON.stringify({ limit: 10, reclaimExpired: true, leaseSeconds: 120 }),
       });
       assert.equal(deadLetterRes.status, 200);
@@ -1286,7 +1286,7 @@ test(
       });
       const fiveSweep = await fetch(`${base}/api/payouts/claim`, {
         method: 'POST',
-        headers: bearer(TENANT_A, 'SYSTEM', 'usr_sweeper'),
+        headers: bearer(TENANT_A, 'ADMIN', 'usr_sweeper'),
         body: JSON.stringify({ limit: 10, reclaimExpired: true }),
       });
       assert.equal(fiveSweep.status, 200);
@@ -1305,7 +1305,7 @@ test(
       });
       const okClaimRes = await fetch(`${base}/api/payouts/claim`, {
         method: 'POST',
-        headers: bearer(TENANT_A, 'SYSTEM', 'usr_finisher'),
+        headers: bearer(TENANT_A, 'ADMIN', 'usr_finisher'),
         body: JSON.stringify({ limit: 10 }),
       });
       assert.equal(okClaimRes.status, 200);
@@ -1366,7 +1366,7 @@ test(
 
     const nowSec = Math.floor(Date.now() / 1000);
     const exp = nowSec + 3600;
-    const bearer = (tenantId: string, role: 'ADMIN' | 'SYSTEM' | 'BUYER', sub = 'usr_ops_4c') => ({
+    const bearer = (tenantId: string, role: 'ADMIN' | 'BUYER', sub = 'usr_ops_4c') => ({
       'content-type': 'application/json',
       authorization: `Bearer ${signSessionToken({ sub, tenantId, role, iat: nowSec, exp }, sessionSecret)}`,
     });
@@ -1712,7 +1712,7 @@ test(
       // Final reconciliation metrics on TENANT_B MUST be honest (outboxConsistent=true, fullySettled/reconciled=false)
       const recAfter = await fetch(`${base}/api/payouts/reconcile`, {
         method: 'GET',
-        headers: bearer(TENANT_B, 'SYSTEM'),
+        headers: bearer(TENANT_B, 'ADMIN'),
       });
       assert.equal(recAfter.status, 200);
       const recJson = (await recAfter.json()) as {

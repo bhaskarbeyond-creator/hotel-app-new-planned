@@ -114,7 +114,7 @@ export const accountingExportRowSchema = z.object({
 export type AccountingExportRow = z.infer<typeof accountingExportRowSchema>;
 
 export const accountingExportResponseSchema = z.object({
-  source: z.literal('PG16_LIVE'),
+  source: z.literal('DB_QUERY'),
   note: nonEmptyStr,
   workerFeePaise: z.literal(0),
   rowCount: nonNegInt,

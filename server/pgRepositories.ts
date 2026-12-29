@@ -494,7 +494,7 @@ export async function verifyShiftAccess(
     tenantId: string;
     shiftId: string;
     actorSub: string;
-    role: 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN' | 'SYSTEM';
+    role: 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN';
   }
 ): Promise<ResourceAuthResult> {
   const tenantId = assertUuid(input.tenantId, 'TENANT_ID').toLowerCase();
@@ -565,7 +565,7 @@ export async function verifySponsorWalletAccess(
     tenantId: string;
     walletId: string;
     actorSub: string;
-    role: 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN' | 'SYSTEM';
+    role: 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN';
   }
 ): Promise<ResourceAuthResult> {
   const tenantId = assertUuid(input.tenantId, 'TENANT_ID').toLowerCase();

@@ -1610,6 +1610,7 @@ export const venueCoverageItemSchema = z.object({
   radiusMeters: z.nullable(safePosIntSchema),
   venueMapped: z.boolean(),
   committedHeadcount: z.optional(z.nullable(safeNonNegIntSchema)),
+  committedHeadcountBand: z.optional(venueCoverageWorkerBucketSchema),
   workerCounts: z.object({
     assigned: venueCoverageWorkerBucketSchema,
     arrived: venueCoverageWorkerBucketSchema,

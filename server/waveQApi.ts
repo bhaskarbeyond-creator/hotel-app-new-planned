@@ -1235,9 +1235,18 @@ export async function handleWaveQRequest(
                  gn.note_number AS invoice_number,
                  gn.issue_date::text AS issue_date_text,
                  gi.sac_code,
-                 0::int AS gst_rate_bps,
-                 gn.amount_paise::bigint AS taxable_paise,
-                 0::bigint AS gst_paise,
+                 CASE
+                   WHEN gi.taxable_paise > 0 THEN ROUND((gi.gst_paise::numeric * 10000) / gi.taxable_paise)::int
+                   ELSE 0
+                 END AS gst_rate_bps,
+                 (gn.amount_paise::bigint - CASE
+                   WHEN gi.total_paise > 0 THEN ROUND((gn.amount_paise::numeric * gi.gst_paise) / gi.total_paise)::bigint
+                   ELSE 0::bigint
+                 END) AS taxable_paise,
+                 CASE
+                   WHEN gi.total_paise > 0 THEN ROUND((gn.amount_paise::numeric * gi.gst_paise) / gi.total_paise)::bigint
+                   ELSE 0::bigint
+                 END AS gst_paise,
                  gn.amount_paise::bigint AS total_paise,
                  gi.invoice_number AS reference_invoice_number,
                  gn.reason
@@ -1267,7 +1276,7 @@ export async function handleWaveQRequest(
         }
       );
       sendOk(res, 200, {
-        source: 'PG16_LIVE',
+        source: 'DB_QUERY',
         note: TALLY_EXPORT_NOTE,
         workerFeePaise: 0,
         rowCount: rows.length,

@@ -2095,71 +2095,12 @@ export async function handleWaveXRequest(
         sendErr(res, 400, 'INVALID_INPUT', bonusCheck.error);
         return true;
       }
-      const bookingId = parsed.data.bookingId.toLowerCase();
-      const targetWorkerId = parsed.data.workerId.toLowerCase();
-
-      const pool = await requireSafePool(res, ctx);
-      if (!pool) return true;
-
-      const result = await withTenantTx(
-        pool,
-        { tenantId: principal.tenantId, role: ctx.txRole },
-        async (client) => {
-          const access = await assertBookingActorAccess(client, principal.tenantId, bookingId, principal);
-          if (!access.ok) {
-            return { kind: access.kind };
-          }
-
-          // Strictly guard status = 'SCHEDULED_SANDBOX' and scope to a single workerId.
-          const updQ = await client.query(
-            `UPDATE atithi_product_v1.worker_payout_trackers
-             SET bonus_paise = $3,
-                 updated_at = now()
-             WHERE tenant_id = $1
-               AND booking_id = $2
-               AND status = 'SCHEDULED_SANDBOX'
-               AND worker_id = $4
-             RETURNING id, worker_id, gross_amount_paise, worker_fee_paise, bonus_paise, status`,
-            [principal.tenantId, bookingId, bonusCheck.value, targetWorkerId]
-          );
-          return {
-            kind: 'UPDATED' as const,
-            rows: (updQ.rows as Array<Record<string, unknown>>).map((r) => ({
-              id: String(r.id),
-              workerId: String(r.worker_id),
-              grossAmountPaise: Number(r.gross_amount_paise),
-              workerFeePaise: Number(r.worker_fee_paise),
-              bonusPaise: Number(r.bonus_paise),
-              status: String(r.status),
-            })),
-          };
-        }
+      sendErr(
+        res,
+        503,
+        'FEATURE_HELD_PENDING_035',
+        'Payout appreciation bonus mutations require checker approval and step-up MFA (held pending migration 035).'
       );
-
-      if (result.kind === 'NOT_FOUND') {
-        sendErr(res, 404, 'BOOKING_NOT_FOUND', 'Booking not found in this tenant');
-        return true;
-      }
-      if (result.kind === 'FORBIDDEN') {
-        sendErr(res, 403, 'FORBIDDEN', 'Only the booking owner or ADMIN may set an appreciation bonus');
-        return true;
-      }
-      if (result.kind === 'AGENCY_NOT_ASSIGNED') {
-        sendErr(res, 403, 'AGENCY_NOT_ASSIGNED', 'Agency is not assigned to this booking');
-        return true;
-      }
-      if (result.kind !== 'UPDATED') {
-        sendErr(res, 500, 'INTERNAL_ERROR', 'Unexpected payout bonus state');
-        return true;
-      }
-      sendOk(res, 200, {
-        bookingId,
-        workerId: targetWorkerId,
-        bonusPaise: bonusCheck.value,
-        updatedCount: result.rows.length,
-        workerFeePaiseLocked: 0,
-        trackers: result.rows,
-      });
       return true;
     }
 

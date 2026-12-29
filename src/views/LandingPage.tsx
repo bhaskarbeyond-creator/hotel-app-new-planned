@@ -53,14 +53,14 @@ const ROLE_CARDS: readonly RoleCardSpec[] = [
     kicker: '₹0 Worker Fee Forever',
     title: 'Hospitality Crew',
     description:
-      'View upcoming shifts in English, Telugu, or Hindi, scan gate QR even in low-signal basements, and track direct-bank DBT payouts with zero wallet.',
+      'View upcoming shifts in English, Telugu, or Hindi, scan gate QR even in low-signal basements, and preview planned direct-bank DBT payouts with zero wallet (sandbox only — not yet live for real settlement).',
     ctaLabel: 'Sign In as Hospitality Crew',
   },
 ];
 
 const PILLARS: readonly { label: string; value: string }[] = [
   { label: 'Worker fee deduction', value: '₹0 forever' },
-  { label: 'Worker wallet', value: 'None · Direct bank DBT' },
+  { label: 'Worker wallet', value: 'None · Planned direct bank DBT (sandbox only)' },
   { label: 'Languages', value: 'EN · తె · हि' },
   { label: 'Timezone & currency', value: 'INR · Asia/Kolkata' },
 ];
@@ -120,7 +120,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   data-testid="landing-honesty-strip"
                   className="font-semibold text-[var(--ao-ink)]"
                 >
-                  ₹0 worker fee forever · No worker wallet · Direct bank DBT
+                  ₹0 worker fee forever · No worker wallet · Direct bank DBT (planned — not yet live for real settlement)
                 </span>.
               </p>
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -199,7 +199,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 <div className="max-w-full flex flex-wrap">
                   <ZeroFeeTrustShield
                     compact
-                    label="₹0 Worker Fee · Direct Bank DBT"
+                    label="₹0 Worker Fee · Planned Direct Bank DBT (Not Yet Live)"
                     className="max-w-full"
                   />
                 </div>
@@ -286,7 +286,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
       <footer className="border-t border-[var(--ao-border)] bg-[var(--ao-surface)]">
         <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--ao-muted)] text-center sm:text-left">
           <span>AtithiOps · Banquet &amp; Event Staffing Trust OS · INR · Asia/Kolkata</span>
-          <span>₹0 worker fee forever · No worker wallet · Direct bank DBT</span>
+          <span>₹0 worker fee forever · No worker wallet · Direct bank DBT (planned — not yet live)</span>
         </div>
       </footer>
     </div>

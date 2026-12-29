@@ -9,31 +9,32 @@ import { I18nProvider, SUPPORTED_LANGUAGES, useI18n, type I18nKey } from './i18n
 import type { ClientSessionUser } from './domain/productApiClient';
 import { BrandMonogram } from './ui/BrandMonogram';
 
-// P1-PERF-01: Route/tab-level code-splitting so entry bundle stays fast on budget Android (<=150 KB gz)
-const ExecutiveView = lazy(() =>
-  import('./views/ExecutiveView').then((m) => ({ default: m.ExecutiveView }))
-);
-const AuditView = lazy(() =>
-  import('./views/AuditView').then((m) => ({ default: m.AuditView }))
-);
-const CommercialView = lazy(() =>
-  import('./views/CommercialView').then((m) => ({ default: m.CommercialView }))
-);
-const ArchitectureView = lazy(() =>
-  import('./views/ArchitectureView').then((m) => ({ default: m.ArchitectureView }))
-);
-const PrototypeView = lazy(() =>
-  import('./views/PrototypeView').then((m) => ({ default: m.PrototypeView }))
-);
-const WireframesView = lazy(() =>
-  import('./views/WireframesView').then((m) => ({ default: m.WireframesView }))
-);
+// P1-PERF-01 & P0-05: Workbench-only views live behind inline import.meta.env.DEV so prod builds tree-shake sqlSchema.ts
+const ExecutiveView = import.meta.env.DEV
+  ? lazy(() => import('./views/ExecutiveView').then((m) => ({ default: m.ExecutiveView })))
+  : null;
+const AuditView = import.meta.env.DEV
+  ? lazy(() => import('./views/AuditView').then((m) => ({ default: m.AuditView })))
+  : null;
+const CommercialView = import.meta.env.DEV
+  ? lazy(() => import('./views/CommercialView').then((m) => ({ default: m.CommercialView })))
+  : null;
+const ArchitectureView = import.meta.env.DEV
+  ? lazy(() => import('./views/ArchitectureView').then((m) => ({ default: m.ArchitectureView })))
+  : null;
+const PrototypeView = import.meta.env.DEV
+  ? lazy(() => import('./views/PrototypeView').then((m) => ({ default: m.PrototypeView })))
+  : null;
+const WireframesView = import.meta.env.DEV
+  ? lazy(() => import('./views/WireframesView').then((m) => ({ default: m.WireframesView })))
+  : null;
 const ProductShellView = lazy(() =>
   import('./views/ProductShellView').then((m) => ({ default: m.ProductShellView }))
 );
-const EnterpriseHubView = lazy(() =>
-  import('./views/EnterpriseHubView').then((m) => ({ default: m.EnterpriseHubView }))
-);
+const EnterpriseHubView = import.meta.env.DEV
+  ? lazy(() => import('./views/EnterpriseHubView').then((m) => ({ default: m.EnterpriseHubView })))
+  : null;
+const loadZipPackager = import.meta.env.DEV ? () => import('./utils/zipPackager') : null;
 const LandingPage = lazy(() =>
   import('./views/LandingPage').then((m) => ({ default: m.LandingPage }))
 );
@@ -62,7 +63,9 @@ export type AppViewMode = 'product' | 'engineering';
 type AppRoute = { mode: 'landing' | 'standalone' | 'workbench'; roleHint?: ClientSessionUser['role'] };
 
 const parseAppRoute = (p: string, s: string): AppRoute => {
-  if (/^\/dev(\/|$)/i.test(p) || /[?&]workbench=1\b/.test(s)) return { mode: 'workbench' };
+  if (import.meta.env.DEV && (/^\/dev(\/|$)/i.test(p) || /[?&]workbench=1\b/.test(s))) {
+    return { mode: 'workbench' };
+  }
   if (/^\/(admin|hq)\/?$/i.test(p)) return { mode: 'standalone', roleHint: 'ADMIN' };
   if (/^\/buyer\/?$/i.test(p)) return { mode: 'standalone', roleHint: 'BUYER' };
   if (/^\/agency\/?$/i.test(p)) return { mode: 'standalone', roleHint: 'AGENCY' };
@@ -155,10 +158,11 @@ function AppShell() {
   };
 
   const handleDownloadZip = async () => {
+    if (!import.meta.env.DEV || !loadZipPackager) return;
     setZipLoading(true);
     setZipError('');
     try {
-      const { generateAndDownloadV122Zip } = await import('./utils/zipPackager');
+      const { generateAndDownloadV122Zip } = await loadZipPackager();
       const summary = await generateAndDownloadV122Zip();
       setZipSummary(summary);
     } catch (err) {
@@ -199,7 +203,7 @@ function AppShell() {
     onAudienceChange: setProductAudience,
   };
 
-  if (route.mode !== 'workbench') {
+  if (!import.meta.env.DEV || route.mode !== 'workbench') {
     return (
       <AppErrorBoundary key={route.mode}>
         <Suspense fallback={<ViewChunkFallback />}>
@@ -418,13 +422,17 @@ function AppShell() {
 
           <AppErrorBoundary key={section}>
             <Suspense fallback={<ViewChunkFallback />}>
-              {section === 'executive' && <ExecutiveView onJumpTo={navigate} />}
-              {section === 'audit' && <AuditView />}
-              {section === 'commercial' && <CommercialView />}
-              {section === 'architecture' && <ArchitectureView />}
-              {section === 'prototype' && <PrototypeView />}
-              {section === 'wireframes' && <WireframesView viewMode={viewMode} />}
-              {section === 'hub' && (
+              {import.meta.env.DEV && ExecutiveView && section === 'executive' && (
+                <ExecutiveView onJumpTo={navigate} />
+              )}
+              {import.meta.env.DEV && AuditView && section === 'audit' && <AuditView />}
+              {import.meta.env.DEV && CommercialView && section === 'commercial' && <CommercialView />}
+              {import.meta.env.DEV && ArchitectureView && section === 'architecture' && <ArchitectureView />}
+              {import.meta.env.DEV && PrototypeView && section === 'prototype' && <PrototypeView />}
+              {import.meta.env.DEV && WireframesView && section === 'wireframes' && (
+                <WireframesView viewMode={viewMode} />
+              )}
+              {import.meta.env.DEV && EnterpriseHubView && section === 'hub' && (
                 <EnterpriseHubView
                   authToken={productAuthToken}
                   currentUserId={productAuthUser?.sub ?? null}

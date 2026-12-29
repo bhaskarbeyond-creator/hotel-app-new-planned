@@ -85,41 +85,6 @@ const ATTENDANCE_POLL_INTERVAL_MS = 15_000;
 const COVERAGE_WINDOW_BACK_DAYS = 1;
 const COVERAGE_WINDOW_FORWARD_DAYS = 7;
 
-const PREVIEW_MUSTER_ROWS: readonly MusterRoleRow[] = [
-  {
-    roleCode: 'BANQUET_CAPTAIN',
-    roleLabel: 'Banquet Captain',
-    committed: 2,
-    arrived: 2,
-    replacementEta: null,
-    updatedAt: '17:58 IST',
-  },
-  {
-    roleCode: 'BANQUET_SERVER',
-    roleLabel: 'Banquet Server',
-    committed: 12,
-    arrived: 10,
-    replacementEta: '18:25 IST (2 standby en route)',
-    updatedAt: '18:02 IST',
-  },
-  {
-    roleCode: 'BUFFET_RUNNER',
-    roleLabel: 'Buffet Runner',
-    committed: 8,
-    arrived: 8,
-    replacementEta: null,
-    updatedAt: '18:00 IST',
-  },
-  {
-    roleCode: 'BARTENDER',
-    roleLabel: 'Bartender',
-    committed: 4,
-    arrived: 3,
-    replacementEta: '18:40 IST (pending agency confirm)',
-    updatedAt: '18:03 IST',
-  },
-];
-
 const COVERAGE_BAND_TONE: Record<ClientVenueCoverageBand, StatusPillTone> = {
   UNKNOWN: 'neutral',
   SUPPRESSED: 'neutral',
@@ -783,8 +748,8 @@ export function BuyerMusterPanel({
     [liveSummaryRows, lang]
   );
 
-  const activeRows = rows ?? (isLiveSession ? mappedLiveMusterRows : PREVIEW_MUSTER_ROWS);
-  const headcountsArePreview = !rows && !isLiveSession;
+  const activeRows = rows ?? (isLiveSession ? mappedLiveMusterRows : []);
+  const headcountsArePreview = false;
   const isAttendanceLoading =
     isLiveSession &&
     !hasExplicitRowsProp &&
@@ -801,10 +766,10 @@ export function BuyerMusterPanel({
     !coverageLoading &&
     (liveFeedUnavailable || (isLiveSession && activeRows.length === 0));
   const hideUnverifiedTotals = attendanceDataUnavailable || isAttendanceLoading;
-  const usingPreview = !isLiveSession && !rows;
+  const usingPreview = false;
   const lastFetchedLabel = lastFetchedIso ? formatIstTimestampFromIso(lastFetchedIso, lang) : null;
   const resolvedSnapshotLabel =
-    snapshotLabel ?? (usingPreview ? copy.previewSnapshot : lastFetchedLabel ?? copy.unavailableShort);
+    snapshotLabel ?? (lastFetchedLabel ?? copy.unavailableShort);
   const hasAuthoritativeBooking = Boolean(
     effectiveBookingId && isAuthoritativeShiftId(effectiveBookingId)
   );
@@ -1638,7 +1603,7 @@ export function BuyerMusterPanel({
                           <span>
                             {copy.committedLabel}:{' '}
                             {item.suppressed || item.committedHeadcount == null
-                              ? '<5'
+                              ? (item.committedHeadcountBand?.band ?? '<5')
                               : item.committedHeadcount}
                           </span>
                           <span>{copy.assignedBandLabel}: {item.workerCounts.assigned.band}</span>

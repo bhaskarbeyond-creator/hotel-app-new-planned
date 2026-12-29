@@ -24,9 +24,9 @@ import {
   type QueryablePool,
 } from './db';
 import {
-  authenticateRequest,
   requireRoles,
   resolveSessionSecret,
+  type AuthRole,
 } from './auth';
 import {
   SPONSOR_TIER_PRICING_PAISE,
@@ -61,6 +61,7 @@ import { evaluateContactChannelPolicy, scanAndRedactMessage } from '../src/domai
 import { signFloorOverrideApproval, type SaasTierCode } from '../src/domain/promotions';
 import { SUBMISSION_UNKNOWN_MARKER } from './payoutWorker';
 import {
+  authenticateProductRequest,
   createProductApiContext,
   handleProductApiRequest,
   type ProductRepository,
@@ -92,7 +93,6 @@ import { handleAttendanceCoverageRequest } from './attendanceCoverageApi';
 import { handleStandbyReplacementRequest } from './standbyReplacementApi';
 import { handleUnifiedApprovalsRequest } from './unifiedApprovalsApi';
 import { handleSafetySosRequest } from './safetySosApi';
-import { handleStandbyCalloutsRequest } from './standbyCalloutsApi';
 import { createLogger } from './logger';
 import {
   parseWhatsAppWebhookPayload,
@@ -185,7 +185,6 @@ function normalizeRouteLabel(pathname: string): string {
     return '/api/v1/approvals/:route';
   }
   if (pathname.startsWith('/api/v1/safety/')) return '/api/v1/safety/:route';
-  if (pathname.startsWith('/api/v1/standby-callouts/')) return '/api/v1/standby-callouts/:route';
   if (pathname.startsWith('/api/v1/')) return '/api/v1/:route';
   return '/:unmatched';
 }
@@ -365,7 +364,7 @@ async function readRawBody(req: IncomingMessage): Promise<string> {
   return (await readRawBodyBytes(req)).toString('utf8');
 }
 
-export function createAtithiOpsServer(config?: ServerConfig): http.Server {
+export function createAtithiOpsRequestListener(config?: ServerConfig): http.RequestListener {
   const paymentMode = config?.paymentProvider ?? process.env.PAYMENT_PROVIDER ?? 'UNCONFIGURED';
   const webhookSecret = config?.razorpayWebhookSecret ?? process.env.RAZORPAY_WEBHOOK_SECRET ?? '';
   const internalApiToken = config?.internalApiToken ?? process.env.INTERNAL_API_TOKEN ?? '';
@@ -499,7 +498,40 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
     level: config?.logLevel ?? (nodeEnv === 'test' ? 'silent' : (process.env.LOG_LEVEL ?? 'info')),
   });
 
-  return http.createServer(async (req, res) => {
+  const authenticateDurableRoles = async (
+    req: IncomingMessage,
+    allowedRoles: readonly AuthRole[]
+  ): Promise<
+    | { ok: true; ctx: { sub: string; tenantId: string; role: AuthRole } }
+    | { ok: false; status: 401 | 403; error: string }
+  > => {
+    const auth = await authenticateProductRequest(req, productApiCtx);
+    if (!auth.ok) {
+      return { ok: false, status: auth.status, error: auth.error };
+    }
+    const roleCheck = requireRoles(
+      {
+        sub: auth.claims.sub,
+        tenantId: auth.claims.tenantId,
+        role: auth.claims.role,
+        exp: auth.claims.exp,
+      },
+      allowedRoles
+    );
+    if (!roleCheck.ok) {
+      return { ok: false, status: roleCheck.status, error: roleCheck.error };
+    }
+    return {
+      ok: true,
+      ctx: {
+        sub: auth.claims.sub,
+        tenantId: auth.claims.tenantId,
+        role: auth.claims.role,
+      },
+    };
+  };
+
+  return async (req, res) => {
     const startMs = Date.now();
     // H-09: Use a single server-generated UUID for both X-Request-Id response header and logger reqId
     const reqId = crypto.randomUUID();
@@ -825,17 +857,6 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         return;
       }
 
-      if (
-        url.startsWith('/api/v1/standby-callouts/') &&
-        (await handleStandbyCalloutsRequest(req, res, {
-          pool: activePgPool,
-          productApiCtx,
-          txRole: 'app_runtime',
-        }))
-      ) {
-        return;
-      }
-
       if (url.startsWith('/api/v1/') && (await handleProductApiRequest(req, res, productApiCtx))) {
         return;
       }
@@ -944,23 +965,20 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         return;
       }
 
-      // V14.48.2 H-13/H-14: ADMIN/SYSTEM-only WhatsApp template send with consent, idempotency, and per-tenant rate limit
+      // V14.48.2 H-13/H-14: ADMIN-only WhatsApp template send with consent, idempotency, and per-tenant rate limit
       if (method === 'POST' && url === '/api/integrations/whatsapp/send') {
         if (!sessionSecret) {
           sendJson(res, 503, { error: 'AUTH_NOT_CONFIGURED' });
           return;
         }
-        const auth = requireRoles(
-          authenticateRequest(req, { secret: sessionSecret }),
-          ['ADMIN', 'SYSTEM']
-        );
+        const auth = await authenticateDurableRoles(req, ['ADMIN']);
         if (!auth.ok) {
           sendJson(res, auth.status, {
             error: auth.error,
             message:
               auth.status === 403
-                ? 'ADMIN or SYSTEM role required for WhatsApp dispatch.'
-                : 'Internal engine session Bearer token required for WhatsApp dispatch.',
+                ? 'ADMIN role required for WhatsApp dispatch.'
+                : 'Active authenticated session required for WhatsApp dispatch.',
           });
           return;
         }
@@ -1175,14 +1193,11 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 503, { error: 'AUTH_NOT_CONFIGURED' });
           return;
         }
-        const auth = requireRoles(
-          authenticateRequest(req, { secret: sessionSecret }),
-          ['BUYER', 'AGENCY', 'ADMIN']
-        );
+        const auth = await authenticateDurableRoles(req, ['BUYER', 'AGENCY', 'ADMIN']);
         if (!auth.ok) {
           sendJson(res, auth.status, {
             error: auth.error,
-            message: 'Internal engine session Bearer token required for order creation.',
+            message: 'Active authenticated session required for order creation.',
           });
           return;
         }
@@ -1260,14 +1275,11 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 503, { error: 'AUTH_NOT_CONFIGURED' });
           return;
         }
-        const auth = requireRoles(
-          authenticateRequest(req, { secret: sessionSecret }),
-          ['BUYER', 'AGENCY', 'ADMIN']
-        );
+        const auth = await authenticateDurableRoles(req, ['BUYER', 'AGENCY', 'ADMIN']);
         if (!auth.ok) {
           sendJson(res, auth.status, {
             error: auth.error,
-            message: 'Internal engine session Bearer token required for draft PDF generation.',
+            message: 'Active authenticated session required for draft PDF generation.',
           });
           return;
         }
@@ -2039,10 +2051,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 503, { error: 'QR_REDEEM_NOT_CONFIGURED' });
           return;
         }
-        const auth = requireRoles(
-          authenticateRequest(req, { secret: sessionSecret }),
-          ['AGENCY', 'ADMIN']
-        );
+        const auth = await authenticateDurableRoles(req, ['AGENCY', 'ADMIN']);
         if (!auth.ok) {
           sendJson(res, auth.status, { error: auth.error });
           return;
@@ -2119,10 +2128,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 503, { error: 'AUTH_NOT_CONFIGURED' });
           return;
         }
-        const auth = requireRoles(
-          authenticateRequest(req, { secret: sessionSecret }),
-          ['ADMIN', 'SYSTEM']
-        );
+        const auth = await authenticateDurableRoles(req, ['ADMIN']);
         if (!auth.ok) {
           sendJson(res, auth.status, { error: auth.error });
           return;
@@ -2263,10 +2269,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 503, { error: 'AUTH_NOT_CONFIGURED' });
           return;
         }
-        const auth = requireRoles(
-          authenticateRequest(req, { secret: sessionSecret }),
-          ['ADMIN', 'SYSTEM']
-        );
+        const auth = await authenticateDurableRoles(req, ['ADMIN']);
         if (!auth.ok) {
           sendJson(res, auth.status, { error: auth.error });
           return;
@@ -2353,10 +2356,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 503, { error: 'AUTH_NOT_CONFIGURED' });
           return;
         }
-        const auth = requireRoles(
-          authenticateRequest(req, { secret: sessionSecret }),
-          ['BUYER', 'AGENCY', 'WORKER', 'ADMIN']
-        );
+        const auth = await authenticateDurableRoles(req, ['BUYER', 'AGENCY', 'WORKER', 'ADMIN']);
         if (!auth.ok) {
           sendJson(res, auth.status, { error: auth.error });
           return;
@@ -2438,10 +2438,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           sendJson(res, 503, { error: 'AUTH_NOT_CONFIGURED' });
           return;
         }
-        const auth = requireRoles(
-          authenticateRequest(req, { secret: sessionSecret }),
-          ['BUYER', 'ADMIN']
-        );
+        const auth = await authenticateDurableRoles(req, ['BUYER', 'ADMIN']);
         if (!auth.ok) {
           sendJson(res, auth.status, { error: auth.error });
           return;
@@ -2600,7 +2597,11 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
       logger.error({ reqId, method, route: routeLabel, err }, 'unhandled_server_error');
       sendJson(res, 500, { error: 'INTERNAL_SERVER_ERROR' });
     }
-  });
+  };
+}
+
+export function createAtithiOpsServer(config?: ServerConfig): http.Server {
+  return http.createServer(createAtithiOpsRequestListener(config));
 }
 
 // Start standalone when invoked directly: `npx tsx server/index.ts`

@@ -1034,8 +1034,16 @@ export async function handleSafetySosRequest(
           });
         }
 
-        const totalSos = Number((sosStats.rows[0] as { total_cnt?: unknown } | undefined)?.total_cnt ?? 0);
-        const ackedSos = Number((sosStats.rows[0] as { acked_cnt?: unknown } | undefined)?.acked_cnt ?? 0);
+        const openIncidentsRaw = Number((incStats.rows[0] as { open_cnt?: unknown } | undefined)?.open_cnt ?? 0);
+        const underReviewIncidentsRaw = Number((incStats.rows[0] as { review_cnt?: unknown } | undefined)?.review_cnt ?? 0);
+        const closedIncidentsRaw = Number((incStats.rows[0] as { closed_cnt?: unknown } | undefined)?.closed_cnt ?? 0);
+        const totalSosRaw = Number((sosStats.rows[0] as { total_cnt?: unknown } | undefined)?.total_cnt ?? 0);
+        const ackedSosRaw = Number((sosStats.rows[0] as { acked_cnt?: unknown } | undefined)?.acked_cnt ?? 0);
+        const unackedSosRaw = Math.max(0, totalSosRaw - ackedSosRaw);
+        const pendingDpdpRequestsRaw = Number((dpdpRes.rows[0] as { pending_cnt?: unknown } | undefined)?.pending_cnt ?? 0);
+
+        const suppressBelowK = (count: number): number | null =>
+          count >= K_ANONYMITY_MIN_K ? count : null;
 
         return {
           role: principal.role,
@@ -1043,14 +1051,24 @@ export async function handleSafetySosRequest(
           exactGpsExposed: false as const,
           rawPiiExposed: false as const,
           minK: K_ANONYMITY_MIN_K,
-          openIncidents: Number((incStats.rows[0] as { open_cnt?: unknown } | undefined)?.open_cnt ?? 0),
-          underReviewIncidents: Number((incStats.rows[0] as { review_cnt?: unknown } | undefined)?.review_cnt ?? 0),
-          closedIncidents: Number((incStats.rows[0] as { closed_cnt?: unknown } | undefined)?.closed_cnt ?? 0),
-          totalSos,
-          ackedSos,
-          unackedSos: Math.max(0, totalSos - ackedSos),
-          openAppeals,
-          pendingDpdpRequests: Number((dpdpRes.rows[0] as { pending_cnt?: unknown } | undefined)?.pending_cnt ?? 0),
+          openIncidents: suppressBelowK(openIncidentsRaw),
+          underReviewIncidents: suppressBelowK(underReviewIncidentsRaw),
+          closedIncidents: suppressBelowK(closedIncidentsRaw),
+          totalSos: suppressBelowK(totalSosRaw),
+          ackedSos: suppressBelowK(ackedSosRaw),
+          unackedSos: suppressBelowK(unackedSosRaw),
+          openAppeals: suppressBelowK(openAppeals),
+          pendingDpdpRequests: suppressBelowK(pendingDpdpRequestsRaw),
+          cohortBands: {
+            openIncidents: applyKAnonymityBucket(openIncidentsRaw, K_ANONYMITY_MIN_K),
+            underReviewIncidents: applyKAnonymityBucket(underReviewIncidentsRaw, K_ANONYMITY_MIN_K),
+            closedIncidents: applyKAnonymityBucket(closedIncidentsRaw, K_ANONYMITY_MIN_K),
+            totalSos: applyKAnonymityBucket(totalSosRaw, K_ANONYMITY_MIN_K),
+            ackedSos: applyKAnonymityBucket(ackedSosRaw, K_ANONYMITY_MIN_K),
+            unackedSos: applyKAnonymityBucket(unackedSosRaw, K_ANONYMITY_MIN_K),
+            openAppeals: applyKAnonymityBucket(openAppeals, K_ANONYMITY_MIN_K),
+            pendingDpdpRequests: applyKAnonymityBucket(pendingDpdpRequestsRaw, K_ANONYMITY_MIN_K),
+          },
           poshAcknowledged,
           zoneSupplyBands,
         };

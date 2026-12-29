@@ -686,13 +686,22 @@ export async function handleWaveBRequest(
         }
         const input = parsed.data;
 
-        // Wave B.1 strict separation of duties: only ADMIN may set FINANCE_APPROVED
+        // Wave B.1 strict separation of duties: only ADMIN may request FINANCE_APPROVED
         if (principal.role !== 'ADMIN' && input.status === 'FINANCE_APPROVED') {
           sendErr(
             res,
             403,
             'FORBIDDEN_STATUS_FOR_ROLE',
             'Only ADMIN may approve FINANCE_APPROVED shift closes'
+          );
+          return true;
+        }
+        if (input.status === 'FINANCE_APPROVED') {
+          sendErr(
+            res,
+            503,
+            'FEATURE_HELD_PENDING_035',
+            'Single-admin FINANCE_APPROVED shift close and payout tracker queuing are held pending migration 035 multi-party approval.'
           );
           return true;
         }
@@ -781,223 +790,7 @@ export async function handleWaveBRequest(
             ]
           );
 
-          let payoutTrackersQueued = 0;
-          let reconciliation: {
-            approvedHeadcount: number;
-            alreadyQueuedCount: number;
-            remainingSlotsBeforeClose: number;
-            eligibleWorkerCount: number;
-            verifiedAttendanceCount: number;
-            unverifiedExcludedCount: number;
-            excessAssignmentsExcluded: number;
-            headcountShortfall: number;
-          } | null = null;
-
-          if (principal.role === 'ADMIN' && input.status === 'FINANCE_APPROVED') {
-            const tblCheck = await client.query(
-              `SELECT
-                 to_regclass('atithi_product_v1.worker_payout_trackers') AS trackers_tbl,
-                 to_regclass('atithi_product_v1.shift_quotes') AS quotes_tbl,
-                 to_regclass('atithi_product_v1.worker_shift_assignments') AS wsa_tbl,
-                 to_regclass('atithi_product_v1.attendance_events') AS attendance_tbl`
-            );
-            const tblRow = tblCheck.rows[0] as
-              | {
-                  trackers_tbl?: string | null;
-                  quotes_tbl?: string | null;
-                  wsa_tbl?: string | null;
-                  attendance_tbl?: string | null;
-                }
-              | undefined;
-            if (tblRow?.trackers_tbl) {
-              // Serialize concurrent FINANCE_APPROVED closes for the same booking so
-              // cumulative approvedHeadcount cap cannot race.
-              await client.query(
-                `SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2, 0))`,
-                [principal.tenantId, bookingId]
-              );
-
-              const queuedRes = await client.query(
-                `SELECT COUNT(*)::int AS cnt
-                 FROM atithi_product_v1.worker_payout_trackers
-                 WHERE tenant_id = $1 AND booking_id = $2`,
-                [principal.tenantId, bookingId]
-              );
-              const alreadyQueuedCount = Number(queuedRes.rows[0]?.cnt ?? 0);
-              const remainingSlots = Math.max(0, input.approvedHeadcount - alreadyQueuedCount);
-
-              const hasAttendanceTable = Boolean(tblRow.attendance_tbl);
-              const hasCheckInExpr = hasAttendanceTable
-                ? `EXISTS (
-                     SELECT 1
-                     FROM atithi_product_v1.attendance_events ae
-                     WHERE ae.tenant_id = a.tenant_id
-                       AND ae.booking_id = a.booking_id
-                       AND ae.assignment_id = a.id
-                       AND ae.event_type = 'CHECK_IN'
-                   )`
-                : `false`;
-              const hasCheckOutExpr = hasAttendanceTable
-                ? `EXISTS (
-                     SELECT 1
-                     FROM atithi_product_v1.attendance_events ae
-                     WHERE ae.tenant_id = a.tenant_id
-                       AND ae.booking_id = a.booking_id
-                       AND ae.assignment_id = a.id
-                       AND ae.event_type = 'CHECK_OUT'
-                   )`
-                : `false`;
-              // Note: `atithi_product_v1.attendance_events` stores check-in time in `recorded_at`.
-              const firstCheckInExpr = hasAttendanceTable
-                ? `(
-                     SELECT MIN(ae.recorded_at)
-                     FROM atithi_product_v1.attendance_events ae
-                     WHERE ae.tenant_id = a.tenant_id
-                       AND ae.booking_id = a.booking_id
-                       AND ae.assignment_id = a.id
-                       AND ae.event_type = 'CHECK_IN'
-                   )`
-                : `NULL::timestamptz`;
-
-              const wsaUnionSql = tblRow.wsa_tbl
-                ? `UNION ALL
-                   SELECT
-                     wsa.worker_user_id AS worker_id,
-                     wsa.agency_user_id,
-                     false AS has_check_in,
-                     false AS has_check_out,
-                     NULL::timestamptz AS first_check_in_at
-                   FROM atithi_product_v1.worker_shift_assignments wsa
-                   WHERE wsa.tenant_id = $1
-                     AND wsa.booking_id = $2
-                     AND wsa.status IN ('ACTIVE', 'CONFIRMED')`
-                : '';
-
-              const quotesJoinSql = tblRow.quotes_tbl
-                ? `LEFT JOIN atithi_product_v1.shift_quotes sq
-                     ON sq.tenant_id = $1
-                    AND sq.booking_id = $2
-                    AND sq.agency_user_id = er.agency_user_id
-                    AND sq.status = 'ACCEPTED'`
-                : '';
-              const quoteAggExpr = tblRow.quotes_tbl
-                ? `GREATEST(0, COALESCE(MAX(sq.quoted_rate_paise), 0))::bigint`
-                : `0::bigint`;
-
-              const eligibleCteSql = `
-                WITH eligible_raw AS (
-                  SELECT
-                    w.user_id AS worker_id,
-                    w.agency_id AS agency_user_id,
-                    ${hasCheckInExpr} AS has_check_in,
-                    ${hasCheckOutExpr} AS has_check_out,
-                    ${firstCheckInExpr} AS first_check_in_at
-                  FROM atithi_product_v1.assignments a
-                  JOIN atithi_product_v1.workers w
-                    ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
-                  WHERE a.tenant_id = $1
-                    AND a.booking_id = $2
-                    AND a.status = 'ACCEPTED'
-                    AND w.user_id IS NOT NULL
-                  ${wsaUnionSql}
-                ),
-                eligible_ranked AS (
-                  SELECT
-                    er.worker_id,
-                    BOOL_OR(er.has_check_in) AS has_check_in,
-                    BOOL_OR(er.has_check_out) AS has_check_out,
-                    MIN(er.first_check_in_at) AS first_check_in_at,
-                    EXISTS (
-                      SELECT 1
-                      FROM atithi_product_v1.worker_payout_trackers existing
-                      WHERE existing.tenant_id = $1
-                        AND existing.booking_id = $2
-                        AND existing.worker_id = er.worker_id
-                    ) AS already_queued,
-                    ${quoteAggExpr} AS gross_amount_paise
-                  FROM eligible_raw er
-                  ${quotesJoinSql}
-                  GROUP BY er.worker_id
-                )
-              `;
-
-              const statsRes = await client.query(
-                `${eligibleCteSql}
-                 SELECT
-                   COUNT(*)::int AS eligible_worker_count,
-                   COUNT(*) FILTER (WHERE has_check_in AND has_check_out)::int AS verified_attendance_count,
-                   COUNT(*) FILTER (WHERE NOT has_check_in)::int AS unverified_excluded_count,
-                   COUNT(*) FILTER (WHERE ${hasAttendanceTable ? 'has_check_in AND ' : ''}NOT already_queued)::int AS new_payable_count
-                 FROM eligible_ranked`,
-                [principal.tenantId, bookingId]
-              );
-              const eligibleWorkerCount = Number(statsRes.rows[0]?.eligible_worker_count ?? 0);
-              const verifiedAttendanceCount = Number(statsRes.rows[0]?.verified_attendance_count ?? 0);
-              const unverifiedExcludedCount = hasAttendanceTable
-                ? Number(statsRes.rows[0]?.unverified_excluded_count ?? 0)
-                : 0;
-              const newPayableCount = Number(statsRes.rows[0]?.new_payable_count ?? 0);
-
-              if (remainingSlots > 0) {
-                const insertSql = `
-                  ${eligibleCteSql}
-                  INSERT INTO atithi_product_v1.worker_payout_trackers
-                    (tenant_id, worker_id, shift_close_id, booking_id, bank_account_masked, gross_amount_paise, worker_fee_paise, status)
-                  SELECT
-                    $1,
-                    r.worker_id,
-                    $3,
-                    $2,
-                    '****0000',
-                    r.gross_amount_paise,
-                    0,
-                    'SCHEDULED_SANDBOX'
-                  FROM eligible_ranked r
-                  WHERE ${hasAttendanceTable ? 'r.has_check_in = true AND ' : ''}NOT r.already_queued
-                  ORDER BY
-                    (r.has_check_in AND r.has_check_out) DESC,
-                    r.has_check_in DESC,
-                    r.first_check_in_at ASC NULLS LAST,
-                    r.worker_id ASC
-                  LIMIT $4
-                  ON CONFLICT (tenant_id, worker_id, booking_id) WHERE booking_id IS NOT NULL DO NOTHING
-                `;
-
-                const trackerIns = await client.query(insertSql, [
-                  principal.tenantId,
-                  bookingId,
-                  id,
-                  remainingSlots,
-                ]);
-                payoutTrackersQueued = Number(trackerIns.rowCount ?? 0);
-              }
-
-              const totalQueuedAfter = alreadyQueuedCount + payoutTrackersQueued;
-              reconciliation = {
-                approvedHeadcount: input.approvedHeadcount,
-                alreadyQueuedCount,
-                remainingSlotsBeforeClose: remainingSlots,
-                eligibleWorkerCount,
-                verifiedAttendanceCount,
-                unverifiedExcludedCount,
-                excessAssignmentsExcluded: Math.max(0, newPayableCount - remainingSlots),
-                headcountShortfall: Math.max(0, input.approvedHeadcount - totalQueuedAfter),
-              };
-            } else {
-              reconciliation = {
-                approvedHeadcount: input.approvedHeadcount,
-                alreadyQueuedCount: 0,
-                remainingSlotsBeforeClose: input.approvedHeadcount,
-                eligibleWorkerCount: 0,
-                verifiedAttendanceCount: 0,
-                unverifiedExcludedCount: 0,
-                excessAssignmentsExcluded: 0,
-                headcountShortfall: input.approvedHeadcount,
-              };
-            }
-          }
-
-          return { kind: 'ok' as const, row: ins.rows[0], payoutTrackersQueued, reconciliation };
+          return { kind: 'ok' as const, row: ins.rows[0], payoutTrackersQueued: 0 };
         });
 
         if (txResult.kind === 'not_found') {
@@ -1012,7 +805,6 @@ export async function handleWaveBRequest(
         sendOk(res, 201, {
           ...mapShiftCloseRow(txResult.row),
           payoutTrackersQueued: txResult.payoutTrackersQueued,
-          ...(txResult.reconciliation ? { reconciliation: txResult.reconciliation } : {}),
         });
         return true;
       }

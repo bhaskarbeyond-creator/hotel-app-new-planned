@@ -321,6 +321,15 @@ export function createPgProductRepository(
 
     async createSession(record) {
       await runTx(record.tenantId, async (client) => {
+        const userRoleRes = await client.query<{ role: string }>(
+          `SELECT role
+           FROM atithi_product_v1.users
+           WHERE tenant_id = $1 AND id = $2
+           LIMIT 1`,
+          [record.tenantId, record.userId]
+        );
+        const userRole = userRoleRes.rows[0]?.role ?? null;
+        const idleWindowMs = userRole === 'ADMIN' ? 15 * 60 * 1000 : 30 * 60 * 1000;
         const parsedCreatedMs = Date.parse(record.createdAt);
         const parsedExpiresMs = Date.parse(record.expiresAt);
         const createdMs = Number.isFinite(parsedCreatedMs) ? parsedCreatedMs : Date.now();
@@ -331,7 +340,7 @@ export function createPgProductRepository(
         const idleExpiresMs = Math.min(
           effectiveExpiresMs,
           maxAbsoluteMs,
-          createdMs + 30 * 60 * 1000
+          createdMs + idleWindowMs
         );
         const isRevoked = record.revokedAt !== null;
         await client.query(
@@ -357,18 +366,38 @@ export function createPgProductRepository(
     async isSessionActive(tenantId, jti, tokenHash, expectedRole, nowSec) {
       return runTx(tenantId, async (client) => {
         const r = await client.query<{ ok: number }>(
-          `SELECT 1 AS ok
-           FROM atithi_product_v1.sessions s
-           JOIN atithi_product_v1.users u
-             ON u.tenant_id = s.tenant_id AND u.id = s.user_id
-           WHERE s.tenant_id = $1
-             AND s.jti = $2
-             AND s.token_hash = $3
-             AND s.audience = $4
-             AND s.revoked_at IS NULL
-             AND s.expires_at > to_timestamp($5)
-             AND u.active = true
-             AND u.role = $6`,
+          `WITH eligible AS (
+             SELECT s.tenant_id, s.jti, s.token_hash, s.audience
+             FROM atithi_product_v1.sessions s
+             JOIN atithi_product_v1.users u
+               ON u.tenant_id = s.tenant_id AND u.id = s.user_id
+             WHERE s.tenant_id = $1
+               AND s.jti = $2
+               AND s.token_hash = $3
+               AND s.audience = $4
+               AND s.revoked_at IS NULL
+               AND s.expires_at > to_timestamp($5)
+               AND s.last_seen_at IS NOT NULL
+               AND s.idle_expires_at IS NOT NULL
+               AND s.idle_expires_at > to_timestamp($5)
+               AND s.created_at + INTERVAL '8 hours' > to_timestamp($5)
+               AND u.active = true
+               AND u.role = $6
+           )
+           UPDATE atithi_product_v1.sessions s
+           SET last_seen_at = GREATEST(s.last_seen_at, to_timestamp($5)),
+               idle_expires_at = LEAST(
+                 s.expires_at,
+                 s.created_at + INTERVAL '8 hours',
+                 GREATEST(s.last_seen_at, to_timestamp($5)) +
+                   CASE WHEN $6 = 'ADMIN' THEN INTERVAL '15 minutes' ELSE INTERVAL '30 minutes' END
+               )
+           FROM eligible e
+           WHERE s.tenant_id = e.tenant_id
+             AND s.jti = e.jti
+             AND s.token_hash = e.token_hash
+             AND s.audience = e.audience
+           RETURNING 1 AS ok`,
           [tenantId, jti, tokenHash, PRODUCT_TOKEN_AUDIENCE, nowSec, expectedRole]
         );
         return r.rowCount === 1;
@@ -379,7 +408,9 @@ export function createPgProductRepository(
       await runTx(tenantId, async (client) => {
         await client.query(
           `UPDATE atithi_product_v1.sessions
-           SET revoked_at = COALESCE(revoked_at, now())
+           SET revoked_at = COALESCE(revoked_at, now()),
+               last_seen_at = CASE WHEN revoked_at IS NULL THEN NULL ELSE last_seen_at END,
+               idle_expires_at = CASE WHEN revoked_at IS NULL THEN NULL ELSE idle_expires_at END
            WHERE tenant_id = $1 AND jti = $2 AND token_hash = $3`,
           [tenantId, jti, tokenHash]
         );

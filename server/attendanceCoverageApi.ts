@@ -288,7 +288,8 @@ export function deriveVenueCoverageBand(input: {
     };
   }
   const arrivedBucket = applyKAnonymityBucket(input.arrivedCount, 5);
-  if (arrivedBucket.suppressed) {
+  const committedBucket = applyKAnonymityBucket(input.committedHeadcount, 5);
+  if (arrivedBucket.suppressed || committedBucket.suppressed) {
     return { coverageBand: 'SUPPRESSED', suppressed: true };
   }
   if (input.arrivedCount >= input.committedHeadcount) {
@@ -969,6 +970,8 @@ export async function handleAttendanceCoverageRequest(
             arrivedCount,
           });
 
+          const committedBucket = applyKAnonymityBucket(committedHeadcount, 5);
+
           return {
             bookingId: String(r.id).toLowerCase(),
             propertyId: String(r.property_id).toLowerCase(),
@@ -985,7 +988,8 @@ export async function handleAttendanceCoverageRequest(
                 ? Number(r.radius_meters)
                 : null,
             venueMapped,
-            committedHeadcount: suppressed ? null : committedHeadcount,
+            committedHeadcount: suppressed || committedBucket.suppressed ? null : committedHeadcount,
+            committedHeadcountBand: committedBucket,
             workerCounts: {
               assigned: applyKAnonymityBucket(assignedCount, 5),
               arrived: applyKAnonymityBucket(arrivedCount, 5),

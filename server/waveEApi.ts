@@ -865,6 +865,16 @@ export async function handleWaveERequest(
           return true;
         }
         const fyCode = deriveIndianFyCode(input.issueDate);
+        const adjustmentNoteHeldPending035 = true;
+        if (adjustmentNoteHeldPending035) {
+          sendErr(
+            res,
+            503,
+            'FEATURE_HELD_PENDING_035',
+            'GST adjustment note issuance is held pending migration 035 multi-party approval and GST split schema.'
+          );
+          return true;
+        }
         const pool = await requireSafePool(res, ctx);
         if (!pool) return true;
 
@@ -884,21 +894,19 @@ export async function handleWaveERequest(
             return { kind: 'note_before_invoice' as const };
           }
 
-          if (input.noteKind === 'CN') {
-            // Serialize concurrent CN issuances against this invoice without updating gst_invoices
-            await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
-              `gst_notes:${principal.tenantId}:${input.invoiceId.toLowerCase()}`,
-            ]);
-            const sumQ = await client.query(
-              `SELECT COALESCE(SUM(amount_paise), 0)::text AS cn_total_paise
-               FROM atithi_product_v1.gst_adjustment_notes
-               WHERE invoice_id = $1 AND note_kind = 'CN'`,
-              [input.invoiceId.toLowerCase()]
-            );
-            const existingCnPaise = BigInt(String(sumQ.rows[0]?.cn_total_paise ?? '0'));
-            if (existingCnPaise + BigInt(input.amountPaise) > invoiceTotalPaise) {
-              return { kind: 'exceeds_invoice' as const };
-            }
+          // Serialize both CN and DN issuances with 64-bit hashtextextended lock and cap cumulative totals.
+          await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+            `gst_notes:${principal.tenantId}:${input.invoiceId.toLowerCase()}`,
+          ]);
+          const sumQ = await client.query(
+            `SELECT COALESCE(SUM(amount_paise), 0)::text AS kind_total_paise
+             FROM atithi_product_v1.gst_adjustment_notes
+             WHERE invoice_id = $1 AND note_kind = $2`,
+            [input.invoiceId.toLowerCase(), input.noteKind]
+          );
+          const existingKindPaise = BigInt(String(sumQ.rows[0]?.kind_total_paise ?? '0'));
+          if (existingKindPaise + BigInt(input.amountPaise) > invoiceTotalPaise) {
+            return { kind: 'exceeds_invoice' as const };
           }
 
           const noteNumber = await nextRule46Serial(client, principal.tenantId, fyCode, input.noteKind);
@@ -1114,7 +1122,7 @@ export async function handleWaveERequest(
 
         const txRes = await withTenantTx(pool, txCtx, async (client) => {
           // Serialize all mutations for this org wallet to guarantee balance >= 0 under concurrency
-          await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
+          await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
             `credits:${principal.tenantId}:${targetOrgUserId}`,
           ]);
 

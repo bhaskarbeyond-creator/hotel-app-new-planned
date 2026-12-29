@@ -1349,14 +1349,16 @@ test('safetySosApi HTTP: auth, role visibility, immediate SOS ack, Maker!=Checke
       rawPiiExposed: boolean;
       zeroWorkerFee: boolean;
       minK: number;
-      openIncidents: number;
+      openIncidents: number | null;
+      cohortBands: { openIncidents: { band: string; suppressed: boolean } };
       zoneSupplyBands: Array<{ zoneCode: string; band: string; suppressed: boolean }>;
     };
     assert.equal(bSum.exactGpsExposed, false);
     assert.equal(bSum.rawPiiExposed, false);
     assert.equal(bSum.zeroWorkerFee, true);
     assert.equal(bSum.minK, 5);
-    assert.equal(bSum.openIncidents, 2);
+    assert.equal(bSum.openIncidents, null);
+    assert.deepEqual(bSum.cohortBands.openIncidents, { band: '<5', suppressed: true });
     assert.deepEqual(
       bSum.zoneSupplyBands.map((z) => [z.zoneCode, z.band, z.suppressed]),
       [
@@ -1376,12 +1378,18 @@ test('safetySosApi HTTP: auth, role visibility, immediate SOS ack, Maker!=Checke
     const agency1Summary = await httpRequest(baseUrl, '/api/v1/safety/summary', { token: tokens.agency1.token });
     assert.equal(agency1Summary.status, 200);
     const ag1Sum = agency1Summary.json.summary as {
-      openIncidents: number;
-      totalSos: number;
+      openIncidents: number | null;
+      totalSos: number | null;
+      cohortBands: {
+        openIncidents: { band: string; suppressed: boolean };
+        totalSos: { band: string; suppressed: boolean };
+      };
       zoneSupplyBands: Array<{ zoneCode: string; band: string; suppressed: boolean }>;
     };
-    assert.equal(ag1Sum.openIncidents, 1);
-    assert.equal(ag1Sum.totalSos, 1);
+    assert.equal(ag1Sum.openIncidents, null);
+    assert.equal(ag1Sum.totalSos, null);
+    assert.deepEqual(ag1Sum.cohortBands.openIncidents, { band: '<5', suppressed: true });
+    assert.deepEqual(ag1Sum.cohortBands.totalSos, { band: '<5', suppressed: true });
     assert.deepEqual(
       ag1Sum.zoneSupplyBands.map((z) => [z.zoneCode, z.band, z.suppressed]),
       [

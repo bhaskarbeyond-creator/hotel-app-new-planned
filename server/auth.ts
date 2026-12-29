@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { STRICT_UUID_REGEX } from './db';
 
-export type AuthRole = 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN' | 'SYSTEM';
+export type AuthRole = 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN';
 
 export const MIN_PRODUCTION_SESSION_SECRET_LEN = 32;
 export const MAX_SESSION_LIFETIME_SEC = 86_400; // 24 hours max session lifetime
@@ -13,7 +13,6 @@ export const VALID_AUTH_ROLES: ReadonlySet<string> = new Set<AuthRole>([
   'AGENCY',
   'WORKER',
   'ADMIN',
-  'SYSTEM',
 ]);
 
 export interface SessionClaims {
@@ -198,25 +197,14 @@ export function verifySessionToken(
 }
 
 /**
- * Authenticates an HTTP request strictly from `Authorization: Bearer <token>`.
- * NEVER reads `tenantId` or `role` from untrusted client headers (e.g. `x-tenant-id`) or request body.
+ * Legacy stateless HMAC request authentication is decommissioned and fails closed (`null`).
+ * Protected routes must authenticate via durable server-backed sessions (`authenticateProductRequest`).
  */
 export function authenticateRequest(
-  req: IncomingMessage,
-  options?: AuthenticateOptions
+  _req: IncomingMessage,
+  _options?: AuthenticateOptions
 ): SessionClaims | null {
-  const secret = (options?.secret ?? process.env.SESSION_SECRET ?? '').trim();
-  if (!secret) return null;
-
-  const rawHeader = Array.isArray(req.headers.authorization)
-    ? req.headers.authorization[0]
-    : req.headers.authorization;
-  if (!rawHeader || typeof rawHeader !== 'string') return null;
-  if (!rawHeader.startsWith('Bearer ')) return null;
-
-  const token = rawHeader.slice('Bearer '.length).trim();
-  if (!token) return null;
-  return verifySessionToken(token, secret, options?.nowSec);
+  return null;
 }
 
 /**

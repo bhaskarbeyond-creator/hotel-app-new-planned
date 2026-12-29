@@ -125,14 +125,8 @@ export default function UserDirectoryPanel({
   const [debouncedQuery, setDebouncedQuery] = useState<string>('');
 
   const [users, setUsers] = useState<ClientAdminUserItem[]>([]);
-  const [countsByRole, setCountsByRole] = useState<ClientAdminUsersCountsByRole>({
-    ALL: 0,
-    ADMIN: 0,
-    BUYER: 0,
-    AGENCY: 0,
-    WORKER: 0,
-  });
-  const [totalFiltered, setTotalFiltered] = useState<number>(0);
+  const [countsByRole, setCountsByRole] = useState<ClientAdminUsersCountsByRole | null>(null);
+  const [totalFiltered, setTotalFiltered] = useState<number | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
 
   const [loadingInitial, setLoadingInitial] = useState<boolean>(true);
@@ -216,6 +210,8 @@ export default function UserDirectoryPanel({
             setErrorMessage(errText);
             if (!isLoadMore) {
               setUsers([]);
+              setCountsByRole(null);
+              setTotalFiltered(null);
             }
           }
           return;
@@ -228,6 +224,8 @@ export default function UserDirectoryPanel({
             setErrorMessage('Data unavailable: invalid response schema');
             if (!isLoadMore) {
               setUsers([]);
+              setCountsByRole(null);
+              setTotalFiltered(null);
             }
           }
           return;
@@ -764,7 +762,7 @@ export default function UserDirectoryPanel({
         >
           {roleTabItems.map((tabRole) => {
             const isSelected = roleFilter === tabRole;
-            const count = countsByRole[tabRole] ?? 0;
+            const count = countsByRole === null ? '—' : (countsByRole[tabRole] ?? '—');
             return (
               <button
                 key={tabRole}
@@ -851,13 +849,13 @@ export default function UserDirectoryPanel({
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
           <div className="flex items-center gap-3 text-xs">
             <span className="text-[var(--ao-ink)] font-semibold ao-tabular">
-              {errorMessage
+              {errorMessage || totalFiltered === null
                 ? 'Directory: —'
                 : `Showing ${users.length} of ${totalFiltered} matching accounts`}
             </span>
             <span className="text-[var(--ao-muted)] hidden sm:inline">|</span>
             <span className="text-[var(--ao-muted)] ao-tabular">
-              Tenant Total: {countsByRole.ALL} registered users
+              Tenant Total: {errorMessage || countsByRole === null ? '—' : `${countsByRole.ALL} registered users`}
             </span>
           </div>
 

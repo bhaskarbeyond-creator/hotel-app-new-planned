@@ -214,26 +214,26 @@ test('[S-11] V14.25.1: server/auth.ts enforces mixed-hex UUIDs, typ=session, max
 
   const fakeReq = (headers: Record<string, string | undefined>) => ({ headers } as never);
 
-  // Valid token + spoofed x-tenant-id: Tenant B MUST still resolve strictly to Tenant A (lowercased)
-  const authed = authenticateRequest(
-    fakeReq({ authorization: `Bearer ${validToken}`, 'x-tenant-id': tenantB }),
-    { secret, nowSec }
+  // Legacy stateless authenticateRequest MUST fail closed (null) even for valid HMAC tokens
+  assert.equal(
+    authenticateRequest(
+      fakeReq({ authorization: `Bearer ${validToken}`, 'x-tenant-id': tenantB }),
+      { secret, nowSec }
+    ),
+    null,
+    'Legacy stateless authenticateRequest must fail closed'
   );
+  // Token verifier ignores spoofed x-tenant-id and resolves strictly to Tenant A (lowercased)
+  const authed = verifySessionToken(validToken, secret, nowSec);
   assert.ok(authed);
   assert.equal(authed.tenantId, tenantA);
   assert.equal(authed.role, 'BUYER');
   assert.equal(authed.sub, 'usr_buyer_1');
   assert.equal(authed.typ, 'session');
 
-  // Expired, tampered, and missing tokens fail closed (null -> 401)
-  assert.equal(
-    authenticateRequest(fakeReq({ authorization: `Bearer ${expiredToken}` }), { secret, nowSec }),
-    null
-  );
-  assert.equal(
-    authenticateRequest(fakeReq({ authorization: `Bearer ${tamperedToken}` }), { secret, nowSec }),
-    null
-  );
+  // Expired, tampered, and missing tokens fail closed
+  assert.equal(verifySessionToken(expiredToken, secret, nowSec), null);
+  assert.equal(verifySessionToken(tamperedToken, secret, nowSec), null);
   assert.equal(authenticateRequest(fakeReq({ 'x-tenant-id': tenantA }), { secret, nowSec }), null);
 
   // P2-03: Reject lifetime > 24h on signing AND verification
@@ -268,7 +268,7 @@ test('[S-11] V14.25.1: server/auth.ts enforces mixed-hex UUIDs, typ=session, max
     null,
     'Must reject lifetime > 24h'
   );
-  // P2-01: Missing iat or future-dated iat (>60s skew) MUST fail closed (null -> 401)
+  // P2-01: Missing iat or future-dated iat (>60s skew) MUST fail closed
   assert.equal(
     verifySessionToken(
       manualSign({ sub: 'usr_buyer_1', tenantId: tenantA, role: 'BUYER', typ: 'session', exp: nowSec + 300 }),
@@ -303,7 +303,7 @@ test('[S-11] V14.25.1: server/auth.ts enforces mixed-hex UUIDs, typ=session, max
 
   // Deny-by-default RBAC: null -> 401, wrong role -> 403, allowed role -> ok
   assert.deepEqual(requireRoles(null, ['ADMIN']), { ok: false, status: 401, error: 'UNAUTHORIZED' });
-  assert.deepEqual(requireRoles(authed, ['ADMIN', 'SYSTEM']), {
+  assert.deepEqual(requireRoles(authed, ['ADMIN']), {
     ok: false,
     status: 403,
     error: 'FORBIDDEN',
