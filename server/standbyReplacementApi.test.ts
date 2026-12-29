@@ -105,6 +105,8 @@ interface MockBooking {
   tenant_id: string;
   buyer_user_id: string;
   property_id: string;
+  title?: string;
+  role_code?: string;
   headcount: number;
   starts_at: string;
   ends_at: string;
@@ -206,6 +208,8 @@ function createMockStandbyPool(options?: {
         tenant_id: TENANT_A,
         buyer_user_id: BUYER_A,
         property_id: PROP_A,
+        title: 'Banquet Hospitality Shift',
+        role_code: 'BANQUET_STEWARD',
         headcount: 4,
         starts_at: '2027-03-01T10:00:00.000Z',
         ends_at: '2027-03-01T18:00:00.000Z',
@@ -220,6 +224,8 @@ function createMockStandbyPool(options?: {
         tenant_id: TENANT_A,
         buyer_user_id: BUYER_A,
         property_id: PROP_A,
+        title: 'Banquet Evening Shift',
+        role_code: 'BANQUET_STEWARD',
         headcount: 4,
         starts_at: '2027-03-01T12:00:00.000Z',
         ends_at: '2027-03-01T20:00:00.000Z',
@@ -759,7 +765,10 @@ function createMockStandbyPool(options?: {
             };
           }
 
-          if (trimmed.includes('FROM atithi_product_v1.workers')) {
+          if (
+            trimmed.includes('FROM atithi_product_v1.workers') &&
+            !trimmed.includes('FROM atithi_product_v1.worker_swap_requests')
+          ) {
             const ids = (params[1] as string[]).map((s) => s.toLowerCase());
             const rows = ids
               .map((id) => workers.get(id))
@@ -854,50 +863,69 @@ function createMockStandbyPool(options?: {
           }
 
           if (trimmed.includes('FROM atithi_product_v1.worker_swap_requests wsr')) {
-            // GET detail or GET list
-            if (trimmed.includes('wsr.id = $2')) {
-              const sid = String(params[1] ?? '').toLowerCase();
-              const s = swaps.get(sid);
-              if (!s || s.tenant_id !== currentTenantId) return { rows: [], rowCount: 0 };
-              const b = bookings.get(s.booking_id)!;
-              const oa = assignments.get(s.original_assignment_id)!;
-              const ow = workers.get(oa.worker_id)!;
-              const rw = workers.get(s.replacement_worker_id)!;
+            const enrichSwap = (s: MockSwap) => {
+              const b = bookings.get(s.booking_id);
+              const oa = assignments.get(s.original_assignment_id);
+              const ow = oa ? workers.get(oa.worker_id) : undefined;
+              const rw = workers.get(s.replacement_worker_id);
               return {
-                rows: [
-                  {
-                    ...s,
-                    consented_at_text: s.consented_at,
-                    expires_at_text: s.expires_at,
-                    created_at_text: s.created_at,
-                    updated_at_text: s.updated_at,
-                    buyer_user_id: b.buyer_user_id,
-                    property_id: b.property_id,
-                    original_agency_id: ow.agency_id,
-                    original_worker_user_id: ow.user_id,
-                    replacement_agency_id: rw.agency_id,
-                    replacement_worker_user_id: rw.user_id,
-                  },
-                ],
-                rowCount: 1,
-              };
-            }
-            const bookingFilter = params[1] ? String(params[1]).toLowerCase() : null;
-            const statusFilter = params[2] ? String(params[2]) : null;
-            const items = Array.from(swaps.values())
-              .filter(
-                (s) =>
-                  s.tenant_id === currentTenantId &&
-                  (!bookingFilter || s.booking_id === bookingFilter) &&
-                  (!statusFilter || s.status === statusFilter)
-              )
-              .map((s) => ({
                 ...s,
                 consented_at_text: s.consented_at,
                 expires_at_text: s.expires_at,
                 created_at_text: s.created_at,
                 updated_at_text: s.updated_at,
-              }));
+                buyer_user_id: b?.buyer_user_id ?? null,
+                property_id: b?.property_id ?? null,
+                booking_title: b?.title ?? 'Banquet Hospitality Shift',
+                role_code: b?.role_code ?? 'BANQUET_STEWARD',
+                booking_starts_at_text: b?.starts_at ?? null,
+                booking_ends_at_text: b?.ends_at ?? null,
+                original_seat_no: oa?.seat_no ?? null,
+                original_agency_id: ow?.agency_id ?? null,
+                original_worker_user_id: ow?.user_id ?? null,
+                replacement_agency_id: rw?.agency_id ?? null,
+                replacement_worker_user_id: rw?.user_id ?? null,
+                replacement_worker_name: rw?.display_name ?? null,
+                venue_label: 'Jubilee Convention Hall',
+                zone_code: 'ZONE_A',
+              };
+            };
+            // GET detail or GET list
+            if (trimmed.includes('wsr.id = $2')) {
+              const sid = String(params[1] ?? '').toLowerCase();
+              const s = swaps.get(sid);
+              if (!s || s.tenant_id !== currentTenantId) return { rows: [], rowCount: 0 };
+              return {
+                rows: [enrichSwap(s)],
+                rowCount: 1,
+              };
+            }
+            const bookingFilter = params[1] ? String(params[1]).toLowerCase() : null;
+            const statusFilter = params[2] ? String(params[2]) : null;
+            const isWorkerScoped = trimmed.includes('rw.user_id = $4');
+            const isAgencyScoped = trimmed.includes('ow.agency_id = $4');
+            const scopedActorId = params[3] ? String(params[3]).toLowerCase() : null;
+            const items = Array.from(swaps.values())
+              .map(enrichSwap)
+              .filter((s) => {
+                if (s.tenant_id !== currentTenantId) return false;
+                if (bookingFilter && s.booking_id !== bookingFilter) return false;
+                if (statusFilter && s.status !== statusFilter) return false;
+                if (isWorkerScoped && scopedActorId) {
+                  return (
+                    s.replacement_worker_user_id?.toLowerCase() === scopedActorId ||
+                    s.original_worker_user_id?.toLowerCase() === scopedActorId
+                  );
+                }
+                if (isAgencyScoped && scopedActorId) {
+                  return (
+                    s.requested_by_user_id.toLowerCase() === scopedActorId ||
+                    s.original_agency_id?.toLowerCase() === scopedActorId ||
+                    s.replacement_agency_id?.toLowerCase() === scopedActorId
+                  );
+                }
+                return true;
+              });
             return { rows: items, rowCount: items.length };
           }
 
@@ -1393,7 +1421,30 @@ test('offline E3-01/E3-02/E3-03 HTTP contracts, fail-closed guards, 9-step lock 
     const swapId = String(swapItem.id);
     assert.equal(swapItem.status, 'OFFERED');
     assert.equal(swapItem.replacementWorkerId, WKR_A2);
+    assert.equal(swapItem.replacementWorkerUserId, WORKER_A2_USER);
     assert.equal(swapItem.workerFeePaise, 0);
+    assert.equal(swapItem.canConsent, false, 'Creator AGENCY cannot consent');
+    assert.equal(swapItem.roleCode, 'BANQUET_STEWARD');
+    assert.equal(swapItem.seatNo, 1);
+
+    // P1-01/P1-07: Incoming worker gets canConsent === true & shift context; outgoing worker gets canConsent === false
+    const w2PreConsentList = await httpJson(baseUrl, '/api/v1/swap-requests?status=OFFERED', {
+      token: w2Tok,
+    });
+    assert.equal(w2PreConsentList.status, 200);
+    const w2ActiveOffer = (w2PreConsentList.json.items as Array<Record<string, unknown>>).find(
+      (it) => it.id === swapId
+    );
+    assert.ok(w2ActiveOffer, 'Incoming worker must see active OFFERED swap');
+    assert.equal(w2ActiveOffer.canConsent, true);
+    assert.equal(w2ActiveOffer.seatNo, 1);
+    assert.equal(w2ActiveOffer.venueLabel, 'Jubilee Convention Hall');
+
+    const w1PreConsentDetail = await httpJson(baseUrl, `/api/v1/swap-requests/${swapId}`, {
+      token: w1Tok,
+    });
+    assert.equal(w1PreConsentDetail.status, 200);
+    assert.equal((w1PreConsentDetail.json.item as Record<string, unknown>).canConsent, false);
 
     // E3-02: Apply before incoming worker consent fails with 409 WORKER_CONSENT_REQUIRED
     const earlyApply = await httpJson(baseUrl, `/api/v1/swap-requests/${swapId}/apply`, {
@@ -1422,6 +1473,11 @@ test('offline E3-01/E3-02/E3-03 HTTP contracts, fail-closed guards, 9-step lock 
     });
     assert.equal(expiredConsent.status, 409);
     assert.equal(expiredConsent.json.code, 'CONSENT_EXPIRED');
+    const w2ExpiredDetail = await httpJson(baseUrl, `/api/v1/swap-requests/${swapId}`, {
+      token: w2Tok,
+    });
+    assert.equal(w2ExpiredDetail.status, 200);
+    assert.equal((w2ExpiredDetail.json.item as Record<string, unknown>).canConsent, false);
     mock.swaps.get(swapId)!.expires_at = origExpiresAt;
 
     // E3-01: Incoming worker consents

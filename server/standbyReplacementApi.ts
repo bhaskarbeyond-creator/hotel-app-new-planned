@@ -525,7 +525,57 @@ function validateSafeReason(raw: string): { ok: true; reason: string } | { ok: f
   return { ok: true, reason: safeReason };
 }
 
-function formatSwapRequestRow(row: Record<string, unknown>) {
+interface SwapRowViewContext {
+  principal?: SwapPrincipal;
+  nowMs?: number;
+  replacementWorkerUserId?: string | null;
+  replacementWorkerName?: string | null;
+  bookingTitle?: string | null;
+  roleCode?: string | null;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  seatNo?: number | null;
+  venueLabel?: string | null;
+  zoneCode?: string | null;
+}
+
+function formatSwapRequestRow(row: Record<string, unknown>, viewCtx?: SwapRowViewContext) {
+  const status = String(row.status) as SwapRequestStatus;
+  const requestedByUserId = String(row.requested_by_user_id);
+  const expiresAt = toIsoStringOrNull(row.expires_at_text ?? row.expires_at) ?? '';
+  const replacementWorkerUserIdRaw =
+    row.replacement_worker_user_id !== undefined
+      ? row.replacement_worker_user_id
+      : viewCtx?.replacementWorkerUserId;
+  const replacementWorkerUserId = replacementWorkerUserIdRaw
+    ? String(replacementWorkerUserIdRaw).toLowerCase()
+    : null;
+  const replacementWorkerNameRaw =
+    row.replacement_worker_name !== undefined
+      ? row.replacement_worker_name
+      : viewCtx?.replacementWorkerName;
+  const bookingTitleRaw = row.booking_title !== undefined ? row.booking_title : viewCtx?.bookingTitle;
+  const roleCodeRaw = row.role_code !== undefined ? row.role_code : viewCtx?.roleCode;
+  const startsAtRaw =
+    row.booking_starts_at_text ?? row.booking_starts_at ?? viewCtx?.startsAt ?? null;
+  const endsAtRaw = row.booking_ends_at_text ?? row.booking_ends_at ?? viewCtx?.endsAt ?? null;
+  const seatNoRaw = row.original_seat_no !== undefined ? row.original_seat_no : viewCtx?.seatNo;
+  const venueLabelRaw = row.venue_label !== undefined ? row.venue_label : viewCtx?.venueLabel;
+  const zoneCodeRaw = row.zone_code !== undefined ? row.zone_code : viewCtx?.zoneCode;
+
+  const expiresAtMs = expiresAt ? Date.parse(expiresAt) : NaN;
+  const viewerNowMs = viewCtx?.nowMs ?? Date.now();
+  const canConsent = Boolean(
+    viewCtx?.principal &&
+      viewCtx.principal.role === 'WORKER' &&
+      (status === 'REQUESTED' || status === 'OFFERED') &&
+      replacementWorkerUserId !== null &&
+      replacementWorkerUserId === viewCtx.principal.userId &&
+      requestedByUserId.toLowerCase() !== viewCtx.principal.userId &&
+      Number.isFinite(expiresAtMs) &&
+      expiresAtMs > viewerNowMs
+  );
+
   return {
     id: String(row.id),
     tenantId: String(row.tenant_id),
@@ -534,18 +584,28 @@ function formatSwapRequestRow(row: Record<string, unknown>) {
     standbyClaimId: row.standby_claim_id ? String(row.standby_claim_id) : null,
     replacementWorkerId: String(row.replacement_worker_id),
     replacementAssignmentId: row.replacement_assignment_id ? String(row.replacement_assignment_id) : null,
-    requestedByUserId: String(row.requested_by_user_id),
+    requestedByUserId,
     decidedByUserId: row.decided_by_user_id ? String(row.decided_by_user_id) : null,
     consentedAt: toIsoStringOrNull(row.consented_at_text ?? row.consented_at),
     reason: String(row.reason),
-    status: String(row.status) as SwapRequestStatus,
+    status,
     expectedBookingVersion: Number(row.expected_booking_version),
     expectedAssignmentVersion: Number(row.expected_assignment_version),
     rowVersion: Number(row.row_version),
-    expiresAt: toIsoStringOrNull(row.expires_at_text ?? row.expires_at) ?? '',
+    expiresAt,
     createdAt: toIsoStringOrNull(row.created_at_text ?? row.created_at) ?? '',
     updatedAt: toIsoStringOrNull(row.updated_at_text ?? row.updated_at) ?? '',
     workerFeePaise: 0 as const,
+    replacementWorkerUserId,
+    replacementWorkerName: replacementWorkerNameRaw ? String(replacementWorkerNameRaw) : null,
+    bookingTitle: bookingTitleRaw ? String(bookingTitleRaw) : null,
+    roleCode: roleCodeRaw ? String(roleCodeRaw) : null,
+    startsAt: toIsoStringOrNull(startsAtRaw),
+    endsAt: toIsoStringOrNull(endsAtRaw),
+    seatNo: seatNoRaw != null && Number.isFinite(Number(seatNoRaw)) ? Number(seatNoRaw) : null,
+    venueLabel: venueLabelRaw ? String(venueLabelRaw) : null,
+    zoneCode: zoneCodeRaw ? String(zoneCodeRaw) : null,
+    canConsent,
   };
 }
 
@@ -623,6 +683,8 @@ interface LockedBookingRow {
   id: string;
   buyer_user_id: string;
   property_id: string;
+  title?: string | null;
+  role_code?: string | null;
   headcount: number;
   starts_at_text: string;
   ends_at_text: string;
@@ -676,7 +738,7 @@ async function lockSwapResourcesInOrder(
 
   // Step 1: bookings FOR UPDATE
   const bookingRes = await client.query(
-    `SELECT id, buyer_user_id, property_id, headcount,
+    `SELECT id, buyer_user_id, property_id, title, role_code, headcount,
             starts_at::text AS starts_at_text,
             ends_at::text AS ends_at_text,
             status, row_version
@@ -1022,10 +1084,34 @@ export async function handleStandbyReplacementRequest(
                   wsr.reason, wsr.status, wsr.expected_booking_version, wsr.expected_assignment_version,
                   wsr.row_version, wsr.expires_at::text AS expires_at_text,
                   wsr.created_at::text AS created_at_text,
-                  wsr.updated_at::text AS updated_at_text
+                  wsr.updated_at::text AS updated_at_text,
+                  b.title AS booking_title,
+                  b.role_code,
+                  b.starts_at::text AS booking_starts_at_text,
+                  b.ends_at::text AS booking_ends_at_text,
+                  oa.seat_no AS original_seat_no,
+                  rw.user_id AS replacement_worker_user_id,
+                  rw.display_name AS replacement_worker_name,
+                  v.venue_label,
+                  v.zone_code
              FROM atithi_product_v1.worker_swap_requests wsr
              JOIN atithi_product_v1.bookings b
                ON b.tenant_id = wsr.tenant_id AND b.id = wsr.booking_id
+             LEFT JOIN atithi_product_v1.assignments oa
+               ON oa.tenant_id = wsr.tenant_id AND oa.id = wsr.original_assignment_id
+             LEFT JOIN atithi_product_v1.workers rw
+               ON rw.tenant_id = wsr.tenant_id AND rw.id = wsr.replacement_worker_id
+             LEFT JOIN LATERAL (
+               SELECT vc.venue_label, vc.zone_code
+                 FROM atithi_product_v1.venue_geofence_configs vc
+                WHERE vc.tenant_id = b.tenant_id
+                  AND (
+                    (b.venue_config_id IS NOT NULL AND vc.id = b.venue_config_id)
+                    OR (b.venue_config_id IS NULL AND vc.property_id = b.property_id AND vc.active = true)
+                  )
+                ORDER BY (vc.id = b.venue_config_id) DESC NULLS LAST, vc.updated_at DESC, vc.id DESC
+                LIMIT 1
+             ) v ON true
             WHERE wsr.tenant_id = $1
               AND ($2::uuid IS NULL OR wsr.booking_id = $2::uuid)
               AND ($3::text IS NULL OR wsr.status = $3::text)
@@ -1046,7 +1132,7 @@ export async function handleStandbyReplacementRequest(
 
         return {
           kind: 'OK' as const,
-          items: page.map((r) => formatSwapRequestRow(r as Record<string, unknown>)),
+          items: page.map((r) => formatSwapRequestRow(r as Record<string, unknown>, { principal, nowMs })),
           nextCursor,
         };
       });
@@ -1433,7 +1519,20 @@ export async function handleStandbyReplacementRequest(
           ]
         );
 
-        return { kind: 'OK' as const, item: formatSwapRequestRow(insRes.rows[0]) };
+        return {
+          kind: 'OK' as const,
+          item: formatSwapRequestRow(insRes.rows[0], {
+            principal,
+            nowMs,
+            replacementWorkerUserId: replacementWorker.user_id,
+            replacementWorkerName: replacementWorker.display_name,
+            bookingTitle: locked.booking.title ?? null,
+            roleCode: locked.booking.role_code ?? null,
+            startsAt: locked.booking.starts_at_text,
+            endsAt: locked.booking.ends_at_text,
+            seatNo: Number(originalAsg.seat_no),
+          }),
+        };
       });
 
       if (outcome.kind === 'NOT_FOUND') {
@@ -1506,13 +1605,32 @@ export async function handleStandbyReplacementRequest(
                   wsr.row_version, wsr.expires_at::text AS expires_at_text,
                   wsr.created_at::text AS created_at_text, wsr.updated_at::text AS updated_at_text,
                   b.buyer_user_id, b.property_id,
+                  b.title AS booking_title,
+                  b.role_code,
+                  b.starts_at::text AS booking_starts_at_text,
+                  b.ends_at::text AS booking_ends_at_text,
+                  oa.seat_no AS original_seat_no,
                   ow.agency_id AS original_agency_id, ow.user_id AS original_worker_user_id,
-                  rw.agency_id AS replacement_agency_id, rw.user_id AS replacement_worker_user_id
+                  rw.agency_id AS replacement_agency_id, rw.user_id AS replacement_worker_user_id,
+                  rw.display_name AS replacement_worker_name,
+                  v.venue_label,
+                  v.zone_code
              FROM atithi_product_v1.worker_swap_requests wsr
              JOIN atithi_product_v1.bookings b ON b.tenant_id = wsr.tenant_id AND b.id = wsr.booking_id
              JOIN atithi_product_v1.assignments oa ON oa.tenant_id = wsr.tenant_id AND oa.id = wsr.original_assignment_id
              JOIN atithi_product_v1.workers ow ON ow.tenant_id = oa.tenant_id AND ow.id = oa.worker_id
              JOIN atithi_product_v1.workers rw ON rw.tenant_id = wsr.tenant_id AND rw.id = wsr.replacement_worker_id
+             LEFT JOIN LATERAL (
+               SELECT vc.venue_label, vc.zone_code
+                 FROM atithi_product_v1.venue_geofence_configs vc
+                WHERE vc.tenant_id = b.tenant_id
+                  AND (
+                    (b.venue_config_id IS NOT NULL AND vc.id = b.venue_config_id)
+                    OR (b.venue_config_id IS NULL AND vc.property_id = b.property_id AND vc.active = true)
+                  )
+                ORDER BY (vc.id = b.venue_config_id) DESC NULLS LAST, vc.updated_at DESC, vc.id DESC
+                LIMIT 1
+             ) v ON true
             WHERE wsr.tenant_id = $1 AND wsr.id = $2::uuid
             LIMIT 1`,
           [principal.tenantId, swapId]
@@ -1547,7 +1665,7 @@ export async function handleStandbyReplacementRequest(
           if (!owns) return { kind: 'FORBIDDEN' as const };
         }
 
-        return { kind: 'OK' as const, item: formatSwapRequestRow(row) };
+        return { kind: 'OK' as const, item: formatSwapRequestRow(row, { principal, nowMs }) };
       });
 
       if (outcome.kind === 'NOT_FOUND') {
@@ -1701,7 +1819,23 @@ export async function handleStandbyReplacementRequest(
             ]
           );
 
-          return { kind: 'OK' as const, item: formatSwapRequestRow(updRes.rows[0]) };
+          const originalAsgConsent = locked.bookingAssignments.find(
+            (a) => String(a.id).toLowerCase() === String(swap.original_assignment_id).toLowerCase()
+          );
+          return {
+            kind: 'OK' as const,
+            item: formatSwapRequestRow(updRes.rows[0], {
+              principal,
+              nowMs,
+              replacementWorkerUserId: repWorker.user_id,
+              replacementWorkerName: repWorker.display_name,
+              bookingTitle: locked.booking?.title ?? null,
+              roleCode: locked.booking?.role_code ?? null,
+              startsAt: locked.booking?.starts_at_text ?? null,
+              endsAt: locked.booking?.ends_at_text ?? null,
+              seatNo: originalAsgConsent ? Number(originalAsgConsent.seat_no) : null,
+            }),
+          };
         });
 
         if (outcome.kind === 'NOT_FOUND') {
@@ -2028,7 +2162,17 @@ export async function handleStandbyReplacementRequest(
 
           return {
             kind: 'OK' as const,
-            item: formatSwapRequestRow(updSwapRes.rows[0]),
+            item: formatSwapRequestRow(updSwapRes.rows[0], {
+              principal,
+              nowMs,
+              replacementWorkerUserId: repWorker.user_id,
+              replacementWorkerName: repWorker.display_name,
+              bookingTitle: locked.booking.title ?? null,
+              roleCode: locked.booking.role_code ?? null,
+              startsAt: locked.booking.starts_at_text,
+              endsAt: locked.booking.ends_at_text,
+              seatNo: Number(originalAsg.seat_no),
+            }),
             replacementAssignment: {
               id: String(newAsg.id),
               tenantId: String(newAsg.tenant_id),
@@ -2221,7 +2365,20 @@ export async function handleStandbyReplacementRequest(
           ]
         );
 
-        return { kind: 'OK' as const, item: formatSwapRequestRow(updRes.rows[0]) };
+        return {
+          kind: 'OK' as const,
+          item: formatSwapRequestRow(updRes.rows[0], {
+            principal,
+            nowMs,
+            replacementWorkerUserId: repWorker?.user_id ?? null,
+            replacementWorkerName: repWorker?.display_name ?? null,
+            bookingTitle: locked.booking?.title ?? null,
+            roleCode: locked.booking?.role_code ?? null,
+            startsAt: locked.booking?.starts_at_text ?? null,
+            endsAt: locked.booking?.ends_at_text ?? null,
+            seatNo: originalAsg ? Number(originalAsg.seat_no) : null,
+          }),
+        };
       });
 
       if (outcome.kind === 'NOT_FOUND') {

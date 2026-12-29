@@ -9603,10 +9603,20 @@ test('[T-WAVE-V408E3-UI-01] Wave V4-08E.3 (2/2): StandbyReplacementsPanel Zod va
   assert.equal(makerCheckSameUser.allowed, false);
   assert.equal(makerCheckSameUser.reasonCode, 'MAKER_CHECKER_REQUIRED');
 
-  const workerAllowed = panelMod.canWorkerDecideSwap(sampleSwap, {
-    role: 'WORKER',
-    sub: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-  });
+  const futureSampleSwap = {
+    ...sampleSwap,
+    expiresAt: '2099-12-29T12:00:00.000Z',
+    replacementWorkerUserId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    canConsent: true,
+  };
+  const workerAllowed = panelMod.canWorkerDecideSwap(
+    futureSampleSwap,
+    {
+      role: 'WORKER',
+      sub: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    },
+    Date.parse('2026-12-29T10:00:00.000Z')
+  );
   assert.equal(workerAllowed.allowed, true);
   assert.equal(workerAllowed.reasonCode, 'OK');
 
@@ -9702,6 +9712,232 @@ test('[T-WAVE-V408E3-UI-01] Wave V4-08E.3 (2/2): StandbyReplacementsPanel Zod va
   ]) {
     assert.ok(src.includes(requiredToken), `StandbyReplacementsPanel missing required feature: ${requiredToken}`);
   }
+});
+
+test('[T-WAVE-V408E4B-01] Wave V4-08E.4b: All 7 ChatGPT P1 fixes + Telugu digit PII guard', async () => {
+  const panelMod = await import('../components/StandbyReplacementsPanel');
+  const root = process.cwd();
+  const panelSrc = fs.readFileSync(path.join(root, 'src/components/StandbyReplacementsPanel.tsx'), 'utf8');
+
+  const nowMs = Date.parse('2026-12-29T10:00:00.000Z');
+  const incomingWorkerId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const outgoingWorkerId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const baseSwap = {
+    status: 'OFFERED' as const,
+    requestedByUserId: '66666666-6666-4666-8666-666666666666',
+    expiresAt: '2026-12-29T11:00:00.000Z',
+    replacementWorkerUserId: incomingWorkerId,
+    canConsent: true,
+  };
+
+  // P1-01: canConsent strictly validates incoming worker identity + active expiry window
+  assert.deepEqual(
+    panelMod.canWorkerDecideSwap(baseSwap, { role: 'WORKER', sub: incomingWorkerId }, nowMs),
+    { allowed: true, reasonCode: 'OK' }
+  );
+  assert.deepEqual(
+    panelMod.canWorkerDecideSwap(baseSwap, { role: 'WORKER', sub: outgoingWorkerId }, nowMs),
+    { allowed: false, reasonCode: 'NOT_INCOMING_WORKER' }
+  );
+  assert.deepEqual(
+    panelMod.canWorkerDecideSwap(
+      { ...baseSwap, replacementWorkerUserId: null, canConsent: undefined },
+      { role: 'WORKER', sub: incomingWorkerId },
+      nowMs
+    ),
+    { allowed: false, reasonCode: 'NOT_INCOMING_WORKER' }
+  );
+  assert.deepEqual(
+    panelMod.canWorkerDecideSwap(
+      { ...baseSwap, canConsent: false },
+      { role: 'WORKER', sub: incomingWorkerId },
+      nowMs
+    ),
+    { allowed: false, reasonCode: 'NOT_INCOMING_WORKER' }
+  );
+  assert.deepEqual(
+    panelMod.canWorkerDecideSwap(
+      baseSwap,
+      { role: 'WORKER', sub: incomingWorkerId },
+      Date.parse('2026-12-29T11:00:00.000Z')
+    ),
+    { allowed: false, reasonCode: 'CONSENT_EXPIRED' }
+  );
+
+  // P1-02: Telugu/Indic Unicode digits + zero-width bypasses blocked client-side
+  for (const piiText of [
+    'కాల్ ౯౮౭౬౫౪౩౨౧౦',
+    'Contact +91 ౯౮౭౬౫-౪౩౨౧౦ urgently',
+    'Call 98765\u200B43210 at gate',
+    'Pay at worker@ybl',
+    'Join wa.me/919876543210',
+  ]) {
+    assert.equal(panelMod.containsClientPii(piiText), true, `Must flag PII: ${piiText}`);
+    assert.equal(panelMod.isSafeSwapReason(piiText), false, `Must reject reason PII: ${piiText}`);
+    const quoteCheck = panelMod.evaluateQuoteSubmitPrecheck({
+      bookingId: '11111111-1111-4111-8111-111111111111',
+      agencyUserId: '99999999-9999-4999-8999-999999999999',
+      role: 'AGENCY',
+      quotedRatePaise: 120000,
+      headcount: 4,
+      idempotencyKey: 'q-idem-key-1',
+      notes: piiText,
+    });
+    assert.equal(quoteCheck.ok, false);
+    if (!quoteCheck.ok) {
+      assert.equal(quoteCheck.code, 'NOTES_CONTAIN_PII');
+    }
+  }
+  assert.equal(
+    panelMod.containsClientPii('12 certified banquet stewards scheduled at North Porch gate'),
+    false
+  );
+
+  // P1-03: Idempotency-Key freeze & retry-lock state machine
+  const qPayload = {
+    mode: 'booking-scoped' as const,
+    bookingId: '11111111-1111-4111-8111-111111111111',
+    agencyUserId: '99999999-9999-4999-8999-999999999999',
+    quotedRatePaise: 125000,
+    headcount: 6,
+    validUntil: '',
+    notes: 'Uniformed team',
+  };
+  let qState = panelMod.createInitialQuoteIdempotencyState('quote-key-1');
+  qState = panelMod.beginQuoteSubmitIntent(qState, qPayload);
+  assert.equal(qState.phase, 'SUBMITTING');
+  const fp1 = qState.lockedFingerprint;
+  assert.ok(fp1);
+  qState = panelMod.completeQuoteSubmitIntent(qState, 'ERROR');
+  assert.equal(qState.phase, 'RETRY_LOCKED');
+  assert.equal(qState.key, 'quote-key-1');
+  // Editing attempt while RETRY_LOCKED does NOT rotate key silently
+  qState = panelMod.onQuotePayloadEdited(qState, 'quote-key-2');
+  assert.equal(qState.key, 'quote-key-1');
+  assert.equal(qState.phase, 'RETRY_LOCKED');
+  // Retry keeps exact key + lockedFingerprint
+  qState = panelMod.beginQuoteSubmitIntent(qState, { ...qPayload, notes: 'Tampered' });
+  assert.equal(qState.key, 'quote-key-1');
+  assert.equal(qState.lockedFingerprint, fp1);
+  // Explicit New Quote Request resets to fresh key
+  const freshState = panelMod.startNewQuoteIntent(
+    panelMod.completeQuoteSubmitIntent(qState, 'ERROR'),
+    'quote-key-fresh'
+  );
+  assert.equal(freshState.key, 'quote-key-fresh');
+  assert.equal(freshState.phase, 'IDLE');
+  // After SUCCESS, editing payload rotates to a fresh key
+  const succeeded = panelMod.completeQuoteSubmitIntent(qState, 'SUCCESS');
+  const rotatedAfterSuccess = panelMod.onQuotePayloadEdited(succeeded, 'quote-key-next');
+  assert.equal(rotatedAfterSuccess.key, 'quote-key-next');
+  assert.equal(rotatedAfterSuccess.phase, 'IDLE');
+
+  // P1-04: Scoped apply banner + post-await generation/abort guards
+  const scopedApply = { swapId: 'swap-a', response: { ok: true as const } };
+  assert.equal(panelMod.shouldRenderScopedApplyResult(scopedApply, 'swap-a'), true);
+  assert.equal(panelMod.shouldRenderScopedApplyResult(scopedApply, 'swap-b'), false);
+  assert.equal(panelMod.shouldRenderScopedApplyResult(scopedApply, null), false);
+  assert.ok(panelSrc.includes('detailGenRef'), 'Inspector detail async generation guard missing');
+  assert.ok(panelSrc.includes('mutationGenRef'), 'Mutation async generation guard missing');
+
+  // P1-05: Dirty draft fields protected from detail/list background refreshes
+  const merged = panelMod.mergeBookingContextIntoDraft(
+    {
+      propBookingId: 'dirty-booking-id',
+      propAssignmentId: 'dirty-asg-id',
+      propBookingVer: 7,
+      propAsgVer: 5,
+      quoteBookingId: 'locked-quote-booking',
+      quoteHeadcount: 19,
+    },
+    new Set(['propBookingId', 'propAsgVer'] as const),
+    {
+      bookingId: 'refreshed-booking-id',
+      bookingRowVersion: 2,
+      bookingHeadcount: 4,
+      assignmentId: 'refreshed-asg-id',
+      assignmentRowVersion: 1,
+      lockQuoteDraft: true,
+    }
+  );
+  assert.equal(merged.propBookingId, 'dirty-booking-id');
+  assert.equal(merged.propAsgVer, 5);
+  assert.equal(merged.propAssignmentId, 'refreshed-asg-id');
+  assert.equal(merged.propBookingVer, 2);
+  assert.equal(merged.quoteBookingId, 'locked-quote-booking');
+  assert.equal(merged.quoteHeadcount, 19);
+
+  // P1-06: Honest connection states (never "Live PG16" pre-fetch or during stale refresh) & qualified DBT copy
+  assert.deepEqual(
+    panelMod.deriveStandbyConnectionStatus({
+      authenticated: false,
+      loading: false,
+      hasSyncedLive: true,
+      loadError: false,
+      staleError: false,
+    }),
+    { phase: 'INITIAL', tone: 'neutral' }
+  );
+  assert.deepEqual(
+    panelMod.deriveStandbyConnectionStatus({
+      authenticated: true,
+      loading: true,
+      hasSyncedLive: false,
+      loadError: false,
+      staleError: false,
+    }),
+    { phase: 'LOADING', tone: 'neutral' }
+  );
+  assert.deepEqual(
+    panelMod.deriveStandbyConnectionStatus({
+      authenticated: true,
+      loading: false,
+      hasSyncedLive: true,
+      loadError: false,
+      staleError: true,
+    }),
+    { phase: 'STALE', tone: 'warn' }
+  );
+  assert.deepEqual(
+    panelMod.deriveStandbyConnectionStatus({
+      authenticated: true,
+      loading: false,
+      hasSyncedLive: true,
+      loadError: false,
+      staleError: false,
+    }),
+    { phase: 'LIVE', tone: 'success' }
+  );
+  assert.ok(
+    panelMod.STANDBY_REPLACEMENT_COPY.en.trustSubtitle.toLowerCase().includes('pilot sandbox'),
+    'English trustSubtitle must honestly qualify pilot sandbox DBT status'
+  );
+
+  // P1-07: Inspector displays human-readable role, shift timing, seat, venue & Rs. 0 fee upfront
+  const summary = panelMod.formatSwapInspectorSummary(
+    {
+      bookingId: '11111111-1111-4111-8111-111111111111',
+      bookingTitle: 'Grand Ballroom Dinner',
+      roleCode: 'BANQUET_STEWARD',
+      startsAt: '2026-12-29T12:00:00.000Z',
+      endsAt: '2026-12-29T18:00:00.000Z',
+      seatNo: 4,
+      venueLabel: 'Taj Jubilee Hall',
+      zoneCode: 'ZONE_NORTH',
+      expiresAt: '2026-12-29T11:30:00.000Z',
+      replacementWorkerName: 'Ramesh K',
+      reason: 'Gate steward shift swap',
+      workerFeePaise: 0,
+    },
+    'en'
+  );
+  assert.ok(summary.roleAndShiftLabel.includes('BANQUET_STEWARD'));
+  assert.ok(summary.roleAndShiftLabel.includes('Grand Ballroom Dinner'));
+  assert.ok(summary.roleAndShiftLabel.includes('Seat #4'));
+  assert.ok(summary.shiftTimingLabel.endsWith('IST'));
+  assert.ok(summary.venueLabel.includes('Taj Jubilee Hall'));
+  assert.ok(summary.venueLabel.includes('ZONE_NORTH'));
+  assert.ok(summary.compensationLabel.includes('Rs. 0'));
 });
 
 test('[T-WAVE-V408E4-01] Wave V4-08E.4: M3 null committedHeadcount schema parity, BuyerMusterPanel <5 display, and ProductShellView memoized session revocation', async () => {

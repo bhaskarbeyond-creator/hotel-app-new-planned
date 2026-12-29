@@ -29,8 +29,51 @@ const SUMMARY_PATH = '/api/v1/pilot-ops/command-centre/summary';
 const SHIFT_CLOSES_PATH = '/api/v1/pilot-ops/shift-closes';
 const MAX_BODY_BYTES = 128 * 1024;
 const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F]/;
+const INVISIBLE_FORMAT_REGEX = /[\p{Cf}\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/gu;
+const DECIMAL_ZERO_BASES = [
+  0x0030, // ASCII 0-9
+  0x0660, // Arabic-Indic
+  0x06f0, // Extended Arabic-Indic
+  0x07c0, // NKo
+  0x0966, // Devanagari ०-९
+  0x09e6, // Bengali
+  0x0a66, // Gurmukhi
+  0x0ae6, // Gujarati
+  0x0b66, // Oriya
+  0x0be6, // Tamil
+  0x0c66, // Telugu ౦-౯ (U+0C66..U+0C6F)
+  0x0ce6, // Kannada
+  0x0d66, // Malayalam
+  0x0de6, // Sinhala Lith
+  0x0e50, // Thai
+  0x0ed0, // Lao
+  0x0f20, // Tibetan
+  0x1040, // Myanmar
+  0x17e0, // Khmer
+  0x1810, // Mongolian
+  0xff10, // Fullwidth
+] as const;
+
+function normalizeForPiiScan(raw: string): string {
+  const nfkc = raw.normalize('NFKC').replace(INVISIBLE_FORMAT_REGEX, '');
+  let out = '';
+  for (const ch of nfkc) {
+    const cp = ch.codePointAt(0);
+    if (cp === undefined) continue;
+    let mapped = ch;
+    for (const base of DECIMAL_ZERO_BASES) {
+      if (cp >= base && cp <= base + 9) {
+        mapped = String(cp - base);
+        break;
+      }
+    }
+    out += mapped;
+  }
+  return out;
+}
+
 const PAN_PATTERN_REGEX = /\b[A-Za-z]{5}[0-9]{4}[A-Za-z]\b/;
-const TEN_PLUS_DIGITS_SEP_REGEX = /(?:[0-9०-९][\s.-]*){10,}/;
+const TEN_PLUS_DIGITS_SEP_REGEX = /(?:[0-9][\s.-]*){10,}/;
 
 export const WAVE_B_DB_ROLE_CACHE_TTL_MS = 60_000;
 
@@ -135,13 +178,14 @@ const shiftCloseCreateSchema = z.strictObject({
 });
 
 /**
- * Rejects obvious raw PII (10+ ASCII/Devanagari digits with optional separators, or PAN format)
- * inside free-text shift close notes.
+ * Rejects obvious raw PII (10+ ASCII/Telugu/Devanagari/Unicode digits with optional separators, or PAN format)
+ * inside free-text notes after NFKC normalization and invisible format-character stripping.
  */
 export function containsObviousRawPii(raw: string): boolean {
   if (!raw) return false;
-  if (PAN_PATTERN_REGEX.test(raw)) return true;
-  if (TEN_PLUS_DIGITS_SEP_REGEX.test(raw)) return true;
+  const normalized = normalizeForPiiScan(raw);
+  if (PAN_PATTERN_REGEX.test(normalized)) return true;
+  if (TEN_PLUS_DIGITS_SEP_REGEX.test(normalized)) return true;
   return false;
 }
 

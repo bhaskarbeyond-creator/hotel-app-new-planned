@@ -104,6 +104,16 @@ export const swapRequestItemSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   workerFeePaise: z.literal(0),
+  replacementWorkerUserId: z.optional(z.nullable(z.string())),
+  replacementWorkerName: z.optional(z.nullable(z.string())),
+  bookingTitle: z.optional(z.nullable(z.string())),
+  roleCode: z.optional(z.nullable(z.string())),
+  startsAt: z.optional(z.nullable(z.string())),
+  endsAt: z.optional(z.nullable(z.string())),
+  seatNo: z.optional(z.nullable(safePosInt)),
+  venueLabel: z.optional(z.nullable(z.string())),
+  zoneCode: z.optional(z.nullable(z.string())),
+  canConsent: z.optional(z.boolean()),
 });
 export type ClientSwapRequestItem = z.infer<typeof swapRequestItemSchema>;
 
@@ -224,18 +234,46 @@ export function buildSwapRequestsQuery(params: {
   return sp.toString();
 }
 
+export type WorkerDecisionReasonCode =
+  | 'OK'
+  | 'WRONG_ROLE'
+  | 'BAD_STATUS'
+  | 'MAKER_CHECKER_REQUIRED'
+  | 'CONSENT_EXPIRED'
+  | 'NOT_INCOMING_WORKER';
+
 export function canWorkerDecideSwap(
-  swap: Pick<ClientSwapRequestItem, 'status' | 'requestedByUserId'>,
-  user: Pick<ClientSessionUser, 'sub' | 'role'> | null | undefined
-): { allowed: boolean; reasonCode: 'OK' | 'WRONG_ROLE' | 'BAD_STATUS' | 'MAKER_CHECKER_REQUIRED' } {
+  swap: Pick<
+    ClientSwapRequestItem,
+    'status' | 'requestedByUserId' | 'expiresAt' | 'replacementWorkerUserId' | 'canConsent'
+  >,
+  user: Pick<ClientSessionUser, 'sub' | 'role'> | null | undefined,
+  nowMs: number = Date.now()
+): { allowed: boolean; reasonCode: WorkerDecisionReasonCode } {
   if (!user || user.role !== 'WORKER') {
     return { allowed: false, reasonCode: 'WRONG_ROLE' };
   }
   if (swap.status !== 'REQUESTED' && swap.status !== 'OFFERED') {
     return { allowed: false, reasonCode: 'BAD_STATUS' };
   }
-  if (swap.requestedByUserId.trim().toLowerCase() === user.sub.trim().toLowerCase()) {
+  const actorId = user.sub.trim().toLowerCase();
+  if (!actorId || swap.requestedByUserId.trim().toLowerCase() === actorId) {
     return { allowed: false, reasonCode: 'MAKER_CHECKER_REQUIRED' };
+  }
+  const expiresMs = Date.parse(swap.expiresAt);
+  if (!Number.isFinite(expiresMs) || expiresMs <= nowMs) {
+    return { allowed: false, reasonCode: 'CONSENT_EXPIRED' };
+  }
+  if (swap.canConsent === false) {
+    return { allowed: false, reasonCode: 'NOT_INCOMING_WORKER' };
+  }
+  const incomingUserId = swap.replacementWorkerUserId?.trim().toLowerCase() ?? null;
+  if (incomingUserId) {
+    if (incomingUserId !== actorId) {
+      return { allowed: false, reasonCode: 'NOT_INCOMING_WORKER' };
+    }
+  } else if (swap.canConsent !== true) {
+    return { allowed: false, reasonCode: 'NOT_INCOMING_WORKER' };
   }
   return { allowed: true, reasonCode: 'OK' };
 }
@@ -257,14 +295,63 @@ export function canOperatorCancelSwap(
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CONTROL_CHAR_PATTERN = /[\u0000-\u001F\u007F]/;
+const INVISIBLE_FORMAT_PATTERN = /[\p{Cf}\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/gu;
+const DECIMAL_ZERO_BASES = [
+  0x0030, // ASCII 0-9
+  0x0660, // Arabic-Indic
+  0x06f0, // Extended Arabic-Indic
+  0x07c0, // NKo
+  0x0966, // Devanagari
+  0x09e6, // Bengali
+  0x0a66, // Gurmukhi
+  0x0ae6, // Gujarati
+  0x0b66, // Oriya
+  0x0be6, // Tamil
+  0x0c66, // Telugu (U+0C66..U+0C6F)
+  0x0ce6, // Kannada
+  0x0d66, // Malayalam
+  0x0de6, // Sinhala Lith
+  0x0e50, // Thai
+  0x0ed0, // Lao
+  0x0f20, // Tibetan
+  0x1040, // Myanmar
+  0x17e0, // Khmer
+  0x1810, // Mongolian
+  0xff10, // Fullwidth
+] as const;
+
+export function normalizeClientPiiInput(raw: string): string {
+  const nfkc = raw.normalize('NFKC').replace(INVISIBLE_FORMAT_PATTERN, '');
+  let out = '';
+  for (const ch of nfkc) {
+    const cp = ch.codePointAt(0);
+    if (cp === undefined) continue;
+    let mapped = ch;
+    for (const base of DECIMAL_ZERO_BASES) {
+      if (cp >= base && cp <= base + 9) {
+        mapped = String(cp - base);
+        break;
+      }
+    }
+    out += mapped;
+  }
+  return out;
+}
+
 const CLIENT_PII_PATTERN =
-  /(?:(?:\+?91[\s.-]?)?[6-9]\d{9}|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|[A-Z]{5}\d{4}[A-Z]|\b\d{4}\s?\d{4}\s?\d{4}\b|-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,})/i;
+  /(?:(?:\+?91[\s.-]?)?[6-9](?:[\s.-]*\d){9}|(?:[0-9][\s.-]*){10,}|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|[a-z0-9._-]{2,}@(?:upi|ybl|okaxis|okhdfcbank|oksbi|okicici|paytm|ibl|axl)\b|(?:https?:\/\/)?(?:wa\.me|t\.me|chat\.whatsapp\.com)\/\S+|[A-Z]{5}\d{4}[A-Z]|-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,})/i;
+
+export function containsClientPii(raw: string): boolean {
+  if (!raw) return false;
+  const normalized = normalizeClientPiiInput(raw);
+  return CLIENT_PII_PATTERN.test(normalized);
+}
 
 export function isSafeSwapReason(raw: string): boolean {
   const trimmed = raw.trim();
   if (trimmed.length < 5 || trimmed.length > 250) return false;
   if (CONTROL_CHAR_PATTERN.test(trimmed)) return false;
-  if (CLIENT_PII_PATTERN.test(trimmed)) return false;
+  if (containsClientPii(trimmed)) return false;
   return true;
 }
 
@@ -304,7 +391,7 @@ export function evaluateQuoteSubmitPrecheck(input: {
   if (notesTrimmed.length > 300 || CONTROL_CHAR_PATTERN.test(notesTrimmed)) {
     return { ok: false, code: 'INVALID_NOTES' };
   }
-  if (notesTrimmed && CLIENT_PII_PATTERN.test(notesTrimmed)) {
+  if (notesTrimmed && containsClientPii(notesTrimmed)) {
     return { ok: false, code: 'NOTES_CONTAIN_PII' };
   }
   return { ok: true };
@@ -318,6 +405,203 @@ export function generateClientIdempotencyKey(prefix = 'quote'): string {
       ? globalThis.crypto.randomUUID()
       : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   return `${prefix}-${rand}`;
+}
+
+export interface QuoteSubmissionPayloadSnapshot {
+  mode: 'booking-scoped' | 'root';
+  bookingId: string;
+  agencyUserId: string;
+  quotedRatePaise: number;
+  headcount: number;
+  validUntil: string;
+  notes: string;
+}
+
+export type QuoteIntentPhase = 'IDLE' | 'SUBMITTING' | 'RETRY_LOCKED' | 'SUCCEEDED';
+
+export interface QuoteIdempotencyState {
+  key: string;
+  phase: QuoteIntentPhase;
+  lockedFingerprint: string | null;
+}
+
+export function serializeQuotePayloadSnapshot(snapshot: QuoteSubmissionPayloadSnapshot): string {
+  return JSON.stringify({
+    mode: snapshot.mode,
+    bookingId: snapshot.bookingId.trim().toLowerCase(),
+    agencyUserId: snapshot.agencyUserId.trim().toLowerCase(),
+    quotedRatePaise: Math.trunc(snapshot.quotedRatePaise),
+    headcount: Math.trunc(snapshot.headcount),
+    validUntil: snapshot.validUntil.trim(),
+    notes: snapshot.notes.trim(),
+  });
+}
+
+export function createInitialQuoteIdempotencyState(
+  initialKey: string = generateClientIdempotencyKey('quote')
+): QuoteIdempotencyState {
+  return {
+    key: initialKey,
+    phase: 'IDLE',
+    lockedFingerprint: null,
+  };
+}
+
+export function beginQuoteSubmitIntent(
+  state: QuoteIdempotencyState,
+  snapshot: QuoteSubmissionPayloadSnapshot
+): QuoteIdempotencyState {
+  const nextFp = serializeQuotePayloadSnapshot(snapshot);
+  return {
+    key: state.key,
+    phase: 'SUBMITTING',
+    lockedFingerprint: state.phase === 'RETRY_LOCKED' && state.lockedFingerprint ? state.lockedFingerprint : nextFp,
+  };
+}
+
+export function completeQuoteSubmitIntent(
+  state: QuoteIdempotencyState,
+  outcome: 'SUCCESS' | 'ERROR'
+): QuoteIdempotencyState {
+  if (outcome === 'ERROR') {
+    return {
+      key: state.key,
+      phase: 'RETRY_LOCKED',
+      lockedFingerprint: state.lockedFingerprint,
+    };
+  }
+  return {
+    key: state.key,
+    phase: 'SUCCEEDED',
+    lockedFingerprint: state.lockedFingerprint,
+  };
+}
+
+export function startNewQuoteIntent(
+  state: QuoteIdempotencyState,
+  nextKey: string = generateClientIdempotencyKey('quote')
+): QuoteIdempotencyState {
+  if (state.phase === 'SUBMITTING') {
+    return state;
+  }
+  return {
+    key: nextKey,
+    phase: 'IDLE',
+    lockedFingerprint: null,
+  };
+}
+
+export function onQuotePayloadEdited(
+  state: QuoteIdempotencyState,
+  nextKey: string = generateClientIdempotencyKey('quote')
+): QuoteIdempotencyState {
+  // Never auto-rotate while submitting or locked for retry; rotate ONLY for a new request after success.
+  if (state.phase === 'SUCCEEDED') {
+    return {
+      key: nextKey,
+      phase: 'IDLE',
+      lockedFingerprint: null,
+    };
+  }
+  return state;
+}
+
+export type StandbyConnectionPhase = 'INITIAL' | 'LOADING' | 'UNAVAILABLE' | 'STALE' | 'LIVE';
+
+export function deriveStandbyConnectionStatus(input: {
+  authenticated: boolean;
+  loading: boolean;
+  hasSyncedLive: boolean;
+  loadError: boolean;
+  staleError: boolean;
+}): { phase: StandbyConnectionPhase; tone: StatusPillTone } {
+  if (!input.authenticated) {
+    return { phase: 'INITIAL', tone: 'neutral' };
+  }
+  if (input.loading && !input.hasSyncedLive) {
+    return { phase: 'LOADING', tone: 'neutral' };
+  }
+  if (input.loadError) {
+    return { phase: 'UNAVAILABLE', tone: 'danger' };
+  }
+  if (input.staleError) {
+    return { phase: 'STALE', tone: 'warn' };
+  }
+  if (input.hasSyncedLive) {
+    return { phase: 'LIVE', tone: 'success' };
+  }
+  return { phase: 'INITIAL', tone: 'neutral' };
+}
+
+export type DraftFieldName =
+  | 'propBookingId'
+  | 'propAssignmentId'
+  | 'propBookingVer'
+  | 'propAsgVer'
+  | 'quoteBookingId'
+  | 'quoteHeadcount';
+
+export interface StandbyDraftFields {
+  propBookingId: string;
+  propAssignmentId: string;
+  propBookingVer: number;
+  propAsgVer: number;
+  quoteBookingId: string;
+  quoteHeadcount: number;
+}
+
+export function mergeBookingContextIntoDraft(
+  current: StandbyDraftFields,
+  dirtyFields: ReadonlySet<DraftFieldName>,
+  nextContext: {
+    bookingId?: string | null;
+    bookingRowVersion?: number | null;
+    bookingHeadcount?: number | null;
+    assignmentId?: string | null;
+    assignmentRowVersion?: number | null;
+    lockQuoteDraft?: boolean;
+  }
+): StandbyDraftFields {
+  return {
+    propBookingId:
+      !dirtyFields.has('propBookingId') && nextContext.bookingId
+        ? nextContext.bookingId
+        : current.propBookingId,
+    propBookingVer:
+      !dirtyFields.has('propBookingVer') &&
+      typeof nextContext.bookingRowVersion === 'number' &&
+      nextContext.bookingRowVersion >= 1
+        ? nextContext.bookingRowVersion
+        : current.propBookingVer,
+    propAssignmentId:
+      !dirtyFields.has('propAssignmentId') && nextContext.assignmentId
+        ? nextContext.assignmentId
+        : current.propAssignmentId,
+    propAsgVer:
+      !dirtyFields.has('propAsgVer') &&
+      typeof nextContext.assignmentRowVersion === 'number' &&
+      nextContext.assignmentRowVersion >= 1
+        ? nextContext.assignmentRowVersion
+        : current.propAsgVer,
+    quoteBookingId:
+      !nextContext.lockQuoteDraft && !dirtyFields.has('quoteBookingId') && nextContext.bookingId
+        ? nextContext.bookingId
+        : current.quoteBookingId,
+    quoteHeadcount:
+      !nextContext.lockQuoteDraft &&
+      !dirtyFields.has('quoteHeadcount') &&
+      typeof nextContext.bookingHeadcount === 'number' &&
+      Number.isFinite(nextContext.bookingHeadcount)
+        ? Math.min(500, Math.max(1, Math.trunc(nextContext.bookingHeadcount)))
+        : current.quoteHeadcount,
+  };
+}
+
+export function shouldRenderScopedApplyResult<T extends { swapId: string }>(
+  scopedResult: T | null,
+  selectedSwapId: string | null
+): scopedResult is T {
+  return Boolean(scopedResult && selectedSwapId && scopedResult.swapId === selectedSwapId);
 }
 
 export const STANDBY_LOCALE_BY_LANG: Record<SupportedLang, string> = {
@@ -345,8 +629,10 @@ export interface StandbyReplacementCopy {
   subtitle: string;
   trustBadge: string;
   trustSubtitle: string;
+  statusInitial: string;
   statusLoading: string;
   statusLive: string;
+  statusStale: string;
   statusUnavailable: string;
   refresh: string;
   tabSwaps: string;
@@ -366,6 +652,8 @@ export interface StandbyReplacementCopy {
   closeInspector: string;
   refreshDetail: string;
   makerCheckerBlocked: string;
+  notIncomingWorkerBlocked: string;
+  consentExpiredBlocked: string;
   consentButton: string;
   rejectButton: string;
   applyButton: string;
@@ -403,6 +691,8 @@ export interface StandbyReplacementCopy {
   notesPlaceholder: string;
   idemKeyLabel: string;
   newIdemKeyButton: string;
+  startFreshQuoteButton: string;
+  quoteRetryLockedNotice: string;
   submitQuoteButton: string;
   quoteReplayNotice: string;
   quoteCreatedNotice: string;
@@ -415,9 +705,11 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     title: 'Standby Pool, Atomic Swaps & Quotes',
     subtitle: 'Two-party replacement workflow with strict lock order, QR invalidation, and idempotent shift quotes.',
     trustBadge: 'Rs. 0 worker fee forever · No worker wallet · Direct bank DBT',
-    trustSubtitle: 'All standby replacements preserve the original seat and settle strictly via Direct Bank Transfer.',
+    trustSubtitle: 'Direct Bank Transfer (DBT) architectural commitment — original seat preserved with Rs. 0 worker fee (pilot sandbox; live bank payout rails disabled).',
+    statusInitial: 'Awaiting sync',
     statusLoading: 'Loading…',
     statusLive: 'Live PG16',
+    statusStale: 'Stale snapshot',
     statusUnavailable: 'Data unavailable',
     refresh: 'Refresh',
     tabSwaps: 'Swap Queue',
@@ -433,10 +725,12 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     retry: 'Retry',
     staleBanner: 'Background refresh failed — showing previously verified swap records.',
     inspectButton: 'Inspect',
-    inspectingTitle: 'Swap Request Audit & Actions',
+    inspectingTitle: 'Shift Swap Summary & Consent',
     closeInspector: 'Close',
     refreshDetail: 'Reload Detail',
     makerCheckerBlocked: 'Maker != Checker: requester cannot consent to or reject their own swap request.',
+    notIncomingWorkerBlocked: 'Only the named incoming replacement worker may accept or decline this swap offer.',
+    consentExpiredBlocked: 'This swap offer consent window has expired.',
     consentButton: 'Consent to Swap',
     rejectButton: 'Decline Swap',
     applyButton: 'Apply Replacement Atomically',
@@ -474,6 +768,8 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     notesPlaceholder: 'e.g. Includes certified banquet stewards & 1 team lead',
     idemKeyLabel: 'Mandatory Idempotency-Key',
     newIdemKeyButton: 'New Key',
+    startFreshQuoteButton: 'New Quote Request',
+    quoteRetryLockedNotice: 'Key & payload locked for safe idempotent retry. Submit again to retry identically, or start a new quote request.',
     submitQuoteButton: 'Submit Shift Quote',
     quoteReplayNotice: 'Idempotent replay confirmed (200 OK) — duplicate quote prevented.',
     quoteCreatedNotice: 'Shift quote submitted (201 Created).',
@@ -484,9 +780,11 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     title: 'స్టాండ్‌బై పూల్, అటామిక్ మార్పులు & కోట్‌లు',
     subtitle: 'రెండు-పక్షాల అనుమతితో కూడిన సిబ్బంది మార్పు మరియు ఇడెంపోటెంట్ షిఫ్ట్ కోట్‌లు.',
     trustBadge: 'Rs. 0 worker fee forever · No worker wallet · Direct bank DBT',
-    trustSubtitle: 'ప్రతి మార్పు అసలు సీటును కాపాడుతుంది మరియు నేరుగా బ్యాంక్ DBT ద్వారా చెల్లింపులు జరుగుతాయి.',
+    trustSubtitle: 'నేరుగా బ్యాంక్ DBT ఆర్కిటెక్చర్ నిబద్ధత — అసలు సీటు మరియు రూ. 0 కార్మికుల రుసుము సంరక్షించబడతాయి (పైలట్ శాండ్‌బాక్స్; లైవ్ బ్యాంక్ చెల్లింపు రైళ్లు నిలిపివేయబడ్డాయి).',
+    statusInitial: 'సింక్ కోసం వేచి ఉంది',
     statusLoading: 'లోడ్ అవుతోంది…',
     statusLive: 'లైవ్ PG16',
+    statusStale: 'పాత స్నాప్‌షాట్',
     statusUnavailable: 'డేటా అందుబాటులో లేదు',
     refresh: 'రిఫ్రెష్',
     tabSwaps: 'మార్పుల క్యూ',
@@ -502,10 +800,12 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     retry: 'మళ్లీ ప్రయత్నించండి',
     staleBanner: 'తాజా రిఫ్రెష్ విఫలమైంది — మునుపటి ధృవీకరించిన రికార్డులు చూపబడుతున్నాయి.',
     inspectButton: 'పరిశీలించు',
-    inspectingTitle: 'మార్పు అభ్యర్థన వివరాలు & చర్యలు',
+    inspectingTitle: 'షిఫ్ట్ మార్పు వివరాలు & సమ్మతి',
     closeInspector: 'మూసివేయి',
     refreshDetail: 'వివరాలు రిఫ్రెష్',
     makerCheckerBlocked: 'మేకర్ != చెకర్: అభ్యర్థించిన వారే స్వయంగా అనుమతి ఇవ్వలేరు.',
+    notIncomingWorkerBlocked: 'పేర్కొన్న ప్రత్యామ్నాయ కార్మికులు మాత్రమే ఈ మార్పు ఆఫర్‌పై నిర్ణయం తీసుకోగలరు.',
+    consentExpiredBlocked: 'ఈ మార్పు ఆఫర్ అనుమతి గడువు ముగిసింది.',
     consentButton: 'మార్పుకు అంగీకరించు',
     rejectButton: 'తిరస్కరించు',
     applyButton: 'మార్పును అమలు చేయి',
@@ -543,6 +843,8 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     notesPlaceholder: 'ఉదా: ధృవీకరించిన బాంక్వెట్ స్టీవార్డ్లు',
     idemKeyLabel: 'తప్పనిసరి Idempotency-Key',
     newIdemKeyButton: 'కొత్త కీ',
+    startFreshQuoteButton: 'కొత్త కోట్ అభ్యర్థన',
+    quoteRetryLockedNotice: 'సురక్షిత మళ్లీ ప్రయత్నం కోసం కీ మరియు వివరాలు లాక్ చేయబడ్డాయి.',
     submitQuoteButton: 'కోట్ సమర్పించు',
     quoteReplayNotice: 'ఇడెంపోటెంట్ రీప్లే నిర్ధారించబడింది (200 OK).',
     quoteCreatedNotice: 'షిఫ్ట్ కోట్ సమర్పించబడింది (201 Created).',
@@ -553,9 +855,11 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     title: 'स्टैंडबाय पूल, एटॉमिक बदलाव और कोट',
     subtitle: 'दो-तरफा सहमति वाला प्रतिस्थापन प्रवाह, QR निष्क्रियता और सुरक्षित शिफ्ट कोट।',
     trustBadge: 'Rs. 0 worker fee forever · No worker wallet · Direct bank DBT',
-    trustSubtitle: 'हर प्रतिस्थापन मूल सीट सुरक्षित रखता है और भुगतान सीधे बैंक DBT से होता है।',
+    trustSubtitle: 'सीधा बैंक DBT आर्किटेक्चर संकल्प — मूल सीट और ₹0 कामगार शुल्क सुरक्षित (पायलट सैंडबॉक्स; लाइव बैंक भुगतान रेल निष्क्रिय)।',
+    statusInitial: 'सिंक की प्रतीक्षा',
     statusLoading: 'लोड हो रहा है…',
     statusLive: 'लाइव PG16',
+    statusStale: 'पुराना स्नैपशॉट',
     statusUnavailable: 'डेटा उपलब्ध नहीं है',
     refresh: 'रीफ्रेश',
     tabSwaps: 'स्वैप कतार',
@@ -571,10 +875,12 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     retry: 'पुनः प्रयास करें',
     staleBanner: 'पृष्ठभूमि रीफ्रेश विफल — पिछला सत्यापित स्नैपशॉट दिखाया जा रहा है।',
     inspectButton: 'जांचें',
-    inspectingTitle: 'स्वैप अनुरोध विवरण व कार्रवाइयां',
+    inspectingTitle: 'शिफ्ट स्वैप सारांश व सहमति',
     closeInspector: 'बंद करें',
     refreshDetail: 'विवरण रीलोड',
     makerCheckerBlocked: 'मेकर != चेकर: अनुरोधकर्ता स्वयं अपने स्वैप की सहमति या अस्वीकृति नहीं दे सकता।',
+    notIncomingWorkerBlocked: 'केवल नामित प्रतिस्थापन कर्मचारी ही इस स्वैप प्रस्ताव को स्वीकार या अस्वीकार कर सकता है।',
+    consentExpiredBlocked: 'इस स्वैप प्रस्ताव की सहमति अवधि समाप्त हो चुकी है।',
     consentButton: 'स्वैप स्वीकार करें',
     rejectButton: 'स्वैप अस्वीकार करें',
     applyButton: 'प्रतिस्थापन लागू करें',
@@ -612,6 +918,8 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     notesPlaceholder: 'उदा: प्रमाणित बैंक्वेट स्टीवर्ड और 1 टीम लीड',
     idemKeyLabel: 'अनिवार्य Idempotency-Key',
     newIdemKeyButton: 'नई कुंजी',
+    startFreshQuoteButton: 'नया कोट अनुरोध',
+    quoteRetryLockedNotice: 'सुरक्षित पुनः प्रयास के लिए कुंजी और विवरण लॉक हैं।',
     submitQuoteButton: 'शिफ्ट कोट जमा करें',
     quoteReplayNotice: 'इडेम्पोटेंट रीप्ले पुष्टि (200 OK) — दोहरा कोट रोका गया।',
     quoteCreatedNotice: 'शिफ्ट कोट दर्ज किया गया (201 Created)।',
@@ -669,6 +977,48 @@ function formatIsoTime(iso: string | null | undefined, lang: SupportedLang): str
   }
 }
 
+export function formatSwapInspectorSummary(
+  swap: Pick<
+    ClientSwapRequestItem,
+    | 'bookingId'
+    | 'bookingTitle'
+    | 'roleCode'
+    | 'startsAt'
+    | 'endsAt'
+    | 'seatNo'
+    | 'venueLabel'
+    | 'zoneCode'
+    | 'expiresAt'
+    | 'replacementWorkerName'
+    | 'reason'
+    | 'workerFeePaise'
+  >,
+  lang: SupportedLang = 'en'
+): {
+  roleAndShiftLabel: string;
+  shiftTimingLabel: string;
+  venueLabel: string;
+  compensationLabel: string;
+  expiresLabel: string;
+} {
+  const rolePrefix = swap.roleCode?.trim() || 'Hospitality Shift';
+  const titleText = swap.bookingTitle?.trim() || `Booking ${swap.bookingId.slice(0, 8)}`;
+  const seatPart = swap.seatNo ? ` · Seat #${swap.seatNo}` : '';
+  const shiftTimingLabel =
+    swap.startsAt && swap.endsAt
+      ? `${formatIsoTime(swap.startsAt, lang)} – ${formatIsoTime(swap.endsAt, lang)} IST`
+      : 'Shift schedule synced from booking';
+  const venueMain = swap.venueLabel?.trim() || 'Assigned hospitality property';
+  const zonePart = swap.zoneCode?.trim() ? ` · Zone ${swap.zoneCode.trim()}` : '';
+  return {
+    roleAndShiftLabel: `${rolePrefix} — ${titleText}${seatPart}`,
+    shiftTimingLabel,
+    venueLabel: `${venueMain}${zonePart}`,
+    compensationLabel: `Rs. ${swap.workerFeePaise} worker fee forever · No worker wallet · Direct bank DBT`,
+    expiresLabel: `${formatIsoTime(swap.expiresAt, lang)} IST`,
+  };
+}
+
 export function StandbyReplacementsPanel({
   authToken,
   authUser,
@@ -696,6 +1046,7 @@ export function StandbyReplacementsPanel({
   const [items, setItems] = useState<ClientSwapRequestItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [asOf, setAsOf] = useState<string | null>(null);
+  const [hasSyncedLive, setHasSyncedLive] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<{ code: string; message: string } | null>(null);
@@ -714,7 +1065,10 @@ export function StandbyReplacementsPanel({
   >(null);
   const [actionError, setActionError] = useState<{ code: string; message: string } | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
-  const [lastApplyResult, setLastApplyResult] = useState<ClientSwapApplyResponse | null>(null);
+  const [lastApplyResult, setLastApplyResult] = useState<{
+    swapId: string;
+    response: ClientSwapApplyResponse;
+  } | null>(null);
 
   // Propose Swap form (POST /api/v1/swap-requests)
   const defaultBookingId = detail?.booking.id ?? bookingId ?? bookings[0]?.id ?? '';
@@ -748,37 +1102,74 @@ export function StandbyReplacementsPanel({
   const [quoteHeadcount, setQuoteHeadcount] = useState(detail?.booking.headcount ?? 4);
   const [quoteValidUntil, setQuoteValidUntil] = useState('');
   const [quoteNotes, setQuoteNotes] = useState('');
-  const [quoteIdemKey, setQuoteIdemKey] = useState(() => generateClientIdempotencyKey('quote'));
+  const [quoteIdemState, setQuoteIdemState] = useState<QuoteIdempotencyState>(() =>
+    createInitialQuoteIdempotencyState()
+  );
+  const quoteIdemKey = quoteIdemState.key;
+  const isQuoteLocked = quoteIdemState.phase === 'SUBMITTING' || quoteIdemState.phase === 'RETRY_LOCKED';
   const [lastQuoteResult, setLastQuoteResult] = useState<ClientQuoteSubmitResponse | null>(null);
 
-  useEffect(() => {
-    if (defaultBookingId && !propBookingId) setPropBookingId(defaultBookingId);
-    if (defaultBookingId && !quoteBookingId) setQuoteBookingId(defaultBookingId);
-  }, [defaultBookingId, propBookingId, quoteBookingId]);
+  const dirtyDraftFieldsRef = useRef<Set<DraftFieldName>>(new Set());
+  const markDraftDirty = useCallback((field: DraftFieldName) => {
+    dirtyDraftFieldsRef.current.add(field);
+  }, []);
 
   useEffect(() => {
-    if (detail?.booking) {
-      setPropBookingId(detail.booking.id);
-      setPropBookingVer(detail.booking.rowVersion);
-      setQuoteBookingId(detail.booking.id);
-      setQuoteHeadcount(Math.min(500, Math.max(1, detail.booking.headcount)));
-    }
-    if (defaultAssignment) {
-      setPropAssignmentId(defaultAssignment.id);
-      setPropAsgVer(defaultAssignment.rowVersion);
-    }
-  }, [detail, defaultAssignment]);
+    if (!detail?.booking && !defaultAssignment && !defaultBookingId) return;
+    const synced = mergeBookingContextIntoDraft(
+      {
+        propBookingId,
+        propAssignmentId,
+        propBookingVer,
+        propAsgVer,
+        quoteBookingId,
+        quoteHeadcount,
+      },
+      dirtyDraftFieldsRef.current,
+      {
+        bookingId: detail?.booking.id ?? (defaultBookingId || null),
+        bookingRowVersion: detail?.booking.rowVersion ?? null,
+        bookingHeadcount: detail?.booking.headcount ?? null,
+        assignmentId: defaultAssignment?.id ?? null,
+        assignmentRowVersion: defaultAssignment?.rowVersion ?? null,
+        lockQuoteDraft: quoteIdemState.phase !== 'IDLE',
+      }
+    );
+    if (synced.propBookingId !== propBookingId) setPropBookingId(synced.propBookingId);
+    if (synced.propBookingVer !== propBookingVer) setPropBookingVer(synced.propBookingVer);
+    if (synced.propAssignmentId !== propAssignmentId) setPropAssignmentId(synced.propAssignmentId);
+    if (synced.propAsgVer !== propAsgVer) setPropAsgVer(synced.propAsgVer);
+    if (synced.quoteBookingId !== quoteBookingId) setQuoteBookingId(synced.quoteBookingId);
+    if (synced.quoteHeadcount !== quoteHeadcount) setQuoteHeadcount(synced.quoteHeadcount);
+  }, [
+    detail,
+    defaultAssignment,
+    defaultBookingId,
+    quoteIdemState.phase,
+    propBookingId,
+    propBookingVer,
+    propAssignmentId,
+    propAsgVer,
+    quoteBookingId,
+    quoteHeadcount,
+  ]);
 
   useEffect(() => {
-    if (authUser?.role === 'AGENCY') {
+    if (authUser?.role === 'AGENCY' && quoteIdemState.phase === 'IDLE') {
       setQuoteAgencyId(authUser.sub);
     }
-  }, [authUser]);
+  }, [authUser, quoteIdemState.phase]);
 
   const listAbortRef = useRef<AbortController | null>(null);
   const listGenRef = useRef(0);
   const detailAbortRef = useRef<AbortController | null>(null);
+  const detailGenRef = useRef(0);
   const mutationAbortRef = useRef<AbortController | null>(null);
+  const mutationGenRef = useRef(0);
+  const itemsLengthRef = useRef(0);
+  const selectedSwapIdRef = useRef<string | null>(null);
+  itemsLengthRef.current = items.length;
+  selectedSwapIdRef.current = selectedSwapId;
 
   useEffect(() => {
     return () => {
@@ -787,6 +1178,30 @@ export function StandbyReplacementsPanel({
       mutationAbortRef.current?.abort();
     };
   }, []);
+
+  // Reset transient in-memory state immediately when session/user identity changes
+  useEffect(() => {
+    listAbortRef.current?.abort();
+    detailAbortRef.current?.abort();
+    mutationAbortRef.current?.abort();
+    listGenRef.current += 1;
+    detailGenRef.current += 1;
+    mutationGenRef.current += 1;
+    setItems([]);
+    setNextCursor(null);
+    setAsOf(null);
+    setHasSyncedLive(false);
+    setLoadError(null);
+    setStaleError(null);
+    setSelectedSwapId(null);
+    setDetailSwap(null);
+    setLastApplyResult(null);
+    setActionError(null);
+    setActionNotice(null);
+    setActionBusy(null);
+    setLastQuoteResult(null);
+    setQuoteIdemState(createInitialQuoteIdempotencyState());
+  }, [authToken, authUser?.sub]);
 
   const handleAuthRevokedCheck = useCallback(
     (status: number, code: string): boolean => {
@@ -808,6 +1223,7 @@ export function StandbyReplacementsPanel({
       if (!authToken || !authUser) {
         setItems([]);
         setNextCursor(null);
+        setHasSyncedLive(false);
         return;
       }
       listAbortRef.current?.abort();
@@ -840,10 +1256,12 @@ export function StandbyReplacementsPanel({
         if (controller.signal.aborted || gen !== listGenRef.current) return;
 
         const payload: unknown = await res.json().catch(() => null);
+        if (controller.signal.aborted || gen !== listGenRef.current) return;
+
         if (!res.ok) {
           const err = readServerError(payload, res.status);
           if (handleAuthRevokedCheck(res.status, err.code)) return;
-          if (!isAppend && items.length > 0) {
+          if (!isAppend && itemsLengthRef.current > 0) {
             setStaleError(`${err.code}: ${err.message}`);
           } else {
             if (!isAppend) {
@@ -857,10 +1275,15 @@ export function StandbyReplacementsPanel({
 
         const validated = validateSwapRequestsListResponse(payload);
         if (!validated.ok) {
-          setLoadError({ code: 'INVALID_RESPONSE_SCHEMA', message: validated.reason });
+          if (!isAppend && itemsLengthRef.current > 0) {
+            setStaleError(validated.reason);
+          } else {
+            setLoadError({ code: 'INVALID_RESPONSE_SCHEMA', message: validated.reason });
+          }
           return;
         }
 
+        setHasSyncedLive(true);
         setStaleError(null);
         setLoadError(null);
         setAsOf(validated.value.asOf);
@@ -869,9 +1292,9 @@ export function StandbyReplacementsPanel({
           isAppend ? [...prev, ...validated.value.items] : validated.value.items
         );
       } catch (err) {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || gen !== listGenRef.current) return;
         const msg = err instanceof Error ? err.message : 'Network error';
-        if (items.length > 0) {
+        if (itemsLengthRef.current > 0) {
           setStaleError(msg);
         } else {
           setLoadError({ code: 'NETWORK_ERROR', message: msg });
@@ -890,23 +1313,24 @@ export function StandbyReplacementsPanel({
       defaultBookingId,
       statusFilter,
       handleAuthRevokedCheck,
-      items.length,
     ]
   );
 
   useEffect(() => {
     void loadSwaps();
-  }, [authToken, authUser?.sub, statusFilter, filterBySelectedBooking, defaultBookingId]);
+  }, [authToken, authUser?.sub, statusFilter, filterBySelectedBooking, defaultBookingId, loadSwaps]);
 
   const inspectSwap = useCallback(
     async (swapId: string) => {
       setSelectedSwapId(swapId);
       setActionError(null);
       setActionNotice(null);
-      setLastApplyResult(null);
+      setLastApplyResult((prev) => (prev && prev.swapId === swapId ? prev : null));
       detailAbortRef.current?.abort();
       const controller = new AbortController();
       detailAbortRef.current = controller;
+      detailGenRef.current += 1;
+      const gen = detailGenRef.current;
       setDetailLoading(true);
       try {
         const res = await fetch(`/api/v1/swap-requests/${encodeURIComponent(swapId)}`, {
@@ -915,8 +1339,9 @@ export function StandbyReplacementsPanel({
           headers: buildCookieRequestHeaders({ method: 'GET' }),
           signal: controller.signal,
         });
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || gen !== detailGenRef.current) return;
         const payload: unknown = await res.json().catch(() => null);
+        if (controller.signal.aborted || gen !== detailGenRef.current) return;
         if (!res.ok) {
           const err = readServerError(payload, res.status);
           if (handleAuthRevokedCheck(res.status, err.code)) return;
@@ -930,13 +1355,13 @@ export function StandbyReplacementsPanel({
         }
         setDetailSwap(validated.value.item);
       } catch (err) {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || gen !== detailGenRef.current) return;
         setActionError({
           code: 'NETWORK_ERROR',
           message: err instanceof Error ? err.message : 'Unable to load swap detail',
         });
       } finally {
-        if (!controller.signal.aborted) setDetailLoading(false);
+        if (!controller.signal.aborted && gen === detailGenRef.current) setDetailLoading(false);
       }
     },
     [handleAuthRevokedCheck]
@@ -957,21 +1382,26 @@ export function StandbyReplacementsPanel({
         message:
           gate.reasonCode === 'MAKER_CHECKER_REQUIRED'
             ? copy.makerCheckerBlocked
-            : 'Only the invited incoming worker may decide on an open swap offer.',
+            : gate.reasonCode === 'CONSENT_EXPIRED'
+              ? copy.consentExpiredBlocked
+              : copy.notIncomingWorkerBlocked,
       });
       return;
     }
 
+    const targetSwapId = selectedSwap.id;
     mutationAbortRef.current?.abort();
     const controller = new AbortController();
     mutationAbortRef.current = controller;
+    mutationGenRef.current += 1;
+    const gen = mutationGenRef.current;
     setActionBusy(decision === 'CONSENT' ? 'consent' : 'reject');
     setActionError(null);
     setActionNotice(null);
 
     try {
       const res = await fetch(
-        `/api/v1/swap-requests/${encodeURIComponent(selectedSwap.id)}/consent`,
+        `/api/v1/swap-requests/${encodeURIComponent(targetSwapId)}/consent`,
         {
           method: 'POST',
           credentials: 'include',
@@ -983,8 +1413,9 @@ export function StandbyReplacementsPanel({
           }),
         }
       );
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || gen !== mutationGenRef.current) return;
       const payload: unknown = await res.json().catch(() => null);
+      if (controller.signal.aborted || gen !== mutationGenRef.current) return;
       if (!res.ok) {
         const err = readServerError(payload, res.status);
         if (handleAuthRevokedCheck(res.status, err.code)) return;
@@ -996,26 +1427,31 @@ export function StandbyReplacementsPanel({
         setActionError({ code: 'INVALID_RESPONSE_SCHEMA', message: validated.reason });
         return;
       }
-      setDetailSwap(validated.value.item);
+      if (selectedSwapIdRef.current === targetSwapId) {
+        setDetailSwap(validated.value.item);
+      }
       setActionNotice(decision === 'CONSENT' ? copy.consentSuccess : copy.rejectSuccess);
       void loadSwaps();
     } catch (err) {
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && gen === mutationGenRef.current) {
         setActionError({
           code: 'NETWORK_ERROR',
           message: err instanceof Error ? err.message : 'Unable to submit swap decision',
         });
       }
     } finally {
-      if (!controller.signal.aborted) setActionBusy(null);
+      if (!controller.signal.aborted && gen === mutationGenRef.current) setActionBusy(null);
     }
   };
 
   const handleApplySwap = async () => {
     if (!selectedSwap || !authUser || !canOperatorApplySwap(selectedSwap, authUser.role)) return;
+    const targetSwapId = selectedSwap.id;
     mutationAbortRef.current?.abort();
     const controller = new AbortController();
     mutationAbortRef.current = controller;
+    mutationGenRef.current += 1;
+    const gen = mutationGenRef.current;
     setActionBusy('apply');
     setActionError(null);
     setActionNotice(null);
@@ -1023,7 +1459,7 @@ export function StandbyReplacementsPanel({
 
     try {
       const res = await fetch(
-        `/api/v1/swap-requests/${encodeURIComponent(selectedSwap.id)}/apply`,
+        `/api/v1/swap-requests/${encodeURIComponent(targetSwapId)}/apply`,
         {
           method: 'POST',
           credentials: 'include',
@@ -1036,8 +1472,9 @@ export function StandbyReplacementsPanel({
           }),
         }
       );
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || gen !== mutationGenRef.current) return;
       const payload: unknown = await res.json().catch(() => null);
+      if (controller.signal.aborted || gen !== mutationGenRef.current) return;
       if (!res.ok) {
         const err = readServerError(payload, res.status);
         if (handleAuthRevokedCheck(res.status, err.code)) return;
@@ -1049,22 +1486,24 @@ export function StandbyReplacementsPanel({
         setActionError({ code: 'INVALID_RESPONSE_SCHEMA', message: validated.reason });
         return;
       }
-      setDetailSwap(validated.value.item);
-      setLastApplyResult(validated.value);
+      if (selectedSwapIdRef.current === targetSwapId) {
+        setDetailSwap(validated.value.item);
+        setLastApplyResult({ swapId: targetSwapId, response: validated.value });
+      }
       setActionNotice(
         `${copy.applySuccessPrefix}: Seat #${validated.value.replacementAssignment.seatNo} · expired QR grants: ${validated.value.expiredQrGrantsCount} · booking v${validated.value.bookingRowVersion}`
       );
       onBookingUpdated?.(validated.value.item.bookingId);
       void loadSwaps();
     } catch (err) {
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && gen === mutationGenRef.current) {
         setActionError({
           code: 'NETWORK_ERROR',
           message: err instanceof Error ? err.message : 'Unable to apply swap replacement',
         });
       }
     } finally {
-      if (!controller.signal.aborted) setActionBusy(null);
+      if (!controller.signal.aborted && gen === mutationGenRef.current) setActionBusy(null);
     }
   };
 
@@ -1079,16 +1518,19 @@ export function StandbyReplacementsPanel({
       return;
     }
 
+    const targetSwapId = selectedSwap.id;
     mutationAbortRef.current?.abort();
     const controller = new AbortController();
     mutationAbortRef.current = controller;
+    mutationGenRef.current += 1;
+    const gen = mutationGenRef.current;
     setActionBusy('cancel');
     setActionError(null);
     setActionNotice(null);
 
     try {
       const res = await fetch(
-        `/api/v1/swap-requests/${encodeURIComponent(selectedSwap.id)}/cancel`,
+        `/api/v1/swap-requests/${encodeURIComponent(targetSwapId)}/cancel`,
         {
           method: 'POST',
           credentials: 'include',
@@ -1100,8 +1542,9 @@ export function StandbyReplacementsPanel({
           }),
         }
       );
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || gen !== mutationGenRef.current) return;
       const payload: unknown = await res.json().catch(() => null);
+      if (controller.signal.aborted || gen !== mutationGenRef.current) return;
       if (!res.ok) {
         const err = readServerError(payload, res.status);
         if (handleAuthRevokedCheck(res.status, err.code)) return;
@@ -1113,19 +1556,21 @@ export function StandbyReplacementsPanel({
         setActionError({ code: 'INVALID_RESPONSE_SCHEMA', message: validated.reason });
         return;
       }
-      setDetailSwap(validated.value.item);
+      if (selectedSwapIdRef.current === targetSwapId) {
+        setDetailSwap(validated.value.item);
+      }
       setCancelReason('');
       setActionNotice(copy.cancelSuccess);
       void loadSwaps();
     } catch (err) {
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && gen === mutationGenRef.current) {
         setActionError({
           code: 'NETWORK_ERROR',
           message: err instanceof Error ? err.message : 'Unable to cancel swap request',
         });
       }
     } finally {
-      if (!controller.signal.aborted) setActionBusy(null);
+      if (!controller.signal.aborted && gen === mutationGenRef.current) setActionBusy(null);
     }
   };
 
@@ -1162,7 +1607,7 @@ export function StandbyReplacementsPanel({
     if (!isSafeSwapReason(propReason)) {
       setActionError({
         code: 'INVALID_REASON',
-        message: 'Reason must be 5–250 safe characters without phone, email, PAN, Aadhaar, or GPS.',
+        message: 'Reason must be 5–250 safe characters without phone, email, PAN, Aadhaar, UPI, or GPS.',
       });
       return;
     }
@@ -1170,6 +1615,8 @@ export function StandbyReplacementsPanel({
     mutationAbortRef.current?.abort();
     const controller = new AbortController();
     mutationAbortRef.current = controller;
+    mutationGenRef.current += 1;
+    const gen = mutationGenRef.current;
     setActionBusy('propose');
 
     try {
@@ -1190,8 +1637,9 @@ export function StandbyReplacementsPanel({
           expiresInMinutes: Math.min(4320, Math.max(5, Math.trunc(propExpiresMin))),
         }),
       });
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || gen !== mutationGenRef.current) return;
       const payload: unknown = await res.json().catch(() => null);
+      if (controller.signal.aborted || gen !== mutationGenRef.current) return;
       if (!res.ok) {
         const err = readServerError(payload, res.status);
         if (handleAuthRevokedCheck(res.status, err.code)) return;
@@ -1205,27 +1653,38 @@ export function StandbyReplacementsPanel({
       }
       setDetailSwap(validated.value.item);
       setSelectedSwapId(validated.value.item.id);
+      setLastApplyResult(null);
       setPropReason('');
       setActionNotice(`${copy.proposeSuccessPrefix}: ${validated.value.item.id.slice(0, 8)} (${validated.value.item.status})`);
       setActiveTab('swaps');
       void loadSwaps();
     } catch (err) {
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && gen === mutationGenRef.current) {
         setActionError({
           code: 'NETWORK_ERROR',
           message: err instanceof Error ? err.message : 'Unable to propose replacement swap',
         });
       }
     } finally {
-      if (!controller.signal.aborted) setActionBusy(null);
+      if (!controller.signal.aborted && gen === mutationGenRef.current) setActionBusy(null);
     }
   };
+
+  const applyQuoteFieldEdit = useCallback((updater: () => void, draftField?: DraftFieldName) => {
+    if (draftField) markDraftDirty(draftField);
+    setQuoteIdemState((prev) => {
+      if (prev.phase === 'SUBMITTING' || prev.phase === 'RETRY_LOCKED') {
+        return prev;
+      }
+      updater();
+      return onQuotePayloadEdited(prev);
+    });
+  }, [markDraftDirty]);
 
   const handleSubmitQuote = async (e: React.FormEvent) => {
     e.preventDefault();
     setActionError(null);
     setActionNotice(null);
-    setLastQuoteResult(null);
 
     const check = evaluateQuoteSubmitPrecheck({
       bookingId: quoteBookingId,
@@ -1244,9 +1703,23 @@ export function StandbyReplacementsPanel({
       return;
     }
 
+    const frozenIntent = beginQuoteSubmitIntent(quoteIdemState, {
+      mode: quoteMode,
+      bookingId: quoteBookingId,
+      agencyUserId: authUser?.role === 'ADMIN' ? quoteAgencyId : (authUser?.sub ?? ''),
+      quotedRatePaise: quoteRatePaise,
+      headcount: quoteHeadcount,
+      validUntil: quoteValidUntil,
+      notes: quoteNotes,
+    });
+    setQuoteIdemState(frozenIntent);
+    setLastQuoteResult(null);
+
     mutationAbortRef.current?.abort();
     const controller = new AbortController();
     mutationAbortRef.current = controller;
+    mutationGenRef.current += 1;
+    const gen = mutationGenRef.current;
     setActionBusy('quote');
 
     const cleanBookingId = quoteBookingId.trim();
@@ -1262,7 +1735,7 @@ export function StandbyReplacementsPanel({
         headers: buildCookieRequestHeaders({
           method: 'POST',
           hasJsonBody: true,
-          extraHeaders: { 'Idempotency-Key': quoteIdemKey.trim() },
+          extraHeaders: { 'Idempotency-Key': frozenIntent.key.trim() },
         }),
         signal: controller.signal,
         body: JSON.stringify({
@@ -1274,47 +1747,58 @@ export function StandbyReplacementsPanel({
           ...(quoteNotes.trim() ? { notes: quoteNotes.trim() } : {}),
         }),
       });
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || gen !== mutationGenRef.current) return;
       const payload: unknown = await res.json().catch(() => null);
+      if (controller.signal.aborted || gen !== mutationGenRef.current) return;
       if (!res.ok) {
         const err = readServerError(payload, res.status);
         if (handleAuthRevokedCheck(res.status, err.code)) return;
+        setQuoteIdemState((prev) => completeQuoteSubmitIntent(prev, 'ERROR'));
         setActionError(err);
         return;
       }
       const validated = validateQuoteSubmitResponse(payload);
       if (!validated.ok) {
+        setQuoteIdemState((prev) => completeQuoteSubmitIntent(prev, 'ERROR'));
         setActionError({ code: 'INVALID_RESPONSE_SCHEMA', message: validated.reason });
         return;
       }
+      setQuoteIdemState((prev) => completeQuoteSubmitIntent(prev, 'SUCCESS'));
       setLastQuoteResult(validated.value);
       setActionNotice(
         validated.value.idempotentReplay ? copy.quoteReplayNotice : copy.quoteCreatedNotice
       );
     } catch (err) {
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && gen === mutationGenRef.current) {
+        setQuoteIdemState((prev) => completeQuoteSubmitIntent(prev, 'ERROR'));
         setActionError({
           code: 'NETWORK_ERROR',
           message: err instanceof Error ? err.message : 'Unable to submit shift quote',
         });
       }
     } finally {
-      if (!controller.signal.aborted) setActionBusy(null);
+      if (!controller.signal.aborted && gen === mutationGenRef.current) setActionBusy(null);
     }
   };
 
-  const statusTone: StatusPillTone = loading
-    ? 'neutral'
-    : loadError
-      ? 'danger'
-      : staleError
-        ? 'warn'
-        : 'success';
-  const statusText = loading
-    ? copy.statusLoading
-    : loadError
-      ? copy.statusUnavailable
-      : copy.statusLive;
+  const connStatus = deriveStandbyConnectionStatus({
+    authenticated: Boolean(authToken && authUser),
+    loading,
+    hasSyncedLive,
+    loadError: Boolean(loadError),
+    staleError: Boolean(staleError),
+  });
+  const statusTone = connStatus.tone;
+  const statusText =
+    connStatus.phase === 'LOADING'
+      ? copy.statusLoading
+      : connStatus.phase === 'UNAVAILABLE'
+        ? copy.statusUnavailable
+        : connStatus.phase === 'STALE'
+          ? copy.statusStale
+          : connStatus.phase === 'LIVE'
+            ? copy.statusLive
+            : copy.statusInitial;
 
   return (
     <section
@@ -1533,50 +2017,59 @@ export function StandbyReplacementsPanel({
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)]">
-                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap">Swap ID</th>
+                      <th className="py-2.5 px-3 font-semibold">Shift Role &amp; Venue</th>
+                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap">Shift Window (IST)</th>
                       <th className="py-2.5 px-3 font-semibold whitespace-nowrap">Status</th>
-                      <th className="py-2.5 px-3 font-semibold">Reason &amp; Booking</th>
-                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap">Versions</th>
+                      <th className="py-2.5 px-3 font-semibold">Reason &amp; Fee Guarantee</th>
                       <th className="py-2.5 px-3 font-semibold whitespace-nowrap">Expires (IST)</th>
                       <th className="py-2.5 px-3 font-semibold whitespace-nowrap">Action</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {items.map((row) => (
-                      <tr
-                        key={row.id}
-                        className={`border-b border-[var(--ao-border)] last:border-b-0 ${
-                          selectedSwapId === row.id ? 'bg-[var(--ao-petrol-tint)]' : 'hover:bg-[var(--ao-tonal-soft)]'
-                        }`}
-                      >
-                        <td className="py-2.5 px-3 font-mono ao-tabular whitespace-nowrap text-[var(--ao-ink)]">
-                          {row.id.slice(0, 8)}
-                        </td>
-                        <td className="py-2.5 px-3 whitespace-nowrap">
-                          <StatusPill tone={SWAP_STATUS_TONE[row.status]} label={row.status} mono />
-                        </td>
-                        <td className="py-2.5 px-3 min-w-44">
-                          <p className="font-medium text-[var(--ao-ink)] break-words">{row.reason}</p>
-                          <p className="text-[11px] font-mono text-[var(--ao-muted)] mt-0.5">
-                            Booking {row.bookingId.slice(0, 8)} · {copy.workerFeeTag}
-                          </p>
-                        </td>
-                        <td className="py-2.5 px-3 font-mono ao-tabular whitespace-nowrap text-[var(--ao-ink-soft)]">
-                          v{row.rowVersion} · b{row.expectedBookingVersion}/a{row.expectedAssignmentVersion}
-                        </td>
-                        <td className="py-2.5 px-3 font-mono ao-tabular whitespace-nowrap text-[var(--ao-muted)]">
-                          {formatIsoTime(row.expiresAt, lang)}
-                        </td>
-                        <td className="py-2.5 px-3 whitespace-nowrap">
-                          <Button
-                            variant={selectedSwapId === row.id ? 'primary' : 'secondary'}
-                            onClick={() => void inspectSwap(row.id)}
-                          >
-                            {copy.inspectButton}
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
+                    {items.map((row) => {
+                      const rowSummary = formatSwapInspectorSummary(row, lang);
+                      return (
+                        <tr
+                          key={row.id}
+                          className={`border-b border-[var(--ao-border)] last:border-b-0 ${
+                            selectedSwapId === row.id ? 'bg-[var(--ao-petrol-tint)]' : 'hover:bg-[var(--ao-tonal-soft)]'
+                          }`}
+                        >
+                          <td className="py-2.5 px-3 min-w-44">
+                            <p className="font-semibold text-[var(--ao-ink)]">
+                              {rowSummary.roleAndShiftLabel}
+                            </p>
+                            <p className="text-[11px] text-[var(--ao-muted)] mt-0.5">
+                              {rowSummary.venueLabel}
+                            </p>
+                          </td>
+                          <td className="py-2.5 px-3 font-mono ao-tabular whitespace-nowrap text-[var(--ao-ink-soft)]">
+                            {rowSummary.shiftTimingLabel}
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <StatusPill tone={SWAP_STATUS_TONE[row.status]} label={row.status} mono />
+                          </td>
+                          <td className="py-2.5 px-3 min-w-44">
+                            <p className="font-medium text-[var(--ao-ink)] break-words">{row.reason}</p>
+                            <p className="text-[11px] font-medium text-[var(--ao-muted)] mt-0.5">
+                              {copy.workerFeeTag} · Direct bank DBT
+                              {row.replacementWorkerName ? ` · Incoming: ${row.replacementWorkerName}` : ''}
+                            </p>
+                          </td>
+                          <td className="py-2.5 px-3 font-mono ao-tabular whitespace-nowrap text-[var(--ao-muted)]">
+                            {rowSummary.expiresLabel}
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <Button
+                              variant={selectedSwapId === row.id ? 'primary' : 'secondary'}
+                              onClick={() => void inspectSwap(row.id)}
+                            >
+                              {copy.inspectButton}
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1596,8 +2089,10 @@ export function StandbyReplacementsPanel({
             )}
           </SurfaceCard>
 
-          {/* Selected Swap Inspector + Worker Consent + Agency/Admin Apply/Cancel */}
-          {selectedSwap && (
+          {/* Selected Swap Inspector + Informed Worker Consent + Agency/Admin Apply/Cancel */}
+          {selectedSwap && (() => {
+            const summary = formatSwapInspectorSummary(selectedSwap, lang);
+            return (
             <SurfaceCard
               elevation={1}
               padding="md"
@@ -1614,8 +2109,8 @@ export function StandbyReplacementsPanel({
                       mono
                     />
                   </div>
-                  <p className="text-[11px] font-mono text-[var(--ao-muted)] break-all">
-                    {selectedSwap.id} · v{selectedSwap.rowVersion} · workerFeePaise={selectedSwap.workerFeePaise}
+                  <p className="text-xs font-medium text-[var(--ao-ink-soft)]">
+                    {summary.roleAndShiftLabel} · {summary.venueLabel}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1631,6 +2126,7 @@ export function StandbyReplacementsPanel({
                     onClick={() => {
                       setSelectedSwapId(null);
                       setDetailSwap(null);
+                      setLastApplyResult(null);
                     }}
                   >
                     {copy.closeInspector}
@@ -1638,55 +2134,83 @@ export function StandbyReplacementsPanel({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+              <div
+                data-testid="swap-informed-consent-summary"
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs p-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)]"
+              >
                 <div className="space-y-0.5">
-                  <p className="text-[11px] text-[var(--ao-muted)]">Booking / Original Seat Assignment</p>
-                  <p className="font-mono text-[var(--ao-ink)] break-all">
-                    {selectedSwap.bookingId}
-                  </p>
-                  <p className="font-mono text-[var(--ao-ink-soft)] break-all">
-                    Orig Asg: {selectedSwap.originalAssignmentId} (b.v{selectedSwap.expectedBookingVersion}, a.v{selectedSwap.expectedAssignmentVersion})
+                  <p className="text-[11px] text-[var(--ao-muted)]">Role &amp; Shift Timing (IST)</p>
+                  <p className="font-semibold text-[var(--ao-ink)]">{summary.roleAndShiftLabel}</p>
+                  <p className="font-mono ao-tabular text-[var(--ao-ink-soft)]">
+                    {summary.shiftTimingLabel}
                   </p>
                 </div>
                 <div className="space-y-0.5">
-                  <p className="text-[11px] text-[var(--ao-muted)]">Replacement Worker / Resulting Seat</p>
-                  <p className="font-mono text-[var(--ao-ink)] break-all">
-                    Worker: {selectedSwap.replacementWorkerId}
-                  </p>
-                  <p className="font-mono text-[var(--ao-ink-soft)] break-all">
-                    New Asg: {selectedSwap.replacementAssignmentId ?? 'Pending apply'}
+                  <p className="text-[11px] text-[var(--ao-muted)]">Venue &amp; Operational Reason</p>
+                  <p className="font-semibold text-[var(--ao-ink)]">{summary.venueLabel}</p>
+                  <p className="text-[var(--ao-ink-soft)] break-words">
+                    {selectedSwap.reason}
                   </p>
                 </div>
                 <div className="space-y-0.5">
-                  <p className="text-[11px] text-[var(--ao-muted)]">Maker != Checker Audit</p>
-                  <p className="font-mono text-[var(--ao-ink)] break-all">
-                    Requested by: {selectedSwap.requestedByUserId}
-                  </p>
-                  <p className="font-mono text-[var(--ao-ink-soft)] break-all">
-                    Decided by: {selectedSwap.decidedByUserId ?? 'Awaiting decision'}
+                  <p className="text-[11px] text-[var(--ao-muted)]">Fee Guarantee &amp; Consent Window</p>
+                  <p className="font-semibold text-[var(--ao-ink)]">{summary.compensationLabel}</p>
+                  <p className="font-mono ao-tabular text-[var(--ao-ink-soft)]">
+                    Offer expires: {summary.expiresLabel}
                   </p>
                 </div>
               </div>
+
+              <details className="rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] px-3 py-2 text-[11px]">
+                <summary className="cursor-pointer font-semibold text-[var(--ao-ink-soft)]">
+                  Technical audit IDs &amp; optimistic versions
+                </summary>
+                <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 font-mono text-[var(--ao-muted)] break-all">
+                  <div>
+                    Swap {selectedSwap.id} · v{selectedSwap.rowVersion} · workerFeePaise={selectedSwap.workerFeePaise}
+                  </div>
+                  <div>
+                    Booking {selectedSwap.bookingId} (v{selectedSwap.expectedBookingVersion}) · Orig Asg {selectedSwap.originalAssignmentId} (v{selectedSwap.expectedAssignmentVersion})
+                  </div>
+                  <div>
+                    Worker {selectedSwap.replacementWorkerId} · New Asg {selectedSwap.replacementAssignmentId ?? 'Pending apply'} · Requested by {selectedSwap.requestedByUserId} · Decided by {selectedSwap.decidedByUserId ?? 'Awaiting decision'}
+                  </div>
+                </div>
+              </details>
 
               {/* WORKER consent/reject actions */}
               {authUser?.role === 'WORKER' &&
                 (selectedSwap.status === 'REQUESTED' || selectedSwap.status === 'OFFERED') && (() => {
                   const decisionGate = canWorkerDecideSwap(selectedSwap, authUser);
-                  return (
-                    <div className="space-y-3 pt-2 border-t border-[var(--ao-border)]">
-                      {!decisionGate.allowed && decisionGate.reasonCode === 'MAKER_CHECKER_REQUIRED' && (
+                  if (!decisionGate.allowed) {
+                    const blockedMessage =
+                      decisionGate.reasonCode === 'MAKER_CHECKER_REQUIRED'
+                        ? copy.makerCheckerBlocked
+                        : decisionGate.reasonCode === 'CONSENT_EXPIRED'
+                          ? copy.consentExpiredBlocked
+                          : copy.notIncomingWorkerBlocked;
+                    return (
+                      <div className="pt-2 border-t border-[var(--ao-border)]">
                         <div
                           role="alert"
-                          data-testid="swap-maker-checker-alert"
+                          data-testid={
+                            decisionGate.reasonCode === 'MAKER_CHECKER_REQUIRED'
+                              ? 'swap-maker-checker-alert'
+                              : 'swap-consent-blocked-alert'
+                          }
                           className="p-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-xs text-[var(--ao-danger-fg)]"
                         >
-                          {copy.makerCheckerBlocked}
+                          {blockedMessage}
                         </div>
-                      )}
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="space-y-3 pt-2 border-t border-[var(--ao-border)]">
                       <div className="flex flex-wrap items-center gap-2">
                         <Button
                           variant="primary"
-                          disabled={!decisionGate.allowed || actionBusy !== null}
+                          disabled={actionBusy !== null}
                           loading={actionBusy === 'consent'}
                           onClick={() => void handleWorkerDecision('CONSENT')}
                           leftIcon={<CheckCircle2 className="h-4 w-4" />}
@@ -1695,7 +2219,7 @@ export function StandbyReplacementsPanel({
                         </Button>
                         <Button
                           variant="danger"
-                          disabled={!decisionGate.allowed || actionBusy !== null}
+                          disabled={actionBusy !== null}
                           loading={actionBusy === 'reject'}
                           onClick={() => void handleWorkerDecision('REJECT')}
                           leftIcon={<XCircle className="h-4 w-4" />}
@@ -1759,7 +2283,7 @@ export function StandbyReplacementsPanel({
                 </div>
               )}
 
-              {lastApplyResult && (
+              {shouldRenderScopedApplyResult(lastApplyResult, selectedSwap.id) && (
                 <div
                   role="status"
                   aria-live="polite"
@@ -1767,18 +2291,19 @@ export function StandbyReplacementsPanel({
                   className="p-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] text-xs font-mono ao-tabular text-[var(--ao-ink)] space-y-1"
                 >
                   <p>
-                    Applied Seat #{lastApplyResult.replacementAssignment.seatNo} · New Assignment:{' '}
-                    {lastApplyResult.replacementAssignment.id}
+                    Applied Seat #{lastApplyResult.response.replacementAssignment.seatNo} · New Assignment:{' '}
+                    {lastApplyResult.response.replacementAssignment.id}
                   </p>
                   <p>
-                    expiredQrGrantsCount={lastApplyResult.expiredQrGrantsCount} · bookingRowVersion=
-                    {lastApplyResult.bookingRowVersion} · workerFeePaise=
-                    {lastApplyResult.replacementAssignment.workerFeePaise}
+                    expiredQrGrantsCount={lastApplyResult.response.expiredQrGrantsCount} · bookingRowVersion=
+                    {lastApplyResult.response.bookingRowVersion} · workerFeePaise=
+                    {lastApplyResult.response.replacementAssignment.workerFeePaise}
                   </p>
                 </div>
               )}
             </SurfaceCard>
-          )}
+            );
+          })()}
         </div>
       )}
 
@@ -1813,7 +2338,10 @@ export function StandbyReplacementsPanel({
                     type="text"
                     required
                     value={propBookingId}
-                    onChange={(e) => setPropBookingId(e.target.value)}
+                    onChange={(e) => {
+                      markDraftDirty('propBookingId');
+                      setPropBookingId(e.target.value);
+                    }}
                     placeholder="Booking UUID"
                     className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
                   />
@@ -1823,6 +2351,8 @@ export function StandbyReplacementsPanel({
                       value={propBookingId}
                       onChange={(e) => {
                         const nextId = e.target.value;
+                        markDraftDirty('propBookingId');
+                        markDraftDirty('propBookingVer');
                         setPropBookingId(nextId);
                         const match = bookings.find((b) => b.id === nextId);
                         if (match) setPropBookingVer(match.rowVersion);
@@ -1851,7 +2381,10 @@ export function StandbyReplacementsPanel({
                     type="text"
                     required
                     value={propAssignmentId}
-                    onChange={(e) => setPropAssignmentId(e.target.value)}
+                    onChange={(e) => {
+                      markDraftDirty('propAssignmentId');
+                      setPropAssignmentId(e.target.value);
+                    }}
                     placeholder="Original assignment UUID"
                     className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
                   />
@@ -1861,6 +2394,8 @@ export function StandbyReplacementsPanel({
                       value={propAssignmentId}
                       onChange={(e) => {
                         const nextAsgId = e.target.value;
+                        markDraftDirty('propAssignmentId');
+                        markDraftDirty('propAsgVer');
                         setPropAssignmentId(nextAsgId);
                         const match = detail.assignments.find((a) => a.id === nextAsgId);
                         if (match) setPropAsgVer(match.rowVersion);
@@ -1962,7 +2497,10 @@ export function StandbyReplacementsPanel({
                     min={1}
                     required
                     value={propBookingVer}
-                    onChange={(e) => setPropBookingVer(Number(e.target.value))}
+                    onChange={(e) => {
+                      markDraftDirty('propBookingVer');
+                      setPropBookingVer(Number(e.target.value));
+                    }}
                     className="w-full min-h-11 px-3 text-xs font-mono ao-tabular border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
                   />
                 </div>
@@ -1979,7 +2517,10 @@ export function StandbyReplacementsPanel({
                     min={1}
                     required
                     value={propAsgVer}
-                    onChange={(e) => setPropAsgVer(Number(e.target.value))}
+                    onChange={(e) => {
+                      markDraftDirty('propAsgVer');
+                      setPropAsgVer(Number(e.target.value));
+                    }}
                     className="w-full min-h-11 px-3 text-xs font-mono ao-tabular border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
                   />
                 </div>
@@ -2057,8 +2598,9 @@ export function StandbyReplacementsPanel({
               <div className="flex flex-wrap items-center gap-2" role="group" aria-label={copy.quoteRouteLabel}>
                 <button
                   type="button"
-                  onClick={() => setQuoteMode('booking-scoped')}
-                  className={`min-h-11 px-3 py-1.5 text-xs font-semibold rounded-[var(--ao-radius-md)] border transition-colors whitespace-nowrap ${
+                  disabled={isQuoteLocked}
+                  onClick={() => applyQuoteFieldEdit(() => setQuoteMode('booking-scoped'))}
+                  className={`min-h-11 px-3 py-1.5 text-xs font-semibold rounded-[var(--ao-radius-md)] border transition-colors whitespace-nowrap disabled:opacity-60 ${
                     quoteMode === 'booking-scoped'
                       ? 'bg-[var(--ao-petrol-tint)] text-[var(--ao-petrol)] border-[var(--ao-petrol-border)]'
                       : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-strong)]'
@@ -2068,8 +2610,9 @@ export function StandbyReplacementsPanel({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setQuoteMode('root')}
-                  className={`min-h-11 px-3 py-1.5 text-xs font-semibold rounded-[var(--ao-radius-md)] border transition-colors whitespace-nowrap ${
+                  disabled={isQuoteLocked}
+                  onClick={() => applyQuoteFieldEdit(() => setQuoteMode('root'))}
+                  className={`min-h-11 px-3 py-1.5 text-xs font-semibold rounded-[var(--ao-radius-md)] border transition-colors whitespace-nowrap disabled:opacity-60 ${
                     quoteMode === 'root'
                       ? 'bg-[var(--ao-petrol-tint)] text-[var(--ao-petrol)] border-[var(--ao-petrol-border)]'
                       : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-strong)]'
@@ -2078,6 +2621,17 @@ export function StandbyReplacementsPanel({
                   {copy.quoteRouteRoot}
                 </button>
               </div>
+
+              {quoteIdemState.phase === 'RETRY_LOCKED' && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  data-testid="quote-retry-locked-notice"
+                  className="p-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-xs text-[var(--ao-warn-fg)]"
+                >
+                  {copy.quoteRetryLockedNotice}
+                </div>
+              )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="space-y-1 min-w-0">
@@ -2091,10 +2645,11 @@ export function StandbyReplacementsPanel({
                     id={`${baseId}-quote-booking`}
                     type="text"
                     required
+                    disabled={isQuoteLocked}
                     value={quoteBookingId}
-                    onChange={(e) => setQuoteBookingId(e.target.value)}
+                    onChange={(e) => applyQuoteFieldEdit(() => setQuoteBookingId(e.target.value), 'quoteBookingId')}
                     placeholder="Booking UUID"
-                    className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
+                    className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] disabled:opacity-70"
                   />
                 </div>
 
@@ -2110,10 +2665,11 @@ export function StandbyReplacementsPanel({
                       id={`${baseId}-quote-agency`}
                       type="text"
                       required
+                      disabled={isQuoteLocked}
                       value={quoteAgencyId}
-                      onChange={(e) => setQuoteAgencyId(e.target.value)}
+                      onChange={(e) => applyQuoteFieldEdit(() => setQuoteAgencyId(e.target.value))}
                       placeholder="Target Agency user UUID"
-                      className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
+                      className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] disabled:opacity-70"
                     />
                   </div>
                 )}
@@ -2133,9 +2689,10 @@ export function StandbyReplacementsPanel({
                     min={1}
                     max={1_000_000_000}
                     required
+                    disabled={isQuoteLocked}
                     value={quoteRatePaise}
-                    onChange={(e) => setQuoteRatePaise(Number(e.target.value))}
-                    className="w-full min-h-11 px-3 text-xs font-mono ao-tabular border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
+                    onChange={(e) => applyQuoteFieldEdit(() => setQuoteRatePaise(Number(e.target.value)))}
+                    className="w-full min-h-11 px-3 text-xs font-mono ao-tabular border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] disabled:opacity-70"
                   />
                 </div>
 
@@ -2152,9 +2709,10 @@ export function StandbyReplacementsPanel({
                     min={1}
                     max={500}
                     required
+                    disabled={isQuoteLocked}
                     value={quoteHeadcount}
-                    onChange={(e) => setQuoteHeadcount(Number(e.target.value))}
-                    className="w-full min-h-11 px-3 text-xs font-mono ao-tabular border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
+                    onChange={(e) => applyQuoteFieldEdit(() => setQuoteHeadcount(Number(e.target.value)), 'quoteHeadcount')}
+                    className="w-full min-h-11 px-3 text-xs font-mono ao-tabular border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] disabled:opacity-70"
                   />
                 </div>
 
@@ -2168,10 +2726,11 @@ export function StandbyReplacementsPanel({
                   <input
                     id={`${baseId}-quote-valid`}
                     type="text"
+                    disabled={isQuoteLocked}
                     value={quoteValidUntil}
-                    onChange={(e) => setQuoteValidUntil(e.target.value)}
+                    onChange={(e) => applyQuoteFieldEdit(() => setQuoteValidUntil(e.target.value))}
                     placeholder="2026-12-30T18:00:00.000Z"
-                    className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
+                    className="w-full min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] disabled:opacity-70"
                   />
                 </div>
               </div>
@@ -2188,10 +2747,11 @@ export function StandbyReplacementsPanel({
                     id={`${baseId}-quote-notes`}
                     type="text"
                     maxLength={300}
+                    disabled={isQuoteLocked}
                     value={quoteNotes}
-                    onChange={(e) => setQuoteNotes(e.target.value)}
+                    onChange={(e) => applyQuoteFieldEdit(() => setQuoteNotes(e.target.value))}
                     placeholder={copy.notesPlaceholder}
-                    className="w-full min-h-11 px-3 text-xs border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
+                    className="w-full min-h-11 px-3 text-xs border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] disabled:opacity-70"
                   />
                 </div>
 
@@ -2208,14 +2768,25 @@ export function StandbyReplacementsPanel({
                       type="text"
                       required
                       maxLength={128}
+                      readOnly={quoteIdemState.phase !== 'IDLE'}
                       value={quoteIdemKey}
-                      onChange={(e) => setQuoteIdemKey(e.target.value)}
-                      className="flex-1 min-w-0 min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setQuoteIdemState((prev) =>
+                          prev.phase === 'IDLE' ? { ...prev, key: val } : prev
+                        );
+                      }}
+                      className="flex-1 min-w-0 min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)] read-only:opacity-75"
                     />
                     <Button
                       type="button"
                       variant="secondary"
-                      onClick={() => setQuoteIdemKey(generateClientIdempotencyKey('quote'))}
+                      disabled={isQuoteLocked}
+                      onClick={() =>
+                        setQuoteIdemState((prev) =>
+                          isQuoteLocked ? prev : startNewQuoteIntent(prev)
+                        )
+                      }
                       className="shrink-0"
                     >
                       {copy.newIdemKeyButton}
@@ -2224,14 +2795,30 @@ export function StandbyReplacementsPanel({
                 </div>
               </div>
 
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={actionBusy !== null}
-                loading={actionBusy === 'quote'}
-              >
-                {copy.submitQuoteButton}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={actionBusy !== null}
+                  loading={actionBusy === 'quote'}
+                >
+                  {quoteIdemState.phase === 'RETRY_LOCKED' ? copy.retry : copy.submitQuoteButton}
+                </Button>
+                {(quoteIdemState.phase === 'RETRY_LOCKED' || quoteIdemState.phase === 'SUCCEEDED') && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={actionBusy !== null}
+                    onClick={() => {
+                      setActionError(null);
+                      setLastQuoteResult(null);
+                      setQuoteIdemState((prev) => startNewQuoteIntent(prev));
+                    }}
+                  >
+                    {copy.startFreshQuoteButton}
+                  </Button>
+                )}
+              </div>
             </form>
           )}
 

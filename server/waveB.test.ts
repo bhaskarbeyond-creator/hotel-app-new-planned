@@ -269,6 +269,10 @@ test('[V14.52] Wave B HTTP: isolated no-DB 503 DB_UNAVAILABLE, RBAC, agency FINA
         'PAN ABCDE1234F attached',
         '98765-43210',
         '१२३४५६७८९०१२',
+        '౯౮౭౬౫౪౩౨౧౦',
+        'కాల్ +91 ౯౮౭౬౫-౪౩౨౧౦',
+        '౯౮\u200B౭౬౫౪౩౨౧౦',
+        '1234\u200B56789012',
       ]) {
         assert.equal(containsObviousRawPii(badNote), true, `Expected PII flagged: ${badNote}`);
         const piiRes = await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-closes', {
