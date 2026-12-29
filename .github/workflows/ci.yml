@@ -53,6 +53,7 @@ jobs:
       - run: npx tsx --test server/cookieSession.test.ts
       - run: npx tsx --test server/adminMfa.test.ts
       - run: npx tsx --test server/schedulingApi.test.ts
+      - run: npx tsx --test server/attendanceCoverageApi.test.ts
       - run: npm run build
       - name: Verify UI rollout gates & non-increasing ratchets
         run: node scripts/check-ui-rollout-gates.mjs
@@ -149,6 +150,8 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/025_v4_08s4_compliance_reviews.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/026_v4_08e1_scheduling.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/026_v4_08e1_scheduling.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/027_v4_08e2_attendance_coverage.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/027_v4_08e2_attendance_coverage.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/seed.sql
       - name: Verify restricted app_runtime RLS, D-19 sealed journals, and D-17 webhook replay
         run: |
@@ -391,6 +394,8 @@ jobs:
           DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/waveY.test.ts 2>&1 | tee /tmp/pg-step8-wave-y.log
           echo "=== running server/schedulingApi.test.ts ==="
           DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/schedulingApi.test.ts 2>&1 | tee /tmp/pg-step8-scheduling-api.log
+          echo "=== running server/attendanceCoverageApi.test.ts ==="
+          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/attendanceCoverageApi.test.ts 2>&1 | tee /tmp/pg-step8-attendance-coverage.log
       - name: Print postgres16 step-8 test log tails on failure
         if: failure()
         run: |
@@ -539,6 +544,8 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/025_v4_08s4_compliance_reviews.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/026_v4_08e1_scheduling.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/026_v4_08e1_scheduling.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/027_v4_08e2_attendance_coverage.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/027_v4_08e2_attendance_coverage.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/seed.sql
 
   e2e:
