@@ -373,10 +373,65 @@ test('[P0-4] Finance/Commercial P0 closures hold unsafe mutations with 503 and f
 
 test('[P0-5 & P0-6] App.tsx dev gating, UI honesty, and M3 k>=5 bucketing across coverage and safety', async () => {
   const appSrc = readRepoFile('src/App.tsx');
-  assert.match(appSrc, /const ArchitectureView = import\.meta\.env\.DEV/);
+  const devWorkbenchPath = path.join(ROOT, 'src/views/DevWorkbenchView.tsx');
+  const hasDevWorkbenchWrapper =
+    fs.existsSync(devWorkbenchPath) || /\bDevWorkbenchView\b/.test(appSrc);
+
+  // Never eagerly import sqlSchema or zipPackager (only `import type` allowed in App.tsx)
+  assert.equal(
+    /^\s*import\s+(?!type\b).*['"][^'"]*(?:sqlSchema|zipPackager)['"]/m.test(appSrc),
+    false,
+    'App.tsx must never eagerly value-import sqlSchema or zipPackager'
+  );
+  for (const prodViewPath of ['src/views/LandingPage.tsx', 'src/views/ProductShellView.tsx']) {
+    if (fs.existsSync(path.join(ROOT, prodViewPath))) {
+      const prodSrc = readRepoFile(prodViewPath);
+      assert.equal(
+        /^\s*import\s+(?!type\b).*['"][^'"]*(?:sqlSchema|zipPackager|ArchitectureView|DevWorkbenchView)['"]/m.test(prodSrc),
+        false,
+        `${prodViewPath} must not eagerly import sqlSchema, zipPackager, ArchitectureView, or DevWorkbenchView`
+      );
+    }
+  }
+
+  if (hasDevWorkbenchWrapper) {
+    assert.match(
+      appSrc,
+      /const DevWorkbenchView = import\.meta\.env\.DEV/,
+      'DevWorkbenchView must be strictly gated by import.meta.env.DEV in App.tsx'
+    );
+    assert.equal(
+      /^\s*import\s+(?!type\b).*DevWorkbenchView.*from/m.test(appSrc),
+      false,
+      'DevWorkbenchView must not be statically imported in App.tsx'
+    );
+    if (fs.existsSync(devWorkbenchPath)) {
+      const devWorkbenchSrc = readRepoFile('src/views/DevWorkbenchView.tsx');
+      assert.match(devWorkbenchSrc, /ArchitectureView/, 'DevWorkbenchView must wrap ArchitectureView');
+      assert.equal(
+        /^\s*import\s+(?!type\b).*['"][^'"]*(?:sqlSchema|zipPackager)['"]/m.test(devWorkbenchSrc),
+        false,
+        'DevWorkbenchView must not statically import sqlSchema or zipPackager'
+      );
+      if (/\bloadZipPackager\b/.test(devWorkbenchSrc)) {
+        assert.match(
+          devWorkbenchSrc,
+          /import\s*\(['"][^'"]*zipPackager['"]\)/,
+          'loadZipPackager in DevWorkbenchView must dynamically import zipPackager inside the DEV-gated chunk'
+        );
+      }
+    }
+    if (/\bloadZipPackager\b/.test(appSrc)) {
+      assert.match(appSrc, /const loadZipPackager = import\.meta\.env\.DEV \? \(\) => import\('\.\/utils\/zipPackager'\) : null;/);
+      assert.match(appSrc, /if \(!import\.meta\.env\.DEV \|\| !loadZipPackager\) return;/);
+    }
+  } else {
+    assert.match(appSrc, /const ArchitectureView = import\.meta\.env\.DEV/);
+    assert.match(appSrc, /const loadZipPackager = import\.meta\.env\.DEV \? \(\) => import\('\.\/utils\/zipPackager'\) : null;/);
+    assert.match(appSrc, /if \(!import\.meta\.env\.DEV \|\| !loadZipPackager\) return;/);
+  }
+
   assert.ok(appSrc.includes("if (import.meta.env.DEV && (/^\\/dev(\\/|$)/i.test(p) || /[?&]workbench=1\\b/.test(s)))"));
-  assert.match(appSrc, /const loadZipPackager = import\.meta\.env\.DEV \? \(\) => import\('\.\/utils\/zipPackager'\) : null;/);
-  assert.match(appSrc, /if \(!import\.meta\.env\.DEV \|\| !loadZipPackager\) return;/);
   assert.match(appSrc, /if \(!import\.meta\.env\.DEV \|\| route\.mode !== 'workbench'\)/);
 
   const landingSrc = readRepoFile('src/views/LandingPage.tsx');
