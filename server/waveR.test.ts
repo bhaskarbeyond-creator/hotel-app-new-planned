@@ -43,6 +43,7 @@ import {
   type ProductRole,
 } from './productApi';
 import {
+  CONTEXT_ROLE_CODES,
   MAX_SCRUBBED_ERROR_LENGTH,
   OFFLINE_QUEUE_POLICY,
   WAVE_R_DB_ROLE_CACHE_TTL_MS,
@@ -275,6 +276,16 @@ test('[T-WAVE-R-OFFLINE-01] Wave R scrubber, masking, CLOCK_QR allowlist, auth/R
       body: { challengeId: ADMIN_A, otp: 'abcdef', tenantId: TENANT_A },
     });
     assert.equal(badOtpVerify.status, 400);
+
+    // 4-role enforcement: CONTEXT_ROLE_CODES excludes OPERATOR & switch-context rejects OPERATOR with 403 CONTEXT_NOT_ASSIGNED
+    assert.deepEqual([...CONTEXT_ROLE_CODES], ['ADMIN', 'BUYER', 'AGENCY', 'WORKER']);
+    const deniedOperatorOffline = await jsonReq(baseUrl, '/api/wave-r/auth/switch-context', {
+      method: 'POST',
+      token: workerTok,
+      body: { tenantId: TENANT_A, roleCode: 'OPERATOR' },
+    });
+    assert.equal(deniedOperatorOffline.status, 403);
+    assert.equal(deniedOperatorOffline.json.code, 'CONTEXT_NOT_ASSIGNED');
 
     // 503 DATABASE_UNAVAILABLE on DB-backed route when no pool
     const noDbShell = await jsonReq(baseUrl, '/api/wave-r/shell-context', { token: adminTok });
@@ -590,6 +601,14 @@ test(
       });
       assert.equal(deniedTenantSwitch.status, 403);
       assert.equal(deniedTenantSwitch.json.code, 'CONTEXT_NOT_ASSIGNED');
+
+      const deniedOperatorSwitch = await jsonReq(baseUrl, '/api/wave-r/auth/switch-context', {
+        method: 'POST',
+        token: workerATok,
+        body: { tenantId: tenantA, roleCode: 'OPERATOR' },
+      });
+      assert.equal(deniedOperatorSwitch.status, 403);
+      assert.equal(deniedOperatorSwitch.json.code, 'CONTEXT_NOT_ASSIGNED');
 
       // A4: Draft-safe re-auth ping & session-status metadata
       const ping = await jsonReq(baseUrl, '/api/wave-r/auth/reauth-ping', {

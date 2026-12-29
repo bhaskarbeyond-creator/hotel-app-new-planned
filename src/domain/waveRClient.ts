@@ -20,7 +20,7 @@ const nonNegInt = z.number().check(z.int(), z.minimum(0));
 export const otpChannelSchema = z.enum(['PHONE', 'EMAIL']);
 export type OtpChannel = z.infer<typeof otpChannelSchema>;
 
-export const contextRoleCodeSchema = z.enum(['ADMIN', 'BUYER', 'AGENCY', 'WORKER', 'OPERATOR']);
+export const contextRoleCodeSchema = z.enum(['ADMIN', 'BUYER', 'AGENCY', 'WORKER']);
 export type ContextRoleCode = z.infer<typeof contextRoleCodeSchema>;
 
 export const shellContextSchema = z.object({

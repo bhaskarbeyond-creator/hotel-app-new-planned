@@ -321,10 +321,23 @@ export function createPgProductRepository(
 
     async createSession(record) {
       await runTx(record.tenantId, async (client) => {
+        const parsedCreatedMs = Date.parse(record.createdAt);
+        const parsedExpiresMs = Date.parse(record.expiresAt);
+        const createdMs = Number.isFinite(parsedCreatedMs) ? parsedCreatedMs : Date.now();
+        const maxAbsoluteMs = createdMs + 8 * 60 * 60 * 1000;
+        const effectiveExpiresMs = Number.isFinite(parsedExpiresMs)
+          ? Math.max(createdMs, parsedExpiresMs)
+          : maxAbsoluteMs;
+        const idleExpiresMs = Math.min(
+          effectiveExpiresMs,
+          maxAbsoluteMs,
+          createdMs + 30 * 60 * 1000
+        );
+        const isRevoked = record.revokedAt !== null;
         await client.query(
           `INSERT INTO atithi_product_v1.sessions
-             (tenant_id, jti, user_id, token_hash, audience, expires_at, revoked_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+             (tenant_id, jti, user_id, token_hash, audience, expires_at, revoked_at, created_at, last_seen_at, idle_expires_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
           [
             record.tenantId,
             record.jti,
@@ -333,6 +346,9 @@ export function createPgProductRepository(
             PRODUCT_TOKEN_AUDIENCE,
             record.expiresAt,
             record.revokedAt,
+            new Date(createdMs).toISOString(),
+            isRevoked ? null : new Date(createdMs).toISOString(),
+            isRevoked ? null : new Date(idleExpiresMs).toISOString(),
           ]
         );
       });

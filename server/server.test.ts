@@ -69,6 +69,20 @@ test('[S-01] GET /api/health returns ok, security headers, and never leaks secre
     assert.equal(json.dbMode, 'memory');
     assert.equal(json.databaseConnected, false);
   });
+
+  const prevPaymentProvider = process.env.PAYMENT_PROVIDER;
+  delete process.env.PAYMENT_PROVIDER;
+  try {
+    await withServer({}, async (base) => {
+      const res = await fetch(`${base}/api/health`);
+      assert.equal(res.status, 200);
+      const json = (await res.json()) as { paymentMode: string };
+      assert.equal(json.paymentMode, 'UNCONFIGURED');
+    });
+  } finally {
+    if (prevPaymentProvider === undefined) delete process.env.PAYMENT_PROVIDER;
+    else process.env.PAYMENT_PROVIDER = prevPaymentProvider;
+  }
 });
 
 test('[S-01b] GET /api/health fails closed (503) when postgres pool is configured but unreachable', async () => {

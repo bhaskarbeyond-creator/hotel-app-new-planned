@@ -91,7 +91,7 @@ test('[T-INT-02] GET /api/integrations/whatsapp/webhook returns 503 unset, 403 i
   });
 });
 
-test('[T-INT-03] POST /api/integrations/whatsapp/webhook returns 503 unset, 401 bad HMAC, 202 valid HMAC w/ persisted:false, duplicate replay flag, zero PII', async () => {
+test('[T-INT-03] POST /api/integrations/whatsapp/webhook returns 503 unset, 401 bad HMAC, 503 DURABLE_STORE_REQUIRED when non-durable w/ persisted:false, duplicate replay flag, zero PII', async () => {
   const payload = JSON.stringify({
     object: 'whatsapp_business_account',
     entry: [
@@ -148,11 +148,12 @@ test('[T-INT-03] POST /api/integrations/whatsapp/webhook returns 503 unset, 401 
       },
       body: payload,
     });
-    assert.equal(ok1.status, 202);
+    assert.equal(ok1.status, 503);
     const bodyText1 = await ok1.text();
     assert.ok(!bodyText1.includes('919848012345'), 'Must not echo sender phone');
     assert.ok(!bodyText1.includes('SENSITIVE_MSG_BODY_SHOULD_NOT_ECHO'), 'Must not echo message body');
     const json1 = JSON.parse(bodyText1) as {
+      error: string;
       accepted: boolean;
       persisted: boolean;
       durableStorage: boolean;
@@ -160,7 +161,8 @@ test('[T-INT-03] POST /api/integrations/whatsapp/webhook returns 503 unset, 401 
       signatureVerified: boolean;
       messagesCount: number;
     };
-    assert.equal(json1.accepted, true);
+    assert.equal(json1.error, 'DURABLE_STORE_REQUIRED');
+    assert.equal(json1.accepted, false);
     assert.equal(json1.persisted, false);
     assert.equal(json1.durableStorage, false);
     assert.equal(json1.duplicate, false);
@@ -175,21 +177,23 @@ test('[T-INT-03] POST /api/integrations/whatsapp/webhook returns 503 unset, 401 
       },
       body: payload,
     });
-    assert.equal(ok2.status, 202);
+    assert.equal(ok2.status, 503);
     const json2 = (await ok2.json()) as {
+      error: string;
       accepted: boolean;
       persisted: boolean;
       durableStorage: boolean;
       duplicate: boolean;
     };
-    assert.equal(json2.accepted, true);
+    assert.equal(json2.error, 'DURABLE_STORE_REQUIRED');
+    assert.equal(json2.accepted, false);
     assert.equal(json2.persisted, false);
     assert.equal(json2.durableStorage, false);
     assert.equal(json2.duplicate, true);
   });
 });
 
-test('[T-INT-04] POST /api/integrations/razorpay/payments/webhook rejects legacy-only secret with 503, returns 401 bad HMAC, 400 bad payload, 202 w/ persisted:false & duplicate replay flag', async () => {
+test('[T-INT-04] POST /api/integrations/razorpay/payments/webhook rejects legacy-only secret with 503, returns 401 bad HMAC, 400 bad payload, 503 DURABLE_STORE_REQUIRED when non-durable & duplicate replay flag', async () => {
   const validPayload = JSON.stringify({
     event: 'order.paid',
     created_at: 1735200000,
@@ -266,8 +270,9 @@ test('[T-INT-04] POST /api/integrations/razorpay/payments/webhook rejects legacy
       },
       body: validPayload,
     });
-    assert.equal(ok1.status, 202);
+    assert.equal(ok1.status, 503);
     const json1 = (await ok1.json()) as {
+      error: string;
       accepted: boolean;
       persisted: boolean;
       durableStorage: boolean;
@@ -275,7 +280,8 @@ test('[T-INT-04] POST /api/integrations/razorpay/payments/webhook rejects legacy
       signatureVerified: boolean;
       event: string;
     };
-    assert.equal(json1.accepted, true);
+    assert.equal(json1.error, 'DURABLE_STORE_REQUIRED');
+    assert.equal(json1.accepted, false);
     assert.equal(json1.persisted, false);
     assert.equal(json1.durableStorage, false);
     assert.equal(json1.duplicate, false);
@@ -290,14 +296,16 @@ test('[T-INT-04] POST /api/integrations/razorpay/payments/webhook rejects legacy
       },
       body: validPayload,
     });
-    assert.equal(ok2.status, 202);
+    assert.equal(ok2.status, 503);
     const json2 = (await ok2.json()) as {
+      error: string;
       accepted: boolean;
       persisted: boolean;
       durableStorage: boolean;
       duplicate: boolean;
     };
-    assert.equal(json2.accepted, true);
+    assert.equal(json2.error, 'DURABLE_STORE_REQUIRED');
+    assert.equal(json2.accepted, false);
     assert.equal(json2.persisted, false);
     assert.equal(json2.durableStorage, false);
     assert.equal(json2.duplicate, true);

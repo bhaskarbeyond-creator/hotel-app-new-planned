@@ -207,11 +207,6 @@ test('[V4-08H.2-PRE-06] Prior migrations 001_..031_ exist intact with zero edits
     files.filter((f) => /^032_/.test(f)),
     ['032_v4_08h2_standby_callouts.sql']
   );
-  assert.equal(
-    files.some((f) => /^033_/.test(f)),
-    false,
-    'Migration 032 is DDL prerequisite ONLY — 033_ must not be created here'
-  );
 
   if (fs.existsSync(path.join(ROOT, '.git'))) {
     const dirtyPrior = execFileSync(

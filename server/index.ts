@@ -364,7 +364,7 @@ async function readRawBody(req: IncomingMessage): Promise<string> {
 }
 
 export function createAtithiOpsServer(config?: ServerConfig): http.Server {
-  const paymentMode = config?.paymentProvider ?? process.env.PAYMENT_PROVIDER ?? 'MOCK_SANDBOX';
+  const paymentMode = config?.paymentProvider ?? process.env.PAYMENT_PROVIDER ?? 'UNCONFIGURED';
   const webhookSecret = config?.razorpayWebhookSecret ?? process.env.RAZORPAY_WEBHOOK_SECRET ?? '';
   const internalApiToken = config?.internalApiToken ?? process.env.INTERNAL_API_TOKEN ?? '';
   const qrSigningSecret = config?.qrSigningSecret ?? process.env.QR_SIGNING_SECRET ?? '';
@@ -917,14 +917,16 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           },
           'whatsapp_webhook_received'
         );
-        sendJson(res, 202, {
-          accepted: true,
+        sendJson(res, 503, {
+          error: 'DURABLE_STORE_REQUIRED',
+          accepted: false,
           persisted: false,
           durableStorage: false,
           signatureVerified: true,
           duplicate: allDuplicates,
           statusesCount: parsed.statuses.length,
           messagesCount: parsed.messages.length,
+          message: 'Webhook signature verified, but durable webhook persistence is not configured.',
         });
         return;
       }
@@ -1140,14 +1142,16 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           },
           'razorpay_payments_webhook_received'
         );
-        sendJson(res, 202, {
-          accepted: true,
+        sendJson(res, 503, {
+          error: 'DURABLE_STORE_REQUIRED',
+          accepted: false,
           persisted: false,
           durableStorage: false,
           signatureVerified: true,
           duplicate,
           event: parsed.event,
           createdAt: parsed.createdAt,
+          message: 'Webhook signature verified, but durable webhook persistence is not configured.',
         });
         return;
       }

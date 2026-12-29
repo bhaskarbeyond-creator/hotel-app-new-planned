@@ -76,7 +76,7 @@ export const OFFLINE_QUEUE_POLICY = {
 export const OTP_CHANNELS = ['PHONE', 'EMAIL'] as const;
 export type OtpChannel = (typeof OTP_CHANNELS)[number];
 
-export const CONTEXT_ROLE_CODES = ['ADMIN', 'BUYER', 'AGENCY', 'WORKER', 'OPERATOR'] as const;
+export const CONTEXT_ROLE_CODES = ['ADMIN', 'BUYER', 'AGENCY', 'WORKER'] as const;
 export type ContextRoleCode = (typeof CONTEXT_ROLE_CODES)[number];
 
 export interface WaveRApiContext {
@@ -1102,6 +1102,11 @@ export async function handleWaveRRequest(
         return true;
       }
       const body = await readJsonBody(req);
+      const rawRoleCode = typeof body.roleCode === 'string' ? body.roleCode : '';
+      if (uuidSchema.safeParse(body.tenantId).success && rawRoleCode === 'OPERATOR') {
+        sendErr(res, 403, 'CONTEXT_NOT_ASSIGNED', 'Requested role context is not assigned');
+        return true;
+      }
       const parsed = switchContextSchema.safeParse(body);
       if (!parsed.success) {
         sendErr(res, 400, 'VALIDATION_FAILED', 'Valid tenantId and roleCode are required');
