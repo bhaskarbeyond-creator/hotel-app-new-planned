@@ -830,7 +830,7 @@ const PUBLIC_MODULES: readonly NavModule[] = [
     group: 'Access',
     order: 7,
     destinations: [
-      planned('PUBLIC', 'public-access', 1, 'public.access.sign-in', 'Sign In', 'Authenticate to your Admin, Hotel, Agency, or Worker workspace.'),
+      planned('PUBLIC', 'public-access', 1, 'public.access.sign-in', 'Sign In', 'Hotel / Caterer, Staffing Agency, and Hospitality Crew sign-in paths; no public /dev or /admin entry links.'),
       planned('PUBLIC', 'public-access', 2, 'public.access.invite', 'Accept Invitation', 'Onboard with a verified invite-only workspace token.'),
       planned('PUBLIC', 'public-access', 3, 'public.access.support', 'Support Desk', 'Reach operations support for active shift assistance.'),
       planned('PUBLIC', 'public-access', 4, 'public.access.status', 'Service Availability', 'Operational health notices and maintenance windows.'),

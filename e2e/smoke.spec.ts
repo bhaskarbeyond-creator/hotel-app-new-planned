@@ -987,6 +987,40 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     // Zero Bearer tokens leaked
     expect(observedAuthHeaders.filter(Boolean)).toEqual([]);
   });
+
+  test('Wave V4-08C.6: public / hides /dev and /admin links, shows role-specific entry paths, and keeps /dev directly reachable', async ({
+    page,
+  }) => {
+    for (const vp of [
+      { width: 1440, height: 900 },
+      { width: 375, height: 812 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto('/');
+
+      await expect(page.getByText(/Engineering Workbench/i)).toHaveCount(0);
+      await expect(page.locator('a[href="/dev"]')).toHaveCount(0);
+      await expect(page.locator('a[href="/admin"], a[href="/hq"]')).toHaveCount(0);
+
+      await expect(page.getByTestId('landing-hero-role-buyer')).toHaveAttribute('href', '/buyer');
+      await expect(page.getByTestId('landing-hero-role-agency')).toHaveAttribute('href', '/agency');
+      await expect(page.getByTestId('landing-hero-role-worker')).toHaveAttribute('href', '/worker');
+      await expect(page.getByTestId('landing-role-buyer')).toHaveAttribute('href', '/buyer');
+      await expect(page.getByTestId('landing-role-agency')).toHaveAttribute('href', '/agency');
+      await expect(page.getByTestId('landing-role-worker')).toHaveAttribute('href', '/worker');
+      await expect(page.getByText(/₹0 worker fee forever · No worker wallet · Direct bank DBT/i).first()).toBeVisible();
+
+      const overflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }));
+      expect(overflow.scrollWidth, `/ overflow at ${vp.width}x${vp.height}`).toBeLessThanOrEqual(
+        overflow.innerWidth + 1
+      );
+    }
+
+    // Internal engineering workbench remains directly reachable by URL
+    await page.goto('/dev');
+    await expect(page.getByTestId('primary-nav')).toBeVisible();
+  });
 });
-
-

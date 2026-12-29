@@ -30,39 +30,39 @@ const ROLE_CARDS: readonly RoleCardSpec[] = [
     id: 'buyer',
     route: '/buyer',
     illustration: 'banquet-key',
-    kicker: 'Hotels & Venues',
-    title: 'Hotel & Venue Buyers',
+    kicker: 'Hotels & Caterers',
+    title: 'Hotel / Caterer',
     description:
       'Post banquet staffing needs, verify arrival headcount with offline-resilient gate QR, approve overtime cleanly, and archive GST-ready invoices.',
-    ctaLabel: 'Open Buyer Sign-In',
+    ctaLabel: 'Sign In as Hotel / Caterer',
   },
   {
     id: 'agency',
     route: '/agency',
     illustration: 'calendar-gala',
     kicker: 'Staffing Partners',
-    title: 'Staffing Agencies',
+    title: 'Staffing Agency',
     description:
       'Confirm venue bookings, assign masked crew rosters, handle standby replacements before service starts, and track repeat property performance.',
-    ctaLabel: 'Open Agency Sign-In',
+    ctaLabel: 'Sign In as Staffing Agency',
   },
   {
     id: 'worker',
     route: '/worker',
     illustration: 'zero-fee-shield',
     kicker: '₹0 Worker Fee Forever',
-    title: 'Hospitality Workers',
+    title: 'Hospitality Crew',
     description:
-      'View upcoming shifts in English, Telugu, or Hindi, scan gate QR even in low-signal basements, and track direct-bank payouts with zero wallet.',
-    ctaLabel: 'Open Worker Sign-In',
+      'View upcoming shifts in English, Telugu, or Hindi, scan gate QR even in low-signal basements, and track direct-bank DBT payouts with zero wallet.',
+    ctaLabel: 'Sign In as Hospitality Crew',
   },
 ];
 
 const PILLARS: readonly { label: string; value: string }[] = [
   { label: 'Worker fee deduction', value: '₹0 forever' },
-  { label: 'Stored-value wallets', value: 'None (DBT only)' },
-  { label: 'Supported roles', value: 'ADMIN · BUYER · AGENCY · WORKER' },
+  { label: 'Worker wallet', value: 'None · Direct bank DBT' },
   { label: 'Languages', value: 'EN · తె · हि' },
+  { label: 'Timezone & currency', value: 'INR · Asia/Kolkata' },
 ];
 
 export function LandingPage({ onNavigate }: LandingPageProps) {
@@ -114,10 +114,11 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 Run every banquet shift with verified crew and clean GST close.
               </h1>
               <p className="text-base text-[var(--ao-ink-soft)] max-w-2xl">
-                Coordinate hotel managers, staffing agencies, and hospitality workers from gate QR
+                Coordinate hotel managers, staffing agencies, and hospitality crew from gate QR
                 check-in to reconciled invoices — built for low-signal banquet basements with{' '}
-                <span className="font-semibold text-[var(--ao-ink)]">₹0 worker fees forever</span>{' '}
-                and zero stored-value wallets.
+                <span className="font-semibold text-[var(--ao-ink)]">
+                  ₹0 worker fee forever · No worker wallet · Direct bank DBT
+                </span>.
               </p>
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Button
@@ -125,7 +126,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   onClick={() => onNavigate('/login')}
                   rightIcon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
                 >
-                  Open Dashboard
+                  Open Sign-In
                 </Button>
                 <Button
                   variant="secondary"
@@ -138,6 +139,23 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   Explore Roles
                 </Button>
               </div>
+              <nav
+                aria-label="Role-specific sign-in paths"
+                className="flex flex-wrap items-center gap-2 pt-1"
+              >
+                {ROLE_CARDS.map((card) => (
+                  <a
+                    key={card.id}
+                    href={card.route}
+                    data-testid={`landing-hero-role-${card.id}`}
+                    onClick={handleLink(card.route)}
+                    className="ao-focus inline-flex items-center gap-1.5 min-h-11 px-3 text-xs font-semibold rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-petrol)] hover:text-[var(--ao-petrol-dark)] hover:bg-[var(--ao-tonal-soft)] whitespace-nowrap"
+                  >
+                    <span>{card.title}</span>
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  </a>
+                ))}
+              </nav>
               <div className="sm:hidden pt-1">
                 <LanguageSelectorPill
                   value={lang}
@@ -176,7 +194,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 </dl>
 
                 <ZeroFeeTrustShield
-                  label="₹0 Worker Fee · DBT Only"
+                  label="₹0 worker fee forever · No worker wallet · Direct bank DBT"
                   className="max-w-full"
                 />
               </SurfaceCard>
@@ -225,6 +243,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
 
                 <a
                   href={card.route}
+                  data-testid={`landing-role-${card.id}`}
                   onClick={handleLink(card.route)}
                   className="ao-focus inline-flex items-center justify-between gap-2 min-h-11 pt-3 border-t border-[var(--ao-border)] text-sm font-semibold text-[var(--ao-petrol)] hover:text-[var(--ao-petrol-dark)] rounded-[var(--ao-radius-sm)]"
                 >
@@ -261,13 +280,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
       <footer className="border-t border-[var(--ao-border)] bg-[var(--ao-surface)]">
         <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--ao-muted)] text-center sm:text-left">
           <span>AtithiOps · Banquet &amp; Event Staffing Trust OS · INR · Asia/Kolkata</span>
-          <a
-            href="/dev"
-            onClick={handleLink('/dev')}
-            className="ao-focus inline-flex items-center min-h-11 px-1 text-xs text-[var(--ao-muted)] hover:text-[var(--ao-ink)] underline whitespace-nowrap rounded-[var(--ao-radius-sm)]"
-          >
-            Engineering Workbench → /dev
-          </a>
+          <span>₹0 worker fee forever · No worker wallet · Direct bank DBT</span>
         </div>
       </footer>
     </div>

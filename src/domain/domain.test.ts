@@ -8699,3 +8699,36 @@ test('[T-WAVE-V408A1-02] Wave V4-08A.1 Commit 2: HttpOnly cookie bootstrap, X-CS
   assert.ok(shellSrc.includes("credentials: 'include'"), 'ProductShellView must use credentials: include');
 });
 
+test('[T-WAVE-V408C6-01] Wave V4-08C.6: public LandingPage removes /dev and /admin links, exposes role-specific entry paths, and preserves honesty/token invariants', () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const landingSrc = fs.readFileSync(path.join(root, 'src/views/LandingPage.tsx'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+
+  // 1. Internal engineering workbench is NOT advertised on public /, while /dev stays directly routable
+  assert.equal(/Engineering Workbench/i.test(landingSrc), false);
+  assert.equal(/href=["']\/dev["']|handleLink\(["']\/dev["']\)/.test(landingSrc), false);
+  assert.equal(/["']\/dev["']/.test(landingSrc), false);
+  assert.ok(appSrc.includes("/^\\/dev(\\/|$)/i"));
+
+  // 2. No prominent /admin or /hq entry links on public /
+  assert.equal(/\/admin\b|\/hq\b/i.test(landingSrc), false);
+
+  // 3. Explicit role-specific sign-in paths for Hotel / Caterer, Staffing Agency, Hospitality Crew
+  assert.ok(landingSrc.includes("route: '/buyer'"));
+  assert.ok(landingSrc.includes("route: '/agency'"));
+  assert.ok(landingSrc.includes("route: '/worker'"));
+  assert.ok(landingSrc.includes('Hotel / Caterer'));
+  assert.ok(landingSrc.includes('Staffing Agency'));
+  assert.ok(landingSrc.includes('Hospitality Crew'));
+  assert.ok(landingSrc.includes('data-testid={`landing-hero-role-${card.id}`}'));
+  assert.ok(landingSrc.includes('data-testid={`landing-role-${card.id}`}'));
+
+  // 4. Zero-fee DBT invariant & zero C2B / dark / storage / raw hex / banned utility literals
+  assert.ok(landingSrc.includes('₹0 worker fee forever · No worker wallet · Direct bank DBT'));
+  assert.equal(/\bC2B\b/i.test(landingSrc), false);
+  assert.equal(/localStorage|sessionStorage|window\.confirm/.test(landingSrc), false);
+  assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(landingSrc), false);
+  assert.equal(/\bdark:/.test(landingSrc), false);
+  const bannedUtilityRe = new RegExp(`\\b(?:${['bg', 'white'].join('-')}|${['text', 'white'].join('-')})\\b`);
+  assert.equal(bannedUtilityRe.test(landingSrc), false);
+});
