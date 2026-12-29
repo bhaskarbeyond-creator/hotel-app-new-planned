@@ -2495,6 +2495,292 @@ export function createProductApiContext(config?: ProductApiConfig): ProductApiCo
 const ADMIN_MFA_ACTION_REGEX = /^[A-Z][A-Z0-9_]{2,63}$/;
 const ADMIN_MFA_STEP_UP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 
+const BUYER_ALLOWED_STEP_UP_ACTIONS = new Set([
+  'MFA_RESET',
+  'BOOKING_STATUS_UPDATE',
+  'BOOKING_CANCEL',
+  'BOOKING_CLOSE',
+  'BOOKING_DISPUTE_OPEN',
+  'ASSIGNMENT_GATE_TOKEN',
+]);
+
+const ADMIN_ALLOWED_STEP_UP_ACTIONS = new Set([
+  'MFA_RESET',
+  'ADMIN_USER_STATUS',
+  'ADMIN_USER_ROLE',
+  'SAFETY_TERMINAL_DECIDE',
+  'UNIFIED_APPROVAL_DECIDE',
+  'BOOKING_STATUS_UPDATE',
+  'BOOKING_CANCEL',
+  'BOOKING_CLOSE',
+  'BOOKING_DISPUTE_OPEN',
+  'ASSIGNMENT_GATE_TOKEN',
+]);
+
+async function assertMfaCallerIdentity(
+  ctx: ProductApiContext,
+  claims: ProductSessionClaims,
+  body?: Record<string, unknown>
+): Promise<ProductUserRecord> {
+  if (body) {
+    if (
+      typeof body.tenantId === 'string' &&
+      body.tenantId.trim() &&
+      body.tenantId.trim().toLowerCase() !== claims.tenantId.toLowerCase()
+    ) {
+      throw new ProductApiError(
+        403,
+        'FORBIDDEN',
+        'Cross-tenant MFA operation is forbidden.'
+      );
+    }
+    if (
+      typeof body.userId === 'string' &&
+      body.userId.trim() &&
+      body.userId.trim().toLowerCase() !== claims.sub.toLowerCase()
+    ) {
+      throw new ProductApiError(
+        403,
+        'FORBIDDEN',
+        'Cross-user MFA operation is forbidden.'
+      );
+    }
+  }
+
+  const caller = await ctx.repository.getUserById(claims.tenantId, claims.sub);
+  if (
+    !caller ||
+    !caller.active ||
+    caller.tenantId.toLowerCase() !== claims.tenantId.toLowerCase() ||
+    caller.id.toLowerCase() !== claims.sub.toLowerCase() ||
+    caller.role !== claims.role
+  ) {
+    throw new ProductApiError(
+      403,
+      'FORBIDDEN',
+      'Authenticated principal is inactive or does not belong to the asserted tenant.'
+    );
+  }
+  return caller;
+}
+
+async function assertTenantOwnedBookingForStepUp(
+  ctx: ProductApiContext,
+  claims: ProductSessionClaims,
+  caller: ProductUserRecord,
+  bookingId: string
+): Promise<void> {
+  const booking = await ctx.repository.getBooking(claims.tenantId, bookingId.toLowerCase());
+  if (!booking || booking.tenantId.toLowerCase() !== claims.tenantId.toLowerCase()) {
+    throw new ProductApiError(
+      403,
+      'STEP_UP_TARGET_FORBIDDEN',
+      'Referenced booking does not belong to this tenant.'
+    );
+  }
+  if (claims.role === 'BUYER' && !isBuyerAuthorizedForBooking(booking, caller)) {
+    throw new ProductApiError(
+      403,
+      'STEP_UP_TARGET_FORBIDDEN',
+      'Buyer may only request step-up grants for bookings owned by its own account or property.'
+    );
+  }
+}
+
+async function validateStepUpActionAndTarget(input: {
+  ctx: ProductApiContext;
+  claims: ProductSessionClaims;
+  caller: ProductUserRecord;
+  action: string;
+  targetMethod: string;
+  targetPath: string;
+  rawTargetId: unknown;
+}): Promise<{ targetId: string | null }> {
+  const { ctx, claims, caller, action, targetMethod, targetPath, rawTargetId } = input;
+  const suppliedTargetId =
+    typeof rawTargetId === 'string' && rawTargetId.trim() ? rawTargetId.trim() : null;
+
+  if (claims.role === 'BUYER') {
+    if (!BUYER_ALLOWED_STEP_UP_ACTIONS.has(action)) {
+      throw new ProductApiError(
+        403,
+        'STEP_UP_ACTION_FORBIDDEN',
+        `Action "${action}" is not permitted for BUYER step-up grants.`
+      );
+    }
+  } else if (claims.role === 'ADMIN') {
+    if (!ADMIN_ALLOWED_STEP_UP_ACTIONS.has(action)) {
+      throw new ProductApiError(
+        403,
+        'STEP_UP_ACTION_FORBIDDEN',
+        `Action "${action}" is not permitted for ADMIN step-up grants.`
+      );
+    }
+  } else {
+    throw new ProductApiError(403, 'FORBIDDEN', 'Role not permitted for MFA step-up.');
+  }
+
+  if (action === 'MFA_RESET') {
+    if (suppliedTargetId && suppliedTargetId.toLowerCase() !== claims.sub.toLowerCase()) {
+      throw new ProductApiError(
+        403,
+        'STEP_UP_TARGET_FORBIDDEN',
+        'MFA_RESET step-up grant targetId must match the authenticated user.'
+      );
+    }
+    return { targetId: claims.sub };
+  }
+
+  if (/[?#]|\/\.\.(\/|$)/.test(targetPath)) {
+    throw new ProductApiError(
+      400,
+      'INVALID_STEP_UP_TARGET',
+      'Step-up target path must be a canonical API route without query or traversal segments.'
+    );
+  }
+
+  const requireMatchedUuidTarget = (pathParamRaw: string): string => {
+    const pathId = safeDecodePathParam(pathParamRaw);
+    if (!pathId || !STRICT_UUID_REGEX.test(pathId)) {
+      throw new ProductApiError(
+        403,
+        'STEP_UP_TARGET_FORBIDDEN',
+        'Step-up target path must reference a valid UUID resource.'
+      );
+    }
+    const normalizedPathId = pathId.toLowerCase();
+    if (!suppliedTargetId || !STRICT_UUID_REGEX.test(suppliedTargetId)) {
+      throw new ProductApiError(
+        403,
+        'STEP_UP_TARGET_FORBIDDEN',
+        'A valid UUID targetId matching the route resource is required.'
+      );
+    }
+    if (suppliedTargetId.toLowerCase() !== normalizedPathId) {
+      throw new ProductApiError(
+        403,
+        'STEP_UP_TARGET_FORBIDDEN',
+        'Step-up targetId does not match target route resource.'
+      );
+    }
+    return normalizedPathId;
+  };
+
+  if (
+    action === 'BOOKING_STATUS_UPDATE' ||
+    action === 'BOOKING_CANCEL' ||
+    action === 'BOOKING_CLOSE'
+  ) {
+    const patchMatch = targetPath.match(/^\/api\/v1\/bookings\/([^/]+)$/i);
+    const subMatch = targetPath.match(/^\/api\/v1\/bookings\/([^/]+)\/(status|cancel|close)$/i);
+    const okRoute =
+      (targetMethod === 'PATCH' && patchMatch !== null) ||
+      (targetMethod === 'POST' && subMatch !== null);
+    if (!okRoute) {
+      throw new ProductApiError(
+        403,
+        'STEP_UP_TARGET_FORBIDDEN',
+        `Action "${action}" requires a matching booking route and method.`
+      );
+    }
+    const bookingId = requireMatchedUuidTarget((patchMatch ?? subMatch)![1]);
+    await assertTenantOwnedBookingForStepUp(ctx, claims, caller, bookingId);
+    return { targetId: bookingId };
+  }
+
+  if (action === 'BOOKING_DISPUTE_OPEN') {
+    const disputeMatch = targetPath.match(/^\/api\/v1\/bookings\/([^/]+)\/disputes$/i);
+    if (targetMethod !== 'POST' || !disputeMatch) {
+      throw new ProductApiError(
+        403,
+        'STEP_UP_TARGET_FORBIDDEN',
+        'BOOKING_DISPUTE_OPEN requires POST /api/v1/bookings/:id/disputes.'
+      );
+    }
+    const bookingId = requireMatchedUuidTarget(disputeMatch[1]);
+    await assertTenantOwnedBookingForStepUp(ctx, claims, caller, bookingId);
+    return { targetId: bookingId };
+  }
+
+  if (action === 'ASSIGNMENT_GATE_TOKEN') {
+    const gateMatch = targetPath.match(/^\/api\/v1\/assignments\/([^/]+)\/gate-token$/i);
+    if (targetMethod !== 'POST' || !gateMatch) {
+      throw new ProductApiError(
+        403,
+        'STEP_UP_TARGET_FORBIDDEN',
+        'ASSIGNMENT_GATE_TOKEN requires POST /api/v1/assignments/:id/gate-token.'
+      );
+    }
+    const assignmentId = requireMatchedUuidTarget(gateMatch[1]);
+    const assignment = await ctx.repository.getAssignment(claims.tenantId, assignmentId);
+    if (!assignment || assignment.tenantId.toLowerCase() !== claims.tenantId.toLowerCase()) {
+      throw new ProductApiError(
+        403,
+        'STEP_UP_TARGET_FORBIDDEN',
+        'Referenced assignment does not belong to this tenant.'
+      );
+    }
+    await assertTenantOwnedBookingForStepUp(ctx, claims, caller, assignment.bookingId);
+    return { targetId: assignmentId };
+  }
+
+  if (action === 'ADMIN_USER_STATUS' || action === 'ADMIN_USER_ROLE') {
+    const expectedSub = action === 'ADMIN_USER_STATUS' ? 'status' : 'role';
+    const userMatch = targetPath.match(/^\/api\/v1\/admin\/users\/([^/]+)\/(status|role)$/i);
+    if (
+      targetMethod !== 'POST' ||
+      !userMatch ||
+      userMatch[2].toLowerCase() !== expectedSub
+    ) {
+      throw new ProductApiError(
+        403,
+        'STEP_UP_TARGET_FORBIDDEN',
+        `Action "${action}" requires POST /api/v1/admin/users/:id/${expectedSub}.`
+      );
+    }
+    const targetUserId = requireMatchedUuidTarget(userMatch[1]);
+    const targetUser = await ctx.repository.getUserById(claims.tenantId, targetUserId);
+    if (!targetUser || targetUser.tenantId.toLowerCase() !== claims.tenantId.toLowerCase()) {
+      throw new ProductApiError(
+        403,
+        'STEP_UP_TARGET_FORBIDDEN',
+        'Target user does not belong to this tenant.'
+      );
+    }
+    return { targetId: targetUserId };
+  }
+
+  if (action === 'SAFETY_TERMINAL_DECIDE') {
+    const safetyMatch = targetPath.match(
+      /^\/api\/v1\/safety\/(?:incidents|sos|appeals)\/([^/]+)\/decide$/i
+    );
+    if (targetMethod !== 'POST' || !safetyMatch) {
+      throw new ProductApiError(
+        403,
+        'STEP_UP_TARGET_FORBIDDEN',
+        'SAFETY_TERMINAL_DECIDE requires POST /api/v1/safety/{incidents|sos|appeals}/:id/decide.'
+      );
+    }
+    const targetId = requireMatchedUuidTarget(safetyMatch[1]);
+    return { targetId };
+  }
+
+  if (action === 'UNIFIED_APPROVAL_DECIDE') {
+    const approvalMatch = targetPath.match(/^\/api\/v1\/approvals\/[^/]+\/([^/]+)\/decide$/i);
+    if (targetMethod !== 'POST' || !approvalMatch) {
+      throw new ProductApiError(
+        403,
+        'STEP_UP_TARGET_FORBIDDEN',
+        'UNIFIED_APPROVAL_DECIDE requires POST /api/v1/approvals/:kind/:id/decide.'
+      );
+    }
+    const targetId = requireMatchedUuidTarget(approvalMatch[1]);
+    return { targetId };
+  }
+
+  throw new ProductApiError(403, 'STEP_UP_ACTION_FORBIDDEN', 'Step-up action is not permitted.');
+}
+
 export function isAdminMfaStepUpEnforced(
   ctx: Pick<ProductApiContext, 'nodeEnv' | 'enforceAdminMfaStepUp'>
 ): boolean {
@@ -3188,9 +3474,10 @@ export async function handleProductApiRequest(
       return true;
     }
 
-    // 2b-mfa. GET /api/v1/auth/mfa/status (ADMIN ONLY — honest status, zero secrets)
+    // 2b-mfa. GET /api/v1/auth/mfa/status (ADMIN or BUYER with strict tenant ownership — zero secrets)
     if (method === 'GET' && pathname === '/api/v1/auth/mfa/status') {
-      ensureRole(claims, ['ADMIN']);
+      ensureRole(claims, ['ADMIN', 'BUYER']);
+      await assertMfaCallerIdentity(ctx, claims);
       const nowMs = ctx.nowMs();
       const mfaService = getOrInitAdminMfaService(ctx);
       const status = await mfaService.getStatus({
@@ -3208,17 +3495,17 @@ export async function handleProductApiRequest(
       return true;
     }
 
-    // 2b-mfa. POST /api/v1/auth/mfa/enroll/start (ADMIN ONLY — CSRF + Origin enforced on cookie auth)
+    // 2b-mfa. POST /api/v1/auth/mfa/enroll/start (ADMIN or BUYER with strict tenant ownership)
     if (method === 'POST' && pathname === '/api/v1/auth/mfa/enroll/start') {
-      ensureRole(claims, ['ADMIN']);
+      ensureRole(claims, ['ADMIN', 'BUYER']);
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+      const profile = await assertMfaCallerIdentity(ctx, claims, bodyRes.value);
       const headerStepUp = headerValue(req, 'x-mfa-step-up') ?? headerValue(req, 'x-step-up-token');
       const bodyStepUp =
         typeof bodyRes.value.stepUpToken === 'string' ? bodyRes.value.stepUpToken.trim() : undefined;
       const stepUpToken = headerStepUp?.trim() || bodyStepUp || undefined;
-      const profile = await ctx.repository.getUserById(claims.tenantId, claims.sub);
-      const accountLabel = profile?.email ? maskEmail(profile.email) : (profile?.displayName ?? claims.sub);
+      const accountLabel = profile.email ? maskEmail(profile.email) : (profile.displayName ?? claims.sub);
       const mfaService = getOrInitAdminMfaService(ctx);
       const started = await mfaService.beginEnrollment({
         tenantId: claims.tenantId,
@@ -3240,11 +3527,12 @@ export async function handleProductApiRequest(
       return true;
     }
 
-    // 2b-mfa. POST /api/v1/auth/mfa/enroll/confirm (ADMIN ONLY — returns 10 recovery codes ONCE)
+    // 2b-mfa. POST /api/v1/auth/mfa/enroll/confirm (ADMIN or BUYER — returns 10 recovery codes ONCE)
     if (method === 'POST' && pathname === '/api/v1/auth/mfa/enroll/confirm') {
-      ensureRole(claims, ['ADMIN']);
+      ensureRole(claims, ['ADMIN', 'BUYER']);
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+      await assertMfaCallerIdentity(ctx, claims, bodyRes.value);
       const enrollmentToken =
         typeof bodyRes.value.enrollmentToken === 'string' ? bodyRes.value.enrollmentToken.trim() : '';
       const code = typeof bodyRes.value.code === 'string' ? bodyRes.value.code.trim() : '';
@@ -3282,6 +3570,7 @@ export async function handleProductApiRequest(
       ensureRole(claims, ['ADMIN', 'BUYER']);
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+      await assertMfaCallerIdentity(ctx, claims, bodyRes.value);
       const code = typeof bodyRes.value.code === 'string' ? bodyRes.value.code.trim() : '';
       if (!code) {
         throw new ProductApiError(400, 'INVALID_MFA_PAYLOAD', 'Field "code" is required.');
@@ -3306,11 +3595,12 @@ export async function handleProductApiRequest(
       return true;
     }
 
-    // 2b-mfa. POST /api/v1/auth/mfa/recover (ADMIN ONLY — marks current session RECOVERY)
+    // 2b-mfa. POST /api/v1/auth/mfa/recover (ADMIN or BUYER with strict tenant ownership — marks session RECOVERY)
     if (method === 'POST' && pathname === '/api/v1/auth/mfa/recover') {
-      ensureRole(claims, ['ADMIN']);
+      ensureRole(claims, ['ADMIN', 'BUYER']);
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+      await assertMfaCallerIdentity(ctx, claims, bodyRes.value);
       const recoveryCode =
         typeof bodyRes.value.recoveryCode === 'string' ? bodyRes.value.recoveryCode.trim() : '';
       if (!recoveryCode) {
@@ -3341,11 +3631,12 @@ export async function handleProductApiRequest(
       return true;
     }
 
-    // 2b-mfa. POST /api/v1/auth/mfa/step-up (ADMIN or BUYER — issues <=300s single-use action-bound grant)
+    // 2b-mfa. POST /api/v1/auth/mfa/step-up (ADMIN or BUYER — role/action allowlist + tenant-owned target + <=300s single-use grant)
     if (method === 'POST' && pathname === '/api/v1/auth/mfa/step-up') {
       ensureRole(claims, ['ADMIN', 'BUYER']);
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+      const caller = await assertMfaCallerIdentity(ctx, claims, bodyRes.value);
       const rawAction =
         typeof bodyRes.value.action === 'string' ? bodyRes.value.action.trim().toUpperCase() : '';
       if (!ADMIN_MFA_ACTION_REGEX.test(rawAction)) {
@@ -3356,13 +3647,6 @@ export async function handleProductApiRequest(
         );
       }
       const isMfaReset = rawAction === 'MFA_RESET';
-      if (isMfaReset && claims.role !== 'ADMIN') {
-        throw new ProductApiError(
-          403,
-          'FORBIDDEN',
-          'Only ADMIN principals may request MFA_RESET step-up grants.'
-        );
-      }
       const targetMethod = isMfaReset
         ? 'POST'
         : typeof bodyRes.value.method === 'string'
@@ -3380,11 +3664,15 @@ export async function handleProductApiRequest(
           'Valid "method" and "/api/..." "path" are required.'
         );
       }
-      const targetId = isMfaReset
-        ? claims.sub
-        : typeof bodyRes.value.targetId === 'string' && bodyRes.value.targetId.trim()
-          ? bodyRes.value.targetId.trim()
-          : null;
+      const { targetId } = await validateStepUpActionAndTarget({
+        ctx,
+        claims,
+        caller,
+        action: rawAction,
+        targetMethod,
+        targetPath,
+        rawTargetId: bodyRes.value.targetId,
+      });
       const bodyDigest =
         !isMfaReset && typeof bodyRes.value.bodyDigest === 'string' && bodyRes.value.bodyDigest.trim()
           ? bodyRes.value.bodyDigest.trim().toLowerCase()

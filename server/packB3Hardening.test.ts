@@ -6,6 +6,7 @@ import http from 'node:http';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import {
+  DEV_BOOKING_A_SEED,
   createInMemoryProductRepository,
   createProductApiContext,
   handleProductApiRequest,
@@ -22,6 +23,10 @@ const ROOT = process.cwd();
 const MIGRATION_033D_PATH = path.join(
   ROOT,
   'db/migrations/033d_v4_08h2_and_cookie_hardening.sql'
+);
+const MIGRATION_033F_PATH = path.join(
+  ROOT,
+  'db/migrations/033f_v4_remaining_fk_indexes.sql'
 );
 
 function computeTotpForTest(seed: Buffer, unixSec: number): string {
@@ -188,7 +193,7 @@ test('[PACK-B3-01] Login persists sub-second createdAt (new Date(nowMs)) instead
   }
 });
 
-test('[PACK-B3-02] BUYER MFA step-up verify/issue allowed with strict ownership, <=300s single-use grant, and ADMIN-only enroll/reset', async () => {
+test('[PACK-B3-02] BUYER MFA verify/step-up allowed with role/action allowlist, tenant-owned target, <=300s single-use grant, and AGENCY 403', async () => {
   let currentNowMs = 1_767_000_120_500;
   const passwords = {
     'buyer@grandpalace.demo': crypto.randomBytes(18).toString('base64url'),
@@ -251,7 +256,7 @@ test('[PACK-B3-02] BUYER MFA step-up verify/issue allowed with strict ownership,
     const cookieRaw2 = extractCookieValue(loginBuyer2.headers['set-cookie']);
     const user2 = loginBuyer2.json.user as { sub: string; tenantId: string; role: string };
 
-    // AGENCY/WORKER remain strictly forbidden on /verify and /step-up
+    // AGENCY/WORKER remain strictly forbidden on /status, /enroll/start, /verify, /recover, and /step-up
     const loginAgency = await httpJson(port, {
       method: 'POST',
       path: '/api/v1/auth/login',
@@ -274,54 +279,48 @@ test('[PACK-B3-02] BUYER MFA step-up verify/issue allowed with strict ownership,
     assert.equal(agencyVerify.status, 403);
     assert.equal(agencyVerify.json.error, 'FORBIDDEN');
 
-    // BUYER remains forbidden on ADMIN-only enroll/status/recover & MFA_RESET step-up
-    const buyerStatus = await httpJson(port, {
+    const agencyEnroll = await httpJson(port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/enroll/start',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${agencyCookie}`,
+        Origin: origin,
+        'X-CSRF-Token': agencyCsrf,
+      },
+      body: {},
+    });
+    assert.equal(agencyEnroll.status, 403);
+    assert.equal(agencyEnroll.json.error, 'FORBIDDEN');
+
+    // BUYER #1 enrolls cleanly via HTTP endpoints (P1-02)
+    const buyerStatusBefore = await httpJson(port, {
       method: 'GET',
       path: '/api/v1/auth/mfa/status',
       headers: { Cookie: `${SESSION_COOKIE_NAME}=${cookieRaw1}` },
     });
-    assert.equal(buyerStatus.status, 403);
-    assert.equal(buyerStatus.json.error, 'FORBIDDEN');
+    assert.equal(buyerStatusBefore.status, 200);
+    assert.equal(buyerStatusBefore.json.enrolled, false);
 
-    const buyerEnroll = await httpJson(port, {
+    const buyerEnrollStart = await httpJson(port, {
       method: 'POST',
       path: '/api/v1/auth/mfa/enroll/start',
       headers: buyerHeaders1,
       body: {},
     });
-    assert.equal(buyerEnroll.status, 403);
-    assert.equal(buyerEnroll.json.error, 'FORBIDDEN');
-
-    const buyerResetStepUp = await httpJson(port, {
-      method: 'POST',
-      path: '/api/v1/auth/mfa/step-up',
-      headers: buyerHeaders1,
-      body: { action: 'MFA_RESET' },
-    });
-    assert.equal(buyerResetStepUp.status, 403);
-    assert.equal(buyerResetStepUp.json.error, 'FORBIDDEN');
-
-    // Pre-enroll BUYER #1 in adminMfaService, then test live BUYER /verify and /step-up endpoints
-    const sessionDigest1 = hashCookieSessionToken(cookieRaw1);
-    const started = await adminMfaService.beginEnrollment({
-      tenantId: user1.tenantId,
-      userId: user1.sub,
-      issuer: 'AtithiOps',
-      accountLabel: 'buyer@grandpalace.demo',
-      sessionDigest: sessionDigest1,
-      nowMs: currentNowMs,
-    });
-    const seed1 = base32Decode(started.secretBase32);
+    assert.equal(buyerEnrollStart.status, 200);
+    const enrollmentToken = String(buyerEnrollStart.json.enrollmentToken ?? '');
+    const seed1 = base32Decode(String(buyerEnrollStart.json.secretBase32 ?? ''));
     const enrollCode = computeTotpForTest(seed1, Math.floor(currentNowMs / 1000));
-    await adminMfaService.confirmEnrollment({
-      tenantId: user1.tenantId,
-      userId: user1.sub,
-      enrollmentToken: started.enrollmentToken,
-      code: enrollCode,
-      sessionDigest: sessionDigest1,
-      sessionExpiresAt: new Date(currentNowMs + 60 * 60 * 1000).toISOString(),
-      nowMs: currentNowMs,
+
+    const buyerEnrollConfirm = await httpJson(port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/enroll/confirm',
+      headers: buyerHeaders1,
+      body: { enrollmentToken, code: enrollCode },
     });
+    assert.equal(buyerEnrollConfirm.status, 200);
+    assert.equal(buyerEnrollConfirm.json.enrolled, true);
+    assert.equal(buyerEnrollConfirm.json.sessionState, 'VERIFIED');
 
     // Advance 30s so TOTP step changes and test POST /api/v1/auth/mfa/verify as BUYER
     currentNowMs += 30_000;
@@ -340,21 +339,68 @@ test('[PACK-B3-02] BUYER MFA step-up verify/issue allowed with strict ownership,
     assert.equal(buyerVerify.json.verified, true);
     assert.equal(buyerVerify.json.sessionState, 'VERIFIED');
 
-    // Issue BUYER step-up grant for a safety/approval action
-    const targetPath = '/api/v1/safety/incidents/11111111-1111-4111-8111-111111111111/decide';
-    const targetId = '11111111-1111-4111-8111-111111111111';
+    // P1-01: Disallowed / arbitrary actions for BUYER MUST fail 403 STEP_UP_ACTION_FORBIDDEN
+    const sessionDigest1 = hashCookieSessionToken(cookieRaw1);
+    const arbitraryStepUp = await httpJson(port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/step-up',
+      headers: buyerHeaders1,
+      body: {
+        action: 'ARBITRARY_CUSTOM_ACTION',
+        method: 'POST',
+        path: '/api/v1/safety/incidents/11111111-1111-4111-8111-111111111111/decide',
+        targetId: '11111111-1111-4111-8111-111111111111',
+        body: { decision: 'APPROVE' },
+      },
+    });
+    assert.equal(arbitraryStepUp.status, 403);
+    assert.equal(arbitraryStepUp.json.error, 'STEP_UP_ACTION_FORBIDDEN');
+
+    const adminActionStepUp = await httpJson(port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/step-up',
+      headers: buyerHeaders1,
+      body: {
+        action: 'ADMIN_USER_STATUS',
+        method: 'POST',
+        path: `/api/v1/admin/users/${user1.sub}/status`,
+        targetId: user1.sub,
+        body: { active: false },
+      },
+    });
+    assert.equal(adminActionStepUp.status, 403);
+    assert.equal(adminActionStepUp.json.error, 'STEP_UP_ACTION_FORBIDDEN');
+
+    // Valid BUYER action on missing/unowned target booking MUST fail 403 STEP_UP_TARGET_FORBIDDEN
+    const unownedTargetStepUp = await httpJson(port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/step-up',
+      headers: buyerHeaders1,
+      body: {
+        action: 'BOOKING_STATUS_UPDATE',
+        method: 'PATCH',
+        path: '/api/v1/bookings/99999999-9999-4999-8999-999999999999',
+        targetId: '99999999-9999-4999-8999-999999999999',
+        body: { status: 'CANCELLED', expectedVersion: 1 },
+      },
+    });
+    assert.equal(unownedTargetStepUp.status, 403);
+    assert.equal(unownedTargetStepUp.json.error, 'STEP_UP_TARGET_FORBIDDEN');
+
+    // Issue BUYER step-up grant for BUYER #1's own tenant booking (DEV_BOOKING_A_SEED)
+    const targetId = DEV_BOOKING_A_SEED;
+    const targetPath = `/api/v1/bookings/${targetId}`;
     const actionBody = {
-      decision: 'APPROVE',
-      expectedRowVersion: 1,
-      reason: 'Verified safety sign-off',
+      status: 'CANCELLED',
+      expectedVersion: 1,
     };
     const stepUpRes = await httpJson(port, {
       method: 'POST',
       path: '/api/v1/auth/mfa/step-up',
       headers: buyerHeaders1,
       body: {
-        action: 'SAFETY_SOS_DECIDE',
-        method: 'POST',
+        action: 'BOOKING_STATUS_UPDATE',
+        method: 'PATCH',
         path: targetPath,
         targetId,
         body: actionBody,
@@ -375,8 +421,8 @@ test('[PACK-B3-02] BUYER MFA step-up verify/issue allowed with strict ownership,
     const intentDigest1 = buildStepUpIntentDigest({
       tenantId: user1.tenantId,
       userId: user1.sub,
-      action: 'SAFETY_SOS_DECIDE',
-      method: 'POST',
+      action: 'BOOKING_STATUS_UPDATE',
+      method: 'PATCH',
       path: targetPath,
       targetId,
       body: actionBody,
@@ -501,7 +547,7 @@ test('[PACK-B3-02] BUYER MFA step-up verify/issue allowed with strict ownership,
   }
 });
 
-test('[PACK-B3-03] Migration 033d enforces standby CHECK/trigger, cookie_sessions role match trigger, idempotency, FORCE RLS, and deny_row_mutation()', () => {
+test('[PACK-B3-03] Migration 033d enforces standby CHECK/trigger, cookie_sessions role match trigger, fail-loud prereq checks, FORCE RLS, and column-scoped UPDATE', () => {
   assert.equal(
     fs.existsSync(MIGRATION_033D_PATH),
     true,
@@ -512,10 +558,19 @@ test('[PACK-B3-03] Migration 033d enforces standby CHECK/trigger, cookie_session
   assert.match(sql, /^\s*BEGIN;/m);
   assert.match(sql, /^\s*COMMIT;\s*$/m);
 
-  // Double-apply idempotency & to_regclass safety guards
-  assert.match(sql, /to_regclass\('atithi_product_v1\.reliability_signal_events'\)\s+IS\s+NOT\s+NULL/i);
-  assert.match(sql, /to_regclass\('atithi_product_v1\.standby_callout_events'\)\s+IS\s+NOT\s+NULL/i);
-  assert.match(sql, /to_regclass\('atithi_product_v1\.cookie_sessions'\)\s+IS\s+NOT\s+NULL/i);
+  // P1-04: Explicit fail-loud to_regclass(...) IS NULL -> RAISE EXCEPTION prerequisite table guards
+  assert.match(
+    sql,
+    /IF\s+to_regclass\('atithi_product_v1\.reliability_signal_events'\)\s+IS\s+NULL\s+THEN\s+RAISE\s+EXCEPTION\s+'MISSING_PREREQ_TABLE:\s*atithi_product_v1\.reliability_signal_events'/i
+  );
+  assert.match(
+    sql,
+    /IF\s+to_regclass\('atithi_product_v1\.standby_callout_events'\)\s+IS\s+NULL\s+THEN\s+RAISE\s+EXCEPTION\s+'MISSING_PREREQ_TABLE:\s*atithi_product_v1\.standby_callout_events'/i
+  );
+  assert.match(
+    sql,
+    /IF\s+to_regclass\('atithi_product_v1\.cookie_sessions'\)\s+IS\s+NULL\s+THEN\s+RAISE\s+EXCEPTION\s+'MISSING_PREREQ_TABLE:\s*atithi_product_v1\.cookie_sessions'/i
+  );
   assert.match(sql, /IF\s+EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+pg_roles\s+WHERE\s+rolname\s*=\s*'app_runtime'\s*\)/i);
   assert.match(sql, /pg_constraint[\s\S]*chk_reliability_signal_events_standby_accepted_nonnegative/i);
 
@@ -525,8 +580,12 @@ test('[PACK-B3-03] Migration 033d enforces standby CHECK/trigger, cookie_session
     /CHECK\s*\(\s*signal_code\s*<>\s*'STANDBY_ACCEPTED'\s+OR\s+weight_bps\s*>=\s*0\s*\)/i
   );
 
-  // BEFORE INSERT trigger blocking OFFER_ACCEPTED after CLAIM_PROMOTED
+  // P1-03: BEFORE INSERT trigger blocking OFFER_ACCEPTED after CLAIM_PROMOTED with pg_advisory_xact_lock serialization
   assert.match(sql, /CREATE\s+OR\s+REPLACE\s+FUNCTION\s+atithi_product_v1\.guard_standby_callout_event_transition\(\)/i);
+  assert.match(
+    sql,
+    /IF\s+NEW\.event_code\s+IN\s*\(\s*'OFFER_ACCEPTED'\s*,\s*'CLAIM_PROMOTED'\s*\)\s+THEN[\s\S]*pg_advisory_xact_lock\([\s\S]*hashtextextended\(/i
+  );
   assert.match(sql, /NEW\.event_code\s*=\s*'OFFER_ACCEPTED'[\s\S]*event_code\s*=\s*'CLAIM_PROMOTED'/i);
   assert.match(
     sql,
@@ -544,7 +603,8 @@ test('[PACK-B3-03] Migration 033d enforces standby CHECK/trigger, cookie_session
     /DROP\s+TRIGGER\s+IF\s+EXISTS\s+trg_cookie_sessions_role_match[\s\S]*CREATE\s+TRIGGER\s+trg_cookie_sessions_role_match\s+BEFORE\s+INSERT\s+ON\s+atithi_product_v1\.cookie_sessions/i
   );
 
-  // Preserve FORCE RLS, deny_row_mutation() incl. TRUNCATE, and app_runtime SELECT+INSERT ONLY on standby tables
+  // Preserve FORCE RLS, deny_row_mutation() incl. TRUNCATE, app_runtime SELECT+INSERT ONLY on standby tables,
+  // and P1-05 column-scoped UPDATE only on cookie_sessions
   assert.match(sql, /ENABLE\s+ROW\s+LEVEL\s+SECURITY/i);
   assert.match(sql, /FORCE\s+ROW\s+LEVEL\s+SECURITY/i);
   assert.match(sql, /BEFORE\s+UPDATE\s+OR\s+DELETE[\s\S]*deny_row_mutation\(\)/i);
@@ -555,6 +615,19 @@ test('[PACK-B3-03] Migration 033d enforces standby CHECK/trigger, cookie_session
     '033d must reuse existing atithi_product_v1.deny_row_mutation()'
   );
   assert.match(sql, /GRANT\s+SELECT,\s*INSERT\s+ON\s+TABLE/i);
+  assert.equal(
+    /GRANT\s+SELECT,\s*INSERT,\s*UPDATE\s+ON\s+TABLE\s+atithi_product_v1\.cookie_sessions/i.test(sql),
+    false,
+    '033d must NOT grant broad table-level UPDATE on cookie_sessions'
+  );
+  assert.match(
+    sql,
+    /REVOKE\s+UPDATE\s+ON\s+TABLE\s+atithi_product_v1\.cookie_sessions\s+FROM\s+app_runtime/i
+  );
+  assert.match(
+    sql,
+    /GRANT\s+UPDATE\s*\(\s*last_seen_at\s*,\s*idle_expires_at\s*,\s*revoked_at\s*,\s*revoke_reason\s*,\s*rotated_to_digest\s*\)\s+ON\s+TABLE\s+atithi_product_v1\.cookie_sessions\s+TO\s+app_runtime/i
+  );
   assert.equal(
     /GRANT\s+[^\n;]*(?:UPDATE|DELETE|TRUNCATE)[^\n;]*standby_callout/i.test(sql),
     false,
@@ -673,4 +746,297 @@ test('[PACK-B3B-01] Static SQL contract check on 033d (comment-stripped): negati
     sql,
     /REVOKE\s+DELETE,\s*TRUNCATE\s+ON\s+TABLE\s+atithi_product_v1\.cookie_sessions\s+FROM\s+app_runtime/i
   );
+  assert.match(
+    sql,
+    /GRANT\s+UPDATE\s*\(\s*last_seen_at\s*,\s*idle_expires_at\s*,\s*revoked_at\s*,\s*revoke_reason\s*,\s*rotated_to_digest\s*\)\s+ON\s+TABLE\s+atithi_product_v1\.cookie_sessions\s+TO\s+app_runtime/i
+  );
+  assert.match(
+    sql,
+    /pg_advisory_xact_lock\s*\(\s*hashtextextended\(/i
+  );
+});
+
+test('[PACK-B6-01] BUYER MFA recover + MFA_RESET re-enroll with strict tenant ownership, and cross-tenant booking target rejection on /step-up', async () => {
+  let currentNowMs = 1_767_000_500_000;
+  const passwords = {
+    'buyer@grandpalace.demo': crypto.randomBytes(18).toString('base64url'),
+    'buyer@royalcourt.demo': crypto.randomBytes(18).toString('base64url'),
+  };
+  const adminMfaEncKey = crypto.randomBytes(32).toString('hex');
+  const repo = createInMemoryProductRepository({ devPasswordMap: passwords });
+  const origin = 'https://app.atithiops.demo';
+
+  const ctx = createProductApiContext({
+    productSessionSecret: crypto.randomBytes(32).toString('hex'),
+    qrSigningSecret: crypto.randomBytes(32).toString('hex'),
+    adminMfaEncKey,
+    enforceAdminMfaStepUp: true,
+    nodeEnv: 'test',
+    repository: repo,
+    allowedOrigins: new Set([origin]),
+    nowMs: () => currentNowMs,
+  });
+
+  const server = http.createServer(async (req, res) => {
+    if (await handleProductApiRequest(req, res, ctx)) return;
+    res.writeHead(404, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'NOT_FOUND' }));
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const { port } = server.address() as AddressInfo;
+
+  try {
+    const loginB1 = await httpJson(port, {
+      method: 'POST',
+      path: '/api/v1/auth/login',
+      headers: { Origin: origin },
+      body: { email: 'buyer@grandpalace.demo', password: passwords['buyer@grandpalace.demo'] },
+    });
+    assert.equal(loginB1.status, 200);
+    const cookie1 = extractCookieValue(loginB1.headers['set-cookie']);
+    const csrf1 = String(loginB1.json.csrfToken ?? '');
+    const user1 = loginB1.json.user as { sub: string; tenantId: string };
+    const headers1 = {
+      Cookie: `${SESSION_COOKIE_NAME}=${cookie1}`,
+      Origin: origin,
+      'X-CSRF-Token': csrf1,
+    };
+
+    const loginB2 = await httpJson(port, {
+      method: 'POST',
+      path: '/api/v1/auth/login',
+      headers: { Origin: origin },
+      body: { email: 'buyer@royalcourt.demo', password: passwords['buyer@royalcourt.demo'] },
+    });
+    assert.equal(loginB2.status, 200);
+    const cookie2 = extractCookieValue(loginB2.headers['set-cookie']);
+    const csrf2 = String(loginB2.json.csrfToken ?? '');
+    const user2 = loginB2.json.user as { sub: string; tenantId: string };
+    const headers2 = {
+      Cookie: `${SESSION_COOKIE_NAME}=${cookie2}`,
+      Origin: origin,
+      'X-CSRF-Token': csrf2,
+    };
+
+    // Strict tenant/user spoof rejection on MFA routes (403 FORBIDDEN)
+    const spoofTenantStart = await httpJson(port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/enroll/start',
+      headers: headers1,
+      body: { tenantId: user2.tenantId },
+    });
+    assert.equal(spoofTenantStart.status, 403);
+    assert.equal(spoofTenantStart.json.error, 'FORBIDDEN');
+
+    const spoofUserStart = await httpJson(port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/enroll/start',
+      headers: headers1,
+      body: { userId: user2.sub },
+    });
+    assert.equal(spoofUserStart.status, 403);
+    assert.equal(spoofUserStart.json.error, 'FORBIDDEN');
+
+    // Enroll BUYER #1 and BUYER #2 via HTTP API
+    const s1 = await httpJson(port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/enroll/start',
+      headers: headers1,
+      body: {},
+    });
+    assert.equal(s1.status, 200);
+    const c1 = await httpJson(port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/enroll/confirm',
+      headers: headers1,
+      body: {
+        enrollmentToken: String(s1.json.enrollmentToken),
+        code: computeTotpForTest(
+          base32Decode(String(s1.json.secretBase32)),
+          Math.floor(currentNowMs / 1000)
+        ),
+      },
+    });
+    assert.equal(c1.status, 200);
+    const recoveryCodes1 = c1.json.recoveryCodes as string[];
+    assert.equal(recoveryCodes1.length, 10);
+
+    const s2 = await httpJson(port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/enroll/start',
+      headers: headers2,
+      body: {},
+    });
+    assert.equal(s2.status, 200);
+    const c2 = await httpJson(port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/enroll/confirm',
+      headers: headers2,
+      body: {
+        enrollmentToken: String(s2.json.enrollmentToken),
+        code: computeTotpForTest(
+          base32Decode(String(s2.json.secretBase32)),
+          Math.floor(currentNowMs / 1000)
+        ),
+      },
+    });
+    assert.equal(c2.status, 200);
+
+    // Cross-tenant booking target check: BUYER #2 cannot mint step-up targeting Tenant A's booking
+    const crossTenantStepUp = await httpJson(port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/step-up',
+      headers: headers2,
+      body: {
+        action: 'BOOKING_CANCEL',
+        method: 'POST',
+        path: `/api/v1/bookings/${DEV_BOOKING_A_SEED}/cancel`,
+        targetId: DEV_BOOKING_A_SEED,
+        body: { expectedVersion: 1 },
+      },
+    });
+    assert.equal(crossTenantStepUp.status, 403);
+    assert.equal(crossTenantStepUp.json.error, 'STEP_UP_TARGET_FORBIDDEN');
+
+    // Recover flow for BUYER #1 -> transitions to RECOVERY, blocks non-MFA_RESET step-up, allows MFA_RESET re-enroll
+    const recoverRes = await httpJson(port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/recover',
+      headers: headers1,
+      body: { recoveryCode: recoveryCodes1[0] },
+    });
+    assert.equal(recoverRes.status, 200);
+    assert.equal(recoverRes.json.recovered, true);
+    assert.equal(recoverRes.json.sessionState, 'RECOVERY');
+
+    const blockedDuringRecovery = await httpJson(port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/step-up',
+      headers: headers1,
+      body: {
+        action: 'BOOKING_STATUS_UPDATE',
+        method: 'PATCH',
+        path: `/api/v1/bookings/${DEV_BOOKING_A_SEED}`,
+        targetId: DEV_BOOKING_A_SEED,
+        body: { status: 'CANCELLED', expectedVersion: 1 },
+      },
+    });
+    assert.equal(blockedDuringRecovery.status, 403);
+    assert.equal(blockedDuringRecovery.json.error, 'RECOVERY_RESTRICTED');
+
+    const spoofResetTarget = await httpJson(port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/step-up',
+      headers: headers1,
+      body: { action: 'MFA_RESET', targetId: user2.sub },
+    });
+    assert.equal(spoofResetTarget.status, 403);
+    assert.equal(spoofResetTarget.json.error, 'STEP_UP_TARGET_FORBIDDEN');
+
+    const resetStepUp = await httpJson(port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/step-up',
+      headers: headers1,
+      body: { action: 'MFA_RESET' },
+    });
+    assert.equal(resetStepUp.status, 200);
+    const reenrollStart = await httpJson(port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/enroll/start',
+      headers: { ...headers1, 'X-MFA-Step-Up': String(resetStepUp.json.stepUpToken) },
+      body: {},
+    });
+    assert.equal(reenrollStart.status, 200);
+    assert.ok(reenrollStart.json.enrollmentToken);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('[PACK-B6-02] Migration 033f is double-apply idempotent, covers remaining 10 FKs on 024_-033_ + guarded finance_period_events (tenant_id, actor_user_id) & 034_-038_ FKs, with zero collisions or destructive DDL', () => {
+  assert.equal(
+    fs.existsSync(MIGRATION_033F_PATH),
+    true,
+    'Missing db/migrations/033f_v4_remaining_fk_indexes.sql'
+  );
+  const rawSql = fs.readFileSync(MIGRATION_033F_PATH, 'utf8');
+  const sql = rawSql.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '');
+
+  assert.match(sql, /^\s*BEGIN;/m);
+  assert.match(sql, /^\s*DO\s+\$\$/m);
+  assert.match(sql, /\$\$\s*;\s*COMMIT;\s*$/m);
+
+  // Zero destructive SQL or raw PII
+  assert.equal(/\bDROP\b/i.test(rawSql), false, '033f must contain zero DROP tokens');
+  assert.equal(/\bTRUNCATE\b/i.test(rawSql), false, '033f must contain zero TRUNCATE tokens');
+  assert.equal(/\bDELETE\b/i.test(rawSql), false, '033f must contain zero DELETE tokens');
+  assert.equal(/\bALTER\s+TABLE\b/i.test(sql), false, '033f must not alter table definitions');
+  assert.equal(/\bREVOKE\b/i.test(sql), false, '033f must not revoke privileges');
+  assert.equal(
+    /@[a-z0-9.-]+\.[a-z]{2,}|\+91[0-9]{8,}|aadhaar|pan_number|password_hash/i.test(rawSql),
+    false,
+    '033f must contain zero raw PII'
+  );
+
+  // Every CREATE INDEX must use EXECUTE 'CREATE INDEX IF NOT EXISTS ...' inside to_regclass guard
+  const createCount = (sql.match(/CREATE\s+(?:UNIQUE\s+)?INDEX/gi) ?? []).length;
+  const guardedExecCount = (
+    sql.match(/EXECUTE\s+'CREATE\s+INDEX\s+IF\s+NOT\s+EXISTS\s+idx_fk033f_[a-z0-9_]+\s+ON\s+atithi_product_v1\.[a-z0-9_]+\s*\([^)]+\)'/gi) ??
+    []
+  ).length;
+  assert.ok(createCount >= 21);
+  assert.equal(
+    guardedExecCount,
+    createCount,
+    'Every CREATE INDEX in 033f must use EXECUTE CREATE INDEX IF NOT EXISTS with idx_fk033f_* naming'
+  );
+
+  // Collect all index names & ensure <= 63 bytes and zero collisions with prior migrations
+  const idxNames = Array.from(
+    sql.matchAll(/CREATE\s+INDEX\s+IF\s+NOT\s+EXISTS\s+(idx_fk033f_[a-z0-9_]+)/gi)
+  ).map((m) => m[1].toLowerCase());
+  assert.equal(new Set(idxNames).size, idxNames.length, '033f index names must be unique');
+  for (const name of idxNames) {
+    assert.ok(name.length <= 63, `${name} exceeds 63-byte PG limit`);
+  }
+
+  const migrationsDir = path.join(ROOT, 'db', 'migrations');
+  for (const file of fs.readdirSync(migrationsDir)) {
+    if (!file.endsWith('.sql') || file.startsWith('033f')) continue;
+    const otherSql = fs.readFileSync(path.join(migrationsDir, file), 'utf8').toLowerCase();
+    for (const name of idxNames) {
+      assert.equal(otherSql.includes(name), false, `${name} collided with ${file}`);
+    }
+  }
+
+  // Verify coverage of the 10 remaining 024_-033_ FKs plus guarded finance_period_events & 034_-038_ FKs
+  const expectedTargets: Array<[string, string]> = [
+    ['atithi_product_v1.admin_mfa_recovery_codes', 'tenant_id, user_id'],
+    ['atithi_product_v1.admin_mfa_sessions', 'tenant_id, user_id'],
+    ['atithi_product_v1.agency_compliance_doc_reviews', 'tenant_id, doc_id'],
+    ['atithi_product_v1.worker_swap_requests', 'tenant_id, booking_id'],
+    ['atithi_product_v1.worker_swap_requests', 'tenant_id, replacement_worker_id'],
+    ['atithi_product_v1.standby_callout_batches', 'tenant_id, booking_id'],
+    ['atithi_product_v1.standby_callout_offers', 'tenant_id, batch_id'],
+    ['atithi_product_v1.standby_callout_events', 'tenant_id, batch_id'],
+    ['atithi_product_v1.reliability_signal_events', 'tenant_id, worker_id'],
+    ['atithi_product_v1.provider_webhook_attempts', 'tenant_id, event_id'],
+    ['atithi_product_v1.finance_period_events', 'tenant_id, actor_user_id'],
+    ['atithi_product_v1.finance_control_proposals', 'tenant_id, checker_user_id'],
+    ['atithi_product_v1.finance_tds_entries', 'tenant_id, booking_id'],
+    ['atithi_product_v1.report_export_jobs', 'tenant_id, booking_id'],
+    ['atithi_product_v1.ext038_governance_proposals', 'tenant_id, target_user_id'],
+    ['atithi_product_v1.ext038_governance_decisions', 'tenant_id, checker_user_id'],
+  ];
+  for (const [tbl, cols] of expectedTargets) {
+    assert.ok(
+      sql.includes(`to_regclass('${tbl}') IS NOT NULL`),
+      `Missing to_regclass guard for ${tbl}`
+    );
+    assert.ok(
+      sql.includes(`ON ${tbl} (${cols})`),
+      `Missing guarded FK index on ${tbl} (${cols})`
+    );
+  }
 });
