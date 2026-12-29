@@ -96,7 +96,7 @@ const ADMIN_MODULES: readonly NavModule[] = [
       wired('ADMIN', 'admin-alerts', 1, 'admin.bookings.list', 'Bookings', 'Tenant-scoped shift bookings, status lifecycle, and alerts.', 'bookings', { shortLabel: 'Alerts', mobilePrimary: true, evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.1-04' }),
       wired('ADMIN', 'admin-alerts', 2, 'admin.bookings.create', 'New Booking', 'Create a verified banquet or hospitality shift booking.', 'create', { shortLabel: 'New', evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.1-05' }),
       wired('ADMIN', 'admin-alerts', 3, 'admin.bookings.detail', 'Shift & QR Gate', 'Seat roster, single-use gate QR checks, and shift closeout.', 'detail', { shortLabel: 'QR Gate', evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.1-05' }),
-      planned('ADMIN', 'admin-alerts', 4, 'admin.bookings.shortfall-alerts', 'Shortfall Alerts', 'Headcount gap alerts requiring standby escalation.'),
+      wired('ADMIN', 'admin-alerts', 4, 'admin.bookings.shortfall-alerts', 'Shortfall Alerts', 'Headcount gap alerts and live muster coverage by venue zone.', 'live-muster', { shortLabel: 'Muster' }),
       planned('ADMIN', 'admin-alerts', 5, 'admin.bookings.no-show-queue', 'No-Show Recovery', 'Rapid replacement tracking for unverified arrivals.'),
       wired('ADMIN', 'admin-alerts', 6, 'admin.bookings.bulk-calendar', 'Peak Season Calendar', 'Multi-property calendar and schedule-change approval desk.', 'schedule-calendar', { shortLabel: 'Calendar' }),
     ],
@@ -293,7 +293,7 @@ const BUYER_MODULES: readonly NavModule[] = [
     order: 3,
     destinations: [
       wired('BUYER', 'buyer-gate', 1, 'buyer.gate.detail', 'QR & Sign-Off', 'Issue single-use gate QR codes and review verified attendance.', 'detail', { shortLabel: 'Gate', mobilePrimary: true, evidenceRef: 'e2e/smoke.spec.ts#V4-08C.3a' }),
-      planned('BUYER', 'buyer-gate', 2, 'buyer.gate.live-muster', 'Live Muster Sheet', 'Real-time headcount against booked seats per venue zone.'),
+      wired('BUYER', 'buyer-gate', 2, 'buyer.gate.live-muster', 'Live Muster Sheet', 'Real-time headcount against booked seats per venue zone.', 'live-muster', { shortLabel: 'Live Muster' }),
       planned('BUYER', 'buyer-gate', 3, 'buyer.gate.checkouts', 'Checkout Queue', 'Verify end-of-shift sign-outs and overtime flags.'),
       planned('BUYER', 'buyer-gate', 4, 'buyer.gate.supervisor-pad', 'Supervisor Sign-Off', 'Digital end-of-event muster sign-off capture.'),
       planned('BUYER', 'buyer-gate', 5, 'buyer.gate.replacements', 'Replacement Log', 'Track mid-shift crew replacements with audit trail.'),

@@ -423,3 +423,35 @@ test('[V4-08E.1-01] Wave V4-08E.1 (2/2): 4-role Schedule Calendar destinations s
   );
 });
 
+test('[V4-08E.2-01] Wave V4-08E.2 (2/2): Live Muster & Shortfall destinations stay honestly UNVERIFIED while preserving 51/288 totals and lazy ProductShellView wiring', () => {
+  const counts = getManifestCounts();
+  assert.equal(counts.totalModules, 51);
+  assert.equal(counts.totalDestinations, 288);
+
+  const expectedTargets: Array<{ surface: AppSurface; destId: string }> = [
+    { surface: 'ADMIN', destId: 'admin.bookings.shortfall-alerts' },
+    { surface: 'BUYER', destId: 'buyer.gate.live-muster' },
+  ];
+
+  for (const { surface, destId } of expectedTargets) {
+    const dest = NAVIGATION_MODULES_BY_SURFACE[surface]
+      .flatMap((m) => m.destinations)
+      .find((d) => d.id === destId);
+    assert.ok(dest, `Missing live muster destination ${destId} on ${surface}`);
+    assert.equal(dest.capabilityStatus, 'API_READY');
+    assert.equal(dest.deliveryStatus, 'WIRED');
+    assert.equal(dest.verificationStatus, 'UNVERIFIED');
+    assert.equal(dest.legacyTabId, 'live-muster');
+    assert.equal(resolveLegacyTabToDestinationId(surface, 'live-muster'), destId);
+    assert.equal(resolveDestinationIdToLegacyTab(destId), 'live-muster');
+  }
+
+  const root = process.cwd();
+  const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
+  assert.ok(shellSrc.includes("import('../components/BuyerMusterPanel')"));
+  assert.ok(shellSrc.includes("effectiveNavId === 'live-muster'"));
+  assert.ok(shellSrc.includes('<LazyBuyerMusterPanel'));
+  assert.ok(shellSrc.includes('detail?.booking.id ?? selectedId ?? bookings[0]?.id ?? null'));
+});
+
+

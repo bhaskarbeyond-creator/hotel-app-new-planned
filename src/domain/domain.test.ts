@@ -9209,3 +9209,198 @@ test('[T-WAVE-V408E1-UI-01] Wave V4-08E.1 (2/2): Schedule calendar client schema
     assert.ok(panelSrc.includes(requiredToken), `ScheduleCalendarPanel missing required feature: ${requiredToken}`);
   }
 });
+
+test('[T-WAVE-V408E2-UI-01] Wave V4-08E.2 (2/2): Attendance summary & venue coverage Zod validators, AbortController fetch helpers, M3 k>=5 mappers & BuyerMusterPanel hygiene', async () => {
+  const api = await import('./productApiClient');
+  const musterMod = await import('../components/BuyerMusterPanel');
+
+  // 1. Query builder with limit clamping
+  const covQuery = api.buildVenueCoverageQuery({
+    from: '2026-12-28T00:00:00.000Z',
+    to: '2027-01-04T00:00:00.000Z',
+    propertyId: '11111111-1111-4111-8111-111111111111',
+    cursor: 'cur_cov_1',
+    limit: 500,
+  });
+  const sp = new URLSearchParams(covQuery);
+  assert.equal(sp.get('from'), '2026-12-28T00:00:00.000Z');
+  assert.equal(sp.get('to'), '2027-01-04T00:00:00.000Z');
+  assert.equal(sp.get('propertyId'), '11111111-1111-4111-8111-111111111111');
+  assert.equal(sp.get('cursor'), 'cur_cov_1');
+  assert.equal(sp.get('limit'), '100');
+
+  // 2. Booking attendance summary validator (preserves null replacementEta & null financeClose)
+  const summaryOk = api.validateBookingAttendanceSummaryResponse({
+    ok: true,
+    source: 'PG16_LIVE',
+    asOf: '2026-12-28T12:30:00.000Z',
+    bookingId: '22222222-2222-4222-8222-222222222222',
+    bookingVersion: 3,
+    rows: [
+      {
+        roleCode: 'BANQUET_SERVER',
+        committed: 12,
+        offered: 12,
+        accepted: 11,
+        arrived: 10,
+        present: 9,
+        completed: 1,
+        shortfall: 2,
+        replacementEta: null,
+        updatedAt: '2026-12-28T12:29:00.000Z',
+      },
+    ],
+    financeClose: null,
+  });
+  assert.equal(summaryOk.ok, true);
+
+  const summaryBad = api.validateBookingAttendanceSummaryResponse({
+    ok: true,
+    source: 'PG16_LIVE',
+    asOf: '2026-12-28T12:30:00.000Z',
+    bookingId: '22222222-2222-4222-8222-222222222222',
+    bookingVersion: 0,
+    rows: [],
+    financeClose: null,
+  });
+  assert.equal(summaryBad.ok, false);
+
+  // 3. Venue coverage validator (M3 SUPPRESSED + Unmapped UNKNOWN zones)
+  const covOk = api.validateVenueCoverageResponse({
+    ok: true,
+    source: 'PG16_LIVE',
+    asOf: '2026-12-28T12:30:00.000Z',
+    nextCursor: null,
+    items: [
+      {
+        bookingId: '22222222-2222-4222-8222-222222222222',
+        propertyId: '11111111-1111-4111-8111-111111111111',
+        title: 'Ballroom Dinner Service',
+        roleCode: 'BANQUET_SERVER',
+        startsAt: '2026-12-28T11:30:00.000Z',
+        endsAt: '2026-12-28T17:30:00.000Z',
+        bookingStatus: 'IN_PROGRESS',
+        venueConfigId: '33333333-3333-4333-8333-333333333333',
+        venueLabel: 'Taj Mahal Palace',
+        zoneCode: 'BALLROOM_A',
+        radiusMeters: 150,
+        venueMapped: true,
+        committedHeadcount: 8,
+        workerCounts: {
+          assigned: { band: '5-9', suppressed: false },
+          arrived: { band: '<5', suppressed: true },
+          present: { band: '<5', suppressed: true },
+          completed: { band: '<5', suppressed: true },
+          shortfall: { band: '<5', suppressed: true },
+        },
+        coverageBand: 'SUPPRESSED',
+        suppressed: true,
+      },
+      {
+        bookingId: '44444444-4444-4444-8444-444444444444',
+        propertyId: '11111111-1111-4111-8111-111111111111',
+        title: 'Unmapped Poolside Setup',
+        roleCode: 'STEWARD',
+        startsAt: '2026-12-28T12:00:00.000Z',
+        endsAt: '2026-12-28T16:00:00.000Z',
+        bookingStatus: 'OPEN',
+        venueConfigId: null,
+        venueLabel: null,
+        zoneCode: null,
+        radiusMeters: null,
+        venueMapped: false,
+        committedHeadcount: 6,
+        workerCounts: {
+          assigned: { band: '<5', suppressed: true },
+          arrived: { band: '<5', suppressed: true },
+          present: { band: '<5', suppressed: true },
+          completed: { band: '<5', suppressed: true },
+          shortfall: { band: '5-9', suppressed: false },
+        },
+        coverageBand: 'UNKNOWN',
+        suppressed: true,
+      },
+    ],
+  });
+  assert.equal(covOk.ok, true);
+
+  // 4. Fetch helpers use credentials: include, zero Bearer headers, and classify AbortSignal aborts cleanly
+  const seenCalls: Array<{ url: string; init?: RequestInit }> = [];
+  const controller = new AbortController();
+  controller.abort();
+  const abortedSummary = await api.fetchBookingAttendanceSummary('22222222-2222-4222-8222-222222222222', {
+    signal: controller.signal,
+    fetchImpl: (async (input, init) => {
+      seenCalls.push({ url: String(input), init });
+      throw Object.assign(new Error('Aborted'), { name: 'AbortError' });
+    }) as typeof fetch,
+  });
+  assert.equal(abortedSummary.ok, false);
+  if (!abortedSummary.ok) {
+    assert.equal(abortedSummary.aborted, true);
+    assert.equal(abortedSummary.code, 'ABORTED');
+  }
+
+  const liveCovRes = await api.fetchVenuesCoverage(
+    { from: '2026-12-28T00:00:00.000Z', to: '2027-01-04T00:00:00.000Z', limit: 20 },
+    {
+      fetchImpl: (async (input, init) => {
+        seenCalls.push({ url: String(input), init });
+        return new Response(
+          JSON.stringify(covOk.ok ? covOk.value : {}),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }) as typeof fetch,
+    }
+  );
+  assert.equal(liveCovRes.ok, true);
+  assert.equal(seenCalls[1].init?.credentials, 'include');
+  assert.equal((seenCalls[1].init?.headers as Record<string, string>).Authorization, undefined);
+
+  // 5. Pure BuyerMusterPanel mappers & visibility polling guard
+  if (summaryOk.ok) {
+    const mappedRows = musterMod.mapAttendanceSummaryRowsToMusterRows(summaryOk.value.rows);
+    assert.equal(mappedRows.length, 1);
+    assert.equal(mappedRows[0].roleLabel, 'Banquet Server');
+    assert.equal(mappedRows[0].replacementEta, null);
+    assert.ok(mappedRows[0].updatedAt.endsWith('IST') || mappedRows[0].updatedAt.endsWith('UTC'));
+  }
+  if (covOk.ok) {
+    const ganttRows = musterMod.mapCoverageItemsToGanttRows(covOk.value.items);
+    assert.equal(ganttRows.length, 2);
+    assert.equal(ganttRows[0].roleLabel, 'Banquet Server · BALLROOM_A');
+    assert.equal(ganttRows[0].crewCount, 8);
+    assert.equal(ganttRows[1].roleLabel, 'Steward');
+  }
+  assert.equal(musterMod.shouldPollAttendanceCoverage('visible', true, false), true);
+  assert.equal(musterMod.shouldPollAttendanceCoverage('hidden', true, false), false);
+  assert.equal(musterMod.shouldPollAttendanceCoverage('visible', false, false), false);
+  assert.equal(musterMod.shouldPollAttendanceCoverage('visible', true, true), false);
+
+  // 6. Static UI / Light Mode / Security audit on BuyerMusterPanel.tsx
+  const root = process.cwd();
+  const musterSrc = fs.readFileSync(path.join(root, 'src/components/BuyerMusterPanel.tsx'), 'utf8');
+  assert.equal(/#[0-9A-Fa-f]{6}\b/.test(musterSrc), false, 'BuyerMusterPanel must use --ao-* tokens only');
+  const bannedUtilityRe = new RegExp(
+    `\\b(?:${['bg', 'white'].join('-')}|${['text', 'white'].join('-')}|${['text', 'slate'].join('-')}-\\d+|${['text', 'gray'].join('-')}-\\d+)\\b`
+  );
+  assert.equal(bannedUtilityRe.test(musterSrc), false, 'BuyerMusterPanel must contain zero banned utility classes');
+  assert.equal(
+    /localStorage|sessionStorage|window\.alert|window\.confirm|window\.open|\bdark:/.test(musterSrc),
+    false,
+    'BuyerMusterPanel must not use browser storage, blocking dialogs, or dark classes'
+  );
+  for (const token of [
+    'fetchBookingAttendanceSummary',
+    'fetchVenuesCoverage',
+    'AbortController',
+    'visibilitychange',
+    '15_000',
+    'Unmapped zone',
+    'M3 privacy k&lt;5 active',
+    'Unknown is not zero — awaiting verified attendance feed.',
+  ]) {
+    assert.ok(musterSrc.includes(token), `BuyerMusterPanel missing required feature: ${token}`);
+  }
+});
+

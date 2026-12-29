@@ -2014,6 +2014,7 @@ export function ProductShellView({
             { id: 'create', label: 'New Booking', group: 'Command', icon: <Plus className="h-4 w-4" /> },
             { id: 'detail', label: 'Shift & QR Gate', group: 'Command', icon: <QrCode className="h-4 w-4" /> },
             { id: 'schedule-calendar', label: 'Schedule Calendar', group: 'Command', icon: <Calendar className="h-4 w-4" /> },
+            { id: 'live-muster', label: 'Muster & Shortfall', group: 'Command', icon: <Users className="h-4 w-4" /> },
             { id: 'finance-gst', label: 'Finance & GST', group: 'Operations & Finance', icon: <Wallet className="h-4 w-4" /> },
             { id: 'reports', label: 'Reports', group: 'Operations & Finance', icon: <BarChart3 className="h-4 w-4" /> },
             { id: 'approvals', label: 'Approvals', group: 'Operations & Finance', icon: <CheckCircle2 className="h-4 w-4" /> },
@@ -2060,6 +2061,7 @@ export function ProductShellView({
               return [
                 ...mapped,
                 { id: 'schedule-calendar', label: 'Event Calendar', group: 'Operations', icon: <Calendar className="h-4 w-4" /> },
+                { id: 'live-muster', label: 'Live Muster Sheet', group: 'Operations', icon: <Users className="h-4 w-4" /> },
                 ...offlineNavItem.map((it) => ({ ...it, group: 'Operations' })),
               ];
             })()
@@ -3369,14 +3371,39 @@ export function ProductShellView({
             </div>
           )}
 
+          {standalone && effectiveNavId === 'live-muster' && (user.role === 'BUYER' || user.role === 'ADMIN') &&
+            renderLazyPanel(
+              <LazyBuyerMusterPanel
+                isAuthenticated={Boolean(token)}
+                authToken={token}
+                bookingId={detail?.booking.id ?? selectedId ?? bookings[0]?.id ?? null}
+                authUserRole={user.role}
+                onSelectBooking={(nextBookingId) => {
+                  setSelectedId(nextBookingId);
+                  void loadBookingDetail(nextBookingId);
+                }}
+                onCurrentSessionRevoked={(notice) => {
+                  clearSession(notice, { preserveDraft: true });
+                }}
+              />,
+              'Loading Live Muster & Venue Coverage…'
+            )}
+
           {standalone && effectiveNavId === 'hotel-command' && user.role === 'BUYER' && (
             <div className="space-y-6">
               {renderLazyPanel(
                 <LazyBuyerMusterPanel
                   isAuthenticated={Boolean(token)}
                   authToken={token}
-                  bookingId={detail?.booking.id ?? null}
+                  bookingId={detail?.booking.id ?? selectedId ?? bookings[0]?.id ?? null}
                   authUserRole={user.role}
+                  onSelectBooking={(nextBookingId) => {
+                    setSelectedId(nextBookingId);
+                    void loadBookingDetail(nextBookingId);
+                  }}
+                  onCurrentSessionRevoked={(notice) => {
+                    clearSession(notice, { preserveDraft: true });
+                  }}
                 />,
                 'Loading Hotel Muster Board…'
               )}

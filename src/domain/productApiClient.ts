@@ -1536,3 +1536,293 @@ export function buildScheduleCalendarQuery(params: {
   }
   return sp.toString();
 }
+
+// ---------------------------------------------------------------------------
+// Wave V4-08E.2 (2/2) — Live Attendance Summary & Venue Coverage API Clients
+// ---------------------------------------------------------------------------
+
+export const supplyDensityBandSchema = z.enum(['<5', '5-9', '10-14', '15+']);
+export type ClientSupplyDensityBand = z.infer<typeof supplyDensityBandSchema>;
+
+export const venueCoverageBandSchema = z.enum([
+  'UNKNOWN',
+  'SUPPRESSED',
+  'FULL',
+  'HIGH',
+  'PARTIAL',
+  'LOW',
+]);
+export type ClientVenueCoverageBand = z.infer<typeof venueCoverageBandSchema>;
+
+export const attendanceSummaryRoleRowSchema = z.object({
+  roleCode: nonEmptyStringSchema,
+  committed: safeNonNegIntSchema,
+  offered: safeNonNegIntSchema,
+  accepted: safeNonNegIntSchema,
+  arrived: safeNonNegIntSchema,
+  present: safeNonNegIntSchema,
+  completed: safeNonNegIntSchema,
+  shortfall: safeNonNegIntSchema,
+  replacementEta: z.nullable(z.string()),
+  updatedAt: nonEmptyStringSchema,
+});
+export type ClientAttendanceSummaryRoleRow = z.infer<typeof attendanceSummaryRoleRowSchema>;
+
+export const attendanceSummaryFinanceCloseSchema = z.object({
+  status: z.enum(['SUBMITTED', 'FINANCE_APPROVED', 'DISPUTED']),
+  approvedHeadcount: safeNonNegIntSchema,
+  evidenceVerified: z.boolean(),
+});
+export type ClientAttendanceSummaryFinanceClose = z.infer<
+  typeof attendanceSummaryFinanceCloseSchema
+>;
+
+export const bookingAttendanceSummaryResponseSchema = z.object({
+  ok: z.literal(true),
+  source: nonEmptyStringSchema,
+  asOf: nonEmptyStringSchema,
+  bookingId: nonEmptyStringSchema,
+  bookingVersion: safePosIntSchema,
+  rows: z.array(attendanceSummaryRoleRowSchema),
+  financeClose: z.nullable(attendanceSummaryFinanceCloseSchema),
+});
+export type ClientBookingAttendanceSummaryResponse = z.infer<
+  typeof bookingAttendanceSummaryResponseSchema
+>;
+
+export const venueCoverageWorkerBucketSchema = z.object({
+  band: supplyDensityBandSchema,
+  suppressed: z.boolean(),
+});
+export type ClientVenueCoverageWorkerBucket = z.infer<typeof venueCoverageWorkerBucketSchema>;
+
+export const venueCoverageItemSchema = z.object({
+  bookingId: nonEmptyStringSchema,
+  propertyId: nonEmptyStringSchema,
+  title: nonEmptyStringSchema,
+  roleCode: nonEmptyStringSchema,
+  startsAt: nonEmptyStringSchema,
+  endsAt: nonEmptyStringSchema,
+  bookingStatus: bookingStatusSchema,
+  venueConfigId: z.nullable(nonEmptyStringSchema),
+  venueLabel: z.nullable(z.string()),
+  zoneCode: z.nullable(z.string()),
+  radiusMeters: z.nullable(safePosIntSchema),
+  venueMapped: z.boolean(),
+  committedHeadcount: safeNonNegIntSchema,
+  workerCounts: z.object({
+    assigned: venueCoverageWorkerBucketSchema,
+    arrived: venueCoverageWorkerBucketSchema,
+    present: venueCoverageWorkerBucketSchema,
+    completed: venueCoverageWorkerBucketSchema,
+    shortfall: venueCoverageWorkerBucketSchema,
+  }),
+  coverageBand: venueCoverageBandSchema,
+  suppressed: z.boolean(),
+});
+export type ClientVenueCoverageItem = z.infer<typeof venueCoverageItemSchema>;
+
+export const venueCoverageResponseSchema = z.object({
+  ok: z.literal(true),
+  source: nonEmptyStringSchema,
+  items: z.array(venueCoverageItemSchema),
+  nextCursor: z.nullable(nonEmptyStringSchema),
+  asOf: nonEmptyStringSchema,
+});
+export type ClientVenueCoverageResponse = z.infer<typeof venueCoverageResponseSchema>;
+
+export function validateBookingAttendanceSummaryResponse(
+  payload: unknown
+): ValidationResult<ClientBookingAttendanceSummaryResponse> {
+  return runZodValidator(
+    bookingAttendanceSummaryResponseSchema,
+    payload,
+    'Booking attendance summary response'
+  );
+}
+
+export function validateVenueCoverageResponse(
+  payload: unknown
+): ValidationResult<ClientVenueCoverageResponse> {
+  return runZodValidator(venueCoverageResponseSchema, payload, 'Venue coverage response');
+}
+
+export function buildVenueCoverageQuery(params: {
+  from: string;
+  to: string;
+  propertyId?: string | null;
+  cursor?: string | null;
+  limit?: number;
+}): string {
+  const sp = new URLSearchParams();
+  sp.set('from', params.from);
+  sp.set('to', params.to);
+  if (params.propertyId && params.propertyId.trim()) {
+    sp.set('propertyId', params.propertyId.trim());
+  }
+  if (params.cursor && params.cursor.trim()) {
+    sp.set('cursor', params.cursor.trim());
+  }
+  if (typeof params.limit === 'number' && Number.isInteger(params.limit) && params.limit > 0) {
+    sp.set('limit', String(Math.min(100, params.limit)));
+  }
+  return sp.toString();
+}
+
+export type LiveAttendanceFetchResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; aborted: boolean; status: number; code: string; message: string };
+
+function readLiveErrorFields(
+  payload: unknown,
+  fallbackStatus: number
+): { code: string; message: string } {
+  const obj = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
+  const code =
+    typeof obj.code === 'string' && obj.code.trim()
+      ? obj.code.trim()
+      : typeof obj.error === 'string' && obj.error.trim()
+        ? obj.error.trim()
+        : `HTTP_${fallbackStatus}`;
+  const rawMessage =
+    typeof obj.message === 'string' && obj.message.trim()
+      ? obj.message.trim()
+      : typeof obj.error === 'string' && obj.error.trim() && obj.error.trim() !== code
+        ? obj.error.trim()
+        : typeof obj.reason === 'string' && obj.reason.trim()
+          ? obj.reason.trim()
+          : '';
+  return {
+    code,
+    message: rawMessage || `Request failed (${code})`,
+  };
+}
+
+function isAbortLikeError(err: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'name' in err &&
+    (err as { name?: unknown }).name === 'AbortError'
+  );
+}
+
+export async function fetchBookingAttendanceSummary(
+  bookingId: string,
+  options?: {
+    signal?: AbortSignal;
+    fetchImpl?: typeof fetch;
+    scope?: 'own' | 'booking';
+  }
+): Promise<LiveAttendanceFetchResult<ClientBookingAttendanceSummaryResponse>> {
+  const cleanId = bookingId.trim();
+  if (!cleanId) {
+    return {
+      ok: false,
+      aborted: false,
+      status: 400,
+      code: 'INVALID_ID',
+      message: 'Booking ID is required',
+    };
+  }
+  const fetchFn = options?.fetchImpl ?? fetch;
+  const scopeQuery = options?.scope ? `?scope=${encodeURIComponent(options.scope)}` : '';
+  try {
+    const res = await fetchFn(
+      `/api/v1/bookings/${encodeURIComponent(cleanId)}/attendance-summary${scopeQuery}`,
+      {
+        method: 'GET',
+        credentials: 'include',
+        headers: buildCookieRequestHeaders({ method: 'GET' }),
+        signal: options?.signal,
+      }
+    );
+    if (options?.signal?.aborted) {
+      return { ok: false, aborted: true, status: 0, code: 'ABORTED', message: 'Request aborted' };
+    }
+    const payload: unknown = await res.json().catch(() => null);
+    if (!res.ok) {
+      const err = readLiveErrorFields(payload, res.status);
+      return { ok: false, aborted: false, status: res.status, code: err.code, message: err.message };
+    }
+    const validated = validateBookingAttendanceSummaryResponse(payload);
+    if (!validated.ok) {
+      return {
+        ok: false,
+        aborted: false,
+        status: res.status,
+        code: 'SCHEMA_INVALID',
+        message: validated.reason,
+      };
+    }
+    return { ok: true, data: validated.value };
+  } catch (err) {
+    if (isAbortLikeError(err, options?.signal)) {
+      return { ok: false, aborted: true, status: 0, code: 'ABORTED', message: 'Request aborted' };
+    }
+    return {
+      ok: false,
+      aborted: false,
+      status: 0,
+      code: 'NETWORK_ERROR',
+      message: err instanceof Error ? err.message : 'Unable to reach attendance summary service',
+    };
+  }
+}
+
+export async function fetchVenuesCoverage(
+  params: {
+    from: string;
+    to: string;
+    propertyId?: string | null;
+    cursor?: string | null;
+    limit?: number;
+  },
+  options?: {
+    signal?: AbortSignal;
+    fetchImpl?: typeof fetch;
+  }
+): Promise<LiveAttendanceFetchResult<ClientVenueCoverageResponse>> {
+  const fetchFn = options?.fetchImpl ?? fetch;
+  try {
+    const query = buildVenueCoverageQuery(params);
+    const res = await fetchFn(`/api/v1/venues/coverage?${query}`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: buildCookieRequestHeaders({ method: 'GET' }),
+      signal: options?.signal,
+    });
+    if (options?.signal?.aborted) {
+      return { ok: false, aborted: true, status: 0, code: 'ABORTED', message: 'Request aborted' };
+    }
+    const payload: unknown = await res.json().catch(() => null);
+    if (!res.ok) {
+      const err = readLiveErrorFields(payload, res.status);
+      return { ok: false, aborted: false, status: res.status, code: err.code, message: err.message };
+    }
+    const validated = validateVenueCoverageResponse(payload);
+    if (!validated.ok) {
+      return {
+        ok: false,
+        aborted: false,
+        status: res.status,
+        code: 'SCHEMA_INVALID',
+        message: validated.reason,
+      };
+    }
+    return { ok: true, data: validated.value };
+  } catch (err) {
+    if (isAbortLikeError(err, options?.signal)) {
+      return { ok: false, aborted: true, status: 0, code: 'ABORTED', message: 'Request aborted' };
+    }
+    return {
+      ok: false,
+      aborted: false,
+      status: 0,
+      code: 'NETWORK_ERROR',
+      message: err instanceof Error ? err.message : 'Unable to reach venue coverage service',
+    };
+  }
+}
+
