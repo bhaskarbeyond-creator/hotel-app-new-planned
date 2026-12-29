@@ -80,8 +80,8 @@ export function evaluateCityGates(city: CityLaunchConfig): CityActivationGate[] 
       label: 'Verified Agencies',
       status: 'PENDING',
       detail: isPilot
-        ? 'Target: verified Vizag pilot staffing agencies onboarded with KYC'
-        : 'Queued behind Vizag Pilot #001 completion',
+        ? `Target: verified ${city.name} (${city.code}) staffing agencies onboarded with KYC`
+        : 'Queued behind Active City pilot readiness in Multi-City Rollout',
     },
     {
       id: 'hotels',
@@ -89,7 +89,7 @@ export function evaluateCityGates(city: CityLaunchConfig): CityActivationGate[] 
       status: 'PENDING',
       detail: isPilot
         ? 'Target: signed pilot hotel/banquet venues with prepaid readiness'
-        : 'Queued behind Vizag Pilot #001 completion',
+        : 'Queued behind Active City pilot readiness in Multi-City Rollout',
     },
     {
       id: 'e2e',

@@ -11,7 +11,43 @@
  */
 import type { AppSurface, NavDestination, NavModule } from './types';
 
-export type ManifestDestination = NavDestination & { readonly evidenceRef?: string };
+export type VerificationEvidenceStatus = 'PASS' | 'FAIL' | 'PENDING';
+
+export interface VerificationEvidence {
+  readonly ref?: string;
+  readonly testRef?: string;
+  readonly runRef?: string;
+  readonly status: VerificationEvidenceStatus;
+  readonly verifiedAt?: string;
+}
+
+export function extractVerificationEvidenceRef(evidence: unknown): string | undefined {
+  if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)) {
+    return undefined;
+  }
+  const candidate = evidence as Partial<Record<'ref' | 'testRef' | 'runRef', unknown>>;
+  for (const raw of [candidate.ref, candidate.testRef, candidate.runRef]) {
+    if (typeof raw === 'string' && raw.trim().length > 0) {
+      return raw.trim();
+    }
+  }
+  return undefined;
+}
+
+export function isPassingVerificationEvidence(
+  evidence: unknown
+): evidence is VerificationEvidence {
+  if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)) {
+    return false;
+  }
+  const candidate = evidence as { status?: unknown };
+  return candidate.status === 'PASS' && extractVerificationEvidenceRef(evidence) !== undefined;
+}
+
+export type ManifestDestination = NavDestination & {
+  readonly evidenceRef?: string;
+  readonly evidence?: VerificationEvidence;
+};
 
 export function createWiredDestination(
   surface: AppSurface,
@@ -21,9 +57,19 @@ export function createWiredDestination(
   label: string,
   description: string,
   legacyTabId: string,
-  options?: { shortLabel?: string; mobilePrimary?: boolean; evidenceRef?: string }
+  options?: {
+    shortLabel?: string;
+    mobilePrimary?: boolean;
+    evidenceRef?: string | VerificationEvidence;
+    evidence?: VerificationEvidence;
+  }
 ): ManifestDestination {
-  const evidenceRef = options?.evidenceRef?.trim() || undefined;
+  const rawCandidate: unknown =
+    options?.evidence ??
+    (options?.evidenceRef && typeof options.evidenceRef === 'object' ? options.evidenceRef : undefined);
+  const passingEvidence = isPassingVerificationEvidence(rawCandidate) ? rawCandidate : undefined;
+  const verifiedRef = passingEvidence ? extractVerificationEvidenceRef(passingEvidence) : undefined;
+  const isVerified = Boolean(passingEvidence && verifiedRef);
   return {
     id,
     surface,
@@ -34,8 +80,8 @@ export function createWiredDestination(
     legacyTabId,
     capabilityStatus: 'API_READY',
     deliveryStatus: 'WIRED',
-    verificationStatus: evidenceRef ? 'VERIFIED' : 'UNVERIFIED',
-    ...(evidenceRef ? { evidenceRef } : {}),
+    verificationStatus: isVerified ? 'VERIFIED' : 'UNVERIFIED',
+    ...(isVerified ? { evidence: passingEvidence, evidenceRef: verifiedRef } : {}),
     mobilePrimary: options?.mobilePrimary ?? false,
     showInCommandPalette: true,
     order,
