@@ -704,7 +704,7 @@ interface LockedBookingRow {
  *   8. worker_swap_requests FOR UPDATE
  *   9. qr_grants FOR UPDATE (when expiring unconsumed grants)
  */
-async function lockSwapResourcesInOrder(
+export async function lockSwapResourcesInOrder(
   client: { query: (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null }> },
   params: {
     tenantId: string;

@@ -222,9 +222,6 @@ export const PENDING_PUBLIC_DICTIONARY: Readonly<
     'dest.agency.crew.csv-import.title': 'Crew CSV Import',
     'dest.agency.crew.csv-import.desc':
       'Bulk worker CSV validation and onboarding is not yet enabled for this workspace.',
-    'dest.agency.standby.pool.title': 'Standby Pool',
-    'dest.agency.standby.pool.desc':
-      'Dedicated standby pool roster management is not yet enabled here.',
     'dest.worker.schedule.offers.title': 'Shift Offers',
     'dest.worker.schedule.offers.desc':
       'Direct shift offer acceptance and invitations are not yet available in this workspace.',
@@ -371,8 +368,6 @@ export const PENDING_PUBLIC_DICTIONARY: Readonly<
     'dest.buyer.venues.map.desc': 'ప్రాపర్టీ గేట్ మరియు జియోఫెన్స్ మ్యాప్ వీక్షణ ప్రస్తుతం అందుబాటులో లేదు.',
     'dest.agency.crew.csv-import.title': 'సిబ్బంది CSV దిగుమతి',
     'dest.agency.crew.csv-import.desc': 'బల్క్ సిబ్బంది CSV తనిఖీ మరియు నమోదు సాధనం ఇంకా అందుబాటులో లేదు.',
-    'dest.agency.standby.pool.title': 'స్టాండ్‌బై పూల్',
-    'dest.agency.standby.pool.desc': 'స్టాండ్‌బై సిబ్బంది పూల్ నిర్వహణ విభాగం ఇంకా అందుబాటులో లేదు.',
     'dest.worker.schedule.offers.title': 'షిఫ్ట్ ఆఫర్‌లు',
     'dest.worker.schedule.offers.desc': 'కొత్త షిఫ్ట్ ఆహ్వానాలు మరియు ఆఫర్‌లను స్వీకరించడం ఇంకా అందుబాటులో లేదు.',
   },
@@ -518,8 +513,6 @@ export const PENDING_PUBLIC_DICTIONARY: Readonly<
     'dest.buyer.venues.map.desc': 'प्रॉपर्टी गेट और जियोफेंस मानचित्र दृश्य वर्तमान में यहां उपलब्ध नहीं है।',
     'dest.agency.crew.csv-import.title': 'क्रू CSV आयात',
     'dest.agency.crew.csv-import.desc': 'बल्क वर्कर CSV सत्यापन और ऑनबोर्डिंग टूल अभी उपलब्ध नहीं है।',
-    'dest.agency.standby.pool.title': 'स्टैंडबाय पूल',
-    'dest.agency.standby.pool.desc': 'समर्पित स्टैंडबाय वर्कर पूल प्रबंधन अभी उपलब्ध नहीं है।',
     'dest.worker.schedule.offers.title': 'शिफ्ट ऑफ़र',
     'dest.worker.schedule.offers.desc': 'सीधे शिफ्ट ऑफ़र और निमंत्रण स्वीकार करने की सुविधा अभी उपलब्ध नहीं है।',
   },
@@ -548,7 +541,7 @@ function destEntry(
 }
 
 export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntry>> = {
-  // ADMIN (50)
+  // ADMIN (47)
   'admin.command.city-board': entry('admin-command', 'COMING_SOON'),
   'admin.command.sla-timers': entry('admin-command', 'COMING_SOON'),
   'admin.command.broadcasts': entry('admin-command', 'COMING_SOON'),
@@ -569,11 +562,8 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'admin.reports.dispute-ratios': entry('admin-reports', 'COMING_SOON'),
   'admin.reports.scheduled-exports': entry('admin-reports', 'COMING_SOON'),
   'admin.reports.board-pack': entry('admin-reports', 'COMING_SOON'),
-  'admin.team-leads.roster': entry('admin-workforce', 'COMING_SOON'),
   'admin.team-leads.briefings': entry('admin-workforce', 'COMING_SOON'),
   'admin.team-leads.escalations': entry('admin-workforce', 'COMING_SOON'),
-  'admin.team-leads.ratings': entry('admin-workforce', 'COMING_SOON'),
-  'admin.team-leads.coverage': entry('admin-workforce', 'COMING_SOON'),
   'admin.disputes.arbitration': entry('admin-disputes', 'APPROVAL_REQUIRED'),
   'admin.disputes.evidence-hashes': entry('admin-disputes', 'APPROVAL_REQUIRED'),
   'admin.disputes.recovery-ledger': entry('admin-disputes', 'APPROVAL_REQUIRED'),
@@ -600,7 +590,7 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'admin.access.mfa-policy': entry('admin-access', 'APPROVAL_REQUIRED'),
   'admin.access.ip-rules': entry('admin-access', 'APPROVAL_REQUIRED'),
 
-  // BUYER (54)
+  // BUYER (51)
   'buyer.home.today-shifts': entry('buyer-home', 'COMING_SOON'),
   'buyer.home.alerts': entry('buyer-home', 'COMING_SOON'),
   'buyer.home.quick-rebook': entry('buyer-home', 'COMING_SOON'),
@@ -623,9 +613,7 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'buyer.venues.walkthrough': entry('buyer-venues', 'COMING_SOON'),
   'buyer.venues.multi-property': entry('buyer-venues', 'COMING_SOON'),
   'buyer.venues.assets': entry('buyer-venues', 'COMING_SOON'),
-  'buyer.leads.preferred': entry('buyer-leads', 'COMING_SOON'),
   'buyer.leads.briefing-notes': entry('buyer-leads', 'COMING_SOON'),
-  'buyer.leads.feedback': entry('buyer-leads', 'COMING_SOON'),
   'buyer.invoices.fy-schedule': entry('buyer-invoices', 'APPROVAL_REQUIRED'),
   'buyer.invoices.gst-downloads': entry('buyer-invoices', 'APPROVAL_REQUIRED'),
   'buyer.invoices.purchase-orders': entry('buyer-invoices', 'APPROVAL_REQUIRED'),
@@ -641,7 +629,6 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'buyer.analytics.overtime': entry('buyer-analytics', 'COMING_SOON'),
   'buyer.analytics.fill-speed': entry('buyer-analytics', 'COMING_SOON'),
   'buyer.analytics.exports': entry('buyer-analytics', 'COMING_SOON'),
-  'buyer.agencies.directory': entry('buyer-agencies', 'APPROVAL_REQUIRED'),
   'buyer.agencies.scorecards': entry('buyer-agencies', 'APPROVAL_REQUIRED'),
   'buyer.agencies.preferences': entry('buyer-agencies', 'APPROVAL_REQUIRED'),
   'buyer.agencies.agreements': entry('buyer-agencies', 'APPROVAL_REQUIRED'),
@@ -656,16 +643,14 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'buyer.settings.integrations': entry('buyer-settings', 'COMING_SOON'),
   'buyer.settings.sessions': entry('buyer-settings', 'COMING_SOON'),
 
-  // AGENCY (57)
+  // AGENCY (46)
   'agency.home.urgent-fill': entry('agency-home', 'COMING_SOON'),
   'agency.home.check-in-live': entry('agency-home', 'COMING_SOON'),
-  'agency.home.sla-health': entry('agency-home', 'COMING_SOON'),
   'agency.home.notifications': entry('agency-home', 'COMING_SOON'),
   'agency.home.handover': entry('agency-home', 'COMING_SOON'),
   'agency.jobs.open-bids': entry('agency-jobs', 'COMING_SOON'),
   'agency.jobs.history': entry('agency-jobs', 'COMING_SOON'),
   'agency.dispatch.board': entry('agency-dispatch', 'COMING_SOON'),
-  'agency.dispatch.no-show': entry('agency-dispatch', 'COMING_SOON'),
   'agency.dispatch.transport': entry('agency-dispatch', 'COMING_SOON'),
   'agency.dispatch.reports': entry('agency-dispatch', 'COMING_SOON'),
   'agency.crew.csv-import': destEntry('agency.crew.csv-import', 'COMING_SOON'),
@@ -674,9 +659,7 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'agency.crew.availability': entry('agency-crew', 'COMING_SOON'),
   'agency.crew.attendance-log': entry('agency-crew', 'COMING_SOON'),
   'agency.crew.training': entry('agency-crew', 'COMING_SOON'),
-  'agency.leads.assignments': entry('agency-leads', 'COMING_SOON'),
   'agency.leads.checklists': entry('agency-leads', 'COMING_SOON'),
-  'agency.leads.performance': entry('agency-leads', 'COMING_SOON'),
   'agency.leads.communications': entry('agency-leads', 'COMING_SOON'),
   'agency.vault.licences': entry('agency-vault', 'APPROVAL_REQUIRED'),
   'agency.vault.pf-esic': entry('agency-vault', 'APPROVAL_REQUIRED'),
@@ -700,14 +683,7 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'agency.settlements.exports': entry('agency-settlements', 'APPROVAL_REQUIRED'),
   'agency.reliability.metrics': entry('agency-reliability', 'COMING_SOON'),
   'agency.reliability.variance': entry('agency-reliability', 'COMING_SOON'),
-  'agency.reliability.hotels': entry('agency-reliability', 'COMING_SOON'),
-  'agency.reliability.tier': entry('agency-reliability', 'COMING_SOON'),
   'agency.reliability.actions': entry('agency-reliability', 'COMING_SOON'),
-  'agency.standby.pool': destEntry('agency.standby.pool', 'COMING_SOON'),
-  'agency.standby.callouts': entry('agency-standby', 'COMING_SOON'),
-  'agency.standby.confirmations': entry('agency-standby', 'COMING_SOON'),
-  'agency.standby.zones': entry('agency-standby', 'COMING_SOON'),
-  'agency.standby.history': entry('agency-standby', 'COMING_SOON'),
   'agency.settings.profile': entry('agency-settings', 'COMING_SOON'),
   'agency.settings.team': entry('agency-settings', 'COMING_SOON'),
   'agency.settings.notifications': entry('agency-settings', 'COMING_SOON'),

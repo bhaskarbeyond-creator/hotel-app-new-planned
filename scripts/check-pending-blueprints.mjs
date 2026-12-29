@@ -85,7 +85,7 @@ const wiredOrVerifiedDests = allDestinations.filter(
   (d) => d.deliveryStatus === 'WIRED' || d.verificationStatus === 'VERIFIED'
 );
 
-// BP-01: 1:1 key parity between PENDING_BLUEPRINTS, PENDING_PUBLIC_BY_ID, and all 233 non-WIRED destinations
+// BP-01: 1:1 key parity between PENDING_BLUEPRINTS, PENDING_PUBLIC_BY_ID, and all 216 non-WIRED destinations
 const nonWiredIds = new Set(nonWiredDests.map((d) => d.id));
 const blueprintKeys = new Set(Object.keys(PENDING_BLUEPRINTS));
 const publicCopyKeys = new Set(Object.keys(PENDING_PUBLIC_BY_ID));
@@ -93,8 +93,8 @@ const publicCopyKeys = new Set(Object.keys(PENDING_PUBLIC_BY_ID));
 if (allDestinations.length !== 288) {
   fail('BP-01', `Expected 288 total manifest destinations, found ${allDestinations.length}`);
 }
-if (nonWiredIds.size !== 233) {
-  fail('BP-01', `Expected 233 non-WIRED destinations, found ${nonWiredIds.size}`);
+if (nonWiredIds.size !== 216) {
+  fail('BP-01', `Expected 216 non-WIRED destinations, found ${nonWiredIds.size}`);
 }
 const verifiedDests = allDestinations.filter((d) => d.verificationStatus === 'VERIFIED');
 if (verifiedDests.length !== 0) {
@@ -322,5 +322,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `PENDING BLUEPRINT GATES PASSED (BP-01..BP-07): 233/233 pending parity verified, ${wiredOrVerifiedDests.length} wired/unverified excluded (VERIFIED=0), WORKER dock clean, dist/ & sw.js clean.`
+  `PENDING BLUEPRINT GATES PASSED (BP-01..BP-07): 216/216 pending parity verified, ${wiredOrVerifiedDests.length} wired/unverified excluded (VERIFIED=0), WORKER dock clean, dist/ & sw.js clean.`
 );

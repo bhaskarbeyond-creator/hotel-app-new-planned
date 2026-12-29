@@ -51,7 +51,7 @@ export interface PendingBlueprint {
 }
 
 export type PendingDestinationId =
-  // ADMIN (50 pending)
+  // ADMIN (47 pending)
   | 'admin.command.city-board'
   | 'admin.command.sla-timers'
   | 'admin.command.broadcasts'
@@ -72,11 +72,8 @@ export type PendingDestinationId =
   | 'admin.reports.dispute-ratios'
   | 'admin.reports.scheduled-exports'
   | 'admin.reports.board-pack'
-  | 'admin.team-leads.roster'
   | 'admin.team-leads.briefings'
   | 'admin.team-leads.escalations'
-  | 'admin.team-leads.ratings'
-  | 'admin.team-leads.coverage'
   | 'admin.disputes.arbitration'
   | 'admin.disputes.evidence-hashes'
   | 'admin.disputes.recovery-ledger'
@@ -102,7 +99,7 @@ export type PendingDestinationId =
   | 'admin.access.audit-stream'
   | 'admin.access.mfa-policy'
   | 'admin.access.ip-rules'
-  // BUYER (54 pending)
+  // BUYER (51 pending)
   | 'buyer.home.today-shifts'
   | 'buyer.home.alerts'
   | 'buyer.home.quick-rebook'
@@ -125,9 +122,7 @@ export type PendingDestinationId =
   | 'buyer.venues.walkthrough'
   | 'buyer.venues.multi-property'
   | 'buyer.venues.assets'
-  | 'buyer.leads.preferred'
   | 'buyer.leads.briefing-notes'
-  | 'buyer.leads.feedback'
   | 'buyer.invoices.fy-schedule'
   | 'buyer.invoices.gst-downloads'
   | 'buyer.invoices.purchase-orders'
@@ -143,7 +138,6 @@ export type PendingDestinationId =
   | 'buyer.analytics.overtime'
   | 'buyer.analytics.fill-speed'
   | 'buyer.analytics.exports'
-  | 'buyer.agencies.directory'
   | 'buyer.agencies.scorecards'
   | 'buyer.agencies.preferences'
   | 'buyer.agencies.agreements'
@@ -157,16 +151,14 @@ export type PendingDestinationId =
   | 'buyer.settings.notifications'
   | 'buyer.settings.integrations'
   | 'buyer.settings.sessions'
-  // AGENCY (57 pending)
+  // AGENCY (46 pending)
   | 'agency.home.urgent-fill'
   | 'agency.home.check-in-live'
-  | 'agency.home.sla-health'
   | 'agency.home.notifications'
   | 'agency.home.handover'
   | 'agency.jobs.open-bids'
   | 'agency.jobs.history'
   | 'agency.dispatch.board'
-  | 'agency.dispatch.no-show'
   | 'agency.dispatch.transport'
   | 'agency.dispatch.reports'
   | 'agency.crew.csv-import'
@@ -175,9 +167,7 @@ export type PendingDestinationId =
   | 'agency.crew.availability'
   | 'agency.crew.attendance-log'
   | 'agency.crew.training'
-  | 'agency.leads.assignments'
   | 'agency.leads.checklists'
-  | 'agency.leads.performance'
   | 'agency.leads.communications'
   | 'agency.vault.licences'
   | 'agency.vault.pf-esic'
@@ -201,14 +191,7 @@ export type PendingDestinationId =
   | 'agency.settlements.exports'
   | 'agency.reliability.metrics'
   | 'agency.reliability.variance'
-  | 'agency.reliability.hotels'
-  | 'agency.reliability.tier'
   | 'agency.reliability.actions'
-  | 'agency.standby.pool'
-  | 'agency.standby.callouts'
-  | 'agency.standby.confirmations'
-  | 'agency.standby.zones'
-  | 'agency.standby.history'
   | 'agency.settings.profile'
   | 'agency.settings.team'
   | 'agency.settings.notifications'
@@ -639,11 +622,8 @@ export const PENDING_BLUEPRINTS = {
   'admin.reports.scheduled-exports': bp(ANALYTICS_INSIGHTS_SPEC, 'admin.reports.scheduled-exports'),
   'admin.reports.board-pack': bp(ANALYTICS_INSIGHTS_SPEC, 'admin.reports.board-pack'),
 
-  'admin.team-leads.roster': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'admin.team-leads.roster'),
   'admin.team-leads.briefings': bp(SHIFT_GATE_DISPATCH_SPEC, 'admin.team-leads.briefings'),
   'admin.team-leads.escalations': bp(DISPUTES_SAFETY_TRUST_SPEC, 'admin.team-leads.escalations'),
-  'admin.team-leads.ratings': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'admin.team-leads.ratings'),
-  'admin.team-leads.coverage': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'admin.team-leads.coverage'),
 
   'admin.disputes.arbitration': bp(DISPUTES_SAFETY_TRUST_SPEC, 'admin.disputes.arbitration'),
   'admin.disputes.evidence-hashes': bp(DISPUTES_SAFETY_TRUST_SPEC, 'admin.disputes.evidence-hashes'),
@@ -676,7 +656,7 @@ export const PENDING_BLUEPRINTS = {
   'admin.access.mfa-policy': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.access.mfa-policy'),
   'admin.access.ip-rules': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.access.ip-rules'),
 
-  // ── BUYER (54 pending) ──
+  // ── BUYER (51 pending) ──
   'buyer.home.today-shifts': bp(OPS_COMMAND_SPEC, 'buyer.home.today-shifts'),
   'buyer.home.alerts': bp(OPS_COMMAND_SPEC, 'buyer.home.alerts'),
   'buyer.home.quick-rebook': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.home.quick-rebook'),
@@ -704,9 +684,7 @@ export const PENDING_BLUEPRINTS = {
   'buyer.venues.multi-property': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.venues.multi-property'),
   'buyer.venues.assets': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.venues.assets'),
 
-  'buyer.leads.preferred': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'buyer.leads.preferred'),
   'buyer.leads.briefing-notes': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.leads.briefing-notes'),
-  'buyer.leads.feedback': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'buyer.leads.feedback'),
 
   'buyer.invoices.fy-schedule': bp(COMMERCIAL_FINANCE_SPEC, 'buyer.invoices.fy-schedule'),
   'buyer.invoices.gst-downloads': bp(COMMERCIAL_FINANCE_SPEC, 'buyer.invoices.gst-downloads'),
@@ -726,7 +704,6 @@ export const PENDING_BLUEPRINTS = {
   'buyer.analytics.fill-speed': bp(ANALYTICS_INSIGHTS_SPEC, 'buyer.analytics.fill-speed'),
   'buyer.analytics.exports': bp(ANALYTICS_INSIGHTS_SPEC, 'buyer.analytics.exports'),
 
-  'buyer.agencies.directory': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'buyer.agencies.directory'),
   'buyer.agencies.scorecards': bp(ANALYTICS_INSIGHTS_SPEC, 'buyer.agencies.scorecards'),
   'buyer.agencies.preferences': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.agencies.preferences'),
   'buyer.agencies.agreements': bp(COMMERCIAL_FINANCE_SPEC, 'buyer.agencies.agreements'),
@@ -743,10 +720,9 @@ export const PENDING_BLUEPRINTS = {
   'buyer.settings.integrations': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.integrations'),
   'buyer.settings.sessions': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.sessions'),
 
-  // ── AGENCY (57 pending) ──
+  // ── AGENCY (46 pending) ──
   'agency.home.urgent-fill': bp(OPS_COMMAND_SPEC, 'agency.home.urgent-fill'),
   'agency.home.check-in-live': bp(OPS_COMMAND_SPEC, 'agency.home.check-in-live'),
-  'agency.home.sla-health': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.home.sla-health'),
   'agency.home.notifications': bp(OPS_COMMAND_SPEC, 'agency.home.notifications'),
   'agency.home.handover': bp(OPS_COMMAND_SPEC, 'agency.home.handover'),
 
@@ -754,7 +730,6 @@ export const PENDING_BLUEPRINTS = {
   'agency.jobs.history': bp(CREW_SCHEDULE_REPORTING_SPEC, 'agency.jobs.history'),
 
   'agency.dispatch.board': bp(SHIFT_GATE_DISPATCH_SPEC, 'agency.dispatch.board'),
-  'agency.dispatch.no-show': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.dispatch.no-show'),
   'agency.dispatch.transport': bp(SHIFT_GATE_DISPATCH_SPEC, 'agency.dispatch.transport'),
   'agency.dispatch.reports': bp(SHIFT_GATE_DISPATCH_SPEC, 'agency.dispatch.reports'),
 
@@ -765,9 +740,7 @@ export const PENDING_BLUEPRINTS = {
   'agency.crew.attendance-log': bp(CREW_SCHEDULE_REPORTING_SPEC, 'agency.crew.attendance-log'),
   'agency.crew.training': bp(CREW_SCHEDULE_REPORTING_SPEC, 'agency.crew.training'),
 
-  'agency.leads.assignments': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.leads.assignments'),
   'agency.leads.checklists': bp(SHIFT_GATE_DISPATCH_SPEC, 'agency.leads.checklists'),
-  'agency.leads.performance': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.leads.performance'),
   'agency.leads.communications': bp(SHIFT_GATE_DISPATCH_SPEC, 'agency.leads.communications'),
 
   'agency.vault.licences': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'agency.vault.licences'),
@@ -796,15 +769,7 @@ export const PENDING_BLUEPRINTS = {
 
   'agency.reliability.metrics': bp(ANALYTICS_INSIGHTS_SPEC, 'agency.reliability.metrics'),
   'agency.reliability.variance': bp(ANALYTICS_INSIGHTS_SPEC, 'agency.reliability.variance'),
-  'agency.reliability.hotels': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.reliability.hotels'),
-  'agency.reliability.tier': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.reliability.tier'),
   'agency.reliability.actions': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.reliability.actions'),
-
-  'agency.standby.pool': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.standby.pool'),
-  'agency.standby.callouts': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.standby.callouts'),
-  'agency.standby.confirmations': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.standby.confirmations'),
-  'agency.standby.zones': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.standby.zones'),
-  'agency.standby.history': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.standby.history'),
 
   'agency.settings.profile': bp(VENUES_SETTINGS_TENANTS_SPEC, 'agency.settings.profile'),
   'agency.settings.team': bp(VENUES_SETTINGS_TENANTS_SPEC, 'agency.settings.team'),

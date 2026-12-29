@@ -62,6 +62,7 @@ jobs:
       - run: npx tsx --test server/standbyCalloutsMigration.test.ts
       - run: npx tsx --test server/securityProviderPipelineMigration.test.ts
       - run: npx tsx --test server/externalAdapters.test.ts
+      - run: npx tsx --test server/standbyCalloutsApi.test.ts
       - run: npm run build
       - name: Verify UI rollout gates & non-increasing ratchets
         run: node scripts/check-ui-rollout-gates.mjs
@@ -176,6 +177,8 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/032_v4_08h2_standby_callouts.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033_v4_08s5_s6_security_provider_pipeline.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033_v4_08s5_s6_security_provider_pipeline.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033b_v4_08h2_standby_callouts_hardening.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033b_v4_08h2_standby_callouts_hardening.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/seed.sql
       - name: Verify restricted app_runtime RLS, D-19 sealed journals, and D-17 webhook replay
         run: |
@@ -427,6 +430,8 @@ jobs:
           DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/unifiedApprovalsApi.test.ts 2>&1 | tee /tmp/pg-step8-unified-approvals.log
           echo "=== running server/safetySosApi.test.ts ==="
           DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/safetySosApi.test.ts 2>&1 | tee /tmp/pg-step8-safety-sos.log
+          echo "=== running server/standbyCalloutsApi.test.ts ==="
+          DATABASE_URL="postgresql://app_runtime:ci_runtime_password@127.0.0.1:5432/atithi_ci" npx tsx --test server/standbyCalloutsApi.test.ts 2>&1 | tee /tmp/pg-step8-standby-callouts.log
       - name: Print postgres16 step-8 test log tails on failure
         if: failure()
         run: |
@@ -589,6 +594,8 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/032_v4_08h2_standby_callouts.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033_v4_08s5_s6_security_provider_pipeline.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033_v4_08s5_s6_security_provider_pipeline.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033b_v4_08h2_standby_callouts_hardening.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033b_v4_08h2_standby_callouts_hardening.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/seed.sql
 
   e2e:

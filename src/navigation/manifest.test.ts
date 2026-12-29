@@ -315,17 +315,28 @@ test('[V4-08C.4a-01] AGENCY rail derives strictly from API_READY + WIRED manifes
 
   const expectedAgencyTabs = [
     'agency-command',
+    'agency-sla',
     'bookings',
     'schedule-calendar',
     'quote-builder',
     'unified-approvals',
     'detail',
     'standby-replacements',
+    'no-show-desk',
     'team-leads',
+    'captain-assignments',
     'safety-incidents',
+    'captain-performance',
     'compliance-vault',
     'onboarding',
     'disputes',
+    'hotel-feedback',
+    'standing-tier',
+    'standby-pool',
+    'rapid-callouts',
+    'confirmation-queue',
+    'standby-zones',
+    'standby-history',
   ];
   assert.equal(liveAgencyTabs.size, expectedAgencyTabs.length);
   for (const tabId of expectedAgencyTabs) {
@@ -486,20 +497,15 @@ test('[V4-08E.3-01] Wave V4-08E.3 (2/2): 4 active Standby, Swap & Quote destinat
     assert.equal(resolveDestinationIdToLegacyTab(destId), legacyTabId);
   }
 
-  for (const [surface, destId] of [
-    ['AGENCY', 'agency.standby.pool'],
-    ['WORKER', 'worker.schedule.offers'],
-  ] as const) {
-    const dest = NAVIGATION_MODULES_BY_SURFACE[surface]
-      .flatMap((m) => m.destinations)
-      .find((d) => d.id === destId);
-    assert.ok(dest);
-    assert.equal(dest.capabilityStatus, 'PLANNED_BACKEND');
-    assert.equal(dest.deliveryStatus, 'NOT_AVAILABLE');
-    assert.equal(dest.verificationStatus, 'UNVERIFIED');
-    assert.equal(dest.legacyTabId, undefined);
-  }
-  assert.equal(resolveLegacyTabToDestinationId('AGENCY', 'standby-pool'), null);
+  const workerOffersDest = NAVIGATION_MODULES_BY_SURFACE.WORKER
+    .flatMap((m) => m.destinations)
+    .find((d) => d.id === 'worker.schedule.offers');
+  assert.ok(workerOffersDest);
+  assert.equal(workerOffersDest.capabilityStatus, 'PLANNED_BACKEND');
+  assert.equal(workerOffersDest.deliveryStatus, 'NOT_AVAILABLE');
+  assert.equal(workerOffersDest.verificationStatus, 'UNVERIFIED');
+  assert.equal(workerOffersDest.legacyTabId, undefined);
+  assert.equal(resolveLegacyTabToDestinationId('AGENCY', 'standby-pool'), 'agency.standby.pool');
   assert.equal(resolveLegacyTabToDestinationId('WORKER', 'standby-replacements'), null);
 
   const root = process.cwd();
@@ -514,10 +520,10 @@ test('[V4-08E.3-01] Wave V4-08E.3 (2/2): 4 active Standby, Swap & Quote destinat
     'ProductShellView must expose standby-replacements nav entries for ADMIN, BUYER, and AGENCY only'
   );
   assert.ok(shellSrc.includes("id: 'quote-builder'"));
-  assert.equal(shellSrc.includes("id: 'standby-pool'"), false);
+  assert.ok(shellSrc.includes("'standby-pool':"));
 });
 
-test('[V4-08NAV.1-01] Wave V4-08NAV.1: 233/233 pending blueprint & localized customer copy parity with zero wired leakage and 0 VERIFIED', async () => {
+test('[V4-08NAV.1-01] Wave V4-08NAV.1: 216/216 pending blueprint & localized customer copy parity with zero wired leakage and 0 VERIFIED', async () => {
   const { PENDING_BLUEPRINTS } = await import('../../engineering/blueprints/pendingBlueprints');
   const {
     PENDING_PUBLIC_BY_ID,
@@ -530,11 +536,11 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 233/233 pending blueprint & localized cus
   const wired = allDestinationsCount(allDests);
 
   assert.equal(allDests.length, 288);
-  assert.equal(wired.length, 55);
-  assert.equal(nonWired.length, 233);
+  assert.equal(wired.length, 72);
+  assert.equal(nonWired.length, 216);
   assert.equal(allDests.filter((d) => d.verificationStatus === 'VERIFIED').length, 0);
-  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 233);
-  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 233);
+  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 216);
+  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 216);
 
   for (const dest of nonWired) {
     const bp = PENDING_BLUEPRINTS[dest.id as keyof typeof PENDING_BLUEPRINTS];
@@ -565,10 +571,10 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 233/233 pending blueprint & localized cus
 });
 
 test('[V4-08NAV.1-02] Runtime WORKER mobile dock validation and surface pending selectors', () => {
-  assert.equal(getPendingDestinations().length, 233);
-  assert.equal(getPendingDestinations('ADMIN').length, 50);
-  assert.equal(getPendingDestinations('BUYER').length, 54);
-  assert.equal(getPendingDestinations('AGENCY').length, 57);
+  assert.equal(getPendingDestinations().length, 216);
+  assert.equal(getPendingDestinations('ADMIN').length, 47);
+  assert.equal(getPendingDestinations('BUYER').length, 51);
+  assert.equal(getPendingDestinations('AGENCY').length, 46);
   assert.equal(getPendingDestinations('WORKER').length, 39);
   assert.equal(getPendingDestinations('PUBLIC').length, 33);
 
@@ -750,4 +756,73 @@ test('[V4-08H.1-01] Wave V4-08H.1 (2/2): 11 Safety, SOS, Appeals & DPDP destinat
     2,
     'ProductShellView must expose worker-appeals nav entry only for ADMIN and WORKER'
   );
+});
+
+test('[V4-08H.2-01] Wave V4-08H.2: +17 Team Reliability & Standby Callout destinations wired (72/288 total wired, 0 VERIFIED) with Light Mode purity', () => {
+  const counts = getManifestCounts();
+  assert.equal(counts.totalModules, 51);
+  assert.equal(counts.totalDestinations, 288);
+
+  const promotedTargets: Array<{ surface: AppSurface; destId: string; legacyTabId: string }> = [
+    { surface: 'ADMIN', destId: 'admin.team-leads.roster', legacyTabId: 'captain-roster' },
+    { surface: 'ADMIN', destId: 'admin.team-leads.ratings', legacyTabId: 'captain-reliability' },
+    { surface: 'ADMIN', destId: 'admin.team-leads.coverage', legacyTabId: 'zone-coverage' },
+    { surface: 'BUYER', destId: 'buyer.leads.preferred', legacyTabId: 'preferred-captains' },
+    { surface: 'BUYER', destId: 'buyer.leads.feedback', legacyTabId: 'captain-feedback' },
+    { surface: 'BUYER', destId: 'buyer.agencies.directory', legacyTabId: 'approved-agencies' },
+    { surface: 'AGENCY', destId: 'agency.home.sla-health', legacyTabId: 'agency-sla' },
+    { surface: 'AGENCY', destId: 'agency.dispatch.no-show', legacyTabId: 'no-show-desk' },
+    { surface: 'AGENCY', destId: 'agency.leads.assignments', legacyTabId: 'captain-assignments' },
+    { surface: 'AGENCY', destId: 'agency.leads.performance', legacyTabId: 'captain-performance' },
+    { surface: 'AGENCY', destId: 'agency.reliability.hotels', legacyTabId: 'hotel-feedback' },
+    { surface: 'AGENCY', destId: 'agency.reliability.tier', legacyTabId: 'standing-tier' },
+    { surface: 'AGENCY', destId: 'agency.standby.pool', legacyTabId: 'standby-pool' },
+    { surface: 'AGENCY', destId: 'agency.standby.callouts', legacyTabId: 'rapid-callouts' },
+    { surface: 'AGENCY', destId: 'agency.standby.confirmations', legacyTabId: 'confirmation-queue' },
+    { surface: 'AGENCY', destId: 'agency.standby.zones', legacyTabId: 'standby-zones' },
+    { surface: 'AGENCY', destId: 'agency.standby.history', legacyTabId: 'standby-history' },
+  ];
+
+  for (const { surface, destId, legacyTabId } of promotedTargets) {
+    const dest = NAVIGATION_MODULES_BY_SURFACE[surface]
+      .flatMap((m) => m.destinations)
+      .find((d) => d.id === destId);
+    assert.ok(dest, `Missing promoted V4-08H.2 destination ${destId} on ${surface}`);
+    assert.equal(dest.capabilityStatus, 'API_READY');
+    assert.equal(dest.deliveryStatus, 'WIRED');
+    assert.equal(dest.verificationStatus, 'UNVERIFIED');
+    assert.equal((dest as ManifestDestination).evidenceRef, undefined);
+    assert.equal(dest.legacyTabId, legacyTabId);
+    assert.equal(resolveLegacyTabToDestinationId(surface, legacyTabId), destId);
+    assert.equal(resolveDestinationIdToLegacyTab(destId), legacyTabId);
+  }
+
+  assert.equal(resolveLegacyTabToDestinationId('WORKER', 'standby-pool'), null);
+  assert.equal(resolveLegacyTabToDestinationId('WORKER', 'captain-roster'), null);
+  assert.equal(resolveLegacyTabToDestinationId('BUYER', 'standby-pool'), null);
+
+  const workerDock = getMobileDockItems('WORKER');
+  assert.equal(workerDock.length, 4);
+  assert.equal(workerDock.some((item) => item.isMore), false);
+
+  const root = process.cwd();
+  const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
+  assert.ok(shellSrc.includes("import('../components/TeamReliabilityPanel')"));
+  assert.ok(shellSrc.includes("import('../components/StandbyCalloutsPanel')"));
+  assert.ok(shellSrc.includes('<LazyTeamReliabilityPanel'));
+  assert.ok(shellSrc.includes('<LazyStandbyCalloutsPanel'));
+
+  for (const panelFile of [
+    'src/components/TeamReliabilityPanel.tsx',
+    'src/components/StandbyCalloutsPanel.tsx',
+  ]) {
+    const src = fs.readFileSync(path.join(root, panelFile), 'utf8');
+    assert.equal(/#[0-9A-Fa-f]{6}/.test(src), false, `${panelFile} must not embed raw 6-digit hex colors`);
+    assert.equal(
+      /\b(?:bg-white|text-white|dark:|localStorage|sessionStorage)\b/.test(src),
+      false,
+      `${panelFile} must stay strictly Light Mode & zero browser storage`
+    );
+    assert.ok(src.includes('useI18n()'), `${panelFile} must localize via useI18n()`);
+  }
 });

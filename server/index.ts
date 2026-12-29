@@ -92,6 +92,7 @@ import { handleAttendanceCoverageRequest } from './attendanceCoverageApi';
 import { handleStandbyReplacementRequest } from './standbyReplacementApi';
 import { handleUnifiedApprovalsRequest } from './unifiedApprovalsApi';
 import { handleSafetySosRequest } from './safetySosApi';
+import { handleStandbyCalloutsRequest } from './standbyCalloutsApi';
 import { createLogger } from './logger';
 import {
   parseWhatsAppWebhookPayload,
@@ -184,6 +185,7 @@ function normalizeRouteLabel(pathname: string): string {
     return '/api/v1/approvals/:route';
   }
   if (pathname.startsWith('/api/v1/safety/')) return '/api/v1/safety/:route';
+  if (pathname.startsWith('/api/v1/standby-callouts/')) return '/api/v1/standby-callouts/:route';
   if (pathname.startsWith('/api/v1/')) return '/api/v1/:route';
   return '/:unmatched';
 }
@@ -815,6 +817,17 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
       if (
         url.startsWith('/api/v1/safety/') &&
         (await handleSafetySosRequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+          txRole: 'app_runtime',
+        }))
+      ) {
+        return;
+      }
+
+      if (
+        url.startsWith('/api/v1/standby-callouts/') &&
+        (await handleStandbyCalloutsRequest(req, res, {
           pool: activePgPool,
           productApiCtx,
           txRole: 'app_runtime',

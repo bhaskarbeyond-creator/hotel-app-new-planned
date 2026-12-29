@@ -147,6 +147,8 @@ const LazyFinalSixOpsPanel = lazy(() => import('../components/FinalSixOpsPanel')
 const LazyShellAuthOpsPanel = lazy(() => import('../components/ShellAuthOpsPanel'));
 const LazySupervisorSignOffPad = lazy(() => import('../components/SupervisorSignOffPad'));
 const LazyTeamLeadOpsPanel = lazy(() => import('../components/TeamLeadOpsPanel'));
+const LazyTeamReliabilityPanel = lazy(() => import('../components/TeamReliabilityPanel'));
+const LazyStandbyCalloutsPanel = lazy(() => import('../components/StandbyCalloutsPanel'));
 
 const LazyBuyerMusterPanel = lazy(() =>
   import('../components/BuyerMusterPanel').then((m) => ({ default: m.BuyerMusterPanel }))
@@ -2030,6 +2032,9 @@ export function ProductShellView({
             { id: 'finance-gst', label: 'Finance & GST', group: 'Operations & Finance', icon: <Wallet className="h-4 w-4" /> },
             { id: 'reports', label: 'Reports', group: 'Operations & Finance', icon: <BarChart3 className="h-4 w-4" /> },
             { id: 'team-leads', label: 'Team Leads', group: 'Operations & Finance', icon: <Users className="h-4 w-4" /> },
+            { id: 'captain-roster', label: 'Captain Directory', group: 'Operations & Finance', icon: <UserCheck className="h-4 w-4" /> },
+            { id: 'captain-reliability', label: 'Reliability Scores', group: 'Operations & Finance', icon: <BarChart3 className="h-4 w-4" /> },
+            { id: 'zone-coverage', label: 'Zone Coverage Map', group: 'Operations & Finance', icon: <Compass className="h-4 w-4" /> },
             { id: 'disputes-trust', label: 'Disputes & Trust', group: 'Trust & Compliance', icon: <Scale className="h-4 w-4" /> },
             { id: 'worker-appeals', label: 'Worker Appeals', group: 'Trust & Compliance', icon: <Scale className="h-4 w-4" /> },
             { id: 'compliance-dpdp', label: 'DPDP & Vault', group: 'Trust & Compliance', icon: <ShieldCheck className="h-4 w-4" /> },
@@ -2051,6 +2056,9 @@ export function ProductShellView({
                 detail: <QrCode className="h-4 w-4" />,
                 'ot-corrections': <AlertTriangle className="h-4 w-4" />,
                 'team-leads': <Users className="h-4 w-4" />,
+                'preferred-captains': <UserCheck className="h-4 w-4" />,
+                'captain-feedback': <CheckCircle2 className="h-4 w-4" />,
+                'approved-agencies': <Building2 className="h-4 w-4" />,
                 'invoices-gst': <Wallet className="h-4 w-4" />,
                 disputes: <Scale className="h-4 w-4" />,
               };
@@ -2086,12 +2094,23 @@ export function ProductShellView({
             ? (() => {
                 const agencyIconByTab: Record<string, React.ReactNode> = {
                   'agency-command': <LayoutDashboard className="h-4 w-4" />,
+                  'agency-sla': <BarChart3 className="h-4 w-4" />,
                   bookings: <ClipboardList className="h-4 w-4" />,
                   detail: <QrCode className="h-4 w-4" />,
+                  'no-show-desk': <AlertTriangle className="h-4 w-4" />,
                   'team-leads': <Users className="h-4 w-4" />,
+                  'captain-assignments': <UserCheck className="h-4 w-4" />,
+                  'captain-performance': <BarChart3 className="h-4 w-4" />,
                   'compliance-vault': <ShieldCheck className="h-4 w-4" />,
                   onboarding: <Building2 className="h-4 w-4" />,
                   disputes: <Scale className="h-4 w-4" />,
+                  'hotel-feedback': <Building2 className="h-4 w-4" />,
+                  'standing-tier': <ShieldCheck className="h-4 w-4" />,
+                  'standby-pool': <Users className="h-4 w-4" />,
+                  'rapid-callouts': <Bell className="h-4 w-4" />,
+                  'confirmation-queue': <CheckCircle2 className="h-4 w-4" />,
+                  'standby-zones': <Compass className="h-4 w-4" />,
+                  'standby-history': <Clock className="h-4 w-4" />,
                 };
                 const mapped: AppShellRailItem[] = getVisibleRailModules('AGENCY')
                   .flatMap((mod) =>
@@ -3279,6 +3298,78 @@ export function ProductShellView({
 
           {standalone && effectiveNavId === 'team-leads' &&
             renderLazyPanel(<LazyTeamLeadOpsPanel authToken={token} authUser={user} />, 'Loading Team Leads & Attendance Ops…')}
+
+          {standalone &&
+            user.role !== 'WORKER' &&
+            (effectiveNavId === 'captain-roster' ||
+              effectiveNavId === 'captain-reliability' ||
+              effectiveNavId === 'zone-coverage' ||
+              effectiveNavId === 'preferred-captains' ||
+              effectiveNavId === 'captain-feedback' ||
+              effectiveNavId === 'approved-agencies' ||
+              effectiveNavId === 'agency-sla' ||
+              effectiveNavId === 'captain-assignments' ||
+              effectiveNavId === 'captain-performance' ||
+              effectiveNavId === 'hotel-feedback' ||
+              effectiveNavId === 'standing-tier') &&
+            renderLazyPanel(
+              <LazyTeamReliabilityPanel
+                key={`reliability-${effectiveNavId}`}
+                authToken={token}
+                authUser={user}
+                initialView={
+                  effectiveNavId === 'zone-coverage' || effectiveNavId === 'captain-performance'
+                    ? 'coverage'
+                    : effectiveNavId === 'approved-agencies'
+                      ? 'partners'
+                      : effectiveNavId === 'captain-feedback' || effectiveNavId === 'hotel-feedback'
+                        ? 'feedback'
+                        : effectiveNavId === 'agency-sla'
+                          ? 'sla'
+                          : effectiveNavId === 'captain-reliability' || effectiveNavId === 'standing-tier'
+                            ? 'tier'
+                            : 'captains'
+                }
+                onCurrentSessionRevoked={handleCurrentSessionRevoked}
+              />,
+              'Loading Team Reliability & Partner Standing…'
+            )}
+
+          {standalone &&
+            user.role === 'AGENCY' &&
+            (effectiveNavId === 'no-show-desk' ||
+              effectiveNavId === 'standby-pool' ||
+              effectiveNavId === 'rapid-callouts' ||
+              effectiveNavId === 'confirmation-queue' ||
+              effectiveNavId === 'standby-zones' ||
+              effectiveNavId === 'standby-history') &&
+            renderLazyPanel(
+              <LazyStandbyCalloutsPanel
+                key={`callout-${effectiveNavId}`}
+                authToken={token}
+                authUser={user}
+                bookingId={selectedId}
+                bookings={bookings}
+                detail={detail}
+                initialTab={
+                  effectiveNavId === 'standby-pool'
+                    ? 'pool'
+                    : effectiveNavId === 'confirmation-queue'
+                      ? 'confirmations'
+                      : effectiveNavId === 'standby-zones'
+                        ? 'zones'
+                        : effectiveNavId === 'standby-history'
+                          ? 'history'
+                          : 'callouts'
+                }
+                onBookingUpdated={(updatedBookingId) => {
+                  void loadBookings();
+                  if (selectedId === updatedBookingId) void loadBookingDetail(updatedBookingId);
+                }}
+                onCurrentSessionRevoked={handleCurrentSessionRevoked}
+              />,
+              'Loading Standby Bench & Rapid Callouts…'
+            )}
 
           {standalone && effectiveNavId === 'finance-gst' && user.role === 'ADMIN' && (
             <div className="space-y-6">
