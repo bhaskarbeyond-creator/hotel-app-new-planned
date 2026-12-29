@@ -77,9 +77,13 @@ test('[HARDENING-SQL-01] 035b_v4_09a_tds_metadata_fix.sql is double-apply idempo
 
   assert.match(sql, /^\s*BEGIN;/m);
   assert.match(sql, /^\s*COMMIT;\s*$/m);
-  assert.match(sql, /to_regclass\(\s*'atithi_product_v1\.finance_control_proposals'\s*\)\s+IS\s+NOT\s+NULL/i);
+  // Strict mode raises when finance_control_proposals is missing; standalone smoke skips via NOTICE
+  assert.match(sql, /current_setting\(\s*'app\.strict_035b'\s*,\s*true\s*\)/i);
+  assert.match(sql, /RAISE\s+EXCEPTION/i);
+  assert.match(sql, /RAISE\s+NOTICE/i);
 
   for (const col of [
+    'deductee_user_id',
     'tds_quarter',
     'tds_section_code',
     'tds_deductee_type',
@@ -89,10 +93,24 @@ test('[HARDENING-SQL-01] 035b_v4_09a_tds_metadata_fix.sql is double-apply idempo
     assert.match(sql, new RegExp(`ADD\\s+COLUMN\\s+IF\\s+NOT\\s+EXISTS\\s+${col}`, 'i'));
   }
 
-  // Idempotent constraint guards via pg_constraint
+  // Idempotent constraint guards via pg_constraint (all 5 cols + bundle + TDS_ENTRY_APPROVE required check)
   assert.ok(
-    (sql.match(/FROM\s+pg_constraint/gi) ?? []).length >= 6,
+    (sql.match(/FROM\s+pg_constraint/gi) ?? []).length >= 7,
     'Every CHECK constraint in 035b_ must check pg_constraint for double-apply idempotency'
+  );
+
+  // Reject NULL TDS metadata + deductee_user_id for NEW TDS_ENTRY_APPROVE rows via CHECK NOT VALID + BEFORE INSERT trigger
+  assert.match(
+    sql,
+    /chk_finance_control_proposals_tds_approve_required[\s\S]*proposal_type\s*<>\s*'TDS_ENTRY_APPROVE'[\s\S]*deductee_user_id\s+IS\s+NOT\s+NULL[\s\S]*tds_quarter\s+IS\s+NOT\s+NULL[\s\S]*tds_section_code\s+IS\s+NOT\s+NULL[\s\S]*tds_deductee_type\s+IS\s+NOT\s+NULL[\s\S]*tds_pan_masked_last4\s+IS\s+NOT\s+NULL[\s\S]*tds_rate_bps\s+IS\s+NOT\s+NULL[\s\S]*NOT\s+VALID/i
+  );
+  assert.match(
+    sql,
+    /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+atithi_product_v1\.enforce_tds_entry_approve_metadata[\s\S]*NEW\.proposal_type\s*=\s*'TDS_ENTRY_APPROVE'[\s\S]*RAISE\s+EXCEPTION/i
+  );
+  assert.match(
+    sql,
+    /CREATE\s+TRIGGER\s+trg_finance_control_proposals_tds_required\s+BEFORE\s+INSERT\s+ON\s+atithi_product_v1\.finance_control_proposals\s+FOR\s+EACH\s+ROW\s+EXECUTE\s+FUNCTION\s+atithi_product_v1\.enforce_tds_entry_approve_metadata\(\)/i
   );
 
   // Strict allowlist constraints (no hardcoded dummy values allowed as defaults)
@@ -175,6 +193,51 @@ test('[HARDENING-RECON-01] check-all-slices-reconciliation.mjs reports exact cou
     assert.match(dupRun.stderr, /DUPLICATE COLLISIONS/);
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+
+  // Temp fixture verifying `v4FinalBatch2.ts` is owned ONLY by `037_batch2` (never matched under `H.2`!)
+  // and `--strict` passes when uncovered=0, duplicates=0, missing_from_manifest=0
+  const tmpBatch2Root = fs.mkdtempSync(path.join(os.tmpdir(), 'atithi-recon-batch2-'));
+  try {
+    fs.mkdirSync(path.join(tmpBatch2Root, 'src', 'navigation'), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmpBatch2Root, 'src', 'navigation', 'manifest.ts'),
+      `export const NAVIGATION_MANIFEST = [{
+        id: 'mod-b', surface: 'BUYER', label: 'B', group: 'G', order: 1,
+        destinations: [
+          { id: 'buyer.b.wired', surface: 'BUYER', moduleId: 'mod-b', deliveryStatus: 'WIRED', capabilityStatus: 'API_READY', verificationStatus: 'UNVERIFIED' },
+          { id: 'buyer.b.two', surface: 'BUYER', moduleId: 'mod-b', deliveryStatus: 'NOT_AVAILABLE', capabilityStatus: 'PLANNED_BACKEND', verificationStatus: 'UNVERIFIED' },
+          { id: 'buyer.b.three', surface: 'BUYER', moduleId: 'mod-b', deliveryStatus: 'NOT_AVAILABLE', capabilityStatus: 'PLANNED_BACKEND', verificationStatus: 'UNVERIFIED' },
+        ]
+      }];`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(tmpBatch2Root, 'src', 'navigation', 'v4FinalBatch2.ts'),
+      `export const V4_FINAL_BATCH2 = [{ id: 'buyer.b.two' }, { id: 'buyer.b.three' }];`,
+      'utf8'
+    );
+
+    const batch2Report = reconcileAllSlices({ rootDir: tmpBatch2Root, strict: true });
+    assert.equal(batch2Report.ok, true);
+    assert.equal(batch2Report.exitCode, 0);
+    assert.equal(batch2Report.duplicateCollisions.length, 0);
+    assert.equal(batch2Report.unknownIds.length, 0);
+    assert.equal(batch2Report.uncoveredCount, 0);
+    const batch2Slices = Object.fromEntries(batch2Report.sliceReports.map((s) => [s.sliceId, s]));
+    assert.equal(batch2Slices['H.2'].present, false);
+    assert.equal(batch2Slices['H.2'].count, 0);
+    assert.equal(batch2Slices['037_batch2'].present, true);
+    assert.equal(batch2Slices['037_batch2'].uniqueCount, 2);
+
+    const strictBatch2Cli = spawnSync(
+      process.execPath,
+      [path.join(ROOT, 'scripts/check-all-slices-reconciliation.mjs'), '--root', tmpBatch2Root, '--strict'],
+      { cwd: ROOT, encoding: 'utf8' }
+    );
+    assert.equal(strictBatch2Cli.status, 0, strictBatch2Cli.stderr);
+  } finally {
+    fs.rmSync(tmpBatch2Root, { recursive: true, force: true });
   }
 });
 

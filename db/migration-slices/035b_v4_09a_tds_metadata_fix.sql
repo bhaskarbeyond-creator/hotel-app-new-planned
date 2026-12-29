@@ -3,6 +3,7 @@
 --
 -- Closes the hardcoded Q1 / 194C / AGENCY / XXTAX1234 / 200bps TDS_ENTRY_APPROVE gap by adding
 -- explicit, strictly CHECK-constrained (nullable-until-backfilled) metadata columns:
+--   0. deductee_user_id     UUID NULL (non-PII internal UUID FK reference)
 --   1. tds_quarter          TEXT NULL CHECK ('Q1','Q2','Q3','Q4')
 --   2. tds_section_code     TEXT NULL CHECK ('194C','194H','194I','194J','194O')
 --   3. tds_deductee_type    TEXT NULL CHECK ('COMPANY','PARTNERSHIP','LLP','INDIVIDUAL_HUF','AGENCY','VENDOR')
@@ -10,19 +11,49 @@
 --   5. tds_rate_bps         INTEGER NULL CHECK (BETWEEN 0 AND 3000)
 --
 -- Safety & Isolation Guarantees:
---   - Guarded with `IF to_regclass('atithi_product_v1.finance_control_proposals') IS NOT NULL`
---     so clean/isolated environments without 035_ remain double-apply safe without failing.
+--   - If `finance_control_proposals` is missing:
+--       * When `CURRENT_SETTING('app.strict_035b', true) = 'on'`, raises an exception (fail-closed).
+--       * In standalone slice smoke (unset), emits explicit NOTICE skip without failing.
+--   - Rejects NULL deductee_user_id or NULL TDS metadata on NEW `TDS_ENTRY_APPROVE` proposals via
+--     CHECK (...) NOT VALID + BEFORE INSERT trigger while keeping pre-backfill legacy rows intact.
 --   - Zero raw 10-character PAN column or unmasked prefix/suffix patterns stored.
 --   - Preserves ENABLE + FORCE ROW LEVEL SECURITY and least-privilege `app_runtime` SELECT + INSERT only.
 --   - Never drops, alters, or weakens any prior 001_..035_ constraint, trigger, or RLS policy.
 
 BEGIN;
 
+CREATE SCHEMA IF NOT EXISTS atithi_product_v1;
+
+CREATE OR REPLACE FUNCTION atithi_product_v1.enforce_tds_entry_approve_metadata()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NEW.proposal_type = 'TDS_ENTRY_APPROVE' THEN
+    IF NEW.deductee_user_id IS NULL
+       OR NEW.tds_quarter IS NULL
+       OR NEW.tds_section_code IS NULL
+       OR NEW.tds_deductee_type IS NULL
+       OR NEW.tds_pan_masked_last4 IS NULL
+       OR NEW.tds_rate_bps IS NULL THEN
+      RAISE EXCEPTION 'TDS_ENTRY_APPROVE proposal requires non-null deductee_user_id and all 5 TDS metadata columns';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
 DO $$
 BEGIN
-  IF to_regclass('atithi_product_v1.finance_control_proposals') IS NOT NULL THEN
-    -- 1. Additive nullable-until-backfilled TDS metadata columns
+  IF to_regclass('atithi_product_v1.finance_control_proposals') IS NULL THEN
+    IF lower(coalesce(current_setting('app.strict_035b', true), '')) = 'on' THEN
+      RAISE EXCEPTION '035b_v4_09a_tds_metadata_fix failed: atithi_product_v1.finance_control_proposals is missing (app.strict_035b=on)';
+    END IF;
+    RAISE NOTICE '035b_v4_09a_tds_metadata_fix SKIPPED: atithi_product_v1.finance_control_proposals missing in standalone slice smoke';
+  ELSE
+    -- 1. Additive nullable-until-backfilled TDS metadata & deductee_user_id columns
     ALTER TABLE atithi_product_v1.finance_control_proposals
+      ADD COLUMN IF NOT EXISTS deductee_user_id     UUID NULL,
       ADD COLUMN IF NOT EXISTS tds_quarter          TEXT NULL,
       ADD COLUMN IF NOT EXISTS tds_section_code     TEXT NULL,
       ADD COLUMN IF NOT EXISTS tds_deductee_type    TEXT NULL,
@@ -124,6 +155,36 @@ BEGIN
           )
         );
     END IF;
+
+    -- Tighten CHECK so NEW TDS_ENTRY_APPROVE proposals CANNOT leave deductee_user_id
+    -- or any of the 5 TDS metadata columns NULL (NOT VALID preserves pre-backfill rows).
+    IF NOT EXISTS (
+      SELECT 1
+      FROM pg_constraint
+      WHERE conname = 'chk_finance_control_proposals_tds_approve_required'
+        AND conrelid = 'atithi_product_v1.finance_control_proposals'::regclass
+    ) THEN
+      ALTER TABLE atithi_product_v1.finance_control_proposals
+        ADD CONSTRAINT chk_finance_control_proposals_tds_approve_required
+        CHECK (
+          proposal_type <> 'TDS_ENTRY_APPROVE'
+          OR (
+            deductee_user_id IS NOT NULL
+            AND tds_quarter IS NOT NULL
+            AND tds_section_code IS NOT NULL
+            AND tds_deductee_type IS NOT NULL
+            AND tds_pan_masked_last4 IS NOT NULL
+            AND tds_rate_bps IS NOT NULL
+          )
+        ) NOT VALID;
+    END IF;
+
+    -- Defense-in-depth BEFORE INSERT trigger rejecting NULL TDS fields on TDS_ENTRY_APPROVE
+    DROP TRIGGER IF EXISTS trg_finance_control_proposals_tds_required
+      ON atithi_product_v1.finance_control_proposals;
+    CREATE TRIGGER trg_finance_control_proposals_tds_required
+      BEFORE INSERT ON atithi_product_v1.finance_control_proposals
+      FOR EACH ROW EXECUTE FUNCTION atithi_product_v1.enforce_tds_entry_approve_metadata();
 
     -- 3. Preserve FORCE ROW LEVEL SECURITY & least-privilege `app_runtime` SELECT + INSERT bounds
     ALTER TABLE atithi_product_v1.finance_control_proposals ENABLE ROW LEVEL SECURITY;

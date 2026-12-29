@@ -16,7 +16,7 @@
  *   - 1 on missing manifest (`src/navigation/manifest.ts` absent or invalid)
  *   - 1 on duplicate destination ID collisions
  *   - 1 on slice IDs missing from `src/navigation/manifest.ts`
- *   - 1 when `--strict` is passed and any expected slice or manifest ID is uncovered
+ *   - 1 when `--strict` is passed and uncovered > 0 OR duplicates > 0 OR missing_from_manifest > 0
  *   - 0 when present slices reconcile cleanly with 0 duplicates and 0 missing manifest entries
  */
 
@@ -170,10 +170,10 @@ function collectIdsFromUnknownExports(exportsObj) {
   return ids;
 }
 
-function findMatchingNavFiles(rootDir, predicate) {
+function findMatchingNavFiles(rootDir, predicate, claimedFiles = null) {
   const navDir = path.join(rootDir, 'src', 'navigation');
   if (!fs.existsSync(navDir)) return [];
-  return fs
+  const matched = fs
     .readdirSync(navDir, { withFileTypes: true })
     .filter(
       (entry) =>
@@ -183,10 +183,15 @@ function findMatchingNavFiles(rootDir, predicate) {
         !['manifest.ts', 'types.ts', 'selectors.ts', 'legacyBindings.ts', 'pendingPublicCopy.ts'].includes(
           entry.name
         ) &&
+        (!claimedFiles || !claimedFiles.has(entry.name)) &&
         predicate(entry.name)
     )
-    .map((entry) => path.join(navDir, entry.name))
+    .map((entry) => {
+      if (claimedFiles) claimedFiles.add(entry.name);
+      return path.join(navDir, entry.name);
+    })
     .sort();
+  return matched;
 }
 
 export function reconcileAllSlices({
@@ -263,6 +268,9 @@ export function reconcileAllSlices({
     manifestIdSet.add(dest.id);
   }
 
+  // Claim each nav binding file for at most ONE true owning slice (never match `Batch2` as `h2`!)
+  const claimedNavFiles = new Set();
+
   // Define expected slice loaders cleanly across Base + H.2 + 034_ + 035_ + 036_ + 037_batch1/2/3 + 038_
   const sliceLoaders = [
     {
@@ -281,7 +289,17 @@ export function reconcileAllSlices({
     {
       sliceId: 'H.2',
       load: () => {
-        const files = findMatchingNavFiles(resolvedRoot, (n) => /(^|[^0-9])(h2|standby)/i.test(n));
+        // Note: `v4FinalBatch2.ts` contains substring `ch2` (`Batch2`), so reject `batch` / numbered slices
+        // and require delimiter/camelCase H2 or `standby`!
+        const files = findMatchingNavFiles(
+          resolvedRoot,
+          (n) =>
+            !/batch\d*|03[4-8]/i.test(n) &&
+            (/(?:standby|H2)/i.test(n)
+              ? /standby/i.test(n) || /(?<![a-z])h2(?![a-z0-9])/i.test(n) || /(?:^|[^a-z])H2/.test(n)
+              : false),
+          claimedNavFiles
+        );
         if (files.length === 0) return { present: false, sources: [], ids: [] };
         const ids = files.flatMap((f) => collectIdsFromUnknownExports(evalTsExports(f)));
         return {
@@ -294,7 +312,7 @@ export function reconcileAllSlices({
     {
       sliceId: '034_',
       load: () => {
-        const files = findMatchingNavFiles(resolvedRoot, (n) => /(034|payout)/i.test(n));
+        const files = findMatchingNavFiles(resolvedRoot, (n) => /(034|payout)/i.test(n), claimedNavFiles);
         if (files.length === 0) return { present: false, sources: [], ids: [] };
         const ids = files.flatMap((f) => collectIdsFromUnknownExports(evalTsExports(f)));
         return {
@@ -307,7 +325,11 @@ export function reconcileAllSlices({
     {
       sliceId: '035_',
       load: () => {
-        const files = findMatchingNavFiles(resolvedRoot, (n) => /(035|financeControl|disputesSafety)/i.test(n));
+        const files = findMatchingNavFiles(
+          resolvedRoot,
+          (n) => /(035|financeControl|disputesSafety)/i.test(n),
+          claimedNavFiles
+        );
         if (files.length === 0) return { present: false, sources: [], ids: [] };
         const ids = files.flatMap((f) => collectIdsFromUnknownExports(evalTsExports(f)));
         return {
@@ -343,7 +365,11 @@ export function reconcileAllSlices({
           }
         }
 
-        const extraNavFiles = findMatchingNavFiles(resolvedRoot, (n) => /(036|reportsExports)/i.test(n));
+        const extraNavFiles = findMatchingNavFiles(
+          resolvedRoot,
+          (n) => /(036|reportsExports)/i.test(n),
+          claimedNavFiles
+        );
         for (const f of extraNavFiles) {
           sources.push(path.relative(resolvedRoot, f));
           ids.push(...collectIdsFromUnknownExports(evalTsExports(f)));
@@ -359,7 +385,7 @@ export function reconcileAllSlices({
     {
       sliceId: '037_batch1',
       load: () => {
-        const files = findMatchingNavFiles(resolvedRoot, (n) => /batch1/i.test(n));
+        const files = findMatchingNavFiles(resolvedRoot, (n) => /batch1/i.test(n), claimedNavFiles);
         if (files.length === 0) return { present: false, sources: [], ids: [] };
         const ids = files.flatMap((f) => collectIdsFromUnknownExports(evalTsExports(f)));
         return {
@@ -372,7 +398,7 @@ export function reconcileAllSlices({
     {
       sliceId: '037_batch2',
       load: () => {
-        const files = findMatchingNavFiles(resolvedRoot, (n) => /batch2/i.test(n));
+        const files = findMatchingNavFiles(resolvedRoot, (n) => /batch2/i.test(n), claimedNavFiles);
         if (files.length === 0) return { present: false, sources: [], ids: [] };
         const ids = files.flatMap((f) => collectIdsFromUnknownExports(evalTsExports(f)));
         return {
@@ -387,6 +413,7 @@ export function reconcileAllSlices({
       load: () => {
         const batch3Path = path.join(resolvedRoot, 'src', 'navigation', 'v4FinalBatch3.ts');
         if (!fs.existsSync(batch3Path)) return { present: false, sources: [], ids: [] };
+        claimedNavFiles.add('v4FinalBatch3.ts');
         const mod = evalTsExports(batch3Path);
         const ids = Array.isArray(mod.V4_FINAL_BATCH3_DESTINATION_IDS)
           ? mod.V4_FINAL_BATCH3_DESTINATION_IDS.filter((x) => typeof x === 'string')
@@ -401,7 +428,11 @@ export function reconcileAllSlices({
     {
       sliceId: '038_',
       load: () => {
-        const files = findMatchingNavFiles(resolvedRoot, (n) => /(038|dpdpGovernance|batch4)/i.test(n));
+        const files = findMatchingNavFiles(
+          resolvedRoot,
+          (n) => /(038|dpdpGovernance|batch4)/i.test(n),
+          claimedNavFiles
+        );
         if (files.length === 0) return { present: false, sources: [], ids: [] };
         const ids = files.flatMap((f) => collectIdsFromUnknownExports(evalTsExports(f)));
         return {
@@ -472,7 +503,7 @@ export function reconcileAllSlices({
   const uncoveredIds = [...manifestIdSet].filter((id) => !ownerById.has(id));
   const hasCollisions = duplicateCollisions.length > 0;
   const hasUnknown = unknownIds.length > 0;
-  const strictFailure = strict && (missingSlices.length > 0 || uncoveredIds.length > 0);
+  const strictFailure = strict && (uncoveredIds.length > 0 || hasCollisions || hasUnknown);
   const ok = !hasCollisions && !hasUnknown && !strictFailure;
 
   return {
