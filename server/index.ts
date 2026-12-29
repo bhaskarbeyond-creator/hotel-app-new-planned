@@ -1395,7 +1395,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         }
         const authHeader = Array.isArray(req.headers.authorization) ? req.headers.authorization[0] : req.headers.authorization;
         const tenantHeader = Array.isArray(req.headers['x-tenant-id']) ? req.headers['x-tenant-id'][0] : req.headers['x-tenant-id'];
-        if (!authHeader || authHeader !== `Bearer ${internalApiToken}`) {
+        if (!isAuthorizedBearer(authHeader, internalApiToken)) {
           sendJson(res, 401, { error: 'UNAUTHORIZED' });
           return;
         }
@@ -1462,7 +1462,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         }
         const authHeader = Array.isArray(req.headers.authorization) ? req.headers.authorization[0] : req.headers.authorization;
         const tenantHeader = Array.isArray(req.headers['x-tenant-id']) ? req.headers['x-tenant-id'][0] : req.headers['x-tenant-id'];
-        if (!authHeader || authHeader !== `Bearer ${internalApiToken}`) {
+        if (!isAuthorizedBearer(authHeader, internalApiToken)) {
           sendJson(res, 401, { error: 'UNAUTHORIZED' });
           return;
         }
@@ -1566,7 +1566,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         }
         const authHeader = Array.isArray(req.headers.authorization) ? req.headers.authorization[0] : req.headers.authorization;
         const tenantHeader = Array.isArray(req.headers['x-tenant-id']) ? req.headers['x-tenant-id'][0] : req.headers['x-tenant-id'];
-        if (!authHeader || authHeader !== `Bearer ${internalApiToken}`) {
+        if (!isAuthorizedBearer(authHeader, internalApiToken)) {
           sendJson(res, 401, { error: 'UNAUTHORIZED' });
           return;
         }
@@ -1654,7 +1654,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         }
         const authHeader = Array.isArray(req.headers.authorization) ? req.headers.authorization[0] : req.headers.authorization;
         const tenantHeader = Array.isArray(req.headers['x-tenant-id']) ? req.headers['x-tenant-id'][0] : req.headers['x-tenant-id'];
-        if (!authHeader || authHeader !== `Bearer ${internalApiToken}`) {
+        if (!isAuthorizedBearer(authHeader, internalApiToken)) {
           sendJson(res, 401, { error: 'UNAUTHORIZED' });
           return;
         }

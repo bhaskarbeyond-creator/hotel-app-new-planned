@@ -613,6 +613,15 @@ export async function handleWaveIRequest(
             );
             return true;
           }
+          if (input.disqualifiedZeroFee === true) {
+            sendErr(
+              res,
+              403,
+              'MAKER_CHECKER_REQUIRED',
+              'Maker != Checker: zero-fee disqualification cannot be self-approved when opening a dispute'
+            );
+            return true;
+          }
           const cleanSummary = input.summary.trim();
           if (containsWaveIPii(cleanSummary)) {
             sendErr(res, 400, 'SUMMARY_CONTAINS_PII', 'summary must not contain raw PII or exact GPS coordinates');
@@ -737,7 +746,7 @@ export async function handleWaveIRequest(
             ownerSql = ` AND opened_by_user_id = $${curParams.length}`;
           }
           const curQ = await client.query(
-            `SELECT id, status, evidence_sha256, disqualified_zero_fee, row_version
+            `SELECT id, opened_by_user_id, status, evidence_sha256, disqualified_zero_fee, row_version
              FROM atithi_product_v1.dispute_cases
              WHERE id = $1${ownerSql}
              FOR UPDATE`,
@@ -751,6 +760,13 @@ export async function handleWaveIRequest(
           }
           if (Number(cur.row_version) !== input.rowVersion) {
             return { kind: 'version_conflict' as const };
+          }
+          const openedByUserId = String(cur.opened_by_user_id).toLowerCase();
+          if (
+            (input.status === 'CLOSED' || input.disqualifiedZeroFee !== undefined) &&
+            openedByUserId === principal.userId.toLowerCase()
+          ) {
+            return { kind: 'maker_checker_required' as const };
           }
 
           const nextStatus = input.status ?? curStatus;
@@ -820,6 +836,15 @@ export async function handleWaveIRequest(
         }
         if (txRes.kind === 'version_conflict') {
           sendErr(res, 409, 'VERSION_CONFLICT', 'Dispute case was modified concurrently');
+          return true;
+        }
+        if (txRes.kind === 'maker_checker_required') {
+          sendErr(
+            res,
+            403,
+            'MAKER_CHECKER_REQUIRED',
+            'Maker != Checker: requester cannot approve zero-fee disqualification or manually close their own dispute'
+          );
           return true;
         }
         sendOk(res, 200, mapCaseRow(txRes.row));

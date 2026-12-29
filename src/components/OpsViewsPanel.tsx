@@ -63,22 +63,35 @@ function shortTs(ts: string): string {
   return ts.slice(0, 16).replace('T', ' ');
 }
 
-export function OpsViewsPanel({ authToken, authUser, allowedTabs }: OpsViewsPanelProps) {
-  const defaultAllowedTabs: readonly OpsViewTab[] =
-    authUser?.role === 'BUYER'
+export function resolveAllowedOpsViewTabs(
+  role: ClientSessionUser['role'] | undefined | null,
+  allowedTabs?: readonly OpsViewTab[]
+): OpsViewTab[] {
+  const rolePermittedTabs: readonly OpsViewTab[] =
+    role === 'BUYER'
       ? ['event-quotes']
-      : authUser?.role === 'AGENCY'
+      : role === 'AGENCY'
         ? ['agency-alerts']
-        : TABS.map((t) => t.id);
-  const resolvedAllowedTabs =
-    allowedTabs && allowedTabs.length > 0 ? allowedTabs : defaultAllowedTabs;
+        : role === 'ADMIN'
+          ? TABS.map((t) => t.id)
+          : [];
+  const roleAllowedTabSet = new Set<OpsViewTab>(rolePermittedTabs);
+  if (allowedTabs && allowedTabs.length > 0) {
+    return allowedTabs.filter((tab) => roleAllowedTabSet.has(tab));
+  }
+  return [...rolePermittedTabs];
+}
+
+export function OpsViewsPanel({ authToken, authUser, allowedTabs }: OpsViewsPanelProps) {
+  const resolvedAllowedTabs = resolveAllowedOpsViewTabs(authUser?.role, allowedTabs);
   const allowedTabSet = new Set<OpsViewTab>(resolvedAllowedTabs);
   const visibleTabs = TABS.filter((t) => allowedTabSet.has(t.id));
-  const initialTab: OpsViewTab = visibleTabs[0]?.id ?? 'live-roster';
-  const [activeTab, setActiveTab] = useState<OpsViewTab>(initialTab);
+  const initialTab: OpsViewTab | null = visibleTabs[0]?.id ?? null;
+  const [activeTab, setActiveTab] = useState<OpsViewTab | null>(initialTab);
   const [cursor, setCursor] = useState<string | null>(null);
   const isTabAllowed = (tab: OpsViewTab) => allowedTabSet.has(tab);
-  const effectiveTab: OpsViewTab = isTabAllowed(activeTab) ? activeTab : initialTab;
+  const effectiveTab: OpsViewTab | null =
+    activeTab !== null && isTabAllowed(activeTab) ? activeTab : initialTab;
 
   const handleTabChange = (next: OpsViewTab) => {
     if (!isTabAllowed(next)) return;
@@ -151,7 +164,9 @@ export function OpsViewsPanel({ authToken, authUser, allowedTabs }: OpsViewsPane
             ? alertsRes.status
             : effectiveTab === 'statutory'
               ? statRes.status
-              : gatesRes.status;
+              : effectiveTab === 'preprod-gates'
+                ? gatesRes.status
+                : 'idle';
 
   const isLive = activeStatus === 'live';
 

@@ -883,6 +883,39 @@ export async function handleWaveCRequest(
             if (principal.role === 'AGENCY') {
               params.push(principal.userId);
               scopeSql = `agency_user_id = $${params.length}`;
+            } else if (principal.role === 'BUYER') {
+              const uq = await client.query(
+                `SELECT property_id FROM atithi_product_v1.users WHERE id = $1 LIMIT 1`,
+                [principal.userId]
+              );
+              const buyerPropertyId = uq.rows[0]?.property_id
+                ? String(uq.rows[0].property_id)
+                : null;
+              params.push(principal.userId, buyerPropertyId);
+              const buyerIdx = params.length - 1;
+              const propIdx = params.length;
+              scopeSql = `(
+                EXISTS (
+                  SELECT 1
+                  FROM atithi_product_v1.shift_quotes q
+                  JOIN atithi_product_v1.bookings b
+                    ON b.tenant_id = q.tenant_id AND b.id = q.booking_id
+                  WHERE q.tenant_id = agency_compliance_docs.tenant_id
+                    AND q.agency_user_id = agency_compliance_docs.agency_user_id
+                    AND q.status IN ('SENT', 'ACCEPTED')
+                    AND (b.buyer_user_id = $${buyerIdx} OR ($${propIdx}::uuid IS NOT NULL AND b.property_id = $${propIdx}::uuid))
+                )
+                OR EXISTS (
+                  SELECT 1
+                  FROM atithi_product_v1.worker_shift_assignments a
+                  JOIN atithi_product_v1.bookings b
+                    ON b.tenant_id = a.tenant_id AND b.id = a.booking_id
+                  WHERE a.tenant_id = agency_compliance_docs.tenant_id
+                    AND a.agency_user_id = agency_compliance_docs.agency_user_id
+                    AND a.status IN ('ACTIVE', 'CONFIRMED')
+                    AND (b.buyer_user_id = $${buyerIdx} OR ($${propIdx}::uuid IS NOT NULL AND b.property_id = $${propIdx}::uuid))
+                )
+              )`;
             }
             const ks = buildKeysetClause(keyset.params, 'id', params.length + 1);
             params.push(...ks.values, keyset.params.limit + 1);
@@ -949,9 +982,9 @@ export async function handleWaveCRequest(
           sendErr(res, 400, 'AGENCY_REQUIRED', 'agencyUserId is required for admin submissions');
           return true;
         }
-        // Maker-checker: agencies cannot self-verify compliance documents
-        const effectiveStoredStatus: ComplianceDocStatus =
-          principal.role === 'ADMIN' ? (input.status ?? 'PENDING') : 'PENDING';
+        // Maker != Checker: submitting/uploading a compliance document ALWAYS starts as PENDING.
+        // No caller (including an ADMIN) may self-verify during creation.
+        const effectiveStoredStatus: ComplianceDocStatus = 'PENDING';
 
         const pool = await requireSafePool(res, ctx);
         if (!pool) return true;

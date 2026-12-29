@@ -276,8 +276,12 @@ function runStaticGates() {
     'server/adminMfa.test.ts',
     'server/cookieSession.ts',
     'server/cookieSession.test.ts',
+    'server/index.ts',
     'server/productApi.ts',
     'server/productPgRepository.ts',
+    'server/waveCApi.ts',
+    'server/waveC.test.ts',
+    'server/waveIApi.ts',
     'server/auth.ts',
     'scripts/check-ui-rollout-gates.mjs',
   ]);

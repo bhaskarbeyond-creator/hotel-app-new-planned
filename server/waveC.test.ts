@@ -11,6 +11,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { createAtithiOpsServer } from './index';
 import { signSessionToken } from './auth';
@@ -40,6 +42,11 @@ import {
   clearWaveCRestrictedDbRoleCacheForPool,
   handleWaveCRequest,
 } from './waveCApi';
+import {
+  clearWaveIRestrictedDbRoleCacheForPool,
+  handleWaveIRequest,
+} from './waveIApi';
+import { resolveAllowedOpsViewTabs } from '../src/components/OpsViewsPanel';
 
 const TEST_SESSION_SECRET = 'wave-c-test-session-secret-0123456789abcdef';
 const TEST_PRODUCT_SECRET = 'wave-c-test-product-secret-fedcba9876543210';
@@ -919,3 +926,304 @@ test(
     }
   }
 );
+
+test('[V4-08S.3] Constant-time internal bearer auth, BUYER compliance-doc scope, Maker!=Checker guards & OpsViewsPanel role clamp', async () => {
+  // 1. server/index.ts uses constant-time isAuthorizedBearer on all 5 internal bearer endpoints
+  const indexSrc = fs.readFileSync(path.join(process.cwd(), 'server/index.ts'), 'utf8');
+  assert.equal(/!==\s*`Bearer \$\{internalApiToken\}`/.test(indexSrc), false);
+  assert.equal(/===\s*`Bearer \$\{internalApiToken\}`/.test(indexSrc), false);
+  const bearerMatches = indexSrc.match(/isAuthorizedBearer\(authHeader,\s*internalApiToken\)/g) ?? [];
+  assert.equal(bearerMatches.length, 5, 'All 5 internal bearer routes must use isAuthorizedBearer');
+
+  const internalToken = 'v4-08s3-internal-token-0123456789abcdef';
+  const authServer = createAtithiOpsServer({
+    sessionSecret: TEST_SESSION_SECRET,
+    productSessionSecret: TEST_PRODUCT_SECRET,
+    internalApiToken: internalToken,
+    qrSigningSecret: 'v4-08s3-qr-secret-0123456789abcdef',
+    overrideSigningSecret: 'v4-08s3-override-secret-0123456789',
+    serverKycPepper: 'v4-08s3-kyc-pepper-0123456789abcdef',
+  });
+  await new Promise<void>((resolve) => authServer.listen(0, '127.0.0.1', resolve));
+  try {
+    const authUrl = `http://127.0.0.1:${(authServer.address() as AddressInfo).port}`;
+    const flipped = internalToken.slice(0, -1) + (internalToken.endsWith('f') ? 'e' : 'f');
+    for (const ep of [
+      '/api/qr/mint',
+      '/api/qr/verify',
+      '/api/overrides/sign',
+      '/api/settlements/evaluate',
+    ]) {
+      for (const badTok of ['', 'short', flipped]) {
+        const res = await jsonReq(authUrl, ep, {
+          method: 'POST',
+          token: badTok || undefined,
+          headers: { 'x-tenant-id': TENANT_A },
+          body: {},
+        });
+        assert.equal(res.status, 401, `expected 401 for ${ep} with bad token`);
+        assert.equal(res.json?.error, 'UNAUTHORIZED');
+      }
+    }
+  } finally {
+    await stopServer(authServer);
+  }
+
+  // 2 & 3. server/waveCApi.ts BUYER compliance-doc scope + ADMIN creation forced to PENDING
+  const repo = createSeededRepo();
+  const productApiCtx = createProductApiContext({
+    repository: repo,
+    productSessionSecret: TEST_PRODUCT_SECRET,
+    nodeEnv: 'test',
+  });
+  const capturedQueries: Array<{ text: string; params: unknown[] }> = [];
+  const runFakeCQuery = async (text: string, params?: unknown[]) => {
+    const sql = String(text);
+    capturedQueries.push({ text: sql, params: params ?? [] });
+    if (sql.includes('pg_roles') || sql.includes('rolsuper')) {
+      return {
+        rows: [{ rolsuper: false, rolbypassrls: false, rolcreatedb: false, rolcreaterole: false, rolcanlogin: true }],
+        rowCount: 1,
+        command: 'SELECT',
+        oid: 0,
+        fields: [],
+      } as never;
+    }
+    if (sql.includes('SELECT property_id FROM atithi_product_v1.users')) {
+      return { rows: [{ property_id: 'eeeeeeee-2222-4222-8222-222222222201' }], rowCount: 1 } as never;
+    }
+    if (sql.includes('INSERT INTO atithi_product_v1.agency_compliance_docs')) {
+      const p = params ?? [];
+      return {
+        rows: [{
+          id: p[0],
+          tenant_id: p[1],
+          agency_user_id: p[2],
+          doc_type: p[3],
+          ref_masked: p[4],
+          expiry_date: p[5],
+          status: p[6],
+          created_at: new Date().toISOString(),
+        }],
+        rowCount: 1,
+      } as never;
+    }
+    return { rows: [], rowCount: 0 } as never;
+  };
+  const fakePoolC: QueryablePool = {
+    async connect() {
+      return { query: runFakeCQuery, release() {} } as never;
+    },
+    query: runFakeCQuery,
+    async end() {},
+  };
+  clearWaveCRestrictedDbRoleCacheForPool(fakePoolC);
+  const waveCServer = http.createServer(async (req, res) => {
+    const handled = await handleWaveCRequest(req, res, { pool: fakePoolC, productApiCtx });
+    if (!handled) {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise<void>((resolve) => waveCServer.listen(0, '127.0.0.1', resolve));
+  try {
+    const urlC = `http://127.0.0.1:${(waveCServer.address() as AddressInfo).port}`;
+    const buyerTok = await issueProductToken(repo, BUYER_A, TENANT_A, 'BUYER');
+    const adminTok = await issueProductToken(repo, ADMIN_A, TENANT_A, 'ADMIN');
+
+    // BUYER GET /compliance-docs must NOT use WHERE TRUE; must scope via bookings/quotes/assignments
+    const listRes = await jsonReq(urlC, '/api/v1/marketplace/compliance-docs', { token: buyerTok });
+    assert.equal(listRes.status, 200);
+    const docsQuery = capturedQueries.find((q) =>
+      q.text.includes('FROM atithi_product_v1.agency_compliance_docs')
+    );
+    assert.ok(docsQuery, 'Expected compliance-docs SELECT query');
+    assert.equal(/\bWHERE\s+TRUE\b/i.test(docsQuery.text), false, 'BUYER must never get WHERE TRUE');
+    assert.ok(docsQuery.text.includes('atithi_product_v1.shift_quotes'));
+    assert.ok(docsQuery.text.includes('atithi_product_v1.worker_shift_assignments'));
+    assert.ok(docsQuery.text.includes("('ACTIVE', 'CONFIRMED')"));
+    assert.ok(docsQuery.text.includes('b.buyer_user_id'));
+    assert.ok(docsQuery.text.includes('b.property_id'));
+    assert.ok(docsQuery.params.includes(BUYER_A));
+
+    // ADMIN POST /compliance-docs sending status='VERIFIED' MUST still be stored as PENDING
+    const createRes = await jsonReq(urlC, '/api/v1/marketplace/compliance-docs', {
+      method: 'POST',
+      token: adminTok,
+      body: {
+        agencyUserId: AGENCY_A,
+        docType: 'FSSAI',
+        refMasked: 'FSS-1A2B3C',
+        expiryDate: '2029-12-31',
+        status: 'VERIFIED',
+      },
+    });
+    assert.equal(createRes.status, 201);
+    assert.equal((createRes.json?.data as { status: string }).status, 'PENDING');
+    const insQuery = capturedQueries.find((q) =>
+      q.text.includes('INSERT INTO atithi_product_v1.agency_compliance_docs')
+    );
+    assert.ok(insQuery);
+    assert.equal(insQuery.params[6], 'PENDING', 'Maker != Checker: ADMIN creation must persist PENDING');
+    const auditQuery = capturedQueries.find((q) =>
+      q.text.includes('INSERT INTO atithi_product_v1.marketplace_audit_log')
+    );
+    assert.ok(auditQuery);
+    assert.ok(String(auditQuery.params[6]).includes('"status":"PENDING"'));
+  } finally {
+    clearWaveCRestrictedDbRoleCacheForPool(fakePoolC);
+    await stopServer(waveCServer);
+  }
+
+  // 4. server/waveIApi.ts Maker != Checker on disqualifiedZeroFee and manual dispute closure
+  const ADMIN_B = 'dddddddd-2222-4222-8222-222222222202';
+  const repoI = createInMemoryProductRepository({
+    seedUsers: [
+      { tenantId: TENANT_A, id: ADMIN_A, email: 'admin-a@wavei.test', role: 'ADMIN', displayName: 'Admin A', propertyId: null, passwordHash: hashPassword('pass-1234') },
+      { tenantId: TENANT_A, id: ADMIN_B, email: 'admin-b@wavei.test', role: 'ADMIN', displayName: 'Admin B', propertyId: null, passwordHash: hashPassword('pass-1234') },
+      { tenantId: TENANT_A, id: BUYER_A, email: 'buyer-a@wavei.test', role: 'BUYER', displayName: 'Buyer A', propertyId: null, passwordHash: hashPassword('pass-1234') },
+    ],
+  });
+  const ctxI = createProductApiContext({
+    repository: repoI,
+    productSessionSecret: TEST_PRODUCT_SECRET,
+    nodeEnv: 'test',
+  });
+  const caseId = crypto.randomUUID();
+  const runFakeIQuery = async (text: string, params?: unknown[]) => {
+    const sql = String(text);
+    if (sql.includes('pg_roles') || sql.includes('rolsuper')) {
+      return {
+        rows: [{ rolsuper: false, rolbypassrls: false, rolcreatedb: false, rolcreaterole: false, rolcanlogin: true }],
+        rowCount: 1,
+        command: 'SELECT',
+        oid: 0,
+        fields: [],
+      } as never;
+    }
+    if (sql.includes('SELECT id, opened_by_user_id, status')) {
+      return {
+        rows: [{
+          id: caseId,
+          opened_by_user_id: ADMIN_A,
+          status: 'ARBITRATION',
+          evidence_sha256: null,
+          disqualified_zero_fee: false,
+          row_version: 1,
+        }],
+        rowCount: 1,
+      } as never;
+    }
+    if (sql.includes('UPDATE atithi_product_v1.dispute_cases')) {
+      const p = params ?? [];
+      return {
+        rows: [{
+          id: caseId,
+          tenant_id: TENANT_A,
+          booking_id: null,
+          opened_by_user_id: ADMIN_A,
+          dispute_kind: 'SHORTFALL',
+          status: p[0],
+          claimed_paise: 10000,
+          worker_fee_deduction_paise: 0,
+          disqualified_zero_fee: p[2],
+          recovery_split_buyer_pct: 55,
+          recovery_split_agency_pct: 45,
+          evidence_sha256: p[1],
+          summary: 'Test dispute',
+          sla_due_at: new Date().toISOString(),
+          row_version: 2,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        }],
+        rowCount: 1,
+      } as never;
+    }
+    return { rows: [], rowCount: 0 } as never;
+  };
+  const fakePoolI: QueryablePool = {
+    async connect() {
+      return { query: runFakeIQuery, release() {} } as never;
+    },
+    query: runFakeIQuery,
+    async end() {},
+  };
+  clearWaveIRestrictedDbRoleCacheForPool(fakePoolI);
+  const waveIServer = http.createServer(async (req, res) => {
+    const handled = await handleWaveIRequest(req, res, { pool: fakePoolI, productApiCtx: ctxI });
+    if (!handled) {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise<void>((resolve) => waveIServer.listen(0, '127.0.0.1', resolve));
+  try {
+    const urlI = `http://127.0.0.1:${(waveIServer.address() as AddressInfo).port}`;
+    const adminATok = await issueProductToken(repoI, ADMIN_A, TENANT_A, 'ADMIN');
+    const adminBTok = await issueProductToken(repoI, ADMIN_B, TENANT_A, 'ADMIN');
+
+    // ADMIN cannot self-approve disqualifiedZeroFee on creation
+    const selfDqPost = await jsonReq(urlI, '/api/v1/disputes/cases', {
+      method: 'POST',
+      token: adminATok,
+      body: {
+        disputeKind: 'SHORTFALL',
+        claimedPaise: 10000,
+        disqualifiedZeroFee: true,
+        summary: 'Admin self-disqualify attempt',
+      },
+    });
+    assert.equal(selfDqPost.status, 403);
+    assert.equal(selfDqPost.json?.code, 'MAKER_CHECKER_REQUIRED');
+
+    // ADMIN_A cannot close or toggle disqualifiedZeroFee on a dispute opened by ADMIN_A
+    for (const patchBody of [
+      { rowVersion: 1, status: 'CLOSED', note: 'Self close attempt' },
+      { rowVersion: 1, disqualifiedZeroFee: true, note: 'Self disqualify attempt' },
+    ]) {
+      const selfPatch = await jsonReq(urlI, `/api/v1/disputes/cases/${caseId}`, {
+        method: 'PATCH',
+        token: adminATok,
+        body: patchBody,
+      });
+      assert.equal(selfPatch.status, 403);
+      assert.equal(selfPatch.json?.code, 'MAKER_CHECKER_REQUIRED');
+    }
+
+    // Distinct checker ADMIN_B CAN approve/close ADMIN_A's dispute
+    const checkerPatch = await jsonReq(urlI, `/api/v1/disputes/cases/${caseId}`, {
+      method: 'PATCH',
+      token: adminBTok,
+      body: { rowVersion: 1, status: 'CLOSED', disqualifiedZeroFee: true, note: 'Checker approved' },
+    });
+    assert.equal(checkerPatch.status, 200);
+  } finally {
+    clearWaveIRestrictedDbRoleCacheForPool(fakePoolI);
+    await stopServer(waveIServer);
+  }
+
+  // 5. OpsViewsPanel internally clamps caller-supplied allowedTabs against role allowlist
+  assert.deepEqual(
+    resolveAllowedOpsViewTabs('BUYER', ['fraud-monitor', 'preprod-gates', 'statutory']),
+    []
+  );
+  assert.deepEqual(
+    resolveAllowedOpsViewTabs('BUYER', ['fraud-monitor', 'event-quotes', 'agency-alerts']),
+    ['event-quotes']
+  );
+  assert.deepEqual(
+    resolveAllowedOpsViewTabs('AGENCY', ['live-roster', 'fraud-monitor', 'preprod-gates']),
+    []
+  );
+  assert.deepEqual(
+    resolveAllowedOpsViewTabs('AGENCY', ['event-quotes', 'agency-alerts', 'statutory']),
+    ['agency-alerts']
+  );
+  assert.deepEqual(resolveAllowedOpsViewTabs('WORKER', ['event-quotes', 'agency-alerts']), []);
+  assert.deepEqual(resolveAllowedOpsViewTabs(undefined, ['fraud-monitor', 'live-roster']), []);
+  assert.deepEqual(resolveAllowedOpsViewTabs('ADMIN', ['live-roster', 'fraud-monitor']), [
+    'live-roster',
+    'fraud-monitor',
+  ]);
+});
+
