@@ -9369,8 +9369,16 @@ test('[T-WAVE-V408E2-UI-01] Wave V4-08E.2 (2/2): Attendance summary & venue cove
     const ganttRows = musterMod.mapCoverageItemsToGanttRows(covOk.value.items);
     assert.equal(ganttRows.length, 2);
     assert.equal(ganttRows[0].roleLabel, 'Banquet Server · BALLROOM_A');
-    assert.equal(ganttRows[0].crewCount, 8);
+    assert.equal(ganttRows[0].crewCount, undefined, 'SUPPRESSED item must never expose committedHeadcount in Gantt');
     assert.equal(ganttRows[1].roleLabel, 'Steward');
+    assert.equal(ganttRows[1].crewCount, undefined, 'UNKNOWN item must never expose committedHeadcount in Gantt');
+
+    const fullAndHighRows = musterMod.mapCoverageItemsToGanttRows([
+      { ...covOk.value.items[0], coverageBand: 'FULL', suppressed: false, committedHeadcount: 14 },
+      { ...covOk.value.items[0], bookingId: '55555555-5555-4555-8555-555555555555', coverageBand: 'HIGH', suppressed: false, committedHeadcount: 9 },
+    ]);
+    assert.equal(fullAndHighRows[0].crewCount, 14);
+    assert.equal(fullAndHighRows[1].crewCount, 9);
   }
   assert.equal(musterMod.shouldPollAttendanceCoverage('visible', true, false), true);
   assert.equal(musterMod.shouldPollAttendanceCoverage('hidden', true, false), false);
@@ -9397,10 +9405,95 @@ test('[T-WAVE-V408E2-UI-01] Wave V4-08E.2 (2/2): Attendance summary & venue cove
     'visibilitychange',
     '15_000',
     'Unmapped zone',
-    'M3 privacy k&lt;5 active',
+    'M3 privacy k<5 active',
     'Unknown is not zero — awaiting verified attendance feed.',
   ]) {
     assert.ok(musterSrc.includes(token), `BuyerMusterPanel missing required feature: ${token}`);
   }
 });
+
+test('[T-WAVE-V408E2B-01] Wave V4-08E.2b: DeepSeek 5 BuyerMusterPanel fixes (M3 Gantt suppression, loading pill, aggregated All roles strip, a11y/useId/375px & en/te/hi i18n)', async () => {
+  const musterMod = await import('../components/BuyerMusterPanel');
+  const root = process.cwd();
+  const musterSrc = fs.readFileSync(path.join(root, 'src/components/BuyerMusterPanel.tsx'), 'utf8');
+
+  // 1. M3 k>=5: SUPPRESSED and UNKNOWN never pass raw committedHeadcount to Gantt rows
+  const baseItem: import('./productApiClient').ClientVenueCoverageItem = {
+    bookingId: '22222222-2222-4222-8222-222222222222',
+    propertyId: '11111111-1111-4111-8111-111111111111',
+    title: 'Ballroom Dinner Service',
+    roleCode: 'BANQUET_SERVER',
+    startsAt: '2026-12-28T11:30:00.000Z',
+    endsAt: '2026-12-28T17:30:00.000Z',
+    bookingStatus: 'IN_PROGRESS',
+    venueConfigId: '33333333-3333-4333-8333-333333333333',
+    venueLabel: 'Taj Mahal Palace',
+    zoneCode: 'BALLROOM_A',
+    radiusMeters: 150,
+    venueMapped: true,
+    committedHeadcount: 11,
+    workerCounts: {
+      assigned: { band: '10-14', suppressed: false },
+      arrived: { band: '5-9', suppressed: false },
+      present: { band: '5-9', suppressed: false },
+      completed: { band: '<5', suppressed: true },
+      shortfall: { band: '<5', suppressed: true },
+    },
+    coverageBand: 'FULL',
+    suppressed: false,
+  };
+  const checked = musterMod.mapCoverageItemsToGanttRows([
+    { ...baseItem, coverageBand: 'SUPPRESSED', suppressed: true, committedHeadcount: 4 },
+    { ...baseItem, bookingId: '33333333-3333-4333-8333-333333333333', coverageBand: 'UNKNOWN', suppressed: true, committedHeadcount: 6 },
+    { ...baseItem, bookingId: '44444444-4444-4444-8444-444444444444', coverageBand: 'PARTIAL', suppressed: false, committedHeadcount: 12 },
+  ]);
+  assert.equal(checked[0].crewCount, undefined);
+  assert.equal(checked[1].crewCount, undefined);
+  assert.equal(checked[2].crewCount, 12);
+
+  // 2. Loading vs Unavailable gating & Loading pill
+  assert.ok(musterSrc.includes('!liveSummaryLoading &&'));
+  assert.ok(musterSrc.includes('!coverageLoading &&'));
+  assert.ok(musterSrc.includes("statusLoading: 'Loading…'"));
+  assert.ok(musterSrc.includes('isAttendanceLoading'));
+
+  // 3. Aggregated pipeline strip labeled "All roles" (not silent liveSummaryRows?.[0])
+  assert.equal(musterSrc.includes('liveSummaryRows?.[0]'), false, 'Pipeline strip must not silently read index [0] only');
+  assert.ok(musterSrc.includes('livePipelineSummary'));
+  assert.ok(musterSrc.includes("allRolesLabel: 'All roles'"));
+
+  // 4. 375x812 overflow + a11y + React useId()
+  assert.equal(musterSrc.includes('id="muster-panel-title"'), false, 'Must use React useId() instead of static DOM id');
+  assert.ok(musterSrc.includes('const titleId = useId();'));
+  assert.ok(musterSrc.includes('aria-labelledby={titleId}'));
+  assert.ok(musterSrc.includes('<div className="overflow-x-auto min-w-0">\n          <VenueScheduleGantt'));
+  assert.ok(musterSrc.includes('overflow-x-auto min-w-0 border border-[var(--ao-border)]'));
+  assert.ok(musterSrc.includes('role="status" aria-live="polite"'));
+  assert.ok(musterSrc.includes('role="status"\n            data-testid="muster-live-unavailable-notice"'));
+
+  // 5. Local en/te/hi dictionaries & active locale Intl.DateTimeFormat
+  assert.ok(musterSrc.includes("const LOCALE_BY_LANG: Record<SupportedLang, string>"));
+  assert.ok(musterSrc.includes("te: 'te-IN'"));
+  assert.ok(musterSrc.includes("hi: 'hi-IN'"));
+  assert.ok(musterSrc.includes('COVERAGE_BAND_LABELS: Record<SupportedLang, Record<ClientVenueCoverageBand, string>>'));
+  assert.ok(musterSrc.includes('MUSTER_COPY: Record<SupportedLang, MusterCopy>'));
+  const teRows = musterMod.mapAttendanceSummaryRowsToMusterRows(
+    [{
+      roleCode: '',
+      committed: 5,
+      offered: 5,
+      accepted: 5,
+      arrived: 5,
+      present: 5,
+      completed: 0,
+      shortfall: 0,
+      replacementEta: null,
+      updatedAt: '2026-12-28T12:30:00.000Z',
+    }],
+    'te'
+  );
+  assert.equal(teRows[0].roleLabel, 'ఆతిథ్య పాత్ర');
+  assert.ok(teRows[0].updatedAt.endsWith('IST'));
+});
+
 

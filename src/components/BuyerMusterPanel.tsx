@@ -9,7 +9,7 @@
  *     and `financeClose === null` are never coerced to zero or fake values.
  *   - M3 k >= 5 privacy: `SUPPRESSED` and density buckets (`<5`, `5-9`, `10-14`, `15+`) render band-only strings.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -19,7 +19,7 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react';
-import { useI18n } from '../i18n';
+import { useI18n, type SupportedLang } from '../i18n';
 import {
   LIVE_BADGE_LABEL,
   OFFLINE_BADGE_LABEL,
@@ -129,18 +129,441 @@ const COVERAGE_BAND_TONE: Record<ClientVenueCoverageBand, StatusPillTone> = {
   LOW: 'danger',
 };
 
-const COVERAGE_BAND_LABEL: Record<ClientVenueCoverageBand, string> = {
-  UNKNOWN: 'Unknown',
-  SUPPRESSED: 'Suppressed (k < 5)',
-  FULL: 'Full (100%+)',
-  HIGH: 'High (80–99%)',
-  PARTIAL: 'Partial (50–79%)',
-  LOW: 'Low (<50%)',
+const LOCALE_BY_LANG: Record<SupportedLang, string> = {
+  en: 'en-IN',
+  te: 'te-IN',
+  hi: 'hi-IN',
 };
 
-export function formatRoleCodeLabel(roleCode: string): string {
+const COVERAGE_BAND_LABELS: Record<SupportedLang, Record<ClientVenueCoverageBand, string>> = {
+  en: {
+    UNKNOWN: 'Unknown',
+    SUPPRESSED: 'Suppressed (k < 5)',
+    FULL: 'Full (100%+)',
+    HIGH: 'High (80–99%)',
+    PARTIAL: 'Partial (50–79%)',
+    LOW: 'Low (<50%)',
+  },
+  te: {
+    UNKNOWN: 'తెలియదు (Unknown)',
+    SUPPRESSED: 'గోప్యత రక్షితం (k < 5)',
+    FULL: 'పూర్తి (100%+)',
+    HIGH: 'అధికం (80–99%)',
+    PARTIAL: 'పాక్షికం (50–79%)',
+    LOW: 'తక్కువ (<50%)',
+  },
+  hi: {
+    UNKNOWN: 'अज्ञात (Unknown)',
+    SUPPRESSED: 'गोपनीयता रक्षित (k < 5)',
+    FULL: 'पूर्ण (100%+)',
+    HIGH: 'उच्च (80–99%)',
+    PARTIAL: 'आंशिक (50–79%)',
+    LOW: 'कम (<50%)',
+  },
+};
+
+interface MusterCopy {
+  hospitalityRoleFallback: string;
+  unavailableShort: string;
+  previewSnapshot: string;
+  commandPrefix: string;
+  statusLoading: string;
+  statusUnavailable: string;
+  onTrack: string;
+  gapPrefix: string;
+  covered: string;
+  syncing: string;
+  refreshLive: string;
+  liveSelectEvent: string;
+  liveAlertsPreview: string;
+  summaryFailedPrefix: string;
+  coverageFailedPrefix: string;
+  retry: string;
+  retrySync: string;
+  stalePrefix: string;
+  staleSuffix: string;
+  unknownNotZeroBanner: string;
+  unknownNotZeroShort: string;
+  allRolesLabel: string;
+  pipelineOffered: string;
+  pipelineAccepted: string;
+  pipelinePresent: string;
+  pipelineCompleted: string;
+  closeLabel: string;
+  seatsUnit: string;
+  evidenceVerified: string;
+  evidenceUnverified: string;
+  noFinanceCloseYet: string;
+  verifiedArrivalsHeading: string;
+  crewArrivalRateAria: string;
+  staffingCoverageHeading: string;
+  rolesUnit: string;
+  liveCoverageHeading: string;
+  liveCoverageDesc: string;
+  windowDaysSuffix: string;
+  mappedVenueFallback: string;
+  zonePrefix: string;
+  unmappedZoneText: string;
+  committedLabel: string;
+  assignedBandLabel: string;
+  arrivedBandLabel: string;
+  shortfallBandLabel: string;
+  m3PrivacyActive: string;
+  noCoverageBookings: string;
+  inspectingMuster: string;
+  loadMuster: string;
+  ganttTitle: string;
+  timeIntervalsHeading: string;
+  allRolesCovered: string;
+  unknownEta: string;
+  liveAlertsHeading: string;
+  alertsSuffix: string;
+  signInRequired: string;
+  signInForAlerts: string;
+  noOpenAlerts: string;
+  acknowledge: string;
+  resolve: string;
+  standbyPoolHeading: string;
+  refreshPool: string;
+  refreshing: string;
+  retrying: string;
+  readOnly: string;
+  signInForStandby: string;
+  standbyLoadErrorFallback: string;
+  noStandbyConfigured: string;
+  shiftCloseHeading: string;
+  shiftCloseDescSynced: string;
+  shiftCloseDescPending: string;
+  livePrefix: string;
+  disabledDemoBooking: string;
+  demoCloseNote: string;
+  approvedHeadcountLabel: string;
+  approvedHeadcountPlaceholder: string;
+  statusLabel: string;
+  notesLabel: string;
+  notesPlaceholder: string;
+  submitting: string;
+  recordShiftClose: string;
+  errNeedBooking: string;
+  errAdminOnlyApprove: string;
+  errEmptyHeadcount: string;
+  errInvalidHeadcount: string;
+  errNotesTooLong: string;
+  errNotesPii: string;
+  closeSuccessLabel: string;
+  headcountUnit: string;
+  refPrefix: string;
+  positionsNeedStandbySingular: string;
+  positionsNeedStandbyPlural: string;
+}
+
+const MUSTER_COPY: Record<SupportedLang, MusterCopy> = {
+  en: {
+    hospitalityRoleFallback: 'Hospitality Role',
+    unavailableShort: 'Unavailable',
+    previewSnapshot: 'Preview snapshot',
+    commandPrefix: 'Hotel Buyer · Command',
+    statusLoading: 'Loading…',
+    statusUnavailable: '○ Data unavailable',
+    onTrack: 'On Track',
+    gapPrefix: 'Gap',
+    covered: 'Covered',
+    syncing: 'Syncing…',
+    refreshLive: 'Refresh Live',
+    liveSelectEvent: 'LIVE · Select event or awaiting feed',
+    liveAlertsPreview: 'LIVE ALERTS · Headcounts preview',
+    summaryFailedPrefix: 'Data unavailable — attendance summary request failed',
+    coverageFailedPrefix: 'Data unavailable — venue coverage feed failed',
+    retry: 'Retry',
+    retrySync: 'Retry Sync',
+    stalePrefix: 'Background 15s refresh interrupted',
+    staleSuffix: 'showing last verified snapshot.',
+    unknownNotZeroBanner:
+      'Unknown is not zero — awaiting verified attendance feed. Preview muster numbers are never loaded into authenticated sessions; enter verified headcount explicitly before recording Shift Close.',
+    unknownNotZeroShort: 'Unknown is not zero — awaiting verified attendance feed.',
+    allRolesLabel: 'All roles',
+    pipelineOffered: 'Offered',
+    pipelineAccepted: 'Accepted',
+    pipelinePresent: 'On-Floor Present',
+    pipelineCompleted: 'Completed',
+    closeLabel: 'Close',
+    seatsUnit: 'seats',
+    evidenceVerified: 'Evidence verified',
+    evidenceUnverified: 'Unverified evidence',
+    noFinanceCloseYet: 'No finance shift close recorded yet',
+    verifiedArrivalsHeading: 'Verified Arrivals',
+    crewArrivalRateAria: 'Crew arrival rate',
+    staffingCoverageHeading: 'Staffing Coverage',
+    rolesUnit: 'roles',
+    liveCoverageHeading: 'Live Venue Coverage (M3 k≥5 Band-Protected)',
+    liveCoverageDesc:
+      'Worker counts under 5 are privacy-suppressed to band labels (<5). Unmapped zones display Unknown.',
+    windowDaysSuffix: 'd window',
+    mappedVenueFallback: 'Mapped Venue',
+    zonePrefix: 'Zone',
+    unmappedZoneText: 'Unmapped zone (no geofence config)',
+    committedLabel: 'Committed',
+    assignedBandLabel: 'Assigned band',
+    arrivedBandLabel: 'Arrived band',
+    shortfallBandLabel: 'Shortfall band',
+    m3PrivacyActive: 'M3 privacy k<5 active',
+    noCoverageBookings: 'No bookings in selected coverage window.',
+    inspectingMuster: 'Inspecting Muster',
+    loadMuster: 'Load Muster',
+    ganttTitle: 'Venue crew coverage (4 PM – 12 AM IST)',
+    timeIntervalsHeading: 'Time Intervals & Uncovered Gaps',
+    allRolesCovered: 'All roles covered',
+    unknownEta: 'Unknown ETA',
+    liveAlertsHeading: 'Live Worker Shift Alerts',
+    alertsSuffix: 'alerts',
+    signInRequired: 'Sign-in required',
+    signInForAlerts:
+      'Sign in with an active buyer session to receive real-time running late and SOS swap alerts.',
+    noOpenAlerts: 'No open shift alerts recorded.',
+    acknowledge: 'Acknowledge',
+    resolve: 'Resolve',
+    standbyPoolHeading: 'Standby Replacement Pool',
+    refreshPool: 'Refresh Pool',
+    refreshing: 'Refreshing…',
+    retrying: 'Retrying…',
+    readOnly: 'Read-only',
+    signInForStandby:
+      'Sign in with an active buyer session to view standby crew availability and dispatch replacements.',
+    standbyLoadErrorFallback: 'Unable to load standby pool — retry',
+    noStandbyConfigured: 'No standby pool entries configured.',
+    shiftCloseHeading: 'Append-only Shift Close Record',
+    shiftCloseDescSynced:
+      'Append-only Shift Close Record — synced with verified attendance totals. Buyers and agencies may submit or dispute; only Admin may approve FINANCE_APPROVED.',
+    shiftCloseDescPending:
+      'Append-only Shift Close Record (headcount lock pending live attendance feed). Buyers and agencies may submit or dispute; only Admin may approve FINANCE_APPROVED.',
+    livePrefix: 'LIVE',
+    disabledDemoBooking: 'DISABLED — demo booking',
+    demoCloseNote:
+      'Finance shift close is disabled on demo bookings. Sign in and select a live booking UUID in Product Shell to submit an append-only close record.',
+    approvedHeadcountLabel: 'Approved Headcount',
+    approvedHeadcountPlaceholder: 'Enter verified count',
+    statusLabel: 'Status',
+    notesLabel: 'Notes (no phone/PAN/Aadhaar)',
+    notesPlaceholder: 'e.g. Gate 2 tally matched muster',
+    submitting: 'Submitting…',
+    recordShiftClose: 'Record Shift Close',
+    errNeedBooking:
+      'Select an authoritative booking UUID while signed in to submit a live finance shift close.',
+    errAdminOnlyApprove: 'Only ADMIN may approve FINANCE_APPROVED shift closes.',
+    errEmptyHeadcount:
+      'Enter an explicit verified headcount (0–10,000) before recording Shift Close.',
+    errInvalidHeadcount: 'Approved headcount must be a whole number between 0 and 10,000.',
+    errNotesTooLong: 'Notes must be 300 characters or fewer.',
+    errNotesPii: 'Remove raw phone numbers, Aadhaar, or PAN identifiers from notes.',
+    closeSuccessLabel: 'Recorded',
+    headcountUnit: 'headcount',
+    refPrefix: 'ref',
+    positionsNeedStandbySingular: 'position requires standby fill',
+    positionsNeedStandbyPlural: 'positions require standby fill',
+  },
+  te: {
+    hospitalityRoleFallback: 'ఆతిథ్య పాత్ర',
+    unavailableShort: 'అందుబాటులో లేదు',
+    previewSnapshot: 'ప్రివ్యూ స్నాప్‌షాట్',
+    commandPrefix: 'హోటల్ కొనుగోలుదారు · కమాండ్',
+    statusLoading: 'లోడ్ అవుతోంది…',
+    statusUnavailable: '○ డేటా అందుబాటులో లేదు',
+    onTrack: 'సమయానికి ఉన్నారు',
+    gapPrefix: 'లోటు',
+    covered: 'పూర్తయింది',
+    syncing: 'సింక్ అవుతోంది…',
+    refreshLive: 'లైవ్ రిఫ్రెష్',
+    liveSelectEvent: 'LIVE · ఈవెంట్ ఎంచుకోండి లేదా ఫీడ్ కోసం వేచి ఉంది',
+    liveAlertsPreview: 'LIVE అలర్ట్‌లు · హెడ్‌కౌంట్ ప్రివ్యూ',
+    summaryFailedPrefix: 'డేటా అందుబాటులో లేదు — హాజరు సారాంశ అభ్యర్థన విఫలమైంది',
+    coverageFailedPrefix: 'డేటా అందుబాటులో లేదు — వేదిక కవరేజ్ ఫీడ్ విఫలమైంది',
+    retry: 'మళ్లీ ప్రయత్నించండి',
+    retrySync: 'సింక్ మళ్లీ ప్రయత్నించండి',
+    stalePrefix: 'బ్యాక్‌గ్రౌండ్ 15s రిఫ్రెష్ అంతరాయం',
+    staleSuffix: 'చివరిగా ధృవీకరించబడిన స్నాప్‌షాట్ చూపబడుతోంది.',
+    unknownNotZeroBanner:
+      'తెలియదు అంటే సున్నా కాదు — ధృవీకరించిన హాజరు ఫీడ్ కోసం వేచి ఉంది. ప్రివ్యూ సంఖ్యలు సైన్-ఇన్ చేసిన సెషన్‌లో లోడ్ కావు; షిఫ్ట్ క్లోజ్ నమోదు చేయడానికి ముందు ధృవీకరించిన సంఖ్యను స్పష్టంగా నమోదు చేయండి.',
+    unknownNotZeroShort: 'తెలియదు అంటే సున్నా కాదు — ధృవీకరించిన హాజరు ఫీడ్ కోసం వేచి ఉంది.',
+    allRolesLabel: 'అన్ని పాత్రలు',
+    pipelineOffered: 'ఆఫర్ చేయబడినవి',
+    pipelineAccepted: 'ఆమోదించినవి',
+    pipelinePresent: 'వేదికపై ఉన్నవారు',
+    pipelineCompleted: 'పూర్తయినవి',
+    closeLabel: 'క్లోజ్',
+    seatsUnit: 'సీట్లు',
+    evidenceVerified: 'సాక్ష్యం ధృవీకరించబడింది',
+    evidenceUnverified: 'ధృవీకరించని సాక్ష్యం',
+    noFinanceCloseYet: 'ఫైనాన్స్ షిఫ్ట్ క్లోజ్ ఇంకా నమోదు కాలేదు',
+    verifiedArrivalsHeading: 'ధృవీకరించబడిన హాజరు',
+    crewArrivalRateAria: 'సిబ్బంది రాక శాతం',
+    staffingCoverageHeading: 'సిబ్బంది కవరేజ్',
+    rolesUnit: 'పాత్రలు',
+    liveCoverageHeading: 'లైవ్ వేదిక కవరేజ్ (M3 k≥5 గోప్యత)',
+    liveCoverageDesc:
+      '5 కంటే తక్కువ సిబ్బంది సంఖ్యలు గోప్యత కోసం బ్యాండ్‌లుగా (<5) చూపబడతాయి. మ్యాప్ కాని జోన్లు తెలియదు అని చూపుతాయి.',
+    windowDaysSuffix: 'రోజుల విండో',
+    mappedVenueFallback: 'మ్యాప్ చేసిన వేదిక',
+    zonePrefix: 'జోన్',
+    unmappedZoneText: 'మ్యాప్ కాని జోన్ (జియోఫెన్స్ లేదు)',
+    committedLabel: 'నిర్ణయించినది',
+    assignedBandLabel: 'కేటాయించిన బ్యాండ్',
+    arrivedBandLabel: 'వచ్చిన బ్యాండ్',
+    shortfallBandLabel: 'లోటు బ్యాండ్',
+    m3PrivacyActive: 'M3 గోప్యత k<5 అమలులో ఉంది',
+    noCoverageBookings: 'ఎంచుకున్న కవరేజ్ విండోలో బుకింగ్‌లు లేవు.',
+    inspectingMuster: 'మస్టర్ పరిశీలిస్తోంది',
+    loadMuster: 'మస్టర్ లోడ్ చేయండి',
+    ganttTitle: 'వేదిక సిబ్బంది కవరేజ్ (4 PM – 12 AM IST)',
+    timeIntervalsHeading: 'సమయ విరామాలు & ఖాళీలు',
+    allRolesCovered: 'అన్ని పాత్రలు పూర్తయ్యాయి',
+    unknownEta: 'ETA తెలియదు',
+    liveAlertsHeading: 'లైవ్ షిఫ్ట్ అలర్ట్‌లు',
+    alertsSuffix: 'అలర్ట్‌లు',
+    signInRequired: 'సైన్-ఇన్ అవసరం',
+    signInForAlerts: 'లైవ్ ఆలస్య మరియు SOS అలర్ట్‌ల కోసం కొనుగోలుదారు ఖాతాతో సైన్-ఇన్ చేయండి.',
+    noOpenAlerts: 'తెరిచిన షిఫ్ట్ అలర్ట్‌లు లేవు.',
+    acknowledge: 'గుర్తించండి',
+    resolve: 'పరిష్కరించండి',
+    standbyPoolHeading: 'స్టాండ్‌బై ప్రత్యామ్నాయ పూల్',
+    refreshPool: 'పూల్ రిఫ్రెష్',
+    refreshing: 'రిఫ్రెష్ అవుతోంది…',
+    retrying: 'ప్రయత్నిస్తోంది…',
+    readOnly: 'రీడ్-ఓన్లీ',
+    signInForStandby: 'స్టాండ్‌బై సిబ్బంది లభ్యత చూడటానికి కొనుగోలుదారు సెషన్‌తో సైన్-ఇన్ చేయండి.',
+    standbyLoadErrorFallback: 'స్టాండ్‌బై పూల్ లోడ్ కాలేదు — మళ్లీ ప్రయత్నించండి',
+    noStandbyConfigured: 'స్టాండ్‌బై పూల్ ఎంట్రీలు లేవు.',
+    shiftCloseHeading: 'అపెండ్-ఓన్లీ షిఫ్ట్ క్లోజ్ రికార్డ్',
+    shiftCloseDescSynced:
+      'ధృవీకరించిన హాజరుతో సింక్ అయిన షిఫ్ట్ క్లోజ్ రికార్డ్. కొనుగోలుదారులు మరియు ఏజెన్సీలు సమర్పించవచ్చు లేదా వివాదం చేయవచ్చు; ADMIN మాత్రమే FINANCE_APPROVED ఆమోదించగలరు.',
+    shiftCloseDescPending:
+      'షిఫ్ట్ క్లోజ్ రికార్డ్ (లైవ్ హాజరు ఫీడ్ కోసం వేచి ఉంది). కొనుగోలుదారులు మరియు ఏజెన్సీలు సమర్పించవచ్చు; ADMIN మాత్రమే FINANCE_APPROVED ఆమోదించగలరు.',
+    livePrefix: 'LIVE',
+    disabledDemoBooking: 'నిలిపివేయబడింది — డెమో బుకింగ్',
+    demoCloseNote:
+      'డెమో బుకింగ్‌లపై ఫైనాన్స్ షిఫ్ట్ క్లోజ్ నిలిపివేయబడింది. సమర్పించడానికి లైవ్ బుకింగ్ UUID ఎంచుకోండి.',
+    approvedHeadcountLabel: 'ఆమోదించిన సంఖ్య',
+    approvedHeadcountPlaceholder: 'ధృవీకరించిన సంఖ్య నమోదు చేయండి',
+    statusLabel: 'స్థితి',
+    notesLabel: 'గమనికలు (ఫోన్/PAN/ఆధార్ వద్దు)',
+    notesPlaceholder: 'ఉదా. గేట్ 2 లెక్క సరిపోయింది',
+    submitting: 'సమర్పిస్తోంది…',
+    recordShiftClose: 'షిఫ్ట్ క్లోజ్ నమోదు చేయండి',
+    errNeedBooking: 'లైవ్ ఫైనాన్స్ షిఫ్ట్ క్లోజ్ కోసం చెల్లుబాటు అయ్యే బుకింగ్ UUID ఎంచుకోండి.',
+    errAdminOnlyApprove: 'FINANCE_APPROVED షిఫ్ట్ క్లోజ్‌ను ADMIN మాత్రమే ఆమోదించగలరు.',
+    errEmptyHeadcount: 'షిఫ్ట్ క్లోజ్ ముందు ధృవీకరించిన సంఖ్య (0–10,000) నమోదు చేయండి.',
+    errInvalidHeadcount: 'ఆమోదించిన సంఖ్య 0 నుండి 10,000 మధ్య పూర్ణాంకం అయి ఉండాలి.',
+    errNotesTooLong: 'గమనికలు 300 అక్షరాలు లేదా అంతకంటే తక్కువ ఉండాలి.',
+    errNotesPii: 'గమనికల నుండి ఫోన్ నంబర్లు, ఆధార్ లేదా PAN తొలగించండి.',
+    closeSuccessLabel: 'నమోదైంది',
+    headcountUnit: 'సిబ్బంది',
+    refPrefix: 'రిఫరెన్స్',
+    positionsNeedStandbySingular: 'స్థానానికి స్టాండ్‌బై అవసరం',
+    positionsNeedStandbyPlural: 'స్థానాలకు స్టాండ్‌బై అవసరం',
+  },
+  hi: {
+    hospitalityRoleFallback: 'आतिथ्य भूमिका',
+    unavailableShort: 'उपलब्ध नहीं',
+    previewSnapshot: 'प्रीव्यू स्नैपशॉट',
+    commandPrefix: 'होटल बायर · कमांड',
+    statusLoading: 'लोड हो रहा है…',
+    statusUnavailable: '○ डेटा उपलब्ध नहीं',
+    onTrack: 'समय पर',
+    gapPrefix: 'कमी',
+    covered: 'पूर्ण',
+    syncing: 'सिंक हो रहा है…',
+    refreshLive: 'लाइव रीफ़्रेश',
+    liveSelectEvent: 'LIVE · इवेंट चुनें या फ़ीड की प्रतीक्षा में',
+    liveAlertsPreview: 'LIVE अलर्ट · हेडकाउंट प्रीव्यू',
+    summaryFailedPrefix: 'डेटा उपलब्ध नहीं — उपस्थिति सारांश अनुरोध विफल रहा',
+    coverageFailedPrefix: 'डेटा उपलब्ध नहीं — वेन्यू कवरेज फ़ीड विफल रहा',
+    retry: 'पुनः प्रयास करें',
+    retrySync: 'सिंक पुनः प्रयास करें',
+    stalePrefix: 'पृष्ठभूमि 15s रीफ़्रेश बाधित हुआ',
+    staleSuffix: 'अंतिम सत्यापित स्नैपशॉट दिखाया जा रहा है।',
+    unknownNotZeroBanner:
+      'अज्ञात का अर्थ शून्य नहीं है — सत्यापित उपस्थिति फ़ीड की प्रतीक्षा है। प्रमाणित सत्र में प्रीव्यू संख्याएँ लोड नहीं होतीं; शिफ्ट क्लोज़ दर्ज करने से पहले सत्यापित संख्या स्पष्ट रूप से दर्ज करें।',
+    unknownNotZeroShort: 'अज्ञात का अर्थ शून्य नहीं है — सत्यापित उपस्थिति फ़ीड की प्रतीक्षा है।',
+    allRolesLabel: 'सभी भूमिकाएँ',
+    pipelineOffered: 'प्रस्तावित',
+    pipelineAccepted: 'स्वीकृत',
+    pipelinePresent: 'फ़्लोर पर उपस्थित',
+    pipelineCompleted: 'पूर्ण',
+    closeLabel: 'क्लोज़',
+    seatsUnit: 'सीटें',
+    evidenceVerified: 'साक्ष्य सत्यापित',
+    evidenceUnverified: 'असत्यापित साक्ष्य',
+    noFinanceCloseYet: 'अभी तक कोई फ़ाइनेंस शिफ्ट क्लोज़ दर्ज नहीं हुआ',
+    verifiedArrivalsHeading: 'सत्यापित आगमन',
+    crewArrivalRateAria: 'क्रू आगमन दर',
+    staffingCoverageHeading: 'स्टाफ़िंग कवरेज',
+    rolesUnit: 'भूमिकाएँ',
+    liveCoverageHeading: 'लाइव वेन्यू कवरेज (M3 k≥5 गोपनीयता)',
+    liveCoverageDesc:
+      '5 से कम कर्मियों की गिनती गोपनीयता हेतु बैंड (<5) में दिखती है। अनमैप्ड ज़ोन अज्ञात दिखते हैं।',
+    windowDaysSuffix: 'दिन विंडो',
+    mappedVenueFallback: 'मैप्ड वेन्यू',
+    zonePrefix: 'ज़ोन',
+    unmappedZoneText: 'अनमैप्ड ज़ोन (जियोफ़ेंस कॉन्फ़िग नहीं)',
+    committedLabel: 'निर्धारित',
+    assignedBandLabel: 'आवंटित बैंड',
+    arrivedBandLabel: 'आगमन बैंड',
+    shortfallBandLabel: 'कमी बैंड',
+    m3PrivacyActive: 'M3 गोपनीयता k<5 सक्रिय',
+    noCoverageBookings: 'चयनित कवरेज विंडो में कोई बुकिंग नहीं है।',
+    inspectingMuster: 'मस्टर देख रहे हैं',
+    loadMuster: 'मस्टर लोड करें',
+    ganttTitle: 'वेन्यू क्रू कवरेज (4 PM – 12 AM IST)',
+    timeIntervalsHeading: 'समय अंतराल और रिक्त स्थान',
+    allRolesCovered: 'सभी भूमिकाएँ पूर्ण',
+    unknownEta: 'ETA अज्ञात',
+    liveAlertsHeading: 'लाइव वर्कर शिफ्ट अलर्ट',
+    alertsSuffix: 'अलर्ट',
+    signInRequired: 'साइन-इन आवश्यक',
+    signInForAlerts: 'रीयल-टाइम देरी और SOS अलर्ट के लिए सक्रिय बायर सत्र से साइन इन करें।',
+    noOpenAlerts: 'कोई खुला शिफ्ट अलर्ट दर्ज नहीं है।',
+    acknowledge: 'स्वीकार करें',
+    resolve: 'समाधान करें',
+    standbyPoolHeading: 'स्टैंडबाय प्रतिस्थापन पूल',
+    refreshPool: 'पूल रीफ़्रेश',
+    refreshing: 'रीफ़्रेश हो रहा है…',
+    retrying: 'प्रयास जारी…',
+    readOnly: 'केवल पढ़ने योग्य',
+    signInForStandby: 'स्टैंडबाय क्रू उपलब्धता देखने के लिए सक्रिय बायर सत्र से साइन इन करें।',
+    standbyLoadErrorFallback: 'स्टैंडबाय पूल लोड नहीं हो सका — पुनः प्रयास करें',
+    noStandbyConfigured: 'कोई स्टैंडबाय पूल प्रविष्टि कॉन्फ़िगर नहीं है।',
+    shiftCloseHeading: 'अपेंड-ओनली शिफ्ट क्लोज़ रिकॉर्ड',
+    shiftCloseDescSynced:
+      'सत्यापित उपस्थिति से सिंक अपेंड-ओनली शिफ्ट क्लोज़ रिकॉर्ड। बायर व एजेंसी सबमिट या विवाद कर सकते हैं; केवल ADMIN FINANCE_APPROVED स्वीकृत कर सकता है।',
+    shiftCloseDescPending:
+      'अपेंड-ओनली शिफ्ट क्लोज़ रिकॉर्ड (लाइव उपस्थिति फ़ीड लंबित)। बायर व एजेंसी सबमिट कर सकते हैं; केवल ADMIN FINANCE_APPROVED स्वीकृत कर सकता है।',
+    livePrefix: 'LIVE',
+    disabledDemoBooking: 'अक्षम — डेमो बुकिंग',
+    demoCloseNote:
+      'डेमो बुकिंग पर फ़ाइनेंस शिफ्ट क्लोज़ अक्षम है। रिकॉर्ड सबमिट करने के लिए लाइव बुकिंग UUID चुनें।',
+    approvedHeadcountLabel: 'स्वीकृत संख्या',
+    approvedHeadcountPlaceholder: 'सत्यापित संख्या दर्ज करें',
+    statusLabel: 'स्थिति',
+    notesLabel: 'टिप्पणी (फ़ोन/PAN/आधार नहीं)',
+    notesPlaceholder: 'उदा. गेट 2 मिलान पूर्ण',
+    submitting: 'सबमिट हो रहा है…',
+    recordShiftClose: 'शिफ्ट क्लोज़ दर्ज करें',
+    errNeedBooking: 'लाइव फ़ाइनेंस शिफ्ट क्लोज़ के लिए वैध बुकिंग UUID चुनें।',
+    errAdminOnlyApprove: 'केवल ADMIN ही FINANCE_APPROVED शिफ्ट क्लोज़ स्वीकृत कर सकता है।',
+    errEmptyHeadcount: 'शिफ्ट क्लोज़ दर्ज करने से पहले सत्यापित संख्या (0–10,000) लिखें।',
+    errInvalidHeadcount: 'स्वीकृत संख्या 0 से 10,000 के बीच पूर्णांक होनी चाहिए।',
+    errNotesTooLong: 'टिप्पणी 300 अक्षरों या उससे कम होनी चाहिए।',
+    errNotesPii: 'टिप्पणी से फ़ोन नंबर, आधार या PAN हटाएँ।',
+    closeSuccessLabel: 'दर्ज किया गया',
+    headcountUnit: 'हेडकाउंट',
+    refPrefix: 'संदर्भ',
+    positionsNeedStandbySingular: 'पद पर स्टैंडबाय आवश्यक',
+    positionsNeedStandbyPlural: 'पदों पर स्टैंडबाय आवश्यक',
+  },
+};
+
+export function formatRoleCodeLabel(roleCode: string, lang: SupportedLang = 'en'): string {
   const trimmed = roleCode.trim();
-  if (!trimmed) return 'Hospitality Role';
+  if (!trimmed) return MUSTER_COPY[lang].hospitalityRoleFallback;
   return trimmed
     .toLowerCase()
     .split(/[_\s-]+/)
@@ -149,29 +572,30 @@ export function formatRoleCodeLabel(roleCode: string): string {
     .join(' ');
 }
 
-function formatIstShortTime(iso: string): string {
+function formatIstShortTime(iso: string, lang: SupportedLang = 'en'): string {
   const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return 'Unavailable';
+  if (!Number.isFinite(ms)) return MUSTER_COPY[lang].unavailableShort;
+  const locale = LOCALE_BY_LANG[lang] ?? 'en-IN';
   try {
-    const parts = new Intl.DateTimeFormat('en-CA', {
+    const formatted = new Intl.DateTimeFormat(locale, {
       timeZone: 'Asia/Kolkata',
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,
-    }).formatToParts(new Date(ms));
-    const h = parts.find((p) => p.type === 'hour')?.value ?? '';
-    const m = parts.find((p) => p.type === 'minute')?.value ?? '';
-    return h && m ? `${h}:${m} IST` : iso.slice(11, 16) + ' UTC';
+      numberingSystem: 'latn',
+    }).format(new Date(ms));
+    return formatted ? `${formatted} IST` : iso.slice(11, 16) + ' UTC';
   } catch {
     return iso.slice(11, 16) + ' UTC';
   }
 }
 
-function formatIstTimestampFromIso(iso?: string | null): string {
+function formatIstTimestampFromIso(iso?: string | null, lang: SupportedLang = 'en'): string {
   const ms = iso ? Date.parse(iso) : Date.now();
-  if (!Number.isFinite(ms)) return 'Unavailable';
+  if (!Number.isFinite(ms)) return MUSTER_COPY[lang].unavailableShort;
+  const locale = LOCALE_BY_LANG[lang] ?? 'en-IN';
   try {
-    const parts = new Intl.DateTimeFormat('en-CA', {
+    const formatted = new Intl.DateTimeFormat(locale, {
       timeZone: 'Asia/Kolkata',
       year: 'numeric',
       month: '2-digit',
@@ -179,9 +603,9 @@ function formatIstTimestampFromIso(iso?: string | null): string {
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,
-    }).formatToParts(new Date(ms));
-    const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
-    return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')} IST`;
+      numberingSystem: 'latn',
+    }).format(new Date(ms));
+    return `${formatted} IST`;
   } catch {
     return new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
   }
@@ -196,15 +620,16 @@ function toIstMinutesOfDay(iso: string): number | null {
 }
 
 export function mapAttendanceSummaryRowsToMusterRows(
-  rows: readonly ClientAttendanceSummaryRoleRow[]
+  rows: readonly ClientAttendanceSummaryRoleRow[],
+  lang: SupportedLang = 'en'
 ): MusterRoleRow[] {
   return rows.map((row) => ({
     roleCode: row.roleCode,
-    roleLabel: formatRoleCodeLabel(row.roleCode),
+    roleLabel: formatRoleCodeLabel(row.roleCode, lang),
     committed: row.committed,
     arrived: row.arrived,
     replacementEta: row.replacementEta,
-    updatedAt: formatIstShortTime(row.updatedAt),
+    updatedAt: formatIstShortTime(row.updatedAt, lang),
   }));
 }
 
@@ -229,12 +654,14 @@ export function mapCoverageItemsToGanttRows(
           : item.coverageBand === 'HIGH'
             ? 'petrol'
             : 'brass';
+    const suppressCount =
+      item.coverageBand === 'SUPPRESSED' || item.coverageBand === 'UNKNOWN';
     return {
       id: item.bookingId,
       roleLabel: item.zoneCode
         ? `${formatRoleCodeLabel(item.roleCode)} · ${item.zoneCode}`
         : formatRoleCodeLabel(item.roleCode),
-      crewCount: item.committedHeadcount,
+      crewCount: (suppressCount ? undefined : item.committedHeadcount) as number,
       startMin,
       endMin,
       tone,
@@ -294,7 +721,10 @@ export function BuyerMusterPanel({
   onSelectBooking,
   onCurrentSessionRevoked,
 }: BuyerMusterPanelProps) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
+  const titleId = useId();
+  const copy = MUSTER_COPY[lang] ?? MUSTER_COPY.en;
+  const bandLabels = COVERAGE_BAND_LABELS[lang] ?? COVERAGE_BAND_LABELS.en;
   const [mode, setMode] = useState<PilotOpsMode>('OFFLINE');
   const [alerts, setAlerts] = useState<ShiftAlertRecord[]>([]);
   const [standby, setStandby] = useState<StandbyPoolRecord[]>([]);
@@ -309,7 +739,7 @@ export function BuyerMusterPanel({
   const [closeNotes, setCloseNotes] = useState<string>('');
   const [standbyRetrying, setStandbyRetrying] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
-  const [lastFetchedAt, setLastFetchedAt] = useState<string | null>(null);
+  const [lastFetchedIso, setLastFetchedIso] = useState<string | null>(null);
 
   // Live attendance summary & venue coverage state
   const [liveSummaryRows, setLiveSummaryRows] = useState<ClientAttendanceSummaryRoleRow[] | null>(
@@ -345,17 +775,32 @@ export function BuyerMusterPanel({
   }, [bookingId, pickedBookingId]);
 
   const mappedLiveMusterRows = useMemo(
-    () => (liveSummaryRows ? mapAttendanceSummaryRowsToMusterRows(liveSummaryRows) : []),
-    [liveSummaryRows]
+    () => (liveSummaryRows ? mapAttendanceSummaryRowsToMusterRows(liveSummaryRows, lang) : []),
+    [liveSummaryRows, lang]
   );
 
   const activeRows = rows ?? (isLiveSession ? mappedLiveMusterRows : PREVIEW_MUSTER_ROWS);
   const headcountsArePreview = !rows && !isLiveSession;
-  const liveFeedUnavailable = isLiveSession && !rows && mappedLiveMusterRows.length === 0;
-  const attendanceDataUnavailable = liveFeedUnavailable || (isLiveSession && activeRows.length === 0);
+  const isAttendanceLoading =
+    isLiveSession &&
+    !hasExplicitRowsProp &&
+    (liveSummaryLoading || coverageLoading) &&
+    mappedLiveMusterRows.length === 0;
+  const liveFeedUnavailable =
+    isLiveSession &&
+    !rows &&
+    !liveSummaryLoading &&
+    !coverageLoading &&
+    mappedLiveMusterRows.length === 0;
+  const attendanceDataUnavailable =
+    !liveSummaryLoading &&
+    !coverageLoading &&
+    (liveFeedUnavailable || (isLiveSession && activeRows.length === 0));
+  const hideUnverifiedTotals = attendanceDataUnavailable || isAttendanceLoading;
   const usingPreview = !isLiveSession && !rows;
+  const lastFetchedLabel = lastFetchedIso ? formatIstTimestampFromIso(lastFetchedIso, lang) : null;
   const resolvedSnapshotLabel =
-    snapshotLabel ?? (usingPreview ? 'Preview snapshot' : lastFetchedAt ?? 'Unavailable');
+    snapshotLabel ?? (usingPreview ? copy.previewSnapshot : lastFetchedLabel ?? copy.unavailableShort);
   const hasAuthoritativeBooking = Boolean(
     effectiveBookingId && isAuthoritativeShiftId(effectiveBookingId)
   );
@@ -406,7 +851,7 @@ export function BuyerMusterPanel({
     setStandbyRetrying(false);
     setUpdatingId(null);
     if (!authToken) {
-      setLastFetchedAt(null);
+      setLastFetchedIso(null);
       setMode('OFFLINE');
       return;
     }
@@ -435,7 +880,7 @@ export function BuyerMusterPanel({
         setStandbyError(null);
       } else {
         setStandby([]);
-        setStandbyError(standbyRes.error || 'Unable to load standby pool — retry');
+        setStandbyError(standbyRes.error || copy.standbyLoadErrorFallback);
       }
       if (closesRes) {
         if (closesRes.ok) {
@@ -447,7 +892,7 @@ export function BuyerMusterPanel({
       }
       if (alertsRes.ok || standbyRes.ok || closesRes?.ok) {
         setMode('LIVE');
-        setLastFetchedAt((prev) => prev ?? formatIstTimestampFromIso());
+        setLastFetchedIso((prev) => prev ?? new Date().toISOString());
       } else {
         setMode('OFFLINE');
       }
@@ -560,7 +1005,7 @@ export function BuyerMusterPanel({
 
       if (anyOk) {
         setMode('LIVE');
-        setLastFetchedAt(formatIstTimestampFromIso(latestAsOf));
+        setLastFetchedIso(latestAsOf ?? new Date().toISOString());
       }
     },
     [
@@ -628,30 +1073,30 @@ export function BuyerMusterPanel({
     setCloseError(null);
     setCloseSuccess(null);
     if (!authToken || !effectiveBookingId || !hasAuthoritativeBooking) {
-      setCloseError('Select an authoritative booking UUID while signed in to submit a live finance shift close.');
+      setCloseError(copy.errNeedBooking);
       return;
     }
     if (!isAdminRole && closeStatus === 'FINANCE_APPROVED') {
-      setCloseError('Only ADMIN may approve FINANCE_APPROVED shift closes.');
+      setCloseError(copy.errAdminOnlyApprove);
       return;
     }
     const rawHeadcount = closeHeadcount.trim();
     if (!rawHeadcount) {
-      setCloseError('Enter an explicit verified headcount (0–10,000) before recording Shift Close.');
+      setCloseError(copy.errEmptyHeadcount);
       return;
     }
     const parsedCount = Number(rawHeadcount);
     if (!Number.isSafeInteger(parsedCount) || parsedCount < 0 || parsedCount > 10_000) {
-      setCloseError('Approved headcount must be a whole number between 0 and 10,000.');
+      setCloseError(copy.errInvalidHeadcount);
       return;
     }
     const trimmedNotes = closeNotes.trim();
     if (trimmedNotes.length > 300) {
-      setCloseError('Notes must be 300 characters or fewer.');
+      setCloseError(copy.errNotesTooLong);
       return;
     }
     if (trimmedNotes && containsRawPiiInNotes(trimmedNotes)) {
-      setCloseError('Remove raw phone numbers, Aadhaar, or PAN identifiers from notes.');
+      setCloseError(copy.errNotesPii);
       return;
     }
     const gen = sessionGenRef.current;
@@ -674,7 +1119,7 @@ export function BuyerMusterPanel({
       setShiftCloses((prev) => [res.data, ...prev]);
       setCloseNotes('');
       setCloseSuccess(
-        `Recorded ${res.data.status} (${res.data.approvedHeadcount} headcount · ref ${res.data.id.slice(0, 8)}).`
+        `${copy.closeSuccessLabel} ${res.data.status} (${res.data.approvedHeadcount} ${copy.headcountUnit} · ${copy.refPrefix} ${res.data.id.slice(0, 8)}).`
       );
       setMode('LIVE');
       void loadLiveFeeds({ background: true });
@@ -697,7 +1142,7 @@ export function BuyerMusterPanel({
         setMode('LIVE');
       } else {
         setStandby([]);
-        setStandbyError(standbyRes.error || 'Unable to load standby pool — retry');
+        setStandbyError(standbyRes.error || copy.standbyLoadErrorFallback);
       }
     } finally {
       if (sessionGenRef.current === gen) setStandbyRetrying(false);
@@ -735,18 +1180,29 @@ export function BuyerMusterPanel({
   const badgeLabel =
     mode === 'LIVE'
       ? liveFeedUnavailable
-        ? 'LIVE · Select event or awaiting feed'
+        ? copy.liveSelectEvent
         : headcountsArePreview
-          ? 'LIVE ALERTS · Headcounts preview'
+          ? copy.liveAlertsPreview
           : LIVE_BADGE_LABEL
       : OFFLINE_BADGE_LABEL;
 
-  const liveSummaryRow = liveSummaryRows?.[0] ?? null;
+  const livePipelineSummary = useMemo(() => {
+    if (!liveSummaryRows || liveSummaryRows.length === 0) return null;
+    return liveSummaryRows.reduce(
+      (acc, r) => ({
+        offered: acc.offered + Math.max(0, r.offered),
+        accepted: acc.accepted + Math.max(0, r.accepted),
+        present: acc.present + Math.max(0, r.present),
+        completed: acc.completed + Math.max(0, r.completed),
+      }),
+      { offered: 0, accepted: 0, present: 0, completed: 0 }
+    );
+  }, [liveSummaryRows]);
 
   return (
     <section
       data-testid="buyer-muster-panel"
-      aria-labelledby="muster-panel-title"
+      aria-labelledby={titleId}
       className="space-y-4 min-w-0"
     >
       <SurfaceCard as="div" elevation={1} padding="md" className="space-y-5 min-w-0">
@@ -754,10 +1210,10 @@ export function BuyerMusterPanel({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-1 min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)] tabular-nums">
-                Hotel Buyer · Command · {usingPreview ? t('muster.previewSource') : t('muster.liveSource')} · {resolvedSnapshotLabel}
+                {copy.commandPrefix} · {usingPreview ? t('muster.previewSource') : t('muster.liveSource')} · {resolvedSnapshotLabel}
               </p>
               <h2
-                id="muster-panel-title"
+                id={titleId}
                 className="font-display text-2xl font-semibold tracking-tight text-[var(--ao-ink)] flex items-center gap-2 min-w-0"
               >
                 <Users className="h-5 w-5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
@@ -766,13 +1222,15 @@ export function BuyerMusterPanel({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <StatusPill
-                tone={attendanceDataUnavailable ? 'neutral' : totals.shortfall > 0 ? 'warn' : 'success'}
+                tone={isAttendanceLoading || attendanceDataUnavailable ? 'neutral' : totals.shortfall > 0 ? 'warn' : 'success'}
                 label={
-                  attendanceDataUnavailable
-                    ? '○ Data unavailable'
-                    : totals.shortfall > 0
-                      ? `Gap: ${totals.shortfall}`
-                      : 'On Track'
+                  isAttendanceLoading
+                    ? copy.statusLoading
+                    : attendanceDataUnavailable
+                      ? copy.statusUnavailable
+                      : totals.shortfall > 0
+                        ? `${copy.gapPrefix}: ${totals.shortfall}`
+                        : copy.onTrack
                 }
                 showDot={false}
               />
@@ -794,7 +1252,7 @@ export function BuyerMusterPanel({
                   leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
                   className="min-h-11 text-xs"
                 >
-                  {liveSummaryLoading || coverageLoading ? 'Syncing…' : 'Refresh Live'}
+                  {liveSummaryLoading || coverageLoading ? copy.syncing : copy.refreshLive}
                 </Button>
               )}
             </div>
@@ -830,8 +1288,8 @@ export function BuyerMusterPanel({
             data-testid="muster-live-summary-error"
             className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-danger-fg)]"
           >
-            <span className="min-w-0">
-              Data unavailable — attendance summary request failed ({liveSummaryError}).
+            <span className="min-w-0 break-words">
+              {copy.summaryFailedPrefix} ({liveSummaryError}).
             </span>
             <Button
               type="button"
@@ -839,7 +1297,7 @@ export function BuyerMusterPanel({
               onClick={() => void loadLiveFeeds({ background: false })}
               className="min-h-11 text-xs"
             >
-              Retry
+              {copy.retry}
             </Button>
           </div>
         )}
@@ -850,8 +1308,8 @@ export function BuyerMusterPanel({
             data-testid="muster-live-stale-notice"
             className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-warn-fg)]"
           >
-            <span className="min-w-0">
-              Background 15s refresh interrupted ({liveSummaryStaleError ?? coverageStaleError}) — showing last verified snapshot.
+            <span className="min-w-0 break-words">
+              {copy.stalePrefix} ({liveSummaryStaleError ?? coverageStaleError}) — {copy.staleSuffix}
             </span>
             <Button
               type="button"
@@ -859,100 +1317,114 @@ export function BuyerMusterPanel({
               onClick={() => void loadLiveFeeds({ background: false })}
               className="min-h-11 text-xs"
             >
-              Retry Sync
+              {copy.retrySync}
             </Button>
           </div>
         )}
 
-        {attendanceDataUnavailable && !liveSummaryLoading && (
+        {attendanceDataUnavailable && (
           <div
-            role="note"
+            role="status"
             data-testid="muster-live-unavailable-notice"
             className="flex items-start gap-2.5 px-3.5 py-2.5 bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-warn-fg)]"
           >
             <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-            <span>
-              Unknown is not zero — awaiting verified attendance feed. Preview muster numbers are never loaded into authenticated sessions; enter verified headcount explicitly before recording Shift Close.
-            </span>
+            <span>{copy.unknownNotZeroBanner}</span>
           </div>
         )}
 
-        {isLiveSession && !hasExplicitRowsProp && liveSummaryRow && (
+        {isLiveSession && !hasExplicitRowsProp && livePipelineSummary && liveSummaryRows && (
           <div
             data-testid="muster-live-pipeline-strip"
-            className="rounded-[var(--ao-radius-card)] bg-[var(--ao-surface)] border border-[var(--ao-border)] p-4 flex flex-wrap items-center justify-between gap-3"
+            className="rounded-[var(--ao-radius-card)] bg-[var(--ao-surface)] border border-[var(--ao-border)] p-4 space-y-2.5 min-w-0"
           >
-            <div className="flex flex-wrap items-center gap-4 text-xs tabular-nums">
-              <div>
-                <span className="text-[var(--ao-muted)]">Offered </span>
-                <span className="font-mono font-semibold text-[var(--ao-ink)]">
-                  {liveSummaryRow.offered}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-4 text-xs tabular-nums min-w-0">
+                <span className="font-semibold text-[var(--ao-ink)]">
+                  {liveSummaryRows.length === 1
+                    ? formatRoleCodeLabel(liveSummaryRows[0].roleCode, lang)
+                    : `${copy.allRolesLabel} (${liveSummaryRows.length})`}
                 </span>
+                <div>
+                  <span className="text-[var(--ao-muted)]">{copy.pipelineOffered} </span>
+                  <span className="font-mono font-semibold text-[var(--ao-ink)]">
+                    {livePipelineSummary.offered}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[var(--ao-muted)]">{copy.pipelineAccepted} </span>
+                  <span className="font-mono font-semibold text-[var(--ao-ink)]">
+                    {livePipelineSummary.accepted}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[var(--ao-muted)]">{copy.pipelinePresent} </span>
+                  <span className="font-mono font-semibold text-[var(--ao-petrol)]">
+                    {livePipelineSummary.present}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[var(--ao-muted)]">{copy.pipelineCompleted} </span>
+                  <span className="font-mono font-semibold text-[var(--ao-success-fg)]">
+                    {livePipelineSummary.completed}
+                  </span>
+                </div>
               </div>
-              <div>
-                <span className="text-[var(--ao-muted)]">Accepted </span>
-                <span className="font-mono font-semibold text-[var(--ao-ink)]">
-                  {liveSummaryRow.accepted}
-                </span>
-              </div>
-              <div>
-                <span className="text-[var(--ao-muted)]">On-Floor Present </span>
-                <span className="font-mono font-semibold text-[var(--ao-petrol)]">
-                  {liveSummaryRow.present}
-                </span>
-              </div>
-              <div>
-                <span className="text-[var(--ao-muted)]">Completed </span>
-                <span className="font-mono font-semibold text-[var(--ao-success-fg)]">
-                  {liveSummaryRow.completed}
-                </span>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {liveFinanceClose ? (
+                  <StatusPill
+                    tone={liveFinanceClose.evidenceVerified ? 'success' : 'warn'}
+                    label={`${copy.closeLabel} ${liveFinanceClose.status} · ${liveFinanceClose.approvedHeadcount} ${copy.seatsUnit} · ${
+                      liveFinanceClose.evidenceVerified ? copy.evidenceVerified : copy.evidenceUnverified
+                    }`}
+                    showDot={false}
+                    mono
+                  />
+                ) : (
+                  <span
+                    data-testid="muster-finance-close-null"
+                    className="inline-flex items-center gap-1.5 text-xs text-[var(--ao-muted)]"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{copy.noFinanceCloseYet}</span>
+                  </span>
+                )}
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              {liveFinanceClose ? (
-                <StatusPill
-                  tone={liveFinanceClose.evidenceVerified ? 'success' : 'warn'}
-                  label={`Close ${liveFinanceClose.status} · ${liveFinanceClose.approvedHeadcount} seats · ${
-                    liveFinanceClose.evidenceVerified ? 'Evidence verified' : 'Unverified evidence'
-                  }`}
-                  showDot={false}
-                  mono
-                />
-              ) : (
-                <span
-                  data-testid="muster-finance-close-null"
-                  className="inline-flex items-center gap-1.5 text-xs text-[var(--ao-muted)]"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>No finance shift close recorded yet</span>
-                </span>
-              )}
-            </div>
+            {liveSummaryRows.length > 1 && (
+              <div className="pt-2 border-t border-[var(--ao-border)] flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums text-[var(--ao-ink-soft)]">
+                {liveSummaryRows.map((row) => (
+                  <span key={row.roleCode} className="font-mono">
+                    {formatRoleCodeLabel(row.roleCode, lang)}: {row.offered}/{row.accepted}/{row.present}/{row.completed}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
         {/* Top row: Verified Arrivals + Staffing Coverage Bars */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
-          <div className="rounded-[var(--ao-radius-card)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 flex flex-col justify-between gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch min-w-0">
+          <div className="rounded-[var(--ao-radius-card)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 flex flex-col justify-between gap-4 min-w-0">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Verified Arrivals</h3>
+              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{copy.verifiedArrivalsHeading}</h3>
               <span className="text-[11px] font-mono text-[var(--ao-muted)] tabular-nums">
-                {attendanceDataUnavailable
+                {hideUnverifiedTotals
                   ? '— / —'
                   : totals.committed > 0
                     ? `${Math.round((totals.arrived / totals.committed) * 100)}%`
                     : '0%'}
               </span>
             </div>
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-4 min-w-0">
               <div className="shrink-0">
                 <ArrivalRadialRing
                   checkedIn={totals.arrived}
                   committed={totals.committed}
-                  label="Crew arrival rate"
+                  label={copy.crewArrivalRateAria}
                   size={112}
                   strokeWidth={10}
-                  unavailable={attendanceDataUnavailable}
+                  unavailable={hideUnverifiedTotals}
                 />
               </div>
               <div className="flex-1 space-y-2 text-xs min-w-0">
@@ -962,7 +1434,7 @@ export function BuyerMusterPanel({
                     data-testid="muster-total-committed"
                     className="font-mono font-semibold tabular-nums text-[var(--ao-ink)]"
                   >
-                    {attendanceDataUnavailable ? '— / —' : totals.committed}
+                    {hideUnverifiedTotals ? '— / —' : totals.committed}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
@@ -971,13 +1443,13 @@ export function BuyerMusterPanel({
                     data-testid="muster-total-arrived"
                     className="font-mono font-semibold tabular-nums text-[var(--ao-ink)]"
                   >
-                    {attendanceDataUnavailable ? '— / —' : totals.arrived}
+                    {hideUnverifiedTotals ? '— / —' : totals.arrived}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--ao-border)]">
                   <span
                     className={
-                      attendanceDataUnavailable
+                      hideUnverifiedTotals
                         ? 'font-medium text-[var(--ao-muted)]'
                         : totals.shortfall > 0
                           ? 'font-medium text-[var(--ao-danger-fg)]'
@@ -989,25 +1461,25 @@ export function BuyerMusterPanel({
                   <span
                     data-testid="muster-total-shortfall"
                     className={`font-mono font-semibold tabular-nums ${
-                      attendanceDataUnavailable
+                      hideUnverifiedTotals
                         ? 'text-[var(--ao-muted)]'
                         : totals.shortfall > 0
                           ? 'text-[var(--ao-danger-fg)]'
                           : 'text-[var(--ao-success-fg)]'
                     }`}
                   >
-                    {attendanceDataUnavailable ? '— / —' : totals.shortfall}
+                    {hideUnverifiedTotals ? '— / —' : totals.shortfall}
                   </span>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="rounded-[var(--ao-radius-card)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 flex flex-col gap-3">
+          <div className="rounded-[var(--ao-radius-card)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 flex flex-col gap-3 min-w-0">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Staffing Coverage</h3>
+              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{copy.staffingCoverageHeading}</h3>
               <span className="text-[11px] font-mono text-[var(--ao-muted)] tabular-nums">
-                {activeRows.length} roles
+                {activeRows.length} {copy.rolesUnit}
               </span>
             </div>
             {activeRows.length === 0 ? (
@@ -1065,17 +1537,15 @@ export function BuyerMusterPanel({
         {isLiveSession && !hasExplicitRowsProp && !isWorkerRole && (
           <div
             data-testid="muster-venue-coverage-section"
-            className="rounded-[var(--ao-radius-card)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 space-y-3"
+            className="rounded-[var(--ao-radius-card)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 space-y-3 min-w-0"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="text-sm font-semibold text-[var(--ao-ink)] flex items-center gap-1.5">
                   <MapPin className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
-                  <span>Live Venue Coverage (M3 k≥5 Band-Protected)</span>
+                  <span>{copy.liveCoverageHeading}</span>
                 </h3>
-                <p className="text-xs text-[var(--ao-ink-soft)]">
-                  Worker counts under 5 are privacy-suppressed to band labels (&lt;5). Unmapped zones display Unknown.
-                </p>
+                <p className="text-xs text-[var(--ao-ink-soft)]">{copy.liveCoverageDesc}</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {([7, 14] as const).map((days) => (
@@ -1090,7 +1560,7 @@ export function BuyerMusterPanel({
                         : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
                     }`}
                   >
-                    {days}d window
+                    {days}{copy.windowDaysSuffix}
                   </button>
                 ))}
               </div>
@@ -1111,14 +1581,16 @@ export function BuyerMusterPanel({
                 data-testid="muster-venue-coverage-error"
                 className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-danger-fg)]"
               >
-                <span>Data unavailable — venue coverage feed failed ({coverageError}).</span>
+                <span className="min-w-0 break-words">
+                  {copy.coverageFailedPrefix} ({coverageError}).
+                </span>
                 <Button
                   type="button"
                   variant="secondary"
                   onClick={() => void loadLiveFeeds({ background: false })}
                   className="min-h-11 text-xs"
                 >
-                  Retry
+                  {copy.retry}
                 </Button>
               </div>
             ) : !coverageItems || coverageItems.length === 0 ? (
@@ -1126,17 +1598,17 @@ export function BuyerMusterPanel({
                 data-testid="muster-venue-coverage-empty"
                 className="text-xs text-[var(--ao-ink-soft)] border border-dashed border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] p-4 text-center"
               >
-                No bookings in selected coverage window.
+                {copy.noCoverageBookings}
               </p>
             ) : (
               <ul className="divide-y divide-[var(--ao-border)] border border-[var(--ao-border)] bg-[var(--ao-surface)] rounded-[var(--ao-radius-md)]">
                 {coverageItems.map((item) => {
                   const isSelected = effectiveBookingId === item.bookingId;
                   const zoneText = item.venueMapped
-                    ? `${item.venueLabel ?? 'Mapped Venue'}${item.zoneCode ? ` · Zone ${item.zoneCode}` : ''}${
+                    ? `${item.venueLabel ?? copy.mappedVenueFallback}${item.zoneCode ? ` · ${copy.zonePrefix} ${item.zoneCode}` : ''}${
                         item.radiusMeters ? ` · ${item.radiusMeters}m` : ''
                       }`
-                    : 'Unmapped zone (no geofence config)';
+                    : copy.unmappedZoneText;
                   return (
                     <li
                       key={item.bookingId}
@@ -1150,21 +1622,21 @@ export function BuyerMusterPanel({
                           </span>
                           <StatusPill
                             tone={COVERAGE_BAND_TONE[item.coverageBand]}
-                            label={COVERAGE_BAND_LABEL[item.coverageBand]}
+                            label={bandLabels[item.coverageBand]}
                             showDot={false}
                             mono
                           />
                         </div>
                         <div className="text-xs text-[var(--ao-ink-soft)]">
-                          {formatRoleCodeLabel(item.roleCode)} · {zoneText}
+                          {formatRoleCodeLabel(item.roleCode, lang)} · {zoneText}
                         </div>
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono tabular-nums text-[var(--ao-muted)]">
-                          <span>Committed: {item.committedHeadcount}</span>
-                          <span>Assigned band: {item.workerCounts.assigned.band}</span>
-                          <span>Arrived band: {item.workerCounts.arrived.band}</span>
-                          <span>Shortfall band: {item.workerCounts.shortfall.band}</span>
+                          <span>{copy.committedLabel}: {item.committedHeadcount}</span>
+                          <span>{copy.assignedBandLabel}: {item.workerCounts.assigned.band}</span>
+                          <span>{copy.arrivedBandLabel}: {item.workerCounts.arrived.band}</span>
+                          <span>{copy.shortfallBandLabel}: {item.workerCounts.shortfall.band}</span>
                           {item.suppressed && (
-                            <span className="text-[var(--ao-warn-fg)]">M3 privacy k&lt;5 active</span>
+                            <span className="text-[var(--ao-warn-fg)]">{copy.m3PrivacyActive}</span>
                           )}
                         </div>
                       </div>
@@ -1174,7 +1646,7 @@ export function BuyerMusterPanel({
                         onClick={() => handleSelectCoverageBooking(item.bookingId)}
                         className="min-h-11 text-xs shrink-0"
                       >
-                        {isSelected ? 'Inspecting Muster' : 'Load Muster'}
+                        {isSelected ? copy.inspectingMuster : copy.loadMuster}
                       </Button>
                     </li>
                   );
@@ -1184,10 +1656,12 @@ export function BuyerMusterPanel({
           </div>
         )}
 
-        <VenueScheduleGantt
-          rows={resolvedScheduleRows}
-          title="Venue crew coverage (4 PM – 12 AM IST)"
-        />
+        <div className="overflow-x-auto min-w-0">
+          <VenueScheduleGantt
+            rows={resolvedScheduleRows}
+            title={copy.ganttTitle}
+          />
+        </div>
 
         {activeRows.length > 0 && (
           totals.shortfall > 0 ? (
@@ -1214,25 +1688,29 @@ export function BuyerMusterPanel({
         )}
 
         {/* Bottom row: Time Intervals & Uncovered Gaps Table */}
-        <div className="space-y-2.5">
+        <div className="space-y-2.5 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Time Intervals &amp; Uncovered Gaps</h3>
+            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{copy.timeIntervalsHeading}</h3>
             <span className="text-xs text-[var(--ao-muted)] tabular-nums">
-              {attendanceDataUnavailable
-                ? 'Unknown is not zero — awaiting verified attendance feed.'
-                : totals.shortfall > 0
-                  ? `${totals.shortfall} position${totals.shortfall === 1 ? '' : 's'} require standby fill`
-                  : 'All roles covered'}
+              {isAttendanceLoading
+                ? copy.statusLoading
+                : attendanceDataUnavailable
+                  ? copy.unknownNotZeroShort
+                  : totals.shortfall > 0
+                    ? `${totals.shortfall} ${totals.shortfall === 1 ? copy.positionsNeedStandbySingular : copy.positionsNeedStandbyPlural}`
+                    : copy.allRolesCovered}
             </span>
           </div>
           {activeRows.length === 0 ? (
             <div className="p-6 text-center text-sm text-[var(--ao-ink-soft)] border border-dashed border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)]">
-              {attendanceDataUnavailable
-                ? 'Unknown is not zero — awaiting verified attendance feed.'
-                : t('muster.emptyState')}
+              {isAttendanceLoading
+                ? copy.statusLoading
+                : attendanceDataUnavailable
+                  ? copy.unknownNotZeroShort
+                  : t('muster.emptyState')}
             </div>
           ) : (
-            <div className="overflow-x-auto border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
+            <div className="overflow-x-auto min-w-0 border border-[var(--ao-border)] rounded-[var(--ao-radius-md)]">
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
                   <tr className="bg-[var(--ao-tonal-soft)] border-b border-[var(--ao-border)] text-xs font-medium text-[var(--ao-ink-soft)]">
@@ -1269,16 +1747,16 @@ export function BuyerMusterPanel({
                         <td className="py-3 px-4 text-right whitespace-nowrap">
                           {shortfall > 0 ? (
                             <span className="font-mono text-xs font-semibold tabular-nums text-[var(--ao-danger-fg)]">
-                              Gap: {shortfall}
+                              {copy.gapPrefix}: {shortfall}
                             </span>
                           ) : (
                             <span className="font-mono text-xs font-semibold tabular-nums text-[var(--ao-success-fg)]">
-                              Covered
+                              {copy.covered}
                             </span>
                           )}
                         </td>
                         <td className="py-3 px-4 text-xs text-[var(--ao-ink-soft)]">
-                          {shortfall > 0 ? row.replacementEta ?? 'Unknown ETA' : t('muster.etaNotNeeded')}
+                          {shortfall > 0 ? row.replacementEta ?? copy.unknownEta : t('muster.etaNotNeeded')}
                         </td>
                         <td className="py-3 px-4 text-right font-mono text-xs text-[var(--ao-muted)] tabular-nums whitespace-nowrap">
                           {row.updatedAt}
@@ -1293,31 +1771,31 @@ export function BuyerMusterPanel({
         </div>
 
         {/* Live Worker Shift Alerts & Standby Replacement Pool */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 border-t border-[var(--ao-border)] pt-4">
-          <div className="rounded-[var(--ao-radius-card)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 space-y-3">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 border-t border-[var(--ao-border)] pt-4 min-w-0">
+          <div className="rounded-[var(--ao-radius-card)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 space-y-3 min-w-0">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Live Worker Shift Alerts</h3>
+              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{copy.liveAlertsHeading}</h3>
               <StatusPill
                 tone={mode === 'LIVE' ? (alerts.length > 0 ? 'warn' : 'success') : 'neutral'}
-                label={mode === 'LIVE' ? `${alerts.length} alerts` : 'Sign-in required'}
+                label={mode === 'LIVE' ? `${alerts.length} ${copy.alertsSuffix}` : copy.signInRequired}
                 showDot={false}
               />
             </div>
             {mode !== 'LIVE' ? (
               <p className="text-xs text-[var(--ao-ink-soft)] border border-dashed border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] p-3">
-                Sign in with an active buyer session to receive real-time running late and SOS swap alerts.
+                {copy.signInForAlerts}
               </p>
             ) : alertError ? (
               <div
                 role="alert"
                 data-testid="muster-alerts-error"
-                className="px-3 py-2.5 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-danger-fg)]"
+                className="px-3 py-2.5 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-danger-fg)] break-words"
               >
                 {alertError}
               </div>
             ) : alerts.length === 0 ? (
               <p className="text-xs text-[var(--ao-ink-soft)] border border-dashed border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] p-3">
-                No open shift alerts recorded.
+                {copy.noOpenAlerts}
               </p>
             ) : (
               <ul className="divide-y divide-[var(--ao-border)] border border-[var(--ao-border)] bg-[var(--ao-surface)] rounded-[var(--ao-radius-md)] text-xs">
@@ -1339,7 +1817,7 @@ export function BuyerMusterPanel({
                             onClick={() => void handleAlertTransition(alert.id, 'ACKNOWLEDGED')}
                             className="min-h-11 text-xs"
                           >
-                            Acknowledge
+                            {copy.acknowledge}
                           </Button>
                         )}
                         <Button
@@ -1348,7 +1826,7 @@ export function BuyerMusterPanel({
                           onClick={() => void handleAlertTransition(alert.id, 'RESOLVED')}
                           className="min-h-11 text-xs"
                         >
-                          Resolve
+                          {copy.resolve}
                         </Button>
                       </div>
                     )}
@@ -1358,9 +1836,9 @@ export function BuyerMusterPanel({
             )}
           </div>
 
-          <div className="rounded-[var(--ao-radius-card)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 flex flex-col gap-3">
+          <div className="rounded-[var(--ao-radius-card)] bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] p-4 flex flex-col gap-3 min-w-0">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">Standby Replacement Pool</h3>
+              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">{copy.standbyPoolHeading}</h3>
               {mode === 'LIVE' && authToken ? (
                 <Button
                   variant="secondary"
@@ -1369,15 +1847,15 @@ export function BuyerMusterPanel({
                   onClick={() => void handleRetryStandby()}
                   className="min-h-11 text-xs"
                 >
-                  {standbyRetrying ? 'Refreshing…' : 'Refresh Pool'}
+                  {standbyRetrying ? copy.refreshing : copy.refreshPool}
                 </Button>
               ) : (
-                <StatusPill tone="neutral" label="Read-only" showDot={false} />
+                <StatusPill tone="neutral" label={copy.readOnly} showDot={false} />
               )}
             </div>
             {mode !== 'LIVE' ? (
               <p className="text-xs text-[var(--ao-ink-soft)] border border-dashed border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] p-3">
-                Sign in with an active buyer session to view standby crew availability and dispatch replacements.
+                {copy.signInForStandby}
               </p>
             ) : standbyError ? (
               <div
@@ -1385,7 +1863,9 @@ export function BuyerMusterPanel({
                 data-testid="muster-standby-error"
                 className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-danger-fg)]"
               >
-                <span>Unable to load standby pool — retry ({standbyError})</span>
+                <span className="min-w-0 break-words">
+                  {copy.standbyLoadErrorFallback} ({standbyError})
+                </span>
                 <Button
                   variant="secondary"
                   disabled={standbyRetrying}
@@ -1393,12 +1873,12 @@ export function BuyerMusterPanel({
                   onClick={() => void handleRetryStandby()}
                   className="min-h-11 text-xs"
                 >
-                  {standbyRetrying ? 'Retrying…' : 'Retry'}
+                  {standbyRetrying ? copy.retrying : copy.retry}
                 </Button>
               </div>
             ) : standby.length === 0 ? (
               <p className="text-xs text-[var(--ao-ink-soft)] border border-dashed border-[var(--ao-border-strong)] rounded-[var(--ao-radius-md)] p-3">
-                No standby pool entries configured.
+                {copy.noStandbyConfigured}
               </p>
             ) : (
               <ul className="divide-y divide-[var(--ao-border)] border border-[var(--ao-border)] bg-[var(--ao-surface)] rounded-[var(--ao-radius-md)] text-xs">
@@ -1423,25 +1903,25 @@ export function BuyerMusterPanel({
         {/* Wave B: Append-Only Finance Shift Close */}
         <div
           data-testid="finance-shift-close-section"
-          className="border-t border-[var(--ao-border)] pt-5 space-y-3"
+          className="border-t border-[var(--ao-border)] pt-5 space-y-3 min-w-0"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
+            <div className="min-w-0">
               <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
-                Append-only Shift Close Record
+                {copy.shiftCloseHeading}
               </h3>
               <p className="text-xs text-[var(--ao-ink-soft)]">
                 {isLiveSession && liveSummaryRows && liveSummaryRows.length > 0
-                  ? 'Append-only Shift Close Record — synced with verified attendance totals. Buyers and agencies may submit or dispute; only Admin may approve FINANCE_APPROVED.'
-                  : 'Append-only Shift Close Record (headcount lock pending live attendance feed). Buyers and agencies may submit or dispute; only Admin may approve FINANCE_APPROVED.'}
+                  ? copy.shiftCloseDescSynced
+                  : copy.shiftCloseDescPending}
               </p>
             </div>
             <StatusPill
               tone={authToken && hasAuthoritativeBooking ? 'success' : 'warn'}
               label={
                 authToken && hasAuthoritativeBooking
-                  ? `LIVE · ${effectiveBookingId?.slice(0, 8)}`
-                  : 'DISABLED — demo booking'
+                  ? `${copy.livePrefix} · ${effectiveBookingId?.slice(0, 8)}`
+                  : copy.disabledDemoBooking
               }
               showDot={false}
               mono
@@ -1453,19 +1933,19 @@ export function BuyerMusterPanel({
               role="note"
               className="px-3 py-2 bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-md text-xs text-[var(--ao-warn-fg)]"
             >
-              Finance shift close is disabled on demo bookings. Sign in and select a live booking UUID in Product Shell to submit an append-only close record.
+              {copy.demoCloseNote}
             </p>
           )}
 
           <form onSubmit={(e) => void handleSubmitShiftClose(e)} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <label className="space-y-1 text-xs font-medium text-[var(--ao-ink-soft)]">
-              <span>Approved Headcount</span>
+              <span>{copy.approvedHeadcountLabel}</span>
               <input
                 type="number"
                 min={0}
                 max={10000}
                 step={1}
-                placeholder="Enter verified count"
+                placeholder={copy.approvedHeadcountPlaceholder}
                 disabled={closeBusy || !authToken || !hasAuthoritativeBooking || isWorkerRole}
                 value={closeHeadcount}
                 onChange={(e) => setCloseHeadcount(e.target.value)}
@@ -1474,7 +1954,7 @@ export function BuyerMusterPanel({
               />
             </label>
             <label className="space-y-1 text-xs font-medium text-[var(--ao-ink-soft)]">
-              <span>Status</span>
+              <span>{copy.statusLabel}</span>
               <select
                 disabled={closeBusy || !authToken || !hasAuthoritativeBooking || isWorkerRole}
                 value={closeStatus}
@@ -1488,14 +1968,14 @@ export function BuyerMusterPanel({
               </select>
             </label>
             <label className="space-y-1 text-xs font-medium text-[var(--ao-ink-soft)]">
-              <span>Notes (no phone/PAN/Aadhaar)</span>
+              <span>{copy.notesLabel}</span>
               <input
                 type="text"
                 maxLength={300}
                 disabled={closeBusy || !authToken || !hasAuthoritativeBooking || isWorkerRole}
                 value={closeNotes}
                 onChange={(e) => setCloseNotes(e.target.value)}
-                placeholder="e.g. Gate 2 tally matched muster"
+                placeholder={copy.notesPlaceholder}
                 data-testid="shift-close-notes"
                 className="ao-focus w-full min-h-11 px-3 bg-[var(--ao-surface)] border border-[var(--ao-border-control)] rounded-md text-sm text-[var(--ao-ink)] disabled:bg-[var(--ao-tonal)] disabled:opacity-60"
               />
@@ -1509,15 +1989,15 @@ export function BuyerMusterPanel({
                 data-testid="shift-close-submit"
                 className="min-h-11"
               >
-                {closeBusy ? 'Submitting…' : 'Record Shift Close'}
+                {closeBusy ? copy.submitting : copy.recordShiftClose}
               </Button>
               {closeError && (
-                <span role="alert" className="text-xs text-[var(--ao-danger-fg)]">
+                <span role="alert" className="text-xs text-[var(--ao-danger-fg)] break-words">
                   {closeError}
                 </span>
               )}
               {closeSuccess && (
-                <span role="status" className="text-xs text-[var(--ao-success-fg)]">
+                <span role="status" aria-live="polite" className="text-xs text-[var(--ao-success-fg)] break-words">
                   {closeSuccess}
                 </span>
               )}
@@ -1529,7 +2009,7 @@ export function BuyerMusterPanel({
               {shiftCloses.slice(0, 8).map((sc) => (
                 <li key={sc.id} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-[var(--ao-ink)] tabular-nums">
-                    {sc.bookingId.slice(0, 8)} · {sc.actorRole} · {sc.approvedHeadcount} seats
+                    {sc.bookingId.slice(0, 8)} · {sc.actorRole} · {sc.approvedHeadcount} {copy.seatsUnit}
                     {sc.notes ? ` · ${sc.notes}` : ''}
                   </span>
                   <span className="font-mono text-[var(--ao-muted)]">{sc.status}</span>
