@@ -250,6 +250,40 @@ export type RevokeCookieSessionByRefResult =
   | { status: 'NOT_FOUND' }
   | { status: 'FORBIDDEN' };
 
+export interface AdminUserListItem {
+  id: string;
+  maskedEmail: string;
+  displayName: string;
+  role: ProductRole;
+  propertyId: string | null;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface AdminUserRoleCounts {
+  ALL: number;
+  ADMIN: number;
+  BUYER: number;
+  AGENCY: number;
+  WORKER: number;
+}
+
+export interface ListTenantUsersInput {
+  tenantId: string;
+  role?: ProductRole | 'ALL';
+  active?: 'all' | 'true' | 'false';
+  q?: string;
+  limit: number;
+  cursor?: string | null;
+}
+
+export interface ListTenantUsersResult {
+  items: AdminUserListItem[];
+  nextCursor: string | null;
+  total: number;
+  countsByRole: AdminUserRoleCounts;
+}
+
 export interface ProductRepository {
   readonly persistenceMode: 'memory' | 'postgres';
   findUsersByEmail(email: string, options?: { tenantId?: string }): Promise<ProductUserRecord[]>;
@@ -303,6 +337,7 @@ export interface ProductRepository {
     keepSessionDigest: string | null;
     nowIso: string;
   }): Promise<number>;
+  listTenantUsers(input: ListTenantUsersInput): Promise<ListTenantUsersResult>;
   getIdempotencyRecord(
     tenantId: string,
     actorId: string,
@@ -418,6 +453,42 @@ export function deriveSessionRefHandle(sessionDigest: string): string {
     .update(`${normalized}:ref`, 'utf8')
     .digest('hex');
   return `sess_${refHash.slice(0, 8)}`;
+}
+
+export function maskEmail(email: string): string {
+  const trimmed = email.trim().toLowerCase();
+  const atIdx = trimmed.indexOf('@');
+  if (atIdx <= 0 || atIdx === trimmed.length - 1) {
+    return '***@***';
+  }
+  const local = trimmed.slice(0, atIdx);
+  const domain = trimmed.slice(atIdx + 1);
+  const firstChar = local[0] ?? '*';
+  return `${firstChar}***@${domain}`;
+}
+
+export function encodeUserCursor(createdAt: string, id: string): string {
+  return Buffer.from(JSON.stringify([createdAt, id]), 'utf8').toString('base64url');
+}
+
+export function decodeUserCursor(cursor: string): [string, string] | null {
+  try {
+    const raw = Buffer.from(cursor, 'base64url').toString('utf8');
+    const parsed = JSON.parse(raw);
+    if (
+      Array.isArray(parsed) &&
+      parsed.length === 2 &&
+      typeof parsed[0] === 'string' &&
+      typeof parsed[1] === 'string' &&
+      Number.isFinite(Date.parse(parsed[0])) &&
+      parsed[1].length > 0
+    ) {
+      return [parsed[0], parsed[1]];
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export function assertAttendanceTimeWindow(
@@ -1115,6 +1186,90 @@ export function createInMemoryProductRepository(options?: {
         revokedCount += 1;
       }
       return revokedCount;
+    },
+
+    async listTenantUsers(input) {
+      const tid = input.tenantId.toLowerCase();
+      const allTenantUsers = Array.from(users.values()).filter(
+        (u) => u.tenantId.toLowerCase() === tid
+      );
+      const countsByRole: AdminUserRoleCounts = {
+        ALL: allTenantUsers.length,
+        ADMIN: 0,
+        BUYER: 0,
+        AGENCY: 0,
+        WORKER: 0,
+      };
+      for (const u of allTenantUsers) {
+        if (u.role in countsByRole) {
+          countsByRole[u.role] += 1;
+        }
+      }
+
+      let filtered = allTenantUsers;
+      if (input.role && input.role !== 'ALL') {
+        filtered = filtered.filter((u) => u.role === input.role);
+      }
+      if (input.active === 'true') {
+        filtered = filtered.filter((u) => u.active === true);
+      } else if (input.active === 'false') {
+        filtered = filtered.filter((u) => u.active === false);
+      }
+      if (input.q && input.q.trim()) {
+        const query = input.q.trim().toLowerCase();
+        filtered = filtered.filter(
+          (u) =>
+            u.displayName.toLowerCase().includes(query) ||
+            u.email.toLowerCase().includes(query)
+        );
+      }
+
+      filtered.sort(
+        (a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
+      );
+
+      const total = filtered.length;
+
+      let startIndex = 0;
+      if (input.cursor) {
+        const decoded = decodeUserCursor(input.cursor);
+        if (decoded) {
+          const [cursorCreatedAt, cursorId] = decoded;
+          const foundIdx = filtered.findIndex(
+            (u) =>
+              u.createdAt < cursorCreatedAt ||
+              (u.createdAt === cursorCreatedAt && u.id < cursorId)
+          );
+          if (foundIdx >= 0) {
+            startIndex = foundIdx;
+          } else {
+            startIndex = filtered.length;
+          }
+        }
+      }
+
+      const slice = filtered.slice(startIndex, startIndex + input.limit);
+      const hasMore = startIndex + input.limit < filtered.length;
+      const lastItem = slice[slice.length - 1];
+      const nextCursor =
+        hasMore && lastItem ? encodeUserCursor(lastItem.createdAt, lastItem.id) : null;
+
+      const items: AdminUserListItem[] = slice.map((u) => ({
+        id: u.id,
+        maskedEmail: maskEmail(u.email),
+        displayName: u.displayName,
+        role: u.role,
+        propertyId: u.propertyId ?? null,
+        active: u.active,
+        createdAt: u.createdAt,
+      }));
+
+      return {
+        items,
+        nextCursor,
+        total,
+        countsByRole,
+      };
     },
 
     async getIdempotencyRecord(tenantId, actorId, operation, key) {
@@ -2632,6 +2787,45 @@ export async function handleProductApiRequest(
         },
         currentSessionRevoked ? { 'Set-Cookie': buildClearSessionCookieHeader() } : undefined
       );
+      return true;
+    }
+
+    // 2f. GET /api/v1/admin/users (ADMIN role only — masked user directory)
+    if (method === 'GET' && pathname === '/api/v1/admin/users') {
+      ensureRole(claims, ['ADMIN']);
+      const rawRole = params.get('role')?.trim().toUpperCase() ?? 'ALL';
+      const validRoles = new Set(['ALL', 'ADMIN', 'BUYER', 'AGENCY', 'WORKER']);
+      if (!validRoles.has(rawRole)) {
+        sendJson(res, 400, { error: 'INVALID_ROLE' });
+        return true;
+      }
+      const rawActive = params.get('active')?.trim().toLowerCase() ?? 'all';
+      if (rawActive !== 'all' && rawActive !== 'true' && rawActive !== 'false') {
+        sendJson(res, 400, { error: 'INVALID_ACTIVE_FILTER' });
+        return true;
+      }
+      const rawLimit = Number.parseInt(params.get('limit') ?? '25', 10);
+      const safeLimit =
+        Number.isSafeInteger(rawLimit) && rawLimit >= 1 ? Math.min(rawLimit, 100) : 25;
+      const q = params.get('q')?.trim() ?? '';
+      const cursor = params.get('cursor')?.trim() || null;
+
+      const result = await ctx.repository.listTenantUsers({
+        tenantId: claims.tenantId,
+        role: rawRole as ProductRole | 'ALL',
+        active: rawActive as 'all' | 'true' | 'false',
+        q,
+        limit: safeLimit,
+        cursor,
+      });
+
+      sendJson(res, 200, {
+        items: result.items,
+        nextCursor: result.nextCursor,
+        total: result.total,
+        countsByRole: result.countsByRole,
+        persistenceMode: ctx.repository.persistenceMode,
+      });
       return true;
     }
 

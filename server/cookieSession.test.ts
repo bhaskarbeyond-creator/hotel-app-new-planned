@@ -1321,3 +1321,307 @@ test('[V4-08A.2-03] PG repository active session listing and selective revoke en
   assert.notEqual(DEV_TENANT_A, DEV_TENANT_B);
 });
 
+test('[V4-08B.1-01] GET /api/v1/admin/users authentication & role access control (401 unauth, 403 for non-ADMIN, 200 for ADMIN)', async () => {
+  await withControlledProductServer({}, async ({ port, passwords }) => {
+    // 1. Unauthenticated request -> 401 UNAUTHORIZED
+    const unauthRes = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/admin/users',
+    });
+    assert.equal(unauthRes.status, 401);
+    assert.equal(unauthRes.json.error, 'UNAUTHORIZED');
+
+    // Helper to log in and get session cookie
+    const login = async (email: string) => {
+      const res = await rawHttpRequest(port, {
+        method: 'POST',
+        path: '/api/v1/auth/login',
+        body: { email, password: passwords[email] },
+      });
+      assert.equal(res.status, 200);
+      return extractRawSessionCookieValue(getSetCookieHeaders(res.headers)[0]);
+    };
+
+    // 2. BUYER -> 403 FORBIDDEN
+    const buyerCookie = await login('buyer@grandpalace.demo');
+    const buyerRes = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/admin/users',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${buyerCookie}` },
+    });
+    assert.equal(buyerRes.status, 403);
+    assert.equal(buyerRes.json.error, 'FORBIDDEN');
+
+    // 3. AGENCY -> 403 FORBIDDEN
+    const agencyCookie = await login('agency@deccancrew.demo');
+    const agencyRes = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/admin/users',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${agencyCookie}` },
+    });
+    assert.equal(agencyRes.status, 403);
+    assert.equal(agencyRes.json.error, 'FORBIDDEN');
+
+    // 4. WORKER -> 403 FORBIDDEN
+    const workerCookie = await login('worker@deccancrew.demo');
+    const workerRes = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/admin/users',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${workerCookie}` },
+    });
+    assert.equal(workerRes.status, 403);
+    assert.equal(workerRes.json.error, 'FORBIDDEN');
+
+    // 5. ADMIN -> 200 OK
+    const adminCookie = await login('admin@atithiops.demo');
+    const adminRes = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/admin/users',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${adminCookie}` },
+    });
+    assert.equal(adminRes.status, 200);
+    assert.ok(Array.isArray(adminRes.json.items));
+    assert.ok(typeof adminRes.json.total === 'number');
+    assert.ok(typeof adminRes.json.countsByRole === 'object');
+  });
+});
+
+test('[V4-08B.1-02] Tenant isolation, maskedEmail privacy, zero passwordHash, filtering by role & active, and keyset pagination', async () => {
+  await withControlledProductServer({}, async ({ port, passwords }) => {
+    const login = async (email: string) => {
+      const res = await rawHttpRequest(port, {
+        method: 'POST',
+        path: '/api/v1/auth/login',
+        body: { email, password: passwords[email] },
+      });
+      assert.equal(res.status, 200);
+      return extractRawSessionCookieValue(getSetCookieHeaders(res.headers)[0]);
+    };
+
+    const adminCookieA = await login('admin@atithiops.demo');
+    const adminCookieB = await login('admin@royalcourt.demo');
+
+    // 1. Tenant A ADMIN sees ONLY Tenant A users, ZERO Tenant B users
+    const resA = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/admin/users',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${adminCookieA}` },
+    });
+    assert.equal(resA.status, 200);
+    const itemsA = resA.json.items as Array<Record<string, unknown>>;
+    assert.ok(itemsA.length > 0);
+    const rawJsonA = JSON.stringify(resA.json);
+    assert.equal(rawJsonA.includes('royalcourt.demo'), false, 'Tenant A ADMIN must NEVER see Tenant B users');
+    assert.equal(rawJsonA.includes(DEV_TENANT_B), false);
+
+    // 2. Tenant B ADMIN sees ONLY Tenant B users, ZERO Tenant A users
+    const resB = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/admin/users',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${adminCookieB}` },
+    });
+    assert.equal(resB.status, 200);
+    const itemsB = resB.json.items as Array<Record<string, unknown>>;
+    assert.ok(itemsB.length > 0);
+    const rawJsonB = JSON.stringify(resB.json);
+    assert.equal(rawJsonB.includes('grandpalace.demo'), false);
+    assert.equal(rawJsonB.includes('deccancrew.demo'), false);
+    assert.equal(rawJsonB.includes('atithiops.demo'), false);
+
+    // 3. Privacy checks: maskedEmail present, ZERO raw email or passwordHash
+    for (const item of itemsA) {
+      assert.ok(typeof item.id === 'string' && item.id.length > 0);
+      assert.ok(typeof item.maskedEmail === 'string' && item.maskedEmail.includes('***@'));
+      assert.ok(typeof item.displayName === 'string' && item.displayName.length > 0);
+      assert.ok(typeof item.role === 'string');
+      assert.ok(typeof item.active === 'boolean');
+      assert.ok(typeof item.createdAt === 'string');
+      assert.equal('email' in item, false, 'Raw email must NEVER be in directory output');
+      assert.equal('passwordHash' in item, false, 'passwordHash must NEVER be in directory output');
+      assert.equal('password_hash' in item, false);
+      assert.equal('password' in item, false);
+      assert.equal('token' in item, false);
+    }
+
+    // 4. Counts breakdown
+    const counts = resA.json.countsByRole as Record<string, number>;
+    assert.ok(typeof counts.ALL === 'number' && counts.ALL >= 4);
+    assert.ok(typeof counts.ADMIN === 'number' && counts.ADMIN >= 1);
+    assert.ok(typeof counts.BUYER === 'number' && counts.BUYER >= 1);
+    assert.ok(typeof counts.AGENCY === 'number' && counts.AGENCY >= 1);
+    assert.ok(typeof counts.WORKER === 'number' && counts.WORKER >= 1);
+    assert.equal(counts.ALL, counts.ADMIN + counts.BUYER + counts.AGENCY + counts.WORKER);
+
+    // 5. Role filter: ?role=BUYER
+    const buyerRoleRes = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/admin/users?role=BUYER',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${adminCookieA}` },
+    });
+    assert.equal(buyerRoleRes.status, 200);
+    const buyerItems = buyerRoleRes.json.items as Array<Record<string, unknown>>;
+    assert.ok(buyerItems.length > 0);
+    assert.ok(buyerItems.every((it) => it.role === 'BUYER'));
+    assert.equal(buyerRoleRes.json.total, buyerItems.length);
+
+    // Invalid role -> 400
+    const badRoleRes = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/admin/users?role=SUPERUSER',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${adminCookieA}` },
+    });
+    assert.equal(badRoleRes.status, 400);
+    assert.equal(badRoleRes.json.error, 'INVALID_ROLE');
+
+    // 6. Active filter: ?active=true
+    const activeRes = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/admin/users?active=true',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${adminCookieA}` },
+    });
+    assert.equal(activeRes.status, 200);
+    const activeItems = activeRes.json.items as Array<Record<string, unknown>>;
+    assert.ok(activeItems.every((it) => it.active === true));
+
+    // Invalid active -> 400
+    const badActiveRes = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/admin/users?active=maybe',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${adminCookieA}` },
+    });
+    assert.equal(badActiveRes.status, 400);
+    assert.equal(badActiveRes.json.error, 'INVALID_ACTIVE_FILTER');
+
+    // 7. Search query: ?q=ananya
+    const searchRes = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/admin/users?q=ananya',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${adminCookieA}` },
+    });
+    assert.equal(searchRes.status, 200);
+    const searchItems = searchRes.json.items as Array<Record<string, unknown>>;
+    assert.ok(searchItems.length >= 1);
+    assert.ok(searchItems.some((it) => String(it.displayName).toLowerCase().includes('ananya')));
+
+    // 8. Keyset pagination: ?limit=2
+    const page1Res = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/admin/users?limit=2',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${adminCookieA}` },
+    });
+    assert.equal(page1Res.status, 200);
+    const page1Items = page1Res.json.items as Array<Record<string, unknown>>;
+    assert.equal(page1Items.length, 2);
+    const cursor1 = page1Res.json.nextCursor as string;
+    assert.ok(typeof cursor1 === 'string' && cursor1.length > 0);
+
+    const page2Res = await rawHttpRequest(port, {
+      method: 'GET',
+      path: `/api/v1/admin/users?limit=2&cursor=${encodeURIComponent(cursor1)}`,
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${adminCookieA}` },
+    });
+    assert.equal(page2Res.status, 200);
+    const page2Items = page2Res.json.items as Array<Record<string, unknown>>;
+    assert.ok(page2Items.length >= 1);
+
+    const page1Ids = new Set(page1Items.map((it) => it.id));
+    for (const item2 of page2Items) {
+      assert.equal(page1Ids.has(item2.id), false, 'Keyset pagination must not duplicate rows across pages');
+    }
+  });
+});
+
+test('[V4-08B.1-03] PG repository listTenantUsers enforces forced RLS app_runtime, COUNT(*) FILTER, and keyset cursor query', async () => {
+  const executedQueries: Array<{ sql: string; params?: unknown[] }> = [];
+
+  const fakePool = {
+    async connect() {
+      return {
+        async query(sql: string, params?: unknown[]) {
+          executedQueries.push({ sql, params });
+          if (sql.includes('count_all')) {
+            return {
+              rows: [
+                {
+                  count_all: 5,
+                  count_admin: 1,
+                  count_buyer: 1,
+                  count_agency: 1,
+                  count_worker: 2,
+                },
+              ],
+              rowCount: 1,
+            };
+          }
+          if (sql.includes('filtered_total')) {
+            return {
+              rows: [{ filtered_total: 2 }],
+              rowCount: 1,
+            };
+          }
+          if (sql.includes('SELECT id, email, display_name')) {
+            return {
+              rows: [
+                {
+                  id: '11111111-0001-4111-8111-111111111101',
+                  email: 'buyer@grandpalace.demo',
+                  display_name: 'Ananya Rao',
+                  role: 'BUYER',
+                  property_id: DEV_PROPERTY_A,
+                  active: true,
+                  created_at: new Date('2026-12-28T10:00:00.000Z'),
+                },
+                {
+                  id: '11111111-0001-4111-8111-111111111102',
+                  email: 'admin@atithiops.demo',
+                  display_name: 'Operations Admin',
+                  role: 'ADMIN',
+                  property_id: null,
+                  active: true,
+                  created_at: new Date('2026-12-28T09:00:00.000Z'),
+                },
+              ],
+              rowCount: 2,
+            };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release() {},
+      };
+    },
+    async query(sql: string, params?: unknown[]) {
+      executedQueries.push({ sql, params });
+      return { rows: [], rowCount: 0 };
+    },
+  };
+
+  const pgRepo = createPgProductRepository(fakePool as never, { role: 'app_runtime' });
+
+  const result = await pgRepo.listTenantUsers({
+    tenantId: DEV_TENANT_A,
+    role: 'ALL',
+    active: 'all',
+    q: 'ananya',
+    limit: 25,
+  });
+
+  assert.equal(result.items.length, 2);
+  assert.equal(result.countsByRole.ALL, 5);
+  assert.equal(result.countsByRole.BUYER, 1);
+  assert.equal(result.total, 2);
+
+  const firstUser = result.items[0];
+  assert.equal(firstUser.maskedEmail, 'b***@grandpalace.demo');
+  assert.equal('email' in firstUser, false);
+  assert.equal('password_hash' in firstUser, false);
+
+  const sqlText = executedQueries.map((q) => q.sql).join('\n');
+  assert.ok(sqlText.includes('SET LOCAL ROLE app_runtime'));
+  assert.ok(sqlText.includes(`set_config('app.tenant_id'`));
+  assert.ok(sqlText.includes('COUNT(*) FILTER (WHERE role = \'ADMIN\')'));
+  assert.ok(sqlText.includes('ORDER BY created_at DESC, id DESC'));
+  assert.ok(sqlText.includes("display_name ILIKE $"));
+  assert.equal(/\bDELETE\s+FROM\b/i.test(sqlText), false);
+});
+
+

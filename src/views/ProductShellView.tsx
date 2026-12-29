@@ -126,6 +126,7 @@ import {
 
 const LazyQrCameraScannerPanel = lazy(() => import('../components/QrCameraScannerPanel'));
 const LazyActiveSessionsPanel = lazy(() => import('../components/ActiveSessionsPanel'));
+const LazyUserDirectoryPanel = lazy(() => import('../components/UserDirectoryPanel'));
 const LazyAdminControlsPanel = lazy(() => import('../components/AdminControlsPanel'));
 const LazyAgencyCsvImportPanel = lazy(() => import('../components/AgencyCsvImportPanel'));
 const LazyDayOneOpsPanel = lazy(() => import('../components/DayOneOpsPanel'));
@@ -2012,6 +2013,7 @@ export function ProductShellView({
             { id: 'governance-ops', label: 'Governance', group: 'Trust & Compliance', icon: <Gavel className="h-4 w-4" /> },
             { id: 'adapters-final', label: 'Adapters & Final', group: 'Trust & Compliance', icon: <FileText className="h-4 w-4" /> },
             { id: 'tenants-flags', label: 'Tenants & Flags', group: 'Platform & Access', icon: <Settings2 className="h-4 w-4" /> },
+            { id: 'user-directory', label: 'User Directory', group: 'Platform & Access', icon: <Users className="h-4 w-4" /> },
             { id: 'active-sessions', label: 'Active Sessions', group: 'Platform & Access', icon: <KeyRound className="h-4 w-4" /> },
             ...offlineNavItem.map((it) => ({ ...it, group: 'Platform & Access' })),
           ]
@@ -2880,47 +2882,26 @@ export function ProductShellView({
           {standalone && effectiveNavId === 'tenants-flags' && user.role === 'ADMIN' && (
             <div className="space-y-6">
               {renderLazyPanel(<LazyAdminControlsPanel authToken={token} authUser={user} />, 'Loading Tenant & Feature Flag Controls…')}
-              <SurfaceCard
-                elevation={1}
-                padding="md"
-                data-testid="admin-people-access-roadmap"
-                className="space-y-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-sm font-semibold text-[var(--ao-ink)]">
-                      People &amp; Access — Backend Track V4-08
-                    </h2>
-                    <p className="text-xs text-[var(--ao-muted)]">
-                      Read-only roadmap notice. Only verified PG16 Tenant &amp; Feature Flag controls above are active.
-                    </p>
-                  </div>
-                  <StatusPill tone="neutral" label="Planned — requires backend API" />
-                </div>
-                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[var(--ao-ink-soft)]">
-                  <li className="px-3 py-2 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
-                    User Directory &amp; CRUD — Planned (V4-08)
-                  </li>
-                  <li className="px-3 py-2 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
-                    Role Invites &amp; Provisioning — Planned (V4-08)
-                  </li>
-                  <li className="px-3 py-2 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
-                    MFA Enrolment &amp; Recovery — Planned (V4-08)
-                  </li>
-                  <li className="px-3 py-2 rounded-[var(--ao-radius-md)] border border-[var(--ao-petrol-border)] bg-[var(--ao-petrol-tint)] text-[var(--ao-ink)] flex items-center justify-between gap-2">
-                    <span>Multi-Device Session Revoke — Live (V4-08A.2)</span>
-                    <button
-                      type="button"
-                      onClick={() => handleShellNavSelect('active-sessions')}
-                      className="ao-focus min-h-11 px-2 text-xs font-semibold text-[var(--ao-petrol)] underline underline-offset-2"
-                    >
-                      Open
-                    </button>
-                  </li>
-                </ul>
-              </SurfaceCard>
+              {renderLazyPanel(
+                <LazyUserDirectoryPanel
+                  authToken={token}
+                  authUser={user}
+                  onNavigateSessions={() => handleShellNavSelect('active-sessions')}
+                />,
+                'Loading User Directory…'
+              )}
             </div>
           )}
+
+          {standalone && effectiveNavId === 'user-directory' && user.role === 'ADMIN' &&
+            renderLazyPanel(
+              <LazyUserDirectoryPanel
+                authToken={token}
+                authUser={user}
+                onNavigateSessions={() => handleShellNavSelect('active-sessions')}
+              />,
+              'Loading User Directory…'
+            )}
 
           {standalone && effectiveNavId === 'active-sessions' && user.role === 'ADMIN' &&
             renderLazyPanel(
@@ -4187,6 +4168,20 @@ export function ProductShellView({
                   }
                 },
               },
+              ...(user.role === 'ADMIN'
+                ? [
+                    {
+                      id: 'action-user-directory',
+                      label: 'User Directory',
+                      description: 'Browse tenant accounts with masked emails and role filters',
+                      category: 'Quick Action' as const,
+                      icon: <Users className="h-4 w-4" />,
+                      onSelect: () => {
+                        handleShellNavSelect('user-directory');
+                      },
+                    },
+                  ]
+                : []),
               {
                 id: 'lang-en',
                 label: 'Switch Language: English',

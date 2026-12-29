@@ -237,6 +237,32 @@ export interface ClientRevokeOtherSessionsResponse {
   persistenceMode?: ClientPersistenceMode;
 }
 
+export interface ClientAdminUserItem {
+  id: string;
+  maskedEmail: string;
+  displayName: string;
+  role: ClientUserRole;
+  propertyId: string | null;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface ClientAdminUsersCountsByRole {
+  ALL: number;
+  ADMIN: number;
+  BUYER: number;
+  AGENCY: number;
+  WORKER: number;
+}
+
+export interface ClientAdminUsersListResponse {
+  items: ClientAdminUserItem[];
+  nextCursor: string | null;
+  total: number;
+  countsByRole: ClientAdminUsersCountsByRole;
+  persistenceMode?: ClientPersistenceMode;
+}
+
 export interface ClientGateTokenResponse {
   token: string;
   jti: string;
@@ -855,6 +881,32 @@ export const revokeOtherSessionsResponseSchema = z.object({
   persistenceMode: z.optional(persistenceModeSchema),
 });
 
+export const adminUserItemSchema = z.object({
+  id: nonEmptyStringSchema,
+  maskedEmail: nonEmptyStringSchema,
+  displayName: nonEmptyStringSchema,
+  role: userRoleSchema,
+  propertyId: z.nullable(z.string()),
+  active: z.boolean(),
+  createdAt: nonEmptyStringSchema,
+});
+
+export const adminUsersCountsByRoleSchema = z.object({
+  ALL: safeNonNegIntSchema,
+  ADMIN: safeNonNegIntSchema,
+  BUYER: safeNonNegIntSchema,
+  AGENCY: safeNonNegIntSchema,
+  WORKER: safeNonNegIntSchema,
+});
+
+export const adminUsersListResponseSchema = z.object({
+  items: z.array(adminUserItemSchema),
+  nextCursor: z.nullable(z.string()),
+  total: safeNonNegIntSchema,
+  countsByRole: adminUsersCountsByRoleSchema,
+  persistenceMode: z.optional(persistenceModeSchema),
+});
+
 export const bookingsListResponseSchema = z.object({
   items: z.array(bookingItemSchema),
   nextCursor: z.nullable(z.string()),
@@ -1112,4 +1164,10 @@ export function validateRevokeOtherSessionsResponse(
   payload: unknown
 ): ValidationResult<ClientRevokeOtherSessionsResponse> {
   return runZodValidator(revokeOtherSessionsResponseSchema, payload, 'Revoke other sessions response');
+}
+
+export function validateAdminUsersResponse(
+  payload: unknown
+): ValidationResult<ClientAdminUsersListResponse> {
+  return runZodValidator(adminUsersListResponseSchema, payload, 'Admin users response');
 }

@@ -1,0 +1,586 @@
+/**
+ * AtithiOps V14.84 — Wave V4-08B.1 Read-Only Masked User Directory (ADMIN -> People & Access)
+ *
+ * Security & UI Invariants:
+ *   - Read-only directory strictly scoped to the authenticated tenant.
+ *   - Zero raw PII: emails are always masked (e.g. a***@grandpalace.demo), zero password hashes or tokens.
+ *   - Light-mode enterprise UI ONLY using standard ao tokens.
+ *   - Keyset pagination with honest empty, loading, and error states (zero synthetic placeholder rows).
+ *   - WCAG 2.1 AA touch targets (min-h-11), accessible filter controls, and keyboard navigation.
+ */
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Calendar,
+  Building2,
+  CheckCircle2,
+  Filter,
+  RefreshCw,
+  Search,
+  Shield,
+  ShieldAlert,
+  User,
+  Users,
+  XCircle,
+} from 'lucide-react';
+import {
+  buildCookieRequestHeaders,
+  validateAdminUsersResponse,
+  type ClientAdminUserItem,
+  type ClientAdminUsersCountsByRole,
+  type ClientSessionUser,
+  type ClientUserRole,
+} from '../domain/productApiClient';
+import { Button, StatusPill, SurfaceCard, type StatusPillTone } from '../ui';
+
+export interface UserDirectoryPanelProps {
+  authToken?: string | null;
+  authUser?: ClientSessionUser | null;
+  onNavigateSessions?: () => void;
+}
+
+type DirectoryRoleFilter = 'ALL' | ClientUserRole;
+type DirectoryActiveFilter = 'all' | 'true' | 'false';
+
+const ROLE_TONES: Record<ClientUserRole, StatusPillTone> = {
+  ADMIN: 'warn',
+  BUYER: 'petrol',
+  AGENCY: 'neutral',
+  WORKER: 'success',
+};
+
+const ROLE_LABELS: Record<DirectoryRoleFilter, string> = {
+  ALL: 'All Users',
+  ADMIN: 'Administrators',
+  BUYER: 'Hotel Accounts',
+  AGENCY: 'Agency Accounts',
+  WORKER: 'Worker Directory',
+};
+
+function formatUserCreatedDate(iso: string): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return 'Unavailable';
+  try {
+    return new Intl.DateTimeFormat('en-IN', {
+      year: 'numeric',
+      month: 'short',
+      day: '2-digit',
+    }).format(new Date(ms));
+  } catch {
+    return iso.slice(0, 10);
+  }
+}
+
+export default function UserDirectoryPanel({
+  authToken,
+  authUser,
+  onNavigateSessions,
+}: UserDirectoryPanelProps) {
+  const [roleFilter, setRoleFilter] = useState<DirectoryRoleFilter>('ALL');
+  const [activeFilter, setActiveFilter] = useState<DirectoryActiveFilter>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [debouncedQuery, setDebouncedQuery] = useState<string>('');
+
+  const [users, setUsers] = useState<ClientAdminUserItem[]>([]);
+  const [countsByRole, setCountsByRole] = useState<ClientAdminUsersCountsByRole>({
+    ALL: 0,
+    ADMIN: 0,
+    BUYER: 0,
+    AGENCY: 0,
+    WORKER: 0,
+  });
+  const [totalFiltered, setTotalFiltered] = useState<number>(0);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+
+  const [loadingInitial, setLoadingInitial] = useState<boolean>(true);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [persistenceMode, setPersistenceMode] = useState<string | null>(null);
+
+  const fetchAbortRef = useRef<AbortController | null>(null);
+
+  // Debounce search query changes
+  useEffect(() => {
+    const handle = setTimeout(() => {
+      setDebouncedQuery(searchQuery.trim());
+    }, 250);
+    return () => clearTimeout(handle);
+  }, [searchQuery]);
+
+  const fetchUsers = useCallback(
+    async (
+      cursor: string | null = null,
+      isLoadMore: boolean = false
+    ): Promise<void> => {
+      if (fetchAbortRef.current) {
+        fetchAbortRef.current.abort();
+      }
+      const controller = new AbortController();
+      fetchAbortRef.current = controller;
+
+      if (isLoadMore) {
+        setLoadingMore(true);
+      } else {
+        setLoadingInitial(true);
+        setErrorMessage(null);
+      }
+
+      try {
+        const queryParams = new URLSearchParams();
+        if (roleFilter !== 'ALL') {
+          queryParams.set('role', roleFilter);
+        }
+        if (activeFilter !== 'all') {
+          queryParams.set('active', activeFilter);
+        }
+        if (debouncedQuery) {
+          queryParams.set('q', debouncedQuery);
+        }
+        queryParams.set('limit', '25');
+        if (cursor) {
+          queryParams.set('cursor', cursor);
+        }
+
+        const headers = buildCookieRequestHeaders({ method: 'GET', includeCsrf: false });
+        const res = await fetch(`/api/v1/admin/users?${queryParams.toString()}`, {
+          method: 'GET',
+          headers,
+          credentials: 'include',
+          signal: controller.signal,
+        });
+
+        if (!res.ok) {
+          let errText = 'Data unavailable';
+          try {
+            const errJson = (await res.json()) as { error?: string; message?: string };
+            errText = errJson.message || errJson.error || `HTTP ${res.status}`;
+          } catch {
+            // fallback
+          }
+          if (!controller.signal.aborted) {
+            setErrorMessage(errText);
+            if (!isLoadMore) {
+              setUsers([]);
+            }
+          }
+          return;
+        }
+
+        const data: unknown = await res.json();
+        const validation = validateAdminUsersResponse(data);
+        if (!validation.ok) {
+          if (!controller.signal.aborted) {
+            setErrorMessage('Data unavailable: invalid response schema');
+            if (!isLoadMore) {
+              setUsers([]);
+            }
+          }
+          return;
+        }
+
+        const validated = validation.value;
+        if (!controller.signal.aborted) {
+          setErrorMessage(null);
+          setCountsByRole(validated.countsByRole);
+          setTotalFiltered(validated.total);
+          setNextCursor(validated.nextCursor);
+          if (validated.persistenceMode) {
+            setPersistenceMode(validated.persistenceMode);
+          }
+
+          if (isLoadMore) {
+            setUsers((prev) => [...prev, ...validated.items]);
+          } else {
+            setUsers(validated.items);
+          }
+        }
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return;
+        }
+        if (!controller.signal.aborted) {
+          setErrorMessage('Data unavailable: network error');
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoadingInitial(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [roleFilter, activeFilter, debouncedQuery, authToken]
+  );
+
+  // Trigger initial / filter changes fetch
+  useEffect(() => {
+    void fetchUsers(null, false);
+    return () => {
+      if (fetchAbortRef.current) {
+        fetchAbortRef.current.abort();
+      }
+    };
+  }, [fetchUsers]);
+
+  const handleLoadMore = () => {
+    if (nextCursor && !loadingMore) {
+      void fetchUsers(nextCursor, true);
+    }
+  };
+
+  const handleRefresh = () => {
+    void fetchUsers(null, false);
+  };
+
+  const roleTabItems: DirectoryRoleFilter[] = [
+    'ALL',
+    'ADMIN',
+    'BUYER',
+    'AGENCY',
+    'WORKER',
+  ];
+
+  return (
+    <div
+      data-testid="user-directory-panel"
+      className="space-y-6"
+    >
+      {/* Header and Title */}
+      <SurfaceCard className="p-6 border border-[var(--ao-border)] bg-[var(--ao-surface)] shadow-[var(--ao-elevation-1)] rounded-[var(--ao-radius-lg)]">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Users className="h-5 w-5 text-[var(--ao-primary)]" aria-hidden="true" />
+              <h2 className="text-lg font-bold text-[var(--ao-ink)]">
+                Tenant User Directory
+              </h2>
+              {persistenceMode && (
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-[var(--ao-muted)]">
+                  {persistenceMode}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-[var(--ao-muted)] max-w-2xl">
+              Enterprise read-only directory strictly scoped to your tenant. All email addresses
+              are privacy-masked to prevent PII leakage. Zero credentials or security tokens are exposed.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {onNavigateSessions && (
+              <Button
+                type="button"
+                variant="secondary"
+                data-testid="nav-to-active-sessions"
+                onClick={onNavigateSessions}
+                leftIcon={<Shield className="h-4 w-4" aria-hidden="true" />}
+                className="min-h-11 text-xs"
+              >
+                Active Sessions
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="secondary"
+              data-testid="user-directory-refresh-btn"
+              onClick={handleRefresh}
+              disabled={loadingInitial || loadingMore}
+              leftIcon={
+                <RefreshCw
+                  className={`h-4 w-4 ${loadingInitial ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+              }
+              className="min-h-11 text-xs"
+            >
+              Refresh
+            </Button>
+          </div>
+        </div>
+
+        {/* Role Tabs */}
+        <div
+          role="tablist"
+          aria-label="Filter directory by role"
+          className="mt-6 flex flex-wrap gap-2 border-b border-[var(--ao-border)] pb-3"
+        >
+          {roleTabItems.map((tabRole) => {
+            const isSelected = roleFilter === tabRole;
+            const count = countsByRole[tabRole] ?? 0;
+            return (
+              <button
+                key={tabRole}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                data-testid={`role-tab-${tabRole.toLowerCase()}`}
+                onClick={() => setRoleFilter(tabRole)}
+                className={`ao-focus min-h-11 px-3.5 py-2 text-xs font-medium rounded-[var(--ao-radius-md)] transition-colors flex items-center gap-2 ${
+                  isSelected
+                    ? 'bg-[var(--ao-primary)] text-[var(--ao-primary-fg)] font-semibold shadow-[var(--ao-elevation-1)]'
+                    : 'bg-[var(--ao-tonal-soft)] text-[var(--ao-muted)] hover:text-[var(--ao-ink)] border border-[var(--ao-border)]'
+                }`}
+              >
+                <span>{ROLE_LABELS[tabRole]}</span>
+                <span
+                  data-testid={`role-count-${tabRole.toLowerCase()}`}
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] ao-tabular ${
+                    isSelected
+                      ? 'bg-[var(--ao-primary-fg)] text-[var(--ao-primary)] font-bold'
+                      : 'bg-[var(--ao-surface)] text-[var(--ao-muted)] border border-[var(--ao-border)]'
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Filters and Search Bar */}
+        <div className="mt-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+          <div className="md:col-span-8 relative">
+            <label htmlFor="user-directory-search-input" className="sr-only">
+              Search users by name or email
+            </label>
+            <div className="relative">
+              <Search
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--ao-muted)] pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                id="user-directory-search-input"
+                type="text"
+                data-testid="user-directory-search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search users by name or masked email prefix..."
+                className="ao-focus w-full min-h-11 pl-10 pr-4 py-2 text-xs rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)] transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setSearchQuery('')}
+                  className="ao-focus min-h-11 absolute right-2 top-1/2 -translate-y-1/2 px-2 text-[var(--ao-muted)] hover:text-[var(--ao-ink)]"
+                >
+                  <XCircle className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="md:col-span-4 flex items-center gap-2">
+            <Filter className="h-4 w-4 text-[var(--ao-muted)] shrink-0" aria-hidden="true" />
+            <label htmlFor="user-directory-status-select" className="sr-only">
+              Filter by account status
+            </label>
+            <select
+              id="user-directory-status-select"
+              data-testid="user-directory-status-filter"
+              value={activeFilter}
+              onChange={(e) => setActiveFilter(e.target.value as DirectoryActiveFilter)}
+              className="ao-focus w-full min-h-11 px-3 py-2 text-xs rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink)] transition-colors"
+            >
+              <option value="all">Status: All Statuses</option>
+              <option value="true">Status: Active Only</option>
+              <option value="false">Status: Inactive Only</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Directory Summary Bar */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
+          <div className="flex items-center gap-3 text-xs">
+            <span className="text-[var(--ao-ink)] font-semibold ao-tabular">
+              {errorMessage
+                ? 'Directory: —'
+                : `Showing ${users.length} of ${totalFiltered} matching accounts`}
+            </span>
+            <span className="text-[var(--ao-muted)] hidden sm:inline">|</span>
+            <span className="text-[var(--ao-muted)] ao-tabular">
+              Tenant Total: {countsByRole.ALL} registered users
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs text-[var(--ao-muted)]">
+            <ShieldAlert className="h-3.5 w-3.5 text-[var(--ao-warn-fg)]" aria-hidden="true" />
+            <span>PII Masking Active</span>
+          </div>
+        </div>
+      </SurfaceCard>
+
+      {/* Error state */}
+      {errorMessage && (
+        <SurfaceCard
+          data-testid="user-directory-error"
+          role="alert"
+          className="p-6 border border-[var(--ao-danger-border)] bg-[var(--ao-danger-soft)] rounded-[var(--ao-radius-lg)] text-center space-y-3"
+        >
+          <div className="flex items-center justify-center gap-2 text-[var(--ao-danger-fg)]">
+            <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+            <h3 className="text-sm font-bold">Data unavailable</h3>
+          </div>
+          <p className="text-xs text-[var(--ao-danger-fg)] max-w-md mx-auto">
+            {errorMessage}
+          </p>
+          <div>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleRefresh}
+              className="min-h-11 text-xs"
+            >
+              Retry
+            </Button>
+          </div>
+        </SurfaceCard>
+      )}
+
+      {/* Loading Initial Skeleton */}
+      {loadingInitial && !errorMessage && (
+        <SurfaceCard className="p-6 border border-[var(--ao-border)] bg-[var(--ao-surface)] rounded-[var(--ao-radius-lg)] space-y-3">
+          <div className="flex items-center justify-center gap-2 py-8 text-[var(--ao-muted)]">
+            <RefreshCw className="h-5 w-5 animate-spin" aria-hidden="true" />
+            <span className="text-xs font-medium">Loading user directory...</span>
+          </div>
+        </SurfaceCard>
+      )}
+
+      {/* Empty State */}
+      {!loadingInitial && !errorMessage && users.length === 0 && (
+        <SurfaceCard
+          data-testid="user-directory-empty"
+          className="p-12 border border-[var(--ao-border)] bg-[var(--ao-surface)] rounded-[var(--ao-radius-lg)] text-center space-y-3"
+        >
+          <User className="h-10 w-10 text-[var(--ao-muted)] mx-auto opacity-60" aria-hidden="true" />
+          <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
+            No matching users found
+          </h3>
+          <p className="text-xs text-[var(--ao-muted)] max-w-sm mx-auto">
+            No users in this tenant match the selected role ({ROLE_LABELS[roleFilter]}), status, or search query.
+          </p>
+          {(roleFilter !== 'ALL' || activeFilter !== 'all' || searchQuery) && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setRoleFilter('ALL');
+                setActiveFilter('all');
+                setSearchQuery('');
+              }}
+              className="min-h-11 text-xs mt-2"
+            >
+              Reset all filters
+            </Button>
+          )}
+        </SurfaceCard>
+      )}
+
+      {/* Directory Table / Cards */}
+      {!loadingInitial && !errorMessage && users.length > 0 && (
+        <div className="space-y-4">
+          <SurfaceCard className="overflow-hidden border border-[var(--ao-border)] bg-[var(--ao-surface)] shadow-[var(--ao-elevation-1)] rounded-[var(--ao-radius-lg)]">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-[var(--ao-muted)] font-medium">
+                    <th scope="col" className="px-4 py-3">User & Display Name</th>
+                    <th scope="col" className="px-4 py-3">Role</th>
+                    <th scope="col" className="px-4 py-3">Masked Email</th>
+                    <th scope="col" className="px-4 py-3">Property ID</th>
+                    <th scope="col" className="px-4 py-3">Status</th>
+                    <th scope="col" className="px-4 py-3">Created</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--ao-border)]">
+                  {users.map((item) => (
+                    <tr
+                      key={item.id}
+                      data-testid={`user-row-${item.id}`}
+                      className="hover:bg-[var(--ao-tonal-soft)] transition-colors"
+                    >
+                      <td className="px-4 py-3.5">
+                        <div className="font-semibold text-[var(--ao-ink)]">
+                          {item.displayName}
+                        </div>
+                        <div className="text-[10px] font-mono text-[var(--ao-muted)] ao-tabular">
+                          {item.id}
+                        </div>
+                      </td>
+
+                      <td className="px-4 py-3.5 whitespace-nowrap">
+                        <StatusPill tone={ROLE_TONES[item.role]} label={item.role} />
+                      </td>
+
+                      <td className="px-4 py-3.5 whitespace-nowrap">
+                        <span
+                          data-testid="user-masked-email"
+                          className="font-mono text-xs text-[var(--ao-ink)] bg-[var(--ao-tonal-soft)] px-2 py-1 rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] ao-tabular"
+                        >
+                          {item.maskedEmail}
+                        </span>
+                      </td>
+
+                      <td className="px-4 py-3.5 whitespace-nowrap text-[var(--ao-muted)] font-mono text-[11px]">
+                        {item.propertyId ? (
+                          <div className="flex items-center gap-1">
+                            <Building2 className="h-3 w-3 text-[var(--ao-muted)]" aria-hidden="true" />
+                            <span>{item.propertyId}</span>
+                          </div>
+                        ) : (
+                          <span className="text-[var(--ao-muted)]">—</span>
+                        )}
+                      </td>
+
+                      <td className="px-4 py-3.5 whitespace-nowrap">
+                        {item.active ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs text-[var(--ao-success-fg)] font-medium">
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Active
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 text-xs text-[var(--ao-muted)] font-medium">
+                            <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                            Inactive
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="px-4 py-3.5 whitespace-nowrap text-[var(--ao-muted)]">
+                        <div className="flex items-center gap-1.5 ao-tabular">
+                          <Calendar className="h-3.5 w-3.5 text-[var(--ao-muted)]" aria-hidden="true" />
+                          <span>{formatUserCreatedDate(item.createdAt)}</span>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </SurfaceCard>
+
+          {/* Load More Pagination */}
+          {nextCursor && (
+            <div className="flex justify-center pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                data-testid="user-directory-load-more"
+                onClick={handleLoadMore}
+                disabled={loadingMore}
+                leftIcon={
+                  loadingMore ? (
+                    <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : undefined
+                }
+                className="min-h-11 px-6 text-xs font-semibold"
+              >
+                {loadingMore ? 'Loading more users...' : 'Load More Users'}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,5 +1,5 @@
 {
-  "wave": "V4-08A.2",
+  "wave": "V4-08B.1",
   "uiKitVersion": "3.4.2",
   "lockfileSha256": "9d6d6bd9e2fbfd58d97db91a2b917f86c9f36f1d15925ae016ee5f5e3dff9f71",
   "legacyHexOccurrences": 8,
@@ -20,13 +20,13 @@
   },
   "touchTargetViolations": 0,
   "bundle": {
-    "entryJsFile": "assets/index-B7R0Np2h.js",
+    "entryJsFile": "assets/index-CQN2epyz.js",
     "entryJsGzBytes": 26077,
-    "largestLazyChunkName": "assets/recharts-DkF9ivZm.js",
+    "largestLazyChunkName": "assets/recharts-DZYs6Ka3.js",
     "largestLazyChunkGzBytes": 124734,
     "initialCssFiles": [
-      "assets/index-Cb2R8r7T.css"
+      "assets/index-B31iBUiB.css"
     ],
-    "initialCssGzBytes": 9541
+    "initialCssGzBytes": 9653
   }
 }

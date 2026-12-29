@@ -20,10 +20,17 @@ import {
   deriveSessionRefHandle,
   isBuyerAuthorizedForBooking,
   isValidEvidenceFingerprint,
+  decodeUserCursor,
+  encodeUserCursor,
+  maskEmail,
   type ActiveCookieSessionItem,
+  type AdminUserListItem,
+  type AdminUserRoleCounts,
   type AssignmentStatus,
   type BookingStatus,
   type DisputeStatus,
+  type ListTenantUsersInput,
+  type ListTenantUsersResult,
   type ProductAssignment,
   type ProductAttendanceEvent,
   type ProductBooking,
@@ -602,6 +609,138 @@ export function createPgProductRepository(
           [input.tenantId, input.userId, input.nowIso, keepDigest]
         );
         return r.rowCount ?? 0;
+      });
+    },
+
+    async listTenantUsers(input: ListTenantUsersInput): Promise<ListTenantUsersResult> {
+      return runTx(input.tenantId, async (client) => {
+        const countsRes = await client.query<{
+          count_all: number;
+          count_admin: number;
+          count_buyer: number;
+          count_agency: number;
+          count_worker: number;
+        }>(
+          `SELECT
+             COUNT(*)::int AS count_all,
+             COUNT(*) FILTER (WHERE role = 'ADMIN')::int AS count_admin,
+             COUNT(*) FILTER (WHERE role = 'BUYER')::int AS count_buyer,
+             COUNT(*) FILTER (WHERE role = 'AGENCY')::int AS count_agency,
+             COUNT(*) FILTER (WHERE role = 'WORKER')::int AS count_worker
+           FROM atithi_product_v1.users
+           WHERE tenant_id = $1`,
+          [input.tenantId]
+        );
+
+        const countsRow = countsRes.rows[0];
+        const countsByRole: AdminUserRoleCounts = {
+          ALL: Number(countsRow?.count_all ?? 0),
+          ADMIN: Number(countsRow?.count_admin ?? 0),
+          BUYER: Number(countsRow?.count_buyer ?? 0),
+          AGENCY: Number(countsRow?.count_agency ?? 0),
+          WORKER: Number(countsRow?.count_worker ?? 0),
+        };
+
+        const filterConditions: string[] = ['tenant_id = $1'];
+        const filterParams: unknown[] = [input.tenantId];
+
+        if (input.role && input.role !== 'ALL') {
+          filterParams.push(input.role);
+          filterConditions.push(`role = $${filterParams.length}`);
+        }
+
+        if (input.active === 'true') {
+          filterConditions.push('active = true');
+        } else if (input.active === 'false') {
+          filterConditions.push('active = false');
+        }
+
+        if (input.q && input.q.trim().length > 0) {
+          const escaped = input.q.trim().replace(/[%_\\]/g, '\\$&');
+          filterParams.push(`%${escaped}%`);
+          const paramIdx = filterParams.length;
+          filterConditions.push(
+            `(display_name ILIKE $${paramIdx} ESCAPE '\\' OR email ILIKE $${paramIdx} ESCAPE '\\')`
+          );
+        }
+
+        const whereClause = filterConditions.join(' AND ');
+
+        let total = countsByRole.ALL;
+        const hasCustomFilters =
+          (input.role && input.role !== 'ALL') ||
+          (input.active && input.active !== 'all') ||
+          (input.q && input.q.trim().length > 0);
+
+        if (hasCustomFilters) {
+          const countRes = await client.query<{ filtered_total: number }>(
+            `SELECT COUNT(*)::int AS filtered_total FROM atithi_product_v1.users WHERE ${whereClause}`,
+            filterParams
+          );
+          total = Number(countRes.rows[0]?.filtered_total ?? 0);
+        }
+
+        const itemConditions = [...filterConditions];
+        const itemParams = [...filterParams];
+
+        if (input.cursor) {
+          const decoded = decodeUserCursor(input.cursor);
+          if (decoded) {
+            const [cursorCreatedAt, cursorId] = decoded;
+            itemParams.push(cursorCreatedAt, cursorId);
+            const cIdx = itemParams.length - 1;
+            const idIdx = itemParams.length;
+            itemConditions.push(
+              `(created_at < $${cIdx}::timestamptz OR (created_at = $${cIdx}::timestamptz AND id < $${idIdx}::uuid))`
+            );
+          }
+        }
+
+        itemParams.push(input.limit + 1);
+        const limitIdx = itemParams.length;
+
+        const itemsRes = await client.query<{
+          id: string;
+          email: string;
+          display_name: string;
+          role: string;
+          property_id: string | null;
+          active: boolean;
+          created_at: Date | string;
+        }>(
+          `SELECT id, email, display_name, role, property_id, active, created_at
+           FROM atithi_product_v1.users
+           WHERE ${itemConditions.join(' AND ')}
+           ORDER BY created_at DESC, id DESC
+           LIMIT $${limitIdx}`,
+          itemParams
+        );
+
+        const rows = itemsRes.rows;
+        const hasMore = rows.length > input.limit;
+        const slice = hasMore ? rows.slice(0, input.limit) : rows;
+        const lastRow = slice[slice.length - 1];
+        const nextCursor =
+          hasMore && lastRow
+            ? encodeUserCursor(toIso(lastRow.created_at) ?? '', String(lastRow.id))
+            : null;
+
+        const items: AdminUserListItem[] = slice.map((row) => ({
+          id: String(row.id),
+          maskedEmail: maskEmail(String(row.email)),
+          displayName: String(row.display_name),
+          role: String(row.role) as ProductRole,
+          propertyId: row.property_id ? String(row.property_id) : null,
+          active: Boolean(row.active),
+          createdAt: toIso(row.created_at) ?? '',
+        }));
+
+        return {
+          items,
+          nextCursor,
+          total,
+          countsByRole,
+        };
       });
     },
 
