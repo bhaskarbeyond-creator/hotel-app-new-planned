@@ -225,6 +225,7 @@ async function readJsonBody(
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     total += buf.length;
     if (total > MAX_BODY_BYTES) {
+      req.resume();
       return { ok: false, status: 413, code: 'PAYLOAD_TOO_LARGE', error: 'Request body exceeds maximum size' };
     }
     chunks.push(buf);

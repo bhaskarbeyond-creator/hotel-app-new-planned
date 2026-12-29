@@ -91,6 +91,7 @@ import { handleSchedulingRequest } from './schedulingApi';
 import { handleAttendanceCoverageRequest } from './attendanceCoverageApi';
 import { handleStandbyReplacementRequest } from './standbyReplacementApi';
 import { handleUnifiedApprovalsRequest } from './unifiedApprovalsApi';
+import { handleSafetySosRequest } from './safetySosApi';
 import { createLogger } from './logger';
 import {
   parseWhatsAppWebhookPayload,
@@ -182,6 +183,7 @@ function normalizeRouteLabel(pathname: string): string {
   if (pathname === '/api/v1/approvals/queue' || pathname.startsWith('/api/v1/approvals/')) {
     return '/api/v1/approvals/:route';
   }
+  if (pathname.startsWith('/api/v1/safety/')) return '/api/v1/safety/:route';
   if (pathname.startsWith('/api/v1/')) return '/api/v1/:route';
   return '/:unmatched';
 }
@@ -412,7 +414,7 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
     nowMs: config?.nowMs,
     adminMfaServiceFactory:
       activePgPool && !config?.adminMfaService
-        ? (keyMaterial) => createPgAdminMfaService({ pool: activePgPool, keyMaterial })
+        ? (keyMaterial) => createPgAdminMfaService({ pool: activePgPool, keyMaterial, txRole: 'app_runtime' })
         : undefined,
   });
   // Bounded in-memory replay guard keyed globally by jti and scoped by tenant (adapter ready for PG16 qr_token_redemptions)
@@ -804,6 +806,18 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         (await handleUnifiedApprovalsRequest(req, res, {
           pool: activePgPool,
           productApiCtx,
+          txRole: 'app_runtime',
+        }))
+      ) {
+        return;
+      }
+
+      if (
+        url.startsWith('/api/v1/safety/') &&
+        (await handleSafetySosRequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+          txRole: 'app_runtime',
         }))
       ) {
         return;

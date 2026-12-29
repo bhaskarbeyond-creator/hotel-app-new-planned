@@ -469,6 +469,98 @@ function derivePayoutReadinessStatus(bookingStatus: string): string {
   }
 }
 
+type WaveDQueryClient = { query: QueryablePool['query'] };
+
+async function verifyWaveDBookingAccess(
+  client: WaveDQueryClient,
+  principal: WaveDPrincipal,
+  bookingId: string
+): Promise<'ok' | 'not_found' | 'forbidden'> {
+  const bRes = await client.query(
+    `SELECT id, buyer_user_id, property_id
+     FROM atithi_product_v1.bookings
+     WHERE tenant_id = $1 AND id = $2
+     LIMIT 1`,
+    [principal.tenantId, bookingId]
+  );
+  if (bRes.rows.length === 0) {
+    return 'not_found';
+  }
+  if (principal.role === 'ADMIN') {
+    return 'ok';
+  }
+  const booking = bRes.rows[0] as { buyer_user_id?: unknown; property_id?: unknown };
+  if (principal.role === 'BUYER') {
+    if (String(booking.buyer_user_id ?? '').toLowerCase() === principal.userId.toLowerCase()) {
+      return 'ok';
+    }
+    const uq = await client.query(
+      `SELECT property_id, active FROM atithi_product_v1.users WHERE tenant_id = $1 AND id = $2 LIMIT 1`,
+      [principal.tenantId, principal.userId]
+    );
+    const uRow = uq.rows[0] as { property_id?: unknown; active?: unknown } | undefined;
+    if (
+      uRow &&
+      uRow.active !== false &&
+      uRow.property_id &&
+      String(booking.property_id ?? '').toLowerCase() === String(uRow.property_id).toLowerCase()
+    ) {
+      return 'ok';
+    }
+    return 'forbidden';
+  }
+  if (principal.role === 'WORKER') {
+    const q = await client.query(
+      `SELECT 1
+       FROM atithi_product_v1.worker_shift_assignments
+       WHERE tenant_id = $1
+         AND booking_id = $2
+         AND worker_user_id = $3
+         AND status <> 'CANCELLED'
+       UNION ALL
+       SELECT 1
+       FROM atithi_product_v1.assignments a
+       JOIN atithi_product_v1.workers w
+         ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
+       WHERE a.tenant_id = $1
+         AND a.booking_id = $2
+         AND w.user_id = $3
+         AND a.status IN ('OFFERED', 'ACCEPTED')
+       LIMIT 1`,
+      [principal.tenantId, bookingId, principal.userId]
+    );
+    return q.rows.length > 0 ? 'ok' : 'forbidden';
+  }
+  if (principal.role === 'AGENCY') {
+    const q = await client.query(
+      `SELECT 1
+       FROM atithi_product_v1.worker_shift_assignments
+       WHERE tenant_id = $1
+         AND booking_id = $2
+         AND agency_user_id = $3
+         AND status <> 'CANCELLED'
+       UNION ALL
+       SELECT 1
+       FROM atithi_product_v1.shift_quotes
+       WHERE tenant_id = $1
+         AND booking_id = $2
+         AND agency_user_id = $3
+       UNION ALL
+       SELECT 1
+       FROM atithi_product_v1.assignments a
+       JOIN atithi_product_v1.workers w
+         ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
+       WHERE a.tenant_id = $1
+         AND a.booking_id = $2
+         AND w.agency_id = $3
+       LIMIT 1`,
+      [principal.tenantId, bookingId, principal.userId]
+    );
+    return q.rows.length > 0 ? 'ok' : 'forbidden';
+  }
+  return 'forbidden';
+}
+
 export async function handleWaveDRequest(
   req: IncomingMessage,
   res: ServerResponse,
@@ -1015,6 +1107,31 @@ export async function handleWaveDRequest(
 
         const txResult = await withTenantTx(pool, txCtx, async (client) => {
           const bookingId = input.bookingId ? input.bookingId.toLowerCase() : null;
+          const existingPre = await client.query(
+            `SELECT id, tenant_id, booking_id, reporter_user_id, ref_masked, category, status, summary, idempotency_key, created_at, updated_at
+             FROM atithi_product_v1.incident_reports
+             WHERE tenant_id = $1
+               AND idempotency_key = $2
+             LIMIT 1`,
+            [principal.tenantId, input.idempotencyKey]
+          );
+          if (existingPre.rows.length > 0) {
+            const row = existingPre.rows[0] as Record<string, unknown>;
+            if (String(row.reporter_user_id).toLowerCase() !== principal.userId.toLowerCase()) {
+              return { kind: 'conflict' as const };
+            }
+            if (bookingId) {
+              const access = await verifyWaveDBookingAccess(client, principal, bookingId);
+              if (access === 'not_found') return { kind: 'booking_not_found' as const };
+              if (access === 'forbidden') return { kind: 'booking_forbidden' as const };
+            }
+            return { kind: 'replayed' as const, row };
+          }
+          if (bookingId) {
+            const access = await verifyWaveDBookingAccess(client, principal, bookingId);
+            if (access === 'not_found') return { kind: 'booking_not_found' as const };
+            if (access === 'forbidden') return { kind: 'booking_forbidden' as const };
+          }
           const ins = await client.query(
             `INSERT INTO atithi_product_v1.incident_reports
                (id, tenant_id, booking_id, reporter_user_id, ref_masked, category, status, summary, idempotency_key)
@@ -1052,6 +1169,14 @@ export async function handleWaveDRequest(
 
         if (txResult.kind === 'conflict') {
           sendErr(res, 409, 'IDEMPOTENCY_CONFLICT', 'Idempotency key is already in use by another account');
+          return true;
+        }
+        if (txResult.kind === 'booking_not_found') {
+          sendErr(res, 404, 'BOOKING_NOT_FOUND', 'Referenced booking not found in tenant');
+          return true;
+        }
+        if (txResult.kind === 'booking_forbidden') {
+          sendErr(res, 403, 'FORBIDDEN', 'Not authorized to report an incident for this booking');
           return true;
         }
         const replayed = txResult.kind === 'replayed';
@@ -1150,6 +1275,31 @@ export async function handleWaveDRequest(
 
         const txResult = await withTenantTx(pool, txCtx, async (client) => {
           const bookingId = input.bookingId ? input.bookingId.toLowerCase() : null;
+          const existingPre = await client.query(
+            `SELECT id, tenant_id, worker_user_id, booking_id, coarse_zone, status, idempotency_key, created_at
+             FROM atithi_product_v1.sos_events
+             WHERE tenant_id = $1
+               AND idempotency_key = $2
+             LIMIT 1`,
+            [principal.tenantId, input.idempotencyKey]
+          );
+          if (existingPre.rows.length > 0) {
+            const row = existingPre.rows[0] as Record<string, unknown>;
+            if (String(row.worker_user_id).toLowerCase() !== principal.userId.toLowerCase()) {
+              return { kind: 'conflict' as const };
+            }
+            if (bookingId) {
+              const access = await verifyWaveDBookingAccess(client, principal, bookingId);
+              if (access === 'not_found') return { kind: 'booking_not_found' as const };
+              if (access === 'forbidden') return { kind: 'booking_forbidden' as const };
+            }
+            return { kind: 'replayed' as const, row };
+          }
+          if (bookingId) {
+            const access = await verifyWaveDBookingAccess(client, principal, bookingId);
+            if (access === 'not_found') return { kind: 'booking_not_found' as const };
+            if (access === 'forbidden') return { kind: 'booking_forbidden' as const };
+          }
           const ins = await client.query(
             `INSERT INTO atithi_product_v1.sos_events
                (id, tenant_id, worker_user_id, booking_id, coarse_zone, status, idempotency_key)
@@ -1178,6 +1328,14 @@ export async function handleWaveDRequest(
 
         if (txResult.kind === 'conflict') {
           sendErr(res, 409, 'IDEMPOTENCY_CONFLICT', 'Idempotency key is already in use by another account');
+          return true;
+        }
+        if (txResult.kind === 'booking_not_found') {
+          sendErr(res, 404, 'BOOKING_NOT_FOUND', 'Referenced booking not found in tenant');
+          return true;
+        }
+        if (txResult.kind === 'booking_forbidden') {
+          sendErr(res, 403, 'FORBIDDEN', 'Not authorized to trigger SOS for this booking');
           return true;
         }
         const replayed = txResult.kind === 'replayed';

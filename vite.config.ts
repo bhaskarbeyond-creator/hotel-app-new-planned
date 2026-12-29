@@ -53,6 +53,7 @@ export default defineConfig(() => {
           globIgnores: [
             '**/recharts-*.js',
             '**/leaflet-*.js',
+            '**/leaflet-*.css',
             '**/zipPackager-*.js',
             '**/sqlSchema-*.js',
             '**/PendingDestinationBlueprint-*.js',
