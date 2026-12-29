@@ -696,7 +696,8 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
       if (await desktopBtn.first().isVisible().catch(() => false)) {
         await desktopBtn.first().click();
       } else {
-        await page.getByRole('button', { name: /^New$/ }).first().click();
+        await page.getByRole('button', { name: /^More$/i }).first().click();
+        await page.getByRole('button', { name: /New Booking/i }).last().click();
       }
       await expect(page.locator('#new-booking-title')).toBeVisible();
     };
