@@ -47,6 +47,23 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.finance_control_proposals (
   taxable_paise     BIGINT NULL CHECK (taxable_paise IS NULL OR taxable_paise >= 0),
   gst_paise         BIGINT NULL CHECK (gst_paise IS NULL OR gst_paise >= 0),
   worker_fee_paise  BIGINT NOT NULL DEFAULT 0 CHECK (worker_fee_paise = 0),
+  quarter_code      TEXT NULL CHECK (quarter_code IS NULL OR quarter_code IN ('Q1', 'Q2', 'Q3', 'Q4')),
+  section_code      TEXT NULL CHECK (section_code IS NULL OR section_code IN ('194C', '194J', '194O', '194H')),
+  subject_role      TEXT NULL CHECK (subject_role IS NULL OR subject_role IN ('AGENCY', 'BUYER')),
+  subject_user_id   UUID NULL,
+  tax_ref_masked    TEXT NULL CHECK (
+    tax_ref_masked IS NULL OR (
+      tax_ref_masked::text COLLATE "C" ~ '^[A-Za-z0-9X*-]{4,20}$'
+      AND tax_ref_masked !~* '^[A-Z]{5}[0-9]{4}[A-Z]$'
+      AND tax_ref_masked !~* '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'
+      AND tax_ref_masked !~ '^\*{4}0{4}$'
+    )
+  ),
+  tds_rate_bps      INTEGER NULL CHECK (tds_rate_bps IS NULL OR tds_rate_bps BETWEEN 0 AND 3000),
+  tds_paise         BIGINT NULL CHECK (tds_paise IS NULL OR tds_paise >= 0),
+  export_format     TEXT NULL CHECK (
+    export_format IS NULL OR export_format IN ('GST_DRAFT_PDF', 'TALLY_CSV', 'TALLY_XML', 'TDS_CSV')
+  ),
   maker_user_id     UUID NOT NULL,
   reason            TEXT NOT NULL CHECK (
     char_length(btrim(reason)) BETWEEN 5 AND 240
@@ -61,8 +78,32 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.finance_control_proposals (
   PRIMARY KEY (tenant_id, id),
   CONSTRAINT uq_finance_control_proposals_idem
     UNIQUE (tenant_id, idempotency_key),
+  CONSTRAINT chk_finance_control_proposals_tds_complete
+    CHECK (
+      proposal_kind <> 'TDS_ENTRY_APPROVE'
+      OR (
+        quarter_code IS NOT NULL
+        AND section_code IS NOT NULL
+        AND subject_role IS NOT NULL
+        AND subject_user_id IS NOT NULL
+        AND tax_ref_masked IS NOT NULL
+        AND tds_rate_bps IS NOT NULL
+        AND amount_paise IS NOT NULL
+        AND tds_paise IS NOT NULL
+        AND tds_paise = (amount_paise * tds_rate_bps) / 10000
+      )
+    ),
+  CONSTRAINT chk_finance_control_proposals_export_format
+    CHECK (
+      proposal_kind <> 'EXPORT_SIGNOFF'
+      OR export_format IS NOT NULL
+    ),
   CONSTRAINT fk_finance_control_proposals_maker
     FOREIGN KEY (tenant_id, maker_user_id)
+    REFERENCES atithi_product_v1.users (tenant_id, id)
+    ON DELETE RESTRICT,
+  CONSTRAINT fk_finance_control_proposals_subject
+    FOREIGN KEY (tenant_id, subject_user_id)
     REFERENCES atithi_product_v1.users (tenant_id, id)
     ON DELETE RESTRICT,
   CONSTRAINT fk_finance_control_proposals_invoice
@@ -70,6 +111,143 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.finance_control_proposals (
     REFERENCES atithi_product_v1.gst_invoices (tenant_id, id)
     ON DELETE RESTRICT
 );
+
+-- Double-apply idempotent upgrades for already-provisioned `finance_control_proposals`
+ALTER TABLE atithi_product_v1.finance_control_proposals
+  ADD COLUMN IF NOT EXISTS quarter_code TEXT NULL,
+  ADD COLUMN IF NOT EXISTS section_code TEXT NULL,
+  ADD COLUMN IF NOT EXISTS subject_role TEXT NULL,
+  ADD COLUMN IF NOT EXISTS subject_user_id UUID NULL,
+  ADD COLUMN IF NOT EXISTS tax_ref_masked TEXT NULL,
+  ADD COLUMN IF NOT EXISTS tds_rate_bps INTEGER NULL,
+  ADD COLUMN IF NOT EXISTS tds_paise BIGINT NULL,
+  ADD COLUMN IF NOT EXISTS export_format TEXT NULL;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1' AND t.relname = 'finance_control_proposals'
+      AND c.conname = 'chk_finance_control_proposals_quarter'
+  ) THEN
+    ALTER TABLE atithi_product_v1.finance_control_proposals
+      ADD CONSTRAINT chk_finance_control_proposals_quarter
+      CHECK (quarter_code IS NULL OR quarter_code IN ('Q1', 'Q2', 'Q3', 'Q4'));
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1' AND t.relname = 'finance_control_proposals'
+      AND c.conname = 'chk_finance_control_proposals_section'
+  ) THEN
+    ALTER TABLE atithi_product_v1.finance_control_proposals
+      ADD CONSTRAINT chk_finance_control_proposals_section
+      CHECK (section_code IS NULL OR section_code IN ('194C', '194J', '194O', '194H'));
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1' AND t.relname = 'finance_control_proposals'
+      AND c.conname = 'chk_finance_control_proposals_subject_role'
+  ) THEN
+    ALTER TABLE atithi_product_v1.finance_control_proposals
+      ADD CONSTRAINT chk_finance_control_proposals_subject_role
+      CHECK (subject_role IS NULL OR subject_role IN ('AGENCY', 'BUYER'));
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1' AND t.relname = 'finance_control_proposals'
+      AND c.conname = 'chk_finance_control_proposals_tax_ref_masked'
+  ) THEN
+    ALTER TABLE atithi_product_v1.finance_control_proposals
+      ADD CONSTRAINT chk_finance_control_proposals_tax_ref_masked
+      CHECK (
+        tax_ref_masked IS NULL OR (
+          tax_ref_masked::text COLLATE "C" ~ '^[A-Za-z0-9X*-]{4,20}$'
+          AND tax_ref_masked !~* '^[A-Z]{5}[0-9]{4}[A-Z]$'
+          AND tax_ref_masked !~* '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'
+          AND tax_ref_masked !~ '^\*{4}0{4}$'
+        )
+      );
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1' AND t.relname = 'finance_control_proposals'
+      AND c.conname = 'chk_finance_control_proposals_tds_rate_bps'
+  ) THEN
+    ALTER TABLE atithi_product_v1.finance_control_proposals
+      ADD CONSTRAINT chk_finance_control_proposals_tds_rate_bps
+      CHECK (tds_rate_bps IS NULL OR tds_rate_bps BETWEEN 0 AND 3000);
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1' AND t.relname = 'finance_control_proposals'
+      AND c.conname = 'chk_finance_control_proposals_tds_paise'
+  ) THEN
+    ALTER TABLE atithi_product_v1.finance_control_proposals
+      ADD CONSTRAINT chk_finance_control_proposals_tds_paise
+      CHECK (tds_paise IS NULL OR tds_paise >= 0);
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1' AND t.relname = 'finance_control_proposals'
+      AND c.conname = 'chk_finance_control_proposals_tds_complete'
+  ) THEN
+    ALTER TABLE atithi_product_v1.finance_control_proposals
+      ADD CONSTRAINT chk_finance_control_proposals_tds_complete
+      CHECK (
+        proposal_kind <> 'TDS_ENTRY_APPROVE'
+        OR (
+          quarter_code IS NOT NULL
+          AND section_code IS NOT NULL
+          AND subject_role IS NOT NULL
+          AND subject_user_id IS NOT NULL
+          AND tax_ref_masked IS NOT NULL
+          AND tds_rate_bps IS NOT NULL
+          AND amount_paise IS NOT NULL
+          AND tds_paise IS NOT NULL
+          AND tds_paise = (amount_paise * tds_rate_bps) / 10000
+        )
+      );
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1' AND t.relname = 'finance_control_proposals'
+      AND c.conname = 'chk_finance_control_proposals_export_format'
+  ) THEN
+    ALTER TABLE atithi_product_v1.finance_control_proposals
+      ADD CONSTRAINT chk_finance_control_proposals_export_format
+      CHECK (proposal_kind <> 'EXPORT_SIGNOFF' OR export_format IS NOT NULL);
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1' AND t.relname = 'finance_control_proposals'
+      AND c.conname = 'fk_finance_control_proposals_subject'
+  ) THEN
+    ALTER TABLE atithi_product_v1.finance_control_proposals
+      ADD CONSTRAINT fk_finance_control_proposals_subject
+      FOREIGN KEY (tenant_id, subject_user_id)
+      REFERENCES atithi_product_v1.users (tenant_id, id)
+      ON DELETE RESTRICT;
+  END IF;
+END $$;
+
 
 CREATE INDEX IF NOT EXISTS idx_finance_control_proposals_tenant_created_id
   ON atithi_product_v1.finance_control_proposals (tenant_id, created_at DESC, id DESC);
@@ -395,7 +573,12 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.finance_tds_entries (
   section_code        TEXT NOT NULL CHECK (section_code IN ('194C', '194J', '194O', '194H')),
   subject_role        TEXT NOT NULL CHECK (subject_role IN ('AGENCY', 'BUYER')),
   subject_user_id     UUID NOT NULL,
-  tax_ref_masked      TEXT NOT NULL CHECK (tax_ref_masked::text COLLATE "C" ~ '^[A-Za-z0-9X*-]{4,20}$'),
+  tax_ref_masked      TEXT NOT NULL CONSTRAINT chk_finance_tds_entries_tax_ref_masked CHECK (
+    tax_ref_masked::text COLLATE "C" ~ '^[A-Za-z0-9X*-]{4,20}$'
+    AND tax_ref_masked !~* '^[A-Z]{5}[0-9]{4}[A-Z]$'
+    AND tax_ref_masked !~* '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'
+    AND tax_ref_masked !~ '^\*{4}0{4}$'
+  ),
   gross_paise         BIGINT NOT NULL CHECK (gross_paise >= 0),
   tds_rate_bps        INTEGER NOT NULL CHECK (tds_rate_bps BETWEEN 0 AND 3000),
   tds_paise           BIGINT NOT NULL CHECK (tds_paise >= 0 AND tds_paise <= gross_paise),
@@ -418,6 +601,8 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.finance_tds_entries (
     UNIQUE (tenant_id, idempotency_key),
   CONSTRAINT chk_finance_tds_entries_no_self
     CHECK (maker_user_id <> checker_user_id),
+  CONSTRAINT chk_finance_tds_entries_math
+    CHECK (tds_paise = (gross_paise * tds_rate_bps) / 10000),
   CONSTRAINT fk_finance_tds_entries_subject
     FOREIGN KEY (tenant_id, subject_user_id)
     REFERENCES atithi_product_v1.users (tenant_id, id)
@@ -441,6 +626,36 @@ CREATE INDEX IF NOT EXISTS idx_finance_tds_entries_tenant_period_created
 
 CREATE INDEX IF NOT EXISTS idx_finance_tds_entries_tenant_subject_created
   ON atithi_product_v1.finance_tds_entries (tenant_id, subject_user_id, created_at DESC, id DESC);
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1' AND t.relname = 'finance_tds_entries'
+      AND c.conname = 'chk_finance_tds_entries_tax_ref_no_raw_pan'
+  ) THEN
+    ALTER TABLE atithi_product_v1.finance_tds_entries
+      ADD CONSTRAINT chk_finance_tds_entries_tax_ref_no_raw_pan
+      CHECK (
+        tax_ref_masked !~* '^[A-Z]{5}[0-9]{4}[A-Z]$'
+        AND tax_ref_masked !~* '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'
+        AND tax_ref_masked !~ '^\*{4}0{4}$'
+      );
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1' AND t.relname = 'finance_tds_entries'
+      AND c.conname = 'chk_finance_tds_entries_math'
+  ) THEN
+    ALTER TABLE atithi_product_v1.finance_tds_entries
+      ADD CONSTRAINT chk_finance_tds_entries_math
+      CHECK (tds_paise = (gross_paise * tds_rate_bps) / 10000);
+  END IF;
+END $$;
 
 DROP TRIGGER IF EXISTS trg_finance_tds_entries_immutable
   ON atithi_product_v1.finance_tds_entries;
@@ -490,6 +705,7 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.finance_export_artifacts (
   watermark_text      TEXT NOT NULL CHECK (
     char_length(btrim(watermark_text)) BETWEEN 3 AND 120
     AND watermark_text !~ E'[\\r\\n\\t]'
+    AND watermark_text !~* 'CA[_ ]APPROVED'
   ),
   idempotency_key     TEXT NOT NULL CHECK (char_length(btrim(idempotency_key)) BETWEEN 4 AND 128),
   created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -498,6 +714,8 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.finance_export_artifacts (
     UNIQUE (tenant_id, actor_user_id, idempotency_key),
   CONSTRAINT chk_finance_export_artifacts_no_self
     CHECK (maker_user_id IS NULL OR maker_user_id <> actor_user_id),
+  CONSTRAINT chk_finance_export_artifacts_proposal_evidence
+    CHECK (proposal_id IS NULL OR (maker_user_id IS NOT NULL AND mfa_grant_id IS NOT NULL)),
   CONSTRAINT fk_finance_export_artifacts_scope_user
     FOREIGN KEY (tenant_id, scope_user_id)
     REFERENCES atithi_product_v1.users (tenant_id, id)
@@ -518,6 +736,32 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.finance_export_artifacts (
 
 CREATE INDEX IF NOT EXISTS idx_finance_export_artifacts_tenant_created
   ON atithi_product_v1.finance_export_artifacts (tenant_id, created_at DESC, id DESC);
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1' AND t.relname = 'finance_export_artifacts'
+      AND c.conname = 'chk_finance_export_artifacts_proposal_evidence'
+  ) THEN
+    ALTER TABLE atithi_product_v1.finance_export_artifacts
+      ADD CONSTRAINT chk_finance_export_artifacts_proposal_evidence
+      CHECK (proposal_id IS NULL OR (maker_user_id IS NOT NULL AND mfa_grant_id IS NOT NULL));
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1' AND t.relname = 'finance_export_artifacts'
+      AND c.conname = 'chk_finance_export_artifacts_watermark_no_ca'
+  ) THEN
+    ALTER TABLE atithi_product_v1.finance_export_artifacts
+      ADD CONSTRAINT chk_finance_export_artifacts_watermark_no_ca
+      CHECK (watermark_text !~* 'CA[_ ]APPROVED');
+  END IF;
+END $$;
 
 DROP TRIGGER IF EXISTS trg_finance_export_artifacts_immutable
   ON atithi_product_v1.finance_export_artifacts;
@@ -590,6 +834,10 @@ BEGIN
       );
   END IF;
 END $$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_unified_approval_decisions_finance_control_target
+  ON atithi_product_v1.unified_approval_decisions (tenant_id, target_id)
+  WHERE kind = 'FINANCE_CONTROL';
 
 -- ============================================================================
 -- 8. Least-privilege `app_runtime` grants (SELECT, INSERT ONLY; zero UPDATE/DELETE/TRUNCATE)

@@ -39,6 +39,7 @@ import {
   buildTallyXmlDocument,
   checkAdjustmentCap,
   clearFinanceControlsRestrictedDbRoleCacheForPool,
+  formatPlainDecimalFromBigIntPaise,
   formatRupeesFromBigIntPaise,
   generateDraftGstPdfBytes,
   handleFinanceControlsRequest,
@@ -144,6 +145,28 @@ test('[V4-09A-MIG-01] Migration 035 is double-apply idempotent and defines all 6
     sql,
     /FROM\s+pg_constraint\s+c[\s\S]*unified_approval_decisions[\s\S]*chk_unified_approval_decisions_kind[\s\S]*'FINANCE_CONTROL'/i
   );
+
+  // P0-01, P0-02, P0-04, P0-05, P1-06 SQL hardening assertions
+  const proposalBlock = extractCreateTableBlock(sql, 'finance_control_proposals');
+  for (const col of [
+    'quarter_code',
+    'section_code',
+    'subject_role',
+    'subject_user_id',
+    'tax_ref_masked',
+    'tds_rate_bps',
+    'tds_paise',
+    'export_format',
+  ]) {
+    assert.match(proposalBlock, new RegExp(`\\b${col}\\b`, 'i'), `finance_control_proposals missing ${col}`);
+  }
+  assert.match(sql, /chk_finance_control_proposals_tds_complete/i);
+  assert.match(sql, /chk_finance_control_proposals_export_format/i);
+  assert.match(sql, /chk_finance_tds_entries_math/i);
+  assert.match(sql, /chk_finance_export_artifacts_proposal_evidence/i);
+  assert.match(sql, /uq_unified_approval_decisions_finance_control_target/i);
+  assert.match(sql, /watermark_text\s*!~\*\s*'CA\[_ \]APPROVED'/i);
+  assert.match(sql, /tax_ref_masked\s*!~\*\s*'\^\[A-Z\]\{5\}\[0-9\]\{4\}\[A-Z\]\$'/i);
 });
 
 test('[V4-09A-MIG-02] Migration 035 enforces FORCE RLS, require_tenant_id(), deny_row_mutation() incl. TRUNCATE, and app_runtime SELECT+INSERT only', () => {
@@ -331,6 +354,13 @@ test('[V4-09A-UNIT-01] CN/DN BigInt caps, papaparse formula escape, Tally XML es
   assert.equal(xml.includes('<INJECT'), false);
   assert.equal(xml.includes('&lt;/NARRATION&gt;&lt;INJECT'), true);
   assert.equal(xml.includes('DRAFT &amp; &lt;PENDING&gt;'), true);
+  // P1-03: Tally <AMOUNT> tags must use plain numeric decimals (no Rs. prefix, no commas)
+  assert.equal(xml.includes('<AMOUNT>-1180.00</AMOUNT>'), true, `Expected plain debit amount in XML:\n${xml}`);
+  assert.equal(xml.includes('<AMOUNT>1000.00</AMOUNT>'), true, `Expected plain taxable amount in XML:\n${xml}`);
+  assert.equal(xml.includes('<AMOUNT>180.00</AMOUNT>'), true, `Expected plain gst amount in XML:\n${xml}`);
+  assert.equal(/<AMOUNT>[^<]*(?:Rs\.|,)[^<]*<\/AMOUNT>/.test(xml), false, 'Tally <AMOUNT> must not include Rs. or commas');
+  assert.equal(formatPlainDecimalFromBigIntPaise(118000n), '1180.00');
+  assert.equal(formatPlainDecimalFromBigIntPaise(-118000n), '-1180.00');
 
   // 4. @cantoo/pdf-lib draft PDF magic bytes
   const pdfBytes = await generateDraftGstPdfBytes({
@@ -476,6 +506,14 @@ interface MockProposal {
   taxable_paise: string | null;
   gst_paise: string | null;
   worker_fee_paise: string;
+  quarter_code: string | null;
+  section_code: string | null;
+  subject_role: string | null;
+  subject_user_id: string | null;
+  tax_ref_masked: string | null;
+  tds_rate_bps: number | null;
+  tds_paise: string | null;
+  export_format: string | null;
   maker_user_id: string;
   reason: string;
   payload_sha256: string;
@@ -661,7 +699,51 @@ function createMockFinancePool() {
   ];
   const adjustmentNotes: MockAdjustmentNote[] = [];
   const exportArtifacts: MockExportArtifact[] = [];
-  const unifiedDecisions: Array<{ id: string; tenant_id: string; kind: string; target_id: string; created_at: string }> = [];
+  const unifiedDecisions: Array<{
+    id: string;
+    tenant_id: string;
+    kind: string;
+    target_id: string;
+    decision: string;
+    mfa_grant_id: string | null;
+    created_at: string;
+  }> = [];
+  const userRoles = new Map<string, string>([
+    [`${TENANT_A}:${ADMIN_A1}`, 'ADMIN'],
+    [`${TENANT_A}:${ADMIN_A2}`, 'ADMIN'],
+    [`${TENANT_A}:${BUYER_A1}`, 'BUYER'],
+    [`${TENANT_A}:${AGENCY_A1}`, 'AGENCY'],
+    [`${TENANT_A}:${WORKER_A1}`, 'WORKER'],
+  ]);
+  const activeLockOwners = new Map<string, { txId: string; waiters: Array<() => void> }>();
+  let nextTxSeq = 0;
+
+  async function acquireAdvisoryLock(txId: string, lockKey: string, heldLocks: Set<string>): Promise<void> {
+    advisoryLocks.push(lockKey);
+    if (heldLocks.has(lockKey)) return;
+    while (true) {
+      const existing = activeLockOwners.get(lockKey);
+      if (!existing) {
+        activeLockOwners.set(lockKey, { txId, waiters: [] });
+        heldLocks.add(lockKey);
+        return;
+      }
+      await new Promise<void>((resolve) => {
+        existing.waiters.push(resolve);
+      });
+    }
+  }
+
+  function releaseAllLocks(txId: string, heldLocks: Set<string>): void {
+    for (const key of heldLocks) {
+      const owner = activeLockOwners.get(key);
+      if (owner && owner.txId === txId) {
+        activeLockOwners.delete(key);
+        for (const wake of owner.waiters) wake();
+      }
+    }
+    heldLocks.clear();
+  }
   const workerPayTerms: MockWorkerPayTerm[] = [
     {
       id: 'e6000000-0000-4000-8000-000000000001',
@@ -717,13 +799,21 @@ function createMockFinancePool() {
     return list.slice(0, limit);
   }
 
-  async function runQuery(sql: string, params: unknown[] = []): Promise<{ rows: Record<string, unknown>[]; rowCount: number }> {
+  async function runQuery(
+    sql: string,
+    params: unknown[] = [],
+    txState: { txId: string; heldLocks: Set<string> } = { txId: 'pool', heldLocks: new Set() }
+  ): Promise<{ rows: Record<string, unknown>[]; rowCount: number }> {
     if (failQueries) {
       throw new Error('MOCK_DB_DOWN');
     }
     const q = sql.trim();
 
-    if (/^(BEGIN|COMMIT|ROLLBACK|SET LOCAL)/i.test(q)) {
+    if (/^(BEGIN|SET LOCAL)/i.test(q)) {
+      return { rows: [], rowCount: 0 };
+    }
+    if (/^(COMMIT|ROLLBACK)/i.test(q)) {
+      releaseAllLocks(txState.txId, txState.heldLocks);
       return { rows: [], rowCount: 0 };
     }
     if (/SELECT\s+set_config\s*\(\s*'app\.tenant_id'/i.test(q)) {
@@ -734,7 +824,7 @@ function createMockFinancePool() {
       return { rows: [{ rolsuper: role.rolsuper, rolbypassrls: role.rolbypassrls }], rowCount: 1 };
     }
     if (/pg_advisory_xact_lock\s*\(\s*hashtextextended/i.test(q)) {
-      advisoryLocks.push(String(params[0]));
+      await acquireAdvisoryLock(txState.txId, String(params[0]), txState.heldLocks);
       return { rows: [{ pg_advisory_xact_lock: '' }], rowCount: 1 };
     }
 
@@ -827,6 +917,39 @@ function createMockFinancePool() {
       return { rows: [{ id: row.id }], rowCount: 1 };
     }
 
+    // Users lookup for TDS subjectRole validation
+    if (/SELECT role FROM atithi_product_v1\.users WHERE tenant_id = \$1::uuid AND id = \$2::uuid/i.test(q)) {
+      const key = `${String(params[0]).toLowerCase()}:${String(params[1]).toLowerCase()}`;
+      const r = userRoles.get(key);
+      return { rows: r ? [{ role: r }] : [], rowCount: r ? 1 : 0 };
+    }
+
+    // Export sign-off evidence lookup (finance_control_proposals JOIN unified_approval_decisions)
+    if (/FROM atithi_product_v1\.finance_control_proposals p[\s\S]*JOIN atithi_product_v1\.unified_approval_decisions uad/i.test(q)) {
+      const tId = String(params[0]).toLowerCase();
+      const propId = String(params[1]).toLowerCase();
+      const p = proposals.find((x) => x.tenant_id === tId && x.id === propId);
+      const u = unifiedDecisions.find(
+        (d) => d.tenant_id === tId && d.kind === 'FINANCE_CONTROL' && d.target_id === propId
+      );
+      if (!p || !u) return { rows: [], rowCount: 0 };
+      return {
+        rows: [
+          {
+            id: p.id,
+            proposal_kind: p.proposal_kind,
+            fy_code: p.fy_code,
+            period_month: p.period_month,
+            export_format: p.export_format,
+            maker_user_id: p.maker_user_id,
+            decision: u.decision,
+            mfa_grant_id: u.mfa_grant_id,
+          },
+        ],
+        rowCount: 1,
+      };
+    }
+
     // Proposals CRUD
     if (/FROM atithi_product_v1\.finance_control_proposals\s+WHERE tenant_id = \$1::uuid AND id = \$2::uuid/i.test(q)) {
       const tId = String(params[0]).toLowerCase();
@@ -848,10 +971,18 @@ function createMockFinancePool() {
         taxable_paise: params[7] !== null && params[7] !== undefined ? String(params[7]) : null,
         gst_paise: params[8] !== null && params[8] !== undefined ? String(params[8]) : null,
         worker_fee_paise: '0',
-        maker_user_id: String(params[9]).toLowerCase(),
-        reason: String(params[10]),
-        payload_sha256: String(params[11]),
-        idempotency_key: String(params[12]),
+        quarter_code: params[9] ? String(params[9]) : null,
+        section_code: params[10] ? String(params[10]) : null,
+        subject_role: params[11] ? String(params[11]) : null,
+        subject_user_id: params[12] ? String(params[12]).toLowerCase() : null,
+        tax_ref_masked: params[13] ? String(params[13]) : null,
+        tds_rate_bps: params[14] !== null && params[14] !== undefined ? Number(params[14]) : null,
+        tds_paise: params[15] !== null && params[15] !== undefined ? String(params[15]) : null,
+        export_format: params[16] ? String(params[16]) : null,
+        maker_user_id: String(params[17]).toLowerCase(),
+        reason: String(params[18]),
+        payload_sha256: String(params[19]),
+        idempotency_key: String(params[20]),
         created_at: nextTs(),
       };
       proposals.push(row);
@@ -862,17 +993,27 @@ function createMockFinancePool() {
     if (/SELECT id FROM atithi_product_v1\.unified_approval_decisions/i.test(q)) {
       const tId = String(params[0]).toLowerCase();
       const targetId = String(params[1]).toLowerCase();
+      // Async micro-yield to allow concurrent callers to race if locking were absent
+      await new Promise((r) => setTimeout(r, 5));
       const found = unifiedDecisions.filter(
         (d) => d.tenant_id === tId && d.kind === 'FINANCE_CONTROL' && d.target_id === targetId
       );
       return { rows: found.map((f) => ({ id: f.id })), rowCount: found.length };
     }
     if (/INSERT INTO atithi_product_v1\.unified_approval_decisions/i.test(q)) {
+      const tId = String(params[0]).toLowerCase();
+      const targetId = String(params[1]).toLowerCase();
+      if (unifiedDecisions.some((d) => d.tenant_id === tId && d.kind === 'FINANCE_CONTROL' && d.target_id === targetId)) {
+        const dupErr = Object.assign(new Error('duplicate key value violates unique constraint'), { code: '23505' });
+        throw dupErr;
+      }
       const row = {
         id: crypto.randomUUID(),
-        tenant_id: String(params[0]).toLowerCase(),
+        tenant_id: tId,
         kind: 'FINANCE_CONTROL',
-        target_id: String(params[1]).toLowerCase(),
+        target_id: targetId,
+        decision: String(params[4]),
+        mfa_grant_id: params[6] ? String(params[6]) : null,
         created_at: nextTs(),
       };
       unifiedDecisions.push(row);
@@ -924,37 +1065,53 @@ function createMockFinancePool() {
         tenant_id: String(params[0]).toLowerCase(),
         fy_code: String(params[1]),
         period_month: String(params[2]),
-        quarter_code: 'Q1',
-        section_code: '194C',
-        subject_role: 'AGENCY',
-        subject_user_id: String(params[3]).toLowerCase(),
-        tax_ref_masked: 'XXTAX1234',
-        gross_paise: String(params[4]),
-        tds_rate_bps: 200,
-        tds_paise: String(params[5]),
-        net_after_tds_paise: String(params[6]),
+        quarter_code: String(params[3]),
+        section_code: String(params[4]),
+        subject_role: String(params[5]),
+        subject_user_id: String(params[6]).toLowerCase(),
+        tax_ref_masked: String(params[7]),
+        gross_paise: String(params[8]),
+        tds_rate_bps: Number(params[9]),
+        tds_paise: String(params[10]),
+        net_after_tds_paise: String(params[11]),
         challan_status: 'ACCRUED',
         created_at: nextTs(),
       };
       tdsEntries.push(row);
-      return { rows: [{ id: row.id, tds_paise: row.tds_paise }], rowCount: 1 };
+      return {
+        rows: [
+          {
+            id: row.id,
+            quarter_code: row.quarter_code,
+            section_code: row.section_code,
+            subject_role: row.subject_role,
+            subject_user_id: row.subject_user_id,
+            tax_ref_masked: row.tax_ref_masked,
+            gross_paise: row.gross_paise,
+            tds_rate_bps: row.tds_rate_bps,
+            tds_paise: row.tds_paise,
+            net_after_tds_paise: row.net_after_tds_paise,
+          },
+        ],
+        rowCount: 1,
+      };
     }
     if (/INSERT INTO atithi_product_v1\.finance_export_artifacts/i.test(q)) {
-      const isSignoff = q.includes("'CA_APPROVED_EXPORT_PACK'");
+      const isSignoff = q.includes("'ADMIN', NULL,") && q.includes('RETURNING id, export_format');
       const row: MockExportArtifact = isSignoff
         ? {
             id: crypto.randomUUID(),
             tenant_id: String(params[0]).toLowerCase(),
             fy_code: String(params[1]),
             period_month: String(params[2]),
-            export_format: 'TALLY_CSV',
+            export_format: String(params[3]),
             scope_role: 'ADMIN',
             scope_user_id: null,
             row_count: 0,
-            total_taxable_paise: String(params[3]),
-            total_gst_paise: String(params[4]),
-            artifact_sha256: String(params[5]),
-            watermark_text: 'CA_APPROVED_EXPORT_PACK',
+            total_taxable_paise: String(params[4]),
+            total_gst_paise: String(params[5]),
+            artifact_sha256: String(params[6]),
+            watermark_text: String(params[11]),
             created_at: nextTs(),
           }
         : {
@@ -969,14 +1126,32 @@ function createMockFinancePool() {
             total_taxable_paise: String(params[7]),
             total_gst_paise: String(params[8]),
             artifact_sha256: String(params[9]),
-            watermark_text: String(params[12]),
+            watermark_text: String(params[14]),
             created_at: nextTs(),
           };
       exportArtifacts.push(row);
       return {
-        rows: [{ id: row.id, artifact_sha256: row.artifact_sha256, created_at: row.created_at }],
+        rows: [
+          {
+            id: row.id,
+            export_format: row.export_format,
+            watermark_text: row.watermark_text,
+            artifact_sha256: row.artifact_sha256,
+            created_at: row.created_at,
+          },
+        ],
         rowCount: 1,
       };
+    }
+
+    // Export TDS_CSV register query
+    if (/FROM atithi_product_v1\.finance_tds_entries\s+WHERE fy_code = \$1 AND period_month = \$2/i.test(q)) {
+      const fy = String(params[0]);
+      const pm = String(params[1]);
+      const rows = tdsEntries
+        .filter((t) => t.tenant_id === currentTenantId && t.fy_code === fy && t.period_month === pm)
+        .map((t) => ({ ...t }));
+      return { rows, rowCount: rows.length };
     }
 
     // Export invoice query
@@ -1120,11 +1295,15 @@ function createMockFinancePool() {
       return runQuery(sql, params ?? []);
     },
     async connect() {
+      nextTxSeq += 1;
+      const txState = { txId: `tx-${nextTxSeq}`, heldLocks: new Set<string>() };
       return {
         async query(sql: string, params?: unknown[]) {
-          return runQuery(sql, params ?? []);
+          return runQuery(sql, params ?? [], txState);
         },
-        release() {},
+        release() {
+          releaseAllLocks(txState.txId, txState.heldLocks);
+        },
       };
     },
     async end() {},
@@ -1161,6 +1340,14 @@ function createMockFinancePool() {
           taxable_paise: '100000',
           gst_paise: '18000',
           worker_fee_paise: '0',
+          quarter_code: null,
+          section_code: null,
+          subject_role: null,
+          subject_user_id: null,
+          tax_ref_masked: null,
+          tds_rate_bps: null,
+          tds_paise: null,
+          export_format: 'TALLY_CSV',
           maker_user_id: ADMIN_A1,
           reason: `Seeded finance proposal #${i + 1}`,
           payload_sha256: 'c'.repeat(64),
@@ -1737,8 +1924,8 @@ test('[V4-09A-HTTP-02] Period transitions, advisory locks, Maker!=Checker before
     assert.equal(dnOverCap.status, 422);
     assert.equal(dnOverCap.body.code, 'DN_CAP_EXCEEDED');
 
-    // 6. TDS_ENTRY_APPROVE + EXPORT_SIGNOFF dual-control with MFA
-    const tdsProp = await reqJson(`${srv.baseUrl}/api/v1/finance-controls/proposals`, {
+    // 6. P0-05: Missing required TDS or EXPORT_SIGNOFF metadata fails closed (400)
+    const missingTdsMeta = await reqJson(`${srv.baseUrl}/api/v1/finance-controls/proposals`, {
       method: 'POST',
       token: makerTok,
       jsonBody: {
@@ -1746,16 +1933,59 @@ test('[V4-09A-HTTP-02] Period transitions, advisory locks, Maker!=Checker before
         fyCode: '26-27',
         periodMonth: '2026-12',
         amountPaise: '100000',
-        subjectUserId: AGENCY_A1,
-        taxRefMasked: 'XXTAX9988',
-        reason: 'Approve Q3 Section 194C withholding entry',
+        subjectUserId: BUYER_A1,
+        taxRefMasked: 'XXJ9988TAX',
+        reason: 'Missing quarter, section, role, rateBps must fail closed',
+        idempotencyKey: 'tds-missing-meta',
+      },
+    });
+    assert.equal(missingTdsMeta.status, 400);
+
+    const missingExportFmt = await reqJson(`${srv.baseUrl}/api/v1/finance-controls/proposals`, {
+      method: 'POST',
+      token: makerTok,
+      jsonBody: {
+        proposalKind: 'EXPORT_SIGNOFF',
+        fyCode: '26-27',
+        periodMonth: '2026-12',
+        reason: 'Missing exportFormat must fail closed',
+        idempotencyKey: 'exp-missing-fmt',
+      },
+    });
+    assert.equal(missingExportFmt.status, 400);
+
+    // 7. P0-01: TDS_ENTRY_APPROVE persists non-default metadata and copies EXACT fields without fallback
+    const tdsProp = await reqJson(`${srv.baseUrl}/api/v1/finance-controls/proposals`, {
+      method: 'POST',
+      token: makerTok,
+      jsonBody: {
+        proposalKind: 'TDS_ENTRY_APPROVE',
+        fyCode: '26-27',
+        periodMonth: '2026-12',
+        tdsQuarter: 'Q3',
+        tdsSection: '194J',
+        subjectRole: 'BUYER',
+        subjectUserId: BUYER_A1,
+        taxRefMasked: 'XXJ9988TAX',
+        tdsRateBps: 1000,
+        amountPaise: '100000',
+        reason: 'Approve Q3 Section 194J buyer withholding entry',
         idempotencyKey: 'tds-prop-1',
       },
     });
     assert.equal(tdsProp.status, 201);
-    const tdsPropId = String((tdsProp.body.proposal as Record<string, unknown>).id);
+    const tdsPropObj = tdsProp.body.proposal as Record<string, unknown>;
+    assert.equal(tdsPropObj.quarterCode, 'Q3');
+    assert.equal(tdsPropObj.sectionCode, '194J');
+    assert.equal(tdsPropObj.subjectRole, 'BUYER');
+    assert.equal(tdsPropObj.subjectUserId, BUYER_A1);
+    assert.equal(tdsPropObj.taxRefMasked, 'XXJ9988TAX');
+    assert.equal(tdsPropObj.tdsRateBps, 1000);
+    assert.equal(tdsPropObj.tdsPaise, '10000');
+
+    const tdsPropId = String(tdsPropObj.id);
     const tdsDecidePath = `/api/v1/finance-controls/proposals/${tdsPropId}/decide`;
-    const tdsBody = { decision: 'APPROVED', reason: 'Verified Q3 TDS computation' };
+    const tdsBody = { decision: 'APPROVED', reason: 'Verified Q3 194J TDS computation' };
     const tdsGrant = await mintCheckerGrant(tdsDecidePath, tdsPropId, tdsBody);
     const tdsDecide = await reqJson(`${srv.baseUrl}${tdsDecidePath}`, {
       method: 'POST',
@@ -1764,7 +1994,113 @@ test('[V4-09A-HTTP-02] Period transitions, advisory locks, Maker!=Checker before
       jsonBody: tdsBody,
     });
     assert.equal(tdsDecide.status, 200);
-    assert.ok((tdsDecide.body.createdArtifact as Record<string, unknown>).tdsEntryId);
+    const tdsArtifact = tdsDecide.body.createdArtifact as Record<string, unknown>;
+    assert.ok(tdsArtifact.tdsEntryId);
+    assert.equal(tdsArtifact.quarterCode, 'Q3');
+    assert.equal(tdsArtifact.sectionCode, '194J');
+    assert.equal(tdsArtifact.subjectRole, 'BUYER');
+    assert.equal(tdsArtifact.subjectUserId, BUYER_A1);
+    assert.equal(tdsArtifact.taxRefMasked, 'XXJ9988TAX');
+    assert.equal(tdsArtifact.grossPaise, '100000');
+    assert.equal(tdsArtifact.tdsRateBps, 1000);
+    assert.equal(tdsArtifact.tdsPaise, '10000');
+    assert.equal(tdsArtifact.netAfterTdsPaise, '90000');
+
+    const persistedTds = mock.tdsEntries.find((e) => e.id === String(tdsArtifact.tdsEntryId));
+    assert.ok(persistedTds);
+    assert.equal(persistedTds.quarter_code, 'Q3');
+    assert.equal(persistedTds.section_code, '194J');
+    assert.equal(persistedTds.subject_role, 'BUYER');
+    assert.equal(persistedTds.subject_user_id, BUYER_A1);
+    assert.notEqual(persistedTds.subject_user_id, ADMIN_A1);
+    assert.equal(persistedTds.tax_ref_masked, 'XXJ9988TAX');
+    assert.equal(persistedTds.tds_rate_bps, 1000);
+    assert.equal(persistedTds.tds_paise, '10000');
+
+    // 8. P0-02: Concurrent double-approval produces strictly 1 success, 1 409 conflict, and 1 posting
+    const concProp = await reqJson(`${srv.baseUrl}/api/v1/finance-controls/proposals`, {
+      method: 'POST',
+      token: makerTok,
+      jsonBody: {
+        proposalKind: 'TDS_ENTRY_APPROVE',
+        fyCode: '26-27',
+        periodMonth: '2026-12',
+        tdsQuarter: 'Q4',
+        tdsSection: '194H',
+        subjectRole: 'AGENCY',
+        subjectUserId: AGENCY_A1,
+        taxRefMasked: 'XXH5544TAX',
+        tdsRateBps: 500,
+        amountPaise: '200000',
+        reason: 'Concurrent approval serialization verification entry',
+        idempotencyKey: 'tds-prop-concurrent',
+      },
+    });
+    assert.equal(concProp.status, 201);
+    const concPropId = String((concProp.body.proposal as Record<string, unknown>).id);
+    const concPath = `/api/v1/finance-controls/proposals/${concPropId}/decide`;
+    const concBody = { decision: 'APPROVED', reason: 'Concurrent checker race check' };
+    const [concGrant1, concGrant2] = await Promise.all([
+      mintCheckerGrant(concPath, concPropId, concBody),
+      mintCheckerGrant(concPath, concPropId, concBody),
+    ]);
+    const tdsCountBeforeRace = mock.tdsEntries.length;
+    const [race1, race2] = await Promise.all([
+      reqJson(`${srv.baseUrl}${concPath}`, {
+        method: 'POST',
+        token: checkerAuth.token,
+        headers: { 'X-MFA-Step-Up': concGrant1.stepUpToken },
+        jsonBody: concBody,
+      }),
+      reqJson(`${srv.baseUrl}${concPath}`, {
+        method: 'POST',
+        token: checkerAuth.token,
+        headers: { 'X-MFA-Step-Up': concGrant2.stepUpToken },
+        jsonBody: concBody,
+      }),
+    ]);
+    const raceStatuses = [race1.status, race2.status].sort((a, b) => a - b);
+    assert.deepEqual(raceStatuses, [200, 409]);
+    const failedRace = race1.status === 409 ? race1 : race2;
+    assert.equal(failedRace.body.code, 'PROPOSAL_ALREADY_DECIDED');
+    assert.equal(mock.tdsEntries.length - tdsCountBeforeRace, 1, 'Concurrent approval must create strictly 1 TDS posting');
+    assert.equal(
+      mock.unifiedDecisions.filter((d) => d.kind === 'FINANCE_CONTROL' && d.target_id === concPropId).length,
+      1,
+      'Concurrent approval must record strictly 1 unified_approval_decisions row'
+    );
+
+    // 9. P0-04: EXPORT_SIGNOFF stores honest dual-control watermark and requested exportFormat
+    const signProp = await reqJson(`${srv.baseUrl}/api/v1/finance-controls/proposals`, {
+      method: 'POST',
+      token: makerTok,
+      jsonBody: {
+        proposalKind: 'EXPORT_SIGNOFF',
+        fyCode: '26-27',
+        periodMonth: '2026-12',
+        exportFormat: 'TALLY_XML',
+        taxablePaise: '300000',
+        gstPaise: '54000',
+        reason: 'Dual-control sign-off for December Tally XML export',
+        idempotencyKey: 'exp-signoff-xml-1',
+      },
+    });
+    assert.equal(signProp.status, 201);
+    const signPropId = String((signProp.body.proposal as Record<string, unknown>).id);
+    const signDecidePath = `/api/v1/finance-controls/proposals/${signPropId}/decide`;
+    const signBody = { decision: 'APPROVED', reason: 'Verified December Tally XML export pack' };
+    const signGrant = await mintCheckerGrant(signDecidePath, signPropId, signBody);
+    const signDecide = await reqJson(`${srv.baseUrl}${signDecidePath}`, {
+      method: 'POST',
+      token: checkerAuth.token,
+      headers: { 'X-MFA-Step-Up': signGrant.stepUpToken },
+      jsonBody: signBody,
+    });
+    assert.equal(signDecide.status, 200);
+    const signArt = signDecide.body.createdArtifact as Record<string, unknown>;
+    assert.equal(signArt.exportFormat, 'TALLY_XML');
+    assert.equal(signArt.watermarkText, 'INTERNAL_CHECKER_SIGNOFF — PENDING CA / IRP FILING');
+    assert.equal(String(signArt.watermarkText).includes('CA_APPROVED'), false);
   } finally {
     await srv.close();
   }
@@ -1817,14 +2153,14 @@ test('[V4-09A-HTTP-03] Role-scoped reads, Worker Rs.0 Direct DBT (no wallet), PD
     assert.equal(wItems[0].approvedOvertimeMinutes, 45);
     assert.equal(wItems[0].bankRefMasked, 'XXXX4321');
 
-    // 4. Exports: GST_DRAFT_PDF (%PDF-), TALLY_CSV, TALLY_XML with SHA-256 verification
-    for (const fmt of ['GST_DRAFT_PDF', 'TALLY_CSV', 'TALLY_XML'] as const) {
+    // 4. Exports: GST_DRAFT_PDF (%PDF-), TALLY_CSV, TALLY_XML (plain numeric amounts), TDS_CSV (real entries, zero fabricated 194C)
+    for (const fmt of ['GST_DRAFT_PDF', 'TALLY_CSV', 'TALLY_XML', 'TDS_CSV'] as const) {
       const expRes = await reqJson(`${srv.baseUrl}/api/v1/finance-controls/exports/generate`, {
         method: 'POST',
         token: adminTok,
         jsonBody: {
           fyCode: '26-27',
-          periodMonth: '2026-12',
+          periodMonth: fmt === 'TDS_CSV' ? '2026-11' : '2026-12',
           exportFormat: fmt,
           idempotencyKey: `exp-${fmt}-1`,
         },
@@ -1837,11 +2173,47 @@ test('[V4-09A-HTTP-03] Role-scoped reads, Worker Rs.0 Direct DBT (no wallet), PD
       if (fmt === 'GST_DRAFT_PDF') {
         assert.equal(buf.slice(0, 5).toString('ascii'), '%PDF-');
       } else if (fmt === 'TALLY_XML') {
-        assert.match(buf.toString('utf8'), /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
+        const xmlStr = buf.toString('utf8');
+        assert.match(xmlStr, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
+        assert.equal(/<AMOUNT>[^<]*(?:Rs\.|,)[^<]*<\/AMOUNT>/.test(xmlStr), false);
+      } else if (fmt === 'TDS_CSV') {
+        const csvStr = buf.toString('utf8');
+        assert.match(csvStr, /TdsSection/);
+        assert.match(csvStr, /VERIFIED_DUAL_CONTROL_UNFILED/);
       } else {
         assert.match(buf.toString('utf8'), /InvoiceNumber/);
       }
     }
+
+    // P0-04: Period with 0 verified TDS entries exports empty TDS register CSV without fabricating '194C' from invoices
+    const emptyTdsExp = await reqJson(`${srv.baseUrl}/api/v1/finance-controls/exports/generate`, {
+      method: 'POST',
+      token: adminTok,
+      jsonBody: {
+        fyCode: '26-27',
+        periodMonth: '2026-09',
+        exportFormat: 'TDS_CSV',
+        idempotencyKey: 'exp-tds-empty-09',
+      },
+    });
+    assert.equal(emptyTdsExp.status, 201);
+    assert.equal(emptyTdsExp.body.rowCount, 0);
+    const emptyCsv = Buffer.from(String(emptyTdsExp.body.contentBase64), 'base64').toString('utf8');
+    assert.equal(emptyCsv.includes('194C'), false, 'Empty TDS period must never fabricate 194C from gst_invoices');
+
+    // P0-05: Referencing an unknown/unapproved proposalId on exports/generate fails closed (404)
+    const bogusPropExport = await reqJson(`${srv.baseUrl}/api/v1/finance-controls/exports/generate`, {
+      method: 'POST',
+      token: adminTok,
+      jsonBody: {
+        fyCode: '26-27',
+        periodMonth: '2026-12',
+        exportFormat: 'TALLY_XML',
+        proposalId: 'e9000000-0000-4000-8000-000000000099',
+        idempotencyKey: 'exp-bogus-prop',
+      },
+    });
+    assert.equal(bogusPropExport.status, 404);
 
     // 5. Providers honest 503 PROVIDER_NOT_CONFIGURED when env missing
     for (const ep of ['irp-submit', 'razorpayx-payout']) {

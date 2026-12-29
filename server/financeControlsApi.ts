@@ -334,6 +334,14 @@ export function formatRupeesFromBigIntPaise(paise: bigint): string {
   return `${neg ? '-' : ''}Rs. ${rupeeStr}.${rem}`;
 }
 
+export function formatPlainDecimalFromBigIntPaise(paise: bigint): string {
+  const neg = paise < 0n;
+  const abs = neg ? -paise : paise;
+  const rupees = abs / 100n;
+  const rem = (abs % 100n).toString(10).padStart(2, '0');
+  return `${neg ? '-' : ''}${rupees.toString(10)}.${rem}`;
+}
+
 export function checkAdjustmentCap(input: {
   invoiceTotalPaise: bigint;
   existingCnPaise: bigint;
@@ -498,9 +506,9 @@ export function buildTallyXmlDocument(input: {
 }): string {
   const voucherXml = input.vouchers
     .map((v) => {
-      const taxableRs = formatRupeesFromBigIntPaise(BigInt(v.taxablePaise));
-      const gstRs = formatRupeesFromBigIntPaise(BigInt(v.gstPaise));
-      const totalRs = formatRupeesFromBigIntPaise(BigInt(v.totalPaise));
+      const taxableAmount = formatPlainDecimalFromBigIntPaise(BigInt(v.taxablePaise));
+      const gstAmount = formatPlainDecimalFromBigIntPaise(BigInt(v.gstPaise));
+      const partyDebitAmount = formatPlainDecimalFromBigIntPaise(-BigInt(v.totalPaise));
       return [
         '      <TALLYMESSAGE xmlns:UDF="TallyUDF">',
         '        <VOUCHER VCHTYPE="Sales" ACTION="Create">',
@@ -508,9 +516,9 @@ export function buildTallyXmlDocument(input: {
         `          <VOUCHERNUMBER>${escapeXmlText(v.voucherNumber)}</VOUCHERNUMBER>`,
         `          <PARTYLEDGERNAME>${escapeXmlText(v.partyRef)}</PARTYLEDGERNAME>`,
         `          <NARRATION>${escapeXmlText(v.narration)} | SAC ${escapeXmlText(v.sacCode)} | Worker Fee Rs.0.00</NARRATION>`,
-        `          <ALLLEDGERENTRIES.LIST><LEDGERNAME>${escapeXmlText(v.partyRef)}</LEDGERNAME><AMOUNT>-${escapeXmlText(totalRs)}</AMOUNT></ALLLEDGERENTRIES.LIST>`,
-        `          <ALLLEDGERENTRIES.LIST><LEDGERNAME>Hospitality Staffing Services</LEDGERNAME><AMOUNT>${escapeXmlText(taxableRs)}</AMOUNT></ALLLEDGERENTRIES.LIST>`,
-        `          <ALLLEDGERENTRIES.LIST><LEDGERNAME>Output GST</LEDGERNAME><AMOUNT>${escapeXmlText(gstRs)}</AMOUNT></ALLLEDGERENTRIES.LIST>`,
+        `          <ALLLEDGERENTRIES.LIST><LEDGERNAME>${escapeXmlText(v.partyRef)}</LEDGERNAME><AMOUNT>${escapeXmlText(partyDebitAmount)}</AMOUNT></ALLLEDGERENTRIES.LIST>`,
+        `          <ALLLEDGERENTRIES.LIST><LEDGERNAME>Hospitality Staffing Services</LEDGERNAME><AMOUNT>${escapeXmlText(taxableAmount)}</AMOUNT></ALLLEDGERENTRIES.LIST>`,
+        `          <ALLLEDGERENTRIES.LIST><LEDGERNAME>Output GST</LEDGERNAME><AMOUNT>${escapeXmlText(gstAmount)}</AMOUNT></ALLLEDGERENTRIES.LIST>`,
         '        </VOUCHER>',
         '      </TALLYMESSAGE>',
       ].join('\n');
@@ -834,6 +842,14 @@ function mapProposalRow(r: Record<string, unknown>) {
     taxablePaise: r.taxable_paise !== null && r.taxable_paise !== undefined ? toBigIntPaiseString(r.taxable_paise) : null,
     gstPaise: r.gst_paise !== null && r.gst_paise !== undefined ? toBigIntPaiseString(r.gst_paise) : null,
     workerFeePaise: '0' as const,
+    quarterCode: r.quarter_code ? String(r.quarter_code) : null,
+    sectionCode: r.section_code ? String(r.section_code) : null,
+    subjectRole: r.subject_role ? String(r.subject_role) : null,
+    subjectUserId: r.subject_user_id ? String(r.subject_user_id) : null,
+    taxRefMasked: r.tax_ref_masked ? String(r.tax_ref_masked) : null,
+    tdsRateBps: r.tds_rate_bps !== null && r.tds_rate_bps !== undefined ? Number(r.tds_rate_bps) : null,
+    tdsPaise: r.tds_paise !== null && r.tds_paise !== undefined ? toBigIntPaiseString(r.tds_paise) : null,
+    exportFormat: r.export_format ? String(r.export_format) : null,
     makerUserId: String(r.maker_user_id),
     reason: String(r.reason),
     payloadSha256: String(r.payload_sha256),
@@ -953,7 +969,9 @@ export async function handleFinanceControlsRequest(
             client.query(
               `SELECT id, tenant_id, proposal_kind, resolution_state, fy_code, period_month,
                       invoice_id, adjustment_kind, amount_paise::text, taxable_paise::text,
-                      gst_paise::text, worker_fee_paise::text, maker_user_id, reason,
+                      gst_paise::text, worker_fee_paise::text, quarter_code, section_code,
+                      subject_role, subject_user_id, tax_ref_masked, tds_rate_bps,
+                      tds_paise::text, export_format, maker_user_id, reason,
                       payload_sha256, created_at::text
                  FROM atithi_product_v1.finance_control_proposals
                 ORDER BY created_at DESC, id DESC
@@ -1324,7 +1342,9 @@ export async function handleFinanceControlsRequest(
             const q = await client.query(
               `SELECT id, tenant_id, proposal_kind, resolution_state, fy_code, period_month,
                       invoice_id, adjustment_kind, amount_paise::text, taxable_paise::text,
-                      gst_paise::text, worker_fee_paise::text, maker_user_id, reason,
+                      gst_paise::text, worker_fee_paise::text, quarter_code, section_code,
+                      subject_role, subject_user_id, tax_ref_masked, tds_rate_bps,
+                      tds_paise::text, export_format, maker_user_id, reason,
                       payload_sha256, created_at, created_at::text AS created_at_cursor
                  FROM atithi_product_v1.finance_control_proposals
                 WHERE ${ks.predicateSql}
@@ -1399,13 +1419,31 @@ export async function handleFinanceControlsRequest(
           return true;
         }
       }
+      let tdsQuarterDb: string | null = null;
+      let tdsSectionDb: string | null = null;
+      let tdsSubjectRoleDb: string | null = null;
+      let tdsSubjectUserIdDb: string | null = null;
+      let tdsTaxRefMaskedDb: string | null = null;
+      let tdsRateBpsDb: number | null = null;
+      let tdsPaiseDb: string | null = null;
+      let exportFormatDb: FinanceExportFormat | null = null;
+
       if (d.proposalKind === 'TDS_ENTRY_APPROVE') {
-        if (!d.subjectUserId || !d.taxRefMasked || !amountPaiseStr) {
+        if (
+          !d.tdsQuarter ||
+          !d.tdsSection ||
+          !d.subjectRole ||
+          !d.subjectUserId ||
+          !d.taxRefMasked ||
+          d.tdsRateBps === undefined ||
+          d.tdsRateBps === null ||
+          !amountPaiseStr
+        ) {
           sendErr(
             res,
             400,
             'INVALID_INPUT',
-            'TDS proposals require subjectUserId, taxRefMasked, and gross amountPaise'
+            'TDS proposals require tdsQuarter, tdsSection, subjectRole, subjectUserId, taxRefMasked, tdsRateBps, and positive gross amountPaise'
           );
           return true;
         }
@@ -1414,6 +1452,23 @@ export async function handleFinanceControlsRequest(
           sendErr(res, 400, 'INVALID_TAX_REF_MASKED', maskedCheck.error);
           return true;
         }
+        const grossBig = BigInt(amountPaiseStr);
+        const rateBpsBig = BigInt(d.tdsRateBps);
+        tdsQuarterDb = d.tdsQuarter;
+        tdsSectionDb = d.tdsSection;
+        tdsSubjectRoleDb = d.subjectRole;
+        tdsSubjectUserIdDb = d.subjectUserId.toLowerCase();
+        tdsTaxRefMaskedDb = maskedCheck.value;
+        tdsRateBpsDb = d.tdsRateBps;
+        tdsPaiseDb = ((grossBig * rateBpsBig) / 10000n).toString(10);
+      }
+
+      if (d.proposalKind === 'EXPORT_SIGNOFF') {
+        if (!d.exportFormat) {
+          sendErr(res, 400, 'INVALID_INPUT', 'EXPORT_SIGNOFF proposals require exportFormat');
+          return true;
+        }
+        exportFormatDb = d.exportFormat;
       }
 
       const pool = await requireSafePool(res, ctx);
@@ -1424,6 +1479,23 @@ export async function handleFinanceControlsRequest(
           pool,
           { tenantId: principal.tenantId, role: ctx.txRole },
           async (client) => {
+            if (d.proposalKind === 'TDS_ENTRY_APPROVE') {
+              const subjQ = await client.query(
+                `SELECT role FROM atithi_product_v1.users WHERE tenant_id = $1::uuid AND id = $2::uuid LIMIT 1`,
+                [principal.tenantId, tdsSubjectUserIdDb]
+              );
+              if (subjQ.rows.length === 0) {
+                throw new ProductApiError(404, 'REFERENCE_NOT_FOUND', 'Target TDS deductee user not found');
+              }
+              if (String(subjQ.rows[0].role) !== tdsSubjectRoleDb) {
+                throw new ProductApiError(
+                  400,
+                  'INVALID_INPUT',
+                  'TDS subjectRole does not match deductee user role'
+                );
+              }
+            }
+
             if (d.proposalKind === 'CN_ISSUE' || d.proposalKind === 'DN_ISSUE') {
               await client.query(
                 `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
@@ -1501,12 +1573,14 @@ export async function handleFinanceControlsRequest(
                   periodMonth: d.periodMonth,
                   invoiceId: d.invoiceId ?? null,
                   amountPaise: amountPaiseStr,
-                  tdsQuarter: d.tdsQuarter ?? null,
-                  tdsSection: d.tdsSection ?? null,
-                  subjectUserId: d.subjectUserId ?? null,
-                  taxRefMasked: d.taxRefMasked ?? null,
-                  tdsRateBps: d.tdsRateBps ?? null,
-                  exportFormat: d.exportFormat ?? null,
+                  tdsQuarter: tdsQuarterDb,
+                  tdsSection: tdsSectionDb,
+                  subjectRole: tdsSubjectRoleDb,
+                  subjectUserId: tdsSubjectUserIdDb,
+                  taxRefMasked: tdsTaxRefMaskedDb,
+                  tdsRateBps: tdsRateBpsDb,
+                  tdsPaise: tdsPaiseDb,
+                  exportFormat: exportFormatDb,
                   reason: reasonSafe.text,
                 }),
                 'utf8'
@@ -1519,15 +1593,21 @@ export async function handleFinanceControlsRequest(
               `INSERT INTO atithi_product_v1.finance_control_proposals (
                  tenant_id, proposal_kind, resolution_state, fy_code, period_month,
                  invoice_id, adjustment_kind, amount_paise, taxable_paise, gst_paise,
-                 worker_fee_paise, maker_user_id, reason, payload_sha256, idempotency_key
+                 worker_fee_paise, quarter_code, section_code, subject_role, subject_user_id,
+                 tax_ref_masked, tds_rate_bps, tds_paise, export_format,
+                 maker_user_id, reason, payload_sha256, idempotency_key
                ) VALUES (
                  $1::uuid, $2, 'OPEN', $3, $4,
                  $5::uuid, $6, $7::bigint, $8::bigint, $9::bigint,
-                 0, $10::uuid, $11, $12, $13
+                 0, $10, $11, $12, $13::uuid,
+                 $14, $15, $16::bigint, $17,
+                 $18::uuid, $19, $20, $21
                )
                RETURNING id, tenant_id, proposal_kind, resolution_state, fy_code, period_month,
                          invoice_id, adjustment_kind, amount_paise::text, taxable_paise::text,
-                         gst_paise::text, worker_fee_paise::text, maker_user_id, reason,
+                         gst_paise::text, worker_fee_paise::text, quarter_code, section_code,
+                         subject_role, subject_user_id, tax_ref_masked, tds_rate_bps,
+                         tds_paise::text, export_format, maker_user_id, reason,
                          payload_sha256, created_at::text`,
               [
                 principal.tenantId,
@@ -1539,6 +1619,14 @@ export async function handleFinanceControlsRequest(
                 amountPaiseStr,
                 taxablePaiseStr,
                 gstPaiseStr,
+                tdsQuarterDb,
+                tdsSectionDb,
+                tdsSubjectRoleDb,
+                tdsSubjectUserIdDb,
+                tdsTaxRefMaskedDb,
+                tdsRateBpsDb,
+                tdsPaiseDb,
+                exportFormatDb,
                 principal.userId,
                 reasonSafe.text,
                 payloadSha,
@@ -1639,7 +1727,9 @@ export async function handleFinanceControlsRequest(
           const propQ = await client.query(
             `SELECT id, tenant_id, proposal_kind, resolution_state, fy_code, period_month,
                     invoice_id, adjustment_kind, amount_paise::text, taxable_paise::text,
-                    gst_paise::text, worker_fee_paise::text, maker_user_id, reason,
+                    gst_paise::text, worker_fee_paise::text, quarter_code, section_code,
+                    subject_role, subject_user_id, tax_ref_masked, tds_rate_bps,
+                    tds_paise::text, export_format, maker_user_id, reason,
                     payload_sha256, created_at::text
                FROM atithi_product_v1.finance_control_proposals
               WHERE tenant_id = $1::uuid AND id = $2::uuid
@@ -1651,7 +1741,7 @@ export async function handleFinanceControlsRequest(
           }
           const prop = mapProposalRow(propQ.rows[0]);
 
-          // 1. Enforce Maker != Checker BEFORE consuming single-use MFA grant
+          // 1. Enforce Maker != Checker BEFORE acquiring lock or consuming MFA grant
           if (prop.makerUserId.toLowerCase() === principal.userId) {
             throw new ProductApiError(
               403,
@@ -1660,14 +1750,21 @@ export async function handleFinanceControlsRequest(
             );
           }
 
-          // 2. Check existing terminal decision before MFA consumption
+          // 2. Acquire per-proposal advisory lock BEFORE checking terminal decision
+          //    (finance_control_proposals is INSERT/SELECT only, so pg_advisory_xact_lock serializes checkers safely)
+          await client.query(
+            `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+            [`${principal.tenantId}:decide:${prop.id}`]
+          );
+
+          // 3. Re-check existing terminal decision INSIDE transaction AFTER lock acquisition
           const existingDecQ = await client.query(
             `SELECT id FROM atithi_product_v1.unified_approval_decisions
               WHERE tenant_id = $1::uuid AND kind = 'FINANCE_CONTROL' AND target_id = $2::uuid
               LIMIT 1`,
             [principal.tenantId, prop.id]
           );
-          if (existingDecQ.rows.length > 0) {
+          if (existingDecQ.rows.length > 0 || prop.resolutionState !== 'OPEN') {
             throw new ProductApiError(
               409,
               'PROPOSAL_ALREADY_DECIDED',
@@ -1675,7 +1772,7 @@ export async function handleFinanceControlsRequest(
             );
           }
 
-          // 3. Enforce mandatory 5-min (<= 300s) action-bound MFA step-up
+          // 4. Enforce mandatory 5-min (<= 300s) action-bound MFA step-up
           const mfa = await consumeFinanceMfaGrant(
             req,
             principal,
@@ -1689,12 +1786,6 @@ export async function handleFinanceControlsRequest(
           if (!mfa.ok) {
             throw new ProductApiError(mfa.status, mfa.code, mfa.error);
           }
-
-          // 4. Acquire domain advisory lock
-          await client.query(
-            `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
-            [`${principal.tenantId}:decide:${prop.periodMonth}:${prop.id}`]
-          );
 
           // 5. Execute approved domain side effect
           let createdArtifact: Record<string, unknown> | null = null;
@@ -1797,9 +1888,37 @@ export async function handleFinanceControlsRequest(
                 amountPaise: prop.amountPaise,
               };
             } else if (prop.proposalKind === 'TDS_ENTRY_APPROVE') {
-              const grossBig = BigInt(prop.amountPaise ?? '0');
-              const rateBps = 200n;
-              const tdsBig = (grossBig * rateBps) / 10000n;
+              if (
+                !prop.quarterCode ||
+                !prop.sectionCode ||
+                !prop.subjectRole ||
+                !prop.subjectUserId ||
+                !prop.taxRefMasked ||
+                prop.tdsRateBps === null ||
+                !prop.amountPaise ||
+                !prop.tdsPaise
+              ) {
+                throw new ProductApiError(
+                  422,
+                  'INVALID_PROPOSAL',
+                  'TDS approval proposal is missing required persisted metadata'
+                );
+              }
+              const maskedCheck = validateMaskedTaxRef(prop.taxRefMasked);
+              if (!maskedCheck.ok) {
+                throw new ProductApiError(422, 'INVALID_PROPOSAL', maskedCheck.error);
+              }
+              const grossBig = BigInt(prop.amountPaise);
+              const rateBps = BigInt(prop.tdsRateBps);
+              const expectedTdsBig = (grossBig * rateBps) / 10000n;
+              const tdsBig = BigInt(prop.tdsPaise);
+              if (grossBig <= 0n || tdsBig !== expectedTdsBig || tdsBig > grossBig) {
+                throw new ProductApiError(
+                  422,
+                  'INVALID_PROPOSAL',
+                  'TDS proposal withholding amount does not match persisted rate and gross amount'
+                );
+              }
               const netBig = grossBig - tdsBig;
               const tdsQ = await client.query(
                 `INSERT INTO atithi_product_v1.finance_tds_entries (
@@ -1809,19 +1928,26 @@ export async function handleFinanceControlsRequest(
                    proposal_id, maker_user_id, checker_user_id, mfa_grant_id,
                    challan_status, idempotency_key
                  ) VALUES (
-                   $1::uuid, $2, $3, 'Q1', '194C',
-                   'AGENCY', $4::uuid, 'XXTAX1234', $5::bigint,
-                   200, $6::bigint, $7::bigint, 0,
-                   $8::uuid, $9::uuid, $10::uuid, $11,
-                   'ACCRUED', $12
+                   $1::uuid, $2, $3, $4, $5,
+                   $6, $7::uuid, $8, $9::bigint,
+                   $10, $11::bigint, $12::bigint, 0,
+                   $13::uuid, $14::uuid, $15::uuid, $16,
+                   'ACCRUED', $17
                  )
-                 RETURNING id, tds_paise::text`,
+                 RETURNING id, quarter_code, section_code, subject_role, subject_user_id,
+                           tax_ref_masked, gross_paise::text, tds_rate_bps,
+                           tds_paise::text, net_after_tds_paise::text`,
                 [
                   principal.tenantId,
                   prop.fyCode,
                   prop.periodMonth,
-                  prop.makerUserId,
+                  prop.quarterCode,
+                  prop.sectionCode,
+                  prop.subjectRole,
+                  prop.subjectUserId,
+                  maskedCheck.value,
                   grossBig.toString(10),
+                  prop.tdsRateBps,
                   tdsBig.toString(10),
                   netBig.toString(10),
                   prop.id,
@@ -1831,8 +1957,28 @@ export async function handleFinanceControlsRequest(
                   `tds:${prop.id}`,
                 ]
               );
-              createdArtifact = { tdsEntryId: String(tdsQ.rows[0].id), tdsPaise: String(tdsQ.rows[0].tds_paise) };
+              const tdsRow = tdsQ.rows[0];
+              createdArtifact = {
+                tdsEntryId: String(tdsRow.id),
+                quarterCode: String(tdsRow.quarter_code),
+                sectionCode: String(tdsRow.section_code),
+                subjectRole: String(tdsRow.subject_role),
+                subjectUserId: String(tdsRow.subject_user_id),
+                taxRefMasked: String(tdsRow.tax_ref_masked),
+                grossPaise: toBigIntPaiseString(tdsRow.gross_paise),
+                tdsRateBps: Number(tdsRow.tds_rate_bps),
+                tdsPaise: toBigIntPaiseString(tdsRow.tds_paise),
+                netAfterTdsPaise: toBigIntPaiseString(tdsRow.net_after_tds_paise),
+              };
             } else if (prop.proposalKind === 'EXPORT_SIGNOFF') {
+              if (!prop.exportFormat) {
+                throw new ProductApiError(
+                  422,
+                  'INVALID_PROPOSAL',
+                  'EXPORT_SIGNOFF proposal is missing required exportFormat'
+                );
+              }
+              const signoffWatermark = 'INTERNAL_CHECKER_SIGNOFF — PENDING CA / IRP FILING';
               const expQ = await client.query(
                 `INSERT INTO atithi_product_v1.finance_export_artifacts (
                    tenant_id, fy_code, period_month, export_format, scope_role, scope_user_id,
@@ -1840,16 +1986,17 @@ export async function handleFinanceControlsRequest(
                    proposal_id, maker_user_id, actor_user_id, mfa_grant_id,
                    watermark_text, idempotency_key
                  ) VALUES (
-                   $1::uuid, $2, $3, 'TALLY_CSV', 'ADMIN', NULL,
-                   0, $4::bigint, $5::bigint, $6,
-                   $7::uuid, $8::uuid, $9::uuid, $10,
-                   'CA_APPROVED_EXPORT_PACK', $11
+                   $1::uuid, $2, $3, $4, 'ADMIN', NULL,
+                   0, $5::bigint, $6::bigint, $7,
+                   $8::uuid, $9::uuid, $10::uuid, $11,
+                   $12, $13
                  )
-                 RETURNING id, artifact_sha256`,
+                 RETURNING id, export_format, watermark_text, artifact_sha256`,
                 [
                   principal.tenantId,
                   prop.fyCode,
                   prop.periodMonth,
+                  prop.exportFormat,
                   prop.taxablePaise ?? '0',
                   prop.gstPaise ?? '0',
                   prop.payloadSha256,
@@ -1857,10 +2004,15 @@ export async function handleFinanceControlsRequest(
                   prop.makerUserId,
                   principal.userId,
                   mfa.grantId,
+                  signoffWatermark,
                   `exp-sign:${prop.id}`,
                 ]
               );
-              createdArtifact = { exportArtifactId: String(expQ.rows[0].id) };
+              createdArtifact = {
+                exportArtifactId: String(expQ.rows[0].id),
+                exportFormat: String(expQ.rows[0].export_format),
+                watermarkText: String(expQ.rows[0].watermark_text),
+              };
             }
           }
 
@@ -2383,103 +2535,208 @@ export async function handleFinanceControlsRequest(
             `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
             [`${principal.tenantId}:export:${periodMonth}:${exportFormat}`]
           );
-          const ownerSql = principal.role === 'ADMIN' ? 'TRUE' : 'gi.org_user_id = $1::uuid';
-          const params = principal.role === 'ADMIN' ? [fyCode] : [principal.userId, fyCode];
-          const invQ = await client.query(
-            `SELECT gi.invoice_number, gi.issue_date::text, gi.sac_code,
-                    gi.taxable_paise::text, gi.gst_paise::text, gi.total_paise::text,
-                    gi.org_user_id
-               FROM atithi_product_v1.gst_invoices gi
-              WHERE ${ownerSql} AND gi.fy_code = $${params.length}
-              ORDER BY gi.issue_date DESC, gi.id DESC
-              LIMIT 100`,
-            params
-          );
 
-          const rows = invQ.rows.map((r) => ({
-            invoiceNumber: String(r.invoice_number),
-            issueDate: String(r.issue_date),
-            sacCode: String(r.sac_code),
-            taxablePaise: toBigIntPaiseString(r.taxable_paise),
-            gstPaise: toBigIntPaiseString(r.gst_paise),
-            totalPaise: toBigIntPaiseString(r.total_paise),
-            partyRef: `ORG-${String(r.org_user_id).slice(0, 8).toUpperCase()}`,
-          }));
+          let verifiedProposalId: string | null = null;
+          let verifiedMakerUserId: string | null = null;
+          let verifiedMfaGrantId: string | null = null;
+          let watermarkText = 'DRAFT — PENDING CA / IRP SIGN-OFF';
 
-          let totalTaxable = 0n;
-          let totalGst = 0n;
-          for (const row of rows) {
-            totalTaxable += BigInt(row.taxablePaise);
-            totalGst += BigInt(row.gstPaise);
+          if (proposalId) {
+            if (principal.role !== 'ADMIN') {
+              throw new ProductApiError(403, 'FORBIDDEN', 'Only ADMIN can reference an EXPORT_SIGNOFF proposal');
+            }
+            const signQ = await client.query(
+              `SELECT p.id, p.proposal_kind, p.fy_code, p.period_month, p.export_format, p.maker_user_id,
+                      uad.decision, uad.mfa_grant_id
+                 FROM atithi_product_v1.finance_control_proposals p
+                 JOIN atithi_product_v1.unified_approval_decisions uad
+                   ON uad.tenant_id = p.tenant_id
+                  AND uad.kind = 'FINANCE_CONTROL'
+                  AND uad.target_id = p.id
+                WHERE p.tenant_id = $1::uuid AND p.id = $2::uuid
+                LIMIT 1`,
+              [principal.tenantId, proposalId.toLowerCase()]
+            );
+            if (signQ.rows.length === 0) {
+              throw new ProductApiError(
+                404,
+                'PROPOSAL_NOT_FOUND',
+                'Approved EXPORT_SIGNOFF proposal not found for this tenant'
+              );
+            }
+            const s = signQ.rows[0];
+            if (
+              String(s.proposal_kind) !== 'EXPORT_SIGNOFF' ||
+              String(s.decision) !== 'APPROVED' ||
+              String(s.fy_code) !== fyCode ||
+              String(s.period_month) !== periodMonth ||
+              String(s.export_format ?? '') !== exportFormat ||
+              !s.mfa_grant_id
+            ) {
+              throw new ProductApiError(
+                422,
+                'INVALID_SIGNOFF_EVIDENCE',
+                'Referenced proposal is not an approved EXPORT_SIGNOFF matching FY, period, and exportFormat'
+              );
+            }
+            if (String(s.maker_user_id).toLowerCase() === principal.userId) {
+              throw new ProductApiError(
+                403,
+                'SELF_APPROVAL_FORBIDDEN',
+                'Proposal maker cannot stamp a signed export artifact'
+              );
+            }
+            verifiedProposalId = String(s.id);
+            verifiedMakerUserId = String(s.maker_user_id);
+            verifiedMfaGrantId = String(s.mfa_grant_id);
+            watermarkText = 'INTERNAL_CHECKER_SIGNOFF — PENDING CA / IRP FILING';
           }
 
-          const watermarkText = 'DRAFT — PENDING CA / IRP SIGN-OFF';
+          let rowCount = 0;
+          let totalTaxable = 0n;
+          let totalGst = 0n;
           let contentBuf: Buffer;
           let contentType: string;
           let filename: string;
 
-          if (exportFormat === 'GST_DRAFT_PDF') {
-            const pdfBytes = await generateDraftGstPdfBytes({
-              title: `${principal.role} GST Draft Schedule`,
-              fyCode,
-              periodMonth,
-              watermarkText,
-              rows,
+          if (exportFormat === 'TDS_CSV') {
+            const tdsQ = await client.query(
+              `SELECT fy_code, period_month, quarter_code, section_code, subject_role,
+                      subject_user_id, tax_ref_masked, gross_paise::text, tds_rate_bps,
+                      tds_paise::text, net_after_tds_paise::text, challan_status
+                 FROM atithi_product_v1.finance_tds_entries
+                WHERE fy_code = $1 AND period_month = $2
+                ORDER BY created_at DESC, id DESC
+                LIMIT 100`,
+              [fyCode, periodMonth]
+            );
+            const tdsRows = tdsQ.rows.map((r) => {
+              const grossStr = toBigIntPaiseString(r.gross_paise);
+              totalTaxable += BigInt(grossStr);
+              return {
+                FY: String(r.fy_code),
+                Period: String(r.period_month),
+                Quarter: String(r.quarter_code),
+                TdsSection: String(r.section_code),
+                SubjectRole: String(r.subject_role),
+                SubjectRef: `USR-${String(r.subject_user_id).slice(0, 8).toUpperCase()}`,
+                TaxRefMasked: String(r.tax_ref_masked),
+                GrossPaise: grossStr,
+                TdsRateBps: String(r.tds_rate_bps),
+                TdsPaise: toBigIntPaiseString(r.tds_paise),
+                NetAfterTdsPaise: toBigIntPaiseString(r.net_after_tds_paise),
+                WorkerFeePaise: '0',
+                ChallanStatus: String(r.challan_status),
+                Status: 'VERIFIED_DUAL_CONTROL_UNFILED',
+              };
             });
-            contentBuf = Buffer.from(pdfBytes);
-            contentType = 'application/pdf';
-            filename = `atithi-gst-draft-${periodMonth}.pdf`;
-          } else if (exportFormat === 'TALLY_XML') {
-            const xml = buildTallyXmlDocument({
-              fyCode,
-              periodMonth,
-              watermarkText,
-              vouchers: rows.map((r) => ({
-                voucherNumber: r.invoiceNumber,
-                voucherDate: r.issueDate.replace(/-/g, ''),
-                partyRef: r.partyRef,
-                taxablePaise: r.taxablePaise,
-                gstPaise: r.gstPaise,
-                totalPaise: r.totalPaise,
-                sacCode: r.sacCode,
-                narration: `AtithiOps GST Draft (${periodMonth})`,
-              })),
-            });
-            contentBuf = Buffer.from(xml, 'utf8');
-            contentType = 'application/xml; charset=utf-8';
-            filename = `atithi-tally-${periodMonth}.xml`;
-          } else {
-            const csvRows =
-              exportFormat === 'TDS_CSV'
-                ? rows.map((r) => ({
-                    FY: fyCode,
-                    Period: periodMonth,
-                    Document: r.invoiceNumber,
-                    PartyRef: r.partyRef,
-                    TaxablePaise: r.taxablePaise,
-                    TdsSection: '194C',
-                    WorkerFeePaise: '0',
-                    Status: 'DRAFT_REGISTER',
-                  }))
-                : rows.map((r) => ({
-                    FY: fyCode,
-                    Period: periodMonth,
-                    InvoiceNumber: r.invoiceNumber,
-                    IssueDate: r.issueDate,
-                    SAC: r.sacCode,
-                    PartyRef: r.partyRef,
-                    TaxablePaise: r.taxablePaise,
-                    GstPaise: r.gstPaise,
-                    TotalPaise: r.totalPaise,
-                    WorkerFeePaise: '0',
-                  }));
-            const csv = buildTallyCsvDocument(csvRows);
+            rowCount = tdsRows.length;
+            const csv =
+              tdsRows.length > 0
+                ? buildTallyCsvDocument(tdsRows)
+                : Papa.unparse(
+                    {
+                      fields: [
+                        'FY',
+                        'Period',
+                        'Quarter',
+                        'TdsSection',
+                        'SubjectRole',
+                        'SubjectRef',
+                        'TaxRefMasked',
+                        'GrossPaise',
+                        'TdsRateBps',
+                        'TdsPaise',
+                        'NetAfterTdsPaise',
+                        'WorkerFeePaise',
+                        'ChallanStatus',
+                        'Status',
+                      ],
+                      data: [],
+                    },
+                    { escapeFormulae: true, newline: '\n' }
+                  );
             contentBuf = Buffer.from(csv, 'utf8');
             contentType = 'text/csv; charset=utf-8';
-            filename =
-              exportFormat === 'TDS_CSV'
-                ? `atithi-tds-${periodMonth}.csv`
-                : `atithi-tally-${periodMonth}.csv`;
+            filename = `atithi-tds-${periodMonth}.csv`;
+          } else {
+            const ownerSql = principal.role === 'ADMIN' ? 'TRUE' : 'gi.org_user_id = $1::uuid';
+            const params = principal.role === 'ADMIN' ? [fyCode] : [principal.userId, fyCode];
+            const invQ = await client.query(
+              `SELECT gi.invoice_number, gi.issue_date::text, gi.sac_code,
+                      gi.taxable_paise::text, gi.gst_paise::text, gi.total_paise::text,
+                      gi.org_user_id
+                 FROM atithi_product_v1.gst_invoices gi
+                WHERE ${ownerSql} AND gi.fy_code = $${params.length}
+                ORDER BY gi.issue_date DESC, gi.id DESC
+                LIMIT 100`,
+              params
+            );
+
+            const rows = invQ.rows.map((r) => ({
+              invoiceNumber: String(r.invoice_number),
+              issueDate: String(r.issue_date),
+              sacCode: String(r.sac_code),
+              taxablePaise: toBigIntPaiseString(r.taxable_paise),
+              gstPaise: toBigIntPaiseString(r.gst_paise),
+              totalPaise: toBigIntPaiseString(r.total_paise),
+              partyRef: `ORG-${String(r.org_user_id).slice(0, 8).toUpperCase()}`,
+            }));
+
+            rowCount = rows.length;
+            for (const row of rows) {
+              totalTaxable += BigInt(row.taxablePaise);
+              totalGst += BigInt(row.gstPaise);
+            }
+
+            if (exportFormat === 'GST_DRAFT_PDF') {
+              const pdfBytes = await generateDraftGstPdfBytes({
+                title: `${principal.role} GST Draft Schedule`,
+                fyCode,
+                periodMonth,
+                watermarkText,
+                rows,
+              });
+              contentBuf = Buffer.from(pdfBytes);
+              contentType = 'application/pdf';
+              filename = `atithi-gst-draft-${periodMonth}.pdf`;
+            } else if (exportFormat === 'TALLY_XML') {
+              const xml = buildTallyXmlDocument({
+                fyCode,
+                periodMonth,
+                watermarkText,
+                vouchers: rows.map((r) => ({
+                  voucherNumber: r.invoiceNumber,
+                  voucherDate: r.issueDate.replace(/-/g, ''),
+                  partyRef: r.partyRef,
+                  taxablePaise: r.taxablePaise,
+                  gstPaise: r.gstPaise,
+                  totalPaise: r.totalPaise,
+                  sacCode: r.sacCode,
+                  narration: `AtithiOps GST Draft (${periodMonth})`,
+                })),
+              });
+              contentBuf = Buffer.from(xml, 'utf8');
+              contentType = 'application/xml; charset=utf-8';
+              filename = `atithi-tally-${periodMonth}.xml`;
+            } else {
+              const csvRows = rows.map((r) => ({
+                FY: fyCode,
+                Period: periodMonth,
+                InvoiceNumber: r.invoiceNumber,
+                IssueDate: r.issueDate,
+                SAC: r.sacCode,
+                PartyRef: r.partyRef,
+                TaxablePaise: r.taxablePaise,
+                GstPaise: r.gstPaise,
+                TotalPaise: r.totalPaise,
+                WorkerFeePaise: '0',
+              }));
+              const csv = buildTallyCsvDocument(csvRows);
+              contentBuf = Buffer.from(csv, 'utf8');
+              contentType = 'text/csv; charset=utf-8';
+              filename = `atithi-tally-${periodMonth}.csv`;
+            }
           }
 
           const sha256 = crypto.createHash('sha256').update(contentBuf).digest('hex');
@@ -2493,8 +2750,8 @@ export async function handleFinanceControlsRequest(
              ) VALUES (
                $1::uuid, $2, $3, $4, $5, $6::uuid,
                $7, $8::bigint, $9::bigint, $10,
-               $11::uuid, NULL, $12::uuid, NULL,
-               $13, $14
+               $11::uuid, $12::uuid, $13::uuid, $14,
+               $15, $16
              )
              RETURNING id, created_at::text`,
             [
@@ -2504,12 +2761,14 @@ export async function handleFinanceControlsRequest(
               exportFormat,
               scopeRole,
               principal.role === 'ADMIN' ? null : principal.userId,
-              rows.length,
+              rowCount,
               totalTaxable.toString(10),
               totalGst.toString(10),
               sha256,
-              proposalId ?? null,
+              verifiedProposalId,
+              verifiedMakerUserId,
               principal.userId,
+              verifiedMfaGrantId,
               watermarkText,
               idempotencyKey.trim(),
             ]
@@ -2520,7 +2779,7 @@ export async function handleFinanceControlsRequest(
             exportFormat,
             fyCode,
             periodMonth,
-            rowCount: rows.length,
+            rowCount,
             totalTaxablePaise: totalTaxable.toString(10),
             totalGstPaise: totalGst.toString(10),
             artifactSha256: sha256,
@@ -2534,6 +2793,10 @@ export async function handleFinanceControlsRequest(
       );
       sendOk(res, 201, { source: 'PG16_LIVE', workerFeePaise: '0', ...generated });
     } catch (err) {
+      if (err instanceof ProductApiError) {
+        sendErr(res, err.status, err.code, err.message);
+        return true;
+      }
       const mapped = mapPgError(err);
       sendErr(res, mapped.status, mapped.code, mapped.error);
     }
