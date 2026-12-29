@@ -29,6 +29,7 @@ import {
   DEV_PROPERTY_A,
   DEV_TENANT_A,
   DEV_TENANT_B,
+  ProductApiError,
   createInMemoryProductRepository,
   createProductApiContext,
   deriveSessionRefHandle,
@@ -1621,6 +1622,494 @@ test('[V4-08B.1-03] PG repository listTenantUsers enforces forced RLS app_runtim
   assert.ok(sqlText.includes('COUNT(*) FILTER (WHERE role = \'ADMIN\')'));
   assert.ok(sqlText.includes('ORDER BY created_at DESC, id DESC'));
   assert.ok(sqlText.includes("display_name ILIKE $"));
+  assert.equal(/\bDELETE\s+FROM\b/i.test(sqlText), false);
+});
+
+test('[V4-08B.2-01] Admin user status & role routes enforce auth, ADMIN RBAC, CSRF/Origin, validation, cross-tenant 404, and self-guards', async () => {
+  await withControlledProductServer({}, async ({ port, baseOrigin, passwords }) => {
+    const login = async (email: string) => {
+      const res = await rawHttpRequest(port, {
+        method: 'POST',
+        path: '/api/v1/auth/login',
+        body: { email, password: passwords[email] },
+      });
+      assert.equal(res.status, 200);
+      const user = res.json.user as { sub: string; role: string };
+      return {
+        userId: user.sub,
+        rawCookie: extractRawSessionCookieValue(getSetCookieHeaders(res.headers)[0]),
+        csrfToken: String(res.json.csrfToken),
+      };
+    };
+
+    const buyer = await login('buyer@grandpalace.demo');
+    const agency = await login('agency@deccancrew.demo');
+    const worker = await login('worker@deccancrew.demo');
+    const adminA = await login('admin@atithiops.demo');
+    const buyerB = await login('buyer@royalcourt.demo');
+
+    // 1. Unauthenticated -> 401
+    const unauthStatus = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/admin/users/${worker.userId}/status`,
+      body: { active: false, reason: 'Unauth test reason' },
+    });
+    assert.equal(unauthStatus.status, 401);
+
+    const unauthRole = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/admin/users/${worker.userId}/role`,
+      body: { role: 'ADMIN', reason: 'Unauth test reason' },
+    });
+    assert.equal(unauthRole.status, 401);
+
+    // 2. Non-ADMIN roles -> 403 FORBIDDEN on both endpoints
+    for (const caller of [buyer, agency, worker]) {
+      const sRes = await rawHttpRequest(port, {
+        method: 'POST',
+        path: `/api/v1/admin/users/${worker.userId}/status`,
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${caller.rawCookie}`,
+          Origin: baseOrigin,
+          'X-CSRF-Token': caller.csrfToken,
+        },
+        body: { active: false, reason: 'Unauthorized attempt' },
+      });
+      assert.equal(sRes.status, 403);
+      assert.equal(sRes.json.error, 'FORBIDDEN');
+
+      const rRes = await rawHttpRequest(port, {
+        method: 'POST',
+        path: `/api/v1/admin/users/${worker.userId}/role`,
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${caller.rawCookie}`,
+          Origin: baseOrigin,
+          'X-CSRF-Token': caller.csrfToken,
+        },
+        body: { role: 'ADMIN', reason: 'Unauthorized escalation' },
+      });
+      assert.equal(rRes.status, 403);
+      assert.equal(rRes.json.error, 'FORBIDDEN');
+    }
+
+    // 3. CSRF & Origin enforced on cookie-authenticated mutations
+    const noOriginStatus = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/admin/users/${worker.userId}/status`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${adminA.rawCookie}`,
+        'X-CSRF-Token': adminA.csrfToken,
+      },
+      body: { active: false, reason: 'Missing origin header' },
+    });
+    assert.equal(noOriginStatus.status, 403);
+    assert.equal(noOriginStatus.json.error, 'ORIGIN_FORBIDDEN');
+
+    const badCsrfRole = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/admin/users/${worker.userId}/role`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${adminA.rawCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': 'invalid-csrf-token',
+      },
+      body: { role: 'BUYER', reason: 'Invalid CSRF token test' },
+    });
+    assert.equal(badCsrfRole.status, 403);
+    assert.equal(badCsrfRole.json.error, 'CSRF_INVALID');
+
+    // 4. Input validation errors
+    const shortReasonStatus = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/admin/users/${worker.userId}/status`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${adminA.rawCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': adminA.csrfToken,
+      },
+      body: { active: false, reason: '  hi ' },
+    });
+    assert.equal(shortReasonStatus.status, 400);
+    assert.equal(shortReasonStatus.json.error, 'INVALID_REASON');
+
+    const badActiveType = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/admin/users/${worker.userId}/status`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${adminA.rawCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': adminA.csrfToken,
+      },
+      body: { active: 'false', reason: 'Boolean required check' },
+    });
+    assert.equal(badActiveType.status, 400);
+    assert.equal(badActiveType.json.error, 'INVALID_STATUS_PAYLOAD');
+
+    const badRoleValue = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/admin/users/${worker.userId}/role`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${adminA.rawCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': adminA.csrfToken,
+      },
+      body: { role: 'SUPERADMIN', reason: 'Invalid role check' },
+    });
+    assert.equal(badRoleValue.status, 400);
+    assert.equal(badRoleValue.json.error, 'INVALID_ROLE');
+
+    // 5. Cross-tenant isolation -> 404 USER_NOT_FOUND
+    const crossTenantStatus = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/admin/users/${buyerB.userId}/status`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${adminA.rawCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': adminA.csrfToken,
+      },
+      body: { active: false, reason: 'Cross tenant suspend' },
+    });
+    assert.equal(crossTenantStatus.status, 404);
+    assert.equal(crossTenantStatus.json.error, 'USER_NOT_FOUND');
+
+    const crossTenantRole = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/admin/users/${buyerB.userId}/role`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${adminA.rawCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': adminA.csrfToken,
+      },
+      body: { role: 'WORKER', reason: 'Cross tenant role change' },
+    });
+    assert.equal(crossTenantRole.status, 404);
+    assert.equal(crossTenantRole.json.error, 'USER_NOT_FOUND');
+
+    // 6. Self-lockout & self-role-change guards -> 409
+    const selfSuspend = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/admin/users/${adminA.userId}/status`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${adminA.rawCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': adminA.csrfToken,
+      },
+      body: { active: false, reason: 'Trying to suspend self' },
+    });
+    assert.equal(selfSuspend.status, 409);
+    assert.equal(selfSuspend.json.error, 'SELF_SUSPEND_FORBIDDEN');
+
+    const selfRoleChange = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/admin/users/${adminA.userId}/role`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${adminA.rawCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': adminA.csrfToken,
+      },
+      body: { role: 'BUYER', reason: 'Trying to demote self' },
+    });
+    assert.equal(selfRoleChange.status, 409);
+    assert.equal(selfRoleChange.json.error, 'SELF_ROLE_CHANGE_FORBIDDEN');
+  });
+});
+
+test('[V4-08B.2-02] Suspend/reactivate, role change, LAST_ADMIN_PROTECTED, immediate session revocation, audit log, and zero PII leakage', async () => {
+  await withControlledProductServer({}, async ({ port, baseOrigin, passwords, repo, getNowMs }) => {
+    const login = async (email: string) => {
+      const res = await rawHttpRequest(port, {
+        method: 'POST',
+        path: '/api/v1/auth/login',
+        body: { email, password: passwords[email] },
+      });
+      assert.equal(res.status, 200);
+      const user = res.json.user as { sub: string; role: string };
+      const rawCookie = extractRawSessionCookieValue(getSetCookieHeaders(res.headers)[0]);
+      return {
+        userId: user.sub,
+        rawCookie,
+        digest: hashCookieSessionToken(rawCookie),
+        bearerToken: String(res.json.token),
+        csrfToken: String(res.json.csrfToken),
+      };
+    };
+
+    const adminA = await login('admin@atithiops.demo');
+    const worker = await login('worker@deccancrew.demo');
+    const buyer = await login('buyer@grandpalace.demo');
+
+    // 1. LAST_ADMIN_PROTECTED on both suspend and demote when only 1 active ADMIN exists
+    await assert.rejects(
+      () =>
+        repo.updateAdminUserStatus({
+          tenantId: DEV_TENANT_A,
+          actorUserId: buyer.userId,
+          targetUserId: adminA.userId,
+          active: false,
+          reason: 'Attempting last admin suspend',
+          nowIso: new Date(getNowMs()).toISOString(),
+        }),
+      (err: unknown) =>
+        err instanceof ProductApiError &&
+        err.code === 'LAST_ADMIN_PROTECTED' &&
+        err.status === 409
+    );
+
+    await assert.rejects(
+      () =>
+        repo.updateAdminUserRole({
+          tenantId: DEV_TENANT_A,
+          actorUserId: buyer.userId,
+          targetUserId: adminA.userId,
+          role: 'BUYER',
+          reason: 'Attempting last admin demote',
+          nowIso: new Date(getNowMs()).toISOString(),
+        }),
+      (err: unknown) =>
+        err instanceof ProductApiError &&
+        err.code === 'LAST_ADMIN_PROTECTED' &&
+        err.status === 409
+    );
+
+    // 2. Suspend worker -> immediately revokes cookie & bearer sessions, returns masked record, writes audit event
+    const suspendRes = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/admin/users/${worker.userId}/status`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${adminA.rawCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': adminA.csrfToken,
+      },
+      body: { active: false, reason: 'Offboarded seasonal contractor' },
+    });
+    assert.equal(suspendRes.status, 200);
+    assert.equal(suspendRes.json.auditAction, 'USER_SUSPENDED');
+    assert.equal(suspendRes.json.revokedCookieSessions, 1);
+    assert.equal(suspendRes.json.revokedBearerSessions, 1);
+
+    const suspendedUser = suspendRes.json.user as Record<string, unknown>;
+    assert.equal(suspendedUser.active, false);
+    assert.match(String(suspendedUser.maskedEmail), /^[a-z0-9]\*\*\*@/i);
+    assert.equal('email' in suspendedUser, false);
+    assert.equal('passwordHash' in suspendedUser, false);
+    assert.equal('password_hash' in suspendedUser, false);
+    assert.equal(JSON.stringify(suspendRes.json).includes('worker@deccancrew.demo'), false);
+
+    // Worker cookie session is durably revoked with reason REVOKED
+    const workerCookieLookup = await repo.lookupCookieSession(worker.digest);
+    assert.equal(workerCookieLookup?.session.revokeReason, 'REVOKED');
+    assert.ok(workerCookieLookup?.session.revokedAt);
+
+    // Both cookie and bearer requests fail immediately
+    const workerCookieProbe = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/session',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${worker.rawCookie}` },
+    });
+    assert.equal(workerCookieProbe.status, 401);
+    assert.equal(workerCookieProbe.json.error, 'TOKEN_REVOKED');
+
+    const workerBearerProbe = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/session',
+      headers: { Authorization: `Bearer ${worker.bearerToken}` },
+    });
+    assert.equal(workerBearerProbe.status, 401);
+    assert.equal(workerBearerProbe.json.error, 'TOKEN_REVOKED');
+
+    // 3. Reactivate worker -> restores access & records USER_REACTIVATED audit event
+    const reactivateRes = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/admin/users/${worker.userId}/status`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${adminA.rawCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': adminA.csrfToken,
+      },
+      body: { active: true, reason: 'Returned for wedding peak season' },
+    });
+    assert.equal(reactivateRes.status, 200);
+    assert.equal(reactivateRes.json.auditAction, 'USER_REACTIVATED');
+    assert.equal((reactivateRes.json.user as { active: boolean }).active, true);
+
+    const workerAudit = await repo.listAuditEventsForTarget?.(DEV_TENANT_A, worker.userId);
+    assert.ok(workerAudit && workerAudit.length === 2);
+    assert.equal(workerAudit[0].action, 'USER_SUSPENDED');
+    assert.equal(workerAudit[0].actorId, adminA.userId);
+    assert.equal(workerAudit[0].reason, 'Offboarded seasonal contractor');
+    assert.equal(workerAudit[1].action, 'USER_REACTIVATED');
+    assert.equal(workerAudit[1].actorId, adminA.userId);
+
+    // 4. Role change (promote buyer -> ADMIN) immediately revokes cookie (ROLE_CHANGED) & bearer sessions
+    const roleRes = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/admin/users/${buyer.userId}/role`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${adminA.rawCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': adminA.csrfToken,
+      },
+      body: { role: 'ADMIN', reason: 'Backup operations administrator' },
+    });
+    assert.equal(roleRes.status, 200);
+    assert.equal(roleRes.json.auditAction, 'USER_ROLE_CHANGED');
+    assert.equal(roleRes.json.revokedCookieSessions, 1);
+    assert.equal(roleRes.json.revokedBearerSessions, 1);
+    const promotedUser = roleRes.json.user as Record<string, unknown>;
+    assert.equal(promotedUser.role, 'ADMIN');
+    assert.equal('email' in promotedUser, false);
+    assert.equal('passwordHash' in promotedUser, false);
+    assert.equal(JSON.stringify(roleRes.json).includes('buyer@grandpalace.demo'), false);
+
+    const buyerCookieLookup = await repo.lookupCookieSession(buyer.digest);
+    assert.equal(buyerCookieLookup?.session.revokeReason, 'ROLE_CHANGED');
+    assert.ok(buyerCookieLookup?.session.revokedAt);
+
+    const buyerCookieProbe = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/session',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${buyer.rawCookie}` },
+    });
+    assert.equal(buyerCookieProbe.status, 401);
+    assert.equal(buyerCookieProbe.json.error, 'TOKEN_REVOKED');
+
+    const buyerBearerProbe = await rawHttpRequest(port, {
+      method: 'GET',
+      path: '/api/v1/auth/session',
+      headers: { Authorization: `Bearer ${buyer.bearerToken}` },
+    });
+    assert.equal(buyerBearerProbe.status, 401);
+    assert.equal(buyerBearerProbe.json.error, 'TOKEN_REVOKED');
+
+    const buyerAudit = await repo.listAuditEventsForTarget?.(DEV_TENANT_A, buyer.userId);
+    assert.ok(buyerAudit && buyerAudit.length === 1);
+    assert.equal(buyerAudit[0].action, 'USER_ROLE_CHANGED');
+    assert.equal(buyerAudit[0].metadata.previousRole, 'BUYER');
+    assert.equal(buyerAudit[0].metadata.nextRole, 'ADMIN');
+  });
+});
+
+test('[V4-08B.2-03] PG repository updateAdminUserStatus & updateAdminUserRole enforce forced-RLS app_runtime, FOR UPDATE last-admin guard, revocation, and audit_events', async () => {
+  const executedQueries: Array<{ sql: string; params?: unknown[] }> = [];
+  const adminId = '11111111-0001-4111-8111-111111111104';
+  const buyerId = '11111111-0001-4111-8111-111111111101';
+  const nowIso = '2026-12-28T12:00:00.000Z';
+
+  let mode: 'sole-admin' | 'buyer-suspend' | 'buyer-role' = 'sole-admin';
+  const adminRow = {
+    id: adminId,
+    email: 'admin@atithiops.demo',
+    display_name: 'Ops Admin',
+    role: 'ADMIN',
+    property_id: null,
+    active: true,
+    created_at: new Date('2026-12-01T00:00:00.000Z'),
+  };
+  const buyerRow = {
+    id: buyerId,
+    email: 'buyer@grandpalace.demo',
+    display_name: 'Ananya Rao',
+    role: 'BUYER',
+    property_id: DEV_PROPERTY_A,
+    active: true,
+    created_at: new Date('2026-12-01T00:00:00.000Z'),
+  };
+
+  const fakePool = {
+    async connect() {
+      return {
+        async query(sql: string, params?: unknown[]) {
+          executedQueries.push({ sql, params });
+          if (sql.includes('FOR UPDATE')) {
+            if (mode === 'sole-admin') return { rows: [adminRow], rowCount: 1 };
+            return { rows: [buyerRow, adminRow], rowCount: 2 };
+          }
+          if (sql.includes('UPDATE atithi_product_v1.users')) {
+            if (mode === 'buyer-suspend') {
+              return { rows: [{ ...buyerRow, active: false }], rowCount: 1 };
+            }
+            return { rows: [{ ...buyerRow, role: 'AGENCY' }], rowCount: 1 };
+          }
+          if (sql.includes('UPDATE atithi_product_v1.cookie_sessions')) {
+            return { rows: [], rowCount: 2 };
+          }
+          if (sql.includes('UPDATE atithi_product_v1.sessions')) {
+            return { rows: [], rowCount: 1 };
+          }
+          if (sql.includes('INSERT INTO atithi_product_v1.audit_events')) {
+            return { rows: [], rowCount: 1 };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release() {},
+      };
+    },
+    async query(sql: string, params?: unknown[]) {
+      executedQueries.push({ sql, params });
+      return { rows: [], rowCount: 0 };
+    },
+  };
+
+  const pgRepo = createPgProductRepository(fakePool as never, { role: 'app_runtime' });
+
+  // 1. Sole admin protection -> 409 LAST_ADMIN_PROTECTED
+  mode = 'sole-admin';
+  await assert.rejects(
+    () =>
+      pgRepo.updateAdminUserStatus({
+        tenantId: DEV_TENANT_A,
+        actorUserId: buyerId,
+        targetUserId: adminId,
+        active: false,
+        reason: 'Last admin guard test',
+        nowIso,
+      }),
+    (err: unknown) =>
+      err instanceof Error &&
+      'code' in err &&
+      (err as { code: string }).code === 'LAST_ADMIN_PROTECTED'
+  );
+
+  // 2. Suspend buyer -> revokes cookie_sessions ('REVOKED') + sessions + writes USER_SUSPENDED audit event
+  mode = 'buyer-suspend';
+  const suspended = await pgRepo.updateAdminUserStatus({
+    tenantId: DEV_TENANT_A,
+    actorUserId: adminId,
+    targetUserId: buyerId,
+    active: false,
+    reason: 'Contract completed safely',
+    nowIso,
+  });
+  assert.equal(suspended.user.active, false);
+  assert.equal(suspended.user.maskedEmail, 'b***@grandpalace.demo');
+  assert.equal('email' in suspended.user, false);
+  assert.equal(suspended.revokedCookieSessions, 2);
+  assert.equal(suspended.revokedBearerSessions, 1);
+  assert.equal(suspended.auditEvent.action, 'USER_SUSPENDED');
+
+  // 3. Role change -> revokes cookie_sessions ('ROLE_CHANGED') + sessions + writes USER_ROLE_CHANGED audit event
+  mode = 'buyer-role';
+  const roleChanged = await pgRepo.updateAdminUserRole({
+    tenantId: DEV_TENANT_A,
+    actorUserId: adminId,
+    targetUserId: buyerId,
+    role: 'AGENCY',
+    reason: 'Transferred to agency operations',
+    nowIso,
+  });
+  assert.equal(roleChanged.user.role, 'AGENCY');
+  assert.equal(roleChanged.revokedCookieSessions, 2);
+  assert.equal(roleChanged.revokedBearerSessions, 1);
+  assert.equal(roleChanged.auditEvent.action, 'USER_ROLE_CHANGED');
+
+  const sqlText = executedQueries.map((q) => q.sql).join('\n');
+  assert.ok(sqlText.includes('SET LOCAL ROLE app_runtime'));
+  assert.ok(sqlText.includes(`set_config('app.tenant_id'`));
+  assert.ok(sqlText.includes('FOR UPDATE'));
+  assert.ok(sqlText.includes("revoke_reason = COALESCE(revoke_reason, 'REVOKED')"));
+  assert.ok(sqlText.includes("revoke_reason = COALESCE(revoke_reason, 'ROLE_CHANGED')"));
+  assert.ok(sqlText.includes('UPDATE atithi_product_v1.sessions'));
+  assert.ok(sqlText.includes('INSERT INTO atithi_product_v1.audit_events'));
   assert.equal(/\bDELETE\s+FROM\b/i.test(sqlText), false);
 });
 

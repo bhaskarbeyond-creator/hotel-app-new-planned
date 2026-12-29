@@ -24,6 +24,8 @@ import {
   encodeUserCursor,
   maskEmail,
   type ActiveCookieSessionItem,
+  type AdminUserAuditAction,
+  type AdminUserAuditSummary,
   type AdminUserListItem,
   type AdminUserRoleCounts,
   type AssignmentStatus,
@@ -42,6 +44,10 @@ import {
   type ProductWorkerRecord,
   type QrPurpose,
   type ReportStatus,
+  type UpdateAdminUserRoleInput,
+  type UpdateAdminUserRoleResult,
+  type UpdateAdminUserStatusInput,
+  type UpdateAdminUserStatusResult,
 } from './productApi';
 import type {
   CookieRevokeReason,
@@ -740,6 +746,275 @@ export function createPgProductRepository(
           nextCursor,
           total,
           countsByRole,
+        };
+      });
+    },
+
+    async updateAdminUserStatus(input: UpdateAdminUserStatusInput): Promise<UpdateAdminUserStatusResult> {
+      const tid = input.tenantId.toLowerCase();
+      const targetId = input.targetUserId.toLowerCase();
+      const actorId = input.actorUserId.toLowerCase();
+      return runTx(tid, async (client) => {
+        const lockedRes = await client.query<{
+          id: string;
+          email: string;
+          display_name: string;
+          role: string;
+          property_id: string | null;
+          active: boolean;
+          created_at: Date | string;
+        }>(
+          `SELECT id, email, display_name, role, property_id, active, created_at
+           FROM atithi_product_v1.users
+           WHERE tenant_id = $1
+             AND (id = $2::uuid OR (role = 'ADMIN' AND active = true))
+           ORDER BY id
+           FOR UPDATE`,
+          [tid, targetId]
+        );
+        const target = lockedRes.rows.find((row) => String(row.id).toLowerCase() === targetId);
+        if (!target) {
+          throw new ProductApiError(404, 'USER_NOT_FOUND');
+        }
+        if (!input.active && targetId === actorId) {
+          throw new ProductApiError(
+            409,
+            'SELF_SUSPEND_FORBIDDEN',
+            'You cannot suspend your own account.'
+          );
+        }
+        const targetRole = String(target.role) as ProductRole;
+        const previousActive = Boolean(target.active);
+        if (!input.active && previousActive && targetRole === 'ADMIN') {
+          const activeAdminCount = lockedRes.rows.filter(
+            (row) => String(row.role) === 'ADMIN' && Boolean(row.active)
+          ).length;
+          if (activeAdminCount <= 1) {
+            throw new ProductApiError(
+              409,
+              'LAST_ADMIN_PROTECTED',
+              'Cannot suspend the last active administrator in this tenant.'
+            );
+          }
+        }
+
+        const updatedRes = await client.query<{
+          id: string;
+          email: string;
+          display_name: string;
+          role: string;
+          property_id: string | null;
+          active: boolean;
+          created_at: Date | string;
+        }>(
+          `UPDATE atithi_product_v1.users
+           SET active = $3
+           WHERE tenant_id = $1 AND id = $2::uuid
+           RETURNING id, email, display_name, role, property_id, active, created_at`,
+          [tid, targetId, input.active]
+        );
+        const updatedRow = updatedRes.rows[0] ?? target;
+
+        let revokedCookieSessions = 0;
+        let revokedBearerSessions = 0;
+        if (!input.active) {
+          const cookieRevRes = await client.query(
+            `UPDATE atithi_product_v1.cookie_sessions
+             SET revoked_at = COALESCE(revoked_at, $3::timestamptz),
+                 revoke_reason = COALESCE(revoke_reason, 'REVOKED')
+             WHERE tenant_id = $1
+               AND user_id = $2::uuid
+               AND revoked_at IS NULL`,
+            [tid, targetId, input.nowIso]
+          );
+          revokedCookieSessions = cookieRevRes.rowCount ?? 0;
+
+          const bearerRevRes = await client.query(
+            `UPDATE atithi_product_v1.sessions
+             SET revoked_at = COALESCE(revoked_at, $3::timestamptz)
+             WHERE tenant_id = $1
+               AND user_id = $2::uuid
+               AND revoked_at IS NULL`,
+            [tid, targetId, input.nowIso]
+          );
+          revokedBearerSessions = bearerRevRes.rowCount ?? 0;
+        }
+
+        const action: AdminUserAuditAction = input.active ? 'USER_REACTIVATED' : 'USER_SUSPENDED';
+        const auditId = crypto.randomUUID();
+        const metadata: Record<string, unknown> = {
+          actorId,
+          targetId: String(updatedRow.id),
+          reason: input.reason,
+          previousActive,
+          nextActive: input.active,
+          revokedCookieSessions,
+          revokedBearerSessions,
+        };
+        await client.query(
+          `INSERT INTO atithi_product_v1.audit_events
+             (tenant_id, id, actor_id, action, target_type, target_id, metadata_json)
+           VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+          [tid, auditId, actorId, action, 'USER', String(updatedRow.id), JSON.stringify(metadata)]
+        );
+
+        const auditEvent: AdminUserAuditSummary = {
+          id: auditId,
+          tenantId: tid,
+          actorId,
+          action,
+          targetType: 'USER',
+          targetId: String(updatedRow.id),
+          reason: input.reason,
+          metadata,
+          createdAt: input.nowIso,
+        };
+
+        return {
+          user: {
+            id: String(updatedRow.id),
+            maskedEmail: maskEmail(String(updatedRow.email)),
+            displayName: String(updatedRow.display_name),
+            role: String(updatedRow.role) as ProductRole,
+            propertyId: updatedRow.property_id ? String(updatedRow.property_id) : null,
+            active: Boolean(updatedRow.active),
+            createdAt: toIso(updatedRow.created_at) ?? '',
+          },
+          revokedCookieSessions,
+          revokedBearerSessions,
+          auditEvent,
+        };
+      });
+    },
+
+    async updateAdminUserRole(input: UpdateAdminUserRoleInput): Promise<UpdateAdminUserRoleResult> {
+      const tid = input.tenantId.toLowerCase();
+      const targetId = input.targetUserId.toLowerCase();
+      const actorId = input.actorUserId.toLowerCase();
+      return runTx(tid, async (client) => {
+        const lockedRes = await client.query<{
+          id: string;
+          email: string;
+          display_name: string;
+          role: string;
+          property_id: string | null;
+          active: boolean;
+          created_at: Date | string;
+        }>(
+          `SELECT id, email, display_name, role, property_id, active, created_at
+           FROM atithi_product_v1.users
+           WHERE tenant_id = $1
+             AND (id = $2::uuid OR (role = 'ADMIN' AND active = true))
+           ORDER BY id
+           FOR UPDATE`,
+          [tid, targetId]
+        );
+        const target = lockedRes.rows.find((row) => String(row.id).toLowerCase() === targetId);
+        if (!target) {
+          throw new ProductApiError(404, 'USER_NOT_FOUND');
+        }
+        if (targetId === actorId) {
+          throw new ProductApiError(
+            409,
+            'SELF_ROLE_CHANGE_FORBIDDEN',
+            'You cannot change your own role.'
+          );
+        }
+        const previousRole = String(target.role) as ProductRole;
+        const targetActive = Boolean(target.active);
+        if (previousRole === 'ADMIN' && targetActive && input.role !== 'ADMIN') {
+          const activeAdminCount = lockedRes.rows.filter(
+            (row) => String(row.role) === 'ADMIN' && Boolean(row.active)
+          ).length;
+          if (activeAdminCount <= 1) {
+            throw new ProductApiError(
+              409,
+              'LAST_ADMIN_PROTECTED',
+              'Cannot demote the last active administrator in this tenant.'
+            );
+          }
+        }
+
+        const updatedRes = await client.query<{
+          id: string;
+          email: string;
+          display_name: string;
+          role: string;
+          property_id: string | null;
+          active: boolean;
+          created_at: Date | string;
+        }>(
+          `UPDATE atithi_product_v1.users
+           SET role = $3
+           WHERE tenant_id = $1 AND id = $2::uuid
+           RETURNING id, email, display_name, role, property_id, active, created_at`,
+          [tid, targetId, input.role]
+        );
+        const updatedRow = updatedRes.rows[0] ?? target;
+
+        const cookieRevRes = await client.query(
+          `UPDATE atithi_product_v1.cookie_sessions
+           SET revoked_at = COALESCE(revoked_at, $3::timestamptz),
+               revoke_reason = COALESCE(revoke_reason, 'ROLE_CHANGED')
+           WHERE tenant_id = $1
+             AND user_id = $2::uuid
+             AND revoked_at IS NULL`,
+          [tid, targetId, input.nowIso]
+        );
+        const revokedCookieSessions = cookieRevRes.rowCount ?? 0;
+
+        const bearerRevRes = await client.query(
+          `UPDATE atithi_product_v1.sessions
+           SET revoked_at = COALESCE(revoked_at, $3::timestamptz)
+           WHERE tenant_id = $1
+             AND user_id = $2::uuid
+             AND revoked_at IS NULL`,
+          [tid, targetId, input.nowIso]
+        );
+        const revokedBearerSessions = bearerRevRes.rowCount ?? 0;
+
+        const auditId = crypto.randomUUID();
+        const metadata: Record<string, unknown> = {
+          actorId,
+          targetId: String(updatedRow.id),
+          reason: input.reason,
+          previousRole,
+          nextRole: input.role,
+          revokedCookieSessions,
+          revokedBearerSessions,
+        };
+        await client.query(
+          `INSERT INTO atithi_product_v1.audit_events
+             (tenant_id, id, actor_id, action, target_type, target_id, metadata_json)
+           VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+          [tid, auditId, actorId, 'USER_ROLE_CHANGED', 'USER', String(updatedRow.id), JSON.stringify(metadata)]
+        );
+
+        const auditEvent: AdminUserAuditSummary = {
+          id: auditId,
+          tenantId: tid,
+          actorId,
+          action: 'USER_ROLE_CHANGED',
+          targetType: 'USER',
+          targetId: String(updatedRow.id),
+          reason: input.reason,
+          metadata,
+          createdAt: input.nowIso,
+        };
+
+        return {
+          user: {
+            id: String(updatedRow.id),
+            maskedEmail: maskEmail(String(updatedRow.email)),
+            displayName: String(updatedRow.display_name),
+            role: String(updatedRow.role) as ProductRole,
+            propertyId: updatedRow.property_id ? String(updatedRow.property_id) : null,
+            active: Boolean(updatedRow.active),
+            createdAt: toIso(updatedRow.created_at) ?? '',
+          },
+          revokedCookieSessions,
+          revokedBearerSessions,
+          auditEvent,
         };
       });
     },

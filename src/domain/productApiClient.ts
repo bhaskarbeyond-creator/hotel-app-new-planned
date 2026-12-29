@@ -263,6 +263,24 @@ export interface ClientAdminUsersListResponse {
   persistenceMode?: ClientPersistenceMode;
 }
 
+export type ClientAdminUserAuditAction =
+  | 'USER_SUSPENDED'
+  | 'USER_REACTIVATED'
+  | 'USER_ROLE_CHANGED';
+
+export interface ClientAdminUserMutationResponse {
+  user: ClientAdminUserItem;
+  revokedCookieSessions: number;
+  revokedBearerSessions: number;
+  auditEventId: string;
+  auditAction: ClientAdminUserAuditAction;
+  persistenceMode?: ClientPersistenceMode;
+}
+
+export type ClientAdminUserMutationResult =
+  | { ok: true; data: ClientAdminUserMutationResponse }
+  | { ok: false; status: number; error: string; message?: string };
+
 export interface ClientGateTokenResponse {
   token: string;
   jti: string;
@@ -907,6 +925,15 @@ export const adminUsersListResponseSchema = z.object({
   persistenceMode: z.optional(persistenceModeSchema),
 });
 
+export const adminUserMutationResponseSchema = z.object({
+  user: adminUserItemSchema,
+  revokedCookieSessions: safeNonNegIntSchema,
+  revokedBearerSessions: safeNonNegIntSchema,
+  auditEventId: nonEmptyStringSchema,
+  auditAction: z.enum(['USER_SUSPENDED', 'USER_REACTIVATED', 'USER_ROLE_CHANGED']),
+  persistenceMode: z.optional(persistenceModeSchema),
+});
+
 export const bookingsListResponseSchema = z.object({
   items: z.array(bookingItemSchema),
   nextCursor: z.nullable(z.string()),
@@ -1170,4 +1197,92 @@ export function validateAdminUsersResponse(
   payload: unknown
 ): ValidationResult<ClientAdminUsersListResponse> {
   return runZodValidator(adminUsersListResponseSchema, payload, 'Admin users response');
+}
+
+export function validateAdminUserMutationResponse(
+  payload: unknown
+): ValidationResult<ClientAdminUserMutationResponse> {
+  return runZodValidator(
+    adminUserMutationResponseSchema,
+    payload,
+    'Admin user mutation response'
+  );
+}
+
+async function postAdminUserMutation(
+  url: string,
+  body: Record<string, unknown>,
+  signal?: AbortSignal
+): Promise<ClientAdminUserMutationResult> {
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: buildCookieRequestHeaders({
+        method: 'POST',
+        includeCsrf: true,
+        hasJsonBody: true,
+      }),
+      credentials: 'include',
+      body: JSON.stringify(body),
+      signal,
+    });
+
+    if (!res.ok) {
+      let errorCode = `HTTP_${res.status}`;
+      let message: string | undefined;
+      try {
+        const errJson = (await res.json()) as { error?: unknown; message?: unknown };
+        if (typeof errJson.error === 'string' && errJson.error.trim()) {
+          errorCode = errJson.error.trim();
+        }
+        if (typeof errJson.message === 'string' && errJson.message.trim()) {
+          message = errJson.message.trim();
+        }
+      } catch {
+        // non-JSON error body
+      }
+      return { ok: false, status: res.status, error: errorCode, message };
+    }
+
+    const payload: unknown = await res.json();
+    const validation = validateAdminUserMutationResponse(payload);
+    if (!validation.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        error: 'INVALID_RESPONSE_SCHEMA',
+        message: validation.reason,
+      };
+    }
+    return { ok: true, data: validation.value };
+  } catch (err: unknown) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      return { ok: false, status: 0, error: 'ABORTED' };
+    }
+    return { ok: false, status: 0, error: 'NETWORK_ERROR', message: 'Network request failed.' };
+  }
+}
+
+export function updateAdminUserStatus(
+  userId: string,
+  payload: { active: boolean; reason: string },
+  options?: { signal?: AbortSignal }
+): Promise<ClientAdminUserMutationResult> {
+  return postAdminUserMutation(
+    `/api/v1/admin/users/${encodeURIComponent(userId)}/status`,
+    { active: payload.active, reason: payload.reason },
+    options?.signal
+  );
+}
+
+export function updateAdminUserRole(
+  userId: string,
+  payload: { role: ClientUserRole; reason: string },
+  options?: { signal?: AbortSignal }
+): Promise<ClientAdminUserMutationResult> {
+  return postAdminUserMutation(
+    `/api/v1/admin/users/${encodeURIComponent(userId)}/role`,
+    { role: payload.role, reason: payload.reason },
+    options?.signal
+  );
 }

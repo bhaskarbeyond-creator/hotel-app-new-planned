@@ -284,6 +284,52 @@ export interface ListTenantUsersResult {
   countsByRole: AdminUserRoleCounts;
 }
 
+export type AdminUserAuditAction = 'USER_SUSPENDED' | 'USER_REACTIVATED' | 'USER_ROLE_CHANGED';
+
+export interface AdminUserAuditSummary {
+  id: string;
+  tenantId: string;
+  actorId: string;
+  action: AdminUserAuditAction;
+  targetType: 'USER';
+  targetId: string;
+  reason: string;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface UpdateAdminUserStatusInput {
+  tenantId: string;
+  actorUserId: string;
+  targetUserId: string;
+  active: boolean;
+  reason: string;
+  nowIso: string;
+}
+
+export interface UpdateAdminUserStatusResult {
+  user: AdminUserListItem;
+  revokedCookieSessions: number;
+  revokedBearerSessions: number;
+  auditEvent: AdminUserAuditSummary;
+}
+
+export interface UpdateAdminUserRoleInput {
+  tenantId: string;
+  actorUserId: string;
+  targetUserId: string;
+  role: ProductRole;
+  reason: string;
+  nowIso: string;
+}
+
+export interface UpdateAdminUserRoleResult {
+  user: AdminUserListItem;
+  revokedCookieSessions: number;
+  revokedBearerSessions: number;
+  auditEvent: AdminUserAuditSummary;
+}
+
 export interface ProductRepository {
   readonly persistenceMode: 'memory' | 'postgres';
   findUsersByEmail(email: string, options?: { tenantId?: string }): Promise<ProductUserRecord[]>;
@@ -338,6 +384,9 @@ export interface ProductRepository {
     nowIso: string;
   }): Promise<number>;
   listTenantUsers(input: ListTenantUsersInput): Promise<ListTenantUsersResult>;
+  updateAdminUserStatus(input: UpdateAdminUserStatusInput): Promise<UpdateAdminUserStatusResult>;
+  updateAdminUserRole(input: UpdateAdminUserRoleInput): Promise<UpdateAdminUserRoleResult>;
+  listAuditEventsForTarget?(tenantId: string, targetId: string): Promise<AdminUserAuditSummary[]>;
   getIdempotencyRecord(
     tenantId: string,
     actorId: string,
@@ -874,6 +923,7 @@ export function createInMemoryProductRepository(options?: {
   const attendance = new Map<string, ProductAttendanceEvent>();
   const reports = new Map<string, ProductReportRevision>();
   const disputes = new Map<string, ProductDispute>();
+  const auditEvents: AdminUserAuditSummary[] = [];
 
   const tKey = (tenantId: string, id: string) => `${tenantId.toLowerCase()}:${id.toLowerCase()}`;
   const idemKey = (tenantId: string, actorId: string, op: string, key: string) =>
@@ -1270,6 +1320,211 @@ export function createInMemoryProductRepository(options?: {
         total,
         countsByRole,
       };
+    },
+
+    async updateAdminUserStatus(input: UpdateAdminUserStatusInput): Promise<UpdateAdminUserStatusResult> {
+      const tid = input.tenantId.toLowerCase();
+      const targetId = input.targetUserId.toLowerCase();
+      const actorId = input.actorUserId.toLowerCase();
+      const key = tKey(tid, targetId);
+      const target = users.get(key);
+      if (!target || target.tenantId.toLowerCase() !== tid) {
+        throw new ProductApiError(404, 'USER_NOT_FOUND');
+      }
+      if (!input.active && targetId === actorId) {
+        throw new ProductApiError(
+          409,
+          'SELF_SUSPEND_FORBIDDEN',
+          'You cannot suspend your own account.'
+        );
+      }
+      if (!input.active && target.active && target.role === 'ADMIN') {
+        const activeAdmins = Array.from(users.values()).filter(
+          (u) => u.tenantId.toLowerCase() === tid && u.role === 'ADMIN' && u.active
+        );
+        if (activeAdmins.length <= 1) {
+          throw new ProductApiError(
+            409,
+            'LAST_ADMIN_PROTECTED',
+            'Cannot suspend the last active administrator in this tenant.'
+          );
+        }
+      }
+
+      const previousActive = target.active;
+      const updatedUser: ProductUserRecord = { ...target, active: input.active };
+      users.set(key, updatedUser);
+
+      let revokedCookieSessions = 0;
+      let revokedBearerSessions = 0;
+      if (!input.active) {
+        for (const [sKey, s] of cookieSessions.entries()) {
+          if (
+            s.tenantId.toLowerCase() === tid &&
+            s.userId.toLowerCase() === targetId &&
+            s.revokedAt === null
+          ) {
+            cookieSessions.set(sKey, {
+              ...s,
+              revokedAt: input.nowIso,
+              revokeReason: 'REVOKED',
+            });
+            revokedCookieSessions += 1;
+          }
+        }
+        for (const [jKey, s] of sessions.entries()) {
+          if (
+            s.tenantId.toLowerCase() === tid &&
+            s.userId.toLowerCase() === targetId &&
+            s.revokedAt === null
+          ) {
+            sessions.set(jKey, { ...s, revokedAt: input.nowIso });
+            revokedBearerSessions += 1;
+          }
+        }
+      }
+
+      const action: AdminUserAuditAction = input.active ? 'USER_REACTIVATED' : 'USER_SUSPENDED';
+      const auditEvent: AdminUserAuditSummary = {
+        id: crypto.randomUUID(),
+        tenantId: tid,
+        actorId,
+        action,
+        targetType: 'USER',
+        targetId: updatedUser.id,
+        reason: input.reason,
+        metadata: {
+          actorId,
+          targetId: updatedUser.id,
+          reason: input.reason,
+          previousActive,
+          nextActive: input.active,
+          revokedCookieSessions,
+          revokedBearerSessions,
+        },
+        createdAt: input.nowIso,
+      };
+      auditEvents.push(auditEvent);
+
+      return {
+        user: {
+          id: updatedUser.id,
+          maskedEmail: maskEmail(updatedUser.email),
+          displayName: updatedUser.displayName,
+          role: updatedUser.role,
+          propertyId: updatedUser.propertyId ?? null,
+          active: updatedUser.active,
+          createdAt: updatedUser.createdAt,
+        },
+        revokedCookieSessions,
+        revokedBearerSessions,
+        auditEvent,
+      };
+    },
+
+    async updateAdminUserRole(input: UpdateAdminUserRoleInput): Promise<UpdateAdminUserRoleResult> {
+      const tid = input.tenantId.toLowerCase();
+      const targetId = input.targetUserId.toLowerCase();
+      const actorId = input.actorUserId.toLowerCase();
+      const key = tKey(tid, targetId);
+      const target = users.get(key);
+      if (!target || target.tenantId.toLowerCase() !== tid) {
+        throw new ProductApiError(404, 'USER_NOT_FOUND');
+      }
+      if (targetId === actorId) {
+        throw new ProductApiError(
+          409,
+          'SELF_ROLE_CHANGE_FORBIDDEN',
+          'You cannot change your own role.'
+        );
+      }
+      if (target.role === 'ADMIN' && target.active && input.role !== 'ADMIN') {
+        const activeAdmins = Array.from(users.values()).filter(
+          (u) => u.tenantId.toLowerCase() === tid && u.role === 'ADMIN' && u.active
+        );
+        if (activeAdmins.length <= 1) {
+          throw new ProductApiError(
+            409,
+            'LAST_ADMIN_PROTECTED',
+            'Cannot demote the last active administrator in this tenant.'
+          );
+        }
+      }
+
+      const previousRole = target.role;
+      const updatedUser: ProductUserRecord = { ...target, role: input.role };
+      users.set(key, updatedUser);
+
+      let revokedCookieSessions = 0;
+      let revokedBearerSessions = 0;
+      for (const [sKey, s] of cookieSessions.entries()) {
+        if (
+          s.tenantId.toLowerCase() === tid &&
+          s.userId.toLowerCase() === targetId &&
+          s.revokedAt === null
+        ) {
+          cookieSessions.set(sKey, {
+            ...s,
+            revokedAt: input.nowIso,
+            revokeReason: 'ROLE_CHANGED',
+          });
+          revokedCookieSessions += 1;
+        }
+      }
+      for (const [jKey, s] of sessions.entries()) {
+        if (
+          s.tenantId.toLowerCase() === tid &&
+          s.userId.toLowerCase() === targetId &&
+          s.revokedAt === null
+        ) {
+          sessions.set(jKey, { ...s, revokedAt: input.nowIso });
+          revokedBearerSessions += 1;
+        }
+      }
+
+      const auditEvent: AdminUserAuditSummary = {
+        id: crypto.randomUUID(),
+        tenantId: tid,
+        actorId,
+        action: 'USER_ROLE_CHANGED',
+        targetType: 'USER',
+        targetId: updatedUser.id,
+        reason: input.reason,
+        metadata: {
+          actorId,
+          targetId: updatedUser.id,
+          reason: input.reason,
+          previousRole,
+          nextRole: input.role,
+          revokedCookieSessions,
+          revokedBearerSessions,
+        },
+        createdAt: input.nowIso,
+      };
+      auditEvents.push(auditEvent);
+
+      return {
+        user: {
+          id: updatedUser.id,
+          maskedEmail: maskEmail(updatedUser.email),
+          displayName: updatedUser.displayName,
+          role: updatedUser.role,
+          propertyId: updatedUser.propertyId ?? null,
+          active: updatedUser.active,
+          createdAt: updatedUser.createdAt,
+        },
+        revokedCookieSessions,
+        revokedBearerSessions,
+        auditEvent,
+      };
+    },
+
+    async listAuditEventsForTarget(tenantId: string, targetId: string): Promise<AdminUserAuditSummary[]> {
+      const tid = tenantId.toLowerCase();
+      const target = targetId.toLowerCase();
+      return auditEvents
+        .filter((ev) => ev.tenantId === tid && ev.targetId.toLowerCase() === target)
+        .map((ev) => ({ ...ev, metadata: { ...ev.metadata } }));
     },
 
     async getIdempotencyRecord(tenantId, actorId, operation, key) {
@@ -2824,6 +3079,98 @@ export async function handleProductApiRequest(
         nextCursor: result.nextCursor,
         total: result.total,
         countsByRole: result.countsByRole,
+        persistenceMode: ctx.repository.persistenceMode,
+      });
+      return true;
+    }
+
+    // 2g. POST /api/v1/admin/users/:userId/status (ADMIN ONLY — audited suspend/reactivate, CSRF + Origin enforced)
+    const adminUserStatusMatch = pathname.match(/^\/api\/v1\/admin\/users\/([^/]+)\/status$/);
+    if (method === 'POST' && adminUserStatusMatch) {
+      ensureRole(claims, ['ADMIN']);
+      const targetUserId = safeDecodePathParam(adminUserStatusMatch[1]);
+      if (!targetUserId) throw new ProductApiError(400, 'MALFORMED_ID');
+      if (!STRICT_UUID_REGEX.test(targetUserId)) {
+        throw new ProductApiError(404, 'USER_NOT_FOUND');
+      }
+      const bodyRes = await readJsonObject(req);
+      if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+      const { active, reason: rawReason } = bodyRes.value;
+      if (typeof active !== 'boolean') {
+        throw new ProductApiError(400, 'INVALID_STATUS_PAYLOAD', 'Field "active" must be a boolean.');
+      }
+      const reason = typeof rawReason === 'string' ? rawReason.trim() : '';
+      if (reason.length < 5 || reason.length > 500) {
+        throw new ProductApiError(
+          400,
+          'INVALID_REASON',
+          'A reason between 5 and 500 characters is required.'
+        );
+      }
+
+      const result = await ctx.repository.updateAdminUserStatus({
+        tenantId: claims.tenantId,
+        actorUserId: claims.sub,
+        targetUserId: targetUserId.toLowerCase(),
+        active,
+        reason,
+        nowIso: new Date(ctx.nowMs()).toISOString(),
+      });
+
+      sendJson(res, 200, {
+        user: result.user,
+        revokedCookieSessions: result.revokedCookieSessions,
+        revokedBearerSessions: result.revokedBearerSessions,
+        auditEventId: result.auditEvent.id,
+        auditAction: result.auditEvent.action,
+        persistenceMode: ctx.repository.persistenceMode,
+      });
+      return true;
+    }
+
+    // 2h. POST /api/v1/admin/users/:userId/role (ADMIN ONLY — audited role change, CSRF + Origin enforced)
+    const adminUserRoleMatch = pathname.match(/^\/api\/v1\/admin\/users\/([^/]+)\/role$/);
+    if (method === 'POST' && adminUserRoleMatch) {
+      ensureRole(claims, ['ADMIN']);
+      const targetUserId = safeDecodePathParam(adminUserRoleMatch[1]);
+      if (!targetUserId) throw new ProductApiError(400, 'MALFORMED_ID');
+      if (!STRICT_UUID_REGEX.test(targetUserId)) {
+        throw new ProductApiError(404, 'USER_NOT_FOUND');
+      }
+      const bodyRes = await readJsonObject(req);
+      if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+      const { role: rawRole, reason: rawReason } = bodyRes.value;
+      if (typeof rawRole !== 'string' || !VALID_PRODUCT_ROLES.has(rawRole)) {
+        throw new ProductApiError(
+          400,
+          'INVALID_ROLE',
+          'Field "role" must be one of BUYER, AGENCY, WORKER, or ADMIN.'
+        );
+      }
+      const reason = typeof rawReason === 'string' ? rawReason.trim() : '';
+      if (reason.length < 5 || reason.length > 500) {
+        throw new ProductApiError(
+          400,
+          'INVALID_REASON',
+          'A reason between 5 and 500 characters is required.'
+        );
+      }
+
+      const result = await ctx.repository.updateAdminUserRole({
+        tenantId: claims.tenantId,
+        actorUserId: claims.sub,
+        targetUserId: targetUserId.toLowerCase(),
+        role: rawRole as ProductRole,
+        reason,
+        nowIso: new Date(ctx.nowMs()).toISOString(),
+      });
+
+      sendJson(res, 200, {
+        user: result.user,
+        revokedCookieSessions: result.revokedCookieSessions,
+        revokedBearerSessions: result.revokedBearerSessions,
+        auditEventId: result.auditEvent.id,
+        auditAction: result.auditEvent.action,
         persistenceMode: ctx.repository.persistenceMode,
       });
       return true;
