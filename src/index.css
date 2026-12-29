@@ -1,4 +1,11 @@
 @import "tailwindcss";
+@source not "../e2e";
+@source not "../scripts";
+@source not "../server";
+@source not "./**/*.test.ts";
+@source not "./**/*.test.tsx";
+@source not "./**/*.spec.ts";
+@source not "./**/*.spec.tsx";
 @import "../ui-kit/tokens/web.css";
 
 @theme inline {
