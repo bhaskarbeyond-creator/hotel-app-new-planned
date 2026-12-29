@@ -66,7 +66,7 @@ import {
   type ProductRepository,
 } from './productApi';
 import { createPgProductRepository } from './productPgRepository';
-import { createPgAdminMfaService } from './adminMfa';
+import { createPgAdminMfaService, type AdminMfaService } from './adminMfa';
 import { handlePilotOpsRequest } from './pilotOpsApi';
 import { handleWaveBRequest } from './waveBApi';
 import { handleWaveCRequest } from './waveCApi';
@@ -90,6 +90,7 @@ import { handleWaveXRequest } from './waveXApi';
 import { handleSchedulingRequest } from './schedulingApi';
 import { handleAttendanceCoverageRequest } from './attendanceCoverageApi';
 import { handleStandbyReplacementRequest } from './standbyReplacementApi';
+import { handleUnifiedApprovalsRequest } from './unifiedApprovalsApi';
 import { createLogger } from './logger';
 import {
   parseWhatsAppWebhookPayload,
@@ -178,6 +179,9 @@ function normalizeRouteLabel(pathname: string): string {
   if (pathname.startsWith('/api/v1/day-one/')) return '/api/v1/day-one/:route';
   if (pathname.startsWith('/api/wave-r/')) return '/api/wave-r/:route';
   if (pathname.startsWith('/api/wave-s/')) return '/api/wave-s/:route';
+  if (pathname === '/api/v1/approvals/queue' || pathname.startsWith('/api/v1/approvals/')) {
+    return '/api/v1/approvals/:route';
+  }
   if (pathname.startsWith('/api/v1/')) return '/api/v1/:route';
   return '/:unmatched';
 }
@@ -280,6 +284,14 @@ export interface ServerConfig {
   razorpayKeySecret?: string;
   /** V14.48: Optional log level override (defaults to process.env.LOG_LEVEL, or 'silent' in test) */
   logLevel?: string;
+  /** V4-08F.1: Optional injected AdminMfaService for unit/integration testing */
+  adminMfaService?: AdminMfaService;
+  /** V4-08F.1: Optional explicit MFA encryption key material */
+  adminMfaEncKey?: string;
+  /** V4-08F.1: Optional override for ADMIN MFA step-up enforcement */
+  enforceAdminMfaStepUp?: boolean;
+  /** V4-08F.1: Optional clock injection forwarded into ProductApiContext */
+  nowMs?: () => number;
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown, extraHeaders?: Record<string, string>): void {
@@ -394,9 +406,14 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
     nodeEnv,
     repository: productRepository,
     devPasswordMap: config?.productDevPasswordMap,
-    adminMfaServiceFactory: activePgPool
-      ? (keyMaterial) => createPgAdminMfaService({ pool: activePgPool, keyMaterial })
-      : undefined,
+    adminMfaService: config?.adminMfaService,
+    adminMfaEncKey: config?.adminMfaEncKey,
+    enforceAdminMfaStepUp: config?.enforceAdminMfaStepUp,
+    nowMs: config?.nowMs,
+    adminMfaServiceFactory:
+      activePgPool && !config?.adminMfaService
+        ? (keyMaterial) => createPgAdminMfaService({ pool: activePgPool, keyMaterial })
+        : undefined,
   });
   // Bounded in-memory replay guard keyed globally by jti and scoped by tenant (adapter ready for PG16 qr_token_redemptions)
   const redeemedGlobalJtis = new Map<string, number>();
@@ -775,6 +792,16 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
           url === '/api/v1/quotes' ||
           (url.startsWith('/api/v1/bookings/') && url.endsWith('/quotes'))) &&
         (await handleStandbyReplacementRequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+        }))
+      ) {
+        return;
+      }
+
+      if (
+        (url === '/api/v1/approvals/queue' || url.startsWith('/api/v1/approvals/')) &&
+        (await handleUnifiedApprovalsRequest(req, res, {
           pool: activePgPool,
           productApiCtx,
         }))
