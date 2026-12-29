@@ -1179,11 +1179,11 @@ test(
       );
 
       // Verify GiST exclusion constraint blocks cross-agency overlapping assignment on booking1 window!
+      await client.query('SAVEPOINT sp_overlap');
       await assert.rejects(
         () =>
           client.query(
-            `SAVEPOINT sp_overlap;
-             INSERT INTO atithi_product_v1.assignments (tenant_id, id, booking_id, seat_no, worker_id, status, row_version)
+            `INSERT INTO atithi_product_v1.assignments (tenant_id, id, booking_id, seat_no, worker_id, status, row_version)
              VALUES ($1, $2, $3, 2, $4, 'OFFERED', 1)`,
             [tA, crypto.randomUUID(), booking1Id, rosterW1Agency2Id]
           ),
@@ -1193,6 +1193,7 @@ test(
         }
       );
       await client.query('ROLLBACK TO SAVEPOINT sp_overlap');
+      await client.query('RELEASE SAVEPOINT sp_overlap');
     });
 
     await withTenantTx(pool, { tenantId: tB, role: 'app_runtime' }, async (client) => {
