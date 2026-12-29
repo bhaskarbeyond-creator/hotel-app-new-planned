@@ -21,7 +21,7 @@
   "touchTargetViolations": 0,
   "bundle": {
     "entryJsFile": "assets/index-Dd-mMjmJ.js",
-    "entryJsGzBytes": 28011,
+    "entryJsGzBytes": 28015,
     "largestLazyChunkName": "assets/recharts-DUV5jK5I.js",
     "largestLazyChunkGzBytes": 124732,
     "initialCssFiles": [
