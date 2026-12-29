@@ -116,7 +116,10 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
               <p className="text-base text-[var(--ao-ink-soft)] max-w-2xl">
                 Coordinate hotel managers, staffing agencies, and hospitality crew from gate QR
                 check-in to reconciled invoices — built for low-signal banquet basements with{' '}
-                <span className="font-semibold text-[var(--ao-ink)]">
+                <span
+                  data-testid="landing-honesty-strip"
+                  className="font-semibold text-[var(--ao-ink)]"
+                >
                   ₹0 worker fee forever · No worker wallet · Direct bank DBT
                 </span>.
               </p>

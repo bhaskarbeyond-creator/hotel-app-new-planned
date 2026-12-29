@@ -3,7 +3,7 @@
  *
  * Security & UI Invariants:
  *   - Directory and mutations strictly scoped to the authenticated tenant.
- *   - Zero raw PII: emails are always masked (e.g. a***@grandpalace.demo), zero password hashes or tokens.
+ *   - Zero raw identifiers (masked emails remain personal data under DPDP): emails are always masked (e.g. a***@grandpalace.demo), zero password hashes or tokens.
  *   - Light-mode enterprise UI ONLY using standard ao tokens.
  *   - Inline confirmation drawers for Suspend/Reactivate and Role Changes (zero browser confirm dialogs).
  *   - Current user row marked with "You" badge and protected from self-suspension or self-role-change.

@@ -1008,7 +1008,10 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
       await expect(page.getByTestId('landing-role-buyer')).toHaveAttribute('href', '/buyer');
       await expect(page.getByTestId('landing-role-agency')).toHaveAttribute('href', '/agency');
       await expect(page.getByTestId('landing-role-worker')).toHaveAttribute('href', '/worker');
-      await expect(page.getByText(/₹0 worker fee forever · No worker wallet · Direct bank DBT/i).first()).toBeVisible();
+      await expect(page.getByTestId('landing-honesty-strip')).toBeVisible();
+      await expect(page.getByTestId('landing-honesty-strip')).toContainText(
+        /₹0 worker fee forever · No worker wallet · Direct bank DBT/i
+      );
 
       const overflow = await page.evaluate(() => ({
         scrollWidth: document.documentElement.scrollWidth,

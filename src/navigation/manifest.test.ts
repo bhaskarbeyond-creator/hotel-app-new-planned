@@ -232,3 +232,26 @@ test('[V4-08C.2-03] OwnerCommandCentrePanel wires all 6 exception-to-record dest
   const bannedUtilityRe = new RegExp(`\\b(?:${['bg', 'white'].join('-')}|${['text', 'white'].join('-')})\\b`);
   assert.equal(bannedUtilityRe.test(src), false);
 });
+
+test('[V4-08P.1-01] Every OwnerCommandCentrePanel recordLinks sectionId maps to a live API_READY + WIRED ADMIN manifest destination', () => {
+  const root = process.cwd();
+  const src = fs.readFileSync(path.join(root, 'src/components/OwnerCommandCentrePanel.tsx'), 'utf8');
+  const blockMatch = src.match(/const\s+recordLinks\s*=\s*\[([\s\S]*?)\n\s*\];/);
+  assert.ok(blockMatch, 'Expected recordLinks array in OwnerCommandCentrePanel.tsx');
+
+  const sectionIds = [...blockMatch[1].matchAll(/sectionId:\s*'([^']+)'/g)].map((m) => m[1]);
+  assert.ok(sectionIds.length > 0, 'recordLinks must contain at least one sectionId');
+
+  const liveAdminTabs = new Set(
+    NAVIGATION_MODULES_BY_SURFACE.ADMIN.flatMap((mod) => mod.destinations)
+      .filter((d) => d.capabilityStatus === 'API_READY' && d.deliveryStatus === 'WIRED' && d.legacyTabId)
+      .map((d) => d.legacyTabId as string)
+  );
+
+  for (const sectionId of sectionIds) {
+    assert.ok(
+      liveAdminTabs.has(sectionId),
+      `recordLinks sectionId '${sectionId}' must map to an API_READY + WIRED ADMIN destination in src/navigation/manifest.ts`
+    );
+  }
+});

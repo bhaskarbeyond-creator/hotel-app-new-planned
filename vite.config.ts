@@ -49,6 +49,13 @@ export default defineConfig(() => {
         workbox: {
           // Cache static shell assets ONLY — never cache /api/* or authenticated data
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          // Exclude heavy desktop-only lazy chunks so budget Android WORKER devices don't precache them
+          globIgnores: [
+            '**/recharts-*.js',
+            '**/leaflet-*.js',
+            '**/zipPackager-*.js',
+            '**/sqlSchema-*.js',
+          ],
           navigateFallbackDenylist: [/^\/api\//],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           runtimeCaching: [],

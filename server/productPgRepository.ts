@@ -1408,6 +1408,7 @@ export function createPgProductRepository(
 
         const seenSeats = new Set<number>();
         const seenWorkers = new Set<string>();
+        const workerIds: string[] = [];
         for (const seat of input.seats) {
           if (seat.seatNo < 1 || seat.seatNo > booking.headcount) {
             throw new ProductApiError(400, 'INVALID_SEAT_NO');
@@ -1419,7 +1420,21 @@ export function createPgProductRepository(
             throw new ProductApiError(409, 'DUPLICATE_WORKER_IN_BOOKING');
           }
           seenWorkers.add(wid);
-          // P1-03: Verify worker is active, verified, and linked to an active AGENCY user in this tenant
+          workerIds.push(wid);
+        }
+
+        // P1-03: Batch-verify all workers in 1 query while holding the booking lock (avoids per-seat N+1)
+        const workersById = new Map<
+          string,
+          {
+            id: string;
+            active: boolean;
+            verified: boolean;
+            agency_id: string | null;
+            agency_valid: boolean;
+          }
+        >();
+        if (workerIds.length > 0) {
           const wRes = await client.query<{
             id: string;
             active: boolean;
@@ -1436,18 +1451,25 @@ export function createPgProductRepository(
                         AND u.active = true
                     ) AS agency_valid
              FROM atithi_product_v1.workers w
-             WHERE w.tenant_id = $1 AND w.id = $2`,
-            [input.tenantId, wid]
+             WHERE w.tenant_id = $1 AND w.id = ANY($2::uuid[])`,
+            [input.tenantId, workerIds]
           );
-          if (!wRes.rows[0]) throw new ProductApiError(404, 'WORKER_NOT_FOUND');
-          if (!wRes.rows[0].active || !wRes.rows[0].verified || !wRes.rows[0].agency_id || !wRes.rows[0].agency_valid) {
+          for (const row of wRes.rows) {
+            workersById.set(String(row.id).toLowerCase(), row);
+          }
+        }
+
+        for (const wid of workerIds) {
+          const workerRow = workersById.get(wid);
+          if (!workerRow) throw new ProductApiError(404, 'WORKER_NOT_FOUND');
+          if (!workerRow.active || !workerRow.verified || !workerRow.agency_id || !workerRow.agency_valid) {
             throw new ProductApiError(
               409,
               'WORKER_NOT_ELIGIBLE',
               'Worker must be active, verified, and linked to an active agency in this tenant context.'
             );
           }
-          if (input.actorRole === 'AGENCY' && String(wRes.rows[0].agency_id).toLowerCase() !== input.actorId.toLowerCase()) {
+          if (input.actorRole === 'AGENCY' && String(workerRow.agency_id).toLowerCase() !== input.actorId.toLowerCase()) {
             throw new ProductApiError(
               403,
               'FORBIDDEN',
