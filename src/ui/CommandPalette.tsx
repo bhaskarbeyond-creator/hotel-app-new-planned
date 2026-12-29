@@ -104,6 +104,13 @@ export function CommandPalette({
   }, [filtered.length]);
 
   useEffect(() => {
+    if (!open || typeof document === 'undefined') return;
+    const activeItem = filtered[activeIndex];
+    if (!activeItem) return;
+    document.getElementById(`cmd-opt-${activeItem.id}`)?.scrollIntoView({ block: 'nearest' });
+  }, [open, activeIndex, filtered]);
+
+  useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {

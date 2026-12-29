@@ -16,7 +16,11 @@ import type {
 } from './types';
 
 function isLiveWired(dest: NavDestination): boolean {
-  return dest.capabilityStatus === 'API_READY' && dest.deliveryStatus === 'WIRED';
+  return (
+    dest.capabilityStatus === 'API_READY' &&
+    dest.deliveryStatus === 'WIRED' &&
+    dest.verificationStatus === 'VERIFIED'
+  );
 }
 
 /**

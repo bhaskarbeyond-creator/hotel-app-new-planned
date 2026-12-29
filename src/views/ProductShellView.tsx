@@ -55,7 +55,7 @@ import {
   parseV3GateTokenStructure,
   type OfflineActionRecord,
 } from '../domain/offlineActionQueue';
-import { getMobileDockItems } from '../navigation/selectors';
+import { getCommandPaletteDestinations, getMobileDockItems } from '../navigation/selectors';
 import {
   COOKIE_SESSION_MARKER,
   buildCookieRequestHeaders,
@@ -2896,7 +2896,7 @@ export function ProductShellView({
               <LazyOwnerCommandCentrePanel
                 authToken={token}
                 authUser={user}
-                onSelectSection={(id) => setActiveNavId(id)}
+                onSelectSection={handleShellNavSelect}
               />,
               'Loading Operator Command Centre…'
             )}
@@ -4154,23 +4154,38 @@ export function ProductShellView({
             onClose={() => setCmdPaletteOpen(false)}
             userRole={user.role}
             items={[
-              ...railItems.map<CommandPaletteItem>((item) => ({
+              ...getCommandPaletteDestinations(user.role)
+                .filter((dest) => Boolean(dest.legacyTabId && railItemById.has(dest.legacyTabId)))
+                .map<CommandPaletteItem>((dest) => {
+                  const targetTab = dest.legacyTabId!;
+                  const railMeta = railItemById.get(targetTab);
+                  return {
+                    id: `dest-${dest.id}`,
+                    label: dest.label,
+                    description: dest.description,
+                    category: 'Navigation',
+                    keywords: [
+                      dest.id,
+                      targetTab,
+                      dest.surface,
+                      ...(dest.shortLabel ? [dest.shortLabel] : []),
+                      ...(targetTab === 'create' ? ['create booking'] : []),
+                      ...(targetTab === 'user-directory' ? ['people', 'access', 'users'] : []),
+                      ...(targetTab === 'active-sessions' ? ['sessions', 'devices', 'revoke'] : []),
+                    ],
+                    allowedRoles: [dest.surface],
+                    icon: railMeta?.icon,
+                    onSelect: () => handleShellNavSelect(targetTab),
+                  };
+                }),
+              ...offlineNavItem.map<CommandPaletteItem>((item) => ({
                 id: `nav-${item.id}`,
                 label: item.label,
-                description: item.group,
+                description: 'Pending offline sync actions',
                 category: 'Navigation',
                 icon: item.icon,
                 onSelect: () => handleShellNavSelect(item.id),
               })),
-              {
-                id: 'action-create-booking',
-                label: 'Create Booking',
-                description: 'Open new banquet shift request form',
-                category: 'Quick Action',
-                allowedRoles: ['ADMIN', 'BUYER'],
-                icon: <Plus className="h-4 w-4" />,
-                onSelect: () => handleShellNavSelect('create'),
-              },
               {
                 id: 'action-refresh',
                 label: 'Refresh Bookings',
@@ -4193,30 +4208,16 @@ export function ProductShellView({
                   if (token) void loadNotifications(token, false);
                 },
               },
-              {
-                id: 'action-active-sessions',
-                label: 'Active Sessions',
-                description: user.role === 'ADMIN' ? 'Manage tenant and own sessions' : 'Inspect and revoke active devices',
-                category: 'Quick Action',
-                icon: <KeyRound className="h-4 w-4" />,
-                onSelect: () => {
-                  if (user.role === 'ADMIN') {
-                    handleShellNavSelect('active-sessions');
-                  } else {
-                    setSessionsDrawerOpen(true);
-                  }
-                },
-              },
-              ...(user.role === 'ADMIN'
+              ...(user.role !== 'ADMIN'
                 ? [
                     {
-                      id: 'action-user-directory',
-                      label: 'User Directory',
-                      description: 'Browse tenant accounts with masked emails and role filters',
+                      id: 'action-active-sessions',
+                      label: 'Active Sessions',
+                      description: 'Inspect and revoke active devices',
                       category: 'Quick Action' as const,
-                      icon: <Users className="h-4 w-4" />,
+                      icon: <KeyRound className="h-4 w-4" />,
                       onSelect: () => {
-                        handleShellNavSelect('user-directory');
+                        setSessionsDrawerOpen(true);
                       },
                     },
                   ]

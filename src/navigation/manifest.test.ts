@@ -152,3 +152,83 @@ test('[V4-08C.1-05] Legacy tab bindings round-trip cleanly for live ProductShell
   assert.equal(resolveLegacyTabToDestinationId('WORKER', 'scan-qr'), 'worker.scan.gate');
   assert.equal(resolveLegacyTabToDestinationId('PUBLIC', 'nonexistent'), null);
 });
+
+test('[V4-08C.2-01] CommandPalette is manifest-driven across roles with zero dead links or duplicate ADMIN actions', () => {
+  const root = process.cwd();
+  const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
+  const paletteSrc = fs.readFileSync(path.join(root, 'src/ui/CommandPalette.tsx'), 'utf8');
+
+  assert.ok(shellSrc.includes('getCommandPaletteDestinations(user.role)'));
+  assert.ok(shellSrc.includes('railItemById.has(dest.legacyTabId)'));
+  assert.equal(shellSrc.includes("id: 'action-user-directory'"), false);
+  assert.ok(shellSrc.includes("user.role !== 'ADMIN'"));
+
+  // CommandPalette preserves dialog semantics, focus trap, Escape restore, and zero browser storage
+  assert.ok(paletteSrc.includes('role="dialog"'));
+  assert.ok(paletteSrc.includes('aria-modal="true"'));
+  assert.ok(paletteSrc.includes("e.key === 'Escape'"));
+  assert.ok(paletteSrc.includes("e.key === 'Tab'"));
+  assert.ok(paletteSrc.includes('previousFocusRef.current?.focus()'));
+  assert.ok(paletteSrc.includes('scrollIntoView'));
+  assert.equal(/localStorage|sessionStorage/.test(paletteSrc), false);
+
+  // Every command-palette destination for all 4 roles is strictly API_READY + WIRED + VERIFIED
+  for (const surface of ['ADMIN', 'BUYER', 'AGENCY', 'WORKER'] as const) {
+    const items = getCommandPaletteDestinations(surface);
+    assert.ok(items.length > 0, `${surface} must expose live command palette destinations`);
+    for (const dest of items) {
+      assert.equal(dest.capabilityStatus, 'API_READY');
+      assert.equal(dest.deliveryStatus, 'WIRED');
+      assert.equal(dest.verificationStatus, 'VERIFIED');
+      assert.ok(dest.legacyTabId, `${dest.id} must resolve to a live tab id`);
+    }
+  }
+});
+
+test('[V4-08C.2-02] UserDirectoryPanel right-side Account Inspector drawer meets accessibility and safety invariants', () => {
+  const root = process.cwd();
+  const src = fs.readFileSync(path.join(root, 'src/components/UserDirectoryPanel.tsx'), 'utf8');
+
+  assert.ok(src.includes('data-testid="user-inspector-drawer"'));
+  assert.ok(src.includes('role="dialog"'));
+  assert.ok(src.includes('aria-modal="true"'));
+  assert.ok(src.includes("e.key === 'Escape'"));
+  assert.ok(src.includes("e.key === 'Tab'"));
+  assert.ok(src.includes('restoreInspectorFocus'));
+  assert.ok(src.includes('data-testid="inspector-action-status"'));
+  assert.ok(src.includes('data-testid="inspector-action-role"'));
+  assert.ok(src.includes('data-testid="inspector-action-sessions"'));
+  assert.ok(src.includes('REASON_SENSITIVE_DATA_REJECTED'));
+  assert.ok(src.includes('authUser?.sub'));
+  assert.ok(src.includes('credentials: \'include\''));
+  assert.equal(/window\.confirm|localStorage|sessionStorage|passwordHash/.test(src), false);
+  const bannedUtilityRe = new RegExp(`\\b(?:${['bg', 'white'].join('-')}|${['text', 'white'].join('-')})\\b`);
+  assert.equal(bannedUtilityRe.test(src), false);
+});
+
+test('[V4-08C.2-03] OwnerCommandCentrePanel wires all 6 exception-to-record destinations strictly behind onSelectSection', () => {
+  const root = process.cwd();
+  const src = fs.readFileSync(path.join(root, 'src/components/OwnerCommandCentrePanel.tsx'), 'utf8');
+  const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
+
+  for (const target of [
+    'disputes-trust',
+    'approvals',
+    'finance-gst',
+    'reports',
+    'user-directory',
+    'active-sessions',
+  ]) {
+    assert.ok(src.includes(`sectionId: '${target}'`), `Missing record link target: ${target}`);
+    assert.ok(shellSrc.includes(`id: '${target}'`), `Target ${target} must exist as live ADMIN nav id`);
+  }
+
+  // Bookings KPI card points to canonical bookings view
+  assert.ok(src.includes("id: 'bookings',\n      sectionId: 'bookings',"));
+  // Record links only render when onSelectSection is supplied
+  assert.ok(src.includes('{onSelectSection && (\n          <nav'));
+  assert.ok(shellSrc.includes('onSelectSection={handleShellNavSelect}'));
+  assert.equal(/localStorage|sessionStorage|window\.confirm/.test(src), false);
+  const bannedUtilityRe = new RegExp(`\\b(?:${['bg', 'white'].join('-')}|${['text', 'white'].join('-')})\\b`);
+  assert.equal(bannedUtilityRe.test(src), false);
+});

@@ -18,6 +18,7 @@ import {
   Building2,
   CheckCircle2,
   Filter,
+  KeyRound,
   RefreshCw,
   Search,
   Shield,
@@ -27,6 +28,7 @@ import {
   UserCog,
   UserX,
   Users,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -96,6 +98,8 @@ function formatAdminActionError(errorCode: string, fallbackMessage?: string): st
       return 'Action blocked: you cannot change your own role.';
     case 'INVALID_REASON':
       return 'Please enter a reason of at least 5 characters (max 500).';
+    case 'REASON_SENSITIVE_DATA_REJECTED':
+      return 'Audit reason cannot include Aadhaar, PAN, tokens, passwords, or OTP/PIN values.';
     case 'INVALID_ROLE':
       return 'Select a valid role (BUYER, AGENCY, WORKER, or ADMIN).';
     case 'USER_NOT_FOUND':
@@ -137,6 +141,8 @@ export default function UserDirectoryPanel({
   const [persistenceMode, setPersistenceMode] = useState<string | null>(null);
 
   const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>(null);
+  const [inspectedUserId, setInspectedUserId] = useState<string | null>(null);
+  const [inspectorMode, setInspectorMode] = useState<'overview' | 'status' | 'role'>('overview');
   const [drawerReason, setDrawerReason] = useState<string>('');
   const [drawerRole, setDrawerRole] = useState<ClientUserRole>('BUYER');
   const [drawerSubmitting, setDrawerSubmitting] = useState<boolean>(false);
@@ -144,6 +150,9 @@ export default function UserDirectoryPanel({
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   const fetchAbortRef = useRef<AbortController | null>(null);
+  const inspectorDialogRef = useRef<HTMLDivElement | null>(null);
+  const inspectorCloseBtnRef = useRef<HTMLButtonElement | null>(null);
+  const inspectorTriggerRef = useRef<HTMLElement | null>(null);
 
   // Debounce search query changes
   useEffect(() => {
@@ -277,7 +286,97 @@ export default function UserDirectoryPanel({
     void fetchUsers(null, false);
   };
 
+  const inspectedUser = inspectedUserId
+    ? users.find((u) => u.id === inspectedUserId) ?? null
+    : null;
+
+  const restoreInspectorFocus = useCallback(() => {
+    const trigger = inspectorTriggerRef.current;
+    inspectorTriggerRef.current = null;
+    if (trigger && trigger.isConnected) {
+      requestAnimationFrame(() => trigger.focus());
+    }
+  }, []);
+
+  const closeInspector = useCallback(() => {
+    if (drawerSubmitting) return;
+    setInspectedUserId(null);
+    setInspectorMode('overview');
+    setDrawerReason('');
+    setDrawerError(null);
+    restoreInspectorFocus();
+  }, [drawerSubmitting, restoreInspectorFocus]);
+
+  const openInspector = (item: ClientAdminUserItem, triggerEl?: HTMLElement | null) => {
+    inspectorTriggerRef.current =
+      triggerEl ??
+      (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null);
+    setActiveDrawer(null);
+    setActionSuccess(null);
+    setDrawerError(null);
+    setDrawerReason('');
+    setDrawerRole(item.role);
+    setInspectorMode('overview');
+    setInspectedUserId(item.id);
+  };
+
+  useEffect(() => {
+    if (inspectedUserId && !loadingInitial && !users.some((u) => u.id === inspectedUserId)) {
+      setInspectedUserId(null);
+      setInspectorMode('overview');
+      setDrawerReason('');
+      setDrawerError(null);
+      restoreInspectorFocus();
+    }
+  }, [inspectedUserId, loadingInitial, users, restoreInspectorFocus]);
+
+  useEffect(() => {
+    if (!inspectedUser) return;
+    const frame = requestAnimationFrame(() => {
+      inspectorCloseBtnRef.current?.focus();
+    });
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeInspector();
+        return;
+      }
+      if (e.key === 'Tab' && inspectorDialogRef.current) {
+        const focusables = Array.from(
+          inspectorDialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not(:disabled), input:not(:disabled), [href], select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (e.shiftKey) {
+          if (!active || active === first || !inspectorDialogRef.current.contains(active)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (!active || active === last || !inspectorDialogRef.current.contains(active)) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [inspectedUser, closeInspector]);
+
   const openStatusDrawer = (item: ClientAdminUserItem) => {
+    setInspectedUserId(null);
+    setInspectorMode('overview');
     setActionSuccess(null);
     setDrawerError(null);
     setDrawerReason('');
@@ -289,6 +388,8 @@ export default function UserDirectoryPanel({
   };
 
   const openRoleDrawer = (item: ClientAdminUserItem) => {
+    setInspectedUserId(null);
+    setInspectorMode('overview');
     setActionSuccess(null);
     setDrawerError(null);
     setDrawerReason('');
@@ -332,6 +433,7 @@ export default function UserDirectoryPanel({
         : `Account suspended for ${outcome.data.user.displayName}. ${totalRevoked} active session(s) revoked immediately.`
     );
     setActiveDrawer(null);
+    setInspectorMode('overview');
     setDrawerReason('');
     setDrawerError(null);
     void fetchUsers(null, false);
@@ -363,6 +465,7 @@ export default function UserDirectoryPanel({
       `Role updated to ${outcome.data.user.role} for ${outcome.data.user.displayName}. ${totalRevoked} active session(s) revoked immediately.`
     );
     setActiveDrawer(null);
+    setInspectorMode('overview');
     setDrawerReason('');
     setDrawerError(null);
     void fetchUsers(null, false);
@@ -375,6 +478,225 @@ export default function UserDirectoryPanel({
     'AGENCY',
     'WORKER',
   ];
+
+  const renderStatusForm = (
+    item: ClientAdminUserItem,
+    scope: 'inline' | 'inspector',
+    onCancel: () => void
+  ) => {
+    const trimmedReasonLen = drawerReason.trim().length;
+    const prefix = scope === 'inspector' ? 'inspector-' : '';
+    return (
+      <div className="space-y-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
+              {item.active
+                ? `Suspend ${item.displayName}`
+                : `Reactivate ${item.displayName}`}
+            </h3>
+            <p className="text-xs text-[var(--ao-muted)] mt-0.5">
+              {item.active
+                ? 'Suspending this account immediately revokes all active cookie and API sessions. This action is recorded in the audit log.'
+                : 'Reactivating restores sign-in access for this user. This action is recorded in the audit log.'}
+            </p>
+          </div>
+        </div>
+
+        {item.active && (
+          <div className="flex items-start gap-2 rounded-[var(--ao-radius-sm)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-soft)] p-3 text-xs text-[var(--ao-danger-fg)]">
+            <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              Active sessions for {item.maskedEmail} will be terminated immediately upon confirmation.
+            </span>
+          </div>
+        )}
+
+        <div className="space-y-1.5">
+          <label
+            htmlFor={`${prefix}status-reason-${item.id}`}
+            className="block text-xs font-medium text-[var(--ao-ink)]"
+          >
+            Audit reason (minimum 5 characters)
+          </label>
+          <textarea
+            id={`${prefix}status-reason-${item.id}`}
+            data-testid={scope === 'inspector' ? 'inspector-status-reason' : `user-status-reason-${item.id}`}
+            rows={2}
+            maxLength={500}
+            value={drawerReason}
+            onChange={(e) => {
+              setDrawerReason(e.target.value);
+              if (drawerError) setDrawerError(null);
+            }}
+            placeholder={
+              item.active
+                ? 'Enter reason for suspending this account...'
+                : 'Enter reason for reactivating this account...'
+            }
+            className="ao-focus w-full px-3 py-2 text-xs rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
+          />
+          <p className="text-[11px] text-[var(--ao-muted)] ao-tabular">
+            {trimmedReasonLen}/500 characters
+          </p>
+        </div>
+
+        {drawerError && (
+          <div
+            role="alert"
+            data-testid={scope === 'inspector' ? 'inspector-status-error' : `user-status-error-${item.id}`}
+            className="flex items-start gap-2 rounded-[var(--ao-radius-sm)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-soft)] p-3 text-xs text-[var(--ao-danger-fg)]"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{drawerError}</span>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+          <Button
+            type="button"
+            variant="secondary"
+            data-testid={scope === 'inspector' ? 'inspector-status-cancel' : `user-status-cancel-${item.id}`}
+            disabled={drawerSubmitting}
+            onClick={onCancel}
+            className="min-h-11 text-xs"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant={item.active ? 'danger' : 'primary'}
+            data-testid={scope === 'inspector' ? 'inspector-status-confirm' : `user-status-confirm-${item.id}`}
+            disabled={drawerSubmitting || trimmedReasonLen < 5}
+            onClick={() => void handleConfirmStatusChange(item)}
+            className="min-h-11 text-xs font-semibold"
+          >
+            {drawerSubmitting
+              ? 'Applying...'
+              : item.active
+                ? 'Confirm Suspend'
+                : 'Confirm Reactivate'}
+          </Button>
+        </div>
+      </div>
+    );
+  };
+
+  const renderRoleForm = (
+    item: ClientAdminUserItem,
+    scope: 'inline' | 'inspector',
+    onCancel: () => void
+  ) => {
+    const trimmedReasonLen = drawerReason.trim().length;
+    const prefix = scope === 'inspector' ? 'inspector-' : '';
+    return (
+      <div className="space-y-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] p-4">
+        <div>
+          <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
+            Change Role for {item.displayName}
+          </h3>
+          <p className="text-xs text-[var(--ao-muted)] mt-0.5">
+            Current role: <strong className="text-[var(--ao-ink)]">{item.role}</strong> ({item.maskedEmail})
+          </p>
+        </div>
+
+        <div className="flex items-start gap-2 rounded-[var(--ao-radius-sm)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-soft)] p-3 text-xs text-[var(--ao-danger-fg)]">
+          <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <span>
+            Warning: changing a user&apos;s role immediately revokes all active cookie and API sessions. They must sign in again.
+          </span>
+        </div>
+
+        <div className="space-y-1.5">
+          <label
+            htmlFor={`${prefix}role-select-${item.id}`}
+            className="block text-xs font-medium text-[var(--ao-ink)]"
+          >
+            New Role
+          </label>
+          <select
+            id={`${prefix}role-select-${item.id}`}
+            data-testid={scope === 'inspector' ? 'inspector-role-select' : `user-role-select-${item.id}`}
+            value={drawerRole}
+            onChange={(e) => {
+              setDrawerRole(e.target.value as ClientUserRole);
+              if (drawerError) setDrawerError(null);
+            }}
+            className="ao-focus w-full sm:w-64 min-h-11 px-3 py-2 text-xs rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
+          >
+            {ALL_USER_ROLES.map((roleOpt) => (
+              <option key={roleOpt} value={roleOpt}>
+                {roleOpt}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="space-y-1.5">
+          <label
+            htmlFor={`${prefix}role-reason-${item.id}`}
+            className="block text-xs font-medium text-[var(--ao-ink)]"
+          >
+            Audit reason (minimum 5 characters)
+          </label>
+          <textarea
+            id={`${prefix}role-reason-${item.id}`}
+            data-testid={scope === 'inspector' ? 'inspector-role-reason' : `user-role-reason-${item.id}`}
+            rows={2}
+            maxLength={500}
+            value={drawerReason}
+            onChange={(e) => {
+              setDrawerReason(e.target.value);
+              if (drawerError) setDrawerError(null);
+            }}
+            placeholder="Enter reason for changing this user's role..."
+            className="ao-focus w-full px-3 py-2 text-xs rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
+          />
+          <p className="text-[11px] text-[var(--ao-muted)] ao-tabular">
+            {trimmedReasonLen}/500 characters
+          </p>
+        </div>
+
+        {drawerError && (
+          <div
+            role="alert"
+            data-testid={scope === 'inspector' ? 'inspector-role-error' : `user-role-error-${item.id}`}
+            className="flex items-start gap-2 rounded-[var(--ao-radius-sm)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-soft)] p-3 text-xs text-[var(--ao-danger-fg)]"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{drawerError}</span>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+          <Button
+            type="button"
+            variant="secondary"
+            data-testid={scope === 'inspector' ? 'inspector-role-cancel' : `user-role-cancel-${item.id}`}
+            disabled={drawerSubmitting}
+            onClick={onCancel}
+            className="min-h-11 text-xs"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            data-testid={scope === 'inspector' ? 'inspector-role-confirm' : `user-role-confirm-${item.id}`}
+            disabled={
+              drawerSubmitting ||
+              trimmedReasonLen < 5 ||
+              drawerRole === item.role
+            }
+            onClick={() => void handleConfirmRoleChange(item)}
+            className="min-h-11 text-xs font-semibold"
+          >
+            {drawerSubmitting ? 'Updating...' : 'Confirm Role Change'}
+          </Button>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div
@@ -661,19 +983,33 @@ export default function UserDirectoryPanel({
                       activeDrawer?.userId === item.id && activeDrawer.mode === 'status';
                     const isRoleDrawerOpen =
                       activeDrawer?.userId === item.id && activeDrawer.mode === 'role';
-                    const trimmedReasonLen = drawerReason.trim().length;
+                    const isInspected = inspectedUserId === item.id;
 
                     return (
                       <React.Fragment key={item.id}>
                         <tr
                           data-testid={`user-row-${item.id}`}
-                          className="hover:bg-[var(--ao-tonal-soft)] transition-colors"
+                          onClick={(e) => openInspector(item, e.currentTarget)}
+                          className={`cursor-pointer transition-colors ${
+                            isInspected
+                              ? 'bg-[var(--ao-petrol-tint)]'
+                              : 'hover:bg-[var(--ao-tonal-soft)]'
+                          }`}
                         >
                           <td className="px-4 py-3.5">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-semibold text-[var(--ao-ink)]">
+                              <button
+                                type="button"
+                                data-testid={`user-inspect-btn-${item.id}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openInspector(item, e.currentTarget);
+                                }}
+                                aria-label={`Inspect account ${item.displayName}`}
+                                className="ao-focus text-left font-semibold text-[var(--ao-ink)] hover:underline rounded-[var(--ao-radius-sm)]"
+                              >
                                 {item.displayName}
-                              </span>
+                              </button>
                               {isCurrentUser && (
                                 <span
                                   data-testid={`user-you-badge-${item.id}`}
@@ -733,7 +1069,10 @@ export default function UserDirectoryPanel({
                             </div>
                           </td>
 
-                          <td className="px-4 py-3.5 whitespace-nowrap text-right">
+                          <td
+                            className="px-4 py-3.5 whitespace-nowrap text-right"
+                            onClick={(e) => e.stopPropagation()}
+                          >
                             <div className="inline-flex items-center justify-end gap-2">
                               <Button
                                 type="button"
@@ -788,97 +1127,8 @@ export default function UserDirectoryPanel({
                             className="bg-[var(--ao-tonal-soft)]"
                           >
                             <td colSpan={7} className="px-4 py-4">
-                              <div className="max-w-2xl space-y-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] p-4">
-                                <div className="flex items-start justify-between gap-3">
-                                  <div>
-                                    <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
-                                      {item.active
-                                        ? `Suspend ${item.displayName}`
-                                        : `Reactivate ${item.displayName}`}
-                                    </h3>
-                                    <p className="text-xs text-[var(--ao-muted)] mt-0.5">
-                                      {item.active
-                                        ? 'Suspending this account immediately revokes all active cookie and API sessions. This action is recorded in the audit log.'
-                                        : 'Reactivating restores sign-in access for this user. This action is recorded in the audit log.'}
-                                    </p>
-                                  </div>
-                                </div>
-
-                                {item.active && (
-                                  <div className="flex items-start gap-2 rounded-[var(--ao-radius-sm)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-soft)] p-3 text-xs text-[var(--ao-danger-fg)]">
-                                    <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-                                    <span>
-                                      Active sessions for {item.maskedEmail} will be terminated immediately upon confirmation.
-                                    </span>
-                                  </div>
-                                )}
-
-                                <div className="space-y-1.5">
-                                  <label
-                                    htmlFor={`status-reason-${item.id}`}
-                                    className="block text-xs font-medium text-[var(--ao-ink)]"
-                                  >
-                                    Audit reason (minimum 5 characters)
-                                  </label>
-                                  <textarea
-                                    id={`status-reason-${item.id}`}
-                                    data-testid={`user-status-reason-${item.id}`}
-                                    rows={2}
-                                    maxLength={500}
-                                    value={drawerReason}
-                                    onChange={(e) => {
-                                      setDrawerReason(e.target.value);
-                                      if (drawerError) setDrawerError(null);
-                                    }}
-                                    placeholder={
-                                      item.active
-                                        ? 'Enter reason for suspending this account...'
-                                        : 'Enter reason for reactivating this account...'
-                                    }
-                                    className="ao-focus w-full px-3 py-2 text-xs rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
-                                  />
-                                  <p className="text-[11px] text-[var(--ao-muted)] ao-tabular">
-                                    {trimmedReasonLen}/500 characters
-                                  </p>
-                                </div>
-
-                                {drawerError && (
-                                  <div
-                                    role="alert"
-                                    data-testid={`user-status-error-${item.id}`}
-                                    className="flex items-start gap-2 rounded-[var(--ao-radius-sm)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-soft)] p-3 text-xs text-[var(--ao-danger-fg)]"
-                                  >
-                                    <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-                                    <span>{drawerError}</span>
-                                  </div>
-                                )}
-
-                                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                                  <Button
-                                    type="button"
-                                    variant="secondary"
-                                    data-testid={`user-status-cancel-${item.id}`}
-                                    disabled={drawerSubmitting}
-                                    onClick={closeDrawer}
-                                    className="min-h-11 text-xs"
-                                  >
-                                    Cancel
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    variant={item.active ? 'danger' : 'primary'}
-                                    data-testid={`user-status-confirm-${item.id}`}
-                                    disabled={drawerSubmitting || trimmedReasonLen < 5}
-                                    onClick={() => void handleConfirmStatusChange(item)}
-                                    className="min-h-11 text-xs font-semibold"
-                                  >
-                                    {drawerSubmitting
-                                      ? 'Applying...'
-                                      : item.active
-                                        ? 'Confirm Suspend'
-                                        : 'Confirm Reactivate'}
-                                  </Button>
-                                </div>
+                              <div className="max-w-2xl">
+                                {renderStatusForm(item, 'inline', closeDrawer)}
                               </div>
                             </td>
                           </tr>
@@ -890,110 +1140,8 @@ export default function UserDirectoryPanel({
                             className="bg-[var(--ao-tonal-soft)]"
                           >
                             <td colSpan={7} className="px-4 py-4">
-                              <div className="max-w-2xl space-y-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] p-4">
-                                <div>
-                                  <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
-                                    Change Role for {item.displayName}
-                                  </h3>
-                                  <p className="text-xs text-[var(--ao-muted)] mt-0.5">
-                                    Current role: <strong className="text-[var(--ao-ink)]">{item.role}</strong> ({item.maskedEmail})
-                                  </p>
-                                </div>
-
-                                <div className="flex items-start gap-2 rounded-[var(--ao-radius-sm)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-soft)] p-3 text-xs text-[var(--ao-danger-fg)]">
-                                  <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-                                  <span>
-                                    Warning: changing a user&apos;s role immediately revokes all active cookie and API sessions. They must sign in again.
-                                  </span>
-                                </div>
-
-                                <div className="space-y-1.5">
-                                  <label
-                                    htmlFor={`role-select-${item.id}`}
-                                    className="block text-xs font-medium text-[var(--ao-ink)]"
-                                  >
-                                    New Role
-                                  </label>
-                                  <select
-                                    id={`role-select-${item.id}`}
-                                    data-testid={`user-role-select-${item.id}`}
-                                    value={drawerRole}
-                                    onChange={(e) => {
-                                      setDrawerRole(e.target.value as ClientUserRole);
-                                      if (drawerError) setDrawerError(null);
-                                    }}
-                                    className="ao-focus w-full sm:w-64 min-h-11 px-3 py-2 text-xs rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
-                                  >
-                                    {ALL_USER_ROLES.map((roleOpt) => (
-                                      <option key={roleOpt} value={roleOpt}>
-                                        {roleOpt}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </div>
-
-                                <div className="space-y-1.5">
-                                  <label
-                                    htmlFor={`role-reason-${item.id}`}
-                                    className="block text-xs font-medium text-[var(--ao-ink)]"
-                                  >
-                                    Audit reason (minimum 5 characters)
-                                  </label>
-                                  <textarea
-                                    id={`role-reason-${item.id}`}
-                                    data-testid={`user-role-reason-${item.id}`}
-                                    rows={2}
-                                    maxLength={500}
-                                    value={drawerReason}
-                                    onChange={(e) => {
-                                      setDrawerReason(e.target.value);
-                                      if (drawerError) setDrawerError(null);
-                                    }}
-                                    placeholder="Enter reason for changing this user's role..."
-                                    className="ao-focus w-full px-3 py-2 text-xs rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
-                                  />
-                                  <p className="text-[11px] text-[var(--ao-muted)] ao-tabular">
-                                    {trimmedReasonLen}/500 characters
-                                  </p>
-                                </div>
-
-                                {drawerError && (
-                                  <div
-                                    role="alert"
-                                    data-testid={`user-role-error-${item.id}`}
-                                    className="flex items-start gap-2 rounded-[var(--ao-radius-sm)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-soft)] p-3 text-xs text-[var(--ao-danger-fg)]"
-                                  >
-                                    <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-                                    <span>{drawerError}</span>
-                                  </div>
-                                )}
-
-                                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                                  <Button
-                                    type="button"
-                                    variant="secondary"
-                                    data-testid={`user-role-cancel-${item.id}`}
-                                    disabled={drawerSubmitting}
-                                    onClick={closeDrawer}
-                                    className="min-h-11 text-xs"
-                                  >
-                                    Cancel
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    variant="primary"
-                                    data-testid={`user-role-confirm-${item.id}`}
-                                    disabled={
-                                      drawerSubmitting ||
-                                      trimmedReasonLen < 5 ||
-                                      drawerRole === item.role
-                                    }
-                                    onClick={() => void handleConfirmRoleChange(item)}
-                                    className="min-h-11 text-xs font-semibold"
-                                  >
-                                    {drawerSubmitting ? 'Updating...' : 'Confirm Role Change'}
-                                  </Button>
-                                </div>
+                              <div className="max-w-2xl">
+                                {renderRoleForm(item, 'inline', closeDrawer)}
                               </div>
                             </td>
                           </tr>
@@ -1028,6 +1176,228 @@ export default function UserDirectoryPanel({
           )}
         </div>
       )}
+
+      {/* Right-Side Account Inspector Drawer */}
+      {inspectedUser && (() => {
+        const isInspectedSelf = Boolean(
+          authUser?.sub && authUser.sub.toLowerCase() === inspectedUser.id.toLowerCase()
+        );
+        return (
+          <div
+            className="fixed inset-0 z-50 flex justify-end bg-black/50"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) closeInspector();
+            }}
+          >
+            <div
+              ref={inspectorDialogRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Account inspector for ${inspectedUser.displayName}`}
+              data-testid="user-inspector-drawer"
+              className="w-full max-w-md h-full bg-[var(--ao-surface)] border border-[var(--ao-border)] shadow-[var(--ao-elevation-4)] flex flex-col overflow-hidden"
+            >
+              <header className="px-5 py-4 border-b border-[var(--ao-border)] flex items-start justify-between gap-3 bg-[var(--ao-surface)]">
+                <div className="min-w-0 space-y-1.5">
+                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
+                    Account Inspector
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base font-semibold text-[var(--ao-ink)] truncate">
+                      {inspectedUser.displayName}
+                    </h2>
+                    {isInspectedSelf && (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--ao-tonal-soft)] text-[var(--ao-primary)] border border-[var(--ao-border)]">
+                        You
+                      </span>
+                    )}
+                    <StatusPill tone={ROLE_TONES[inspectedUser.role]} label={inspectedUser.role} />
+                  </div>
+                </div>
+                <button
+                  ref={inspectorCloseBtnRef}
+                  type="button"
+                  data-testid="user-inspector-close"
+                  aria-label="Close account inspector"
+                  disabled={drawerSubmitting}
+                  onClick={closeInspector}
+                  className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 rounded-[var(--ao-radius-sm)] text-[var(--ao-muted)] hover:bg-[var(--ao-tonal-soft)] hover:text-[var(--ao-ink)] shrink-0"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </header>
+
+              <div className="flex-1 overflow-y-auto p-5 space-y-5">
+                <dl className="divide-y divide-[var(--ao-border)] rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-xs">
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <dt className="text-[var(--ao-muted)]">Status</dt>
+                    <dd>
+                      {inspectedUser.active ? (
+                        <span className="inline-flex items-center gap-1.5 text-[var(--ao-success-fg)] font-semibold">
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Active
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 text-[var(--ao-muted)] font-semibold">
+                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          Suspended
+                        </span>
+                      )}
+                    </dd>
+                  </div>
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <dt className="text-[var(--ao-muted)]">Masked Email</dt>
+                    <dd className="font-mono text-[var(--ao-ink)] ao-tabular break-all text-right">
+                      {inspectedUser.maskedEmail}
+                    </dd>
+                  </div>
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <dt className="text-[var(--ao-muted)]">User ID</dt>
+                    <dd className="font-mono text-[11px] text-[var(--ao-ink)] ao-tabular break-all text-right">
+                      {inspectedUser.id}
+                    </dd>
+                  </div>
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <dt className="text-[var(--ao-muted)]">Property ID</dt>
+                    <dd className="font-mono text-[11px] text-[var(--ao-ink)] ao-tabular break-all text-right">
+                      {inspectedUser.propertyId ?? '—'}
+                    </dd>
+                  </div>
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <dt className="text-[var(--ao-muted)]">Created</dt>
+                    <dd className="text-[var(--ao-ink)] ao-tabular">
+                      {formatUserCreatedDate(inspectedUser.createdAt)}
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="flex items-start gap-2 rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] p-3 text-[11px] text-[var(--ao-muted)]">
+                  <ShieldAlert className="h-3.5 w-3.5 text-[var(--ao-warn-fg)] shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>
+                    Privacy masking active — zero raw emails, password hashes, or tokens are exposed in this inspector.
+                  </span>
+                </div>
+
+                {inspectorMode === 'overview' && (
+                  <div className="space-y-2.5">
+                    <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
+                      Quick Actions
+                    </h3>
+                    <div className="grid grid-cols-1 gap-2">
+                      <Button
+                        type="button"
+                        variant={inspectedUser.active ? 'danger' : 'primary'}
+                        data-testid="inspector-action-status"
+                        disabled={isInspectedSelf}
+                        aria-disabled={isInspectedSelf}
+                        title={
+                          isInspectedSelf
+                            ? 'You cannot suspend your own active account'
+                            : inspectedUser.active
+                              ? 'Suspend user account'
+                              : 'Reactivate user account'
+                        }
+                        onClick={() => {
+                          setDrawerError(null);
+                          setDrawerReason('');
+                          setInspectorMode('status');
+                        }}
+                        leftIcon={
+                          inspectedUser.active ? (
+                            <UserX className="h-4 w-4" aria-hidden="true" />
+                          ) : (
+                            <UserCheck className="h-4 w-4" aria-hidden="true" />
+                          )
+                        }
+                        className="min-h-11 w-full text-xs font-semibold"
+                      >
+                        {inspectedUser.active ? 'Suspend Account' : 'Reactivate Account'}
+                      </Button>
+
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        data-testid="inspector-action-role"
+                        disabled={isInspectedSelf}
+                        aria-disabled={isInspectedSelf}
+                        title={
+                          isInspectedSelf
+                            ? 'You cannot change your own role'
+                            : 'Change user role'
+                        }
+                        onClick={() => {
+                          setDrawerError(null);
+                          setDrawerReason('');
+                          setDrawerRole(inspectedUser.role);
+                          setInspectorMode('role');
+                        }}
+                        leftIcon={<UserCog className="h-4 w-4" aria-hidden="true" />}
+                        className="min-h-11 w-full text-xs font-semibold"
+                      >
+                        Change Role
+                      </Button>
+
+                      {onNavigateSessions && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          data-testid="inspector-action-sessions"
+                          onClick={() => {
+                            setInspectedUserId(null);
+                            setInspectorMode('overview');
+                            setDrawerReason('');
+                            setDrawerError(null);
+                            inspectorTriggerRef.current = null;
+                            onNavigateSessions();
+                          }}
+                          leftIcon={<KeyRound className="h-4 w-4" aria-hidden="true" />}
+                          className="min-h-11 w-full text-xs font-semibold"
+                        >
+                          View Active Sessions
+                        </Button>
+                      )}
+                    </div>
+                    {isInspectedSelf && (
+                      <p className="text-[11px] text-[var(--ao-muted)]">
+                        Self-lockout protection prevents suspending or changing the role of your own active account.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {inspectorMode === 'status' &&
+                  renderStatusForm(inspectedUser, 'inspector', () => {
+                    if (drawerSubmitting) return;
+                    setDrawerError(null);
+                    setDrawerReason('');
+                    setInspectorMode('overview');
+                  })}
+
+                {inspectorMode === 'role' &&
+                  renderRoleForm(inspectedUser, 'inspector', () => {
+                    if (drawerSubmitting) return;
+                    setDrawerError(null);
+                    setDrawerReason('');
+                    setInspectorMode('overview');
+                  })}
+              </div>
+
+              <footer className="px-5 py-3 border-t border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] flex items-center justify-between gap-2 text-[11px] text-[var(--ao-muted)]">
+                <span className="font-mono">Esc to close</span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={drawerSubmitting}
+                  onClick={closeInspector}
+                  className="min-h-11 text-xs"
+                >
+                  Close
+                </Button>
+              </footer>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

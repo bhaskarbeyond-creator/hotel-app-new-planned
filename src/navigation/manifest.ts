@@ -72,7 +72,7 @@ const ADMIN_MODULES: readonly NavModule[] = [
     group: 'Command',
     order: 1,
     destinations: [
-      wired('ADMIN', 'admin-command', 1, 'admin.command.overview', 'Command Centre', 'Live operational overview, shift health, and escalation queues.', 'command-centre', { shortLabel: 'Command', mobilePrimary: true }),
+      wired('ADMIN', 'admin-command', 1, 'admin.command.overview', 'Command Centre', 'Live operational overview, shift health, and exception-to-record links.', 'command-centre', { shortLabel: 'Command', mobilePrimary: true }),
       planned('ADMIN', 'admin-command', 2, 'admin.command.city-board', 'City Pulse Board', 'City-by-city staffing fill summary across active venues.'),
       planned('ADMIN', 'admin-command', 3, 'admin.command.sla-timers', 'SLA Watchlist', 'Open shifts approaching dispatch or check-in SLA cutoffs.'),
       planned('ADMIN', 'admin-command', 4, 'admin.command.incidents', 'Incident Command', 'Active venue incidents and escalation response timeline.'),
@@ -235,7 +235,7 @@ const ADMIN_MODULES: readonly NavModule[] = [
     group: 'Platform & Access',
     order: 12,
     destinations: [
-      wired('ADMIN', 'admin-access', 1, 'admin.access.users', 'User Directory', 'Masked tenant user directory with audited status and role controls.', 'user-directory', { shortLabel: 'Users' }),
+      wired('ADMIN', 'admin-access', 1, 'admin.access.users', 'User Directory', 'Masked tenant user directory with inspector drawer and audited status/role controls.', 'user-directory', { shortLabel: 'Users' }),
       wired('ADMIN', 'admin-access', 2, 'admin.access.sessions', 'Active Sessions', 'Inspect and selectively revoke active cookie sessions.', 'active-sessions', { shortLabel: 'Sessions' }),
       planned('ADMIN', 'admin-access', 3, 'admin.access.invitations', 'Pending Invitations', 'Invite-only onboarding link issuance and expiry.'),
       planned('ADMIN', 'admin-access', 4, 'admin.access.audit-stream', 'Access Audit Trail', 'Immutable log of user suspensions and role changes.'),

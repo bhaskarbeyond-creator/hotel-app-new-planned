@@ -5,7 +5,21 @@
  * Shows honest `LIVE PG16` vs `PREVIEW / OFFLINE — sign in as Admin` badges.
  */
 import React from 'react';
-import { Activity, AlertTriangle, CheckCircle2, Info, RefreshCw, ShieldCheck, Users } from 'lucide-react';
+import {
+  Activity,
+  AlertTriangle,
+  ArrowRight,
+  BarChart3,
+  CheckCircle2,
+  FileCheck2,
+  Info,
+  KeyRound,
+  RefreshCw,
+  Scale,
+  ShieldCheck,
+  Users,
+  Wallet,
+} from 'lucide-react';
 import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
 import {
   ADMIN_PREVIEW_BADGE_LABEL,
@@ -70,10 +84,59 @@ export function OwnerCommandCentrePanel({
     },
   ];
 
+  const recordLinks = [
+    {
+      id: 'open-disputes',
+      sectionId: 'disputes-trust',
+      label: 'Open Disputes',
+      meta: data
+        ? `SOS open: ${data.shiftAlerts.sosOpen}`
+        : 'Escalations & dispute queue',
+      icon: Scale,
+    },
+    {
+      id: 'pending-approvals',
+      sectionId: 'approvals',
+      label: 'Pending Approvals',
+      meta: 'Maker-checker review inbox',
+      icon: FileCheck2,
+    },
+    {
+      id: 'finance-gst',
+      sectionId: 'finance-gst',
+      label: 'Finance & GST',
+      meta: data
+        ? `Disputed closes: ${data.financeShiftCloses.disputed}`
+        : 'Read-only GST & close ledger',
+      icon: Wallet,
+    },
+    {
+      id: 'reports',
+      sectionId: 'reports',
+      label: 'Reports',
+      meta: 'Muster & operational summaries',
+      icon: BarChart3,
+    },
+    {
+      id: 'people-access',
+      sectionId: 'user-directory',
+      label: 'People & Access',
+      meta: 'Masked tenant user directory',
+      icon: Users,
+    },
+    {
+      id: 'active-sessions',
+      sectionId: 'active-sessions',
+      label: 'Active Sessions',
+      meta: 'Inspect & revoke cookie sessions',
+      icon: KeyRound,
+    },
+  ];
+
   const cards = [
     {
       id: 'bookings',
-      sectionId: 'governance-ops',
+      sectionId: 'bookings',
       label: 'Bookings (Total)',
       value: data ? data.bookings.total : '—',
       detail: data
@@ -83,7 +146,7 @@ export function OwnerCommandCentrePanel({
         : 'Connect live PG16 as Admin to view booking counts.',
       icon: Activity,
       tone: 'neutral' as const,
-      actionLabel: 'Open Ops Queue',
+      actionLabel: 'View Bookings',
     },
     {
       id: 'alerts',
@@ -332,6 +395,48 @@ export function OwnerCommandCentrePanel({
             );
           })}
         </div>
+
+        {onSelectSection && (
+          <nav
+            aria-label="Exception-to-record destinations"
+            data-testid="command-record-links"
+            className="pt-4 border-t border-[var(--ao-border)] space-y-2.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ao-muted)]">
+                Direct Record Destinations
+              </h2>
+              <span className="text-[11px] text-[var(--ao-muted)]">
+                Jump directly to live operator queues
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {recordLinks.map((link) => {
+                const LinkIcon = link.icon;
+                return (
+                  <button
+                    key={link.id}
+                    type="button"
+                    data-testid={`command-nav-${link.sectionId}`}
+                    onClick={() => onSelectSection(link.sectionId)}
+                    className="ao-focus min-h-11 w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink)] hover:bg-[var(--ao-tonal-soft)] transition-colors"
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <LinkIcon className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+                      <span className="min-w-0">
+                        <span className="block text-xs font-semibold truncate">{link.label}</span>
+                        <span className="block text-[11px] text-[var(--ao-muted)] truncate">
+                          {link.meta}
+                        </span>
+                      </span>
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 text-[var(--ao-muted)] shrink-0" aria-hidden="true" />
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        )}
       </SurfaceCard>
     </section>
   );
