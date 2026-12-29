@@ -291,6 +291,8 @@ function runStaticGates() {
     'server/schedulingApi.test.ts',
     'server/standbyReplacementApi.ts',
     'server/standbyReplacementApi.test.ts',
+    'server/waveBApi.ts',
+    'server/waveB.test.ts',
     'server/waveCApi.ts',
     'server/waveC.test.ts',
     'server/waveIApi.ts',
