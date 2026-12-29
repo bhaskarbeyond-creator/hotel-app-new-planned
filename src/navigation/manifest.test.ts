@@ -499,7 +499,7 @@ test('[V4-08E.3-01] Wave V4-08E.3 (2/2): 6 Standby, Swap & Quote destinations ac
   assert.ok(shellSrc.includes("id: 'standby-pool'"));
 });
 
-test('[V4-08NAV.1-01] Wave V4-08NAV.1: 240/240 pending blueprint & localized customer copy parity with zero wired leakage', async () => {
+test('[V4-08NAV.1-01] Wave V4-08NAV.1: 236/236 pending blueprint & localized customer copy parity with zero wired leakage', async () => {
   const { PENDING_BLUEPRINTS } = await import('../../engineering/blueprints/pendingBlueprints');
   const {
     PENDING_PUBLIC_BY_ID,
@@ -509,13 +509,13 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 240/240 pending blueprint & localized cus
 
   const allDests = NAVIGATION_MANIFEST.flatMap((m) => m.destinations);
   const nonWired = allDests.filter((d) => d.deliveryStatus !== 'WIRED');
-  const wired = allDests.filter((d) => d.deliveryStatus === 'WIRED');
+  const wired = allDestinationsCount(allDests);
 
   assert.equal(allDests.length, 288);
-  assert.equal(wired.length, 48);
-  assert.equal(nonWired.length, 240);
-  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 240);
-  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 240);
+  assert.equal(wired.length, 52);
+  assert.equal(nonWired.length, 236);
+  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 236);
+  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 236);
 
   for (const dest of nonWired) {
     const bp = PENDING_BLUEPRINTS[dest.id as keyof typeof PENDING_BLUEPRINTS];
@@ -546,10 +546,10 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 240/240 pending blueprint & localized cus
 });
 
 test('[V4-08NAV.1-02] Runtime WORKER mobile dock validation and surface pending selectors', () => {
-  assert.equal(getPendingDestinations().length, 240);
-  assert.equal(getPendingDestinations('ADMIN').length, 52);
-  assert.equal(getPendingDestinations('BUYER').length, 56);
-  assert.equal(getPendingDestinations('AGENCY').length, 57);
+  assert.equal(getPendingDestinations().length, 236);
+  assert.equal(getPendingDestinations('ADMIN').length, 51);
+  assert.equal(getPendingDestinations('BUYER').length, 54);
+  assert.equal(getPendingDestinations('AGENCY').length, 56);
   assert.equal(getPendingDestinations('WORKER').length, 42);
   assert.equal(getPendingDestinations('PUBLIC').length, 33);
 
@@ -602,6 +602,51 @@ test('[V4-08NAV.1-03] PendingDestinationBlueprint & ProductShellView enforce Lig
   assert.ok(viteSrc.includes('**/pendingPublicCopy-*.js'));
 });
 
+function allDestinationsCount(allDests: readonly ManifestDestination[]) {
+  return allDests.filter((d) => d.deliveryStatus === 'WIRED');
+}
 
+test('[V4-08F.1-01] Wave V4-08F.1 (2/2): 4 Unified Approvals destinations promoted for ADMIN/BUYER/AGENCY while preserving 51/288 counts and WORKER exclusion', () => {
+  const counts = getManifestCounts();
+  assert.equal(counts.totalModules, 51);
+  assert.equal(counts.totalDestinations, 288);
 
+  const expectedTargets: Array<{ surface: AppSurface; destId: string; legacyTabId: string }> = [
+    { surface: 'ADMIN', destId: 'admin.approvals.history', legacyTabId: 'unified-approvals' },
+    { surface: 'BUYER', destId: 'buyer.approvals.pending-reports', legacyTabId: 'unified-approvals' },
+    { surface: 'BUYER', destId: 'buyer.approvals.history', legacyTabId: 'approval-history' },
+    { surface: 'AGENCY', destId: 'agency.jobs.amendments', legacyTabId: 'unified-approvals' },
+  ];
 
+  for (const { surface, destId, legacyTabId } of expectedTargets) {
+    const dest = NAVIGATION_MODULES_BY_SURFACE[surface]
+      .flatMap((m) => m.destinations)
+      .find((d) => d.id === destId);
+    assert.ok(dest, `Missing promoted approvals destination ${destId} on ${surface}`);
+    assert.equal(dest.capabilityStatus, 'API_READY');
+    assert.equal(dest.deliveryStatus, 'WIRED');
+    assert.equal(dest.verificationStatus, 'UNVERIFIED');
+    assert.equal(dest.legacyTabId, legacyTabId);
+    assert.equal(resolveLegacyTabToDestinationId(surface, legacyTabId), destId);
+    assert.equal(resolveDestinationIdToLegacyTab(destId), legacyTabId);
+  }
+
+  assert.equal(resolveLegacyTabToDestinationId('WORKER', 'unified-approvals'), null);
+  assert.equal(resolveLegacyTabToDestinationId('WORKER', 'approval-history'), null);
+
+  const root = process.cwd();
+  const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
+  assert.ok(shellSrc.includes("import('../components/UnifiedApprovalsPanel')"));
+  assert.ok(shellSrc.includes('<LazyUnifiedApprovalsPanel'));
+  assert.ok(shellSrc.includes("user.role !== 'WORKER'"));
+  assert.equal(
+    (shellSrc.match(/id:\s*'unified-approvals'/g) ?? []).length,
+    3,
+    'ProductShellView must expose unified-approvals nav entry only for ADMIN, BUYER, and AGENCY'
+  );
+  assert.equal(
+    (shellSrc.match(/id:\s*'approval-history'/g) ?? []).length,
+    1,
+    'ProductShellView must expose approval-history nav entry for BUYER'
+  );
+});

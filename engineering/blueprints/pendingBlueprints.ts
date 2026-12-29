@@ -51,7 +51,7 @@ export interface PendingBlueprint {
 }
 
 export type PendingDestinationId =
-  // ADMIN (52 pending)
+  // ADMIN (51 pending)
   | 'admin.command.city-board'
   | 'admin.command.sla-timers'
   | 'admin.command.incidents'
@@ -61,7 +61,6 @@ export type PendingDestinationId =
   | 'admin.approvals.credit-limits'
   | 'admin.approvals.payout-releases'
   | 'admin.approvals.waivers'
-  | 'admin.approvals.history'
   | 'admin.finance.payout-batches'
   | 'admin.finance.dead-letter'
   | 'admin.finance.credit-notes'
@@ -104,7 +103,7 @@ export type PendingDestinationId =
   | 'admin.access.audit-stream'
   | 'admin.access.mfa-policy'
   | 'admin.access.ip-rules'
-  // BUYER (56 pending)
+  // BUYER (54 pending)
   | 'buyer.home.today-shifts'
   | 'buyer.home.alerts'
   | 'buyer.home.quick-rebook'
@@ -116,11 +115,9 @@ export type PendingDestinationId =
   | 'buyer.gate.checkouts'
   | 'buyer.gate.supervisor-pad'
   | 'buyer.gate.uniform-check'
-  | 'buyer.approvals.pending-reports'
   | 'buyer.approvals.early-release'
   | 'buyer.approvals.break-rules'
   | 'buyer.approvals.headcount-edits'
-  | 'buyer.approvals.history'
   | 'buyer.venues.zones'
   | 'buyer.venues.check-in-rules'
   | 'buyer.venues.walkthrough'
@@ -161,14 +158,13 @@ export type PendingDestinationId =
   | 'buyer.settings.notifications'
   | 'buyer.settings.integrations'
   | 'buyer.settings.sessions'
-  // AGENCY (57 pending)
+  // AGENCY (56 pending)
   | 'agency.home.urgent-fill'
   | 'agency.home.check-in-live'
   | 'agency.home.sla-health'
   | 'agency.home.notifications'
   | 'agency.home.handover'
   | 'agency.jobs.open-bids'
-  | 'agency.jobs.amendments'
   | 'agency.jobs.history'
   | 'agency.dispatch.board'
   | 'agency.dispatch.no-show'
@@ -632,7 +628,6 @@ export const PENDING_BLUEPRINTS = {
   'admin.approvals.credit-limits': bp(COMMERCIAL_FINANCE_SPEC, 'admin.approvals.credit-limits'),
   'admin.approvals.payout-releases': bp(PAYOUT_RAILS_GATED_SPEC, 'admin.approvals.payout-releases'),
   'admin.approvals.waivers': bp(COMMERCIAL_FINANCE_SPEC, 'admin.approvals.waivers'),
-  'admin.approvals.history': bp(COMMERCIAL_FINANCE_SPEC, 'admin.approvals.history'),
 
   'admin.finance.payout-batches': bp(PAYOUT_RAILS_GATED_SPEC, 'admin.finance.payout-batches'),
   'admin.finance.dead-letter': bp(PAYOUT_RAILS_GATED_SPEC, 'admin.finance.dead-letter'),
@@ -685,7 +680,7 @@ export const PENDING_BLUEPRINTS = {
   'admin.access.mfa-policy': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.access.mfa-policy'),
   'admin.access.ip-rules': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.access.ip-rules'),
 
-  // ── BUYER (56 pending) ──
+  // ── BUYER (54 pending) ──
   'buyer.home.today-shifts': bp(OPS_COMMAND_SPEC, 'buyer.home.today-shifts'),
   'buyer.home.alerts': bp(OPS_COMMAND_SPEC, 'buyer.home.alerts'),
   'buyer.home.quick-rebook': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.home.quick-rebook'),
@@ -700,11 +695,9 @@ export const PENDING_BLUEPRINTS = {
   'buyer.gate.supervisor-pad': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.gate.supervisor-pad'),
   'buyer.gate.uniform-check': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.gate.uniform-check'),
 
-  'buyer.approvals.pending-reports': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.approvals.pending-reports'),
   'buyer.approvals.early-release': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.approvals.early-release'),
   'buyer.approvals.break-rules': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.approvals.break-rules'),
   'buyer.approvals.headcount-edits': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.approvals.headcount-edits'),
-  'buyer.approvals.history': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.approvals.history'),
 
   'buyer.venues.zones': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.venues.zones'),
   'buyer.venues.check-in-rules': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.venues.check-in-rules'),
@@ -754,7 +747,7 @@ export const PENDING_BLUEPRINTS = {
   'buyer.settings.integrations': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.integrations'),
   'buyer.settings.sessions': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.sessions'),
 
-  // ── AGENCY (57 pending) ──
+  // ── AGENCY (56 pending) ──
   'agency.home.urgent-fill': bp(OPS_COMMAND_SPEC, 'agency.home.urgent-fill'),
   'agency.home.check-in-live': bp(OPS_COMMAND_SPEC, 'agency.home.check-in-live'),
   'agency.home.sla-health': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.home.sla-health'),
@@ -762,7 +755,6 @@ export const PENDING_BLUEPRINTS = {
   'agency.home.handover': bp(OPS_COMMAND_SPEC, 'agency.home.handover'),
 
   'agency.jobs.open-bids': bp(SHIFT_GATE_DISPATCH_SPEC, 'agency.jobs.open-bids'),
-  'agency.jobs.amendments': bp(SHIFT_GATE_DISPATCH_SPEC, 'agency.jobs.amendments'),
   'agency.jobs.history': bp(CREW_SCHEDULE_REPORTING_SPEC, 'agency.jobs.history'),
 
   'agency.dispatch.board': bp(SHIFT_GATE_DISPATCH_SPEC, 'agency.dispatch.board'),

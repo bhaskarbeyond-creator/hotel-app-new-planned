@@ -488,7 +488,6 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'admin.approvals.credit-limits': entry('admin-approvals', 'APPROVAL_REQUIRED'),
   'admin.approvals.payout-releases': entry('admin-approvals', 'APPROVAL_REQUIRED'),
   'admin.approvals.waivers': entry('admin-approvals', 'APPROVAL_REQUIRED'),
-  'admin.approvals.history': entry('admin-approvals', 'APPROVAL_REQUIRED'),
   'admin.finance.payout-batches': entry('admin-finance', 'APPROVAL_REQUIRED'),
   'admin.finance.dead-letter': entry('admin-finance', 'APPROVAL_REQUIRED'),
   'admin.finance.credit-notes': entry('admin-finance', 'APPROVAL_REQUIRED'),
@@ -532,7 +531,7 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'admin.access.mfa-policy': entry('admin-access', 'APPROVAL_REQUIRED'),
   'admin.access.ip-rules': entry('admin-access', 'APPROVAL_REQUIRED'),
 
-  // BUYER (56)
+  // BUYER (54)
   'buyer.home.today-shifts': entry('buyer-home', 'COMING_SOON'),
   'buyer.home.alerts': entry('buyer-home', 'COMING_SOON'),
   'buyer.home.quick-rebook': entry('buyer-home', 'COMING_SOON'),
@@ -544,11 +543,9 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'buyer.gate.checkouts': entry('buyer-gate', 'COMING_SOON'),
   'buyer.gate.supervisor-pad': entry('buyer-gate', 'COMING_SOON'),
   'buyer.gate.uniform-check': entry('buyer-gate', 'COMING_SOON'),
-  'buyer.approvals.pending-reports': entry('buyer-approvals', 'APPROVAL_REQUIRED'),
   'buyer.approvals.early-release': entry('buyer-approvals', 'APPROVAL_REQUIRED'),
   'buyer.approvals.break-rules': entry('buyer-approvals', 'APPROVAL_REQUIRED'),
   'buyer.approvals.headcount-edits': entry('buyer-approvals', 'APPROVAL_REQUIRED'),
-  'buyer.approvals.history': entry('buyer-approvals', 'APPROVAL_REQUIRED'),
   'buyer.venues.zones': entry('buyer-venues', 'COMING_SOON'),
   'buyer.venues.check-in-rules': entry('buyer-venues', 'COMING_SOON'),
   'buyer.venues.walkthrough': entry('buyer-venues', 'COMING_SOON'),
@@ -590,14 +587,13 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'buyer.settings.integrations': entry('buyer-settings', 'COMING_SOON'),
   'buyer.settings.sessions': entry('buyer-settings', 'COMING_SOON'),
 
-  // AGENCY (57)
+  // AGENCY (56)
   'agency.home.urgent-fill': entry('agency-home', 'COMING_SOON'),
   'agency.home.check-in-live': entry('agency-home', 'COMING_SOON'),
   'agency.home.sla-health': entry('agency-home', 'COMING_SOON'),
   'agency.home.notifications': entry('agency-home', 'COMING_SOON'),
   'agency.home.handover': entry('agency-home', 'COMING_SOON'),
   'agency.jobs.open-bids': entry('agency-jobs', 'COMING_SOON'),
-  'agency.jobs.amendments': entry('agency-jobs', 'COMING_SOON'),
   'agency.jobs.history': entry('agency-jobs', 'COMING_SOON'),
   'agency.dispatch.board': entry('agency-dispatch', 'COMING_SOON'),
   'agency.dispatch.no-show': entry('agency-dispatch', 'COMING_SOON'),

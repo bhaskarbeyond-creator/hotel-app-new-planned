@@ -113,7 +113,7 @@ const ADMIN_MODULES: readonly NavModule[] = [
       planned('ADMIN', 'admin-approvals', 3, 'admin.approvals.credit-limits', 'Credit Limit Reviews', 'Hotel credit ceiling increases and payment term approvals.'),
       planned('ADMIN', 'admin-approvals', 4, 'admin.approvals.payout-releases', 'Payout Hold Releases', 'Exception release sign-off for held settlement batches.'),
       planned('ADMIN', 'admin-approvals', 5, 'admin.approvals.waivers', 'Fee Waiver Queue', 'Documented commercial waiver review trail.'),
-      planned('ADMIN', 'admin-approvals', 6, 'admin.approvals.history', 'Approval History', 'Immutable record of maker-checker approvals and rejections.'),
+      wired('ADMIN', 'admin-approvals', 6, 'admin.approvals.history', 'Approval History', 'Unified tenant-wide approval queue and maker-checker audit trail.', 'unified-approvals', { shortLabel: 'History' }),
     ],
   },
   {
@@ -308,11 +308,11 @@ const BUYER_MODULES: readonly NavModule[] = [
     order: 4,
     destinations: [
       wired('BUYER', 'buyer-approvals', 1, 'buyer.approvals.ot', 'OT & Edits', 'Review overtime requests, time corrections, and shift close edits.', 'ot-corrections', { shortLabel: 'OT & Edits', mobilePrimary: true, evidenceRef: 'e2e/smoke.spec.ts#V4-08C.3a' }),
-      planned('BUYER', 'buyer-approvals', 2, 'buyer.approvals.pending-reports', 'Shift Report Review', 'Approve or request revisions on verified shift reports.'),
+      wired('BUYER', 'buyer-approvals', 2, 'buyer.approvals.pending-reports', 'Shift Report Review', 'Review and decide pending property corrections, swaps, and quotes.', 'unified-approvals', { shortLabel: 'Reports' }),
       planned('BUYER', 'buyer-approvals', 3, 'buyer.approvals.early-release', 'Early Release Approvals', 'Authorize early checkout adjustments transparently.'),
       planned('BUYER', 'buyer-approvals', 4, 'buyer.approvals.break-rules', 'Meal Break Exceptions', 'Verify break deductions and shift compliance.'),
       planned('BUYER', 'buyer-approvals', 5, 'buyer.approvals.headcount-edits', 'Headcount Amendments', 'Log last-minute guest-count staffing changes.'),
-      planned('BUYER', 'buyer-approvals', 6, 'buyer.approvals.history', 'Decision History', 'Audit log of property approvals and revisions.'),
+      wired('BUYER', 'buyer-approvals', 6, 'buyer.approvals.history', 'Decision History', 'Audit log of property approvals and maker-checker decisions.', 'approval-history', { shortLabel: 'History' }),
     ],
   },
   {
@@ -463,7 +463,7 @@ const AGENCY_MODULES: readonly NavModule[] = [
       planned('AGENCY', 'agency-jobs', 2, 'agency.jobs.open-bids', 'Open Shift Bids', 'Respond to incoming hotel staffing demands.'),
       wired('AGENCY', 'agency-jobs', 3, 'agency.jobs.confirmed', 'Confirmed Calendar', 'Weekly and agenda view of confirmed agency shifts and schedule requests.', 'schedule-calendar', { shortLabel: 'Calendar' }),
       wired('AGENCY', 'agency-jobs', 4, 'agency.jobs.quotes', 'Quote Builder', 'Transparent rate cards and headcount commitments.', 'quote-builder', { shortLabel: 'Quotes' }),
-      planned('AGENCY', 'agency-jobs', 5, 'agency.jobs.amendments', 'Client Changes', 'Review headcount or timing updates from hotels.'),
+      wired('AGENCY', 'agency-jobs', 5, 'agency.jobs.amendments', 'Client Changes', 'Review incoming swap requests and client shift quotes.', 'unified-approvals', { shortLabel: 'Changes' }),
       planned('AGENCY', 'agency-jobs', 6, 'agency.jobs.history', 'Completed Shifts', 'Closed bookings with verified muster counts.'),
     ],
   },

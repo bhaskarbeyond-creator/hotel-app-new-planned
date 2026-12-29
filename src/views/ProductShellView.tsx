@@ -141,6 +141,7 @@ const LazyScheduleCalendarPanel = lazy(() => import('../components/ScheduleCalen
 const LazyStandbyReplacementsPanel = lazy(() => import('../components/StandbyReplacementsPanel'));
 const LazyPendingDestinationBlueprint = lazy(() => import('../components/PendingDestinationBlueprint'));
 const LazyUserDirectoryPanel = lazy(() => import('../components/UserDirectoryPanel'));
+const LazyUnifiedApprovalsPanel = lazy(() => import('../components/UnifiedApprovalsPanel'));
 const LazyAdminControlsPanel = lazy(() => import('../components/AdminControlsPanel'));
 const LazyAgencyCsvImportPanel = lazy(() => import('../components/AgencyCsvImportPanel'));
 const LazyDayOneOpsPanel = lazy(() => import('../components/DayOneOpsPanel'));
@@ -2035,6 +2036,7 @@ export function ProductShellView({
             { id: 'finance-gst', label: 'Finance & GST', group: 'Operations & Finance', icon: <Wallet className="h-4 w-4" /> },
             { id: 'reports', label: 'Reports', group: 'Operations & Finance', icon: <BarChart3 className="h-4 w-4" /> },
             { id: 'approvals', label: 'Approvals', group: 'Operations & Finance', icon: <CheckCircle2 className="h-4 w-4" /> },
+            { id: 'unified-approvals', label: 'Approval History', group: 'Operations & Finance', icon: <Clock className="h-4 w-4" /> },
             { id: 'team-leads', label: 'Team Leads', group: 'Operations & Finance', icon: <Users className="h-4 w-4" /> },
             { id: 'disputes-trust', label: 'Disputes & Trust', group: 'Trust & Compliance', icon: <Scale className="h-4 w-4" /> },
             { id: 'compliance-dpdp', label: 'DPDP & Vault', group: 'Trust & Compliance', icon: <ShieldCheck className="h-4 w-4" /> },
@@ -2081,6 +2083,8 @@ export function ProductShellView({
                 { id: 'schedule-calendar', label: 'Event Calendar', group: 'Operations', icon: <Calendar className="h-4 w-4" /> },
                 { id: 'live-muster', label: 'Live Muster Sheet', group: 'Operations', icon: <Users className="h-4 w-4" /> },
                 { id: 'standby-replacements', label: 'Replacement Log', group: 'Operations', icon: <RefreshCw className="h-4 w-4" /> },
+                { id: 'unified-approvals', label: 'Shift Report Review', group: 'Operations', icon: <CheckCircle2 className="h-4 w-4" /> },
+                { id: 'approval-history', label: 'Decision History', group: 'Operations', icon: <Clock className="h-4 w-4" /> },
                 ...offlineNavItem.map((it) => ({ ...it, group: 'Operations' })),
               ];
             })()
@@ -2119,6 +2123,7 @@ export function ProductShellView({
                   { id: 'standby-replacements', label: 'Swap & Replace', group: 'Dispatch', icon: <RefreshCw className="h-4 w-4" /> },
                   { id: 'quote-builder', label: 'Quote Builder', group: 'Dispatch', icon: <FileText className="h-4 w-4" /> },
                   { id: 'standby-pool', label: 'Standby Pool', group: 'Crew & Supply', icon: <Users className="h-4 w-4" /> },
+                  { id: 'unified-approvals', label: 'Client Changes', group: 'Dispatch', icon: <CheckCircle2 className="h-4 w-4" /> },
                   ...offlineNavItem.map((it) => ({ ...it, group: 'Dispatch' })),
                 ];
               })()
@@ -3232,6 +3237,26 @@ export function ProductShellView({
                 onCurrentSessionRevoked={handleCurrentSessionRevoked}
               />,
               'Loading Standby Pool & Replacements…'
+            )}
+
+          {standalone &&
+            (effectiveNavId === 'unified-approvals' || effectiveNavId === 'approval-history') &&
+            user.role !== 'WORKER' &&
+            renderLazyPanel(
+              <LazyUnifiedApprovalsPanel
+                authToken={token}
+                authUser={user}
+                initialViewMode={effectiveNavId === 'approval-history' ? 'history' : 'queue'}
+                onDecisionCommitted={() => {
+                  void loadBookings();
+                  if (selectedId) void loadBookingDetail(selectedId);
+                }}
+                onOpenMfaSettings={
+                  user.role === 'ADMIN' ? () => handleShellNavSelect('active-sessions') : undefined
+                }
+                onCurrentSessionRevoked={handleCurrentSessionRevoked}
+              />,
+              'Loading Unified Approvals…'
             )}
 
           {standalone && effectiveNavId === 'team-leads' &&

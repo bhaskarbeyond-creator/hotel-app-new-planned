@@ -9989,5 +9989,181 @@ test('[T-WAVE-V408E4-01] Wave V4-08E.4: M3 null committedHeadcount schema parity
   );
 });
 
+test('[T-WAVE-V408F1-01] Wave V4-08F.1 (2/2): UnifiedApprovalsPanel light-mode purity, Indic-digit PII guard, Maker!=Checker lock, MFA step-up & i18n parity', async () => {
+  const root = process.cwd();
+  const panelPath = path.join(root, 'src/components/UnifiedApprovalsPanel.tsx');
+  const panelSrc = fs.readFileSync(panelPath, 'utf8');
+  const panelMod = await import('../components/UnifiedApprovalsPanel');
 
+  // 1. Token & bundle purity + BP-04 leak prevention
+  assert.equal(/#[0-9A-Fa-f]{6}/.test(panelSrc), false, 'UnifiedApprovalsPanel must use --ao-* tokens only');
+  const bannedUtilityRe = new RegExp(`\\b(?:${['bg', 'white'].join('-')}|${['text', 'white'].join('-')}|dark:)\\b`);
+  assert.equal(bannedUtilityRe.test(panelSrc), false);
+  assert.equal(/\b(?:localStorage|sessionStorage|window\.confirm|window\.alert)\b/.test(panelSrc), false);
+  assert.equal(/\bmin-h-\[(?:32|36|40)px\]/.test(panelSrc), false);
+  for (const forbidden of [
+    'PENDING_BLUEPRINTS',
+    'auditorExitCriteria',
+    'architectureContract',
+    'acceptanceTestIds',
+    'securityTaint',
+    'whatToBuild',
+    'googleAIStudio',
+    'arenaAI',
+    'V4-08F.1',
+    'V4-08F.2',
+    'V4-09A',
+  ]) {
+    assert.equal(panelSrc.includes(forbidden), false, `Forbidden token '${forbidden}' in UnifiedApprovalsPanel.tsx`);
+  }
+
+  // 2. Accessibility, mobile overflow, and request safety hooks
+  for (const marker of [
+    'useId()',
+    'min-h-11',
+    'overflow-x-auto',
+    'role="status"',
+    'role="alert"',
+    'AbortController',
+    "credentials: 'include'",
+    'buildCookieRequestHeaders',
+    'UNIFIED_APPROVAL_DECIDE',
+  ]) {
+    assert.ok(panelSrc.includes(marker), `UnifiedApprovalsPanel missing required pattern: ${marker}`);
+  }
+
+  // 3. EN / TE / HI copy completeness
+  for (const lang of ['en', 'te', 'hi'] as const) {
+    const dict = panelMod.UNIFIED_APPROVALS_COPY[lang];
+    assert.ok(dict.title.length > 3);
+    assert.ok(dict.approveBtn.length > 2);
+    assert.ok(dict.rejectBtn.length > 2);
+    for (const kind of panelMod.APPROVAL_KINDS) {
+      assert.ok(dict.kindLabels[kind].length > 2, `Missing ${lang} label for ${kind}`);
+    }
+  }
+
+  // 4. Indic-digit folding & PII / GPS / control-char guard
+  assert.equal(panelMod.foldIndicDigits('౯౮౭౬౫౪౩౨౧౦'), '9876543210');
+  assert.equal(panelMod.foldIndicDigits('९८७६५४३२१०'), '9876543210');
+
+  for (const unsafeReason of [
+    'Call ౯౮౭౬౫౪౩౨౧౦ before shift close',
+    'Dial +91 ९८७६५-४३२१० urgently',
+    'Approved near 17.6868, 83.2185 venue gate',
+    'Email manager@grandpalace.demo for details',
+    'Aadhaar 2345 6789 0123 verified',
+    'PAN ABCDE1234F matched',
+    'otp: 123456 confirmed',
+    'Line1\nLine2 control char',
+    'ok',
+  ]) {
+    const res = panelMod.validateApprovalDecisionReason(unsafeReason);
+    assert.equal(res.ok, false, `Expected decision reason rejection for: ${unsafeReason}`);
+  }
+
+  const validReason = panelMod.validateApprovalDecisionReason(
+    'Verified Vizag banquet muster sheet and SLA attendance evidence'
+  );
+  assert.equal(validReason.ok, true);
+
+  // 5. Role scoping & Maker != Checker lock
+  assert.deepEqual(panelMod.getAvailableApprovalKindsForRole('WORKER'), []);
+  assert.equal(panelMod.getAvailableApprovalKindsForRole('ADMIN').length, 6);
+  assert.deepEqual(panelMod.getAvailableApprovalKindsForRole('BUYER'), [
+    'BOOKING_CORRECTION',
+    'WORKER_SWAP',
+    'SHIFT_QUOTE',
+  ]);
+  assert.deepEqual(panelMod.getAvailableApprovalKindsForRole('AGENCY'), ['WORKER_SWAP', 'SHIFT_QUOTE']);
+
+  const makerId = '11111111-1111-4111-8111-111111111111';
+  const checkerId = '22222222-2222-4222-8222-222222222222';
+  assert.equal(
+    panelMod.canClientUserDecideApprovalItem(
+      { kind: 'TENANT_FEATURE_FLAG', makerUserId: makerId, canDecide: false },
+      { sub: makerId, role: 'ADMIN' }
+    ).reasonCode,
+    'USER_IS_MAKER'
+  );
+  assert.equal(
+    panelMod.canClientUserDecideApprovalItem(
+      { kind: 'SHIFT_QUOTE', makerUserId: makerId, canDecide: true },
+      { sub: checkerId, role: 'AGENCY' }
+    ).reasonCode,
+    'ROLE_FORBIDDEN'
+  );
+  assert.equal(
+    panelMod.canClientUserDecideApprovalItem(
+      { kind: 'WORKER_SWAP', makerUserId: makerId, canDecide: true },
+      { sub: checkerId, role: 'WORKER' }
+    ).reasonCode,
+    'WORKER_FORBIDDEN'
+  );
+  assert.equal(
+    panelMod.canClientUserDecideApprovalItem(
+      { kind: 'TENANT_FEATURE_FLAG', makerUserId: makerId, canDecide: true },
+      { sub: checkerId, role: 'ADMIN' }
+    ).allowed,
+    true
+  );
+
+  // 6. Queue & decide response Zod schemas + honest sync states
+  const queueParsed = panelMod.validateUnifiedApprovalQueueResponse({
+    ok: true,
+    items: [
+      {
+        id: '33333333-3333-4333-8333-333333333333',
+        targetId: '33333333-3333-4333-8333-333333333333',
+        tenantId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        kind: 'DISPUTE_RESOLUTION',
+        status: 'OPEN',
+        makerUserId: makerId,
+        rowVersion: 2,
+        summary: 'Dispute (SHORTFALL): 50000 paise',
+        reason: 'Two stewards arrived after service cut-off',
+        bookingId: null,
+        propertyId: null,
+        requiresMfaStepUp: true,
+        canDecide: true,
+        createdAt: '2026-12-29T01:00:00.000Z',
+        expiresAt: null,
+      },
+    ],
+    nextCursor: null,
+    asOf: '2026-12-29T01:05:00.000Z',
+  });
+  assert.equal(queueParsed.ok, true);
+
+  assert.equal(
+    panelMod.deriveUnifiedApprovalsSyncState({
+      authenticated: true,
+      loading: true,
+      hasSyncedLive: false,
+      loadError: false,
+      staleError: false,
+    }).phase,
+    'INITIAL'
+  );
+  assert.equal(
+    panelMod.deriveUnifiedApprovalsSyncState({
+      authenticated: true,
+      loading: false,
+      hasSyncedLive: true,
+      loadError: false,
+      staleError: false,
+    }).phase,
+    'LIVE'
+  );
+  assert.equal(
+    panelMod.deriveUnifiedApprovalsSyncState({
+      authenticated: true,
+      loading: false,
+      hasSyncedLive: true,
+      loadError: false,
+      staleError: true,
+    }).phase,
+    'STALE'
+  );
+});
 
