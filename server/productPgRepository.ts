@@ -1707,7 +1707,10 @@ export function createPgProductRepository(
           );
         }
         const assignmentStatus = String(aRes.rows[0].status) as AssignmentStatus;
-        if (assignmentStatus !== 'ACCEPTED') {
+        if (
+          assignmentStatus === 'REPLACED' ||
+          (input.purpose === 'CHECK_IN' && assignmentStatus !== 'ACCEPTED')
+        ) {
           throw new ProductApiError(
             409,
             'ASSIGNMENT_NOT_ACCEPTED',
