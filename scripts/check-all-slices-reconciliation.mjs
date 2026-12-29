@@ -7,17 +7,18 @@
  *   Base + H.2 + 034_ + 035_ + 036_ + 037_batch1 + 037_batch2 + 037_batch3 + 038_
  *
  * Reports:
- *   - Exact per-slice presence status & destination counts
- *   - Duplicate ID collisions (within a slice or across slices)
+ *   - Exact per-slice presence status, raw count, slice-unique count, and effectiveUniqueCount
+ *   - Resolved Hub Wiring overlap winners (Base/H.2=4, 036_=11 reporting overlaps, 038_=9)
+ *   - Unresolved duplicate ID collisions (within a slice or across slices outside the winner table)
  *   - Unknown IDs missing from `src/navigation/manifest.ts`
  *   - Uncovered manifest IDs
  *
  * Exit codes:
  *   - 1 on missing manifest (`src/navigation/manifest.ts` absent or invalid)
- *   - 1 on duplicate destination ID collisions
+ *   - 1 on unresolved duplicate destination ID collisions
  *   - 1 on slice IDs missing from `src/navigation/manifest.ts`
- *   - 1 when `--strict` is passed and uncovered > 0 OR duplicates > 0 OR missing_from_manifest > 0
- *   - 0 when present slices reconcile cleanly with 0 duplicates and 0 missing manifest entries
+ *   - 1 when `--strict` is passed and uncovered > 0 OR unresolved collisions > 0 OR missing_from_manifest > 0
+ *   - 0 when present slices reconcile cleanly with 0 unresolved collisions and 0 missing manifest entries
  */
 
 import fs from 'node:fs';
@@ -27,6 +28,51 @@ import { fileURLToPath } from 'node:url';
 import { stripTypeScriptTypes } from 'node:module';
 
 const DEST_ID_RE = /^[a-z]+\.[a-z0-9-]+\.[a-z0-9-]+$/;
+
+/**
+ * Canonical Hub Wiring overlap winner table:
+ *   - Base/H.2 win 4 overlaps
+ *   - 036_ wins 11 reporting overlaps (across the 14-item V4_REPORTS_CATALOG)
+ *   - 038_ wins 9 overlaps
+ */
+export const HUB_OVERLAP_WINNER_RULES = Object.freeze([
+  // Base / H.2 (4 overlaps)
+  { id: 'buyer.leads.preferred', preferredOwners: ['Base', 'H.2'], group: 'Base/H.2' },
+  { id: 'buyer.leads.feedback', preferredOwners: ['Base', 'H.2'], group: 'Base/H.2' },
+  { id: 'buyer.agencies.directory', preferredOwners: ['Base', 'H.2'], group: 'Base/H.2' },
+  { id: 'agency.standby.pool', preferredOwners: ['Base', 'H.2'], group: 'Base/H.2' },
+
+  // 036_ Reports & Exports (11 reporting overlaps across the 14 catalog IDs)
+  { id: 'admin.reports.fill-rate', preferredOwners: ['036_'], group: '036_' },
+  { id: 'admin.reports.attendance-sla', preferredOwners: ['036_'], group: '036_' },
+  { id: 'admin.reports.dispute-ratios', preferredOwners: ['036_'], group: '036_' },
+  { id: 'admin.reports.scheduled-exports', preferredOwners: ['036_'], group: '036_' },
+  { id: 'admin.reports.board-pack', preferredOwners: ['036_'], group: '036_' },
+  { id: 'buyer.analytics.spend', preferredOwners: ['036_'], group: '036_' },
+  { id: 'buyer.analytics.role-mix', preferredOwners: ['036_'], group: '036_' },
+  { id: 'buyer.analytics.overtime', preferredOwners: ['036_'], group: '036_' },
+  { id: 'buyer.analytics.fill-speed', preferredOwners: ['036_'], group: '036_' },
+  { id: 'buyer.analytics.exports', preferredOwners: ['036_'], group: '036_' },
+  { id: 'buyer.disputes.patterns', preferredOwners: ['036_'], group: '036_' },
+  { id: 'buyer.agencies.scorecards', preferredOwners: ['036_'], group: '036_' },
+  { id: 'agency.reliability.metrics', preferredOwners: ['036_'], group: '036_' },
+  { id: 'agency.reliability.variance', preferredOwners: ['036_'], group: '036_' },
+
+  // 038_ DPDP & Compliance Governance (9 overlaps)
+  { id: 'admin.compliance.retention', preferredOwners: ['038_'], group: '038_' },
+  { id: 'admin.compliance.vendor-docs', preferredOwners: ['038_'], group: '038_' },
+  { id: 'admin.compliance.grievance-log', preferredOwners: ['038_'], group: '038_' },
+  { id: 'buyer.leads.briefing-notes', preferredOwners: ['038_'], group: '038_' },
+  { id: 'buyer.agencies.preferences', preferredOwners: ['038_'], group: '038_' },
+  { id: 'buyer.agencies.agreements', preferredOwners: ['038_'], group: '038_' },
+  { id: 'buyer.agencies.restrictions', preferredOwners: ['038_'], group: '038_' },
+  { id: 'worker.appeals.rights', preferredOwners: ['038_'], group: '038_' },
+  { id: 'worker.trust.conduct', preferredOwners: ['038_'], group: '038_' },
+]);
+
+const HUB_OVERLAP_WINNER_BY_ID = new Map(
+  HUB_OVERLAP_WINNER_RULES.map((rule) => [rule.id, rule])
+);
 
 function evalTsExports(filePath) {
   const raw = fs.readFileSync(filePath, 'utf8');
@@ -240,10 +286,15 @@ export function reconcileAllSlices({
       error: `MISSING_MANIFEST: ${manifestRelPath} not found under ${resolvedRoot}`,
       manifestTotal: 0,
       sliceReports: [],
+      rawUniqueSum: 0,
       coveredUniqueCount: 0,
+      effectiveUniqueCount: 0,
       uncoveredCount: 0,
       uncoveredIds: [],
+      resolvedOverlaps: [],
+      resolvedOverlapCount: 0,
       duplicateCollisions: [],
+      unresolvedCollisions: [],
       unknownIds: [],
       missingSlices: [],
     };
@@ -261,10 +312,15 @@ export function reconcileAllSlices({
       }`,
       manifestTotal: 0,
       sliceReports: [],
+      rawUniqueSum: 0,
       coveredUniqueCount: 0,
+      effectiveUniqueCount: 0,
       uncoveredCount: 0,
       uncoveredIds: [],
+      resolvedOverlaps: [],
+      resolvedOverlapCount: 0,
       duplicateCollisions: [],
+      unresolvedCollisions: [],
       unknownIds: [],
       missingSlices: [],
     };
@@ -277,10 +333,15 @@ export function reconcileAllSlices({
       error: `INVALID_MANIFEST: NAVIGATION_MANIFEST export missing in ${manifestRelPath}`,
       manifestTotal: 0,
       sliceReports: [],
+      rawUniqueSum: 0,
       coveredUniqueCount: 0,
+      effectiveUniqueCount: 0,
       uncoveredCount: 0,
       uncoveredIds: [],
+      resolvedOverlaps: [],
+      resolvedOverlapCount: 0,
       duplicateCollisions: [],
+      unresolvedCollisions: [],
       unknownIds: [],
       missingSlices: [],
     };
@@ -504,7 +565,7 @@ export function reconcileAllSlices({
   ];
 
   const sliceReports = [];
-  const ownerById = new Map();
+  const declaringSlicesById = new Map();
   const duplicateCollisions = manifestDuplicates.map((id) => ({
     id,
     slices: ['manifest.ts (duplicate inside master manifest)'],
@@ -521,6 +582,9 @@ export function reconcileAllSlices({
         present: false,
         count: 0,
         uniqueCount: 0,
+        effectiveUniqueCount: 0,
+        overlapsWon: 0,
+        overlapsLost: 0,
         sources: [],
       });
       continue;
@@ -538,16 +602,15 @@ export function reconcileAllSlices({
         });
       }
       seenInSlice.add(id);
+    }
 
-      const priorOwner = ownerById.get(id);
-      if (priorOwner && priorOwner !== loader.sliceId) {
-        duplicateCollisions.push({
-          id,
-          slices: [priorOwner, loader.sliceId],
-        });
-      } else {
-        ownerById.set(id, loader.sliceId);
+    for (const id of seenInSlice) {
+      let list = declaringSlicesById.get(id);
+      if (!list) {
+        list = [];
+        declaringSlicesById.set(id, list);
       }
+      list.push(loader.sliceId);
     }
 
     sliceReports.push({
@@ -555,10 +618,68 @@ export function reconcileAllSlices({
       present: true,
       count: loaded.ids.length,
       uniqueCount: seenInSlice.size,
+      effectiveUniqueCount: seenInSlice.size,
+      overlapsWon: 0,
+      overlapsLost: 0,
       sources: loaded.sources,
     });
   }
 
+  const ownerById = new Map();
+  const resolvedOverlaps = [];
+  const effectiveCountBySlice = new Map();
+  const wonCountBySlice = new Map();
+  const lostCountBySlice = new Map();
+
+  for (const [id, contenders] of declaringSlicesById.entries()) {
+    if (contenders.length === 1) {
+      const onlyOwner = contenders[0];
+      ownerById.set(id, onlyOwner);
+      effectiveCountBySlice.set(onlyOwner, (effectiveCountBySlice.get(onlyOwner) ?? 0) + 1);
+      continue;
+    }
+
+    const rule = HUB_OVERLAP_WINNER_BY_ID.get(id);
+    const winningSlice = rule
+      ? rule.preferredOwners.find((candidate) => contenders.includes(candidate))
+      : undefined;
+
+    if (winningSlice) {
+      const losers = contenders.filter((s) => s !== winningSlice);
+      ownerById.set(id, winningSlice);
+      effectiveCountBySlice.set(winningSlice, (effectiveCountBySlice.get(winningSlice) ?? 0) + 1);
+      wonCountBySlice.set(winningSlice, (wonCountBySlice.get(winningSlice) ?? 0) + 1);
+      for (const loser of losers) {
+        lostCountBySlice.set(loser, (lostCountBySlice.get(loser) ?? 0) + 1);
+      }
+      resolvedOverlaps.push({
+        id,
+        winner: winningSlice,
+        group: rule.group,
+        contenders,
+        losers,
+      });
+    } else {
+      duplicateCollisions.push({
+        id,
+        slices: contenders,
+      });
+      // Attribute deterministically to first declaring slice for diagnostic accounting,
+      // while marking collision unresolved (ok=false, exitCode=1).
+      const firstSlice = contenders[0];
+      ownerById.set(id, firstSlice);
+      effectiveCountBySlice.set(firstSlice, (effectiveCountBySlice.get(firstSlice) ?? 0) + 1);
+    }
+  }
+
+  for (const s of sliceReports) {
+    if (!s.present) continue;
+    s.effectiveUniqueCount = effectiveCountBySlice.get(s.sliceId) ?? 0;
+    s.overlapsWon = wonCountBySlice.get(s.sliceId) ?? 0;
+    s.overlapsLost = lostCountBySlice.get(s.sliceId) ?? 0;
+  }
+
+  const rawUniqueSum = sliceReports.reduce((acc, s) => acc + s.uniqueCount, 0);
   const uncoveredIds = [...manifestIdSet].filter((id) => !ownerById.has(id));
   const hasCollisions = duplicateCollisions.length > 0;
   const hasUnknown = unknownIds.length > 0;
@@ -571,10 +692,15 @@ export function reconcileAllSlices({
     error: null,
     manifestTotal: manifestIdSet.size,
     sliceReports,
+    rawUniqueSum,
     coveredUniqueCount: ownerById.size,
+    effectiveUniqueCount: ownerById.size,
     uncoveredCount: uncoveredIds.length,
     uncoveredIds,
+    resolvedOverlaps,
+    resolvedOverlapCount: resolvedOverlaps.length,
     duplicateCollisions,
+    unresolvedCollisions: duplicateCollisions,
     unknownIds,
     missingSlices,
   };
@@ -628,15 +754,31 @@ if (isDirectEntry) {
   for (const s of report.sliceReports) {
     const state = s.present ? 'PRESENT' : 'MISSING_SLICE_BINDINGS';
     const srcText = s.sources.length > 0 ? s.sources.join(', ') : 'none';
-    console.log(`  - ${s.sliceId.padEnd(11)} [${state}] count=${s.count} unique=${s.uniqueCount} sources=(${srcText})`);
+    console.log(
+      `  - ${s.sliceId.padEnd(11)} [${state}] raw=${s.count} unique=${s.uniqueCount} effectiveUniqueCount=${s.effectiveUniqueCount} (won=${s.overlapsWon}, lost=${s.overlapsLost}) sources=(${srcText})`
+    );
   }
-  console.log(`Covered Unique IDs:   ${report.coveredUniqueCount} / ${report.manifestTotal}`);
-  console.log(`Uncovered IDs:        ${report.uncoveredCount}`);
-  console.log(`Duplicate Collisions: ${report.duplicateCollisions.length}`);
-  console.log(`Missing From Manifest:${report.unknownIds.length}`);
+  console.log(`Raw Slice Unique Sum:   ${report.rawUniqueSum}`);
+  console.log(`effectiveUniqueCount:   ${report.effectiveUniqueCount} / ${report.manifestTotal}`);
+  console.log(`Covered Unique IDs:     ${report.coveredUniqueCount} / ${report.manifestTotal}`);
+  console.log(`Uncovered IDs:          ${report.uncoveredCount}`);
   console.log(
-    `Missing Slices:       ${report.missingSlices.length > 0 ? report.missingSlices.join(', ') : 'none'}`
+    `Resolved Overlaps:      ${report.resolvedOverlapCount} (Hub winner rules: Base/H.2=4, 036_=11 reporting overlaps [14 catalog rules], 038_=9)`
   );
+  console.log(`Unresolved Collisions:  ${report.duplicateCollisions.length}`);
+  console.log(`Missing From Manifest:  ${report.unknownIds.length}`);
+  console.log(
+    `Missing Slices:         ${report.missingSlices.length > 0 ? report.missingSlices.join(', ') : 'none'}`
+  );
+
+  if (report.resolvedOverlaps.length > 0) {
+    console.log('DUPLICATE RESOLUTION WINNERS:');
+    for (const res of report.resolvedOverlaps) {
+      console.log(
+        `  - ${res.id} -> winner=${res.winner} (rule=${res.group}, superseded=${res.losers.join(', ')})`
+      );
+    }
+  }
 
   if (report.duplicateCollisions.length > 0) {
     console.error('DUPLICATE COLLISIONS:');
