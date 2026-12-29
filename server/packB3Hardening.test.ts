@@ -616,3 +616,61 @@ test('[PACK-B3-05] DevWorkbenchView is DEV-only lazy loaded and excluded from pr
   assert.ok(devSrc.includes('../utils/zipPackager'));
   assert.ok(devSrc.includes('../views/ArchitectureView'));
 });
+
+test('[PACK-B3B-01] Static SQL contract check on 033d (comment-stripped): negative STANDBY_ACCEPTED weight, OFFER_ACCEPTED-after-CLAIM_PROMOTED, COOKIE_SESSION_ROLE_MISMATCH bound to users.role, and FORCE RLS + TRUNCATE preservation', () => {
+  const rawSql = fs.readFileSync(MIGRATION_033D_PATH, 'utf8');
+  const sql = rawSql.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '');
+
+  // 1. Negative-weight rejection on STANDBY_ACCEPTED
+  assert.match(
+    sql,
+    /ALTER\s+TABLE\s+atithi_product_v1\.reliability_signal_events\s+ADD\s+CONSTRAINT\s+chk_reliability_signal_events_standby_accepted_nonnegative\s+CHECK\s*\(\s*signal_code\s*<>\s*'STANDBY_ACCEPTED'\s+OR\s+weight_bps\s*>=\s*0\s*\)/i
+  );
+
+  // 2. OFFER_ACCEPTED after CLAIM_PROMOTED ordering guard
+  assert.match(
+    sql,
+    /IF\s+NEW\.event_code\s*=\s*'OFFER_ACCEPTED'\s+THEN[\s\S]*FROM\s+atithi_product_v1\.standby_callout_events\s+e[\s\S]*e\.tenant_id\s*=\s*NEW\.tenant_id[\s\S]*e\.batch_id\s*=\s*NEW\.batch_id[\s\S]*e\.event_code\s*=\s*'CLAIM_PROMOTED'[\s\S]*RAISE\s+EXCEPTION\s+'STANDBY_OFFER_ACCEPTED_AFTER_CLAIM_PROMOTED'/i
+  );
+  assert.match(
+    sql,
+    /CREATE\s+TRIGGER\s+trg_standby_callout_events_transition_guard\s+BEFORE\s+INSERT\s+ON\s+atithi_product_v1\.standby_callout_events\s+FOR\s+EACH\s+ROW\s+EXECUTE\s+FUNCTION\s+atithi_product_v1\.guard_standby_callout_event_transition\(\)/i
+  );
+
+  // 3. COOKIE_SESSION_ROLE_MISMATCH trigger bound to atithi_product_v1.users.role
+  assert.match(
+    sql,
+    /IF\s+NEW\.role\s+IS\s+DISTINCT\s+FROM\s*\(\s*SELECT\s+u\.role\s+FROM\s+atithi_product_v1\.users\s+u\s+WHERE\s+u\.id\s*=\s*NEW\.user_id\s+AND\s+u\.tenant_id\s*=\s*NEW\.tenant_id\s*\)\s*THEN\s+RAISE\s+EXCEPTION\s+'COOKIE_SESSION_ROLE_MISMATCH'/i
+  );
+  assert.match(
+    sql,
+    /CREATE\s+TRIGGER\s+trg_cookie_sessions_role_match\s+BEFORE\s+INSERT\s+ON\s+atithi_product_v1\.cookie_sessions\s+FOR\s+EACH\s+ROW\s+EXECUTE\s+FUNCTION\s+atithi_product_v1\.guard_cookie_session_role_match\(\)/i
+  );
+
+  // 4. FORCE RLS + TRUNCATE trigger preservation across all 4 standby callout tables and cookie_sessions
+  for (const tbl of [
+    'standby_callout_batches',
+    'standby_callout_offers',
+    'standby_callout_events',
+    'reliability_signal_events',
+  ]) {
+    assert.ok(sql.includes(`'${tbl}'`), `Expected ${tbl} inside 033d standby table loop`);
+  }
+  assert.match(
+    sql,
+    /BEFORE\s+UPDATE\s+OR\s+DELETE\s+ON\s+atithi_product_v1\.%I\s+FOR\s+EACH\s+ROW\s+EXECUTE\s+FUNCTION\s+atithi_product_v1\.deny_row_mutation\(\)/i
+  );
+  assert.match(
+    sql,
+    /BEFORE\s+TRUNCATE\s+ON\s+atithi_product_v1\.%I\s+FOR\s+EACH\s+STATEMENT\s+EXECUTE\s+FUNCTION\s+atithi_product_v1\.deny_row_mutation\(\)/i
+  );
+  assert.match(sql, /ALTER\s+TABLE\s+atithi_product_v1\.%I\s+FORCE\s+ROW\s+LEVEL\s+SECURITY/i);
+  assert.match(
+    sql,
+    /ALTER\s+TABLE\s+atithi_product_v1\.cookie_sessions\s+FORCE\s+ROW\s+LEVEL\s+SECURITY/i
+  );
+  assert.match(
+    sql,
+    /REVOKE\s+DELETE,\s*TRUNCATE\s+ON\s+TABLE\s+atithi_product_v1\.cookie_sessions\s+FROM\s+app_runtime/i
+  );
+});
