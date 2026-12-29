@@ -1211,23 +1211,25 @@ test(
     });
 
     const repo = createPgProductRepository(pool, { role: 'app_runtime' });
-    const server = createAtithiOpsServer({
-      pgPool: pool,
-      productRepository: repo,
-      productSessionSecret: TEST_PRODUCT_SECRET,
-      sessionSecret: TEST_SESSION_SECRET,
-      nodeEnv: 'production',
-      logLevel: 'silent',
-    });
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const addr = server.address() as AddressInfo;
-    const baseUrl = `http://127.0.0.1:${addr.port}`;
-
+    const prevAllowedOrigins = process.env.ALLOWED_ORIGINS;
+    process.env.ALLOWED_ORIGINS = 'https://app.atithiops.demo';
+    let server: ReturnType<typeof createAtithiOpsServer> | undefined;
     try {
+      server = createAtithiOpsServer({
+        pgPool: pool,
+        productRepository: repo,
+        productSessionSecret: TEST_PRODUCT_SECRET,
+        sessionSecret: TEST_SESSION_SECRET,
+        nodeEnv: 'production',
+        logLevel: 'silent',
+      });
+      await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
+      const addr = server.address() as AddressInfo;
+      const baseUrl = `http://127.0.0.1:${addr.port}`;
       const loginBearer = async (email: string) => {
         const r = await httpJson(baseUrl, '/api/v1/auth/login', {
           method: 'POST',
-          origin: baseUrl,
+          origin: 'https://app.atithiops.demo',
           body: { email, password: pw },
         });
         assert.equal(r.status, 200);
@@ -1364,7 +1366,11 @@ test(
         assert.equal(asgRes.rows[0].sb, true);
       });
     } finally {
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      if (prevAllowedOrigins === undefined) delete process.env.ALLOWED_ORIGINS;
+      else process.env.ALLOWED_ORIGINS = prevAllowedOrigins;
+      if (server) {
+        await new Promise<void>((resolve) => server!.close(() => resolve()));
+      }
       await pool.end();
     }
   }
