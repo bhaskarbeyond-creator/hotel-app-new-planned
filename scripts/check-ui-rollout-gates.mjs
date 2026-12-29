@@ -276,6 +276,7 @@ function runStaticGates() {
     'db/migrations/026_v4_08e1_scheduling.sql',
     'db/migrations/027_v4_08e2_attendance_coverage.sql',
     'db/migrations/028_v4_08e3_standby_replacements.sql',
+    'db/migrations/029_v4_08e_hardening.sql',
     'server/adminMfa.ts',
     'server/adminMfa.test.ts',
     'server/attendanceCoverageApi.ts',

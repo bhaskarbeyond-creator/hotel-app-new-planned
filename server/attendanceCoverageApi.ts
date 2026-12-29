@@ -270,14 +270,21 @@ function mapPgError(err: unknown): { status: number; code: string; error: string
 
 export function deriveVenueCoverageBand(input: {
   venueMapped: boolean;
+  zoneCode: string | null;
   bookingStatus: string;
   committedHeadcount: number;
   arrivedCount: number;
 }): { coverageBand: VenueCoverageBand; suppressed: boolean } {
-  if (!input.venueMapped || input.bookingStatus === 'CANCELLED' || input.committedHeadcount <= 0) {
+  if (
+    !input.venueMapped ||
+    !input.zoneCode ||
+    !input.zoneCode.trim() ||
+    input.bookingStatus === 'CANCELLED' ||
+    input.committedHeadcount <= 0
+  ) {
     return {
       coverageBand: 'UNKNOWN',
-      suppressed: applyKAnonymityBucket(input.arrivedCount, 5).suppressed,
+      suppressed: false,
     };
   }
   const arrivedBucket = applyKAnonymityBucket(input.arrivedCount, 5);
@@ -313,7 +320,11 @@ export function computeRoleAggregateCounts(input: {
   const activeAssignments = input.assignments.filter(
     (a) => a.status === 'OFFERED' || a.status === 'ACCEPTED'
   );
-  const activeSet = new Set(activeAssignments.map((a) => a.id.toLowerCase()));
+  const eligibleAttendanceSet = new Set(
+    input.assignments
+      .filter((a) => a.status === 'OFFERED' || a.status === 'ACCEPTED' || a.status === 'REPLACED')
+      .map((a) => a.id.toLowerCase())
+  );
   const offered = activeAssignments.length;
   const accepted = activeAssignments.filter((a) => a.status === 'ACCEPTED').length;
 
@@ -321,7 +332,7 @@ export function computeRoleAggregateCounts(input: {
   const checkedOut = new Set<string>();
   for (const ev of input.events) {
     const aid = ev.assignmentId.toLowerCase();
-    if (!activeSet.has(aid)) continue;
+    if (!eligibleAttendanceSet.has(aid)) continue;
     if (ev.eventType === 'CHECK_IN') checkedIn.add(aid);
     if (ev.eventType === 'CHECK_OUT') checkedOut.add(aid);
   }
@@ -523,7 +534,7 @@ export async function handleAttendanceCoverageRequest(
                    ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
                 WHERE a.tenant_id = $1
                   AND a.booking_id = $2
-                  AND a.status IN ('OFFERED', 'ACCEPTED')`,
+                  AND a.status IN ('OFFERED', 'ACCEPTED', 'REPLACED')`,
               [principal.tenantId, bookingId]
             ),
             c.query<{
@@ -566,9 +577,12 @@ export async function handleAttendanceCoverageRequest(
               ? allEvents
               : allEvents.filter((e) => scopedAsgIds.has(e.assignmentId));
 
+          const activeScopedCount = scopedAssignments.filter(
+            (a) => a.status === 'OFFERED' || a.status === 'ACCEPTED'
+          ).length;
           let committed = Number(booking.headcount);
           if (principal.role === 'WORKER') {
-            committed = scopedAssignments.length;
+            committed = activeScopedCount;
           } else if (principal.role === 'AGENCY') {
             const qRes = await c.query<{ quoted_headcount: number }>(
               `SELECT COALESCE(SUM(headcount), 0)::int AS quoted_headcount
@@ -580,7 +594,7 @@ export async function handleAttendanceCoverageRequest(
               [principal.tenantId, bookingId, principal.userId]
             );
             const quoted = Number(qRes.rows[0]?.quoted_headcount ?? 0);
-            committed = Math.max(quoted, scopedAssignments.length);
+            committed = Math.max(quoted, activeScopedCount);
           }
 
           const counts = computeRoleAggregateCounts({
@@ -900,7 +914,7 @@ export async function handleAttendanceCoverageRequest(
                 LIMIT 1
              ) v ON true
              LEFT JOIN LATERAL (
-               SELECT COUNT(DISTINCT a.id)::int AS assigned_count,
+               SELECT COUNT(DISTINCT CASE WHEN a.status IN ('OFFERED', 'ACCEPTED') AND (b.status = 'CANCELLED' OR a.schedule_blocks) THEN a.id END)::int AS assigned_count,
                       COUNT(DISTINCT CASE WHEN ev.has_check_in THEN a.id END)::int AS arrived_count,
                       COUNT(DISTINCT CASE WHEN ev.has_check_in AND NOT ev.has_check_out THEN a.id END)::int AS present_count,
                       COUNT(DISTINCT CASE WHEN ev.has_check_in AND ev.has_check_out THEN a.id END)::int AS completed_count
@@ -917,8 +931,7 @@ export async function handleAttendanceCoverageRequest(
                  ) ev ON true
                 WHERE a.tenant_id = b.tenant_id
                   AND a.booking_id = b.id
-                  AND a.status IN ('OFFERED', 'ACCEPTED')
-                  AND (b.status = 'CANCELLED' OR a.schedule_blocks)
+                  AND a.status IN ('OFFERED', 'ACCEPTED', 'REPLACED')
                   ${agencyScopeJoinFilter}
              ) agg ON true
             WHERE ${conds.join(' AND ')}
@@ -947,9 +960,11 @@ export async function handleAttendanceCoverageRequest(
             bookingStatus === 'CANCELLED' ? 0 : Math.max(0, committedHeadcount - arrivedCount);
 
           const venueConfigId = r.venue_config_id ? String(r.venue_config_id).toLowerCase() : null;
+          const zoneCode = r.zone_code ? String(r.zone_code) : null;
           const venueMapped = venueConfigId !== null;
           const { coverageBand, suppressed } = deriveVenueCoverageBand({
             venueMapped,
+            zoneCode,
             bookingStatus,
             committedHeadcount,
             arrivedCount,
@@ -965,7 +980,7 @@ export async function handleAttendanceCoverageRequest(
             bookingStatus,
             venueConfigId,
             venueLabel: r.venue_label ? String(r.venue_label) : null,
-            zoneCode: r.zone_code ? String(r.zone_code) : null,
+            zoneCode,
             radiusMeters:
               r.radius_meters !== null && r.radius_meters !== undefined
                 ? Number(r.radius_meters)

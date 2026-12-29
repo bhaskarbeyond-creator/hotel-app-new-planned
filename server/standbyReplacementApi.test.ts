@@ -3,7 +3,7 @@
  *
  * Offline unit + HTTP contract tests (always run in `verify`):
  *   - Strict monotonic 9-step lock order & allowed swap transition matrix
- *   - Worker-identity advisory lock key sorting (`USER:` vs `ROSTER:`) & quote fingerprint canonicalization
+ *   - Worker-identity advisory lock key sorting (`USER:` vs `PHONE:`) & quote fingerprint canonicalization
  *   - Auth/CSRF/restricted-DB-role fail-closed guards (401/403/503)
  *   - E3-01 two-party replacement flow (`POST /swap-requests` -> `/consent` -> `/apply`), same seat,
  *     `replacesId`, Rs. 0 worker fee (`workerFeePaise: 0`), QR grant expiry, standby pool `ASSIGNED`, & concurrent `/apply` race
@@ -116,6 +116,7 @@ interface MockWorker {
   id: string;
   tenant_id: string;
   user_id: string | null;
+  phone_hash: string;
   agency_id: string | null;
   display_name: string;
   verified: boolean;
@@ -177,6 +178,7 @@ interface MockQuote {
 function createMockStandbyPool(options?: {
   unsafeDbRole?: boolean;
   simulateDbDown?: boolean;
+  forceStaleSwapCasOnApply?: boolean;
 }) {
   const lockTraces: string[][] = [];
   const advisoryLockTraces: string[][] = [];
@@ -262,6 +264,7 @@ function createMockStandbyPool(options?: {
         id: WKR_A1,
         tenant_id: TENANT_A,
         user_id: WORKER_A1_USER,
+        phone_hash: '1'.repeat(64),
         agency_id: AGENCY_A1,
         display_name: 'Rohan S',
         verified: true,
@@ -274,6 +277,7 @@ function createMockStandbyPool(options?: {
         id: WKR_A2,
         tenant_id: TENANT_A,
         user_id: WORKER_A2_USER,
+        phone_hash: '2'.repeat(64),
         agency_id: AGENCY_A1,
         display_name: 'Kiran P',
         verified: true,
@@ -286,6 +290,7 @@ function createMockStandbyPool(options?: {
         id: WKR_A3,
         tenant_id: TENANT_A,
         user_id: WORKER_A3_USER,
+        phone_hash: '3'.repeat(64),
         agency_id: AGENCY_A1,
         display_name: 'Vikram D',
         verified: true,
@@ -298,6 +303,7 @@ function createMockStandbyPool(options?: {
         id: WKR_A4,
         tenant_id: TENANT_A,
         user_id: WORKER_A4_USER,
+        phone_hash: '4'.repeat(64),
         agency_id: AGENCY_A1,
         display_name: 'Suresh M',
         verified: true,
@@ -475,6 +481,18 @@ function createMockStandbyPool(options?: {
       let inTx = false;
       let releaseMutex: (() => void) | null = null;
 
+      let txSnapshot: {
+        bookings: Array<[string, MockBooking]>;
+        assignments: Array<[string, MockAssignment]>;
+        qrGrants: Array<[string, { tenant_id: string; jti: string; assignment_id: string; consumed_at: string | null; expires_at: string }]>;
+        standbyPool: Array<[string, { id: string; tenant_id: string; owner_agency_id: string | null; worker_id: string | null; worker_label_masked: string; availability_status: string; swap_reason: string | null }]>;
+        standbyClaims: Array<[string, { id: string; tenant_id: string; standby_pool_id: string; booking_id: string; claimed_by_user_id: string; status: string; row_version: number }]>;
+        swaps: Array<[string, MockSwap]>;
+      } | null = null;
+
+      const cloneEntries = <K, V extends object>(m: Map<K, V>): Array<[K, V]> =>
+        Array.from(m.entries()).map(([k, v]) => [k, { ...v }]);
+
       const clientObj = {
         async query(sql: string, params: unknown[] = []) {
           const trimmed = sql.trim();
@@ -498,6 +516,14 @@ function createMockStandbyPool(options?: {
                   })
               );
             });
+            txSnapshot = {
+              bookings: cloneEntries(bookings),
+              assignments: cloneEntries(assignments),
+              qrGrants: cloneEntries(qrGrants),
+              standbyPool: cloneEntries(standbyPool),
+              standbyClaims: cloneEntries(standbyClaims),
+              swaps: cloneEntries(swaps),
+            };
             return { rows: [], rowCount: 0 };
           }
           if (trimmed.startsWith('SET LOCAL ROLE')) {
@@ -508,6 +534,21 @@ function createMockStandbyPool(options?: {
             return { rows: [], rowCount: 0 };
           }
           if (trimmed === 'COMMIT' || trimmed === 'ROLLBACK') {
+            if (trimmed === 'ROLLBACK' && txSnapshot) {
+              bookings.clear();
+              for (const [k, v] of txSnapshot.bookings) bookings.set(k, v);
+              assignments.clear();
+              for (const [k, v] of txSnapshot.assignments) assignments.set(k, v);
+              qrGrants.clear();
+              for (const [k, v] of txSnapshot.qrGrants) qrGrants.set(k, v);
+              standbyPool.clear();
+              for (const [k, v] of txSnapshot.standbyPool) standbyPool.set(k, v);
+              standbyClaims.clear();
+              for (const [k, v] of txSnapshot.standbyClaims) standbyClaims.set(k, v);
+              swaps.clear();
+              for (const [k, v] of txSnapshot.swaps) swaps.set(k, v);
+            }
+            txSnapshot = null;
             if (inTx && currentTrace.length > 0) {
               lockTraces.push(currentTrace);
             }
@@ -700,7 +741,7 @@ function createMockStandbyPool(options?: {
               row_version: 1,
               scheduled_start_at: b.starts_at,
               scheduled_end_at: b.ends_at,
-              schedule_worker_key: w.user_id ? `USER:${w.user_id}` : `ROSTER:${w.id}`,
+              schedule_worker_key: w.user_id ? `USER:${w.user_id}` : `PHONE:${w.phone_hash}`,
               schedule_blocks: true,
               created_at: new Date().toISOString(),
             };
@@ -921,11 +962,29 @@ function createMockStandbyPool(options?: {
           }
 
           if (trimmed.startsWith('UPDATE atithi_product_v1.worker_swap_requests')) {
+            if (trimmed.includes("SET status = 'EXPIRED'")) {
+              const ids = new Set(((params[1] as string[] | undefined) ?? []).map((x) => x.toLowerCase()));
+              const nowIso = String(params[2]);
+              let count = 0;
+              for (const s of swaps.values()) {
+                if (
+                  s.tenant_id === currentTenantId &&
+                  ids.has(s.id) &&
+                  (s.status === 'REQUESTED' || s.status === 'OFFERED' || s.status === 'CONSENTED')
+                ) {
+                  s.status = 'EXPIRED';
+                  s.row_version += 1;
+                  s.updated_at = nowIso;
+                  count += 1;
+                }
+              }
+              return { rows: [], rowCount: count };
+            }
             const sid = String(params[1] ?? '').toLowerCase();
             const s = swaps.get(sid);
             if (!s || s.tenant_id !== currentTenantId) return { rows: [], rowCount: 0 };
             if (trimmed.includes("SET status = 'APPLIED'")) {
-              if (s.status !== 'CONSENTED' || s.row_version !== Number(params[4])) {
+              if (options?.forceStaleSwapCasOnApply || s.status !== 'CONSENTED' || s.row_version !== Number(params[4])) {
                 return { rows: [], rowCount: 0 };
               }
               s.status = 'APPLIED';
@@ -1118,12 +1177,14 @@ test('unit: SWAP_LOCK_ORDER, worker-identity key sorting & quote fingerprint can
   assert.equal(ALLOWED_SWAP_TRANSITIONS.CONSENTED.has('APPLIED'), true);
   assert.equal(ALLOWED_SWAP_TRANSITIONS.APPLIED.size, 0);
 
+  const sharedPhoneHash = 'a'.repeat(64);
   const keys = buildSortedWorkerIdentityLockKeys([
-    { tenantId: TENANT_A.toUpperCase(), workerId: 'bbbb', userId: 'zzzz' },
-    { tenantId: TENANT_A, workerId: 'aaaa', userId: null },
-    { tenantId: TENANT_A, workerId: 'cccc', userId: 'zzzz' }, // deduplicated by USER:zzzz
+    { tenantId: TENANT_A.toUpperCase(), workerId: 'bbbb', userId: 'zzzz', phoneHash: 'b'.repeat(64) },
+    { tenantId: TENANT_A, workerId: 'aaaa', userId: null, phoneHash: sharedPhoneHash },
+    { tenantId: TENANT_A, workerId: 'dddd', userId: null, phoneHash: sharedPhoneHash }, // deduplicated by PHONE:<sharedPhoneHash>
+    { tenantId: TENANT_A, workerId: 'cccc', userId: 'zzzz', phoneHash: 'c'.repeat(64) }, // deduplicated by USER:zzzz
   ]);
-  assert.deepEqual(keys, [`${TENANT_A}|ROSTER:aaaa`, `${TENANT_A}|USER:zzzz`]);
+  assert.deepEqual(keys, [`${TENANT_A}|PHONE:${sharedPhoneHash}`, `${TENANT_A}|USER:zzzz`]);
 
   const fp1 = computeQuoteRequestFingerprint({
     bookingId: BOOKING_A1.toUpperCase(),
@@ -1287,7 +1348,30 @@ test('offline E3-01/E3-02/E3-03 HTTP contracts, fail-closed guards, 9-step lock 
     assert.equal(overlapRes.status, 409);
     assert.equal(overlapRes.json.code, 'SCHEDULE_OVERLAP');
 
-    // E3-01: Create swap via cookie + CSRF + standbyClaimId -> 201 OFFERED
+    // EXPIRED sweep: expired OFFERED swap row on ASG_A1 + CLAIM_A2 transitions to EXPIRED and allows new offer
+    const staleExpiredSwapId = 'f8000000-0000-4000-8000-000000000099';
+    mock.swaps.set(staleExpiredSwapId, {
+      id: staleExpiredSwapId,
+      tenant_id: TENANT_A,
+      booking_id: BOOKING_A1,
+      original_assignment_id: ASG_A1,
+      standby_claim_id: CLAIM_A2,
+      replacement_worker_id: WKR_A2,
+      replacement_assignment_id: null,
+      requested_by_user_id: AGENCY_A1,
+      decided_by_user_id: null,
+      consented_at: null,
+      reason: 'Previous expired swap offer',
+      status: 'OFFERED',
+      expected_booking_version: 2,
+      expected_assignment_version: 1,
+      row_version: 1,
+      expires_at: '2026-01-01T00:00:00.000Z',
+      created_at: '2025-12-31T00:00:00.000Z',
+      updated_at: '2025-12-31T00:00:00.000Z',
+    });
+
+    // E3-01: Create swap via cookie + CSRF + standbyClaimId -> sweeps stale expired swap & returns 201 OFFERED
     const created = await httpJson(baseUrl, '/api/v1/swap-requests', {
       method: 'POST',
       cookie: cookieHeader,
@@ -1304,6 +1388,7 @@ test('offline E3-01/E3-02/E3-03 HTTP contracts, fail-closed guards, 9-step lock 
       },
     });
     assert.equal(created.status, 201);
+    assert.equal(mock.swaps.get(staleExpiredSwapId)?.status, 'EXPIRED');
     const swapItem = created.json.item as Record<string, unknown>;
     const swapId = String(swapItem.id);
     assert.equal(swapItem.status, 'OFFERED');
@@ -1380,7 +1465,7 @@ test('offline E3-01/E3-02/E3-03 HTTP contracts, fail-closed guards, 9-step lock 
       assertMonotonicLockOrder(trace);
     }
     const swapAdvTraces = mock.advisoryLockTraces.filter((tr) =>
-      tr.some((k) => k.includes('|USER:') || k.includes('|ROSTER:'))
+      tr.some((k) => k.includes('|USER:') || k.includes('|PHONE:'))
     );
     assert.ok(swapAdvTraces.length >= 1);
     for (const adv of swapAdvTraces) {
@@ -1393,7 +1478,12 @@ test('offline E3-01/E3-02/E3-03 HTTP contracts, fail-closed guards, 9-step lock 
     // 4-role visibility checks on GET /swap-requests & cross-tenant 404
     const buyerList = await httpJson(baseUrl, '/api/v1/swap-requests', { token: buyerTok });
     assert.equal(buyerList.status, 200);
-    assert.equal((buyerList.json.items as unknown[]).length, 1);
+    assert.equal((buyerList.json.items as unknown[]).length, 2);
+    const buyerAppliedList = await httpJson(baseUrl, '/api/v1/swap-requests?status=APPLIED', {
+      token: buyerTok,
+    });
+    assert.equal(buyerAppliedList.status, 200);
+    assert.equal((buyerAppliedList.json.items as unknown[]).length, 1);
 
     const w2Detail = await httpJson(baseUrl, `/api/v1/swap-requests/${swapId}`, { token: w2Tok });
     assert.equal(w2Detail.status, 200);
@@ -1505,6 +1595,70 @@ test('offline E3-01/E3-02/E3-03 HTTP contracts, fail-closed guards, 9-step lock 
   } finally {
     if (prevAllowed === undefined) delete process.env.ALLOWED_ORIGINS;
     else process.env.ALLOWED_ORIGINS = prevAllowed;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('offline: /apply rolls back QR expiry & REPLACED assignment CAS on non-OK outcome', async () => {
+  const mock = createMockStandbyPool({ forceStaleSwapCasOnApply: true });
+  const pwHash = hashPassword('StandbyTest#2027!');
+  const repo = createInMemoryProductRepository({
+    seedUsers: [
+      { id: AGENCY_A1, tenantId: TENANT_A, role: 'AGENCY', email: 'agency1-rb@t.local', displayName: 'Agency1', propertyId: null, passwordHash: pwHash },
+      { id: WORKER_A2_USER, tenantId: TENANT_A, role: 'WORKER', email: 'w2-rb@t.local', displayName: 'Worker2', propertyId: null, passwordHash: pwHash },
+    ],
+  });
+  const consentedSwapId = 'f8000000-0000-4000-8000-000000000077';
+  mock.swaps.set(consentedSwapId, {
+    id: consentedSwapId,
+    tenant_id: TENANT_A,
+    booking_id: BOOKING_A1,
+    original_assignment_id: ASG_A1,
+    standby_claim_id: CLAIM_A2,
+    replacement_worker_id: WKR_A2,
+    replacement_assignment_id: null,
+    requested_by_user_id: AGENCY_A1,
+    decided_by_user_id: WORKER_A2_USER,
+    consented_at: '2026-12-30T10:00:00.000Z',
+    reason: 'Rollback safety test',
+    status: 'CONSENTED',
+    expected_booking_version: 2,
+    expected_assignment_version: 1,
+    row_version: 2,
+    expires_at: '2099-01-01T00:00:00.000Z',
+    created_at: '2026-12-30T09:00:00.000Z',
+    updated_at: '2026-12-30T10:00:00.000Z',
+  });
+
+  const server = createAtithiOpsServer({
+    pgPool: mock.pool,
+    productRepository: repo,
+    productSessionSecret: TEST_PRODUCT_SECRET,
+    sessionSecret: TEST_SESSION_SECRET,
+    nodeEnv: 'test',
+    logLevel: 'silent',
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    const agTok = await makeToken(repo, AGENCY_A1, TENANT_A, 'AGENCY');
+    const origQrExp = mock.qrGrants.get(QR_ORIG_JTI)!.expires_at;
+    const applyRes = await httpJson(baseUrl, `/api/v1/swap-requests/${consentedSwapId}/apply`, {
+      method: 'POST',
+      token: agTok,
+      body: { expectedRowVersion: 2 },
+    });
+    assert.equal(applyRes.status, 409);
+    assert.equal(applyRes.json.code, 'STALE_VERSION');
+    // Verify entire transaction rolled back (neither qr_grants nor original assignment nor standby pool remained modified)
+    assert.equal(mock.qrGrants.get(QR_ORIG_JTI)?.expires_at, origQrExp);
+    assert.equal(mock.assignments.get(ASG_A1)?.status, 'ACCEPTED');
+    assert.equal(mock.assignments.get(ASG_A1)?.schedule_blocks, true);
+    assert.equal(mock.assignments.size, 3);
+    assert.equal(mock.standbyPool.get(POOL_A2)?.availability_status, 'READY');
+  } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
@@ -1713,7 +1867,81 @@ test(
       assert.equal(pgOverlap.status, 409);
       assert.equal(pgOverlap.json.code, 'SCHEDULE_OVERLAP');
 
-      // E3-01: Create offered swap linked to standbyClaimId
+      // Migration 029: unlinked-roster workers sharing phone_hash across agencies allowed in workers,
+      // blocked from double-booking by excl_assignment_worker_overlap (23P01), & resynced on user link
+      await withTenantTx(pool, { tenantId: tA, role: 'app_runtime' }, async (client: PoolClient) => {
+        const sharedHash = crypto.createHash('sha256').update(`unlinked-shared-${runTag}`).digest('hex');
+        const unlinkedW1 = crypto.randomUUID();
+        const unlinkedW2 = crypto.randomUUID();
+        const unlinkedUser = crypto.randomUUID();
+        const resyncAsgId = crypto.randomUUID();
+
+        await client.query(
+          `INSERT INTO atithi_product_v1.users (tenant_id, id, email, role, display_name, property_id, password_hash)
+           VALUES ($1, $2, $3, 'WORKER', 'Late Linked Worker', NULL, $4)`,
+          [tA, unlinkedUser, `e3-late-${runTag}@t.local`, pwHash]
+        );
+        // Distinct workers (different agency_id) sharing phone_hash MUST both insert cleanly (no UNIQUE constraint)
+        await client.query(
+          `INSERT INTO atithi_product_v1.workers (tenant_id, id, user_id, agency_id, display_name, phone_hash, verified, active)
+           VALUES
+             ($1, $2, NULL, $4, 'Unlinked Roster A', $6, true, true),
+             ($1, $3, NULL, $5, 'Unlinked Roster B', $6, true, true)`,
+          [tA, unlinkedW1, unlinkedW2, agency1Id, agency2Id, sharedHash]
+        );
+        const insUnlinked = await client.query<{ schedule_worker_key: string }>(
+          `INSERT INTO atithi_product_v1.assignments (tenant_id, id, booking_id, seat_no, worker_id, status, row_version)
+           VALUES ($1, $2, $3, 2, $4, 'ACCEPTED', 1)
+           RETURNING schedule_worker_key`,
+          [tA, resyncAsgId, booking1Id, unlinkedW1]
+        );
+        assert.equal(insUnlinked.rows[0]?.schedule_worker_key, `PHONE:${sharedHash}`);
+
+        // Overlapping shift on booking2Id with unlinkedW2 (same phone_hash) MUST reject 23P01
+        await client.query('SAVEPOINT sp_unlinked_overlap');
+        await assert.rejects(
+          () =>
+            client.query(
+              `INSERT INTO atithi_product_v1.assignments (tenant_id, id, booking_id, seat_no, worker_id, status, row_version)
+               VALUES ($1, $2, $3, 2, $4, 'OFFERED', 1)`,
+              [tA, crypto.randomUUID(), booking2Id, unlinkedW2]
+            ),
+          (err: unknown) => (err as { code?: string }).code === '23P01'
+        );
+        await client.query('ROLLBACK TO SAVEPOINT sp_unlinked_overlap');
+        await client.query('RELEASE SAVEPOINT sp_unlinked_overlap');
+
+        // Linking user_id on unlinkedW1 triggers trg_workers_resync_assignment_schedules -> USER:<user_id>
+        await client.query(
+          `UPDATE atithi_product_v1.workers SET user_id = $3 WHERE tenant_id = $1 AND id = $2`,
+          [tA, unlinkedW1, unlinkedUser]
+        );
+        const resynced = await client.query<{ schedule_worker_key: string }>(
+          `SELECT schedule_worker_key FROM atithi_product_v1.assignments WHERE tenant_id = $1 AND id = $2`,
+          [tA, resyncAsgId]
+        );
+        assert.equal(resynced.rows[0]?.schedule_worker_key, `USER:${unlinkedUser}`);
+
+        // Rollback unlinked test fixtures inside SAVEPOINT-free cleanup by setting terminal status so seat stays free,
+        // or actually leave booking1 seat 2 / booking2 unchanged for downstream swap tests -> mark REPLACED:
+        await client.query(
+          `UPDATE atithi_product_v1.assignments SET status = 'REPLACED', schedule_blocks = false WHERE tenant_id = $1 AND id = $2`,
+          [tA, resyncAsgId]
+        );
+
+        // Seed an expired OFFERED swap row for (asg1Id, claimW2Id) so EXPIRED sweep proves unblock on POST /swap-requests
+        await client.query(
+          `INSERT INTO atithi_product_v1.worker_swap_requests (
+             tenant_id, id, booking_id, original_assignment_id, standby_claim_id,
+             replacement_worker_id, requested_by_user_id, reason, status,
+             expected_booking_version, expected_assignment_version, expires_at
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 'Expired prior offer sweep check', 'OFFERED', 1, 1, '2026-01-01T00:00:00Z'::timestamptz)`,
+          [tA, crypto.randomUUID(), booking1Id, asg1Id, claimW2Id, w2RosterId, agency1Id]
+        );
+      });
+
+      // E3-01: Create offered swap linked to standbyClaimId (sweeps expired offer first -> 201)
       const created = await httpJson(baseUrl, '/api/v1/swap-requests', {
         method: 'POST',
         token: ag1Tok,

@@ -107,11 +107,12 @@ export interface WorkerIdentityLockInput {
   tenantId: string;
   workerId: string;
   userId?: string | null;
+  phoneHash?: string | null;
 }
 
 /**
  * Computes deduplicated, lexicographically sorted worker-identity lock keys
- * matching the canonical `schedule_worker_key` scheme from migration 026.
+ * matching the canonical `schedule_worker_key` scheme (`USER:` / `PHONE:`) from migration 029.
  */
 export function buildSortedWorkerIdentityLockKeys(
   entries: readonly WorkerIdentityLockInput[]
@@ -121,8 +122,9 @@ export function buildSortedWorkerIdentityLockKeys(
     const tid = entry.tenantId.trim().toLowerCase();
     const wid = entry.workerId.trim().toLowerCase();
     const uid = entry.userId ? entry.userId.trim().toLowerCase() : null;
-    if (!tid || !wid) continue;
-    const workerKey = uid ? `USER:${uid}` : `ROSTER:${wid}`;
+    const ph = entry.phoneHash ? entry.phoneHash.trim().toLowerCase() : null;
+    if (!tid || (!wid && !uid && !ph)) continue;
+    const workerKey = uid ? `USER:${uid}` : `PHONE:${ph || wid}`;
     keys.add(`${tid}|${workerKey}`);
   }
   return Array.from(keys).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -150,6 +152,35 @@ export function computeQuoteRequestFingerprint(input: QuoteFingerprintInput): st
     notes: input.notes,
   });
   return crypto.createHash('sha256').update(canonical, 'utf8').digest('hex');
+}
+
+class SwapTxRollbackOutcome<T> extends Error {
+  readonly outcome: T;
+  constructor(outcome: T) {
+    super('SWAP_TX_ROLLBACK');
+    this.outcome = outcome;
+  }
+}
+
+async function runSwapTx<T extends { kind: string }>(
+  pool: QueryablePool,
+  txCtx: { tenantId: string; role?: 'app_runtime' },
+  fn: (client: Parameters<typeof withTenantTx>[2] extends (c: infer C) => unknown ? C : never) => Promise<T>
+): Promise<T> {
+  try {
+    return await withTenantTx(pool, txCtx, async (client) => {
+      const outcome = await fn(client);
+      if (outcome.kind !== 'OK' && outcome.kind !== 'CREATED' && outcome.kind !== 'REPLAY') {
+        throw new SwapTxRollbackOutcome(outcome);
+      }
+      return outcome;
+    });
+  } catch (err) {
+    if (err instanceof SwapTxRollbackOutcome) {
+      return err.outcome as T;
+    }
+    throw err;
+  }
 }
 
 const verifiedRoleCache = new WeakMap<
@@ -564,6 +595,7 @@ interface LockedAssignmentRow {
 interface LockedWorkerRow {
   id: string;
   user_id: string | null;
+  phone_hash: string;
   agency_id: string | null;
   display_name: string;
   verified: boolean;
@@ -622,23 +654,23 @@ async function lockSwapResourcesInOrder(
     includeQrGrants: boolean;
   }
 ) {
-  // Step 0 (hint userIds for worker locks before locking workers rows in Step 5)
+  // Step 0 (hint userIds & phoneHashes for worker locks before locking workers rows in Step 5)
   const uniqueWorkerHints = Array.from(
     new Set(params.hintWorkerIds.map((w) => w.toLowerCase()).filter(Boolean))
   ).sort();
-  const hintUserMap = new Map<string, string | null>();
+  const hintIdentityMap = new Map<string, { userId: string | null; phoneHash: string | null }>();
   if (uniqueWorkerHints.length > 0) {
     const wHintRes = await client.query(
-      `SELECT id, user_id
+      `SELECT id, user_id, phone_hash
          FROM atithi_product_v1.workers
         WHERE tenant_id = $1 AND id = ANY($2::uuid[])`,
       [params.tenantId, uniqueWorkerHints]
     );
     for (const r of wHintRes.rows) {
-      hintUserMap.set(
-        String(r.id).toLowerCase(),
-        r.user_id ? String(r.user_id).toLowerCase() : null
-      );
+      hintIdentityMap.set(String(r.id).toLowerCase(), {
+        userId: r.user_id ? String(r.user_id).toLowerCase() : null,
+        phoneHash: r.phone_hash ? String(r.phone_hash).toLowerCase() : null,
+      });
     }
   }
 
@@ -687,11 +719,15 @@ async function lockSwapResourcesInOrder(
   const bookingAssignments = asgRes.rows as unknown as LockedAssignmentRow[];
 
   // Step 4: sorted worker-identity advisory locks
-  const lockInputs: WorkerIdentityLockInput[] = uniqueWorkerHints.map((workerId) => ({
-    tenantId: params.tenantId,
-    workerId,
-    userId: hintUserMap.get(workerId) ?? null,
-  }));
+  const lockInputs: WorkerIdentityLockInput[] = uniqueWorkerHints.map((workerId) => {
+    const hint = hintIdentityMap.get(workerId);
+    return {
+      tenantId: params.tenantId,
+      workerId,
+      userId: hint?.userId ?? null,
+      phoneHash: hint?.phoneHash ?? null,
+    };
+  });
   await acquireSortedWorkerIdentityLocks(client, lockInputs);
 
   // Step 5: workers FOR UPDATE (collect both hinted workers and all booking assignment workers)
@@ -704,7 +740,7 @@ async function lockSwapResourcesInOrder(
   const workersById = new Map<string, LockedWorkerRow>();
   if (allWorkerIds.length > 0) {
     const wRes = await client.query(
-      `SELECT id, user_id, agency_id, display_name, verified, active
+      `SELECT id, user_id, phone_hash, agency_id, display_name, verified, active
          FROM atithi_product_v1.workers
         WHERE tenant_id = $1 AND id = ANY($2::uuid[])
         ORDER BY id
@@ -715,6 +751,7 @@ async function lockSwapResourcesInOrder(
       const row: LockedWorkerRow = {
         id: String(r.id).toLowerCase(),
         user_id: r.user_id ? String(r.user_id).toLowerCase() : null,
+        phone_hash: r.phone_hash ? String(r.phone_hash).toLowerCase() : '',
         agency_id: r.agency_id ? String(r.agency_id).toLowerCase() : null,
         display_name: String(r.display_name),
         verified: Boolean(r.verified),
@@ -793,10 +830,14 @@ async function lockSwapResourcesInOrder(
             created_at::text AS created_at_text, updated_at::text AS updated_at_text
        FROM atithi_product_v1.worker_swap_requests
       WHERE tenant_id = $1
-        AND (booking_id = $2::uuid OR original_assignment_id = $3::uuid)
+        AND (
+          booking_id = $2::uuid
+          OR original_assignment_id = $3::uuid
+          OR ($4::uuid IS NOT NULL AND standby_claim_id = $4::uuid)
+        )
       ORDER BY id
       FOR UPDATE`,
-    [params.tenantId, params.bookingId, params.originalAssignmentId]
+    [params.tenantId, params.bookingId, params.originalAssignmentId, params.hintClaimId]
   );
 
   // Step 9: qr_grants FOR UPDATE (only when applying swap to expire unconsumed grants)
@@ -832,13 +873,16 @@ async function hasOtherOverlappingAssignment(
     bookingId: string;
     workerId: string;
     workerUserId: string | null;
+    workerPhoneHash: string | null;
     startsAt: string;
     endsAt: string;
   }
 ): Promise<boolean> {
   const scheduleKey = params.workerUserId
     ? `USER:${params.workerUserId.toLowerCase()}`
-    : `ROSTER:${params.workerId.toLowerCase()}`;
+    : params.workerPhoneHash
+      ? `PHONE:${params.workerPhoneHash.toLowerCase()}`
+      : `PHONE:${params.workerId.toLowerCase()}`;
   const res = await client.query(
     `SELECT 1
        FROM atithi_product_v1.assignments a
@@ -1086,7 +1130,7 @@ export async function handleStandbyReplacementRequest(
     if (!pool) return true;
 
     try {
-      const outcome = await withTenantTx(pool, txCtx, async (c) => {
+      const outcome = await runSwapTx(pool, txCtx, async (c) => {
         // Pre-lock hint lookup (unlocked) to gather original worker ID & standby links for deterministic Step 4 locks
         const origHint = await c.query<{ worker_id: string }>(
           `SELECT worker_id
@@ -1278,6 +1322,33 @@ export async function handleStandbyReplacementRequest(
           return { kind: 'DUPLICATE_WORKER_IN_BOOKING' as const };
         }
 
+        // Sweep expired open swap requests for this assignment/claim before checking active uniqueness
+        const expiredSwapIds = locked.swapRows
+          .filter((s) => {
+            const st = String(s.status);
+            if (st !== 'REQUESTED' && st !== 'OFFERED' && st !== 'CONSENTED') return false;
+            const expIso = toIsoStringOrNull(s.expires_at_text);
+            return !expIso || Date.parse(expIso) <= nowMs;
+          })
+          .map((s) => String(s.id).toLowerCase());
+        if (expiredSwapIds.length > 0) {
+          await c.query(
+            `UPDATE atithi_product_v1.worker_swap_requests
+                SET status = 'EXPIRED',
+                    row_version = row_version + 1,
+                    updated_at = $3::timestamptz
+              WHERE tenant_id = $1
+                AND id = ANY($2::uuid[])
+                AND status IN ('REQUESTED', 'OFFERED', 'CONSENTED')`,
+            [principal.tenantId, expiredSwapIds, nowIso]
+          );
+          for (const s of locked.swapRows) {
+            if (expiredSwapIds.includes(String(s.id).toLowerCase())) {
+              s.status = 'EXPIRED';
+            }
+          }
+        }
+
         // Reject if active swap request already open for originalAssignmentId or standbyClaimId
         const hasActiveSwap = locked.swapRows.some((s) => {
           const st = String(s.status);
@@ -1298,6 +1369,7 @@ export async function handleStandbyReplacementRequest(
           bookingId,
           workerId: replacementWorker.id,
           workerUserId: replacementWorker.user_id,
+          workerPhoneHash: replacementWorker.phone_hash,
           startsAt: locked.booking.starts_at_text,
           endsAt: locked.booking.ends_at_text,
         });
@@ -1529,7 +1601,7 @@ export async function handleStandbyReplacementRequest(
       if (!pool) return true;
 
       try {
-        const outcome = await withTenantTx(pool, txCtx, async (c) => {
+        const outcome = await runSwapTx(pool, txCtx, async (c) => {
           const hintRes = await c.query<{
             booking_id: string;
             original_assignment_id: string;
@@ -1671,7 +1743,7 @@ export async function handleStandbyReplacementRequest(
       if (!pool) return true;
 
       try {
-        const outcome = await withTenantTx(pool, txCtx, async (c) => {
+        const outcome = await runSwapTx(pool, txCtx, async (c) => {
           const hintRes = await c.query<{
             booking_id: string;
             original_assignment_id: string;
@@ -1808,6 +1880,7 @@ export async function handleStandbyReplacementRequest(
             bookingId: String(locked.booking.id).toLowerCase(),
             workerId: repWorker.id,
             workerUserId: repWorker.user_id,
+            workerPhoneHash: repWorker.phone_hash,
             startsAt: locked.booking.starts_at_text,
             endsAt: locked.booking.ends_at_text,
           });
@@ -2038,7 +2111,7 @@ export async function handleStandbyReplacementRequest(
     if (!pool) return true;
 
     try {
-      const outcome = await withTenantTx(pool, txCtx, async (c) => {
+      const outcome = await runSwapTx(pool, txCtx, async (c) => {
         const hintRes = await c.query<{
           booking_id: string;
           original_assignment_id: string;

@@ -493,7 +493,7 @@ function createMockAttendancePool(options?: {
           (a) =>
             a.tenant_id === tenantId &&
             a.booking_id === bookingId &&
-            (a.status === 'OFFERED' || a.status === 'ACCEPTED')
+            (a.status === 'OFFERED' || a.status === 'ACCEPTED' || a.status === 'REPLACED')
         )
         .map((a) => ({
           id: a.id,
@@ -660,19 +660,23 @@ function createMockAttendancePool(options?: {
             : venues.find((v) => v.tenant_id === tenantId && v.property_id === b.property_id && v.active)) ??
           null;
 
-        const scopedAsg = assignments.filter(
+        const scopedAsgAll = assignments.filter(
           (a) =>
             a.tenant_id === tenantId &&
             a.booking_id === b.id &&
-            (a.status === 'OFFERED' || a.status === 'ACCEPTED') &&
-            (b.status === 'CANCELLED' || a.schedule_blocks) &&
+            (a.status === 'OFFERED' || a.status === 'ACCEPTED' || a.status === 'REPLACED') &&
             (!agencyFilter || a.worker_agency_id === agencyFilter)
         );
+        const blockingAsgCount = scopedAsgAll.filter(
+          (a) =>
+            (a.status === 'OFFERED' || a.status === 'ACCEPTED') &&
+            (b.status === 'CANCELLED' || a.schedule_blocks)
+        ).length;
         const scopedEv = attendanceEvents.filter(
           (e) =>
             e.tenant_id === tenantId &&
             e.booking_id === b.id &&
-            scopedAsg.some((a) => a.id === e.assignment_id)
+            scopedAsgAll.some((a) => a.id === e.assignment_id)
         );
         const counts = computeRoleAggregateCounts({
           committed: agencyFilter
@@ -686,11 +690,11 @@ function createMockAttendancePool(options?: {
                       sq.status === 'ACCEPTED'
                   )
                   .reduce((s, sq) => s + sq.headcount, 0),
-                scopedAsg.length
+                scopedAsgAll.filter((a) => a.status === 'OFFERED' || a.status === 'ACCEPTED').length
               )
             : b.headcount,
           bookingStatus: b.status,
-          assignments: scopedAsg,
+          assignments: scopedAsgAll,
           events: scopedEv.map((e) => ({ assignmentId: e.assignment_id, eventType: e.event_type })),
         });
 
@@ -707,7 +711,7 @@ function createMockAttendancePool(options?: {
           zone_code: venue?.zone_code ?? null,
           radius_meters: venue?.radius_meters ?? null,
           committed_headcount: counts.committed,
-          assigned_count: counts.offered,
+          assigned_count: blockingAsgCount,
           arrived_count: counts.arrived,
           present_count: counts.present,
           completed_count: counts.completed,
@@ -861,17 +865,17 @@ test('computeRoleAggregateCounts accurately partitions offered/accepted/arrived/
       { assignmentId: ASG_1, eventType: 'CHECK_IN' },
       { assignmentId: ASG_1, eventType: 'CHECK_OUT' },
       { assignmentId: ASG_2, eventType: 'CHECK_IN' },
-      { assignmentId: ASG_6, eventType: 'CHECK_IN' }, // REPLACED assignment ignored
+      { assignmentId: ASG_6, eventType: 'CHECK_IN' }, // Post-swap historical CHECK_IN retained in arrived/present
     ],
   });
   assert.deepEqual(counts, {
     committed: 5,
     offered: 3,
     accepted: 2,
-    arrived: 2,
-    present: 1,
+    arrived: 3,
+    present: 2,
     completed: 1,
-    shortfall: 3,
+    shortfall: 2,
   });
 
   const cancelled = computeRoleAggregateCounts({
@@ -883,19 +887,31 @@ test('computeRoleAggregateCounts accurately partitions offered/accepted/arrived/
   assert.equal(cancelled.shortfall, 0);
 });
 
-test('deriveVenueCoverageBand enforces Unknown-is-not-zero and M3 k>=5 suppression', () => {
+test('deriveVenueCoverageBand enforces Unknown-is-not-zero, zoneCode presence, and M3 k>=5 suppression', () => {
   assert.deepEqual(
     deriveVenueCoverageBand({
       venueMapped: false,
+      zoneCode: null,
       bookingStatus: 'ALLOCATED',
       committedHeadcount: 8,
-      arrivedCount: 6,
+      arrivedCount: 2,
     }),
     { coverageBand: 'UNKNOWN', suppressed: false }
   );
   assert.deepEqual(
     deriveVenueCoverageBand({
       venueMapped: true,
+      zoneCode: null,
+      bookingStatus: 'IN_PROGRESS',
+      committedHeadcount: 8,
+      arrivedCount: 3,
+    }),
+    { coverageBand: 'UNKNOWN', suppressed: false }
+  );
+  assert.deepEqual(
+    deriveVenueCoverageBand({
+      venueMapped: true,
+      zoneCode: 'BALLROOM_A',
       bookingStatus: 'IN_PROGRESS',
       committedHeadcount: 8,
       arrivedCount: 4,
@@ -905,6 +921,7 @@ test('deriveVenueCoverageBand enforces Unknown-is-not-zero and M3 k>=5 suppressi
   assert.deepEqual(
     deriveVenueCoverageBand({
       venueMapped: true,
+      zoneCode: 'BALLROOM_A',
       bookingStatus: 'IN_PROGRESS',
       committedHeadcount: 8,
       arrivedCount: 6,
@@ -914,6 +931,7 @@ test('deriveVenueCoverageBand enforces Unknown-is-not-zero and M3 k>=5 suppressi
   assert.deepEqual(
     deriveVenueCoverageBand({
       venueMapped: true,
+      zoneCode: 'BALLROOM_A',
       bookingStatus: 'IN_PROGRESS',
       committedHeadcount: 8,
       arrivedCount: 7,
@@ -923,6 +941,7 @@ test('deriveVenueCoverageBand enforces Unknown-is-not-zero and M3 k>=5 suppressi
   assert.deepEqual(
     deriveVenueCoverageBand({
       venueMapped: true,
+      zoneCode: 'BALLROOM_A',
       bookingStatus: 'IN_PROGRESS',
       committedHeadcount: 8,
       arrivedCount: 8,
@@ -1243,7 +1262,7 @@ test('GET /api/v1/venues/coverage enforces WORKER 403, M3 k>=5 bands, NULL zones
       suppressed: true,
     });
 
-    // Item 1: BOOKING_A2 (unmapped -> NULL zoneCode/radiusMeters, coverageBand: 'UNKNOWN')
+    // Item 1: BOOKING_A2 (unmapped -> NULL zoneCode/radiusMeters, coverageBand: 'UNKNOWN', suppressed: false)
     assert.equal(items1[1].bookingId, BOOKING_A2);
     assert.equal(items1[1].venueMapped, false);
     assert.equal(items1[1].venueConfigId, null);
@@ -1251,6 +1270,7 @@ test('GET /api/v1/venues/coverage enforces WORKER 403, M3 k>=5 bands, NULL zones
     assert.equal(items1[1].zoneCode, null);
     assert.equal(items1[1].radiusMeters, null);
     assert.equal(items1[1].coverageBand, 'UNKNOWN');
+    assert.equal(items1[1].suppressed, false);
 
     // Page 2: BOOKING_A3 (6 arrived >= 5 -> band '5-9', suppressed: false, coverageBand: 'PARTIAL')
     const page2 = await httpJson(
@@ -1377,6 +1397,30 @@ test(
       );
       await client.query('ROLLBACK TO SAVEPOINT sp_dup_zone');
       await client.query('RELEASE SAVEPOINT sp_dup_zone');
+
+      // Migration 029: uq_active_venue_zone_tenant_default MUST block duplicate active tenant-default zones (property_id IS NULL)
+      await client.query('SAVEPOINT sp_dup_default_zone');
+      await client.query(
+        `INSERT INTO atithi_product_v1.venue_geofence_configs
+           (id, tenant_id, buyer_user_id, property_id, venue_label, zone_code, radius_meters, active)
+         VALUES ($1, $2, $3, NULL, 'Tenant Default Zone', 'DEFAULT_ZONE_A', 150, true)`,
+        [crypto.randomUUID(), tA, buyer1Id]
+      );
+      await assert.rejects(
+        () =>
+          client.query(
+            `INSERT INTO atithi_product_v1.venue_geofence_configs
+               (id, tenant_id, buyer_user_id, property_id, venue_label, zone_code, radius_meters, active)
+             VALUES ($1, $2, $3, NULL, 'Duplicate Tenant Default', 'DEFAULT_ZONE_A', 200, true)`,
+            [crypto.randomUUID(), tA, buyer1Id]
+          ),
+        (err: unknown) => {
+          const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code?: unknown }).code) : '';
+          return code === '23505';
+        }
+      );
+      await client.query('ROLLBACK TO SAVEPOINT sp_dup_default_zone');
+      await client.query('RELEASE SAVEPOINT sp_dup_default_zone');
 
       await client.query(
         `INSERT INTO atithi_product_v1.bookings
