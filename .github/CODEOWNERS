@@ -1,0 +1,10 @@
+# Protected governance, manifest, verification, and release-gate artifacts
+/src/navigation/manifest.ts @bhaskarbeyond-creator
+/scripts/check-pending-blueprints.mjs @bhaskarbeyond-creator
+/scripts/check-ui-rollout-gates.mjs @bhaskarbeyond-creator
+/scripts/check-secrets.mjs @bhaskarbeyond-creator
+/scripts/check-verification-evidence.mjs @bhaskarbeyond-creator
+/playwright.core15.config.ts @bhaskarbeyond-creator
+/e2e/verify-core15.pg16.spec.ts @bhaskarbeyond-creator
+/.github/workflows/** @bhaskarbeyond-creator
+/.github/CODEOWNERS @bhaskarbeyond-creator
