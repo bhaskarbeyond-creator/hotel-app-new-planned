@@ -350,4 +350,13 @@ export const hi: I18nDictionary = {
   'myShift.confirmLate30': '+30 मिनट देरी प्रीव्यू के लिए स्थानीय रूप से दर्ज हुई — सर्वर सहेजना लंबित है।',
   'myShift.confirmSosSwap': 'SOS स्वैप अनुरोध प्रीव्यू के लिए स्थानीय रूप से दर्ज हुआ — सर्वर सहेजना लंबित है।',
   'myShift.realEmergencyNote': 'किसी वास्तविक आपात स्थिति में तुरंत 112 पर कॉल करें।',
+  'myShift.runningLateBtn': 'देर हो रही है',
+  'myShift.emergencySosBtn': 'इमरजेंसी SOS',
+  'myShift.closeBtn': 'बंद करें',
+  'myShift.scanCheckInQrBtn': 'QR स्कैन करके चेक-इन करें',
+  'myShift.noActiveShift': 'अभी कोई शिफ्ट नहीं दी गई है — एजेंसी लीड से संपर्क करें',
+  'myShift.zeroFeeDbtGuarantee': 'वर्कर फीस हमेशा ₹0 · कोई वॉलेट नहीं · सीधे बैंक DBT',
+  'myShift.offlineSaved': 'ऑफ़लाइन — फ़ोन में सेव है',
+  'myShift.syncedStatus': 'सिंक हो गया',
+  'myShift.waitingBankPayout': 'बैंक पेमेंट का इंतज़ार है',
 };

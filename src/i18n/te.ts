@@ -350,4 +350,13 @@ export const te: I18nDictionary = {
   'myShift.confirmLate30': '+30 నిమి ఆలస్యం ప్రివ్యూ కోసం స్థానికంగా నమోదైంది — సర్వర్ సేవ్ పెండింగ్‌లో ఉంది.',
   'myShift.confirmSosSwap': 'SOS స్వాప్ అభ్యర్థన ప్రివ్యూ కోసం స్థానికంగా నమోదైంది — సర్వర్ సేవ్ పెండింగ్‌లో ఉంది.',
   'myShift.realEmergencyNote': 'తక్షణ భద్రతా అత్యవసరం అయితే నేరుగా 112 కు కాల్ చేయండి.',
+  'myShift.runningLateBtn': 'ఆలస్యం అవుతోంది',
+  'myShift.emergencySosBtn': 'ఎమర్జెన్సీ SOS',
+  'myShift.closeBtn': 'మూసేయి',
+  'myShift.scanCheckInQrBtn': 'QR స్కాన్ చేసి చెక్-ఇన్',
+  'myShift.noActiveShift': 'ఇంకా షిఫ్ట్ కేటాయించలేదు — ఏజెన్సీ లీడ్‌ను సంప్రదించండి',
+  'myShift.zeroFeeDbtGuarantee': 'వర్కర్ ఫీజు ఎప్పటికీ ₹0 · వాలెట్ లేదు · నేరుగా బ్యాంక్ DBT',
+  'myShift.offlineSaved': 'ఆఫ్‌లైన్ — ఫోన్‌లో సేవ్ అయింది',
+  'myShift.syncedStatus': 'సింక్ అయింది',
+  'myShift.waitingBankPayout': 'బ్యాంక్ పేమెంట్ కోసం వేచి ఉంది',
 };

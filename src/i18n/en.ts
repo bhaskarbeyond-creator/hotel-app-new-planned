@@ -349,6 +349,15 @@ export const en = {
   'myShift.confirmLate30': 'Marked +30 min late locally for preview — server persistence pending post-freeze table.',
   'myShift.confirmSosSwap': 'SOS swap request marked locally for preview — server persistence pending post-freeze table.',
   'myShift.realEmergencyNote': 'For an immediate safety emergency, call 112 directly.',
+  'myShift.runningLateBtn': 'Running Late',
+  'myShift.emergencySosBtn': 'Emergency SOS',
+  'myShift.closeBtn': 'Close',
+  'myShift.scanCheckInQrBtn': 'Scan Check-In QR',
+  'myShift.noActiveShift': 'No active shift assigned yet — contact your agency lead',
+  'myShift.zeroFeeDbtGuarantee': '₹0 worker fee forever · No worker wallet · Direct bank DBT',
+  'myShift.offlineSaved': 'Offline — saved on phone',
+  'myShift.syncedStatus': 'Synced',
+  'myShift.waitingBankPayout': 'Waiting for bank payout',
 } as const;
 
 export type I18nKey = keyof typeof en;

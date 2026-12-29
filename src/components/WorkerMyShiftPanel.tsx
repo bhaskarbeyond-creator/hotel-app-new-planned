@@ -17,6 +17,7 @@ import {
   Shirt,
   Wifi,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import {
@@ -155,7 +156,7 @@ export function WorkerMyShiftPanel({
           : null;
 
   const badgeText = noAssignedShift
-    ? 'No active shift assigned yet'
+    ? t('myShift.noActiveShift')
     : isDemoShift
       ? 'PREVIEW ONLY — demo shift cannot persist to PG16'
       : mode === 'LIVE'
@@ -165,12 +166,12 @@ export function WorkerMyShiftPanel({
   const isSynced = online && pendingOfflineCount === 0 && mode === 'LIVE' && !isDemoShift && !noAssignedShift;
   const syncStatusLabel = !online
     ? pendingOfflineCount > 0
-      ? `Offline · ${pendingOfflineCount} pending`
-      : 'Offline · queue ready'
+      ? `${t('myShift.offlineSaved')} (${pendingOfflineCount})`
+      : t('myShift.offlineSaved')
     : pendingOfflineCount > 0
       ? `${pendingOfflineCount} pending sync`
       : isSynced
-        ? 'Synced'
+        ? t('myShift.syncedStatus')
         : 'Not synced · preview';
 
   const closeInlineDrawer = (kind: 'LATE' | 'SOS') => {
@@ -195,14 +196,14 @@ export function WorkerMyShiftPanel({
             </span>
             <span
               data-testid="myshift-sync-status"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--ao-petrol-dark)] text-[var(--ao-inverse)] text-[11px] font-medium whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--ao-petrol-dark)] text-[var(--ao-inverse)] text-[11px] font-medium whitespace-normal max-w-full"
             >
               {isSynced ? (
                 <Wifi className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               ) : (
                 <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               )}
-              <span>{syncStatusLabel}</span>
+              <span className="min-w-0">{syncStatusLabel}</span>
             </span>
           </div>
 
@@ -223,7 +224,7 @@ export function WorkerMyShiftPanel({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <ZeroFeeTrustShield compact label="₹0 worker fee forever · No worker wallet · Direct bank DBT" />
+            <ZeroFeeTrustShield compact label={t('myShift.zeroFeeDbtGuarantee')} />
           </div>
 
           {/* Guaranteed base pay vs optional conditional booster */}
@@ -235,7 +236,7 @@ export function WorkerMyShiftPanel({
                   ? formatInrWhole(basePayPaise)
                   : 'Per Roster'}
               </p>
-              <p className="text-[11px] text-[var(--ao-inverse)]">Zero wallet · Direct bank DBT</p>
+              <p className="text-[11px] text-[var(--ao-inverse)]">{t('myShift.waitingBankPayout')}</p>
             </div>
             <div className="space-y-0.5 min-w-0 rounded-[var(--ao-radius-md)] bg-[var(--ao-petrol-dark)] p-3">
               <p className="text-[11px] text-[var(--ao-inverse)]">Optional Booster</p>
@@ -253,19 +254,19 @@ export function WorkerMyShiftPanel({
               type="button"
               onClick={onScanQrClick}
               data-testid="myshift-scan-qr-cta"
-              className="ao-focus w-full min-h-11 px-4 py-4 rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-petrol)] hover:bg-[var(--ao-hover-tint)] font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+              className="ao-focus w-full min-h-16 px-4 py-4 rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-petrol)] hover:bg-[var(--ao-hover-tint)] font-semibold text-base inline-flex items-center justify-center gap-2 text-center transition-colors"
             >
               <QrCode className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <span>Scan Check-In QR</span>
+              <span className="min-w-0">{t('myShift.scanCheckInQrBtn')}</span>
             </button>
           ) : (
             <div
               role="note"
               data-testid="myshift-no-assignment-qr"
-              className="w-full min-h-11 px-4 py-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-petrol-dark)] text-[var(--ao-inverse)] text-xs flex items-center justify-center gap-2 text-center"
+              className="w-full min-h-16 px-4 py-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-petrol-dark)] text-[var(--ao-inverse)] text-xs flex items-center justify-center gap-2 text-center"
             >
-              <QrCode className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>No active shift assigned yet — contact your agency lead</span>
+              <QrCode className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span className="min-w-0">{t('myShift.noActiveShift')}</span>
             </div>
           )}
         </header>
@@ -295,12 +296,12 @@ export function WorkerMyShiftPanel({
             </div>
           )}
 
-          {/* 2-up Quick Action Row: Running Late & Emergency SOS */}
+          {/* Thumb-zone Quick Actions: 48px+ Running Late & full-width 64px Emergency SOS (reuses compiled min-h-11 py-3.5 / min-h-16 for CSS budget) */}
           <div className="space-y-2.5">
             <h3 className="text-xs font-semibold text-[var(--ao-muted)] uppercase tracking-wider">
               {t('myShift.actionsHeading')}
             </h3>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-2.5">
               <button
                 ref={lateToggleRef}
                 type="button"
@@ -308,14 +309,16 @@ export function WorkerMyShiftPanel({
                 aria-controls="myshift-late-drawer"
                 data-testid="myshift-toggle-late"
                 onClick={() => setOpenDrawer((prev) => (prev === 'LATE' ? null : 'LATE'))}
-                className="ao-focus min-h-11 min-w-0 px-2.5 py-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-brass-tint)] border border-[var(--ao-brass-border)] text-[var(--ao-brass)] hover:bg-[var(--ao-tonal)] font-semibold text-xs inline-flex items-center justify-center gap-1 text-center transition-colors"
+                className="ao-focus w-full min-h-11 min-w-0 px-4 py-3.5 rounded-[var(--ao-radius-md)] bg-[var(--ao-brass-tint)] border border-[var(--ao-brass-border)] text-[var(--ao-brass)] hover:bg-[var(--ao-tonal)] font-semibold text-sm inline-flex items-center justify-between gap-2 text-left transition-colors"
               >
-                <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Running Late</span>
+                <span className="inline-flex items-center gap-2 min-w-0">
+                  <Clock className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0">{t('myShift.runningLateBtn')}</span>
+                </span>
                 {openDrawer === 'LATE' ? (
-                  <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <ChevronUp className="h-4 w-4 shrink-0" aria-hidden="true" />
                 ) : (
-                  <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
                 )}
               </button>
               <button
@@ -325,14 +328,16 @@ export function WorkerMyShiftPanel({
                 aria-controls="myshift-sos-drawer"
                 data-testid="myshift-toggle-sos"
                 onClick={() => setOpenDrawer((prev) => (prev === 'SOS' ? null : 'SOS'))}
-                className="ao-focus min-h-11 min-w-0 px-2.5 py-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] hover:opacity-95 font-semibold text-xs inline-flex items-center justify-center gap-1 text-center transition-colors"
+                className="ao-focus w-full min-h-16 min-w-0 px-4 py-4 rounded-[var(--ao-radius-md)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] hover:opacity-95 font-semibold text-base inline-flex items-center justify-between gap-2 text-left transition-colors"
               >
-                <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Emergency SOS</span>
+                <span className="inline-flex items-center gap-2 min-w-0">
+                  <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0">{t('myShift.emergencySosBtn')}</span>
+                </span>
                 {openDrawer === 'SOS' ? (
-                  <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <ChevronUp className="h-4 w-4 shrink-0" aria-hidden="true" />
                 ) : (
-                  <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
                 )}
               </button>
             </div>
@@ -344,7 +349,7 @@ export function WorkerMyShiftPanel({
                 className="px-3 py-2 bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-warn-fg)]"
               >
                 {noAssignedShift
-                  ? 'No active shift assigned yet — contact your agency lead to send live alerts'
+                  ? t('myShift.noActiveShift')
                   : 'Demo shift preview — sign in with an assigned shift to send live alerts'}
               </p>
             )}
@@ -355,17 +360,18 @@ export function WorkerMyShiftPanel({
                 className="p-3.5 rounded-[var(--ao-radius-md)] bg-[var(--ao-brass-tint)] border border-[var(--ao-brass-border)] space-y-2.5"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <p className="text-xs font-medium text-[var(--ao-brass)]">
+                  <p className="text-xs font-medium text-[var(--ao-brass)] min-w-0">
                     Notify the duty desk of your estimated arrival delay.
                   </p>
                   <button
                     type="button"
                     data-testid="myshift-late-close"
-                    aria-label="Close running late options"
+                    aria-label={t('myShift.closeBtn')}
                     onClick={() => closeInlineDrawer('LATE')}
-                    className="ao-focus min-h-11 px-2 text-xs font-semibold text-[var(--ao-brass)] underline rounded-[var(--ao-radius-sm)] shrink-0"
+                    className="ao-focus min-h-11 py-3.5 px-3 inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-[var(--ao-brass)] bg-[var(--ao-surface)] border border-[var(--ao-brass-border)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-hover-tint)] shrink-0"
                   >
-                    Close
+                    <X className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{t('myShift.closeBtn')}</span>
                   </button>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -374,7 +380,7 @@ export function WorkerMyShiftPanel({
                     disabled={busy || isDemoShift}
                     data-testid="myshift-late-15"
                     onClick={() => void handleAlertClick('LATE_15')}
-                    className="text-sm whitespace-nowrap"
+                    className="min-h-11 py-3.5 text-sm whitespace-normal"
                   >
                     {t('myShift.late15Btn')}
                   </Button>
@@ -383,7 +389,7 @@ export function WorkerMyShiftPanel({
                     disabled={busy || isDemoShift}
                     data-testid="myshift-late-30"
                     onClick={() => void handleAlertClick('LATE_30')}
-                    className="text-sm whitespace-nowrap"
+                    className="min-h-11 py-3.5 text-sm whitespace-normal"
                   >
                     {t('myShift.late30Btn')}
                   </Button>
@@ -397,17 +403,18 @@ export function WorkerMyShiftPanel({
                 className="p-3.5 rounded-[var(--ao-radius-md)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] space-y-2.5"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <p className="text-xs font-medium text-[var(--ao-danger-fg)]">
+                  <p className="text-xs font-medium text-[var(--ao-danger-fg)] min-w-0">
                     {t('myShift.realEmergencyNote')}
                   </p>
                   <button
                     type="button"
                     data-testid="myshift-sos-close"
-                    aria-label="Close emergency SOS options"
+                    aria-label={t('myShift.closeBtn')}
                     onClick={() => closeInlineDrawer('SOS')}
-                    className="ao-focus min-h-11 px-2 text-xs font-semibold text-[var(--ao-danger-fg)] underline rounded-[var(--ao-radius-sm)] shrink-0"
+                    className="ao-focus min-h-11 py-3.5 px-3 inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-[var(--ao-danger-fg)] bg-[var(--ao-surface)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-hover-tint)] shrink-0"
                   >
-                    Close
+                    <X className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{t('myShift.closeBtn')}</span>
                   </button>
                 </div>
                 <Button
@@ -416,7 +423,7 @@ export function WorkerMyShiftPanel({
                   disabled={busy || isDemoShift}
                   data-testid="myshift-sos-swap"
                   onClick={() => void handleAlertClick('SOS_SWAP')}
-                  className="text-sm"
+                  className="min-h-16 py-4 text-sm whitespace-normal"
                 >
                   {t('myShift.sosSwapBtn')}
                 </Button>

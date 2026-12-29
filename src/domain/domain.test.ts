@@ -8739,16 +8739,16 @@ test('[T-WAVE-V408C5-01] Wave V4-08C.5: WORKER Android PWA polish & ADMIN-only /
   const trustSrc = fs.readFileSync(path.join(root, 'src/components/WorkerTrustPanel.tsx'), 'utf8');
   const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
 
-  // 1. WorkerMyShiftPanel honest sync, no-assignment QR fallback, Escape/close drawers & zero-fee DBT copy
+  // 1. WorkerMyShiftPanel honest sync, no-assignment QR fallback, Escape/close drawers & zero-fee DBT copy (i18n-backed since V4-08C.5b)
   assert.ok(shiftSrc.includes('pendingOfflineCount'));
   assert.ok(shiftSrc.includes('hasActiveAssignment'));
   assert.ok(shiftSrc.includes('data-testid="myshift-sync-status"'));
-  assert.ok(shiftSrc.includes('Offline · ${pendingOfflineCount} pending'));
-  assert.ok(shiftSrc.includes('No active shift assigned yet — contact your agency lead'));
+  assert.ok(shiftSrc.includes("t('myShift.offlineSaved')"));
+  assert.ok(shiftSrc.includes("t('myShift.noActiveShift')"));
   assert.ok(shiftSrc.includes("e.key === 'Escape'"));
   assert.ok(shiftSrc.includes('data-testid="myshift-late-close"'));
   assert.ok(shiftSrc.includes('data-testid="myshift-sos-close"'));
-  assert.ok(shiftSrc.includes('₹0 worker fee forever · No worker wallet · Direct bank DBT'));
+  assert.ok(shiftSrc.includes("t('myShift.zeroFeeDbtGuarantee')"));
   assert.ok(shiftSrc.includes("t('myShift.confirmLate15')"));
   assert.ok(shiftSrc.includes("t('myShift.confirmSosSwap')"));
   assert.equal(/localStorage|sessionStorage|window\.confirm/.test(shiftSrc), false);
@@ -8857,5 +8857,57 @@ test('[T-WAVE-V408C4A-01] Wave V4-08C.4a: ZeroFeeTrustShield mobile wrap, OpsVie
     assert.equal(bannedUtilityRe.test(src), false);
     assert.equal(/\bC2B\b/i.test(src), false);
   }
+});
+
+test('[T-WAVE-V408C5B-01] Wave V4-08C.5b: DeepSeek EN/TE/HI worker i18n parity & 48-56px low-literacy touch ergonomics', async () => {
+  const { en } = await import('../i18n/en');
+  const { te } = await import('../i18n/te');
+  const { hi } = await import('../i18n/hi');
+
+  const enKeys = Object.keys(en).sort();
+  assert.deepEqual(Object.keys(te).sort(), enKeys, 'TE dictionary keys must match EN exactly');
+  assert.deepEqual(Object.keys(hi).sort(), enKeys, 'HI dictionary keys must match EN exactly');
+
+  const requiredRows: Array<[keyof typeof en, string, string, string]> = [
+    ['myShift.runningLateBtn', 'Running Late', 'ఆలస్యం అవుతోంది', 'देर हो रही है'],
+    ['myShift.emergencySosBtn', 'Emergency SOS', 'ఎమర్జెన్సీ SOS', 'इमरजेंसी SOS'],
+    ['myShift.closeBtn', 'Close', 'మూసేయి', 'बंद करें'],
+    ['myShift.scanCheckInQrBtn', 'Scan Check-In QR', 'QR స్కాన్ చేసి చెక్-ఇన్', 'QR स्कैन करके चेक-इन करें'],
+    [
+      'myShift.noActiveShift',
+      'No active shift assigned yet — contact your agency lead',
+      'ఇంకా షిఫ్ట్ కేటాయించలేదు — ఏజెన్సీ లీడ్‌ను సంప్రదించండి',
+      'अभी कोई शिफ्ट नहीं दी गई है — एजेंसी लीड से संपर्क करें',
+    ],
+    [
+      'myShift.zeroFeeDbtGuarantee',
+      '₹0 worker fee forever · No worker wallet · Direct bank DBT',
+      'వర్కర్ ఫీజు ఎప్పటికీ ₹0 · వాలెట్ లేదు · నేరుగా బ్యాంక్ DBT',
+      'वर्कर फीस हमेशा ₹0 · कोई वॉलेट नहीं · सीधे बैंक DBT',
+    ],
+    ['myShift.offlineSaved', 'Offline — saved on phone', 'ఆఫ్‌లైన్ — ఫోన్‌లో సేవ్ అయింది', 'ऑफ़लाइन — फ़ोन में सेव है'],
+    ['myShift.syncedStatus', 'Synced', 'సింక్ అయింది', 'सिंक हो गया'],
+    ['myShift.waitingBankPayout', 'Waiting for bank payout', 'బ్యాంక్ పేమెంట్ కోసం వేచి ఉంది', 'बैंक पेमेंट का इंतज़ार है'],
+  ];
+
+  for (const [key, expEn, expTe, expHi] of requiredRows) {
+    assert.equal(en[key], expEn, `EN mismatch for ${key}`);
+    assert.equal(te[key], expTe, `TE mismatch for ${key}`);
+    assert.equal(hi[key], expHi, `HI mismatch for ${key}`);
+  }
+
+  const root = process.cwd();
+  const shiftSrc = fs.readFileSync(path.join(root, 'src/components/WorkerMyShiftPanel.tsx'), 'utf8');
+  for (const [key] of requiredRows) {
+    assert.ok(shiftSrc.includes(`t('${key}')`), `WorkerMyShiftPanel must render t('${key}')`);
+  }
+
+  // Ergonomics: 48px+ Running Late & Close (min-h-11 py-3.5 => 50px), full-width 64px Emergency SOS & Scan Check-In QR (min-h-16 => 64px), zero rigid nowrap
+  assert.ok(shiftSrc.includes('min-h-11'));
+  assert.ok(shiftSrc.includes('py-3.5'));
+  assert.ok(shiftSrc.includes('min-h-16'));
+  assert.equal(shiftSrc.includes('whitespace-nowrap'), false);
+  const bannedUtilityRe = new RegExp(`\\b(?:${['bg', 'white'].join('-')}|${['text', 'white'].join('-')})\\b`);
+  assert.equal(bannedUtilityRe.test(shiftSrc), false);
 });
 
