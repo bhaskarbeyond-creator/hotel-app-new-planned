@@ -359,4 +359,11 @@ export const hi: I18nDictionary = {
   'myShift.offlineSaved': 'ऑफ़लाइन — फ़ोन में सेव है',
   'myShift.syncedStatus': 'सिंक हो गया',
   'myShift.waitingBankPayout': 'बैंक पेमेंट का इंतज़ार है',
+  'myShift.previewOnlyDemo': 'केवल प्रीव्यू — डेमो शिफ्ट PG16 में सेव नहीं हो सकती',
+  'myShift.notSyncedPreview': 'सिंक नहीं हुआ · प्रीव्यू',
+  'myShift.lateDrawerHint': 'अपने अनुमानित देरी समय की सूचना ड्यूटी डेस्क को दें।',
+  'myShift.guaranteedBasePay': 'पक्का बेस पे',
+  'myShift.optionalBooster': 'वैकल्पिक बूस्टर',
+  'myShift.perRoster': 'रोस्टर के अनुसार',
+  'myShift.conditional': 'शर्त आधारित',
 };

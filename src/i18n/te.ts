@@ -359,4 +359,11 @@ export const te: I18nDictionary = {
   'myShift.offlineSaved': 'ఆఫ్‌లైన్ — ఫోన్‌లో సేవ్ అయింది',
   'myShift.syncedStatus': 'సింక్ అయింది',
   'myShift.waitingBankPayout': 'బ్యాంక్ పేమెంట్ కోసం వేచి ఉంది',
+  'myShift.previewOnlyDemo': 'ప్రివ్యూ మాత్రమే — డెమో షిఫ్ట్ PG16లో సేవ్ కాదు',
+  'myShift.notSyncedPreview': 'సింక్ కాలేదు · ప్రివ్యూ',
+  'myShift.lateDrawerHint': 'మీ అంచనా ఆలస్య సమయాన్ని డ్యూటీ డెస్క్‌కు తెలియజేయండి.',
+  'myShift.guaranteedBasePay': 'ఖచ్చితమైన బేస్ పే',
+  'myShift.optionalBooster': 'ఐచ్ఛిక బూస్టర్',
+  'myShift.perRoster': 'రోస్టర్ ప్రకారం',
+  'myShift.conditional': 'షరతుల ప్రకారం',
 };

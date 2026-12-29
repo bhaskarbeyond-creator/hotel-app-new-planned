@@ -285,6 +285,7 @@ test('[MFA-N04] Step-up grant rejects expired (+300s), wrong-intent, cross-sessi
     method: 'POST',
     path: '/api/v1/admin/users/target-1/role',
     targetId: 'target-1',
+    body: {},
   });
   const intentOther = buildStepUpIntentDigest({
     tenantId: TENANT_A,
@@ -293,6 +294,7 @@ test('[MFA-N04] Step-up grant rejects expired (+300s), wrong-intent, cross-sessi
     method: 'POST',
     path: '/api/v1/admin/users/target-2/role',
     targetId: 'target-2',
+    body: {},
   });
 
   const grant1 = await svc.issueActionStepUp({
@@ -317,7 +319,7 @@ test('[MFA-N04] Step-up grant rejects expired (+300s), wrong-intent, cross-sessi
     (err: unknown) => err instanceof AdminMfaError && err.code === 'STEP_UP_INTENT_MISMATCH'
   );
 
-  // Cross-session rejected
+  // Cross-session without MFA session state fails closed with STEP_UP_INVALID
   await assert.rejects(
     () =>
       svc.consumeActionStepUp({
@@ -327,6 +329,32 @@ test('[MFA-N04] Step-up grant rejects expired (+300s), wrong-intent, cross-sessi
         intentDigest: intentPromote,
         stepUpToken: grant1.stepUpToken,
         nowMs: t0 + 1000,
+      }),
+    (err: unknown) =>
+      err instanceof AdminMfaError &&
+      err.code === 'STEP_UP_INVALID' &&
+      err.status === 403 &&
+      err.message === 'MFA session state missing'
+  );
+
+  // Even with a valid verified SESSION_B for ADMIN_A, grant1 bound to SESSION_A rejects with STEP_UP_SESSION_MISMATCH
+  await svc.verifyTotp({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    code: generateTotpCode(seed, t0 + 30_000),
+    sessionDigest: SESSION_B,
+    sessionExpiresAt: new Date(t0 + 8 * 3600_000).toISOString(),
+    nowMs: t0 + 30_000,
+  });
+  await assert.rejects(
+    () =>
+      svc.consumeActionStepUp({
+        tenantId: TENANT_A,
+        userId: ADMIN_A,
+        sessionDigest: SESSION_B,
+        intentDigest: intentPromote,
+        stepUpToken: grant1.stepUpToken,
+        nowMs: t0 + 31_000,
       }),
     (err: unknown) => err instanceof AdminMfaError && err.code === 'STEP_UP_SESSION_MISMATCH'
   );
@@ -461,6 +489,7 @@ test('[MFA-N05] Zero plaintext seed, recovery code, or raw step-up token leaks i
     method: 'POST',
     path: '/api/v1/admin/users/target-1/sessions/revoke',
     targetId: 'target-1',
+    body: {},
   });
   const grant = await svc.issueActionStepUp({
     tenantId: TENANT_A,
@@ -590,6 +619,7 @@ test('[V4-08A.3-P0-1+P1-1] Active MFA re-enrollment requires MFA_RESET step-up a
     method: 'POST',
     path: MFA_RESET_PATH,
     targetId: ADMIN_A,
+    body: {},
   });
   const resetGrant = await svc.issueActionStepUp({
     tenantId: TENANT_A,
@@ -1038,6 +1068,7 @@ test('[V4-08A.3-P2-2] RECOVERY MFA sessions are restricted strictly to MFA_RESET
     method: 'POST',
     path: MFA_RESET_PATH,
     targetId: ADMIN_A,
+    body: {},
   });
   const resetGrant = await svc.issueActionStepUp({
     tenantId: TENANT_A,
@@ -1057,5 +1088,102 @@ test('[V4-08A.3-P2-2] RECOVERY MFA sessions are restricted strictly to MFA_RESET
     nowMs: t0 + 3000,
   });
   assert.equal(e2.epoch, 2);
+});
+
+test('[V4-08A.3-1.6] consumeActionStepUp fails closed on missing MFA session state and buildStepUpIntentDigest mandates bodyDigest on mutating methods', async () => {
+  // 1. Mutating methods MUST supply body or bodyDigest; GET defaults to SHA-256 of {}
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+    assert.throws(
+      () =>
+        buildStepUpIntentDigest({
+          tenantId: TENANT_A,
+          userId: ADMIN_A,
+          action: 'UPDATE_USER_ROLE',
+          method,
+          path: '/api/v1/admin/users/target-1/role',
+          targetId: 'target-1',
+        }),
+      (err: unknown) => err instanceof Error && err.message === 'MISSING_BODY_DIGEST',
+      `${method} without body/bodyDigest must throw MISSING_BODY_DIGEST`
+    );
+  }
+  const getDefault = buildStepUpIntentDigest({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    action: 'READ_AUDIT_EXPORT',
+    method: 'get',
+    path: '/api/v1/admin/audit',
+  });
+  const getExplicitEmpty = buildStepUpIntentDigest({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    action: 'READ_AUDIT_EXPORT',
+    method: 'GET',
+    path: '/api/v1/admin/audit',
+    bodyDigest: computeStepUpBodyDigest({}),
+  });
+  assert.equal(getDefault, getExplicitEmpty, 'GET without bodyDigest must default to SHA-256 of {}');
+
+  // 2. consumeActionStepUp MUST fail closed with 403 STEP_UP_INVALID when mfaSession record is missing
+  const keyMaterial = makeKeyMaterial();
+  const svc = createInMemoryAdminMfaService({ keyMaterial });
+  const t0 = Date.UTC(2026, 11, 28, 12, 0, 0);
+
+  const e1 = await svc.beginEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    issuer: 'AtithiOps',
+    accountLabel: 'admin@atithiops.demo',
+    nowMs: t0,
+  });
+  await svc.confirmEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    enrollmentToken: e1.enrollmentToken,
+    code: generateTotpCode(base32Decode(e1.secretBase32), t0),
+    sessionDigest: SESSION_A,
+    sessionExpiresAt: new Date(t0 + 8 * 3600_000).toISOString(),
+    nowMs: t0,
+  });
+
+  const actionIntent = buildStepUpIntentDigest({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    action: 'UPDATE_USER_ROLE',
+    method: 'POST',
+    path: '/api/v1/admin/users/target-1/role',
+    targetId: 'target-1',
+    body: { role: 'AGENCY' },
+  });
+  const grant = await svc.issueActionStepUp({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    sessionDigest: SESSION_A,
+    intentDigest: actionIntent,
+    nowMs: t0,
+  });
+
+  const snapMissingSession = svc.exportSnapshot();
+  snapMissingSession.mfaSessions = [];
+  const svcMissingSession = createInMemoryAdminMfaService({
+    keyMaterial,
+    initialSnapshot: snapMissingSession,
+  });
+  await assert.rejects(
+    () =>
+      svcMissingSession.consumeActionStepUp({
+        tenantId: TENANT_A,
+        userId: ADMIN_A,
+        sessionDigest: SESSION_A,
+        intentDigest: actionIntent,
+        stepUpToken: grant.stepUpToken,
+        nowMs: t0 + 1000,
+      }),
+    (err: unknown) =>
+      err instanceof AdminMfaError &&
+      err.code === 'STEP_UP_INVALID' &&
+      err.status === 403 &&
+      err.message === 'MFA session state missing'
+  );
 });
 

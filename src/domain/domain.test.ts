@@ -6541,7 +6541,7 @@ test('[T-V14512-01] V14.51.2 Closure: per-user DPDP reconciliation, requestGen r
   assert.ok(!appCodeOnly.includes('sessionStorage'));
 
   const shiftSrc = fs.readFileSync(path.join(root, 'src/components/WorkerMyShiftPanel.tsx'), 'utf8');
-  assert.ok(shiftSrc.includes('PREVIEW ONLY — demo shift cannot persist to PG16'));
+  assert.ok(shiftSrc.includes("t('myShift.previewOnlyDemo')"));
   assert.ok(shiftSrc.includes('!isAuthoritativeShift'));
 
   const kycSrc = fs.readFileSync(path.join(root, 'src/components/WorkerKycPanel.tsx'), 'utf8');
@@ -8909,5 +8909,72 @@ test('[T-WAVE-V408C5B-01] Wave V4-08C.5b: DeepSeek EN/TE/HI worker i18n parity &
   assert.equal(shiftSrc.includes('whitespace-nowrap'), false);
   const bannedUtilityRe = new RegExp(`\\b(?:${['bg', 'white'].join('-')}|${['text', 'white'].join('-')})\\b`);
   assert.equal(bannedUtilityRe.test(shiftSrc), false);
+});
+
+test('[T-WAVE-V408C5C-01] Wave V4-08C.5c: WorkerMyShiftPanel remaining i18n strings, EN/TE/HI parity, and mobile wrap ergonomics', async () => {
+  const { en } = await import('../i18n/en');
+  const { te } = await import('../i18n/te');
+  const { hi } = await import('../i18n/hi');
+
+  const enKeys = Object.keys(en).sort();
+  assert.deepEqual(Object.keys(te).sort(), enKeys, 'TE dictionary keys must match EN exactly');
+  assert.deepEqual(Object.keys(hi).sort(), enKeys, 'HI dictionary keys must match EN exactly');
+
+  const newKeys: Array<keyof typeof en> = [
+    'myShift.previewOnlyDemo',
+    'myShift.notSyncedPreview',
+    'myShift.lateDrawerHint',
+    'myShift.guaranteedBasePay',
+    'myShift.optionalBooster',
+    'myShift.perRoster',
+    'myShift.conditional',
+  ];
+  for (const key of newKeys) {
+    assert.ok(en[key].trim().length > 0, `EN missing value for ${key}`);
+    assert.ok(te[key].trim().length > 0, `TE missing value for ${key}`);
+    assert.ok(hi[key].trim().length > 0, `HI missing value for ${key}`);
+  }
+
+  const root = process.cwd();
+  const shiftSrc = fs.readFileSync(path.join(root, 'src/components/WorkerMyShiftPanel.tsx'), 'utf8');
+
+  // All 7 new keys + previously wired DBT/QR keys must be rendered via t(...)
+  for (const key of [...newKeys, 'myShift.zeroFeeDbtGuarantee', 'myShift.scanCheckInQrBtn'] as const) {
+    assert.ok(shiftSrc.includes(`t('${key}')`), `WorkerMyShiftPanel must render t('${key}')`);
+  }
+
+  // Zero hardcoded target English strings remain in WorkerMyShiftPanel.tsx
+  for (const hardcoded of [
+    'PREVIEW ONLY — demo shift cannot persist to PG16',
+    'Not synced · preview',
+    'Notify the duty desk of your estimated arrival delay.',
+    'Guaranteed Base Pay',
+    'Optional Booster',
+    'Per Roster',
+    'Conditional',
+  ]) {
+    assert.equal(
+      shiftSrc.includes(hardcoded),
+      false,
+      `Hardcoded string must be wrapped in t(...): ${hardcoded}`
+    );
+  }
+
+  // Drawer headers allow wrapping and Close text buttons do not use rigid shrink-0
+  const lateHeaderMatch = shiftSrc.match(/id="myshift-late-drawer"[\s\S]{0,300}className="([^"]+)"/);
+  assert.ok(lateHeaderMatch, 'Late drawer markup must exist');
+  assert.ok(shiftSrc.includes('flex flex-wrap items-start justify-between gap-2 min-w-0'));
+
+  for (const testId of ['myshift-late-close', 'myshift-sos-close']) {
+    const btnMatch = shiftSrc.match(new RegExp(`data-testid="${testId}"[\\s\\S]{0,400}className="([^"]+)"`));
+    assert.ok(btnMatch, `${testId} button must exist`);
+    assert.equal(
+      /\bshrink-0\b/.test(btnMatch[1]),
+      false,
+      `${testId} button must not use rigid shrink-0`
+    );
+    assert.ok(btnMatch[1].includes('min-w-0'), `${testId} button must include min-w-0`);
+    assert.ok(btnMatch[1].includes('whitespace-normal'), `${testId} button must allow wrapping`);
+  }
 });
 

@@ -507,6 +507,7 @@ export function buildStepUpIntentDigest(input: {
   bodyDigest?: string | null;
   body?: unknown;
 }): string {
+  const normalizedMethod = input.method.trim().toUpperCase();
   let resolvedBodyDigest: string | null = null;
   if (input.bodyDigest !== undefined && input.bodyDigest !== null) {
     resolvedBodyDigest = assertSha256Hex(input.bodyDigest, 'BODY_DIGEST');
@@ -518,13 +519,20 @@ export function buildStepUpIntentDigest(input: {
     }
     resolvedBodyDigest = computed;
   }
+  if (resolvedBodyDigest === null) {
+    if (normalizedMethod === 'GET') {
+      resolvedBodyDigest = computeStepUpBodyDigest({});
+    } else {
+      throw new Error('MISSING_BODY_DIGEST');
+    }
+  }
 
   const canonical = JSON.stringify({
     v: 2,
     tenantId: normalizeId(input.tenantId, 'TENANT_ID'),
     userId: normalizeId(input.userId, 'USER_ID'),
     action: input.action.trim().toUpperCase(),
-    method: input.method.trim().toUpperCase(),
+    method: normalizedMethod,
     path: input.path.trim(),
     targetId: input.targetId ? input.targetId.trim().toLowerCase() : null,
     bodyDigest: resolvedBodyDigest,
@@ -831,26 +839,27 @@ export function createInMemoryAdminMfaService(options: {
     assertNotLocked(mfaRec, input.nowMs);
 
     const sessionState = sessionsByKey.get(keyForSession(tenantId, sDigest));
-    if (sessionState) {
-      if (
-        sessionState.userId !== userId ||
-        sessionState.epoch !== mfaRec.epoch ||
-        !Number.isFinite(Date.parse(sessionState.expiresAt)) ||
-        input.nowMs >= Date.parse(sessionState.expiresAt)
-      ) {
-        throw new AdminMfaError(
-          'STEP_UP_INVALID',
-          403,
-          'Active MFA-verified session required to consume step-up grant.'
-        );
-      }
-      if (sessionState.state === 'RECOVERY' && !input.allowRecovery) {
-        throw new AdminMfaError(
-          'RECOVERY_RESTRICTED',
-          403,
-          'Recovery sessions are restricted to MFA re-enrollment only.'
-        );
-      }
+    if (!sessionState) {
+      throw new AdminMfaError('STEP_UP_INVALID', 403, 'MFA session state missing');
+    }
+    if (
+      sessionState.userId !== userId ||
+      sessionState.epoch !== mfaRec.epoch ||
+      !Number.isFinite(Date.parse(sessionState.expiresAt)) ||
+      input.nowMs >= Date.parse(sessionState.expiresAt)
+    ) {
+      throw new AdminMfaError(
+        'STEP_UP_INVALID',
+        403,
+        'Active MFA-verified session required to consume step-up grant.'
+      );
+    }
+    if (sessionState.state === 'RECOVERY' && !input.allowRecovery) {
+      throw new AdminMfaError(
+        'RECOVERY_RESTRICTED',
+        403,
+        'Recovery sessions are restricted to MFA re-enrollment only.'
+      );
     }
 
     if (typeof input.stepUpToken !== 'string' || !input.stepUpToken.trim()) {
@@ -913,6 +922,7 @@ export function createInMemoryAdminMfaService(options: {
           method: 'POST',
           path: MFA_RESET_PATH,
           targetId: userId,
+          body: {},
         });
         consumeActionStepUpInternal({
           tenantId,
@@ -1263,6 +1273,7 @@ export function createInMemoryAdminMfaService(options: {
           method: 'POST',
           path: MFA_RESET_PATH,
           targetId: userId,
+          body: {},
         });
         if (!input.allowRecovery || !timingSafeEqualHex(intentDigest, mfaResetIntent)) {
           throw new AdminMfaError(

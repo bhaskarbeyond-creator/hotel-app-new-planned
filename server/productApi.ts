@@ -553,6 +553,7 @@ const CONFUSABLE_HOMOGLYPH_MAP: Readonly<Record<string, string>> = {
   '\u0406': 'I', // І
   // Greek
   '\u03B1': 'a', // α
+  '\u03B2': 'b', // β
   '\u03B5': 'e', // ε
   '\u03B9': 'i', // ι
   '\u03BA': 'k', // κ
@@ -563,6 +564,7 @@ const CONFUSABLE_HOMOGLYPH_MAP: Readonly<Record<string, string>> = {
   '\u03C7': 'x', // χ
   '\u03F2': 'c', // ϲ (lunate sigma)
   '\u0391': 'A', // Α
+  '\u0392': 'B', // Β
   '\u0395': 'E', // Ε
   '\u0399': 'I', // Ι
   '\u039A': 'K', // Κ

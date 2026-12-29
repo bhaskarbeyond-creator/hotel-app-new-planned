@@ -158,7 +158,7 @@ export function WorkerMyShiftPanel({
   const badgeText = noAssignedShift
     ? t('myShift.noActiveShift')
     : isDemoShift
-      ? 'PREVIEW ONLY — demo shift cannot persist to PG16'
+      ? t('myShift.previewOnlyDemo')
       : mode === 'LIVE'
         ? LIVE_BADGE_LABEL
         : OFFLINE_BADGE_LABEL;
@@ -172,7 +172,7 @@ export function WorkerMyShiftPanel({
       ? `${pendingOfflineCount} pending sync`
       : isSynced
         ? t('myShift.syncedStatus')
-        : 'Not synced · preview';
+        : t('myShift.notSyncedPreview');
 
   const closeInlineDrawer = (kind: 'LATE' | 'SOS') => {
     setOpenDrawer(null);
@@ -230,20 +230,20 @@ export function WorkerMyShiftPanel({
           {/* Guaranteed base pay vs optional conditional booster */}
           <div className="grid grid-cols-2 gap-2.5">
             <div className="space-y-0.5 min-w-0 rounded-[var(--ao-radius-md)] bg-[var(--ao-petrol-dark)] p-3">
-              <p className="text-[11px] text-[var(--ao-inverse)]">Guaranteed Base Pay</p>
+              <p className="text-[11px] text-[var(--ao-inverse)]">{t('myShift.guaranteedBasePay')}</p>
               <p className="font-display text-lg font-semibold tabular-nums">
                 {typeof basePayPaise === 'number' && basePayPaise > 0
                   ? formatInrWhole(basePayPaise)
-                  : 'Per Roster'}
+                  : t('myShift.perRoster')}
               </p>
               <p className="text-[11px] text-[var(--ao-inverse)]">{t('myShift.waitingBankPayout')}</p>
             </div>
             <div className="space-y-0.5 min-w-0 rounded-[var(--ao-radius-md)] bg-[var(--ao-petrol-dark)] p-3">
-              <p className="text-[11px] text-[var(--ao-inverse)]">Optional Booster</p>
+              <p className="text-[11px] text-[var(--ao-inverse)]">{t('myShift.optionalBooster')}</p>
               <p className="font-display text-lg font-semibold tabular-nums">
                 {typeof boosterPayPaise === 'number' && boosterPayPaise > 0
                   ? `+${formatInrWhole(boosterPayPaise)}`
-                  : 'Conditional'}
+                  : t('myShift.conditional')}
               </p>
               <p className="text-[11px] text-[var(--ao-inverse)]">If awarded</p>
             </div>
@@ -359,19 +359,19 @@ export function WorkerMyShiftPanel({
                 id="myshift-late-drawer"
                 className="p-3.5 rounded-[var(--ao-radius-md)] bg-[var(--ao-brass-tint)] border border-[var(--ao-brass-border)] space-y-2.5"
               >
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-2 min-w-0">
                   <p className="text-xs font-medium text-[var(--ao-brass)] min-w-0">
-                    Notify the duty desk of your estimated arrival delay.
+                    {t('myShift.lateDrawerHint')}
                   </p>
                   <button
                     type="button"
                     data-testid="myshift-late-close"
                     aria-label={t('myShift.closeBtn')}
                     onClick={() => closeInlineDrawer('LATE')}
-                    className="ao-focus min-h-11 py-3.5 px-3 inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-[var(--ao-brass)] bg-[var(--ao-surface)] border border-[var(--ao-brass-border)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-hover-tint)] shrink-0"
+                    className="ao-focus min-h-11 min-w-0 py-3.5 px-3 inline-flex items-center justify-center gap-1.5 text-sm font-semibold whitespace-normal text-[var(--ao-brass)] bg-[var(--ao-surface)] border border-[var(--ao-brass-border)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-hover-tint)]"
                   >
                     <X className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{t('myShift.closeBtn')}</span>
+                    <span className="min-w-0">{t('myShift.closeBtn')}</span>
                   </button>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -402,7 +402,7 @@ export function WorkerMyShiftPanel({
                 id="myshift-sos-drawer"
                 className="p-3.5 rounded-[var(--ao-radius-md)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] space-y-2.5"
               >
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-2 min-w-0">
                   <p className="text-xs font-medium text-[var(--ao-danger-fg)] min-w-0">
                     {t('myShift.realEmergencyNote')}
                   </p>
@@ -411,10 +411,10 @@ export function WorkerMyShiftPanel({
                     data-testid="myshift-sos-close"
                     aria-label={t('myShift.closeBtn')}
                     onClick={() => closeInlineDrawer('SOS')}
-                    className="ao-focus min-h-11 py-3.5 px-3 inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-[var(--ao-danger-fg)] bg-[var(--ao-surface)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-hover-tint)] shrink-0"
+                    className="ao-focus min-h-11 min-w-0 py-3.5 px-3 inline-flex items-center justify-center gap-1.5 text-sm font-semibold whitespace-normal text-[var(--ao-danger-fg)] bg-[var(--ao-surface)] border border-[var(--ao-danger-border)] rounded-[var(--ao-radius-md)] hover:bg-[var(--ao-hover-tint)]"
                   >
                     <X className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{t('myShift.closeBtn')}</span>
+                    <span className="min-w-0">{t('myShift.closeBtn')}</span>
                   </button>
                 </div>
                 <Button
@@ -462,7 +462,7 @@ export function WorkerMyShiftPanel({
                     {persistedAlertId
                       ? `Saved to PostgreSQL (ref: ${persistedAlertId.slice(0, 8)}).`
                       : isDemoShift
-                        ? 'PREVIEW ONLY — demo shift cannot persist to PG16'
+                        ? t('myShift.previewOnlyDemo')
                         : OFFLINE_BADGE_LABEL}
                   </p>
                 </div>

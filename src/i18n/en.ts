@@ -358,6 +358,13 @@ export const en = {
   'myShift.offlineSaved': 'Offline — saved on phone',
   'myShift.syncedStatus': 'Synced',
   'myShift.waitingBankPayout': 'Waiting for bank payout',
+  'myShift.previewOnlyDemo': 'PREVIEW ONLY — demo shift cannot persist to PG16',
+  'myShift.notSyncedPreview': 'Not synced · preview',
+  'myShift.lateDrawerHint': 'Notify the duty desk of your estimated arrival delay.',
+  'myShift.guaranteedBasePay': 'Guaranteed Base Pay',
+  'myShift.optionalBooster': 'Optional Booster',
+  'myShift.perRoster': 'Per Roster',
+  'myShift.conditional': 'Conditional',
 } as const;
 
 export type I18nKey = keyof typeof en;
