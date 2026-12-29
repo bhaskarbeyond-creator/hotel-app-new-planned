@@ -16,6 +16,7 @@ import {
   PRODUCT_TOKEN_AUDIENCE,
   ProductApiError,
   assertAttendanceTimeWindow,
+  assertSafeAuditReason,
   computeEvidenceFingerprint,
   deriveSessionRefHandle,
   isBuyerAuthorizedForBooking,
@@ -751,6 +752,7 @@ export function createPgProductRepository(
     },
 
     async updateAdminUserStatus(input: UpdateAdminUserStatusInput): Promise<UpdateAdminUserStatusResult> {
+      const safeReason = assertSafeAuditReason(input.reason);
       const tid = input.tenantId.toLowerCase();
       const targetId = input.targetUserId.toLowerCase();
       const actorId = input.actorUserId.toLowerCase();
@@ -845,7 +847,7 @@ export function createPgProductRepository(
         const metadata: Record<string, unknown> = {
           actorId,
           targetId: String(updatedRow.id),
-          reason: input.reason,
+          reason: safeReason,
           previousActive,
           nextActive: input.active,
           revokedCookieSessions,
@@ -865,7 +867,7 @@ export function createPgProductRepository(
           action,
           targetType: 'USER',
           targetId: String(updatedRow.id),
-          reason: input.reason,
+          reason: safeReason,
           metadata,
           createdAt: input.nowIso,
         };
@@ -888,6 +890,7 @@ export function createPgProductRepository(
     },
 
     async updateAdminUserRole(input: UpdateAdminUserRoleInput): Promise<UpdateAdminUserRoleResult> {
+      const safeReason = assertSafeAuditReason(input.reason);
       const tid = input.tenantId.toLowerCase();
       const targetId = input.targetUserId.toLowerCase();
       const actorId = input.actorUserId.toLowerCase();
@@ -977,7 +980,7 @@ export function createPgProductRepository(
         const metadata: Record<string, unknown> = {
           actorId,
           targetId: String(updatedRow.id),
-          reason: input.reason,
+          reason: safeReason,
           previousRole,
           nextRole: input.role,
           revokedCookieSessions,
@@ -997,7 +1000,7 @@ export function createPgProductRepository(
           action: 'USER_ROLE_CHANGED',
           targetType: 'USER',
           targetId: String(updatedRow.id),
-          reason: input.reason,
+          reason: safeReason,
           metadata,
           createdAt: input.nowIso,
         };

@@ -516,6 +516,37 @@ export function maskEmail(email: string): string {
   return `${firstChar}***@${domain}`;
 }
 
+export const AUDIT_REASON_SENSITIVE_PATTERNS: ReadonlyArray<RegExp> = [
+  /\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/,
+  /\b[A-Z]{5}\d{4}[A-Z]\b/i,
+  /\bbearer\s+/i,
+  /\beyJ[A-Za-z0-9_-]{10,}/,
+  /\b(?:otp|password|passwd|secret|api[_-]?key|token)\s*[:=]/i,
+  /\b(?:otp|pin|code)\b[^0-9]{0,20}\b\d{6}\b/i,
+  /\b\d{6}\b[^a-z]{0,20}\b(?:otp|pin|code)\b/i,
+];
+
+export function assertSafeAuditReason(rawReason: unknown): string {
+  const reason = typeof rawReason === 'string' ? rawReason.trim() : '';
+  if (reason.length < 5 || reason.length > 500) {
+    throw new ProductApiError(
+      400,
+      'INVALID_REASON',
+      'A reason between 5 and 500 characters is required.'
+    );
+  }
+  for (const pattern of AUDIT_REASON_SENSITIVE_PATTERNS) {
+    if (pattern.test(reason)) {
+      throw new ProductApiError(
+        400,
+        'REASON_SENSITIVE_DATA_REJECTED',
+        'Audit reason must not contain sensitive personal IDs, OTPs, tokens, or passwords.'
+      );
+    }
+  }
+  return reason;
+}
+
 export function encodeUserCursor(createdAt: string, id: string): string {
   return Buffer.from(JSON.stringify([createdAt, id]), 'utf8').toString('base64url');
 }
@@ -1323,6 +1354,7 @@ export function createInMemoryProductRepository(options?: {
     },
 
     async updateAdminUserStatus(input: UpdateAdminUserStatusInput): Promise<UpdateAdminUserStatusResult> {
+      const safeReason = assertSafeAuditReason(input.reason);
       const tid = input.tenantId.toLowerCase();
       const targetId = input.targetUserId.toLowerCase();
       const actorId = input.actorUserId.toLowerCase();
@@ -1392,11 +1424,11 @@ export function createInMemoryProductRepository(options?: {
         action,
         targetType: 'USER',
         targetId: updatedUser.id,
-        reason: input.reason,
+        reason: safeReason,
         metadata: {
           actorId,
           targetId: updatedUser.id,
-          reason: input.reason,
+          reason: safeReason,
           previousActive,
           nextActive: input.active,
           revokedCookieSessions,
@@ -1423,6 +1455,7 @@ export function createInMemoryProductRepository(options?: {
     },
 
     async updateAdminUserRole(input: UpdateAdminUserRoleInput): Promise<UpdateAdminUserRoleResult> {
+      const safeReason = assertSafeAuditReason(input.reason);
       const tid = input.tenantId.toLowerCase();
       const targetId = input.targetUserId.toLowerCase();
       const actorId = input.actorUserId.toLowerCase();
@@ -1489,11 +1522,11 @@ export function createInMemoryProductRepository(options?: {
         action: 'USER_ROLE_CHANGED',
         targetType: 'USER',
         targetId: updatedUser.id,
-        reason: input.reason,
+        reason: safeReason,
         metadata: {
           actorId,
           targetId: updatedUser.id,
-          reason: input.reason,
+          reason: safeReason,
           previousRole,
           nextRole: input.role,
           revokedCookieSessions,
@@ -3099,14 +3132,7 @@ export async function handleProductApiRequest(
       if (typeof active !== 'boolean') {
         throw new ProductApiError(400, 'INVALID_STATUS_PAYLOAD', 'Field "active" must be a boolean.');
       }
-      const reason = typeof rawReason === 'string' ? rawReason.trim() : '';
-      if (reason.length < 5 || reason.length > 500) {
-        throw new ProductApiError(
-          400,
-          'INVALID_REASON',
-          'A reason between 5 and 500 characters is required.'
-        );
-      }
+      const reason = assertSafeAuditReason(rawReason);
 
       const result = await ctx.repository.updateAdminUserStatus({
         tenantId: claims.tenantId,
@@ -3147,14 +3173,7 @@ export async function handleProductApiRequest(
           'Field "role" must be one of BUYER, AGENCY, WORKER, or ADMIN.'
         );
       }
-      const reason = typeof rawReason === 'string' ? rawReason.trim() : '';
-      if (reason.length < 5 || reason.length > 500) {
-        throw new ProductApiError(
-          400,
-          'INVALID_REASON',
-          'A reason between 5 and 500 characters is required.'
-        );
-      }
+      const reason = assertSafeAuditReason(rawReason);
 
       const result = await ctx.repository.updateAdminUserRole({
         tenantId: claims.tenantId,

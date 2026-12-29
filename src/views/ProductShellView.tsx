@@ -55,6 +55,7 @@ import {
   parseV3GateTokenStructure,
   type OfflineActionRecord,
 } from '../domain/offlineActionQueue';
+import { getMobileDockItems } from '../navigation/selectors';
 import {
   COOKIE_SESSION_MARKER,
   buildCookieRequestHeaders,
@@ -2093,16 +2094,37 @@ export function ProductShellView({
               ? 'KYC'
               : label;
 
-  const hasOverflowDockItems = railItems.length > 4;
-  const dockPrimaryItems = hasOverflowDockItems ? railItems.slice(0, 4) : railItems;
-  const dockOverflowItems = hasOverflowDockItems ? railItems.slice(4) : [];
+  const explicitDockSpec = standalone && user ? getMobileDockItems(user.role) : [];
+  const railItemById = new Map(railItems.map((item) => [item.id, item]));
+  const explicitPrimarySpecs = explicitDockSpec.filter((spec) => !spec.isMore);
+  const explicitHasMore = explicitDockSpec.some((spec) => spec.isMore);
+
+  const dockPrimaryItems: AppShellRailItem[] =
+    standalone && user && explicitPrimarySpecs.length > 0
+      ? explicitPrimarySpecs
+          .map((spec) => {
+            const matched = railItemById.get(spec.targetNavId);
+            if (!matched) return null;
+            return { ...matched, label: spec.label };
+          })
+          .filter((item): item is AppShellRailItem => item !== null)
+      : railItems.length > 4
+        ? railItems.slice(0, 4)
+        : railItems;
+
+  const dockPrimaryIdSet = new Set(dockPrimaryItems.map((item) => item.id));
+  const dockOverflowItems = railItems.filter((item) => !dockPrimaryIdSet.has(item.id));
+  const hasOverflowDockItems =
+    standalone && user && explicitPrimarySpecs.length > 0
+      ? explicitHasMore && dockOverflowItems.length > 0
+      : dockOverflowItems.length > 0;
   const isOverflowActive = dockOverflowItems.some((item) => item.id === effectiveNavId);
 
   const isWorkerStandalone = Boolean(standalone && user?.role === 'WORKER');
   const dockItems: MobileBottomDockItem[] = [
     ...dockPrimaryItems.map((item) => ({
       id: item.id,
-      label: toShortDockLabel(item.label),
+      label: standalone && user && explicitPrimarySpecs.length > 0 ? item.label : toShortDockLabel(item.label),
       icon: item.icon ?? <ClipboardList className="h-4 w-4" />,
       badgeCount: item.badgeCount,
     })),
@@ -2882,14 +2904,31 @@ export function ProductShellView({
           {standalone && effectiveNavId === 'tenants-flags' && user.role === 'ADMIN' && (
             <div className="space-y-6">
               {renderLazyPanel(<LazyAdminControlsPanel authToken={token} authUser={user} />, 'Loading Tenant & Feature Flag Controls…')}
-              {renderLazyPanel(
-                <LazyUserDirectoryPanel
-                  authToken={token}
-                  authUser={user}
-                  onNavigateSessions={() => handleShellNavSelect('active-sessions')}
-                />,
-                'Loading User Directory…'
-              )}
+              <SurfaceCard
+                elevation={1}
+                padding="md"
+                data-testid="tenants-people-access-link-card"
+                className="flex flex-wrap items-center justify-between gap-4"
+              >
+                <div className="space-y-1">
+                  <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
+                    User Directory &amp; Access Controls
+                  </h3>
+                  <p className="text-xs text-[var(--ao-muted)]">
+                    Manage tenant users, suspensions, role changes, and active sessions from the canonical People &amp; Access workspace.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  data-testid="tenants-open-user-directory-btn"
+                  onClick={() => handleShellNavSelect('user-directory')}
+                  leftIcon={<Users className="h-4 w-4" aria-hidden="true" />}
+                  className="min-h-11 text-xs font-semibold"
+                >
+                  Open People &amp; Access
+                </Button>
+              </SurfaceCard>
             </div>
           )}
 

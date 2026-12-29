@@ -2113,4 +2113,94 @@ test('[V4-08B.2-03] PG repository updateAdminUserStatus & updateAdminUserRole en
   assert.equal(/\bDELETE\s+FROM\b/i.test(sqlText), false);
 });
 
+test('[V4-08C.1-P1-01] Admin audit reason rejects Aadhaar, PAN, OTP, Bearer, JWT, and password strings with 400 REASON_SENSITIVE_DATA_REJECTED and never persists', async () => {
+  await withControlledProductServer({}, async ({ port, baseOrigin, passwords, repo, getNowMs }) => {
+    const login = async (email: string) => {
+      const res = await rawHttpRequest(port, {
+        method: 'POST',
+        path: '/api/v1/auth/login',
+        body: { email, password: passwords[email] },
+      });
+      assert.equal(res.status, 200);
+      const user = res.json.user as { sub: string };
+      return {
+        userId: user.sub,
+        rawCookie: extractRawSessionCookieValue(getSetCookieHeaders(res.headers)[0]),
+        csrfToken: String(res.json.csrfToken),
+      };
+    };
+
+    const adminA = await login('admin@atithiops.demo');
+    const worker = await login('worker@deccancrew.demo');
+
+    const sensitiveSamples: Array<{ label: string; reason: string }> = [
+      { label: 'aadhaar-spaced', reason: 'Verified ID 1234 5678 9012 on call' },
+      { label: 'aadhaar-dashed', reason: 'Mismatch for 1234-5678-9012 record' },
+      { label: 'aadhaar-compact', reason: 'Duplicate account 123456789012 flagged' },
+      { label: 'pan-upper', reason: 'PAN ABCDE1234F pasted into note' },
+      { label: 'pan-lower', reason: 'Checked abcde1234f manually' },
+      { label: 'otp-prefix', reason: 'User shared otp 482910 on phone' },
+      { label: 'otp-suffix', reason: 'Used 482910 otp to verify login' },
+      { label: 'pin-code', reason: 'Reset code: 912345 requested' },
+      { label: 'bearer-header', reason: 'Saw Bearer abcdefghij in screenshot' },
+      { label: 'jwt-string', reason: 'Exposed eyJhbGciOiJIUzI1NiJ9.payload token' },
+      { label: 'password-kv', reason: 'Temp password=MySecret123 shared' },
+      { label: 'api-key-kv', reason: 'Rotated api_key: sk_live_demo999' },
+      { label: 'secret-kv', reason: 'Leaked secret=topsecret99' },
+      { label: 'token-kv', reason: 'Revoked token: zxy987654' },
+    ];
+
+    for (const sample of sensitiveSamples) {
+      const statusRes = await rawHttpRequest(port, {
+        method: 'POST',
+        path: `/api/v1/admin/users/${worker.userId}/status`,
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${adminA.rawCookie}`,
+          Origin: baseOrigin,
+          'X-CSRF-Token': adminA.csrfToken,
+        },
+        body: { active: false, reason: sample.reason },
+      });
+      assert.equal(statusRes.status, 400, `status endpoint must reject ${sample.label}`);
+      assert.equal(statusRes.json.error, 'REASON_SENSITIVE_DATA_REJECTED', sample.label);
+
+      const roleRes = await rawHttpRequest(port, {
+        method: 'POST',
+        path: `/api/v1/admin/users/${worker.userId}/role`,
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${adminA.rawCookie}`,
+          Origin: baseOrigin,
+          'X-CSRF-Token': adminA.csrfToken,
+        },
+        body: { role: 'BUYER', reason: sample.reason },
+      });
+      assert.equal(roleRes.status, 400, `role endpoint must reject ${sample.label}`);
+      assert.equal(roleRes.json.error, 'REASON_SENSITIVE_DATA_REJECTED', sample.label);
+    }
+
+    // Direct repository call defense-in-depth also rejects without persisting
+    await assert.rejects(
+      () =>
+        repo.updateAdminUserStatus({
+          tenantId: DEV_TENANT_A,
+          actorUserId: adminA.userId,
+          targetUserId: worker.userId,
+          active: false,
+          reason: 'PAN ABCDE1234F pasted directly',
+          nowIso: new Date(getNowMs()).toISOString(),
+        }),
+      (err: unknown) =>
+        err instanceof ProductApiError &&
+        err.status === 400 &&
+        err.code === 'REASON_SENSITIVE_DATA_REJECTED'
+    );
+
+    const auditAfterRejects = await repo.listAuditEventsForTarget?.(DEV_TENANT_A, worker.userId);
+    assert.equal(auditAfterRejects?.length ?? 0, 0, 'Zero rejected reasons may persist into audit_events');
+
+    const workerStillActive = await repo.getUserById(DEV_TENANT_A, worker.userId);
+    assert.equal(workerStillActive?.active, true, 'Rejected suspension must leave user active');
+  });
+});
+
 
