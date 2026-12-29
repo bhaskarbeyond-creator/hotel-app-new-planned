@@ -708,7 +708,7 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     trustSubtitle: 'Direct Bank Transfer (DBT) architectural commitment — original seat preserved with Rs. 0 worker fee (pilot sandbox; live bank payout rails disabled).',
     statusInitial: 'Awaiting sync',
     statusLoading: 'Loading…',
-    statusLive: 'Live PG16',
+    statusLive: 'Live',
     statusStale: 'Stale snapshot',
     statusUnavailable: 'Data unavailable',
     refresh: 'Refresh',
@@ -783,7 +783,7 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     trustSubtitle: 'నేరుగా బ్యాంక్ DBT ఆర్కిటెక్చర్ నిబద్ధత — అసలు సీటు మరియు రూ. 0 కార్మికుల రుసుము సంరక్షించబడతాయి (పైలట్ శాండ్‌బాక్స్; లైవ్ బ్యాంక్ చెల్లింపు రైళ్లు నిలిపివేయబడ్డాయి).',
     statusInitial: 'సింక్ కోసం వేచి ఉంది',
     statusLoading: 'లోడ్ అవుతోంది…',
-    statusLive: 'లైవ్ PG16',
+    statusLive: 'లైవ్',
     statusStale: 'పాత స్నాప్‌షాట్',
     statusUnavailable: 'డేటా అందుబాటులో లేదు',
     refresh: 'రిఫ్రెష్',
@@ -858,7 +858,7 @@ export const STANDBY_REPLACEMENT_COPY: Record<SupportedLang, StandbyReplacementC
     trustSubtitle: 'सीधा बैंक DBT आर्किटेक्चर संकल्प — मूल सीट और ₹0 कामगार शुल्क सुरक्षित (पायलट सैंडबॉक्स; लाइव बैंक भुगतान रेल निष्क्रिय)।',
     statusInitial: 'सिंक की प्रतीक्षा',
     statusLoading: 'लोड हो रहा है…',
-    statusLive: 'लाइव PG16',
+    statusLive: 'लाइव',
     statusStale: 'पुराना स्नैपशॉट',
     statusUnavailable: 'डेटा उपलब्ध नहीं है',
     refresh: 'रीफ्रेश',
@@ -1002,7 +1002,7 @@ export function formatSwapInspectorSummary(
   expiresLabel: string;
 } {
   const rolePrefix = swap.roleCode?.trim() || 'Hospitality Shift';
-  const titleText = swap.bookingTitle?.trim() || `Booking ${swap.bookingId.slice(0, 8)}`;
+  const titleText = swap.bookingTitle?.trim() || 'Scheduled Hospitality Booking';
   const seatPart = swap.seatNo ? ` · Seat #${swap.seatNo}` : '';
   const shiftTimingLabel =
     swap.startsAt && swap.endsAt

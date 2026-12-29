@@ -95,7 +95,7 @@ export function evaluateCityGates(city: CityLaunchConfig): CityActivationGate[] 
       id: 'e2e',
       label: 'E2E Test',
       status: 'PENDING',
-      detail: 'Live PG16 + mobile gate QR field rehearsal required before launch',
+      detail: 'Database-backed E2E + mobile gate QR field rehearsal required before launch',
     },
     {
       id: 'unit-econ',

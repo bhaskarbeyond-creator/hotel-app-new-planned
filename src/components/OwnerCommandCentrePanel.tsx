@@ -292,7 +292,7 @@ export function OwnerCommandCentrePanel({
               }
               label={
                 exceptionCount === null
-                  ? 'Awaiting Live PG16'
+                  ? 'Awaiting Database-backed Sync'
                   : exceptionCount > 0
                     ? `${exceptionCount} Needs Action`
                     : 'Healthy · 0 Exceptions'
