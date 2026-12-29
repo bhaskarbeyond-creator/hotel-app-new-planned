@@ -1,0 +1,258 @@
+/**
+ * AtithiOps V15.08 — V4-09-EXT-038-ISOLATED: Buyer Gate Checkouts, Sign-Off & Grooming Panel
+ * Covers: `buyer.gate.checkouts`, `buyer.gate.supervisor-pad`, `buyer.gate.uniform-check`.
+ */
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react';
+import type { ClientSessionUser } from '../domain/productApiClient';
+import { useI18n, type SupportedLang } from '../i18n';
+import { listExt038ByPanel } from '../navigation/remaining038Bindings';
+import { Button, MaskedIdentifierChip, StatusPill, SurfaceCard, ZeroFeeTrustShield } from '../ui';
+import { createExt038Record, fetchExt038Records, type Ext038RecordItem } from './remaining038Client';
+import { getExt038CommonCopy, getExt038DomainMeta } from './remaining038Copy';
+
+export type V4ExtBuyerGateTab = 'checkouts' | 'supervisor-pad' | 'uniform-check';
+
+export interface V4ExtBuyerGatePanelProps {
+  authToken?: string | null;
+  authUser?: ClientSessionUser | null;
+  initialTab?: V4ExtBuyerGateTab;
+  onCurrentSessionRevoked?: (notice?: { status: number; code: string; message: string }) => void;
+}
+
+const TAB_LABELS: Record<SupportedLang, Record<V4ExtBuyerGateTab, string>> = {
+  en: { checkouts: 'Checkout Queue', 'supervisor-pad': 'Supervisor Sign-Off', 'uniform-check': 'Grooming Check' },
+  te: { checkouts: 'చెకౌట్ క్యూ', 'supervisor-pad': 'సూపర్‌వైజర్ సంతకం', 'uniform-check': 'యూనిఫాం తనిఖీ' },
+  hi: { checkouts: 'चेकआउट कतार', 'supervisor-pad': 'सुपरवाइजर साइन-ऑफ', 'uniform-check': 'वर्दी व ग्रूमिंग जांच' },
+};
+
+const DEST_ENTRIES = listExt038ByPanel('V4ExtBuyerGatePanel');
+
+export function V4ExtBuyerGatePanel({
+  authToken,
+  authUser,
+  initialTab = 'checkouts',
+  onCurrentSessionRevoked,
+}: V4ExtBuyerGatePanelProps) {
+  const { lang } = useI18n();
+  const common = getExt038CommonCopy(lang);
+  const meta = getExt038DomainMeta('BUYER_GATE', lang);
+  const tabLabels = TAB_LABELS[lang] ?? TAB_LABELS.en;
+  const targetInputId = useId();
+  const summaryInputId = useId();
+
+  const [activeTab, setActiveTab] = useState<V4ExtBuyerGateTab>(initialTab);
+  const [records, setRecords] = useState<Ext038RecordItem[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [targetRef, setTargetRef] = useState('GATE-BANQUET-B1');
+  const [summaryText, setSummaryText] = useState('');
+
+  const mountedRef = useRef(true);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const isAuthorized = Boolean(authUser && (authUser.role === 'BUYER' || authUser.role === 'ADMIN'));
+  const currentEntry = DEST_ENTRIES.find((d) => d.panelTab === activeTab) ?? DEST_ENTRIES[0];
+
+  const loadData = useCallback(
+    async (cursor?: string | null) => {
+      if (!isAuthorized) return;
+      abortRef.current?.abort();
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
+      setLoading(true);
+      if (!cursor) setErrorMsg(null);
+      const res = await fetchExt038Records({
+        domainKey: 'BUYER_GATE',
+        cursor,
+        authToken,
+        signal: ctrl.signal,
+        onSessionRevoked: onCurrentSessionRevoked,
+      });
+      if (!mountedRef.current) return;
+      setLoading(false);
+      if (!res.ok) {
+        if (res.code !== 'ABORTED') setErrorMsg(`${res.code}: ${res.message}`);
+        return;
+      }
+      setRecords((prev) => (cursor ? [...prev, ...res.data.items] : res.data.items));
+      setNextCursor(res.data.nextCursor);
+    },
+    [authToken, isAuthorized, onCurrentSessionRevoked]
+  );
+
+  useEffect(() => {
+    void loadData(null);
+  }, [loadData]);
+
+  const handleLog = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAuthorized || !currentEntry) return;
+    setSubmitting(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    const out = await createExt038Record({
+      destinationId: currentEntry.id,
+      targetRef: targetRef.trim(),
+      statusCode: activeTab === 'checkouts' ? 'VERIFIED_ZERO_FEE' : 'ACKNOWLEDGED',
+      summaryText: summaryText.trim(),
+      idempotencyKey: crypto.randomUUID(),
+      authToken,
+      onSessionRevoked: onCurrentSessionRevoked,
+    });
+    if (!mountedRef.current) return;
+    setSubmitting(false);
+    if (!out.ok) {
+      setErrorMsg(`${out.code}: ${out.message}`);
+      return;
+    }
+    setSummaryText('');
+    setStatusMsg(common.recordSavedOk);
+    await loadData(null);
+  };
+
+  if (!isAuthorized) {
+    return (
+      <SurfaceCard elevation={1} padding="lg" className="space-y-2">
+        <div className="flex items-center gap-2 text-[var(--ao-ink)]">
+          <AlertTriangle className="h-5 w-5 text-[var(--ao-warn-fg)]" aria-hidden="true" />
+          <h2 className="text-lg font-semibold">{common.authRequiredTitle}</h2>
+        </div>
+        <p className="text-sm text-[var(--ao-muted)]">{common.authRequiredBody}</p>
+      </SurfaceCard>
+    );
+  }
+
+  const visible = records.filter((r) => !currentEntry || r.destinationId === currentEntry.id);
+
+  return (
+    <div className="space-y-4">
+      <SurfaceCard elevation={1} padding="md" className="space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold text-[var(--ao-ink)]">{meta.title}</h2>
+            <p className="text-sm text-[var(--ao-muted)]">{meta.subtitle}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <ZeroFeeTrustShield label={common.zeroFeeBanner} compact />
+            <Button variant="secondary" size="md" className="min-h-11" onClick={() => void loadData(null)} disabled={loading}>
+              <RefreshCw className="h-4 w-4 mr-1.5" aria-hidden="true" />
+              {common.refreshBtn}
+            </Button>
+          </div>
+        </div>
+
+        <div role="tablist" aria-label={meta.title} className="flex flex-wrap gap-2 border-b border-[var(--ao-border)] pb-3">
+          {DEST_ENTRIES.map((entry) => {
+            const tabId = entry.panelTab as V4ExtBuyerGateTab;
+            const selected = activeTab === tabId;
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setActiveTab(tabId)}
+                className={`inline-flex items-center px-3.5 py-2 min-h-11 rounded-[var(--ao-radius-button)] text-sm font-medium border whitespace-nowrap shrink-0 ${
+                  selected
+                    ? 'bg-[var(--ao-petrol-tint)] border-[var(--ao-petrol-border)] text-[var(--ao-petrol)]'
+                    : 'bg-[var(--ao-surface)] border-[var(--ao-border)] text-[var(--ao-ink-soft)] hover:bg-[var(--ao-tonal)]'
+                }`}
+              >
+                {tabLabels[tabId]}
+              </button>
+            );
+          })}
+        </div>
+
+        {errorMsg && (
+          <div role="alert" className="p-3 rounded-[var(--ao-radius-card)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-bg)] text-[var(--ao-danger-fg)] text-sm">
+            {errorMsg}
+          </div>
+        )}
+        {statusMsg && (
+          <div role="status" className="p-3 rounded-[var(--ao-radius-card)] border border-[var(--ao-success-border)] bg-[var(--ao-success-bg)] text-[var(--ao-success-fg)] text-sm flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{statusMsg}</span>
+          </div>
+        )}
+
+        {loading && records.length === 0 ? (
+          <p className="text-sm text-[var(--ao-muted)] py-4">{common.loadingLabel}</p>
+        ) : visible.length === 0 ? (
+          <p className="text-sm text-[var(--ao-muted)] py-4">{common.emptyRecords}</p>
+        ) : (
+          <ul className="divide-y divide-[var(--ao-border)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)]">
+            {visible.map((rec) => (
+              <li key={rec.id} className="p-3 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-[var(--ao-ink)]">{rec.summaryText}</span>
+                  <StatusPill tone="petrol" label={rec.statusCode} mono />
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ao-muted)] ao-tabular">
+                  <MaskedIdentifierChip label="Gate" maskedValue={rec.targetRef} />
+                  <span>· {new Date(rec.createdAt).toLocaleString()}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {nextCursor && (
+          <Button variant="secondary" size="md" className="min-h-11" onClick={() => void loadData(nextCursor)} disabled={loading}>
+            {common.loadMoreBtn}
+          </Button>
+        )}
+
+        <form onSubmit={(e) => void handleLog(e)} className="pt-3 border-t border-[var(--ao-border)] grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label htmlFor={targetInputId} className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
+              {common.targetRefLabel}
+            </label>
+            <input
+              id={targetInputId}
+              type="text"
+              required
+              value={targetRef}
+              onChange={(e) => setTargetRef(e.target.value)}
+              className="w-full min-h-11 px-3 rounded-[var(--ao-radius-button)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-sm text-[var(--ao-ink)]"
+            />
+          </div>
+          <div className="md:col-span-2">
+            <label htmlFor={summaryInputId} className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
+              {common.summaryLabel}
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <input
+                id={summaryInputId}
+                type="text"
+                required
+                minLength={3}
+                maxLength={240}
+                value={summaryText}
+                onChange={(e) => setSummaryText(e.target.value)}
+                className="flex-1 min-w-[200px] min-h-11 px-3 rounded-[var(--ao-radius-button)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-sm text-[var(--ao-ink)]"
+              />
+              <Button type="submit" variant="primary" size="md" className="min-h-11" disabled={submitting || summaryText.trim().length < 3}>
+                {submitting ? common.savingLabel : common.logRecordBtn}
+              </Button>
+            </div>
+          </div>
+        </form>
+      </SurfaceCard>
+    </div>
+  );
+}
+
+export default V4ExtBuyerGatePanel;
