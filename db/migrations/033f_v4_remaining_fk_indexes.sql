@@ -133,6 +133,107 @@ BEGIN
       EXECUTE 'CREATE INDEX IF NOT EXISTS idx_fk033f_ext038_governance_decisions_actor_user_id ON atithi_product_v1.ext038_governance_decisions (tenant_id, actor_user_id)';
     END IF;
   END IF;
+
+  -- 3. Remaining 10 composite & governance FK indexes (to_regclass + column-existence guarded)
+  IF to_regclass('atithi_product_v1.standby_callout_offers') IS NOT NULL AND (
+    SELECT COUNT(DISTINCT column_name) = 3
+    FROM information_schema.columns
+    WHERE table_schema = 'atithi_product_v1'
+      AND table_name = 'standby_callout_offers'
+      AND column_name IN ('tenant_id', 'batch_id', 'booking_id')
+  ) THEN
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_fk033f_sco_batch_booking ON atithi_product_v1.standby_callout_offers (tenant_id, batch_id, booking_id)';
+  END IF;
+
+  IF to_regclass('atithi_product_v1.standby_callout_offers') IS NOT NULL AND (
+    SELECT COUNT(DISTINCT column_name) = 3
+    FROM information_schema.columns
+    WHERE table_schema = 'atithi_product_v1'
+      AND table_name = 'standby_callout_offers'
+      AND column_name IN ('tenant_id', 'standby_pool_id', 'worker_id')
+  ) THEN
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_fk033f_sco_pool_worker ON atithi_product_v1.standby_callout_offers (tenant_id, standby_pool_id, worker_id)';
+  END IF;
+
+  IF to_regclass('atithi_product_v1.standby_callout_offers') IS NOT NULL AND (
+    SELECT COUNT(DISTINCT column_name) = 4
+    FROM information_schema.columns
+    WHERE table_schema = 'atithi_product_v1'
+      AND table_name = 'standby_callout_offers'
+      AND column_name IN ('tenant_id', 'standby_claim_id', 'booking_id', 'standby_pool_id')
+  ) THEN
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_fk033f_sco_claim_booking_pool ON atithi_product_v1.standby_callout_offers (tenant_id, standby_claim_id, booking_id, standby_pool_id)';
+  END IF;
+
+  IF to_regclass('atithi_product_v1.standby_callout_events') IS NOT NULL AND (
+    SELECT COUNT(DISTINCT column_name) = 3
+    FROM information_schema.columns
+    WHERE table_schema = 'atithi_product_v1'
+      AND table_name = 'standby_callout_events'
+      AND column_name IN ('tenant_id', 'offer_id', 'batch_id')
+  ) THEN
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_fk033f_sce_offer_batch ON atithi_product_v1.standby_callout_events (tenant_id, offer_id, batch_id)';
+  END IF;
+
+  IF to_regclass('atithi_product_v1.reliability_signal_events') IS NOT NULL AND (
+    SELECT COUNT(DISTINCT column_name) = 4
+    FROM information_schema.columns
+    WHERE table_schema = 'atithi_product_v1'
+      AND table_name = 'reliability_signal_events'
+      AND column_name IN ('tenant_id', 'callout_offer_id', 'callout_batch_id', 'worker_id')
+  ) THEN
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_fk033f_rse_offer_batch_worker ON atithi_product_v1.reliability_signal_events (tenant_id, callout_offer_id, callout_batch_id, worker_id)';
+  END IF;
+
+  IF to_regclass('atithi_product_v1.reliability_signal_events') IS NOT NULL AND (
+    SELECT COUNT(DISTINCT column_name) = 3
+    FROM information_schema.columns
+    WHERE table_schema = 'atithi_product_v1'
+      AND table_name = 'reliability_signal_events'
+      AND column_name IN ('tenant_id', 'assignment_id', 'worker_id')
+  ) THEN
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_fk033f_rse_assignment_worker ON atithi_product_v1.reliability_signal_events (tenant_id, assignment_id, worker_id)';
+  END IF;
+
+  IF to_regclass('atithi_product_v1.governance_setting_proposals') IS NOT NULL AND (
+    SELECT COUNT(DISTINCT column_name) = 2
+    FROM information_schema.columns
+    WHERE table_schema = 'atithi_product_v1'
+      AND table_name = 'governance_setting_proposals'
+      AND column_name IN ('tenant_id', 'proposer_user_id')
+  ) THEN
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_fk033f_gov_set_prop_proposer_user_id ON atithi_product_v1.governance_setting_proposals (tenant_id, proposer_user_id)';
+  END IF;
+
+  IF to_regclass('atithi_product_v1.governance_evidence_events') IS NOT NULL AND (
+    SELECT COUNT(DISTINCT column_name) = 2
+    FROM information_schema.columns
+    WHERE table_schema = 'atithi_product_v1'
+      AND table_name = 'governance_evidence_events'
+      AND column_name IN ('tenant_id', 'proposal_id')
+  ) THEN
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_fk033f_gov_ev_proposal_id ON atithi_product_v1.governance_evidence_events (tenant_id, proposal_id)';
+  END IF;
+
+  IF to_regclass('atithi_product_v1.governance_evidence_events') IS NOT NULL AND (
+    SELECT COUNT(DISTINCT column_name) = 2
+    FROM information_schema.columns
+    WHERE table_schema = 'atithi_product_v1'
+      AND table_name = 'governance_evidence_events'
+      AND column_name IN ('tenant_id', 'proposer_user_id')
+  ) THEN
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_fk033f_gov_ev_proposer_user_id ON atithi_product_v1.governance_evidence_events (tenant_id, proposer_user_id)';
+  END IF;
+
+  IF to_regclass('atithi_product_v1.governance_evidence_events') IS NOT NULL AND (
+    SELECT COUNT(DISTINCT column_name) = 2
+    FROM information_schema.columns
+    WHERE table_schema = 'atithi_product_v1'
+      AND table_name = 'governance_evidence_events'
+      AND column_name IN ('tenant_id', 'actor_user_id')
+  ) THEN
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_fk033f_gov_ev_actor_user_id ON atithi_product_v1.governance_evidence_events (tenant_id, actor_user_id)';
+  END IF;
 END
 $$;
 

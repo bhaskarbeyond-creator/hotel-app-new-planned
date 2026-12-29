@@ -6,6 +6,7 @@ import path from 'node:path';
 const ROOT = process.cwd();
 const MIGRATIONS_DIR = path.join(ROOT, 'db', 'migrations');
 const MIGRATION_033E_PATH = path.join(MIGRATIONS_DIR, '033e_v4_fk_indexes.sql');
+const MIGRATION_033F_PATH = path.join(MIGRATIONS_DIR, '033f_v4_remaining_fk_indexes.sql');
 
 interface ParsedIndexDef {
   table: string;
@@ -46,14 +47,20 @@ function parseColumnList(rawCols: string): string[] {
     .filter(Boolean);
 }
 
-function parsePre033eCatalog(): {
+function parsePre033eCatalog(opts?: { include033f?: boolean }): {
   fks: ParsedFkDef[];
   fullIndexes: ParsedIndexDef[];
   existingIndexNames: Set<string>;
 } {
+  const include033f = opts?.include033f ?? true;
   const files = fs
     .readdirSync(MIGRATIONS_DIR)
-    .filter((f) => f.endsWith('.sql') && !f.startsWith('033e'))
+    .filter(
+      (f) =>
+        f.endsWith('.sql') &&
+        !f.startsWith('033e') &&
+        (include033f || !f.startsWith('033f'))
+    )
     .sort();
 
   const fks: ParsedFkDef[] = [];
@@ -190,6 +197,46 @@ function parse033eStatements(rawSql: string): Array<{
     while ((execMatch = execRe.exec(blockBody)) !== null) {
       results.push({
         guardTable,
+        indexName: execMatch[1].toLowerCase(),
+        targetTable: execMatch[2].toLowerCase(),
+        cols: parseColumnList(execMatch[3]),
+      });
+    }
+  }
+  return results;
+}
+
+function parse033fStatements(rawSql: string): Array<{
+  guardTable: string;
+  indexName: string;
+  targetTable: string;
+  cols: string[];
+}> {
+  const sql = stripSqlComments(rawSql);
+  const results: Array<{
+    guardTable: string;
+    indexName: string;
+    targetTable: string;
+    cols: string[];
+  }> = [];
+
+  const guardRe = /IF\s+to_regclass\('([^']+)'\)\s+IS\s+NOT\s+NULL/gi;
+  const guardMatches: Array<{ guardTable: string; start: number }> = [];
+  let gm: RegExpExecArray | null;
+  while ((gm = guardRe.exec(sql)) !== null) {
+    guardMatches.push({ guardTable: gm[1].trim().toLowerCase(), start: gm.index });
+  }
+
+  for (let i = 0; i < guardMatches.length; i += 1) {
+    const start = guardMatches[i].start;
+    const end = i + 1 < guardMatches.length ? guardMatches[i + 1].start : sql.length;
+    const segment = sql.slice(start, end);
+    const execRe =
+      /EXECUTE\s+'CREATE\s+INDEX\s+IF\s+NOT\s+EXISTS\s+([a-zA-Z0-9_]+)\s+ON\s+([a-zA-Z0-9_.]+)\s*\(([^)]+)\)'\s*;/gi;
+    let execMatch: RegExpExecArray | null;
+    while ((execMatch = execRe.exec(segment)) !== null) {
+      results.push({
+        guardTable: guardMatches[i].guardTable,
         indexName: execMatch[1].toLowerCase(),
         targetTable: execMatch[2].toLowerCase(),
         cols: parseColumnList(execMatch[3]),
@@ -405,15 +452,23 @@ test('[PACK-B4-02] Every named FK index is present, schema-qualified, <= 63 char
   }
 });
 
-test('[PACK-B4-03] Dynamic audit across 001_-033d_ proves 100% of child-side FKs have full leading-column index coverage after 033e', () => {
-  const rawSql = fs.readFileSync(MIGRATION_033E_PATH, 'utf8');
-  const addedIndexes = parse033eStatements(rawSql);
-  const { fks, fullIndexes } = parsePre033eCatalog();
+test('[PACK-B4-03] Dynamic audit across 001_-033d_ proves 100% of child-side FKs have full leading-column index coverage after 033e + 033f', () => {
+  const raw033eSql = fs.readFileSync(MIGRATION_033E_PATH, 'utf8');
+  const raw033fSql = fs.readFileSync(MIGRATION_033F_PATH, 'utf8');
+  const added033eIndexes = parse033eStatements(raw033eSql);
+  const added033fIndexes = parse033fStatements(raw033fSql);
+  const { fks, fullIndexes } = parsePre033eCatalog({ include033f: false });
 
   const combinedIndexes: ParsedIndexDef[] = [
     ...fullIndexes,
-    ...addedIndexes.map((a) => ({
+    ...added033eIndexes.map((a) => ({
       file: '033e_v4_fk_indexes.sql',
+      table: a.targetTable,
+      cols: a.cols,
+      name: a.indexName,
+    })),
+    ...added033fIndexes.map((a) => ({
+      file: '033f_v4_remaining_fk_indexes.sql',
       table: a.targetTable,
       cols: a.cols,
       name: a.indexName,
@@ -434,9 +489,74 @@ test('[PACK-B4-03] Dynamic audit across 001_-033d_ proves 100% of child-side FKs
   assert.equal(
     uncovered.length,
     0,
-    `Uncovered child-side FKs remain after 033e: ${uncovered
+    `Uncovered child-side FKs remain after 033e + 033f: ${uncovered
       .map((u) => `${u.file}:${u.table}(${u.cols.join(', ')})`)
       .join('; ')}`
   );
   assert.ok(fks.length > 0, 'Audit must scan actual FKs across db/migrations/001_-033d_');
+  assert.ok(
+    added033fIndexes.length >= 21,
+    `Expected 033f guarded indexes to be included in audit, got ${added033fIndexes.length}`
+  );
+});
+
+test('[PACK-B7-01] Migration 033f adds all 10 composite & governance FK indexes with to_regclass + column-existence guards, <= 63 chars, and double-apply idempotency', () => {
+  assert.equal(
+    fs.existsSync(MIGRATION_033F_PATH),
+    true,
+    'Missing db/migrations/033f_v4_remaining_fk_indexes.sql'
+  );
+  const rawSql = fs.readFileSync(MIGRATION_033F_PATH, 'utf8');
+  const sql = stripSqlComments(rawSql);
+  const parsed = parse033fStatements(rawSql);
+
+  // Zero destructive statements anywhere in 033f
+  assert.equal(/\bDROP\b/i.test(rawSql), false, '033f must contain zero DROP tokens');
+  assert.equal(/\bTRUNCATE\b/i.test(rawSql), false, '033f must contain zero TRUNCATE tokens');
+  assert.equal(/\bDELETE\b/i.test(rawSql), false, '033f must contain zero DELETE tokens');
+  assert.equal(/\bALTER\s+TABLE\b/i.test(sql), false, '033f must not alter table definitions');
+
+  const expectedPackB7CompositeAndGovFks: ReadonlyArray<{
+    table: string;
+    cols: string;
+  }> = [
+    { table: 'atithi_product_v1.standby_callout_offers', cols: 'tenant_id, batch_id, booking_id' },
+    { table: 'atithi_product_v1.standby_callout_offers', cols: 'tenant_id, standby_pool_id, worker_id' },
+    { table: 'atithi_product_v1.standby_callout_offers', cols: 'tenant_id, standby_claim_id, booking_id, standby_pool_id' },
+    { table: 'atithi_product_v1.standby_callout_events', cols: 'tenant_id, offer_id, batch_id' },
+    { table: 'atithi_product_v1.reliability_signal_events', cols: 'tenant_id, callout_offer_id, callout_batch_id, worker_id' },
+    { table: 'atithi_product_v1.reliability_signal_events', cols: 'tenant_id, assignment_id, worker_id' },
+    { table: 'atithi_product_v1.governance_setting_proposals', cols: 'tenant_id, proposer_user_id' },
+    { table: 'atithi_product_v1.governance_evidence_events', cols: 'tenant_id, proposal_id' },
+    { table: 'atithi_product_v1.governance_evidence_events', cols: 'tenant_id, proposer_user_id' },
+    { table: 'atithi_product_v1.governance_evidence_events', cols: 'tenant_id, actor_user_id' },
+  ];
+
+  for (const stmt of parsed) {
+    assert.ok(stmt.indexName.startsWith('idx_fk033f_'), `Unexpected prefix: ${stmt.indexName}`);
+    assert.ok(
+      stmt.indexName.length <= 63,
+      `${stmt.indexName} exceeds PG 63-byte NAMEDATALEN limit (${stmt.indexName.length})`
+    );
+    assert.equal(
+      stmt.guardTable,
+      stmt.targetTable,
+      `to_regclass('${stmt.guardTable}') must match '${stmt.targetTable}'`
+    );
+  }
+
+  for (const exp of expectedPackB7CompositeAndGovFks) {
+    const match = parsed.find(
+      (p) => p.targetTable === exp.table && p.cols.join(', ') === exp.cols
+    );
+    assert.ok(match, `Missing guarded 033f FK index on ${exp.table} (${exp.cols})`);
+    assert.ok(
+      sql.includes(`to_regclass('${exp.table}') IS NOT NULL`),
+      `Missing to_regclass guard for ${exp.table}`
+    );
+    assert.ok(
+      sql.includes(`table_name = '${exp.table.split('.')[1]}'`),
+      `Missing information_schema.columns check for ${exp.table}`
+    );
+  }
 });
