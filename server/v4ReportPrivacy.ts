@@ -176,9 +176,9 @@ export function buildM3BandResult(
 
   let status: ReportPrivacyStatus = cohortRes.status;
   if (cohortRes.status === 'VISIBLE') {
-    if (metricRes.status === 'SUPPRESSED_LOW_N' && spendRes.status !== 'VISIBLE') {
+    if (metricRes.status === 'SUPPRESSED_LOW_N' || spendRes.status === 'SUPPRESSED_LOW_N') {
       status = 'SUPPRESSED_LOW_N';
-    } else if (metricRes.status === 'UNKNOWN' && spendRes.status === 'UNKNOWN') {
+    } else if (metricRes.status === 'UNKNOWN') {
       status = 'UNKNOWN';
     }
   }

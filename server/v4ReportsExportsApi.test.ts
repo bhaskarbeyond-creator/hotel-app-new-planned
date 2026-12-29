@@ -232,6 +232,27 @@ test('[V4-09B-PRIVACY-01] M3 k>=5 band-only suppression enforces k>=5 floor and 
   assert.equal(visible.spendBand, '₹10,000–₹49,999');
   assert.equal(visible.numericValue, null);
 
+  // PACK-C Fix 3: NEVER report overall VISIBLE when ratio is UNKNOWN (even if amountPaise is visible!)
+  const unknownRatioWithAmount = buildM3BandResult({
+    cohortSize: 12,
+    metricNumerator: null,
+    metricDenominator: null,
+    amountPaise: 500_000,
+  });
+  assert.equal(unknownRatioWithAmount.status, 'UNKNOWN');
+  assert.equal(unknownRatioWithAmount.isKnown, false);
+  assert.notEqual(unknownRatioWithAmount.status, 'VISIBLE');
+
+  // Ratio SUPPRESSED_LOW_N with visible amountPaise must stay SUPPRESSED_LOW_N
+  const suppressedDenomWithAmount = buildM3BandResult({
+    cohortSize: 12,
+    metricNumerator: 1,
+    metricDenominator: 2,
+    amountPaise: 500_000,
+  });
+  assert.equal(suppressedDenomWithAmount.status, 'SUPPRESSED_LOW_N');
+  assert.equal(suppressedDenomWithAmount.isSuppressed, true);
+
   // P1-4: cohortKey PII screening rejects dot-names, emails, and phones both directly and on read
   assert.equal(containsCohortKeyPii('ravi.kumar'), true);
   assert.equal(containsCohortKeyPii('ravi@hotel.in'), true);
@@ -630,7 +651,8 @@ function createFakeReportPool(roleRow = { rolsuper: false, rolbypassrls: false }
       return { rows: [{ id: row.id, created_at: row.created_at }], rowCount: 1 };
     }
     if (/INSERT INTO atithi_product_v1\.report_export_events/i.test(normalized)) {
-      const [tenantId, jobId, exportRef, kind, actorId, actorRole, noteSafe, idemKey] = values;
+      const [tenantId, jobId, exportRef, actorId, actorRole, noteSafe, idemKey] = values;
+      const kind = /'DOWNLOADED'/i.test(normalized) ? 'DOWNLOADED' : 'GENERATED';
       exportEvents.push({
         id: nextUuid(),
         tenant_id: tenantId,
@@ -647,7 +669,14 @@ function createFakeReportPool(roleRow = { rolsuper: false, rolbypassrls: false }
     }
     if (/FROM atithi_product_v1\.report_export_jobs WHERE tenant_id = \$1::uuid AND id = \$2::uuid/i.test(normalized)) {
       const [tenantId, id] = values;
-      const matched = jobs.filter((r) => r.tenant_id === tenantId && r.id === id);
+      const matched = jobs
+        .filter((r) => r.tenant_id === tenantId && r.id === id)
+        .map((r) => {
+          const genEvt = [...exportEvents]
+            .reverse()
+            .find((e) => e.tenant_id === tenantId && e.export_job_id === r.id && e.event_kind === 'GENERATED');
+          return { ...r, generated_note: (genEvt?.note_safe as string | undefined) ?? null };
+        });
       return { rows: matched, rowCount: matched.length };
     }
     if (/FROM atithi_product_v1\.report_export_jobs/i.test(normalized)) {
@@ -866,19 +895,20 @@ test('[V4-09B-HTTP-02] Enforces cross-surface RBAC, max 90d window, keyset 25/10
       { headers: { Authorization: `Bearer ${adminToken}` } }
     );
     assert.equal(adminAnalytics.status, 200);
-    const analyticsBody = (await adminAnalytics.json()) as {
+    const analyticsBody = (await adminAnalytics.json()) as Record<string, unknown> & {
       kMin: number;
       suppressionMode: string;
       unknownIsNotZero: boolean;
       truncated: boolean;
-      suppressedBucketCount: number;
       buckets: Array<{ cityCode: string; status: string; cohortBand: string; metricBand: string }>;
     };
     assert.equal(analyticsBody.kMin, 5);
     assert.equal(analyticsBody.suppressionMode, 'BAND_ONLY');
     assert.equal(analyticsBody.unknownIsNotZero, true);
     assert.equal(analyticsBody.truncated, false);
-    assert.equal(analyticsBody.suppressedBucketCount, 1);
+    // PACK-C Fix 4: raw suppressedBucketCount / unknownBucketCount omitted to prevent differencing leaks
+    assert.equal('suppressedBucketCount' in analyticsBody, false);
+    assert.equal('unknownBucketCount' in analyticsBody, false);
     const blr = analyticsBody.buckets.find((b) => b.cityCode === 'BLR');
     assert.ok(blr);
     assert.equal(blr.status, 'SUPPRESSED_LOW_N');
@@ -951,12 +981,19 @@ test('[V4-09B-HTTP-02] Enforces cross-surface RBAC, max 90d window, keyset 25/10
     assert.equal(jobCreate.status, 201);
     const jobBody = (await jobCreate.json()) as {
       truncated: boolean;
-      job: { id: string; digestSha256: string; kAnonymityMin: number; truncated: boolean };
+      job: Record<string, unknown> & {
+        id: string;
+        digestSha256: string;
+        kAnonymityMin: number;
+        truncated: boolean;
+      };
       csvPreview: string;
     };
     assert.equal(jobBody.truncated, false);
     assert.equal(jobBody.job.truncated, false);
     assert.equal(jobBody.job.kAnonymityMin, 5);
+    assert.equal('suppressedBucketCount' in jobBody.job, false);
+    assert.equal('unknownBucketCount' in jobBody.job, false);
     assert.match(jobBody.job.digestSha256, /^[0-9a-f]{64}$/);
     assert.match(jobBody.csvPreview, /buyer\.analytics\.spend/);
 
@@ -1119,6 +1156,167 @@ test('[V4-09B-HTTP-03] POST /source-events rejects cohortSize=3, denominator<5, 
     );
     assert.equal(truncDl.status, 200);
     assert.equal(truncDl.headers.get('x-report-truncated'), 'true');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
+  }
+});
+
+test('[V4-09B-HTTP-04] Pack-C hardening: omits exact cohortSize on POST create, omits bucket counts on GET/POST jobs, applies city_code filter on download, and returns 409 DIGEST_MISMATCH on tamper/mismatch', async () => {
+  const pool = createFakeReportPool();
+  clearReportsExportsRestrictedDbRoleCacheForPool(pool);
+  const { server, productApiCtx } = createHarness(pool);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as AddressInfo).port;
+
+  try {
+    const adminToken = await createBearerSession(productApiCtx, 'ADMIN', ADMIN_1);
+
+    // 1. POST /source-events MUST NOT echo exact cohortSize (returns banded cohortBand instead)
+    const srcHydRes = await fetch(`http://127.0.0.1:${port}/api/v1/reports-exports/source-events`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${adminToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        sourceDomain: 'FILL_RATE',
+        surface: 'ADMIN',
+        metricDate: '2026-12-27',
+        cityCode: 'HYD',
+        roleTag: 'STEWARD',
+        bucketCohortKey: 'HYD_FILL_UNKNOWN_RATIO',
+        cohortSize: 17,
+        metricNumerator: null,
+        metricDenominator: null,
+        amountPaise: 500_000,
+        idempotencyKey: 'src-packc-hyd-1',
+      }),
+    });
+    assert.equal(srcHydRes.status, 201);
+    const srcHydBody = (await srcHydRes.json()) as { sourceEvent: Record<string, unknown> };
+    assert.equal('cohortSize' in srcHydBody.sourceEvent, false);
+    assert.equal(srcHydBody.sourceEvent.cohortBand, '10–24');
+
+    // Seed a second city (BLR) under same domain so city_code download filtering is exercised cleanly
+    const srcBlrRes = await fetch(`http://127.0.0.1:${port}/api/v1/reports-exports/source-events`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${adminToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        sourceDomain: 'FILL_RATE',
+        surface: 'ADMIN',
+        metricDate: '2026-12-27',
+        cityCode: 'BLR',
+        roleTag: 'CAPTAIN',
+        bucketCohortKey: 'BLR_FILL_VISIBLE',
+        cohortSize: 12,
+        metricNumerator: 11,
+        metricDenominator: 12,
+        amountPaise: 700_000,
+        idempotencyKey: 'src-packc-blr-1',
+      }),
+    });
+    assert.equal(srcBlrRes.status, 201);
+
+    // 2. Verify GET /analytics keeps overall status UNKNOWN when ratio is null even though amountPaise is present
+    const unknownAnalytics = await fetch(
+      `http://127.0.0.1:${port}/api/v1/reports-exports/analytics?reportKey=admin.reports.fill-rate&windowDays=30`,
+      { headers: { Authorization: `Bearer ${adminToken}` } }
+    );
+    assert.equal(unknownAnalytics.status, 200);
+    const uaBody = (await unknownAnalytics.json()) as Record<string, unknown> & {
+      buckets: Array<{ bucketKey: string; status: string; spendBand: string; metricBand: string }>;
+    };
+    assert.equal('suppressedBucketCount' in uaBody, false);
+    assert.equal('unknownBucketCount' in uaBody, false);
+    const unkBucket = uaBody.buckets.find((b) => b.bucketKey === 'HYD_FILL_UNKNOWN_RATIO');
+    assert.ok(unkBucket, 'Expected seeded HYD_FILL_UNKNOWN_RATIO bucket');
+    assert.equal(unkBucket.status, 'UNKNOWN');
+    assert.equal(unkBucket.metricBand, 'Unknown (Invalid or Missing Metrics)');
+    assert.notEqual(unkBucket.spendBand, 'Unknown (Not Collected)');
+
+    // 3. Create HYD-scoped export job & download CSV (city_code filter + matching SHA-256)
+    const jobRes = await fetch(`http://127.0.0.1:${port}/api/v1/reports-exports/jobs`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${adminToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        exportRef: 'RPT-EXP-HYDCITY',
+        reportKey: 'admin.reports.fill-rate',
+        exportFormat: 'CSV',
+        windowDays: 30,
+        cityCode: 'HYD',
+        idempotencyKey: 'exp-packc-hyd-1',
+      }),
+    });
+    assert.equal(jobRes.status, 201);
+    const createdJob = (await jobRes.json()) as { job: Record<string, unknown> & { id: string } };
+    assert.equal('suppressedBucketCount' in createdJob.job, false);
+    assert.equal('unknownBucketCount' in createdJob.job, false);
+
+    // GET /jobs omits suppressedBucketCount and unknownBucketCount
+    const listJobsRes = await fetch(`http://127.0.0.1:${port}/api/v1/reports-exports/jobs?surface=ADMIN`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(listJobsRes.status, 200);
+    const listed = (await listJobsRes.json()) as { items: Array<Record<string, unknown>> };
+    assert.ok(listed.items.length >= 1);
+    assert.equal('suppressedBucketCount' in listed.items[0], false);
+    assert.equal('unknownBucketCount' in listed.items[0], false);
+
+    // Download without cityCode recovers HYD scope -> 200 OK & contains HYD only (zero BLR rows)
+    const dlHydOk = await fetch(
+      `http://127.0.0.1:${port}/api/v1/reports-exports/download?jobId=${createdJob.job.id}`,
+      { headers: { Authorization: `Bearer ${adminToken}` } }
+    );
+    assert.equal(dlHydOk.status, 200);
+    const hydCsv = await dlHydOk.text();
+    assert.match(hydCsv, /HYD/);
+    assert.equal(hydCsv.includes('BLR'), false);
+
+    // Download with mismatched ?cityCode=BLR fails digest verification with 409 DIGEST_MISMATCH
+    const dlCityMismatch = await fetch(
+      `http://127.0.0.1:${port}/api/v1/reports-exports/download?jobId=${createdJob.job.id}&cityCode=BLR`,
+      { headers: { Authorization: `Bearer ${adminToken}` } }
+    );
+    assert.equal(dlCityMismatch.status, 409);
+    const cityMismatchErr = (await dlCityMismatch.json()) as { code: string };
+    assert.equal(cityMismatchErr.code, 'DIGEST_MISMATCH');
+
+    // Mutate underlying HYD source data after job creation -> download fails with 409 DIGEST_MISMATCH
+    const postDriftRes = await fetch(`http://127.0.0.1:${port}/api/v1/reports-exports/source-events`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${adminToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        sourceDomain: 'FILL_RATE',
+        surface: 'ADMIN',
+        metricDate: '2026-12-27',
+        cityCode: 'HYD',
+        roleTag: 'CAPTAIN',
+        bucketCohortKey: 'HYD_DRIFT_EXTRA',
+        cohortSize: 9,
+        metricNumerator: 8,
+        metricDenominator: 9,
+        amountPaise: 900_000,
+        idempotencyKey: 'src-packc-drift-1',
+      }),
+    });
+    assert.equal(postDriftRes.status, 201);
+
+    const dlDriftRes = await fetch(
+      `http://127.0.0.1:${port}/api/v1/reports-exports/download?jobId=${createdJob.job.id}`,
+      { headers: { Authorization: `Bearer ${adminToken}` } }
+    );
+    assert.equal(dlDriftRes.status, 409);
+    const driftErr = (await dlDriftRes.json()) as { code: string };
+    assert.equal(driftErr.code, 'DIGEST_MISMATCH');
   } finally {
     await new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
   }

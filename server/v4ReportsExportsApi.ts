@@ -50,6 +50,7 @@ import {
 import {
   REPORT_K_ANONYMITY_MIN,
   REPORT_SUPPRESSION_MODE,
+  bucketCohortCountBand,
   containsCohortKeyPii,
   containsReportPiiOrUnsafeText,
   sanitizeReportObservations,
@@ -658,8 +659,6 @@ export async function handleV4ReportsExportsRequest(
         suppressionMode: REPORT_SUPPRESSION_MODE,
         unknownIsNotZero: true,
         truncated,
-        suppressedBucketCount: sanitized.suppressedBucketCount,
-        unknownBucketCount: sanitized.unknownBucketCount,
         buckets: sanitized.buckets,
       });
     } catch (err) {
@@ -1061,14 +1060,12 @@ export async function handleV4ReportsExportsRequest(
             k_anonymity_min: number;
             suppression_mode: string;
             row_count: number;
-            suppressed_bucket_count: number;
-            unknown_bucket_count: number;
             digest_sha256: string;
             created_at: string;
           }>(
             `SELECT id, export_ref, report_key, surface, export_format, window_days,
-                    k_anonymity_min, suppression_mode, row_count, suppressed_bucket_count,
-                    unknown_bucket_count, digest_sha256, created_at::text AS created_at
+                    k_anonymity_min, suppression_mode, row_count,
+                    digest_sha256, created_at::text AS created_at
                FROM atithi_product_v1.report_export_jobs
               WHERE tenant_id = $1::uuid
                 AND surface = $2
@@ -1101,8 +1098,6 @@ export async function handleV4ReportsExportsRequest(
           kAnonymityMin: r.k_anonymity_min,
           suppressionMode: r.suppression_mode,
           rowCount: r.row_count,
-          suppressedBucketCount: r.suppressed_bucket_count,
-          unknownBucketCount: r.unknown_bucket_count,
           digestSha256: r.digest_sha256,
           createdAt: r.created_at,
         })),
@@ -1239,7 +1234,7 @@ export async function handleV4ReportsExportsRequest(
               exportRef,
               principal.userId,
               principal.role,
-              `Aggregated privacy-safe export generated (${csvPayload.rowCount} rows${truncated ? '; truncated at 500' : ''})`,
+              `Aggregated privacy-safe export generated (${csvPayload.rowCount} rows${parsed.data.cityCode ? `; city=${parsed.data.cityCode}` : ''}${truncated ? '; truncated at 500' : ''})`,
               `${parsed.data.idempotencyKey}:generated`,
             ]
           );
@@ -1266,8 +1261,6 @@ export async function handleV4ReportsExportsRequest(
           kAnonymityMin: REPORT_K_ANONYMITY_MIN,
           suppressionMode: REPORT_SUPPRESSION_MODE,
           rowCount: outcome.csvPayload.rowCount,
-          suppressedBucketCount: outcome.csvPayload.suppressedBucketCount,
-          unknownBucketCount: outcome.csvPayload.unknownBucketCount,
           truncated: outcome.truncated,
           digestSha256: outcome.csvPayload.sha256Hex,
           createdAt: outcome.createdAt,
@@ -1293,6 +1286,11 @@ export async function handleV4ReportsExportsRequest(
       sendErr(res, 400, 'INVALID_JOB_ID', 'jobId must be a valid UUID');
       return true;
     }
+    const rawDownloadCity = url.searchParams.get('cityCode')?.trim().toUpperCase() ?? null;
+    if (rawDownloadCity && !CITY_CODE_REGEX.test(rawDownloadCity)) {
+      sendErr(res, 400, 'INVALID_CITY_CODE', 'Invalid cityCode parameter');
+      return true;
+    }
 
     try {
       const result = await withTenantTx(
@@ -1305,8 +1303,24 @@ export async function handleV4ReportsExportsRequest(
             report_key: string;
             surface: ReportSurface;
             window_days: number;
+            digest_sha256: string;
+            generated_note?: string | null;
           }>(
-            `SELECT id, export_ref, report_key, surface, window_days
+            `SELECT id,
+                    export_ref,
+                    report_key,
+                    surface,
+                    window_days,
+                    digest_sha256,
+                    (
+                      SELECT e.note_safe
+                        FROM atithi_product_v1.report_export_events e
+                       WHERE e.tenant_id = report_export_jobs.tenant_id
+                         AND e.export_job_id = report_export_jobs.id
+                         AND e.event_kind = 'GENERATED'
+                       ORDER BY e.created_at DESC
+                       LIMIT 1
+                    ) AS generated_note
                FROM atithi_product_v1.report_export_jobs
               WHERE tenant_id = $1::uuid
                 AND id = $2::uuid
@@ -1324,6 +1338,9 @@ export async function handleV4ReportsExportsRequest(
 
           const spec = REPORT_CATALOG_BY_KEY.get(job.report_key);
           const sourceDomain = spec?.sourceDomain ?? 'FILL_RATE';
+          const storedCityMatch = /;\s*city=([A-Z0-9_-]{2,16})/i.exec(job.generated_note ?? '');
+          const effectiveCityCode =
+            rawDownloadCity ?? (storedCityMatch ? storedCityMatch[1].toUpperCase() : null);
 
           const srcRes = await client.query<{
             bucket_cohort_key: string;
@@ -1348,9 +1365,10 @@ export async function handleV4ReportsExportsRequest(
                 AND source_domain = $2
                 AND surface = $3
                 AND metric_date >= ((now() AT TIME ZONE 'Asia/Kolkata')::date - ($4::int - 1))
+                AND ($5::text IS NULL OR city_code = $5)
               ORDER BY metric_date DESC, created_at DESC, id DESC
               LIMIT ${EXPORT_MAX_ROWS + 1}`,
-            [principal.tenantId, sourceDomain, job.surface, job.window_days]
+            [principal.tenantId, sourceDomain, job.surface, job.window_days, effectiveCityCode]
           );
 
           const truncated = srcRes.rows.length > EXPORT_MAX_ROWS;
@@ -1376,6 +1394,20 @@ export async function handleV4ReportsExportsRequest(
             unknownBucketCount: sanitized.unknownBucketCount,
           });
 
+          const computedBuf = Buffer.from(csvPayload.sha256Hex, 'utf8');
+          const storedBuf = Buffer.from(String(job.digest_sha256 ?? ''), 'utf8');
+          if (
+            computedBuf.length === 0 ||
+            computedBuf.length !== storedBuf.length ||
+            !crypto.timingSafeEqual(computedBuf, storedBuf)
+          ) {
+            return {
+              found: true as const,
+              forbidden: false as const,
+              digestMismatch: true as const,
+            };
+          }
+
           const downloadIdem = `dl:${job.id}:${crypto.randomBytes(6).toString('hex')}`;
           await client.query(
             `INSERT INTO atithi_product_v1.report_export_events (
@@ -1391,7 +1423,7 @@ export async function handleV4ReportsExportsRequest(
               principal.userId,
               principal.role,
               sanitizeCsvCellString(
-                `CSV attachment downloaded (${csvPayload.rowCount} rows${truncated ? '; truncated at 500' : ''})`
+                `CSV attachment downloaded (${csvPayload.rowCount} rows${effectiveCityCode ? `; city=${effectiveCityCode}` : ''}${truncated ? '; truncated at 500' : ''})`
               ),
               downloadIdem,
             ]
@@ -1400,6 +1432,7 @@ export async function handleV4ReportsExportsRequest(
           return {
             found: true as const,
             forbidden: false as const,
+            digestMismatch: false as const,
             exportRef: job.export_ref,
             truncated,
             csv: csvPayload.csv,
@@ -1413,6 +1446,15 @@ export async function handleV4ReportsExportsRequest(
       }
       if (result.forbidden) {
         sendErr(res, 403, 'FORBIDDEN', result.error);
+        return true;
+      }
+      if (result.digestMismatch) {
+        sendErr(
+          res,
+          409,
+          'DIGEST_MISMATCH',
+          'Export CSV digest does not match stored job SHA-256 digest'
+        );
         return true;
       }
 
@@ -1533,7 +1575,7 @@ export async function handleV4ReportsExportsRequest(
           cityCode: parsed.data.cityCode,
           roleTag: safeRole.text,
           bucketCohortKey: parsed.data.bucketCohortKey,
-          cohortSize: parsed.data.cohortSize,
+          cohortBand: bucketCohortCountBand(parsed.data.cohortSize, REPORT_K_ANONYMITY_MIN).cohortBand,
           createdAt: ins.created_at,
         },
       });

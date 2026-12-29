@@ -40,7 +40,19 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.worker_availability_events (
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, id),
   CONSTRAINT uq_worker_availability_events_idem
-    UNIQUE (tenant_id, worker_user_id, idempotency_key)
+    UNIQUE (tenant_id, worker_user_id, idempotency_key),
+  CONSTRAINT chk_worker_availability_safe_note_no_pii CHECK (
+    safe_note IS NULL OR (
+      safe_note !~ '[6-9][0-9]{9}'
+      AND safe_note !~ '(^|[^0-9])(\\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
+      AND safe_note !~ '(^|[^0-9])[6-9][0-9]{2}[- .][0-9]{3}[- .][0-9]{4}([^0-9]|$)'
+      AND safe_note !~ '[0-9]{12}'
+      AND safe_note !~ '(^|[^0-9])[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}([^0-9]|$)'
+      AND safe_note !~ '(^|[^0-9])-?[0-9]{1,3}\\.[0-9]{3,}[[:space:]]*[,;/[:space:]][[:space:]]*-?[0-9]{1,3}\\.[0-9]{3,}'
+      AND safe_note !~* '(^|[^a-z])(lat|lng|lon|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*-?[0-9]{1,3}\\.[0-9]{2,}'
+      AND safe_note !~* '(geo:[[:space:]]*-?[0-9]{1,3}\\.[0-9]+|[0-9]{1,3}\\.[0-9]+°[[:space:]]*[NSEW])'
+    )
+  )
 );
 
 CREATE INDEX IF NOT EXISTS idx_worker_availability_events_keyset
@@ -98,7 +110,31 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.shift_execution_events (
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, id),
   CONSTRAINT uq_shift_execution_events_idem
-    UNIQUE (tenant_id, worker_user_id, idempotency_key)
+    UNIQUE (tenant_id, worker_user_id, idempotency_key),
+  CONSTRAINT chk_shift_execution_coarse_zone_no_pii CHECK (
+    coarse_zone IS NULL OR (
+      coarse_zone !~ '[6-9][0-9]{9}'
+      AND coarse_zone !~ '(^|[^0-9])(\\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
+      AND coarse_zone !~ '(^|[^0-9])[6-9][0-9]{2}[- .][0-9]{3}[- .][0-9]{4}([^0-9]|$)'
+      AND coarse_zone !~ '[0-9]{12}'
+      AND coarse_zone !~ '(^|[^0-9])[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}([^0-9]|$)'
+      AND coarse_zone !~ '(^|[^0-9])-?[0-9]{1,3}\\.[0-9]{3,}[[:space:]]*[,;/[:space:]][[:space:]]*-?[0-9]{1,3}\\.[0-9]{3,}'
+      AND coarse_zone !~* '(^|[^a-z])(lat|lng|lon|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*-?[0-9]{1,3}\\.[0-9]{2,}'
+      AND coarse_zone !~* '(geo:[[:space:]]*-?[0-9]{1,3}\\.[0-9]+|[0-9]{1,3}\\.[0-9]+°[[:space:]]*[NSEW])'
+    )
+  ),
+  CONSTRAINT chk_shift_execution_safe_note_no_pii CHECK (
+    safe_note IS NULL OR (
+      safe_note !~ '[6-9][0-9]{9}'
+      AND safe_note !~ '(^|[^0-9])(\\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
+      AND safe_note !~ '(^|[^0-9])[6-9][0-9]{2}[- .][0-9]{3}[- .][0-9]{4}([^0-9]|$)'
+      AND safe_note !~ '[0-9]{12}'
+      AND safe_note !~ '(^|[^0-9])[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}([^0-9]|$)'
+      AND safe_note !~ '(^|[^0-9])-?[0-9]{1,3}\\.[0-9]{3,}[[:space:]]*[,;/[:space:]][[:space:]]*-?[0-9]{1,3}\\.[0-9]{3,}'
+      AND safe_note !~* '(^|[^a-z])(lat|lng|lon|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*-?[0-9]{1,3}\\.[0-9]{2,}'
+      AND safe_note !~* '(geo:[[:space:]]*-?[0-9]{1,3}\\.[0-9]+|[0-9]{1,3}\\.[0-9]+°[[:space:]]*[NSEW])'
+    )
+  )
 );
 
 CREATE INDEX IF NOT EXISTS idx_shift_execution_events_keyset
@@ -188,7 +224,17 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.support_ticket_events (
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, id),
   CONSTRAINT uq_support_ticket_events_idem
-    UNIQUE (tenant_id, worker_user_id, idempotency_key)
+    UNIQUE (tenant_id, worker_user_id, idempotency_key),
+  CONSTRAINT chk_support_ticket_safe_summary_no_pii CHECK (
+    safe_summary !~ '[6-9][0-9]{9}'
+    AND safe_summary !~ '(^|[^0-9])(\\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
+    AND safe_summary !~ '(^|[^0-9])[6-9][0-9]{2}[- .][0-9]{3}[- .][0-9]{4}([^0-9]|$)'
+    AND safe_summary !~ '[0-9]{12}'
+    AND safe_summary !~ '(^|[^0-9])[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}([^0-9]|$)'
+    AND safe_summary !~ '(^|[^0-9])-?[0-9]{1,3}\\.[0-9]{3,}[[:space:]]*[,;/[:space:]][[:space:]]*-?[0-9]{1,3}\\.[0-9]{3,}'
+    AND safe_summary !~* '(^|[^a-z])(lat|lng|lon|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*-?[0-9]{1,3}\\.[0-9]{2,}'
+    AND safe_summary !~* '(geo:[[:space:]]*-?[0-9]{1,3}\\.[0-9]+|[0-9]{1,3}\\.[0-9]+°[[:space:]]*[NSEW])'
+  )
 );
 
 CREATE INDEX IF NOT EXISTS idx_support_ticket_events_keyset
@@ -293,6 +339,94 @@ BEGIN
       atithi_product_v1.support_ticket_events,
       atithi_product_v1.user_preference_versions
     FROM app_runtime;
+  END IF;
+END $$;
+
+-- ============================================================================
+-- Idempotent upgrade path for pre-existing tables: enforce zero-PII/GPS CHECKs
+-- ============================================================================
+DO $$
+BEGIN
+  IF to_regclass('atithi_product_v1.worker_availability_events') IS NOT NULL
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conname = 'chk_worker_availability_safe_note_no_pii'
+         AND conrelid = 'atithi_product_v1.worker_availability_events'::regclass
+     ) THEN
+    ALTER TABLE atithi_product_v1.worker_availability_events
+      ADD CONSTRAINT chk_worker_availability_safe_note_no_pii CHECK (
+        safe_note IS NULL OR (
+          safe_note !~ '[6-9][0-9]{9}'
+          AND safe_note !~ '(^|[^0-9])(\\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
+          AND safe_note !~ '(^|[^0-9])[6-9][0-9]{2}[- .][0-9]{3}[- .][0-9]{4}([^0-9]|$)'
+          AND safe_note !~ '[0-9]{12}'
+          AND safe_note !~ '(^|[^0-9])[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}([^0-9]|$)'
+          AND safe_note !~ '(^|[^0-9])-?[0-9]{1,3}\\.[0-9]{3,}[[:space:]]*[,;/[:space:]][[:space:]]*-?[0-9]{1,3}\\.[0-9]{3,}'
+          AND safe_note !~* '(^|[^a-z])(lat|lng|lon|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*-?[0-9]{1,3}\\.[0-9]{2,}'
+          AND safe_note !~* '(geo:[[:space:]]*-?[0-9]{1,3}\\.[0-9]+|[0-9]{1,3}\\.[0-9]+°[[:space:]]*[NSEW])'
+        )
+      ) NOT VALID;
+  END IF;
+
+  IF to_regclass('atithi_product_v1.shift_execution_events') IS NOT NULL
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conname = 'chk_shift_execution_coarse_zone_no_pii'
+         AND conrelid = 'atithi_product_v1.shift_execution_events'::regclass
+     ) THEN
+    ALTER TABLE atithi_product_v1.shift_execution_events
+      ADD CONSTRAINT chk_shift_execution_coarse_zone_no_pii CHECK (
+        coarse_zone IS NULL OR (
+          coarse_zone !~ '[6-9][0-9]{9}'
+          AND coarse_zone !~ '(^|[^0-9])(\\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
+          AND coarse_zone !~ '(^|[^0-9])[6-9][0-9]{2}[- .][0-9]{3}[- .][0-9]{4}([^0-9]|$)'
+          AND coarse_zone !~ '[0-9]{12}'
+          AND coarse_zone !~ '(^|[^0-9])[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}([^0-9]|$)'
+          AND coarse_zone !~ '(^|[^0-9])-?[0-9]{1,3}\\.[0-9]{3,}[[:space:]]*[,;/[:space:]][[:space:]]*-?[0-9]{1,3}\\.[0-9]{3,}'
+          AND coarse_zone !~* '(^|[^a-z])(lat|lng|lon|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*-?[0-9]{1,3}\\.[0-9]{2,}'
+          AND coarse_zone !~* '(geo:[[:space:]]*-?[0-9]{1,3}\\.[0-9]+|[0-9]{1,3}\\.[0-9]+°[[:space:]]*[NSEW])'
+        )
+      ) NOT VALID;
+  END IF;
+
+  IF to_regclass('atithi_product_v1.shift_execution_events') IS NOT NULL
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conname = 'chk_shift_execution_safe_note_no_pii'
+         AND conrelid = 'atithi_product_v1.shift_execution_events'::regclass
+     ) THEN
+    ALTER TABLE atithi_product_v1.shift_execution_events
+      ADD CONSTRAINT chk_shift_execution_safe_note_no_pii CHECK (
+        safe_note IS NULL OR (
+          safe_note !~ '[6-9][0-9]{9}'
+          AND safe_note !~ '(^|[^0-9])(\\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
+          AND safe_note !~ '(^|[^0-9])[6-9][0-9]{2}[- .][0-9]{3}[- .][0-9]{4}([^0-9]|$)'
+          AND safe_note !~ '[0-9]{12}'
+          AND safe_note !~ '(^|[^0-9])[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}([^0-9]|$)'
+          AND safe_note !~ '(^|[^0-9])-?[0-9]{1,3}\\.[0-9]{3,}[[:space:]]*[,;/[:space:]][[:space:]]*-?[0-9]{1,3}\\.[0-9]{3,}'
+          AND safe_note !~* '(^|[^a-z])(lat|lng|lon|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*-?[0-9]{1,3}\\.[0-9]{2,}'
+          AND safe_note !~* '(geo:[[:space:]]*-?[0-9]{1,3}\\.[0-9]+|[0-9]{1,3}\\.[0-9]+°[[:space:]]*[NSEW])'
+        )
+      ) NOT VALID;
+  END IF;
+
+  IF to_regclass('atithi_product_v1.support_ticket_events') IS NOT NULL
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conname = 'chk_support_ticket_safe_summary_no_pii'
+         AND conrelid = 'atithi_product_v1.support_ticket_events'::regclass
+     ) THEN
+    ALTER TABLE atithi_product_v1.support_ticket_events
+      ADD CONSTRAINT chk_support_ticket_safe_summary_no_pii CHECK (
+        safe_summary !~ '[6-9][0-9]{9}'
+        AND safe_summary !~ '(^|[^0-9])(\\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
+        AND safe_summary !~ '(^|[^0-9])[6-9][0-9]{2}[- .][0-9]{3}[- .][0-9]{4}([^0-9]|$)'
+        AND safe_summary !~ '[0-9]{12}'
+        AND safe_summary !~ '(^|[^0-9])[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}([^0-9]|$)'
+        AND safe_summary !~ '(^|[^0-9])-?[0-9]{1,3}\\.[0-9]{3,}[[:space:]]*[,;/[:space:]][[:space:]]*-?[0-9]{1,3}\\.[0-9]{3,}'
+        AND safe_summary !~* '(^|[^a-z])(lat|lng|lon|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*-?[0-9]{1,3}\\.[0-9]{2,}'
+        AND safe_summary !~* '(geo:[[:space:]]*-?[0-9]{1,3}\\.[0-9]+|[0-9]{1,3}\\.[0-9]+°[[:space:]]*[NSEW])'
+      ) NOT VALID;
   END IF;
 END $$;
 

@@ -194,6 +194,37 @@ function findMatchingNavFiles(rootDir, predicate, claimedFiles = null) {
   return matched;
 }
 
+function findMatchingComponentFiles(rootDir, predicate) {
+  const compDir = path.join(rootDir, 'src', 'components');
+  if (!fs.existsSync(compDir)) return [];
+  return fs
+    .readdirSync(compDir, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isFile() &&
+        /\.tsx?$/.test(entry.name) &&
+        !/\.(test|spec)\.tsx?$/.test(entry.name) &&
+        predicate(entry.name)
+    )
+    .map((entry) => path.join(compDir, entry.name))
+    .sort();
+}
+
+const SURFACE_DEST_ID_RE = /^(?:admin|buyer|agency|worker|public)\.[a-z0-9-]+\.[a-z0-9-]+$/;
+
+function extractDestIdsFromComponentFile(filePath) {
+  const raw = fs.readFileSync(filePath, 'utf8');
+  const ids = new Set();
+  const re = /['"`]([a-z]+\.[a-z0-9-]+\.[a-z0-9-]+)['"`]/g;
+  let m;
+  while ((m = re.exec(raw)) !== null) {
+    if (SURFACE_DEST_ID_RE.test(m[1])) {
+      ids.add(m[1]);
+    }
+  }
+  return [...ids];
+}
+
 export function reconcileAllSlices({
   rootDir = process.cwd(),
   manifestRelPath = 'src/navigation/manifest.ts',
@@ -312,12 +343,38 @@ export function reconcileAllSlices({
     {
       sliceId: '034_',
       load: () => {
-        const files = findMatchingNavFiles(resolvedRoot, (n) => /(034|payout)/i.test(n), claimedNavFiles);
-        if (files.length === 0) return { present: false, sources: [], ids: [] };
-        const ids = files.flatMap((f) => collectIdsFromUnknownExports(evalTsExports(f)));
+        const navFiles = findMatchingNavFiles(
+          resolvedRoot,
+          (n) =>
+            !/(038|dpdp)/i.test(n) &&
+            /(034|payout|gov(?:ernance)?034|v4Governance|governanceBindings)/i.test(n),
+          claimedNavFiles
+        );
+        const navIds = navFiles.flatMap((f) => collectIdsFromUnknownExports(evalTsExports(f)));
+        const seenIds = new Set(navIds);
+        const sources = navFiles.map((f) => path.relative(resolvedRoot, f));
+        const ids = [...navIds];
+
+        const panelFiles = findMatchingComponentFiles(
+          resolvedRoot,
+          (n) => !/(038|dpdp)/i.test(n) && /(034|payout|governance)/i.test(n)
+        );
+        for (const pf of panelFiles) {
+          const panelIds = extractDestIdsFromComponentFile(pf);
+          if (panelIds.length === 0) continue;
+          sources.push(path.relative(resolvedRoot, pf));
+          for (const id of panelIds) {
+            if (!seenIds.has(id)) {
+              seenIds.add(id);
+              ids.push(id);
+            }
+          }
+        }
+
+        if (sources.length === 0) return { present: false, sources: [], ids: [] };
         return {
           present: true,
-          sources: files.map((f) => path.relative(resolvedRoot, f)),
+          sources,
           ids,
         };
       },
@@ -327,7 +384,9 @@ export function reconcileAllSlices({
       load: () => {
         const files = findMatchingNavFiles(
           resolvedRoot,
-          (n) => /(035|financeControl|disputesSafety)/i.test(n),
+          (n) =>
+            /(035|finance09a|v4Finance09a|financeControl|disputesSafety)/i.test(n) ||
+            n === 'v4Finance09aBindings.ts',
           claimedNavFiles
         );
         if (files.length === 0) return { present: false, sources: [], ids: [] };
