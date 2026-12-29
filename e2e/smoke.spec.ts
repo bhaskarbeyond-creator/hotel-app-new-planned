@@ -287,7 +287,7 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
   test('standalone / landing page and /admin sign-in render free of workbench chrome', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
-    await expect(page.getByRole('button', { name: /Open Dashboard/i })).toBeVisible();
+    await expect(page.getByTestId('landing-hero-role-buyer')).toBeVisible();
     await expect(page.getByTestId('primary-nav')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Handover Pack/i })).toHaveCount(0);
 
@@ -756,7 +756,7 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     const nowMs = Date.now();
     let sessions = [
       {
-        sessionRef: 'sess_aaaa1111',
+        sessionRef: 'sess_aaaa1111aaaa1111',
         userId: buyerUser.sub,
         displayName: buyerUser.displayName,
         role: 'BUYER',
@@ -767,7 +767,7 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
         isCurrent: true,
       },
       {
-        sessionRef: 'sess_bbbb2222',
+        sessionRef: 'sess_bbbb2222bbbb2222',
         userId: buyerUser.sub,
         displayName: buyerUser.displayName,
         role: 'BUYER',
@@ -778,7 +778,7 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
         isCurrent: false,
       },
       {
-        sessionRef: 'sess_cccc3333',
+        sessionRef: 'sess_cccc3333cccc3333',
         userId: buyerUser.sub,
         displayName: buyerUser.displayName,
         role: 'BUYER',
@@ -890,7 +890,7 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
         return;
       }
 
-      const revokeMatch = url.pathname.match(/^\/api\/v1\/auth\/sessions\/(sess_[0-9a-f]{8})\/revoke$/);
+      const revokeMatch = url.pathname.match(/^\/api\/v1\/auth\/sessions\/(sess_[0-9a-f]{16})\/revoke$/);
       if (revokeMatch && req.method() === 'POST') {
         const sentCsrf = hdrs['x-csrf-token'] ?? '';
         observedRevokeCsrf.push(sentCsrf);
@@ -909,7 +909,7 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
           contentType: 'application/json',
           body: JSON.stringify({
             revoked: true,
-            currentSessionRevoked: targetRef === 'sess_aaaa1111',
+            currentSessionRevoked: targetRef === 'sess_aaaa1111aaaa1111',
             sessionRef: targetRef,
             persistenceMode: 'postgres',
           }),
@@ -963,24 +963,24 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     await expect(drawer.getByTestId('active-sessions-panel')).toBeVisible();
 
     // Current device marker + all 3 masked session rows rendered
-    const currentRow = drawer.getByTestId('session-row-sess_aaaa1111');
+    const currentRow = drawer.getByTestId('session-row-sess_aaaa1111aaaa1111');
     await expect(currentRow).toBeVisible();
     await expect(currentRow).toContainText('Current device');
-    await expect(drawer.getByTestId('session-row-sess_bbbb2222')).toBeVisible();
-    await expect(drawer.getByTestId('session-row-sess_cccc3333')).toBeVisible();
+    await expect(drawer.getByTestId('session-row-sess_bbbb2222bbbb2222')).toBeVisible();
+    await expect(drawer.getByTestId('session-row-sess_cccc3333cccc3333')).toBeVisible();
 
-    // Selectively revoke sess_bbbb2222 using inline confirmation + X-CSRF-Token
-    await drawer.getByTestId('revoke-session-sess_bbbb2222').click();
-    await drawer.getByTestId('confirm-revoke-sess_bbbb2222').click();
-    await expect(drawer.getByTestId('session-row-sess_bbbb2222')).toHaveCount(0);
-    await expect(drawer.getByTestId('active-sessions-status')).toContainText('sess_bbbb2222');
+    // Selectively revoke sess_bbbb2222bbbb2222 using inline confirmation + X-CSRF-Token
+    await drawer.getByTestId('revoke-session-sess_bbbb2222bbbb2222').click();
+    await drawer.getByTestId('confirm-revoke-sess_bbbb2222bbbb2222').click();
+    await expect(drawer.getByTestId('session-row-sess_bbbb2222bbbb2222')).toHaveCount(0);
+    await expect(drawer.getByTestId('active-sessions-status')).toContainText('sess_bbbb2222bbbb2222');
     expect(observedRevokeCsrf).toEqual([csrfToken]);
 
-    // Sign out all other sessions (removes sess_cccc3333, preserves sess_aaaa1111)
+    // Sign out all other sessions (removes sess_cccc3333cccc3333, preserves sess_aaaa1111aaaa1111)
     await drawer.getByTestId('revoke-other-sessions-btn').click();
     await drawer.getByTestId('confirm-revoke-others-btn').click();
-    await expect(drawer.getByTestId('session-row-sess_cccc3333')).toHaveCount(0);
-    await expect(drawer.getByTestId('session-row-sess_aaaa1111')).toBeVisible();
+    await expect(drawer.getByTestId('session-row-sess_cccc3333cccc3333')).toHaveCount(0);
+    await expect(drawer.getByTestId('session-row-sess_aaaa1111aaaa1111')).toBeVisible();
     await expect(drawer.getByTestId('active-sessions-status')).toContainText('Signed out 1 other active session');
     expect(observedRevokeOthersCsrf).toEqual([csrfToken]);
 
@@ -1037,20 +1037,35 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
       role: 'WORKER',
       displayName: 'Ravi Kumar',
       propertyId: null,
-      email: 'w***@deccancrew.demo',
     };
     await page.route('**/api/v1/auth/session', (route) =>
       route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ authenticated: true, user: workerUser, csrfToken: 'csrf-worker-c5' }),
+        body: JSON.stringify({
+          authenticated: true,
+          authMethod: 'cookie',
+          csrfToken: 'csrf-worker-c5',
+          expiresAt: new Date(Date.now() + 8 * 3600_000).toISOString(),
+          idleExpiresAt: new Date(Date.now() + 1800_000).toISOString(),
+          absoluteExpiresAt: new Date(Date.now() + 8 * 3600_000).toISOString(),
+          audience: 'product-v1',
+          persistenceMode: 'postgres',
+          user: workerUser,
+        }),
       })
     );
     await page.route('**/api/v1/bookings*', (route) =>
       route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ items: [], total: 0, nextCursor: null }),
+        body: JSON.stringify({
+          items: [],
+          total: 0,
+          limit: 20,
+          offset: 0,
+          persistenceMode: 'postgres',
+        }),
       })
     );
     await page.route('**/api/v1/notifications*', (route) =>
@@ -1114,6 +1129,89 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     );
     await page.goto('/buyer');
     await expect(page.getByText(/Engineering Workbench/i)).toHaveCount(0);
+  });
+
+  test('Wave V4-08C.3a: BUYER event context bar, manifest quick jumps, honest muster, and owner/B2B-restricted CommercialOpsPanel', async ({
+    page,
+  }) => {
+    const buyerUser = {
+      sub: 'buyer-v408c3a-1',
+      tenantId: 'tenant-demo-a',
+      role: 'BUYER',
+      displayName: 'Ananya Rao',
+      propertyId: 'prop-grand-palace',
+    };
+    const requestedUrls: string[] = [];
+    await page.route('**/api/v1/**', (route) => {
+      const url = new URL(route.request().url());
+      requestedUrls.push(url.pathname);
+      if (url.pathname === '/api/v1/auth/session') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            authenticated: true,
+            authMethod: 'cookie',
+            csrfToken: 'csrf-buyer-c3a',
+            expiresAt: new Date(Date.now() + 8 * 3600_000).toISOString(),
+            idleExpiresAt: new Date(Date.now() + 1800_000).toISOString(),
+            absoluteExpiresAt: new Date(Date.now() + 8 * 3600_000).toISOString(),
+            audience: 'product-v1',
+            persistenceMode: 'postgres',
+            user: buyerUser,
+          }),
+        });
+      }
+      if (url.pathname === '/api/v1/bookings') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            items: [],
+            total: 0,
+            limit: 20,
+            offset: 0,
+            persistenceMode: 'postgres',
+          }),
+        });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], nextCursor: null }),
+      });
+    });
+
+    for (const vp of [
+      { width: 1440, height: 900 },
+      { width: 375, height: 812 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto('/buyer');
+      const bar = page.getByTestId('buyer-event-context-bar');
+      await expect(bar).toBeVisible();
+      await expect(page.getByTestId('buyer-event-context-empty')).toContainText('Select an event');
+      for (const tabId of ['detail', 'ot-corrections', 'invoices-gst', 'disputes']) {
+        const btn = page.getByTestId(`buyer-ctx-jump-${tabId}`);
+        await expect(btn).toBeVisible();
+        const box = await btn.boundingBox();
+        expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      }
+      const overflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }));
+      expect(overflow.scrollWidth, `/buyer overflow at ${vp.width}x${vp.height}`).toBeLessThanOrEqual(
+        overflow.innerWidth + 1
+      );
+    }
+
+    // Jump to Invoices & GST -> ad-slots & referrals tabs must NOT exist or be fetched on BUYER
+    await page.getByTestId('buyer-ctx-jump-invoices-gst').click();
+    await expect(page.getByTestId('commercial-ops-panel')).toBeVisible();
+    await expect(page.getByRole('tab', { name: /Approved Ad Slots/i })).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: /Referral Attribution/i })).toHaveCount(0);
+    expect(requestedUrls.some((u) => u.includes('ad-slots') || u.includes('referrals'))).toBe(false);
   });
 });
 

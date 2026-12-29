@@ -255,3 +255,33 @@ test('[V4-08P.1-01] Every OwnerCommandCentrePanel recordLinks sectionId maps to 
     );
   }
 });
+
+test('[V4-08C.3a-01] BUYER rail and Event Context Bar quick jumps derive strictly from API_READY + WIRED + VERIFIED manifest destinations', () => {
+  const root = process.cwd();
+  const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
+
+  assert.ok(shellSrc.includes("getVisibleRailModules('BUYER')"));
+  assert.ok(shellSrc.includes("resolveLegacyTabToDestinationId('BUYER', tabId)"));
+  assert.ok(shellSrc.includes('data-testid="buyer-event-context-bar"'));
+  assert.ok(shellSrc.includes('data-testid="buyer-event-context-empty"'));
+  assert.ok(shellSrc.includes('Select an event'));
+
+  const liveBuyerTabs = new Set(
+    getVisibleRailModules('BUYER')
+      .flatMap((mod) => mod.destinations)
+      .filter(
+        (d) =>
+          d.capabilityStatus === 'API_READY' &&
+          d.deliveryStatus === 'WIRED' &&
+          d.verificationStatus === 'VERIFIED' &&
+          d.legacyTabId
+      )
+      .map((d) => d.legacyTabId as string)
+  );
+
+  for (const tabId of ['detail', 'ot-corrections', 'invoices-gst', 'disputes']) {
+    assert.ok(liveBuyerTabs.has(tabId), `BUYER quick jump '${tabId}' must be API_READY + WIRED + VERIFIED`);
+    const destId = resolveLegacyTabToDestinationId('BUYER', tabId);
+    assert.ok(destId, `BUYER quick jump '${tabId}' must resolve via legacyBindings`);
+  }
+});

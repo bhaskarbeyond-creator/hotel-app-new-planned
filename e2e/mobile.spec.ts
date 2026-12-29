@@ -421,12 +421,12 @@ test.describe('AtithiOps Wave T Mobile Viewport & Offline Recovery (375x812)', (
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
     await page.goto('/');
-    await expect(page.getByRole('button', { name: /Open Dashboard/i })).toBeVisible();
+    await expect(page.getByTestId('landing-hero-role-buyer')).toBeVisible();
     await expect(page.getByTestId('primary-nav')).toHaveCount(0);
     await assertNoHorizontalOverflow(page, 'Standalone /');
     await assertPrimaryTouchTargets(page, 'Standalone /');
 
-    await page.getByRole('button', { name: /Open Dashboard/i }).click();
+    await page.getByRole('button', { name: /Open Sign-In/i }).click();
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.locator('#product-email')).toBeVisible();
     await expect(page.getByTestId('primary-nav')).toHaveCount(0);

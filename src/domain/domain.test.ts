@@ -8775,3 +8775,36 @@ test('[T-WAVE-V408C5-01] Wave V4-08C.5: WORKER Android PWA polish & ADMIN-only /
   assert.equal(bannedUtilityRe.test(trustSrc), false);
 });
 
+test('[T-WAVE-V408C3A-01] Wave V4-08C.3a: BUYER Event Context Bar, CommercialOpsPanel role gating, and BuyerMusterPanel honesty invariants', () => {
+  const root = process.cwd();
+  const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
+  const commercialSrc = fs.readFileSync(path.join(root, 'src/components/CommercialOpsPanel.tsx'), 'utf8');
+  const musterSrc = fs.readFileSync(path.join(root, 'src/components/BuyerMusterPanel.tsx'), 'utf8');
+
+  // 1. CommercialOpsPanel hides and disables marketplace/B2B tabs & fetches for BUYER/WORKER
+  assert.ok(commercialSrc.includes("const isBuyer = role === 'BUYER';"));
+  assert.ok(commercialSrc.includes('const showMarketplaceTabs = !isBuyer && !isWorker;'));
+  assert.ok(commercialSrc.includes('const canAccessMarketplace = hasAuth && showMarketplaceTabs;'));
+  assert.ok(commercialSrc.includes("enabled: canAccessMarketplace && effectiveTab === 'ads'"));
+  assert.ok(commercialSrc.includes("enabled: canAccessMarketplace && effectiveTab === 'referrals'"));
+  assert.ok(commercialSrc.includes("showMarketplaceTabs && effectiveTab === 'ads'"));
+  assert.ok(commercialSrc.includes("showMarketplaceTabs && effectiveTab === 'referrals'"));
+  assert.equal(/localStorage|sessionStorage|window\.confirm/.test(commercialSrc), false);
+
+  // 2. BuyerMusterPanel strictly preserves "Unknown is not zero" honesty
+  assert.ok(musterSrc.includes('Unknown is not zero — awaiting verified attendance feed.'));
+  assert.ok(musterSrc.includes('○ Data unavailable'));
+  assert.ok(musterSrc.includes("'— / —'"));
+  assert.ok(musterSrc.includes('data-testid="muster-live-unavailable-notice"'));
+
+  // 3. ProductShellView renders Light-Mode --ao-* Event Context Bar with honest empty state & min-h-11 quick jumps
+  assert.ok(shellSrc.includes('data-testid="buyer-event-context-bar"'));
+  assert.ok(shellSrc.includes('data-testid="buyer-event-context-empty"'));
+  assert.ok(shellSrc.includes('data-testid="buyer-event-context-title"'));
+  assert.ok(shellSrc.includes('data-testid={`buyer-ctx-jump-${jump.tabId}`}'));
+  assert.equal(/\bC2B\b/i.test(commercialSrc), false);
+  const bannedUtilityRe = new RegExp(`\\b(?:${['bg', 'white'].join('-')}|${['text', 'white'].join('-')})\\b`);
+  assert.equal(bannedUtilityRe.test(commercialSrc), false);
+  assert.equal(bannedUtilityRe.test(musterSrc), false);
+});
+

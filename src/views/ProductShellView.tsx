@@ -55,7 +55,12 @@ import {
   parseV3GateTokenStructure,
   type OfflineActionRecord,
 } from '../domain/offlineActionQueue';
-import { getCommandPaletteDestinations, getMobileDockItems } from '../navigation/selectors';
+import {
+  getCommandPaletteDestinations,
+  getMobileDockItems,
+  getVisibleRailModules,
+} from '../navigation/selectors';
+import { resolveLegacyTabToDestinationId } from '../navigation/legacyBindings';
 import {
   COOKIE_SESSION_MARKER,
   buildCookieRequestHeaders,
@@ -2019,18 +2024,37 @@ export function ProductShellView({
             ...offlineNavItem.map((it) => ({ ...it, group: 'Platform & Access' })),
           ]
         : user.role === 'BUYER'
-          ? [
-              { id: 'hotel-command', label: 'Hotel Home', group: 'Operations', icon: <Building2 className="h-4 w-4" /> },
-              { id: 'bookings', label: 'Bookings', group: 'Operations', icon: <ClipboardList className="h-4 w-4" />, badgeCount: bookingsTotal },
-              { id: 'create', label: 'New Booking', group: 'Operations', icon: <Plus className="h-4 w-4" /> },
-              { id: 'detail', label: 'QR & Sign-Off', group: 'Operations', icon: <QrCode className="h-4 w-4" /> },
-              { id: 'ot-corrections', label: 'OT & Edits', group: 'Operations', icon: <AlertTriangle className="h-4 w-4" /> },
-              { id: 'venue-onboarding', label: 'Venue Map', group: 'Venues & Partners', icon: <MapPin className="h-4 w-4" /> },
-              { id: 'team-leads', label: 'Team Leads', group: 'Venues & Partners', icon: <Users className="h-4 w-4" /> },
-              { id: 'invoices-gst', label: 'Invoices & GST', group: 'Finance & Issues', icon: <Wallet className="h-4 w-4" /> },
-              { id: 'disputes', label: 'Disputes', group: 'Finance & Issues', icon: <Scale className="h-4 w-4" /> },
-              ...offlineNavItem.map((it) => ({ ...it, group: 'Operations' })),
-            ]
+          ? (() => {
+              const buyerIconByTab: Record<string, React.ReactNode> = {
+                'hotel-command': <Building2 className="h-4 w-4" />,
+                bookings: <ClipboardList className="h-4 w-4" />,
+                create: <Plus className="h-4 w-4" />,
+                detail: <QrCode className="h-4 w-4" />,
+                'ot-corrections': <AlertTriangle className="h-4 w-4" />,
+                'venue-onboarding': <MapPin className="h-4 w-4" />,
+                'team-leads': <Users className="h-4 w-4" />,
+                'invoices-gst': <Wallet className="h-4 w-4" />,
+                disputes: <Scale className="h-4 w-4" />,
+              };
+              const mapped: AppShellRailItem[] = getVisibleRailModules('BUYER')
+                .flatMap((mod) =>
+                  mod.destinations.map((dest) => {
+                    const tabId = dest.legacyTabId;
+                    if (!tabId) return null;
+                    const icon = buyerIconByTab[tabId];
+                    if (!icon) return null;
+                    return {
+                      id: tabId,
+                      label: dest.label,
+                      group: mod.group,
+                      icon,
+                      ...(tabId === 'bookings' ? { badgeCount: bookingsTotal } : {}),
+                    } as AppShellRailItem;
+                  })
+                )
+                .filter((item): item is AppShellRailItem => item !== null);
+              return [...mapped, ...offlineNavItem.map((it) => ({ ...it, group: 'Operations' }))];
+            })()
           : user.role === 'AGENCY'
             ? [
                 { id: 'agency-command', label: 'Agency Home', group: 'Dispatch', icon: <LayoutDashboard className="h-4 w-4" /> },
@@ -2883,6 +2907,95 @@ export function ProductShellView({
               )}
             </section>
           )}
+
+          {standalone && user.role === 'BUYER' && (() => {
+            const buyerDestById = new Map(
+              getVisibleRailModules('BUYER')
+                .flatMap((mod) => mod.destinations)
+                .map((dest) => [dest.id, dest])
+            );
+            const quickJumpTabs = ['detail', 'ot-corrections', 'invoices-gst', 'disputes'] as const;
+            const quickJumps = quickJumpTabs
+              .map((tabId) => {
+                const destId = resolveLegacyTabToDestinationId('BUYER', tabId);
+                const dest = destId ? buyerDestById.get(destId) : undefined;
+                if (!dest || !dest.legacyTabId) return null;
+                return { tabId: dest.legacyTabId, label: dest.label };
+              })
+              .filter((item): item is { tabId: string; label: string } => item !== null);
+            const activeBooking = detail?.booking ?? null;
+            const statusTone =
+              activeBooking?.status === 'CLOSED'
+                ? 'success'
+                : activeBooking?.status === 'CANCELLED'
+                  ? 'danger'
+                  : activeBooking?.status === 'ALLOCATED' || activeBooking?.status === 'OPEN'
+                    ? 'petrol'
+                    : 'neutral';
+            return (
+              <div
+                data-testid="buyer-event-context-bar"
+                className="bg-[var(--ao-surface)] border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+              >
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className="text-[11px] font-semibold uppercase text-[var(--ao-muted)]">
+                    Event Context
+                  </span>
+                  {activeBooking ? (
+                    <>
+                      <span
+                        data-testid="buyer-event-context-title"
+                        className="text-sm font-semibold text-[var(--ao-ink)] truncate"
+                      >
+                        {activeBooking.title}
+                      </span>
+                      <StatusPill tone={statusTone} label={activeBooking.status} mono showDot={false} />
+                    </>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        data-testid="buyer-event-context-empty"
+                        className="text-xs font-medium text-[var(--ao-ink-soft)]"
+                      >
+                        Select an event
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleShellNavSelect('bookings')}
+                        className="ao-focus min-h-11 px-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-tonal-soft)] text-xs font-medium text-[var(--ao-ink)] hover:bg-[var(--ao-hover-tint)]"
+                      >
+                        Bookings
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <nav
+                  aria-label="Event context quick jumps"
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  {quickJumps.map((jump) => {
+                    const isActive = effectiveNavId === jump.tabId;
+                    return (
+                      <button
+                        key={jump.tabId}
+                        type="button"
+                        data-testid={`buyer-ctx-jump-${jump.tabId}`}
+                        aria-current={isActive ? 'page' : undefined}
+                        onClick={() => handleShellNavSelect(jump.tabId)}
+                        className={`ao-focus min-h-11 px-3 rounded-[var(--ao-radius-md)] border text-xs font-medium transition-colors ${
+                          isActive
+                            ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
+                            : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
+                        }`}
+                      >
+                        {jump.label}
+                      </button>
+                    );
+                  })}
+                </nav>
+              </div>
+            );
+          })()}
 
           {standalone && effectiveNavId === 'command-centre' && user.role === 'ADMIN' &&
             renderLazyPanel(

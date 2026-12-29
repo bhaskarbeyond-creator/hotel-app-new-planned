@@ -135,8 +135,15 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
   const hasAuth = Boolean(authToken);
   const role = authUser?.role ?? null;
   const isAdmin = role === 'ADMIN';
+  const isBuyer = role === 'BUYER';
   const isWorker = role === 'WORKER';
   const canReadCommercial = hasAuth && !isWorker;
+  const showMarketplaceTabs = !isBuyer && !isWorker;
+  const canAccessMarketplace = hasAuth && showMarketplaceTabs;
+  const effectiveTab: CommercialTab =
+    !showMarketplaceTabs && (activeTab === 'ads' || activeTab === 'referrals')
+      ? 'invoices'
+      : activeTab;
 
   const switchTab = (next: CommercialTab) => {
     setActiveTab(next);
@@ -149,11 +156,11 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
 
   const trimmedLookup = balanceOrgLookup.trim();
   const validAdminLookup = isAdmin && UUID_RE.test(trimmedLookup);
-  const resourceKey = `${authUser?.tenantId ?? 'anon'}:${activeTab}:${sortKey}:${sortDir}:${cursor ?? ''}:${validAdminLookup ? trimmedLookup : ''}`;
+  const resourceKey = `${authUser?.tenantId ?? 'anon'}:${effectiveTab}:${sortKey}:${sortDir}:${cursor ?? ''}:${validAdminLookup ? trimmedLookup : ''}`;
 
   const invoicesRes = usePilotOpsResource<KeysetPage<GstInvoiceRecord>>({
-    authToken: canReadCommercial && activeTab === 'invoices' ? authToken : null,
-    enabled: canReadCommercial && activeTab === 'invoices',
+    authToken: canReadCommercial && effectiveTab === 'invoices' ? authToken : null,
+    enabled: canReadCommercial && effectiveTab === 'invoices',
     resourceKey,
     loader: (tok) => fetchGstInvoices(tok, { sort: sortKey, dir: sortDir, limit: 25, cursor }),
     schema: gstInvoicePageSchema,
@@ -161,8 +168,8 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
   });
 
   const notesRes = usePilotOpsResource<KeysetPage<GstAdjustmentNoteRecord>>({
-    authToken: canReadCommercial && activeTab === 'notes' ? authToken : null,
-    enabled: canReadCommercial && activeTab === 'notes',
+    authToken: canReadCommercial && effectiveTab === 'notes' ? authToken : null,
+    enabled: canReadCommercial && effectiveTab === 'notes',
     resourceKey,
     loader: (tok) => fetchGstAdjustmentNotes(tok, { sort: sortKey, dir: sortDir, limit: 25, cursor }),
     schema: gstAdjustmentNotePageSchema,
@@ -170,8 +177,8 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
   });
 
   const creditsRes = usePilotOpsResource<KeysetPage<ServiceCreditEntryRecord>>({
-    authToken: canReadCommercial && activeTab === 'credits' ? authToken : null,
-    enabled: canReadCommercial && activeTab === 'credits',
+    authToken: canReadCommercial && effectiveTab === 'credits' ? authToken : null,
+    enabled: canReadCommercial && effectiveTab === 'credits',
     resourceKey,
     loader: (tok) =>
       fetchServiceCredits(tok, {
@@ -185,7 +192,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
     previewData: null,
   });
 
-  const balanceEnabled = canReadCommercial && activeTab === 'credits' && (!isAdmin || validAdminLookup);
+  const balanceEnabled = canReadCommercial && effectiveTab === 'credits' && (!isAdmin || validAdminLookup);
   const balanceRes = usePilotOpsResource<ServiceCreditBalance>({
     authToken: balanceEnabled ? authToken : null,
     enabled: balanceEnabled,
@@ -196,8 +203,8 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
   });
 
   const adSlotsRes = usePilotOpsResource<KeysetPage<ApprovedAdSlotRecord>>({
-    authToken: hasAuth && activeTab === 'ads' ? authToken : null,
-    enabled: hasAuth && activeTab === 'ads',
+    authToken: canAccessMarketplace && effectiveTab === 'ads' ? authToken : null,
+    enabled: canAccessMarketplace && effectiveTab === 'ads',
     resourceKey,
     loader: (tok) => fetchApprovedAdSlots(tok, { sort: sortKey, dir: sortDir, limit: 25, cursor }),
     schema: approvedAdSlotPageSchema,
@@ -205,8 +212,8 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
   });
 
   const referralsRes = usePilotOpsResource<KeysetPage<ReferralAttributionRecord>>({
-    authToken: hasAuth && activeTab === 'referrals' ? authToken : null,
-    enabled: hasAuth && activeTab === 'referrals',
+    authToken: canAccessMarketplace && effectiveTab === 'referrals' ? authToken : null,
+    enabled: canAccessMarketplace && effectiveTab === 'referrals',
     resourceKey,
     loader: (tok) => fetchReferrals(tok, { sort: sortKey, dir: sortDir, limit: 25, cursor }),
     schema: referralPageSchema,
@@ -550,8 +557,12 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
     { id: 'invoices', label: 'GST Invoices', icon: FileSpreadsheet },
     { id: 'notes', label: 'Credit/Debit Notes', icon: FileMinus2 },
     { id: 'credits', label: 'Service Credits (Non-Cash)', icon: Coins },
-    { id: 'ads', label: 'Approved Ad Slots', icon: Megaphone },
-    { id: 'referrals', label: 'Referral Attribution', icon: UserPlus },
+    ...(showMarketplaceTabs
+      ? [
+          { id: 'ads' as const, label: 'Approved Ad Slots', icon: Megaphone },
+          { id: 'referrals' as const, label: 'Referral Attribution', icon: UserPlus },
+        ]
+      : []),
   ];
 
   const liveBadge = hasAuth ? COMMERCIAL_LIVE_BADGE : COMMERCIAL_OFFLINE_BADGE;
@@ -567,7 +578,9 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
             Commercial &amp; GST Ledger
           </h2>
           <p className="text-xs text-[var(--ao-muted)]">
-            Immutable Rule 46 GST serials (&le;16 chars), append-only CN/DN adjustments, closed-system non-cash credits, approved B2B ad slots, and first-intro referrals.
+            {isBuyer
+              ? 'Immutable Rule 46 GST serials (≤16 chars), append-only CN/DN adjustments, and closed-system non-cash service credits.'
+              : 'Immutable Rule 46 GST serials (≤16 chars), append-only CN/DN adjustments, closed-system non-cash credits, approved B2B ad slots, and first-intro referrals.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -584,10 +597,10 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
             key={id}
             type="button"
             role="tab"
-            aria-selected={activeTab === id}
+            aria-selected={effectiveTab === id}
             onClick={() => switchTab(id)}
             className={`ao-focus min-h-11 inline-flex items-center gap-1.5 px-3 rounded-[var(--ao-radius-md)] border text-xs font-medium transition-colors ${
-              activeTab === id
+              effectiveTab === id
                 ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
                 : 'bg-[var(--ao-surface)] text-[var(--ao-ink-soft)] border-[var(--ao-border-control)] hover:bg-[var(--ao-hover-tint)]'
             }`}
@@ -615,7 +628,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
         </div>
       )}
 
-      {activeTab === 'invoices' && (
+      {effectiveTab === 'invoices' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[var(--ao-tonal-soft)] border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-muted)]">
             <span>
@@ -779,7 +792,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
         </div>
       )}
 
-      {activeTab === 'notes' && (
+      {effectiveTab === 'notes' && (
         <div className="space-y-4">
           <p className="text-xs text-[var(--ao-muted)]">
             Credit notes (CN) and debit notes (DN) are append-only adjustments linked to an existing invoice — original invoices are never mutated.
@@ -876,7 +889,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
         </div>
       )}
 
-      {activeTab === 'credits' && (
+      {effectiveTab === 'credits' && (
         <div className="space-y-4">
           <div
             data-testid="non-cash-credits-notice"
@@ -997,7 +1010,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
         </div>
       )}
 
-      {activeTab === 'ads' && (
+      {showMarketplaceTabs && effectiveTab === 'ads' && (
         <div className="space-y-4">
           <div
             data-testid="approved-ad-slots-notice"
@@ -1091,7 +1104,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
         </div>
       )}
 
-      {activeTab === 'referrals' && (
+      {showMarketplaceTabs && effectiveTab === 'referrals' && (
         <div className="space-y-4">
           <p className="text-xs text-[var(--ao-muted)]">
             Append-only first-intro B2B attribution. Self-referrals and worker-funded referral commissions are blocked by schema and API rules.

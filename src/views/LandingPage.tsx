@@ -196,10 +196,13 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   ))}
                 </dl>
 
-                <ZeroFeeTrustShield
-                  label="₹0 worker fee forever · No worker wallet · Direct bank DBT"
-                  className="max-w-full"
-                />
+                <div className="max-w-full flex flex-wrap">
+                  <ZeroFeeTrustShield
+                    compact
+                    label="₹0 Worker Fee · Direct Bank DBT"
+                    className="max-w-full"
+                  />
+                </div>
               </SurfaceCard>
             </div>
           </div>
