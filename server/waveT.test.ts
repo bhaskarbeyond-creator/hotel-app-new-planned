@@ -149,11 +149,29 @@ test('[T-WAVE-T-OFFLINE-01] keyed HMAC-SHA256 OTP digest, collision-free cooldow
     assert.equal(verifyRes.status, 503);
     assert.equal(verifyRes.json.code, 'OTP_SECRET_MISSING');
 
-    process.env.SESSION_SECRET = 'fallback-session-secret';
-    assert.equal(resolveOtpHmacSecret(), 'fallback-session-secret');
+    // Rejects SESSION_SECRET fallback across all NODE_ENV values and rejects <32-byte OTP_HMAC_SECRET
+    process.env.SESSION_SECRET = '0123456789abcdef0123456789abcdef-session-secret';
+    assert.equal(resolveOtpHmacSecret(), null);
 
-    process.env.OTP_HMAC_SECRET = 'dedicated-otp-hmac-secret';
-    assert.equal(resolveOtpHmacSecret(), 'dedicated-otp-hmac-secret');
+    process.env.OTP_HMAC_SECRET = 'short-secret-under-32b';
+    assert.equal(resolveOtpHmacSecret(), null);
+
+    process.env.OTP_HMAC_SECRET = 'dedicated-otp-hmac-secret-at-least-32-bytes';
+    assert.equal(resolveOtpHmacSecret(), 'dedicated-otp-hmac-secret-at-least-32-bytes');
+
+    const unconfReqRes = await jsonReq(baseUrl, '/api/wave-r/auth/otp-request', {
+      method: 'POST',
+      body: { channel: 'PHONE', destination: '+91 98765 43210', tenantId },
+    });
+    assert.equal(unconfReqRes.status, 503);
+    assert.equal(unconfReqRes.json.code, 'OTP_DELIVERY_NOT_CONFIGURED');
+
+    const unconfVerifyRes = await jsonReq(baseUrl, '/api/wave-r/auth/otp-verify', {
+      method: 'POST',
+      body: { challengeId: tenantId, otp: '123456', tenantId },
+    });
+    assert.equal(unconfVerifyRes.status, 503);
+    assert.equal(unconfVerifyRes.json.code, 'OTP_DELIVERY_NOT_CONFIGURED');
   } finally {
     await stopServer(server);
     if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
@@ -332,50 +350,35 @@ test(
         );
       });
 
-      // A1: Two DIFFERENT phones ending in 3210 do NOT collide on 60s cooldown
-      const otp1 = await jsonReq(baseUrl, '/api/wave-r/auth/otp-request', {
-        method: 'POST',
-        body: { channel: 'PHONE', destination: '+91 98765 43210', tenantId: tenantA },
-      });
-      assert.equal(otp1.status, 201, `First phone OTP failed: ${JSON.stringify(otp1.json)}`);
-      assert.equal((otp1.json.data as Record<string, unknown>).maskedDestination, '****3210');
+      // A1: Two DIFFERENT phones ending in 3210 have distinct HMAC cooldown keys & OTP request fails closed (503) with ZERO DB inserts
+      const cooldownKey1 = computeCooldownKey(tenantA, 'PHONE', '+91 98765 43210', 'wave-t-32byte-otp-hmac-test-secret');
+      const cooldownKey2 = computeCooldownKey(tenantA, 'PHONE', '+91 99999 43210', 'wave-t-32byte-otp-hmac-test-secret');
+      assert.notEqual(cooldownKey1, cooldownKey2);
 
-      const otp2 = await jsonReq(baseUrl, '/api/wave-r/auth/otp-request', {
-        method: 'POST',
-        body: { channel: 'PHONE', destination: '+91 99999 43210', tenantId: tenantA },
-      });
-      assert.equal(
-        otp2.status,
-        201,
-        `Distinct phone ending in 3210 must NOT hit 429 cooldown: ${JSON.stringify(otp2.json)}`
-      );
-      assert.equal((otp2.json.data as Record<string, unknown>).maskedDestination, '****3210');
+      const prevWaveTOtpSecret = process.env.OTP_HMAC_SECRET;
+      try {
+        process.env.OTP_HMAC_SECRET = 'wave-t-32byte-otp-hmac-test-secret';
+        const otp1 = await jsonReq(baseUrl, '/api/wave-r/auth/otp-request', {
+          method: 'POST',
+          body: { channel: 'PHONE', destination: '+91 98765 43210', tenantId: tenantA },
+        });
+        assert.equal(otp1.status, 503);
+        assert.equal(otp1.json.code, 'OTP_DELIVERY_NOT_CONFIGURED');
+      } finally {
+        if (prevWaveTOtpSecret === undefined) delete process.env.OTP_HMAC_SECRET;
+        else process.env.OTP_HMAC_SECRET = prevWaveTOtpSecret;
+      }
 
-      // Re-requesting the FIRST phone MUST still hit 429 COOLDOWN_ACTIVE
-      const otp1Repeat = await jsonReq(baseUrl, '/api/wave-r/auth/otp-request', {
-        method: 'POST',
-        body: { channel: 'PHONE', destination: '919876543210', tenantId: tenantA },
-      });
-      assert.equal(otp1Repeat.status, 429);
-      assert.equal(otp1Repeat.json.code, 'COOLDOWN_ACTIVE');
-
-      // Verify DB stores 64-hex HMAC destination_hmac and zero raw phone
-      const hmacRows = await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (c) => {
+      const otpInsertedRows = await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (c) => {
         const q = await c.query(
-          `SELECT destination_masked, destination_hmac, otp_sha256
+          `SELECT COUNT(*)::int AS cnt
            FROM atithi_product_v1.auth_otp_challenges
            WHERE tenant_id = $1`,
           [tenantA]
         );
-        return q.rows as Array<{ destination_masked: string; destination_hmac: string; otp_sha256: string }>;
+        return Number(q.rows[0]?.cnt ?? 0);
       });
-      assert.equal(hmacRows.length, 2);
-      assert.notEqual(hmacRows[0].destination_hmac, hmacRows[1].destination_hmac);
-      for (const r of hmacRows) {
-        assert.equal(r.destination_masked, '****3210');
-        assert.match(r.destination_hmac, /^[0-9a-f]{64}$/);
-        assert.match(r.otp_sha256, /^[0-9a-f]{64}$/);
-      }
+      assert.equal(otpInsertedRows, 0);
 
       // Wave P: Unassigned AGENCY POST /corrections -> 403 AGENCY_NOT_ASSIGNED
       const deniedCorrection = await jsonReq(baseUrl, '/api/v1/core-ops/corrections', {

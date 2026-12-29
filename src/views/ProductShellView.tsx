@@ -737,7 +737,7 @@ export function ProductShellView({
   const handleRequestOtp = async () => {
     const dest = otpDest.trim();
     if (!dest) {
-      setOtpError('Enter a phone number for sandbox OTP.');
+      setOtpError('Enter a phone number.');
       return;
     }
     setOtpBusy(true);
@@ -755,19 +755,19 @@ export function ProductShellView({
       setOtpMaskedDest(res.data.maskedDestination);
       const msLeft = new Date(res.data.cooldownUntil).getTime() - Date.now();
       setOtpCooldownSec(msLeft > 0 ? Math.ceil(msLeft / 1000) : 30);
-      setOtpMsg(`Sandbox OTP queued for ${res.data.maskedDestination}.`);
+      setOtpMsg('SMS verification unavailable. Sign in with your password.');
     } else {
       if (res.status === 429) {
         setOtpCooldownSec(30);
         setApiError({ status: 429, code: res.code, message: res.error, retryAfterSec: 30 });
       }
-      setOtpError(res.error);
+      setOtpError(res.status === 503 ? 'SMS verification unavailable. Sign in with your password.' : res.error);
     }
   };
 
   const handleVerifyOtp = async () => {
     if (!otpChallengeId || otpCode.trim().length < 4) {
-      setOtpError('Enter the verification code sent to your sandbox destination.');
+      setOtpError('SMS verification unavailable. Sign in with your password.');
       return;
     }
     setOtpBusy(true);
@@ -780,9 +780,9 @@ export function ProductShellView({
     setOtpBusy(false);
     if (res.ok) {
       setOtpVerified(true);
-      setOtpMsg(`Sandbox phone verified for ${res.data.maskedDestination}. Sign in with your password above to start a live session.`);
+      setOtpMsg('SMS verification unavailable. Sign in with your password.');
     } else {
-      setOtpError(res.error);
+      setOtpError(res.status === 503 ? 'SMS verification unavailable. Sign in with your password.' : res.error);
     }
   };
 
@@ -2725,11 +2725,11 @@ export function ProductShellView({
               {renderLoginFields()}
               <details data-testid="login-otp-sandbox-toggle" className="pt-2 border-t border-[var(--ao-border)]">
                 <summary className="ao-focus cursor-pointer text-xs font-medium text-[var(--ao-petrol)] hover:text-[var(--ao-ink)] min-h-11 flex items-center rounded-[var(--ao-radius-sm)]">
-                  Sign in with Phone OTP (Sandbox)
+                  Phone OTP verification
                 </summary>
                 <div className="pt-2 space-y-2.5">
                   <p className="text-xs text-[var(--ao-muted)]">
-                    Verifies masked phone challenges in sandbox mode only. No SMS is dispatched and no OTP is stored locally.
+                    SMS verification unavailable. Sign in with your password.
                   </p>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <input
@@ -2737,7 +2737,7 @@ export function ProductShellView({
                       value={otpDest}
                       onChange={(e) => setOtpDest(e.target.value)}
                       placeholder="+91 98XXXXXX10"
-                      aria-label="Sandbox phone number"
+                      aria-label="Phone number"
                       className="ao-focus flex-1 min-h-11 px-3 text-xs border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
                     />
                     <Button
@@ -2758,7 +2758,7 @@ export function ProductShellView({
                         value={otpCode}
                         onChange={(e) => setOtpCode(e.target.value)}
                         placeholder={`OTP for ${otpMaskedDest ?? 'phone'}`}
-                        aria-label="Sandbox OTP code"
+                        aria-label="OTP verification code"
                         className="ao-focus flex-1 min-h-11 px-3 text-xs font-mono border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
                       />
                       <Button

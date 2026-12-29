@@ -93,7 +93,6 @@ export const otpRequestResponseSchema = z.object({
   maskedDestination: nonEmptyStr,
   cooldownUntil: nonEmptyStr,
   expiresAt: nonEmptyStr,
-  sandboxMode: z.literal(true),
 });
 export type OtpRequestResponse = z.infer<typeof otpRequestResponseSchema>;
 
@@ -102,7 +101,6 @@ export const otpVerifyResponseSchema = z.object({
   status: z.literal('VERIFIED'),
   maskedDestination: nonEmptyStr,
   verifiedAt: nonEmptyStr,
-  sandboxMode: z.literal(true),
 });
 export type OtpVerifyResponse = z.infer<typeof otpVerifyResponseSchema>;
 

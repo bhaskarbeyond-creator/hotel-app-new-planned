@@ -38,6 +38,7 @@ import {
   type ProductApiContext,
   type ProductRole,
 } from './productApi';
+import { getProviderAdapter } from './adapters/index';
 
 const WAVE_R_PREFIX = '/api/wave-r/';
 const MAX_BODY_BYTES = 16 * 1024;
@@ -102,18 +103,25 @@ export function clearWaveRRestrictedDbRoleCacheForPool(pool: QueryablePool): voi
   verifiedRoleCache.delete(pool);
 }
 
-const DEV_TEST_OTP_HMAC_FALLBACK = 'atithi-dev-only-otp-hmac-key-not-for-prod';
+export const MIN_OTP_HMAC_SECRET_BYTES = 32;
 
 /**
- * Resolves the keyed HMAC-SHA256 secret for OTP digests and cooldown keys.
- * Fails closed (returns null -> 503 OTP_SECRET_MISSING) in production when neither
- * OTP_HMAC_SECRET nor SESSION_SECRET is configured.
+ * Resolves the dedicated keyed HMAC-SHA256 secret (`OTP_HMAC_SECRET`) for OTP digests and cooldown keys.
+ * Strictly fails closed (returns null -> 503 OTP_SECRET_MISSING) unless `OTP_HMAC_SECRET`
+ * is at least 32 UTF-8 bytes and non-placeholder, with ZERO SESSION_SECRET or dev fallback
+ * regardless of NODE_ENV.
  */
 export function resolveOtpHmacSecret(): string | null {
-  const configured = process.env.OTP_HMAC_SECRET?.trim() || process.env.SESSION_SECRET?.trim();
-  if (configured && configured.length > 0) return configured;
-  if (process.env.NODE_ENV === 'production') return null;
-  return DEV_TEST_OTP_HMAC_FALLBACK;
+  const raw = process.env.OTP_HMAC_SECRET;
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || Buffer.byteLength(trimmed, 'utf8') < MIN_OTP_HMAC_SECRET_BYTES) {
+    return null;
+  }
+  if (/^(changeme|placeholder|todo|your[_-].*|<.*>)$/i.test(trimmed)) {
+    return null;
+  }
+  return trimmed;
 }
 
 /**
@@ -614,88 +622,28 @@ export async function handleWaveRRequest(
         return true;
       }
 
-      const pool = await requireSafePool(res, ctx);
-      if (!pool) return true;
-
-      const otpCode = String(crypto.randomInt(100000, 1000000));
-      const otpHash = hashOtpDigest(otpCode, otpSecret);
-      const cooldownKey = computeCooldownKey(
-        tenantId,
-        parsed.data.channel,
-        parsed.data.destination,
-        otpSecret
-      );
-
-      const outcome = await withTenantTx(
-        pool,
-        { tenantId, role: ctx.txRole },
-        async (c) => {
-          await c.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [cooldownKey]);
-
-          const recent = await c.query(
-            `SELECT cooldown_until
-             FROM atithi_product_v1.auth_otp_challenges
-             WHERE tenant_id = $1
-               AND channel = $2
-               AND destination_hmac = $3
-               AND cooldown_until > now()
-             ORDER BY cooldown_until DESC
-             LIMIT 1`,
-            [tenantId, parsed.data.channel, cooldownKey]
-          );
-          if (recent.rows.length > 0) {
-            const cdMs = Date.parse(String(recent.rows[0].cooldown_until));
-            const retryAfterSec = Math.max(1, Math.ceil((cdMs - Date.now()) / 1000));
-            return { kind: 'COOLDOWN' as const, retryAfterSec };
-          }
-
-          const inserted = await c.query(
-            `INSERT INTO atithi_product_v1.auth_otp_challenges
-               (tenant_id, channel, destination_masked, destination_hmac, otp_sha256, attempts, max_attempts, cooldown_until, expires_at, status)
-             VALUES ($1, $2, $3, $4, $5, 0, $6, now() + ($7 || ' seconds')::interval, now() + ($8 || ' seconds')::interval, 'PENDING')
-             RETURNING id, channel, destination_masked, cooldown_until::text AS cooldown_until, expires_at::text AS expires_at`,
-            [
-              tenantId,
-              parsed.data.channel,
-              destinationMasked,
-              cooldownKey,
-              otpHash,
-              OTP_MAX_ATTEMPTS,
-              String(OTP_COOLDOWN_SECONDS),
-              String(OTP_TTL_SECONDS),
-            ]
-          );
-          const row = inserted.rows[0];
-          return {
-            kind: 'CREATED' as const,
-            data: {
-              challengeId: String(row.id),
-              channel: String(row.channel),
-              maskedDestination: String(row.destination_masked),
-              cooldownUntil: new Date(String(row.cooldown_until)).toISOString(),
-              expiresAt: new Date(String(row.expires_at)).toISOString(),
-              sandboxMode: true as const,
-            },
-          };
-        }
-      );
-
-      if (outcome.kind === 'COOLDOWN') {
+      // V4-08EXT-REV2 P0-01: Fail closed with ZERO auth_otp_challenges inserts until a real SMS delivery provider is verified.
+      const smsAdapter = getProviderAdapter('SMS_OTP');
+      if (!smsAdapter.isReady()) {
         sendErr(
           res,
-          429,
-          'COOLDOWN_ACTIVE',
-          `Please wait ${outcome.retryAfterSec}s before requesting another code`,
-          { retryAfterSec: outcome.retryAfterSec }
+          503,
+          'OTP_DELIVERY_NOT_CONFIGURED',
+          'SMS verification unavailable. Sign in with your password.'
         );
         return true;
       }
 
-      sendOk(res, 201, outcome.data);
+      sendErr(
+        res,
+        503,
+        'OTP_DELIVERY_NOT_CONFIGURED',
+        'SMS verification unavailable. Sign in with your password.'
+      );
       return true;
     }
 
-    // ── A2: OTP Verify (timingSafeEqual SHA-256, expiry, lockout) ───────────
+    // ── A2: OTP Verify (fail-closed until real SMS OTP delivery provider exists) ──
     if (subpath === 'auth/otp-verify') {
       if (method !== 'POST') {
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
@@ -725,113 +673,24 @@ export async function handleWaveRRequest(
         return true;
       }
 
-      const pool = await requireSafePool(res, ctx);
-      if (!pool) return true;
-
-      const candidateHash = hashOtpDigest(parsed.data.otp, otpSecret);
-
-      const outcome = await withTenantTx(
-        pool,
-        { tenantId, role: ctx.txRole },
-        async (c) => {
-          const q = await c.query(
-            `SELECT id, destination_masked, otp_sha256, attempts, max_attempts,
-                    expires_at::text AS expires_at, consumed_at, status,
-                    (expires_at <= now()) AS is_expired
-             FROM atithi_product_v1.auth_otp_challenges
-             WHERE tenant_id = $1 AND id = $2
-             FOR UPDATE`,
-            [tenantId, parsed.data.challengeId]
-          );
-          if (q.rows.length === 0) {
-            return { kind: 'NOT_FOUND' as const };
-          }
-          const row = q.rows[0];
-          const status = String(row.status);
-          const attempts = Number(row.attempts);
-          const maxAttempts = Number(row.max_attempts);
-          const maskedDestination = String(row.destination_masked);
-
-          if (status === 'VERIFIED' || row.consumed_at !== null) {
-            return { kind: 'CONSUMED' as const };
-          }
-          if (status === 'LOCKED' || attempts >= maxAttempts) {
-            return { kind: 'LOCKED' as const };
-          }
-          if (status === 'EXPIRED' || Boolean(row.is_expired)) {
-            await c.query(
-              `UPDATE atithi_product_v1.auth_otp_challenges
-               SET status = 'EXPIRED'
-               WHERE tenant_id = $1 AND id = $2`,
-              [tenantId, parsed.data.challengeId]
-            );
-            return { kind: 'EXPIRED' as const };
-          }
-
-          const matches = safeEqualSha256Hex(candidateHash, String(row.otp_sha256));
-          const nextAttempts = attempts + 1;
-          if (!matches) {
-            const lockedNow = nextAttempts >= maxAttempts;
-            await c.query(
-              `UPDATE atithi_product_v1.auth_otp_challenges
-               SET attempts = $3,
-                   status = CASE WHEN $4 THEN 'LOCKED' ELSE status END
-               WHERE tenant_id = $1 AND id = $2`,
-              [tenantId, parsed.data.challengeId, nextAttempts, lockedNow]
-            );
-            if (lockedNow) {
-              return { kind: 'LOCKED' as const };
-            }
-            return {
-              kind: 'INVALID' as const,
-              attemptsRemaining: Math.max(0, maxAttempts - nextAttempts),
-            };
-          }
-
-          const updated = await c.query(
-            `UPDATE atithi_product_v1.auth_otp_challenges
-             SET attempts = $3,
-                 status = 'VERIFIED',
-                 consumed_at = now()
-             WHERE tenant_id = $1 AND id = $2
-             RETURNING consumed_at::text AS consumed_at`,
-            [tenantId, parsed.data.challengeId, nextAttempts]
-          );
-          return {
-            kind: 'VERIFIED' as const,
-            data: {
-              challengeId: parsed.data.challengeId,
-              status: 'VERIFIED' as const,
-              maskedDestination,
-              verifiedAt: new Date(String(updated.rows[0].consumed_at)).toISOString(),
-              sandboxMode: true as const,
-            },
-          };
-        }
-      );
-
-      switch (outcome.kind) {
-        case 'NOT_FOUND':
-          sendErr(res, 404, 'CHALLENGE_NOT_FOUND', 'Verification challenge not found');
-          return true;
-        case 'CONSUMED':
-          sendErr(res, 409, 'CHALLENGE_ALREADY_CONSUMED', 'This verification code has already been used');
-          return true;
-        case 'LOCKED':
-          sendErr(res, 423, 'CHALLENGE_LOCKED', 'Maximum attempts reached; request a new code');
-          return true;
-        case 'EXPIRED':
-          sendErr(res, 410, 'CHALLENGE_EXPIRED', 'Verification code has expired; request a new code');
-          return true;
-        case 'INVALID':
-          sendErr(res, 401, 'INVALID_OTP', 'Incorrect verification code', {
-            attemptsRemaining: outcome.attemptsRemaining,
-          });
-          return true;
-        case 'VERIFIED':
-          sendOk(res, 200, outcome.data);
-          return true;
+      const smsAdapter = getProviderAdapter('SMS_OTP');
+      if (!smsAdapter.isReady()) {
+        sendErr(
+          res,
+          503,
+          'OTP_DELIVERY_NOT_CONFIGURED',
+          'SMS verification unavailable. Sign in with your password.'
+        );
+        return true;
       }
+
+      sendErr(
+        res,
+        503,
+        'OTP_DELIVERY_NOT_CONFIGURED',
+        'SMS verification unavailable. Sign in with your password.'
+      );
+      return true;
     }
 
     // ── Remaining routes strictly require durable product session ───────────

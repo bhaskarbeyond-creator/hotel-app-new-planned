@@ -14,7 +14,37 @@ export type PayoutDispatchOutcome =
   | { status: 'SUCCEEDED'; providerUtr: string }
   | { status: 'RETRYABLE_FAILURE'; error: string }
   | { status: 'PERMANENT_FAILURE'; error: string }
-  | { status: 'AMBIGUOUS_OUTCOME'; error: string };
+  | { status: 'AMBIGUOUS_OUTCOME'; error: string }
+  | { status: 'NOT_DISPATCHED'; error: string };
+
+export const PRE_DISPATCH_REJECTION_CODES = new Set([
+  'PROVIDER_NOT_CONFIGURED',
+  'PROVIDER_DISPATCH_DISABLED',
+  'LIVE_RAZORPAYX_NOT_ENABLED_IN_SANDBOX',
+]);
+
+export class PayoutPreDispatchError extends Error {
+  readonly code: 'PROVIDER_NOT_CONFIGURED' | 'PROVIDER_DISPATCH_DISABLED' | string;
+
+  constructor(code: string, message?: string) {
+    super(message ?? code);
+    this.name = 'PayoutPreDispatchError';
+    this.code = code;
+  }
+}
+
+function isProvenPreDispatchError(err: unknown): boolean {
+  if (err instanceof PayoutPreDispatchError) return true;
+  if (typeof err === 'object' && err !== null && 'code' in err) {
+    const codeVal = String((err as { code?: unknown }).code ?? '').trim();
+    if (PRE_DISPATCH_REJECTION_CODES.has(codeVal)) return true;
+  }
+  if (err instanceof Error) {
+    const msg = err.message.trim();
+    return PRE_DISPATCH_REJECTION_CODES.has(msg);
+  }
+  return false;
+}
 
 export type PayoutLookupOutcome =
   | 'NOT_FOUND'
@@ -72,10 +102,13 @@ export class RazorpayXSandboxAdapter implements PayoutProviderAdapter {
 
   async dispatchPayout(_job: PayoutJob, _signal?: AbortSignal): Promise<PayoutDispatchOutcome> {
     if (!this.isConfigured()) {
-      throw new Error('PROVIDER_NOT_CONFIGURED');
+      throw new PayoutPreDispatchError('PROVIDER_NOT_CONFIGURED');
     }
-    // Live RazorpayX HTTP egress requires explicit Stage 4C external gateway enablement.
-    throw new Error('LIVE_RAZORPAYX_NOT_ENABLED_IN_SANDBOX');
+    // Live RazorpayX HTTP egress requires explicit external gateway enablement.
+    throw new PayoutPreDispatchError(
+      'PROVIDER_DISPATCH_DISABLED',
+      'LIVE_RAZORPAYX_NOT_ENABLED_IN_SANDBOX'
+    );
   }
 }
 
@@ -99,6 +132,7 @@ export interface PayoutDispatchCycleSummary {
   retryWaitIds: string[];
   failedPermanentIds: string[];
   ambiguousQuarantinedIds: string[];
+  notDispatchedIds: string[];
   staleRejectedIds: string[];
 }
 
@@ -142,7 +176,17 @@ async function dispatchWithTimeout(
       }),
     ]);
   } catch (err) {
-    // P0-01: Any thrown error / abort / network fault MUST be treated as AMBIGUOUS_OUTCOME (never blind retry).
+    // Proven pre-dispatch rejections (provider unconfigured or dispatch disabled before any egress call)
+    // must return NOT_DISPATCHED so the fenced claim is released without burning attempts or quarantining.
+    if (isProvenPreDispatchError(err)) {
+      const code =
+        err instanceof PayoutPreDispatchError ? err.code : err instanceof Error ? err.message : 'PROVIDER_NOT_CONFIGURED';
+      return {
+        status: 'NOT_DISPATCHED',
+        error: sanitizeDiagnosticError(code),
+      };
+    }
+    // P0-01: Any post-dispatch / runtime / abort / network fault MUST be treated as AMBIGUOUS_OUTCOME (never blind retry).
     return {
       status: 'AMBIGUOUS_OUTCOME',
       error: sanitizeDiagnosticError(err instanceof Error ? err.message : 'ADAPTER_ERROR'),
@@ -254,6 +298,36 @@ async function transitionToRetryWait(
   });
 }
 
+async function releaseClaimNotDispatched(
+  pool: QueryablePool,
+  tenantId: string,
+  job: PayoutJob,
+  workerId: string,
+  diag: string
+): Promise<boolean> {
+  return withTenantTx(pool, { tenantId }, async (client) => {
+    const res = await client.query<{ id: string }>(
+      `UPDATE atithi_v14.payout_outbox
+       SET status = CASE WHEN attempts <= 1 THEN 'PENDING' ELSE 'RETRY_WAIT' END,
+           attempts = GREATEST(0, attempts - 1),
+           next_attempt_at = now(),
+           lease_expires_at = NULL,
+           claim_owner = NULL,
+           last_error = ${appendLastErrorSql()}
+       WHERE tenant_id = $1
+         AND id = $2::uuid
+         AND status = 'DISPATCHING'
+         AND claim_generation = $3
+         AND claim_owner = $4
+         AND lease_expires_at IS NOT NULL
+         AND lease_expires_at > NOW()
+       RETURNING id`,
+      [tenantId, job.id, job.claimGeneration, workerId, diag]
+    );
+    return (res.rowCount ?? 0) > 0;
+  });
+}
+
 async function transitionToDeadLetter(
   pool: QueryablePool,
   tenantId: string,
@@ -347,6 +421,7 @@ export async function runPayoutDispatchCycle(
     retryWaitIds: [],
     failedPermanentIds: [],
     ambiguousQuarantinedIds: [],
+    notDispatchedIds: [],
     staleRejectedIds: [],
   });
 
@@ -385,6 +460,7 @@ export async function runPayoutDispatchCycle(
   const retryWaitIds: string[] = [];
   const failedPermanentIds: string[] = [];
   const ambiguousQuarantinedIds: string[] = [];
+  const notDispatchedIds: string[] = [];
   const staleRejectedIds: string[] = [];
 
   const quarantineJob = async (job: PayoutJob, reason: string): Promise<void> => {
@@ -482,6 +558,25 @@ export async function runPayoutDispatchCycle(
 
     let outcome = await dispatchWithTimeout(adapter, job, dispatchTimeoutMs);
 
+    // Proven pre-dispatch rejection (e.g. PROVIDER_NOT_CONFIGURED / PROVIDER_DISPATCH_DISABLED):
+    // Release fenced claim cleanly without burning attempts or quarantining to DEAD_LETTER.
+    if (outcome.status === 'NOT_DISPATCHED') {
+      const preDiag = sanitizeDiagnosticError(outcome.error);
+      const released = await releaseClaimNotDispatched(
+        pool,
+        normalizedTenantId,
+        job,
+        cleanWorkerId,
+        preDiag
+      );
+      if (released) {
+        notDispatchedIds.push(job.id);
+      } else {
+        staleRejectedIds.push(job.id);
+      }
+      continue;
+    }
+
     // P0-01: Resolve AMBIGUOUS_OUTCOME via bounded lookupPayoutStatus or quarantine to DEAD_LETTER (never blind retry!)
     if (outcome.status === 'AMBIGUOUS_OUTCOME') {
       const initialDiag = sanitizeDiagnosticError(outcome.error);
@@ -566,6 +661,7 @@ export async function runPayoutDispatchCycle(
     retryWaitIds,
     failedPermanentIds,
     ambiguousQuarantinedIds,
+    notDispatchedIds,
     staleRejectedIds,
   };
 }

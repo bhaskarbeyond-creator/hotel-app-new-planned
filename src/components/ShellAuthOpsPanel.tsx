@@ -325,12 +325,10 @@ export default function ShellAuthOpsPanel({
       setMaskedDest(res.data.maskedDestination);
       setCooldownUntilMs(Date.parse(res.data.cooldownUntil));
       setNowMs(Date.now());
-      setStatusMsg(
-        `Sandbox challenge created for ${res.data.maskedDestination}. No external SMS or email was sent.`
-      );
+      setStatusMsg('SMS verification unavailable. Sign in with your password.');
       setOtpDestination('');
     } else {
-      setErrorMsg(res.error);
+      setErrorMsg(res.status === 503 ? 'SMS verification unavailable. Sign in with your password.' : res.error);
     }
   };
 
@@ -722,13 +720,12 @@ export default function ShellAuthOpsPanel({
         </div>
       )}
 
-      {/* A1: Masked OTP Request (honest sandbox notice) */}
+      {/* A1: Masked OTP Request (honest availability notice) */}
       {activeTab === 'A1' && (
         <form onSubmit={handleRequestOtp} className="space-y-3">
           <div className="p-3 bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-warn-fg)]">
-            <strong>Sandbox OTP Mode:</strong> Only a hashed code and last-4 masked destination are
-            stored. No live SMS or email is dispatched, and the one-time code is never returned to
-            the browser.
+            <strong>SMS Verification Unavailable:</strong> Live SMS OTP delivery is not configured.
+            Sign in with your password.
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
@@ -785,7 +782,7 @@ export default function ShellAuthOpsPanel({
           >
             {cooldownRemainingSec > 0
               ? `Resend available in ${cooldownRemainingSec}s`
-              : 'Request Sandbox OTP'}
+              : 'Request Verification Code'}
           </Button>
         </form>
       )}

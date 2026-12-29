@@ -49,7 +49,6 @@ import {
   WAVE_R_DB_ROLE_CACHE_TTL_MS,
   clearWaveRRestrictedDbRoleCacheForPool,
   handleWaveRRequest,
-  hashOtpDigest,
   maskOtpDestination,
   safeEqualSha256Hex,
   scrubClientErrorMessage,
@@ -257,7 +256,7 @@ test('[T-WAVE-R-OFFLINE-01] Wave R scrubber, masking, CLOCK_QR allowlist, auth/R
     const nonAdminErrList = await jsonReq(baseUrl, '/api/wave-r/client-errors', { token: workerTok });
     assert.equal(nonAdminErrList.status, 403);
 
-    // OTP validation checks (no DB hit needed for malformed inputs)
+    // OTP validation checks (400 malformed inputs) and fail-closed 503 without SMS provider / OTP_HMAC_SECRET
     const badOtpReq = await jsonReq(baseUrl, '/api/wave-r/auth/otp-request', {
       method: 'POST',
       body: { channel: 'PHONE', destination: '123', tenantId: TENANT_A },
@@ -276,6 +275,28 @@ test('[T-WAVE-R-OFFLINE-01] Wave R scrubber, masking, CLOCK_QR allowlist, auth/R
       body: { challengeId: ADMIN_A, otp: 'abcdef', tenantId: TENANT_A },
     });
     assert.equal(badOtpVerify.status, 400);
+
+    const prevOtpSecret = process.env.OTP_HMAC_SECRET;
+    try {
+      delete process.env.OTP_HMAC_SECRET;
+      const missingSecretOtp = await jsonReq(baseUrl, '/api/wave-r/auth/otp-request', {
+        method: 'POST',
+        body: { channel: 'PHONE', destination: '+91 98765 43210', tenantId: TENANT_A },
+      });
+      assert.equal(missingSecretOtp.status, 503);
+      assert.equal(missingSecretOtp.json.code, 'OTP_SECRET_MISSING');
+
+      process.env.OTP_HMAC_SECRET = 'wave-r-dedicated-otp-hmac-secret-32-bytes!';
+      const unconfiguredSmsOtp = await jsonReq(baseUrl, '/api/wave-r/auth/otp-request', {
+        method: 'POST',
+        body: { channel: 'PHONE', destination: '+91 98765 43210', tenantId: TENANT_A },
+      });
+      assert.equal(unconfiguredSmsOtp.status, 503);
+      assert.equal(unconfiguredSmsOtp.json.code, 'OTP_DELIVERY_NOT_CONFIGURED');
+    } finally {
+      if (prevOtpSecret === undefined) delete process.env.OTP_HMAC_SECRET;
+      else process.env.OTP_HMAC_SECRET = prevOtpSecret;
+    }
 
     // 4-role enforcement: CONTEXT_ROLE_CODES excludes OPERATOR & switch-context rejects OPERATOR with 403 CONTEXT_NOT_ASSIGNED
     assert.deepEqual([...CONTEXT_ROLE_CODES], ['ADMIN', 'BUYER', 'AGENCY', 'WORKER']);
@@ -478,101 +499,38 @@ test(
         });
       });
 
-      // A1: OTP request stores strictly SHA-256 + masked last-4, NEVER returns raw OTP
-      const otpReq = await jsonReq(baseUrl, '/api/wave-r/auth/otp-request', {
-        method: 'POST',
-        body: { channel: 'PHONE', destination: '+91 98765 43210', tenantId: tenantA },
-      });
-      assert.equal(otpReq.status, 201);
-      const challenge = otpReq.json.data as Record<string, unknown>;
-      assert.equal(challenge.maskedDestination, '****3210');
-      assert.equal(challenge.sandboxMode, true);
-      assert.equal('otp' in challenge, false);
-      assert.equal('otpSha256' in challenge, false);
-
-      // Immediate resend hits 429 COOLDOWN_ACTIVE with retryAfterSec
-      const otpCooldown = await jsonReq(baseUrl, '/api/wave-r/auth/otp-request', {
-        method: 'POST',
-        body: { channel: 'PHONE', destination: '+91 98765 43210', tenantId: tenantA },
-      });
-      assert.equal(otpCooldown.status, 429);
-      assert.equal(otpCooldown.json.code, 'COOLDOWN_ACTIVE');
-      assert.ok(Number(otpCooldown.json.retryAfterSec) >= 1);
-
-      // Verify DB row stores strictly 64-hex hash and masked destination
-      const challengeId = String(challenge.challengeId);
-      const storedRow = await withTenantTx(pool, { tenantId: tenantA }, async (c) => {
-        const q = await c.query(
-          `SELECT destination_masked, otp_sha256, status
-           FROM atithi_product_v1.auth_otp_challenges
-           WHERE tenant_id = $1 AND id = $2`,
-          [tenantA, challengeId]
-        );
-        return q.rows[0] as { destination_masked: string; otp_sha256: string; status: string };
-      });
-      assert.equal(storedRow.destination_masked, '****3210');
-      assert.match(storedRow.otp_sha256, /^[0-9a-f]{64}$/);
-      assert.equal(storedRow.status, 'PENDING');
-
-      // A2: 5 wrong attempts lock the challenge (423 CHALLENGE_LOCKED)
-      for (let i = 1; i <= 4; i += 1) {
-        const wrong = await jsonReq(baseUrl, '/api/wave-r/auth/otp-verify', {
+      // A1 / A2: OTP endpoints fail closed (503) with ZERO auth_otp_challenges inserts until SMS provider exists
+      const prevPgOtpSecret = process.env.OTP_HMAC_SECRET;
+      try {
+        process.env.OTP_HMAC_SECRET = 'wave-r-pg16-dedicated-otp-hmac-secret-32b';
+        const otpReq = await jsonReq(baseUrl, '/api/wave-r/auth/otp-request', {
           method: 'POST',
-          body: { challengeId, otp: '000000', tenantId: tenantA },
+          body: { channel: 'PHONE', destination: '+91 98765 43210', tenantId: tenantA },
         });
-        assert.equal(wrong.status, 401);
-        assert.equal(wrong.json.code, 'INVALID_OTP');
+        assert.equal(otpReq.status, 503);
+        assert.equal(otpReq.json.code, 'OTP_DELIVERY_NOT_CONFIGURED');
+
+        const otpVerify = await jsonReq(baseUrl, '/api/wave-r/auth/otp-verify', {
+          method: 'POST',
+          body: { challengeId: adminA, otp: '246810', tenantId: tenantA },
+        });
+        assert.equal(otpVerify.status, 503);
+        assert.equal(otpVerify.json.code, 'OTP_DELIVERY_NOT_CONFIGURED');
+      } finally {
+        if (prevPgOtpSecret === undefined) delete process.env.OTP_HMAC_SECRET;
+        else process.env.OTP_HMAC_SECRET = prevPgOtpSecret;
       }
-      const fifth = await jsonReq(baseUrl, '/api/wave-r/auth/otp-verify', {
-        method: 'POST',
-        body: { challengeId, otp: '000000', tenantId: tenantA },
-      });
-      assert.equal(fifth.status, 423);
-      assert.equal(fifth.json.code, 'CHALLENGE_LOCKED');
 
-      // A2: Exact timingSafeEqual success path on a seeded known OTP hash
-      const knownOtp = '246810';
-      const knownChallengeId = await withTenantTx(pool, { tenantId: tenantA }, async (c) => {
-        const ins = await c.query(
-          `INSERT INTO atithi_product_v1.auth_otp_challenges
-             (tenant_id, channel, destination_masked, otp_sha256, attempts, max_attempts, cooldown_until, expires_at, status)
-           VALUES ($1, 'EMAIL', '****st01', $2, 0, 5, now() + interval '60 seconds', now() + interval '5 minutes', 'PENDING')
-           RETURNING id`,
-          [tenantA, hashOtpDigest(knownOtp)]
+      const challengeCount = await withTenantTx(pool, { tenantId: tenantA }, async (c) => {
+        const q = await c.query(
+          `SELECT COUNT(*)::int AS cnt
+           FROM atithi_product_v1.auth_otp_challenges
+           WHERE tenant_id = $1`,
+          [tenantA]
         );
-        return String(ins.rows[0].id);
+        return Number(q.rows[0]?.cnt ?? 0);
       });
-      const verified = await jsonReq(baseUrl, '/api/wave-r/auth/otp-verify', {
-        method: 'POST',
-        body: { challengeId: knownChallengeId, otp: knownOtp, tenantId: tenantA },
-      });
-      assert.equal(verified.status, 200);
-      assert.equal((verified.json.data as Record<string, unknown>).status, 'VERIFIED');
-
-      // Replay of consumed challenge -> 409
-      const replay = await jsonReq(baseUrl, '/api/wave-r/auth/otp-verify', {
-        method: 'POST',
-        body: { challengeId: knownChallengeId, otp: knownOtp, tenantId: tenantA },
-      });
-      assert.equal(replay.status, 409);
-
-      // A2: Expired challenge returns 410 CHALLENGE_EXPIRED
-      const expiredChallengeId = await withTenantTx(pool, { tenantId: tenantA }, async (c) => {
-        const ins = await c.query(
-          `INSERT INTO atithi_product_v1.auth_otp_challenges
-             (tenant_id, channel, destination_masked, otp_sha256, attempts, max_attempts, cooldown_until, expires_at, status)
-           VALUES ($1, 'EMAIL', '****exp1', $2, 0, 5, now() - interval '2 minutes', now() - interval '5 seconds', 'PENDING')
-           RETURNING id`,
-          [tenantA, hashOtpDigest('135790')]
-        );
-        return String(ins.rows[0].id);
-      });
-      const expiredResp = await jsonReq(baseUrl, '/api/wave-r/auth/otp-verify', {
-        method: 'POST',
-        body: { challengeId: expiredChallengeId, otp: '135790', tenantId: tenantA },
-      });
-      assert.equal(expiredResp.status, 410);
-      assert.equal(expiredResp.json.code, 'CHALLENGE_EXPIRED');
+      assert.equal(challengeCount, 0, 'Fail-closed OTP routes must insert ZERO auth_otp_challenges rows');
 
       // A3: Contexts list & strict switch-context
       const ctxList = await jsonReq(baseUrl, '/api/wave-r/auth/contexts', { token: workerATok });

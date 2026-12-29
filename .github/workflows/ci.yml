@@ -61,6 +61,7 @@ jobs:
       - run: npx tsx --test server/safetySosApi.test.ts
       - run: npx tsx --test server/standbyCalloutsMigration.test.ts
       - run: npx tsx --test server/securityProviderPipelineMigration.test.ts
+      - run: npx tsx --test server/externalAdapters.test.ts
       - run: npm run build
       - name: Verify UI rollout gates & non-increasing ratchets
         run: node scripts/check-ui-rollout-gates.mjs
