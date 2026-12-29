@@ -17,8 +17,8 @@
  *   - 1 on missing manifest (`src/navigation/manifest.ts` absent or invalid)
  *   - 1 on unresolved duplicate destination ID collisions
  *   - 1 on slice IDs missing from `src/navigation/manifest.ts`
- *   - 1 when `--strict` is passed and uncovered > 0 OR unresolved collisions > 0 OR missing_from_manifest > 0
- *   - 0 when present slices reconcile cleanly with 0 unresolved collisions and 0 missing manifest entries
+ *   - 1 when `--strict` is passed and uncovered > 0 OR unresolved collisions > 0 OR missing_from_manifest > 0 OR missing_slices > 0
+ *   - 0 when present slices reconcile cleanly with 0 unresolved collisions, 0 unauthorized winner overrides, and 0 missing manifest entries
  */
 
 import fs from 'node:fs';
@@ -30,9 +30,9 @@ import { stripTypeScriptTypes } from 'node:module';
 const DEST_ID_RE = /^[a-z]+\.[a-z0-9-]+\.[a-z0-9-]+$/;
 
 /**
- * Canonical Hub Wiring overlap winner table:
+ * Canonical Hub Wiring overlap winner table (exact 24 overlap rules):
  *   - Base/H.2 win 4 overlaps
- *   - 036_ wins 11 reporting overlaps (across the 14-item V4_REPORTS_CATALOG)
+ *   - 036_ wins 11 reporting overlaps
  *   - 038_ wins 9 overlaps
  */
 export const HUB_OVERLAP_WINNER_RULES = Object.freeze([
@@ -42,7 +42,7 @@ export const HUB_OVERLAP_WINNER_RULES = Object.freeze([
   { id: 'buyer.agencies.directory', preferredOwners: ['Base', 'H.2'], group: 'Base/H.2' },
   { id: 'agency.standby.pool', preferredOwners: ['Base', 'H.2'], group: 'Base/H.2' },
 
-  // 036_ Reports & Exports (11 reporting overlaps across the 14 catalog IDs)
+  // 036_ Reports & Exports (11 reporting overlaps)
   { id: 'admin.reports.fill-rate', preferredOwners: ['036_'], group: '036_' },
   { id: 'admin.reports.attendance-sla', preferredOwners: ['036_'], group: '036_' },
   { id: 'admin.reports.dispute-ratios', preferredOwners: ['036_'], group: '036_' },
@@ -54,9 +54,6 @@ export const HUB_OVERLAP_WINNER_RULES = Object.freeze([
   { id: 'buyer.analytics.fill-speed', preferredOwners: ['036_'], group: '036_' },
   { id: 'buyer.analytics.exports', preferredOwners: ['036_'], group: '036_' },
   { id: 'buyer.disputes.patterns', preferredOwners: ['036_'], group: '036_' },
-  { id: 'buyer.agencies.scorecards', preferredOwners: ['036_'], group: '036_' },
-  { id: 'agency.reliability.metrics', preferredOwners: ['036_'], group: '036_' },
-  { id: 'agency.reliability.variance', preferredOwners: ['036_'], group: '036_' },
 
   // 038_ DPDP & Compliance Governance (9 overlaps)
   { id: 'admin.compliance.retention', preferredOwners: ['038_'], group: '038_' },
@@ -172,7 +169,28 @@ function extractBalancedArrayExport(filePath, exportConstName) {
   return [];
 }
 
-function collectIdsFromUnknownExports(exportsObj) {
+const DERIVED_EXPORT_NAME_RE =
+  /(?:_BY_ID|_BY_[A-Z0-9_]+|_MAP|_LOOKUP|_INDEX|_SUMMARY|_COUNT|_TOTALS|_SET)$/i;
+const PRIMARY_EXPORT_NAME_RE = /(?:_BINDINGS|_DESTINATIONS|_ENTRIES|_CATALOG|_ITEMS|_ROUTES|_PANELS)$/i;
+const WINNER_OVERRIDE_EXPORT_NAME_RE = /(?:OVERLAP_WINNER|WINNER_OVERRIDE|HUB_OVERLAP_WINNER|OWNER_OVERRIDE)/i;
+
+function extractDirectDestIdFromRecord(val) {
+  if (!val || typeof val !== 'object' || Array.isArray(val)) return null;
+  if (typeof val.id === 'string' && DEST_ID_RE.test(val.id)) return val.id;
+  if (typeof val.reportKey === 'string' && DEST_ID_RE.test(val.reportKey)) return val.reportKey;
+  if (typeof val.destinationId === 'string' && DEST_ID_RE.test(val.destinationId)) return val.destinationId;
+  if (
+    val.destination &&
+    typeof val.destination === 'object' &&
+    typeof val.destination.id === 'string' &&
+    DEST_ID_RE.test(val.destination.id)
+  ) {
+    return val.destination.id;
+  }
+  return null;
+}
+
+function collectIdsFromSingleValue(rootVal) {
   const ids = [];
   const seenRefs = new Set();
 
@@ -192,14 +210,10 @@ function collectIdsFromUnknownExports(exportsObj) {
       return;
     }
 
-    if (typeof val.id === 'string' && DEST_ID_RE.test(val.id)) {
-      ids.push(val.id);
-    }
-    if (typeof val.reportKey === 'string' && DEST_ID_RE.test(val.reportKey)) {
-      ids.push(val.reportKey);
-    }
-    if (val.destination && typeof val.destination === 'object') {
-      visit(val.destination);
+    const directId = extractDirectDestIdFromRecord(val);
+    if (directId) {
+      ids.push(directId);
+      return;
     }
 
     for (const child of Object.values(val)) {
@@ -209,11 +223,128 @@ function collectIdsFromUnknownExports(exportsObj) {
     }
   }
 
-  for (const [key, val] of Object.entries(exportsObj)) {
-    if (key.endsWith('BY_ID') || key.endsWith('MAP')) continue;
-    visit(val);
-  }
+  visit(rootVal);
   return ids;
+}
+
+function collectIdsFromUnknownExports(exportsObj) {
+  const entries = Object.entries(exportsObj)
+    .filter(([key, val]) => {
+      if (!val || typeof val !== 'object') return false;
+      if (DERIVED_EXPORT_NAME_RE.test(key)) return false;
+      if (WINNER_OVERRIDE_EXPORT_NAME_RE.test(key)) return false;
+      return true;
+    })
+    .sort(([a], [b]) => {
+      const aPrimary = PRIMARY_EXPORT_NAME_RE.test(a) ? 0 : 1;
+      const bPrimary = PRIMARY_EXPORT_NAME_RE.test(b) ? 0 : 1;
+      if (aPrimary !== bPrimary) return aPrimary - bPrimary;
+      return a.localeCompare(b);
+    });
+
+  const ids = [];
+  const seenIdsAcrossExports = new Set();
+
+  for (const [, val] of entries) {
+    const exportIds = collectIdsFromSingleValue(val);
+    if (exportIds.length === 0) continue;
+
+    const countsInExport = new Map();
+    for (const id of exportIds) {
+      countsInExport.set(id, (countsInExport.get(id) ?? 0) + 1);
+    }
+
+    for (const id of exportIds) {
+      const isIntraExportDup = (countsInExport.get(id) ?? 0) > 1;
+      if (!seenIdsAcrossExports.has(id) || isIntraExportDup) {
+        ids.push(id);
+      }
+    }
+
+    for (const id of exportIds) {
+      seenIdsAcrossExports.add(id);
+    }
+  }
+
+  return ids;
+}
+
+function collectWinnerDeclarationsFromExports(exportsObj, sliceId, sourceLabel) {
+  const declarations = [];
+  const seenRefs = new Set();
+  const WINNER_FIELD_NAMES = [
+    'winner',
+    'winnerSlice',
+    'winningSlice',
+    'overlapWinner',
+    'ownedBySlice',
+    'ownerOverride',
+  ];
+
+  function visit(val, insideWinnerExport) {
+    if (!val || typeof val !== 'object') return;
+    if (seenRefs.has(val)) return;
+    seenRefs.add(val);
+
+    if (Array.isArray(val)) {
+      for (const item of val) visit(item, insideWinnerExport);
+      return;
+    }
+
+    const directId = extractDirectDestIdFromRecord(val);
+    if (directId) {
+      for (const field of WINNER_FIELD_NAMES) {
+        const claimed = val[field];
+        if (typeof claimed === 'string' && claimed.trim() !== '') {
+          declarations.push({
+            id: directId,
+            declaredWinner: claimed.trim(),
+            sliceId,
+            source: sourceLabel,
+            field,
+          });
+        }
+      }
+      if (insideWinnerExport && Array.isArray(val.preferredOwners)) {
+        for (const candidate of val.preferredOwners) {
+          if (typeof candidate === 'string' && candidate.trim() !== '') {
+            declarations.push({
+              id: directId,
+              declaredWinner: candidate.trim(),
+              sliceId,
+              source: sourceLabel,
+              field: 'preferredOwners',
+            });
+          }
+        }
+      }
+    }
+
+    for (const [k, child] of Object.entries(val)) {
+      if (
+        insideWinnerExport &&
+        DEST_ID_RE.test(k) &&
+        typeof child === 'string' &&
+        child.trim() !== ''
+      ) {
+        declarations.push({
+          id: k,
+          declaredWinner: child.trim(),
+          sliceId,
+          source: sourceLabel,
+          field: 'winnerMapEntry',
+        });
+      } else if (child && typeof child === 'object') {
+        visit(child, insideWinnerExport);
+      }
+    }
+  }
+
+  for (const [key, val] of Object.entries(exportsObj)) {
+    if (!val || typeof val !== 'object') continue;
+    visit(val, WINNER_OVERRIDE_EXPORT_NAME_RE.test(key));
+  }
+  return declarations;
 }
 
 function findMatchingNavFiles(rootDir, predicate, claimedFiles = null) {
@@ -226,6 +357,7 @@ function findMatchingNavFiles(rootDir, predicate, claimedFiles = null) {
         entry.isFile() &&
         /\.tsx?$/.test(entry.name) &&
         !/\.(test|spec)\.tsx?$/.test(entry.name) &&
+        !/^v4WiredChunk/i.test(entry.name) &&
         !['manifest.ts', 'types.ts', 'selectors.ts', 'legacyBindings.ts', 'pendingPublicCopy.ts'].includes(
           entry.name
         ) &&
@@ -295,6 +427,7 @@ export function reconcileAllSlices({
       resolvedOverlapCount: 0,
       duplicateCollisions: [],
       unresolvedCollisions: [],
+      unexpectedWinnerDeclarations: [],
       unknownIds: [],
       missingSlices: [],
     };
@@ -321,6 +454,7 @@ export function reconcileAllSlices({
       resolvedOverlapCount: 0,
       duplicateCollisions: [],
       unresolvedCollisions: [],
+      unexpectedWinnerDeclarations: [],
       unknownIds: [],
       missingSlices: [],
     };
@@ -342,6 +476,7 @@ export function reconcileAllSlices({
       resolvedOverlapCount: 0,
       duplicateCollisions: [],
       unresolvedCollisions: [],
+      unexpectedWinnerDeclarations: [],
       unknownIds: [],
       missingSlices: [],
     };
@@ -363,6 +498,20 @@ export function reconcileAllSlices({
   // Claim each nav binding file for at most ONE true owning slice (never match `Batch2` as `h2`!)
   const claimedNavFiles = new Set();
 
+  function loadNavModules(files, sliceId) {
+    const ids = [];
+    const winnerDeclarations = [];
+    const sources = [];
+    for (const f of files) {
+      const rel = path.relative(resolvedRoot, f);
+      const mod = evalTsExports(f);
+      sources.push(rel);
+      ids.push(...collectIdsFromUnknownExports(mod));
+      winnerDeclarations.push(...collectWinnerDeclarationsFromExports(mod, sliceId, rel));
+    }
+    return { sources, ids, winnerDeclarations };
+  }
+
   // Define expected slice loaders cleanly across Base + H.2 + 034_ + 035_ + 036_ + 037_batch1/2/3 + 038_
   const sliceLoaders = [
     {
@@ -375,6 +524,7 @@ export function reconcileAllSlices({
           present: true,
           sources: [manifestRelPath],
           ids: wiredIds,
+          winnerDeclarations: [],
         };
       },
     },
@@ -392,12 +542,11 @@ export function reconcileAllSlices({
               : false),
           claimedNavFiles
         );
-        if (files.length === 0) return { present: false, sources: [], ids: [] };
-        const ids = files.flatMap((f) => collectIdsFromUnknownExports(evalTsExports(f)));
+        if (files.length === 0) return { present: false, sources: [], ids: [], winnerDeclarations: [] };
+        const modData = loadNavModules(files, 'H.2');
         return {
           present: true,
-          sources: files.map((f) => path.relative(resolvedRoot, f)),
-          ids,
+          ...modData,
         };
       },
     },
@@ -411,10 +560,10 @@ export function reconcileAllSlices({
             /(034|payout|gov(?:ernance)?034|v4Governance|governanceBindings)/i.test(n),
           claimedNavFiles
         );
-        const navIds = navFiles.flatMap((f) => collectIdsFromUnknownExports(evalTsExports(f)));
-        const seenIds = new Set(navIds);
-        const sources = navFiles.map((f) => path.relative(resolvedRoot, f));
-        const ids = [...navIds];
+        const modData = loadNavModules(navFiles, '034_');
+        const seenIds = new Set(modData.ids);
+        const sources = [...modData.sources];
+        const ids = [...modData.ids];
 
         const panelFiles = findMatchingComponentFiles(
           resolvedRoot,
@@ -432,11 +581,12 @@ export function reconcileAllSlices({
           }
         }
 
-        if (sources.length === 0) return { present: false, sources: [], ids: [] };
+        if (sources.length === 0) return { present: false, sources: [], ids: [], winnerDeclarations: [] };
         return {
           present: true,
           sources,
           ids,
+          winnerDeclarations: modData.winnerDeclarations,
         };
       },
     },
@@ -450,12 +600,10 @@ export function reconcileAllSlices({
             n === 'v4Finance09aBindings.ts',
           claimedNavFiles
         );
-        if (files.length === 0) return { present: false, sources: [], ids: [] };
-        const ids = files.flatMap((f) => collectIdsFromUnknownExports(evalTsExports(f)));
+        if (files.length === 0) return { present: false, sources: [], ids: [], winnerDeclarations: [] };
         return {
           present: true,
-          sources: files.map((f) => path.relative(resolvedRoot, f)),
-          ids,
+          ...loadNavModules(files, '035_'),
         };
       },
     },
@@ -464,6 +612,7 @@ export function reconcileAllSlices({
       load: () => {
         const sources = [];
         const ids = [];
+        const winnerDeclarations = [];
 
         const publicCopyPath = path.join(resolvedRoot, 'src', 'i18n', 'v4PublicCopy.ts');
         if (fs.existsSync(publicCopyPath)) {
@@ -474,6 +623,9 @@ export function reconcileAllSlices({
               if (typeof item?.id === 'string') ids.push(item.id);
             }
           }
+          winnerDeclarations.push(
+            ...collectWinnerDeclarationsFromExports(pubExports, '036_', 'src/i18n/v4PublicCopy.ts')
+          );
         }
 
         const reportsApiPath = path.join(resolvedRoot, 'server', 'v4ReportsExportsApi.ts');
@@ -490,15 +642,18 @@ export function reconcileAllSlices({
           (n) => /(036|reportsExports)/i.test(n),
           claimedNavFiles
         );
-        for (const f of extraNavFiles) {
-          sources.push(path.relative(resolvedRoot, f));
-          ids.push(...collectIdsFromUnknownExports(evalTsExports(f)));
+        if (extraNavFiles.length > 0) {
+          const extraData = loadNavModules(extraNavFiles, '036_');
+          sources.push(...extraData.sources);
+          ids.push(...extraData.ids);
+          winnerDeclarations.push(...extraData.winnerDeclarations);
         }
 
         return {
           present: sources.length > 0,
           sources,
           ids,
+          winnerDeclarations,
         };
       },
     },
@@ -506,12 +661,10 @@ export function reconcileAllSlices({
       sliceId: '037_batch1',
       load: () => {
         const files = findMatchingNavFiles(resolvedRoot, (n) => /batch1/i.test(n), claimedNavFiles);
-        if (files.length === 0) return { present: false, sources: [], ids: [] };
-        const ids = files.flatMap((f) => collectIdsFromUnknownExports(evalTsExports(f)));
+        if (files.length === 0) return { present: false, sources: [], ids: [], winnerDeclarations: [] };
         return {
           present: true,
-          sources: files.map((f) => path.relative(resolvedRoot, f)),
-          ids,
+          ...loadNavModules(files, '037_batch1'),
         };
       },
     },
@@ -519,12 +672,10 @@ export function reconcileAllSlices({
       sliceId: '037_batch2',
       load: () => {
         const files = findMatchingNavFiles(resolvedRoot, (n) => /batch2/i.test(n), claimedNavFiles);
-        if (files.length === 0) return { present: false, sources: [], ids: [] };
-        const ids = files.flatMap((f) => collectIdsFromUnknownExports(evalTsExports(f)));
+        if (files.length === 0) return { present: false, sources: [], ids: [], winnerDeclarations: [] };
         return {
           present: true,
-          sources: files.map((f) => path.relative(resolvedRoot, f)),
-          ids,
+          ...loadNavModules(files, '037_batch2'),
         };
       },
     },
@@ -532,16 +683,22 @@ export function reconcileAllSlices({
       sliceId: '037_batch3',
       load: () => {
         const batch3Path = path.join(resolvedRoot, 'src', 'navigation', 'v4FinalBatch3.ts');
-        if (!fs.existsSync(batch3Path)) return { present: false, sources: [], ids: [] };
+        if (!fs.existsSync(batch3Path)) return { present: false, sources: [], ids: [], winnerDeclarations: [] };
         claimedNavFiles.add('v4FinalBatch3.ts');
         const mod = evalTsExports(batch3Path);
         const ids = Array.isArray(mod.V4_FINAL_BATCH3_DESTINATION_IDS)
           ? mod.V4_FINAL_BATCH3_DESTINATION_IDS.filter((x) => typeof x === 'string')
           : collectIdsFromUnknownExports(mod);
+        const winnerDeclarations = collectWinnerDeclarationsFromExports(
+          mod,
+          '037_batch3',
+          'src/navigation/v4FinalBatch3.ts'
+        );
         return {
           present: true,
           sources: ['src/navigation/v4FinalBatch3.ts'],
           ids,
+          winnerDeclarations,
         };
       },
     },
@@ -553,12 +710,10 @@ export function reconcileAllSlices({
           (n) => /(038|dpdpGovernance|batch4)/i.test(n),
           claimedNavFiles
         );
-        if (files.length === 0) return { present: false, sources: [], ids: [] };
-        const ids = files.flatMap((f) => collectIdsFromUnknownExports(evalTsExports(f)));
+        if (files.length === 0) return { present: false, sources: [], ids: [], winnerDeclarations: [] };
         return {
           present: true,
-          sources: files.map((f) => path.relative(resolvedRoot, f)),
-          ids,
+          ...loadNavModules(files, '038_'),
         };
       },
     },
@@ -570,6 +725,7 @@ export function reconcileAllSlices({
     id,
     slices: ['manifest.ts (duplicate inside master manifest)'],
   }));
+  const unexpectedWinnerDeclarations = [];
   const unknownIds = [];
   const missingSlices = [];
 
@@ -588,6 +744,19 @@ export function reconcileAllSlices({
         sources: [],
       });
       continue;
+    }
+
+    for (const decl of loaded.winnerDeclarations ?? []) {
+      const rule = HUB_OVERLAP_WINNER_BY_ID.get(decl.id);
+      const isAuthorized = rule
+        ? rule.preferredOwners.includes(decl.declaredWinner)
+        : decl.declaredWinner === loader.sliceId;
+      if (!isAuthorized) {
+        unexpectedWinnerDeclarations.push({
+          ...decl,
+          expectedOwners: rule ? rule.preferredOwners : [loader.sliceId],
+        });
+      }
     }
 
     const seenInSlice = new Set();
@@ -682,9 +851,12 @@ export function reconcileAllSlices({
   const rawUniqueSum = sliceReports.reduce((acc, s) => acc + s.uniqueCount, 0);
   const uncoveredIds = [...manifestIdSet].filter((id) => !ownerById.has(id));
   const hasCollisions = duplicateCollisions.length > 0;
+  const hasUnexpectedWinners = unexpectedWinnerDeclarations.length > 0;
   const hasUnknown = unknownIds.length > 0;
-  const strictFailure = strict && (uncoveredIds.length > 0 || hasCollisions || hasUnknown);
-  const ok = !hasCollisions && !hasUnknown && !strictFailure;
+  const hasMissingSlices = missingSlices.length > 0;
+  const strictFailure =
+    strict && (uncoveredIds.length > 0 || hasCollisions || hasUnknown || hasUnexpectedWinners || hasMissingSlices);
+  const ok = !hasCollisions && !hasUnknown && !hasUnexpectedWinners && !strictFailure;
 
   return {
     ok,
@@ -701,6 +873,7 @@ export function reconcileAllSlices({
     resolvedOverlapCount: resolvedOverlaps.length,
     duplicateCollisions,
     unresolvedCollisions: duplicateCollisions,
+    unexpectedWinnerDeclarations,
     unknownIds,
     missingSlices,
   };
@@ -763,9 +936,10 @@ if (isDirectEntry) {
   console.log(`Covered Unique IDs:     ${report.coveredUniqueCount} / ${report.manifestTotal}`);
   console.log(`Uncovered IDs:          ${report.uncoveredCount}`);
   console.log(
-    `Resolved Overlaps:      ${report.resolvedOverlapCount} (Hub winner rules: Base/H.2=4, 036_=11 reporting overlaps [14 catalog rules], 038_=9)`
+    `Resolved Overlaps:      ${report.resolvedOverlapCount} (Hub winner rules: ${HUB_OVERLAP_WINNER_RULES.length}; Base/H.2=4, 036_=11, 038_=9)`
   );
   console.log(`Unresolved Collisions:  ${report.duplicateCollisions.length}`);
+  console.log(`Unexpected Winners:     ${report.unexpectedWinnerDeclarations.length}`);
   console.log(`Missing From Manifest:  ${report.unknownIds.length}`);
   console.log(
     `Missing Slices:         ${report.missingSlices.length > 0 ? report.missingSlices.join(', ') : 'none'}`
@@ -776,6 +950,15 @@ if (isDirectEntry) {
     for (const res of report.resolvedOverlaps) {
       console.log(
         `  - ${res.id} -> winner=${res.winner} (rule=${res.group}, superseded=${res.losers.join(', ')})`
+      );
+    }
+  }
+
+  if (report.unexpectedWinnerDeclarations.length > 0) {
+    console.error('UNEXPECTED 3RD-PARTY WINNER DECLARATIONS:');
+    for (const uw of report.unexpectedWinnerDeclarations) {
+      console.error(
+        `  - ${uw.id} declared winner='${uw.declaredWinner}' (${uw.field}) in ${uw.sliceId} (${uw.source}); expected=${uw.expectedOwners.join('/')}`
       );
     }
   }
@@ -793,16 +976,16 @@ if (isDirectEntry) {
     }
   }
   if (report.uncoveredIds.length > 0) {
-    console.log('UNCOVERED MANIFEST IDS (first 25 shown; total=' + report.uncoveredIds.length + '):');
-    for (const id of report.uncoveredIds.slice(0, 25)) {
+    console.log(`UNCOVERED MANIFEST IDS (total=${report.uncoveredIds.length}):`);
+    for (const id of report.uncoveredIds) {
       console.log(`  - ${id}`);
-    }
-    if (report.uncoveredIds.length > 25) {
-      console.log(`  ... (+${report.uncoveredIds.length - 25} more uncovered IDs)`);
     }
   }
 
   if (!report.ok) {
+    if (args.strict && report.missingSlices.length > 0) {
+      console.error(`STRICT MODE FAILURE: missing slices (${report.missingSlices.join(', ')})`);
+    }
     process.exit(report.exitCode);
   }
 }

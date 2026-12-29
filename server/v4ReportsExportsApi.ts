@@ -195,6 +195,14 @@ interface ReportsPrincipal {
   userId: string;
   tenantId: string;
   role: ReportSurface;
+  propertyId: string | null;
+  agencyId: string | null;
+}
+
+interface RequestedOwnershipScope {
+  propertyId: string | null;
+  agencyId: string | null;
+  invalidScope: boolean;
 }
 
 const verifiedRoleCache = new WeakMap<
@@ -224,6 +232,10 @@ const revisionCreateSchema = z.strictObject({
   kAnonymityMin: z.optional(z.number().check(z.int(), z.minimum(5), z.maximum(50))),
   cityFilter: z.optional(z.nullable(z.string().check(z.refine((v) => CITY_CODE_REGEX.test(v))))),
   roleFilter: z.optional(z.nullable(boundedSafeString(2, 48))),
+  propertyId: z.optional(z.nullable(uuidSchema)),
+  property_id: z.optional(z.nullable(uuidSchema)),
+  agencyId: z.optional(z.nullable(uuidSchema)),
+  agency_id: z.optional(z.nullable(uuidSchema)),
   idempotencyKey: idempotencyKeySchema,
 });
 
@@ -234,6 +246,10 @@ const scheduleCreateSchema = z.strictObject({
   exportFormat: z.enum(['CSV', 'JSON_SUMMARY']),
   windowDays: z.number().check(z.int(), z.minimum(1), z.maximum(MAX_REPORT_WINDOW_DAYS)),
   isActive: z.optional(z.boolean()),
+  propertyId: z.optional(z.nullable(uuidSchema)),
+  property_id: z.optional(z.nullable(uuidSchema)),
+  agencyId: z.optional(z.nullable(uuidSchema)),
+  agency_id: z.optional(z.nullable(uuidSchema)),
   idempotencyKey: idempotencyKeySchema,
 });
 
@@ -243,6 +259,10 @@ const exportJobCreateSchema = z.strictObject({
   exportFormat: z.enum(['CSV', 'JSON_SUMMARY']),
   windowDays: z.number().check(z.int(), z.minimum(1), z.maximum(MAX_REPORT_WINDOW_DAYS)),
   cityCode: z.optional(z.nullable(z.string().check(z.refine((v) => CITY_CODE_REGEX.test(v))))),
+  propertyId: z.optional(z.nullable(uuidSchema)),
+  property_id: z.optional(z.nullable(uuidSchema)),
+  agencyId: z.optional(z.nullable(uuidSchema)),
+  agency_id: z.optional(z.nullable(uuidSchema)),
   idempotencyKey: idempotencyKeySchema,
 });
 
@@ -377,16 +397,127 @@ async function resolveReportsPrincipal(
     return null;
   }
 
+  const user = await ctx.productApiCtx.repository.getUserById(auth.claims.tenantId, auth.claims.sub);
+  if (!user || !user.active || user.role !== role) {
+    sendErr(res, 403, 'FORBIDDEN', 'Account is missing, inactive, or role-mismatched');
+    return null;
+  }
+
+  const propertyId =
+    role === 'BUYER' ? (user.propertyId ? user.propertyId.trim().toLowerCase() : null) : null;
+  const agencyId = role === 'AGENCY' ? user.id.trim().toLowerCase() : null;
+
   return {
     userId: auth.claims.sub.toLowerCase(),
     tenantId: auth.claims.tenantId.toLowerCase(),
     role,
+    propertyId,
+    agencyId,
   };
+}
+
+function extractOwnershipScopeFromUrl(searchParams: URLSearchParams): RequestedOwnershipScope {
+  const rawPropCamel = searchParams.get('propertyId');
+  const rawPropSnake = searchParams.get('property_id');
+  const rawAgencyCamel = searchParams.get('agencyId');
+  const rawAgencySnake = searchParams.get('agency_id');
+
+  const propCamel = rawPropCamel !== null ? rawPropCamel.trim().toLowerCase() : null;
+  const propSnake = rawPropSnake !== null ? rawPropSnake.trim().toLowerCase() : null;
+  const agencyCamel = rawAgencyCamel !== null ? rawAgencyCamel.trim().toLowerCase() : null;
+  const agencySnake = rawAgencySnake !== null ? rawAgencySnake.trim().toLowerCase() : null;
+
+  const propMismatch =
+    propCamel !== null && propSnake !== null && propCamel !== '' && propSnake !== '' && propCamel !== propSnake;
+  const agencyMismatch =
+    agencyCamel !== null &&
+    agencySnake !== null &&
+    agencyCamel !== '' &&
+    agencySnake !== '' &&
+    agencyCamel !== agencySnake;
+
+  const propertyId = propCamel || propSnake || null;
+  const agencyId = agencyCamel || agencySnake || null;
+
+  return {
+    propertyId: propertyId && propertyId !== '' ? propertyId : null,
+    agencyId: agencyId && agencyId !== '' ? agencyId : null,
+    invalidScope:
+      propMismatch ||
+      agencyMismatch ||
+      (rawPropCamel !== null && rawPropCamel.trim() === '') ||
+      (rawPropSnake !== null && rawPropSnake.trim() === '') ||
+      (rawAgencyCamel !== null && rawAgencyCamel.trim() === '') ||
+      (rawAgencySnake !== null && rawAgencySnake.trim() === ''),
+  };
+}
+
+function extractOwnershipScopeFromBody(
+  body: Record<string, unknown>,
+  urlScope?: RequestedOwnershipScope
+): RequestedOwnershipScope {
+  const rawProp = body.propertyId !== undefined ? body.propertyId : body.property_id;
+  const rawAgency = body.agencyId !== undefined ? body.agencyId : body.agency_id;
+
+  const invalidType =
+    (rawProp !== undefined && rawProp !== null && typeof rawProp !== 'string') ||
+    (rawAgency !== undefined && rawAgency !== null && typeof rawAgency !== 'string');
+
+  const bodyProp = typeof rawProp === 'string' ? rawProp.trim().toLowerCase() : null;
+  const bodyAgency = typeof rawAgency === 'string' ? rawAgency.trim().toLowerCase() : null;
+
+  const mergedProp = bodyProp || urlScope?.propertyId || null;
+  const mergedAgency = bodyAgency || urlScope?.agencyId || null;
+
+  const conflict =
+    Boolean(bodyProp && urlScope?.propertyId && bodyProp !== urlScope.propertyId) ||
+    Boolean(bodyAgency && urlScope?.agencyId && bodyAgency !== urlScope.agencyId) ||
+    (rawProp !== undefined && rawProp !== null && bodyProp === '') ||
+    (rawAgency !== undefined && rawAgency !== null && bodyAgency === '');
+
+  return {
+    propertyId: mergedProp,
+    agencyId: mergedAgency,
+    invalidScope: Boolean(urlScope?.invalidScope || invalidType || conflict),
+  };
+}
+
+const SCOPED_PROP_TAG_RE = /(?:^|[_:])prop(?:erty)?[:_-]([0-9a-f]{8}-[0-9a-f]{4}-[1-7][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?:$|[_:])/i;
+const SCOPED_AGENCY_TAG_RE = /(?:^|[_:])agency[:_-]([0-9a-f]{8}-[0-9a-f]{4}-[1-7][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?:$|[_:])/i;
+
+function filterSourceEventsByOwnerScope<T extends { bucket_cohort_key: string }>(
+  principal: ReportsPrincipal,
+  rows: readonly T[]
+): T[] {
+  if (principal.role === 'ADMIN') {
+    return [...rows];
+  }
+  return rows.filter((row) => {
+    const key = row.bucket_cohort_key ?? '';
+    const propTag = SCOPED_PROP_TAG_RE.exec(key)?.[1]?.toLowerCase() ?? null;
+    const agencyTag = SCOPED_AGENCY_TAG_RE.exec(key)?.[1]?.toLowerCase() ?? null;
+    if (principal.role === 'BUYER') {
+      if (agencyTag !== null) return false;
+      if (propTag !== null && (!principal.propertyId || propTag !== principal.propertyId.toLowerCase())) {
+        return false;
+      }
+      return true;
+    }
+    if (principal.role === 'AGENCY') {
+      if (propTag !== null) return false;
+      if (agencyTag !== null && (!principal.agencyId || agencyTag !== principal.agencyId.toLowerCase())) {
+        return false;
+      }
+      return true;
+    }
+    return false;
+  });
 }
 
 function assertSurfacePermission(
   principal: ReportsPrincipal,
-  requestedSurface: ReportSurface
+  requestedSurface: ReportSurface,
+  requestedScope?: RequestedOwnershipScope
 ): { ok: true } | { ok: false; error: string } {
   if (principal.role === 'ADMIN') {
     return { ok: true };
@@ -396,6 +527,58 @@ function assertSurfacePermission(
       ok: false,
       error: `${principal.role} role cannot access ${requestedSurface} reports or exports`,
     };
+  }
+  if (requestedScope?.invalidScope) {
+    return {
+      ok: false,
+      error: 'Invalid or conflicting ownership scope selector',
+    };
+  }
+  if (principal.role === 'BUYER') {
+    if (!principal.propertyId) {
+      return {
+        ok: false,
+        error: 'BUYER role requires an assigned property_id to access analytics or exports',
+      };
+    }
+    if (requestedScope?.agencyId) {
+      return {
+        ok: false,
+        error: 'BUYER cannot access agency-scoped analytics or exports',
+      };
+    }
+    if (
+      requestedScope?.propertyId &&
+      requestedScope.propertyId.toLowerCase() !== principal.propertyId.toLowerCase()
+    ) {
+      return {
+        ok: false,
+        error: 'BUYER cannot access analytics or exports for a property_id they do not own',
+      };
+    }
+  }
+  if (principal.role === 'AGENCY') {
+    if (!principal.agencyId) {
+      return {
+        ok: false,
+        error: 'AGENCY role requires an active agency identity to access analytics or exports',
+      };
+    }
+    if (requestedScope?.propertyId) {
+      return {
+        ok: false,
+        error: 'AGENCY cannot access property-scoped analytics or exports',
+      };
+    }
+    if (
+      requestedScope?.agencyId &&
+      requestedScope.agencyId.toLowerCase() !== principal.agencyId.toLowerCase()
+    ) {
+      return {
+        ok: false,
+        error: 'AGENCY cannot access analytics or exports owned by another agency',
+      };
+    }
   }
   return { ok: true };
 }
@@ -468,20 +651,23 @@ function parseWindowDays(raw: string | null): { ok: true; windowDays: number } |
 
 function parseSurfaceQuery(
   raw: string | null,
-  principal: ReportsPrincipal
+  principal: ReportsPrincipal,
+  requestedScope?: RequestedOwnershipScope
 ): { ok: true; surface: ReportSurface } | { ok: false; status: number; code: string; error: string } {
   const normalized = (raw ?? '').trim().toUpperCase();
-  if (!normalized) {
-    return { ok: true, surface: principal.role };
-  }
-  if (normalized !== 'ADMIN' && normalized !== 'BUYER' && normalized !== 'AGENCY') {
+  const targetSurface: ReportSurface = normalized
+    ? normalized === 'ADMIN' || normalized === 'BUYER' || normalized === 'AGENCY'
+      ? normalized
+      : (null as never)
+    : principal.role;
+  if (!targetSurface) {
     return { ok: false, status: 400, code: 'INVALID_SURFACE', error: 'Invalid surface filter' };
   }
-  const perm = assertSurfacePermission(principal, normalized);
+  const perm = assertSurfacePermission(principal, targetSurface, requestedScope);
   if (!perm.ok) {
     return { ok: false, status: 403, code: 'FORBIDDEN', error: perm.error };
   }
-  return { ok: true, surface: normalized };
+  return { ok: true, surface: targetSurface };
 }
 
 function handlePgError(err: unknown, res: ServerResponse): void {
@@ -537,7 +723,8 @@ export async function handleV4ReportsExportsRequest(
   // 1. GET /catalog (role-scoped report catalog + M3 privacy contract)
   // --------------------------------------------------------------------------
   if (subPath === 'catalog' && method === 'GET') {
-    const surfaceRes = parseSurfaceQuery(url.searchParams.get('surface'), principal);
+    const reqScope = extractOwnershipScopeFromUrl(url.searchParams);
+    const surfaceRes = parseSurfaceQuery(url.searchParams.get('surface'), principal, reqScope);
     if (!surfaceRes.ok) {
       sendErr(res, surfaceRes.status, surfaceRes.code, surfaceRes.error);
       return true;
@@ -569,13 +756,14 @@ export async function handleV4ReportsExportsRequest(
   // 2. GET /analytics?reportKey=...&windowDays=30&cityCode=...
   // --------------------------------------------------------------------------
   if (subPath === 'analytics' && method === 'GET') {
+    const reqScope = extractOwnershipScopeFromUrl(url.searchParams);
     const reportKey = (url.searchParams.get('reportKey') ?? '').trim();
     const spec = REPORT_CATALOG_BY_KEY.get(reportKey);
     if (!spec) {
       sendErr(res, 400, 'INVALID_REPORT_KEY', 'Unknown reportKey requested');
       return true;
     }
-    const perm = assertSurfacePermission(principal, spec.surface);
+    const perm = assertSurfacePermission(principal, spec.surface, reqScope);
     if (!perm.ok) {
       sendErr(res, 403, 'FORBIDDEN', perm.error);
       return true;
@@ -633,8 +821,9 @@ export async function handleV4ReportsExportsRequest(
         }
       );
 
-      const truncated = rows.length > ANALYTICS_MAX_ROWS;
-      const boundedRows = truncated ? rows.slice(0, ANALYTICS_MAX_ROWS) : rows;
+      const scopedRows = filterSourceEventsByOwnerScope(principal, rows);
+      const truncated = scopedRows.length > ANALYTICS_MAX_ROWS;
+      const boundedRows = truncated ? scopedRows.slice(0, ANALYTICS_MAX_ROWS) : scopedRows;
 
       const observations: RawCohortObservation[] = boundedRows.map((r) => ({
         bucketKey: r.bucket_cohort_key,
@@ -671,7 +860,8 @@ export async function handleV4ReportsExportsRequest(
   // 3. GET /revisions & POST /revisions
   // --------------------------------------------------------------------------
   if (subPath === 'revisions' && method === 'GET') {
-    const surfaceRes = parseSurfaceQuery(url.searchParams.get('surface'), principal);
+    const reqScope = extractOwnershipScopeFromUrl(url.searchParams);
+    const surfaceRes = parseSurfaceQuery(url.searchParams.get('surface'), principal, reqScope);
     if (!surfaceRes.ok) {
       sendErr(res, surfaceRes.status, surfaceRes.code, surfaceRes.error);
       return true;
@@ -689,14 +879,15 @@ export async function handleV4ReportsExportsRequest(
         sendErr(res, 400, 'INVALID_REPORT_KEY', 'Unknown reportKey filter');
         return true;
       }
-      const perm = assertSurfacePermission(principal, cat.surface);
+      const perm = assertSurfacePermission(principal, cat.surface, reqScope);
       if (!perm.ok) {
         sendErr(res, 403, 'FORBIDDEN', perm.error);
         return true;
       }
     }
 
-    const clause = buildKeysetClause(keysetRes.params, 'id', 4);
+    const ownerUserFilter = principal.role === 'ADMIN' ? null : principal.userId;
+    const clause = buildKeysetClause(keysetRes.params, 'id', 5);
     const limitPlusOne = Math.min(MAX_KEYSET_LIMIT, Math.max(1, keysetRes.params.limit || DEFAULT_KEYSET_LIMIT)) + 1;
 
     try {
@@ -723,10 +914,11 @@ export async function handleV4ReportsExportsRequest(
               WHERE tenant_id = $1::uuid
                 AND surface = $2
                 AND ($3::text IS NULL OR report_key = $3)
+                AND ($4::uuid IS NULL OR created_by_user_id = $4::uuid)
                 AND (${clause.predicateSql})
               ${clause.orderBySql}
               LIMIT ${limitPlusOne}`,
-            [principal.tenantId, surfaceRes.surface, reportKeyFilter, ...clause.values]
+            [principal.tenantId, surfaceRes.surface, reportKeyFilter, ownerUserFilter, ...clause.values]
           );
           return result.rows;
         }
@@ -765,18 +957,27 @@ export async function handleV4ReportsExportsRequest(
   }
 
   if (subPath === 'revisions' && method === 'POST') {
+    const urlScope = extractOwnershipScopeFromUrl(url.searchParams);
     const bodyRes = await readJsonBody(req);
     if (!bodyRes.ok) {
       sendErr(res, bodyRes.status, bodyRes.code, bodyRes.error);
       return true;
     }
+    const reqScope = extractOwnershipScopeFromBody(bodyRes.value, urlScope);
     const parsed = revisionCreateSchema.safeParse(bodyRes.value);
     if (!parsed.success) {
+      if (reqScope.propertyId || reqScope.agencyId || reqScope.invalidScope) {
+        const earlyPerm = assertSurfacePermission(principal, principal.role, reqScope);
+        if (!earlyPerm.ok) {
+          sendErr(res, 403, 'FORBIDDEN', earlyPerm.error);
+          return true;
+        }
+      }
       sendErr(res, 400, 'VALIDATION_ERROR', 'Invalid saved report revision payload');
       return true;
     }
     const spec = REPORT_CATALOG_BY_KEY.get(parsed.data.reportKey)!;
-    const perm = assertSurfacePermission(principal, spec.surface);
+    const perm = assertSurfacePermission(principal, spec.surface, reqScope);
     if (!perm.ok) {
       sendErr(res, 403, 'FORBIDDEN', perm.error);
       return true;
@@ -871,7 +1072,8 @@ export async function handleV4ReportsExportsRequest(
   // 4. GET /schedules & POST /schedules
   // --------------------------------------------------------------------------
   if (subPath === 'schedules' && method === 'GET') {
-    const surfaceRes = parseSurfaceQuery(url.searchParams.get('surface'), principal);
+    const reqScope = extractOwnershipScopeFromUrl(url.searchParams);
+    const surfaceRes = parseSurfaceQuery(url.searchParams.get('surface'), principal, reqScope);
     if (!surfaceRes.ok) {
       sendErr(res, surfaceRes.status, surfaceRes.code, surfaceRes.error);
       return true;
@@ -882,7 +1084,8 @@ export async function handleV4ReportsExportsRequest(
       return true;
     }
 
-    const clause = buildKeysetClause(keysetRes.params, 'id', 3);
+    const ownerUserFilter = principal.role === 'ADMIN' ? null : principal.userId;
+    const clause = buildKeysetClause(keysetRes.params, 'id', 4);
     const limitPlusOne = Math.min(MAX_KEYSET_LIMIT, Math.max(1, keysetRes.params.limit || DEFAULT_KEYSET_LIMIT)) + 1;
 
     try {
@@ -908,10 +1111,11 @@ export async function handleV4ReportsExportsRequest(
                FROM atithi_product_v1.report_schedule_revisions
               WHERE tenant_id = $1::uuid
                 AND surface = $2
+                AND ($3::uuid IS NULL OR created_by_user_id = $3::uuid)
                 AND (${clause.predicateSql})
               ${clause.orderBySql}
               LIMIT ${limitPlusOne}`,
-            [principal.tenantId, surfaceRes.surface, ...clause.values]
+            [principal.tenantId, surfaceRes.surface, ownerUserFilter, ...clause.values]
           );
           return result.rows;
         }
@@ -950,18 +1154,27 @@ export async function handleV4ReportsExportsRequest(
   }
 
   if (subPath === 'schedules' && method === 'POST') {
+    const urlScope = extractOwnershipScopeFromUrl(url.searchParams);
     const bodyRes = await readJsonBody(req);
     if (!bodyRes.ok) {
       sendErr(res, bodyRes.status, bodyRes.code, bodyRes.error);
       return true;
     }
+    const reqScope = extractOwnershipScopeFromBody(bodyRes.value, urlScope);
     const parsed = scheduleCreateSchema.safeParse(bodyRes.value);
     if (!parsed.success) {
+      if (reqScope.propertyId || reqScope.agencyId || reqScope.invalidScope) {
+        const earlyPerm = assertSurfacePermission(principal, principal.role, reqScope);
+        if (!earlyPerm.ok) {
+          sendErr(res, 403, 'FORBIDDEN', earlyPerm.error);
+          return true;
+        }
+      }
       sendErr(res, 400, 'VALIDATION_ERROR', 'Invalid report schedule payload');
       return true;
     }
     const spec = REPORT_CATALOG_BY_KEY.get(parsed.data.reportKey)!;
-    const perm = assertSurfacePermission(principal, spec.surface);
+    const perm = assertSurfacePermission(principal, spec.surface, reqScope);
     if (!perm.ok) {
       sendErr(res, 403, 'FORBIDDEN', perm.error);
       return true;
@@ -972,13 +1185,18 @@ export async function handleV4ReportsExportsRequest(
         pool,
         { tenantId: principal.tenantId, role: ctx.txRole },
         async (client) => {
-          const seqRes = await client.query<{ next_rev: number }>(
-            `SELECT COALESCE(MAX(revision_no), 0) + 1 AS next_rev
+          const seqRes = await client.query<{ next_rev: number; owner_user_id?: string | null }>(
+            `SELECT COALESCE(MAX(revision_no), 0) + 1 AS next_rev,
+                    MIN(created_by_user_id::text) AS owner_user_id
                FROM atithi_product_v1.report_schedule_revisions
               WHERE tenant_id = $1::uuid
                 AND schedule_ref = $2`,
             [principal.tenantId, parsed.data.scheduleRef]
           );
+          const ownerUserId = seqRes.rows[0]?.owner_user_id?.toLowerCase() ?? null;
+          if (principal.role !== 'ADMIN' && ownerUserId && ownerUserId !== principal.userId) {
+            return { forbidden: true as const };
+          }
           const nextRev = Number(seqRes.rows[0]?.next_rev ?? 1);
           const ins = await client.query<{ id: string; revision_no: number; created_at: string }>(
             `INSERT INTO atithi_product_v1.report_schedule_revisions (
@@ -1002,14 +1220,19 @@ export async function handleV4ReportsExportsRequest(
               parsed.data.idempotencyKey,
             ]
           );
-          return ins.rows[0];
+          return { forbidden: false as const, row: ins.rows[0] };
         }
       );
+
+      if (created.forbidden) {
+        sendErr(res, 403, 'FORBIDDEN', 'Schedule reference belongs to another owner');
+        return true;
+      }
 
       sendJson(res, 201, {
         status: 'CREATED',
         schedule: {
-          id: created.id,
+          id: created.row.id,
           scheduleRef: parsed.data.scheduleRef,
           reportKey: spec.reportKey,
           surface: spec.surface,
@@ -1018,8 +1241,8 @@ export async function handleV4ReportsExportsRequest(
           windowDays: parsed.data.windowDays,
           kAnonymityMin: REPORT_K_ANONYMITY_MIN,
           isActive: parsed.data.isActive ?? true,
-          revisionNo: created.revision_no,
-          createdAt: created.created_at,
+          revisionNo: created.row.revision_no,
+          createdAt: created.row.created_at,
         },
       });
     } catch (err) {
@@ -1032,7 +1255,8 @@ export async function handleV4ReportsExportsRequest(
   // 5. GET /jobs & POST /jobs (creates job + M3 band CSV with escapeFormulae:true)
   // --------------------------------------------------------------------------
   if (subPath === 'jobs' && method === 'GET') {
-    const surfaceRes = parseSurfaceQuery(url.searchParams.get('surface'), principal);
+    const reqScope = extractOwnershipScopeFromUrl(url.searchParams);
+    const surfaceRes = parseSurfaceQuery(url.searchParams.get('surface'), principal, reqScope);
     if (!surfaceRes.ok) {
       sendErr(res, surfaceRes.status, surfaceRes.code, surfaceRes.error);
       return true;
@@ -1042,7 +1266,8 @@ export async function handleV4ReportsExportsRequest(
       sendErr(res, 400, keysetRes.code, keysetRes.error);
       return true;
     }
-    const clause = buildKeysetClause(keysetRes.params, 'id', 3);
+    const ownerUserFilter = principal.role === 'ADMIN' ? null : principal.userId;
+    const clause = buildKeysetClause(keysetRes.params, 'id', 4);
     const limitPlusOne = Math.min(MAX_KEYSET_LIMIT, Math.max(1, keysetRes.params.limit || DEFAULT_KEYSET_LIMIT)) + 1;
 
     try {
@@ -1069,10 +1294,11 @@ export async function handleV4ReportsExportsRequest(
                FROM atithi_product_v1.report_export_jobs
               WHERE tenant_id = $1::uuid
                 AND surface = $2
+                AND ($3::uuid IS NULL OR requested_by_user_id = $3::uuid)
                 AND (${clause.predicateSql})
               ${clause.orderBySql}
               LIMIT ${limitPlusOne}`,
-            [principal.tenantId, surfaceRes.surface, ...clause.values]
+            [principal.tenantId, surfaceRes.surface, ownerUserFilter, ...clause.values]
           );
           return result.rows;
         }
@@ -1111,18 +1337,27 @@ export async function handleV4ReportsExportsRequest(
   }
 
   if (subPath === 'jobs' && method === 'POST') {
+    const urlScope = extractOwnershipScopeFromUrl(url.searchParams);
     const bodyRes = await readJsonBody(req);
     if (!bodyRes.ok) {
       sendErr(res, bodyRes.status, bodyRes.code, bodyRes.error);
       return true;
     }
+    const reqScope = extractOwnershipScopeFromBody(bodyRes.value, urlScope);
     const parsed = exportJobCreateSchema.safeParse(bodyRes.value);
     if (!parsed.success) {
+      if (reqScope.propertyId || reqScope.agencyId || reqScope.invalidScope) {
+        const earlyPerm = assertSurfacePermission(principal, principal.role, reqScope);
+        if (!earlyPerm.ok) {
+          sendErr(res, 403, 'FORBIDDEN', earlyPerm.error);
+          return true;
+        }
+      }
       sendErr(res, 400, 'VALIDATION_ERROR', 'Invalid report export job payload');
       return true;
     }
     const spec = REPORT_CATALOG_BY_KEY.get(parsed.data.reportKey)!;
-    const perm = assertSurfacePermission(principal, spec.surface);
+    const perm = assertSurfacePermission(principal, spec.surface, reqScope);
     if (!perm.ok) {
       sendErr(res, 403, 'FORBIDDEN', perm.error);
       return true;
@@ -1169,8 +1404,9 @@ export async function handleV4ReportsExportsRequest(
             ]
           );
 
-          const truncated = srcRes.rows.length > EXPORT_MAX_ROWS;
-          const boundedRows = truncated ? srcRes.rows.slice(0, EXPORT_MAX_ROWS) : srcRes.rows;
+          const scopedRows = filterSourceEventsByOwnerScope(principal, srcRes.rows);
+          const truncated = scopedRows.length > EXPORT_MAX_ROWS;
+          const boundedRows = truncated ? scopedRows.slice(0, EXPORT_MAX_ROWS) : scopedRows;
 
           const observations: RawCohortObservation[] = boundedRows.map((r) => ({
             bucketKey: r.bucket_cohort_key,
@@ -1222,6 +1458,12 @@ export async function handleV4ReportsExportsRequest(
           );
 
           const jobId = insJob.rows[0].id;
+          const scopeTag =
+            principal.role === 'BUYER' && principal.propertyId
+              ? `; property=${principal.propertyId}`
+              : principal.role === 'AGENCY' && principal.agencyId
+                ? `; agency=${principal.agencyId}`
+                : '';
           await client.query(
             `INSERT INTO atithi_product_v1.report_export_events (
                 tenant_id, export_job_id, export_ref, event_kind,
@@ -1235,7 +1477,7 @@ export async function handleV4ReportsExportsRequest(
               exportRef,
               principal.userId,
               principal.role,
-              `Aggregated privacy-safe export generated (${csvPayload.rowCount} rows${parsed.data.cityCode ? `; city=${parsed.data.cityCode}` : ''}${truncated ? '; truncated at 500' : ''})`,
+              `Aggregated privacy-safe export generated (${csvPayload.rowCount} rows${parsed.data.cityCode ? `; city=${parsed.data.cityCode}` : ''}${scopeTag}${truncated ? '; truncated at 500' : ''})`,
               `${parsed.data.idempotencyKey}:generated`,
             ]
           );
@@ -1282,6 +1524,12 @@ export async function handleV4ReportsExportsRequest(
   // 6. GET /download?jobId=... (streams sanitized CSV attachment & logs DOWNLOADED)
   // --------------------------------------------------------------------------
   if (subPath === 'download' && method === 'GET') {
+    const reqScope = extractOwnershipScopeFromUrl(url.searchParams);
+    const earlyPerm = assertSurfacePermission(principal, principal.role, reqScope);
+    if (!earlyPerm.ok) {
+      sendErr(res, 403, 'FORBIDDEN', earlyPerm.error);
+      return true;
+    }
     const jobId = (url.searchParams.get('jobId') ?? '').trim().toLowerCase();
     if (!STRICT_UUID_REGEX.test(jobId)) {
       sendErr(res, 400, 'INVALID_JOB_ID', 'jobId must be a valid UUID');
@@ -1309,6 +1557,7 @@ export async function handleV4ReportsExportsRequest(
             row_count: number;
             digest_sha256: string;
             frozen_csv_body: string | null;
+            requested_by_user_id: string | null;
             generated_note?: string | null;
           }>(
             `SELECT id,
@@ -1319,6 +1568,7 @@ export async function handleV4ReportsExportsRequest(
                     row_count,
                     digest_sha256,
                     frozen_csv_body,
+                    requested_by_user_id,
                     (
                       SELECT e.note_safe
                         FROM atithi_product_v1.report_export_events e
@@ -1338,9 +1588,43 @@ export async function handleV4ReportsExportsRequest(
           if (!job) {
             return { found: false as const };
           }
-          const perm = assertSurfacePermission(principal, job.surface);
+          const perm = assertSurfacePermission(principal, job.surface, reqScope);
           if (!perm.ok) {
             return { found: true as const, forbidden: true as const, error: perm.error };
+          }
+
+          if (principal.role === 'AGENCY') {
+            if (
+              !job.requested_by_user_id ||
+              job.requested_by_user_id.toLowerCase() !== principal.userId
+            ) {
+              return {
+                found: true as const,
+                forbidden: true as const,
+                error: 'AGENCY cannot download export job owned by another agency',
+              };
+            }
+          } else if (principal.role === 'BUYER') {
+            const storedPropMatch = /;\s*property=([0-9a-f-]{36})/i.exec(job.generated_note ?? '');
+            const jobOwner = job.requested_by_user_id
+              ? await ctx.productApiCtx.repository.getUserById(
+                  principal.tenantId,
+                  job.requested_by_user_id
+                )
+              : null;
+            const jobPropertyId =
+              storedPropMatch?.[1]?.toLowerCase() ?? jobOwner?.propertyId?.toLowerCase() ?? null;
+            if (
+              !principal.propertyId ||
+              !jobPropertyId ||
+              jobPropertyId !== principal.propertyId.toLowerCase()
+            ) {
+              return {
+                found: true as const,
+                forbidden: true as const,
+                error: 'BUYER cannot download export job for a property_id they do not own',
+              };
+            }
           }
 
           const storedCityMatch = /;\s*city=([A-Z0-9_-]{2,16})/i.exec(job.generated_note ?? '');

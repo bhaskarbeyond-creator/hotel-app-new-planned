@@ -143,7 +143,7 @@ const policyApprovalCreateSchema = z.strictObject({
   policyKey: z.string().check(z.refine((v) => POLICY_KEY_REGEX.test(v))),
   version: z.number().check(z.int(), z.minimum(1), z.maximum(1_000_000)),
   policySha256: z.string().check(z.refine((v) => SHA256_LOWER_HEX_REGEX.test(v))),
-  makerUserId: uuidSchema,
+  makerUserId: z.optional(uuidSchema),
   decision: z.enum(POLICY_DECISIONS),
   effectiveDate: isoDateSchema,
 });
@@ -1317,48 +1317,115 @@ export async function handleWaveFRequest(
           return true;
         }
         const input = parsed.data;
-        const makerUserId = input.makerUserId.toLowerCase();
         const checkerUserId = principal.userId.toLowerCase();
-        if (makerUserId === checkerUserId) {
-          sendErr(res, 400, 'SELF_APPROVAL_FORBIDDEN', 'Checker cannot approve or reject their own policy proposal');
-          return true;
-        }
         const pool = await requireSafePool(res, ctx);
         if (!pool) return true;
 
-        const txRes = await withTenantTx(pool, txCtx, async (client) => {
-          const uq = await client.query(
-            `SELECT role FROM atithi_product_v1.users WHERE id = $1 LIMIT 1`,
-            [makerUserId]
-          );
-          if (uq.rows.length === 0) return { kind: 'maker_not_found' as const };
-          const makerRole = String(uq.rows[0].role);
-          if (makerRole !== 'ADMIN' && makerRole !== 'BUYER') {
-            return { kind: 'invalid_maker_role' as const };
+        let txRes:
+          | { kind: 'proposal_not_found' }
+          | { kind: 'proposal_hash_mismatch' }
+          | { kind: 'proposal_maker_missing' }
+          | { kind: 'self_approval' }
+          | { kind: 'maker_not_found' }
+          | { kind: 'invalid_maker_role' }
+          | { kind: 'ok'; row: Record<string, unknown> };
+        try {
+          txRes = await withTenantTx(pool, txCtx, async (client) => {
+            const pq = await client.query<{
+              id?: unknown;
+              policy_key?: unknown;
+              version?: unknown;
+              policy_sha256?: unknown;
+              maker_user_id?: unknown;
+            }>(
+              `SELECT id, policy_key, version, policy_sha256, maker_user_id
+               FROM atithi_product_v1.policy_proposals
+               WHERE policy_key = $1 AND version = $2
+               LIMIT 1`,
+              [input.policyKey, input.version]
+            );
+            if (pq.rows.length === 0) {
+              return { kind: 'proposal_not_found' as const };
+            }
+            const proposal = pq.rows[0];
+            const persistedSha256 =
+              typeof proposal.policy_sha256 === 'string'
+                ? proposal.policy_sha256.trim().toLowerCase()
+                : '';
+            if (persistedSha256 && persistedSha256 !== input.policySha256.toLowerCase()) {
+              return { kind: 'proposal_hash_mismatch' as const };
+            }
+            const persistedMakerUserId =
+              typeof proposal.maker_user_id === 'string'
+                ? proposal.maker_user_id.trim().toLowerCase()
+                : '';
+            if (!STRICT_UUID_REGEX.test(persistedMakerUserId)) {
+              return { kind: 'proposal_maker_missing' as const };
+            }
+            const makerUserId = persistedMakerUserId;
+            if (makerUserId === checkerUserId) {
+              return { kind: 'self_approval' as const };
+            }
+
+            const uq = await client.query(
+              `SELECT role FROM atithi_product_v1.users WHERE id = $1 LIMIT 1`,
+              [makerUserId]
+            );
+            if (uq.rows.length === 0) return { kind: 'maker_not_found' as const };
+            const makerRole = String(uq.rows[0].role);
+            if (makerRole !== 'ADMIN' && makerRole !== 'BUYER') {
+              return { kind: 'invalid_maker_role' as const };
+            }
+
+            const ins = await client.query(
+              `INSERT INTO atithi_product_v1.policy_approvals
+                 (id, tenant_id, policy_key, version, policy_sha256, maker_user_id, checker_user_id, decision, effective_date)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::date)
+               RETURNING id, tenant_id, policy_key, version, policy_sha256,
+                         maker_user_id, checker_user_id, decision,
+                         effective_date::text AS effective_date, created_at`,
+              [
+                crypto.randomUUID(),
+                principal.tenantId,
+                input.policyKey,
+                input.version,
+                input.policySha256,
+                makerUserId,
+                checkerUserId,
+                input.decision,
+                input.effectiveDate,
+              ]
+            );
+            return { kind: 'ok' as const, row: ins.rows[0] };
+          });
+        } catch (err) {
+          const pgCode =
+            typeof err === 'object' && err !== null && 'code' in err
+              ? String((err as { code?: unknown }).code ?? '')
+              : '';
+          if (pgCode === '42P01') {
+            sendErr(res, 404, 'PROPOSAL_NOT_FOUND', 'Persisted policy proposal not found');
+            return true;
           }
+          throw err;
+        }
 
-          const ins = await client.query(
-            `INSERT INTO atithi_product_v1.policy_approvals
-               (id, tenant_id, policy_key, version, policy_sha256, maker_user_id, checker_user_id, decision, effective_date)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::date)
-             RETURNING id, tenant_id, policy_key, version, policy_sha256,
-                       maker_user_id, checker_user_id, decision,
-                       effective_date::text AS effective_date, created_at`,
-            [
-              crypto.randomUUID(),
-              principal.tenantId,
-              input.policyKey,
-              input.version,
-              input.policySha256,
-              makerUserId,
-              checkerUserId,
-              input.decision,
-              input.effectiveDate,
-            ]
-          );
-          return { kind: 'ok' as const, row: ins.rows[0] };
-        });
-
+        if (txRes.kind === 'proposal_not_found') {
+          sendErr(res, 404, 'PROPOSAL_NOT_FOUND', 'Persisted policy proposal not found');
+          return true;
+        }
+        if (txRes.kind === 'proposal_hash_mismatch') {
+          sendErr(res, 409, 'PROPOSAL_HASH_MISMATCH', 'Policy SHA-256 does not match persisted proposal');
+          return true;
+        }
+        if (txRes.kind === 'proposal_maker_missing') {
+          sendErr(res, 409, 'PROPOSAL_MAKER_MISSING', 'Persisted policy proposal is missing a valid makerUserId');
+          return true;
+        }
+        if (txRes.kind === 'self_approval') {
+          sendErr(res, 400, 'SELF_APPROVAL_FORBIDDEN', 'Checker cannot approve or reject their own policy proposal');
+          return true;
+        }
         if (txRes.kind === 'maker_not_found') {
           sendErr(res, 404, 'MAKER_NOT_FOUND', 'Maker user not found in tenant');
           return true;
