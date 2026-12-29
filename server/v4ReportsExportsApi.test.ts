@@ -11,7 +11,7 @@ import {
   V4_PUBLIC_DESTINATIONS,
   getPublicDestinationCount,
 } from '../src/i18n/v4PublicCopy';
-import type { QueryablePool } from './db';
+import { createPgPool, withTenantTx, type QueryablePool } from './db';
 import {
   PRODUCT_TOKEN_AUDIENCE,
   PRODUCT_TOKEN_TYPE,
@@ -27,10 +27,13 @@ import {
   bucketCohortCountBand,
   bucketPercentageBand,
   buildM3BandResult,
+  containsCohortKeyPii,
   sanitizeReportObservations,
 } from './v4ReportPrivacy';
-import { generateSafeCustomCsvRows, generateSafeReportCsv } from './v4ReportCsv';
+import { generateSafeCustomCsvRows, generateSafeReportCsv, sanitizeCsvCellString } from './v4ReportCsv';
 import {
+  ANALYTICS_MAX_ROWS,
+  EXPORT_MAX_ROWS,
   V4_REPORTS_CATALOG,
   clearReportsExportsRestrictedDbRoleCacheForPool,
   handleV4ReportsExportsRequest,
@@ -139,6 +142,12 @@ test('[V4-09B-SQL-01] Migration 036_v4_09b_reports_exports.sql creates 5 idempot
 
   assert.match(sql, /GRANT\s+SELECT,\s*INSERT\s+ON\s+TABLE[\s\S]*TO\s+app_runtime/i);
   assert.match(sql, /REVOKE\s+UPDATE,\s*DELETE,\s*TRUNCATE\s+ON\s+TABLE[\s\S]*FROM\s+app_runtime/i);
+
+  // P0-1 schema CHECK invariants: cohort_size >= 5, denominator >= 5, 0 <= numerator <= denominator
+  assert.equal(/CHECK\s*\(\s*cohort_size\s*>=\s*0\s*\)/i.test(sql), false);
+  assert.match(sql, /CHECK\s*\(\s*cohort_size\s*>=\s*5\s*\)/i);
+  assert.match(sql, /CHECK\s*\(\s*metric_denominator\s+IS\s+NULL\s+OR\s+metric_denominator\s*>=\s*5\s*\)/i);
+  assert.match(sql, /metric_numerator\s*<=\s*metric_denominator/i);
 });
 
 test('[V4-09B-PRIVACY-01] M3 k>=5 band-only suppression enforces k>=5 floor and never coerces unknown/suppressed to zero', () => {
@@ -163,11 +172,54 @@ test('[V4-09B-PRIVACY-01] M3 k>=5 band-only suppression enforces k>=5 floor and 
   assert.equal(lowN.status, 'SUPPRESSED_LOW_N');
   assert.equal(lowN.isSuppressed, true);
   assert.equal(lowN.numericValue, null);
-  assert.match(lowN.cohortBand, /n < 5/i);
+  assert.match(lowN.cohortBand, /Suppressed.*Fewer than 5/i);
   assert.match(lowN.metricBand, /Suppressed/i);
   assert.match(lowN.spendBand, /Suppressed/i);
+  assert.equal(lowN.cohortBand.includes('k < 5'), false);
+  assert.equal(lowN.metricBand.includes('k < 5'), false);
+  assert.equal(lowN.spendBand.includes('k < 5'), false);
 
-  // Cohort >= 5 emits clean bands only
+  // P0-2: denominator < 5 MUST suppress even when cohortSize >= 5 -> (1, 1, 5) and (0, 1, 5)
+  const smallDenom1 = bucketPercentageBand(1, 1, 5);
+  assert.equal(smallDenom1.status, 'SUPPRESSED_LOW_N');
+  assert.notEqual(smallDenom1.metricBand, '95%–100%');
+  assert.match(smallDenom1.metricBand, /Suppressed/i);
+
+  const smallDenom0 = bucketPercentageBand(0, 1, 5);
+  assert.equal(smallDenom0.status, 'SUPPRESSED_LOW_N');
+  assert.equal(smallDenom0.metricBand.includes('0%'), false);
+  assert.match(smallDenom0.metricBand, /Suppressed/i);
+
+  const smallDenomBand = buildM3BandResult({
+    cohortSize: 5,
+    metricNumerator: 1,
+    metricDenominator: 1,
+    amountPaise: null,
+  });
+  assert.equal(smallDenomBand.status, 'SUPPRESSED_LOW_N');
+  assert.equal(smallDenomBand.isSuppressed, true);
+  assert.equal(smallDenomBand.numericValue, null);
+
+  // P0-3: numerator > denominator or negative inputs MUST return UNKNOWN (never clamped to 95%-100%)
+  const overNumerator = bucketPercentageBand(9, 3, 5);
+  assert.equal(overNumerator.status, 'UNKNOWN');
+  assert.notEqual(overNumerator.metricBand, '95%–100%');
+  assert.match(overNumerator.metricBand, /Unknown/i);
+
+  const overNumeratorBand = buildM3BandResult({
+    cohortSize: 5,
+    metricNumerator: 9,
+    metricDenominator: 3,
+    amountPaise: null,
+  });
+  assert.equal(overNumeratorBand.status, 'UNKNOWN');
+  assert.equal(overNumeratorBand.isKnown, false);
+  assert.equal(overNumeratorBand.numericValue, null);
+
+  const negNumerator = bucketPercentageBand(-1, 10, 10);
+  assert.equal(negNumerator.status, 'UNKNOWN');
+
+  // Cohort >= 5 AND denominator >= 5 emits clean bands only
   const visible = buildM3BandResult({
     cohortSize: 12,
     metricNumerator: 11,
@@ -179,6 +231,12 @@ test('[V4-09B-PRIVACY-01] M3 k>=5 band-only suppression enforces k>=5 floor and 
   assert.equal(visible.metricBand, '90%–94%');
   assert.equal(visible.spendBand, '₹10,000–₹49,999');
   assert.equal(visible.numericValue, null);
+
+  // P1-4: cohortKey PII screening rejects dot-names, emails, and phones both directly and on read
+  assert.equal(containsCohortKeyPii('ravi.kumar'), true);
+  assert.equal(containsCohortKeyPii('ravi@hotel.in'), true);
+  assert.equal(containsCohortKeyPii('9876543210'), true);
+  assert.equal(containsCohortKeyPii('HYD_BANQUET_WKND'), false);
 
   const sanitized = sanitizeReportObservations([
     {
@@ -211,15 +269,27 @@ test('[V4-09B-PRIVACY-01] M3 k>=5 band-only suppression enforces k>=5 floor and 
       metricDenominator: 28,
       amountPaise: 8_000_000,
     },
+    {
+      bucketKey: 'ravi.kumar',
+      metricDate: '2026-12-20',
+      cityCode: 'HYD',
+      roleTag: 'STEWARD',
+      cohortSize: 12,
+      metricNumerator: 10,
+      metricDenominator: 12,
+      amountPaise: 200_000,
+    },
   ]);
 
   assert.equal(sanitized.kMin, 5);
-  assert.equal(sanitized.suppressedBucketCount, 1);
+  assert.equal(sanitized.suppressedBucketCount, 2);
   assert.equal(sanitized.unknownBucketCount, 1);
-  assert.equal(sanitized.buckets.length, 3);
+  assert.equal(sanitized.buckets.length, 4);
+  assert.equal(sanitized.buckets[3].bucketKey, 'REDACTED_COHORT_KEY');
+  assert.equal(sanitized.buckets[3].status, 'SUPPRESSED_LOW_N');
 });
 
-test('[V4-09B-CSV-01] papaparse escapeFormulae neutralizes CSV formula injection (=,+,-,@,tab,cr,whitespace+=) and blocks raw PII', () => {
+test('[V4-09B-CSV-01] papaparse escapeFormulae + multiline pre-escaping neutralizes CSV formula injection (including =\\nfoo, =\\rfoo, +\\n, -\\n, @\\n, |) and blocks raw PII', () => {
   const custom = generateSafeCustomCsvRows([
     {
       a: '=CMD("calc")',
@@ -228,17 +298,38 @@ test('[V4-09B-CSV-01] papaparse escapeFormulae neutralizes CSV formula injection
       d: '@IMPORTXML()',
       e: ' =HYPERLINK("bad")',
       f: '\t=1+1',
+      g: '=\nfoo',
+      h: '=\rfoo',
+      i: '+\nfoo',
+      j: '-\nfoo',
+      k: '@\nfoo',
+      l: '|calc',
+      m: ' \r\n=CMD("x")',
+      n: 'safe=\nfoo',
+      o: 'hello\n=CMD("y")',
     },
   ]);
 
   assert.equal(custom.rowCount, 1);
-  // Every formula cell is escaped (starts with `'`, never bare `=`, `+`, `-`, `@`)
+  // Every formula cell is escaped (starts with `'`, never bare `=`, `+`, `-`, `@`, `|`)
   assert.match(custom.csv, /'=CMD/);
   assert.match(custom.csv, /'\+SUM/);
   assert.match(custom.csv, /'-1\+2/);
   assert.match(custom.csv, /'@IMPORTXML/);
   assert.match(custom.csv, /'=HYPERLINK/);
   assert.match(custom.csv, /'=1\+1/);
+  assert.match(custom.csv, /'=\nfoo/);
+  assert.match(custom.csv, /'=\rfoo/);
+  assert.match(custom.csv, /'\+\nfoo/);
+  assert.match(custom.csv, /'-\nfoo/);
+  assert.match(custom.csv, /'@\nfoo/);
+  assert.match(custom.csv, /'\|calc/);
+  assert.match(custom.csv, /'safe=\nfoo/);
+  assert.match(custom.csv, /'hello\n'=CMD/);
+
+  // Direct cell sanitizer check for =\nfoo and =\rfoo (papaparse@5.7.2 bypass regression)
+  assert.equal(sanitizeCsvCellString('=\nfoo'), "'=\nfoo");
+  assert.equal(sanitizeCsvCellString('=\rfoo'), "'=\rfoo");
 
   // PII / GPS rejected
   assert.throws(
@@ -360,13 +451,17 @@ function createFakeReportPool(roleRow = { rolsuper: false, rolbypassrls: false }
         number,
         string | null,
       ];
-      const matched = sourceEvents.filter(
-        (r) =>
-          r.tenant_id === tenantId &&
-          r.source_domain === domain &&
-          r.surface === surface &&
-          (!cityCode || r.city_code === cityCode)
-      );
+      const limitMatch = /\bLIMIT\s+(\d+)\b/i.exec(normalized);
+      const limitNum = limitMatch ? Number(limitMatch[1]) : 500;
+      const matched = sourceEvents
+        .filter(
+          (r) =>
+            r.tenant_id === tenantId &&
+            r.source_domain === domain &&
+            r.surface === surface &&
+            (!cityCode || r.city_code === cityCode)
+        )
+        .slice(0, limitNum);
       return { rows: matched, rowCount: matched.length };
     }
     if (/INSERT INTO atithi_product_v1\.report_source_events/i.test(normalized)) {
@@ -775,17 +870,19 @@ test('[V4-09B-HTTP-02] Enforces cross-surface RBAC, max 90d window, keyset 25/10
       kMin: number;
       suppressionMode: string;
       unknownIsNotZero: boolean;
+      truncated: boolean;
       suppressedBucketCount: number;
       buckets: Array<{ cityCode: string; status: string; cohortBand: string; metricBand: string }>;
     };
     assert.equal(analyticsBody.kMin, 5);
     assert.equal(analyticsBody.suppressionMode, 'BAND_ONLY');
     assert.equal(analyticsBody.unknownIsNotZero, true);
+    assert.equal(analyticsBody.truncated, false);
     assert.equal(analyticsBody.suppressedBucketCount, 1);
     const blr = analyticsBody.buckets.find((b) => b.cityCode === 'BLR');
     assert.ok(blr);
     assert.equal(blr.status, 'SUPPRESSED_LOW_N');
-    assert.match(blr.cohortBand, /n < 5/i);
+    assert.match(blr.cohortBand, /Suppressed.*Fewer than 5/i);
 
     // Keyset limit clamped to 100 & default 25
     const jobsDefault = await fetch(`http://127.0.0.1:${port}/api/v1/reports-exports/jobs`, {
@@ -853,9 +950,12 @@ test('[V4-09B-HTTP-02] Enforces cross-surface RBAC, max 90d window, keyset 25/10
     });
     assert.equal(jobCreate.status, 201);
     const jobBody = (await jobCreate.json()) as {
-      job: { id: string; digestSha256: string; kAnonymityMin: number };
+      truncated: boolean;
+      job: { id: string; digestSha256: string; kAnonymityMin: number; truncated: boolean };
       csvPreview: string;
     };
+    assert.equal(jobBody.truncated, false);
+    assert.equal(jobBody.job.truncated, false);
     assert.equal(jobBody.job.kAnonymityMin, 5);
     assert.match(jobBody.job.digestSha256, /^[0-9a-f]{64}$/);
     assert.match(jobBody.csvPreview, /buyer\.analytics\.spend/);
@@ -866,6 +966,7 @@ test('[V4-09B-HTTP-02] Enforces cross-surface RBAC, max 90d window, keyset 25/10
       { headers: { Authorization: `Bearer ${buyerToken}` } }
     );
     assert.equal(csvDownload.status, 200);
+    assert.equal(csvDownload.headers.get('x-report-truncated'), 'false');
     assert.match(csvDownload.headers.get('content-type') ?? '', /text\/csv/i);
     const csvText = await csvDownload.text();
     assert.match(csvText, /BOM/);
@@ -881,6 +982,148 @@ test('[V4-09B-HTTP-02] Enforces cross-surface RBAC, max 90d window, keyset 25/10
   }
 });
 
+test('[V4-09B-HTTP-03] POST /source-events rejects cohortSize=3, denominator<5, numerator>denominator, and dot-name/PII bucketCohortKey, and sets truncated=true past LIMIT 200/500', async () => {
+  const pool = createFakeReportPool();
+  clearReportsExportsRestrictedDbRoleCacheForPool(pool);
+  const { server, productApiCtx } = createHarness(pool);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as AddressInfo).port;
+
+  try {
+    const adminToken = await createBearerSession(productApiCtx, 'ADMIN', ADMIN_1);
+    const postSourceEvent = (body: Record<string, unknown>) =>
+      fetch(`http://127.0.0.1:${port}/api/v1/reports-exports/source-events`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      });
+
+    // 1. P0-1: cohortSize = 3 rejected (400)
+    const lowCohortRes = await postSourceEvent({
+      sourceDomain: 'ATTENDANCE_SLA',
+      surface: 'ADMIN',
+      metricDate: '2026-12-27',
+      cityCode: 'HYD',
+      roleTag: 'STEWARD',
+      bucketCohortKey: 'HYD_STEWARD_K3',
+      cohortSize: 3,
+      metricNumerator: 3,
+      metricDenominator: 5,
+      idempotencyKey: 'src-k3-fail',
+    });
+    assert.equal(lowCohortRes.status, 400);
+
+    // 2. P0-1: metricDenominator < 5 rejected (400)
+    const lowDenomRes = await postSourceEvent({
+      sourceDomain: 'ATTENDANCE_SLA',
+      surface: 'ADMIN',
+      metricDate: '2026-12-27',
+      cityCode: 'HYD',
+      roleTag: 'STEWARD',
+      bucketCohortKey: 'HYD_STEWARD_DEN3',
+      cohortSize: 5,
+      metricNumerator: 1,
+      metricDenominator: 3,
+      idempotencyKey: 'src-den3-fail',
+    });
+    assert.equal(lowDenomRes.status, 400);
+
+    // 3. P0-3: numerator > denominator rejected (400)
+    const badNumRes = await postSourceEvent({
+      sourceDomain: 'ATTENDANCE_SLA',
+      surface: 'ADMIN',
+      metricDate: '2026-12-27',
+      cityCode: 'HYD',
+      roleTag: 'STEWARD',
+      bucketCohortKey: 'HYD_STEWARD_NGTD',
+      cohortSize: 5,
+      metricNumerator: 9,
+      metricDenominator: 5,
+      idempotencyKey: 'src-ngtd-fail',
+    });
+    assert.equal(badNumRes.status, 400);
+
+    // 4. P1-4: dot-name PII (`ravi.kumar`) rejected BEFORE persistence
+    const dotNameRes = await postSourceEvent({
+      sourceDomain: 'ATTENDANCE_SLA',
+      surface: 'ADMIN',
+      metricDate: '2026-12-27',
+      cityCode: 'HYD',
+      roleTag: 'STEWARD',
+      bucketCohortKey: 'ravi.kumar',
+      cohortSize: 8,
+      metricNumerator: 7,
+      metricDenominator: 8,
+      idempotencyKey: 'src-dotname-fail',
+    });
+    assert.equal(dotNameRes.status, 400);
+    const dotErr = (await dotNameRes.json()) as { code: string };
+    assert.equal(dotErr.code, 'NOTES_CONTAIN_PII');
+
+    // 5. P1-2: seed 502 valid cohorts under ATTENDANCE_SLA -> GET /analytics caps at 200 & POST /jobs caps at 500 with truncated=true
+    for (let idx = 1; idx <= EXPORT_MAX_ROWS + 2; idx += 1) {
+      const okRes = await postSourceEvent({
+        sourceDomain: 'ATTENDANCE_SLA',
+        surface: 'ADMIN',
+        metricDate: '2026-12-27',
+        cityCode: 'HYD',
+        roleTag: 'STEWARD',
+        bucketCohortKey: `HYD_COHORT_${idx}`,
+        cohortSize: 6,
+        metricNumerator: 5,
+        metricDenominator: 6,
+        amountPaise: 500_000,
+        idempotencyKey: `src-trunc-${idx}`,
+      });
+      assert.equal(okRes.status, 201);
+    }
+
+    const truncAnalytics = await fetch(
+      `http://127.0.0.1:${port}/api/v1/reports-exports/analytics?reportKey=admin.reports.attendance-sla&windowDays=30`,
+      { headers: { Authorization: `Bearer ${adminToken}` } }
+    );
+    assert.equal(truncAnalytics.status, 200);
+    const taBody = (await truncAnalytics.json()) as { truncated: boolean; buckets: unknown[] };
+    assert.equal(taBody.buckets.length, ANALYTICS_MAX_ROWS);
+    assert.equal(taBody.truncated, true);
+
+    const truncJob = await fetch(`http://127.0.0.1:${port}/api/v1/reports-exports/jobs`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${adminToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        exportRef: 'RPT-EXP-TRUNC1',
+        reportKey: 'admin.reports.attendance-sla',
+        exportFormat: 'CSV',
+        windowDays: 30,
+        idempotencyKey: 'exp-trunc-1',
+      }),
+    });
+    assert.equal(truncJob.status, 201);
+    const tjBody = (await truncJob.json()) as {
+      truncated: boolean;
+      job: { id: string; rowCount: number; truncated: boolean };
+    };
+    assert.equal(tjBody.job.rowCount, EXPORT_MAX_ROWS);
+    assert.equal(tjBody.truncated, true);
+    assert.equal(tjBody.job.truncated, true);
+
+    const truncDl = await fetch(
+      `http://127.0.0.1:${port}/api/v1/reports-exports/download?jobId=${tjBody.job.id}`,
+      { headers: { Authorization: `Bearer ${adminToken}` } }
+    );
+    assert.equal(truncDl.status, 200);
+    assert.equal(truncDl.headers.get('x-report-truncated'), 'true');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
+  }
+});
+
 test('[V4-09B-PUBLIC-01] EN/TE/HI public copy matches all 33 PUBLIC manifest IDs, preserves honest non-live disclosure, and leaks zero /dev, /admin, or SQL details', () => {
   const manifestPublicIds = NAVIGATION_MODULES_BY_SURFACE.PUBLIC.flatMap((m) =>
     m.destinations.map((d) => d.id)
@@ -891,7 +1134,8 @@ test('[V4-09B-PUBLIC-01] EN/TE/HI public copy matches all 33 PUBLIC manifest IDs
   const copyIds = V4_PUBLIC_DESTINATIONS.map((d) => d.id);
   assert.deepEqual([...copyIds].sort(), [...manifestPublicIds].sort());
 
-  const forbiddenLeakRe = /(atithi_product_v1|CREATE\s+TABLE|SELECT\s+\*|FORCE\s+ROW\s+LEVEL|\/dev\b|\/admin\b)/i;
+  const forbiddenLeakRe =
+    /(atithi_product_v1|CREATE\s+TABLE|SELECT\s+\*|FORCE\s+ROW\s+LEVEL|\/dev\b|\/admin\b|\bforever\b|k>=5|k\s*<\s*5)/i;
 
   for (const lang of ['en', 'te', 'hi'] as const) {
     const chrome = PUBLIC_CHROME_COPY[lang];
@@ -925,7 +1169,7 @@ test('[V4-09B-PUBLIC-01] EN/TE/HI public copy matches all 33 PUBLIC manifest IDs
       assert.equal(
         forbiddenLeakRe.test(`${art.title} ${art.summary} ${art.mechanism} ${art.proofNote}`),
         false,
-        `Leak found in ${dest.id} [${lang}]`
+        `Leak or contradicted jargon found in ${dest.id} [${lang}]`
       );
     }
   }
@@ -980,3 +1224,141 @@ test('[V4-09B-PANELS-01] Admin (5), Buyer (7), and Agency (2) report panels cove
     assert.ok(agencyPanelSrc.includes(id), `Missing ${id} in V4AgencyReportsPanel.tsx`);
   }
 });
+
+// ---------------------------------------------------------------------------
+// P0-5: Real PostgreSQL 16 Verification (explicitly skipped when DATABASE_URL unset)
+// ---------------------------------------------------------------------------
+const DATABASE_URL = process.env.DATABASE_URL?.trim() ?? '';
+const pgSkipReason = DATABASE_URL ? false : 'DATABASE_URL not set (runs in CI PostgreSQL 16 job)';
+
+test(
+  '[V4-09B-PG16-01] Real PG16: rejects cohort_size=3 & denominator<5 & numerator>denominator CHECKs, denies UPDATE/DELETE/TRUNCATE for app_runtime, and blocks cross-tenant FORCE RLS reads',
+  { skip: pgSkipReason },
+  async () => {
+    const pool = createPgPool({ connectionString: DATABASE_URL });
+    clearReportsExportsRestrictedDbRoleCacheForPool(pool);
+    const TENANT_B = 'c4000000-0000-4000-8000-0000000000b2';
+    try {
+      const sql = fs.readFileSync(MIGRATION_PATH, 'utf8');
+      await pool.query(sql);
+      await pool.query(sql);
+
+      // cohort_size = 3 MUST be rejected by CHECK constraint (23514)
+      await assert.rejects(
+        () =>
+          withTenantTx(pool, { tenantId: TENANT_A, role: 'app_runtime' }, (client) =>
+            client.query(
+              `INSERT INTO atithi_product_v1.report_source_events (
+                tenant_id, source_domain, surface, metric_date, city_code,
+                role_tag, bucket_cohort_key, cohort_size, metric_numerator,
+                metric_denominator, actor_user_id, idempotency_key
+              ) VALUES (
+                $1::uuid, 'FILL_RATE', 'ADMIN', CURRENT_DATE, 'HYD',
+                'STEWARD', 'HYD_PG_SMALL_3', 3, 3, 5, $2::uuid, $3
+              )`,
+              [TENANT_A, ADMIN_1, `pg16-k3-${crypto.randomUUID()}`]
+            )
+          ),
+        (err: unknown) => (err as { code?: string })?.code === '23514'
+      );
+
+      // metric_denominator < 5 and numerator > denominator MUST be rejected by CHECK (23514)
+      await assert.rejects(
+        () =>
+          withTenantTx(pool, { tenantId: TENANT_A, role: 'app_runtime' }, (client) =>
+            client.query(
+              `INSERT INTO atithi_product_v1.report_source_events (
+                tenant_id, source_domain, surface, metric_date, city_code,
+                role_tag, bucket_cohort_key, cohort_size, metric_numerator,
+                metric_denominator, actor_user_id, idempotency_key
+              ) VALUES (
+                $1::uuid, 'FILL_RATE', 'ADMIN', CURRENT_DATE, 'HYD',
+                'STEWARD', 'HYD_PG_DEN_3', 5, 1, 3, $2::uuid, $3
+              )`,
+              [TENANT_A, ADMIN_1, `pg16-den3-${crypto.randomUUID()}`]
+            )
+          ),
+        (err: unknown) => (err as { code?: string })?.code === '23514'
+      );
+
+      await assert.rejects(
+        () =>
+          withTenantTx(pool, { tenantId: TENANT_A, role: 'app_runtime' }, (client) =>
+            client.query(
+              `INSERT INTO atithi_product_v1.report_source_events (
+                tenant_id, source_domain, surface, metric_date, city_code,
+                role_tag, bucket_cohort_key, cohort_size, metric_numerator,
+                metric_denominator, actor_user_id, idempotency_key
+              ) VALUES (
+                $1::uuid, 'FILL_RATE', 'ADMIN', CURRENT_DATE, 'HYD',
+                'STEWARD', 'HYD_PG_NUM_GT', 5, 9, 5, $2::uuid, $3
+              )`,
+              [TENANT_A, ADMIN_1, `pg16-ngt-${crypto.randomUUID()}`]
+            )
+          ),
+        (err: unknown) => (err as { code?: string })?.code === '23514'
+      );
+
+      // Valid insert under TENANT_A succeeds
+      const insertedId = await withTenantTx(
+        pool,
+        { tenantId: TENANT_A, role: 'app_runtime' },
+        async (client) => {
+          const ins = await client.query<{ id: string }>(
+            `INSERT INTO atithi_product_v1.report_source_events (
+              tenant_id, source_domain, surface, metric_date, city_code,
+              role_tag, bucket_cohort_key, cohort_size, metric_numerator,
+              metric_denominator, actor_user_id, idempotency_key
+            ) VALUES (
+              $1::uuid, 'FILL_RATE', 'ADMIN', CURRENT_DATE, 'HYD',
+              'STEWARD', 'HYD_PG_VALID_5', 5, 4, 5, $2::uuid, $3
+            )
+            RETURNING id`,
+            [TENANT_A, ADMIN_1, `pg16-ok-${crypto.randomUUID()}`]
+          );
+          return ins.rows[0].id;
+        }
+      );
+
+      // FORCE RLS blocks TENANT_B from reading TENANT_A row
+      const crossTenantRows = await withTenantTx(
+        pool,
+        { tenantId: TENANT_B, role: 'app_runtime' },
+        async (client) => {
+          const q = await client.query<{ id: string }>(
+            `SELECT id FROM atithi_product_v1.report_source_events WHERE id = $1::uuid`,
+            [insertedId]
+          );
+          return q.rows;
+        }
+      );
+      assert.equal(crossTenantRows.length, 0);
+
+      // UPDATE, DELETE, and TRUNCATE rejected for app_runtime
+      for (const stmt of [
+        {
+          sql: `UPDATE atithi_product_v1.report_source_events SET cohort_size = 10 WHERE id = $1::uuid`,
+          params: [insertedId],
+        },
+        {
+          sql: `DELETE FROM atithi_product_v1.report_source_events WHERE id = $1::uuid`,
+          params: [insertedId],
+        },
+        {
+          sql: `TRUNCATE TABLE atithi_product_v1.report_source_events`,
+          params: [],
+        },
+      ]) {
+        await assert.rejects(
+          () =>
+            withTenantTx(pool, { tenantId: TENANT_A, role: 'app_runtime' }, (client) =>
+              client.query(stmt.sql, stmt.params)
+            ),
+          /permission denied|immutable|append-only|deny_row_mutation/i
+        );
+      }
+    } finally {
+      await pool.end();
+    }
+  }
+);

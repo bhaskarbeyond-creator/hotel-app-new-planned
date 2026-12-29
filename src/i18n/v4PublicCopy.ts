@@ -7,7 +7,7 @@
  * Copy & Honesty Commitments:
  *   - Light Mode editorial posture; zero `/dev` or `/admin` links or dev jargon.
  *   - Zero raw SQL / schema / migration / internal wave identifiers.
- *   - Consistent ₹0 worker fee parity (`₹0 worker fee forever · No worker wallet`).
+ *   - Consistent ₹0 worker fee parity (`₹0 worker fee · No worker wallet`).
  *   - Honest settlement disclosure across EN / TE / HI (Zero DBT overclaim contradiction):
  *     direct bank transfers are structured as the settlement architecture, and this environment
  *     explicitly discloses that it is "not yet live for real settlement".
@@ -117,8 +117,8 @@ export const PUBLIC_CHROME_COPY: Readonly<Record<PublicLang, PublicChromeCopy>> 
     overviewEyebrow: 'Banquet & Event Staffing Operations',
     heroHeadline: 'Verified shift attendance, clean replacements, and audit-ready GST close.',
     heroBody:
-      'AtithiOps coordinates hotels, staffing agencies, and hospitality crew from single-use gate QR scans to reconciled invoices — with ₹0 worker fee forever and no worker wallet.',
-    zeroFeePledge: '₹0 worker fee forever · No worker wallet · Direct bank transfer model (not yet live for real settlement)',
+      'AtithiOps coordinates hotels, staffing agencies, and hospitality crew from single-use gate QR scans to reconciled invoices — with ₹0 worker fee and no worker wallet.',
+    zeroFeePledge: '₹0 worker fee · No worker wallet · Direct bank transfer model (not yet live for real settlement)',
     settlementDisclosure:
       'Honest pre-production notice: Direct bank transfer rails are represented in workflow summaries only; this workspace is not yet live for real settlement or bank money movement.',
     moatTitle: 'Core Operational Proof Chain',
@@ -181,7 +181,7 @@ export const PUBLIC_CHROME_COPY: Readonly<Record<PublicLang, PublicChromeCopy>> 
       'public-access': 'Sign In & Support',
     },
     footerLeft: 'AtithiOps · INR · Asia/Kolkata · Light Mode Public Portal',
-    footerRight: '₹0 worker fee forever · Not yet live for real settlement',
+    footerRight: '₹0 worker fee model · Not yet live for real settlement',
   },
   te: {
     brandName: 'AtithiOps',
@@ -191,8 +191,8 @@ export const PUBLIC_CHROME_COPY: Readonly<Record<PublicLang, PublicChromeCopy>> 
     overviewEyebrow: 'బాంక్వెట్ & ఈవెంట్ స్టాఫింగ్ ఆపరేషన్స్',
     heroHeadline: 'ధృవీకరించిన షిఫ్ట్ హాజరు, స్పష్టమైన మార్పులు మరియు పారదర్శక GST ముగింపు.',
     heroBody:
-      'గేట్ QR స్కాన్‌ల నుండి ఇన్‌వాయిస్ సమన్వయం వరకు హోటళ్లు, ఏజెన్సీలు మరియు హాస్పిటాలిటీ సిబ్బందిని AtithiOps కలుపుతుంది — ఎప్పటికీ ₹0 కార్మిక రుసుము మరియు కార్మిక వాలెట్ లేదు.',
-    zeroFeePledge: 'ఎప్పటికీ ₹0 కార్మిక రుసుము · వాలెట్ లేదు · ప్రత్యక్ష బ్యాంక్ DBT నమూనా (నిజమైన సెటిల్‌మెంట్ ఇంకా లైవ్ కాదు)',
+      'గేట్ QR స్కాన్‌ల నుండి ఇన్‌వాయిస్ సమన్వయం వరకు హోటళ్లు, ఏజెన్సీలు మరియు హాస్పిటాలిటీ సిబ్బందిని AtithiOps కలుపుతుంది — ₹0 కార్మిక రుసుము మరియు కార్మిక వాలెట్ లేని విధానంతో.',
+    zeroFeePledge: '₹0 కార్మిక రుసుము · వాలెట్ లేదు · ప్రత్యక్ష బ్యాంక్ DBT నమూనా (నిజమైన సెటిల్‌మెంట్ ఇంకా లైవ్ కాదు)',
     settlementDisclosure:
       'పారదర్శక ప్రకటన: ప్రత్యక్ష బ్యాంక్ బదిలీ (DBT) విధానాన్ని వర్క్‌ఫ్లో నమూనాలో మాత్రమే చూపిస్తున్నాము; ఈ పర్యావరణం నిజమైన నగదు సెటిల్‌మెంట్ కోసం ఇంకా లైవ్ కాలేదు.',
     moatTitle: 'ప్రధాన ఆపరేషనల్ ఆధార గొలుసు',
@@ -255,7 +255,7 @@ export const PUBLIC_CHROME_COPY: Readonly<Record<PublicLang, PublicChromeCopy>> 
       'public-access': 'సైన్ ఇన్ & సహాయం',
     },
     footerLeft: 'AtithiOps · INR · Asia/Kolkata · లైట్ మోడ్ పబ్లిక్ పోర్టల్',
-    footerRight: 'ఎప్పటికీ ₹0 కార్మిక రుసుము · నిజమైన సెటిల్‌మెంట్ ఇంకా లైవ్ కాదు',
+    footerRight: '₹0 కార్మిక రుసుము నమూనా · నిజమైన సెటిల్‌మెంట్ ఇంకా లైవ్ కాదు',
   },
   hi: {
     brandName: 'AtithiOps',
@@ -265,8 +265,8 @@ export const PUBLIC_CHROME_COPY: Readonly<Record<PublicLang, PublicChromeCopy>> 
     overviewEyebrow: 'बैंक्वेट और इवेंट स्टाफिंग संचालन',
     heroHeadline: 'सत्यापित शिफ्ट उपस्थिति, स्पष्ट प्रतिस्थापन और ऑडिट-तैयार GST मिलान।',
     heroBody:
-      'AtithiOps गेट QR स्कैन से लेकर इनवॉइस मिलान तक होटल, एजेंसी और हॉस्पिटैलिटी क्रू को जोड़ता है — हमेशा के लिए ₹0 श्रमिक शुल्क और बिना किसी वर्कर वॉलेट के।',
-    zeroFeePledge: 'हमेशा ₹0 श्रमिक शुल्क · कोई वॉलेट नहीं · प्रत्यक्ष बैंक DBT मॉडल (वास्तविक निपटान अभी लाइव नहीं)',
+      'AtithiOps गेट QR स्कैन से लेकर इनवॉइस मिलान तक होटल, एजेंसी और हॉस्पिटैलिटी क्रू को जोड़ता है — ₹0 श्रमिक शुल्क और बिना किसी वर्कर वॉलेट के।',
+    zeroFeePledge: '₹0 श्रमिक शुल्क · कोई वॉलेट नहीं · प्रत्यक्ष बैंक DBT मॉडल (वास्तविक निपटान अभी लाइव नहीं)',
     settlementDisclosure:
       'स्पष्ट पूर्व-उत्पादन सूचना: प्रत्यक्ष बैंक ट्रांसफ़र (DBT) केवल कार्यप्रवाह मॉडल में दिखाया गया है; यह परिवेश अभी वास्तविक धन निपटान के लिए लाइव नहीं है।',
     moatTitle: 'मुख्य परिचालन प्रमाण श्रृंखला',
@@ -329,7 +329,7 @@ export const PUBLIC_CHROME_COPY: Readonly<Record<PublicLang, PublicChromeCopy>> 
       'public-access': 'साइन इन और सहायता',
     },
     footerLeft: 'AtithiOps · INR · Asia/Kolkata · लाइट मोड सार्वजनिक पोर्टल',
-    footerRight: 'हमेशा ₹0 श्रमिक शुल्क · वास्तविक निपटान अभी लाइव नहीं',
+    footerRight: '₹0 श्रमिक शुल्क मॉडल · वास्तविक निपटान अभी लाइव नहीं',
   },
 };
 
@@ -375,7 +375,7 @@ function topic(
         summary: hiSummary,
         mechanism: hiMechanism,
         proofNote:
-          'AtithiOps प्रमाण क्रम: उपस्थिति (attendance) → प्रतिस्थापन (replacement) → मिलान (reconciliation) → अपरिवर्तनीय साक्ष्य (immutable evidence)। श्रमिक शुल्क हमेशा ₹0 है और वास्तविक बैंक निपटान इस सैंडबॉक्स में अभी लाइव नहीं है।',
+          'AtithiOps प्रमाण क्रम: उपस्थिति (attendance) → प्रतिस्थापन (replacement) → मिलान (reconciliation) → अपरिवर्तनीय साक्ष्य (immutable evidence)। श्रमिक शुल्क ₹0 रखा गया है और वास्तविक बैंक निपटान इस सैंडबॉक्स में अभी लाइव नहीं है।',
         ctaLabel: 'भूमिका साइन-इन खोलें',
       },
     },
@@ -450,14 +450,14 @@ export const V4_PUBLIC_DESTINATIONS: readonly PublicDestinationSpec[] = [
     '/zero-fee',
     '/worker',
     '₹0 Worker Fee Pledge',
-    'Permanent zero-fee commitment for every worker across every shift.',
-    'Workers never pay booking, onboarding, appeal, or support commissions. Platform revenue stays strictly B2B; real payout rails are not yet live in sandbox.',
+    'Zero-fee policy for crew across shifts, support requests, and appeals.',
+    'Workers never pay booking, onboarding, appeal, or support commissions. Platform revenue stays strictly B2B; real payout rails are not yet live in this sandbox.',
     '₹0 కార్మిక రుసుము ప్రతిజ్ఞ',
-    'ప్రతి షిఫ్ట్ మరియు అప్పీల్‌లో కార్మికులకు శాశ్వతంగా ₹0 రుసుము.',
-    'కార్మికుల నుండి ఎలాంటి కమిషన్ లేదా వాలెట్ కోతలు ఉండవు.',
+    'ప్రతి షిఫ్ట్ మరియు అప్పీల్‌లో కార్మికులకు ₹0 రుసుము విధానం.',
+    'కార్మికుల నుండి ఎలాంటి కమిషన్ లేదా వాలెట్ కోతలు ఉండవు; నిజమైన బ్యాంక్ సెటిల్‌మెంట్ ఈ శాండ్‌బాక్స్‌లో ఇంకా లైవ్ కాదు.',
     '₹0 श्रमिक शुल्क प्रतिज्ञा',
-    'हर शिफ्ट, सहायता टिकट और अपील पर श्रमिकों के लिए स्थायी ₹0 शुल्क।',
-    'श्रमिकों से कभी कोई कमीशन या वॉलेट कटौती नहीं ली जाती; वास्तविक बैंक निपटान अभी लाइव नहीं है।'
+    'हर शिफ्ट, सहायता टिकट और अपील पर श्रमिकों के लिए ₹0 शुल्क नीति।',
+    'श्रमिकों से कोई कमीशन या वॉलेट कटौती नहीं ली जाती; वास्तविक बैंक निपटान इस सैंडबॉक्स में अभी लाइव नहीं है।'
   ),
 
   // 2. For Hotels (5)
@@ -605,7 +605,7 @@ export const V4_PUBLIC_DESTINATIONS: readonly PublicDestinationSpec[] = [
     '/agency',
     'Partner Application',
     'Submit staffing partner credentials for tenant compliance verification.',
-    'Requires clean statutory compliance records and explicit acceptance of the permanent ₹0 worker fee charter before bidding.',
+    'Requires clean statutory compliance records and explicit acceptance of the ₹0 worker fee charter before bidding.',
     'భాగస్వామి దరఖాస్తు',
     'సిబ్బంది భాగస్వామి ధృవీకరణ కోసం వివరాలు సమర్పించండి.',
     '₹0 కార్మిక రుసుము నిబంధనకు అంగీకారం తప్పనిసరి.',
@@ -622,13 +622,13 @@ export const V4_PUBLIC_DESTINATIONS: readonly PublicDestinationSpec[] = [
     '/worker',
     'Worker First',
     'Clear shift reporting instructions, localized in English, Telugu, and Hindi.',
-    'Crew members get ₹0 platform deductions forever, no trapped wallet balance, and clear attendance proof from gate check-in onward.',
+    'Crew members have ₹0 platform deductions, no trapped wallet balance, and clear attendance proof from gate check-in onward (real bank payout rails are not yet live).',
     'కార్మికులకు ప్రాధాన్యత',
     'ఇంగ్లీష్, తెలుగు మరియు హిందీలో స్పష్టమైన షిఫ్ట్ మరియు గేట్ వివరాలు.',
-    'ఎప్పటికీ ₹0 రుసుము మరియు వాలెట్ లేని పారదర్శక విధానం.',
+    '₹0 రుసుము మరియు వాలెట్ లేని పారదర్శక విధానం (నిజమైన బ్యాంక్ సెటిల్‌మెంట్ ఇంకా లైవ్ కాదు).',
     'श्रमिक प्राथमिकता',
     'अंग्रेज़ी, तेलुगु और हिंदी में स्पष्ट शिफ्ट और गेट निर्देश।',
-    'हमेशा ₹0 कटौती, कोई लॉक वॉलेट नहीं और हर गेट स्कैन का स्पष्ट प्रमाण।'
+    '₹0 कटौती, कोई लॉक वॉलेट नहीं और हर गेट स्कैन का स्पष्ट प्रमाण (वास्तविक बैंक निपटान अभी लाइव नहीं)।'
   ),
   topic(
     'public.workers.safety',
@@ -699,13 +699,13 @@ export const V4_PUBLIC_DESTINATIONS: readonly PublicDestinationSpec[] = [
     '/login',
     'Security Architecture',
     'Tenant-isolated data boundaries, cookie sessions, and fail-closed controls.',
-    'Enforces session validation, origin verification on state mutations, and minimum k>=5 band suppression across commercial exports.',
+    'Enforces session validation, origin verification on state mutations, and small-cohort privacy suppression across commercial exports.',
     'భద్రతా నిర్మాణం',
     'టెనెంట్ వేర్పాటు, సురక్షిత సెషన్లు మరియు ఫెయిల్-క్లోజ్డ్ నియంత్రణలు.',
     'ప్రతి API అభ్యర్థన పాత్ర మరియు టెనెంట్ సరిహద్దులను ఖచ్చితంగా తనిఖీ చేస్తుంది.',
     'सुरक्षा संरचना',
     'किरायेदार पृथक्करण, सुरक्षित सत्र और फेल-क्लोज़्ड नियंत्रण।',
-    'प्रत्येक अनुरोध पर सख्त भूमिका जांच और निर्यात में k>=5 गोपनीयता लागू होती है।'
+    'प्रत्येक अनुरोध पर सख्त भूमिका जांच और निर्यात में छोटे-समूह गोपनीयता सुरक्षा लागू होती है।'
   ),
   topic(
     'public.security.dpdp',
@@ -732,7 +732,7 @@ export const V4_PUBLIC_DESTINATIONS: readonly PublicDestinationSpec[] = [
     'Immutable logs ensure critical attendance and financial revisions cannot be silently overwritten after event close.',
     'ఆడిట్ పారదర్శకత',
     'షిఫ్ట్ ముగింపులు మరియు మార్పుల కోసం మార్చలేని అపెండ్-ఓన్లీ లాగ్‌లు.',
-    'అన్ని ముఖ్యమైన ఆమోదాల చరిత్ర శాశ్వతంగా భద్రపరచబడుతుంది.',
+    'అన్ని ముఖ్యమైన ఆమోదాల చరిత్ర అపెండ్-ఓన్లీగా సురక్షితంగా భద్రపరచబడుతుంది.',
     'ऑडिट योग्यता',
     'शिफ्ट क्लोज़, बदलाव और अपीलों के लिए अपरिवर्तनीय अपेंड-ओनली रिकॉर्ड।',
     'महत्वपूर्ण उपस्थिति और वित्तीय संशोधनों को कभी चुपचाप बदला नहीं जा सकता।'
@@ -775,13 +775,13 @@ export const V4_PUBLIC_DESTINATIONS: readonly PublicDestinationSpec[] = [
     '/pricing',
     '/buyer',
     'Fee Transparency',
-    'B2B hospitality operations pricing paired with permanent ₹0 worker fees.',
+    'B2B hospitality operations pricing paired with ₹0 worker fees.',
     'Hotels and agencies settle transparent shift fees under GST invoices; hospitality crew never pay a platform deduction.',
     'రుసుముల పారదర్శకత',
-    'ఎప్పటికీ ₹0 కార్మిక రుసుముతో స్పష్టమైన B2B ధరల నమూనా.',
+    '₹0 కార్మిక రుసుముతో స్పష్టమైన B2B ధరల నమూనా.',
     'హోటళ్లు మరియు ఏజెన్సీల కోసం మాత్రమే వాణిజ్య రుసుములు వర్తిస్తాయి.',
     'शुल्क पारदर्शिता',
-    'स्थायी ₹0 श्रमिक शुल्क के साथ पारदर्शी B2B मूल्य मॉडल।',
+    '₹0 श्रमिक शुल्क के साथ पारदर्शी B2B मूल्य मॉडल।',
     'होटल और एजेंसियां स्पष्ट GST इनवॉइस पर भुगतान करती हैं; श्रमिकों पर कोई शुल्क नहीं लगता।'
   ),
   topic(
@@ -806,13 +806,13 @@ export const V4_PUBLIC_DESTINATIONS: readonly PublicDestinationSpec[] = [
     '/buyer',
     'Enterprise Volumes',
     'Multi-property banquet volume governance and export cadence controls.',
-    'Designed for regional hotel groups coordinating high-concurrency wedding seasons with k>=5 anonymized executive exports.',
+    'Designed for regional hotel groups coordinating high-concurrency wedding seasons with grouped privacy-safe executive exports.',
     'ఎంటర్‌ప్రైజ్ వాల్యూమ్‌లు',
     'బహుళ హోటళ్ల సమూహాల కోసం ప్రత్యేక SLA మరియు రిపోర్టింగ్ నియంత్రణలు.',
-    'పెద్ద స్థాయి ఈవెంట్ సీజన్లలో k>=5 గోప్యతతో సురక్షిత నివేదికలు అందిస్తుంది.',
+    'పెద్ద స్థాయి ఈవెంట్ సీజన్లలో సమూహ గోప్యతతో సురక్షిత నివేదికలు అందిస్తుంది.',
     'एंटरप्राइज वॉल्यूम',
     'मल्टी-प्रॉपर्टी होटल समूहों के लिए विशेष SLA और रिपोर्टिंग नियंत्रण।',
-    'उच्च मांग वाले सीजन में k>=5 गुमनामी के साथ कार्यकारी निर्यात समर्थित हैं।'
+    'उच्च मांग वाले सीजन में समेकित गोपनीयता के साथ कार्यकारी निर्यात समर्थित हैं।'
   ),
   topic(
     'public.pricing.faq',

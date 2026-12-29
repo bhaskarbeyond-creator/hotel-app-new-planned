@@ -17,7 +17,9 @@ import {
   type PrivacyReportBucket,
 } from './v4ReportPrivacy';
 
-const FORMULA_LEADING_WS_REGEX = /^\s+[=+\-@\t\r]/;
+const FORMULA_START_OR_WS_REGEX = /^[ \t\r\n]*[=+\-@|]/;
+const FORMULA_CTRL_PREFIX_REGEX = /^[\t\r\n]/;
+const FORMULA_EMBEDDED_NL_REGEX = /(?:[=+\-@|][\r\n]|[\r\n][ \t]*[=+\-@|])/;
 const CONTROL_CHAR_REGEX = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 
 export interface ReportCsvRow {
@@ -47,9 +49,17 @@ export function sanitizeCsvCellString(raw: unknown): string {
   if (containsReportPiiOrUnsafeText(base)) {
     throw new Error('CSV_CELL_CONTAINS_FORBIDDEN_PII_OR_GPS');
   }
-  // Neutralize whitespace-padded formula payloads that bypass naive prefix checks
-  if (FORMULA_LEADING_WS_REGEX.test(base)) {
-    return `'${base.trimStart()}`;
+  // Pre-escape every cell starting with optional whitespace/CR/LF/TAB + `=,+,-,@,|`,
+  // starting with CR/LF/TAB, or containing leading/embedded `=\n`, `=\r`, `+\n`, `-\n`, `@\n`, `|\n`
+  // before `papaparse` (`papaparse@5.7.2` regex lacks the `s` flag and misses `=\nfoo` / `=\rfoo`).
+  if (FORMULA_START_OR_WS_REGEX.test(base)) {
+    const trimmedLeading = base.replace(/^[ \t\r\n]+(?=[=+\-@|])/, '');
+    const neutralizedLines = trimmedLeading.replace(/([\r\n][ \t]*)(?=[=+\-@|])/g, "$1'");
+    return `'${neutralizedLines}`;
+  }
+  if (FORMULA_CTRL_PREFIX_REGEX.test(base) || FORMULA_EMBEDDED_NL_REGEX.test(base)) {
+    const neutralizedLines = base.replace(/([\r\n][ \t]*)(?=[=+\-@|])/g, "$1'");
+    return neutralizedLines.startsWith("'") ? neutralizedLines : `'${neutralizedLines}`;
   }
   return base;
 }

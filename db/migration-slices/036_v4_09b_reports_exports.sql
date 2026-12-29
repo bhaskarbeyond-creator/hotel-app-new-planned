@@ -231,17 +231,54 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.report_source_events (
   city_code          TEXT NOT NULL CHECK (char_length(btrim(city_code)) BETWEEN 2 AND 16),
   role_tag           TEXT NOT NULL CHECK (char_length(btrim(role_tag)) BETWEEN 2 AND 48),
   bucket_cohort_key  TEXT NOT NULL CHECK (bucket_cohort_key::text COLLATE "C" ~ '^[A-Za-z0-9_.:-]{2,64}$'),
-  cohort_size        INT NOT NULL CHECK (cohort_size >= 0),
+  cohort_size        INT NOT NULL CONSTRAINT chk_report_source_events_cohort_k5 CHECK (cohort_size >= 5),
   metric_numerator   BIGINT NULL CHECK (metric_numerator IS NULL OR metric_numerator >= 0),
-  metric_denominator BIGINT NULL CHECK (metric_denominator IS NULL OR metric_denominator >= 0),
+  metric_denominator BIGINT NULL CONSTRAINT chk_report_source_events_denom_k5 CHECK (metric_denominator IS NULL OR metric_denominator >= 5),
   amount_paise       BIGINT NULL CHECK (amount_paise IS NULL OR amount_paise >= 0),
   actor_user_id      UUID NOT NULL,
   idempotency_key    TEXT NOT NULL CHECK (char_length(btrim(idempotency_key)) BETWEEN 1 AND 128),
   created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, id),
+  CONSTRAINT chk_report_source_events_fraction_bounds CHECK (
+    (metric_numerator IS NULL AND metric_denominator IS NULL)
+    OR (
+      metric_numerator IS NOT NULL
+      AND metric_denominator IS NOT NULL
+      AND metric_numerator >= 0
+      AND metric_denominator >= 5
+      AND metric_numerator <= metric_denominator
+    )
+  ),
   CONSTRAINT uq_report_source_events_idem
     UNIQUE (tenant_id, source_domain, idempotency_key)
 );
+
+-- Upgrade pre-existing report_source_events tables idempotently on double-apply
+DO $$
+BEGIN
+  IF to_regclass('atithi_product_v1.report_source_events') IS NOT NULL THEN
+    ALTER TABLE atithi_product_v1.report_source_events
+      DROP CONSTRAINT IF EXISTS report_source_events_cohort_size_check,
+      DROP CONSTRAINT IF EXISTS report_source_events_metric_denominator_check,
+      DROP CONSTRAINT IF EXISTS chk_report_source_events_cohort_k5,
+      DROP CONSTRAINT IF EXISTS chk_report_source_events_denom_k5,
+      DROP CONSTRAINT IF EXISTS chk_report_source_events_fraction_bounds;
+
+    ALTER TABLE atithi_product_v1.report_source_events
+      ADD CONSTRAINT chk_report_source_events_cohort_k5 CHECK (cohort_size >= 5),
+      ADD CONSTRAINT chk_report_source_events_denom_k5 CHECK (metric_denominator IS NULL OR metric_denominator >= 5),
+      ADD CONSTRAINT chk_report_source_events_fraction_bounds CHECK (
+        (metric_numerator IS NULL AND metric_denominator IS NULL)
+        OR (
+          metric_numerator IS NOT NULL
+          AND metric_denominator IS NOT NULL
+          AND metric_numerator >= 0
+          AND metric_denominator >= 5
+          AND metric_numerator <= metric_denominator
+        )
+      );
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_report_source_events_keyset
   ON atithi_product_v1.report_source_events (tenant_id, surface, metric_date DESC, created_at DESC, id DESC);

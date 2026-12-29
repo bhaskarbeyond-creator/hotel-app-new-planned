@@ -50,6 +50,7 @@ import {
 import {
   REPORT_K_ANONYMITY_MIN,
   REPORT_SUPPRESSION_MODE,
+  containsCohortKeyPii,
   containsReportPiiOrUnsafeText,
   sanitizeReportObservations,
   type RawCohortObservation,
@@ -61,6 +62,8 @@ import { TRUST_CONTROL_CHARS_REGEX } from './waveDApi';
 export const V4_REPORTS_EXPORTS_PREFIX = '/api/v1/reports-exports/';
 export const REPORTS_DB_ROLE_CACHE_TTL_MS = 60_000;
 export const MAX_REPORT_WINDOW_DAYS = 90;
+export const ANALYTICS_MAX_ROWS = 200;
+export const EXPORT_MAX_ROWS = 500;
 
 const MAX_BODY_BYTES = 32 * 1024;
 const IDEMPOTENCY_KEY_REGEX = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -258,9 +261,9 @@ const sourceEventCreateSchema = z.strictObject({
   cityCode: z.string().check(z.refine((v) => CITY_CODE_REGEX.test(v))),
   roleTag: boundedSafeString(2, 48),
   bucketCohortKey: z.string().check(z.refine((v) => COHORT_KEY_REGEX.test(v))),
-  cohortSize: z.number().check(z.int(), z.minimum(0), z.maximum(1_000_000)),
+  cohortSize: z.number().check(z.int(), z.minimum(REPORT_K_ANONYMITY_MIN), z.maximum(1_000_000)),
   metricNumerator: z.optional(z.nullable(z.number().check(z.int(), z.minimum(0)))),
-  metricDenominator: z.optional(z.nullable(z.number().check(z.int(), z.minimum(0)))),
+  metricDenominator: z.optional(z.nullable(z.number().check(z.int(), z.minimum(REPORT_K_ANONYMITY_MIN)))),
   amountPaise: z.optional(z.nullable(z.number().check(z.int(), z.minimum(0)))),
   idempotencyKey: idempotencyKeySchema,
 });
@@ -622,14 +625,17 @@ export async function handleV4ReportsExportsRequest(
                 AND metric_date >= ((now() AT TIME ZONE 'Asia/Kolkata')::date - ($4::int - 1))
                 AND ($5::text IS NULL OR city_code = $5)
               ORDER BY metric_date DESC, created_at DESC, id DESC
-              LIMIT 200`,
+              LIMIT ${ANALYTICS_MAX_ROWS + 1}`,
             [principal.tenantId, spec.sourceDomain, spec.surface, winRes.windowDays, rawCity]
           );
           return result.rows;
         }
       );
 
-      const observations: RawCohortObservation[] = rows.map((r) => ({
+      const truncated = rows.length > ANALYTICS_MAX_ROWS;
+      const boundedRows = truncated ? rows.slice(0, ANALYTICS_MAX_ROWS) : rows;
+
+      const observations: RawCohortObservation[] = boundedRows.map((r) => ({
         bucketKey: r.bucket_cohort_key,
         metricDate: r.metric_date,
         cityCode: r.city_code,
@@ -651,6 +657,7 @@ export async function handleV4ReportsExportsRequest(
         kMin: sanitized.kMin,
         suppressionMode: REPORT_SUPPRESSION_MODE,
         unknownIsNotZero: true,
+        truncated,
         suppressedBucketCount: sanitized.suppressedBucketCount,
         unknownBucketCount: sanitized.unknownBucketCount,
         buckets: sanitized.buckets,
@@ -1157,7 +1164,7 @@ export async function handleV4ReportsExportsRequest(
                 AND metric_date >= ((now() AT TIME ZONE 'Asia/Kolkata')::date - ($4::int - 1))
                 AND ($5::text IS NULL OR city_code = $5)
               ORDER BY metric_date DESC, created_at DESC, id DESC
-              LIMIT 500`,
+              LIMIT ${EXPORT_MAX_ROWS + 1}`,
             [
               principal.tenantId,
               spec.sourceDomain,
@@ -1167,7 +1174,10 @@ export async function handleV4ReportsExportsRequest(
             ]
           );
 
-          const observations: RawCohortObservation[] = srcRes.rows.map((r) => ({
+          const truncated = srcRes.rows.length > EXPORT_MAX_ROWS;
+          const boundedRows = truncated ? srcRes.rows.slice(0, EXPORT_MAX_ROWS) : srcRes.rows;
+
+          const observations: RawCohortObservation[] = boundedRows.map((r) => ({
             bucketKey: r.bucket_cohort_key,
             metricDate: r.metric_date,
             cityCode: r.city_code,
@@ -1229,7 +1239,7 @@ export async function handleV4ReportsExportsRequest(
               exportRef,
               principal.userId,
               principal.role,
-              `M3 k>=5 band-only export generated (${csvPayload.rowCount} rows)`,
+              `Aggregated privacy-safe export generated (${csvPayload.rowCount} rows${truncated ? '; truncated at 500' : ''})`,
               `${parsed.data.idempotencyKey}:generated`,
             ]
           );
@@ -1237,6 +1247,7 @@ export async function handleV4ReportsExportsRequest(
           return {
             jobId,
             createdAt: insJob.rows[0].created_at,
+            truncated,
             csvPayload,
           };
         }
@@ -1244,6 +1255,7 @@ export async function handleV4ReportsExportsRequest(
 
       sendJson(res, 201, {
         status: 'CREATED',
+        truncated: outcome.truncated,
         job: {
           id: outcome.jobId,
           exportRef,
@@ -1256,6 +1268,7 @@ export async function handleV4ReportsExportsRequest(
           rowCount: outcome.csvPayload.rowCount,
           suppressedBucketCount: outcome.csvPayload.suppressedBucketCount,
           unknownBucketCount: outcome.csvPayload.unknownBucketCount,
+          truncated: outcome.truncated,
           digestSha256: outcome.csvPayload.sha256Hex,
           createdAt: outcome.createdAt,
         },
@@ -1336,11 +1349,14 @@ export async function handleV4ReportsExportsRequest(
                 AND surface = $3
                 AND metric_date >= ((now() AT TIME ZONE 'Asia/Kolkata')::date - ($4::int - 1))
               ORDER BY metric_date DESC, created_at DESC, id DESC
-              LIMIT 500`,
+              LIMIT ${EXPORT_MAX_ROWS + 1}`,
             [principal.tenantId, sourceDomain, job.surface, job.window_days]
           );
 
-          const observations: RawCohortObservation[] = srcRes.rows.map((r) => ({
+          const truncated = srcRes.rows.length > EXPORT_MAX_ROWS;
+          const boundedRows = truncated ? srcRes.rows.slice(0, EXPORT_MAX_ROWS) : srcRes.rows;
+
+          const observations: RawCohortObservation[] = boundedRows.map((r) => ({
             bucketKey: r.bucket_cohort_key,
             metricDate: r.metric_date,
             cityCode: r.city_code,
@@ -1374,7 +1390,9 @@ export async function handleV4ReportsExportsRequest(
               job.export_ref,
               principal.userId,
               principal.role,
-              sanitizeCsvCellString(`CSV attachment downloaded (${csvPayload.rowCount} rows)`),
+              sanitizeCsvCellString(
+                `CSV attachment downloaded (${csvPayload.rowCount} rows${truncated ? '; truncated at 500' : ''})`
+              ),
               downloadIdem,
             ]
           );
@@ -1383,6 +1401,7 @@ export async function handleV4ReportsExportsRequest(
             found: true as const,
             forbidden: false as const,
             exportRef: job.export_ref,
+            truncated,
             csv: csvPayload.csv,
           };
         }
@@ -1401,6 +1420,7 @@ export async function handleV4ReportsExportsRequest(
       res.writeHead(200, {
         'Content-Type': 'text/csv; charset=utf-8',
         'Content-Disposition': `attachment; filename="${safeFileRef}.csv"`,
+        'X-Report-Truncated': result.truncated ? 'true' : 'false',
         'Cache-Control': 'no-store',
       });
       res.end(result.csv);
@@ -1426,6 +1446,41 @@ export async function handleV4ReportsExportsRequest(
     const parsed = sourceEventCreateSchema.safeParse(bodyRes.value);
     if (!parsed.success) {
       sendErr(res, 400, 'VALIDATION_ERROR', 'Invalid report source event payload');
+      return true;
+    }
+    if (containsCohortKeyPii(parsed.data.bucketCohortKey)) {
+      sendErr(
+        res,
+        400,
+        'NOTES_CONTAIN_PII',
+        'bucketCohortKey must not contain email, phone, or personal dot-name identifiers'
+      );
+      return true;
+    }
+    const hasNum = parsed.data.metricNumerator !== undefined && parsed.data.metricNumerator !== null;
+    const hasDen = parsed.data.metricDenominator !== undefined && parsed.data.metricDenominator !== null;
+    if (hasNum !== hasDen) {
+      sendErr(
+        res,
+        400,
+        'VALIDATION_ERROR',
+        'metricNumerator and metricDenominator must both be provided or both omitted'
+      );
+      return true;
+    }
+    if (
+      hasNum &&
+      hasDen &&
+      (parsed.data.metricDenominator! < REPORT_K_ANONYMITY_MIN ||
+        parsed.data.metricNumerator! < 0 ||
+        parsed.data.metricNumerator! > parsed.data.metricDenominator!)
+    ) {
+      sendErr(
+        res,
+        400,
+        'VALIDATION_ERROR',
+        'metricNumerator must be between 0 and metricDenominator (and metricDenominator >= 5)'
+      );
       return true;
     }
     const safeRole = validateSafeTextOrFail(parsed.data.roleTag, 48);

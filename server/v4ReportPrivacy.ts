@@ -65,6 +65,22 @@ export function containsReportPiiOrUnsafeText(value: string): boolean {
   return containsTrustPiiOrExactGps(value, true);
 }
 
+/**
+ * Screens aggregate `bucketCohortKey` tokens against emails, phone digit runs,
+ * Aadhaar/PAN/GPS, and personal dot-name identifiers (e.g. `ravi.kumar`).
+ */
+export function containsCohortKeyPii(key: string): boolean {
+  const trimmed = key.trim();
+  if (!trimmed) return true;
+  if (containsReportPiiOrUnsafeText(trimmed)) return true;
+  if (trimmed.includes('@') || /(?:^|[_-])at(?:[_-]|$)/i.test(trimmed)) return true;
+  // Reject 7+ digit sequences (plain or separator-delimited phone fragments)
+  if (/(?:\d[._-]?){7,}/.test(trimmed)) return true;
+  // Reject dot-delimited personal names or domains like `ravi.kumar` or `john.doe.9`
+  if (/[a-z]{1,24}\.[a-z]{2,24}/i.test(trimmed)) return true;
+  return false;
+}
+
 export function bucketCohortCountBand(
   cohortSize: number | null | undefined,
   requestedKMin?: number
@@ -75,7 +91,7 @@ export function bucketCohortCountBand(
   }
   const n = Math.trunc(cohortSize);
   if (n < kMin) {
-    return { status: 'SUPPRESSED_LOW_N', cohortBand: `n < ${kMin} (Suppressed)` };
+    return { status: 'SUPPRESSED_LOW_N', cohortBand: `Suppressed (Fewer than ${kMin} records)` };
   }
   if (n <= 9) return { status: 'VISIBLE', cohortBand: '5–9' };
   if (n <= 24) return { status: 'VISIBLE', cohortBand: '10–24' };
@@ -90,12 +106,13 @@ export function bucketPercentageBand(
   cohortSize: number | null | undefined,
   requestedKMin?: number
 ): { status: ReportPrivacyStatus; metricBand: string } {
-  const cohortCheck = bucketCohortCountBand(cohortSize, requestedKMin);
+  const kMin = normalizeKAnonymityMin(requestedKMin);
+  const cohortCheck = bucketCohortCountBand(cohortSize, kMin);
   if (cohortCheck.status === 'UNKNOWN') {
     return { status: 'UNKNOWN', metricBand: 'Unknown (Not Reported)' };
   }
   if (cohortCheck.status === 'SUPPRESSED_LOW_N') {
-    return { status: 'SUPPRESSED_LOW_N', metricBand: 'Suppressed (k < 5)' };
+    return { status: 'SUPPRESSED_LOW_N', metricBand: 'Suppressed (Small cohort privacy)' };
   }
   if (
     numerator === null ||
@@ -105,19 +122,23 @@ export function bucketPercentageBand(
     !Number.isFinite(numerator) ||
     !Number.isFinite(denominator) ||
     denominator <= 0 ||
-    numerator < 0
+    numerator < 0 ||
+    numerator > denominator
   ) {
-    return { status: 'UNKNOWN', metricBand: 'Unknown (No Valid Denominator)' };
+    return { status: 'UNKNOWN', metricBand: 'Unknown (Invalid or Missing Metrics)' };
+  }
+  if (Math.trunc(denominator) < kMin) {
+    return { status: 'SUPPRESSED_LOW_N', metricBand: 'Suppressed (Small cohort privacy)' };
   }
 
-  const pct = Math.min(100, Math.max(0, (numerator / denominator) * 100));
+  const pct = (numerator / denominator) * 100;
   if (pct >= 95) return { status: 'VISIBLE', metricBand: '95%–100%' };
   if (pct >= 90) return { status: 'VISIBLE', metricBand: '90%–94%' };
   if (pct >= 80) return { status: 'VISIBLE', metricBand: '80%–89%' };
   if (pct >= 70) return { status: 'VISIBLE', metricBand: '70%–79%' };
   if (pct >= 50) return { status: 'VISIBLE', metricBand: '50%–69%' };
   if (pct > 0) return { status: 'VISIBLE', metricBand: '1%–49%' };
-  return { status: 'VISIBLE', metricBand: '0% (Verified 0 / >=5)' };
+  return { status: 'VISIBLE', metricBand: '0% (Verified Zero)' };
 }
 
 export function bucketAmountPaiseBand(
@@ -130,7 +151,7 @@ export function bucketAmountPaiseBand(
     return { status: 'UNKNOWN', spendBand: 'Unknown (Not Reported)' };
   }
   if (cohortCheck.status === 'SUPPRESSED_LOW_N') {
-    return { status: 'SUPPRESSED_LOW_N', spendBand: 'Suppressed (k < 5)' };
+    return { status: 'SUPPRESSED_LOW_N', spendBand: 'Suppressed (Small cohort privacy)' };
   }
   if (amountPaise === null || amountPaise === undefined || !Number.isFinite(amountPaise) || amountPaise < 0) {
     return { status: 'UNKNOWN', spendBand: 'Unknown (Not Reported)' };
@@ -154,8 +175,12 @@ export function buildM3BandResult(
   const spendRes = bucketAmountPaiseBand(obs.amountPaise, obs.cohortSize, kMin);
 
   let status: ReportPrivacyStatus = cohortRes.status;
-  if (cohortRes.status === 'VISIBLE' && metricRes.status === 'UNKNOWN' && spendRes.status === 'UNKNOWN') {
-    status = 'UNKNOWN';
+  if (cohortRes.status === 'VISIBLE') {
+    if (metricRes.status === 'SUPPRESSED_LOW_N' && spendRes.status !== 'VISIBLE') {
+      status = 'SUPPRESSED_LOW_N';
+    } else if (metricRes.status === 'UNKNOWN' && spendRes.status === 'UNKNOWN') {
+      status = 'UNKNOWN';
+    }
   }
 
   return {
@@ -183,6 +208,22 @@ export function sanitizeReportObservations(
   let unknownBucketCount = 0;
 
   const buckets: PrivacyReportBucket[] = observations.map((obs) => {
+    if (containsCohortKeyPii(obs.bucketKey)) {
+      suppressedBucketCount += 1;
+      return {
+        bucketKey: 'REDACTED_COHORT_KEY',
+        metricDate: obs.metricDate,
+        cityCode: obs.cityCode,
+        roleTag: obs.roleTag,
+        status: 'SUPPRESSED_LOW_N',
+        cohortBand: 'Suppressed (Privacy screening)',
+        metricBand: 'Suppressed (Privacy screening)',
+        spendBand: 'Suppressed (Privacy screening)',
+        isKnown: false,
+        isSuppressed: true,
+      };
+    }
+
     const banded = buildM3BandResult(obs, kMin);
     if (banded.status === 'SUPPRESSED_LOW_N') {
       suppressedBucketCount += 1;
