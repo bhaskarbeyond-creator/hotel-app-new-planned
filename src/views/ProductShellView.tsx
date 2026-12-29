@@ -63,6 +63,7 @@ import {
 } from '../navigation/selectors';
 import type { NavDestination } from '../navigation/types';
 import { resolveLegacyTabToDestinationId } from '../navigation/legacyBindings';
+import { resolveHubUnifiedBinding } from '../navigation/v4HubUnifiedRegistry';
 import {
   COOKIE_SESSION_MARKER,
   buildCookieRequestHeaders,
@@ -207,6 +208,68 @@ const LazyWorkerTrustPanel = lazy(() =>
 
 function renderLazyPanel(node: React.ReactNode, label: string) {
   return <Suspense fallback={<LoadingSkeleton rows={3} label={label} />}>{node}</Suspense>;
+}
+
+const lazyHubComponentCache = new Map<
+  string,
+  React.LazyExoticComponent<React.ComponentType<Record<string, unknown>>>
+>();
+
+function getLazyHubComponent(destinationId: string) {
+  let cached = lazyHubComponentCache.get(destinationId);
+  if (cached) return cached;
+  const binding = resolveHubUnifiedBinding(destinationId);
+  if (!binding) return null;
+  cached = lazy(binding.loadComponent);
+  lazyHubComponentCache.set(destinationId, cached);
+  return cached;
+}
+
+class LazyDestinationErrorBoundary extends React.Component<
+  {
+    resetKey: string;
+    onBack: () => void;
+    children: React.ReactNode;
+  },
+  { hasError: boolean; errorMessage: string }
+> {
+  constructor(props: { resetKey: string; onBack: () => void; children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, errorMessage: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return {
+      hasError: true,
+      errorMessage: error?.message || 'Unable to load destination.',
+    };
+  }
+
+  componentDidUpdate(prevProps: { resetKey: string }) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false, errorMessage: '' });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div role="alert" data-testid="lazy-destination-error">
+          <p>{this.state.errorMessage || 'Failed to load view.'}</p>
+          <button
+            type="button"
+            onClick={() => {
+              this.setState({ hasError: false, errorMessage: '' });
+              this.props.onBack();
+            }}
+          >
+            Back to overview
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 interface PilotHint {
@@ -3106,18 +3169,32 @@ export function ProductShellView({
             );
           })()}
 
-          {standalone && selectedPendingDest && user.role !== 'ADMIN' ? (
-            renderLazyPanel(
+          {standalone && selectedPendingDest && user.role !== 'ADMIN' ? (() => {
+            const LazyUnifiedDestinationPanel = getLazyHubComponent(selectedPendingDest.id);
+            const resetToOverview = () => {
+              setSelectedPendingDest(null);
+              handleShellNavSelect(DEFAULT_NAV_BY_ROLE[user.role]);
+            };
+            if (LazyUnifiedDestinationPanel) {
+              return (
+                <LazyDestinationErrorBoundary
+                  resetKey={selectedPendingDest.id}
+                  onBack={resetToOverview}
+                >
+                  <Suspense fallback={<div role="status">Loading…</div>}>
+                    <LazyUnifiedDestinationPanel authToken={token} authUser={user} />
+                  </Suspense>
+                </LazyDestinationErrorBoundary>
+              );
+            }
+            return renderLazyPanel(
               <LazyPendingDestinationBlueprint
                 destination={selectedPendingDest}
-                onBackToOverview={() => {
-                  setSelectedPendingDest(null);
-                  handleShellNavSelect(DEFAULT_NAV_BY_ROLE[user.role]);
-                }}
+                onBackToOverview={resetToOverview}
               />,
               'Loading feature availability…'
-            )
-          ) : (
+            );
+          })() : (
             <>
           {standalone && effectiveNavId === 'command-centre' && user.role === 'ADMIN' &&
             renderLazyPanel(
