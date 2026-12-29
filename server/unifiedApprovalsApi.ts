@@ -75,7 +75,31 @@ export const HIGH_RISK_ADMIN_APPROVAL_KINDS: ReadonlySet<ApprovalKind> = new Set
   'DISPUTE_RESOLUTION',
 ]);
 
-const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F]/;
+const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F-\u009F]/;
+const INVISIBLE_FORMAT_REGEX = /[\p{Cf}\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/gu;
+const DECIMAL_ZERO_BASES = [
+  0x0030, // ASCII 0-9
+  0x0660, // Arabic-Indic
+  0x06f0, // Extended Arabic-Indic
+  0x07c0, // NKo
+  0x0966, // Devanagari ०-९
+  0x09e6, // Bengali
+  0x0a66, // Gurmukhi
+  0x0ae6, // Gujarati
+  0x0b66, // Oriya
+  0x0be6, // Tamil
+  0x0c66, // Telugu ౦-౯ (U+0C66..U+0C6F)
+  0x0ce6, // Kannada
+  0x0d66, // Malayalam
+  0x0de6, // Sinhala Lith
+  0x0e50, // Thai
+  0x0ed0, // Lao
+  0x0f20, // Tibetan
+  0x1040, // Myanmar
+  0x17e0, // Khmer
+  0x1810, // Mongolian
+  0xff10, // Fullwidth
+] as const;
 const EXACT_GPS_PAIR_REGEX = /-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,}/;
 const MAX_REASON_LENGTH = 240;
 
@@ -242,9 +266,34 @@ function toIsoStringOrNull(val: unknown): string | null {
   return Number.isFinite(ms) ? new Date(ms).toISOString() : str;
 }
 
+function normalizeReasonForGpsAndControlScan(raw: string): string {
+  const nfkc = raw.normalize('NFKC').replace(INVISIBLE_FORMAT_REGEX, '');
+  let out = '';
+  for (const ch of nfkc) {
+    const cp = ch.codePointAt(0);
+    if (cp === undefined) continue;
+    let mapped = ch;
+    for (const base of DECIMAL_ZERO_BASES) {
+      if (cp >= base && cp <= base + 9) {
+        mapped = String(cp - base);
+        break;
+      }
+    }
+    out += mapped;
+  }
+  return out.replace(/[\u2010-\u2015\u2212]/g, '-');
+}
+
 function validateSafeReason(
   raw: unknown
 ): { ok: true; reason: string } | { ok: false; code: string; error: string } {
+  if (typeof raw === 'string' && CONTROL_CHARS_REGEX.test(raw)) {
+    return {
+      ok: false,
+      code: 'INVALID_REASON',
+      error: `Reason must be 5-${MAX_REASON_LENGTH} safe characters without control chars or GPS coordinates`,
+    };
+  }
   let safeReason: string;
   try {
     safeReason = assertSafeAuditReason(raw);
@@ -254,11 +303,13 @@ function validateSafeReason(
     }
     return { ok: false, code: 'INVALID_REASON', error: 'Reason must be safe text without raw PII' };
   }
+  const gpsScanTarget = normalizeReasonForGpsAndControlScan(safeReason);
   if (
     safeReason.length < 5 ||
     safeReason.length > MAX_REASON_LENGTH ||
     CONTROL_CHARS_REGEX.test(safeReason) ||
-    EXACT_GPS_PAIR_REGEX.test(safeReason)
+    CONTROL_CHARS_REGEX.test(gpsScanTarget) ||
+    EXACT_GPS_PAIR_REGEX.test(gpsScanTarget)
   ) {
     return {
       ok: false,
@@ -493,6 +544,15 @@ type QueryClientLike = {
   ) => Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null }>;
 };
 
+class UnifiedApprovalRollbackSignal<T> extends Error {
+  readonly outcome: T;
+  constructor(outcome: T, label: string) {
+    super(`UNIFIED_APPROVAL_ROLLBACK:${label}`);
+    this.name = 'UnifiedApprovalRollbackSignal';
+    this.outcome = outcome;
+  }
+}
+
 async function verifyAndConsumeMfaStepUpIfRequired(
   req: IncomingMessage,
   ctx: UnifiedApprovalsApiContext,
@@ -501,6 +561,7 @@ async function verifyAndConsumeMfaStepUpIfRequired(
   targetId: string,
   pathname: string,
   body: Record<string, unknown>,
+  txClient: QueryClientLike,
   nowMs: number
 ): Promise<
   | { ok: true; mfaGrantId: string | null }
@@ -546,6 +607,7 @@ async function verifyAndConsumeMfaStepUpIfRequired(
       intentDigest,
       stepUpToken,
       nowMs,
+      txClient,
     });
     return { ok: true, mfaGrantId: hashOpaqueToken(stepUpToken) };
   } catch (err) {
@@ -988,42 +1050,55 @@ export async function handleUnifiedApprovalsRequest(
         | { kind: 'BOOKING_TERMINAL' }
         | { kind: 'BOOKING_VERSION_CONFLICT' }
         | { kind: 'WORKER_CONSENT_REQUIRED' }
+        | { kind: 'CONSENT_EXPIRED' }
+        | { kind: 'WORKER_NOT_ELIGIBLE' }
         | { kind: 'QUOTE_EXPIRED' }
         | { kind: 'MFA_ERR'; status: number; code: string; error: string };
 
-      const outcome: DecideOutcome = await withTenantTx(pool, txOpts, async (c) => {
-        const buyerInfo = await loadBuyerPropertyIfNeeded(c, principal);
-        if (!buyerInfo.active) {
-          return { kind: 'FORBIDDEN', detail: 'Buyer account is inactive' };
-        }
+      const abortTx = (failure: Exclude<DecideOutcome, { kind: 'OK' }>): never => {
+        throw new UnifiedApprovalRollbackSignal(failure, failure.kind);
+      };
 
-        const consumeMfaIfNeeded = async (): Promise<
-          | { ok: true; mfaGrantId: string | null }
-          | { ok: false; outcome: { kind: 'MFA_ERR'; status: number; code: string; error: string } }
-        > => {
-          const resMfa = await verifyAndConsumeMfaStepUpIfRequired(
-            req,
-            ctx,
-            principal,
-            kind,
-            targetId,
-            pathname,
-            bodyRes.value,
-            nowMs
-          );
-          if (!resMfa.ok) {
-            return {
-              ok: false,
-              outcome: {
-                kind: 'MFA_ERR',
-                status: resMfa.status,
-                code: resMfa.code,
-                error: resMfa.error,
-              },
-            };
+      let outcome: DecideOutcome;
+      try {
+        outcome = await withTenantTx(pool, txOpts, async (c) => {
+          const txNowMs = ctx.productApiCtx.nowMs();
+          const txNowIso = new Date(txNowMs).toISOString();
+
+          const buyerInfo = await loadBuyerPropertyIfNeeded(c, principal);
+          if (!buyerInfo.active) {
+            return { kind: 'FORBIDDEN', detail: 'Buyer account is inactive' };
           }
-          return { ok: true, mfaGrantId: resMfa.mfaGrantId };
-        };
+
+          const consumeMfaIfNeeded = async (): Promise<
+            | { ok: true; mfaGrantId: string | null }
+            | { ok: false; outcome: { kind: 'MFA_ERR'; status: number; code: string; error: string } }
+          > => {
+            const mfaNowMs = ctx.productApiCtx.nowMs();
+            const resMfa = await verifyAndConsumeMfaStepUpIfRequired(
+              req,
+              ctx,
+              principal,
+              kind,
+              targetId,
+              pathname,
+              bodyRes.value,
+              c,
+              mfaNowMs
+            );
+            if (!resMfa.ok) {
+              return {
+                ok: false,
+                outcome: {
+                  kind: 'MFA_ERR',
+                  status: resMfa.status,
+                  code: resMfa.code,
+                  error: resMfa.error,
+                },
+              };
+            }
+            return { ok: true, mfaGrantId: resMfa.mfaGrantId };
+          };
 
         // ── A. BOOKING_CORRECTION ──────────────────────────────────────────────
         if (kind === 'BOOKING_CORRECTION') {
@@ -1105,9 +1180,9 @@ export async function handleUnifiedApprovalsRequest(
                 AND row_version = $6
               RETURNING id, booking_id, status, row_version, decided_by_user_id,
                         updated_at::text AS updated_at_text`,
-            [principal.tenantId, targetId, decision, principal.userId, nowIso, expectedRowVersion]
+            [principal.tenantId, targetId, decision, principal.userId, txNowIso, expectedRowVersion]
           );
-          if (upd.rows.length === 0) return { kind: 'VERSION_CONFLICT' };
+          if (upd.rows.length === 0) abortTx({ kind: 'VERSION_CONFLICT' });
 
           const audit = await appendUnifiedDecision(c, {
             tenantId: principal.tenantId,
@@ -1184,11 +1259,11 @@ export async function handleUnifiedApprovalsRequest(
               nextEnabled,
               principal.userId,
               cleanReason,
-              nowIso,
+              txNowIso,
               expectedRowVersion,
             ]
           );
-          if (upd.rows.length === 0) return { kind: 'VERSION_CONFLICT' };
+          if (upd.rows.length === 0) abortTx({ kind: 'VERSION_CONFLICT' });
           const after = upd.rows[0];
 
           await c.query(
@@ -1357,9 +1432,9 @@ export async function handleUnifiedApprovalsRequest(
                 AND status <> 'CLOSED'
                 AND row_version = $4
               RETURNING id, status, row_version, updated_at::text AS updated_at_text`,
-            [principal.tenantId, targetId, nowIso, expectedRowVersion]
+            [principal.tenantId, targetId, txNowIso, expectedRowVersion]
           );
-          if (upd.rows.length === 0) return { kind: 'VERSION_CONFLICT' };
+          if (upd.rows.length === 0) abortTx({ kind: 'VERSION_CONFLICT' });
           const after = upd.rows[0];
 
           await c.query(
@@ -1477,7 +1552,8 @@ export async function handleUnifiedApprovalsRequest(
 
           const swapRes = await c.query(
             `SELECT id, requested_by_user_id, decided_by_user_id, status, row_version,
-                    expected_booking_version, expected_assignment_version, consented_at
+                    expected_booking_version, expected_assignment_version, consented_at,
+                    expires_at::text AS expires_at_text
                FROM atithi_product_v1.worker_swap_requests
               WHERE tenant_id = $1 AND id = $2::uuid
               FOR UPDATE`,
@@ -1486,6 +1562,8 @@ export async function handleUnifiedApprovalsRequest(
           if (swapRes.rows.length === 0) return { kind: 'NOT_FOUND' };
           const swap = swapRes.rows[0];
           const makerUserId = String(swap.requested_by_user_id).toLowerCase();
+          const origWorker = origAsg ? workerById.get(String(origAsg.worker_id).toLowerCase()) ?? null : null;
+          const repWorker = workerById.get(repWorkerId) ?? null;
 
           if (principal.role === 'BUYER') {
             const ownsBooking = booking && String(booking.buyer_user_id).toLowerCase() === principal.userId;
@@ -1497,14 +1575,11 @@ export async function handleUnifiedApprovalsRequest(
               return { kind: 'FORBIDDEN', detail: 'Swap belongs to another buyer property' };
             }
           } else if (principal.role === 'AGENCY') {
-            const origWorker = origAsg ? workerById.get(String(origAsg.worker_id).toLowerCase()) : null;
-            const repWorker = workerById.get(repWorkerId) ?? null;
-            const ownsAgency =
-              makerUserId === principal.userId ||
-              (origWorker?.agency_id ? String(origWorker.agency_id).toLowerCase() === principal.userId : false) ||
-              (repWorker?.agency_id ? String(repWorker.agency_id).toLowerCase() === principal.userId : false);
-            if (!ownsAgency) {
-              return { kind: 'FORBIDDEN', detail: 'Swap does not belong to this agency' };
+            if (!origWorker || !origWorker.agency_id || String(origWorker.agency_id).toLowerCase() !== principal.userId) {
+              return { kind: 'FORBIDDEN', detail: 'Agency does not own original worker assignment' };
+            }
+            if (!repWorker || !repWorker.agency_id || String(repWorker.agency_id).toLowerCase() !== principal.userId) {
+              return { kind: 'FORBIDDEN', detail: 'Agency does not own replacement worker' };
             }
           }
 
@@ -1521,29 +1596,49 @@ export async function handleUnifiedApprovalsRequest(
             if (curStatus !== 'CONSENTED' || !swap.consented_at) {
               return { kind: 'WORKER_CONSENT_REQUIRED' };
             }
+            const expIso = toIsoStringOrNull(swap.expires_at_text ?? swap.expires_at);
+            if (!expIso || txNowMs > Date.parse(expIso)) {
+              return { kind: 'CONSENT_EXPIRED' };
+            }
             if (!booking || String(booking.status) === 'CLOSED' || String(booking.status) === 'CANCELLED') {
               return { kind: 'BOOKING_TERMINAL' };
             }
             if (Number(booking.row_version) !== Number(swap.expected_booking_version)) {
               return { kind: 'BOOKING_VERSION_CONFLICT' };
             }
-            if (!origAsg || origAsg.has_attendance === true || !['OFFERED', 'ACCEPTED'].includes(String(origAsg.status))) {
-              return { kind: 'VERSION_CONFLICT' };
+            if (
+              !origAsg ||
+              origAsg.has_attendance === true ||
+              !['OFFERED', 'ACCEPTED'].includes(String(origAsg.status)) ||
+              Number(origAsg.row_version) !== Number(swap.expected_assignment_version)
+            ) {
+              return {
+                kind: 'VERSION_CONFLICT',
+                ...(origAsg ? { currentVersion: Number(origAsg.row_version) } : {}),
+              };
+            }
+            if (!repWorker || repWorker.active !== true || repWorker.verified !== true) {
+              return { kind: 'WORKER_NOT_ELIGIBLE' };
             }
 
-            await c.query(
+            const replOrigRes = await c.query(
               `UPDATE atithi_product_v1.assignments
                   SET status = 'REPLACED',
                       schedule_blocks = false,
                       row_version = row_version + 1
-                WHERE tenant_id = $1 AND id = $2::uuid`,
-              [principal.tenantId, origAsgId]
+                WHERE tenant_id = $1
+                  AND id = $2::uuid
+                  AND row_version = $3
+                  AND status IN ('OFFERED', 'ACCEPTED')
+                RETURNING id`,
+              [principal.tenantId, origAsgId, Number(origAsg.row_version)]
             );
+            if (replOrigRes.rows.length === 0) abortTx({ kind: 'VERSION_CONFLICT' });
             await c.query(
               `UPDATE atithi_product_v1.qr_grants
                   SET expires_at = LEAST(expires_at, $3::timestamptz)
                 WHERE tenant_id = $1 AND assignment_id = $2::uuid AND consumed_at IS NULL`,
-              [principal.tenantId, origAsgId, nowIso]
+              [principal.tenantId, origAsgId, txNowIso]
             );
 
             const newAsgId = crypto.randomUUID();
@@ -1570,22 +1665,35 @@ export async function handleUnifiedApprovalsRequest(
               );
             }
 
+            // Preserve consenting worker's decided_by_user_id for Maker != Checker integrity
             const upd = await c.query(
               `UPDATE atithi_product_v1.worker_swap_requests
                   SET status = 'APPLIED',
                       replacement_assignment_id = $3::uuid,
-                      decided_by_user_id = $4,
                       row_version = row_version + 1,
-                      updated_at = $5::timestamptz
+                      updated_at = $4::timestamptz
                 WHERE tenant_id = $1 AND id = $2::uuid
                   AND status = 'CONSENTED'
-                  AND row_version = $6
-                RETURNING id, status, replacement_assignment_id, row_version,
+                  AND row_version = $5
+                RETURNING id, status, replacement_assignment_id, decided_by_user_id, row_version,
                           updated_at::text AS updated_at_text`,
-              [principal.tenantId, targetId, newAsgId, principal.userId, nowIso, expectedRowVersion]
+              [principal.tenantId, targetId, newAsgId, txNowIso, expectedRowVersion]
             );
-            if (upd.rows.length === 0) return { kind: 'VERSION_CONFLICT' };
+            if (upd.rows.length === 0) abortTx({ kind: 'VERSION_CONFLICT' });
             const after = upd.rows[0];
+
+            const bUpd = await c.query(
+              `UPDATE atithi_product_v1.bookings
+                  SET row_version = row_version + 1
+                WHERE tenant_id = $1 AND id = $2::uuid
+                  AND row_version = $3
+                RETURNING row_version`,
+              [principal.tenantId, bookingId, Number(booking.row_version)]
+            );
+            if (bUpd.rows.length === 0) abortTx({ kind: 'BOOKING_VERSION_CONFLICT' });
+            const nextBookingRowVersion = Number(
+              bUpd.rows[0]?.row_version ?? Number(booking.row_version) + 1
+            );
 
             const audit = await appendUnifiedDecision(c, {
               tenantId: principal.tenantId,
@@ -1606,6 +1714,7 @@ export async function handleUnifiedApprovalsRequest(
                 kind,
                 status: String(after.status),
                 replacementAssignmentId: String(after.replacement_assignment_id).toLowerCase(),
+                bookingRowVersion: nextBookingRowVersion,
                 workerFeePaise: 0,
                 rowVersion: Number(after.row_version),
                 updatedAt: toIsoStringOrNull(after.updated_at_text),
@@ -1624,9 +1733,9 @@ export async function handleUnifiedApprovalsRequest(
                 AND status IN ('REQUESTED', 'OFFERED', 'CONSENTED')
                 AND row_version = $5
               RETURNING id, status, row_version, updated_at::text AS updated_at_text`,
-            [principal.tenantId, targetId, principal.userId, nowIso, expectedRowVersion]
+            [principal.tenantId, targetId, principal.userId, txNowIso, expectedRowVersion]
           );
-          if (updRej.rows.length === 0) return { kind: 'VERSION_CONFLICT' };
+          if (updRej.rows.length === 0) abortTx({ kind: 'VERSION_CONFLICT' });
           const afterRej = updRej.rows[0];
 
           const audit = await appendUnifiedDecision(c, {
@@ -1688,7 +1797,7 @@ export async function handleUnifiedApprovalsRequest(
           decision === 'APPROVED' &&
           qRow.valid_until_text &&
           Number.isFinite(Date.parse(String(qRow.valid_until_text))) &&
-          Date.parse(String(qRow.valid_until_text)) < nowMs
+          Date.parse(String(qRow.valid_until_text)) < txNowMs
         ) {
           return { kind: 'QUOTE_EXPIRED' };
         }
@@ -1703,9 +1812,9 @@ export async function handleUnifiedApprovalsRequest(
               AND status IN ('DRAFT', 'SENT')
               AND row_version = $5
             RETURNING id, booking_id, status, row_version, updated_at::text AS updated_at_text`,
-          [principal.tenantId, targetId, nextQuoteStatus, nowIso, expectedRowVersion]
+          [principal.tenantId, targetId, nextQuoteStatus, txNowIso, expectedRowVersion]
         );
-        if (updQuote.rows.length === 0) return { kind: 'VERSION_CONFLICT' };
+        if (updQuote.rows.length === 0) abortTx({ kind: 'VERSION_CONFLICT' });
         const afterQ = updQuote.rows[0];
 
         const audit = await appendUnifiedDecision(c, {
@@ -1731,6 +1840,13 @@ export async function handleUnifiedApprovalsRequest(
           },
         };
       });
+      } catch (err) {
+        if (err instanceof UnifiedApprovalRollbackSignal) {
+          outcome = err.outcome as DecideOutcome;
+        } else {
+          throw err;
+        }
+      }
 
       if (outcome.kind === 'NOT_FOUND') {
         sendErr(res, 404, 'NOT_FOUND', 'Approval item not found in tenant');
@@ -1760,6 +1876,10 @@ export async function handleUnifiedApprovalsRequest(
           'WORKER_CONSENT_REQUIRED',
           'Replacement worker consent is required before applying swap'
         );
+      } else if (outcome.kind === 'CONSENT_EXPIRED') {
+        sendErr(res, 409, 'CONSENT_EXPIRED', 'Swap request consent window has expired');
+      } else if (outcome.kind === 'WORKER_NOT_ELIGIBLE') {
+        sendErr(res, 409, 'WORKER_NOT_ELIGIBLE', 'Replacement worker is no longer eligible');
       } else if (outcome.kind === 'QUOTE_EXPIRED') {
         sendErr(res, 409, 'QUOTE_EXPIRED', 'Shift quote has expired');
       } else if (outcome.kind === 'MFA_ERR') {

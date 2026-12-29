@@ -73,6 +73,7 @@ const AGENCY_A1 = 'd1000000-0000-4000-8000-000000000005';
 const AGENCY_A2 = 'd1000000-0000-4000-8000-000000000006';
 const WORKER_A1_USER = 'd1000000-0000-4000-8000-000000000007';
 const BUYER_B1 = 'd1000000-0000-4000-8000-000000000008';
+const WORKER_A2_USER = 'd1000000-0000-4000-8000-000000000009';
 
 const PROP_A1 = 'd2000000-0000-4000-8000-000000000001';
 const PROP_A2 = 'd2000000-0000-4000-8000-000000000002';
@@ -263,6 +264,13 @@ interface MockState {
     mfa_grant_id: string | null;
     created_at_text: string;
   }>;
+  stats: {
+    rollbackCount: number;
+    commitCount: number;
+    forceSwapUpdateConflictOnce: boolean;
+    forceBookingCorrectionConflictOnce: boolean;
+    isTxOpen: () => boolean;
+  };
   pool: QueryablePool;
 }
 
@@ -461,7 +469,7 @@ function createMockApprovalsPool(options?: {
         replacement_worker_id: WKR_A2,
         replacement_assignment_id: null,
         requested_by_user_id: AGENCY_A1,
-        decided_by_user_id: null,
+        decided_by_user_id: WORKER_A2_USER,
         consented_at: '2027-04-20T02:15:00.000Z',
         reason: 'Replacement steward consented for seat swap',
         status: 'CONSENTED',
@@ -545,6 +553,15 @@ function createMockApprovalsPool(options?: {
   });
 
   let txSnapshot: ReturnType<typeof cloneAll> | null = null;
+  let txChain: Promise<void> = Promise.resolve();
+  let releaseTxLock: (() => void) | null = null;
+  const stats = {
+    rollbackCount: 0,
+    commitCount: 0,
+    forceSwapUpdateConflictOnce: false,
+    forceBookingCorrectionConflictOnce: false,
+    isTxOpen: () => txSnapshot !== null,
+  };
 
   const restoreSnapshot = () => {
     if (!txSnapshot) return;
@@ -578,6 +595,12 @@ function createMockApprovalsPool(options?: {
     txSnapshot = null;
   };
 
+  const releaseLockIfHeld = () => {
+    const done = releaseTxLock;
+    releaseTxLock = null;
+    done?.();
+  };
+
   const runSql = async (
     sql: string,
     values: unknown[] = []
@@ -585,15 +608,26 @@ function createMockApprovalsPool(options?: {
     const trimmed = sql.trim();
 
     if (/^BEGIN$/i.test(trimmed)) {
+      const prev = txChain;
+      let release!: () => void;
+      txChain = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await prev;
+      releaseTxLock = release;
       txSnapshot = cloneAll();
       return { rows: [], rowCount: 0 };
     }
     if (/^COMMIT$/i.test(trimmed)) {
       txSnapshot = null;
+      stats.commitCount += 1;
+      releaseLockIfHeld();
       return { rows: [], rowCount: 0 };
     }
     if (/^ROLLBACK$/i.test(trimmed)) {
       restoreSnapshot();
+      stats.rollbackCount += 1;
+      releaseLockIfHeld();
       return { rows: [], rowCount: 0 };
     }
     if (/set_config\('app\.tenant_id'/i.test(trimmed)) {
@@ -890,7 +924,21 @@ function createMockApprovalsPool(options?: {
       b.row_version += 1;
       return { rows: [], rowCount: 1 };
     }
+    if (/UPDATE atithi_product_v1\.bookings\s+SET row_version = row_version \+ 1/i.test(trimmed)) {
+      const tId = String(values[0]).toLowerCase();
+      const id = String(values[1]).toLowerCase();
+      const b = bookings.get(id);
+      if (!b || b.tenant_id !== tId || b.row_version !== Number(values[2])) {
+        return { rows: [], rowCount: 0 };
+      }
+      b.row_version += 1;
+      return { rows: [{ row_version: b.row_version }], rowCount: 1 };
+    }
     if (/UPDATE atithi_product_v1\.booking_corrections/i.test(trimmed)) {
+      if (stats.forceBookingCorrectionConflictOnce) {
+        stats.forceBookingCorrectionConflictOnce = false;
+        return { rows: [], rowCount: 0 };
+      }
       const tId = String(values[0]).toLowerCase();
       const id = String(values[1]).toLowerCase();
       const bc = bookingCorrections.get(id);
@@ -1049,11 +1097,17 @@ function createMockApprovalsPool(options?: {
     }
     if (/UPDATE atithi_product_v1\.assignments\s+SET status = 'REPLACED'/i.test(trimmed)) {
       const a = assignments.get(String(values[1]).toLowerCase());
-      if (a && a.tenant_id === String(values[0]).toLowerCase()) {
-        a.status = 'REPLACED';
-        a.row_version += 1;
+      if (
+        !a ||
+        a.tenant_id !== String(values[0]).toLowerCase() ||
+        (values[2] !== undefined && a.row_version !== Number(values[2])) ||
+        !['OFFERED', 'ACCEPTED'].includes(a.status)
+      ) {
+        return { rows: [], rowCount: 0 };
       }
-      return { rows: [], rowCount: a ? 1 : 0 };
+      a.status = 'REPLACED';
+      a.row_version += 1;
+      return { rows: [{ id: a.id }], rowCount: 1 };
     }
     if (/UPDATE atithi_product_v1\.qr_grants/i.test(trimmed)) {
       const tId = String(values[0]).toLowerCase();
@@ -1094,14 +1148,17 @@ function createMockApprovalsPool(options?: {
       return { rows: [], rowCount: sp ? 1 : 0 };
     }
     if (/UPDATE atithi_product_v1\.worker_swap_requests\s+SET status = 'APPLIED'/i.test(trimmed)) {
+      if (stats.forceSwapUpdateConflictOnce) {
+        stats.forceSwapUpdateConflictOnce = false;
+        return { rows: [], rowCount: 0 };
+      }
       const wsr = swapRequests.get(String(values[1]).toLowerCase());
-      if (!wsr || wsr.tenant_id !== String(values[0]).toLowerCase() || wsr.status !== 'CONSENTED' || wsr.row_version !== Number(values[5])) {
+      if (!wsr || wsr.tenant_id !== String(values[0]).toLowerCase() || wsr.status !== 'CONSENTED' || wsr.row_version !== Number(values[4])) {
         return { rows: [], rowCount: 0 };
       }
       wsr.status = 'APPLIED';
       wsr.replacement_assignment_id = String(values[2]).toLowerCase();
-      wsr.decided_by_user_id = String(values[3]).toLowerCase();
-      wsr.updated_at = String(values[4]);
+      wsr.updated_at = String(values[3]);
       wsr.row_version += 1;
       return {
         rows: [
@@ -1109,6 +1166,7 @@ function createMockApprovalsPool(options?: {
             id: wsr.id,
             status: wsr.status,
             replacement_assignment_id: wsr.replacement_assignment_id,
+            decided_by_user_id: wsr.decided_by_user_id,
             row_version: wsr.row_version,
             updated_at_text: wsr.updated_at,
           },
@@ -1187,7 +1245,12 @@ function createMockApprovalsPool(options?: {
     query: (text: string, values?: unknown[]) => runSql(text, values),
     connect: async () => ({
       query: (text: string, values?: unknown[]) => runSql(text, values),
-      release: () => undefined,
+      release: () => {
+        if (txSnapshot !== null) {
+          restoreSnapshot();
+          releaseLockIfHeld();
+        }
+      },
     }),
   } as unknown as QueryablePool;
 
@@ -1211,6 +1274,7 @@ function createMockApprovalsPool(options?: {
     adminControlAuditLog,
     marketplaceAuditLog,
     unifiedDecisions,
+    stats,
     pool,
   };
 }
@@ -1751,7 +1815,7 @@ test('offline: queue role isolation, keyset pagination, Maker!=Checker, CAS non-
     assert.equal(swapUnconsentedApprove.status, 409);
     assert.equal(swapUnconsentedApprove.json.code, 'WORKER_CONSENT_REQUIRED');
 
-    // Consented WORKER_SWAP APPROVE by BUYER_A1 -> 200 + Rs. 0 worker fee + assignment replaced
+    // Consented WORKER_SWAP APPROVE by BUYER_A1 -> 200 + Rs. 0 worker fee + booking row_version bumped + consenting decided_by_user_id preserved
     const swapOk = await httpRequest(
       baseUrl,
       `/api/v1/approvals/WORKER_SWAP/${ITEM_SWAP_1}/decide`,
@@ -1765,9 +1829,27 @@ test('offline: queue role isolation, keyset pagination, Maker!=Checker, CAS non-
     const swapTarget = swapOk.json.target as Record<string, unknown>;
     assert.equal(swapTarget.status, 'APPLIED');
     assert.equal(swapTarget.workerFeePaise, 0);
+    assert.equal(swapTarget.bookingRowVersion, 3);
+    assert.equal(mock.bookings.get(BOOKING_A1)?.row_version, 3);
+    assert.equal(mock.swapRequests.get(ITEM_SWAP_1)?.decided_by_user_id, WORKER_A2_USER);
+    assert.equal((swapOk.json.decision as Record<string, unknown>).checkerUserId, BUYER_A1);
     assert.equal(mock.standbyPool.get(POOL_A2)?.availability_status, 'ASSIGNED');
 
-    // BOOKING_CORRECTION APPROVE by BUYER_A1 -> shifts booking window + increments booking row_version
+    // BOOKING_CORRECTION with stale expected_booking_version (2 vs 3 after swap) -> 409 BOOKING_VERSION_CONFLICT
+    const staleCorrBookingVer = await httpRequest(
+      baseUrl,
+      `/api/v1/approvals/BOOKING_CORRECTION/${ITEM_CORR_1}/decide`,
+      {
+        method: 'POST',
+        token: buyer1Tok,
+        body: { decision: 'APPROVED', expectedRowVersion: 1, reason: 'Buyer confirmed dinner extension' },
+      }
+    );
+    assert.equal(staleCorrBookingVer.status, 409);
+    assert.equal(staleCorrBookingVer.json.code, 'BOOKING_VERSION_CONFLICT');
+
+    // Re-sync booking correction expected_booking_version to 3 and approve -> 200 + shifts window + increments booking row_version to 4
+    mock.bookingCorrections.get(ITEM_CORR_1)!.expected_booking_version = 3;
     const corrOk = await httpRequest(
       baseUrl,
       `/api/v1/approvals/BOOKING_CORRECTION/${ITEM_CORR_1}/decide`,
@@ -1780,6 +1862,7 @@ test('offline: queue role isolation, keyset pagination, Maker!=Checker, CAS non-
     assert.equal(corrOk.status, 200);
     assert.equal((corrOk.json.decision as Record<string, unknown>).mfaGrantId, null);
     assert.equal(mock.bookings.get(BOOKING_A1)?.starts_at, '2027-05-01T11:00:00.000Z');
+    assert.equal(mock.bookings.get(BOOKING_A1)?.row_version, 4);
 
     // SHIFT_QUOTE APPROVE by BUYER_A1 -> ACCEPTED
     const quoteOk = await httpRequest(
@@ -1801,6 +1884,433 @@ test('offline: queue role isolation, keyset pagination, Maker!=Checker, CAS non-
       (finalQueue.json.items as Array<Record<string, unknown>>).map((i) => i.id),
       [ITEM_SWAP_UNCONSENTED]
     );
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (prevAllowed === undefined) delete process.env.ALLOWED_ORIGINS;
+    else process.env.ALLOWED_ORIGINS = prevAllowed;
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 3b. Wave V4-08F.1b Surgical Hardening Tests (P1-01..05 + P2-01 + P2-03)
+// ---------------------------------------------------------------------------
+test('V4-08F.1b hardening: AND agency swap ownership, swap eligibility/expiry, tx rollback sentinel, in-tx MFA, non-ASCII GPS & C1 guard, concurrent dual-checker race', async () => {
+  const pwHash = hashPassword('Hardening#2027!');
+  const repo = createInMemoryProductRepository({ seedUsers: buildSeedUsers(pwHash) });
+  const mock = createMockApprovalsPool();
+  clearUnifiedApprovalsRestrictedDbRoleCacheForPool(mock.pool);
+
+  // Add second worker belonging to AGENCY_A2 + an inactive & unverified worker belonging to AGENCY_A1
+  const WKR_AG2 = 'd3000000-0000-4000-8000-000000000003';
+  const WKR_INACTIVE = 'd3000000-0000-4000-8000-000000000004';
+  const WKR_UNVERIFIED = 'd3000000-0000-4000-8000-000000000005';
+  mock.workers.set(WKR_AG2, { id: WKR_AG2, tenant_id: TENANT_A, agency_id: AGENCY_A2, verified: true, active: true });
+  mock.workers.set(WKR_INACTIVE, { id: WKR_INACTIVE, tenant_id: TENANT_A, agency_id: AGENCY_A1, verified: true, active: false });
+  mock.workers.set(WKR_UNVERIFIED, { id: WKR_UNVERIFIED, tenant_id: TENANT_A, agency_id: AGENCY_A1, verified: false, active: true });
+
+  let virtualNowMs = Date.now();
+  const mfaService = createInMemoryAdminMfaService({
+    keyMaterial: resolveAdminMfaKeyMaterial({
+      encKey: TEST_ADMIN_MFA_ENC_KEY,
+      nodeEnv: 'test',
+    }),
+  });
+
+  // Spy on consumeActionStepUp to assert txClient is provided inside active withTenantTx & fresh nowMs is passed
+  const mfaSpyCalls: Array<{ hasTxClient: boolean; txOpenAtCall: boolean; nowMs: number | undefined }> = [];
+  const baseConsume = mfaService.consumeActionStepUp.bind(mfaService);
+  mfaService.consumeActionStepUp = async (input) => {
+    mfaSpyCalls.push({
+      hasTxClient: Boolean(input.txClient && typeof input.txClient.query === 'function'),
+      txOpenAtCall: mock.stats.isTxOpen(),
+      nowMs: input.nowMs,
+    });
+    return baseConsume(input);
+  };
+
+  const enroll = await mfaService.beginEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_A2,
+    issuer: 'AtithiOps',
+    accountLabel: 'admin2@approvals.local',
+    nowMs: virtualNowMs,
+  });
+  const admin2Tok = await mintToken(repo, ADMIN_A2, TENANT_A, 'ADMIN');
+  const seed = base32Decode(enroll.secretBase32);
+  const admin2SessionDigest = hashOpaqueToken(admin2Tok);
+  await mfaService.confirmEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_A2,
+    enrollmentToken: enroll.enrollmentToken,
+    code: generateTotpCode(seed, virtualNowMs),
+    sessionDigest: admin2SessionDigest,
+    sessionExpiresAt: new Date(virtualNowMs + 3_600_000).toISOString(),
+    nowMs: virtualNowMs,
+  });
+
+  const prevAllowed = process.env.ALLOWED_ORIGINS;
+  process.env.ALLOWED_ORIGINS = 'https://app.atithiops.demo';
+
+  const server = createAtithiOpsServer({
+    pgPool: mock.pool,
+    productRepository: repo,
+    productSessionSecret: TEST_PRODUCT_SECRET,
+    sessionSecret: TEST_SESSION_SECRET,
+    adminMfaEncKey: TEST_ADMIN_MFA_ENC_KEY,
+    adminMfaService: mfaService,
+    enforceAdminMfaStepUp: true,
+    nowMs: () => virtualNowMs,
+    nodeEnv: 'test',
+    logLevel: 'silent',
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  try {
+    const buyer1Tok = await mintToken(repo, BUYER_A1, TENANT_A, 'BUYER');
+    const agency1Tok = await mintToken(repo, AGENCY_A1, TENANT_A, 'AGENCY');
+    const agency2Tok = await mintToken(repo, AGENCY_A2, TENANT_A, 'AGENCY');
+
+    // 1. P1-01: AGENCY swap requires BOTH original AND replacement worker ownership
+    const SWAP_CROSS_AGENCY = 'd8000000-0000-4000-8000-000000000011';
+    mock.swapRequests.set(SWAP_CROSS_AGENCY, {
+      id: SWAP_CROSS_AGENCY,
+      tenant_id: TENANT_A,
+      booking_id: BOOKING_A1,
+      original_assignment_id: ASG_A1, // owned by AGENCY_A1
+      standby_claim_id: null,
+      replacement_worker_id: WKR_AG2, // owned by AGENCY_A2!
+      replacement_assignment_id: null,
+      requested_by_user_id: BUYER_A1,
+      decided_by_user_id: WORKER_A2_USER,
+      consented_at: '2027-04-20T10:00:00.000Z',
+      reason: 'Cross-agency replacement must be blocked for single agency',
+      status: 'CONSENTED',
+      expected_booking_version: 2,
+      expected_assignment_version: 1,
+      row_version: 1,
+      expires_at: '2099-01-01T00:00:00.000Z',
+      created_at: '2027-04-20T09:00:00.000Z',
+      updated_at: '2027-04-20T10:00:00.000Z',
+    });
+
+    // Owns original ONLY -> 403 FORBIDDEN
+    const ag1OnlyOrig = await httpRequest(baseUrl, `/api/v1/approvals/WORKER_SWAP/${SWAP_CROSS_AGENCY}/decide`, {
+      method: 'POST',
+      token: agency1Tok,
+      body: { decision: 'APPROVED', expectedRowVersion: 1, reason: 'Agency1 owns only original worker' },
+    });
+    assert.equal(ag1OnlyOrig.status, 403);
+    assert.equal(ag1OnlyOrig.json.code, 'FORBIDDEN');
+
+    // Owns replacement ONLY -> 403 FORBIDDEN
+    const ag2OnlyRep = await httpRequest(baseUrl, `/api/v1/approvals/WORKER_SWAP/${SWAP_CROSS_AGENCY}/decide`, {
+      method: 'POST',
+      token: agency2Tok,
+      body: { decision: 'APPROVED', expectedRowVersion: 1, reason: 'Agency2 owns only replacement worker' },
+    });
+    assert.equal(ag2OnlyRep.status, 403);
+    assert.equal(ag2OnlyRep.json.code, 'FORBIDDEN');
+
+    // Owns BOTH -> 200 OK (swap requested by BUYER_A1, both workers under AGENCY_A1)
+    const SWAP_BUYER_REQ_BOTH_AG1 = 'd8000000-0000-4000-8000-000000000012';
+    mock.swapRequests.set(SWAP_BUYER_REQ_BOTH_AG1, {
+      id: SWAP_BUYER_REQ_BOTH_AG1,
+      tenant_id: TENANT_A,
+      booking_id: BOOKING_A1,
+      original_assignment_id: ASG_A1,
+      standby_claim_id: null,
+      replacement_worker_id: WKR_A2,
+      replacement_assignment_id: null,
+      requested_by_user_id: BUYER_A1,
+      decided_by_user_id: WORKER_A2_USER,
+      consented_at: '2027-04-20T10:00:00.000Z',
+      reason: 'Buyer requested swap within agency roster',
+      status: 'CONSENTED',
+      expected_booking_version: 2,
+      expected_assignment_version: 1,
+      row_version: 1,
+      expires_at: '2099-01-01T00:00:00.000Z',
+      created_at: '2027-04-20T09:00:00.000Z',
+      updated_at: '2027-04-20T10:00:00.000Z',
+    });
+
+    // 2. P1-02: Expired consent, stale assignment version, inactive/unverified replacement worker
+    mock.swapRequests.get(SWAP_BUYER_REQ_BOTH_AG1)!.expires_at = new Date(virtualNowMs - 60_000).toISOString();
+    const expiredSwap = await httpRequest(baseUrl, `/api/v1/approvals/WORKER_SWAP/${SWAP_BUYER_REQ_BOTH_AG1}/decide`, {
+      method: 'POST',
+      token: agency1Tok,
+      body: { decision: 'APPROVED', expectedRowVersion: 1, reason: 'Consent expired check' },
+    });
+    assert.equal(expiredSwap.status, 409);
+    assert.equal(expiredSwap.json.code, 'CONSENT_EXPIRED');
+    mock.swapRequests.get(SWAP_BUYER_REQ_BOTH_AG1)!.expires_at = '2099-01-01T00:00:00.000Z';
+
+    mock.swapRequests.get(SWAP_BUYER_REQ_BOTH_AG1)!.expected_assignment_version = 99;
+    const staleAsgSwap = await httpRequest(baseUrl, `/api/v1/approvals/WORKER_SWAP/${SWAP_BUYER_REQ_BOTH_AG1}/decide`, {
+      method: 'POST',
+      token: agency1Tok,
+      body: { decision: 'APPROVED', expectedRowVersion: 1, reason: 'Stale assignment version check' },
+    });
+    assert.equal(staleAsgSwap.status, 409);
+    assert.equal(staleAsgSwap.json.code, 'VERSION_CONFLICT');
+    mock.swapRequests.get(SWAP_BUYER_REQ_BOTH_AG1)!.expected_assignment_version = 1;
+
+    mock.swapRequests.get(SWAP_BUYER_REQ_BOTH_AG1)!.replacement_worker_id = WKR_INACTIVE;
+    const inactiveWorkerSwap = await httpRequest(baseUrl, `/api/v1/approvals/WORKER_SWAP/${SWAP_BUYER_REQ_BOTH_AG1}/decide`, {
+      method: 'POST',
+      token: agency1Tok,
+      body: { decision: 'APPROVED', expectedRowVersion: 1, reason: 'Inactive replacement blocked' },
+    });
+    assert.equal(inactiveWorkerSwap.status, 409);
+    assert.equal(inactiveWorkerSwap.json.code, 'WORKER_NOT_ELIGIBLE');
+
+    mock.swapRequests.get(SWAP_BUYER_REQ_BOTH_AG1)!.replacement_worker_id = WKR_UNVERIFIED;
+    const unverifiedWorkerSwap = await httpRequest(baseUrl, `/api/v1/approvals/WORKER_SWAP/${SWAP_BUYER_REQ_BOTH_AG1}/decide`, {
+      method: 'POST',
+      token: agency1Tok,
+      body: { decision: 'APPROVED', expectedRowVersion: 1, reason: 'Unverified replacement blocked' },
+    });
+    assert.equal(unverifiedWorkerSwap.status, 409);
+    assert.equal(unverifiedWorkerSwap.json.code, 'WORKER_NOT_ELIGIBLE');
+    mock.swapRequests.get(SWAP_BUYER_REQ_BOTH_AG1)!.replacement_worker_id = WKR_A2;
+
+    // 3. P1-03: Post-write CAS conflict triggers ROLLBACK sentinel -> ZERO partial mutations committed!
+    const preAsgCount = mock.assignments.size;
+    const preOrigStatus = mock.assignments.get(ASG_A1)?.status;
+    const preOrigVer = mock.assignments.get(ASG_A1)?.row_version;
+    const preQrExpires = mock.qrGrants.get(QR_ORIG_JTI)?.expires_at;
+    const preClaimStatus = mock.standbyClaims.get(CLAIM_A2)?.status;
+    const prePoolStatus = mock.standbyPool.get(POOL_A2)?.availability_status;
+    const preDecisionsCount = mock.unifiedDecisions.length;
+    const preRollbacks = mock.stats.rollbackCount;
+
+    mock.stats.forceSwapUpdateConflictOnce = true;
+    const rolledBackSwap = await httpRequest(baseUrl, `/api/v1/approvals/WORKER_SWAP/${ITEM_SWAP_1}/decide`, {
+      method: 'POST',
+      token: buyer1Tok,
+      body: { decision: 'APPROVED', expectedRowVersion: 2, reason: 'Verify post-write conflict rolls back' },
+    });
+    assert.equal(rolledBackSwap.status, 409);
+    assert.equal(rolledBackSwap.json.code, 'VERSION_CONFLICT');
+    assert.equal(mock.stats.rollbackCount, preRollbacks + 1);
+    assert.equal(mock.assignments.size, preAsgCount);
+    assert.equal(mock.assignments.get(ASG_A1)?.status, preOrigStatus);
+    assert.equal(mock.assignments.get(ASG_A1)?.row_version, preOrigVer);
+    assert.equal(mock.qrGrants.get(QR_ORIG_JTI)?.expires_at, preQrExpires);
+    assert.equal(mock.standbyClaims.get(CLAIM_A2)?.status, preClaimStatus);
+    assert.equal(mock.standbyPool.get(POOL_A2)?.availability_status, prePoolStatus);
+    assert.equal(mock.bookings.get(BOOKING_A1)?.row_version, 2);
+    assert.equal(mock.unifiedDecisions.length, preDecisionsCount);
+
+    // Same rollback verification on BOOKING_CORRECTION after bookings starts_at/ends_at update
+    const preStart = mock.bookings.get(BOOKING_A1)?.starts_at;
+    mock.stats.forceBookingCorrectionConflictOnce = true;
+    const rolledBackCorr = await httpRequest(baseUrl, `/api/v1/approvals/BOOKING_CORRECTION/${ITEM_CORR_1}/decide`, {
+      method: 'POST',
+      token: buyer1Tok,
+      body: { decision: 'APPROVED', expectedRowVersion: 1, reason: 'Verify booking correction rollback' },
+    });
+    assert.equal(rolledBackCorr.status, 409);
+    assert.equal(rolledBackCorr.json.code, 'VERSION_CONFLICT');
+    assert.equal(mock.stats.rollbackCount, preRollbacks + 2);
+    assert.equal(mock.bookings.get(BOOKING_A1)?.starts_at, preStart);
+    assert.equal(mock.bookings.get(BOOKING_A1)?.row_version, 2);
+
+    // Valid agency swap apply (owns BOTH workers + buyer maker) succeeds -> 200 OK & booking row_version 2 -> 3
+    const ag1BothOk = await httpRequest(baseUrl, `/api/v1/approvals/WORKER_SWAP/${SWAP_BUYER_REQ_BOTH_AG1}/decide`, {
+      method: 'POST',
+      token: agency1Tok,
+      body: { decision: 'APPROVED', expectedRowVersion: 1, reason: 'Agency owns both original and replacement crew' },
+    });
+    assert.equal(ag1BothOk.status, 200);
+    assert.equal((ag1BothOk.json.target as Record<string, unknown>).bookingRowVersion, 3);
+    assert.equal(mock.swapRequests.get(SWAP_BUYER_REQ_BOTH_AG1)?.decided_by_user_id, WORKER_A2_USER);
+
+    // 4. P1-04: MFA step-up grant consumed INSIDE active withTenantTx using txClient + fresh nowMs
+    const flagPath = `/api/v1/approvals/TENANT_FEATURE_FLAG/${ITEM_FLAG_1}/decide`;
+    const flagBody = {
+      decision: 'APPROVED',
+      expectedRowVersion: 1,
+      reason: 'In-tx MFA consumption verification',
+    };
+    const flagStepUp = await mfaService.issueActionStepUp({
+      tenantId: TENANT_A,
+      userId: ADMIN_A2,
+      sessionDigest: admin2SessionDigest,
+      intentDigest: buildStepUpIntentDigest({
+        tenantId: TENANT_A,
+        userId: ADMIN_A2,
+        action: UNIFIED_APPROVAL_STEP_UP_ACTION,
+        method: 'POST',
+        path: flagPath,
+        targetId: ITEM_FLAG_1,
+        body: flagBody,
+      }),
+      nowMs: virtualNowMs,
+    });
+    virtualNowMs += 10_000;
+    const expectedConsumeNowMs = virtualNowMs;
+    const flagOk = await httpRequest(baseUrl, flagPath, {
+      method: 'POST',
+      token: admin2Tok,
+      stepUpToken: flagStepUp.stepUpToken,
+      body: flagBody,
+    });
+    assert.equal(flagOk.status, 200);
+    assert.equal(mfaSpyCalls.length, 1);
+    assert.equal(mfaSpyCalls[0].hasTxClient, true);
+    assert.equal(mfaSpyCalls[0].txOpenAtCall, true);
+    assert.equal(mfaSpyCalls[0].nowMs, expectedConsumeNowMs);
+
+    // 5. P2-01: Non-ASCII Telugu & Devanagari GPS coords, Unicode minus, and C1 control chars rejected (400), benign Telugu allowed
+    const badReasons = [
+      'Gate GPS ౧౭.౬౮౬౮, ౮౩.౨౧౮౫ leaked', // Telugu digits U+0C66..U+0C6F
+      'Gate GPS १७.६८६८, ८३.२१८५ leaked', // Devanagari digits U+0966..U+096F
+      'Gate GPS 17.6868, \u221283.2185 leaked', // Unicode minus
+      'Approval check \u0085 control char', // C1 NEL U+0085
+    ];
+    for (const badReason of badReasons) {
+      const r = await httpRequest(baseUrl, `/api/v1/approvals/SHIFT_QUOTE/${ITEM_QUOTE_1}/decide`, {
+        method: 'POST',
+        token: buyer1Tok,
+        body: { decision: 'APPROVED', expectedRowVersion: 1, reason: badReason },
+      });
+      assert.equal(r.status, 400, `Expected 400 for reason: ${badReason}`);
+      assert.equal(r.json.code, 'INVALID_REASON');
+    }
+
+    // Benign Telugu script reason without GPS/PII passes validation
+    const teluguBenign = await httpRequest(baseUrl, `/api/v1/approvals/SHIFT_QUOTE/${ITEM_QUOTE_1}/decide`, {
+      method: 'POST',
+      token: buyer1Tok,
+      body: { decision: 'APPROVED', expectedRowVersion: 1, reason: 'విశాఖపట్నం షిఫ్ట్ ఆమోదించబడింది' },
+    });
+    assert.equal(teluguBenign.status, 200);
+
+    // 6. P2-03: Concurrent dual-checker race (BUYER_A1 & ADMIN_A2 race on same ITEM_CORR_1)
+    mock.bookingCorrections.get(ITEM_CORR_1)!.expected_booking_version = 3;
+    const decisionsBeforeRace = mock.unifiedDecisions.length;
+    const [raceRes1, raceRes2] = await Promise.all([
+      httpRequest(baseUrl, `/api/v1/approvals/BOOKING_CORRECTION/${ITEM_CORR_1}/decide`, {
+        method: 'POST',
+        token: buyer1Tok,
+        body: { decision: 'APPROVED', expectedRowVersion: 1, reason: 'Buyer dual-checker race wins or loses cleanly' },
+      }),
+      httpRequest(baseUrl, `/api/v1/approvals/BOOKING_CORRECTION/${ITEM_CORR_1}/decide`, {
+        method: 'POST',
+        token: admin2Tok,
+        body: { decision: 'APPROVED', expectedRowVersion: 1, reason: 'Admin dual-checker race wins or loses cleanly' },
+      }),
+    ]);
+    const raceStatuses = [raceRes1.status, raceRes2.status].sort((a, b) => a - b);
+    assert.deepEqual(raceStatuses, [200, 409]);
+    const loser = raceRes1.status === 409 ? raceRes1 : raceRes2;
+    assert.ok(['ALREADY_DECIDED', 'VERSION_CONFLICT'].includes(String(loser.json.code)));
+    assert.equal(mock.unifiedDecisions.length, decisionsBeforeRace + 1);
+    assert.equal(mock.bookingCorrections.get(ITEM_CORR_1)?.row_version, 2);
+
+    // 7. Verify createPgAdminMfaService executes on caller txClient without opening a nested pool transaction
+    let poolConnectCalls = 0;
+    const txBoundPgPool = {
+      connect: async () => {
+        poolConnectCalls += 1;
+        throw new Error('NESTED_TX_FORBIDDEN');
+      },
+      query: async () => ({ rows: [], rowCount: 0 }),
+      end: async () => undefined,
+    } as unknown as QueryablePool;
+    const pgMfaService = createPgAdminMfaService({
+      pool: txBoundPgPool,
+      keyMaterial: resolveAdminMfaKeyMaterial({
+        encKey: TEST_ADMIN_MFA_ENC_KEY,
+        nodeEnv: 'test',
+      }),
+    });
+    const rawStepUpTok = 'pg-in-tx-step-up-token-example-0123456789abcdef';
+    const pgStepUpDigest = hashOpaqueToken(rawStepUpTok);
+    const pgIntentDigest = buildStepUpIntentDigest({
+      tenantId: TENANT_A,
+      userId: ADMIN_A2,
+      action: UNIFIED_APPROVAL_STEP_UP_ACTION,
+      method: 'POST',
+      path: flagPath,
+      targetId: ITEM_FLAG_1,
+      body: flagBody,
+    });
+    const pgClientQueries: string[] = [];
+    const mockTxClient = {
+      query: async (sql: string) => {
+        pgClientQueries.push(sql.trim());
+        if (/FROM atithi_product_v1\.admin_mfa\b/i.test(sql)) {
+          return {
+            rows: [
+              {
+                tenant_id: TENANT_A,
+                user_id: ADMIN_A2,
+                encrypted_seed: Buffer.from('00', 'hex'),
+                key_version: 1,
+                enabled_at: new Date(virtualNowMs - 600_000).toISOString(),
+                last_step: -1,
+                failed_attempts: 0,
+                locked_until: null,
+                epoch: 1,
+              },
+            ],
+            rowCount: 1,
+          };
+        }
+        if (/FROM atithi_product_v1\.admin_mfa_sessions\b/i.test(sql)) {
+          return {
+            rows: [
+              {
+                tenant_id: TENANT_A,
+                session_digest: admin2SessionDigest,
+                user_id: ADMIN_A2,
+                epoch: 1,
+                state: 'VERIFIED',
+                verified_at: new Date(virtualNowMs - 120_000).toISOString(),
+                expires_at: new Date(virtualNowMs + 3_600_000).toISOString(),
+              },
+            ],
+            rowCount: 1,
+          };
+        }
+        if (/FROM atithi_product_v1\.admin_step_up_grants\b/i.test(sql)) {
+          return {
+            rows: [
+              {
+                tenant_id: TENANT_A,
+                token_digest: pgStepUpDigest,
+                session_digest: admin2SessionDigest,
+                user_id: ADMIN_A2,
+                intent_digest: pgIntentDigest,
+                issued_at: new Date(virtualNowMs - 30_000).toISOString(),
+                expires_at: new Date(virtualNowMs + 270_000).toISOString(),
+                consumed_at: null,
+              },
+            ],
+            rowCount: 1,
+          };
+        }
+        if (/UPDATE atithi_product_v1\.admin_step_up_grants/i.test(sql)) {
+          return { rows: [], rowCount: 1 };
+        }
+        return { rows: [], rowCount: 0 };
+      },
+    };
+    const consumedRes = await pgMfaService.consumeActionStepUp({
+      tenantId: TENANT_A,
+      userId: ADMIN_A2,
+      sessionDigest: admin2SessionDigest,
+      intentDigest: pgIntentDigest,
+      stepUpToken: rawStepUpTok,
+      nowMs: virtualNowMs,
+      txClient: mockTxClient,
+    });
+    assert.equal(poolConnectCalls, 0);
+    assert.equal(pgClientQueries.length, 4);
+    assert.equal(consumedRes.consumedAt, new Date(virtualNowMs).toISOString());
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     if (prevAllowed === undefined) delete process.env.ALLOWED_ORIGINS;

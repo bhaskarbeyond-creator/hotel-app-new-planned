@@ -652,6 +652,13 @@ export interface AdminMfaStatus {
   pendingEnrollment: boolean;
 }
 
+export interface AdminMfaQueryClient {
+  query: (
+    text: string,
+    values?: unknown[]
+  ) => Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null }>;
+}
+
 export interface AdminMfaService {
   getStatus(input: {
     tenantId: string;
@@ -730,6 +737,7 @@ export interface AdminMfaService {
     stepUpToken: string;
     allowRecovery?: boolean;
     nowMs?: number;
+    txClient?: AdminMfaQueryClient;
   }): Promise<{
     consumedAt: string;
   }>;
@@ -1490,7 +1498,7 @@ export function createPgAdminMfaService(options: {
   }
 
   async function consumeStepUpInTx(
-    client: { query: QueryablePool['query'] },
+    client: AdminMfaQueryClient,
     input: {
       tenantId: string;
       userId: string;
@@ -2257,17 +2265,19 @@ export function createPgAdminMfaService(options: {
       const userId = normalizeId(input.userId, 'USER_ID');
       const sDigest = assertSha256Hex(input.sessionDigest, 'SESSION_DIGEST');
       const intentDigest = assertSha256Hex(input.intentDigest, 'INTENT_DIGEST');
-      return runTx(tenantId, (client) =>
-        consumeStepUpInTx(client, {
-          tenantId,
-          userId,
-          sessionDigest: sDigest,
-          intentDigest,
-          stepUpToken: input.stepUpToken,
-          allowRecovery: input.allowRecovery,
-          nowMs,
-        })
-      );
+      const stepUpInput = {
+        tenantId,
+        userId,
+        sessionDigest: sDigest,
+        intentDigest,
+        stepUpToken: input.stepUpToken,
+        allowRecovery: input.allowRecovery,
+        nowMs,
+      };
+      if (input.txClient) {
+        return consumeStepUpInTx(input.txClient, stepUpInput);
+      }
+      return runTx(tenantId, (client) => consumeStepUpInTx(client, stepUpInput));
     },
 
     async getMfaSessionState(tenantId, sessionDigest) {
