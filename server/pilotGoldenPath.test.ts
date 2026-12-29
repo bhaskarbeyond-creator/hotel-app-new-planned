@@ -369,15 +369,12 @@ test('[V14.57] Wave G offline contracts: dead-letter auth/RBAC/method/SQL & invo
           issueDate: todayIst,
         },
       });
-      assert.equal(invRes.status, 201, invRes.text);
-      const invData = invRes.json?.data as { gstRateBps: number | null };
-      assert.equal(invData.gstRateBps, 1800);
+      assert.equal(invRes.status, 503, invRes.text);
+      assert.equal(invRes.json?.code, 'FEATURE_HELD_PENDING_035');
       const insertCall = recordedSql.find((q) =>
         q.sql.includes('INSERT INTO atithi_product_v1.gst_invoices')
       );
-      assert.ok(insertCall);
-      assert.ok(insertCall.sql.includes('gst_rate_bps'));
-      assert.equal(insertCall.params?.[9], 1800);
+      assert.equal(insertCall, undefined);
     } finally {
       clearWaveERestrictedDbRoleCacheForPool(mockPool);
       clearWaveFRestrictedDbRoleCacheForPool(mockPool);
@@ -648,7 +645,7 @@ test(
       });
       assert.equal(approvedClose.status, 201, approvedClose.text);
 
-      // Step 4: Rule 46 GST invoice (gstRateBps persisted) + CN + over-cap CN rejected
+      // Step 4: Single-admin POST /invoices held pending migration 035 (503 FEATURE_HELD_PENDING_035)
       const inv18 = await jsonReq(baseUrl, '/api/v1/commercial/invoices', {
         method: 'POST',
         token: adminTok,
@@ -661,10 +658,8 @@ test(
           issueDate: todayIst,
         },
       });
-      assert.equal(inv18.status, 201, inv18.text);
-      const inv18Data = inv18.json?.data as { id: string; gstRateBps: number | null; invoiceNumber: string };
-      assert.equal(inv18Data.gstRateBps, 1800);
-      assert.ok(inv18Data.invoiceNumber.length <= 16);
+      assert.equal(inv18.status, 503, inv18.text);
+      assert.equal(inv18.json?.code, 'FEATURE_HELD_PENDING_035');
 
       const inv5 = await jsonReq(baseUrl, '/api/v1/commercial/invoices', {
         method: 'POST',
@@ -678,8 +673,19 @@ test(
           issueDate: todayIst,
         },
       });
-      assert.equal(inv5.status, 201, inv5.text);
-      assert.equal((inv5.json?.data as { gstRateBps: number | null }).gstRateBps, 500);
+      assert.equal(inv5.status, 503, inv5.text);
+      assert.equal(inv5.json?.code, 'FEATURE_HELD_PENDING_035');
+
+      const seededInvId = crypto.randomUUID();
+      await withTenantTx(pool, { tenantId, role: 'app_runtime' }, (client) =>
+        client.query(
+          `INSERT INTO atithi_product_v1.gst_invoices
+             (id, tenant_id, booking_id, org_user_id, fy_code, invoice_number, taxable_paise, gst_paise, total_paise, gst_rate_bps, sac_code, issue_date)
+           VALUES ($1, $2, $3, $4, '26-27', $5, 100000, 18000, 118000, 1800, '998519', $6::date)`,
+          [seededInvId, tenantId, bookingId, ids.buyer, `INV${seededInvId.slice(0, 6).toUpperCase()}`, todayIst]
+        )
+      );
+      const inv18Data = { id: seededInvId };
 
       const invList = await jsonReq(baseUrl, '/api/v1/commercial/invoices', { token: buyerTok });
       assert.equal(invList.status, 200, invList.text);

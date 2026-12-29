@@ -625,7 +625,28 @@ test(
       );
       assert.ok(adminAlert && adminAlert.read === false, 'Read state must be strictly per-user');
 
-      // 6. Mutual ratings: self 400, valid 201, duplicate 409, scoping
+      // 6. Mutual ratings: uncompleted OPEN booking -> 409 SHIFT_NOT_COMPLETED; CLOSED booking: self 400, non-participant ratee 403, valid 201, duplicate 409, scoping
+      const openRate = await jsonReq(baseUrl, '/api/v1/day-one/ratings', {
+        method: 'POST',
+        token: buyerATok,
+        body: { bookingId: bookingA2, rateeUserId: workerA2, score: 5 },
+      });
+      assert.equal(openRate.status, 409);
+      assert.equal(openRate.json.code, 'SHIFT_NOT_COMPLETED');
+
+      // Complete bookingA1 -> CLOSED and record a completed/confirmed shift for workerA1 before submitting ratings
+      await withTenantTx(pool, { tenantId: tenantA }, async (c) => {
+        await c.query(
+          `UPDATE atithi_product_v1.bookings SET status = 'CLOSED' WHERE tenant_id = $1 AND id = $2`,
+          [tenantA, bookingA1]
+        );
+        await c.query(
+          `INSERT INTO atithi_product_v1.worker_shift_assignments (id, tenant_id, booking_id, agency_user_id, worker_user_id, shift_start, shift_end, status)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 'CONFIRMED')`,
+          [crypto.randomUUID(), tenantA, bookingA1, agencyA, workerA1, shiftStart, shiftEnd]
+        );
+      });
+
       const rSelf = await jsonReq(baseUrl, '/api/v1/day-one/ratings', {
         method: 'POST',
         token: buyerATok,
@@ -633,6 +654,14 @@ test(
       });
       assert.equal(rSelf.status, 400);
       assert.equal(rSelf.json.code, 'SELF_RATING_FORBIDDEN');
+
+      const nonPartRatee = await jsonReq(baseUrl, '/api/v1/day-one/ratings', {
+        method: 'POST',
+        token: buyerATok,
+        body: { bookingId: bookingA1, rateeUserId: workerA2, score: 5 },
+      });
+      assert.equal(nonPartRatee.status, 403);
+      assert.equal(nonPartRatee.json.code, 'RATEE_NOT_PARTICIPANT');
 
       const rOk = await jsonReq(baseUrl, '/api/v1/day-one/ratings', {
         method: 'POST',
