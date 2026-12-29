@@ -643,7 +643,17 @@ test(
           notes: 'Approved for billing cycle',
         },
       });
-      assert.equal(approvedClose.status, 201, approvedClose.text);
+      assert.equal(approvedClose.status, 503, approvedClose.text);
+      assert.equal(approvedClose.json?.code, 'FEATURE_HELD_PENDING_035');
+
+      await withTenantTx(pool, { tenantId, role: 'app_runtime' }, (client) =>
+        client.query(
+          `INSERT INTO atithi_product_v1.finance_shift_closes
+             (id, tenant_id, booking_id, closed_by_user_id, actor_role, approved_headcount, status, notes)
+           VALUES ($1, $2, $3, $4, 'ADMIN', 4, 'FINANCE_APPROVED', 'Seeded approved cycle for summary')`,
+          [crypto.randomUUID(), tenantId, bookingId, ids.admin]
+        )
+      );
 
       // Step 4: Single-admin POST /invoices held pending migration 035 (503 FEATURE_HELD_PENDING_035)
       const inv18 = await jsonReq(baseUrl, '/api/v1/commercial/invoices', {
@@ -703,7 +713,8 @@ test(
           issueDate: todayIst,
         },
       });
-      assert.equal(validCn.status, 201, validCn.text);
+      assert.equal(validCn.status, 503, validCn.text);
+      assert.equal(validCn.json?.code, 'FEATURE_HELD_PENDING_035');
 
       const overCapCn = await jsonReq(baseUrl, '/api/v1/commercial/adjustment-notes', {
         method: 'POST',
@@ -716,10 +727,10 @@ test(
           issueDate: todayIst,
         },
       });
-      assert.equal(overCapCn.status, 409, overCapCn.text);
-      assert.equal(overCapCn.json?.code, 'NOTE_EXCEEDS_INVOICE');
+      assert.equal(overCapCn.status, 503, overCapCn.text);
+      assert.equal(overCapCn.json?.code, 'FEATURE_HELD_PENDING_035');
 
-      // Step 5: Non-cash credits grant -> consume -> overdraft rejected
+      // Step 5: Non-cash credits POST held pending migration 035 (503 FEATURE_HELD_PENDING_035)
       const grant = await jsonReq(baseUrl, '/api/v1/commercial/credits', {
         method: 'POST',
         token: adminTok,
@@ -731,7 +742,8 @@ test(
           idempotencyKey: `gp-grant-${runTag}`,
         },
       });
-      assert.equal(grant.status, 201, grant.text);
+      assert.equal(grant.status, 503, grant.text);
+      assert.equal(grant.json?.code, 'FEATURE_HELD_PENDING_035');
 
       const consume = await jsonReq(baseUrl, '/api/v1/commercial/credits', {
         method: 'POST',
@@ -743,7 +755,8 @@ test(
           idempotencyKey: `gp-consume-${runTag}`,
         },
       });
-      assert.equal(consume.status, 201, consume.text);
+      assert.equal(consume.status, 503, consume.text);
+      assert.equal(consume.json?.code, 'FEATURE_HELD_PENDING_035');
 
       const overdraft = await jsonReq(baseUrl, '/api/v1/commercial/credits', {
         method: 'POST',
@@ -755,8 +768,8 @@ test(
           idempotencyKey: `gp-overdraft-${runTag}`,
         },
       });
-      assert.equal(overdraft.status, 409, overdraft.text);
-      assert.equal(overdraft.json?.code, 'INSUFFICIENT_CREDITS');
+      assert.equal(overdraft.status, 503, overdraft.text);
+      assert.equal(overdraft.json?.code, 'FEATURE_HELD_PENDING_035');
 
       // Step 6: DPDP consent -> outbox enqueue -> atomic claim -> exhausted FAILED sweep -> dead-letter endpoint
       const consent = await jsonReq(baseUrl, '/api/v1/pilot-ops/dpdp-consents', {

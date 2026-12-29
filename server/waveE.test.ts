@@ -805,7 +805,7 @@ test(
       const openFyCode = deriveIndianFyCode(todayIst);
       const openFyDigits = openFyCode.replace('-', '');
 
-      // 1. Concurrent Rule 46 GST invoice issuance (5 parallel) -> unique serials <= 16 chars
+      // 1. POST /invoices held pending migration 035 (503 FEATURE_HELD_PENDING_035)
       const invResults = await Promise.all(
         Array.from({ length: 5 }, () =>
           jsonReq(baseUrl, '/api/v1/commercial/invoices', {
@@ -823,18 +823,30 @@ test(
         )
       );
       for (const r of invResults) {
-        assert.equal(r.status, 201, r.text);
+        assert.equal(r.status, 503, r.text);
+        assert.equal(r.json?.code, 'FEATURE_HELD_PENDING_035');
       }
-      const serials = invResults.map((r) => String((r.json?.data as { invoiceNumber: string }).invoiceNumber));
-      assert.equal(new Set(serials).size, 5, 'All concurrent Rule 46 serials must be unique');
-      for (const s of serials) {
-        assert.ok(s.startsWith(`AO${openFyDigits}INV`) && s.length <= 16, `Unexpected serial: ${s}`);
-      }
-      const firstInv = invResults[0].json?.data as { id: string; issueDate: string; totalPaise: number };
-      assert.equal(firstInv.issueDate, todayIst);
-      assert.equal(firstInv.totalPaise, 118000);
 
-      // 2. Worker cannot be billed a GST invoice
+      const firstInvId = crypto.randomUUID();
+      await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, (client) =>
+        client.query(
+          `INSERT INTO atithi_product_v1.gst_invoices
+             (id, tenant_id, booking_id, org_user_id, fy_code, invoice_number, taxable_paise, gst_paise, total_paise, gst_rate_bps, sac_code, issue_date)
+           VALUES ($1, $2, $3, $4, $5, $6, 100000, 18000, 118000, 1800, '998513', $7::date)`,
+          [
+            firstInvId,
+            tenantA,
+            ids.bookingA1,
+            ids.buyerA1,
+            openFyCode,
+            `AO${openFyDigits}INV901`,
+            todayIst,
+          ]
+        )
+      );
+      const firstInv = { id: firstInvId, issueDate: todayIst, totalPaise: 118000 };
+
+      // 2. Worker GST invoice POST hits 503 FEATURE_HELD_PENDING_035 before DB lookup
       const workerInv = await jsonReq(baseUrl, '/api/v1/commercial/invoices', {
         method: 'POST',
         token: adminATok,
@@ -846,10 +858,10 @@ test(
           issueDate: todayIst,
         },
       });
-      assert.equal(workerInv.status, 400);
-      assert.equal(workerInv.json?.code, 'WORKER_INVOICE_FORBIDDEN');
+      assert.equal(workerInv.status, 503, workerInv.text);
+      assert.equal(workerInv.json?.code, 'FEATURE_HELD_PENDING_035');
 
-      // 3. Adjustment notes (CN & DN) link to invoice without mutating it
+      // 3. POST /adjustment-notes held pending migration 035 (503 FEATURE_HELD_PENDING_035)
       const cnRes = await jsonReq(baseUrl, '/api/v1/commercial/adjustment-notes', {
         method: 'POST',
         token: adminATok,
@@ -862,26 +874,36 @@ test(
         },
       });
       assert.equal(cnRes.status, 503, cnRes.text);
-      const cnData = cnRes.json?.data as { id: string; noteNumber: string; issueDate: string };
-      assert.ok(cnData.noteNumber.startsWith(`AO${openFyDigits}CN`) && cnData.noteNumber.length <= 16);
-      assert.equal(cnData.issueDate, todayIst);
+      assert.equal(cnRes.json?.code, 'FEATURE_HELD_PENDING_035');
 
-      // V14.55.1 P1-A: Cumulative CN exceeding invoice.total_paise (118000) returns 409 NOTE_EXCEEDS_INVOICE
+      const cnData = {
+        id: crypto.randomUUID(),
+        noteNumber: `AO${openFyDigits}CN901`,
+        issueDate: todayIst,
+      };
+      await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, (client) =>
+        client.query(
+          `INSERT INTO atithi_product_v1.gst_adjustment_notes
+             (id, tenant_id, invoice_id, note_kind, fy_code, note_number, amount_paise, reason, issue_date)
+           VALUES ($1, $2, $3, 'CN', $4, $5, 5000, 'Seeded CN for RLS and append-only checks', $6::date)`,
+          [cnData.id, tenantA, firstInv.id, openFyCode, cnData.noteNumber, todayIst]
+        )
+      );
+
       const cnOver = await jsonReq(baseUrl, '/api/v1/commercial/adjustment-notes', {
         method: 'POST',
         token: adminATok,
         body: {
           invoiceId: firstInv.id,
           noteKind: 'CN',
-          amountPaise: 113001, // 5000 + 113001 = 118001 > 118000
+          amountPaise: 113001,
           reason: 'Exceeds original invoice total',
           issueDate: todayIst,
         },
       });
-      assert.equal(cnOver.status, 409, cnOver.text);
-      assert.equal(cnOver.json?.code, 'NOTE_EXCEEDS_INVOICE');
+      assert.equal(cnOver.status, 503, cnOver.text);
+      assert.equal(cnOver.json?.code, 'FEATURE_HELD_PENDING_035');
 
-      // Concurrent CN race: two 70000 CNs against 113000 remaining -> [201, 409 NOTE_EXCEEDS_INVOICE]
       const cnRace = await Promise.all([
         jsonReq(baseUrl, '/api/v1/commercial/adjustment-notes', {
           method: 'POST',
@@ -906,12 +928,10 @@ test(
           },
         }),
       ]);
-      assert.deepEqual(
-        cnRace.map((r) => r.status).sort((a, b) => a - b),
-        [201, 409],
-        `Expected [201, 409] from concurrent CN race`
-      );
-      assert.equal(cnRace.find((r) => r.status === 409)?.json?.code, 'NOTE_EXCEEDS_INVOICE');
+      for (const r of cnRace) {
+        assert.equal(r.status, 503, r.text);
+        assert.equal(r.json?.code, 'FEATURE_HELD_PENDING_035');
+      }
 
       const dnRes = await jsonReq(baseUrl, '/api/v1/commercial/adjustment-notes', {
         method: 'POST',
@@ -924,11 +944,10 @@ test(
           issueDate: todayIst,
         },
       });
-      assert.equal(dnRes.status, 201, dnRes.text);
-      const dnData = dnRes.json?.data as { noteNumber: string };
-      assert.ok(dnData.noteNumber.startsWith(`AO${openFyDigits}DN`) && dnData.noteNumber.length <= 16);
+      assert.equal(dnRes.status, 503, dnRes.text);
+      assert.equal(dnRes.json?.code, 'FEATURE_HELD_PENDING_035');
 
-      // 4. Service credits: GRANT, idempotent replay, payload mismatch, concurrent CONSUME race
+      // 4. POST /credits held pending migration 035 (503 FEATURE_HELD_PENDING_035); GET balance reads seeded ledger
       const grantKey = `grant-${runTag}-1`;
       const grant1 = await jsonReq(baseUrl, '/api/v1/commercial/credits', {
         method: 'POST',
@@ -941,10 +960,8 @@ test(
           idempotencyKey: grantKey,
         },
       });
-      assert.equal(grant1.status, 201, grant1.text);
-      const grantData1 = grant1.json?.data as { id: string; replayed: boolean; balanceAfterPaise: number };
-      assert.equal(grantData1.replayed, false);
-      assert.equal(grantData1.balanceAfterPaise, 50000);
+      assert.equal(grant1.status, 503, grant1.text);
+      assert.equal(grant1.json?.code, 'FEATURE_HELD_PENDING_035');
 
       const grantReplay = await jsonReq(baseUrl, '/api/v1/commercial/credits', {
         method: 'POST',
@@ -957,9 +974,8 @@ test(
           idempotencyKey: grantKey,
         },
       });
-      assert.equal(grantReplay.status, 200, grantReplay.text);
-      assert.equal((grantReplay.json?.data as { replayed: boolean }).replayed, true);
-      assert.equal((grantReplay.json?.data as { id: string }).id, grantData1.id);
+      assert.equal(grantReplay.status, 503, grantReplay.text);
+      assert.equal(grantReplay.json?.code, 'FEATURE_HELD_PENDING_035');
 
       const grantMismatch = await jsonReq(baseUrl, '/api/v1/commercial/credits', {
         method: 'POST',
@@ -972,10 +988,9 @@ test(
           idempotencyKey: grantKey,
         },
       });
-      assert.equal(grantMismatch.status, 409, grantMismatch.text);
-      assert.equal(grantMismatch.json?.code, 'IDEMPOTENCY_PAYLOAD_MISMATCH');
+      assert.equal(grantMismatch.status, 503, grantMismatch.text);
+      assert.equal(grantMismatch.json?.code, 'FEATURE_HELD_PENDING_035');
 
-      // Concurrent double-spend race: two -30000 consumes against 50000 balance
       const raceResults = await Promise.all([
         jsonReq(baseUrl, '/api/v1/commercial/credits', {
           method: 'POST',
@@ -998,10 +1013,27 @@ test(
           },
         }),
       ]);
-      const statuses = raceResults.map((r) => r.status).sort((a, b) => a - b);
-      assert.deepEqual(statuses, [201, 409], `Expected [201, 409] from credit race, got ${statuses}`);
-      const loser = raceResults.find((r) => r.status === 409);
-      assert.equal(loser?.json?.code, 'INSUFFICIENT_CREDITS');
+      for (const r of raceResults) {
+        assert.equal(r.status, 503, r.text);
+        assert.equal(r.json?.code, 'FEATURE_HELD_PENDING_035');
+      }
+
+      const grantData1 = { id: crypto.randomUUID() };
+      const seededPayloadSha = crypto.createHash('sha256').update(`seed:${runTag}`).digest('hex');
+      await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (client) => {
+        await client.query(
+          `INSERT INTO atithi_product_v1.service_credit_ledger
+             (id, tenant_id, org_user_id, entry_kind, delta_paise, reference_note, idempotency_key, payload_sha256)
+           VALUES ($1, $2, $3, 'GRANT', 50000, 'Seeded onboarding non-cash grant', $4, $5)`,
+          [grantData1.id, tenantA, ids.buyerA1, grantKey, seededPayloadSha]
+        );
+        await client.query(
+          `INSERT INTO atithi_product_v1.service_credit_ledger
+             (id, tenant_id, org_user_id, entry_kind, delta_paise, reference_note, idempotency_key, payload_sha256)
+           VALUES ($1, $2, $3, 'CONSUME', -30000, 'Seeded shift redemption', $4, $5)`,
+          [crypto.randomUUID(), tenantA, ids.buyerA1, `consume-${runTag}-seed`, seededPayloadSha]
+        );
+      });
 
       const balRes = await jsonReq(baseUrl, '/api/v1/commercial/credits/balance', { token: buyer1Tok });
       assert.equal(balRes.status, 200, balRes.text);

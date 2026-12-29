@@ -50,6 +50,11 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
+  IF NEW.consumed_at IS NOT NULL AND NEW.expires_at <= clock_timestamp() THEN
+    RAISE EXCEPTION 'STEP_UP_GRANT_EXPIRED'
+      USING ERRCODE = '42501';
+  END IF;
+
   RETURN NEW;
 END;
 $$;
@@ -152,6 +157,16 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
+  IF OLD.idle_expires_at <= clock_timestamp() THEN
+    RAISE EXCEPTION 'BEARER_SESSION_IDLE_EXPIRED'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF NEW.last_seen_at > clock_timestamp() + INTERVAL '1 second' THEN
+    RAISE EXCEPTION 'BEARER_SESSION_FUTURE_LAST_SEEN_FORBIDDEN'
+      USING ERRCODE = '42501';
+  END IF;
+
   v_abs_cap := LEAST(OLD.expires_at, OLD.created_at + INTERVAL '8 hours');
   IF NEW.last_seen_at < OLD.last_seen_at
      OR NEW.last_seen_at > OLD.idle_expires_at
@@ -172,6 +187,62 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+CREATE OR REPLACE FUNCTION atithi_product_v1.guard_bearer_session_insert()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = atithi_product_v1, pg_temp
+AS $$
+DECLARE
+  v_role     TEXT;
+  v_idle_cap INTERVAL;
+  v_abs_cap  TIMESTAMPTZ;
+BEGIN
+  IF NEW.created_at < clock_timestamp() - INTERVAL '1 second'
+     OR NEW.created_at > clock_timestamp() + INTERVAL '1 second' THEN
+    RAISE EXCEPTION 'BEARER_SESSION_CREATED_AT_OUT_OF_WINDOW'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF NEW.expires_at < NEW.created_at
+     OR NEW.expires_at > NEW.created_at + INTERVAL '8 hours' THEN
+    RAISE EXCEPTION 'BEARER_SESSION_ABSOLUTE_CAP_EXCEEDED'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF NEW.revoked_at IS NOT NULL THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.last_seen_at IS NULL OR NEW.idle_expires_at IS NULL THEN
+    RAISE EXCEPTION 'BEARER_SESSION_IDLE_BOUNDS_REQUIRED'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF NEW.last_seen_at < NEW.created_at
+     OR NEW.last_seen_at > clock_timestamp() + INTERVAL '1 second' THEN
+    RAISE EXCEPTION 'BEARER_SESSION_FUTURE_LAST_SEEN_FORBIDDEN'
+      USING ERRCODE = '42501';
+  END IF;
+
+  v_role := atithi_product_v1.lookup_session_user_role(NEW.tenant_id, NEW.user_id);
+  v_idle_cap := CASE WHEN v_role = 'ADMIN' THEN INTERVAL '15 minutes' ELSE INTERVAL '30 minutes' END;
+  v_abs_cap := LEAST(NEW.expires_at, NEW.created_at + INTERVAL '8 hours');
+
+  IF NEW.idle_expires_at < NEW.last_seen_at
+     OR NEW.idle_expires_at > LEAST(v_abs_cap, NEW.created_at + v_idle_cap) THEN
+    RAISE EXCEPTION 'BEARER_SESSION_IDLE_CAP_EXCEEDED'
+      USING ERRCODE = '42501';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_sessions_guard_insert ON atithi_product_v1.sessions;
+CREATE TRIGGER trg_sessions_guard_insert
+  BEFORE INSERT ON atithi_product_v1.sessions
+  FOR EACH ROW EXECUTE FUNCTION atithi_product_v1.guard_bearer_session_insert();
 
 DROP TRIGGER IF EXISTS trg_sessions_guard_update ON atithi_product_v1.sessions;
 CREATE TRIGGER trg_sessions_guard_update
@@ -239,6 +310,16 @@ BEGIN
   END IF;
 
   -- Active sliding update: enforce ADMIN 15m / others 30m idle & 8h abs caps
+  IF OLD.idle_expires_at <= clock_timestamp() THEN
+    RAISE EXCEPTION 'COOKIE_SESSION_IDLE_EXPIRED'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF NEW.last_seen_at > clock_timestamp() + INTERVAL '1 second' THEN
+    RAISE EXCEPTION 'COOKIE_SESSION_FUTURE_LAST_SEEN_FORBIDDEN'
+      USING ERRCODE = '42501';
+  END IF;
+
   v_abs_cap := LEAST(OLD.absolute_expires_at, OLD.created_at + INTERVAL '8 hours');
   IF NEW.last_seen_at < OLD.last_seen_at
      OR NEW.last_seen_at > OLD.idle_expires_at
@@ -257,6 +338,51 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+CREATE OR REPLACE FUNCTION atithi_product_v1.guard_cookie_session_insert()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = atithi_product_v1, pg_temp
+AS $$
+DECLARE
+  v_idle_cap INTERVAL;
+  v_abs_cap  TIMESTAMPTZ;
+BEGIN
+  IF NEW.created_at < clock_timestamp() - INTERVAL '1 second'
+     OR NEW.created_at > clock_timestamp() + INTERVAL '1 second' THEN
+    RAISE EXCEPTION 'COOKIE_SESSION_CREATED_AT_OUT_OF_WINDOW'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF NEW.absolute_expires_at < NEW.created_at
+     OR NEW.absolute_expires_at > NEW.created_at + INTERVAL '8 hours' THEN
+    RAISE EXCEPTION 'COOKIE_SESSION_ABSOLUTE_CAP_EXCEEDED'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF NEW.last_seen_at < NEW.created_at
+     OR NEW.last_seen_at > clock_timestamp() + INTERVAL '1 second' THEN
+    RAISE EXCEPTION 'COOKIE_SESSION_FUTURE_LAST_SEEN_FORBIDDEN'
+      USING ERRCODE = '42501';
+  END IF;
+
+  v_abs_cap := LEAST(NEW.absolute_expires_at, NEW.created_at + INTERVAL '8 hours');
+  v_idle_cap := CASE WHEN NEW.role = 'ADMIN' THEN INTERVAL '15 minutes' ELSE INTERVAL '30 minutes' END;
+
+  IF NEW.idle_expires_at < NEW.last_seen_at
+     OR NEW.idle_expires_at > LEAST(v_abs_cap, NEW.created_at + v_idle_cap) THEN
+    RAISE EXCEPTION 'COOKIE_SESSION_IDLE_CAP_EXCEEDED'
+      USING ERRCODE = '42501';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_cookie_sessions_guard_insert ON atithi_product_v1.cookie_sessions;
+CREATE TRIGGER trg_cookie_sessions_guard_insert
+  BEFORE INSERT ON atithi_product_v1.cookie_sessions
+  FOR EACH ROW EXECUTE FUNCTION atithi_product_v1.guard_cookie_session_insert();
 
 DROP TRIGGER IF EXISTS trg_cookie_sessions_guard_update ON atithi_product_v1.cookie_sessions;
 CREATE TRIGGER trg_cookie_sessions_guard_update
