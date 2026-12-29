@@ -2,7 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { NAVIGATION_MANIFEST, NAVIGATION_MODULES_BY_SURFACE } from './manifest';
+import {
+  createWiredDestination,
+  NAVIGATION_MANIFEST,
+  NAVIGATION_MODULES_BY_SURFACE,
+  type ManifestDestination,
+} from './manifest';
 import {
   getCommandPaletteDestinations,
   getManifestCounts,
@@ -324,4 +329,59 @@ test('[V4-08C.4a-01] AGENCY rail derives strictly from API_READY + WIRED + VERIF
   const counts = getManifestCounts();
   assert.equal(counts.totalModules, 51);
   assert.equal(counts.totalDestinations, 288);
+});
+
+test('[V4-08S.4-01] Honest manifest verification: wired() defaults to UNVERIFIED without evidenceRef and every VERIFIED destination carries evidenceRef', () => {
+  const withoutRef = createWiredDestination(
+    'ADMIN',
+    'admin-command',
+    1,
+    'test.no-evidence',
+    'Unverified Item',
+    'No evidence reference supplied.',
+    'command-centre'
+  );
+  assert.equal(withoutRef.verificationStatus, 'UNVERIFIED');
+  assert.equal(withoutRef.evidenceRef, undefined);
+
+  const blankRef = createWiredDestination(
+    'ADMIN',
+    'admin-command',
+    2,
+    'test.blank-evidence',
+    'Blank Ref Item',
+    'Whitespace-only evidence reference supplied.',
+    'command-centre',
+    { evidenceRef: '   ' }
+  );
+  assert.equal(blankRef.verificationStatus, 'UNVERIFIED');
+  assert.equal(blankRef.evidenceRef, undefined);
+
+  const withRef = createWiredDestination(
+    'ADMIN',
+    'admin-command',
+    3,
+    'test.with-evidence',
+    'Verified Item',
+    'Explicit evidence reference supplied.',
+    'command-centre',
+    { evidenceRef: 'src/navigation/manifest.test.ts#V4-08S.4-01' }
+  );
+  assert.equal(withRef.verificationStatus, 'VERIFIED');
+  assert.equal(withRef.evidenceRef, 'src/navigation/manifest.test.ts#V4-08S.4-01');
+
+  let verifiedCount = 0;
+  for (const mod of NAVIGATION_MANIFEST) {
+    for (const rawDest of mod.destinations) {
+      const dest = rawDest as ManifestDestination;
+      if (dest.verificationStatus === 'VERIFIED') {
+        verifiedCount += 1;
+        assert.ok(
+          typeof dest.evidenceRef === 'string' && dest.evidenceRef.trim().length > 0,
+          `VERIFIED destination ${dest.id} must declare a non-empty evidenceRef`
+        );
+      }
+    }
+  }
+  assert.ok(verifiedCount > 0, 'Expected verified wired destinations with explicit evidenceRef');
 });

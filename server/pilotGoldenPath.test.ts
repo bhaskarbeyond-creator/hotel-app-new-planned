@@ -400,12 +400,14 @@ test(
 
     const ids = {
       admin: crypto.randomUUID(),
+      admin2: crypto.randomUUID(),
       buyer: crypto.randomUUID(),
       agency: crypto.randomUUID(),
       worker: crypto.randomUUID(),
     };
     const emails = {
       admin: `gp-admin-${runTag}@vizag.test`,
+      admin2: `gp-admin2-${runTag}@vizag.test`,
       buyer: `gp-buyer-${runTag}@vizag.test`,
       agency: `gp-agency-${runTag}@vizag.test`,
       worker: `gp-worker-${runTag}@vizag.test`,
@@ -426,6 +428,7 @@ test(
     await withTenantTx(pool, { tenantId, role: 'app_runtime' }, async (client) => {
       const users = [
         [ids.admin, emails.admin, 'ADMIN', 'Vizag Admin', null],
+        [ids.admin2, emails.admin2, 'ADMIN', 'Vizag Admin Checker', null],
         [ids.buyer, emails.buyer, 'BUYER', 'Vizag Hotel Buyer', propId],
         [ids.agency, emails.agency, 'AGENCY', 'Vizag Staffing Agency', null],
         [ids.worker, emails.worker, 'WORKER', 'Vizag Captain', null],
@@ -478,11 +481,12 @@ test(
 
     try {
       const adminTok = await login(emails.admin);
+      const admin2Tok = await login(emails.admin2);
       const buyerTok = await login(emails.buyer);
       const agencyTok = await login(emails.agency);
       const workerTok = await login(emails.worker);
 
-      // Step 1: Compliance doc -> shift quote -> accept -> worker assignment + PG16 overlap exclusion
+      // Step 1: Compliance doc -> Maker!=Checker review -> shift quote -> accept -> worker assignment + PG16 overlap exclusion
       const pendingDoc = await jsonReq(baseUrl, '/api/v1/marketplace/compliance-docs', {
         method: 'POST',
         token: agencyTok,
@@ -507,6 +511,19 @@ test(
         },
       });
       assert.equal(verifiedDoc.status, 201, verifiedDoc.text);
+      assert.equal((verifiedDoc.json?.data as { status: string }).status, 'PENDING');
+      const verifiedDocId = String((verifiedDoc.json?.data as { id: string }).id);
+      const docReview = await jsonReq(
+        baseUrl,
+        `/api/v1/marketplace/compliance-docs/${verifiedDocId}/review`,
+        {
+          method: 'POST',
+          token: admin2Tok,
+          body: { decision: 'VERIFIED', reviewNote: 'Pilot checker approval' },
+        }
+      );
+      assert.equal(docReview.status, 201, docReview.text);
+      assert.equal((docReview.json?.data as { effectiveStatus: string }).effectiveStatus, 'VERIFIED');
 
       const quote1 = await jsonReq(baseUrl, '/api/v1/marketplace/quotes', {
         method: 'POST',

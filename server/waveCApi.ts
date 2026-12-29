@@ -115,6 +115,18 @@ const complianceDocCreateSchema = z.strictObject({
   status: z.optional(z.enum(['PENDING', 'VERIFIED', 'REJECTED'])),
 });
 
+const complianceDocReviewSchema = z.strictObject({
+  decision: z.enum(['VERIFIED', 'REJECTED']),
+  reviewNote: z.optional(
+    z.nullable(
+      z.string().check(
+        z.maxLength(500),
+        z.refine((v) => !CONTROL_CHARS_REGEX.test(v))
+      )
+    )
+  ),
+});
+
 const assignmentCreateSchema = z.strictObject({
   bookingId: uuidSchema,
   agencyUserId: z.optional(uuidSchema),
@@ -136,9 +148,9 @@ const QUOTES_SORT_ALLOWLIST: Readonly<Record<string, KeysetColumnSpec>> = {
 };
 
 const COMPLIANCE_SORT_ALLOWLIST: Readonly<Record<string, KeysetColumnSpec>> = {
-  createdAt: { sqlExpr: 'created_at', pgType: 'timestamptz', defaultDir: 'desc' },
-  expiryDate: { sqlExpr: 'expiry_date', pgType: 'date', defaultDir: 'asc' },
-  docType: { sqlExpr: 'doc_type', pgType: 'text', defaultDir: 'asc' },
+  createdAt: { sqlExpr: 'd.created_at', pgType: 'timestamptz', defaultDir: 'desc' },
+  expiryDate: { sqlExpr: 'd.expiry_date', pgType: 'date', defaultDir: 'asc' },
+  docType: { sqlExpr: 'd.doc_type', pgType: 'text', defaultDir: 'asc' },
 };
 
 const ASSIGNMENTS_SORT_ALLOWLIST: Readonly<Record<string, KeysetColumnSpec>> = {
@@ -437,13 +449,23 @@ async function hasValidIstComplianceDoc(
 ): Promise<boolean> {
   await acquireAgencyComplianceLock(client, tenantId, agencyUserId);
   const q = await client.query(
-    `SELECT id, status, expiry_date::text AS expiry_date
-     FROM atithi_product_v1.agency_compliance_docs
-     WHERE agency_user_id = $1`,
+    `SELECT d.id,
+            COALESCE(r.decision, d.status) AS status,
+            d.expiry_date::text AS expiry_date
+     FROM atithi_product_v1.agency_compliance_docs d
+     LEFT JOIN LATERAL (
+       SELECT rev.decision
+       FROM atithi_product_v1.agency_compliance_doc_reviews rev
+       WHERE rev.tenant_id = d.tenant_id
+         AND rev.doc_id = d.id
+       ORDER BY rev.created_at DESC, rev.id DESC
+       LIMIT 1
+     ) r ON TRUE
+     WHERE d.agency_user_id = $1`,
     [agencyUserId]
   );
   return q.rows.some((r) => {
-    const status = String(r.status);
+    const status = String(r.review_decision ?? r.status);
     const exp = parseIsoDate(r.expiry_date);
     return status === 'VERIFIED' && isValidIsoDate(exp) && exp >= todayIst;
   });
@@ -465,22 +487,37 @@ function mapQuoteRow(row: Record<string, unknown>) {
   };
 }
 
-function mapComplianceDocRow(row: Record<string, unknown>, now: Date) {
+function mapComplianceDocRow(row: Record<string, unknown>, now: Date, role?: ProductRole) {
   const expiryDate = parseIsoDate(row.expiry_date);
   const storedStatus = String(row.status) as ComplianceDocStatus;
+  const reviewDecision = row.review_decision == null ? null : (String(row.review_decision) as ComplianceDocStatus);
+  const resolvedDecision = reviewDecision ?? storedStatus;
   const effectiveStatus = computeEffectiveKycStatus(
-    storedStatus === 'VERIFIED' ? 'VERIFIED' : storedStatus === 'REJECTED' ? 'REJECTED' : 'PENDING',
+    resolvedDecision === 'VERIFIED' ? 'VERIFIED' : resolvedDecision === 'REJECTED' ? 'REJECTED' : 'PENDING',
     expiryDate,
     now
   );
+  if (role === 'BUYER') {
+    return {
+      id: String(row.id),
+      docType: String(row.doc_type) as ComplianceDocType,
+      expiryDate,
+      status: storedStatus,
+      effectiveStatus,
+    };
+  }
   return {
     id: String(row.id),
     tenantId: String(row.tenant_id),
     agencyUserId: String(row.agency_user_id),
+    ...(row.submitted_by_user_id != null
+      ? { submittedByUserId: String(row.submitted_by_user_id) }
+      : {}),
     docType: String(row.doc_type) as ComplianceDocType,
     refMasked: String(row.ref_masked),
     expiryDate,
     status: storedStatus,
+    ...(reviewDecision ? { latestReviewDecision: reviewDecision } : {}),
     effectiveStatus,
     createdAt: parseIsoTimestamp(row.created_at),
   };
@@ -882,7 +919,7 @@ export async function handleWaveCRequest(
             let scopeSql = 'TRUE';
             if (principal.role === 'AGENCY') {
               params.push(principal.userId);
-              scopeSql = `agency_user_id = $${params.length}`;
+              scopeSql = `d.agency_user_id = $${params.length}`;
             } else if (principal.role === 'BUYER') {
               const uq = await client.query(
                 `SELECT property_id FROM atithi_product_v1.users WHERE id = $1 LIMIT 1`,
@@ -900,8 +937,8 @@ export async function handleWaveCRequest(
                   FROM atithi_product_v1.shift_quotes q
                   JOIN atithi_product_v1.bookings b
                     ON b.tenant_id = q.tenant_id AND b.id = q.booking_id
-                  WHERE q.tenant_id = agency_compliance_docs.tenant_id
-                    AND q.agency_user_id = agency_compliance_docs.agency_user_id
+                  WHERE q.tenant_id = d.tenant_id
+                    AND q.agency_user_id = d.agency_user_id
                     AND q.status IN ('SENT', 'ACCEPTED')
                     AND (b.buyer_user_id = $${buyerIdx} OR ($${propIdx}::uuid IS NOT NULL AND b.property_id = $${propIdx}::uuid))
                 )
@@ -910,19 +947,33 @@ export async function handleWaveCRequest(
                   FROM atithi_product_v1.worker_shift_assignments a
                   JOIN atithi_product_v1.bookings b
                     ON b.tenant_id = a.tenant_id AND b.id = a.booking_id
-                  WHERE a.tenant_id = agency_compliance_docs.tenant_id
-                    AND a.agency_user_id = agency_compliance_docs.agency_user_id
+                  WHERE a.tenant_id = d.tenant_id
+                    AND a.agency_user_id = d.agency_user_id
                     AND a.status IN ('ACTIVE', 'CONFIRMED')
                     AND (b.buyer_user_id = $${buyerIdx} OR ($${propIdx}::uuid IS NOT NULL AND b.property_id = $${propIdx}::uuid))
                 )
               )`;
             }
-            const ks = buildKeysetClause(keyset.params, 'id', params.length + 1);
+            const ks = buildKeysetClause(keyset.params, 'd.id', params.length + 1);
             params.push(...ks.values, keyset.params.limit + 1);
+            const projectionSql =
+              principal.role === 'BUYER'
+                ? `d.id, d.doc_type, d.expiry_date::text AS expiry_date, d.status,
+                   r.decision AS review_decision, d.created_at::text AS created_at_cursor`
+                : `d.id, d.tenant_id, d.agency_user_id, d.submitted_by_user_id, d.doc_type, d.ref_masked,
+                   d.expiry_date::text AS expiry_date, d.status, r.decision AS review_decision,
+                   d.created_at, d.created_at::text AS created_at_cursor`;
             const q = await client.query(
-              `SELECT id, tenant_id, agency_user_id, doc_type, ref_masked, expiry_date::text AS expiry_date,
-                      status, created_at, created_at::text AS created_at_cursor
-               FROM atithi_product_v1.agency_compliance_docs
+              `SELECT ${projectionSql}
+               FROM atithi_product_v1.agency_compliance_docs d
+               LEFT JOIN LATERAL (
+                 SELECT rev.decision
+                 FROM atithi_product_v1.agency_compliance_doc_reviews rev
+                 WHERE rev.tenant_id = d.tenant_id
+                   AND rev.doc_id = d.id
+                 ORDER BY rev.created_at DESC, rev.id DESC
+                 LIMIT 1
+               ) r ON TRUE
                WHERE ${scopeSql}
                  AND ${ks.predicateSql}
                ${ks.orderBySql}
@@ -946,7 +997,10 @@ export async function handleWaveCRequest(
               String(page[page.length - 1].id)
             )
           : null;
-        sendOk(res, 200, { items: page.map((r) => mapComplianceDocRow(r, now)), nextCursor });
+        sendOk(res, 200, {
+          items: page.map((r) => mapComplianceDocRow(r, now, principal.role)),
+          nextCursor,
+        });
         return true;
       }
 
@@ -995,13 +1049,15 @@ export async function handleWaveCRequest(
           const id = crypto.randomUUID();
           const ins = await client.query(
             `INSERT INTO atithi_product_v1.agency_compliance_docs
-               (id, tenant_id, agency_user_id, doc_type, ref_masked, expiry_date, status)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)
-             RETURNING id, tenant_id, agency_user_id, doc_type, ref_masked, expiry_date::text AS expiry_date, status, created_at`,
+               (id, tenant_id, agency_user_id, submitted_by_user_id, doc_type, ref_masked, expiry_date, status)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+             RETURNING id, tenant_id, agency_user_id, submitted_by_user_id, doc_type, ref_masked,
+                       expiry_date::text AS expiry_date, status, created_at`,
             [
               id,
               principal.tenantId,
               targetAgencyId,
+              principal.userId,
               input.docType,
               input.refMasked,
               input.expiryDate,
@@ -1019,11 +1075,127 @@ export async function handleWaveCRequest(
           return ins.rows[0];
         });
 
-        sendOk(res, 201, mapComplianceDocRow(row, now));
+        sendOk(res, 201, mapComplianceDocRow(row, now, principal.role));
         return true;
       }
 
       sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
+      return true;
+    }
+
+    // 2b. POST /api/v1/marketplace/compliance-docs/:id/review (ADMIN ONLY, Maker != Checker)
+    if (resource === 'compliance-docs' && seg1 !== undefined && seg2 === 'review' && segments.length === 3) {
+      if (method !== 'POST') {
+        sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
+        return true;
+      }
+      if (principal.role !== 'ADMIN') {
+        sendErr(res, 403, 'FORBIDDEN', 'Only admins can review agency compliance docs');
+        return true;
+      }
+      const docId = safeDecodeUuid(seg1);
+      if (!docId) {
+        sendErr(res, 400, 'INVALID_ID', 'Invalid compliance document identifier');
+        return true;
+      }
+      const bodyRes = await readJsonBody(req);
+      if (!bodyRes.ok) {
+        sendErr(res, bodyRes.status, bodyRes.code, bodyRes.error);
+        return true;
+      }
+      const parsed = complianceDocReviewSchema.safeParse(bodyRes.value);
+      if (!parsed.success) {
+        sendErr(res, 400, 'INVALID_PAYLOAD', 'Invalid compliance review payload');
+        return true;
+      }
+      const reviewNote = parsed.data.reviewNote?.trim() || null;
+      if (reviewNote && containsObviousRawPii(reviewNote)) {
+        sendErr(res, 400, 'PII_NOT_ALLOWED', 'Review note must not contain raw PII');
+        return true;
+      }
+
+      const pool = await requireSafePool(res, ctx);
+      if (!pool) return true;
+      const now = new Date();
+
+      const txResult = await withTenantTx(pool, txCtx, async (client) => {
+        const docQ = await client.query(
+          `SELECT id, tenant_id, agency_user_id, submitted_by_user_id, doc_type, ref_masked,
+                  expiry_date::text AS expiry_date, status, created_at
+           FROM atithi_product_v1.agency_compliance_docs
+           WHERE id = $1
+           LIMIT 1`,
+          [docId]
+        );
+        if (docQ.rows.length === 0) return { kind: 'not_found' as const };
+        const doc = docQ.rows[0];
+        const agencyUserId = String(doc.agency_user_id);
+        const submittedByUserId =
+          doc.submitted_by_user_id == null ? null : String(doc.submitted_by_user_id);
+        const reviewerId = principal.userId.toLowerCase();
+
+        await acquireAgencyComplianceLock(client, principal.tenantId, agencyUserId);
+
+        if (
+          reviewerId === agencyUserId.toLowerCase() ||
+          (submittedByUserId !== null && reviewerId === submittedByUserId.toLowerCase())
+        ) {
+          return { kind: 'maker_checker' as const };
+        }
+
+        const reviewId = crypto.randomUUID();
+        const revIns = await client.query(
+          `INSERT INTO atithi_product_v1.agency_compliance_doc_reviews
+             (id, tenant_id, doc_id, decision, reviewer_user_id, review_note)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           RETURNING id, tenant_id, doc_id, decision, reviewer_user_id, review_note, created_at`,
+          [reviewId, principal.tenantId, docId, parsed.data.decision, principal.userId, reviewNote]
+        );
+        await appendAuditLog(client, {
+          tenantId: principal.tenantId,
+          actorUserId: principal.userId,
+          entityType: 'COMPLIANCE_DOC',
+          entityId: docId,
+          action: 'COMPLIANCE_DOC_REVIEWED',
+          metadata: {
+            docType: String(doc.doc_type),
+            decision: parsed.data.decision,
+            reviewId,
+          },
+        });
+        return {
+          kind: 'ok' as const,
+          doc: { ...doc, review_decision: parsed.data.decision },
+          review: revIns.rows[0],
+        };
+      });
+
+      if (txResult.kind === 'not_found') {
+        sendErr(res, 404, 'NOT_FOUND', 'Compliance document not found');
+        return true;
+      }
+      if (txResult.kind === 'maker_checker') {
+        sendErr(
+          res,
+          403,
+          'MAKER_CHECKER_REQUIRED',
+          'Reviewer must differ from the agency and submitting user'
+        );
+        return true;
+      }
+
+      const mappedDoc = mapComplianceDocRow(txResult.doc, now, principal.role);
+      sendOk(res, 201, {
+        ...mappedDoc,
+        review: {
+          id: String(txResult.review.id),
+          docId: String(txResult.review.doc_id),
+          decision: String(txResult.review.decision) as 'VERIFIED' | 'REJECTED',
+          reviewerUserId: String(txResult.review.reviewer_user_id),
+          reviewNote: txResult.review.review_note == null ? null : String(txResult.review.review_note),
+          createdAt: parseIsoTimestamp(txResult.review.created_at),
+        },
+      });
       return true;
     }
 

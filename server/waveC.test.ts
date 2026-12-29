@@ -468,6 +468,7 @@ test(
 
     const ids = {
       adminA: crypto.randomUUID(),
+      adminA2: crypto.randomUUID(),
       adminB: crypto.randomUUID(),
       buyerA1: crypto.randomUUID(),
       agencyA1: crypto.randomUUID(),
@@ -481,6 +482,7 @@ test(
     const pwHash = hashPassword(pw);
     const emails = {
       adminA: `wc-admin-a-${runTag}@wavec.test`,
+      adminA2: `wc-admin-a2-${runTag}@wavec.test`,
       adminB: `wc-admin-b-${runTag}@wavec.test`,
       buyerA1: `wc-buyer-1-${runTag}@wavec.test`,
       agencyA1: `wc-agency-1-${runTag}@wavec.test`,
@@ -491,6 +493,7 @@ test(
     await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (client) => {
       const users = [
         [ids.adminA, emails.adminA, 'ADMIN', 'Admin A', null],
+        [ids.adminA2, emails.adminA2, 'ADMIN', 'Admin A2 Checker', null],
         [ids.buyerA1, emails.buyerA1, 'BUYER', 'Buyer A1', propA1],
         [ids.agencyA1, emails.agencyA1, 'AGENCY', 'Agency A1', null],
         [ids.agencyA2, emails.agencyA2, 'AGENCY', 'Agency A2', null],
@@ -547,6 +550,7 @@ test(
 
     try {
       const adminATok = await login(emails.adminA);
+      const adminA2Tok = await login(emails.adminA2);
       const adminBTok = await login(emails.adminB);
       const buyer1Tok = await login(emails.buyerA1);
       const agency1Tok = await login(emails.agencyA1);
@@ -565,7 +569,19 @@ test(
         },
       });
       assert.equal(expDoc.status, 201);
-      assert.equal((expDoc.json?.data as { effectiveStatus: string }).effectiveStatus, 'EXPIRED');
+      assert.equal((expDoc.json?.data as { status: string }).status, 'PENDING');
+      const expDocId = String((expDoc.json?.data as { id: string }).id);
+      const expReview = await jsonReq(
+        baseUrl,
+        `/api/v1/marketplace/compliance-docs/${expDocId}/review`,
+        {
+          method: 'POST',
+          token: adminA2Tok,
+          body: { decision: 'VERIFIED', reviewNote: 'Expired test doc checked by 2nd admin' },
+        }
+      );
+      assert.equal(expReview.status, 201);
+      assert.equal((expReview.json?.data as { effectiveStatus: string }).effectiveStatus, 'EXPIRED');
 
       const q1 = await jsonReq(baseUrl, '/api/v1/marketplace/quotes', {
         method: 'POST',
@@ -617,7 +633,7 @@ test(
       assert.equal(selfDoc.status, 201);
       assert.equal((selfDoc.json?.data as { status: string }).status, 'PENDING');
 
-      // 3. Admin verifies compliance docs for BOTH agency 1 & agency 2
+      // 3. Submit PENDING compliance docs as Admin A, reject self-review, then verify via 2nd Admin checker
       for (const agId of [ids.agencyA1, ids.agencyA2]) {
         const okDoc = await jsonReq(baseUrl, '/api/v1/marketplace/compliance-docs', {
           method: 'POST',
@@ -631,6 +647,30 @@ test(
           },
         });
         assert.equal(okDoc.status, 201);
+        assert.equal((okDoc.json?.data as { status: string }).status, 'PENDING');
+        const okDocId = String((okDoc.json?.data as { id: string }).id);
+        const selfRev = await jsonReq(
+          baseUrl,
+          `/api/v1/marketplace/compliance-docs/${okDocId}/review`,
+          {
+            method: 'POST',
+            token: adminATok,
+            body: { decision: 'VERIFIED' },
+          }
+        );
+        assert.equal(selfRev.status, 403);
+        assert.equal(selfRev.json?.code, 'MAKER_CHECKER_REQUIRED');
+        const checkerRev = await jsonReq(
+          baseUrl,
+          `/api/v1/marketplace/compliance-docs/${okDocId}/review`,
+          {
+            method: 'POST',
+            token: adminA2Tok,
+            body: { decision: 'VERIFIED', reviewNote: 'Verified by independent admin checker' },
+          }
+        );
+        assert.equal(checkerRev.status, 201);
+        assert.equal((checkerRev.json?.data as { effectiveStatus: string }).effectiveStatus, 'VERIFIED');
       }
 
       // 3b. Assignment before quote acceptance is blocked with 403 QUOTE_NOT_ACCEPTED
@@ -999,10 +1039,11 @@ test('[V4-08S.3] Constant-time internal bearer auth, BUYER compliance-doc scope,
           id: p[0],
           tenant_id: p[1],
           agency_user_id: p[2],
-          doc_type: p[3],
-          ref_masked: p[4],
-          expiry_date: p[5],
-          status: p[6],
+          submitted_by_user_id: p[3],
+          doc_type: p[4],
+          ref_masked: p[5],
+          expiry_date: p[6],
+          status: p[7],
           created_at: new Date().toISOString(),
         }],
         rowCount: 1,
@@ -1064,7 +1105,8 @@ test('[V4-08S.3] Constant-time internal bearer auth, BUYER compliance-doc scope,
       q.text.includes('INSERT INTO atithi_product_v1.agency_compliance_docs')
     );
     assert.ok(insQuery);
-    assert.equal(insQuery.params[6], 'PENDING', 'Maker != Checker: ADMIN creation must persist PENDING');
+    assert.equal(insQuery.params[3], ADMIN_A, 'submitted_by_user_id must record principal.userId');
+    assert.equal(insQuery.params[7], 'PENDING', 'Maker != Checker: ADMIN creation must persist PENDING');
     const auditQuery = capturedQueries.find((q) =>
       q.text.includes('INSERT INTO atithi_product_v1.marketplace_audit_log')
     );
@@ -1225,5 +1267,196 @@ test('[V4-08S.3] Constant-time internal bearer auth, BUYER compliance-doc scope,
     'live-roster',
     'fraud-monitor',
   ]);
+});
+
+test('[V4-08S.4] Migration 025 append-only compliance reviews, Maker!=Checker /review, latest effectiveStatus & BUYER column privacy', async () => {
+  const root = process.cwd();
+  const mig025 = fs.readFileSync(
+    path.join(root, 'db/migrations/025_v4_08s4_compliance_reviews.sql'),
+    'utf8'
+  );
+  assert.ok(mig025.includes('CREATE TABLE IF NOT EXISTS atithi_product_v1.agency_compliance_doc_reviews'));
+  assert.ok(mig025.includes("decision IN ('VERIFIED', 'REJECTED')"));
+  assert.ok(mig025.includes('ADD COLUMN IF NOT EXISTS submitted_by_user_id UUID NULL'));
+  assert.ok(mig025.includes('uq_agency_compliance_docs_tenant_id'));
+  assert.ok(mig025.includes('ENABLE ROW LEVEL SECURITY'));
+  assert.ok(mig025.includes('FORCE ROW LEVEL SECURITY'));
+  assert.ok(mig025.includes('GRANT SELECT, INSERT ON atithi_product_v1.agency_compliance_doc_reviews TO app_runtime'));
+  assert.ok(mig025.includes('REVOKE UPDATE, DELETE, TRUNCATE ON atithi_product_v1.agency_compliance_doc_reviews FROM app_runtime'));
+
+  const ciYml = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
+  const mig025Runs = ciYml.match(/db\/migrations\/025_v4_08s4_compliance_reviews\.sql/g) ?? [];
+  assert.equal(mig025Runs.length, 4, 'Migration 025 must run twice in BOTH CI migration blocks');
+
+  const TENANT_A = '11111111-1111-4111-8111-111111111111';
+  const ADMIN_MAKER = 'aaaaaaaa-2222-4222-8222-222222222201';
+  const ADMIN_CHECKER = 'aaaaaaaa-2222-4222-8222-222222222202';
+  const BUYER_A = 'bbbbbbbb-2222-4222-8222-222222222201';
+  const AGENCY_A = 'cccccccc-2222-4222-8222-222222222201';
+  const DOC_ID = 'dddddddd-2222-4222-8222-222222222201';
+
+  const repo = createInMemoryProductRepository({
+    seedUsers: [
+      { tenantId: TENANT_A, id: ADMIN_MAKER, email: 'maker@s4.test', role: 'ADMIN', displayName: 'Maker Admin', propertyId: null, passwordHash: hashPassword('pass-1234') },
+      { tenantId: TENANT_A, id: ADMIN_CHECKER, email: 'checker@s4.test', role: 'ADMIN', displayName: 'Checker Admin', propertyId: null, passwordHash: hashPassword('pass-1234') },
+      { tenantId: TENANT_A, id: BUYER_A, email: 'buyer@s4.test', role: 'BUYER', displayName: 'Buyer A', propertyId: null, passwordHash: hashPassword('pass-1234') },
+      { tenantId: TENANT_A, id: AGENCY_A, email: 'agency@s4.test', role: 'AGENCY', displayName: 'Agency A', propertyId: null, passwordHash: hashPassword('pass-1234') },
+    ],
+  });
+  const productApiCtx = createProductApiContext({
+    repository: repo,
+    productSessionSecret: TEST_PRODUCT_SECRET,
+    nodeEnv: 'test',
+  });
+
+  const reviews: Array<{ decision: 'VERIFIED' | 'REJECTED'; createdAt: string }> = [];
+  let lastSelectSql = '';
+  const runFakeQuery = async (text: string, params?: unknown[]) => {
+    const sql = String(text);
+    if (sql.includes('pg_roles') || sql.includes('rolsuper')) {
+      return {
+        rows: [{ rolsuper: false, rolbypassrls: false, rolcreatedb: false, rolcreaterole: false, rolcanlogin: true }],
+        rowCount: 1,
+      } as never;
+    }
+    if (sql.includes('SELECT property_id FROM atithi_product_v1.users')) {
+      return { rows: [{ property_id: 'eeeeeeee-2222-4222-8222-222222222201' }], rowCount: 1 } as never;
+    }
+    if (sql.includes('FROM atithi_product_v1.agency_compliance_docs d')) {
+      lastSelectSql = sql;
+      const latest = reviews.length > 0 ? reviews[reviews.length - 1].decision : null;
+      return {
+        rows: [{
+          id: DOC_ID,
+          tenant_id: TENANT_A,
+          agency_user_id: AGENCY_A,
+          submitted_by_user_id: ADMIN_MAKER,
+          doc_type: 'FSSAI',
+          ref_masked: 'FSS-1A2B3C',
+          expiry_date: '2029-12-31',
+          status: 'PENDING',
+          review_decision: latest,
+          created_at: '2026-12-28T10:00:00.000Z',
+          created_at_cursor: '2026-12-28T10:00:00.000Z',
+        }],
+        rowCount: 1,
+      } as never;
+    }
+    if (sql.includes('FROM atithi_product_v1.agency_compliance_docs') && sql.includes('WHERE id = $1')) {
+      return {
+        rows: [{
+          id: DOC_ID,
+          tenant_id: TENANT_A,
+          agency_user_id: AGENCY_A,
+          submitted_by_user_id: ADMIN_MAKER,
+          doc_type: 'FSSAI',
+          ref_masked: 'FSS-1A2B3C',
+          expiry_date: '2029-12-31',
+          status: 'PENDING',
+          created_at: '2026-12-28T10:00:00.000Z',
+        }],
+        rowCount: 1,
+      } as never;
+    }
+    if (sql.includes('INSERT INTO atithi_product_v1.agency_compliance_doc_reviews')) {
+      const p = params ?? [];
+      const createdAt = new Date().toISOString();
+      reviews.push({ decision: p[3] as 'VERIFIED' | 'REJECTED', createdAt });
+      return {
+        rows: [{
+          id: p[0],
+          tenant_id: p[1],
+          doc_id: p[2],
+          decision: p[3],
+          reviewer_user_id: p[4],
+          review_note: p[5],
+          created_at: createdAt,
+        }],
+        rowCount: 1,
+      } as never;
+    }
+    return { rows: [], rowCount: 0 } as never;
+  };
+  const fakePool: QueryablePool = {
+    async connect() {
+      return { query: runFakeQuery, release() {} } as never;
+    },
+    query: runFakeQuery,
+    async end() {},
+  };
+  clearWaveCRestrictedDbRoleCacheForPool(fakePool);
+  const srv = http.createServer(async (req, res) => {
+    const handled = await handleWaveCRequest(req, res, { pool: fakePool, productApiCtx });
+    if (!handled) {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  try {
+    const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+    const makerTok = await issueProductToken(repo, ADMIN_MAKER, TENANT_A, 'ADMIN');
+    const checkerTok = await issueProductToken(repo, ADMIN_CHECKER, TENANT_A, 'ADMIN');
+    const buyerTok = await issueProductToken(repo, BUYER_A, TENANT_A, 'BUYER');
+    const agencyTok = await issueProductToken(repo, AGENCY_A, TENANT_A, 'AGENCY');
+
+    // Non-ADMIN callers rejected with 403 FORBIDDEN
+    for (const tok of [buyerTok, agencyTok]) {
+      const nonAdmin = await jsonReq(url, `/api/v1/marketplace/compliance-docs/${DOC_ID}/review`, {
+        method: 'POST',
+        token: tok,
+        body: { decision: 'VERIFIED' },
+      });
+      assert.equal(nonAdmin.status, 403);
+      assert.equal(nonAdmin.json?.code, 'FORBIDDEN');
+    }
+
+    // Submitter ADMIN (maker) CANNOT self-review -> 403 MAKER_CHECKER_REQUIRED
+    const selfRev = await jsonReq(url, `/api/v1/marketplace/compliance-docs/${DOC_ID}/review`, {
+      method: 'POST',
+      token: makerTok,
+      body: { decision: 'VERIFIED' },
+    });
+    assert.equal(selfRev.status, 403);
+    assert.equal(selfRev.json?.code, 'MAKER_CHECKER_REQUIRED');
+
+    // Independent ADMIN checker verifies -> append-only row inserted, effectiveStatus becomes VERIFIED
+    const verifyRes = await jsonReq(url, `/api/v1/marketplace/compliance-docs/${DOC_ID}/review`, {
+      method: 'POST',
+      token: checkerTok,
+      body: { decision: 'VERIFIED', reviewNote: 'Matched licence register' },
+    });
+    assert.equal(verifyRes.status, 201);
+    assert.equal((verifyRes.json?.data as { effectiveStatus: string }).effectiveStatus, 'VERIFIED');
+
+    // BUYER GET returns ONLY {id, docType, expiryDate, status, effectiveStatus} (no agencyUserId / refMasked)
+    const buyerList = await jsonReq(url, '/api/v1/marketplace/compliance-docs', { token: buyerTok });
+    assert.equal(buyerList.status, 200);
+    assert.equal(lastSelectSql.includes('ref_masked'), false, 'BUYER SQL projection must omit ref_masked');
+    assert.equal(lastSelectSql.includes('SELECT d.agency_user_id'), false, 'BUYER SQL projection must omit agency_user_id');
+    const buyerItem = ((buyerList.json?.data as { items: Record<string, unknown>[] }).items)[0];
+    assert.deepEqual(
+      Object.keys(buyerItem).sort(),
+      ['docType', 'effectiveStatus', 'expiryDate', 'id', 'status']
+    );
+    assert.equal(buyerItem.effectiveStatus, 'VERIFIED');
+
+    // Subsequent append-only REJECTED review overrides latest effectiveStatus to REJECTED
+    const rejectRes = await jsonReq(url, `/api/v1/marketplace/compliance-docs/${DOC_ID}/review`, {
+      method: 'POST',
+      token: checkerTok,
+      body: { decision: 'REJECTED', reviewNote: 'Superseded by renewal issue' },
+    });
+    assert.equal(rejectRes.status, 201);
+    assert.equal((rejectRes.json?.data as { effectiveStatus: string }).effectiveStatus, 'REJECTED');
+    assert.equal(reviews.length, 2, 'Review history must remain append-only');
+
+    const buyerAfterReject = await jsonReq(url, '/api/v1/marketplace/compliance-docs', { token: buyerTok });
+    const afterItem = ((buyerAfterReject.json?.data as { items: Record<string, unknown>[] }).items)[0];
+    assert.equal(afterItem.effectiveStatus, 'REJECTED');
+  } finally {
+    clearWaveCRestrictedDbRoleCacheForPool(fakePool);
+    await stopServer(srv);
+  }
 });
 

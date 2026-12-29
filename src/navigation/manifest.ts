@@ -11,7 +11,9 @@
  */
 import type { AppSurface, NavDestination, NavModule } from './types';
 
-function wired(
+export type ManifestDestination = NavDestination & { readonly evidenceRef?: string };
+
+export function createWiredDestination(
   surface: AppSurface,
   moduleId: string,
   order: number,
@@ -19,8 +21,9 @@ function wired(
   label: string,
   description: string,
   legacyTabId: string,
-  options?: { shortLabel?: string; mobilePrimary?: boolean }
-): NavDestination {
+  options?: { shortLabel?: string; mobilePrimary?: boolean; evidenceRef?: string }
+): ManifestDestination {
+  const evidenceRef = options?.evidenceRef?.trim() || undefined;
   return {
     id,
     surface,
@@ -31,12 +34,15 @@ function wired(
     legacyTabId,
     capabilityStatus: 'API_READY',
     deliveryStatus: 'WIRED',
-    verificationStatus: 'VERIFIED',
+    verificationStatus: evidenceRef ? 'VERIFIED' : 'UNVERIFIED',
+    ...(evidenceRef ? { evidenceRef } : {}),
     mobilePrimary: options?.mobilePrimary ?? false,
     showInCommandPalette: true,
     order,
   };
 }
+
+const wired = createWiredDestination;
 
 function planned(
   surface: AppSurface,
@@ -72,7 +78,7 @@ const ADMIN_MODULES: readonly NavModule[] = [
     group: 'Command',
     order: 1,
     destinations: [
-      wired('ADMIN', 'admin-command', 1, 'admin.command.overview', 'Command Centre', 'Live operational overview, shift health, and exception-to-record links.', 'command-centre', { shortLabel: 'Command', mobilePrimary: true }),
+      wired('ADMIN', 'admin-command', 1, 'admin.command.overview', 'Command Centre', 'Live operational overview, shift health, and exception-to-record links.', 'command-centre', { shortLabel: 'Command', mobilePrimary: true, evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.2-03' }),
       planned('ADMIN', 'admin-command', 2, 'admin.command.city-board', 'City Pulse Board', 'City-by-city staffing fill summary across active venues.'),
       planned('ADMIN', 'admin-command', 3, 'admin.command.sla-timers', 'SLA Watchlist', 'Open shifts approaching dispatch or check-in SLA cutoffs.'),
       planned('ADMIN', 'admin-command', 4, 'admin.command.incidents', 'Incident Command', 'Active venue incidents and escalation response timeline.'),
@@ -87,9 +93,9 @@ const ADMIN_MODULES: readonly NavModule[] = [
     group: 'Command',
     order: 2,
     destinations: [
-      wired('ADMIN', 'admin-alerts', 1, 'admin.bookings.list', 'Bookings', 'Tenant-scoped shift bookings, status lifecycle, and alerts.', 'bookings', { shortLabel: 'Alerts', mobilePrimary: true }),
-      wired('ADMIN', 'admin-alerts', 2, 'admin.bookings.create', 'New Booking', 'Create a verified banquet or hospitality shift booking.', 'create', { shortLabel: 'New' }),
-      wired('ADMIN', 'admin-alerts', 3, 'admin.bookings.detail', 'Shift & QR Gate', 'Seat roster, single-use gate QR checks, and shift closeout.', 'detail', { shortLabel: 'QR Gate' }),
+      wired('ADMIN', 'admin-alerts', 1, 'admin.bookings.list', 'Bookings', 'Tenant-scoped shift bookings, status lifecycle, and alerts.', 'bookings', { shortLabel: 'Alerts', mobilePrimary: true, evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.1-04' }),
+      wired('ADMIN', 'admin-alerts', 2, 'admin.bookings.create', 'New Booking', 'Create a verified banquet or hospitality shift booking.', 'create', { shortLabel: 'New', evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.1-05' }),
+      wired('ADMIN', 'admin-alerts', 3, 'admin.bookings.detail', 'Shift & QR Gate', 'Seat roster, single-use gate QR checks, and shift closeout.', 'detail', { shortLabel: 'QR Gate', evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.1-05' }),
       planned('ADMIN', 'admin-alerts', 4, 'admin.bookings.shortfall-alerts', 'Shortfall Alerts', 'Headcount gap alerts requiring standby escalation.'),
       planned('ADMIN', 'admin-alerts', 5, 'admin.bookings.no-show-queue', 'No-Show Recovery', 'Rapid replacement tracking for unverified arrivals.'),
       planned('ADMIN', 'admin-alerts', 6, 'admin.bookings.bulk-calendar', 'Peak Season Calendar', 'Multi-property wedding and conference demand calendar.'),
@@ -102,7 +108,7 @@ const ADMIN_MODULES: readonly NavModule[] = [
     group: 'Operations & Finance',
     order: 3,
     destinations: [
-      wired('ADMIN', 'admin-approvals', 1, 'admin.approvals.inbox', 'Approvals', 'Unified maker-checker inbox for reports, flags, OT, and disputes.', 'approvals', { shortLabel: 'Approvals', mobilePrimary: true }),
+      wired('ADMIN', 'admin-approvals', 1, 'admin.approvals.inbox', 'Approvals', 'Unified maker-checker inbox for reports, flags, OT, and disputes.', 'approvals', { shortLabel: 'Approvals', mobilePrimary: true, evidenceRef: 'src/domain/domain.test.ts#T-WAVE-V407IJK-01' }),
       planned('ADMIN', 'admin-approvals', 2, 'admin.approvals.rate-cards', 'Rate Card Approvals', 'Dual-approval workflow for hospitality role rate changes.'),
       planned('ADMIN', 'admin-approvals', 3, 'admin.approvals.credit-limits', 'Credit Limit Reviews', 'Hotel credit ceiling increases and payment term approvals.'),
       planned('ADMIN', 'admin-approvals', 4, 'admin.approvals.payout-releases', 'Payout Hold Releases', 'Exception release sign-off for held settlement batches.'),
@@ -117,7 +123,7 @@ const ADMIN_MODULES: readonly NavModule[] = [
     group: 'Operations & Finance',
     order: 4,
     destinations: [
-      wired('ADMIN', 'admin-finance', 1, 'admin.finance.overview', 'Finance & GST', 'Read-only GST invoice totals, schedules, and reconciliation views.', 'finance-gst', { shortLabel: 'Finance', mobilePrimary: true }),
+      wired('ADMIN', 'admin-finance', 1, 'admin.finance.overview', 'Finance & GST', 'Read-only GST invoice totals, schedules, and reconciliation views.', 'finance-gst', { shortLabel: 'Finance', mobilePrimary: true, evidenceRef: 'src/domain/domain.test.ts#T-WAVE-J-01' }),
       planned('ADMIN', 'admin-finance', 2, 'admin.finance.payout-batches', 'Payout Batch Monitor', 'Live batch settlement pipeline and retry controls.'),
       planned('ADMIN', 'admin-finance', 3, 'admin.finance.dead-letter', 'Dead-Letter Review', 'Masked payment exception queue for reconciliation.'),
       planned('ADMIN', 'admin-finance', 4, 'admin.finance.credit-notes', 'Credit & Debit Notes', 'GST-compliant invoice adjustment register.'),
@@ -132,7 +138,7 @@ const ADMIN_MODULES: readonly NavModule[] = [
     group: 'Operations & Finance',
     order: 5,
     destinations: [
-      wired('ADMIN', 'admin-reports', 1, 'admin.reports.overview', 'Reports', 'Operational, muster, and commercial summary reports.', 'reports', { shortLabel: 'Reports' }),
+      wired('ADMIN', 'admin-reports', 1, 'admin.reports.overview', 'Reports', 'Operational, muster, and commercial summary reports.', 'reports', { shortLabel: 'Reports', evidenceRef: 'src/domain/domain.test.ts#T-WAVE-V407IJK-01' }),
       planned('ADMIN', 'admin-reports', 2, 'admin.reports.fill-rate', 'Fill-Rate Trends', 'Agency and city fill-rate performance over time.'),
       planned('ADMIN', 'admin-reports', 3, 'admin.reports.attendance-sla', 'Attendance Punctuality', 'Check-in adherence and verified hours breakdown.'),
       planned('ADMIN', 'admin-reports', 4, 'admin.reports.dispute-ratios', 'Dispute Ratio Report', 'Root-cause dispute volume across venues and agencies.'),
@@ -147,7 +153,7 @@ const ADMIN_MODULES: readonly NavModule[] = [
     group: 'Operations & Finance',
     order: 6,
     destinations: [
-      wired('ADMIN', 'admin-workforce', 1, 'admin.team-leads.overview', 'Team Leads', 'Field lead assignment, check-in verification, and attendance ops.', 'team-leads', { shortLabel: 'Leads' }),
+      wired('ADMIN', 'admin-workforce', 1, 'admin.team-leads.overview', 'Team Leads', 'Field lead assignment, check-in verification, and attendance ops.', 'team-leads', { shortLabel: 'Leads', evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.1-05' }),
       planned('ADMIN', 'admin-workforce', 2, 'admin.team-leads.roster', 'Captain Directory', 'Verified shift captains and coverage zones.'),
       planned('ADMIN', 'admin-workforce', 3, 'admin.team-leads.briefings', 'Briefing Checklists', 'Pre-shift uniform, grooming, and safety acknowledgments.'),
       planned('ADMIN', 'admin-workforce', 4, 'admin.team-leads.escalations', 'Field Escalations', 'On-site escalation tickets raised by captains.'),
@@ -162,7 +168,7 @@ const ADMIN_MODULES: readonly NavModule[] = [
     group: 'Trust & Compliance',
     order: 7,
     destinations: [
-      wired('ADMIN', 'admin-disputes', 1, 'admin.disputes.overview', 'Disputes & Trust', 'Dispute intake, recovery splits, SLA tracking, and appeals.', 'disputes-trust', { shortLabel: 'Disputes' }),
+      wired('ADMIN', 'admin-disputes', 1, 'admin.disputes.overview', 'Disputes & Trust', 'Dispute intake, recovery splits, SLA tracking, and appeals.', 'disputes-trust', { shortLabel: 'Disputes', evidenceRef: 'src/domain/domain.test.ts#T-WAVE-I-01' }),
       planned('ADMIN', 'admin-disputes', 2, 'admin.disputes.arbitration', 'Arbitration Queue', 'Escalated cases awaiting neutral operator ruling.'),
       planned('ADMIN', 'admin-disputes', 3, 'admin.disputes.evidence-hashes', 'Evidence Hash Log', 'SHA-256 evidence digest verification records.'),
       planned('ADMIN', 'admin-disputes', 4, 'admin.disputes.worker-appeals', 'Worker Fairness Appeals', 'Zero-fee worker appeal queue and outcome tracking.'),
@@ -177,7 +183,7 @@ const ADMIN_MODULES: readonly NavModule[] = [
     group: 'Trust & Compliance',
     order: 8,
     destinations: [
-      wired('ADMIN', 'admin-compliance', 1, 'admin.compliance.overview', 'DPDP & Vault', 'Consent logs, marketplace readiness, and compliance vault views.', 'compliance-dpdp', { shortLabel: 'Vault' }),
+      wired('ADMIN', 'admin-compliance', 1, 'admin.compliance.overview', 'DPDP & Vault', 'Consent logs, marketplace readiness, and compliance vault views.', 'compliance-dpdp', { shortLabel: 'Vault', evidenceRef: 'src/domain/domain.test.ts#T-WAVE-M-01' }),
       planned('ADMIN', 'admin-compliance', 2, 'admin.compliance.dsar-queue', 'Privacy Requests', 'Data access, correction, and erasure request workflow.'),
       planned('ADMIN', 'admin-compliance', 3, 'admin.compliance.retention', 'Retention Policies', 'Automated expiry and purge schedule rules.'),
       planned('ADMIN', 'admin-compliance', 4, 'admin.compliance.vendor-docs', 'Agency Statutory Docs', 'PF/ESIC/licence validity tracking and reminders.'),
@@ -192,7 +198,7 @@ const ADMIN_MODULES: readonly NavModule[] = [
     group: 'Trust & Compliance',
     order: 9,
     destinations: [
-      wired('ADMIN', 'admin-governance', 1, 'admin.governance.overview', 'Governance', 'Governance registers, metadata engine, and policy controls.', 'governance-ops', { shortLabel: 'Govern' }),
+      wired('ADMIN', 'admin-governance', 1, 'admin.governance.overview', 'Governance', 'Governance registers, metadata engine, and policy controls.', 'governance-ops', { shortLabel: 'Govern', evidenceRef: 'src/domain/domain.test.ts#T-WAVE-H-01' }),
       planned('ADMIN', 'admin-governance', 2, 'admin.governance.rbac-matrix', 'RBAC Policy Matrix', 'Role permission matrix and least-privilege reviews.'),
       planned('ADMIN', 'admin-governance', 3, 'admin.governance.rls-register', 'Tenant Isolation Audit', 'Periodic forced-RLS isolation verification register.'),
       planned('ADMIN', 'admin-governance', 4, 'admin.governance.change-log', 'Config Change Log', 'Signed record of policy and threshold changes.'),
@@ -207,7 +213,7 @@ const ADMIN_MODULES: readonly NavModule[] = [
     group: 'Trust & Compliance',
     order: 10,
     destinations: [
-      wired('ADMIN', 'admin-adapters', 1, 'admin.adapters.overview', 'Adapters & Final', 'External adapter configs, webhooks, and operational endpoints.', 'adapters-final', { shortLabel: 'Adapters' }),
+      wired('ADMIN', 'admin-adapters', 1, 'admin.adapters.overview', 'Adapters & Final', 'External adapter configs, webhooks, and operational endpoints.', 'adapters-final', { shortLabel: 'Adapters', evidenceRef: 'src/domain/domain.test.ts#T-WAVE-N-01' }),
       planned('ADMIN', 'admin-adapters', 2, 'admin.adapters.webhooks', 'Webhook Delivery Log', 'Signed outbound delivery retries and status counts.'),
       planned('ADMIN', 'admin-adapters', 3, 'admin.adapters.messaging', 'Messaging Templates', 'Approved SMS/WhatsApp shift notification templates.'),
       planned('ADMIN', 'admin-adapters', 4, 'admin.adapters.payments', 'Payment Rail Health', 'Bank and gateway adapter reconciliation health.'),
@@ -221,7 +227,7 @@ const ADMIN_MODULES: readonly NavModule[] = [
     group: 'Platform & Access',
     order: 11,
     destinations: [
-      wired('ADMIN', 'admin-tenants', 1, 'admin.tenants.overview', 'Tenants & Flags', 'Tenant configuration and controlled feature flag toggles.', 'tenants-flags', { shortLabel: 'Tenants' }),
+      wired('ADMIN', 'admin-tenants', 1, 'admin.tenants.overview', 'Tenants & Flags', 'Tenant configuration and controlled feature flag toggles.', 'tenants-flags', { shortLabel: 'Tenants', evidenceRef: 'src/domain/domain.test.ts#T-WAVE-R-01' }),
       planned('ADMIN', 'admin-tenants', 2, 'admin.tenants.provisioning', 'Tenant Onboarding', 'Create and verify new hospitality tenant workspaces.'),
       planned('ADMIN', 'admin-tenants', 3, 'admin.tenants.rollouts', 'Staged Rollout Rules', 'Percentage and tenant-allowlist feature rollouts.'),
       planned('ADMIN', 'admin-tenants', 4, 'admin.tenants.quotas', 'Rate & Usage Quotas', 'Per-tenant API, import, and export safeguards.'),
@@ -235,8 +241,8 @@ const ADMIN_MODULES: readonly NavModule[] = [
     group: 'Platform & Access',
     order: 12,
     destinations: [
-      wired('ADMIN', 'admin-access', 1, 'admin.access.users', 'User Directory', 'Masked tenant user directory with inspector drawer and audited status/role controls.', 'user-directory', { shortLabel: 'Users' }),
-      wired('ADMIN', 'admin-access', 2, 'admin.access.sessions', 'Active Sessions', 'Inspect and selectively revoke active cookie sessions.', 'active-sessions', { shortLabel: 'Sessions' }),
+      wired('ADMIN', 'admin-access', 1, 'admin.access.users', 'User Directory', 'Masked tenant user directory with inspector drawer and audited status/role controls.', 'user-directory', { shortLabel: 'Users', evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.2-02' }),
+      wired('ADMIN', 'admin-access', 2, 'admin.access.sessions', 'Active Sessions', 'Inspect and selectively revoke active cookie sessions.', 'active-sessions', { shortLabel: 'Sessions', evidenceRef: 'e2e/smoke.spec.ts#active-sessions-panel' }),
       planned('ADMIN', 'admin-access', 3, 'admin.access.invitations', 'Pending Invitations', 'Invite-only onboarding link issuance and expiry.'),
       planned('ADMIN', 'admin-access', 4, 'admin.access.audit-stream', 'Access Audit Trail', 'Immutable log of user suspensions and role changes.'),
       planned('ADMIN', 'admin-access', 5, 'admin.access.mfa-policy', 'MFA Enforcement', 'Role-scoped multi-factor policy and recovery logs.'),
@@ -256,7 +262,7 @@ const BUYER_MODULES: readonly NavModule[] = [
     group: 'Operations',
     order: 1,
     destinations: [
-      wired('BUYER', 'buyer-home', 1, 'buyer.home.overview', 'Hotel Home', 'Property dashboard with today’s events, headcount, and pending actions.', 'hotel-command', { shortLabel: 'Home', mobilePrimary: true }),
+      wired('BUYER', 'buyer-home', 1, 'buyer.home.overview', 'Hotel Home', 'Property dashboard with today’s events, headcount, and pending actions.', 'hotel-command', { shortLabel: 'Home', mobilePrimary: true, evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.3a-01' }),
       planned('BUYER', 'buyer-home', 2, 'buyer.home.today-shifts', 'Today’s Shifts', 'Live shift roster across ballrooms and F&B outlets.'),
       planned('BUYER', 'buyer-home', 3, 'buyer.home.alerts', 'Property Alerts', 'Shortfall, late check-in, and sign-off reminders.'),
       planned('BUYER', 'buyer-home', 4, 'buyer.home.quick-rebook', 'Quick Rebook', 'Clone recurring banquet staffing requests in seconds.'),
@@ -271,8 +277,8 @@ const BUYER_MODULES: readonly NavModule[] = [
     group: 'Operations',
     order: 2,
     destinations: [
-      wired('BUYER', 'buyer-bookings', 1, 'buyer.bookings.list', 'Bookings', 'View and track all hospitality staffing requests for your property.', 'bookings', { shortLabel: 'Bookings', mobilePrimary: true }),
-      wired('BUYER', 'buyer-bookings', 2, 'buyer.bookings.create', 'New Booking', 'Request banquet, steward, kitchen, or housekeeping crew.', 'create', { shortLabel: 'New' }),
+      wired('BUYER', 'buyer-bookings', 1, 'buyer.bookings.list', 'Bookings', 'View and track all hospitality staffing requests for your property.', 'bookings', { shortLabel: 'Bookings', mobilePrimary: true, evidenceRef: 'e2e/smoke.spec.ts#V4-08C.3a' }),
+      wired('BUYER', 'buyer-bookings', 2, 'buyer.bookings.create', 'New Booking', 'Request banquet, steward, kitchen, or housekeeping crew.', 'create', { shortLabel: 'New', evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.1-05' }),
       planned('BUYER', 'buyer-bookings', 3, 'buyer.bookings.templates', 'Event Templates', 'Reusable staffing mixes for weddings, galas, and conferences.'),
       planned('BUYER', 'buyer-bookings', 4, 'buyer.bookings.drafts', 'Saved Drafts', 'Finish and submit pending event staffing drafts.'),
       planned('BUYER', 'buyer-bookings', 5, 'buyer.bookings.quotes', 'Quote Comparison', 'Compare agency fill guarantees and transparent pricing.'),
@@ -286,7 +292,7 @@ const BUYER_MODULES: readonly NavModule[] = [
     group: 'Operations',
     order: 3,
     destinations: [
-      wired('BUYER', 'buyer-gate', 1, 'buyer.gate.detail', 'QR & Sign-Off', 'Issue single-use gate QR codes and review verified attendance.', 'detail', { shortLabel: 'Gate', mobilePrimary: true }),
+      wired('BUYER', 'buyer-gate', 1, 'buyer.gate.detail', 'QR & Sign-Off', 'Issue single-use gate QR codes and review verified attendance.', 'detail', { shortLabel: 'Gate', mobilePrimary: true, evidenceRef: 'e2e/smoke.spec.ts#V4-08C.3a' }),
       planned('BUYER', 'buyer-gate', 2, 'buyer.gate.live-muster', 'Live Muster Sheet', 'Real-time headcount against booked seats per venue zone.'),
       planned('BUYER', 'buyer-gate', 3, 'buyer.gate.checkouts', 'Checkout Queue', 'Verify end-of-shift sign-outs and overtime flags.'),
       planned('BUYER', 'buyer-gate', 4, 'buyer.gate.supervisor-pad', 'Supervisor Sign-Off', 'Digital end-of-event muster sign-off capture.'),
@@ -301,7 +307,7 @@ const BUYER_MODULES: readonly NavModule[] = [
     group: 'Operations',
     order: 4,
     destinations: [
-      wired('BUYER', 'buyer-approvals', 1, 'buyer.approvals.ot', 'OT & Edits', 'Review overtime requests, time corrections, and shift close edits.', 'ot-corrections', { shortLabel: 'OT & Edits', mobilePrimary: true }),
+      wired('BUYER', 'buyer-approvals', 1, 'buyer.approvals.ot', 'OT & Edits', 'Review overtime requests, time corrections, and shift close edits.', 'ot-corrections', { shortLabel: 'OT & Edits', mobilePrimary: true, evidenceRef: 'e2e/smoke.spec.ts#V4-08C.3a' }),
       planned('BUYER', 'buyer-approvals', 2, 'buyer.approvals.pending-reports', 'Shift Report Review', 'Approve or request revisions on verified shift reports.'),
       planned('BUYER', 'buyer-approvals', 3, 'buyer.approvals.early-release', 'Early Release Approvals', 'Authorize early checkout adjustments transparently.'),
       planned('BUYER', 'buyer-approvals', 4, 'buyer.approvals.break-rules', 'Meal Break Exceptions', 'Verify break deductions and shift compliance.'),
@@ -316,7 +322,7 @@ const BUYER_MODULES: readonly NavModule[] = [
     group: 'Venues & Partners',
     order: 5,
     destinations: [
-      wired('BUYER', 'buyer-venues', 1, 'buyer.venues.map', 'Venue Map', 'Property geofence configuration, gates, and check-in zones.', 'venue-onboarding', { shortLabel: 'Venue Map' }),
+      wired('BUYER', 'buyer-venues', 1, 'buyer.venues.map', 'Venue Map', 'Property geofence configuration, gates, and check-in zones.', 'venue-onboarding', { shortLabel: 'Venue Map', evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.1-05' }),
       planned('BUYER', 'buyer-venues', 2, 'buyer.venues.zones', 'Hall & Gate Zones', 'Configure ballroom, lawn, and service gate coordinates.'),
       planned('BUYER', 'buyer-venues', 3, 'buyer.venues.check-in-rules', 'Arrival Instructions', 'Reporting gate notes, parking, and dress code guides.'),
       planned('BUYER', 'buyer-venues', 4, 'buyer.venues.walkthrough', 'Walkthrough Checklist', 'Manual venue readiness and safety walkthrough records.'),
@@ -331,7 +337,7 @@ const BUYER_MODULES: readonly NavModule[] = [
     group: 'Venues & Partners',
     order: 6,
     destinations: [
-      wired('BUYER', 'buyer-leads', 1, 'buyer.leads.overview', 'Team Leads', 'Coordinate with assigned shift captains and attendance ops.', 'team-leads', { shortLabel: 'Leads' }),
+      wired('BUYER', 'buyer-leads', 1, 'buyer.leads.overview', 'Team Leads', 'Coordinate with assigned shift captains and attendance ops.', 'team-leads', { shortLabel: 'Leads', evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.1-05' }),
       planned('BUYER', 'buyer-leads', 2, 'buyer.leads.preferred', 'Preferred Captains', 'Track top-rated shift captains across events.'),
       planned('BUYER', 'buyer-leads', 3, 'buyer.leads.briefing-notes', 'Event Briefing Notes', 'VIP seating, dietary, and service pace instructions.'),
       planned('BUYER', 'buyer-leads', 4, 'buyer.leads.feedback', 'Post-Shift Feedback', 'Structured service quality ratings per shift.'),
@@ -345,7 +351,7 @@ const BUYER_MODULES: readonly NavModule[] = [
     group: 'Finance & Issues',
     order: 7,
     destinations: [
-      wired('BUYER', 'buyer-invoices', 1, 'buyer.invoices.overview', 'Invoices & GST', 'Read-only GST invoices, schedules, and payment references.', 'invoices-gst', { shortLabel: 'Invoices' }),
+      wired('BUYER', 'buyer-invoices', 1, 'buyer.invoices.overview', 'Invoices & GST', 'Read-only GST invoices, schedules, and payment references.', 'invoices-gst', { shortLabel: 'Invoices', evidenceRef: 'e2e/smoke.spec.ts#V4-08C.3a' }),
       planned('BUYER', 'buyer-invoices', 2, 'buyer.invoices.fy-schedule', 'Monthly Billing Summary', 'FY month-by-month hospitality staffing spend.'),
       planned('BUYER', 'buyer-invoices', 3, 'buyer.invoices.gst-downloads', 'GST Tax Downloads', 'Export GST-compliant tax invoice PDFs.'),
       planned('BUYER', 'buyer-invoices', 4, 'buyer.invoices.purchase-orders', 'PO & Cost Centres', 'Map shift bookings to banquet cost centres.'),
@@ -360,7 +366,7 @@ const BUYER_MODULES: readonly NavModule[] = [
     group: 'Finance & Issues',
     order: 8,
     destinations: [
-      wired('BUYER', 'buyer-disputes', 1, 'buyer.disputes.overview', 'Disputes', 'Raise and track attendance, billing, or service disputes.', 'disputes', { shortLabel: 'Disputes' }),
+      wired('BUYER', 'buyer-disputes', 1, 'buyer.disputes.overview', 'Disputes', 'Raise and track attendance, billing, or service disputes.', 'disputes', { shortLabel: 'Disputes', evidenceRef: 'e2e/smoke.spec.ts#V4-08C.3a' }),
       planned('BUYER', 'buyer-disputes', 2, 'buyer.disputes.new-case', 'Open Dispute Case', 'Submit structured dispute with evidence hash metadata.'),
       planned('BUYER', 'buyer-disputes', 3, 'buyer.disputes.sla-status', 'SLA Resolution Tracker', 'Live turnaround timers for open property disputes.'),
       planned('BUYER', 'buyer-disputes', 4, 'buyer.disputes.outcomes', 'Resolved Outcomes', 'Historical rulings and approved adjustment splits.'),
@@ -438,7 +444,7 @@ const AGENCY_MODULES: readonly NavModule[] = [
     group: 'Dispatch',
     order: 1,
     destinations: [
-      wired('AGENCY', 'agency-home', 1, 'agency.home.overview', 'Agency Home', 'Dispatch command view of open demands, crew fill, and alerts.', 'agency-command', { shortLabel: 'Home', mobilePrimary: true }),
+      wired('AGENCY', 'agency-home', 1, 'agency.home.overview', 'Agency Home', 'Dispatch command view of open demands, crew fill, and alerts.', 'agency-command', { shortLabel: 'Home', mobilePrimary: true, evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.4a-01' }),
       planned('AGENCY', 'agency-home', 2, 'agency.home.urgent-fill', 'Urgent Gaps', 'Shifts starting within 24 hours needing confirmed crew.'),
       planned('AGENCY', 'agency-home', 3, 'agency.home.check-in-live', 'Live Arrival Pulse', 'Real-time check-in tracking across active venues.'),
       planned('AGENCY', 'agency-home', 4, 'agency.home.sla-health', 'SLA Scorecard', 'Current punctuality and replacement speed standing.'),
@@ -453,7 +459,7 @@ const AGENCY_MODULES: readonly NavModule[] = [
     group: 'Dispatch',
     order: 2,
     destinations: [
-      wired('AGENCY', 'agency-jobs', 1, 'agency.jobs.list', 'Bookings', 'Available and assigned hospitality shift bookings.', 'bookings', { shortLabel: 'Jobs', mobilePrimary: true }),
+      wired('AGENCY', 'agency-jobs', 1, 'agency.jobs.list', 'Bookings', 'Available and assigned hospitality shift bookings.', 'bookings', { shortLabel: 'Jobs', mobilePrimary: true, evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.4a-01' }),
       planned('AGENCY', 'agency-jobs', 2, 'agency.jobs.open-bids', 'Open Shift Bids', 'Respond to incoming hotel staffing demands.'),
       planned('AGENCY', 'agency-jobs', 3, 'agency.jobs.confirmed', 'Confirmed Calendar', 'Week and month view of locked shifts.'),
       planned('AGENCY', 'agency-jobs', 4, 'agency.jobs.quotes', 'Quote Builder', 'Transparent rate cards and headcount commitments.'),
@@ -468,7 +474,7 @@ const AGENCY_MODULES: readonly NavModule[] = [
     group: 'Dispatch',
     order: 3,
     destinations: [
-      wired('AGENCY', 'agency-dispatch', 1, 'agency.dispatch.detail', 'Roster & QR Gate', 'Assign crew seats, manage replacements, and verify QR scans.', 'detail', { shortLabel: 'QR Gate', mobilePrimary: true }),
+      wired('AGENCY', 'agency-dispatch', 1, 'agency.dispatch.detail', 'Roster & QR Gate', 'Assign crew seats, manage replacements, and verify QR scans.', 'detail', { shortLabel: 'QR Gate', mobilePrimary: true, evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.4a-01' }),
       planned('AGENCY', 'agency-dispatch', 2, 'agency.dispatch.board', 'Dispatch Board', 'Seat-by-seat fill progress with confirmation tags.'),
       planned('AGENCY', 'agency-dispatch', 3, 'agency.dispatch.replacements', 'Swap & Replace', 'Non-destructive worker seat substitution log.'),
       planned('AGENCY', 'agency-dispatch', 4, 'agency.dispatch.no-show', 'Late & No-Show Desk', 'Flag missing arrivals and assign standby staff.'),
@@ -483,7 +489,7 @@ const AGENCY_MODULES: readonly NavModule[] = [
     group: 'Crew & Supply',
     order: 4,
     destinations: [
-      wired('AGENCY', 'agency-crew', 1, 'agency.crew.csv-import', 'CSV Import', 'Bulk roster validation and masked worker CSV onboarding.', 'csv-import', { shortLabel: 'Crew', mobilePrimary: true }),
+      wired('AGENCY', 'agency-crew', 1, 'agency.crew.csv-import', 'CSV Import', 'Bulk roster validation and masked worker CSV onboarding.', 'csv-import', { shortLabel: 'Crew', mobilePrimary: true, evidenceRef: 'e2e/smoke.spec.ts#csv-onboarding-panel' }),
       planned('AGENCY', 'agency-crew', 2, 'agency.crew.directory', 'Crew Directory', 'Verified staff profiles filtered by hospitality skill.'),
       planned('AGENCY', 'agency-crew', 3, 'agency.crew.skills', 'Role Skill Tags', 'Banquet, steward, kitchen helper, and housekeeping tags.'),
       planned('AGENCY', 'agency-crew', 4, 'agency.crew.availability', 'Availability Grid', 'Track weekly crew availability and rest windows.'),
@@ -498,7 +504,7 @@ const AGENCY_MODULES: readonly NavModule[] = [
     group: 'Crew & Supply',
     order: 5,
     destinations: [
-      wired('AGENCY', 'agency-leads', 1, 'agency.leads.overview', 'Team Leads', 'Manage field supervisors, attendance ops, and briefings.', 'team-leads', { shortLabel: 'Leads' }),
+      wired('AGENCY', 'agency-leads', 1, 'agency.leads.overview', 'Team Leads', 'Manage field supervisors, attendance ops, and briefings.', 'team-leads', { shortLabel: 'Leads', evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.4a-01' }),
       planned('AGENCY', 'agency-leads', 2, 'agency.leads.assignments', 'Captain Assignments', 'Allocate verified captains to multi-shift venues.'),
       planned('AGENCY', 'agency-leads', 3, 'agency.leads.checklists', 'Pre-Shift Checklists', 'Confirm reporting, uniform, and gate briefing status.'),
       planned('AGENCY', 'agency-leads', 4, 'agency.leads.escalations', 'On-Site Escalations', 'Respond to supervisor issues raised mid-event.'),
@@ -513,7 +519,7 @@ const AGENCY_MODULES: readonly NavModule[] = [
     group: 'Compliance & Payouts',
     order: 6,
     destinations: [
-      wired('AGENCY', 'agency-vault', 1, 'agency.vault.overview', 'Vault & Ready', 'Compliance vault status, document validity, and readiness gates.', 'compliance-vault', { shortLabel: 'Vault' }),
+      wired('AGENCY', 'agency-vault', 1, 'agency.vault.overview', 'Vault & Ready', 'Compliance vault status, document validity, and readiness gates.', 'compliance-vault', { shortLabel: 'Vault', evidenceRef: 'src/domain/domain.test.ts#T-WAVE-M-01' }),
       planned('AGENCY', 'agency-vault', 2, 'agency.vault.licences', 'Labour Licences', 'Track statutory registration expiry reminders.'),
       planned('AGENCY', 'agency-vault', 3, 'agency.vault.pf-esic', 'PF & ESIC Proof', 'Monthly statutory deposit verification pack.'),
       planned('AGENCY', 'agency-vault', 4, 'agency.vault.gst', 'GST Compliance', 'Return status and invoice alignment checks.'),
@@ -528,7 +534,7 @@ const AGENCY_MODULES: readonly NavModule[] = [
     group: 'Compliance & Payouts',
     order: 7,
     destinations: [
-      wired('AGENCY', 'agency-onboarding', 1, 'agency.onboarding.overview', 'Onboarding', 'Agency verification workflow, legal profile, and readiness steps.', 'onboarding', { shortLabel: 'Onboard' }),
+      wired('AGENCY', 'agency-onboarding', 1, 'agency.onboarding.overview', 'Onboarding', 'Agency verification workflow, legal profile, and readiness steps.', 'onboarding', { shortLabel: 'Onboard', evidenceRef: 'src/domain/domain.test.ts#T-WAVE-O-01' }),
       planned('AGENCY', 'agency-onboarding', 2, 'agency.onboarding.kyb', 'Business Verification', 'Entity registration and signatory verification status.'),
       planned('AGENCY', 'agency-onboarding', 3, 'agency.onboarding.bank', 'Settlement Account', 'Verified bank account change request workflow.'),
       planned('AGENCY', 'agency-onboarding', 4, 'agency.onboarding.agreements', 'Platform Terms', 'Signed SLA, zero-worker-fee, and conduct terms.'),
@@ -543,7 +549,7 @@ const AGENCY_MODULES: readonly NavModule[] = [
     group: 'Compliance & Payouts',
     order: 8,
     destinations: [
-      wired('AGENCY', 'agency-disputes', 1, 'agency.disputes.overview', 'Disputes', 'Respond to shift, muster, or billing disputes with evidence.', 'disputes', { shortLabel: 'Disputes' }),
+      wired('AGENCY', 'agency-disputes', 1, 'agency.disputes.overview', 'Disputes', 'Respond to shift, muster, or billing disputes with evidence.', 'disputes', { shortLabel: 'Disputes', evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.4a-01' }),
       planned('AGENCY', 'agency-disputes', 2, 'agency.disputes.evidence', 'Evidence Submissions', 'Upload SHA-256 digest metadata for contested shifts.'),
       planned('AGENCY', 'agency-disputes', 3, 'agency.disputes.appeals', 'Worker Appeal Responses', 'Respond promptly to zero-fee worker fairness appeals.'),
       planned('AGENCY', 'agency-disputes', 4, 'agency.disputes.sla', 'Response Timers', 'Track dispute SLA deadlines to avoid default rulings.'),
@@ -621,7 +627,7 @@ const WORKER_MODULES: readonly NavModule[] = [
     group: 'Work',
     order: 1,
     destinations: [
-      wired('WORKER', 'worker-shift', 1, 'worker.shift.current', 'My Shift', 'Assigned shift hero with honest offline sync status and thumb-zone Running Late/SOS drawers.', 'my-shift', { shortLabel: 'My Shift', mobilePrimary: true }),
+      wired('WORKER', 'worker-shift', 1, 'worker.shift.current', 'My Shift', 'Assigned shift hero with honest offline sync status and thumb-zone Running Late/SOS drawers.', 'my-shift', { shortLabel: 'My Shift', mobilePrimary: true, evidenceRef: 'e2e/smoke.spec.ts#V4-08C.5' }),
       planned('WORKER', 'worker-shift', 2, 'worker.shift.reporting', 'Reporting Guide', 'Gate location, timing, and uniform checklist.'),
       planned('WORKER', 'worker-shift', 3, 'worker.shift.captain', 'Team Lead Contact', 'Masked shift captain escalation instructions.'),
       planned('WORKER', 'worker-shift', 4, 'worker.shift.checklist', 'Shift Checklist', 'Pre-shift safety and arrival confirmation steps.'),
@@ -636,7 +642,7 @@ const WORKER_MODULES: readonly NavModule[] = [
     group: 'Work',
     order: 2,
     destinations: [
-      wired('WORKER', 'worker-scan', 1, 'worker.scan.gate', 'Scan QR', 'Single-use gate QR scanner with honest no-assignment fallback.', 'scan-qr', { shortLabel: 'Scan QR', mobilePrimary: true }),
+      wired('WORKER', 'worker-scan', 1, 'worker.scan.gate', 'Scan QR', 'Single-use gate QR scanner with honest no-assignment fallback.', 'scan-qr', { shortLabel: 'Scan QR', mobilePrimary: true, evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.1-05' }),
       planned('WORKER', 'worker-scan', 2, 'worker.scan.offline-queue', 'Offline Retry Queue', 'Pending gate scans synced safely when back online.'),
       planned('WORKER', 'worker-scan', 3, 'worker.scan.receipts', 'Scan Receipts', 'Timestamped confirmation proofs for check-in/out.'),
       planned('WORKER', 'worker-scan', 4, 'worker.scan.fallback', 'Manual Help Desk', 'Request captain verification when camera fails.'),
@@ -651,7 +657,7 @@ const WORKER_MODULES: readonly NavModule[] = [
     group: 'Pay',
     order: 3,
     destinations: [
-      wired('WORKER', 'worker-earnings', 1, 'worker.earnings.overview', 'Earnings', 'Read-only shift pay mirror — ₹0 worker fee forever · No worker wallet · Direct bank DBT.', 'earnings', { shortLabel: 'Earnings', mobilePrimary: true }),
+      wired('WORKER', 'worker-earnings', 1, 'worker.earnings.overview', 'Earnings', 'Read-only shift pay mirror — ₹0 worker fee forever · No worker wallet · Direct bank DBT.', 'earnings', { shortLabel: 'Earnings', mobilePrimary: true, evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.1-04' }),
       planned('WORKER', 'worker-earnings', 2, 'worker.earnings.statements', 'Shift Statements', 'Itemized pay summary for each completed event.'),
       planned('WORKER', 'worker-earnings', 3, 'worker.earnings.overtime', 'Approved Overtime', 'Track approved extra hours clearly per shift.'),
       planned('WORKER', 'worker-earnings', 4, 'worker.earnings.zero-fee', '₹0 Fee Guarantee', 'Clear breakdown showing zero platform fee deductions.'),
@@ -666,7 +672,7 @@ const WORKER_MODULES: readonly NavModule[] = [
     group: 'Trust',
     order: 4,
     destinations: [
-      wired('WORKER', 'worker-trust', 1, 'worker.trust.overview', 'Trust & KYC', 'Verification readiness, consent status, and work profile.', 'trust-kyc', { shortLabel: 'Trust & KYC', mobilePrimary: true }),
+      wired('WORKER', 'worker-trust', 1, 'worker.trust.overview', 'Trust & KYC', 'Verification readiness, consent status, and work profile.', 'trust-kyc', { shortLabel: 'Trust & KYC', mobilePrimary: true, evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.1-04' }),
       planned('WORKER', 'worker-trust', 2, 'worker.trust.badges', 'Verified Badges', 'Role skill tags and completed shift milestones.'),
       planned('WORKER', 'worker-trust', 3, 'worker.trust.conduct', 'Rights & Conduct', 'Worker protections, fair pay, and safe-work rules.'),
       planned('WORKER', 'worker-trust', 4, 'worker.trust.consent', 'Privacy Consent', 'View or withdraw optional data processing consent.'),
