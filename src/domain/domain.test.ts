@@ -8509,9 +8509,9 @@ test('[T-WAVE-V407IJK-01] ADMIN V4-07I/J/K: Reports, Approvals inbox, Maker!=Che
   assert.ok(shellSrc.includes("id: 'approvals', label: 'Approvals'"), 'Missing Approvals nav item');
   assert.ok(shellSrc.includes('data-testid="admin-reports-destination"'), 'Missing Reports destination');
   assert.ok(shellSrc.includes('data-testid="admin-approvals-destination"'), 'Missing Approvals destination');
-  assert.ok(shellSrc.includes('data-testid="admin-people-access-roadmap"'), 'Missing People & Access roadmap card');
+  assert.ok(shellSrc.includes('<LazyUserDirectoryPanel'), 'Missing live UserDirectoryPanel in People & Access');
   assert.ok(shellSrc.includes('Maker != Checker'), 'Missing Maker != Checker trust notice');
-  assert.ok(shellSrc.includes('Planned — requires backend API'), 'Missing honest backend-required marker');
+  assert.ok(shellSrc.includes('<LazyActiveSessionsPanel'), 'Missing live ActiveSessionsPanel in People & Access');
   assert.ok(shellSrc.includes('bottom-20 md:bottom-4'), 'Missing mobile toast clearance above bottom dock');
   assert.ok(shellSrc.includes('initialTab="tally-export"'), 'Reports Tally CSV should open DayOneOpsPanel on tally-export');
   assert.ok(shellSrc.includes('r.submittedBy !== user.sub'), 'Shift Close approvals must preserve Maker != Checker guard');
