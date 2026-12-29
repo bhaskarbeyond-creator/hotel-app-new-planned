@@ -4042,6 +4042,21 @@ export async function handleProductApiRequest(
       }
       const booking = await ctx.repository.getBooking(claims.tenantId, assignment.bookingId);
       if (!booking) throw new ProductApiError(404, 'NOT_FOUND');
+      if (claims.role === 'BUYER') {
+        const buyerUser = await ctx.repository.getUserById(claims.tenantId, claims.sub);
+        if (
+          !buyerUser ||
+          !buyerUser.active ||
+          !buyerUser.propertyId ||
+          buyerUser.propertyId.toLowerCase() !== booking.propertyId.toLowerCase()
+        ) {
+          throw new ProductApiError(
+            403,
+            'PROPERTY_FORBIDDEN',
+            'Buyer may only issue gate tokens for bookings at its own assigned property.'
+          );
+        }
+      }
 
       const nowMs = Date.now();
       const jti = crypto.randomUUID();

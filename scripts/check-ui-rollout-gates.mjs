@@ -25,6 +25,16 @@ const EXPECTED_ENV_CONTRACT =
   'ALTER ROLE app_runtime SET search_path = atithi_v14, pg_temp;';
 
 const WRITE_BASELINE = process.argv.includes('--write-baseline');
+const IS_CI =
+  process.env.CI === 'true' ||
+  process.env.CI === '1' ||
+  process.env.GITHUB_ACTIONS === 'true' ||
+  process.env.GITHUB_ACTIONS === '1';
+
+if (WRITE_BASELINE && IS_CI) {
+  console.error('FAIL: --write-baseline is forbidden inside CI / GitHub Actions.');
+  process.exit(1);
+}
 
 const SOURCE_EXTS = new Set(['.ts', '.tsx', '.css', '.html', '.mjs', '.js']);
 
@@ -172,6 +182,9 @@ function runStaticGates() {
   const srcFiles = walkFiles(path.join(ROOT, 'src'), { excludeTests: true });
   const darkClassRe = /(?:^|[\s"'`])dark:[a-zA-Z0-9_[\]#/.-]+/;
   const darkMediaRe = /prefers-color-scheme\s*:\s*dark/i;
+  const darkScriptRe = /classList\.(?:add|toggle)\(\s*[^)]*['"`]dark['"`]/i;
+  const darkColorSchemeRe = /color-scheme\s*:\s*[^;}\n"'`]*\bdark\b/i;
+  const darkMetaRe = /name\s*=\s*['"]color-scheme['"][^>]*content\s*=\s*['"][^'"]*\bdark\b/i;
   const externalFontRe = /fonts\.(?:googleapis|gstatic)\.com/i;
   const hexRe = /#[0-9A-Fa-f]{6}\b/;
 
@@ -181,7 +194,13 @@ function runStaticGates() {
   for (const file of darkTargets) {
     if (!fs.existsSync(file)) continue;
     const text = readText(file);
-    if (darkClassRe.test(text) || darkMediaRe.test(text)) {
+    if (
+      darkClassRe.test(text) ||
+      darkMediaRe.test(text) ||
+      darkScriptRe.test(text) ||
+      darkColorSchemeRe.test(text) ||
+      darkMetaRe.test(text)
+    ) {
       fail(`Dark-mode violation in ${rel(file)}`);
       darkHits += 1;
     }
@@ -335,6 +354,38 @@ function runStaticGates() {
     const norm = p.trim().replaceAll('\\', '/');
     return Boolean(norm) && !V4_08A1_ALLOWED_PATHS.has(norm);
   };
+  const resolveGitBaseCommit = () => {
+    const ghBase = process.env.GITHUB_BASE_REF?.trim();
+    if (ghBase) {
+      if (!/^[A-Za-z0-9._/-]+$/.test(ghBase) || ghBase.includes('..')) {
+        throw new Error(`Invalid GITHUB_BASE_REF '${ghBase}'`);
+      }
+      return execFileSync('git', ['merge-base', 'HEAD', `origin/${ghBase}`], {
+        cwd: ROOT,
+        encoding: 'utf8',
+      }).trim();
+    }
+    try {
+      const mb = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], {
+        cwd: ROOT,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim();
+      const headSha = execFileSync('git', ['rev-parse', 'HEAD'], {
+        cwd: ROOT,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim();
+      if (mb && headSha && mb !== headSha) {
+        return mb;
+      }
+    } catch {
+      // origin/main unavailable locally
+    }
+    return 'HEAD~1';
+  };
+
+  let resolvedBaseCommit = null;
   if (fs.existsSync(path.join(ROOT, '.git'))) {
     try {
       const rawDirty = execFileSync('git', ['status', '--porcelain', '-uall', '--', ...FROZEN_PATHS], {
@@ -353,29 +404,33 @@ function runStaticGates() {
       if (dirty.length > 0) {
         fail(`Frozen paths have disallowed working-tree modifications:\n${dirty.join('\n')}`);
       }
-      const baseRef = process.env.GITHUB_BASE_REF
-        ? `origin/${process.env.GITHUB_BASE_REF}`
-        : 'HEAD~1';
+      resolvedBaseCommit = resolveGitBaseCommit();
       let headDiff = [];
       try {
-        const rawDiff = execFileSync('git', ['diff', '--name-only', baseRef, 'HEAD', '--', ...FROZEN_PATHS], {
-          cwd: ROOT,
-          encoding: 'utf8',
-        });
+        const rawDiff = execFileSync(
+          'git',
+          ['diff', '--name-only', resolvedBaseCommit, 'HEAD', '--', ...FROZEN_PATHS],
+          {
+            cwd: ROOT,
+            encoding: 'utf8',
+          }
+        );
         headDiff = rawDiff
           .replace(/\r\n/g, '\n')
           .split('\n')
           .map((line) => line.trim())
           .filter(isDisallowedFrozenPath);
-      } catch {
-        // Shallow clone or base ref unavailable locally
+      } catch (diffErr) {
+        if (process.env.GITHUB_BASE_REF || IS_CI) {
+          throw diffErr;
+        }
       }
       if (headDiff.length > 0) {
-        fail(`Frozen paths modified relative to ${baseRef}:\n${headDiff.join('\n')}`);
+        fail(`Frozen paths modified relative to ${resolvedBaseCommit}:\n${headDiff.join('\n')}`);
       }
       if (dirty.length === 0 && headDiff.length === 0) {
         console.log(
-          `FROZEN PATHS GATE: PASS (0 disallowed edits across ${FROZEN_PATHS.length} frozen paths; V4_08A1_ALLOWED_PATHS=${V4_08A1_ALLOWED_PATHS.size})`
+          `FROZEN PATHS GATE: PASS (0 disallowed edits across ${FROZEN_PATHS.length} frozen paths vs ${resolvedBaseCommit}; V4_08A1_ALLOWED_PATHS=${V4_08A1_ALLOWED_PATHS.size})`
         );
       }
     } catch (err) {
@@ -387,20 +442,24 @@ function runStaticGates() {
     );
   }
 
-  // 8. Protect scripts/ui-rollout-baseline.json so thresholds cannot be silently raised in a feature commit
-  //    (Requires explicit ALLOW_UI_BASELINE_UPDATE=1 if a dedicated baseline-ratchet commit intentionally updates it.)
+  // 8. Protect scripts/ui-rollout-baseline.json so thresholds cannot be raised or keys deleted
   if (!WRITE_BASELINE && fs.existsSync(BASELINE_PATH)) {
     const curBaseline = JSON.parse(readText(BASELINE_PATH));
     if (fs.existsSync(path.join(ROOT, '.git'))) {
-      const baseRef = process.env.GITHUB_BASE_REF ? `origin/${process.env.GITHUB_BASE_REF}` : 'HEAD~1';
       let prevRaw = null;
+      const baseRef = resolvedBaseCommit ?? resolveGitBaseCommit();
       try {
         prevRaw = execFileSync('git', ['show', `${baseRef}:scripts/ui-rollout-baseline.json`], {
           cwd: ROOT,
           encoding: 'utf8',
           stdio: ['ignore', 'pipe', 'ignore'],
         });
-      } catch {
+      } catch (showErr) {
+        if (process.env.GITHUB_BASE_REF || IS_CI) {
+          fail(
+            `Failed to read base baseline ${baseRef}:scripts/ui-rollout-baseline.json: ${showErr instanceof Error ? showErr.message : String(showErr)}`
+          );
+        }
         try {
           prevRaw = execFileSync('git', ['show', 'HEAD:scripts/ui-rollout-baseline.json'], {
             cwd: ROOT,
@@ -411,7 +470,7 @@ function runStaticGates() {
           prevRaw = null;
         }
       }
-      if (prevRaw && process.env.ALLOW_UI_BASELINE_UPDATE !== '1') {
+      if (prevRaw) {
         const prev = JSON.parse(prevRaw);
         const baselinePairs = [
           ['legacyHexOccurrences', curBaseline.legacyHexOccurrences, prev.legacyHexOccurrences],
@@ -426,24 +485,34 @@ function runStaticGates() {
         ];
         let raised = false;
         for (const [label, curVal, prevVal] of baselinePairs) {
-          if (typeof curVal === 'number' && typeof prevVal === 'number' && curVal > prevVal) {
+          if (typeof prevVal !== 'number' || !Number.isFinite(prevVal)) {
+            fail(`Base baseline missing required numeric key ${label}`);
+            raised = true;
+            continue;
+          }
+          if (typeof curVal !== 'number' || !Number.isFinite(curVal)) {
+            fail(`scripts/ui-rollout-baseline.json deleted or corrupted required key ${label} (was ${prevVal})`);
+            raised = true;
+            continue;
+          }
+          if (curVal > prevVal) {
             fail(
-              `scripts/ui-rollout-baseline.json raised ${label} from ${prevVal} to ${curVal} (baseline cannot be raised in a feature commit)`
+              `scripts/ui-rollout-baseline.json raised ${label} from ${prevVal} to ${curVal} (baseline cannot be raised)`
             );
             raised = true;
           }
         }
         if (!raised) {
-          console.log('BASELINE PROTECTION GATE: PASS (scripts/ui-rollout-baseline.json not raised)');
+          console.log('BASELINE PROTECTION GATE: PASS (scripts/ui-rollout-baseline.json not raised or weakened)');
         }
-      } else if (process.env.ALLOW_UI_BASELINE_UPDATE === '1') {
-        console.log('BASELINE PROTECTION GATE: BYPASSED (ALLOW_UI_BASELINE_UPDATE=1)');
+      } else if (IS_CI) {
+        fail('Unable to resolve prior scripts/ui-rollout-baseline.json in CI');
       } else {
-        console.log('BASELINE PROTECTION GATE: PASS (no prior baseline ref to compare)');
+        console.log('BASELINE PROTECTION GATE: PASS (no prior baseline ref to compare locally)');
       }
     } else {
       console.log(
-        'BASELINE PROTECTION GATE: SKIP (.git not present locally; CI blocks raising scripts/ui-rollout-baseline.json)'
+        'BASELINE PROTECTION GATE: SKIP (.git not present locally; CI blocks raising or deleting keys in scripts/ui-rollout-baseline.json)'
       );
     }
   }
@@ -491,6 +560,16 @@ function compareRatchet(current, baseline) {
 
   let regressed = 0;
   for (const [label, cur, base] of checks) {
+    if (typeof cur !== 'number' || !Number.isFinite(cur)) {
+      fail(`Missing or non-numeric current metric '${label}': ${String(cur)}`);
+      regressed += 1;
+      continue;
+    }
+    if (typeof base !== 'number' || !Number.isFinite(base)) {
+      fail(`Missing or deleted baseline key '${label}' (fail-closed): ${String(base)}`);
+      regressed += 1;
+      continue;
+    }
     const delta = cur - base;
     if (cur > base) {
       fail(`Ratchet regression in ${label}: ${cur} > baseline ${base} (+${delta})`);
@@ -502,6 +581,7 @@ function compareRatchet(current, baseline) {
   if (regressed === 0) {
     console.log('RATCHET GATE: PASS (all metrics non-increasing)');
   }
+  return regressed === 0;
 }
 
 function printMetricsSummary(metrics) {
@@ -531,14 +611,24 @@ if (WRITE_BASELINE) {
   if (!metrics.bundle) {
     fail('Cannot write baseline without dist/ build — run `npm run build` first.');
   } else {
-    const payload = {
-      wave: 'UI-00',
-      uiKitVersion: '3.4.2',
-      lockfileSha256: EXPECTED_LOCKFILE_SHA256,
-      ...metrics,
-    };
-    fs.writeFileSync(BASELINE_PATH, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
-    console.log(`\nWrote baseline to ${rel(BASELINE_PATH)}`);
+    let canWrite = true;
+    if (fs.existsSync(BASELINE_PATH)) {
+      const prevBaseline = JSON.parse(readText(BASELINE_PATH));
+      console.log('\nComparing against previous baseline before --write-baseline:');
+      canWrite = compareRatchet(metrics, prevBaseline);
+    }
+    if (!canWrite || (process.exitCode && process.exitCode !== 0)) {
+      fail('Refusing --write-baseline because metrics regressed or baseline validation failed.');
+    } else {
+      const payload = {
+        wave: 'UI-00',
+        uiKitVersion: '3.4.2',
+        lockfileSha256: EXPECTED_LOCKFILE_SHA256,
+        ...metrics,
+      };
+      fs.writeFileSync(BASELINE_PATH, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+      console.log(`\nWrote baseline to ${rel(BASELINE_PATH)}`);
+    }
   }
 } else if (!fs.existsSync(BASELINE_PATH)) {
   fail('Missing scripts/ui-rollout-baseline.json — run with --write-baseline after npm run build.');

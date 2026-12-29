@@ -165,7 +165,11 @@ test('[V4-08H.2-PRE-04] Migration 032 defines required keyset pagination indexes
 
 test('[V4-08H.2-PRE-05] Migration 032 stores ZERO raw phone/Aadhaar/PAN/GPS/message body columns', () => {
   const sql = readMigrationSql();
-  const forbiddenColumnRe = /\b(phone|mobile|aadhaar|aadhar|pan|gps|latitude|longitude|lat|lng|body|message|msg|email|notes|reason_text|address|whatsapp_number)\b/i;
+  const forbiddenColumnRe =
+    /(?:^|_)(phone|mobile|aadhaar|aadhar|pan|gps|latitude|longitude|lat|lng|body|message|msg|email|notes|reason_text|address|whatsapp|whatsapp_number)(?:$|_)/i;
+  for (const sample of ['contact_phone', 'message_body', 'gps_lat', 'customer_email']) {
+    assert.equal(forbiddenColumnRe.test(sample), true, `PII regex must detect '${sample}'`);
+  }
 
   for (const table of EXPECTED_TABLES) {
     const block = extractTableBlock(sql, table);
@@ -216,7 +220,16 @@ test('[V4-08H.2-PRE-06] Prior migrations 001_..031_ exist intact with zero edits
     ).trim();
     assert.equal(dirtyPrior, '', `Prior migrations 001_..031_ must have zero working-tree edits:\n${dirtyPrior}`);
 
-    const baseRef = process.env.GITHUB_BASE_REF ? `origin/${process.env.GITHUB_BASE_REF}` : 'HEAD~1';
+    const ghBase = process.env.GITHUB_BASE_REF?.trim();
+    if (ghBase && (!/^[A-Za-z0-9._/-]+$/.test(ghBase) || ghBase.includes('..'))) {
+      assert.fail(`Invalid GITHUB_BASE_REF '${ghBase}'`);
+    }
+    const baseRef = ghBase
+      ? execFileSync('git', ['merge-base', 'HEAD', `origin/${ghBase}`], {
+          cwd: ROOT,
+          encoding: 'utf8',
+        }).trim()
+      : 'HEAD~1';
     try {
       const committedDiff = execFileSync(
         'git',
@@ -228,7 +241,10 @@ test('[V4-08H.2-PRE-06] Prior migrations 001_..031_ exist intact with zero edits
         '',
         `Prior migrations 001_..031_ must have zero committed edits vs ${baseRef}:\n${committedDiff}`
       );
-    } catch {
+    } catch (err) {
+      if (ghBase || process.env.CI) {
+        throw err;
+      }
       t.diagnostic(`git diff vs ${baseRef} unavailable in shallow local history; verified working-tree clean.`);
     }
   } else {

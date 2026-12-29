@@ -26,20 +26,41 @@ const TEXT_EXTS = new Set([
   '.jsx',
   '.mjs',
   '.cjs',
+  '.map',
   '.json',
   '.html',
+  '.htm',
   '.css',
   '.svg',
+  '.xml',
   '.md',
   '.txt',
   '.yml',
   '.yaml',
+  '.toml',
+  '.ini',
+  '.conf',
+  '.cfg',
+  '.properties',
   '.sql',
   '.sh',
   '.py',
+  '.rb',
+  '.go',
+  '.rs',
+  '.php',
+  '.kt',
+  '.kts',
+  '.swift',
+  '.java',
+  '.gradle',
   '.csv',
   '.env',
   '.example',
+  '.sample',
+  '.template',
+  '.lock',
+  '.sha256',
   '.webmanifest',
 ]);
 
@@ -111,6 +132,9 @@ const TEST_FIXTURE_ALLOWLIST = new Map([
 const DOM_DANGEROUS_KEY = `${'dangerously'}${'SetInnerHTML'}`;
 const DOM_INNER = `${'inner'}${'HTML'}`;
 const DOM_OUTER = `${'outer'}${'HTML'}`;
+const DOM_INSERT_ADJACENT = `${'insert'}${'AdjacentHTML'}`;
+const DOM_DOC_WRITE = `${'document'}.${'write'}`;
+const DOM_SRCDOC = `${'src'}${'doc'}`;
 
 const EVAL_LABEL = `${'ev'}${'al'}(`;
 const NEW_FUNC_LABEL = `new ${'Func'}${'tion'}(`;
@@ -119,6 +143,9 @@ const SINK_RULES = [
   { name: DOM_DANGEROUS_KEY, re: new RegExp(DOM_DANGEROUS_KEY, 'g') },
   { name: DOM_INNER, re: new RegExp(`\\b${DOM_INNER}\\b`, 'g') },
   { name: DOM_OUTER, re: new RegExp(`\\b${DOM_OUTER}\\b`, 'g') },
+  { name: DOM_INSERT_ADJACENT, re: new RegExp(`\\b${DOM_INSERT_ADJACENT}\\b`, 'g') },
+  { name: DOM_DOC_WRITE, re: new RegExp(`\\b${'docu'}${'ment'}\\s*\\.\\s*${'wri'}${'te'}(?:ln)?\\s*\\(`, 'g') },
+  { name: DOM_SRCDOC, re: new RegExp(`\\b${DOM_SRCDOC}\\b`, 'g') },
   { name: EVAL_LABEL, re: new RegExp(`\\b${'ev'}${'al'}\\s*\\(`, 'g') },
   { name: NEW_FUNC_LABEL, re: new RegExp(`\\bnew\\s+${'Func'}${'tion'}\\s*\\(`, 'g') },
 ];
@@ -134,7 +161,41 @@ const BLUEPRINT_LEAK_TOKENS = [
   'whatToBuild',
 ];
 
-const VENDOR_DOM_CHUNK_PREFIXES = ['react-', 'recharts-', 'leaflet-', 'signature_pad-'];
+const VENDOR_DOM_SINK_ALLOWLIST = [
+  {
+    pattern: /^react-[A-Za-z0-9_-]{8}\.js$/,
+    allowedSinks: new Set([DOM_DANGEROUS_KEY, DOM_INNER, DOM_OUTER, DOM_SRCDOC]),
+    verifyContent: (text) =>
+      text.includes('react.transitional.element') ||
+      text.includes('react.element') ||
+      text.includes('react-dom'),
+  },
+  {
+    pattern: /^recharts-[A-Za-z0-9_-]{8}\.js$/,
+    allowedSinks: new Set([DOM_DANGEROUS_KEY]),
+    verifyContent: () => true,
+  },
+  {
+    pattern: /^leaflet-[A-Za-z0-9_-]{8}\.js$/,
+    allowedSinks: new Set([DOM_INNER]),
+    verifyContent: () => true,
+  },
+  {
+    pattern: /^signature_pad-[A-Za-z0-9_-]{8}\.js$/,
+    allowedSinks: new Set([DOM_OUTER]),
+    verifyContent: () => true,
+  },
+];
+
+function isAllowedVendorDomSink(relPath, base, ruleName, text) {
+  if (!relPath.startsWith('dist/assets/')) return false;
+  for (const spec of VENDOR_DOM_SINK_ALLOWLIST) {
+    if (spec.pattern.test(base) && spec.allowedSinks.has(ruleName) && spec.verifyContent(text)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 function rel(filePath) {
   return path.relative(ROOT, filePath).replaceAll(path.sep, '/');
@@ -143,7 +204,16 @@ function rel(filePath) {
 function isLikelyText(filePath) {
   const base = path.basename(filePath);
   if (TEXT_EXTS.has(path.extname(base).toLowerCase())) return true;
-  return base === 'Dockerfile' || base === '.gitignore' || base === '.gitattributes' || base === '.env.example';
+  if (base.startsWith('.env')) return true;
+  return (
+    base === 'Dockerfile' ||
+    base === 'LICENSE' ||
+    base === '.gitignore' ||
+    base === '.gitattributes' ||
+    base === '.dockerignore' ||
+    base === '.npmrc' ||
+    base === '.yarnrc'
+  );
 }
 
 function walkDir(dir, { skipDirs = SKIP_WALK_DIRS } = {}) {
@@ -285,7 +355,7 @@ if (!fs.existsSync(distDir)) {
   }
 
   const distFiles = walkDir(distDir, { skipDirs: new Set() }).filter((f) =>
-    /\.(js|mjs|cjs|html|css|json|webmanifest)$/i.test(f)
+    /\.(js|mjs|cjs|html|css|json|webmanifest|map)$/i.test(f)
   );
   for (const file of distFiles) {
     const relPath = rel(file);
@@ -323,17 +393,30 @@ if (!fs.existsSync(distDir)) {
         continue;
       }
 
-      // First-party dist/ chunks, dist/index.html, and dist/sw.js must have 0 DOM inner/outer sinks;
-      // isolate ONLY known third-party vendor library bundles cleanly.
-      const isKnownVendorChunk = VENDOR_DOM_CHUNK_PREFIXES.some((prefix) => base.startsWith(prefix));
-      if (isKnownVendorChunk) continue;
+      // First-party dist/ chunks, .map files, dist/index.html, and dist/sw.js must have 0 DOM sinks;
+      // only permit exact, hash-bound vendor chunks to contain their known internal sink primitives.
+      if (isAllowedVendorDomSink(relPath, base, rule.name, text)) continue;
 
       rule.re.lastIndex = 0;
       let m;
       while ((m = rule.re.exec(text)) !== null) {
-        if (base.startsWith('QrCameraScannerPanel-') && rule.name === DOM_INNER) {
-          const ctxSlice = text.slice(Math.max(0, m.index - 40), m.index + 60);
-          if (ctxSlice.includes('$overlay.') && ctxSlice.includes('scan-region-highlight-svg')) {
+        if (
+          relPath.startsWith('dist/assets/') &&
+          /^QrCameraScannerPanel-[A-Za-z0-9_-]{8}\.js$/.test(base)
+        ) {
+          const ctxSlice = text.slice(Math.max(0, m.index - 40), m.index + 80);
+          if (
+            rule.name === DOM_INNER &&
+            ctxSlice.includes('$overlay.') &&
+            ctxSlice.includes('scan-region-highlight-svg')
+          ) {
+            continue;
+          }
+          if (
+            rule.name === DOM_INSERT_ADJACENT &&
+            ctxSlice.includes('$overlay.') &&
+            ctxSlice.includes('code-outline-highlight')
+          ) {
             continue;
           }
         }

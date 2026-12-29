@@ -26,10 +26,13 @@ import {
 } from './cookieSession';
 import { createAtithiOpsServer } from './index';
 import {
+  DEV_BOOKING_A_SEED,
   DEV_PROPERTY_A,
   DEV_PROPERTY_B,
   DEV_TENANT_A,
   DEV_TENANT_B,
+  DEV_USER_IDS,
+  DEV_WORKER_IDS,
   ProductApiError,
   createInMemoryProductRepository,
   createProductApiContext,
@@ -2679,6 +2682,173 @@ test('[V4-08BRUTAL-01] POST /api/v1/bookings rejects foreign-property BUYER crea
       (err: unknown) => err instanceof ProductApiError && err.status === 403 && err.code === 'FORBIDDEN'
     );
     assert.equal(pgQueries.some((q) => /INSERT INTO atithi_product_v1\.bookings/i.test(q)), false);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('[V4-08BRUTAL.1b-QR] BUYER QR gate-token issuance enforces active property_id ownership (403 PROPERTY_FORBIDDEN for foreign or unbound)', async () => {
+  const { productSessionSecret, qrSigningSecret, passwords } = buildTestSecrets();
+  const foreignBuyerId = crypto.randomUUID();
+  const foreignBuyerEmail = 'foreign-qr-buyer@grandpalace.demo';
+  const foreignBuyerPass = 'ForeignQrBuyer!Pass123';
+  const unboundBuyerId = crypto.randomUUID();
+  const unboundBuyerEmail = 'unbound-qr-buyer@grandpalace.demo';
+  const unboundBuyerPass = 'UnboundQrBuyer!Pass123';
+  const inactiveBuyerId = crypto.randomUUID();
+  const inactiveBuyerEmail = 'inactive-qr-buyer@grandpalace.demo';
+  const inactiveBuyerPass = 'InactiveQrBuyer!Pass123';
+
+  const repo = createInMemoryProductRepository({
+    seedUsers: [
+      {
+        tenantId: DEV_TENANT_A,
+        id: DEV_USER_IDS.buyerA,
+        email: 'buyer@grandpalace.demo',
+        role: 'BUYER',
+        displayName: 'Own Property Buyer',
+        propertyId: DEV_PROPERTY_A,
+        passwordHash: hashPassword(passwords['buyer@grandpalace.demo']),
+      },
+      {
+        tenantId: DEV_TENANT_A,
+        id: foreignBuyerId,
+        email: foreignBuyerEmail,
+        role: 'BUYER',
+        displayName: 'Foreign Property Buyer',
+        propertyId: DEV_PROPERTY_B,
+        passwordHash: hashPassword(foreignBuyerPass),
+      },
+      {
+        tenantId: DEV_TENANT_A,
+        id: unboundBuyerId,
+        email: unboundBuyerEmail,
+        role: 'BUYER',
+        displayName: 'Unbound Property Buyer',
+        propertyId: null,
+        passwordHash: hashPassword(unboundBuyerPass),
+      },
+      {
+        tenantId: DEV_TENANT_A,
+        id: inactiveBuyerId,
+        email: inactiveBuyerEmail,
+        role: 'BUYER',
+        displayName: 'Suspended Property Buyer',
+        propertyId: DEV_PROPERTY_A,
+        passwordHash: hashPassword(inactiveBuyerPass),
+      },
+      {
+        tenantId: DEV_TENANT_A,
+        id: DEV_USER_IDS.agencyA,
+        email: 'agency@deccancrew.demo',
+        role: 'AGENCY',
+        displayName: 'Deccan Crew Agency',
+        propertyId: null,
+        passwordHash: hashPassword(passwords['agency@deccancrew.demo']),
+      },
+      {
+        tenantId: DEV_TENANT_A,
+        id: DEV_USER_IDS.adminA,
+        email: 'admin@atithiops.demo',
+        role: 'ADMIN',
+        displayName: 'Ops Admin',
+        propertyId: null,
+        passwordHash: hashPassword(passwords['admin@atithiops.demo']),
+      },
+    ],
+  });
+
+  const assigned = await repo.replaceBookingAssignmentsAtomic({
+    tenantId: DEV_TENANT_A,
+    bookingId: DEV_BOOKING_A_SEED,
+    actorId: DEV_USER_IDS.adminA,
+    actorRole: 'ADMIN',
+    expectedVersion: 1,
+    seats: [{ seatNo: 1, workerId: DEV_WORKER_IDS.workerA1 }],
+  });
+  const assignmentId = assigned.assignments[0].id;
+
+  const ctx = createProductApiContext({
+    repository: repo,
+    productSessionSecret,
+    qrSigningSecret,
+    devPasswordMap: passwords,
+  });
+  const server = http.createServer((req, res) => {
+    void handleProductApiRequest(req, res, ctx);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const { port } = server.address() as AddressInfo;
+  const origin = `http://127.0.0.1:${port}`;
+  try {
+    const loginAndMint = async (email: string, password: string) => {
+      const login = await rawHttpRequest(port, {
+        method: 'POST',
+        path: '/api/v1/auth/login',
+        body: { email, password },
+      });
+      assert.equal(login.status, 200);
+      const cookie = extractRawSessionCookieValue(getSetCookieHeaders(login.headers)[0]);
+      const csrf = String(login.json.csrfToken);
+      return { cookie, csrf };
+    };
+
+    const mintWithCookie = (cookie: string, csrf: string) =>
+      rawHttpRequest(port, {
+        method: 'POST',
+        path: `/api/v1/assignments/${assignmentId}/gate-token`,
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${cookie}`,
+          Origin: origin,
+          'X-CSRF-Token': csrf,
+        },
+        body: { purpose: 'CHECK_IN', ttlMs: 60_000 },
+      });
+
+    // 1. Active BUYER for matching DEV_PROPERTY_A succeeds
+    const ownSess = await loginAndMint('buyer@grandpalace.demo', passwords['buyer@grandpalace.demo']);
+    const ownRes = await mintWithCookie(ownSess.cookie, ownSess.csrf);
+    assert.equal(ownRes.status, 200);
+    assert.equal(ownRes.json.propertyId, DEV_PROPERTY_A);
+
+    // 2. Active BUYER bound to foreign DEV_PROPERTY_B -> 403 PROPERTY_FORBIDDEN
+    const foreignSess = await loginAndMint(foreignBuyerEmail, foreignBuyerPass);
+    const foreignRes = await mintWithCookie(foreignSess.cookie, foreignSess.csrf);
+    assert.equal(foreignRes.status, 403);
+    assert.equal(foreignRes.json.error, 'PROPERTY_FORBIDDEN');
+
+    // 3. Active BUYER with propertyId: null -> 403 PROPERTY_FORBIDDEN
+    const unboundSess = await loginAndMint(unboundBuyerEmail, unboundBuyerPass);
+    const unboundRes = await mintWithCookie(unboundSess.cookie, unboundSess.csrf);
+    assert.equal(unboundRes.status, 403);
+    assert.equal(unboundRes.json.error, 'PROPERTY_FORBIDDEN');
+
+    // 4a. BUYER with active=false in getUserById (e.g. mid-request deactivation race) -> 403 PROPERTY_FORBIDDEN
+    const inactiveSess = await loginAndMint(inactiveBuyerEmail, inactiveBuyerPass);
+    const origGetUserById = repo.getUserById.bind(repo);
+    repo.getUserById = async (tenantId, userId) => {
+      const u = await origGetUserById(tenantId, userId);
+      if (u && u.id.toLowerCase() === inactiveBuyerId.toLowerCase()) {
+        return { ...u, active: false };
+      }
+      return u;
+    };
+    const deactivatedRaceRes = await mintWithCookie(inactiveSess.cookie, inactiveSess.csrf);
+    assert.equal(deactivatedRaceRes.status, 403);
+    assert.equal(deactivatedRaceRes.json.error, 'PROPERTY_FORBIDDEN');
+    repo.getUserById = origGetUserById;
+
+    // 4b. Full admin suspension revokes active sessions -> 401
+    await repo.updateAdminUserStatus({
+      tenantId: DEV_TENANT_A,
+      actorUserId: DEV_USER_IDS.adminA,
+      targetUserId: inactiveBuyerId,
+      active: false,
+      reason: 'Suspend test',
+      nowIso: new Date().toISOString(),
+    });
+    const inactiveRes = await mintWithCookie(inactiveSess.cookie, inactiveSess.csrf);
+    assert.equal(inactiveRes.status, 401);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
