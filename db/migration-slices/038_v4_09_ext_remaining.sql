@@ -1,14 +1,16 @@
--- AtithiOps V15.08 — Wave V4-09-EXT-038-ISOLATED: Final 38 Destinations (288/288 Coded)
+-- AtithiOps V15.08 — Wave V4-09-EXT-038-ISOLATED: Final 37 Deduplicated Destinations
 -- Additive, double-apply idempotent migration slice in schema `atithi_product_v1`:
 --   1. `ext038_ops_records`: Strictly append-only operational, compliance, reliability & rights
---      records across the 38 remaining manifest destinations (`ADMIN`, `BUYER`, `AGENCY`, `WORKER`).
+--      records across the 37 remaining deduplicated manifest destinations (`ADMIN`, `BUYER`, `AGENCY`, `WORKER`).
 --   2. `ext038_governance_proposals`: Strictly append-only Maker proposals for dual-control actions
---      (rate cards, credit limits, payout releases, waivers, tenant quotas/rollouts, buyer gate/approvals).
+--      (rate cards, credit limits, payout releases, waivers, tenant quotas/rollouts, buyer gate/approvals)
+--      with `maker_property_id` BUYER scoping and composite `(tenant_id, id, maker_user_id)` uniqueness.
 --   3. `ext038_governance_decisions`: Strictly append-only Checker decisions referencing
---      `ext038_governance_proposals (tenant_id, id) ON DELETE RESTRICT` with DB-enforced
---      `maker_user_id <> checker_user_id` and single terminal decision partial unique index.
+--      `ext038_governance_proposals (tenant_id, id, maker_user_id) ON DELETE RESTRICT` with DB-enforced
+--      `maker_user_id <> checker_user_id`, mandatory non-NULL `mfa_grant_id` on `APPROVED` & `ADMIN` decisions,
+--      guarded `users.role` / `users.property_id` triggers, and single terminal decision unique index.
 --   4. Extends `atithi_product_v1.unified_approval_decisions` `kind` CHECK constraint via
---      guarded `pg_constraint` lookup to include `'EXT_038_GOVERNANCE'`.
+--      guarded `pg_constraint` lookup preserving ALL prior slice kinds + `'EXT_038_GOVERNANCE'`.
 --
 -- Security, Tenant & Economic Invariants:
 --   - Reuses canonical `atithi_product_v1.require_tenant_id()` & `atithi_product_v1.deny_row_mutation()`.
@@ -131,7 +133,8 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.ext038_governance_proposals (
   tenant_id           UUID NOT NULL,
   id                  UUID NOT NULL DEFAULT gen_random_uuid(),
   maker_user_id       UUID NOT NULL,
-  maker_role          TEXT NOT NULL CHECK (maker_role IN ('ADMIN', 'BUYER', 'AGENCY', 'WORKER')),
+  maker_role          TEXT NOT NULL CHECK (maker_role IN ('ADMIN', 'BUYER')),
+  maker_property_id   UUID NULL,
   domain_key          TEXT NOT NULL CHECK (
     domain_key IN (
       'ADMIN_APPROVALS',
@@ -180,18 +183,125 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.ext038_governance_proposals (
   ),
   created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, id),
+  CONSTRAINT chk_ext038_proposals_buyer_property
+    CHECK (maker_role <> 'BUYER' OR maker_property_id IS NOT NULL),
+  CONSTRAINT chk_ext038_proposals_buyer_domain
+    CHECK (maker_role <> 'BUYER' OR domain_key LIKE 'BUYER_%'),
   CONSTRAINT uq_ext038_governance_proposals_idem
     UNIQUE (tenant_id, maker_user_id, idempotency_key),
+  CONSTRAINT uq_ext038_governance_proposals_tenant_id_maker
+    UNIQUE (tenant_id, id, maker_user_id),
   CONSTRAINT fk_ext038_governance_proposals_maker
     FOREIGN KEY (tenant_id, maker_user_id)
     REFERENCES atithi_product_v1.users (tenant_id, id)
 );
+
+-- Idempotent additive upgrades if `ext038_governance_proposals` existed from an earlier run
+ALTER TABLE atithi_product_v1.ext038_governance_proposals
+  ADD COLUMN IF NOT EXISTS maker_property_id UUID NULL;
+
+DO $$
+DECLARE
+  v_role_con TEXT;
+BEGIN
+  SELECT c.conname
+    INTO v_role_con
+    FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+   WHERE n.nspname = 'atithi_product_v1'
+     AND t.relname = 'ext038_governance_proposals'
+     AND c.contype = 'c'
+     AND pg_get_constraintdef(c.oid) ~ '\mmaker_role\M'
+     AND pg_get_constraintdef(c.oid) ~ 'AGENCY'
+   LIMIT 1;
+  IF v_role_con IS NOT NULL THEN
+    EXECUTE format('ALTER TABLE atithi_product_v1.ext038_governance_proposals DROP CONSTRAINT %I', v_role_con);
+    ALTER TABLE atithi_product_v1.ext038_governance_proposals
+      ADD CONSTRAINT chk_ext038_governance_proposals_maker_role CHECK (maker_role IN ('ADMIN', 'BUYER'));
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1'
+      AND t.relname = 'ext038_governance_proposals'
+      AND c.conname = 'uq_ext038_governance_proposals_tenant_id_maker'
+  ) THEN
+    ALTER TABLE atithi_product_v1.ext038_governance_proposals
+      ADD CONSTRAINT uq_ext038_governance_proposals_tenant_id_maker UNIQUE (tenant_id, id, maker_user_id);
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1'
+      AND t.relname = 'ext038_governance_proposals'
+      AND c.conname = 'chk_ext038_proposals_buyer_property'
+  ) THEN
+    ALTER TABLE atithi_product_v1.ext038_governance_proposals
+      ADD CONSTRAINT chk_ext038_proposals_buyer_property CHECK (maker_role <> 'BUYER' OR maker_property_id IS NOT NULL);
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1'
+      AND t.relname = 'ext038_governance_proposals'
+      AND c.conname = 'chk_ext038_proposals_buyer_domain'
+  ) THEN
+    ALTER TABLE atithi_product_v1.ext038_governance_proposals
+      ADD CONSTRAINT chk_ext038_proposals_buyer_domain CHECK (maker_role <> 'BUYER' OR domain_key LIKE 'BUYER_%');
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_ext038_governance_proposals_tenant_created
   ON atithi_product_v1.ext038_governance_proposals (tenant_id, created_at DESC, id DESC);
 
 CREATE INDEX IF NOT EXISTS idx_ext038_governance_proposals_tenant_domain
   ON atithi_product_v1.ext038_governance_proposals (tenant_id, domain_key, created_at DESC, id DESC);
+
+CREATE INDEX IF NOT EXISTS idx_ext038_governance_proposals_tenant_property_created
+  ON atithi_product_v1.ext038_governance_proposals (tenant_id, maker_property_id, created_at DESC, id DESC);
+
+CREATE OR REPLACE FUNCTION atithi_product_v1.ext038_guard_proposal_insert()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_role TEXT;
+  v_prop_id UUID;
+BEGIN
+  IF to_regclass('atithi_product_v1.users') IS NOT NULL THEN
+    SELECT u.role, u.property_id
+      INTO v_role, v_prop_id
+      FROM atithi_product_v1.users u
+     WHERE u.tenant_id = NEW.tenant_id
+       AND u.id = NEW.maker_user_id;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'EXT038_MAKER_USER_NOT_FOUND';
+    END IF;
+    IF v_role IS DISTINCT FROM NEW.maker_role THEN
+      RAISE EXCEPTION 'EXT038_MAKER_ROLE_MISMATCH: expected %, got %', v_role, NEW.maker_role;
+    END IF;
+    IF NEW.maker_role = 'BUYER' AND (v_prop_id IS NULL OR NEW.maker_property_id IS DISTINCT FROM v_prop_id) THEN
+      RAISE EXCEPTION 'EXT038_BUYER_PROPERTY_MISMATCH';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION atithi_product_v1.ext038_guard_proposal_insert() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS trg_ext038_governance_proposals_guard
+  ON atithi_product_v1.ext038_governance_proposals;
+CREATE TRIGGER trg_ext038_governance_proposals_guard
+  BEFORE INSERT ON atithi_product_v1.ext038_governance_proposals
+  FOR EACH ROW EXECUTE FUNCTION atithi_product_v1.ext038_guard_proposal_insert();
 
 DROP TRIGGER IF EXISTS trg_ext038_governance_proposals_immutable
   ON atithi_product_v1.ext038_governance_proposals;
@@ -226,7 +336,11 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.ext038_governance_decisions (
   checker_role        TEXT NOT NULL CHECK (checker_role IN ('ADMIN', 'BUYER')),
   decision            TEXT NOT NULL CHECK (decision IN ('APPROVED', 'REJECTED')),
   mfa_grant_id        TEXT NULL CHECK (
-    mfa_grant_id IS NULL OR char_length(btrim(mfa_grant_id)) BETWEEN 8 AND 128
+    mfa_grant_id IS NULL
+    OR (
+      char_length(btrim(mfa_grant_id)) BETWEEN 8 AND 128
+      AND mfa_grant_id !~ E'[\\r\\n\\t]'
+    )
   ),
   reason              TEXT NOT NULL CHECK (
     char_length(btrim(reason)) BETWEEN 5 AND 240
@@ -237,9 +351,18 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.ext038_governance_decisions (
   PRIMARY KEY (tenant_id, id),
   CONSTRAINT chk_ext038_governance_decisions_maker_checker
     CHECK (maker_user_id <> checker_user_id),
+  CONSTRAINT chk_ext038_governance_decisions_mfa_required
+    CHECK (
+      (checker_role <> 'ADMIN' AND decision <> 'APPROVED')
+      OR (
+        mfa_grant_id IS NOT NULL
+        AND char_length(btrim(mfa_grant_id)) BETWEEN 8 AND 128
+        AND mfa_grant_id !~ E'[\\r\\n\\t]'
+      )
+    ),
   CONSTRAINT fk_ext038_governance_decisions_proposal
-    FOREIGN KEY (tenant_id, proposal_id)
-    REFERENCES atithi_product_v1.ext038_governance_proposals (tenant_id, id)
+    FOREIGN KEY (tenant_id, proposal_id, maker_user_id)
+    REFERENCES atithi_product_v1.ext038_governance_proposals (tenant_id, id, maker_user_id)
     ON DELETE RESTRICT,
   CONSTRAINT fk_ext038_governance_decisions_maker
     FOREIGN KEY (tenant_id, maker_user_id)
@@ -249,11 +372,106 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.ext038_governance_decisions (
     REFERENCES atithi_product_v1.users (tenant_id, id)
 );
 
+-- Idempotent upgrade for `ext038_governance_decisions` composite FK & MFA CHECK
+DO $$
+DECLARE
+  v_fk_def TEXT;
+BEGIN
+  SELECT pg_get_constraintdef(c.oid)
+    INTO v_fk_def
+    FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+   WHERE n.nspname = 'atithi_product_v1'
+     AND t.relname = 'ext038_governance_decisions'
+     AND c.conname = 'fk_ext038_governance_decisions_proposal'
+   LIMIT 1;
+  IF v_fk_def IS NOT NULL AND v_fk_def NOT ILIKE '%maker_user_id%' THEN
+    ALTER TABLE atithi_product_v1.ext038_governance_decisions
+      DROP CONSTRAINT fk_ext038_governance_decisions_proposal;
+    ALTER TABLE atithi_product_v1.ext038_governance_decisions
+      ADD CONSTRAINT fk_ext038_governance_decisions_proposal
+      FOREIGN KEY (tenant_id, proposal_id, maker_user_id)
+      REFERENCES atithi_product_v1.ext038_governance_proposals (tenant_id, id, maker_user_id)
+      ON DELETE RESTRICT;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'atithi_product_v1'
+      AND t.relname = 'ext038_governance_decisions'
+      AND c.conname = 'chk_ext038_governance_decisions_mfa_required'
+  ) THEN
+    ALTER TABLE atithi_product_v1.ext038_governance_decisions
+      ADD CONSTRAINT chk_ext038_governance_decisions_mfa_required
+      CHECK (
+        (checker_role <> 'ADMIN' AND decision <> 'APPROVED')
+        OR (
+          mfa_grant_id IS NOT NULL
+          AND char_length(btrim(mfa_grant_id)) BETWEEN 8 AND 128
+          AND mfa_grant_id !~ E'[\\r\\n\\t]'
+        )
+      );
+  END IF;
+END $$;
+
 CREATE UNIQUE INDEX IF NOT EXISTS uq_ext038_governance_decisions_proposal
   ON atithi_product_v1.ext038_governance_decisions (tenant_id, proposal_id);
 
 CREATE INDEX IF NOT EXISTS idx_ext038_governance_decisions_tenant_created
   ON atithi_product_v1.ext038_governance_decisions (tenant_id, created_at DESC, id DESC);
+
+CREATE OR REPLACE FUNCTION atithi_product_v1.ext038_guard_decision_insert()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_checker_role TEXT;
+  v_checker_prop UUID;
+  v_prop_domain TEXT;
+  v_prop_maker_prop UUID;
+BEGIN
+  SELECT p.domain_key, p.maker_property_id
+    INTO v_prop_domain, v_prop_maker_prop
+    FROM atithi_product_v1.ext038_governance_proposals p
+   WHERE p.tenant_id = NEW.tenant_id
+     AND p.id = NEW.proposal_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'EXT038_PROPOSAL_NOT_FOUND';
+  END IF;
+  IF NEW.checker_role = 'BUYER' AND v_prop_domain NOT LIKE 'BUYER_%' THEN
+    RAISE EXCEPTION 'EXT038_BUYER_DOMAIN_FORBIDDEN';
+  END IF;
+
+  IF to_regclass('atithi_product_v1.users') IS NOT NULL THEN
+    SELECT u.role, u.property_id
+      INTO v_checker_role, v_checker_prop
+      FROM atithi_product_v1.users u
+     WHERE u.tenant_id = NEW.tenant_id
+       AND u.id = NEW.checker_user_id;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'EXT038_CHECKER_USER_NOT_FOUND';
+    END IF;
+    IF v_checker_role IS DISTINCT FROM NEW.checker_role THEN
+      RAISE EXCEPTION 'EXT038_CHECKER_ROLE_MISMATCH: expected %, got %', v_checker_role, NEW.checker_role;
+    END IF;
+    IF NEW.checker_role = 'BUYER' AND (v_checker_prop IS NULL OR v_checker_prop IS DISTINCT FROM v_prop_maker_prop) THEN
+      RAISE EXCEPTION 'EXT038_BUYER_PROPERTY_MISMATCH';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION atithi_product_v1.ext038_guard_decision_insert() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS trg_ext038_governance_decisions_guard
+  ON atithi_product_v1.ext038_governance_decisions;
+CREATE TRIGGER trg_ext038_governance_decisions_guard
+  BEFORE INSERT ON atithi_product_v1.ext038_governance_decisions
+  FOR EACH ROW EXECUTE FUNCTION atithi_product_v1.ext038_guard_decision_insert();
 
 DROP TRIGGER IF EXISTS trg_ext038_governance_decisions_immutable
   ON atithi_product_v1.ext038_governance_decisions;
@@ -277,45 +495,63 @@ CREATE POLICY tenant_isolation ON atithi_product_v1.ext038_governance_decisions
 REVOKE ALL ON TABLE atithi_product_v1.ext038_governance_decisions FROM PUBLIC;
 
 -- ============================================================================
--- 4. Guarded `pg_constraint` extension on `unified_approval_decisions`
+-- 4. Strictly additive guarded `pg_constraint` extension on `unified_approval_decisions`
 -- ============================================================================
 DO $$
 DECLARE
   v_conname TEXT;
-  v_def     TEXT;
+  v_has_ext038 BOOLEAN := false;
 BEGIN
-  SELECT c.conname, pg_get_constraintdef(c.oid)
-    INTO v_conname, v_def
-    FROM pg_constraint c
-    JOIN pg_class t ON t.oid = c.conrelid
-    JOIN pg_namespace n ON n.oid = t.relnamespace
-   WHERE n.nspname = 'atithi_product_v1'
-     AND t.relname = 'unified_approval_decisions'
-     AND c.contype = 'c'
-     AND pg_get_constraintdef(c.oid) ILIKE '%kind%'
-   LIMIT 1;
+  IF to_regclass('atithi_product_v1.unified_approval_decisions') IS NOT NULL THEN
+    SELECT EXISTS (
+      SELECT 1
+        FROM pg_constraint c
+        JOIN pg_class t ON t.oid = c.conrelid
+        JOIN pg_namespace n ON n.oid = t.relnamespace
+       WHERE n.nspname = 'atithi_product_v1'
+         AND t.relname = 'unified_approval_decisions'
+         AND c.conname = 'chk_unified_approval_decisions_kind'
+         AND pg_get_constraintdef(c.oid) ~ 'BOOKING_CORRECTION'
+         AND pg_get_constraintdef(c.oid) ~ 'WORKER_SWAP'
+         AND pg_get_constraintdef(c.oid) ~ 'SHIFT_QUOTE'
+         AND pg_get_constraintdef(c.oid) ~ 'GOVERNANCE_SETTING'
+         AND pg_get_constraintdef(c.oid) ~ 'FINANCE_CONTROL'
+         AND pg_get_constraintdef(c.oid) ~ 'EXT_038_GOVERNANCE'
+    ) INTO v_has_ext038;
 
-  IF v_conname IS NOT NULL AND v_def NOT ILIKE '%EXT_038_GOVERNANCE%' THEN
-    EXECUTE format(
-      'ALTER TABLE atithi_product_v1.unified_approval_decisions DROP CONSTRAINT %I',
-      v_conname
-    );
-    ALTER TABLE atithi_product_v1.unified_approval_decisions
-      ADD CONSTRAINT chk_unified_approval_decisions_kind CHECK (
-        kind IN (
-          'SHIFT_REPORT',
-          'DISPUTE',
-          'LATE_JOIN',
-          'EARLY_LEAVE',
-          'OVERSTAY_MINUTES',
-          'SAFETY_INCIDENT',
-          'WORKER_APPEAL',
-          'DPDP_REQUEST',
-          'GOVERNANCE_SETTING',
-          'FINANCE_CONTROL',
-          'EXT_038_GOVERNANCE'
-        )
-      );
+    IF NOT v_has_ext038 THEN
+      FOR v_conname IN
+        SELECT c.conname
+          FROM pg_constraint c
+          JOIN pg_class t ON t.oid = c.conrelid
+          JOIN pg_namespace n ON n.oid = t.relnamespace
+         WHERE n.nspname = 'atithi_product_v1'
+           AND t.relname = 'unified_approval_decisions'
+           AND c.contype = 'c'
+           AND pg_get_constraintdef(c.oid) ~ '\mkind\M'
+      LOOP
+        EXECUTE format(
+          'ALTER TABLE atithi_product_v1.unified_approval_decisions DROP CONSTRAINT %I',
+          v_conname
+        );
+      END LOOP;
+
+      ALTER TABLE atithi_product_v1.unified_approval_decisions
+        ADD CONSTRAINT chk_unified_approval_decisions_kind CHECK (
+          kind IN (
+            'BOOKING_CORRECTION',
+            'TENANT_FEATURE_FLAG',
+            'POLICY_APPROVAL',
+            'AGENCY_COMPLIANCE_DOC',
+            'DISPUTE_RESOLUTION',
+            'WORKER_SWAP',
+            'SHIFT_QUOTE',
+            'GOVERNANCE_SETTING',
+            'FINANCE_CONTROL',
+            'EXT_038_GOVERNANCE'
+          )
+        );
+    END IF;
   END IF;
 END $$;
 
@@ -327,6 +563,8 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_runtime') THEN
     GRANT USAGE ON SCHEMA atithi_product_v1 TO app_runtime;
     GRANT EXECUTE ON FUNCTION atithi_product_v1.require_tenant_id() TO app_runtime;
+    GRANT EXECUTE ON FUNCTION atithi_product_v1.ext038_guard_proposal_insert() TO app_runtime;
+    GRANT EXECUTE ON FUNCTION atithi_product_v1.ext038_guard_decision_insert() TO app_runtime;
 
     REVOKE ALL ON TABLE
       atithi_product_v1.ext038_ops_records,

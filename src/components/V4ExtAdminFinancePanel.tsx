@@ -57,12 +57,12 @@ export function V4ExtAdminFinancePanel({
   const [activeTab, setActiveTab] = useState<V4ExtAdminFinanceTab>(initialTab);
   const [records, setRecords] = useState<Ext038RecordItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [exportInfo, setExportInfo] = useState<Ext038ExportResult | null>(null);
-  const [targetRef, setTargetRef] = useState('DBT-BATCH-2026-12');
+  const [targetRef, setTargetRef] = useState('');
   const [summaryText, setSummaryText] = useState('');
 
   const mountedRef = useRef(true);
@@ -81,7 +81,10 @@ export function V4ExtAdminFinancePanel({
 
   const loadData = useCallback(
     async (cursor?: string | null) => {
-      if (!isAuthorized) return;
+      if (!isAuthorized) {
+        setLoading(false);
+        return;
+      }
       abortRef.current?.abort();
       const ctrl = new AbortController();
       abortRef.current = ctrl;
@@ -138,9 +141,14 @@ export function V4ExtAdminFinancePanel({
 
   const handleProviderCheck = async () => {
     setErrorMsg(null);
+    const cleanRef = targetRef.trim();
+    if (!cleanRef) {
+      setErrorMsg(common.providerTargetRequired);
+      return;
+    }
     const out = await checkExt038ProviderGate({
       providerAction: 'PAYOUT_BATCH_EXECUTE',
-      targetRef: targetRef.trim() || 'BATCH-01',
+      targetRef: cleanRef,
       authToken,
       onSessionRevoked: onCurrentSessionRevoked,
     });
@@ -309,7 +317,7 @@ export function V4ExtAdminFinancePanel({
                 onChange={(e) => setSummaryText(e.target.value)}
                 className="flex-1 min-w-[200px] min-h-11 px-3 rounded-[var(--ao-radius-button)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-sm text-[var(--ao-ink)]"
               />
-              <Button type="submit" variant="primary" size="md" className="min-h-11" disabled={submitting || summaryText.trim().length < 3}>
+              <Button type="submit" variant="primary" size="md" className="min-h-11" disabled={submitting || !targetRef.trim() || summaryText.trim().length < 3}>
                 {submitting ? common.savingLabel : common.logRecordBtn}
               </Button>
             </div>

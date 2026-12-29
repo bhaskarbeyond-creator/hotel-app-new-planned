@@ -1,5 +1,5 @@
 /**
- * AtithiOps V15.08 — Wave V4-09-EXT-038-ISOLATED: Final 38-Destination Operations & Governance API
+ * AtithiOps V15.08 — Wave V4-09-EXT-038-ISOLATED: Final 37-Destination Operations & Governance API
  *
  * Mounted under `/api/v1/ext-038/*`:
  *   - GET  /api/v1/ext-038/overview               (4-role scoped summary of EXT-038 destinations)
@@ -107,13 +107,12 @@ export const EXT038_DESTINATION_MAP: Readonly<Record<string, { role: StrictFourR
   'buyer.agencies.agreements': { role: 'BUYER', domain: 'BUYER_RELATIONS' },
   'buyer.agencies.restrictions': { role: 'BUYER', domain: 'BUYER_RELATIONS' },
 
-  // AGENCY (6 across 2 domains)
+  // AGENCY (5 across 2 domains — agency.standby.pool belongs to H.2 Standby Pool)
   'agency.vault.gst': { role: 'AGENCY', domain: 'AGENCY_COMPLIANCE' },
   'agency.onboarding.kyb': { role: 'AGENCY', domain: 'AGENCY_COMPLIANCE' },
   'agency.onboarding.bank': { role: 'AGENCY', domain: 'AGENCY_COMPLIANCE' },
   'agency.disputes.appeals': { role: 'AGENCY', domain: 'AGENCY_RELIABILITY' },
   'agency.settlements.summary': { role: 'AGENCY', domain: 'AGENCY_RELIABILITY' },
-  'agency.standby.pool': { role: 'AGENCY', domain: 'AGENCY_RELIABILITY' },
 
   // WORKER (5 across 1 domain)
   'worker.appeals.resolved': { role: 'WORKER', domain: 'WORKER_RIGHTS' },
@@ -505,11 +504,20 @@ async function ensureRestrictedDbRole(
     if (txRole) {
       const client = await pool.connect();
       try {
+        await client.query('BEGIN');
         await client.query(`SET LOCAL ROLE ${txRole}`);
         const q = await client.query(
           `SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user LIMIT 1`
         );
         row = q.rows[0] as { rolsuper?: unknown; rolbypassrls?: unknown } | undefined;
+        await client.query('COMMIT');
+      } catch (err) {
+        try {
+          await client.query('ROLLBACK');
+        } catch {
+          // Ignore rollback failure on closed connection
+        }
+        throw err;
       } finally {
         client.release();
       }
@@ -529,6 +537,33 @@ async function ensureRestrictedDbRole(
   } catch {
     return 'unavailable';
   }
+}
+
+async function resolveBuyerPropertyScope(
+  ctx: RemainingOps038ApiContext,
+  principal: { tenantId: string; userId: string; role: StrictFourRole }
+): Promise<{ ok: true; propertyId: string | null } | { ok: false; status: 403; code: string; error: string }> {
+  if (principal.role !== 'BUYER') {
+    return { ok: true, propertyId: null };
+  }
+  const userRec = await ctx.productApiCtx.repository.getUserById(
+    principal.tenantId,
+    principal.userId
+  );
+  if (
+    !userRec ||
+    userRec.role !== 'BUYER' ||
+    !userRec.propertyId ||
+    !STRICT_UUID_REGEX.test(userRec.propertyId)
+  ) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'BUYER_PROPERTY_REQUIRED',
+      error: 'BUYER principal must be bound to a valid property scope',
+    };
+  }
+  return { ok: true, propertyId: userRec.propertyId.toLowerCase() };
 }
 
 async function requireSafePool(
@@ -919,6 +954,15 @@ export async function handleRemainingOps038Route(
         sendErr(res, 400, 'INVALID_TARGET_REF', 'targetRef contains invalid characters');
         return true;
       }
+      if (containsForbiddenPiiOrSecret038(targetRef)) {
+        sendErr(
+          res,
+          400,
+          'PII_OR_SECRET_FORBIDDEN',
+          'targetRef must not contain raw phone, Aadhaar, PAN, email, GPS, or secret patterns'
+        );
+        return true;
+      }
 
       const safeSummary = validateSafeExt038Text(d.summaryText, 'summaryText', 3);
       if (!safeSummary.ok) {
@@ -953,6 +997,15 @@ export async function handleRemainingOps038Route(
       const idemKey = d.idempotencyKey.trim();
       if (CONTROL_CHARS_REGEX.test(idemKey) || idemKey.length < 4) {
         sendErr(res, 400, 'INVALID_IDEMPOTENCY_KEY', 'Valid idempotencyKey required');
+        return true;
+      }
+      if (containsForbiddenPiiOrSecret038(idemKey)) {
+        sendErr(
+          res,
+          400,
+          'PII_OR_SECRET_FORBIDDEN',
+          'idempotencyKey must not contain raw PII or secret patterns'
+        );
         return true;
       }
 
@@ -1086,6 +1139,12 @@ export async function handleRemainingOps038Route(
       return true;
     }
 
+    const buyerScope = await resolveBuyerPropertyScope(ctx, principal);
+    if (!buyerScope.ok) {
+      sendErr(res, buyerScope.status, buyerScope.code, buyerScope.error);
+      return true;
+    }
+
     if (method === 'GET') {
       const kp = parseKeysetParams(parsedUrl.searchParams, PROPOSALS_SORT_ALLOWLIST, 'createdAt');
       if (!kp.ok) {
@@ -1109,6 +1168,8 @@ export async function handleRemainingOps038Route(
         if (role === 'BUYER') {
           filters.push(`p.maker_role = 'BUYER'`);
           filters.push(`p.domain_key LIKE 'BUYER_%'`);
+          params.push(buyerScope.propertyId);
+          filters.push(`p.maker_property_id = $${params.length}::uuid`);
         }
         if (domainKey) {
           params.push(domainKey);
@@ -1120,8 +1181,9 @@ export async function handleRemainingOps038Route(
         const limitIdx = params.length;
 
         const q = await c.query(
-          `SELECT p.id, p.tenant_id, p.maker_user_id, p.maker_role, p.domain_key,
-                  p.destination_id, p.action_code, p.target_ref, p.amount_paise::text AS amount_paise_text,
+          `SELECT p.id, p.tenant_id, p.maker_user_id, p.maker_role, p.maker_property_id,
+                  p.domain_key, p.destination_id, p.action_code, p.target_ref,
+                  p.amount_paise::text AS amount_paise_text,
                   p.worker_fee_paise, p.settlement_channel, p.reason, p.proposal_sha256,
                   p.created_at::text AS created_at_text,
                   d.decision, d.checker_user_id, d.mfa_grant_id,
@@ -1154,6 +1216,7 @@ export async function handleRemainingOps038Route(
               tenantId: String(r.tenant_id).toLowerCase(),
               makerUserId: makerId,
               makerRole: String(r.maker_role),
+              makerPropertyId: r.maker_property_id ? String(r.maker_property_id).toLowerCase() : null,
               domainKey: String(r.domain_key),
               destinationId: String(r.destination_id),
               actionCode: String(r.action_code),
@@ -1169,7 +1232,7 @@ export async function handleRemainingOps038Route(
               decidedAt: r.decided_at_text ? toIsoString(r.decided_at_text) : null,
               createdAt: toIsoString(r.created_at_text),
               canDecide: status === 'PENDING' && makerId !== principal.userId,
-              requiresMfaStepUp: role === 'ADMIN',
+              requiresMfaStepUp: role === 'ADMIN' || status === 'PENDING',
             };
           }),
           nextCursor,
@@ -1231,6 +1294,15 @@ export async function handleRemainingOps038Route(
         sendErr(res, 400, 'INVALID_TARGET_REF', 'Invalid targetRef format');
         return true;
       }
+      if (containsForbiddenPiiOrSecret038(targetRef)) {
+        sendErr(
+          res,
+          400,
+          'PII_OR_SECRET_FORBIDDEN',
+          'targetRef must not contain raw phone, Aadhaar, PAN, email, GPS, or secret patterns'
+        );
+        return true;
+      }
 
       const amountPaiseStr = (d.amountPaise ?? '0').trim();
       if (!BIGINT_STR_REGEX.test(amountPaiseStr)) {
@@ -1245,10 +1317,25 @@ export async function handleRemainingOps038Route(
       }
 
       const idemKey = d.idempotencyKey.trim();
+      if (CONTROL_CHARS_REGEX.test(idemKey) || idemKey.length < 4) {
+        sendErr(res, 400, 'INVALID_IDEMPOTENCY_KEY', 'Valid idempotencyKey required');
+        return true;
+      }
+      if (containsForbiddenPiiOrSecret038(idemKey)) {
+        sendErr(
+          res,
+          400,
+          'PII_OR_SECRET_FORBIDDEN',
+          'idempotencyKey must not contain raw PII or secret patterns'
+        );
+        return true;
+      }
+
       const proposalSha256 = sha256Hex(
         JSON.stringify({
           tenantId: principal.tenantId,
           makerUserId: principal.userId,
+          makerPropertyId: buyerScope.propertyId,
           destinationId: d.destinationId,
           actionCode: d.actionCode,
           targetRef,
@@ -1263,8 +1350,8 @@ export async function handleRemainingOps038Route(
 
       const out: PropOut = await withTenantTx(pool, txCtx, async (c) => {
         const existing = await c.query(
-          `SELECT id, tenant_id, maker_user_id, maker_role, domain_key, destination_id,
-                  action_code, target_ref, amount_paise::text AS amount_paise_text,
+          `SELECT id, tenant_id, maker_user_id, maker_role, maker_property_id, domain_key,
+                  destination_id, action_code, target_ref, amount_paise::text AS amount_paise_text,
                   reason, proposal_sha256, created_at::text AS created_at_text
              FROM atithi_product_v1.ext038_governance_proposals
             WHERE tenant_id = $1::uuid AND maker_user_id = $2::uuid AND idempotency_key = $3`,
@@ -1283,6 +1370,7 @@ export async function handleRemainingOps038Route(
               tenantId: String(ex.tenant_id).toLowerCase(),
               makerUserId: String(ex.maker_user_id).toLowerCase(),
               makerRole: String(ex.maker_role),
+              makerPropertyId: ex.maker_property_id ? String(ex.maker_property_id).toLowerCase() : null,
               domainKey: String(ex.domain_key),
               destinationId: String(ex.destination_id),
               actionCode: String(ex.action_code),
@@ -1301,18 +1389,19 @@ export async function handleRemainingOps038Route(
         const propId = crypto.randomUUID();
         const ins = await c.query(
           `INSERT INTO atithi_product_v1.ext038_governance_proposals
-             (tenant_id, id, maker_user_id, maker_role, domain_key, destination_id,
-              action_code, target_ref, amount_paise, worker_fee_paise, settlement_channel,
-              reason, proposal_sha256, idempotency_key)
-           VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6,
-                   $7, $8, $9::bigint, 0, 'DIRECT_BANK_DBT',
-                   $10, $11, $12)
+             (tenant_id, id, maker_user_id, maker_role, maker_property_id, domain_key,
+              destination_id, action_code, target_ref, amount_paise, worker_fee_paise,
+              settlement_channel, reason, proposal_sha256, idempotency_key)
+           VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6,
+                   $7, $8, $9, $10::bigint, 0,
+                   'DIRECT_BANK_DBT', $11, $12, $13)
            RETURNING id, created_at::text AS created_at_text`,
           [
             principal.tenantId,
             propId,
             principal.userId,
             role,
+            buyerScope.propertyId,
             destMeta.domain,
             d.destinationId,
             d.actionCode,
@@ -1332,6 +1421,7 @@ export async function handleRemainingOps038Route(
             tenantId: principal.tenantId,
             makerUserId: principal.userId,
             makerRole: role,
+            makerPropertyId: buyerScope.propertyId,
             domainKey: destMeta.domain,
             destinationId: d.destinationId,
             actionCode: d.actionCode,
@@ -1369,6 +1459,12 @@ export async function handleRemainingOps038Route(
     }
     if (role !== 'ADMIN' && role !== 'BUYER') {
       sendErr(res, 403, 'FORBIDDEN', 'Only ADMIN or BUYER Checker may decide proposals');
+      return true;
+    }
+
+    const buyerScope = await resolveBuyerPropertyScope(ctx, principal);
+    if (!buyerScope.ok) {
+      sendErr(res, buyerScope.status, buyerScope.code, buyerScope.error);
       return true;
     }
 
@@ -1411,9 +1507,11 @@ export async function handleRemainingOps038Route(
     const outcome: DecideOutcome = await withTenantTx(pool, txCtx, async (c) => {
       const nowMs = ctx.productApiCtx.nowMs();
       const propRes = await c.query(
-        `SELECT id, tenant_id, maker_user_id, maker_role, domain_key, destination_id, action_code, target_ref
+        `SELECT id, tenant_id, maker_user_id, maker_role, maker_property_id,
+                domain_key, destination_id, action_code, target_ref
            FROM atithi_product_v1.ext038_governance_proposals
-          WHERE tenant_id = $1::uuid AND id = $2::uuid`,
+          WHERE tenant_id = $1::uuid AND id = $2::uuid
+          FOR UPDATE`,
         [principal.tenantId, proposalId]
       );
       if (propRes.rows.length === 0) {
@@ -1423,9 +1521,12 @@ export async function handleRemainingOps038Route(
       const prop = propRes.rows[0];
       const makerUserId = String(prop.maker_user_id).toLowerCase();
       const domainKey = String(prop.domain_key);
+      const makerPropertyId = prop.maker_property_id ? String(prop.maker_property_id).toLowerCase() : null;
 
-      if (role === 'BUYER' && !domainKey.startsWith('BUYER_')) {
-        return { kind: 'FORBIDDEN_SCOPE' };
+      if (role === 'BUYER') {
+        if (!domainKey.startsWith('BUYER_') || !makerPropertyId || makerPropertyId !== buyerScope.propertyId) {
+          return { kind: 'FORBIDDEN_SCOPE' };
+        }
       }
 
       const existingDec = await c.query(
@@ -1445,7 +1546,7 @@ export async function handleRemainingOps038Route(
       }
 
       let mfaGrantId: string | null = null;
-      if (role === 'ADMIN') {
+      if (role === 'ADMIN' || decision === 'APPROVED') {
         const mfaRes = await consumeAdminMfaStepUp(
           req,
           ctx,
@@ -1539,7 +1640,7 @@ export async function handleRemainingOps038Route(
       return true;
     }
     if (outcome.kind === 'FORBIDDEN_SCOPE') {
-      sendErr(res, 403, 'FORBIDDEN', 'Role scope cannot decide this domain proposal');
+      sendErr(res, 403, 'FORBIDDEN', 'Role or property scope cannot decide this proposal');
       return true;
     }
     if (outcome.kind === 'ALREADY_DECIDED') {
@@ -1682,6 +1783,21 @@ export async function handleRemainingOps038Route(
     const parsed = providerExecuteSchema.safeParse(bodyRes.value);
     if (!parsed.success) {
       sendErr(res, 400, 'INVALID_PAYLOAD', 'Invalid provider execution check payload');
+      return true;
+    }
+
+    const targetRef = parsed.data.targetRef.trim();
+    if (!TARGET_REF_REGEX.test(targetRef)) {
+      sendErr(res, 400, 'INVALID_TARGET_REF', 'targetRef contains invalid characters');
+      return true;
+    }
+    if (containsForbiddenPiiOrSecret038(targetRef)) {
+      sendErr(
+        res,
+        400,
+        'PII_OR_SECRET_FORBIDDEN',
+        'targetRef must not contain raw phone, Aadhaar, PAN, email, GPS, or secret patterns'
+      );
       return true;
     }
 

@@ -62,6 +62,8 @@ const MIGRATION_038_PATH = path.resolve(
 );
 
 const TENANT_A = 'f1000000-0000-4000-8000-0000000000a1';
+const PROPERTY_A = 'f1000000-0000-4000-8000-0000000000b1';
+const PROPERTY_B = 'f1000000-0000-4000-8000-0000000000b2';
 const ADMIN_A1 = 'f1000000-0000-4000-8000-000000000001';
 const ADMIN_A2 = 'f1000000-0000-4000-8000-000000000002';
 const BUYER_A1 = 'f1000000-0000-4000-8000-000000000003';
@@ -70,6 +72,8 @@ const AGENCY_A1 = 'f1000000-0000-4000-8000-000000000005';
 const AGENCY_A2 = 'f1000000-0000-4000-8000-000000000006';
 const WORKER_A1 = 'f1000000-0000-4000-8000-000000000007';
 const WORKER_A2 = 'f1000000-0000-4000-8000-000000000008';
+const BUYER_B1 = 'f1000000-0000-4000-8000-000000000009';
+const BUYER_UNASSIGNED = 'f1000000-0000-4000-8000-00000000000a';
 
 function readMigration038Sql(): string {
   return fs.readFileSync(MIGRATION_038_PATH, 'utf8');
@@ -146,6 +150,29 @@ test('[EXT038-MIG-01] Migration 038_v4_09_ext_remaining.sql is double-apply idem
   assert.match(sql, /CHECK\s*\(\s*maker_user_id\s*<>\s*checker_user_id\s*\)/i);
   assert.match(sql, /ON\s+DELETE\s+RESTRICT/i);
   assert.match(sql, /EXT_038_GOVERNANCE/);
+
+  // P0-01: Strictly additive union CHECK preserving ALL prior kinds + EXT_038_GOVERNANCE
+  for (const kind of [
+    'BOOKING_CORRECTION',
+    'TENANT_FEATURE_FLAG',
+    'POLICY_APPROVAL',
+    'AGENCY_COMPLIANCE_DOC',
+    'DISPUTE_RESOLUTION',
+    'WORKER_SWAP',
+    'SHIFT_QUOTE',
+    'GOVERNANCE_SETTING',
+    'FINANCE_CONTROL',
+    'EXT_038_GOVERNANCE',
+  ]) {
+    assert.ok(sql.includes(`'${kind}'`), `038_ SQL missing unified approval kind ${kind}`);
+  }
+
+  // P0-03 & P0-05: Composite 3-column FK, non-NULL MFA CHECK, BUYER property binding & user-role triggers
+  assert.match(sql, /FOREIGN\s+KEY\s*\(\s*tenant_id,\s*proposal_id,\s*maker_user_id\s*\)\s*REFERENCES\s+atithi_product_v1\.ext038_governance_proposals\s*\(\s*tenant_id,\s*id,\s*maker_user_id\s*\)/i);
+  assert.match(sql, /chk_ext038_governance_decisions_mfa_required/i);
+  assert.match(sql, /ext038_guard_proposal_insert/i);
+  assert.match(sql, /ext038_guard_decision_insert/i);
+  assert.match(sql, /maker_property_id\s+UUID/i);
 });
 
 test('[EXT038-MIG-02] Migration 038 enforces FORCE RLS, require_tenant_id(), deny_row_mutation() incl. TRUNCATE, and app_runtime SELECT+INSERT only', () => {
@@ -216,8 +243,10 @@ test('[EXT038-MIG-03] Migration 038 underscore-aware PII & secret column scan ha
 // 2. Pure Sanitizer, Formula-Safe CSV & Draft PDF Unit Tests
 // ============================================================================
 
-test('[EXT038-UNIT-01] Sanitizer rejects Indic/Devanagari/Telugu phones, Aadhaar, PAN, GPS, secrets & control chars', () => {
-  assert.equal(EXT038_DESTINATION_IDS.length, 38);
+test('[EXT038-UNIT-01] Sanitizer rejects Indic/Devanagari/Telugu phones, Aadhaar, PAN, GPS, secrets & control chars, and covers 37 deduplicated IDs', () => {
+  assert.equal(EXT038_DESTINATION_IDS.length, 37);
+  assert.equal(new Set(EXT038_DESTINATION_IDS).size, 37);
+  assert.equal(EXT038_DESTINATION_IDS.includes('agency.standby.pool'), false);
   assert.equal(validateSafeExt038Text('Approved rate card ceiling review for banquet', 'summary', 3).ok, true);
   assert.equal(validateSafeExt038Text('Bad\nnewline', 'summary', 3).ok, false);
   assert.equal(validateSafeExt038Text('Geo 17.6868, 83.2185 loc', 'summary', 3).ok, false);
@@ -289,6 +318,7 @@ interface MockProposalRow {
   tenant_id: string;
   maker_user_id: string;
   maker_role: string;
+  maker_property_id: string | null;
   domain_key: string;
   destination_id: string;
   action_code: string;
@@ -319,11 +349,13 @@ interface MockDecisionRow {
 function createMockExt038Pool() {
   const role = { rolsuper: false, rolbypassrls: false };
   let failQueries = false;
+  let failRoleCheck = false;
 
   const records: MockRecordRow[] = [];
   const proposals: MockProposalRow[] = [];
   const decisions: MockDecisionRow[] = [];
   const unifiedDecisions: Array<Record<string, unknown>> = [];
+  const txHistory: string[] = [];
 
   let seq = 0;
   function nextTs(): string {
@@ -357,13 +389,15 @@ function createMockExt038Pool() {
   }
 
   async function runQuery(sql: string, params: unknown[] = []) {
-    if (failQueries) throw new Error('MOCK_DB_UNAVAILABLE');
     const q = sql.trim();
-
     if (/^(BEGIN|COMMIT|ROLLBACK|SET LOCAL)/i.test(q) || /^SELECT\s+set_config\s*\(/i.test(q)) {
+      txHistory.push(q);
       return { rows: [], rowCount: 0 };
     }
+    if (failQueries) throw new Error('MOCK_DB_UNAVAILABLE');
     if (/FROM pg_roles/i.test(q)) {
+      txHistory.push(q);
+      if (failRoleCheck) throw new Error('MOCK_ROLE_CHECK_FAIL');
       return { rows: [{ rolsuper: role.rolsuper, rolbypassrls: role.rolbypassrls }], rowCount: 1 };
     }
     if (/COUNT\(\*\)::int AS record_count/i.test(q)) {
@@ -486,16 +520,17 @@ function createMockExt038Pool() {
         id: String(params[1]).toLowerCase(),
         maker_user_id: String(params[2]).toLowerCase(),
         maker_role: String(params[3]),
-        domain_key: String(params[4]),
-        destination_id: String(params[5]),
-        action_code: String(params[6]),
-        target_ref: String(params[7]),
-        amount_paise_text: String(params[8]),
+        maker_property_id: params[4] ? String(params[4]).toLowerCase() : null,
+        domain_key: String(params[5]),
+        destination_id: String(params[6]),
+        action_code: String(params[7]),
+        target_ref: String(params[8]),
+        amount_paise_text: String(params[9]),
         worker_fee_paise: 0,
         settlement_channel: 'DIRECT_BANK_DBT',
-        reason: String(params[9]),
-        proposal_sha256: String(params[10]),
-        idempotency_key: String(params[11]),
+        reason: String(params[10]),
+        proposal_sha256: String(params[11]),
+        idempotency_key: String(params[12]),
         created_at_text: nextTs(),
       };
       proposals.push(row);
@@ -505,13 +540,17 @@ function createMockExt038Pool() {
     if (/FROM atithi_product_v1\.ext038_governance_proposals p\s+LEFT JOIN atithi_product_v1\.ext038_governance_decisions d/i.test(q)) {
       const tenantId = String(params[0]).toLowerCase();
       const buyerOnly = /p\.maker_role = 'BUYER'/i.test(q);
-      const domainFilter = /p\.domain_key = \$2/i.test(q) ? String(params[1]) : null;
+      const propMatch = /p\.maker_property_id = \$(\d+)::uuid/i.exec(q);
+      const propertyFilter = propMatch ? String(params[Number(propMatch[1]) - 1]).toLowerCase() : null;
+      const domMatch = /p\.domain_key = \$(\d+)/i.exec(q);
+      const domainFilter = domMatch ? String(params[Number(domMatch[1]) - 1]) : null;
       const limit = Number(params[params.length - 1]);
       const joined = proposals
         .filter(
           (p) =>
             p.tenant_id === tenantId &&
             (!buyerOnly || p.maker_role === 'BUYER') &&
+            (!propertyFilter || p.maker_property_id === propertyFilter) &&
             (!domainFilter || p.domain_key === domainFilter)
         )
         .map((p) => {
@@ -589,12 +628,16 @@ function createMockExt038Pool() {
     proposals,
     decisions,
     unifiedDecisions,
+    txHistory,
     setRole(opts: { rolsuper?: boolean; rolbypassrls?: boolean }) {
       role.rolsuper = opts.rolsuper ?? false;
       role.rolbypassrls = opts.rolbypassrls ?? false;
     },
     setFailQueries(v: boolean) {
       failQueries = v;
+    },
+    setFailRoleCheck(v: boolean) {
+      failRoleCheck = v;
     },
     seedManyRecords(ownerUserId: string, surfaceRole: string, domainKey: string, destinationId: string, count: number) {
       for (let i = 0; i < count; i += 1) {
@@ -626,6 +669,7 @@ function createMockExt038Pool() {
 async function createTestServer(opts: {
   pool: QueryablePool | null;
   envMap?: Record<string, string | undefined>;
+  txRole?: 'app_runtime';
 }) {
   let nowMs = Date.parse('2026-12-29T07:30:00.000Z');
   const mfaKeyMaterial = resolveAdminMfaKeyMaterial({
@@ -637,15 +681,24 @@ async function createTestServer(opts: {
     keyMaterial: mfaKeyMaterial,
   });
 
-  const users: Array<{ id: string; tenantId: string; role: ProductRole; email: string; displayName: string }> = [
-    { id: ADMIN_A1, tenantId: TENANT_A, role: 'ADMIN', email: 'admin1@tenant.test', displayName: 'Admin One' },
-    { id: ADMIN_A2, tenantId: TENANT_A, role: 'ADMIN', email: 'admin2@tenant.test', displayName: 'Admin Two' },
-    { id: BUYER_A1, tenantId: TENANT_A, role: 'BUYER', email: 'buyer1@tenant.test', displayName: 'Buyer One' },
-    { id: BUYER_A2, tenantId: TENANT_A, role: 'BUYER', email: 'buyer2@tenant.test', displayName: 'Buyer Two' },
-    { id: AGENCY_A1, tenantId: TENANT_A, role: 'AGENCY', email: 'agency1@tenant.test', displayName: 'Agency One' },
-    { id: AGENCY_A2, tenantId: TENANT_A, role: 'AGENCY', email: 'agency2@tenant.test', displayName: 'Agency Two' },
-    { id: WORKER_A1, tenantId: TENANT_A, role: 'WORKER', email: 'worker1@tenant.test', displayName: 'Worker One' },
-    { id: WORKER_A2, tenantId: TENANT_A, role: 'WORKER', email: 'worker2@tenant.test', displayName: 'Worker Two' },
+  const users: Array<{
+    id: string;
+    tenantId: string;
+    role: ProductRole;
+    email: string;
+    displayName: string;
+    propertyId: string | null;
+  }> = [
+    { id: ADMIN_A1, tenantId: TENANT_A, role: 'ADMIN', email: 'admin1@tenant.test', displayName: 'Admin One', propertyId: null },
+    { id: ADMIN_A2, tenantId: TENANT_A, role: 'ADMIN', email: 'admin2@tenant.test', displayName: 'Admin Two', propertyId: null },
+    { id: BUYER_A1, tenantId: TENANT_A, role: 'BUYER', email: 'buyer1@tenant.test', displayName: 'Buyer One', propertyId: PROPERTY_A },
+    { id: BUYER_A2, tenantId: TENANT_A, role: 'BUYER', email: 'buyer2@tenant.test', displayName: 'Buyer Two', propertyId: PROPERTY_A },
+    { id: BUYER_B1, tenantId: TENANT_A, role: 'BUYER', email: 'buyerb1@tenant.test', displayName: 'Buyer OtherProp', propertyId: PROPERTY_B },
+    { id: BUYER_UNASSIGNED, tenantId: TENANT_A, role: 'BUYER', email: 'buyer0@tenant.test', displayName: 'Buyer Unassigned', propertyId: null },
+    { id: AGENCY_A1, tenantId: TENANT_A, role: 'AGENCY', email: 'agency1@tenant.test', displayName: 'Agency One', propertyId: null },
+    { id: AGENCY_A2, tenantId: TENANT_A, role: 'AGENCY', email: 'agency2@tenant.test', displayName: 'Agency Two', propertyId: null },
+    { id: WORKER_A1, tenantId: TENANT_A, role: 'WORKER', email: 'worker1@tenant.test', displayName: 'Worker One', propertyId: null },
+    { id: WORKER_A2, tenantId: TENANT_A, role: 'WORKER', email: 'worker2@tenant.test', displayName: 'Worker Two', propertyId: null },
   ];
 
   const repo = createInMemoryProductRepository({
@@ -655,7 +708,7 @@ async function createTestServer(opts: {
       email: u.email,
       role: u.role,
       displayName: u.displayName,
-      propertyId: null,
+      propertyId: u.propertyId,
       passwordHash: 'test-only-unused-hash',
     })),
   });
@@ -742,6 +795,7 @@ async function createTestServer(opts: {
   const ctx: RemainingOps038ApiContext = {
     productApiCtx,
     pool: opts.pool,
+    txRole: opts.txRole,
     envLookup: (key) => envData[key],
   };
 
@@ -1056,7 +1110,46 @@ test('[EXT038-HTTP-02] Dual-control proposals: Maker!=Checker enforced BEFORE si
     assert.equal(alreadyRes.status, 409);
     assert.equal(alreadyRes.body.code, 'ALREADY_DECIDED');
 
-    // 6. BUYER Maker != Checker proposal & decide flow
+    // 6. P0-03 & P0-05: BUYER Maker != Checker with property scope + MFA on APPROVED (optional on REJECTED)
+    const buyerB1 = srv.authByUser.get(BUYER_B1)!;
+    const buyerUnassigned = srv.authByUser.get(BUYER_UNASSIGNED)!;
+
+    // Enroll BUYER_A2 in MFA for APPROVED step-up
+    const buyerEnrolled = await srv.mfaService.beginEnrollment({
+      tenantId: TENANT_A,
+      userId: BUYER_A2,
+      issuer: 'AtithiOps',
+      accountLabel: 'buyer2@tenant.test',
+      sessionDigest: buyer2.sessionDigest,
+      nowMs: srv.getNowMs(),
+    });
+    const buyerSeed = base32Decode(buyerEnrolled.secretBase32);
+    await srv.mfaService.confirmEnrollment({
+      tenantId: TENANT_A,
+      userId: BUYER_A2,
+      sessionDigest: buyer2.sessionDigest,
+      sessionExpiresAt: new Date(srv.getNowMs() + 3600_000).toISOString(),
+      enrollmentToken: buyerEnrolled.enrollmentToken,
+      code: generateTotpCode(buyerSeed, srv.getNowMs()),
+      nowMs: srv.getNowMs(),
+    });
+
+    // Unassigned BUYER (propertyId: null) fails closed -> 403 BUYER_PROPERTY_REQUIRED
+    const unassignedProp = await reqJson(`${srv.baseUrl}/api/v1/ext-038/proposals`, {
+      method: 'POST',
+      token: buyerUnassigned.token,
+      jsonBody: {
+        destinationId: 'buyer.approvals.early-release',
+        actionCode: 'BUYER_EARLY_RELEASE',
+        targetRef: 'SHIFT-REL-09',
+        amountPaise: '0',
+        reason: 'Guest event wrapped early by unassigned account',
+        idempotencyKey: 'buyer-unassigned-1',
+      },
+    });
+    assert.equal(unassignedProp.status, 403);
+    assert.equal(unassignedProp.body.code, 'BUYER_PROPERTY_REQUIRED');
+
     const bProp = await reqJson(`${srv.baseUrl}/api/v1/ext-038/proposals`, {
       method: 'POST',
       token: buyer1.token,
@@ -1070,14 +1163,82 @@ test('[EXT038-HTTP-02] Dual-control proposals: Maker!=Checker enforced BEFORE si
       },
     });
     assert.equal(bProp.status, 201);
-    const bPropId = String((bProp.body.proposal as Record<string, unknown>).id);
+    const bPropObj = bProp.body.proposal as Record<string, unknown>;
+    assert.equal(bPropObj.makerPropertyId, PROPERTY_A);
+    const bPropId = String(bPropObj.id);
 
-    const buyerDecide = await reqJson(`${srv.baseUrl}/api/v1/ext-038/proposals/${bPropId}/decide`, {
+    // Cross-property BUYER_B1 cannot see or decide PROPERTY_A proposal
+    const buyerB1List = await reqJson(`${srv.baseUrl}/api/v1/ext-038/proposals`, {
+      token: buyerB1.token,
+    });
+    assert.equal(buyerB1List.status, 200);
+    assert.equal((buyerB1List.body.items as unknown[]).length, 0);
+
+    const buyerB1Decide = await reqJson(`${srv.baseUrl}/api/v1/ext-038/proposals/${bPropId}/decide`, {
+      method: 'POST',
+      token: buyerB1.token,
+      jsonBody: { decision: 'REJECTED', reason: 'Cross property attempt' },
+    });
+    assert.equal(buyerB1Decide.status, 403);
+
+    // BUYER_A2 APPROVED without MFA step-up fails closed -> 403 MFA_STEP_UP_REQUIRED
+    const buyerApproveNoMfa = await reqJson(`${srv.baseUrl}/api/v1/ext-038/proposals/${bPropId}/decide`, {
       method: 'POST',
       token: buyer2.token,
       jsonBody: { decision: 'APPROVED', reason: 'Confirmed venue early wrap log' },
     });
+    assert.equal(buyerApproveNoMfa.status, 403);
+    assert.equal(buyerApproveNoMfa.body.code, 'MFA_STEP_UP_REQUIRED');
+
+    // BUYER_A2 APPROVED with fresh <=300s step-up -> 200 with non-NULL mfaGrantId
+    const buyerDecidePath = `/api/v1/ext-038/proposals/${bPropId}/decide`;
+    const buyerApproveBody = { decision: 'APPROVED', reason: 'Confirmed venue early wrap log' };
+    const buyerGrant = await srv.mfaService.issueActionStepUp({
+      tenantId: TENANT_A,
+      userId: BUYER_A2,
+      sessionDigest: buyer2.sessionDigest,
+      intentDigest: buildStepUpIntentDigest({
+        tenantId: TENANT_A,
+        userId: BUYER_A2,
+        action: EXT038_STEP_UP_ACTION,
+        method: 'POST',
+        path: buyerDecidePath,
+        targetId: bPropId.toLowerCase(),
+        body: buyerApproveBody,
+      }),
+      nowMs: srv.getNowMs(),
+    });
+    const buyerDecide = await reqJson(`${srv.baseUrl}${buyerDecidePath}`, {
+      method: 'POST',
+      token: buyer2.token,
+      headers: { 'X-MFA-Step-Up': buyerGrant.stepUpToken },
+      jsonBody: buyerApproveBody,
+    });
     assert.equal(buyerDecide.status, 200);
+    assert.ok((buyerDecide.body.decision as Record<string, unknown>).mfaGrantId);
+
+    // BUYER_A2 REJECTED without MFA succeeds (non-NULL mfa_grant_id only required for APPROVED or ADMIN)
+    const bProp2 = await reqJson(`${srv.baseUrl}/api/v1/ext-038/proposals`, {
+      method: 'POST',
+      token: buyer1.token,
+      jsonBody: {
+        destinationId: 'buyer.approvals.early-release',
+        actionCode: 'BUYER_EARLY_RELEASE',
+        targetRef: 'SHIFT-REL-10',
+        amountPaise: '0',
+        reason: 'Second early release proposal to test REJECTED flow',
+        idempotencyKey: 'buyer-prop-2',
+      },
+    });
+    assert.equal(bProp2.status, 201);
+    const bProp2Id = String((bProp2.body.proposal as Record<string, unknown>).id);
+    const buyerRejectNoMfa = await reqJson(`${srv.baseUrl}/api/v1/ext-038/proposals/${bProp2Id}/decide`, {
+      method: 'POST',
+      token: buyer2.token,
+      jsonBody: { decision: 'REJECTED', reason: 'Shift count still required through cleanup' },
+    });
+    assert.equal(buyerRejectNoMfa.status, 200);
+    assert.equal((buyerRejectNoMfa.body.decision as Record<string, unknown>).mfaGrantId, null);
   } finally {
     await srv.close();
   }
@@ -1228,4 +1389,128 @@ test('[EXT038-HTTP-03] Economic locks (422), keyset pagination, formula-safe CSV
   } finally {
     await configuredSrv.close();
   }
+});
+
+// ============================================================================
+// 7. P0 Regression Tests: P0-02 PII Screens, P0-04 Tx Role, P0-08 & UI Gates
+// ============================================================================
+
+test('[EXT038-P0-FIX] P0-02 targetRef/idempotencyKey PII blocks & P0-04 BEGIN/SET LOCAL/COMMIT/ROLLBACK role check', async () => {
+  const mock = createMockExt038Pool();
+  const srv = await createTestServer({ pool: mock.pool, txRole: 'app_runtime' });
+  try {
+    const adminTok = srv.authByUser.get(ADMIN_A1)!.token;
+    const workerTok = srv.authByUser.get(WORKER_A1)!.token;
+
+    // P0-04: First request runs preflight role check strictly inside BEGIN ... SET LOCAL ROLE ... pg_roles ... COMMIT
+    const ovRes = await reqJson(`${srv.baseUrl}/api/v1/ext-038/overview`, { token: adminTok });
+    assert.equal(ovRes.status, 200);
+    assert.equal(ovRes.body.totalExt038Destinations, 37);
+    const beginIdx = mock.txHistory.indexOf('BEGIN');
+    const setRoleIdx = mock.txHistory.findIndex((q) => /^SET LOCAL ROLE app_runtime$/i.test(q));
+    const pgRolesIdx = mock.txHistory.findIndex((q) => /FROM pg_roles/i.test(q));
+    const commitIdx = mock.txHistory.indexOf('COMMIT');
+    assert.ok(beginIdx >= 0 && setRoleIdx > beginIdx && pgRolesIdx > setRoleIdx && commitIdx > pgRolesIdx);
+
+    // P0-04 ROLLBACK when pg_roles query throws inside transaction
+    clearRemainingOps038DbRoleCache(mock.pool);
+    mock.txHistory.length = 0;
+    mock.setFailRoleCheck(true);
+    const errRoleRes = await reqJson(`${srv.baseUrl}/api/v1/ext-038/overview`, { token: adminTok });
+    assert.equal(errRoleRes.status, 503);
+    assert.ok(mock.txHistory.some((q) => q === 'ROLLBACK'));
+    mock.setFailRoleCheck(false);
+    clearRemainingOps038DbRoleCache(mock.pool);
+
+    // P0-02: PII in targetRef & idempotencyKey blocked across /records, /proposals, /providers/execute
+    const piiTargetRec = await reqJson(`${srv.baseUrl}/api/v1/ext-038/records`, {
+      method: 'POST',
+      token: workerTok,
+      jsonBody: {
+        destinationId: 'worker.trust.conduct',
+        targetRef: 'ABCDE1234F',
+        summaryText: 'Safe summary text here',
+        idempotencyKey: 'safe-idem-key-1',
+      },
+    });
+    assert.equal(piiTargetRec.status, 400);
+    assert.equal(piiTargetRec.body.code, 'PII_OR_SECRET_FORBIDDEN');
+
+    const piiIdemRec = await reqJson(`${srv.baseUrl}/api/v1/ext-038/records`, {
+      method: 'POST',
+      token: workerTok,
+      jsonBody: {
+        destinationId: 'worker.trust.conduct',
+        targetRef: 'TRUST-REF-1',
+        summaryText: 'Safe summary text here',
+        idempotencyKey: '9876543210',
+      },
+    });
+    assert.equal(piiIdemRec.status, 400);
+    assert.equal(piiIdemRec.body.code, 'PII_OR_SECRET_FORBIDDEN');
+
+    const piiTargetProp = await reqJson(`${srv.baseUrl}/api/v1/ext-038/proposals`, {
+      method: 'POST',
+      token: adminTok,
+      jsonBody: {
+        destinationId: 'admin.approvals.rate-cards',
+        actionCode: 'RATE_CARD_CHANGE',
+        targetRef: 'ops@hotel.test',
+        amountPaise: '100',
+        reason: 'Safe justification text here',
+        idempotencyKey: 'safe-idem-prop-1',
+      },
+    });
+    assert.equal(piiTargetProp.status, 400);
+
+    const piiIdemProp = await reqJson(`${srv.baseUrl}/api/v1/ext-038/proposals`, {
+      method: 'POST',
+      token: adminTok,
+      jsonBody: {
+        destinationId: 'admin.approvals.rate-cards',
+        actionCode: 'RATE_CARD_CHANGE',
+        targetRef: 'RC-SAFE-01',
+        amountPaise: '100',
+        reason: 'Safe justification text here',
+        idempotencyKey: 'ABCDE1234F',
+      },
+    });
+    assert.equal(piiIdemProp.status, 400);
+
+    const piiProv = await reqJson(`${srv.baseUrl}/api/v1/ext-038/providers/execute`, {
+      method: 'POST',
+      token: adminTok,
+      jsonBody: {
+        providerAction: 'PAYOUT_BATCH_EXECUTE',
+        targetRef: 'ABCDE1234F',
+      },
+    });
+    assert.equal(piiProv.status, 400);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('[EXT038-UI-STATIC] P0-08 PG16/E2E assertions & UI panel invariants (no type=password, loading=true, no prefilled defaults, no Standby Pool)', () => {
+  const pg16Src = fs.readFileSync(path.resolve(process.cwd(), 'server/remainingOps038.pg16.test.ts'), 'utf8');
+  assert.equal(/if\s*\(\s*privRes\.rows\.length\s*>\s*0\s*\)/i.test(pg16Src), false);
+
+  const e2eSrc = fs.readFileSync(path.resolve(process.cwd(), 'e2e/remaining038.spec.ts'), 'utf8');
+  assert.equal(/test\.skip\s*\(/i.test(e2eSrc), false);
+  assert.equal(/404/.test(e2eSrc), false);
+
+  const panelDir = path.resolve(process.cwd(), 'src/components');
+  const panelFiles = fs.readdirSync(panelDir).filter((f) => /^V4Ext.*Panel\.tsx$/.test(f));
+  assert.equal(panelFiles.length, 11);
+
+  for (const file of panelFiles) {
+    const src = fs.readFileSync(path.join(panelDir, file), 'utf8');
+    assert.equal(/type=["']password["']/i.test(src), false, `${file} must not contain type="password"`);
+    assert.match(src, /const \[loading, setLoading\] = useState\(true\)/, `${file} must init loading=true`);
+    assert.equal(/useState\(['"](?:RELEASE-CHECK|BATCH-01|KYB-CHECK|RC-BANQUET-01|RATE-PROP-01|125000|DBT-BATCH-2026-12|LEAD-BRIEF-01|DPDP-RET-2027|TENANT-HOTEL-VSP|QUOTA-TENANT-01|GATE-BANQUET-B1|SHIFT-RPT-101|SHIFT-AMD-09|PARTNER-AGY-01|AGY-KYB-2027|STBY-POOL-01|APPEAL-WRK-01)['"]\)/.test(src), false, `${file} must not prefill fictional target/amount defaults`);
+    assert.equal(/['"](?:RELEASE-CHECK|BATCH-01|KYB-CHECK)['"]/.test(src), false, `${file} must not fall back to canned provider targetRef`);
+  }
+
+  const relSrc = fs.readFileSync(path.join(panelDir, 'V4ExtAgencyReliabilityPanel.tsx'), 'utf8');
+  assert.equal(/standby\.pool|Standby Pool/i.test(relSrc), false);
 });

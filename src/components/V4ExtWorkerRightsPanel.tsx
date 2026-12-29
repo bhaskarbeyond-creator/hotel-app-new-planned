@@ -65,11 +65,11 @@ export function V4ExtWorkerRightsPanel({
   const [activeTab, setActiveTab] = useState<V4ExtWorkerRightsTab>(initialTab);
   const [records, setRecords] = useState<Ext038RecordItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [targetRef, setTargetRef] = useState('APPEAL-WRK-01');
+  const [targetRef, setTargetRef] = useState('');
   const [summaryText, setSummaryText] = useState('');
 
   const mountedRef = useRef(true);
@@ -88,7 +88,10 @@ export function V4ExtWorkerRightsPanel({
 
   const loadData = useCallback(
     async (cursor?: string | null) => {
-      if (!isAuthorized) return;
+      if (!isAuthorized) {
+        setLoading(false);
+        return;
+      }
       abortRef.current?.abort();
       const ctrl = new AbortController();
       abortRef.current = ctrl;
@@ -269,7 +272,7 @@ export function V4ExtWorkerRightsPanel({
                 onChange={(e) => setSummaryText(e.target.value)}
                 className="flex-1 min-w-[200px] min-h-11 px-3 rounded-[var(--ao-radius-button)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-sm text-[var(--ao-ink)]"
               />
-              <Button type="submit" variant="primary" size="md" className="min-h-11" disabled={submitting || summaryText.trim().length < 3}>
+              <Button type="submit" variant="primary" size="md" className="min-h-11" disabled={submitting || !targetRef.trim() || summaryText.trim().length < 3}>
                 {submitting ? common.savingLabel : common.logRecordBtn}
               </Button>
             </div>

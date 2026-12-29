@@ -10,7 +10,11 @@ import {
   buildCookieRequestHeaders,
   formatReauthBannerMessage,
   shouldClearSessionForAuthError,
+  validateMfaStepUpResponse,
+  validateMfaVerifyResponse,
 } from '../domain/productApiClient';
+
+export const EXT038_STEP_UP_ACTION = 'EXT038_GOVERNANCE_DECIDE' as const;
 
 const nonEmptyStr = z.string().check(z.minLength(1));
 const safeInt = z.number().check(z.int(), z.minimum(0));
@@ -60,6 +64,7 @@ export const ext038ProposalSchema = z.object({
   tenantId: nonEmptyStr,
   makerUserId: nonEmptyStr,
   makerRole: z.enum(['ADMIN', 'BUYER']),
+  makerPropertyId: z.optional(z.nullable(nonEmptyStr)),
   domainKey: nonEmptyStr,
   destinationId: nonEmptyStr,
   actionCode: nonEmptyStr,
@@ -385,4 +390,104 @@ export async function checkExt038ProviderGate(opts: {
     schema: fallbackSchema,
     onSessionRevoked: opts.onSessionRevoked,
   });
+}
+
+export async function obtainExt038MfaStepUp(opts: {
+  proposalId: string;
+  decision: 'APPROVED' | 'REJECTED';
+  reason: string;
+  totpCode?: string | null;
+  authToken?: string | null;
+  onSessionRevoked?: (notice: { status: number; code: string; message: string }) => void;
+}): Promise<Ext038ApiOutcome<{ stepUpToken: string }>> {
+  const authHeaders = opts.authToken ? { Authorization: `Bearer ${opts.authToken}` } : undefined;
+  const cleanTotp = opts.totpCode?.trim();
+  const decidePath = `/api/v1/ext-038/proposals/${encodeURIComponent(opts.proposalId)}/decide`;
+
+  try {
+    if (cleanTotp) {
+      const verifyRes = await fetch('/api/v1/auth/mfa/verify', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: buildCookieRequestHeaders({
+          method: 'POST',
+          includeCsrf: true,
+          hasJsonBody: true,
+          extraHeaders: authHeaders,
+        }),
+        body: JSON.stringify({ code: cleanTotp }),
+      });
+      const verifyJson = await parseJsonSafe(verifyRes);
+      if (!verifyRes.ok) {
+        const err = extractApiError(verifyJson, verifyRes.status);
+        if (shouldClearSessionForAuthError(verifyRes.status, err.code)) {
+          opts.onSessionRevoked?.({
+            status: verifyRes.status,
+            code: err.code,
+            message: formatReauthBannerMessage(err.code),
+          });
+        }
+        return { ok: false, status: verifyRes.status, code: err.code, message: err.message };
+      }
+      const verified = validateMfaVerifyResponse(verifyJson);
+      if (!verified.ok) {
+        return {
+          ok: false,
+          status: verifyRes.status,
+          code: 'INVALID_MFA_VERIFY',
+          message: verified.reason,
+        };
+      }
+    }
+
+    const stepUpRes = await fetch('/api/v1/auth/mfa/step-up', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: buildCookieRequestHeaders({
+        method: 'POST',
+        includeCsrf: true,
+        hasJsonBody: true,
+        extraHeaders: authHeaders,
+      }),
+      body: JSON.stringify({
+        action: EXT038_STEP_UP_ACTION,
+        method: 'POST',
+        path: decidePath,
+        targetId: opts.proposalId.toLowerCase(),
+        body: {
+          decision: opts.decision,
+          reason: opts.reason,
+        },
+      }),
+    });
+    const stepUpJson = await parseJsonSafe(stepUpRes);
+    if (!stepUpRes.ok) {
+      const err = extractApiError(stepUpJson, stepUpRes.status);
+      if (shouldClearSessionForAuthError(stepUpRes.status, err.code)) {
+        opts.onSessionRevoked?.({
+          status: stepUpRes.status,
+          code: err.code,
+          message: formatReauthBannerMessage(err.code),
+        });
+      }
+      return { ok: false, status: stepUpRes.status, code: err.code, message: err.message };
+    }
+    const parsedGrant = validateMfaStepUpResponse(stepUpJson);
+    if (!parsedGrant.ok) {
+      return {
+        ok: false,
+        status: stepUpRes.status,
+        code: 'INVALID_MFA_STEP_UP',
+        message: parsedGrant.reason,
+      };
+    }
+    return { ok: true, data: { stepUpToken: parsedGrant.value.stepUpToken } };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      code: 'NETWORK_ERROR',
+      message: 'Unable to reach MFA step-up service',
+    };
+  }
 }

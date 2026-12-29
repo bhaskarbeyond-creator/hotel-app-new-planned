@@ -69,12 +69,49 @@ test(
           GROUP BY table_name`
       );
 
-      if (privRes.rows.length > 0) {
-        assert.equal(privRes.rows.length, 3);
-        for (const row of privRes.rows) {
-          assert.equal(row.can_select, true);
-          assert.equal(row.can_insert, true);
-          assert.equal(row.can_mutate, false, `app_runtime must NOT mutate ${row.table_name}`);
+      assert.equal(privRes.rows.length, 3, 'All 3 EXT-038 tables must grant privileges to app_runtime');
+      for (const row of privRes.rows) {
+        assert.equal(row.can_select, true);
+        assert.equal(row.can_insert, true);
+        assert.equal(row.can_mutate, false, `app_runtime must NOT mutate ${row.table_name}`);
+      }
+
+      // P0-03: Composite 3-column FK & non-NULL MFA CHECK on APPROVED/ADMIN decisions
+      const constraintRes = await pool.query(
+        `SELECT conname, pg_get_constraintdef(oid) AS def
+           FROM pg_constraint
+          WHERE conrelid = 'atithi_product_v1.ext038_governance_decisions'::regclass
+            AND conname IN (
+              'fk_ext038_decisions_proposal_maker',
+              'chk_ext038_governance_decisions_mfa_required'
+            )`
+      );
+      assert.equal(constraintRes.rows.length, 2, 'Composite FK and MFA CHECK must exist on ext038_governance_decisions');
+      const fkRow = constraintRes.rows.find((r) => r.conname === 'fk_ext038_decisions_proposal_maker');
+      assert.match(String(fkRow?.def ?? ''), /FOREIGN KEY \(tenant_id, proposal_id, maker_user_id\)/i);
+
+      // P0-01: Additive union CHECK when unified_approval_decisions is present
+      const unifiedCheck = await pool.query(
+        `SELECT pg_get_constraintdef(c.oid) AS def
+           FROM pg_constraint c
+          WHERE c.conrelid = to_regclass('atithi_product_v1.unified_approval_decisions')
+            AND c.conname = 'chk_unified_approval_decisions_kind'`
+      );
+      if (unifiedCheck.rows.length > 0) {
+        const def = String(unifiedCheck.rows[0].def);
+        for (const kind of [
+          'BOOKING_CORRECTION',
+          'TENANT_FEATURE_FLAG',
+          'POLICY_APPROVAL',
+          'AGENCY_COMPLIANCE_DOC',
+          'DISPUTE_RESOLUTION',
+          'WORKER_SWAP',
+          'SHIFT_QUOTE',
+          'GOVERNANCE_SETTING',
+          'FINANCE_CONTROL',
+          'EXT_038_GOVERNANCE',
+        ]) {
+          assert.ok(def.includes(kind), `unified_approval_decisions CHECK missing ${kind}`);
         }
       }
     } finally {

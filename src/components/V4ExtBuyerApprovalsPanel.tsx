@@ -4,7 +4,7 @@
  *         `buyer.approvals.break-rules`, `buyer.approvals.headcount-edits`, `buyer.approvals.history`.
  */
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Download, RefreshCw } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, KeyRound, RefreshCw } from 'lucide-react';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import { useI18n, type SupportedLang } from '../i18n';
 import { listExt038ByPanel } from '../navigation/remaining038Bindings';
@@ -23,6 +23,7 @@ import {
   fetchExt038Proposals,
   fetchExt038Records,
   generateExt038Export,
+  obtainExt038MfaStepUp,
   type Ext038ExportResult,
   type Ext038ProposalItem,
   type Ext038RecordItem,
@@ -41,6 +42,11 @@ export interface V4ExtBuyerApprovalsPanelProps {
   authUser?: ClientSessionUser | null;
   initialTab?: V4ExtBuyerApprovalsTab;
   onCurrentSessionRevoked?: (notice?: { status: number; code: string; message: string }) => void;
+  onRequestMfaStepUp?: (opts: {
+    proposalId: string;
+    decision: 'APPROVED' | 'REJECTED';
+    reason: string;
+  }) => Promise<string | null>;
 }
 
 const TAB_LABELS: Record<SupportedLang, Record<V4ExtBuyerApprovalsTab, string>> = {
@@ -82,6 +88,7 @@ export function V4ExtBuyerApprovalsPanel({
   authUser,
   initialTab = 'pending-reports',
   onCurrentSessionRevoked,
+  onRequestMfaStepUp,
 }: V4ExtBuyerApprovalsPanelProps) {
   const { lang } = useI18n();
   const common = getExt038CommonCopy(lang);
@@ -91,21 +98,32 @@ export function V4ExtBuyerApprovalsPanel({
   const summaryInputId = useId();
   const propRefInputId = useId();
   const propReasonInputId = useId();
+  const checkerReasonInputId = useId();
+  const mfaTotpInputId = useId();
 
   const [activeTab, setActiveTab] = useState<V4ExtBuyerApprovalsTab>(initialTab);
   const [records, setRecords] = useState<Ext038RecordItem[]>([]);
   const [proposals, setProposals] = useState<Ext038ProposalItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [exportInfo, setExportInfo] = useState<Ext038ExportResult | null>(null);
 
-  const [targetRef, setTargetRef] = useState('SHIFT-RPT-101');
+  const [targetRef, setTargetRef] = useState('');
   const [summaryText, setSummaryText] = useState('');
-  const [propTargetRef, setPropTargetRef] = useState('SHIFT-AMD-09');
+  const [propTargetRef, setPropTargetRef] = useState('');
   const [propReason, setPropReason] = useState('');
+  const [checkerReason, setCheckerReason] = useState('');
+  const [mfaPrompt, setMfaPrompt] = useState<{
+    proposalId: string;
+    decision: 'APPROVED' | 'REJECTED';
+    reason: string;
+  } | null>(null);
+  const [mfaTotpCode, setMfaTotpCode] = useState('');
+  const [mfaError, setMfaError] = useState<string | null>(null);
+  const [mfaBusy, setMfaBusy] = useState(false);
 
   const mountedRef = useRef(true);
   const abortRef = useRef<AbortController | null>(null);
@@ -123,7 +141,10 @@ export function V4ExtBuyerApprovalsPanel({
 
   const loadData = useCallback(
     async (cursor?: string | null) => {
-      if (!isAuthorized) return;
+      if (!isAuthorized) {
+        setLoading(false);
+        return;
+      }
       abortRef.current?.abort();
       const ctrl = new AbortController();
       abortRef.current = ctrl;
@@ -215,24 +236,87 @@ export function V4ExtBuyerApprovalsPanel({
     await loadData(null);
   };
 
-  const handleDecide = async (proposalId: string, decision: 'APPROVED' | 'REJECTED') => {
+  const commitDecision = async (
+    proposalId: string,
+    decision: 'APPROVED' | 'REJECTED',
+    reason: string,
+    stepUpToken?: string
+  ) => {
     setSubmitting(true);
     setErrorMsg(null);
+    setStatusMsg(null);
     const out = await decideExt038Proposal({
       proposalId,
       decision,
-      reason: `Buyer checker ${decision.toLowerCase()} property shift amendment`,
+      reason,
+      mfaStepUpToken: stepUpToken,
+      authToken,
+      onSessionRevoked: onCurrentSessionRevoked,
+    });
+    if (!mountedRef.current) return false;
+    setSubmitting(false);
+    if (!out.ok) {
+      setErrorMsg(`${out.code}: ${out.message}`);
+      return false;
+    }
+    setCheckerReason('');
+    setStatusMsg(`${decision}: ${proposalId}`);
+    await loadData(null);
+    return true;
+  };
+
+  const handleOpenDecision = async (proposalId: string, decision: 'APPROVED' | 'REJECTED') => {
+    if (!isAuthorized) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setMfaError(null);
+    const reason = checkerReason.trim() || `Buyer checker ${decision.toLowerCase()} property shift amendment`;
+    const requiresMfa = authUser?.role === 'ADMIN' || decision === 'APPROVED';
+    if (!requiresMfa) {
+      await commitDecision(proposalId, decision, reason);
+      return;
+    }
+    if (onRequestMfaStepUp) {
+      const token = await onRequestMfaStepUp({ proposalId, decision, reason });
+      if (!mountedRef.current || !token) return;
+      await commitDecision(proposalId, decision, reason, token);
+      return;
+    }
+    setMfaTotpCode('');
+    setMfaPrompt({ proposalId, decision, reason });
+  };
+
+  const handleConfirmMfaDecision = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mfaPrompt) return;
+    setMfaBusy(true);
+    setMfaError(null);
+    const stepUpRes = await obtainExt038MfaStepUp({
+      proposalId: mfaPrompt.proposalId,
+      decision: mfaPrompt.decision,
+      reason: mfaPrompt.reason,
+      totpCode: mfaTotpCode.trim() || undefined,
       authToken,
       onSessionRevoked: onCurrentSessionRevoked,
     });
     if (!mountedRef.current) return;
-    setSubmitting(false);
-    if (!out.ok) {
-      setErrorMsg(`${out.code}: ${out.message}`);
+    if (!stepUpRes.ok) {
+      setMfaBusy(false);
+      setMfaError(`${stepUpRes.code}: ${stepUpRes.message}`);
       return;
     }
-    setStatusMsg(`${decision}: ${proposalId}`);
-    await loadData(null);
+    const ok = await commitDecision(
+      mfaPrompt.proposalId,
+      mfaPrompt.decision,
+      mfaPrompt.reason,
+      stepUpRes.data.stepUpToken
+    );
+    if (!mountedRef.current) return;
+    setMfaBusy(false);
+    if (ok) {
+      setMfaPrompt(null);
+      setMfaTotpCode('');
+    }
   };
 
   const handleExport = async (format: 'CSV' | 'DRAFT_PDF') => {
@@ -332,6 +416,76 @@ export function V4ExtBuyerApprovalsPanel({
             <span className="text-xs text-[var(--ao-muted)]">{common.makerCheckerHint}</span>
           </div>
 
+          <div className="max-w-xl">
+            <label htmlFor={checkerReasonInputId} className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
+              {common.checkerDecisionReasonLabel}
+            </label>
+            <input
+              id={checkerReasonInputId}
+              type="text"
+              value={checkerReason}
+              onChange={(e) => setCheckerReason(e.target.value)}
+              className="w-full min-h-11 px-3 rounded-[var(--ao-radius-button)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-sm text-[var(--ao-ink)]"
+            />
+          </div>
+
+          {mfaPrompt && (
+            <SurfaceCard
+              elevation={2}
+              padding="md"
+              role="dialog"
+              aria-modal="true"
+              aria-label={common.mfaPromptTitle}
+              className="space-y-3 border border-[var(--ao-petrol-border)] bg-[var(--ao-petrol-tint)]"
+            >
+              <div className="flex items-center gap-2 text-[var(--ao-ink)]">
+                <KeyRound className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+                <h4 className="text-sm font-semibold">{common.mfaPromptTitle}</h4>
+              </div>
+              <p className="text-xs text-[var(--ao-ink-soft)]">{common.mfaPromptDesc}</p>
+              {mfaError && (
+                <div role="alert" className="p-2 rounded-[var(--ao-radius-button)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-bg)] text-[var(--ao-danger-fg)] text-xs">
+                  {mfaError}
+                </div>
+              )}
+              <form onSubmit={(e) => void handleConfirmMfaDecision(e)} className="space-y-3">
+                <div>
+                  <label htmlFor={mfaTotpInputId} className="block text-xs font-medium text-[var(--ao-ink-soft)] mb-1">
+                    {common.mfaTotpLabel}
+                  </label>
+                  <input
+                    id={mfaTotpInputId}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    autoComplete="one-time-code"
+                    value={mfaTotpCode}
+                    onChange={(e) => setMfaTotpCode(e.target.value)}
+                    className="w-full max-w-xs min-h-11 px-3 rounded-[var(--ao-radius-button)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-sm text-[var(--ao-ink)] ao-tabular"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" variant="primary" size="md" className="min-h-11" disabled={mfaBusy}>
+                    {mfaBusy ? common.savingLabel : common.mfaConfirmBtn}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    className="min-h-11"
+                    disabled={mfaBusy}
+                    onClick={() => {
+                      setMfaPrompt(null);
+                      setMfaError(null);
+                    }}
+                  >
+                    {common.mfaCancelBtn}
+                  </Button>
+                </div>
+              </form>
+            </SurfaceCard>
+          )}
+
           {proposals.length === 0 ? (
             <p className="text-sm text-[var(--ao-muted)] py-2">{common.emptyProposals}</p>
           ) : (
@@ -349,10 +503,10 @@ export function V4ExtBuyerApprovalsPanel({
                 footer={
                   prop.canDecide ? (
                     <>
-                      <Button variant="primary" size="md" className="min-h-11" disabled={submitting} onClick={() => void handleDecide(prop.id, 'APPROVED')}>
+                      <Button variant="primary" size="md" className="min-h-11" disabled={submitting || mfaBusy} onClick={() => void handleOpenDecision(prop.id, 'APPROVED')}>
                         {common.approveBtn}
                       </Button>
-                      <Button variant="secondary" size="md" className="min-h-11" disabled={submitting} onClick={() => void handleDecide(prop.id, 'REJECTED')}>
+                      <Button variant="secondary" size="md" className="min-h-11" disabled={submitting || mfaBusy} onClick={() => void handleOpenDecision(prop.id, 'REJECTED')}>
                         {common.rejectBtn}
                       </Button>
                     </>
@@ -391,7 +545,7 @@ export function V4ExtBuyerApprovalsPanel({
                   onChange={(e) => setPropReason(e.target.value)}
                   className="flex-1 min-w-[200px] min-h-11 px-3 rounded-[var(--ao-radius-button)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-sm text-[var(--ao-ink)]"
                 />
-                <Button type="submit" variant="primary" size="md" className="min-h-11" disabled={submitting || propReason.trim().length < 5}>
+                <Button type="submit" variant="primary" size="md" className="min-h-11" disabled={submitting || !propTargetRef.trim() || propReason.trim().length < 5}>
                   {common.submitProposalBtn}
                 </Button>
               </div>
@@ -457,7 +611,7 @@ export function V4ExtBuyerApprovalsPanel({
                   onChange={(e) => setSummaryText(e.target.value)}
                   className="flex-1 min-w-[200px] min-h-11 px-3 rounded-[var(--ao-radius-button)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-sm text-[var(--ao-ink)]"
                 />
-                <Button type="submit" variant="secondary" size="md" className="min-h-11" disabled={submitting || summaryText.trim().length < 3}>
+                <Button type="submit" variant="secondary" size="md" className="min-h-11" disabled={submitting || !targetRef.trim() || summaryText.trim().length < 3}>
                   {submitting ? common.savingLabel : common.logRecordBtn}
                 </Button>
               </div>

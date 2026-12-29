@@ -1,12 +1,12 @@
 /**
- * AtithiOps V15.08 — Wave V4-09-EXT-038-ISOLATED: Final 38 Destination Bindings (288/288 Reconciled)
+ * AtithiOps V15.08 — Wave V4-09-EXT-038-ISOLATED: Final 37 Remaining Destination Bindings
  *
  * Pure TypeScript navigation metadata module (zero React/DOM imports).
- * Covers the exact 38 remaining manifest destinations NOT covered by Base(55) + H.2(17) +
- * 034_(20) + 035_(14) + 036_(47) + 037_(B1/B2/B3 deduped 97):
+ * Covers the 37 remaining manifest destinations NOT covered by Base(55) + H.2(17) +
+ * 034_(20) + 035_(14) + 036_(47) + 037_(B1/B2/B3):
  *   - ADMIN  (15 across 5 domains): approvals(4), finance(2), workforce(2), compliance(4), platform(3)
  *   - BUYER  (12 across 3 domains): gate(3), approvals(5), relations(4)
- *   - AGENCY  (6 across 2 domains): compliance(3), reliability(3)
+ *   - AGENCY  (5 across 2 domains): compliance(3), reliability(2)
  *   - WORKER  (5 across 1 domain):  rights(5)
  *
  * Honest rollout status:
@@ -495,7 +495,7 @@ export const EXT038_BINDINGS: readonly Ext038DestinationEntry[] = [
     supportsProviderCheck: true,
   }),
 
-  // ── 10. V4ExtAgencyReliabilityPanel (AGENCY — 3) ───────────────────────────
+  // ── 10. V4ExtAgencyReliabilityPanel (AGENCY — 2) ───────────────────────────
   ext038Entry({
     surface: 'AGENCY',
     moduleId: 'agency-disputes',
@@ -515,22 +515,10 @@ export const EXT038_BINDINGS: readonly Ext038DestinationEntry[] = [
     id: 'agency.settlements.summary',
     label: 'Settlement Tracker',
     shortLabel: 'Settlements',
-    description: 'View cleared and pending shift settlement batches.',
+    description: 'Track append-only direct-DBT settlement records (live payout execution disabled).',
     domainKey: 'AGENCY_RELIABILITY',
     panelComponent: 'V4ExtAgencyReliabilityPanel',
     panelTab: 'summary',
-  }),
-  ext038Entry({
-    surface: 'AGENCY',
-    moduleId: 'agency-standby',
-    order: 1,
-    id: 'agency.standby.pool',
-    label: 'Standby Pool',
-    shortLabel: 'Standby Pool',
-    description: 'On-call backup workers ready for urgent dispatch.',
-    domainKey: 'AGENCY_RELIABILITY',
-    panelComponent: 'V4ExtAgencyReliabilityPanel',
-    panelTab: 'pool',
   }),
 
   // ── 11. V4ExtWorkerRightsPanel (WORKER — 5) ────────────────────────────────
