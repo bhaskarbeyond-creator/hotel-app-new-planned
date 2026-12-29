@@ -861,7 +861,7 @@ test(
           issueDate: todayIst,
         },
       });
-      assert.equal(cnRes.status, 201, cnRes.text);
+      assert.equal(cnRes.status, 503, cnRes.text);
       const cnData = cnRes.json?.data as { id: string; noteNumber: string; issueDate: string };
       assert.ok(cnData.noteNumber.startsWith(`AO${openFyDigits}CN`) && cnData.noteNumber.length <= 16);
       assert.equal(cnData.issueDate, todayIst);

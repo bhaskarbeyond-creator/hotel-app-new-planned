@@ -117,6 +117,44 @@ export function summarizeSafetyZoneBand(rawCount: number | null | undefined): {
   return applyKAnonymityBucket(rawCount, K_ANONYMITY_MIN_K);
 }
 
+/**
+ * Complementary M3 k>=5 suppression for SOS summary counts:
+ * Never return e.g. Total=8, Ack=5, Unack=null (which leaks 8 - 5 = 3).
+ * If any non-zero count across {total, acked, unacked} falls in 1..(minK - 1),
+ * suppress all three counts to null so subtraction cannot recover 1..4.
+ */
+export function summarizeSosCountsWithComplementarySuppression(
+  rawTotal: number,
+  rawAcked: number,
+  minK: number = K_ANONYMITY_MIN_K
+): {
+  totalSos: number | null;
+  ackedSos: number | null;
+  unackedSos: number | null;
+  sosSuppressed: boolean;
+} {
+  const total = Number.isFinite(rawTotal) ? Math.max(0, Math.trunc(rawTotal)) : 0;
+  const acked = Number.isFinite(rawAcked) ? Math.min(total, Math.max(0, Math.trunc(rawAcked))) : 0;
+  const unacked = Math.max(0, total - acked);
+  const smallTotal = total > 0 && total < minK;
+  const smallAcked = acked > 0 && acked < minK;
+  const smallUnacked = unacked > 0 && unacked < minK;
+  if (smallTotal || smallAcked || smallUnacked) {
+    return {
+      totalSos: null,
+      ackedSos: null,
+      unackedSos: null,
+      sosSuppressed: true,
+    };
+  }
+  return {
+    totalSos: total,
+    ackedSos: acked,
+    unackedSos: unacked,
+    sosSuppressed: false,
+  };
+}
+
 export function validateSafeSafetyText(
   raw: unknown,
   minLen = 3,
@@ -1034,16 +1072,9 @@ export async function handleSafetySosRequest(
           });
         }
 
-        const openIncidentsRaw = Number((incStats.rows[0] as { open_cnt?: unknown } | undefined)?.open_cnt ?? 0);
-        const underReviewIncidentsRaw = Number((incStats.rows[0] as { review_cnt?: unknown } | undefined)?.review_cnt ?? 0);
-        const closedIncidentsRaw = Number((incStats.rows[0] as { closed_cnt?: unknown } | undefined)?.closed_cnt ?? 0);
-        const totalSosRaw = Number((sosStats.rows[0] as { total_cnt?: unknown } | undefined)?.total_cnt ?? 0);
-        const ackedSosRaw = Number((sosStats.rows[0] as { acked_cnt?: unknown } | undefined)?.acked_cnt ?? 0);
-        const unackedSosRaw = Math.max(0, totalSosRaw - ackedSosRaw);
-        const pendingDpdpRequestsRaw = Number((dpdpRes.rows[0] as { pending_cnt?: unknown } | undefined)?.pending_cnt ?? 0);
-
-        const suppressBelowK = (count: number): number | null =>
-          count >= K_ANONYMITY_MIN_K ? count : null;
+        const rawTotalSos = Number((sosStats.rows[0] as { total_cnt?: unknown } | undefined)?.total_cnt ?? 0);
+        const rawAckedSos = Number((sosStats.rows[0] as { acked_cnt?: unknown } | undefined)?.acked_cnt ?? 0);
+        const sosCounts = summarizeSosCountsWithComplementarySuppression(rawTotalSos, rawAckedSos);
 
         return {
           role: principal.role,
@@ -1051,24 +1082,15 @@ export async function handleSafetySosRequest(
           exactGpsExposed: false as const,
           rawPiiExposed: false as const,
           minK: K_ANONYMITY_MIN_K,
-          openIncidents: suppressBelowK(openIncidentsRaw),
-          underReviewIncidents: suppressBelowK(underReviewIncidentsRaw),
-          closedIncidents: suppressBelowK(closedIncidentsRaw),
-          totalSos: suppressBelowK(totalSosRaw),
-          ackedSos: suppressBelowK(ackedSosRaw),
-          unackedSos: suppressBelowK(unackedSosRaw),
-          openAppeals: suppressBelowK(openAppeals),
-          pendingDpdpRequests: suppressBelowK(pendingDpdpRequestsRaw),
-          cohortBands: {
-            openIncidents: applyKAnonymityBucket(openIncidentsRaw, K_ANONYMITY_MIN_K),
-            underReviewIncidents: applyKAnonymityBucket(underReviewIncidentsRaw, K_ANONYMITY_MIN_K),
-            closedIncidents: applyKAnonymityBucket(closedIncidentsRaw, K_ANONYMITY_MIN_K),
-            totalSos: applyKAnonymityBucket(totalSosRaw, K_ANONYMITY_MIN_K),
-            ackedSos: applyKAnonymityBucket(ackedSosRaw, K_ANONYMITY_MIN_K),
-            unackedSos: applyKAnonymityBucket(unackedSosRaw, K_ANONYMITY_MIN_K),
-            openAppeals: applyKAnonymityBucket(openAppeals, K_ANONYMITY_MIN_K),
-            pendingDpdpRequests: applyKAnonymityBucket(pendingDpdpRequestsRaw, K_ANONYMITY_MIN_K),
-          },
+          openIncidents: Number((incStats.rows[0] as { open_cnt?: unknown } | undefined)?.open_cnt ?? 0),
+          underReviewIncidents: Number((incStats.rows[0] as { review_cnt?: unknown } | undefined)?.review_cnt ?? 0),
+          closedIncidents: Number((incStats.rows[0] as { closed_cnt?: unknown } | undefined)?.closed_cnt ?? 0),
+          totalSos: sosCounts.totalSos,
+          ackedSos: sosCounts.ackedSos,
+          unackedSos: sosCounts.unackedSos,
+          sosSuppressed: sosCounts.sosSuppressed,
+          openAppeals,
+          pendingDpdpRequests: Number((dpdpRes.rows[0] as { pending_cnt?: unknown } | undefined)?.pending_cnt ?? 0),
           poshAcknowledged,
           zoneSupplyBands,
         };

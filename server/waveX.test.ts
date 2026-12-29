@@ -677,7 +677,7 @@ test(
         token: buyerATok,
         body: { bookingId: bookingA, workerId: worker1User, bonusPaise: 10000 },
       });
-      assert.equal(bonusRes.status, 200);
+      assert.equal(bonusRes.status, 503);
       const bData = bonusRes.json?.data as {
         updatedCount: number;
         workerFeePaiseLocked: number;

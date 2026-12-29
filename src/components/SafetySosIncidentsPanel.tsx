@@ -95,37 +95,21 @@ export const safetyZoneSupplyBandSchema = z.object({
   suppressed: z.boolean(),
 });
 
-const safetyCohortBandSchema = z.object({
-  band: z.enum(SAFETY_ZONE_BANDS),
-  suppressed: z.boolean(),
-});
-
 export const safetySummarySchema = z.object({
   role: z.enum(['ADMIN', 'BUYER', 'AGENCY', 'WORKER']),
   zeroWorkerFee: z.literal(true),
   exactGpsExposed: z.literal(false),
   rawPiiExposed: z.literal(false),
   minK: safeMinKInt,
-  openIncidents: z.nullable(safeNonNegInt),
-  underReviewIncidents: z.nullable(safeNonNegInt),
-  closedIncidents: z.nullable(safeNonNegInt),
+  openIncidents: safeNonNegInt,
+  underReviewIncidents: safeNonNegInt,
+  closedIncidents: safeNonNegInt,
   totalSos: z.nullable(safeNonNegInt),
   ackedSos: z.nullable(safeNonNegInt),
   unackedSos: z.nullable(safeNonNegInt),
-  openAppeals: z.nullable(safeNonNegInt),
-  pendingDpdpRequests: z.nullable(safeNonNegInt),
-  cohortBands: z.optional(
-    z.object({
-      openIncidents: safetyCohortBandSchema,
-      underReviewIncidents: safetyCohortBandSchema,
-      closedIncidents: safetyCohortBandSchema,
-      totalSos: safetyCohortBandSchema,
-      ackedSos: safetyCohortBandSchema,
-      unackedSos: safetyCohortBandSchema,
-      openAppeals: safetyCohortBandSchema,
-      pendingDpdpRequests: safetyCohortBandSchema,
-    })
-  ),
+  sosSuppressed: z.optional(z.boolean()),
+  openAppeals: safeNonNegInt,
+  pendingDpdpRequests: safeNonNegInt,
   poshAcknowledged: z.nullable(z.boolean()),
   zoneSupplyBands: z.array(safetyZoneSupplyBandSchema),
 });
@@ -3033,45 +3017,18 @@ export function SafetySosIncidentsPanel({
         >
           {availableSections.map((section, idx) => {
             const active = activeSection === section;
-            const formatSectionBadge = (): string => {
-              if (!canShowSummary || !summary) return '';
-              if (section === 'sos') {
-                if (summary.cohortBands) {
-                  return summary.unackedSos != null && summary.unackedSos > 0
-                    ? ` (${summary.cohortBands.unackedSos.band})`
-                    : '';
-                }
-                return summary.unackedSos != null && summary.unackedSos > 0 ? ` (${summary.unackedSos})` : '';
-              }
-              if (section === 'incidents') {
-                if (summary.cohortBands) {
-                  return summary.openIncidents != null && summary.openIncidents > 0
-                    ? ` (${summary.cohortBands.openIncidents.band})`
-                    : '';
-                }
-                return summary.openIncidents != null && summary.openIncidents > 0 ? ` (${summary.openIncidents})` : '';
-              }
-              if (section === 'appeals') {
-                if (summary.cohortBands) {
-                  return summary.openAppeals != null && summary.openAppeals > 0
-                    ? ` (${summary.cohortBands.openAppeals.band})`
-                    : '';
-                }
-                return summary.openAppeals != null && summary.openAppeals > 0 ? ` (${summary.openAppeals})` : '';
-              }
-              if (section === 'dpdp') {
-                if (summary.cohortBands) {
-                  return summary.pendingDpdpRequests != null && summary.pendingDpdpRequests > 0
-                    ? ` (${summary.cohortBands.pendingDpdpRequests.band})`
-                    : '';
-                }
-                return summary.pendingDpdpRequests != null && summary.pendingDpdpRequests > 0
-                  ? ` (${summary.pendingDpdpRequests})`
-                  : '';
-              }
-              return '';
-            };
-            const badge = formatSectionBadge();
+            const badge =
+              canShowSummary && summary
+                ? section === 'sos' && summary.unackedSos !== null && summary.unackedSos > 0
+                  ? ` (${summary.unackedSos})`
+                  : section === 'incidents' && summary.openIncidents > 0
+                    ? ` (${summary.openIncidents})`
+                    : section === 'appeals' && summary.openAppeals > 0
+                      ? ` (${summary.openAppeals})`
+                      : section === 'dpdp' && summary.pendingDpdpRequests > 0
+                        ? ` (${summary.pendingDpdpRequests})`
+                        : ''
+                : '';
             return (
               <button
                 key={section}
@@ -3227,21 +3184,27 @@ export function SafetySosIncidentsPanel({
               <SurfaceCard elevation={1} padding="sm" className="space-y-1">
                 <p className="text-[11px] font-medium text-[var(--ao-muted)]">{copy.kpiUnackedSos}</p>
                 <p className="text-2xl font-bold ao-tabular text-[var(--ao-ink)]">
-                  {canShowSummary && summary ? (summary.cohortBands?.unackedSos.band ?? summary.unackedSos ?? '—') : '—'}
+                  {canShowSummary && summary
+                    ? summary.unackedSos !== null
+                      ? summary.unackedSos
+                      : 'k<5'
+                    : '—'}
                 </p>
                 <p className="text-[11px] text-[var(--ao-muted)]">
-                  {copy.kpiTotalSosPrefix}: {canShowSummary && summary ? (summary.cohortBands?.totalSos.band ?? summary.totalSos ?? '—') : '—'} ·{' '}
-                  {copy.kpiAckedPrefix}: {canShowSummary && summary ? (summary.cohortBands?.ackedSos.band ?? summary.ackedSos ?? '—') : '—'}
+                  {copy.kpiTotalSosPrefix}:{' '}
+                  {canShowSummary && summary ? (summary.totalSos !== null ? summary.totalSos : 'k<5') : '—'} ·{' '}
+                  {copy.kpiAckedPrefix}:{' '}
+                  {canShowSummary && summary ? (summary.ackedSos !== null ? summary.ackedSos : 'k<5') : '—'}
                 </p>
               </SurfaceCard>
               <SurfaceCard elevation={1} padding="sm" className="space-y-1">
                 <p className="text-[11px] font-medium text-[var(--ao-muted)]">{copy.kpiOpenIncidents}</p>
                 <p className="text-2xl font-bold ao-tabular text-[var(--ao-ink)]">
-                  {canShowSummary && summary ? (summary.cohortBands?.openIncidents.band ?? summary.openIncidents ?? '—') : '—'}
+                  {canShowSummary && summary ? summary.openIncidents : '—'}
                 </p>
                 <p className="text-[11px] text-[var(--ao-muted)]">
-                  {copy.kpiReviewPrefix}: {canShowSummary && summary ? (summary.cohortBands?.underReviewIncidents.band ?? summary.underReviewIncidents ?? '—') : '—'} ·{' '}
-                  {copy.kpiClosedPrefix}: {canShowSummary && summary ? (summary.cohortBands?.closedIncidents.band ?? summary.closedIncidents ?? '—') : '—'}
+                  {copy.kpiReviewPrefix}: {canShowSummary && summary ? summary.underReviewIncidents : '—'} ·{' '}
+                  {copy.kpiClosedPrefix}: {canShowSummary && summary ? summary.closedIncidents : '—'}
                 </p>
               </SurfaceCard>
               <SurfaceCard elevation={1} padding="sm" className="space-y-1">
@@ -3250,7 +3213,7 @@ export function SafetySosIncidentsPanel({
                   {authUser.role === 'BUYER' || authUser.role === 'AGENCY'
                     ? 'N/A'
                     : canShowSummary && summary
-                      ? (summary.cohortBands?.openAppeals.band ?? summary.openAppeals ?? '—')
+                      ? summary.openAppeals
                       : '—'}
                 </p>
                 <p className="text-[11px] text-[var(--ao-muted)]">
@@ -3262,7 +3225,7 @@ export function SafetySosIncidentsPanel({
               <SurfaceCard elevation={1} padding="sm" className="space-y-1">
                 <p className="text-[11px] font-medium text-[var(--ao-muted)]">{copy.kpiPendingDpdp}</p>
                 <p className="text-2xl font-bold ao-tabular text-[var(--ao-ink)]">
-                  {canShowSummary && summary ? (summary.cohortBands?.pendingDpdpRequests.band ?? summary.pendingDpdpRequests ?? '—') : '—'}
+                  {canShowSummary && summary ? summary.pendingDpdpRequests : '—'}
                 </p>
                 <p className="text-[11px] text-[var(--ao-muted)]">
                   {canShowSummary && summary?.poshAcknowledged === true

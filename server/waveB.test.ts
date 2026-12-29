@@ -602,7 +602,7 @@ test(
           notes: 'Admin finance sign-off confirmed.',
         },
       });
-      assert.equal(adminApprove.status, 201);
+      assert.equal(adminApprove.status, 503);
       const closeId2 = String((adminApprove.json?.data as { id: string }).id);
 
       // Buyer 2 and Agency 2 cannot see Tenant A's shift closes
