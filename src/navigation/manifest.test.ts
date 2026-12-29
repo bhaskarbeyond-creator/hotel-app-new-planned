@@ -12,7 +12,9 @@ import {
   getCommandPaletteDestinations,
   getManifestCounts,
   getMobileDockItems,
+  getPendingDestinations,
   getVisibleRailModules,
+  validateMobileDockItems,
 } from './selectors';
 import {
   LEGACY_TAB_BINDINGS,
@@ -496,6 +498,110 @@ test('[V4-08E.3-01] Wave V4-08E.3 (2/2): 6 Standby, Swap & Quote destinations ac
   assert.ok(shellSrc.includes("id: 'quote-builder'"));
   assert.ok(shellSrc.includes("id: 'standby-pool'"));
 });
+
+test('[V4-08NAV.1-01] Wave V4-08NAV.1: 240/240 pending blueprint & localized customer copy parity with zero wired leakage', async () => {
+  const { PENDING_BLUEPRINTS } = await import('../../engineering/blueprints/pendingBlueprints');
+  const {
+    PENDING_PUBLIC_BY_ID,
+    PENDING_PUBLIC_DICTIONARY,
+    resolvePendingPublicCopy,
+  } = await import('./pendingPublicCopy');
+
+  const allDests = NAVIGATION_MANIFEST.flatMap((m) => m.destinations);
+  const nonWired = allDests.filter((d) => d.deliveryStatus !== 'WIRED');
+  const wired = allDests.filter((d) => d.deliveryStatus === 'WIRED');
+
+  assert.equal(allDests.length, 288);
+  assert.equal(wired.length, 48);
+  assert.equal(nonWired.length, 240);
+  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 240);
+  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 240);
+
+  for (const dest of nonWired) {
+    const bp = PENDING_BLUEPRINTS[dest.id as keyof typeof PENDING_BLUEPRINTS];
+    assert.ok(bp, `Missing internal blueprint for ${dest.id}`);
+    assert.equal('role' in bp, false);
+    assert.equal('deliveryStatus' in bp, false);
+    assert.equal('verificationStatus' in bp, false);
+    assert.ok(bp.acceptanceTestIds.length > 0);
+    assert.equal(dest.legacyTabId, undefined);
+    assert.equal((dest as ManifestDestination).evidenceRef, undefined);
+    assert.equal(dest.verificationStatus, 'UNVERIFIED');
+
+    const pub = PENDING_PUBLIC_BY_ID[dest.id];
+    assert.ok(pub, `Missing public copy mapping for ${dest.id}`);
+    for (const lang of ['en', 'te', 'hi'] as const) {
+      assert.ok(PENDING_PUBLIC_DICTIONARY[lang][pub.titleKey], `Missing ${lang} titleKey ${pub.titleKey}`);
+      assert.ok(PENDING_PUBLIC_DICTIONARY[lang][pub.descriptionKey], `Missing ${lang} descriptionKey ${pub.descriptionKey}`);
+      const resolved = resolvePendingPublicCopy(dest, lang);
+      assert.ok(resolved.explanation.length > 10);
+      assert.ok(resolved.backToOverviewLabel.length > 2);
+    }
+  }
+
+  for (const dest of wired) {
+    assert.equal(dest.id in PENDING_BLUEPRINTS, false, `WIRED destination ${dest.id} must not be in PENDING_BLUEPRINTS`);
+    assert.equal(dest.id in PENDING_PUBLIC_BY_ID, false, `WIRED destination ${dest.id} must not be in PENDING_PUBLIC_BY_ID`);
+  }
+});
+
+test('[V4-08NAV.1-02] Runtime WORKER mobile dock validation and surface pending selectors', () => {
+  assert.equal(getPendingDestinations().length, 240);
+  assert.equal(getPendingDestinations('ADMIN').length, 52);
+  assert.equal(getPendingDestinations('BUYER').length, 56);
+  assert.equal(getPendingDestinations('AGENCY').length, 57);
+  assert.equal(getPendingDestinations('WORKER').length, 42);
+  assert.equal(getPendingDestinations('PUBLIC').length, 33);
+
+  const workerDock = getMobileDockItems('WORKER');
+  assert.equal(workerDock.length, 4);
+  assert.equal(workerDock.some((item) => item.isMore), false);
+
+  assert.throws(() =>
+    validateMobileDockItems('WORKER', [
+      { id: 'bad-more', surface: 'WORKER', label: 'More', targetNavId: '__more__', isMore: true, order: 5 },
+    ])
+  );
+  assert.throws(() =>
+    validateMobileDockItems('BUYER', [
+      {
+        id: 'bad-not-available',
+        surface: 'BUYER',
+        label: 'Spend',
+        targetNavId: 'spend',
+        destinationId: 'buyer.analytics.spend',
+        order: 5,
+      },
+    ])
+  );
+});
+
+test('[V4-08NAV.1-03] PendingDestinationBlueprint & ProductShellView enforce Light Mode purity, SW ignores, and lazy split', () => {
+  const root = process.cwd();
+  const componentSrc = fs.readFileSync(path.join(root, 'src/components/PendingDestinationBlueprint.tsx'), 'utf8');
+  const publicCopySrc = fs.readFileSync(path.join(root, 'src/navigation/pendingPublicCopy.ts'), 'utf8');
+  const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
+  const viteSrc = fs.readFileSync(path.join(root, 'vite.config.ts'), 'utf8');
+
+  assert.equal(/from\s+['"]react['"]/.test(publicCopySrc), false);
+  assert.equal(/engineering\/blueprints|pendingBlueprints/.test(componentSrc), false);
+  assert.equal(/engineering\/blueprints|pendingBlueprints/.test(shellSrc), false);
+  assert.equal(/#[0-9A-Fa-f]{6}/.test(componentSrc), false);
+  assert.equal(/\b(?:bg-white|text-white|dark:|localStorage|sessionStorage)\b/.test(componentSrc), false);
+  assert.ok(componentSrc.includes('useI18n()'));
+  assert.ok(componentSrc.includes('data-testid="pending-back-to-overview"'));
+
+  assert.ok(shellSrc.includes("import('../components/PendingDestinationBlueprint')"));
+  assert.equal(shellSrc.includes('pendingPublicCopy'), false, 'ProductShellView must not statically import pendingPublicCopy');
+  assert.ok(shellSrc.includes("id: 'roadmap-browser'"));
+  assert.ok(shellSrc.includes('data-testid="rail-coming-soon-btn"'));
+  assert.ok(shellSrc.includes('data-testid="more-coming-soon-section"'));
+  assert.ok(shellSrc.includes('data-testid="worker-account-help-roadmap"'));
+
+  assert.ok(viteSrc.includes('**/PendingDestinationBlueprint-*.js'));
+  assert.ok(viteSrc.includes('**/pendingPublicCopy-*.js'));
+});
+
 
 
 

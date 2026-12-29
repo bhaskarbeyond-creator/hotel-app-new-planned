@@ -73,11 +73,56 @@ const EXPLICIT_MOBILE_DOCKS: Readonly<Record<AppSurface, readonly MobileDockItem
   PUBLIC: [],
 };
 
+const DESTINATION_BY_ID: ReadonlyMap<string, NavDestination> = new Map(
+  NAVIGATION_MANIFEST.flatMap((mod) => mod.destinations.map((dest) => [dest.id, dest] as const))
+);
+
+/**
+ * Runtime guard ensuring mobile bottom docks never expose NOT_AVAILABLE destinations
+ * and WORKER mobile dock never includes overflow/unavailable shortcuts.
+ */
+export function validateMobileDockItems(
+  surface: AppSurface,
+  items: readonly MobileDockItem[]
+): readonly MobileDockItem[] {
+  for (const item of items) {
+    if (surface === 'WORKER' && item.isMore) {
+      throw new Error(`WORKER mobile dock must not include overflow item: ${item.id}`);
+    }
+    if (!item.isMore && item.destinationId) {
+      const dest = DESTINATION_BY_ID.get(item.destinationId);
+      if (!dest) {
+        throw new Error(`Mobile dock item ${item.id} references unknown destination ${item.destinationId}`);
+      }
+      if (dest.deliveryStatus === 'NOT_AVAILABLE') {
+        throw new Error(`Mobile dock item ${item.id} must not expose NOT_AVAILABLE destination ${dest.id}`);
+      }
+    }
+  }
+  return items;
+}
+
 /**
  * Returns the explicit role-specific mobile bottom dock items for a surface.
  */
 export function getMobileDockItems(surface: AppSurface): readonly MobileDockItem[] {
-  return EXPLICIT_MOBILE_DOCKS[surface] ?? [];
+  return validateMobileDockItems(surface, EXPLICIT_MOBILE_DOCKS[surface] ?? []);
+}
+
+/**
+ * Returns non-WIRED destinations across all surfaces (or a specific surface) for roadmap/coming-soon previews.
+ */
+export function getPendingDestinations(surface?: AppSurface): NavDestination[] {
+  const modules = surface ? NAVIGATION_MODULES_BY_SURFACE[surface] ?? [] : NAVIGATION_MANIFEST;
+  const pending: NavDestination[] = [];
+  for (const mod of modules) {
+    for (const dest of mod.destinations) {
+      if (dest.deliveryStatus !== 'WIRED') {
+        pending.push(dest);
+      }
+    }
+  }
+  return pending;
 }
 
 /**

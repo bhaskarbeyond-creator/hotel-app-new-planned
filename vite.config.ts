@@ -55,6 +55,8 @@ export default defineConfig(() => {
             '**/leaflet-*.js',
             '**/zipPackager-*.js',
             '**/sqlSchema-*.js',
+            '**/PendingDestinationBlueprint-*.js',
+            '**/pendingPublicCopy-*.js',
           ],
           navigateFallbackDenylist: [/^\/api\//],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,

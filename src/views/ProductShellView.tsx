@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock,
+  Compass,
   FileSpreadsheet,
   FileText,
   Gavel,
@@ -59,8 +60,10 @@ import {
 import {
   getCommandPaletteDestinations,
   getMobileDockItems,
+  getPendingDestinations,
   getVisibleRailModules,
 } from '../navigation/selectors';
+import type { NavDestination } from '../navigation/types';
 import { resolveLegacyTabToDestinationId } from '../navigation/legacyBindings';
 import {
   COOKIE_SESSION_MARKER,
@@ -136,6 +139,7 @@ const LazyActiveSessionsPanel = lazy(() => import('../components/ActiveSessionsP
 const LazyAdminMfaPanel = lazy(() => import('../components/AdminMfaPanel'));
 const LazyScheduleCalendarPanel = lazy(() => import('../components/ScheduleCalendarPanel'));
 const LazyStandbyReplacementsPanel = lazy(() => import('../components/StandbyReplacementsPanel'));
+const LazyPendingDestinationBlueprint = lazy(() => import('../components/PendingDestinationBlueprint'));
 const LazyUserDirectoryPanel = lazy(() => import('../components/UserDirectoryPanel'));
 const LazyAdminControlsPanel = lazy(() => import('../components/AdminControlsPanel'));
 const LazyAgencyCsvImportPanel = lazy(() => import('../components/AgencyCsvImportPanel'));
@@ -416,6 +420,8 @@ export function ProductShellView({
     standalone && authUser ? DEFAULT_NAV_BY_ROLE[authUser.role] : 'bookings'
   );
   const [moreDrawerOpen, setMoreDrawerOpen] = useState(false);
+  const [selectedPendingDest, setSelectedPendingDest] = useState<NavDestination | null>(null);
+  const [comingSoonDrawerOpen, setComingSoonDrawerOpen] = useState(false);
   const [reportsSubTab, setReportsSubTab] = useState<'finance' | 'tally'>('finance');
   const [approvalsSubTab, setApprovalsSubTab] = useState<'flags' | 'ot' | 'disputes' | 'shift-close'>('flags');
   const [showVenueMap, setShowVenueMap] = useState(false);
@@ -828,6 +834,8 @@ export function ProductShellView({
       setCmdPaletteOpen(false);
       setNotifOpen(false);
       setSessionsDrawerOpen(false);
+      setComingSoonDrawerOpen(false);
+      setSelectedPendingDest(null);
       setNotifItems([]);
       setNotifUnread(0);
       setNotifError(null);
@@ -2035,6 +2043,7 @@ export function ProductShellView({
             { id: 'tenants-flags', label: 'Tenants & Flags', group: 'Platform & Access', icon: <Settings2 className="h-4 w-4" /> },
             { id: 'user-directory', label: 'User Directory', group: 'Platform & Access', icon: <Users className="h-4 w-4" /> },
             { id: 'active-sessions', label: 'Active Sessions', group: 'Platform & Access', icon: <KeyRound className="h-4 w-4" /> },
+            { id: 'roadmap-browser', label: 'Roadmap Browser', group: 'Platform & Access', icon: <Compass className="h-4 w-4" /> },
             ...offlineNavItem.map((it) => ({ ...it, group: 'Platform & Access' })),
           ]
         : user.role === 'BUYER'
@@ -2146,6 +2155,18 @@ export function ProductShellView({
           ...offlineNavItem,
         ];
 
+  const pendingCatalog = useMemo(
+    () => (standalone && user?.role === 'ADMIN' ? getPendingDestinations() : []),
+    [standalone, user?.role]
+  );
+  const rolePendingDestinations = useMemo(
+    () =>
+      standalone && user && (user.role === 'BUYER' || user.role === 'AGENCY' || user.role === 'WORKER')
+        ? getPendingDestinations(user.role)
+        : [],
+    [standalone, user?.role]
+  );
+
   const effectiveNavId =
     user && railItems.some((item) => item.id === activeNavId)
       ? activeNavId
@@ -2232,6 +2253,10 @@ export function ProductShellView({
     }
     setActiveNavId(id);
     setMoreDrawerOpen(false);
+    setComingSoonDrawerOpen(false);
+    if (id !== 'roadmap-browser') {
+      setSelectedPendingDest(null);
+    }
     if (typeof document === 'undefined') return;
     if (id === 'create' || id === 'detail' || id === 'offline' || id === 'bookings') {
       const targetId =
@@ -2823,11 +2848,27 @@ export function ProductShellView({
               ariaLabel="Live workspace navigation"
               collapsible={standalone}
               footerSlot={
-                <div className="space-y-1">
-                  <div className="font-semibold text-[var(--ao-ink)] truncate">{user.displayName}</div>
-                  <div className="font-mono text-[11px] text-[var(--ao-muted)] truncate">
-                    Tenant: {user.tenantId}
+                <div className="space-y-2">
+                  <div className="space-y-1">
+                    <div className="font-semibold text-[var(--ao-ink)] truncate">{user.displayName}</div>
+                    <div className="font-mono text-[11px] text-[var(--ao-muted)] truncate">
+                      Tenant: {user.tenantId}
+                    </div>
                   </div>
+                  {standalone && (user.role === 'BUYER' || user.role === 'AGENCY') && rolePendingDestinations.length > 0 && (
+                    <button
+                      type="button"
+                      data-testid="rail-coming-soon-btn"
+                      onClick={() => setComingSoonDrawerOpen(true)}
+                      className="ao-focus w-full min-h-11 px-2.5 py-2 flex items-center justify-between gap-2 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-xs font-medium text-[var(--ao-ink-soft)] hover:bg-[var(--ao-hover-tint)] hover:text-[var(--ao-ink)]"
+                    >
+                      <span className="inline-flex items-center gap-2 truncate">
+                        <Compass className="h-3.5 w-3.5 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+                        <span>Coming Soon</span>
+                      </span>
+                      <StatusPill tone="neutral" label={`${rolePendingDestinations.length}`} mono showDot={false} />
+                    </button>
+                  )}
                 </div>
               }
             />
@@ -3045,6 +3086,19 @@ export function ProductShellView({
             );
           })()}
 
+          {standalone && selectedPendingDest && user.role !== 'ADMIN' ? (
+            renderLazyPanel(
+              <LazyPendingDestinationBlueprint
+                destination={selectedPendingDest}
+                onBackToOverview={() => {
+                  setSelectedPendingDest(null);
+                  handleShellNavSelect(DEFAULT_NAV_BY_ROLE[user.role]);
+                }}
+              />,
+              'Loading feature availability…'
+            )
+          ) : (
+            <>
           {standalone && effectiveNavId === 'command-centre' && user.role === 'ADMIN' &&
             renderLazyPanel(
               <LazyOwnerCommandCentrePanel
@@ -3117,6 +3171,21 @@ export function ProductShellView({
               )}
             </div>
           )}
+
+          {standalone && effectiveNavId === 'roadmap-browser' && user.role === 'ADMIN' &&
+            renderLazyPanel(
+              <LazyPendingDestinationBlueprint
+                destination={selectedPendingDest ?? pendingCatalog[0] ?? null}
+                onBackToOverview={() => {
+                  setSelectedPendingDest(null);
+                  handleShellNavSelect('command-centre');
+                }}
+                pendingCatalog={pendingCatalog}
+                onSelectDestination={setSelectedPendingDest}
+                showCatalogBrowser
+              />,
+              'Loading Roadmap Browser…'
+            )}
 
           {standalone && effectiveNavId === 'schedule-calendar' &&
             renderLazyPanel(
@@ -3612,6 +3681,34 @@ export function ProductShellView({
               {renderLazyPanel(<LazyWorkerTrustPanel authToken={token} authUser={user} />, 'Loading Trust & Reliability…')}
               {renderLazyPanel(<LazyTeamLeadOpsPanel authToken={token} authUser={user} />, 'Loading Shift Support…')}
               {renderLazyPanel(<LazyDpdpConsentPanel authToken={token} currentUserId={user.sub} />, 'Loading DPDP Privacy Consent…')}
+              {standalone && rolePendingDestinations.length > 0 && (
+                <details
+                  data-testid="worker-account-help-roadmap"
+                  className="rounded-[var(--ao-radius-card)] border border-[var(--ao-border)] bg-[var(--ao-surface)] p-4 space-y-3"
+                >
+                  <summary className="ao-focus cursor-pointer min-h-11 flex items-center justify-between gap-2 text-sm font-semibold text-[var(--ao-ink)] rounded-[var(--ao-radius-sm)]">
+                    <span>Account / Help · Upcoming Features</span>
+                    <StatusPill tone="neutral" label={`${rolePendingDestinations.length}`} mono showDot={false} />
+                  </summary>
+                  <p className="text-xs text-[var(--ao-muted)]">
+                    Optional preview of upcoming worker tools. Active shifts, QR scanner, and bank DBT pay stay in your main navigation.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    {rolePendingDestinations.map((dest) => (
+                      <button
+                        key={dest.id}
+                        type="button"
+                        data-testid={`worker-pending-item-${dest.id}`}
+                        onClick={() => setSelectedPendingDest(dest)}
+                        className="ao-focus min-h-11 px-3 py-2 text-left rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] hover:bg-[var(--ao-hover-tint)] text-xs font-medium text-[var(--ao-ink)] flex items-center justify-between gap-2"
+                      >
+                        <span className="truncate">{dest.label}</span>
+                        <StatusPill tone="neutral" label="Soon" showDot={false} className="shrink-0" />
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              )}
             </div>
           )}
 
@@ -4347,6 +4444,8 @@ export function ProductShellView({
             </div>
           </div>
           )}
+            </>
+          )}
           </div>
           <div className="lg:hidden sticky bottom-0 z-[var(--ao-z-header)] w-full">
             {moreDrawerOpen && hasOverflowDockItems && (
@@ -4386,6 +4485,34 @@ export function ProductShellView({
                     );
                   })}
                 </div>
+                {standalone && (user.role === 'BUYER' || user.role === 'AGENCY') && rolePendingDestinations.length > 0 && (
+                  <details
+                    data-testid="more-coming-soon-section"
+                    className="pt-2 border-t border-[var(--ao-border)] space-y-2"
+                  >
+                    <summary className="ao-focus cursor-pointer min-h-11 flex items-center justify-between gap-2 text-xs font-semibold text-[var(--ao-ink)] rounded-[var(--ao-radius-sm)]">
+                      <span>Coming Soon</span>
+                      <StatusPill tone="neutral" label={`${rolePendingDestinations.length}`} mono showDot={false} />
+                    </summary>
+                    <div className="max-h-48 overflow-y-auto grid grid-cols-1 gap-1.5 pr-1">
+                      {rolePendingDestinations.map((dest) => (
+                        <button
+                          key={dest.id}
+                          type="button"
+                          data-testid={`more-coming-soon-item-${dest.id}`}
+                          onClick={() => {
+                            setSelectedPendingDest(dest);
+                            setMoreDrawerOpen(false);
+                          }}
+                          className="ao-focus min-h-11 px-3 py-2 text-xs font-medium rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)] text-[var(--ao-ink-soft)] hover:bg-[var(--ao-hover-tint)] text-left flex items-center justify-between gap-2"
+                        >
+                          <span className="truncate">{dest.label}</span>
+                          <StatusPill tone="neutral" label="Soon" showDot={false} className="shrink-0" />
+                        </button>
+                      ))}
+                    </div>
+                  </details>
+                )}
               </div>
             )}
             <MobileBottomDock
@@ -4697,6 +4824,61 @@ export function ProductShellView({
                     />,
                     'Loading Active Sessions…'
                   )}
+                </div>
+              </aside>
+            </div>
+          )}
+
+          {comingSoonDrawerOpen && standalone && (user.role === 'BUYER' || user.role === 'AGENCY') && (
+            <div
+              className="fixed inset-0 z-50 flex justify-end bg-black/50"
+              onMouseDown={(e) => {
+                if (e.target === e.currentTarget) setComingSoonDrawerOpen(false);
+              }}
+            >
+              <aside
+                role="dialog"
+                aria-modal="true"
+                aria-label="Coming Soon"
+                data-testid="coming-soon-drawer"
+                className="w-full max-w-md h-full bg-[var(--ao-surface)] border border-[var(--ao-border)] shadow-[var(--ao-elevation-4)] flex flex-col"
+              >
+                <div className="px-4 py-3 border-b border-[var(--ao-border)] flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Compass className="h-4 w-4 text-[var(--ao-petrol)] shrink-0" aria-hidden="true" />
+                    <h2 className="font-display text-lg font-semibold text-[var(--ao-ink)] truncate">
+                      Coming Soon
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="close-coming-soon-drawer"
+                    onClick={() => setComingSoonDrawerOpen(false)}
+                    aria-label="Close coming soon drawer"
+                    className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11 rounded-[var(--ao-radius-sm)] text-[var(--ao-muted)] hover:bg-[var(--ao-tonal-soft)]"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+                <div className="flex-1 overflow-y-auto p-4 space-y-2">
+                  <p className="text-xs text-[var(--ao-muted)] pb-1">
+                    Preview upcoming features in this portal. Active tools stay in your main navigation.
+                  </p>
+                  {rolePendingDestinations.map((dest) => (
+                    <button
+                      key={dest.id}
+                      type="button"
+                      data-testid={`drawer-coming-soon-item-${dest.id}`}
+                      onClick={() => {
+                        setSelectedPendingDest(dest);
+                        setComingSoonDrawerOpen(false);
+                      }}
+                      className="ao-focus w-full min-h-11 px-3 py-2.5 text-left rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] hover:bg-[var(--ao-tonal-soft)] flex items-center justify-between gap-2"
+                    >
+                      <span className="text-xs font-semibold text-[var(--ao-ink)] truncate">{dest.label}</span>
+                      <StatusPill tone="neutral" label="Coming Soon" showDot={false} className="shrink-0" />
+                    </button>
+                  ))}
                 </div>
               </aside>
             </div>
