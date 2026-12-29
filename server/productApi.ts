@@ -41,6 +41,15 @@ import {
   type CookieSessionLookupResult,
   type CookieSessionRecord,
 } from './cookieSession';
+import {
+  AdminMfaError,
+  MFA_RESET_PATH,
+  buildStepUpIntentDigest,
+  createInMemoryAdminMfaService,
+  resolveAdminMfaKeyMaterial,
+  type AdminMfaKeyMaterial,
+  type AdminMfaService,
+} from './adminMfa';
 
 const STRICT_UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-7][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -2377,6 +2386,10 @@ export interface ProductApiConfig {
   devPasswordMap?: Record<string, string>;
   allowedOrigins?: ReadonlySet<string>;
   nowMs?: () => number;
+  adminMfaService?: AdminMfaService;
+  adminMfaEncKey?: string;
+  adminMfaServiceFactory?: (keyMaterial: AdminMfaKeyMaterial) => AdminMfaService;
+  enforceAdminMfaStepUp?: boolean;
 }
 
 export interface ProductApiContext {
@@ -2390,6 +2403,10 @@ export interface ProductApiContext {
   globalLoginTimestamps: number[];
   allowedOrigins: ReadonlySet<string>;
   nowMs: () => number;
+  adminMfaService?: AdminMfaService;
+  adminMfaEncKey?: string;
+  adminMfaServiceFactory?: (keyMaterial: AdminMfaKeyMaterial) => AdminMfaService;
+  enforceAdminMfaStepUp?: boolean;
 }
 
 export function createProductApiContext(config?: ProductApiConfig): ProductApiContext {
@@ -2454,7 +2471,67 @@ export function createProductApiContext(config?: ProductApiConfig): ProductApiCo
     globalLoginTimestamps: config?.globalLoginTimestamps ?? [],
     allowedOrigins,
     nowMs,
+    ...(config?.adminMfaService ? { adminMfaService: config.adminMfaService } : {}),
+    ...(config?.adminMfaEncKey !== undefined ? { adminMfaEncKey: config.adminMfaEncKey } : {}),
+    ...(config?.adminMfaServiceFactory ? { adminMfaServiceFactory: config.adminMfaServiceFactory } : {}),
+    ...(config?.enforceAdminMfaStepUp !== undefined
+      ? { enforceAdminMfaStepUp: config.enforceAdminMfaStepUp }
+      : {}),
   };
+}
+
+const ADMIN_MFA_ACTION_REGEX = /^[A-Z][A-Z0-9_]{2,63}$/;
+const ADMIN_MFA_STEP_UP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
+
+export function isAdminMfaStepUpEnforced(
+  ctx: Pick<ProductApiContext, 'nodeEnv' | 'enforceAdminMfaStepUp'>
+): boolean {
+  if (typeof ctx.enforceAdminMfaStepUp === 'boolean') return ctx.enforceAdminMfaStepUp;
+  const raw = process.env.ENFORCE_ADMIN_MFA_STEP_UP?.trim().toLowerCase();
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  return ctx.nodeEnv === 'production';
+}
+
+function getOrInitAdminMfaService(ctx: ProductApiContext): AdminMfaService {
+  if (ctx.adminMfaService) return ctx.adminMfaService;
+  const keyMaterial = resolveAdminMfaKeyMaterial({
+    encKey: ctx.adminMfaEncKey,
+    productSessionSecret: ctx.productSessionSecret,
+    nodeEnv: ctx.nodeEnv,
+  });
+  const created = ctx.adminMfaServiceFactory
+    ? ctx.adminMfaServiceFactory(keyMaterial)
+    : createInMemoryAdminMfaService({ keyMaterial });
+  ctx.adminMfaService = created;
+  return created;
+}
+
+function resolveSessionDigestForMfa(auth: {
+  authMethod: 'bearer' | 'cookie';
+  tokenHash: string;
+  cookieSession?: { sessionDigest: string };
+}): string {
+  return auth.authMethod === 'cookie' && auth.cookieSession
+    ? auth.cookieSession.sessionDigest
+    : auth.tokenHash;
+}
+
+function resolveSessionExpiresIsoForMfa(
+  auth: {
+    authMethod: 'bearer' | 'cookie';
+    claims: ProductSessionClaims;
+    cookieSession?: { absoluteExpiresAt: string };
+  },
+  nowMs: number
+): string {
+  const candidate =
+    auth.authMethod === 'cookie' && auth.cookieSession
+      ? auth.cookieSession.absoluteExpiresAt
+      : new Date(auth.claims.exp * 1000).toISOString();
+  const parsedMs = Date.parse(candidate);
+  if (Number.isFinite(parsedMs) && parsedMs > nowMs) return candidate;
+  return new Date(nowMs + 5 * 60 * 1000).toISOString();
 }
 
 // ---------------------------------------------------------------------------
@@ -2526,7 +2603,7 @@ function readJsonObject(req: IncomingMessage): Promise<
   });
 }
 
-function headerValue(req: IncomingMessage, name: string): string | undefined {
+export function headerValue(req: IncomingMessage, name: string): string | undefined {
   const raw = req.headers[name.toLowerCase()];
   if (Array.isArray(raw)) return raw[0];
   return typeof raw === 'string' ? raw : undefined;
@@ -2640,7 +2717,7 @@ function getClientRateKey(req: IncomingMessage, email: string): string {
   return `${ip}:${email.slice(0, 128)}`;
 }
 
-async function authenticateProductRequest(
+export async function authenticateProductRequest(
   req: IncomingMessage,
   ctx: ProductApiContext
 ): Promise<
@@ -3099,6 +3176,251 @@ export async function handleProductApiRequest(
       return true;
     }
 
+    // 2b-mfa. GET /api/v1/auth/mfa/status (ADMIN ONLY — honest status, zero secrets)
+    if (method === 'GET' && pathname === '/api/v1/auth/mfa/status') {
+      ensureRole(claims, ['ADMIN']);
+      const nowMs = ctx.nowMs();
+      const mfaService = getOrInitAdminMfaService(ctx);
+      const status = await mfaService.getStatus({
+        tenantId: claims.tenantId,
+        userId: claims.sub,
+        sessionDigest: resolveSessionDigestForMfa(auth),
+        nowMs,
+      });
+      sendJson(res, 200, {
+        ...status,
+        stepUpEnforced: isAdminMfaStepUpEnforced(ctx),
+        authMethod: auth.authMethod,
+        persistenceMode: ctx.repository.persistenceMode,
+      });
+      return true;
+    }
+
+    // 2b-mfa. POST /api/v1/auth/mfa/enroll/start (ADMIN ONLY — CSRF + Origin enforced on cookie auth)
+    if (method === 'POST' && pathname === '/api/v1/auth/mfa/enroll/start') {
+      ensureRole(claims, ['ADMIN']);
+      const bodyRes = await readJsonObject(req);
+      if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+      const headerStepUp = headerValue(req, 'x-mfa-step-up') ?? headerValue(req, 'x-step-up-token');
+      const bodyStepUp =
+        typeof bodyRes.value.stepUpToken === 'string' ? bodyRes.value.stepUpToken.trim() : undefined;
+      const stepUpToken = headerStepUp?.trim() || bodyStepUp || undefined;
+      const profile = await ctx.repository.getUserById(claims.tenantId, claims.sub);
+      const accountLabel = profile?.email ? maskEmail(profile.email) : (profile?.displayName ?? claims.sub);
+      const mfaService = getOrInitAdminMfaService(ctx);
+      const started = await mfaService.beginEnrollment({
+        tenantId: claims.tenantId,
+        userId: claims.sub,
+        issuer: 'AtithiOps',
+        accountLabel,
+        sessionDigest: resolveSessionDigestForMfa(auth),
+        stepUpToken,
+        nowMs: ctx.nowMs(),
+      });
+      sendJson(res, 200, {
+        enrollmentToken: started.enrollmentToken,
+        provisioningUri: started.provisioningUri,
+        secretBase32: started.secretBase32,
+        epoch: started.epoch,
+        expiresAt: started.expiresAt,
+        persistenceMode: ctx.repository.persistenceMode,
+      });
+      return true;
+    }
+
+    // 2b-mfa. POST /api/v1/auth/mfa/enroll/confirm (ADMIN ONLY — returns 10 recovery codes ONCE)
+    if (method === 'POST' && pathname === '/api/v1/auth/mfa/enroll/confirm') {
+      ensureRole(claims, ['ADMIN']);
+      const bodyRes = await readJsonObject(req);
+      if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+      const enrollmentToken =
+        typeof bodyRes.value.enrollmentToken === 'string' ? bodyRes.value.enrollmentToken.trim() : '';
+      const code = typeof bodyRes.value.code === 'string' ? bodyRes.value.code.trim() : '';
+      if (!enrollmentToken || !code) {
+        throw new ProductApiError(
+          400,
+          'INVALID_MFA_PAYLOAD',
+          'Fields "enrollmentToken" and "code" are required.'
+        );
+      }
+      const nowMs = ctx.nowMs();
+      const mfaService = getOrInitAdminMfaService(ctx);
+      const confirmed = await mfaService.confirmEnrollment({
+        tenantId: claims.tenantId,
+        userId: claims.sub,
+        enrollmentToken,
+        code,
+        sessionDigest: resolveSessionDigestForMfa(auth),
+        sessionExpiresAt: resolveSessionExpiresIsoForMfa(auth, nowMs),
+        nowMs,
+      });
+      sendJson(res, 200, {
+        enrolled: true,
+        enabledAt: confirmed.enabledAt,
+        epoch: confirmed.epoch,
+        recoveryCodes: confirmed.recoveryCodes,
+        sessionState: 'VERIFIED',
+        persistenceMode: ctx.repository.persistenceMode,
+      });
+      return true;
+    }
+
+    // 2b-mfa. POST /api/v1/auth/mfa/verify (ADMIN ONLY — marks current session VERIFIED)
+    if (method === 'POST' && pathname === '/api/v1/auth/mfa/verify') {
+      ensureRole(claims, ['ADMIN']);
+      const bodyRes = await readJsonObject(req);
+      if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+      const code = typeof bodyRes.value.code === 'string' ? bodyRes.value.code.trim() : '';
+      if (!code) {
+        throw new ProductApiError(400, 'INVALID_MFA_PAYLOAD', 'Field "code" is required.');
+      }
+      const nowMs = ctx.nowMs();
+      const mfaService = getOrInitAdminMfaService(ctx);
+      const verified = await mfaService.verifyTotp({
+        tenantId: claims.tenantId,
+        userId: claims.sub,
+        code,
+        sessionDigest: resolveSessionDigestForMfa(auth),
+        sessionExpiresAt: resolveSessionExpiresIsoForMfa(auth, nowMs),
+        nowMs,
+      });
+      sendJson(res, 200, {
+        verified: true,
+        verifiedAt: verified.verifiedAt,
+        epoch: verified.epoch,
+        sessionState: 'VERIFIED',
+        persistenceMode: ctx.repository.persistenceMode,
+      });
+      return true;
+    }
+
+    // 2b-mfa. POST /api/v1/auth/mfa/recover (ADMIN ONLY — marks current session RECOVERY)
+    if (method === 'POST' && pathname === '/api/v1/auth/mfa/recover') {
+      ensureRole(claims, ['ADMIN']);
+      const bodyRes = await readJsonObject(req);
+      if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+      const recoveryCode =
+        typeof bodyRes.value.recoveryCode === 'string' ? bodyRes.value.recoveryCode.trim() : '';
+      if (!recoveryCode) {
+        throw new ProductApiError(
+          400,
+          'INVALID_MFA_PAYLOAD',
+          'Field "recoveryCode" is required.'
+        );
+      }
+      const nowMs = ctx.nowMs();
+      const mfaService = getOrInitAdminMfaService(ctx);
+      const recovered = await mfaService.redeemRecoveryCode({
+        tenantId: claims.tenantId,
+        userId: claims.sub,
+        rawCode: recoveryCode,
+        sessionDigest: resolveSessionDigestForMfa(auth),
+        sessionExpiresAt: resolveSessionExpiresIsoForMfa(auth, nowMs),
+        nowMs,
+      });
+      sendJson(res, 200, {
+        recovered: true,
+        verifiedAt: recovered.verifiedAt,
+        remainingCodes: recovered.remainingCodes,
+        epoch: recovered.epoch,
+        sessionState: 'RECOVERY',
+        persistenceMode: ctx.repository.persistenceMode,
+      });
+      return true;
+    }
+
+    // 2b-mfa. POST /api/v1/auth/mfa/step-up (ADMIN ONLY — issues 5-min action-bound grant)
+    if (method === 'POST' && pathname === '/api/v1/auth/mfa/step-up') {
+      ensureRole(claims, ['ADMIN']);
+      const bodyRes = await readJsonObject(req);
+      if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
+      const rawAction =
+        typeof bodyRes.value.action === 'string' ? bodyRes.value.action.trim().toUpperCase() : '';
+      if (!ADMIN_MFA_ACTION_REGEX.test(rawAction)) {
+        throw new ProductApiError(
+          400,
+          'INVALID_STEP_UP_ACTION',
+          'Field "action" must be a valid uppercase action identifier.'
+        );
+      }
+      const isMfaReset = rawAction === 'MFA_RESET';
+      const targetMethod = isMfaReset
+        ? 'POST'
+        : typeof bodyRes.value.method === 'string'
+          ? bodyRes.value.method.trim().toUpperCase()
+          : '';
+      const targetPath = isMfaReset
+        ? MFA_RESET_PATH
+        : typeof bodyRes.value.path === 'string'
+          ? bodyRes.value.path.trim()
+          : '';
+      if (!ADMIN_MFA_STEP_UP_METHODS.has(targetMethod) || !targetPath.startsWith('/api/')) {
+        throw new ProductApiError(
+          400,
+          'INVALID_STEP_UP_TARGET',
+          'Valid "method" and "/api/..." "path" are required.'
+        );
+      }
+      const targetId = isMfaReset
+        ? claims.sub
+        : typeof bodyRes.value.targetId === 'string' && bodyRes.value.targetId.trim()
+          ? bodyRes.value.targetId.trim()
+          : null;
+      const bodyDigest =
+        !isMfaReset && typeof bodyRes.value.bodyDigest === 'string' && bodyRes.value.bodyDigest.trim()
+          ? bodyRes.value.bodyDigest.trim().toLowerCase()
+          : undefined;
+      const actionBody = isMfaReset
+        ? {}
+        : Object.prototype.hasOwnProperty.call(bodyRes.value, 'body')
+          ? bodyRes.value.body
+          : targetMethod === 'GET'
+            ? undefined
+            : bodyDigest
+              ? undefined
+              : {};
+
+      let intentDigest: string;
+      try {
+        intentDigest = buildStepUpIntentDigest({
+          tenantId: claims.tenantId,
+          userId: claims.sub,
+          action: rawAction,
+          method: targetMethod,
+          path: targetPath,
+          targetId,
+          ...(bodyDigest ? { bodyDigest } : {}),
+          ...(actionBody !== undefined ? { body: actionBody } : {}),
+        });
+      } catch {
+        throw new ProductApiError(
+          400,
+          'INVALID_STEP_UP_TARGET',
+          'Invalid step-up intent parameters or bodyDigest mismatch.'
+        );
+      }
+
+      const mfaService = getOrInitAdminMfaService(ctx);
+      const issued = await mfaService.issueActionStepUp({
+        tenantId: claims.tenantId,
+        userId: claims.sub,
+        sessionDigest: resolveSessionDigestForMfa(auth),
+        intentDigest,
+        allowRecovery: isMfaReset,
+        nowMs: ctx.nowMs(),
+      });
+      sendJson(res, 200, {
+        stepUpToken: issued.stepUpToken,
+        action: rawAction,
+        method: targetMethod,
+        path: targetPath,
+        targetId,
+        expiresAt: issued.expiresAt,
+        persistenceMode: ctx.repository.persistenceMode,
+      });
+      return true;
+    }
+
     // 2c. GET /api/v1/auth/sessions (active cookie sessions — own-only for non-ADMIN, tenant-scoped for ADMIN)
     if (method === 'GET' && pathname === '/api/v1/auth/sessions') {
       const rawScope = params.get('scope')?.trim().toLowerCase() ?? '';
@@ -3254,6 +3576,39 @@ export async function handleProductApiRequest(
       }
       const reason = assertSafeAuditReason(rawReason);
 
+      if (isAdminMfaStepUpEnforced(ctx)) {
+        const stepUpToken = (
+          headerValue(req, 'x-mfa-step-up') ??
+          headerValue(req, 'x-step-up-token') ??
+          ''
+        ).trim();
+        if (!stepUpToken) {
+          throw new AdminMfaError(
+            'MFA_STEP_UP_REQUIRED',
+            403,
+            'Action-bound MFA step-up grant is required for this admin mutation.'
+          );
+        }
+        const mfaService = getOrInitAdminMfaService(ctx);
+        const intentDigest = buildStepUpIntentDigest({
+          tenantId: claims.tenantId,
+          userId: claims.sub,
+          action: 'ADMIN_USER_STATUS',
+          method: 'POST',
+          path: pathname,
+          targetId: targetUserId.toLowerCase(),
+          body: bodyRes.value,
+        });
+        await mfaService.consumeActionStepUp({
+          tenantId: claims.tenantId,
+          userId: claims.sub,
+          sessionDigest: resolveSessionDigestForMfa(auth),
+          intentDigest,
+          stepUpToken,
+          nowMs: ctx.nowMs(),
+        });
+      }
+
       const result = await ctx.repository.updateAdminUserStatus({
         tenantId: claims.tenantId,
         actorUserId: claims.sub,
@@ -3294,6 +3649,39 @@ export async function handleProductApiRequest(
         );
       }
       const reason = assertSafeAuditReason(rawReason);
+
+      if (isAdminMfaStepUpEnforced(ctx)) {
+        const stepUpToken = (
+          headerValue(req, 'x-mfa-step-up') ??
+          headerValue(req, 'x-step-up-token') ??
+          ''
+        ).trim();
+        if (!stepUpToken) {
+          throw new AdminMfaError(
+            'MFA_STEP_UP_REQUIRED',
+            403,
+            'Action-bound MFA step-up grant is required for this admin mutation.'
+          );
+        }
+        const mfaService = getOrInitAdminMfaService(ctx);
+        const intentDigest = buildStepUpIntentDigest({
+          tenantId: claims.tenantId,
+          userId: claims.sub,
+          action: 'ADMIN_USER_ROLE',
+          method: 'POST',
+          path: pathname,
+          targetId: targetUserId.toLowerCase(),
+          body: bodyRes.value,
+        });
+        await mfaService.consumeActionStepUp({
+          tenantId: claims.tenantId,
+          userId: claims.sub,
+          sessionDigest: resolveSessionDigestForMfa(auth),
+          intentDigest,
+          stepUpToken,
+          nowMs: ctx.nowMs(),
+        });
+      }
 
       const result = await ctx.repository.updateAdminUserRole({
         tenantId: claims.tenantId,
@@ -3845,6 +4233,13 @@ export async function handleProductApiRequest(
         error: err.code,
         reason: err.message !== err.code ? err.message : undefined,
         ...(err.details ?? {}),
+      });
+      return true;
+    }
+    if (err instanceof AdminMfaError) {
+      sendJson(res, err.status, {
+        error: err.code,
+        reason: err.message,
       });
       return true;
     }

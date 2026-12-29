@@ -1286,3 +1286,114 @@ export function updateAdminUserRole(
     options?.signal
   );
 }
+
+// ---------------------------------------------------------------------------
+// Wave V4-08A.3b — Admin TOTP MFA & Step-Up Grant Schemas
+// ---------------------------------------------------------------------------
+
+export const mfaSessionStateSchema = z.enum(['PENDING', 'RECOVERY', 'VERIFIED']);
+export type ClientMfaSessionState = z.infer<typeof mfaSessionStateSchema>;
+
+export const mfaStatusResponseSchema = z.object({
+  enrolled: z.boolean(),
+  enabledAt: z.nullable(z.string()),
+  locked: z.boolean(),
+  lockedUntil: z.nullable(z.string()),
+  failedAttempts: safeNonNegIntSchema,
+  epoch: safeNonNegIntSchema,
+  remainingRecoveryCodes: safeNonNegIntSchema,
+  sessionState: z.nullable(mfaSessionStateSchema),
+  sessionVerifiedAt: z.nullable(z.string()),
+  pendingEnrollment: z.boolean(),
+  stepUpEnforced: z.boolean(),
+  authMethod: z.enum(['bearer', 'cookie']),
+  persistenceMode: z.optional(persistenceModeSchema),
+});
+export type ClientMfaStatusResponse = z.infer<typeof mfaStatusResponseSchema>;
+
+export const mfaEnrollStartResponseSchema = z.object({
+  enrollmentToken: nonEmptyStringSchema,
+  provisioningUri: nonEmptyStringSchema,
+  secretBase32: nonEmptyStringSchema,
+  epoch: safePosIntSchema,
+  expiresAt: nonEmptyStringSchema,
+  persistenceMode: z.optional(persistenceModeSchema),
+});
+export type ClientMfaEnrollStartResponse = z.infer<typeof mfaEnrollStartResponseSchema>;
+
+export const mfaEnrollConfirmResponseSchema = z.object({
+  enrolled: z.literal(true),
+  enabledAt: nonEmptyStringSchema,
+  epoch: safePosIntSchema,
+  recoveryCodes: z.array(nonEmptyStringSchema),
+  sessionState: z.literal('VERIFIED'),
+  persistenceMode: z.optional(persistenceModeSchema),
+});
+export type ClientMfaEnrollConfirmResponse = z.infer<typeof mfaEnrollConfirmResponseSchema>;
+
+export const mfaVerifyResponseSchema = z.object({
+  verified: z.literal(true),
+  verifiedAt: nonEmptyStringSchema,
+  epoch: safePosIntSchema,
+  sessionState: z.literal('VERIFIED'),
+  persistenceMode: z.optional(persistenceModeSchema),
+});
+export type ClientMfaVerifyResponse = z.infer<typeof mfaVerifyResponseSchema>;
+
+export const mfaRecoverResponseSchema = z.object({
+  recovered: z.literal(true),
+  verifiedAt: nonEmptyStringSchema,
+  remainingCodes: safeNonNegIntSchema,
+  epoch: safePosIntSchema,
+  sessionState: z.literal('RECOVERY'),
+  persistenceMode: z.optional(persistenceModeSchema),
+});
+export type ClientMfaRecoverResponse = z.infer<typeof mfaRecoverResponseSchema>;
+
+export const mfaStepUpResponseSchema = z.object({
+  stepUpToken: nonEmptyStringSchema,
+  action: nonEmptyStringSchema,
+  method: nonEmptyStringSchema,
+  path: nonEmptyStringSchema,
+  targetId: z.nullable(z.string()),
+  expiresAt: nonEmptyStringSchema,
+  persistenceMode: z.optional(persistenceModeSchema),
+});
+export type ClientMfaStepUpResponse = z.infer<typeof mfaStepUpResponseSchema>;
+
+export function validateMfaStatusResponse(
+  payload: unknown
+): ValidationResult<ClientMfaStatusResponse> {
+  return runZodValidator(mfaStatusResponseSchema, payload, 'MFA status response');
+}
+
+export function validateMfaEnrollStartResponse(
+  payload: unknown
+): ValidationResult<ClientMfaEnrollStartResponse> {
+  return runZodValidator(mfaEnrollStartResponseSchema, payload, 'MFA enroll start response');
+}
+
+export function validateMfaEnrollConfirmResponse(
+  payload: unknown
+): ValidationResult<ClientMfaEnrollConfirmResponse> {
+  return runZodValidator(mfaEnrollConfirmResponseSchema, payload, 'MFA enroll confirm response');
+}
+
+export function validateMfaVerifyResponse(
+  payload: unknown
+): ValidationResult<ClientMfaVerifyResponse> {
+  return runZodValidator(mfaVerifyResponseSchema, payload, 'MFA verify response');
+}
+
+export function validateMfaRecoverResponse(
+  payload: unknown
+): ValidationResult<ClientMfaRecoverResponse> {
+  return runZodValidator(mfaRecoverResponseSchema, payload, 'MFA recover response');
+}
+
+export function validateMfaStepUpResponse(
+  payload: unknown
+): ValidationResult<ClientMfaStepUpResponse> {
+  return runZodValidator(mfaStepUpResponseSchema, payload, 'MFA step-up response');
+}
+

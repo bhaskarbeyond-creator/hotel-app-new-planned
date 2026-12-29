@@ -29,8 +29,7 @@ import {
   parseIsoDate,
 } from './pilotOpsApi';
 import {
-  hashToken,
-  verifyProductSessionToken,
+  authenticateProductRequest,
   type ProductApiContext,
   type ProductRole,
 } from './productApi';
@@ -226,35 +225,25 @@ async function readJsonBody(
   return { ok: true, value: parsed as Record<string, unknown> };
 }
 
-function extractBearerToken(req: IncomingMessage): string | null {
-  const rawHeader = Array.isArray(req.headers.authorization)
-    ? req.headers.authorization[0]
-    : req.headers.authorization;
-  if (!rawHeader || typeof rawHeader !== 'string' || !rawHeader.startsWith('Bearer ')) {
-    return null;
-  }
-  const token = rawHeader.slice('Bearer '.length).trim();
-  return token.length > 0 ? token : null;
-}
-
 async function resolveProductPrincipal(
   req: IncomingMessage,
+  res: ServerResponse,
   ctx: WaveCApiContext
 ): Promise<WaveCPrincipal | null> {
-  const token = extractBearerToken(req);
-  if (!token || !ctx.productApiCtx.productSessionSecret) return null;
-  const nowSec = Math.floor(Date.now() / 1000);
-  const claims = verifyProductSessionToken(token, ctx.productApiCtx.productSessionSecret, nowSec);
-  if (!claims) return null;
-  const active = await ctx.productApiCtx.repository.isSessionActive(
-    claims.tenantId,
-    claims.jti,
-    hashToken(token),
-    claims.role,
-    nowSec
-  );
-  if (!active) return null;
-  return { userId: claims.sub, tenantId: claims.tenantId, role: claims.role };
+  if (!ctx.productApiCtx.productSessionSecret) {
+    sendErr(res, 401, 'UNAUTHORIZED', 'Verified product session required');
+    return null;
+  }
+  const auth = await authenticateProductRequest(req, ctx.productApiCtx);
+  if (!auth.ok) {
+    if (auth.status === 403) {
+      sendErr(res, 403, auth.error, auth.reason ?? 'Cross-origin or CSRF check failed');
+      return null;
+    }
+    sendErr(res, 401, 'UNAUTHORIZED', auth.reason ?? 'Verified product session required');
+    return null;
+  }
+  return { userId: auth.claims.sub, tenantId: auth.claims.tenantId, role: auth.claims.role };
 }
 
 async function ensureRestrictedDbRole(
@@ -598,9 +587,8 @@ export async function handleWaveCRequest(
     return false;
   }
 
-  const principal = await resolveProductPrincipal(req, ctx);
+  const principal = await resolveProductPrincipal(req, res, ctx);
   if (!principal) {
-    sendErr(res, 401, 'UNAUTHORIZED', 'Verified product session required');
     return true;
   }
 

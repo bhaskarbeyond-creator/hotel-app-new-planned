@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import {
   MFA_LOCKOUT_SEC,
@@ -21,6 +23,15 @@ import {
   hashOpaqueToken,
   resolveAdminMfaKeyMaterial,
 } from './adminMfa';
+import { SESSION_COOKIE_NAME } from './cookieSession';
+import {
+  createInMemoryProductRepository,
+  createProductApiContext,
+  handleProductApiRequest,
+} from './productApi';
+import { handleWaveCRequest } from './waveCApi';
+import { handleWaveIRequest } from './waveIApi';
+import { handleWaveURequest } from './waveUApi';
 
 const TENANT_A = '11111111-1111-4111-8111-111111111111';
 const TENANT_B = '22222222-2222-4222-8222-222222222222';
@@ -1185,5 +1196,490 @@ test('[V4-08A.3-1.6] consumeActionStepUp fails closed on missing MFA session sta
       err.status === 403 &&
       err.message === 'MFA session state missing'
   );
+});
+
+interface WaveTestHttpResponse {
+  status: number;
+  headers: http.IncomingHttpHeaders;
+  json: Record<string, unknown>;
+}
+
+async function waveHttpRequest(
+  port: number,
+  options: {
+    method: string;
+    path: string;
+    headers?: Record<string, string>;
+    body?: unknown;
+  }
+): Promise<WaveTestHttpResponse> {
+  const payload = options.body !== undefined ? JSON.stringify(options.body) : '';
+  const headers: Record<string, string> = {
+    Host: `127.0.0.1:${port}`,
+    ...(options.body !== undefined
+      ? {
+          'Content-Type': 'application/json',
+          'Content-Length': String(Buffer.byteLength(payload)),
+        }
+      : {}),
+    ...(options.headers ?? {}),
+  };
+
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port,
+        method: options.method,
+        path: options.path,
+        headers,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          let json: Record<string, unknown> = {};
+          try {
+            json = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+          } catch {
+            json = {};
+          }
+          resolve({ status: res.statusCode ?? 0, headers: res.headers, json });
+        });
+      }
+    );
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+function extractSessionCookiePair(headers: http.IncomingHttpHeaders): string {
+  const raw = headers['set-cookie'];
+  const list = !raw ? [] : Array.isArray(raw) ? raw : [raw];
+  const found = list.find((item) => item.startsWith(`${SESSION_COOKIE_NAME}=`));
+  assert.ok(found, `Expected ${SESSION_COOKIE_NAME} Set-Cookie header`);
+  return found.split(';')[0] ?? '';
+}
+
+async function withWaveMfaTestServer(
+  options: { enforceAdminMfaStepUp: boolean; nodeEnv?: string },
+  fn: (env: {
+    port: number;
+    origin: string;
+    passwords: Record<string, string>;
+    getNowMs: () => number;
+    advanceMs: (delta: number) => void;
+    loginCookie: (email: string) => Promise<{ cookie: string; csrfToken: string; token: string; userId: string }>;
+  }) => Promise<void>
+) {
+  const passwords: Record<string, string> = {
+    'admin@atithiops.demo': crypto.randomBytes(18).toString('base64url'),
+    'buyer@grandpalace.demo': crypto.randomBytes(18).toString('base64url'),
+  };
+  let nowMs = Date.UTC(2026, 11, 28, 12, 0, 0);
+  const productSessionSecret = crypto.randomBytes(32).toString('hex');
+  const qrSigningSecret = crypto.randomBytes(32).toString('hex');
+  const adminMfaEncKey = crypto.randomBytes(32).toString('hex');
+  const repo = createInMemoryProductRepository({ devPasswordMap: passwords });
+
+  let origin = '';
+  const ctx = createProductApiContext({
+    productSessionSecret,
+    qrSigningSecret,
+    adminMfaEncKey,
+    enforceAdminMfaStepUp: options.enforceAdminMfaStepUp,
+    nodeEnv: options.nodeEnv ?? 'test',
+    repository: repo,
+    allowedOrigins: new Set(['https://app.atithiops.demo']),
+    nowMs: () => nowMs,
+  });
+  origin = 'https://app.atithiops.demo';
+
+  const server = http.createServer(async (req, res) => {
+    if (await handleWaveURequest(req, res, { pool: null, productApiCtx: ctx })) return;
+    if (await handleWaveCRequest(req, res, { pool: null, productApiCtx: ctx })) return;
+    if (await handleWaveIRequest(req, res, { pool: null, productApiCtx: ctx })) return;
+    if (await handleProductApiRequest(req, res, ctx)) return;
+    res.writeHead(404, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'NOT_FOUND' }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const { port } = server.address() as AddressInfo;
+
+  const loginCookie = async (email: string) => {
+    const res = await waveHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/auth/login',
+      headers: { Origin: origin },
+      body: { email, password: passwords[email] },
+    });
+    assert.equal(res.status, 200, `Cookie login failed for ${email}: ${JSON.stringify(res.json)}`);
+    const user = (res.json.user ?? {}) as Record<string, unknown>;
+    return {
+      cookie: extractSessionCookiePair(res.headers),
+      csrfToken: String(res.json.csrfToken ?? ''),
+      token: String(res.json.token ?? ''),
+      userId: String(user.sub ?? user.id ?? ''),
+    };
+  };
+
+  try {
+    await fn({
+      port,
+      origin,
+      passwords,
+      getNowMs: () => nowMs,
+      advanceMs: (delta) => {
+        nowMs += delta;
+      },
+      loginCookie,
+    });
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+test('[V4-08A.3b-01] Live ADMIN MFA HTTP routes enforce role, CSRF/Origin, step-up binding, recovery, and toggle', async () => {
+  await withWaveMfaTestServer({ enforceAdminMfaStepUp: true }, async (env) => {
+    const buyer = await env.loginCookie('buyer@grandpalace.demo');
+    const admin = await env.loginCookie('admin@atithiops.demo');
+
+    // Non-ADMIN is strictly 403 FORBIDDEN on MFA routes
+    const buyerStatus = await waveHttpRequest(env.port, {
+      method: 'GET',
+      path: '/api/v1/auth/mfa/status',
+      headers: { Cookie: buyer.cookie },
+    });
+    assert.equal(buyerStatus.status, 403);
+    assert.equal(buyerStatus.json.error, 'FORBIDDEN');
+
+    const buyerEnroll = await waveHttpRequest(env.port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/enroll/start',
+      headers: {
+        Cookie: buyer.cookie,
+        Origin: env.origin,
+        'X-CSRF-Token': buyer.csrfToken,
+      },
+      body: {},
+    });
+    assert.equal(buyerEnroll.status, 403);
+    assert.equal(buyerEnroll.json.error, 'FORBIDDEN');
+
+    // Cookie mutations require CSRF + valid Origin
+    const noCsrf = await waveHttpRequest(env.port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/enroll/start',
+      headers: { Cookie: admin.cookie, Origin: env.origin },
+      body: {},
+    });
+    assert.equal(noCsrf.status, 403);
+    assert.equal(noCsrf.json.error, 'CSRF_INVALID');
+
+    const badOrigin = await waveHttpRequest(env.port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/enroll/start',
+      headers: {
+        Cookie: admin.cookie,
+        Origin: 'https://evil.example',
+        'X-CSRF-Token': admin.csrfToken,
+      },
+      body: {},
+    });
+    assert.equal(badOrigin.status, 403);
+    assert.equal(badOrigin.json.error, 'ORIGIN_FORBIDDEN');
+
+    const adminCookieHeaders = {
+      Cookie: admin.cookie,
+      Origin: env.origin,
+      'X-CSRF-Token': admin.csrfToken,
+    };
+
+    // Initial status: not enrolled, stepUpEnforced=true
+    const status0 = await waveHttpRequest(env.port, {
+      method: 'GET',
+      path: '/api/v1/auth/mfa/status',
+      headers: { Cookie: admin.cookie },
+    });
+    assert.equal(status0.status, 200);
+    assert.equal(status0.json.enrolled, false);
+    assert.equal(status0.json.stepUpEnforced, true);
+    assert.equal(status0.json.sessionState, null);
+
+    // Start + confirm enrollment
+    const started = await waveHttpRequest(env.port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/enroll/start',
+      headers: adminCookieHeaders,
+      body: {},
+    });
+    assert.equal(started.status, 200);
+    const enrollmentToken = String(started.json.enrollmentToken ?? '');
+    const secretBase32 = String(started.json.secretBase32 ?? '');
+    assert.ok(enrollmentToken && secretBase32);
+    assert.match(String(started.json.provisioningUri ?? ''), /^otpauth:\/\/totp\//);
+
+    const seed = base32Decode(secretBase32);
+    const confirmed = await waveHttpRequest(env.port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/enroll/confirm',
+      headers: adminCookieHeaders,
+      body: {
+        enrollmentToken,
+        code: generateTotpCode(seed, env.getNowMs()),
+      },
+    });
+    assert.equal(confirmed.status, 200);
+    assert.equal(confirmed.json.enrolled, true);
+    assert.equal(confirmed.json.sessionState, 'VERIFIED');
+    const recoveryCodes = confirmed.json.recoveryCodes as string[];
+    assert.equal(recoveryCodes.length, RECOVERY_CODE_COUNT);
+
+    // Verify next TOTP step
+    env.advanceMs(30_000);
+    const verified = await waveHttpRequest(env.port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/verify',
+      headers: adminCookieHeaders,
+      body: { code: generateTotpCode(seed, env.getNowMs()) },
+    });
+    assert.equal(verified.status, 200);
+    assert.equal(verified.json.verified, true);
+    assert.equal(verified.json.sessionState, 'VERIFIED');
+
+    // Step-up enforcement on POST /api/v1/admin/users/:userId/status
+    const statusPath = `/api/v1/admin/users/${buyer.userId}/status`;
+    const statusBody = { active: false, reason: 'Suspicious login review' };
+
+    const missingStepUp = await waveHttpRequest(env.port, {
+      method: 'POST',
+      path: statusPath,
+      headers: adminCookieHeaders,
+      body: statusBody,
+    });
+    assert.equal(missingStepUp.status, 403);
+    assert.equal(missingStepUp.json.error, 'MFA_STEP_UP_REQUIRED');
+
+    const stepUpRes = await waveHttpRequest(env.port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/step-up',
+      headers: adminCookieHeaders,
+      body: {
+        action: 'ADMIN_USER_STATUS',
+        method: 'POST',
+        path: statusPath,
+        targetId: buyer.userId.toLowerCase(),
+        body: statusBody,
+      },
+    });
+    assert.equal(stepUpRes.status, 200);
+    const stepUpToken = String(stepUpRes.json.stepUpToken ?? '');
+    assert.ok(stepUpToken);
+
+    // Body mismatch MUST fail closed without consuming the valid grant
+    const wrongBodyRes = await waveHttpRequest(env.port, {
+      method: 'POST',
+      path: statusPath,
+      headers: { ...adminCookieHeaders, 'X-MFA-Step-Up': stepUpToken },
+      body: { active: true, reason: 'Tampered payload' },
+    });
+    assert.equal(wrongBodyRes.status, 403);
+    assert.equal(wrongBodyRes.json.error, 'STEP_UP_INTENT_MISMATCH');
+
+    // Exact bound body succeeds (200)
+    const okRes = await waveHttpRequest(env.port, {
+      method: 'POST',
+      path: statusPath,
+      headers: { ...adminCookieHeaders, 'X-MFA-Step-Up': stepUpToken },
+      body: statusBody,
+    });
+    assert.equal(okRes.status, 200);
+
+    // Replaying consumed grant fails closed
+    const replayRes = await waveHttpRequest(env.port, {
+      method: 'POST',
+      path: statusPath,
+      headers: { ...adminCookieHeaders, 'X-MFA-Step-Up': stepUpToken },
+      body: statusBody,
+    });
+    assert.equal(replayRes.status, 403);
+    assert.equal(replayRes.json.error, 'STEP_UP_ALREADY_CONSUMED');
+
+    // Recovery flow allows ONLY MFA_RESET step-up
+    const recoverRes = await waveHttpRequest(env.port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/recover',
+      headers: adminCookieHeaders,
+      body: { recoveryCode: recoveryCodes[0] },
+    });
+    assert.equal(recoverRes.status, 200);
+    assert.equal(recoverRes.json.sessionState, 'RECOVERY');
+    assert.equal(recoverRes.json.remainingCodes, RECOVERY_CODE_COUNT - 1);
+
+    const blockedStepUp = await waveHttpRequest(env.port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/step-up',
+      headers: adminCookieHeaders,
+      body: {
+        action: 'ADMIN_USER_STATUS',
+        method: 'POST',
+        path: statusPath,
+        targetId: buyer.userId.toLowerCase(),
+        body: statusBody,
+      },
+    });
+    assert.equal(blockedStepUp.status, 403);
+    assert.equal(blockedStepUp.json.error, 'RECOVERY_RESTRICTED');
+
+    const resetGrant = await waveHttpRequest(env.port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/step-up',
+      headers: adminCookieHeaders,
+      body: { action: 'MFA_RESET' },
+    });
+    assert.equal(resetGrant.status, 200);
+    const reenroll = await waveHttpRequest(env.port, {
+      method: 'POST',
+      path: '/api/v1/auth/mfa/enroll/start',
+      headers: {
+        ...adminCookieHeaders,
+        'X-MFA-Step-Up': String(resetGrant.json.stepUpToken ?? ''),
+      },
+      body: {},
+    });
+    assert.equal(reenroll.status, 200);
+    assert.ok(reenroll.json.enrollmentToken);
+
+    // Bearer-compat in test mode works on GET /api/v1/auth/mfa/status
+    const bearerStatus = await waveHttpRequest(env.port, {
+      method: 'GET',
+      path: '/api/v1/auth/mfa/status',
+      headers: { Authorization: `Bearer ${admin.token}` },
+    });
+    assert.equal(bearerStatus.status, 200);
+    assert.equal(bearerStatus.json.authMethod, 'bearer');
+    assert.equal(bearerStatus.json.enrolled, true);
+  });
+
+  // With ENFORCE_ADMIN_MFA_STEP_UP=false, existing non-MFA ADMIN flows remain green
+  await withWaveMfaTestServer({ enforceAdminMfaStepUp: false }, async (env) => {
+    const buyer = await env.loginCookie('buyer@grandpalace.demo');
+    const admin = await env.loginCookie('admin@atithiops.demo');
+    const res = await waveHttpRequest(env.port, {
+      method: 'POST',
+      path: `/api/v1/admin/users/${buyer.userId}/status`,
+      headers: {
+        Cookie: admin.cookie,
+        Origin: env.origin,
+        'X-CSRF-Token': admin.csrfToken,
+      },
+      body: { active: false, reason: 'Standard non-MFA test flow' },
+    });
+    assert.equal(res.status, 200);
+  });
+});
+
+test('[V4-08A.3b-02] waveUApi, waveCApi, and waveIApi accept cookie sessions and enforce CSRF/Origin on cookie mutations', async () => {
+  await withWaveMfaTestServer({ enforceAdminMfaStepUp: false }, async (env) => {
+    const admin = await env.loginCookie('admin@atithiops.demo');
+    const buyer = await env.loginCookie('buyer@grandpalace.demo');
+
+    // Unauthenticated still fails 401 on all 3 wave routers
+    const uUnauth = await waveHttpRequest(env.port, { method: 'GET', path: '/api/wave-u/admin/tenants' });
+    assert.equal(uUnauth.status, 401);
+    assert.equal(uUnauth.json.code, 'AUTH_REQUIRED');
+
+    const cUnauth = await waveHttpRequest(env.port, { method: 'GET', path: '/api/v1/marketplace/quotes' });
+    assert.equal(cUnauth.status, 401);
+    assert.equal(cUnauth.json.code, 'UNAUTHORIZED');
+
+    const iUnauth = await waveHttpRequest(env.port, { method: 'GET', path: '/api/v1/disputes/cases' });
+    assert.equal(iUnauth.status, 401);
+    assert.equal(iUnauth.json.code, 'UNAUTHORIZED');
+
+    // Valid cookie sessions pass auth (reaching the pool guard 503 instead of 401)
+    const uGet = await waveHttpRequest(env.port, {
+      method: 'GET',
+      path: '/api/wave-u/admin/tenants',
+      headers: { Cookie: admin.cookie },
+    });
+    assert.equal(uGet.status, 503);
+    assert.equal(uGet.json.code, 'DATABASE_UNAVAILABLE');
+
+    const uBuyerForbidden = await waveHttpRequest(env.port, {
+      method: 'GET',
+      path: '/api/wave-u/admin/tenants',
+      headers: { Cookie: buyer.cookie },
+    });
+    assert.equal(uBuyerForbidden.status, 403);
+    assert.equal(uBuyerForbidden.json.code, 'FORBIDDEN');
+
+    const cGet = await waveHttpRequest(env.port, {
+      method: 'GET',
+      path: '/api/v1/marketplace/quotes',
+      headers: { Cookie: buyer.cookie },
+    });
+    assert.equal(cGet.status, 503);
+    assert.equal(cGet.json.code, 'DB_UNAVAILABLE');
+
+    const iGet = await waveHttpRequest(env.port, {
+      method: 'GET',
+      path: '/api/v1/disputes/cases',
+      headers: { Cookie: buyer.cookie },
+    });
+    assert.equal(iGet.status, 503);
+    assert.equal(iGet.json.code, 'DATABASE_UNAVAILABLE');
+
+    // Cookie mutations missing X-CSRF-Token fail 403 CSRF_INVALID on all 3 routers
+    const uNoCsrf = await waveHttpRequest(env.port, {
+      method: 'POST',
+      path: '/api/wave-u/admin/tenants',
+      headers: { Cookie: admin.cookie, Origin: env.origin },
+      body: {},
+    });
+    assert.equal(uNoCsrf.status, 403);
+    assert.equal(uNoCsrf.json.code, 'CSRF_INVALID');
+
+    const cNoCsrf = await waveHttpRequest(env.port, {
+      method: 'POST',
+      path: '/api/v1/marketplace/quotes',
+      headers: { Cookie: buyer.cookie, Origin: env.origin },
+      body: {},
+    });
+    assert.equal(cNoCsrf.status, 403);
+    assert.equal(cNoCsrf.json.code, 'CSRF_INVALID');
+
+    const iNoCsrf = await waveHttpRequest(env.port, {
+      method: 'POST',
+      path: '/api/v1/disputes/cases',
+      headers: { Cookie: buyer.cookie, Origin: env.origin },
+      body: {},
+    });
+    assert.equal(iNoCsrf.status, 403);
+    assert.equal(iNoCsrf.json.code, 'CSRF_INVALID');
+
+    // Cookie mutations with wrong Origin fail 403 ORIGIN_FORBIDDEN on all 3 routers
+    const badOriginCases = [
+      { path: '/api/wave-u/admin/tenants', session: admin },
+      { path: '/api/v1/marketplace/quotes', session: buyer },
+      { path: '/api/v1/disputes/cases', session: buyer },
+    ];
+    for (const tc of badOriginCases) {
+      const res = await waveHttpRequest(env.port, {
+        method: 'POST',
+        path: tc.path,
+        headers: {
+          Cookie: tc.session.cookie,
+          Origin: 'https://attacker.example',
+          'X-CSRF-Token': tc.session.csrfToken,
+        },
+        body: {},
+      });
+      assert.equal(res.status, 403, `Expected 403 ORIGIN_FORBIDDEN on ${tc.path}`);
+      assert.equal(res.json.code, 'ORIGIN_FORBIDDEN', `Expected ORIGIN_FORBIDDEN on ${tc.path}`);
+    }
+  });
 });
 

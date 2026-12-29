@@ -31,8 +31,7 @@ import {
   type KeysetColumnSpec,
 } from './keyset';
 import {
-  hashToken,
-  verifyProductSessionToken,
+  authenticateProductRequest,
   type ProductApiContext,
   type ProductRole,
 } from './productApi';
@@ -324,41 +323,35 @@ async function resolveAdminPrincipal(
   res: ServerResponse,
   ctx: WaveUApiContext
 ): Promise<WaveUPrincipal | null> {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  if (!ctx.productApiCtx.productSessionSecret) {
     sendErr(res, 401, 'AUTH_REQUIRED', 'Sign in as ADMIN to access admin controls');
     return null;
   }
-  const rawToken = authHeader.slice(7).trim();
-  if (!rawToken) {
-    sendErr(res, 401, 'AUTH_REQUIRED', 'Sign in as ADMIN to access admin controls');
+  const auth = await authenticateProductRequest(req, ctx.productApiCtx);
+  if (!auth.ok) {
+    if (auth.status === 403) {
+      sendErr(res, 403, auth.error, auth.reason ?? 'Cross-origin or CSRF check failed');
+      return null;
+    }
+    const msg =
+      auth.error === 'SESSION_IDLE_TIMEOUT'
+        ? 'Session expired due to inactivity'
+        : auth.error === 'SESSION_EXPIRED'
+          ? 'Session exceeded maximum 8-hour lifetime'
+          : auth.error === 'TOKEN_REVOKED'
+            ? 'Session has been revoked or expired'
+            : 'Sign in as ADMIN to access admin controls';
+    sendErr(res, 401, 'AUTH_REQUIRED', msg);
     return null;
   }
-  const nowSec = Math.floor(Date.now() / 1000);
-  const claims = verifyProductSessionToken(rawToken, ctx.productApiCtx.productSessionSecret, nowSec);
-  if (!claims) {
-    sendErr(res, 401, 'AUTH_REQUIRED', 'Invalid or expired session token');
-    return null;
-  }
-  const active = await ctx.productApiCtx.repository.isSessionActive(
-    claims.tenantId,
-    claims.jti,
-    hashToken(rawToken),
-    claims.role,
-    nowSec
-  );
-  if (!active) {
-    sendErr(res, 401, 'AUTH_REQUIRED', 'Session has been revoked or expired');
-    return null;
-  }
-  const role = claims.role as ProductRole;
+  const role = auth.claims.role as ProductRole;
   if (role !== 'ADMIN') {
     sendErr(res, 403, 'FORBIDDEN', 'Only ADMIN may access Wave U admin controls');
     return null;
   }
   return {
-    userId: claims.sub.toLowerCase(),
-    tenantId: claims.tenantId.toLowerCase(),
+    userId: auth.claims.sub.toLowerCase(),
+    tenantId: auth.claims.tenantId.toLowerCase(),
     role,
   };
 }

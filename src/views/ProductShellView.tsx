@@ -132,6 +132,7 @@ import {
 
 const LazyQrCameraScannerPanel = lazy(() => import('../components/QrCameraScannerPanel'));
 const LazyActiveSessionsPanel = lazy(() => import('../components/ActiveSessionsPanel'));
+const LazyAdminMfaPanel = lazy(() => import('../components/AdminMfaPanel'));
 const LazyUserDirectoryPanel = lazy(() => import('../components/UserDirectoryPanel'));
 const LazyAdminControlsPanel = lazy(() => import('../components/AdminControlsPanel'));
 const LazyAgencyCsvImportPanel = lazy(() => import('../components/AgencyCsvImportPanel'));
@@ -3067,18 +3068,31 @@ export function ProductShellView({
               'Loading User Directory…'
             )}
 
-          {standalone && effectiveNavId === 'active-sessions' && user.role === 'ADMIN' &&
-            renderLazyPanel(
-              <LazyActiveSessionsPanel
-                authToken={token}
-                authUser={user}
-                allowTenantScope
-                onCurrentSessionRevoked={(notice) => {
-                  clearSession(notice, { preserveDraft: true });
-                }}
-              />,
-              'Loading Active Sessions…'
-            )}
+          {standalone && effectiveNavId === 'active-sessions' && user.role === 'ADMIN' && (
+            <div className="space-y-6">
+              {renderLazyPanel(
+                <LazyAdminMfaPanel
+                  authToken={token}
+                  authUser={user}
+                  onCurrentSessionRevoked={(notice) => {
+                    clearSession(notice, { preserveDraft: true });
+                  }}
+                />,
+                'Loading Admin MFA…'
+              )}
+              {renderLazyPanel(
+                <LazyActiveSessionsPanel
+                  authToken={token}
+                  authUser={user}
+                  allowTenantScope
+                  onCurrentSessionRevoked={(notice) => {
+                    clearSession(notice, { preserveDraft: true });
+                  }}
+                />,
+                'Loading Active Sessions…'
+              )}
+            </div>
+          )}
 
           {standalone && effectiveNavId === 'team-leads' &&
             renderLazyPanel(<LazyTeamLeadOpsPanel authToken={token} authUser={user} />, 'Loading Team Leads & Attendance Ops…')}

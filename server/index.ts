@@ -66,6 +66,7 @@ import {
   type ProductRepository,
 } from './productApi';
 import { createPgProductRepository } from './productPgRepository';
+import { createPgAdminMfaService } from './adminMfa';
 import { handlePilotOpsRequest } from './pilotOpsApi';
 import { handleWaveBRequest } from './waveBApi';
 import { handleWaveCRequest } from './waveCApi';
@@ -390,6 +391,9 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
     nodeEnv,
     repository: productRepository,
     devPasswordMap: config?.productDevPasswordMap,
+    adminMfaServiceFactory: activePgPool
+      ? (keyMaterial) => createPgAdminMfaService({ pool: activePgPool, keyMaterial })
+      : undefined,
   });
   // Bounded in-memory replay guard keyed globally by jti and scoped by tenant (adapter ready for PG16 qr_token_redemptions)
   const redeemedGlobalJtis = new Map<string, number>();

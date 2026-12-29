@@ -8,6 +8,7 @@
  */
 
 import crypto from 'node:crypto';
+import { withTenantTx, type QueryablePool } from './db';
 
 export const TOTP_PERIOD_SEC = 30;
 export const TOTP_DIGITS = 6;
@@ -638,7 +639,26 @@ export interface AdminMfaSnapshot {
   stepUpGrants: AdminStepUpGrantRecord[];
 }
 
+export interface AdminMfaStatus {
+  enrolled: boolean;
+  enabledAt: string | null;
+  locked: boolean;
+  lockedUntil: string | null;
+  failedAttempts: number;
+  epoch: number;
+  remainingRecoveryCodes: number;
+  sessionState: AdminMfaSessionState | null;
+  sessionVerifiedAt: string | null;
+  pendingEnrollment: boolean;
+}
+
 export interface AdminMfaService {
+  getStatus(input: {
+    tenantId: string;
+    userId: string;
+    sessionDigest?: string;
+    nowMs?: number;
+  }): Promise<AdminMfaStatus>;
   beginEnrollment(input: {
     tenantId: string;
     userId: string;
@@ -1312,6 +1332,63 @@ export function createInMemoryAdminMfaService(options: {
       });
     },
 
+    async getStatus(input) {
+      const nowMs = input.nowMs ?? Date.now();
+      const tenantId = normalizeId(input.tenantId, 'TENANT_ID');
+      const userId = normalizeId(input.userId, 'USER_ID');
+      const userKey = keyForUser(tenantId, userId);
+      const rec = mfaByUser.get(userKey);
+      const pending = pendingByUser.get(userKey);
+      const lockedUntil = rec?.lockedUntil ?? null;
+      const lockedMs = lockedUntil ? Date.parse(lockedUntil) : NaN;
+      const locked = Boolean(lockedUntil && (!Number.isFinite(lockedMs) || nowMs < lockedMs));
+      const enrolled = Boolean(rec && rec.enabledAt);
+      const epoch = rec?.epoch ?? 0;
+      const remainingRecoveryCodes = enrolled
+        ? (recoveryByUserEpoch.get(`${tenantId}:${userId}:${epoch}`) ?? []).filter(
+            (r) => r.usedAt === null
+          ).length
+        : 0;
+      let sessionState: AdminMfaSessionState | null = null;
+      let sessionVerifiedAt: string | null = null;
+      if (input.sessionDigest) {
+        const sDigest = assertSha256Hex(input.sessionDigest, 'SESSION_DIGEST');
+        const sess = sessionsByKey.get(keyForSession(tenantId, sDigest));
+        if (
+          sess &&
+          sess.userId === userId &&
+          rec &&
+          sess.epoch === rec.epoch &&
+          Number.isFinite(Date.parse(sess.expiresAt)) &&
+          nowMs < Date.parse(sess.expiresAt)
+        ) {
+          sessionState = sess.state;
+          sessionVerifiedAt = sess.verifiedAt;
+        }
+      }
+      const pendingExpiresMs = pending ? Date.parse(pending.enrollmentExpiresAt) : NaN;
+      const hasLivePending = Boolean(pending && Number.isFinite(pendingExpiresMs) && nowMs < pendingExpiresMs);
+      const legacyPending = Boolean(
+        rec &&
+          !rec.enabledAt &&
+          rec.enrollmentExpiresAt &&
+          Number.isFinite(Date.parse(rec.enrollmentExpiresAt)) &&
+          nowMs < Date.parse(rec.enrollmentExpiresAt)
+      );
+      return {
+        enrolled,
+        enabledAt: rec?.enabledAt ?? null,
+        locked,
+        lockedUntil: locked ? lockedUntil : null,
+        failedAttempts: locked ? (rec?.failedAttempts ?? 0) : (lockedUntil ? 0 : (rec?.failedAttempts ?? 0)),
+        epoch,
+        remainingRecoveryCodes,
+        sessionState,
+        sessionVerifiedAt,
+        pendingEnrollment: hasLivePending || legacyPending,
+      };
+    },
+
     async getMfaSessionState(tenantId, sessionDigest) {
       const t = normalizeId(tenantId, 'TENANT_ID');
       const s = assertSha256Hex(sessionDigest, 'SESSION_DIGEST');
@@ -1330,6 +1407,885 @@ export function createInMemoryAdminMfaService(options: {
         mfaSessions: [...sessionsByKey.values()].map((r) => ({ ...r })),
         stepUpGrants: [...stepUpsByKey.values()].map((r) => ({ ...r })),
       };
+    },
+  };
+}
+
+function toIsoString(val: unknown): string | null {
+  if (val === null || val === undefined) return null;
+  if (val instanceof Date) return val.toISOString();
+  const str = String(val);
+  return str.trim() ? str : null;
+}
+
+function mapPgMfaRow(row: Record<string, unknown>): AdminMfaRecord {
+  const rawSeed = row.encrypted_seed;
+  const encryptedSeed = Buffer.isBuffer(rawSeed)
+    ? rawSeed
+    : rawSeed instanceof Uint8Array
+      ? Buffer.from(rawSeed)
+      : Buffer.from(String(rawSeed ?? ''), 'hex');
+  return {
+    tenantId: String(row.tenant_id).toLowerCase(),
+    userId: String(row.user_id).toLowerCase(),
+    encryptedSeed,
+    keyVersion: Number(row.key_version),
+    enabledAt: toIsoString(row.enabled_at),
+    lastStep: Number(row.last_step),
+    failedAttempts: Number(row.failed_attempts),
+    lockedUntil: toIsoString(row.locked_until),
+    epoch: Number(row.epoch),
+    enrollmentDigest: row.enrollment_digest ? String(row.enrollment_digest).toLowerCase() : null,
+    enrollmentExpiresAt: toIsoString(row.enrollment_expires_at),
+  };
+}
+
+function mapPgSessionRow(row: Record<string, unknown>): AdminMfaSessionRecord {
+  return {
+    tenantId: String(row.tenant_id).toLowerCase(),
+    sessionDigest: String(row.session_digest).toLowerCase(),
+    userId: String(row.user_id).toLowerCase(),
+    epoch: Number(row.epoch),
+    state: String(row.state) as AdminMfaSessionState,
+    verifiedAt: toIsoString(row.verified_at),
+    expiresAt: toIsoString(row.expires_at) ?? '',
+  };
+}
+
+/**
+ * PostgreSQL 16 forced-RLS adapter matching migration 024 (`atithi_product_v1.admin_mfa*`)
+ * with ZERO schema drift. Pending re-enrollments for already-active MFA accounts are kept
+ * isolated in memory until `confirmEnrollment` verifies the new TOTP so active `enabled_at`
+ * and `encrypted_seed` are never overwritten or nulled mid-enrollment.
+ */
+export function createPgAdminMfaService(options: {
+  pool: QueryablePool;
+  keyMaterial: AdminMfaKeyMaterial;
+  txRole?: 'app_runtime';
+}): AdminMfaService {
+  const pendingReenrollments = new Map<string, PendingEnrollmentRecord>();
+
+  const runTx = <T,>(
+    tenantId: string,
+    fn: (client: { query: QueryablePool['query'] }) => Promise<T>
+  ) =>
+    withTenantTx(
+      options.pool,
+      { tenantId, ...(options.txRole ? { role: options.txRole } : {}) },
+      async (client) => fn(client)
+    );
+
+  async function hasCookieSession(
+    client: { query: QueryablePool['query'] },
+    tenantId: string,
+    sessionDigest: string
+  ): Promise<boolean> {
+    const q = await client.query(
+      `SELECT 1 FROM atithi_product_v1.cookie_sessions
+       WHERE tenant_id = $1 AND session_digest = $2
+       LIMIT 1`,
+      [tenantId, sessionDigest]
+    );
+    return q.rows.length > 0;
+  }
+
+  async function consumeStepUpInTx(
+    client: { query: QueryablePool['query'] },
+    input: {
+      tenantId: string;
+      userId: string;
+      sessionDigest: string;
+      intentDigest: string;
+      stepUpToken: string;
+      allowRecovery?: boolean;
+      nowMs: number;
+    }
+  ): Promise<{ consumedAt: string }> {
+    const mfaQ = await client.query(
+      `SELECT * FROM atithi_product_v1.admin_mfa
+       WHERE tenant_id = $1 AND user_id = $2
+       FOR UPDATE`,
+      [input.tenantId, input.userId]
+    );
+    if (mfaQ.rows.length === 0) {
+      throw new AdminMfaError('MFA_NOT_ENROLLED', 403, 'MFA is not enabled for this admin account.');
+    }
+    const mfaRec = mapPgMfaRow(mfaQ.rows[0] as Record<string, unknown>);
+    if (!mfaRec.enabledAt) {
+      throw new AdminMfaError('MFA_NOT_ENROLLED', 403, 'MFA is not enabled for this admin account.');
+    }
+    assertNotLocked(mfaRec, input.nowMs);
+
+    const sessQ = await client.query(
+      `SELECT * FROM atithi_product_v1.admin_mfa_sessions
+       WHERE tenant_id = $1 AND session_digest = $2
+       FOR UPDATE`,
+      [input.tenantId, input.sessionDigest]
+    );
+    if (sessQ.rows.length === 0) {
+      throw new AdminMfaError('STEP_UP_INVALID', 403, 'MFA session state missing');
+    }
+    const sessionState = mapPgSessionRow(sessQ.rows[0] as Record<string, unknown>);
+    if (
+      sessionState.userId !== input.userId ||
+      sessionState.epoch !== mfaRec.epoch ||
+      !Number.isFinite(Date.parse(sessionState.expiresAt)) ||
+      input.nowMs >= Date.parse(sessionState.expiresAt)
+    ) {
+      throw new AdminMfaError(
+        'STEP_UP_INVALID',
+        403,
+        'Active MFA-verified session required to consume step-up grant.'
+      );
+    }
+    if (sessionState.state === 'RECOVERY' && !input.allowRecovery) {
+      throw new AdminMfaError(
+        'RECOVERY_RESTRICTED',
+        403,
+        'Recovery sessions are restricted to MFA re-enrollment only.'
+      );
+    }
+
+    if (typeof input.stepUpToken !== 'string' || !input.stepUpToken.trim()) {
+      throw new AdminMfaError('STEP_UP_INVALID', 403, 'Missing step-up grant token.');
+    }
+    const tokenDigest = hashOpaqueToken(input.stepUpToken.trim());
+    const grantQ = await client.query(
+      `SELECT * FROM atithi_product_v1.admin_step_up_grants
+       WHERE tenant_id = $1 AND token_digest = $2
+       FOR UPDATE`,
+      [input.tenantId, tokenDigest]
+    );
+    if (grantQ.rows.length === 0) {
+      throw new AdminMfaError('STEP_UP_INVALID', 403, 'Invalid step-up grant token.');
+    }
+    const g = grantQ.rows[0] as Record<string, unknown>;
+    const issuedAtIso = toIsoString(g.issued_at) ?? '';
+    const record: AdminStepUpGrantRecord = {
+      tenantId: String(g.tenant_id).toLowerCase(),
+      tokenDigest: String(g.token_digest).toLowerCase(),
+      sessionDigest: String(g.session_digest).toLowerCase(),
+      userId: String(g.user_id).toLowerCase(),
+      epoch: mfaRec.epoch,
+      intentDigest: String(g.intent_digest).toLowerCase(),
+      issuedAt: issuedAtIso,
+      expiresAt: toIsoString(g.expires_at) ?? '',
+      consumedAt: toIsoString(g.consumed_at),
+    };
+
+    // Since migration 024 has no epoch column on admin_step_up_grants, bind grant freshness to verified_at.
+    const verifiedMs = sessionState.verifiedAt ? Date.parse(sessionState.verifiedAt) : NaN;
+    const issuedMs = Date.parse(issuedAtIso);
+    if (Number.isFinite(verifiedMs) && Number.isFinite(issuedMs) && issuedMs < verifiedMs) {
+      throw new AdminMfaError(
+        'STEP_UP_EPOCH_MISMATCH',
+        403,
+        'Step-up grant predates current MFA verification.'
+      );
+    }
+
+    const verdict = verifyStepUpGrantRecord(record, {
+      tenantId: input.tenantId,
+      userId: input.userId,
+      sessionDigest: input.sessionDigest,
+      epoch: mfaRec.epoch,
+      intentDigest: input.intentDigest,
+      rawToken: input.stepUpToken,
+      nowMs: input.nowMs,
+    });
+    if (!verdict.ok) {
+      throw new AdminMfaError(verdict.code, 403, 'Step-up grant verification failed.');
+    }
+
+    const consumedAt = new Date(input.nowMs).toISOString();
+    const upd = await client.query(
+      `UPDATE atithi_product_v1.admin_step_up_grants
+       SET consumed_at = $3
+       WHERE tenant_id = $1 AND token_digest = $2 AND consumed_at IS NULL`,
+      [input.tenantId, tokenDigest, consumedAt]
+    );
+    if ((upd.rowCount ?? upd.rows.length) === 0) {
+      throw new AdminMfaError('STEP_UP_ALREADY_CONSUMED', 403, 'Step-up grant already consumed.');
+    }
+    return { consumedAt };
+  }
+
+  async function persistFailureAttempt(
+    client: { query: QueryablePool['query'] },
+    rec: AdminMfaRecord,
+    nowMs: number
+  ): Promise<void> {
+    recordFailedAttempt(rec, nowMs);
+    await client.query(
+      `UPDATE atithi_product_v1.admin_mfa
+       SET failed_attempts = $3, locked_until = $4
+       WHERE tenant_id = $1 AND user_id = $2`,
+      [rec.tenantId, rec.userId, rec.failedAttempts, rec.lockedUntil]
+    );
+  }
+
+  return {
+    async getStatus(input) {
+      const nowMs = input.nowMs ?? Date.now();
+      const tenantId = normalizeId(input.tenantId, 'TENANT_ID');
+      const userId = normalizeId(input.userId, 'USER_ID');
+      return runTx(tenantId, async (client) => {
+        const mfaQ = await client.query(
+          `SELECT * FROM atithi_product_v1.admin_mfa
+           WHERE tenant_id = $1 AND user_id = $2
+           LIMIT 1`,
+          [tenantId, userId]
+        );
+        const rec = mfaQ.rows.length > 0 ? mapPgMfaRow(mfaQ.rows[0] as Record<string, unknown>) : null;
+        const lockedUntil = rec?.lockedUntil ?? null;
+        const lockedMs = lockedUntil ? Date.parse(lockedUntil) : NaN;
+        const locked = Boolean(lockedUntil && (!Number.isFinite(lockedMs) || nowMs < lockedMs));
+        const enrolled = Boolean(rec && rec.enabledAt);
+        const epoch = rec?.epoch ?? 0;
+
+        let remainingRecoveryCodes = 0;
+        if (enrolled && rec) {
+          const rcQ = await client.query(
+            `SELECT COUNT(*)::int AS cnt
+             FROM atithi_product_v1.admin_mfa_recovery_codes
+             WHERE tenant_id = $1 AND user_id = $2 AND epoch = $3 AND used_at IS NULL`,
+            [tenantId, userId, rec.epoch]
+          );
+          remainingRecoveryCodes = Number((rcQ.rows[0] as { cnt?: unknown } | undefined)?.cnt ?? 0);
+        }
+
+        let sessionState: AdminMfaSessionState | null = null;
+        let sessionVerifiedAt: string | null = null;
+        if (input.sessionDigest && rec) {
+          const sDigest = assertSha256Hex(input.sessionDigest, 'SESSION_DIGEST');
+          const sessQ = await client.query(
+            `SELECT * FROM atithi_product_v1.admin_mfa_sessions
+             WHERE tenant_id = $1 AND session_digest = $2
+             LIMIT 1`,
+            [tenantId, sDigest]
+          );
+          if (sessQ.rows.length > 0) {
+            const sess = mapPgSessionRow(sessQ.rows[0] as Record<string, unknown>);
+            if (
+              sess.userId === userId &&
+              sess.epoch === rec.epoch &&
+              Number.isFinite(Date.parse(sess.expiresAt)) &&
+              nowMs < Date.parse(sess.expiresAt)
+            ) {
+              sessionState = sess.state;
+              sessionVerifiedAt = sess.verifiedAt;
+            }
+          }
+        }
+
+        const pendingMem = pendingReenrollments.get(keyForUser(tenantId, userId));
+        const memPendingValid = Boolean(
+          pendingMem &&
+            Number.isFinite(Date.parse(pendingMem.enrollmentExpiresAt)) &&
+            nowMs < Date.parse(pendingMem.enrollmentExpiresAt)
+        );
+        const dbPendingValid = Boolean(
+          rec &&
+            !rec.enabledAt &&
+            rec.enrollmentExpiresAt &&
+            Number.isFinite(Date.parse(rec.enrollmentExpiresAt)) &&
+            nowMs < Date.parse(rec.enrollmentExpiresAt)
+        );
+
+        return {
+          enrolled,
+          enabledAt: rec?.enabledAt ?? null,
+          locked,
+          lockedUntil: locked ? lockedUntil : null,
+          failedAttempts: locked ? (rec?.failedAttempts ?? 0) : (lockedUntil ? 0 : (rec?.failedAttempts ?? 0)),
+          epoch,
+          remainingRecoveryCodes,
+          sessionState,
+          sessionVerifiedAt,
+          pendingEnrollment: memPendingValid || dbPendingValid,
+        };
+      });
+    },
+
+    async beginEnrollment(input) {
+      const nowMs = input.nowMs ?? Date.now();
+      const tenantId = normalizeId(input.tenantId, 'TENANT_ID');
+      const userId = normalizeId(input.userId, 'USER_ID');
+      const userKey = keyForUser(tenantId, userId);
+
+      return runTx(tenantId, async (client) => {
+        const mfaQ = await client.query(
+          `SELECT * FROM atithi_product_v1.admin_mfa
+           WHERE tenant_id = $1 AND user_id = $2
+           FOR UPDATE`,
+          [tenantId, userId]
+        );
+        const existing = mfaQ.rows.length > 0 ? mapPgMfaRow(mfaQ.rows[0] as Record<string, unknown>) : null;
+        if (existing) {
+          assertNotLocked(existing, nowMs);
+        }
+
+        if (existing && existing.enabledAt !== null) {
+          if (
+            typeof input.sessionDigest !== 'string' ||
+            !input.sessionDigest.trim() ||
+            typeof input.stepUpToken !== 'string' ||
+            !input.stepUpToken.trim()
+          ) {
+            throw new AdminMfaError(
+              'MFA_STEP_UP_REQUIRED',
+              403,
+              'Re-enrolling active MFA requires a valid MFA_RESET step-up grant.'
+            );
+          }
+          const resetIntentDigest = buildStepUpIntentDigest({
+            tenantId,
+            userId,
+            action: 'MFA_RESET',
+            method: 'POST',
+            path: MFA_RESET_PATH,
+            targetId: userId,
+            body: {},
+          });
+          await consumeStepUpInTx(client, {
+            tenantId,
+            userId,
+            sessionDigest: assertSha256Hex(input.sessionDigest, 'SESSION_DIGEST'),
+            intentDigest: resetIntentDigest,
+            stepUpToken: input.stepUpToken,
+            allowRecovery: true,
+            nowMs,
+          });
+        }
+
+        const nextEpoch = existing ? existing.epoch + 1 : 1;
+        const rawSeed = generateTotpSeed();
+        const encryptedSeed = encryptMfaSeed(rawSeed, {
+          tenantId,
+          userId,
+          keyMaterial: options.keyMaterial,
+        });
+        const enrollmentToken = crypto.randomBytes(32).toString('base64url');
+        const enrollmentDigest = hashOpaqueToken(enrollmentToken);
+        const enrollmentExpiresAt = new Date(nowMs + ENROLLMENT_TTL_SEC * 1000).toISOString();
+
+        if (existing && existing.enabledAt !== null) {
+          // Keep active enabled_at & encrypted_seed intact until confirmEnrollment verifies the new code.
+          pendingReenrollments.set(userKey, {
+            tenantId,
+            userId,
+            encryptedSeed,
+            keyVersion: options.keyMaterial.keyVersion,
+            epoch: nextEpoch,
+            enrollmentDigest,
+            enrollmentExpiresAt,
+          });
+        } else {
+          await client.query(
+            `INSERT INTO atithi_product_v1.admin_mfa
+               (tenant_id, user_id, encrypted_seed, key_version, enabled_at, last_step, failed_attempts, locked_until, epoch, enrollment_digest, enrollment_expires_at)
+             VALUES ($1, $2, $3, $4, NULL, -1, 0, NULL, $5, $6, $7)
+             ON CONFLICT (tenant_id, user_id) DO UPDATE
+               SET encrypted_seed = EXCLUDED.encrypted_seed,
+                   key_version = EXCLUDED.key_version,
+                   epoch = EXCLUDED.epoch,
+                   enrollment_digest = EXCLUDED.enrollment_digest,
+                   enrollment_expires_at = EXCLUDED.enrollment_expires_at`,
+            [
+              tenantId,
+              userId,
+              encryptedSeed,
+              options.keyMaterial.keyVersion,
+              nextEpoch,
+              enrollmentDigest,
+              enrollmentExpiresAt,
+            ]
+          );
+        }
+
+        return {
+          enrollmentToken,
+          provisioningUri: buildTotpProvisioningUri({
+            issuer: input.issuer,
+            accountLabel: input.accountLabel,
+            rawSeed,
+          }),
+          secretBase32: base32Encode(rawSeed),
+          epoch: nextEpoch,
+          expiresAt: enrollmentExpiresAt,
+        };
+      });
+    },
+
+    async confirmEnrollment(input) {
+      const nowMs = input.nowMs ?? Date.now();
+      const tenantId = normalizeId(input.tenantId, 'TENANT_ID');
+      const userId = normalizeId(input.userId, 'USER_ID');
+      const userKey = keyForUser(tenantId, userId);
+
+      // Fail closed outside TX if invalid session expiry supplied
+      if (input.sessionExpiresAt !== undefined) {
+        assertValidFutureSessionExpiry(input.sessionExpiresAt, nowMs);
+      }
+
+      return runTx(tenantId, async (client) => {
+        const mfaQ = await client.query(
+          `SELECT * FROM atithi_product_v1.admin_mfa
+           WHERE tenant_id = $1 AND user_id = $2
+           FOR UPDATE`,
+          [tenantId, userId]
+        );
+        const existing = mfaQ.rows.length > 0 ? mapPgMfaRow(mfaQ.rows[0] as Record<string, unknown>) : null;
+        const pending =
+          pendingReenrollments.get(userKey) ??
+          (existing &&
+          existing.enabledAt === null &&
+          existing.enrollmentDigest &&
+          existing.enrollmentExpiresAt
+            ? {
+                tenantId: existing.tenantId,
+                userId: existing.userId,
+                encryptedSeed: existing.encryptedSeed,
+                keyVersion: existing.keyVersion,
+                epoch: existing.epoch,
+                enrollmentDigest: existing.enrollmentDigest,
+                enrollmentExpiresAt: existing.enrollmentExpiresAt,
+              }
+            : null);
+
+        if (!pending) {
+          throw new AdminMfaError('MFA_NOT_ENROLLED', 403, 'No pending MFA enrollment found.');
+        }
+        const enrollExpiresMs = Date.parse(pending.enrollmentExpiresAt);
+        if (!Number.isFinite(enrollExpiresMs) || nowMs >= enrollExpiresMs) {
+          pendingReenrollments.delete(userKey);
+          throw new AdminMfaError('MFA_ENROLLMENT_EXPIRED', 400, 'MFA enrollment challenge has expired.');
+        }
+        const tokenDigest = hashOpaqueToken(input.enrollmentToken);
+        if (!timingSafeEqualHex(tokenDigest, pending.enrollmentDigest)) {
+          throw new AdminMfaError('MFA_CODE_INVALID', 401, 'Invalid enrollment token.');
+        }
+        if (existing) {
+          assertNotLocked(existing, nowMs);
+        }
+
+        const rawSeed = decryptMfaSeed(pending.encryptedSeed, {
+          tenantId,
+          userId,
+          keyVersion: pending.keyVersion,
+          keyMaterial: options.keyMaterial,
+        });
+        const check = verifyTotpCode({
+          seed: rawSeed,
+          code: input.code,
+          nowMs,
+          lastStep: -1,
+        });
+        if (!check.ok) {
+          if (existing) {
+            await persistFailureAttempt(client, existing, nowMs);
+            if (existing.lockedUntil) {
+              const lockedMs = Date.parse(existing.lockedUntil);
+              if (!Number.isFinite(lockedMs) || nowMs < lockedMs) {
+                throw new AdminMfaError(
+                  'MFA_LOCKED',
+                  423,
+                  `Admin MFA is locked until ${existing.lockedUntil} after repeated failed attempts.`
+                );
+              }
+            }
+          }
+          throw new AdminMfaError(
+            check.reason === 'REPLAY' ? 'MFA_CODE_REPLAY' : 'MFA_CODE_INVALID',
+            401,
+            'Invalid or replayed verification code.'
+          );
+        }
+
+        const enabledAt = new Date(nowMs).toISOString();
+        await client.query(
+          `INSERT INTO atithi_product_v1.admin_mfa
+             (tenant_id, user_id, encrypted_seed, key_version, enabled_at, last_step, failed_attempts, locked_until, epoch, enrollment_digest, enrollment_expires_at)
+           VALUES ($1, $2, $3, $4, $5, $6, 0, NULL, $7, NULL, NULL)
+           ON CONFLICT (tenant_id, user_id) DO UPDATE
+             SET encrypted_seed = EXCLUDED.encrypted_seed,
+                 key_version = EXCLUDED.key_version,
+                 enabled_at = EXCLUDED.enabled_at,
+                 last_step = EXCLUDED.last_step,
+                 failed_attempts = 0,
+                 locked_until = NULL,
+                 epoch = EXCLUDED.epoch,
+                 enrollment_digest = NULL,
+                 enrollment_expires_at = NULL`,
+          [
+            tenantId,
+            userId,
+            pending.encryptedSeed,
+            pending.keyVersion,
+            enabledAt,
+            check.matchedStep,
+            pending.epoch,
+          ]
+        );
+        pendingReenrollments.delete(userKey);
+
+        const generated = generateRecoveryCodes({
+          tenantId,
+          userId,
+          epoch: pending.epoch,
+          digestKey: options.keyMaterial.digestKey,
+        });
+        for (const row of generated.records) {
+          await client.query(
+            `INSERT INTO atithi_product_v1.admin_mfa_recovery_codes
+               (tenant_id, id, user_id, code_digest, epoch, used_at)
+             VALUES ($1, $2, $3, $4, $5, NULL)`,
+            [tenantId, row.id, userId, row.codeDigest, row.epoch]
+          );
+        }
+
+        if (input.sessionDigest && input.sessionExpiresAt) {
+          const sDigest = assertSha256Hex(input.sessionDigest, 'SESSION_DIGEST');
+          const validExpiresAt = assertValidFutureSessionExpiry(input.sessionExpiresAt, nowMs);
+          if (await hasCookieSession(client, tenantId, sDigest)) {
+            await client.query(
+              `INSERT INTO atithi_product_v1.admin_mfa_sessions
+                 (tenant_id, session_digest, user_id, epoch, state, verified_at, expires_at)
+               VALUES ($1, $2, $3, $4, 'VERIFIED', $5, $6)
+               ON CONFLICT (tenant_id, session_digest) DO UPDATE
+                 SET user_id = EXCLUDED.user_id,
+                     epoch = EXCLUDED.epoch,
+                     state = 'VERIFIED',
+                     verified_at = EXCLUDED.verified_at,
+                     expires_at = EXCLUDED.expires_at`,
+              [tenantId, sDigest, userId, pending.epoch, enabledAt, validExpiresAt]
+            );
+          }
+        }
+
+        return {
+          enabledAt,
+          epoch: pending.epoch,
+          recoveryCodes: generated.plaintextCodes,
+        };
+      });
+    },
+
+    async verifyTotp(input) {
+      const nowMs = input.nowMs ?? Date.now();
+      const tenantId = normalizeId(input.tenantId, 'TENANT_ID');
+      const userId = normalizeId(input.userId, 'USER_ID');
+      if (input.sessionExpiresAt !== undefined) {
+        assertValidFutureSessionExpiry(input.sessionExpiresAt, nowMs);
+      }
+
+      return runTx(tenantId, async (client) => {
+        const mfaQ = await client.query(
+          `SELECT * FROM atithi_product_v1.admin_mfa
+           WHERE tenant_id = $1 AND user_id = $2
+           FOR UPDATE`,
+          [tenantId, userId]
+        );
+        if (mfaQ.rows.length === 0) {
+          throw new AdminMfaError('MFA_NOT_ENROLLED', 403, 'MFA is not enabled for this admin account.');
+        }
+        const rec = mapPgMfaRow(mfaQ.rows[0] as Record<string, unknown>);
+        if (!rec.enabledAt) {
+          throw new AdminMfaError('MFA_NOT_ENROLLED', 403, 'MFA is not enabled for this admin account.');
+        }
+        assertNotLocked(rec, nowMs);
+
+        const rawSeed = decryptMfaSeed(rec.encryptedSeed, {
+          tenantId,
+          userId,
+          keyVersion: rec.keyVersion,
+          keyMaterial: options.keyMaterial,
+        });
+        const check = verifyTotpCode({
+          seed: rawSeed,
+          code: input.code,
+          nowMs,
+          lastStep: rec.lastStep,
+        });
+        if (!check.ok) {
+          await persistFailureAttempt(client, rec, nowMs);
+          if (rec.lockedUntil) {
+            const lockedMs = Date.parse(rec.lockedUntil);
+            if (!Number.isFinite(lockedMs) || nowMs < lockedMs) {
+              throw new AdminMfaError(
+                'MFA_LOCKED',
+                423,
+                `Admin MFA is locked until ${rec.lockedUntil} after repeated failed attempts.`
+              );
+            }
+          }
+          throw new AdminMfaError(
+            check.reason === 'REPLAY' ? 'MFA_CODE_REPLAY' : 'MFA_CODE_INVALID',
+            401,
+            check.reason === 'REPLAY'
+              ? 'Verification code was already used.'
+              : 'Invalid verification code.'
+          );
+        }
+
+        const verifiedAt = new Date(nowMs).toISOString();
+        await client.query(
+          `UPDATE atithi_product_v1.admin_mfa
+           SET last_step = $3, failed_attempts = 0, locked_until = NULL
+           WHERE tenant_id = $1 AND user_id = $2`,
+          [tenantId, userId, check.matchedStep]
+        );
+
+        if (input.sessionDigest && input.sessionExpiresAt) {
+          const sDigest = assertSha256Hex(input.sessionDigest, 'SESSION_DIGEST');
+          const validExpiresAt = assertValidFutureSessionExpiry(input.sessionExpiresAt, nowMs);
+          if (await hasCookieSession(client, tenantId, sDigest)) {
+            await client.query(
+              `INSERT INTO atithi_product_v1.admin_mfa_sessions
+                 (tenant_id, session_digest, user_id, epoch, state, verified_at, expires_at)
+               VALUES ($1, $2, $3, $4, 'VERIFIED', $5, $6)
+               ON CONFLICT (tenant_id, session_digest) DO UPDATE
+                 SET user_id = EXCLUDED.user_id,
+                     epoch = EXCLUDED.epoch,
+                     state = 'VERIFIED',
+                     verified_at = EXCLUDED.verified_at,
+                     expires_at = EXCLUDED.expires_at`,
+              [tenantId, sDigest, userId, rec.epoch, verifiedAt, validExpiresAt]
+            );
+          }
+        }
+
+        return {
+          verifiedAt,
+          matchedStep: check.matchedStep,
+          epoch: rec.epoch,
+        };
+      });
+    },
+
+    async redeemRecoveryCode(input) {
+      const nowMs = input.nowMs ?? Date.now();
+      const tenantId = normalizeId(input.tenantId, 'TENANT_ID');
+      const userId = normalizeId(input.userId, 'USER_ID');
+      if (input.sessionExpiresAt !== undefined) {
+        assertValidFutureSessionExpiry(input.sessionExpiresAt, nowMs);
+      }
+
+      return runTx(tenantId, async (client) => {
+        const mfaQ = await client.query(
+          `SELECT * FROM atithi_product_v1.admin_mfa
+           WHERE tenant_id = $1 AND user_id = $2
+           FOR UPDATE`,
+          [tenantId, userId]
+        );
+        if (mfaQ.rows.length === 0) {
+          throw new AdminMfaError('MFA_NOT_ENROLLED', 403, 'MFA is not enabled for this admin account.');
+        }
+        const rec = mapPgMfaRow(mfaQ.rows[0] as Record<string, unknown>);
+        if (!rec.enabledAt) {
+          throw new AdminMfaError('MFA_NOT_ENROLLED', 403, 'MFA is not enabled for this admin account.');
+        }
+        assertNotLocked(rec, nowMs);
+
+        const candidateDigest = hashRecoveryCode({
+          tenantId,
+          userId,
+          epoch: rec.epoch,
+          rawCode: input.rawCode,
+          digestKey: options.keyMaterial.digestKey,
+        });
+        const verifiedAt = new Date(nowMs).toISOString();
+        const upd = await client.query(
+          `UPDATE atithi_product_v1.admin_mfa_recovery_codes
+           SET used_at = $5
+           WHERE tenant_id = $1 AND user_id = $2 AND epoch = $3 AND code_digest = $4 AND used_at IS NULL
+           RETURNING id`,
+          [tenantId, userId, rec.epoch, candidateDigest, verifiedAt]
+        );
+        if (upd.rows.length === 0) {
+          await persistFailureAttempt(client, rec, nowMs);
+          if (rec.lockedUntil) {
+            const lockedMs = Date.parse(rec.lockedUntil);
+            if (!Number.isFinite(lockedMs) || nowMs < lockedMs) {
+              throw new AdminMfaError(
+                'MFA_LOCKED',
+                423,
+                `Admin MFA is locked until ${rec.lockedUntil} after repeated failed attempts.`
+              );
+            }
+          }
+          throw new AdminMfaError('RECOVERY_CODE_INVALID', 401, 'Invalid or already used recovery code.');
+        }
+
+        await client.query(
+          `UPDATE atithi_product_v1.admin_mfa
+           SET failed_attempts = 0, locked_until = NULL
+           WHERE tenant_id = $1 AND user_id = $2`,
+          [tenantId, userId]
+        );
+
+        if (input.sessionDigest && input.sessionExpiresAt) {
+          const sDigest = assertSha256Hex(input.sessionDigest, 'SESSION_DIGEST');
+          const validExpiresAt = assertValidFutureSessionExpiry(input.sessionExpiresAt, nowMs);
+          if (await hasCookieSession(client, tenantId, sDigest)) {
+            await client.query(
+              `INSERT INTO atithi_product_v1.admin_mfa_sessions
+                 (tenant_id, session_digest, user_id, epoch, state, verified_at, expires_at)
+               VALUES ($1, $2, $3, $4, 'RECOVERY', $5, $6)
+               ON CONFLICT (tenant_id, session_digest) DO UPDATE
+                 SET user_id = EXCLUDED.user_id,
+                     epoch = EXCLUDED.epoch,
+                     state = 'RECOVERY',
+                     verified_at = EXCLUDED.verified_at,
+                     expires_at = EXCLUDED.expires_at`,
+              [tenantId, sDigest, userId, rec.epoch, verifiedAt, validExpiresAt]
+            );
+          }
+        }
+
+        const remQ = await client.query(
+          `SELECT COUNT(*)::int AS cnt
+           FROM atithi_product_v1.admin_mfa_recovery_codes
+           WHERE tenant_id = $1 AND user_id = $2 AND epoch = $3 AND used_at IS NULL`,
+          [tenantId, userId, rec.epoch]
+        );
+        return {
+          verifiedAt,
+          remainingCodes: Number((remQ.rows[0] as { cnt?: unknown } | undefined)?.cnt ?? 0),
+          epoch: rec.epoch,
+        };
+      });
+    },
+
+    async issueActionStepUp(input) {
+      const nowMs = input.nowMs ?? Date.now();
+      const tenantId = normalizeId(input.tenantId, 'TENANT_ID');
+      const userId = normalizeId(input.userId, 'USER_ID');
+      const sDigest = assertSha256Hex(input.sessionDigest, 'SESSION_DIGEST');
+      const intentDigest = assertSha256Hex(input.intentDigest, 'INTENT_DIGEST');
+
+      return runTx(tenantId, async (client) => {
+        const mfaQ = await client.query(
+          `SELECT * FROM atithi_product_v1.admin_mfa
+           WHERE tenant_id = $1 AND user_id = $2
+           FOR UPDATE`,
+          [tenantId, userId]
+        );
+        if (mfaQ.rows.length === 0) {
+          throw new AdminMfaError('MFA_NOT_ENROLLED', 403, 'MFA is not enabled for this admin account.');
+        }
+        const mfaRec = mapPgMfaRow(mfaQ.rows[0] as Record<string, unknown>);
+        if (!mfaRec.enabledAt) {
+          throw new AdminMfaError('MFA_NOT_ENROLLED', 403, 'MFA is not enabled for this admin account.');
+        }
+        assertNotLocked(mfaRec, nowMs);
+
+        const sessQ = await client.query(
+          `SELECT * FROM atithi_product_v1.admin_mfa_sessions
+           WHERE tenant_id = $1 AND session_digest = $2
+           LIMIT 1`,
+          [tenantId, sDigest]
+        );
+        const sessionState = sessQ.rows.length > 0 ? mapPgSessionRow(sessQ.rows[0] as Record<string, unknown>) : null;
+        const sessionExpiresMs = sessionState ? Date.parse(sessionState.expiresAt) : NaN;
+        if (
+          !sessionState ||
+          sessionState.userId !== userId ||
+          sessionState.epoch !== mfaRec.epoch ||
+          (sessionState.state !== 'VERIFIED' && sessionState.state !== 'RECOVERY') ||
+          !Number.isFinite(sessionExpiresMs) ||
+          nowMs >= sessionExpiresMs
+        ) {
+          throw new AdminMfaError(
+            'STEP_UP_INVALID',
+            403,
+            'Active MFA-verified session required to issue step-up grant.'
+          );
+        }
+
+        if (sessionState.state === 'RECOVERY') {
+          const mfaResetIntent = buildStepUpIntentDigest({
+            tenantId,
+            userId,
+            action: 'MFA_RESET',
+            method: 'POST',
+            path: MFA_RESET_PATH,
+            targetId: userId,
+            body: {},
+          });
+          if (!input.allowRecovery || !timingSafeEqualHex(intentDigest, mfaResetIntent)) {
+            throw new AdminMfaError(
+              'RECOVERY_RESTRICTED',
+              403,
+              'Recovery sessions are restricted to MFA re-enrollment only.'
+            );
+          }
+        }
+
+        const issued = issueStepUpGrant({
+          tenantId,
+          userId,
+          sessionDigest: sDigest,
+          epoch: mfaRec.epoch,
+          intentDigest,
+          nowMs,
+        });
+        await client.query(
+          `INSERT INTO atithi_product_v1.admin_step_up_grants
+             (tenant_id, token_digest, session_digest, user_id, intent_digest, issued_at, expires_at, consumed_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, NULL)`,
+          [
+            tenantId,
+            issued.record.tokenDigest,
+            sDigest,
+            userId,
+            intentDigest,
+            issued.record.issuedAt,
+            issued.record.expiresAt,
+          ]
+        );
+        return {
+          stepUpToken: issued.rawToken,
+          expiresAt: issued.record.expiresAt,
+        };
+      });
+    },
+
+    async consumeActionStepUp(input) {
+      const nowMs = input.nowMs ?? Date.now();
+      const tenantId = normalizeId(input.tenantId, 'TENANT_ID');
+      const userId = normalizeId(input.userId, 'USER_ID');
+      const sDigest = assertSha256Hex(input.sessionDigest, 'SESSION_DIGEST');
+      const intentDigest = assertSha256Hex(input.intentDigest, 'INTENT_DIGEST');
+      return runTx(tenantId, (client) =>
+        consumeStepUpInTx(client, {
+          tenantId,
+          userId,
+          sessionDigest: sDigest,
+          intentDigest,
+          stepUpToken: input.stepUpToken,
+          allowRecovery: input.allowRecovery,
+          nowMs,
+        })
+      );
+    },
+
+    async getMfaSessionState(tenantId, sessionDigest) {
+      const t = normalizeId(tenantId, 'TENANT_ID');
+      const s = assertSha256Hex(sessionDigest, 'SESSION_DIGEST');
+      return runTx(t, async (client) => {
+        const q = await client.query(
+          `SELECT * FROM atithi_product_v1.admin_mfa_sessions
+           WHERE tenant_id = $1 AND session_digest = $2
+           LIMIT 1`,
+          [t, s]
+        );
+        return q.rows.length > 0 ? mapPgSessionRow(q.rows[0] as Record<string, unknown>) : null;
+      });
+    },
+
+    exportSnapshot() {
+      throw new Error('ADMIN_MFA_SNAPSHOT_UNSUPPORTED_IN_POSTGRES');
     },
   };
 }
