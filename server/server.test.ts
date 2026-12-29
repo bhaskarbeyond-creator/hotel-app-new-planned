@@ -1442,10 +1442,19 @@ test('[S-16] V14.26.1 Stage 4C-2: webhook ignores spoofed x-tenant-id, rejects u
   };
 
   // 1. No webhook tenant map/id configured -> 503 even if spoofed x-tenant-id is sent!
+  const prodSecretS16 = 'prod_s16_reconcile_secret_at_least_32_chars';
+  const adminPassS16 = 'S16-Admin-TestPass!91';
+  const prodRepoS16 = createProductApiContext({
+    nodeEnv: 'test',
+    devPasswordMap: { 'admin@atithiops.demo': adminPassS16 },
+  }).repository;
   const serverNoMap = createAtithiOpsServer({
     pgPool: overflowPool as unknown as NonNullable<Parameters<typeof createAtithiOpsServer>[0]>['pgPool'],
     razorpayWebhookSecret: webhookSecret,
     sessionSecret,
+    productSessionSecret: prodSecretS16,
+    productDevPasswordMap: { 'admin@atithiops.demo': adminPassS16 },
+    productRepository: prodRepoS16,
     nodeEnv: 'test',
   });
   await new Promise<void>((resolve) => serverNoMap.listen(0, '127.0.0.1', () => resolve()));
@@ -1465,9 +1474,23 @@ test('[S-16] V14.26.1 Stage 4C-2: webhook ignores spoofed x-tenant-id, rejects u
     assert.equal(res.status, 503);
     assert.equal(((await res.json()) as { error: string }).error, 'WEBHOOK_TENANT_MAPPING_NOT_CONFIGURED');
 
-    // Also verify reconcile returns 500 SAFE_INTEGER_OVERFLOW instead of silent rounding
+    // Legacy stateless signSessionToken MUST fail closed (401)
     const nowSec = Math.floor(Date.now() / 1000);
-    const token = signSessionToken({ sub: 'usr_admin', tenantId: tenantA, role: 'ADMIN', iat: nowSec, exp: nowSec + 300 }, sessionSecret);
+    const legacyToken = signSessionToken({ sub: 'usr_admin', tenantId: tenantA, role: 'ADMIN', iat: nowSec, exp: nowSec + 300 }, sessionSecret);
+    const legacyRecRes = await fetch(`${baseNoMap}/api/payouts/reconcile`, {
+      method: 'GET',
+      headers: { authorization: `Bearer ${legacyToken}` },
+    });
+    assert.equal(legacyRecRes.status, 401);
+
+    // Durable ADMIN login reaches reconcile and verifies 500 SAFE_INTEGER_OVERFLOW instead of silent rounding
+    const loginRes = await fetch(`${baseNoMap}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@atithiops.demo', password: adminPassS16 }),
+    });
+    assert.equal(loginRes.status, 200);
+    const { token } = (await loginRes.json()) as { token: string };
     const recRes = await fetch(`${baseNoMap}/api/payouts/reconcile`, {
       method: 'GET',
       headers: { authorization: `Bearer ${token}` },
@@ -1551,16 +1574,38 @@ test('[S-17] V14.26.2 Stage 4C-3: fullySettled/reconciled is false when unmatche
     async end() {},
   };
 
+  const prodSecretS17 = 'prod_s17_reconcile_secret_at_least_32_chars';
+  const adminPassS17 = 'S17-Admin-TestPass!91';
+  const prodRepoS17 = createProductApiContext({
+    nodeEnv: 'test',
+    devPasswordMap: { 'admin@atithiops.demo': adminPassS17 },
+  }).repository;
   const server = createAtithiOpsServer({
     pgPool: poolWithUnmatched as unknown as NonNullable<Parameters<typeof createAtithiOpsServer>[0]>['pgPool'],
     sessionSecret,
+    productSessionSecret: prodSecretS17,
+    productDevPasswordMap: { 'admin@atithiops.demo': adminPassS17 },
+    productRepository: prodRepoS17,
     nodeEnv: 'test',
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   try {
     const nowSec = Math.floor(Date.now() / 1000);
-    const token = signSessionToken({ sub: 'usr_admin', tenantId: tenantA, role: 'ADMIN', iat: nowSec, exp: nowSec + 300 }, sessionSecret);
+    const legacyToken = signSessionToken({ sub: 'usr_admin', tenantId: tenantA, role: 'ADMIN', iat: nowSec, exp: nowSec + 300 }, sessionSecret);
+    const legacyRes = await fetch(`${base}/api/payouts/reconcile`, {
+      method: 'GET',
+      headers: { authorization: `Bearer ${legacyToken}` },
+    });
+    assert.equal(legacyRes.status, 401);
+
+    const loginRes = await fetch(`${base}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@atithiops.demo', password: adminPassS17 }),
+    });
+    assert.equal(loginRes.status, 200);
+    const { token } = (await loginRes.json()) as { token: string };
     const res = await fetch(`${base}/api/payouts/reconcile`, {
       method: 'GET',
       headers: { authorization: `Bearer ${token}` },
@@ -1997,13 +2042,34 @@ test('[S-19] V14.29: All 15 /api/v1 routes (P0-01..P0-03, P1-01..P1-08, P1-12, P
       authorization: `Bearer ${tok}`,
     });
 
-    // P0-02: product token MUST be rejected (401) by frozen engine routes
-    const engineAttempt = await fetch(`${base}/api/payouts/claim`, {
+    // P0-03: legacy stateless tokens fail closed (401); durable product-v1 tokens enforce ADMIN RBAC on /api/payouts/claim
+    const nowSecS19 = Math.floor(Date.now() / 1000);
+    const { signSessionToken: signLegacyS19 } = await import('./auth');
+    const legacyAdminS19 = signLegacyS19(
+      { sub: 'usr_admin', tenantId: DEV_USER_IDS.adminA, role: 'ADMIN', iat: nowSecS19, exp: nowSecS19 + 300 },
+      sessionSecret
+    );
+    const legacyAttempt = await fetch(`${base}/api/payouts/claim`, {
+      method: 'POST',
+      headers: authHeader(legacyAdminS19),
+      body: JSON.stringify({ workerId: 's19-probe' }),
+    });
+    assert.equal(legacyAttempt.status, 401);
+
+    const buyerForbiddenAttempt = await fetch(`${base}/api/payouts/claim`, {
+      method: 'POST',
+      headers: authHeader(buyerA.body.token!),
+      body: JSON.stringify({ workerId: 's19-probe' }),
+    });
+    assert.equal(buyerForbiddenAttempt.status, 403);
+
+    const adminAuthAcceptedAttempt = await fetch(`${base}/api/payouts/claim`, {
       method: 'POST',
       headers: authHeader(adminA.body.token!),
       body: JSON.stringify({ workerId: 's19-probe' }),
     });
-    assert.equal(engineAttempt.status, 401);
+    assert.notEqual(adminAuthAcceptedAttempt.status, 401);
+    assert.notEqual(adminAuthAcceptedAttempt.status, 403);
 
     // 3. GET /api/v1/me
     const meRes = await fetch(`${base}/api/v1/me`, { headers: authHeader(buyerA.body.token!) });

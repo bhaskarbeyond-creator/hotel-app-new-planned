@@ -6,20 +6,41 @@ import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { createAtithiOpsServer, type ServerConfig } from './index';
 import { signSessionToken } from './auth';
+import { createProductApiContext, signProductSessionToken, hashToken } from './productApi';
 
 const TEST_SESSION_SECRET = 'test-session-secret-v1448-must-be-32-chars-min';
+const TEST_PRODUCT_SESSION_SECRET = 'test-product-session-secret-v1448-32-chars-min';
 const TEST_TENANT_ID = '11111111-1111-4111-8111-111111111111';
 const TEST_WA_VERIFY_TOKEN = 'wa_verify_token_v1448';
 const TEST_WA_APP_SECRET = 'wa_app_secret_v1448';
 const TEST_RZP_WEBHOOK_SECRET = 'rzp_payments_webhook_secret_v1448';
 
+const TEST_ROLE_CREDS: Record<'BUYER' | 'AGENCY' | 'ADMIN' | 'WORKER', { email: string; password: string }> = {
+  BUYER: { email: 'buyer@grandpalace.demo', password: 'Buyer-V1448-TestPass!' },
+  AGENCY: { email: 'agency@deccancrew.demo', password: 'Agency-V1448-TestPass!' },
+  ADMIN: { email: 'admin@atithiops.demo', password: 'Admin-V1448-TestPass!' },
+  WORKER: { email: 'worker@deccancrew.demo', password: 'Worker-V1448-TestPass!' },
+};
+
+const TEST_DEV_PASSWORD_MAP: Record<string, string> = Object.fromEntries(
+  Object.values(TEST_ROLE_CREDS).map((c) => [c.email, c.password])
+);
+
 async function withServer(
   config: ServerConfig,
   fn: (baseUrl: string) => Promise<void>
 ): Promise<void> {
+  const isProd = config.nodeEnv === 'production';
+  const defaultProductRepo =
+    !isProd && !config.productRepository
+      ? createProductApiContext({ nodeEnv: 'test', devPasswordMap: TEST_DEV_PASSWORD_MAP }).repository
+      : undefined;
   const server = createAtithiOpsServer({
     nodeEnv: 'test',
     sessionSecret: TEST_SESSION_SECRET,
+    productSessionSecret: TEST_PRODUCT_SESSION_SECRET,
+    ...(isProd ? {} : { productDevPasswordMap: TEST_DEV_PASSWORD_MAP }),
+    ...(defaultProductRepo ? { productRepository: defaultProductRepo } : {}),
     ...config,
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -34,7 +55,7 @@ async function withServer(
   }
 }
 
-function makeAuthHeader(role: 'BUYER' | 'AGENCY' | 'ADMIN' | 'WORKER' = 'BUYER'): string {
+function makeLegacyAuthHeader(role: 'BUYER' | 'AGENCY' | 'ADMIN' | 'WORKER' = 'BUYER'): string {
   const nowSec = Math.floor(Date.now() / 1000);
   const token = signSessionToken(
     {
@@ -47,6 +68,23 @@ function makeAuthHeader(role: 'BUYER' | 'AGENCY' | 'ADMIN' | 'WORKER' = 'BUYER')
     TEST_SESSION_SECRET
   );
   return `Bearer ${token}`;
+}
+
+async function loginRoleAuthHeader(
+  baseUrl: string,
+  role: 'BUYER' | 'AGENCY' | 'ADMIN' | 'WORKER',
+  fetchImpl: typeof fetch = fetch
+): Promise<string> {
+  const creds = TEST_ROLE_CREDS[role];
+  const res = await fetchImpl(`${baseUrl}/api/v1/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: creds.email, password: creds.password }),
+  });
+  assert.equal(res.status, 200, `Expected durable login 200 for ${role}, got ${res.status}`);
+  const data = (await res.json()) as { token?: string };
+  assert.ok(data.token && data.token.length > 20);
+  return `Bearer ${data.token}`;
 }
 
 test('[T-INT-01] GET /api/health always returns a fresh server-generated UUID X-Request-Id (ignores untrusted inbound header)', async () => {
@@ -312,7 +350,7 @@ test('[T-INT-04] POST /api/integrations/razorpay/payments/webhook rejects legacy
   });
 });
 
-test('[T-INT-05] POST /api/integrations/razorpay/orders enforces 401 unauth, 400 missing Idempotency-Key / bad notes / bad phone, and honest 503 NOT_CONFIGURED or PAYABLE_VERIFICATION_REQUIRED', async () => {
+test('[T-INT-05] POST /api/integrations/razorpay/orders rejects legacy stateless token (401), enforces 400 missing Idempotency-Key / bad notes / bad phone, and honest 503 NOT_CONFIGURED or PAYABLE_VERIFICATION_REQUIRED', async () => {
   await withServer({ razorpayKeyId: '', razorpayKeySecret: '' }, async (baseUrl) => {
     const unauth = await fetch(`${baseUrl}/api/integrations/razorpay/orders`, {
       method: 'POST',
@@ -321,11 +359,25 @@ test('[T-INT-05] POST /api/integrations/razorpay/orders enforces 401 unauth, 400
     });
     assert.equal(unauth.status, 401);
 
+    // P0-3: Legacy stateless signSessionToken MUST fail closed with 401
+    const legacyDenied = await fetch(`${baseUrl}/api/integrations/razorpay/orders`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: makeLegacyAuthHeader('BUYER'),
+        'Idempotency-Key': 'ord-idem-legacy-rejected',
+      },
+      body: JSON.stringify({ amountPaise: 50000, currency: 'INR', receipt: 'rcpt-1' }),
+    });
+    assert.equal(legacyDenied.status, 401);
+
+    const buyerAuth = await loginRoleAuthHeader(baseUrl, 'BUYER');
+
     const missingIdem = await fetch(`${baseUrl}/api/integrations/razorpay/orders`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: makeAuthHeader('BUYER'),
+        Authorization: buyerAuth,
       },
       body: JSON.stringify({ amountPaise: 50000, currency: 'INR', receipt: 'rcpt-1' }),
     });
@@ -335,7 +387,7 @@ test('[T-INT-05] POST /api/integrations/razorpay/orders enforces 401 unauth, 400
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: makeAuthHeader('BUYER'),
+        Authorization: buyerAuth,
         'Idempotency-Key': 'ord-idem-bad-notes',
       },
       body: JSON.stringify({
@@ -351,7 +403,7 @@ test('[T-INT-05] POST /api/integrations/razorpay/orders enforces 401 unauth, 400
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: makeAuthHeader('BUYER'),
+        Authorization: buyerAuth,
         'Idempotency-Key': 'ord-idem-bad-phone',
       },
       body: JSON.stringify({
@@ -367,7 +419,7 @@ test('[T-INT-05] POST /api/integrations/razorpay/orders enforces 401 unauth, 400
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: makeAuthHeader('BUYER'),
+        Authorization: buyerAuth,
         'Idempotency-Key': 'ord-idem-ok-1',
       },
       body: JSON.stringify({
@@ -400,11 +452,12 @@ test('[T-INT-05] POST /api/integrations/razorpay/orders enforces 401 unauth, 400
       pgPool: stubPool,
     },
     async (baseUrl) => {
+      const buyerAuth = await loginRoleAuthHeader(baseUrl, 'BUYER');
       const protoNotesRes = await fetch(`${baseUrl}/api/integrations/razorpay/orders`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: makeAuthHeader('BUYER'),
+          Authorization: buyerAuth,
           'Idempotency-Key': 'ord-idem-reuse-after-400',
         },
         body: '{"amountPaise":50000,"currency":"INR","receipt":"rcpt-2","notes":{"__proto__":{"polluted":true}}}',
@@ -418,7 +471,7 @@ test('[T-INT-05] POST /api/integrations/razorpay/orders enforces 401 unauth, 400
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: makeAuthHeader('BUYER'),
+          Authorization: buyerAuth,
           'Idempotency-Key': 'ord-idem-reuse-after-400',
         },
         body: JSON.stringify({ amountPaise: 50000, currency: 'USD', receipt: 'rcpt-2' }),
@@ -429,7 +482,7 @@ test('[T-INT-05] POST /api/integrations/razorpay/orders enforces 401 unauth, 400
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: makeAuthHeader('BUYER'),
+          Authorization: buyerAuth,
           'Idempotency-Key': 'ord-idem-reuse-after-400',
         },
         body: JSON.stringify({ amountPaise: 50000, currency: 'INR', receipt: 'rcpt-2' }),
@@ -441,7 +494,7 @@ test('[T-INT-05] POST /api/integrations/razorpay/orders enforces 401 unauth, 400
   );
 });
 
-test('[T-INT-06] POST /api/invoices/draft-pdf enforces 401 unauth, 400 caApproved:true, 400 bad glyphs, and returns valid %PDF- bytes when authenticated', async () => {
+test('[T-INT-06] POST /api/invoices/draft-pdf enforces 401 unauth + legacy rejection, 400 caApproved:true, 400 bad glyphs, and returns valid %PDF- bytes when authenticated', async () => {
   await withServer({}, async (baseUrl) => {
     const validInvoice = {
       invoiceNumber: 'INV-INT-001',
@@ -462,12 +515,21 @@ test('[T-INT-06] POST /api/invoices/draft-pdf enforces 401 unauth, 400 caApprove
     });
     assert.equal(unauth.status, 401);
 
+    const legacyRes = await fetch(`${baseUrl}/api/invoices/draft-pdf`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: makeLegacyAuthHeader('AGENCY') },
+      body: JSON.stringify(validInvoice),
+    });
+    assert.equal(legacyRes.status, 401);
+
+    const agencyAuth = await loginRoleAuthHeader(baseUrl, 'AGENCY');
+
     // H-01: Reject caller-supplied caApproved: true
     const caAttempt = await fetch(`${baseUrl}/api/invoices/draft-pdf`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: makeAuthHeader('AGENCY'),
+        Authorization: agencyAuth,
       },
       body: JSON.stringify({ ...validInvoice, caApproved: true }),
     });
@@ -479,7 +541,7 @@ test('[T-INT-06] POST /api/invoices/draft-pdf enforces 401 unauth, 400 caApprove
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: makeAuthHeader('AGENCY'),
+        Authorization: agencyAuth,
       },
       body: JSON.stringify({ ...validInvoice, customerName: 'అతిథి హాల్' }),
     });
@@ -489,7 +551,7 @@ test('[T-INT-06] POST /api/invoices/draft-pdf enforces 401 unauth, 400 caApprove
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: makeAuthHeader('AGENCY'),
+        Authorization: agencyAuth,
       },
       body: JSON.stringify(validInvoice),
     });
@@ -510,13 +572,25 @@ test('[T-INT-07] V14.48.1/V14.48.2 H-06/H-07/H-11/H-13/H-14 & OpenAPI: WA send R
     });
     assert.equal(unauth.status, 401);
 
-    // Strictly ADMIN or SYSTEM: BUYER and AGENCY get 403
+    const legacyAdmin = await fetch(`${baseUrl}/api/integrations/whatsapp/send`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: makeLegacyAuthHeader('ADMIN'),
+        'Idempotency-Key': 'wa-legacy-rejected',
+      },
+      body: JSON.stringify({ to: '+91 98480 12345', templateName: 'shift_confirmed', consentConfirmed: true }),
+    });
+    assert.equal(legacyAdmin.status, 401);
+
+    // Strictly ADMIN: BUYER and AGENCY get 403
     for (const deniedRole of ['BUYER', 'AGENCY'] as const) {
+      const deniedAuth = await loginRoleAuthHeader(baseUrl, deniedRole);
       const denied = await fetch(`${baseUrl}/api/integrations/whatsapp/send`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: makeAuthHeader(deniedRole),
+          Authorization: deniedAuth,
           'Idempotency-Key': `wa-denied-${deniedRole}`,
         },
         body: JSON.stringify({ to: '+91 98480 12345', templateName: 'shift_confirmed', consentConfirmed: true }),
@@ -524,12 +598,14 @@ test('[T-INT-07] V14.48.1/V14.48.2 H-06/H-07/H-11/H-13/H-14 & OpenAPI: WA send R
       assert.equal(denied.status, 403);
     }
 
+    const adminAuth = await loginRoleAuthHeader(baseUrl, 'ADMIN');
+
     // Missing consentConfirmed: true returns 400 CONSENT_REQUIRED
     const noConsent = await fetch(`${baseUrl}/api/integrations/whatsapp/send`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: makeAuthHeader('ADMIN'),
+        Authorization: adminAuth,
         'Idempotency-Key': 'wa-no-consent',
       },
       body: JSON.stringify({ to: '+91 98480 12345', templateName: 'shift_confirmed' }),
@@ -542,7 +618,7 @@ test('[T-INT-07] V14.48.1/V14.48.2 H-06/H-07/H-11/H-13/H-14 & OpenAPI: WA send R
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: makeAuthHeader('ADMIN'),
+        Authorization: adminAuth,
       },
       body: JSON.stringify({ to: '+91 98480 12345', templateName: 'shift_confirmed', consentConfirmed: true }),
     });
@@ -554,7 +630,7 @@ test('[T-INT-07] V14.48.1/V14.48.2 H-06/H-07/H-11/H-13/H-14 & OpenAPI: WA send R
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: makeAuthHeader('ADMIN'),
+        Authorization: adminAuth,
         'Idempotency-Key': 'wa-idem-reuse-1',
       },
       body: JSON.stringify({ to: '12345', templateName: 'shift_confirmed', consentConfirmed: true }),
@@ -566,7 +642,7 @@ test('[T-INT-07] V14.48.1/V14.48.2 H-06/H-07/H-11/H-13/H-14 & OpenAPI: WA send R
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: makeAuthHeader('ADMIN'),
+        Authorization: adminAuth,
         'Idempotency-Key': 'wa-idem-reuse-1',
       },
       body: JSON.stringify({ to: '+91 98480 12345', templateName: 'shift_confirmed', consentConfirmed: true }),
@@ -579,7 +655,7 @@ test('[T-INT-07] V14.48.1/V14.48.2 H-06/H-07/H-11/H-13/H-14 & OpenAPI: WA send R
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: makeAuthHeader('ADMIN'),
+        Authorization: adminAuth,
         'Idempotency-Key': 'wa-idem-reuse-1',
       },
       body: JSON.stringify({ to: '+91 98480 12345', templateName: 'shift_confirmed', consentConfirmed: true }),
@@ -594,7 +670,7 @@ test('[T-INT-07] V14.48.1/V14.48.2 H-06/H-07/H-11/H-13/H-14 & OpenAPI: WA send R
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: makeAuthHeader('ADMIN'),
+          Authorization: adminAuth,
           'Idempotency-Key': `wa-rl-${i}`,
         },
         body: JSON.stringify({ to: '+91 98480 12345', templateName: 'shift_confirmed', consentConfirmed: true }),
@@ -703,13 +779,49 @@ test('[T-INT-09] V14.48.3 H-04/H-05/H-13/H-14: NODE_ENV=production defaults webh
     }),
   } as unknown as ServerConfig['pgPool'];
 
+  const prodSessionSecret = 'test-product-session-secret-v14483-32-chars-min';
+  const prodBaseRepo = createProductApiContext({
+    nodeEnv: 'test',
+    devPasswordMap: TEST_DEV_PASSWORD_MAP,
+  }).repository;
+  const prodRepo = Object.assign(prodBaseRepo, { persistenceMode: 'postgres' as const });
+  const seededAdmins = await prodRepo.findUsersByEmail('admin@atithiops.demo');
+  const adminUser = seededAdmins[0];
+  assert.ok(adminUser);
+  const nowSec = Math.floor(Date.now() / 1000);
+  const jti = crypto.randomUUID();
+  const prodAdminToken = signProductSessionToken(
+    {
+      sub: adminUser.id,
+      tenantId: adminUser.tenantId,
+      role: 'ADMIN',
+      aud: 'product-v1',
+      typ: 'product-session',
+      jti,
+      iat: nowSec,
+      exp: nowSec + 600,
+    },
+    prodSessionSecret
+  );
+  await prodRepo.createSession({
+    tenantId: adminUser.tenantId,
+    jti,
+    userId: adminUser.id,
+    tokenHash: hashToken(prodAdminToken),
+    audience: 'product-v1',
+    createdAt: new Date(nowSec * 1000).toISOString(),
+    expiresAt: new Date((nowSec + 600) * 1000).toISOString(),
+    revokedAt: null,
+  });
+
   try {
     await withServer(
       {
         nodeEnv: 'production',
         logLevel: 'silent',
         pgPool: stubPool,
-        productSessionSecret: 'test-product-session-secret-v14483-32-chars-min',
+        productSessionSecret: prodSessionSecret,
+        productRepository: prodRepo,
         whatsappAppSecret: TEST_WA_APP_SECRET,
         razorpayPaymentsWebhookSecret: TEST_RZP_WEBHOOK_SECRET,
       },
@@ -755,7 +867,7 @@ test('[T-INT-09] V14.48.3 H-04/H-05/H-13/H-14: NODE_ENV=production defaults webh
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: makeAuthHeader('ADMIN'),
+            Authorization: `Bearer ${prodAdminToken}`,
             'Idempotency-Key': 'wa-prod-gate-1',
           },
           body: JSON.stringify({
@@ -822,9 +934,10 @@ test('[T-INT-10] V14.48.4 H-17/H-18: Parallel WA send reserves in-flight key (1 
         whatsappWabaId: 'waba_test_v14484',
       },
       async (baseUrl) => {
+        const adminAuth = await loginRoleAuthHeader(baseUrl, 'ADMIN', realFetch);
         const headers = {
           'Content-Type': 'application/json',
-          Authorization: makeAuthHeader('ADMIN'),
+          Authorization: adminAuth,
           'Idempotency-Key': 'wa-concurrent-idem-1',
         };
         const payload = JSON.stringify({
