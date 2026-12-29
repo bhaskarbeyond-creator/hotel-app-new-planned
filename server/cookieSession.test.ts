@@ -2400,3 +2400,81 @@ test('[V4-08S.2-01] assertSafeAuditReason rejects Unicode dashes, Devanagari dig
     assert.equal(benignRes.status, 200);
   });
 });
+
+test('[V4-08A.3-P1-8] assertSafeAuditReason rejects dotted/spaced/slashed cards, Aadhaar, phones, PAN, multi-script digits, and Greek/Cyrillic homoglyphs', async () => {
+  await withControlledProductServer({}, async ({ port, baseOrigin, passwords }) => {
+    const adminLogin = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/auth/login',
+      body: { email: 'admin@atithiops.demo', password: passwords['admin@atithiops.demo'] },
+    });
+    assert.equal(adminLogin.status, 200);
+    const adminCookie = extractRawSessionCookieValue(getSetCookieHeaders(adminLogin.headers)[0]);
+    const adminCsrf = String(adminLogin.json.csrfToken);
+
+    const workerLogin = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/auth/login',
+      body: { email: 'worker@deccancrew.demo', password: passwords['worker@deccancrew.demo'] },
+    });
+    assert.equal(workerLogin.status, 200);
+    const workerId = (workerLogin.json.user as { sub: string }).sub;
+
+    const bypassSamples: Array<{ label: string; reason: string }> = [
+      // Separator-obfuscated cards, Aadhaar, phone, PAN
+      { label: 'card-dotted', reason: 'Card 4111.1111.1111.1111 recorded' },
+      { label: 'card-slashed', reason: 'Card 4111/1111/1111/1111 recorded' },
+      { label: 'card-mixed-sep', reason: 'Card 41.11-11/11 1111 1111 recorded' },
+      { label: 'aadhaar-dotted', reason: 'ID 1234.5678.9012 logged' },
+      { label: 'aadhaar-slashed', reason: 'ID 1234/5678/9012 logged' },
+      { label: 'phone-4-3-3-space', reason: 'Called 9876 543 210 before shift' },
+      { label: 'phone-4-3-3-dot', reason: 'Called 9876.543.210 before shift' },
+      { label: 'phone-2-2-2-2-2-mixed', reason: 'Called 98.76 54-32/10 before shift' },
+      { label: 'pan-spaced', reason: 'PAN ABCDE 1234 F submitted' },
+      { label: 'pan-dotted', reason: 'PAN ABCDE.1234.F submitted' },
+      { label: 'pan-dashed', reason: 'PAN ABCDE-1234-F submitted' },
+
+      // Universal Unicode \p{Nd} digits (Telugu, Arabic-Indic, Bengali)
+      { label: 'aadhaar-telugu-digits', reason: 'ID \u0C67\u0C68\u0C69\u0C6A \u0C6B\u0C6C\u0C6D\u0C6E \u0C6F\u0C66\u0C67\u0C68 logged' },
+      { label: 'phone-telugu-digits', reason: 'Call \u0C6F\u0C6E\u0C6D\u0C6C\u0C6B\u0C6A\u0C69\u0C68\u0C67\u0C66 now' },
+      { label: 'phone-arabic-indic', reason: 'Call \u0669\u0668\u0667\u0666\u0665\u0664\u0663\u0662\u0661\u0660 now' },
+      { label: 'aadhaar-bengali-digits', reason: 'ID \u09E7\u09E8\u09E9\u09EA.\u09EB\u09EC\u09ED\u09EE.\u09EF\u09E6\u09E7\u09E8 logged' },
+
+      // Greek & Cyrillic confusables
+      { label: 'password-greek-omicron', reason: 'Reset passw\u03BFrd: Temp123' },
+      { label: 'password-greek-rho-alpha-omicron', reason: 'Reset \u03C1\u03B1ssw\u03BFrd: Temp123' },
+      { label: 'bearer-greek-epsilon-alpha', reason: 'Used b\u03B5\u03B1r\u03B5r token1234' },
+      { label: 'password-cyrillic-s', reason: 'Reset p\u0430\u0455\u0455w\u043Erd: Temp123' },
+      { label: 'secret-cyrillic-s-e', reason: 'Leaked \u0455\u0435\u0441r\u0435t=abc123' },
+    ];
+
+    for (const sample of bypassSamples) {
+      const res = await rawHttpRequest(port, {
+        method: 'POST',
+        path: `/api/v1/admin/users/${workerId}/status`,
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${adminCookie}`,
+          Origin: baseOrigin,
+          'X-CSRF-Token': adminCsrf,
+        },
+        body: { active: false, reason: sample.reason },
+      });
+      assert.equal(res.status, 400, `expected 400 for ${sample.label}`);
+      assert.equal(res.json.error, 'REASON_SENSITIVE_DATA_REJECTED', sample.label);
+    }
+
+    // Benign ISO date prose remains accepted
+    const dateBenignRes = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/admin/users/${workerId}/status`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${adminCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': adminCsrf,
+      },
+      body: { active: false, reason: 'Scheduled audit review on 2026-12-28 14:30 — no issues.' },
+    });
+    assert.equal(dateBenignRes.status, 200);
+  });
+});
+

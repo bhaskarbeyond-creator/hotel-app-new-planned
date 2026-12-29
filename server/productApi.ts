@@ -517,12 +517,13 @@ export function maskEmail(email: string): string {
 }
 
 export const AUDIT_REASON_SENSITIVE_PATTERNS: ReadonlyArray<RegExp> = [
-  /(?<!\d)\d{4}[\s-]?\d{4}[\s-]?\d{4}(?!\d)/,
-  /(?:\+91[\s.\-]?)?[6-9]\d{9}\b/,
-  /(?:\+91[\s.\-]?)?[6-9]\d{4}[\s.\-]?\d{5}\b/,
-  /(?:\+91[\s.\-]?)?[6-9]\d{2}[\s.\-]?\d{3}[\s.\-]?\d{4}\b/,
+  /(?<!\d)\d{4}(?:[\s./\-]?\d{4}){2,3}(?!\d)/,
+  /(?:\+91[\s./\-]?)?[6-9]\d{9}\b/,
+  /(?:\+91[\s./\-]?)?[6-9]\d{4}[\s./\-]?\d{5}\b/,
+  /(?:\+91[\s./\-]?)?[6-9]\d{2}[\s./\-]?\d{3}[\s./\-]?\d{4}\b/,
+  /(?:\+91[\s./\-]?)?[6-9]\d{3}[\s./\-]?\d{3}[\s./\-]?\d{3}\b/,
   /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i,
-  /\b[A-Z]{5}\d{4}[A-Z]\b/i,
+  /\b[A-Z]{5}[\s./\-]?\d{4}[\s./\-]?[A-Z]\b/i,
   /\bbearer\s+/i,
   /\beyJ[A-Za-z0-9_-]{10,}/,
   /\b(?:otp|password|passwd|secret|api[_-]?key|token)\s*[:=]/i,
@@ -530,7 +531,8 @@ export const AUDIT_REASON_SENSITIVE_PATTERNS: ReadonlyArray<RegExp> = [
   /\b\d{6}\b[^a-z]{0,20}\b(?:otp|pin|code)\b/i,
 ];
 
-const CYRILLIC_HOMOGLYPH_MAP: Readonly<Record<string, string>> = {
+const CONFUSABLE_HOMOGLYPH_MAP: Readonly<Record<string, string>> = {
+  // Cyrillic
   '\u0430': 'a', // а
   '\u0435': 'e', // е
   '\u043E': 'o', // о
@@ -538,6 +540,8 @@ const CYRILLIC_HOMOGLYPH_MAP: Readonly<Record<string, string>> = {
   '\u0441': 'c', // с
   '\u0445': 'x', // х
   '\u0443': 'y', // у
+  '\u0455': 's', // ѕ
+  '\u0456': 'i', // і
   '\u0410': 'A', // А
   '\u0415': 'E', // Е
   '\u041E': 'O', // О
@@ -545,13 +549,68 @@ const CYRILLIC_HOMOGLYPH_MAP: Readonly<Record<string, string>> = {
   '\u0421': 'C', // С
   '\u0425': 'X', // Х
   '\u0423': 'Y', // У
+  '\u0405': 'S', // Ѕ
+  '\u0406': 'I', // І
+  // Greek
+  '\u03B1': 'a', // α
+  '\u03B5': 'e', // ε
+  '\u03B9': 'i', // ι
+  '\u03BA': 'k', // κ
+  '\u03BF': 'o', // ο
+  '\u03C1': 'p', // ρ
+  '\u03C4': 't', // τ
+  '\u03C5': 'u', // υ
+  '\u03C7': 'x', // χ
+  '\u03F2': 'c', // ϲ (lunate sigma)
+  '\u0391': 'A', // Α
+  '\u0395': 'E', // Ε
+  '\u0399': 'I', // Ι
+  '\u039A': 'K', // Κ
+  '\u039F': 'O', // Ο
+  '\u03A1': 'P', // Ρ
+  '\u03A4': 'T', // Τ
+  '\u03A7': 'X', // Χ
 };
+
+const CONFUSABLE_HOMOGLYPH_REGEX = new RegExp(
+  `[${Object.keys(CONFUSABLE_HOMOGLYPH_MAP).join('')}]`,
+  'g'
+);
+
+const UNICODE_DECIMAL_DIGIT_CHECK = /^\p{Nd}$/u;
+const ISO_DATE_PREFIX_REGEX = /\b\d{4}-\d{2}-\d{2}(?:[T\s]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?Z?)?\b/g;
+const DIGIT_SEPARATOR_RUN_REGEX = /\d[\d\s./\-]{8,}\d/g;
+const STRIPPED_SENSITIVE_DIGIT_RUN_REGEX = /^(?:\d{12,19}|(?:91)?[6-9]\d{9})$/;
+
+function foldUnicodeDecimalDigit(ch: string): string {
+  const cp = ch.codePointAt(0);
+  if (cp === undefined || (cp >= 0x30 && cp <= 0x39)) return ch;
+  // Every Unicode \p{Nd} decimal digit script occupies a contiguous 10-code-point block (0..9).
+  let zero = cp;
+  while (zero > 0 && UNICODE_DECIMAL_DIGIT_CHECK.test(String.fromCodePoint(zero - 1))) {
+    zero -= 1;
+  }
+  return String((cp - zero) % 10);
+}
 
 function normalizeAuditReasonForScan(cleaned: string): string {
   return cleaned
     .replace(/[\u2010-\u2015\u2212]/g, '-')
-    .replace(/[\u0966-\u096F]/g, (ch) => String(ch.charCodeAt(0) - 0x0966))
-    .replace(/[\u0410\u0415\u041E\u0420\u0421\u0423\u0425\u0430\u0435\u043E\u0440\u0441\u0443\u0445]/g, (ch) => CYRILLIC_HOMOGLYPH_MAP[ch] ?? ch);
+    .replace(/\p{Nd}/gu, foldUnicodeDecimalDigit)
+    .replace(CONFUSABLE_HOMOGLYPH_REGEX, (ch) => CONFUSABLE_HOMOGLYPH_MAP[ch] ?? ch);
+}
+
+function containsObfuscatedDigitRun(scanTarget: string): boolean {
+  const withoutIsoDates = scanTarget.replace(ISO_DATE_PREFIX_REGEX, ' ');
+  const runs = withoutIsoDates.match(DIGIT_SEPARATOR_RUN_REGEX);
+  if (!runs) return false;
+  for (const run of runs) {
+    const digitsOnly = run.replace(/[\s./\-]+/g, '');
+    if (STRIPPED_SENSITIVE_DIGIT_RUN_REGEX.test(digitsOnly)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function assertSafeAuditReason(rawReason: unknown): string {
@@ -575,6 +634,13 @@ export function assertSafeAuditReason(rawReason: unknown): string {
         'Audit reason must not contain sensitive personal IDs, OTPs, tokens, or passwords.'
       );
     }
+  }
+  if (containsObfuscatedDigitRun(scanTarget)) {
+    throw new ProductApiError(
+      400,
+      'REASON_SENSITIVE_DATA_REJECTED',
+      'Audit reason must not contain sensitive personal IDs, OTPs, tokens, or passwords.'
+    );
   }
   return reason;
 }

@@ -69,6 +69,7 @@ export interface AdminStepUpGrantRecord {
   tokenDigest: string;
   sessionDigest: string;
   userId: string;
+  epoch: number;
   intentDigest: string;
   issuedAt: string;
   expiresAt: string;
@@ -85,13 +86,17 @@ export interface AdminMfaErrorCodeMap {
   ADMIN_MFA_KEY_REQUIRED: 500;
   ADMIN_MFA_KEY_INVALID: 500;
   MFA_NOT_ENROLLED: 403;
+  MFA_STEP_UP_REQUIRED: 403;
   MFA_ENROLLMENT_EXPIRED: 400;
   MFA_LOCKED: 423;
   MFA_CODE_INVALID: 401;
   MFA_CODE_REPLAY: 401;
   RECOVERY_CODE_INVALID: 401;
+  RECOVERY_RESTRICTED: 403;
+  INVALID_SESSION_EXPIRY: 400;
   STEP_UP_INVALID: 403;
   STEP_UP_EXPIRED: 403;
+  STEP_UP_EPOCH_MISMATCH: 403;
   STEP_UP_INTENT_MISMATCH: 403;
   STEP_UP_SESSION_MISMATCH: 403;
   STEP_UP_ALREADY_CONSUMED: 403;
@@ -149,8 +154,8 @@ function decodeEncryptionKey(raw: string): Buffer {
 
 /**
  * Resolves the AES-256-GCM seed encryption key and a domain-separated HMAC digest key.
- * - Production: strictly fails closed if `ADMIN_MFA_ENC_KEY` is unset.
- * - Non-production: derives a deterministic dev-only key from `PRODUCT_SESSION_SECRET` when unset.
+ * - Fails closed unless `NODE_ENV` is explicitly `'development'` or `'test'` (unset/staging/production all require `ADMIN_MFA_ENC_KEY`).
+ * - In explicit `'development'` or `'test'`, derives a deterministic dev-only key from `PRODUCT_SESSION_SECRET` when `ADMIN_MFA_ENC_KEY` is unset.
  */
 export function resolveAdminMfaKeyMaterial(options?: {
   encKey?: string;
@@ -158,7 +163,8 @@ export function resolveAdminMfaKeyMaterial(options?: {
   nodeEnv?: string;
   keyVersion?: number;
 }): AdminMfaKeyMaterial {
-  const nodeEnv = options?.nodeEnv ?? process.env.NODE_ENV ?? 'development';
+  const nodeEnv = options?.nodeEnv !== undefined ? options.nodeEnv : process.env.NODE_ENV;
+  const isExplicitDevOrTest = nodeEnv === 'development' || nodeEnv === 'test';
   const rawEncKey = options?.encKey ?? process.env.ADMIN_MFA_ENC_KEY;
   const rawSessionSecret = options?.productSessionSecret ?? process.env.PRODUCT_SESSION_SECRET;
   const keyVersion = options?.keyVersion ?? 1;
@@ -170,11 +176,11 @@ export function resolveAdminMfaKeyMaterial(options?: {
   let masterKey: Buffer;
   if (typeof rawEncKey === 'string' && rawEncKey.trim().length > 0) {
     masterKey = decodeEncryptionKey(rawEncKey);
-  } else if (nodeEnv === 'production') {
+  } else if (!isExplicitDevOrTest) {
     throw new AdminMfaError(
       'ADMIN_MFA_KEY_REQUIRED',
       500,
-      'ADMIN_MFA_ENC_KEY must be configured in production.'
+      'ADMIN_MFA_ENC_KEY must be configured outside explicit development/test environments.'
     );
   } else if (typeof rawSessionSecret === 'string' && rawSessionSecret.trim().length > 0) {
     masterKey = crypto
@@ -185,7 +191,7 @@ export function resolveAdminMfaKeyMaterial(options?: {
     throw new AdminMfaError(
       'ADMIN_MFA_KEY_REQUIRED',
       500,
-      'ADMIN_MFA_ENC_KEY (or PRODUCT_SESSION_SECRET in non-production) is required.'
+      'ADMIN_MFA_ENC_KEY (or PRODUCT_SESSION_SECRET in explicit development/test) is required.'
     );
   }
 
@@ -467,6 +473,30 @@ export function hashOpaqueToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken, 'utf8').digest('hex');
 }
 
+export const MFA_RESET_PATH = '/api/v1/auth/mfa/enroll';
+
+function canonicalizeJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalizeJson(item === undefined ? null : item)).join(',')}]`;
+  }
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj)
+    .filter((k) => obj[k] !== undefined)
+    .sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalizeJson(obj[k])}`).join(',')}}`;
+}
+
+export function computeStepUpBodyDigest(body: unknown): string {
+  const canonical = canonicalizeJson(body === undefined ? null : body);
+  return crypto
+    .createHash('sha256')
+    .update(`atithiops:step-up-body:v1:${canonical}`, 'utf8')
+    .digest('hex');
+}
+
 export function buildStepUpIntentDigest(input: {
   tenantId: string;
   userId: string;
@@ -474,26 +504,49 @@ export function buildStepUpIntentDigest(input: {
   method: string;
   path: string;
   targetId?: string | null;
+  bodyDigest?: string | null;
+  body?: unknown;
 }): string {
+  let resolvedBodyDigest: string | null = null;
+  if (input.bodyDigest !== undefined && input.bodyDigest !== null) {
+    resolvedBodyDigest = assertSha256Hex(input.bodyDigest, 'BODY_DIGEST');
+  }
+  if (input.body !== undefined) {
+    const computed = computeStepUpBodyDigest(input.body);
+    if (resolvedBodyDigest !== null && !timingSafeEqualHex(resolvedBodyDigest, computed)) {
+      throw new Error('INVALID_BODY_DIGEST_MISMATCH');
+    }
+    resolvedBodyDigest = computed;
+  }
+
   const canonical = JSON.stringify({
-    v: 1,
+    v: 2,
     tenantId: normalizeId(input.tenantId, 'TENANT_ID'),
     userId: normalizeId(input.userId, 'USER_ID'),
     action: input.action.trim().toUpperCase(),
     method: input.method.trim().toUpperCase(),
     path: input.path.trim(),
     targetId: input.targetId ? input.targetId.trim().toLowerCase() : null,
+    bodyDigest: resolvedBodyDigest,
   });
   return crypto
     .createHash('sha256')
-    .update(`atithiops:step-up-intent:v1:${canonical}`, 'utf8')
+    .update(`atithiops:step-up-intent:v2:${canonical}`, 'utf8')
     .digest('hex');
+}
+
+function assertPositiveEpoch(epoch: number): number {
+  if (!Number.isSafeInteger(epoch) || epoch < 1) {
+    throw new Error('INVALID_MFA_EPOCH');
+  }
+  return epoch;
 }
 
 export function issueStepUpGrant(input: {
   tenantId: string;
   userId: string;
   sessionDigest: string;
+  epoch: number;
   intentDigest: string;
   nowMs?: number;
   ttlSec?: number;
@@ -506,6 +559,7 @@ export function issueStepUpGrant(input: {
   if (!Number.isSafeInteger(ttlSec) || ttlSec <= 0 || ttlSec > STEP_UP_TTL_SEC) {
     throw new Error('INVALID_STEP_UP_TTL');
   }
+  const epoch = assertPositiveEpoch(input.epoch);
   const rawToken = crypto.randomBytes(STEP_UP_TOKEN_BYTES).toString('base64url');
   const tokenDigest = hashOpaqueToken(rawToken);
   return {
@@ -515,6 +569,7 @@ export function issueStepUpGrant(input: {
       tokenDigest,
       sessionDigest: assertSha256Hex(input.sessionDigest, 'SESSION_DIGEST'),
       userId: normalizeId(input.userId, 'USER_ID'),
+      epoch,
       intentDigest: assertSha256Hex(input.intentDigest, 'INTENT_DIGEST'),
       issuedAt: new Date(nowMs).toISOString(),
       expiresAt: new Date(nowMs + ttlSec * 1000).toISOString(),
@@ -529,6 +584,7 @@ export function verifyStepUpGrantRecord(
     tenantId: string;
     userId: string;
     sessionDigest: string;
+    epoch: number;
     intentDigest: string;
     rawToken: string;
     nowMs?: number;
@@ -550,6 +606,9 @@ export function verifyStepUpGrantRecord(
   }
   if (!timingSafeEqualHex(assertSha256Hex(input.sessionDigest, 'SESSION_DIGEST'), record.sessionDigest)) {
     return { ok: false, code: 'STEP_UP_SESSION_MISMATCH' };
+  }
+  if (record.epoch !== assertPositiveEpoch(input.epoch)) {
+    return { ok: false, code: 'STEP_UP_EPOCH_MISMATCH' };
   }
   if (!timingSafeEqualHex(assertSha256Hex(input.intentDigest, 'INTENT_DIGEST'), record.intentDigest)) {
     return { ok: false, code: 'STEP_UP_INTENT_MISMATCH' };
@@ -577,6 +636,8 @@ export interface AdminMfaService {
     userId: string;
     issuer: string;
     accountLabel: string;
+    sessionDigest?: string;
+    stepUpToken?: string;
     nowMs?: number;
   }): Promise<{
     enrollmentToken: string;
@@ -627,6 +688,7 @@ export interface AdminMfaService {
     userId: string;
     sessionDigest: string;
     intentDigest: string;
+    allowRecovery?: boolean;
     nowMs?: number;
   }): Promise<{
     stepUpToken: string;
@@ -638,12 +700,23 @@ export interface AdminMfaService {
     sessionDigest: string;
     intentDigest: string;
     stepUpToken: string;
+    allowRecovery?: boolean;
     nowMs?: number;
   }): Promise<{
     consumedAt: string;
   }>;
   getMfaSessionState(tenantId: string, sessionDigest: string): Promise<AdminMfaSessionRecord | null>;
   exportSnapshot(): AdminMfaSnapshot;
+}
+
+interface PendingEnrollmentRecord {
+  tenantId: string;
+  userId: string;
+  encryptedSeed: Buffer;
+  keyVersion: number;
+  epoch: number;
+  enrollmentDigest: string;
+  enrollmentExpiresAt: string;
 }
 
 function keyForUser(tenantId: string, userId: string): string {
@@ -658,10 +731,30 @@ function cloneMfa(r: AdminMfaRecord): AdminMfaRecord {
   return { ...r, encryptedSeed: Buffer.from(r.encryptedSeed) };
 }
 
+function assertValidFutureSessionExpiry(sessionExpiresAt: string, nowMs: number): string {
+  if (typeof sessionExpiresAt !== 'string' || !sessionExpiresAt.trim()) {
+    throw new AdminMfaError(
+      'INVALID_SESSION_EXPIRY',
+      400,
+      'sessionExpiresAt must be a valid ISO timestamp strictly in the future.'
+    );
+  }
+  const parsed = Date.parse(sessionExpiresAt);
+  if (!Number.isFinite(parsed) || parsed <= nowMs) {
+    throw new AdminMfaError(
+      'INVALID_SESSION_EXPIRY',
+      400,
+      'sessionExpiresAt must be a valid ISO timestamp strictly in the future.'
+    );
+  }
+  return sessionExpiresAt;
+}
+
 function assertNotLocked(rec: AdminMfaRecord, nowMs: number): void {
-  if (!rec.lockedUntil) return;
+  if (rec.lockedUntil === null || rec.lockedUntil === undefined) return;
   const lockedUntilMs = Date.parse(rec.lockedUntil);
-  if (Number.isFinite(lockedUntilMs) && nowMs < lockedUntilMs) {
+  // Fail closed when lockedUntil is unparseable (never allow nowMs < NaN to return false).
+  if (!Number.isFinite(lockedUntilMs) || nowMs < lockedUntilMs) {
     throw new AdminMfaError(
       'MFA_LOCKED',
       423,
@@ -686,13 +779,15 @@ function recordFailedAttempt(rec: AdminMfaRecord, nowMs: number): void {
 
 /**
  * In-memory durable-semantics service matching migration 024 constraints.
- * Useful for unit/negative testing and Commit 2 wiring.
+ * Pending re-enrollments stay isolated in `pendingByUser` so an active `enabledAt`/`encryptedSeed`
+ * is never nulled or overwritten until `confirmEnrollment` verifies the new TOTP.
  */
 export function createInMemoryAdminMfaService(options: {
   keyMaterial: AdminMfaKeyMaterial;
   initialSnapshot?: AdminMfaSnapshot;
 }): AdminMfaService {
   const mfaByUser = new Map<string, AdminMfaRecord>();
+  const pendingByUser = new Map<string, PendingEnrollmentRecord>();
   const recoveryByUserEpoch = new Map<string, AdminMfaRecoveryCodeRecord[]>();
   const sessionsByKey = new Map<string, AdminMfaSessionRecord>();
   const stepUpsByKey = new Map<string, AdminStepUpGrantRecord>();
@@ -715,15 +810,121 @@ export function createInMemoryAdminMfaService(options: {
     }
   }
 
+  function consumeActionStepUpInternal(input: {
+    tenantId: string;
+    userId: string;
+    sessionDigest: string;
+    intentDigest: string;
+    stepUpToken: string;
+    allowRecovery?: boolean;
+    nowMs: number;
+  }): { consumedAt: string } {
+    const tenantId = normalizeId(input.tenantId, 'TENANT_ID');
+    const userId = normalizeId(input.userId, 'USER_ID');
+    const sDigest = assertSha256Hex(input.sessionDigest, 'SESSION_DIGEST');
+    const intentDigest = assertSha256Hex(input.intentDigest, 'INTENT_DIGEST');
+
+    const mfaRec = mfaByUser.get(keyForUser(tenantId, userId));
+    if (!mfaRec || !mfaRec.enabledAt) {
+      throw new AdminMfaError('MFA_NOT_ENROLLED', 403, 'MFA is not enabled for this admin account.');
+    }
+    assertNotLocked(mfaRec, input.nowMs);
+
+    const sessionState = sessionsByKey.get(keyForSession(tenantId, sDigest));
+    if (sessionState) {
+      if (
+        sessionState.userId !== userId ||
+        sessionState.epoch !== mfaRec.epoch ||
+        !Number.isFinite(Date.parse(sessionState.expiresAt)) ||
+        input.nowMs >= Date.parse(sessionState.expiresAt)
+      ) {
+        throw new AdminMfaError(
+          'STEP_UP_INVALID',
+          403,
+          'Active MFA-verified session required to consume step-up grant.'
+        );
+      }
+      if (sessionState.state === 'RECOVERY' && !input.allowRecovery) {
+        throw new AdminMfaError(
+          'RECOVERY_RESTRICTED',
+          403,
+          'Recovery sessions are restricted to MFA re-enrollment only.'
+        );
+      }
+    }
+
+    if (typeof input.stepUpToken !== 'string' || !input.stepUpToken.trim()) {
+      throw new AdminMfaError('STEP_UP_INVALID', 403, 'Missing step-up grant token.');
+    }
+    const tokenDigest = hashOpaqueToken(input.stepUpToken.trim());
+    const record = stepUpsByKey.get(keyForSession(tenantId, tokenDigest));
+    if (!record) {
+      throw new AdminMfaError('STEP_UP_INVALID', 403, 'Invalid step-up grant token.');
+    }
+
+    const verdict = verifyStepUpGrantRecord(record, {
+      tenantId,
+      userId,
+      sessionDigest: sDigest,
+      epoch: mfaRec.epoch,
+      intentDigest,
+      rawToken: input.stepUpToken,
+      nowMs: input.nowMs,
+    });
+    if (!verdict.ok) {
+      throw new AdminMfaError(verdict.code, 403, 'Step-up grant verification failed.');
+    }
+
+    const consumedAt = new Date(input.nowMs).toISOString();
+    record.consumedAt = consumedAt;
+    return { consumedAt };
+  }
+
   return {
     async beginEnrollment(input) {
       const nowMs = input.nowMs ?? Date.now();
       const tenantId = normalizeId(input.tenantId, 'TENANT_ID');
       const userId = normalizeId(input.userId, 'USER_ID');
-      const existing = mfaByUser.get(keyForUser(tenantId, userId));
+      const userKey = keyForUser(tenantId, userId);
+      const existing = mfaByUser.get(userKey);
+
       if (existing) {
         assertNotLocked(existing, nowMs);
       }
+
+      // P0-1: Active MFA accounts MUST present a valid MFA_RESET step-up grant before re-enrollment.
+      if (existing && existing.enabledAt !== null) {
+        if (
+          typeof input.sessionDigest !== 'string' ||
+          !input.sessionDigest.trim() ||
+          typeof input.stepUpToken !== 'string' ||
+          !input.stepUpToken.trim()
+        ) {
+          throw new AdminMfaError(
+            'MFA_STEP_UP_REQUIRED',
+            403,
+            'Re-enrolling active MFA requires a valid MFA_RESET step-up grant.'
+          );
+        }
+        const resetIntentDigest = buildStepUpIntentDigest({
+          tenantId,
+          userId,
+          action: 'MFA_RESET',
+          method: 'POST',
+          path: MFA_RESET_PATH,
+          targetId: userId,
+        });
+        consumeActionStepUpInternal({
+          tenantId,
+          userId,
+          sessionDigest: input.sessionDigest,
+          intentDigest: resetIntentDigest,
+          stepUpToken: input.stepUpToken,
+          allowRecovery: true,
+          nowMs,
+        });
+      }
+
       const nextEpoch = existing ? existing.epoch + 1 : 1;
       const rawSeed = generateTotpSeed();
       const encryptedSeed = encryptMfaSeed(rawSeed, {
@@ -732,19 +933,17 @@ export function createInMemoryAdminMfaService(options: {
         keyMaterial: options.keyMaterial,
       });
       const enrollmentToken = crypto.randomBytes(32).toString('base64url');
+      const enrollmentDigest = hashOpaqueToken(enrollmentToken);
       const enrollmentExpiresAt = new Date(nowMs + ENROLLMENT_TTL_SEC * 1000).toISOString();
 
-      mfaByUser.set(keyForUser(tenantId, userId), {
+      // P1-1: Keep pending enrollment isolated; NEVER overwrite or null an active enabledAt/encryptedSeed!
+      pendingByUser.set(userKey, {
         tenantId,
         userId,
         encryptedSeed,
         keyVersion: options.keyMaterial.keyVersion,
-        enabledAt: null,
-        lastStep: -1,
-        failedAttempts: 0,
-        lockedUntil: null,
         epoch: nextEpoch,
-        enrollmentDigest: hashOpaqueToken(enrollmentToken),
+        enrollmentDigest,
         enrollmentExpiresAt,
       });
 
@@ -765,33 +964,71 @@ export function createInMemoryAdminMfaService(options: {
       const nowMs = input.nowMs ?? Date.now();
       const tenantId = normalizeId(input.tenantId, 'TENANT_ID');
       const userId = normalizeId(input.userId, 'USER_ID');
-      const rec = mfaByUser.get(keyForUser(tenantId, userId));
-      if (!rec || !rec.enrollmentDigest || !rec.enrollmentExpiresAt) {
+      const userKey = keyForUser(tenantId, userId);
+      const existing = mfaByUser.get(userKey);
+      const pending =
+        pendingByUser.get(userKey) ??
+        (existing &&
+        existing.enabledAt === null &&
+        existing.enrollmentDigest &&
+        existing.enrollmentExpiresAt
+          ? {
+              tenantId: existing.tenantId,
+              userId: existing.userId,
+              encryptedSeed: existing.encryptedSeed,
+              keyVersion: existing.keyVersion,
+              epoch: existing.epoch,
+              enrollmentDigest: existing.enrollmentDigest,
+              enrollmentExpiresAt: existing.enrollmentExpiresAt,
+            }
+          : null);
+
+      if (!pending) {
         throw new AdminMfaError('MFA_NOT_ENROLLED', 403, 'No pending MFA enrollment found.');
       }
-      if (nowMs >= Date.parse(rec.enrollmentExpiresAt)) {
+      const enrollExpiresMs = Date.parse(pending.enrollmentExpiresAt);
+      if (!Number.isFinite(enrollExpiresMs) || nowMs >= enrollExpiresMs) {
+        pendingByUser.delete(userKey);
         throw new AdminMfaError('MFA_ENROLLMENT_EXPIRED', 400, 'MFA enrollment challenge has expired.');
       }
       const tokenDigest = hashOpaqueToken(input.enrollmentToken);
-      if (!timingSafeEqualHex(tokenDigest, rec.enrollmentDigest)) {
+      if (!timingSafeEqualHex(tokenDigest, pending.enrollmentDigest)) {
         throw new AdminMfaError('MFA_CODE_INVALID', 401, 'Invalid enrollment token.');
       }
-      assertNotLocked(rec, nowMs);
+      if (existing) {
+        assertNotLocked(existing, nowMs);
+      }
 
-      const rawSeed = decryptMfaSeed(rec.encryptedSeed, {
+      if (input.sessionExpiresAt !== undefined) {
+        assertValidFutureSessionExpiry(input.sessionExpiresAt, nowMs);
+      }
+
+      const rawSeed = decryptMfaSeed(pending.encryptedSeed, {
         tenantId,
         userId,
-        keyVersion: rec.keyVersion,
+        keyVersion: pending.keyVersion,
         keyMaterial: options.keyMaterial,
       });
       const check = verifyTotpCode({
         seed: rawSeed,
         code: input.code,
         nowMs,
-        lastStep: rec.lastStep,
+        lastStep: -1,
       });
       if (!check.ok) {
-        recordFailedAttempt(rec, nowMs);
+        if (existing) {
+          recordFailedAttempt(existing, nowMs);
+          if (existing.lockedUntil) {
+            const lockedMs = Date.parse(existing.lockedUntil);
+            if (!Number.isFinite(lockedMs) || nowMs < lockedMs) {
+              throw new AdminMfaError(
+                'MFA_LOCKED',
+                423,
+                `Admin MFA is locked until ${existing.lockedUntil} after repeated failed attempts.`
+              );
+            }
+          }
+        }
         throw new AdminMfaError(
           check.reason === 'REPLAY' ? 'MFA_CODE_REPLAY' : 'MFA_CODE_INVALID',
           401,
@@ -800,37 +1037,47 @@ export function createInMemoryAdminMfaService(options: {
       }
 
       const enabledAt = new Date(nowMs).toISOString();
-      rec.enabledAt = enabledAt;
-      rec.lastStep = check.matchedStep;
-      rec.failedAttempts = 0;
-      rec.lockedUntil = null;
-      rec.enrollmentDigest = null;
-      rec.enrollmentExpiresAt = null;
+      const updatedRecord: AdminMfaRecord = {
+        tenantId,
+        userId,
+        encryptedSeed: Buffer.from(pending.encryptedSeed),
+        keyVersion: pending.keyVersion,
+        enabledAt,
+        lastStep: check.matchedStep,
+        failedAttempts: 0,
+        lockedUntil: null,
+        epoch: pending.epoch,
+        enrollmentDigest: null,
+        enrollmentExpiresAt: null,
+      };
+      mfaByUser.set(userKey, updatedRecord);
+      pendingByUser.delete(userKey);
 
       const generated = generateRecoveryCodes({
         tenantId,
         userId,
-        epoch: rec.epoch,
+        epoch: updatedRecord.epoch,
         digestKey: options.keyMaterial.digestKey,
       });
-      recoveryByUserEpoch.set(`${tenantId}:${userId}:${rec.epoch}`, generated.records);
+      recoveryByUserEpoch.set(`${tenantId}:${userId}:${updatedRecord.epoch}`, generated.records);
 
       if (input.sessionDigest && input.sessionExpiresAt) {
         const sDigest = assertSha256Hex(input.sessionDigest, 'SESSION_DIGEST');
+        const validExpiresAt = assertValidFutureSessionExpiry(input.sessionExpiresAt, nowMs);
         sessionsByKey.set(keyForSession(tenantId, sDigest), {
           tenantId,
           sessionDigest: sDigest,
           userId,
-          epoch: rec.epoch,
+          epoch: updatedRecord.epoch,
           state: 'VERIFIED',
           verifiedAt: enabledAt,
-          expiresAt: input.sessionExpiresAt,
+          expiresAt: validExpiresAt,
         });
       }
 
       return {
         enabledAt,
-        epoch: rec.epoch,
+        epoch: updatedRecord.epoch,
         recoveryCodes: generated.plaintextCodes,
       };
     },
@@ -844,6 +1091,9 @@ export function createInMemoryAdminMfaService(options: {
         throw new AdminMfaError('MFA_NOT_ENROLLED', 403, 'MFA is not enabled for this admin account.');
       }
       assertNotLocked(rec, nowMs);
+      if (input.sessionExpiresAt !== undefined) {
+        assertValidFutureSessionExpiry(input.sessionExpiresAt, nowMs);
+      }
 
       const rawSeed = decryptMfaSeed(rec.encryptedSeed, {
         tenantId,
@@ -859,12 +1109,15 @@ export function createInMemoryAdminMfaService(options: {
       });
       if (!check.ok) {
         recordFailedAttempt(rec, nowMs);
-        if (rec.lockedUntil && nowMs < Date.parse(rec.lockedUntil)) {
-          throw new AdminMfaError(
-            'MFA_LOCKED',
-            423,
-            `Admin MFA is locked until ${rec.lockedUntil} after repeated failed attempts.`
-          );
+        if (rec.lockedUntil) {
+          const lockedMs = Date.parse(rec.lockedUntil);
+          if (!Number.isFinite(lockedMs) || nowMs < lockedMs) {
+            throw new AdminMfaError(
+              'MFA_LOCKED',
+              423,
+              `Admin MFA is locked until ${rec.lockedUntil} after repeated failed attempts.`
+            );
+          }
         }
         throw new AdminMfaError(
           check.reason === 'REPLAY' ? 'MFA_CODE_REPLAY' : 'MFA_CODE_INVALID',
@@ -882,6 +1135,7 @@ export function createInMemoryAdminMfaService(options: {
 
       if (input.sessionDigest && input.sessionExpiresAt) {
         const sDigest = assertSha256Hex(input.sessionDigest, 'SESSION_DIGEST');
+        const validExpiresAt = assertValidFutureSessionExpiry(input.sessionExpiresAt, nowMs);
         sessionsByKey.set(keyForSession(tenantId, sDigest), {
           tenantId,
           sessionDigest: sDigest,
@@ -889,7 +1143,7 @@ export function createInMemoryAdminMfaService(options: {
           epoch: rec.epoch,
           state: 'VERIFIED',
           verifiedAt,
-          expiresAt: input.sessionExpiresAt,
+          expiresAt: validExpiresAt,
         });
       }
 
@@ -909,6 +1163,9 @@ export function createInMemoryAdminMfaService(options: {
         throw new AdminMfaError('MFA_NOT_ENROLLED', 403, 'MFA is not enabled for this admin account.');
       }
       assertNotLocked(rec, nowMs);
+      if (input.sessionExpiresAt !== undefined) {
+        assertValidFutureSessionExpiry(input.sessionExpiresAt, nowMs);
+      }
 
       const candidateDigest = hashRecoveryCode({
         tenantId,
@@ -928,12 +1185,15 @@ export function createInMemoryAdminMfaService(options: {
       }
       if (!matched) {
         recordFailedAttempt(rec, nowMs);
-        if (rec.lockedUntil && nowMs < Date.parse(rec.lockedUntil)) {
-          throw new AdminMfaError(
-            'MFA_LOCKED',
-            423,
-            `Admin MFA is locked until ${rec.lockedUntil} after repeated failed attempts.`
-          );
+        if (rec.lockedUntil) {
+          const lockedMs = Date.parse(rec.lockedUntil);
+          if (!Number.isFinite(lockedMs) || nowMs < lockedMs) {
+            throw new AdminMfaError(
+              'MFA_LOCKED',
+              423,
+              `Admin MFA is locked until ${rec.lockedUntil} after repeated failed attempts.`
+            );
+          }
         }
         throw new AdminMfaError('RECOVERY_CODE_INVALID', 401, 'Invalid or already used recovery code.');
       }
@@ -945,6 +1205,7 @@ export function createInMemoryAdminMfaService(options: {
 
       if (input.sessionDigest && input.sessionExpiresAt) {
         const sDigest = assertSha256Hex(input.sessionDigest, 'SESSION_DIGEST');
+        const validExpiresAt = assertValidFutureSessionExpiry(input.sessionExpiresAt, nowMs);
         sessionsByKey.set(keyForSession(tenantId, sDigest), {
           tenantId,
           sessionDigest: sDigest,
@@ -952,7 +1213,7 @@ export function createInMemoryAdminMfaService(options: {
           epoch: rec.epoch,
           state: 'RECOVERY',
           verifiedAt,
-          expiresAt: input.sessionExpiresAt,
+          expiresAt: validExpiresAt,
         });
       }
 
@@ -977,12 +1238,14 @@ export function createInMemoryAdminMfaService(options: {
       assertNotLocked(mfaRec, nowMs);
 
       const sessionState = sessionsByKey.get(keyForSession(tenantId, sDigest));
+      const sessionExpiresMs = sessionState ? Date.parse(sessionState.expiresAt) : NaN;
       if (
         !sessionState ||
         sessionState.userId !== userId ||
         sessionState.epoch !== mfaRec.epoch ||
         (sessionState.state !== 'VERIFIED' && sessionState.state !== 'RECOVERY') ||
-        nowMs >= Date.parse(sessionState.expiresAt)
+        !Number.isFinite(sessionExpiresMs) ||
+        nowMs >= sessionExpiresMs
       ) {
         throw new AdminMfaError(
           'STEP_UP_INVALID',
@@ -991,10 +1254,30 @@ export function createInMemoryAdminMfaService(options: {
         );
       }
 
+      // P2-2: RECOVERY sessions are strictly restricted to MFA re-enrollment (MFA_RESET).
+      if (sessionState.state === 'RECOVERY') {
+        const mfaResetIntent = buildStepUpIntentDigest({
+          tenantId,
+          userId,
+          action: 'MFA_RESET',
+          method: 'POST',
+          path: MFA_RESET_PATH,
+          targetId: userId,
+        });
+        if (!input.allowRecovery || !timingSafeEqualHex(intentDigest, mfaResetIntent)) {
+          throw new AdminMfaError(
+            'RECOVERY_RESTRICTED',
+            403,
+            'Recovery sessions are restricted to MFA re-enrollment only.'
+          );
+        }
+      }
+
       const issued = issueStepUpGrant({
         tenantId,
         userId,
         sessionDigest: sDigest,
+        epoch: mfaRec.epoch,
         intentDigest,
         nowMs,
       });
@@ -1007,34 +1290,15 @@ export function createInMemoryAdminMfaService(options: {
 
     async consumeActionStepUp(input) {
       const nowMs = input.nowMs ?? Date.now();
-      const tenantId = normalizeId(input.tenantId, 'TENANT_ID');
-      const userId = normalizeId(input.userId, 'USER_ID');
-      const sDigest = assertSha256Hex(input.sessionDigest, 'SESSION_DIGEST');
-      const intentDigest = assertSha256Hex(input.intentDigest, 'INTENT_DIGEST');
-      if (typeof input.stepUpToken !== 'string' || !input.stepUpToken.trim()) {
-        throw new AdminMfaError('STEP_UP_INVALID', 403, 'Missing step-up grant token.');
-      }
-      const tokenDigest = hashOpaqueToken(input.stepUpToken.trim());
-      const record = stepUpsByKey.get(keyForSession(tenantId, tokenDigest));
-      if (!record) {
-        throw new AdminMfaError('STEP_UP_INVALID', 403, 'Invalid step-up grant token.');
-      }
-
-      const verdict = verifyStepUpGrantRecord(record, {
-        tenantId,
-        userId,
-        sessionDigest: sDigest,
-        intentDigest,
-        rawToken: input.stepUpToken,
+      return consumeActionStepUpInternal({
+        tenantId: input.tenantId,
+        userId: input.userId,
+        sessionDigest: input.sessionDigest,
+        intentDigest: input.intentDigest,
+        stepUpToken: input.stepUpToken,
+        allowRecovery: input.allowRecovery,
         nowMs,
       });
-      if (!verdict.ok) {
-        throw new AdminMfaError(verdict.code, 403, 'Step-up grant verification failed.');
-      }
-
-      const consumedAt = new Date(nowMs).toISOString();
-      record.consumedAt = consumedAt;
-      return { consumedAt };
     },
 
     async getMfaSessionState(tenantId, sessionDigest) {

@@ -6,11 +6,13 @@ import path from 'node:path';
 import {
   MFA_LOCKOUT_SEC,
   MFA_MAX_FAILED_ATTEMPTS,
+  MFA_RESET_PATH,
   RECOVERY_CODE_COUNT,
   STEP_UP_TTL_SEC,
   AdminMfaError,
   base32Decode,
   buildStepUpIntentDigest,
+  computeStepUpBodyDigest,
   createInMemoryAdminMfaService,
   decryptMfaSeed,
   encryptMfaSeed,
@@ -329,7 +331,7 @@ test('[MFA-N04] Step-up grant rejects expired (+300s), wrong-intent, cross-sessi
     (err: unknown) => err instanceof AdminMfaError && err.code === 'STEP_UP_SESSION_MISMATCH'
   );
 
-  // Cross-tenant / cross-user rejected
+  // Cross-tenant / cross-user rejected (P1-4 checks mfaRec.enabledAt before grant lookup, failing closed with MFA_NOT_ENROLLED)
   await assert.rejects(
     () =>
       svc.consumeActionStepUp({
@@ -340,7 +342,7 @@ test('[MFA-N04] Step-up grant rejects expired (+300s), wrong-intent, cross-sessi
         stepUpToken: grant1.stepUpToken,
         nowMs: t0 + 1000,
       }),
-    (err: unknown) => err instanceof AdminMfaError && err.code === 'STEP_UP_INVALID'
+    (err: unknown) => err instanceof AdminMfaError && err.code === 'MFA_NOT_ENROLLED' && err.status === 403
   );
   await assert.rejects(
     () =>
@@ -352,7 +354,35 @@ test('[MFA-N04] Step-up grant rejects expired (+300s), wrong-intent, cross-sessi
         stepUpToken: grant1.stepUpToken,
         nowMs: t0 + 1000,
       }),
-    (err: unknown) => err instanceof AdminMfaError && err.code === 'STEP_UP_INVALID'
+    (err: unknown) => err instanceof AdminMfaError && err.code === 'MFA_NOT_ENROLLED' && err.status === 403
+  );
+
+  // Even when ADMIN_B is actively enrolled in TENANT_A, ADMIN_A's grant MUST still reject with STEP_UP_INVALID
+  const enrolledB = await svc.beginEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_B,
+    issuer: 'AtithiOps',
+    accountLabel: 'admin-b@atithiops.demo',
+    nowMs: t0,
+  });
+  await svc.confirmEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_B,
+    enrollmentToken: enrolledB.enrollmentToken,
+    code: generateTotpCode(base32Decode(enrolledB.secretBase32), t0),
+    nowMs: t0,
+  });
+  await assert.rejects(
+    () =>
+      svc.consumeActionStepUp({
+        tenantId: TENANT_A,
+        userId: ADMIN_B,
+        sessionDigest: SESSION_A,
+        intentDigest: intentPromote,
+        stepUpToken: grant1.stepUpToken,
+        nowMs: t0 + 1000,
+      }),
+    (err: unknown) => err instanceof AdminMfaError && err.code === 'STEP_UP_INVALID' && err.status === 403
   );
 
   // Valid single consumption succeeds
@@ -479,3 +509,553 @@ test('[MFA-N05] Zero plaintext seed, recovery code, or raw step-up token leaks i
   const mig024Runs = ciYml.match(/db\/migrations\/024_v4_08a3_mfa_step_up\.sql/g) ?? [];
   assert.equal(mig024Runs.length, 4, 'Migration 024 must appear twice in BOTH CI migration blocks (4 total)');
 });
+
+test('[V4-08A.3-P0-1+P1-1] Active MFA re-enrollment requires MFA_RESET step-up and preserves active seed/enabledAt until confirmed', async () => {
+  const keyMaterial = makeKeyMaterial();
+  const svc = createInMemoryAdminMfaService({ keyMaterial });
+  const t0 = Date.UTC(2026, 11, 28, 12, 0, 0);
+
+  // Initial enrollment
+  const e1 = await svc.beginEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    issuer: 'AtithiOps',
+    accountLabel: 'admin@atithiops.demo',
+    nowMs: t0,
+  });
+  const seed1 = base32Decode(e1.secretBase32);
+  await svc.confirmEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    enrollmentToken: e1.enrollmentToken,
+    code: generateTotpCode(seed1, t0),
+    sessionDigest: SESSION_A,
+    sessionExpiresAt: new Date(t0 + 8 * 3600_000).toISOString(),
+    nowMs: t0,
+  });
+
+  const beforeSnap = svc.exportSnapshot().mfa[0];
+  assert.ok(beforeSnap.enabledAt);
+  assert.equal(beforeSnap.epoch, 1);
+
+  // P0-1: Attempting beginEnrollment on active MFA without step-up MUST throw MFA_STEP_UP_REQUIRED
+  await assert.rejects(
+    () =>
+      svc.beginEnrollment({
+        tenantId: TENANT_A,
+        userId: ADMIN_A,
+        issuer: 'AtithiOps',
+        accountLabel: 'admin@atithiops.demo',
+        nowMs: t0 + 30_000,
+      }),
+    (err: unknown) => err instanceof AdminMfaError && err.code === 'MFA_STEP_UP_REQUIRED' && err.status === 403
+  );
+
+  // P0-1: Wrong-intent step-up grant MUST be rejected
+  const wrongIntent = buildStepUpIntentDigest({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    action: 'UPDATE_USER_ROLE',
+    method: 'POST',
+    path: '/api/v1/admin/users/target-1/role',
+    targetId: 'target-1',
+    body: { role: 'BUYER' },
+  });
+  const wrongGrant = await svc.issueActionStepUp({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    sessionDigest: SESSION_A,
+    intentDigest: wrongIntent,
+    nowMs: t0 + 30_000,
+  });
+  await assert.rejects(
+    () =>
+      svc.beginEnrollment({
+        tenantId: TENANT_A,
+        userId: ADMIN_A,
+        issuer: 'AtithiOps',
+        accountLabel: 'admin@atithiops.demo',
+        sessionDigest: SESSION_A,
+        stepUpToken: wrongGrant.stepUpToken,
+        nowMs: t0 + 31_000,
+      }),
+    (err: unknown) => err instanceof AdminMfaError && err.code === 'STEP_UP_INTENT_MISMATCH'
+  );
+
+  // Valid MFA_RESET step-up grant allows pending re-enrollment
+  const resetIntent = buildStepUpIntentDigest({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    action: 'MFA_RESET',
+    method: 'POST',
+    path: MFA_RESET_PATH,
+    targetId: ADMIN_A,
+  });
+  const resetGrant = await svc.issueActionStepUp({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    sessionDigest: SESSION_A,
+    intentDigest: resetIntent,
+    nowMs: t0 + 30_000,
+  });
+  const e2 = await svc.beginEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    issuer: 'AtithiOps',
+    accountLabel: 'admin@atithiops.demo',
+    sessionDigest: SESSION_A,
+    stepUpToken: resetGrant.stepUpToken,
+    nowMs: t0 + 31_000,
+  });
+  assert.equal(e2.epoch, 2);
+
+  // Replay of consumed MFA_RESET grant MUST fail
+  await assert.rejects(
+    () =>
+      svc.beginEnrollment({
+        tenantId: TENANT_A,
+        userId: ADMIN_A,
+        issuer: 'AtithiOps',
+        accountLabel: 'admin@atithiops.demo',
+        sessionDigest: SESSION_A,
+        stepUpToken: resetGrant.stepUpToken,
+        nowMs: t0 + 32_000,
+      }),
+    (err: unknown) => err instanceof AdminMfaError && err.code === 'STEP_UP_ALREADY_CONSUMED'
+  );
+
+  // P1-1: Active enabledAt, epoch, and encryptedSeed MUST remain completely untouched while e2 is pending!
+  const duringSnap = svc.exportSnapshot().mfa[0];
+  assert.equal(duringSnap.enabledAt, beforeSnap.enabledAt);
+  assert.equal(duringSnap.epoch, 1);
+  assert.deepEqual(duringSnap.encryptedSeed, beforeSnap.encryptedSeed);
+
+  // Original TOTP seed1 still works while pending re-enrollment is unconfirmed
+  const tVerify = t0 + 60_000;
+  const stillWorks = await svc.verifyTotp({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    code: generateTotpCode(seed1, tVerify),
+    nowMs: tVerify,
+  });
+  assert.equal(stillWorks.epoch, 1);
+
+  // Confirming e2 atomically rotates to epoch 2 and new seed2
+  const seed2 = base32Decode(e2.secretBase32);
+  const confirmed2 = await svc.confirmEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    enrollmentToken: e2.enrollmentToken,
+    code: generateTotpCode(seed2, tVerify),
+    sessionDigest: SESSION_A,
+    sessionExpiresAt: new Date(tVerify + 8 * 3600_000).toISOString(),
+    nowMs: tVerify,
+  });
+  assert.equal(confirmed2.epoch, 2);
+  const afterSnap = svc.exportSnapshot().mfa[0];
+  assert.equal(afterSnap.epoch, 2);
+  assert.notDeepEqual(afterSnap.encryptedSeed, beforeSnap.encryptedSeed);
+});
+
+test('[V4-08A.3-P1-2] Invalid, NaN, past, or equal sessionExpiresAt fails closed across enrollment, verifyTotp, and recovery', async () => {
+  const keyMaterial = makeKeyMaterial();
+  const svc = createInMemoryAdminMfaService({ keyMaterial });
+  const t0 = Date.UTC(2026, 11, 28, 12, 0, 0);
+
+  const e = await svc.beginEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    issuer: 'AtithiOps',
+    accountLabel: 'admin@atithiops.demo',
+    nowMs: t0,
+  });
+  const seed = base32Decode(e.secretBase32);
+  const badExpiries = ['', 'not-a-date', new Date(t0 - 1000).toISOString(), new Date(t0).toISOString()];
+
+  for (const badExpiry of badExpiries) {
+    await assert.rejects(
+      () =>
+        svc.confirmEnrollment({
+          tenantId: TENANT_A,
+          userId: ADMIN_A,
+          enrollmentToken: e.enrollmentToken,
+          code: generateTotpCode(seed, t0),
+          sessionDigest: SESSION_A,
+          sessionExpiresAt: badExpiry,
+          nowMs: t0,
+        }),
+      (err: unknown) => err instanceof AdminMfaError && err.code === 'INVALID_SESSION_EXPIRY' && err.status === 400
+    );
+  }
+
+  // Confirm cleanly with valid future timestamp
+  const confirmed = await svc.confirmEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    enrollmentToken: e.enrollmentToken,
+    code: generateTotpCode(seed, t0),
+    sessionDigest: SESSION_A,
+    sessionExpiresAt: new Date(t0 + 3600_000).toISOString(),
+    nowMs: t0,
+  });
+
+  // verifyTotp and redeemRecoveryCode both reject NaN/past sessionExpiresAt
+  await assert.rejects(
+    () =>
+      svc.verifyTotp({
+        tenantId: TENANT_A,
+        userId: ADMIN_A,
+        code: generateTotpCode(seed, t0 + 30_000),
+        sessionDigest: SESSION_B,
+        sessionExpiresAt: 'invalid-iso-date',
+        nowMs: t0 + 30_000,
+      }),
+    (err: unknown) => err instanceof AdminMfaError && err.code === 'INVALID_SESSION_EXPIRY'
+  );
+  await assert.rejects(
+    () =>
+      svc.redeemRecoveryCode({
+        tenantId: TENANT_A,
+        userId: ADMIN_A,
+        rawCode: confirmed.recoveryCodes[0],
+        sessionDigest: SESSION_B,
+        sessionExpiresAt: new Date(t0).toISOString(),
+        nowMs: t0 + 30_000,
+      }),
+    (err: unknown) => err instanceof AdminMfaError && err.code === 'INVALID_SESSION_EXPIRY'
+  );
+});
+
+test('[V4-08A.3-P1-3] Step-up intentDigest binds canonical SHA-256 bodyDigest to prevent role/reason replay', async () => {
+  const keyMaterial = makeKeyMaterial();
+  const svc = createInMemoryAdminMfaService({ keyMaterial });
+  const t0 = Date.UTC(2026, 11, 28, 12, 0, 0);
+
+  const e = await svc.beginEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    issuer: 'AtithiOps',
+    accountLabel: 'admin@atithiops.demo',
+    nowMs: t0,
+  });
+  await svc.confirmEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    enrollmentToken: e.enrollmentToken,
+    code: generateTotpCode(base32Decode(e.secretBase32), t0),
+    sessionDigest: SESSION_A,
+    sessionExpiresAt: new Date(t0 + 8 * 3600_000).toISOString(),
+    nowMs: t0,
+  });
+
+  // Key ordering is canonicalized
+  const buyerIntent = buildStepUpIntentDigest({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    action: 'UPDATE_USER_ROLE',
+    method: 'POST',
+    path: '/api/v1/admin/users/target-1/role',
+    targetId: 'target-1',
+    body: { role: 'BUYER', reason: 'Downgrade requested' },
+  });
+  const buyerIntentReordered = buildStepUpIntentDigest({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    action: 'UPDATE_USER_ROLE',
+    method: 'POST',
+    path: '/api/v1/admin/users/target-1/role',
+    targetId: 'target-1',
+    bodyDigest: computeStepUpBodyDigest({ reason: 'Downgrade requested', role: 'BUYER' }),
+  });
+  assert.equal(buyerIntent, buyerIntentReordered);
+
+  const adminIntent = buildStepUpIntentDigest({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    action: 'UPDATE_USER_ROLE',
+    method: 'POST',
+    path: '/api/v1/admin/users/target-1/role',
+    targetId: 'target-1',
+    body: { role: 'ADMIN', reason: 'Downgrade requested' },
+  });
+  const diffReasonIntent = buildStepUpIntentDigest({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    action: 'UPDATE_USER_ROLE',
+    method: 'POST',
+    path: '/api/v1/admin/users/target-1/role',
+    targetId: 'target-1',
+    body: { role: 'BUYER', reason: 'Tampered reason' },
+  });
+  assert.notEqual(buyerIntent, adminIntent);
+  assert.notEqual(buyerIntent, diffReasonIntent);
+
+  const grant = await svc.issueActionStepUp({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    sessionDigest: SESSION_A,
+    intentDigest: buyerIntent,
+    nowMs: t0,
+  });
+
+  // Grant for role=BUYER CANNOT replay for role=ADMIN or tampered reason
+  await assert.rejects(
+    () =>
+      svc.consumeActionStepUp({
+        tenantId: TENANT_A,
+        userId: ADMIN_A,
+        sessionDigest: SESSION_A,
+        intentDigest: adminIntent,
+        stepUpToken: grant.stepUpToken,
+        nowMs: t0 + 1000,
+      }),
+    (err: unknown) => err instanceof AdminMfaError && err.code === 'STEP_UP_INTENT_MISMATCH'
+  );
+  await assert.rejects(
+    () =>
+      svc.consumeActionStepUp({
+        tenantId: TENANT_A,
+        userId: ADMIN_A,
+        sessionDigest: SESSION_A,
+        intentDigest: diffReasonIntent,
+        stepUpToken: grant.stepUpToken,
+        nowMs: t0 + 1000,
+      }),
+    (err: unknown) => err instanceof AdminMfaError && err.code === 'STEP_UP_INTENT_MISMATCH'
+  );
+});
+
+test('[V4-08A.3-P1-4] consumeActionStepUp rejects grants after epoch rotation, lockout, or disabled MFA', async () => {
+  const keyMaterial = makeKeyMaterial();
+  const svc = createInMemoryAdminMfaService({ keyMaterial });
+  const t0 = Date.UTC(2026, 11, 28, 12, 0, 0);
+
+  const e1 = await svc.beginEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    issuer: 'AtithiOps',
+    accountLabel: 'admin@atithiops.demo',
+    nowMs: t0,
+  });
+  await svc.confirmEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    enrollmentToken: e1.enrollmentToken,
+    code: generateTotpCode(base32Decode(e1.secretBase32), t0),
+    sessionDigest: SESSION_A,
+    sessionExpiresAt: new Date(t0 + 8 * 3600_000).toISOString(),
+    nowMs: t0,
+  });
+
+  const actionIntent = buildStepUpIntentDigest({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    action: 'UPDATE_USER_ROLE',
+    method: 'POST',
+    path: '/api/v1/admin/users/target-1/role',
+    targetId: 'target-1',
+    body: { role: 'AGENCY' },
+  });
+  const grantEp1 = await svc.issueActionStepUp({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    sessionDigest: SESSION_A,
+    intentDigest: actionIntent,
+    nowMs: t0,
+  });
+
+  // Simulate lockout on snapshot: consumeActionStepUp MUST fail closed with MFA_LOCKED
+  const snapLocked = svc.exportSnapshot();
+  snapLocked.mfa[0].lockedUntil = new Date(t0 + 600_000).toISOString();
+  const svcLocked = createInMemoryAdminMfaService({ keyMaterial, initialSnapshot: snapLocked });
+  await assert.rejects(
+    () =>
+      svcLocked.consumeActionStepUp({
+        tenantId: TENANT_A,
+        userId: ADMIN_A,
+        sessionDigest: SESSION_A,
+        intentDigest: actionIntent,
+        stepUpToken: grantEp1.stepUpToken,
+        nowMs: t0 + 1000,
+      }),
+    (err: unknown) => err instanceof AdminMfaError && err.code === 'MFA_LOCKED'
+  );
+
+  // Simulate corrupted/unparseable lockedUntil: MUST fail closed (never treat NaN as unlocked)
+  const snapBadLock = svc.exportSnapshot();
+  snapBadLock.mfa[0].lockedUntil = 'corrupt-timestamp';
+  const svcBadLock = createInMemoryAdminMfaService({ keyMaterial, initialSnapshot: snapBadLock });
+  await assert.rejects(
+    () =>
+      svcBadLock.consumeActionStepUp({
+        tenantId: TENANT_A,
+        userId: ADMIN_A,
+        sessionDigest: SESSION_A,
+        intentDigest: actionIntent,
+        stepUpToken: grantEp1.stepUpToken,
+        nowMs: t0 + 1000,
+      }),
+    (err: unknown) => err instanceof AdminMfaError && err.code === 'MFA_LOCKED'
+  );
+
+  // Simulate MFA disabled: MUST fail closed with MFA_NOT_ENROLLED
+  const snapDisabled = svc.exportSnapshot();
+  snapDisabled.mfa[0].enabledAt = null;
+  const svcDisabled = createInMemoryAdminMfaService({ keyMaterial, initialSnapshot: snapDisabled });
+  await assert.rejects(
+    () =>
+      svcDisabled.consumeActionStepUp({
+        tenantId: TENANT_A,
+        userId: ADMIN_A,
+        sessionDigest: SESSION_A,
+        intentDigest: actionIntent,
+        stepUpToken: grantEp1.stepUpToken,
+        nowMs: t0 + 1000,
+      }),
+    (err: unknown) => err instanceof AdminMfaError && err.code === 'MFA_NOT_ENROLLED'
+  );
+
+  // Simulate epoch mismatch (grant.epoch=1 while mfa.epoch=2 and session.epoch=2)
+  const snapRotated = svc.exportSnapshot();
+  snapRotated.mfa[0].epoch = 2;
+  snapRotated.mfaSessions[0].epoch = 2;
+  const svcRotated = createInMemoryAdminMfaService({ keyMaterial, initialSnapshot: snapRotated });
+  await assert.rejects(
+    () =>
+      svcRotated.consumeActionStepUp({
+        tenantId: TENANT_A,
+        userId: ADMIN_A,
+        sessionDigest: SESSION_A,
+        intentDigest: actionIntent,
+        stepUpToken: grantEp1.stepUpToken,
+        nowMs: t0 + 1000,
+      }),
+    (err: unknown) => err instanceof AdminMfaError && err.code === 'STEP_UP_EPOCH_MISMATCH'
+  );
+});
+
+test('[V4-08A.3-P1-6] resolveAdminMfaKeyMaterial fails closed when NODE_ENV is unset or non-dev/test', () => {
+  const prevNodeEnv = process.env.NODE_ENV;
+  const prevEncKey = process.env.ADMIN_MFA_ENC_KEY;
+  try {
+    delete process.env.NODE_ENV;
+    delete process.env.ADMIN_MFA_ENC_KEY;
+    const dummySecret = crypto.randomBytes(32).toString('hex');
+
+    // Unset NODE_ENV MUST fail closed
+    assert.throws(
+      () => resolveAdminMfaKeyMaterial({ encKey: '', productSessionSecret: dummySecret }),
+      (err: unknown) => err instanceof AdminMfaError && err.code === 'ADMIN_MFA_KEY_REQUIRED'
+    );
+    // Empty/staging NODE_ENV MUST fail closed
+    for (const envVal of ['', 'staging', 'production', 'DEV']) {
+      assert.throws(
+        () => resolveAdminMfaKeyMaterial({ encKey: '', productSessionSecret: dummySecret, nodeEnv: envVal }),
+        (err: unknown) => err instanceof AdminMfaError && err.code === 'ADMIN_MFA_KEY_REQUIRED'
+      );
+    }
+    // Explicit 'development' and 'test' allow derivation fallback
+    assert.ok(resolveAdminMfaKeyMaterial({ encKey: '', productSessionSecret: dummySecret, nodeEnv: 'development' }));
+    assert.ok(resolveAdminMfaKeyMaterial({ encKey: '', productSessionSecret: dummySecret, nodeEnv: 'test' }));
+  } finally {
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
+    if (prevEncKey === undefined) delete process.env.ADMIN_MFA_ENC_KEY;
+    else process.env.ADMIN_MFA_ENC_KEY = prevEncKey;
+  }
+});
+
+test('[V4-08A.3-P2-2] RECOVERY MFA sessions are restricted strictly to MFA_RESET re-enrollment', async () => {
+  const keyMaterial = makeKeyMaterial();
+  const svc = createInMemoryAdminMfaService({ keyMaterial });
+  const t0 = Date.UTC(2026, 11, 28, 12, 0, 0);
+
+  const e1 = await svc.beginEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    issuer: 'AtithiOps',
+    accountLabel: 'admin@atithiops.demo',
+    nowMs: t0,
+  });
+  const confirmed = await svc.confirmEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    enrollmentToken: e1.enrollmentToken,
+    code: generateTotpCode(base32Decode(e1.secretBase32), t0),
+    nowMs: t0,
+  });
+
+  // Redeem recovery code -> creates RECOVERY session
+  await svc.redeemRecoveryCode({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    rawCode: confirmed.recoveryCodes[0],
+    sessionDigest: SESSION_A,
+    sessionExpiresAt: new Date(t0 + 3600_000).toISOString(),
+    nowMs: t0 + 1000,
+  });
+
+  // Normal privileged action step-up MUST be denied with RECOVERY_RESTRICTED
+  const normalIntent = buildStepUpIntentDigest({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    action: 'UPDATE_USER_ROLE',
+    method: 'POST',
+    path: '/api/v1/admin/users/target-1/role',
+    targetId: 'target-1',
+    body: { role: 'ADMIN' },
+  });
+  await assert.rejects(
+    () =>
+      svc.issueActionStepUp({
+        tenantId: TENANT_A,
+        userId: ADMIN_A,
+        sessionDigest: SESSION_A,
+        intentDigest: normalIntent,
+        nowMs: t0 + 2000,
+      }),
+    (err: unknown) => err instanceof AdminMfaError && err.code === 'RECOVERY_RESTRICTED' && err.status === 403
+  );
+  // Even passing allowRecovery: true cannot bypass the MFA_RESET intent check
+  await assert.rejects(
+    () =>
+      svc.issueActionStepUp({
+        tenantId: TENANT_A,
+        userId: ADMIN_A,
+        sessionDigest: SESSION_A,
+        intentDigest: normalIntent,
+        allowRecovery: true,
+        nowMs: t0 + 2000,
+      }),
+    (err: unknown) => err instanceof AdminMfaError && err.code === 'RECOVERY_RESTRICTED'
+  );
+
+  // MFA_RESET step-up IS permitted from RECOVERY session and lets the admin re-enroll cleanly
+  const resetIntent = buildStepUpIntentDigest({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    action: 'MFA_RESET',
+    method: 'POST',
+    path: MFA_RESET_PATH,
+    targetId: ADMIN_A,
+  });
+  const resetGrant = await svc.issueActionStepUp({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    sessionDigest: SESSION_A,
+    intentDigest: resetIntent,
+    allowRecovery: true,
+    nowMs: t0 + 2000,
+  });
+  const e2 = await svc.beginEnrollment({
+    tenantId: TENANT_A,
+    userId: ADMIN_A,
+    issuer: 'AtithiOps',
+    accountLabel: 'admin@atithiops.demo',
+    sessionDigest: SESSION_A,
+    stepUpToken: resetGrant.stepUpToken,
+    nowMs: t0 + 3000,
+  });
+  assert.equal(e2.epoch, 2);
+});
+
