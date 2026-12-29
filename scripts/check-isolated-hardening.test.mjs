@@ -70,64 +70,99 @@ test('[HARDENING-SKIP-01] check-silent-skips.mjs fails CLI exit 1 on # skipped [
   assert.equal(allowObj.reason, 'Explicit PG16 reason');
 });
 
-test('[HARDENING-SQL-01] 035b_v4_09a_tds_metadata_fix.sql is double-apply idempotent, guarded, zero raw PAN, and preserves FORCE RLS + app_runtime grants', () => {
-  const sqlPath = path.join(ROOT, 'db', 'migration-slices', '035b_v4_09a_tds_metadata_fix.sql');
-  assert.equal(fs.existsSync(sqlPath), true, 'Missing 035b_v4_09a_tds_metadata_fix.sql');
+test('[HARDENING-SQL-01] 037_batch3.sql is double-apply idempotent, blocks all 8 GPS formats + PAN + phone + Aadhaar, and allows benign Vizag zones', () => {
+  const sqlPath = path.join(ROOT, 'db', 'migration-slices', '037_batch3.sql');
+  assert.equal(fs.existsSync(sqlPath), true, 'Missing 037_batch3.sql');
   const sql = fs.readFileSync(sqlPath, 'utf8');
 
   assert.match(sql, /^\s*BEGIN;/m);
   assert.match(sql, /^\s*COMMIT;\s*$/m);
-  // Strict mode raises when finance_control_proposals is missing; standalone smoke skips via NOTICE
-  assert.match(sql, /current_setting\(\s*'app\.strict_035b'\s*,\s*true\s*\)/i);
-  assert.match(sql, /RAISE\s+EXCEPTION/i);
-  assert.match(sql, /RAISE\s+NOTICE/i);
 
-  for (const col of [
-    'deductee_user_id',
-    'tds_quarter',
-    'tds_section_code',
-    'tds_deductee_type',
-    'tds_pan_masked_last4',
-    'tds_rate_bps',
-  ]) {
-    assert.match(sql, new RegExp(`ADD\\s+COLUMN\\s+IF\\s+NOT\\s+EXISTS\\s+${col}`, 'i'));
+  // Never contain broken double-escaped PG regex dot/plus patterns (standard_conforming_strings=on)
+  assert.equal(sql.includes('\\\\.'), false, 'Broken double-escaped \\\\. found in 037_batch3.sql');
+  assert.equal(sql.includes('\\\\+'), false, 'Broken double-escaped \\\\+ found in 037_batch3.sql');
+
+  // All 4 text targets enforce zero-PII/GPS constraints in CREATE TABLE and DO $$ upgrade guard
+  const constraintNames = [
+    'chk_worker_availability_safe_note_no_pii',
+    'chk_shift_execution_coarse_zone_no_pii',
+    'chk_shift_execution_safe_note_no_pii',
+    'chk_support_ticket_safe_summary_no_pii',
+  ];
+  for (const name of constraintNames) {
+    assert.match(sql, new RegExp(`CONSTRAINT\\s+${name}\\s+CHECK`, 'i'));
+    assert.match(sql, new RegExp(`DROP\\s+CONSTRAINT\\s+IF\\s+EXISTS\\s+${name}`, 'i'));
+    assert.match(sql, new RegExp(`ADD\\s+CONSTRAINT\\s+${name}\\s+CHECK`, 'i'));
   }
 
-  // Idempotent constraint guards via pg_constraint (all 5 cols + bundle + TDS_ENTRY_APPROVE required check)
-  assert.ok(
-    (sql.match(/FROM\s+pg_constraint/gi) ?? []).length >= 7,
-    'Every CHECK constraint in 035b_ must check pg_constraint for double-apply idempotency'
-  );
+  // Extract regexes from all 4 targets (CREATE + UPGRADE = 8 blocks) and verify against all 8 GPS + PAN + PII cases
+  const blockedSamples = [
+    '17.6868 83.2185',
+    '17.6868,83.2185',
+    '17.6868\t83.2185',
+    '17.6868/83.2185',
+    'geo:17.68,83.21',
+    "17°41'N",
+    'lat:17.68 lng:83.21',
+    'LAT:17.68 LNG:83.21',
+    'ABCDE1234F',
+    'pan abcde1234f verified',
+    '9876543210',
+    '+91 98765 43210',
+    '123456789012',
+    '1234 5678 9012',
+  ];
+  const allowedVizagZones = [
+    'Beach Road Ward 12',
+    'MVP Colony Sector 3',
+    'Gajuwaka Gate 4',
+    'Platform B Shift 2',
+  ];
 
-  // Reject NULL TDS metadata + deductee_user_id for NEW TDS_ENTRY_APPROVE rows via CHECK NOT VALID + BEFORE INSERT trigger
-  assert.match(
-    sql,
-    /chk_finance_control_proposals_tds_approve_required[\s\S]*proposal_type\s*<>\s*'TDS_ENTRY_APPROVE'[\s\S]*deductee_user_id\s+IS\s+NOT\s+NULL[\s\S]*tds_quarter\s+IS\s+NOT\s+NULL[\s\S]*tds_section_code\s+IS\s+NOT\s+NULL[\s\S]*tds_deductee_type\s+IS\s+NOT\s+NULL[\s\S]*tds_pan_masked_last4\s+IS\s+NOT\s+NULL[\s\S]*tds_rate_bps\s+IS\s+NOT\s+NULL[\s\S]*NOT\s+VALID/i
-  );
-  assert.match(
-    sql,
-    /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+atithi_product_v1\.enforce_tds_entry_approve_metadata[\s\S]*NEW\.proposal_type\s*=\s*'TDS_ENTRY_APPROVE'[\s\S]*RAISE\s+EXCEPTION/i
-  );
-  assert.match(
-    sql,
-    /CREATE\s+TRIGGER\s+trg_finance_control_proposals_tds_required\s+BEFORE\s+INSERT\s+ON\s+atithi_product_v1\.finance_control_proposals\s+FOR\s+EACH\s+ROW\s+EXECUTE\s+FUNCTION\s+atithi_product_v1\.enforce_tds_entry_approve_metadata\(\)/i
-  );
+  for (const name of constraintNames) {
+    const blocks = [
+      ...sql.matchAll(
+        new RegExp(`CONSTRAINT\\s+${name}\\s+CHECK\\s*\\(([\\s\\S]*?)\\n\\s*\\)(?:,|\\n\\);|\\s+NOT\\s+VALID;)`, 'gi')
+      ),
+    ];
+    assert.equal(blocks.length, 2, `Expected CREATE + UPGRADE CHECK blocks for ${name}, got ${blocks.length}`);
 
-  // Strict allowlist constraints (no hardcoded dummy values allowed as defaults)
-  assert.match(sql, /IN\s*\(\s*'Q1',\s*'Q2',\s*'Q3',\s*'Q4'\s*\)/i);
-  assert.match(sql, /IN\s*\(\s*'194C',\s*'194H',\s*'194I',\s*'194J',\s*'194O'\s*\)/i);
-  assert.match(sql, /char_length\(\s*tds_pan_masked_last4\s*\)\s*=\s*4/i);
-  assert.match(sql, /tds_rate_bps\s+BETWEEN\s+0\s+AND\s+3000/i);
+    for (const blockMatch of blocks) {
+      const checkExpr = blockMatch[1];
+      const regexSpecs = [];
+      const patternRe = /!~\*?\s*'((?:[^']|'')*)'/g;
+      let m;
+      while ((m = patternRe.exec(checkExpr)) !== null) {
+        const rawClause = checkExpr.slice(m.index, m.index + 5);
+        const caseInsensitive = rawClause.startsWith('!~*');
+        const pgPattern = m[1].replace(/''/g, "'").replace(/\[\[:space:\]\]/g, '\\s');
+        regexSpecs.push(new RegExp(pgPattern, caseInsensitive ? 'i' : ''));
+      }
+      assert.equal(regexSpecs.length, 9, `Expected 9 PII/GPS regex checks for ${name}, got ${regexSpecs.length}`);
 
-  // Zero raw 10-char PAN anywhere in SQL + zero DEFAULT 'Q1'/'194C'/'XXTAX1234'/200 hardcodes
-  assert.equal(/[A-Z]{5}[0-9]{4}[A-Z]/.test(sql), false, 'Raw 10-char PAN regex found in 035b_');
-  assert.equal(/DEFAULT\s+'?(Q1|194C|AGENCY|XXTAX1234|200)'?/i.test(sql), false, 'Hardcoded TDS default forbidden in 035b_');
+      const isBlocked = (value) => regexSpecs.some((re) => re.test(value));
+      for (const sample of blockedSamples) {
+        assert.equal(
+          isBlocked(sample),
+          true,
+          `Expected raw GPS/PAN/PII sample to be blocked in ${name}: ${JSON.stringify(sample)}`
+        );
+      }
+      for (const zone of allowedVizagZones) {
+        assert.equal(
+          isBlocked(zone),
+          false,
+          `Benign Vizag zone MUST be allowed in ${name}: ${JSON.stringify(zone)}`
+        );
+      }
+    }
+  }
 
-  // Preserve FORCE RLS + app_runtime SELECT+INSERT only
-  assert.match(sql, /ALTER\s+TABLE\s+atithi_product_v1\.finance_control_proposals\s+ENABLE\s+ROW\s+LEVEL\s+SECURITY/i);
-  assert.match(sql, /ALTER\s+TABLE\s+atithi_product_v1\.finance_control_proposals\s+FORCE\s+ROW\s+LEVEL\s+SECURITY/i);
-  assert.match(sql, /REVOKE\s+UPDATE,\s*DELETE,\s*TRUNCATE\s+ON\s+TABLE\s+atithi_product_v1\.finance_control_proposals\s+FROM\s+app_runtime/i);
-  assert.match(sql, /GRANT\s+SELECT,\s*INSERT\s+ON\s+TABLE\s+atithi_product_v1\.finance_control_proposals\s+TO\s+app_runtime/i);
+  // FORCE RLS + app_runtime SELECT+INSERT only across all 5 batch3 tables
+  assert.equal((sql.match(/ALTER\s+TABLE\s+atithi_product_v1\.[a-z_]+\s+ENABLE\s+ROW\s+LEVEL\s+SECURITY/gi) ?? []).length, 5);
+  assert.equal((sql.match(/ALTER\s+TABLE\s+atithi_product_v1\.[a-z_]+\s+FORCE\s+ROW\s+LEVEL\s+SECURITY/gi) ?? []).length, 5);
+  assert.match(sql, /REVOKE\s+UPDATE,\s*DELETE,\s*TRUNCATE\s+ON\s+TABLE[\s\S]*FROM\s+app_runtime/i);
+  assert.match(sql, /GRANT\s+SELECT,\s*INSERT\s+ON\s+TABLE[\s\S]*TO\s+app_runtime/i);
 });
 
 test('[HARDENING-RECON-01] check-all-slices-reconciliation.mjs reports exact counts and exits 1 on missing manifests, duplicates, or --strict uncovered IDs', () => {
@@ -241,10 +276,9 @@ test('[HARDENING-RECON-01] check-all-slices-reconciliation.mjs reports exact cou
   }
 });
 
-test('[HARDENING-PG16-01] verify-isolated-pg16.mjs orders 035_ before 035b_ and exits 0 with explicit SKIPPED summary when DATABASE_URL unset', async () => {
+test('[HARDENING-PG16-01] verify-isolated-pg16.mjs orders canonical slices 034_..038_ (excluding retired 035b_) and exits 0 with explicit SKIPPED summary when DATABASE_URL unset', async () => {
   const ordered = sortMigrationSlicesInDepOrder([
     '038_c.sql',
-    '035b_fix.sql',
     '037_batch3.sql',
     '035_base.sql',
     '034_pay.sql',
@@ -254,7 +288,6 @@ test('[HARDENING-PG16-01] verify-isolated-pg16.mjs orders 035_ before 035b_ and 
   assert.deepEqual(ordered, [
     '034_pay.sql',
     '035_base.sql',
-    '035b_fix.sql',
     '036_rep.sql',
     '037_batch1.sql',
     '037_batch3.sql',
@@ -267,7 +300,13 @@ test('[HARDENING-PG16-01] verify-isolated-pg16.mjs orders 035_ before 035b_ and 
   });
   assert.equal(skippedSummary.status, 'SKIPPED');
   assert.equal(skippedSummary.passesExecuted, 0);
-  assert.ok(skippedSummary.slicesDiscovered.includes('035b_v4_09a_tds_metadata_fix.sql'));
+  assert.equal(
+    skippedSummary.slicesDiscovered.some((s) => /^035b_/i.test(s)),
+    false,
+    'Retired 035b_ slices must be excluded from PG16 discovery'
+  );
+  assert.ok(skippedSummary.slicesDiscovered.includes('036_v4_09b_reports_exports.sql'));
+  assert.ok(skippedSummary.slicesDiscovered.includes('037_batch3.sql'));
 
   const cliRun = spawnSync(process.execPath, [path.join(ROOT, 'scripts/verify-isolated-pg16.mjs')], {
     cwd: ROOT,

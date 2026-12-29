@@ -44,13 +44,14 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.worker_availability_events (
   CONSTRAINT chk_worker_availability_safe_note_no_pii CHECK (
     safe_note IS NULL OR (
       safe_note !~ '[6-9][0-9]{9}'
-      AND safe_note !~ '(^|[^0-9])(\\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
+      AND safe_note !~ '(^|[^0-9])(\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
       AND safe_note !~ '(^|[^0-9])[6-9][0-9]{2}[- .][0-9]{3}[- .][0-9]{4}([^0-9]|$)'
       AND safe_note !~ '[0-9]{12}'
       AND safe_note !~ '(^|[^0-9])[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}([^0-9]|$)'
-      AND safe_note !~ '(^|[^0-9])-?[0-9]{1,3}\\.[0-9]{3,}[[:space:]]*[,;/[:space:]][[:space:]]*-?[0-9]{1,3}\\.[0-9]{3,}'
-      AND safe_note !~* '(^|[^a-z])(lat|lng|lon|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*-?[0-9]{1,3}\\.[0-9]{2,}'
-      AND safe_note !~* '(geo:[[:space:]]*-?[0-9]{1,3}\\.[0-9]+|[0-9]{1,3}\\.[0-9]+°[[:space:]]*[NSEW])'
+      AND safe_note !~ '[A-Za-z]{5}[0-9]{4}[A-Za-z]'
+      AND safe_note !~ '(^|[^0-9.])[+-]?[0-9]{1,3}\.[0-9]{2,}([[:space:]]+|[[:space:]]*[,;/][[:space:]]*)[+-]?[0-9]{1,3}\.[0-9]{2,}'
+      AND safe_note !~* '(^|[^a-z])(lat|lng|lon|long|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*[+-]?[0-9]{1,3}(\.[0-9]+)?'
+      AND safe_note !~* '((^|[^a-z0-9])geo:[[:space:]]*[+-]?[0-9]{1,3}(\.[0-9]+)?|[0-9]{1,3}(\.[0-9]+)?[[:space:]]*°([[:space:]]*[0-9]{1,2}(\.[0-9]+)?[''′]?([[:space:]]*[0-9]{1,2}(\.[0-9]+)?["″]?)?)?[[:space:]]*[NSEW]|[0-9]{1,3}[[:space:]]*°[[:space:]]*[0-9]{1,2}[''′]|[NSEW][[:space:]]*[0-9]{1,3}(\.[0-9]+)?[[:space:]]*°)'
     )
   )
 );
@@ -114,25 +115,27 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.shift_execution_events (
   CONSTRAINT chk_shift_execution_coarse_zone_no_pii CHECK (
     coarse_zone IS NULL OR (
       coarse_zone !~ '[6-9][0-9]{9}'
-      AND coarse_zone !~ '(^|[^0-9])(\\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
+      AND coarse_zone !~ '(^|[^0-9])(\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
       AND coarse_zone !~ '(^|[^0-9])[6-9][0-9]{2}[- .][0-9]{3}[- .][0-9]{4}([^0-9]|$)'
       AND coarse_zone !~ '[0-9]{12}'
       AND coarse_zone !~ '(^|[^0-9])[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}([^0-9]|$)'
-      AND coarse_zone !~ '(^|[^0-9])-?[0-9]{1,3}\\.[0-9]{3,}[[:space:]]*[,;/[:space:]][[:space:]]*-?[0-9]{1,3}\\.[0-9]{3,}'
-      AND coarse_zone !~* '(^|[^a-z])(lat|lng|lon|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*-?[0-9]{1,3}\\.[0-9]{2,}'
-      AND coarse_zone !~* '(geo:[[:space:]]*-?[0-9]{1,3}\\.[0-9]+|[0-9]{1,3}\\.[0-9]+°[[:space:]]*[NSEW])'
+      AND coarse_zone !~ '[A-Za-z]{5}[0-9]{4}[A-Za-z]'
+      AND coarse_zone !~ '(^|[^0-9.])[+-]?[0-9]{1,3}\.[0-9]{2,}([[:space:]]+|[[:space:]]*[,;/][[:space:]]*)[+-]?[0-9]{1,3}\.[0-9]{2,}'
+      AND coarse_zone !~* '(^|[^a-z])(lat|lng|lon|long|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*[+-]?[0-9]{1,3}(\.[0-9]+)?'
+      AND coarse_zone !~* '((^|[^a-z0-9])geo:[[:space:]]*[+-]?[0-9]{1,3}(\.[0-9]+)?|[0-9]{1,3}(\.[0-9]+)?[[:space:]]*°([[:space:]]*[0-9]{1,2}(\.[0-9]+)?[''′]?([[:space:]]*[0-9]{1,2}(\.[0-9]+)?["″]?)?)?[[:space:]]*[NSEW]|[0-9]{1,3}[[:space:]]*°[[:space:]]*[0-9]{1,2}[''′]|[NSEW][[:space:]]*[0-9]{1,3}(\.[0-9]+)?[[:space:]]*°)'
     )
   ),
   CONSTRAINT chk_shift_execution_safe_note_no_pii CHECK (
     safe_note IS NULL OR (
       safe_note !~ '[6-9][0-9]{9}'
-      AND safe_note !~ '(^|[^0-9])(\\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
+      AND safe_note !~ '(^|[^0-9])(\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
       AND safe_note !~ '(^|[^0-9])[6-9][0-9]{2}[- .][0-9]{3}[- .][0-9]{4}([^0-9]|$)'
       AND safe_note !~ '[0-9]{12}'
       AND safe_note !~ '(^|[^0-9])[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}([^0-9]|$)'
-      AND safe_note !~ '(^|[^0-9])-?[0-9]{1,3}\\.[0-9]{3,}[[:space:]]*[,;/[:space:]][[:space:]]*-?[0-9]{1,3}\\.[0-9]{3,}'
-      AND safe_note !~* '(^|[^a-z])(lat|lng|lon|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*-?[0-9]{1,3}\\.[0-9]{2,}'
-      AND safe_note !~* '(geo:[[:space:]]*-?[0-9]{1,3}\\.[0-9]+|[0-9]{1,3}\\.[0-9]+°[[:space:]]*[NSEW])'
+      AND safe_note !~ '[A-Za-z]{5}[0-9]{4}[A-Za-z]'
+      AND safe_note !~ '(^|[^0-9.])[+-]?[0-9]{1,3}\.[0-9]{2,}([[:space:]]+|[[:space:]]*[,;/][[:space:]]*)[+-]?[0-9]{1,3}\.[0-9]{2,}'
+      AND safe_note !~* '(^|[^a-z])(lat|lng|lon|long|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*[+-]?[0-9]{1,3}(\.[0-9]+)?'
+      AND safe_note !~* '((^|[^a-z0-9])geo:[[:space:]]*[+-]?[0-9]{1,3}(\.[0-9]+)?|[0-9]{1,3}(\.[0-9]+)?[[:space:]]*°([[:space:]]*[0-9]{1,2}(\.[0-9]+)?[''′]?([[:space:]]*[0-9]{1,2}(\.[0-9]+)?["″]?)?)?[[:space:]]*[NSEW]|[0-9]{1,3}[[:space:]]*°[[:space:]]*[0-9]{1,2}[''′]|[NSEW][[:space:]]*[0-9]{1,3}(\.[0-9]+)?[[:space:]]*°)'
     )
   )
 );
@@ -227,13 +230,14 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.support_ticket_events (
     UNIQUE (tenant_id, worker_user_id, idempotency_key),
   CONSTRAINT chk_support_ticket_safe_summary_no_pii CHECK (
     safe_summary !~ '[6-9][0-9]{9}'
-    AND safe_summary !~ '(^|[^0-9])(\\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
+    AND safe_summary !~ '(^|[^0-9])(\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
     AND safe_summary !~ '(^|[^0-9])[6-9][0-9]{2}[- .][0-9]{3}[- .][0-9]{4}([^0-9]|$)'
     AND safe_summary !~ '[0-9]{12}'
     AND safe_summary !~ '(^|[^0-9])[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}([^0-9]|$)'
-    AND safe_summary !~ '(^|[^0-9])-?[0-9]{1,3}\\.[0-9]{3,}[[:space:]]*[,;/[:space:]][[:space:]]*-?[0-9]{1,3}\\.[0-9]{3,}'
-    AND safe_summary !~* '(^|[^a-z])(lat|lng|lon|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*-?[0-9]{1,3}\\.[0-9]{2,}'
-    AND safe_summary !~* '(geo:[[:space:]]*-?[0-9]{1,3}\\.[0-9]+|[0-9]{1,3}\\.[0-9]+°[[:space:]]*[NSEW])'
+    AND safe_summary !~ '[A-Za-z]{5}[0-9]{4}[A-Za-z]'
+    AND safe_summary !~ '(^|[^0-9.])[+-]?[0-9]{1,3}\.[0-9]{2,}([[:space:]]+|[[:space:]]*[,;/][[:space:]]*)[+-]?[0-9]{1,3}\.[0-9]{2,}'
+    AND safe_summary !~* '(^|[^a-z])(lat|lng|lon|long|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*[+-]?[0-9]{1,3}(\.[0-9]+)?'
+    AND safe_summary !~* '((^|[^a-z0-9])geo:[[:space:]]*[+-]?[0-9]{1,3}(\.[0-9]+)?|[0-9]{1,3}(\.[0-9]+)?[[:space:]]*°([[:space:]]*[0-9]{1,2}(\.[0-9]+)?[''′]?([[:space:]]*[0-9]{1,2}(\.[0-9]+)?["″]?)?)?[[:space:]]*[NSEW]|[0-9]{1,3}[[:space:]]*°[[:space:]]*[0-9]{1,2}[''′]|[NSEW][[:space:]]*[0-9]{1,3}(\.[0-9]+)?[[:space:]]*°)'
   )
 );
 
@@ -352,18 +356,24 @@ BEGIN
        SELECT 1 FROM pg_constraint
        WHERE conname = 'chk_worker_availability_safe_note_no_pii'
          AND conrelid = 'atithi_product_v1.worker_availability_events'::regclass
+         AND pg_get_constraintdef(oid) LIKE '%[A-Za-z]{5}[0-9]{4}[A-Za-z]%'
+         AND pg_get_constraintdef(oid) LIKE '%[0-9]{2,}%'
+         AND pg_get_constraintdef(oid) LIKE '%NSEW%'
      ) THEN
+    ALTER TABLE atithi_product_v1.worker_availability_events
+      DROP CONSTRAINT IF EXISTS chk_worker_availability_safe_note_no_pii;
     ALTER TABLE atithi_product_v1.worker_availability_events
       ADD CONSTRAINT chk_worker_availability_safe_note_no_pii CHECK (
         safe_note IS NULL OR (
           safe_note !~ '[6-9][0-9]{9}'
-          AND safe_note !~ '(^|[^0-9])(\\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
+          AND safe_note !~ '(^|[^0-9])(\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
           AND safe_note !~ '(^|[^0-9])[6-9][0-9]{2}[- .][0-9]{3}[- .][0-9]{4}([^0-9]|$)'
           AND safe_note !~ '[0-9]{12}'
           AND safe_note !~ '(^|[^0-9])[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}([^0-9]|$)'
-          AND safe_note !~ '(^|[^0-9])-?[0-9]{1,3}\\.[0-9]{3,}[[:space:]]*[,;/[:space:]][[:space:]]*-?[0-9]{1,3}\\.[0-9]{3,}'
-          AND safe_note !~* '(^|[^a-z])(lat|lng|lon|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*-?[0-9]{1,3}\\.[0-9]{2,}'
-          AND safe_note !~* '(geo:[[:space:]]*-?[0-9]{1,3}\\.[0-9]+|[0-9]{1,3}\\.[0-9]+°[[:space:]]*[NSEW])'
+          AND safe_note !~ '[A-Za-z]{5}[0-9]{4}[A-Za-z]'
+          AND safe_note !~ '(^|[^0-9.])[+-]?[0-9]{1,3}\.[0-9]{2,}([[:space:]]+|[[:space:]]*[,;/][[:space:]]*)[+-]?[0-9]{1,3}\.[0-9]{2,}'
+          AND safe_note !~* '(^|[^a-z])(lat|lng|lon|long|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*[+-]?[0-9]{1,3}(\.[0-9]+)?'
+          AND safe_note !~* '((^|[^a-z0-9])geo:[[:space:]]*[+-]?[0-9]{1,3}(\.[0-9]+)?|[0-9]{1,3}(\.[0-9]+)?[[:space:]]*°([[:space:]]*[0-9]{1,2}(\.[0-9]+)?[''′]?([[:space:]]*[0-9]{1,2}(\.[0-9]+)?["″]?)?)?[[:space:]]*[NSEW]|[0-9]{1,3}[[:space:]]*°[[:space:]]*[0-9]{1,2}[''′]|[NSEW][[:space:]]*[0-9]{1,3}(\.[0-9]+)?[[:space:]]*°)'
         )
       ) NOT VALID;
   END IF;
@@ -373,18 +383,24 @@ BEGIN
        SELECT 1 FROM pg_constraint
        WHERE conname = 'chk_shift_execution_coarse_zone_no_pii'
          AND conrelid = 'atithi_product_v1.shift_execution_events'::regclass
+         AND pg_get_constraintdef(oid) LIKE '%[A-Za-z]{5}[0-9]{4}[A-Za-z]%'
+         AND pg_get_constraintdef(oid) LIKE '%[0-9]{2,}%'
+         AND pg_get_constraintdef(oid) LIKE '%NSEW%'
      ) THEN
+    ALTER TABLE atithi_product_v1.shift_execution_events
+      DROP CONSTRAINT IF EXISTS chk_shift_execution_coarse_zone_no_pii;
     ALTER TABLE atithi_product_v1.shift_execution_events
       ADD CONSTRAINT chk_shift_execution_coarse_zone_no_pii CHECK (
         coarse_zone IS NULL OR (
           coarse_zone !~ '[6-9][0-9]{9}'
-          AND coarse_zone !~ '(^|[^0-9])(\\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
+          AND coarse_zone !~ '(^|[^0-9])(\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
           AND coarse_zone !~ '(^|[^0-9])[6-9][0-9]{2}[- .][0-9]{3}[- .][0-9]{4}([^0-9]|$)'
           AND coarse_zone !~ '[0-9]{12}'
           AND coarse_zone !~ '(^|[^0-9])[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}([^0-9]|$)'
-          AND coarse_zone !~ '(^|[^0-9])-?[0-9]{1,3}\\.[0-9]{3,}[[:space:]]*[,;/[:space:]][[:space:]]*-?[0-9]{1,3}\\.[0-9]{3,}'
-          AND coarse_zone !~* '(^|[^a-z])(lat|lng|lon|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*-?[0-9]{1,3}\\.[0-9]{2,}'
-          AND coarse_zone !~* '(geo:[[:space:]]*-?[0-9]{1,3}\\.[0-9]+|[0-9]{1,3}\\.[0-9]+°[[:space:]]*[NSEW])'
+          AND coarse_zone !~ '[A-Za-z]{5}[0-9]{4}[A-Za-z]'
+          AND coarse_zone !~ '(^|[^0-9.])[+-]?[0-9]{1,3}\.[0-9]{2,}([[:space:]]+|[[:space:]]*[,;/][[:space:]]*)[+-]?[0-9]{1,3}\.[0-9]{2,}'
+          AND coarse_zone !~* '(^|[^a-z])(lat|lng|lon|long|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*[+-]?[0-9]{1,3}(\.[0-9]+)?'
+          AND coarse_zone !~* '((^|[^a-z0-9])geo:[[:space:]]*[+-]?[0-9]{1,3}(\.[0-9]+)?|[0-9]{1,3}(\.[0-9]+)?[[:space:]]*°([[:space:]]*[0-9]{1,2}(\.[0-9]+)?[''′]?([[:space:]]*[0-9]{1,2}(\.[0-9]+)?["″]?)?)?[[:space:]]*[NSEW]|[0-9]{1,3}[[:space:]]*°[[:space:]]*[0-9]{1,2}[''′]|[NSEW][[:space:]]*[0-9]{1,3}(\.[0-9]+)?[[:space:]]*°)'
         )
       ) NOT VALID;
   END IF;
@@ -394,18 +410,24 @@ BEGIN
        SELECT 1 FROM pg_constraint
        WHERE conname = 'chk_shift_execution_safe_note_no_pii'
          AND conrelid = 'atithi_product_v1.shift_execution_events'::regclass
+         AND pg_get_constraintdef(oid) LIKE '%[A-Za-z]{5}[0-9]{4}[A-Za-z]%'
+         AND pg_get_constraintdef(oid) LIKE '%[0-9]{2,}%'
+         AND pg_get_constraintdef(oid) LIKE '%NSEW%'
      ) THEN
+    ALTER TABLE atithi_product_v1.shift_execution_events
+      DROP CONSTRAINT IF EXISTS chk_shift_execution_safe_note_no_pii;
     ALTER TABLE atithi_product_v1.shift_execution_events
       ADD CONSTRAINT chk_shift_execution_safe_note_no_pii CHECK (
         safe_note IS NULL OR (
           safe_note !~ '[6-9][0-9]{9}'
-          AND safe_note !~ '(^|[^0-9])(\\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
+          AND safe_note !~ '(^|[^0-9])(\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
           AND safe_note !~ '(^|[^0-9])[6-9][0-9]{2}[- .][0-9]{3}[- .][0-9]{4}([^0-9]|$)'
           AND safe_note !~ '[0-9]{12}'
           AND safe_note !~ '(^|[^0-9])[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}([^0-9]|$)'
-          AND safe_note !~ '(^|[^0-9])-?[0-9]{1,3}\\.[0-9]{3,}[[:space:]]*[,;/[:space:]][[:space:]]*-?[0-9]{1,3}\\.[0-9]{3,}'
-          AND safe_note !~* '(^|[^a-z])(lat|lng|lon|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*-?[0-9]{1,3}\\.[0-9]{2,}'
-          AND safe_note !~* '(geo:[[:space:]]*-?[0-9]{1,3}\\.[0-9]+|[0-9]{1,3}\\.[0-9]+°[[:space:]]*[NSEW])'
+          AND safe_note !~ '[A-Za-z]{5}[0-9]{4}[A-Za-z]'
+          AND safe_note !~ '(^|[^0-9.])[+-]?[0-9]{1,3}\.[0-9]{2,}([[:space:]]+|[[:space:]]*[,;/][[:space:]]*)[+-]?[0-9]{1,3}\.[0-9]{2,}'
+          AND safe_note !~* '(^|[^a-z])(lat|lng|lon|long|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*[+-]?[0-9]{1,3}(\.[0-9]+)?'
+          AND safe_note !~* '((^|[^a-z0-9])geo:[[:space:]]*[+-]?[0-9]{1,3}(\.[0-9]+)?|[0-9]{1,3}(\.[0-9]+)?[[:space:]]*°([[:space:]]*[0-9]{1,2}(\.[0-9]+)?[''′]?([[:space:]]*[0-9]{1,2}(\.[0-9]+)?["″]?)?)?[[:space:]]*[NSEW]|[0-9]{1,3}[[:space:]]*°[[:space:]]*[0-9]{1,2}[''′]|[NSEW][[:space:]]*[0-9]{1,3}(\.[0-9]+)?[[:space:]]*°)'
         )
       ) NOT VALID;
   END IF;
@@ -415,17 +437,23 @@ BEGIN
        SELECT 1 FROM pg_constraint
        WHERE conname = 'chk_support_ticket_safe_summary_no_pii'
          AND conrelid = 'atithi_product_v1.support_ticket_events'::regclass
+         AND pg_get_constraintdef(oid) LIKE '%[A-Za-z]{5}[0-9]{4}[A-Za-z]%'
+         AND pg_get_constraintdef(oid) LIKE '%[0-9]{2,}%'
+         AND pg_get_constraintdef(oid) LIKE '%NSEW%'
      ) THEN
+    ALTER TABLE atithi_product_v1.support_ticket_events
+      DROP CONSTRAINT IF EXISTS chk_support_ticket_safe_summary_no_pii;
     ALTER TABLE atithi_product_v1.support_ticket_events
       ADD CONSTRAINT chk_support_ticket_safe_summary_no_pii CHECK (
         safe_summary !~ '[6-9][0-9]{9}'
-        AND safe_summary !~ '(^|[^0-9])(\\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
+        AND safe_summary !~ '(^|[^0-9])(\+?91[- .]?)?[6-9][0-9]{4}[- .][0-9]{5}([^0-9]|$)'
         AND safe_summary !~ '(^|[^0-9])[6-9][0-9]{2}[- .][0-9]{3}[- .][0-9]{4}([^0-9]|$)'
         AND safe_summary !~ '[0-9]{12}'
         AND safe_summary !~ '(^|[^0-9])[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}([^0-9]|$)'
-        AND safe_summary !~ '(^|[^0-9])-?[0-9]{1,3}\\.[0-9]{3,}[[:space:]]*[,;/[:space:]][[:space:]]*-?[0-9]{1,3}\\.[0-9]{3,}'
-        AND safe_summary !~* '(^|[^a-z])(lat|lng|lon|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*-?[0-9]{1,3}\\.[0-9]{2,}'
-        AND safe_summary !~* '(geo:[[:space:]]*-?[0-9]{1,3}\\.[0-9]+|[0-9]{1,3}\\.[0-9]+°[[:space:]]*[NSEW])'
+        AND safe_summary !~ '[A-Za-z]{5}[0-9]{4}[A-Za-z]'
+        AND safe_summary !~ '(^|[^0-9.])[+-]?[0-9]{1,3}\.[0-9]{2,}([[:space:]]+|[[:space:]]*[,;/][[:space:]]*)[+-]?[0-9]{1,3}\.[0-9]{2,}'
+        AND safe_summary !~* '(^|[^a-z])(lat|lng|lon|long|latitude|longitude|gps)[[:space:]]*[:=][[:space:]]*[+-]?[0-9]{1,3}(\.[0-9]+)?'
+        AND safe_summary !~* '((^|[^a-z0-9])geo:[[:space:]]*[+-]?[0-9]{1,3}(\.[0-9]+)?|[0-9]{1,3}(\.[0-9]+)?[[:space:]]*°([[:space:]]*[0-9]{1,2}(\.[0-9]+)?[''′]?([[:space:]]*[0-9]{1,2}(\.[0-9]+)?["″]?)?)?[[:space:]]*[NSEW]|[0-9]{1,3}[[:space:]]*°[[:space:]]*[0-9]{1,2}[''′]|[NSEW][[:space:]]*[0-9]{1,3}(\.[0-9]+)?[[:space:]]*°)'
       ) NOT VALID;
   END IF;
 END $$;

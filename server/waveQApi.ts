@@ -363,7 +363,7 @@ export function parseNonNegBigInt(raw: unknown, fieldName: string): bigint {
 export function bigIntToExactSafeNumber(value: bigint, fieldName: string): number {
   if (value < 0n || value > MAX_SAFE_BIGINT) {
     throw new SwapDomainError(
-      500,
+      422,
       'PAISE_PRECISION_OVERFLOW',
       `Exported ${fieldName} exceeds safe integer precision bound`
     );

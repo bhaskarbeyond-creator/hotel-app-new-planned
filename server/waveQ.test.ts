@@ -319,6 +319,70 @@ test('[T-WAVE-Q-OFFLINE-01] Wave Q validators, 401/403/400/405/503 matrix & 60s 
   } finally {
     await stopServer(unsafeServer);
   }
+
+  // HTTP 422 PAISE_PRECISION_OVERFLOW when exported paise exceed Number.MAX_SAFE_INTEGER
+  const overflowClient = {
+    query: async (sql: string) => {
+      if (/SHOW SESSION|CURRENT_USER|pg_roles/i.test(sql)) {
+        return { rows: [{ current_user: 'app_runtime', rolsuper: false, rolbypassrls: false }], rowCount: 1 };
+      }
+      if (/FROM atithi_product_v1\.gst_invoices/i.test(sql)) {
+        return {
+          rows: [
+            {
+              doc_kind: 'INV',
+              row_id: FAKE_ID,
+              fy_code: '26-27',
+              invoice_number: 'AO/26-27/000999',
+              issue_date_text: '2026-06-01',
+              sac_code: '998519',
+              gst_rate_bps: '1800',
+              taxable_paise: '9007199254740992',
+              gst_paise: '0',
+              total_paise: '9007199254740992',
+              inv_taxable_paise: '9007199254740992',
+              inv_gst_paise: '0',
+              inv_total_paise: '9007199254740992',
+              reference_invoice_number: null,
+              reason: null,
+            },
+          ],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+    release: () => {},
+  };
+  const overflowPool = {
+    query: async () => ({
+      rows: [{ current_user: 'app_runtime', rolsuper: false, rolbypassrls: false }],
+      rowCount: 1,
+    }),
+    connect: async () => overflowClient,
+    end: async () => {},
+  } as unknown as QueryablePool;
+  clearWaveQRestrictedDbRoleCacheForPool(overflowPool);
+
+  const overflowServer = http.createServer(async (req, res) => {
+    const handled = await handleWaveQRequest(req, res, { pool: overflowPool, productApiCtx });
+    if (!handled) {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  const overflowUrl = await listenServer(overflowServer);
+  try {
+    const overflowRes = await jsonReq(
+      overflowUrl,
+      '/api/v1/day-one/accounting-export/invoices?fyCode=26-27',
+      { token: adminTok }
+    );
+    assert.equal(overflowRes.status, 422);
+    assert.equal(overflowRes.json.code, 'PAISE_PRECISION_OVERFLOW');
+  } finally {
+    await stopServer(overflowServer);
+  }
 });
 
 test(

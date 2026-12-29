@@ -117,42 +117,56 @@ export function summarizeSafetyZoneBand(rawCount: number | null | undefined): {
   return applyKAnonymityBucket(rawCount, K_ANONYMITY_MIN_K);
 }
 
+export interface SuppressedCohortCell {
+  count: number | null;
+  band: { band: SafetyZoneBand; suppressed: boolean };
+}
+
 /**
- * Complementary M3 k>=5 suppression for SOS summary counts:
- * Never return e.g. Total=8, Ack=5, Unack=null (which leaks 8 - 5 = 3).
- * If any non-zero count across {total, acked, unacked} falls in 1..(minK - 1),
- * suppress all three counts to null so subtraction cannot recover 1..4.
+ * Complementary suppression across an additive group/partition so that any
+ * primary-suppressed count (< minK) can never be recovered by subtracting
+ * sibling counts from a known or derived total.
  */
-export function summarizeSosCountsWithComplementarySuppression(
-  rawTotal: number,
-  rawAcked: number,
-  minK: number = K_ANONYMITY_MIN_K
-): {
-  totalSos: number | null;
-  ackedSos: number | null;
-  unackedSos: number | null;
-  sosSuppressed: boolean;
-} {
-  const total = Number.isFinite(rawTotal) ? Math.max(0, Math.trunc(rawTotal)) : 0;
-  const acked = Number.isFinite(rawAcked) ? Math.min(total, Math.max(0, Math.trunc(rawAcked))) : 0;
-  const unacked = Math.max(0, total - acked);
-  const smallTotal = total > 0 && total < minK;
-  const smallAcked = acked > 0 && acked < minK;
-  const smallUnacked = unacked > 0 && unacked < minK;
-  if (smallTotal || smallAcked || smallUnacked) {
+export function applyComplementarySuppressionGroup(
+  rawCounts: readonly number[],
+  minK = K_ANONYMITY_MIN_K
+): SuppressedCohortCell[] {
+  const cells: SuppressedCohortCell[] = rawCounts.map((raw) => {
+    const safeRaw = Number.isFinite(raw) && raw >= 0 ? Math.trunc(raw) : 0;
     return {
-      totalSos: null,
-      ackedSos: null,
-      unackedSos: null,
-      sosSuppressed: true,
+      count: safeRaw >= minK ? safeRaw : null,
+      band: applyKAnonymityBucket(safeRaw, minK),
+    };
+  });
+
+  const suppressedIndices: number[] = [];
+  const visibleIndices: number[] = [];
+  for (let i = 0; i < cells.length; i += 1) {
+    if (cells[i].count === null) {
+      suppressedIndices.push(i);
+    } else {
+      visibleIndices.push(i);
+    }
+  }
+
+  if (suppressedIndices.length === 1 && visibleIndices.length >= 1) {
+    let victimIdx = visibleIndices[0];
+    let minVal = cells[victimIdx].count!;
+    for (let i = 1; i < visibleIndices.length; i += 1) {
+      const idx = visibleIndices[i];
+      const val = cells[idx].count!;
+      if (val < minVal) {
+        minVal = val;
+        victimIdx = idx;
+      }
+    }
+    cells[victimIdx] = {
+      count: null,
+      band: { band: 'UNKNOWN', suppressed: true },
     };
   }
-  return {
-    totalSos: total,
-    ackedSos: acked,
-    unackedSos: unacked,
-    sosSuppressed: false,
-  };
+
+  return cells;
 }
 
 export function validateSafeSafetyText(
@@ -1072,9 +1086,27 @@ export async function handleSafetySosRequest(
           });
         }
 
-        const rawTotalSos = Number((sosStats.rows[0] as { total_cnt?: unknown } | undefined)?.total_cnt ?? 0);
-        const rawAckedSos = Number((sosStats.rows[0] as { acked_cnt?: unknown } | undefined)?.acked_cnt ?? 0);
-        const sosCounts = summarizeSosCountsWithComplementarySuppression(rawTotalSos, rawAckedSos);
+        const openIncidentsRaw = Number((incStats.rows[0] as { open_cnt?: unknown } | undefined)?.open_cnt ?? 0);
+        const underReviewIncidentsRaw = Number((incStats.rows[0] as { review_cnt?: unknown } | undefined)?.review_cnt ?? 0);
+        const closedIncidentsRaw = Number((incStats.rows[0] as { closed_cnt?: unknown } | undefined)?.closed_cnt ?? 0);
+        const totalSosRaw = Number((sosStats.rows[0] as { total_cnt?: unknown } | undefined)?.total_cnt ?? 0);
+        const ackedSosRaw = Number((sosStats.rows[0] as { acked_cnt?: unknown } | undefined)?.acked_cnt ?? 0);
+        const unackedSosRaw = Math.max(0, totalSosRaw - ackedSosRaw);
+        const pendingDpdpRequestsRaw = Number((dpdpRes.rows[0] as { pending_cnt?: unknown } | undefined)?.pending_cnt ?? 0);
+
+        const suppressBelowK = (count: number): number | null =>
+          count >= K_ANONYMITY_MIN_K ? count : null;
+
+        const [openIncCell, underReviewIncCell, closedIncCell] =
+          applyComplementarySuppressionGroup(
+            [openIncidentsRaw, underReviewIncidentsRaw, closedIncidentsRaw],
+            K_ANONYMITY_MIN_K
+          );
+        const [ackedSosCell, unackedSosCell, totalSosCell] =
+          applyComplementarySuppressionGroup(
+            [ackedSosRaw, unackedSosRaw, totalSosRaw],
+            K_ANONYMITY_MIN_K
+          );
 
         return {
           role: principal.role,
@@ -1082,15 +1114,24 @@ export async function handleSafetySosRequest(
           exactGpsExposed: false as const,
           rawPiiExposed: false as const,
           minK: K_ANONYMITY_MIN_K,
-          openIncidents: Number((incStats.rows[0] as { open_cnt?: unknown } | undefined)?.open_cnt ?? 0),
-          underReviewIncidents: Number((incStats.rows[0] as { review_cnt?: unknown } | undefined)?.review_cnt ?? 0),
-          closedIncidents: Number((incStats.rows[0] as { closed_cnt?: unknown } | undefined)?.closed_cnt ?? 0),
-          totalSos: sosCounts.totalSos,
-          ackedSos: sosCounts.ackedSos,
-          unackedSos: sosCounts.unackedSos,
-          sosSuppressed: sosCounts.sosSuppressed,
-          openAppeals,
-          pendingDpdpRequests: Number((dpdpRes.rows[0] as { pending_cnt?: unknown } | undefined)?.pending_cnt ?? 0),
+          openIncidents: openIncCell.count,
+          underReviewIncidents: underReviewIncCell.count,
+          closedIncidents: closedIncCell.count,
+          totalSos: totalSosCell.count,
+          ackedSos: ackedSosCell.count,
+          unackedSos: unackedSosCell.count,
+          openAppeals: suppressBelowK(openAppeals),
+          pendingDpdpRequests: suppressBelowK(pendingDpdpRequestsRaw),
+          cohortBands: {
+            openIncidents: openIncCell.band,
+            underReviewIncidents: underReviewIncCell.band,
+            closedIncidents: closedIncCell.band,
+            totalSos: totalSosCell.band,
+            ackedSos: ackedSosCell.band,
+            unackedSos: unackedSosCell.band,
+            openAppeals: applyKAnonymityBucket(openAppeals, K_ANONYMITY_MIN_K),
+            pendingDpdpRequests: applyKAnonymityBucket(pendingDpdpRequestsRaw, K_ANONYMITY_MIN_K),
+          },
           poshAcknowledged,
           zoneSupplyBands,
         };

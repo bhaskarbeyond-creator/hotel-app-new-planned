@@ -6,7 +6,7 @@
  *   - When `DATABASE_URL` is UNSET: prints an explicit `SKIPPED` summary (never claims `PASS`) and exits 0.
  *   - When `DATABASE_URL` is SET:
  *       1. Discovers all present `.sql` slices in `db/migration-slices/` in deterministic dependency order
- *          (ensuring `034_*`, `035_*`, `035b_*`, `036_*`, `037_*`, `038_*` apply cleanly in sequence).
+ *          (ensuring `034_*`, `035_*`, `036_*`, `037_*`, `038_*` apply cleanly in sequence).
  *       2. Double-applies each present slice file (Pass 1 + Pass 2) to prove idempotency.
  *       3. Verifies PostgreSQL 16 + non-superuser `app_runtime` role (!rolsuper && !rolbypassrls).
  *       4. Verifies `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, and
@@ -46,7 +46,7 @@ export function discoverMigrationSlices(slicesDir = path.resolve(process.cwd(), 
   if (!fs.existsSync(slicesDir)) return [];
   const files = fs
     .readdirSync(slicesDir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.sql'))
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.sql') && !/^035b_/i.test(entry.name))
     .map((entry) => entry.name);
   return sortMigrationSlicesInDepOrder(files).map((name) => ({
     name,

@@ -87,12 +87,13 @@ export const offlineQueueStatusSchema = z.object({
 });
 export type OfflineQueueStatus = z.infer<typeof offlineQueueStatusSchema>;
 
-export const otpRequestResponseSchema = z.object({
+export const otpRequestResponseSchema = z.strictObject({
   challengeId: nonEmptyStr,
   channel: otpChannelSchema,
   maskedDestination: nonEmptyStr,
   cooldownUntil: nonEmptyStr,
   expiresAt: nonEmptyStr,
+  sandboxMode: z.literal(true),
 });
 export type OtpRequestResponse = z.infer<typeof otpRequestResponseSchema>;
 
@@ -101,6 +102,7 @@ export const otpVerifyResponseSchema = z.object({
   status: z.literal('VERIFIED'),
   maskedDestination: nonEmptyStr,
   verifiedAt: nonEmptyStr,
+  sandboxMode: z.literal(true),
 });
 export type OtpVerifyResponse = z.infer<typeof otpVerifyResponseSchema>;
 

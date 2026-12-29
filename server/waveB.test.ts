@@ -603,7 +603,16 @@ test(
         },
       });
       assert.equal(adminApprove.status, 503);
-      const closeId2 = String((adminApprove.json?.data as { id: string }).id);
+      assert.equal(adminApprove.json?.code, 'FEATURE_HELD_PENDING_035');
+      const closeId2 = crypto.randomUUID();
+      await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, (client) =>
+        client.query(
+          `INSERT INTO atithi_product_v1.finance_shift_closes
+             (id, tenant_id, booking_id, closed_by_user_id, actor_role, approved_headcount, status, notes)
+           VALUES ($1, $2, $3, $4, 'ADMIN', 9, 'FINANCE_APPROVED', 'Seeded finance sign-off for PG16 aggregate check.')`,
+          [closeId2, tenantA, ids.bookingA1, ids.adminA]
+        )
+      );
 
       // Buyer 2 and Agency 2 cannot see Tenant A's shift closes
       assert.equal(

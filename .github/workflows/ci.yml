@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'audit/**' ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, 'audit/**' ]
 
 permissions:
   contents: read
@@ -33,6 +33,22 @@ jobs:
         run: |
           set -euo pipefail
           rm -f /tmp/verify-*.log
+          run_zero_skip() {
+            local suite="$1"
+            local log="$2"
+            if [ ! -f "$suite" ]; then
+              echo "MISSING SUITE: $suite"
+              if [ "${GITHUB_REF_NAME:-}" = "main" ] || [[ "${GITHUB_REF_NAME:-}" == audit/* ]]; then
+                echo "FAIL: required suite missing on ${GITHUB_REF_NAME}: $suite"
+                exit 1
+              fi
+              return 0
+            fi
+            npx tsx --test "$suite" 2>&1 | tee "$log"
+            if [ -f scripts/check-silent-skips.mjs ]; then
+              node scripts/check-silent-skips.mjs < "$log"
+            fi
+          }
           npx tsx --test src/domain/domain.test.ts 2>&1 | tee /tmp/verify-domain.log
           npx tsx --test src/ui/v3Primitives.test.ts 2>&1 | tee /tmp/verify-v3-primitives.log
           npx tsx --test server/server.test.ts 2>&1 | tee /tmp/verify-server.log
@@ -40,11 +56,17 @@ jobs:
           npx tsx --test server/razorpayPayments.test.ts 2>&1 | tee /tmp/verify-razorpay.log
           npx tsx --test server/pilotModules.test.ts 2>&1 | tee /tmp/verify-pilot-modules.log
           npx tsx --test server/integrations.test.ts 2>&1 | tee /tmp/verify-integrations.log
+          run_zero_skip server/masterP0Closure.test.ts /tmp/verify-master-p0-closure.log
+          run_zero_skip server/v4FinalAdminOps.test.ts /tmp/verify-v4-final-admin.log
+          run_zero_skip server/v4FinalBuyerOps.test.ts /tmp/verify-v4-final-buyer.log
           for f in /tmp/verify-*.log; do
             if grep -qE '^# (skipped|todo) [1-9]' "$f"; then
               echo "FAIL: silent skip/todo detected in $f"
               grep -E '^# (tests|pass|fail|skipped|todo)' "$f" || true
               exit 1
+            fi
+            if [ -f scripts/check-silent-skips.mjs ]; then
+              node scripts/check-silent-skips.mjs < "$f"
             fi
           done
       - run: npx tsx --test server/pilotOps.test.ts
@@ -79,6 +101,27 @@ jobs:
       - run: npx tsx --test server/safetySosApi.test.ts
       - run: npx tsx --test server/standbyCalloutsMigration.test.ts
       - run: npx tsx --test server/securityProviderPipelineMigration.test.ts
+      - name: Run offline isolated V4 suites when present (strict on main and audit/**)
+        run: |
+          set -euo pipefail
+          for suite in \
+            server/financeControlsApi.test.ts \
+            server/v4ReportsExportsApi.test.ts \
+            server/remainingOps038Api.test.ts \
+            server/governanceSettingsApi.test.ts \
+            server/v4FinalAgencyOps.test.ts \
+            server/v4FinalWorkerOps.test.ts; do
+            if [ ! -f "$suite" ]; then
+              echo "MISSING SUITE: $suite"
+              if [ "${GITHUB_REF_NAME:-}" = "main" ] || [[ "${GITHUB_REF_NAME:-}" == audit/* ]]; then
+                echo "FAIL: required isolated suite missing on ${GITHUB_REF_NAME}: $suite"
+                exit 1
+              fi
+              continue
+            fi
+            echo "=== running $suite (offline phase) ==="
+            npx tsx --test "$suite"
+          done
       - run: npm run build
       - name: Verify UI rollout gates & non-increasing ratchets
         run: node scripts/check-ui-rollout-gates.mjs
@@ -196,6 +239,26 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/032_v4_08h2_standby_callouts.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033_v4_08s5_s6_security_provider_pipeline.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033_v4_08s5_s6_security_provider_pipeline.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033c_v4_08s5_s6_hardening.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033c_v4_08s5_s6_hardening.sql
+          set -euo pipefail
+          shopt -s nullglob
+          for prefix in 034 035 036 037 038; do
+            files=(db/migrations/${prefix}*.sql db/migration-slices/${prefix}*.sql)
+            if [ ${#files[@]} -eq 0 ]; then
+              echo "MISSING MIGRATION PREFIX ${prefix}_* in db/migrations or db/migration-slices"
+              if [ "$prefix" = "037" ] || [ "${GITHUB_REF_NAME:-}" = "main" ] || [[ "${GITHUB_REF_NAME:-}" == audit/* ]]; then
+                echo "FAIL: required migration ${prefix}_* is missing on ${GITHUB_REF_NAME:-local}"
+                exit 1
+              fi
+              continue
+            fi
+            for f in "${files[@]}"; do
+              echo "=== applying $f (pass 1 & 2) ==="
+              psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
+              psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
+            done
+          done
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/seed.sql
       - name: Verify restricted app_runtime RLS, D-19 sealed journals, and D-17 webhook replay
         run: |
@@ -338,6 +401,13 @@ jobs:
             IF SQLERRM NOT LIKE '%shift_messages is append-only%' THEN RAISE; END IF;
           END $$;
           SQL
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033c_v4_08s5_s6_hardening.sql
+          shopt -s nullglob
+          for prefix in 034 035 036 037 038; do
+            for f in db/migrations/${prefix}*.sql db/migration-slices/${prefix}*.sql; do
+              psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
+            done
+          done
       - name: Seed integration test fixtures and run pg.integration.test.ts as app_runtime
         run: |
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 <<'SQL'
@@ -447,11 +517,39 @@ jobs:
           npx tsx --test server/unifiedApprovalsApi.test.ts 2>&1 | tee /tmp/pg-step8-unified-approvals.log
           echo "=== running server/safetySosApi.test.ts ==="
           npx tsx --test server/safetySosApi.test.ts 2>&1 | tee /tmp/pg-step8-safety-sos.log
+          echo "=== running src/ui/v3Primitives.test.ts ==="
+          npx tsx --test src/ui/v3Primitives.test.ts 2>&1 | tee /tmp/pg-step8-v3-primitives.log
+          for suite in \
+            server/masterP0Closure.test.ts \
+            server/v4FinalAdminOps.test.ts \
+            server/v4FinalBuyerOps.test.ts \
+            server/v4FinalAgencyOps.test.ts \
+            server/v4FinalWorkerOps.test.ts \
+            server/financeControlsApi.test.ts \
+            server/v4ReportsExportsApi.test.ts \
+            server/governanceSettingsApi.test.ts \
+            server/remainingOps038Api.test.ts \
+            server/remainingOps038.pg16.test.ts; do
+            if [ ! -f "$suite" ]; then
+              echo "MISSING SUITE: $suite"
+              if [ "${GITHUB_REF_NAME:-}" = "main" ] || [[ "${GITHUB_REF_NAME:-}" == audit/* ]]; then
+                echo "FAIL: required suite missing while PG16 is active on ${GITHUB_REF_NAME}: $suite"
+                exit 1
+              fi
+              continue
+            fi
+            log="/tmp/pg-step8-$(basename "$suite" .ts).log"
+            echo "=== running $suite ==="
+            npx tsx --test "$suite" 2>&1 | tee "$log"
+          done
           for f in /tmp/pg-step8-*.log; do
             if grep -qE '^# (skipped|todo) [1-9]' "$f"; then
               echo "FAIL: silent skip/todo detected while PG16 is active in $f"
               grep -E '^# (tests|pass|fail|skipped|todo)' "$f" || true
               exit 1
+            fi
+            if [ -f scripts/check-silent-skips.mjs ]; then
+              node scripts/check-silent-skips.mjs < "$f"
             fi
           done
       - name: Print postgres16 step-8 test log tails on failure
@@ -616,6 +714,26 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/032_v4_08h2_standby_callouts.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033_v4_08s5_s6_security_provider_pipeline.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033_v4_08s5_s6_security_provider_pipeline.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033c_v4_08s5_s6_hardening.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033c_v4_08s5_s6_hardening.sql
+          set -euo pipefail
+          shopt -s nullglob
+          for prefix in 034 035 036 037 038; do
+            files=(db/migrations/${prefix}*.sql db/migration-slices/${prefix}*.sql)
+            if [ ${#files[@]} -eq 0 ]; then
+              echo "MISSING MIGRATION PREFIX ${prefix}_* during remigration"
+              if [ "$prefix" = "037" ] || [ "${GITHUB_REF_NAME:-}" = "main" ] || [[ "${GITHUB_REF_NAME:-}" == audit/* ]]; then
+                echo "FAIL: required migration ${prefix}_* is missing on ${GITHUB_REF_NAME:-local}"
+                exit 1
+              fi
+              continue
+            fi
+            for f in "${files[@]}"; do
+              echo "=== re-applying $f (pass 1 & 2) ==="
+              psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
+              psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
+            done
+          done
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/seed.sql
 
   e2e:

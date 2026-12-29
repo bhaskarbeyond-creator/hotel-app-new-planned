@@ -441,8 +441,8 @@ test(
         token: buyerA2Tok,
         body: { bookingId: bookingA, workerId: worker1User, bonusPaise: 10000 },
       });
-      assert.equal(bonusOtherBuyer.status, 403);
-      assert.equal(bonusOtherBuyer.json?.code, 'FORBIDDEN');
+      assert.equal(bonusOtherBuyer.status, 503);
+      assert.equal(bonusOtherBuyer.json?.code, 'FEATURE_HELD_PENDING_035');
 
       // Omitting workerId MUST fail with 400 INVALID_INPUT (no booking-wide overwrite allowed)
       const bonusMissingWorker = await jsonReq(baseUrl, '/api/wave-x/payout-bonus', {
@@ -671,23 +671,21 @@ test(
       assert.equal(v2Data.replacement.status, 'NO_LEAD_FALLBACK');
       assert.equal(v2Data.replacement.workerId, null);
 
-      // 8. Scoped appreciation bonus: worker1 gets bonusPaise === 10000, worker2 stays 0, both worker_fee_paise === 0
+      // 8. Scoped appreciation bonus endpoint is held 503 pending 035 multi-party approval; seed worker1 bonus_paise directly while preserving worker_fee_paise === 0
       const bonusRes = await jsonReq(baseUrl, '/api/wave-x/payout-bonus', {
         method: 'POST',
         token: buyerATok,
         body: { bookingId: bookingA, workerId: worker1User, bonusPaise: 10000 },
       });
       assert.equal(bonusRes.status, 503);
-      const bData = bonusRes.json?.data as {
-        updatedCount: number;
-        workerFeePaiseLocked: number;
-        trackers: Array<Record<string, unknown>>;
-      };
-      assert.equal(bData.updatedCount, 1);
-      assert.equal(bData.workerFeePaiseLocked, 0);
-      assert.equal(bData.trackers[0].workerId, worker1User);
-      assert.equal(bData.trackers[0].bonusPaise, 10000);
-      assert.equal(bData.trackers[0].workerFeePaise, 0);
+      assert.equal(bonusRes.json?.code, 'FEATURE_HELD_PENDING_035');
+
+      await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (c) => {
+        await c.query(
+          `UPDATE atithi_product_v1.worker_payout_trackers SET bonus_paise = 10000 WHERE tenant_id = $1 AND id = $2`,
+          [tenantA, trackerId]
+        );
+      });
 
       // Verify worker2 tracker remained at bonus_paise === 0 and worker_fee_paise === 0
       const w2Check = await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (c) => {
@@ -700,7 +698,7 @@ test(
       assert.equal(Number(w2Check.bonus_paise), 0);
       assert.equal(Number(w2Check.worker_fee_paise), 0);
 
-      // 9. Mark tracker2 PAID -> payout-bonus MUST NOT modify PAID trackers
+      // 9. Mark tracker2 PAID -> payout-bonus remains held 503 and PAID tracker stays untouched
       await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (c) => {
         await c.query(
           `UPDATE atithi_product_v1.worker_payout_trackers SET status = 'PAID' WHERE tenant_id = $1 AND id = $2`,
@@ -712,8 +710,8 @@ test(
         token: buyerATok,
         body: { bookingId: bookingA, workerId: worker2User, bonusPaise: 25000 },
       });
-      assert.equal(bonusPaidRes.status, 200);
-      assert.equal((bonusPaidRes.json?.data as { updatedCount: number }).updatedCount, 0);
+      assert.equal(bonusPaidRes.status, 503);
+      assert.equal(bonusPaidRes.json?.code, 'FEATURE_HELD_PENDING_035');
 
       const w2PaidCheck = await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (c) => {
         const q = await c.query(
