@@ -385,3 +385,41 @@ test('[V4-08S.4-01] Honest manifest verification: wired() defaults to UNVERIFIED
   }
   assert.ok(verifiedCount > 0, 'Expected verified wired destinations with explicit evidenceRef');
 });
+
+test('[V4-08E.1-01] Wave V4-08E.1 (2/2): 4-role Schedule Calendar destinations stay honestly UNVERIFIED while preserving 51/288 counts and lazy ProductShellView wiring', () => {
+  const counts = getManifestCounts();
+  assert.equal(counts.totalModules, 51);
+  assert.equal(counts.totalDestinations, 288);
+
+  const expectedTargets: Array<{ surface: AppSurface; destId: string }> = [
+    { surface: 'ADMIN', destId: 'admin.bookings.bulk-calendar' },
+    { surface: 'BUYER', destId: 'buyer.bookings.calendar' },
+    { surface: 'AGENCY', destId: 'agency.jobs.confirmed' },
+    { surface: 'WORKER', destId: 'worker.schedule.upcoming' },
+  ];
+
+  for (const { surface, destId } of expectedTargets) {
+    const dest = NAVIGATION_MODULES_BY_SURFACE[surface]
+      .flatMap((m) => m.destinations)
+      .find((d) => d.id === destId);
+    assert.ok(dest, `Missing calendar destination ${destId} on ${surface}`);
+    assert.equal(dest.capabilityStatus, 'API_READY');
+    assert.equal(dest.deliveryStatus, 'WIRED');
+    assert.equal(dest.verificationStatus, 'UNVERIFIED');
+    assert.equal(dest.legacyTabId, 'schedule-calendar');
+    assert.equal(resolveLegacyTabToDestinationId(surface, 'schedule-calendar'), destId);
+    assert.equal(resolveDestinationIdToLegacyTab(destId), 'schedule-calendar');
+  }
+
+  const root = process.cwd();
+  const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
+  assert.ok(shellSrc.includes("import('../components/ScheduleCalendarPanel')"));
+  assert.ok(shellSrc.includes("effectiveNavId === 'schedule-calendar'"));
+  assert.ok(shellSrc.includes('<LazyScheduleCalendarPanel'));
+  assert.equal(
+    (shellSrc.match(/id:\s*'schedule-calendar'/g) ?? []).length >= 4,
+    true,
+    'ProductShellView must expose schedule-calendar nav entries for ADMIN, BUYER, AGENCY, and WORKER'
+  );
+});
+

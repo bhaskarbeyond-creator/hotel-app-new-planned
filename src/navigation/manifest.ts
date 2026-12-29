@@ -98,7 +98,7 @@ const ADMIN_MODULES: readonly NavModule[] = [
       wired('ADMIN', 'admin-alerts', 3, 'admin.bookings.detail', 'Shift & QR Gate', 'Seat roster, single-use gate QR checks, and shift closeout.', 'detail', { shortLabel: 'QR Gate', evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.1-05' }),
       planned('ADMIN', 'admin-alerts', 4, 'admin.bookings.shortfall-alerts', 'Shortfall Alerts', 'Headcount gap alerts requiring standby escalation.'),
       planned('ADMIN', 'admin-alerts', 5, 'admin.bookings.no-show-queue', 'No-Show Recovery', 'Rapid replacement tracking for unverified arrivals.'),
-      planned('ADMIN', 'admin-alerts', 6, 'admin.bookings.bulk-calendar', 'Peak Season Calendar', 'Multi-property wedding and conference demand calendar.'),
+      wired('ADMIN', 'admin-alerts', 6, 'admin.bookings.bulk-calendar', 'Peak Season Calendar', 'Multi-property calendar and schedule-change approval desk.', 'schedule-calendar', { shortLabel: 'Calendar' }),
     ],
   },
   {
@@ -282,7 +282,7 @@ const BUYER_MODULES: readonly NavModule[] = [
       planned('BUYER', 'buyer-bookings', 3, 'buyer.bookings.templates', 'Event Templates', 'Reusable staffing mixes for weddings, galas, and conferences.'),
       planned('BUYER', 'buyer-bookings', 4, 'buyer.bookings.drafts', 'Saved Drafts', 'Finish and submit pending event staffing drafts.'),
       planned('BUYER', 'buyer-bookings', 5, 'buyer.bookings.quotes', 'Quote Comparison', 'Compare agency fill guarantees and transparent pricing.'),
-      planned('BUYER', 'buyer-bookings', 6, 'buyer.bookings.calendar', 'Event Calendar', 'Monthly visual view of booked and upcoming shifts.'),
+      wired('BUYER', 'buyer-bookings', 6, 'buyer.bookings.calendar', 'Event Calendar', 'Weekly and agenda view of booked and upcoming property shifts.', 'schedule-calendar', { shortLabel: 'Calendar' }),
     ],
   },
   {
@@ -461,7 +461,7 @@ const AGENCY_MODULES: readonly NavModule[] = [
     destinations: [
       wired('AGENCY', 'agency-jobs', 1, 'agency.jobs.list', 'Bookings', 'Available and assigned hospitality shift bookings.', 'bookings', { shortLabel: 'Jobs', mobilePrimary: true, evidenceRef: 'src/navigation/manifest.test.ts#V4-08C.4a-01' }),
       planned('AGENCY', 'agency-jobs', 2, 'agency.jobs.open-bids', 'Open Shift Bids', 'Respond to incoming hotel staffing demands.'),
-      planned('AGENCY', 'agency-jobs', 3, 'agency.jobs.confirmed', 'Confirmed Calendar', 'Week and month view of locked shifts.'),
+      wired('AGENCY', 'agency-jobs', 3, 'agency.jobs.confirmed', 'Confirmed Calendar', 'Weekly and agenda view of confirmed agency shifts and schedule requests.', 'schedule-calendar', { shortLabel: 'Calendar' }),
       planned('AGENCY', 'agency-jobs', 4, 'agency.jobs.quotes', 'Quote Builder', 'Transparent rate cards and headcount commitments.'),
       planned('AGENCY', 'agency-jobs', 5, 'agency.jobs.amendments', 'Client Changes', 'Review headcount or timing updates from hotels.'),
       planned('AGENCY', 'agency-jobs', 6, 'agency.jobs.history', 'Completed Shifts', 'Closed bookings with verified muster counts.'),
@@ -688,7 +688,7 @@ const WORKER_MODULES: readonly NavModule[] = [
     order: 5,
     destinations: [
       planned('WORKER', 'worker-schedule', 1, 'worker.schedule.offers', 'Shift Offers', 'Accept or decline incoming hospitality shift invitations.'),
-      planned('WORKER', 'worker-schedule', 2, 'worker.schedule.upcoming', 'Upcoming Shifts', 'Accepted events sorted chronologically.'),
+      wired('WORKER', 'worker-schedule', 2, 'worker.schedule.upcoming', 'Upcoming Shifts', 'Accepted events sorted chronologically.', 'schedule-calendar', { shortLabel: 'Schedule' }),
       planned('WORKER', 'worker-schedule', 3, 'worker.schedule.availability', 'My Availability', 'Set preferred days, shift windows, and zones.'),
       planned('WORKER', 'worker-schedule', 4, 'worker.schedule.past', 'Past Shifts', 'Completed assignments and verified hours.'),
       planned('WORKER', 'worker-schedule', 5, 'worker.schedule.reminders', 'Arrival Reminders', 'Manage pre-shift reporting reminders.'),

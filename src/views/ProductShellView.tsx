@@ -4,6 +4,7 @@ import {
   BarChart3,
   Bell,
   Building2,
+  Calendar,
   CheckCircle2,
   ClipboardList,
   Clock,
@@ -133,6 +134,7 @@ import {
 const LazyQrCameraScannerPanel = lazy(() => import('../components/QrCameraScannerPanel'));
 const LazyActiveSessionsPanel = lazy(() => import('../components/ActiveSessionsPanel'));
 const LazyAdminMfaPanel = lazy(() => import('../components/AdminMfaPanel'));
+const LazyScheduleCalendarPanel = lazy(() => import('../components/ScheduleCalendarPanel'));
 const LazyUserDirectoryPanel = lazy(() => import('../components/UserDirectoryPanel'));
 const LazyAdminControlsPanel = lazy(() => import('../components/AdminControlsPanel'));
 const LazyAgencyCsvImportPanel = lazy(() => import('../components/AgencyCsvImportPanel'));
@@ -2011,6 +2013,7 @@ export function ProductShellView({
             { id: 'bookings', label: 'Bookings', group: 'Command', icon: <ClipboardList className="h-4 w-4" />, badgeCount: bookingsTotal },
             { id: 'create', label: 'New Booking', group: 'Command', icon: <Plus className="h-4 w-4" /> },
             { id: 'detail', label: 'Shift & QR Gate', group: 'Command', icon: <QrCode className="h-4 w-4" /> },
+            { id: 'schedule-calendar', label: 'Schedule Calendar', group: 'Command', icon: <Calendar className="h-4 w-4" /> },
             { id: 'finance-gst', label: 'Finance & GST', group: 'Operations & Finance', icon: <Wallet className="h-4 w-4" /> },
             { id: 'reports', label: 'Reports', group: 'Operations & Finance', icon: <BarChart3 className="h-4 w-4" /> },
             { id: 'approvals', label: 'Approvals', group: 'Operations & Finance', icon: <CheckCircle2 className="h-4 w-4" /> },
@@ -2054,7 +2057,11 @@ export function ProductShellView({
                   })
                 )
                 .filter((item): item is AppShellRailItem => item !== null);
-              return [...mapped, ...offlineNavItem.map((it) => ({ ...it, group: 'Operations' }))];
+              return [
+                ...mapped,
+                { id: 'schedule-calendar', label: 'Event Calendar', group: 'Operations', icon: <Calendar className="h-4 w-4" /> },
+                ...offlineNavItem.map((it) => ({ ...it, group: 'Operations' })),
+              ];
             })()
           : user.role === 'AGENCY'
             ? (() => {
@@ -2085,13 +2092,18 @@ export function ProductShellView({
                     })
                   )
                   .filter((item): item is AppShellRailItem => item !== null);
-                return [...mapped, ...offlineNavItem.map((it) => ({ ...it, group: 'Dispatch' }))];
+                return [
+                  ...mapped,
+                  { id: 'schedule-calendar', label: 'Confirmed Calendar', group: 'Dispatch', icon: <Calendar className="h-4 w-4" /> },
+                  ...offlineNavItem.map((it) => ({ ...it, group: 'Dispatch' })),
+                ];
               })()
             : [
                 { id: 'my-shift', label: 'My Shift', icon: <ClipboardList className="h-4 w-4" /> },
                 { id: 'scan-qr', label: 'Scan QR', icon: <QrCode className="h-4 w-4" /> },
                 { id: 'earnings', label: 'Earnings', icon: <Wallet className="h-4 w-4" /> },
                 { id: 'trust-kyc', label: 'Trust & KYC', icon: <ShieldCheck className="h-4 w-4" /> },
+                { id: 'schedule-calendar', label: 'Upcoming Shifts', icon: <Calendar className="h-4 w-4" /> },
                 ...offlineNavItem,
               ]
       : [
@@ -3093,6 +3105,27 @@ export function ProductShellView({
               )}
             </div>
           )}
+
+          {standalone && effectiveNavId === 'schedule-calendar' &&
+            renderLazyPanel(
+              <LazyScheduleCalendarPanel
+                authToken={token}
+                authUser={user}
+                onOpenBooking={(bookingId) => {
+                  setSelectedId(bookingId);
+                  void loadBookingDetail(bookingId);
+                  handleShellNavSelect(user.role === 'WORKER' ? 'my-shift' : 'detail');
+                }}
+                onBookingScheduleUpdated={(bookingId) => {
+                  void loadBookings();
+                  if (selectedId === bookingId) void loadBookingDetail(bookingId);
+                }}
+                onCurrentSessionRevoked={(notice) => {
+                  clearSession(notice, { preserveDraft: true });
+                }}
+              />,
+              'Loading Schedule Calendar…'
+            )}
 
           {standalone && effectiveNavId === 'team-leads' &&
             renderLazyPanel(<LazyTeamLeadOpsPanel authToken={token} authUser={user} />, 'Loading Team Leads & Attendance Ops…')}

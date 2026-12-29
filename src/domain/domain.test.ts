@@ -9054,4 +9054,158 @@ test('[T-WAVE-V408C5D-01] Wave V4-08C.5d: AdminMfaPanel recovery Done gating & f
   );
 });
 
+test('[T-WAVE-V408E1-UI-01] Wave V4-08E.1 (2/2): Schedule calendar client schemas, query builder, and ScheduleCalendarPanel UI/security hygiene', async () => {
+  const api = await import('./productApiClient');
 
+  const query = api.buildScheduleCalendarQuery({
+    from: '2026-12-28T00:00:00.000Z',
+    to: '2027-01-04T00:00:00.000Z',
+    propertyId: '11111111-1111-4111-8111-111111111111',
+    cursor: 'cur_abc',
+    limit: 250,
+  });
+  const parsedQuery = new URLSearchParams(query);
+  assert.equal(parsedQuery.get('from'), '2026-12-28T00:00:00.000Z');
+  assert.equal(parsedQuery.get('to'), '2027-01-04T00:00:00.000Z');
+  assert.equal(parsedQuery.get('propertyId'), '11111111-1111-4111-8111-111111111111');
+  assert.equal(parsedQuery.get('cursor'), 'cur_abc');
+  assert.equal(parsedQuery.get('limit'), '100');
+
+  const calOk = api.validateScheduleCalendarResponse({
+    ok: true,
+    source: 'PG16_LIVE',
+    asOf: '2026-12-28T10:00:00.000Z',
+    nextCursor: null,
+    items: [
+      {
+        bookingId: '22222222-2222-4222-8222-222222222222',
+        propertyId: '11111111-1111-4111-8111-111111111111',
+        title: 'Grand Ballroom Reception',
+        roleCode: 'BANQUET_SERVER',
+        headcount: 12,
+        startsAt: '2026-12-29T11:30:00.000Z',
+        endsAt: '2026-12-29T17:30:00.000Z',
+        status: 'ALLOCATED',
+        rowVersion: 2,
+        assignedCount: 10,
+        myAssignmentId: null,
+        myAssignmentStatus: null,
+        pendingScheduleChange: {
+          id: '33333333-3333-4333-8333-333333333333',
+          proposedStartAt: '2026-12-29T12:30:00.000Z',
+          proposedEndAt: '2026-12-29T18:30:00.000Z',
+          expectedBookingVersion: 2,
+          reason: 'Ceremony delayed by 60 minutes per event lead',
+          status: 'SUBMITTED',
+          requestedByUserId: '44444444-4444-4444-8444-444444444444',
+          rowVersion: 1,
+          createdAt: '2026-12-28T09:00:00.000Z',
+        },
+      },
+    ],
+  });
+  assert.equal(calOk.ok, true);
+
+  const calBad = api.validateScheduleCalendarResponse({
+    ok: true,
+    source: 'PG16_LIVE',
+    asOf: '2026-12-28T10:00:00.000Z',
+    nextCursor: null,
+    items: [
+      {
+        bookingId: '22222222-2222-4222-8222-222222222222',
+        propertyId: '11111111-1111-4111-8111-111111111111',
+        title: 'Bad Shift',
+        roleCode: 'BANQUET_SERVER',
+        headcount: 0,
+        startsAt: '2026-12-29T11:30:00.000Z',
+        endsAt: '2026-12-29T17:30:00.000Z',
+        status: 'ALLOCATED',
+        rowVersion: 1,
+        assignedCount: 0,
+        myAssignmentId: null,
+        myAssignmentStatus: null,
+        pendingScheduleChange: null,
+      },
+    ],
+  });
+  assert.equal(calBad.ok, false);
+
+  const createOk = api.validateScheduleChangeCreateResponse({
+    ok: true,
+    source: 'PG16_LIVE',
+    item: {
+      id: '33333333-3333-4333-8333-333333333333',
+      tenantId: '55555555-5555-4555-8555-555555555555',
+      bookingId: '22222222-2222-4222-8222-222222222222',
+      requestedByUserId: '44444444-4444-4444-8444-444444444444',
+      fieldName: 'SHIFT_TIME',
+      proposedValue: '2026-12-29T12:30:00.000Z..2026-12-29T18:30:00.000Z',
+      proposedStartAt: '2026-12-29T12:30:00.000Z',
+      proposedEndAt: '2026-12-29T18:30:00.000Z',
+      expectedBookingVersion: 2,
+      reason: 'Hotel ballroom setup pushed back',
+      status: 'SUBMITTED',
+      decidedByUserId: null,
+      rowVersion: 1,
+      createdAt: '2026-12-28T09:00:00.000Z',
+      updatedAt: '2026-12-28T09:00:00.000Z',
+    },
+  });
+  assert.equal(createOk.ok, true);
+
+  const decideRejectedOk = api.validateScheduleChangeDecisionResponse({
+    ok: true,
+    source: 'PG16_LIVE',
+    item: {
+      id: '33333333-3333-4333-8333-333333333333',
+      tenantId: '55555555-5555-4555-8555-555555555555',
+      bookingId: '22222222-2222-4222-8222-222222222222',
+      requestedByUserId: '44444444-4444-4444-8444-444444444444',
+      fieldName: 'SHIFT_TIME',
+      proposedValue: '2026-12-29T12:30:00.000Z..2026-12-29T18:30:00.000Z',
+      proposedStartAt: '2026-12-29T12:30:00.000Z',
+      proposedEndAt: '2026-12-29T18:30:00.000Z',
+      expectedBookingVersion: 2,
+      reason: 'Hotel ballroom setup pushed back',
+      status: 'REJECTED',
+      decidedByUserId: '66666666-6666-4666-8666-666666666666',
+      rowVersion: 2,
+      createdAt: '2026-12-28T09:00:00.000Z',
+      updatedAt: '2026-12-28T09:05:00.000Z',
+    },
+    booking: null,
+  });
+  assert.equal(decideRejectedOk.ok, true);
+
+  const root = process.cwd();
+  const panelSrc = fs.readFileSync(path.join(root, 'src/components/ScheduleCalendarPanel.tsx'), 'utf8');
+  assert.equal(/#[0-9A-Fa-f]{6}\b/.test(panelSrc), false, 'ScheduleCalendarPanel must use --ao-* tokens only');
+  const bannedUtilityRe = new RegExp(
+    `\\b(?:${['bg', 'white'].join('-')}|${['text', 'white'].join('-')}|${['text', 'slate'].join('-')}-\\d+|${['text', 'gray'].join('-')}-\\d+)\\b`
+  );
+  assert.equal(bannedUtilityRe.test(panelSrc), false, 'ScheduleCalendarPanel must contain zero banned utility classes');
+  assert.equal(
+    /localStorage|sessionStorage|window\.alert|window\.confirm|window\.open|react-big-calendar|schedule-x|\.\.\/i18n|\bstyle=\{\{/.test(
+      panelSrc
+    ),
+    false,
+    'ScheduleCalendarPanel must not use browser storage, third-party calendar deps, inline styles, or entry i18n'
+  );
+  for (const requiredToken of [
+    "credentials: 'include'",
+    'AbortController',
+    'No scheduled shifts in this range',
+    'Data unavailable',
+    'SCHEDULE_OVERLAP',
+    'requestedByUserId',
+    'min-h-11',
+    'md:hidden',
+    'hidden md:flex',
+    'data-testid="schedule-desktop-grid"',
+    'data-testid="schedule-mobile-agenda"',
+    "'schedule-overlap-alert'",
+  ]) {
+    assert.ok(panelSrc.includes(requiredToken), `ScheduleCalendarPanel missing required feature: ${requiredToken}`);
+  }
+});

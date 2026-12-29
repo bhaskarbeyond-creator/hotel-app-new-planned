@@ -1397,3 +1397,142 @@ export function validateMfaStepUpResponse(
   return runZodValidator(mfaStepUpResponseSchema, payload, 'MFA step-up response');
 }
 
+// ---------------------------------------------------------------------------
+// Wave V4-08E.1 — Authoritative Scheduling Calendar & Schedule-Change Schemas
+// ---------------------------------------------------------------------------
+
+export const scheduleChangeStatusSchema = z.enum(['SUBMITTED', 'APPROVED', 'REJECTED']);
+export type ClientScheduleChangeStatus = z.infer<typeof scheduleChangeStatusSchema>;
+
+export const schedulePendingChangeSchema = z.object({
+  id: nonEmptyStringSchema,
+  proposedStartAt: z.nullable(z.string()),
+  proposedEndAt: z.nullable(z.string()),
+  expectedBookingVersion: z.nullable(safePosIntSchema),
+  reason: z.string(),
+  status: z.literal('SUBMITTED'),
+  requestedByUserId: nonEmptyStringSchema,
+  rowVersion: safePosIntSchema,
+  createdAt: z.string(),
+});
+export type ClientSchedulePendingChange = z.infer<typeof schedulePendingChangeSchema>;
+
+export const scheduleCalendarItemSchema = z.object({
+  bookingId: nonEmptyStringSchema,
+  propertyId: nonEmptyStringSchema,
+  title: nonEmptyStringSchema,
+  roleCode: nonEmptyStringSchema,
+  headcount: safePosIntSchema,
+  startsAt: nonEmptyStringSchema,
+  endsAt: nonEmptyStringSchema,
+  status: bookingStatusSchema,
+  rowVersion: safePosIntSchema,
+  assignedCount: safeNonNegIntSchema,
+  myAssignmentId: z.nullable(nonEmptyStringSchema),
+  myAssignmentStatus: z.nullable(nonEmptyStringSchema),
+  pendingScheduleChange: z.nullable(schedulePendingChangeSchema),
+});
+export type ClientScheduleCalendarItem = z.infer<typeof scheduleCalendarItemSchema>;
+
+export const scheduleCalendarResponseSchema = z.object({
+  ok: z.literal(true),
+  source: nonEmptyStringSchema,
+  items: z.array(scheduleCalendarItemSchema),
+  nextCursor: z.nullable(nonEmptyStringSchema),
+  asOf: nonEmptyStringSchema,
+});
+export type ClientScheduleCalendarResponse = z.infer<typeof scheduleCalendarResponseSchema>;
+
+export const scheduleChangeRecordSchema = z.object({
+  id: nonEmptyStringSchema,
+  tenantId: nonEmptyStringSchema,
+  bookingId: nonEmptyStringSchema,
+  requestedByUserId: nonEmptyStringSchema,
+  fieldName: nonEmptyStringSchema,
+  proposedValue: nonEmptyStringSchema,
+  proposedStartAt: z.nullable(z.string()),
+  proposedEndAt: z.nullable(z.string()),
+  expectedBookingVersion: z.nullable(safePosIntSchema),
+  reason: nonEmptyStringSchema,
+  status: scheduleChangeStatusSchema,
+  decidedByUserId: z.nullable(z.string()),
+  rowVersion: safePosIntSchema,
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type ClientScheduleChangeRecord = z.infer<typeof scheduleChangeRecordSchema>;
+
+export const scheduleChangeCreateResponseSchema = z.object({
+  ok: z.literal(true),
+  source: nonEmptyStringSchema,
+  item: scheduleChangeRecordSchema,
+});
+export type ClientScheduleChangeCreateResponse = z.infer<typeof scheduleChangeCreateResponseSchema>;
+
+export const scheduleChangeDecisionBookingSchema = z.object({
+  id: nonEmptyStringSchema,
+  startsAt: nonEmptyStringSchema,
+  endsAt: nonEmptyStringSchema,
+  rowVersion: safePosIntSchema,
+});
+export type ClientScheduleChangeDecisionBooking = z.infer<
+  typeof scheduleChangeDecisionBookingSchema
+>;
+
+export const scheduleChangeDecisionResponseSchema = z.object({
+  ok: z.literal(true),
+  source: nonEmptyStringSchema,
+  item: scheduleChangeRecordSchema,
+  booking: z.nullable(scheduleChangeDecisionBookingSchema),
+});
+export type ClientScheduleChangeDecisionResponse = z.infer<
+  typeof scheduleChangeDecisionResponseSchema
+>;
+
+export function validateScheduleCalendarResponse(
+  payload: unknown
+): ValidationResult<ClientScheduleCalendarResponse> {
+  return runZodValidator(scheduleCalendarResponseSchema, payload, 'Schedule calendar response');
+}
+
+export function validateScheduleChangeCreateResponse(
+  payload: unknown
+): ValidationResult<ClientScheduleChangeCreateResponse> {
+  return runZodValidator(
+    scheduleChangeCreateResponseSchema,
+    payload,
+    'Schedule change create response'
+  );
+}
+
+export function validateScheduleChangeDecisionResponse(
+  payload: unknown
+): ValidationResult<ClientScheduleChangeDecisionResponse> {
+  return runZodValidator(
+    scheduleChangeDecisionResponseSchema,
+    payload,
+    'Schedule change decision response'
+  );
+}
+
+export function buildScheduleCalendarQuery(params: {
+  from: string;
+  to: string;
+  propertyId?: string | null;
+  cursor?: string | null;
+  limit?: number;
+}): string {
+  const sp = new URLSearchParams();
+  sp.set('from', params.from);
+  sp.set('to', params.to);
+  if (params.propertyId && params.propertyId.trim()) {
+    sp.set('propertyId', params.propertyId.trim());
+  }
+  if (params.cursor && params.cursor.trim()) {
+    sp.set('cursor', params.cursor.trim());
+  }
+  if (typeof params.limit === 'number' && Number.isInteger(params.limit) && params.limit > 0) {
+    sp.set('limit', String(Math.min(100, params.limit)));
+  }
+  return sp.toString();
+}
