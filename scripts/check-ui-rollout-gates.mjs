@@ -175,16 +175,18 @@ function runStaticGates() {
   const externalFontRe = /fonts\.(?:googleapis|gstatic)\.com/i;
   const hexRe = /#[0-9A-Fa-f]{6}\b/;
 
-  // 1. Dark-mode ban in src/
+  // 1. Dark-mode ban in src/ and index.html
   let darkHits = 0;
-  for (const file of srcFiles) {
+  const darkTargets = [path.join(ROOT, 'index.html'), ...srcFiles];
+  for (const file of darkTargets) {
+    if (!fs.existsSync(file)) continue;
     const text = readText(file);
     if (darkClassRe.test(text) || darkMediaRe.test(text)) {
       fail(`Dark-mode violation in ${rel(file)}`);
       darkHits += 1;
     }
   }
-  if (darkHits === 0) console.log('DARK-MODE BAN: PASS (0 violations in src/)');
+  if (darkHits === 0) console.log('DARK-MODE BAN: PASS (0 violations in src/ and index.html)');
 
   // 2. External Google Fonts ban in index.html, vite.config.ts, and src/
   const fontTargets = [
@@ -376,6 +378,67 @@ function runStaticGates() {
       `FROZEN PATHS GATE: SKIP (.git not present in container workspace; guards ${FROZEN_PATHS.join(', ')} except V4_08A1_ALLOWED_PATHS=${V4_08A1_ALLOWED_PATHS.size} in CI)`
     );
   }
+
+  // 8. Protect scripts/ui-rollout-baseline.json so thresholds cannot be silently raised in a feature commit
+  //    (Requires explicit ALLOW_UI_BASELINE_UPDATE=1 if a dedicated baseline-ratchet commit intentionally updates it.)
+  if (!WRITE_BASELINE && fs.existsSync(BASELINE_PATH)) {
+    const curBaseline = JSON.parse(readText(BASELINE_PATH));
+    if (fs.existsSync(path.join(ROOT, '.git'))) {
+      const baseRef = process.env.GITHUB_BASE_REF ? `origin/${process.env.GITHUB_BASE_REF}` : 'HEAD~1';
+      let prevRaw = null;
+      try {
+        prevRaw = execFileSync('git', ['show', `${baseRef}:scripts/ui-rollout-baseline.json`], {
+          cwd: ROOT,
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'ignore'],
+        });
+      } catch {
+        try {
+          prevRaw = execFileSync('git', ['show', 'HEAD:scripts/ui-rollout-baseline.json'], {
+            cwd: ROOT,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+          });
+        } catch {
+          prevRaw = null;
+        }
+      }
+      if (prevRaw && process.env.ALLOW_UI_BASELINE_UPDATE !== '1') {
+        const prev = JSON.parse(prevRaw);
+        const baselinePairs = [
+          ['legacyHexOccurrences', curBaseline.legacyHexOccurrences, prev.legacyHexOccurrences],
+          ['uniqueHexesOutsideUiKitCount', curBaseline.uniqueHexesOutsideUiKitCount, prev.uniqueHexesOutsideUiKitCount],
+          ['legacyTailwind.bgWhite', curBaseline.legacyTailwind?.bgWhite, prev.legacyTailwind?.bgWhite],
+          ['legacyTailwind.textSlate', curBaseline.legacyTailwind?.textSlate, prev.legacyTailwind?.textSlate],
+          ['legacyTailwind.textGray', curBaseline.legacyTailwind?.textGray, prev.legacyTailwind?.textGray],
+          ['touchTargetViolations', curBaseline.touchTargetViolations, prev.touchTargetViolations],
+          ['bundle.entryJsGzBytes', curBaseline.bundle?.entryJsGzBytes, prev.bundle?.entryJsGzBytes],
+          ['bundle.largestLazyChunkGzBytes', curBaseline.bundle?.largestLazyChunkGzBytes, prev.bundle?.largestLazyChunkGzBytes],
+          ['bundle.initialCssGzBytes', curBaseline.bundle?.initialCssGzBytes, prev.bundle?.initialCssGzBytes],
+        ];
+        let raised = false;
+        for (const [label, curVal, prevVal] of baselinePairs) {
+          if (typeof curVal === 'number' && typeof prevVal === 'number' && curVal > prevVal) {
+            fail(
+              `scripts/ui-rollout-baseline.json raised ${label} from ${prevVal} to ${curVal} (baseline cannot be raised in a feature commit)`
+            );
+            raised = true;
+          }
+        }
+        if (!raised) {
+          console.log('BASELINE PROTECTION GATE: PASS (scripts/ui-rollout-baseline.json not raised)');
+        }
+      } else if (process.env.ALLOW_UI_BASELINE_UPDATE === '1') {
+        console.log('BASELINE PROTECTION GATE: BYPASSED (ALLOW_UI_BASELINE_UPDATE=1)');
+      } else {
+        console.log('BASELINE PROTECTION GATE: PASS (no prior baseline ref to compare)');
+      }
+    } else {
+      console.log(
+        'BASELINE PROTECTION GATE: SKIP (.git not present locally; CI blocks raising scripts/ui-rollout-baseline.json)'
+      );
+    }
+  }
 }
 
 function compareRatchet(current, baseline) {
@@ -396,7 +459,13 @@ function compareRatchet(current, baseline) {
     ['touchTargetViolations', current.touchTargetViolations, baseline.touchTargetViolations],
   ];
 
-  if (current.bundle && baseline.bundle) {
+  if (!baseline.bundle) {
+    fail('scripts/ui-rollout-baseline.json is missing bundle metrics');
+  } else if (!current.bundle || !current.bundle.entryJsFile || current.bundle.entryJsGzBytes === 0) {
+    fail(
+      'Missing dist/ build or entry JS chunk (entryJsGzBytes === 0) — fail-closed; run `npm run build` first.'
+    );
+  } else {
     checks.push(
       ['bundle.entryJsGzBytes', current.bundle.entryJsGzBytes, baseline.bundle.entryJsGzBytes],
       [

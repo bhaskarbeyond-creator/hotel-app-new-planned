@@ -2309,7 +2309,7 @@ test('V4-08F.1b hardening: AND agency swap ownership, swap eligibility/expiry, t
       txClient: mockTxClient,
     });
     assert.equal(poolConnectCalls, 0);
-    assert.equal(pgClientQueries.length, 4);
+    assert.equal(pgClientQueries.length, 5);
     assert.equal(consumedRes.consumedAt, new Date(virtualNowMs).toISOString());
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));

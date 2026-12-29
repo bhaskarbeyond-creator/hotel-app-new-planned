@@ -1170,6 +1170,21 @@ export function createPgProductRepository(
 
     async createBooking(input) {
       return runTx(input.tenantId, async (client) => {
+        if (input.actorRole === 'BUYER') {
+          const uRes = await client.query<{ id: string; property_id: string | null; active: boolean }>(
+            `SELECT id, property_id, active FROM atithi_product_v1.users WHERE tenant_id = $1 AND id = $2`,
+            [input.tenantId, input.actorId]
+          );
+          const u = uRes.rows[0];
+          if (
+            !u ||
+            !u.active ||
+            !u.property_id ||
+            u.property_id.toLowerCase() !== input.booking.propertyId.toLowerCase()
+          ) {
+            throw new ProductApiError(403, 'FORBIDDEN', 'Buyer cannot create a booking for a foreign property.');
+          }
+        }
         const op = 'POST /api/v1/bookings';
         // idempotency_keys is append-only (SELECT, INSERT only for app_runtime);
         // serialize concurrent callers with a transaction-scoped advisory lock instead of FOR UPDATE.

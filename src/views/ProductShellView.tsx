@@ -15,7 +15,6 @@ import {
   KeyRound,
   LayoutDashboard,
   LogOut,
-  MapPin,
   Menu,
   Plus,
   QrCode,
@@ -50,7 +49,6 @@ import {
 } from '../components/AppStates';
 import { OfflineQrTokenCard, type QrTokenLifecycleStatus } from '../components/OfflineQrTokenCard';
 import { CITY_LAUNCH_REGISTRY, getPilotCity } from '../data/cityLaunchConfig';
-import { CITY_PREVIEW_GATE_COORDS } from '../data/policyPacks';
 import type { SupervisorSignOffCapture } from '../components/SupervisorSignOffPad';
 import {
   defaultOfflineActionQueue,
@@ -144,13 +142,11 @@ const LazyUserDirectoryPanel = lazy(() => import('../components/UserDirectoryPan
 const LazyUnifiedApprovalsPanel = lazy(() => import('../components/UnifiedApprovalsPanel'));
 const LazySafetySosIncidentsPanel = lazy(() => import('../components/SafetySosIncidentsPanel'));
 const LazyAdminControlsPanel = lazy(() => import('../components/AdminControlsPanel'));
-const LazyAgencyCsvImportPanel = lazy(() => import('../components/AgencyCsvImportPanel'));
 const LazyDayOneOpsPanel = lazy(() => import('../components/DayOneOpsPanel'));
 const LazyFinalSixOpsPanel = lazy(() => import('../components/FinalSixOpsPanel'));
 const LazyShellAuthOpsPanel = lazy(() => import('../components/ShellAuthOpsPanel'));
 const LazySupervisorSignOffPad = lazy(() => import('../components/SupervisorSignOffPad'));
 const LazyTeamLeadOpsPanel = lazy(() => import('../components/TeamLeadOpsPanel'));
-const LazyVenueGeofenceCard = lazy(() => import('../components/VenueGeofenceCard'));
 
 const LazyBuyerMusterPanel = lazy(() =>
   import('../components/BuyerMusterPanel').then((m) => ({ default: m.BuyerMusterPanel }))
@@ -425,8 +421,6 @@ export function ProductShellView({
   const [selectedPendingDest, setSelectedPendingDest] = useState<NavDestination | null>(null);
   const [comingSoonDrawerOpen, setComingSoonDrawerOpen] = useState(false);
   const [reportsSubTab, setReportsSubTab] = useState<'finance' | 'tally'>('finance');
-  const [approvalsSubTab, setApprovalsSubTab] = useState<'flags' | 'ot' | 'disputes' | 'shift-close'>('flags');
-  const [showVenueMap, setShowVenueMap] = useState(false);
   const [showSignOffPad, setShowSignOffPad] = useState(false);
   const [lastSignOff, setLastSignOff] = useState<SupervisorSignOffCapture | null>(null);
   useEffect(() => {
@@ -864,7 +858,6 @@ export function ProductShellView({
       setDisputeEvidence('');
       setResolutionNotes({});
       setReportsSubTab('finance');
-      setApprovalsSubTab('flags');
       if (!canPreserve) {
         resetDrafts();
       }
@@ -1266,7 +1259,6 @@ export function ProductShellView({
     setUser(meRes.data);
     setActiveNavId(standalone ? DEFAULT_NAV_BY_ROLE[meRes.data.role] : 'bookings');
     setMoreDrawerOpen(false);
-    setShowVenueMap(false);
     setShowSignOffPad(false);
     setLastSignOff(null);
     setCooldownSeconds(0);
@@ -2037,8 +2029,6 @@ export function ProductShellView({
             { id: 'safety-incidents', label: 'Incident Command', group: 'Command', icon: <AlertTriangle className="h-4 w-4" /> },
             { id: 'finance-gst', label: 'Finance & GST', group: 'Operations & Finance', icon: <Wallet className="h-4 w-4" /> },
             { id: 'reports', label: 'Reports', group: 'Operations & Finance', icon: <BarChart3 className="h-4 w-4" /> },
-            { id: 'approvals', label: 'Approvals', group: 'Operations & Finance', icon: <CheckCircle2 className="h-4 w-4" /> },
-            { id: 'unified-approvals', label: 'Approval History', group: 'Operations & Finance', icon: <Clock className="h-4 w-4" /> },
             { id: 'team-leads', label: 'Team Leads', group: 'Operations & Finance', icon: <Users className="h-4 w-4" /> },
             { id: 'disputes-trust', label: 'Disputes & Trust', group: 'Trust & Compliance', icon: <Scale className="h-4 w-4" /> },
             { id: 'worker-appeals', label: 'Worker Appeals', group: 'Trust & Compliance', icon: <Scale className="h-4 w-4" /> },
@@ -2060,7 +2050,6 @@ export function ProductShellView({
                 create: <Plus className="h-4 w-4" />,
                 detail: <QrCode className="h-4 w-4" />,
                 'ot-corrections': <AlertTriangle className="h-4 w-4" />,
-                'venue-onboarding': <MapPin className="h-4 w-4" />,
                 'team-leads': <Users className="h-4 w-4" />,
                 'invoices-gst': <Wallet className="h-4 w-4" />,
                 disputes: <Scale className="h-4 w-4" />,
@@ -2087,8 +2076,6 @@ export function ProductShellView({
                 { id: 'schedule-calendar', label: 'Event Calendar', group: 'Operations', icon: <Calendar className="h-4 w-4" /> },
                 { id: 'live-muster', label: 'Live Muster Sheet', group: 'Operations', icon: <Users className="h-4 w-4" /> },
                 { id: 'standby-replacements', label: 'Replacement Log', group: 'Operations', icon: <RefreshCw className="h-4 w-4" /> },
-                { id: 'unified-approvals', label: 'Shift Report Review', group: 'Operations', icon: <CheckCircle2 className="h-4 w-4" /> },
-                { id: 'approval-history', label: 'Decision History', group: 'Operations', icon: <Clock className="h-4 w-4" /> },
                 { id: 'safety-incidents', label: 'Floor Incident Notes', group: 'Venues & Partners', icon: <AlertTriangle className="h-4 w-4" /> },
                 { id: 'safety-sos', label: 'HSE & SOS Register', group: 'Finance & Issues', icon: <AlertTriangle className="h-4 w-4" /> },
                 { id: 'dpdp-privacy', label: 'Data Privacy Controls', group: 'Finance & Issues', icon: <ShieldCheck className="h-4 w-4" /> },
@@ -2101,7 +2088,6 @@ export function ProductShellView({
                   'agency-command': <LayoutDashboard className="h-4 w-4" />,
                   bookings: <ClipboardList className="h-4 w-4" />,
                   detail: <QrCode className="h-4 w-4" />,
-                  'csv-import': <FileSpreadsheet className="h-4 w-4" />,
                   'team-leads': <Users className="h-4 w-4" />,
                   'compliance-vault': <ShieldCheck className="h-4 w-4" />,
                   onboarding: <Building2 className="h-4 w-4" />,
@@ -2129,7 +2115,6 @@ export function ProductShellView({
                   { id: 'schedule-calendar', label: 'Confirmed Calendar', group: 'Dispatch', icon: <Calendar className="h-4 w-4" /> },
                   { id: 'standby-replacements', label: 'Swap & Replace', group: 'Dispatch', icon: <RefreshCw className="h-4 w-4" /> },
                   { id: 'quote-builder', label: 'Quote Builder', group: 'Dispatch', icon: <FileText className="h-4 w-4" /> },
-                  { id: 'standby-pool', label: 'Standby Pool', group: 'Crew & Supply', icon: <Users className="h-4 w-4" /> },
                   { id: 'safety-incidents', label: 'On-Site Escalations', group: 'Crew & Supply', icon: <AlertTriangle className="h-4 w-4" /> },
                   { id: 'unified-approvals', label: 'Client Changes', group: 'Dispatch', icon: <CheckCircle2 className="h-4 w-4" /> },
                   ...offlineNavItem.map((it) => ({ ...it, group: 'Dispatch' })),
@@ -2141,7 +2126,6 @@ export function ProductShellView({
                 { id: 'earnings', label: 'Earnings', icon: <Wallet className="h-4 w-4" /> },
                 { id: 'trust-kyc', label: 'Trust & KYC', icon: <ShieldCheck className="h-4 w-4" /> },
                 { id: 'schedule-calendar', label: 'Upcoming Shifts', icon: <Calendar className="h-4 w-4" /> },
-                { id: 'standby-replacements', label: 'Shift Offers', icon: <RefreshCw className="h-4 w-4" /> },
                 { id: 'safety-incidents', label: 'Safety & SOS', icon: <AlertTriangle className="h-4 w-4" /> },
                 { id: 'worker-appeals', label: 'Raise Appeal', icon: <Scale className="h-4 w-4" /> },
                 { id: 'worker-appeals-open', label: 'Active Appeals', icon: <CheckCircle2 className="h-4 w-4" /> },
@@ -3224,9 +3208,8 @@ export function ProductShellView({
             )}
 
           {standalone &&
-            (effectiveNavId === 'standby-replacements' ||
-              effectiveNavId === 'quote-builder' ||
-              effectiveNavId === 'standby-pool') &&
+            ((effectiveNavId === 'standby-replacements' && user.role !== 'WORKER') ||
+              (effectiveNavId === 'quote-builder' && user.role === 'AGENCY')) &&
             renderLazyPanel(
               <LazyStandbyReplacementsPanel
                 authToken={token}
@@ -3235,13 +3218,7 @@ export function ProductShellView({
                 bookings={bookings}
                 detail={detail}
                 availableWorkers={availableWorkers}
-                initialTab={
-                  effectiveNavId === 'quote-builder'
-                    ? 'quotes'
-                    : effectiveNavId === 'standby-pool'
-                      ? 'standby'
-                      : 'swaps'
-                }
+                initialTab={effectiveNavId === 'quote-builder' ? 'quotes' : 'swaps'}
                 onBookingUpdated={(updatedBookingId) => {
                   void loadBookings();
                   if (selectedId === updatedBookingId) void loadBookingDetail(updatedBookingId);
@@ -3252,23 +3229,20 @@ export function ProductShellView({
             )}
 
           {standalone &&
-            (effectiveNavId === 'unified-approvals' || effectiveNavId === 'approval-history') &&
-            user.role !== 'WORKER' &&
+            effectiveNavId === 'unified-approvals' &&
+            user.role === 'AGENCY' &&
             renderLazyPanel(
               <LazyUnifiedApprovalsPanel
                 authToken={token}
                 authUser={user}
-                initialViewMode={effectiveNavId === 'approval-history' ? 'history' : 'queue'}
+                initialViewMode="queue"
                 onDecisionCommitted={() => {
                   void loadBookings();
                   if (selectedId) void loadBookingDetail(selectedId);
                 }}
-                onOpenMfaSettings={
-                  user.role === 'ADMIN' ? () => handleShellNavSelect('active-sessions') : undefined
-                }
                 onCurrentSessionRevoked={handleCurrentSessionRevoked}
               />,
-              'Loading Unified Approvals…'
+              'Loading Client Changes…'
             )}
 
           {standalone &&
@@ -3322,10 +3296,9 @@ export function ProductShellView({
                       <h2 className="ao-editorial-h1 text-xl text-[var(--ao-ink)]">
                         Reports &amp; Analytics
                       </h2>
-                      <StatusPill tone="success" label="Live PG16" mono />
                     </div>
                     <p className="text-xs text-[var(--ao-ink-soft)]">
-                      Read-only 6-category finance reconciliation and formula-safe Tally CSV export backed by verified PostgreSQL endpoints.
+                      Read-only 6-category finance reconciliation and formula-safe Tally CSV export (verification pending live PG16 run).
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -3366,155 +3339,6 @@ export function ProductShellView({
               {reportsSubTab === 'finance'
                 ? renderLazyPanel(<LazyFinanceReportsPanel authToken={token} authUser={user} />, 'Loading Finance Reports…')
                 : renderLazyPanel(<LazyDayOneOpsPanel authToken={token} authUser={user} initialTab="tally-export" />, 'Loading Tally CSV Export…')}
-            </div>
-          )}
-
-          {standalone && effectiveNavId === 'approvals' && user.role === 'ADMIN' && (
-            <div className="space-y-5" data-testid="admin-approvals-destination">
-              <SurfaceCard elevation={1} padding="md" className="space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="ao-editorial-h1 text-xl text-[var(--ao-ink)]">
-                        Approvals Inbox
-                      </h2>
-                      <StatusPill tone="brass" label="Maker != Checker" mono />
-                      <StatusPill tone="success" label="Live PG16" mono />
-                    </div>
-                    <p className="text-xs text-[var(--ao-ink-soft)]">
-                      Review pending feature flag requests, overtime corrections, escalated disputes, and shift close revisions. Requesters cannot self-approve (server enforces 403).
-                    </p>
-                    <p className="text-xs text-[var(--ao-muted)]">
-                      Showing pending approvals for selected booking and loaded controls — full tenant-wide approval queue queued for V4-08.
-                    </p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 border-t border-[var(--ao-border)] pt-3">
-                  {([
-                    { id: 'flags', label: 'Feature Flags' },
-                    { id: 'ot', label: 'OT & Corrections' },
-                    { id: 'disputes', label: 'Disputes Escalation' },
-                    { id: 'shift-close', label: 'Shift Close' },
-                  ] as const).map((tab) => (
-                    <Button
-                      key={tab.id}
-                      type="button"
-                      variant={approvalsSubTab === tab.id ? 'primary' : 'secondary'}
-                      onClick={() => setApprovalsSubTab(tab.id)}
-                      aria-pressed={approvalsSubTab === tab.id}
-                      className="text-xs"
-                    >
-                      {tab.label}
-                    </Button>
-                  ))}
-                </div>
-              </SurfaceCard>
-
-              {approvalsSubTab === 'flags' &&
-                renderLazyPanel(<LazyAdminControlsPanel authToken={token} authUser={user} />, 'Loading Feature Flag Approvals…')}
-
-              {approvalsSubTab === 'ot' &&
-                renderLazyPanel(<LazyCoreOpsPanel authToken={token} authUser={user} />, 'Loading Overtime & Correction Approvals…')}
-
-              {approvalsSubTab === 'disputes' &&
-                renderLazyPanel(<LazyDisputesOpsPanel authToken={token} authUser={user} />, 'Loading Escalated Disputes…')}
-
-              {approvalsSubTab === 'shift-close' && (
-                <SurfaceCard elevation={1} padding="md" className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
-                        Shift Close Report Approvals
-                      </h3>
-                      <p className="text-xs text-[var(--ao-muted)]">
-                        Maker != Checker enforced: submitted reports cannot be approved by their own submitter.
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={() => setActiveNavId('detail')}
-                      className="text-xs"
-                    >
-                      Open Shift &amp; QR Gate
-                    </Button>
-                  </div>
-                  {detail ? (
-                    detail.reports.length === 0 ? (
-                      <p className="text-xs text-[var(--ao-muted)]">
-                        No report revisions submitted yet for booking &ldquo;{detail.booking.title}&rdquo;.
-                      </p>
-                    ) : (
-                      <div className="space-y-2">
-                        {detail.reports.map((r) => (
-                          <div key={r.id} className="p-3 border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] space-y-1.5 text-xs">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-semibold text-[var(--ao-ink)]">
-                                Rev #{r.revisionNo} — {r.notes}
-                              </span>
-                              <StatusPill tone={r.status === 'APPROVED' ? 'success' : 'warn'} label={r.status} mono />
-                            </div>
-                            <div className="text-[11px] font-mono text-[var(--ao-muted)]">
-                              Server-verified headcount: {r.verifiedHeadcount}
-                            </div>
-                            {r.status !== 'APPROVED' && r.submittedBy !== user.sub && (
-                              <div className="flex flex-wrap gap-2 pt-1">
-                                <Button
-                                  type="button"
-                                  variant="primary"
-                                  disabled={actionBusy}
-                                  onClick={() => void handleReviewReport(r.id, 'APPROVED')}
-                                  className="text-xs"
-                                >
-                                  Approve
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="secondary"
-                                  disabled={actionBusy}
-                                  onClick={() => void handleReviewReport(r.id, 'REVISION_REQUESTED')}
-                                  className="text-xs"
-                                >
-                                  Request Revision
-                                </Button>
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )
-                  ) : bookings.length === 0 ? (
-                    <p className="text-xs text-[var(--ao-muted)]">
-                      No bookings loaded yet. Open Bookings to select a shift for Shift Close review.
-                    </p>
-                  ) : (
-                    <div className="space-y-2">
-                      {bookings.slice(0, 8).map((b) => (
-                        <div
-                          key={b.id}
-                          className="flex flex-wrap items-center justify-between gap-2 p-3 border border-[var(--ao-border)] rounded-[var(--ao-radius-md)] text-xs"
-                        >
-                          <div className="min-w-0">
-                            <div className="font-semibold text-[var(--ao-ink)] truncate">{b.title}</div>
-                            <div className="font-mono text-[11px] text-[var(--ao-muted)]">{b.status}</div>
-                          </div>
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            onClick={() => {
-                              setActiveNavId('detail');
-                              void loadBookingDetail(b.id);
-                            }}
-                            className="text-xs"
-                          >
-                            Review Shift Close
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </SurfaceCard>
-              )}
             </div>
           )}
 
@@ -3587,47 +3411,6 @@ export function ProductShellView({
           {standalone && effectiveNavId === 'ot-corrections' && user.role === 'BUYER' &&
             renderLazyPanel(<LazyCoreOpsPanel authToken={token} authUser={user} />, 'Loading OT & Shift Corrections…')}
 
-          {standalone && effectiveNavId === 'venue-onboarding' && user.role === 'BUYER' && (() => {
-            const previewCoords = CITY_PREVIEW_GATE_COORDS[pilotCity.code];
-            return (
-              <div className="space-y-6">
-                {previewCoords && (
-                  <SurfaceCard elevation={1} padding="md" className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <h2 className="text-sm font-semibold text-[var(--ao-ink)]">
-                          Venue Geofence Gate Preview ({pilotCity.name})
-                        </h2>
-                        <p className="text-xs text-[var(--ao-muted)]">
-                          Venue-pin-only gate boundary ({pilotCity.defaultGeofenceRadiusMeters}m default). Never plots worker GPS locations.
-                        </p>
-                      </div>
-                      <Button
-                        variant="secondary"
-                        onClick={() => setShowVenueMap((prev) => !prev)}
-                        leftIcon={<MapPin className="h-3.5 w-3.5" aria-hidden="true" />}
-                        className="text-xs"
-                      >
-                        {showVenueMap ? 'Hide Venue Map' : 'Show Venue Map'}
-                      </Button>
-                    </div>
-                    {showVenueMap &&
-                      renderLazyPanel(
-                        <LazyVenueGeofenceCard
-                          venueName={`${pilotCity.name} Pilot Venue`}
-                          gateLabel={previewCoords.gateLabel}
-                          gate={{ lat: previewCoords.lat, lng: previewCoords.lng }}
-                          radiusMeters={pilotCity.defaultGeofenceRadiusMeters}
-                        />,
-                        'Loading venue geofence map…'
-                      )}
-                  </SurfaceCard>
-                )}
-                {renderLazyPanel(<LazyOnboardingOpsPanel authToken={token} authUser={user} />, 'Loading Venue Onboarding…')}
-              </div>
-            );
-          })()}
-
           {standalone && effectiveNavId === 'invoices-gst' && user.role === 'BUYER' && (
             <div className="space-y-6">
               {renderLazyPanel(<LazyCommercialOpsPanel authToken={token} authUser={user} />, 'Loading Invoices & GST…')}
@@ -3644,9 +3427,6 @@ export function ProductShellView({
               {renderLazyPanel(<LazyDayOneOpsPanel authToken={token} authUser={user} />, 'Loading Day-One Agency Ops…')}
             </div>
           )}
-
-          {standalone && effectiveNavId === 'csv-import' && user.role === 'AGENCY' &&
-            renderLazyPanel(<LazyAgencyCsvImportPanel />, 'Loading CSV Roster Importer…')}
 
           {standalone && effectiveNavId === 'compliance-vault' && user.role === 'AGENCY' && (
             <div className="space-y-6">

@@ -419,6 +419,7 @@ export interface ProductRepository {
   createBooking(input: {
     tenantId: string;
     actorId: string;
+    actorRole?: ProductRole;
     idempotencyKey: string;
     requestFingerprint: string;
     booking: ProductBooking;
@@ -1746,6 +1747,17 @@ export function createInMemoryProductRepository(options?: {
     },
 
     async createBooking(input) {
+      if (input.actorRole === 'BUYER') {
+        const buyerUser = users.get(tKey(input.tenantId, input.actorId));
+        if (
+          !buyerUser ||
+          !buyerUser.active ||
+          !buyerUser.propertyId ||
+          input.booking.propertyId.toLowerCase() !== buyerUser.propertyId.toLowerCase()
+        ) {
+          throw new ProductApiError(403, 'FORBIDDEN', 'Buyer cannot create a booking for a foreign property.');
+        }
+      }
       const existing = idempotency.get(
         idemKey(input.tenantId, input.actorId, 'POST /api/v1/bookings', input.idempotencyKey)
       );
@@ -3755,10 +3767,31 @@ export async function handleProductApiRequest(
       const startsAt = parseIsoTimestamp(bodyRes.value.startsAt);
       const endsAt = parseIsoTimestamp(bodyRes.value.endsAt);
       const profile = await ctx.repository.getUserById(claims.tenantId, claims.sub);
-      const rawPropertyId =
+      if (!profile || !profile.active) {
+        throw new ProductApiError(403, 'FORBIDDEN');
+      }
+      const suppliedPropertyId =
         typeof bodyRes.value.propertyId === 'string' && bodyRes.value.propertyId.trim()
           ? bodyRes.value.propertyId.trim()
-          : profile?.propertyId ?? DEV_PROPERTY_A;
+          : null;
+      if (suppliedPropertyId !== null && !STRICT_UUID_REGEX.test(suppliedPropertyId)) {
+        throw new ProductApiError(400, 'INVALID_BOOKING_PAYLOAD');
+      }
+      if (claims.role === 'BUYER') {
+        if (!profile.propertyId) {
+          throw new ProductApiError(403, 'FORBIDDEN', 'Buyer account is not bound to an authorized property.');
+        }
+        if (
+          suppliedPropertyId !== null &&
+          suppliedPropertyId.toLowerCase() !== profile.propertyId.toLowerCase()
+        ) {
+          throw new ProductApiError(403, 'FORBIDDEN', 'Buyer cannot create a booking for a foreign property.');
+        }
+      }
+      const rawPropertyId =
+        claims.role === 'BUYER'
+          ? (profile.propertyId as string)
+          : (suppliedPropertyId ?? profile.propertyId ?? DEV_PROPERTY_A);
       if (
         title.length < 3 ||
         title.length > 120 ||
@@ -3799,6 +3832,7 @@ export async function handleProductApiRequest(
       const result = await ctx.repository.createBooking({
         tenantId: claims.tenantId,
         actorId: claims.sub,
+        actorRole: claims.role,
         idempotencyKey,
         requestFingerprint,
         booking,

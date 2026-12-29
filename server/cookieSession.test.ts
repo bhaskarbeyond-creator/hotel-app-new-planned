@@ -27,6 +27,7 @@ import {
 import { createAtithiOpsServer } from './index';
 import {
   DEV_PROPERTY_A,
+  DEV_PROPERTY_B,
   DEV_TENANT_A,
   DEV_TENANT_B,
   ProductApiError,
@@ -34,6 +35,7 @@ import {
   createProductApiContext,
   deriveSessionRefHandle,
   handleProductApiRequest,
+  hashPassword,
 } from './productApi';
 import { createPgProductRepository } from './productPgRepository';
 
@@ -2479,5 +2481,206 @@ test('[V4-08A.3-P1-8] assertSafeAuditReason rejects dotted/spaced/slashed cards,
     });
     assert.equal(dateBenignRes.status, 200);
   });
+});
+
+test('[V4-08BRUTAL-01] POST /api/v1/bookings rejects foreign-property BUYER creation with 403 FORBIDDEN in handler & PG repository', async () => {
+  const { productSessionSecret, qrSigningSecret, passwords } = buildTestSecrets();
+  const unboundBuyerId = crypto.randomUUID();
+  const unboundBuyerEmail = 'buyer-unbound@grandpalace.demo';
+  const unboundBuyerPass = 'UnboundBuyer!Pass123';
+  const repo = createInMemoryProductRepository({
+    seedUsers: [
+      {
+        tenantId: DEV_TENANT_A,
+        id: '11111111-1111-4111-8111-111111111101',
+        email: 'buyer@grandpalace.demo',
+        role: 'BUYER',
+        displayName: 'Grand Palace Buyer',
+        propertyId: DEV_PROPERTY_A,
+        passwordHash: hashPassword(passwords['buyer@grandpalace.demo']),
+      },
+      {
+        tenantId: DEV_TENANT_A,
+        id: unboundBuyerId,
+        email: unboundBuyerEmail,
+        role: 'BUYER',
+        displayName: 'Unbound Buyer',
+        propertyId: null,
+        passwordHash: hashPassword(unboundBuyerPass),
+      },
+      {
+        tenantId: DEV_TENANT_A,
+        id: '11111111-1111-4111-8111-111111111105',
+        email: 'admin@atithiops.demo',
+        role: 'ADMIN',
+        displayName: 'Ops Admin',
+        propertyId: null,
+        passwordHash: hashPassword(passwords['admin@atithiops.demo']),
+      },
+    ],
+  });
+  const ctx = createProductApiContext({
+    repository: repo,
+    productSessionSecret,
+    qrSigningSecret,
+    devPasswordMap: passwords,
+  });
+  const server = http.createServer((req, res) => {
+    void handleProductApiRequest(req, res, ctx);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const { port } = server.address() as AddressInfo;
+  const origin = `http://127.0.0.1:${port}`;
+  try {
+    const loginBuyer = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/auth/login',
+      body: { email: 'buyer@grandpalace.demo', password: passwords['buyer@grandpalace.demo'] },
+    });
+    assert.equal(loginBuyer.status, 200);
+    const buyerCookie = extractRawSessionCookieValue(getSetCookieHeaders(loginBuyer.headers)[0]);
+    const buyerCsrf = String(loginBuyer.json.csrfToken);
+
+    const foreignPropId = crypto.randomUUID();
+    const foreignCreate = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/bookings',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${buyerCookie}`,
+        Origin: origin,
+        'X-CSRF-Token': buyerCsrf,
+        'Idempotency-Key': 'idem-foreign-prop-403-1',
+      },
+      body: {
+        propertyId: foreignPropId,
+        title: 'Foreign Property Attempt',
+        roleCode: 'STEWARD',
+        headcount: 2,
+        startsAt: '2026-12-29T18:00:00.000Z',
+        endsAt: '2026-12-30T00:00:00.000Z',
+      },
+    });
+    assert.equal(foreignCreate.status, 403);
+    assert.equal(foreignCreate.json.error, 'FORBIDDEN');
+
+    const foreignPropBCreate = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/bookings',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${buyerCookie}`,
+        Origin: origin,
+        'X-CSRF-Token': buyerCsrf,
+        'Idempotency-Key': 'idem-foreign-propb-403-2',
+      },
+      body: {
+        propertyId: DEV_PROPERTY_B,
+        title: 'Cross Property B Attempt',
+        roleCode: 'STEWARD',
+        headcount: 2,
+        startsAt: '2026-12-29T18:00:00.000Z',
+        endsAt: '2026-12-30T00:00:00.000Z',
+      },
+    });
+    assert.equal(foreignPropBCreate.status, 403);
+    assert.equal(foreignPropBCreate.json.error, 'FORBIDDEN');
+
+    // Buyer with propertyId: null cannot create bookings for fallback DEV_PROPERTY_A or supplied propertyId
+    const loginUnbound = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/auth/login',
+      body: { email: unboundBuyerEmail, password: unboundBuyerPass },
+    });
+    assert.equal(loginUnbound.status, 200);
+    const unboundCookie = extractRawSessionCookieValue(getSetCookieHeaders(loginUnbound.headers)[0]);
+    const unboundCsrf = String(loginUnbound.json.csrfToken);
+    const unboundCreate = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/bookings',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${unboundCookie}`,
+        Origin: origin,
+        'X-CSRF-Token': unboundCsrf,
+        'Idempotency-Key': 'idem-unbound-prop-403',
+      },
+      body: {
+        propertyId: DEV_PROPERTY_A,
+        title: 'Unbound Buyer Attempt',
+        roleCode: 'STEWARD',
+        headcount: 2,
+        startsAt: '2026-12-29T18:00:00.000Z',
+        endsAt: '2026-12-30T00:00:00.000Z',
+      },
+    });
+    assert.equal(unboundCreate.status, 403);
+    assert.equal(unboundCreate.json.error, 'FORBIDDEN');
+
+    // Own property succeeds with 201
+    const ownCreate = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/bookings',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${buyerCookie}`,
+        Origin: origin,
+        'X-CSRF-Token': buyerCsrf,
+        'Idempotency-Key': 'idem-own-prop-201',
+      },
+      body: {
+        propertyId: DEV_PROPERTY_A,
+        title: 'Own Property Authorized Shift',
+        roleCode: 'STEWARD',
+        headcount: 2,
+        startsAt: '2026-12-29T18:00:00.000Z',
+        endsAt: '2026-12-30T00:00:00.000Z',
+      },
+    });
+    assert.equal(ownCreate.status, 201);
+
+    // PG repository defense-in-depth rejects BUYER foreign property before insert
+    const pgQueries: string[] = [];
+    const mockPool = {
+      async connect() {
+        return {
+          async query(sql: string) {
+            pgQueries.push(sql);
+            if (/FROM atithi_product_v1\.users/i.test(sql)) {
+              return { rows: [{ id: '11111111-1111-4111-8111-111111111101', property_id: DEV_PROPERTY_A, active: true }] };
+            }
+            return { rows: [] };
+          },
+          release() {},
+        };
+      },
+    };
+    const pgRepo = createPgProductRepository(mockPool as never);
+    await assert.rejects(
+      () =>
+        pgRepo.createBooking({
+          tenantId: DEV_TENANT_A,
+          actorId: '11111111-1111-4111-8111-111111111101',
+          actorRole: 'BUYER',
+          idempotencyKey: 'idem-pg-foreign-403',
+          requestFingerprint: 'fp-pg-foreign',
+          booking: {
+            id: crypto.randomUUID(),
+            tenantId: DEV_TENANT_A,
+            buyerUserId: '11111111-1111-4111-8111-111111111101',
+            agencyTenantId: DEV_TENANT_A,
+            propertyId: foreignPropId,
+            title: 'PG Foreign Property Attempt',
+            roleCode: 'STEWARD',
+            headcount: 2,
+            startsAt: '2026-12-29T18:00:00.000Z',
+            endsAt: '2026-12-30T00:00:00.000Z',
+            status: 'OPEN',
+            rowVersion: 1,
+            createdAt: new Date().toISOString(),
+          },
+        }),
+      (err: unknown) => err instanceof ProductApiError && err.status === 403 && err.code === 'FORBIDDEN'
+    );
+    assert.equal(pgQueries.some((q) => /INSERT INTO atithi_product_v1\.bookings/i.test(q)), false);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });
 

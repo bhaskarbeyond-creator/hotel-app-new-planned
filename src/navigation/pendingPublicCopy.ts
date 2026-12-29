@@ -203,6 +203,31 @@ export const PENDING_PUBLIC_DICTIONARY: Readonly<
     'cat.public-access.title': 'Support & Sign-In Links',
     'cat.public-access.desc':
       'Public invitation and support pages are unavailable here. Use the workspace overview.',
+
+    'dest.admin.approvals.inbox.title': 'Approvals Inbox',
+    'dest.admin.approvals.inbox.desc':
+      'Tenant-wide approvals inbox across flags, overtime, and disputes is not yet enabled here.',
+    'dest.admin.approvals.history.title': 'Approval History',
+    'dest.admin.approvals.history.desc':
+      'Unified tenant-wide maker-checker approval history is not yet enabled for this workspace.',
+    'dest.buyer.approvals.pending-reports.title': 'Shift Report Review',
+    'dest.buyer.approvals.pending-reports.desc':
+      'Consolidated property review queue for shift reports and edits is not yet enabled here.',
+    'dest.buyer.approvals.history.title': 'Decision History',
+    'dest.buyer.approvals.history.desc':
+      'Historical audit log of property approval decisions is not yet enabled for this account.',
+    'dest.buyer.venues.map.title': 'Venue Map & Geofence',
+    'dest.buyer.venues.map.desc':
+      'Interactive property geofence and gate preview is currently unavailable here.',
+    'dest.agency.crew.csv-import.title': 'Crew CSV Import',
+    'dest.agency.crew.csv-import.desc':
+      'Bulk worker CSV validation and onboarding is not yet enabled for this workspace.',
+    'dest.agency.standby.pool.title': 'Standby Pool',
+    'dest.agency.standby.pool.desc':
+      'Dedicated standby pool roster management is not yet enabled here.',
+    'dest.worker.schedule.offers.title': 'Shift Offers',
+    'dest.worker.schedule.offers.desc':
+      'Direct shift offer acceptance and invitations are not yet available in this workspace.',
   },
   te: {
     'ui.notYetAvailable': 'ఇంకా అందుబాటులో లేదు',
@@ -333,6 +358,23 @@ export const PENDING_PUBLIC_DICTIONARY: Readonly<
     'cat.public-pricing.desc': 'పబ్లిక్ బిల్లింగ్ మరియు ధరల పేజీలు ప్రస్తుతం ఇక్కడ అందుబాటులో లేవు.',
     'cat.public-access.title': 'సహాయం మరియు సైన్-ఇన్ లింకులు',
     'cat.public-access.desc': 'పబ్లిక్ సహాయ పేజీలు ఇక్కడ అందుబాటులో లేవు. దయచేసి వర్క్‌స్పేస్ అవలోకనాన్ని ఉపయోగించండి.',
+
+    'dest.admin.approvals.inbox.title': 'ఆమోదాల ఇన్‌బాక్స్',
+    'dest.admin.approvals.inbox.desc': 'ఫ్లాగ్‌లు, ఓవర్‌టైమ్ మరియు వివాదాల కోసం ఏకీకృత ఆమోద క్యూ ఇంకా అందుబాటులో లేదు.',
+    'dest.admin.approvals.history.title': 'ఆమోద చరిత్ర',
+    'dest.admin.approvals.history.desc': 'ఏకీకృత ఆమోద నిర్ణయాల చరిత్ర ఈ వర్క్‌స్పేస్‌లో ఇంకా అందుబాటులో లేదు.',
+    'dest.buyer.approvals.pending-reports.title': 'షిఫ్ట్ నివేదిక సమీక్ష',
+    'dest.buyer.approvals.pending-reports.desc': 'ప్రాపర్టీ షిఫ్ట్ నివేదికలు మరియు సవరణల సమీక్ష క్యూ ఇంకా అందుబాటులో లేదు.',
+    'dest.buyer.approvals.history.title': 'నిర్ణయ చరిత్ర',
+    'dest.buyer.approvals.history.desc': 'హోటల్ ఆమోద నిర్ణయాల చరిత్ర లాగ్ ఈ ఖాతాకు ఇంకా అందుబాటులో లేదు.',
+    'dest.buyer.venues.map.title': 'వేదిక మ్యాప్ & జియోఫెన్స్',
+    'dest.buyer.venues.map.desc': 'ప్రాపర్టీ గేట్ మరియు జియోఫెన్స్ మ్యాప్ వీక్షణ ప్రస్తుతం అందుబాటులో లేదు.',
+    'dest.agency.crew.csv-import.title': 'సిబ్బంది CSV దిగుమతి',
+    'dest.agency.crew.csv-import.desc': 'బల్క్ సిబ్బంది CSV తనిఖీ మరియు నమోదు సాధనం ఇంకా అందుబాటులో లేదు.',
+    'dest.agency.standby.pool.title': 'స్టాండ్‌బై పూల్',
+    'dest.agency.standby.pool.desc': 'స్టాండ్‌బై సిబ్బంది పూల్ నిర్వహణ విభాగం ఇంకా అందుబాటులో లేదు.',
+    'dest.worker.schedule.offers.title': 'షిఫ్ట్ ఆఫర్‌లు',
+    'dest.worker.schedule.offers.desc': 'కొత్త షిఫ్ట్ ఆహ్వానాలు మరియు ఆఫర్‌లను స్వీకరించడం ఇంకా అందుబాటులో లేదు.',
   },
   hi: {
     'ui.notYetAvailable': 'अभी उपलब्ध नहीं है',
@@ -463,6 +505,23 @@ export const PENDING_PUBLIC_DICTIONARY: Readonly<
     'cat.public-pricing.desc': 'सार्वजनिक शुल्क पारदर्शिता पृष्ठ वर्तमान में यहां उपलब्ध नहीं हैं।',
     'cat.public-access.title': 'सहायता और साइन-इन लिंक',
     'cat.public-access.desc': 'सार्वजनिक सहायता पृष्ठ यहां उपलब्ध नहीं हैं। कृपया कार्यक्षेत्र ओवरव्यू का उपयोग करें।',
+
+    'dest.admin.approvals.inbox.title': 'स्वीकृति इनबॉक्स',
+    'dest.admin.approvals.inbox.desc': 'फ्लैग, ओवरटाइम और विवादों के लिए एकीकृत स्वीकृति कतार अभी उपलब्ध नहीं है।',
+    'dest.admin.approvals.history.title': 'स्वीकृति इतिहास',
+    'dest.admin.approvals.history.desc': 'एकीकृत स्वीकृति निर्णय इतिहास इस कार्यक्षेत्र में अभी उपलब्ध नहीं है।',
+    'dest.buyer.approvals.pending-reports.title': 'शिफ्ट रिपोर्ट समीक्षा',
+    'dest.buyer.approvals.pending-reports.desc': 'प्रॉपर्टी शिफ्ट रिपोर्ट और संशोधनों की समीक्षा कतार अभी उपलब्ध नहीं है।',
+    'dest.buyer.approvals.history.title': 'निर्णय इतिहास',
+    'dest.buyer.approvals.history.desc': 'प्रॉपर्टी स्वीकृति निर्णयों का ऐतिहासिक लॉग अभी उपलब्ध नहीं है।',
+    'dest.buyer.venues.map.title': 'वेन्यू मानचित्र और जियोफेंस',
+    'dest.buyer.venues.map.desc': 'प्रॉपर्टी गेट और जियोफेंस मानचित्र दृश्य वर्तमान में यहां उपलब्ध नहीं है।',
+    'dest.agency.crew.csv-import.title': 'क्रू CSV आयात',
+    'dest.agency.crew.csv-import.desc': 'बल्क वर्कर CSV सत्यापन और ऑनबोर्डिंग टूल अभी उपलब्ध नहीं है।',
+    'dest.agency.standby.pool.title': 'स्टैंडबाय पूल',
+    'dest.agency.standby.pool.desc': 'समर्पित स्टैंडबाय वर्कर पूल प्रबंधन अभी उपलब्ध नहीं है।',
+    'dest.worker.schedule.offers.title': 'शिफ्ट ऑफ़र',
+    'dest.worker.schedule.offers.desc': 'सीधे शिफ्ट ऑफ़र और निमंत्रण स्वीकार करने की सुविधा अभी उपलब्ध नहीं है।',
   },
 };
 
@@ -477,16 +536,29 @@ function entry(
   };
 }
 
+function destEntry(
+  destId: string,
+  availability: PublicPendingAvailability
+): PendingPublicCopyEntry {
+  return {
+    titleKey: `dest.${destId}.title`,
+    descriptionKey: `dest.${destId}.desc`,
+    availability,
+  };
+}
+
 export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntry>> = {
-  // ADMIN (48)
+  // ADMIN (50)
   'admin.command.city-board': entry('admin-command', 'COMING_SOON'),
   'admin.command.sla-timers': entry('admin-command', 'COMING_SOON'),
   'admin.command.broadcasts': entry('admin-command', 'COMING_SOON'),
   'admin.command.handover': entry('admin-command', 'COMING_SOON'),
+  'admin.approvals.inbox': destEntry('admin.approvals.inbox', 'APPROVAL_REQUIRED'),
   'admin.approvals.rate-cards': entry('admin-approvals', 'APPROVAL_REQUIRED'),
   'admin.approvals.credit-limits': entry('admin-approvals', 'APPROVAL_REQUIRED'),
   'admin.approvals.payout-releases': entry('admin-approvals', 'APPROVAL_REQUIRED'),
   'admin.approvals.waivers': entry('admin-approvals', 'APPROVAL_REQUIRED'),
+  'admin.approvals.history': destEntry('admin.approvals.history', 'APPROVAL_REQUIRED'),
   'admin.finance.payout-batches': entry('admin-finance', 'APPROVAL_REQUIRED'),
   'admin.finance.dead-letter': entry('admin-finance', 'APPROVAL_REQUIRED'),
   'admin.finance.credit-notes': entry('admin-finance', 'APPROVAL_REQUIRED'),
@@ -528,7 +600,7 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'admin.access.mfa-policy': entry('admin-access', 'APPROVAL_REQUIRED'),
   'admin.access.ip-rules': entry('admin-access', 'APPROVAL_REQUIRED'),
 
-  // BUYER (51)
+  // BUYER (54)
   'buyer.home.today-shifts': entry('buyer-home', 'COMING_SOON'),
   'buyer.home.alerts': entry('buyer-home', 'COMING_SOON'),
   'buyer.home.quick-rebook': entry('buyer-home', 'COMING_SOON'),
@@ -540,9 +612,12 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'buyer.gate.checkouts': entry('buyer-gate', 'COMING_SOON'),
   'buyer.gate.supervisor-pad': entry('buyer-gate', 'COMING_SOON'),
   'buyer.gate.uniform-check': entry('buyer-gate', 'COMING_SOON'),
+  'buyer.approvals.pending-reports': destEntry('buyer.approvals.pending-reports', 'APPROVAL_REQUIRED'),
   'buyer.approvals.early-release': entry('buyer-approvals', 'APPROVAL_REQUIRED'),
   'buyer.approvals.break-rules': entry('buyer-approvals', 'APPROVAL_REQUIRED'),
   'buyer.approvals.headcount-edits': entry('buyer-approvals', 'APPROVAL_REQUIRED'),
+  'buyer.approvals.history': destEntry('buyer.approvals.history', 'APPROVAL_REQUIRED'),
+  'buyer.venues.map': destEntry('buyer.venues.map', 'UNAVAILABLE'),
   'buyer.venues.zones': entry('buyer-venues', 'COMING_SOON'),
   'buyer.venues.check-in-rules': entry('buyer-venues', 'COMING_SOON'),
   'buyer.venues.walkthrough': entry('buyer-venues', 'COMING_SOON'),
@@ -581,7 +656,7 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'buyer.settings.integrations': entry('buyer-settings', 'COMING_SOON'),
   'buyer.settings.sessions': entry('buyer-settings', 'COMING_SOON'),
 
-  // AGENCY (55)
+  // AGENCY (57)
   'agency.home.urgent-fill': entry('agency-home', 'COMING_SOON'),
   'agency.home.check-in-live': entry('agency-home', 'COMING_SOON'),
   'agency.home.sla-health': entry('agency-home', 'COMING_SOON'),
@@ -593,6 +668,7 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'agency.dispatch.no-show': entry('agency-dispatch', 'COMING_SOON'),
   'agency.dispatch.transport': entry('agency-dispatch', 'COMING_SOON'),
   'agency.dispatch.reports': entry('agency-dispatch', 'COMING_SOON'),
+  'agency.crew.csv-import': destEntry('agency.crew.csv-import', 'COMING_SOON'),
   'agency.crew.directory': entry('agency-crew', 'COMING_SOON'),
   'agency.crew.skills': entry('agency-crew', 'COMING_SOON'),
   'agency.crew.availability': entry('agency-crew', 'COMING_SOON'),
@@ -627,6 +703,7 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'agency.reliability.hotels': entry('agency-reliability', 'COMING_SOON'),
   'agency.reliability.tier': entry('agency-reliability', 'COMING_SOON'),
   'agency.reliability.actions': entry('agency-reliability', 'COMING_SOON'),
+  'agency.standby.pool': destEntry('agency.standby.pool', 'COMING_SOON'),
   'agency.standby.callouts': entry('agency-standby', 'COMING_SOON'),
   'agency.standby.confirmations': entry('agency-standby', 'COMING_SOON'),
   'agency.standby.zones': entry('agency-standby', 'COMING_SOON'),
@@ -658,6 +735,7 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'worker.trust.conduct': entry('worker-trust', 'COMING_SOON'),
   'worker.trust.documents': entry('worker-trust', 'COMING_SOON'),
   'worker.trust.support': entry('worker-trust', 'COMING_SOON'),
+  'worker.schedule.offers': destEntry('worker.schedule.offers', 'COMING_SOON'),
   'worker.schedule.availability': entry('worker-schedule', 'COMING_SOON'),
   'worker.schedule.past': entry('worker-schedule', 'COMING_SOON'),
   'worker.schedule.reminders': entry('worker-schedule', 'COMING_SOON'),

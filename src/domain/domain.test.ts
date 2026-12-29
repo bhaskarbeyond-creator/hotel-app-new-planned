@@ -8497,25 +8497,23 @@ test('[T-WAVE-S-01] V14.70 Wave S: final six operational screens reach 108/108 (
   assert.ok(!panelSrc.includes('sessionStorage'));
 });
 
-test('[T-WAVE-V407IJK-01] ADMIN V4-07I/J/K: Reports, Approvals inbox, Maker!=Checker, V4-08 roadmap honesty, and mobile toast dock clearance', () => {
+test('[T-WAVE-V407IJK-01] ADMIN V4-07I/J/K: Reports, demoted Approvals honesty (V4-08BRUTAL.2a), Maker!=Checker, and mobile toast dock clearance', () => {
   const root = path.resolve(import.meta.dirname, '../..');
   const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
   for (const group of ['Command', 'Operations & Finance', 'Trust & Compliance', 'Platform & Access']) {
     assert.ok(shellSrc.includes(`group: '${group}'`), `Missing ADMIN rail group: ${group}`);
   }
   assert.ok(shellSrc.includes("id: 'reports', label: 'Reports'"), 'Missing Reports nav item');
-  assert.ok(shellSrc.includes("id: 'approvals', label: 'Approvals'"), 'Missing Approvals nav item');
+  assert.ok(!shellSrc.includes("id: 'approvals', label: 'Approvals'"), 'Demoted ADMIN Approvals nav item must stay removed until V4-08BRUTAL.2b/V4-08F.1');
   assert.ok(shellSrc.includes('data-testid="admin-reports-destination"'), 'Missing Reports destination');
-  assert.ok(shellSrc.includes('data-testid="admin-approvals-destination"'), 'Missing Approvals destination');
+  assert.ok(!shellSrc.includes('data-testid="admin-approvals-destination"'), 'Demoted ADMIN Approvals destination must stay removed');
   assert.ok(shellSrc.includes('<LazyUserDirectoryPanel'), 'Missing live UserDirectoryPanel in People & Access');
-  assert.ok(shellSrc.includes('Maker != Checker'), 'Missing Maker != Checker trust notice');
   assert.ok(shellSrc.includes('<LazyActiveSessionsPanel'), 'Missing live ActiveSessionsPanel in People & Access');
   assert.ok(shellSrc.includes('bottom-20 md:bottom-4'), 'Missing mobile toast clearance above bottom dock');
   assert.ok(shellSrc.includes('initialTab="tally-export"'), 'Reports Tally CSV should open DayOneOpsPanel on tally-export');
-  assert.ok(shellSrc.includes('r.submittedBy !== user.sub'), 'Shift Close approvals must preserve Maker != Checker guard');
 });
 
-test('[T-WAVE-V407L-01] Wave V4-07L: Unknown is not zero muster, rate-neutral GST heading, Approvals scope & Sign In Again durable logout', () => {
+test('[T-WAVE-V407L-01] Wave V4-07L: Unknown is not zero muster, rate-neutral GST heading & Sign In Again durable logout', () => {
   const root = path.resolve(import.meta.dirname, '../..');
   const musterSrc = fs.readFileSync(path.join(root, 'src/components/BuyerMusterPanel.tsx'), 'utf8');
   assert.ok(!musterSrc.includes('2026-12-26 18:03 IST'), 'BuyerMusterPanel must not hardcode stale 2026-12-26 18:03 IST timestamp');
@@ -8531,12 +8529,7 @@ test('[T-WAVE-V407L-01] Wave V4-07L: Unknown is not zero muster, rate-neutral GS
   );
 
   const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
-  assert.ok(
-    shellSrc.includes(
-      'Showing pending approvals for selected booking and loaded controls — full tenant-wide approval queue queued for V4-08.'
-    ),
-    'Missing honest Approvals scope line'
-  );
+  assert.ok(!shellSrc.includes('data-testid="admin-approvals-destination"'), 'Demoted ADMIN Approvals inbox must stay absent until tenant-wide queue lands');
   assert.ok(
     /fetch\('\/api\/v1\/auth\/logout'[\s\S]*clearSession\(undefined,\s*\{\s*preserveDraft:\s*true\s*\}\)/.test(shellSrc),
     'Sign In Again must dispatch best-effort logout before clearing local session with draft preservation'

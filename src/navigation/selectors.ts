@@ -18,8 +18,7 @@ import type {
 function isLiveWired(dest: NavDestination): boolean {
   return (
     dest.capabilityStatus === 'API_READY' &&
-    dest.deliveryStatus === 'WIRED' &&
-    dest.verificationStatus === 'VERIFIED'
+    dest.deliveryStatus === 'WIRED'
   );
 }
 
@@ -46,7 +45,7 @@ const EXPLICIT_MOBILE_DOCKS: Readonly<Record<AppSurface, readonly MobileDockItem
   ADMIN: [
     { id: 'admin-dock-command', surface: 'ADMIN', label: 'Command', targetNavId: 'command-centre', destinationId: 'admin.command.overview', order: 1 },
     { id: 'admin-dock-bookings', surface: 'ADMIN', label: 'Bookings', targetNavId: 'bookings', destinationId: 'admin.bookings.list', order: 2 },
-    { id: 'admin-dock-approvals', surface: 'ADMIN', label: 'Approvals', targetNavId: 'approvals', destinationId: 'admin.approvals.inbox', order: 3 },
+    { id: 'admin-dock-gate', surface: 'ADMIN', label: 'QR Gate', targetNavId: 'detail', destinationId: 'admin.bookings.detail', order: 3 },
     { id: 'admin-dock-finance', surface: 'ADMIN', label: 'Finance', targetNavId: 'finance-gst', destinationId: 'admin.finance.overview', order: 4 },
     { id: 'admin-dock-more', surface: 'ADMIN', label: 'More', targetNavId: '__more__', isMore: true, order: 5 },
   ],
@@ -60,7 +59,7 @@ const EXPLICIT_MOBILE_DOCKS: Readonly<Record<AppSurface, readonly MobileDockItem
   AGENCY: [
     { id: 'agency-dock-home', surface: 'AGENCY', label: 'Home', targetNavId: 'agency-command', destinationId: 'agency.home.overview', order: 1 },
     { id: 'agency-dock-jobs', surface: 'AGENCY', label: 'Jobs', targetNavId: 'bookings', destinationId: 'agency.jobs.list', order: 2 },
-    { id: 'agency-dock-crew', surface: 'AGENCY', label: 'Crew', targetNavId: 'csv-import', destinationId: 'agency.crew.csv-import', order: 3 },
+    { id: 'agency-dock-leads', surface: 'AGENCY', label: 'Leads', targetNavId: 'team-leads', destinationId: 'agency.leads.overview', order: 3 },
     { id: 'agency-dock-dispatch', surface: 'AGENCY', label: 'QR Gate', targetNavId: 'detail', destinationId: 'agency.dispatch.detail', order: 4 },
     { id: 'agency-dock-more', surface: 'AGENCY', label: 'More', targetNavId: '__more__', isMore: true, order: 5 },
   ],
@@ -94,8 +93,8 @@ export function validateMobileDockItems(
       if (!dest) {
         throw new Error(`Mobile dock item ${item.id} references unknown destination ${item.destinationId}`);
       }
-      if (dest.deliveryStatus === 'NOT_AVAILABLE') {
-        throw new Error(`Mobile dock item ${item.id} must not expose NOT_AVAILABLE destination ${dest.id}`);
+      if (dest.deliveryStatus !== 'WIRED' || dest.capabilityStatus !== 'API_READY') {
+        throw new Error(`Mobile dock item ${item.id} must not expose non-WIRED destination ${dest.id}`);
       }
     }
   }

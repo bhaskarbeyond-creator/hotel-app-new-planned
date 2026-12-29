@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -62,6 +64,8 @@ jobs:
         run: node scripts/check-ui-rollout-gates.mjs
       - run: npx tsx --test src/navigation/manifest.test.ts
       - run: node scripts/check-pending-blueprints.mjs
+      - name: Verify zero secrets, dangerous DOM sinks, dev-dist, or blueprint leakage
+        run: node scripts/check-secrets.mjs --require-dist
       - name: Verify server-only packages are excluded from frontend dist/
         run: |
           set -euo pipefail

@@ -84,7 +84,7 @@ test('[V4-08C.1-03] getVisibleRailModules and getCommandPaletteDestinations neve
       for (const dest of mod.destinations) {
         assert.equal(dest.capabilityStatus, 'API_READY');
         assert.equal(dest.deliveryStatus, 'WIRED');
-        assert.equal(dest.verificationStatus, 'VERIFIED');
+        assert.equal(dest.verificationStatus, 'UNVERIFIED');
       }
     }
 
@@ -98,17 +98,17 @@ test('[V4-08C.1-03] getVisibleRailModules and getCommandPaletteDestinations neve
   // PUBLIC surface currently has 0 wired live portal destinations
   assert.equal(getVisibleRailModules('PUBLIC').length, 0);
   // All 4 authenticated roles have live wired destinations
-  assert.ok(getVisibleRailModules('ADMIN').length >= 12);
-  assert.ok(getVisibleRailModules('BUYER').length >= 8);
-  assert.ok(getVisibleRailModules('AGENCY').length >= 8);
-  assert.equal(getVisibleRailModules('WORKER').length, 4);
+  assert.ok(getVisibleRailModules('ADMIN').length >= 11);
+  assert.ok(getVisibleRailModules('BUYER').length >= 7);
+  assert.ok(getVisibleRailModules('AGENCY').length >= 6);
+  assert.equal(getVisibleRailModules('WORKER').length, 7);
 });
 
 test('[V4-08C.1-04] Explicit role-specific mobile docks map strictly to live wired destinations', () => {
   const adminDock = getMobileDockItems('ADMIN');
   assert.deepEqual(
     adminDock.map((d) => d.targetNavId),
-    ['command-centre', 'bookings', 'approvals', 'finance-gst', '__more__']
+    ['command-centre', 'bookings', 'detail', 'finance-gst', '__more__']
   );
 
   const buyerDock = getMobileDockItems('BUYER');
@@ -120,7 +120,7 @@ test('[V4-08C.1-04] Explicit role-specific mobile docks map strictly to live wir
   const agencyDock = getMobileDockItems('AGENCY');
   assert.deepEqual(
     agencyDock.map((d) => d.targetNavId),
-    ['agency-command', 'bookings', 'csv-import', 'detail', '__more__']
+    ['agency-command', 'bookings', 'team-leads', 'detail', '__more__']
   );
 
   const workerDock = getMobileDockItems('WORKER');
@@ -155,7 +155,8 @@ test('[V4-08C.1-05] Legacy tab bindings round-trip cleanly for live ProductShell
   assert.equal(resolveDestinationIdToLegacyTab('admin.access.users'), 'user-directory');
 
   assert.equal(resolveLegacyTabToDestinationId('BUYER', 'ot-corrections'), 'buyer.approvals.ot');
-  assert.equal(resolveLegacyTabToDestinationId('AGENCY', 'csv-import'), 'agency.crew.csv-import');
+  assert.equal(resolveLegacyTabToDestinationId('AGENCY', 'team-leads'), 'agency.leads.overview');
+  assert.equal(resolveLegacyTabToDestinationId('AGENCY', 'csv-import'), null);
   assert.equal(resolveLegacyTabToDestinationId('WORKER', 'scan-qr'), 'worker.scan.gate');
   assert.equal(resolveLegacyTabToDestinationId('PUBLIC', 'nonexistent'), null);
 });
@@ -179,14 +180,14 @@ test('[V4-08C.2-01] CommandPalette is manifest-driven across roles with zero dea
   assert.ok(paletteSrc.includes('scrollIntoView'));
   assert.equal(/localStorage|sessionStorage/.test(paletteSrc), false);
 
-  // Every command-palette destination for all 4 roles is strictly API_READY + WIRED + VERIFIED
+  // Every command-palette destination for all 4 roles is strictly API_READY + WIRED (honestly UNVERIFIED)
   for (const surface of ['ADMIN', 'BUYER', 'AGENCY', 'WORKER'] as const) {
     const items = getCommandPaletteDestinations(surface);
     assert.ok(items.length > 0, `${surface} must expose live command palette destinations`);
     for (const dest of items) {
       assert.equal(dest.capabilityStatus, 'API_READY');
       assert.equal(dest.deliveryStatus, 'WIRED');
-      assert.equal(dest.verificationStatus, 'VERIFIED');
+      assert.equal(dest.verificationStatus, 'UNVERIFIED');
       assert.ok(dest.legacyTabId, `${dest.id} must resolve to a live tab id`);
     }
   }
@@ -220,7 +221,7 @@ test('[V4-08C.2-03] OwnerCommandCentrePanel wires all 6 exception-to-record dest
 
   for (const target of [
     'disputes-trust',
-    'approvals',
+    'live-muster',
     'finance-gst',
     'reports',
     'user-directory',
@@ -263,7 +264,7 @@ test('[V4-08P.1-01] Every OwnerCommandCentrePanel recordLinks sectionId maps to 
   }
 });
 
-test('[V4-08C.3a-01] BUYER rail and Event Context Bar quick jumps derive strictly from API_READY + WIRED + VERIFIED manifest destinations', () => {
+test('[V4-08C.3a-01] BUYER rail and Event Context Bar quick jumps derive strictly from API_READY + WIRED manifest destinations', () => {
   const root = process.cwd();
   const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
 
@@ -280,20 +281,20 @@ test('[V4-08C.3a-01] BUYER rail and Event Context Bar quick jumps derive strictl
         (d) =>
           d.capabilityStatus === 'API_READY' &&
           d.deliveryStatus === 'WIRED' &&
-          d.verificationStatus === 'VERIFIED' &&
+          d.verificationStatus === 'UNVERIFIED' &&
           d.legacyTabId
       )
       .map((d) => d.legacyTabId as string)
   );
 
   for (const tabId of ['detail', 'ot-corrections', 'invoices-gst', 'disputes']) {
-    assert.ok(liveBuyerTabs.has(tabId), `BUYER quick jump '${tabId}' must be API_READY + WIRED + VERIFIED`);
+    assert.ok(liveBuyerTabs.has(tabId), `BUYER quick jump '${tabId}' must be API_READY + WIRED`);
     const destId = resolveLegacyTabToDestinationId('BUYER', tabId);
     assert.ok(destId, `BUYER quick jump '${tabId}' must resolve via legacyBindings`);
   }
 });
 
-test('[V4-08C.4a-01] AGENCY rail derives strictly from API_READY + WIRED + VERIFIED manifest destinations and preserves 51/288 totals', () => {
+test('[V4-08C.4a-01] AGENCY rail derives strictly from API_READY + WIRED manifest destinations and preserves 51/288 totals', () => {
   const root = process.cwd();
   const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
 
@@ -306,7 +307,7 @@ test('[V4-08C.4a-01] AGENCY rail derives strictly from API_READY + WIRED + VERIF
         (d) =>
           d.capabilityStatus === 'API_READY' &&
           d.deliveryStatus === 'WIRED' &&
-          d.verificationStatus === 'VERIFIED' &&
+          d.verificationStatus === 'UNVERIFIED' &&
           d.legacyTabId
       )
       .map((d) => d.legacyTabId as string)
@@ -315,16 +316,20 @@ test('[V4-08C.4a-01] AGENCY rail derives strictly from API_READY + WIRED + VERIF
   const expectedAgencyTabs = [
     'agency-command',
     'bookings',
+    'schedule-calendar',
+    'quote-builder',
+    'unified-approvals',
     'detail',
-    'csv-import',
+    'standby-replacements',
     'team-leads',
+    'safety-incidents',
     'compliance-vault',
     'onboarding',
     'disputes',
   ];
   assert.equal(liveAgencyTabs.size, expectedAgencyTabs.length);
   for (const tabId of expectedAgencyTabs) {
-    assert.ok(liveAgencyTabs.has(tabId), `AGENCY rail tab '${tabId}' must be API_READY + WIRED + VERIFIED`);
+    assert.ok(liveAgencyTabs.has(tabId), `AGENCY rail tab '${tabId}' must be API_READY + WIRED`);
     assert.ok(resolveLegacyTabToDestinationId('AGENCY', tabId), `AGENCY tab '${tabId}' must resolve via legacyBindings`);
   }
 
@@ -385,7 +390,7 @@ test('[V4-08S.4-01] Honest manifest verification: wired() defaults to UNVERIFIED
       }
     }
   }
-  assert.ok(verifiedCount > 0, 'Expected verified wired destinations with explicit evidenceRef');
+  assert.equal(verifiedCount, 0, 'Expected 0 VERIFIED manifest destinations until live PG16 + Playwright evidence is recorded');
 });
 
 test('[V4-08E.1-01] Wave V4-08E.1 (2/2): 4-role Schedule Calendar destinations stay honestly UNVERIFIED while preserving 51/288 counts and lazy ProductShellView wiring', () => {
@@ -456,7 +461,7 @@ test('[V4-08E.2-01] Wave V4-08E.2 (2/2): Live Muster & Shortfall destinations st
   assert.ok(shellSrc.includes('detail?.booking.id ?? selectedId ?? bookings[0]?.id ?? null'));
 });
 
-test('[V4-08E.3-01] Wave V4-08E.3 (2/2): 6 Standby, Swap & Quote destinations across 4 roles stay honestly UNVERIFIED while preserving 51/288 counts and lazy ProductShellView wiring', () => {
+test('[V4-08E.3-01] Wave V4-08E.3 (2/2): 4 active Standby, Swap & Quote destinations stay honestly UNVERIFIED while 2 demoted destinations stay NOT_AVAILABLE', () => {
   const counts = getManifestCounts();
   assert.equal(counts.totalModules, 51);
   assert.equal(counts.totalDestinations, 288);
@@ -466,8 +471,6 @@ test('[V4-08E.3-01] Wave V4-08E.3 (2/2): 6 Standby, Swap & Quote destinations ac
     { surface: 'BUYER', destId: 'buyer.gate.replacements', legacyTabId: 'standby-replacements' },
     { surface: 'AGENCY', destId: 'agency.dispatch.replacements', legacyTabId: 'standby-replacements' },
     { surface: 'AGENCY', destId: 'agency.jobs.quotes', legacyTabId: 'quote-builder' },
-    { surface: 'AGENCY', destId: 'agency.standby.pool', legacyTabId: 'standby-pool' },
-    { surface: 'WORKER', destId: 'worker.schedule.offers', legacyTabId: 'standby-replacements' },
   ];
 
   for (const { surface, destId, legacyTabId } of expectedTargets) {
@@ -483,23 +486,38 @@ test('[V4-08E.3-01] Wave V4-08E.3 (2/2): 6 Standby, Swap & Quote destinations ac
     assert.equal(resolveDestinationIdToLegacyTab(destId), legacyTabId);
   }
 
+  for (const [surface, destId] of [
+    ['AGENCY', 'agency.standby.pool'],
+    ['WORKER', 'worker.schedule.offers'],
+  ] as const) {
+    const dest = NAVIGATION_MODULES_BY_SURFACE[surface]
+      .flatMap((m) => m.destinations)
+      .find((d) => d.id === destId);
+    assert.ok(dest);
+    assert.equal(dest.capabilityStatus, 'PLANNED_BACKEND');
+    assert.equal(dest.deliveryStatus, 'NOT_AVAILABLE');
+    assert.equal(dest.verificationStatus, 'UNVERIFIED');
+    assert.equal(dest.legacyTabId, undefined);
+  }
+  assert.equal(resolveLegacyTabToDestinationId('AGENCY', 'standby-pool'), null);
+  assert.equal(resolveLegacyTabToDestinationId('WORKER', 'standby-replacements'), null);
+
   const root = process.cwd();
   const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
   assert.ok(shellSrc.includes("import('../components/StandbyReplacementsPanel')"));
   assert.ok(shellSrc.includes("effectiveNavId === 'standby-replacements'"));
   assert.ok(shellSrc.includes("effectiveNavId === 'quote-builder'"));
-  assert.ok(shellSrc.includes("effectiveNavId === 'standby-pool'"));
   assert.ok(shellSrc.includes('<LazyStandbyReplacementsPanel'));
   assert.equal(
-    (shellSrc.match(/id:\s*'standby-replacements'/g) ?? []).length >= 4,
-    true,
-    'ProductShellView must expose standby-replacements nav entries for ADMIN, BUYER, AGENCY, and WORKER'
+    (shellSrc.match(/id:\s*'standby-replacements'/g) ?? []).length,
+    3,
+    'ProductShellView must expose standby-replacements nav entries for ADMIN, BUYER, and AGENCY only'
   );
   assert.ok(shellSrc.includes("id: 'quote-builder'"));
-  assert.ok(shellSrc.includes("id: 'standby-pool'"));
+  assert.equal(shellSrc.includes("id: 'standby-pool'"), false);
 });
 
-test('[V4-08NAV.1-01] Wave V4-08NAV.1: 225/225 pending blueprint & localized customer copy parity with zero wired leakage', async () => {
+test('[V4-08NAV.1-01] Wave V4-08NAV.1: 233/233 pending blueprint & localized customer copy parity with zero wired leakage and 0 VERIFIED', async () => {
   const { PENDING_BLUEPRINTS } = await import('../../engineering/blueprints/pendingBlueprints');
   const {
     PENDING_PUBLIC_BY_ID,
@@ -512,10 +530,11 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 225/225 pending blueprint & localized cus
   const wired = allDestinationsCount(allDests);
 
   assert.equal(allDests.length, 288);
-  assert.equal(wired.length, 63);
-  assert.equal(nonWired.length, 225);
-  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 225);
-  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 225);
+  assert.equal(wired.length, 55);
+  assert.equal(nonWired.length, 233);
+  assert.equal(allDests.filter((d) => d.verificationStatus === 'VERIFIED').length, 0);
+  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 233);
+  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 233);
 
   for (const dest of nonWired) {
     const bp = PENDING_BLUEPRINTS[dest.id as keyof typeof PENDING_BLUEPRINTS];
@@ -546,11 +565,11 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 225/225 pending blueprint & localized cus
 });
 
 test('[V4-08NAV.1-02] Runtime WORKER mobile dock validation and surface pending selectors', () => {
-  assert.equal(getPendingDestinations().length, 225);
-  assert.equal(getPendingDestinations('ADMIN').length, 48);
-  assert.equal(getPendingDestinations('BUYER').length, 51);
-  assert.equal(getPendingDestinations('AGENCY').length, 55);
-  assert.equal(getPendingDestinations('WORKER').length, 38);
+  assert.equal(getPendingDestinations().length, 233);
+  assert.equal(getPendingDestinations('ADMIN').length, 50);
+  assert.equal(getPendingDestinations('BUYER').length, 54);
+  assert.equal(getPendingDestinations('AGENCY').length, 57);
+  assert.equal(getPendingDestinations('WORKER').length, 39);
   assert.equal(getPendingDestinations('PUBLIC').length, 33);
 
   const workerDock = getMobileDockItems('WORKER');
@@ -571,6 +590,18 @@ test('[V4-08NAV.1-02] Runtime WORKER mobile dock validation and surface pending 
         targetNavId: 'spend',
         destinationId: 'buyer.analytics.spend',
         order: 5,
+      },
+    ])
+  );
+  assert.throws(() =>
+    validateMobileDockItems('ADMIN', [
+      {
+        id: 'bad-demoted-approvals',
+        surface: 'ADMIN',
+        label: 'Approvals',
+        targetNavId: 'approvals',
+        destinationId: 'admin.approvals.inbox',
+        order: 3,
       },
     ])
   );
@@ -606,31 +637,40 @@ function allDestinationsCount(allDests: readonly ManifestDestination[]) {
   return allDests.filter((d) => d.deliveryStatus === 'WIRED');
 }
 
-test('[V4-08F.1-01] Wave V4-08F.1 (2/2): 4 Unified Approvals destinations promoted for ADMIN/BUYER/AGENCY while preserving 51/288 counts and WORKER exclusion', () => {
+test('[V4-08F.1-01] Wave V4-08F.1 (2/2): Unified Approvals stays scoped to AGENCY (3 demoted destinations stay NOT_AVAILABLE)', () => {
   const counts = getManifestCounts();
   assert.equal(counts.totalModules, 51);
   assert.equal(counts.totalDestinations, 288);
 
-  const expectedTargets: Array<{ surface: AppSurface; destId: string; legacyTabId: string }> = [
-    { surface: 'ADMIN', destId: 'admin.approvals.history', legacyTabId: 'unified-approvals' },
-    { surface: 'BUYER', destId: 'buyer.approvals.pending-reports', legacyTabId: 'unified-approvals' },
-    { surface: 'BUYER', destId: 'buyer.approvals.history', legacyTabId: 'approval-history' },
-    { surface: 'AGENCY', destId: 'agency.jobs.amendments', legacyTabId: 'unified-approvals' },
-  ];
+  const agencyAmendments = NAVIGATION_MODULES_BY_SURFACE.AGENCY.flatMap((m) => m.destinations).find(
+    (d) => d.id === 'agency.jobs.amendments'
+  );
+  assert.ok(agencyAmendments);
+  assert.equal(agencyAmendments.capabilityStatus, 'API_READY');
+  assert.equal(agencyAmendments.deliveryStatus, 'WIRED');
+  assert.equal(agencyAmendments.verificationStatus, 'UNVERIFIED');
+  assert.equal(agencyAmendments.legacyTabId, 'unified-approvals');
+  assert.equal(resolveLegacyTabToDestinationId('AGENCY', 'unified-approvals'), 'agency.jobs.amendments');
+  assert.equal(resolveDestinationIdToLegacyTab('agency.jobs.amendments'), 'unified-approvals');
 
-  for (const { surface, destId, legacyTabId } of expectedTargets) {
+  for (const [surface, destId] of [
+    ['ADMIN', 'admin.approvals.history'],
+    ['BUYER', 'buyer.approvals.pending-reports'],
+    ['BUYER', 'buyer.approvals.history'],
+  ] as const) {
     const dest = NAVIGATION_MODULES_BY_SURFACE[surface]
       .flatMap((m) => m.destinations)
       .find((d) => d.id === destId);
-    assert.ok(dest, `Missing promoted approvals destination ${destId} on ${surface}`);
-    assert.equal(dest.capabilityStatus, 'API_READY');
-    assert.equal(dest.deliveryStatus, 'WIRED');
+    assert.ok(dest);
+    assert.equal(dest.capabilityStatus, 'PLANNED_BACKEND');
+    assert.equal(dest.deliveryStatus, 'NOT_AVAILABLE');
     assert.equal(dest.verificationStatus, 'UNVERIFIED');
-    assert.equal(dest.legacyTabId, legacyTabId);
-    assert.equal(resolveLegacyTabToDestinationId(surface, legacyTabId), destId);
-    assert.equal(resolveDestinationIdToLegacyTab(destId), legacyTabId);
+    assert.equal(dest.legacyTabId, undefined);
   }
 
+  assert.equal(resolveLegacyTabToDestinationId('ADMIN', 'unified-approvals'), null);
+  assert.equal(resolveLegacyTabToDestinationId('BUYER', 'unified-approvals'), null);
+  assert.equal(resolveLegacyTabToDestinationId('BUYER', 'approval-history'), null);
   assert.equal(resolveLegacyTabToDestinationId('WORKER', 'unified-approvals'), null);
   assert.equal(resolveLegacyTabToDestinationId('WORKER', 'approval-history'), null);
 
@@ -638,20 +678,20 @@ test('[V4-08F.1-01] Wave V4-08F.1 (2/2): 4 Unified Approvals destinations promot
   const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
   assert.ok(shellSrc.includes("import('../components/UnifiedApprovalsPanel')"));
   assert.ok(shellSrc.includes('<LazyUnifiedApprovalsPanel'));
-  assert.ok(shellSrc.includes("user.role !== 'WORKER'"));
+  assert.ok(shellSrc.includes("user.role === 'AGENCY'"));
   assert.equal(
     (shellSrc.match(/id:\s*'unified-approvals'/g) ?? []).length,
-    3,
-    'ProductShellView must expose unified-approvals nav entry only for ADMIN, BUYER, and AGENCY'
+    1,
+    'ProductShellView must expose unified-approvals nav entry only for AGENCY after V4-08BRUTAL demotions'
   );
   assert.equal(
     (shellSrc.match(/id:\s*'approval-history'/g) ?? []).length,
-    1,
-    'ProductShellView must expose approval-history nav entry for BUYER'
+    0,
+    'ProductShellView must not expose demoted approval-history nav entry'
   );
 });
 
-test('[V4-08H.1-01] Wave V4-08H.1 (2/2): 11 Safety, SOS, Appeals & DPDP destinations promoted (63/288 wired) with WORKER dock & role isolation intact', () => {
+test('[V4-08H.1-01] Wave V4-08H.1 (2/2): 11 Safety, SOS, Appeals & DPDP destinations remain wired (55/288 total wired, 0 VERIFIED) with WORKER dock & role isolation intact', () => {
   const counts = getManifestCounts();
   assert.equal(counts.totalModules, 51);
   assert.equal(counts.totalDestinations, 288);
