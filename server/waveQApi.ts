@@ -350,6 +350,158 @@ function parseReadLimit(raw: string | null, fallback = 50, max = 100): number {
   return Math.min(n, max);
 }
 
+const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
+
+export function parseNonNegBigInt(raw: unknown, fieldName: string): bigint {
+  const s = typeof raw === 'bigint' ? raw.toString() : String(raw ?? '').trim();
+  if (!/^[0-9]+$/.test(s)) {
+    throw new SwapDomainError(500, 'INVALID_PAISE_VALUE', `Invalid integer value for ${fieldName}`);
+  }
+  return BigInt(s);
+}
+
+export function bigIntToExactSafeNumber(value: bigint, fieldName: string): number {
+  if (value < 0n || value > MAX_SAFE_BIGINT) {
+    throw new SwapDomainError(
+      500,
+      'PAISE_PRECISION_OVERFLOW',
+      `Exported ${fieldName} exceeds safe integer precision bound`
+    );
+  }
+  return Number(value);
+}
+
+export function computeAccountingExportRowAmounts(row: Record<string, unknown>): {
+  gstRateBps: number;
+  taxablePaise: number;
+  gstPaise: number;
+  totalPaise: number;
+} {
+  const docKind = String(row.doc_kind);
+  const storedRateRaw = row.gst_rate_bps;
+  const storedRate =
+    storedRateRaw !== null && storedRateRaw !== undefined && String(storedRateRaw).trim() !== ''
+      ? parseNonNegBigInt(storedRateRaw, 'gst_rate_bps')
+      : null;
+
+  if (docKind === 'INV') {
+    const taxable = parseNonNegBigInt(row.taxable_paise, 'taxable_paise');
+    const gst = parseNonNegBigInt(row.gst_paise, 'gst_paise');
+    const total = parseNonNegBigInt(row.total_paise, 'total_paise');
+    if (taxable + gst !== total) {
+      throw new SwapDomainError(
+        500,
+        'INVOICE_TOTAL_MISMATCH',
+        'Invoice taxable + gst does not equal total'
+      );
+    }
+    const gstRateBps =
+      storedRate !== null
+        ? storedRate
+        : taxable > 0n
+          ? (gst * 10_000n + taxable / 2n) / taxable
+          : 0n;
+    return {
+      gstRateBps: bigIntToExactSafeNumber(gstRateBps, 'gstRateBps'),
+      taxablePaise: bigIntToExactSafeNumber(taxable, 'taxablePaise'),
+      gstPaise: bigIntToExactSafeNumber(gst, 'gstPaise'),
+      totalPaise: bigIntToExactSafeNumber(total, 'totalPaise'),
+    };
+  }
+
+  const total = parseNonNegBigInt(row.total_paise, 'total_paise');
+  const invTaxable = parseNonNegBigInt(row.inv_taxable_paise, 'inv_taxable_paise');
+  const invGst = parseNonNegBigInt(row.inv_gst_paise, 'inv_gst_paise');
+  const invTotal = parseNonNegBigInt(row.inv_total_paise, 'inv_total_paise');
+  if (invTaxable + invGst !== invTotal) {
+    throw new SwapDomainError(
+      500,
+      'INVOICE_TOTAL_MISMATCH',
+      'Parent invoice taxable + gst does not equal total'
+    );
+  }
+  const gst = invTotal > 0n ? (total * invGst + invTotal / 2n) / invTotal : 0n;
+  const taxable = total - gst;
+  const gstRateBps =
+    storedRate !== null
+      ? storedRate
+      : invTaxable > 0n
+        ? (invGst * 10_000n + invTaxable / 2n) / invTaxable
+        : 0n;
+  return {
+    gstRateBps: bigIntToExactSafeNumber(gstRateBps, 'gstRateBps'),
+    taxablePaise: bigIntToExactSafeNumber(taxable, 'taxablePaise'),
+    gstPaise: bigIntToExactSafeNumber(gst, 'gstPaise'),
+    totalPaise: bigIntToExactSafeNumber(total, 'totalPaise'),
+  };
+}
+
+async function verifyBookingParticipant(
+  c: { query: (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> },
+  tenantId: string,
+  bookingId: string,
+  booking: { buyer_user_id: string; property_id: string },
+  userId: string,
+  role: ProductRole
+): Promise<boolean> {
+  if (role === 'BUYER') {
+    if (String(booking.buyer_user_id).toLowerCase() === userId) {
+      return true;
+    }
+    const callerQ = await c.query(
+      `SELECT property_id
+       FROM atithi_product_v1.users
+       WHERE tenant_id = $1 AND id = $2
+       LIMIT 1`,
+      [tenantId, userId]
+    );
+    const callerPropId = (callerQ.rows[0] as { property_id?: string | null } | undefined)?.property_id;
+    return (
+      callerPropId != null &&
+      String(callerPropId).toLowerCase() === String(booking.property_id).toLowerCase()
+    );
+  }
+  if (role === 'AGENCY') {
+    const agQ = await c.query(
+      `SELECT 1
+       WHERE EXISTS (
+         SELECT 1 FROM atithi_product_v1.worker_shift_assignments
+         WHERE tenant_id = $1 AND booking_id = $2 AND agency_user_id = $3
+           AND status IN ('ACTIVE', 'CONFIRMED')
+       ) OR EXISTS (
+         SELECT 1 FROM atithi_product_v1.shift_quotes
+         WHERE tenant_id = $1 AND booking_id = $2 AND agency_user_id = $3
+           AND status = 'ACCEPTED'
+       ) OR EXISTS (
+         SELECT 1 FROM atithi_product_v1.assignments a
+         JOIN atithi_product_v1.workers w ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
+         WHERE a.tenant_id = $1 AND a.booking_id = $2 AND w.agency_id = $3
+           AND a.status = 'ACCEPTED'
+       )`,
+      [tenantId, bookingId, userId]
+    );
+    return agQ.rows.length > 0;
+  }
+  if (role === 'WORKER') {
+    const wkQ = await c.query(
+      `SELECT 1
+       WHERE EXISTS (
+         SELECT 1 FROM atithi_product_v1.worker_shift_assignments
+         WHERE tenant_id = $1 AND booking_id = $2 AND worker_user_id = $3
+           AND status IN ('ACTIVE', 'CONFIRMED')
+       ) OR EXISTS (
+         SELECT 1 FROM atithi_product_v1.assignments a
+         JOIN atithi_product_v1.workers w ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
+         WHERE a.tenant_id = $1 AND a.booking_id = $2 AND w.user_id = $3
+           AND a.status = 'ACCEPTED'
+       )`,
+      [tenantId, bookingId, userId]
+    );
+    return wkQ.rows.length > 0;
+  }
+  return false;
+}
+
 export async function handleWaveQRequest(
   req: IncomingMessage,
   res: ServerResponse,
@@ -1061,7 +1213,7 @@ export async function handleWaveQRequest(
           { tenantId: principal.tenantId, role: ctx.txRole },
           async (c) => {
             const bQ = await c.query(
-              `SELECT buyer_user_id, property_id, status
+              `SELECT buyer_user_id, property_id, status, ends_at::text AS ends_at_text
                FROM atithi_product_v1.bookings
                WHERE tenant_id = $1 AND id = $2
                LIMIT 1`,
@@ -1074,124 +1226,87 @@ export async function handleWaveQRequest(
               buyer_user_id: string;
               property_id: string;
               status: string;
+              ends_at_text: string;
             };
-            if (booking.status !== 'CLOSED') {
+
+            if (booking.status === 'CANCELLED') {
               throw new SwapDomainError(
                 409,
-                'SHIFT_NOT_COMPLETED',
-                'Ratings may only be submitted after the booking shift is completed (CLOSED)'
+                'BOOKING_CANCELLED',
+                'Cancelled bookings cannot be rated'
               );
             }
 
-            const checkUserParticipated = async (
-              userId: string,
-              role: ProductRole,
-              userPropertyId: string | null | undefined
-            ): Promise<boolean> => {
-              if (role === 'BUYER') {
-                if (String(booking.buyer_user_id).toLowerCase() === userId.toLowerCase()) {
-                  return true;
-                }
-                return (
-                  userPropertyId != null &&
-                  String(userPropertyId).toLowerCase() === String(booking.property_id).toLowerCase()
-                );
-              }
-              if (role === 'AGENCY') {
-                const agQ = await c.query(
-                  `SELECT 1
-                   WHERE EXISTS (
-                     SELECT 1 FROM atithi_product_v1.worker_shift_assignments
-                     WHERE tenant_id = $1
-                       AND booking_id = $2
-                       AND agency_user_id = $3
-                       AND status IN ('ACTIVE', 'CONFIRMED')
-                   ) OR EXISTS (
-                     SELECT 1 FROM atithi_product_v1.shift_quotes
-                     WHERE tenant_id = $1
-                       AND booking_id = $2
-                       AND agency_user_id = $3
-                       AND status = 'ACCEPTED'
-                   )`,
-                  [principal.tenantId, bookingId, userId]
-                );
-                return agQ.rows.length > 0;
-              }
-              if (role === 'WORKER') {
-                const wkQ = await c.query(
-                  `SELECT 1
-                   WHERE EXISTS (
-                     SELECT 1 FROM atithi_product_v1.worker_shift_assignments
-                     WHERE tenant_id = $1
-                       AND booking_id = $2
-                       AND worker_user_id = $3
-                       AND status IN ('ACTIVE', 'CONFIRMED')
-                   ) OR EXISTS (
-                     SELECT 1
-                     FROM atithi_product_v1.assignments a
-                     JOIN atithi_product_v1.workers w
-                       ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
-                     WHERE a.tenant_id = $1
-                       AND a.booking_id = $2
-                       AND w.user_id = $3
-                       AND a.status = 'ACCEPTED'
-                   )`,
-                  [principal.tenantId, bookingId, userId]
-                );
-                return wkQ.rows.length > 0;
-              }
-              return false;
-            };
-
+            // Enforce participation before/or alongside completion so non-participants still fail 403 FORBIDDEN cleanly
             if (principal.role !== 'ADMIN') {
-              let callerPropId: string | null = null;
-              if (principal.role === 'BUYER') {
-                const callerQ = await c.query(
-                  `SELECT property_id
-                   FROM atithi_product_v1.users
-                   WHERE tenant_id = $1 AND id = $2
-                   LIMIT 1`,
-                  [principal.tenantId, principal.userId]
-                );
-                const rawProp = (callerQ.rows[0] as { property_id?: string | null } | undefined)?.property_id;
-                callerPropId = rawProp == null ? null : String(rawProp);
-              }
-              const participated = await checkUserParticipated(
+              const participated = await verifyBookingParticipant(
+                c,
+                principal.tenantId,
+                bookingId,
+                booking,
                 principal.userId,
-                principal.role,
-                callerPropId
+                principal.role
               );
               if (!participated) {
                 throw new SwapDomainError(
                   403,
                   'FORBIDDEN',
-                  'Only booking participants or ADMIN may submit ratings for this booking'
+                  'Only verified booking participants or ADMIN may submit ratings for this booking'
                 );
               }
             }
 
+            const endsAtMs = Date.parse(booking.ends_at_text);
+            const hasEndedWindow =
+              Number.isFinite(endsAtMs) &&
+              endsAtMs <= Date.now() &&
+              (booking.status === 'ALLOCATED' || booking.status === 'IN_PROGRESS');
+            let shiftCompleted =
+              booking.status === 'RECONCILING' ||
+              booking.status === 'CLOSED' ||
+              hasEndedWindow;
+            if (!shiftCompleted && booking.status !== 'OPEN') {
+              const scQ = await c.query(
+                `SELECT 1
+                 FROM atithi_product_v1.finance_shift_closes
+                 WHERE tenant_id = $1 AND booking_id = $2
+                 LIMIT 1`,
+                [principal.tenantId, bookingId]
+              );
+              shiftCompleted = scQ.rows.length > 0;
+            }
+            if (!shiftCompleted) {
+              throw new SwapDomainError(
+                409,
+                'SHIFT_NOT_COMPLETED',
+                'Ratings can only be submitted after shift completion or reconciliation'
+              );
+            }
+
             const uQ = await c.query(
-              `SELECT role, property_id
-               FROM atithi_product_v1.users
-               WHERE tenant_id = $1 AND id = $2
-               LIMIT 1`,
+              `SELECT role FROM atithi_product_v1.users WHERE tenant_id = $1 AND id = $2 LIMIT 1`,
               [principal.tenantId, rateeUserId]
             );
             if (uQ.rows.length === 0) {
               throw new SwapDomainError(404, 'RATEE_NOT_FOUND', 'Ratee user not found in tenant');
             }
-            const rateeRow = uQ.rows[0] as { role: ProductRole; property_id?: string | null };
-            const rateeParticipated = await checkUserParticipated(
-              rateeUserId,
-              rateeRow.role,
-              rateeRow.property_id
-            );
-            if (!rateeParticipated) {
-              throw new SwapDomainError(
-                403,
-                'RATEE_NOT_PARTICIPANT',
-                'Ratee user did not participate in this completed booking shift'
+            const rateeRole = String((uQ.rows[0] as { role: string }).role) as ProductRole;
+            if (rateeRole !== 'ADMIN') {
+              const rateeParticipated = await verifyBookingParticipant(
+                c,
+                principal.tenantId,
+                bookingId,
+                booking,
+                rateeUserId,
+                rateeRole
               );
+              if (!rateeParticipated) {
+                throw new SwapDomainError(
+                  403,
+                  'RATEE_NOT_PARTICIPANT',
+                  'Ratee user did not participate in this booking'
+                );
+              }
             }
             const ins = await c.query(
               `INSERT INTO atithi_product_v1.shift_ratings
@@ -1277,9 +1392,13 @@ export async function handleWaveQRequest(
                  gi.invoice_number,
                  gi.issue_date::text AS issue_date_text,
                  gi.sac_code,
+                 gi.gst_rate_bps::text AS gst_rate_bps,
                  gi.taxable_paise::text AS taxable_paise,
                  gi.gst_paise::text AS gst_paise,
                  gi.total_paise::text AS total_paise,
+                 gi.taxable_paise::text AS inv_taxable_paise,
+                 gi.gst_paise::text AS inv_gst_paise,
+                 gi.total_paise::text AS inv_total_paise,
                  NULL::text AS reference_invoice_number,
                  NULL::text AS reason
                FROM atithi_product_v1.gst_invoices gi
@@ -1294,9 +1413,13 @@ export async function handleWaveQRequest(
                  gn.note_number AS invoice_number,
                  gn.issue_date::text AS issue_date_text,
                  gi.sac_code,
-                 gn.amount_paise::text AS taxable_paise,
-                 '0'::text AS gst_paise,
+                 gi.gst_rate_bps::text AS gst_rate_bps,
+                 NULL::text AS taxable_paise,
+                 NULL::text AS gst_paise,
                  gn.amount_paise::text AS total_paise,
+                 gi.taxable_paise::text AS inv_taxable_paise,
+                 gi.gst_paise::text AS inv_gst_paise,
+                 gi.total_paise::text AS inv_total_paise,
                  gi.invoice_number AS reference_invoice_number,
                  gn.reason
                FROM atithi_product_v1.gst_adjustment_notes gn
@@ -1309,28 +1432,17 @@ export async function handleWaveQRequest(
             params
           );
           return (q.rows as Record<string, unknown>[]).map((r) => {
-            const docKind = String(r.doc_kind) as 'INV' | 'CN' | 'DN';
-            const taxableBig = BigInt(String(r.taxable_paise ?? '0'));
-            const gstBig = BigInt(String(r.gst_paise ?? '0'));
-            const totalBig = BigInt(String(r.total_paise ?? '0'));
-            const gstRateBpsBig =
-              docKind === 'INV' && taxableBig > 0n
-                ? (gstBig * 10000n + taxableBig / 2n) / taxableBig
-                : 0n;
-            const gstRateBps =
-              gstRateBpsBig <= BigInt(Number.MAX_SAFE_INTEGER)
-                ? Number(gstRateBpsBig)
-                : gstRateBpsBig.toString(10);
+            const amounts = computeAccountingExportRowAmounts(r);
             return {
-              docKind,
+              docKind: String(r.doc_kind) as 'INV' | 'CN' | 'DN',
               fyCode: String(r.fy_code),
               invoiceNumber: String(r.invoice_number),
               issueDate: String(r.issue_date_text),
               sacCode: String(r.sac_code),
-              gstRateBps,
-              taxablePaise: taxableBig.toString(10),
-              gstPaise: gstBig.toString(10),
-              totalPaise: totalBig.toString(10),
+              gstRateBps: amounts.gstRateBps,
+              taxablePaise: amounts.taxablePaise,
+              gstPaise: amounts.gstPaise,
+              totalPaise: amounts.totalPaise,
               referenceInvoiceNumber:
                 r.reference_invoice_number == null ? null : String(r.reference_invoice_number),
               reason: r.reason == null ? null : String(r.reason),
@@ -1339,13 +1451,17 @@ export async function handleWaveQRequest(
         }
       );
       sendOk(res, 200, {
-        source: 'PG16_LIVE',
+        source: 'DB_QUERY',
         note: TALLY_EXPORT_NOTE,
         workerFeePaise: 0,
         rowCount: rows.length,
         rows,
       });
     } catch (err) {
+      if (err instanceof SwapDomainError) {
+        sendErr(res, err.status, err.code, err.message);
+        return true;
+      }
       const mapped = mapPgError(err);
       sendErr(res, mapped.status, mapped.code, mapped.error);
     }

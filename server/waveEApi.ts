@@ -720,6 +720,16 @@ export async function handleWaveERequest(
           return true;
         }
         const fyCode = deriveIndianFyCode(input.issueDate);
+        const directInvoiceHeldPending035 = true;
+        if (directInvoiceHeldPending035) {
+          sendErr(
+            res,
+            503,
+            'FEATURE_HELD_PENDING_035',
+            'Direct single-admin GST invoice creation lacks Maker!=Checker approval and step-up MFA (held pending migration 035).'
+          );
+          return true;
+        }
         const pool = await requireSafePool(res, ctx);
         if (!pool) return true;
 
@@ -865,6 +875,16 @@ export async function handleWaveERequest(
           return true;
         }
         const fyCode = deriveIndianFyCode(input.issueDate);
+        const adjustmentNoteHeldPending035 = true;
+        if (adjustmentNoteHeldPending035) {
+          sendErr(
+            res,
+            503,
+            'FEATURE_HELD_PENDING_035',
+            'GST adjustment note issuance is held pending migration 035 multi-party approval and GST split schema.'
+          );
+          return true;
+        }
         const pool = await requireSafePool(res, ctx);
         if (!pool) return true;
 
@@ -884,22 +904,19 @@ export async function handleWaveERequest(
             return { kind: 'note_before_invoice' as const };
           }
 
-          // Serialize concurrent CN/DN issuances against this invoice using canonical :inv: namespace
+          // Serialize both CN and DN issuances with 64-bit hashtextextended lock and cap cumulative totals.
           await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
-            `${principal.tenantId}:inv:${input.invoiceId.toLowerCase()}`,
+            `gst_notes:${principal.tenantId}:inv:${input.invoiceId.toLowerCase()}`,
           ]);
-
-          if (input.noteKind === 'CN') {
-            const sumQ = await client.query(
-              `SELECT COALESCE(SUM(amount_paise), 0)::text AS cn_total_paise
-               FROM atithi_product_v1.gst_adjustment_notes
-               WHERE invoice_id = $1 AND note_kind = 'CN'`,
-              [input.invoiceId.toLowerCase()]
-            );
-            const existingCnPaise = BigInt(String(sumQ.rows[0]?.cn_total_paise ?? '0'));
-            if (existingCnPaise + BigInt(input.amountPaise) > invoiceTotalPaise) {
-              return { kind: 'exceeds_invoice' as const };
-            }
+          const sumQ = await client.query(
+            `SELECT COALESCE(SUM(amount_paise), 0)::text AS kind_total_paise
+             FROM atithi_product_v1.gst_adjustment_notes
+             WHERE invoice_id = $1 AND note_kind = $2`,
+            [input.invoiceId.toLowerCase(), input.noteKind]
+          );
+          const existingKindPaise = BigInt(String(sumQ.rows[0]?.kind_total_paise ?? '0'));
+          if (existingKindPaise + BigInt(input.amountPaise) > invoiceTotalPaise) {
+            return { kind: 'exceeds_invoice' as const };
           }
 
           const noteNumber = await nextRule46Serial(client, principal.tenantId, fyCode, input.noteKind);
@@ -1110,12 +1127,23 @@ export async function handleWaveERequest(
           referenceNote: cleanNote,
         });
 
+        const creditMutationHeldPending035 = true;
+        if (creditMutationHeldPending035) {
+          sendErr(
+            res,
+            503,
+            'FEATURE_HELD_PENDING_035',
+            'Service credit ledger mutations lack Maker!=Checker approval and step-up MFA (held pending migration 035).'
+          );
+          return true;
+        }
+
         const pool = await requireSafePool(res, ctx);
         if (!pool) return true;
 
         const txRes = await withTenantTx(pool, txCtx, async (client) => {
           // Serialize all mutations for this org wallet to guarantee balance >= 0 under concurrency
-          await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
+          await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
             `credits:${principal.tenantId}:${targetOrgUserId}`,
           ]);
 

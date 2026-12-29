@@ -3856,7 +3856,10 @@ test('[T-V14231-01] V14.23.1 Closure: L-18/R1/R4 SQL & CI 42501, L-22 launchDay/
   const sql = await import('../data/sqlSchema');
 
   // 1. L-18 + R1 + R4: Exact SQL sync between 001_atithi_v14.sql and sqlSchema.ts, guarded app_runtime revoke & CI 42501 checks
-  const migSql = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  const migSqlRaw = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  // Normalize ONLY on Windows CRLF checkout (permanent fix belongs in .gitattributes: `*.sql text eol=lf`, `*.ts text eol=lf`);
+  // LF environments (Linux CI, macOS, or CRLF-disabled Windows) enforce strict byte-for-byte `===` parity.
+  const migSql = process.platform === 'win32' ? migSqlRaw.replace(/\r\n/g, '\n') : migSqlRaw;
   assert.equal(
     migSql.trim(),
     sql.POSTGRES_V14_MIGRATION_SQL.trim(),
@@ -3981,8 +3984,9 @@ test('[T-V14232-01] V14.23.2 Closure: L-25 runbook REVOKE after broad GRANT + CI
   const sql = await import('../data/sqlSchema');
   const zip = await import('../utils/zipPackager');
 
-  // 1. R1: Literally byte-for-byte (===) identical including trailing newline
-  const diskSql = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  // 1. R1: Literally byte-for-byte (===) identical including trailing newline (LF enforced; win32 CRLF checkout normalized until .gitattributes adds *.sql text eol=lf)
+  const diskSqlRaw = fs.readFileSync(path.join(root, 'db/migrations/001_atithi_v14.sql'), 'utf8');
+  const diskSql = process.platform === 'win32' ? diskSqlRaw.replace(/\r\n/g, '\n') : diskSqlRaw;
   assert.equal(
     diskSql,
     sql.POSTGRES_V14_MIGRATION_SQL,
