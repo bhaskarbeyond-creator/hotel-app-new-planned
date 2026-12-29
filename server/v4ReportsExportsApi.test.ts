@@ -148,6 +148,7 @@ test('[V4-09B-SQL-01] Migration 036_v4_09b_reports_exports.sql creates 5 idempot
   assert.match(sql, /CHECK\s*\(\s*cohort_size\s*>=\s*5\s*\)/i);
   assert.match(sql, /CHECK\s*\(\s*metric_denominator\s+IS\s+NULL\s+OR\s+metric_denominator\s*>=\s*5\s*\)/i);
   assert.match(sql, /metric_numerator\s*<=\s*metric_denominator/i);
+  assert.match(sql, /ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+frozen_csv_body\s+TEXT\s+NULL/i);
 });
 
 test('[V4-09B-PRIVACY-01] M3 k>=5 band-only suppression enforces k>=5 floor and never coerces unknown/suppressed to zero', () => {
@@ -382,6 +383,8 @@ test('[V4-09B-CSV-01] papaparse escapeFormulae + multiline pre-escaping neutrali
 // ---------------------------------------------------------------------------
 // Offline Ephemeral HTTP Server + In-Memory QueryablePool Stub
 // ---------------------------------------------------------------------------
+const fakePoolJobsByPool = new WeakMap<QueryablePool, Array<Record<string, unknown>>>();
+
 function createFakeReportPool(roleRow = { rolsuper: false, rolbypassrls: false }): QueryablePool {
   const revisions: Array<Record<string, unknown>> = [];
   const schedules: Array<Record<string, unknown>> = [];
@@ -624,6 +627,7 @@ function createFakeReportPool(roleRow = { rolsuper: false, rolbypassrls: false }
         suppCount,
         unkCount,
         digest,
+        frozenCsvBody,
         reqBy,
         reqRole,
         idemKey,
@@ -642,6 +646,7 @@ function createFakeReportPool(roleRow = { rolsuper: false, rolbypassrls: false }
         suppressed_bucket_count: suppCount,
         unknown_bucket_count: unkCount,
         digest_sha256: digest,
+        frozen_csv_body: frozenCsvBody,
         requested_by_user_id: reqBy,
         requested_by_role: reqRole,
         idempotency_key: idemKey,
@@ -687,7 +692,7 @@ function createFakeReportPool(roleRow = { rolsuper: false, rolbypassrls: false }
     throw new Error(`Unhandled SQL in stub: ${normalized}`);
   };
 
-  return {
+  const pool: QueryablePool = {
     async query(text: string, values?: unknown[]) {
       return runQuery(text, values) as never;
     },
@@ -701,6 +706,8 @@ function createFakeReportPool(roleRow = { rolsuper: false, rolbypassrls: false }
     },
     async end() {},
   };
+  fakePoolJobsByPool.set(pool, jobs);
+  return pool;
 }
 
 async function createBearerSession(ctx: ProductApiContext, role: ProductRole, userId: string): Promise<string> {
@@ -1161,7 +1168,7 @@ test('[V4-09B-HTTP-03] POST /source-events rejects cohortSize=3, denominator<5, 
   }
 });
 
-test('[V4-09B-HTTP-04] Pack-C hardening: omits exact cohortSize on POST create, omits bucket counts on GET/POST jobs, applies city_code filter on download, and returns 409 DIGEST_MISMATCH on tamper/mismatch', async () => {
+test('[V4-09B-HTTP-04] Pack-C/C4 hardening: omits exact cohortSize & bucket counts, freezes export artifact across later inserts, rejects mismatched ?cityCode= with 400 CITY_SCOPE_MISMATCH, and returns 409 DIGEST_MISMATCH on tampered frozen body', async () => {
   const pool = createFakeReportPool();
   clearReportsExportsRestrictedDbRoleCacheForPool(pool);
   const { server, productApiCtx } = createHarness(pool);
@@ -1254,9 +1261,30 @@ test('[V4-09B-HTTP-04] Pack-C hardening: omits exact cohortSize on POST create, 
       }),
     });
     assert.equal(jobRes.status, 201);
-    const createdJob = (await jobRes.json()) as { job: Record<string, unknown> & { id: string } };
+    const createdJob = (await jobRes.json()) as {
+      job: Record<string, unknown> & { id: string };
+      csvPreview: string;
+    };
     assert.equal('suppressedBucketCount' in createdJob.job, false);
     assert.equal('unknownBucketCount' in createdJob.job, false);
+
+    // Also create an all-cities job (no cityCode) to verify ?cityCode=BLR returns 400 CITY_SCOPE_MISMATCH
+    const allCitiesJobRes = await fetch(`http://127.0.0.1:${port}/api/v1/reports-exports/jobs`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${adminToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        exportRef: 'RPT-EXP-ALLCITY',
+        reportKey: 'admin.reports.fill-rate',
+        exportFormat: 'CSV',
+        windowDays: 30,
+        idempotencyKey: 'exp-packc-all-1',
+      }),
+    });
+    assert.equal(allCitiesJobRes.status, 201);
+    const allCitiesJob = (await allCitiesJobRes.json()) as { job: { id: string }; csvPreview: string };
 
     // GET /jobs omits suppressedBucketCount and unknownBucketCount
     const listJobsRes = await fetch(`http://127.0.0.1:${port}/api/v1/reports-exports/jobs?surface=ADMIN`, {
@@ -1268,27 +1296,42 @@ test('[V4-09B-HTTP-04] Pack-C hardening: omits exact cohortSize on POST create, 
     assert.equal('suppressedBucketCount' in listed.items[0], false);
     assert.equal('unknownBucketCount' in listed.items[0], false);
 
-    // Download without cityCode recovers HYD scope -> 200 OK & contains HYD only (zero BLR rows)
+    // Download without cityCode or with matching ?cityCode=HYD recovers HYD scope -> 200 OK & HYD only
     const dlHydOk = await fetch(
       `http://127.0.0.1:${port}/api/v1/reports-exports/download?jobId=${createdJob.job.id}`,
       { headers: { Authorization: `Bearer ${adminToken}` } }
     );
     assert.equal(dlHydOk.status, 200);
     const hydCsv = await dlHydOk.text();
+    assert.equal(hydCsv, createdJob.csvPreview);
     assert.match(hydCsv, /HYD/);
     assert.equal(hydCsv.includes('BLR'), false);
 
-    // Download with mismatched ?cityCode=BLR fails digest verification with 409 DIGEST_MISMATCH
+    const dlMatchingCity = await fetch(
+      `http://127.0.0.1:${port}/api/v1/reports-exports/download?jobId=${createdJob.job.id}&cityCode=HYD`,
+      { headers: { Authorization: `Bearer ${adminToken}` } }
+    );
+    assert.equal(dlMatchingCity.status, 200);
+    assert.equal(await dlMatchingCity.text(), createdJob.csvPreview);
+
+    // (b) Mismatched ?cityCode=BLR on a HYD job (and on an all-cities job) returns 400 CITY_SCOPE_MISMATCH
     const dlCityMismatch = await fetch(
       `http://127.0.0.1:${port}/api/v1/reports-exports/download?jobId=${createdJob.job.id}&cityCode=BLR`,
       { headers: { Authorization: `Bearer ${adminToken}` } }
     );
-    assert.equal(dlCityMismatch.status, 409);
+    assert.equal(dlCityMismatch.status, 400);
     const cityMismatchErr = (await dlCityMismatch.json()) as { code: string };
-    assert.equal(cityMismatchErr.code, 'DIGEST_MISMATCH');
+    assert.equal(cityMismatchErr.code, 'CITY_SCOPE_MISMATCH');
 
-    // Mutate underlying HYD source data after job creation -> download fails with 409 DIGEST_MISMATCH
-    const postDriftRes = await fetch(`http://127.0.0.1:${port}/api/v1/reports-exports/source-events`, {
+    const dlAllCityMismatch = await fetch(
+      `http://127.0.0.1:${port}/api/v1/reports-exports/download?jobId=${allCitiesJob.job.id}&cityCode=BLR`,
+      { headers: { Authorization: `Bearer ${adminToken}` } }
+    );
+    assert.equal(dlAllCityMismatch.status, 400);
+    assert.equal(((await dlAllCityMismatch.json()) as { code: string }).code, 'CITY_SCOPE_MISMATCH');
+
+    // (a) Adding 1 new HYD row after job creation does NOT break downloading earlier frozen job (200 + exact original bytes!)
+    const postLaterHydRes = await fetch(`http://127.0.0.1:${port}/api/v1/reports-exports/source-events`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${adminToken}`,
@@ -1300,23 +1343,38 @@ test('[V4-09B-HTTP-04] Pack-C hardening: omits exact cohortSize on POST create, 
         metricDate: '2026-12-27',
         cityCode: 'HYD',
         roleTag: 'CAPTAIN',
-        bucketCohortKey: 'HYD_DRIFT_EXTRA',
+        bucketCohortKey: 'HYD_LATER_EXTRA',
         cohortSize: 9,
         metricNumerator: 8,
         metricDenominator: 9,
         amountPaise: 900_000,
-        idempotencyKey: 'src-packc-drift-1',
+        idempotencyKey: 'src-packc-later-1',
       }),
     });
-    assert.equal(postDriftRes.status, 201);
+    assert.equal(postLaterHydRes.status, 201);
 
-    const dlDriftRes = await fetch(
+    const dlAfterInsertRes = await fetch(
       `http://127.0.0.1:${port}/api/v1/reports-exports/download?jobId=${createdJob.job.id}`,
       { headers: { Authorization: `Bearer ${adminToken}` } }
     );
-    assert.equal(dlDriftRes.status, 409);
-    const driftErr = (await dlDriftRes.json()) as { code: string };
-    assert.equal(driftErr.code, 'DIGEST_MISMATCH');
+    assert.equal(dlAfterInsertRes.status, 200);
+    const afterInsertCsv = await dlAfterInsertRes.text();
+    assert.equal(afterInsertCsv, createdJob.csvPreview);
+    assert.equal(afterInsertCsv.includes('HYD_LATER_EXTRA'), false);
+
+    // (c) Tampered frozen body returns 409 DIGEST_MISMATCH
+    const storedJobs = fakePoolJobsByPool.get(pool) ?? [];
+    const targetJob = storedJobs.find((j) => j.id === createdJob.job.id);
+    assert.ok(targetJob, 'Expected stored job record in fake pool');
+    targetJob.frozen_csv_body = `${String(targetJob.frozen_csv_body ?? '')}\r\ntampered,row`;
+
+    const dlTamperedRes = await fetch(
+      `http://127.0.0.1:${port}/api/v1/reports-exports/download?jobId=${createdJob.job.id}`,
+      { headers: { Authorization: `Bearer ${adminToken}` } }
+    );
+    assert.equal(dlTamperedRes.status, 409);
+    const tamperErr = (await dlTamperedRes.json()) as { code: string };
+    assert.equal(tamperErr.code, 'DIGEST_MISMATCH');
   } finally {
     await new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
   }
@@ -1427,6 +1485,7 @@ test('[V4-09B-PANELS-01] Admin (5), Buyer (7), and Agency (2) report panels cove
 // P0-5: Real PostgreSQL 16 Verification (explicitly skipped when DATABASE_URL unset)
 // ---------------------------------------------------------------------------
 const DATABASE_URL = process.env.DATABASE_URL?.trim() ?? '';
+const MIGRATION_DATABASE_URL = process.env.MIGRATION_DATABASE_URL?.trim() || DATABASE_URL;
 const pgSkipReason = DATABASE_URL ? false : 'DATABASE_URL not set (runs in CI PostgreSQL 16 job)';
 
 test(
@@ -1434,12 +1493,16 @@ test(
   { skip: pgSkipReason },
   async () => {
     const pool = createPgPool({ connectionString: DATABASE_URL });
+    const migrationPool =
+      MIGRATION_DATABASE_URL === DATABASE_URL
+        ? pool
+        : createPgPool({ connectionString: MIGRATION_DATABASE_URL });
     clearReportsExportsRestrictedDbRoleCacheForPool(pool);
     const TENANT_B = 'c4000000-0000-4000-8000-0000000000b2';
     try {
       const sql = fs.readFileSync(MIGRATION_PATH, 'utf8');
-      await pool.query(sql);
-      await pool.query(sql);
+      await migrationPool.query(sql);
+      await migrationPool.query(sql);
 
       // cohort_size = 3 MUST be rejected by CHECK constraint (23514)
       await assert.rejects(
@@ -1556,6 +1619,9 @@ test(
         );
       }
     } finally {
+      if (migrationPool !== pool) {
+        await migrationPool.end();
+      }
       await pool.end();
     }
   }

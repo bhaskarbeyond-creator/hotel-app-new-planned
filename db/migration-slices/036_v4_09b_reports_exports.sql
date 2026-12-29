@@ -129,6 +129,7 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.report_export_jobs (
   suppressed_bucket_count INT NOT NULL DEFAULT 0 CHECK (suppressed_bucket_count >= 0),
   unknown_bucket_count    INT NOT NULL DEFAULT 0 CHECK (unknown_bucket_count >= 0),
   digest_sha256           TEXT NOT NULL CHECK (digest_sha256 ~ '^[0-9a-f]{64}$'),
+  frozen_csv_body         TEXT NULL,
   requested_by_user_id    UUID NOT NULL,
   requested_by_role       TEXT NOT NULL CHECK (requested_by_role IN ('ADMIN', 'BUYER', 'AGENCY')),
   idempotency_key         TEXT NOT NULL CHECK (char_length(btrim(idempotency_key)) BETWEEN 1 AND 128),
@@ -139,6 +140,15 @@ CREATE TABLE IF NOT EXISTS atithi_product_v1.report_export_jobs (
   CONSTRAINT uq_report_export_jobs_idem
     UNIQUE (tenant_id, requested_by_user_id, idempotency_key)
 );
+
+-- Upgrade pre-existing report_export_jobs tables idempotently on double-apply
+DO $$
+BEGIN
+  IF to_regclass('atithi_product_v1.report_export_jobs') IS NOT NULL THEN
+    ALTER TABLE atithi_product_v1.report_export_jobs
+      ADD COLUMN IF NOT EXISTS frozen_csv_body TEXT NULL;
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_report_export_jobs_keyset
   ON atithi_product_v1.report_export_jobs (tenant_id, surface, created_at DESC, id DESC);

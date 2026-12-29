@@ -1196,11 +1196,11 @@ export async function handleV4ReportsExportsRequest(
             `INSERT INTO atithi_product_v1.report_export_jobs (
                 tenant_id, export_ref, report_key, surface, export_format, window_days,
                 k_anonymity_min, suppression_mode, row_count, suppressed_bucket_count,
-                unknown_bucket_count, digest_sha256, requested_by_user_id,
+                unknown_bucket_count, digest_sha256, frozen_csv_body, requested_by_user_id,
                 requested_by_role, idempotency_key
               ) VALUES (
-                $1::uuid, $2, $3, $4, $5, $6, 5, 'BAND_ONLY', $7, $8, $9, $10,
-                $11::uuid, $12, $13
+                $1::uuid, $2, $3, $4, $5, $6, 5, 'BAND_ONLY', $7, $8, $9, $10, $11,
+                $12::uuid, $13, $14
               )
               RETURNING id, created_at::text AS created_at`,
             [
@@ -1214,6 +1214,7 @@ export async function handleV4ReportsExportsRequest(
               csvPayload.suppressedBucketCount,
               csvPayload.unknownBucketCount,
               csvPayload.sha256Hex,
+              csvPayload.csv,
               principal.userId,
               principal.role,
               parsed.data.idempotencyKey,
@@ -1286,8 +1287,10 @@ export async function handleV4ReportsExportsRequest(
       sendErr(res, 400, 'INVALID_JOB_ID', 'jobId must be a valid UUID');
       return true;
     }
-    const rawDownloadCity = url.searchParams.get('cityCode')?.trim().toUpperCase() ?? null;
-    if (rawDownloadCity && !CITY_CODE_REGEX.test(rawDownloadCity)) {
+    const rawCityParam = url.searchParams.get('cityCode');
+    const rawDownloadCity =
+      rawCityParam !== null && rawCityParam.trim() !== '' ? rawCityParam.trim().toUpperCase() : null;
+    if (rawCityParam !== null && (!rawDownloadCity || !CITY_CODE_REGEX.test(rawDownloadCity))) {
       sendErr(res, 400, 'INVALID_CITY_CODE', 'Invalid cityCode parameter');
       return true;
     }
@@ -1303,7 +1306,9 @@ export async function handleV4ReportsExportsRequest(
             report_key: string;
             surface: ReportSurface;
             window_days: number;
+            row_count: number;
             digest_sha256: string;
+            frozen_csv_body: string | null;
             generated_note?: string | null;
           }>(
             `SELECT id,
@@ -1311,7 +1316,9 @@ export async function handleV4ReportsExportsRequest(
                     report_key,
                     surface,
                     window_days,
+                    row_count,
                     digest_sha256,
+                    frozen_csv_body,
                     (
                       SELECT e.note_safe
                         FROM atithi_product_v1.report_export_events e
@@ -1336,65 +1343,88 @@ export async function handleV4ReportsExportsRequest(
             return { found: true as const, forbidden: true as const, error: perm.error };
           }
 
-          const spec = REPORT_CATALOG_BY_KEY.get(job.report_key);
-          const sourceDomain = spec?.sourceDomain ?? 'FILL_RATE';
           const storedCityMatch = /;\s*city=([A-Z0-9_-]{2,16})/i.exec(job.generated_note ?? '');
-          const effectiveCityCode =
-            rawDownloadCity ?? (storedCityMatch ? storedCityMatch[1].toUpperCase() : null);
+          const storedCityCode = storedCityMatch ? storedCityMatch[1].toUpperCase() : null;
 
-          const srcRes = await client.query<{
-            bucket_cohort_key: string;
-            metric_date: string;
-            city_code: string;
-            role_tag: string;
-            cohort_size: number;
-            metric_numerator: string | null;
-            metric_denominator: string | null;
-            amount_paise: string | null;
-          }>(
-            `SELECT bucket_cohort_key,
-                    to_char(metric_date, 'YYYY-MM-DD') AS metric_date,
-                    city_code,
-                    role_tag,
-                    cohort_size,
-                    metric_numerator,
-                    metric_denominator,
-                    amount_paise
-               FROM atithi_product_v1.report_source_events
-              WHERE tenant_id = $1::uuid
-                AND source_domain = $2
-                AND surface = $3
-                AND metric_date >= ((now() AT TIME ZONE 'Asia/Kolkata')::date - ($4::int - 1))
-                AND ($5::text IS NULL OR city_code = $5)
-              ORDER BY metric_date DESC, created_at DESC, id DESC
-              LIMIT ${EXPORT_MAX_ROWS + 1}`,
-            [principal.tenantId, sourceDomain, job.surface, job.window_days, effectiveCityCode]
-          );
+          if (rawDownloadCity !== null && rawDownloadCity !== storedCityCode) {
+            return {
+              found: true as const,
+              forbidden: false as const,
+              cityScopeMismatch: true as const,
+            };
+          }
 
-          const truncated = srcRes.rows.length > EXPORT_MAX_ROWS;
-          const boundedRows = truncated ? srcRes.rows.slice(0, EXPORT_MAX_ROWS) : srcRes.rows;
+          let csvToServe: string;
+          let computedShaHex: string;
+          let rowCountForAudit: number;
+          let truncatedForAudit: boolean;
 
-          const observations: RawCohortObservation[] = boundedRows.map((r) => ({
-            bucketKey: r.bucket_cohort_key,
-            metricDate: r.metric_date,
-            cityCode: r.city_code,
-            roleTag: r.role_tag,
-            cohortSize: typeof r.cohort_size === 'number' ? r.cohort_size : Number(r.cohort_size),
-            metricNumerator: r.metric_numerator === null ? null : Number(r.metric_numerator),
-            metricDenominator: r.metric_denominator === null ? null : Number(r.metric_denominator),
-            amountPaise: r.amount_paise === null ? null : Number(r.amount_paise),
-          }));
+          if (typeof job.frozen_csv_body === 'string') {
+            csvToServe = job.frozen_csv_body;
+            computedShaHex = crypto.createHash('sha256').update(csvToServe, 'utf8').digest('hex');
+            rowCountForAudit = Number(job.row_count ?? 0);
+            truncatedForAudit = /;\s*truncated at 500/i.test(job.generated_note ?? '');
+          } else {
+            // Legacy fallback only for pre-migration rows without frozen_csv_body
+            const spec = REPORT_CATALOG_BY_KEY.get(job.report_key);
+            const sourceDomain = spec?.sourceDomain ?? 'FILL_RATE';
+            const srcRes = await client.query<{
+              bucket_cohort_key: string;
+              metric_date: string;
+              city_code: string;
+              role_tag: string;
+              cohort_size: number;
+              metric_numerator: string | null;
+              metric_denominator: string | null;
+              amount_paise: string | null;
+            }>(
+              `SELECT bucket_cohort_key,
+                      to_char(metric_date, 'YYYY-MM-DD') AS metric_date,
+                      city_code,
+                      role_tag,
+                      cohort_size,
+                      metric_numerator,
+                      metric_denominator,
+                      amount_paise
+                 FROM atithi_product_v1.report_source_events
+                WHERE tenant_id = $1::uuid
+                  AND source_domain = $2
+                  AND surface = $3
+                  AND metric_date >= ((now() AT TIME ZONE 'Asia/Kolkata')::date - ($4::int - 1))
+                  AND ($5::text IS NULL OR city_code = $5)
+                ORDER BY metric_date DESC, created_at DESC, id DESC
+                LIMIT ${EXPORT_MAX_ROWS + 1}`,
+              [principal.tenantId, sourceDomain, job.surface, job.window_days, storedCityCode]
+            );
 
-          const sanitized = sanitizeReportObservations(observations, REPORT_K_ANONYMITY_MIN);
-          const csvPayload = generateSafeReportCsv({
-            reportKey: job.report_key,
-            surface: job.surface,
-            buckets: sanitized.buckets,
-            suppressedBucketCount: sanitized.suppressedBucketCount,
-            unknownBucketCount: sanitized.unknownBucketCount,
-          });
+            truncatedForAudit = srcRes.rows.length > EXPORT_MAX_ROWS;
+            const boundedRows = truncatedForAudit ? srcRes.rows.slice(0, EXPORT_MAX_ROWS) : srcRes.rows;
 
-          const computedBuf = Buffer.from(csvPayload.sha256Hex, 'utf8');
+            const observations: RawCohortObservation[] = boundedRows.map((r) => ({
+              bucketKey: r.bucket_cohort_key,
+              metricDate: r.metric_date,
+              cityCode: r.city_code,
+              roleTag: r.role_tag,
+              cohortSize: typeof r.cohort_size === 'number' ? r.cohort_size : Number(r.cohort_size),
+              metricNumerator: r.metric_numerator === null ? null : Number(r.metric_numerator),
+              metricDenominator: r.metric_denominator === null ? null : Number(r.metric_denominator),
+              amountPaise: r.amount_paise === null ? null : Number(r.amount_paise),
+            }));
+
+            const sanitized = sanitizeReportObservations(observations, REPORT_K_ANONYMITY_MIN);
+            const csvPayload = generateSafeReportCsv({
+              reportKey: job.report_key,
+              surface: job.surface,
+              buckets: sanitized.buckets,
+              suppressedBucketCount: sanitized.suppressedBucketCount,
+              unknownBucketCount: sanitized.unknownBucketCount,
+            });
+            csvToServe = csvPayload.csv;
+            computedShaHex = csvPayload.sha256Hex;
+            rowCountForAudit = csvPayload.rowCount;
+          }
+
+          const computedBuf = Buffer.from(computedShaHex, 'utf8');
           const storedBuf = Buffer.from(String(job.digest_sha256 ?? ''), 'utf8');
           if (
             computedBuf.length === 0 ||
@@ -1404,6 +1434,7 @@ export async function handleV4ReportsExportsRequest(
             return {
               found: true as const,
               forbidden: false as const,
+              cityScopeMismatch: false as const,
               digestMismatch: true as const,
             };
           }
@@ -1423,7 +1454,7 @@ export async function handleV4ReportsExportsRequest(
               principal.userId,
               principal.role,
               sanitizeCsvCellString(
-                `CSV attachment downloaded (${csvPayload.rowCount} rows${effectiveCityCode ? `; city=${effectiveCityCode}` : ''}${truncated ? '; truncated at 500' : ''})`
+                `CSV attachment downloaded (${rowCountForAudit} rows${storedCityCode ? `; city=${storedCityCode}` : ''}${truncatedForAudit ? '; truncated at 500' : ''})`
               ),
               downloadIdem,
             ]
@@ -1432,10 +1463,11 @@ export async function handleV4ReportsExportsRequest(
           return {
             found: true as const,
             forbidden: false as const,
+            cityScopeMismatch: false as const,
             digestMismatch: false as const,
             exportRef: job.export_ref,
-            truncated,
-            csv: csvPayload.csv,
+            truncated: truncatedForAudit,
+            csv: csvToServe,
           };
         }
       );
@@ -1446,6 +1478,15 @@ export async function handleV4ReportsExportsRequest(
       }
       if (result.forbidden) {
         sendErr(res, 403, 'FORBIDDEN', result.error);
+        return true;
+      }
+      if (result.cityScopeMismatch) {
+        sendErr(
+          res,
+          400,
+          'CITY_SCOPE_MISMATCH',
+          'Requested cityCode does not match the export job scope'
+        );
         return true;
       }
       if (result.digestMismatch) {
