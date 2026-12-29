@@ -271,6 +271,9 @@ function runStaticGates() {
   const V4_08A1_ALLOWED_PATHS = new Set([
     '.github/workflows/ci.yml',
     'db/migrations/023_v14_83_wave_v4_08a1_cookie_sessions.sql',
+    'db/migrations/024_v4_08a3_mfa_step_up.sql',
+    'server/adminMfa.ts',
+    'server/adminMfa.test.ts',
     'server/cookieSession.ts',
     'server/cookieSession.test.ts',
     'server/productApi.ts',

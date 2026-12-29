@@ -2325,4 +2325,78 @@ test('[V4-08S.1-01] Login enforces application/json Content-Type, blocks cross-o
   });
 });
 
+test('[V4-08S.2-01] assertSafeAuditReason rejects Unicode dashes, Devanagari digits, spaced/dashed/dotted Indian phones, and Cyrillic homoglyphs', async () => {
+  await withControlledProductServer({}, async ({ port, baseOrigin, passwords }) => {
+    const adminLogin = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/auth/login',
+      body: { email: 'admin@atithiops.demo', password: passwords['admin@atithiops.demo'] },
+    });
+    assert.equal(adminLogin.status, 200);
+    const adminCookie = extractRawSessionCookieValue(getSetCookieHeaders(adminLogin.headers)[0]);
+    const adminCsrf = String(adminLogin.json.csrfToken);
 
+    const workerLogin = await rawHttpRequest(port, {
+      method: 'POST',
+      path: '/api/v1/auth/login',
+      body: { email: 'worker@deccancrew.demo', password: passwords['worker@deccancrew.demo'] },
+    });
+    assert.equal(workerLogin.status, 200);
+    const workerId = (workerLogin.json.user as { sub: string }).sub;
+
+    const bypassSamples: Array<{ label: string; reason: string }> = [
+      // 1. Unicode dashes (en-dash \u2013, em-dash \u2014, minus \u2212, hyphen \u2010)
+      { label: 'aadhaar-en-dash', reason: 'Checked 1234\u20135678\u20139012 on file' },
+      { label: 'aadhaar-em-dash', reason: 'Checked 1234\u20145678\u20149012 on file' },
+      { label: 'aadhaar-minus-sign', reason: 'Checked 1234\u22125678\u22129012 on file' },
+      { label: 'phone-unicode-hyphen', reason: 'Called +91\u201098765\u201043210 today' },
+
+      // 2. Devanagari digits (\u0966-\u096F)
+      { label: 'aadhaar-devanagari', reason: 'ID \u0967\u0968\u0969\u096A \u096B\u096C\u096D\u096E \u096F\u0966\u0967\u0968 logged' },
+      { label: 'phone-devanagari', reason: 'Call \u096F\u096E\u096D\u096C\u096B\u096A\u0969\u0968\u0967\u0966 now' },
+      { label: 'otp-devanagari', reason: 'Shared otp \u0967\u0968\u0969\u096A\u096B\u096C with user' },
+
+      // 3. Spaced / dashed / dotted Indian phone numbers
+      { label: 'phone-5-5-space', reason: 'Called 98765 43210 before shift' },
+      { label: 'phone-5-5-dash', reason: 'Called 98765-43210 before shift' },
+      { label: 'phone-5-5-dot', reason: 'Called 98765.43210 before shift' },
+      { label: 'phone-3-3-4-space', reason: 'Called 987 654 3210 before shift' },
+      { label: 'phone-3-3-4-dot', reason: 'Called +91.987.654.3210 before shift' },
+      { label: 'phone-3-3-4-dash', reason: 'Called +91-812-345-6789 before shift' },
+
+      // 4. Cyrillic homoglyphs before bearer / password / eyJ checks
+      { label: 'bearer-cyrillic', reason: 'Used b\u0435\u0430r\u0435r secret123456 token' },
+      { label: 'password-cyrillic', reason: 'Reset p\u0430ssw\u043Erd: TempPass123' },
+      { label: 'eyJ-cyrillic', reason: 'Pasted \u0435\u0443JhbGciOiJIUzI1NiJ9 value' },
+      { label: 'bearer-cyrillic-upper', reason: 'Sent B\u0415\u0410R\u0415R abcdef123456' },
+    ];
+
+    for (const sample of bypassSamples) {
+      const res = await rawHttpRequest(port, {
+        method: 'POST',
+        path: `/api/v1/admin/users/${workerId}/status`,
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${adminCookie}`,
+          Origin: baseOrigin,
+          'X-CSRF-Token': adminCsrf,
+        },
+        body: { active: false, reason: sample.reason },
+      });
+      assert.equal(res.status, 400, `expected 400 for ${sample.label}`);
+      assert.equal(res.json.error, 'REASON_SENSITIVE_DATA_REJECTED', sample.label);
+    }
+
+    // Benign prose remains accepted (returns 200 OK and does not falsely trigger)
+    const benignRes = await rawHttpRequest(port, {
+      method: 'POST',
+      path: `/api/v1/admin/users/${workerId}/status`,
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${adminCookie}`,
+        Origin: baseOrigin,
+        'X-CSRF-Token': adminCsrf,
+      },
+      body: { active: false, reason: 'Routine shift compliance review — no active violations.' },
+    });
+    assert.equal(benignRes.status, 200);
+  });
+});

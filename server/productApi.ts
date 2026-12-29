@@ -518,7 +518,9 @@ export function maskEmail(email: string): string {
 
 export const AUDIT_REASON_SENSITIVE_PATTERNS: ReadonlyArray<RegExp> = [
   /(?<!\d)\d{4}[\s-]?\d{4}[\s-]?\d{4}(?!\d)/,
-  /(?:\+91[\s-]?)?[6-9]\d{9}\b/,
+  /(?:\+91[\s.\-]?)?[6-9]\d{9}\b/,
+  /(?:\+91[\s.\-]?)?[6-9]\d{4}[\s.\-]?\d{5}\b/,
+  /(?:\+91[\s.\-]?)?[6-9]\d{2}[\s.\-]?\d{3}[\s.\-]?\d{4}\b/,
   /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i,
   /\b[A-Z]{5}\d{4}[A-Z]\b/i,
   /\bbearer\s+/i,
@@ -527,6 +529,30 @@ export const AUDIT_REASON_SENSITIVE_PATTERNS: ReadonlyArray<RegExp> = [
   /\b(?:otp|pin|code)\b[^0-9]{0,20}\b\d{6}\b/i,
   /\b\d{6}\b[^a-z]{0,20}\b(?:otp|pin|code)\b/i,
 ];
+
+const CYRILLIC_HOMOGLYPH_MAP: Readonly<Record<string, string>> = {
+  '\u0430': 'a', // а
+  '\u0435': 'e', // е
+  '\u043E': 'o', // о
+  '\u0440': 'p', // р
+  '\u0441': 'c', // с
+  '\u0445': 'x', // х
+  '\u0443': 'y', // у
+  '\u0410': 'A', // А
+  '\u0415': 'E', // Е
+  '\u041E': 'O', // О
+  '\u0420': 'P', // Р
+  '\u0421': 'C', // С
+  '\u0425': 'X', // Х
+  '\u0423': 'Y', // У
+};
+
+function normalizeAuditReasonForScan(cleaned: string): string {
+  return cleaned
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
+    .replace(/[\u0966-\u096F]/g, (ch) => String(ch.charCodeAt(0) - 0x0966))
+    .replace(/[\u0410\u0415\u041E\u0420\u0421\u0423\u0425\u0430\u0435\u043E\u0440\u0441\u0443\u0445]/g, (ch) => CYRILLIC_HOMOGLYPH_MAP[ch] ?? ch);
+}
 
 export function assertSafeAuditReason(rawReason: unknown): string {
   const reason =
@@ -540,8 +566,9 @@ export function assertSafeAuditReason(rawReason: unknown): string {
       'A reason between 5 and 500 characters is required.'
     );
   }
+  const scanTarget = normalizeAuditReasonForScan(reason);
   for (const pattern of AUDIT_REASON_SENSITIVE_PATTERNS) {
-    if (pattern.test(reason)) {
+    if (pattern.test(scanTarget)) {
       throw new ProductApiError(
         400,
         'REASON_SENSITIVE_DATA_REJECTED',
