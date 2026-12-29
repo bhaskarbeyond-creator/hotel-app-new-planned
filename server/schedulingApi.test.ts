@@ -1227,7 +1227,7 @@ test(
       const loginBearer = async (email: string) => {
         const r = await httpJson(baseUrl, '/api/v1/auth/login', {
           method: 'POST',
-          origin: 'http://127.0.0.1:3000',
+          origin: baseUrl,
           body: { email, password: pw },
         });
         assert.equal(r.status, 200);
