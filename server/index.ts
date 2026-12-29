@@ -89,6 +89,7 @@ import { handleWaveURequest } from './waveUApi';
 import { handleWaveXRequest } from './waveXApi';
 import { handleSchedulingRequest } from './schedulingApi';
 import { handleAttendanceCoverageRequest } from './attendanceCoverageApi';
+import { handleStandbyReplacementRequest } from './standbyReplacementApi';
 import { createLogger } from './logger';
 import {
   parseWhatsAppWebhookPayload,
@@ -761,6 +762,19 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
         (url === '/api/v1/venues/coverage' ||
           (url.startsWith('/api/v1/bookings/') && url.endsWith('/attendance-summary'))) &&
         (await handleAttendanceCoverageRequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+        }))
+      ) {
+        return;
+      }
+
+      if (
+        (url === '/api/v1/swap-requests' ||
+          url.startsWith('/api/v1/swap-requests/') ||
+          url === '/api/v1/quotes' ||
+          (url.startsWith('/api/v1/bookings/') && url.endsWith('/quotes'))) &&
+        (await handleStandbyReplacementRequest(req, res, {
           pool: activePgPool,
           productApiCtx,
         }))

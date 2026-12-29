@@ -750,8 +750,8 @@ test(
           `INSERT INTO atithi_product_v1.shift_quotes
              (id, tenant_id, booking_id, agency_user_id, quoted_rate_paise, headcount, status, created_at, updated_at)
            VALUES
-             ($1, $3, $4, $5, 70001, 4, 'SENT', '2027-02-01 12:00:00.123100+00'::timestamptz, '2027-02-01 12:00:00.123100+00'::timestamptz),
-             ($2, $3, $4, $5, 70002, 4, 'SENT', '2027-02-01 12:00:00.123900+00'::timestamptz, '2027-02-01 12:00:00.123900+00'::timestamptz)`,
+             ($1, $3, $4, $5, 70001, 4, 'DECLINED', '2027-02-01 12:00:00.123100+00'::timestamptz, '2027-02-01 12:00:00.123100+00'::timestamptz),
+             ($2, $3, $4, $5, 70002, 4, 'EXPIRED', '2027-02-01 12:00:00.123900+00'::timestamptz, '2027-02-01 12:00:00.123900+00'::timestamptz)`,
           [microAId, microBId, tenantA, ids.bookingA1, ids.agencyA1]
         );
       });

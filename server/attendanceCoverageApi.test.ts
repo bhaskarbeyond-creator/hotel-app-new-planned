@@ -1019,8 +1019,11 @@ test('attendance-summary & venues/coverage enforce auth, Origin, 405, validation
   }
 
   // 503 DB_UNAVAILABLE when pool is null
-  const hNoDb = await createHarness({ pool: null });
+  const prevDatabaseUrl = process.env.DATABASE_URL;
+  delete process.env.DATABASE_URL;
+  let hNoDb: Awaited<ReturnType<typeof createHarness>> | undefined;
   try {
+    hNoDb = await createHarness({ pool: null });
     const adminTok = await hNoDb.mintBearer(ADMIN_A, TENANT_A, 'ADMIN');
     const r = await httpJson(hNoDb.baseUrl, `/api/v1/bookings/${BOOKING_A1}/attendance-summary`, {
       token: adminTok,
@@ -1028,7 +1031,11 @@ test('attendance-summary & venues/coverage enforce auth, Origin, 405, validation
     assert.equal(r.status, 503);
     assert.equal(r.json.code, 'DB_UNAVAILABLE');
   } finally {
-    await hNoDb.close();
+    if (hNoDb) {
+      await hNoDb.close();
+    }
+    if (prevDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevDatabaseUrl;
   }
 
   // 503 DB_ROLE_UNSAFE when DB role is superuser / bypassrls
@@ -1448,7 +1455,7 @@ test(
       await client.query(
         `INSERT INTO atithi_product_v1.qr_grants (tenant_id, jti, assignment_id, purpose, expires_at, consumed_at, created_by)
          VALUES ($1, $2, $3, 'CHECK_IN', $4::timestamptz, now(), $5)`,
-        [tA, spoofJti, asgB1Id, '2027-03-12T00:00:00.000Z', buyer1Id]
+        [tA, spoofJti, asgB3Ids[0], '2027-03-12T00:00:00.000Z', buyer1Id]
       );
       await client.query('SAVEPOINT sp_cross_booking_att');
       await assert.rejects(
@@ -1456,7 +1463,7 @@ test(
           client.query(
             `INSERT INTO atithi_product_v1.attendance_events (tenant_id, id, assignment_id, booking_id, event_type, qr_jti, actor_id)
              VALUES ($1, $2, $3, $4, 'CHECK_IN', $5, $6)`,
-            [tA, crypto.randomUUID(), asgB1Id, booking2Id, spoofJti, buyer1Id]
+            [tA, crypto.randomUUID(), asgB3Ids[0], booking2Id, spoofJti, buyer1Id]
           ),
         (err: unknown) => {
           const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code?: unknown }).code) : '';
