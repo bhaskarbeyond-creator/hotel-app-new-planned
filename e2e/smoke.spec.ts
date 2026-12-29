@@ -1020,7 +1020,97 @@ test.describe('AtithiOps V14.41.1 E2E & Accessibility Smoke', () => {
     }
 
     // Internal engineering workbench remains directly reachable by URL
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/dev');
     await expect(page.getByTestId('primary-nav')).toBeVisible();
   });
+
+  test('Wave V4-08C.5: WORKER 375x812 PWA shows honest no-assignment states, Escape-closable drawers, zero-fee DBT, and hides /dev from non-ADMIN', async ({
+    page,
+  }) => {
+    const workerUser = {
+      sub: 'worker-v408c5-1',
+      tenantId: 'tenant-demo-a',
+      role: 'WORKER',
+      displayName: 'Ravi Kumar',
+      propertyId: null,
+      email: 'w***@deccancrew.demo',
+    };
+    await page.route('**/api/v1/auth/session', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ authenticated: true, user: workerUser, csrfToken: 'csrf-worker-c5' }),
+      })
+    );
+    await page.route('**/api/v1/bookings*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], total: 0, nextCursor: null }),
+      })
+    );
+    await page.route('**/api/v1/notifications*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], unreadCount: 0 }),
+      })
+    );
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/worker');
+
+    await expect(page.getByTestId('worker-my-shift-panel')).toBeVisible();
+    await expect(page.getByTestId('myshift-no-assignment-qr')).toContainText(
+      'No active shift assigned yet — contact your agency lead'
+    );
+    await expect(page.getByTestId('myshift-sync-status')).not.toContainText(/^Synced$/i);
+    await expect(page.getByText(/Engineering Workbench/i)).toHaveCount(0);
+    await expect(page.getByTestId('admin-engineering-workbench-link')).toHaveCount(0);
+
+    // >=44px touch targets & Escape-closable Running Late / SOS drawers
+    const lateBtn = page.getByTestId('myshift-toggle-late');
+    const sosBtn = page.getByTestId('myshift-toggle-sos');
+    const lateBox = await lateBtn.boundingBox();
+    const sosBox = await sosBtn.boundingBox();
+    expect(lateBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(sosBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+    await lateBtn.click();
+    await expect(page.getByTestId('myshift-late-close')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('myshift-late-close')).toHaveCount(0);
+
+    // Zero horizontal overflow on 375x812
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.innerWidth + 1);
+
+    // Scan QR tab shows honest no-assignment state (no raw bookings fallback)
+    await page.getByRole('button', { name: /Scan QR/i }).first().click();
+    await expect(page.getByTestId('worker-scan-no-assignment')).toContainText(
+      'No active shift assigned yet — contact your agency lead'
+    );
+
+    // Earnings tab reinforces exact zero-fee DBT guarantee
+    await page.getByRole('button', { name: /Earnings/i }).first().click();
+    await expect(page.getByTestId('worker-earnings-zero-fee-banner')).toContainText(
+      '₹0 worker fee forever · No worker wallet · Direct bank DBT'
+    );
+
+    // Logged-out /buyer login screen must also hide /dev link
+    await page.route('**/api/v1/auth/session', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ authenticated: false, user: null, csrfToken: null }),
+      })
+    );
+    await page.goto('/buyer');
+    await expect(page.getByText(/Engineering Workbench/i)).toHaveCount(0);
+  });
 });
+

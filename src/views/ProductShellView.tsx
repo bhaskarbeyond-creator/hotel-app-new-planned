@@ -2699,20 +2699,13 @@ export function ProductShellView({
                 </div>
               </details>
             </form>
-            <div className="flex items-center justify-between gap-3 text-xs text-[var(--ao-muted)] px-1">
+            <div className="flex items-center gap-3 text-xs text-[var(--ao-muted)] px-1">
               <button
                 type="button"
                 onClick={() => onNavigate?.('/')}
                 className="ao-focus min-h-11 px-1 hover:text-[var(--ao-ink)] underline rounded-[var(--ao-radius-sm)]"
               >
                 ← Back to home
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate?.('/dev')}
-                className="ao-focus min-h-11 px-1 hover:text-[var(--ao-ink)] underline rounded-[var(--ao-radius-sm)]"
-              >
-                Engineering Workbench
               </button>
             </div>
           </div>
@@ -3293,20 +3286,46 @@ export function ProductShellView({
             renderLazyPanel(
               <LazyWorkerMyShiftPanel
                 authToken={token}
-                shiftCode={detail?.booking.id ?? undefined}
-                roleTitle={detail?.booking.roleCode ?? undefined}
-                venueName={detail?.booking.title ?? undefined}
+                shiftCode={detail?.booking.id ?? 'UNASSIGNED'}
+                roleTitle={detail?.booking.roleCode ?? 'Hospitality Crew'}
+                venueName={detail?.booking.title ?? 'No active shift assigned yet'}
+                reportingTime={
+                  detail?.booking
+                    ? `${detail.booking.status} · Shift ${detail.booking.id.slice(0, 8)}`
+                    : 'Contact your agency lead for your next shift'
+                }
                 online={online}
+                pendingOfflineCount={pendingOfflineActions.length}
+                hasActiveAssignment={Boolean(detail?.assignments[0])}
                 onScanQrClick={detail?.assignments[0] ? () => setActiveNavId('scan-qr') : undefined}
               />,
               'Loading My Shift…'
             )}
 
-          {standalone && effectiveNavId === 'earnings' && user.role === 'WORKER' &&
-            renderLazyPanel(
-              <LazyFinalSixOpsPanel authToken={token} authUser={user} initialScreen="W-06" />,
-              'Loading Earnings & Payouts…'
-            )}
+          {standalone && effectiveNavId === 'earnings' && user.role === 'WORKER' && (
+            <div className="space-y-4">
+              <SurfaceCard
+                elevation={1}
+                padding="sm"
+                data-testid="worker-earnings-zero-fee-banner"
+                className="flex flex-wrap items-center justify-between gap-2 bg-[var(--ao-tonal-soft)]"
+              >
+                <div className="space-y-0.5 min-w-0">
+                  <p className="text-xs font-semibold text-[var(--ao-ink)]">
+                    ₹0 worker fee forever · No worker wallet · Direct bank DBT
+                  </p>
+                  <p className="text-[11px] text-[var(--ao-muted)]">
+                    No stored-value wallet balance or hidden platform deductions. Payout status mirrors verified shift closes only.
+                  </p>
+                </div>
+                <StatusPill tone="success" label="DBT Only · ₹0 Fee" showDot={false} />
+              </SurfaceCard>
+              {renderLazyPanel(
+                <LazyFinalSixOpsPanel authToken={token} authUser={user} initialScreen="W-06" />,
+                'Loading Earnings & Payouts…'
+              )}
+            </div>
+          )}
 
           {standalone && effectiveNavId === 'trust-kyc' && user.role === 'WORKER' && (
             <div className="space-y-6">
@@ -3382,11 +3401,38 @@ export function ProductShellView({
             </SurfaceCard>
           )}
 
+          {standalone && effectiveNavId === 'scan-qr' && user.role === 'WORKER' && !detail?.assignments[0] && (
+            <SurfaceCard
+              elevation={1}
+              padding="md"
+              data-testid="worker-scan-no-assignment"
+              className="max-w-lg mx-auto text-center space-y-3"
+            >
+              <QrCode className="h-10 w-10 text-[var(--ao-muted)] mx-auto" aria-hidden="true" />
+              <div className="space-y-1">
+                <h2 className="text-base font-semibold text-[var(--ao-ink)]">
+                  Scan Check-In QR
+                </h2>
+                <p className="text-xs text-[var(--ao-muted)]">
+                  No active shift assigned yet — contact your agency lead
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => handleShellNavSelect('my-shift')}
+                className="min-h-11 text-xs font-semibold"
+              >
+                Back to My Shift
+              </Button>
+            </SurfaceCard>
+          )}
+
           {(!standalone ||
             effectiveNavId === 'bookings' ||
             effectiveNavId === 'create' ||
             effectiveNavId === 'detail' ||
-            effectiveNavId === 'scan-qr' ||
+            (effectiveNavId === 'scan-qr' && user.role !== 'WORKER') ||
             effectiveNavId === 'offline') && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-5 space-y-4">
@@ -4120,14 +4166,19 @@ export function ProductShellView({
         user ? (
           <footer className="border-t border-[var(--ao-border)] bg-[var(--ao-surface)]">
             <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--ao-muted)]">
-              <span>AtithiOps · {pilotCity.currency} · {pilotCity.timezone} · Sandbox session</span>
-              <button
-                type="button"
-                onClick={() => onNavigate?.('/dev')}
-                className="ao-focus min-h-11 px-1 text-xs text-[var(--ao-muted)] hover:text-[var(--ao-ink)] underline rounded-[var(--ao-radius-sm)]"
-              >
-                Engineering Workbench → /dev
-              </button>
+              <span>
+                AtithiOps · {pilotCity.currency} · {pilotCity.timezone} · ₹0 worker fee forever · No worker wallet · Direct bank DBT
+              </span>
+              {user.role === 'ADMIN' && (
+                <button
+                  type="button"
+                  data-testid="admin-engineering-workbench-link"
+                  onClick={() => onNavigate?.('/dev')}
+                  className="ao-focus min-h-11 px-1 text-xs text-[var(--ao-muted)] hover:text-[var(--ao-ink)] underline rounded-[var(--ao-radius-sm)]"
+                >
+                  Engineering Workbench → /dev
+                </button>
+              )}
             </div>
           </footer>
         ) : null

@@ -448,10 +448,10 @@ export function WorkerTrustPanel({ authToken, authUser }: WorkerTrustPanelProps)
         <SurfaceCard elevation={1} padding="md" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-[var(--ao-ink-soft)]">
-              Read-only status mirror only — zero stored-value wallet or balance ledger is maintained here.
+              Read-only status mirror only — zero worker wallet or balance ledger is maintained here.
             </p>
             <div className="flex flex-wrap items-center gap-2">
-              <ZeroFeeTrustShield compact label="₹0 Fee Forever" />
+              <ZeroFeeTrustShield compact label="₹0 worker fee forever · No worker wallet · Direct bank DBT" />
               <StatusPill tone="success" label="Zero wallet balance" showDot={false} />
             </div>
           </div>

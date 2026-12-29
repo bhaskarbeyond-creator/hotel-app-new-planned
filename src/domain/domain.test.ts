@@ -8732,3 +8732,46 @@ test('[T-WAVE-V408C6-01] Wave V4-08C.6: public LandingPage removes /dev and /adm
   const bannedUtilityRe = new RegExp(`\\b(?:${['bg', 'white'].join('-')}|${['text', 'white'].join('-')})\\b`);
   assert.equal(bannedUtilityRe.test(landingSrc), false);
 });
+
+test('[T-WAVE-V408C5-01] Wave V4-08C.5: WORKER Android PWA polish & ADMIN-only /dev Engineering Workbench gating', () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const shiftSrc = fs.readFileSync(path.join(root, 'src/components/WorkerMyShiftPanel.tsx'), 'utf8');
+  const trustSrc = fs.readFileSync(path.join(root, 'src/components/WorkerTrustPanel.tsx'), 'utf8');
+  const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
+
+  // 1. WorkerMyShiftPanel honest sync, no-assignment QR fallback, Escape/close drawers & zero-fee DBT copy
+  assert.ok(shiftSrc.includes('pendingOfflineCount'));
+  assert.ok(shiftSrc.includes('hasActiveAssignment'));
+  assert.ok(shiftSrc.includes('data-testid="myshift-sync-status"'));
+  assert.ok(shiftSrc.includes('Offline · ${pendingOfflineCount} pending'));
+  assert.ok(shiftSrc.includes('No active shift assigned yet — contact your agency lead'));
+  assert.ok(shiftSrc.includes("e.key === 'Escape'"));
+  assert.ok(shiftSrc.includes('data-testid="myshift-late-close"'));
+  assert.ok(shiftSrc.includes('data-testid="myshift-sos-close"'));
+  assert.ok(shiftSrc.includes('₹0 worker fee forever · No worker wallet · Direct bank DBT'));
+  assert.ok(shiftSrc.includes("t('myShift.confirmLate15')"));
+  assert.ok(shiftSrc.includes("t('myShift.confirmSosSwap')"));
+  assert.equal(/localStorage|sessionStorage|window\.confirm/.test(shiftSrc), false);
+
+  // 2. WorkerTrustPanel reinforces exact zero-fee DBT guarantee on Payout Status mirror
+  assert.ok(trustSrc.includes('₹0 worker fee forever · No worker wallet · Direct bank DBT'));
+  assert.ok(trustSrc.includes('Zero wallet balance'));
+  assert.equal(/localStorage|sessionStorage|window\.confirm/.test(trustSrc), false);
+
+  // 3. ProductShellView wires honest WORKER states & gates /dev strictly to ADMIN only
+  assert.ok(shellSrc.includes('data-testid="worker-scan-no-assignment"'));
+  assert.ok(shellSrc.includes('data-testid="worker-earnings-zero-fee-banner"'));
+  assert.ok(shellSrc.includes('pendingOfflineCount={pendingOfflineActions.length}'));
+  assert.ok(shellSrc.includes("(effectiveNavId === 'scan-qr' && user.role !== 'WORKER')"));
+  assert.ok(shellSrc.includes("{user.role === 'ADMIN' && ("));
+  assert.ok(shellSrc.includes('data-testid="admin-engineering-workbench-link"'));
+
+  // Exactly 1 Engineering Workbench reference remains in ProductShellView (strictly inside user.role === 'ADMIN')
+  const workbenchMatches = shellSrc.match(/Engineering Workbench/g) ?? [];
+  assert.equal(workbenchMatches.length, 1, 'Engineering Workbench must only appear inside the ADMIN-gated footer');
+
+  const bannedUtilityRe = new RegExp(`\\b(?:${['bg', 'white'].join('-')}|${['text', 'white'].join('-')})\\b`);
+  assert.equal(bannedUtilityRe.test(shiftSrc), false);
+  assert.equal(bannedUtilityRe.test(trustSrc), false);
+});
+

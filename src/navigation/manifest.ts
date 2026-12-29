@@ -621,7 +621,7 @@ const WORKER_MODULES: readonly NavModule[] = [
     group: 'Work',
     order: 1,
     destinations: [
-      wired('WORKER', 'worker-shift', 1, 'worker.shift.current', 'My Shift', 'Assigned shift details, venue gate instructions, and status.', 'my-shift', { shortLabel: 'My Shift', mobilePrimary: true }),
+      wired('WORKER', 'worker-shift', 1, 'worker.shift.current', 'My Shift', 'Assigned shift hero with honest offline sync status and thumb-zone Running Late/SOS drawers.', 'my-shift', { shortLabel: 'My Shift', mobilePrimary: true }),
       planned('WORKER', 'worker-shift', 2, 'worker.shift.reporting', 'Reporting Guide', 'Gate location, timing, and uniform checklist.'),
       planned('WORKER', 'worker-shift', 3, 'worker.shift.captain', 'Team Lead Contact', 'Masked shift captain escalation instructions.'),
       planned('WORKER', 'worker-shift', 4, 'worker.shift.checklist', 'Shift Checklist', 'Pre-shift safety and arrival confirmation steps.'),
@@ -636,7 +636,7 @@ const WORKER_MODULES: readonly NavModule[] = [
     group: 'Work',
     order: 2,
     destinations: [
-      wired('WORKER', 'worker-scan', 1, 'worker.scan.gate', 'Scan QR', 'Single-use check-in and check-out gate QR scanner.', 'scan-qr', { shortLabel: 'Scan QR', mobilePrimary: true }),
+      wired('WORKER', 'worker-scan', 1, 'worker.scan.gate', 'Scan QR', 'Single-use gate QR scanner with honest no-assignment fallback.', 'scan-qr', { shortLabel: 'Scan QR', mobilePrimary: true }),
       planned('WORKER', 'worker-scan', 2, 'worker.scan.offline-queue', 'Offline Retry Queue', 'Pending gate scans synced safely when back online.'),
       planned('WORKER', 'worker-scan', 3, 'worker.scan.receipts', 'Scan Receipts', 'Timestamped confirmation proofs for check-in/out.'),
       planned('WORKER', 'worker-scan', 4, 'worker.scan.fallback', 'Manual Help Desk', 'Request captain verification when camera fails.'),
@@ -651,7 +651,7 @@ const WORKER_MODULES: readonly NavModule[] = [
     group: 'Pay',
     order: 3,
     destinations: [
-      wired('WORKER', 'worker-earnings', 1, 'worker.earnings.overview', 'Earnings', 'Completed shift pay records with ₹0 worker fee transparency.', 'earnings', { shortLabel: 'Earnings', mobilePrimary: true }),
+      wired('WORKER', 'worker-earnings', 1, 'worker.earnings.overview', 'Earnings', 'Read-only shift pay mirror — ₹0 worker fee forever · No worker wallet · Direct bank DBT.', 'earnings', { shortLabel: 'Earnings', mobilePrimary: true }),
       planned('WORKER', 'worker-earnings', 2, 'worker.earnings.statements', 'Shift Statements', 'Itemized pay summary for each completed event.'),
       planned('WORKER', 'worker-earnings', 3, 'worker.earnings.overtime', 'Approved Overtime', 'Track approved extra hours clearly per shift.'),
       planned('WORKER', 'worker-earnings', 4, 'worker.earnings.zero-fee', '₹0 Fee Guarantee', 'Clear breakdown showing zero platform fee deductions.'),

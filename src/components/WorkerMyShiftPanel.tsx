@@ -42,6 +42,8 @@ export interface WorkerMyShiftProps {
   basePayPaise?: number;
   boosterPayPaise?: number;
   online?: boolean;
+  pendingOfflineCount?: number;
+  hasActiveAssignment?: boolean;
 }
 
 function formatInrWhole(paise: number): string {
@@ -64,6 +66,8 @@ export function WorkerMyShiftPanel({
   basePayPaise,
   boosterPayPaise,
   online = true,
+  pendingOfflineCount = 0,
+  hasActiveAssignment,
 }: WorkerMyShiftProps) {
   const { t } = useI18n();
   const [selectedAlert, setSelectedAlert] = useState<WorkerShiftAlertKind | null>(null);
@@ -73,8 +77,11 @@ export function WorkerMyShiftPanel({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const sessionGenRef = useRef(0);
+  const lateToggleRef = useRef<HTMLButtonElement | null>(null);
+  const sosToggleRef = useRef<HTMLButtonElement | null>(null);
   const isAuthoritativeShift = isAuthoritativeShiftId(shiftCode);
-  const isDemoShift = !isAuthoritativeShift;
+  const noAssignedShift = hasActiveAssignment === false;
+  const isDemoShift = !isAuthoritativeShift || noAssignedShift;
 
   useEffect(() => {
     // A51-10: Immediately clear prior-session state when authToken or shiftCode changes/clears
@@ -86,6 +93,22 @@ export function WorkerMyShiftPanel({
     setBusy(false);
     setMode('OFFLINE');
   }, [authToken, shiftCode]);
+
+  useEffect(() => {
+    if (!openDrawer) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        const prev = openDrawer;
+        setOpenDrawer(null);
+        requestAnimationFrame(() => {
+          (prev === 'LATE' ? lateToggleRef.current : sosToggleRef.current)?.focus();
+        });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [openDrawer]);
 
   const handleAlertClick = async (kind: WorkerShiftAlertKind) => {
     const gen = sessionGenRef.current;
@@ -131,13 +154,31 @@ export function WorkerMyShiftPanel({
           ? t('myShift.confirmSosSwap')
           : null;
 
-  const badgeText = isDemoShift
-    ? 'PREVIEW ONLY — demo shift cannot persist to PG16'
-    : mode === 'LIVE'
-      ? LIVE_BADGE_LABEL
-      : OFFLINE_BADGE_LABEL;
+  const badgeText = noAssignedShift
+    ? 'No active shift assigned yet'
+    : isDemoShift
+      ? 'PREVIEW ONLY — demo shift cannot persist to PG16'
+      : mode === 'LIVE'
+        ? LIVE_BADGE_LABEL
+        : OFFLINE_BADGE_LABEL;
 
-  const isSynced = online && mode === 'LIVE' && !isDemoShift;
+  const isSynced = online && pendingOfflineCount === 0 && mode === 'LIVE' && !isDemoShift && !noAssignedShift;
+  const syncStatusLabel = !online
+    ? pendingOfflineCount > 0
+      ? `Offline · ${pendingOfflineCount} pending`
+      : 'Offline · queue ready'
+    : pendingOfflineCount > 0
+      ? `${pendingOfflineCount} pending sync`
+      : isSynced
+        ? 'Synced'
+        : 'Not synced · preview';
+
+  const closeInlineDrawer = (kind: 'LATE' | 'SOS') => {
+    setOpenDrawer(null);
+    requestAnimationFrame(() => {
+      (kind === 'LATE' ? lateToggleRef.current : sosToggleRef.current)?.focus();
+    });
+  };
 
   return (
     <section
@@ -152,13 +193,16 @@ export function WorkerMyShiftPanel({
             <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[var(--ao-petrol-dark)] text-[var(--ao-inverse)] text-xs font-semibold">
               {roleTitle}
             </span>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--ao-petrol-dark)] text-[var(--ao-inverse)] text-[11px] font-medium whitespace-nowrap">
+            <span
+              data-testid="myshift-sync-status"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--ao-petrol-dark)] text-[var(--ao-inverse)] text-[11px] font-medium whitespace-nowrap"
+            >
               {isSynced ? (
                 <Wifi className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               ) : (
                 <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               )}
-              <span>{isSynced ? 'Synced' : 'Offline queue ready'}</span>
+              <span>{syncStatusLabel}</span>
             </span>
           </div>
 
@@ -179,7 +223,7 @@ export function WorkerMyShiftPanel({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <ZeroFeeTrustShield compact label="₹0 Fee Forever · Zero Wallet" />
+            <ZeroFeeTrustShield compact label="₹0 worker fee forever · No worker wallet · Direct bank DBT" />
           </div>
 
           {/* Guaranteed base pay vs optional conditional booster */}
@@ -191,7 +235,7 @@ export function WorkerMyShiftPanel({
                   ? formatInrWhole(basePayPaise)
                   : 'Per Roster'}
               </p>
-              <p className="text-[11px] text-[var(--ao-inverse)]">Direct to bank</p>
+              <p className="text-[11px] text-[var(--ao-inverse)]">Zero wallet · Direct bank DBT</p>
             </div>
             <div className="space-y-0.5 min-w-0 rounded-[var(--ao-radius-md)] bg-[var(--ao-petrol-dark)] p-3">
               <p className="text-[11px] text-[var(--ao-inverse)]">Optional Booster</p>
@@ -204,7 +248,7 @@ export function WorkerMyShiftPanel({
             </div>
           </div>
 
-          {onScanQrClick ? (
+          {onScanQrClick && !noAssignedShift ? (
             <button
               type="button"
               onClick={onScanQrClick}
@@ -215,9 +259,13 @@ export function WorkerMyShiftPanel({
               <span>Scan Check-In QR</span>
             </button>
           ) : (
-            <div className="w-full min-h-11 px-4 py-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-petrol-dark)] text-[var(--ao-inverse)] text-xs flex items-center justify-center gap-2 text-center">
+            <div
+              role="note"
+              data-testid="myshift-no-assignment-qr"
+              className="w-full min-h-11 px-4 py-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-petrol-dark)] text-[var(--ao-inverse)] text-xs flex items-center justify-center gap-2 text-center"
+            >
               <QrCode className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Check in via the Scan QR tab when assigned</span>
+              <span>No active shift assigned yet — contact your agency lead</span>
             </div>
           )}
         </header>
@@ -254,12 +302,13 @@ export function WorkerMyShiftPanel({
             </h3>
             <div className="grid grid-cols-2 gap-2">
               <button
+                ref={lateToggleRef}
                 type="button"
                 aria-expanded={openDrawer === 'LATE'}
                 aria-controls="myshift-late-drawer"
                 data-testid="myshift-toggle-late"
                 onClick={() => setOpenDrawer((prev) => (prev === 'LATE' ? null : 'LATE'))}
-                className="ao-focus min-h-11 px-2.5 py-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-brass-tint)] border border-[var(--ao-brass-border)] text-[var(--ao-brass)] hover:bg-[var(--ao-tonal)] font-semibold text-xs whitespace-nowrap inline-flex items-center justify-center gap-1 transition-colors"
+                className="ao-focus min-h-11 min-w-0 px-2.5 py-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-brass-tint)] border border-[var(--ao-brass-border)] text-[var(--ao-brass)] hover:bg-[var(--ao-tonal)] font-semibold text-xs inline-flex items-center justify-center gap-1 text-center transition-colors"
               >
                 <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Running Late</span>
@@ -270,12 +319,13 @@ export function WorkerMyShiftPanel({
                 )}
               </button>
               <button
+                ref={sosToggleRef}
                 type="button"
                 aria-expanded={openDrawer === 'SOS'}
                 aria-controls="myshift-sos-drawer"
                 data-testid="myshift-toggle-sos"
                 onClick={() => setOpenDrawer((prev) => (prev === 'SOS' ? null : 'SOS'))}
-                className="ao-focus min-h-11 px-2.5 py-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] hover:opacity-95 font-semibold text-xs whitespace-nowrap inline-flex items-center justify-center gap-1 transition-colors"
+                className="ao-focus min-h-11 min-w-0 px-2.5 py-3 rounded-[var(--ao-radius-md)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] hover:opacity-95 font-semibold text-xs inline-flex items-center justify-center gap-1 text-center transition-colors"
               >
                 <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Emergency SOS</span>
@@ -293,7 +343,9 @@ export function WorkerMyShiftPanel({
                 data-testid="myshift-demo-disabled-note"
                 className="px-3 py-2 bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] rounded-[var(--ao-radius-md)] text-xs text-[var(--ao-warn-fg)]"
               >
-                Demo shift preview — sign in with an assigned shift to send live alerts
+                {noAssignedShift
+                  ? 'No active shift assigned yet — contact your agency lead to send live alerts'
+                  : 'Demo shift preview — sign in with an assigned shift to send live alerts'}
               </p>
             )}
 
@@ -302,9 +354,20 @@ export function WorkerMyShiftPanel({
                 id="myshift-late-drawer"
                 className="p-3.5 rounded-[var(--ao-radius-md)] bg-[var(--ao-brass-tint)] border border-[var(--ao-brass-border)] space-y-2.5"
               >
-                <p className="text-xs font-medium text-[var(--ao-brass)]">
-                  Notify the duty desk of your estimated arrival delay.
-                </p>
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-xs font-medium text-[var(--ao-brass)]">
+                    Notify the duty desk of your estimated arrival delay.
+                  </p>
+                  <button
+                    type="button"
+                    data-testid="myshift-late-close"
+                    aria-label="Close running late options"
+                    onClick={() => closeInlineDrawer('LATE')}
+                    className="ao-focus min-h-11 px-2 text-xs font-semibold text-[var(--ao-brass)] underline rounded-[var(--ao-radius-sm)] shrink-0"
+                  >
+                    Close
+                  </button>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <Button
                     variant="accent"
@@ -333,9 +396,20 @@ export function WorkerMyShiftPanel({
                 id="myshift-sos-drawer"
                 className="p-3.5 rounded-[var(--ao-radius-md)] bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] space-y-2.5"
               >
-                <p className="text-xs font-medium text-[var(--ao-danger-fg)]">
-                  {t('myShift.realEmergencyNote')}
-                </p>
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-xs font-medium text-[var(--ao-danger-fg)]">
+                    {t('myShift.realEmergencyNote')}
+                  </p>
+                  <button
+                    type="button"
+                    data-testid="myshift-sos-close"
+                    aria-label="Close emergency SOS options"
+                    onClick={() => closeInlineDrawer('SOS')}
+                    className="ao-focus min-h-11 px-2 text-xs font-semibold text-[var(--ao-danger-fg)] underline rounded-[var(--ao-radius-sm)] shrink-0"
+                  >
+                    Close
+                  </button>
+                </div>
                 <Button
                   variant="danger"
                   fullWidth
