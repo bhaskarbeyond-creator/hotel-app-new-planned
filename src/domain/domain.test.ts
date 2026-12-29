@@ -10326,4 +10326,233 @@ test('[T-WAVE-V408H1-01] Wave V4-08H.1 (2/2): SafetySosIncidentsPanel light-mode
   assert.equal(dpdpParsed.ok, true);
 });
 
+test('[T-WAVE-V408H1C-01] Wave V4-08H.1c: Honest SOS pending copy, tel:112 & retry, MFA fail-closed, Promise.allSettled partial errors, minK>=5 withholding, hardened PII/GPS, principal guards, 2xx validation & a11y', async () => {
+  const root = process.cwd();
+  const panelPath = path.join(root, 'src/components/SafetySosIncidentsPanel.tsx');
+  const panelSrc = fs.readFileSync(panelPath, 'utf8');
+  const panelMod = await import('../components/SafetySosIncidentsPanel');
+
+  // P0-01: Zero dispatch claims + honest SOS pending ack copy
+  assert.equal(/dispatch/i.test(panelSrc), false, 'Panel must never claim responders were dispatched');
+  assert.equal(panelMod.SOS_HONEST_RECORDED_PENDING_MESSAGE, 'SOS recorded — responder acknowledgement pending');
+  assert.equal(panelMod.SOS_DEFAULT_ACK_REASON, 'SOS acknowledged — responder review active.');
+
+  // P0-02: Persistent tel:112 fallback, bounded timeout & NOT_SENT vs DELIVERY_UNCONFIRMED
+  assert.ok(panelSrc.includes('tel:112'), 'Panel must include persistent tel:112 emergency fallback');
+  assert.equal(panelMod.SAFETY_EMERGENCY_PHONE_HREF, 'tel:112');
+  assert.equal(panelMod.SAFETY_SOS_REQUEST_TIMEOUT_MS, 12_000);
+  assert.ok(panelSrc.includes('sos-retry-same-key-btn'), 'Same-key SOS retry control must exist');
+  assert.equal(panelMod.classifySosFailureOutcome({ stage: 'VALIDATION' }), 'NOT_SENT');
+  assert.equal(panelMod.classifySosFailureOutcome({ stage: 'ROLE_GUARD' }), 'NOT_SENT');
+  assert.equal(panelMod.classifySosFailureOutcome({ stage: 'HTTP', httpStatus: 400 }), 'NOT_SENT');
+  assert.equal(panelMod.classifySosFailureOutcome({ stage: 'HTTP', httpStatus: 408 }), 'DELIVERY_UNCONFIRMED');
+  assert.equal(panelMod.classifySosFailureOutcome({ stage: 'HTTP', httpStatus: 503 }), 'DELIVERY_UNCONFIRMED');
+  assert.equal(panelMod.classifySosFailureOutcome({ stage: 'TIMEOUT' }), 'DELIVERY_UNCONFIRMED');
+  assert.equal(panelMod.classifySosFailureOutcome({ stage: 'NETWORK' }), 'DELIVERY_UNCONFIRMED');
+  assert.equal(panelMod.classifySosFailureOutcome({ stage: 'SCHEMA_2XX' }), 'DELIVERY_UNCONFIRMED');
+
+  // P1-01: Zero MFA_NOT_ENROLLED bypass
+  assert.equal(panelMod.shouldAllowMfaFallbackBypass('MFA_NOT_ENROLLED'), false);
+  assert.equal(panelMod.shouldAllowMfaFallbackBypass('ANY'), false);
+  assert.equal(
+    /MFA_NOT_ENROLLED[\s\S]{0,160}postSafetyMutation\([^)]*,\s*null\s*\)/.test(panelSrc),
+    false,
+    'MFA_NOT_ENROLLED must never invoke unauthenticated fallback mutation'
+  );
+
+  // P1-02: Honest verification state (no LIVE badge or Live SOS Alerts wording)
+  assert.equal(panelSrc.includes('Live SOS Alerts'), false);
+  assert.equal(panelSrc.includes('syncLive'), false);
+  assert.equal(
+    panelMod.deriveSafetyConnectionState({
+      authenticated: true,
+      loading: true,
+      hasAnySuccess: false,
+      anyResourceError: false,
+      allResourcesError: false,
+      isStaleByAge: false,
+    }).phase,
+    'VERIFYING'
+  );
+  assert.equal(
+    panelMod.deriveSafetyConnectionState({
+      authenticated: true,
+      loading: false,
+      hasAnySuccess: true,
+      anyResourceError: false,
+      allResourcesError: false,
+      isStaleByAge: false,
+    }).phase,
+    'VERIFIED'
+  );
+  assert.equal(
+    panelMod.deriveSafetyConnectionState({
+      authenticated: true,
+      loading: false,
+      hasAnySuccess: true,
+      anyResourceError: false,
+      allResourcesError: false,
+      isStaleByAge: true,
+    }).phase,
+    'STALE'
+  );
+  assert.equal(
+    panelMod.deriveSafetyConnectionState({
+      authenticated: true,
+      loading: false,
+      hasAnySuccess: false,
+      anyResourceError: true,
+      allResourcesError: true,
+      isStaleByAge: false,
+    }).phase,
+    'UNAVAILABLE'
+  );
+
+  // P1-03: Partial availability via Promise.allSettled & unknown-is-not-zero empty guard
+  assert.ok(panelSrc.includes('Promise.allSettled('), 'Loaders must use Promise.allSettled for independent availability');
+  assert.equal(panelMod.shouldShowEmptyResourceMessage('error', 0), false);
+  assert.equal(panelMod.shouldShowEmptyResourceMessage('loading', 0), false);
+  assert.equal(panelMod.shouldShowEmptyResourceMessage('loaded', 0), true);
+  assert.equal(panelMod.shouldShowEmptyResourceMessage('loaded', 2), false);
+
+  // P1-05: Strict minK >= 5 enforcement
+  const badMinKSummary = panelMod.validateSafetySummaryResponse({
+    ok: true,
+    summary: {
+      role: 'ADMIN',
+      zeroWorkerFee: true,
+      exactGpsExposed: false,
+      rawPiiExposed: false,
+      minK: 4,
+      openIncidents: 0,
+      underReviewIncidents: 0,
+      closedIncidents: 0,
+      totalSos: 0,
+      ackedSos: 0,
+      unackedSos: 0,
+      openAppeals: 0,
+      pendingDpdpRequests: 0,
+      poshAcknowledged: true,
+      zoneSupplyBands: [],
+    },
+  });
+  assert.equal(badMinKSummary.ok, false, 'minK < 5 summary payload must fail schema validation');
+  assert.equal(
+    panelMod.canDisplaySafetyCohortMetrics({
+      role: 'ADMIN',
+      zeroWorkerFee: true,
+      exactGpsExposed: false,
+      rawPiiExposed: false,
+      minK: 4,
+      openIncidents: 1,
+      underReviewIncidents: 0,
+      closedIncidents: 0,
+      totalSos: 1,
+      ackedSos: 0,
+      unackedSos: 1,
+      openAppeals: 0,
+      pendingDpdpRequests: 0,
+      poshAcknowledged: true,
+      zoneSupplyBands: [],
+    }),
+    false
+  );
+  assert.ok(panelMod.formatSafetyZoneBand({ zoneCode: 'Z1', band: '10-14', suppressed: false }, 4).label.includes('UNKNOWN'));
+
+  // P1-06: Strengthened PII/GPS regexes (lowercase PAN, DMS/geo/labeled GPS, JWT/Bearer/API keys + Indic)
+  for (const unsafeText of [
+    'pan abcde1234f near gate',
+    'pan abcd e 1234 f',
+    'geo:17.6868,83.2185 gate',
+    'lat=17.6868 lon=83.2185',
+    '17°41\'12"N 83°13\'06"E',
+    '17.6868 N 83.2185 E',
+    'bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.abc',
+    'otp is 482910',
+    'AIzaSyDummyGoogleKey1234567890abcd',
+    'ఘాట్ ౧౭.౬౮౬౮, ౮౩.౨౧౮౫ వద్ద',
+    'फ़ोन +91 ९८७६५४३२१० गेट पर',
+  ]) {
+    const res = panelMod.validateSafetyTextClient(unsafeText, 3, 300);
+    assert.equal(res.ok, false, `Expected strengthened guard rejection for: ${unsafeText}`);
+  }
+  assert.equal(panelMod.validateSafetyTextClient('Banquet Corridor B spill cleared at 19:30 IST', 3, 300).ok, true);
+
+  // P1-07: Principal/tenant/role isolation guards
+  assert.ok(panelSrc.includes('principalKeyRef'), 'Must guard async requests with principalKeyRef');
+  assert.ok(panelSrc.includes('principalGenRef'), 'Must guard async requests with principalGenRef');
+  assert.ok(panelSrc.includes('paginationGenRef'), 'Must guard pagination appends against refreshes and switches');
+
+  // P1-08: 2xx mutation validators reject malformed payloads before UI confirmation
+  assert.equal(panelMod.validateSafetySosCreateResponse({ ok: true }).ok, false);
+  assert.equal(panelMod.validateSafetySosAckResponse({ ok: true }).ok, false);
+  assert.equal(panelMod.validateSafetyIncidentCreateResponse({ ok: true }).ok, false);
+  assert.equal(panelMod.validateSafetyIncidentProposeResponse({ ok: true }).ok, false);
+  assert.equal(panelMod.validateSafetyIncidentDecideResponse({ ok: true }).ok, false);
+  assert.equal(panelMod.validateSafetyAppealCreateResponse({ ok: true }).ok, false);
+  assert.equal(panelMod.validateSafetyAppealProposeResponse({ ok: true }).ok, false);
+  assert.equal(panelMod.validateSafetyAppealDecideResponse({ ok: true }).ok, false);
+  assert.equal(panelMod.validateSafetyDpdpConsentCreateResponse({ ok: true }).ok, false);
+  assert.equal(panelMod.validateSafetyDpdpRequestCreateResponse({ ok: true }).ok, false);
+  assert.equal(panelMod.validateSafetyDpdpRequestDecideResponse({ ok: true }).ok, false);
+
+  // P1-09: No manual MFA grant paste & masked TOTP input
+  assert.equal(panelSrc.includes('mfaManualToken'), false);
+  assert.ok(panelSrc.includes('autoComplete="one-time-code"'));
+  assert.ok(panelSrc.includes('type="password"'));
+
+  // P1-10: No fabricated Main Banquet Concourse zone + decoupled optional ack note
+  assert.equal(panelSrc.includes('Main Banquet Concourse'), false);
+  assert.equal(panelMod.deriveInitialCoarseZone([], 'bk-1'), '');
+  assert.equal(
+    panelMod.deriveInitialCoarseZone(
+      [
+        {
+          id: 'bk-1',
+          tenantId: 'ten-1',
+          buyerUserId: 'buy-1',
+          agencyTenantId: null,
+          title: 'North Ballroom Gate',
+          roleCode: 'SERVER',
+          status: 'OPEN',
+          startsAt: '2026-12-29T10:00:00Z',
+          endsAt: '2026-12-29T18:00:00Z',
+          propertyId: 'p-1',
+          headcount: 10,
+          rowVersion: 1,
+          createdAt: '2026-12-28T10:00:00Z',
+        },
+      ],
+      'bk-1'
+    ),
+    'North Ballroom Gate'
+  );
+  assert.deepEqual(panelMod.resolveSosAckNote(''), {
+    ok: true,
+    text: 'SOS acknowledged — responder review active.',
+  });
+  assert.deepEqual(panelMod.resolveSosAckNote('   '), {
+    ok: true,
+    text: 'SOS acknowledged — responder review active.',
+  });
+  assert.equal(panelMod.resolveSosAckNote('ok').ok, false);
+  assert.equal(panelMod.resolveSosAckNote('Security lead arrived at lobby gate').ok, true);
+
+  // P2-01 & P2-02: Accessible tabs/tabpanel + focus management + full EN/TE/HI copy parity
+  assert.ok(panelSrc.includes('role="tabpanel"'));
+  assert.ok(panelSrc.includes('aria-controls='));
+  assert.ok(panelSrc.includes('handleTabKeyDown'));
+  assert.ok(panelSrc.includes('mfaTotpInputRef'));
+  for (const lang of ['en', 'te', 'hi'] as const) {
+    const dict = panelMod.SAFETY_PANEL_COPY[lang];
+    assert.ok(dict.sosRecordedPendingMsg === 'SOS recorded — responder acknowledgement pending');
+    assert.ok(dict.sosCall112Btn.length > 3);
+    assert.ok(dict.sosRetrySameKeyBtn.length > 3);
+    assert.ok(dict.mfaNotEnrolledFailClosed.length > 10);
+    assert.ok(dict.resourceUnavailable.length > 10);
+    assert.ok(dict.footerPoshReminder.length > 10);
+  }
+});
+
+
 
