@@ -3058,7 +3058,7 @@ export async function handleProductApiRequest(
         audience: PRODUCT_TOKEN_AUDIENCE,
         expiresAt: new Date(exp * 1000).toISOString(),
         revokedAt: null,
-        createdAt: new Date(iat * 1000).toISOString(),
+        createdAt: new Date(nowMs).toISOString(),
       });
 
       const issuedCookie = buildNewCookieSession({
@@ -3277,9 +3277,9 @@ export async function handleProductApiRequest(
       return true;
     }
 
-    // 2b-mfa. POST /api/v1/auth/mfa/verify (ADMIN ONLY — marks current session VERIFIED)
+    // 2b-mfa. POST /api/v1/auth/mfa/verify (ADMIN or BUYER — marks current session VERIFIED)
     if (method === 'POST' && pathname === '/api/v1/auth/mfa/verify') {
-      ensureRole(claims, ['ADMIN']);
+      ensureRole(claims, ['ADMIN', 'BUYER']);
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
       const code = typeof bodyRes.value.code === 'string' ? bodyRes.value.code.trim() : '';
@@ -3341,9 +3341,9 @@ export async function handleProductApiRequest(
       return true;
     }
 
-    // 2b-mfa. POST /api/v1/auth/mfa/step-up (ADMIN ONLY — issues 5-min action-bound grant)
+    // 2b-mfa. POST /api/v1/auth/mfa/step-up (ADMIN or BUYER — issues <=300s single-use action-bound grant)
     if (method === 'POST' && pathname === '/api/v1/auth/mfa/step-up') {
-      ensureRole(claims, ['ADMIN']);
+      ensureRole(claims, ['ADMIN', 'BUYER']);
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
       const rawAction =
@@ -3356,6 +3356,13 @@ export async function handleProductApiRequest(
         );
       }
       const isMfaReset = rawAction === 'MFA_RESET';
+      if (isMfaReset && claims.role !== 'ADMIN') {
+        throw new ProductApiError(
+          403,
+          'FORBIDDEN',
+          'Only ADMIN principals may request MFA_RESET step-up grants.'
+        );
+      }
       const targetMethod = isMfaReset
         ? 'POST'
         : typeof bodyRes.value.method === 'string'
