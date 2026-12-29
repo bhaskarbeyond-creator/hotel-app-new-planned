@@ -87,6 +87,7 @@ import { handleWaveRRequest } from './waveRApi';
 import { handleWaveSRequest } from './waveSApi';
 import { handleWaveURequest } from './waveUApi';
 import { handleWaveXRequest } from './waveXApi';
+import { handleSchedulingRequest } from './schedulingApi';
 import { createLogger } from './logger';
 import {
   parseWhatsAppWebhookPayload,
@@ -736,6 +737,18 @@ export function createAtithiOpsServer(config?: ServerConfig): http.Server {
       if (
         url.startsWith('/api/wave-x/') &&
         (await handleWaveXRequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+        }))
+      ) {
+        return;
+      }
+
+      if (
+        (url === '/api/v1/schedule/calendar' ||
+          url.startsWith('/api/v1/schedule/changes/') ||
+          (url.startsWith('/api/v1/bookings/') && url.endsWith('/schedule-changes'))) &&
+        (await handleSchedulingRequest(req, res, {
           pool: activePgPool,
           productApiCtx,
         }))
