@@ -1596,7 +1596,7 @@ test(
       const loginCookie = async (email: string) => {
         const r = await httpJson(baseUrl, '/api/v1/auth/login', {
           method: 'POST',
-          origin: 'http://127.0.0.1:3000',
+          origin: baseUrl,
           body: { email, password: pw },
         });
         assert.equal(r.status, 200);
@@ -1621,7 +1621,7 @@ test(
       // Admin sees reconciled booking1 with evidenceVerified: true
       const a1 = await httpJson(baseUrl, hPath(booking1Id), {
         cookie: adminCookie,
-        origin: 'http://127.0.0.1:3000',
+        origin: baseUrl,
       });
       assert.equal(a1.status, 200);
       assert.equal(a1.json.source, 'PG16_LIVE');
@@ -1642,7 +1642,7 @@ test(
       // Agency1 sees ONLY its 1 worker (not agency2's worker)
       const ag1 = await httpJson(baseUrl, hPath(booking1Id), {
         cookie: agency1Cookie,
-        origin: 'http://127.0.0.1:3000',
+        origin: baseUrl,
       });
       assert.equal(ag1.status, 200);
       assert.equal((ag1.json.rows as Array<Record<string, unknown>>)[0].offered, 1);
@@ -1650,7 +1650,7 @@ test(
       // Worker0 sees own attendance ONLY, 403 on ?scope=booking, 403 on /venues/coverage
       const w0 = await httpJson(baseUrl, hPath(booking1Id), {
         cookie: worker0Cookie,
-        origin: 'http://127.0.0.1:3000',
+        origin: baseUrl,
       });
       assert.equal(w0.status, 200);
       assert.equal(w0.json.financeClose, null);
@@ -1658,21 +1658,21 @@ test(
 
       const w0Scope = await httpJson(baseUrl, `${hPath(booking1Id)}?scope=booking`, {
         cookie: worker0Cookie,
-        origin: 'http://127.0.0.1:3000',
+        origin: baseUrl,
       });
       assert.equal(w0Scope.status, 403);
 
       const w0Cov = await httpJson(
         baseUrl,
         '/api/v1/venues/coverage?from=2027-03-09T00:00:00Z&to=2027-03-13T00:00:00Z',
-        { cookie: worker0Cookie, origin: 'http://127.0.0.1:3000' }
+        { cookie: worker0Cookie, origin: baseUrl }
       );
       assert.equal(w0Cov.status, 403);
 
       // Cross-tenant buyerB gets 404 on tenantA booking1
       const cross = await httpJson(baseUrl, hPath(booking1Id), {
         cookie: buyerBCookie,
-        origin: 'http://127.0.0.1:3000',
+        origin: baseUrl,
       });
       assert.equal(cross.status, 404);
 
@@ -1680,7 +1680,7 @@ test(
       const covRes = await httpJson(
         baseUrl,
         '/api/v1/venues/coverage?from=2027-03-09T00:00:00Z&to=2027-03-13T00:00:00Z&limit=50',
-        { cookie: adminCookie, origin: 'http://127.0.0.1:3000' }
+        { cookie: adminCookie, origin: baseUrl }
       );
       assert.equal(covRes.status, 200);
       const covItems = covRes.json.items as Array<Record<string, unknown>>;
@@ -1701,7 +1701,7 @@ test(
       const b1Cov = await httpJson(
         baseUrl,
         '/api/v1/venues/coverage?from=2027-03-09T00:00:00Z&to=2027-03-13T00:00:00Z',
-        { cookie: buyer1Cookie, origin: 'http://127.0.0.1:3000' }
+        { cookie: buyer1Cookie, origin: baseUrl }
       );
       assert.equal(b1Cov.status, 200);
       assert.deepEqual(
