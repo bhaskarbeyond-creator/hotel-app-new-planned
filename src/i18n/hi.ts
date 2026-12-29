@@ -366,4 +366,8 @@ export const hi: I18nDictionary = {
   'myShift.optionalBooster': 'वैकल्पिक बूस्टर',
   'myShift.perRoster': 'रोस्टर के अनुसार',
   'myShift.conditional': 'शर्त आधारित',
+  'myShift.ifAwarded': 'मंज़ूर होने पर',
+  'myShift.demoShiftPreviewHint': 'डेमो शिफ्ट प्रीव्यू — लाइव अलर्ट भेजने के लिए मिली हुई शिफ्ट से साइन इन करें',
+  'myShift.savedToPostgresRef': 'PostgreSQL में सेव हो गया (रेफ़: {ref})।',
+  'myShift.pendingSyncCount': 'सिंक बाकी',
 };

@@ -365,6 +365,10 @@ export const en = {
   'myShift.optionalBooster': 'Optional Booster',
   'myShift.perRoster': 'Per Roster',
   'myShift.conditional': 'Conditional',
+  'myShift.ifAwarded': 'If awarded',
+  'myShift.demoShiftPreviewHint': 'Demo shift preview — sign in with an assigned shift to send live alerts',
+  'myShift.savedToPostgresRef': 'Saved to PostgreSQL (ref: {ref}).',
+  'myShift.pendingSyncCount': 'pending sync',
 } as const;
 
 export type I18nKey = keyof typeof en;

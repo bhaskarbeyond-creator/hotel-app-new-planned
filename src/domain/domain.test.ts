@@ -6652,9 +6652,7 @@ test('[T-V1452-01] V14.52 Wave B: race guard, zod/mini schemas, PII filter, scre
   const root = path.resolve(import.meta.dirname, '../..');
   const shiftSrc = fs.readFileSync(path.join(root, 'src/components/WorkerMyShiftPanel.tsx'), 'utf8');
   assert.ok(shiftSrc.includes('disabled={busy || isDemoShift}'));
-  assert.ok(
-    shiftSrc.includes('Demo shift preview — sign in with an assigned shift to send live alerts')
-  );
+  assert.ok(shiftSrc.includes("t('myShift.demoShiftPreviewHint')"));
 
   const musterSrc = fs.readFileSync(path.join(root, 'src/components/BuyerMusterPanel.tsx'), 'utf8');
   assert.ok(musterSrc.includes('finance-shift-close-section'));
@@ -8977,4 +8975,83 @@ test('[T-WAVE-V408C5C-01] Wave V4-08C.5c: WorkerMyShiftPanel remaining i18n stri
     assert.ok(btnMatch[1].includes('whitespace-normal'), `${testId} button must allow wrapping`);
   }
 });
+
+test('[T-WAVE-V408C5D-01] Wave V4-08C.5d: AdminMfaPanel recovery Done gating & focus, and WorkerMyShiftPanel final i18n/flex-wrap closure', async () => {
+  const root = process.cwd();
+  const mfaSrc = fs.readFileSync(path.join(root, 'src/components/AdminMfaPanel.tsx'), 'utf8');
+
+  // Done button MUST stay disabled until recoveryAck is checked
+  const doneIdx = mfaSrc.indexOf('data-testid="admin-mfa-recovery-dismiss"');
+  assert.ok(doneIdx > 0, 'AdminMfaPanel recovery dismiss button must exist');
+  const doneBtnStart = mfaSrc.lastIndexOf('<Button', doneIdx);
+  assert.ok(doneBtnStart >= 0, 'AdminMfaPanel recovery dismiss must be a Button');
+  const doneTagSlice = mfaSrc.slice(doneBtnStart, doneIdx + 45);
+  assert.ok(
+    doneTagSlice.includes('disabled={!recoveryAck}'),
+    'AdminMfaPanel Done button must be gated by disabled={!recoveryAck}'
+  );
+  // One-time recovery display announces via role="alert" / aria-live="polite" and focuses heading on mount
+  const recoveryBoxIdx = mfaSrc.indexOf('data-testid="admin-mfa-recovery-codes"');
+  assert.ok(recoveryBoxIdx > 0, 'AdminMfaPanel recovery codes container must exist');
+  const recoveryBoxStart = mfaSrc.lastIndexOf('<div', recoveryBoxIdx);
+  const recoveryBoxSlice = mfaSrc.slice(recoveryBoxStart, recoveryBoxIdx + 45);
+  assert.ok(recoveryBoxSlice.includes('role="alert"'), 'Recovery codes container must include role="alert"');
+  assert.ok(
+    recoveryBoxSlice.includes('aria-live="polite"'),
+    'Recovery codes container must include aria-live="polite"'
+  );
+  assert.ok(
+    mfaSrc.includes('recoveryHeadingRef.current?.focus()'),
+    'AdminMfaPanel must focus recovery-code heading on mount of one-time display'
+  );
+  assert.ok(mfaSrc.includes('ref={recoveryHeadingRef}'), 'Recovery-code heading must bind recoveryHeadingRef');
+  assert.ok(mfaSrc.includes('tabIndex={-1}'), 'Recovery-code heading must be programmatically focusable');
+
+  // Exact EN/TE/HI parity for the final 4 worker shift keys
+  const { en } = await import('../i18n/en');
+  const { te } = await import('../i18n/te');
+  const { hi } = await import('../i18n/hi');
+
+  const enKeys = Object.keys(en).sort();
+  assert.deepEqual(Object.keys(te).sort(), enKeys, 'TE dictionary keys must match EN exactly');
+  assert.deepEqual(Object.keys(hi).sort(), enKeys, 'HI dictionary keys must match EN exactly');
+
+  const finalKeys: Array<keyof typeof en> = [
+    'myShift.ifAwarded',
+    'myShift.demoShiftPreviewHint',
+    'myShift.savedToPostgresRef',
+    'myShift.pendingSyncCount',
+  ];
+  for (const key of finalKeys) {
+    assert.ok(en[key].trim().length > 0, `EN missing value for ${key}`);
+    assert.ok(te[key].trim().length > 0, `TE missing value for ${key}`);
+    assert.ok(hi[key].trim().length > 0, `HI missing value for ${key}`);
+  }
+  for (const dict of [en, te, hi]) {
+    assert.ok(dict['myShift.savedToPostgresRef'].includes('{ref}'), 'savedToPostgresRef must keep {ref} placeholder');
+  }
+
+  const shiftSrc = fs.readFileSync(path.join(root, 'src/components/WorkerMyShiftPanel.tsx'), 'utf8');
+  for (const key of finalKeys) {
+    assert.ok(shiftSrc.includes(`t('${key}')`), `WorkerMyShiftPanel must render t('${key}')`);
+  }
+  for (const hardcoded of [
+    'If awarded',
+    'Demo shift preview — sign in with an assigned shift to send live alerts',
+    'Saved to PostgreSQL (ref:',
+    'pending sync',
+  ]) {
+    assert.equal(
+      shiftSrc.includes(hardcoded),
+      false,
+      `Hardcoded English string must not remain in WorkerMyShiftPanel.tsx: ${hardcoded}`
+    );
+  }
+  // Action button row inside late drawer uses flex-wrap so Telugu/Hindi wrap cleanly at 375x812
+  assert.ok(
+    shiftSrc.includes('className="flex flex-wrap gap-2"'),
+    'WorkerMyShiftPanel late action button row must use flex-wrap'
+  );
+});
+
 

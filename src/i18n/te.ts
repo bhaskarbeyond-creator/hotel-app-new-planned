@@ -366,4 +366,8 @@ export const te: I18nDictionary = {
   'myShift.optionalBooster': 'ఐచ్ఛిక బూస్టర్',
   'myShift.perRoster': 'రోస్టర్ ప్రకారం',
   'myShift.conditional': 'షరతుల ప్రకారం',
+  'myShift.ifAwarded': 'మంజూరైతే',
+  'myShift.demoShiftPreviewHint': 'డెమో షిఫ్ట్ ప్రివ్యూ — లైవ్ అలర్ట్‌లు పంపడానికి కేటాయించిన షిఫ్ట్‌తో సైన్ ఇన్ చేయండి',
+  'myShift.savedToPostgresRef': 'PostgreSQLలో సేవ్ అయింది (రిఫరెన్స్: {ref}).',
+  'myShift.pendingSyncCount': 'సింక్ పెండింగ్',
 };

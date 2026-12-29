@@ -169,7 +169,7 @@ export function WorkerMyShiftPanel({
       ? `${t('myShift.offlineSaved')} (${pendingOfflineCount})`
       : t('myShift.offlineSaved')
     : pendingOfflineCount > 0
-      ? `${pendingOfflineCount} pending sync`
+      ? `${pendingOfflineCount} ${t('myShift.pendingSyncCount')}`
       : isSynced
         ? t('myShift.syncedStatus')
         : t('myShift.notSyncedPreview');
@@ -245,7 +245,7 @@ export function WorkerMyShiftPanel({
                   ? `+${formatInrWhole(boosterPayPaise)}`
                   : t('myShift.conditional')}
               </p>
-              <p className="text-[11px] text-[var(--ao-inverse)]">If awarded</p>
+              <p className="text-[11px] text-[var(--ao-inverse)]">{t('myShift.ifAwarded')}</p>
             </div>
           </div>
 
@@ -350,7 +350,7 @@ export function WorkerMyShiftPanel({
               >
                 {noAssignedShift
                   ? t('myShift.noActiveShift')
-                  : 'Demo shift preview — sign in with an assigned shift to send live alerts'}
+                  : t('myShift.demoShiftPreviewHint')}
               </p>
             )}
 
@@ -374,13 +374,13 @@ export function WorkerMyShiftPanel({
                     <span className="min-w-0">{t('myShift.closeBtn')}</span>
                   </button>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Button
                     variant="accent"
                     disabled={busy || isDemoShift}
                     data-testid="myshift-late-15"
                     onClick={() => void handleAlertClick('LATE_15')}
-                    className="min-h-11 py-3.5 text-sm whitespace-normal"
+                    className="flex-1 min-w-0 min-h-11 py-3.5 text-sm whitespace-normal"
                   >
                     {t('myShift.late15Btn')}
                   </Button>
@@ -389,7 +389,7 @@ export function WorkerMyShiftPanel({
                     disabled={busy || isDemoShift}
                     data-testid="myshift-late-30"
                     onClick={() => void handleAlertClick('LATE_30')}
-                    className="min-h-11 py-3.5 text-sm whitespace-normal"
+                    className="flex-1 min-w-0 min-h-11 py-3.5 text-sm whitespace-normal"
                   >
                     {t('myShift.late30Btn')}
                   </Button>
@@ -460,7 +460,7 @@ export function WorkerMyShiftPanel({
                   <p>{confirmationText}</p>
                   <p className="ao-tabular text-[11px]">
                     {persistedAlertId
-                      ? `Saved to PostgreSQL (ref: ${persistedAlertId.slice(0, 8)}).`
+                      ? t('myShift.savedToPostgresRef').replace('{ref}', persistedAlertId.slice(0, 8))
                       : isDemoShift
                         ? t('myShift.previewOnlyDemo')
                         : OFFLINE_BADGE_LABEL}

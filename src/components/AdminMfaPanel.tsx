@@ -107,6 +107,13 @@ export default function AdminMfaPanel({
   const [stepUpResult, setStepUpResult] = useState<ClientMfaStepUpResponse | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+  const recoveryHeadingRef = useRef<HTMLHeadingElement | null>(null);
+
+  useEffect(() => {
+    if (recoveryCodes) {
+      recoveryHeadingRef.current?.focus();
+    }
+  }, [recoveryCodes]);
 
   useEffect(() => {
     return () => {
@@ -467,13 +474,19 @@ export default function AdminMfaPanel({
       {/* One-time Recovery Codes Display */}
       {recoveryCodes && (
         <div
+          role="alert"
+          aria-live="polite"
           data-testid="admin-mfa-recovery-codes"
           className="rounded-[var(--ao-radius-sm)] border border-[var(--ao-warn-border)] bg-[var(--ao-warn-bg)] p-4 space-y-3"
         >
           <div className="flex items-start gap-2">
             <ShieldAlert className="h-4 w-4 text-[var(--ao-warn-fg)] shrink-0 mt-0.5" aria-hidden="true" />
             <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-[var(--ao-ink)]">
+              <h3
+                ref={recoveryHeadingRef}
+                tabIndex={-1}
+                className="text-sm font-semibold text-[var(--ao-ink)]"
+              >
                 Save your 10 single-use recovery codes now
               </h3>
               <p className="text-xs text-[var(--ao-muted)]">
