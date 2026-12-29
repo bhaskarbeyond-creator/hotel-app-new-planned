@@ -284,6 +284,7 @@ function runStaticGates() {
     'server/waveCApi.ts',
     'server/waveC.test.ts',
     'server/waveIApi.ts',
+    'server/waveI.test.ts',
     'server/waveUApi.ts',
     'server/auth.ts',
     'scripts/check-ui-rollout-gates.mjs',

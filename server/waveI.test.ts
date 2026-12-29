@@ -627,14 +627,36 @@ test(
           disputeKind: 'SHORTFALL',
           claimedPaise: 10001,
           disqualifiedZeroFee: true,
-          summary: 'Admin allowed to open disqualified dispute',
+          summary: 'Admin attempt to self-disqualify on create',
         },
       });
-      assert.equal(adminDqPost.status, 201, JSON.stringify(adminDqPost.json));
-      assert.equal(adminDqPost.json.data.disqualifiedZeroFee, true);
-      assert.equal(adminDqPost.json.data.split.buyerPaise, 0);
-      assert.equal(adminDqPost.json.data.split.agencyPaise, 0);
-      assert.equal(adminDqPost.json.data.split.workerPaise, 0);
+      assert.equal(adminDqPost.status, 403, JSON.stringify(adminDqPost.json));
+      assert.equal(adminDqPost.json.code, 'MAKER_CHECKER_REQUIRED');
+
+      const buyerDqCase = await jsonReq(baseUrl, 'POST', '/api/v1/disputes/cases', {
+        token: buyerATok,
+        body: {
+          disputeKind: 'SHORTFALL',
+          claimedPaise: 10001,
+          summary: 'Buyer-opened dispute for two-actor disqualification',
+        },
+      });
+      assert.equal(buyerDqCase.status, 201, JSON.stringify(buyerDqCase.json));
+      const dqCaseId = buyerDqCase.json.data.id as string;
+
+      const adminDqPatch = await jsonReq(baseUrl, 'PATCH', `/api/v1/disputes/cases/${dqCaseId}`, {
+        token: adminATok,
+        body: {
+          rowVersion: 1,
+          disqualifiedZeroFee: true,
+          note: 'Zero-fee disqualification approved by separate ADMIN',
+        },
+      });
+      assert.equal(adminDqPatch.status, 200, JSON.stringify(adminDqPatch.json));
+      assert.equal(adminDqPatch.json.data.disqualifiedZeroFee, true);
+      assert.equal(adminDqPatch.json.data.split.buyerPaise, 0);
+      assert.equal(adminDqPatch.json.data.split.agencyPaise, 0);
+      assert.equal(adminDqPatch.json.data.split.workerPaise, 0);
 
       const createRes = await jsonReq(baseUrl, 'POST', '/api/v1/disputes/cases', {
         token: buyerATok,
