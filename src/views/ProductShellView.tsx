@@ -142,6 +142,7 @@ const LazyStandbyReplacementsPanel = lazy(() => import('../components/StandbyRep
 const LazyPendingDestinationBlueprint = lazy(() => import('../components/PendingDestinationBlueprint'));
 const LazyUserDirectoryPanel = lazy(() => import('../components/UserDirectoryPanel'));
 const LazyUnifiedApprovalsPanel = lazy(() => import('../components/UnifiedApprovalsPanel'));
+const LazySafetySosIncidentsPanel = lazy(() => import('../components/SafetySosIncidentsPanel'));
 const LazyAdminControlsPanel = lazy(() => import('../components/AdminControlsPanel'));
 const LazyAgencyCsvImportPanel = lazy(() => import('../components/AgencyCsvImportPanel'));
 const LazyDayOneOpsPanel = lazy(() => import('../components/DayOneOpsPanel'));
@@ -2033,13 +2034,16 @@ export function ProductShellView({
             { id: 'schedule-calendar', label: 'Schedule Calendar', group: 'Command', icon: <Calendar className="h-4 w-4" /> },
             { id: 'live-muster', label: 'Muster & Shortfall', group: 'Command', icon: <Users className="h-4 w-4" /> },
             { id: 'standby-replacements', label: 'No-Show Recovery', group: 'Command', icon: <RefreshCw className="h-4 w-4" /> },
+            { id: 'safety-incidents', label: 'Incident Command', group: 'Command', icon: <AlertTriangle className="h-4 w-4" /> },
             { id: 'finance-gst', label: 'Finance & GST', group: 'Operations & Finance', icon: <Wallet className="h-4 w-4" /> },
             { id: 'reports', label: 'Reports', group: 'Operations & Finance', icon: <BarChart3 className="h-4 w-4" /> },
             { id: 'approvals', label: 'Approvals', group: 'Operations & Finance', icon: <CheckCircle2 className="h-4 w-4" /> },
             { id: 'unified-approvals', label: 'Approval History', group: 'Operations & Finance', icon: <Clock className="h-4 w-4" /> },
             { id: 'team-leads', label: 'Team Leads', group: 'Operations & Finance', icon: <Users className="h-4 w-4" /> },
             { id: 'disputes-trust', label: 'Disputes & Trust', group: 'Trust & Compliance', icon: <Scale className="h-4 w-4" /> },
+            { id: 'worker-appeals', label: 'Worker Appeals', group: 'Trust & Compliance', icon: <Scale className="h-4 w-4" /> },
             { id: 'compliance-dpdp', label: 'DPDP & Vault', group: 'Trust & Compliance', icon: <ShieldCheck className="h-4 w-4" /> },
+            { id: 'dpdp-privacy', label: 'Privacy Requests', group: 'Trust & Compliance', icon: <ShieldCheck className="h-4 w-4" /> },
             { id: 'governance-ops', label: 'Governance', group: 'Trust & Compliance', icon: <Gavel className="h-4 w-4" /> },
             { id: 'adapters-final', label: 'Adapters & Final', group: 'Trust & Compliance', icon: <FileText className="h-4 w-4" /> },
             { id: 'tenants-flags', label: 'Tenants & Flags', group: 'Platform & Access', icon: <Settings2 className="h-4 w-4" /> },
@@ -2085,6 +2089,9 @@ export function ProductShellView({
                 { id: 'standby-replacements', label: 'Replacement Log', group: 'Operations', icon: <RefreshCw className="h-4 w-4" /> },
                 { id: 'unified-approvals', label: 'Shift Report Review', group: 'Operations', icon: <CheckCircle2 className="h-4 w-4" /> },
                 { id: 'approval-history', label: 'Decision History', group: 'Operations', icon: <Clock className="h-4 w-4" /> },
+                { id: 'safety-incidents', label: 'Floor Incident Notes', group: 'Venues & Partners', icon: <AlertTriangle className="h-4 w-4" /> },
+                { id: 'safety-sos', label: 'HSE & SOS Register', group: 'Finance & Issues', icon: <AlertTriangle className="h-4 w-4" /> },
+                { id: 'dpdp-privacy', label: 'Data Privacy Controls', group: 'Finance & Issues', icon: <ShieldCheck className="h-4 w-4" /> },
                 ...offlineNavItem.map((it) => ({ ...it, group: 'Operations' })),
               ];
             })()
@@ -2123,6 +2130,7 @@ export function ProductShellView({
                   { id: 'standby-replacements', label: 'Swap & Replace', group: 'Dispatch', icon: <RefreshCw className="h-4 w-4" /> },
                   { id: 'quote-builder', label: 'Quote Builder', group: 'Dispatch', icon: <FileText className="h-4 w-4" /> },
                   { id: 'standby-pool', label: 'Standby Pool', group: 'Crew & Supply', icon: <Users className="h-4 w-4" /> },
+                  { id: 'safety-incidents', label: 'On-Site Escalations', group: 'Crew & Supply', icon: <AlertTriangle className="h-4 w-4" /> },
                   { id: 'unified-approvals', label: 'Client Changes', group: 'Dispatch', icon: <CheckCircle2 className="h-4 w-4" /> },
                   ...offlineNavItem.map((it) => ({ ...it, group: 'Dispatch' })),
                 ];
@@ -2134,6 +2142,10 @@ export function ProductShellView({
                 { id: 'trust-kyc', label: 'Trust & KYC', icon: <ShieldCheck className="h-4 w-4" /> },
                 { id: 'schedule-calendar', label: 'Upcoming Shifts', icon: <Calendar className="h-4 w-4" /> },
                 { id: 'standby-replacements', label: 'Shift Offers', icon: <RefreshCw className="h-4 w-4" /> },
+                { id: 'safety-incidents', label: 'Safety & SOS', icon: <AlertTriangle className="h-4 w-4" /> },
+                { id: 'worker-appeals', label: 'Raise Appeal', icon: <Scale className="h-4 w-4" /> },
+                { id: 'worker-appeals-open', label: 'Active Appeals', icon: <CheckCircle2 className="h-4 w-4" /> },
+                { id: 'dpdp-privacy', label: 'Privacy Consent', icon: <ShieldCheck className="h-4 w-4" /> },
                 ...offlineNavItem,
               ]
       : [
@@ -3259,6 +3271,38 @@ export function ProductShellView({
               'Loading Unified Approvals…'
             )}
 
+          {standalone &&
+            (effectiveNavId === 'safety-incidents' ||
+              effectiveNavId === 'safety-sos' ||
+              effectiveNavId === 'dpdp-privacy' ||
+              ((effectiveNavId === 'worker-appeals' || effectiveNavId === 'worker-appeals-open') &&
+                (user.role === 'WORKER' || user.role === 'ADMIN'))) &&
+            renderLazyPanel(
+              <LazySafetySosIncidentsPanel
+                authToken={token}
+                authUser={user}
+                bookings={bookings}
+                selectedBookingId={detail?.booking.id ?? selectedId ?? bookings[0]?.id ?? null}
+                initialSection={
+                  effectiveNavId === 'safety-sos'
+                    ? 'sos'
+                    : effectiveNavId === 'dpdp-privacy'
+                      ? 'dpdp'
+                      : effectiveNavId === 'worker-appeals' || effectiveNavId === 'worker-appeals-open'
+                        ? 'appeals'
+                        : user.role === 'WORKER'
+                          ? 'sos'
+                          : 'incidents'
+                }
+                appealFilter={effectiveNavId === 'worker-appeals-open' ? 'OPEN' : 'ALL'}
+                onOpenMfaSettings={
+                  user.role === 'ADMIN' ? () => handleShellNavSelect('active-sessions') : undefined
+                }
+                onCurrentSessionRevoked={handleCurrentSessionRevoked}
+              />,
+              'Loading Safety, SOS, Appeals & DPDP Console…'
+            )}
+
           {standalone && effectiveNavId === 'team-leads' &&
             renderLazyPanel(<LazyTeamLeadOpsPanel authToken={token} authUser={user} />, 'Loading Team Leads & Attendance Ops…')}
 
@@ -3700,6 +3744,38 @@ export function ProductShellView({
                       {t('auth.signOut')}
                     </Button>
                   </div>
+                </div>
+              </SurfaceCard>
+              <SurfaceCard elevation={1} padding="sm" className="space-y-2" data-testid="worker-safety-appeals-shortcuts">
+                <p className="text-xs font-semibold text-[var(--ao-ink)]">Safety, SOS &amp; ₹0 Worker Rights</p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => handleShellNavSelect('safety-incidents')}
+                    className="min-h-11 text-xs"
+                    data-testid="worker-jump-safety-sos"
+                  >
+                    Safety &amp; SOS Console
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => handleShellNavSelect('worker-appeals')}
+                    className="min-h-11 text-xs"
+                    data-testid="worker-jump-appeals"
+                  >
+                    Fairness Appeals (₹0)
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => handleShellNavSelect('dpdp-privacy')}
+                    className="min-h-11 text-xs"
+                    data-testid="worker-jump-dpdp"
+                  >
+                    DPDP Privacy Consent
+                  </Button>
                 </div>
               </SurfaceCard>
               {renderLazyPanel(<LazyWorkerKycPanel authToken={token} />, 'Loading Worker KYC…')}

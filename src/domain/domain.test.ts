@@ -10167,3 +10167,163 @@ test('[T-WAVE-V408F1-01] Wave V4-08F.1 (2/2): UnifiedApprovalsPanel light-mode p
   );
 });
 
+test('[T-WAVE-V408H1-01] Wave V4-08H.1 (2/2): SafetySosIncidentsPanel light-mode purity, Indic-digit PII guard, immediate SOS ack, M3 band-only zones, Maker!=Checker & role isolation', async () => {
+  const root = process.cwd();
+  const panelPath = path.join(root, 'src/components/SafetySosIncidentsPanel.tsx');
+  const panelSrc = fs.readFileSync(panelPath, 'utf8');
+  const panelMod = await import('../components/SafetySosIncidentsPanel');
+
+  // 1. Token & bundle purity + BP-04 leak prevention
+  assert.equal(/#[0-9A-Fa-f]{6}/.test(panelSrc), false, 'SafetySosIncidentsPanel must use --ao-* tokens only');
+  const bannedUtilityRe = new RegExp(`\\b(?:${['bg', 'white'].join('-')}|${['text', 'white'].join('-')}|dark:)\\b`);
+  assert.equal(bannedUtilityRe.test(panelSrc), false);
+  assert.equal(/\b(?:localStorage|sessionStorage|window\.confirm|window\.alert)\b/.test(panelSrc), false);
+  assert.equal(/\bmin-h-\[(?:32|36|40)px\]/.test(panelSrc), false);
+  for (const forbidden of [
+    'PENDING_BLUEPRINTS',
+    'auditorExitCriteria',
+    'architectureContract',
+    'acceptanceTestIds',
+    'securityTaint',
+    'whatToBuild',
+    'googleAIStudio',
+    'arenaAI',
+    'V4-08F.1',
+    'V4-08F.2',
+    'V4-09A',
+  ]) {
+    assert.equal(panelSrc.includes(forbidden), false, `Forbidden token '${forbidden}' in SafetySosIncidentsPanel.tsx`);
+  }
+
+  // 2. Accessibility, mobile overflow, and request safety hooks
+  for (const marker of [
+    'useId()',
+    'min-h-11',
+    'overflow-x-auto',
+    'role="status"',
+    'role="alert"',
+    'AbortController',
+    "credentials: 'include'",
+    'buildCookieRequestHeaders',
+    'SAFETY_TERMINAL_DECIDE',
+  ]) {
+    assert.ok(panelSrc.includes(marker), `SafetySosIncidentsPanel missing required pattern: ${marker}`);
+  }
+
+  // 3. EN / TE / HI copy parity
+  for (const lang of ['en', 'te', 'hi'] as const) {
+    const dict = panelMod.SAFETY_PANEL_COPY[lang];
+    assert.ok(dict.title.length > 3);
+    assert.ok(dict.sosAckBtn.length > 3);
+    assert.ok(dict.appealSubmitBtn.length > 3);
+    for (const sec of panelMod.SAFETY_SECTIONS) {
+      assert.ok(dict.tabs[sec].length > 2, `Missing ${lang} tab label for ${sec}`);
+    }
+  }
+
+  // 4. Indic-digit folding & PII / GPS / control-char guard
+  assert.equal(panelMod.foldIndicDigits('౯౮౭౬౫౪౩౨౧౦'), '9876543210');
+  assert.equal(panelMod.foldIndicDigits('९८७६५४३२१०'), '9876543210');
+
+  for (const unsafeText of [
+    'Call ౯౮౭౬౫౪౩౨౧౦ at service gate',
+    'Dial +91 ९८७६५-४३२१० now',
+    'Located at 17.6868, 83.2185 main gate',
+    'Send details to guard@hotel.demo',
+    'Aadhaar 2345 6789 0123 attached',
+    'PAN ABCDE1234F on file',
+    'otp: 654321 shared',
+    'Line1\nLine2 bad',
+    'ab',
+  ]) {
+    const res = panelMod.validateSafetyTextClient(unsafeText, 3, 300);
+    assert.equal(res.ok, false, `Expected safety text rejection for: ${unsafeText}`);
+  }
+
+  const validText = panelMod.validateSafetyTextClient('Service corridor wet floor cleared safely', 3, 300);
+  assert.equal(validText.ok, true);
+
+  // 5. Role scoping (zero-403 isolation: BUYER & AGENCY never see appeals), immediate SOS ack, Maker != Checker & MFA
+  assert.deepEqual(panelMod.getSafetySectionsForRole('WORKER'), ['summary', 'sos', 'incidents', 'appeals', 'dpdp']);
+  assert.deepEqual(panelMod.getSafetySectionsForRole('ADMIN'), ['summary', 'sos', 'incidents', 'appeals', 'dpdp']);
+  assert.deepEqual(panelMod.getSafetySectionsForRole('BUYER'), ['summary', 'sos', 'incidents', 'dpdp']);
+  assert.deepEqual(panelMod.getSafetySectionsForRole('AGENCY'), ['summary', 'sos', 'incidents', 'dpdp']);
+
+  assert.equal(panelMod.canUserAckSos('WORKER'), false);
+  assert.equal(panelMod.canUserAckSos('BUYER'), true);
+  assert.equal(panelMod.canUserAckSos('AGENCY'), true);
+  assert.equal(panelMod.canUserAckSos('ADMIN'), true);
+
+  assert.equal(panelMod.isTerminalDpdpStatus('VERIFIED'), false);
+  assert.equal(panelMod.isTerminalDpdpStatus('BLOCKED_LEGAL_HOLD'), false);
+  assert.equal(panelMod.isTerminalDpdpStatus('BLOCKED_RETENTION'), false);
+  assert.equal(panelMod.isTerminalDpdpStatus('COMPLETED'), true);
+  assert.equal(panelMod.isTerminalDpdpStatus('REJECTED'), true);
+
+  const makerId = '11111111-1111-4111-8111-111111111111';
+  const checkerId = '22222222-2222-4222-8222-222222222222';
+  assert.equal(
+    panelMod.canAdminDecideCase({ role: 'ADMIN', currentUserId: makerId, makerUserId: makerId, status: 'UNDER_REVIEW' }).reason,
+    'MAKER_CHECKER_LOCK'
+  );
+  assert.equal(
+    panelMod.canAdminDecideCase({ role: 'ADMIN', currentUserId: checkerId, makerUserId: makerId, status: 'CLOSED' }).reason,
+    'ALREADY_CLOSED'
+  );
+  assert.equal(
+    panelMod.canAdminDecideCase({ role: 'ADMIN', currentUserId: checkerId, makerUserId: makerId, status: 'UNDER_REVIEW' }).allowed,
+    true
+  );
+
+  // 6. M3 k>=5 zone density formatting ("Unknown is not zero") + Zod response validators
+  const suppressedBand = panelMod.formatSafetyZoneBand({ zoneCode: 'GATE_A', band: '<5', suppressed: true });
+  assert.ok(suppressedBand.suppressionNote?.includes('Unknown is not zero'));
+  const unknownBand = panelMod.formatSafetyZoneBand({ zoneCode: 'GATE_B', band: 'UNKNOWN', suppressed: true });
+  assert.ok(unknownBand.label.includes('UNKNOWN'));
+
+  const summaryParsed = panelMod.validateSafetySummaryResponse({
+    ok: true,
+    summary: {
+      role: 'ADMIN',
+      zeroWorkerFee: true,
+      exactGpsExposed: false,
+      rawPiiExposed: false,
+      minK: 5,
+      openIncidents: 1,
+      underReviewIncidents: 1,
+      closedIncidents: 2,
+      totalSos: 1,
+      ackedSos: 1,
+      unackedSos: 0,
+      openAppeals: 1,
+      pendingDpdpRequests: 1,
+      poshAcknowledged: null,
+      zoneSupplyBands: [{ zoneCode: 'BALLROOM_A', band: '5-9', suppressed: false }],
+    },
+  });
+  assert.equal(summaryParsed.ok, true);
+
+  const dpdpParsed = panelMod.validateSafetyDpdpResponse({
+    ok: true,
+    consents: [],
+    requests: [
+      {
+        id: '44444444-4444-4444-8444-444444444444',
+        requesterUserId: makerId,
+        requestKind: 'ERASURE',
+        status: 'REQUESTED',
+        legalHold: true,
+        statutoryRetentionUntil: '2028-03-31',
+        reasonNote: 'Requesting account history review',
+        rowVersion: 1,
+        createdAt: '2026-12-29T01:00:00.000Z',
+        updatedAt: '2026-12-29T01:00:00.000Z',
+      },
+    ],
+    nextCursor: null,
+    zeroWorkerFee: true,
+  });
+  assert.equal(dpdpParsed.ok, true);
+});
+
+

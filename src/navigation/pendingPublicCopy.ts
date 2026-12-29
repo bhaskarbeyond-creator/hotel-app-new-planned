@@ -478,10 +478,9 @@ function entry(
 }
 
 export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntry>> = {
-  // ADMIN (52)
+  // ADMIN (48)
   'admin.command.city-board': entry('admin-command', 'COMING_SOON'),
   'admin.command.sla-timers': entry('admin-command', 'COMING_SOON'),
-  'admin.command.incidents': entry('admin-command', 'COMING_SOON'),
   'admin.command.broadcasts': entry('admin-command', 'COMING_SOON'),
   'admin.command.handover': entry('admin-command', 'COMING_SOON'),
   'admin.approvals.rate-cards': entry('admin-approvals', 'APPROVAL_REQUIRED'),
@@ -505,10 +504,8 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'admin.team-leads.coverage': entry('admin-workforce', 'COMING_SOON'),
   'admin.disputes.arbitration': entry('admin-disputes', 'APPROVAL_REQUIRED'),
   'admin.disputes.evidence-hashes': entry('admin-disputes', 'APPROVAL_REQUIRED'),
-  'admin.disputes.worker-appeals': entry('admin-disputes', 'APPROVAL_REQUIRED'),
   'admin.disputes.recovery-ledger': entry('admin-disputes', 'APPROVAL_REQUIRED'),
   'admin.disputes.preventive-actions': entry('admin-disputes', 'APPROVAL_REQUIRED'),
-  'admin.compliance.dsar-queue': entry('admin-compliance', 'APPROVAL_REQUIRED'),
   'admin.compliance.retention': entry('admin-compliance', 'APPROVAL_REQUIRED'),
   'admin.compliance.vendor-docs': entry('admin-compliance', 'APPROVAL_REQUIRED'),
   'admin.compliance.grievance-log': entry('admin-compliance', 'APPROVAL_REQUIRED'),
@@ -531,7 +528,7 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'admin.access.mfa-policy': entry('admin-access', 'APPROVAL_REQUIRED'),
   'admin.access.ip-rules': entry('admin-access', 'APPROVAL_REQUIRED'),
 
-  // BUYER (54)
+  // BUYER (51)
   'buyer.home.today-shifts': entry('buyer-home', 'COMING_SOON'),
   'buyer.home.alerts': entry('buyer-home', 'COMING_SOON'),
   'buyer.home.quick-rebook': entry('buyer-home', 'COMING_SOON'),
@@ -554,7 +551,6 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'buyer.leads.preferred': entry('buyer-leads', 'COMING_SOON'),
   'buyer.leads.briefing-notes': entry('buyer-leads', 'COMING_SOON'),
   'buyer.leads.feedback': entry('buyer-leads', 'COMING_SOON'),
-  'buyer.leads.incidents': entry('buyer-leads', 'COMING_SOON'),
   'buyer.invoices.fy-schedule': entry('buyer-invoices', 'APPROVAL_REQUIRED'),
   'buyer.invoices.gst-downloads': entry('buyer-invoices', 'APPROVAL_REQUIRED'),
   'buyer.invoices.purchase-orders': entry('buyer-invoices', 'APPROVAL_REQUIRED'),
@@ -578,8 +574,6 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'buyer.compliance.records': entry('buyer-compliance', 'APPROVAL_REQUIRED'),
   'buyer.compliance.safety': entry('buyer-compliance', 'APPROVAL_REQUIRED'),
   'buyer.compliance.muster-archive': entry('buyer-compliance', 'APPROVAL_REQUIRED'),
-  'buyer.compliance.dpdp': entry('buyer-compliance', 'APPROVAL_REQUIRED'),
-  'buyer.compliance.incidents': entry('buyer-compliance', 'APPROVAL_REQUIRED'),
   'buyer.settings.profile': entry('buyer-settings', 'COMING_SOON'),
   'buyer.settings.team': entry('buyer-settings', 'COMING_SOON'),
   'buyer.settings.approvals': entry('buyer-settings', 'COMING_SOON'),
@@ -587,7 +581,7 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'buyer.settings.integrations': entry('buyer-settings', 'COMING_SOON'),
   'buyer.settings.sessions': entry('buyer-settings', 'COMING_SOON'),
 
-  // AGENCY (56)
+  // AGENCY (55)
   'agency.home.urgent-fill': entry('agency-home', 'COMING_SOON'),
   'agency.home.check-in-live': entry('agency-home', 'COMING_SOON'),
   'agency.home.sla-health': entry('agency-home', 'COMING_SOON'),
@@ -606,7 +600,6 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'agency.crew.training': entry('agency-crew', 'COMING_SOON'),
   'agency.leads.assignments': entry('agency-leads', 'COMING_SOON'),
   'agency.leads.checklists': entry('agency-leads', 'COMING_SOON'),
-  'agency.leads.escalations': entry('agency-leads', 'COMING_SOON'),
   'agency.leads.performance': entry('agency-leads', 'COMING_SOON'),
   'agency.leads.communications': entry('agency-leads', 'COMING_SOON'),
   'agency.vault.licences': entry('agency-vault', 'APPROVAL_REQUIRED'),
@@ -645,7 +638,7 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'agency.settings.privacy': entry('agency-settings', 'COMING_SOON'),
   'agency.settings.sessions': entry('agency-settings', 'COMING_SOON'),
 
-  // WORKER (42)
+  // WORKER (38)
   'worker.shift.reporting': entry('worker-shift', 'COMING_SOON'),
   'worker.shift.captain': entry('worker-shift', 'COMING_SOON'),
   'worker.shift.checklist': entry('worker-shift', 'COMING_SOON'),
@@ -663,20 +656,16 @@ export const PENDING_PUBLIC_BY_ID: Readonly<Record<string, PendingPublicCopyEntr
   'worker.earnings.history': entry('worker-earnings', 'COMING_SOON'),
   'worker.trust.badges': entry('worker-trust', 'COMING_SOON'),
   'worker.trust.conduct': entry('worker-trust', 'COMING_SOON'),
-  'worker.trust.consent': entry('worker-trust', 'COMING_SOON'),
   'worker.trust.documents': entry('worker-trust', 'COMING_SOON'),
   'worker.trust.support': entry('worker-trust', 'COMING_SOON'),
   'worker.schedule.availability': entry('worker-schedule', 'COMING_SOON'),
   'worker.schedule.past': entry('worker-schedule', 'COMING_SOON'),
   'worker.schedule.reminders': entry('worker-schedule', 'COMING_SOON'),
   'worker.schedule.cancellation': entry('worker-schedule', 'COMING_SOON'),
-  'worker.appeals.submit': entry('worker-appeals', 'APPROVAL_REQUIRED'),
-  'worker.appeals.open': entry('worker-appeals', 'APPROVAL_REQUIRED'),
   'worker.appeals.resolved': entry('worker-appeals', 'APPROVAL_REQUIRED'),
   'worker.appeals.evidence': entry('worker-appeals', 'APPROVAL_REQUIRED'),
   'worker.appeals.sla': entry('worker-appeals', 'APPROVAL_REQUIRED'),
   'worker.appeals.rights': entry('worker-appeals', 'APPROVAL_REQUIRED'),
-  'worker.safety.report': entry('worker-safety', 'COMING_SOON'),
   'worker.safety.emergency': entry('worker-safety', 'COMING_SOON'),
   'worker.safety.guidelines': entry('worker-safety', 'COMING_SOON'),
   'worker.safety.respect': entry('worker-safety', 'COMING_SOON'),

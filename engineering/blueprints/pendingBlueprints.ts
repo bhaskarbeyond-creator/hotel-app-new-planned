@@ -51,10 +51,9 @@ export interface PendingBlueprint {
 }
 
 export type PendingDestinationId =
-  // ADMIN (51 pending)
+  // ADMIN (48 pending)
   | 'admin.command.city-board'
   | 'admin.command.sla-timers'
-  | 'admin.command.incidents'
   | 'admin.command.broadcasts'
   | 'admin.command.handover'
   | 'admin.approvals.rate-cards'
@@ -78,10 +77,8 @@ export type PendingDestinationId =
   | 'admin.team-leads.coverage'
   | 'admin.disputes.arbitration'
   | 'admin.disputes.evidence-hashes'
-  | 'admin.disputes.worker-appeals'
   | 'admin.disputes.recovery-ledger'
   | 'admin.disputes.preventive-actions'
-  | 'admin.compliance.dsar-queue'
   | 'admin.compliance.retention'
   | 'admin.compliance.vendor-docs'
   | 'admin.compliance.grievance-log'
@@ -103,7 +100,7 @@ export type PendingDestinationId =
   | 'admin.access.audit-stream'
   | 'admin.access.mfa-policy'
   | 'admin.access.ip-rules'
-  // BUYER (54 pending)
+  // BUYER (51 pending)
   | 'buyer.home.today-shifts'
   | 'buyer.home.alerts'
   | 'buyer.home.quick-rebook'
@@ -126,7 +123,6 @@ export type PendingDestinationId =
   | 'buyer.leads.preferred'
   | 'buyer.leads.briefing-notes'
   | 'buyer.leads.feedback'
-  | 'buyer.leads.incidents'
   | 'buyer.invoices.fy-schedule'
   | 'buyer.invoices.gst-downloads'
   | 'buyer.invoices.purchase-orders'
@@ -150,15 +146,13 @@ export type PendingDestinationId =
   | 'buyer.compliance.records'
   | 'buyer.compliance.safety'
   | 'buyer.compliance.muster-archive'
-  | 'buyer.compliance.dpdp'
-  | 'buyer.compliance.incidents'
   | 'buyer.settings.profile'
   | 'buyer.settings.team'
   | 'buyer.settings.approvals'
   | 'buyer.settings.notifications'
   | 'buyer.settings.integrations'
   | 'buyer.settings.sessions'
-  // AGENCY (56 pending)
+  // AGENCY (55 pending)
   | 'agency.home.urgent-fill'
   | 'agency.home.check-in-live'
   | 'agency.home.sla-health'
@@ -177,7 +171,6 @@ export type PendingDestinationId =
   | 'agency.crew.training'
   | 'agency.leads.assignments'
   | 'agency.leads.checklists'
-  | 'agency.leads.escalations'
   | 'agency.leads.performance'
   | 'agency.leads.communications'
   | 'agency.vault.licences'
@@ -215,7 +208,7 @@ export type PendingDestinationId =
   | 'agency.settings.templates'
   | 'agency.settings.privacy'
   | 'agency.settings.sessions'
-  // WORKER (42 pending)
+  // WORKER (38 pending)
   | 'worker.shift.reporting'
   | 'worker.shift.captain'
   | 'worker.shift.checklist'
@@ -233,20 +226,16 @@ export type PendingDestinationId =
   | 'worker.earnings.history'
   | 'worker.trust.badges'
   | 'worker.trust.conduct'
-  | 'worker.trust.consent'
   | 'worker.trust.documents'
   | 'worker.trust.support'
   | 'worker.schedule.availability'
   | 'worker.schedule.past'
   | 'worker.schedule.reminders'
   | 'worker.schedule.cancellation'
-  | 'worker.appeals.submit'
-  | 'worker.appeals.open'
   | 'worker.appeals.resolved'
   | 'worker.appeals.evidence'
   | 'worker.appeals.sla'
   | 'worker.appeals.rights'
-  | 'worker.safety.report'
   | 'worker.safety.emergency'
   | 'worker.safety.guidelines'
   | 'worker.safety.respect'
@@ -617,10 +606,9 @@ const PUBLIC_WEB_SPEC: BlueprintTemplateSpec = {
 };
 
 export const PENDING_BLUEPRINTS = {
-  // ── ADMIN (52 pending — wait let's verify exact count below!) ──
+  // ── ADMIN (48 pending) ──
   'admin.command.city-board': bp(OPS_COMMAND_SPEC, 'admin.command.city-board'),
   'admin.command.sla-timers': bp(OPS_COMMAND_SPEC, 'admin.command.sla-timers'),
-  'admin.command.incidents': bp(OPS_COMMAND_SPEC, 'admin.command.incidents'),
   'admin.command.broadcasts': bp(OPS_COMMAND_SPEC, 'admin.command.broadcasts'),
   'admin.command.handover': bp(OPS_COMMAND_SPEC, 'admin.command.handover'),
 
@@ -649,11 +637,9 @@ export const PENDING_BLUEPRINTS = {
 
   'admin.disputes.arbitration': bp(DISPUTES_SAFETY_TRUST_SPEC, 'admin.disputes.arbitration'),
   'admin.disputes.evidence-hashes': bp(DISPUTES_SAFETY_TRUST_SPEC, 'admin.disputes.evidence-hashes'),
-  'admin.disputes.worker-appeals': bp(DISPUTES_SAFETY_TRUST_SPEC, 'admin.disputes.worker-appeals'),
   'admin.disputes.recovery-ledger': bp(DISPUTES_SAFETY_TRUST_SPEC, 'admin.disputes.recovery-ledger'),
   'admin.disputes.preventive-actions': bp(DISPUTES_SAFETY_TRUST_SPEC, 'admin.disputes.preventive-actions'),
 
-  'admin.compliance.dsar-queue': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.compliance.dsar-queue'),
   'admin.compliance.retention': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.compliance.retention'),
   'admin.compliance.vendor-docs': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.compliance.vendor-docs'),
   'admin.compliance.grievance-log': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.compliance.grievance-log'),
@@ -680,7 +666,7 @@ export const PENDING_BLUEPRINTS = {
   'admin.access.mfa-policy': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.access.mfa-policy'),
   'admin.access.ip-rules': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'admin.access.ip-rules'),
 
-  // ── BUYER (54 pending) ──
+  // ── BUYER (51 pending) ──
   'buyer.home.today-shifts': bp(OPS_COMMAND_SPEC, 'buyer.home.today-shifts'),
   'buyer.home.alerts': bp(OPS_COMMAND_SPEC, 'buyer.home.alerts'),
   'buyer.home.quick-rebook': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.home.quick-rebook'),
@@ -708,7 +694,6 @@ export const PENDING_BLUEPRINTS = {
   'buyer.leads.preferred': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'buyer.leads.preferred'),
   'buyer.leads.briefing-notes': bp(SHIFT_GATE_DISPATCH_SPEC, 'buyer.leads.briefing-notes'),
   'buyer.leads.feedback': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'buyer.leads.feedback'),
-  'buyer.leads.incidents': bp(DISPUTES_SAFETY_TRUST_SPEC, 'buyer.leads.incidents'),
 
   'buyer.invoices.fy-schedule': bp(COMMERCIAL_FINANCE_SPEC, 'buyer.invoices.fy-schedule'),
   'buyer.invoices.gst-downloads': bp(COMMERCIAL_FINANCE_SPEC, 'buyer.invoices.gst-downloads'),
@@ -737,8 +722,6 @@ export const PENDING_BLUEPRINTS = {
   'buyer.compliance.records': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'buyer.compliance.records'),
   'buyer.compliance.safety': bp(DISPUTES_SAFETY_TRUST_SPEC, 'buyer.compliance.safety'),
   'buyer.compliance.muster-archive': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'buyer.compliance.muster-archive'),
-  'buyer.compliance.dpdp': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'buyer.compliance.dpdp'),
-  'buyer.compliance.incidents': bp(DISPUTES_SAFETY_TRUST_SPEC, 'buyer.compliance.incidents'),
 
   'buyer.settings.profile': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.profile'),
   'buyer.settings.team': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.team'),
@@ -747,7 +730,7 @@ export const PENDING_BLUEPRINTS = {
   'buyer.settings.integrations': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.integrations'),
   'buyer.settings.sessions': bp(VENUES_SETTINGS_TENANTS_SPEC, 'buyer.settings.sessions'),
 
-  // ── AGENCY (56 pending) ──
+  // ── AGENCY (55 pending) ──
   'agency.home.urgent-fill': bp(OPS_COMMAND_SPEC, 'agency.home.urgent-fill'),
   'agency.home.check-in-live': bp(OPS_COMMAND_SPEC, 'agency.home.check-in-live'),
   'agency.home.sla-health': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.home.sla-health'),
@@ -770,7 +753,6 @@ export const PENDING_BLUEPRINTS = {
 
   'agency.leads.assignments': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.leads.assignments'),
   'agency.leads.checklists': bp(SHIFT_GATE_DISPATCH_SPEC, 'agency.leads.checklists'),
-  'agency.leads.escalations': bp(DISPUTES_SAFETY_TRUST_SPEC, 'agency.leads.escalations'),
   'agency.leads.performance': bp(TEAM_STANDBY_EXPERIENCE_SPEC, 'agency.leads.performance'),
   'agency.leads.communications': bp(SHIFT_GATE_DISPATCH_SPEC, 'agency.leads.communications'),
 
@@ -816,7 +798,7 @@ export const PENDING_BLUEPRINTS = {
   'agency.settings.privacy': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'agency.settings.privacy'),
   'agency.settings.sessions': bp(VENUES_SETTINGS_TENANTS_SPEC, 'agency.settings.sessions'),
 
-  // ── WORKER (42 pending) ──
+  // ── WORKER (38 pending) ──
   'worker.shift.reporting': bp(SHIFT_GATE_DISPATCH_SPEC, 'worker.shift.reporting'),
   'worker.shift.captain': bp(SHIFT_GATE_DISPATCH_SPEC, 'worker.shift.captain'),
   'worker.shift.checklist': bp(SHIFT_GATE_DISPATCH_SPEC, 'worker.shift.checklist'),
@@ -837,7 +819,6 @@ export const PENDING_BLUEPRINTS = {
 
   'worker.trust.badges': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.trust.badges'),
   'worker.trust.conduct': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.trust.conduct'),
-  'worker.trust.consent': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'worker.trust.consent'),
   'worker.trust.documents': bp(COMPLIANCE_GOVERNANCE_LEGAL_SPEC, 'worker.trust.documents'),
   'worker.trust.support': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.trust.support'),
 
@@ -846,14 +827,11 @@ export const PENDING_BLUEPRINTS = {
   'worker.schedule.reminders': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.schedule.reminders'),
   'worker.schedule.cancellation': bp(CREW_SCHEDULE_REPORTING_SPEC, 'worker.schedule.cancellation'),
 
-  'worker.appeals.submit': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.appeals.submit'),
-  'worker.appeals.open': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.appeals.open'),
   'worker.appeals.resolved': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.appeals.resolved'),
   'worker.appeals.evidence': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.appeals.evidence'),
   'worker.appeals.sla': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.appeals.sla'),
   'worker.appeals.rights': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.appeals.rights'),
 
-  'worker.safety.report': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.safety.report'),
   'worker.safety.emergency': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.safety.emergency'),
   'worker.safety.guidelines': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.safety.guidelines'),
   'worker.safety.respect': bp(DISPUTES_SAFETY_TRUST_SPEC, 'worker.safety.respect'),

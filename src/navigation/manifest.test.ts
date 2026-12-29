@@ -499,7 +499,7 @@ test('[V4-08E.3-01] Wave V4-08E.3 (2/2): 6 Standby, Swap & Quote destinations ac
   assert.ok(shellSrc.includes("id: 'standby-pool'"));
 });
 
-test('[V4-08NAV.1-01] Wave V4-08NAV.1: 236/236 pending blueprint & localized customer copy parity with zero wired leakage', async () => {
+test('[V4-08NAV.1-01] Wave V4-08NAV.1: 225/225 pending blueprint & localized customer copy parity with zero wired leakage', async () => {
   const { PENDING_BLUEPRINTS } = await import('../../engineering/blueprints/pendingBlueprints');
   const {
     PENDING_PUBLIC_BY_ID,
@@ -512,10 +512,10 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 236/236 pending blueprint & localized cus
   const wired = allDestinationsCount(allDests);
 
   assert.equal(allDests.length, 288);
-  assert.equal(wired.length, 52);
-  assert.equal(nonWired.length, 236);
-  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 236);
-  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 236);
+  assert.equal(wired.length, 63);
+  assert.equal(nonWired.length, 225);
+  assert.equal(Object.keys(PENDING_BLUEPRINTS).length, 225);
+  assert.equal(Object.keys(PENDING_PUBLIC_BY_ID).length, 225);
 
   for (const dest of nonWired) {
     const bp = PENDING_BLUEPRINTS[dest.id as keyof typeof PENDING_BLUEPRINTS];
@@ -546,11 +546,11 @@ test('[V4-08NAV.1-01] Wave V4-08NAV.1: 236/236 pending blueprint & localized cus
 });
 
 test('[V4-08NAV.1-02] Runtime WORKER mobile dock validation and surface pending selectors', () => {
-  assert.equal(getPendingDestinations().length, 236);
-  assert.equal(getPendingDestinations('ADMIN').length, 51);
-  assert.equal(getPendingDestinations('BUYER').length, 54);
-  assert.equal(getPendingDestinations('AGENCY').length, 56);
-  assert.equal(getPendingDestinations('WORKER').length, 42);
+  assert.equal(getPendingDestinations().length, 225);
+  assert.equal(getPendingDestinations('ADMIN').length, 48);
+  assert.equal(getPendingDestinations('BUYER').length, 51);
+  assert.equal(getPendingDestinations('AGENCY').length, 55);
+  assert.equal(getPendingDestinations('WORKER').length, 38);
   assert.equal(getPendingDestinations('PUBLIC').length, 33);
 
   const workerDock = getMobileDockItems('WORKER');
@@ -648,5 +648,66 @@ test('[V4-08F.1-01] Wave V4-08F.1 (2/2): 4 Unified Approvals destinations promot
     (shellSrc.match(/id:\s*'approval-history'/g) ?? []).length,
     1,
     'ProductShellView must expose approval-history nav entry for BUYER'
+  );
+});
+
+test('[V4-08H.1-01] Wave V4-08H.1 (2/2): 11 Safety, SOS, Appeals & DPDP destinations promoted (63/288 wired) with WORKER dock & role isolation intact', () => {
+  const counts = getManifestCounts();
+  assert.equal(counts.totalModules, 51);
+  assert.equal(counts.totalDestinations, 288);
+
+  const expectedTargets: Array<{ surface: AppSurface; destId: string; legacyTabId: string }> = [
+    { surface: 'ADMIN', destId: 'admin.command.incidents', legacyTabId: 'safety-incidents' },
+    { surface: 'ADMIN', destId: 'admin.disputes.worker-appeals', legacyTabId: 'worker-appeals' },
+    { surface: 'ADMIN', destId: 'admin.compliance.dsar-queue', legacyTabId: 'dpdp-privacy' },
+    { surface: 'BUYER', destId: 'buyer.leads.incidents', legacyTabId: 'safety-incidents' },
+    { surface: 'BUYER', destId: 'buyer.compliance.incidents', legacyTabId: 'safety-sos' },
+    { surface: 'BUYER', destId: 'buyer.compliance.dpdp', legacyTabId: 'dpdp-privacy' },
+    { surface: 'AGENCY', destId: 'agency.leads.escalations', legacyTabId: 'safety-incidents' },
+    { surface: 'WORKER', destId: 'worker.trust.consent', legacyTabId: 'dpdp-privacy' },
+    { surface: 'WORKER', destId: 'worker.appeals.submit', legacyTabId: 'worker-appeals' },
+    { surface: 'WORKER', destId: 'worker.appeals.open', legacyTabId: 'worker-appeals-open' },
+    { surface: 'WORKER', destId: 'worker.safety.report', legacyTabId: 'safety-incidents' },
+  ];
+
+  for (const { surface, destId, legacyTabId } of expectedTargets) {
+    const dest = NAVIGATION_MODULES_BY_SURFACE[surface]
+      .flatMap((m) => m.destinations)
+      .find((d) => d.id === destId);
+    assert.ok(dest, `Missing promoted safety destination ${destId} on ${surface}`);
+    assert.equal(dest.capabilityStatus, 'API_READY');
+    assert.equal(dest.deliveryStatus, 'WIRED');
+    assert.equal(dest.verificationStatus, 'UNVERIFIED');
+    assert.equal(dest.legacyTabId, legacyTabId);
+    assert.equal(resolveLegacyTabToDestinationId(surface, legacyTabId), destId);
+    assert.equal(resolveDestinationIdToLegacyTab(destId), legacyTabId);
+  }
+
+  // BUYER and AGENCY must never see worker-appeals; agency.disputes.appeals stays NOT_AVAILABLE
+  const agencyAppeals = NAVIGATION_MODULES_BY_SURFACE.AGENCY.flatMap((m) => m.destinations).find(
+    (d) => d.id === 'agency.disputes.appeals'
+  );
+  assert.ok(agencyAppeals);
+  assert.equal(agencyAppeals.deliveryStatus, 'NOT_AVAILABLE');
+  assert.equal(agencyAppeals.verificationStatus, 'UNVERIFIED');
+  assert.equal(resolveLegacyTabToDestinationId('BUYER', 'worker-appeals'), null);
+  assert.equal(resolveLegacyTabToDestinationId('AGENCY', 'worker-appeals'), null);
+
+  // WORKER mobile bottom dock remains strictly 4 primary items with zero overflow/More
+  const workerDock = getMobileDockItems('WORKER');
+  assert.equal(workerDock.length, 4);
+  assert.equal(workerDock.some((item) => item.isMore), false);
+
+  const root = process.cwd();
+  const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
+  assert.ok(shellSrc.includes("import('../components/SafetySosIncidentsPanel')"));
+  assert.ok(shellSrc.includes('<LazySafetySosIncidentsPanel'));
+  assert.ok(shellSrc.includes("id: 'safety-incidents'"));
+  assert.ok(shellSrc.includes("id: 'safety-sos'"));
+  assert.ok(shellSrc.includes("id: 'dpdp-privacy'"));
+  assert.equal(
+    (shellSrc.match(/id:\s*'worker-appeals'/g) ?? []).length,
+    2,
+    'ProductShellView must expose worker-appeals nav entry only for ADMIN and WORKER'
   );
 });
