@@ -1676,6 +1676,7 @@ export function createPgProductRepository(
         }
         assertAttendanceTimeWindow(input.purpose, booking.startsAt, booking.endsAt, input.nowIso);
 
+        // Serialize with concurrent swap (lockSwapResourcesInOrder) via FOR UPDATE OF a
         const aRes = await client.query(
           `SELECT a.*, w.user_id AS worker_user_id, w.agency_id AS worker_agency_id
            FROM atithi_product_v1.assignments a
@@ -1685,7 +1686,13 @@ export function createPgProductRepository(
           [input.tenantId, input.assignmentId]
         );
         if (!aRes.rows[0]) throw new ProductApiError(404, 'NOT_FOUND');
-        if (input.actor.role === 'WORKER' && String(aRes.rows[0].worker_user_id ?? '') !== input.actor.sub) {
+        if (String(aRes.rows[0].booking_id).toLowerCase() !== bookingId.toLowerCase()) {
+          throw new ProductApiError(409, 'ASSIGNMENT_BOOKING_MISMATCH', 'Assignment booking changed during lock.');
+        }
+        if (
+          input.actor.role === 'WORKER' &&
+          String(aRes.rows[0].worker_user_id ?? '').toLowerCase() !== input.actor.sub.toLowerCase()
+        ) {
           throw new ProductApiError(403, 'FORBIDDEN');
         }
         if (
@@ -1700,11 +1707,13 @@ export function createPgProductRepository(
           );
         }
         const assignmentStatus = String(aRes.rows[0].status) as AssignmentStatus;
-        if (input.purpose === 'CHECK_IN' && assignmentStatus !== 'ACCEPTED') {
+        if (assignmentStatus !== 'ACCEPTED') {
           throw new ProductApiError(
             409,
             'ASSIGNMENT_NOT_ACCEPTED',
-            'Worker must accept the assignment before clocking in.'
+            assignmentStatus === 'REPLACED'
+              ? 'Replaced assignment can no longer be used for attendance.'
+              : 'Worker must accept the assignment before clocking in or out.'
           );
         }
 

@@ -95,7 +95,7 @@ export interface VenueCoverageItem {
   zoneCode: string | null;
   radiusMeters: number | null;
   venueMapped: boolean;
-  committedHeadcount: number;
+  committedHeadcount: number | null;
   workerCounts: {
     assigned: { band: SupplyDensityBand; suppressed: boolean };
     arrived: { band: SupplyDensityBand; suppressed: boolean };
@@ -453,9 +453,9 @@ export async function handleAttendanceCoverageRequest(
             }
             const buyerPropId = buyer.property_id ? String(buyer.property_id).toLowerCase() : null;
             const ownsBooking = String(booking.buyer_user_id).toLowerCase() === principal.userId;
-            const ownsProp =
-              buyerPropId !== null && String(booking.property_id).toLowerCase() === buyerPropId;
-            if (!ownsBooking && !ownsProp) {
+            const matchesProp =
+              buyerPropId === null || String(booking.property_id).toLowerCase() === buyerPropId;
+            if (!ownsBooking || !matchesProp) {
               return { kind: 'NOT_FOUND' as const };
             }
           } else if (principal.role === 'AGENCY') {
@@ -828,12 +828,11 @@ export async function handleAttendanceCoverageRequest(
           const buyerPropId = buyer.property_id ? String(buyer.property_id).toLowerCase() : null;
           values.push(principal.userId);
           const buyerIdx = values.length;
+          conds.push(`b.buyer_user_id = $${buyerIdx}::uuid`);
           if (buyerPropId) {
             values.push(buyerPropId);
             const propIdx = values.length;
-            conds.push(`(b.buyer_user_id = $${buyerIdx}::uuid OR b.property_id = $${propIdx}::uuid)`);
-          } else {
-            conds.push(`b.buyer_user_id = $${buyerIdx}::uuid`);
+            conds.push(`b.property_id = $${propIdx}::uuid`);
           }
         } else if (principal.role === 'AGENCY') {
           values.push(principal.userId);
@@ -986,7 +985,7 @@ export async function handleAttendanceCoverageRequest(
                 ? Number(r.radius_meters)
                 : null,
             venueMapped,
-            committedHeadcount,
+            committedHeadcount: suppressed ? null : committedHeadcount,
             workerCounts: {
               assigned: applyKAnonymityBucket(assignedCount, 5),
               arrived: applyKAnonymityBucket(arrivedCount, 5),

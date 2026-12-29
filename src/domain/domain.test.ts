@@ -9704,5 +9704,54 @@ test('[T-WAVE-V408E3-UI-01] Wave V4-08E.3 (2/2): StandbyReplacementsPanel Zod va
   }
 });
 
+test('[T-WAVE-V408E4-01] Wave V4-08E.4: M3 null committedHeadcount schema parity, BuyerMusterPanel <5 display, and ProductShellView memoized session revocation', async () => {
+  const api = await import('./productApiClient');
+  const root = process.cwd();
+  const musterSrc = fs.readFileSync(path.join(root, 'src/components/BuyerMusterPanel.tsx'), 'utf8');
+  const shellSrc = fs.readFileSync(path.join(root, 'src/views/ProductShellView.tsx'), 'utf8');
+
+  const suppressedOk = api.validateVenueCoverageResponse({
+    ok: true,
+    source: 'PG16_LIVE',
+    asOf: '2026-12-28T12:30:00.000Z',
+    nextCursor: null,
+    items: [
+      {
+        bookingId: '22222222-2222-4222-8222-222222222222',
+        propertyId: '11111111-1111-4111-8111-111111111111',
+        title: 'Ballroom Dinner Service',
+        roleCode: 'BANQUET_SERVER',
+        startsAt: '2026-12-28T11:30:00.000Z',
+        endsAt: '2026-12-28T17:30:00.000Z',
+        bookingStatus: 'IN_PROGRESS',
+        venueConfigId: '33333333-3333-4333-8333-333333333333',
+        venueLabel: 'Taj Mahal Palace',
+        zoneCode: 'BALLROOM_A',
+        radiusMeters: 150,
+        venueMapped: true,
+        committedHeadcount: null,
+        workerCounts: {
+          assigned: { band: '<5', suppressed: true },
+          arrived: { band: '<5', suppressed: true },
+          present: { band: '<5', suppressed: true },
+          completed: { band: '<5', suppressed: true },
+          shortfall: { band: '<5', suppressed: true },
+        },
+        coverageBand: 'SUPPRESSED',
+        suppressed: true,
+      },
+    ],
+  });
+  assert.equal(suppressedOk.ok, true);
+
+  assert.ok(musterSrc.includes('item.suppressed || item.committedHeadcount == null'));
+  assert.ok(shellSrc.includes('const handleCurrentSessionRevoked = useCallback('));
+  assert.equal(
+    shellSrc.includes('onCurrentSessionRevoked={(notice) =>'),
+    false,
+    'ProductShellView must pass memoized handleCurrentSessionRevoked instead of inline arrow functions'
+  );
+});
+
 
 

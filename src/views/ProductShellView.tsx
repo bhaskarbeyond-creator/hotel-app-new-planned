@@ -863,6 +863,13 @@ export function ProductShellView({
     [resetDrafts, setCsrfToken, setToken, setUser]
   );
 
+  const handleCurrentSessionRevoked = useCallback(
+    (notice?: ApiErrorState) => {
+      clearSession(notice, { preserveDraft: true });
+    },
+    [clearSession]
+  );
+
   const handleRoleSwitch = useCallback(
     (nextRole: UserRole) => {
       // P1-09: invalidate any in-flight requests from prior role context
@@ -3095,9 +3102,7 @@ export function ProductShellView({
                 <LazyAdminMfaPanel
                   authToken={token}
                   authUser={user}
-                  onCurrentSessionRevoked={(notice) => {
-                    clearSession(notice, { preserveDraft: true });
-                  }}
+                  onCurrentSessionRevoked={handleCurrentSessionRevoked}
                 />,
                 'Loading Admin MFA…'
               )}
@@ -3106,9 +3111,7 @@ export function ProductShellView({
                   authToken={token}
                   authUser={user}
                   allowTenantScope
-                  onCurrentSessionRevoked={(notice) => {
-                    clearSession(notice, { preserveDraft: true });
-                  }}
+                  onCurrentSessionRevoked={handleCurrentSessionRevoked}
                 />,
                 'Loading Active Sessions…'
               )}
@@ -3129,9 +3132,7 @@ export function ProductShellView({
                   void loadBookings();
                   if (selectedId === bookingId) void loadBookingDetail(bookingId);
                 }}
-                onCurrentSessionRevoked={(notice) => {
-                  clearSession(notice, { preserveDraft: true });
-                }}
+                onCurrentSessionRevoked={handleCurrentSessionRevoked}
               />,
               'Loading Schedule Calendar…'
             )}
@@ -3159,9 +3160,7 @@ export function ProductShellView({
                   void loadBookings();
                   if (selectedId === updatedBookingId) void loadBookingDetail(updatedBookingId);
                 }}
-                onCurrentSessionRevoked={(notice) => {
-                  clearSession(notice, { preserveDraft: true });
-                }}
+                onCurrentSessionRevoked={handleCurrentSessionRevoked}
               />,
               'Loading Standby Pool & Replacements…'
             )}
@@ -3419,9 +3418,7 @@ export function ProductShellView({
                   setSelectedId(nextBookingId);
                   void loadBookingDetail(nextBookingId);
                 }}
-                onCurrentSessionRevoked={(notice) => {
-                  clearSession(notice, { preserveDraft: true });
-                }}
+                onCurrentSessionRevoked={handleCurrentSessionRevoked}
               />,
               'Loading Live Muster & Venue Coverage…'
             )}
@@ -3438,9 +3435,7 @@ export function ProductShellView({
                     setSelectedId(nextBookingId);
                     void loadBookingDetail(nextBookingId);
                   }}
-                  onCurrentSessionRevoked={(notice) => {
-                    clearSession(notice, { preserveDraft: true });
-                  }}
+                  onCurrentSessionRevoked={handleCurrentSessionRevoked}
                 />,
                 'Loading Hotel Muster Board…'
               )}
@@ -4698,9 +4693,7 @@ export function ProductShellView({
                       authToken={token}
                       authUser={user}
                       compact
-                      onCurrentSessionRevoked={(notice) => {
-                        clearSession(notice, { preserveDraft: true });
-                      }}
+                      onCurrentSessionRevoked={handleCurrentSessionRevoked}
                     />,
                     'Loading Active Sessions…'
                   )}

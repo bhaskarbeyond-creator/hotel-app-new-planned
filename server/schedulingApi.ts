@@ -38,10 +38,31 @@ const MAX_BODY_BYTES = 16 * 1024;
 const MAX_CALENDAR_RANGE_MS = 31 * 24 * 60 * 60 * 1000;
 const DB_ROLE_CACHE_TTL_MS = 60_000;
 
-const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F]/;
-const EXACT_GPS_PAIR_REGEX = /-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,}/;
+const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F-\u009F]/;
+const UNICODE_DIGIT_REGEX = /\p{Nd}/gu;
+const EXACT_GPS_PAIR_REGEX = /-?\d{1,3}\.\d{3,}\s*[,;\s/|]+\s*-?\d{1,3}\.\d{3,}/;
+const UPI_HANDLE_REGEX =
+  /\b[a-z0-9._-]{2,}@(?:upi|ybl|okaxis|okhdfcbank|oksbi|okicici|paytm|ibl|axl|apl|ikwik|pingpay|jio|waicici|wahdfcbank|wasbi|waaxis)\b/i;
+const OFF_APP_LINK_REGEX =
+  /\b(?:https?:\/\/|wa\.me\/|t\.me\/|chat\.whatsapp\.com\/|api\.whatsapp\.com\/)/i;
 const ISO_TIMESTAMP_REGEX =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+function foldSchedulingReasonForScan(raw: string): string {
+  return raw
+    .normalize('NFKC')
+    .replace(/\p{Cf}/gu, '')
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
+    .replace(UNICODE_DIGIT_REGEX, (ch) => {
+      const cp = ch.codePointAt(0);
+      if (cp === undefined || (cp >= 0x30 && cp <= 0x39)) return ch;
+      let zero = cp;
+      while (zero > 0 && /^\p{Nd}$/u.test(String.fromCodePoint(zero - 1))) {
+        zero -= 1;
+      }
+      return String((cp - zero) % 10);
+    });
+}
 
 const CALENDAR_SORT_ALLOWLIST: Readonly<Record<string, KeysetColumnSpec>> = {
   startsAt: { sqlExpr: 'b.starts_at', pgType: 'timestamptz', defaultDir: 'asc' },
@@ -418,6 +439,7 @@ export async function handleSchedulingRequest(
                AND a_cnt.status IN ('OFFERED', 'ACCEPTED')
           )`;
           let myAssignmentSelectSql = `NULL::uuid AS my_assignment_id, NULL::text AS my_assignment_status`;
+          let agencyParamIdx: number | null = null;
 
           if (principal.role === 'BUYER') {
             const uRes = await c.query<{ property_id: string | null; active: boolean }>(
@@ -443,7 +465,7 @@ export async function handleSchedulingRequest(
             }
           } else if (principal.role === 'AGENCY') {
             values.push(principal.userId);
-            const agencyParamIdx = values.length;
+            agencyParamIdx = values.length;
             conds.push(`(
               EXISTS (
                 SELECT 1
@@ -568,14 +590,27 @@ export async function handleSchedulingRequest(
                  NULL::uuid AS pending_requested_by_user_id,
                  NULL::int AS pending_row_version,
                  NULL::text AS pending_created_at_text`
-              : `pc.pending_change_id,
-                 pc.pending_start_at_text,
-                 pc.pending_end_at_text,
-                 pc.pending_expected_booking_version,
-                 pc.pending_reason,
-                 pc.pending_requested_by_user_id,
-                 pc.pending_row_version,
-                 pc.pending_created_at_text`;
+              : principal.role === 'AGENCY' && agencyParamIdx !== null
+                ? `pc.pending_change_id,
+                   pc.pending_start_at_text,
+                   pc.pending_end_at_text,
+                   pc.pending_expected_booking_version,
+                   CASE WHEN pc.pending_requested_by_user_id = $${agencyParamIdx}::uuid
+                        THEN pc.pending_reason
+                        ELSE NULL::text END AS pending_reason,
+                   CASE WHEN pc.pending_requested_by_user_id = $${agencyParamIdx}::uuid
+                        THEN pc.pending_requested_by_user_id
+                        ELSE NULL::uuid END AS pending_requested_by_user_id,
+                   pc.pending_row_version,
+                   pc.pending_created_at_text`
+                : `pc.pending_change_id,
+                   pc.pending_start_at_text,
+                   pc.pending_end_at_text,
+                   pc.pending_expected_booking_version,
+                   pc.pending_reason,
+                   pc.pending_requested_by_user_id,
+                   pc.pending_row_version,
+                   pc.pending_created_at_text`;
 
           const queryParams = [...values, ...clause.values, limit + 1];
           const limitIdx = queryParams.length;
@@ -603,9 +638,17 @@ export async function handleSchedulingRequest(
               ? encodeKeysetCursor(keyset.params.sortKey, String(last.starts_at_text ?? ''), String(last.id))
               : null;
 
+          const isApproverRole = principal.role === 'ADMIN' || principal.role === 'BUYER';
           const items = page.map((r) => {
             const row = r as Record<string, unknown>;
             const hasPending = Boolean(row.pending_change_id);
+            const rawRequestedBy =
+              row.pending_requested_by_user_id !== null &&
+              row.pending_requested_by_user_id !== undefined
+                ? String(row.pending_requested_by_user_id).toLowerCase()
+                : null;
+            const canViewPendingMeta =
+              isApproverRole || (rawRequestedBy !== null && rawRequestedBy === principal.userId);
             return {
               bookingId: String(row.id),
               propertyId: String(row.property_id),
@@ -629,9 +672,12 @@ export async function handleSchedulingRequest(
                       row.pending_expected_booking_version !== undefined
                         ? Number(row.pending_expected_booking_version)
                         : null,
-                    reason: String(row.pending_reason ?? ''),
+                    reason: canViewPendingMeta
+                      ? String(row.pending_reason ?? '')
+                      : 'Redacted pending review',
                     status: 'SUBMITTED' as const,
-                    requestedByUserId: String(row.pending_requested_by_user_id),
+                    requestedByUserId:
+                      canViewPendingMeta && rawRequestedBy ? rawRequestedBy : 'REDACTED',
                     rowVersion: Number(row.pending_row_version),
                     createdAt: String(row.pending_created_at_text ?? ''),
                   }
@@ -704,6 +750,16 @@ export async function handleSchedulingRequest(
       return true;
     }
 
+    if (CONTROL_CHARS_REGEX.test(parsedBody.data.reason)) {
+      sendErr(
+        res,
+        400,
+        'INVALID_REASON',
+        'Schedule change reason must not contain control characters'
+      );
+      return true;
+    }
+
     let safeReason: string;
     try {
       safeReason = assertSafeAuditReason(parsedBody.data.reason);
@@ -716,16 +772,26 @@ export async function handleSchedulingRequest(
       return true;
     }
 
-    if (
-      safeReason.length > 250 ||
-      CONTROL_CHARS_REGEX.test(safeReason) ||
-      EXACT_GPS_PAIR_REGEX.test(safeReason)
-    ) {
+    const foldedReason = foldSchedulingReasonForScan(safeReason);
+    if (safeReason.length > 250 || CONTROL_CHARS_REGEX.test(safeReason)) {
       sendErr(
         res,
         400,
         'INVALID_REASON',
-        'Schedule change reason must be between 5 and 250 safe characters without GPS coordinates'
+        'Schedule change reason must be between 5 and 250 safe characters'
+      );
+      return true;
+    }
+    if (
+      EXACT_GPS_PAIR_REGEX.test(foldedReason) ||
+      UPI_HANDLE_REGEX.test(foldedReason) ||
+      OFF_APP_LINK_REGEX.test(foldedReason)
+    ) {
+      sendErr(
+        res,
+        400,
+        'REASON_SENSITIVE_DATA_REJECTED',
+        'Schedule change reason must not contain GPS coordinates, UPI handles, or off-app links'
       );
       return true;
     }

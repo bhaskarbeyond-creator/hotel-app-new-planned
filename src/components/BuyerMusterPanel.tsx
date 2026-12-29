@@ -655,13 +655,17 @@ export function mapCoverageItemsToGanttRows(
             ? 'petrol'
             : 'brass';
     const suppressCount =
-      item.coverageBand === 'SUPPRESSED' || item.coverageBand === 'UNKNOWN';
+      item.suppressed ||
+      item.coverageBand === 'SUPPRESSED' ||
+      item.coverageBand === 'UNKNOWN' ||
+      item.committedHeadcount === null ||
+      item.committedHeadcount === undefined;
     return {
       id: item.bookingId,
       roleLabel: item.zoneCode
         ? `${formatRoleCodeLabel(item.roleCode)} · ${item.zoneCode}`
         : formatRoleCodeLabel(item.roleCode),
-      crewCount: (suppressCount ? undefined : item.committedHeadcount) as number,
+      crewCount: suppressCount ? undefined : item.committedHeadcount,
       startMin,
       endMin,
       tone,
@@ -1631,7 +1635,12 @@ export function BuyerMusterPanel({
                           {formatRoleCodeLabel(item.roleCode, lang)} · {zoneText}
                         </div>
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono tabular-nums text-[var(--ao-muted)]">
-                          <span>{copy.committedLabel}: {item.committedHeadcount}</span>
+                          <span>
+                            {copy.committedLabel}:{' '}
+                            {item.suppressed || item.committedHeadcount == null
+                              ? '<5'
+                              : item.committedHeadcount}
+                          </span>
                           <span>{copy.assignedBandLabel}: {item.workerCounts.assigned.band}</span>
                           <span>{copy.arrivedBandLabel}: {item.workerCounts.arrived.band}</span>
                           <span>{copy.shortfallBandLabel}: {item.workerCounts.shortfall.band}</span>

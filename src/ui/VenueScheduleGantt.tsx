@@ -3,7 +3,7 @@ export type GanttBarTone = 'petrol' | 'brass' | 'success' | 'warn';
 export interface GanttShiftBarInput {
   id: string;
   roleLabel: string;
-  crewCount: number;
+  crewCount?: number | null;
   startMin: number;
   endMin: number;
   tone?: GanttBarTone;
@@ -81,6 +81,20 @@ export function formatIstMinuteLabel(totalMinutes: number): string {
   return `${h12}:${String(m).padStart(2, '0')} ${period}`;
 }
 
+export function formatGanttCrewLabel(crewCount: number | null | undefined): string {
+  if (typeof crewCount === 'number' && Number.isFinite(crewCount) && crewCount >= 0) {
+    return `${crewCount} crew`;
+  }
+  return 'Suppressed (k < 5)';
+}
+
+export function formatGanttCrewShort(crewCount: number | null | undefined): string {
+  if (typeof crewCount === 'number' && Number.isFinite(crewCount) && crewCount >= 0) {
+    return String(crewCount);
+  }
+  return '<5';
+}
+
 const BAR_TONE_CLASS: Record<GanttBarTone, string> = {
   petrol: 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)]',
   brass: 'bg-brass-chart text-[var(--ao-inverse)]',
@@ -124,7 +138,7 @@ export function VenueScheduleGantt({
         </span>
       </header>
 
-      <div className="space-y-2.5 overflow-x-auto">
+      <div className="space-y-2.5 overflow-x-auto" tabIndex={0}>
         <div className="min-w-[640px] space-y-2">
           <div className="flex items-center gap-3 text-[11px] font-mono tabular-nums text-[var(--ao-muted)]">
             <span className="w-32 shrink-0">Crew Role</span>
@@ -148,6 +162,8 @@ export function VenueScheduleGantt({
                 );
                 const tone = row.tone ?? 'petrol';
                 const rangeLabel = `${formatIstMinuteLabel(row.startMin)}–${formatIstMinuteLabel(row.endMin)}`;
+                const crewLabel = formatGanttCrewLabel(row.crewCount);
+                const crewShort = formatGanttCrewShort(row.crewCount);
                 return (
                   <li
                     key={row.id}
@@ -158,23 +174,23 @@ export function VenueScheduleGantt({
                         {row.roleLabel}
                       </div>
                       <div className="text-[11px] font-mono tabular-nums text-[var(--ao-muted)]">
-                        {row.crewCount} crew
+                        {crewLabel}
                       </div>
                     </div>
                     <div
                       className="flex-1 relative h-6 rounded-[var(--ao-radius-sm)] bg-[var(--ao-tonal)] border border-[var(--ao-border)] overflow-hidden"
                       role="img"
-                      aria-label={`${row.roleLabel}: ${row.crewCount} crew from ${rangeLabel} IST`}
+                      aria-label={`${row.roleLabel}: ${crewLabel} from ${rangeLabel} IST`}
                     >
                       {layout.visible && (
                         <div
                           className={`absolute top-0 h-full rounded-[var(--ao-radius-sm)] px-2 flex items-center text-[11px] font-mono tabular-nums font-semibold whitespace-nowrap overflow-hidden ${BAR_TONE_CLASS[tone]}`}
                           style={{ left: `${layout.leftPct}%`, width: `${layout.widthPct}%` }}
-                          title={`${row.roleLabel} (${row.crewCount}) · ${rangeLabel} IST`}
+                          title={`${row.roleLabel} (${crewLabel}) · ${rangeLabel} IST`}
                         >
                           <span className="truncate">
                             {layout.clippedStart ? '‹ ' : ''}
-                            {row.crewCount} · {rangeLabel}
+                            {crewShort} · {rangeLabel}
                             {layout.clippedEnd ? ' ›' : ''}
                           </span>
                         </div>

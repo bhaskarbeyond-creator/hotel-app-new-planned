@@ -13,8 +13,12 @@ import {
   DEFAULT_GANTT_WINDOW_END_MIN,
   DEFAULT_GANTT_WINDOW_START_MIN,
   computeGanttBarLayout,
+  formatGanttCrewLabel,
+  formatGanttCrewShort,
   formatIstMinuteLabel,
 } from './VenueScheduleGantt';
+import fs from 'node:fs';
+import path from 'node:path';
 
 test('ArrivalRadialRing: computes exact %, tone thresholds, zero guard, and over-fill clamping', () => {
   const zero = computeArrivalRingMetrics(0, 0);
@@ -189,6 +193,20 @@ test('VenueScheduleGantt: clamps shift bars to 4 PM - 12 AM IST window and forma
   assert.equal(computeGanttBarLayout(600, 900).visible, false);
   assert.equal(computeGanttBarLayout(1440, 1500).visible, false);
   assert.equal(computeGanttBarLayout(1200, 1100).visible, false);
+
+  // M3 suppression fallback labels must never render "undefined" or "null"
+  assert.equal(formatGanttCrewLabel(undefined), 'Suppressed (k < 5)');
+  assert.equal(formatGanttCrewLabel(null), 'Suppressed (k < 5)');
+  assert.equal(formatGanttCrewLabel(Number.NaN), 'Suppressed (k < 5)');
+  assert.equal(formatGanttCrewLabel(14), '14 crew');
+  assert.equal(formatGanttCrewShort(undefined), '<5');
+  assert.equal(formatGanttCrewShort(null), '<5');
+  assert.equal(formatGanttCrewShort(0), '0');
+  assert.equal(formatGanttCrewShort(14), '14');
+
+  const ganttSrc = fs.readFileSync(path.join(process.cwd(), 'src/ui/VenueScheduleGantt.tsx'), 'utf8');
+  assert.equal(ganttSrc.includes('${row.crewCount}'), false, 'Must use crewLabel/crewShort instead of raw row.crewCount interpolation');
+  assert.ok(ganttSrc.includes('tabIndex={0}'), 'Horizontal scroll wrapper must be keyboard-focusable');
 });
 
 test('SettlementWaterfall SVG layout: grounds base/total, floats steps, and guards zero inputs', () => {

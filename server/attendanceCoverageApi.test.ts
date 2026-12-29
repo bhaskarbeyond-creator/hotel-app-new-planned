@@ -53,6 +53,7 @@ const TENANT_B = 'e1000000-0000-4000-8000-0000000000b2';
 const ADMIN_A = 'e1000000-0000-4000-8000-000000000001';
 const BUYER_A1 = 'e1000000-0000-4000-8000-000000000002';
 const BUYER_A2 = 'e1000000-0000-4000-8000-000000000003';
+const BUYER_A1_PEER = 'e1000000-0000-4000-8000-000000000009';
 const AGENCY_A1 = 'e1000000-0000-4000-8000-000000000004';
 const AGENCY_A2 = 'e1000000-0000-4000-8000-000000000005';
 const WORKER_A1 = 'e1000000-0000-4000-8000-000000000006';
@@ -150,6 +151,7 @@ function createMockAttendancePool(options?: {
   const usersById = new Map<string, { tenantId: string; propertyId: string | null; active: boolean }>([
     [ADMIN_A, { tenantId: TENANT_A, propertyId: null, active: true }],
     [BUYER_A1, { tenantId: TENANT_A, propertyId: PROP_A1, active: true }],
+    [BUYER_A1_PEER, { tenantId: TENANT_A, propertyId: PROP_A1, active: true }],
     [BUYER_A2, { tenantId: TENANT_A, propertyId: PROP_A2, active: true }],
     [AGENCY_A1, { tenantId: TENANT_A, propertyId: null, active: true }],
     [AGENCY_A2, { tenantId: TENANT_A, propertyId: null, active: true }],
@@ -595,7 +597,7 @@ function createMockAttendancePool(options?: {
         const buyerUserId = String(values[idx] ?? '').toLowerCase();
         idx += 1;
         let buyerProp: string | null = null;
-        if (q.includes('OR b.property_id =')) {
+        if (q.includes('b.buyer_user_id = $') && q.includes('AND b.property_id = $')) {
           buyerProp = String(values[idx] ?? '').toLowerCase();
           idx += 1;
         }
@@ -619,8 +621,8 @@ function createMockAttendancePool(options?: {
         .filter((b) => {
           if (!buyerFilter) return true;
           return (
-            b.buyer_user_id === buyerFilter.userId ||
-            (buyerFilter.propertyId !== null && b.property_id === buyerFilter.propertyId)
+            b.buyer_user_id === buyerFilter.userId &&
+            (buyerFilter.propertyId === null || b.property_id === buyerFilter.propertyId)
           );
         })
         .filter((b) => {
@@ -743,6 +745,7 @@ async function createHarness(options?: {
   const seedUsers: DevSeedUserSpec[] = [
     { id: ADMIN_A, tenantId: TENANT_A, email: 'admin-a@t.local', role: 'ADMIN', displayName: 'Admin A', propertyId: null, passwordHash: pwHash },
     { id: BUYER_A1, tenantId: TENANT_A, email: 'buyer-a1@t.local', role: 'BUYER', displayName: 'Buyer A1', propertyId: PROP_A1, passwordHash: pwHash },
+    { id: BUYER_A1_PEER, tenantId: TENANT_A, email: 'buyer-a1-peer@t.local', role: 'BUYER', displayName: 'Buyer A1 Peer', propertyId: PROP_A1, passwordHash: pwHash },
     { id: BUYER_A2, tenantId: TENANT_A, email: 'buyer-a2@t.local', role: 'BUYER', displayName: 'Buyer A2', propertyId: PROP_A2, passwordHash: pwHash },
     { id: AGENCY_A1, tenantId: TENANT_A, email: 'agency-a1@t.local', role: 'AGENCY', displayName: 'Agency A1', propertyId: null, passwordHash: pwHash },
     { id: AGENCY_A2, tenantId: TENANT_A, email: 'agency-a2@t.local', role: 'AGENCY', displayName: 'Agency A2', propertyId: null, passwordHash: pwHash },
@@ -1223,8 +1226,10 @@ test('GET /api/v1/venues/coverage enforces WORKER 403, M3 k>=5 bands, NULL zones
   const pool = createMockAttendancePool();
   const h = await createHarness({ pool });
   try {
-    const [adminTok, buyer2Tok, agency2Tok, worker1Tok] = await Promise.all([
+    const [adminTok, buyer1Tok, buyer1PeerTok, buyer2Tok, agency2Tok, worker1Tok] = await Promise.all([
       h.mintBearer(ADMIN_A, TENANT_A, 'ADMIN'),
+      h.mintBearer(BUYER_A1, TENANT_A, 'BUYER'),
+      h.mintBearer(BUYER_A1_PEER, TENANT_A, 'BUYER'),
       h.mintBearer(BUYER_A2, TENANT_A, 'BUYER'),
       h.mintBearer(AGENCY_A2, TENANT_A, 'AGENCY'),
       h.mintBearer(WORKER_A1, TENANT_A, 'WORKER'),
@@ -1248,13 +1253,14 @@ test('GET /api/v1/venues/coverage enforces WORKER 403, M3 k>=5 bands, NULL zones
     assert.equal(items1.length, 2);
     assert.ok(typeof page1.json.nextCursor === 'string' && page1.json.nextCursor.length > 10);
 
-    // Item 0: BOOKING_A1 (mapped to BALLROOM_A, arrived=2 < 5 -> SUPPRESSED, M3 '<5' band, zero raw worker counts)
+    // Item 0: BOOKING_A1 (mapped to BALLROOM_A, arrived=2 < 5 -> SUPPRESSED, M3 '<5' band, committedHeadcount: null)
     assert.equal(items1[0].bookingId, BOOKING_A1);
     assert.equal(items1[0].venueMapped, true);
     assert.equal(items1[0].zoneCode, 'BALLROOM_A');
     assert.equal(items1[0].radiusMeters, 150);
     assert.equal(items1[0].coverageBand, 'SUPPRESSED');
     assert.equal(items1[0].suppressed, true);
+    assert.equal(items1[0].committedHeadcount, null);
     assert.equal('arrivedCount' in items1[0], false);
     assert.equal('assignedCount' in items1[0], false);
     assert.deepEqual((items1[0].workerCounts as Record<string, unknown>).arrived, {
@@ -1285,10 +1291,30 @@ test('GET /api/v1/venues/coverage enforces WORKER 403, M3 k>=5 bands, NULL zones
     assert.equal(items2[0].bookingId, BOOKING_A3);
     assert.equal(items2[0].coverageBand, 'PARTIAL');
     assert.equal(items2[0].suppressed, false);
+    assert.equal(items2[0].committedHeadcount, 8);
     assert.deepEqual((items2[0].workerCounts as Record<string, unknown>).arrived, {
       band: '5-9',
       suppressed: false,
     });
+
+    // BUYER_A1 sees own PROP_A1 bookings; BUYER_A1_PEER on same PROP_A1 MUST see 0 bookings (cross-buyer clamp)
+    const b1Res = await httpJson(h.baseUrl, `/api/v1/venues/coverage?${q}`, { token: buyer1Tok });
+    assert.equal(b1Res.status, 200);
+    assert.deepEqual(
+      (b1Res.json.items as Array<{ bookingId: string }>).map((i) => i.bookingId),
+      [BOOKING_A1, BOOKING_A3]
+    );
+
+    const b1PeerCov = await httpJson(h.baseUrl, `/api/v1/venues/coverage?${q}`, { token: buyer1PeerTok });
+    assert.equal(b1PeerCov.status, 200);
+    assert.deepEqual(b1PeerCov.json.items, []);
+
+    const b1PeerSummary = await httpJson(
+      h.baseUrl,
+      `/api/v1/bookings/${BOOKING_A1}/attendance-summary`,
+      { token: buyer1PeerTok }
+    );
+    assert.equal(b1PeerSummary.status, 404);
 
     // BUYER_A2 sees only BOOKING_A2
     const b2Res = await httpJson(h.baseUrl, `/api/v1/venues/coverage?${q}`, { token: buyer2Tok });
@@ -1731,11 +1757,14 @@ test(
       assert.equal(covItems.length, 3);
       assert.equal(covItems[0].zoneCode, 'GRAND_A1');
       assert.equal(covItems[0].coverageBand, 'SUPPRESSED');
+      assert.equal(covItems[0].suppressed, true);
+      assert.equal(covItems[0].committedHeadcount, null);
       assert.equal(covItems[1].zoneCode, null);
       assert.equal(covItems[1].venueMapped, false);
       assert.equal(covItems[1].coverageBand, 'UNKNOWN');
       assert.equal(covItems[2].zoneCode, 'GRAND_A1');
       assert.equal(covItems[2].coverageBand, 'HIGH');
+      assert.equal(covItems[2].committedHeadcount, 6);
       assert.deepEqual((covItems[2].workerCounts as Record<string, unknown>).arrived, {
         band: '5-9',
         suppressed: false,

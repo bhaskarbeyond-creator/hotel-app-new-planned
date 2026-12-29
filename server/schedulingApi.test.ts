@@ -943,12 +943,16 @@ test('POST /schedule-changes & PATCH /schedule/changes/:id enforce PII guard, Ma
     assert.equal(unassignedAgencyDeny.status, 403);
     assert.equal(unassignedAgencyDeny.json.code, 'AGENCY_NOT_ASSIGNED');
 
-    // PII & homoglyph check via assertSafeAuditReason
+    // PII & homoglyph check via assertSafeAuditReason + extended GPS/UPI/link/control guards
     for (const badReason of [
       'Call captain at +91 98765 43210 before setup',
       'Worker Aadhaar १२३४ ५६७८ ९०१२ required',
       'Use pаssword: gatepass123 at gate', // Cyrillic 'а' + separator
       'Venue GPS 17.6868, 83.2185 main gate',
+      'Venue Unicode GPS १७.६८६८, ८३.२१८५ main gate',
+      'Send payment to captain@ybl before reporting',
+      'Message crew at https://wa.me/919876543210 for shift update',
+      'Control\u0085char inside schedule reason',
     ]) {
       const piiRes = await httpJson(baseUrl, `/api/v1/bookings/${BOOKING_A1}/schedule-changes`, {
         method: 'POST',
@@ -1011,6 +1015,35 @@ test('POST /schedule-changes & PATCH /schedule/changes/:id enforce PII guard, Ma
     });
     assert.equal(dupPending.status, 409);
     assert.equal(dupPending.json.code, 'PENDING_SCHEDULE_CHANGE_EXISTS');
+
+    // Pending schedule change metadata visibility: ADMIN/BUYER see requester & reason; AGENCY gets redacted requester & reason
+    const adminCalPending = await httpJson(
+      baseUrl,
+      '/api/v1/schedule/calendar?from=2026-12-29T00:00:00Z&to=2027-01-05T00:00:00Z',
+      { token: adminTok }
+    );
+    assert.equal(adminCalPending.status, 200);
+    const adminPendingChange = (
+      (adminCalPending.json.items as Array<{ bookingId: string; pendingScheduleChange: Record<string, unknown> | null }>).find(
+        (it) => it.bookingId === BOOKING_A1
+      )?.pendingScheduleChange
+    )!;
+    assert.equal(adminPendingChange.requestedByUserId, BUYER_A1);
+    assert.equal(adminPendingChange.reason, 'Hotel delayed banquet hall handover by two hours');
+
+    const agencyCalPending = await httpJson(
+      baseUrl,
+      '/api/v1/schedule/calendar?from=2026-12-29T00:00:00Z&to=2027-01-05T00:00:00Z',
+      { token: agency1Tok }
+    );
+    assert.equal(agencyCalPending.status, 200);
+    const agencyPendingChange = (
+      (agencyCalPending.json.items as Array<{ bookingId: string; pendingScheduleChange: Record<string, unknown> | null }>).find(
+        (it) => it.bookingId === BOOKING_A1
+      )?.pendingScheduleChange
+    )!;
+    assert.equal(agencyPendingChange.requestedByUserId, 'REDACTED');
+    assert.equal(agencyPendingChange.reason, 'Redacted pending review');
 
     // AGENCY cannot approve/reject
     const agencyDecide = await httpJson(baseUrl, `/api/v1/schedule/changes/${changeItem.id}`, {
