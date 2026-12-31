@@ -10,6 +10,15 @@ import React, { useCallback, useEffect, useId, useState } from 'react';
 import { Bell, Globe, HelpCircle, RefreshCw, UserCheck } from 'lucide-react';
 import { SUPPORTED_LANGUAGES, useI18n, type SupportedLang } from '../i18n';
 import { buildCookieRequestHeaders, type ClientSessionUser } from '../domain/productApiClient';
+import {
+  assertZeroWorkerFeePayload,
+  buildSafeAuthHeaders,
+  classifyAgencyWorkerApiFailure,
+  deriveDeterministicTicketRef,
+  deriveStableMutationKey,
+  normalizePanIndiaCityCode,
+  validateSafeWorkerFreeText,
+} from '../domain/v4AgencyWorkerGuards';
 import { Button, StatusPill, SurfaceCard, ZeroFeeTrustShield } from '../ui';
 
 export type WorkerAccountOpsSection =
@@ -203,6 +212,8 @@ export function V4WorkerAccountOpsPanel({
   const [latestPref, setLatestPref] = useState<PrefVersionItem | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [prefAttempt, setPrefAttempt] = useState(1);
+  const [ticketAttempt, setTicketAttempt] = useState(1);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
 
@@ -223,12 +234,7 @@ export function V4WorkerAccountOpsPanel({
   }, [initialSection]);
 
   const buildHeaders = useCallback(
-    (method: 'GET' | 'POST') =>
-      buildCookieRequestHeaders({
-        method,
-        hasJsonBody: method === 'POST',
-        extraHeaders: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
-      }),
+    (method: 'GET' | 'POST') => buildSafeAuthHeaders(method, authToken, buildCookieRequestHeaders),
     [authToken]
   );
 
@@ -243,13 +249,15 @@ export function V4WorkerAccountOpsPanel({
         headers: buildHeaders('GET'),
       });
       const data = (await res.json().catch(() => null)) as
-        | { ok?: boolean; items?: PrefVersionItem[]; code?: string }
+        | { ok?: boolean; items?: PrefVersionItem[]; code?: string; error?: string }
         | null;
-      if (res.status === 503 && data?.code === 'DB_UNAVAILABLE') {
-        setErrorMsg(copy.dbUnavailable);
+      if (!res.ok || !data?.ok) {
+        setErrorMsg(
+          classifyAgencyWorkerApiFailure(res.status, data, copy.dbUnavailable, 'Failed to load preferences')
+        );
         return;
       }
-      if (res.ok && data?.ok && Array.isArray(data.items) && data.items[0]) {
+      if (Array.isArray(data.items) && data.items[0]) {
         const latest = data.items[0];
         setLatestPref(latest);
         setPreferredCity(latest.preferredCity);
@@ -259,6 +267,8 @@ export function V4WorkerAccountOpsPanel({
         setNotifyPayouts(latest.notifyPayouts);
         setNotifySafety(latest.notifySafety);
       }
+    } catch (err) {
+      setErrorMsg(err instanceof Error && err.message ? err.message : copy.dbUnavailable);
     } finally {
       setLoading(false);
     }
@@ -270,38 +280,50 @@ export function V4WorkerAccountOpsPanel({
 
   const persistPreferences = async (nextLocale: SupportedLang = lang) => {
     if (!isAuthorized || busy) return;
+    const cityRes = normalizePanIndiaCityCode(preferredCity, 'HYD');
+    if (!cityRes.ok) {
+      setErrorMsg(cityRes.error);
+      return;
+    }
     setBusy(true);
     setErrorMsg(null);
     setNoticeMsg(null);
     try {
+      const bodyPayload = {
+        locale: nextLocale,
+        preferredCity: cityRes.cityCode,
+        preferredRole,
+        notifyOffers,
+        notifyReminders,
+        notifyPayouts,
+        notifySafety,
+        idempotencyKey: deriveStableMutationKey(
+          'pref',
+          [nextLocale, cityRes.cityCode, preferredRole, notifyOffers, notifyReminders, notifyPayouts, notifySafety],
+          prefAttempt
+        ),
+      };
+      assertZeroWorkerFeePayload(bodyPayload, authUser?.role);
       const res = await fetch('/api/v1/final-ops/worker/preferences', {
         method: 'POST',
         credentials: 'include',
         headers: buildHeaders('POST'),
-        body: JSON.stringify({
-          locale: nextLocale,
-          preferredCity: preferredCity.trim().toUpperCase() || 'HYD',
-          preferredRole,
-          notifyOffers,
-          notifyReminders,
-          notifyPayouts,
-          notifySafety,
-          idempotencyKey: `pref-${nextLocale}-${Date.now()}`,
-        }),
+        body: JSON.stringify(bodyPayload),
       });
       const data = (await res.json().catch(() => null)) as
         | { ok?: boolean; item?: PrefVersionItem; code?: string; error?: string }
         | null;
-      if (res.status === 503 && data?.code === 'DB_UNAVAILABLE') {
-        setErrorMsg(copy.dbUnavailable);
-        return;
-      }
       if (!res.ok || !data?.ok || !data.item) {
-        setErrorMsg(data?.error ?? `Save failed (${res.status})`);
+        setErrorMsg(
+          classifyAgencyWorkerApiFailure(res.status, data, copy.dbUnavailable, 'Save failed')
+        );
         return;
       }
+      setPrefAttempt((prev) => prev + 1);
       setLatestPref(data.item);
       setNoticeMsg(`Saved preferences v${data.item.versionNo} (${data.item.locale})`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error && err.message ? err.message : 'Network error saving preferences.');
     } finally {
       setBusy(false);
     }
@@ -309,33 +331,41 @@ export function V4WorkerAccountOpsPanel({
 
   const submitHelpTicket = async () => {
     if (!isAuthorized || busy) return;
+    const safeCheck = validateSafeWorkerFreeText(helpQuestion, { minLen: 3, maxLen: 280 });
+    if (!safeCheck.ok) {
+      setErrorMsg(safeCheck.message);
+      return;
+    }
     setBusy(true);
     setErrorMsg(null);
     setNoticeMsg(null);
     try {
+      const bodyPayload = {
+        ticketRef: deriveDeterministicTicketRef('FAQ', safeCheck.text, ticketAttempt),
+        category: 'FAQ_ESCALATION',
+        eventKind: 'OPENED',
+        safeSummary: safeCheck.text,
+        feePaise: 0,
+        idempotencyKey: deriveStableMutationKey('faq', [safeCheck.text], ticketAttempt),
+      };
+      assertZeroWorkerFeePayload(bodyPayload, authUser?.role);
       const res = await fetch('/api/v1/final-ops/worker/support-tickets', {
         method: 'POST',
         credentials: 'include',
         headers: buildHeaders('POST'),
-        body: JSON.stringify({
-          ticketRef: `WKSUP-${Date.now().toString(36).toUpperCase()}`,
-          category: 'FAQ_ESCALATION',
-          eventKind: 'OPENED',
-          safeSummary: helpQuestion,
-          feePaise: 0,
-          idempotencyKey: `faq-${Date.now()}`,
-        }),
+        body: JSON.stringify(bodyPayload),
       });
       const data = (await res.json().catch(() => null)) as { ok?: boolean; item?: { ticketRef: string }; code?: string; error?: string } | null;
-      if (res.status === 503 && data?.code === 'DB_UNAVAILABLE') {
-        setErrorMsg(copy.dbUnavailable);
-        return;
-      }
       if (!res.ok || !data?.ok || !data.item) {
-        setErrorMsg(data?.error ?? `Submit failed (${res.status})`);
+        setErrorMsg(
+          classifyAgencyWorkerApiFailure(res.status, data, copy.dbUnavailable, 'Submit failed')
+        );
         return;
       }
+      setTicketAttempt((prev) => prev + 1);
       setNoticeMsg(`Help ticket opened: ${data.item.ticketRef}`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error && err.message ? err.message : 'Network error submitting help ticket.');
     } finally {
       setBusy(false);
     }

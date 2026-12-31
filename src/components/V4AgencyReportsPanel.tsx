@@ -10,6 +10,12 @@ import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Download, FileSpreadsheet, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useI18n, type SupportedLang } from '../i18n';
 import { buildCookieRequestHeaders, type ClientSessionUser } from '../domain/productApiClient';
+import {
+  buildSafeAuthHeaders,
+  classifyAgencyWorkerApiFailure,
+  deriveStableMutationKey,
+  downloadAuthorizedCsvReport,
+} from '../domain/v4AgencyWorkerGuards';
 import { Button, StatusPill, SurfaceCard } from '../ui';
 
 export type AgencyReportDestinationId =
@@ -115,6 +121,8 @@ export function V4AgencyReportsPanel({
   const [unknownCount, setUnknownCount] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
+  const [downloadingJobId, setDownloadingJobId] = useState<string | null>(null);
+  const [exportAttempt, setExportAttempt] = useState<number>(1);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -126,15 +134,7 @@ export function V4AgencyReportsPanel({
   const isPermitted = authUser?.role === 'AGENCY' || authUser?.role === 'ADMIN';
 
   const buildHeaders = useCallback(
-    (method: 'GET' | 'POST') =>
-      buildCookieRequestHeaders({
-        method,
-        hasJsonBody: method === 'POST',
-        extraHeaders:
-          authToken && authToken !== 'cookie-session'
-            ? { Authorization: `Bearer ${authToken}` }
-            : undefined,
-      }),
+    (method: 'GET' | 'POST') => buildSafeAuthHeaders(method, authToken, buildCookieRequestHeaders),
     [authToken]
   );
 
@@ -155,27 +155,48 @@ export function V4AgencyReportsPanel({
         }),
       ]);
 
-      if (anaRes.status === 503 || jobRes.status === 503) {
-        setErrorMsg(c.dbUnavailable);
+      const anaBody = (await anaRes.json().catch(() => null)) as {
+        buckets?: AgencyReportBucket[];
+        suppressedBucketCount?: number;
+        unknownBucketCount?: number;
+        code?: string;
+        error?: string;
+      } | null;
+      const jobBody = (await jobRes.json().catch(() => null)) as {
+        items?: AgencyExportJob[];
+        code?: string;
+        error?: string;
+      } | null;
+
+      if (!anaRes.ok) {
         setBuckets([]);
-        return;
+        setSuppressedCount(0);
+        setUnknownCount(0);
+        setErrorMsg(
+          classifyAgencyWorkerApiFailure(anaRes.status, anaBody, c.dbUnavailable, 'Analytics unavailable')
+        );
+      } else {
+        setBuckets(anaBody?.buckets ?? []);
+        setSuppressedCount(anaBody?.suppressedBucketCount ?? 0);
+        setUnknownCount(anaBody?.unknownBucketCount ?? 0);
       }
-      if (anaRes.ok) {
-        const data = (await anaRes.json()) as {
-          buckets?: AgencyReportBucket[];
-          suppressedBucketCount?: number;
-          unknownBucketCount?: number;
-        };
-        setBuckets(data.buckets ?? []);
-        setSuppressedCount(data.suppressedBucketCount ?? 0);
-        setUnknownCount(data.unknownBucketCount ?? 0);
+
+      if (!jobRes.ok) {
+        setJobs([]);
+        if (anaRes.ok) {
+          setErrorMsg(
+            classifyAgencyWorkerApiFailure(jobRes.status, jobBody, c.dbUnavailable, 'Export jobs unavailable')
+          );
+        }
+      } else {
+        setJobs(jobBody?.items ?? []);
       }
-      if (jobRes.ok) {
-        const jData = (await jobRes.json()) as { items?: AgencyExportJob[] };
-        setJobs(jData.items ?? []);
-      }
-    } catch {
-      setErrorMsg(c.dbUnavailable);
+    } catch (err) {
+      setBuckets([]);
+      setJobs([]);
+      setErrorMsg(
+        err instanceof Error && err.message ? err.message : c.dbUnavailable
+      );
     } finally {
       setLoading(false);
     }
@@ -186,11 +207,16 @@ export function V4AgencyReportsPanel({
   }, [loadAgencyData]);
 
   const handleExportCsv = async () => {
-    if (!hasSession || !isPermitted) return;
+    if (!hasSession || !isPermitted || busy) return;
     setBusy(true);
     setNotice(null);
     setErrorMsg(null);
     try {
+      const idempotencyKey = deriveStableMutationKey(
+        'agency-exp',
+        [activeTab, windowDays],
+        exportAttempt
+      );
       const res = await fetch('/api/v1/reports-exports/jobs', {
         method: 'POST',
         headers: buildHeaders('POST'),
@@ -199,19 +225,51 @@ export function V4AgencyReportsPanel({
           reportKey: activeTab,
           exportFormat: 'CSV',
           windowDays,
-          idempotencyKey: `agency-exp-${Date.now()}`,
+          idempotencyKey,
         }),
       });
+      const data = (await res.json().catch(() => null)) as
+        | { job?: AgencyExportJob; code?: string; error?: string }
+        | null;
       if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        setErrorMsg(err.error ?? c.dbUnavailable);
+        setErrorMsg(
+          classifyAgencyWorkerApiFailure(res.status, data, c.dbUnavailable, 'CSV export failed')
+        );
         return;
       }
-      const data = (await res.json()) as { job?: AgencyExportJob };
-      setNotice(`CSV export ready: ${data.job?.exportRef ?? 'RPT-EXP'}`);
+      setExportAttempt((prev) => prev + 1);
+      setNotice(`CSV export ready: ${data?.job?.exportRef ?? 'RPT-EXP'}`);
       await loadAgencyData();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error && err.message
+          ? `Network error generating export: ${err.message}`
+          : 'Network error generating export.'
+      );
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleDownloadCsv = async (job: AgencyExportJob) => {
+    if (!hasSession || !isPermitted || downloadingJobId) return;
+    setDownloadingJobId(job.id);
+    setErrorMsg(null);
+    setNotice(null);
+    try {
+      const result = await downloadAuthorizedCsvReport({
+        url: `/api/v1/reports-exports/download?jobId=${encodeURIComponent(job.id)}`,
+        headers: buildHeaders('GET'),
+        fallbackFileName: `${job.exportRef || 'agency-report'}.csv`,
+        dbUnavailableMsg: c.dbUnavailable,
+      });
+      if (!result.ok) {
+        setErrorMsg(result.error);
+        return;
+      }
+      setNotice(`Downloaded ${result.fileName}`);
+    } finally {
+      setDownloadingJobId(null);
     }
   };
 
@@ -391,13 +449,16 @@ export function V4AgencyReportsPanel({
                 <span className="font-mono text-[var(--ao-ink)]">
                   {j.exportRef} · {j.reportKey} ({j.rowCount} rows)
                 </span>
-                <a
-                  href={`/api/v1/reports-exports/download?jobId=${encodeURIComponent(j.id)}`}
-                  className="ao-focus inline-flex items-center gap-1 min-h-11 px-3 rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] text-xs font-semibold text-[var(--ao-petrol)] hover:bg-[var(--ao-tonal-soft)]"
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={busy || downloadingJobId !== null}
+                  onClick={() => void handleDownloadCsv(j)}
+                  leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
+                  className="min-h-11 text-xs"
                 >
-                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{c.downloadCsv}</span>
-                </a>
+                  {c.downloadCsv}
+                </Button>
               </div>
             ))}
           </div>

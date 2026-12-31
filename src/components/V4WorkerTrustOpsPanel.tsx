@@ -10,6 +10,14 @@ import React, { useCallback, useEffect, useId, useState } from 'react';
 import { Award, HeartHandshake, MessageSquare, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useI18n, type SupportedLang } from '../i18n';
 import { buildCookieRequestHeaders, type ClientSessionUser } from '../domain/productApiClient';
+import {
+  assertZeroWorkerFeePayload,
+  buildSafeAuthHeaders,
+  classifyAgencyWorkerApiFailure,
+  deriveDeterministicTicketRef,
+  deriveStableMutationKey,
+  validateSafeWorkerFreeText,
+} from '../domain/v4AgencyWorkerGuards';
 import { Button, StatusPill, SurfaceCard, ZeroFeeTrustShield } from '../ui';
 
 export type WorkerTrustOpsSection = 'badges' | 'conduct' | 'support' | 'appeals.rights';
@@ -196,6 +204,8 @@ export function V4WorkerTrustOpsPanel({
   const [tickets, setTickets] = useState<SupportTicketItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [qualAttempt, setQualAttempt] = useState(1);
+  const [ticketAttempt, setTicketAttempt] = useState(1);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const [supportSummary, setSupportSummary] = useState('Requesting clarification on completed shift reporting verification.');
@@ -207,12 +217,7 @@ export function V4WorkerTrustOpsPanel({
   }, [initialSection]);
 
   const buildHeaders = useCallback(
-    (method: 'GET' | 'POST') =>
-      buildCookieRequestHeaders({
-        method,
-        hasJsonBody: method === 'POST',
-        extraHeaders: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
-      }),
+    (method: 'GET' | 'POST') => buildSafeAuthHeaders(method, authToken, buildCookieRequestHeaders),
     [authToken]
   );
 
@@ -235,12 +240,28 @@ export function V4WorkerTrustOpsPanel({
       ]);
       const qJson = (await qRes.json().catch(() => null)) as { ok?: boolean; items?: QualificationItem[]; code?: string; error?: string } | null;
       const tJson = (await tRes.json().catch(() => null)) as { ok?: boolean; items?: SupportTicketItem[]; code?: string; error?: string } | null;
-      if ((qRes.status === 503 && qJson?.code === 'DB_UNAVAILABLE') || (tRes.status === 503 && tJson?.code === 'DB_UNAVAILABLE')) {
-        setErrorMsg(copy.dbUnavailable);
-        return;
+      if (!qRes.ok || !qJson?.ok) {
+        setQuals([]);
+        setErrorMsg(
+          classifyAgencyWorkerApiFailure(qRes.status, qJson, copy.dbUnavailable, 'Unable to load qualifications')
+        );
+      } else {
+        setQuals(Array.isArray(qJson.items) ? qJson.items : []);
       }
-      if (qRes.ok && qJson?.ok) setQuals(Array.isArray(qJson.items) ? qJson.items : []);
-      if (tRes.ok && tJson?.ok) setTickets(Array.isArray(tJson.items) ? tJson.items : []);
+      if (!tRes.ok || !tJson?.ok) {
+        setTickets([]);
+        if (qRes.ok && qJson?.ok) {
+          setErrorMsg(
+            classifyAgencyWorkerApiFailure(tRes.status, tJson, copy.dbUnavailable, 'Unable to load tickets')
+          );
+        }
+      } else {
+        setTickets(Array.isArray(tJson.items) ? tJson.items : []);
+      }
+    } catch (err) {
+      setQuals([]);
+      setTickets([]);
+      setErrorMsg(err instanceof Error && err.message ? err.message : copy.dbUnavailable);
     } finally {
       setLoading(false);
     }
@@ -256,31 +277,38 @@ export function V4WorkerTrustOpsPanel({
     setErrorMsg(null);
     setNoticeMsg(null);
     try {
+      const bodyPayload = {
+        recordKind,
+        code,
+        locale: lang,
+        status: 'ACKNOWLEDGED',
+        idempotencyKey: deriveStableMutationKey(
+          'trust-qual',
+          [recordKind, code, lang],
+          qualAttempt
+        ),
+      };
+      assertZeroWorkerFeePayload(bodyPayload, authUser?.role);
       const res = await fetch('/api/v1/final-ops/worker/qualifications', {
         method: 'POST',
         credentials: 'include',
         headers: buildHeaders('POST'),
-        body: JSON.stringify({
-          recordKind,
-          code,
-          locale: lang,
-          status: 'ACKNOWLEDGED',
-          idempotencyKey: `${recordKind.toLowerCase()}-${lang}-${Date.now()}`,
-        }),
+        body: JSON.stringify(bodyPayload),
       });
       const data = (await res.json().catch(() => null)) as
         | { ok?: boolean; item?: QualificationItem; code?: string; error?: string }
         | null;
-      if (res.status === 503 && data?.code === 'DB_UNAVAILABLE') {
-        setErrorMsg(copy.dbUnavailable);
-        return;
-      }
       if (!res.ok || !data?.ok || !data.item) {
-        setErrorMsg(data?.error ?? `Action failed (${res.status})`);
+        setErrorMsg(
+          classifyAgencyWorkerApiFailure(res.status, data, copy.dbUnavailable, 'Action failed')
+        );
         return;
       }
+      setQualAttempt((prev) => prev + 1);
       setNoticeMsg(`${data.item.recordKind}: ${data.item.status}`);
       setQuals((prev) => [data.item!, ...prev].slice(0, 25));
+    } catch (err) {
+      setErrorMsg(err instanceof Error && err.message ? err.message : 'Network error submitting acknowledgement.');
     } finally {
       setBusy(false);
     }
@@ -288,37 +316,45 @@ export function V4WorkerTrustOpsPanel({
 
   const openTicket = async () => {
     if (!isAuthorized || busy) return;
+    const safeCheck = validateSafeWorkerFreeText(supportSummary, { minLen: 3, maxLen: 280 });
+    if (!safeCheck.ok) {
+      setErrorMsg(safeCheck.message);
+      return;
+    }
     setBusy(true);
     setErrorMsg(null);
     setNoticeMsg(null);
     try {
-      const ticketRef = `WKSUP-${Date.now().toString(36).toUpperCase()}`;
+      const ticketRef = deriveDeterministicTicketRef('TRUST', safeCheck.text, ticketAttempt);
+      const bodyPayload = {
+        ticketRef,
+        category: 'TRUST_ESCALATION',
+        eventKind: 'OPENED',
+        safeSummary: safeCheck.text,
+        feePaise: 0,
+        idempotencyKey: deriveStableMutationKey('trust-sup', [safeCheck.text], ticketAttempt),
+      };
+      assertZeroWorkerFeePayload(bodyPayload, authUser?.role);
       const res = await fetch('/api/v1/final-ops/worker/support-tickets', {
         method: 'POST',
         credentials: 'include',
         headers: buildHeaders('POST'),
-        body: JSON.stringify({
-          ticketRef,
-          category: 'TRUST_ESCALATION',
-          eventKind: 'OPENED',
-          safeSummary: supportSummary,
-          feePaise: 0,
-          idempotencyKey: `trust-sup-${Date.now()}`,
-        }),
+        body: JSON.stringify(bodyPayload),
       });
       const data = (await res.json().catch(() => null)) as
         | { ok?: boolean; item?: SupportTicketItem; code?: string; error?: string }
         | null;
-      if (res.status === 503 && data?.code === 'DB_UNAVAILABLE') {
-        setErrorMsg(copy.dbUnavailable);
-        return;
-      }
       if (!res.ok || !data?.ok || !data.item) {
-        setErrorMsg(data?.error ?? `Ticket creation failed (${res.status})`);
+        setErrorMsg(
+          classifyAgencyWorkerApiFailure(res.status, data, copy.dbUnavailable, 'Ticket creation failed')
+        );
         return;
       }
+      setTicketAttempt((prev) => prev + 1);
       setNoticeMsg(`${data.item.ticketRef} (₹0)`);
       setTickets((prev) => [data.item!, ...prev].slice(0, 25));
+    } catch (err) {
+      setErrorMsg(err instanceof Error && err.message ? err.message : 'Network error opening support ticket.');
     } finally {
       setBusy(false);
     }
