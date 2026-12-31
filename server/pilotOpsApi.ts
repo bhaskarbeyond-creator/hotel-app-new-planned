@@ -4,8 +4,12 @@
  * Security & Integrity Guarantees (A51-03..A51-06, A51-09, A51-11, A51-14):
  *   - A51-03: Verifies connected DB role is restricted (`!rolsuper && !rolbypassrls`),
  *             cached per pool, failing closed with `503 DB_ROLE_UNSAFE`.
- *   - A51-04: Requires a verified durable **product session** (`verifyProductSessionToken` +
- *             `isSessionActive`). Bare engine tokens are rejected with `401 UNAUTHORIZED`.
+ *   - A51-04: Requires a verified durable **product session** resolved by `authenticateProductRequest`
+ *             (PACK-W81 cookie-auth parity): HttpOnly `__Host-ao_session` cookie session with strict
+ *             same-Origin + session-bound `X-CSRF-Token` on every mutation (-> 403 ORIGIN_FORBIDDEN /
+ *             CSRF_INVALID) plus an optional `Authorization: Bearer <product-v1 token>` fallback.
+ *             Bare engine tokens, and missing/expired/revoked sessions, are rejected `401 UNAUTHORIZED` /
+ *             `401 TOKEN_REVOKED`.
  *   - A51-05: Workers access only their own KYC records; agencies/admins creating KYC
  *             verify `worker_user_id` exists in `atithi_product_v1.users` in the same tenant;
  *             agencies read only workers scoped to `workers.agency_id`.
@@ -23,8 +27,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as z from 'zod/mini';
 import { STRICT_UUID_REGEX, withTenantTx, type QueryablePool } from './db';
 import {
-  hashToken,
-  verifyProductSessionToken,
+  authenticateProductRequest,
   type ProductApiContext,
   type ProductRole,
 } from './productApi';
@@ -296,46 +299,42 @@ async function readJsonBody(
   return { ok: true, value: parsed as Record<string, unknown> };
 }
 
-function extractBearerToken(req: IncomingMessage): string | null {
-  const rawHeader = Array.isArray(req.headers.authorization)
-    ? req.headers.authorization[0]
-    : req.headers.authorization;
-  if (!rawHeader || typeof rawHeader !== 'string' || !rawHeader.startsWith('Bearer ')) {
-    return null;
-  }
-  const token = rawHeader.slice('Bearer '.length).trim();
-  return token.length > 0 ? token : null;
-}
-
 /**
- * A51-04: Strictly requires a valid durable product session (`product-v1`).
- * Bare engine session tokens are NEVER accepted on `/api/v1/pilot-ops/*`.
+ * PACK-W81: Cookie-auth parity with `server/attendanceCoverageApi.ts`.
+ *
+ * A51-04 still demands a verified durable product session (`product-v1`) — but it is now
+ * resolved by `authenticateProductRequest`, which accepts BOTH the HttpOnly
+ * `__Host-ao_session` product cookie session used by the BUYER/AGENCY/WORKER browser
+ * portals (strict same-Origin + session-bound `X-CSRF-Token` on every state-changing
+ * method) and an optional `Authorization: Bearer` fallback for API clients.
+ *
+ * Fail-closed contract: returns `null` after writing the response — `403` for CSRF/Origin
+ * rejections, `401` (`UNAUTHORIZED` / `TOKEN_REVOKED` / `SESSION_IDLE_TIMEOUT` /
+ * `SESSION_EXPIRED`) for every other unauthenticated outcome. Bare engine session tokens
+ * are still NEVER accepted: they fail product-token verification before any fallback.
  */
 async function resolveProductPrincipal(
   req: IncomingMessage,
+  res: ServerResponse,
   ctx: PilotOpsApiContext
 ): Promise<PilotOpsPrincipal | null> {
-  const token = extractBearerToken(req);
-  if (!token) return null;
-  if (!ctx.productApiCtx.productSessionSecret) return null;
-
-  const nowSec = Math.floor(Date.now() / 1000);
-  const prodClaims = verifyProductSessionToken(token, ctx.productApiCtx.productSessionSecret, nowSec);
-  if (!prodClaims) return null;
-
-  const active = await ctx.productApiCtx.repository.isSessionActive(
-    prodClaims.tenantId,
-    prodClaims.jti,
-    hashToken(token),
-    prodClaims.role,
-    nowSec
-  );
-  if (!active) return null;
-
+  if (!ctx.productApiCtx.productSessionSecret) {
+    sendErr(res, 401, 'UNAUTHORIZED', 'Verified product session required');
+    return null;
+  }
+  const auth = await authenticateProductRequest(req, ctx.productApiCtx);
+  if (!auth.ok) {
+    if (auth.status === 403) {
+      sendErr(res, 403, auth.error, auth.reason ?? 'Cross-origin or CSRF check failed');
+      return null;
+    }
+    sendErr(res, 401, auth.error, auth.reason ?? 'Verified product session required');
+    return null;
+  }
   return {
-    userId: prodClaims.sub,
-    tenantId: prodClaims.tenantId,
-    role: prodClaims.role,
+    userId: auth.claims.sub,
+    tenantId: auth.claims.tenantId,
+    role: auth.claims.role,
   };
 }
 
@@ -556,12 +555,12 @@ export async function handlePilotOpsRequest(
     return true;
   }
 
-  // A51-04: Strictly require verified durable product session
-  const principal = await resolveProductPrincipal(req, ctx);
-  if (!principal) {
-    sendErr(res, 401, 'UNAUTHORIZED', 'Verified product session required');
-    return true;
-  }
+  // A51-04 / PACK-W81: cookie session + optional Bearer fallback via authenticateProductRequest.
+  // Runs BEFORE route dispatch, so a cookie-authenticated mutation lacking a valid Origin or
+  // X-CSRF-Token is rejected 403 without touching the pool, and revoked sessions are rejected
+  // 401 before any handler reads req.body.
+  const principal = await resolveProductPrincipal(req, res, ctx);
+  if (!principal) return true;
 
   const resource = segments[0];
   const rawId = segments[1];
