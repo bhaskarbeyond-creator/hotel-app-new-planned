@@ -13,13 +13,31 @@
  */
 
 export type OutboxStatus = 'PENDING' | 'DISPATCHING' | 'RETRY_WAIT' | 'SUCCEEDED' | 'DEAD_LETTER';
+export type DbtPayoutChannel = 'UPI' | 'IMPS' | 'NEFT' | 'BANK_TRANSFER';
+export type DbtPayoutMode = 'DBT' | 'DIRECT_BANK';
+
+export const ALLOWED_DBT_CHANNELS: ReadonlySet<DbtPayoutChannel> = new Set<DbtPayoutChannel>([
+  'UPI',
+  'IMPS',
+  'NEFT',
+  'BANK_TRANSFER',
+]);
+
+export const ALLOWED_DBT_MODES: ReadonlySet<DbtPayoutMode> = new Set<DbtPayoutMode>([
+  'DBT',
+  'DIRECT_BANK',
+]);
 
 export interface PayoutOutboxJob {
   id: string;
   tenantId: string;
   idempotencyKey: string;
   amountPaise: number;
-  channel: 'UPI' | 'IMPS' | 'NEFT' | 'BANK_TRANSFER';
+  /** Permanent ₹0 worker fee invariant: worker-side fee deduction is strictly prohibited. */
+  workerFeePaise: 0;
+  channel: DbtPayoutChannel;
+  /** Direct-bank DBT settlement mode (worker wallets are strictly prohibited). */
+  mode?: DbtPayoutMode;
   status: OutboxStatus;
   attempts: number;
   maxAttempts: number;
@@ -58,37 +76,109 @@ export function computeNextBackoffMs(attemptNumber: number): number {
   return Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** exp);
 }
 
-const ALLOWED_DBT_CHANNELS = new Set(['UPI', 'IMPS', 'NEFT', 'BANK_TRANSFER']);
+function assertPositiveSafePaise(amountPaise: unknown): number {
+  if (typeof amountPaise !== 'number' || !Number.isSafeInteger(amountPaise) || amountPaise <= 0) {
+    throw new RangeError('amountPaise must be a positive safe integer');
+  }
+  return amountPaise;
+}
+
+function assertZeroWorkerFeeValue(workerFeePaise: unknown): 0 {
+  if (
+    typeof workerFeePaise !== 'number' ||
+    !Number.isSafeInteger(workerFeePaise) ||
+    workerFeePaise !== 0
+  ) {
+    throw new RangeError(
+      `ZERO_WORKER_FEE_INVARIANT_VIOLATED: workerFeePaise must be 0, received ${String(workerFeePaise)}`
+    );
+  }
+  return 0;
+}
+
+function assertAllowedDbtChannel(channel: unknown): DbtPayoutChannel {
+  if (typeof channel !== 'string' || !ALLOWED_DBT_CHANNELS.has(channel as DbtPayoutChannel)) {
+    const normalized = String(channel).toUpperCase();
+    if (normalized.includes('WALLET')) {
+      throw new RangeError(
+        `WORKER_WALLET_PROHIBITED: payout channel '${String(channel)}' is forbidden; direct-bank DBT only (UPI, IMPS, NEFT, BANK_TRANSFER)`
+      );
+    }
+    throw new RangeError(
+      `Unsupported payout channel '${String(channel)}' (allowed: UPI, IMPS, NEFT, BANK_TRANSFER)`
+    );
+  }
+  return channel as DbtPayoutChannel;
+}
+
+function assertAllowedDbtMode(mode: unknown): DbtPayoutMode {
+  if (mode === undefined) {
+    return 'DBT';
+  }
+  if (typeof mode !== 'string' || !ALLOWED_DBT_MODES.has(mode as DbtPayoutMode)) {
+    const normalized = String(mode).toUpperCase();
+    if (normalized.includes('WALLET')) {
+      throw new RangeError(
+        `WORKER_WALLET_PROHIBITED: payout mode '${String(mode)}' is forbidden; direct-bank DBT only (DBT, DIRECT_BANK)`
+      );
+    }
+    throw new RangeError(
+      `Unsupported payout mode '${String(mode)}' (allowed: DBT, DIRECT_BANK)`
+    );
+  }
+  return mode as DbtPayoutMode;
+}
+
+function assertJobDbtAndZeroFeeInvariants(job: PayoutOutboxJob): void {
+  assertPositiveSafePaise(job.amountPaise);
+  if (job.workerFeePaise !== undefined) {
+    assertZeroWorkerFeeValue(job.workerFeePaise);
+  }
+  assertAllowedDbtChannel(job.channel);
+  if (job.mode !== undefined) {
+    assertAllowedDbtMode(job.mode);
+  }
+}
 
 export function createOutboxJob(params: {
   id: string;
   tenantId: string;
   idempotencyKey: string;
   amountPaise: number;
-  channel: 'UPI' | 'IMPS' | 'NEFT' | 'BANK_TRANSFER';
+  workerFeePaise?: 0;
+  channel: DbtPayoutChannel;
+  mode?: DbtPayoutMode;
   nowMs: number;
   maxAttempts?: number;
 }): PayoutOutboxJob {
-  if (!Number.isSafeInteger(params.amountPaise) || params.amountPaise <= 0) {
-    throw new RangeError('amountPaise must be a positive safe integer');
-  }
-  if (typeof params.channel !== 'string' || !ALLOWED_DBT_CHANNELS.has(params.channel)) {
-    throw new RangeError(`Unsupported payout channel '${String(params.channel)}' (allowed: UPI, IMPS, NEFT, BANK_TRANSFER)`);
-  }
+  const amountPaise = assertPositiveSafePaise(params.amountPaise);
+  const workerFeePaise =
+    params.workerFeePaise === undefined ? 0 : assertZeroWorkerFeeValue(params.workerFeePaise);
+  const channel = assertAllowedDbtChannel(params.channel);
+  const mode = assertAllowedDbtMode(params.mode);
   const nowMs = assertValidTimestampMs(params.nowMs, 'nowMs');
-  if (!params.id.trim() || !params.idempotencyKey.trim() || !params.tenantId.trim()) {
+  if (
+    typeof params.id !== 'string' ||
+    !params.id.trim() ||
+    typeof params.idempotencyKey !== 'string' ||
+    !params.idempotencyKey.trim() ||
+    typeof params.tenantId !== 'string' ||
+    !params.tenantId.trim()
+  ) {
     throw new RangeError('id, tenantId, and idempotencyKey are required');
   }
   const maxAttempts = params.maxAttempts ?? 5;
-  if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 12) {
+  if (typeof maxAttempts !== 'number' || !Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 12) {
     throw new RangeError('maxAttempts must be an integer between 1 and 12');
   }
   return {
     id: params.id.trim(),
     tenantId: params.tenantId.trim(),
     idempotencyKey: params.idempotencyKey.trim(),
-    amountPaise: params.amountPaise,
-    channel: params.channel,
+    amountPaise,
+    workerFeePaise,
+    channel,
+    mode,
     status: 'PENDING',
     attempts: 0,
     maxAttempts,
@@ -115,6 +205,7 @@ function latchSlaBreachMs(job: PayoutOutboxJob, eventAtMs: number): number | und
 }
 
 export function claimOutboxJobForDispatch(job: PayoutOutboxJob, nowMs: number): { ok: boolean; job: PayoutOutboxJob; reason?: string } {
+  assertJobDbtAndZeroFeeInvariants(job);
   const validNow = assertValidTimestampMs(nowMs, 'nowMs');
   assertValidTimestampMs(job.nextAttemptAtMs, 'job.nextAttemptAtMs');
   const minTs = computeMonotonicMinMs(job);
@@ -131,6 +222,7 @@ export function claimOutboxJobForDispatch(job: PayoutOutboxJob, nowMs: number): 
     ok: true,
     job: {
       ...job,
+      workerFeePaise: 0,
       status: 'DISPATCHING',
       attempts: job.attempts + 1,
       firstDispatchedAtMs: job.firstDispatchedAtMs ?? validNow,
@@ -198,6 +290,7 @@ export function recordOutboxSuccess(
   providerUtr: string,
   settledAtMs: number
 ): PayoutOutboxJob {
+  assertJobDbtAndZeroFeeInvariants(job);
   if (job.status !== 'DISPATCHING') {
     throw new Error(`Cannot mark job SUCCEEDED from status '${job.status}'`);
   }
@@ -215,6 +308,7 @@ export function recordOutboxSuccess(
   }
   return {
     ...job,
+    workerFeePaise: 0,
     status: 'SUCCEEDED',
     providerUtr: providerUtr.trim(),
     settledAtMs: validSettledAtMs,
@@ -225,6 +319,7 @@ export function recordOutboxSuccess(
 }
 
 export function recordOutboxFailure(job: PayoutOutboxJob, errorMessage: string, nowMs: number): PayoutOutboxJob {
+  assertJobDbtAndZeroFeeInvariants(job);
   const validNow = assertValidTimestampMs(nowMs, 'nowMs');
   const minTs = computeMonotonicMinMs(job);
   if (validNow < minTs) {
@@ -235,7 +330,14 @@ export function recordOutboxFailure(job: PayoutOutboxJob, errorMessage: string, 
   }
   const slaBreachedAtMs = latchSlaBreachMs(job, validNow);
   if (job.attempts >= job.maxAttempts) {
-    return { ...job, status: 'DEAD_LETTER', lastEventAtMs: validNow, slaBreachedAtMs, lastError: errorMessage };
+    return {
+      ...job,
+      workerFeePaise: 0,
+      status: 'DEAD_LETTER',
+      lastEventAtMs: validNow,
+      slaBreachedAtMs,
+      lastError: errorMessage,
+    };
   }
   const backoff = computeNextBackoffMs(job.attempts);
   if (!Number.isSafeInteger(validNow + backoff)) {
@@ -243,6 +345,7 @@ export function recordOutboxFailure(job: PayoutOutboxJob, errorMessage: string, 
   }
   return {
     ...job,
+    workerFeePaise: 0,
     status: 'RETRY_WAIT',
     nextAttemptAtMs: validNow + backoff,
     lastEventAtMs: validNow,
