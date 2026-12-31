@@ -71,19 +71,12 @@ export async function batch3PrefWrite(db:PoolClient,c:WaveCContract,actor:string
  await db.query(`INSERT INTO ${P}${config.table}(tenant_id,id,version,${columns.join(',')}) VALUES(${[tenant,subject,v,...values].map((_,i)=>'$'+(i+1)).join(',')})`,[tenant,subject,v,...values]);
  return {subject,status,v};
 }
-export async function batch3Guard(db:PoolClient,role:string,actor:string,id:string,method:string,peer:string,tenant:string,p:Record<string,unknown>|null,draftRef?:string){
+export async function batch3AccessGuard(db:PoolClient,role:string,actor:string,id:string,method:string,peer:string){
  if(role==='ADMIN'){const r=await one(db,`SELECT rule_state,network FROM ${P}wave_c_ip_versions ORDER BY version DESC LIMIT 1`);if(r?.rule_state==='ENABLED'&&(!isIP(peer)||!(await one(db,`SELECT $1::inet <<= $2::cidr AS allowed`,[peer,r.network])).allowed))fail(403,'IP_RULE_DENIED');}
- if(method!=='GET'&&role!=='ADMIN'&&await one(db,`SELECT 1 FROM (SELECT maintenance_state,ends_at FROM ${P}wave_c_maintenance_versions ORDER BY version DESC LIMIT 1) p WHERE p.maintenance_state='MAINTENANCE' AND p.ends_at>=current_date`))fail(503,'MAINTENANCE');
- if(id==='agency.settlements.exports'&&method==='POST'&&(await one(db,`SELECT export_allowed FROM ${P}wave_c_agency_privacy_versions WHERE agency_id=$1 ORDER BY version DESC LIMIT 1`,[actor]))?.export_allowed===false)fail(403,'EXPORT_DISABLED');
- if(method==='POST'&&['buyer.home.quick-rebook','buyer.bookings.drafts'].includes(id)){
-  await lock(db,'wave-c-batch3-quota:'+tenant);
-  const q=await one(db,`SELECT active_booking_cap,headcount_cap FROM ${P}wave_c_quota_versions ORDER BY version DESC LIMIT 1`);
-  if(q){const count=(await one(db,`SELECT count(*)::int AS n FROM ${P}bookings WHERE status NOT IN ('CLOSED','CANCELLED')`)).n;
-  let headcount=p?.headcount;
-  if(id==='buyer.home.quick-rebook')headcount=(await one(db,`SELECT headcount FROM ${P}bookings WHERE id=$1 AND buyer_user_id=$2`,[ref(p?.recordRef),actor]))?.headcount;
-  else if(draftRef)headcount=(await one(db,`SELECT headcount FROM ${P}wave_c_booking_draft_versions WHERE id=$1 AND buyer_id=$2 ORDER BY version DESC LIMIT 1`,[ref(draftRef),actor]))?.headcount;
-  if(count>=q.active_booking_cap||typeof headcount==='number'&&headcount>q.headcount_cap)fail(409,'QUOTA_EXCEEDED');}
- }
+ if(method!=='GET'&&role!=='ADMIN'&&id!=='worker.safety.emergency'&&await one(db,`SELECT 1 FROM (SELECT maintenance_state,ends_at FROM ${P}wave_c_maintenance_versions ORDER BY version DESC LIMIT 1) p WHERE p.maintenance_state='MAINTENANCE' AND p.ends_at>=current_date`))fail(503,'MAINTENANCE');
+ if(id==='agency.settlements.exports'&&(await one(db,`SELECT export_allowed FROM ${P}wave_c_agency_privacy_versions WHERE agency_id=$1 ORDER BY version DESC LIMIT 1`,[actor]))?.export_allowed===false)fail(403,'EXPORT_DISABLED');
+}
+export async function batch3MutationGuard(db:PoolClient,actor:string,id:string,method:string,p:Record<string,unknown>|null){
  if(method==='POST'&&id==='buyer.approvals.headcount-edits'){const property=await currentProperty(db,actor);const limit=await one(db,`SELECT approval_headcount FROM ${P}wave_c_buyer_approval_versions WHERE property_id=$1 ORDER BY version DESC LIMIT 1`,[property]);if(limit&&typeof p?.value==='number'&&p.value>limit.approval_headcount)fail(422,'APPROVAL_LIMIT_EXCEEDED');}
  if(method==='POST'&&id==='buyer.invoices.purchase-orders'){const property=await currentProperty(db,actor);const limit=await one(db,`SELECT approval_cap_paise::text FROM ${P}wave_c_buyer_approval_versions WHERE property_id=$1 ORDER BY version DESC LIMIT 1`,[property]);if(limit&&paiseSchema.safeParse(p?.amount_paise).success&&BigInt(String(p?.amount_paise))>BigInt(limit.approval_cap_paise))fail(422,'APPROVAL_LIMIT_EXCEEDED');}
 }

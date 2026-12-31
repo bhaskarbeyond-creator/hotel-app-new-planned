@@ -1,3 +1,4 @@
+import { exactLegacyPaise, safeMaskedPaymentId } from './legacyMoney';
 /**
  * AtithiOps V14.70 — Wave S Final Six Operational Screens API
  * Mounted under `/api/wave-s/*`:
@@ -529,12 +530,12 @@ export async function handleWaveSRequest(
           workerId: String(r.worker_id),
           shiftCloseId: r.shift_close_id ? String(r.shift_close_id) : null,
           bankAccountMasked: String(r.bank_account_masked),
-          upiHandleMasked: r.upi_handle_masked ? String(r.upi_handle_masked) : null,
-          grossAmountPaise: Number(r.gross_amount_paise),
-          bonusPaise: Number(r.bonus_paise ?? 0),
+          upiHandleMasked: safeMaskedPaymentId(r.upi_handle_masked),
+          grossAmountPaise: exactLegacyPaise(r.gross_amount_paise),
+          bonusPaise: exactLegacyPaise(r.bonus_paise ?? 0),
           workerFeePaise: 0,
           status: String(r.status),
-          utrMasked: r.utr_masked ? String(r.utr_masked) : null,
+          utrMasked: safeMaskedPaymentId(r.utr_masked),
           createdAt: toIsoString(r.created_at),
           updatedAt: toIsoString(r.updated_at),
         })),

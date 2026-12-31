@@ -59,6 +59,7 @@ jobs:
           npx tsx --test src/domain/domain.test.ts 2>&1 | tee /tmp/verify-domain.log
           npx tsx --test src/ui/v3Primitives.test.ts 2>&1 | tee /tmp/verify-v3-primitives.log
           npx tsx --test server/server.test.ts 2>&1 | tee /tmp/verify-server.log
+          run_zero_skip server/legacyMoney.test.ts /tmp/verify-legacy-money.log
           npx tsx --test server/whatsapp.test.ts 2>&1 | tee /tmp/verify-whatsapp.log
           npx tsx --test server/razorpayPayments.test.ts 2>&1 | tee /tmp/verify-razorpay.log
           npx tsx --test server/pilotModules.test.ts 2>&1 | tee /tmp/verify-pilot-modules.log
@@ -267,7 +268,7 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033f_v4_remaining_fk_indexes.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033g_v4_08h2_standby_lock_and_capacity.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033g_v4_08h2_standby_lock_and_capacity.sql
-          for f in db/migrations/033i_gm25_tables_and_rls.sql db/migrations/033j_gm25_tenant_unique_and_ledger_guards.sql db/migrations/033k_gm25_historical_utrs.sql db/migrations/033l_gm25_runtime_repository_tables.sql db/migrations/033m_wave_c_e2e_tables.sql db/migrations/033n_wave_c_batch2_tables.sql db/migrations/033o_wave_c_batch3_tables.sql; do
+          for f in db/migrations/033i_gm25_tables_and_rls.sql db/migrations/033j_gm25_tenant_unique_and_ledger_guards.sql db/migrations/033k_gm25_historical_utrs.sql db/migrations/033l_gm25_runtime_repository_tables.sql db/migrations/033m_wave_c_e2e_tables.sql db/migrations/033n_wave_c_batch2_tables.sql db/migrations/033o_wave_c_batch3_tables.sql db/migrations/033p_session_pair_revocation.sql db/migrations/033q_booking_quota_and_mask.sql db/migrations/033r_wave_c_fk_indexes_and_user_control.sql; do
             psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
             psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
           done
@@ -304,8 +305,9 @@ jobs:
           GRANT EXECUTE ON FUNCTION atithi_product_v1.lookup_user_for_login(TEXT) TO app_runtime;
           GRANT EXECUTE ON FUNCTION atithi_product_v1.lookup_cookie_session_by_digest(TEXT) TO app_runtime;
           GRANT EXECUTE ON FUNCTION atithi_product_v1.require_tenant_id() TO app_runtime;
-          -- V14.48: Zero UPDATE statements touch atithi_product_v1.users; grant SELECT, INSERT only.
+          -- User control needs row locks and active/role updates only; no table-wide UPDATE.
           GRANT SELECT, INSERT ON atithi_product_v1.users TO app_runtime;
+          GRANT UPDATE(active, role) ON atithi_product_v1.users TO app_runtime;
           GRANT SELECT, INSERT, UPDATE ON atithi_product_v1.sessions, atithi_product_v1.bookings, atithi_product_v1.workers, atithi_product_v1.assignments, atithi_product_v1.qr_grants, atithi_product_v1.report_revisions, atithi_product_v1.disputes, atithi_product_v1.invitations TO app_runtime;
           GRANT SELECT, INSERT ON atithi_product_v1.attendance_events, atithi_product_v1.idempotency_keys, atithi_product_v1.audit_events, atithi_product_v1.dpdp_consents, atithi_product_v1.worker_kyc_docs, atithi_product_v1.finance_shift_closes, atithi_product_v1.agency_compliance_docs, atithi_product_v1.agency_compliance_doc_reviews, atithi_product_v1.marketplace_audit_log, atithi_product_v1.grievance_events, atithi_product_v1.sos_events, atithi_product_v1.posh_acknowledgements, atithi_product_v1.gst_invoices, atithi_product_v1.gst_adjustment_notes, atithi_product_v1.service_credit_ledger, atithi_product_v1.referral_attributions, atithi_product_v1.dpdp_request_outcomes, atithi_product_v1.policy_approvals, atithi_product_v1.ops_resource_audit, atithi_product_v1.dispute_events, atithi_product_v1.roster_import_batches, atithi_product_v1.shift_swaps, atithi_product_v1.notification_reads, atithi_product_v1.shift_ratings, atithi_product_v1.client_error_reports, atithi_product_v1.connector_webhook_events, atithi_product_v1.admin_control_audit_log, atithi_product_v1.team_lead_attestations, atithi_product_v1.unified_approval_decisions, atithi_product_v1.safety_case_events, atithi_product_v1.standby_callout_batches, atithi_product_v1.standby_callout_offers, atithi_product_v1.standby_callout_events, atithi_product_v1.reliability_signal_events, atithi_product_v1.provider_webhook_events, atithi_product_v1.provider_webhook_attempts TO app_runtime;
           GRANT SELECT ON atithi_product_v1.provider_webhook_latest_status TO app_runtime;
@@ -444,7 +446,7 @@ jobs:
               psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
             done
           done
-          for f in db/migrations/033i_gm25_tables_and_rls.sql db/migrations/033j_gm25_tenant_unique_and_ledger_guards.sql db/migrations/033k_gm25_historical_utrs.sql db/migrations/033l_gm25_runtime_repository_tables.sql db/migrations/033m_wave_c_e2e_tables.sql db/migrations/033n_wave_c_batch2_tables.sql db/migrations/033o_wave_c_batch3_tables.sql; do
+          for f in db/migrations/033i_gm25_tables_and_rls.sql db/migrations/033j_gm25_tenant_unique_and_ledger_guards.sql db/migrations/033k_gm25_historical_utrs.sql db/migrations/033l_gm25_runtime_repository_tables.sql db/migrations/033m_wave_c_e2e_tables.sql db/migrations/033n_wave_c_batch2_tables.sql db/migrations/033o_wave_c_batch3_tables.sql db/migrations/033p_session_pair_revocation.sql db/migrations/033q_booking_quota_and_mask.sql db/migrations/033r_wave_c_fk_indexes_and_user_control.sql; do
             psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
             psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
           done
@@ -810,7 +812,7 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033f_v4_remaining_fk_indexes.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033g_v4_08h2_standby_lock_and_capacity.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033g_v4_08h2_standby_lock_and_capacity.sql
-          for f in db/migrations/033i_gm25_tables_and_rls.sql db/migrations/033j_gm25_tenant_unique_and_ledger_guards.sql db/migrations/033k_gm25_historical_utrs.sql db/migrations/033l_gm25_runtime_repository_tables.sql db/migrations/033m_wave_c_e2e_tables.sql db/migrations/033n_wave_c_batch2_tables.sql db/migrations/033o_wave_c_batch3_tables.sql; do
+          for f in db/migrations/033i_gm25_tables_and_rls.sql db/migrations/033j_gm25_tenant_unique_and_ledger_guards.sql db/migrations/033k_gm25_historical_utrs.sql db/migrations/033l_gm25_runtime_repository_tables.sql db/migrations/033m_wave_c_e2e_tables.sql db/migrations/033n_wave_c_batch2_tables.sql db/migrations/033o_wave_c_batch3_tables.sql db/migrations/033p_session_pair_revocation.sql db/migrations/033q_booking_quota_and_mask.sql db/migrations/033r_wave_c_fk_indexes_and_user_control.sql; do
             psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
             psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
           done

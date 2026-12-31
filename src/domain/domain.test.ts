@@ -6329,7 +6329,11 @@ test('[T-V14511-01] V14.51.1 Closure: pilotOpsClient zod/mini validation, HARD_B
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });
-  const badRes = await listDpdpConsents('tok', badFetch as typeof fetch);
+  const rejectedToken = await listDpdpConsents('tok', badFetch as typeof fetch);
+  assert.equal(rejectedToken.ok, false);
+  if (!rejectedToken.ok) assert.equal(rejectedToken.code, 'INVALID_AUTH_TOKEN');
+  // Exercise malformed payload with the valid canonical cookie transport.
+  const badRes = await listDpdpConsents(undefined, badFetch as typeof fetch);
   assert.equal(badRes.ok, false);
   if (!badRes.ok) {
     assert.equal(badRes.code, 'INVALID_RESPONSE_SCHEMA');
@@ -6355,8 +6359,9 @@ test('[T-V14511-01] V14.51.1 Closure: pilotOpsClient zod/mini validation, HARD_B
       }),
       { status: 200, headers: { 'Content-Type': 'application/json' } }
     );
-  const badKycRes = await listWorkerKycDocs('tok', badKycFetch as typeof fetch);
+  const badKycRes = await listWorkerKycDocs(undefined, badKycFetch as typeof fetch);
   assert.equal(badKycRes.ok, false);
+  if (!badKycRes.ok) assert.equal(badKycRes.code, 'INVALID_RESPONSE_SCHEMA');
 
   // 2. A51-11: Live EXPIRED status maps to HARD_BLOCK
   assert.equal(resolveKycDisplayStatus('EXPIRED'), 'HARD_BLOCK');

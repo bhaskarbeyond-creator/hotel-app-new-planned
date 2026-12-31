@@ -1,3 +1,4 @@
+import { exactLegacyPaise, safeMaskedPaymentId } from './legacyMoney';
 /**
  * AtithiOps V15.08 — Wave V4-08H.3-ISOLATED: Governance Settings, Evidence & Integration Health API
  *
@@ -1351,11 +1352,11 @@ export async function handleGovernanceSettingsRequest(
           id: String(r.id).toLowerCase(),
           workerId: String(r.worker_id).toLowerCase(),
           bankAccountMasked: String(r.bank_account_masked),
-          upiHandleMasked: r.upi_handle_masked ? String(r.upi_handle_masked) : null,
-          grossAmountPaise: Number(r.gross_amount_paise ?? 0),
+          upiHandleMasked: safeMaskedPaymentId(r.upi_handle_masked),
+          grossAmountPaise: exactLegacyPaise(r.gross_amount_paise),
           workerFeePaise: 0 as const,
           status: String(r.status),
-          utrMasked: r.utr_masked ? String(r.utr_masked) : null,
+          utrMasked: safeMaskedPaymentId(r.utr_masked),
           createdAt: toIsoString(r.created_at_text),
         })),
         nextCursor,

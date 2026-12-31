@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID,randomBytes,createHash} from 'node:crypto';import type {AddressInfo} from 'node:net';
-import {hashPassword} from './productApi';import {base32Decode,generateTotpCode} from './adminMfa';
+import {hashPassword} from './productApi';import {createPgProductRepository} from './productPgRepository';import {base32Decode,generateTotpCode} from './adminMfa';
 import {createAtithiOpsServer} from './index';import {withTenantTx} from './db';import {createIsolatedPg16Pool,seedIsolatedCore15Tenants,assertPg16AppRuntimeAndForceRls,type SeededUserAccount} from '../e2e/fixtures/core15.pg16';
 import {E2E_BINDINGS} from '../src/domain/waveCBindingsClient';
 const P='atithi_product_v1.';const route=(id:string)=>'/api/v1/wave-c-bindings/'+id.replaceAll('.','/');
@@ -12,10 +12,33 @@ test('Wave C real PG16 local records, candidate routes, RBAC, CSRF, idempotency,
   if(f===a){await db.query(`INSERT INTO ${P}city_launch_configs(tenant_id,city_code,city_name,launch_enabled,pilot_tier,updated_by_user_id) VALUES($1,'VIZAG','Visakhapatnam',true,'PILOT_ONLY',$2)`,[a.tenantId,a.admin.userId]);await db.query(`INSERT INTO ${P}assignments(tenant_id,id,booking_id,seat_no,worker_id,status) VALUES($1,$2,$3,1,$4,'ACCEPTED')`,[a.tenantId,assignment,book,a.worker1.workerId]);await db.query(`INSERT INTO ${P}dispute_cases(tenant_id,id,booking_id,opened_by_user_id,dispute_kind,status,claimed_paise,summary,sla_due_at) VALUES($1,$2,$3,$4,'QUALITY','CLOSED',0,'Resolved service issue',now())`,[a.tenantId,dispute,book,a.buyer.userId]);}
  });
  try{await assertPg16AppRuntimeAndForceRls(pool);await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+(server.address() as AddressInfo).port;
- async function login(u:SeededUserAccount){const res=await fetch(base+'/api/v1/auth/login',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({email:u.email,password:u.password,tenantId:a.tenantId,role:u.role})});assert.equal(res.status,200);const body=await res.json() as {csrfToken:string};const cookie=res.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');return {cookie,csrf:body.csrfToken};}
+ async function login(u:SeededUserAccount,tenantId=a.tenantId){const res=await fetch(base+'/api/v1/auth/login',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({email:u.email,password:u.password,tenantId,role:u.role})});assert.equal(res.status,200);const body=await res.json() as {csrfToken:string;token:string};const cookie=res.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');return {cookie,csrf:body.csrfToken,bearer:body.token};}
  const sessions={ADMIN:await login(a.admin),BUYER:await login(a.buyer),AGENCY:await login(a.agency),WORKER:await login(a.worker1)};
  const call=(id:string,role:keyof typeof sessions,method='GET',body?:unknown,idem=key(),v?:number,overrides:Record<string,string>={})=>fetch(base+route(id),{method,headers:{Cookie:sessions[role].cookie,Origin:base,'Content-Type':'application/json','X-CSRF-Token':sessions[role].csrf,'Idempotency-Key':idem,...(v!==undefined?{'If-Match':'"'+v+'"'}:{}),...overrides},...(body!==undefined?{body:JSON.stringify(body)}:{})});
  const pref='worker.account.language',note='buyer.leads.briefing-notes',queue='admin.disputes.preventive-actions';
+ await t.test('paired credentials: cookie logout, bearer logout and independent same-user device',async()=>{
+  const cookieMode=await login(a.worker1), independent=await login(a.worker1);
+  const bearerProbe=(token:string)=>fetch(base+'/api/v1/auth/session',{headers:{Authorization:'Bearer '+token}});
+  const cookieProbe=(cookie:string)=>fetch(base+'/api/v1/auth/session',{headers:{Cookie:cookie}});
+  assert.equal((await bearerProbe(cookieMode.bearer)).status,200);
+  assert.equal((await cookieProbe(cookieMode.cookie)).status,200);
+  const logout=await fetch(base+'/api/v1/auth/logout',{method:'POST',headers:{Cookie:cookieMode.cookie,Origin:base,'X-CSRF-Token':cookieMode.csrf}});
+  assert.equal(logout.status,200,await logout.clone().text());
+  assert.equal((await bearerProbe(cookieMode.bearer)).status,401);
+  assert.equal((await cookieProbe(cookieMode.cookie)).status,401);
+  assert.equal((await bearerProbe(independent.bearer)).status,200);
+  assert.equal((await cookieProbe(independent.cookie)).status,200);
+  const reverse=await fetch(base+'/api/v1/auth/logout',{method:'POST',headers:{Authorization:'Bearer '+independent.bearer}});
+  assert.equal(reverse.status,200,await reverse.clone().text());
+  assert.equal((await cookieProbe(independent.cookie)).status,401);
+  assert.equal((await bearerProbe(independent.bearer)).status,401);
+  assert.equal((await bearerProbe(sessions.WORKER.bearer)).status,200);
+  await withTenantTx(pool,{tenantId:a.tenantId,role:'app_runtime'},async db=>{
+   const r=await db.query(`SELECT count(*)::int AS n FROM ${P}cookie_sessions c JOIN ${P}sessions s ON (s.tenant_id,s.jti,s.user_id)=(c.tenant_id,c.bearer_jti,c.user_id) WHERE c.user_id=$1 AND c.revoked_at IS NOT NULL AND s.revoked_at IS NOT NULL`,[a.worker1.userId]);
+   assert.equal(r.rows[0].n,2);
+  });
+ });
+
  await t.test('401 anonymous, all four roles and mounted explicit GET contracts',async()=>{
   for(const [id,shell] of Object.entries(E2E_BINDINGS)){if(id==='public.access.status'){assert.equal((await fetch(base+route(id))).status,200);continue;}if(id==='public.agencies.apply'||id==='public.access.invite'){assert.equal((await fetch(base+route(id))).status,403,id);continue;}const role=id.split('.')[0].toUpperCase() as keyof typeof sessions;assert.equal((await fetch(base+route(id))).status,401,id);for(const r of Object.keys(sessions) as (keyof typeof sessions)[]){const response=await call(id,r);assert.equal(response.status,r===role?200:403,id+' '+r+' '+await response.text());}}
  });
@@ -148,6 +171,10 @@ test('Wave C real PG16 local records, candidate routes, RBAC, CSRF, idempotency,
    const grant=await post('/api/v1/auth/mfa/step-up',{action:'WAVE_C_BATCH2_DECIDE',method:'POST',path:decisionPath,targetId:review,body});assert.equal(grant.status,200,dest+' '+await grant.clone().text());
    const approved=await post(decisionPath,body,{'If-Match':'"1"','X-MFA-Step-Up':(await grant.json() as any).stepUpToken});assert.equal(approved.status,200,dest+' '+await approved.clone().text());
    const q=await call(dest,'ADMIN');assert.equal(q.status,200,dest);assert.equal((await q.json() as any).data.find((r:any)=>r.id===review).status,'APPROVED',dest);
+   if(dest==='admin.tenants.rollouts')await withTenantTx(pool,{tenantId:a.tenantId,role:'app_runtime'},async db=>{
+    const actual=(await db.query(`SELECT enabled,row_version,requested_by,approved_by FROM ${P}tenant_feature_flags WHERE id=$1`,[targetRef])).rows[0];assert.equal(actual.enabled,true);assert.equal(actual.row_version,2);assert.equal(actual.requested_by,a.admin.userId);assert.equal(actual.approved_by,checker.userId);
+   });
+
    if(dest==='admin.approvals.payout-releases'){const dispatch=await call(dest+'/'+review+'/dispatch','ADMIN','POST',{});assert.equal(dispatch.status,503);assert.equal((await dispatch.json() as any).code,'PROVIDER_UNAVAILABLE');}
   }
   const list=await call(id,'ADMIN');const row=(await list.json() as any).data.find((r:any)=>r.id===proposal);assert.equal(row.status,'APPROVED');assert.equal(row.amount_paise,p.value);
@@ -221,6 +248,11 @@ test('Wave C real PG16 local records, candidate routes, RBAC, CSRF, idempotency,
    assert.equal((await post(path,payload,{'If-Match':'"1"'},external)).status,404);
    const grant=await post('/api/v1/auth/mfa/step-up',{action:'WAVE_C_BATCH2_DECIDE',method:'POST',path,targetId:id,body:payload});assert.equal(grant.status,200,dest+' '+await grant.clone().text());
    const decided=await post(path,payload,{'If-Match':'"1"','X-MFA-Step-Up':(await grant.json() as any).stepUpToken});assert.equal(decided.status,200,dest+' '+await decided.clone().text());
+   if(dest==='buyer.approvals.headcount-edits')await withTenantTx(pool,{tenantId:a.tenantId,role:'app_runtime'},async db=>{
+    const actual=(await db.query(`SELECT headcount,row_version FROM ${P}bookings WHERE id=$1`,[openBook])).rows[0];
+    assert.equal(actual.headcount,7);assert.equal(actual.row_version,2);
+   });
+
   }
  });
 
@@ -364,6 +396,42 @@ test('Wave C real PG16 local records, candidate routes, RBAC, CSRF, idempotency,
   await withTenantTx(pool,{tenantId:a.tenantId,role:'app_runtime'},async db=>{for(let i=0;i<10;i++){const booking=randomUUID();await db.query(`INSERT INTO ${P}bookings(tenant_id,id,buyer_user_id,property_id,role_code,headcount,starts_at,ends_at,status,created_at) VALUES($1,$2,$3,$4,'STEWARD',2,now()+interval '2 days',now()+interval '3 days','ALLOCATED',now()-interval '3 days')`,[a.tenantId,booking,a.buyer.userId,a.propertyId]);await db.query(`INSERT INTO ${P}shift_quotes(tenant_id,id,booking_id,agency_user_id,quoted_rate_paise,headcount,status,created_at,updated_at) VALUES($1,$2,$3,$4,10000,2,'ACCEPTED',now()-interval '3 days',now()-interval '3 days'+$5::interval)`,[a.tenantId,randomUUID(),booking,a.agency.userId,i<5?'1 hour':'25 hours']);}});
   const bands=(await (await call('buyer.analytics.fill-speed','BUYER')).json() as any).data;assert.ok(bands.buckets.find((b:any)=>b.label==='UNDER_2H').band==='5-9');assert.ok(bands.buckets.find((b:any)=>b.label==='OVER_24H').band==='5-9');assert.equal(bands.buckets.find((b:any)=>b.label==='BETWEEN_2_24H').band,'SUPPRESSED');
   await withTenantTx(pool,{tenantId:a.tenantId,role:'app_runtime'},async db=>{const rows=(await db.query(`SELECT seq,previous_sha256,entry_sha256 FROM ${P}wave_c_audit_log ORDER BY seq`)).rows;let prev='0'.repeat(64);for(const row of rows){assert.equal(row.previous_sha256,prev);prev=row.entry_sha256;}});
+ });
+ await t.test('canonical booking quota and idempotent Wave C rebook at the cap; legacy policy gate',async()=>{
+  const tenant=b.tenantId, buyer=await login(b.buyer,tenant), admin=await login(b.admin,tenant);
+  const req=(path:string,method:string,sess:typeof buyer,data?:unknown,headers:Record<string,string>={})=>fetch(base+path,{method,headers:{Cookie:sess.cookie,Origin:base,'Content-Type':'application/json','X-CSRF-Token':sess.csrf,'Idempotency-Key':key(),...headers},...(data!==undefined?{body:JSON.stringify(data)}:{})});
+  const canonical={propertyId:b.propertyId,title:'Quota regression shift',roleCode:'STEWARD',headcount:1,startsAt:'2099-04-16T10:00:00.000Z',endsAt:'2099-04-16T12:00:00.000Z'};
+  const current=await withTenantTx(pool,{tenantId:tenant,role:'app_runtime'},async db=>(await db.query(`SELECT count(*)::int AS n FROM ${P}bookings WHERE status NOT IN ('CLOSED','CANCELLED')`)).rows[0].n);
+  const quota=await req(route('admin.tenants.quotas'),'PATCH',admin,{activeBookingCap:current+1,headcountCap:500},{'If-Match':'"0"'});assert.equal(quota.status,200,await quota.clone().text());
+  const idem=key(),input={recordRef:other,shiftDate:'2099-04-15'};
+  const first=await req(route('buyer.home.quick-rebook'),'POST',buyer,input,{'Idempotency-Key':idem});assert.equal(first.status,200,await first.clone().text());
+  const replay=await req(route('buyer.home.quick-rebook'),'POST',buyer,input,{'Idempotency-Key':idem});assert.equal(replay.status,200,await replay.clone().text());assert.deepEqual(await replay.json(),await first.json());
+  const blocked=await req('/api/v1/bookings','POST',buyer,canonical);assert.equal(blocked.status,409,await blocked.clone().text());assert.equal((await blocked.json() as any).error,'QUOTA_EXCEEDED');
+  await withTenantTx(pool,{tenantId:tenant,role:'app_runtime'},async db=>{assert.equal((await db.query(`SELECT count(*)::int AS n FROM ${P}bookings WHERE status NOT IN ('CLOSED','CANCELLED')`)).rows[0].n,current+1);});
+  const future=(new Date(Date.now()+86400000)).toISOString().slice(0,10);
+  const maintenance=await req(route('admin.tenants.maintenance'),'PATCH',admin,{maintenanceState:'MAINTENANCE',endsOn:future},{'If-Match':'"0"'});assert.equal(maintenance.status,200,await maintenance.clone().text());
+  const blockedMaintenance=await req('/api/v1/bookings','POST',buyer,canonical);assert.equal(blockedMaintenance.status,503,await blockedMaintenance.clone().text());assert.equal((await blockedMaintenance.json() as any).error,'MAINTENANCE');
+  const allowedExit=await req('/api/v1/auth/logout','POST',buyer);assert.equal(allowedExit.status,200);
+  // Privileged fixture simulates an externally configured allowlist that excludes this client.
+  await withTenantTx(pool,{tenantId:tenant,role:'app_runtime'},db=>db.query(`INSERT INTO ${P}wave_c_ip_versions(tenant_id,id,version,actor_id,rule_state,network) VALUES($1,$2,1,$3,'ENABLED','192.0.2.0/24')`,[tenant,randomUUID(),b.admin.userId]));
+  const legacy=await req('/api/v1/auth/session','GET',admin,undefined,{'X-Forwarded-For':'192.0.2.1'});assert.equal(legacy.status,403);assert.equal((await legacy.json() as any).error,'IP_RULE_DENIED');
+  const deniedLogin=await fetch(base+'/api/v1/auth/login',{method:'POST',headers:{Origin:base,'Content-Type':'application/json','X-Forwarded-For':'192.0.2.1'},body:JSON.stringify({email:b.admin.email,password:b.admin.password,tenantId:tenant})});
+  assert.equal(deniedLogin.status,403);assert.equal(deniedLogin.headers.getSetCookie().length,0);
+ });
+ await t.test('M3 suppresses repeated payout rows from one worker, and suspension audit counts both paired credentials',async()=>{
+  await withTenantTx(pool,{tenantId:a.tenantId,role:'app_runtime'},async db=>{
+   // 5 compliant + 5 noncompliant rows from the same individual are NOT ten subjects.
+   for(let i=0;i<10;i++)await db.query(`INSERT INTO ${P}worker_payout_trackers(tenant_id,id,worker_id,bank_account_masked,gross_amount_paise,status) VALUES($1,$2,$3,'****ABCD',100,$4)`,[a.tenantId,randomUUID(),a.worker1.userId,i<5?'PAID':'FAILED']);
+  });
+  const metric=await call('admin.adapters.payments','ADMIN');assert.equal(metric.status,200);assert.equal((await metric.json() as any).data.band,'SUPPRESSED');
+  const one=await login(a.worker2),two=await login(a.worker2);
+  const repo=createPgProductRepository(pool,{role:'app_runtime'});
+  const result=await repo.updateAdminUserStatus({tenantId:a.tenantId,actorUserId:a.admin.userId,targetUserId:a.worker2.userId,active:false,reason:'Seasonal contract concluded',nowIso:new Date().toISOString()});
+  assert.equal(result.revokedCookieSessions,2);assert.equal(result.revokedBearerSessions,2);
+  for(const sess of [one,two]){
+   assert.equal((await fetch(base+'/api/v1/auth/session',{headers:{Cookie:sess.cookie}})).status,401);
+   assert.equal((await fetch(base+'/api/v1/auth/session',{headers:{Authorization:'Bearer '+sess.bearer}})).status,401);
+  }
  });
  await t.test('revoked cookie is denied',async()=>{const r=await fetch(base+'/api/v1/auth/logout',{method:'POST',headers:{Cookie:sessions.WORKER.cookie,Origin:base,'X-CSRF-Token':sessions.WORKER.csrf}});assert.equal(r.status,200);assert.equal((await call(pref,'WORKER')).status,401);});
  }finally{await new Promise<void>(r=>server.close(()=>r()));await pool.end();}

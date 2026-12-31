@@ -353,7 +353,7 @@ export interface ProductRepository {
     nowSec: number
   ): Promise<boolean>;
   revokeSession(tenantId: string, jti: string, tokenHash: string): Promise<void>;
-  createCookieSession(record: CookieSessionRecord): Promise<void>;
+  createCookieSession(record: CookieSessionRecord, bearer?: ProductSessionRecord): Promise<void>;
   lookupCookieSession(sessionDigest: string): Promise<CookieSessionLookupResult | null>;
   touchCookieSession(
     tenantId: string,
@@ -365,6 +365,7 @@ export interface ProductRepository {
     tenantId: string;
     oldSessionDigest: string;
     newRecord: CookieSessionRecord;
+    bearer?: ProductSessionRecord;
     revokedAt: string;
   }): Promise<void>;
   revokeCookieSession(input: {
@@ -1183,6 +1184,24 @@ export function createInMemoryProductRepository(options?: {
     return false;
   };
 
+  // Pair only credentials created by the same login; never revoke another device.
+  const cookieBearerJtis = new Map<string, string>();
+  const revokeMemoryCookiePair = (digest: string, tenantId: string, now: string) => {
+    const jti = cookieBearerJtis.get(digest);
+    if (!jti) return;
+    const k = tKey(tenantId, jti);
+    const bearer = sessions.get(k);
+    if (bearer && !bearer.revokedAt) sessions.set(k, { ...bearer, revokedAt: now });
+  };
+  const persistMemoryCookiePair = (record: CookieSessionRecord, bearer?: ProductSessionRecord) => {
+    if (bearer) {
+      if (bearer.tenantId !== record.tenantId || bearer.userId !== record.userId) throw new Error('SESSION_PAIR_MISMATCH');
+      sessions.set(tKey(bearer.tenantId, bearer.jti), { ...bearer });
+      cookieBearerJtis.set(record.sessionDigest.toLowerCase(), bearer.jti);
+    }
+    cookieSessions.set(record.sessionDigest.toLowerCase(), { ...record });
+  };
+
   return {
     persistenceMode: 'memory',
 
@@ -1218,12 +1237,19 @@ export function createInMemoryProductRepository(options?: {
       const key = tKey(tenantId, jti);
       const s = sessions.get(key);
       if (s && s.tokenHash === tokenHash && !s.revokedAt) {
-        sessions.set(key, { ...s, revokedAt: new Date().toISOString() });
+        const revokedAt = new Date().toISOString();
+        sessions.set(key, { ...s, revokedAt });
+        for (const [digest, linkedJti] of cookieBearerJtis) {
+          const cookie = cookieSessions.get(digest);
+          if (linkedJti === jti && cookie?.tenantId === tenantId && !cookie.revokedAt) {
+            cookieSessions.set(digest, { ...cookie, revokedAt, revokeReason: 'LOGOUT' });
+          }
+        }
       }
     },
 
-    async createCookieSession(record) {
-      cookieSessions.set(record.sessionDigest.toLowerCase(), { ...record });
+    async createCookieSession(record, bearer) {
+      persistMemoryCookiePair(record, bearer);
     },
 
     async lookupCookieSession(sessionDigest) {
@@ -1273,7 +1299,8 @@ export function createInMemoryProductRepository(options?: {
           rotatedToDigest: input.newRecord.sessionDigest.toLowerCase(),
         });
       }
-      cookieSessions.set(input.newRecord.sessionDigest.toLowerCase(), { ...input.newRecord });
+      revokeMemoryCookiePair(oldKey, input.tenantId, input.revokedAt);
+      persistMemoryCookiePair(input.newRecord, input.bearer);
     },
 
     async revokeCookieSession(input) {
@@ -1288,6 +1315,7 @@ export function createInMemoryProductRepository(options?: {
             ? input.rotatedToDigest.toLowerCase()
             : existing.rotatedToDigest,
         });
+        revokeMemoryCookiePair(key, input.tenantId, input.revokedAt);
       }
     },
 
@@ -1349,6 +1377,7 @@ export function createInMemoryProductRepository(options?: {
           revokedAt: input.nowIso,
           revokeReason: 'REVOKED',
         });
+        revokeMemoryCookiePair(key, tid, input.nowIso);
         return {
           status: 'REVOKED',
           targetDigest: s.sessionDigest.toLowerCase(),
@@ -1375,6 +1404,7 @@ export function createInMemoryProductRepository(options?: {
           revokedAt: input.nowIso,
           revokeReason: 'REVOKED',
         });
+        revokeMemoryCookiePair(key, tid, input.nowIso);
         revokedCount += 1;
       }
       return revokedCount;
@@ -2403,6 +2433,7 @@ export interface ProductApiConfig {
   adminMfaEncKey?: string;
   adminMfaServiceFactory?: (keyMaterial: AdminMfaKeyMaterial) => AdminMfaService;
   enforceAdminMfaStepUp?: boolean;
+  authorizeAdminLogin?: (req: IncomingMessage, tenantId: string) => Promise<boolean>;
 }
 
 export interface ProductApiContext {
@@ -2420,6 +2451,7 @@ export interface ProductApiContext {
   adminMfaEncKey?: string;
   adminMfaServiceFactory?: (keyMaterial: AdminMfaKeyMaterial) => AdminMfaService;
   enforceAdminMfaStepUp?: boolean;
+  authorizeAdminLogin?: (req: IncomingMessage, tenantId: string) => Promise<boolean>;
 }
 
 export function createProductApiContext(config?: ProductApiConfig): ProductApiContext {
@@ -2487,6 +2519,7 @@ export function createProductApiContext(config?: ProductApiConfig): ProductApiCo
     ...(config?.adminMfaService ? { adminMfaService: config.adminMfaService } : {}),
     ...(config?.adminMfaEncKey !== undefined ? { adminMfaEncKey: config.adminMfaEncKey } : {}),
     ...(config?.adminMfaServiceFactory ? { adminMfaServiceFactory: config.adminMfaServiceFactory } : {}),
+    ...(config?.authorizeAdminLogin ? { authorizeAdminLogin: config.authorizeAdminLogin } : {}),
     ...(config?.enforceAdminMfaStepUp !== undefined
       ? { enforceAdminMfaStepUp: config.enforceAdminMfaStepUp }
       : {}),
@@ -3382,6 +3415,11 @@ export async function handleProductApiRequest(
         return true;
       }
       const matched = matches[0];
+      if (matched.role === 'ADMIN' && ctx.authorizeAdminLogin && !(await ctx.authorizeAdminLogin(req, matched.tenantId))) {
+        sendJson(res, 403, { error: 'IP_RULE_DENIED', code: 'IP_RULE_DENIED' });
+        return true;
+      }
+
 
       const nowMs = ctx.nowMs();
       const iat = Math.floor(nowMs / 1000);
@@ -3400,7 +3438,7 @@ export async function handleProductApiRequest(
         },
         ctx.productSessionSecret
       );
-      await ctx.repository.createSession({
+      const bearerRecord: ProductSessionRecord = {
         tenantId: matched.tenantId,
         jti,
         userId: matched.id,
@@ -3409,7 +3447,7 @@ export async function handleProductApiRequest(
         expiresAt: new Date(exp * 1000).toISOString(),
         revokedAt: null,
         createdAt: new Date(nowMs).toISOString(),
-      });
+      };
 
       const issuedCookie = buildNewCookieSession({
         tenantId: matched.tenantId,
@@ -3427,13 +3465,14 @@ export async function handleProductApiRequest(
             tenantId: priorLookup.session.tenantId,
             oldSessionDigest: priorDigest,
             newRecord: issuedCookie.record,
+            bearer: bearerRecord,
             revokedAt: new Date(nowMs).toISOString(),
           });
         } else {
-          await ctx.repository.createCookieSession(issuedCookie.record);
+          await ctx.repository.createCookieSession(issuedCookie.record, bearerRecord);
         }
       } else {
-        await ctx.repository.createCookieSession(issuedCookie.record);
+        await ctx.repository.createCookieSession(issuedCookie.record, bearerRecord);
       }
 
       sendJson(
@@ -4653,6 +4692,10 @@ export async function handleProductApiRequest(
     }
     if (err && typeof err === 'object' && 'code' in err) {
       const code = (err as { code?: unknown }).code;
+      if (code === '23514' && (err as {constraint?: string}).constraint === 'wave_c_booking_quota') {
+        sendJson(res, 409, { error: 'QUOTA_EXCEEDED' });
+        return true;
+      }
       if (code === '23505') {
         sendJson(res, 409, { error: 'RESOURCE_CONFLICT' });
         return true;

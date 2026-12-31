@@ -1,0 +1,66 @@
+/* Lazy Wave C layer. All colors and elevation come from the frozen light tokens. */
+.wavec-root {
+  max-width: 76rem; width: 100%; min-width: 0; color: var(--ao-ink);
+  font-family: var(--ao-font-ui); font-size: 1rem; line-height: var(--ao-lh-en);
+}
+.wavec-root:lang(te), .wavec-root:lang(hi), .wavec-root:lang(ta), .wavec-root:lang(kn) {
+  line-height: 1.65;
+  font-family: Inter, "Noto Sans Telugu", "Noto Sans Devanagari", "Noto Sans Tamil", "Noto Sans Kannada", system-ui, sans-serif;
+}
+.wavec-toolbar { justify-content: space-between; padding-block: .25rem; }
+.wavec-header { padding: clamp(1rem, 3vw, 1.75rem); background: var(--ao-petrol-tint); border: 1px solid var(--ao-petrol-border); border-radius: var(--ao-radius-card); }
+.wavec-header h1 { font-size: clamp(1.5rem, 2.6vw, 2.125rem); line-height: 1.25; letter-spacing: -.02em; }
+.wavec-header > p { margin-block: .5rem 0; }
+.wavec-unverified, .wavec-status {
+  display: inline-flex; align-items: center; max-width: 100%; width: fit-content;
+  padding: .25rem .65rem; border-radius: var(--ao-radius-pill); border: 1px solid var(--ao-brass-border);
+  background: var(--ao-brass-tint); color: var(--ao-brass); font-weight: 650; line-height: 1.5;
+}
+.wavec-status[data-state="APPROVED"] { background: var(--ao-success-bg); color: var(--ao-success-fg); border-color: var(--ao-success-border); }
+.wavec-status[data-state="REJECTED"] { background: var(--ao-danger-bg); color: var(--ao-danger-fg); border-color: var(--ao-danger-border); }
+.wavec-surface, .wavec-card, .wavec-form {
+  padding: clamp(.875rem, 2vw, 1.25rem); min-width: 0; background: var(--ao-surface);
+  border: 1px solid var(--ao-border); border-radius: var(--ao-radius-card); box-shadow: var(--ao-elevation-1);
+}
+.wavec-form .wavec-form { padding: 0; border: 0; box-shadow: none; }
+.wavec-root label { display: block; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.wavec-root input, .wavec-root select, .wavec-root textarea {
+  max-width: 100%; min-height: 44px; margin-block: .25rem; padding: .5rem .75rem;
+  background: var(--ao-surface); color: var(--ao-ink); border: 1px solid var(--ao-border-control); border-radius: var(--ao-radius-sm);
+}
+.wavec-root button {
+  min-height: 44px; min-width: 44px; max-width: 100%; white-space: normal;
+  border-radius: var(--ao-radius-sm); border-color: var(--ao-border-control); font-weight: 600;
+  transition: box-shadow 140ms; /* avoid transient low-contrast foreground/background interpolation */
+}
+.wavec-root form button:enabled:not([type="button"]), .wavec-root button[type="submit"]:enabled {
+  background: var(--ao-petrol); color: var(--ao-inverse); border-color: var(--ao-petrol);
+}
+.wavec-root button:disabled { opacity: .65; cursor: not-allowed; }
+.wavec-root button:focus-visible, .wavec-root input:focus-visible, .wavec-root textarea:focus-visible, .wavec-root select:focus-visible {
+  outline: 2px solid var(--ao-petrol); outline-offset: 3px;
+}
+.wavec-independent {
+  padding: .85rem; background: var(--ao-tonal-soft); border-inline-start: 4px solid var(--ao-petrol);
+  border-radius: var(--ao-radius-sm); font-weight: 600;
+}
+.wavec-evidence, .wavec-metric { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(11rem,100%),1fr)); gap: .75rem; }
+.wavec-evidence > div, .wavec-metric > div { min-width: 0; padding: .85rem; background: var(--ao-tonal-soft); border: 1px solid var(--ao-border); border-radius: var(--ao-radius-md); }
+.wavec-evidence dt, .wavec-metric dt { color: var(--ao-muted); font-weight: 600; }
+.wavec-evidence dd, .wavec-metric dd { margin: .25rem 0 0; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.wavec-table { max-width: 100%; overflow-x: auto; border: 1px solid var(--ao-border); border-radius: var(--ao-radius-md); }
+.wavec-table table { border-collapse: collapse; }
+.wavec-table th { background: var(--ao-tonal); text-align: start; }
+.wavec-table td { border-top: 1px solid var(--ao-border); vertical-align: top; }
+.wavec-root dialog { width: min(calc(100vw - 2rem),36rem); max-height: min(calc(100dvh - 2rem), 52rem); overflow-y: auto; color: var(--ao-ink); background: var(--ao-surface); border: 1px solid var(--ao-border-control); border-radius: var(--ao-radius-card); box-shadow: var(--ao-elevation-4); margin: auto; }
+.wavec-root dialog::backdrop { background: color-mix(in srgb,var(--ao-ink) 35%, transparent); }
+.wavec-root [role="alert"] { color: var(--ao-danger-fg); overflow-wrap: anywhere; }
+.wavec-root :where(p,dd,td,th) { overflow-wrap: anywhere; }
+@media (max-width: 440px) {
+  .wavec-root { padding: .75rem; }
+  .wavec-toolbar { align-items: flex-start; }
+  .wavec-evidence, .wavec-metric { grid-template-columns: minmax(0,1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wavec-root *, .wavec-root *::before, .wavec-root *::after { transition: none; animation: none; scroll-behavior: auto; }
+}

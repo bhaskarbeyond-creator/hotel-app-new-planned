@@ -59,6 +59,7 @@ export default defineConfig(() => {
             '**/PendingDestinationBlueprint-*.js',
             '**/pendingPublicCopy-*.js',
             '**/WaveC*.js',
+            '**/WaveC*.css',
             '**/waveC*.js',
           ],
           navigateFallbackDenylist: [/^\/api\//],

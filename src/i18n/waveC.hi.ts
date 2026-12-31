@@ -1,5 +1,7 @@
 import type { WaveCDictionary } from '../navigation/waveC/contracts';
 export default {
+  "ui.mfaCode": {"title": "प्रमाणक कोड", "description": "प्रमाणक कोड"},
+  "ui.mfaFreshHint": {"title": "सत्यापन आवश्यक होने पर नया छह अंकों का कोड दर्ज करें। अब भी वैध सत्यापित सत्र जारी रह सकता है।", "description": "सत्यापन आवश्यक होने पर नया छह अंकों का कोड दर्ज करें। अब भी वैध सत्यापित सत्र जारी रह सकता है।"},
   "admin.command.city-board": {
     "title": "शहरवार स्टाफ स्थिति",
     "description": "शहरवार स्टाफ स्थिति के सर्वर-गणित माप देखें।"

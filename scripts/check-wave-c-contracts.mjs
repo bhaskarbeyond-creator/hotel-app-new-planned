@@ -26,10 +26,11 @@ for(const [id,shell] of Object.entries(E2E_BINDINGS)){const c=WAVE_C_REGISTRY.fi
 assert.deepEqual(new Set(Object.keys(E2E_BINDINGS)),new Set(WAVE_C_REGISTRY.filter(c=>c.phase!=='C0').map(c=>c.id)));
 endpointAllowlist.add('/api/v1/wave-c-bindings/');
 endpointAllowlist.add('/api/v1/auth/mfa/step-up');
+endpointAllowlist.add('/api/v1/auth/mfa/verify');
 endpointAllowlist.add('/api/v1/public/csrf');
 // Exact emitted classes from the 6b216cf baseline build, not the current CSS.
-const classes=new Set(['ao-focus','bg-[var(--ao-surface)]','border','break-words','flex','flex-wrap','font-bold','gap-2','hidden','inline-flex','items-center','min-h-11','min-w-11','mx-auto','p-2','p-3','p-4','px-2','px-3','rounded','sm:block','sm:hidden','space-y-2','space-y-3','space-y-4','sr-only','text-2xl','text-[var(--ao-ink)]','text-left','w-full']);
-const sources=[...fs.readdirSync('src/components/waveC').map(f=>'src/components/waveC/'+f),'src/domain/waveCBindingsClient.ts','src/navigation/waveC/contracts.ts'];
+const classes=new Set(['ao-focus','bg-[var(--ao-surface)]','border','break-words','flex','flex-wrap','font-bold','gap-2','hidden','inline-flex','items-center','min-h-11','min-w-11','mx-auto','p-2','p-3','p-4','px-2','px-3','rounded','sm:block','sm:hidden','space-y-2','space-y-3','space-y-4','sr-only','text-2xl','text-[var(--ao-ink)]','text-left','w-full','wavec-root','wavec-toolbar','wavec-header','wavec-unverified','wavec-surface','wavec-card','wavec-form','wavec-dialog','wavec-table','wavec-metric','wavec-independent','wavec-status','wavec-evidence']);
+const sources=[...fs.readdirSync('src/components/waveC').filter(f=>/\.tsx?$/.test(f)).map(f=>'src/components/waveC/'+f),'src/domain/waveCBindingsClient.ts','src/navigation/waveC/contracts.ts'];
 function walk(n,fn){if(!n||typeof n!=='object')return;if(n.type)fn(n);for(const [k,v] of Object.entries(n)){if(['loc','start','end','extra'].includes(k))continue;if(Array.isArray(v))v.forEach(x=>walk(x,fn));else walk(v,fn);}}
 for(const file of sources){
  const source=fs.readFileSync(file,'utf8');
@@ -52,6 +53,16 @@ const html=fs.readFileSync('dist/index.html','utf8');
 const entry=html.match(/<script[^>]+type="module"[^>]+src="\/([^"]+\.js)"/)?.[1];assert.ok(entry);
 const js=gzipSync(fs.readFileSync('dist/'+entry)).length;
 const css=[...html.matchAll(/href="\/([^"]+\.css)"/g)].reduce((sum,m)=>sum+gzipSync(fs.readFileSync('dist/'+m[1])).length,0);
-assert.ok(css>0&&css<=9724,'CSS budget '+css);assert.ok(js<=28015,'JS budget '+js);
+// Explicit owner-approved performance ceilings; lazy CSS is separately measured.
+const waveCss=fs.readdirSync('dist/assets').filter(f=>/^WaveCDestinationRoute.*\.css$/.test(f));
+const waveCssGzip=waveCss.reduce((sum,f)=>sum+gzipSync(fs.readFileSync('dist/assets/'+f)).length,0);
+const waveJs=fs.readdirSync('dist/assets').filter(f=>/^WaveCDestinationRoute.*\.js$/.test(f));
+const waveJsGzip=waveJs.reduce((sum,f)=>sum+gzipSync(fs.readFileSync('dist/assets/'+f)).length,0);
+assert.ok(waveJsGzip>0&&waveJsGzip<=32768,'Lazy Wave C JS budget '+waveJsGzip);
+const stylesheet=fs.readFileSync('src/components/waveC/wavec-executive.css','utf8');
+assert.doesNotMatch(stylesheet,/prefers-color-scheme\s*:\s*dark|#[0-9a-f]{3,8}\b/i);
+assert.match(stylesheet,/prefers-reduced-motion:\s*reduce/);
+assert.ok(css>0&&css<=14336,'CSS budget '+css);assert.ok(js<=36864,'JS budget '+js);
+assert.ok(waveCssGzip>0&&waveCssGzip<=8192,'Lazy Wave C CSS budget '+waveCssGzip);
 assert.doesNotMatch(fs.readFileSync('dist/sw.js','utf8'),/WaveC(?:DestinationRoute|Locale)/);
 console.log('Wave C static contract gate PASS; operational acceptance NOT established. css='+css+' js='+js);

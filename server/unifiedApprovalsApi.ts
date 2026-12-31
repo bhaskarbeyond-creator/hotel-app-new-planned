@@ -435,6 +435,10 @@ async function requireSafePool(
 }
 
 function mapPgError(err: unknown): { status: number; code: string; error: string } {
+  if (typeof err === 'object' && err && 'code' in err && err.code === '23514' &&
+      'constraint' in err && err.constraint === 'wave_c_booking_quota') {
+    return { status: 409, code: 'QUOTA_EXCEEDED', error: 'Tenant booking quota exceeded' };
+  }
   const pgCode =
     typeof err === 'object' && err !== null && 'code' in err
       ? String((err as { code?: unknown }).code ?? '')

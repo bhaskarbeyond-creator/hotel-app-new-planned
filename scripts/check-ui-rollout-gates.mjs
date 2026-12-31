@@ -370,9 +370,32 @@ function runStaticGates() {
     'docs/',
     'metadata.json',
   ];
+  // Owner mandate R1-R5 at f0fb028 explicitly requires these narrow changes.
+  // Content-bound exceptions: any future change/deletion remains disallowed.
+  // ui-kit, package.json, package-lock, metadata and baseline are NOT exempted.
+  const R1_R5_EXACT_BLOBS = new Map([
+    ['db/migrations/033r_wave_c_fk_indexes_and_user_control.sql', 'ffa0263e658a55e3935a491f557be6909aaea4c6'],
+    ['server/v4FinalAdminOpsApi.ts', '75b0ec150525e23dd063bdc64db08627bdd349e1'],
+    ['server/v4FinalAgencyOpsApi.ts', 'a5ac349ccb67a073b9eeb4bd84d4787b80120f9b'],
+    ['server/v4FinalBuyerOpsApi.ts', 'fd943892f6cdfeaa662cb391f7869ab604c1fa5e'],
+    ['server/v4ReportsExportsApi.ts', '6cbec14f51625bb1b76ddbb7121122f343eb4f78'],
+    ['server/waveEApi.ts', '9382a6a451587a3acea13e6722287e027a2dac72'],
+    ['server/wavePApi.ts', '499bdbb19e0e6348c2c8dd5c98cd321ac7635c4d'],
+    ['server/waveSApi.ts', '577f888ae3ff77e2839086936529b55ad20d655b'],
+    ['db/migrations/033p_session_pair_revocation.sql', 'c34339b5980f822aefd5f05a12a10ad8d24053b5'],
+    ['db/migrations/033q_booking_quota_and_mask.sql', '03b1509f4ed68f16f8f4fed5a39de06bd2adaa2c'],
+    ['docs/UI_UX_CSS_JS_MANDATE.md', 'c0e6fe10bc2ef48e256d9c4ad8716a0cc7e0e731'],
+    ['server/legacyMoney.test.ts', 'af971612253db007192d619844c6f7f511d21204'],
+    ['server/legacyMoney.ts', 'd71bfd6792143c4b648e9b4979e422432302074a'],
+  ]);
   const isDisallowedFrozenPath = (p) => {
     const norm = p.trim().replaceAll('\\', '/');
-    return Boolean(norm) && !V4_08A1_ALLOWED_PATHS.has(norm);
+    if (!norm || V4_08A1_ALLOWED_PATHS.has(norm)) return false;
+    const expected = R1_R5_EXACT_BLOBS.get(norm);
+    if (!expected || !fs.existsSync(path.join(ROOT, norm))) return true;
+    return execFileSync('git', ['hash-object', '--', norm], {
+      cwd: ROOT, encoding: 'utf8',
+    }).trim() !== expected;
   };
   const resolveGitBaseCommit = () => {
     const ghBase = process.env.GITHUB_BASE_REF?.trim();

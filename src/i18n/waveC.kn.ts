@@ -1,5 +1,7 @@
 import type { WaveCDictionary } from '../navigation/waveC/contracts';
 export default {
+  "ui.mfaCode": {"title": "ದೃಢೀಕರಣ ಕೋಡ್", "description": "ದೃಢೀಕರಣ ಕೋಡ್"},
+  "ui.mfaFreshHint": {"title": "ಪರಿಶೀಲನೆ ಅಗತ್ಯವಿದ್ದಾಗ ಹೊಸ ಆರು ಅಂಕಿಯ ಕೋಡ್ ನಮೂದಿಸಿ. ಇನ್ನೂ ಮಾನ್ಯವಾಗಿರುವ ಪರಿಶೀಲಿತ ಸೆಷನ್ ಮುಂದುವರಿಯಬಹುದು.", "description": "ಪರಿಶೀಲನೆ ಅಗತ್ಯವಿದ್ದಾಗ ಹೊಸ ಆರು ಅಂಕಿಯ ಕೋಡ್ ನಮೂದಿಸಿ. ಇನ್ನೂ ಮಾನ್ಯವಾಗಿರುವ ಪರಿಶೀಲಿತ ಸೆಷನ್ ಮುಂದುವರಿಯಬಹುದು."},
   "admin.command.city-board": {
     "title": "ನಗರವಾರು ಸಿಬ್ಬಂದಿ ಸ್ಥಿತಿ",
     "description": "ನಗರವಾರು ಸಿಬ್ಬಂದಿ ಸ್ಥಿತಿ ಸಂಬಂಧಿಸಿದ ಸರ್ವರ್ ಲೆಕ್ಕಿಸಿದ ಮಾಪನಗಳನ್ನು ನೋಡಿ."

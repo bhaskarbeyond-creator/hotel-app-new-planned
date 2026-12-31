@@ -3192,7 +3192,7 @@ export function ProductShellView({
             };
             if (selectedPendingDest.surface === user.role && (selectedPendingDest.deliveryStatus === 'NOT_AVAILABLE' || selectedPendingDest.deliveryStatus === 'STATIC_LOCAL')) {
               const resetKey = `${user.tenantId}:${user.sub}:${user.role}:wave-c:${selectedPendingDest.id}`;
-              return <LazyDestinationErrorBoundary resetKey={resetKey} onBack={resetToOverview}><Suspense fallback={<div role="status">…</div>}><LazyWaveCDestinationRoute key={resetKey} navKey={'wave-c:'+selectedPendingDest.id} surface={user.role} onBack={resetToOverview}/></Suspense></LazyDestinationErrorBoundary>;
+              return <LazyDestinationErrorBoundary resetKey={resetKey} onBack={resetToOverview}><Suspense fallback={<div role="status">…</div>}><LazyWaveCDestinationRoute key={resetKey} navKey={'wave-c:'+selectedPendingDest.id} surface={user.role} onBack={resetToOverview} sessionsPanel={['buyer.settings.sessions','agency.settings.sessions','worker.account.devices'].includes(selectedPendingDest.id)?<LazyActiveSessionsPanel authToken={token} authUser={user} onCurrentSessionRevoked={handleCurrentSessionRevoked}/>:undefined}/></Suspense></LazyDestinationErrorBoundary>;
             }
             if (resolveGm25Entry(selectedPendingDest.id)?.surface === user.role) {
               const resetKey = `${user.tenantId}:${user.sub}:${user.role}:${selectedPendingDest.id}`;

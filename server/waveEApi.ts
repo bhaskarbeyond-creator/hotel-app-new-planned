@@ -1,3 +1,4 @@
+import { exactLegacyPaise } from './legacyMoney';
 /**
  * AtithiOps V14.55 — Wave E Hardened Commercial, GST Ledger, Non-Cash Credits,
  * Approved Ad Slots & Referrals Router (`/api/v1/commercial/*`)
@@ -504,9 +505,9 @@ function mapInvoiceRow(row: Record<string, unknown>) {
     orgUserId: String(row.org_user_id),
     fyCode: String(row.fy_code),
     invoiceNumber: String(row.invoice_number),
-    taxablePaise: Number(row.taxable_paise),
-    gstPaise: Number(row.gst_paise),
-    totalPaise: Number(row.total_paise),
+    taxablePaise: exactLegacyPaise(row.taxable_paise),
+    gstPaise: exactLegacyPaise(row.gst_paise),
+    totalPaise: exactLegacyPaise(row.total_paise),
     gstRateBps: row.gst_rate_bps == null ? null : Number(row.gst_rate_bps),
     sacCode: String(row.sac_code),
     issueDate: String(row.issue_date),
@@ -522,7 +523,7 @@ function mapNoteRow(row: Record<string, unknown>) {
     noteKind: String(row.note_kind) as GstNoteKind,
     fyCode: String(row.fy_code),
     noteNumber: String(row.note_number),
-    amountPaise: Number(row.amount_paise),
+    amountPaise: exactLegacyPaise(row.amount_paise),
     reason: String(row.reason),
     issueDate: String(row.issue_date),
     createdAt: parseIsoTimestamp(row.created_at),
@@ -535,7 +536,7 @@ function mapCreditRow(row: Record<string, unknown>) {
     tenantId: String(row.tenant_id),
     orgUserId: String(row.org_user_id),
     entryKind: String(row.entry_kind) as CreditEntryKind,
-    deltaPaise: Number(row.delta_paise),
+    deltaPaise: exactLegacyPaise(row.delta_paise),
     referenceNote: String(row.reference_note),
     idempotencyKey: String(row.idempotency_key),
     payloadSha256: String(row.payload_sha256),
@@ -995,7 +996,7 @@ export async function handleWaveERequest(
            WHERE org_user_id = $1`,
           [targetOrgUserId]
         );
-        return Number(BigInt(String(q.rows[0]?.balance_paise ?? '0')));
+        return exactLegacyPaise(q.rows[0]?.balance_paise ?? '0');
       });
 
       sendOk(res, 200, {

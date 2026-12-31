@@ -186,6 +186,12 @@ export function writeLocal(c:WaveCContract,ctx:Gm25AdapterRequestContext,method:
  return e2eRequest<LocalReceipt>(c,ctx,method,raw=>{const r=receipt.safeParse(raw);return r.success?r.data:null;},body,version,suffix,grant);}
 export function readMetric(c:WaveCContract,ctx:Gm25AdapterRequestContext) {return e2eRequest<LocalMetric>(c,ctx,'GET',raw=>{const r=metric.safeParse(raw);return r.success?r.data:null;});}
 export function readPlans(c:WaveCContract,ctx:Gm25AdapterRequestContext) {return e2eRequest<LocalPlan[]>(c,ctx,'GET',raw=>{const r=z.array(plan).safeParse(raw);return r.success?r.data:null;});}
+export function verifyWaveCMfa(ctx:Gm25AdapterRequestContext,code:string){
+ return gm25RequestJson<boolean>({context:ctx,method:'POST',path:'/api/v1/auth/mfa/verify',body:{code},validateResponse(raw){
+  const result=z.object({verified:z.literal(true),sessionState:z.literal('VERIFIED')}).safeParse(raw);
+  return result.success?{ok:true,data:true}:{ok:false,code:'INVALID_RESPONSE',message:'Invalid MFA verification response'};
+ }});
+}
 export async function issuePreventionGrant(c:WaveCContract,ctx:Gm25AdapterRequestContext,planId:string,body:unknown){
  const suffix='/'+encodeURIComponent(planId)+'/decide';
  return gm25RequestJson<string>({context:ctx,method:'POST',path:'/api/v1/auth/mfa/step-up',body:{action:Object.hasOwn(BATCH3_QUEUE_FIELDS,c.id)?'WAVE_C_BATCH3_DECIDE':Object.hasOwn(BATCH2_QUEUE_FIELDS,c.id)?'WAVE_C_BATCH2_DECIDE':'WAVE_C_PREVENTION_DECIDE',method:'POST',path:waveCPath(c)+suffix,targetId:planId,body},validateResponse(raw){const r=z.object({stepUpToken:z.string()}).safeParse(raw);return r.success&&r.data.stepUpToken.length>0?{ok:true,data:r.data.stepUpToken}:{ok:false,code:'INVALID_RESPONSE',message:'Invalid MFA grant'};}});

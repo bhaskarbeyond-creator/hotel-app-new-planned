@@ -12,7 +12,7 @@ import {E2E_BINDINGS} from '../src/domain/waveCBindingsClient';
 
 import {Batch2Error,batch2ReadSql,readBatch2Metric,queueIds,queueRead,queueCreate,queueDecide,batch2Intakes,batch2Preferences,batch2Intake,batch2PrefRead,batch2PrefWrite,batch2TableWrite} from './waveCBatch2Api';
 
-import {batch3Preferences,batch3Tables,batch3Queues,batch3Dispatch,batch3PrefRead,batch3PrefWrite,batch3Guard,batch3ReadTable,batch3TableWrite,batch3DispatchGuard,batch3FillSpeed,batch3QueueRead,batch3QueueCreate,batch3QueueDecide,batch3PublicInvite} from './waveCBatch3Api';
+import {batch3Preferences,batch3Tables,batch3Queues,batch3Dispatch,batch3PrefRead,batch3PrefWrite,batch3AccessGuard,batch3MutationGuard,batch3ReadTable,batch3TableWrite,batch3DispatchGuard,batch3FillSpeed,batch3QueueRead,batch3QueueCreate,batch3QueueDecide,batch3PublicInvite} from './waveCBatch3Api';
 const inList=(list:readonly string[],id:string)=>list.includes(id);
 const P='atithi_product_v1.';
 const PREFIX='/api/v1/wave-c-bindings/';
@@ -21,7 +21,7 @@ class HttpError extends Error {constructor(readonly status:number,readonly code:
 function fail(status:number,code:string):never{throw new HttpError(status,code);}
 function send(res:ServerResponse,status:number,data:unknown){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
 function uuid(x:unknown):string{if(typeof x!=='string'||!STRICT_UUID_REGEX.test(x))return fail(422,'INVALID_REFERENCE');return x;}
-function safe(x:unknown):string{const v=safeTextSchema.safeParse(x);if(!v.success||containsTrustPiiOrExactGps(v.data,true)||/\b(?:OTP|Bearer|token|password|secret)\b/i.test(v.data))return fail(422,'INVALID_SAFE_TEXT');return v.data;}
+function safe(x:unknown):string{const v=safeTextSchema.safeParse(typeof x==='string'?x.normalize('NFKC').trim():x);if(!v.success||!v.data||containsTrustPiiOrExactGps(v.data,true)||/\b(?:OTP|Bearer|token|password|secret)\b/i.test(v.data))return fail(422,'INVALID_SAFE_TEXT');return v.data;}
 function version(req:IncomingMessage):number{const h=req.headers['if-match'];if(typeof h!=='string'||!/^"(0|[1-9][0-9]{0,8})"$/.test(h))return fail(409,'VERSION_REQUIRED');return parseInt(h.slice(1,-1),10);}
 async function body(req:IncomingMessage):Promise<Record<string,unknown>>{let n=0;const chunks:Buffer[]=[];for await(const c of req){const b=Buffer.from(c);n+=b.length;if(n>16384)return fail(413,'BODY_TOO_LARGE');chunks.push(b);}try{const v=JSON.parse(Buffer.concat(chunks).toString());if(!v||typeof v!=='object'||Array.isArray(v))return fail(422,'INVALID_BODY');return v;}catch{return fail(422,'INVALID_BODY');}}
 function validate(c:WaveCContract,obj:Record<string,unknown>,omit:string[]=[]){const fields=c.fields.filter(f=>!omit.includes(f.key));if(Object.keys(obj).length!==fields.length||Object.keys(obj).some(k=>!fields.some(f=>f.key===k)))return fail(422,'INVALID_FIELDS');for(const f of fields){if(!fieldSchema(f.kind).safeParse(obj[f.key]).success)return fail(422,'INVALID_FIELD');if(f.kind==='text')safe(obj[f.key]);}return obj;}
@@ -106,7 +106,7 @@ export async function handleWaveCE2eRequest(req:IncomingMessage,res:ServerRespon
   const result=await withTenantTx(ctx.pool,{tenantId:tenant,role:'app_runtime'},async db=>{
    const guard=await db.query("SELECT current_user AS role,rolsuper,rolbypassrls,current_setting('server_version_num')::int AS version FROM pg_roles WHERE rolname=current_user");const g=guard.rows[0];if(!g||g.role!=='app_runtime'||g.rolsuper||g.rolbypassrls||g.version<160000||g.version>=170000)return fail(503,'DB_ROLE_UNSAFE');
    const peer=String(req.headers['x-forwarded-for']??req.socket.remoteAddress??'').replace(/^::ffff:/,'');
-   await batch3Guard(db,auth.claims.role,actor,id,method,peer,tenant,payload,draftAction&&tail.length===5?tail[3]:undefined);
+   await batch3AccessGuard(db,auth.claims.role,actor,id,method,peer);
    if(dispatch&&inList(batch3Dispatch,id)){if(!payload||method!=='POST')return fail(405,'METHOD_NOT_ALLOWED');return batch3DispatchGuard(db,id,actor,uuid(tail[3]),payload);}
    if(download){if(method!=='GET')return fail(405,'METHOD_NOT_ALLOWED');const q=await db.query(`SELECT csv_body AS csv,digest_sha256 AS digest FROM ${P}wave_c_settlement_exports WHERE id=$1 AND agency_id=$2`,[uuid(tail[3]),actor]);if(!q.rowCount)return fail(404,'NOT_FOUND');return q.rows[0];}
    if(dispatch){if(method!=='POST'||!payload||Object.keys(payload).length!==0)return fail(422,'INVALID_DISPATCH');const target=uuid(tail[3]);const r=id==='admin.approvals.payout-releases'?await db.query(`SELECT p.id FROM ${P}wave_c_review_proposals p JOIN ${P}wave_c_review_decisions d ON (d.tenant_id,d.proposal_id)=(p.tenant_id,p.id) WHERE p.id=$1 AND p.destination_id=$2 AND d.decision='APPROVED'`,[target,id]):await db.query(`SELECT id FROM ${P}${id==='agency.onboarding.bank'?'wave_c_bank_change_requests':'wave_c_kyb_requests'} WHERE id=$1 AND agency_id=$2`,[target,actor]);if(!r.rowCount)return fail(404,'NOT_FOUND');return fail(503,'PROVIDER_UNAVAILABLE');}
@@ -134,6 +134,7 @@ export async function handleWaveCE2eRequest(req:IncomingMessage,res:ServerRespon
    await lock(db,'wave-c-idem:'+tenant+':'+actor+':'+key);
    const existing=(await db.query(`SELECT request_sha256,receipt FROM ${P}wave_c_idempotency WHERE actor_id=$1 AND idempotency_key=$2`,[actor,key])).rows[0];
    if(existing){if(existing.request_sha256!==digest)return fail(409,'IDEMPOTENCY_CONFLICT');return existing.receipt;}
+   await batch3MutationGuard(db,actor,id,method,payload);
    let subject:string=randomUUID(),status='SAVED',v:number|undefined;
    if(b3Table){const result=await batch3TableWrite(db,id,actor,tenant,payload,id==='buyer.venues.multi-property'||b3Release?version(req):undefined,b3Release?uuid(tail[3]):undefined);({subject,status,v}=result);
    }else if(b3Pref){const result=await batch3PrefWrite(db,c,actor,tenant,payload,version(req),safe,peer);({subject,status,v}=result);
@@ -186,5 +187,5 @@ export async function handleWaveCE2eRequest(req:IncomingMessage,res:ServerRespon
   });
   if(c.shell==='preference'&&typeof result==='object'&&result!==null&&'version' in result)res.setHeader('ETag','"'+result.version+'"');
   send(res,200,{ok:true,data:result});return true;
- }catch(e){if(e instanceof HttpError||e instanceof AdminMfaError||e instanceof Batch2Error)send(res,e.status,{ok:false,code:e.code});else{console.error('[wave-c-bindings] operation failed',typeof e==='object'&&e&&'code' in e?String(e.code).replace(/[^A-Z0-9]/g,'').slice(0,16):'UNKNOWN');send(res,503,{ok:false,code:'DB_UNAVAILABLE'});}return true;}
+ }catch(e){if(e instanceof HttpError||e instanceof AdminMfaError||e instanceof Batch2Error)send(res,e.status,{ok:false,code:e.code});else if(typeof e==='object'&&e&&'code' in e&&e.code==='23514'&&'constraint' in e&&e.constraint==='wave_c_booking_quota')send(res,409,{ok:false,code:'QUOTA_EXCEEDED'});else{console.error('[wave-c-bindings] operation failed',typeof e==='object'&&e&&'code' in e?String(e.code).replace(/[^A-Z0-9]/g,'').slice(0,16):'UNKNOWN');send(res,503,{ok:false,code:'DB_UNAVAILABLE'});}return true;}
 }

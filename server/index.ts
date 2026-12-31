@@ -494,7 +494,7 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
     } else {
       const forwarded = req.headers['x-forwarded-for'];
       if (typeof forwarded !== 'string' || !isIP(normalizeProxyIp(forwarded))) {
-        delete req.headers['x-forwarded-for'];
+        req.headers['x-forwarded-for'] = '';
       } else {
         req.headers['x-forwarded-for'] = normalizeProxyIp(forwarded);
       }
@@ -504,6 +504,24 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
       }
     }
   };
+  const policyPeer = (req: IncomingMessage) => {
+    const socketPeer = normalizeProxyIp(req.socket.remoteAddress ?? '');
+    if (!trustedGm25Proxies.has(socketPeer)) return socketPeer;
+    const forwarded = req.headers['x-forwarded-for'];
+    return typeof forwarded === 'string' && isIP(normalizeProxyIp(forwarded)) ? normalizeProxyIp(forwarded) : '';
+  };
+  const adminIpAllowed = async (req: IncomingMessage, tenantId: string) => {
+    if (!activePgPool) return true;
+    const peer = policyPeer(req);
+    return withTenantTx(activePgPool, {tenantId, role:'app_runtime'}, async db => {
+      const rule=(await db.query(`SELECT rule_state,network FROM atithi_product_v1.wave_c_ip_versions
+        ORDER BY version DESC LIMIT 1`)).rows[0];
+      if (rule?.rule_state !== 'ENABLED') return true;
+      if (!isIP(peer)) return false;
+      return (await db.query('SELECT $1::inet <<= $2::cidr AS allowed',[peer,rule.network])).rows[0]?.allowed===true;
+    });
+  };
+  productApiCtx.authorizeAdminLogin = adminIpAllowed;
   const gm25Tenant = process.env.GM25_TENANT_ID?.trim();
   const validGm25Tenant = gm25Tenant && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(gm25Tenant)
     ? gm25Tenant : undefined;
@@ -690,11 +708,37 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
       }
       const isPublicIntake = url === '/api/v1/public/demo-requests' || url === '/api/v1/public/support-tickets';
       const isWaveCPublicApplication = url === '/api/v1/wave-c-bindings/public/agencies/apply' || url === '/api/v1/wave-c-bindings/public/access/invite';
-      if (isPublicIntake || url.startsWith('/api/v1/wave-c-bindings/')) sanitizePublicForwardingHeaders(req);
+      if (url.startsWith('/api/')) sanitizePublicForwardingHeaders(req);
       if ((isPublicIntake || isWaveCPublicApplication) && method === 'POST' && !validateSameOriginRequest(req, { nodeEnv, allowedOrigins: productApiCtx.allowedOrigins }).ok) {
         sendJson(res, 403, { error: 'ORIGIN_FORBIDDEN' });
         return;
       }
+      // Shared policy gate runs before the legacy and isolated product adapters.
+      // Authentication still belongs to each handler; unauthorized requests retain its error contract.
+      // Session exit and worker emergency recording/acknowledgement remain reachable during maintenance.
+      const isSessionExit = method === 'POST' && (url === '/api/v1/auth/logout' ||
+        url === '/api/v1/auth/sessions/revoke-others' || /^\/api\/v1\/auth\/sessions\/sess_[0-9a-f]{16}\/revoke$/i.test(url));
+      const isEmergency = method === 'POST' && (url === '/api/v1/safety/sos' ||
+        /^\/api\/v1\/safety\/sos\/[0-9a-f-]{36}\/ack$/i.test(url) ||
+        url === '/api/v1/wave-c-bindings/worker/safety/emergency');
+      if (activePgPool && url.startsWith('/api/') && !isSessionExit &&
+          url !== '/api/v1/auth/login' && (req.headers.authorization || req.headers.cookie?.includes('__Host-ao_session='))) {
+        const auth = await authenticateProductRequest(req, productApiCtx);
+        if (auth.ok) {
+          if (auth.claims.role === 'ADMIN' && !(await adminIpAllowed(req, auth.claims.tenantId))) {
+            sendJson(res,403,{error:'IP_RULE_DENIED',code:'IP_RULE_DENIED'}); return;
+          }
+          if (auth.claims.role !== 'ADMIN' && !isEmergency && !url.startsWith('/api/v1/auth/') &&
+              !['GET','HEAD','OPTIONS'].includes(method)) {
+            const maintenance = await withTenantTx(activePgPool,{tenantId:auth.claims.tenantId,role:'app_runtime'},async db =>
+              (await db.query(`SELECT 1 FROM (SELECT maintenance_state,ends_at FROM
+                atithi_product_v1.wave_c_maintenance_versions ORDER BY version DESC LIMIT 1) p
+                WHERE p.maintenance_state='MAINTENANCE' AND p.ends_at>=current_date`)).rowCount);
+            if (maintenance) {sendJson(res,503,{error:'MAINTENANCE',code:'MAINTENANCE'});return;}
+          }
+        }
+      }
+
       if ((url.startsWith('/api/v1/gm25/') || isPublicIntake || url === '/api/v1/webhooks/razorpayx-settlement') &&
           await gm25Runtime.handleRequest(req, res)) {
         return;

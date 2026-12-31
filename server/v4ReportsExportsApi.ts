@@ -1,3 +1,4 @@
+import { exactLegacyPaise } from './legacyMoney';
 /**
  * AtithiOps V15.10 — Wave V4-09B: Reports, Analytics & Safe Exports Router
  *
@@ -837,7 +838,7 @@ export async function handleV4ReportsExportsRequest(
         cohortSize: typeof r.cohort_size === 'number' ? r.cohort_size : Number(r.cohort_size),
         metricNumerator: r.metric_numerator === null ? null : Number(r.metric_numerator),
         metricDenominator: r.metric_denominator === null ? null : Number(r.metric_denominator),
-        amountPaise: r.amount_paise === null ? null : Number(r.amount_paise),
+        amountPaise: r.amount_paise === null ? null : exactLegacyPaise(r.amount_paise),
       }));
 
       const sanitized = sanitizeReportObservations(observations, REPORT_K_ANONYMITY_MIN);
@@ -1428,7 +1429,7 @@ export async function handleV4ReportsExportsRequest(
             cohortSize: typeof r.cohort_size === 'number' ? r.cohort_size : Number(r.cohort_size),
             metricNumerator: r.metric_numerator === null ? null : Number(r.metric_numerator),
             metricDenominator: r.metric_denominator === null ? null : Number(r.metric_denominator),
-            amountPaise: r.amount_paise === null ? null : Number(r.amount_paise),
+            amountPaise: r.amount_paise === null ? null : exactLegacyPaise(r.amount_paise),
           }));
 
           const sanitized = sanitizeReportObservations(observations, REPORT_K_ANONYMITY_MIN);
@@ -1706,7 +1707,7 @@ export async function handleV4ReportsExportsRequest(
               cohortSize: typeof r.cohort_size === 'number' ? r.cohort_size : Number(r.cohort_size),
               metricNumerator: r.metric_numerator === null ? null : Number(r.metric_numerator),
               metricDenominator: r.metric_denominator === null ? null : Number(r.metric_denominator),
-              amountPaise: r.amount_paise === null ? null : Number(r.amount_paise),
+              amountPaise: r.amount_paise === null ? null : exactLegacyPaise(r.amount_paise),
             }));
 
             const sanitized = sanitizeReportObservations(observations, REPORT_K_ANONYMITY_MIN);

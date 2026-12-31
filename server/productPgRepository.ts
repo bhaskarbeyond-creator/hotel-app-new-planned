@@ -40,6 +40,7 @@ import {
   type ProductDispute,
   type ProductReportRevision,
   type ProductRepository,
+  type ProductSessionRecord,
   type ProductRole,
   type ProductUserRecord,
   type ProductWorkerRecord,
@@ -53,6 +54,7 @@ import {
 import type {
   CookieRevokeReason,
   CookieSessionLookupResult,
+  CookieSessionRecord,
   CookieSessionRole,
 } from './cookieSession';
 
@@ -251,6 +253,64 @@ export function createPgProductRepository(
   const runTx = <T,>(tenantId: string, fn: (client: PoolClient) => Promise<T>) =>
     withTenantTx(pool, { tenantId, ...(txRole ? { role: txRole } : {}) }, fn);
 
+  async function insertBearer(client: PoolClient, record: ProductSessionRecord) {
+        const userRoleRes = await client.query<{ role: string }>(
+          `SELECT role
+           FROM atithi_product_v1.users
+           WHERE tenant_id = $1 AND id = $2
+           LIMIT 1`,
+          [record.tenantId, record.userId]
+        );
+        const userRole = userRoleRes.rows[0]?.role ?? null;
+        const idleWindowMs = userRole === 'ADMIN' ? 15 * 60 * 1000 : 30 * 60 * 1000;
+        const parsedCreatedMs = Date.parse(record.createdAt);
+        const parsedExpiresMs = Date.parse(record.expiresAt);
+        const createdMs = Number.isFinite(parsedCreatedMs) ? parsedCreatedMs : Date.now();
+        const maxAbsoluteMs = createdMs + 8 * 60 * 60 * 1000;
+        const effectiveExpiresMs = Number.isFinite(parsedExpiresMs)
+          ? Math.max(createdMs, parsedExpiresMs)
+          : maxAbsoluteMs;
+        const idleExpiresMs = Math.min(
+          effectiveExpiresMs,
+          maxAbsoluteMs,
+          createdMs + idleWindowMs
+        );
+        const isRevoked = record.revokedAt !== null;
+        await client.query(
+          `INSERT INTO atithi_product_v1.sessions
+             (tenant_id, jti, user_id, token_hash, audience, expires_at, revoked_at, created_at, last_seen_at, idle_expires_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+          [
+            record.tenantId,
+            record.jti,
+            record.userId,
+            record.tokenHash,
+            PRODUCT_TOKEN_AUDIENCE,
+            record.expiresAt,
+            record.revokedAt,
+            new Date(createdMs).toISOString(),
+            isRevoked ? null : new Date(createdMs).toISOString(),
+            isRevoked ? null : new Date(idleExpiresMs).toISOString(),
+          ]
+        );
+  }
+
+  async function insertCookiePair(client: PoolClient, record: CookieSessionRecord, bearer?: ProductSessionRecord) {
+    if (bearer) {
+      if (bearer.tenantId !== record.tenantId || bearer.userId !== record.userId) throw new Error('SESSION_PAIR_MISMATCH');
+      await insertBearer(client, bearer);
+    }
+    await client.query(
+      `INSERT INTO atithi_product_v1.cookie_sessions
+         (session_digest, tenant_id, user_id, role, created_at, last_seen_at, idle_expires_at, absolute_expires_at,
+          revoked_at, revoke_reason, rotated_to_digest, bearer_jti)
+       VALUES ($1, $2, $3, $4, $5::timestamptz, $6::timestamptz, $7::timestamptz, $8::timestamptz, $9, $10, $11, $12)`,
+      [record.sessionDigest.toLowerCase(), record.tenantId, record.userId, record.role,
+       record.createdAt, record.lastSeenAt, record.idleExpiresAt, record.absoluteExpiresAt,
+       record.revokedAt, record.revokeReason, record.rotatedToDigest?.toLowerCase() ?? null, bearer?.jti ?? null]
+    );
+  }
+
   return {
     persistenceMode: 'postgres',
 
@@ -320,47 +380,7 @@ export function createPgProductRepository(
     },
 
     async createSession(record) {
-      await runTx(record.tenantId, async (client) => {
-        const userRoleRes = await client.query<{ role: string }>(
-          `SELECT role
-           FROM atithi_product_v1.users
-           WHERE tenant_id = $1 AND id = $2
-           LIMIT 1`,
-          [record.tenantId, record.userId]
-        );
-        const userRole = userRoleRes.rows[0]?.role ?? null;
-        const idleWindowMs = userRole === 'ADMIN' ? 15 * 60 * 1000 : 30 * 60 * 1000;
-        const parsedCreatedMs = Date.parse(record.createdAt);
-        const parsedExpiresMs = Date.parse(record.expiresAt);
-        const createdMs = Number.isFinite(parsedCreatedMs) ? parsedCreatedMs : Date.now();
-        const maxAbsoluteMs = createdMs + 8 * 60 * 60 * 1000;
-        const effectiveExpiresMs = Number.isFinite(parsedExpiresMs)
-          ? Math.max(createdMs, parsedExpiresMs)
-          : maxAbsoluteMs;
-        const idleExpiresMs = Math.min(
-          effectiveExpiresMs,
-          maxAbsoluteMs,
-          createdMs + idleWindowMs
-        );
-        const isRevoked = record.revokedAt !== null;
-        await client.query(
-          `INSERT INTO atithi_product_v1.sessions
-             (tenant_id, jti, user_id, token_hash, audience, expires_at, revoked_at, created_at, last_seen_at, idle_expires_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-          [
-            record.tenantId,
-            record.jti,
-            record.userId,
-            record.tokenHash,
-            PRODUCT_TOKEN_AUDIENCE,
-            record.expiresAt,
-            record.revokedAt,
-            new Date(createdMs).toISOString(),
-            isRevoked ? null : new Date(createdMs).toISOString(),
-            isRevoked ? null : new Date(idleExpiresMs).toISOString(),
-          ]
-        );
-      });
+      await runTx(record.tenantId, client => insertBearer(client, record));
     },
 
     async isSessionActive(tenantId, jti, tokenHash, expectedRole, nowSec) {
@@ -413,6 +433,15 @@ export function createPgProductRepository(
     async revokeSession(tenantId, jti, tokenHash) {
       await runTx(tenantId, async (client) => {
         await client.query(
+          `UPDATE atithi_product_v1.cookie_sessions cs
+           SET revoked_at = now(), revoke_reason = 'LOGOUT'
+           WHERE cs.tenant_id = $1 AND cs.bearer_jti = $2 AND cs.revoked_at IS NULL
+             AND EXISTS (SELECT 1 FROM atithi_product_v1.sessions s
+                         WHERE s.tenant_id = cs.tenant_id AND s.jti = cs.bearer_jti
+                           AND s.token_hash = $3)`,
+          [tenantId, jti, tokenHash]
+        );
+        await client.query(
           `UPDATE atithi_product_v1.sessions
            SET revoked_at = COALESCE(revoked_at, now()),
                last_seen_at = CASE WHEN revoked_at IS NULL THEN NULL ELSE last_seen_at END,
@@ -423,27 +452,8 @@ export function createPgProductRepository(
       });
     },
 
-    async createCookieSession(record) {
-      await runTx(record.tenantId, async (client) => {
-        await client.query(
-          `INSERT INTO atithi_product_v1.cookie_sessions
-             (session_digest, tenant_id, user_id, role, created_at, last_seen_at, idle_expires_at, absolute_expires_at, revoked_at, revoke_reason, rotated_to_digest)
-           VALUES ($1, $2, $3, $4, $5::timestamptz, $6::timestamptz, $7::timestamptz, $8::timestamptz, $9, $10, $11)`,
-          [
-            record.sessionDigest.toLowerCase(),
-            record.tenantId,
-            record.userId,
-            record.role,
-            record.createdAt,
-            record.lastSeenAt,
-            record.idleExpiresAt,
-            record.absoluteExpiresAt,
-            record.revokedAt,
-            record.revokeReason,
-            record.rotatedToDigest ? record.rotatedToDigest.toLowerCase() : null,
-          ]
-        );
-      });
+    async createCookieSession(record, bearer) {
+      await runTx(record.tenantId, client => insertCookiePair(client, record, bearer));
     },
 
     async lookupCookieSession(sessionDigest) {
@@ -507,28 +517,11 @@ export function createPgProductRepository(
           ]
         );
         if (input.newRecord.tenantId.toLowerCase() === input.tenantId.toLowerCase()) {
-          await client.query(
-            `INSERT INTO atithi_product_v1.cookie_sessions
-               (session_digest, tenant_id, user_id, role, created_at, last_seen_at, idle_expires_at, absolute_expires_at, revoked_at, revoke_reason, rotated_to_digest)
-             VALUES ($1, $2, $3, $4, $5::timestamptz, $6::timestamptz, $7::timestamptz, $8::timestamptz, $9, $10, $11)`,
-            [
-              input.newRecord.sessionDigest.toLowerCase(),
-              input.newRecord.tenantId,
-              input.newRecord.userId,
-              input.newRecord.role,
-              input.newRecord.createdAt,
-              input.newRecord.lastSeenAt,
-              input.newRecord.idleExpiresAt,
-              input.newRecord.absoluteExpiresAt,
-              input.newRecord.revokedAt,
-              input.newRecord.revokeReason,
-              input.newRecord.rotatedToDigest ? input.newRecord.rotatedToDigest.toLowerCase() : null,
-            ]
-          );
+          await insertCookiePair(client, input.newRecord, input.bearer);
         }
       });
       if (input.newRecord.tenantId.toLowerCase() !== input.tenantId.toLowerCase()) {
-        await this.createCookieSession(input.newRecord);
+        await this.createCookieSession(input.newRecord, input.bearer);
       }
     },
 
@@ -873,6 +866,24 @@ export function createPgProductRepository(
         let revokedCookieSessions = 0;
         let revokedBearerSessions = 0;
         if (!input.active) {
+          // Lock cookies first (same lock order as logout), then count bearer revocations
+          // before the cookie-pair trigger can hide their affected-row count.
+          await client.query(
+            `SELECT session_digest FROM atithi_product_v1.cookie_sessions
+             WHERE tenant_id = $1 AND user_id = $2::uuid AND revoked_at IS NULL
+             ORDER BY session_digest FOR UPDATE`,
+            [tid, targetId]
+          );
+          const bearerRevRes = await client.query(
+            `UPDATE atithi_product_v1.sessions
+             SET revoked_at = COALESCE(revoked_at, $3::timestamptz)
+             WHERE tenant_id = $1
+               AND user_id = $2::uuid
+               AND revoked_at IS NULL`,
+            [tid, targetId, input.nowIso]
+          );
+          revokedBearerSessions = bearerRevRes.rowCount ?? 0;
+
           const cookieRevRes = await client.query(
             `UPDATE atithi_product_v1.cookie_sessions
              SET revoked_at = COALESCE(revoked_at, $3::timestamptz),
@@ -883,16 +894,6 @@ export function createPgProductRepository(
             [tid, targetId, input.nowIso]
           );
           revokedCookieSessions = cookieRevRes.rowCount ?? 0;
-
-          const bearerRevRes = await client.query(
-            `UPDATE atithi_product_v1.sessions
-             SET revoked_at = COALESCE(revoked_at, $3::timestamptz)
-             WHERE tenant_id = $1
-               AND user_id = $2::uuid
-               AND revoked_at IS NULL`,
-            [tid, targetId, input.nowIso]
-          );
-          revokedBearerSessions = bearerRevRes.rowCount ?? 0;
         }
 
         const action: AdminUserAuditAction = input.active ? 'USER_REACTIVATED' : 'USER_SUSPENDED';
@@ -1008,6 +1009,24 @@ export function createPgProductRepository(
         );
         const updatedRow = updatedRes.rows[0] ?? target;
 
+        // Lock cookies first (same lock order as logout), then count bearer revocations
+        // before the cookie-pair trigger can hide their affected-row count.
+        await client.query(
+          `SELECT session_digest FROM atithi_product_v1.cookie_sessions
+           WHERE tenant_id = $1 AND user_id = $2::uuid AND revoked_at IS NULL
+           ORDER BY session_digest FOR UPDATE`,
+          [tid, targetId]
+        );
+        const bearerRevRes = await client.query(
+          `UPDATE atithi_product_v1.sessions
+           SET revoked_at = COALESCE(revoked_at, $3::timestamptz)
+           WHERE tenant_id = $1
+             AND user_id = $2::uuid
+             AND revoked_at IS NULL`,
+          [tid, targetId, input.nowIso]
+        );
+        const revokedBearerSessions = bearerRevRes.rowCount ?? 0;
+
         const cookieRevRes = await client.query(
           `UPDATE atithi_product_v1.cookie_sessions
            SET revoked_at = COALESCE(revoked_at, $3::timestamptz),
@@ -1018,16 +1037,6 @@ export function createPgProductRepository(
           [tid, targetId, input.nowIso]
         );
         const revokedCookieSessions = cookieRevRes.rowCount ?? 0;
-
-        const bearerRevRes = await client.query(
-          `UPDATE atithi_product_v1.sessions
-           SET revoked_at = COALESCE(revoked_at, $3::timestamptz)
-           WHERE tenant_id = $1
-             AND user_id = $2::uuid
-             AND revoked_at IS NULL`,
-          [tid, targetId, input.nowIso]
-        );
-        const revokedBearerSessions = bearerRevRes.rowCount ?? 0;
 
         const auditId = crypto.randomUUID();
         const metadata: Record<string, unknown> = {

@@ -49,8 +49,8 @@ export function batch2ReadSql(c:WaveCContract){const query=batch2Reads[c.id];if(
 // Aggregate bands use individual subjects (distinct bookings/workers), never row-count proxies for anonymity.
 const bookings=(scope:string)=>`SELECT count(*)::int AS cohort, count(*) FILTER(WHERE fulfilled>=headcount)::text AS n, count(*)::text AS denominator FROM (SELECT b.id,b.headcount,(SELECT count(*) FROM ${P}assignments a WHERE (a.tenant_id,a.booking_id)=(b.tenant_id,b.id) AND a.status='ACCEPTED') AS fulfilled FROM ${P}bookings b WHERE b.status='CLOSED' AND b.ends_at>=now()-interval '30 days' AND ${scope}) s`;
 export const batch2Metrics:Record<string,{sql:string;mode:'count'|'ratio'|'money'}>={
- 'admin.reports.attendance-sla':{sql:`SELECT count(DISTINCT a.worker_id)::int AS cohort,count(*) FILTER(WHERE EXISTS(SELECT 1 FROM ${P}attendance_events e WHERE (e.tenant_id,e.assignment_id)=(a.tenant_id,a.id) AND e.event_type='CHECK_IN' AND e.recorded_at<=b.starts_at))::text AS n,count(*)::text AS denominator FROM ${P}assignments a JOIN ${P}bookings b ON (b.tenant_id,b.id)=(a.tenant_id,a.booking_id) WHERE a.status='ACCEPTED' AND b.status='CLOSED' AND b.ends_at>=now()-interval '30 days' AND ${admin}`,mode:'ratio'},
- 'admin.adapters.payments':{sql:`SELECT count(DISTINCT worker_id)::int AS cohort,count(*) FILTER(WHERE status='PAID')::text AS n,count(*)::text AS denominator FROM ${P}worker_payout_trackers WHERE ${admin} AND created_at>=now()-interval '30 days'`,mode:'ratio'},
+ 'admin.reports.attendance-sla':{sql:`SELECT count(*)::int AS cohort,count(*) FILTER(WHERE compliant)::text AS n,count(*)::text AS denominator FROM (SELECT a.worker_id,bool_and(EXISTS(SELECT 1 FROM ${P}attendance_events e WHERE (e.tenant_id,e.assignment_id)=(a.tenant_id,a.id) AND e.event_type='CHECK_IN' AND e.recorded_at<=b.starts_at)) AS compliant FROM ${P}assignments a JOIN ${P}bookings b ON (b.tenant_id,b.id)=(a.tenant_id,a.booking_id) WHERE a.worker_id IS NOT NULL AND a.status='ACCEPTED' AND b.status='CLOSED' AND b.ends_at>=now()-interval '30 days' AND ${admin} GROUP BY a.worker_id) workers`,mode:'ratio'},
+ 'admin.adapters.payments':{sql:`SELECT count(*)::int AS cohort,count(*) FILTER(WHERE compliant)::text AS n,count(*)::text AS denominator FROM (SELECT worker_id,bool_and(status='PAID') AS compliant FROM ${P}worker_payout_trackers WHERE worker_id IS NOT NULL AND ${admin} AND created_at>=now()-interval '30 days' GROUP BY worker_id) workers`,mode:'ratio'},
  'agency.reliability.variance':{sql:`SELECT count(*)::int AS cohort,count(*) FILTER(WHERE b.headcount<>verified)::text AS n,count(*)::text AS denominator FROM (SELECT b.id,b.headcount,(SELECT count(DISTINCT a.worker_id) FROM ${P}assignments a JOIN ${P}workers w ON (w.tenant_id,w.id)=(a.tenant_id,a.worker_id) WHERE (a.tenant_id,a.booking_id)=(b.tenant_id,b.id) AND w.agency_id=$1 AND EXISTS(SELECT 1 FROM ${P}attendance_events e WHERE (e.tenant_id,e.assignment_id)=(a.tenant_id,a.id) AND e.event_type='CHECK_OUT')) AS verified FROM ${P}bookings b WHERE b.status='CLOSED' AND b.ends_at>=now()-interval '30 days' AND EXISTS(SELECT 1 FROM ${P}shift_quotes q WHERE (q.tenant_id,q.booking_id)=(b.tenant_id,b.id) AND q.agency_user_id=$1 AND q.status='ACCEPTED')) b`,mode:'ratio'},
  'admin.reports.fill-rate':{sql:bookings(admin),mode:'ratio'},
  'buyer.disputes.patterns':{sql:`SELECT count(DISTINCT b.id)::int AS cohort,count(DISTINCT d.booking_id)::text AS n FROM ${P}bookings b LEFT JOIN ${P}dispute_cases d ON (d.tenant_id,d.booking_id)=(b.tenant_id,b.id) WHERE b.buyer_user_id=$1 AND b.created_at>=now()-interval '30 days'`,mode:'count'},
@@ -142,6 +142,30 @@ export async function queueDecide(db:PoolClient,c:WaveCContract,actor:string,ten
  const reason=safe(payload.reason);if(reason.length<3)return fail(422,'INVALID_REASON');
  const t=(await db.query(targets[c.id],[p.target_id,actor])).rows[0];if(!t||t.version!==p.source_version||t.prior!==p.prior_value)return fail(409,'SOURCE_CHANGED');
  const {grantHash,intent}=await consume();
+ if(payload.decision==='APPROVED'&&c.id==='buyer.approvals.headcount-edits'){
+  // Canonical booking and current property policy are locked before applying the reviewed change.
+  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['wave-c-batch3-pref:'+tenant+':buyer.settings.approvals:'+p.property_id]);
+  const booking=(await db.query(`SELECT id,headcount,row_version,status,property_id FROM ${P}bookings WHERE tenant_id=$1 AND id=$2 FOR UPDATE`,[tenant,p.target_id])).rows[0];
+  if(!booking||booking.status!=='OPEN'||booking.property_id!==p.property_id||booking.row_version!==p.source_version||String(booking.headcount)!==p.prior_value)return fail(409,'SOURCE_CHANGED');
+  const next=Number(p.requested_value);
+  if(!Number.isInteger(next)||next<1||next>500)return fail(422,'INVALID_QUANTITY');
+  const limit=(await db.query(`SELECT approval_headcount FROM ${P}wave_c_buyer_approval_versions WHERE property_id=$1 ORDER BY version DESC LIMIT 1`,[booking.property_id])).rows[0];
+  if(limit&&next>limit.approval_headcount)return fail(422,'APPROVAL_LIMIT_EXCEEDED');
+  // Do not silently rewrite or invalidate active offers/assignments.
+  const obligations=await db.query(`SELECT 1 FROM ${P}assignments WHERE booking_id=$1 AND status NOT IN ('CANCELLED','REJECTED') UNION ALL SELECT 1 FROM ${P}shift_quotes WHERE booking_id=$1 AND status IN ('DRAFT','SENT','ACCEPTED') LIMIT 1`,[booking.id]);
+  if(obligations.rowCount)return fail(409,'ACTIVE_BOOKING_OBLIGATIONS');
+  const applied=await db.query(`UPDATE ${P}bookings SET headcount=$3,row_version=row_version+1 WHERE tenant_id=$1 AND id=$2 AND row_version=$4 AND status='OPEN' RETURNING id`,[tenant,booking.id,next,p.source_version]);
+  if(applied.rowCount!==1)return fail(409,'SOURCE_CHANGED');
+ }
+ if(payload.decision==='APPROVED'&&c.id==='admin.tenants.rollouts'){
+  // Do not overwrite a pending proposal in the canonical feature-flag workflow.
+  const applied=await db.query(`UPDATE ${P}tenant_feature_flags SET enabled=$3,
+    requested_by=$4,approved_by=$5,reason=$6,row_version=row_version+1,updated_at=now()
+    WHERE tenant_id=$1 AND id=$2 AND row_version=$7 AND change_status='STABLE'
+      AND pending_enabled IS NULL AND enabled=($8='ON') RETURNING id`,
+    [tenant,p.target_id,p.requested_value==='ON',p.maker_id,actor,reason,p.source_version,p.prior_value]);
+  if(applied.rowCount!==1)return fail(409,'SOURCE_CHANGED');
+ }
  await db.query(`INSERT INTO ${P}wave_c_review_decisions(tenant_id,proposal_id,maker_id,checker_id,version,decision,reason,grant_hash,intent_digest) VALUES($1,$2,$3,$4,2,$5,$6,$7,$8)`,[tenant,proposal,p.maker_id,actor,payload.decision,reason,grantHash,intent]);
  return {subject:proposal,status:String(payload.decision),v:2};
 }

@@ -1,5 +1,7 @@
 import type { WaveCDictionary } from '../navigation/waveC/contracts';
 export default {
+  "ui.mfaCode": {"title": "Authenticator code", "description": "Authenticator code"},
+  "ui.mfaFreshHint": {"title": "Enter a fresh six-digit code when verification is required. A still-valid verified session can continue.", "description": "Enter a fresh six-digit code when verification is required. A still-valid verified session can continue."},
   "admin.command.city-board": {
     "title": "City Pulse Board",
     "description": "City-by-city staffing fill summary across active venues."

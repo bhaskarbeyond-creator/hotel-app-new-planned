@@ -678,6 +678,12 @@ test('[V4-08A.1-07] Session rotation on re-login, role-change invalidation, dura
     });
     assert.equal(staleRes.status, 401);
     assert.equal(staleRes.json.error, 'TOKEN_REVOKED');
+    const staleBearer = await rawHttpRequest(port, {
+      method: 'GET', path: '/api/v1/auth/session',
+      headers: { Authorization: `Bearer ${String(login1.json.token)}` },
+    });
+    assert.equal(staleBearer.status, 401, 'rotation revokes the paired bearer');
+
 
     // Old CSRF token paired with cookie2 also fails (403 CSRF_INVALID)
     const mismatchedCsrfLogout = await rawHttpRequest(port, {
@@ -721,6 +727,12 @@ test('[V4-08A.1-07] Session rotation on re-login, role-change invalidation, dura
     });
     assert.equal(reuseRes.status, 401);
     assert.equal(reuseRes.json.error, 'TOKEN_REVOKED');
+    const revokedBearer = await rawHttpRequest(port, {
+      method: 'GET', path: '/api/v1/auth/session',
+      headers: { Authorization: `Bearer ${String(login2.json.token)}` },
+    });
+    assert.equal(revokedBearer.status, 401, 'cookie logout revokes the paired bearer');
+
 
     // 4. Role change invalidation unit test (evaluateCookieSessionValidity fail-closed)
     const issued = buildNewCookieSession({

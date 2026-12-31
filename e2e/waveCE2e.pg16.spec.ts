@@ -6,7 +6,7 @@ import {withTenantTx} from '../server/db';import {randomUUID,randomBytes,createH
 let fixture:Core15Pg16Fixture;let booking:string;let dispute:string;
 test.beforeAll(async()=>{const pool=createIsolatedPg16Pool();try{await assertPg16AppRuntimeAndForceRls(pool);fixture=await seedIsolatedCore15Tenants(pool);const publicTenant=process.env.WAVE_C_TEST_PUBLIC_TENANT;if(!publicTenant)throw new Error('Public PG16 fixture tenant missing');const publicAdmin=randomUUID();await withTenantTx(pool,{tenantId:publicTenant,role:'app_runtime'},async db=>{await db.query("INSERT INTO atithi_product_v1.users(tenant_id,id,email,role,display_name,password_hash,active) VALUES($1,$2,$3,'ADMIN','Public fixture admin',$4,true)",[publicTenant,publicAdmin,'public-fixture-'+publicAdmin+'@example.test',hashPassword('PublicFixture!'+publicAdmin)]);await db.query("INSERT INTO atithi_product_v1.city_launch_configs(tenant_id,city_code,city_name,launch_enabled,pilot_tier,updated_by_user_id) VALUES($1,'VIZAG','Visakhapatnam',true,'PILOT_ONLY',$2) ON CONFLICT(tenant_id,city_code) DO NOTHING",[publicTenant,publicAdmin]);});const f=fixture.tenantA;booking=randomUUID();dispute=randomUUID();await withTenantTx(pool,{tenantId:f.tenantId,role:'app_runtime'},async db=>{await db.query("INSERT INTO atithi_product_v1.bookings(tenant_id,id,buyer_user_id,property_id,role_code,headcount,starts_at,ends_at,status) VALUES($1,$2,$3,$4,'STEWARD',5,now(),now()+interval '2 hours','ALLOCATED')",[f.tenantId,booking,f.buyer.userId,f.propertyId]);await db.query("INSERT INTO atithi_product_v1.dispute_cases(tenant_id,id,booking_id,opened_by_user_id,dispute_kind,status,claimed_paise,summary,sla_due_at) VALUES($1,$2,$3,$4,'QUALITY','CLOSED',0,'Resolved issue',now())",[f.tenantId,dispute,booking,f.buyer.userId]);});}finally{await pool.end();}});
 async function login(page:Page,u:SeededUserAccount,id:string){await page.goto('/'+u.role.toLowerCase()+'?wave-c='+id);await page.locator('#product-email').fill(u.email);await page.locator('#product-role').selectOption(u.role);await page.locator('#product-tenant-id').fill(fixture.tenantA.tenantId);await page.locator('#product-password').fill(u.password);const response=page.waitForResponse(r=>r.url().includes('/api/v1/auth/login')&&r.request().method()==='POST');await page.getByRole('button',{name:'Sign In'}).click();const res=await response;expect(res.status()).toBe(200);const data=await res.json() as {csrfToken:string};await expect(page.locator('main[lang]')).toBeVisible();return data.csrfToken;}
-async function layout(page:Page){const main=page.locator('main[lang]');for(const locale of ['en','te','hi','ta','kn']){await main.locator('nav select').selectOption(locale);await expect(main).toHaveAttribute('lang',locale);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);const scan=await new AxeBuilder({page}).include('main[lang]').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();expect(scan.violations.map(v=>v.id)).toEqual([]);}await main.locator('nav select').selectOption('en');}
+async function layout(page:Page){const main=page.locator('main[lang]');for(const locale of ['en','te','hi','ta','kn']){await main.locator('nav select').selectOption(locale);await expect(main).toHaveAttribute('lang',locale);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);const scan=await new AxeBuilder({page}).include('main[lang]').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();expect(scan.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>({target:n.target,summary:n.failureSummary}))}))).toEqual([]);}await main.locator('nav select').selectOption('en');}
 for(const width of [375,1280]) {
  test('PUBLIC real service status and translated metric '+width,async({page})=>{await page.setViewportSize({width,height:812});await page.goto('/wave-c/public.access.status');await expect(page.locator('main[lang] dd').first()).toContainText('Available');await layout(page);});
  test('WORKER preference persisted round-trip '+width,async({page})=>{await page.setViewportSize({width,height:812});await login(page,fixture.tenantA.worker1,'worker.account.language');const m=page.locator('main[lang]');await expect(m.getByRole('button',{name:'Save'})).toBeEnabled();await m.locator('form select').selectOption(width===375?'te':'kn');const saved=page.waitForResponse(r=>r.url().includes('/wave-c-bindings/worker/account/language')&&r.request().method()==='PATCH');await m.getByRole('button',{name:'Save'}).click();expect((await saved).status()).toBe(200);await expect(m.getByRole('status').last()).toContainText('SAVED');await m.getByRole('button',{name:'Refresh'}).click();await expect(m.locator('form select')).toHaveValue(width===375?'te':'kn');await layout(page);});
@@ -139,5 +139,38 @@ for(const width of [375,1280]){
   const p=createIsolatedPg16Pool(),tenant=process.env.WAVE_C_TEST_PUBLIC_TENANT!,code=randomBytes(32).toString('base64url');let target=randomUUID();
   try{await withTenantTx(p,{tenantId:tenant,role:'app_runtime'},async db=>{const admin=(await db.query("SELECT id FROM atithi_product_v1.users WHERE role='ADMIN' LIMIT 1")).rows[0].id;const property=randomUUID();await db.query("INSERT INTO atithi_product_v1.users(tenant_id,id,email,role,display_name,password_hash,active,property_id) VALUES($1,$2,$3,'BUYER','Invite fixture',$4,true,$5)",[tenant,target,'b3-invite-'+target+'@example.test',hashPassword('Fixture!'+target),property]);const version=(await db.query("SELECT coalesce(max(version),0)+1 AS n FROM atithi_product_v1.wave_c_invitation_versions")).rows[0].n;await db.query("INSERT INTO atithi_product_v1.wave_c_invitation_versions(tenant_id,id,version,actor_id,target_user_id,scope_id,target_role,invite_state,code_hash,expires_at) VALUES($1,$2,$3,$4,$5,$6,'BUYER','ISSUE',$7,now()+interval '1 hour')",[tenant,randomUUID(),version,admin,target,property,b3Hash(code)]);});}finally{await p.end();}
   await page.setViewportSize({width,height:812});await page.goto('/wave-c/public.access.invite');const m=page.locator('main[lang]');await m.locator('input[type=password]').fill(code);const submitted=page.waitForResponse(r=>r.url().endsWith('/public/access/invite')&&r.request().method()==='POST');await m.getByRole('button',{name:'Submit'}).click();const r=await submitted;expect(r.status()).toBe(200);const response=await r.json();expect(JSON.stringify(response)).not.toContain(code);await expect(m.getByRole('status').last()).toContainText('ACCEPTED');await expect(m.locator('input[type=password]')).toHaveValue('');await layout(page);await expect(m.locator('li').filter({hasText:response.data.id})).toBeVisible();
+ });
+}
+
+// Selective own-device revocation must remove the other cookie AND its paired
+// legacy bearer while retaining the current device. Use independent contexts.
+for(const width of [375,1280]) for(const [role,destination] of [['BUYER','buyer.settings.sessions'],['AGENCY','agency.settings.sessions'],['WORKER','worker.account.devices']] as const) {
+ test('R3 '+role+' canonical session revocation from destination '+width,async({page,browser})=>{
+  const f=fixture.tenantA,account=role==='BUYER'?f.buyer:role==='AGENCY'?f.agency:f.worker1;
+  await page.setViewportSize({width,height:812});
+  const other=await browser.newContext({baseURL:'http://127.0.0.1:4173',viewport:{width,height:812}});
+  try{
+   const second=await other.newPage();
+   const logged=second.waitForResponse(r=>r.url().endsWith('/api/v1/auth/login')&&r.request().method()==='POST');
+   await login(second,account,destination);
+   const bearer=(await (await logged).json()).token as string;
+   const bearerProbe=()=>fetch('http://127.0.0.1:4000/api/v1/auth/session',{headers:{Authorization:'Bearer '+bearer}});
+   expect((await bearerProbe()).status).toBe(200);
+   const list=await second.request.get('/api/v1/auth/sessions?scope=self');
+   expect(list.status()).toBe(200);
+   const target=(await list.json()).sessions.find((s:{isCurrent:boolean})=>s.isCurrent).sessionRef;
+   await login(page,account,destination);
+   const main=page.locator('main[lang]');
+   await expect(main.getByTestId('session-row-'+target)).toBeVisible();
+   await main.getByTestId('revoke-session-'+target).click();
+   const revoked=page.waitForResponse(r=>r.url().endsWith('/'+target+'/revoke')&&r.request().method()==='POST');
+   await main.getByTestId('confirm-revoke-'+target).click();
+   expect((await revoked).status()).toBe(200);
+   await expect(main.getByTestId('session-row-'+target)).toHaveCount(0);
+   expect((await second.request.get('/api/v1/auth/sessions?scope=self')).status()).toBe(401);
+   expect((await bearerProbe()).status).toBe(401);
+   expect((await page.request.get('/api/v1/auth/sessions?scope=self')).status()).toBe(200);
+   await layout(page);
+  }finally{await other.close();}
  });
 }

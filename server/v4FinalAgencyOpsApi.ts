@@ -1,3 +1,4 @@
+import { exactLegacyPaise } from './legacyMoney';
 /**
  * AtithiOps V15.08 — Wave V4-09C/D-BATCH2: AGENCY 32-Destination Operations API
  *
@@ -834,7 +835,7 @@ export async function handleV4FinalAgencyOpsRequest(
             status: String(r.status),
             quoteId: r.quote_id ? String(r.quote_id).toLowerCase() : null,
             quotedRatePaise: r.quoted_rate_paise !== null && r.quoted_rate_paise !== undefined
-              ? Number(r.quoted_rate_paise)
+              ? exactLegacyPaise(r.quoted_rate_paise)
               : null,
             quoteStatus: r.quote_status ? String(r.quote_status) : null,
             workerFeePaise: WORKER_FEE_PAISE,
@@ -1296,7 +1297,7 @@ export async function handleV4FinalAgencyOpsRequest(
             openedByUserId: String(r.opened_by_user_id).toLowerCase(),
             disputeKind: String(r.dispute_kind),
             status: String(r.status),
-            claimedPaise: Number(r.claimed_paise ?? 0),
+            claimedPaise: exactLegacyPaise(r.claimed_paise ?? 0),
             workerFeeDeductionPaise: WORKER_FEE_PAISE,
             recoverySplitBuyerPct: Number(r.recovery_split_buyer_pct ?? 55),
             recoverySplitAgencyPct: Number(r.recovery_split_agency_pct ?? 45),

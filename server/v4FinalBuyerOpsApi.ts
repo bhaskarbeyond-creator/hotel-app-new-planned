@@ -1,3 +1,4 @@
+import { exactLegacyPaise } from './legacyMoney';
 /**
  * AtithiOps V15.05 — Wave V4-09C/D Batch 1: Final Buyer Ops API Router
  *
@@ -569,7 +570,7 @@ function mapCommercialTermRow(r: Record<string, unknown>) {
     bookingId: r.booking_id ? String(r.booking_id) : null,
     destinationId: String(r.destination_id),
     termKind: String(r.term_kind),
-    amountPaise: r.amount_paise !== null && r.amount_paise !== undefined ? Number(r.amount_paise) : null,
+    amountPaise: r.amount_paise !== null && r.amount_paise !== undefined ? exactLegacyPaise(r.amount_paise) : null,
     zeroWorkerFeeLocked: true as const,
     actorUserId: String(r.actor_user_id),
     termRef: String(r.term_ref),
