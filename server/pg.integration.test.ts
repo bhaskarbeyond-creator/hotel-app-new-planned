@@ -1857,15 +1857,19 @@ test(
   { skip: skipReason },
   async () => {
     const { createAtithiOpsServer } = await import('./index');
-    const { signSessionToken } = await import('./auth');
     const { runPayoutDispatchCycle, SUBMISSION_UNKNOWN_MARKER } = await import('./payoutWorker');
 
     const sessionSecret = 'ci-stage4c3-session-secret-at-least-32-chars!';
+    const productSessionSecret = 'ci-stage4c3-product-session-secret-at-least-32!!';
     const webhookSecret = 'ci-stage4c3-razorpay-webhook-secret';
     const pool = createPgPool({ connectionString: DATABASE_URL });
+    const productRepository = createPgProductRepository(pool, { role: 'app_runtime' });
+    const identities = await provisionDurableUsers(pool, TENANT_B, [{ key: 'usr_admin_4c3', role: 'ADMIN' }]);
     const server = createAtithiOpsServer({
       pgPool: pool,
       sessionSecret,
+      productSessionSecret,
+      productRepository,
       razorpayWebhookSecret: webhookSecret,
       razorpayWebhookTenantId: TENANT_B,
       nodeEnv: 'test',
@@ -1876,11 +1880,10 @@ test(
     assert.ok(addr && typeof addr === 'object');
     const base = `http://127.0.0.1:${addr.port}`;
 
-    const nowSec = Math.floor(Date.now() / 1000);
-    const exp = nowSec + 3600;
+    const adminToken = await durableLogin(base, identities.get('usr_admin_4c3')!, TENANT_B);
     const adminHeaders = {
       'content-type': 'application/json',
-      authorization: `Bearer ${signSessionToken({ sub: 'usr_admin_4c3', tenantId: TENANT_B, role: 'ADMIN', iat: nowSec, exp }, sessionSecret)}`,
+      authorization: `Bearer ${adminToken}`,
     };
 
     try {
@@ -2342,13 +2345,13 @@ test(
       assert.equal(payload.aud, PRODUCT_TOKEN_AUDIENCE);
       assert.equal(payload.typ, PRODUCT_TOKEN_TYPE);
 
-      // Product token rejected by frozen engine route
+      // Durable product BUYER token refused by ADMIN-only payout route (RBAC, not a stateless bypass)
       const engineRes = await fetch(`${base}/api/payouts/claim`, {
         method: 'POST',
-        headers: auth(adminA.body.token!),
+        headers: auth(buyerA.body.token!),
         body: JSON.stringify({ workerId: 'pg11' }),
       });
-      assert.equal(engineRes.status, 401);
+      assert.equal(engineRes.status, 403);
 
       // Create booking with idempotency
       const createRes = await fetch(`${base}/api/v1/bookings`, {
