@@ -29,7 +29,7 @@ test(
   { skip: !HAS_DATABASE_URL ? 'DATABASE_URL not set' : false },
   async () => {
     const sql = fs.readFileSync(MIGRATION_038_PATH, 'utf8');
-    const pool = createPgPool({ connectionString: process.env.DATABASE_URL! });
+    const pool = createPgPool({ connectionString: process.env.MIGRATION_DATABASE_URL?.trim() || process.env.DATABASE_URL! });
     try {
       // Double-apply idempotency
       await pool.query(sql);
@@ -82,12 +82,12 @@ test(
            FROM pg_constraint
           WHERE conrelid = 'atithi_product_v1.ext038_governance_decisions'::regclass
             AND conname IN (
-              'fk_ext038_decisions_proposal_maker',
+              'fk_ext038_governance_decisions_proposal',
               'chk_ext038_governance_decisions_mfa_required'
             )`
       );
       assert.equal(constraintRes.rows.length, 2, 'Composite FK and MFA CHECK must exist on ext038_governance_decisions');
-      const fkRow = constraintRes.rows.find((r) => r.conname === 'fk_ext038_decisions_proposal_maker');
+      const fkRow = constraintRes.rows.find((r) => r.conname === 'fk_ext038_governance_decisions_proposal');
       assert.match(String(fkRow?.def ?? ''), /FOREIGN KEY \(tenant_id, proposal_id, maker_user_id\)/i);
 
       // P0-01: Additive union CHECK when unified_approval_decisions is present

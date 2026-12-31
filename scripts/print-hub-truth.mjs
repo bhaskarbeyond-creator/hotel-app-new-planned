@@ -178,8 +178,8 @@ function inspectRouterStatus() {
 
   const sliceDefs = [
     { key: 'financeControlsApi', file: 'server/financeControlsApi.ts', v1Pattern: /\/api\/v1\/finance-controls/, legacyPattern: null },
-    { key: 'v4ReportsExportsApi', file: 'server/v4ReportsExportsApi.ts', v1Pattern: /\/api\/v1\/reports\/exports/, legacyPattern: null },
-    { key: 'remainingOps038Api', file: 'server/remainingOps038Api.ts', v1Pattern: /\/api\/v1\/(?:ops|hub)\/038/, legacyPattern: null },
+    { key: 'v4ReportsExportsApi', file: 'server/v4ReportsExportsApi.ts', v1Pattern: /\/api\/v1\/reports-exports\//, legacyPattern: null },
+    { key: 'remainingOps038Api', file: 'server/remainingOps038Api.ts', v1Pattern: /\/api\/v1\/ext-038\//, legacyPattern: null },
     { key: 'waveBApi', file: 'server/waveBApi.ts', v1Pattern: /\/api\/v1\/pilot-ops\//, legacyPattern: null },
     { key: 'waveXApi', file: 'server/waveXApi.ts', v1Pattern: /\/api\/v1\/wave-x\//, legacyPattern: /\/api\/wave-x\// },
     { key: 'waveEApi', file: 'server/waveEApi.ts', v1Pattern: /\/api\/v1\/commercial\//, legacyPattern: null },

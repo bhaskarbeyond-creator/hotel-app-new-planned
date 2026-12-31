@@ -50,7 +50,7 @@ BEGIN
        WHERE e.tenant_id = NEW.tenant_id
          AND e.batch_id = NEW.batch_id
          AND (
-           (NEW.offer_id IS NOT NULL AND e.offer_id = NEW.offer_id)
+           (NEW.offer_id IS NOT NULL AND e.offer_id IS NOT NULL)
            OR e.offer_id IS NULL
          )
          AND e.event_code = 'CLAIM_PROMOTED'

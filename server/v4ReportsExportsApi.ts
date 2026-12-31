@@ -1616,6 +1616,8 @@ export async function handleV4ReportsExportsRequest(
               storedPropMatch?.[1]?.toLowerCase() ?? jobOwner?.propertyId?.toLowerCase() ?? null;
             if (
               !principal.propertyId ||
+              !job.requested_by_user_id ||
+              job.requested_by_user_id.toLowerCase() !== principal.userId ||
               !jobPropertyId ||
               jobPropertyId !== principal.propertyId.toLowerCase()
             ) {

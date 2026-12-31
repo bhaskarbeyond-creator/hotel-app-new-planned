@@ -637,10 +637,10 @@ test('[PACK-B3-03] Migration 033d enforces standby CHECK/trigger, cookie_session
 
 test(
   '[PACK-B3-04] Live PG16 033d double-apply idempotency & runtime constraint/trigger verification',
-  { skip: !process.env.DATABASE_URL },
+  { skip: !process.env.DATABASE_URL ? 'DATABASE_URL not set (runs in CI PostgreSQL 16 job)' : false },
   async () => {
     const pg = await import('pg');
-    const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+    const pool = new pg.Pool({ connectionString: process.env.MIGRATION_DATABASE_URL?.trim() || process.env.DATABASE_URL });
     const sql033d = fs.readFileSync(MIGRATION_033D_PATH, 'utf8');
     try {
       await pool.query(sql033d);
