@@ -99,6 +99,15 @@ import { handleV4ReportsExportsRequest } from './v4ReportsExportsApi';
 // Auth (401) is enforced inside the router BEFORE any pool access; import order mirrors
 // the other v4Final slice mounts (financeControlsApi / v4ReportsExportsApi pattern).
 import { handleV4FinalWorkerOpsRequest } from './v4FinalWorkerOpsApi';
+// PACK-W110: mount the remaining 5 unmounted v4 slice routers (final-ops admin/agency/buyer,
+// standby-callouts incl. the teamReliabilityApi chain, governance-settings). Each router
+// authenticates FIRST (401 UNAUTHORIZED before any pool use) and fails closed with
+// 503 DB_UNAVAILABLE / DB_ROLE_UNSAFE inside the router, mirroring v4FinalWorkerOpsApi.
+import { handleV4FinalAdminOpsRequest } from './v4FinalAdminOpsApi';
+import { handleV4FinalAgencyOpsRequest } from './v4FinalAgencyOpsApi';
+import { handleV4FinalBuyerOpsRequest } from './v4FinalBuyerOpsApi';
+import { handleStandbyCalloutsRequest } from './standbyCalloutsApi';
+import { handleGovernanceSettingsRequest } from './governanceSettingsApi';
 import { handleRemainingOps038Route } from './remainingOps038Api';
 import { handleWaveXWithV1Alias } from './v4HubWaveXAlias';
 import { createLogger } from './logger';
@@ -867,10 +876,19 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): http.Requ
 
       // PACK-W13: remaining slice mounts + /api/v1/wave-x alias. Fail closed (503) without a DB pool.
       // PACK-W80: /api/v1/final-ops/worker/ joins the same fail-closed guard.
+      // PACK-W110: /api/v1/final-ops/{admin,agency,buyer}/ and /api/v1/governance-settings/
+      // join the same fail-closed guard. /api/v1/standby-callouts/ deliberately does NOT:
+      // its router enforces auth-first (401 unauthenticated) BEFORE its own internal
+      // requireSafePool fail-closed 503 — the same ordering contract as the waveD/waveJ/
+      // waveN mounts above (enforced by server/standbyCalloutsApi.test.ts [V4-08H.2-API-01]).
       if (
         (url.startsWith('/api/v1/finance-controls/') ||
           url.startsWith('/api/v1/reports-exports/') ||
           url.startsWith('/api/v1/final-ops/worker/') ||
+          url.startsWith('/api/v1/final-ops/admin/') ||
+          url.startsWith('/api/v1/final-ops/agency/') ||
+          url.startsWith('/api/v1/final-ops/buyer/') ||
+          url.startsWith('/api/v1/governance-settings/') ||
           url.startsWith('/api/v1/ext-038/') ||
           url.startsWith('/api/v1/wave-x/')) &&
         !activePgPool
@@ -916,6 +934,46 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): http.Requ
         return;
       }
 
+      // PACK-W110: mount v4FinalAdminOpsApi under /api/v1/final-ops/admin/* (ADMIN-only).
+      // Auth-first 401 inside the router; forced-RLS withTenantTx runs as app_runtime
+      // (same contract as the worker mount above). Mounted exactly once; sibling
+      // worker/admin/agency/buyer prefixes are disjoint so no double dispatch is possible.
+      if (
+        url.startsWith('/api/v1/final-ops/admin/') &&
+        (await handleV4FinalAdminOpsRequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+          txRole: 'app_runtime',
+        }))
+      ) {
+        return;
+      }
+
+      // PACK-W110: mount v4FinalAgencyOpsApi under /api/v1/final-ops/agency/* (AGENCY/ADMIN).
+      if (
+        url.startsWith('/api/v1/final-ops/agency/') &&
+        (await handleV4FinalAgencyOpsRequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+          txRole: 'app_runtime',
+        }))
+      ) {
+        return;
+      }
+
+      // PACK-W110: mount v4FinalBuyerOpsApi under /api/v1/final-ops/buyer/* (BUYER/ADMIN,
+      // own-property scoped). Auth-first 401; never reaches the product-shell catch-all.
+      if (
+        url.startsWith('/api/v1/final-ops/buyer/') &&
+        (await handleV4FinalBuyerOpsRequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+          txRole: 'app_runtime',
+        }))
+      ) {
+        return;
+      }
+
       if (
         url.startsWith('/api/v1/ext-038/') &&
         (await handleRemainingOps038Route(req, res, {
@@ -930,6 +988,36 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): http.Requ
       if (
         url.startsWith('/api/v1/wave-x/') &&
         (await handleWaveXWithV1Alias(req, res, { pool: activePgPool, productApiCtx }, handleWaveXRequest))
+      ) {
+        return;
+      }
+
+      // PACK-W110: mount standbyCalloutsApi under /api/v1/standby-callouts/*.
+      // The router chains handleTeamReliabilityRequest internally for
+      // /api/v1/standby-callouts/reliability (same ctx shape: pool + productApiCtx +
+      // txRole), so the reliability view is mounted transitively — exactly one
+      // dispatch, no second mount site for teamReliabilityApi in this file.
+      if (
+        url.startsWith('/api/v1/standby-callouts/') &&
+        (await handleStandbyCalloutsRequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+          txRole: 'app_runtime',
+        }))
+      ) {
+        return;
+      }
+
+      // PACK-W110: mount governanceSettingsApi under /api/v1/governance-settings/*
+      // (ADMIN-only, MFA step-up guarded). Distinct from the waveF /api/v1/governance/
+      // mount above — no prefix overlap, no double dispatch.
+      if (
+        url.startsWith('/api/v1/governance-settings/') &&
+        (await handleGovernanceSettingsRequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+          txRole: 'app_runtime',
+        }))
       ) {
         return;
       }

@@ -149,15 +149,15 @@ test('[W80-M-06] fail-closed 503 DB_UNAVAILABLE without a pgPool (mount-pattern 
   });
 });
 
-test('[W80-M-07] TRIPWIRE: unmounted sibling v4Final* routers answer with the generic product-shell catch-all 401 shape (no ok/code)', async () => {
+test('[W80-M-07] TRIPWIRE FLIPPED (PACK-W110): sibling v4Final* routers are now MOUNTED and answer with the router-owned 401 shape (ok:false + code)', async () => {
   await withServer({ pgPool: deadPool, nodeEnv: 'test' }, async (base) => {
     for (const sibling of ['admin', 'agency', 'buyer']) {
       const res = await fetch(`${base}/api/v1/final-ops/${sibling}/overview`);
-      assert.equal(res.status, 401, `unmounted sibling /api/v1/final-ops/${sibling}/* is caught by the product shell, got ${res.status}`);
-      const body = (await res.json()) as { ok?: boolean; code?: string; error: string };
-      assert.equal(body.error, 'UNAUTHORIZED');
-      assert.equal(body.ok, undefined, `sibling ${sibling} must NOT have the router-owned ok field (it is unmounted) — if this fails the router was mounted, flip this tripwire to the router-owned 401 shape`);
-      assert.equal(body.code, undefined, `sibling ${sibling} must NOT have the router-owned code field (it is unmounted) — if this fails the router was mounted, flip this tripwire to the router-owned 401 shape`);
+      assert.equal(res.status, 401, `mounted sibling /api/v1/final-ops/${sibling}/* is owned by its router, got ${res.status}`);
+      const body = (await res.json()) as { ok?: boolean; code?: string; error?: string };
+      assert.equal(body.ok, false, `sibling ${sibling} is mounted by PACK-W110 — the router-owned ok field must be present`);
+      assert.equal(body.code, 'UNAUTHORIZED', `sibling ${sibling} is mounted by PACK-W110 — the router-owned code field must be present (the generic catch-all carried it in error)`);
+      assert.equal(typeof body.error, 'string');
     }
   });
 });
@@ -262,7 +262,7 @@ test('[W80-M-08] real PG16: authenticated WORKER on /api/v1/final-ops/worker/ove
   }
 });
 
-test('[W80-M-09] real PG16 TRIPWIRE: authenticated ADMIN on unmounted /api/v1/final-ops/admin/overview still 404 (flip to non-404 when mounted)', { skip: PG_SKIP }, async (t) => {
+test('[W80-M-09] real PG16 TRIPWIRE FLIPPED (PACK-W110): authenticated ADMIN on mounted /api/v1/final-ops/admin/overview is router-owned (never the generic catch-all)', { skip: PG_SKIP }, async (t) => {
   const { createPgPool } = await import('./db');
   const pool = createPgPool({ connectionString: DATABASE_URL });
   const server = createAtithiOpsServer({ pgPool: pool, productSessionSecret: W80_PRODUCT_SECRET, nodeEnv: 'test' });
@@ -279,13 +279,12 @@ test('[W80-M-09] real PG16 TRIPWIRE: authenticated ADMIN on unmounted /api/v1/fi
     const res = await fetch(`http://127.0.0.1:${port}/api/v1/final-ops/admin/overview`, {
       headers: { Authorization: `Bearer ${sessions[1].token}` },
     });
-    const body = (await res.json()) as { error?: string };
-    assert.equal(
-      res.status,
-      404,
-      `unmounted sibling /api/v1/final-ops/admin/* must still fall through to the 404 catch-all — if this fails the router was mounted, flip this tripwire`
-    );
-    assert.equal(body.error, 'NOT_FOUND');
+    const body = (await res.json()) as { ok?: boolean; code?: string; error?: string };
+    // PACK-W110 mounted the admin router: the unknown admin subpath is answered by the
+    // router itself (router-owned 404 body), never by the product-shell 404 catch-all.
+    assert.equal(res.status, 404, 'unknown admin subpath stays 404 but must be router-owned after the W110 mount');
+    assert.equal(body.ok, false, 'router-owned ok:false must be present (generic catch-all had no ok field)');
+    assert.equal(body.code, 'NOT_FOUND', 'router-owned code NOT_FOUND must be present (generic catch-all only had error)');
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await pool.end();
