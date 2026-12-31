@@ -83,7 +83,7 @@ test('09. Idempotent RLS SELECT & INSERT policies enforce current_setting app.te
 test('10. Append-only BEFORE UPDATE OR DELETE trigger function blocks mutations with pinned search_path', () => {
   assert.match(sqlNoComments, /CREATE OR REPLACE FUNCTION prevent_gm25_historical_utrs_mutation\(\)/i);
   assert.match(sqlNoComments, /RETURNS TRIGGER/i);
-  assert.match(sqlNoComments, /SET search_path\s*=\s*pg_catalog\s*,\s*public/i);
+  assert.match(sqlNoComments, /SET search_path\s*=\s*pg_catalog\s*,\s*pg_temp/i);
   assert.match(sqlNoComments, /RAISE EXCEPTION[\s\S]*?append-only/i);
   assert.match(
     sqlNoComments,
@@ -111,7 +111,8 @@ test('12. Guarded app_runtime block grants SELECT and INSERT ONLY (zero UPDATE o
 
 test('13. Zero destructive DDL (DROP TABLE, TRUNCATE) anywhere in migration', () => {
   assert.doesNotMatch(sql, /\bDROP\s+TABLE\b/i);
-  assert.doesNotMatch(sql, /\bTRUNCATE\b/i);
+  assert.doesNotMatch(sql, /^\s*TRUNCATE\b/im);
+  assert.match(sql, /BEFORE TRUNCATE ON gm25_historical_utrs/i);
   assert.doesNotMatch(sql, /\bDROP\s+SCHEMA\b/i);
 });
 

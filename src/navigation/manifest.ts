@@ -9,6 +9,7 @@
  * Strictly 4 authenticated roles (ADMIN, BUYER, AGENCY, WORKER).
  * Zero React/DOM imports; light mode only; honest capability/delivery/verification flags.
  */
+import { resolveGm25Entry } from './gm25Catalog';
 import type { AppSurface, NavDestination, NavModule } from './types';
 
 export type VerificationEvidenceStatus = 'PASS' | 'FAIL' | 'PENDING';
@@ -31,18 +32,18 @@ export type ValidatedVerificationEvidence = {
   readonly runRef?: string;
 };
 
-const SHA256_REF_REGEX = /^(?:sha256:)?([0-9a-f]{64})$/i;
-const COMMIT_SHA_REGEX = /^[0-9a-f]{7,40}$/i;
+const CI_REF_REGEX = /^ci:([1-9][0-9]*):([1-9][0-9]*):([0-9a-f]{40}):([0-9a-f]{64}):([a-z0-9]+(?:[.-][a-z0-9]+)*)$/;
+const COMMIT_SHA_REGEX = /^[0-9a-f]{40}$/;
 const ISO_UTC_TIMESTAMP_REGEX =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?Z$/;
 
 export function isValidCommitSha(value: unknown): value is string {
-  return typeof value === 'string' && COMMIT_SHA_REGEX.test(value.trim());
+  return typeof value === 'string' && COMMIT_SHA_REGEX.test(value);
 }
 
 export function isValidIsoUtcTimestamp(value: unknown): value is string {
   if (typeof value !== 'string') return false;
-  const trimmed = value.trim();
+  const trimmed = value;
   const match = ISO_UTC_TIMESTAMP_REGEX.exec(trimmed);
   if (!match) return false;
 
@@ -78,8 +79,8 @@ export function extractVerificationEvidenceRef(evidence: unknown): string | unde
   if (typeof candidate.ref !== 'string') {
     return undefined;
   }
-  const trimmed = candidate.ref.trim();
-  const match = SHA256_REF_REGEX.exec(trimmed);
+  const trimmed = candidate.ref;
+  const match = CI_REF_REGEX.exec(trimmed);
   if (!match) {
     return undefined;
   }
@@ -87,7 +88,8 @@ export function extractVerificationEvidenceRef(evidence: unknown): string | unde
 }
 
 export function isPassingVerificationEvidence(
-  evidence: unknown
+  evidence: unknown,
+  destinationId?: string
 ): evidence is ValidatedVerificationEvidence {
   if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)) {
     return false;
@@ -96,9 +98,9 @@ export function isPassingVerificationEvidence(
   if (candidate.status !== 'PASS') {
     return false;
   }
-  if (extractVerificationEvidenceRef(evidence) === undefined) {
-    return false;
-  }
+  const ref = extractVerificationEvidenceRef(evidence);
+  const match = ref ? CI_REF_REGEX.exec(ref) : null;
+  if (!match || match[3] !== candidate.commitSha || (destinationId !== undefined && match[5] !== destinationId)) return false;
   if (!isValidCommitSha(candidate.commitSha)) {
     return false;
   }
@@ -131,7 +133,7 @@ export function createWiredDestination(
   const rawCandidate: unknown =
     options?.evidence ??
     (options?.evidenceRef && typeof options.evidenceRef === 'object' ? options.evidenceRef : undefined);
-  const passingEvidence = isPassingVerificationEvidence(rawCandidate) ? rawCandidate : undefined;
+  const passingEvidence = isPassingVerificationEvidence(rawCandidate, id) ? rawCandidate : undefined;
   const verifiedRef = passingEvidence ? extractVerificationEvidenceRef(passingEvidence) : undefined;
   const isVerified = Boolean(passingEvidence && verifiedRef);
   return {
@@ -169,7 +171,7 @@ function planned(
     label,
     description,
     capabilityStatus: 'PLANNED_BACKEND',
-    deliveryStatus: 'NOT_AVAILABLE',
+    deliveryStatus: resolveGm25Entry(id) ? 'INTEGRATION_PENDING' : 'NOT_AVAILABLE',
     verificationStatus: 'UNVERIFIED',
     mobilePrimary: false,
     showInCommandPalette: false,

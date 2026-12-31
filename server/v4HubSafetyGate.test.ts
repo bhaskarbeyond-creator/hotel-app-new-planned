@@ -191,7 +191,7 @@ test('[PACK-W6-03] Structured VERIFIED evidence guard & print-hub-truth.mjs CLI 
     'Passing Test',
     'Verified only with PASS status + non-empty ref.',
     'bookings',
-    { evidence: { status: 'PASS', ref: 'vitest:pack-w6#1' } }
+    { evidence: { status: 'PASS', ref: 'ci:1:1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:buyer.test.pass', commitSha: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', verifiedAt: '2026-12-29T10:25:00Z' } }
   );
   assert.equal(validPassDest.verificationStatus, 'VERIFIED');
   assert.equal(hasValidStructuredVerificationEvidence(validPassDest), true);

@@ -10,7 +10,7 @@
 --   - ENABLE ROW LEVEL SECURITY + FORCE ROW LEVEL SECURITY + tenant_isolation policies
 --     using `current_setting('app.tenant_id', true)` on ALL 4 tenant-owned tables.
 --   - Non-negative BIGINT paise checks + strict `CHECK (worker_fee_paise = 0)`.
---   - UNIQUE constraints on `idempotency_key`, `utr_reference`, and `(tenant_id, booking_id, seq)`.
+--   - Tenant-scoped UNIQUE constraints on `idempotency_key`, `utr_reference`, and `(tenant_id, booking_id, seq)`.
 --   - Append-only BEFORE UPDATE OR DELETE trigger (+ BEFORE TRUNCATE) on `gm25_event_ledger_chain`.
 --   - Least-privilege `app_runtime` grants guarded by `pg_roles` check (zero DELETE grants).
 --   - Zero DROP TABLE, zero destructive DDL, zero hardcoded credentials.
@@ -32,8 +32,8 @@ CREATE TABLE IF NOT EXISTS gm25_webhook_idempotency (
   received_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, webhook_id),
-  CONSTRAINT uq_gm25_webhook_idempotency_key UNIQUE (idempotency_key),
-  CONSTRAINT uq_gm25_webhook_utr_reference   UNIQUE (utr_reference),
+  CONSTRAINT uq_gm25_webhook_t_idempotency_key UNIQUE (tenant_id, idempotency_key),
+  CONSTRAINT uq_gm25_webhook_t_utr_reference   UNIQUE (tenant_id, utr_reference),
   CONSTRAINT uq_gm25_webhook_conflict_key    UNIQUE (tenant_id, provider, utr_reference, idempotency_key)
 );
 
@@ -101,7 +101,6 @@ CREATE TABLE IF NOT EXISTS gm25_supervised_offline_recoveries (
   created_at             TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, recovery_id),
   CONSTRAINT chk_gm25_recovery_maker_checker     CHECK (lower(worker_user_id) <> lower(supervisor_user_id)),
-  CONSTRAINT uq_gm25_supervised_recovery_idem    UNIQUE (idempotency_key),
   CONSTRAINT uq_gm25_supervised_recovery_t_idem  UNIQUE (tenant_id, idempotency_key)
 );
 

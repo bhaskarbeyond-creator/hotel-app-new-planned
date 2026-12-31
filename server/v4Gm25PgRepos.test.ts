@@ -115,7 +115,7 @@ class FakePgPool implements PgPoolLike {
     }
 
     // 1. Public Demo Requests
-    if (trimmed.startsWith('INSERT INTO gm25_public_demo_requests')) {
+    if (trimmed.startsWith('INSERT INTO public.gm25_public_demo_requests')) {
       const row = {
         reference_id: values[0],
         tenant_id: values[1],
@@ -133,7 +133,7 @@ class FakePgPool implements PgPoolLike {
       return { rows: [{ reference_id: row.reference_id } as unknown as R], rowCount: 1 };
     }
 
-    if (trimmed.includes('FROM gm25_public_demo_requests') && trimmed.includes('ORDER BY created_at_ms DESC')) {
+    if (trimmed.includes('FROM public.gm25_public_demo_requests') && trimmed.includes('ORDER BY created_at_ms DESC')) {
       const tenantId = values[0];
       const limit = Number(values[1]);
       const matched = this.store.demoRequests
@@ -143,7 +143,7 @@ class FakePgPool implements PgPoolLike {
       return { rows: matched as unknown as R[], rowCount: matched.length };
     }
 
-    if (trimmed.includes('FROM gm25_public_demo_requests') && trimmed.includes('AND reference_id = $2')) {
+    if (trimmed.includes('FROM public.gm25_public_demo_requests') && trimmed.includes('AND reference_id = $2')) {
       const matched = this.store.demoRequests.filter(
         (r) => r.tenant_id === values[0] && r.reference_id === values[1]
       );
@@ -151,7 +151,7 @@ class FakePgPool implements PgPoolLike {
     }
 
     // 2. Public Support Tickets
-    if (trimmed.startsWith('INSERT INTO gm25_public_support_tickets')) {
+    if (trimmed.startsWith('INSERT INTO public.gm25_public_support_tickets')) {
       const row = {
         reference_id: values[0],
         tenant_id: values[1],
@@ -169,7 +169,7 @@ class FakePgPool implements PgPoolLike {
       return { rows: [{ reference_id: row.reference_id } as unknown as R], rowCount: 1 };
     }
 
-    if (trimmed.includes('FROM gm25_public_support_tickets') && trimmed.includes('AND reference_id = $2')) {
+    if (trimmed.includes('FROM public.gm25_public_support_tickets') && trimmed.includes('AND reference_id = $2')) {
       const matched = this.store.supportTickets.filter(
         (r) => r.tenant_id === values[0] && r.reference_id === values[1]
       );
@@ -177,7 +177,7 @@ class FakePgPool implements PgPoolLike {
     }
 
     // 3. Settlement Webhooks & CAS Settlements
-    if (trimmed.includes('FROM gm25_settlement_webhooks')) {
+    if (trimmed.includes('FROM public.gm25_settlement_webhooks')) {
       const [tenantId, idemKey, utrRef] = values;
       const matched = this.store.settlementWebhooks.filter(
         (r) =>
@@ -187,7 +187,7 @@ class FakePgPool implements PgPoolLike {
       return { rows: matched.slice(0, 2) as unknown as R[], rowCount: matched.length };
     }
 
-    if (trimmed.includes('FROM gm25_settlements')) {
+    if (trimmed.includes('FROM public.gm25_settlements')) {
       const [tenantId, settlementId] = values;
       const matched = this.store.settlements.filter(
         (r) => r.tenant_id === tenantId && r.settlement_id === settlementId
@@ -195,7 +195,7 @@ class FakePgPool implements PgPoolLike {
       return { rows: matched.slice(0, 1) as unknown as R[], rowCount: matched.length ? 1 : 0 };
     }
 
-    if (trimmed.startsWith('INSERT INTO gm25_settlements')) {
+    if (trimmed.startsWith('INSERT INTO public.gm25_settlements')) {
       const [
         tenant_id,
         settlement_id,
@@ -232,7 +232,7 @@ class FakePgPool implements PgPoolLike {
       };
     }
 
-    if (trimmed.startsWith('UPDATE gm25_settlements')) {
+    if (trimmed.startsWith('UPDATE public.gm25_settlements')) {
       if (this.forceCasZeroUpdate) {
         this.forceCasZeroUpdate = false;
         return { rows: [] as R[], rowCount: 0 };
@@ -276,7 +276,7 @@ class FakePgPool implements PgPoolLike {
       };
     }
 
-    if (trimmed.startsWith('INSERT INTO gm25_settlement_webhooks')) {
+    if (trimmed.startsWith('INSERT INTO public.gm25_settlement_webhooks')) {
       const [
         ledger_event_id,
         tenant_id,
@@ -325,7 +325,7 @@ class FakePgPool implements PgPoolLike {
     }
 
     // 4. Append-only Event Ledger
-    if (trimmed.includes('FROM gm25_event_ledger') && trimmed.includes('ORDER BY seq DESC')) {
+    if (trimmed.includes('FROM public.gm25_event_ledger') && trimmed.includes('ORDER BY seq DESC')) {
       const [tenantId, bookingId] = values;
       const matched = this.store.ledgerEntries
         .filter((r) => r.tenant_id === tenantId && r.booking_id === bookingId)
@@ -333,7 +333,7 @@ class FakePgPool implements PgPoolLike {
       return { rows: matched.slice(0, 1) as unknown as R[], rowCount: matched.length ? 1 : 0 };
     }
 
-    if (trimmed.startsWith('INSERT INTO gm25_event_ledger')) {
+    if (trimmed.startsWith('INSERT INTO public.gm25_event_ledger')) {
       const [
         tenant_id,
         seq,
@@ -392,7 +392,7 @@ class FakePgPool implements PgPoolLike {
       return { rows: [row as unknown as R], rowCount: 1 };
     }
 
-    if (trimmed.includes('FROM gm25_event_ledger') && trimmed.includes('ORDER BY seq ASC')) {
+    if (trimmed.includes('FROM public.gm25_event_ledger') && trimmed.includes('ORDER BY seq ASC')) {
       const [tenantId, bookingId] = values;
       const matched = this.store.ledgerEntries
         .filter((r) => r.tenant_id === tenantId && r.booking_id === bookingId)
@@ -539,7 +539,7 @@ test('03. Adversarial SQL injection payloads remain strictly bound as $1..$n par
       venueName: sqliText,
       city: 'JAIPUR',
       contactEmail: 'gm@royalpalace.in',
-      shiftFocus: "Banquet ops'; DELETE FROM gm25_settlements; --",
+      shiftFocus: "Banquet ops'; DELETE FROM public.gm25_settlements; --",
     },
     csrfToken: VALID_CSRF,
     clientIp: '198.51.100.7',
@@ -552,7 +552,7 @@ test('03. Adversarial SQL injection payloads remain strictly bound as $1..$n par
   assert.equal(saved.referenceId, 'demo_sqli_test_01');
 
   const insertQuery = fakePool.queries.find((q) =>
-    q.sql.includes('INSERT INTO gm25_public_demo_requests')
+    q.sql.includes('INSERT INTO public.gm25_public_demo_requests')
   );
   assert.ok(insertQuery);
   assert.equal(insertQuery.sql.includes('DROP TABLE'), false);
@@ -835,7 +835,7 @@ test('10. Optimistic CAS version conflict and PG SQLSTATE 23505 map deterministi
 
   // Also test PG SQLSTATE 23505 mapping
   fakePool.nextErrorOnTable = {
-    matchSqlSubstring: 'INSERT INTO gm25_settlement_webhooks',
+    matchSqlSubstring: 'INSERT INTO public.gm25_settlement_webhooks',
     error: new FakePgError('23505', 'unique_violation'),
   };
   await assert.rejects(
@@ -926,12 +926,12 @@ test('12. Non-zero workerFeePaise and wallet rail fail closed with 422 before SQ
 });
 
 test('13. BigInt decimal-string paise parser preserves > Number.MAX_SAFE_INTEGER precision and rejects floats', () => {
-  const hugePaiseStr = '9007199254740993987654321';
+  const hugePaiseStr = '9007199254740993999';
   const parsed = parseStrictPaiseBigInt(hugePaiseStr, 'amountPaise');
-  assert.equal(parsed, 9007199254740993987654321n);
+  assert.equal(parsed, 9007199254740993999n);
   assert.equal(formatStrictPaiseString(parsed, 'amountPaise'), hugePaiseStr);
 
-  for (const invalid of ['125.50', '100.00', '-10', '1e6', '01', '', 1500, NaN, null]) {
+  for (const invalid of ['9223372036854775808', '125.50', '100.00', '-10', '1e6', '01', '', 1500, NaN, null]) {
     assert.throws(
       () => parseStrictPaiseBigInt(invalid, 'amountPaise'),
       (err) =>
@@ -946,7 +946,7 @@ test('14. Settlement & ledger reads preserve huge BigInt amounts > MAX_SAFE_INTE
   const fakePool = new FakePgPool();
   const repos = createGm25PgRepositories(fakePool, { tenantId: TENANT_A });
 
-  const hugeStr = '9007199254740995123456';
+  const hugeStr = '9007199254740995123';
   const env = makeNormalizedEnvelope({
     amountPaise: hugeStr,
     eventType: 'PROVIDER_SETTLED',
@@ -964,10 +964,10 @@ test('14. Settlement & ledger reads preserve huge BigInt amounts > MAX_SAFE_INTE
     settlementId: 'stl_pg_001',
   });
   assert.ok(fetched);
-  assert.equal(fetched.amountPaise, 9007199254740995123456n);
+  assert.equal(fetched.amountPaise, 9007199254740995123n);
   assert.equal(fetched.amountPaise.toString(10), hugeStr);
 
-  const wage = 9007199254740995000000n;
+  const wage = 9007199254740995000n;
   const comm = 100000000000000000n;
   const fee = 20000000000000000n;
   const taxable = wage + comm + fee;
@@ -1313,7 +1313,7 @@ test('21. Serialization failure (PG SQLSTATE 40001) on ledger append maps to 409
   const ledgerRepo = new Gm25EventLedgerRepository(fakePool);
 
   fakePool.nextErrorOnTable = {
-    matchSqlSubstring: 'INSERT INTO gm25_event_ledger',
+    matchSqlSubstring: 'INSERT INTO public.gm25_event_ledger',
     error: new FakePgError('40001', 'could not serialize access due to concurrent update'),
   };
 

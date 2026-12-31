@@ -301,3 +301,22 @@ test('[PACK-W108-05] Offline attendance contract & test preserve CSPRNG-only, Li
   }
   assert.equal(/['"]SYNCED['"]/.test(CONTRACT_SRC), false, 'Contract must never emit fake SYNCED status');
 });
+
+
+test('GM25 one-shot: out-of-range Date values fail closed and altered replay identity is a conflict', () => {
+  const queue = createEmptyOfflineAttendanceQueue();
+  const input = { shiftId: 'shift-test', workerAlias: 'WKR-4F12', actorRole: 'WORKER',
+    eventType: 'CHECKED_IN', occurredAtMs: Date.UTC(2026, 11, 30), coarseZone: 'Basement Gate',
+    idempotencyKey: generateAttendanceIdempotencyKey(), offlineElapsedMs: 1000 };
+  const invalid = enqueueOfflineAttendanceEvent(queue, { ...input, occurredAtMs: Number.MAX_SAFE_INTEGER });
+  assert.equal(invalid.ok, false);
+  if (!invalid.ok) assert.equal(invalid.code, 'INVALID_TIMESTAMP');
+  const first = enqueueOfflineAttendanceEvent(queue, input);
+  assert.ok(first.ok);
+  for (const changed of [{ actorRole: 'AGENCY' }, { offlineElapsedMs: 2000 }]) {
+    const retry = enqueueOfflineAttendanceEvent(first.queue, { ...input, ...changed });
+    assert.equal(retry.ok, false);
+    if (!retry.ok) assert.equal(retry.code, 'IDEMPOTENCY_CONFLICT');
+  }
+  assert.throws(() => buildOfflineReplayBatch(first.queue, { reconnectedAtMs: Number.MAX_SAFE_INTEGER }));
+});

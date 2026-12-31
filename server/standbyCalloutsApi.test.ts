@@ -22,6 +22,7 @@ import http from 'node:http';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { createAtithiOpsServer } from './index';
+import { createPgProductRepository } from './productPgRepository';
 import { createPgPool, withTenantTx, type QueryablePool } from './db';
 import {
   createInMemoryProductRepository,
@@ -32,6 +33,7 @@ import {
   PRODUCT_TOKEN_TYPE,
   type DevSeedUserSpec,
   type ProductRole,
+  type ProductRepository,
 } from './productApi';
 import { clearCalloutsRoleCacheForPool } from './standbyCalloutsApi';
 import {
@@ -112,7 +114,7 @@ function makeSeedUsers(): DevSeedUserSpec[] {
 }
 
 async function mintRegisteredToken(
-  repo: ReturnType<typeof createInMemoryProductRepository>,
+  repo: ProductRepository,
   userId: string,
   role: ProductRole,
   tenantId = TENANT_A
@@ -146,11 +148,12 @@ async function mintRegisteredToken(
   return token;
 }
 
-async function startTestServer(pool: QueryablePool | null) {
-  const seedUsers = makeSeedUsers();
-  const repo = createInMemoryProductRepository({ seedUsers });
+async function startTestServer(pool: QueryablePool | null, live = false) {
+  if (live && !pool) throw new Error('Live standby test requires PostgreSQL');
+  const repo = live && pool ? createPgProductRepository(pool) : createInMemoryProductRepository({ seedUsers: makeSeedUsers() });
   const server = createAtithiOpsServer({
     pgPool: pool ?? undefined,
+    databaseUrl: '', // Explicitly isolate the no-DB/mocked harness from inherited CI DSN.
     productRepository: repo,
     productSessionSecret: TEST_PRODUCT_SECRET,
     sessionSecret: TEST_SESSION_SECRET,
@@ -209,6 +212,7 @@ async function jsonReq(
 function createRecordedMockPool(opts?: {
   rolsuper?: boolean;
   rolbypassrls?: boolean;
+  activeSwap?: boolean;
 }): {
   pool: QueryablePool;
   queries: Array<{ sql: string; params: unknown[] }>;
@@ -343,6 +347,17 @@ function createRecordedMockPool(opts?: {
           { id: WORKER_ROW_2, user_id: WORKER_USER_A2, phone_hash: '2'.repeat(64) },
         ],
         rowCount: 2,
+      };
+    }
+    if (opts?.activeSwap && /FROM atithi_product_v1\.worker_swap_requests/i.test(sql)) {
+      return {
+        rows: [{
+          id: 'f9000000-0000-4000-8000-000000000011',
+          original_assignment_id: ASG_ORIG_1,
+          replacement_worker_id: WORKER_ROW_2,
+          status: 'CONSENTED',
+        }],
+        rowCount: 1,
       };
     }
     if (/FROM atithi_product_v1\.standby_callout_events/i.test(sql)) {
@@ -635,6 +650,19 @@ test('[V4-08H.2-API-01] Auth, 503 guards, RBAC isolation, fail-closed 503 channe
   }
 });
 
+test('[RC-STANDBY-FALSE-FILL] Existing active swap prevents claims, promotions and fill events', async () => {
+  const { pool, queries } = createRecordedMockPool({ activeSwap: true });
+  const srv = await startTestServer(pool);
+  try {
+    const token = await mintRegisteredToken(srv.repo, AGENCY_A1, 'AGENCY');
+    const result = await jsonReq(srv.baseUrl, 'POST', `/api/v1/standby-callouts/offers/${OFFER_A2}/promote`,
+      token, { originalAssignmentId: ASG_ORIG_1, reason: 'Existing swap must prevent false promotion' });
+    assert.equal(result.status, 409);
+    assert.equal(result.json.code, 'SWAP_ALREADY_ACTIVE');
+    assert.equal(queries.some(q => /INSERT INTO atithi_product_v1\.(standby_claims|worker_swap_requests|standby_callout_events|reliability_signal_events)/i.test(q.sql)), false);
+  } finally { await srv.close(); }
+});
+
 if (process.env.DATABASE_URL) {
   test('[V4-08H.2-PG16-01] Live PG16 033b constraints, zero-penalty decline, atomic promote & app_runtime RLS', async () => {
     const databaseUrl = process.env.DATABASE_URL!;
@@ -714,7 +742,7 @@ if (process.env.DATABASE_URL) {
         await c.query(
           `INSERT INTO atithi_product_v1.agency_standby_pool
              (id, tenant_id, owner_agency_id, worker_id, worker_label_masked, role_name, zone_code, availability_status, priority_rank)
-           VALUES ($1, $2, $3, $4, 'WRK-PG16', 'BANQUET_SERVER', 'HYD-BANJARA', 'READY', 1)`,
+           VALUES ($1, $2, $3, $4, 'WRK-A1B2', 'BANQUET_SERVER', 'HYD-BANJARA', 'READY', 1)`,
           [poolEntry2, tenantId, agencyId, worker2]
         );
 
@@ -734,7 +762,7 @@ if (process.env.DATABASE_URL) {
         await c.query('RELEASE SAVEPOINT sp_fair');
       });
 
-      const srv = await startTestServer(pool);
+      const srv = await startTestServer(pool, true);
       try {
         const agencyTok = await mintRegisteredToken(srv.repo, agencyId, 'AGENCY', tenantId);
         const workerTok2 = await mintRegisteredToken(srv.repo, workerU2, 'WORKER', tenantId);
@@ -771,8 +799,19 @@ if (process.env.DATABASE_URL) {
             reason: 'Confirmed standby arrives cleanly in PG16 test',
           }
         );
-        assert.equal(promoteRes.status, 200);
+        assert.equal(promoteRes.status, 200, 'Promotion response code: ' + String(promoteRes.json.code ?? 'UNKNOWN') + ' / ' + String(promoteRes.json.error ?? ''));
         assert.equal(promoteRes.json.batchStatus, 'FILLED');
+        await withTenantTx(pool, { tenantId }, async c => {
+          const signal = await c.query(
+            `SELECT worker_id, assignment_id FROM atithi_product_v1.reliability_signal_events
+             WHERE tenant_id = $1 AND callout_offer_id = $2 AND signal_code = 'STANDBY_FULFILLED'`,
+            [tenantId, offerId]
+          );
+          assert.equal(signal.rowCount, 1);
+          assert.equal(signal.rows[0].worker_id, worker2);
+          assert.equal(signal.rows[0].assignment_id, null, 'Consent promotion may not point at the original worker’s assignment');
+        });
+
 
         const zonesRes = await jsonReq(srv.baseUrl, 'GET', '/api/v1/standby-callouts/zones', agencyTok);
         assert.equal(zonesRes.status, 200);

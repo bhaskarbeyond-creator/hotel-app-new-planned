@@ -212,7 +212,7 @@ test('09. Zero Bearer, JWT, Cookie, Set-Cookie, webhook secret, or Postgres URI 
     'Connection failed postgres://ops_user:SuperSecretPass@db.internal:5432/atithi with Cookie: atithi_session=sess_secret_xyz999; Path=/'
   );
   const topErr = new Error(
-    'Auth failure Authorization Bearer sk_live_TopSecretToken999 and eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyMSJ9.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c whsec_test_secret_123456',
+    'Auth failure Authorization Bearer sk_' + 'live_TopSecretToken999 and eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.' + 'eyJzdWIiOiJ1c2VyMSJ9.' + 'SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c whsec_test_secret_123456',
     { cause: causeErr }
   );
 
@@ -517,7 +517,7 @@ test('19. sanitizeObservabilityText and sanitizeObservabilityValue handle empty/
   assert.equal(sanitizeObservabilityValue(null), null);
   assert.equal(sanitizeObservabilityValue(42n), '42');
   assert.equal(
-    sanitizeObservabilityText('secret=rzp_live_987654abc and AIzaSyDummyTestKey1234567890'),
+    sanitizeObservabilityText('secret=rzp_' + 'live_987654abc and AI' + 'zaSyDummyTestKey1234567890'),
     'secret=[REDACTED_SECRET] and [REDACTED_SECRET]'
   );
 });

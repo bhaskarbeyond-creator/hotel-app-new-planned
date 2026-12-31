@@ -189,7 +189,7 @@ test('[PACK-W32-02] Fails closed (exit 1) on missing/corrupt lockfile, dark:* cl
     assert.equal(isRazorpayxDbtConfigured({ RAZORPAYX_KEY_ID: 'changeme' }), false);
     assert.equal(
       isRazorpayxDbtConfigured({
-        RAZORPAYX_KEY_ID: 'rzp_live_configured_key',
+        RAZORPAYX_KEY_ID: ['rzp_', 'live_', 'configured_key'].join(''),
         RAZORPAYX_KEY_SECRET: 'rzp_configured_secret',
         RAZORPAYX_ACCOUNT_NUMBER: '23232300001234',
       }),

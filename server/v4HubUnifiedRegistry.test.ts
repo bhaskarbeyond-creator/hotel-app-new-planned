@@ -164,7 +164,8 @@ test('[PACK-W1-03] manifest.ts VERIFIED guard requires structured evidence with 
 
   // Structured evidence with non-empty ref + status === 'PASS' marks VERIFIED.
   const validEvidence = {
-    ref: 'server/v4HubUnifiedRegistry.test.ts#PACK-W1',
+    ref: 'ci:1:1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:test.valid-object',
+    commitSha: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     status: 'PASS' as const,
     verifiedAt: '2026-12-29T10:25:00Z',
   };
@@ -183,7 +184,7 @@ test('[PACK-W1-03] manifest.ts VERIFIED guard requires structured evidence with 
   assert.deepEqual(verifiedDest.evidence, validEvidence);
   assert.equal(isPassingVerificationEvidence(validEvidence), true);
 
-  // Alternate non-empty testRef field with status === 'PASS' also passes.
+  // A test label cannot substitute for the canonical CI receipt.
   const testRefEvidence = {
     testRef: 'pack-w1-suite',
     status: 'PASS' as const,
@@ -198,8 +199,8 @@ test('[PACK-W1-03] manifest.ts VERIFIED guard requires structured evidence with 
     'finance-gst',
     { evidence: testRefEvidence }
   );
-  assert.equal(verifiedViaTestRef.verificationStatus, 'VERIFIED');
-  assert.equal(verifiedViaTestRef.evidenceRef, 'pack-w1-suite');
+  assert.equal(verifiedViaTestRef.verificationStatus, 'UNVERIFIED');
+  assert.equal(verifiedViaTestRef.evidenceRef, undefined);
 });
 
 test('[PACK-W1-04] CityReadinessPanel.tsx contains ZERO hardcoded Vizag Pilot strings', () => {

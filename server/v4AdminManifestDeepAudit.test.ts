@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   NAVIGATION_MANIFEST,
@@ -62,7 +63,7 @@ import {
   scrubAdminReason,
 } from './waveUApi';
 
-const REPO_ROOT = path.resolve(import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname), '..');
+const REPO_ROOT = path.resolve(import.meta.dirname ?? path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const LEGACY_SYS_ROLE = ['SYS', 'TEM'].join('');
 const FORBIDDEN_DARK_PREFIX = ['da', 'rk:'].join('');
@@ -205,11 +206,11 @@ async function withAuditHttpServer<T>(
   }
 }
 
-test('[W64-01] Manifest evidence accepts weak non-SHA refs while live ADMIN manifest keeps 0/70 unbacked VERIFIED + exact registry split-brain', () => {
+test('[W64-01] Manifest evidence rejects weak non-SHA refs while live ADMIN manifest keeps 0/70 unbacked VERIFIED + exact registry split-brain', () => {
   // 1) Adversarial audit proof of Risk #1 (`src/navigation/manifest.ts:24-45,67-88`):
-  // `isPassingVerificationEvidence` accepts ANY non-empty string ref without SHA-256 commit digest or timestamp.
-  assert.equal(isPassingVerificationEvidence({ status: 'PASS', ref: 'x' }), true);
-  assert.equal(extractVerificationEvidenceRef({ status: 'PASS', testRef: 'arbitrary-label' }), 'arbitrary-label');
+  // Reject evidence lacking the canonical receipt, full commit SHA and timestamp.
+  assert.equal(isPassingVerificationEvidence({ status: 'PASS', ref: 'x' }), false);
+  assert.equal(extractVerificationEvidenceRef({ status: 'PASS', testRef: 'arbitrary-label' }), undefined);
 
   const weaklyVerified = createWiredDestination(
     'ADMIN',
@@ -221,7 +222,7 @@ test('[W64-01] Manifest evidence accepts weak non-SHA refs while live ADMIN mani
     'command-centre',
     { evidence: { status: 'PASS', ref: 'unhashed-self-asserted-string' } }
   );
-  assert.equal(weaklyVerified.verificationStatus, 'VERIFIED');
+  assert.equal(weaklyVerified.verificationStatus, 'UNVERIFIED');
 
   // Conversely, passing a raw 64-char SHA-256 string as `evidenceRef` is stripped -> UNVERIFIED:
   const shaOnly = createWiredDestination(

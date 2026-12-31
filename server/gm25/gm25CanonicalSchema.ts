@@ -565,7 +565,7 @@ export const GM25_CANONICAL_TABLES: Readonly<Record<Gm25CanonicalTableName, Gm25
       appRuntimeGrants: ['SELECT', 'INSERT'],
       aliases: {
         migration_033i: ['gm25_event_ledger_chain'],
-        sql_builders: ['gm25_hash_ledger_events'],
+        sql_builders: ['gm25_event_ledger_chain', 'gm25_hash_ledger_events'],
         pg_repositories: ['gm25_event_ledger_chain', 'gm25_hash_ledger_events', 'Gm25HashChainedLedgerStore'],
       },
       reconciliationNotes: [
@@ -705,7 +705,7 @@ export const GM25_CANONICAL_TABLES: Readonly<Record<Gm25CanonicalTableName, Gm25
       appRuntimeGrants: ['SELECT', 'INSERT'],
       aliases: {
         migration_033i: ['gm25_supervised_offline_recoveries'],
-        sql_builders: ['gm25_supervised_recoveries'],
+        sql_builders: ['gm25_supervised_offline_recoveries', 'gm25_supervised_recoveries'],
         pg_repositories: [
           'gm25_supervised_offline_recoveries',
           'gm25_supervised_recoveries',
@@ -849,7 +849,7 @@ export const GM25_CANONICAL_TABLES: Readonly<Record<Gm25CanonicalTableName, Gm25
       appRuntimeGrants: ['SELECT', 'INSERT', 'UPDATE'],
       aliases: {
         migration_033i: ['gm25_seat_swap_cas'],
-        sql_builders: ['gm25_seat_assignments'],
+        sql_builders: ['gm25_seat_swap_cas', 'gm25_seat_assignments'],
         pg_repositories: ['gm25_seat_swap_cas', 'gm25_seat_assignments', 'Gm25SeatSwapCasStore'],
       },
       reconciliationNotes: [
@@ -1037,3 +1037,15 @@ export function validateCanonicalSchemaRegistry(): {
     totalColumns,
   });
 }
+
+/** Actual detailed stores, not SQL synonyms for the legacy 033i store interfaces. */
+export const GM25_RUNTIME_PHYSICAL_TABLES = Object.freeze({
+  publicDemo: 'public.gm25_public_demo_requests',
+  publicSupport: 'public.gm25_public_support_tickets',
+  settlement: 'public.gm25_settlements',
+  webhookReceipts: 'public.gm25_settlement_webhooks',
+  eventLedger: 'public.gm25_event_ledger',
+  historicalUtr: 'public.gm25_historical_utrs',
+  taxReconciliationReceipt: 'public.gm25_tax_reconciliation_webhooks',
+  taxReconciliation: 'public.gm25_tax_reconciliations',
+} as const);

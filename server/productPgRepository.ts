@@ -397,6 +397,12 @@ export function createPgProductRepository(
              AND s.jti = e.jti
              AND s.token_hash = e.token_hash
              AND s.audience = e.audience
+             AND s.revoked_at IS NULL
+             AND s.expires_at > to_timestamp($5)
+             AND s.last_seen_at IS NOT NULL
+             AND s.idle_expires_at IS NOT NULL
+             AND s.idle_expires_at > to_timestamp($5)
+             AND s.created_at + INTERVAL '8 hours' > to_timestamp($5)
            RETURNING 1 AS ok`,
           [tenantId, jti, tokenHash, PRODUCT_TOKEN_AUDIENCE, nowSec, expectedRole]
         );

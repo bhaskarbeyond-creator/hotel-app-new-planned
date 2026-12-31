@@ -87,7 +87,7 @@ export function WorkerScanHistoryPanel({
               <h2 id={titleId} className="text-lg font-bold text-[var(--ao-ink)]">
                 Shift Scan History
               </h2>
-              <StatusPill tone="neutral" label={`${entries.length} Records`} mono showDot={false} />
+              <StatusPill tone="neutral" label={httpError || loading || networkStatus === 'OFFLINE' ? 'Data unavailable' : `${entries.length} Records`} mono showDot={false} />
             </div>
             <p className="text-xs text-[var(--ao-ink-soft)]">
               Chronological audit log of server-confirmed check-ins and check-outs across recent hotel and banquet bookings.
@@ -141,7 +141,11 @@ export function WorkerScanHistoryPanel({
         </div>
       </SurfaceCard>
 
-      {loading && entries.length === 0 ? (
+      {httpError || networkStatus === 'OFFLINE' ? (
+        <SurfaceCard elevation={0} tone="soft" padding="md">
+          <p role="status" className="text-sm text-[var(--ao-ink-soft)]">Data unavailable.</p>
+        </SurfaceCard>
+      ) : loading && entries.length === 0 ? (
         <SurfaceCard elevation={0} tone="soft" padding="md">
           <p className="text-sm text-[var(--ao-ink-soft)]">Loading verified scan history…</p>
         </SurfaceCard>

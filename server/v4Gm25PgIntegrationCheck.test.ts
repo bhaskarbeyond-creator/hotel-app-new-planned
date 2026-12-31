@@ -676,7 +676,7 @@ test(
   { skip: LIVE_SKIP_REASON },
   async () => {
     const check = await assertLiveCheckPassed('L0');
-    assert.match(String(check.evidence?.serverVersion ?? ''), /^PostgreSQL 16\./);
+    assert.match(String(check.evidence?.serverVersion ?? ''), /^(?:PostgreSQL )?16\./);
     const versionNum = Number(check.evidence?.serverVersionNum ?? 0);
     assert.ok(versionNum >= PG16_VERSION_NUM_FLOOR && versionNum < PG16_VERSION_NUM_CEILING);
   }

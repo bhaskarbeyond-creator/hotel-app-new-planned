@@ -32,6 +32,7 @@ import {
   deriveCsrfToken,
   evaluateCookieSessionValidity,
   extractSessionCookieFromRequest,
+  SESSION_COOKIE_NAME,
   hashCookieSessionToken,
   isStateChangingMethod,
   parseOriginAllowlist,
@@ -2924,11 +2925,24 @@ export function headerValue(req: IncomingMessage, name: string): string | undefi
   return typeof raw === 'string' ? raw : undefined;
 }
 
+/** A malformed-but-present credential is not an anonymous request. */
+export function hasProductRequestCredentials(req: IncomingMessage): boolean {
+  if (req.headers.authorization !== undefined) return true;
+  const cookie = req.headers.cookie;
+  const header = Array.isArray(cookie) ? cookie.join('; ') : cookie ?? '';
+  return header.split(';').some((pair) => pair.split('=', 1)[0].trim() === SESSION_COOKIE_NAME);
+}
+
 function extractBearerToken(req: IncomingMessage): string | null {
-  const raw = headerValue(req, 'authorization');
-  if (!raw || !raw.startsWith('Bearer ')) return null;
-  const tok = raw.slice('Bearer '.length).trim();
-  return tok || null;
+  // Node can discard duplicate Authorization headers in req.headers. Reject them
+  // using rawHeaders as well, and reject malformed/whitespace-bearing tokens.
+  const raw = req.headers.authorization;
+  const authHeaderCount = req.rawHeaders?.filter(
+    (part, index) => index % 2 === 0 && part.toLowerCase() === 'authorization'
+  ).length ?? 0;
+  if (authHeaderCount > 1 || typeof raw !== 'string') return null;
+  const match = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i.exec(raw);
+  return match?.[1] ?? null;
 }
 
 function safeDecodePathParam(raw: string): string | null {
@@ -3063,8 +3077,21 @@ export async function authenticateProductRequest(
 > {
   const nowMs = ctx.nowMs();
   const nowSec = Math.floor(nowMs / 1000);
-  const bearerToken = extractBearerToken(req);
-  if (bearerToken) {
+  const hasAuthorization = req.headers.authorization !== undefined;
+  const cookieHeader = req.headers.cookie;
+  const cookieText = Array.isArray(cookieHeader) ? cookieHeader.join('; ') : cookieHeader ?? '';
+  const hasSessionCookie = cookieText.split(';').some(
+    (part) => part.split('=', 1)[0].trim() === SESSION_COOKIE_NAME
+  );
+
+  // Credential modes are mutually exclusive. Neither a conflicting credential nor
+  // malformed Authorization is allowed to fall back to another identity.
+  if (hasAuthorization && hasSessionCookie) {
+    return { ok: false, status: 401, error: 'UNAUTHORIZED' };
+  }
+  if (hasAuthorization) {
+    const bearerToken = extractBearerToken(req);
+    if (!bearerToken) return { ok: false, status: 401, error: 'UNAUTHORIZED' };
     const claims = verifyProductSessionToken(bearerToken, ctx.productSessionSecret, nowSec);
     if (!claims) return { ok: false, status: 401, error: 'UNAUTHORIZED' };
     const tokHash = hashToken(bearerToken);

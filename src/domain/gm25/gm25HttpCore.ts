@@ -89,7 +89,7 @@ export function readCsrfCookieIfBrowser(): string | null {
     const name = part.slice(0, eqIdx).trim();
     if (name === 'atithi_csrf' || name === 'XSRF-TOKEN') {
       const value = part.slice(eqIdx + 1).trim();
-      return value ? decodeURIComponent(value) : null;
+      try { return value ? decodeURIComponent(value) : null; } catch { return null; }
     }
   }
   return null;
@@ -136,7 +136,7 @@ export function parseDecimalBigIntPaise(
   if (!DECIMAL_UINT_RE.test(raw)) {
     return {
       ok: false,
-      error: `${fieldName} '${raw}' is not a valid canonical non-negative integer string.`,
+      error: `${fieldName} is not a valid canonical non-negative integer string.`,
     };
   }
   return { ok: true, value: BigInt(raw) };
@@ -162,6 +162,9 @@ function classifyHttpErrorKind(status: number): {
   }
   if (status === 409) {
     return { kind: 'CONFLICT', defaultCode: 'CONFLICT', retryable: false };
+  }
+  if (status === 429) {
+    return { kind: 'HTTP_ERROR', defaultCode: 'RATE_LIMITED', retryable: true };
   }
   if (status === 503) {
     return { kind: 'SERVICE_UNAVAILABLE', defaultCode: 'SERVICE_UNAVAILABLE', retryable: true };
@@ -204,6 +207,16 @@ export async function gm25RequestJson<T>(
     };
   }
 
+  // Never forward session-bound tokens to an absolute path, cross-origin browser URL or injected credential header.
+  if (!path.startsWith('/api/') || /[\\\r\n]/.test(path) ||
+      (context.baseUrl && typeof location !== 'undefined' && (() => {
+        try { return new URL(context.baseUrl, location.origin).origin !== location.origin; }
+        catch { return true; }
+      })()) || Object.keys(extraHeaders ?? {}).some((key) =>
+        /^(authorization|cookie|x-csrf-token|idempotency-key|origin)$/i.test(key))) {
+    return { ok: false, kind: 'FORBIDDEN', status: 403, code: 'UNSAFE_REQUEST',
+      message: 'Unsafe API destination or credential header rejected.', retryable: false };
+  }
   const capturedGen = context.sessionGenRef.current;
   const isMutating = MUTATING_METHODS.has(method);
   const headers: Record<string, string> = {
@@ -252,7 +265,7 @@ export async function gm25RequestJson<T>(
           kind: 'FORBIDDEN',
           status: 0,
           code: 'CSPRNG_UNAVAILABLE',
-          message: err instanceof Error ? err.message : 'CSPRNG unavailable.',
+          message: 'Cryptographic request key unavailable.',
           retryable: false,
         };
       }
@@ -263,7 +276,9 @@ export async function gm25RequestJson<T>(
   let serializedBody: string | undefined;
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
-    serializedBody = JSON.stringify(body);
+    try { serializedBody = JSON.stringify(body); }
+    catch { return { ok: false, kind: 'INVALID_RESPONSE', status: 0, code: 'INVALID_REQUEST_BODY',
+      message: 'Request must be serializable JSON; encode paise as decimal strings.', retryable: false }; }
   }
 
   const base = context.baseUrl ? context.baseUrl.replace(/\/+$/, '') : '';
@@ -274,6 +289,7 @@ export async function gm25RequestJson<T>(
     response = await fetchFn(url, {
       method,
       credentials: 'include',
+      redirect: 'error',
       headers,
       body: serializedBody,
     });
@@ -294,7 +310,7 @@ export async function gm25RequestJson<T>(
       kind: 'OFFLINE',
       status: 0,
       code: 'NETWORK_OFFLINE',
-      message: err instanceof Error ? err.message : 'Network connection unavailable.',
+      message: 'Network connection unavailable.',
       retryable: true,
     };
   }
@@ -328,6 +344,10 @@ export async function gm25RequestJson<T>(
     }
     parsedBody = rawText.trim().length > 0 ? JSON.parse(rawText) : null;
   } catch {
+    if (context.sessionGenRef.current !== capturedGen) {
+      return { ok: false, kind: 'STALE_SESSION', status: response.status,
+        code: 'STALE_SESSION_DROPPED', message: 'Dropped superseded response.', retryable: false, droppedStaleResponse: true };
+    }
     if (!response.ok) {
       const meta = classifyHttpErrorKind(response.status);
       return {
@@ -357,17 +377,15 @@ export async function gm25RequestJson<T>(
       (nestedErr && typeof nestedErr.code === 'string' && nestedErr.code) ||
       (bodyObj && typeof bodyObj.code === 'string' && bodyObj.code) ||
       meta.defaultCode;
-    const errMsg =
-      (nestedErr && typeof nestedErr.message === 'string' && nestedErr.message) ||
-      (bodyObj && typeof bodyObj.message === 'string' && bodyObj.message) ||
-      (bodyObj && typeof bodyObj.error === 'string' && bodyObj.error) ||
-      `Request failed with HTTP ${response.status}.`;
+    // Treat remote messages as untrusted; render a bounded status message rather than echoed PII.
+    const safeCode = /^[A-Z][A-Z0-9_]{0,63}$/.test(errCode) ? errCode : meta.defaultCode;
+    const errMsg = `Request failed with HTTP ${response.status}.`;
 
     return {
       ok: false,
       kind: meta.kind,
       status: response.status,
-      code: errCode,
+      code: safeCode,
       message: errMsg,
       retryable: meta.retryable,
     };

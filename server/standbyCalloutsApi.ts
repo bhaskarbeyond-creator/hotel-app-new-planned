@@ -1499,61 +1499,62 @@ export async function handleStandbyCalloutsRequest(
         if (ev.has_terminal_offer) return { kind: 'OFFER_ALREADY_TERMINAL' as const };
         if (ev.has_terminal_batch) return { kind: 'BATCH_ALREADY_TERMINAL' as const };
 
-        // Create standby claim if pool entry exists and not already claimed
+        // A promotion consumes capacity ONLY after a real, distinct consented swap
+        // can be persisted. All validation precedes claim creation to avoid orphan claims.
+        if (originalAsg.has_attendance || !['OFFERED', 'ACCEPTED'].includes(originalAsg.status) ||
+            !repWorker?.active || !repWorker.verified || !repWorker.user_id || !repWorker.agency_id ||
+            repWorker.user_id === principal.userId || repWorkerId === String(originalAsg.worker_id).toLowerCase() ||
+            repWorker.user_id === origWorker?.user_id) {
+          return { kind: 'REPLACEMENT_NOT_ELIGIBLE' as const };
+        }
+        if (locked.bookingAssignments.some(a => ['OFFERED', 'ACCEPTED'].includes(a.status) &&
+            (String(a.worker_id).toLowerCase() === repWorkerId ||
+             locked.workersById.get(String(a.worker_id).toLowerCase())?.user_id === repWorker.user_id))) {
+          return { kind: 'REPLACEMENT_NOT_ELIGIBLE' as const };
+        }
         let activeClaimId = hint.standby_claim_id ? String(hint.standby_claim_id).toLowerCase() : null;
         if (!activeClaimId && hint.standby_pool_id) {
           const existingClaim = locked.claimRows.find(
-            (cl) => cl.standby_pool_id === String(hint.standby_pool_id).toLowerCase() && cl.status === 'CLAIMED'
+            cl => cl.standby_pool_id === String(hint.standby_pool_id).toLowerCase() && cl.status === 'CLAIMED'
           );
-          if (existingClaim) {
-            activeClaimId = existingClaim.id;
-          } else {
-            activeClaimId = crypto.randomUUID();
-            await c.query(
-              `INSERT INTO atithi_product_v1.standby_claims
-                 (id, tenant_id, standby_pool_id, booking_id, claimed_by_user_id, status, row_version)
-               VALUES ($1, $2, $3, $4, $5, 'CLAIMED', 1)`,
-              [activeClaimId, principal.tenantId, hint.standby_pool_id, bookingId, principal.userId]
-            );
-          }
+          activeClaimId = existingClaim?.id ?? null;
+        }
+        if (activeClaimId && !locked.claimRows.some(cl => cl.id === activeClaimId &&
+            cl.status === 'CLAIMED' && cl.booking_id === bookingId)) {
+          return { kind: 'CLAIM_UNAVAILABLE' as const };
+        }
+        if (locked.swapRows.some(s => ['REQUESTED', 'OFFERED', 'CONSENTED'].includes(String(s.status)) &&
+            (String(s.original_assignment_id).toLowerCase() === targetOrigAsgId ||
+             String(s.replacement_worker_id).toLowerCase() === repWorkerId ||
+             (activeClaimId !== null && String(s.standby_claim_id).toLowerCase() === activeClaimId)))) {
+          return { kind: 'SWAP_ALREADY_ACTIVE' as const };
+        }
+        if (!activeClaimId && hint.standby_pool_id) {
+          activeClaimId = crypto.randomUUID();
+          await c.query(
+            `INSERT INTO atithi_product_v1.standby_claims
+               (id, tenant_id, standby_pool_id, booking_id, claimed_by_user_id, status, row_version)
+             VALUES ($1, $2, $3, $4, $5, 'CLAIMED', 1)`,
+            [activeClaimId, principal.tenantId, hint.standby_pool_id, bookingId, principal.userId]
+          );
         }
 
-        // Record CONSENTED worker_swap_request honoring Maker != Checker
-        let swapRequestId: string | null = null;
-        if (repWorker?.user_id && repWorker.user_id !== principal.userId) {
-          const hasActiveSwap = locked.swapRows.some(
-            (s) =>
-              String(s.original_assignment_id).toLowerCase() === targetOrigAsgId &&
-              ['REQUESTED', 'OFFERED', 'CONSENTED'].includes(String(s.status))
-          );
-          if (!hasActiveSwap) {
-            swapRequestId = crypto.randomUUID();
-            await c.query(
-              `INSERT INTO atithi_product_v1.worker_swap_requests (
-                 tenant_id, id, booking_id, original_assignment_id, standby_claim_id,
-                 replacement_worker_id, requested_by_user_id, decided_by_user_id,
-                 consented_at, reason, status, expected_booking_version,
-                 expected_assignment_version, row_version, expires_at
-               )
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::timestamptz, $10, 'CONSENTED', $11, $12, 1, $13::timestamptz)`,
-              [
-                principal.tenantId,
-                swapRequestId,
-                bookingId,
-                targetOrigAsgId,
-                activeClaimId,
-                repWorkerId,
-                principal.userId,
-                repWorker.user_id,
-                ev.accepted_at,
-                cleanReason,
-                Number(locked.booking.row_version),
-                Number(originalAsg.row_version),
-                new Date(nowMs + 2 * 60 * 60_000).toISOString(),
-              ]
-            );
-          }
-        }
+        const swapRequestId = crypto.randomUUID();
+        await c.query(
+          `INSERT INTO atithi_product_v1.worker_swap_requests (
+             tenant_id, id, booking_id, original_assignment_id, standby_claim_id,
+             replacement_worker_id, requested_by_user_id, decided_by_user_id,
+             consented_at, reason, status, expected_booking_version,
+             expected_assignment_version, row_version, expires_at
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::timestamptz, $10, 'CONSENTED', $11, $12, 1, $13::timestamptz)`,
+          [
+            principal.tenantId, swapRequestId, bookingId, targetOrigAsgId, activeClaimId,
+            repWorkerId, principal.userId, repWorker.user_id, ev.accepted_at, cleanReason,
+            Number(locked.booking.row_version), Number(originalAsg.row_version),
+            new Date(nowMs + 2 * 60 * 60_000).toISOString(),
+          ]
+        );
 
         await c.query(
           `INSERT INTO atithi_product_v1.standby_callout_events (
@@ -1574,7 +1575,10 @@ export async function handleStandbyCalloutsRequest(
             crypto.randomUUID(),
             repWorkerId,
             bookingId,
-            targetOrigAsgId,
+            // Promotion creates a consented swap, not the replacement assignment.
+            // 033b_ requires (tenant, assignment, worker) to match: never link
+            // the replacement worker's signal to the original worker's assignment.
+            null,
             batchId,
             offerId,
             principal.userId,
@@ -1617,6 +1621,12 @@ export async function handleStandbyCalloutsRequest(
         sendErr(res, 403, 'FORBIDDEN', 'Agency does not own both original and replacement workers');
       } else if (outcome.kind === 'VERSION_CONFLICT') {
         sendErr(res, 409, 'VERSION_CONFLICT', 'Booking or assignment row version changed; refresh and retry');
+      } else if (outcome.kind === 'REPLACEMENT_NOT_ELIGIBLE') {
+        sendErr(res, 409, 'REPLACEMENT_NOT_ELIGIBLE', 'Assignment or replacement worker is not eligible');
+      } else if (outcome.kind === 'CLAIM_UNAVAILABLE') {
+        sendErr(res, 409, 'CLAIM_UNAVAILABLE', 'Standby claim belongs to another booking or is no longer active');
+      } else if (outcome.kind === 'SWAP_ALREADY_ACTIVE') {
+        sendErr(res, 409, 'SWAP_ALREADY_ACTIVE', 'A conflicting swap already exists; no capacity was consumed');
       } else if (outcome.kind === 'WORKER_ACCEPT_REQUIRED') {
         sendErr(res, 409, 'WORKER_ACCEPT_REQUIRED', 'Worker must accept offer before promotion');
       } else if (outcome.kind === 'OFFER_ALREADY_TERMINAL') {

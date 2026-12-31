@@ -38,7 +38,7 @@ const SECURITY_INVARIANTS: { title: string; summary: string }[] = [
 ];
 
 /**
- * Public Trust Security (`public.trust.security`):
+ * Public Trust Security (`public.security.architecture`):
  * Transparent security engineering invariants with zero fabricated uptime SLAs or mock audit badges.
  */
 export function PublicTrustSecurityPanel({
@@ -56,7 +56,7 @@ export function PublicTrustSecurityPanel({
       aria-labelledby={titleId}
       aria-describedby={descId}
       data-testid="public-trust-security-panel"
-      data-destination="public.trust.security"
+      data-destination="public.security.architecture"
       className="space-y-4 text-[var(--ao-ink)]"
     >
       <SurfaceCard elevation={1} padding="md" className="space-y-4">
@@ -70,7 +70,7 @@ export function PublicTrustSecurityPanel({
               <StatusPill tone="petrol" label="Fail-Closed Engineering" />
             </div>
             <p id={descId} className="text-xs text-[var(--ao-ink-soft)]">
-              Verified architectural safeguards governing session isolation, offline attendance recovery, and financial disbursement across pan-India hospitality deployments.
+              Proposed architectural safeguards governing session isolation, offline attendance recovery, and financial disbursement across pan-India hospitality deployments.
             </p>
           </div>
           {onRefresh && (

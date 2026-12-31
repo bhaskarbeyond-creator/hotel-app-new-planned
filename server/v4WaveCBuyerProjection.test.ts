@@ -72,7 +72,7 @@ test('[PACK-W118-01] BUYER privacy projection validates cleanly via complianceDo
   assert.equal(pageParse.success, true);
 
   const fetched = await fetchComplianceDocs(
-    'cookie-session-token',
+    'cookie-session',
     { limit: 25, dir: 'desc' },
     async () =>
       makeJsonResponse({
@@ -114,7 +114,7 @@ test('[PACK-W118-02] ADMIN and AGENCY full records remain strictly validated wit
   assert.equal(complianceDocBuyerProjectionSchema.safeParse(baselineFull).success, false);
 
   const fetched = await fetchComplianceDocs(
-    'cookie-session-token',
+    'cookie-session',
     { limit: 25 },
     async () =>
       makeJsonResponse({
@@ -217,7 +217,7 @@ test('[PACK-W118-03] Negative guards: rejects partial ADMIN/AGENCY payloads, unm
 
 test('[PACK-W118-04] fetchComplianceDocs fails closed on malformed partial response and matches waveCApi BUYER contract', async () => {
   const malformed = await fetchComplianceDocs(
-    'cookie-session-token',
+    'cookie-session',
     {},
     async () =>
       makeJsonResponse({

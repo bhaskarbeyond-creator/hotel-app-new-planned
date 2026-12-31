@@ -14,6 +14,8 @@
 export const MAX_OFFLINE_ATTENDANCE_EVENTS = 500;
 export const MIN_RECOMMENDED_OUTAGE_SUPPORT_MS = 20 * 60 * 1000;
 export const MAX_BASEMENT_OUTAGE_WINDOW_MS = 12 * 60 * 60 * 1000;
+// ECMAScript Date requires TimeClip bounds even for safe integers.
+const MAX_VALID_EPOCH_MS = 8_640_000_000_000_000;
 
 export const OFFLINE_ATTENDANCE_ROLES = ['ADMIN', 'BUYER', 'AGENCY', 'WORKER'] as const;
 export type OfflineAttendanceActorRole = (typeof OFFLINE_ATTENDANCE_ROLES)[number];
@@ -277,7 +279,7 @@ export function enqueueOfflineAttendanceEvent(
     );
   }
 
-  if (!Number.isSafeInteger(input.occurredAtMs) || input.occurredAtMs <= 0) {
+  if (!Number.isSafeInteger(input.occurredAtMs) || input.occurredAtMs <= 0 || input.occurredAtMs > MAX_VALID_EPOCH_MS) {
     return failEnqueue(queue, 'INVALID_TIMESTAMP', 'occurredAtMs must be a positive epoch millisecond integer.');
   }
 
@@ -318,6 +320,8 @@ export function enqueueOfflineAttendanceEvent(
     const matchesPayload =
       existingByKey.shiftId === shiftId &&
       existingByKey.workerAlias === workerAlias &&
+      existingByKey.actorRole === role &&
+      existingByKey.offlineElapsedMs === offlineElapsedMs &&
       existingByKey.eventType === eventType &&
       existingByKey.occurredAtMs === input.occurredAtMs &&
       existingByKey.coarseZone === coarseZone;
@@ -432,7 +436,7 @@ export function buildOfflineReplayBatch(
   queue: OfflineAttendanceQueueState,
   opts: { reconnectedAtMs: number; maxBatchSize?: number }
 ): OfflineReplayBatchResult {
-  if (!Number.isSafeInteger(opts.reconnectedAtMs) || opts.reconnectedAtMs <= 0) {
+  if (!Number.isSafeInteger(opts.reconnectedAtMs) || opts.reconnectedAtMs <= 0 || opts.reconnectedAtMs > MAX_VALID_EPOCH_MS) {
     throw new Error('reconnectedAtMs must be a positive epoch millisecond integer.');
   }
   const batchLimit = opts.maxBatchSize ?? queue.maxCapacity;

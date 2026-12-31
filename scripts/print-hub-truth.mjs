@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
  * Read-only CLI reporting exact live V4 Hub manifest, lazy-registry, and slice router truth.
- * Zero external dependencies — Node built-ins only.
+ * Uses the existing locked tsx loader for manifest evaluation.
  * Usage: node scripts/print-hub-truth.mjs
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadManifestDestinations, validateVerificationEvidence } from './check-verification-evidence.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -112,63 +113,22 @@ function parseUnifiedRegistryIds() {
   return unifiedIds;
 }
 
-function parseManifestDestinations() {
-  const manifestSrc = readText('src/navigation/manifest.ts');
-  const results = [];
-  const callRe = /\b(wired|createWiredDestination|planned|deferred|integrationPending)\s*\(/g;
-
-  let match;
-  while ((match = callRe.exec(manifestSrc)) !== null) {
-    const fnName = match[1];
-    const lineStart = manifestSrc.lastIndexOf('\n', match.index) + 1;
-    const prefix = manifestSrc.slice(lineStart, match.index);
-    if (/^\s*(?:const|let|var|export|function)\b/.test(prefix) || /=\s*$/.test(prefix)) {
-      continue;
+async function parseManifestDestinations() {
+  const actual = await loadManifestDestinations(path.join(ROOT, 'src/navigation/manifest.ts'));
+  const validation = validateVerificationEvidence(actual);
+  if (validation.failures.length > 0) throw new Error(validation.failures.join('; '));
+  const seen = new Set();
+  return actual.map((dest) => {
+    if (!SURFACES.includes(dest.surface) || typeof dest.id !== 'string' || seen.has(dest.id)) {
+      throw new Error('Manifest contains a duplicate or invalid destination');
     }
-
-    let i = callRe.lastIndex;
-    let paren = 1;
-    let quote = null;
-    let escaped = false;
-    while (i < manifestSrc.length && paren > 0) {
-      const ch = manifestSrc[i];
-      if (escaped) {
-        escaped = false;
-      } else if (quote) {
-        if (ch === '\\') escaped = true;
-        else if (ch === quote) quote = null;
-      } else if (ch === "'" || ch === '"' || ch === '`') {
-        quote = ch;
-      } else if (ch === '(') {
-        paren += 1;
-      } else if (ch === ')') {
-        paren -= 1;
-      }
-      i += 1;
-    }
-    const argsSrc = manifestSrc.slice(callRe.lastIndex, i - 1);
-    const args = splitTopLevelArgs(argsSrc);
-    if (args.length < 4) continue;
-
-    const surface = unquote(args[0]);
-    if (!SURFACES.includes(surface)) continue;
-    const id = unquote(args[3]);
-    const optionsArg = args[7];
-
-    const isWired = fnName === 'wired' || fnName === 'createWiredDestination';
-    const isExternalGated = fnName === 'deferred' || fnName === 'integrationPending';
-    const isVerified = isWired && hasPassingEvidenceObject(optionsArg);
-
-    results.push({
-      id,
-      surface,
-      isWired,
-      isVerified,
-      isExternalGated,
-    });
-  }
-
-  return results;
+    seen.add(dest.id);
+    return { id: dest.id, surface: dest.surface,
+      isWired: dest.deliveryStatus === 'WIRED',
+      isVerified: dest.verificationStatus === 'VERIFIED',
+      isExternalGated: dest.capabilityStatus === 'DEFERRED',
+      integrationPending: dest.deliveryStatus === 'INTEGRATION_PENDING' };
+  });
 }
 
 function inspectRouterStatus() {
@@ -208,6 +168,8 @@ function inspectRouterStatus() {
     } else if (hasLegacy) {
       status = 'LEGACY_PREFIX_ONLY';
       legacyMountedOnly += 1;
+    } else {
+      missingFromServer += 1;
     }
 
     slices[def.key] = {
@@ -228,9 +190,9 @@ function inspectRouterStatus() {
   };
 }
 
-function buildTruthSnapshot() {
+async function buildTruthSnapshot() {
   const unifiedIds = parseUnifiedRegistryIds();
-  const destinations = parseManifestDestinations();
+  const destinations = await parseManifestDestinations();
 
   const byRole = {};
   for (const surface of SURFACES) {
@@ -241,6 +203,7 @@ function buildTruthSnapshot() {
       stub: 0,
       externalGated: 0,
       unifiedLazyBound: 0,
+      integrationPending: 0,
     };
   }
 
@@ -250,6 +213,7 @@ function buildTruthSnapshot() {
   let stub = 0;
   let externalGated = 0;
   let unifiedLazyBound = 0;
+  let integrationPending = 0;
 
   for (const dest of destinations) {
     const roleBucket = byRole[dest.surface];
@@ -266,6 +230,8 @@ function buildTruthSnapshot() {
       stub += 1;
       roleBucket.stub += 1;
     }
+
+    if (dest.integrationPending) { integrationPending += 1; roleBucket.integrationPending += 1; }
 
     if (dest.isVerified) {
       verified += 1;
@@ -285,9 +251,10 @@ function buildTruthSnapshot() {
     stub,
     externalGated,
     unifiedLazyBound,
+    integrationPending,
     byRole,
     routerStatus: inspectRouterStatus(),
   };
 }
 
-process.stdout.write(`${JSON.stringify(buildTruthSnapshot(), null, 2)}\n`);
+process.stdout.write(`${JSON.stringify(await buildTruthSnapshot(), null, 2)}\n`);

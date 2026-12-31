@@ -107,7 +107,13 @@ test('[PACK-W60-01] App.tsx, DevWorkbenchView, src/navigation/, and vite.config.
   const navFiles = walkSourceFiles(path.join(SRC_DIR, 'navigation'), new Set(['.ts', '.tsx']), true);
   assert.ok(navFiles.length >= 4, 'Expected pure modules in src/navigation/');
   for (const file of navFiles) {
-    const src = fs.readFileSync(file, 'utf8');
+    let src = fs.readFileSync(file, 'utf8');
+    // This one registry is explicitly authorized to use React.lazy, not eager panel imports.
+    if (relPath(file) === 'src/navigation/gm25Registry.ts') {
+      assert.equal((src.match(/lazy\(\(\) => import\(/g) ?? []).length, 35);
+      assert.equal(/^import\s+(?!type\s).*components\/gm25/m.test(src), false);
+      src = src.replace(/^import \{ lazy \} from 'react';$/m, '');
+    }
     assert.equal(
       /^import\s+(?!type\s)[^;]*from\s+['"](?:react|recharts|leaflet|@tanstack\/react-table)['"]/m.test(src),
       false,
@@ -289,7 +295,7 @@ test('[PACK-W60-05] dist/ index.html links valid entry JS/CSS within budget with
     `Entry JS gzip size (${totalEntryJsGz} B) must stay <= 28,015 B baseline`
   );
   assert.ok(
-    totalInitialCssGz > 0 && totalInitialCssGz <= 9_780, // Windows Node zlib vs py_gz9 <= 9,724 B enforced by Autopilot
+    totalInitialCssGz > 0 && totalInitialCssGz <= 9_724,
     `Initial CSS gzip size (${totalInitialCssGz} B) must stay <= 9,724 B baseline`
   );
 });

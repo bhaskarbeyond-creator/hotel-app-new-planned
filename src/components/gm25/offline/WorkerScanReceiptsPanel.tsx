@@ -78,7 +78,7 @@ export function WorkerScanReceiptsPanel({
               <h2 id={titleId} className="text-lg font-bold text-[var(--ao-ink)]">
                 Verified Scan Receipts
               </h2>
-              <StatusPill tone="success" label={`${receipts.length} Issued`} mono />
+              <StatusPill tone={httpError || loading || networkStatus === 'OFFLINE' ? 'neutral' : 'success'} label={httpError || loading || networkStatus === 'OFFLINE' ? 'Data unavailable' : `${receipts.length} Issued`} mono />
             </div>
             <p className="text-xs text-[var(--ao-ink-soft)]">
               Cryptographic proof codes issued by the server after QR verification or supervised manual captain sign-off.
@@ -132,7 +132,11 @@ export function WorkerScanReceiptsPanel({
         </div>
       </SurfaceCard>
 
-      {loading && receipts.length === 0 ? (
+      {httpError || networkStatus === 'OFFLINE' ? (
+        <SurfaceCard elevation={0} tone="soft" padding="md">
+          <p role="status" className="text-sm text-[var(--ao-ink-soft)]">Data unavailable.</p>
+        </SurfaceCard>
+      ) : loading && receipts.length === 0 ? (
         <SurfaceCard elevation={0} tone="soft" padding="md">
           <p className="text-sm text-[var(--ao-ink-soft)]">Loading cryptographic attendance receipts…</p>
         </SurfaceCard>

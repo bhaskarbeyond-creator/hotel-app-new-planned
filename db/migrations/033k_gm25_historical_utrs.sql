@@ -69,8 +69,7 @@ CREATE POLICY pol_gm25_historical_utrs_insert
 CREATE OR REPLACE FUNCTION prevent_gm25_historical_utrs_mutation()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
   RAISE EXCEPTION 'gm25_historical_utrs is append-only; % is forbidden', TG_OP
@@ -97,6 +96,11 @@ BEGIN
 END $$;
 
 -- ============================================================================
+DROP TRIGGER IF EXISTS trg_gm25_historical_utrs_no_truncate ON gm25_historical_utrs;
+CREATE TRIGGER trg_gm25_historical_utrs_no_truncate
+  BEFORE TRUNCATE ON gm25_historical_utrs
+  FOR EACH STATEMENT EXECUTE FUNCTION prevent_gm25_historical_utrs_mutation();
+
 -- Least-Privilege Runtime Grants (SELECT & INSERT ONLY — Zero UPDATE / DELETE)
 -- ============================================================================
 REVOKE ALL ON TABLE gm25_historical_utrs FROM PUBLIC;

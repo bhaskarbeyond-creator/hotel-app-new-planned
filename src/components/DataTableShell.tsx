@@ -124,7 +124,7 @@ export function DataTableShell<TData extends object>({
       )}
 
       <div className="border border-[var(--ao-border)] rounded-[var(--ao-radius-card)] overflow-hidden bg-[var(--ao-surface)]">
-        <div className="overflow-x-auto">
+        <div role="region" aria-label={ariaLabel} tabIndex={0} className="ao-focus overflow-x-auto">
           <table aria-label={ariaLabel} className="w-full text-left border-collapse text-xs">
             <thead>
               {table.getHeaderGroups().map((headerGroup) => (

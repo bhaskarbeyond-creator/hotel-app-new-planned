@@ -147,8 +147,10 @@ test('[PACK-W138-06] Enforces CHECK (worker_fee_paise = 0) on every table with w
 
 test('[PACK-W138-07] Enforces required UNIQUE constraints on idempotency_key, utr_reference, and (tenant_id, booking_id, seq)', () => {
   const webhookBody = extractCreateTableBody('gm25_webhook_idempotency');
-  assert.match(webhookBody, /UNIQUE\s*\(\s*idempotency_key\s*\)/i);
-  assert.match(webhookBody, /UNIQUE\s*\(\s*utr_reference\s*\)/i);
+  assert.match(webhookBody, /UNIQUE\s*\(\s*tenant_id\s*,\s*idempotency_key\s*\)/i);
+  assert.doesNotMatch(webhookBody, /UNIQUE\s*\(\s*idempotency_key\s*\)/i);
+  assert.match(webhookBody, /UNIQUE\s*\(\s*tenant_id\s*,\s*utr_reference\s*\)/i);
+  assert.doesNotMatch(webhookBody, /UNIQUE\s*\(\s*utr_reference\s*\)/i);
   assert.match(
     webhookBody,
     /UNIQUE\s*\(\s*tenant_id\s*,\s*provider\s*,\s*utr_reference\s*,\s*idempotency_key\s*\)/i
@@ -158,7 +160,7 @@ test('[PACK-W138-07] Enforces required UNIQUE constraints on idempotency_key, ut
   assert.match(intakeBody, /UNIQUE\s*\(\s*idempotency_key\s*\)/i);
 
   const recoveryBody = extractCreateTableBody('gm25_supervised_offline_recoveries');
-  assert.match(recoveryBody, /UNIQUE\s*\(\s*idempotency_key\s*\)/i);
+  assert.doesNotMatch(recoveryBody, /UNIQUE\s*\(\s*idempotency_key\s*\)/i);
   assert.match(recoveryBody, /UNIQUE\s*\(\s*tenant_id\s*,\s*idempotency_key\s*\)/i);
 
   const ledgerBody = extractCreateTableBody('gm25_event_ledger_chain');
@@ -249,12 +251,12 @@ test('[PACK-W138-12] Column-name alignment: every INSERT column in gm25SqlBuilde
   const tableMap: Array<{ builderTable: string; ddlTable: string }> = [
     { builderTable: 'gm25_webhook_idempotency', ddlTable: 'gm25_webhook_idempotency' },
     { builderTable: 'gm25_public_intake_submissions', ddlTable: 'gm25_public_intake_submissions' },
-    { builderTable: 'gm25_hash_ledger_events', ddlTable: 'gm25_event_ledger_chain' },
-    { builderTable: 'gm25_supervised_recoveries', ddlTable: 'gm25_supervised_offline_recoveries' },
+    { builderTable: 'gm25_event_ledger_chain', ddlTable: 'gm25_event_ledger_chain' },
+    { builderTable: 'gm25_supervised_offline_recoveries', ddlTable: 'gm25_supervised_offline_recoveries' },
   ];
 
   for (const { builderTable, ddlTable } of tableMap) {
-    const insertRegex = new RegExp(`INSERT\\s+INTO\\s+${builderTable}\\s*\\(([\\s\\S]*?)\\)\\s*VALUES`, 'i');
+    const insertRegex = new RegExp(`INSERT\\s+INTO\\s+public\\.${builderTable}\\s*\\(([\\s\\S]*?)\\)\\s*VALUES`, 'i');
     const match = BUILDERS_SRC.match(insertRegex);
     assert.ok(match, `Could not find INSERT column list for ${builderTable} in gm25SqlBuilders.ts`);
 
@@ -277,9 +279,9 @@ test('[PACK-W138-13] Column-name alignment: every SELECT & UPDATE column on seat
   const ddlColumns = extractColumnNames(extractCreateTableBody('gm25_seat_swap_cas'));
 
   const selectMatch = BUILDERS_SRC.match(
-    /`\s*SELECT\s+([^`]*?)\s+FROM\s+gm25_seat_assignments\b/i
+    /`\s*SELECT\s+([^`]*?)\s+FROM\s+public\.gm25_seat_swap_cas\b/i
   );
-  assert.ok(selectMatch, 'Expected SELECT column list for gm25_seat_assignments in gm25SqlBuilders.ts');
+  assert.ok(selectMatch, 'Expected SELECT column list for gm25_seat_swap_cas in gm25SqlBuilders.ts');
 
   const selectedCols = selectMatch[1]
     .split(',')
@@ -291,9 +293,9 @@ test('[PACK-W138-13] Column-name alignment: every SELECT & UPDATE column on seat
   }
 
   const updateMatch = BUILDERS_SRC.match(
-    /UPDATE\s+gm25_seat_assignments\s+SET\s+([\s\S]*?)\s+WHERE\s+/i
+    /UPDATE\s+public\.gm25_seat_swap_cas\s+SET\s+([\s\S]*?)\s+WHERE\s+/i
   );
-  assert.ok(updateMatch, 'Expected UPDATE SET clause for gm25_seat_assignments in gm25SqlBuilders.ts');
+  assert.ok(updateMatch, 'Expected UPDATE SET clause for gm25_seat_swap_cas in gm25SqlBuilders.ts');
   for (const assignment of updateMatch[1].split(',')) {
     const col = assignment.split('=')[0].trim().toLowerCase();
     assert.ok(ddlColumns.has(col), `UPDATE SET column "${col}" missing from gm25_seat_swap_cas`);

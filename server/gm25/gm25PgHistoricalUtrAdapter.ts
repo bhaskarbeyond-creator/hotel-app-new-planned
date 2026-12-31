@@ -61,14 +61,14 @@ SELECT
   amount_paise::text AS amount_paise,
   worker_fee_paise::text AS worker_fee_paise,
   created_at
-FROM gm25_historical_utrs
+FROM public.gm25_historical_utrs
 WHERE tenant_id = $1
   AND normalized_utr = $2
 LIMIT 1;
 `.trim();
 
 export const SQL_INSERT_033K_HISTORICAL_UTR = `
-INSERT INTO gm25_historical_utrs (
+INSERT INTO public.gm25_historical_utrs (
   tenant_id,
   normalized_utr,
   settlement_id,
@@ -76,6 +76,7 @@ INSERT INTO gm25_historical_utrs (
   amount_paise,
   worker_fee_paise
 ) VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (tenant_id, normalized_utr) DO NOTHING
 RETURNING
   tenant_id,
   normalized_utr,
@@ -148,6 +149,7 @@ export function parseStrictNonNegativePaise(value: unknown, fieldName: string): 
         `Field "${fieldName}" must be >= 0 paise.`
       );
     }
+    if (value > 9223372036854775807n) throw new Gm25PgHistoricalUtrError(422, 'INVALID_PAISE_VALUE', 'Paise outside PostgreSQL BIGINT range.');
     return value;
   }
 
@@ -160,7 +162,7 @@ export function parseStrictNonNegativePaise(value: unknown, fieldName: string): 
         `Field "${fieldName}" must be a non-negative integer string or bigint.`
       );
     }
-    return BigInt(trimmed);
+    return parseStrictNonNegativePaise(BigInt(trimmed), fieldName);
   }
 
   throw new Gm25PgHistoricalUtrError(
@@ -398,6 +400,9 @@ export class Gm25PgHistoricalUtrAdapter implements HistoricalUtrIndex {
   ): Promise<Settled033kUtrRow | null> {
     const cleanTenant = normalizeStrictTenantId(tenantId);
     const normalizedUtr = normalizeStrictUtr(utrReference);
+    if (!txClient && this.bindTenantRlsOnWrite) {
+      return this.withTenantRlsTransaction(cleanTenant, client => this.getSettledUtr(cleanTenant, normalizedUtr, client));
+    }
     const client = txClient ?? this.requirePool();
 
     const res = await client.query<Raw033kRow>(SQL_SELECT_033K_HISTORICAL_UTR, [
@@ -447,11 +452,11 @@ export class Gm25PgHistoricalUtrAdapter implements HistoricalUtrIndex {
 
         const inserted = res.rows[0];
         if (!inserted) {
-          throw new Gm25PgHistoricalUtrError(
-            500,
-            'PG_INSERT_EMPTY_RESULT',
-            'PostgreSQL INSERT RETURNING returned no rows.'
-          );
+          const existingRecord = await this.getSettledUtr(cleanTenant, normalizedUtr, client);
+          if (!existingRecord) throw new Gm25PgHistoricalUtrError(500, 'PG_INSERT_EMPTY_RESULT', 'Conflicting UTR row not visible.');
+          return Object.freeze({ ok: false, status: 409, code: 'DUPLICATE_UTR', existingRecord,
+            message: 'Duplicate UTR already recorded for tenant.' });
+
         }
 
         return Object.freeze({
@@ -474,7 +479,7 @@ export class Gm25PgHistoricalUtrAdapter implements HistoricalUtrIndex {
             status: 409,
             code: 'DUPLICATE_UTR',
             existingRecord,
-            message: `Duplicate UTR ${normalizedUtr} already recorded for tenant ${cleanTenant}.`,
+            message: `Duplicate UTR already recorded for tenant.`,
           });
         }
         throw err;

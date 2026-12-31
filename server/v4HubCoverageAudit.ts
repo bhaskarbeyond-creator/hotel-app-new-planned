@@ -28,6 +28,7 @@ export interface RoleCoverageSummary {
   readonly stub: number;
   readonly externalGated: number;
   readonly unifiedLazyBound: number;
+  integrationPending: number;
 }
 
 export interface HubCoverageAuditSummary {
@@ -37,6 +38,7 @@ export interface HubCoverageAuditSummary {
   readonly stub: number;
   readonly externalGated: number;
   readonly unifiedLazyBound: number;
+  integrationPending: number;
   readonly unverifiedClaims: readonly string[];
   readonly byRole: Readonly<Record<AppSurface, RoleCoverageSummary>>;
 }
@@ -48,6 +50,7 @@ interface MutableRoleSummary {
   stub: number;
   externalGated: number;
   unifiedLazyBound: number;
+  integrationPending: number;
 }
 
 export function hasValidStructuredVerificationEvidence(
@@ -55,7 +58,7 @@ export function hasValidStructuredVerificationEvidence(
 ): boolean {
   return (
     dest.verificationStatus === 'VERIFIED' &&
-    isPassingVerificationEvidence(dest.evidence)
+    isPassingVerificationEvidence(dest.evidence, dest.id) && dest.evidenceRef === dest.evidence.ref && dest.capabilityStatus === 'API_READY' && dest.deliveryStatus === 'WIRED'
   );
 }
 
@@ -67,6 +70,7 @@ function createEmptyRoleSummary(): MutableRoleSummary {
     stub: 0,
     externalGated: 0,
     unifiedLazyBound: 0,
+    integrationPending: 0,
   };
 }
 
@@ -91,6 +95,7 @@ export function computeHubCoverageAudit(
   let stub = 0;
   let externalGated = 0;
   let unifiedLazyBound = 0;
+  let integrationPending = 0;
   const unverifiedClaims: string[] = [];
 
   for (const mod of modules) {
@@ -105,8 +110,7 @@ export function computeHubCoverageAudit(
         wired += 1;
         roleBucket.wired += 1;
       } else if (
-        dest.capabilityStatus === 'DEFERRED' ||
-        dest.deliveryStatus === 'INTEGRATION_PENDING'
+        dest.capabilityStatus === 'DEFERRED'
       ) {
         externalGated += 1;
         roleBucket.externalGated += 1;
@@ -115,6 +119,7 @@ export function computeHubCoverageAudit(
         roleBucket.stub += 1;
       }
 
+      if (dest.deliveryStatus === 'INTEGRATION_PENDING') { integrationPending += 1; roleBucket.integrationPending += 1; }
       if (dest.verificationStatus === 'VERIFIED') {
         if (hasValidStructuredVerificationEvidence(dest)) {
           verified += 1;
@@ -138,6 +143,7 @@ export function computeHubCoverageAudit(
     stub,
     externalGated,
     unifiedLazyBound,
+    integrationPending,
     unverifiedClaims,
     byRole: byRoleMutable,
   };

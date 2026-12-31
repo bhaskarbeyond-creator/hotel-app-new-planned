@@ -2,8 +2,8 @@
  * AtithiOps V4 — GM25 Atomic Settlement & Historical UTR Service
  *
  * Closes two-table UTR atomicity gaps & PostgreSQL 25P02 aborted-tx poisoning:
- *   - Runs webhook receipt (`gm25_settlement_webhooks`), settlement ledger
- *     (`gm25_settlements`), and historical UTR archive (`"033k_gm25_historical_utrs"`)
+ *   - Runs webhook receipt (`public.gm25_tax_reconciliation_webhooks`), settlement ledger
+ *     (`public.gm25_tax_reconciliations`), and historical UTR archive (`public.gm25_historical_utrs`)
  *     inside ONE shared atomic PostgreSQL transaction on a single checked-out client:
  *       BEGIN -> SELECT set_config('app.tenant_id', $1, true)
  *       -> SAVEPOINT -> INSERTs -> RELEASE SAVEPOINT -> COMMIT
@@ -311,7 +311,7 @@ export function buildInsertSettlementWebhookSql(params: {
 }): ParameterizedSqlQuery {
   return buildQuery(
     `
-INSERT INTO gm25_settlement_webhooks (
+INSERT INTO public.gm25_tax_reconciliation_webhooks (
   tenant_id,
   webhook_id,
   settlement_id,
@@ -365,7 +365,7 @@ export function buildInsertSettlementSql(params: {
 }): ParameterizedSqlQuery {
   return buildQuery(
     `
-INSERT INTO gm25_settlements (
+INSERT INTO public.gm25_tax_reconciliations (
   tenant_id,
   settlement_id,
   booking_id,
@@ -425,25 +425,21 @@ export function buildInsertHistoricalUtrSql(params: {
 }): ParameterizedSqlQuery {
   return buildQuery(
     `
-INSERT INTO "033k_gm25_historical_utrs" (
+INSERT INTO public.gm25_historical_utrs (
   tenant_id,
-  utr_reference,
+  normalized_utr,
   settlement_id,
-  webhook_id,
-  provider,
   amount_paise,
   worker_fee_paise,
-  recorded_at
+  settled_at
 )
-VALUES ($1, $2, $3, $4, $5, $6::BIGINT, $7::BIGINT, $8::TIMESTAMPTZ)
-RETURNING tenant_id, utr_reference, settlement_id;
+VALUES ($1, $2, $3, $4::BIGINT, $5::BIGINT, $6::TIMESTAMPTZ)
+RETURNING tenant_id, normalized_utr AS utr_reference, settlement_id;
     `,
     [
       params.tenantId,
       params.utrReference,
       params.settlementId,
-      params.webhookId,
-      params.provider,
       params.netPayablePaise,
       params.workerFeePaise,
       params.recordedAtIso,
@@ -461,14 +457,14 @@ export function buildLookupExistingUtrSql(params: {
 SELECT
   w.webhook_id,
   s.settlement_id,
-  (h.utr_reference IS NOT NULL) AS historical_utr_present
-FROM "033k_gm25_historical_utrs" AS h
-LEFT JOIN gm25_settlements AS s
-  ON s.tenant_id = h.tenant_id AND s.utr_reference = h.utr_reference
-LEFT JOIN gm25_settlement_webhooks AS w
-  ON w.tenant_id = h.tenant_id AND (w.utr_reference = h.utr_reference OR w.idempotency_key = $3)
+  (h.normalized_utr IS NOT NULL) AS historical_utr_present
+FROM public.gm25_historical_utrs AS h
+LEFT JOIN public.gm25_tax_reconciliations AS s
+  ON s.tenant_id::text = h.tenant_id AND s.utr_reference = h.normalized_utr
+LEFT JOIN public.gm25_tax_reconciliation_webhooks AS w
+  ON w.tenant_id::text = h.tenant_id AND (w.utr_reference = h.normalized_utr OR w.idempotency_key = $3)
 WHERE h.tenant_id = $1
-  AND h.utr_reference = $2
+  AND h.normalized_utr = $2
 LIMIT 1;
     `,
     [params.tenantId, params.utrReference, params.idempotencyKey]
@@ -485,8 +481,8 @@ export function buildLookupExistingWebhookOrSettlementSql(params: {
 SELECT
   w.webhook_id,
   s.settlement_id
-FROM gm25_settlement_webhooks AS w
-LEFT JOIN gm25_settlements AS s
+FROM public.gm25_tax_reconciliation_webhooks AS w
+LEFT JOIN public.gm25_tax_reconciliations AS s
   ON s.tenant_id = w.tenant_id AND s.utr_reference = w.utr_reference
 WHERE w.tenant_id = $1
   AND (w.utr_reference = $2 OR w.idempotency_key = $3)
@@ -497,8 +493,8 @@ LIMIT 1;
 }
 
 /**
- * Atomically executes webhook settlement (`gm25_settlement_webhooks` + `gm25_settlements`)
- * and historical UTR archive insert (`"033k_gm25_historical_utrs"`) in ONE PostgreSQL transaction
+ * Atomically executes webhook settlement (`public.gm25_tax_reconciliation_webhooks` + `public.gm25_tax_reconciliations`)
+ * and historical UTR archive insert (`public.gm25_historical_utrs`) in ONE PostgreSQL transaction
  * using `set_config('app.tenant_id', $1, true)` + `SAVEPOINT` / `ROLLBACK TO SAVEPOINT` on `23505`.
  */
 export async function executeAtomicSettlement(

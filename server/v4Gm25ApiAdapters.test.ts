@@ -701,3 +701,24 @@ test('PACK-W128-16: sessionGenRef bumps mid-body-read drop response and resolveC
   assert.equal(sentCsrf, 'dynamic_csrf_token_01');
 });
 
+
+
+test('GM25 one-shot: unsafe headers/paths, malformed JSON and remote tainted errors fail closed', async () => {
+  const ref = createSessionGenRef();
+  let fetched = 0;
+  const context = { sessionGenRef: ref, csrfToken: 'synthetic-fixture', fetchImpl: async () => {
+    fetched++; return jsonResponse({ code: 'RATE_LIMITED', message: 'Private upstream metadata' }, 429);
+  } };
+  const validateResponse = (raw: unknown) => ({ ok: true as const, data: raw });
+  const unsafe = await gm25RequestJson({ method: 'GET', path: '//untrusted.invalid/api', context, validateResponse });
+  assert.equal(unsafe.ok, false);
+  const headers = await gm25RequestJson({ method: 'POST', path: '/api/v1/test', context, extraHeaders: { Authorization: 'invalid' }, validateResponse });
+  assert.equal(headers.ok, false);
+  const bad = await gm25RequestJson({ method: 'POST', path: '/api/v1/test', context, body: { amount: 2n }, validateResponse });
+  assert.equal(bad.ok, false);
+  assert.equal(fetched, 0);
+  const limited = await gm25RequestJson({ method: 'GET', path: '/api/v1/test', context, validateResponse });
+  assert.equal(limited.ok, false);
+  if (!limited.ok) { assert.equal(limited.status, 429); assert.equal(limited.retryable, true);
+    assert.equal(limited.message.includes('Private upstream metadata'), false); }
+});

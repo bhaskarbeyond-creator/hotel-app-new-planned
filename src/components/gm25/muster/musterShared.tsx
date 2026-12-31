@@ -93,8 +93,8 @@ export function formatMusterInr(paise: bigint | number | null | undefined): stri
   const wholePaise =
     typeof paise === 'bigint'
       ? paise
-      : Number.isFinite(paise)
-        ? BigInt(Number.isInteger(paise) ? paise : Math.round(paise))
+      : Number.isSafeInteger(paise)
+        ? BigInt(paise)
         : null;
   if (wholePaise === null) return 'Not available';
 

@@ -1,3 +1,4 @@
+import { scrubGm25Text } from './gm25PiiScrubberMiddleware';
 /**
  * AtithiOps V4 — GM25 Live PostgreSQL Repositories & Strictly Parameterized ($1..$n) SQL Builders
  * (Zero String Interpolation · Fail-Closed 503 DB_UNCONFIGURED · Strict BigInt Paise · ₹0 Worker Fee · Mandatory Tenant Scoping)
@@ -177,11 +178,11 @@ export function validateSafeEntityId(value: unknown, fieldName: string): string 
  */
 export function parseStrictPaiseBigInt(raw: unknown, fieldName: string): bigint {
   if (typeof raw === 'bigint') {
-    if (raw < 0n) {
+    if (raw < 0n || raw > 9223372036854775807n) {
       throw new Gm25PgRepositoryError(
         422,
         'INVALID_PAISE_AMOUNT',
-        `${fieldName} must be non-negative bigint paise.`
+        `${fieldName} must be non-negative PostgreSQL BIGINT paise.`
       );
     }
     return raw;
@@ -196,7 +197,7 @@ export function parseStrictPaiseBigInt(raw: unknown, fieldName: string): bigint 
         `${fieldName} must be a canonical base-10 integer decimal string (floats/negatives forbidden).`
       );
     }
-    return BigInt(trimmed);
+    return parseStrictPaiseBigInt(BigInt(trimmed), fieldName);
   }
 
   throw new Gm25PgRepositoryError(
@@ -239,8 +240,8 @@ async function withOptionalTransaction<T>(
   fn: (tx: PgQueryableClient) => Promise<T>
 ): Promise<T> {
   if (typeof pool.connect !== 'function') {
-    if (setTenantRlsContext && tenantId !== null) {
-      await pool.query(GM25_SQL_LITERALS.SET_TENANT_RLS, [tenantId]);
+    if (setTenantRlsContext) {
+      throw new Gm25PgRepositoryError(503, 'DB_TRANSACTION_REQUIRED', 'A dedicated pooled transaction is required for RLS.');
     }
     return fn(pool);
   }
@@ -249,8 +250,8 @@ async function withOptionalTransaction<T>(
   let releaseErr: Error | undefined;
   try {
     await client.query(GM25_SQL_LITERALS.BEGIN_TX);
-    if (setTenantRlsContext && tenantId !== null) {
-      await client.query(GM25_SQL_LITERALS.SET_TENANT_RLS, [tenantId]);
+    if (setTenantRlsContext) {
+      await client.query(GM25_SQL_LITERALS.SET_TENANT_RLS, [tenantId ?? '']);
     }
     const result = await fn(client);
     await client.query(GM25_SQL_LITERALS.COMMIT_TX);
@@ -278,7 +279,7 @@ export const GM25_SQL_LITERALS = Object.freeze({
   SET_TENANT_RLS: "SELECT set_config('app.tenant_id', $1, true)",
 
   INSERT_DEMO_REQUEST: `
-    INSERT INTO gm25_public_demo_requests (
+    INSERT INTO public.gm25_public_demo_requests (
       reference_id,
       tenant_id,
       destination,
@@ -292,7 +293,6 @@ export const GM25_SQL_LITERALS = Object.freeze({
       created_at_ms
     )
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-    RETURNING reference_id
   `.trim(),
 
   LIST_DEMO_REQUESTS_BY_TENANT: `
@@ -308,7 +308,7 @@ export const GM25_SQL_LITERALS = Object.freeze({
       estimated_headcount,
       rate_limit_bucket_key,
       created_at_ms
-    FROM gm25_public_demo_requests
+    FROM public.gm25_public_demo_requests
     WHERE tenant_id = $1
     ORDER BY created_at_ms DESC
     LIMIT $2
@@ -327,14 +327,14 @@ export const GM25_SQL_LITERALS = Object.freeze({
       estimated_headcount,
       rate_limit_bucket_key,
       created_at_ms
-    FROM gm25_public_demo_requests
+    FROM public.gm25_public_demo_requests
     WHERE tenant_id = $1
       AND reference_id = $2
     LIMIT 1
   `.trim(),
 
   INSERT_SUPPORT_TICKET: `
-    INSERT INTO gm25_public_support_tickets (
+    INSERT INTO public.gm25_public_support_tickets (
       reference_id,
       tenant_id,
       destination,
@@ -348,7 +348,6 @@ export const GM25_SQL_LITERALS = Object.freeze({
       created_at_ms
     )
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-    RETURNING reference_id
   `.trim(),
 
   GET_SUPPORT_TICKET_BY_REFERENCE: `
@@ -364,7 +363,7 @@ export const GM25_SQL_LITERALS = Object.freeze({
       reporter_email_masked,
       rate_limit_bucket_key,
       created_at_ms
-    FROM gm25_public_support_tickets
+    FROM public.gm25_public_support_tickets
     WHERE tenant_id = $1
       AND reference_id = $2
     LIMIT 1
@@ -383,7 +382,7 @@ export const GM25_SQL_LITERALS = Object.freeze({
       amount_paise,
       worker_fee_paise,
       updated_at_ms
-    FROM gm25_settlement_webhooks
+    FROM public.gm25_settlement_webhooks
     WHERE tenant_id = $1
       AND (idempotency_key = $2 OR utr_reference = $3)
     LIMIT 2
@@ -401,14 +400,14 @@ export const GM25_SQL_LITERALS = Object.freeze({
       state,
       version,
       updated_at_ms
-    FROM gm25_settlements
+    FROM public.gm25_settlements
     WHERE tenant_id = $1
       AND settlement_id = $2
     LIMIT 1
   `.trim(),
 
   INSERT_SETTLEMENT_INITIAL: `
-    INSERT INTO gm25_settlements (
+    INSERT INTO public.gm25_settlements (
       tenant_id,
       settlement_id,
       payee_id,
@@ -426,7 +425,7 @@ export const GM25_SQL_LITERALS = Object.freeze({
   `.trim(),
 
   UPDATE_SETTLEMENT_CAS: `
-    UPDATE gm25_settlements
+    UPDATE public.gm25_settlements
     SET
       state = $1,
       utr_reference = $2,
@@ -442,7 +441,7 @@ export const GM25_SQL_LITERALS = Object.freeze({
   `.trim(),
 
   INSERT_WEBHOOK_RECORD: `
-    INSERT INTO gm25_settlement_webhooks (
+    INSERT INTO public.gm25_settlement_webhooks (
       ledger_event_id,
       tenant_id,
       provider,
@@ -470,7 +469,7 @@ export const GM25_SQL_LITERALS = Object.freeze({
     SELECT
       seq,
       entry_hash
-    FROM gm25_event_ledger
+    FROM public.gm25_event_ledger
     WHERE tenant_id = $1
       AND booking_id = $2
     ORDER BY seq DESC
@@ -478,7 +477,7 @@ export const GM25_SQL_LITERALS = Object.freeze({
   `.trim(),
 
   INSERT_LEDGER_ENTRY: `
-    INSERT INTO gm25_event_ledger (
+    INSERT INTO public.gm25_event_ledger (
       tenant_id,
       seq,
       event_id,
@@ -546,7 +545,7 @@ export const GM25_SQL_LITERALS = Object.freeze({
       payload_hash,
       prev_hash,
       entry_hash
-    FROM gm25_event_ledger
+    FROM public.gm25_event_ledger
     WHERE tenant_id = $1
       AND booking_id = $2
     ORDER BY seq ASC
@@ -566,11 +565,11 @@ export function buildInsertDemoRequestSql(params: {
       params.referenceId,
       params.tenantId,
       params.projection.destination,
-      params.input.venueName,
+      scrubGm25Text(params.input.venueName),
       params.input.city,
       params.projection.corridor,
       params.projection.contactEmailMasked,
-      params.input.shiftFocus,
+      scrubGm25Text(params.input.shiftFocus),
       params.input.estimatedHeadcount ?? null,
       params.projection.rateLimitBucketKey,
       params.createdAtMs,
@@ -594,8 +593,8 @@ export function buildInsertSupportTicketSql(params: {
       params.input.channel,
       params.input.city,
       params.projection.corridor,
-      params.input.subject,
-      params.input.message,
+      scrubGm25Text(params.input.subject),
+      scrubGm25Text(params.input.message),
       params.projection.contactEmailMasked,
       params.projection.rateLimitBucketKey,
       params.createdAtMs,
@@ -698,15 +697,14 @@ export class Gm25PublicIntakeRepository implements IGm25PublicIntakeRepository {
         this.setTenantRlsContext,
         (tx) => tx.query<{ reference_id: string }>(query.text, query.values)
       );
-      const insertedRef = res.rows[0]?.reference_id;
-      if (typeof insertedRef !== 'string' || insertedRef.length === 0) {
+      if (res.rowCount !== 1) {
         throw new Gm25PgRepositoryError(
           500,
           'INSERT_RETURNED_EMPTY',
-          'Database insert for demo request returned no reference_id.'
+          'Database insert for demo request did not persist exactly one row.'
         );
       }
-      return { referenceId: insertedRef };
+      return { referenceId };
     } catch (err) {
       mapPgConflictOrThrow(err, 'Demo request reference conflict.');
     }
@@ -739,15 +737,14 @@ export class Gm25PublicIntakeRepository implements IGm25PublicIntakeRepository {
         this.setTenantRlsContext,
         (tx) => tx.query<{ reference_id: string }>(query.text, query.values)
       );
-      const insertedRef = res.rows[0]?.reference_id;
-      if (typeof insertedRef !== 'string' || insertedRef.length === 0) {
+      if (res.rowCount !== 1) {
         throw new Gm25PgRepositoryError(
           500,
           'INSERT_RETURNED_EMPTY',
-          'Database insert for support ticket returned no reference_id.'
+          'Database insert for support ticket did not persist exactly one row.'
         );
       }
-      return { referenceId: insertedRef };
+      return { referenceId };
     } catch (err) {
       mapPgConflictOrThrow(err, 'Support ticket reference conflict.');
     }
@@ -764,7 +761,7 @@ export class Gm25PublicIntakeRepository implements IGm25PublicIntakeRepository {
         ? Math.max(1, Math.min(200, params.limit))
         : 50;
 
-    const res = await client.query<{
+    const res = await withOptionalTransaction(client, tenantId, this.setTenantRlsContext, (tx) => tx.query<{
       reference_id: string;
       tenant_id: string | null;
       destination: 'public.hotels.demo';
@@ -776,7 +773,7 @@ export class Gm25PublicIntakeRepository implements IGm25PublicIntakeRepository {
       estimated_headcount: number | null;
       rate_limit_bucket_key: string;
       created_at_ms: number | string;
-    }>(GM25_SQL_LITERALS.LIST_DEMO_REQUESTS_BY_TENANT, [tenantId, limit]);
+    }>(GM25_SQL_LITERALS.LIST_DEMO_REQUESTS_BY_TENANT, [tenantId, limit]));
 
     return res.rows.map((row) => ({
       referenceId: String(row.reference_id),
@@ -805,7 +802,7 @@ export class Gm25PublicIntakeRepository implements IGm25PublicIntakeRepository {
     const tenantId = validateTenantId(params.tenantId);
     const referenceId = validateSafeEntityId(params.referenceId, 'referenceId');
 
-    const res = await client.query<{
+    const res = await withOptionalTransaction(client, tenantId, this.setTenantRlsContext, (tx) => tx.query<{
       reference_id: string;
       tenant_id: string | null;
       destination: 'public.hotels.demo';
@@ -817,7 +814,7 @@ export class Gm25PublicIntakeRepository implements IGm25PublicIntakeRepository {
       estimated_headcount: number | null;
       rate_limit_bucket_key: string;
       created_at_ms: number | string;
-    }>(GM25_SQL_LITERALS.GET_DEMO_REQUEST_BY_REFERENCE, [tenantId, referenceId]);
+    }>(GM25_SQL_LITERALS.GET_DEMO_REQUEST_BY_REFERENCE, [tenantId, referenceId]));
 
     const row = res.rows[0];
     if (!row) return null;
@@ -849,7 +846,7 @@ export class Gm25PublicIntakeRepository implements IGm25PublicIntakeRepository {
     const tenantId = validateTenantId(params.tenantId);
     const referenceId = validateSafeEntityId(params.referenceId, 'referenceId');
 
-    const res = await client.query<{
+    const res = await withOptionalTransaction(client, tenantId, this.setTenantRlsContext, (tx) => tx.query<{
       reference_id: string;
       tenant_id: string | null;
       destination: 'public.contact.support';
@@ -861,7 +858,7 @@ export class Gm25PublicIntakeRepository implements IGm25PublicIntakeRepository {
       reporter_email_masked: string | null;
       rate_limit_bucket_key: string;
       created_at_ms: number | string;
-    }>(GM25_SQL_LITERALS.GET_SUPPORT_TICKET_BY_REFERENCE, [tenantId, referenceId]);
+    }>(GM25_SQL_LITERALS.GET_SUPPORT_TICKET_BY_REFERENCE, [tenantId, referenceId]));
 
     const row = res.rows[0];
     if (!row) return null;
@@ -939,7 +936,7 @@ function assertSettlementMoneyAndRailInvariants(envelope: NormalizedWebhookPayou
     );
   }
 
-  if (FORBIDDEN_WALLET_RAIL_RE.test(envelope.disbursementRail)) {
+  if (FORBIDDEN_WALLET_RAIL_RE.test(envelope.disbursementRail) || !['BANK_DBT_IMPS','BANK_DBT_NEFT','BANK_DBT_RTGS','BANK_DBT_UPI_BANK'].includes(envelope.disbursementRail)) {
     throw new Gm25PgRepositoryError(
       422,
       'ZERO_WALLET_INVARIANT_VIOLATION',
@@ -987,7 +984,7 @@ export class Gm25WebhookSettlementRepository implements IGm25WebhookSettlementRe
     const tenantId = validateTenantId(params.tenantId);
     const settlementId = validateSafeEntityId(params.settlementId, 'settlementId');
 
-    const res = await client.query<{
+    const res = await withOptionalTransaction(client, tenantId, this.setTenantRlsContext, (tx) => tx.query<{
       tenant_id: string;
       settlement_id: string;
       payee_id: string;
@@ -998,7 +995,7 @@ export class Gm25WebhookSettlementRepository implements IGm25WebhookSettlementRe
       state: WebhookConfirmationState;
       version: number | string;
       updated_at_ms: number | string;
-    }>(GM25_SQL_LITERALS.SELECT_SETTLEMENT_CURRENT, [tenantId, settlementId]);
+    }>(GM25_SQL_LITERALS.SELECT_SETTLEMENT_CURRENT, [tenantId, settlementId]));
 
     const row = res.rows[0];
     if (!row) return null;
@@ -1071,16 +1068,20 @@ export class Gm25WebhookSettlementRepository implements IGm25WebhookSettlementRe
                 throw new Gm25PgRepositoryError(
                   409,
                   'CONFLICT',
-                  `Conflicting webhook payload for idempotency_key '${envelope.idempotency_key}' / utr_reference '${envelope.utr_reference}'.`
+                  `Conflicting webhook identity or payload.`
                 );
               }
             }
             const matched = dedupeRes.rows[0];
+            const current = (await tx.query<{state: WebhookConfirmationState; version: string | number}>(
+              GM25_SQL_LITERALS.SELECT_SETTLEMENT_CURRENT, [tenantId, matched.settlement_id]
+            )).rows[0];
+            if (!current) throw new Gm25PgRepositoryError(500, 'SETTLEMENT_MISSING', 'Receipt has no durable settlement.');
             return {
               ledgerEventId: String(matched.ledger_event_id),
               disposition: 'IDEMPOTENT_REPLAY',
-              state: matched.state,
-              version: 1,
+              state: current.state,
+              version: Number(current.version),
             };
           }
 
@@ -1088,6 +1089,9 @@ export class Gm25WebhookSettlementRepository implements IGm25WebhookSettlementRe
           const currentSettlementRes = await tx.query<{
             tenant_id: string;
             settlement_id: string;
+            payee_id: string;
+            disbursement_rail: string;
+            amount_paise: string | bigint;
             state: WebhookConfirmationState;
             version: number | string;
           }>(GM25_SQL_LITERALS.SELECT_SETTLEMENT_CURRENT, [
@@ -1096,6 +1100,11 @@ export class Gm25WebhookSettlementRepository implements IGm25WebhookSettlementRe
           ]);
 
           const existingSettlement = currentSettlementRes.rows[0];
+          if (existingSettlement && (existingSettlement.payee_id !== envelope.payeeId ||
+            existingSettlement.disbursement_rail !== envelope.disbursementRail ||
+            formatStrictPaiseString(existingSettlement.amount_paise, 'amount_paise') !== amountPaiseStr)) {
+            throw new Gm25PgRepositoryError(409, 'CONFLICT', 'Settlement payee, bank rail and amount are immutable.');
+          }
           const currentState: WebhookConfirmationState = existingSettlement
             ? existingSettlement.state
             : HONEST_INITIAL_WEBHOOK_STATE;
@@ -1190,13 +1199,14 @@ export class Gm25WebhookSettlementRepository implements IGm25WebhookSettlementRe
               envelope.payloadHash,
               targetState,
               envelope.eventId,
-              envelope.providerReason ?? null,
+              envelope.providerReason === undefined ? null : scrubGm25Text(envelope.providerReason),
               envelope.eventTimestampMs,
               receivedAtMs,
             ]
           );
 
-          const persistedId = insertWhRes.rows[0]?.ledger_event_id ?? ledgerEventId;
+          const persistedId = insertWhRes.rows[0]?.ledger_event_id;
+          if (!persistedId) throw new Gm25PgRepositoryError(500, 'INSERT_RETURNED_EMPTY', 'Webhook receipt not persisted.');
           return {
             ledgerEventId: String(persistedId),
             disposition: 'ACCEPTED_NEW',
@@ -1208,7 +1218,7 @@ export class Gm25WebhookSettlementRepository implements IGm25WebhookSettlementRe
     } catch (err) {
       mapPgConflictOrThrow(
         err,
-        `Settlement webhook conflict for idempotency_key '${envelope.idempotency_key}' / utr_reference '${envelope.utr_reference}'.`
+        `Settlement webhook conflict.`
       );
     }
   }
@@ -1455,19 +1465,7 @@ export class Gm25EventLedgerRepository {
 
           const inserted = insertRes.rows[0];
           if (!inserted) {
-            return Object.freeze({
-              seq,
-              eventId: input.eventId,
-              bookingId: input.bookingId,
-              stage: input.stage,
-              occurredAtIso: input.occurredAtIso,
-              actorId: input.actorId,
-              metadata: Object.freeze(metadataSnapshot),
-              financials: Object.freeze({ ...input.financials }),
-              payloadHash,
-              prevHash,
-              entryHash,
-            });
+            throw new Gm25PgRepositoryError(500, 'INSERT_RETURNED_EMPTY', 'Ledger entry not persisted.');
           }
 
           return mapLedgerRowToEntry(inserted);
@@ -1489,10 +1487,10 @@ export class Gm25EventLedgerRepository {
     const tenantId = validateTenantId(params.tenantId);
     const bookingId = validateSafeEntityId(params.bookingId, 'bookingId');
 
-    const res = await client.query<PersistedLedgerRow>(
+    const res = await withOptionalTransaction(client, tenantId, this.setTenantRlsContext, (tx) => tx.query<PersistedLedgerRow>(
       GM25_SQL_LITERALS.SELECT_LEDGER_CHAIN_BY_BOOKING,
       [tenantId, bookingId]
-    );
+    ));
 
     if (res.rows.length === 0) {
       return [];

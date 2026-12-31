@@ -1,13 +1,15 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { CalendarCheck2, RefreshCw, Send } from 'lucide-react';
 import { Button, StatusPill, SurfaceCard } from '../../../ui';
+import { PublicCitySelect } from './PublicCitySelect';
+import type { PanIndiaCityCode } from '../../../domain/gm25/gm25PublicIntakeContract';
 import type { PublicApiError, PublicNetworkStatus } from './PublicHomeLandingPanel';
 
 export type PanIndiaRegion = 'NORTH_INDIA' | 'WEST_INDIA' | 'SOUTH_INDIA' | 'EAST_INDIA' | 'MULTI_REGION';
 
 export interface HotelDemoRequestInput {
   venueName: string;
-  region: PanIndiaRegion;
+  city: PanIndiaCityCode;
   contactEmail: string;
   shiftFocus: string;
 }
@@ -20,14 +22,6 @@ export interface PublicHotelsDemoPanelProps {
   onSubmitDemoRequest?: (input: HotelDemoRequestInput) => void;
   onRetry?: () => void;
 }
-
-const REGION_OPTIONS: { value: PanIndiaRegion; label: string }[] = [
-  { value: 'MULTI_REGION', label: 'Pan-India Multi-City Group' },
-  { value: 'NORTH_INDIA', label: 'North India (Delhi NCR / Jaipur / Chandigarh / Lucknow)' },
-  { value: 'WEST_INDIA', label: 'West India (Mumbai / Pune / Ahmedabad / Goa)' },
-  { value: 'SOUTH_INDIA', label: 'South India (Bengaluru / Hyderabad / Chennai / Kochi)' },
-  { value: 'EAST_INDIA', label: 'East India (Kolkata / Bhubaneswar / Guwahati)' },
-];
 
 /**
  * Public Hotels Demo (`public.hotels.demo`):
@@ -50,10 +44,12 @@ export function PublicHotelsDemoPanel({
   const helpId = useId();
 
   const [venueName, setVenueName] = useState('');
-  const [region, setRegion] = useState<PanIndiaRegion>('MULTI_REGION');
+  const [city, setCity] = useState<PanIndiaCityCode | ''>('');
   const [contactEmail, setContactEmail] = useState('');
   const [shiftFocus, setShiftFocus] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  useEffect(() => { if (submittedReferenceId) { setVenueName(''); setContactEmail(''); setShiftFocus(''); setCity(''); } }, [submittedReferenceId]);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -72,10 +68,12 @@ export function PublicHotelsDemoPanel({
       setValidationError('Describe your shift workflow focus (e.g., Banquet Stewards & Kitchen Prep).');
       return;
     }
+    if (!city) { setValidationError('Select the operating city.'); return; }
+    if (submitting || networkStatus === 'OFFLINE' || submittedReferenceId) return;
     setValidationError(null);
     onSubmitDemoRequest?.({
       venueName: cleanVenue,
-      region,
+      city,
       contactEmail: cleanEmail,
       shiftFocus: cleanFocus,
     });
@@ -156,23 +154,7 @@ export function PublicHotelsDemoPanel({
               />
             </div>
 
-            <div className="space-y-1">
-              <label htmlFor={regionId} className="block text-xs font-semibold text-[var(--ao-ink)]">
-                Operating Region Across India
-              </label>
-              <select
-                id={regionId}
-                value={region}
-                onChange={(e) => setRegion(e.target.value as PanIndiaRegion)}
-                className="ao-focus w-full min-h-11 px-3 py-2 text-sm rounded-lg border border-[var(--ao-border-control)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
-              >
-                {REGION_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <PublicCitySelect id={regionId} city={city} onChange={setCity} />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -218,7 +200,7 @@ export function PublicHotelsDemoPanel({
               type="submit"
               variant="primary"
               loading={submitting}
-              disabled={!onSubmitDemoRequest || networkStatus === 'OFFLINE'}
+              disabled={!onSubmitDemoRequest || networkStatus === 'OFFLINE' || submitting || !!submittedReferenceId}
               leftIcon={<Send className="h-4 w-4" />}
             >
               Submit Walkthrough Request

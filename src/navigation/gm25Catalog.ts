@@ -1,0 +1,42 @@
+/** Canonical GM25 destination IDs. PUBLIC is a surface; never a session role. */
+export const GM25_CATALOG = [
+  { id: 'buyer.home.today-shifts', surface: 'BUYER', group: 'dispatch' },
+  { id: 'buyer.home.shift-feed', surface: 'BUYER', group: 'dispatch' },
+  { id: 'agency.dispatch.board', surface: 'AGENCY', group: 'dispatch' },
+  { id: 'agency.dispatch.transport', surface: 'AGENCY', group: 'dispatch' },
+  { id: 'worker.schedule.offers', surface: 'WORKER', group: 'dispatch' },
+  { id: 'admin.compliance.vendor-docs', surface: 'ADMIN', group: 'compliance' },
+  { id: 'buyer.compliance.records', surface: 'BUYER', group: 'compliance' },
+  { id: 'agency.vault.licences', surface: 'AGENCY', group: 'compliance' },
+  { id: 'agency.vault.pf-esic', surface: 'AGENCY', group: 'compliance' },
+  { id: 'agency.vault.insurance', surface: 'AGENCY', group: 'compliance' },
+  { id: 'buyer.gate.checkouts', surface: 'BUYER', group: 'offline' },
+  { id: 'worker.scan.offline-queue', surface: 'WORKER', group: 'offline' },
+  { id: 'worker.scan.receipts', surface: 'WORKER', group: 'offline' },
+  { id: 'worker.scan.fallback', surface: 'WORKER', group: 'offline' },
+  { id: 'worker.scan.history', surface: 'WORKER', group: 'offline' },
+  { id: 'buyer.invoices.payment-status', surface: 'BUYER', group: 'payments' },
+  { id: 'agency.settlements.summary', surface: 'AGENCY', group: 'payments' },
+  { id: 'worker.earnings.statements', surface: 'WORKER', group: 'payments' },
+  { id: 'worker.earnings.zero-fee', surface: 'WORKER', group: 'payments' },
+  { id: 'worker.earnings.status', surface: 'WORKER', group: 'payments' },
+  { id: 'buyer.gate.supervisor-pad', surface: 'BUYER', group: 'muster' },
+  { id: 'buyer.approvals.pending-reports', surface: 'BUYER', group: 'muster' },
+  { id: 'agency.dispatch.reports', surface: 'AGENCY', group: 'muster' },
+  { id: 'admin.approvals.inbox', surface: 'ADMIN', group: 'muster' },
+  { id: 'buyer.compliance.muster-archive', surface: 'BUYER', group: 'muster' },
+  { id: 'public.overview.home', surface: 'PUBLIC', group: 'public', path: '/platform' },
+  { id: 'public.hotels.demo', surface: 'PUBLIC', group: 'public', path: '/hotels/demo' },
+  { id: 'public.hotels.overview', surface: 'PUBLIC', group: 'public', path: '/hotels' },
+  { id: 'public.agencies.overview', surface: 'PUBLIC', group: 'public', path: '/agencies' },
+  { id: 'public.overview.zero-fee', surface: 'PUBLIC', group: 'public', path: '/zero-fee' },
+  { id: 'public.security.audit', surface: 'PUBLIC', group: 'public', path: '/security/audit' },
+  { id: 'public.security.architecture', surface: 'PUBLIC', group: 'public', path: '/security/architecture' },
+  { id: 'public.overview.cities', surface: 'PUBLIC', group: 'public', path: '/cities' },
+  { id: 'public.access.support', surface: 'PUBLIC', group: 'public', path: '/support' },
+  { id: 'public.pricing.overview', surface: 'PUBLIC', group: 'public', path: '/pricing' },
+] as const;
+export type Gm25DestinationId = (typeof GM25_CATALOG)[number]['id'];
+export type Gm25Entry = (typeof GM25_CATALOG)[number];
+export const resolveGm25Entry = (destinationId: string): Gm25Entry | undefined =>
+  GM25_CATALOG.find((entry) => entry.id === destinationId);

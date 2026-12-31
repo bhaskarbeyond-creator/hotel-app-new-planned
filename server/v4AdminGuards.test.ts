@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   ADMIN_CONTROL_PLACEHOLDERS,
@@ -53,7 +54,7 @@ import {
 } from './productApi';
 
 const REPO_ROOT = path.resolve(
-  import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname),
+  import.meta.dirname ?? path.dirname(fileURLToPath(import.meta.url)),
   '..'
 );
 

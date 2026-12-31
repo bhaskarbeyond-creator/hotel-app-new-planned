@@ -1,51 +1,29 @@
 #!/usr/bin/env node
 /**
  * CI & Local Gate Enforcer for Verification Evidence Integrity
- * Zero external dependencies — runs on plain Node.js built-ins.
+ * Uses existing locked tsx loader to evaluate the actual manifest.
  *
  * Validates that every destination in src/navigation/manifest.ts follows
  * strict evidence rules:
- *   - EVIDENCE_RE = /^ci:[0-9]+:[1-9][0-9]*:[0-9a-f]{40}:[0-9a-f]{64}:[a-z][a-z0-9.-]*$/
+ *   - EVIDENCE_RE = /^ci:[1-9][0-9]*:[1-9][0-9]*:[0-9a-f]{40}:[0-9a-f]{64}:[a-z0-9]+(?:[.-][a-z0-9]+)*$/
  *   - Every VERIFIED destination must be WIRED + API_READY with evidenceRef
  *     matching EVIDENCE_RE AND evidenceRef.endsWith(':' + dest.id)
  *   - Every non-VERIFIED or NOT_AVAILABLE destination must omit evidenceRef
  */
-import fs from 'node:fs';
 import path from 'node:path';
-import vm from 'node:vm';
-import { stripTypeScriptTypes } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { tsImport } from 'tsx/esm/api';
 
 export const EVIDENCE_RE =
-  /^ci:[0-9]+:[1-9][0-9]*:[0-9a-f]{40}:[0-9a-f]{64}:[a-z][a-z0-9.-]*$/;
+  /^ci:[1-9][0-9]*:[1-9][0-9]*:[0-9a-f]{40}:[0-9a-f]{64}:[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
 
-function loadManifestDestinations(manifestRelPath = 'src/navigation/manifest.ts') {
+export async function loadManifestDestinations(manifestRelPath = 'src/navigation/manifest.ts') {
   const fullPath = path.resolve(process.cwd(), manifestRelPath);
-  const raw = fs.readFileSync(fullPath, 'utf8');
-  let js = stripTypeScriptTypes(raw, { mode: 'strip' });
-
-  js = js
-    .replace(/^\s*import\s+[\s\S]*?\s+from\s+(['"][^'"]+['"])\s*;?/gm, '')
-    .replace(/^\s*export\s+(?:const|let|var)\s+([A-Za-z0-9_$]+)\s*=/gm, 'const $1 = exports.$1 =')
-    .replace(/^\s*export\s+function\s+([A-Za-z0-9_$]+)\s*\(/gm, 'const $1 = exports.$1 = function $1(')
-    .replace(/^\s*export\s+\{[^}]*\}\s*;?/gm, '');
-
-  const exports = {};
-  const context = vm.createContext({
-    exports,
-    Map,
-    Set,
-    Error,
-    Object,
-    Array,
-    String,
-    Boolean,
-  });
-  vm.runInContext(js, context, { filename: manifestRelPath });
-
-  if (!Array.isArray(exports.NAVIGATION_MANIFEST)) {
+  const { NAVIGATION_MANIFEST } = await tsImport(pathToFileURL(fullPath).href, import.meta.url);
+  if (!Array.isArray(NAVIGATION_MANIFEST)) {
     throw new Error(`Expected NAVIGATION_MANIFEST array in ${manifestRelPath}`);
   }
-  return exports.NAVIGATION_MANIFEST.flatMap((moduleDef) =>
+  return NAVIGATION_MANIFEST.flatMap((moduleDef) =>
     Array.isArray(moduleDef?.destinations) ? moduleDef.destinations : []
   );
 }
@@ -53,6 +31,7 @@ function loadManifestDestinations(manifestRelPath = 'src/navigation/manifest.ts'
 export function validateVerificationEvidence(destinations) {
   const failures = [];
   let verifiedCount = 0;
+  const ids = new Set();
 
   for (const dest of destinations) {
     const id = typeof dest?.id === 'string' ? dest.id : '<unknown>';
@@ -60,6 +39,17 @@ export function validateVerificationEvidence(destinations) {
     const deliveryStatus = dest?.deliveryStatus;
     const capabilityStatus = dest?.capabilityStatus;
     const evidenceRef = dest?.evidenceRef;
+    if (id === '<unknown>' || ids.has(id)) failures.push(`[EV-07] Invalid or duplicate destination ID: ${id}`);
+    ids.add(id);
+    if (!['API_READY', 'PLANNED_BACKEND', 'DEFERRED'].includes(capabilityStatus) ||
+        !['WIRED', 'INTEGRATION_PENDING', 'NOT_AVAILABLE'].includes(deliveryStatus) ||
+        !['VERIFIED', 'UNVERIFIED'].includes(verificationStatus)) {
+      failures.push(`[EV-08] Invalid status union for ${id}`);
+    }
+    if (deliveryStatus === 'WIRED' && capabilityStatus !== 'API_READY') {
+      failures.push(`[EV-09] WIRED destination ${id} must be API_READY`);
+    }
+
 
     if (verificationStatus === 'VERIFIED') {
       verifiedCount += 1;
@@ -82,7 +72,18 @@ export function validateVerificationEvidence(destinations) {
           `[EV-03] VERIFIED destination ${id} evidenceRef '${evidenceRef}' must end with ':${id}'`
         );
       }
+      const evidence = dest?.evidence;
+      const refParts = typeof evidenceRef === 'string' ? evidenceRef.split(':') : [];
+      if (!evidence || evidence.status !== 'PASS' || evidence.ref !== evidenceRef ||
+          evidence.commitSha !== refParts[3] ||
+          typeof evidence.verifiedAt !== 'string' ||
+          !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(evidence.verifiedAt) ||
+          !Number.isFinite(Date.parse(evidence.verifiedAt)) ||
+          new Date(evidence.verifiedAt).toISOString().slice(0,19) !== evidence.verifiedAt.slice(0,19)) {
+        failures.push(`[EV-06] VERIFIED destination ${id} must contain matching structured PASS evidence, full commit SHA and UTC timestamp`);
+      }
     } else {
+      if (dest?.evidence !== undefined) failures.push(`[EV-04] Non-VERIFIED destination ${id} must omit evidence`);
       if (evidenceRef !== undefined) {
         failures.push(
           `[EV-04] Non-VERIFIED destination ${id} (${String(verificationStatus)}) must not define evidenceRef ('${String(evidenceRef)}')`
@@ -105,10 +106,10 @@ export function validateVerificationEvidence(destinations) {
 
 const isDirectEntry =
   typeof process.argv[1] === 'string' &&
-  path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 
 if (isDirectEntry) {
-  const destinations = loadManifestDestinations('src/navigation/manifest.ts');
+  const destinations = await loadManifestDestinations('src/navigation/manifest.ts');
   const result = validateVerificationEvidence(destinations);
 
   if (result.failures.length > 0) {

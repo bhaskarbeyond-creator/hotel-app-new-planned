@@ -3,8 +3,8 @@ import { AlertTriangle, Banknote, Lock, RefreshCw, ShieldAlert } from 'lucide-re
 import { Button, MaskedIdentifierChip } from '../../../ui';
 import type { PilotOpsResourceState } from '../../../hooks/usePilotOpsResource';
 
-export const PAYMENTS_LIVE_BADGE = 'LIVE PG16';
-export const PAYMENTS_OFFLINE_BADGE = 'UNAUTHENTICATED — sign in for live PG16';
+export const PAYMENTS_LIVE_BADGE = 'LIVE API DATA';
+export const PAYMENTS_OFFLINE_BADGE = 'UNAUTHENTICATED — sign in for live API data';
 
 export const WORKER_FEE_PAISE_BIGINT = 0n;
 export const WORKER_WALLET_SUPPORTED = false as const;
@@ -259,7 +259,7 @@ export function PaymentsSignInNotice({
       <div className="flex items-start gap-2 min-w-0">
         <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ao-warn-fg)]" aria-hidden="true" />
         <span>
-          Sign in with an authorized session to load live PG16 {scopeLabel}. Zero mock or sample
+          Sign in with an authorized session to load API {scopeLabel}. Zero mock or sample
           financial rows are substituted offline.
         </span>
       </div>

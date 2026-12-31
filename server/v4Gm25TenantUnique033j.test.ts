@@ -80,13 +80,13 @@ test('[PACK-W144-03] Double-apply safety: every ALTER TABLE ADD CONSTRAINT is gu
     /IF\s+NOT\s+EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+pg_constraint\s+WHERE\s+conname\s*=\s*'([a-z0-9_]+)'\s+AND\s+conrelid\s*=\s*'([a-z0-9_]+)'::regclass\s*\)\s+THEN\s+ALTER\s+TABLE\s+([a-z0-9_]+)\s+ADD\s+CONSTRAINT\s+([a-z0-9_]+)/gi;
 
   const guards = Array.from(UNCOMMENTED_033J.matchAll(guardPattern));
-  const totalAlterAdds = (UNCOMMENTED_033J.match(/ALTER\s+TABLE\b/gi) ?? []).length;
+  const totalAlterAdds = (UNCOMMENTED_033J.match(/ALTER\s+TABLE\s+[a-z0-9_]+\s+ADD\s+CONSTRAINT\b/gi) ?? []).length;
 
   assert.ok(guards.length >= 10, 'Expected at least 10 guarded CHECK constraints');
   assert.equal(
     guards.length,
     totalAlterAdds,
-    'Every ALTER TABLE statement in 033j must live inside a matching pg_constraint guard'
+    'Every ALTER TABLE ADD CONSTRAINT statement in 033j must live inside a matching pg_constraint guard'
   );
 
   for (const [, guardConname, regclassTable, alterTable, addConname] of guards) {
@@ -155,7 +155,17 @@ test('[PACK-W144-06] Creates helpful non-unique query/FK indexes across all 5 gm
 });
 
 test('[PACK-W144-07] Zero DROP TABLE, zero TRUNCATE, zero DELETE, and zero destructive DDL statements', () => {
-  assert.equal(/\bDROP\b/i.test(UNCOMMENTED_033J), false, '033j must contain zero DROP statements');
+  const dropWebhook = /ALTER TABLE gm25_webhook_idempotency\s+DROP CONSTRAINT IF EXISTS uq_gm25_webhook_idempotency_key,\s+DROP CONSTRAINT IF EXISTS uq_gm25_webhook_utr_reference;/i;
+  const dropRecovery = /ALTER TABLE gm25_supervised_offline_recoveries\s+DROP CONSTRAINT IF EXISTS uq_gm25_supervised_recovery_idem;/i;
+  assert.match(UNCOMMENTED_033J, dropWebhook);
+  assert.match(UNCOMMENTED_033J, dropRecovery);
+  const dropOffset = UNCOMMENTED_033J.search(dropWebhook);
+  for (const index of ['uq_idx_gm25_webhook_tenant_idempotency_key','uq_idx_gm25_webhook_tenant_utr_reference','uq_idx_gm25_recovery_tenant_idempotency_key']) {
+    const offset = UNCOMMENTED_033J.indexOf(index);
+    assert.ok(offset >= 0 && offset < dropOffset, `${index} must precede global constraint removal`);
+  }
+  assert.doesNotMatch(UNCOMMENTED_033J.replace(dropWebhook, '').replace(dropRecovery, ''), /\bDROP\b/i, 'Only obsolete global UNIQUEs may be dropped');
+
   assert.equal(/\bTRUNCATE\b/i.test(UNCOMMENTED_033J), false, '033j must contain zero TRUNCATE statements');
   assert.equal(/\bDELETE\b/i.test(UNCOMMENTED_033J), false, '033j must contain zero DELETE statements');
   assert.equal(/\bUPDATE\b/i.test(UNCOMMENTED_033J), false, '033j must contain zero UPDATE statements');

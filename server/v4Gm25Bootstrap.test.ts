@@ -137,7 +137,8 @@ function makeMockPool(options: { throwMessage?: string } = {}): {
 } {
   const queries: Array<{ text: string; values: readonly unknown[] }> = [];
   let endCalls = 0;
-  const webhooksSeen = new Map<string, { ledger_event_id: string; idempotency_key: string; utr_reference: string; payload_hash: string; state: string }>();
+  const settlements = new Map<string, Record<string, unknown>>();
+  const webhooksSeen = new Map<string, { settlement_id: string; ledger_event_id: string; idempotency_key: string; utr_reference: string; payload_hash: string; state: string }>();
 
   const queryImpl = async <R = Record<string, unknown>>(
     text: string,
@@ -151,21 +152,23 @@ function makeMockPool(options: { throwMessage?: string } = {}): {
     if (text === 'BEGIN' || text === 'COMMIT' || text === 'ROLLBACK' || text.includes("set_config('app.tenant_id'")) {
       return { rows: [] as R[], rowCount: 0 };
     }
-    if (text.includes('INSERT INTO gm25_public_demo_requests')) {
+    if (text.includes('INSERT INTO public.gm25_public_demo_requests')) {
       return { rows: [{ reference_id: String(values[0]) } as unknown as R], rowCount: 1 };
     }
-    if (text.includes('INSERT INTO gm25_public_support_tickets')) {
+    if (text.includes('INSERT INTO public.gm25_public_support_tickets')) {
       return { rows: [{ reference_id: String(values[0]) } as unknown as R], rowCount: 1 };
     }
-    if (text.includes('FROM gm25_settlement_webhooks')) {
+    if (text.includes('FROM public.gm25_settlement_webhooks')) {
       const idem = String(values[1]);
       const hit = webhooksSeen.get(idem);
       return { rows: hit ? ([hit] as unknown as R[]) : [], rowCount: hit ? 1 : 0 };
     }
-    if (text.includes('FROM gm25_settlements')) {
-      return { rows: [] as R[], rowCount: 0 };
+    if (text.includes('FROM public.gm25_settlements')) {
+      const row = settlements.get(String(values[1]));
+      return { rows: row ? [row as R] : [], rowCount: row ? 1 : 0 };
     }
-    if (text.includes('INSERT INTO gm25_settlements')) {
+    if (text.includes('INSERT INTO public.gm25_settlements')) {
+      settlements.set(String(values[1]), {settlement_id: String(values[1]), payee_id: String(values[2]), disbursement_rail: String(values[3]), amount_paise: String(values[4]), state: String(values[7]), version: 1});
       return {
         rows: [
           {
@@ -177,10 +180,11 @@ function makeMockPool(options: { throwMessage?: string } = {}): {
         rowCount: 1,
       };
     }
-    if (text.includes('INSERT INTO gm25_settlement_webhooks')) {
+    if (text.includes('INSERT INTO public.gm25_settlement_webhooks')) {
       const ledgerId = String(values[0]);
       const idem = String(values[8]);
       webhooksSeen.set(idem, {
+        settlement_id: String(values[5]),
         ledger_event_id: ledgerId,
         idempotency_key: idem,
         utr_reference: String(values[7]),
@@ -606,8 +610,8 @@ test('09. Configured public demo-requests & support-tickets persist via paramete
   );
   assert.equal(supportRes.read().statusCode, 201);
 
-  assert.equal(queries.some((q) => q.text.includes('INSERT INTO gm25_public_demo_requests') && q.text.includes('$11')), true);
-  assert.equal(queries.some((q) => q.text.includes('INSERT INTO gm25_public_support_tickets') && q.text.includes('$11')), true);
+  assert.equal(queries.some((q) => q.text.includes('INSERT INTO public.gm25_public_demo_requests') && q.text.includes('$11')), true);
+  assert.equal(queries.some((q) => q.text.includes('INSERT INTO public.gm25_public_support_tickets') && q.text.includes('$11')), true);
 });
 
 test('10. Configured RazorpayX settlement webhook verifies HMAC, persists once, deduplicates replay, and enforces ₹0 worker fee', async () => {
@@ -630,7 +634,7 @@ test('10. Configured RazorpayX settlement webhook verifies HMAC, persists once, 
   assert.equal(res1.read().body.persisted, true);
   assert.equal(res1.read().body.state, 'CONFIRMED_SETTLED');
 
-  const insertCountAfterFirst = queries.filter((q) => q.text.includes('INSERT INTO gm25_settlement_webhooks')).length;
+  const insertCountAfterFirst = queries.filter((q) => q.text.includes('INSERT INTO public.gm25_settlement_webhooks')).length;
   assert.equal(insertCountAfterFirst, 1);
 
   // Replay delivery must NOT write a duplicate DB row
@@ -640,7 +644,7 @@ test('10. Configured RazorpayX settlement webhook verifies HMAC, persists once, 
   assert.equal(res2.read().statusCode, 200);
   assert.equal(res2.read().body.disposition, 'IDEMPOTENT_REPLAY');
   assert.equal(res2.read().body.persisted, false);
-  assert.equal(queries.filter((q) => q.text.includes('INSERT INTO gm25_settlement_webhooks')).length, 1);
+  assert.equal(queries.filter((q) => q.text.includes('INSERT INTO public.gm25_settlement_webhooks')).length, 1);
 
   // Non-zero worker fee rejected fail-closed (422)
   const badFee = makeSignedWebhookReq({

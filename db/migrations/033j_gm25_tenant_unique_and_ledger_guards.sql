@@ -31,6 +31,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_idx_gm25_event_ledger_chain_tenant_booking_
 CREATE UNIQUE INDEX IF NOT EXISTS uq_idx_gm25_seat_swap_cas_tenant_booking_seat
   ON gm25_seat_swap_cas (tenant_id, booking_id, seat_no);
 
+-- Upgrade existing installations: scoped indexes above must exist before
+-- removing the obsolete global keys. Drop constraints only (no data loss).
+ALTER TABLE gm25_webhook_idempotency
+  DROP CONSTRAINT IF EXISTS uq_gm25_webhook_idempotency_key,
+  DROP CONSTRAINT IF EXISTS uq_gm25_webhook_utr_reference;
+ALTER TABLE gm25_supervised_offline_recoveries
+  DROP CONSTRAINT IF EXISTS uq_gm25_supervised_recovery_idem;
+
 -- ── 2. Helpful Non-Unique Query & Foreign-Key Lookup Indexes (Idempotent) ──
 CREATE INDEX IF NOT EXISTS idx_gm25_webhook_tenant_status_received
   ON gm25_webhook_idempotency (tenant_id, status, received_at DESC);

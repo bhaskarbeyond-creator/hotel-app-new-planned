@@ -39,7 +39,7 @@ const WORKER_GUARANTEES: { title: string; copy: string }[] = [
 ];
 
 /**
- * Public Workers Zero-Fee Charter (`public.workers.zero-fee`):
+ * Public Workers Zero-Fee Charter (`public.overview.zero-fee`):
  * Pan-India worker protection charter reinforcing ₹0 fees and zero worker wallet custody.
  */
 export function PublicWorkersZeroFeePanel({
@@ -58,7 +58,7 @@ export function PublicWorkersZeroFeePanel({
       aria-labelledby={titleId}
       aria-describedby={descId}
       data-testid="public-workers-zero-fee-panel"
-      data-destination="public.workers.zero-fee"
+      data-destination="public.overview.zero-fee"
       className="space-y-4 text-[var(--ao-ink)]"
     >
       <SurfaceCard elevation={1} padding="md" className="space-y-4">

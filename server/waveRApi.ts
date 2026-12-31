@@ -34,6 +34,7 @@ import {
 } from './keyset';
 import {
   authenticateProductRequest,
+  hasProductRequestCredentials,
   type ProductApiContext,
   type ProductRole,
 } from './productApi';
@@ -387,23 +388,32 @@ async function resolveProductPrincipal(
 }
 
 /**
- * PACK-W96: OPTIONAL principal for pre-auth OTP routes (`auth/otp-request`, `auth/otp-verify`).
- * These routes must stay reachable without a session, so this helper never writes a response.
- * A valid cookie+CSRF or Bearer session yields a principal; anything else yields null (anonymous,
- * the pre-existing behaviour). It does not grant any privilege by itself.
+ * Pre-auth OTP routes are public only when credentials are absent. A supplied
+ * invalid credential must preserve the authentication or CSRF error.
  */
 async function resolveOptionalProductPrincipal(
   req: IncomingMessage,
+  res: ServerResponse,
   ctx: WaveRApiContext
-): Promise<WaveRPrincipal | null> {
-  if (!ctx.productApiCtx.productSessionSecret) return null;
+): Promise<{ ok: true; principal: WaveRPrincipal | null } | { ok: false }> {
+  if (!hasProductRequestCredentials(req)) return { ok: true, principal: null };
+  if (!ctx.productApiCtx.productSessionSecret) {
+    sendErr(res, 401, 'AUTH_REQUIRED', 'Sign in to access shell and auth operations');
+    return { ok: false };
+  }
   const auth = await authenticateProductRequest(req, ctx.productApiCtx);
-  if (!auth.ok) return null;
+  if (!auth.ok) {
+    sendErr(res, auth.status, auth.error, auth.reason ?? 'Authentication rejected');
+    return { ok: false };
+  }
   return {
-    userId: auth.claims.sub.toLowerCase(),
-    tenantId: auth.claims.tenantId.toLowerCase(),
-    role: auth.claims.role,
-    expSec: auth.claims.exp,
+    ok: true,
+    principal: {
+      userId: auth.claims.sub.toLowerCase(),
+      tenantId: auth.claims.tenantId.toLowerCase(),
+      role: auth.claims.role,
+      expSec: auth.claims.exp,
+    },
   };
 }
 
@@ -602,13 +612,15 @@ export async function handleWaveRRequest(
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }
+      const optional = await resolveOptionalProductPrincipal(req, res, ctx);
+      if (!optional.ok) return true;
+      const principal = optional.principal;
       const body = await readJsonBody(req);
       const parsed = otpRequestSchema.safeParse(body);
       if (!parsed.success) {
         sendErr(res, 400, 'VALIDATION_FAILED', 'Valid channel and destination are required');
         return true;
       }
-      const principal = await resolveOptionalProductPrincipal(req, ctx);
       const requestedTenant = parsed.data.tenantId?.toLowerCase() ?? null;
       if (principal && requestedTenant && requestedTenant !== principal.tenantId) {
         sendErr(res, 403, 'TENANT_MISMATCH', 'Requested tenant does not match active session');
@@ -665,13 +677,15 @@ export async function handleWaveRRequest(
         sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Only POST is allowed');
         return true;
       }
+      const optional = await resolveOptionalProductPrincipal(req, res, ctx);
+      if (!optional.ok) return true;
+      const principal = optional.principal;
       const body = await readJsonBody(req);
       const parsed = otpVerifySchema.safeParse(body);
       if (!parsed.success) {
         sendErr(res, 400, 'VALIDATION_FAILED', 'Valid challengeId and 6-digit OTP are required');
         return true;
       }
-      const principal = await resolveOptionalProductPrincipal(req, ctx);
       const requestedTenant = parsed.data.tenantId?.toLowerCase() ?? null;
       if (principal && requestedTenant && requestedTenant !== principal.tenantId) {
         sendErr(res, 403, 'TENANT_MISMATCH', 'Requested tenant does not match active session');

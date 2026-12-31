@@ -109,7 +109,7 @@ test('[PACK-W5-02] Structured-evidence VERIFIED guard rejects arbitrary strings 
     'Valid Evidence',
     'Marked VERIFIED only when structured evidence has status PASS + non-empty ref.',
     'hotel-command',
-    { evidence: { status: 'PASS', ref: 'server/v4HubCoverageAudit.test.ts#PACK-W5' } }
+    { evidence: { status: 'PASS', ref: 'ci:1:1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:test.valid-structured-evidence', commitSha: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', verifiedAt: '2026-12-29T10:25:00Z' } }
   );
   assert.equal(validDest.verificationStatus, 'VERIFIED');
   assert.equal(hasValidStructuredVerificationEvidence(validDest), true);
@@ -146,7 +146,7 @@ test('[PACK-W5-03] computeHubCoverageAudit dynamically classifies custom modules
     'Structured Verified',
     'Verified with structured PASS evidence.',
     'command-centre',
-    { evidence: { status: 'PASS', ref: 'pg16-smoke#42' } }
+    { evidence: { status: 'PASS', ref: 'ci:1:1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:admin.test.structured-verified', commitSha: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', verifiedAt: '2026-12-29T10:25:00Z' } }
   );
 
   const sampleModules: NavModule[] = [

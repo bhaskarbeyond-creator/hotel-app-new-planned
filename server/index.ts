@@ -16,6 +16,7 @@
 
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import crypto from 'node:crypto';
+import { isIP } from 'node:net';
 import { pathToFileURL } from 'node:url';
 import {
   checkPgHealth,
@@ -99,6 +100,13 @@ import { handleV4ReportsExportsRequest } from './v4ReportsExportsApi';
 // Auth (401) is enforced inside the router BEFORE any pool access; import order mirrors
 // the other v4Final slice mounts (financeControlsApi / v4ReportsExportsApi pattern).
 import { handleV4FinalWorkerOpsRequest } from './v4FinalWorkerOpsApi';
+import { handleV4FinalAdminOpsRequest } from './v4FinalAdminOpsApi';
+import { handleV4FinalAgencyOpsRequest } from './v4FinalAgencyOpsApi';
+import { handleV4FinalBuyerOpsRequest } from './v4FinalBuyerOpsApi';
+import { handleStandbyCalloutsRequest } from './standbyCalloutsApi';
+import { handleGovernanceSettingsRequest } from './governanceSettingsApi';
+import { createGm25Runtime, type Gm25BootstrapPoolLike } from './gm25/gm25Bootstrap';
+import { validateSameOriginRequest } from './cookieSession';
 import { handleRemainingOps038Route } from './remainingOps038Api';
 import { handleWaveXWithV1Alias } from './v4HubWaveXAlias';
 import { createLogger } from './logger';
@@ -301,6 +309,9 @@ export interface ServerConfig {
   adminMfaEncKey?: string;
   /** V4-08F.1: Optional override for ADMIN MFA step-up enforcement */
   enforceAdminMfaStepUp?: boolean;
+  /** Public GM25 intake trusts X-Forwarded-* only from these exact proxy socket IPs.
+   * The proxy must overwrite forwarding headers, not append client-supplied values. */
+  gm25TrustedProxyIps?: readonly string[];
   /** V4-08F.1: Optional clock injection forwarded into ProductApiContext */
   nowMs?: () => number;
 }
@@ -372,7 +383,45 @@ async function readRawBody(req: IncomingMessage): Promise<string> {
   return (await readRawBodyBytes(req)).toString('utf8');
 }
 
-export function createAtithiOpsRequestListener(config?: ServerConfig): http.RequestListener {
+/** GM25 repositories use transaction-local tenant context; the adapter ensures every
+ * transaction also runs under the restricted role, never the connection owner. */
+function restrictedGm25Pool(pool: QueryablePool): Gm25BootstrapPoolLike {
+  const connect = async () => {
+    const client = await pool.connect();
+    return {
+      async query<R>(sql: string, values?: readonly unknown[]) {
+        const result = await client.query(sql, values ? [...values] : undefined);
+        if (sql.trim().toUpperCase() === 'BEGIN') {
+          await client.query('SET LOCAL ROLE app_runtime');
+        }
+        return { rows: result.rows as R[], rowCount: result.rowCount };
+      },
+      release: (err?: Error | boolean) => client.release(err),
+    };
+  };
+  return {
+    connect,
+    async query<R>(sql: string, values?: readonly unknown[]) {
+      const client = await connect();
+      let releaseError: Error | undefined;
+      try {
+        await client.query('BEGIN');
+        const result = await client.query<R>(sql, values);
+        await client.query('COMMIT');
+        return result;
+      } catch (err) {
+        try { await client.query('ROLLBACK'); }
+        catch { releaseError = new Error('ROLLBACK_FAILED'); }
+        throw err;
+      } finally { client.release(releaseError); }
+    },
+    end: () => pool.end(),
+  };
+}
+
+type AtithiOpsRequestListener = http.RequestListener & { shutdown(): Promise<void> };
+
+export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOpsRequestListener {
   const paymentMode = config?.paymentProvider ?? process.env.PAYMENT_PROVIDER ?? 'UNCONFIGURED';
   const webhookSecret = config?.razorpayWebhookSecret ?? process.env.RAZORPAY_WEBHOOK_SECRET ?? '';
   const internalApiToken = config?.internalApiToken ?? process.env.INTERNAL_API_TOKEN ?? '';
@@ -426,6 +475,66 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): http.Requ
         ? (keyMaterial) => createPgAdminMfaService({ pool: activePgPool, keyMaterial, txRole: 'app_runtime' })
         : undefined,
   });
+  const normalizeProxyIp = (ip: string) => ip.trim().toLowerCase().replace(/^::ffff:/, '');
+  const trustedGm25Proxies = new Set(
+    (config?.gm25TrustedProxyIps ?? (process.env.GM25_TRUSTED_PROXY_IPS ?? '').split(','))
+      .map(normalizeProxyIp).filter(ip => isIP(ip) !== 0)
+  );
+  const sanitizePublicForwardingHeaders = (req: IncomingMessage) => {
+    const peer = normalizeProxyIp(req.socket.remoteAddress ?? '');
+    // An untrusted direct caller must not choose either its rate-limit bucket
+    // or expected origin through forwarding headers. A trusted proxy supplies
+    // exactly one canonical client IP; a chain is ambiguous and ignored.
+    if (!trustedGm25Proxies.has(peer)) {
+      delete req.headers['x-forwarded-for'];
+      delete req.headers['x-forwarded-host'];
+      delete req.headers['x-forwarded-proto'];
+    } else {
+      const forwarded = req.headers['x-forwarded-for'];
+      if (typeof forwarded !== 'string' || !isIP(normalizeProxyIp(forwarded))) {
+        delete req.headers['x-forwarded-for'];
+      } else {
+        req.headers['x-forwarded-for'] = normalizeProxyIp(forwarded);
+      }
+      for (const name of ['x-forwarded-host', 'x-forwarded-proto'] as const) {
+        const value = req.headers[name];
+        if (typeof value !== 'string' || value.includes(',')) delete req.headers[name];
+      }
+    }
+  };
+  const gm25Tenant = process.env.GM25_TENANT_ID?.trim();
+  const validGm25Tenant = gm25Tenant && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(gm25Tenant)
+    ? gm25Tenant : undefined;
+  // Public intake and settlement must be bound to a deployment tenant, never one supplied by a caller.
+  const publicCsrfCookieName = '__Host-ao_public_csrf';
+  const publicCsrfSecret = productApiCtx.productSessionSecret;
+  const csrfMac = (nonce: string) => crypto.createHmac('sha256', publicCsrfSecret)
+    .update('gm25-public-csrf:v1:' + nonce).digest('base64url');
+  const verifyPublicCsrf = (token: string, req: IncomingMessage): boolean => {
+    const cookies = (req.headers.cookie ?? '').split(';').map(part => part.trim())
+      .filter(part => part.startsWith(publicCsrfCookieName + '='));
+    if (cookies.length !== 1 || !publicCsrfSecret) return false;
+    const nonce = cookies[0].slice(publicCsrfCookieName.length + 1);
+    const match = /^([A-Za-z0-9_-]{43})\.([0-9]{13})$/.exec(nonce);
+    if (!match || Number(match[2]) < Date.now() || Number(match[2]) > Date.now() + 600_000) return false;
+    const expected = Buffer.from(csrfMac(nonce));
+    const provided = Buffer.from(token);
+    return expected.length === provided.length && crypto.timingSafeEqual(expected, provided);
+  };
+  const gm25Runtime = createGm25Runtime({
+    env: { ...process.env, NODE_ENV: nodeEnv },
+    pool: activePgPool && validGm25Tenant ? restrictedGm25Pool(activePgPool) : null,
+    tenantId: validGm25Tenant,
+    setTenantRlsContext: true,
+    verifyCsrfToken: verifyPublicCsrf,
+    pingDb: async () => Boolean(activePgPool && (await checkPgHealth(activePgPool)).ok),
+    closePoolOnShutdown: false,
+  });
+  let shutdownPromise: Promise<void> | undefined;
+  const shutdown = () => shutdownPromise ??= (async () => {
+    await gm25Runtime.shutdown();
+    if (activePgPool && !config?.pgPool) await activePgPool.end();
+  })();
   // Bounded in-memory replay guard keyed globally by jti and scoped by tenant (adapter ready for PG16 qr_token_redemptions)
   const redeemedGlobalJtis = new Map<string, number>();
   const redeemedTenantJtis = new Map<string, number>();
@@ -539,7 +648,7 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): http.Requ
     };
   };
 
-  return async (req, res) => {
+  const requestListener: http.RequestListener = async (req, res) => {
     const startMs = Date.now();
     // H-09: Use a single server-generated UUID for both X-Request-Id response header and logger reqId
     const reqId = crypto.randomUUID();
@@ -567,6 +676,25 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): http.Requ
     });
 
     try {
+      if (method === 'GET' && url === '/api/v1/public/csrf') {
+        if (!publicCsrfSecret) { sendJson(res, 503, { error: 'CSRF_UNCONFIGURED' }); return; }
+        const nonce = crypto.randomBytes(32).toString('base64url') + '.' + (Date.now() + 600_000);
+        sendJson(res, 200, { csrfToken: csrfMac(nonce) }, {
+          'Set-Cookie': publicCsrfCookieName + '=' + nonce + '; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=600',
+        });
+        return;
+      }
+      const isPublicIntake = url === '/api/v1/public/demo-requests' || url === '/api/v1/public/support-tickets';
+      if (isPublicIntake) sanitizePublicForwardingHeaders(req);
+      if (isPublicIntake && method === 'POST' && !validateSameOriginRequest(req, { nodeEnv, allowedOrigins: productApiCtx.allowedOrigins }).ok) {
+        sendJson(res, 403, { error: 'ORIGIN_FORBIDDEN' });
+        return;
+      }
+      if ((url.startsWith('/api/v1/gm25/') || isPublicIntake || url === '/api/v1/webhooks/razorpayx-settlement') &&
+          await gm25Runtime.handleRequest(req, res)) {
+        return;
+      }
+
       if (method === 'GET' && url === '/api/health') {
         if (!activePgPool) {
           sendJson(res, 200, {
@@ -933,6 +1061,19 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): http.Requ
       ) {
         return;
       }
+
+      // Final-ops and governance routers must precede the generic product fallback.
+      if (url.startsWith('/api/v1/final-ops/admin/') &&
+          await handleV4FinalAdminOpsRequest(req, res, { pool: activePgPool, productApiCtx, txRole: 'app_runtime' })) return;
+      if (url.startsWith('/api/v1/final-ops/agency/') &&
+          await handleV4FinalAgencyOpsRequest(req, res, { pool: activePgPool, productApiCtx, txRole: 'app_runtime' })) return;
+      if (url.startsWith('/api/v1/final-ops/buyer/') &&
+          await handleV4FinalBuyerOpsRequest(req, res, { pool: activePgPool, productApiCtx, txRole: 'app_runtime' })) return;
+      // Standby callouts owns the team-reliability delegation; never dispatch it twice.
+      if (url.startsWith('/api/v1/standby-callouts/') &&
+          await handleStandbyCalloutsRequest(req, res, { pool: activePgPool, productApiCtx, txRole: 'app_runtime' })) return;
+      if (url.startsWith('/api/v1/governance-settings/') &&
+          await handleGovernanceSettingsRequest(req, res, { pool: activePgPool, productApiCtx, txRole: 'app_runtime' })) return;
 
       if (url.startsWith('/api/v1/') && (await handleProductApiRequest(req, res, productApiCtx))) {
         return;
@@ -2675,10 +2816,16 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): http.Requ
       sendJson(res, 500, { error: 'INTERNAL_SERVER_ERROR' });
     }
   };
+  return Object.assign(requestListener, { shutdown });
 }
 
-export function createAtithiOpsServer(config?: ServerConfig): http.Server {
-  return http.createServer(createAtithiOpsRequestListener(config));
+export function createAtithiOpsServer(config?: ServerConfig): http.Server & { shutdownGm25(): Promise<void> } {
+  const listener = createAtithiOpsRequestListener(config);
+  const server = Object.assign(http.createServer(listener), { shutdownGm25: listener.shutdown });
+  server.once('close', () => {
+    void listener.shutdown().catch(() => { console.error('ATITHIOPS_RUNTIME_SHUTDOWN_FAILED'); });
+  });
+  return server;
 }
 
 // Start standalone when invoked directly: `npx tsx server/index.ts`
@@ -2692,6 +2839,7 @@ if (isMain) {
     if (shuttingDown) return;
     shuttingDown = true;
     server.close(async () => {
+      try { await server.shutdownGm25(); } catch { console.error('ATITHIOPS_RUNTIME_SHUTDOWN_FAILED'); }
       if (pgPool) {
         try {
           await pgPool.end();

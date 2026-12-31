@@ -175,7 +175,7 @@ function createPgTxSimulator(options?: {
           }
 
           try {
-            if (text.startsWith('INSERT INTO gm25_settlement_webhooks')) {
+            if (text.startsWith('INSERT INTO public.gm25_tax_reconciliation_webhooks')) {
               if (options?.injectErrorOnTable?.table === 'webhooks') {
                 throw new PgAbortedTxError(
                   options.injectErrorOnTable.sqlState,
@@ -204,7 +204,7 @@ function createPgTxSimulator(options?: {
               return { rows: [row as unknown as TRow], rowCount: 1, command: 'INSERT' };
             }
 
-            if (text.startsWith('INSERT INTO gm25_settlements')) {
+            if (text.startsWith('INSERT INTO public.gm25_tax_reconciliations')) {
               if (options?.injectErrorOnTable?.table === 'settlements') {
                 throw new PgAbortedTxError(
                   options.injectErrorOnTable.sqlState,
@@ -252,14 +252,14 @@ function createPgTxSimulator(options?: {
               return { rows: [row as unknown as TRow], rowCount: 1, command: 'INSERT' };
             }
 
-            if (text.startsWith('INSERT INTO "033k_gm25_historical_utrs"')) {
+            if (text.startsWith('INSERT INTO public.gm25_historical_utrs')) {
               if (options?.injectErrorOnTable?.table === 'historicalUtrs') {
                 throw new PgAbortedTxError(
                   options.injectErrorOnTable.sqlState,
                   'Injected historical UTR error'
                 );
               }
-              const [tenantId, utrRef, settlementId, webhookId, , netPaise, feePaise] =
+              const [tenantId, utrRef, settlementId, netPaise, feePaise] =
                 bindValues as string[];
               if (tenantId !== boundTenantId) throw new PgAbortedTxError('42501', 'RLS tenant mismatch');
               const dup = activeState.historicalUtrs.find(
@@ -272,7 +272,6 @@ function createPgTxSimulator(options?: {
                 tenant_id: tenantId,
                 utr_reference: utrRef,
                 settlement_id: settlementId,
-                webhook_id: webhookId,
                 amount_paise: netPaise,
                 worker_fee_paise: feePaise,
               };
@@ -280,7 +279,7 @@ function createPgTxSimulator(options?: {
               return { rows: [row as unknown as TRow], rowCount: 1, command: 'INSERT' };
             }
 
-            if (text.includes('FROM "033k_gm25_historical_utrs"')) {
+            if (text.includes('FROM public.gm25_historical_utrs')) {
               const [tenantId, utrRef, idemKey] = bindValues as string[];
               const hist = activeState.historicalUtrs.find(
                 (h) => h.tenant_id === tenantId && h.utr_reference === utrRef
@@ -307,7 +306,7 @@ function createPgTxSimulator(options?: {
               };
             }
 
-            if (text.includes('FROM gm25_settlement_webhooks')) {
+            if (text.includes('FROM public.gm25_tax_reconciliation_webhooks')) {
               const [tenantId, utrRef, idemKey] = bindValues as string[];
               const wh = activeState.webhooks.find(
                 (w) =>

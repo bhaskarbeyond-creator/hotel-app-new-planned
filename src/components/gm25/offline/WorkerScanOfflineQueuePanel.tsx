@@ -129,7 +129,7 @@ export function WorkerScanOfflineQueuePanel({
               data-testid="worker-queue-retry-all-btn"
               className="shrink-0 whitespace-nowrap"
             >
-              Retry Eligible Scans ({counts.retryable})
+              Retry Eligible Scans ({httpError || loading ? '—' : counts.retryable})
             </Button>
           )}
         </div>
@@ -147,25 +147,29 @@ export function WorkerScanOfflineQueuePanel({
           <div className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
             <div className="text-xs text-[var(--ao-muted)]">Retryable (&le;15m)</div>
             <div className="text-lg font-bold ao-tabular text-[var(--ao-brass)]">
-              {counts.retryable}
+              {httpError || loading ? '—' : counts.retryable}
             </div>
           </div>
           <div className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
             <div className="text-xs text-[var(--ao-muted)]">Needs Fallback</div>
             <div className="text-lg font-bold ao-tabular text-[var(--ao-danger-fg)]">
-              {counts.expiredFallback}
+              {httpError || loading ? '—' : counts.expiredFallback}
             </div>
           </div>
           <div className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
             <div className="text-xs text-[var(--ao-muted)]">Server Verified</div>
             <div className="text-lg font-bold ao-tabular text-[var(--ao-success-fg)]">
-              {counts.synced}
+              {httpError || loading ? '—' : counts.synced}
             </div>
           </div>
         </div>
       </SurfaceCard>
 
-      {loading && queuedScans.length === 0 ? (
+      {httpError ? (
+        <SurfaceCard elevation={0} tone="soft" padding="md">
+          <p role="status" className="text-sm text-[var(--ao-ink-soft)]">Data unavailable.</p>
+        </SurfaceCard>
+      ) : loading && queuedScans.length === 0 ? (
         <SurfaceCard elevation={0} tone="soft" padding="md">
           <p className="text-sm text-[var(--ao-ink-soft)]">Inspecting offline scan queue…</p>
         </SurfaceCard>

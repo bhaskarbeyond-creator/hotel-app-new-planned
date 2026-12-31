@@ -461,7 +461,7 @@ function createFakeReportPool(roleRow = { rolsuper: false, rolbypassrls: false }
 
   const runQuery = async (text: string, values: unknown[] = []) => {
     const normalized = text.replace(/\s+/g, ' ').trim();
-    if (/^(BEGIN|COMMIT|ROLLBACK|SET LOCAL|SELECT set_config)/i.test(normalized)) {
+    if (/^(BEGIN|COMMIT|ROLLBACK|SET LOCAL|SELECT set_config|SELECT pg_advisory_xact_lock)/i.test(normalized)) {
       return { rows: [], rowCount: 0 };
     }
     if (/FROM pg_roles/i.test(normalized)) {
@@ -578,12 +578,12 @@ function createFakeReportPool(roleRow = { rolsuper: false, rolbypassrls: false }
       );
       return { rows, rowCount: rows.length };
     }
-    if (/COALESCE\(MAX\(revision_no\), 0\) \+ 1 AS next_rev FROM atithi_product_v1\.report_schedule_revisions/i.test(normalized)) {
+    if (/COALESCE\(MAX\(revision_no\), 0\) \+ 1 AS next_rev, MIN\(created_by_user_id::text\) AS owner_user_id FROM atithi_product_v1\.report_schedule_revisions/i.test(normalized)) {
       const [tenantId, scheduleRef] = values;
-      const maxRev = schedules
-        .filter((r) => r.tenant_id === tenantId && r.schedule_ref === scheduleRef)
-        .reduce((acc, r) => Math.max(acc, Number(r.revision_no)), 0);
-      return { rows: [{ next_rev: maxRev + 1 }], rowCount: 1 };
+      const scoped = schedules.filter((r) => r.tenant_id === tenantId && r.schedule_ref === scheduleRef);
+      const maxRev = scoped.reduce((acc, r) => Math.max(acc, Number(r.revision_no)), 0);
+      const owner = scoped.map(r => String(r.created_by_user_id)).sort()[0] ?? null;
+      return { rows: [{ next_rev: maxRev + 1, owner_user_id: owner }], rowCount: 1 };
     }
     if (/INSERT INTO atithi_product_v1\.report_schedule_revisions/i.test(normalized)) {
       const [tenantId, scheduleRef, reportKey, surface, cadence, format, winDays, isActive, revNo, userId, idemKey] =

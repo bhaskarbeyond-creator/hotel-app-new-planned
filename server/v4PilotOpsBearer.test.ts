@@ -4,8 +4,8 @@
  * Verifies `src/domain/pilotOpsClient.ts`:
  *   (a) Cookie-only / `cookie-session` calls omit `Authorization` header while sending
  *       `credentials: 'include'` and `X-CSRF-Token` on mutations.
- *   (b) Non-empty Bearer/session tokens attach `Authorization: Bearer <token>` (trimmed).
- *   (c) Empty / null / undefined / whitespace-only tokens omit `Authorization`.
+ *   (b) Valid Bearer tokens use exclusive transport without cookies or CSRF.
+ *   (c) Null/undefined choose cookie mode; malformed explicit tokens reject.
  *   (d) Error formatting scrubs echoed tokens, `Bearer ...`, Aadhaar/PAN/phone/email PII,
  *       and SQL/stack traces, and never references `localStorage`/`sessionStorage`.
  *
@@ -66,12 +66,12 @@ test('[W72-BEARER-01] Cookie-only and COOKIE_SESSION_MARKER requests omit Author
   }
 });
 
-test('[W72-BEARER-02] Non-empty opaque authToken attaches trimmed Authorization: Bearer <token> fallback on read and mutation', async () => {
+test('[W72-BEARER-02] Valid Bearer uses exclusive transport on read and mutation', async () => {
   setClientCsrfToken('csrf-w72-mut');
   try {
-    const hdrs = buildHeaders('POST', true, '  opaque-worker-sess-42  ');
-    assert.equal(hdrs.Authorization, 'Bearer opaque-worker-sess-42');
-    assert.equal(hdrs['X-CSRF-Token'], 'csrf-w72-mut');
+    const hdrs = buildHeaders('POST', true, 'opaque-worker.sess-42');
+    assert.equal(hdrs.Authorization, 'Bearer opaque-worker.sess-42');
+    assert.equal(hdrs['X-CSRF-Token'], undefined);
     assert.equal(hdrs['Content-Type'], 'application/json');
 
     const captured: Array<{ headers: Record<string, string>; credentials: RequestCredentials | undefined }> = [];
@@ -106,41 +106,35 @@ test('[W72-BEARER-02] Non-empty opaque authToken attaches trimmed Authorization:
         alertType: 'RUNNING_LATE',
         etaMinutes: 15,
       },
-      'sess-token-fallback-99',
+      'sess-token.fallback-99',
       mockFetch
     );
     assert.equal(res.ok, true);
     assert.equal(captured.length, 1);
-    assert.equal(captured[0].credentials, 'include');
-    assert.equal(captured[0].headers.Authorization, 'Bearer sess-token-fallback-99');
-    assert.equal(captured[0].headers['X-CSRF-Token'], 'csrf-w72-mut');
+    assert.equal(captured[0].credentials, 'omit');
+    assert.equal(captured[0].headers.Authorization, 'Bearer sess-token.fallback-99');
+    assert.equal(captured[0].headers['X-CSRF-Token'], undefined);
   } finally {
     clearClientCsrfToken();
   }
 });
 
-test('[W72-BEARER-03] Empty, null, undefined, or whitespace-only tokens omit Authorization header', async () => {
-  for (const blank of [undefined, null, '', '   ', '\t\n  ']) {
-    const hdrs = buildHeaders('GET', false, blank);
-    assert.equal(hdrs.Authorization, undefined, `Blank token ${JSON.stringify(blank)} must omit Authorization`);
+test('[W72-BEARER-03] Absent token uses cookie; supplied malformed token never downgrades', async () => {
+  for (const absent of [undefined, null, COOKIE_SESSION_MARKER]) {
+    assert.equal(buildHeaders('GET', false, absent).Authorization, undefined);
   }
-
-  let seenAuth: string | undefined = 'sentinel';
-  const mockFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-    const h = (init?.headers ?? {}) as Record<string, string>;
-    seenAuth = h.Authorization;
-    return new Response(JSON.stringify({ ok: true, data: [] }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }) as typeof fetch;
-
-  await listWorkerKycDocs('   \t  ', mockFetch);
-  assert.equal(seenAuth, undefined);
+  for (const malformed of ['', '   ', '\t\n  ', 'not-a-bearer', '  opaque.token  ']) {
+    assert.throws(() => buildHeaders('GET', false, malformed), /INVALID_AUTH_TOKEN/);
+    const response = await listWorkerKycDocs(malformed, (async () => {
+      assert.fail('Malformed credentials must not cause a fetch');
+    }) as typeof fetch);
+    assert.equal(response.ok, false);
+    if (!response.ok) assert.equal(response.code, 'INVALID_AUTH_TOKEN');
+  }
 });
 
 test('[W72-BEARER-04] Zero PII, token, or SQL/stack leakage in error formatting and zero browser storage in pilotOpsClient.ts', async () => {
-  const secretAuthToken = 'tok-secret-worker-987654';
+  const secretAuthToken = 'tok-secret-worker.987654';
   const synthPrefixTok = ['sk', 'live', 'abcdef9999'].join('_');
 
   const leakyPayloads = [

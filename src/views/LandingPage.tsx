@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
+import { GM25_CATALOG } from '../navigation/gm25Catalog';
+const LazyGm25PublicRoute = lazy(() => import('../components/gm25/Gm25PublicRoute'));
 import { ArrowRight } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { translateLanding, type LandingCopyKey } from '../i18n/landingCopy';
@@ -82,6 +84,13 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
     onNavigate(path);
   };
 
+  const publicEntry = GM25_CATALOG.find((entry) =>
+    entry.group === 'public' && entry.path === (typeof window === 'undefined' ? '' : window.location.pathname).replace(/\/$/, ''));
+  if (publicEntry) {
+    return <Suspense fallback={<div role="status">Loading…</div>}>
+      <LazyGm25PublicRoute key={publicEntry.id} destinationId={publicEntry.id} onNavigate={onNavigate} />
+    </Suspense>;
+  }
   return (
     <div className="min-h-screen flex flex-col bg-[var(--ao-canvas)] text-[var(--ao-ink)]">
       {/* Minimal SaaS Header */}
@@ -112,6 +121,23 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
       </header>
 
       <main className="flex-1 w-full">
+        <nav aria-label={lang === 'te' ? 'ప్లాట్‌ఫారమ్ సమాచారం' : lang === 'hi' ? 'प्लेटफॉर्म जानकारी' : 'Platform information'} className="max-w-[1320px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap gap-3">
+          {([
+            ['/platform', 'Platform', 'ప్లాట్‌ఫారమ్', 'प्लेटफॉर्म'],
+            ['/hotels', 'Hotels', 'హోటళ్లు', 'होटल'],
+            ['/hotels/demo', 'Request demo', 'డెమో కోరండి', 'डेमो माँगें'],
+            ['/agencies', 'Agencies', 'ఏజెన్సీలు', 'एजेंसियाँ'],
+            ['/zero-fee', '₹0 worker fee', '₹0 కార్మిక రుసుము', '₹0 श्रमिक शुल्क'],
+            ['/security/audit', 'Compliance', 'అనుసరణ', 'अनुपालन'],
+            ['/security/architecture', 'Security', 'భద్రత', 'सुरक्षा'],
+            ['/cities', 'Cities', 'నగరాలు', 'शहर'],
+            ['/support', 'Support', 'సహాయం', 'सहायता'],
+            ['/pricing', 'Pricing', 'ధరలు', 'मूल्य'],
+          ] as const).map(([href, en, te, hi]) => (
+            <a key={href} href={href} onClick={handleLink(href)} className="ao-focus inline-flex min-h-11 items-center text-sm font-medium text-[var(--ao-petrol)] underline">{lang === 'te' ? te : lang === 'hi' ? hi : en}</a>
+          ))}
+        </nav>
+
         {/* Hero Section */}
         <section className="max-w-[1320px] mx-auto px-4 sm:px-6 py-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">

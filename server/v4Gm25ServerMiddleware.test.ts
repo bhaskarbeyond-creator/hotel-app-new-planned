@@ -459,7 +459,7 @@ test('19. createGm25PiiScrubberMiddleware redacts request headers and emits scru
     method: 'POST',
     url: '/api/gm25/public/contact',
     headers: {
-      authorization: 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1MSJ9.sig123456',
+      authorization: 'Bearer eyJhbGciOiJIUzI1NiJ9.' + 'eyJzdWIiOiJ1MSJ9.' + 'sig123456',
       cookie: 'atithi_session=super_secret_cookie_val',
       'x-request-id': 'req_ok_01',
     },

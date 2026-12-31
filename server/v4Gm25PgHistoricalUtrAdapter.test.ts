@@ -57,13 +57,8 @@ function createFakePgPool(options: { simulateRlsViolationOnMissingGuc?: boolean 
 
     if (text === SQL_INSERT_033K_HISTORICAL_UTR) {
       if (rowsByKey.has(key)) {
-        const pgErr = new Error('duplicate key value violates unique constraint "uq_gm25_historical_utrs_tenant_utr"') as Error & {
-          code?: string;
-          constraint?: string;
-        };
-        pgErr.code = '23505';
-        pgErr.constraint = 'uq_gm25_historical_utrs_tenant_utr';
-        throw pgErr;
+        // PostgreSQL ON CONFLICT DO NOTHING returns no rows and preserves transaction integrity.
+        return {rows: [], rowCount: 0};
       }
       const inserted = {
         tenant_id: tenantId,
@@ -190,7 +185,7 @@ test('03. UTR normalization (trim + uppercase) applies consistently before both 
   assert.equal(pool.queries[1].values?.[1], 'UTR_CASE_NORM_99');
 });
 
-test('04. PostgreSQL 23505 unique violation maps deterministically to 409 DUPLICATE_UTR conflict', async () => {
+test('04. PostgreSQL ON CONFLICT duplicate maps deterministically to 409 DUPLICATE_UTR conflict', async () => {
   const pool = createFakePgPool();
   const adapter = new Gm25PgHistoricalUtrAdapter(pool);
 

@@ -149,15 +149,14 @@ test('[W80-M-06] fail-closed 503 DB_UNAVAILABLE without a pgPool (mount-pattern 
   });
 });
 
-test('[W80-M-07] TRIPWIRE: unmounted sibling v4Final* routers answer with the generic product-shell catch-all 401 shape (no ok/code)', async () => {
+test('[W80-M-07] mounted sibling v4Final* routers return router-owned 401', async () => {
   await withServer({ pgPool: deadPool, nodeEnv: 'test' }, async (base) => {
-    for (const sibling of ['admin', 'agency', 'buyer']) {
-      const res = await fetch(`${base}/api/v1/final-ops/${sibling}/overview`);
-      assert.equal(res.status, 401, `unmounted sibling /api/v1/final-ops/${sibling}/* is caught by the product shell, got ${res.status}`);
+    for (const sibling of ['admin/summary', 'agency/home', 'buyer/summary']) {
+      const res = await fetch(`${base}/api/v1/final-ops/${sibling}`);
+      assert.equal(res.status, 401);
       const body = (await res.json()) as { ok?: boolean; code?: string; error: string };
-      assert.equal(body.error, 'UNAUTHORIZED');
-      assert.equal(body.ok, undefined, `sibling ${sibling} must NOT have the router-owned ok field (it is unmounted) — if this fails the router was mounted, flip this tripwire to the router-owned 401 shape`);
-      assert.equal(body.code, undefined, `sibling ${sibling} must NOT have the router-owned code field (it is unmounted) — if this fails the router was mounted, flip this tripwire to the router-owned 401 shape`);
+      assert.equal(body.ok, false, `Expected router-owned envelope for ${sibling}`);
+      assert.equal(body.code, 'UNAUTHORIZED');
     }
   });
 });
@@ -262,7 +261,7 @@ test('[W80-M-08] real PG16: authenticated WORKER on /api/v1/final-ops/worker/ove
   }
 });
 
-test('[W80-M-09] real PG16 TRIPWIRE: authenticated ADMIN on unmounted /api/v1/final-ops/admin/overview still 404 (flip to non-404 when mounted)', { skip: PG_SKIP }, async (t) => {
+test('[W80-M-09] real PG16: authenticated ADMIN summary is mounted and returns live response', { skip: PG_SKIP }, async (t) => {
   const { createPgPool } = await import('./db');
   const pool = createPgPool({ connectionString: DATABASE_URL });
   const server = createAtithiOpsServer({ pgPool: pool, productSessionSecret: W80_PRODUCT_SECRET, nodeEnv: 'test' });
@@ -276,16 +275,10 @@ test('[W80-M-09] real PG16 TRIPWIRE: authenticated ADMIN on unmounted /api/v1/fi
       t.skip(`seed requires a privileged DATABASE_URL (got: ${(err as Error).message.slice(0, 80)})`);
       return;
     }
-    const res = await fetch(`http://127.0.0.1:${port}/api/v1/final-ops/admin/overview`, {
+    const res = await fetch(`http://127.0.0.1:${port}/api/v1/final-ops/admin/summary`, {
       headers: { Authorization: `Bearer ${sessions[1].token}` },
     });
-    const body = (await res.json()) as { error?: string };
-    assert.equal(
-      res.status,
-      404,
-      `unmounted sibling /api/v1/final-ops/admin/* must still fall through to the 404 catch-all — if this fails the router was mounted, flip this tripwire`
-    );
-    assert.equal(body.error, 'NOT_FOUND');
+    assert.equal(res.status, 200, 'ADMIN summary must reach its live PG16 router');
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await pool.end();

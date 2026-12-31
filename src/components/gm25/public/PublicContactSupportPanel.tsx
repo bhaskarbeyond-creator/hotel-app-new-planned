@@ -1,6 +1,8 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { HelpCircle, RefreshCw, Send } from 'lucide-react';
 import { Button, StatusPill, SurfaceCard } from '../../../ui';
+import { PublicCitySelect } from './PublicCitySelect';
+import type { PanIndiaCityCode } from '../../../domain/gm25/gm25PublicIntakeContract';
 import type { PublicApiError, PublicNetworkStatus } from './PublicHomeLandingPanel';
 
 export type SupportDeskChannel =
@@ -11,6 +13,7 @@ export type SupportDeskChannel =
 
 export interface SupportTicketInput {
   channel: SupportDeskChannel;
+  city: PanIndiaCityCode;
   subject: string;
   message: string;
 }
@@ -34,7 +37,7 @@ const DESK_OPTIONS: { value: SupportDeskChannel; label: string }[] = [
 const RAW_PII_GUARD_RE = /(?:\+91[\s-]*)?[6-9]\d{9}\b|\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b|\b[A-Z]{5}\d{4}[A-Z]\b/i;
 
 /**
- * Public Contact & Support (`public.contact.support`):
+ * Public Contact & Support (`public.access.support`):
  * Multi-role pan-India support & DPDP grievance routing without fake response SLAs or fake phone numbers.
  */
 export function PublicContactSupportPanel({
@@ -48,13 +51,17 @@ export function PublicContactSupportPanel({
   const titleId = useId();
   const helpId = useId();
   const channelId = useId();
+  const cityId = useId();
   const subjectId = useId();
   const msgId = useId();
 
+  const [city, setCity] = useState<PanIndiaCityCode | ''>('');
   const [channel, setChannel] = useState<SupportDeskChannel>('VENUE_ENTERPRISE_DESK');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  useEffect(() => { if (ticketReferenceId) { setSubject(''); setMessage(''); setCity(''); } }, [ticketReferenceId]);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -72,9 +79,12 @@ export function PublicContactSupportPanel({
       setValidationError('Remove raw Aadhaar, PAN, or personal phone numbers from the support message.');
       return;
     }
+    if (!city) { setValidationError('Select the operating city.'); return; }
+    if (submitting || networkStatus === 'OFFLINE' || ticketReferenceId) return;
     setValidationError(null);
     onSubmitSupportTicket?.({
       channel,
+      city,
       subject: cleanSubject,
       message: cleanMessage,
     });
@@ -84,7 +94,7 @@ export function PublicContactSupportPanel({
     <section
       aria-labelledby={titleId}
       data-testid="public-contact-support-panel"
-      data-destination="public.contact.support"
+      data-destination="public.access.support"
       className="space-y-4 text-[var(--ao-ink)]"
     >
       <SurfaceCard elevation={1} padding="md" className="space-y-4">
@@ -156,6 +166,7 @@ export function PublicContactSupportPanel({
             </select>
           </div>
 
+          <PublicCitySelect id={cityId} city={city} onChange={setCity} />
           <div className="space-y-1">
             <label htmlFor={subjectId} className="block text-xs font-semibold text-[var(--ao-ink)]">
               Subject
@@ -197,7 +208,7 @@ export function PublicContactSupportPanel({
               type="submit"
               variant="primary"
               loading={submitting}
-              disabled={!onSubmitSupportTicket || networkStatus === 'OFFLINE'}
+              disabled={!onSubmitSupportTicket || networkStatus === 'OFFLINE' || submitting || !!ticketReferenceId}
               leftIcon={<Send className="h-4 w-4" />}
             >
               Submit Support Ticket

@@ -262,6 +262,10 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033f_v4_remaining_fk_indexes.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033g_v4_08h2_standby_lock_and_capacity.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033g_v4_08h2_standby_lock_and_capacity.sql
+          for f in db/migrations/033i_gm25_tables_and_rls.sql db/migrations/033j_gm25_tenant_unique_and_ledger_guards.sql db/migrations/033k_gm25_historical_utrs.sql db/migrations/033l_gm25_runtime_repository_tables.sql; do
+            psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
+            psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
+          done
           set -euo pipefail
           shopt -s nullglob
           for prefix in 034 035 036 037 038; do
@@ -280,6 +284,8 @@ jobs:
               psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
             done
           done
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033h_ext035_038_fk_indexes.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033h_ext035_038_fk_indexes.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/seed.sql
       - name: Verify restricted app_runtime RLS, D-19 sealed journals, and D-17 webhook replay
         env:
@@ -433,6 +439,12 @@ jobs:
               psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
             done
           done
+          for f in db/migrations/033i_gm25_tables_and_rls.sql db/migrations/033j_gm25_tenant_unique_and_ledger_guards.sql db/migrations/033k_gm25_historical_utrs.sql db/migrations/033l_gm25_runtime_repository_tables.sql; do
+            psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
+            psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
+          done
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033h_ext035_038_fk_indexes.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033h_ext035_038_fk_indexes.sql
       - name: Seed integration test fixtures (fixture prep, owner-scoped)
         env:
           MIGRATION_DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/atithi_ci
@@ -786,6 +798,10 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033f_v4_remaining_fk_indexes.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033g_v4_08h2_standby_lock_and_capacity.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033g_v4_08h2_standby_lock_and_capacity.sql
+          for f in db/migrations/033i_gm25_tables_and_rls.sql db/migrations/033j_gm25_tenant_unique_and_ledger_guards.sql db/migrations/033k_gm25_historical_utrs.sql db/migrations/033l_gm25_runtime_repository_tables.sql; do
+            psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
+            psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
+          done
           set -euo pipefail
           shopt -s nullglob
           for prefix in 034 035 036 037 038; do
@@ -804,6 +820,8 @@ jobs:
               psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
             done
           done
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033h_ext035_038_fk_indexes.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033h_ext035_038_fk_indexes.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/seed.sql
 
   e2e:

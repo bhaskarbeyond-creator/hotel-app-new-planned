@@ -529,12 +529,12 @@ test('[W81-BEARER-01] Authorization: Bearer product tokens still authenticate re
     assert.equal(pilotPost.status, 201, `Bearer mutations are not CSRF-gated by design: ${pilotPost.text}`);
     assert.equal(h.sqlLog.some((sql) => sql.includes('INSERT INTO atithi_product_v1.dpdp_consents')), true);
 
-    // Bearer wins when a caller sends both credentials, and Origin is irrelevant for API clients.
+    // Ambiguous dual credentials must be rejected.
     const buyer = await mintCookie(h.repo, { userId: WORKER_A, tenantId: TENANT_A, role: 'WORKER' });
     const both = await call(h.baseUrl, WAVE_K_BUYER_PATH, {
       headers: { ...headers, cookie: buyer.header, origin: EVIL_ORIGIN },
     });
-    assert.equal(both.status, 200, 'Bearer must take precedence over a WORKER cookie on a BUYER view');
+    assertErrorEnvelope(both, 401, 'UNAUTHORIZED', 'dual credentials');
   } finally {
     await h.close();
   }

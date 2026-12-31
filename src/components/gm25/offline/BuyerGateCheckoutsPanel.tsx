@@ -222,25 +222,25 @@ export function BuyerGateCheckoutsPanel({
           <div className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
             <div className="text-xs text-[var(--ao-muted)]">Total Records</div>
             <div className="text-lg font-bold ao-tabular text-[var(--ao-ink)]">
-              {summary.total}
+              {httpError || loading || networkStatus === 'OFFLINE' ? '—' : summary.total}
             </div>
           </div>
           <div className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
             <div className="text-xs text-[var(--ao-muted)]">Verified</div>
             <div className="text-lg font-bold ao-tabular text-[var(--ao-success-fg)]">
-              {summary.verified}
+              {httpError || loading || networkStatus === 'OFFLINE' ? '—' : summary.verified}
             </div>
           </div>
           <div className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
             <div className="text-xs text-[var(--ao-muted)]">Overtime Flagged</div>
             <div className="text-lg font-bold ao-tabular text-[var(--ao-warn-fg)]">
-              {summary.overtimeFlagged}
+              {httpError || loading || networkStatus === 'OFFLINE' ? '—' : summary.overtimeFlagged}
             </div>
           </div>
           <div className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-tonal-soft)]">
             <div className="text-xs text-[var(--ao-muted)]">&gt;15m Escalations</div>
             <div className="text-lg font-bold ao-tabular text-[var(--ao-danger-fg)]">
-              {summary.over15mOutages}
+              {httpError || loading || networkStatus === 'OFFLINE' ? '—' : summary.over15mOutages}
             </div>
           </div>
         </div>
@@ -274,7 +274,11 @@ export function BuyerGateCheckoutsPanel({
         </div>
       </SurfaceCard>
 
-      {loading && checkouts.length === 0 ? (
+      {httpError || networkStatus === 'OFFLINE' ? (
+        <SurfaceCard elevation={0} tone="soft" padding="md">
+          <p role="status" className="text-sm text-[var(--ao-ink-soft)]">Data unavailable.</p>
+        </SurfaceCard>
+      ) : loading && checkouts.length === 0 ? (
         <SurfaceCard elevation={0} tone="soft" padding="md">
           <p className="text-sm text-[var(--ao-ink-soft)]">Loading gate checkout records…</p>
         </SurfaceCard>

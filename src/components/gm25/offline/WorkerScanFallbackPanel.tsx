@@ -300,7 +300,11 @@ export function WorkerScanFallbackPanel({
         )}
       </SurfaceCard>
 
-      {loading && requests.length === 0 ? (
+      {httpError || networkStatus === 'OFFLINE' ? (
+        <SurfaceCard elevation={0} tone="soft" padding="md">
+          <p role="status" className="text-sm text-[var(--ao-ink-soft)]">Data unavailable.</p>
+        </SurfaceCard>
+      ) : loading && requests.length === 0 ? (
         <SurfaceCard elevation={0} tone="soft" padding="md">
           <p className="text-sm text-[var(--ao-ink-soft)]">Loading manual verification requests…</p>
         </SurfaceCard>

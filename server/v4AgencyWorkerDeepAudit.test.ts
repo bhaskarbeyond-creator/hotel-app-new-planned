@@ -767,6 +767,8 @@ test('[W63-AUDIT-06] Adversarial marketplace anti-poaching & concurrency guards 
           rowCount: 1,
         };
       }
+      if (/::int AS cap/i.test(text)) return { rows: [{ cap: 50 }], rowCount: 1 };
+      if (/COUNT\(\*\)::int AS used/i.test(text)) return { rows: [{ used: 0 }], rowCount: 1 };
       if (/FROM\s+atithi_product_v1\.shift_quotes/i.test(text)) {
         if (scenario === 'QUOTE_NOT_ACCEPTED') {
           return { rows: [], rowCount: 0 };

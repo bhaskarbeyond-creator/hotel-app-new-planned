@@ -63,6 +63,7 @@ import {
 } from '../navigation/selectors';
 import type { NavDestination } from '../navigation/types';
 import { resolveLegacyTabToDestinationId } from '../navigation/legacyBindings';
+import { resolveGm25Entry } from '../navigation/gm25Catalog';
 import { resolveHubUnifiedBinding } from '../navigation/v4HubUnifiedRegistry';
 import {
   COOKIE_SESSION_MARKER,
@@ -138,6 +139,7 @@ const LazyActiveSessionsPanel = lazy(() => import('../components/ActiveSessionsP
 const LazyAdminMfaPanel = lazy(() => import('../components/AdminMfaPanel'));
 const LazyScheduleCalendarPanel = lazy(() => import('../components/ScheduleCalendarPanel'));
 const LazyStandbyReplacementsPanel = lazy(() => import('../components/StandbyReplacementsPanel'));
+const LazyGm25AuthenticatedRoute = lazy(() => import('../components/gm25/Gm25AuthenticatedRoute'));
 const LazyPendingDestinationBlueprint = lazy(() => import('../components/PendingDestinationBlueprint'));
 const LazyUserDirectoryPanel = lazy(() => import('../components/UserDirectoryPanel'));
 const LazyUnifiedApprovalsPanel = lazy(() => import('../components/UnifiedApprovalsPanel'));
@@ -3169,13 +3171,23 @@ export function ProductShellView({
             );
           })()}
 
-          {standalone && selectedPendingDest && user.role !== 'ADMIN' ? (() => {
+          {standalone && selectedPendingDest && (user.role !== 'ADMIN' || resolveGm25Entry(selectedPendingDest.id)?.surface === user.role) ? (() => {
             const LazyUnifiedDestinationPanel = getLazyHubComponent(selectedPendingDest.id);
             const resetToOverview = () => {
               setSelectedPendingDest(null);
               handleShellNavSelect(DEFAULT_NAV_BY_ROLE[user.role]);
             };
-            if (LazyUnifiedDestinationPanel) {
+            if (resolveGm25Entry(selectedPendingDest.id)?.surface === user.role) {
+              const resetKey = `${user.tenantId}:${user.sub}:${user.role}:${selectedPendingDest.id}`;
+              return (
+                <LazyDestinationErrorBoundary resetKey={resetKey} onBack={resetToOverview}>
+                  <Suspense fallback={<div role="status">Loading…</div>}>
+                    <LazyGm25AuthenticatedRoute key={resetKey} destinationId={selectedPendingDest.id} authToken={token} authUser={user} onBack={resetToOverview} />
+                  </Suspense>
+                </LazyDestinationErrorBoundary>
+              );
+            }
+            if (LazyUnifiedDestinationPanel && selectedPendingDest.surface === user.role) {
               return (
                 <LazyDestinationErrorBoundary
                   resetKey={selectedPendingDest.id}

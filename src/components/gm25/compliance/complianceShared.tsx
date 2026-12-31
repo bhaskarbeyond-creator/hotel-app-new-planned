@@ -4,8 +4,8 @@ import { AlertTriangle, Lock, RefreshCw, ShieldAlert } from 'lucide-react';
 import { Button, MaskedIdentifierChip } from '../../../ui';
 import type { PilotOpsResourceState } from '../../../hooks/usePilotOpsResource';
 
-export const COMPLIANCE_LIVE_BADGE = 'LIVE PG16';
-export const COMPLIANCE_OFFLINE_BADGE = 'UNAUTHENTICATED — sign in for live PG16';
+export const COMPLIANCE_LIVE_BADGE = 'LIVE API DATA';
+export const COMPLIANCE_OFFLINE_BADGE = 'UNAUTHENTICATED — sign in for live API data';
 
 export const MASKED_DOC_REF_HINT = 'XX-1A2B3C (2–4 uppercase prefix + 4–8 hex chars)';
 export const MASKED_DOC_REF_RE = /^[A-Z]{2,4}-[0-9A-F]{4,8}$/;
@@ -199,7 +199,7 @@ export function SignInRequiredNotice({
       <div className="flex items-start gap-2 min-w-0">
         <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ao-warn-fg)]" aria-hidden="true" />
         <span>
-          Sign in with an authorized session to load live PG16 {scopeLabel}. Zero mock or sample
+          Sign in with an authorized session to load API {scopeLabel}. Zero mock or sample
           records are substituted offline.
         </span>
       </div>

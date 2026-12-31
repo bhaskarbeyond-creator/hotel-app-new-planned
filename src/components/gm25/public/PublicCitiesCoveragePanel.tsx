@@ -32,7 +32,7 @@ const CORRIDOR_TABS: { id: IndiaCorridorFilter; label: string }[] = [
 ];
 
 /**
- * Public Cities Coverage (`public.cities.coverage`):
+ * Public Cities Coverage (`public.overview.cities`):
  * Multi-region pan-India hospitality rollout directory (no single-city lock) with honest
  * empty state when the live activation registry is unconnected.
  */
@@ -57,7 +57,7 @@ export function PublicCitiesCoveragePanel({
       aria-labelledby={titleId}
       aria-describedby={descId}
       data-testid="public-cities-coverage-panel"
-      data-destination="public.cities.coverage"
+      data-destination="public.overview.cities"
       className="space-y-4 text-[var(--ao-ink)]"
     >
       <SurfaceCard elevation={1} padding="md" className="space-y-4">

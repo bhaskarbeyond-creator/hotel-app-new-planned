@@ -24,6 +24,7 @@ import {
   resolveDestinationIdToLegacyTab,
   resolveLegacyTabToDestinationId,
 } from './legacyBindings';
+import { GM25_CATALOG } from './gm25Catalog';
 import type { AppSurface } from './types';
 
 test('[V4-08C.1-01] Shared manifest encodes exact 51 modules / 288 destinations across 5 surfaces with unique IDs', () => {
@@ -408,14 +409,14 @@ test('[V4-08S.4-01] Honest manifest verification: wired() defaults to UNVERIFIED
     {
       evidence: {
         status: 'PASS',
-        ref: `sha256:${validDigest}`,
-        commitSha: '0872120',
+        ref: `ci:123:1:${'a'.repeat(40)}:${validDigest}:test.with-evidence`,
+        commitSha: 'a'.repeat(40),
         verifiedAt: '2026-12-30T19:28:56Z',
       },
     }
   );
   assert.equal(withShaEvidence.verificationStatus, 'VERIFIED');
-  assert.equal(withShaEvidence.evidenceRef, `sha256:${validDigest}`);
+  assert.equal(withShaEvidence.evidenceRef, `ci:123:1:${'a'.repeat(40)}:${validDigest}:test.with-evidence`);
 
   let verifiedCount = 0;
   for (const mod of NAVIGATION_MANIFEST) {
@@ -424,7 +425,7 @@ test('[V4-08S.4-01] Honest manifest verification: wired() defaults to UNVERIFIED
       if (dest.verificationStatus === 'VERIFIED') {
         verifiedCount += 1;
         assert.equal(
-          isPassingVerificationEvidence(dest.evidence),
+          isPassingVerificationEvidence(dest.evidence, dest.id),
           true,
           `VERIFIED destination ${dest.id} must declare valid SHA-bound VerificationEvidence`
         );
@@ -434,156 +435,35 @@ test('[V4-08S.4-01] Honest manifest verification: wired() defaults to UNVERIFIED
   assert.equal(verifiedCount, 0, 'Expected 0 VERIFIED manifest destinations until live PG16 + Playwright evidence is recorded');
 });
 
-test('[W71-CTL09-01] Strict SHA-bound verification evidence accepts valid 64-hex & sha256:<64-hex> with commitSha + UTC ISO-8601 and rejects all weak/malformed variants', () => {
-  const validHex64 = '0123456789abcdef'.repeat(4);
-  const validCommit40 = '0872120abcdef0123456789abcdef0123456789a';
-  const validCommit7 = '0872120';
-
-  // Positive 1: bare 64-hex digest + 40-hex commitSha + UTC ISO-8601 Z
-  const passBareHex: VerificationEvidence = {
-    status: 'PASS',
-    ref: validHex64,
-    commitSha: validCommit40,
-    verifiedAt: '2026-12-30T19:28:56Z',
-  };
-  assert.equal(isPassingVerificationEvidence(passBareHex), true);
-  assert.equal(extractVerificationEvidenceRef(passBareHex), validHex64);
-  const destBareHex = createWiredDestination(
-    'ADMIN',
-    'admin-command',
-    1,
-    'test.ctl09.bare-hex',
-    'Bare 64-Hex Verified',
-    'Valid 64-hex SHA256 evidence',
-    'command-centre',
-    { evidence: passBareHex }
+test('[W71-CTL09-01] Verification requires CI run/attempt, full SHA, digest, exact destination, PASS and UTC timestamp', () => {
+  const commitSha = 'a'.repeat(40);
+  const digest = 'b'.repeat(64);
+  const destination = 'test.ctl09.destination';
+  const ref = `ci:123:2:${commitSha}:${digest}:${destination}`;
+  const evidence: VerificationEvidence = { ref, commitSha, status: 'PASS', verifiedAt: '2026-12-30T19:28:56Z' };
+  const create = (candidate: unknown, id = destination) => createWiredDestination(
+    'ADMIN', 'admin-command', 1, id, 'Test', 'Evidence contract', 'command-centre',
+    { evidence: candidate as VerificationEvidence }
   );
-  assert.equal(destBareHex.verificationStatus, 'VERIFIED');
-  assert.equal(destBareHex.evidenceRef, validHex64);
-
-  // Positive 2: sha256:<64-hex> (uppercase normalized) + 7-hex commitSha + fractional UTC ISO-8601
-  const passPrefixedHex: VerificationEvidence = {
-    status: 'PASS',
-    ref: `  sha256:${validHex64.toUpperCase()}  `,
-    commitSha: validCommit7,
-    verifiedAt: '2026-12-30T19:28:56.456Z',
-  };
-  assert.equal(isPassingVerificationEvidence(passPrefixedHex), true);
-  assert.equal(extractVerificationEvidenceRef(passPrefixedHex), `sha256:${validHex64}`);
-
-  // Negative 1: bare strings, null, arrays, non-PASS statuses
-  for (const invalidPrimitive of [
-    null,
-    undefined,
-    '',
-    'PASS',
-    'VERIFIED',
-    validHex64,
-    `sha256:${validHex64}`,
-    ['PASS', validHex64],
+  assert.equal(isPassingVerificationEvidence(evidence, destination), true);
+  assert.equal(extractVerificationEvidenceRef(evidence), ref);
+  assert.equal(create(evidence).verificationStatus, 'VERIFIED');
+  assert.equal(create(evidence, 'test.other.destination').verificationStatus, 'UNVERIFIED');
+  for (const candidate of [
+    null, undefined, 'PASS', ref, [ref],
+    { ...evidence, ref: digest }, { ...evidence, ref: `sha256:${digest}` },
+    { ...evidence, ref: `ci:0:2:${commitSha}:${digest}:${destination}` },
+    { ...evidence, ref: `ci:123:0:${commitSha}:${digest}:${destination}` },
+    { ...evidence, ref: `ci:123:2:${commitSha.slice(0, 7)}:${digest}:${destination}` },
+    { ...evidence, ref: `ci:123:2:${commitSha}:${digest.slice(1)}:${destination}` },
+    { ...evidence, commitSha: commitSha.slice(0, 7) },
+    { ...evidence, commitSha: 'c'.repeat(40) },
+    { ...evidence, status: 'FAIL' }, { ...evidence, status: 'PENDING' },
+    { ...evidence, verifiedAt: undefined }, { ...evidence, verifiedAt: '2026-02-30T19:28:56Z' },
+    { ...evidence, verifiedAt: '2026-12-30T19:28:56+05:30' },
   ]) {
-    assert.equal(isPassingVerificationEvidence(invalidPrimitive), false);
-    assert.equal(extractVerificationEvidenceRef(invalidPrimitive), undefined);
-  }
-
-  for (const badStatus of ['FAIL', 'PENDING', 'PASSED', ''] as const) {
-    assert.equal(
-      isPassingVerificationEvidence({
-        status: badStatus,
-        ref: validHex64,
-        commitSha: validCommit7,
-        verifiedAt: '2026-12-30T19:28:56Z',
-      }),
-      false
-    );
-  }
-
-  // Negative 2: weak string ref, testRef-only, empty ref, wrong-length hex, non-hex ref
-  for (const badRef of [
-    '',
-    '   ',
-    'x',
-    'src/navigation/manifest.test.ts#1',
-    'pg16-smoke#42',
-    'a'.repeat(63),
-    'a'.repeat(65),
-    `sha256:${'a'.repeat(63)}`,
-    `sha256:${'g'.repeat(64)}`,
-    `sha512:${validHex64}`,
-  ]) {
-    const candidate = {
-      status: 'PASS',
-      ref: badRef,
-      commitSha: validCommit40,
-      verifiedAt: '2026-12-30T19:28:56Z',
-    };
-    assert.equal(extractVerificationEvidenceRef(candidate), undefined, `Expected ref rejection for "${badRef}"`);
-    assert.equal(isPassingVerificationEvidence(candidate), false, `Expected evidence rejection for "${badRef}"`);
-  }
-
-  assert.equal(
-    isPassingVerificationEvidence({
-      status: 'PASS',
-      testRef: 'arbitrary-label',
-      commitSha: validCommit40,
-      verifiedAt: '2026-12-30T19:28:56Z',
-    }),
-    false
-  );
-  assert.equal(
-    extractVerificationEvidenceRef({ status: 'PASS', testRef: 'arbitrary-label' }),
-    undefined
-  );
-
-  // Negative 3: missing, short (<7 hex), >40 hex, or non-hex commitSha
-  for (const badCommit of [undefined, '', '   ', '087212', '0'.repeat(41), '087212g', 'main', 'HEAD']) {
-    const candidate = {
-      status: 'PASS',
-      ref: validHex64,
-      ...(badCommit !== undefined ? { commitSha: badCommit } : {}),
-      verifiedAt: '2026-12-30T19:28:56Z',
-    };
-    assert.equal(
-      isPassingVerificationEvidence(candidate),
-      false,
-      `Expected commitSha rejection for "${String(badCommit)}"`
-    );
-    const rejectedDest = createWiredDestination(
-      'ADMIN',
-      'admin-command',
-      99,
-      'test.ctl09.bad-commit',
-      'Bad Commit Dest',
-      'Must fail closed on invalid commitSha',
-      'command-centre',
-      { evidence: candidate as unknown as VerificationEvidence }
-    );
-    assert.equal(rejectedDest.verificationStatus, 'UNVERIFIED');
-  }
-
-  // Negative 4: missing, empty, non-UTC offset, date-only, rollover, or non-ISO verifiedAt
-  for (const badTimestamp of [
-    undefined,
-    '',
-    '   ',
-    '2026-12-30',
-    '2026-12-30T19:28:56',
-    '2026-12-30T19:28:56+05:30',
-    '2026-02-30T19:28:56Z',
-    'Dec 30, 2026',
-    '1735584000000',
-  ]) {
-    const candidate = {
-      status: 'PASS',
-      ref: validHex64,
-      commitSha: validCommit7,
-      ...(badTimestamp !== undefined ? { verifiedAt: badTimestamp } : {}),
-    };
-    assert.equal(
-      isPassingVerificationEvidence(candidate),
-      false,
-      `Expected verifiedAt rejection for "${String(badTimestamp)}"`
-    );
+    assert.equal(isPassingVerificationEvidence(candidate, destination), false);
+    assert.equal(create(candidate).verificationStatus, 'UNVERIFIED');
   }
 });
 
@@ -685,7 +565,7 @@ test('[V4-08E.3-01] Wave V4-08E.3 (2/2): 4 active Standby, Swap & Quote destinat
     .find((d) => d.id === 'worker.schedule.offers');
   assert.ok(workerOffersDest);
   assert.equal(workerOffersDest.capabilityStatus, 'PLANNED_BACKEND');
-  assert.equal(workerOffersDest.deliveryStatus, 'NOT_AVAILABLE');
+  assert.equal(workerOffersDest.deliveryStatus, 'INTEGRATION_PENDING');
   assert.equal(workerOffersDest.verificationStatus, 'UNVERIFIED');
   assert.equal(workerOffersDest.legacyTabId, undefined);
   assert.equal(resolveLegacyTabToDestinationId('AGENCY', 'standby-pool'), 'agency.standby.pool');
@@ -852,7 +732,7 @@ test('[V4-08F.1-01] Wave V4-08F.1 (2/2): Unified Approvals stays scoped to AGENC
       .find((d) => d.id === destId);
     assert.ok(dest);
     assert.equal(dest.capabilityStatus, 'PLANNED_BACKEND');
-    assert.equal(dest.deliveryStatus, 'NOT_AVAILABLE');
+    assert.equal(dest.deliveryStatus, destId === 'buyer.approvals.pending-reports' ? 'INTEGRATION_PENDING' : 'NOT_AVAILABLE');
     assert.equal(dest.verificationStatus, 'UNVERIFIED');
     assert.equal(dest.legacyTabId, undefined);
   }
@@ -1008,4 +888,21 @@ test('[V4-08H.2-01] Wave V4-08H.2: +17 Team Reliability & Standby Callout destin
     );
     assert.ok(src.includes('useI18n()'), `${panelFile} must localize via useI18n()`);
   }
+});
+
+test('GM25 35 canonical destinations are integration-pending and never falsely verified', () => {
+  assert.equal(GM25_CATALOG.length, 35);
+  assert.equal(new Set(GM25_CATALOG.map((entry) => entry.id)).size, 35);
+  const dests = NAVIGATION_MANIFEST.flatMap((module) => module.destinations);
+  for (const entry of GM25_CATALOG) {
+    const dest = dests.find((item) => item.id === entry.id);
+    assert.ok(dest, entry.id);
+    assert.equal(dest.surface, entry.surface);
+    assert.equal(dest.deliveryStatus, 'INTEGRATION_PENDING');
+    assert.equal(dest.verificationStatus, 'UNVERIFIED');
+  }
+  const counts = getManifestCounts();
+  assert.equal(counts.byDelivery.WIRED, 72);
+  assert.equal(counts.byDelivery.INTEGRATION_PENDING, 35);
+  assert.equal(counts.byDelivery.NOT_AVAILABLE, 181);
 });

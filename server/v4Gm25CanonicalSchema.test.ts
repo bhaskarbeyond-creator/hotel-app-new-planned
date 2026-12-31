@@ -218,8 +218,11 @@ test('[PACK-W142-12] Source-specific alias resolution handles sql_builders vs mi
   assert.deepEqual(sqlBuilderMap, {
     gm25_webhook_idempotency: 'gm25_webhook_idempotency',
     gm25_public_intake_submissions: 'gm25_public_intake_submissions',
+    gm25_event_ledger_chain: 'gm25_event_ledger_chain',
     gm25_hash_ledger_events: 'gm25_event_ledger_chain',
+    gm25_supervised_offline_recoveries: 'gm25_supervised_offline_recoveries',
     gm25_supervised_recoveries: 'gm25_supervised_offline_recoveries',
+    gm25_seat_swap_cas: 'gm25_seat_swap_cas',
     gm25_seat_assignments: 'gm25_seat_swap_cas',
   });
 
@@ -300,7 +303,7 @@ test('[PACK-W142-14] Cross-checks every table and column in db/migrations/033i_g
 test('[PACK-W142-15] Cross-checks every table name & INSERT column in server/gm25/gm25SqlBuilders.ts against canonical registry', () => {
   const src = fs.readFileSync(SQL_BUILDERS_PATH, 'utf8');
   const insertMatches = Array.from(
-    src.matchAll(/INSERT\s+INTO\s+([a-z0-9_]+)\s*\(([\s\S]*?)\)\s*VALUES/gi)
+    src.matchAll(/INSERT\s+INTO\s+public\.([a-z0-9_]+)\s*\(([\s\S]*?)\)\s*VALUES/gi)
   );
   assert.equal(insertMatches.length, 4, 'Expected 4 INSERT builders in gm25SqlBuilders.ts');
 
@@ -321,7 +324,7 @@ test('[PACK-W142-15] Cross-checks every table name & INSERT column in server/gm2
 
   // Also verify SELECT / UPDATE tables in gm25SqlBuilders.ts resolve cleanly
   const fromUpdateTables = Array.from(
-    src.matchAll(/(?:FROM|UPDATE)\s+(gm25_[a-z0-9_]+)\b/gi)
+    src.matchAll(/(?:FROM|UPDATE)\s+public\.(gm25_[a-z0-9_]+)\b/gi)
   ).map((m) => m[1]);
   assert.ok(fromUpdateTables.length >= 7);
   for (const tbl of fromUpdateTables) {

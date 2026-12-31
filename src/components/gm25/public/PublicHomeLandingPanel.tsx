@@ -11,15 +11,15 @@ export interface PublicApiError {
 }
 
 export type PublicDestinationId =
-  | 'public.home.landing'
+  | 'public.overview.home'
   | 'public.hotels.demo'
-  | 'public.hotels.solutions'
+  | 'public.hotels.overview'
   | 'public.agencies.overview'
-  | 'public.workers.zero-fee'
-  | 'public.trust.compliance'
-  | 'public.trust.security'
-  | 'public.cities.coverage'
-  | 'public.contact.support'
+  | 'public.overview.zero-fee'
+  | 'public.security.audit'
+  | 'public.security.architecture'
+  | 'public.overview.cities'
+  | 'public.access.support'
   | 'public.pricing.overview';
 
 export interface PublicHomeLandingPanelProps {
@@ -33,16 +33,16 @@ export interface PublicHomeLandingPanelProps {
 }
 
 const QUICK_LINKS: { id: PublicDestinationId; label: string }[] = [
-  { id: 'public.hotels.solutions', label: 'Hotel Solutions' },
+  { id: 'public.hotels.overview', label: 'Hotel Solutions' },
   { id: 'public.hotels.demo', label: 'Request Venue Demo' },
   { id: 'public.agencies.overview', label: 'Staffing Agencies' },
-  { id: 'public.workers.zero-fee', label: 'Zero-Fee Workers' },
+  { id: 'public.overview.zero-fee', label: 'Zero-Fee Workers' },
   { id: 'public.pricing.overview', label: 'Pricing Architecture' },
-  { id: 'public.cities.coverage', label: 'Pan-India Coverage' },
+  { id: 'public.overview.cities', label: 'Pan-India Coverage' },
 ];
 
 /**
- * Public Landing (`public.home.landing`):
+ * Public Landing (`public.overview.home`):
  * Pan-India Light Mode overview with skip-navigation, honest live-telemetry notice
  * (zero fabricated customer counts or SLAs), and role-specific journeys.
  */
@@ -64,7 +64,7 @@ export function PublicHomeLandingPanel({
       aria-labelledby={titleId}
       aria-describedby={descId}
       data-testid="public-home-landing-panel"
-      data-destination="public.home.landing"
+      data-destination="public.overview.home"
       className="space-y-6 text-[var(--ao-ink)]"
     >
       <a href={`#${mainId}`} className="sr-only focus:not-sr-only text-sm font-semibold text-[var(--ao-petrol)] underline">
@@ -92,10 +92,10 @@ export function PublicHomeLandingPanel({
           </div>
 
           <h1 id={titleId} className="text-2xl font-bold text-[var(--ao-ink)]">
-            Verified Banquet &amp; Hotel Staffing Across India
+            Banquet &amp; Hotel Staffing Across India
           </h1>
           <p id={descId} className="text-sm text-[var(--ao-ink-soft)] max-w-3xl">
-            AtithiOps connects hospitality venues, licensed staffing agencies, and skilled workers across North, West, South, and East India with cryptographic gate attendance, BigInt paise GST/TDS settlement, and direct bank payouts with zero worker deductions.
+            AtithiOps is designed to connect hospitality venues, licensed staffing agencies, and skilled workers across North, West, South, and East India with cryptographic gate attendance, BigInt paise GST/TDS settlement, and direct bank payouts with zero worker deductions.
           </p>
         </header>
 
@@ -184,7 +184,7 @@ export function PublicHomeLandingPanel({
             <Button
               type="button"
               variant="accent"
-              onClick={() => onSelectDestination('public.workers.zero-fee')}
+              onClick={() => onSelectDestination('public.overview.zero-fee')}
             >
               Worker Protection Charter
             </Button>

@@ -253,7 +253,7 @@ export function BuyerInvoicesPaymentStatusPanel({
 
         <ZeroFeeDbtInvariantStrip
           testId="buyer-payment-status-provider-notice"
-          pendingProviderNote="PENDING PROVIDER CONFIRMATION — Rule 46 GST invoices and shift-close approvals are live PG16; automated bank UTR clearing stays pending gateway activation."
+          pendingProviderNote="PENDING PROVIDER CONFIRMATION — Invoice and shift-close records are shown only when returned by the service; bank UTR clearing remains pending gateway activation."
         />
 
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">

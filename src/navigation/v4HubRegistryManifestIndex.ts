@@ -126,7 +126,7 @@ export function buildHubRegistryManifestIndex(
       const category = classifyHubDestination(dest, unifiedBinding);
       const hasStructuredPassEvidence =
         dest.verificationStatus === 'VERIFIED' &&
-        isPassingVerificationEvidence(dest.evidence);
+        isPassingVerificationEvidence(dest.evidence, dest.id) && dest.evidenceRef === dest.evidence.ref && dest.capabilityStatus === 'API_READY' && dest.deliveryStatus === 'WIRED';
 
       const legacyTabId = dest.legacyTabId ?? unifiedBinding?.legacyTabId;
 

@@ -651,7 +651,7 @@ test('[PACK-W137-14] Injectable QueryableClient + TxRunner executes CAS swap rac
       const text = typeof textOrQuery === 'string' ? textOrQuery : textOrQuery.text;
       const values = typeof textOrQuery === 'string' ? (valuesArg ?? []) : textOrQuery.values;
 
-      if (text.startsWith('UPDATE gm25_seat_assignments')) {
+      if (text.startsWith('UPDATE public.gm25_seat_swap_cas')) {
         const expectedVersion = values[8];
         if (
           values[5] === rowState.current.tenantId &&

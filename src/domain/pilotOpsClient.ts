@@ -251,20 +251,27 @@ function sanitizePilotOpsErrorMessage(
  * - Attaches optional Bearer header strictly in-memory when a non-empty,
  *   non-cookie-session token is supplied (never persisted to browser storage).
  */
+function usesBearer(authToken?: string | null): boolean {
+  if (authToken === null || authToken === undefined || isCookieSessionMarker(authToken)) {
+    return false;
+  }
+  if (typeof authToken !== 'string' || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(authToken)) {
+    throw new Error('INVALID_AUTH_TOKEN');
+  }
+  return true;
+}
+
 export function buildHeaders(
   method: string,
   hasJsonBody?: boolean,
   authToken?: string | null
 ): Record<string, string> {
-  const token = typeof authToken === 'string' ? authToken.trim() : '';
-  const extraHeaders =
-    token.length > 0 && !isCookieSessionMarker(token)
-      ? { Authorization: ['Bearer', token].join(' ') }
-      : undefined;
+  const bearer = usesBearer(authToken);
   return buildCookieRequestHeaders({
     method,
     hasJsonBody,
-    extraHeaders,
+    includeCsrf: !bearer,
+    extraHeaders: bearer ? { Authorization: ['Bearer', authToken].join(' ') } : undefined,
   });
 }
 
@@ -290,12 +297,23 @@ export async function pilotOpsFetch<T>(
   }
 
   const method = options.method ?? 'GET';
+  let bearer: boolean;
+  let headers: Record<string, string>;
+  try {
+    bearer = usesBearer(options.authToken);
+    headers = buildHeaders(method, options.body !== undefined, options.authToken);
+  } catch {
+    return {
+      ok: false, mode: 'ERROR', status: 401,
+      code: 'INVALID_AUTH_TOKEN', error: 'Authentication credential rejected; sign in again.',
+    };
+  }
   let res: Response;
   try {
     res = await fetchFn(path, {
       method,
-      credentials: 'include',
-      headers: buildHeaders(method, options.body !== undefined, options.authToken),
+      credentials: bearer ? 'omit' : 'include',
+      headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       cache: 'no-store',
     });

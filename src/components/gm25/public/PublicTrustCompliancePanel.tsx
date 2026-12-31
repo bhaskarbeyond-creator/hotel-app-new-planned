@@ -39,7 +39,7 @@ const COMPLIANCE_FRAMEWORKS: { title: string; detail: string }[] = [
 ];
 
 /**
- * Public Trust Compliance (`public.trust.compliance`):
+ * Public Trust Compliance (`public.security.audit`):
  * Honest statutory alignment overview across India with zero fabricated certifications or mock statuses.
  */
 export function PublicTrustCompliancePanel({
@@ -57,7 +57,7 @@ export function PublicTrustCompliancePanel({
       aria-labelledby={titleId}
       aria-describedby={descId}
       data-testid="public-trust-compliance-panel"
-      data-destination="public.trust.compliance"
+      data-destination="public.security.audit"
       className="space-y-4 text-[var(--ao-ink)]"
     >
       <SurfaceCard elevation={1} padding="md" className="space-y-4">

@@ -136,10 +136,10 @@ export function bindPaiseDecimalString(
 ): PaiseDecimalString {
   const allowNegative = options.allowNegative ?? false;
   if (typeof amount === 'bigint') {
-    if (!allowNegative && amount < 0n) {
+    if ((!allowNegative && amount < 0n) || amount < -9223372036854775808n || amount > 9223372036854775807n) {
       throw new Gm25SqlBuilderError(
         'INVALID_PAISE_AMOUNT',
-        `${fieldName} cannot be negative`
+        `${fieldName} outside allowed PostgreSQL BIGINT range`
       );
     }
     return amount.toString() as PaiseDecimalString;
@@ -153,7 +153,7 @@ export function bindPaiseDecimalString(
         `${fieldName} string must be an exact decimal integer in paise (no floats, whitespace, or exponent notation)`
       );
     }
-    return BigInt(amount).toString() as PaiseDecimalString;
+    return bindPaiseDecimalString(BigInt(amount), fieldName, options);
   }
   throw new Gm25SqlBuilderError(
     'INVALID_PAISE_AMOUNT',
@@ -251,7 +251,7 @@ export function buildInsertWebhookIdempotencySql(
   const receivedAtIso = assertIsoTimestamp(input.receivedAtIso, 'receivedAtIso');
 
   const text = `
-INSERT INTO gm25_webhook_idempotency (
+INSERT INTO public.gm25_webhook_idempotency (
   tenant_id,
   webhook_id,
   provider,
@@ -317,7 +317,7 @@ SELECT
   payload_sha256,
   status,
   received_at
-FROM gm25_webhook_idempotency
+FROM public.gm25_webhook_idempotency
 WHERE tenant_id = $1
   AND (utr_reference = $2 OR idempotency_key = $3)
 ORDER BY received_at DESC
@@ -372,7 +372,7 @@ export function buildInsertPublicIntakeSql(
   const submittedAtIso = assertIsoTimestamp(input.submittedAtIso, 'submittedAtIso');
 
   const text = `
-INSERT INTO gm25_public_intake_submissions (
+INSERT INTO public.gm25_public_intake_submissions (
   intake_id,
   submission_type,
   requester_role,
@@ -435,7 +435,7 @@ SELECT
   locale,
   idempotency_key,
   submitted_at
-FROM gm25_public_intake_submissions
+FROM public.gm25_public_intake_submissions
 WHERE idempotency_key = $1
 LIMIT 1;
 `;
@@ -468,7 +468,7 @@ export function buildAppendLedgerEventSql(
   const occurredAtIso = assertIsoTimestamp(input.occurredAtIso, 'occurredAtIso');
 
   const text = `
-INSERT INTO gm25_hash_ledger_events (
+INSERT INTO public.gm25_event_ledger_chain (
   tenant_id,
   event_id,
   booking_id,
@@ -543,7 +543,7 @@ SELECT
   amount_delta_paise::TEXT AS amount_delta_paise,
   worker_fee_paise::TEXT AS worker_fee_paise,
   occurred_at
-FROM gm25_hash_ledger_events
+FROM public.gm25_event_ledger_chain
 WHERE tenant_id = $1
   AND booking_id = $2
   AND seq > $3
@@ -574,7 +574,7 @@ SELECT
   amount_delta_paise::TEXT AS amount_delta_paise,
   worker_fee_paise::TEXT AS worker_fee_paise,
   occurred_at
-FROM gm25_hash_ledger_events
+FROM public.gm25_event_ledger_chain
 WHERE tenant_id = $1
   AND booking_id = $2
 ORDER BY seq DESC
@@ -636,7 +636,7 @@ export function buildInsertSupervisedRecoverySql(
   }
 
   const text = `
-INSERT INTO gm25_supervised_recoveries (
+INSERT INTO public.gm25_supervised_offline_recoveries (
   tenant_id,
   recovery_id,
   idempotency_key,
@@ -707,7 +707,7 @@ SELECT
   approved_at_server_ms::TEXT AS approved_at_server_ms,
   committed_at_server_ms::TEXT AS committed_at_server_ms,
   status
-FROM gm25_supervised_recoveries
+FROM public.gm25_supervised_offline_recoveries
 WHERE tenant_id = $1
   AND idempotency_key = $2
 LIMIT 1;
@@ -738,7 +738,7 @@ SELECT
   version,
   worker_fee_paise::TEXT AS worker_fee_paise,
   updated_at
-FROM gm25_seat_assignments
+FROM public.gm25_seat_swap_cas
 WHERE tenant_id = $1
   AND id = $2
 LIMIT 1;
@@ -780,7 +780,7 @@ export function buildUpdateSeatSwapCasSql(
   const updatedAtIso = assertIsoTimestamp(input.updatedAtIso, 'updatedAtIso');
 
   const text = `
-UPDATE gm25_seat_assignments
+UPDATE public.gm25_seat_swap_cas
 SET
   status = 'SWAPPED_OUT',
   worker_user_id = $1,

@@ -39,7 +39,7 @@ const ARCHITECTURE_PILLARS: { title: string; summary: string }[] = [
 ];
 
 /**
- * Public Hotels Solutions (`public.hotels.solutions`):
+ * Public Hotels Solutions (`public.hotels.overview`):
  * Architectural overview of venue capabilities without fabricated ROI claims or mock case studies.
  */
 export function PublicHotelsSolutionsPanel({
@@ -58,7 +58,7 @@ export function PublicHotelsSolutionsPanel({
       aria-labelledby={titleId}
       aria-describedby={descId}
       data-testid="public-hotels-solutions-panel"
-      data-destination="public.hotels.solutions"
+      data-destination="public.hotels.overview"
       className="space-y-4 text-[var(--ao-ink)]"
     >
       <SurfaceCard elevation={1} padding="md" className="space-y-4">

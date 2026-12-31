@@ -531,13 +531,13 @@ test('[W95-BEARER-01] Bearer product tokens still authenticate reads on all 4 ro
       assert.notEqual(post.status, 401, `${r.key} Bearer mutation must not 401`);
     }
 
-    // Bearer precedence + Origin irrelevance for API clients (cross-origin Bearer is not a browser read).
+    // Ambiguous dual credentials are rejected regardless of Origin.
     const worker = await mintCookie(h.repo, { userId: WORKER_A, tenantId: TENANT_A, role: 'WORKER' });
     for (const r of ROUTERS) {
       const res = await call(h.baseUrl, r.readPath, {
         headers: { ...headers, cookie: worker.header, origin: EVIL_ORIGIN },
       });
-      assert.equal(res.status, 200, `${r.key} Bearer must win over cookie and ignore Origin`);
+      assertErrorEnvelope(res, 401, 'UNAUTHORIZED', `${r.key} dual credentials`);
     }
   } finally {
     await h.close();
