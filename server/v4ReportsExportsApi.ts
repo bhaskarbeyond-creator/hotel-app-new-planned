@@ -1009,6 +1009,10 @@ export async function handleV4ReportsExportsRequest(
         pool,
         { tenantId: principal.tenantId, role: ctx.txRole },
         async (client) => {
+          // P1 3B: serialize revision numbering per tenant+entity before MAX()+1.
+          await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+            `saved-report-revision|${principal.tenantId}|${spec.reportKey}|${principal.userId}`,
+          ]);
           const seqRes = await client.query<{ next_rev: number }>(
             `SELECT COALESCE(MAX(revision_no), 0) + 1 AS next_rev
                FROM atithi_product_v1.saved_report_revisions
@@ -1189,6 +1193,10 @@ export async function handleV4ReportsExportsRequest(
         pool,
         { tenantId: principal.tenantId, role: ctx.txRole },
         async (client) => {
+          // P1 3B: serialize schedule revision numbering per tenant+entity before MAX()+1.
+          await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+            `report-schedule-revision|${principal.tenantId}|${parsed.data.scheduleRef}`,
+          ]);
           const seqRes = await client.query<{ next_rev: number; owner_user_id?: string | null }>(
             `SELECT COALESCE(MAX(revision_no), 0) + 1 AS next_rev,
                     MIN(created_by_user_id::text) AS owner_user_id

@@ -1336,6 +1336,42 @@ export async function handleWaveCRequest(
           if (String(workerRow.rows[0].role) !== 'WORKER') {
             return { kind: 'invalid_worker_role' as const };
           }
+          // P0 3A: atomic cumulative headcount cap. Serialize all assignment writes for
+          // (tenant, booking, agency) under a transaction-scoped advisory lock so concurrent
+          // POSTs cannot both pass the count check. Applies to ADMIN too (no bypass).
+          const occupiesSlot = (input.status ?? 'ACTIVE') === 'ACTIVE' || (input.status ?? 'ACTIVE') === 'CONFIRMED';
+          if (occupiesSlot) {
+            await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+              `assignment-headcount|${principal.tenantId}|${bookingId}|${targetAgencyId}`,
+            ]);
+            const capRes = await client.query<{ cap: number | null }>(
+              `SELECT COALESCE(
+                  (SELECT q.headcount
+                     FROM atithi_product_v1.shift_quotes q
+                    WHERE q.tenant_id = $1::uuid AND q.booking_id = $2::uuid
+                      AND q.agency_user_id = $3::uuid AND q.status = 'ACCEPTED'
+                    ORDER BY q.updated_at DESC, q.id DESC
+                    LIMIT 1),
+                  CASE WHEN $4::text = 'ADMIN' THEN
+                    (SELECT b.headcount FROM atithi_product_v1.bookings b
+                      WHERE b.tenant_id = $1::uuid AND b.id = $2::uuid LIMIT 1)
+                  END
+                )::int AS cap`,
+              [principal.tenantId, bookingId, targetAgencyId, principal.role]
+            );
+            const cap = Number(capRes.rows[0]?.cap ?? 0);
+            const usedRes = await client.query<{ used: number }>(
+              `SELECT COUNT(*)::int AS used
+                 FROM atithi_product_v1.worker_shift_assignments
+                WHERE tenant_id = $1::uuid AND booking_id = $2::uuid
+                  AND agency_user_id = $3::uuid AND status IN ('ACTIVE', 'CONFIRMED')`,
+              [principal.tenantId, bookingId, targetAgencyId]
+            );
+            const used = Number(usedRes.rows[0]?.used ?? 0);
+            if (used + 1 > cap) {
+              return { kind: 'headcount_exceeded' as const, cap, used };
+            }
+          }
           const id = crypto.randomUUID();
           const ins = await client.query(
             `INSERT INTO atithi_product_v1.worker_shift_assignments
@@ -1374,6 +1410,15 @@ export async function handleWaveCRequest(
             403,
             'QUOTE_NOT_ACCEPTED',
             'Agency requires an accepted quote for this booking before assigning workers'
+          );
+          return true;
+        }
+        if (txResult.kind === 'headcount_exceeded') {
+          sendErr(
+            res,
+            409,
+            'HEADCOUNT_EXCEEDED',
+            `Assignment would exceed accepted headcount (cap=${txResult.cap}, assigned=${txResult.used})`
           );
           return true;
         }

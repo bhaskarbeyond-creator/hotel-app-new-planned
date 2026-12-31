@@ -1383,6 +1383,10 @@ export async function handleV4FinalWorkerOpsRequest(
         pool,
         { tenantId: principal.tenantId, role: ctx.txRole },
         async (client) => {
+          // P1 3C: serialize preference version numbering per tenant+worker before MAX()+1.
+          await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+            `user-preference-version|${principal.tenantId}|${targetUserId}`,
+          ]);
           const seqRes = await client.query<{ next_ver: number }>(
             `SELECT COALESCE(MAX(version_no), 0)::int + 1 AS next_ver
                FROM atithi_product_v1.user_preference_versions
