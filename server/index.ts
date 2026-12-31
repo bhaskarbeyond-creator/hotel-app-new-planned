@@ -93,6 +93,10 @@ import { handleAttendanceCoverageRequest } from './attendanceCoverageApi';
 import { handleStandbyReplacementRequest } from './standbyReplacementApi';
 import { handleUnifiedApprovalsRequest } from './unifiedApprovalsApi';
 import { handleSafetySosRequest } from './safetySosApi';
+import { handleFinanceControlsRequest } from './financeControlsApi';
+import { handleV4ReportsExportsRequest } from './v4ReportsExportsApi';
+import { handleRemainingOps038Route } from './remainingOps038Api';
+import { handleWaveXWithV1Alias } from './v4HubWaveXAlias';
 import { createLogger } from './logger';
 import {
   parseWhatsAppWebhookPayload,
@@ -853,6 +857,58 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): http.Requ
           productApiCtx,
           txRole: 'app_runtime',
         }))
+      ) {
+        return;
+      }
+
+      // PACK-W13: remaining slice mounts + /api/v1/wave-x alias. Fail closed (503) without a DB pool.
+      if (
+        (url.startsWith('/api/v1/finance-controls/') ||
+          url.startsWith('/api/v1/reports-exports/') ||
+          url.startsWith('/api/v1/ext-038/') ||
+          url.startsWith('/api/v1/wave-x/')) &&
+        !activePgPool
+      ) {
+        sendJson(res, 503, { ok: false, error: 'DB_UNAVAILABLE', code: 'DB_UNAVAILABLE' });
+        return;
+      }
+
+      if (
+        url.startsWith('/api/v1/finance-controls/') &&
+        (await handleFinanceControlsRequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+          txRole: 'app_runtime',
+        }))
+      ) {
+        return;
+      }
+
+      if (
+        url.startsWith('/api/v1/reports-exports/') &&
+        (await handleV4ReportsExportsRequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+          txRole: 'app_runtime',
+        }))
+      ) {
+        return;
+      }
+
+      if (
+        url.startsWith('/api/v1/ext-038/') &&
+        (await handleRemainingOps038Route(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+          txRole: 'app_runtime',
+        }))
+      ) {
+        return;
+      }
+
+      if (
+        url.startsWith('/api/v1/wave-x/') &&
+        (await handleWaveXWithV1Alias(req, res, { pool: activePgPool, productApiCtx }, handleWaveXRequest))
       ) {
         return;
       }
