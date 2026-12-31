@@ -17,7 +17,7 @@ export const SEEDED_POLICY_PACKS: readonly CityPolicyPack[] = [
   {
     packId: 'AP-VIZAG-001',
     cityCode: 'VIZ',
-    cityName: 'Visakhapatnam (Vizag)',
+    cityName: 'Visakhapatnam',
     stateIso: 'IN-AP',
     gstStateCode: '37',
     currency: 'INR',
@@ -35,7 +35,7 @@ export const SEEDED_POLICY_PACKS: readonly CityPolicyPack[] = [
     shopsAndEstablishmentsRef: PENDING_COUNSEL,
     dpdpGrievanceOfficerRef: PENDING_COUNSEL,
     evidenceUrl: null,
-    notes: 'Pilot #001 draft for Visakhapatnam (IN-AP, GST 37). All statutory values awaiting written counsel sign-off.',
+    notes: 'Pan-India multi-city rollout draft for Visakhapatnam (IN-AP, GST 37). All statutory values awaiting written counsel sign-off.',
   },
   {
     packId: 'TS-HYD-001',
