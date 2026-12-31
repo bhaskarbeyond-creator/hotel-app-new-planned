@@ -1251,14 +1251,19 @@ const HAS_DATABASE_URL = Boolean(process.env.DATABASE_URL?.trim());
 
 test(
   '[V4-08H.3-PG16-01] Migration 034 live PG16 idempotency, FORCE RLS isolation, Maker!=Checker trigger & ADMIN MFA lock',
-  { skip: !HAS_DATABASE_URL ? 'DATABASE_URL not set' : false },
+  { skip: !HAS_DATABASE_URL ? 'DATABASE_URL not set (runs in CI PostgreSQL 16 job)' : false },
   async () => {
+    // DDL (CREATE SCHEMA / TABLE / POLICY) must run as the owner role; RLS introspection and
+    // tenant-scoped checks stay on app_runtime.
     const pool = createPgPool({ connectionString: process.env.DATABASE_URL! });
+    const migrationPool = createPgPool({
+      connectionString: process.env.MIGRATION_DATABASE_URL?.trim() || process.env.DATABASE_URL!,
+    });
     try {
       const sql = readMigration034Sql();
       // Double-apply idempotency check
-      await pool.query(sql);
-      await pool.query(sql);
+      await migrationPool.query(sql);
+      await migrationPool.query(sql);
 
       // Verify RLS & app_runtime privileges
       const rlsRes = await pool.query(
@@ -1290,6 +1295,7 @@ test(
           })
       );
     } finally {
+      await migrationPool.end();
       await pool.end();
     }
   }

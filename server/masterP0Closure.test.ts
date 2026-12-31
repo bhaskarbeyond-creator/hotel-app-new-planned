@@ -222,6 +222,10 @@ test('[P0-3] auth.ts removes SYSTEM role & fails closed legacy authenticateReque
     productSessionSecret: 'product_v1_secret_at_least_32_characters_long',
     qrSigningSecret: 'qr_signing_secret_at_least_32_characters_long',
     enforceAdminMfaStepUp: false,
+    // Pin the in-memory product repository: the dev-password users below exist only there.
+    // Without this, index.ts falls back to process.env.DATABASE_URL (set in the CI postgres16 job)
+    // and logs in against the PG repository, which has no demo users (401).
+    databaseUrl: '',
     productDevPasswordMap: {
       'admin@atithiops.demo': 'TestAdmin#1234',
       'buyer@grandpalace.demo': 'TestBuyer#1234',
@@ -301,6 +305,8 @@ test('[P0-4] Finance/Commercial P0 closures hold unsafe mutations with 503 and f
     sessionSecret: 'test_session_secret_at_least_32_characters_long',
     productSessionSecret: 'product_v1_secret_at_least_32_characters_long',
     enforceAdminMfaStepUp: false,
+    // Same pin as above: dev-password users exist only in the in-memory repository.
+    databaseUrl: '',
     productDevPasswordMap: {
       'admin@atithiops.demo': 'TestAdmin#1234',
       'buyer@grandpalace.demo': 'TestBuyer#1234',

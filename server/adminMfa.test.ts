@@ -1348,27 +1348,24 @@ test('[V4-08A.3b-01] Live ADMIN MFA HTTP routes enforce role, CSRF/Origin, step-
     const buyer = await env.loginCookie('buyer@grandpalace.demo');
     const admin = await env.loginCookie('admin@atithiops.demo');
 
-    // Non-ADMIN is strictly 403 FORBIDDEN on MFA routes
+    // BUYER is an allowed MFA caller (productApi ensureRole ['ADMIN','BUYER'], 794e1be BUYER MFA allowlist)
     const buyerStatus = await waveHttpRequest(env.port, {
       method: 'GET',
       path: '/api/v1/auth/mfa/status',
       headers: { Cookie: buyer.cookie },
     });
-    assert.equal(buyerStatus.status, 403);
-    assert.equal(buyerStatus.json.error, 'FORBIDDEN');
+    assert.equal(buyerStatus.status, 200);
+    assert.equal(buyerStatus.json.enrolled, false);
 
-    const buyerEnroll = await waveHttpRequest(env.port, {
+    // Cookie mutation from BUYER without CSRF is still refused
+    const buyerNoCsrf = await waveHttpRequest(env.port, {
       method: 'POST',
       path: '/api/v1/auth/mfa/enroll/start',
-      headers: {
-        Cookie: buyer.cookie,
-        Origin: env.origin,
-        'X-CSRF-Token': buyer.csrfToken,
-      },
+      headers: { Cookie: buyer.cookie, Origin: env.origin },
       body: {},
     });
-    assert.equal(buyerEnroll.status, 403);
-    assert.equal(buyerEnroll.json.error, 'FORBIDDEN');
+    assert.equal(buyerNoCsrf.status, 403);
+    assert.equal(buyerNoCsrf.json.error, 'CSRF_INVALID');
 
     // Cookie mutations require CSRF + valid Origin
     const noCsrf = await waveHttpRequest(env.port, {
