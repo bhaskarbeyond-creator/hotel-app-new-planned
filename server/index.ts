@@ -111,6 +111,7 @@ import { handleGovernanceSettingsRequest } from './governanceSettingsApi';
 import { createGm25Runtime, type Gm25BootstrapPoolLike } from './gm25/gm25Bootstrap';
 import { validateSameOriginRequest } from './cookieSession';
 import { handleRemainingOps038Route } from './remainingOps038Api';
+import { handleStubGapPackARequest } from './stubGapPackAApi';
 import { handleWaveXWithV1Alias } from './v4HubWaveXAlias';
 import { createLogger } from './logger';
 import {
@@ -1110,6 +1111,18 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
           pool: activePgPool,
           productApiCtx,
           txRole: 'app_runtime',
+        }))
+      ) {
+        return;
+      }
+
+      if (
+        url.startsWith('/api/v1/stub-gap-a/') &&
+        (await handleStubGapPackARequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+          txRole: 'app_runtime',
+          envLookup: (key) => process.env[key],
         }))
       ) {
         return;
