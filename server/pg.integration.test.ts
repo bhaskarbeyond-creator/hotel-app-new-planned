@@ -622,39 +622,127 @@ test(
   }
 );
 
+// Durable product users + real /api/v1/auth/login sessions for live-HTTP suites (no stateless tokens).
+async function provisionDurableUsers(
+  pool: ReturnType<typeof createPgPool>,
+  tenantId: string,
+  keys: ReadonlyArray<{ key: string; role: 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN' }>
+): Promise<Map<string, { id: string; email: string; password: string }>> {
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const out = new Map<string, { id: string; email: string; password: string }>();
+  await withTenantTx(pool, { tenantId, role: 'app_runtime' }, async (client) => {
+    for (const { key, role } of keys) {
+      const id = crypto.randomUUID();
+      const email = `${key}-${suffix}@test.local`;
+      const password = `PgDurable!${id}`;
+      await client.query(
+        `INSERT INTO atithi_product_v1.users (tenant_id, id, email, role, display_name, property_id, password_hash)
+         VALUES ($1, $2, $3, $4, $5, NULL, $6)`,
+        [tenantId, id, email, role, key, hashPassword(password)]
+      );
+      out.set(key, { id, email, password });
+    }
+  });
+  return out;
+}
+
+async function durableLogin(
+  base: string,
+  ident: { email: string; password: string },
+  tenantId: string
+): Promise<string> {
+  const r = await fetch(`${base}/api/v1/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: ident.email, password: ident.password, tenantId }),
+  });
+  const body = (await r.json()) as { token?: string; error?: string };
+  if (r.status !== 200 || !body.token) throw new Error(`DURABLE_LOGIN_FAILED ${r.status} ${body.error ?? ''}`);
+  return body.token;
+}
+
 test(
   '[PG-09] V14.25.1 Stage 4B: Live HTTP -> PG16 routes enforce RBAC, unified QR replay, shift/wallet auth, forced auth.sub, bounds, and payout lease reclaim',
   { skip: skipReason },
   async () => {
     const { createAtithiOpsServer } = await import('./index');
-    const { signSessionToken } = await import('./auth');
     const { mintBoundGateQrToken } = await import('../src/domain/geoLocation');
     const typeAddressInfo = (addr: unknown) => addr as { port: number };
 
     const sessionSecret = 'ci_stage4b_session_secret_32chars_ok';
     const qrSigningSecret = 'ci_stage4b_qr_secret_32chars_ok';
     const internalApiToken = 'ci_stage4b_internal_token_ok';
+    const productSessionSecret = 'ci_stage4b_product_session_secret_32chars_ok';
     const pool = createPgPool({ connectionString: DATABASE_URL });
+    const productRepository = createPgProductRepository(pool, { role: 'app_runtime' });
+    const identities = await provisionDurableUsers(pool, TENANT_A, [
+      { key: 'usr_buyer', role: 'BUYER' },
+      { key: 'usr_buyer_a', role: 'BUYER' },
+      { key: 'usr_buyer_b', role: 'BUYER' },
+      { key: 'usr_agency', role: 'AGENCY' },
+      { key: 'usr_worker', role: 'WORKER' },
+      { key: 'usr_worker_a', role: 'WORKER' },
+      { key: 'usr_unassigned', role: 'WORKER' },
+      { key: 'usr_admin', role: 'ADMIN' },
+      { key: 'usr_system', role: 'ADMIN' },
+      { key: 'usr_recovery', role: 'ADMIN' },
+      { key: 'usr_sweeper', role: 'ADMIN' },
+      { key: 'usr_finisher', role: 'ADMIN' },
+    ]);
+    const uid = (key: string): string => {
+      const ident = identities.get(key);
+      if (!ident) throw new Error(`UNKNOWN_DURABLE_IDENTITY ${key}`);
+      return ident.id;
+    };
+    // Fixture wiring only (app_runtime has no UPDATE on sponsor_budget_wallets): point seeded wallet
+    // owners at the provisioned product users via the owner role; product requests stay on app_runtime.
+    const fixtureOwnerUrl = process.env.MIGRATION_DATABASE_URL;
+    if (!fixtureOwnerUrl) throw new Error('MIGRATION_DATABASE_URL_REQUIRED_FOR_FIXTURE_WIRING');
+    const fixturePool = createPgPool({ connectionString: fixtureOwnerUrl });
+    try {
+      await fixturePool.query(
+        'UPDATE atithi_v14.sponsor_budget_wallets SET owner_user_id = $3 WHERE tenant_id = $1 AND id = $2',
+        [TENANT_A, WALLET_A, uid('usr_buyer_a')]
+      );
+      await fixturePool.query(
+        'UPDATE atithi_v14.sponsor_budget_wallets SET owner_user_id = $3 WHERE tenant_id = $1 AND id = $2',
+        [TENANT_A, WALLET_B, uid('usr_buyer_b')]
+      );
+    } finally {
+      await fixturePool.end();
+    }
+    await withTenantTx(pool, { tenantId: TENANT_A, role: 'app_runtime' }, async (client) => {
+      await client.query(
+        'INSERT INTO atithi_v14.assignments (tenant_id, id, booking_id, worker_code, seat, seats, starts_at, ends_at, status, worker_fee_paise) ' +
+          "SELECT b.tenant_id, $2, b.id, $4, 2, b.seats, b.starts_at, b.ends_at, 'ACTIVE', 0 FROM atithi_v14.bookings b WHERE b.tenant_id = $1 AND b.id = $3",
+        [TENANT_A, crypto.randomUUID(), BOOKING_A, uid('usr_worker_a')]
+      );
+    });
     const server = createAtithiOpsServer({
       pgPool: pool,
       sessionSecret,
+      productSessionSecret,
+      productRepository,
       qrSigningSecret,
       internalApiToken,
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
     const { port } = typeAddressInfo(server.address());
     const base = `http://127.0.0.1:${port}`;
-    const nowSec = Math.floor(Date.now() / 1000);
-    const exp = nowSec + 600;
 
+    const tokens = new Map<string, string>();
+    for (const [key, ident] of identities) {
+      tokens.set(key, await durableLogin(base, ident, TENANT_A));
+    }
     const bearer = (
-      tenantId: string,
+      _tenantId: string,
       role: 'BUYER' | 'AGENCY' | 'WORKER' | 'ADMIN',
       sub = `usr_${role.toLowerCase()}`
-    ) => ({
-      'content-type': 'application/json',
-      authorization: `Bearer ${signSessionToken({ sub, tenantId, role, iat: nowSec, exp }, sessionSecret)}`,
-    });
+    ) => {
+      const token = tokens.get(sub);
+      if (!token) throw new Error(`NO_DURABLE_TOKEN ${sub} ${role}`);
+      return { 'content-type': 'application/json', authorization: `Bearer ${token}` };
+    };
 
     try {
       // 1. Unauthenticated requests -> 401 on all 4 live PG16 routes
@@ -758,11 +846,11 @@ test(
         leakBlocked: boolean;
         leakCodes: string[];
       };
-      assert.equal(chatJson.senderId, 'usr_worker_a', 'Must derive senderId from verified session');
+      assert.equal(chatJson.senderId, uid('usr_worker_a'), 'Must derive senderId from verified session');
       assert.equal(chatJson.senderRole, 'WORKER', 'Must derive senderRole from verified session');
       assert.equal(chatJson.message.tenantId, TENANT_A, 'Must ignore spoofed x-tenant-id / body tenantId');
       assert.equal(chatJson.message.senderRole, 'WORKER', 'P2-02: sender_role must store pure role only');
-      assert.equal(chatJson.message.senderId, 'usr_worker_a', 'P2-02: sender_id column must store auth.sub');
+      assert.equal(chatJson.message.senderId, uid('usr_worker_a'), 'P2-02: sender_id column must store auth.sub');
       assert.equal(chatJson.message.shiftId, BOOKING_A.toLowerCase(), 'P2-03: shift_id must be canonical lowercase');
       assert.equal(chatJson.leakBlocked, true, 'Must ignore spoofed leak_blocked=false');
       assert.ok(chatJson.leakCodes.includes('PHONE_NUMBER_LEAK'));
@@ -1164,7 +1252,7 @@ test(
       const claimedRow = claimJson.claimed.find((r) => r.id === payoutId);
       assert.ok(claimedRow);
       assert.equal(claimedRow.status, 'DISPATCHING');
-      assert.equal(claimedRow.claimOwner, 'usr_system');
+      assert.equal(claimedRow.claimOwner, uid('usr_system'));
       assert.equal(claimedRow.claimGeneration, 1);
       assert.equal(claimedRow.lastError, 'PRIOR_GATEWAY_TIMEOUT', 'Must preserve last_error on claim');
       assert.ok(claimedRow.claimedAt);
@@ -1200,13 +1288,13 @@ test(
       const reclaimedRow = reclaimJson.claimed.find((r) => r.id === payoutId);
       assert.ok(reclaimedRow, 'Expected expired DISPATCHING lease to be reclaimed');
       assert.equal(reclaimedRow.attempts, 2);
-      assert.equal(reclaimedRow.claimOwner, 'usr_recovery');
+      assert.equal(reclaimedRow.claimOwner, uid('usr_recovery'));
       assert.equal(reclaimedRow.claimGeneration, 2);
       assert.equal(reclaimedRow.lastError, 'PRIOR_GATEWAY_TIMEOUT', 'Must preserve last_error on reclaim');
 
       // Stale dispatcher (generation 1 / old owner) MUST return LEASE_EXPIRED_OR_STALE
       const staleCompleted = await withTenantTx(pool, { tenantId: TENANT_A }, (client) =>
-        completePayoutClaim(client, payoutId, 1, 'usr_system', 'SBIN241226STALE1')
+        completePayoutClaim(client, payoutId, 1, uid('usr_system'), 'SBIN241226STALE1')
       );
       assert.deepEqual(staleCompleted, { completed: false, reason: 'LEASE_EXPIRED_OR_STALE' });
 
@@ -1214,7 +1302,7 @@ test(
       await assert.rejects(
         () =>
           withTenantTx(pool, { tenantId: TENANT_A }, (client) =>
-            completePayoutClaim(client, payoutId, 2, 'usr_recovery', '')
+            completePayoutClaim(client, payoutId, 2, uid('usr_recovery'), '')
           ),
         /INVALID_PROVIDER_UTR/
       );
@@ -1230,7 +1318,7 @@ test(
         );
       });
       const expiredComplete = await withTenantTx(pool, { tenantId: TENANT_A }, (client) =>
-        completePayoutClaim(client, payoutId, 2, 'usr_recovery', 'SBIN241226EXP001')
+        completePayoutClaim(client, payoutId, 2, uid('usr_recovery'), 'SBIN241226EXP001')
       );
       assert.deepEqual(expiredComplete, { completed: false, reason: 'LEASE_EXPIRED_OR_STALE' });
 
@@ -1330,7 +1418,7 @@ test(
 
       // Completing a dead-lettered row MUST return LEASE_EXPIRED_OR_STALE
       const deadComplete = await withTenantTx(pool, { tenantId: TENANT_A }, (client) =>
-        completePayoutClaim(client, payoutId, 2, 'usr_recovery', 'SBIN241226DEAD01')
+        completePayoutClaim(client, payoutId, 2, uid('usr_recovery'), 'SBIN241226DEAD01')
       );
       assert.deepEqual(deadComplete, { completed: false, reason: 'LEASE_EXPIRED_OR_STALE' });
     } finally {
@@ -1345,15 +1433,22 @@ test(
   { skip: skipReason },
   async () => {
     const { createAtithiOpsServer } = await import('./index');
-    const { signSessionToken } = await import('./auth');
     const { runPayoutDispatchCycle } = await import('./payoutWorker');
 
     const sessionSecret = 'ci-stage4c-session-secret-at-least-32-chars!!';
+    const productSessionSecret = 'ci-stage4c-product-session-secret-at-least-32!!';
     const webhookSecret = 'ci-stage4c-razorpay-webhook-secret';
     const pool = createPgPool({ connectionString: DATABASE_URL });
+    const productRepository = createPgProductRepository(pool, { role: 'app_runtime' });
+    const identities = await provisionDurableUsers(pool, TENANT_B, [
+      { key: 'usr_ops_4c', role: 'ADMIN' },
+      { key: 'usr_buyer_4c', role: 'BUYER' },
+    ]);
     const server = createAtithiOpsServer({
       pgPool: pool,
       sessionSecret,
+      productSessionSecret,
+      productRepository,
       razorpayWebhookSecret: webhookSecret,
       razorpayWebhookTenantId: TENANT_B,
       nodeEnv: 'test',
@@ -1364,12 +1459,15 @@ test(
     assert.ok(addr && typeof addr === 'object');
     const base = `http://127.0.0.1:${addr.port}`;
 
-    const nowSec = Math.floor(Date.now() / 1000);
-    const exp = nowSec + 3600;
-    const bearer = (tenantId: string, role: 'ADMIN' | 'BUYER', sub = 'usr_ops_4c') => ({
-      'content-type': 'application/json',
-      authorization: `Bearer ${signSessionToken({ sub, tenantId, role, iat: nowSec, exp }, sessionSecret)}`,
-    });
+    const tokens = new Map<string, string>();
+    for (const [key, ident] of identities) {
+      tokens.set(key, await durableLogin(base, ident, TENANT_B));
+    }
+    const bearer = (_tenantId: string, role: 'ADMIN' | 'BUYER', sub = 'usr_ops_4c') => {
+      const token = tokens.get(sub);
+      if (!token) throw new Error(`NO_DURABLE_TOKEN ${sub} ${role}`);
+      return { 'content-type': 'application/json', authorization: `Bearer ${token}` };
+    };
 
     try {
       const poOk = crypto.randomUUID();
@@ -1705,7 +1803,7 @@ test(
       // RBAC check: BUYER denied GET /api/payouts/reconcile (403)
       const buyerRec = await fetch(`${base}/api/payouts/reconcile`, {
         method: 'GET',
-        headers: bearer(TENANT_B, 'BUYER'),
+        headers: bearer(TENANT_B, 'BUYER', 'usr_buyer_4c'),
       });
       assert.equal(buyerRec.status, 403);
 
