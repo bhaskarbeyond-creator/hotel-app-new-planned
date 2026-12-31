@@ -127,11 +127,26 @@ export interface WorkerAppealQueryParams extends KeysetQueryParams {
   status?: AppealStatus | '' | null;
 }
 
-export function formatInrFromPaise(paise: number): string {
-  return `₹${(paise / 100).toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+function formatExactInrFromPaiseBigInt(paise: number | bigint): string {
+  const wholePaise =
+    typeof paise === 'bigint'
+      ? paise
+      : Number.isFinite(paise)
+        ? BigInt(Number.isInteger(paise) ? paise : Math.round(paise))
+        : 0n;
+  const sign = wholePaise < 0n ? '-' : '';
+  const absPaise = wholePaise < 0n ? -wholePaise : wholePaise;
+  const rupeesStr = (absPaise / 100n).toString();
+  const remPaiseStr = (absPaise % 100n).toString().padStart(2, '0');
+  const groupedRupees =
+    rupeesStr.length <= 3
+      ? rupeesStr
+      : `${rupeesStr.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${rupeesStr.slice(-3)}`;
+  return `${sign}₹${groupedRupees}.${remPaiseStr}`;
+}
+
+export function formatInrFromPaise(paise: number | bigint): string {
+  return formatExactInrFromPaiseBigInt(paise);
 }
 
 export function fetchDisputeCases(
