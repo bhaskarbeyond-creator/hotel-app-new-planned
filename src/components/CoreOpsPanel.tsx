@@ -13,7 +13,7 @@ import Papa from 'papaparse';
 import { Briefcase, ShieldCheck } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
 import { Button, StatusPill, SurfaceCard, type StatusPillTone } from '../ui';
-import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
+import { usePilotOpsResource, type PilotOpsResourceState } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import {
   CORE_OPS_LIVE_BADGE,
@@ -88,6 +88,32 @@ function statusPillTone(status: string): StatusPillTone {
   if (status === 'APPROVED' || status === 'COMPLETED') return 'success';
   if (status === 'REJECTED') return 'danger';
   return 'warn';
+}
+
+export function formatCoreOpsReadError<T>(
+  res: Pick<PilotOpsResourceState<T>, 'status' | 'error' | 'errorCode'>
+): string | null {
+  if (res.status !== 'error' && !(res.status === 'preview' && Boolean(res.error))) {
+    return null;
+  }
+  const code = res.errorCode?.trim();
+  if (code === 'HTTP_401' || code === 'UNAUTHORIZED') {
+    return 'HTTP_401: Session expired or unauthorized — sign in again and retry.';
+  }
+  if (code === 'HTTP_503' || code === 'SERVICE_UNAVAILABLE') {
+    return 'HTTP_503: Live service temporarily unavailable — retry in a moment.';
+  }
+  if (code === 'NETWORK_ERROR' || code === 'HTTP_0') {
+    return 'NETWORK_ERROR: Unable to reach server — check connection and retry.';
+  }
+  const rawMsg = res.error?.trim() || 'Unable to load records — retry.';
+  const safeMsg =
+    /\b(select|insert|update|delete|from|where)\b|bearer\s+[a-z0-9._-]+|eyj[a-z0-9._-]+|postgres:\/\//i.test(
+      rawMsg
+    )
+      ? 'Unable to load live records — retry in a moment.'
+      : rawMsg;
+  return code ? `${code}: ${safeMsg}` : safeMsg;
 }
 
 export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
@@ -204,6 +230,22 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
             : activeTab === 'buyer-delegations'
               ? delegationsRes.status === 'live'
               : agencyPermRes.status === 'live';
+
+  const activeReadRes =
+    activeTab === 'overtime'
+      ? overtimeRes
+      : activeTab === 'corrections'
+        ? correctionsRes
+        : activeTab === 'roster-imports'
+          ? rosterRes
+          : activeTab === 'buyer-delegations'
+            ? delegationsRes
+            : activeTab === 'agency-permissions'
+              ? agencyPermRes
+              : null;
+
+  const activeReadError = activeReadRes ? formatCoreOpsReadError(activeReadRes) : null;
+  const activeReadLoading = activeReadRes?.status === 'loading';
 
   const handleTabChange = (next: CoreOpsTab) => {
     if (!visibleTabs.some((t) => t.id === next)) return;
@@ -723,6 +765,33 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
         ))}
       </div>
 
+      {!authToken && (
+        <div
+          role="status"
+          className="bg-[var(--ao-warn-bg)] border border-[var(--ao-warn-border)] text-[var(--ao-warn-fg)] text-xs rounded-[var(--ao-radius-md)] p-3"
+        >
+          Sign in with a verified product session to load live PG16 records and submit core operations. Zero sample rows are substituted offline.
+        </div>
+      )}
+      {activeReadError && activeReadRes && (
+        <div
+          role="alert"
+          data-testid="core-ops-error-banner"
+          className="flex flex-wrap items-center justify-between gap-3 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] text-xs rounded-[var(--ao-radius-md)] p-3"
+        >
+          <span className="min-w-0 break-words">{activeReadError}</span>
+          <Button
+            type="button"
+            variant="secondary"
+            data-testid="core-ops-retry-btn"
+            onClick={() => activeReadRes.reload()}
+            disabled={activeReadLoading}
+            className="min-h-11 text-xs shrink-0"
+          >
+            Retry
+          </Button>
+        </div>
+      )}
       {feedback && (
         <div role="status" className="bg-[var(--ao-success-bg)] border border-[var(--ao-success-border)] text-[var(--ao-success-fg)] text-xs rounded-[var(--ao-radius-md)] p-3">
           {feedback}
@@ -924,7 +993,16 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
             ariaLabel="Overtime adjustments"
             columns={overtimeCols}
             data={overtimeRes.status === 'live' && overtimeRes.data ? overtimeRes.data.items : []}
-            emptyMessage={overtimeRes.status === 'live' ? 'No overtime adjustments yet.' : '—'}
+            loading={overtimeRes.status === 'loading'}
+            error={formatCoreOpsReadError(overtimeRes)}
+            emptyMessage={
+              overtimeRes.status === 'error'
+                ? 'Unable to load overtime adjustments — use Retry above.'
+                : !authToken
+                  ? 'Sign in with a verified product session to view overtime adjustments.'
+                  : 'No overtime adjustments yet.'
+            }
+            onRefresh={overtimeRes.reload}
           />
         </div>
       )}
@@ -990,7 +1068,16 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
             ariaLabel="Booking corrections"
             columns={correctionCols}
             data={correctionsRes.status === 'live' && correctionsRes.data ? correctionsRes.data.items : []}
-            emptyMessage={correctionsRes.status === 'live' ? 'No booking corrections yet.' : '—'}
+            loading={correctionsRes.status === 'loading'}
+            error={formatCoreOpsReadError(correctionsRes)}
+            emptyMessage={
+              correctionsRes.status === 'error'
+                ? 'Unable to load booking corrections — use Retry above.'
+                : !authToken
+                  ? 'Sign in with a verified product session to view booking corrections.'
+                  : 'No booking corrections yet.'
+            }
+            onRefresh={correctionsRes.reload}
           />
         </div>
       )}
@@ -1053,7 +1140,16 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
             ariaLabel="Roster import batches"
             columns={rosterCols}
             data={rosterRes.status === 'live' && rosterRes.data ? rosterRes.data.items : []}
-            emptyMessage={rosterRes.status === 'live' ? 'No roster import batches yet.' : '—'}
+            loading={rosterRes.status === 'loading'}
+            error={formatCoreOpsReadError(rosterRes)}
+            emptyMessage={
+              rosterRes.status === 'error'
+                ? 'Unable to load roster import batches — use Retry above.'
+                : !authToken
+                  ? 'Sign in with a verified product session to view roster import batches.'
+                  : 'No roster import batches yet.'
+            }
+            onRefresh={rosterRes.reload}
           />
         </div>
       )}
@@ -1093,7 +1189,16 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
             ariaLabel="Buyer delegations"
             columns={delegationCols}
             data={delegationsRes.status === 'live' && delegationsRes.data ? delegationsRes.data.items : []}
-            emptyMessage={delegationsRes.status === 'live' ? 'No delegations configured.' : '—'}
+            loading={delegationsRes.status === 'loading'}
+            error={formatCoreOpsReadError(delegationsRes)}
+            emptyMessage={
+              delegationsRes.status === 'error'
+                ? 'Unable to load buyer delegations — use Retry above.'
+                : !authToken
+                  ? 'Sign in with a verified product session to view buyer delegations.'
+                  : 'No delegations configured.'
+            }
+            onRefresh={delegationsRes.reload}
           />
         </div>
       )}
@@ -1133,7 +1238,16 @@ export function CoreOpsPanel({ authToken, authUser }: CoreOpsPanelProps) {
             ariaLabel="Agency staff permissions"
             columns={agencyPermCols}
             data={agencyPermRes.status === 'live' && agencyPermRes.data ? agencyPermRes.data.items : []}
-            emptyMessage={agencyPermRes.status === 'live' ? 'No supervisor scopes configured.' : '—'}
+            loading={agencyPermRes.status === 'loading'}
+            error={formatCoreOpsReadError(agencyPermRes)}
+            emptyMessage={
+              agencyPermRes.status === 'error'
+                ? 'Unable to load supervisor scopes — use Retry above.'
+                : !authToken
+                  ? 'Sign in with a verified product session to view supervisor scopes.'
+                  : 'No supervisor scopes configured.'
+            }
+            onRefresh={agencyPermRes.reload}
           />
         </div>
       )}

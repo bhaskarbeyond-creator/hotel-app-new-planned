@@ -18,7 +18,7 @@ import {
   SurfaceCard,
   type StatusPillTone,
 } from '../ui';
-import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
+import { usePilotOpsResource, type PilotOpsResourceState } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import {
   APPROVED_AD_SLOT_TYPES,
@@ -89,6 +89,32 @@ function CommercialBadge({ value }: { value: string }) {
 
 const FIELD_CLASS =
   'ao-focus w-full min-h-11 px-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-surface)] text-xs text-[var(--ao-ink)]';
+
+export function formatCommercialReadError<T>(
+  res: Pick<PilotOpsResourceState<T>, 'status' | 'error' | 'errorCode'>
+): string | null {
+  if (res.status !== 'error' && !(res.status === 'preview' && Boolean(res.error))) {
+    return null;
+  }
+  const code = res.errorCode?.trim();
+  if (code === 'HTTP_401' || code === 'UNAUTHORIZED') {
+    return 'HTTP_401: Session expired or unauthorized — sign in again and retry.';
+  }
+  if (code === 'HTTP_503' || code === 'SERVICE_UNAVAILABLE') {
+    return 'HTTP_503: Live service temporarily unavailable — retry in a moment.';
+  }
+  if (code === 'NETWORK_ERROR' || code === 'HTTP_0') {
+    return 'NETWORK_ERROR: Unable to reach server — check connection and retry.';
+  }
+  const rawMsg = res.error?.trim() || 'Unable to load commercial records — retry.';
+  const safeMsg =
+    /\b(select|insert|update|delete|from|where)\b|bearer\s+[a-z0-9._-]+|eyj[a-z0-9._-]+|postgres:\/\//i.test(
+      rawMsg
+    )
+      ? 'Unable to load live commercial records — retry in a moment.'
+      : rawMsg;
+  return code ? `${code}: ${safeMsg}` : safeMsg;
+}
 
 export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelProps) {
   const [activeTab, setActiveTab] = useState<CommercialTab>('invoices');
@@ -566,7 +592,39 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
       : []),
   ];
 
-  const liveBadge = hasAuth ? COMMERCIAL_LIVE_BADGE : COMMERCIAL_OFFLINE_BADGE;
+  const activeReadError =
+    effectiveTab === 'invoices'
+      ? formatCommercialReadError(invoicesRes)
+      : effectiveTab === 'notes'
+        ? formatCommercialReadError(notesRes)
+        : effectiveTab === 'credits'
+          ? formatCommercialReadError(creditsRes) ?? (balanceEnabled ? formatCommercialReadError(balanceRes) : null)
+          : effectiveTab === 'ads'
+            ? formatCommercialReadError(adSlotsRes)
+            : formatCommercialReadError(referralsRes);
+
+  const activeReadLoading =
+    effectiveTab === 'invoices'
+      ? invoicesRes.status === 'loading'
+      : effectiveTab === 'notes'
+        ? notesRes.status === 'loading'
+        : effectiveTab === 'credits'
+          ? creditsRes.status === 'loading' || (balanceEnabled && balanceRes.status === 'loading')
+          : effectiveTab === 'ads'
+            ? adSlotsRes.status === 'loading'
+            : referralsRes.status === 'loading';
+
+  const handleRetryActiveRead = () => {
+    if (effectiveTab === 'invoices') invoicesRes.reload();
+    else if (effectiveTab === 'notes') notesRes.reload();
+    else if (effectiveTab === 'credits') {
+      creditsRes.reload();
+      if (balanceEnabled) balanceRes.reload();
+    } else if (effectiveTab === 'ads') adSlotsRes.reload();
+    else referralsRes.reload();
+  };
+
+  const liveBadge = hasAuth && !activeReadError ? COMMERCIAL_LIVE_BADGE : COMMERCIAL_OFFLINE_BADGE;
 
   return (
     <section className="space-y-4" data-testid="commercial-ops-panel">
@@ -587,7 +645,7 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <StatusPill tone="success" label="Worker fee: ₹0" mono />
           <span data-testid="commercial-source-badge" className="inline-flex w-fit">
-            <StatusPill tone={hasAuth ? 'success' : 'warn'} label={liveBadge} showDot mono />
+            <StatusPill tone={hasAuth && !activeReadError ? 'success' : 'warn'} label={liveBadge} showDot mono />
           </span>
         </div>
       </div>
@@ -612,6 +670,33 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
         ))}
       </div>
 
+      {!hasAuth && (
+        <div
+          role="status"
+          className="p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-warn-border)] bg-[var(--ao-warn-bg)] text-xs text-[var(--ao-warn-fg)]"
+        >
+          Sign in with a verified business or admin account to load live PG16 GST invoices, notes, and service credits. Zero sample rows are substituted offline.
+        </div>
+      )}
+      {activeReadError && (
+        <div
+          role="alert"
+          data-testid="commercial-ops-error-banner"
+          className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-[var(--ao-radius-md)] border border-[var(--ao-danger-border)] bg-[var(--ao-danger-bg)] text-xs text-[var(--ao-danger-fg)]"
+        >
+          <span className="min-w-0 break-words">{activeReadError}</span>
+          <Button
+            type="button"
+            variant="secondary"
+            data-testid="commercial-ops-retry-btn"
+            onClick={handleRetryActiveRead}
+            disabled={activeReadLoading}
+            className="min-h-11 text-xs shrink-0"
+          >
+            Retry
+          </Button>
+        </div>
+      )}
       {actionMsg && (
         <div
           role="status"
@@ -775,13 +860,15 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
             data={invoicesRes.data?.items ?? []}
             columns={invoiceCols}
             loading={invoicesRes.status === 'loading'}
-            error={invoicesRes.error}
+            error={formatCommercialReadError(invoicesRes)}
             emptyMessage={
-              !hasAuth
-                ? 'Sign in with a business or admin account to view live PG16 GST invoices.'
-                : isWorker
-                  ? 'GST invoices are restricted to business and admin accounts.'
-                  : 'No GST invoices issued yet.'
+              invoicesRes.status === 'error'
+                ? 'Unable to load GST invoices — use Retry above.'
+                : !hasAuth
+                  ? 'Sign in with a business or admin account to view live PG16 GST invoices.'
+                  : isWorker
+                    ? 'GST invoices are restricted to business and admin accounts.'
+                    : 'No GST invoices issued yet.'
             }
             sortKey={sortKey}
             sortDir={sortDir}
@@ -872,13 +959,15 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
             data={notesRes.data?.items ?? []}
             columns={noteCols}
             loading={notesRes.status === 'loading'}
-            error={notesRes.error}
+            error={formatCommercialReadError(notesRes)}
             emptyMessage={
-              !hasAuth
-                ? 'Sign in with a business or admin account to view credit and debit notes.'
-                : isWorker
-                  ? 'Adjustment notes are restricted to business and admin accounts.'
-                  : 'No adjustment notes issued yet.'
+              notesRes.status === 'error'
+                ? 'Unable to load adjustment notes — use Retry above.'
+                : !hasAuth
+                  ? 'Sign in with a business or admin account to view credit and debit notes.'
+                  : isWorker
+                    ? 'Adjustment notes are restricted to business and admin accounts.'
+                    : 'No adjustment notes issued yet.'
             }
             sortKey={sortKey}
             sortDir={sortDir}
@@ -907,9 +996,11 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
                   {balanceEnabled
                     ? balanceRes.status === 'loading'
                       ? 'Loading…'
-                      : balanceRes.data
-                        ? formatPaiseInr(balanceRes.data.balancePaise)
-                        : '—'
+                      : balanceRes.status === 'error'
+                        ? 'Unavailable — retry above'
+                        : balanceRes.data
+                          ? formatPaiseInr(balanceRes.data.balancePaise)
+                          : '—'
                     : 'Enter org UUID to inspect'}
                 </div>
               </div>
@@ -993,13 +1084,15 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
             data={creditsRes.data?.items ?? []}
             columns={creditCols}
             loading={creditsRes.status === 'loading'}
-            error={creditsRes.error}
+            error={formatCommercialReadError(creditsRes)}
             emptyMessage={
-              !hasAuth
-                ? 'Sign in with a business or admin account to view live service credit entries.'
-                : isWorker
-                  ? 'Business service credits are not available to worker accounts.'
-                  : 'No service credit entries recorded yet.'
+              creditsRes.status === 'error'
+                ? 'Unable to load service credit entries — use Retry above.'
+                : !hasAuth
+                  ? 'Sign in with a business or admin account to view live service credit entries.'
+                  : isWorker
+                    ? 'Business service credits are not available to worker accounts.'
+                    : 'No service credit entries recorded yet.'
             }
             sortKey={sortKey}
             sortDir={sortDir}
@@ -1093,8 +1186,14 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
             data={adSlotsRes.data?.items ?? []}
             columns={adSlotCols}
             loading={adSlotsRes.status === 'loading'}
-            error={adSlotsRes.error}
-            emptyMessage={!hasAuth ? 'Sign in to view active approved B2B ad slots.' : 'No approved ad slots published yet.'}
+            error={formatCommercialReadError(adSlotsRes)}
+            emptyMessage={
+              adSlotsRes.status === 'error'
+                ? 'Unable to load approved ad slots — use Retry above.'
+                : !hasAuth
+                  ? 'Sign in to view active approved B2B ad slots.'
+                  : 'No approved ad slots published yet.'
+            }
             sortKey={sortKey}
             sortDir={sortDir}
             onSortChange={handleSort}
@@ -1162,8 +1261,14 @@ export function CommercialOpsPanel({ authToken, authUser }: CommercialOpsPanelPr
             data={referralsRes.data?.items ?? []}
             columns={referralCols}
             loading={referralsRes.status === 'loading'}
-            error={referralsRes.error}
-            emptyMessage={!hasAuth ? 'Sign in to view referral attributions.' : 'No referral attributions recorded yet.'}
+            error={formatCommercialReadError(referralsRes)}
+            emptyMessage={
+              referralsRes.status === 'error'
+                ? 'Unable to load referral attributions — use Retry above.'
+                : !hasAuth
+                  ? 'Sign in to view referral attributions.'
+                  : 'No referral attributions recorded yet.'
+            }
             sortKey={sortKey}
             sortDir={sortDir}
             onSortChange={handleSort}
