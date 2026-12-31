@@ -95,6 +95,10 @@ import { handleUnifiedApprovalsRequest } from './unifiedApprovalsApi';
 import { handleSafetySosRequest } from './safetySosApi';
 import { handleFinanceControlsRequest } from './financeControlsApi';
 import { handleV4ReportsExportsRequest } from './v4ReportsExportsApi';
+// PACK-W80: v4FinalWorkerOpsApi mount (closes the /api/v1/final-ops/worker/* 404 catch-all).
+// Auth (401) is enforced inside the router BEFORE any pool access; import order mirrors
+// the other v4Final slice mounts (financeControlsApi / v4ReportsExportsApi pattern).
+import { handleV4FinalWorkerOpsRequest } from './v4FinalWorkerOpsApi';
 import { handleRemainingOps038Route } from './remainingOps038Api';
 import { handleWaveXWithV1Alias } from './v4HubWaveXAlias';
 import { createLogger } from './logger';
@@ -862,9 +866,11 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): http.Requ
       }
 
       // PACK-W13: remaining slice mounts + /api/v1/wave-x alias. Fail closed (503) without a DB pool.
+      // PACK-W80: /api/v1/final-ops/worker/ joins the same fail-closed guard.
       if (
         (url.startsWith('/api/v1/finance-controls/') ||
           url.startsWith('/api/v1/reports-exports/') ||
+          url.startsWith('/api/v1/final-ops/worker/') ||
           url.startsWith('/api/v1/ext-038/') ||
           url.startsWith('/api/v1/wave-x/')) &&
         !activePgPool
@@ -887,6 +893,21 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): http.Requ
       if (
         url.startsWith('/api/v1/reports-exports/') &&
         (await handleV4ReportsExportsRequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+          txRole: 'app_runtime',
+        }))
+      ) {
+        return;
+      }
+
+      // PACK-W80: mount v4FinalWorkerOpsApi under /api/v1/final-ops/worker/*.
+      // Closes the previous 404 catch-all for every worker ops route. The router
+      // authenticates FIRST (401 UNAUTHORIZED before any pool use); the shared
+      // guard above already failed closed with 503 when activePgPool is null.
+      if (
+        url.startsWith('/api/v1/final-ops/worker/') &&
+        (await handleV4FinalWorkerOpsRequest(req, res, {
           pool: activePgPool,
           productApiCtx,
           txRole: 'app_runtime',
