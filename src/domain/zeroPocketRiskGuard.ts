@@ -14,6 +14,32 @@
 
 import type { Paise } from './commercial';
 
+function formatIndianRupeesFromBigInt(paise: number | bigint, compactWholeRupees: boolean): { sign: string; value: string } {
+  const wholePaise =
+    typeof paise === 'bigint'
+      ? paise
+      : Number.isFinite(paise)
+        ? BigInt(Number.isInteger(paise) ? paise : Math.round(paise))
+        : 0n;
+  const sign = wholePaise < 0n ? '-' : '';
+  const absPaise = wholePaise < 0n ? -wholePaise : wholePaise;
+  const rupeesStr = (absPaise / 100n).toString();
+  const remPaise = absPaise % 100n;
+  const groupedRupees =
+    rupeesStr.length <= 3
+      ? rupeesStr
+      : `${rupeesStr.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${rupeesStr.slice(-3)}`;
+  if (compactWholeRupees && remPaise === 0n) {
+    return { sign, value: groupedRupees };
+  }
+  return { sign, value: `${groupedRupees}.${remPaise.toString().padStart(2, '0')}` };
+}
+
+export function formatRiskGuardInrFromPaise(paise: number | bigint, compactWholeRupees = false): string {
+  const { sign, value } = formatIndianRupeesFromBigInt(paise, compactWholeRupees);
+  return `${sign}₹${value}`;
+}
+
 export const DEFAULT_TRIAL_COST_PER_HOTEL_PAISE: Paise = 77_500; // ₹775 estimated live cost/hotel
 export const DEFAULT_LEAN_CLOUD_INFRA_PAISE: Paise = 200_000; // ₹2,000/mo lean sandbox/cloud floor
 export const DEFAULT_MIN_RUNWAY_MONTHS = 3;
@@ -73,8 +99,11 @@ export function evaluateTrialSafetyGuard(input: TrialSafetyGuardInput): TrialSaf
     reason: allowed
       ? requested === 0
         ? 'No live trials requested — zero unfunded exposure.'
-        : `Sponsor budget fully covers ${requested} live trial hotel(s) (${(requiredBudgetPaise / 100).toLocaleString('en-IN')} INR).`
-      : `Blocked ${requested} unfunded live trial hotel(s): shortfall ₹${(unfundedExposurePaise / 100).toLocaleString('en-IN')}. Downgraded to FREE_SANDBOX_SHADOW (₹0 live burn).`,
+        : `Sponsor budget fully covers ${requested} live trial hotel(s) (${(() => {
+            const formatted = formatIndianRupeesFromBigInt(requiredBudgetPaise, true);
+            return `${formatted.sign}${formatted.value}`;
+          })()} INR).`
+      : `Blocked ${requested} unfunded live trial hotel(s): shortfall ${formatRiskGuardInrFromPaise(unfundedExposurePaise, true)}. Downgraded to FREE_SANDBOX_SHADOW (₹0 live burn).`,
   };
 }
 
@@ -256,7 +285,7 @@ export function evaluateFixedCostUnlock(input: FixedCostUnlockInput): FixedCostU
     founderOutOfPocketAllowed: false,
     reason: unlocked
       ? `Fixed-cost scaling unlocked: ${runwayMonths} mo runway meets >= ${minRunwayMonths} mo cash-in-bank gate.`
-      : `Fixed-cost scaling LOCKED: ${runwayMonths} mo runway < required ${minRunwayMonths} mo (shortfall ₹${(cashShortfallPaise / 100).toLocaleString('en-IN')}). Stay in Stage 0 Lean mode.`,
+      : `Fixed-cost scaling LOCKED: ${runwayMonths} mo runway < required ${minRunwayMonths} mo (shortfall ${formatRiskGuardInrFromPaise(cashShortfallPaise, true)}). Stay in Stage 0 Lean mode.`,
   };
 }
 
@@ -334,7 +363,7 @@ export function evaluateDealMarginFloor(input: DealMarginFloorInput): DealMargin
       netMarginPct: -100,
       minNetMarginPct,
       workerSoftwareFeePaise: 0,
-      reason: `Blocked: stacked concessions (₹${(totalConcessionsPaise / 100).toLocaleString('en-IN')}) wipe out annual list price (net revenue <= ₹0).`,
+      reason: `Blocked: stacked concessions (${formatRiskGuardInrFromPaise(totalConcessionsPaise, true)}) wipe out annual list price (net revenue <= ₹0).`,
     };
   }
 
@@ -350,7 +379,7 @@ export function evaluateDealMarginFloor(input: DealMarginFloorInput): DealMargin
       netMarginPct,
       minNetMarginPct,
       workerSoftwareFeePaise: 0,
-      reason: `Blocked: negative/zero contribution margin (₹${(contributionMarginPaise / 100).toLocaleString('en-IN')}).`,
+      reason: `Blocked: negative/zero contribution margin (${formatRiskGuardInrFromPaise(contributionMarginPaise, true)}).`,
     };
   }
 
@@ -364,7 +393,7 @@ export function evaluateDealMarginFloor(input: DealMarginFloorInput): DealMargin
     minNetMarginPct,
     workerSoftwareFeePaise: 0,
     reason: allowed
-      ? `Approved: net contribution ${netMarginPct.toFixed(2)}% meets >= ${minNetMarginPct}% margin floor (₹${(contributionMarginPaise / 100).toLocaleString('en-IN')}).`
+      ? `Approved: net contribution ${netMarginPct.toFixed(2)}% meets >= ${minNetMarginPct}% margin floor (${formatRiskGuardInrFromPaise(contributionMarginPaise, true)}).`
       : `Blocked: stacked concessions compress net margin to ${netMarginPct.toFixed(2)}% (< ${minNetMarginPct}% floor).`,
   };
 }

@@ -141,13 +141,22 @@ function assertStrictIsoDate(value: unknown, field: string): string {
   return trimmed;
 }
 
-function formatInrFromPaise(paise: number): string {
-  const sign = paise < 0 ? '-' : '';
-  const abs = Math.abs(paise);
-  const rupees = Math.floor(abs / 100);
-  const rem = String(abs % 100).padStart(2, '0');
-  const rupeeStr = String(rupees).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `${sign}Rs. ${rupeeStr}.${rem}`;
+export function formatInrFromPaise(paise: number | bigint): string {
+  const wholePaise =
+    typeof paise === 'bigint'
+      ? paise
+      : Number.isFinite(paise)
+        ? BigInt(Number.isInteger(paise) ? paise : Math.round(paise))
+        : 0n;
+  const sign = wholePaise < 0n ? '-' : '';
+  const absPaise = wholePaise < 0n ? -wholePaise : wholePaise;
+  const rupeesStr = (absPaise / 100n).toString();
+  const rem = (absPaise % 100n).toString().padStart(2, '0');
+  const groupedRupees =
+    rupeesStr.length <= 3
+      ? rupeesStr
+      : `${rupeesStr.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${rupeesStr.slice(-3)}`;
+  return `${sign}Rs. ${groupedRupees}.${rem}`;
 }
 
 /** Wraps text across multiple lines within `maxWidth` points while preserving explicit newlines and internal spacing. */

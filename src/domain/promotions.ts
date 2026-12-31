@@ -12,6 +12,27 @@
 import type { Paise } from './commercial';
 import { constantTimeEqualHex, hmacSha256HexSync } from './paymentProvider';
 
+export function formatPromoInrFromPaise(paise: number | bigint, compactWholeRupees = false): string {
+  const wholePaise =
+    typeof paise === 'bigint'
+      ? paise
+      : Number.isFinite(paise)
+        ? BigInt(Number.isInteger(paise) ? paise : Math.round(paise))
+        : 0n;
+  const sign = wholePaise < 0n ? '-' : '';
+  const absPaise = wholePaise < 0n ? -wholePaise : wholePaise;
+  const rupeesStr = (absPaise / 100n).toString();
+  const remPaise = absPaise % 100n;
+  const groupedRupees =
+    rupeesStr.length <= 3
+      ? rupeesStr
+      : `${rupeesStr.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${rupeesStr.slice(-3)}`;
+  if (compactWholeRupees && remPaise === 0n) {
+    return `${sign}₹${groupedRupees}`;
+  }
+  return `${sign}₹${groupedRupees}.${remPaise.toString().padStart(2, '0')}`;
+}
+
 export type SaasTierCode = 'STARTER_15' | 'GROWTH_40' | 'ENTERPRISE';
 
 export interface SaasTierPlan {
@@ -717,7 +738,7 @@ export function quoteDayOneEcosystem(input: DayOneEcosystemQuoteInput): DayOneEc
   const sponsorBudgetFunded = unfundedTrialLiabilityPaise === 0;
   const trialSubsidyBlocked = unfundedTrialLiabilityPaise > 0;
   const trialSubsidyWarning = trialSubsidyBlocked
-    ? `Unfunded FREE_ONRAMP exposure: ${trials} trial hotel(s) = ₹${(estimatedTrialSubsidyCostPaise / 100).toLocaleString('en-IN')} exceeds sponsor budget ₹${(sponsorBudgetPaise / 100).toLocaleString('en-IN')} (shortfall ₹${(unfundedTrialLiabilityPaise / 100).toLocaleString('en-IN')}) — sponsor budget required.`
+    ? `Unfunded FREE_ONRAMP exposure: ${trials} trial hotel(s) = ${formatPromoInrFromPaise(estimatedTrialSubsidyCostPaise, true)} exceeds sponsor budget ${formatPromoInrFromPaise(sponsorBudgetPaise, true)} (shortfall ${formatPromoInrFromPaise(unfundedTrialLiabilityPaise, true)}) — sponsor budget required.`
     : null;
 
   return {
