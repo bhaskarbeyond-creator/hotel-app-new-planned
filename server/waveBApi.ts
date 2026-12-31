@@ -2,14 +2,19 @@
  * AtithiOps V14.52 — Wave B Hardened API Router (`/api/v1/pilot-ops/command-centre/*` & `/shift-closes`)
  *
  * Security & Integrity Guarantees (matching `server/pilotOpsApi.ts`):
- *   - Durable product session ONLY (`verifyProductSessionToken` + `isSessionActive`);
- *     bare engine tokens rejected with `401 UNAUTHORIZED`.
+ *   - Durable product session ONLY, resolved by `authenticateProductRequest` (PACK-W95 cookie-auth
+ *     parity): HttpOnly `__Host-ao_session` cookie session with strict same-Origin + session-bound
+ *     `X-CSRF-Token` on `POST /api/v1/pilot-ops/shift-closes` (-> 403 ORIGIN_FORBIDDEN / CSRF_INVALID),
+ *     plus an optional `Authorization: Bearer <product-v1 token>` fallback; bare engine tokens and
+ *     missing/expired/revoked sessions stay rejected (`401 UNAUTHORIZED` / `401 TOKEN_REVOKED`).
  *   - 60s TTL restricted DB role guard (`!rolsuper && !rolbypassrls` -> `503 DB_ROLE_UNSAFE`).
  *   - Strict `zod/mini` payload validation + sanitized error responses.
  *   - Tenant-scoped forced-RLS transactions (`withTenantTx`).
  *   - `GET /api/v1/pilot-ops/command-centre/summary` is strictly `ADMIN`-only (`403` otherwise).
  *   - `POST /api/v1/pilot-ops/shift-closes` allows only `ADMIN` to set `FINANCE_APPROVED`
  *     (`BUYER` & `AGENCY` get `403 FORBIDDEN_STATUS_FOR_ROLE`) and rejects obvious raw PII (10+ digits / PAN) in `notes`.
+ *   - HOLD PRESERVED: `FINANCE_APPROVED` remains `503 FEATURE_HELD_PENDING_035` for every role until
+ *     migration 035 lands multi-party approval — cookie-authenticated mutations must not bypass it.
  */
 
 import crypto from 'node:crypto';
@@ -17,8 +22,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as z from 'zod/mini';
 import { STRICT_UUID_REGEX, withTenantTx, type QueryablePool } from './db';
 import {
-  hashToken,
-  verifyProductSessionToken,
+  authenticateProductRequest,
   type ProductApiContext,
   type ProductRole,
 } from './productApi';
@@ -245,41 +249,40 @@ async function readJsonBody(
   return { ok: true, value: parsed as Record<string, unknown> };
 }
 
-function extractBearerToken(req: IncomingMessage): string | null {
-  const rawHeader = Array.isArray(req.headers.authorization)
-    ? req.headers.authorization[0]
-    : req.headers.authorization;
-  if (!rawHeader || typeof rawHeader !== 'string' || !rawHeader.startsWith('Bearer ')) {
-    return null;
-  }
-  const token = rawHeader.slice('Bearer '.length).trim();
-  return token.length > 0 ? token : null;
-}
-
+/**
+ * PACK-W95: Cookie-auth parity with `server/attendanceCoverageApi.ts` / `server/waveKApi.ts`.
+ *
+ * Delegates to `authenticateProductRequest`: HttpOnly `__Host-ao_session` cookie session (strict
+ * same-Origin + session-bound CSRF on state-changing methods) OR an optional
+ * `Authorization: Bearer` fallback, with durable session state revalidated every request. Bare
+ * engine tokens still fail: they never pass product-token verification.
+ *
+ * Fail-closed: returns `null` AFTER writing the response (403 for CSRF/Origin, 401 otherwise).
+ * Principal casing is intentionally left verbatim (as before) — the `503 FEATURE_HELD_PENDING_035`
+ * hold and the `FORBIDDEN_STATUS_FOR_ROLE` separation-of-duties guard run downstream untouched.
+ */
 async function resolveProductPrincipal(
   req: IncomingMessage,
+  res: ServerResponse,
   ctx: WaveBApiContext
 ): Promise<WaveBPrincipal | null> {
-  const token = extractBearerToken(req);
-  if (!token || !ctx.productApiCtx.productSessionSecret) return null;
-
-  const nowSec = Math.floor(Date.now() / 1000);
-  const claims = verifyProductSessionToken(token, ctx.productApiCtx.productSessionSecret, nowSec);
-  if (!claims) return null;
-
-  const active = await ctx.productApiCtx.repository.isSessionActive(
-    claims.tenantId,
-    claims.jti,
-    hashToken(token),
-    claims.role,
-    nowSec
-  );
-  if (!active) return null;
-
+  if (!ctx.productApiCtx.productSessionSecret) {
+    sendErr(res, 401, 'UNAUTHORIZED', 'Verified product session required');
+    return null;
+  }
+  const auth = await authenticateProductRequest(req, ctx.productApiCtx);
+  if (!auth.ok) {
+    if (auth.status === 403) {
+      sendErr(res, 403, auth.error, auth.reason ?? 'Cross-origin or CSRF check failed');
+      return null;
+    }
+    sendErr(res, 401, auth.error, auth.reason ?? 'Verified product session required');
+    return null;
+  }
   return {
-    userId: claims.sub,
-    tenantId: claims.tenantId,
-    role: claims.role,
+    userId: auth.claims.sub,
+    tenantId: auth.claims.tenantId,
+    role: auth.claims.role,
   };
 }
 
@@ -423,12 +426,11 @@ export async function handleWaveBRequest(
     return false;
   }
 
-  // Strictly require verified durable product session
-  const principal = await resolveProductPrincipal(req, ctx);
-  if (!principal) {
-    sendErr(res, 401, 'UNAUTHORIZED', 'Verified product session required');
-    return true;
-  }
+  // Strictly require a verified durable product session (cookie session or Bearer fallback).
+  // Runs before RBAC, payload parsing and pool access, so an unauthenticated caller or a
+  // CSRF-less cookie POST never reaches the FINANCE_APPROVED / FEATURE_HELD_PENDING_035 logic.
+  const principal = await resolveProductPrincipal(req, res, ctx);
+  if (!principal) return true;
 
   const txCtx = {
     tenantId: principal.tenantId,

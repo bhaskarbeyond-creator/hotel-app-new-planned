@@ -16,6 +16,11 @@
  *   - ₹0 worker fee forever (`workerFeePaise: 0`). ZERO worker wallets/balances.
  *   - ZERO raw phone numbers, emails, PAN, Aadhaar, bank numbers, tokens, secrets, webhook payloads, or exact GPS.
  *   - Strict k-anonymity (`>= 5`) band-only output on M3 supply density buckets (`<5`, `5-9`, `10-14`, `15+`; zero exact worker counts).
+ *   - Durable product session ONLY, resolved by `authenticateProductRequest` (PACK-W95 cookie-auth parity):
+ *     HttpOnly `__Host-ao_session` cookie session with strict same-Origin + session-bound
+ *     `X-CSRF-Token` on the 3 mutation routes (-> 403 ORIGIN_FORBIDDEN / CSRF_INVALID), plus an
+ *     optional `Authorization: Bearer <product-v1 token>` fallback. Missing/malformed/expired/revoked
+ *     sessions fail closed (401).
  *   - 60s TTL restricted DB role guard (`!rolsuper && !rolbypassrls` -> 503 DB_ROLE_UNSAFE).
  *   - Forced-RLS tenant-scoped transactions (`withTenantTx`).
  */
@@ -31,8 +36,7 @@ import {
   type KeysetColumnSpec,
 } from './keyset';
 import {
-  hashToken,
-  verifyProductSessionToken,
+  authenticateProductRequest,
   type ProductApiContext,
   type ProductRole,
 } from './productApi';
@@ -251,38 +255,40 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
   return parsed as Record<string, unknown>;
 }
 
-function extractBearerToken(req: IncomingMessage): string | null {
-  const rawHeader = Array.isArray(req.headers.authorization)
-    ? req.headers.authorization[0]
-    : req.headers.authorization;
-  if (!rawHeader || typeof rawHeader !== 'string' || !rawHeader.startsWith('Bearer ')) {
-    return null;
-  }
-  const token = rawHeader.slice('Bearer '.length).trim();
-  return token.length > 0 ? token : null;
-}
-
+/**
+ * PACK-W95: Cookie-auth parity with `server/attendanceCoverageApi.ts` / `server/waveKApi.ts`.
+ *
+ * Delegates to `authenticateProductRequest`, which accepts BOTH the HttpOnly `__Host-ao_session`
+ * product cookie session (strict same-Origin + session-bound CSRF on every state-changing method,
+ * including the 3 Wave S mutations: roster-blast create, blast respond, erasure dry-run) and an
+ * optional `Authorization: Bearer` fallback, re-validating durable session state (revoked /
+ * idle-timed-out / absolutely-expired / deactivated user / role-changed) on every request.
+ *
+ * Fail-closed: returns `null` AFTER writing the response — 403 for CSRF/Origin rejections, 401 for
+ * every other unauthenticated outcome. There is no unauthenticated fallthrough.
+ */
 async function resolvePrincipal(
   req: IncomingMessage,
+  res: ServerResponse,
   ctx: WaveSApiContext
 ): Promise<WaveSPrincipal | null> {
-  const token = extractBearerToken(req);
-  if (!token || !ctx.productApiCtx.productSessionSecret) return null;
-  const nowSec = Math.floor(Date.now() / 1000);
-  const claims = verifyProductSessionToken(token, ctx.productApiCtx.productSessionSecret, nowSec);
-  if (!claims) return null;
-  const active = await ctx.productApiCtx.repository.isSessionActive(
-    claims.tenantId,
-    claims.jti,
-    hashToken(token),
-    claims.role,
-    nowSec
-  );
-  if (!active) return null;
+  if (!ctx.productApiCtx.productSessionSecret) {
+    sendErr(res, 401, 'UNAUTHORIZED', 'Verified product session required');
+    return null;
+  }
+  const auth = await authenticateProductRequest(req, ctx.productApiCtx);
+  if (!auth.ok) {
+    if (auth.status === 403) {
+      sendErr(res, 403, auth.error, auth.reason ?? 'Cross-origin or CSRF check failed');
+      return null;
+    }
+    sendErr(res, 401, auth.error, auth.reason ?? 'Verified product session required');
+    return null;
+  }
   return {
-    userId: claims.sub.toLowerCase(),
-    tenantId: claims.tenantId.toLowerCase(),
-    role: claims.role,
+    userId: auth.claims.sub.toLowerCase(),
+    tenantId: auth.claims.tenantId.toLowerCase(),
+    role: auth.claims.role,
   };
 }
 
@@ -416,11 +422,12 @@ export async function handleWaveSRequest(
       return true;
     }
 
-    const principal = await resolvePrincipal(req, ctx);
-    if (!principal) {
-      sendErr(res, 401, 'UNAUTHENTICATED', 'Valid session bearer token required');
-      return true;
-    }
+    // PACK-W95: cookie session or Bearer fallback; the resolver already answered on failure.
+    // Placed AFTER the 405 method gate so unsupported methods stay 405, and BEFORE the DB role
+    // guard, RBAC and any pool query, so a cookie mutation lacking Origin/CSRF is rejected 403
+    // without touching PostgreSQL.
+    const principal = await resolvePrincipal(req, res, ctx);
+    if (!principal) return true;
 
     const roleSafe = await ensureRestrictedDbRole(ctx.pool, ctx.txRole);
     if (!roleSafe) {

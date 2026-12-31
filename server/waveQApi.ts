@@ -8,7 +8,11 @@
  *   - GET       /api/v1/day-one/accounting-export/invoices     (ADMIN only — Tally-compatible CSV JSON for I3)
  *
  * Security & Compliance Guarantees:
- *   - Durable product session ONLY (`verifyProductSessionToken` + `isSessionActive`); else 401.
+ *   - Durable product session ONLY, resolved by `authenticateProductRequest` (PACK-W95 cookie-auth
+ *     parity): HttpOnly `__Host-ao_session` cookie session with strict same-Origin + session-bound
+ *     `X-CSRF-Token` on both mutation routes (swaps POST, ratings POST -> 403 ORIGIN_FORBIDDEN /
+ *     CSRF_INVALID), plus an optional `Authorization: Bearer <product-v1 token>` fallback.
+ *     Missing/malformed/expired/revoked sessions fail closed (401).
  *   - 60s TTL restricted DB role guard (`!rolsuper && !rolbypassrls` -> 503 DB_ROLE_UNSAFE).
  *   - Forced-RLS tenant-scoped transactions (`withTenantTx`).
  *   - Atomic shift swap inside single tx with `pg_advisory_xact_lock`, IST compliance expiry gate,
@@ -30,8 +34,7 @@ import {
   type KeysetColumnSpec,
 } from './keyset';
 import {
-  hashToken,
-  verifyProductSessionToken,
+  authenticateProductRequest,
   type ProductApiContext,
   type ProductRole,
 } from './productApi';
@@ -196,38 +199,38 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
   return parsed as Record<string, unknown>;
 }
 
-function extractBearerToken(req: IncomingMessage): string | null {
-  const rawHeader = Array.isArray(req.headers.authorization)
-    ? req.headers.authorization[0]
-    : req.headers.authorization;
-  if (!rawHeader || typeof rawHeader !== 'string' || !rawHeader.startsWith('Bearer ')) {
-    return null;
-  }
-  const token = rawHeader.slice('Bearer '.length).trim();
-  return token.length > 0 ? token : null;
-}
-
+/**
+ * PACK-W95: Cookie-auth parity with `server/attendanceCoverageApi.ts` / `server/waveKApi.ts`.
+ *
+ * Delegates to `authenticateProductRequest`: HttpOnly `__Host-ao_session` cookie session (strict
+ * same-Origin + session-bound CSRF on the swaps/ratings POSTs) OR an optional
+ * `Authorization: Bearer` fallback, with durable session state (revoked / idle-timed-out /
+ * absolutely-expired / deactivated user / role-changed) revalidated on every request.
+ *
+ * Fail-closed: returns `null` AFTER writing the response (403 for CSRF/Origin, 401 otherwise).
+ */
 async function resolveProductPrincipal(
   req: IncomingMessage,
+  res: ServerResponse,
   ctx: WaveQApiContext
 ): Promise<WaveQPrincipal | null> {
-  const token = extractBearerToken(req);
-  if (!token || !ctx.productApiCtx.productSessionSecret) return null;
-  const nowSec = Math.floor(Date.now() / 1000);
-  const claims = verifyProductSessionToken(token, ctx.productApiCtx.productSessionSecret, nowSec);
-  if (!claims) return null;
-  const active = await ctx.productApiCtx.repository.isSessionActive(
-    claims.tenantId,
-    claims.jti,
-    hashToken(token),
-    claims.role,
-    nowSec
-  );
-  if (!active) return null;
+  if (!ctx.productApiCtx.productSessionSecret) {
+    sendErr(res, 401, 'UNAUTHORIZED', 'Valid durable product session required');
+    return null;
+  }
+  const auth = await authenticateProductRequest(req, ctx.productApiCtx);
+  if (!auth.ok) {
+    if (auth.status === 403) {
+      sendErr(res, 403, auth.error, auth.reason ?? 'Cross-origin or CSRF check failed');
+      return null;
+    }
+    sendErr(res, 401, auth.error, auth.reason ?? 'Valid durable product session required');
+    return null;
+  }
   return {
-    userId: claims.sub.toLowerCase(),
-    tenantId: claims.tenantId.toLowerCase(),
-    role: claims.role,
+    userId: auth.claims.sub.toLowerCase(),
+    tenantId: auth.claims.tenantId.toLowerCase(),
+    role: auth.claims.role,
   };
 }
 
@@ -529,11 +532,11 @@ export async function handleWaveQRequest(
     subpath === 'accounting-export/invoices';
   if (!isKnownRoute) return false;
 
-  const principal = await resolveProductPrincipal(req, ctx);
-  if (!principal) {
-    sendErr(res, 401, 'UNAUTHORIZED', 'Valid durable product session required');
-    return true;
-  }
+  // PACK-W95: cookie session + optional Bearer fallback. Runs AFTER the known-route fallthrough and
+  // BEFORE RBAC/pool access, so an unauthenticated or CSRF-less cookie mutation is rejected without
+  // touching PostgreSQL and without leaking which swap/rating routes exist.
+  const principal = await resolveProductPrincipal(req, res, ctx);
+  if (!principal) return true;
 
   // ── 1. /api/v1/day-one/swaps (AGENCY own / ADMIN) ─────────────────────────
   if (subpath === 'swaps') {

@@ -3,7 +3,11 @@
  * (`/api/v1/ops-engine/*`)
  *
  * Security & Compliance Guarantees:
- *   - Durable product session ONLY (`verifyProductSessionToken` + `isSessionActive`); else 401.
+ *   - Durable product session ONLY, resolved by `authenticateProductRequest` (PACK-W95 cookie-auth
+ *     parity): HttpOnly `__Host-ao_session` cookie session with strict same-Origin + session-bound
+ *     `X-CSRF-Token` on record mutations (-> 403 ORIGIN_FORBIDDEN / CSRF_INVALID), plus an optional
+ *     `Authorization: Bearer <product-v1 token>` fallback. Missing/malformed/expired/revoked
+ *     sessions fail closed (401) before the resource allowlist is consulted (no key enumeration).
  *   - 60s TTL restricted DB role guard (`!rolsuper && !rolbypassrls` -> 503 DB_ROLE_UNSAFE).
  *   - Forced-RLS tenant-scoped transactions (`withTenantTx`).
  *   - Explicit compile-time allowlist (`server/opsEngineConfig.ts`); unknown keys -> 404 RESOURCE_NOT_REGISTERED.
@@ -25,8 +29,7 @@ import {
   type KeysetColumnSpec,
 } from './keyset';
 import {
-  hashToken,
-  verifyProductSessionToken,
+  authenticateProductRequest,
   type ProductApiContext,
   type ProductRole,
 } from './productApi';
@@ -392,38 +395,41 @@ async function readJsonBody(
   return { ok: true, value: parsed as Record<string, unknown> };
 }
 
-function extractBearerToken(req: IncomingMessage): string | null {
-  const rawHeader = Array.isArray(req.headers.authorization)
-    ? req.headers.authorization[0]
-    : req.headers.authorization;
-  if (!rawHeader || typeof rawHeader !== 'string' || !rawHeader.startsWith('Bearer ')) {
-    return null;
-  }
-  const token = rawHeader.slice('Bearer '.length).trim();
-  return token.length > 0 ? token : null;
-}
-
+/**
+ * PACK-W95: Cookie-auth parity with `server/attendanceCoverageApi.ts` / `server/waveKApi.ts`.
+ *
+ * Delegates to `authenticateProductRequest`: HttpOnly `__Host-ao_session` cookie session (strict
+ * same-Origin + session-bound CSRF on every state-changing method — the ops-engine record create /
+ * update / archive paths) OR an optional `Authorization: Bearer` fallback, with durable session
+ * state (revoked / idle-timed-out / absolutely-expired / deactivated user / role-changed)
+ * revalidated on every request.
+ *
+ * Fail-closed: returns `null` AFTER writing the response (403 for CSRF/Origin, 401 otherwise), and
+ * runs before the compile-time resource allowlist so unauthenticated callers cannot enumerate
+ * registered `resourceKey`s.
+ */
 async function resolveProductPrincipal(
   req: IncomingMessage,
+  res: ServerResponse,
   ctx: OpsEngineApiContext
 ): Promise<OpsEnginePrincipal | null> {
-  const token = extractBearerToken(req);
-  if (!token || !ctx.productApiCtx.productSessionSecret) return null;
-  const nowSec = Math.floor(Date.now() / 1000);
-  const claims = verifyProductSessionToken(token, ctx.productApiCtx.productSessionSecret, nowSec);
-  if (!claims) return null;
-  const active = await ctx.productApiCtx.repository.isSessionActive(
-    claims.tenantId,
-    claims.jti,
-    hashToken(token),
-    claims.role,
-    nowSec
-  );
-  if (!active) return null;
+  if (!ctx.productApiCtx.productSessionSecret) {
+    sendErr(res, 401, 'UNAUTHORIZED', 'Verified product session required');
+    return null;
+  }
+  const auth = await authenticateProductRequest(req, ctx.productApiCtx);
+  if (!auth.ok) {
+    if (auth.status === 403) {
+      sendErr(res, 403, auth.error, auth.reason ?? 'Cross-origin or CSRF check failed');
+      return null;
+    }
+    sendErr(res, 401, auth.error, auth.reason ?? 'Verified product session required');
+    return null;
+  }
   return {
-    userId: claims.sub.toLowerCase(),
-    tenantId: claims.tenantId.toLowerCase(),
-    role: claims.role,
+    userId: auth.claims.sub.toLowerCase(),
+    tenantId: auth.claims.tenantId.toLowerCase(),
+    role: auth.claims.role,
   };
 }
 
@@ -565,11 +571,12 @@ export async function handleOpsEngineRequest(
     return false;
   }
 
-  const principal = await resolveProductPrincipal(req, ctx);
-  if (!principal) {
-    sendErr(res, 401, 'UNAUTHORIZED', 'Verified product session required');
-    return true;
-  }
+  // PACK-W95: cookie session + optional Bearer fallback via authenticateProductRequest.
+  // Intentionally the FIRST gate after the prefix check — ahead of the resource allowlist, RBAC and
+  // any pool access — so anonymous traffic cannot enumerate registered resources and a cookie
+  // mutation lacking Origin/CSRF is rejected 403 without touching PostgreSQL.
+  const principal = await resolveProductPrincipal(req, res, ctx);
+  if (!principal) return true;
 
   const subPath = pathname.slice(OPS_ENGINE_PREFIX.length);
   const segments = subPath.split('/').filter(Boolean);
