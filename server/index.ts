@@ -73,6 +73,7 @@ import { handlePilotOpsRequest } from './pilotOpsApi';
 import { handleWaveBRequest } from './waveBApi';
 import {handleWaveCClientRead} from './waveCBatch3Api';
 import { handleWaveCE2eRequest } from './waveCE2eApi';
+import { handleStubGapPackBRequest } from './stubGapPackBApi';
 import { handleWaveCRequest } from './waveCApi';
 import { handleWaveDRequest } from './waveDApi';
 import { handleWaveERequest } from './waveEApi';
@@ -720,7 +721,7 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
         url === '/api/v1/auth/sessions/revoke-others' || /^\/api\/v1\/auth\/sessions\/sess_[0-9a-f]{16}\/revoke$/i.test(url));
       const isEmergency = method === 'POST' && (url === '/api/v1/safety/sos' ||
         /^\/api\/v1\/safety\/sos\/[0-9a-f-]{36}\/ack$/i.test(url) ||
-        url === '/api/v1/wave-c-bindings/worker/safety/emergency');
+        url === '/api/v1/wave-c-bindings/worker/safety/emergency' || /^\/api\/v1\/stub-gap-pack-b\/sos\/[0-9a-f-]{36}\/(ack|escalate)$/i.test(url));
       if (activePgPool && url.startsWith('/api/') && !isSessionExit &&
           url !== '/api/v1/auth/login' && (req.headers.authorization || req.headers.cookie?.includes('__Host-ao_session='))) {
         const auth = await authenticateProductRequest(req, productApiCtx);
@@ -801,6 +802,7 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
         return;
       }
 
+      if (url.startsWith('/api/v1/stub-gap-pack-b/') && await handleStubGapPackBRequest(req,res,{pool:activePgPool,productApiCtx})) return;
       if (url.startsWith('/api/v1/wave-c-client/') && await handleWaveCClientRead(req,res,activePgPool)) return;
       if (url.startsWith('/api/v1/wave-c-bindings/') && await handleWaveCE2eRequest(req,res,{pool:activePgPool,productApiCtx,publicTenantId:validGm25Tenant,publicScope:(r)=>{
         const cookies=(r.headers.cookie??'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(publicCsrfCookieName+'='));

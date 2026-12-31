@@ -13,6 +13,7 @@ import {E2E_BINDINGS} from '../src/domain/waveCBindingsClient';
 import {Batch2Error,batch2ReadSql,readBatch2Metric,queueIds,queueRead,queueCreate,queueDecide,batch2Intakes,batch2Preferences,batch2Intake,batch2PrefRead,batch2PrefWrite,batch2TableWrite} from './waveCBatch2Api';
 
 import {batch3Preferences,batch3Tables,batch3Queues,batch3Dispatch,batch3PrefRead,batch3PrefWrite,batch3AccessGuard,batch3MutationGuard,batch3ReadTable,batch3TableWrite,batch3DispatchGuard,batch3FillSpeed,batch3QueueRead,batch3QueueCreate,batch3QueueDecide,batch3PublicInvite} from './waveCBatch3Api';
+import {readVenueWavec,venueTableWrite,venueTableUpdate,readGstDownloadsWavec,gstTableWrite,analyticsTableWrite,readAnalyticsExportsWavec,getGstDownload,getAnalyticsDownload,appealQueueCreate,appealQueueDecide,readAppealQueueWavec,emergencyIntake,getEmergencyDirectory} from './stubGapPackBApi';
 const inList=(list:readonly string[],id:string)=>list.includes(id);
 const P='atithi_product_v1.';
 const PREFIX='/api/v1/wave-c-bindings/';
@@ -71,9 +72,9 @@ type Ctx={pool:QueryablePool|null|undefined;productApiCtx:ProductApiContext;publ
 export async function handleWaveCE2eRequest(req:IncomingMessage,res:ServerResponse,ctx:Ctx):Promise<boolean>{
  const url=new URL(req.url??'/','http://localhost');if(!url.pathname.startsWith(PREFIX))return false;
  const tail=url.pathname.slice(PREFIX.length).split('/');const id=tail.slice(0,3).join('.');const c=getWaveCContract(id);
- const method=req.method??'GET';const b3Table=inList(batch3Tables,id),b3Pref=inList(batch3Preferences,id),b3Queue=inList(batch3Queues,id),b3Release=id==='agency.settlements.holds'&&tail.length===5&&tail[4]==='release'&&method==='POST';const draftAction=id==='buyer.bookings.drafts'&&((tail.length===4&&method==='PATCH')||(tail.length===5&&tail[4]==='submit'&&method==='POST'));const download=tail.length===5&&tail[4]==='download'&&id==='agency.settlements.exports';const dispatch=tail.length===5&&tail[4]==='dispatch'&&(id==='agency.onboarding.kyb'||id==='agency.onboarding.bank'||id==='admin.approvals.payout-releases'||inList(batch3Dispatch,id));const decide=tail.length===5&&tail[4]==='decide'&&(id==='admin.disputes.preventive-actions'||queueIds.includes(id)||b3Queue);
+ const method=req.method??'GET';const b3Table=inList(batch3Tables,id),b3Pref=inList(batch3Preferences,id),b3Queue=inList(batch3Queues,id),b3Release=id==='agency.settlements.holds'&&tail.length===5&&tail[4]==='release'&&method==='POST';const draftAction=id==='buyer.bookings.drafts'&&((tail.length===4&&method==='PATCH')||(tail.length===5&&tail[4]==='submit'&&method==='POST'));const packBDownloadRoute=(id==='buyer.invoices.gst-downloads'||id==='buyer.analytics.exports')&&tail.length===5&&tail[4]==='download';const download=tail.length===5&&tail[4]==='download'&&(id==='agency.settlements.exports'||packBDownloadRoute);const venueAction=(id==='buyer.venues.map'||id==='buyer.venues.zones')&&tail.length===4&&method==='PATCH';const emergencyDirectory=id==='worker.safety.emergency'&&tail.length===4&&tail[3]==='directory';const dispatch=tail.length===5&&tail[4]==='dispatch'&&(id==='agency.onboarding.kyb'||id==='agency.onboarding.bank'||id==='admin.approvals.payout-releases'||inList(batch3Dispatch,id));const decide=tail.length===5&&tail[4]==='decide'&&(id==='admin.disputes.preventive-actions'||queueIds.includes(id)||b3Queue);
  try{
-  if(!c||!Object.hasOwn(E2E_BINDINGS,id)||!(tail.length===3||decide||dispatch||download||draftAction||b3Release))return fail(503,'BINDING_NOT_IMPLEMENTED');
+  if(!c||!Object.hasOwn(E2E_BINDINGS,id)||!(tail.length===3||decide||dispatch||download||draftAction||b3Release||venueAction||emergencyDirectory))return fail(503,'BINDING_NOT_IMPLEMENTED');
   if(id==='public.access.status'){if(method!=='GET')return fail(405,'METHOD_NOT_ALLOWED');if(!ctx.pool)return fail(503,'DB_UNAVAILABLE');await ctx.pool.query('SELECT 1');send(res,200,{ok:true,data:{band:'AVAILABLE',asOf:new Date().toISOString()}});return true;}
   if(id==='public.agencies.apply'||id==='public.access.invite'){
    if(!ctx.pool||!ctx.publicTenantId)return fail(503,'PUBLIC_TENANT_NOT_CONFIGURED');
@@ -108,12 +109,16 @@ export async function handleWaveCE2eRequest(req:IncomingMessage,res:ServerRespon
    const peer=String(req.headers['x-forwarded-for']??req.socket.remoteAddress??'').replace(/^::ffff:/,'');
    await batch3AccessGuard(db,auth.claims.role,actor,id,method,peer);
    if(dispatch&&inList(batch3Dispatch,id)){if(!payload||method!=='POST')return fail(405,'METHOD_NOT_ALLOWED');return batch3DispatchGuard(db,id,actor,uuid(tail[3]),payload);}
-   if(download){if(method!=='GET')return fail(405,'METHOD_NOT_ALLOWED');const q=await db.query(`SELECT csv_body AS csv,digest_sha256 AS digest FROM ${P}wave_c_settlement_exports WHERE id=$1 AND agency_id=$2`,[uuid(tail[3]),actor]);if(!q.rowCount)return fail(404,'NOT_FOUND');return q.rows[0];}
+   if(download){if(method!=='GET')return fail(405,'METHOD_NOT_ALLOWED');if(packBDownloadRoute){const dl=id==='buyer.invoices.gst-downloads'?await getGstDownload(db,actor,tenant,tail[3]):await getAnalyticsDownload(db,actor,tenant,tail[3]);return {__sgpbDownload:{body:dl.body,filename:dl.filename,contentType:dl.contentType}};}const q=await db.query(`SELECT csv_body AS csv,digest_sha256 AS digest FROM ${P}wave_c_settlement_exports WHERE id=$1 AND agency_id=$2`,[uuid(tail[3]),actor]);if(!q.rowCount)return fail(404,'NOT_FOUND');return q.rows[0];}
    if(dispatch){if(method!=='POST'||!payload||Object.keys(payload).length!==0)return fail(422,'INVALID_DISPATCH');const target=uuid(tail[3]);const r=id==='admin.approvals.payout-releases'?await db.query(`SELECT p.id FROM ${P}wave_c_review_proposals p JOIN ${P}wave_c_review_decisions d ON (d.tenant_id,d.proposal_id)=(p.tenant_id,p.id) WHERE p.id=$1 AND p.destination_id=$2 AND d.decision='APPROVED'`,[target,id]):await db.query(`SELECT id FROM ${P}${id==='agency.onboarding.bank'?'wave_c_bank_change_requests':'wave_c_kyb_requests'} WHERE id=$1 AND agency_id=$2`,[target,actor]);if(!r.rowCount)return fail(404,'NOT_FOUND');return fail(503,'PROVIDER_UNAVAILABLE');}
    if(method==='GET'){
+    if(emergencyDirectory)return getEmergencyDirectory(db,actor);
+    if(id==='buyer.venues.map'||id==='buyer.venues.zones')return readVenueWavec(db,id,actor,url.searchParams.get('cursor'));
+    if(id==='buyer.invoices.gst-downloads')return readGstDownloadsWavec(db,actor,url.searchParams.get('cursor'));
+    if(id==='buyer.analytics.exports')return readAnalyticsExportsWavec(db,actor,url.searchParams.get('cursor'));
     if(b3Table)return batch3ReadTable(db,id,actor,url.searchParams.get('cursor'));
     if(b3Pref)return batch3PrefRead(db,id,actor);
-    if(b3Queue)return batch3QueueRead(db,id,actor);
+    if(b3Queue)return id==='agency.disputes.appeals'?readAppealQueueWavec(db,actor):batch3QueueRead(db,id,actor);
     if(id==='buyer.analytics.fill-speed')return batch3FillSpeed(db,actor);
     const readSql=reads[id]??batch2ReadSql(c);if(readSql){const cur=url.searchParams.get('cursor');if(cur&&!STRICT_UUID_REGEX.test(cur))return fail(422,'INVALID_CURSOR');const q=await db.query(`SELECT * FROM (${readSql}) data WHERE ($2::uuid IS NULL OR cursor_id>$2::uuid) ORDER BY cursor_id LIMIT 26`,[actor,cur]);const items=q.rows.slice(0,25).map(r=>parseRow(c.fields,normalize(r)));if(items.some(r=>r===null))return fail(503,'INVALID_STORED_DATA');return {items,nextCursor:q.rows.length>25?q.rows[24].cursor_id:null};}
     if(id==='worker.appeals.sla'){const q=await db.query(`SELECT id,status,created_at AS "createdAt",updated_at AS "updatedAt" FROM ${P}worker_appeals WHERE worker_user_id=$1 ORDER BY created_at DESC LIMIT 25`,[actor]);return q.rows.map(normalize);}
@@ -129,7 +134,7 @@ export async function handleWaveCE2eRequest(req:IncomingMessage,res:ServerRespon
     return fail(405,'METHOD_NOT_ALLOWED');
    }
    if(id==='worker.appeals.sla')return fail(405,'METHOD_NOT_ALLOWED');
-   if(!payload||!((c.shell==='intake'&&method==='POST')||(c.shell==='preference'&&method==='PATCH')||(c.shell==='queue'&&method==='POST')||(c.shell==='table'&&(b3Table||(['buyer.bookings.templates','buyer.bookings.drafts','buyer.invoices.purchase-orders'].includes(id)))&&(method==='POST'||draftAction))))return fail(405,'METHOD_NOT_ALLOWED');
+   if(!payload||!((c.shell==='intake'&&method==='POST')||(c.shell==='preference'&&method==='PATCH')||(c.shell==='queue'&&method==='POST')||(c.shell==='table'&&(b3Table||(['buyer.bookings.templates','buyer.bookings.drafts','buyer.invoices.purchase-orders','buyer.venues.map','buyer.venues.zones','buyer.invoices.gst-downloads','buyer.analytics.exports'].includes(id)))&&(method==='POST'||draftAction||venueAction))))return fail(405,'METHOD_NOT_ALLOWED');
    const digest=sha(method+'|'+url.pathname+'|'+(req.headers['if-match']??'')+'|'+canonical(payload));
    await lock(db,'wave-c-idem:'+tenant+':'+actor+':'+key);
    const existing=(await db.query(`SELECT request_sha256,receipt FROM ${P}wave_c_idempotency WHERE actor_id=$1 AND idempotency_key=$2`,[actor,key])).rows[0];
@@ -139,14 +144,15 @@ export async function handleWaveCE2eRequest(req:IncomingMessage,res:ServerRespon
    if(b3Table){const result=await batch3TableWrite(db,id,actor,tenant,payload,id==='buyer.venues.multi-property'||b3Release?version(req):undefined,b3Release?uuid(tail[3]):undefined);({subject,status,v}=result);
    }else if(b3Pref){const result=await batch3PrefWrite(db,c,actor,tenant,payload,version(req),safe,peer);({subject,status,v}=result);
    }else if(b3Queue){
-    const result=decide?await batch3QueueDecide(db,id,actor,tenant,uuid(tail[3]),version(req),payload,safe,async()=>{
+    const consume=async()=>{
       const grant=req.headers['x-mfa-step-up'];if(typeof grant!=='string')return fail(403,'MFA_REQUIRED');
       const intent=buildStepUpIntentDigest({tenantId:tenant,userId:actor,action:'WAVE_C_BATCH3_DECIDE',method:'POST',path:url.pathname,targetId:uuid(tail[3]),body:payload});
       await getOrInitAdminMfaService(ctx.productApiCtx).consumeActionStepUp({tenantId:tenant,userId:actor,sessionDigest:resolveSessionDigestForMfa(auth),intentDigest:intent,stepUpToken:grant,nowMs:ctx.productApiCtx.nowMs(),txClient:db});
       return {grantHash:hashOpaqueToken(grant),intent};
-    }):await batch3QueueCreate(db,id,actor,tenant,payload,safe);
+    };
+    const result=id==='agency.disputes.appeals'?(decide?await appealQueueDecide(db,actor,tenant,uuid(tail[3]),version(req),payload,consume):await appealQueueCreate(db,actor,tenant,payload)):decide?await batch3QueueDecide(db,id,actor,tenant,uuid(tail[3]),version(req),payload,safe,consume):await batch3QueueCreate(db,id,actor,tenant,payload,safe);
     ({subject,status,v}=result);
-   }else if(c.shell==='table'){const result=await batch2TableWrite(db,c,actor,tenant,payload,safe,draftAction?{id:uuid(tail[3]),version:version(req),method:tail.length===5?'submit':'edit'}:undefined);({subject,status,v}=result);
+   }else if(c.shell==='table'){let result;if(id==='buyer.venues.map'||id==='buyer.venues.zones'){result=venueAction?await venueTableUpdate(db,actor,tenant,uuid(tail[3]),version(req),payload):await venueTableWrite(db,actor,tenant,payload);}else if(id==='buyer.invoices.gst-downloads'){result=await gstTableWrite(db,actor,tenant,payload,key);}else if(id==='buyer.analytics.exports'){result=await analyticsTableWrite(db,actor,tenant,payload,key);}else{result=await batch2TableWrite(db,c,actor,tenant,payload,safe,draftAction?{id:uuid(tail[3]),version:version(req),method:tail.length===5?'submit':'edit'}:undefined);}({subject,status,v}=result);
    }else if(queueIds.includes(id)){
     const result=decide?await queueDecide(db,c,actor,tenant,uuid(tail[3]),version(req),payload,safe,async()=>{
       const grant=req.headers['x-mfa-step-up'];if(typeof grant!=='string')return fail(403,'MFA_REQUIRED');
@@ -158,7 +164,7 @@ export async function handleWaveCE2eRequest(req:IncomingMessage,res:ServerRespon
    }else if((batch2Preferences as readonly string[]).includes(id)){
     validate(c,payload,['version']);v=await batch2PrefWrite(db,c,actor,tenant,payload,version(req),key,safe);subject=actor;
    }else if((batch2Intakes as readonly string[]).includes(id)){
-    validate(c,payload);status=await batch2Intake(db,c,actor,tenant,subject,payload,key,safe);
+    validate(c,payload);status=id==='worker.safety.emergency'?await emergencyIntake(db,actor,tenant,subject,payload,key):await batch2Intake(db,c,actor,tenant,subject,payload,key,safe);
    }else if(c.shell==='preference'){
     validate(c,payload,['version']);await lock(db,id==='worker.account.notifications'?tenant+':worker-preferences:'+actor:'wave-c-pref:'+tenant+':'+actor+':'+id);
     const current=await pref(db,c,actor);if(version(req)!==current.version)return fail(409,'STALE_VERSION');v=current.version+1;subject=actor;
@@ -185,6 +191,7 @@ export async function handleWaveCE2eRequest(req:IncomingMessage,res:ServerRespon
    }
    const receipt={id:subject,status,...(v!==undefined?{version:v}:{})};await db.query(`INSERT INTO ${P}wave_c_audit_log(tenant_id,seq,actor_id,operation,subject_id,payload_sha256,previous_sha256,entry_sha256) VALUES($1,1,$2,$3,$4,$5,repeat('0',64),repeat('0',64))`,[tenant,actor,id+(decide?'.decision':'.'+method.toLowerCase()),subject,digest]);await db.query(`INSERT INTO ${P}wave_c_idempotency(tenant_id,actor_id,operation,idempotency_key,request_sha256,receipt) VALUES($1,$2,$3,$4,$5,$6)`,[tenant,actor,id,key,digest,JSON.stringify(receipt)]);return receipt;
   });
+  if(typeof result==='object'&&result!==null&&'__sgpbDownload' in result){const dl=(result as {__sgpbDownload:{body:string;filename:string;contentType:string}}).__sgpbDownload;const buf=Buffer.from(dl.body,'utf8');res.writeHead(200,{'Content-Type':dl.contentType,'Content-Disposition':'attachment; filename="'+dl.filename+'"','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Content-Length':String(buf.length)});res.end(buf);return true;}
   if(c.shell==='preference'&&typeof result==='object'&&result!==null&&'version' in result)res.setHeader('ETag','"'+result.version+'"');
   send(res,200,{ok:true,data:result});return true;
  }catch(e){if(e instanceof HttpError||e instanceof AdminMfaError||e instanceof Batch2Error)send(res,e.status,{ok:false,code:e.code});else if(typeof e==='object'&&e&&'code' in e&&e.code==='23514'&&'constraint' in e&&e.constraint==='wave_c_booking_quota')send(res,409,{ok:false,code:'QUOTA_EXCEEDED'});else{console.error('[wave-c-bindings] operation failed',typeof e==='object'&&e&&'code' in e?String(e.code).replace(/[^A-Z0-9]/g,'').slice(0,16):'UNKNOWN');send(res,503,{ok:false,code:'DB_UNAVAILABLE'});}return true;}
