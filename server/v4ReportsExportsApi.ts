@@ -498,14 +498,18 @@ function filterSourceEventsByOwnerScope<T extends { bucket_cohort_key: string }>
     const agencyTag = SCOPED_AGENCY_TAG_RE.exec(key)?.[1]?.toLowerCase() ?? null;
     if (principal.role === 'BUYER') {
       if (agencyTag !== null) return false;
-      if (propTag !== null && (!principal.propertyId || propTag !== principal.propertyId.toLowerCase())) {
+      // PACK-W54: fail closed — an untagged row (or a row tagged for another
+      // property) is never visible to a BUYER scope.
+      if (!propTag || !principal.propertyId || propTag !== principal.propertyId.toLowerCase()) {
         return false;
       }
       return true;
     }
     if (principal.role === 'AGENCY') {
       if (propTag !== null) return false;
-      if (agencyTag !== null && (!principal.agencyId || agencyTag !== principal.agencyId.toLowerCase())) {
+      // PACK-W54: fail closed — an untagged row (or a row tagged for another
+      // agency) is never visible to an AGENCY scope.
+      if (!agencyTag || !principal.agencyId || agencyTag !== principal.agencyId.toLowerCase()) {
         return false;
       }
       return true;

@@ -429,7 +429,7 @@ function createFakeReportPool(roleRow = { rolsuper: false, rolbypassrls: false }
       metric_date: '2026-12-26',
       city_code: 'BOM',
       role_tag: 'STEWARD',
-      bucket_cohort_key: 'BOM_STEWARD_COHORT',
+      bucket_cohort_key: 'BOM_STEWARD_prop:c4100000-0000-4000-8000-000000000001',
       cohort_size: 9,
       metric_numerator: '9',
       metric_denominator: '9',
@@ -444,7 +444,7 @@ function createFakeReportPool(roleRow = { rolsuper: false, rolbypassrls: false }
       metric_date: '2026-12-27',
       city_code: 'DEL',
       role_tag: 'KITCHEN_HELPER',
-      bucket_cohort_key: 'DEL_KH_COHORT',
+      bucket_cohort_key: 'DEL_KH_agency:c4000000-0000-4000-8000-000000000003',
       cohort_size: 11,
       metric_numerator: '10',
       metric_denominator: '11',
@@ -1375,6 +1375,99 @@ test('[V4-09B-HTTP-04] Pack-C/C4 hardening: omits exact cohortSize & bucket coun
     assert.equal(dlTamperedRes.status, 409);
     const tamperErr = (await dlTamperedRes.json()) as { code: string };
     assert.equal(tamperErr.code, 'DIGEST_MISMATCH');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
+  }
+});
+
+test('[V4-09B-SCOPE-NEG-01] PACK-W54 fail closed: untagged report_source_events return empty/filtered-out for BUYER and AGENCY scopes', async () => {
+  const pool = createFakeReportPool();
+  clearReportsExportsRestrictedDbRoleCacheForPool(pool);
+  const { server, productApiCtx } = createHarness(pool);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as AddressInfo).port;
+
+  try {
+    const adminToken = await createBearerSession(productApiCtx, 'ADMIN', ADMIN_1);
+    const buyerToken = await createBearerSession(productApiCtx, 'BUYER', BUYER_1);
+    const agencyToken = await createBearerSession(productApiCtx, 'AGENCY', AGENCY_1);
+    const postSourceEvent = (body: Record<string, unknown>) =>
+      fetch(`http://127.0.0.1:${port}/api/v1/reports-exports/source-events`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      });
+
+    // Seed two VALID but UNTAGGED rows (no prop:/agency: ownership tag) on
+    // cities that no tagged fixture row occupies, so bucket absence is unambiguous.
+    const untaggedBuyerRes = await postSourceEvent({
+      sourceDomain: 'SPEND',
+      surface: 'BUYER',
+      metricDate: '2026-12-28',
+      cityCode: 'DEL',
+      roleTag: 'STEWARD',
+      bucketCohortKey: 'DEL_STEWARD_UNTAGGED',
+      cohortSize: 12,
+      metricNumerator: 12,
+      metricDenominator: 12,
+      idempotencyKey: 'src-untagged-buyer-1',
+    });
+    assert.equal(untaggedBuyerRes.status, 201);
+
+    const untaggedAgencyRes = await postSourceEvent({
+      sourceDomain: 'RELIABILITY_VARIANCE',
+      surface: 'AGENCY',
+      metricDate: '2026-12-28',
+      cityCode: 'BLR',
+      roleTag: 'KITCHEN_HELPER',
+      bucketCohortKey: 'BLR_KH_UNTAGGED',
+      cohortSize: 14,
+      metricNumerator: 14,
+      metricDenominator: 14,
+      idempotencyKey: 'src-untagged-agency-1',
+    });
+    assert.equal(untaggedAgencyRes.status, 201);
+
+    // BUYER scope: only the tagged BOM row (BOM_STEWARD_prop:PROP_1) survives;
+    // the untagged DEL row must be filtered out (fail closed).
+    const buyerRes = await fetch(
+      `http://127.0.0.1:${port}/api/v1/reports-exports/analytics?reportKey=buyer.analytics.spend&windowDays=30`,
+      { headers: { Authorization: `Bearer ${buyerToken}` } }
+    );
+    assert.equal(buyerRes.status, 200);
+    const buyerBody = (await buyerRes.json()) as {
+      buckets: Array<{ cityCode: string; status: string }>;
+    };
+    assert.equal(buyerBody.buckets.some((b) => b.cityCode === 'DEL'), false);
+    assert.equal(buyerBody.buckets.some((b) => b.cityCode === 'BOM'), true);
+
+    // AGENCY scope: only the tagged DEL row (DEL_KH_agency:AGENCY_1) survives;
+    // the untagged BLR row must be filtered out (fail closed).
+    const agencyRes = await fetch(
+      `http://127.0.0.1:${port}/api/v1/reports-exports/analytics?reportKey=agency.reliability.variance&windowDays=30`,
+      { headers: { Authorization: `Bearer ${agencyToken}` } }
+    );
+    assert.equal(agencyRes.status, 200);
+    const agencyBody = (await agencyRes.json()) as {
+      buckets: Array<{ cityCode: string; status: string }>;
+    };
+    assert.equal(agencyBody.buckets.some((b) => b.cityCode === 'BLR'), false);
+    assert.equal(agencyBody.buckets.some((b) => b.cityCode === 'DEL'), true);
+
+    // ADMIN control: the same untagged rows exist and remain visible to ADMIN,
+    // proving the rows were persisted and only owner-scope readers fail closed.
+    const adminRes = await fetch(
+      `http://127.0.0.1:${port}/api/v1/reports-exports/analytics?reportKey=buyer.analytics.spend&windowDays=30`,
+      { headers: { Authorization: `Bearer ${adminToken}` } }
+    );
+    assert.equal(adminRes.status, 200);
+    const adminBody = (await adminRes.json()) as {
+      buckets: Array<{ cityCode: string; status: string }>;
+    };
+    assert.equal(adminBody.buckets.some((b) => b.cityCode === 'DEL'), true);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
   }
