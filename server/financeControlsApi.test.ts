@@ -2291,7 +2291,7 @@ test(
   '[V4-09A-PG16-01] Migration 035 live PG16 double-apply idempotency, FORCE RLS, and app_runtime SELECT+INSERT only',
   { skip: !HAS_DATABASE_URL ? 'DATABASE_URL not set' : false },
   async () => {
-    const pool = createPgPool({ connectionString: process.env.DATABASE_URL! });
+    const pool = createPgPool({ connectionString: process.env.MIGRATION_DATABASE_URL?.trim() || process.env.DATABASE_URL! });
     try {
       const sql = readMigration035Sql();
       await pool.query(sql);
