@@ -1,4 +1,7 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
+@source "../src";
+@source "../index.html";
+@source "../ui-kit";
 @import "../ui-kit/tokens/web.css";
 
 @theme inline {
