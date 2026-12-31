@@ -33,14 +33,18 @@ import {
 } from 'lucide-react';
 import {
   buildCookieRequestHeaders,
-  updateAdminUserRole,
-  updateAdminUserStatus,
   validateAdminUsersResponse,
   type ClientAdminUserItem,
   type ClientAdminUsersCountsByRole,
   type ClientSessionUser,
   type ClientUserRole,
 } from '../domain/productApiClient';
+import {
+  CANONICAL_ADMIN_ROLES,
+  executeAdminUserMutationWithStepUp,
+  formatAdminStepUpErrorMessage,
+  validateAdminMutationReason,
+} from '../domain/v4AdminGuards';
 import { Button, StatusPill, SurfaceCard, type StatusPillTone } from '../ui';
 
 export interface UserDirectoryPanelProps {
@@ -67,7 +71,7 @@ const ROLE_LABELS: Record<DirectoryRoleFilter, string> = {
   WORKER: 'Worker Directory',
 };
 
-const ALL_USER_ROLES: readonly ClientUserRole[] = ['BUYER', 'AGENCY', 'WORKER', 'ADMIN'];
+const ALL_USER_ROLES: readonly ClientUserRole[] = CANONICAL_ADMIN_ROLES;
 
 type ActiveDrawer =
   | { userId: string; mode: 'status' }
@@ -88,31 +92,7 @@ function formatUserCreatedDate(iso: string): string {
   }
 }
 
-function formatAdminActionError(errorCode: string, fallbackMessage?: string): string {
-  switch (errorCode) {
-    case 'LAST_ADMIN_PROTECTED':
-      return 'Action blocked: this account is the last active administrator in your tenant.';
-    case 'SELF_SUSPEND_FORBIDDEN':
-      return 'Action blocked: you cannot suspend your own account.';
-    case 'SELF_ROLE_CHANGE_FORBIDDEN':
-      return 'Action blocked: you cannot change your own role.';
-    case 'INVALID_REASON':
-      return 'Please enter a reason of at least 5 characters (max 500).';
-    case 'REASON_SENSITIVE_DATA_REJECTED':
-      return 'Audit reason cannot include Aadhaar, PAN, tokens, passwords, or OTP/PIN values.';
-    case 'INVALID_ROLE':
-      return 'Select a valid role (BUYER, AGENCY, WORKER, or ADMIN).';
-    case 'USER_NOT_FOUND':
-      return 'This user account could not be found in your tenant.';
-    case 'CSRF_INVALID':
-    case 'ORIGIN_FORBIDDEN':
-      return 'Security token check failed. Refresh the page or sign in again.';
-    case 'FORBIDDEN':
-      return 'Administrator permissions are required for this action.';
-    default:
-      return fallbackMessage || errorCode || 'Unable to update user account.';
-  }
-}
+const formatAdminActionError = formatAdminStepUpErrorMessage;
 
 export default function UserDirectoryPanel({
   authToken,
@@ -139,6 +119,8 @@ export default function UserDirectoryPanel({
   const [inspectorMode, setInspectorMode] = useState<'overview' | 'status' | 'role'>('overview');
   const [drawerReason, setDrawerReason] = useState<string>('');
   const [drawerRole, setDrawerRole] = useState<ClientUserRole>('BUYER');
+  const [drawerTotpCode, setDrawerTotpCode] = useState<string>('');
+  const [drawerNeedsTotp, setDrawerNeedsTotp] = useState<boolean>(false);
   const [drawerSubmitting, setDrawerSubmitting] = useState<boolean>(false);
   const [drawerError, setDrawerError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
@@ -301,6 +283,8 @@ export default function UserDirectoryPanel({
     setInspectedUserId(null);
     setInspectorMode('overview');
     setDrawerReason('');
+    setDrawerTotpCode('');
+    setDrawerNeedsTotp(false);
     setDrawerError(null);
     restoreInspectorFocus();
   }, [drawerSubmitting, restoreInspectorFocus]);
@@ -315,6 +299,8 @@ export default function UserDirectoryPanel({
     setActionSuccess(null);
     setDrawerError(null);
     setDrawerReason('');
+    setDrawerTotpCode('');
+    setDrawerNeedsTotp(false);
     setDrawerRole(item.role);
     setInspectorMode('overview');
     setInspectedUserId(item.id);
@@ -325,6 +311,8 @@ export default function UserDirectoryPanel({
       setInspectedUserId(null);
       setInspectorMode('overview');
       setDrawerReason('');
+      setDrawerTotpCode('');
+      setDrawerNeedsTotp(false);
       setDrawerError(null);
       restoreInspectorFocus();
     }
@@ -378,6 +366,8 @@ export default function UserDirectoryPanel({
     setActionSuccess(null);
     setDrawerError(null);
     setDrawerReason('');
+    setDrawerTotpCode('');
+    setDrawerNeedsTotp(false);
     setActiveDrawer((prev) =>
       prev && prev.userId === item.id && prev.mode === 'status'
         ? null
@@ -391,6 +381,8 @@ export default function UserDirectoryPanel({
     setActionSuccess(null);
     setDrawerError(null);
     setDrawerReason('');
+    setDrawerTotpCode('');
+    setDrawerNeedsTotp(false);
     setDrawerRole(item.role);
     setActiveDrawer((prev) =>
       prev && prev.userId === item.id && prev.mode === 'role'
@@ -403,24 +395,34 @@ export default function UserDirectoryPanel({
     if (drawerSubmitting) return;
     setActiveDrawer(null);
     setDrawerReason('');
+    setDrawerTotpCode('');
+    setDrawerNeedsTotp(false);
     setDrawerError(null);
   };
 
   const handleConfirmStatusChange = async (item: ClientAdminUserItem) => {
-    const trimmedReason = drawerReason.trim();
-    if (trimmedReason.length < 5) {
-      setDrawerError('Please enter a reason of at least 5 characters.');
+    const reasonCheck = validateAdminMutationReason(drawerReason);
+    if (!reasonCheck.ok) {
+      setDrawerError(reasonCheck.message);
       return;
     }
     setDrawerSubmitting(true);
     setDrawerError(null);
     const nextActive = !item.active;
-    const outcome = await updateAdminUserStatus(item.id, {
+    const outcome = await executeAdminUserMutationWithStepUp({
+      mode: 'status',
+      actorUserId: authUser?.sub,
+      actorTenantId: authUser?.tenantId,
+      targetUserId: item.id,
       active: nextActive,
-      reason: trimmedReason,
+      reason: reasonCheck.reason,
+      totpCode: drawerTotpCode.trim() || undefined,
     });
     setDrawerSubmitting(false);
     if (!outcome.ok) {
+      if (outcome.needsTotpVerify || outcome.needsStepUpPrompt) {
+        setDrawerNeedsTotp(true);
+      }
       setDrawerError(formatAdminActionError(outcome.error, outcome.message));
       return;
     }
@@ -433,28 +435,39 @@ export default function UserDirectoryPanel({
     setActiveDrawer(null);
     setInspectorMode('overview');
     setDrawerReason('');
+    setDrawerTotpCode('');
+    setDrawerNeedsTotp(false);
     setDrawerError(null);
     void fetchUsers(null, false);
   };
 
   const handleConfirmRoleChange = async (item: ClientAdminUserItem) => {
-    const trimmedReason = drawerReason.trim();
+    const reasonCheck = validateAdminMutationReason(drawerReason);
     if (drawerRole === item.role) {
       setDrawerError('Select a different role before confirming.');
       return;
     }
-    if (trimmedReason.length < 5) {
-      setDrawerError('Please enter a reason of at least 5 characters.');
+    if (!reasonCheck.ok) {
+      setDrawerError(reasonCheck.message);
       return;
     }
     setDrawerSubmitting(true);
     setDrawerError(null);
-    const outcome = await updateAdminUserRole(item.id, {
+    const outcome = await executeAdminUserMutationWithStepUp({
+      mode: 'role',
+      actorUserId: authUser?.sub,
+      actorTenantId: authUser?.tenantId,
+      targetUserId: item.id,
+      currentRole: item.role,
       role: drawerRole,
-      reason: trimmedReason,
+      reason: reasonCheck.reason,
+      totpCode: drawerTotpCode.trim() || undefined,
     });
     setDrawerSubmitting(false);
     if (!outcome.ok) {
+      if (outcome.needsTotpVerify || outcome.needsStepUpPrompt) {
+        setDrawerNeedsTotp(true);
+      }
       setDrawerError(formatAdminActionError(outcome.error, outcome.message));
       return;
     }
@@ -465,6 +478,8 @@ export default function UserDirectoryPanel({
     setActiveDrawer(null);
     setInspectorMode('overview');
     setDrawerReason('');
+    setDrawerTotpCode('');
+    setDrawerNeedsTotp(false);
     setDrawerError(null);
     void fetchUsers(null, false);
   };
@@ -538,6 +553,29 @@ export default function UserDirectoryPanel({
             {trimmedReasonLen}/500 characters
           </p>
         </div>
+
+        {drawerNeedsTotp && (
+          <div className="space-y-1.5">
+            <label
+              htmlFor={`${prefix}status-totp-${item.id}`}
+              className="block text-xs font-medium text-[var(--ao-ink)]"
+            >
+              6-digit Authenticator Code (MFA Step-Up)
+            </label>
+            <input
+              id={`${prefix}status-totp-${item.id}`}
+              data-testid={scope === 'inspector' ? 'inspector-status-totp' : `user-status-totp-${item.id}`}
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              autoComplete="one-time-code"
+              value={drawerTotpCode}
+              onChange={(e) => setDrawerTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="Enter 6-digit TOTP code"
+              className="ao-focus w-full min-h-11 px-3 py-2 font-mono text-xs rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
+            />
+          </div>
+        )}
 
         {drawerError && (
           <div
@@ -654,6 +692,29 @@ export default function UserDirectoryPanel({
             {trimmedReasonLen}/500 characters
           </p>
         </div>
+
+        {drawerNeedsTotp && (
+          <div className="space-y-1.5">
+            <label
+              htmlFor={`${prefix}role-totp-${item.id}`}
+              className="block text-xs font-medium text-[var(--ao-ink)]"
+            >
+              6-digit Authenticator Code (MFA Step-Up)
+            </label>
+            <input
+              id={`${prefix}role-totp-${item.id}`}
+              data-testid={scope === 'inspector' ? 'inspector-role-totp' : `user-role-totp-${item.id}`}
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              autoComplete="one-time-code"
+              value={drawerTotpCode}
+              onChange={(e) => setDrawerTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="Enter 6-digit TOTP code"
+              className="ao-focus w-full min-h-11 px-3 py-2 font-mono text-xs rounded-[var(--ao-radius-md)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-ink)] placeholder:text-[var(--ao-muted)]"
+            />
+          </div>
+        )}
 
         {drawerError && (
           <div
@@ -1298,6 +1359,8 @@ export default function UserDirectoryPanel({
                         onClick={() => {
                           setDrawerError(null);
                           setDrawerReason('');
+                          setDrawerTotpCode('');
+                          setDrawerNeedsTotp(false);
                           setInspectorMode('status');
                         }}
                         leftIcon={
@@ -1326,6 +1389,8 @@ export default function UserDirectoryPanel({
                         onClick={() => {
                           setDrawerError(null);
                           setDrawerReason('');
+                          setDrawerTotpCode('');
+                          setDrawerNeedsTotp(false);
                           setDrawerRole(inspectedUser.role);
                           setInspectorMode('role');
                         }}
@@ -1368,6 +1433,8 @@ export default function UserDirectoryPanel({
                     if (drawerSubmitting) return;
                     setDrawerError(null);
                     setDrawerReason('');
+                    setDrawerTotpCode('');
+                    setDrawerNeedsTotp(false);
                     setInspectorMode('overview');
                   })}
 
@@ -1376,6 +1443,8 @@ export default function UserDirectoryPanel({
                     if (drawerSubmitting) return;
                     setDrawerError(null);
                     setDrawerReason('');
+                    setDrawerTotpCode('');
+                    setDrawerNeedsTotp(false);
                     setInspectorMode('overview');
                   })}
               </div>

@@ -671,8 +671,8 @@ test('[W64-05] ADMIN UI static security audit + verified tracking pins for resid
     'src/components/GovernanceOpsPanel.tsx',
   ];
 
-  const storageRegex = /\b(localStorage|sessionStorage)\b/;
-  const dialogRegex = /\bwindow\.(alert|confirm|prompt)\b/;
+  const storageRegex = /(localStorage|sessionStorage)/;
+  const dialogRegex = /window\.(alert|confirm|prompt)/;
   const systemRoleWordRegex = new RegExp(`['"]${LEGACY_SYS_ROLE}['"]`);
 
   const stripComments = (raw: string): string =>
@@ -692,9 +692,10 @@ test('[W64-05] ADMIN UI static security audit + verified tracking pins for resid
   const mfaSrc = readWorkspaceFile('src/components/AdminMfaPanel.tsx');
   assert.match(mfaSrc, /setEnrollment\(null\);\s*\n\s*setRecoveryCodes\(null\);\s*\n\s*setStepUpResult\(null\);/m);
 
-  // Pin documented audit blind spots (exact file/pattern pins so remediation packs update these explicitly):
-  // 1) `AdminMfaPanel.tsx:341` still sends `body: {}` for ADMIN_USER_ROLE/STATUS step-up mints.
-  assert.match(mfaSrc, /path:\s*targetPath[\s\S]{0,120}body:\s*\{\}/m);
+  // Verify `AdminMfaPanel.tsx` remediates step-up payload binding via `buildAdminStepUpMintRequest`
+  // and redacts rendered step-up token previews via `maskStepUpTokenPreview` (Pack W68 fix):
+  assert.match(mfaSrc, /buildAdminStepUpMintRequest\(/);
+  assert.match(mfaSrc, /maskStepUpTokenPreview\(stepUpResult\.stepUpToken\)/);
 
   // 2) `server/auth.ts` & `server/index.ts` still retain legacy `['ADMIN', <SYSTEM>]` on 3 engine routes:
   const authSrc = readWorkspaceFile('server/auth.ts');

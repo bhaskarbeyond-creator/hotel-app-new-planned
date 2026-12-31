@@ -20,6 +20,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { buildCookieRequestHeaders, type ClientSessionUser } from '../domain/productApiClient';
+import { ADMIN_CONTROL_PLACEHOLDERS, canAccessAdminControlTab } from '../domain/v4AdminGuards';
 import {
   Button,
   MakerCheckerDiffCard,
@@ -111,6 +112,7 @@ async function apiJson<T>(
   const payload = opts.body !== undefined ? JSON.stringify(opts.body) : undefined;
   const headers = buildCookieRequestHeaders({
     method,
+    includeCsrf: method.toUpperCase() !== 'GET',
     hasJsonBody: opts.body !== undefined,
   });
   const res = await fetch(path, {
@@ -168,7 +170,7 @@ export default function AdminControlsPanel({
   const [flagReason, setFlagReason] = useState('');
 
   const tabRefs = useRef<Partial<Record<AdminControlsTabId, HTMLButtonElement | null>>>({});
-  const isAdmin = authUser?.role === 'ADMIN';
+  const isAdmin = canAccessAdminControlTab(authUser);
 
   const selectTabWithFocus = (nextId: AdminControlsTabId) => {
     setActiveTab(nextId);
@@ -190,20 +192,21 @@ export default function AdminControlsPanel({
   };
 
   const loadActiveTab = useCallback(async () => {
-    if (!authToken || !isAdmin) return;
+    if (!isAdmin) return;
+    const reqToken = authToken ?? '';
     setBusy(true);
     setErrorMsg(null);
     try {
       if (activeTab === 'tenants') {
-        const res = await apiJson<{ items: TenantRecord[] }>('/api/wave-u/admin/tenants', authToken);
+        const res = await apiJson<{ items: TenantRecord[] }>('/api/wave-u/admin/tenants', reqToken);
         if (res.ok) setTenants(res.data.items);
         else setErrorMsg(`${res.code}: ${res.error}`);
       } else if (activeTab === 'flags') {
-        const res = await apiJson<{ items: FeatureFlagRecord[] }>('/api/wave-u/admin/feature-flags', authToken);
+        const res = await apiJson<{ items: FeatureFlagRecord[] }>('/api/wave-u/admin/feature-flags', reqToken);
         if (res.ok) setFlags(res.data.items);
         else setErrorMsg(`${res.code}: ${res.error}`);
       } else {
-        const res = await apiJson<{ items: AuditLogRecord[] }>('/api/wave-u/admin/control-audit', authToken);
+        const res = await apiJson<{ items: AuditLogRecord[] }>('/api/wave-u/admin/control-audit', reqToken);
         if (res.ok) setAuditRows(res.data.items);
         else setErrorMsg(`${res.code}: ${res.error}`);
       }
@@ -218,12 +221,13 @@ export default function AdminControlsPanel({
 
   const handleProvisionTenant = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!authToken) return;
+    if (!isAdmin) return;
+    const reqToken = authToken ?? '';
     setBusy(true);
     setStatusMsg(null);
     setErrorMsg(null);
     try {
-      const res = await apiJson<{ item: TenantRecord }>('/api/wave-u/admin/tenants', authToken, {
+      const res = await apiJson<{ item: TenantRecord }>('/api/wave-u/admin/tenants', reqToken, {
         method: 'POST',
         body: {
           tenantCode: tenantCode.trim().toUpperCase(),
@@ -250,14 +254,15 @@ export default function AdminControlsPanel({
     record: TenantRecord,
     nextStatus: TenantRecord['status']
   ) => {
-    if (!authToken) return;
+    if (!isAdmin) return;
+    const reqToken = authToken ?? '';
     setBusy(true);
     setStatusMsg(null);
     setErrorMsg(null);
     try {
       const res = await apiJson<{ item: TenantRecord }>(
         `/api/wave-u/admin/tenants/${record.id}/status`,
-        authToken,
+        reqToken,
         {
           method: 'PATCH',
           body: {
@@ -279,14 +284,15 @@ export default function AdminControlsPanel({
 
   const handleProposeFlag = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!authToken) return;
+    if (!isAdmin) return;
+    const reqToken = authToken ?? '';
     setBusy(true);
     setStatusMsg(null);
     setErrorMsg(null);
     try {
       const res = await apiJson<{ item: FeatureFlagRecord }>(
         '/api/wave-u/admin/feature-flags/propose',
-        authToken,
+        reqToken,
         {
           method: 'POST',
           body: {
@@ -314,14 +320,15 @@ export default function AdminControlsPanel({
     flag: FeatureFlagRecord,
     decision: 'APPROVE' | 'REJECT'
   ) => {
-    if (!authToken) return;
+    if (!isAdmin) return;
+    const reqToken = authToken ?? '';
     setBusy(true);
     setStatusMsg(null);
     setErrorMsg(null);
     try {
       const res = await apiJson<{ item: FeatureFlagRecord }>(
         `/api/wave-u/admin/feature-flags/${flag.id}/decide`,
-        authToken,
+        reqToken,
         {
           method: 'POST',
           body: {
@@ -368,7 +375,7 @@ export default function AdminControlsPanel({
         <Button
           type="button"
           variant="secondary"
-          disabled={!authToken || !isAdmin || busy}
+          disabled={!isAdmin || busy}
           onClick={() => void loadActiveTab()}
           leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
           className="text-xs px-3"
@@ -445,11 +452,11 @@ export default function AdminControlsPanel({
         </div>
       )}
 
-      {!authToken ? (
+      {!authUser ? (
         <p className="text-xs text-[var(--ao-muted)]">Sign in as an ADMIN to manage tenant lifecycle and feature flags.</p>
       ) : !isAdmin ? (
         <p className="text-xs text-[var(--ao-danger-fg)]">
-          Access restricted: active role is <span className="font-mono">{authUser?.role ?? 'UNKNOWN'}</span>. ADMIN required.
+          Access restricted: active role is <span className="font-mono">{authUser.role}</span>. ADMIN required.
         </p>
       ) : (
         <div
@@ -473,7 +480,7 @@ export default function AdminControlsPanel({
                     required
                     value={tenantCode}
                     onChange={(e) => setTenantCode(e.target.value)}
-                    placeholder="GRAND_VIZAG"
+                    placeholder={ADMIN_CONTROL_PLACEHOLDERS.tenantCode}
                     className={FIELD_CLASS}
                   />
                 </div>
@@ -486,7 +493,7 @@ export default function AdminControlsPanel({
                     required
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="Grand Vizag Banquet"
+                    placeholder={ADMIN_CONTROL_PLACEHOLDERS.displayName}
                     className={FIELD_CLASS}
                   />
                 </div>
@@ -516,7 +523,7 @@ export default function AdminControlsPanel({
                     required
                     value={tenantReason}
                     onChange={(e) => setTenantReason(e.target.value)}
-                    placeholder="Onboarding pilot venue"
+                    placeholder={ADMIN_CONTROL_PLACEHOLDERS.tenantReason}
                     className={FIELD_CLASS}
                   />
                 </div>
@@ -642,7 +649,7 @@ export default function AdminControlsPanel({
                     required
                     value={flagReason}
                     onChange={(e) => setFlagReason(e.target.value)}
-                    placeholder="Pilot rollout gate"
+                    placeholder={ADMIN_CONTROL_PLACEHOLDERS.flagReason}
                     className={FIELD_CLASS}
                   />
                 </div>

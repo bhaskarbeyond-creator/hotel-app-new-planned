@@ -34,7 +34,13 @@ import {
   type ClientMfaStatusResponse,
   type ClientMfaStepUpResponse,
   type ClientSessionUser,
+  type ClientUserRole,
 } from '../domain/productApiClient';
+import {
+  CANONICAL_ADMIN_ROLES,
+  buildAdminStepUpMintRequest,
+  maskStepUpTokenPreview,
+} from '../domain/v4AdminGuards';
 import { Button, StatusPill, SurfaceCard, type StatusPillTone } from '../ui';
 
 export interface AdminMfaPanelProps {
@@ -104,6 +110,9 @@ export default function AdminMfaPanel({
 
   const [stepUpAction, setStepUpAction] = useState<StepUpPresetValue>('MFA_RESET');
   const [stepUpTargetId, setStepUpTargetId] = useState('');
+  const [stepUpActiveValue, setStepUpActiveValue] = useState<boolean>(false);
+  const [stepUpRoleValue, setStepUpRoleValue] = useState<ClientUserRole>('AGENCY');
+  const [stepUpReason, setStepUpReason] = useState('');
   const [stepUpResult, setStepUpResult] = useState<ClientMfaStepUpResponse | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -325,20 +334,30 @@ export default function AdminMfaPanel({
     setErrorMsg(null);
     setNoticeMsg(null);
     try {
-      const preset = STEP_UP_PRESETS.find((p) => p.value === stepUpAction) ?? STEP_UP_PRESETS[0];
       const targetId = stepUpTargetId.trim();
-      const targetPath =
-        stepUpAction === 'ADMIN_USER_STATUS' && targetId
-          ? `/api/v1/admin/users/${encodeURIComponent(targetId)}/status`
-          : stepUpAction === 'ADMIN_USER_ROLE' && targetId
-            ? `/api/v1/admin/users/${encodeURIComponent(targetId)}/role`
-            : preset.path;
+      const mintReq =
+        stepUpAction === 'MFA_RESET'
+          ? buildAdminStepUpMintRequest({ action: 'MFA_RESET', actorUserId: authUser?.sub })
+          : stepUpAction === 'ADMIN_USER_STATUS'
+            ? buildAdminStepUpMintRequest({
+                action: 'ADMIN_USER_STATUS',
+                targetUserId: targetId,
+                active: stepUpActiveValue,
+                reason: stepUpReason,
+              })
+            : buildAdminStepUpMintRequest({
+                action: 'ADMIN_USER_ROLE',
+                targetUserId: targetId,
+                role: stepUpRoleValue,
+                reason: stepUpReason,
+              });
+      if (!mintReq.ok) {
+        setErrorMsg(`${mintReq.code}: ${mintReq.message}`);
+        return;
+      }
+
       const result = await postMfaJson('/api/v1/auth/mfa/step-up', {
-        action: preset.value,
-        method: preset.method,
-        path: targetPath,
-        ...(targetId ? { targetId } : {}),
-        body: {},
+        ...mintReq.payload,
       });
       if (!result.ok) return;
       const validated = validateMfaStepUpResponse(result.payload);
@@ -347,7 +366,7 @@ export default function AdminMfaPanel({
         return;
       }
       setStepUpResult(validated.value);
-      setNoticeMsg('5-minute single-use step-up grant issued.');
+      setNoticeMsg('5-minute single-use action-bound step-up grant issued.');
     } catch {
       setErrorMsg('Network error issuing step-up grant.');
     } finally {
@@ -771,14 +790,54 @@ export default function AdminMfaPanel({
               ))}
             </select>
             {stepUpAction !== 'MFA_RESET' && (
-              <input
-                type="text"
-                value={stepUpTargetId}
-                onChange={(e) => setStepUpTargetId(e.target.value)}
-                placeholder="Target user UUID (optional)"
-                aria-label="Target user UUID"
-                className="w-full min-h-11 rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-surface)] px-3 font-mono text-xs text-[var(--ao-ink)]"
-              />
+              <div className="space-y-2.5">
+                <input
+                  type="text"
+                  required
+                  value={stepUpTargetId}
+                  onChange={(e) => setStepUpTargetId(e.target.value)}
+                  placeholder="Target user UUID (required)"
+                  aria-label="Target user UUID"
+                  data-testid="admin-mfa-stepup-target"
+                  className="w-full min-h-11 rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-surface)] px-3 font-mono text-xs text-[var(--ao-ink)]"
+                />
+                {stepUpAction === 'ADMIN_USER_STATUS' ? (
+                  <select
+                    value={stepUpActiveValue ? 'true' : 'false'}
+                    onChange={(e) => setStepUpActiveValue(e.target.value === 'true')}
+                    aria-label="Target status"
+                    data-testid="admin-mfa-stepup-status"
+                    className="w-full min-h-11 rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-surface)] px-3 text-xs text-[var(--ao-ink)]"
+                  >
+                    <option value="false">Suspend account (active = false)</option>
+                    <option value="true">Reactivate account (active = true)</option>
+                  </select>
+                ) : (
+                  <select
+                    value={stepUpRoleValue}
+                    onChange={(e) => setStepUpRoleValue(e.target.value as ClientUserRole)}
+                    aria-label="Target role"
+                    data-testid="admin-mfa-stepup-role"
+                    className="w-full min-h-11 rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-surface)] px-3 text-xs text-[var(--ao-ink)]"
+                  >
+                    {CANONICAL_ADMIN_ROLES.map((roleOpt) => (
+                      <option key={roleOpt} value={roleOpt}>
+                        {roleOpt}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <input
+                  type="text"
+                  required
+                  value={stepUpReason}
+                  onChange={(e) => setStepUpReason(e.target.value)}
+                  placeholder="Exact audit reason (min 5 chars)"
+                  aria-label="Exact audit reason"
+                  data-testid="admin-mfa-stepup-reason"
+                  className="w-full min-h-11 rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-surface)] px-3 text-xs text-[var(--ao-ink)]"
+                />
+              </div>
             )}
             <Button
               type="submit"
@@ -810,7 +869,7 @@ export default function AdminMfaPanel({
                   </Button>
                 </div>
                 <code className="block break-all text-[var(--ao-muted)]">
-                  {stepUpResult.stepUpToken}
+                  {maskStepUpTokenPreview(stepUpResult.stepUpToken)}
                 </code>
               </div>
             )}

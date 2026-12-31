@@ -1212,19 +1212,23 @@ export function validateAdminUserMutationResponse(
 async function postAdminUserMutation(
   url: string,
   body: Record<string, unknown>,
-  signal?: AbortSignal
+  options?: { signal?: AbortSignal; stepUpToken?: string }
 ): Promise<ClientAdminUserMutationResult> {
   try {
+    const trimmedStepUp = options?.stepUpToken?.trim();
     const res = await fetch(url, {
       method: 'POST',
-      headers: buildCookieRequestHeaders({
-        method: 'POST',
-        includeCsrf: true,
-        hasJsonBody: true,
-      }),
+      headers: {
+        ...buildCookieRequestHeaders({
+          method: 'POST',
+          includeCsrf: true,
+          hasJsonBody: true,
+        }),
+        ...(trimmedStepUp ? { 'X-MFA-Step-Up': trimmedStepUp } : {}),
+      },
       credentials: 'include',
       body: JSON.stringify(body),
-      signal,
+      signal: options?.signal,
     });
 
     if (!res.ok) {
@@ -1266,24 +1270,24 @@ async function postAdminUserMutation(
 export function updateAdminUserStatus(
   userId: string,
   payload: { active: boolean; reason: string },
-  options?: { signal?: AbortSignal }
+  options?: { signal?: AbortSignal; stepUpToken?: string }
 ): Promise<ClientAdminUserMutationResult> {
   return postAdminUserMutation(
     `/api/v1/admin/users/${encodeURIComponent(userId)}/status`,
     { active: payload.active, reason: payload.reason },
-    options?.signal
+    options
   );
 }
 
 export function updateAdminUserRole(
   userId: string,
   payload: { role: ClientUserRole; reason: string },
-  options?: { signal?: AbortSignal }
+  options?: { signal?: AbortSignal; stepUpToken?: string }
 ): Promise<ClientAdminUserMutationResult> {
   return postAdminUserMutation(
     `/api/v1/admin/users/${encodeURIComponent(userId)}/role`,
     { role: payload.role, reason: payload.reason },
-    options?.signal
+    options
   );
 }
 
