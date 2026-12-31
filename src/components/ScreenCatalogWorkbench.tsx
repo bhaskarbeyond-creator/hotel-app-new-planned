@@ -898,13 +898,13 @@ export function ScreenCatalogWorkbench({ authToken = null, authUser = null }: Sc
                     },
                     {
                       id: `form-${selectedScreen.id}-scope`,
-                      label: 'City / Pilot Scope',
+                      label: 'Multi-City / Deployment Scope',
                       type: 'select',
                       value: formScope,
                       onChange: setFormScope,
                       options: [
-                        { value: 'VIZ_PILOT_001', label: 'Vizag (VIZ) — Pilot #001' },
-                        { value: 'HYD_EXPANSION', label: 'Hyderabad (HYD) — Blocked Pre-Gate' },
+                        { value: 'VIZ_PILOT_001', label: 'Pan-India Active Launch Wave (Multi-City)' },
+                        { value: 'HYD_EXPANSION', label: 'Pan-India Expansion Waves (HYD / BLR / BOM) — Pre-Gate' },
                       ],
                     },
                     {
