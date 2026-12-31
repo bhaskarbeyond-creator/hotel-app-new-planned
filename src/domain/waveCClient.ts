@@ -50,19 +50,97 @@ export const shiftQuoteRecordSchema = z.object({
 
 export type ShiftQuoteRecord = z.infer<typeof shiftQuoteRecordSchema>;
 
-export const complianceDocRecordSchema = z.object({
+const complianceDocBaseFields = {
   id: nonEmptyStr,
-  tenantId: nonEmptyStr,
-  agencyUserId: nonEmptyStr,
   docType: z.enum(['FSSAI', 'LABOUR_LICENSE', 'GST_REG', 'POLICE_VERIFICATION', 'INSURANCE']),
-  refMasked: z.string().check(z.refine((v) => MASKED_COMPLIANCE_REF_REGEX.test(v))),
   expiryDate: z.string().check(z.regex(/^\d{4}-\d{2}-\d{2}$/)),
   status: z.enum(['PENDING', 'VERIFIED', 'REJECTED']),
   effectiveStatus: z.enum(['PENDING', 'VERIFIED', 'EXPIRING_SOON', 'EXPIRED', 'REJECTED']),
+};
+
+const complianceDocMaskedRefSchema = z
+  .string()
+  .check(z.refine((v) => MASKED_COMPLIANCE_REF_REGEX.test(v)));
+
+/** Strict ADMIN / AGENCY compliance document record returned by server/waveCApi.ts. */
+export const complianceDocFullRecordSchema = z.object({
+  ...complianceDocBaseFields,
+  tenantId: nonEmptyStr,
+  agencyUserId: nonEmptyStr,
+  submittedByUserId: z.optional(nonEmptyStr),
+  refMasked: complianceDocMaskedRefSchema,
+  latestReviewDecision: z.optional(z.enum(['PENDING', 'VERIFIED', 'REJECTED'])),
   createdAt: nonEmptyStr,
 });
 
-export type ComplianceDocRecord = z.infer<typeof complianceDocRecordSchema>;
+export type FullComplianceDocRecord = z.infer<typeof complianceDocFullRecordSchema>;
+
+/**
+ * Privacy-projected BUYER compliance record returned by server/waveCApi.ts:489-497,
+ * which intentionally omits tenantId, agencyUserId, refMasked, and createdAt.
+ */
+export const complianceDocBuyerProjectionSchema = z.strictObject({
+  ...complianceDocBaseFields,
+});
+
+export type BuyerComplianceDocRecord = z.infer<typeof complianceDocBuyerProjectionSchema>;
+
+/**
+ * Shared compliance document schema supporting both full ADMIN/AGENCY records and
+ * BUYER-scoped privacy projections without weakening either shape (rejects partial
+ * ADMIN/AGENCY records or unmasked refMasked tokens).
+ */
+const complianceDocRecordRuntimeSchema = z
+  .object({
+    ...complianceDocBaseFields,
+    tenantId: z.optional(nonEmptyStr),
+    agencyUserId: z.optional(nonEmptyStr),
+    submittedByUserId: z.optional(nonEmptyStr),
+    refMasked: z.optional(complianceDocMaskedRefSchema),
+    latestReviewDecision: z.optional(z.enum(['PENDING', 'VERIFIED', 'REJECTED'])),
+    createdAt: z.optional(nonEmptyStr),
+  })
+  .check(
+    z.refine(
+      (rec) => {
+        const hasTenant = rec.tenantId !== undefined;
+        const hasAgency = rec.agencyUserId !== undefined;
+        const hasRef = rec.refMasked !== undefined;
+        const hasCreated = rec.createdAt !== undefined;
+        const hasFullAdminOrAgencyFields = hasTenant && hasAgency && hasRef && hasCreated;
+        const isBuyerPrivacyProjection =
+          !hasTenant &&
+          !hasAgency &&
+          !hasRef &&
+          !hasCreated &&
+          rec.submittedByUserId === undefined &&
+          rec.latestReviewDecision === undefined;
+        return hasFullAdminOrAgencyFields || isBuyerPrivacyProjection;
+      },
+      {
+        message:
+          'Compliance doc record must include all ADMIN/AGENCY fields (tenantId, agencyUserId, refMasked, createdAt) or omit all privileged fields for BUYER privacy projection.',
+      }
+    )
+  );
+
+export type ComplianceDocRecord = FullComplianceDocRecord;
+export type ComplianceDocAnyRecord = FullComplianceDocRecord | BuyerComplianceDocRecord;
+
+export const complianceDocRecordSchema: z.ZodMiniType<ComplianceDocRecord> =
+  complianceDocRecordRuntimeSchema as unknown as z.ZodMiniType<ComplianceDocRecord>;
+
+export function isFullComplianceDocRecord(
+  record: ComplianceDocAnyRecord
+): record is FullComplianceDocRecord {
+  const candidate = record as Partial<FullComplianceDocRecord>;
+  return (
+    typeof candidate.tenantId === 'string' &&
+    typeof candidate.agencyUserId === 'string' &&
+    typeof candidate.refMasked === 'string' &&
+    typeof candidate.createdAt === 'string'
+  );
+}
 
 export const workerAssignmentRecordSchema = z.object({
   id: nonEmptyStr,
