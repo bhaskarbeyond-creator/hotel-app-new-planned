@@ -1325,6 +1325,7 @@ export async function handleWaveFRequest(
           | { kind: 'proposal_not_found' }
           | { kind: 'proposal_hash_mismatch' }
           | { kind: 'proposal_maker_missing' }
+          | { kind: 'forged_maker' }
           | { kind: 'self_approval' }
           | { kind: 'maker_not_found' }
           | { kind: 'invalid_maker_role' }
@@ -1340,9 +1341,9 @@ export async function handleWaveFRequest(
             }>(
               `SELECT id, policy_key, version, policy_sha256, maker_user_id
                FROM atithi_product_v1.policy_proposals
-               WHERE policy_key = $1 AND version = $2
+               WHERE tenant_id = $1 AND policy_key = $2 AND version = $3
                LIMIT 1`,
-              [input.policyKey, input.version]
+              [principal.tenantId, input.policyKey, input.version]
             );
             if (pq.rows.length === 0) {
               return { kind: 'proposal_not_found' as const };
@@ -1361,6 +1362,13 @@ export async function handleWaveFRequest(
                 : '';
             if (!STRICT_UUID_REGEX.test(persistedMakerUserId)) {
               return { kind: 'proposal_maker_missing' as const };
+            }
+            // A caller-supplied makerUserId is only a consistency assertion. It must match the
+            // persisted maker from the proposal ledger; any other value is a forged maker.
+            const claimedMakerUserId =
+              typeof input.makerUserId === 'string' ? input.makerUserId.trim().toLowerCase() : undefined;
+            if (claimedMakerUserId !== undefined && claimedMakerUserId !== persistedMakerUserId) {
+              return { kind: 'forged_maker' as const };
             }
             const makerUserId = persistedMakerUserId;
             if (makerUserId === checkerUserId) {
@@ -1403,13 +1411,23 @@ export async function handleWaveFRequest(
             typeof err === 'object' && err !== null && 'code' in err
               ? String((err as { code?: unknown }).code ?? '')
               : '';
+          // Missing relation is a server-side schema fault, never a 404 for the caller's proposal.
           if (pgCode === '42P01') {
-            sendErr(res, 404, 'PROPOSAL_NOT_FOUND', 'Persisted policy proposal not found');
+            sendErr(res, 503, 'SCHEMA_UNAVAILABLE', 'Policy proposal ledger is unavailable');
+            return true;
+          }
+          // Duplicate (tenant, policy_key, version) decision is a conflict, not a server fault.
+          if (pgCode === '23505') {
+            sendErr(res, 409, 'CONFLICT', 'A decision already exists for this policy version');
             return true;
           }
           throw err;
         }
 
+        if (txRes.kind === 'forged_maker') {
+          sendErr(res, 400, 'FORGED_MAKER_REJECTED', 'makerUserId does not match the persisted policy proposal maker');
+          return true;
+        }
         if (txRes.kind === 'proposal_not_found') {
           sendErr(res, 404, 'PROPOSAL_NOT_FOUND', 'Persisted policy proposal not found');
           return true;

@@ -152,6 +152,30 @@ async function startServer(repo: ProductRepository, pgPool?: QueryablePool) {
   return { server, baseUrl: `http://127.0.0.1:${port}` };
 }
 
+// Simulates a missing `policy_proposals` relation: any client query touching that table fails with 42P01,
+// every other query (role check, tenant GUC, ROLLBACK) passes through to the real connection.
+function createSchemaFaultPool(real: QueryablePool): QueryablePool {
+  const wrapClient = (client: {
+    query: (text: unknown, values?: unknown) => Promise<unknown>;
+    release: (err?: unknown) => unknown;
+  }) => ({
+    query: (text: unknown, values?: unknown) => {
+      if (typeof text === 'string' && text.includes('policy_proposals')) {
+        return Promise.reject(
+          Object.assign(new Error('relation "atithi_product_v1.policy_proposals" does not exist'), { code: '42P01' })
+        );
+      }
+      return client.query(text, values);
+    },
+    release: (err?: unknown) => client.release(err),
+  });
+  return {
+    query: real.query.bind(real),
+    connect: async () => wrapClient((await real.connect()) as unknown as Parameters<typeof wrapClient>[0]),
+    end: real.end.bind(real),
+  } as unknown as QueryablePool;
+}
+
 async function stopServer(server: http.Server): Promise<void> {
   await new Promise<void>((resolve, reject) =>
     server.close((err) => (err ? reject(err) : resolve()))
@@ -896,6 +920,18 @@ test(
       assert.equal((vtz.json?.data as { launchEnabled: boolean; pilotTier: string }).launchEnabled, false);
       assert.equal((vtz.json?.data as { pilotTier: string }).pilotTier, 'DARK');
 
+      // 6a. PACK-W69: the persisted proposal ledger is the ONLY source of the maker.
+      // Each proposal has exactly one maker; the worker-role case uses its own policy key.
+      await withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (client) => {
+        await client.query(
+          `INSERT INTO atithi_product_v1.policy_proposals
+             (tenant_id, id, policy_key, version, policy_sha256, maker_user_id)
+           VALUES ($1, $2, 'dpdp.retention.v1', 1, $3, $4),
+                  ($1, $5, 'dpdp.worker.v1', 1, $3, $6)`,
+          [tenantA, crypto.randomUUID(), 'b'.repeat(64), ids.adminA1, crypto.randomUUID(), ids.workerA1]
+        );
+      });
+
       // 6. Maker-checker policy_approvals
       const selfPol = await jsonReq(baseUrl, '/api/v1/governance/policy-approvals', {
         method: 'POST',
@@ -916,7 +952,7 @@ test(
         method: 'POST',
         token: admin2Tok,
         body: {
-          policyKey: 'dpdp.retention.v1',
+          policyKey: 'dpdp.worker.v1',
           version: 1,
           policySha256: 'b'.repeat(64),
           makerUserId: ids.workerA1,
@@ -957,6 +993,43 @@ test(
       });
       assert.equal(polDup.status, 409, polDup.text);
       assert.equal(polDup.json?.code, 'CONFLICT');
+
+      // 6b. PACK-W69 (c): forged maker — a body makerUserId that differs from the persisted maker is rejected
+      const forgedMaker = await jsonReq(baseUrl, '/api/v1/governance/policy-approvals', {
+        method: 'POST',
+        token: admin2Tok,
+        body: {
+          policyKey: 'dpdp.retention.v1',
+          version: 1,
+          policySha256: 'b'.repeat(64),
+          makerUserId: ids.adminA2,
+          decision: 'APPROVED',
+          effectiveDate: todayIst,
+        },
+      });
+      assert.equal(forgedMaker.status, 400, forgedMaker.text);
+      assert.equal(forgedMaker.json?.code, 'FORGED_MAKER_REJECTED');
+
+      // 6c. PACK-W69 (f): missing relation (42P01) on the proposal ledger maps to 503 SCHEMA_UNAVAILABLE, never 404
+      const faultSrv = await startServer(repo, createSchemaFaultPool(pool));
+      try {
+        const faultRes = await jsonReq(faultSrv.baseUrl, '/api/v1/governance/policy-approvals', {
+          method: 'POST',
+          token: admin2Tok,
+          body: {
+            policyKey: 'dpdp.retention.v1',
+            version: 1,
+            policySha256: 'b'.repeat(64),
+            makerUserId: ids.adminA1,
+            decision: 'APPROVED',
+            effectiveDate: todayIst,
+          },
+        });
+        assert.equal(faultRes.status, 503, faultRes.text);
+        assert.equal(faultRes.json?.code, 'SCHEMA_UNAVAILABLE');
+      } finally {
+        await stopServer(faultSrv.server);
+      }
 
       // 7. Cross-tenant RLS isolation: Tenant B ADMIN sees 0 rows on all list endpoints + outcomes
       for (const ep of [
