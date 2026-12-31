@@ -8,7 +8,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { Layers, ShieldCheck } from 'lucide-react';
 import { DataTableShell } from './DataTableShell';
 import { Button, StatusPill, StepDropFunnel, SurfaceCard } from '../ui';
-import { usePilotOpsResource } from '../hooks/usePilotOpsResource';
+import { usePilotOpsResource, type PilotOpsResourceState } from '../hooks/usePilotOpsResource';
 import type { ClientSessionUser } from '../domain/productApiClient';
 import {
   PORTAL_LIVE_BADGE,
@@ -82,6 +82,17 @@ const SUB_TABS: Record<RoleGroup, Array<{ id: PortalSubTab; label: string }>> = 
 
 function shortTs(ts: string): string {
   return ts.slice(0, 16).replace('T', ' ');
+}
+
+export function formatPortalReadViewError<T>(
+  res: Pick<PilotOpsResourceState<T>, 'status' | 'error' | 'errorCode'>
+): string | null {
+  if (res.status !== 'error' && !(res.status === 'preview' && Boolean(res.error))) {
+    return null;
+  }
+  const code = res.errorCode?.trim();
+  const msg = res.error?.trim() || 'Unable to load portal data — retry';
+  return code ? `${code}: ${msg}` : msg;
 }
 
 export function PortalReadViewsPanel({ authToken, authUser, lockedRole }: PortalReadViewsPanelProps) {
@@ -189,24 +200,38 @@ export function PortalReadViewsPanel({ authToken, authUser, lockedRole }: Portal
     previewData: null,
   });
 
-  const activeStatus =
+  const activeResource =
     activeTab === 'buyer-banquets'
-      ? b1Res.status
+      ? b1Res
       : activeTab === 'buyer-fill'
-        ? b4Res.status
+        ? b4Res
         : activeTab === 'buyer-reliability'
-          ? b11Res.status
+          ? b11Res
           : activeTab === 'agency-bookings'
-            ? c1Res.status
+            ? c1Res
             : activeTab === 'agency-repeat'
-              ? c8Res.status
+              ? c8Res
               : activeTab === 'worker-shifts'
-                ? w1Res.status
+                ? w1Res
                 : activeTab === 'worker-detail'
-                  ? w2Res.status
-                  : w8Res.status;
+                  ? w2Res
+                  : w8Res;
 
+  const activeStatus = activeResource.status;
+  const activeErrorMessage = authToken ? formatPortalReadViewError(activeResource) : null;
   const isLive = activeStatus === 'live';
+
+  const handleRetryActive = () => {
+    if (
+      activeTab === 'buyer-banquets' ||
+      activeTab === 'buyer-fill' ||
+      activeTab === 'agency-bookings' ||
+      activeTab === 'worker-shifts'
+    ) {
+      setCursor(null);
+    }
+    activeResource.reload();
+  };
 
   const b1Cols: ColumnDef<BuyerBanquetItem, unknown>[] = useMemo(
     () => [
@@ -375,6 +400,26 @@ export function PortalReadViewsPanel({ authToken, authUser, lockedRole }: Portal
             are substituted offline.
           </div>
         )}
+
+        {activeErrorMessage && (
+          <div
+            role="alert"
+            data-testid="portal-read-views-error-banner"
+            className="flex flex-wrap items-center justify-between gap-3 bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs"
+          >
+            <span className="min-w-0 break-words">{activeErrorMessage}</span>
+            <Button
+              type="button"
+              variant="secondary"
+              data-testid="portal-read-views-retry-btn"
+              onClick={handleRetryActive}
+              disabled={activeStatus === 'loading'}
+              className="min-h-11 text-xs shrink-0"
+            >
+              Retry
+            </Button>
+          </div>
+        )}
       </SurfaceCard>
 
       {activeTab === 'buyer-banquets' && (
@@ -384,7 +429,7 @@ export function PortalReadViewsPanel({ authToken, authUser, lockedRole }: Portal
           data={b1Res.status === 'live' && b1Res.data ? b1Res.data.items : []}
           columns={b1Cols}
           loading={b1Res.status === 'loading'}
-          error={b1Res.status === 'error' ? `${b1Res.errorCode}: ${b1Res.error}` : null}
+          error={formatPortalReadViewError(b1Res)}
           emptyMessage="No bookings found for this buyer scope."
           nextCursor={b1Res.data?.nextCursor ?? null}
           onNextPage={() => b1Res.data?.nextCursor && setCursor(b1Res.data.nextCursor)}
@@ -402,7 +447,7 @@ export function PortalReadViewsPanel({ authToken, authUser, lockedRole }: Portal
           data={b4Res.status === 'live' && b4Res.data ? b4Res.data.items : []}
           columns={b4Cols}
           loading={b4Res.status === 'loading'}
-          error={b4Res.status === 'error' ? `${b4Res.errorCode}: ${b4Res.error}` : null}
+          error={formatPortalReadViewError(b4Res)}
           emptyMessage="No bookings available for fill-status aggregation."
           nextCursor={b4Res.data?.nextCursor ?? null}
           onNextPage={() => b4Res.data?.nextCursor && setCursor(b4Res.data.nextCursor)}
@@ -426,7 +471,7 @@ export function PortalReadViewsPanel({ authToken, authUser, lockedRole }: Portal
             data={b11Res.status === 'live' && b11Res.data ? b11Res.data.items : []}
             columns={b11Cols}
             loading={b11Res.status === 'loading'}
-            error={b11Res.status === 'error' ? `${b11Res.errorCode}: ${b11Res.error}` : null}
+            error={formatPortalReadViewError(b11Res)}
             emptyMessage="No agency quotes or assignments recorded yet."
             onRefresh={() => b11Res.reload()}
           />
@@ -462,7 +507,7 @@ export function PortalReadViewsPanel({ authToken, authUser, lockedRole }: Portal
             data={c1Res.status === 'live' && c1Res.data ? c1Res.data.items : []}
             columns={c1Cols}
             loading={c1Res.status === 'loading'}
-            error={c1Res.status === 'error' ? `${c1Res.errorCode}: ${c1Res.error}` : null}
+            error={formatPortalReadViewError(c1Res)}
             emptyMessage="No bookings found for this agency scope."
             nextCursor={c1Res.data?.nextCursor ?? null}
             onNextPage={() => c1Res.data?.nextCursor && setCursor(c1Res.data.nextCursor)}
@@ -507,7 +552,7 @@ export function PortalReadViewsPanel({ authToken, authUser, lockedRole }: Portal
             data={c8Res.status === 'live' && c8Res.data ? c8Res.data.items : []}
             columns={c8Cols}
             loading={c8Res.status === 'loading'}
-            error={c8Res.status === 'error' ? `${c8Res.errorCode}: ${c8Res.error}` : null}
+            error={formatPortalReadViewError(c8Res)}
             emptyMessage="No quoted properties recorded yet."
             onRefresh={() => c8Res.reload()}
           />
@@ -526,7 +571,7 @@ export function PortalReadViewsPanel({ authToken, authUser, lockedRole }: Portal
             data={w1Res.status === 'live' && w1Res.data ? w1Res.data.items : []}
             columns={w1Cols}
             loading={w1Res.status === 'loading'}
-            error={w1Res.status === 'error' ? `${w1Res.errorCode}: ${w1Res.error}` : null}
+            error={formatPortalReadViewError(w1Res)}
             emptyMessage="No shifts assigned to this account yet."
             nextCursor={w1Res.data?.nextCursor ?? null}
             onNextPage={() => w1Res.data?.nextCursor && setCursor(w1Res.data.nextCursor)}
@@ -553,9 +598,9 @@ export function PortalReadViewsPanel({ authToken, authUser, lockedRole }: Portal
               Load Detail
             </Button>
           </div>
-          {w2Res.status === 'error' && (
+          {formatPortalReadViewError(w2Res) && (
             <div role="alert" className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
-              {w2Res.errorCode}: {w2Res.error}
+              {formatPortalReadViewError(w2Res)}
             </div>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -576,9 +621,9 @@ export function PortalReadViewsPanel({ authToken, authUser, lockedRole }: Portal
 
       {activeTab === 'worker-earnings' && (
         <SurfaceCard elevation={1} className="space-y-4">
-          {w8Res.status === 'error' && (
+          {formatPortalReadViewError(w8Res) && (
             <div role="alert" className="bg-[var(--ao-danger-bg)] border border-[var(--ao-danger-border)] text-[var(--ao-danger-fg)] rounded-[var(--ao-radius-md)] p-3 text-xs">
-              {w8Res.errorCode}: {w8Res.error}
+              {formatPortalReadViewError(w8Res)}
             </div>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">

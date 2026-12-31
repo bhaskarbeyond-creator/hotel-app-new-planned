@@ -53,6 +53,44 @@ export function shouldApplyResourceResponse(
   return currentSessionGen === capturedSessionGen && currentRequestGen === capturedRequestGen;
 }
 
+export function resolveFailedResourceOutcome<T>(
+  res: Extract<PilotOpsResult<T>, { ok: false }>,
+  previewData: T | null
+): {
+  status: PilotOpsResourceStatus;
+  data: T | null;
+  error: string;
+  errorCode: string;
+  lastLoadedAt: null;
+} {
+  if (res.mode === 'OFFLINE' && previewData !== null) {
+    return {
+      status: 'preview',
+      data: previewData,
+      error: res.error,
+      errorCode: res.code,
+      lastLoadedAt: null,
+    };
+  }
+
+  const fallbackError =
+    res.status === 401
+      ? 'Session expired or unauthorized — sign in again to load live records'
+      : res.status === 503
+        ? 'Live service temporarily unavailable — retry in a moment'
+        : res.status === 0
+          ? 'Unable to reach server — check connection and retry'
+          : 'Request failed';
+
+  return {
+    status: 'error',
+    data: null,
+    error: res.error || fallbackError,
+    errorCode: res.code || `HTTP_${res.status}`,
+    lastLoadedAt: null,
+  };
+}
+
 export function usePilotOpsResource<T>({
   authToken,
   enabled = true,
@@ -118,13 +156,18 @@ export function usePilotOpsResource<T>({
         if (!shouldApplyResourceResponse(sessionGenRef.current, nextSessionGen, requestGenRef.current, reqGen)) {
           return;
         }
-        setState({
-          status: previewRef.current !== null ? 'preview' : 'error',
-          data: previewRef.current,
-          error: 'Unable to reach server',
-          errorCode: 'NETWORK_ERROR',
-          lastLoadedAt: null,
-        });
+        setState(
+          resolveFailedResourceOutcome(
+            {
+              ok: false,
+              mode: 'OFFLINE',
+              status: 0,
+              code: 'NETWORK_ERROR',
+              error: 'Unable to reach server — check connection and retry',
+            },
+            previewRef.current
+          )
+        );
         return;
       }
 
@@ -133,23 +176,7 @@ export function usePilotOpsResource<T>({
       }
 
       if (!res.ok) {
-        if (res.mode === 'OFFLINE') {
-          setState({
-            status: 'preview',
-            data: previewRef.current,
-            error: res.error,
-            errorCode: res.code,
-            lastLoadedAt: null,
-          });
-          return;
-        }
-        setState({
-          status: 'error',
-          data: null,
-          error: res.error,
-          errorCode: res.code,
-          lastLoadedAt: null,
-        });
+        setState(resolveFailedResourceOutcome(res, previewRef.current));
         return;
       }
 
