@@ -266,6 +266,17 @@ function sha256Hex(input: string): string {
   return crypto.createHash('sha256').update(input).digest('hex');
 }
 
+// PACK-W62: canonical per-tenant/per-batch advisory-lock key. This MUST stay
+// byte-identical to the expression inside
+// atithi_product_v1.guard_standby_callout_event_transition() (033g):
+//   pg_advisory_xact_lock(hashtextextended('standby_callout_batch:' || tenant_id::text || ':' || batch_id::text, 0))
+// so API transactions and the DB trigger serialize on the SAME 64-bit lock
+// (single int8 form; the old 2x hashtext int4 form hashed to different keys).
+function calloutBatchAdvisoryKey(tenantId: string, batchId: string): string {
+  return `standby_callout_batch:${tenantId.toLowerCase()}:${batchId.toLowerCase()}`;
+}
+
+
 export async function handleStandbyCalloutsRequest(
   req: IncomingMessage,
   res: ServerResponse,
@@ -983,9 +994,8 @@ export async function handleStandbyCalloutsRequest(
 
     try {
       const outcome = await withTenantTx(pool, txCtx, async (c) => {
-        await c.query(`SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))`, [
-          principal.tenantId,
-          `callout_batch:${batchId}`,
+        await c.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+          calloutBatchAdvisoryKey(principal.tenantId, batchId),
         ]);
 
         const bRes = await c.query(
@@ -1250,9 +1260,8 @@ export async function handleStandbyCalloutsRequest(
             return { kind: 'MAKER_CHECKER_REQUIRED' as const };
           }
 
-          await c.query(`SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))`, [
-            principal.tenantId,
-            `callout_batch:${String(off.batch_id).toLowerCase()}`,
+          await c.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+            calloutBatchAdvisoryKey(principal.tenantId, String(off.batch_id).toLowerCase()),
           ]);
 
           const termBatch = await c.query(
@@ -1415,9 +1424,8 @@ export async function handleStandbyCalloutsRequest(
           return { kind: 'ORIGINAL_ASSIGNMENT_REQUIRED' as const };
         }
 
-        await c.query(`SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))`, [
-          principal.tenantId,
-          `callout_batch:${batchId}`,
+        await c.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+          calloutBatchAdvisoryKey(principal.tenantId, batchId),
         ]);
 
         const origWorkerHint = await c.query<{ worker_id: string }>(
