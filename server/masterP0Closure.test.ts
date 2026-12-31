@@ -432,7 +432,7 @@ test('[P0-5 & P0-6] App.tsx dev gating, UI honesty, and M3 k>=5 bucketing across
   }
 
   assert.ok(appSrc.includes("if (import.meta.env.DEV && (/^\\/dev(\\/|$)/i.test(p) || /[?&]workbench=1\\b/.test(s)))"));
-  assert.match(appSrc, /if \(!import\.meta\.env\.DEV \|\| route\.mode !== 'workbench'\)/);
+  assert.match(appSrc, /if \(import\.meta\.env\.DEV && DevWorkbenchView && DevWorkbenchHeaderActions && route\.mode === 'workbench'\)/);
 
   const landingSrc = readRepoFile('src/views/LandingPage.tsx');
   for (const lineSnippet of [
