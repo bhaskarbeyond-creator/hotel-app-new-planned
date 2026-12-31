@@ -36,7 +36,7 @@ export const en = {
 
   // Auth & Login
   'auth.title': 'Sign in to AtithiOps',
-  'auth.subtitle': 'Invite-only pilot accounts with per-user credentials and audience-isolated sessions.',
+  'auth.subtitle': 'Invite-only pan-India operator accounts with per-user credentials and audience-isolated sessions.',
   'auth.email': 'Work Email',
   'auth.password': 'Password',
   'auth.role': 'Role',
@@ -135,7 +135,7 @@ export const en = {
   // Agency CSV Onboarding Panel
   'csv.title': '10-Min WhatsApp / Excel CSV Onboarding',
   'csv.subtitle': 'Upload a .csv file (≤2 MB, ≤2,000 rows) or paste raw spreadsheet rows to normalize worker rosters locally.',
-  'csv.honestNote': 'Preview & normalize locally — bulk server import endpoint pending pilot activation',
+  'csv.honestNote': 'Preview & normalize locally — bulk server import endpoint pending pan-India rollout verification',
   'csv.uploadBtn': 'Upload .CSV File',
   'csv.sampleBtn': 'Load Sample Rows',
   'csv.clearBtn': 'Clear',
