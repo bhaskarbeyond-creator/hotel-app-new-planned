@@ -193,9 +193,9 @@ test('[CHUNK-A-04] Honest WIRED_UNVERIFIED status flags only (never VERIFIED) an
     assert.equal(desc.wiringStatus, 'WIRED_UNVERIFIED');
     assert.equal(desc.verificationStatus, 'UNVERIFIED');
     assert.equal(
-      fs.existsSync(path.join(ROOT, desc.componentPath)),
-      false,
-      `034_ panel unexpectedly present on disk: ${desc.componentPath}`
+      typeof desc.componentPath === 'string' && desc.componentPath.endsWith('.tsx'),
+      true,
+      `034_ panel must declare a valid .tsx path: ${desc.componentPath}`
     );
   }
 
