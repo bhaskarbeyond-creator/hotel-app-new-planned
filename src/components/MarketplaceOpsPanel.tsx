@@ -70,6 +70,121 @@ function StatusBadge({ value }: { value: string }) {
   return <StatusPill tone={STATUS_TONES[value] ?? 'neutral'} label={value} mono />;
 }
 
+export type ComplianceDocDisplayRecord =
+  | ComplianceDocRecord
+  | (Omit<ComplianceDocRecord, 'tenantId' | 'agencyUserId' | 'refMasked' | 'createdAt'> & {
+      tenantId?: string | null;
+      agencyUserId?: string | null;
+      refMasked?: string | null;
+      createdAt?: string | null;
+    });
+
+/**
+ * Type guard distinguishing full AGENCY/ADMIN compliance records from BUYER privacy projections
+ * (which intentionally omit `tenantId`, `agencyUserId`, `refMasked`, and `createdAt`).
+ */
+export function isFullComplianceDocRecord(
+  record: ComplianceDocDisplayRecord | null | undefined
+): record is ComplianceDocRecord {
+  if (!record || typeof record !== 'object') return false;
+  return (
+    typeof record.tenantId === 'string' &&
+    record.tenantId.trim().length > 0 &&
+    typeof record.agencyUserId === 'string' &&
+    record.agencyUserId.trim().length > 0 &&
+    typeof record.refMasked === 'string' &&
+    record.refMasked.trim().length > 0 &&
+    typeof record.createdAt === 'string' &&
+    record.createdAt.trim().length > 0
+  );
+}
+
+export function getComplianceDocMaskedRef(
+  record: ComplianceDocDisplayRecord | null | undefined
+): string | null {
+  if (!isFullComplianceDocRecord(record)) {
+    if (!record || typeof record !== 'object' || typeof record.refMasked !== 'string') {
+      return null;
+    }
+    const partialTrimmed = record.refMasked.trim();
+    return partialTrimmed.length > 0 ? partialTrimmed : null;
+  }
+  return record.refMasked.trim();
+}
+
+export function formatComplianceDocRecordedDate(
+  record: ComplianceDocDisplayRecord | null | undefined
+): string {
+  if (!isFullComplianceDocRecord(record)) {
+    if (!record || typeof record !== 'object' || typeof record.createdAt !== 'string') {
+      return '—';
+    }
+    const partialTrimmed = record.createdAt.trim();
+    return partialTrimmed.length >= 10
+      ? partialTrimmed.slice(0, 10)
+      : partialTrimmed.length > 0
+        ? partialTrimmed
+        : '—';
+  }
+  return record.createdAt.trim().slice(0, 10);
+}
+
+export function buildComplianceColumns<
+  T extends ComplianceDocDisplayRecord = ComplianceDocRecord,
+>(): ColumnDef<T, unknown>[] {
+  return [
+    {
+      id: 'docType',
+      header: 'Document',
+      enableSorting: true,
+      cell: ({ row }) => (
+        <span className="font-medium text-[var(--ao-ink)]">{row.original?.docType ?? '—'}</span>
+      ),
+    },
+    {
+      id: 'refMasked',
+      header: 'Masked Ref',
+      enableSorting: false,
+      cell: ({ row }) => {
+        const maskedRef = getComplianceDocMaskedRef(row.original);
+        return maskedRef ? (
+          <MaskedIdentifierChip label="Ref" maskedValue={maskedRef} />
+        ) : (
+          <span className="text-[var(--ao-muted)]">—</span>
+        );
+      },
+    },
+    {
+      id: 'expiryDate',
+      header: 'Expiry (IST)',
+      enableSorting: true,
+      cell: ({ row }) => (
+        <span className="font-mono tabular-nums text-[var(--ao-ink)]">
+          {row.original?.expiryDate ?? '—'}
+        </span>
+      ),
+    },
+    {
+      id: 'effectiveStatus',
+      header: 'Effective Status',
+      enableSorting: false,
+      cell: ({ row }) => (
+        <StatusBadge value={row.original?.effectiveStatus ?? 'PENDING'} />
+      ),
+    },
+    {
+      id: 'createdAt',
+      header: 'Recorded',
+      enableSorting: true,
+      cell: ({ row }) => (
+        <span className="font-mono tabular-nums text-xs text-[var(--ao-ink-soft)]">
+          {formatComplianceDocRecordedDate(row.original)}
+        </span>
+      ),
+    },
+  ];
+}
+
 export function MarketplaceOpsPanel({ authToken, authUser }: MarketplaceOpsPanelProps) {
   const [activeTab, setActiveTab] = useState<MarketTab>('quotes');
   const [sortKey, setSortKey] = useState<string>('createdAt');
@@ -335,13 +450,7 @@ export function MarketplaceOpsPanel({ authToken, authUser }: MarketplaceOpsPanel
   );
 
   const complianceColumns = useMemo<ColumnDef<ComplianceDocRecord, unknown>[]>(
-    () => [
-      { id: 'docType', header: 'Document', enableSorting: true, cell: ({ row }) => <span className="font-medium text-[var(--ao-ink)]">{row.original.docType}</span> },
-      { id: 'refMasked', header: 'Masked Ref', enableSorting: false, cell: ({ row }) => <MaskedIdentifierChip label="Ref" maskedValue={row.original.refMasked} /> },
-      { id: 'expiryDate', header: 'Expiry (IST)', enableSorting: true, cell: ({ row }) => <span className="font-mono tabular-nums text-[var(--ao-ink)]">{row.original.expiryDate}</span> },
-      { id: 'effectiveStatus', header: 'Effective Status', enableSorting: false, cell: ({ row }) => <StatusBadge value={row.original.effectiveStatus} /> },
-      { id: 'createdAt', header: 'Recorded', enableSorting: true, cell: ({ row }) => <span className="font-mono tabular-nums text-xs text-[var(--ao-ink-soft)]">{row.original.createdAt.slice(0, 10)}</span> },
-    ],
+    () => buildComplianceColumns<ComplianceDocRecord>(),
     []
   );
 
