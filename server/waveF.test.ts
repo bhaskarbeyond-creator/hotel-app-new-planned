@@ -292,7 +292,9 @@ test('[V14.56] Wave F HTTP: auth, RBAC, self-approval, city default-deny, PII, c
         assert.equal(polPost.status, 403, `${label} must not POST policy-approvals`);
       }
 
-      // 3. Self-approval blocked
+      // 3. Self-approval is decided from the persisted proposal's maker (P0-06 derives makerUserId
+      //    from the DB row, never the body). With no DB the route must fail closed with 503 before any
+      //    maker lookup; the 400 SELF_APPROVAL_FORBIDDEN path needs a live pool (see PG16 test).
       const selfApprove = await jsonReq(baseUrl, '/api/v1/governance/policy-approvals', {
         method: 'POST',
         token: adminTok,
@@ -305,8 +307,8 @@ test('[V14.56] Wave F HTTP: auth, RBAC, self-approval, city default-deny, PII, c
           effectiveDate: getIstIsoDate(),
         },
       });
-      assert.equal(selfApprove.status, 400);
-      assert.equal(selfApprove.json?.code, 'SELF_APPROVAL_FORBIDDEN');
+      assert.equal(selfApprove.status, 503);
+      assert.equal(selfApprove.json?.code, 'DB_UNAVAILABLE');
 
       // 4. DARK city cannot have launchEnabled=true
       const badCity = await jsonReq(baseUrl, '/api/v1/governance/cities', {
@@ -576,7 +578,7 @@ test('[V14.56] Wave F HTTP: auth, RBAC, self-approval, city default-deny, PII, c
 
 test(
   '[V14.56] Wave F PG16: DPDP legal hold & retention gates, consent-gated outbox, concurrent SKIP LOCKED claim, default-deny city, maker-checker, RLS & append-only',
-  { skip: !process.env.DATABASE_URL },
+  { skip: !process.env.DATABASE_URL ? 'DATABASE_URL not set (runs in CI PostgreSQL 16 job)' : false },
   async () => {
     const pool = createPgPool({ connectionString: process.env.DATABASE_URL });
     const runTag = crypto.randomBytes(6).toString('hex');

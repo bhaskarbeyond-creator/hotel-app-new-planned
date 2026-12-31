@@ -1026,13 +1026,17 @@ const HAS_DATABASE_URL = Boolean(process.env.DATABASE_URL?.trim());
 
 test(
   '[V4-09C-PG16-01] Migration 037_batch2.sql live PG16 idempotency & FORCE RLS verification',
-  { skip: !HAS_DATABASE_URL ? 'DATABASE_URL not set' : false },
+  { skip: !HAS_DATABASE_URL ? 'DATABASE_URL not set (runs in CI PostgreSQL 16 job)' : false },
   async () => {
+    // DDL (CREATE SCHEMA / TABLE / POLICY) must run as the owner role; RLS introspection stays on app_runtime.
     const pool = createPgPool({ connectionString: process.env.DATABASE_URL! });
+    const migrationPool = createPgPool({
+      connectionString: process.env.MIGRATION_DATABASE_URL?.trim() || process.env.DATABASE_URL!,
+    });
     try {
       const sql = readMigration037Sql();
-      await pool.query(sql);
-      await pool.query(sql);
+      await migrationPool.query(sql);
+      await migrationPool.query(sql);
 
       const rlsRes = await pool.query(
         `SELECT relname, relrowsecurity, relforcerowsecurity
@@ -1045,6 +1049,7 @@ test(
       assert.equal(rlsRes.rows[0].relrowsecurity, true);
       assert.equal(rlsRes.rows[0].relforcerowsecurity, true);
     } finally {
+      await migrationPool.end();
       await pool.end();
     }
   }
