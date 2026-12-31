@@ -397,14 +397,38 @@ export function evaluateQuoteSubmitPrecheck(input: {
   return { ok: true };
 }
 
-export function generateClientIdempotencyKey(prefix = 'quote'): string {
-  const rand =
-    typeof globalThis !== 'undefined' &&
-    typeof globalThis.crypto !== 'undefined' &&
-    typeof globalThis.crypto.randomUUID === 'function'
-      ? globalThis.crypto.randomUUID()
-      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  return `${prefix}-${rand}`;
+export interface ClientCsprngCrypto {
+  randomUUID?: () => string;
+  getRandomValues?: (array: Uint8Array<ArrayBuffer>) => ArrayBufferView;
+}
+
+function formatUuidV4FromBytes(bytes: Uint8Array): string {
+  const copy = new Uint8Array(bytes);
+  // RFC 4122 Section 4.4: version 4 (0100) and variant 1 (10xx) bits
+  copy[6] = (copy[6] & 0x0f) | 0x40;
+  copy[8] = (copy[8] & 0x3f) | 0x80;
+  const hex = Array.from(copy, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+export function generateClientIdempotencyKey(
+  prefix = 'quote',
+  cryptoProvider: ClientCsprngCrypto | null =
+    typeof globalThis !== 'undefined' && typeof globalThis.crypto !== 'undefined'
+      ? (globalThis.crypto as ClientCsprngCrypto)
+      : null
+): string {
+  if (cryptoProvider && typeof cryptoProvider.randomUUID === 'function') {
+    return `${prefix}-${cryptoProvider.randomUUID()}`;
+  }
+  if (cryptoProvider && typeof cryptoProvider.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    cryptoProvider.getRandomValues(bytes);
+    return `${prefix}-${formatUuidV4FromBytes(bytes)}`;
+  }
+  throw new Error(
+    'CRYPTO_UNAVAILABLE: Cryptographic randomness (crypto.randomUUID or crypto.getRandomValues) is required for idempotency keys'
+  );
 }
 
 export interface QuoteSubmissionPayloadSnapshot {
