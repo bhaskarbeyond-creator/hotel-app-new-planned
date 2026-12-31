@@ -750,6 +750,19 @@ export async function handleGovernanceSettingsRequest(
 
   const txOpts = { tenantId: principal.tenantId, role: ctx.txRole };
 
+  // Legacy GM25 compatibility read. Immutable values are code policy, not fabricated settings.
+  if (subPath === 'current') {
+    if (method === 'PATCH') {
+      sendErr(res, 409, 'MAKER_CHECKER_PROPOSAL_REQUIRED', 'Use a supported governance proposal and independent approval; direct maintenance mutation is not permitted.');
+      return true;
+    }
+    if (method !== 'GET') { sendErr(res,405,'METHOD_NOT_ALLOWED','GET method required'); return true; }
+    const snapshot=await withTenantTx(pool,txOpts,async c=>{
+      const q=await c.query("SELECT clock_timestamp() AS observed_at, max(created_at) FILTER (WHERE event_kind='PROPOSAL_APPROVED') AS last_approved FROM atithi_product_v1.governance_evidence_events");
+      return {tenantId:principal.tenantId,offlineQrTtlMinutes:15,makerCheckerMandatory:true,updatedAt:(q.rows[0].last_approved??q.rows[0].observed_at).toISOString()};
+    });
+    sendOk(res,200,snapshot);return true;
+  }
   // ── 1. GET /api/v1/governance-settings/settings ────────────────────────────
   if (subPath === 'settings') {
     if (method !== 'GET') {

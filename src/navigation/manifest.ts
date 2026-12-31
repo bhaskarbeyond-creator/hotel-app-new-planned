@@ -156,6 +156,8 @@ export function createWiredDestination(
 
 const wired = createWiredDestination;
 
+const WAVE_C_STATIC_IDS = new Set(["worker.shift.reporting", "worker.scan.tips", "worker.trust.conduct", "worker.appeals.rights", "worker.safety.guidelines", "worker.safety.respect", "public.overview.how-it-works", "public.overview.roles", "public.hotels.qr-gate", "public.hotels.reconciliation", "public.hotels.chains", "public.agencies.csv", "public.agencies.replacements", "public.agencies.settlements", "public.workers.overview", "public.workers.safety", "public.workers.appeals", "public.workers.privacy", "public.workers.guides", "public.security.dpdp", "public.security.disclosures", "public.security.terms", "public.pricing.gst", "public.pricing.enterprise", "public.pricing.faq", "public.access.sign-in"]);
+
 function planned(
   surface: AppSurface,
   moduleId: string,
@@ -171,7 +173,7 @@ function planned(
     label,
     description,
     capabilityStatus: 'PLANNED_BACKEND',
-    deliveryStatus: resolveGm25Entry(id) ? 'INTEGRATION_PENDING' : 'NOT_AVAILABLE',
+    deliveryStatus: resolveGm25Entry(id) ? 'INTEGRATION_PENDING' : WAVE_C_STATIC_IDS.has(id) ? 'STATIC_LOCAL' : 'NOT_AVAILABLE',
     verificationStatus: 'UNVERIFIED',
     mobilePrimary: false,
     showInCommandPalette: false,

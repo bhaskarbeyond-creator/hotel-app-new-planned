@@ -75,6 +75,7 @@ const PILLARS: readonly { id: string; labelKey: LandingCopyKey; valueKey: Landin
   { id: 'tz', labelKey: 'landing.pillarTimezoneLabel', valueKey: 'landing.pillarTimezoneValue' },
 ];
 
+const LazyWaveCDestinationRoute = React.lazy(() => import('../components/waveC/WaveCDestinationRoute'));
 export function LandingPage({ onNavigate }: LandingPageProps) {
   const { lang, setLang, t } = useI18n();
   const lt = (key: LandingCopyKey) => translateLanding(lang, key);
@@ -84,6 +85,8 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
     onNavigate(path);
   };
 
+  const wavePath = typeof window === 'undefined' ? '' : window.location.pathname;
+  if (wavePath.startsWith('/wave-c/')) return <Suspense fallback={<div role="status">…</div>}><LazyWaveCDestinationRoute key={wavePath} navKey={'wave-c:'+wavePath.slice(8)} surface="PUBLIC" onBack={()=>onNavigate('/')} onNavigate={onNavigate}/></Suspense>;
   const publicEntry = GM25_CATALOG.find((entry) =>
     entry.group === 'public' && entry.path === (typeof window === 'undefined' ? '' : window.location.pathname).replace(/\/$/, ''));
   if (publicEntry) {
@@ -133,6 +136,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
             ['/cities', 'Cities', 'నగరాలు', 'शहर'],
             ['/support', 'Support', 'సహాయం', 'सहायता'],
             ['/pricing', 'Pricing', 'ధరలు', 'मूल्य'],
+            ['/wave-c/public', 'Policy page previews', 'విధాన పేజీ ముసాయిదాలు', 'नीति पृष्ठ पूर्वावलोकन'],
           ] as const).map(([href, en, te, hi]) => (
             <a key={href} href={href} onClick={handleLink(href)} className="ao-focus inline-flex min-h-11 items-center text-sm font-medium text-[var(--ao-petrol)] underline">{lang === 'te' ? te : lang === 'hi' ? hi : en}</a>
           ))}

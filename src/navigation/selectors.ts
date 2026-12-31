@@ -155,6 +155,7 @@ export function getManifestCounts(): ManifestCounts {
     WIRED: 0,
     INTEGRATION_PENDING: 0,
     NOT_AVAILABLE: 0,
+    STATIC_LOCAL: 0,
   };
   const byVerification: Record<VerificationStatus, number> = {
     VERIFIED: 0,

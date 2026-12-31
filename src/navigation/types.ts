@@ -9,7 +9,7 @@ export type RoleSurface = Exclude<AppSurface, 'PUBLIC'>;
 
 export type CapabilityStatus = 'API_READY' | 'PLANNED_BACKEND' | 'DEFERRED';
 
-export type DeliveryStatus = 'WIRED' | 'INTEGRATION_PENDING' | 'NOT_AVAILABLE';
+export type DeliveryStatus = 'WIRED' | 'INTEGRATION_PENDING' | 'NOT_AVAILABLE' | 'STATIC_LOCAL';
 
 export type VerificationStatus = 'VERIFIED' | 'UNVERIFIED';
 

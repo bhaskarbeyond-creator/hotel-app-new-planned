@@ -58,6 +58,8 @@ export default defineConfig(() => {
             '**/sqlSchema-*.js',
             '**/PendingDestinationBlueprint-*.js',
             '**/pendingPublicCopy-*.js',
+            '**/WaveC*.js',
+            '**/waveC*.js',
           ],
           navigateFallbackDenylist: [/^\/api\//],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
@@ -157,6 +159,8 @@ export default defineConfig(() => {
       rollupOptions: {
         output: {
           manualChunks(id: string): string | undefined {
+            const locale = id.match(/\/src\/i18n\/waveC\.(en|te|hi|ta|kn)\.ts$/);
+            if (locale) return 'WaveCLocale-' + locale[1];
             if (!id.includes('node_modules')) return undefined;
             if (/\/node_modules\/(?:react|react-dom|scheduler)\//.test(id)) return 'react';
             if (/\/node_modules\/recharts\//.test(id)) return 'recharts';

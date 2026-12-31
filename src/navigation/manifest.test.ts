@@ -904,5 +904,6 @@ test('GM25 35 canonical destinations are integration-pending and never falsely v
   const counts = getManifestCounts();
   assert.equal(counts.byDelivery.WIRED, 72);
   assert.equal(counts.byDelivery.INTEGRATION_PENDING, 35);
-  assert.equal(counts.byDelivery.NOT_AVAILABLE, 181);
+  assert.equal(counts.byDelivery.NOT_AVAILABLE, 155);
+  assert.equal(counts.byDelivery.STATIC_LOCAL, 26);
 });

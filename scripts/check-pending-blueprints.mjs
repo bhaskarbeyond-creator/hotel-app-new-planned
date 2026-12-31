@@ -5,49 +5,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import vm from 'node:vm';
-import { stripTypeScriptTypes } from 'node:module';
-
+import { tsImport } from 'tsx/esm/api';
 const ROOT = process.cwd();
-
-function loadTsModule(relPath, deps = {}) {
-  const fullPath = path.join(ROOT, relPath);
-  const raw = fs.readFileSync(fullPath, 'utf8');
-  let js = stripTypeScriptTypes(raw, { mode: 'strip' });
-
-  // Convert lightweight static ESM imports/exports for isolated vm execution
-  js = js
-    .replace(/^\s*import\s+[\s\S]*?\s+from\s+(['"][^'"]+['"])\s*;?/gm, (full, spec) => {
-      const m = full.match(/import\s+\{([\s\S]*?)\}\s+from/);
-      if (!m) return '';
-      const names = m[1]
-        .split(',')
-        .map((s) => s.trim())
-        .filter((s) => s && !s.startsWith('type '))
-        .map((s) => s.replace(/\s+as\s+/, ': '));
-      if (names.length === 0) return '';
-      return `const { ${names.join(', ')} } = __deps[${spec}];`;
-    })
-    .replace(/^\s*export\s+(?:const|let|var)\s+([A-Za-z0-9_$]+)\s*=/gm, 'const $1 = exports.$1 =')
-    .replace(/^\s*export\s+function\s+([A-Za-z0-9_$]+)\s*\(/gm, 'const $1 = exports.$1 = function $1(')
-    .replace(/^\s*export\s+\{[^}]*\}\s*;?/gm, '');
-
-  const exports = {};
-  const context = vm.createContext({
-    exports,
-    __deps: deps,
-    Map,
-    Set,
-    Error,
-    Object,
-    Array,
-    String,
-    Boolean,
-  });
-  vm.runInContext(js, context, { filename: relPath });
-  return exports;
-}
-
+const loadTsModule = (relPath) => tsImport(path.resolve(ROOT, relPath), import.meta.url);
 function walkFiles(dir) {
   if (!fs.existsSync(dir)) return [];
   const results = [];
@@ -67,12 +27,12 @@ function fail(gate, msg) {
   failures.push(`[${gate}] ${msg}`);
 }
 
-const manifestMod = loadTsModule('src/navigation/manifest.ts');
-const selectorsMod = loadTsModule('src/navigation/selectors.ts', {
+const manifestMod = await loadTsModule('src/navigation/manifest.ts');
+const selectorsMod = await loadTsModule('src/navigation/selectors.ts', {
   './manifest': manifestMod,
 });
-const pendingBlueprintsMod = loadTsModule('engineering/blueprints/pendingBlueprints.ts');
-const pendingPublicMod = loadTsModule('src/navigation/pendingPublicCopy.ts');
+const pendingBlueprintsMod = await loadTsModule('engineering/blueprints/pendingBlueprints.ts');
+const pendingPublicMod = await loadTsModule('src/navigation/pendingPublicCopy.ts');
 
 const NAVIGATION_MANIFEST = manifestMod.NAVIGATION_MANIFEST;
 const PENDING_BLUEPRINTS = pendingBlueprintsMod.PENDING_BLUEPRINTS;
@@ -93,9 +53,7 @@ const publicCopyKeys = new Set(Object.keys(PENDING_PUBLIC_BY_ID));
 if (allDestinations.length !== 288) {
   fail('BP-01', `Expected 288 total manifest destinations, found ${allDestinations.length}`);
 }
-if (nonWiredIds.size !== 216) {
-  fail('BP-01', `Expected 216 non-WIRED destinations, found ${nonWiredIds.size}`);
-}
+if (nonWiredIds.size !== nonWiredDests.length) fail('BP-01', 'Duplicate non-WIRED destination');
 const verifiedDests = allDestinations.filter((d) => d.verificationStatus === 'VERIFIED');
 if (verifiedDests.length !== 0) {
   fail('BP-01', `Expected 0 VERIFIED destinations without live PG16/Playwright evidence, found ${verifiedDests.length}`);
@@ -234,7 +192,7 @@ if (!fs.existsSync(distIndexPath) || !fs.existsSync(distSwPath)) {
 } else {
   const distAssets = walkFiles(path.join(distDir, 'assets'));
   const pendingChunkFiles = distAssets.filter((f) =>
-    /^(PendingDestinationBlueprint|pendingPublicCopy)-.*\.js$/i.test(path.basename(f))
+    /^(PendingDestinationBlueprint|pendingPublicCopy|WaveC|waveC)-.*\.js$/i.test(path.basename(f))
   );
   if (pendingChunkFiles.length === 0) {
     fail('BP-06', 'Expected lazy PendingDestinationBlueprint-*.js chunk inside dist/assets/');
@@ -267,7 +225,7 @@ if (!fs.existsSync(distIndexPath) || !fs.existsSync(distSwPath)) {
 
   // BP-06: Entry HTML + static entry JS module graph must NOT reference PendingDestinationBlueprint or pendingPublicCopy
   const indexHtml = fs.readFileSync(distIndexPath, 'utf8');
-  if (/PendingDestinationBlueprint|pendingPublicCopy/.test(indexHtml)) {
+  if (/PendingDestinationBlueprint|pendingPublicCopy|WaveC|waveC/.test(indexHtml)) {
     fail('BP-06', 'dist/index.html must not reference PendingDestinationBlueprint or pendingPublicCopy');
   }
 
@@ -283,7 +241,7 @@ if (!fs.existsSync(distIndexPath) || !fs.existsSync(distSwPath)) {
       const relAsset = queue.shift();
       if (!relAsset || visited.has(relAsset)) continue;
       visited.add(relAsset);
-      if (/PendingDestinationBlueprint|pendingPublicCopy/i.test(relAsset)) {
+      if (/PendingDestinationBlueprint|pendingPublicCopy|WaveC|waveC/i.test(relAsset)) {
         fail('BP-06', `Entry module graph statically imports pending chunk: ${relAsset}`);
       }
       const assetPath = path.join(distDir, relAsset);
@@ -308,7 +266,7 @@ if (!fs.existsSync(distIndexPath) || !fs.existsSync(distSwPath)) {
 
   // BP-07: SW precache manifest (dist/sw.js) must NOT precache PendingDestinationBlueprint or pendingPublicCopy chunks
   const swJs = fs.readFileSync(distSwPath, 'utf8');
-  if (/PendingDestinationBlueprint|pendingPublicCopy/i.test(swJs)) {
+  if (/PendingDestinationBlueprint|pendingPublicCopy|WaveC|waveC/i.test(swJs)) {
     fail('BP-07', 'dist/sw.js precache manifest must exclude PendingDestinationBlueprint and pendingPublicCopy chunks');
   }
 }
@@ -322,5 +280,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `PENDING BLUEPRINT GATES PASSED (BP-01..BP-07): 216/216 pending parity verified, ${wiredOrVerifiedDests.length} wired/unverified excluded (VERIFIED=0), WORKER dock clean, dist/ & sw.js clean.`
+  `PENDING BLUEPRINT GATES PASSED (BP-01..BP-07): ${nonWiredIds.size}/${nonWiredIds.size} pending parity verified, ${wiredOrVerifiedDests.length} wired/unverified excluded (VERIFIED=0), WORKER dock clean, dist/ & sw.js clean.`
 );

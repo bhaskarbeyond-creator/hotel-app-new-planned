@@ -184,17 +184,17 @@ test('[HARDENING-RECON-01] check-all-slices-reconciliation.mjs enforces exact 24
   assert.equal(bySlice['036_'].uniqueCount, 47);
   assert.equal(bySlice['037_batch3'].uniqueCount, 27);
 
-  if (realReport.missingSlices.length === 0) {
-    // Hub workspace with all 9 slices present (non-strict passes while final Hub Wiring closes 33)
-    assert.equal(bySlice.Base.uniqueCount, 72);
-    assert.equal(realReport.coveredUniqueCount, 255);
-    assert.equal(realReport.uncoveredCount, 33);
-  } else {
-    // Isolated slice workspace (/u/6 subset) while other slices are not mounted yet
-    assert.equal(bySlice.Base.uniqueCount, 55);
-    assert.equal(realReport.coveredUniqueCount, 129);
-    assert.equal(realReport.uncoveredCount, 159);
-  }
+  // Canonical catalogs now cover the previous 33 uncovered IDs without promoting delivery status.
+  assert.equal(bySlice.Base.uniqueCount,55);
+  assert.equal(bySlice['H.2'].uniqueCount,17);
+  assert.equal(bySlice['034_'].uniqueCount,5);
+  assert.equal(realReport.missingSlices.length,0);
+  assert.equal(realReport.coveredUniqueCount,288);
+  assert.equal(realReport.uncoveredCount,0);
+  assert.equal(bySlice['WaveC-catalog'].uniqueCount+bySlice['GM25-catalog'].uniqueCount,28);
+  const scorecard = realReport.resolvedOverlaps.find(r=>r.id==='buyer.agencies.scorecards');
+  assert.equal(scorecard.winner,'036_');
+  assert.ok(scorecard.losers.includes('037_batch1'));
 
   // Non-strict mode passes cleanly and prints ALL uncovered IDs without 25-item truncation
   const nonStrictRes = spawnSync(
@@ -208,13 +208,13 @@ test('[HARDENING-RECON-01] check-all-slices-reconciliation.mjs enforces exact 24
     assert.equal(nonStrictRes.stdout.includes(id), true, `Expected uncovered ID ${id} in CLI output`);
   }
 
-  // Strict completeness mode exits 1 while uncovered IDs / missing slices remain
+  // Real mounted declaration reconciliation now passes strict; negative synthetic fixtures remain below.
   const strictRes = spawnSync(
     process.execPath,
     [path.join(ROOT, 'scripts/check-all-slices-reconciliation.mjs'), '--strict'],
     { cwd: ROOT, encoding: 'utf8' }
   );
-  assert.equal(strictRes.status, 1);
+  assert.equal(strictRes.status, 0,strictRes.stderr);
 
   // Missing manifest exits 1
   const missingManifestRes = spawnSync(
@@ -289,6 +289,8 @@ export const ${exportPrefix}_BY_KEY = Object.fromEntries(${exportPrefix}_BINDING
       assert.equal(hubCli.stdout.includes(id), true, `Missing uncovered ID ${id} in CLI output`);
     }
 
+    const strictIncompleteCli=spawnSync(process.execPath,[path.join(ROOT,'scripts/check-all-slices-reconciliation.mjs'),'--root',tmpHubRoot,'--strict'],{cwd:ROOT,encoding:'utf8'});
+    assert.equal(strictIncompleteCli.status,1);
     // Complete remaining 33 IDs in 038_ -> --strict MUST pass when missingSlices=0 & uncovered=0
     writeSliceFile('v4DpdpGovernance038.ts', 'V4_038', sliceIds(245, 43));
     const strictCompleteCli = spawnSync(

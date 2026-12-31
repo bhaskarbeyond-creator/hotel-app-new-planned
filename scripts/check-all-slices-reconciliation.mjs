@@ -26,6 +26,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { stripTypeScriptTypes } from 'node:module';
+import { require as requireTs } from 'tsx/cjs/api';
 
 const DEST_ID_RE = /^[a-z]+\.[a-z0-9-]+\.[a-z0-9-]+$/;
 
@@ -67,8 +68,10 @@ export const HUB_OVERLAP_WINNER_RULES = Object.freeze([
   { id: 'worker.trust.conduct', preferredOwners: ['038_'], group: '038_' },
 ]);
 
+// Owner ruling: the dedicated PG reporting slice owns the scorecard aggregate, not the general partner panel.
+export const WAVE_C_OVERLAP_WINNER_RULE = Object.freeze({ id: 'buyer.agencies.scorecards', preferredOwners: ['036_'], group: 'WaveC-owner' });
 const HUB_OVERLAP_WINNER_BY_ID = new Map(
-  HUB_OVERLAP_WINNER_RULES.map((rule) => [rule.id, rule])
+  [...HUB_OVERLAP_WINNER_RULES, WAVE_C_OVERLAP_WINNER_RULE].map((rule) => [rule.id, rule])
 );
 
 function evalTsExports(filePath) {
@@ -435,7 +438,7 @@ export function reconcileAllSlices({
 
   let manifestExports;
   try {
-    manifestExports = evalTsExports(manifestPath);
+    manifestExports = requireTs(manifestPath, import.meta.url);
   } catch (err) {
     return {
       ok: false,
@@ -512,13 +515,44 @@ export function reconcileAllSlices({
     return { sources, ids, winnerDeclarations };
   }
 
+  // Validate the explicit real-repository declarations against the mounted handlers, migrations and UI sources.
+  // Synthetic test fixtures keep the original discovery behavior.
+  const loadMountedDeclaration = (rel, exportName, migration, handler, prefix, symbol, requireLegacy) => {
+    const file=path.join(resolvedRoot,rel);
+    if(!fs.existsSync(file)) return null;
+    const rows=evalTsExports(file)[exportName];
+    if(!Array.isArray(rows)||rows.length===0) throw new Error('Invalid mounted declaration '+rel);
+    const mountFile='server/index.ts';
+    const shellFile='src/views/ProductShellView.tsx';
+    const sources=[rel,migration,handler,mountFile];
+    if(requireLegacy) sources.push(shellFile);
+    for(const source of sources) if(!fs.existsSync(path.join(resolvedRoot,source))) throw new Error('Missing mounted slice source '+source);
+    const index=fs.readFileSync(path.join(resolvedRoot,mountFile),'utf8');
+    const handlerText=fs.readFileSync(path.join(resolvedRoot,handler),'utf8');
+    if(!index.includes(prefix)||!index.includes(symbol)||!handlerText.includes(symbol)) throw new Error('Missing mounted router '+prefix);
+    const shell=requireLegacy?fs.readFileSync(path.join(resolvedRoot,shellFile),'utf8'):'';
+    for(const row of rows){
+      const dest=allDestinations.find(d=>d.id===row.destinationId);
+      if(!dest||dest.surface!==row.surface||!row.resource.startsWith(prefix)) throw new Error('Invalid slice destination '+row.destinationId);
+      const panel='src/components/'+row.panel+'.tsx';
+      if(!fs.existsSync(path.join(resolvedRoot,panel))) throw new Error('Missing panel '+panel);
+      const panelText=fs.readFileSync(path.join(resolvedRoot,panel),'utf8');
+      if(!panelText.includes(row.resource)) throw new Error('Missing real panel route '+row.resource);
+      if(requireLegacy&&(dest.legacyTabId!==row.legacyTabId||dest.deliveryStatus!=='WIRED'||!shell.includes(row.legacyTabId)||!shell.includes(row.panel)))throw new Error('Invalid H.2 mounted tab '+row.destinationId);
+      if(!sources.includes(panel))sources.push(panel);
+    }
+    return {present:true,sources,ids:rows.map(r=>r.destinationId),winnerDeclarations:[]};
+  };
+  const h2Mounted=loadMountedDeclaration('src/navigation/v4StandbyH2MountedBindings.ts','H2_MOUNTED_BINDINGS','db/migrations/032_v4_08h2_standby_callouts.sql','server/standbyCalloutsApi.ts','/api/v1/standby-callouts/','handleStandbyCalloutsRequest',true);
+  const govMounted=loadMountedDeclaration('src/navigation/v4Governance034MountedBindings.ts','GOVERNANCE034_BINDINGS','db/migrations/034_v4_08h3_settings_governance.sql','server/governanceSettingsApi.ts','/api/v1/governance-settings/','handleGovernanceSettingsRequest',false);
+  const h2Owned=new Set(h2Mounted?.ids??[]);
   // Define expected slice loaders cleanly across Base + H.2 + 034_ + 035_ + 036_ + 037_batch1/2/3 + 038_
   const sliceLoaders = [
     {
       sliceId: 'Base',
       load: () => {
         const wiredIds = allDestinations
-          .filter((d) => d.deliveryStatus === 'WIRED')
+          .filter((d) => d.deliveryStatus === 'WIRED' && !h2Owned.has(d.id))
           .map((d) => d.id);
         return {
           present: true,
@@ -531,6 +565,7 @@ export function reconcileAllSlices({
     {
       sliceId: 'H.2',
       load: () => {
+        if(h2Mounted) return h2Mounted;
         // Note: `v4FinalBatch2.ts` contains substring `ch2` (`Batch2`), so reject `batch` / numbered slices
         // and require delimiter/camelCase H2 or `standby`!
         const files = findMatchingNavFiles(
@@ -553,6 +588,7 @@ export function reconcileAllSlices({
     {
       sliceId: '034_',
       load: () => {
+        if(govMounted) return govMounted;
         const navFiles = findMatchingNavFiles(
           resolvedRoot,
           (n) =>
@@ -792,6 +828,31 @@ export function reconcileAllSlices({
       overlapsLost: 0,
       sources: loaded.sources,
     });
+  }
+
+  // A canonical catalog declaration closes inventory coverage only, never runtime WIRED or VERIFIED.
+  // Existing slice declarations win, so these supplemental sources assign exactly the otherwise uncovered IDs.
+  const supplemental = [
+    ['GM25-catalog', 'src/navigation/gm25Catalog.ts', 'GM25_CATALOG'],
+    ['WaveC-catalog', 'src/navigation/waveC/registry.ts', 'WAVE_C_REGISTRY'],
+  ];
+  for (const [sliceId, file, exportName] of supplemental) {
+    const full = path.join(resolvedRoot, file);
+    if (!fs.existsSync(full)) continue;
+    const entries = requireTs(full, import.meta.url)[exportName];
+    if (!Array.isArray(entries)) throw new Error('Invalid catalog: '+file);
+    const own = new Set();
+    const seen = new Set();
+    for (const d of entries) {
+      const id = d.id;
+      if (!manifestIdSet.has(id)) unknownIds.push({id,sliceId});
+      if (seen.has(id)) duplicateCollisions.push({id,slices:[sliceId,sliceId+' (intra-slice duplicate)']});
+      seen.add(id);
+      if (!declaringSlicesById.has(id)) {
+        declaringSlicesById.set(id,[sliceId]); own.add(id);
+      }
+    }
+    sliceReports.push({sliceId,present:true,count:own.size,uniqueCount:own.size,effectiveUniqueCount:own.size,overlapsWon:0,overlapsLost:0,sources:[file]});
   }
 
   const ownerById = new Map();

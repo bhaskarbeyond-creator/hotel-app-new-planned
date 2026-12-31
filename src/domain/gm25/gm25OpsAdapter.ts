@@ -376,8 +376,8 @@ export function syncWorkerOfflineScan(
 export interface StandbyCalloutBatchSummary {
   batchId: string;
   bookingId: string;
-  zoneCode: string;
-  status: 'OPEN' | 'FILLED' | 'EXHAUSTED' | 'CANCELLED';
+  zoneCode: string | null;
+  status: 'OPEN' | 'DISPATCHED' | 'FILLED' | 'EXHAUSTED' | 'TIMED_OUT' | 'CANCELLED';
   headcountNeeded: number;
 }
 
@@ -399,17 +399,16 @@ export function fetchStandbyCallouts(
         if (!isRecord(row)) {
           return { ok: false, code: 'INVALID_RESPONSE', message: `Malformed callout row[${i}].` };
         }
-        const batchId = asNonEmptyStr(row.batchId);
+        const batchId = asNonEmptyStr(row.id ?? row.batchId);
         const rowBookingId = asNonEmptyStr(row.bookingId);
         const zoneCode = asNonEmptyStr(row.zoneCode);
-        const headcountNeeded = asNonNegInt(row.headcountNeeded);
+        const headcountNeeded = asNonNegInt(row.requestedHeadcount ?? row.headcountNeeded);
         const status = row.status;
         if (
           !batchId ||
           !rowBookingId ||
-          !zoneCode ||
           headcountNeeded === null ||
-          (status !== 'OPEN' && status !== 'FILLED' && status !== 'EXHAUSTED' && status !== 'CANCELLED')
+          (status !== 'OPEN' && status !== 'DISPATCHED' && status !== 'FILLED' && status !== 'EXHAUSTED' && status !== 'TIMED_OUT' && status !== 'CANCELLED')
         ) {
           return { ok: false, code: 'INVALID_RESPONSE', message: `Invalid callout row[${i}].` };
         }

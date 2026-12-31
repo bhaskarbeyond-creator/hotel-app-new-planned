@@ -478,13 +478,13 @@ export function createPgProductRepository(
       return runTx(tenantId, async (client) => {
         const r = await client.query(
           `UPDATE atithi_product_v1.cookie_sessions
-           SET last_seen_at = $3::timestamptz,
-               idle_expires_at = LEAST($4::timestamptz, absolute_expires_at)
+           SET last_seen_at = GREATEST(last_seen_at, $3::timestamptz),
+               idle_expires_at = GREATEST(idle_expires_at, LEAST($4::timestamptz, absolute_expires_at))
            WHERE tenant_id = $1
              AND session_digest = $2
              AND revoked_at IS NULL
-             AND idle_expires_at > $3::timestamptz
-             AND absolute_expires_at > $3::timestamptz`,
+             AND idle_expires_at > GREATEST($3::timestamptz, clock_timestamp())
+             AND absolute_expires_at > GREATEST($3::timestamptz, clock_timestamp())`,
           [tenantId, sessionDigest.toLowerCase(), lastSeenAt, idleExpiresAt]
         );
         return (r.rowCount ?? 0) === 1;

@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { NAVIGATION_MANIFEST } from '../manifest';
+import { WAVE_C_REGISTRY, loadWaveCDictionary, WAVE_C_CONTENT_PUBLIC_KEY } from './registry';
+import { WAVE_C_LOCALES, paiseSchema } from './contracts';
+import { createHash, createPublicKey, verify } from 'node:crypto';
+test('Wave C exact disjoint catalog and status counts',()=>{
+ const all=NAVIGATION_MANIFEST.flatMap(m=>m.destinations);
+ assert.equal(all.length,288);assert.equal(new Set(all.map(x=>x.id)).size,288);
+ assert.equal(WAVE_C_REGISTRY.length,181); assert.equal(new Set(WAVE_C_REGISTRY.map(x=>x.id)).size,181);
+ for (const [phase,count] of Object.entries({C0:26,C1:15,C2:23,RESIDUAL:117})) assert.equal(WAVE_C_REGISTRY.filter(x=>x.phase===phase).length,count);
+ for (const [shell,count] of Object.entries({content:26,table:63,queue:17,intake:28,metric:20,preference:27})) assert.equal(WAVE_C_REGISTRY.filter(x=>x.shell===shell).length,count);
+ for(const c of WAVE_C_REGISTRY){const d=all.find(d=>d.id===c.id);assert.ok(d);assert.equal(d.surface,c.surface);assert.equal(d.deliveryStatus,c.phase==='C0'?'STATIC_LOCAL':'NOT_AVAILABLE');assert.equal(d.verificationStatus,'UNVERIFIED');}
+ assert.equal(all.filter(d=>d.deliveryStatus==='WIRED').length,72);assert.equal(all.filter(d=>d.deliveryStatus==='INTEGRATION_PENDING').length,35);
+});
+test('5 independent dictionaries and field labels; candidate integrity signatures',async()=>{
+ const dictionaries=await Promise.all(WAVE_C_LOCALES.map(loadWaveCDictionary));
+ const key=createPublicKey({key:Buffer.from(WAVE_C_CONTENT_PUBLIC_KEY,'base64'),format:'der',type:'spki'});
+ for(const d of dictionaries){assert.deepEqual(Object.keys(d).sort(),Object.keys(dictionaries[0]).sort());for(const c of WAVE_C_REGISTRY){assert.ok(d[c.id]?.title);assert.ok(d[c.id]?.description);for(const f of c.fields)assert.ok(d['ui.'+f.label],f.label);if(c.phase==='C0')assert.ok(d[c.id]?.paragraphs?.length);}}
+ for(const c of WAVE_C_REGISTRY.filter(c=>c.phase==='C0')){assert.equal(c.approvalRef,'PENDING_LEGAL_COPY_REVIEW');assert.ok(c.contentHash&&c.signature);assert.equal(createHash('sha256').update(JSON.stringify(WAVE_C_LOCALES.map((l,i)=>[l,dictionaries[i][c.id]]))).digest('hex'),c.contentHash);assert.ok(verify(null,Buffer.from(c.contentHash,'hex'),key,Buffer.from(c.signature,'base64')));}
+});
+test('canonical bounded paise; no new wallet or worker charge field',()=>{
+ for(const x of [0,1,-1,'-1','00','1.1','1e7','1000000000000000000'])assert.equal(paiseSchema.safeParse(x).success,false);
+ for(const x of ['0','100','999999999999999999'])assert.ok(paiseSchema.safeParse(x).success);
+ for(const c of WAVE_C_REGISTRY)for(const f of c.fields)assert.doesNotMatch(f.key,/wallet|stored.?balance|worker.?fee/i);
+});

@@ -1,0 +1,57 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { gzipSync } from 'node:zlib';
+import { parse } from '@babel/parser';
+import { tsImport } from 'tsx/esm/api';
+const { WAVE_C_REGISTRY } = await tsImport(path.resolve('src/navigation/waveC/registry.ts'), import.meta.url);
+const { READ_BINDINGS, E2E_BINDINGS } = await tsImport(path.resolve('src/domain/waveCBindingsClient.ts'), import.meta.url);
+const { NAVIGATION_MANIFEST } = await tsImport(path.resolve('src/navigation/manifest.ts'), import.meta.url);
+const manifest=NAVIGATION_MANIFEST.flatMap(m=>m.destinations);
+assert.equal(manifest.length,288);assert.equal(new Set(manifest.map(d=>d.id)).size,288);
+assert.equal(WAVE_C_REGISTRY.length,181);assert.equal(new Set(WAVE_C_REGISTRY.map(d=>d.id)).size,181);
+for(const [phase,count] of Object.entries({C0:26,C1:15,C2:23,RESIDUAL:117}))assert.equal(WAVE_C_REGISTRY.filter(c=>c.phase===phase).length,count);
+for(const [status,count] of Object.entries({WIRED:72,INTEGRATION_PENDING:35,STATIC_LOCAL:26,NOT_AVAILABLE:155}))assert.equal(manifest.filter(d=>d.deliveryStatus===status).length,count);
+for(const c of WAVE_C_REGISTRY){
+ const d=manifest.find(d=>d.id===c.id);assert.ok(d&&d.surface===c.surface&&d.verificationStatus==='UNVERIFIED'&&!d.evidenceRef);
+ assert.equal(d.deliveryStatus,c.phase==='C0'?'STATIC_LOCAL':'NOT_AVAILABLE');
+ if(c.phase==='C0')assert.ok(c.approvalRef==='PENDING_LEGAL_COPY_REVIEW'&&/^[0-9a-f]{64}$/.test(c.contentHash)&&c.signature);
+ for(const f of c.fields)assert.doesNotMatch(f.key,/wallet|stored.?balance|worker.?fee/i);
+}
+const endpointAllowlist = new Set(['/api/v1/marketplace/v2/quotes','/api/v1/finance-controls/invoices','/api/v1/finance-controls/credit-notes','/api/v1/pilot-ops/worker-kyc','/api/v1/final-ops/worker/qualifications','/api/v1/final-ops/agency/jobs?view=open-bids','/api/v1/final-ops/agency/jobs?view=history']);
+assert.deepEqual(new Set(Object.values(READ_BINDINGS)),endpointAllowlist);
+for(const [id,shell] of Object.entries(E2E_BINDINGS)){const c=WAVE_C_REGISTRY.find(c=>c.id===id);assert.ok(c&&c.shell===shell&&c.phase!=='C0',id);assert.match(id,/^(public|worker|agency|buyer|admin)\.[a-z-]+\.[a-z-]+$/);}
+assert.deepEqual(new Set(Object.keys(E2E_BINDINGS)),new Set(WAVE_C_REGISTRY.filter(c=>c.phase!=='C0').map(c=>c.id)));
+endpointAllowlist.add('/api/v1/wave-c-bindings/');
+endpointAllowlist.add('/api/v1/auth/mfa/step-up');
+endpointAllowlist.add('/api/v1/public/csrf');
+// Exact emitted classes from the 6b216cf baseline build, not the current CSS.
+const classes=new Set(['ao-focus','bg-[var(--ao-surface)]','border','break-words','flex','flex-wrap','font-bold','gap-2','hidden','inline-flex','items-center','min-h-11','min-w-11','mx-auto','p-2','p-3','p-4','px-2','px-3','rounded','sm:block','sm:hidden','space-y-2','space-y-3','space-y-4','sr-only','text-2xl','text-[var(--ao-ink)]','text-left','w-full']);
+const sources=[...fs.readdirSync('src/components/waveC').map(f=>'src/components/waveC/'+f),'src/domain/waveCBindingsClient.ts','src/navigation/waveC/contracts.ts'];
+function walk(n,fn){if(!n||typeof n!=='object')return;if(n.type)fn(n);for(const [k,v] of Object.entries(n)){if(['loc','start','end','extra'].includes(k))continue;if(Array.isArray(v))v.forEach(x=>walk(x,fn));else walk(v,fn);}}
+for(const file of sources){
+ const source=fs.readFileSync(file,'utf8');
+ assert.doesNotMatch(source,/\.catch\(\s*\(\)\s*=>\s*\{\s*\}\s*\)|dark:|localStorage|sessionStorage|tenantId\s*===|tenantId\s*!==/);
+ const ast=parse(source,{sourceType:'module',plugins:['typescript','jsx']});
+ walk(ast,n=>{
+  if(n.type==='JSXAttribute'&&n.name.name==='className'){assert.equal(n.value.type,'StringLiteral');for(const token of n.value.value.split(/\s+/))assert.ok(classes.has(token),file+': new CSS token '+token);}
+  if(n.type==='StringLiteral'&&n.value.startsWith('/api/'))assert.ok(endpointAllowlist.has(n.value),file+': unauthorized route '+n.value);
+  if(n.type==='CallExpression'&&n.callee.type==='Identifier'&&n.callee.name==='Number')assert.doesNotMatch(source.slice(n.start,n.end),/paise/i);
+ });
+}
+const protectedPaths={
+ 'src/domain/waveCClient.ts':'4e1ee6b35adf261ab21852ce15a8318a440c3813',
+ 'package-lock.json':'299cef7a346d29589875cd37ccae7b1d6d519011',
+ 'ui-kit/tokens/web.css':'75f08a7211f3647abae2f70aed6a4ba5083abb57',
+ 'scripts/ui-rollout-baseline.json':'48d83c7998f3498edb82b940acac1712070e5c13',
+};
+for(const [file,blob] of Object.entries(protectedPaths))assert.equal(execFileSync('git',['hash-object',file],{encoding:'utf8'}).trim(),blob);
+const html=fs.readFileSync('dist/index.html','utf8');
+const entry=html.match(/<script[^>]+type="module"[^>]+src="\/([^"]+\.js)"/)?.[1];assert.ok(entry);
+const js=gzipSync(fs.readFileSync('dist/'+entry)).length;
+const css=[...html.matchAll(/href="\/([^"]+\.css)"/g)].reduce((sum,m)=>sum+gzipSync(fs.readFileSync('dist/'+m[1])).length,0);
+assert.ok(css>0&&css<=9724,'CSS budget '+css);assert.ok(js<=28015,'JS budget '+js);
+assert.doesNotMatch(fs.readFileSync('dist/sw.js','utf8'),/WaveC(?:DestinationRoute|Locale)/);
+console.log('Wave C static contract gate PASS; operational acceptance NOT established. css='+css+' js='+js);

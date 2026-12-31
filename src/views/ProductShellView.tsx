@@ -139,6 +139,7 @@ const LazyActiveSessionsPanel = lazy(() => import('../components/ActiveSessionsP
 const LazyAdminMfaPanel = lazy(() => import('../components/AdminMfaPanel'));
 const LazyScheduleCalendarPanel = lazy(() => import('../components/ScheduleCalendarPanel'));
 const LazyStandbyReplacementsPanel = lazy(() => import('../components/StandbyReplacementsPanel'));
+const LazyWaveCDestinationRoute = lazy(() => import('../components/waveC/WaveCDestinationRoute'));
 const LazyGm25AuthenticatedRoute = lazy(() => import('../components/gm25/Gm25AuthenticatedRoute'));
 const LazyPendingDestinationBlueprint = lazy(() => import('../components/PendingDestinationBlueprint'));
 const LazyUserDirectoryPanel = lazy(() => import('../components/UserDirectoryPanel'));
@@ -486,6 +487,16 @@ export function ProductShellView({
   );
   const [moreDrawerOpen, setMoreDrawerOpen] = useState(false);
   const [selectedPendingDest, setSelectedPendingDest] = useState<NavDestination | null>(null);
+  useEffect(() => {
+    if (!standalone || !user) return;
+    const query = new URLSearchParams(window.location.search);
+    const deepLink = query.get('wave-c');
+    if (!deepLink) return;
+    const destination = getPendingDestinations(user.role).find(d => d.id === deepLink && (d.deliveryStatus === 'NOT_AVAILABLE' || d.deliveryStatus === 'STATIC_LOCAL'));
+    if (destination) setSelectedPendingDest(destination);
+    query.delete('wave-c');
+    window.history.replaceState(null, '', window.location.pathname + (query.size ? '?' + query.toString() : '') + window.location.hash);
+  }, [standalone, user]);
   const [comingSoonDrawerOpen, setComingSoonDrawerOpen] = useState(false);
   const [reportsSubTab, setReportsSubTab] = useState<'finance' | 'tally'>('finance');
   const [showSignOffPad, setShowSignOffPad] = useState(false);
@@ -1331,7 +1342,9 @@ export function ProductShellView({
     setCooldownSeconds(0);
     setToast(`Signed in as ${meRes.data.displayName} (${meRes.data.role})`);
     if (standalone && onNavigate) {
-      onNavigate(ROLE_ROUTE[meRes.data.role]);
+      const requested = new URLSearchParams(window.location.search).get('wave-c');
+      const permitted = requested && getPendingDestinations(meRes.data.role).some(d=>d.id===requested && (d.deliveryStatus==='NOT_AVAILABLE'||d.deliveryStatus==='STATIC_LOCAL'));
+      onNavigate(ROLE_ROUTE[meRes.data.role] + (permitted ? '?wave-c='+encodeURIComponent(requested) : ''));
     }
     await loadBookings({ activeToken: COOKIE_SESSION_MARKER, opGen });
   };
@@ -3171,12 +3184,16 @@ export function ProductShellView({
             );
           })()}
 
-          {standalone && selectedPendingDest && (user.role !== 'ADMIN' || resolveGm25Entry(selectedPendingDest.id)?.surface === user.role) ? (() => {
+          {standalone && selectedPendingDest && (user.role !== 'ADMIN' || selectedPendingDest.surface === user.role || resolveGm25Entry(selectedPendingDest.id)?.surface === user.role) ? (() => {
             const LazyUnifiedDestinationPanel = getLazyHubComponent(selectedPendingDest.id);
             const resetToOverview = () => {
               setSelectedPendingDest(null);
               handleShellNavSelect(DEFAULT_NAV_BY_ROLE[user.role]);
             };
+            if (selectedPendingDest.surface === user.role && (selectedPendingDest.deliveryStatus === 'NOT_AVAILABLE' || selectedPendingDest.deliveryStatus === 'STATIC_LOCAL')) {
+              const resetKey = `${user.tenantId}:${user.sub}:${user.role}:wave-c:${selectedPendingDest.id}`;
+              return <LazyDestinationErrorBoundary resetKey={resetKey} onBack={resetToOverview}><Suspense fallback={<div role="status">…</div>}><LazyWaveCDestinationRoute key={resetKey} navKey={'wave-c:'+selectedPendingDest.id} surface={user.role} onBack={resetToOverview}/></Suspense></LazyDestinationErrorBoundary>;
+            }
             if (resolveGm25Entry(selectedPendingDest.id)?.surface === user.role) {
               const resetKey = `${user.tenantId}:${user.sub}:${user.role}:${selectedPendingDest.id}`;
               return (

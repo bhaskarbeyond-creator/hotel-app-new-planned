@@ -765,6 +765,14 @@ test(
       const mp1 = msPage1.json?.data as { items: Array<{ id: string }>; nextCursor: string | null };
       assert.equal(mp1.items[0].id, microBId);
       assert.ok(mp1.nextCursor);
+      const v2Page = await jsonReq(baseUrl, '/api/v1/marketplace/v2/quotes?sort=createdAt&dir=desc&limit=1', { token: adminATok });
+      assert.equal(v2Page.status, 200);
+      const v2Quote = (v2Page.json?.data as {items: Array<Record<string,unknown>>}).items[0];
+      assert.equal(v2Quote.id, microBId);
+      assert.equal(v2Quote.quotedRatePaise, '70002');
+      assert.equal((mp1.items[0] as Record<string, unknown>).quotedRatePaise, 70002);
+      assert.deepEqual(Object.keys(v2Quote).sort(), ['id','headcount','status','quotedRatePaise','createdAt'].sort());
+
 
       const msPage2 = await jsonReq(
         baseUrl,

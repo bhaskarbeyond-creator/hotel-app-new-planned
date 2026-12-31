@@ -42,7 +42,7 @@ export function validateVerificationEvidence(destinations) {
     if (id === '<unknown>' || ids.has(id)) failures.push(`[EV-07] Invalid or duplicate destination ID: ${id}`);
     ids.add(id);
     if (!['API_READY', 'PLANNED_BACKEND', 'DEFERRED'].includes(capabilityStatus) ||
-        !['WIRED', 'INTEGRATION_PENDING', 'NOT_AVAILABLE'].includes(deliveryStatus) ||
+        !['WIRED', 'INTEGRATION_PENDING', 'NOT_AVAILABLE', 'STATIC_LOCAL'].includes(deliveryStatus) ||
         !['VERIFIED', 'UNVERIFIED'].includes(verificationStatus)) {
       failures.push(`[EV-08] Invalid status union for ${id}`);
     }
@@ -89,7 +89,7 @@ export function validateVerificationEvidence(destinations) {
           `[EV-04] Non-VERIFIED destination ${id} (${String(verificationStatus)}) must not define evidenceRef ('${String(evidenceRef)}')`
         );
       }
-      if (deliveryStatus === 'NOT_AVAILABLE' && verificationStatus !== 'UNVERIFIED') {
+      if ((deliveryStatus === 'NOT_AVAILABLE' || deliveryStatus === 'STATIC_LOCAL') && verificationStatus !== 'UNVERIFIED') {
         failures.push(
           `[EV-05] NOT_AVAILABLE destination ${id} must be UNVERIFIED (found ${String(verificationStatus)})`
         );

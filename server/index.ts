@@ -71,6 +71,8 @@ import { createPgProductRepository } from './productPgRepository';
 import { createPgAdminMfaService, type AdminMfaService } from './adminMfa';
 import { handlePilotOpsRequest } from './pilotOpsApi';
 import { handleWaveBRequest } from './waveBApi';
+import {handleWaveCClientRead} from './waveCBatch3Api';
+import { handleWaveCE2eRequest } from './waveCE2eApi';
 import { handleWaveCRequest } from './waveCApi';
 import { handleWaveDRequest } from './waveDApi';
 import { handleWaveERequest } from './waveEApi';
@@ -678,6 +680,8 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
     try {
       if (method === 'GET' && url === '/api/v1/public/csrf') {
         if (!publicCsrfSecret) { sendJson(res, 503, { error: 'CSRF_UNCONFIGURED' }); return; }
+        const current=(req.headers.cookie??'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(publicCsrfCookieName+'='));
+        if(current.length===1){const existing=current[0].slice(publicCsrfCookieName.length+1);if(verifyPublicCsrf(csrfMac(existing),req)){sendJson(res,200,{csrfToken:csrfMac(existing)});return;}}
         const nonce = crypto.randomBytes(32).toString('base64url') + '.' + (Date.now() + 600_000);
         sendJson(res, 200, { csrfToken: csrfMac(nonce) }, {
           'Set-Cookie': publicCsrfCookieName + '=' + nonce + '; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=600',
@@ -685,8 +689,9 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
         return;
       }
       const isPublicIntake = url === '/api/v1/public/demo-requests' || url === '/api/v1/public/support-tickets';
-      if (isPublicIntake) sanitizePublicForwardingHeaders(req);
-      if (isPublicIntake && method === 'POST' && !validateSameOriginRequest(req, { nodeEnv, allowedOrigins: productApiCtx.allowedOrigins }).ok) {
+      const isWaveCPublicApplication = url === '/api/v1/wave-c-bindings/public/agencies/apply' || url === '/api/v1/wave-c-bindings/public/access/invite';
+      if (isPublicIntake || url.startsWith('/api/v1/wave-c-bindings/')) sanitizePublicForwardingHeaders(req);
+      if ((isPublicIntake || isWaveCPublicApplication) && method === 'POST' && !validateSameOriginRequest(req, { nodeEnv, allowedOrigins: productApiCtx.allowedOrigins }).ok) {
         sendJson(res, 403, { error: 'ORIGIN_FORBIDDEN' });
         return;
       }
@@ -751,6 +756,15 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
       ) {
         return;
       }
+
+      if (url.startsWith('/api/v1/wave-c-client/') && await handleWaveCClientRead(req,res,activePgPool)) return;
+      if (url.startsWith('/api/v1/wave-c-bindings/') && await handleWaveCE2eRequest(req,res,{pool:activePgPool,productApiCtx,publicTenantId:validGm25Tenant,publicScope:(r)=>{
+        const cookies=(r.headers.cookie??'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(publicCsrfCookieName+'='));
+        if(cookies.length!==1)return null;const nonce=cookies[0].slice(publicCsrfCookieName.length+1),match=/^([A-Za-z0-9_-]{43})\.([0-9]{13})$/.exec(nonce);
+        if(!match||!verifyPublicCsrf(csrfMac(nonce),r))return null;
+        if(r.method==='POST'&&(typeof r.headers['x-csrf-token']!=='string'||!verifyPublicCsrf(r.headers['x-csrf-token'],r)))return null;
+        return crypto.createHash('sha256').update(nonce).digest('hex');
+      }})) return;
 
       if (
         url.startsWith('/api/v1/marketplace/') &&

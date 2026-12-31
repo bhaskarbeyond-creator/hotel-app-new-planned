@@ -1253,10 +1253,10 @@ export function createInMemoryProductRepository(options?: {
       const curIdleMs = Date.parse(s.idleExpiresAt);
       const absMs = Date.parse(s.absoluteExpiresAt);
       if (!Number.isFinite(nowMs) || nowMs >= curIdleMs || nowMs >= absMs) return false;
-      const clampedIdleMs = Math.min(Date.parse(idleExpiresAt), absMs);
+      const clampedIdleMs = Math.min(Math.max(Date.parse(idleExpiresAt), curIdleMs), absMs);
       cookieSessions.set(key, {
         ...s,
-        lastSeenAt,
+        lastSeenAt: new Date(Math.max(nowMs, Date.parse(s.lastSeenAt))).toISOString(),
         idleExpiresAt: new Date(clampedIdleMs).toISOString(),
       });
       return true;
@@ -2498,6 +2498,7 @@ const ADMIN_MFA_STEP_UP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELET
 
 const BUYER_ALLOWED_STEP_UP_ACTIONS = new Set([
   'MFA_RESET',
+  'WAVE_C_BATCH2_DECIDE',
   'BOOKING_STATUS_UPDATE',
   'BOOKING_CANCEL',
   'BOOKING_CLOSE',
@@ -2507,10 +2508,12 @@ const BUYER_ALLOWED_STEP_UP_ACTIONS = new Set([
 
 const ADMIN_ALLOWED_STEP_UP_ACTIONS = new Set([
   'MFA_RESET',
+  'WAVE_C_BATCH2_DECIDE',
   'ADMIN_USER_STATUS',
   'ADMIN_USER_ROLE',
   'SAFETY_TERMINAL_DECIDE',
   'UNIFIED_APPROVAL_DECIDE',
+  'WAVE_C_PREVENTION_DECIDE',
   'FINANCE_CONTROL_DECIDE',
   'BOOKING_STATUS_UPDATE',
   'BOOKING_CANCEL',
@@ -2618,6 +2621,8 @@ async function validateStepUpActionAndTarget(input: {
         `Action "${action}" is not permitted for ADMIN step-up grants.`
       );
     }
+  } else if (claims.role === 'AGENCY') {
+    if (action !== 'WAVE_C_BATCH3_DECIDE' && action !== 'MFA_RESET') throw new ProductApiError(403,'STEP_UP_ACTION_FORBIDDEN','Agency MFA action forbidden.');
   } else {
     throw new ProductApiError(403, 'FORBIDDEN', 'Role not permitted for MFA step-up.');
   }
@@ -2783,6 +2788,21 @@ async function validateStepUpActionAndTarget(input: {
     return { targetId };
   }
 
+  if (action === 'WAVE_C_BATCH3_DECIDE') {
+    const match=targetPath.match(/^\/api\/v1\/wave-c-bindings\/agency\/(?:onboarding\/agreements|disputes\/appeals)\/([^/]+)\/decide$/);
+    if(claims.role!=='AGENCY'||targetMethod!=='POST'||!match) throw new ProductApiError(403,'STEP_UP_TARGET_FORBIDDEN','Invalid agency review target.');
+    return {targetId:requireMatchedUuidTarget(match[1])};
+  }
+  if (action === 'WAVE_C_BATCH2_DECIDE') {
+    const match=targetPath.match(/^\/api\/v1\/wave-c-bindings\/(admin\/(?:approvals\/(?:rate-cards|credit-limits|payout-releases|waivers)|finance\/month-close|disputes\/arbitration|compliance\/(?:retention|certifications)|tenants\/(?:provisioning|rollouts)|access\/mfa-policy)|buyer\/approvals\/(?:early-release|break-rules|headcount-edits))\/([^/]+)\/decide$/);
+    if(targetMethod!=='POST'||!match) throw new ProductApiError(403,'STEP_UP_TARGET_FORBIDDEN','Invalid local review target.');
+    return {targetId:requireMatchedUuidTarget(match[2])};
+  }
+  if (action === 'WAVE_C_PREVENTION_DECIDE') {
+    const match=targetPath.match(/^\/api\/v1\/wave-c-bindings\/admin\/disputes\/preventive-actions\/([^/]+)\/decide$/);
+    if(targetMethod!=='POST'||!match) throw new ProductApiError(403,'STEP_UP_TARGET_FORBIDDEN','Invalid prevention-plan decision target.');
+    return {targetId:requireMatchedUuidTarget(match[1])};
+  }
   if (action === 'UNIFIED_APPROVAL_DECIDE') {
     const approvalMatch = targetPath.match(/^\/api\/v1\/approvals\/[^/]+\/([^/]+)\/decide$/i);
     if (targetMethod !== 'POST' || !approvalMatch) {
@@ -2809,7 +2829,7 @@ export function isAdminMfaStepUpEnforced(
   return ctx.nodeEnv === 'production';
 }
 
-function getOrInitAdminMfaService(ctx: ProductApiContext): AdminMfaService {
+export function getOrInitAdminMfaService(ctx: ProductApiContext): AdminMfaService {
   if (ctx.adminMfaService) return ctx.adminMfaService;
   const keyMaterial = resolveAdminMfaKeyMaterial({
     encKey: ctx.adminMfaEncKey,
@@ -2823,7 +2843,7 @@ function getOrInitAdminMfaService(ctx: ProductApiContext): AdminMfaService {
   return created;
 }
 
-function resolveSessionDigestForMfa(auth: {
+export function resolveSessionDigestForMfa(auth: {
   authMethod: 'bearer' | 'cookie';
   tokenHash: string;
   cookieSession?: { sessionDigest: string };
@@ -3520,7 +3540,7 @@ export async function handleProductApiRequest(
 
     // 2b-mfa. GET /api/v1/auth/mfa/status (ADMIN or BUYER with strict tenant ownership — zero secrets)
     if (method === 'GET' && pathname === '/api/v1/auth/mfa/status') {
-      ensureRole(claims, ['ADMIN', 'BUYER']);
+      ensureRole(claims, ['ADMIN', 'BUYER', 'AGENCY']);
       await assertMfaCallerIdentity(ctx, claims);
       const nowMs = ctx.nowMs();
       const mfaService = getOrInitAdminMfaService(ctx);
@@ -3541,7 +3561,7 @@ export async function handleProductApiRequest(
 
     // 2b-mfa. POST /api/v1/auth/mfa/enroll/start (ADMIN or BUYER with strict tenant ownership)
     if (method === 'POST' && pathname === '/api/v1/auth/mfa/enroll/start') {
-      ensureRole(claims, ['ADMIN', 'BUYER']);
+      ensureRole(claims, ['ADMIN', 'BUYER', 'AGENCY']);
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
       const profile = await assertMfaCallerIdentity(ctx, claims, bodyRes.value);
@@ -3573,7 +3593,7 @@ export async function handleProductApiRequest(
 
     // 2b-mfa. POST /api/v1/auth/mfa/enroll/confirm (ADMIN or BUYER — returns 10 recovery codes ONCE)
     if (method === 'POST' && pathname === '/api/v1/auth/mfa/enroll/confirm') {
-      ensureRole(claims, ['ADMIN', 'BUYER']);
+      ensureRole(claims, ['ADMIN', 'BUYER', 'AGENCY']);
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
       await assertMfaCallerIdentity(ctx, claims, bodyRes.value);
@@ -3611,7 +3631,7 @@ export async function handleProductApiRequest(
 
     // 2b-mfa. POST /api/v1/auth/mfa/verify (ADMIN or BUYER — marks current session VERIFIED)
     if (method === 'POST' && pathname === '/api/v1/auth/mfa/verify') {
-      ensureRole(claims, ['ADMIN', 'BUYER']);
+      ensureRole(claims, ['ADMIN', 'BUYER', 'AGENCY']);
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
       await assertMfaCallerIdentity(ctx, claims, bodyRes.value);
@@ -3641,7 +3661,7 @@ export async function handleProductApiRequest(
 
     // 2b-mfa. POST /api/v1/auth/mfa/recover (ADMIN or BUYER with strict tenant ownership — marks session RECOVERY)
     if (method === 'POST' && pathname === '/api/v1/auth/mfa/recover') {
-      ensureRole(claims, ['ADMIN', 'BUYER']);
+      ensureRole(claims, ['ADMIN', 'BUYER', 'AGENCY']);
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
       await assertMfaCallerIdentity(ctx, claims, bodyRes.value);
@@ -3677,7 +3697,7 @@ export async function handleProductApiRequest(
 
     // 2b-mfa. POST /api/v1/auth/mfa/step-up (ADMIN or BUYER — role/action allowlist + tenant-owned target + <=300s single-use grant)
     if (method === 'POST' && pathname === '/api/v1/auth/mfa/step-up') {
-      ensureRole(claims, ['ADMIN', 'BUYER']);
+      ensureRole(claims, ['ADMIN', 'BUYER', 'AGENCY']);
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
       const caller = await assertMfaCallerIdentity(ctx, claims, bodyRes.value);

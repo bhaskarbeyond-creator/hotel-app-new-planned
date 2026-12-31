@@ -134,6 +134,11 @@ jobs:
         run: node scripts/check-ui-rollout-gates.mjs
       - run: npx tsx --test src/navigation/manifest.test.ts
       - run: node scripts/check-pending-blueprints.mjs
+      - run: node scripts/check-wave-c-contracts.mjs
+      - run: node scripts/check-verification-evidence.mjs
+      - run: node scripts/check-all-slices-reconciliation.mjs --strict
+      - run: node --test scripts/check-isolated-hardening.test.mjs
+      - run: node --import tsx --test src/navigation/waveC/waveC.test.ts
       - name: Verify zero secrets, dangerous DOM sinks, dev-dist, or blueprint leakage
         run: node scripts/check-secrets.mjs --require-dist
       - name: Verify server-only packages are excluded from frontend dist/
@@ -181,7 +186,7 @@ jobs:
       - run: npm ci
       - name: Apply migration and seed
         env:
-          MIGRATION_DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/atithi_ci
+          MIGRATION_DATABASE_URL: postgresql://postgres:${{ env.PGPASSWORD }}@127.0.0.1:5432/atithi_ci
         run: |
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/001_atithi_v14.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/002_v14_25_upgrade.sql
@@ -262,7 +267,7 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033f_v4_remaining_fk_indexes.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033g_v4_08h2_standby_lock_and_capacity.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033g_v4_08h2_standby_lock_and_capacity.sql
-          for f in db/migrations/033i_gm25_tables_and_rls.sql db/migrations/033j_gm25_tenant_unique_and_ledger_guards.sql db/migrations/033k_gm25_historical_utrs.sql db/migrations/033l_gm25_runtime_repository_tables.sql; do
+          for f in db/migrations/033i_gm25_tables_and_rls.sql db/migrations/033j_gm25_tenant_unique_and_ledger_guards.sql db/migrations/033k_gm25_historical_utrs.sql db/migrations/033l_gm25_runtime_repository_tables.sql db/migrations/033m_wave_c_e2e_tables.sql db/migrations/033n_wave_c_batch2_tables.sql db/migrations/033o_wave_c_batch3_tables.sql; do
             psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
             psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
           done
@@ -289,7 +294,7 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/seed.sql
       - name: Verify restricted app_runtime RLS, D-19 sealed journals, and D-17 webhook replay
         env:
-          MIGRATION_DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/atithi_ci
+          MIGRATION_DATABASE_URL: postgresql://postgres:${{ env.PGPASSWORD }}@127.0.0.1:5432/atithi_ci
         run: |
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -v runtime_pw="${PG_RUNTIME_PASSWORD}" <<'SQL'
           CREATE ROLE app_runtime NOINHERIT NOBYPASSRLS LOGIN PASSWORD :'runtime_pw';
@@ -439,7 +444,7 @@ jobs:
               psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
             done
           done
-          for f in db/migrations/033i_gm25_tables_and_rls.sql db/migrations/033j_gm25_tenant_unique_and_ledger_guards.sql db/migrations/033k_gm25_historical_utrs.sql db/migrations/033l_gm25_runtime_repository_tables.sql; do
+          for f in db/migrations/033i_gm25_tables_and_rls.sql db/migrations/033j_gm25_tenant_unique_and_ledger_guards.sql db/migrations/033k_gm25_historical_utrs.sql db/migrations/033l_gm25_runtime_repository_tables.sql db/migrations/033m_wave_c_e2e_tables.sql db/migrations/033n_wave_c_batch2_tables.sql db/migrations/033o_wave_c_batch3_tables.sql; do
             psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
             psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
           done
@@ -447,7 +452,7 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033h_ext035_038_fk_indexes.sql
       - name: Seed integration test fixtures (fixture prep, owner-scoped)
         env:
-          MIGRATION_DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/atithi_ci
+          MIGRATION_DATABASE_URL: postgresql://postgres:${{ env.PGPASSWORD }}@127.0.0.1:5432/atithi_ci
         run: |
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 <<'SQL'
           BEGIN;
@@ -506,6 +511,8 @@ jobs:
           npx tsx --test server/waveB.test.ts 2>&1 | tee /tmp/pg-step8-wave-b.log
           echo "=== running server/waveC.test.ts ==="
           npx tsx --test server/waveC.test.ts 2>&1 | tee /tmp/pg-step8-wave-c.log
+          node --import tsx --test server/waveCBindings.pg16.test.ts 2>&1 | tee /tmp/pg-step8-wave-c-bindings.log
+          node --import tsx --test --test-reporter=tap server/waveCE2e.pg16.test.ts 2>&1 | tee /tmp/pg-step8-wave-c-e2e.log
           echo "=== running server/waveD.test.ts ==="
           npx tsx --test server/waveD.test.ts 2>&1 | tee /tmp/pg-step8-wave-d.log
           echo "=== running server/waveE.test.ts ==="
@@ -592,7 +599,7 @@ jobs:
           done
       - name: DDL-idempotency and fixture-wiring suites as owner (owner URL scoped to this step only)
         env:
-          MIGRATION_DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/atithi_ci
+          MIGRATION_DATABASE_URL: postgresql://postgres:${{ env.PGPASSWORD }}@127.0.0.1:5432/atithi_ci
         run: |
           set -euo pipefail
           for suite in \
@@ -641,7 +648,7 @@ jobs:
           if-no-files-found: ignore
       - name: Verify populated legacy-DB upgrade via 002_v14_25_upgrade.sql
         env:
-          MIGRATION_DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/atithi_ci
+          MIGRATION_DATABASE_URL: postgresql://postgres:${{ env.PGPASSWORD }}@127.0.0.1:5432/atithi_ci
         run: |
           set -euo pipefail
           cleanup() {
@@ -714,9 +721,14 @@ jobs:
             END IF;
           END $$;
           SQL
+      - name: Wave C PG16 browser acceptance
+        run: |
+          npm run build
+          npx playwright install --with-deps chromium
+          npx playwright test --config=playwright.gm25.config.ts e2e/waveC.pg16.spec.ts e2e/waveCE2e.pg16.spec.ts
       - name: Verify rollback and clean remigration
         env:
-          MIGRATION_DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/atithi_ci
+          MIGRATION_DATABASE_URL: postgresql://postgres:${{ env.PGPASSWORD }}@127.0.0.1:5432/atithi_ci
         run: |
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/rollback.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/001_atithi_v14.sql
@@ -798,7 +810,7 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033f_v4_remaining_fk_indexes.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033g_v4_08h2_standby_lock_and_capacity.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033g_v4_08h2_standby_lock_and_capacity.sql
-          for f in db/migrations/033i_gm25_tables_and_rls.sql db/migrations/033j_gm25_tenant_unique_and_ledger_guards.sql db/migrations/033k_gm25_historical_utrs.sql db/migrations/033l_gm25_runtime_repository_tables.sql; do
+          for f in db/migrations/033i_gm25_tables_and_rls.sql db/migrations/033j_gm25_tenant_unique_and_ledger_guards.sql db/migrations/033k_gm25_historical_utrs.sql db/migrations/033l_gm25_runtime_repository_tables.sql db/migrations/033m_wave_c_e2e_tables.sql db/migrations/033n_wave_c_batch2_tables.sql db/migrations/033o_wave_c_batch3_tables.sql; do
             psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
             psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
           done

@@ -127,6 +127,7 @@ async function parseManifestDestinations() {
       isWired: dest.deliveryStatus === 'WIRED',
       isVerified: dest.verificationStatus === 'VERIFIED',
       isExternalGated: dest.capabilityStatus === 'DEFERRED',
+      staticLocal: dest.deliveryStatus === 'STATIC_LOCAL', notAvailable: dest.deliveryStatus === 'NOT_AVAILABLE',
       integrationPending: dest.deliveryStatus === 'INTEGRATION_PENDING' };
   });
 }
@@ -204,6 +205,8 @@ async function buildTruthSnapshot() {
       externalGated: 0,
       unifiedLazyBound: 0,
       integrationPending: 0,
+      staticLocal: 0,
+      notAvailable: 0,
     };
   }
 
@@ -214,6 +217,7 @@ async function buildTruthSnapshot() {
   let externalGated = 0;
   let unifiedLazyBound = 0;
   let integrationPending = 0;
+  let staticLocal = 0; let notAvailable = 0;
 
   for (const dest of destinations) {
     const roleBucket = byRole[dest.surface];
@@ -231,6 +235,8 @@ async function buildTruthSnapshot() {
       roleBucket.stub += 1;
     }
 
+    if (dest.staticLocal) { staticLocal++; roleBucket.staticLocal++; }
+    if (dest.notAvailable) { notAvailable++; roleBucket.notAvailable++; }
     if (dest.integrationPending) { integrationPending += 1; roleBucket.integrationPending += 1; }
 
     if (dest.isVerified) {
@@ -251,7 +257,7 @@ async function buildTruthSnapshot() {
     stub,
     externalGated,
     unifiedLazyBound,
-    integrationPending,
+    integrationPending, staticLocal, notAvailable,
     byRole,
     routerStatus: inspectRouterStatus(),
   };

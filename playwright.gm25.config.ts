@@ -1,12 +1,13 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes,randomUUID } from 'node:crypto';
 import { defineConfig } from '@playwright/test';
 
 const origin = 'http://127.0.0.1:4173';
 const secret = () => randomBytes(32).toString('hex');
 const executablePath = process.env.GM25_CHROMIUM_PATH;
+process.env.WAVE_C_TEST_PUBLIC_TENANT ??= randomUUID();
 export default defineConfig({
   testDir: './e2e',
-  testMatch: /gm25\.pg16\.spec\.ts/,
+  testMatch: /(?:gm25|waveC|waveCE2e)\.pg16\.spec\.ts/,
   workers: 1,
   fullyParallel: false,
   retries: 0,
@@ -29,6 +30,7 @@ export default defineConfig({
       reuseExistingServer: false,
       env: {
         NODE_ENV: 'test',
+        GM25_TENANT_ID: process.env.WAVE_C_TEST_PUBLIC_TENANT,
         PORT: '4000',
         DATABASE_URL: process.env.DATABASE_URL ?? '',
         ALLOWED_ORIGINS: origin,

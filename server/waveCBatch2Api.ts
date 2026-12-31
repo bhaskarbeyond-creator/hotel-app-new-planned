@@ -1,0 +1,306 @@
+import type {PoolClient} from 'pg';
+import {randomUUID,createHash} from 'node:crypto';
+import {STRICT_UUID_REGEX} from './db';
+import type {WaveCContract} from '../src/navigation/waveC/contracts';
+import {paiseSchema} from '../src/navigation/waveC/contracts';
+import {BATCH2_QUEUE_FIELDS,BATCH2_TABLE_INPUTS} from '../src/navigation/waveC/batch2Contracts';
+
+const P='atithi_product_v1.';
+export class Batch2Error extends Error {constructor(readonly status:number,readonly code:string){super(code);}}
+const fail=(status:number,code:string):never=>{throw new Batch2Error(status,code);};
+const table=(name:string,status:string,scope:string,updated='created_at',extra='')=>`SELECT id AS cursor_id,id AS "recordRef",${status} AS status,${updated} AS "updatedAt"${extra} FROM ${P}${name} WHERE ${scope}`;
+const admin='$1::uuid IS NOT NULL';
+const scopedBooking=`EXISTS(SELECT 1 FROM ${P}bookings b WHERE (b.tenant_id,b.id)=(t.tenant_id,t.booking_id) AND b.buyer_user_id=$1)`;
+const agentBooking=`EXISTS(SELECT 1 FROM ${P}assignments a JOIN ${P}workers w ON (w.tenant_id,w.id)=(a.tenant_id,a.worker_id) WHERE (a.tenant_id,a.booking_id)=(t.tenant_id,t.booking_id) AND w.agency_id=$1)`;
+export const batch2Reads:Record<string,string>={
+ 'admin.governance.rbac-matrix':table('governance_evidence_events','event_kind',admin+" AND control_domain='RBAC'"),
+ 'admin.governance.rls-register':table('governance_evidence_events','event_kind',admin+" AND control_domain='RLS'"),
+ 'admin.governance.risk-register':table('governance_evidence_events','control_domain',admin+" AND event_kind='RISK_FLAGGED'"),
+ 'admin.governance.board-evidence':table('governance_evidence_events','control_domain',admin+" AND event_kind='EVIDENCE_ATTESTED'"),
+ 'admin.team-leads.escalations':table('shift_execution_events','status_tag',admin+" AND event_kind='CAPTAIN_PING'"),
+ 'buyer.home.contacts':`SELECT t.id AS cursor_id,t.id AS "recordRef",t.status,t.updated_at AS "updatedAt" FROM ${P}booking_team_leads t WHERE t.status='ACTIVE' AND ${scopedBooking}`,
+ 'buyer.agencies.restrictions':`SELECT t.id AS cursor_id,t.id AS "recordRef",t.term_kind AS status,t.created_at AS "updatedAt" FROM ${P}commercial_term_events t WHERE t.term_kind='PARTNER_RESTRICTION_SET' AND t.property_id=(SELECT property_id FROM ${P}users WHERE id=$1)`,
+ 'agency.vault.audits':`SELECT r.id AS cursor_id,r.id AS "recordRef",r.decision AS status,r.created_at AS "updatedAt" FROM ${P}agency_compliance_doc_reviews r JOIN ${P}agency_compliance_docs d ON (d.tenant_id,d.id)=(r.tenant_id,r.doc_id) WHERE d.agency_user_id=$1`,
+ 'agency.onboarding.go-live':`SELECT p.id AS cursor_id,p.id AS "recordRef",CASE WHEN p.status<>'VERIFIED' THEN p.status WHEN NOT EXISTS(SELECT 1 FROM ${P}agency_compliance_docs d WHERE d.tenant_id=p.tenant_id AND d.agency_user_id=p.user_id AND d.doc_type='GST_REG' AND d.status='VERIFIED' AND d.expiry_date>=current_date) THEN 'DOCUMENT_REVIEW_REQUIRED' ELSE 'VERIFIED_PROFILE' END AS status,p.updated_at AS "updatedAt" FROM ${P}onboarding_profiles p WHERE p.user_id=$1 AND p.profile_kind='AGENCY'`,
+ 'buyer.home.alerts':`SELECT b.id AS cursor_id,b.id AS "recordRef",'STAFFING_SHORTFALL' AS status,b.created_at AS "updatedAt",NULL::text AS message FROM ${P}bookings b WHERE b.buyer_user_id=$1 AND b.status IN ('OPEN','ALLOCATED') AND b.starts_at BETWEEN now() AND now()+interval '24 hours' AND b.headcount>(SELECT count(*) FROM ${P}assignments a WHERE (a.tenant_id,a.booking_id)=(b.tenant_id,b.id) AND a.status='ACCEPTED') UNION ALL SELECT id,id,'BROADCAST',created_at,body FROM ${P}wave_c_broadcasts WHERE recipient_role='BUYER' AND $1::uuid IS NOT NULL`,
+ 'buyer.bookings.templates':`SELECT id AS cursor_id,id AS "recordRef",'SAVED' AS status,created_at AS "updatedAt",label,role_code AS "roleCode",headcount,duration_minutes AS "durationMinutes" FROM ${P}wave_c_booking_templates WHERE buyer_id=$1`,
+ 'buyer.bookings.drafts':`SELECT d.id AS cursor_id,d.id AS "recordRef",CASE WHEN s.draft_id IS NULL THEN 'DRAFT' ELSE 'SUBMITTED' END AS status,d.created_at AS "updatedAt",d.template_id AS "templateRef",d.shift_date::text AS "shiftDate",d.start_hour AS "startHour",d.headcount,d.version FROM ${P}wave_c_booking_draft_versions d LEFT JOIN ${P}wave_c_booking_draft_submissions s ON (s.tenant_id,s.draft_id)=(d.tenant_id,d.id) WHERE d.buyer_id=$1 AND NOT EXISTS(SELECT 1 FROM ${P}wave_c_booking_draft_versions n WHERE (n.tenant_id,n.id)=(d.tenant_id,d.id) AND n.version>d.version)`,
+ 'buyer.invoices.purchase-orders':`SELECT id AS cursor_id,id AS "recordRef",'RECORDED' AS status,created_at AS "updatedAt",booking_id AS "bookingRef",po_ref AS "poRef",cost_centre AS "costCentre",amount_paise::text FROM ${P}wave_c_purchase_orders WHERE buyer_id=$1`,
+ 'admin.finance.dead-letter':table('worker_payout_trackers','status',admin+" AND status='FAILED'",'updated_at',',gross_amount_paise::text AS amount_paise'),
+ 'admin.disputes.recovery-ledger':table('commercial_term_events','term_kind',admin+" AND term_kind='RECOVERY_LEDGER_COMMITTED'"),
+ 'admin.compliance.grievance-log':table('worker_grievances',"CASE WHEN status IN ('RESOLVED','CLOSED') THEN status WHEN sla_due_at<now() THEN 'OVERDUE' ELSE status END",admin,'updated_at'),
+ 'admin.access.audit-stream':table('admin_control_audit_log','action',admin),
+ 'admin.team-leads.briefings':table('team_lead_attestations','attestation_type',admin),
+ 'buyer.venues.map':table('venue_geofence_configs',"CASE WHEN active THEN 'ACTIVE' ELSE 'INACTIVE' END",'buyer_user_id=$1','updated_at'),
+ 'buyer.venues.zones':table('venue_geofence_configs',"zone_code",'buyer_user_id=$1 AND active','updated_at'),
+ 'buyer.agencies.agreements':`SELECT t.id AS cursor_id,t.id AS "recordRef",t.status,t.updated_at AS "updatedAt" FROM ${P}shift_quotes t WHERE t.status='ACCEPTED' AND ${scopedBooking}`,
+ 'buyer.settings.sessions':table('auth_sessions_meta',"CASE WHEN revoked_at IS NOT NULL THEN 'REVOKED' WHEN expires_at<=now() THEN 'EXPIRED' ELSE 'ACTIVE' END",'user_id=$1','last_seen_at'),
+ 'agency.settings.sessions':table('auth_sessions_meta',"CASE WHEN revoked_at IS NOT NULL THEN 'REVOKED' WHEN expires_at<=now() THEN 'EXPIRED' ELSE 'ACTIVE' END",'user_id=$1','last_seen_at'),
+ 'worker.account.devices':table('auth_sessions_meta',"CASE WHEN revoked_at IS NOT NULL THEN 'REVOKED' WHEN expires_at<=now() THEN 'EXPIRED' ELSE 'ACTIVE' END",'user_id=$1','last_seen_at'),
+ 'agency.home.notifications':`SELECT id AS cursor_id,id AS "recordRef",status,updated_at AS "updatedAt",NULL::text AS message FROM ${P}notification_outbox WHERE recipient_user_id=$1 UNION ALL SELECT id,id,'BROADCAST',created_at,body FROM ${P}wave_c_broadcasts WHERE recipient_role='AGENCY' AND $1::uuid IS NOT NULL`,
+ 'agency.crew.skills':`SELECT q.id AS cursor_id,q.id AS "recordRef",q.code AS status,q.created_at AS "updatedAt" FROM ${P}worker_qualification_events q JOIN ${P}workers w ON (w.tenant_id,w.user_id)=(q.tenant_id,q.worker_user_id) WHERE w.agency_id=$1 AND q.record_kind='TRAINING_COMPLETED'`,
+ 'agency.disputes.splits':`SELECT t.id AS cursor_id,t.id AS "recordRef",t.term_kind AS status,t.created_at AS "updatedAt" FROM ${P}commercial_term_events t WHERE t.term_kind='RECOVERY_LEDGER_COMMITTED' AND ${agentBooking}`,
+ 'worker.shift.captain':`SELECT t.id AS cursor_id,t.id AS "recordRef",t.status,t.updated_at AS "updatedAt" FROM ${P}booking_team_leads t WHERE t.status='ACTIVE' AND EXISTS(SELECT 1 FROM ${P}assignments a JOIN ${P}workers w ON (w.tenant_id,w.id)=(a.tenant_id,a.worker_id) WHERE (a.tenant_id,a.booking_id)=(t.tenant_id,t.booking_id) AND a.status='ACCEPTED' AND w.user_id=$1)`,
+ 'admin.approvals.history':`SELECT p.id AS cursor_id,p.id AS "recordRef",d.decision AS status,d.created_at AS "updatedAt" FROM ${P}wave_c_review_proposals p JOIN ${P}wave_c_review_decisions d ON (d.tenant_id,d.proposal_id)=(p.tenant_id,p.id) WHERE p.surface='ADMIN' AND ${admin}`,
+ 'buyer.approvals.history':`SELECT p.id AS cursor_id,p.id AS "recordRef",d.decision AS status,d.created_at AS "updatedAt" FROM ${P}wave_c_review_proposals p JOIN ${P}wave_c_review_decisions d ON (d.tenant_id,d.proposal_id)=(p.tenant_id,p.id) WHERE p.surface='BUYER' AND p.property_id=(SELECT property_id FROM ${P}users WHERE id=$1)`,
+};
+export function batch2ReadSql(c:WaveCContract){const query=batch2Reads[c.id];if(!query)return undefined;const key=c.fields.find(f=>f.key.endsWith('_status'))?.key;if(!key||!/^[a-z_]+$/.test(key))throw new Error('Invalid read projection');return `SELECT cursor_id,"recordRef",status AS "${key}","updatedAt"${c.fields.filter(f=>!['recordRef','updatedAt',key].includes(f.key)).map(f=>{if(!/^[A-Za-z_]+$/.test(f.key))throw new Error('Invalid projection');return ',"'+f.key+'"';}).join('')} FROM (${query}) scoped`;}
+
+// Aggregate bands use individual subjects (distinct bookings/workers), never row-count proxies for anonymity.
+const bookings=(scope:string)=>`SELECT count(*)::int AS cohort, count(*) FILTER(WHERE fulfilled>=headcount)::text AS n, count(*)::text AS denominator FROM (SELECT b.id,b.headcount,(SELECT count(*) FROM ${P}assignments a WHERE (a.tenant_id,a.booking_id)=(b.tenant_id,b.id) AND a.status='ACCEPTED') AS fulfilled FROM ${P}bookings b WHERE b.status='CLOSED' AND b.ends_at>=now()-interval '30 days' AND ${scope}) s`;
+export const batch2Metrics:Record<string,{sql:string;mode:'count'|'ratio'|'money'}>={
+ 'admin.reports.attendance-sla':{sql:`SELECT count(DISTINCT a.worker_id)::int AS cohort,count(*) FILTER(WHERE EXISTS(SELECT 1 FROM ${P}attendance_events e WHERE (e.tenant_id,e.assignment_id)=(a.tenant_id,a.id) AND e.event_type='CHECK_IN' AND e.recorded_at<=b.starts_at))::text AS n,count(*)::text AS denominator FROM ${P}assignments a JOIN ${P}bookings b ON (b.tenant_id,b.id)=(a.tenant_id,a.booking_id) WHERE a.status='ACCEPTED' AND b.status='CLOSED' AND b.ends_at>=now()-interval '30 days' AND ${admin}`,mode:'ratio'},
+ 'admin.adapters.payments':{sql:`SELECT count(DISTINCT worker_id)::int AS cohort,count(*) FILTER(WHERE status='PAID')::text AS n,count(*)::text AS denominator FROM ${P}worker_payout_trackers WHERE ${admin} AND created_at>=now()-interval '30 days'`,mode:'ratio'},
+ 'agency.reliability.variance':{sql:`SELECT count(*)::int AS cohort,count(*) FILTER(WHERE b.headcount<>verified)::text AS n,count(*)::text AS denominator FROM (SELECT b.id,b.headcount,(SELECT count(DISTINCT a.worker_id) FROM ${P}assignments a JOIN ${P}workers w ON (w.tenant_id,w.id)=(a.tenant_id,a.worker_id) WHERE (a.tenant_id,a.booking_id)=(b.tenant_id,b.id) AND w.agency_id=$1 AND EXISTS(SELECT 1 FROM ${P}attendance_events e WHERE (e.tenant_id,e.assignment_id)=(a.tenant_id,a.id) AND e.event_type='CHECK_OUT')) AS verified FROM ${P}bookings b WHERE b.status='CLOSED' AND b.ends_at>=now()-interval '30 days' AND EXISTS(SELECT 1 FROM ${P}shift_quotes q WHERE (q.tenant_id,q.booking_id)=(b.tenant_id,b.id) AND q.agency_user_id=$1 AND q.status='ACCEPTED')) b`,mode:'ratio'},
+ 'admin.reports.fill-rate':{sql:bookings(admin),mode:'ratio'},
+ 'buyer.disputes.patterns':{sql:`SELECT count(DISTINCT b.id)::int AS cohort,count(DISTINCT d.booking_id)::text AS n FROM ${P}bookings b LEFT JOIN ${P}dispute_cases d ON (d.tenant_id,d.booking_id)=(b.tenant_id,b.id) WHERE b.buyer_user_id=$1 AND b.created_at>=now()-interval '30 days'`,mode:'count'},
+ 'admin.reports.dispute-ratios':{sql:`SELECT count(DISTINCT b.id)::int AS cohort,count(DISTINCT d.booking_id)::text AS n,count(DISTINCT b.id)::text AS denominator FROM ${P}bookings b LEFT JOIN ${P}dispute_cases d ON (d.tenant_id,d.booking_id)=(b.tenant_id,b.id) WHERE ${admin} AND b.created_at>=now()-interval '30 days'`,mode:'ratio'},
+ 'agency.reliability.metrics':{sql:bookings(`EXISTS(SELECT 1 FROM ${P}shift_quotes q WHERE (q.tenant_id,q.booking_id)=(b.tenant_id,b.id) AND q.agency_user_id=$1 AND q.status='ACCEPTED')`),mode:'ratio'},
+ 'buyer.analytics.overtime':{sql:`SELECT count(DISTINCT b.id)::int AS cohort,count(DISTINCT b.id) FILTER(WHERE o.extra_minutes>0 AND o.status='APPROVED')::text AS n FROM ${P}bookings b LEFT JOIN ${P}overtime_adjustments o ON (o.tenant_id,o.booking_id)=(b.tenant_id,b.id) WHERE b.buyer_user_id=$1 AND b.created_at>=now()-interval '30 days'`,mode:'count'},
+ 'worker.earnings.history':{sql:`SELECT count(DISTINCT booking_id)::int AS cohort,count(DISTINCT booking_id)::text AS n FROM ${P}finance_worker_pay_terms WHERE worker_id=$1`,mode:'count'},
+};
+const groupedMetricIds=['admin.command.city-board','admin.reports.board-pack','buyer.analytics.spend','buyer.analytics.role-mix','buyer.agencies.scorecards'] as const;
+function countBand(n:bigint,cohort:number){return cohort===0?'UNKNOWN':cohort<5||n<5n?'SUPPRESSED':n<10n?'5-9':n<20n?'10-19':'20+';}
+function ratioBand(n:bigint,d:bigint,cohort:number){if(cohort===0)return 'UNKNOWN';if(cohort<5||d<5n||n<5n||d-n<5n)return 'SUPPRESSED';const pct=n*100n/d;return pct<25n?'0-24%':pct<50n?'25-49%':pct<75n?'50-74%':'75-100%';}
+export async function readBatch2GroupedMetric(db:PoolClient,id:string,actor:string){
+ if(!(groupedMetricIds as readonly string[]).includes(id))return undefined;
+ let buckets:{label:string;band:string}[]=[];
+ if(id==='admin.command.city-board'){
+  // Latest precomputed k-safe source bucket per city; never sum overlapping cohort snapshots.
+  const r=await db.query(`SELECT DISTINCT ON(city_code) city_code,cohort_size,metric_numerator::text AS n,metric_denominator::text AS d FROM ${P}report_source_events WHERE source_domain='FILL_RATE' AND surface='ADMIN' AND ${admin} AND city_code ~ '^[A-Z]{2,16}$' AND metric_date>=current_date-30 ORDER BY city_code,metric_date DESC,created_at DESC LIMIT 100`,[actor]);
+  buckets=r.rows.map(q=>({label:q.city_code,band:q.n===null||q.d===null?'UNKNOWN':ratioBand(BigInt(q.n),BigInt(q.d),q.cohort_size)}));
+ }else if(id==='admin.reports.board-pack'){
+  for(const [label,metric] of [['FILL_RATE','admin.reports.fill-rate'],['ATTENDANCE_SLA','admin.reports.attendance-sla'],['DISPUTE_RATIO','admin.reports.dispute-ratios']] as const){const m=await readBatch2Metric(db,metric,actor);if(m)buckets.push({label,band:m.band});}
+ }else if(id==='buyer.analytics.spend'){
+  const q=(await db.query(`SELECT count(DISTINCT booking_id)::int AS cohort,coalesce(sum(total_paise),0)::text AS n FROM ${P}gst_invoices WHERE org_user_id=$1 AND issue_date>=current_date-30`,[actor])).rows[0];
+  const n=BigInt(q.n);buckets=[{label:'ACTUAL_INVOICED',band:q.cohort===0?'UNKNOWN':q.cohort<5?'SUPPRESSED':n<1000000n?'INR_LT_10K':n<10000000n?'INR_10K_100K':n<100000000n?'INR_100K_1M':'INR_GE_1M'},{label:'BUDGET',band:'UNKNOWN'}];
+ }else if(id==='buyer.analytics.role-mix'){
+  const q=await db.query(`SELECT b.role_code AS label,count(DISTINCT a.worker_id)::int AS cohort,coalesce(sum(extract(epoch FROM (a.scheduled_end_at-a.scheduled_start_at)))/3600,0)::bigint::text AS n FROM ${P}assignments a JOIN ${P}bookings b ON (b.tenant_id,b.id)=(a.tenant_id,a.booking_id) WHERE b.buyer_user_id=$1 AND a.status='ACCEPTED' AND b.ends_at>=now()-interval '30 days' AND b.status='CLOSED' AND b.role_code ~ '^[A-Z_]{2,40}$' AND a.scheduled_start_at IS NOT NULL AND a.scheduled_end_at>=a.scheduled_start_at GROUP BY b.role_code ORDER BY b.role_code LIMIT 100`,[actor]);
+  buckets=q.rows.map(r=>({label:r.label,band:countBand(BigInt(r.n),r.cohort)}));
+ }else if(id==='buyer.agencies.scorecards'){
+  const q=await db.query(`SELECT q.agency_user_id AS agency,count(DISTINCT b.id)::int AS cohort,count(DISTINCT b.id) FILTER(WHERE (SELECT count(*) FROM ${P}assignments a JOIN ${P}workers w ON (w.tenant_id,w.id)=(a.tenant_id,a.worker_id) WHERE (a.tenant_id,a.booking_id)=(b.tenant_id,b.id) AND a.status='ACCEPTED' AND w.agency_id=q.agency_user_id)>=q.headcount)::text AS n FROM ${P}shift_quotes q JOIN ${P}bookings b ON (b.tenant_id,b.id)=(q.tenant_id,q.booking_id) WHERE b.buyer_user_id=$1 AND b.status='CLOSED' AND b.ends_at>=now()-interval '30 days' AND q.status='ACCEPTED' GROUP BY q.agency_user_id ORDER BY q.agency_user_id LIMIT 100`,[actor]);
+  buckets=q.rows.map(r=>({label:'AG-'+String(r.agency).slice(0,8).toUpperCase(),band:ratioBand(BigInt(r.n),BigInt(r.cohort),r.cohort)}));
+ }
+ return {band:'UNKNOWN',asOf:new Date().toISOString(),buckets};
+}
+export async function readBatch2Metric(db:PoolClient,id:string,actor:string):Promise<{band:string;asOf:string;buckets?:{label:string;band:string}[]}|undefined>{
+ const grouped=await readBatch2GroupedMetric(db,id,actor);if(grouped)return grouped;
+ const spec=batch2Metrics[id];if(!spec)return undefined;
+ const r=(await db.query(spec.sql,[actor])).rows[0];const n=BigInt(r.n),cohort=r.cohort;
+ let band='UNKNOWN';
+ if(cohort>0&&cohort<5)band='SUPPRESSED';
+ else if(cohort>=5){if(spec.mode==='ratio'){const d=BigInt(r.denominator);if(d>=5n&&n>=5n&&d-n>=5n){const pct=n*100n/d;band=pct<25n?'0-24%':pct<50n?'25-49%':pct<75n?'50-74%':'75-100%';}else band='SUPPRESSED';}
+ else band=n<5n?'SUPPRESSED':n<10n?'5-9':n<20n?'10-19':'20+';}
+ return {band,asOf:new Date().toISOString()};
+}
+
+export const queueIds=Object.keys(BATCH2_QUEUE_FIELDS);
+// Explicit workflow targets; approval is a local reviewed proposal, never external settlement.
+// Each query retrieves the current authoritative source value and version for evidence and CAS.
+const targets:Record<string,string>={
+ 'admin.approvals.rate-cards':`SELECT quoted_rate_paise::text AS prior,row_version AS version,NULL::uuid AS property FROM ${P}shift_quotes WHERE id=$1 AND status IN ('DRAFT','SENT') AND $2::uuid IS NOT NULL`,
+ 'admin.approvals.credit-limits':`SELECT NULL::text AS prior,1 AS version,NULL::uuid AS property FROM ${P}users WHERE id=$1 AND role='BUYER' AND active AND $2::uuid IS NOT NULL`,
+ 'admin.approvals.payout-releases':`SELECT gross_amount_paise::text AS prior,1 AS version,NULL::uuid AS property FROM ${P}worker_payout_trackers WHERE id=$1 AND status='FAILED' AND $2::uuid IS NOT NULL`,
+ 'admin.approvals.waivers':`SELECT total_paise::text AS prior,1 AS version,NULL::uuid AS property FROM ${P}gst_invoices WHERE id=$1 AND $2::uuid IS NOT NULL`,
+ 'admin.finance.month-close':`SELECT to_state AS prior,1 AS version,NULL::uuid AS property FROM ${P}finance_period_events e WHERE e.id=$1 AND e.to_state='RECONCILED' AND $2::uuid IS NOT NULL AND NOT EXISTS(SELECT 1 FROM ${P}finance_period_events n WHERE n.tenant_id=e.tenant_id AND n.period_month=e.period_month AND (n.created_at,n.id)>(e.created_at,e.id))`,
+ 'admin.compliance.certifications':`SELECT evidence_sha256 AS prior,1 AS version,NULL::uuid AS property FROM ${P}governance_evidence_events WHERE id=$1 AND event_kind='EVIDENCE_ATTESTED' AND $2::uuid IS NOT NULL`,
+ 'admin.disputes.arbitration':`SELECT status AS prior,row_version AS version,NULL::uuid AS property FROM ${P}dispute_cases WHERE id=$1 AND status='ARBITRATION' AND $2::uuid IS NOT NULL`,
+ 'admin.compliance.retention':`SELECT status AS prior,row_version AS version,NULL::uuid AS property FROM ${P}dpdp_requests WHERE id=$1 AND NOT legal_hold AND $2::uuid IS NOT NULL`,
+ 'admin.tenants.provisioning':`SELECT status AS prior,row_version AS version,NULL::uuid AS property FROM ${P}tenant_lifecycle_records WHERE id=$1 AND status='PROVISIONED' AND $2::uuid IS NOT NULL`,
+ 'admin.tenants.rollouts':`SELECT CASE WHEN enabled THEN 'ON' ELSE 'OFF' END AS prior,row_version AS version,NULL::uuid AS property FROM ${P}tenant_feature_flags WHERE id=$1 AND $2::uuid IS NOT NULL`,
+ 'admin.access.mfa-policy':`SELECT role AS prior,1 AS version,NULL::uuid AS property FROM ${P}users WHERE id=$1 AND role IN ('ADMIN','BUYER') AND active AND $2::uuid IS NOT NULL`,
+ 'buyer.approvals.early-release':`SELECT to_char(b.ends_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS prior,b.row_version AS version,b.property_id AS property FROM ${P}bookings b JOIN ${P}users u ON u.tenant_id=b.tenant_id AND u.id=$2 AND u.property_id=b.property_id WHERE b.id=$1 AND b.status IN ('ALLOCATED','IN_PROGRESS')`,
+ 'buyer.approvals.break-rules':`SELECT b.status AS prior,b.row_version AS version,b.property_id AS property FROM ${P}bookings b JOIN ${P}users u ON u.tenant_id=b.tenant_id AND u.id=$2 AND u.property_id=b.property_id WHERE b.id=$1 AND b.status IN ('ALLOCATED','IN_PROGRESS')`,
+ 'buyer.approvals.headcount-edits':`SELECT b.headcount::text AS prior,b.row_version AS version,b.property_id AS property FROM ${P}bookings b JOIN ${P}users u ON u.tenant_id=b.tenant_id AND u.id=$2 AND u.property_id=b.property_id WHERE b.id=$1 AND b.status='OPEN'`,
+};
+export async function queueRead(db:PoolClient,id:string,actor:string){
+ const q=await db.query(`SELECT p.id,coalesce(d.version,1) AS version,p.maker_id=$1 AS "makerIsCurrentUser",p.reason AS description,coalesce(d.decision,'PENDING') AS status,p.target_id AS "disputeRef",d.reason,p.prior_value AS "priorValue",p.requested_value AS "requestedValue",p.amount_paise::text AS amount_paise FROM ${P}wave_c_review_proposals p LEFT JOIN ${P}wave_c_review_decisions d ON (d.tenant_id,d.proposal_id)=(p.tenant_id,p.id) WHERE p.destination_id=$2 AND (p.surface='ADMIN' OR p.property_id=(SELECT property_id FROM ${P}users WHERE id=$1)) ORDER BY p.created_at DESC,p.id DESC LIMIT 100`,[actor,id]);return q.rows;
+}
+type ReviewResult={subject:string;status:string;v:number};
+export async function queueCreate(db:PoolClient,c:WaveCContract,actor:string,tenant:string,payload:Record<string,unknown>,safe:(v:unknown)=>string):Promise<ReviewResult>{
+ const spec=BATCH2_QUEUE_FIELDS[c.id];if(!spec||Object.keys(payload).sort().join(',')!=='reason,targetRef,value')return fail(422,'INVALID_FIELDS');
+ const target=String(payload.targetRef);if(!STRICT_UUID_REGEX.test(target))return fail(422,'INVALID_REFERENCE');
+ const reason=safe(payload.reason);if(reason.length<3)return fail(422,'INVALID_REASON');const raw=payload.value;
+ let value:string|null=null,amount:string|null=null;
+ if(spec.kind==='paise'){if(!paiseSchema.safeParse(raw).success)return fail(422,'INVALID_PAISE');amount=String(raw);if(BigInt(amount)===0n)return fail(422,'INVALID_PAISE');}
+ else if(spec.kind==='count'){if(typeof raw!=='number'||!Number.isInteger(raw)||raw<(spec.min??1)||raw>(spec.max??1000))return fail(422,'INVALID_QUANTITY');value=String(raw);}
+ else{if(typeof raw!=='string'||!spec.options?.includes(raw))return fail(422,'INVALID_OPTION');value=raw;}
+ if(!targets[c.id])return fail(503,'BINDING_NOT_IMPLEMENTED');
+ const t=(await db.query(targets[c.id],[target,actor])).rows[0];if(!t)return fail(404,'NOT_FOUND');
+ if(c.id==='admin.approvals.waivers'&&BigInt(amount!)>BigInt(t.prior))return fail(422,'AMOUNT_EXCEEDS_INVOICE');
+ if(c.id==='admin.approvals.payout-releases'&&amount!==t.prior)return fail(422,'PAYOUT_AMOUNT_MISMATCH');
+ const subject=randomUUID();
+ await db.query(`INSERT INTO ${P}wave_c_review_proposals(tenant_id,id,destination_id,surface,target_id,property_id,maker_id,source_version,prior_value,requested_value,amount_paise,reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,[tenant,subject,c.id,c.surface,target,t.property,actor,t.version,t.prior,value,amount,reason]);
+ return {subject,status:'PENDING',v:1};
+}
+export async function queueDecide(db:PoolClient,c:WaveCContract,actor:string,tenant:string,proposal:string,expectedVersion:number,payload:Record<string,unknown>,safe:(v:unknown)=>string,consume:()=>Promise<{grantHash:string;intent:string}>):Promise<ReviewResult>{
+ await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['wave-c-batch2-review:'+tenant+':'+proposal]);
+ const p=(await db.query(`SELECT * FROM ${P}wave_c_review_proposals WHERE id=$1 AND destination_id=$2 AND (surface='ADMIN' OR property_id=(SELECT property_id FROM ${P}users WHERE id=$3))`,[proposal,c.id,actor])).rows[0];
+ if(!p)return fail(404,'NOT_FOUND');if(p.maker_id===actor)return fail(403,'SELF_APPROVAL_FORBIDDEN');
+ if(expectedVersion!==1||payload.version!==1||(await db.query(`SELECT 1 FROM ${P}wave_c_review_decisions WHERE proposal_id=$1`,[proposal])).rowCount)return fail(409,'STALE_VERSION');
+ if(Object.keys(payload).sort().join(',')!=='decision,reason,version'||!['APPROVED','REJECTED'].includes(String(payload.decision)))return fail(422,'INVALID_DECISION');
+ const reason=safe(payload.reason);if(reason.length<3)return fail(422,'INVALID_REASON');
+ const t=(await db.query(targets[c.id],[p.target_id,actor])).rows[0];if(!t||t.version!==p.source_version||t.prior!==p.prior_value)return fail(409,'SOURCE_CHANGED');
+ const {grantHash,intent}=await consume();
+ await db.query(`INSERT INTO ${P}wave_c_review_decisions(tenant_id,proposal_id,maker_id,checker_id,version,decision,reason,grant_hash,intent_digest) VALUES($1,$2,$3,$4,2,$5,$6,$7,$8)`,[tenant,proposal,p.maker_id,actor,payload.decision,reason,grantHash,intent]);
+ return {subject:proposal,status:String(payload.decision),v:2};
+}
+
+export const batch2Intakes=[
+ 'admin.command.broadcasts','buyer.home.quick-rebook','buyer.gate.uniform-check','buyer.compliance.safety','agency.leads.checklists',
+ 'buyer.disputes.appeals','agency.disputes.evidence','worker.appeals.evidence','agency.onboarding.bank',
+ 'worker.schedule.cancellation','worker.safety.check-in','worker.account.data-copy','worker.account.help','agency.crew.csv-import','agency.leads.communications','agency.settlements.exports','worker.safety.emergency','worker.safety.training'
+] as const;
+export const batch2Preferences=['buyer.settings.profile','agency.settings.profile','worker.account.profile','agency.onboarding.service-cities','buyer.venues.check-in-rules','buyer.venues.walkthrough','buyer.venues.assets','buyer.agencies.preferences','agency.settings.templates','agency.reliability.actions','buyer.settings.integrations'] as const;
+const protocol:Record<string,string>={'buyer.venues.check-in-rules':'CHECK_IN','buyer.venues.walkthrough':'WALKTHROUGH','buyer.venues.assets':'ENTRY_PASS'};
+const findWorkerBooking=`SELECT b.id,b.starts_at::date::text AS shift_date FROM ${P}bookings b JOIN ${P}assignments a ON (a.tenant_id,a.booking_id)=(b.tenant_id,b.id) JOIN ${P}workers w ON (w.tenant_id,w.id)=(a.tenant_id,a.worker_id) WHERE b.id=$1 AND w.user_id=$2 AND a.status='ACCEPTED'`;
+function ref(v:unknown){if(typeof v!=='string'||!STRICT_UUID_REGEX.test(v))return fail(422,'INVALID_REFERENCE');return v;}
+function choice(v:unknown,opts:readonly string[]){if(typeof v!=='string'||!opts.includes(v))return fail(422,'INVALID_OPTION');return v;}
+async function city(db:PoolClient,v:unknown){if(typeof v!=='string'||!/^[A-Z]{2,16}$/.test(v))return fail(422,'INVALID_CITY');if(!(await db.query(`SELECT 1 FROM ${P}city_launch_configs WHERE city_code=$1 AND launch_enabled`,[v])).rowCount)return fail(422,'CITY_NOT_CONFIGURED');return v;}
+export async function batch2Intake(db:PoolClient,c:WaveCContract,actor:string,tenant:string,subject:string,p:Record<string,unknown>,key:string,safe:(v:unknown)=>string):Promise<string>{
+ const id=c.id;
+ if(id==='admin.command.broadcasts'){
+  await db.query(`INSERT INTO ${P}wave_c_broadcasts(tenant_id,id,author_id,recipient_role,body) VALUES($1,$2,$3,$4,$5)`,[tenant,subject,actor,choice(p.recipientRole,['BUYER','AGENCY']),safe(p.safeSummary)]);return 'SAVED';
+ }
+ if(id==='buyer.home.quick-rebook'){
+  const src=ref(p.recordRef),day=String(p.shiftDate);if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||day<=new Date().toISOString().slice(0,10))return fail(422,'INVALID_SHIFT_DATE');
+  // Clone staffing need only; never copy previous assignments or payment terms.
+  const r=await db.query(`INSERT INTO ${P}bookings(tenant_id,id,buyer_user_id,property_id,title,role_code,headcount,starts_at,ends_at,status,venue_config_id) SELECT tenant_id,$1,buyer_user_id,property_id,'Recurring staffing request',role_code,headcount,($3::date+(starts_at AT TIME ZONE 'Asia/Kolkata')::time) AT TIME ZONE 'Asia/Kolkata',(($3::date+(starts_at AT TIME ZONE 'Asia/Kolkata')::time) AT TIME ZONE 'Asia/Kolkata')+(ends_at-starts_at),'OPEN',venue_config_id FROM ${P}bookings WHERE id=$2 AND buyer_user_id=$4 AND status<>'CANCELLED'`,[subject,src,day,actor]);if(!r.rowCount)return fail(404,'NOT_FOUND');return 'OPEN';
+ }
+ if(['buyer.gate.uniform-check','buyer.compliance.safety','agency.leads.checklists'].includes(id)){
+  const booking=ref(p.recordRef),kind=id==='buyer.gate.uniform-check'?'UNIFORM':id==='buyer.compliance.safety'?'VENUE_SAFETY':'AGENCY_BRIEFING';
+  const predicate=c.surface==='BUYER'?'t.buyer_user_id=$1':`EXISTS(SELECT 1 FROM ${P}assignments a JOIN ${P}workers w ON (w.tenant_id,w.id)=(a.tenant_id,a.worker_id) WHERE (a.tenant_id,a.booking_id)=(t.tenant_id,t.id) AND w.agency_id=$1)`;
+  if(!(await db.query(`SELECT 1 FROM ${P}bookings t WHERE t.id=$2 AND ${predicate} AND t.status IN ('OPEN','ALLOCATED','IN_PROGRESS')`,[actor,booking])).rowCount)return fail(404,'NOT_FOUND');
+  await db.query(`INSERT INTO ${P}wave_c_booking_checks(tenant_id,id,booking_id,actor_id,check_kind,outcome,note) VALUES($1,$2,$3,$4,$5,$6,$7)`,[tenant,subject,booking,actor,kind,choice(p.checkOutcome,['PASS','FAIL','NOT_READY']),safe(p.safeSummary)]);return 'LOGGED';
+ }
+ if(['buyer.disputes.appeals','agency.disputes.evidence','worker.appeals.evidence'].includes(id)){
+  const target=ref(p.recordRef),digest=String(p.evidenceDigest),summary=safe(p.safeSummary);if(!/^[0-9a-f]{64}$/.test(digest))return fail(422,'INVALID_DIGEST');
+  const worker=c.surface==='WORKER';
+  const sql=worker?`SELECT 1 FROM ${P}worker_appeals WHERE id=$2 AND worker_user_id=$1 AND status IN ('SUBMITTED','UNDER_REVIEW')`:`SELECT 1 FROM ${P}dispute_cases t WHERE id=$2 AND status IN ('OPEN','UNDER_REVIEW','ARBITRATION') AND (${c.surface==='BUYER'?`t.opened_by_user_id=$1 OR ${scopedBooking}`:`t.opened_by_user_id=$1 OR ${agentBooking}`})`;
+  if(!(await db.query(sql,[actor,target])).rowCount)return fail(404,'NOT_FOUND');
+  const r=await db.query(`INSERT INTO ${P}wave_c_dispute_evidence(tenant_id,id,dispute_id,appeal_id,actor_id,digest_sha256,note) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,[tenant,subject,worker?null:target,worker?target:null,actor,digest,summary]);
+  if(!r.rowCount)return fail(409,'EVIDENCE_ALREADY_RECORDED');
+  if(!worker)await db.query(`INSERT INTO ${P}dispute_events(tenant_id,dispute_id,actor_user_id,event_type,note) VALUES($1,$2,$3,'EVIDENCE_ATTACHED','Evidence digest registered')`,[tenant,target,actor]);
+  return 'LOGGED';
+ }
+ if(id==='agency.onboarding.bank'){
+  const profile=ref(p.recordRef),masked=String(p.bankRefMasked);if(!/^\*{4}[A-Z0-9]{4}$/.test(masked))return fail(422,'MASKED_BANK_REFERENCE_REQUIRED');
+  if(!(await db.query(`SELECT 1 FROM ${P}onboarding_profiles WHERE id=$1 AND user_id=$2 AND profile_kind='AGENCY'`,[profile,actor])).rowCount)return fail(404,'NOT_FOUND');
+  await db.query(`INSERT INTO ${P}wave_c_bank_change_requests(tenant_id,id,agency_id,profile_id,bank_ref_masked) VALUES($1,$2,$3,$4,$5)`,[tenant,subject,actor,profile,masked]);return 'PENDING_PROVIDER';
+ }
+ if(id==='worker.schedule.cancellation'||id==='worker.safety.check-in'){
+  const booking=ref(id==='worker.schedule.cancellation'?p.bookingId:p.recordRef),b=(await db.query(findWorkerBooking,[booking,actor])).rows[0];if(!b)return fail(404,'NOT_FOUND');
+  const cityCode=await city(db,p.cityCode),cancel=id==='worker.schedule.cancellation';
+  if(cancel&&p.shiftDate!==b.shift_date)return fail(422,'SHIFT_DATE_MISMATCH');
+  await db.query(`INSERT INTO ${P}worker_availability_events(tenant_id,id,worker_user_id,event_kind,shift_date,window_code,city_code,is_available,safe_note,booking_id,idempotency_key) VALUES($1,$2,$3,$4,$5,'ANY',$6,$7,$8,$9,$10)`,[tenant,subject,actor,cancel?'CANCELLATION_ACK':'SAFE_RETURN_NOTE',b.shift_date,cityCode,!cancel,cancel?'Cancellation notice acknowledged':safe(p.safeSummary),booking,key]);return 'LOGGED';
+ }
+ if(id==='agency.settlements.exports'){
+  const from=String(p.fromDate),to=String(p.toDate);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||to<from||Date.parse(to)-Date.parse(from)>92*86400000)return fail(422,'INVALID_EXPORT_WINDOW');
+  const rows=(await db.query(`SELECT id,issue_date::text AS date,taxable_paise::text AS taxable,gst_paise::text AS tax,total_paise::text AS total FROM ${P}gst_invoices WHERE org_user_id=$1 AND issue_date BETWEEN $2::date AND $3::date ORDER BY issue_date,id LIMIT 501`,[actor,from,to])).rows;
+  if(rows.length>500)return fail(422,'EXPORT_WINDOW_TOO_LARGE');
+  const csv='invoice_ref,issue_date,taxable_paise,gst_paise,total_paise\n'+rows.map(r=>[r.id,r.date,r.taxable,r.tax,r.total].join(',')).join('\n')+'\n';
+  await db.query(`INSERT INTO ${P}wave_c_settlement_exports(tenant_id,id,agency_id,from_date,to_date,row_count,csv_body,digest_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[tenant,subject,actor,from,to,rows.length,csv,createHash('sha256').update(csv).digest('hex')]);return 'SAVED';
+ }
+ if(id==='agency.crew.csv-import'){
+  const csv=String(p.rosterCsv);const rows=csv.trim().split(/\r?\n/);if(rows.length>100||rows.length<1)return fail(422,'INVALID_ROSTER_SIZE');
+  const seen=new Set<string>();await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['wave-c-roster:'+tenant+':'+actor]);
+  for(const line of rows){const match=line.match(/^([A-Z]{2,4}-[A-F0-9]{4,6}),(BANQUET_SERVER|STEWARD|KITCHEN_HELPER|HOUSEKEEPING|CAPTAIN),([1-9][0-9]{0,2})$/);
+   if(!match||seen.has(match[1]))return fail(422,'INVALID_MASKED_ROSTER_ROW');seen.add(match[1]);
+   if((await db.query(`SELECT 1 FROM ${P}agency_standby_pool WHERE owner_agency_id=$1 AND worker_label_masked=$2`,[actor,match[1]])).rowCount)return fail(409,'ROSTER_ALIAS_EXISTS');
+   await db.query(`INSERT INTO ${P}agency_standby_pool(tenant_id,id,owner_agency_id,worker_label_masked,role_name,priority_rank,availability_status) VALUES($1,$2,$3,$4,$5,$6,'READY')`,[tenant,randomUUID(),actor,match[1],match[2],parseInt(match[3],10)]);
+  }
+  await db.query(`INSERT INTO ${P}roster_import_batches(tenant_id,id,agency_user_id,total_rows,accepted_rows,rejected_rows,accepted_aliases,status) VALUES($1,$2,$3,$4,$4,0,$5::jsonb,'COMPLETED')`,[tenant,subject,actor,rows.length,JSON.stringify([...seen])]);return 'SAVED';
+ }
+ if(id==='agency.leads.communications'){
+  const booking=ref(p.recordRef),summary=safe(p.safeSummary);
+  if(!(await db.query(`SELECT 1 FROM ${P}bookings b WHERE b.id=$1 AND EXISTS(SELECT 1 FROM ${P}assignments a JOIN ${P}workers w ON (w.tenant_id,w.id)=(a.tenant_id,a.worker_id) WHERE (a.tenant_id,a.booking_id)=(b.tenant_id,b.id) AND w.agency_id=$2) AND b.status IN ('ALLOCATED','IN_PROGRESS')`,[booking,actor])).rowCount)return fail(404,'NOT_FOUND');
+  await db.query(`INSERT INTO ${P}wave_c_handover_notes(tenant_id,id,booking_id,author_id,kind,note) VALUES($1,$2,$3,$4,'AGENCY_HANDOVER',$5)`,[tenant,subject,booking,actor,summary]);return 'SAVED';
+ }
+ if(id==='worker.safety.emergency'){
+  const booking=ref(p.recordRef),zone=choice(p.coarseZone,['SERVICE_GATE','BANQUET_HALL','KITCHEN','STAFF_AREA','OTHER']);
+  if(!(await db.query(findWorkerBooking,[booking,actor])).rowCount)return fail(404,'NOT_FOUND');
+  await db.query(`INSERT INTO ${P}sos_events(id,tenant_id,worker_user_id,booking_id,coarse_zone,status,idempotency_key) VALUES($1,$2,$3,$4,$5,'TRIGGERED',$6)`,[subject,tenant,actor,booking,zone,key]);return 'LOGGED';
+ }
+ if(id==='worker.safety.training'){
+  const code=choice(p.trainingCode,['MANUAL_HANDLING','FOOD_HYGIENE','FIRE_SAFETY']);
+  if(p.acknowledged!==true)return fail(422,'ACKNOWLEDGMENT_REQUIRED');
+  await db.query(`INSERT INTO ${P}worker_qualification_events(tenant_id,id,worker_user_id,record_kind,code,status,idempotency_key) VALUES($1,$2,$3,'TRAINING_COMPLETED',$4,'ACKNOWLEDGED',$5)`,[tenant,subject,actor,code,key]);return 'LOGGED';
+ }
+ if(id==='worker.account.data-copy'){
+  await db.query(`INSERT INTO ${P}dpdp_requests(id,tenant_id,requester_user_id,request_kind,reason_note) VALUES($1,$2,$3,'EXPORT',$4)`,[subject,tenant,actor,safe(p.safeSummary)]);
+  await db.query(`INSERT INTO ${P}dpdp_request_outcomes(tenant_id,request_id,actor_user_id,outcome_status,summary) VALUES($1,$2,$3,'REQUESTED','Data access requested')`,[tenant,subject,actor]);return 'OPENED';
+ }
+ if(id==='worker.account.help'){
+  const summary=safe(p.safeSummary);if(summary.length<3)return fail(422,'INVALID_SUMMARY');
+  await db.query(`INSERT INTO ${P}support_ticket_events(tenant_id,id,worker_user_id,ticket_ref,category,event_kind,actor_role,safe_summary,idempotency_key) VALUES($1,$2,$3,$4,$5,'OPENED','WORKER',$6,$7)`,[tenant,subject,actor,'WKSUP-'+subject.slice(0,8).toUpperCase(),choice(p.supportCategory,['SHIFT_REPORTING','SCAN_FALLBACK','SAFETY_HELP','FAQ_ESCALATION']),summary,key]);return 'OPENED';
+ }
+ return fail(503,'BINDING_NOT_IMPLEMENTED');
+}
+async function property(db:PoolClient,actor:string){const p=(await db.query(`SELECT property_id FROM ${P}users WHERE id=$1 AND role='BUYER' AND active`,[actor])).rows[0]?.property_id;if(!p)return fail(403,'PROPERTY_REQUIRED');return p as string;}
+export async function batch2PrefRead(db:PoolClient,c:WaveCContract,actor:string){
+ let row;
+ if(c.id==='buyer.settings.profile'||c.id==='agency.settings.profile'){row=(await db.query(`SELECT row_version AS version,CASE WHEN atithi_product_v1.wave_c_safe_note(org_label) THEN org_label ELSE 'REVIEW_REQUIRED' END AS "orgLabel",CASE WHEN tax_ref_masked ~ '^GST-[A-Z0-9]{4}$' THEN tax_ref_masked ELSE 'NOT-SET' END AS "taxRefMasked" FROM ${P}onboarding_profiles WHERE user_id=$1 AND profile_kind=$2`,[actor,c.surface])).rows[0];}
+ else if(c.id==='worker.account.profile'){row=(await db.query(`SELECT version_no AS version,preferred_city AS "preferredCity",preferred_role AS "preferredRole" FROM ${P}user_preference_versions WHERE user_id=$1 ORDER BY version_no DESC LIMIT 1`,[actor])).rows[0];}
+ else if(c.id==='buyer.agencies.preferences'){row=(await db.query(`SELECT version,agency_id AS "agencyRef",role_code AS "roleCode",priority FROM ${P}wave_c_partner_rank_versions WHERE buyer_id=$1 ORDER BY version DESC LIMIT 1`,[actor])).rows[0];}
+ else if(c.id==='agency.settings.templates'){row=(await db.query(`SELECT version,role_code AS "roleCode",headcount FROM ${P}wave_c_crew_mix_versions WHERE agency_id=$1 ORDER BY version DESC LIMIT 1`,[actor])).rows[0];}
+ else if(c.id==='agency.reliability.actions'){row=(await db.query(`SELECT version,metric,target_pct AS "targetPct",due_date::text AS "dueDate" FROM ${P}wave_c_reliability_target_versions WHERE agency_id=$1 ORDER BY version DESC LIMIT 1`,[actor])).rows[0];}
+ else if(c.id==='buyer.settings.integrations'){row=(await db.query(`SELECT version,booking_id AS "bookingRef",system_code AS "systemCode",external_ref AS "externalRef" FROM ${P}wave_c_booking_link_versions WHERE buyer_id=$1 ORDER BY version DESC LIMIT 1`,[actor])).rows[0];}
+ else if(c.id==='agency.onboarding.service-cities'){row=(await db.query(`SELECT version,city_code AS "cityCode" FROM ${P}wave_c_service_city_versions WHERE agency_id=$1 ORDER BY version DESC LIMIT 1`,[actor])).rows[0];}
+ else if(protocol[c.id]){row=(await db.query(`SELECT version,instruction FROM ${P}wave_c_venue_protocol_versions WHERE property_id=$1 AND protocol=$2 ORDER BY version DESC LIMIT 1`,[await property(db,actor),protocol[c.id]])).rows[0];}
+ else return fail(503,'BINDING_NOT_IMPLEMENTED');
+ if(!row)return {version:0,values:null};
+ const {version,...values}=row;return {version,values};
+}
+export async function batch2PrefWrite(db:PoolClient,c:WaveCContract,actor:string,tenant:string,p:Record<string,unknown>,expected:number,key:string,safe:(v:unknown)=>string){
+ const lockKey=c.id==='worker.account.profile'?'worker-preferences:'+actor:protocol[c.id]?'venue-protocol:'+await property(db,actor)+':'+protocol[c.id]:c.id+':'+actor;
+ await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[tenant+':'+lockKey]);
+ const current=await batch2PrefRead(db,c,actor);if(current.version!==expected)return fail(409,'STALE_VERSION');const v=expected+1;
+ if(c.id==='buyer.settings.profile'||c.id==='agency.settings.profile'){
+  const label=safe(p.orgLabel),tax=String(p.taxRefMasked);if(label.length>120||!/^GST-[A-Z0-9]{4}$/.test(tax))return fail(422,'MASKED_TAX_REFERENCE_REQUIRED');
+  if(expected===0){const inserted=await db.query(`INSERT INTO ${P}onboarding_profiles(tenant_id,user_id,profile_kind,org_label,tax_ref_masked,status) VALUES($1,$2,$3,$4,$5,'DRAFT') ON CONFLICT(tenant_id,user_id,profile_kind) DO NOTHING`,[tenant,actor,c.surface,label,tax]);if(!inserted.rowCount)return fail(409,'STALE_VERSION');}
+  else{const r=await db.query(`UPDATE ${P}onboarding_profiles SET org_label=$4,tax_ref_masked=$5,status='DRAFT',row_version=row_version+1,updated_at=now() WHERE user_id=$1 AND profile_kind=$2 AND row_version=$3`,[actor,c.surface,expected,label,tax]);if(!r.rowCount)return fail(409,'STALE_VERSION');}
+ }else if(c.id==='worker.account.profile'){
+  const preferredCity=await city(db,p.preferredCity),preferredRole=choice(p.preferredRole,['BANQUET_SERVER','STEWARD','KITCHEN_HELPER','HOUSEKEEPING','CAPTAIN','ALL']);
+  const prev=(await db.query(`SELECT locale,notify_offers,notify_reminders,notify_payouts,notify_safety FROM ${P}user_preference_versions WHERE user_id=$1 ORDER BY version_no DESC LIMIT 1`,[actor])).rows[0];
+  await db.query(`INSERT INTO ${P}user_preference_versions(tenant_id,user_id,version_no,locale,preferred_city,preferred_role,notify_offers,notify_reminders,notify_payouts,notify_safety,idempotency_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,[tenant,actor,v,prev?.locale??'en',preferredCity,preferredRole,prev?.notify_offers??false,prev?.notify_reminders??true,prev?.notify_payouts??true,prev?.notify_safety??true,key]);
+ }else if(c.id==='buyer.agencies.preferences'){
+  const agency=ref(p.agencyRef);if(!(await db.query(`SELECT 1 FROM ${P}users WHERE id=$1 AND active AND role='AGENCY'`,[agency])).rowCount)return fail(404,'NOT_FOUND');
+  await db.query(`INSERT INTO ${P}wave_c_partner_rank_versions(tenant_id,buyer_id,version,agency_id,role_code,priority) VALUES($1,$2,$3,$4,$5,$6)`,[tenant,actor,v,agency,roleCode(p.roleCode),boundedInt(p.priority,1,100)]);
+ }else if(c.id==='agency.settings.templates'){await db.query(`INSERT INTO ${P}wave_c_crew_mix_versions(tenant_id,agency_id,version,role_code,headcount) VALUES($1,$2,$3,$4,$5)`,[tenant,actor,v,roleCode(p.roleCode),boundedInt(p.headcount,1,500)]);}
+ else if(c.id==='agency.reliability.actions'){const date=futureDate(p.dueDate);await db.query(`INSERT INTO ${P}wave_c_reliability_target_versions(tenant_id,agency_id,version,metric,target_pct,due_date) VALUES($1,$2,$3,$4,$5,$6)`,[tenant,actor,v,choice(p.metric,['FILL_RATE','ATTENDANCE_SLA']),boundedInt(p.targetPct,5,100),date]);}
+ else if(c.id==='buyer.settings.integrations'){const book=ref(p.bookingRef),external=String(p.externalRef);if(!/^EXT-[A-Z0-9]{4,8}$/.test(external))return fail(422,'INVALID_EXTERNAL_REFERENCE');if(!(await db.query(`SELECT 1 FROM ${P}bookings WHERE id=$1 AND buyer_user_id=$2`,[book,actor])).rowCount)return fail(404,'NOT_FOUND');await db.query(`INSERT INTO ${P}wave_c_booking_link_versions(tenant_id,buyer_id,version,booking_id,system_code,external_ref) VALUES($1,$2,$3,$4,$5,$6)`,[tenant,actor,v,book,choice(p.systemCode,['PMS','ERP','BANQUET']),external]);}
+ else if(c.id==='agency.onboarding.service-cities'){await db.query(`INSERT INTO ${P}wave_c_service_city_versions(tenant_id,agency_id,version,city_code) VALUES($1,$2,$3,$4)`,[tenant,actor,v,await city(db,p.cityCode)]);}
+ else if(protocol[c.id]){await db.query(`INSERT INTO ${P}wave_c_venue_protocol_versions(tenant_id,property_id,buyer_id,protocol,version,instruction) VALUES($1,$2,$3,$4,$5,$6)`,[tenant,await property(db,actor),actor,protocol[c.id],v,safe(p.instruction)]);}
+ else return fail(503,'BINDING_NOT_IMPLEMENTED');
+ return v;
+}
+
+const roleCode=(v:unknown)=>choice(v,['BANQUET_SERVER','STEWARD','KITCHEN_HELPER','HOUSEKEEPING','CAPTAIN']);
+function boundedInt(v:unknown,min:number,max:number){if(typeof v!=='number'||!Number.isInteger(v)||v<min||v>max)return fail(422,'INVALID_QUANTITY');return v;}
+function futureDate(v:unknown){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v||v<=new Date().toISOString().slice(0,10))return fail(422,'INVALID_DATE');return v;}
+export async function batch2TableWrite(db:PoolClient,c:WaveCContract,actor:string,tenant:string,p:Record<string,unknown>,safe:(v:unknown)=>string,action?:{id:string;version:number;method:string}):Promise<{subject:string;status:string;v?:number}>{
+ const subject=action?.id??randomUUID(),prop=await property(db,actor);
+ if(action?.method==='submit'){
+  if(c.id!=='buyer.bookings.drafts'||Object.keys(p).length)return fail(422,'INVALID_SUBMIT');
+  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['wave-c-draft:'+tenant+':'+subject]);
+  const r=(await db.query(`SELECT d.*,t.role_code,t.duration_minutes FROM ${P}wave_c_booking_draft_versions d JOIN ${P}wave_c_booking_templates t ON (t.tenant_id,t.id)=(d.tenant_id,d.template_id) WHERE d.id=$1 AND d.buyer_id=$2 AND d.property_id=$3 ORDER BY d.version DESC LIMIT 1`,[subject,actor,prop])).rows[0];if(!r)return fail(404,'NOT_FOUND');
+  if(r.version!==action.version||(await db.query(`SELECT 1 FROM ${P}wave_c_booking_draft_submissions WHERE draft_id=$1`,[subject])).rowCount)return fail(409,'STALE_VERSION');
+  const b=randomUUID();
+  await db.query(`INSERT INTO ${P}bookings(tenant_id,id,buyer_user_id,property_id,title,role_code,headcount,starts_at,ends_at,status) SELECT $1,$2,$3,$4,'Staffing request',$5,$6,($7::date+make_interval(hours=>$8)) AT TIME ZONE 'Asia/Kolkata',(($7::date+make_interval(hours=>$8)) AT TIME ZONE 'Asia/Kolkata')+make_interval(mins=>$9),'OPEN'`,[tenant,b,actor,prop,r.role_code,r.headcount,r.shift_date,r.start_hour,r.duration_minutes]);
+  await db.query(`INSERT INTO ${P}wave_c_booking_draft_submissions(tenant_id,draft_id,version,booking_id,buyer_id) VALUES($1,$2,$3,$4,$5)`,[tenant,subject,r.version,b,actor]);return {subject:b,status:'OPEN'};
+ }
+ const fields=BATCH2_TABLE_INPUTS[c.id];if(!fields||Object.keys(p).length!==fields.length||fields.some(f=>!Object.hasOwn(p,f.key)))return fail(422,'INVALID_FIELDS');
+ if(c.id==='buyer.bookings.templates'){const label=safe(p.label);if(label.length>80)return fail(422,'INVALID_LABEL');await db.query(`INSERT INTO ${P}wave_c_booking_templates(tenant_id,id,buyer_id,property_id,label,role_code,headcount,duration_minutes) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[tenant,subject,actor,prop,label,roleCode(p.roleCode),boundedInt(p.headcount,1,500),boundedInt(p.durationMinutes,60,720)]);}
+ else if(c.id==='buyer.bookings.drafts'){
+  const template=ref(p.templateRef);if(!(await db.query(`SELECT 1 FROM ${P}wave_c_booking_templates WHERE id=$1 AND buyer_id=$2 AND property_id=$3`,[template,actor,prop])).rowCount)return fail(404,'NOT_FOUND');
+  let v=1;
+  if(action){await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['wave-c-draft:'+tenant+':'+subject]);const r=(await db.query(`SELECT version FROM ${P}wave_c_booking_draft_versions WHERE id=$1 AND buyer_id=$2 AND property_id=$3 ORDER BY version DESC LIMIT 1`,[subject,actor,prop])).rows[0];if(!r)return fail(404,'NOT_FOUND');if(r.version!==action.version||(await db.query(`SELECT 1 FROM ${P}wave_c_booking_draft_submissions WHERE draft_id=$1`,[subject])).rowCount)return fail(409,'STALE_VERSION');v=r.version+1;}
+  await db.query(`INSERT INTO ${P}wave_c_booking_draft_versions(tenant_id,id,version,buyer_id,property_id,template_id,shift_date,start_hour,headcount) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[tenant,subject,v,actor,prop,template,futureDate(p.shiftDate),boundedInt(p.startHour,0,23),boundedInt(p.headcount,1,500)]);return {subject,status:'SAVED',v};
+ }else if(c.id==='buyer.invoices.purchase-orders'){
+  const booking=ref(p.bookingRef),po=String(p.poRef),cost=String(p.costCentre);if(!/^PO-[A-Z0-9]{4,8}$/.test(po)||! /^[A-Z]{2,8}-[A-Z0-9]{2,6}$/.test(cost)||!paiseSchema.safeParse(p.amount_paise).success)return fail(422,'INVALID_PURCHASE_ORDER');
+  if(!(await db.query(`SELECT 1 FROM ${P}bookings WHERE id=$1 AND buyer_user_id=$2 AND property_id=$3`,[booking,actor,prop])).rowCount)return fail(404,'NOT_FOUND');
+  const r=await db.query(`INSERT INTO ${P}wave_c_purchase_orders(tenant_id,id,buyer_id,booking_id,po_ref,cost_centre,amount_paise) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(tenant_id,buyer_id,po_ref) DO NOTHING`,[tenant,subject,actor,booking,po,cost,p.amount_paise]);if(!r.rowCount)return fail(409,'PURCHASE_ORDER_EXISTS');
+ }else return fail(503,'BINDING_NOT_IMPLEMENTED');
+ return {subject,status:'SAVED'};
+}

@@ -460,13 +460,24 @@ async function hasValidIstComplianceDoc(
   });
 }
 
+/** Legacy v1 clients accept numeric paise. Never coerce an unchecked bigint. */
+function checkedQuotePaiseString(raw: unknown): string {
+  const text = typeof raw === 'number' && Number.isSafeInteger(raw) ? String(raw) : raw;
+  if (typeof text !== 'string' || !/^[1-9][0-9]{0,9}$/.test(text) || BigInt(text) > 1_000_000_000n) {
+    throw new RangeError('QUOTE_RATE_OUT_OF_RANGE');
+  }
+  return text;
+}
+
+export function checkedLegacyQuotePaise(raw: unknown): number { return Number(checkedQuotePaiseString(raw)); }
+
 function mapQuoteRow(row: Record<string, unknown>) {
   return {
     id: String(row.id),
     tenantId: String(row.tenant_id),
     bookingId: String(row.booking_id),
     agencyUserId: String(row.agency_user_id),
-    quotedRatePaise: Number(row.quoted_rate_paise),
+    quotedRatePaise: checkedLegacyQuotePaise(row.quoted_rate_paise),
     headcount: Number(row.headcount),
     status: String(row.status) as QuoteStatus,
     validUntil: row.valid_until == null ? null : parseIsoTimestamp(row.valid_until),
@@ -592,7 +603,12 @@ export async function handleWaveCRequest(
     return true;
   }
 
-  const subPath = pathname.slice(MARKETPLACE_PREFIX.length);
+  const quotedRateV2 = pathname === '/api/v1/marketplace/v2/quotes';
+  const subPath = quotedRateV2 ? 'quotes' : pathname.slice(MARKETPLACE_PREFIX.length);
+  if (quotedRateV2 && method !== 'GET') {
+    sendErr(res, 405, 'METHOD_NOT_ALLOWED', 'Versioned quote projection is read-only');
+    return true;
+  }
   const segments = subPath.split('/').filter(Boolean);
   const resource = segments[0];
   const seg1 = segments[1];
@@ -683,7 +699,11 @@ export async function handleWaveCRequest(
               String(page[page.length - 1].id)
             )
           : null;
-        sendOk(res, 200, { items: page.map(mapQuoteRow), nextCursor });
+        sendOk(res, 200, { items: quotedRateV2 ? page.map((row) => ({
+          id: String(row.id), headcount: Number(row.headcount), status: String(row.status),
+          quotedRatePaise: checkedQuotePaiseString(row.quoted_rate_paise),
+          createdAt: parseIsoTimestamp(row.created_at),
+        })) : page.map(mapQuoteRow), nextCursor });
         return true;
       }
 
