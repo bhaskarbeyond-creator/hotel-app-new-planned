@@ -2,7 +2,7 @@
 export function exactLegacyPaise(value: unknown): number {
   if (typeof value === 'number') {
     if (!Number.isSafeInteger(value)) throw new RangeError('LEGACY_PAISE_OUT_OF_RANGE');
-    return value;
+    return value === 0 ? 0 : value; // normalize -0 -> 0
   }
   if (typeof value !== 'bigint' && (typeof value !== 'string' || !/^-?\d+$/.test(value))) {
     throw new RangeError('LEGACY_PAISE_INVALID');
@@ -11,7 +11,19 @@ export function exactLegacyPaise(value: unknown): number {
   if (n > BigInt(Number.MAX_SAFE_INTEGER) || n < BigInt(Number.MIN_SAFE_INTEGER)) {
     throw new RangeError('LEGACY_PAISE_OUT_OF_RANGE');
   }
-  return Number(n);
+  return n === 0n ? 0 : Number(n); // "-0" -> 0
+}
+
+/**
+ * For paise columns whose DB CHECK forbids negatives (gross/bonus/claimed/
+ * quoted/fee/stipend-style amounts). A negative stored value is corrupt data
+ * for those callers and must fail typed instead of flowing into money math.
+ * Signed columns (e.g. credit-ledger delta) must keep using exactLegacyPaise.
+ */
+export function exactNonNegativeLegacyPaise(value: unknown): number {
+  const n = exactLegacyPaise(value);
+  if (n < 0) throw new RangeError('LEGACY_PAISE_NEGATIVE');
+  return n;
 }
 
 /** Legacy stored values are untrusted, including values in a column named "masked". */

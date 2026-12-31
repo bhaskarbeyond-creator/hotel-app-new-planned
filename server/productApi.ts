@@ -1328,8 +1328,14 @@ export function createInMemoryProductRepository(options?: {
         if (s.tenantId !== tid) continue;
         if (input.userId && s.userId !== input.userId) continue;
         if (s.revokedAt !== null) continue;
-        if (Date.parse(s.idleExpiresAt) <= nowMs || Date.parse(s.absoluteExpiresAt) <= nowMs) {
-          continue;
+        // A cookie whose idle clock lapsed is still a live credential while its
+        // paired bearer is active (bearer-only use): keep it visible/revocable.
+        const cookieLive = Date.parse(s.idleExpiresAt) > nowMs && Date.parse(s.absoluteExpiresAt) > nowMs;
+        if (!cookieLive) {
+          const linkedJti = cookieBearerJtis.get(s.sessionDigest.toLowerCase());
+          const bearer = linkedJti ? sessions.get(tKey(tid, linkedJti)) : undefined;
+          const bearerLive = Boolean(bearer && bearer.revokedAt === null && Date.parse(bearer.expiresAt) > nowMs);
+          if (!bearerLive) continue;
         }
         const u = users.get(tKey(tid, s.userId));
         if (!u || !u.active || u.role !== s.role) continue;
@@ -1361,13 +1367,11 @@ export function createInMemoryProductRepository(options?: {
       if (!SESSION_REF_REGEX.test(targetRef)) {
         return { status: 'NOT_FOUND' };
       }
-      const nowMs = Date.parse(input.nowIso);
       for (const [key, s] of cookieSessions.entries()) {
         if (s.tenantId !== tid) continue;
         if (s.revokedAt !== null) continue;
-        if (Date.parse(s.idleExpiresAt) <= nowMs || Date.parse(s.absoluteExpiresAt) <= nowMs) {
-          continue;
-        }
+        // No idle/absolute skip: an unrevoked row (even idle-expired) must stay
+        // selectively revocable so its paired bearer can be killed with it.
         if (deriveSessionRefHandle(s.sessionDigest) !== targetRef) continue;
         if (s.userId !== input.actorUserId && input.actorRole !== 'ADMIN') {
           return { status: 'FORBIDDEN' };
@@ -1389,15 +1393,13 @@ export function createInMemoryProductRepository(options?: {
 
     async revokeOtherCookieSessions(input) {
       const tid = input.tenantId.toLowerCase();
-      const nowMs = Date.parse(input.nowIso);
       const keepDigest = input.keepSessionDigest?.trim().toLowerCase() ?? null;
       let revokedCount = 0;
       for (const [key, s] of cookieSessions.entries()) {
         if (s.tenantId !== tid || s.userId !== input.userId) continue;
         if (s.revokedAt !== null) continue;
-        if (Date.parse(s.idleExpiresAt) <= nowMs || Date.parse(s.absoluteExpiresAt) <= nowMs) {
-          continue;
-        }
+        // No idle/absolute skip: sweep every unrevoked row so bearer-only
+        // devices (cookie idle-expired, bearer still active) are killed too.
         if (keepDigest && s.sessionDigest.toLowerCase() === keepDigest) continue;
         cookieSessions.set(key, {
           ...s,

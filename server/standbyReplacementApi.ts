@@ -29,6 +29,7 @@ import crypto from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as z from 'zod/mini';
 import { STRICT_UUID_REGEX, withTenantTx, type QueryablePool } from './db';
+import { exactNonNegativeLegacyPaise } from './legacyMoney';
 import {
   buildKeysetClause,
   encodeKeysetCursor,
@@ -615,7 +616,7 @@ function formatQuoteRow(row: Record<string, unknown>) {
     tenantId: String(row.tenant_id),
     bookingId: String(row.booking_id),
     agencyUserId: String(row.agency_user_id),
-    quotedRatePaise: Number(row.quoted_rate_paise),
+    quotedRatePaise: exactNonNegativeLegacyPaise(row.quoted_rate_paise),
     headcount: Number(row.headcount),
     status: String(row.status),
     validUntil: toIsoStringOrNull(row.valid_until_text ?? row.valid_until),

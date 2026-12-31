@@ -65,6 +65,7 @@ services:
           /migrations/008_v14_54_wave_d.sql \
           /migrations/009_v14_55_wave_e.sql \
           /migrations/010_v14_56_wave_f.sql \
+          /migrations/010b_v14_56_policy_proposals.sql \
           /migrations/011_v14_57_wave_g_hardening.sql \
           /migrations/012_v14_58_wave_h_ops_records.sql \
           /migrations/013_v14_60_wave_i_disputes.sql \
@@ -72,7 +73,41 @@ services:
           /migrations/015_v14_67_wave_p_core_loop.sql \
           /migrations/016_v14_68_wave_q_day_one.sql \
           /migrations/017_v14_69_wave_r_shell_auth.sql \
-          /migrations/018_v14_70_wave_s_final_six.sql; do
+          /migrations/018_v14_70_wave_s_final_six.sql \
+          /migrations/019_v14_71_wave_t_hardening.sql \
+          /migrations/020_v14_71_wave_t4_financial_integrity.sql \
+          /migrations/021_v14_72_wave_u_admin_controls.sql \
+          /migrations/022_v14_76_wave_x_team_leads.sql \
+          /migrations/023_v14_83_wave_v4_08a1_cookie_sessions.sql \
+          /migrations/024_v4_08a3_mfa_step_up.sql \
+          /migrations/025_v4_08s4_compliance_reviews.sql \
+          /migrations/026_v4_08e1_scheduling.sql \
+          /migrations/027_v4_08e2_attendance_coverage.sql \
+          /migrations/028_v4_08e3_standby_replacements.sql \
+          /migrations/029_v4_08e_hardening.sql \
+          /migrations/030_v4_08f1_unified_approvals.sql \
+          /migrations/031_v4_08h1_safety_sos_incidents.sql \
+          /migrations/032_v4_08h2_standby_callouts.sql \
+          /migrations/033_v4_08s5_s6_security_provider_pipeline.sql \
+          /migrations/033c_v4_08s5_s6_hardening.sql \
+          /migrations/033b_v4_08h2_standby_callouts_hardening.sql \
+          /migrations/033d_v4_08h2_and_cookie_hardening.sql \
+          /migrations/033e_v4_fk_indexes.sql \
+          /migrations/033f_v4_remaining_fk_indexes.sql \
+          /migrations/033g_v4_08h2_standby_lock_and_capacity.sql \
+          /migrations/033i_gm25_tables_and_rls.sql \
+          /migrations/033j_gm25_tenant_unique_and_ledger_guards.sql \
+          /migrations/033k_gm25_historical_utrs.sql \
+          /migrations/033l_gm25_runtime_repository_tables.sql \
+          /migrations/033m_wave_c_e2e_tables.sql \
+          /migrations/033n_wave_c_batch2_tables.sql \
+          /migrations/033o_wave_c_batch3_tables.sql \
+          /migrations/033p_session_pair_revocation.sql \
+          /migrations/033q_booking_quota_and_mask.sql \
+          /migrations/033r_wave_c_fk_indexes_and_user_control.sql \
+          /migrations/033s_symmetric_session_revocation.sql \
+          /migrations/034_v4_08h3_settings_governance.sql \
+          /migrations/033h_ext035_038_fk_indexes.sql; do
           echo "[migrate] Applying $$f"
           psql -v ON_ERROR_STOP=1 -f "$$f"
         done
@@ -109,6 +144,12 @@ services:
         -- V14.48.1 H-07: Explicitly revoke UPDATE on users; runtime only requires SELECT, INSERT
         REVOKE UPDATE ON atithi_product_v1.users FROM app_runtime;
         GRANT SELECT, INSERT ON atithi_product_v1.users TO app_runtime;
+        -- Column-scoped user control only; DB trigger trg_users_admin_control_guard (033s) enforces last-admin/self-change invariants.
+        GRANT UPDATE(active, role) ON atithi_product_v1.users TO app_runtime;
+        GRANT SELECT, INSERT ON atithi_product_v1.cookie_sessions TO app_runtime;
+        GRANT UPDATE (last_seen_at, idle_expires_at, revoked_at, revoke_reason, rotated_to_digest) ON atithi_product_v1.cookie_sessions TO app_runtime;
+        REVOKE DELETE, TRUNCATE ON atithi_product_v1.cookie_sessions FROM app_runtime;
+        GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA atithi_product_v1 TO app_runtime;
         GRANT SELECT, INSERT, UPDATE ON
           atithi_product_v1.sessions,
           atithi_product_v1.bookings,

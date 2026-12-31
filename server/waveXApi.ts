@@ -27,6 +27,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as z from 'zod/mini';
 import { STRICT_UUID_REGEX, withTenantTx, type QueryablePool } from './db';
+import { exactNonNegativeLegacyPaise } from './legacyMoney';
 import {
   authenticateProductRequest,
   type ProductApiContext,
@@ -367,8 +368,8 @@ function mapLeadRow(row: Record<string, unknown>) {
     isColdStart: Boolean(row.is_cold_start),
     validFrom: String(row.valid_from_text ?? row.valid_from),
     validUntil: String(row.valid_until_text ?? row.valid_until),
-    stipendPaise: Number(row.stipend_paise),
-    boosterPaise: Number(row.booster_paise),
+    stipendPaise: exactNonNegativeLegacyPaise(row.stipend_paise),
+    boosterPaise: exactNonNegativeLegacyPaise(row.booster_paise),
     boosterUnlocked: Boolean(row.booster_unlocked),
     vetoReason: row.veto_reason ? String(row.veto_reason) : null,
     rowVersion: Number(row.row_version),
@@ -884,8 +885,8 @@ export async function runTeamLeadNoShowSweep(
           pick.isColdStart,
           String(row.valid_from_text),
           String(row.valid_until_text),
-          Number(row.stipend_paise ?? DEFAULT_STIPEND_PAISE),
-          Number(row.booster_paise ?? DEFAULT_BOOSTER_PAISE),
+          exactNonNegativeLegacyPaise(row.stipend_paise ?? DEFAULT_STIPEND_PAISE),
+          exactNonNegativeLegacyPaise(row.booster_paise ?? DEFAULT_BOOSTER_PAISE),
         ]
       );
       const promotedRow = bakQ.rows[0] as { id?: unknown; worker_id?: unknown } | undefined;

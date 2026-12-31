@@ -426,6 +426,23 @@ export function createPgProductRepository(
            RETURNING 1 AS ok`,
           [tenantId, jti, tokenHash, PRODUCT_TOKEN_AUDIENCE, nowSec, expectedRole]
         );
+        if (r.rowCount === 1) {
+          // Unified idle clock: bearer use also slides the paired cookie, but only
+          // while the cookie is still inside its idle window (never resurrect one).
+          await client.query(
+            `UPDATE atithi_product_v1.cookie_sessions
+             SET last_seen_at = GREATEST(last_seen_at, to_timestamp($3)),
+                 idle_expires_at = LEAST(
+                   absolute_expires_at,
+                   GREATEST(last_seen_at, to_timestamp($3)) +
+                     CASE WHEN $4 = 'ADMIN' THEN INTERVAL '15 minutes' ELSE INTERVAL '30 minutes' END
+                 )
+             WHERE tenant_id = $1 AND bearer_jti = $2 AND revoked_at IS NULL
+               AND idle_expires_at > to_timestamp($3)
+               AND absolute_expires_at > to_timestamp($3)`,
+            [tenantId, jti, nowSec, expectedRole]
+          );
+        }
         return r.rowCount === 1;
       });
     },
@@ -486,7 +503,7 @@ export function createPgProductRepository(
 
     async touchCookieSession(tenantId, sessionDigest, lastSeenAt, idleExpiresAt) {
       return runTx(tenantId, async (client) => {
-        const r = await client.query(
+        const r = await client.query<{ bearer_jti: string | null; role: string }>(
           `UPDATE atithi_product_v1.cookie_sessions
            SET last_seen_at = GREATEST(last_seen_at, $3::timestamptz),
                idle_expires_at = GREATEST(idle_expires_at, LEAST($4::timestamptz, absolute_expires_at))
@@ -494,10 +511,34 @@ export function createPgProductRepository(
              AND session_digest = $2
              AND revoked_at IS NULL
              AND idle_expires_at > GREATEST($3::timestamptz, clock_timestamp())
-             AND absolute_expires_at > GREATEST($3::timestamptz, clock_timestamp())`,
+             AND absolute_expires_at > GREATEST($3::timestamptz, clock_timestamp())
+           RETURNING bearer_jti, role`,
           [tenantId, sessionDigest.toLowerCase(), lastSeenAt, idleExpiresAt]
         );
-        return (r.rowCount ?? 0) === 1;
+        if ((r.rowCount ?? 0) !== 1) return false;
+        const bearerJti = r.rows[0]?.bearer_jti ?? null;
+        if (bearerJti) {
+          // Unified idle clock (cookie -> bearer): slide the paired bearer only
+          // while it is still inside its own idle window (never resurrect one).
+          await client.query(
+            `UPDATE atithi_product_v1.sessions s
+             SET last_seen_at = GREATEST(s.last_seen_at, $3::timestamptz),
+                 idle_expires_at = LEAST(
+                   s.expires_at,
+                   s.created_at + INTERVAL '8 hours',
+                   GREATEST(s.last_seen_at, $3::timestamptz) +
+                     CASE WHEN $4 = 'ADMIN' THEN INTERVAL '15 minutes' ELSE INTERVAL '30 minutes' END
+                 )
+             WHERE s.tenant_id = $1 AND s.jti = $2 AND s.revoked_at IS NULL
+               AND s.expires_at > $3::timestamptz
+               AND s.last_seen_at IS NOT NULL
+               AND s.idle_expires_at IS NOT NULL
+               AND s.idle_expires_at > $3::timestamptz
+               AND s.created_at + INTERVAL '8 hours' > $3::timestamptz`,
+            [tenantId, bearerJti, lastSeenAt, r.rows[0]?.role ?? 'WORKER']
+          );
+        }
+        return true;
       });
     },
 
@@ -573,10 +614,17 @@ export function createPgProductRepository(
            FROM atithi_product_v1.cookie_sessions cs
            JOIN atithi_product_v1.users u
              ON u.tenant_id = cs.tenant_id AND u.id = cs.user_id
+           LEFT JOIN atithi_product_v1.sessions s
+             ON s.tenant_id = cs.tenant_id AND s.user_id = cs.user_id AND s.jti = cs.bearer_jti
            WHERE cs.tenant_id = $1
              AND cs.revoked_at IS NULL
-             AND cs.idle_expires_at > $2::timestamptz
-             AND cs.absolute_expires_at > $2::timestamptz
+             AND (
+               (cs.idle_expires_at > $2::timestamptz AND cs.absolute_expires_at > $2::timestamptz)
+               OR (s.revoked_at IS NULL AND s.idle_expires_at IS NOT NULL
+                   AND s.idle_expires_at > $2::timestamptz
+                   AND s.expires_at > $2::timestamptz
+                   AND s.created_at + INTERVAL '8 hours' > $2::timestamptz)
+             )
              AND u.active = true
              AND u.role = cs.role
              ${userFilterSql}
@@ -615,10 +663,8 @@ export function createPgProductRepository(
            FROM atithi_product_v1.cookie_sessions
            WHERE tenant_id = $1
              AND revoked_at IS NULL
-             AND idle_expires_at > $2::timestamptz
-             AND absolute_expires_at > $2::timestamptz
            FOR UPDATE`,
-          [input.tenantId, input.nowIso]
+          [input.tenantId]
         );
         const match = r.rows.find(
           (row) => deriveSessionRefHandle(String(row.session_digest)) === targetRef
@@ -649,6 +695,9 @@ export function createPgProductRepository(
     async revokeOtherCookieSessions(input) {
       return runTx(input.tenantId, async (client) => {
         const keepDigest = input.keepSessionDigest?.trim().toLowerCase() ?? null;
+        // Sweep EVERY unrevoked cookie except the kept device — including rows
+        // whose cookie idle clock has lapsed while the paired bearer was kept
+        // alive by bearer-only use. The pair trigger revokes each bearer in-tx.
         const r = await client.query(
           `UPDATE atithi_product_v1.cookie_sessions
            SET revoked_at = COALESCE(revoked_at, $3::timestamptz),
@@ -656,9 +705,20 @@ export function createPgProductRepository(
            WHERE tenant_id = $1
              AND user_id = $2
              AND revoked_at IS NULL
-             AND idle_expires_at > $3::timestamptz
-             AND absolute_expires_at > $3::timestamptz
              AND ($4::text IS NULL OR session_digest <> $4)`,
+          [input.tenantId, input.userId, input.nowIso, keepDigest]
+        );
+        // Backstop for legacy rows whose cookie was revoked before pairing was
+        // symmetric: also kill any still-active bearer paired to this user's
+        // cookies (other than the kept device's bearer).
+        await client.query(
+          `UPDATE atithi_product_v1.sessions s
+           SET revoked_at = $3::timestamptz
+           WHERE s.tenant_id = $1 AND s.user_id = $2 AND s.revoked_at IS NULL
+             AND EXISTS (SELECT 1 FROM atithi_product_v1.cookie_sessions cs
+                         WHERE cs.tenant_id = s.tenant_id AND cs.user_id = s.user_id
+                           AND cs.bearer_jti = s.jti
+                           AND ($4::text IS NULL OR cs.session_digest <> $4))`,
           [input.tenantId, input.userId, input.nowIso, keepDigest]
         );
         return r.rowCount ?? 0;
@@ -846,6 +906,9 @@ export function createPgProductRepository(
           }
         }
 
+        // DB guard (033s trg_users_admin_control_guard) requires the acting
+        // admin's id transaction-locally; it fails closed without it.
+        await client.query("SELECT set_config('app.actor_user_id', $1, true)", [actorId]);
         const updatedRes = await client.query<{
           id: string;
           email: string;
@@ -868,12 +931,13 @@ export function createPgProductRepository(
         if (!input.active) {
           // Lock cookies first (same lock order as logout), then count bearer revocations
           // before the cookie-pair trigger can hide their affected-row count.
-          await client.query(
+          const lockedCookies = await client.query<{ session_digest: string }>(
             `SELECT session_digest FROM atithi_product_v1.cookie_sessions
              WHERE tenant_id = $1 AND user_id = $2::uuid AND revoked_at IS NULL
              ORDER BY session_digest FOR UPDATE`,
             [tid, targetId]
           );
+          const lockedCookieCount = lockedCookies.rows.length;
           const bearerRevRes = await client.query(
             `UPDATE atithi_product_v1.sessions
              SET revoked_at = COALESCE(revoked_at, $3::timestamptz)
@@ -893,7 +957,7 @@ export function createPgProductRepository(
                AND revoked_at IS NULL`,
             [tid, targetId, input.nowIso]
           );
-          revokedCookieSessions = cookieRevRes.rowCount ?? 0;
+          revokedCookieSessions = Math.max(cookieRevRes.rowCount ?? 0, lockedCookieCount);
         }
 
         const action: AdminUserAuditAction = input.active ? 'USER_REACTIVATED' : 'USER_SUSPENDED';
@@ -992,6 +1056,9 @@ export function createPgProductRepository(
           }
         }
 
+        // DB guard (033s trg_users_admin_control_guard) requires the acting
+        // admin's id transaction-locally; it fails closed without it.
+        await client.query("SELECT set_config('app.actor_user_id', $1, true)", [actorId]);
         const updatedRes = await client.query<{
           id: string;
           email: string;
@@ -1011,12 +1078,13 @@ export function createPgProductRepository(
 
         // Lock cookies first (same lock order as logout), then count bearer revocations
         // before the cookie-pair trigger can hide their affected-row count.
-        await client.query(
+        const lockedCookies = await client.query<{ session_digest: string }>(
           `SELECT session_digest FROM atithi_product_v1.cookie_sessions
            WHERE tenant_id = $1 AND user_id = $2::uuid AND revoked_at IS NULL
            ORDER BY session_digest FOR UPDATE`,
           [tid, targetId]
         );
+        const lockedCookieCount = lockedCookies.rows.length;
         const bearerRevRes = await client.query(
           `UPDATE atithi_product_v1.sessions
            SET revoked_at = COALESCE(revoked_at, $3::timestamptz)
@@ -1036,7 +1104,7 @@ export function createPgProductRepository(
              AND revoked_at IS NULL`,
           [tid, targetId, input.nowIso]
         );
-        const revokedCookieSessions = cookieRevRes.rowCount ?? 0;
+        const revokedCookieSessions = Math.max(cookieRevRes.rowCount ?? 0, lockedCookieCount);
 
         const auditId = crypto.randomUUID();
         const metadata: Record<string, unknown> = {

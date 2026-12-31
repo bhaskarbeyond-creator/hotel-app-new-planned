@@ -7,6 +7,7 @@ import {
 } from '../src/domain/commGuard';
 import { normalizeBankUtr } from '../src/domain/payoutOutbox';
 import { STRICT_UUID_REGEX } from './db';
+import { exactNonNegativeLegacyPaise } from './legacyMoney';
 
 export type SponsorTierCode = 'TRIAL_STANDARD' | 'PACK_10' | 'PACK_25';
 export const TRIAL_SPONSOR_COST_PAISE = 77_500;
@@ -261,7 +262,7 @@ function mapPayoutRow(row: PayoutRow): PayoutOutboxRecord {
     tenantId: row.tenant_id,
     id: row.id,
     idempotencyKey: row.idempotency_key,
-    amountPaise: Number(row.amount_paise),
+    amountPaise: exactNonNegativeLegacyPaise(row.amount_paise),
     channel: row.channel,
     status: row.status,
     attempts: Number(row.attempts),
@@ -746,7 +747,7 @@ export async function reserveSponsorBudget(
       walletId: row.wallet_id.toLowerCase(),
       idempotencyKey: row.idempotency_key,
       trialHotelRef: row.trial_hotel_ref,
-      amountPaise: Number(row.amount_paise),
+      amountPaise: exactNonNegativeLegacyPaise(row.amount_paise),
       createdAt: new Date(row.created_at),
     };
     const refMatches = canonicalizeTrialHotelRef(existing.trialHotelRef) === trialHotelRef;
@@ -828,7 +829,7 @@ export async function reserveSponsorBudget(
       walletId: row.wallet_id,
       idempotencyKey: row.idempotency_key,
       trialHotelRef: row.trial_hotel_ref,
-      amountPaise: Number(row.amount_paise),
+      amountPaise: exactNonNegativeLegacyPaise(row.amount_paise),
       createdAt: new Date(row.created_at),
     },
   };

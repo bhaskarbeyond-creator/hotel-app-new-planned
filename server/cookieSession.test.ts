@@ -2866,3 +2866,73 @@ test('[V4-08BRUTAL.1b-QR] BUYER QR gate-token issuance enforces active property_
   }
 });
 
+
+test('[033s] memory repo: revoke-other sweeps an idle-expired cookie and kills its paired bearer (bearer-only device)', async () => {
+  const repo = createInMemoryProductRepository({});
+  const tenantId = DEV_TENANT_A;
+  const userId = DEV_USER_IDS.buyerA;
+  const nowMs = Date.now();
+  const nowSec = Math.floor(nowMs / 1000);
+  const mkPair = (idlePast: boolean) => {
+    const issued = buildNewCookieSession({
+      tenantId,
+      userId,
+      role: 'BUYER',
+      secret: 'pair-revocation-test-secret',
+      nowMs,
+    });
+    const jti = crypto.randomUUID();
+    const tokenHash = 'a'.repeat(64);
+    const record = idlePast
+      ? {
+          ...issued.record,
+          lastSeenAt: new Date(nowMs - 2 * 60 * 60 * 1000).toISOString(),
+          idleExpiresAt: new Date(nowMs - 60 * 60 * 1000).toISOString(),
+        }
+      : issued.record;
+    return {
+      record,
+      bearer: {
+        tenantId,
+        jti,
+        userId,
+        tokenHash,
+        audience: 'product-v1' as const,
+        expiresAt: new Date(nowMs + 8 * 60 * 60 * 1000).toISOString(),
+        revokedAt: null,
+        createdAt: new Date(nowMs).toISOString(),
+      },
+    };
+  };
+
+  const other = mkPair(true); // cookie idle-expired, bearer still active
+  const current = mkPair(false);
+  await repo.createCookieSession(other.record, other.bearer);
+  await repo.createCookieSession(current.record, current.bearer);
+
+  // The idle-expired device still appears in the active list (pair is live)...
+  const listed = await repo.listActiveCookieSessions({
+    tenantId,
+    userId,
+    nowIso: new Date(nowMs).toISOString(),
+    currentSessionDigest: current.record.sessionDigest,
+  });
+  assert.ok(
+    listed.some((s) => s.sessionRef === deriveSessionRefHandle(other.record.sessionDigest)),
+    'idle-expired cookie with live bearer remains listed/revocable'
+  );
+  // ...its bearer is active...
+  assert.equal(await repo.isSessionActive(tenantId, other.bearer.jti, other.bearer.tokenHash, 'BUYER', nowSec), true);
+  // ...and revoke-others kills BOTH credentials while sparing the current device.
+  const count = await repo.revokeOtherCookieSessions({
+    tenantId,
+    userId,
+    keepSessionDigest: current.record.sessionDigest,
+    nowIso: new Date(nowMs).toISOString(),
+  });
+  assert.equal(count, 1);
+  assert.equal(await repo.isSessionActive(tenantId, other.bearer.jti, other.bearer.tokenHash, 'BUYER', nowSec), false);
+  assert.equal(await repo.isSessionActive(tenantId, current.bearer.jti, current.bearer.tokenHash, 'BUYER', nowSec), true);
+  const otherLookup = await repo.lookupCookieSession(other.record.sessionDigest);
+  assert.ok(otherLookup && otherLookup.session.revokedAt !== null, 'other cookie revoked');
+});

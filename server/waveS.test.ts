@@ -460,7 +460,7 @@ test('[T-WAVE-S-PG16-01] live PG16 FORCE RLS, ₹0 CHECK, C10 atomic blast, M2 g
       // W-06 payout tracker (₹0 worker fee)
       await c.query(
         `INSERT INTO atithi_product_v1.worker_payout_trackers (tenant_id, worker_id, bank_account_masked, upi_handle_masked, gross_amount_paise, worker_fee_paise, status, utr_masked)
-         VALUES ($1, $2, '****4321', '****@upi', 95000, 0, 'SCHEDULED_SANDBOX', '****9999')`,
+         VALUES ($1, $2, '****4321', '****UPI1', 95000, 0, 'SCHEDULED_SANDBOX', '****9999')`,
         [tenantA, workerA]
       );
 

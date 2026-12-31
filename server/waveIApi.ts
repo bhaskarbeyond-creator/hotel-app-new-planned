@@ -18,6 +18,7 @@ import crypto from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as z from 'zod/mini';
 import { STRICT_UUID_REGEX, withTenantTx, type QueryablePool } from './db';
+import { exactNonNegativeLegacyPaise } from './legacyMoney';
 import {
   buildKeysetClause,
   encodeKeysetCursor,
@@ -389,7 +390,7 @@ function cursorValueForRow(
 }
 
 function mapCaseRow(row: Record<string, unknown>) {
-  const claimedPaise = Number(row.claimed_paise);
+  const claimedPaise = exactNonNegativeLegacyPaise(row.claimed_paise);
   const disqualifiedZeroFee = Boolean(row.disqualified_zero_fee);
   const split = computeRecoverySplit5545(claimedPaise, disqualifiedZeroFee);
   return {
@@ -400,7 +401,7 @@ function mapCaseRow(row: Record<string, unknown>) {
     disputeKind: String(row.dispute_kind) as DisputeKind,
     status: String(row.status) as DisputeStatus,
     claimedPaise,
-    workerFeeDeductionPaise: Number(row.worker_fee_deduction_paise),
+    workerFeeDeductionPaise: exactNonNegativeLegacyPaise(row.worker_fee_deduction_paise),
     disqualifiedZeroFee,
     recoverySplitBuyerPct: Number(row.recovery_split_buyer_pct),
     recoverySplitAgencyPct: Number(row.recovery_split_agency_pct),
@@ -909,14 +910,14 @@ export async function handleWaveIRequest(
           return true;
         }
         const split = computeRecoverySplit5545(
-          Number(caseRow.claimed_paise),
+          exactNonNegativeLegacyPaise(caseRow.claimed_paise),
           Boolean(caseRow.disqualified_zero_fee)
         );
         sendOk(res, 200, {
           caseId: String(caseRow.id),
           status: String(caseRow.status) as DisputeStatus,
           disqualifiedZeroFee: Boolean(caseRow.disqualified_zero_fee),
-          workerFeeDeductionPaise: Number(caseRow.worker_fee_deduction_paise),
+          workerFeeDeductionPaise: exactNonNegativeLegacyPaise(caseRow.worker_fee_deduction_paise),
           ...split,
         });
         return true;
