@@ -15,33 +15,97 @@ export type VerificationEvidenceStatus = 'PASS' | 'FAIL' | 'PENDING';
 
 export interface VerificationEvidence {
   readonly ref?: string;
-  readonly testRef?: string;
-  readonly runRef?: string;
+  readonly commitSha?: string;
   readonly status: VerificationEvidenceStatus;
   readonly verifiedAt?: string;
+  readonly testRef?: string;
+  readonly runRef?: string;
+}
+
+export type ValidatedVerificationEvidence = {
+  readonly ref: string;
+  readonly commitSha: string;
+  readonly status: 'PASS';
+  readonly verifiedAt: string;
+  readonly testRef?: string;
+  readonly runRef?: string;
+};
+
+const SHA256_REF_REGEX = /^(?:sha256:)?([0-9a-f]{64})$/i;
+const COMMIT_SHA_REGEX = /^[0-9a-f]{7,40}$/i;
+const ISO_UTC_TIMESTAMP_REGEX =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?Z$/;
+
+export function isValidCommitSha(value: unknown): value is string {
+  return typeof value === 'string' && COMMIT_SHA_REGEX.test(value.trim());
+}
+
+export function isValidIsoUtcTimestamp(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  const match = ISO_UTC_TIMESTAMP_REGEX.exec(trimmed);
+  if (!match) return false;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+
+  if (year < 1970 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+  if (hour > 23 || minute > 59 || second > 59) return false;
+
+  const parsedMs = Date.parse(trimmed);
+  if (!Number.isFinite(parsedMs)) return false;
+
+  const d = new Date(parsedMs);
+  return (
+    d.getUTCFullYear() === year &&
+    d.getUTCMonth() + 1 === month &&
+    d.getUTCDate() === day &&
+    d.getUTCHours() === hour &&
+    d.getUTCMinutes() === minute &&
+    d.getUTCSeconds() === second
+  );
 }
 
 export function extractVerificationEvidenceRef(evidence: unknown): string | undefined {
   if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)) {
     return undefined;
   }
-  const candidate = evidence as Partial<Record<'ref' | 'testRef' | 'runRef', unknown>>;
-  for (const raw of [candidate.ref, candidate.testRef, candidate.runRef]) {
-    if (typeof raw === 'string' && raw.trim().length > 0) {
-      return raw.trim();
-    }
+  const candidate = evidence as { ref?: unknown };
+  if (typeof candidate.ref !== 'string') {
+    return undefined;
   }
-  return undefined;
+  const trimmed = candidate.ref.trim();
+  const match = SHA256_REF_REGEX.exec(trimmed);
+  if (!match) {
+    return undefined;
+  }
+  return trimmed.toLowerCase();
 }
 
 export function isPassingVerificationEvidence(
   evidence: unknown
-): evidence is VerificationEvidence {
+): evidence is ValidatedVerificationEvidence {
   if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)) {
     return false;
   }
-  const candidate = evidence as { status?: unknown };
-  return candidate.status === 'PASS' && extractVerificationEvidenceRef(evidence) !== undefined;
+  const candidate = evidence as Partial<Record<keyof VerificationEvidence, unknown>>;
+  if (candidate.status !== 'PASS') {
+    return false;
+  }
+  if (extractVerificationEvidenceRef(evidence) === undefined) {
+    return false;
+  }
+  if (!isValidCommitSha(candidate.commitSha)) {
+    return false;
+  }
+  if (!isValidIsoUtcTimestamp(candidate.verifiedAt)) {
+    return false;
+  }
+  return true;
 }
 
 export type ManifestDestination = NavDestination & {
