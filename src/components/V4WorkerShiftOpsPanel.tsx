@@ -7,7 +7,7 @@
  *   - worker.shift.break-timer  (Break Log)
  *   - worker.shift.summary      (Shift Summary — Rs.0 fee, NO worker wallet, Direct Bank DBT)
  */
-import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ClipboardCheck,
@@ -54,6 +54,85 @@ const SECTIONS: readonly WorkerShiftOpsSection[] = [
   'break-timer',
   'summary',
 ];
+
+export interface ShiftOpsIdempotencyState {
+  key: string | null;
+  fingerprint: string | null;
+}
+
+export interface ShiftOpsActionInput {
+  bookingId?: string | null;
+  assignmentId?: string | null;
+  eventKind: string;
+  checklistCode?: string;
+  statusTag: string;
+  coarseZone?: string;
+  safeNote?: string;
+}
+
+/**
+ * Generates an action-scoped CSPRNG UUIDv4 idempotency key (`shift-<kind>:<uuid>`).
+ * Fails closed with `CSPRNG_UNAVAILABLE` when Web Crypto APIs are absent (zero Date.now() / Math.random()).
+ */
+export function createShiftOpsCsprngUuidV4Key(eventKind = 'shift'): string {
+  const cleanKind =
+    eventKind
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_.-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 24) || 'shift';
+  const cryptoApi = globalThis.crypto;
+  if (cryptoApi && typeof cryptoApi.randomUUID === 'function') {
+    return `shift-${cleanKind}:${cryptoApi.randomUUID()}`;
+  }
+  if (cryptoApi && typeof cryptoApi.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    cryptoApi.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    const uuidV4 = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    return `shift-${cleanKind}:${uuidV4}`;
+  }
+  throw new Error('CSPRNG_UNAVAILABLE: Web Crypto API required to generate shift idempotencyKey.');
+}
+
+export function computeShiftOpFingerprint(input: ShiftOpsActionInput): string {
+  return JSON.stringify([
+    input.bookingId ?? null,
+    input.assignmentId ?? null,
+    input.eventKind,
+    input.checklistCode ?? null,
+    input.statusTag,
+    input.coarseZone ?? null,
+    input.safeNote ?? null,
+  ]);
+}
+
+/**
+ * Preserves the exact same CSPRNG UUIDv4 idempotencyKey across failed retries of an identical
+ * action payload, minting a new key only after explicit reset (success or user input change).
+ */
+export function resolveActionScopedShiftIdempotencyKey(
+  state: ShiftOpsIdempotencyState,
+  input: ShiftOpsActionInput,
+  keyGen: (eventKind: string) => string = createShiftOpsCsprngUuidV4Key
+): string {
+  const fingerprint = computeShiftOpFingerprint(input);
+  if (state.key && state.fingerprint === fingerprint) {
+    return state.key;
+  }
+  const nextKey = keyGen(input.eventKind);
+  state.key = nextKey;
+  state.fingerprint = fingerprint;
+  return nextKey;
+}
+
+export function resetShiftIdempotencyState(state: ShiftOpsIdempotencyState): void {
+  state.key = null;
+  state.fingerprint = null;
+}
 
 const COPY: Record<
   SupportedLang,
@@ -222,10 +301,16 @@ export function V4WorkerShiftOpsPanel({
   const [coarseZone, setCoarseZone] = useState('Service Gate 2');
   const [safeNote, setSafeNote] = useState('Arriving in uniform at designated service gate.');
   const [captainNote, setCaptainNote] = useState('Requesting gate zone reporting clarification.');
+  const idempotencyStateRef = useRef<ShiftOpsIdempotencyState>({ key: null, fingerprint: null });
 
   const isAuthorized = Boolean(authUser && (authUser.role === 'WORKER' || authUser.role === 'ADMIN'));
 
   useEffect(() => {
+    resetShiftIdempotencyState(idempotencyStateRef.current);
+  }, [authToken, bookingId, assignmentId]);
+
+  useEffect(() => {
+    resetShiftIdempotencyState(idempotencyStateRef.current);
     setSection(initialSection);
   }, [initialSection]);
 
@@ -284,7 +369,15 @@ export function V4WorkerShiftOpsPanel({
     setErrorMsg(null);
     setNoticeMsg(null);
     try {
-      const idempotencyKey = `shift-${payload.eventKind.toLowerCase()}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const idempotencyKey = resolveActionScopedShiftIdempotencyKey(idempotencyStateRef.current, {
+        bookingId,
+        assignmentId,
+        eventKind: payload.eventKind,
+        checklistCode: payload.checklistCode,
+        statusTag: payload.statusTag,
+        coarseZone: payload.coarseZone,
+        safeNote: payload.safeNote,
+      });
       const res = await fetch('/api/v1/final-ops/worker/shift-ops', {
         method: 'POST',
         credentials: 'include',
@@ -311,6 +404,7 @@ export function V4WorkerShiftOpsPanel({
         setErrorMsg(data?.error ?? `Action failed (${res.status})`);
         return;
       }
+      resetShiftIdempotencyState(idempotencyStateRef.current);
       setNoticeMsg(`${copy.savedPrefix}: ${data.item.eventKind}`);
       setItems((prev) => [data.item!, ...prev].slice(0, 25));
     } catch (err) {
@@ -370,7 +464,10 @@ export function V4WorkerShiftOpsPanel({
                 role="tab"
                 aria-selected={active}
                 data-testid={`shift-ops-tab-${sec}`}
-                onClick={() => setSection(sec)}
+                onClick={() => {
+                  resetShiftIdempotencyState(idempotencyStateRef.current);
+                  setSection(sec);
+                }}
                 className={`ao-focus min-h-11 px-3 py-2 text-xs font-semibold rounded-[var(--ao-radius-md)] border transition-colors ${
                   active
                     ? 'bg-[var(--ao-petrol)] text-[var(--ao-inverse)] border-[var(--ao-petrol)]'
@@ -420,7 +517,10 @@ export function V4WorkerShiftOpsPanel({
                 id={`${uid}-zone`}
                 type="text"
                 value={coarseZone}
-                onChange={(e) => setCoarseZone(e.target.value)}
+                onChange={(e) => {
+                  resetShiftIdempotencyState(idempotencyStateRef.current);
+                  setCoarseZone(e.target.value);
+                }}
                 className="ao-focus w-full min-h-11 px-3 text-xs border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
               />
             </div>
@@ -432,7 +532,10 @@ export function V4WorkerShiftOpsPanel({
                 id={`${uid}-note`}
                 type="text"
                 value={safeNote}
-                onChange={(e) => setSafeNote(e.target.value)}
+                onChange={(e) => {
+                  resetShiftIdempotencyState(idempotencyStateRef.current);
+                  setSafeNote(e.target.value);
+                }}
                 className="ao-focus w-full min-h-11 px-3 text-xs border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
               />
             </div>
@@ -472,7 +575,10 @@ export function V4WorkerShiftOpsPanel({
               id={`${uid}-captain`}
               type="text"
               value={captainNote}
-              onChange={(e) => setCaptainNote(e.target.value)}
+              onChange={(e) => {
+                resetShiftIdempotencyState(idempotencyStateRef.current);
+                setCaptainNote(e.target.value);
+              }}
               className="ao-focus w-full min-h-11 px-3 text-xs border border-[var(--ao-border-control)] rounded-[var(--ao-radius-md)] bg-[var(--ao-surface)] text-[var(--ao-ink)]"
             />
           </div>
