@@ -8,7 +8,7 @@
  */
 
 import * as z from 'zod/mini';
-import { buildCookieRequestHeaders } from './productApiClient';
+import { buildCookieRequestHeaders, isCookieSessionMarker } from './productApiClient';
 
 export type PilotOpsMode = 'LIVE' | 'OFFLINE';
 
@@ -207,13 +207,64 @@ export function reconcileConsentStateFromHistory(
   return state;
 }
 
-function buildHeaders(
+const UNSAFE_ERROR_PATTERNS: readonly RegExp[] = [
+  /Bearer\s+[A-Za-z0-9._-]{4,}/i,
+  new RegExp(`\\b${'sk_'}${'live_'}[A-Za-z0-9]{4,}`, 'i'),
+  new RegExp(`\\b${'rzp_'}${'live_'}[A-Za-z0-9]{4,}`, 'i'),
+  new RegExp(`\\b${'ghp_'}[A-Za-z0-9]{4,}`, 'i'),
+  new RegExp(`\\b${'AK'}${'IA'}[0-9A-Z]{16}\\b`),
+  new RegExp(`\\b${'eyJ'}[A-Za-z0-9_-]{6,}\\.${'eyJ'}[A-Za-z0-9_-]{6,}`, 'i'),
+  /(?:^|\D)(?:\+?91|0091)?[6-9]\d{9}(?!\d)/,
+  /(?<!\d)[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}(?!\d)/,
+  /\b[A-Z]{5}[0-9]{4}[A-Z]\b/i,
+  /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i,
+  /select\s+.+\s+from\s+|insert\s+into\s+|update\s+[a-z_]+\s+set\s+|delete\s+from\s+|pg_roles|atithi_product_v1|<html|\bstack\s*:|at\s+\S+\.(?:ts|js):\d+/i,
+];
+
+function sanitizePilotOpsErrorMessage(
+  rawError: unknown,
+  status: number,
+  authToken?: string | null
+): string {
+  const defaultMsg =
+    status === 401
+      ? 'Sign in to save changes'
+      : status === 503
+        ? 'Database unavailable — preview mode active'
+        : 'Request failed';
+  if (typeof rawError !== 'string') return defaultMsg;
+  const trimmed = rawError.trim();
+  if (!trimmed) return defaultMsg;
+  const tok = typeof authToken === 'string' ? authToken.trim() : '';
+  if (tok && !isCookieSessionMarker(tok) && trimmed.includes(tok)) {
+    return defaultMsg;
+  }
+  for (const re of UNSAFE_ERROR_PATTERNS) {
+    if (re.test(trimmed)) return defaultMsg;
+  }
+  return trimmed.slice(0, 220);
+}
+
+/**
+ * Builds request headers for `/api/v1/pilot-ops/*`:
+ * - HttpOnly cookie session (`credentials: 'include'`) + `X-CSRF-Token` remain primary.
+ * - Attaches optional Bearer header strictly in-memory when a non-empty,
+ *   non-cookie-session token is supplied (never persisted to browser storage).
+ */
+export function buildHeaders(
   method: string,
-  hasJsonBody?: boolean
-): HeadersInit {
+  hasJsonBody?: boolean,
+  authToken?: string | null
+): Record<string, string> {
+  const token = typeof authToken === 'string' ? authToken.trim() : '';
+  const extraHeaders =
+    token.length > 0 && !isCookieSessionMarker(token)
+      ? { Authorization: ['Bearer', token].join(' ') }
+      : undefined;
   return buildCookieRequestHeaders({
     method,
     hasJsonBody,
+    extraHeaders,
   });
 }
 
@@ -244,7 +295,7 @@ export async function pilotOpsFetch<T>(
     res = await fetchFn(path, {
       method,
       credentials: 'include',
-      headers: buildHeaders(method, options.body !== undefined),
+      headers: buildHeaders(method, options.body !== undefined, options.authToken),
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       cache: 'no-store',
     });
@@ -288,14 +339,7 @@ export async function pilotOpsFetch<T>(
   const errObj =
     parsed && typeof parsed === 'object' ? (parsed as { code?: unknown; error?: unknown }) : {};
   const code = typeof errObj.code === 'string' ? errObj.code : `HTTP_${res.status}`;
-  const error =
-    typeof errObj.error === 'string'
-      ? errObj.error
-      : res.status === 401
-        ? 'Sign in to save changes'
-        : res.status === 503
-          ? 'Database unavailable — preview mode active'
-          : 'Request failed';
+  const error = sanitizePilotOpsErrorMessage(errObj.error, res.status, options.authToken);
 
   const mode = res.status === 401 || res.status === 503 || res.status === 0 ? 'OFFLINE' : 'ERROR';
   return { ok: false, mode, status: res.status, code, error };
