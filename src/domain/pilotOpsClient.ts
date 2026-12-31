@@ -8,9 +8,40 @@
  */
 
 import * as z from 'zod/mini';
-import { buildCookieRequestHeaders } from './productApiClient';
+import { buildCookieRequestHeaders, COOKIE_SESSION_MARKER } from './productApiClient';
 
 export type PilotOpsMode = 'LIVE' | 'OFFLINE';
+
+/**
+ * PACK-W136 (P1): Bearer and HttpOnly-cookie authentication are MUTUALLY EXCLUSIVE per request.
+ *   - `authToken` null / undefined / COOKIE_SESSION_MARKER  → cookie mode: credentials 'include' + X-CSRF-Token on mutations.
+ *   - `authToken` = explicit Bearer token                    → bearer mode: credentials 'omit' + Authorization header, NO cookie
+ *                                                             or CSRF header is ever sent.
+ *   - `authToken` malformed (empty, whitespace, embedded spaces, illegal charset) → fail closed with
+ *                                                             PILOT_OPS_AUTH_ERROR_CODE. Never falls back to cookie or anonymous.
+ */
+export const PILOT_OPS_AUTH_ERROR_CODE = 'INVALID_BEARER_TOKEN' as const;
+// RFC 6750 b64token-style charset. Any whitespace, quote, comma, or control character is rejected.
+const BEARER_TOKEN_PATTERN = /^[A-Za-z0-9._~+/-]+=*$/;
+
+export type PilotOpsAuthResolution =
+  | { ok: true; mode: 'COOKIE'; credentials: 'include' }
+  | { ok: true; mode: 'BEARER'; credentials: 'omit'; bearerToken: string }
+  | { ok: false; code: typeof PILOT_OPS_AUTH_ERROR_CODE; error: string };
+
+export function resolvePilotOpsAuth(authToken?: string | null): PilotOpsAuthResolution {
+  if (authToken === undefined || authToken === null || authToken === COOKIE_SESSION_MARKER) {
+    return { ok: true, mode: 'COOKIE', credentials: 'include' };
+  }
+  if (typeof authToken !== 'string' || !BEARER_TOKEN_PATTERN.test(authToken)) {
+    return {
+      ok: false,
+      code: PILOT_OPS_AUTH_ERROR_CODE,
+      error: 'Malformed bearer token rejected; request not sent',
+    };
+  }
+  return { ok: true, mode: 'BEARER', credentials: 'omit', bearerToken: authToken };
+}
 
 export interface DpdpConsentRecord {
   id: string;
@@ -217,6 +248,18 @@ function buildHeaders(
   });
 }
 
+// Bearer mode: deliberately NO X-CSRF-Token and NO cookie. Mutually exclusive with cookie mode.
+function buildBearerHeaders(bearerToken: string, hasJsonBody?: boolean): Record<string, string> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    Authorization: `Bearer ${bearerToken}`,
+  };
+  if (hasJsonBody) {
+    headers['Content-Type'] = 'application/json';
+  }
+  return headers;
+}
+
 export async function pilotOpsFetch<T>(
   path: string,
   schema: { safeParse: (input: unknown) => { success: true; data: T } | { success: false } },
@@ -227,6 +270,12 @@ export async function pilotOpsFetch<T>(
     fetchImpl?: typeof fetch;
   } = {}
 ): Promise<PilotOpsResult<T>> {
+  // Fail closed before any network I/O when an explicit Bearer token is malformed.
+  const auth = resolvePilotOpsAuth(options.authToken);
+  if (!auth.ok) {
+    return { ok: false, mode: 'ERROR', status: 0, code: auth.code, error: auth.error };
+  }
+
   const fetchFn = options.fetchImpl ?? globalThis.fetch;
   if (typeof fetchFn !== 'function') {
     return {
@@ -239,13 +288,17 @@ export async function pilotOpsFetch<T>(
   }
 
   const method = options.method ?? 'GET';
+  const hasJsonBody = options.body !== undefined;
   let res: Response;
   try {
     res = await fetchFn(path, {
       method,
-      credentials: 'include',
-      headers: buildHeaders(method, options.body !== undefined),
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      credentials: auth.credentials,
+      headers:
+        auth.mode === 'BEARER'
+          ? buildBearerHeaders(auth.bearerToken, hasJsonBody)
+          : buildHeaders(method, hasJsonBody),
+      body: hasJsonBody ? JSON.stringify(options.body) : undefined,
       cache: 'no-store',
     });
   } catch {
