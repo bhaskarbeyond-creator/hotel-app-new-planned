@@ -2510,6 +2510,7 @@ const ADMIN_ALLOWED_STEP_UP_ACTIONS = new Set([
   'ADMIN_USER_ROLE',
   'SAFETY_TERMINAL_DECIDE',
   'UNIFIED_APPROVAL_DECIDE',
+  'FINANCE_CONTROL_DECIDE',
   'BOOKING_STATUS_UPDATE',
   'BOOKING_CANCEL',
   'BOOKING_CLOSE',
@@ -2762,6 +2763,22 @@ async function validateStepUpActionAndTarget(input: {
       );
     }
     const targetId = requireMatchedUuidTarget(safetyMatch[1]);
+    return { targetId };
+  }
+
+  if (action === 'FINANCE_CONTROL_DECIDE') {
+    // Route must match finance-controls proposal decide exactly (financeControlsApi.ts POST /proposals/:id/decide).
+    const decideMatch = targetPath.match(
+      /^\/api\/v1\/finance-controls\/proposals\/([^/]+)\/decide$/i
+    );
+    if (targetMethod !== 'POST' || !decideMatch) {
+      throw new ProductApiError(
+        403,
+        'STEP_UP_TARGET_FORBIDDEN',
+        'FINANCE_CONTROL_DECIDE requires POST /api/v1/finance-controls/proposals/:id/decide.'
+      );
+    }
+    const targetId = requireMatchedUuidTarget(decideMatch[1]);
     return { targetId };
   }
 

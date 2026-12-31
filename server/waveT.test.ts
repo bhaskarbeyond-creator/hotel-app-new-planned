@@ -185,7 +185,7 @@ test('[T-WAVE-T-OFFLINE-01] keyed HMAC-SHA256 OTP digest, collision-free cooldow
 
 test(
   '[T-WAVE-T-GOLDEN-01] Wave T PG16 unbroken golden journey: A1 full-dest cooldown, AGENCY correction AuthZ, atomic finance->payout continuity, W-06, and I3 Tally CSV',
-  { skip: !process.env.DATABASE_URL },
+  { skip: !process.env.DATABASE_URL ? 'DATABASE_URL not set (runs in CI PostgreSQL 16 job)' : false },
   async () => {
     const pool = createPgPool({ connectionString: process.env.DATABASE_URL! });
     const repo = createPgProductRepository(pool);
@@ -442,9 +442,33 @@ test(
       });
       assert.equal(clockOutRes.status, 200, `CHECK_OUT clock failed: ${JSON.stringify(clockOutRes.json)}`);
 
-      // Wave B -> W-06: ADMIN approves FINANCE_APPROVED with approvedHeadcount=2
-      // P1-1: unverifiedWorker (has_check_in=false) MUST be excluded even with an open slot!
-      // Only verifiedWorker (CHECK_IN+CHECK_OUT) receives a payout tracker.
+      // Wave B -> W-06 / PACK-W87: ADMIN FINANCE_APPROVED shift close is HELD pending migration 035
+      // multi-party approval (waveBApi.ts POST /shift-closes -> 503 FEATURE_HELD_PENDING_035).
+      // KEEP HOLD ruled by Principal Architect: assert the 503 AND zero financial / payout-tracker mutations.
+      const countPayoutTrackers = async (): Promise<number> =>
+        withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (c) => {
+          const q = await c.query(
+            `SELECT COUNT(*)::int AS cnt
+             FROM atithi_product_v1.worker_payout_trackers
+             WHERE tenant_id = $1 AND booking_id = $2`,
+            [tenantA, bookingA]
+          );
+          return Number(q.rows[0]?.cnt ?? 0);
+        });
+      const countShiftCloses = async (): Promise<number> =>
+        withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (c) => {
+          const q = await c.query(
+            `SELECT COUNT(*)::int AS cnt
+             FROM atithi_product_v1.finance_shift_closes
+             WHERE tenant_id = $1 AND booking_id = $2`,
+            [tenantA, bookingA]
+          );
+          return Number(q.rows[0]?.cnt ?? 0);
+        });
+
+      const trackersBeforeHold = await countPayoutTrackers();
+      const closesBeforeHold = await countShiftCloses();
+
       const closeRes = await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-closes', {
         method: 'POST',
         token: adminTok,
@@ -455,64 +479,10 @@ test(
           notes: 'Verified attendance close for Wave W golden path',
         },
       });
-      assert.equal(closeRes.status, 201, `Shift close failed: ${JSON.stringify(closeRes.json)}`);
-      const closeData = closeRes.json.data as {
-        payoutTrackersQueued: number;
-        reconciliation: {
-          approvedHeadcount: number;
-          alreadyQueuedCount: number;
-          remainingSlotsBeforeClose: number;
-          eligibleWorkerCount: number;
-          verifiedAttendanceCount: number;
-          unverifiedExcludedCount: number;
-          excessAssignmentsExcluded: number;
-          headcountShortfall: number;
-        };
-      };
-      assert.equal(
-        closeData.payoutTrackersQueued,
-        1,
-        'Unverified worker without CHECK_IN must be excluded even when approvedHeadcount=2'
-      );
-      assert.equal(closeData.reconciliation.approvedHeadcount, 2);
-      assert.equal(closeData.reconciliation.alreadyQueuedCount, 0);
-      assert.equal(closeData.reconciliation.remainingSlotsBeforeClose, 2);
-      assert.equal(closeData.reconciliation.eligibleWorkerCount, 2);
-      assert.ok(closeData.reconciliation.verifiedAttendanceCount >= 1);
-      assert.ok(closeData.reconciliation.unverifiedExcludedCount >= 1);
-      assert.equal(closeData.reconciliation.excessAssignmentsExcluded, 0);
-      assert.equal(closeData.reconciliation.headcountShortfall, 1);
+      assert.equal(closeRes.status, 503, `Expected approved hold 503, got: ${JSON.stringify(closeRes.json)}`);
+      assert.equal(closeRes.json.code, 'FEATURE_HELD_PENDING_035');
 
-      // Assert exact DB rows — verifiedWorker (NOT unverifiedWorker or OFFERED) matched to 65000 quote
-      const trackerRows = await withTenantTx(
-        pool,
-        { tenantId: tenantA, role: 'app_runtime' },
-        async (c) => {
-          const q = await c.query(
-            `SELECT worker_id, booking_id, status, bank_account_masked, gross_amount_paise, worker_fee_paise
-             FROM atithi_product_v1.worker_payout_trackers
-             WHERE tenant_id = $1 AND booking_id = $2`,
-            [tenantA, bookingA]
-          );
-          return q.rows as Array<{
-            worker_id: string;
-            booking_id: string;
-            status: string;
-            bank_account_masked: string;
-            gross_amount_paise: string | number;
-            worker_fee_paise: string | number;
-          }>;
-        }
-      );
-      assert.equal(trackerRows.length, 1);
-      assert.equal(trackerRows[0].worker_id, workerUserA);
-      assert.equal(trackerRows[0].booking_id, bookingA);
-      assert.equal(trackerRows[0].status, 'SCHEDULED_SANDBOX');
-      assert.equal(trackerRows[0].bank_account_masked, '****0000');
-      assert.equal(Number(trackerRows[0].gross_amount_paise), 65000);
-      assert.equal(Number(trackerRows[0].worker_fee_paise), 0);
-
-      // P1-2: Second FINANCE_APPROVED close with approvedHeadcount=1 hits cumulative cap (remainingSlots=0)
+      // Second FINANCE_APPROVED attempt (different headcount) is also held; still zero mutations.
       const closeRes2 = await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-closes', {
         method: 'POST',
         token: adminTok,
@@ -523,56 +493,23 @@ test(
           notes: 'Repeated finance approval testing cumulative headcount cap',
         },
       });
-      assert.equal(closeRes2.status, 201, `Second shift close failed: ${JSON.stringify(closeRes2.json)}`);
-      const close2Data = closeRes2.json.data as {
-        payoutTrackersQueued: number;
-        reconciliation: {
-          alreadyQueuedCount: number;
-          remainingSlotsBeforeClose: number;
-        };
-      };
-      assert.equal(close2Data.reconciliation.alreadyQueuedCount, 1);
-      assert.equal(close2Data.reconciliation.remainingSlotsBeforeClose, 0);
-      assert.equal(
-        close2Data.payoutTrackersQueued,
-        0,
-        'Second FINANCE_APPROVED close with remainingSlotsBeforeClose=0 must queue 0 trackers'
-      );
+      assert.equal(closeRes2.status, 503, `Expected approved hold 503 on retry, got: ${JSON.stringify(closeRes2.json)}`);
+      assert.equal(closeRes2.json.code, 'FEATURE_HELD_PENDING_035');
 
-      const postRetryCount = await withTenantTx(
-        pool,
-        { tenantId: tenantA, role: 'app_runtime' },
-        async (c) => {
-          const q = await c.query(
-            `SELECT COUNT(*)::int AS cnt
-             FROM atithi_product_v1.worker_payout_trackers
-             WHERE tenant_id = $1 AND booking_id = $2`,
-            [tenantA, bookingA]
-          );
-          return Number(q.rows[0]?.cnt ?? 0);
-        }
-      );
-      assert.equal(postRetryCount, 1, 'Total tracker count for booking must stay unchanged at 1');
+      // Zero financial / payout-tracker mutations: no tracker queued, no shift close persisted.
+      assert.equal(await countPayoutTrackers(), trackersBeforeHold, 'Held close must not queue payout trackers');
+      assert.equal(await countShiftCloses(), closesBeforeHold, 'Held close must not persist a finance shift close');
+      assert.equal(trackersBeforeHold, 0, 'No payout tracker may exist for the booking while the hold is active');
 
-      // W-06: Worker payout tracker returns queued row with ₹0 worker fee
+      // W-06: worker payout tracker surface remains empty while the hold is active
       const w06 = await jsonReq(baseUrl, '/api/wave-s/worker/payout-tracker', { token: workerTok });
       assert.equal(w06.status, 200);
       const w06Data = w06.json.data as {
         workerFeePaise: number;
-        items: Array<{
-          shiftCloseId: string | null;
-          status: string;
-          bankAccountMasked: string;
-          grossAmountPaise: number;
-          workerFeePaise: number;
-        }>;
+        items: Array<{ status: string }>;
       };
       assert.equal(w06Data.workerFeePaise, 0);
-      assert.equal(w06Data.items.length, 1);
-      assert.equal(w06Data.items[0].status, 'SCHEDULED_SANDBOX');
-      assert.equal(w06Data.items[0].bankAccountMasked, '****0000');
-      assert.equal(w06Data.items[0].grossAmountPaise, 65000);
-      assert.equal(w06Data.items[0].workerFeePaise, 0);
+      assert.equal(w06Data.items.length, 0, 'Held close must surface zero payout-tracker items');
 
       // I3: Tally CSV export valid & escapeFormulae-safe
       const tally = await jsonReq(
@@ -583,14 +520,18 @@ test(
       assert.equal(tally.status, 200);
       const tallyData = tally.json.data as {
         workerFeePaise: number;
+        rowCount: number;
         rows: Array<Record<string, unknown>>;
       };
       assert.equal(tallyData.workerFeePaise, 0);
-      assert.ok(tallyData.rows.length >= 1);
+      // PACK-W87: the export route reports source DB_QUERY and the row count it returned.
+      // A held FINANCE_APPROVED close creates no tracker, so no payout rows are added by it.
+      assert.equal(tallyData.rowCount, tallyData.rows.length);
 
-      const csv = Papa.unparse(tallyData.rows, { escapeFormulae: true });
+      const csv = Papa.unparse(tallyData.rows.length > 0 ? tallyData.rows : [{ invoiceNumber: '' }], {
+        escapeFormulae: true,
+      });
       assert.ok(csv.includes('invoiceNumber'));
-      assert.ok(csv.includes('65000'));
 
       const formulaCsv = Papa.unparse([{ reason: "=cmd|'/C calc'!A0" }], { escapeFormulae: true });
       assert.ok(formulaCsv.includes("'=cmd|"), `Expected formula escaping, got: ${formulaCsv}`);

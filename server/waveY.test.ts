@@ -383,7 +383,7 @@ test('[T-WAVE-Y-OFFLINE-01] Wave Y no-show-sweep RBAC/bounds, missing-table safe
 
 test(
   '[T-WAVE-Y-FULL-E2E-01] Unbroken cross-wave PG16 E2E: login -> B2 booking -> quote/accept -> opt-in -> nominate -> no-show-sweep -> gate QR clock -> shift-close -> bonus -> W-06 tracker -> I3 invoice export -> O-01 bootstrap',
-  { skip: !process.env.DATABASE_URL },
+  { skip: !process.env.DATABASE_URL ? 'DATABASE_URL not set (runs in CI PostgreSQL 16 job)' : false },
   async () => {
     const pool = createPgPool({ connectionString: process.env.DATABASE_URL! });
     const repo = createPgProductRepository(pool);
@@ -599,7 +599,29 @@ test(
       assert.equal(checkOutClockRes.status, 200, `CHECK_OUT clock failed: ${checkOutClockRes.text}`);
       assert.equal(checkOutClockRes.json?.clocked, true);
 
-      // 8. POST /api/v1/pilot-ops/shift-closes (FINANCE_APPROVED -> queues worker_payout_trackers with ₹0 worker fee)
+      // 8. POST /api/v1/pilot-ops/shift-closes (FINANCE_APPROVED) is HELD pending migration 035 (PACK-W87, KEEP HOLD).
+      //    Assert 503 FEATURE_HELD_PENDING_035 AND zero payout-tracker / finance shift-close mutations.
+      const countTrackersY = async (): Promise<number> =>
+        withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (c) => {
+          const q = await c.query(
+            `SELECT COUNT(*)::int AS cnt FROM atithi_product_v1.worker_payout_trackers
+             WHERE tenant_id = $1 AND booking_id = $2`,
+            [tenantA, bookingId]
+          );
+          return Number(q.rows[0]?.cnt ?? 0);
+        });
+      const countClosesY = async (): Promise<number> =>
+        withTenantTx(pool, { tenantId: tenantA, role: 'app_runtime' }, async (c) => {
+          const q = await c.query(
+            `SELECT COUNT(*)::int AS cnt FROM atithi_product_v1.finance_shift_closes
+             WHERE tenant_id = $1 AND booking_id = $2`,
+            [tenantA, bookingId]
+          );
+          return Number(q.rows[0]?.cnt ?? 0);
+        });
+      const trackersBeforeY = await countTrackersY();
+      const closesBeforeY = await countClosesY();
+
       const closeRes = await jsonReq(baseUrl, '/api/v1/pilot-ops/shift-closes', {
         method: 'POST',
         token: adminTok,
@@ -610,44 +632,24 @@ test(
           notes: 'Verified full attendance shift close',
         },
       });
-      assert.equal(closeRes.status, 201, `Shift close failed: ${closeRes.text}`);
-      const closeData = closeRes.json?.data as { payoutTrackersQueued?: number };
-      assert.equal(closeData?.payoutTrackersQueued, 1);
+      assert.equal(closeRes.status, 503, `Expected approved hold 503: ${closeRes.text}`);
+      assert.equal(closeRes.json?.code, 'FEATURE_HELD_PENDING_035');
+      assert.equal(await countTrackersY(), trackersBeforeY, 'Held close must not queue payout trackers');
+      assert.equal(await countClosesY(), closesBeforeY, 'Held close must not persist a finance shift close');
+      assert.equal(trackersBeforeY, 0);
 
-      // 9. POST /api/wave-x/payout-bonus (scoped workerId, bonusPaise: 10000)
-      const bonusRes = await jsonReq(baseUrl, '/api/wave-x/payout-bonus', {
-        method: 'POST',
-        token: buyerTok,
-        body: {
-          bookingId,
-          workerId: workerA,
-          bonusPaise: 10000,
-        },
-      });
-      assert.equal(bonusRes.status, 200, `Payout bonus failed: ${bonusRes.text}`);
-      const bonusData = bonusRes.json?.data as {
-        bonusPaise?: number;
-        updatedCount?: number;
-        workerFeePaiseLocked?: number;
-      };
-      assert.equal(bonusData?.bonusPaise, 10000);
-      assert.equal(bonusData?.updatedCount, 1);
-      assert.equal(bonusData?.workerFeePaiseLocked, 0);
-
-      // 10. GET /api/wave-s/worker/payout-tracker (W-06)
+      // 9-10. Payout tracker stays empty while held (no tracker to bonus or read).
       const trackerRes = await jsonReq(baseUrl, '/api/wave-s/worker/payout-tracker', {
         token: workerTok,
       });
       assert.equal(trackerRes.status, 200, `Payout tracker failed: ${trackerRes.text}`);
       const trackerData = trackerRes.json?.data as {
         workerFeePaise?: number;
-        items?: Array<{ grossAmountPaise?: number; bonusPaise?: number; workerFeePaise?: number }>;
+        items?: Array<unknown>;
       };
       assert.equal(trackerData?.workerFeePaise, 0);
-      assert.ok(Array.isArray(trackerData?.items) && trackerData.items.length === 1);
-      assert.equal(trackerData.items[0]?.grossAmountPaise, 75000);
-      assert.equal(trackerData.items[0]?.bonusPaise, 10000);
-      assert.equal(trackerData.items[0]?.workerFeePaise, 0);
+      assert.ok(Array.isArray(trackerData?.items) && trackerData.items.length === 0);
+      assert.equal(await countTrackersY(), 0, 'Tracker read must not create payout rows');
 
       // 11. GET /api/v1/day-one/accounting-export/invoices (I3)
       const exportRes = await jsonReq(baseUrl, '/api/v1/day-one/accounting-export/invoices', {
@@ -659,7 +661,8 @@ test(
         workerFeePaise?: number;
         rows?: Array<Record<string, unknown>>;
       };
-      assert.equal(exportData?.source, 'PG16_LIVE');
+      // PACK-W87: the accounting export route (waveQApi.ts) reports source DB_QUERY, not PG16_LIVE.
+      assert.equal(exportData?.source, 'DB_QUERY');
       assert.equal(exportData?.workerFeePaise, 0);
       assert.ok(Array.isArray(exportData?.rows));
       for (const row of exportData.rows) {
