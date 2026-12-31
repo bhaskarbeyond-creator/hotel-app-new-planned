@@ -59,5 +59,6 @@ BEGIN
     GRANT SELECT, INSERT ON atithi_product_v1.policy_proposals TO app_runtime;
     REVOKE UPDATE, DELETE, TRUNCATE ON atithi_product_v1.policy_proposals FROM app_runtime;
   END IF;
+END $$;
 
 COMMIT;
