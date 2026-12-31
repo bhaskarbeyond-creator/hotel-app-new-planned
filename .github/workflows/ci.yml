@@ -241,6 +241,14 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033_v4_08s5_s6_security_provider_pipeline.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033c_v4_08s5_s6_hardening.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033c_v4_08s5_s6_hardening.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033b_v4_08h2_standby_callouts_hardening.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033b_v4_08h2_standby_callouts_hardening.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033d_v4_08h2_and_cookie_hardening.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033d_v4_08h2_and_cookie_hardening.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033e_v4_fk_indexes.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033e_v4_fk_indexes.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033f_v4_remaining_fk_indexes.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033f_v4_remaining_fk_indexes.sql
           set -euo pipefail
           shopt -s nullglob
           for prefix in 034 035 036 037 038; do
@@ -529,7 +537,12 @@ jobs:
             server/v4ReportsExportsApi.test.ts \
             server/governanceSettingsApi.test.ts \
             server/remainingOps038Api.test.ts \
-            server/remainingOps038.pg16.test.ts; do
+            server/remainingOps038.pg16.test.ts \
+            server/packB3Hardening.test.ts \
+            server/fkIndexes033e.test.ts \
+            server/v4HubSafetyGate.test.ts \
+            server/v4HubIndexWiring.test.ts \
+            server/v4HubRegistryManifestIndex.test.ts; do
             if [ ! -f "$suite" ]; then
               echo "MISSING SUITE: $suite"
               if [ "${GITHUB_REF_NAME:-}" = "main" ] || [[ "${GITHUB_REF_NAME:-}" == audit/* ]]; then
@@ -716,6 +729,14 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033_v4_08s5_s6_security_provider_pipeline.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033c_v4_08s5_s6_hardening.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033c_v4_08s5_s6_hardening.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033b_v4_08h2_standby_callouts_hardening.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033b_v4_08h2_standby_callouts_hardening.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033d_v4_08h2_and_cookie_hardening.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033d_v4_08h2_and_cookie_hardening.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033e_v4_fk_indexes.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033e_v4_fk_indexes.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033f_v4_remaining_fk_indexes.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033f_v4_remaining_fk_indexes.sql
           set -euo pipefail
           shopt -s nullglob
           for prefix in 034 035 036 037 038; do
