@@ -152,6 +152,8 @@ const kycCreateSchema = z.strictObject({
   last4Masked: z.string(),
   expiryDate: z.string().check(z.refine((v) => isValidIsoDate(v))),
   workerUserId: z.optional(uuidString),
+  // PACK-W96: optional client idempotency key; bounded charset, no PII-bearing free text.
+  idempotencyKey: z.optional(z.string().check(z.refine((v) => /^[A-Za-z0-9._:-]{1,128}$/.test(v)))),
 });
 
 const shiftAlertCreateSchema = z.strictObject({

@@ -6,7 +6,8 @@
  * Security & Compliance Guarantees:
  *   - Strictly READ-ONLY `GET` endpoints (non-GET -> 405 METHOD_NOT_ALLOWED).
  *   - ZERO new migrations — reads exclusively from existing forced-RLS tables in 001..013.
- *   - Durable product session ONLY (`verifyProductSessionToken` + `isSessionActive`); else 401.
+ *   - PACK-W96 cookie-auth parity: `authenticateProductRequest` (HttpOnly `__Host-ao_session` cookie +
+ *     strict same-Origin/CSRF on mutations -> 403, Bearer fallback); missing/invalid/revoked -> 401.
  *   - Strict role isolation (`ADMIN` for O-02/O-04/L3/J2, `BUYER`/`ADMIN` for B9, `AGENCY`/`ADMIN` for C5).
  *   - 60s TTL restricted DB role guard (`!rolsuper && !rolbypassrls` -> 503 DB_ROLE_UNSAFE).
  *   - Forced-RLS tenant-scoped transactions (`withTenantTx`).
@@ -23,8 +24,7 @@ import {
   type KeysetColumnSpec,
 } from './keyset';
 import {
-  hashToken,
-  verifyProductSessionToken,
+  authenticateProductRequest,
   type ProductApiContext,
   type ProductRole,
 } from './productApi';
@@ -138,38 +138,34 @@ function sendErr(res: ServerResponse, status: number, code: string, error: strin
   sendJson(res, status, { ok: false, error, code });
 }
 
-function extractBearerToken(req: IncomingMessage): string | null {
-  const rawHeader = Array.isArray(req.headers.authorization)
-    ? req.headers.authorization[0]
-    : req.headers.authorization;
-  if (!rawHeader || typeof rawHeader !== 'string' || !rawHeader.startsWith('Bearer ')) {
-    return null;
-  }
-  const token = rawHeader.slice('Bearer '.length).trim();
-  return token.length > 0 ? token : null;
-}
-
+/**
+ * PACK-W96: cookie-auth parity with waveKApi.ts (PACK-W81) and waveE/F/D (PACK-W94).
+ * Delegates to `authenticateProductRequest`: HttpOnly `__Host-ao_session` cookie sessions
+ * (strict same-Origin + session-bound CSRF on state-changing methods) plus Bearer fallback.
+ * Fail-closed: writes 403 (ORIGIN_FORBIDDEN / CSRF_INVALID) or 401 and returns null.
+ */
 async function resolveProductPrincipal(
   req: IncomingMessage,
+  res: ServerResponse,
   ctx: WaveLApiContext
 ): Promise<WaveLPrincipal | null> {
-  const token = extractBearerToken(req);
-  if (!token || !ctx.productApiCtx.productSessionSecret) return null;
-  const nowSec = Math.floor(Date.now() / 1000);
-  const claims = verifyProductSessionToken(token, ctx.productApiCtx.productSessionSecret, nowSec);
-  if (!claims) return null;
-  const active = await ctx.productApiCtx.repository.isSessionActive(
-    claims.tenantId,
-    claims.jti,
-    hashToken(token),
-    claims.role,
-    nowSec
-  );
-  if (!active) return null;
+  if (!ctx.productApiCtx.productSessionSecret) {
+    sendErr(res, 401, 'UNAUTHORIZED', 'Verified product session required');
+    return null;
+  }
+  const auth = await authenticateProductRequest(req, ctx.productApiCtx);
+  if (!auth.ok) {
+    if (auth.status === 403) {
+      sendErr(res, 403, auth.error, auth.reason ?? 'Cross-origin or CSRF check failed');
+      return null;
+    }
+    sendErr(res, 401, auth.error, auth.reason ?? 'Verified product session required');
+    return null;
+  }
   return {
-    userId: claims.sub.toLowerCase(),
-    tenantId: claims.tenantId.toLowerCase(),
-    role: claims.role,
+    userId: auth.claims.sub.toLowerCase(),
+    tenantId: auth.claims.tenantId.toLowerCase(),
+    role: auth.claims.role,
   };
 }
 
@@ -276,9 +272,9 @@ export async function handleWaveLRequest(
     return false;
   }
 
-  const principal = await resolveProductPrincipal(req, ctx);
+  const principal = await resolveProductPrincipal(req, res, ctx);
   if (!principal) {
-    sendErr(res, 401, 'UNAUTHORIZED', 'Verified product session required');
+    // Response (401 or 403 CSRF/Origin) already written by resolveProductPrincipal.
     return true;
   }
 

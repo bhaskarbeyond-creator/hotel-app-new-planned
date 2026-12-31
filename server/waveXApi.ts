@@ -28,8 +28,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as z from 'zod/mini';
 import { STRICT_UUID_REGEX, withTenantTx, type QueryablePool } from './db';
 import {
-  hashToken,
-  verifyProductSessionToken,
+  authenticateProductRequest,
   type ProductApiContext,
   type ProductRole,
 } from './productApi';
@@ -289,47 +288,38 @@ async function readOptionalJsonBody(req: IncomingMessage): Promise<Record<string
   return parsed as Record<string, unknown>;
 }
 
+/**
+ * PACK-W96: cookie-auth parity (PACK-W81 / PACK-W94). `authenticateProductRequest` accepts the
+ * HttpOnly session cookie (strict Origin + CSRF on mutations -> 403) or Bearer; fail-closed 401.
+ * The role allowlist below is unchanged.
+ */
 async function resolvePrincipal(
   req: IncomingMessage,
   res: ServerResponse,
   ctx: WaveXApiContext,
   allowedRoles: readonly ProductRole[]
 ): Promise<WaveXPrincipal | null> {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  if (!ctx.productApiCtx.productSessionSecret) {
     sendErr(res, 401, 'AUTH_REQUIRED', 'Sign in to access Team Lead controls');
     return null;
   }
-  const rawToken = authHeader.slice(7).trim();
-  if (!rawToken) {
-    sendErr(res, 401, 'AUTH_REQUIRED', 'Sign in to access Team Lead controls');
+  const auth = await authenticateProductRequest(req, ctx.productApiCtx);
+  if (!auth.ok) {
+    if (auth.status === 403) {
+      sendErr(res, 403, auth.error, auth.reason ?? 'Cross-origin or CSRF check failed');
+      return null;
+    }
+    sendErr(res, 401, 'AUTH_REQUIRED', auth.reason ?? 'Sign in to access Team Lead controls');
     return null;
   }
-  const nowSec = Math.floor(Date.now() / 1000);
-  const claims = verifyProductSessionToken(rawToken, ctx.productApiCtx.productSessionSecret, nowSec);
-  if (!claims) {
-    sendErr(res, 401, 'AUTH_REQUIRED', 'Invalid or expired session token');
-    return null;
-  }
-  const active = await ctx.productApiCtx.repository.isSessionActive(
-    claims.tenantId,
-    claims.jti,
-    hashToken(rawToken),
-    claims.role,
-    nowSec
-  );
-  if (!active) {
-    sendErr(res, 401, 'AUTH_REQUIRED', 'Session has been revoked or expired');
-    return null;
-  }
-  const role = claims.role as ProductRole;
+  const role = auth.claims.role as ProductRole;
   if (!allowedRoles.includes(role)) {
     sendErr(res, 403, 'FORBIDDEN', 'Your role is not authorized for this Team Lead action');
     return null;
   }
   return {
-    userId: claims.sub.toLowerCase(),
-    tenantId: claims.tenantId.toLowerCase(),
+    userId: auth.claims.sub.toLowerCase(),
+    tenantId: auth.claims.tenantId.toLowerCase(),
     role,
   };
 }

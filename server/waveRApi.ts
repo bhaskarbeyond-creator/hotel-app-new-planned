@@ -33,8 +33,7 @@ import {
   type KeysetColumnSpec,
 } from './keyset';
 import {
-  hashToken,
-  verifyProductSessionToken,
+  authenticateProductRequest,
   type ProductApiContext,
   type ProductRole,
 } from './productApi';
@@ -355,39 +354,56 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
   return parsed as Record<string, unknown>;
 }
 
-function extractBearerToken(req: IncomingMessage): string | null {
-  const rawHeader = Array.isArray(req.headers.authorization)
-    ? req.headers.authorization[0]
-    : req.headers.authorization;
-  if (!rawHeader || typeof rawHeader !== 'string' || !rawHeader.startsWith('Bearer ')) {
+/**
+ * PACK-W96: cookie-auth parity with waveKApi.ts (PACK-W81) and waveE/F/D (PACK-W94).
+ * Delegates to `authenticateProductRequest`: HttpOnly `__Host-ao_session` cookie sessions
+ * (strict same-Origin + session-bound CSRF on state-changing methods) plus Bearer fallback.
+ * Fail-closed: writes 403 (ORIGIN_FORBIDDEN / CSRF_INVALID) or 401 and returns null.
+ */
+async function resolveProductPrincipal(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: WaveRApiContext
+): Promise<WaveRPrincipal | null> {
+  if (!ctx.productApiCtx.productSessionSecret) {
+    sendErr(res, 401, 'AUTH_REQUIRED', 'Sign in to access shell and auth operations');
     return null;
   }
-  const token = rawHeader.slice('Bearer '.length).trim();
-  return token.length > 0 ? token : null;
+  const auth = await authenticateProductRequest(req, ctx.productApiCtx);
+  if (!auth.ok) {
+    if (auth.status === 403) {
+      sendErr(res, 403, auth.error, auth.reason ?? 'Cross-origin or CSRF check failed');
+      return null;
+    }
+    sendErr(res, 401, 'AUTH_REQUIRED', 'Sign in to access shell and auth operations');
+    return null;
+  }
+  return {
+    userId: auth.claims.sub.toLowerCase(),
+    tenantId: auth.claims.tenantId.toLowerCase(),
+    role: auth.claims.role,
+    expSec: auth.claims.exp,
+  };
 }
 
-async function resolveProductPrincipal(
+/**
+ * PACK-W96: OPTIONAL principal for pre-auth OTP routes (`auth/otp-request`, `auth/otp-verify`).
+ * These routes must stay reachable without a session, so this helper never writes a response.
+ * A valid cookie+CSRF or Bearer session yields a principal; anything else yields null (anonymous,
+ * the pre-existing behaviour). It does not grant any privilege by itself.
+ */
+async function resolveOptionalProductPrincipal(
   req: IncomingMessage,
   ctx: WaveRApiContext
 ): Promise<WaveRPrincipal | null> {
-  const token = extractBearerToken(req);
-  if (!token || !ctx.productApiCtx.productSessionSecret) return null;
-  const nowSec = Math.floor(Date.now() / 1000);
-  const claims = verifyProductSessionToken(token, ctx.productApiCtx.productSessionSecret, nowSec);
-  if (!claims) return null;
-  const active = await ctx.productApiCtx.repository.isSessionActive(
-    claims.tenantId,
-    claims.jti,
-    hashToken(token),
-    claims.role,
-    nowSec
-  );
-  if (!active) return null;
+  if (!ctx.productApiCtx.productSessionSecret) return null;
+  const auth = await authenticateProductRequest(req, ctx.productApiCtx);
+  if (!auth.ok) return null;
   return {
-    userId: claims.sub.toLowerCase(),
-    tenantId: claims.tenantId.toLowerCase(),
-    role: claims.role,
-    expSec: claims.exp,
+    userId: auth.claims.sub.toLowerCase(),
+    tenantId: auth.claims.tenantId.toLowerCase(),
+    role: auth.claims.role,
+    expSec: auth.claims.exp,
   };
 }
 
@@ -592,7 +608,7 @@ export async function handleWaveRRequest(
         sendErr(res, 400, 'VALIDATION_FAILED', 'Valid channel and destination are required');
         return true;
       }
-      const principal = await resolveProductPrincipal(req, ctx);
+      const principal = await resolveOptionalProductPrincipal(req, ctx);
       const requestedTenant = parsed.data.tenantId?.toLowerCase() ?? null;
       if (principal && requestedTenant && requestedTenant !== principal.tenantId) {
         sendErr(res, 403, 'TENANT_MISMATCH', 'Requested tenant does not match active session');
@@ -655,7 +671,7 @@ export async function handleWaveRRequest(
         sendErr(res, 400, 'VALIDATION_FAILED', 'Valid challengeId and 6-digit OTP are required');
         return true;
       }
-      const principal = await resolveProductPrincipal(req, ctx);
+      const principal = await resolveOptionalProductPrincipal(req, ctx);
       const requestedTenant = parsed.data.tenantId?.toLowerCase() ?? null;
       if (principal && requestedTenant && requestedTenant !== principal.tenantId) {
         sendErr(res, 403, 'TENANT_MISMATCH', 'Requested tenant does not match active session');
@@ -706,9 +722,9 @@ export async function handleWaveRRequest(
       return false;
     }
 
-    const principal = await resolveProductPrincipal(req, ctx);
+    const principal = await resolveProductPrincipal(req, res, ctx);
     if (!principal) {
-      sendErr(res, 401, 'AUTH_REQUIRED', 'Sign in to access shell and auth operations');
+      // Response (401 or 403 CSRF/Origin) already written by resolveProductPrincipal.
       return true;
     }
 
