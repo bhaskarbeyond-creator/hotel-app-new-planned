@@ -319,6 +319,75 @@ export interface WorkerShiftEarningsResult {
   readonly formattedNetInr: string;
 }
 
+export interface WorkerShiftEarningsJsonDto {
+  readonly shiftId: string | null;
+  readonly currency: 'INR';
+  readonly settlementRail: 'DIRECT_BANK_DBT';
+  readonly walletModel: 'NO_WORKER_WALLET';
+  readonly walletBalanceSupported: false;
+  readonly basePayPaise: string;
+  readonly overtimePayPaise: string;
+  readonly boosterPayPaise: string;
+  readonly reimbursementPaise: string;
+  readonly grossPayPaise: string;
+  readonly workerFeePaise: '0';
+  readonly netDbtPayablePaise: string;
+  readonly formattedGrossInr: string;
+  readonly formattedWorkerFeeInr: '₹0.00';
+  readonly formattedNetInr: string;
+}
+
+/**
+ * Formats an exact integer paise value as an unsigned base-10 decimal string
+ * safe for JSON transport across IEEE-754 boundaries (`> Number.MAX_SAFE_INTEGER`).
+ */
+export function paiseToDecimalString(
+  paiseRaw: bigint | number | string,
+  fieldLabel = 'amountPaise'
+): string {
+  const parsed = parseExactPaiseBigInt(paiseRaw, fieldLabel, { allowZero: true });
+  return parsed.toString(10);
+}
+
+function attachNonEnumerableToJson<T extends object, D>(obj: T, serializer: (value: T) => D): T {
+  Object.defineProperty(obj, 'toJSON', {
+    value: () => serializer(obj),
+    enumerable: false,
+    configurable: false,
+    writable: false,
+  });
+  return Object.freeze(obj);
+}
+
+function buildWorkerShiftEarningsResult(params: {
+  shiftId: string | null;
+  basePayPaise: bigint;
+  overtimePayPaise: bigint;
+  boosterPayPaise: bigint;
+  reimbursementPaise: bigint;
+  grossPayPaise: bigint;
+  netDbtPayablePaise: bigint;
+}): WorkerShiftEarningsResult {
+  const result: WorkerShiftEarningsResult = {
+    shiftId: params.shiftId,
+    currency: REQUIRED_WORKER_CURRENCY,
+    settlementRail: DIRECT_BANK_DBT_RAIL,
+    walletModel: ZERO_WORKER_WALLET_MODEL,
+    walletBalanceSupported: false,
+    basePayPaise: params.basePayPaise,
+    overtimePayPaise: params.overtimePayPaise,
+    boosterPayPaise: params.boosterPayPaise,
+    reimbursementPaise: params.reimbursementPaise,
+    grossPayPaise: params.grossPayPaise,
+    workerFeePaise: PERMANENT_WORKER_FEE_PAISE,
+    netDbtPayablePaise: params.netDbtPayablePaise,
+    formattedGrossInr: formatExactInrFromPaiseBigInt(params.grossPayPaise),
+    formattedWorkerFeeInr: '₹0.00' as const,
+    formattedNetInr: formatExactInrFromPaiseBigInt(params.netDbtPayablePaise),
+  };
+  return attachNonEnumerableToJson(result, (self) => serializeWorkerEarningsDto(self));
+}
+
 /**
  * Pure BigInt calculator for single-shift worker DBT earnings with permanent ₹0 worker fee.
  */
@@ -333,8 +402,8 @@ export function computeWorkerShiftEarningsBigInt(
   }
 
   assertNoWorkerWalletOrFeeLeak(input, 'shiftEarnings');
-  const currency = assertInrCurrency(input.currency);
-  const settlementRail = assertDirectBankDbtRail(input.settlementRail);
+  assertInrCurrency(input.currency);
+  assertDirectBankDbtRail(input.settlementRail);
   const workerFeePaise = assertPermanentZeroWorkerFee(input.workerFeePaise, 'workerFeePaise');
 
   const basePayPaise = parseExactPaiseBigInt(input.basePayPaise, 'basePayPaise', { allowZero: true });
@@ -357,22 +426,185 @@ export function computeWorkerShiftEarningsBigInt(
   const shiftId =
     typeof input.shiftId === 'string' && input.shiftId.trim() ? input.shiftId.trim() : null;
 
-  return Object.freeze({
+  return buildWorkerShiftEarningsResult({
     shiftId,
-    currency,
-    settlementRail,
-    walletModel: ZERO_WORKER_WALLET_MODEL,
-    walletBalanceSupported: false,
     basePayPaise,
     overtimePayPaise,
     boosterPayPaise,
     reimbursementPaise,
     grossPayPaise,
-    workerFeePaise: PERMANENT_WORKER_FEE_PAISE,
     netDbtPayablePaise,
-    formattedGrossInr: formatExactInrFromPaiseBigInt(grossPayPaise),
+  });
+}
+
+/**
+ * Serializes a single-shift worker DBT earnings result or input into a JSON-safe DTO
+ * where all BigInt paise fields are encoded as exact base-10 decimal strings.
+ */
+export function serializeWorkerEarningsDto(
+  earningsOrInput: WorkerShiftEarningsResult | WorkerShiftEarningsInput
+): WorkerShiftEarningsJsonDto {
+  if (!earningsOrInput || typeof earningsOrInput !== 'object' || Array.isArray(earningsOrInput)) {
+    throw new WorkerZeroFeeInvariantError(
+      'INVALID_PAYLOAD',
+      'Shift earnings value must be a non-null object.'
+    );
+  }
+
+  assertNoWorkerWalletOrFeeLeak(earningsOrInput, 'shiftEarnings');
+  assertInrCurrency(earningsOrInput.currency);
+  assertDirectBankDbtRail(earningsOrInput.settlementRail);
+
+  const isComputedResult =
+    'grossPayPaise' in earningsOrInput || 'netDbtPayablePaise' in earningsOrInput;
+
+  let resolved: WorkerShiftEarningsResult;
+  if (isComputedResult) {
+    const rec = earningsOrInput as Record<string, unknown>;
+    assertPermanentZeroWorkerFee(rec.workerFeePaise, 'workerFeePaise');
+    const basePayPaise = parseExactPaiseBigInt(rec.basePayPaise, 'basePayPaise', { allowZero: true });
+    const overtimePayPaise =
+      rec.overtimePayPaise !== undefined
+        ? parseExactPaiseBigInt(rec.overtimePayPaise, 'overtimePayPaise', { allowZero: true })
+        : 0n;
+    const boosterPayPaise =
+      rec.boosterPayPaise !== undefined
+        ? parseExactPaiseBigInt(rec.boosterPayPaise, 'boosterPayPaise', { allowZero: true })
+        : 0n;
+    const reimbursementPaise =
+      rec.reimbursementPaise !== undefined
+        ? parseExactPaiseBigInt(rec.reimbursementPaise, 'reimbursementPaise', { allowZero: true })
+        : 0n;
+    const grossPayPaise = parseExactPaiseBigInt(rec.grossPayPaise, 'grossPayPaise', { allowZero: true });
+    const netDbtPayablePaise = parseExactPaiseBigInt(rec.netDbtPayablePaise, 'netDbtPayablePaise', {
+      allowZero: true,
+    });
+
+    const expectedGross = basePayPaise + overtimePayPaise + boosterPayPaise + reimbursementPaise;
+    if (grossPayPaise !== expectedGross || netDbtPayablePaise !== grossPayPaise - PERMANENT_WORKER_FEE_PAISE) {
+      throw new WorkerZeroFeeInvariantError(
+        'INVALID_PAYLOAD',
+        'Shift earnings totals are inconsistent with line-item paise components or ₹0 worker fee invariant.'
+      );
+    }
+
+    const shiftId =
+      typeof rec.shiftId === 'string' && rec.shiftId.trim() ? rec.shiftId.trim() : null;
+
+    resolved = buildWorkerShiftEarningsResult({
+      shiftId,
+      basePayPaise,
+      overtimePayPaise,
+      boosterPayPaise,
+      reimbursementPaise,
+      grossPayPaise,
+      netDbtPayablePaise,
+    });
+  } else {
+    resolved = computeWorkerShiftEarningsBigInt(earningsOrInput as WorkerShiftEarningsInput);
+  }
+
+  return Object.freeze({
+    shiftId: resolved.shiftId,
+    currency: REQUIRED_WORKER_CURRENCY,
+    settlementRail: DIRECT_BANK_DBT_RAIL,
+    walletModel: ZERO_WORKER_WALLET_MODEL,
+    walletBalanceSupported: false,
+    basePayPaise: paiseToDecimalString(resolved.basePayPaise, 'basePayPaise'),
+    overtimePayPaise: paiseToDecimalString(resolved.overtimePayPaise, 'overtimePayPaise'),
+    boosterPayPaise: paiseToDecimalString(resolved.boosterPayPaise, 'boosterPayPaise'),
+    reimbursementPaise: paiseToDecimalString(resolved.reimbursementPaise, 'reimbursementPaise'),
+    grossPayPaise: paiseToDecimalString(resolved.grossPayPaise, 'grossPayPaise'),
+    workerFeePaise: '0' as const,
+    netDbtPayablePaise: paiseToDecimalString(resolved.netDbtPayablePaise, 'netDbtPayablePaise'),
+    formattedGrossInr: resolved.formattedGrossInr,
     formattedWorkerFeeInr: '₹0.00' as const,
-    formattedNetInr: formatExactInrFromPaiseBigInt(netDbtPayablePaise),
+    formattedNetInr: resolved.formattedNetInr,
+  });
+}
+
+/**
+ * Deserializes a JSON-parsed worker earnings DTO back into an exact `bigint` result,
+ * failing closed on tampered worker fees, wallet modes/fields, or unsafe/non-integer values.
+ */
+export function deserializeWorkerEarningsDto(rawDto: unknown): WorkerShiftEarningsResult {
+  if (!rawDto || typeof rawDto !== 'object' || Array.isArray(rawDto)) {
+    throw new WorkerZeroFeeInvariantError(
+      'INVALID_PAYLOAD',
+      'Serialized shift earnings DTO must be a non-null object.'
+    );
+  }
+  const rec = rawDto as Record<string, unknown>;
+  assertNoWorkerWalletOrFeeLeak(rec, 'shiftEarningsDto');
+
+  if (rec.currency === undefined || rec.settlementRail === undefined) {
+    throw new WorkerZeroFeeInvariantError(
+      'INVALID_PAYLOAD',
+      'Serialized shift earnings DTO must include currency and settlementRail.'
+    );
+  }
+  assertInrCurrency(rec.currency);
+  assertDirectBankDbtRail(rec.settlementRail);
+
+  if (rec.walletModel !== ZERO_WORKER_WALLET_MODEL) {
+    throw new WorkerZeroFeeInvariantError(
+      'FORBIDDEN_WALLET_MODE',
+      `Serialized shift earnings DTO walletModel must equal '${ZERO_WORKER_WALLET_MODEL}'.`
+    );
+  }
+  if (rec.walletBalanceSupported !== false) {
+    throw new WorkerZeroFeeInvariantError(
+      'FORBIDDEN_WALLET_FIELD',
+      'Serialized shift earnings DTO walletBalanceSupported must strictly be false.'
+    );
+  }
+  if (rec.workerFeePaise === undefined) {
+    throw new WorkerZeroFeeInvariantError(
+      'NON_ZERO_WORKER_FEE',
+      'Serialized shift earnings DTO must explicitly carry workerFeePaise="0".'
+    );
+  }
+  assertPermanentZeroWorkerFee(rec.workerFeePaise, 'workerFeePaise');
+
+  const basePayPaise = parseExactPaiseBigInt(rec.basePayPaise, 'basePayPaise', { allowZero: true });
+  const overtimePayPaise = parseExactPaiseBigInt(rec.overtimePayPaise, 'overtimePayPaise', { allowZero: true });
+  const boosterPayPaise = parseExactPaiseBigInt(rec.boosterPayPaise, 'boosterPayPaise', { allowZero: true });
+  const reimbursementPaise = parseExactPaiseBigInt(rec.reimbursementPaise, 'reimbursementPaise', {
+    allowZero: true,
+  });
+  const grossPayPaise = parseExactPaiseBigInt(rec.grossPayPaise, 'grossPayPaise', { allowZero: true });
+  const netDbtPayablePaise = parseExactPaiseBigInt(rec.netDbtPayablePaise, 'netDbtPayablePaise', {
+    allowZero: true,
+  });
+
+  const expectedGross = basePayPaise + overtimePayPaise + boosterPayPaise + reimbursementPaise;
+  if (grossPayPaise !== expectedGross || netDbtPayablePaise !== grossPayPaise - PERMANENT_WORKER_FEE_PAISE) {
+    throw new WorkerZeroFeeInvariantError(
+      'INVALID_PAYLOAD',
+      'Deserialized shift earnings DTO totals do not match line items or ₹0 worker fee invariant.'
+    );
+  }
+
+  const shiftId =
+    rec.shiftId === null
+      ? null
+      : typeof rec.shiftId === 'string' && rec.shiftId.trim()
+        ? rec.shiftId.trim()
+        : (() => {
+            throw new WorkerZeroFeeInvariantError(
+              'INVALID_PAYLOAD',
+              'Serialized shift earnings DTO shiftId must be a non-empty string or null.'
+            );
+          })();
+
+  return buildWorkerShiftEarningsResult({
+    shiftId,
+    basePayPaise,
+    overtimePayPaise,
+    boosterPayPaise,
+    reimbursementPaise,
+    grossPayPaise,
+    netDbtPayablePaise,
   });
 }
 
@@ -388,6 +620,41 @@ export interface WorkerDbtPayoutSummary {
   readonly formattedTotalGrossInr: string;
   readonly formattedTotalWorkerFeeInr: '₹0.00';
   readonly formattedTotalNetInr: string;
+}
+
+export interface WorkerDbtPayoutSummaryJsonDto {
+  readonly shiftCount: number;
+  readonly currency: 'INR';
+  readonly settlementRail: 'DIRECT_BANK_DBT';
+  readonly walletModel: 'NO_WORKER_WALLET';
+  readonly walletBalanceSupported: false;
+  readonly totalGrossPaise: string;
+  readonly totalWorkerFeePaise: '0';
+  readonly totalNetDbtPayablePaise: string;
+  readonly formattedTotalGrossInr: string;
+  readonly formattedTotalWorkerFeeInr: '₹0.00';
+  readonly formattedTotalNetInr: string;
+}
+
+function buildWorkerDbtPayoutSummary(params: {
+  shiftCount: number;
+  totalGrossPaise: bigint;
+  totalNetDbtPayablePaise: bigint;
+}): WorkerDbtPayoutSummary {
+  const summary: WorkerDbtPayoutSummary = {
+    shiftCount: params.shiftCount,
+    currency: REQUIRED_WORKER_CURRENCY,
+    settlementRail: DIRECT_BANK_DBT_RAIL,
+    walletModel: ZERO_WORKER_WALLET_MODEL,
+    walletBalanceSupported: false,
+    totalGrossPaise: params.totalGrossPaise,
+    totalWorkerFeePaise: PERMANENT_WORKER_FEE_PAISE,
+    totalNetDbtPayablePaise: params.totalNetDbtPayablePaise,
+    formattedTotalGrossInr: formatExactInrFromPaiseBigInt(params.totalGrossPaise),
+    formattedTotalWorkerFeeInr: '₹0.00' as const,
+    formattedTotalNetInr: formatExactInrFromPaiseBigInt(params.totalNetDbtPayablePaise),
+  };
+  return attachNonEnumerableToJson(summary, (self) => serializeWorkerDbtPayoutSummaryDto(self));
 }
 
 /**
@@ -412,17 +679,147 @@ export function summarizeWorkerDbtPayouts(
     totalNetDbtPayablePaise += computed.netDbtPayablePaise;
   }
 
-  return Object.freeze({
+  return buildWorkerDbtPayoutSummary({
     shiftCount: shifts.length,
+    totalGrossPaise,
+    totalNetDbtPayablePaise,
+  });
+}
+
+/**
+ * Serializes a batch DBT payout summary (or raw shift list) into a JSON-safe DTO
+ * using exact decimal strings for all BigInt paise fields.
+ */
+export function serializeWorkerDbtPayoutSummaryDto(
+  summaryOrShifts: WorkerDbtPayoutSummary | readonly WorkerShiftEarningsInput[]
+): WorkerDbtPayoutSummaryJsonDto {
+  let summary: WorkerDbtPayoutSummary;
+  if (Array.isArray(summaryOrShifts)) {
+    summary = summarizeWorkerDbtPayouts(summaryOrShifts);
+  } else {
+    if (!summaryOrShifts || typeof summaryOrShifts !== 'object') {
+      throw new WorkerZeroFeeInvariantError(
+        'INVALID_PAYLOAD',
+        'Payout summary must be a non-null object or shift array.'
+      );
+    }
+    const rec = summaryOrShifts as unknown as Record<string, unknown>;
+    assertNoWorkerWalletOrFeeLeak(rec, 'payoutSummary');
+    assertInrCurrency(rec.currency);
+    assertDirectBankDbtRail(rec.settlementRail);
+    assertPermanentZeroWorkerFee(rec.totalWorkerFeePaise, 'totalWorkerFeePaise');
+
+    if (typeof rec.shiftCount !== 'number' || !Number.isSafeInteger(rec.shiftCount) || rec.shiftCount < 0) {
+      throw new WorkerZeroFeeInvariantError(
+        'INVALID_PAYLOAD',
+        'Payout summary shiftCount must be a non-negative safe integer.'
+      );
+    }
+
+    const totalGrossPaise = parseExactPaiseBigInt(rec.totalGrossPaise, 'totalGrossPaise', { allowZero: true });
+    const totalNetDbtPayablePaise = parseExactPaiseBigInt(
+      rec.totalNetDbtPayablePaise,
+      'totalNetDbtPayablePaise',
+      { allowZero: true }
+    );
+    if (totalNetDbtPayablePaise !== totalGrossPaise - PERMANENT_WORKER_FEE_PAISE) {
+      throw new WorkerZeroFeeInvariantError(
+        'INVALID_PAYLOAD',
+        'Payout summary totalNetDbtPayablePaise must equal totalGrossPaise (₹0 worker fee).'
+      );
+    }
+
+    summary = buildWorkerDbtPayoutSummary({
+      shiftCount: rec.shiftCount,
+      totalGrossPaise,
+      totalNetDbtPayablePaise,
+    });
+  }
+
+  return Object.freeze({
+    shiftCount: summary.shiftCount,
     currency: REQUIRED_WORKER_CURRENCY,
     settlementRail: DIRECT_BANK_DBT_RAIL,
     walletModel: ZERO_WORKER_WALLET_MODEL,
     walletBalanceSupported: false,
-    totalGrossPaise,
-    totalWorkerFeePaise: PERMANENT_WORKER_FEE_PAISE,
-    totalNetDbtPayablePaise,
-    formattedTotalGrossInr: formatExactInrFromPaiseBigInt(totalGrossPaise),
+    totalGrossPaise: paiseToDecimalString(summary.totalGrossPaise, 'totalGrossPaise'),
+    totalWorkerFeePaise: '0' as const,
+    totalNetDbtPayablePaise: paiseToDecimalString(
+      summary.totalNetDbtPayablePaise,
+      'totalNetDbtPayablePaise'
+    ),
+    formattedTotalGrossInr: summary.formattedTotalGrossInr,
     formattedTotalWorkerFeeInr: '₹0.00' as const,
-    formattedTotalNetInr: formatExactInrFromPaiseBigInt(totalNetDbtPayablePaise),
+    formattedTotalNetInr: summary.formattedTotalNetInr,
+  });
+}
+
+/**
+ * Deserializes a JSON-parsed DBT payout summary DTO back into exact `bigint` fields,
+ * failing closed on tampered worker fees, wallet modes/fields, or unsafe integers.
+ */
+export function deserializeWorkerDbtPayoutSummaryDto(rawDto: unknown): WorkerDbtPayoutSummary {
+  if (!rawDto || typeof rawDto !== 'object' || Array.isArray(rawDto)) {
+    throw new WorkerZeroFeeInvariantError(
+      'INVALID_PAYLOAD',
+      'Serialized payout summary DTO must be a non-null object.'
+    );
+  }
+  const rec = rawDto as Record<string, unknown>;
+  assertNoWorkerWalletOrFeeLeak(rec, 'payoutSummaryDto');
+
+  if (rec.currency === undefined || rec.settlementRail === undefined) {
+    throw new WorkerZeroFeeInvariantError(
+      'INVALID_PAYLOAD',
+      'Serialized payout summary DTO must include currency and settlementRail.'
+    );
+  }
+  assertInrCurrency(rec.currency);
+  assertDirectBankDbtRail(rec.settlementRail);
+
+  if (rec.walletModel !== ZERO_WORKER_WALLET_MODEL) {
+    throw new WorkerZeroFeeInvariantError(
+      'FORBIDDEN_WALLET_MODE',
+      `Serialized payout summary DTO walletModel must equal '${ZERO_WORKER_WALLET_MODEL}'.`
+    );
+  }
+  if (rec.walletBalanceSupported !== false) {
+    throw new WorkerZeroFeeInvariantError(
+      'FORBIDDEN_WALLET_FIELD',
+      'Serialized payout summary DTO walletBalanceSupported must strictly be false.'
+    );
+  }
+  if (rec.totalWorkerFeePaise === undefined) {
+    throw new WorkerZeroFeeInvariantError(
+      'NON_ZERO_WORKER_FEE',
+      'Serialized payout summary DTO must explicitly carry totalWorkerFeePaise="0".'
+    );
+  }
+  assertPermanentZeroWorkerFee(rec.totalWorkerFeePaise, 'totalWorkerFeePaise');
+
+  if (typeof rec.shiftCount !== 'number' || !Number.isSafeInteger(rec.shiftCount) || rec.shiftCount < 0) {
+    throw new WorkerZeroFeeInvariantError(
+      'INVALID_PAYLOAD',
+      'Serialized payout summary DTO shiftCount must be a non-negative safe integer.'
+    );
+  }
+
+  const totalGrossPaise = parseExactPaiseBigInt(rec.totalGrossPaise, 'totalGrossPaise', { allowZero: true });
+  const totalNetDbtPayablePaise = parseExactPaiseBigInt(
+    rec.totalNetDbtPayablePaise,
+    'totalNetDbtPayablePaise',
+    { allowZero: true }
+  );
+  if (totalNetDbtPayablePaise !== totalGrossPaise - PERMANENT_WORKER_FEE_PAISE) {
+    throw new WorkerZeroFeeInvariantError(
+      'INVALID_PAYLOAD',
+      'Deserialized payout summary DTO totalNetDbtPayablePaise must equal totalGrossPaise.'
+    );
+  }
+
+  return buildWorkerDbtPayoutSummary({
+    shiftCount: rec.shiftCount,
+    totalGrossPaise,
+    totalNetDbtPayablePaise,
   });
 }
