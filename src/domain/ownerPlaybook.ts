@@ -10,7 +10,7 @@
  *   - Commercial viability audit ledger (6.67 / 10) kept strictly distinct from engineering score (8.47 / 10)
  */
 
-import type { Paise } from './commercial';
+import { formatINR, type Paise } from './commercial';
 
 export type OwnerOperatingState = 'SHADOW' | 'LIMITED_PAID_PILOT' | 'SCALE_LOCKED';
 export type RedFlagStatus = 'GREEN' | 'YELLOW' | 'RED' | 'INSUFFICIENT_DATA';
@@ -496,7 +496,8 @@ export function evaluateOwnerRedFlags(metrics: OwnerRedFlagMetrics = {}): OwnerR
     const rwLabel = validRunwayDays
       ? `${(Math.floor((metrics.runwayDays! / 30) * 10) / 10).toFixed(1)}m (${Math.round(metrics.runwayDays!)}d) runway`
       : 'runway N/A';
-    rf05Measured = `${displayPct.toFixed(1)}% of ₹${(fixedCost / 100).toLocaleString('en-IN')}/mo · ${cmLabel} · ${rwLabel}`;
+    const fixedCostLabel = BigInt(fixedCost) % 100n === 0n ? formatINR(fixedCost, 0) : formatINR(fixedCost, 2);
+    rf05Measured = `${displayPct.toFixed(1)}% of ${fixedCostLabel}/mo · ${cmLabel} · ${rwLabel}`;
     if (isBelow70 && dayNumber > 60) {
       rf05Status = 'RED';
       rf05Detail = 'Coverage < 70% after Day 60; fixed-cost scale unlock strictly denied.';

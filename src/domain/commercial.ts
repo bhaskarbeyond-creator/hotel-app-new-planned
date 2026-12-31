@@ -8,14 +8,43 @@ export type Paise = number;
 
 export const INR = (rupees: number): Paise => Math.round(rupees * 100);
 
-export const formatINR = (paise: Paise, decimals = 2): string => {
-  const safe = Number.isFinite(paise) ? paise : 0;
-  const sign = safe < 0 ? '-' : '';
-  const absRupees = Math.abs(safe) / 100;
-  return `${sign}₹${absRupees.toLocaleString('en-IN', {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  })}`;
+function formatIndianRupeesDigits(rupees: bigint): string {
+  const digits = rupees.toString();
+  if (digits.length <= 3) return digits;
+  return `${digits.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${digits.slice(-3)}`;
+}
+
+export const formatINR = (paise: Paise | bigint, decimals = 2): string => {
+  const safeDecimals = Number.isFinite(decimals) ? Math.max(0, Math.min(20, Math.trunc(decimals))) : 2;
+  const wholePaise =
+    typeof paise === 'bigint'
+      ? paise
+      : Number.isFinite(paise)
+        ? BigInt(Number.isInteger(paise) ? paise : Math.round(paise))
+        : 0n;
+  const isNegative = wholePaise < 0n;
+  const absPaise = isNegative ? -wholePaise : wholePaise;
+
+  let rupees = absPaise / 100n;
+  const remPaise = absPaise % 100n;
+  let frac = '';
+  let hasNonZeroMagnitude = absPaise > 0n;
+
+  if (safeDecimals === 0) {
+    if (remPaise >= 50n) rupees += 1n;
+    hasNonZeroMagnitude = rupees > 0n;
+  } else if (safeDecimals === 1) {
+    const roundedTenths = (absPaise + 5n) / 10n;
+    rupees = roundedTenths / 10n;
+    frac = (roundedTenths % 10n).toString();
+    hasNonZeroMagnitude = roundedTenths > 0n;
+  } else {
+    frac = remPaise.toString().padStart(2, '0') + '0'.repeat(safeDecimals - 2);
+  }
+
+  const sign = isNegative && hasNonZeroMagnitude ? '-' : '';
+  const grouped = formatIndianRupeesDigits(rupees);
+  return safeDecimals === 0 ? `${sign}₹${grouped}` : `${sign}₹${grouped}.${frac}`;
 };
 
 export function assertIntegerPaise(value: number, label: string): void {
