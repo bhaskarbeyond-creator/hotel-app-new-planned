@@ -1787,6 +1787,26 @@ export async function handleFinanceControlsRequest(
             throw new ProductApiError(mfa.status, mfa.code, mfa.error);
           }
 
+          const uadQ = await client.query(
+            `INSERT INTO atithi_product_v1.unified_approval_decisions (
+               tenant_id, kind, target_id, target_version,
+               maker_user_id, checker_user_id, decision, reason, mfa_grant_id
+             ) VALUES (
+               $1::uuid, 'FINANCE_CONTROL', $2::uuid, 1,
+               $3::uuid, $4::uuid, $5, $6, $7
+             )
+             RETURNING id, created_at::text`,
+            [
+              principal.tenantId,
+              prop.id,
+              prop.makerUserId,
+              principal.userId,
+              parsed.data.decision,
+              reasonSafe.text,
+              mfa.grantId,
+            ]
+          );
+
           // 5. Execute approved domain side effect
           let createdArtifact: Record<string, unknown> | null = null;
           if (parsed.data.decision === 'APPROVED') {
@@ -2015,26 +2035,6 @@ export async function handleFinanceControlsRequest(
               };
             }
           }
-
-          const uadQ = await client.query(
-            `INSERT INTO atithi_product_v1.unified_approval_decisions (
-               tenant_id, kind, target_id, target_version,
-               maker_user_id, checker_user_id, decision, reason, mfa_grant_id
-             ) VALUES (
-               $1::uuid, 'FINANCE_CONTROL', $2::uuid, 1,
-               $3::uuid, $4::uuid, $5, $6, $7
-             )
-             RETURNING id, created_at::text`,
-            [
-              principal.tenantId,
-              prop.id,
-              prop.makerUserId,
-              principal.userId,
-              parsed.data.decision,
-              reasonSafe.text,
-              mfa.grantId,
-            ]
-          );
 
           return {
             proposalId: prop.id,
