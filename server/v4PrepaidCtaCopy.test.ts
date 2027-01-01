@@ -34,3 +34,26 @@ test('[V4-COPY-T11-R3] the English source no longer contains the leaked "Top up 
   const en = fs.readFileSync(path.join(process.cwd(), 'src', 'i18n', 'en.ts'), 'utf8');
   assert.equal(en.includes('Top up wallet'), false);
 });
+
+// [V4-COPY-T12] The in-card body copy in AppStates.tsx must use booking-balance phrasing too.
+// Scoped to PrepaidExhaustedCard and word-bounded, so the `onTopUp` prop identifier is not flagged.
+function prepaidCardBody(): string {
+  const src = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'AppStates.tsx'), 'utf8');
+  const start = src.indexOf('export function PrepaidExhaustedCard(');
+  assert.ok(start >= 0, 'PrepaidExhaustedCard not found in AppStates.tsx');
+  const end = src.indexOf('\n}\n', start);
+  assert.ok(end > start, 'PrepaidExhaustedCard body end not found');
+  return src.slice(start, end);
+}
+
+test('[V4-COPY-T12-R4] PrepaidExhaustedCard body copy has no top-up or wallet wording', () => {
+  const body = prepaidCardBody();
+  assert.doesNotMatch(body, /\btop[\s-]?up\b/i, 'top-up copy leaked into PrepaidExhaustedCard');
+  assert.doesNotMatch(body, /\bwallet\b/i, 'wallet copy leaked into PrepaidExhaustedCard');
+  assert.ok(body.includes('Add booking balance before confirming new bookings.'), 'booking-balance copy missing');
+});
+
+test('[V4-COPY-T12-R5] the old AppStates leak string is gone from the whole file', () => {
+  const src = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'AppStates.tsx'), 'utf8');
+  assert.equal(src.includes('Top up before confirming new bookings.'), false);
+});
