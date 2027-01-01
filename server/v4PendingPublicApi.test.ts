@@ -238,3 +238,33 @@ test('[PP-08] Non-catalog paths return false cleanly without mutating response',
     assert.equal(json.code, 'UNHANDLED_BY_PUBLIC_CATALOG');
   });
 });
+
+test('[PP-09] [REGRESSION] Malformed request URL fails closed with 400 instead of throwing', () => {
+  // A malformed absolute URL makes `new URL()` throw; the handler must catch it
+  // and respond 400 BAD_REQUEST rather than propagating an unhandled exception
+  // from an unauthenticated public endpoint.
+  const captured: { status?: number; body?: string; headers?: Record<string, string> } = {};
+  const mockRes = {
+    headersSent: false,
+    writeHead(status: number, headers: Record<string, string>) {
+      captured.status = status;
+      captured.headers = headers;
+    },
+    end(body?: string) {
+      captured.body = body ?? '';
+    },
+  } as unknown as import('node:http').ServerResponse;
+
+  const handled = handlePendingPublicRequest(
+    { url: 'http://[::1' } as unknown as import('node:http').IncomingMessage,
+    mockRes
+  );
+
+  assert.equal(handled, true);
+  assert.equal(captured.status, 400);
+  const json = JSON.parse(captured.body ?? '{}') as { ok: boolean; code: string };
+  assert.equal(json.ok, false);
+  assert.equal(json.code, 'BAD_REQUEST');
+  assert.equal(captured.headers?.['X-Content-Type-Options'], 'nosniff');
+  assert.equal(captured.headers?.['Cache-Control'], 'no-store');
+});

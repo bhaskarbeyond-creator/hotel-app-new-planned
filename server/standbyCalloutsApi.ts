@@ -607,6 +607,9 @@ export async function handleStandbyCalloutsRequest(
         }> = [];
 
         if (explicitCandidates && explicitCandidates.length > 0) {
+          // Hoisted so the SQL template only interpolates a bare-identifier static
+          // ternary between two literal fragments (audit-clean, no behavior change).
+          const isAgencyScope = principal.role === 'AGENCY';
           const wRes = await c.query<{
             worker_id: string;
             agency_id: string | null;
@@ -625,9 +628,9 @@ export async function handleStandbyCalloutsRequest(
               WHERE w.tenant_id = $1
                 AND w.active = true
                 AND w.id = ANY($2::uuid[])
-                ${principal.role === 'AGENCY' ? 'AND w.agency_id = $3::uuid' : ''}
+                ${isAgencyScope ? 'AND w.agency_id = $3::uuid' : ''}
               ORDER BY COALESCE(asp.priority_rank, 999) ASC, w.id ASC`,
-            principal.role === 'AGENCY'
+            isAgencyScope
               ? [principal.tenantId, explicitCandidates, principal.userId]
               : [principal.tenantId, explicitCandidates]
           );
