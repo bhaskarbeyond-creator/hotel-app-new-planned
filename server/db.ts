@@ -136,13 +136,28 @@ export async function checkPgHealth(
       : DEFAULT_QUERY_TIMEOUT_MS;
 
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
   try {
     const queryPromise = pool.query<{ version: string }>('SELECT version() AS version');
-    // Swallow late rejections if timeout wins the race
-    queryPromise.catch(() => {});
+    // Prevent unhandled late rejection if timeout wins the race; log only sanitized error code
+    queryPromise.catch((lateErr: unknown) => {
+      if (!timedOut) return;
+      const rawCode =
+        typeof lateErr === 'object' && lateErr !== null && 'code' in lateErr
+          ? (lateErr as { code?: unknown }).code
+          : undefined;
+      const safeCode =
+        typeof rawCode === 'string' && /^[A-Z0-9_]{1,32}$/i.test(rawCode)
+          ? rawCode
+          : 'UNKNOWN_ERROR';
+      console.warn(`[pg-health] late query rejection after timeout code=${safeCode}`);
+    });
 
     const timeoutPromise = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('PG_HEALTH_TIMEOUT')), timeoutMs);
+      timer = setTimeout(() => {
+        timedOut = true;
+        reject(new Error('PG_HEALTH_TIMEOUT'));
+      }, timeoutMs);
     });
 
     const res = await Promise.race([queryPromise, timeoutPromise]);

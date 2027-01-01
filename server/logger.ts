@@ -128,8 +128,14 @@ function redactEmbeddedJson(input: string, depth: number): string {
           i = j;
           continue;
         }
-      } catch {
-        // Malformed or partial JSON — fall through to regex fallback
+      } catch (parseErr) {
+        if (!(parseErr instanceof SyntaxError)) {
+          return REDACTED_ENCODED_PAYLOAD;
+        }
+        // Malformed or partial JSON fragment — advance to regex scrubber fallback
+        out += ch;
+        i += 1;
+        continue;
       }
     }
 
@@ -157,6 +163,7 @@ export function sanitizeLogString(input: string, jsonDepth = 0): string {
       return REDACTED_ENCODED_PAYLOAD;
     }
     const trimmed = working.trim();
+    let shouldScanEmbeddedJson = hasJsonDelimiters;
     if (trimmed.startsWith('{') || trimmed.startsWith('[') || trimmed.startsWith('"')) {
       try {
         const parsed: unknown = JSON.parse(trimmed);
@@ -166,11 +173,14 @@ export function sanitizeLogString(input: string, jsonDepth = 0): string {
         if (typeof parsed === 'string') {
           return JSON.stringify(sanitizeLogString(parsed, jsonDepth + 1));
         }
-      } catch {
-        // Fall through to embedded JSON scan + regex fallback
+      } catch (parseErr) {
+        if (!(parseErr instanceof SyntaxError)) {
+          return REDACTED_ENCODED_PAYLOAD;
+        }
+        shouldScanEmbeddedJson = hasJsonDelimiters;
       }
     }
-    if (hasJsonDelimiters) {
+    if (shouldScanEmbeddedJson) {
       working = redactEmbeddedJson(working, jsonDepth);
     }
   }

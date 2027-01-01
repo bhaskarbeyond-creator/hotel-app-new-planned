@@ -185,8 +185,14 @@ export default function UserDirectoryPanel({
           try {
             const errJson = (await res.json()) as { error?: string; message?: string };
             errText = errJson.message || errJson.error || `HTTP ${res.status}`;
-          } catch {
-            // fallback
+          } catch (err: unknown) {
+            errText = res.status ? `Data unavailable (HTTP ${res.status})` : 'Data unavailable';
+            if (!controller.signal.aborted) {
+              console.warn(
+                `[UserDirectoryPanel] Failed to parse error response (HTTP ${res.status}):`,
+                err instanceof Error ? err.message : String(err)
+              );
+            }
           }
           if (!controller.signal.aborted) {
             setErrorMessage(errText);

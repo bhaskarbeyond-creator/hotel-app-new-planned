@@ -331,6 +331,7 @@ export function createPgProductRepository(
         // caller returns 409 TENANT_SELECTION_REQUIRED when multiple rows match credentials. NEVER swallow DB errors!
         if (txRole) {
           const client = await pool.connect();
+          let releaseErr: Error | undefined;
           try {
             await client.query('BEGIN');
             await client.query(`SET LOCAL ROLE ${txRole}`);
@@ -342,10 +343,16 @@ export function createPgProductRepository(
             await client.query('COMMIT');
             return r.rows.map(mapUser);
           } catch (err) {
-            await client.query('ROLLBACK').catch(() => {});
+            try {
+              await client.query('ROLLBACK');
+            } catch (rbErr) {
+              // Mark uncertain/poisoned client so pg destroys it instead of returning it to the pool
+              releaseErr = rbErr instanceof Error ? rbErr : new Error('ROLLBACK_FAILED');
+              console.warn('[product-pg-repo] lookupUsersByEmail rollback failed');
+            }
             throw err;
           } finally {
-            client.release();
+            client.release(releaseErr);
           }
         }
         const r = await pool.query(
@@ -478,6 +485,7 @@ export function createPgProductRepository(
       if (!/^[0-9a-f]{64}$/.test(normalized)) return null;
       if (txRole) {
         const client = await pool.connect();
+        let releaseErr: Error | undefined;
         try {
           await client.query('BEGIN');
           await client.query(`SET LOCAL ROLE ${txRole}`);
@@ -488,10 +496,16 @@ export function createPgProductRepository(
           await client.query('COMMIT');
           return r.rows[0] ? mapCookieSessionLookup(r.rows[0]) : null;
         } catch (err) {
-          await client.query('ROLLBACK').catch(() => {});
+          try {
+            await client.query('ROLLBACK');
+          } catch (rbErr) {
+            // Mark uncertain/poisoned client so pg destroys it instead of returning it to the pool
+            releaseErr = rbErr instanceof Error ? rbErr : new Error('ROLLBACK_FAILED');
+            console.warn('[product-pg-repo] lookupCookieSession rollback failed');
+          }
           throw err;
         } finally {
-          client.release();
+          client.release(releaseErr);
         }
       }
       const r = await pool.query(

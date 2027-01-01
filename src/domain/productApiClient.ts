@@ -1242,8 +1242,12 @@ async function postAdminUserMutation(
         if (typeof errJson.message === 'string' && errJson.message.trim()) {
           message = errJson.message.trim();
         }
-      } catch {
-        // non-JSON error body
+      } catch (err: unknown) {
+        message = `HTTP ${res.status} error response could not be parsed as JSON.`;
+        console.warn(
+          `[productApiClient] Failed to parse admin mutation error response (HTTP ${res.status}):`,
+          err instanceof Error ? err.message : String(err)
+        );
       }
       return { ok: false, status: res.status, error: errorCode, message };
     }
