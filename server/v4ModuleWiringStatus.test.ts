@@ -127,3 +127,70 @@ test('[V4-WIRE-T14-R8] valid cursors remain under the cap and round-trip unchang
   assert.ok(Buffer.byteLength(raw, 'utf8') <= MAX_KEYSET_CURSOR_BYTES);
   assert.deepEqual(decodeQueueCursor(raw), { t: '2027-01-01 10:00:02.123456+00', i: CURSOR_PROPOSAL });
 });
+
+// [V4-WIRE-T15] Five more STANDALONE_LIBRARY modules wired into the owned batch/e2e files. Each swap is value- or
+// behaviour-identical: the payload digest, the constant-time client-secret compare, the strict calendar-date probe,
+// the headcount bounds and the maker/checker self-approval refusal. R9-R11 are red on the pre-T15 tree.
+import * as batch2Module from './waveCBatch2Api';
+import { computePayloadSha256 } from './v4InboundEventDeduper';
+import { computeApiKeySha256, verifySha256TimingSafe } from './v4ApiKeyRotationGuard';
+import { parseStrictCalendarDateMs } from './v4AgencyComplianceExpiryEngine';
+import { MIN_HEADCOUNT, MAX_HEADCOUNT } from './v4BulkShiftCsvValidator';
+import { createHash } from 'node:crypto';
+
+const T15_IMPORTS: Array<[string, string]> = [
+  ['server/waveCBatch2Api.ts', './v4InboundEventDeduper'],
+  ['server/waveCBatch2Api.ts', './v4AgencyComplianceExpiryEngine'],
+  ['server/waveCBatch2Api.ts', './v4BulkShiftCsvValidator'],
+  ['server/waveCBatch2Api.ts', './v4MakerCheckerContract'],
+  ['server/waveCBatch3Api.ts', './v4InboundEventDeduper'],
+  ['server/waveCBatch3Api.ts', './v4ApiKeyRotationGuard'],
+  ['server/waveCE2eApi.ts', './v4InboundEventDeduper'],
+];
+
+test('[V4-WIRE-T15-R9] the owned batch/e2e files import each T15 STANDALONE module by relative path', () => {
+  for (const [file, mod] of T15_IMPORTS) {
+    const src = fsSync.readFileSync(path.join(ROOT, file), 'utf8');
+    assert.ok(src.includes(`from '${mod}'`), `${file} must import ${mod}`);
+  }
+});
+
+const SELF_ID = '22222222-2222-4222-8222-222222222222';
+const OTHER_ID = '33333333-3333-4333-8333-333333333333';
+
+test('[V4-WIRE-T15-R10] maker/checker: same user is refused; missing identity is not treated as self-approval (red on pre-T15)', () => {
+  const isSelfApproval = (batch2Module as unknown as { isSelfApproval?: (m: unknown, c: string) => boolean }).isSelfApproval;
+  assert.equal(typeof isSelfApproval, 'function', 'waveCBatch2Api must export isSelfApproval');
+  assert.equal(isSelfApproval!(SELF_ID, SELF_ID), true, 'maker == checker must be refused');
+  assert.equal(isSelfApproval!(SELF_ID, OTHER_ID), false, 'distinct checker must be allowed');
+  assert.equal(isSelfApproval!(null, SELF_ID), false, 'missing maker keeps the prior behaviour (no new 403)');
+  assert.equal(isSelfApproval!(SELF_ID, ''), false, 'missing checker keeps the prior behaviour (no new 403)');
+});
+
+test('[V4-WIRE-T15-R11] headcount bounds come from the shared constants (1..500) and both batch sites use them (red on pre-T15)', () => {
+  assert.equal(MIN_HEADCOUNT, 1);
+  assert.equal(MAX_HEADCOUNT, 500);
+  const src = fsSync.readFileSync(path.join(ROOT, 'server/waveCBatch2Api.ts'), 'utf8');
+  const sites = src.split('boundedInt(p.headcount,MIN_HEADCOUNT,MAX_HEADCOUNT)').length - 1;
+  assert.equal(sites, 3, 'all three headcount bounds must use MIN_HEADCOUNT/MAX_HEADCOUNT');
+  assert.equal(src.includes('boundedInt(p.headcount,1,500)'), false, 'no inline 1,500 headcount literal may remain');
+});
+
+test('[V4-WIRE-T15-R12] digest, secret compare and calendar probe keep their published behaviour', () => {
+  for (const sample of ['abc', 'ünïcode-₹', '{"a":1}']) {
+    const expected = createHash('sha256').update(sample).digest('hex');
+    assert.equal(computePayloadSha256(sample), expected);
+  }
+  const buf = Buffer.from('payload-bytes', 'utf8');
+  assert.equal(computePayloadSha256(buf), createHash('sha256').update(buf).digest('hex'));
+
+  const secret = 'A'.repeat(43);
+  assert.equal(verifySha256TimingSafe(secret, computeApiKeySha256(secret)), true);
+  assert.equal(verifySha256TimingSafe(secret, computeApiKeySha256('B'.repeat(43))), false);
+  assert.equal(verifySha256TimingSafe(secret, 'z'.repeat(64)), false, 'non-hex stored digest must fail closed');
+  assert.equal(verifySha256TimingSafe('short', computeApiKeySha256('short')), false, 'short secrets fail closed');
+
+  assert.notEqual(parseStrictCalendarDateMs('2028-02-29'), null, '2028 is a leap year');
+  assert.equal(parseStrictCalendarDateMs('2027-02-29'), null, '2027 is not a leap year');
+  assert.equal(parseStrictCalendarDateMs('2027-02-31'), null);
+});

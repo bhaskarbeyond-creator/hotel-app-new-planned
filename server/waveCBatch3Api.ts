@@ -1,16 +1,19 @@
 import type {PoolClient} from 'pg';
-import {createHash,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
+import {randomBytes,randomUUID} from 'node:crypto';
+// [V4-WIRE-T15] value-identical helpers from STANDALONE_LIBRARY modules (see waveCBatch2Api).
+import {computePayloadSha256} from './v4InboundEventDeduper';
+import {verifySha256TimingSafe} from './v4ApiKeyRotationGuard';
 import {isIP} from 'node:net';
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import {STRICT_UUID_REGEX,withTenantTx,type QueryablePool} from './db';
-import {Batch2Error} from './waveCBatch2Api';
+import {Batch2Error,isSelfApproval} from './waveCBatch2Api';
 // [V4-WIRE-T14] value-identical k-anonymity floor (5) and lowercase SHA-256 hex from STANDALONE_LIBRARY modules.
 import {M3_K_ANONYMITY_MIN} from './v4ScheduledExportPackager';
 import {SHA256_LOWER_HEX_RE} from './v4DisputeEvidencePackVerifier';
 import {fieldSchema,paiseSchema,type WaveCContract} from '../src/navigation/waveC/contracts';
 const P='atithi_product_v1.';
 const fail=(status:number,code:string):never=>{throw new Batch2Error(status,code)};
-const sha=(x:string)=>createHash('sha256').update(x).digest('hex');
+const sha=(x:string)=>computePayloadSha256(x);
 const opaque=()=>randomBytes(32).toString('base64url');
 const ref=(v:unknown)=>typeof v==='string'&&STRICT_UUID_REGEX.test(v)?v:fail(422,'INVALID_REFERENCE');
 const int=(x:unknown,min:number,max:number)=>typeof x==='number'&&Number.isInteger(x)&&x>=min&&x<=max?x:fail(422,'INVALID_COUNT');
@@ -140,7 +143,7 @@ export async function batch3QueueCreate(db:PoolClient,id:string,actor:string,ten
 }
 export async function batch3QueueDecide(db:PoolClient,id:string,actor:string,tenant:string,target:string,version:number,p:Record<string,unknown>,safe:(x:unknown)=>string,consume:()=>Promise<{grantHash:string;intent:string}>){
  await lock(db,'wave-c-agency-decision:'+tenant+':'+target);const plan=await one(db,`SELECT * FROM ${P}wave_c_agency_reviews WHERE id=$1 AND review_kind=$2`,[target,reviewKind(id)]);
- if(!plan||!await agencyScope(db,actor,plan.agency_id))fail(404,'NOT_FOUND');if(plan.maker_id===actor)fail(403,'SELF_APPROVAL_FORBIDDEN');if(version!==1||p.version!==1||await one(db,`SELECT 1 FROM ${P}wave_c_agency_review_decisions WHERE proposal_id=$1`,[target]))fail(409,'STALE_VERSION');
+ if(!plan||!await agencyScope(db,actor,plan.agency_id))fail(404,'NOT_FOUND');if(isSelfApproval(plan.maker_id,actor))fail(403,'SELF_APPROVAL_FORBIDDEN');if(version!==1||p.version!==1||await one(db,`SELECT 1 FROM ${P}wave_c_agency_review_decisions WHERE proposal_id=$1`,[target]))fail(409,'STALE_VERSION');
  exact(p,['version','decision','reason']);const decision=choice(p.decision,['APPROVED','REJECTED']),reason=safe(p.reason);if(reason.length<3)fail(422,'INVALID_REASON');const src=await reviewSource(db,id,plan.target_id,actor);if(src.version!==plan.source_version)fail(409,'SOURCE_CHANGED');
  const grant=await consume();await db.query(`INSERT INTO ${P}wave_c_agency_review_decisions(tenant_id,proposal_id,maker_id,checker_id,version,decision,reason,grant_hash,intent_digest) VALUES($1,$2,$3,$4,2,$5,$6,$7,$8)`,[tenant,target,plan.maker_id,actor,decision,reason,grant.grantHash,grant.intent]);return {subject:target,status:decision,v:2};
 }
@@ -168,8 +171,9 @@ export async function handleWaveCClientRead(req:IncomingMessage,res:ServerRespon
   const role=await one(db,"SELECT current_user AS role,rolsuper,rolbypassrls,current_setting('server_version_num')::int AS version FROM pg_roles WHERE rolname=current_user");
   if(role.role!=='app_runtime'||role.rolsuper||role.rolbypassrls||role.version<160000||role.version>=170000)fail(503,'DB_ROLE_UNSAFE');
   const client=await one(db,`SELECT c.secret_hash,c.client_scope FROM ${P}wave_c_api_clients c WHERE c.id=$1 AND c.client_state='ACTIVE' AND NOT EXISTS(SELECT 1 FROM ${P}wave_c_api_clients n WHERE n.client_label=c.client_label AND n.version>c.version)`,[match[2]]);
-  const digest=sha(secret);const compare=client?.secret_hash??'0'.repeat(64);
-  if(!timingSafeEqual(Buffer.from(compare,'hex'),Buffer.from(digest,'hex'))||!client)fail(401,'CLIENT_UNAUTHENTICATED');
+  const compare=client?.secret_hash??'0'.repeat(64);
+  // [V4-WIRE-T15] constant-time SHA-256 compare via v4ApiKeyRotationGuard (same digest; same 401 on mismatch or missing client).
+  if(!verifySha256TimingSafe(secret,compare)||!client)fail(401,'CLIENT_UNAUTHENTICATED');
   if(match[3]==='status')return {state:'AVAILABLE'};
   if(client.client_scope!=='REPORTS_READ')fail(403,'CLIENT_SCOPE_FORBIDDEN');
   const n=BigInt((await one(db,`SELECT count(DISTINCT id)::text AS n FROM ${P}bookings WHERE created_at>=now()-interval '30 days'`)).n);
