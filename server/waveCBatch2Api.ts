@@ -4,6 +4,8 @@ import {STRICT_UUID_REGEX} from './db';
 import type {WaveCContract} from '../src/navigation/waveC/contracts';
 import {paiseSchema} from '../src/navigation/waveC/contracts';
 import {BATCH2_QUEUE_FIELDS,BATCH2_TABLE_INPUTS} from '../src/navigation/waveC/batch2Contracts';
+// [V4-WIRE-T13] shared pagination bounds (25 default / 100 max, value-identical)
+import {DEFAULT_PAGINATION_LIMIT,MAX_PAGINATION_LIMIT} from './v4WiredRequestSchemas';
 
 const P='atithi_product_v1.';
 export interface Batch2Violation {readonly code:string;readonly field:string;readonly zoneId:string;readonly message:string;}
@@ -119,8 +121,8 @@ const targets:Record<string,string>={
 //  - Paged (`limit` and/or `cursor` supplied): `{ items, hasMore, nextCursor }` in a deterministic
 //    keyset order (created_at DESC, id DESC). `nextCursor` is null on the last page, so no actionable
 //    record is silently dropped.
-const QUEUE_PAGE_DEFAULT = 25;
-const QUEUE_PAGE_MAX = 100;
+const QUEUE_PAGE_DEFAULT = DEFAULT_PAGINATION_LIMIT;
+const QUEUE_PAGE_MAX = MAX_PAGINATION_LIMIT;
 const QUEUE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 // Exact-precision Postgres timestamptz text, kept internal so keyset ties are never skipped.
 const QUEUE_PG_TS_TEXT_RE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?[+-]\d{2}(:?\d{2})?$/;

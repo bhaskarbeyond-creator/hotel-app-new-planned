@@ -4,6 +4,8 @@ import {resolveSafeRequestId} from './v4ApiErrorEnvelope';
 import {applySecurityHeaders} from './v4SecurityHeadersGuard';
 import {buildCsvResponseHeaders} from './v4CsvSafeExporter';
 import {sanitizeLogString} from './v4LogSanitizer';
+// [V4-WIRE-T13] second-pass PII scrub for the operation-failure log line only
+import {scrubLogString} from './v4PiiLogScrubber';
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import type {PoolClient} from 'pg';
 import * as z from 'zod/mini';
@@ -210,7 +212,7 @@ export async function handleWaveCE2eRequest(req:IncomingMessage,res:ServerRespon
   if(typeof result==='object'&&result!==null&&'__sgpbDownload' in result){const dl=(result as {__sgpbDownload:{body:string;filename:string;contentType:string}}).__sgpbDownload;const buf=Buffer.from(dl.body,'utf8');const csvHdr=buildCsvResponseHeaders(createHash('sha256').update(buf).digest('hex'),{filename:dl.filename,byteLength:buf.length});res.writeHead(200,{'X-Content-SHA256':csvHdr['X-Content-SHA256'],'X-Checksum-SHA256':csvHdr['X-Checksum-SHA256'],'Content-Digest':csvHdr['Content-Digest'],'Content-Type':dl.contentType,'Content-Disposition':'attachment; filename="'+dl.filename+'"','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Content-Length':String(buf.length)});res.end(buf);return true;}
   if(c.shell==='preference'&&typeof result==='object'&&result!==null&&'version' in result)res.setHeader('ETag','"'+result.version+'"');
   send(res,200,{ok:true,data:result});return true;
- }catch(e){if(e instanceof HttpError||e instanceof AdminMfaError||e instanceof Batch2Error)send(res,e.status,{ok:false,code:e.code,...(e instanceof Batch2Error&&e.violations?{violations:e.violations}:{})});else if(typeof e==='object'&&e&&'code' in e&&e.code==='23514'&&'constraint' in e&&e.constraint==='wave_c_booking_quota')send(res,409,{ok:false,code:'QUOTA_EXCEEDED'});else{console.error('[wave-c-bindings] operation failed',sanitizeLogString(typeof e==='object'&&e&&'code' in e?String(e.code).replace(/[^A-Z0-9]/g,'').slice(0,16):'UNKNOWN'));send(res,503,{ok:false,code:'DB_UNAVAILABLE'});}return true;}
+ }catch(e){if(e instanceof HttpError||e instanceof AdminMfaError||e instanceof Batch2Error)send(res,e.status,{ok:false,code:e.code,...(e instanceof Batch2Error&&e.violations?{violations:e.violations}:{})});else if(typeof e==='object'&&e&&'code' in e&&e.code==='23514'&&'constraint' in e&&e.constraint==='wave_c_booking_quota')send(res,409,{ok:false,code:'QUOTA_EXCEEDED'});else{console.error('[wave-c-bindings] operation failed',scrubLogString(sanitizeLogString(typeof e==='object'&&e&&'code' in e?String(e.code).replace(/[^A-Z0-9]/g,'').slice(0,16):'UNKNOWN')));send(res,503,{ok:false,code:'DB_UNAVAILABLE'});}return true;}
 }
 
 // Cross-org Maker != Checker for AGENCY-filed reviews (agency.onboarding.agreements, agency.disputes.appeals).

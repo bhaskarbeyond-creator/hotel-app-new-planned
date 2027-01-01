@@ -12,7 +12,7 @@ Tests (`*.test.ts`) never count toward any class.
 
 ## Totals
 
-Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 20 + GUARD_CLI 5 + STANDALONE_LIBRARY 118
+Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 26 + GUARD_CLI 5 + STANDALONE_LIBRARY 112
 
 ## Modules
 
@@ -111,9 +111,9 @@ Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 20 + GUARD_C
 | `server/v4PendingWorkerApi.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4PerformanceSlo.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4PgRetentionArchivalGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
-| `server/v4PiiLogScrubber.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
+| `server/v4PiiLogScrubber.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4PrePushGateCheck.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
-| `server/v4PrivacyPiiShield.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
+| `server/v4PrivacyPiiShield.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4PublicSupportTicketGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4QrCheckinTokenPolicy.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4RateLimitAndAbusePolicy.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
@@ -121,19 +121,19 @@ Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 20 + GUARD_C
 | `server/v4ReportCsv.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4ReportPrivacy.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4ReportsExportsApi.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
-| `server/v4RequestSafetyGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
+| `server/v4RequestSafetyGuard.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4RlsPolicyVerifier.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4RollbackSafetyCheck.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4RuntimeGuardMiddleware.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4SafetySosContract.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4ScheduledExportPackager.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4SecurityHeadersGuard.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
-| `server/v4SecurityMiddlewareBundle.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
+| `server/v4SecurityMiddlewareBundle.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4SessionPolicyEvaluator.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4SettlementBatchReconciler.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4ShiftCheckinGeofenceGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4ShiftMinimumWageGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
-| `server/v4ShiftOverlapDetector.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
+| `server/v4ShiftOverlapDetector.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4ShiftReplacementSlaGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4SingleUseTokenLifecycle.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4SlaEscalationStateMachine.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
@@ -158,6 +158,6 @@ Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 20 + GUARD_C
 | `server/v4WebhookDeliveryLedger.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4WebhookReplayStore.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4WebhookRetryPolicy.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
-| `server/v4WiredRequestSchemas.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
+| `server/v4WiredRequestSchemas.ts` | WIRED_CORE_ROUTER | imported from server/index.ts graph |
 | `server/v4WorkerDocumentExpiryGuard.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4WorkerReliabilityScorer.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
