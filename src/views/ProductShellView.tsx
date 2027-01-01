@@ -668,8 +668,19 @@ export function ProductShellView({
         setPendingOfflineActions(pending);
         setExpiredOfflineActions(expired);
       }
-    } catch {
-      // Keep fail-closed empty list if browser storage is blocked
+    } catch (err: unknown) {
+      console.warn(
+        '[ProductShellView] Offline action queue unavailable; clearing in-memory queue view:',
+        err instanceof Error ? err.message : String(err)
+      );
+      if (
+        userRef.current &&
+        userRef.current.sub === target.userId &&
+        userRef.current.tenantId === target.tenantId
+      ) {
+        setPendingOfflineActions([]);
+        setExpiredOfflineActions([]);
+      }
     }
   }, []);
 
@@ -5014,7 +5025,12 @@ export function ProductShellView({
                             csrfToken: activeCsrf,
                           }),
                           keepalive: true,
-                        }).catch(() => undefined);
+                        }).catch((err: unknown) => {
+                          console.warn(
+                            '[ProductShellView] Best-effort logout notification failed before re-auth:',
+                            err instanceof Error ? err.message : String(err)
+                          );
+                        });
                       }
                       clearSession(undefined, { preserveDraft: true });
                       if (standalone && onNavigate) onNavigate('/login');

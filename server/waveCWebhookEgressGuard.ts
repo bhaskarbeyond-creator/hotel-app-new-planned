@@ -207,6 +207,7 @@ export function isWaveCBlockedIpv6(address: string): boolean {
   if ((w0 & 0xffc0) === 0xfec0) return true; // fec0::/10 site-local (deprecated)
   if ((w0 & 0xff00) === 0xff00) return true; // ff00::/8 multicast
   if (w0 === 0x2001 && w1 === 0x0db8) return true; // documentation
+  if (w0 === 0x2001 && w1 === 0x0000) return true; // Teredo 2001::/32 — embeds an obfuscated IPv4
   return false;
 }
 

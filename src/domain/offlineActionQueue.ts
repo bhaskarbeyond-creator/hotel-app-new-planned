@@ -599,7 +599,14 @@ export function createOfflineActionQueue(dbName: string = DEFAULT_DB_NAME): Offl
 
     close(): void {
       if (dbPromise) {
-        void dbPromise.then((db) => db.close()).catch(() => undefined);
+        void dbPromise
+          .then((db) => db.close())
+          .catch((err: unknown) => {
+            console.warn(
+              '[offlineActionQueue] IndexedDB close failed cleanly:',
+              err instanceof Error ? err.message : String(err)
+            );
+          });
         dbPromise = null;
       }
     },

@@ -27,8 +27,11 @@ function readStoredLang(): SupportedLang {
     if (typeof window === 'undefined' || !window.localStorage) return 'en';
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw === 'en' || raw === 'te' || raw === 'hi') return raw;
-  } catch {
-    // Ignore storage access errors (private browsing / sandboxed iframes)
+  } catch (err: unknown) {
+    console.warn(
+      '[i18n] Unable to read language preference from localStorage; defaulting to "en".',
+      err instanceof Error ? err.message : String(err)
+    );
   }
   return 'en';
 }
@@ -37,8 +40,11 @@ function writeStoredLang(lang: SupportedLang): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
     window.localStorage.setItem(STORAGE_KEY, lang);
-  } catch {
-    // Ignore storage access errors
+  } catch (err: unknown) {
+    console.warn(
+      '[i18n] Unable to persist language preference to localStorage.',
+      err instanceof Error ? err.message : String(err)
+    );
   }
 }
 

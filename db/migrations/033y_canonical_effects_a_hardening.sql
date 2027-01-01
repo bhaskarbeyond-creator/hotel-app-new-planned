@@ -298,6 +298,13 @@ BEGIN
     FROM atithi_product_v1.admin_step_up_grants g
    WHERE g.tenant_id = NEW.tenant_id AND g.token_digest = v_chain.mfa_grant_hash
    LIMIT 1;
+  -- FAIL CLOSED: a decision whose recorded grant hash matches NO grant row is rejected. Without
+  -- this, a chain row carrying an arbitrary (or stale/deleted) mfa_grant_hash would skip the entire
+  -- grant validation below and the decision would commit without a consumed step-up grant.
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'WAVE_C_DECISION_GRANT_INVALID'
+      USING ERRCODE = '42501', CONSTRAINT = 'chk_wave_c_request_decision_mfa';
+  END IF;
   IF FOUND THEN
     IF v_grant.user_id IS DISTINCT FROM NEW.decided_by_user_id THEN
       RAISE EXCEPTION 'WAVE_C_DECISION_GRANT_USER_MISMATCH'

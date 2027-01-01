@@ -180,8 +180,9 @@ export function parseOriginAllowlist(raw?: string): Set<string> {
       if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.origin !== 'null') {
         set.add(parsed.origin.toLowerCase());
       }
-    } catch {
-      // Ignore invalid origin entries in config
+    } catch (err) {
+      const safeCode = err instanceof TypeError ? 'INVALID_ORIGIN_URL' : 'ORIGIN_PARSE_ERROR';
+      console.warn(`[cookie-session] ignored malformed ALLOWED_ORIGINS entry code=${safeCode}`);
     }
   }
   return set;

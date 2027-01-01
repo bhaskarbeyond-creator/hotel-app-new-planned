@@ -52,6 +52,7 @@ import {
   slaAutomaticTransitions,
   slaReasonCode,
   assertSafeWebhookTargetUrl,
+  createEgressGuardedSender,
   webhookDispatchGate,
   type ExportCadence,
   type SlaState,
@@ -1071,6 +1072,10 @@ export async function dispatchWebhookCycle(
   });
 
   summary.claimed = claimed.length;
+  // Delivery-time SSRF enforcement (audit finding P0-4): every outbound fetch is wrapped in the
+  // egress pre-flight. A private, loopback, link-local, metadata, NAT64/6to4-embedded or Teredo
+  // target is refused with WEBHOOK_EGRESS_REJECTED and the underlying sender is never called.
+  const guardedSender = createEgressGuardedSender(opts.sender);
   for (const item of claimed) {
     const body = canonicalJson(item.envelopeJson);
     let ok = false;
@@ -1092,7 +1097,7 @@ export async function dispatchWebhookCycle(
           body,
         });
         try {
-          const sent = await opts.sender({
+          const sent = await guardedSender({
             url: target.url,
             headers: {
               'Content-Type': 'application/json',

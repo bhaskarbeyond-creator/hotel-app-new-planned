@@ -454,9 +454,11 @@ export async function sendTemplateMessage(
   const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
 
   const deadlinePromise = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
+      timedOut = true;
       controller.abort();
       const timeoutErr = new Error('DEADLINE_EXCEEDED');
       timeoutErr.name = 'AbortError';
@@ -479,7 +481,18 @@ export async function sendTemplateMessage(
   })();
 
   // Prevent unhandled rejection if deadlinePromise wins before fetchPromise settles
-  dispatchPromise.catch(() => undefined);
+  dispatchPromise.catch((lateErr: unknown) => {
+    if (!timedOut) return;
+    const rawName =
+      typeof lateErr === 'object' && lateErr !== null && 'name' in lateErr
+        ? (lateErr as { name?: unknown }).name
+        : undefined;
+    const safeName =
+      typeof rawName === 'string' && /^[A-Za-z0-9_]{1,32}$/.test(rawName)
+        ? rawName
+        : 'UNKNOWN_ERROR';
+    console.warn(`[whatsapp-client] late dispatch rejection after deadline name=${safeName}`);
+  });
 
   try {
     const { response, rawText } = await Promise.race([dispatchPromise, deadlinePromise]);
