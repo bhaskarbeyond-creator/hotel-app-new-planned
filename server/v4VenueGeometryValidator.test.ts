@@ -336,3 +336,33 @@ describe('v4VenueGeometryValidator', () => {
     assert.notEqual(r1.summarySha256, r3.summarySha256);
   });
 });
+
+// R-test (turn 7 audit): identical or coincident active zones were reported as non-overlapping,
+// because the pairwise check only looked for strict edge crossings and strictly-interior vertices.
+describe('v4VenueGeometryValidator overlap regression (turn 7)', () => {
+  const SQ = [[[72.833, 18.921], [72.834, 18.921], [72.834, 18.922], [72.833, 18.922], [72.833, 18.921]]];
+  const zone = (zoneId: string, coordinates: unknown) => ({
+    zoneId,
+    zoneName: zoneId,
+    zoneType: 'BANQUET_HALL',
+    isActive: true,
+    capacity: { minStaff: 2, maxStaff: 20, maxGuests: 100 },
+    geofenceRadiusMeters: 60,
+    polygon: { type: 'Polygon' as const, coordinates: coordinates as never },
+  });
+
+  it('R-VGO-1 two identical active zones are flagged OVERLAPPING_ZONE_GEOMETRY', () => {
+    const r = validateVenueGeometry(buildValidVenueInput({ zones: [zone('ZONE-A', SQ), zone('ZONE-B', SQ)] }));
+    assert.equal(r.valid, false);
+    assert.ok(r.violations.some((v) => v.code === 'OVERLAPPING_ZONE_GEOMETRY'), JSON.stringify(r.violations));
+  });
+
+  it('R-VGO-2 a zone coinciding with another except for a shared edge is refused, while edge-adjacent zones stay valid', () => {
+    const half = [[[72.833, 18.921], [72.8335, 18.921], [72.8335, 18.922], [72.833, 18.922], [72.833, 18.921]]];
+    const r1 = validateVenueGeometry(buildValidVenueInput({ zones: [zone('ZONE-A', SQ), zone('ZONE-H', half)] }));
+    assert.ok(r1.violations.some((v) => v.code === 'OVERLAPPING_ZONE_GEOMETRY'), 'inner half of SQ must overlap SQ');
+    const adjacent = buildValidVenueInput();
+    const r2 = validateVenueGeometry(adjacent);
+    assert.equal(r2.violations.some((v) => v.code === 'OVERLAPPING_ZONE_GEOMETRY'), false, 'edge-adjacent zones must not overlap');
+  });
+});
