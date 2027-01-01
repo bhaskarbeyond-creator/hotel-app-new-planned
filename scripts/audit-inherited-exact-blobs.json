@@ -3,7 +3,7 @@
   "baseCommit": "5e29188d7360c474ee6d28c586437440b611f923",
   "auditBranch": "audit/v4-isolated-slices",
   "note": "Owner-approved content-bound exact Git blob SHAs for already-merged audit/v4-isolated-slices files. Never exempts ui-kit/, package-lock.json, or metadata.json. Any future modification or deletion fails closed.",
-  "count": 735,
+  "count": 736,
   "blobs": {
     ".env.example": "82b0089bd2de40e39a98c9e6c2a4104378e58b69",
     ".github/workflows/ci.yml": "7a4012361d8f55c7802ad4e9ca2b634f764f3e41",
@@ -177,6 +177,7 @@
     "docs/i18n-drafts/manifest_te_hi_part2.json": "7a9d1864f1f94829f192b8e9d208feae64c12055",
     "docs/i18n-drafts/marketplace_ops_5locales.json": "4c0d86a7aaa06e3798734eb7c483aba02f3c44b4",
     "docs/i18n-drafts/onboard_ops_5locales.json": "93a80ce9ef8eebd69fb6447f3c12d6b011e228f1",
+    "docs/i18n-drafts/ops_command_5locales.json": "9ea83ab7deb3e6d2da3eff1ceceba833b31fc3a4",
     "docs/i18n-drafts/ops_final_views_5locales.json": "0b846c919972cfdc2e6ba2f4d159d1e208f4e00b",
     "docs/i18n-drafts/owner_shellauth_5locales.json": "30f29e4872c786164cfa95c04a79f3cadfbf55e8",
     "docs/i18n-drafts/pilot_safety_sos_5locales.json": "9e29339a17a51b36d8276023b2ecfaece5f845ba",
