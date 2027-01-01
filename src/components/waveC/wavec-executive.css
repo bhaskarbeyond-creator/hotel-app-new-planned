@@ -198,3 +198,9 @@
 [data-wavec-decision-evidence] code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8125rem; font-weight: 600; letter-spacing: .02em; overflow-wrap: anywhere; }
 .wavec-root article[data-wavec-self] { border-color: var(--ao-petrol-border); background: var(--ao-petrol-tint); }
 [data-wavec-metric-band][data-state="SUPPRESSED"], [data-wavec-metric-band][data-state="UNKNOWN"] { border-style: dashed; }
+
+/* Mobile polish: remove tap delay / tap highlight, smooth anchor scrolling (reduced-motion safe). */
+.wavec-root :where(button,a,input,select,textarea) { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.wavec-root { scroll-behavior: smooth; scroll-padding-inline: 1rem; }
+.wavec-root :where(h1,h2,h3) { text-wrap: balance; }
+.wavec-root dialog { overscroll-behavior: contain; }

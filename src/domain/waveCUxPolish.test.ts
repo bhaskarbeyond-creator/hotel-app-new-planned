@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import en from '../components/waveC/WaveCPolishLocale-en';
+import { en as shellEn } from '../i18n/en';
+import { hi as shellHi } from '../i18n/hi';
+import { te as shellTe } from '../i18n/te';
 import te from '../components/waveC/WaveCPolishLocale-te';
 import hi from '../components/waveC/WaveCPolishLocale-hi';
 import ta from '../components/waveC/WaveCPolishLocale-ta';
@@ -157,4 +160,66 @@ test('[WC-UX-07] rollout baseline stays untouched: entry JS ceiling remains 2801
   assert.ok(baseline.bundle.entryJsGzBytes <= 28015);
   assert.equal(baseline.legacyTailwind.total, 0);
   assert.equal(baseline.touchTargetViolations, 0);
+});
+
+test('[WC-UX-10] shell i18n key parity: all shell.* keys mirror across en/hi/te with placeholder parity', () => {
+  const shellEnS = shellEn as unknown as Record<string, string>;
+  const shellHiS = shellHi as unknown as Record<string, string>;
+  const shellTeS = shellTe as unknown as Record<string, string>;
+  const shellDicts: Array<[string, Record<string, string>]> = [['en', shellEnS], ['hi', shellHiS], ['te', shellTeS]];
+  const shellKeys = Object.keys(shellEnS).filter((k) => k.startsWith('shell.'));
+  assert.ok(shellKeys.length >= 25, 'shell.* key set must be comprehensive, found ' + shellKeys.length);
+  for (const [lang, dict] of shellDicts) {
+    for (const key of shellKeys) {
+      assert.ok(key in dict, `${lang} must mirror ${key}`);
+      assert.equal(typeof dict[key], 'string', `${lang}.${key} must be a string`);
+    }
+  }
+  // Placeholder-bearing keys must keep identical {var} names across all three locales.
+  const placeholderKeys = shellKeys.filter((k) => /\{[a-zA-Z]+\}/.test(shellEnS[k]));
+  assert.ok(placeholderKeys.length >= 2, 'at least the notif/otp placeholder keys must exist');
+  for (const key of placeholderKeys) {
+    const tokens = (v: string) => [...v.matchAll(/\{[a-zA-Z]+\}/g)].map((m) => m[0]).sort().join(',');
+    assert.equal(tokens(shellEnS[key]), tokens(shellHiS[key]), `${key} placeholder parity en/hi`);
+    assert.equal(tokens(shellEnS[key]), tokens(shellTeS[key]), `${key} placeholder parity en/te`);
+  }
+});
+
+test('[WC-UX-11] ProductShellView shell UI: no hardcoded wallet/Rs., Light Mode only, 44px+ touch targets', () => {
+  const pvPath = join(HERE_ROOT, 'src', 'views', 'ProductShellView.tsx');
+  const src = readFileSync(pvPath, 'utf8');
+  // Light Mode only — zero dark:* classes (gate + UX invariant).
+  assert.doesNotMatch(src, new RegExp('(^|[\\s"\'`])dark' + ':[a-zA-Z0-9_\\[\\]#/.-]+'), 'ProductShellView must stay Light Mode only');
+  // No literal 'Rs.' currency leaks (₹ only).
+  assert.doesNotMatch(src, /Rs\./, 'no Rs. currency leaks (₹ only)');
+  // The buyer-side prepaid wording must go through the translated credit note; the raw wallet copy is gone.
+  assert.match(src, /t\('shell\.prepaid\.creditNote'\)/, 'prepaid credit note is translated');
+  assert.doesNotMatch(src, /stored-value wallet balance/, 'no raw wallet balance wording inline');
+  // Idle-timeout modal + notifications + more drawers all route copy through t().
+  assert.match(src, /t\('shell\.session\.expiring(Prefix|Suffix|Title)'\)/, 'idle-timeout modal copy is translated');
+  assert.match(src, /t\('shell\.notif\.title'\)/, 'notifications drawer title is translated');
+  assert.match(src, /t\('shell\.more\.title'\)/, 'More Sections drawer title is translated');
+  assert.match(src, /t\('shell\.more\.comingSoon'\)/, 'Coming Soon labels are translated');
+  assert.match(src, /t\('shell\.placeholder\.otpFor'\)/, 'OTP placeholder is translated');
+  // Error boundary back control is a 44px+ allowlisted touch target with a translated label.
+  assert.match(src, /backLabel=\{t\('shell\.error\.backToOverview'\)\}/, 'error boundary back label is translated');
+  assert.match(src, /className="ao-focus inline-flex items-center justify-center min-h-11 min-w-11/, 'error boundary button meets the 44px touch standard');
+  // No sub-44px tap targets anywhere in the shell.
+  assert.doesNotMatch(src, /min-h-\[(?:32|36|40)px\]/, 'no sub-44px tap targets in ProductShellView');
+  // No disallowed Tailwind tokens in the owned Wave C lane.
+  const waveCDir = join(HERE_ROOT, 'src', 'components', 'waveC');
+  for (const f of readdirSync(waveCDir)) {
+    if (!f.endsWith('.tsx')) continue;
+    const wc = readFileSync(join(waveCDir, f), 'utf8');
+    assert.doesNotMatch(wc, /\bmin-h-12\b|\bmin-w-12\b/, f + ' must not use disallowed min-h-12/min-w-12 tokens');
+    assert.doesNotMatch(wc, /className="[^"]*\bwavec-trust-badge\b/, f + ' must not use wavec-trust-badge as a class token');
+  }
+});
+
+test('[WC-UX-12] WaveCDestinationRoute loading state: localized busy copy, no raw placeholder', () => {
+  const route = readFileSync(join(WAVE_C_DIR, 'WaveCDestinationRoute.tsx'), 'utf8');
+  // Loading surface uses localized copy from the loadingCopy map — never a bare ellipsis.
+  assert.match(route, /loadingCopy\[locale\]/, 'loading state resolves localized copy');
+  assert.match(route, /loadingCopy = \{en:'Loading language content…',te:/, 'loadingCopy map covers en/te at minimum');
+  assert.doesNotMatch(route, /: '…'\}\{failed&&/, 'loading surface no longer uses a bare ellipsis');
 });
