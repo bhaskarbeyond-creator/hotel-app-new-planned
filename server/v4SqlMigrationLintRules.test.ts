@@ -201,3 +201,123 @@ test('[V4-MGL-10] Emits deterministic SHA-256 lint report digest', () => {
   assert.equal(a.lintReportSha256, b.lintReportSha256);
   assert.notEqual(a.lintReportSha256, c.lintReportSha256);
 });
+
+// ---------------------------------------------------------------------------
+// Turn 9 R-tests: parser defects found by the live 62-file lint run.
+// R1-R2: E'...' escape strings were mis-sanitised (backslash-quote ended the
+//        string early, so a `--` or `;` inside it hid or split real SQL).
+// R3-R8: MISSING_FORCE_RLS was file-scoped and blind to cross-file and
+//        loop-driven (FOREACH + format()) ENABLE/FORCE statements.
+// ---------------------------------------------------------------------------
+import {
+  sanitizeSqlCommentsAndStrings,
+  lintPg16MigrationSet,
+  collectRlsCoverage,
+} from './v4SqlMigrationLintRules';
+
+test('[V4-MGL-R1] E-string backslash-quote does not hide a following destructive DROP on the same line', () => {
+  const sql = "SELECT E'x\\'--' ; DROP TABLE atithi_v14.tenants CASCADE;\n";
+  const report = lintPg16SqlMigration({ migrationSql: sql, profile: 'standard' });
+  assert.ok(
+    report.findings.some((f) => f.code === 'DESTRUCTIVE_DROP_CASCADE'),
+    'DROP ... CASCADE after an E-string must still be flagged'
+  );
+});
+
+test('[V4-MGL-R2] E-string with escaped quote keeps its semicolon inside one literal token', () => {
+  const out = sanitizeSqlCommentsAndStrings("SELECT E'a\\'b;c' AS x;\nSELECT 2;");
+  assert.equal((out.match(/;/g) ?? []).length, 2, 'only the two real statement terminators may remain');
+});
+
+test('[V4-MGL-R3] Cross-file ENABLE+FORCE RLS satisfies MISSING_FORCE_RLS in set-level lint', () => {
+  const files = [
+    { name: '033a_create.sql', sql: 'CREATE TABLE IF NOT EXISTS atithi_v14.ledger_x (id uuid PRIMARY KEY, tenant_id uuid NOT NULL);\n' },
+    {
+      name: '033b_rls.sql',
+      sql: 'ALTER TABLE atithi_v14.ledger_x ENABLE ROW LEVEL SECURITY;\nALTER TABLE atithi_v14.ledger_x FORCE ROW LEVEL SECURITY;\n',
+    },
+  ];
+  const results = lintPg16MigrationSet(files, 'standard');
+  const createReport = results.find((r) => r.name === '033a_create.sql')!.report;
+  assert.equal(createReport.findings.filter((f) => f.code === 'MISSING_FORCE_RLS').length, 0);
+});
+
+test('[V4-MGL-R4] FOREACH literal-array loop with ENABLE+FORCE in format() credits listed tables only', () => {
+  const sql = `
+    CREATE TABLE IF NOT EXISTS atithi_v14.loop_a (id uuid PRIMARY KEY, tenant_id uuid NOT NULL);
+    CREATE TABLE IF NOT EXISTS atithi_v14.loop_b (id uuid PRIMARY KEY, tenant_id uuid NOT NULL);
+    DO $$
+    DECLARE t text;
+    BEGIN
+      FOREACH t IN ARRAY ARRAY['loop_a'] LOOP
+        EXECUTE format('ALTER TABLE atithi_v14.%I ENABLE ROW LEVEL SECURITY', t);
+        EXECUTE format('ALTER TABLE atithi_v14.%I FORCE ROW LEVEL SECURITY', t);
+      END LOOP;
+    END $$;
+  `;
+  const coverage = collectRlsCoverage(sql);
+  assert.ok(coverage.forced.includes('atithi_v14.loop_a'), 'listed table must be credited');
+  assert.equal(coverage.forced.includes('atithi_v14.loop_b'), false, 'unlisted table must not be credited');
+});
+
+test('[V4-MGL-R5] DECLARE array-variable loop (FOREACH v IN ARRAY v_tables) is resolved to its literal', () => {
+  const sql = `
+    DO $$
+    DECLARE v_table text; v_tables text[] := ARRAY['loop_c','loop_d'];
+    BEGIN
+      FOREACH v_table IN ARRAY v_tables LOOP
+        EXECUTE format('ALTER TABLE atithi_v14.%I ENABLE ROW LEVEL SECURITY', v_table);
+        EXECUTE format('ALTER TABLE atithi_v14.%I FORCE ROW LEVEL SECURITY', v_table);
+      END LOOP;
+    END $$;
+  `;
+  const coverage = collectRlsCoverage(sql);
+  assert.ok(coverage.enabled.includes('atithi_v14.loop_c'));
+  assert.ok(coverage.forced.includes('atithi_v14.loop_d'));
+});
+
+test('[V4-MGL-R6] A loop that only ENABLEs (no FORCE) does not satisfy MISSING_FORCE_RLS', () => {
+  const sql = `
+    CREATE TABLE IF NOT EXISTS atithi_v14.loop_e (id uuid PRIMARY KEY, tenant_id uuid NOT NULL);
+    DO $$
+    DECLARE t text;
+    BEGIN
+      FOREACH t IN ARRAY ARRAY['loop_e'] LOOP
+        EXECUTE format('ALTER TABLE atithi_v14.%I ENABLE ROW LEVEL SECURITY', t);
+      END LOOP;
+    END $$;
+  `;
+  const report = lintPg16SqlMigration({ migrationSql: sql, profile: 'standard', knownRlsCoverage: collectRlsCoverage(sql) });
+  assert.ok(report.findings.some((f) => f.code === 'MISSING_FORCE_RLS' && f.target === 'atithi_v14.loop_e'));
+});
+
+test('[V4-MGL-R7] Schema-qualified credit does not leak to a same-named table in another schema', () => {
+  const coverageSql = `
+    DO $$
+    DECLARE t text;
+    BEGIN
+      FOREACH t IN ARRAY ARRAY['shared_name'] LOOP
+        EXECUTE format('ALTER TABLE atithi_product_v1.%I ENABLE ROW LEVEL SECURITY', t);
+        EXECUTE format('ALTER TABLE atithi_product_v1.%I FORCE ROW LEVEL SECURITY', t);
+      END LOOP;
+    END $$;
+  `;
+  const victimSql = 'CREATE TABLE IF NOT EXISTS atithi_v14.shared_name (id uuid PRIMARY KEY, tenant_id uuid NOT NULL);\n';
+  const report = lintPg16SqlMigration({ migrationSql: victimSql, profile: 'standard', knownRlsCoverage: collectRlsCoverage(coverageSql) });
+  assert.ok(report.findings.some((f) => f.code === 'MISSING_FORCE_RLS' && f.target === 'atithi_v14.shared_name'));
+});
+
+test('[V4-MGL-R8] Real 62-file migration set: every tenant_id table is covered by literal or loop RLS statements', () => {
+  const dir = path.resolve(import.meta.dirname, '..', 'db', 'migrations');
+  const files = fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith('.sql'))
+    .sort()
+    .map((name) => ({ name, sql: fs.readFileSync(path.join(dir, name), 'utf8') }));
+  assert.equal(files.length, 62);
+  const results = lintPg16MigrationSet(files, 'standard');
+  const unresolved = results.flatMap((r) =>
+    r.report.findings.filter((f) => f.code === 'MISSING_FORCE_RLS').map((f) => `${r.name}:${f.target}`)
+  );
+  assert.deepEqual(unresolved, [], 'no MISSING_FORCE_RLS may remain once cross-file and loop coverage is applied');
+});

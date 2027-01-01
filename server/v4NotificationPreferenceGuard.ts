@@ -210,9 +210,37 @@ function validateSafeHashId(
 }
 
 function containsPiiString(val: string): boolean {
+  // Also test a separator-stripped form so "+91 98765 43210" cannot slip past the digit patterns.
+  const stripped = val.replace(/[\s().-]+/g, '');
   for (const re of PII_VALUE_PATTERNS) {
-    if (re.test(val)) {
+    if (re.test(val) || re.test(stripped)) {
       return true;
+    }
+  }
+  return false;
+}
+
+const PII_SCAN_MAX_DEPTH = 8;
+
+/** Recursively screens metadata keys and values. Fails closed on excessive nesting. */
+function metadataContainsPii(value: unknown, depth = 0): boolean {
+  if (depth > PII_SCAN_MAX_DEPTH) {
+    return true;
+  }
+  if (typeof value === 'string') {
+    return containsPiiString(value);
+  }
+  if (Array.isArray(value)) {
+    return value.some((item) => metadataContainsPii(item, depth + 1));
+  }
+  if (isPlainRecord(value)) {
+    for (const key of Object.keys(value)) {
+      if (!Object.hasOwn(value, key)) {
+        continue;
+      }
+      if (containsPiiString(key) || metadataContainsPii(value[key], depth + 1)) {
+        return true;
+      }
     }
   }
   return false;
@@ -480,7 +508,7 @@ export function updateNotificationPreferences(
           continue;
         }
         const val = input.metadata[mKey];
-        if (typeof val === 'string' && containsPiiString(val)) {
+        if (containsPiiString(mKey) || metadataContainsPii(val)) {
           violations.push({
             code: 'PII_IN_PREFERENCE_METADATA_FORBIDDEN',
             field: `metadata.${mKey}`,

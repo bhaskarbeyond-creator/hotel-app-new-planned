@@ -283,3 +283,41 @@ describe('v4MultiPropertyRbacMatrix', () => {
     assert.notEqual(d1.receiptSha256, d3.receiptSha256);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Turn 9 audit R-tests
+// ---------------------------------------------------------------------------
+import { test as rTest } from 'node:test';
+
+function rbacSensitiveRequest(actorId: string, makerId: string): MultiPropertyAccessRequest {
+  return {
+    principal: {
+      actorId,
+      tenantId: 'tenant-r',
+      role: 'BUYER',
+      membershipStatus: 'ACTIVE',
+      groupAdminDelegated: false,
+      assignedPropertyIds: ['prop-r1'],
+    },
+    resource: {
+      tenantId: 'tenant-r',
+      propertyId: 'prop-r1',
+      action: 'BUYER_INVOICE_APPROVE',
+      makerId,
+    },
+    nowUtc: '2027-01-01T09:00:00Z',
+  } as MultiPropertyAccessRequest;
+}
+
+rTest('[V4-RBAC-R1] Maker-checker compares NFKC identities: fullwidth homoglyph of the maker cannot bypass MAKER_CHECKER_CONFLICT', () => {
+  // U+FF55 U+FF53 ... are fullwidth forms of "user"; NFKC maps them to ASCII "user".
+  const decision = evaluateMultiPropertyRbac(rbacSensitiveRequest('\uFF55\uFF53\uFF45\uFF52-1', 'user-1'));
+  assert.equal(decision.allowed, false);
+  assert.ok(decision.denials.some((d) => d.code === 'MAKER_CHECKER_CONFLICT'));
+});
+
+rTest('[V4-RBAC-R2] Regression: distinct ASCII maker and checker are still ALLOWED for a sensitive action', () => {
+  const decision = evaluateMultiPropertyRbac(rbacSensitiveRequest('user-2', 'user-1'));
+  assert.equal(decision.allowed, true);
+  assert.equal(decision.sensitiveAction, true);
+});

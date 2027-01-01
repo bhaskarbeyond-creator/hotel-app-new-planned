@@ -56,9 +56,16 @@ export interface MigrationLintFinding {
   readonly message: string;
 }
 
+export interface RlsCoverage {
+  readonly enabled: readonly string[];
+  readonly forced: readonly string[];
+}
+
 export interface MigrationLintInput {
   migrationSql: string;
   profile?: string;
+  /** Cross-file ENABLE/FORCE coverage gathered from the whole migration set (see lintPg16MigrationSet). */
+  knownRlsCoverage?: RlsCoverage;
 }
 
 export interface MigrationLintReport {
@@ -78,7 +85,7 @@ interface SanitizedStatement {
  * Strips `--` line comments, nested SQL block comments, and replaces `'...'` / `$$...$$`
  * string contents with empty literal markers while preserving line numbers.
  */
-export function sanitizeSqlCommentsAndStrings(rawSql: string): string {
+export function sanitizeSqlCommentsAndStrings(rawSql: string, keepStrings = false): string {
   const out: string[] = [];
   const len = rawSql.length;
   let i = 0;
@@ -119,9 +126,18 @@ export function sanitizeSqlCommentsAndStrings(rawSql: string): string {
 
     // Single-quoted string literal `'...'` (with escaped `''`)
     if (ch === "'") {
-      out.push("''");
+      // PG E'...' escape strings: a backslash escapes the next character, so \' does not end the literal.
+      const isEscapeString =
+        i > 0 && (rawSql[i - 1] === 'E' || rawSql[i - 1] === 'e') && (i < 2 || !/[A-Za-z0-9_$]/.test(rawSql[i - 2]));
+      const start = i;
+      let lineBreaks = '';
       i += 1;
       while (i < len) {
+        if (isEscapeString && rawSql[i] === '\\' && i + 1 < len) {
+          if (rawSql[i + 1] === '\n') lineBreaks += '\n';
+          i += 2;
+          continue;
+        }
         if (rawSql[i] === "'") {
           if (i + 1 < len && rawSql[i + 1] === "'") {
             i += 2;
@@ -130,9 +146,10 @@ export function sanitizeSqlCommentsAndStrings(rawSql: string): string {
           i += 1;
           break;
         }
-        if (rawSql[i] === '\n') out.push('\n');
+        if (rawSql[i] === '\n') lineBreaks += '\n';
         i += 1;
       }
+      out.push(keepStrings ? rawSql.slice(start, i) : "''" + lineBreaks);
       continue;
     }
 
@@ -144,10 +161,14 @@ export function sanitizeSqlCommentsAndStrings(rawSql: string): string {
         const endIdx = rawSql.indexOf(tag, i + tag.length);
         if (endIdx !== -1) {
           const body = rawSql.slice(i + tag.length, endIdx);
-          for (const bch of body) {
-            if (bch === '\n') out.push('\n');
+          if (keepStrings) {
+            out.push(rawSql.slice(i, endIdx + tag.length));
+          } else {
+            for (const bch of body) {
+              if (bch === '\n') out.push('\n');
+            }
+            out.push("''");
           }
-          out.push("''");
           i = endIdx + tag.length;
           continue;
         }
@@ -208,6 +229,88 @@ function splitSanitizedStatements(sanitizedSql: string): {
   }
 
   return { statements, doubleSemicolonLines };
+}
+
+const RLS_TABLE_IDENT = '((?:[A-Za-z_][A-Za-z0-9_$]*\\.)?[A-Za-z_][A-Za-z0-9_$]*)';
+
+function extractQuotedNames(list: string): string[] {
+  return [...list.matchAll(/\x27([^\x27]*)\x27/g)].map((m) => normalizeTableIdentifier(m[1]));
+}
+
+/**
+ * Credit rule for MISSING_FORCE_RLS. A schema-qualified table is credited only by the exact
+ * qualified name, or by an unqualified credit (loop without a literal schema). An unqualified
+ * table matches any credit with the same bare name. Same-named tables in another schema are not credited.
+ */
+function rlsCoverageCovers(credited: readonly string[], tableName: string): boolean {
+  if (credited.includes(tableName)) return true;
+  const bare = tableName.slice(tableName.lastIndexOf('.') + 1);
+  if (tableName.includes('.')) return credited.includes(bare);
+  return credited.some((c) => c === bare || c.endsWith(`.${bare}`));
+}
+
+/**
+ * Collects ENABLE/FORCE ROW LEVEL SECURITY coverage from one migration file:
+ *  - literal `ALTER TABLE <t> ENABLE|FORCE ROW LEVEL SECURITY` statements;
+ *  - `FOREACH v IN ARRAY ARRAY['a','b'] LOOP ... format('ALTER TABLE s.%I ENABLE ...', v) ... END LOOP`
+ *    where the listed names are credited only when the loop body itself carries ENABLE / FORCE;
+ *  - the same loop over an array variable declared in the file (`v_tables text[] := ARRAY[...]`).
+ * Dynamic schemas (`%I.%I`) are not credited, so they stay visible to MISSING_FORCE_RLS.
+ */
+export function collectRlsCoverage(migrationSql: string): RlsCoverage {
+  const enabled = new Set<string>();
+  const forced = new Set<string>();
+  const code = sanitizeSqlCommentsAndStrings(migrationSql);
+  const literalRe = new RegExp(
+    `\\bALTER\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?(?:ONLY\\s+)?${RLS_TABLE_IDENT}\\s+(ENABLE|FORCE)\\s+ROW\\s+LEVEL\\s+SECURITY\\b`,
+    'gi'
+  );
+  for (const m of code.matchAll(literalRe)) {
+    (m[2].toUpperCase() === 'ENABLE' ? enabled : forced).add(normalizeTableIdentifier(m[1]));
+  }
+
+  const text = sanitizeSqlCommentsAndStrings(migrationSql, true);
+  const arrays = new Map<string, string[]>();
+  const declRe = /\b([A-Za-z_][A-Za-z0-9_]*)\s+(?:text|varchar|name)\s*\[\]\s*:=\s*ARRAY\s*\[([^\]]*)\]/gi;
+  for (const m of text.matchAll(declRe)) {
+    arrays.set(m[1].toLowerCase(), extractQuotedNames(m[2]));
+  }
+  const loopRe =
+    /\bFOREACH\s+[A-Za-z_][A-Za-z0-9_]*\s+IN\s+ARRAY\s+(?:ARRAY\s*\[([^\]]*)\]|([A-Za-z_][A-Za-z0-9_]*))\s+LOOP([\s\S]*?)\bEND\s+LOOP\b/gi;
+  const bodyRe = /\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:([A-Za-z_][A-Za-z0-9_$]*)\.)?%I\s+(ENABLE|FORCE)\s+ROW\s+LEVEL\s+SECURITY\b/gi;
+  for (const loop of text.matchAll(loopRe)) {
+    const names = loop[1] !== undefined ? extractQuotedNames(loop[1]) : arrays.get(loop[2].toLowerCase()) ?? [];
+    for (const body of loop[3].matchAll(bodyRe)) {
+      const schema = body[1] ? normalizeTableIdentifier(body[1]) : '';
+      const target = body[2].toUpperCase() === 'ENABLE' ? enabled : forced;
+      for (const name of names) {
+        target.add(schema ? `${schema}.${name}` : name);
+      }
+    }
+  }
+  return { enabled: [...enabled].sort(), forced: [...forced].sort() };
+}
+
+/**
+ * Set-level lint: builds cross-file RLS coverage over the whole migration set, then lints each file
+ * with that coverage. Per-file rules are otherwise unchanged.
+ */
+export function lintPg16MigrationSet(
+  files: readonly { readonly name: string; readonly sql: string }[],
+  profile?: string
+): ReadonlyArray<{ readonly name: string; readonly report: MigrationLintReport }> {
+  const enabled = new Set<string>();
+  const forced = new Set<string>();
+  for (const file of files) {
+    const c = collectRlsCoverage(file.sql);
+    c.enabled.forEach((t) => enabled.add(t));
+    c.forced.forEach((t) => forced.add(t));
+  }
+  const knownRlsCoverage: RlsCoverage = { enabled: [...enabled].sort(), forced: [...forced].sort() };
+  return files.map((file) => ({
+    name: file.name,
+    report: lintPg16SqlMigration({ migrationSql: file.sql, profile, knownRlsCoverage }),
+  }));
 }
 
 function normalizeTableIdentifier(rawName: string): string {
@@ -414,8 +517,12 @@ export function lintPg16SqlMigration(input: MigrationLintInput): MigrationLintRe
   }
 
   // Enforce ENABLE + FORCE RLS on every newly created tenant_id table
+  const knownEnabled = input.knownRlsCoverage?.enabled ?? [];
+  const knownForced = input.knownRlsCoverage?.forced ?? [];
   for (const [tableName, lineNumber] of tenantTablesCreated.entries()) {
-    if (!rlsEnabledTables.has(tableName) || !rlsForcedTables.has(tableName)) {
+    const enabledOk = rlsEnabledTables.has(tableName) || rlsCoverageCovers(knownEnabled, tableName);
+    const forcedOk = rlsForcedTables.has(tableName) || rlsCoverageCovers(knownForced, tableName);
+    if (!enabledOk || !forcedOk) {
       pushFinding(
         'MISSING_FORCE_RLS',
         'P0',

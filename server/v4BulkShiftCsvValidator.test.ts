@@ -180,3 +180,36 @@ test('10. Deterministic SHA-256 batch digest matches across identical runs and u
   assert.equal(r1.batchDigestSha256, r2.batchDigestSha256);
   assert.notEqual(r1.batchDigestSha256, r3.batchDigestSha256);
 });
+
+// ---------------------------------------------------------------------------
+// Turn 9 audit R-tests: formula neutralisation must run on the cleaned value
+// ---------------------------------------------------------------------------
+import { test as rTest } from 'node:test';
+
+const R_CSV_HEADER = 'shiftSlotCode,venueRef,roleCategory,startIso,endIso,headcount,hourlyRatePaise,notes';
+function rCsvRow(venue: string, notes: string): string {
+  const q = (s: string) => `"${s.replace(/"/g, '""')}"`;
+  return `${R_CSV_HEADER}\nS-001,${q(venue)},FOH_BANQUET,2027-01-02T09:00:00Z,2027-01-02T17:00:00Z,2,50000,${q(notes)}\n`;
+}
+const R_OPTS = { batchId: 'batch-r-1', requestedByRole: 'BUYER', requireTransportForNight: false } as const;
+
+rTest('[V4-CSV-R1] Leading-space formula in notes is neutralised (not emitted as a live =formula)', () => {
+  const result = validateBulkShiftCsv(rCsvRow('V-001', ' =HYPERLINK("http://x")'), R_OPTS as never);
+  const row = result.validRows[0] as unknown as { notes?: string };
+  assert.equal(result.formulaNeutralizedCount, 1);
+  assert.ok(row.notes?.startsWith("'="), `expected neutralised prefix, got ${JSON.stringify(row.notes)}`);
+});
+
+rTest('[V4-CSV-R2] Control-character-led formula in venueRef is neutralised', () => {
+  const result = validateBulkShiftCsv(rCsvRow('\u0001=cmd', 'ok'), R_OPTS as never);
+  const row = result.validRows[0] as unknown as { venueRef: string };
+  assert.equal(result.formulaNeutralizedCount, 1);
+  assert.ok(row.venueRef.startsWith("'="), `expected neutralised prefix, got ${JSON.stringify(row.venueRef)}`);
+});
+
+rTest('[V4-CSV-R3] Regression: plain notes are untouched and not counted as neutralised', () => {
+  const result = validateBulkShiftCsv(rCsvRow('V-001', 'Block A, gate 2'), R_OPTS as never);
+  const row = result.validRows[0] as unknown as { notes?: string };
+  assert.equal(result.formulaNeutralizedCount, 0);
+  assert.equal(row.notes, 'Block A, gate 2');
+});
