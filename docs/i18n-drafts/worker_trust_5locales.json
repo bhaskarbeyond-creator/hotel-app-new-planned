@@ -1,0 +1,650 @@
+{
+  "trust.header.title": {
+    "sourceLines": "WorkerTrustPanel.tsx:354",
+    "en": "Worker Trust & Safety",
+    "te": "కార్మిక విశ్వాసం & భద్రత",
+    "hi": "कर्मचारी विश्वास एवं सुरक्षा",
+    "ta": "பணியாளர் நம்பிக்கை & பாதுகாப்பு",
+    "kn": "ಕಾರ್ಮಿಕ ವಿಶ್ವಾಸ ಮತ್ತು ಸುರಕ್ಷತೆ"
+  },
+  "trust.header.subtitle": {
+    "sourceLines": "WorkerTrustPanel.tsx:357",
+    "en": "Shift passport, read-only payout status mirror, grievances, incidents, SOS logs, and hash-only PoSH acknowledgements.",
+    "te": "షిఫ్ట్ పాస్‌పోర్ట్, చదవడానికి మాత్రమే వీలయ్యే చెల్లింపు స్థితి ప్రతిబింబం, ఫిర్యాదులు, సంఘటనలు, SOS లాగ్‌లు మరియు హాష్-మాత్రమే PoSH అంగీకారాలు.",
+    "hi": "शिफ्ट पासपोर्ट, केवल-पठनीय भुगतान स्थिति दर्पण, शिकायतें, घटनाएँ, SOS लॉग और केवल-हैश PoSH स्वीकृतियाँ।",
+    "ta": "ஷிப்ட் பாஸ்போர்ட், படிக்க-மட்டும் ஊதிய நிலைப் பிரதிபலிப்பு, குறைகள், சம்பவங்கள், SOS பதிவுகள் மற்றும் ஹாஷ்-மட்டும் PoSH ஒப்புதல்கள்.",
+    "kn": "ಶಿಫ್ಟ್ ಪಾಸ್‌ಪೋರ್ಟ್, ಓದಲು ಮಾತ್ರ ಸೀಮಿತವಾದ ಪಾವತಿ ಸ್ಥಿತಿ ಪ್ರತಿಬಿಂಬ, ದೂರುಗಳು, ಘಟನೆಗಳು, SOS ದಾಖಲೆಗಳು ಮತ್ತು ಹ್ಯಾಶ್-ಮಾತ್ರ PoSH ಒಪ್ಪಿಗೆಗಳು."
+  },
+  "trust.badge.livePg16": {
+    "sourceLines": "WorkerTrustPanel.tsx:346 (waveDClient.ts:11)",
+    "en": "LIVE PG16",
+    "te": "లైవ్ PG16",
+    "hi": "लाइव PG16",
+    "ta": "நேரலை PG16",
+    "kn": "ನೇರ PG16"
+  },
+  "trust.badge.offlinePreview": {
+    "sourceLines": "WorkerTrustPanel.tsx:346 (waveDClient.ts:12)",
+    "en": "PREVIEW / OFFLINE — sign in for live PG16",
+    "te": "ప్రివ్యూ / ఆఫ్‌లైన్ — లైవ్ PG16 కోసం సైన్ ఇన్ చేయండి",
+    "hi": "प्रीव्यू / ऑफ़लाइन — लाइव PG16 के लिए साइन इन करें",
+    "ta": "முன்னோட்டம் / ஆஃப்லைன் — நேரலை PG16-க்கு உள்நுழையவும்",
+    "kn": "ಪೂರ್ವವೀಕ್ಷಣೆ / ಆಫ್‌ಲೈನ್ — ನೇರ PG16 ಗಾಗಿ ಸೈನ್ ಇನ್ ಮಾಡಿ"
+  },
+  "trust.aria.tabs": {
+    "sourceLines": "WorkerTrustPanel.tsx:372",
+    "en": "Worker trust sections",
+    "te": "కార్మిక విశ్వాస విభాగాలు",
+    "hi": "कर्मचारी विश्वास अनुभाग",
+    "ta": "பணியாளர் நம்பிக்கை பிரிவுகள்",
+    "kn": "ಕಾರ್ಮಿಕ ವಿಶ್ವಾಸ ವಿಭಾಗಗಳು"
+  },
+  "trust.tab.passport": {
+    "sourceLines": "WorkerTrustPanel.tsx:338",
+    "en": "Passport",
+    "te": "పాస్‌పోర్ట్",
+    "hi": "पासपोर्ट",
+    "ta": "பாஸ்போர்ட்",
+    "kn": "ಪಾಸ್‌ಪೋರ್ಟ್"
+  },
+  "trust.tab.payout": {
+    "sourceLines": "WorkerTrustPanel.tsx:339",
+    "en": "Payout Status",
+    "te": "చెల్లింపు స్థితి",
+    "hi": "भुगतान स्थिति",
+    "ta": "ஊதிய நிலை",
+    "kn": "ಪಾವತಿ ಸ್ಥಿತಿ"
+  },
+  "trust.tab.grievances": {
+    "sourceLines": "WorkerTrustPanel.tsx:340",
+    "en": "Grievances",
+    "te": "ఫిర్యాదులు",
+    "hi": "शिकायतें",
+    "ta": "குறைகள்",
+    "kn": "ದೂರುಗಳು"
+  },
+  "trust.tab.incidents": {
+    "sourceLines": "WorkerTrustPanel.tsx:341",
+    "en": "Incidents",
+    "te": "సంఘటనలు",
+    "hi": "घटनाएँ",
+    "ta": "சம்பவங்கள்",
+    "kn": "ಘಟನೆಗಳು"
+  },
+  "trust.tab.sos": {
+    "sourceLines": "WorkerTrustPanel.tsx:342",
+    "en": "SOS Safety",
+    "te": "SOS భద్రత",
+    "hi": "SOS सुरक्षा",
+    "ta": "SOS பாதுகாப்பு",
+    "kn": "SOS ಸುರಕ್ಷತೆ"
+  },
+  "trust.tab.posh": {
+    "sourceLines": "WorkerTrustPanel.tsx:343,433",
+    "en": "PoSH Ack",
+    "te": "PoSH అంగీకారం",
+    "hi": "PoSH स्वीकृति",
+    "ta": "PoSH ஒப்புதல்",
+    "kn": "PoSH ಒಪ್ಪಿಗೆ"
+  },
+  "trust.passport.signInPrompt": {
+    "sourceLines": "WorkerTrustPanel.tsx:411",
+    "en": "Sign in with a worker account to view your live PG16 shift passport.",
+    "te": "మీ లైవ్ PG16 షిఫ్ట్ పాస్‌పోర్ట్‌ను చూడటానికి కార్మిక ఖాతాతో సైన్ ఇన్ చేయండి.",
+    "hi": "अपना लाइव PG16 शिफ्ट पासपोर्ट देखने के लिए कर्मचारी खाते से साइन इन करें।",
+    "ta": "உங்கள் நேரலை PG16 ஷிப்ட் பாஸ்போர்ட்டைப் பார்க்கப் பணியாளர் கணக்கில் உள்நுழையவும்.",
+    "kn": "ನಿಮ್ಮ ನೇರ PG16 ಶಿಫ್ಟ್ ಪಾಸ್‌ಪೋರ್ಟ್ ನೋಡಲು ಕಾರ್ಮಿಕ ಖಾತೆಯೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ."
+  },
+  "trust.passport.restrictedToWorker": {
+    "sourceLines": "WorkerTrustPanel.tsx:412",
+    "en": "Worker shift passport is restricted to WORKER accounts.",
+    "te": "కార్మిక షిఫ్ట్ పాస్‌పోర్ట్ WORKER ఖాతాలకు మాత్రమే పరిమితం.",
+    "hi": "कर्मचारी शिफ्ट पासपोर्ट केवल WORKER खातों तक सीमित है।",
+    "ta": "பணியாளர் ஷிப்ட் பாஸ்போர்ட் WORKER கணக்குகளுக்கு மட்டுமே அனுமதிக்கப்படுகிறது.",
+    "kn": "ಕಾರ್ಮಿಕ ಶಿಫ್ಟ್ ಪಾಸ್‌ಪೋರ್ಟ್ WORKER ಖಾತೆಗಳಿಗೆ ಮಾತ್ರ ಸೀಮಿತವಾಗಿದೆ."
+  },
+  "trust.passport.loading": {
+    "sourceLines": "WorkerTrustPanel.tsx:415",
+    "en": "Loading live shift passport…",
+    "te": "లైవ్ షిఫ్ట్ పాస్‌పోర్ట్ లోడ్ అవుతోంది…",
+    "hi": "लाइव शिफ्ट पासपोर्ट लोड हो रहा है…",
+    "ta": "நேரலை ஷிப்ட் பாஸ்போர்ட் ஏற்றப்படுகிறது…",
+    "kn": "ನೇರ ಶಿಫ್ಟ್ ಪಾಸ್‌ಪೋರ್ಟ್ ಲೋಡ್ ಆಗುತ್ತಿದೆ…"
+  },
+  "trust.passport.activeShifts": {
+    "sourceLines": "WorkerTrustPanel.tsx:421",
+    "en": "Active Shifts",
+    "te": "క్రియాశీల షిఫ్ట్‌లు",
+    "hi": "सक्रिय शिफ्टें",
+    "ta": "செயலில் உள்ள ஷிப்டுகள்",
+    "kn": "ಸಕ್ರಿಯ ಶಿಫ್ಟ್‌ಗಳು"
+  },
+  "trust.passport.completedShifts": {
+    "sourceLines": "WorkerTrustPanel.tsx:425",
+    "en": "Completed Shifts",
+    "te": "పూర్తయిన షిఫ్ట్‌లు",
+    "hi": "पूर्ण शिफ्टें",
+    "ta": "முடிந்த ஷிப்டுகள்",
+    "kn": "ಪೂರ್ಣಗೊಂಡ ಶಿಫ್ಟ್‌ಗಳು"
+  },
+  "trust.passport.openGrievances": {
+    "sourceLines": "WorkerTrustPanel.tsx:429",
+    "en": "Open Grievances",
+    "te": "పెండింగ్ ఫిర్యాదులు",
+    "hi": "खुली शिकायतें",
+    "ta": "நிலுவையில் உள்ள குறைகள்",
+    "kn": "ತೆರೆದ ದೂರುಗಳು"
+  },
+  "trust.passport.signedVersion": {
+    "sourceLines": "WorkerTrustPanel.tsx:436",
+    "en": "Signed ({version})",
+    "te": "సంతకం అయింది ({version})",
+    "hi": "हस्ताक्षरित ({version})",
+    "ta": "கையொப்பமிடப்பட்டது ({version})",
+    "kn": "ಸಹಿ ಮಾಡಲಾಗಿದೆ ({version})"
+  },
+  "trust.passport.pending": {
+    "sourceLines": "WorkerTrustPanel.tsx:437",
+    "en": "Pending",
+    "te": "పెండింగ్",
+    "hi": "लंबित",
+    "ta": "நிலுவையில்",
+    "kn": "ಬಾಕಿ ಇದೆ"
+  },
+  "trust.passport.empty": {
+    "sourceLines": "WorkerTrustPanel.tsx:442",
+    "en": "No passport records found.",
+    "te": "పాస్‌పోర్ట్ రికార్డులు ఏవీ కనుగొనబడలేదు.",
+    "hi": "कोई पासपोर्ट रिकॉर्ड नहीं मिला।",
+    "ta": "பாஸ்போர்ட் பதிவுகள் எதுவும் இல்லை.",
+    "kn": "ಯಾವುದೇ ಪಾಸ್‌ಪೋರ್ಟ್ ದಾಖಲೆಗಳು ಕಂಡುಬಂದಿಲ್ಲ."
+  },
+  "trust.payout.mirrorNote": {
+    "sourceLines": "WorkerTrustPanel.tsx:451",
+    "en": "Read-only status mirror only — zero worker wallet or balance ledger is maintained here.",
+    "te": "చదవడానికి మాత్రమే వీలయ్యే స్థితి ప్రతిబింబం — ఇక్కడ ఎటువంటి కార్మిక వాలెట్ లేదా బ్యాలెన్స్ ఖాతా నిర్వహించబడదు.",
+    "hi": "केवल-पठनीय स्थिति दर्पण — यहाँ कोई भी कर्मचारी वॉलेट या शेष बहीखाता नहीं रखा जाता।",
+    "ta": "படிக்க-மட்டும் நிலைப் பிரதிபலிப்பு — இங்கு எந்தப் பணியாளர் வாலட் அல்லது இருப்புப் பதிவேடும் பராமரிக்கப்படுவதில்லை.",
+    "kn": "ಓದಲು ಮಾತ್ರ ಸೀಮಿತವಾದ ಸ್ಥಿತಿ ಪ್ರತಿಬಿಂಬ — ಇಲ್ಲಿ ಯಾವುದೇ ಕಾರ್ಮಿಕ ವಾಲೆಟ್ ಅಥವಾ ಬ್ಯಾಲೆನ್ಸ್ ಲೆಡ್ಜರ್ ನಿರ್ವಹಿಸಲಾಗುವುದಿಲ್ಲ."
+  },
+  "trust.payout.zeroFeeShield": {
+    "sourceLines": "WorkerTrustPanel.tsx:454",
+    "en": "₹0 worker fee forever · No worker wallet · Direct bank DBT",
+    "te": "కార్మిక రుసుము ఎప్పటికీ ₹0 · కార్మిక వాలెట్ లేదు · నేరుగా బ్యాంక్ DBT",
+    "hi": "कर्मचारी शुल्क हमेशा ₹0 · कोई कर्मचारी वॉलेट नहीं · सीधे बैंक DBT",
+    "ta": "பணியாளர் கட்டணம் எப்போதும் ₹0 · பணியாளர் வாலட் இல்லை · நேரடி வங்கி DBT",
+    "kn": "ಕಾರ್ಮಿಕ ಶುಲ್ಕ ಯಾವಾಗಲೂ ₹0 · ಕಾರ್ಮಿಕ ವಾಲೆಟ್ ಇಲ್ಲ · ನೇರ ಬ್ಯಾಂಕ್ DBT"
+  },
+  "trust.payout.zeroWalletBadge": {
+    "sourceLines": "WorkerTrustPanel.tsx:455",
+    "en": "Zero wallet balance",
+    "te": "వాలెట్ బ్యాలెన్స్ లేదు (సున్నా)",
+    "hi": "शून्य वॉलेट शेष (कोई वॉलेट नहीं)",
+    "ta": "வாலட் இருப்பு இல்லை (பூஜ்ஜியம்)",
+    "kn": "ಶೂನ್ಯ ವಾಲೆಟ್ ಬ್ಯಾಲೆನ್ಸ್"
+  },
+  "trust.payout.signInPrompt": {
+    "sourceLines": "WorkerTrustPanel.tsx:459",
+    "en": "Sign in to view live booking and payout status strings.",
+    "te": "లైవ్ బుకింగ్ మరియు చెల్లింపు స్థితి వివరాలను చూడటానికి సైన్ ఇన్ చేయండి.",
+    "hi": "लाइव बुकिंग और भुगतान स्थिति विवरण देखने के लिए साइन इन करें।",
+    "ta": "நேரலை முன்பதிவு மற்றும் ஊதிய நிலை விவரங்களைப் பார்க்க உள்நுழையவும்.",
+    "kn": "ನೇರ ಬುಕಿಂಗ್ ಮತ್ತು ಪಾವತಿ ಸ್ಥಿತಿ ವಿವರಗಳನ್ನು ನೋಡಲು ಸೈನ್ ಇನ್ ಮಾಡಿ."
+  },
+  "trust.payout.loading": {
+    "sourceLines": "WorkerTrustPanel.tsx:461",
+    "en": "Loading status mirror…",
+    "te": "స్థితి ప్రతిబింబం లోడ్ అవుతోంది…",
+    "hi": "स्थिति दर्पण लोड हो रहा है…",
+    "ta": "நிலை பிரதிபலிப்பு ஏற்றப்படுகிறது…",
+    "kn": "ಸ್ಥಿತಿ ಪ್ರತಿಬಿಂಬ ಲೋಡ್ ಆಗುತ್ತಿದೆ…"
+  },
+  "trust.payout.empty": {
+    "sourceLines": "WorkerTrustPanel.tsx:477",
+    "en": "No payout status rows yet.",
+    "te": "ఇంకా చెల్లింపు స్థితి వరుసలు లేవు.",
+    "hi": "अभी तक कोई भुगतान स्थिति पंक्तियाँ नहीं हैं।",
+    "ta": "இன்னும் ஊதிய நிலைப் பதிவுகள் இல்லை.",
+    "kn": "ಇನ್ನೂ ಯಾವುದೇ ಪಾವತಿ ಸ್ಥಿತಿ ಸಾಲುಗಳಿಲ್ಲ."
+  },
+  "trust.col.category": {
+    "sourceLines": "WorkerTrustPanel.tsx:251,279,488",
+    "en": "Category",
+    "te": "వర్గం",
+    "hi": "श्रेणी",
+    "ta": "வகை",
+    "kn": "ವರ್ಗ"
+  },
+  "trust.col.severity": {
+    "sourceLines": "WorkerTrustPanel.tsx:254,502",
+    "en": "Severity",
+    "te": "తీవ్రత",
+    "hi": "गंभीरता",
+    "ta": "தீவிரம்",
+    "kn": "ತೀವ್ರತೆ"
+  },
+  "trust.col.status": {
+    "sourceLines": "WorkerTrustPanel.tsx:260,282,302",
+    "en": "Status",
+    "te": "స్థితి",
+    "hi": "स्थिति",
+    "ta": "நிலை",
+    "kn": "ಸ್ಥಿತಿ"
+  },
+  "trust.col.summary": {
+    "sourceLines": "WorkerTrustPanel.tsx:264,286",
+    "en": "Summary",
+    "te": "సారాంశం",
+    "hi": "सारांश",
+    "ta": "சுருக்கம்",
+    "kn": "ಸಾರಾಂಶ"
+  },
+  "trust.col.slaDueUtc": {
+    "sourceLines": "WorkerTrustPanel.tsx:267",
+    "en": "SLA Due (UTC)",
+    "te": "SLA గడువు (UTC)",
+    "hi": "SLA देय (UTC)",
+    "ta": "SLA கெடு (UTC)",
+    "kn": "SLA ಗಡುವು (UTC)"
+  },
+  "trust.col.rev": {
+    "sourceLines": "WorkerTrustPanel.tsx:271",
+    "en": "Rev",
+    "te": "సవరణ",
+    "hi": "संस्करण",
+    "ta": "பதிப்பு",
+    "kn": "ಆವೃತ್ತಿ"
+  },
+  "trust.col.ref": {
+    "sourceLines": "WorkerTrustPanel.tsx:278",
+    "en": "Ref",
+    "te": "సూచన",
+    "hi": "संदर्भ",
+    "ta": "குறிப்பு",
+    "kn": "ಉಲ್ಲೇಖ"
+  },
+  "trust.col.logged": {
+    "sourceLines": "WorkerTrustPanel.tsx:289",
+    "en": "Logged",
+    "te": "నమోదైంది",
+    "hi": "दर्ज समय",
+    "ta": "பதிவான நேரம்",
+    "kn": "ದಾಖಲಿಸಿದ ಸಮಯ"
+  },
+  "trust.col.coarseZone": {
+    "sourceLines": "WorkerTrustPanel.tsx:299",
+    "en": "Coarse Zone",
+    "te": "స్థూల జోన్",
+    "hi": "सामान्य ज़ोन",
+    "ta": "பொது மண்டலம்",
+    "kn": "ಸ್ಥೂಲ ವಲಯ"
+  },
+  "trust.col.timeUtc": {
+    "sourceLines": "WorkerTrustPanel.tsx:308",
+    "en": "Time (UTC)",
+    "te": "సమయం (UTC)",
+    "hi": "समय (UTC)",
+    "ta": "நேரம் (UTC)",
+    "kn": "ಸಮಯ (UTC)"
+  },
+  "trust.col.policy": {
+    "sourceLines": "WorkerTrustPanel.tsx:318",
+    "en": "Policy",
+    "te": "విధానం",
+    "hi": "नीति",
+    "ta": "கொள்கை",
+    "kn": "ನೀತಿ"
+  },
+  "trust.col.locale": {
+    "sourceLines": "WorkerTrustPanel.tsx:319",
+    "en": "Locale",
+    "te": "భాష",
+    "hi": "भाषा",
+    "ta": "மொழி",
+    "kn": "ಭಾಷೆ"
+  },
+  "trust.col.sha256Digest": {
+    "sourceLines": "WorkerTrustPanel.tsx:322",
+    "en": "SHA-256 Digest",
+    "te": "SHA-256 డైజెస్ట్",
+    "hi": "SHA-256 डाइजेस्ट",
+    "ta": "SHA-256 சுருக்கம்",
+    "kn": "SHA-256 ಡೈಜೆಸ್ಟ್"
+  },
+  "trust.col.signedAt": {
+    "sourceLines": "WorkerTrustPanel.tsx:329",
+    "en": "Signed At",
+    "te": "సంతకం చేసిన సమయం",
+    "hi": "हस्ताक्षर समय",
+    "ta": "கையொப்பமிட்ட நேரம்",
+    "kn": "ಸಹಿ ಮಾಡಿದ ಸಮಯ"
+  },
+  "trust.grievance.category.PAY_DELAY": {
+    "sourceLines": "WorkerTrustPanel.tsx:494",
+    "en": "PAY_DELAY",
+    "te": "చెల్లింపు ఆలస్యం",
+    "hi": "भुगतान में देरी",
+    "ta": "ஊதிய தாமதம்",
+    "kn": "ಪಾವತಿ ವಿಳಂಬ"
+  },
+  "trust.grievance.category.SAFETY": {
+    "sourceLines": "WorkerTrustPanel.tsx:495",
+    "en": "SAFETY",
+    "te": "భద్రత",
+    "hi": "सुरक्षा",
+    "ta": "பாதுகாப்பு",
+    "kn": "ಸುರಕ್ಷತೆ"
+  },
+  "trust.grievance.category.MISCONDUCT": {
+    "sourceLines": "WorkerTrustPanel.tsx:496",
+    "en": "MISCONDUCT",
+    "te": "అనుచిత ప్రవర్తన",
+    "hi": "दुर्व्यवहार",
+    "ta": "தவறான நடத்தை",
+    "kn": "ದುರ್ನಡತೆ"
+  },
+  "trust.grievance.category.SHIFT_DISPUTE": {
+    "sourceLines": "WorkerTrustPanel.tsx:497",
+    "en": "SHIFT_DISPUTE",
+    "te": "షిఫ్ట్ వివాదం",
+    "hi": "शिफ्ट विवाद",
+    "ta": "ஷிப்ட் சர்ச்சை",
+    "kn": "ಶಿಫ್ಟ್ ವಿವಾದ"
+  },
+  "trust.grievance.category.OTHER": {
+    "sourceLines": "WorkerTrustPanel.tsx:498",
+    "en": "OTHER",
+    "te": "ఇతరము",
+    "hi": "अन्य",
+    "ta": "மற்றவை",
+    "kn": "ಇತರೆ"
+  },
+  "trust.grievance.severity.LOW": {
+    "sourceLines": "WorkerTrustPanel.tsx:508",
+    "en": "LOW (7d SLA)",
+    "te": "తక్కువ (7 రోజుల SLA)",
+    "hi": "कम (7 दिन SLA)",
+    "ta": "குறைவு (7நா SLA)",
+    "kn": "ಕಡಿಮೆ (7 ದಿನ SLA)"
+  },
+  "trust.grievance.severity.MEDIUM": {
+    "sourceLines": "WorkerTrustPanel.tsx:509",
+    "en": "MEDIUM (72h SLA)",
+    "te": "మధ్యస్థం (72 గం SLA)",
+    "hi": "मध्यम (72 घंटे SLA)",
+    "ta": "நடுத்தரம் (72ம SLA)",
+    "kn": "ಮಧ್ಯಮ (72 ಗಂ SLA)"
+  },
+  "trust.grievance.severity.HIGH": {
+    "sourceLines": "WorkerTrustPanel.tsx:510",
+    "en": "HIGH (24h SLA)",
+    "te": "అధికం (24 గం SLA)",
+    "hi": "उच्च (24 घंटे SLA)",
+    "ta": "அதிகம் (24ம SLA)",
+    "kn": "ಹೆಚ್ಚು (24 ಗಂ SLA)"
+  },
+  "trust.grievance.severity.CRITICAL": {
+    "sourceLines": "WorkerTrustPanel.tsx:511",
+    "en": "CRITICAL (4h SLA)",
+    "te": "అత్యవసరం (4 గం SLA)",
+    "hi": "गंभीर (4 घंटे SLA)",
+    "ta": "மிக அவசரம் (4ம SLA)",
+    "kn": "ಅತ್ಯಂತ ಗಂಭೀರ (4 ಗಂ SLA)"
+  },
+  "trust.grievance.summaryLabel": {
+    "sourceLines": "WorkerTrustPanel.tsx:516",
+    "en": "Summary (no phone, Aadhaar, PAN, or email)",
+    "te": "సారాంశం (ఫోన్, ఆధార్, PAN లేదా ఇమెయిల్ ఇవ్వవద్దు)",
+    "hi": "सारांश (फ़ोन, आधार, PAN या ईमेल न लिखें)",
+    "ta": "சுருக்கம் (தொலைபேசி, ஆதார், PAN அல்லது மின்னஞ்சல் வேண்டாம்)",
+    "kn": "ಸಾರಾಂಶ (ಫೋನ್, ಆಧಾರ್, PAN ಅಥವಾ ಇಮೇಲ್ ಬೇಡ)"
+  },
+  "trust.grievance.summaryPlaceholder": {
+    "sourceLines": "WorkerTrustPanel.tsx:522",
+    "en": "Describe the shift or safety issue briefly",
+    "te": "షిఫ్ట్ లేదా భద్రతా సమస్యను క్లుప్తంగా వివరించండి",
+    "hi": "शिफ्ट या सुरक्षा समस्या का संक्षिप्त विवरण लिखें",
+    "ta": "ஷிப்ட் அல்லது பாதுகாப்புச் சிக்கலைச் சுருக்கமாக விவரிக்கவும்",
+    "kn": "ಶಿಫ್ಟ್ ಅಥವಾ ಸುರಕ್ಷತಾ ಸಮಸ್ಯೆಯನ್ನು ಸಂಕ್ಷಿಪ್ತವಾಗಿ ವಿವರಿಸಿ"
+  },
+  "trust.grievance.submitBtn": {
+    "sourceLines": "WorkerTrustPanel.tsx:532",
+    "en": "Submit Grievance",
+    "te": "ఫిర్యాదు సమర్పించండి",
+    "hi": "शिकायत दर्ज करें",
+    "ta": "குறையைச் சமர்ப்பி",
+    "kn": "ದೂರು ಸಲ್ಲಿಸಿ"
+  },
+  "trust.grievance.submittedMsg": {
+    "sourceLines": "WorkerTrustPanel.tsx:197",
+    "en": "Grievance submitted ({id} · SLA {slaDueAt}Z).",
+    "te": "ఫిర్యాదు సమర్పించబడింది ({id} · SLA {slaDueAt}Z).",
+    "hi": "शिकायत दर्ज हो गई ({id} · SLA {slaDueAt}Z)।",
+    "ta": "குறை சமர்ப்பிக்கப்பட்டது ({id} · SLA {slaDueAt}Z).",
+    "kn": "ದೂರು ಸಲ್ಲಿಸಲಾಗಿದೆ ({id} · SLA {slaDueAt}Z)."
+  },
+  "trust.grievance.tableAria": {
+    "sourceLines": "WorkerTrustPanel.tsx:537",
+    "en": "Worker grievances",
+    "te": "కార్మిక ఫిర్యాదులు",
+    "hi": "कर्मचारी शिकायतें",
+    "ta": "பணியாளர் குறைகள்",
+    "kn": "ಕಾರ್ಮಿಕ ದೂರುಗಳು"
+  },
+  "trust.grievance.emptySignedOut": {
+    "sourceLines": "WorkerTrustPanel.tsx:543",
+    "en": "Sign in as a worker or admin to view grievances.",
+    "te": "ఫిర్యాదులను చూడటానికి కార్మికుడు లేదా అడ్మిన్‌గా సైన్ ఇన్ చేయండి.",
+    "hi": "शिकायतें देखने के लिए कर्मचारी या एडमिन के रूप में साइन इन करें।",
+    "ta": "குறைகளைப் பார்க்கப் பணியாளர் அல்லது நிர்வாகியாக உள்நுழையவும்.",
+    "kn": "ದೂರುಗಳನ್ನು ನೋಡಲು ಕಾರ್ಮಿಕ ಅಥವಾ ನಿರ್ವಾಹಕರಾಗಿ ಸೈನ್ ಇನ್ ಮಾಡಿ."
+  },
+  "trust.grievance.emptySignedIn": {
+    "sourceLines": "WorkerTrustPanel.tsx:543",
+    "en": "No grievances recorded.",
+    "te": "ఎటువంటి ఫిర్యాదులు నమోదు కాలేదు.",
+    "hi": "कोई शिकायत दर्ज नहीं है।",
+    "ta": "குறைகள் எதுவும் பதிவாகவில்லை.",
+    "kn": "ಯಾವುದೇ ದೂರುಗಳು ದಾಖಲಾಗಿಲ್ಲ."
+  },
+  "trust.incident.adminHeading": {
+    "sourceLines": "WorkerTrustPanel.tsx:562",
+    "en": "Safety & SOS Incident Queue (O-05) — Masked Incidents",
+    "te": "భద్రత & SOS సంఘటన వరుస (O-05) — మాస్క్ చేసిన సంఘటనలు",
+    "hi": "सुरक्षा एवं SOS घटना कतार (O-05) — मास्क्ड घटनाएँ",
+    "ta": "பாதுகாப்பு & SOS சம்பவ வரிசை (O-05) — மறைக்கப்பட்ட சம்பவங்கள்",
+    "kn": "ಸುರಕ್ಷತೆ ಮತ್ತು SOS ಘಟನೆ ಸರತಿ (O-05) — ಮರೆಮಾಡಿದ ಘಟನೆಗಳು"
+  },
+  "trust.incident.adminSubheading": {
+    "sourceLines": "WorkerTrustPanel.tsx:565",
+    "en": "Tenant-wide operator review queue for masked venue and safety incident reports.",
+    "te": "మాస్క్ చేసిన వేదిక మరియు భద్రతా సంఘటన నివేదికల కోసం టెనెంట్-వ్యాప్త ఆపరేటర్ సమీక్ష వరుస.",
+    "hi": "मास्क्ड वेन्यू और सुरक्षा घटना रिपोर्टों के लिए टेनेंट-व्यापी ऑपरेटर समीक्षा कतार।",
+    "ta": "மறைக்கப்பட்ட நிகழ்விடம் மற்றும் பாதுகாப்புச் சம்பவ அறிக்கைகளுக்கான டெனன்ட்-அளவிலான இயக்க மதிப்பாய்வு வரிசை.",
+    "kn": "ಮರೆಮಾಡಿದ ಸ್ಥಳ ಮತ್ತು ಸುರಕ್ಷತಾ ಘಟನೆ ವರದಿಗಳಿಗಾಗಿ ಟೆನೆಂಟ್-ವ್ಯಾಪ್ತಿಯ ಆಪರೇಟರ್ ಪರಿಶೀಲನಾ ಸರತಿ."
+  },
+  "trust.incident.tableAria": {
+    "sourceLines": "WorkerTrustPanel.tsx:570",
+    "en": "Incident reports",
+    "te": "సంఘటన నివేదికలు",
+    "hi": "घटना रिपोर्ट्स",
+    "ta": "சம்பவ அறிக்கைகள்",
+    "kn": "ಘಟನೆ ವರದಿಗಳು"
+  },
+  "trust.incident.emptySignedOut": {
+    "sourceLines": "WorkerTrustPanel.tsx:576",
+    "en": "Sign in to view incident reports.",
+    "te": "సంఘటన నివేదికలను చూడటానికి సైన్ ఇన్ చేయండి.",
+    "hi": "घटना रिपोर्ट देखने के लिए साइन इन करें।",
+    "ta": "சம்பவ அறிக்கைகளைப் பார்க்க உள்நுழையவும்.",
+    "kn": "ಘಟನೆ ವರದಿಗಳನ್ನು ನೋಡಲು ಸೈನ್ ಇನ್ ಮಾಡಿ."
+  },
+  "trust.incident.emptySignedIn": {
+    "sourceLines": "WorkerTrustPanel.tsx:576",
+    "en": "No incident reports recorded.",
+    "te": "ఎటువంటి సంఘటన నివేదికలు నమోదు కాలేదు.",
+    "hi": "कोई घटना रिपोर्ट दर्ज नहीं है।",
+    "ta": "சம்பவ அறிக்கைகள் எதுவும் பதிவாகவில்லை.",
+    "kn": "ಯಾವುದೇ ಘಟನೆ ವರದಿಗಳು ದಾಖಲಾಗಿಲ್ಲ."
+  },
+  "trust.sos.adminHeading": {
+    "sourceLines": "WorkerTrustPanel.tsx:595",
+    "en": "Safety & SOS Incident Queue (O-05) — Append-Only SOS Signals",
+    "te": "భద్రత & SOS సంఘటన వరుస (O-05) — మార్చలేని SOS సంకేతాలు",
+    "hi": "सुरक्षा एवं SOS घटना कतार (O-05) — अपरिवर्तनीय SOS संकेत",
+    "ta": "பாதுகாப்பு & SOS சம்பவ வரிசை (O-05) — சேர்க்கை-மட்டுமே SOS சமிக்ஞைகள்",
+    "kn": "ಸುರಕ್ಷತೆ ಮತ್ತು SOS ಘಟನೆ ಸರತಿ (O-05) — ಸೇರಿಸಲು-ಮಾತ್ರ SOS ಸಂಕೇತಗಳು"
+  },
+  "trust.sos.adminSubheading": {
+    "sourceLines": "WorkerTrustPanel.tsx:598",
+    "en": "Tenant-wide operator monitor for worker SOS events (coarse zone only, no exact GPS).",
+    "te": "కార్మిక SOS సంఘటనల కోసం టెనెంట్-వ్యాప్త ఆపరేటర్ పర్యవేక్షణ (స్థూల జోన్ మాత్రమే, ఖచ్చితమైన GPS లేదు).",
+    "hi": "कर्मचारी SOS घटनाओं के लिए टेनेंट-व्यापी ऑपरेटर मॉनिटर (केवल सामान्य ज़ोन, सटीक GPS नहीं)।",
+    "ta": "பணியாளர் SOS நிகழ்வுகளுக்கான டெனன்ட்-அளவிலான இயக்கக் கண்காணிப்பு (பொது மண்டலம் மட்டுமே, துல்லியமான GPS இல்லை).",
+    "kn": "ಕಾರ್ಮಿಕ SOS ಘಟನೆಗಳಿಗಾಗಿ ಟೆನೆಂಟ್-ವ್ಯಾಪ್ತಿಯ ಆಪರೇಟರ್ ಮಾನಿಟರ್ (ಸ್ಥೂಲ ವಲಯ ಮಾತ್ರ, ನಿಖರ GPS ಇಲ್ಲ)."
+  },
+  "trust.sos.emergencyNote": {
+    "sourceLines": "WorkerTrustPanel.tsx:605",
+    "en": "In a life-safety emergency, call 112 immediately. Coarse zone only — never enter exact GPS coordinates or phone numbers.",
+    "te": "ప్రాణాపాయ అత్యవసర పరిస్థితిలో వెంటనే 112 కు కాల్ చేయండి. స్థూల జోన్ మాత్రమే ఇవ్వండి — ఖచ్చితమైన GPS లేదా ఫోన్ నంబర్లు ఎప్పుడూ ఇవ్వవద్దు.",
+    "hi": "जीवन-सुरक्षा आपातकाल में तुरंत 112 पर कॉल करें। केवल सामान्य ज़ोन लिखें — सटीक GPS निर्देशांक या फ़ोन नंबर कभी न डालें।",
+    "ta": "உயிர்-பாதுகாப்பு அவசரத்தில் உடனடியாக 112-க்கு அழைக்கவும். பொது மண்டலம் மட்டுமே — துல்லியமான GPS அல்லது தொலைபேசி எண்களை ஒருபோதும் உள்ளிடாதீர்கள்.",
+    "kn": "ಜೀವ-ಸುರಕ್ಷತಾ ತುರ್ತು ಪರಿಸ್ಥಿತಿಯಲ್ಲಿ ತಕ್ಷಣ 112 ಕ್ಕೆ ಕರೆ ಮಾಡಿ. ಸ್ಥೂಲ ವಲಯ ಮಾತ್ರ — ನಿಖರ GPS ನಿರ್ದೇಶಾಂಕಗಳು ಅಥವಾ ಫೋನ್ ಸಂಖ್ಯೆಗಳನ್ನು ಎಂದಿಗೂ ನಮೂದಿಸಬೇಡಿ."
+  },
+  "trust.sos.zoneDefault": {
+    "sourceLines": "WorkerTrustPanel.tsx:81",
+    "en": "Main Banquet Hall - Zone A",
+    "te": "ప్రధాన బ్యాంక్వెట్ హాల్ - జోన్ A",
+    "hi": "मुख्य बैंक्वेट हॉल - ज़ोन A",
+    "ta": "முதன்மை விருந்து அரங்கு - மண்டலம் A",
+    "kn": "ಮುಖ್ಯ ಬ್ಯಾಂಕ್ವೆಟ್ ಹಾಲ್ - ವಲಯ A"
+  },
+  "trust.sos.zoneAria": {
+    "sourceLines": "WorkerTrustPanel.tsx:613",
+    "en": "Coarse venue zone",
+    "te": "స్థూల వేదిక జోన్",
+    "hi": "सामान्य वेन्यू ज़ोन",
+    "ta": "பொது நிகழ்விட மண்டலம்",
+    "kn": "ಸ್ಥೂಲ ಸ್ಥಳ ವಲಯ"
+  },
+  "trust.sos.triggerBtn": {
+    "sourceLines": "WorkerTrustPanel.tsx:622",
+    "en": "Trigger SOS Alert",
+    "te": "SOS హెచ్చరిక పంపండి",
+    "hi": "SOS अलर्ट भेजें",
+    "ta": "SOS எச்சரிக்கை அனுப்பு",
+    "kn": "SOS ಎಚ್ಚರಿಕೆ ಕಳುಹಿಸಿ"
+  },
+  "trust.sos.loggedMsg": {
+    "sourceLines": "WorkerTrustPanel.tsx:216",
+    "en": "SOS logged for \"{zone}\". In an emergency, dial 112 immediately.",
+    "te": "\"{zone}\" కోసం SOS నమోదైంది. అత్యవసర పరిస్థితిలో వెంటనే 112 కు డయల్ చేయండి.",
+    "hi": "\"{zone}\" के लिए SOS दर्ज हो गया। आपातकाल में तुरंत 112 डायल करें।",
+    "ta": "\"{zone}\"-க்காக SOS பதிவு செய்யப்பட்டது. அவசரத்தில் உடனடியாக 112-க்கு அழைக்கவும்.",
+    "kn": "\"{zone}\" ಗಾಗಿ SOS ದಾಖಲಾಗಿದೆ. ತುರ್ತು ಪರಿಸ್ಥಿತಿಯಲ್ಲಿ ತಕ್ಷಣ 112 ಕ್ಕೆ ಡಯಲ್ ಮಾಡಿ."
+  },
+  "trust.sos.tableAria": {
+    "sourceLines": "WorkerTrustPanel.tsx:628",
+    "en": "SOS events",
+    "te": "SOS సంఘటనలు",
+    "hi": "SOS घटनाएँ",
+    "ta": "SOS நிகழ்வுகள்",
+    "kn": "SOS ಘಟನೆಗಳು"
+  },
+  "trust.sos.emptySignedOut": {
+    "sourceLines": "WorkerTrustPanel.tsx:634",
+    "en": "Sign in as a worker or admin to view SOS logs.",
+    "te": "SOS లాగ్‌లను చూడటానికి కార్మికుడు లేదా అడ్మిన్‌గా సైన్ ఇన్ చేయండి.",
+    "hi": "SOS लॉग देखने के लिए कर्मचारी या एडमिन के रूप में साइन इन करें।",
+    "ta": "SOS பதிவுகளைப் பார்க்கப் பணியாளர் அல்லது நிர்வாகியாக உள்நுழையவும்.",
+    "kn": "SOS ದಾಖಲೆಗಳನ್ನು ನೋಡಲು ಕಾರ್ಮಿಕ ಅಥವಾ ನಿರ್ವಾಹಕರಾಗಿ ಸೈನ್ ಇನ್ ಮಾಡಿ."
+  },
+  "trust.sos.emptySignedIn": {
+    "sourceLines": "WorkerTrustPanel.tsx:634",
+    "en": "No SOS events recorded.",
+    "te": "ఎటువంటి SOS సంఘటనలు నమోదు కాలేదు.",
+    "hi": "कोई SOS घटना दर्ज नहीं है।",
+    "ta": "SOS நிகழ்வுகள் எதுவும் பதிவாகவில்லை.",
+    "kn": "ಯಾವುದೇ SOS ಘಟನೆಗಳು ದಾಖಲಾಗಿಲ್ಲ."
+  },
+  "trust.posh.drawNote": {
+    "sourceLines": "WorkerTrustPanel.tsx:649",
+    "en": "Draw your acknowledgement below. It is hashed locally with SHA-256 — only the hash is sent and stored (no signature image leaves your device).",
+    "te": "క్రింద మీ అంగీకార సంతకాన్ని గీయండి. ఇది మీ పరికరంలోనే SHA-256 తో హాష్ చేయబడుతుంది — హాష్ మాత్రమే పంపబడి నిల్వ చేయబడుతుంది (సంతకం చిత్రం పరికరాన్ని దాటి వెళ్లదు).",
+    "hi": "नीचे अपनी स्वीकृति का हस्ताक्षर बनाएँ। इसे डिवाइस पर ही SHA-256 से हैश किया जाता है — केवल हैश भेजा और सहेजा जाता है (हस्ताक्षर की छवि आपके डिवाइस से बाहर नहीं जाती)।",
+    "ta": "கீழே உங்கள் ஒப்புதலை வரையவும். இது உங்கள் சாதனத்திலேயே SHA-256 மூலம் ஹாஷ் செய்யப்படும் — ஹாஷ் மட்டுமே அனுப்பப்பட்டுச் சேமிக்கப்படும் (கையொப்பப் படம் சாதனத்தை விட்டு வெளியே போகாது).",
+    "kn": "ಕೆಳಗೆ ನಿಮ್ಮ ಒಪ್ಪಿಗೆಯ ಸಹಿಯನ್ನು ಬರೆಯಿರಿ. ಇದನ್ನು ನಿಮ್ಮ ಸಾಧನದಲ್ಲೇ SHA-256 ಮೂಲಕ ಹ್ಯಾಶ್ ಮಾಡಲಾಗುತ್ತದೆ — ಹ್ಯಾಶ್ ಮಾತ್ರ ಕಳುಹಿಸಿ ಸಂಗ್ರಹಿಸಲಾಗುತ್ತದೆ (ಸಹಿ ಚಿತ್ರ ನಿಮ್ಮ ಸಾಧನದಿಂದ ಹೊರಹೋಗುವುದಿಲ್ಲ)."
+  },
+  "trust.posh.languageLabel": {
+    "sourceLines": "WorkerTrustPanel.tsx:653",
+    "en": "Language",
+    "te": "భాష",
+    "hi": "भाषा",
+    "ta": "மொழி",
+    "kn": "ಭಾಷೆ"
+  },
+  "trust.posh.canvasAria": {
+    "sourceLines": "WorkerTrustPanel.tsx:669",
+    "en": "PoSH acknowledgement signature pad",
+    "te": "PoSH అంగీకార సంతకం ప్యాడ్",
+    "hi": "PoSH स्वीकृति हस्ताक्षर पैड",
+    "ta": "PoSH ஒப்புதல் கையொப்பப் பலகை",
+    "kn": "PoSH ಒಪ್ಪಿಗೆ ಸಹಿ ಪ್ಯಾಡ್"
+  },
+  "trust.posh.clearBtn": {
+    "sourceLines": "WorkerTrustPanel.tsx:681",
+    "en": "Clear",
+    "te": "క్లియర్",
+    "hi": "साफ़ करें",
+    "ta": "அழி",
+    "kn": "ಅಳಿಸಿ"
+  },
+  "trust.posh.ackBtn": {
+    "sourceLines": "WorkerTrustPanel.tsx:689",
+    "en": "Acknowledge Policy (Hash Only)",
+    "te": "విధానాన్ని అంగీకరించండి (హాష్ మాత్రమే)",
+    "hi": "नीति स्वीकार करें (केवल हैश)",
+    "ta": "கொள்கையை ஒப்புக்கொள் (ஹாஷ் மட்டும்)",
+    "kn": "ನೀತಿಯನ್ನು ಒಪ್ಪಿಕೊಳ್ಳಿ (ಹ್ಯಾಶ್ ಮಾತ್ರ)"
+  },
+  "trust.posh.ackedMsg": {
+    "sourceLines": "WorkerTrustPanel.tsx:239",
+    "en": "PoSH policy acknowledged (SHA-256 {digest}…).",
+    "te": "PoSH విధానం అంగీకరించబడింది (SHA-256 {digest}…).",
+    "hi": "PoSH नीति स्वीकार की गई (SHA-256 {digest}…)।",
+    "ta": "PoSH கொள்கை ஒப்புக்கொள்ளப்பட்டது (SHA-256 {digest}…).",
+    "kn": "PoSH ನೀತಿಯನ್ನು ಒಪ್ಪಿಕೊಳ್ಳಲಾಗಿದೆ (SHA-256 {digest}…)."
+  },
+  "trust.posh.errHash": {
+    "sourceLines": "WorkerTrustPanel.tsx:243",
+    "en": "Unable to hash signature locally in this browser.",
+    "te": "ఈ బ్రౌజర్‌లో సంతకాన్ని స్థానికంగా హాష్ చేయడం సాధ్యం కాలేదు.",
+    "hi": "इस ब्राउज़र में हस्ताक्षर को स्थानीय रूप से हैश करने में असमर्थ।",
+    "ta": "இந்த உலாவியில் கையொப்பத்தை உள்ளூரில் ஹாஷ் செய்ய முடியவில்லை.",
+    "kn": "ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಸಹಿಯನ್ನು ಸ್ಥಳೀಯವಾಗಿ ಹ್ಯಾಶ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
+  },
+  "trust.posh.tableAria": {
+    "sourceLines": "WorkerTrustPanel.tsx:694",
+    "en": "PoSH acknowledgements",
+    "te": "PoSH అంగీకారాలు",
+    "hi": "PoSH स्वीकृतियाँ",
+    "ta": "PoSH ஒப்புதல்கள்",
+    "kn": "PoSH ಒಪ್ಪಿಗೆಗಳು"
+  },
+  "trust.posh.emptySignedOut": {
+    "sourceLines": "WorkerTrustPanel.tsx:700",
+    "en": "Sign in as a worker or admin to view PoSH acknowledgements.",
+    "te": "PoSH అంగీకారాలను చూడటానికి కార్మికుడు లేదా అడ్మిన్‌గా సైన్ ఇన్ చేయండి.",
+    "hi": "PoSH स्वीकृतियाँ देखने के लिए कर्मचारी या एडमिन के रूप में साइन इन करें।",
+    "ta": "PoSH ஒப்புதல்களைப் பார்க்கப் பணியாளர் அல்லது நிர்வாகியாக உள்நுழையவும்.",
+    "kn": "PoSH ಒಪ್ಪಿಗೆಗಳನ್ನು ನೋಡಲು ಕಾರ್ಮಿಕ ಅಥವಾ ನಿರ್ವಾಹಕರಾಗಿ ಸೈನ್ ಇನ್ ಮಾಡಿ."
+  },
+  "trust.posh.emptySignedIn": {
+    "sourceLines": "WorkerTrustPanel.tsx:700",
+    "en": "No PoSH acknowledgements recorded.",
+    "te": "ఎటువంటి PoSH అంగీకారాలు నమోదు కాలేదు.",
+    "hi": "कोई PoSH स्वीकृति दर्ज नहीं है।",
+    "ta": "PoSH ஒப்புதல்கள் எதுவும் பதிவாகவில்லை.",
+    "kn": "ಯಾವುದೇ PoSH ಒಪ್ಪಿಗೆಗಳು ದಾಖಲಾಗಿಲ್ಲ."
+  }
+}
