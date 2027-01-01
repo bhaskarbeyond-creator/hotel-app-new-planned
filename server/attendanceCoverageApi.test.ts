@@ -723,6 +723,11 @@ function createMockAttendancePool(options?: {
       return { command: 'SELECT', rowCount: rows.length, oid: 0, fields: [], rows };
     }
 
+    // Global admin-request guards in server/index.ts: no IP rule and no maintenance window configured.
+    if (/atithi_product_v1\.wave_c_ip_versions/.test(q) || /atithi_product_v1\.wave_c_maintenance_versions/.test(q)) {
+      return { command: 'SELECT', rowCount: 0, oid: 0, fields: [], rows: [] };
+    }
+
     throw new Error(`Unhandled mock query: ${q}`);
   };
 

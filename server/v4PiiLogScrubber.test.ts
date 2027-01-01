@@ -181,3 +181,38 @@ test('[DPDP-06] Static hygiene gate: zero external deps, zero Number() on paise,
   assert.equal(/\bparseFloat\s*\(/.test(src), false);
   assert.equal(/dark:|bg-white|className/.test(src), false);
 });
+
+test('[DPDP-07] Compound secret key names (session_secret, csrf_secret, signing_secret) are redacted', () => {
+  // Regression: the anchored exact-key classifier let compound secret key names leak their
+  // high-entropy values unredacted, both as object keys and as inline key=value / JSON forms.
+  const highEntropy = 'aB3xK9mQ7vL2wZ8nR4tY6uP1sD5fG0hJ';
+  const otherHighEntropy = 'k9mQ7vL2wZ8nR4tY6uP1sD5fG0hJ3x';
+
+  const structured = redactPiiForLog({
+    session_secret: highEntropy,
+    csrf_secret: otherHighEntropy,
+    signing_secret: highEntropy,
+    audit_hmac_secret: otherHighEntropy,
+    webhook_secret: highEntropy,
+    access_token: otherHighEntropy,
+  }) as Record<string, unknown>;
+
+  const serialized = JSON.stringify(structured);
+  assert.equal(serialized.includes(highEntropy), false, 'session_secret/signing_secret/webhook_secret leaked');
+  assert.equal(serialized.includes(otherHighEntropy), false, 'csrf_secret/audit_hmac_secret/access_token leaked');
+  assert.equal(serialized.includes('[REDACTED_SECRET]'), true);
+
+  // Inline key=value form (no word boundary before `secret` after `_`)
+  const inline = scrubLogString(`csrf_secret=${otherHighEntropy} signing_secret=${highEntropy}`);
+  assert.equal(inline.includes(otherHighEntropy), false);
+  assert.equal(inline.includes(highEntropy), false);
+
+  // JSON-serialized form (quote between key and colon)
+  const jsonForm = scrubLogString(`{"session_secret":"${highEntropy}"}`);
+  assert.equal(jsonForm.includes(highEntropy), false);
+  assert.equal(jsonForm.includes('[REDACTED_API_KEY]'), true);
+
+  // Exact-key behaviour is unchanged
+  const exact = redactPiiForLog({ secret: highEntropy }) as Record<string, unknown>;
+  assert.equal(JSON.stringify(exact).includes(highEntropy), false);
+});

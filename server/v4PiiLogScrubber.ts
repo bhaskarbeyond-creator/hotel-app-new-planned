@@ -51,8 +51,12 @@ const PAISE_KEY_RE = /(?:_?paise|Paise|amount_paise|amountPaise)$/;
 const UNSIGNED_INT_STRING_RE = /^(?:0|[1-9]\d*)$/;
 
 // Key classifiers
+// Segment-aware: matches exact keys AND compound keys whose `_`/`-`-delimited segments
+// contain a secret-indicating word (e.g. `session_secret`, `csrf_secret`, `signing_secret`,
+// `audit_hmac_secret`, `webhook_secret`, `access_token`). Anchored exact-only matching let
+// compound secret key names leak their values unredacted.
 const ALWAYS_SECRET_KEY_RE =
-  /^(?:authorization|cookie|set-cookie|token|access_?token|refresh_?token|id_?token|bearer|api_?key|x-api-key|secret|client_?secret|key_?secret|private_?key|webhook_?secret|password|passcode|pin|otp)$/i;
+  /(?:^|[_-])(?:api[_-]?key|x[_-]api[_-]?key|key[_-]?secret|private[_-]?key|webhook[_-]?secret|client[_-]?secret|access[_-]?token|refresh[_-]?token|id[_-]?token|secret|token|password|passcode|pin|otp|bearer|authorization|cookie|hmac)(?:$|[_-])/i;
 const PII_KEY_RE =
   /^(?:aadhaar|aadhar|uan|pan|pan_?no|pan_?number|phone|mobile|phone_?number|mobile_?number|email|email_?address|upi|upi_?id|vpa)$/i;
 const GPS_KEY_RE =
@@ -65,7 +69,7 @@ const RAW_JWT_RE = /\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}
 const PROVIDER_API_KEY_RE =
   /\b(?:(?:rzp|sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{6,}|whsec_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_-]{16,}|AKIA[0-9A-Z]{16}|(?:ghp|gho|ghu|ghs)_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|xox[baprs]-[A-Za-z0-9-]{10,})\b/g;
 const INLINE_KEY_VALUE_SECRET_RE =
-  /\b((?:api[_-]?key|x-api-key|client[_-]?secret|key[_-]?secret|private[_-]?key|access[_-]?token|refresh[_-]?token|webhook[_-]?secret|secret|password|token)\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;}\]]+)/gi;
+  /(?<![A-Za-z0-9])((?:[A-Za-z0-9]+[_-])*(?:api[_-]?key|x[_-]api[_-]?key|client[_-]?secret|key[_-]?secret|private[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|webhook[_-]?secret|secret|password|token|passcode|pin|otp|bearer|authorization|cookie|hmac)["']?\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;}\]]+)/gi;
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const UPI_HANDLE_RE =
   /(?<![A-Za-z0-9._%+-])[A-Za-z0-9][A-Za-z0-9._-]{1,}@[A-Za-z][A-Za-z0-9]{1,}\b/g;

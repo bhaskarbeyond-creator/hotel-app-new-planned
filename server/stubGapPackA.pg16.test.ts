@@ -98,7 +98,7 @@ async function seed(owner: ReturnType<typeof createPgPool>): Promise<Fixture> {
       await c.query(
         `INSERT INTO atithi_product_v1.webhook_endpoints
            (tenant_id, id, label, target_url, idempotency_key, request_sha256, created_by)
-         VALUES ($1,$2,'Partner feed','https://hooks.partner.example/atithi',$3,$4,$5)`,
+         VALUES ($1,$2,'Partner feed','https://hooks.partner.example.com/atithi',$3,$4,$5)`,
         [tenant, f.endpointA, `ep-${f.endpointA}`, hash(f.endpointA), admin]
       );
       await c.query(

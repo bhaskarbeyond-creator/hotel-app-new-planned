@@ -189,7 +189,9 @@ function createMockAdminPool(options?: { rolsuper?: boolean; rolbypassrls?: bool
     }
 
     if (q.startsWith('INSERT INTO atithi_product_v1.commercial_term_events')) {
-      if (params.length === 9) {
+      // 8 = no-amount evidence term insert (v4FinalAdminOpsApi disputes route); 9 = reports/exports.
+      // Both shapes map params[0..7] identically, so the no-amount row must not fall through to the commit branch.
+      if (params.length === 8 || params.length === 9) {
         // reports/exports
         const rec: TermRec = {
           id: crypto.randomUUID(),

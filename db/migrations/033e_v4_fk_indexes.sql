@@ -251,6 +251,12 @@ BEGIN
   IF to_regclass('atithi_product_v1.ext038_governance_decisions') IS NOT NULL THEN
     EXECUTE 'CREATE INDEX IF NOT EXISTS idx_fk_ext038_governance_decisions_proposal_id ON atithi_product_v1.ext038_governance_decisions (tenant_id, proposal_id)';
   END IF;
+  -- 033w creates wave_c_canonical_effects AFTER this file in the single-pass chain, so this guard is
+  -- false on the first pass. Its FK (tenant_id, audit_seq) is covered when 033e is re-applied after 033w
+  -- (ci.yml post-role and rollback re-apply steps). 033w itself is not edited.
+  IF to_regclass('atithi_product_v1.wave_c_canonical_effects') IS NOT NULL THEN
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_wave_c_canonical_effects_tenant_audit_seq ON atithi_product_v1.wave_c_canonical_effects (tenant_id, audit_seq)';
+  END IF;
 END
 $$;
 

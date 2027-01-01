@@ -369,6 +369,8 @@ const EXPECTED_NAMED_INDEXES: ReadonlyArray<{
   { name: 'idx_fk_report_export_jobs_requested_by_user_id', table: 'atithi_product_v1.report_export_jobs', cols: 'tenant_id, requested_by_user_id' },
   { name: 'idx_fk_ext038_governance_proposals_maker_user_id', table: 'atithi_product_v1.ext038_governance_proposals', cols: 'tenant_id, maker_user_id' },
   { name: 'idx_fk_ext038_governance_decisions_proposal_id', table: 'atithi_product_v1.ext038_governance_decisions', cols: 'tenant_id, proposal_id' },
+  // 033w canonical effects (created after the first 033e pass; covered by the post-033w 033e re-apply)
+  { name: 'idx_wave_c_canonical_effects_tenant_audit_seq', table: 'atithi_product_v1.wave_c_canonical_effects', cols: 'tenant_id, audit_seq' },
 ];
 
 test('[PACK-B4-01] Migration 033e is idempotent, double-apply safe (to_regclass + CREATE INDEX IF NOT EXISTS), and zero destructive DDL/PII', () => {

@@ -1238,6 +1238,11 @@ function createMockApprovalsPool(options?: {
       };
     }
 
+    // Global admin-request guards in server/index.ts: no IP rule and no maintenance window configured.
+    if (/atithi_product_v1\.wave_c_ip_versions/.test(trimmed) || /atithi_product_v1\.wave_c_maintenance_versions/.test(trimmed)) {
+      return { rows: [], rowCount: 0 };
+    }
+
     throw new Error(`Unhandled mock SQL query: ${trimmed}`);
   };
 
