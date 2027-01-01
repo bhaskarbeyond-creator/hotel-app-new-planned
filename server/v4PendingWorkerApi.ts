@@ -11,7 +11,7 @@
  *   7. GET /api/v1/pending/worker/earnings/status      (`worker.earnings.status`)
  *
  * Security & Financial Invariants:
- *   - Zero external runtime dependencies beyond `node:http` types.
+ *   - Zero third-party dependencies in pending handlers; shared internal response safety.
  *   - Fail-closed `401 UNAUTHENTICATED`, `403 FORBIDDEN` for `ADMIN`/`BUYER`/`AGENCY`/`SYSTEM`,
  *     strictly `WORKER`-only and self-scoped to `principal.userId`.
  *   - Strictly read-only `GET`; non-GET returns `405 METHOD_NOT_ALLOWED` with `Allow: GET`.
@@ -23,11 +23,11 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { pendingSafeText, isPendingDbUnavailable, pendingMaskedAccount, pendingTicketReference } from './v4PendingReadSafety';
 
 export const PENDING_WORKER_PREFIX = '/api/v1/pending/worker/' as const;
 export const PENDING_WORKER_DEFAULT_LIMIT = 25 as const;
 export const PENDING_WORKER_MAX_LIMIT = 100 as const;
-export const PENDING_WORKER_ROLE_CACHE_TTL_MS = 60_000 as const;
 
 export const PENDING_WORKER_DESTINATIONS = {
   'scan/offline-queue': 'worker.scan.offline-queue',
@@ -50,7 +50,7 @@ export interface PendingWorkerQueryResult<
 export interface PendingWorkerDbClient {
   query<R extends Record<string, unknown> = Record<string, unknown>>(
     text: string,
-    values?: readonly unknown[]
+    values?: unknown[]
   ): Promise<PendingWorkerQueryResult<R>>;
   release(err?: Error): void;
 }
@@ -86,14 +86,8 @@ const UNSIGNED_INT_STRING_RE = /^(?:0|[1-9]\d*)$/;
 const POSITIVE_DIGITS_RE = /^[1-9]\d*$/;
 const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F]/;
 
-const verifiedRoleCache = new WeakMap<
-  PendingWorkerDbPool,
-  { isSafe: boolean; checkedAtMs: number; txRole: string }
->();
-
-export function clearPendingWorkerDbRoleCacheForPool(pool: PendingWorkerDbPool): void {
-  verifiedRoleCache.delete(pool);
-}
+class RuntimeRoleError extends Error {}
+class RuntimeUnavailableError extends Error {}
 
 class KeysetCursorError extends Error {
   readonly code: string;
@@ -299,7 +293,7 @@ async function resolvePrincipal(
     if (!outcome.ok) {
       const status = outcome.status === 403 ? 403 : 401;
       const code = status === 403 ? 'FORBIDDEN' : 'UNAUTHENTICATED';
-      sendErr(res, status, code, outcome.error ?? 'Authentication required');
+      sendErr(res, status, code, 'Authentication required');
       return null;
     }
     rawPrincipal = outcome.principal;
@@ -345,108 +339,25 @@ async function ensureSafeRuntimePool(
     return null;
   }
 
-  const nowMs = Date.now();
-  const cached = verifiedRoleCache.get(deps.pool);
-  if (
-    cached &&
-    cached.txRole === deps.txRole &&
-    nowMs - cached.checkedAtMs < PENDING_WORKER_ROLE_CACHE_TTL_MS
-  ) {
-    if (cached.isSafe) return deps.pool;
-    sendErr(
-      res,
-      503,
-      'DB_ROLE_UNSAFE',
-      'Database runtime role must not have SUPERUSER or BYPASSRLS'
-    );
-    return null;
-  }
-
-  let client: PendingWorkerDbClient;
-  try {
-    client = await deps.pool.connect();
-  } catch {
-    sendErr(res, 503, 'DB_UNAVAILABLE', 'Unable to acquire database connection');
-    return null;
-  }
-
-  let releaseErr: Error | undefined;
-  try {
-    await client.query('BEGIN');
-    await client.query('SET LOCAL ROLE app_runtime');
-    const roleProbe = await client.query<{
-      rolsuper?: unknown;
-      rolbypassrls?: unknown;
-    }>(
-      'SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user LIMIT 1'
-    );
-    await client.query('COMMIT');
-
-    const row = roleProbe.rows[0];
-    const isSafe = Boolean(
-      row && row.rolsuper === false && row.rolbypassrls === false
-    );
-    verifiedRoleCache.set(deps.pool, {
-      isSafe,
-      checkedAtMs: nowMs,
-      txRole: deps.txRole,
-    });
-
-    if (!isSafe) {
-      sendErr(
-        res,
-        503,
-        'DB_ROLE_UNSAFE',
-        'Database runtime role must not have SUPERUSER or BYPASSRLS'
-      );
-      return null;
-    }
-
-    return deps.pool;
-  } catch (err) {
-    try {
-      await client.query('ROLLBACK');
-    } catch (rbErr) {
-      releaseErr = rbErr instanceof Error ? rbErr : new Error('ROLLBACK_FAILED');
-    }
-
-    const pgCode =
-      typeof err === 'object' && err !== null && 'code' in err
-        ? String((err as { code?: unknown }).code ?? '')
-        : '';
-    if (pgCode === '42501' || pgCode === '42704' || pgCode === '22023') {
-      verifiedRoleCache.set(deps.pool, {
-        isSafe: false,
-        checkedAtMs: nowMs,
-        txRole: deps.txRole,
-      });
-      sendErr(
-        res,
-        503,
-        'DB_ROLE_UNSAFE',
-        'Unable to enter restricted app_runtime database role'
-      );
-      return null;
-    }
-
-    sendErr(res, 503, 'DB_UNAVAILABLE', 'Database runtime health probe failed');
-    return null;
-  } finally {
-    client.release(releaseErr);
-  }
+  return deps.pool;
 }
 
 async function withWorkerRuntimeTx<T>(
   pool: PendingWorkerDbPool,
   tenantId: string,
+  userId: string,
   fn: (client: PendingWorkerDbClient) => Promise<T>
 ): Promise<T> {
-  const client = await pool.connect();
+  const client = await pool.connect().catch(() => { throw new RuntimeUnavailableError(); });
   let releaseErr: Error | undefined;
   try {
-    await client.query('BEGIN');
-    await client.query('SET LOCAL ROLE app_runtime');
+    await client.query('BEGIN READ ONLY');
+    try { await client.query('SET LOCAL ROLE app_runtime'); }
+    catch { throw new RuntimeRoleError(); }
+    const { rows } = await client.query('SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user LIMIT 1');
+    if (rows[0]?.rolsuper !== false || rows[0]?.rolbypassrls !== false) throw new RuntimeRoleError();
     await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
+    await client.query("SELECT set_config('app.user_id', $1, true)", [userId]);
     const result = await fn(client);
     await client.query('COMMIT');
     return result;
@@ -574,22 +485,10 @@ export async function handlePendingWorkerRequest(
   }
 
   try {
-    const data = await withWorkerRuntimeTx(pool, principal.tenantId, async (client) => {
-      const baseValues: unknown[] = [principal.tenantId, principal.userId];
-      let nextParam = 3;
-      let cursorSql = '';
-      if (cursor) {
-        cursorSql = ` AND (%TS_COL%, %ID_COL%) < ($${nextParam}::timestamptz, $${nextParam + 1}::uuid)`;
-        baseValues.push(cursor.ts, cursor.id);
-        nextParam += 2;
-      }
-      baseValues.push(limit + 1);
-      const limitParam = `$${nextParam}`;
+    const data = await withWorkerRuntimeTx(pool, principal.tenantId, principal.userId, async (client) => {
+      const baseValues: unknown[] = [principal.tenantId, principal.userId, cursor?.ts ?? null, cursor?.id ?? null, limit + 1];
 
       if (routeKey === 'scan/offline-queue') {
-        const predicate = cursorSql
-          .replace('%TS_COL%', 'created_at')
-          .replace('%ID_COL%', 'id');
         const q = await client.query<{
           id: string;
           booking_id: string | null;
@@ -606,9 +505,10 @@ export async function handlePendingWorkerRequest(
              FROM atithi_product_v1.shift_execution_events
             WHERE tenant_id = $1::uuid
               AND worker_user_id = $2::uuid
-              AND event_kind = 'SCAN_OFFLINE_QUEUED'${predicate}
+              AND event_kind = 'SCAN_OFFLINE_QUEUED'
+              AND ($3::timestamptz IS NULL OR (created_at, id) < ($3::timestamptz, $4::uuid))
             ORDER BY created_at DESC, id DESC
-            LIMIT ${limitParam}`,
+            LIMIT $5::int`,
           baseValues
         );
 
@@ -618,7 +518,7 @@ export async function handlePendingWorkerRequest(
           assignmentId: r.assignment_id ? String(r.assignment_id) : null,
           eventKind: String(r.event_kind),
           statusTag: String(r.status_tag),
-          coarseZone: r.coarse_zone ? String(r.coarse_zone) : null,
+          coarseZone: pendingSafeText(r.coarse_zone),
           receiptSha256: r.receipt_sha256 ? String(r.receipt_sha256) : null,
           createdAt: toIsoTimestamp(r.created_at),
           createdAtCursor: String(r.created_at_cursor ?? toIsoTimestamp(r.created_at)),
@@ -636,25 +536,26 @@ export async function handlePendingWorkerRequest(
       }
 
       if (routeKey === 'scan/receipts' || routeKey === 'scan/history') {
-        const predicate = cursorSql
-          .replace('%TS_COL%', 'recorded_at')
-          .replace('%ID_COL%', 'id');
         const q = await client.query<{
           id: string;
           assignment_id: string;
           booking_id: string;
           event_type: string;
-          qr_jti: string;
           recorded_at: Date | string;
           created_at_cursor: string;
         }>(
-          `SELECT id, assignment_id, booking_id, event_type, qr_jti,
-                  recorded_at, recorded_at::text AS created_at_cursor
-             FROM atithi_product_v1.attendance_events
-            WHERE tenant_id = $1::uuid
-              AND actor_id = $2::uuid${predicate}
-            ORDER BY recorded_at DESC, id DESC
-            LIMIT ${limitParam}`,
+          `SELECT ae.id, ae.assignment_id, ae.booking_id, ae.event_type,
+                  ae.recorded_at, ae.recorded_at::text AS created_at_cursor
+             FROM atithi_product_v1.attendance_events ae
+             JOIN atithi_product_v1.assignments a
+               ON a.tenant_id = ae.tenant_id AND a.booking_id = ae.booking_id AND a.id = ae.assignment_id
+             JOIN atithi_product_v1.workers w
+               ON w.tenant_id = a.tenant_id AND w.id = a.worker_id
+            WHERE ae.tenant_id = $1::uuid
+              AND w.user_id = $2::uuid
+              AND ($3::timestamptz IS NULL OR (ae.recorded_at, ae.id) < ($3::timestamptz, $4::uuid))
+            ORDER BY ae.recorded_at DESC, ae.id DESC
+            LIMIT $5::int`,
           baseValues
         );
 
@@ -663,7 +564,6 @@ export async function handlePendingWorkerRequest(
           assignmentId: String(r.assignment_id),
           bookingId: String(r.booking_id),
           eventType: String(r.event_type),
-          qrJti: String(r.qr_jti),
           recordedAt: toIsoTimestamp(r.recorded_at),
           createdAtCursor: String(r.created_at_cursor ?? toIsoTimestamp(r.recorded_at)),
         }));
@@ -680,9 +580,6 @@ export async function handlePendingWorkerRequest(
       }
 
       if (routeKey === 'scan/fallback') {
-        const predicate = cursorSql
-          .replace('%TS_COL%', 'created_at')
-          .replace('%ID_COL%', 'id');
         const q = await client.query<{
           id: string;
           ticket_ref: string;
@@ -699,19 +596,20 @@ export async function handlePendingWorkerRequest(
              FROM atithi_product_v1.support_ticket_events
             WHERE tenant_id = $1::uuid
               AND worker_user_id = $2::uuid
-              AND category = 'SCAN_FALLBACK'${predicate}
+              AND category = 'SCAN_FALLBACK'
+              AND ($3::timestamptz IS NULL OR (created_at, id) < ($3::timestamptz, $4::uuid))
             ORDER BY created_at DESC, id DESC
-            LIMIT ${limitParam}`,
+            LIMIT $5::int`,
           baseValues
         );
 
         const mapped = q.rows.map((r) => ({
           id: String(r.id),
-          ticketRef: String(r.ticket_ref),
+          ticketRef: pendingTicketReference(r.ticket_ref),
           category: String(r.category),
           eventKind: String(r.event_kind),
-          safeSummary: String(r.safe_summary),
-          workerFeePaise: assertZeroWorkerFeePaise(r.fee_paise ?? '0'),
+          safeSummary: pendingSafeText(r.safe_summary),
+          workerFeePaise: assertZeroWorkerFeePaise(r.fee_paise),
           createdAt: toIsoTimestamp(r.created_at),
           createdAtCursor: String(r.created_at_cursor ?? toIsoTimestamp(r.created_at)),
         }));
@@ -728,9 +626,6 @@ export async function handlePendingWorkerRequest(
       }
 
       // Remaining 3 routes read self-scoped Direct Bank DBT trackers from `worker_payout_trackers`
-      const trackerPredicate = cursorSql
-        .replace('%TS_COL%', 'created_at')
-        .replace('%ID_COL%', 'id');
       const q = await client.query<{
         id: string;
         shift_close_id: string | null;
@@ -748,34 +643,35 @@ export async function handlePendingWorkerRequest(
         `SELECT id, shift_close_id, bank_account_masked, upi_handle_masked,
                 gross_amount_paise::text AS gross_amount_paise,
                 worker_fee_paise::text AS worker_fee_paise,
-                COALESCE(bonus_paise, 0)::text AS bonus_paise,
+                bonus_paise::text AS bonus_paise,
                 status, utr_masked, created_at, updated_at,
                 created_at::text AS created_at_cursor
            FROM atithi_product_v1.worker_payout_trackers
           WHERE tenant_id = $1::uuid
-            AND worker_id = $2::uuid${trackerPredicate}
+            AND worker_id = $2::uuid
+            AND ($3::timestamptz IS NULL OR (created_at, id) < ($3::timestamptz, $4::uuid))
           ORDER BY created_at DESC, id DESC
-          LIMIT ${limitParam}`,
+          LIMIT $5::int`,
         baseValues
       );
 
       const mapped = q.rows.map((r) => {
         const grossPaise = toUnsignedPaiseString(r.gross_amount_paise, 'gross_amount_paise');
-        const bonusPaise = toUnsignedPaiseString(r.bonus_paise ?? '0', 'bonus_paise');
+        const bonusPaise = toUnsignedPaiseString(r.bonus_paise, 'bonus_paise');
         const workerFeePaise = assertZeroWorkerFeePaise(r.worker_fee_paise);
         const netPayoutPaise = (BigInt(grossPaise) + BigInt(bonusPaise)).toString(10);
 
         return {
           id: String(r.id),
           shiftCloseId: r.shift_close_id ? String(r.shift_close_id) : null,
-          bankAccountMasked: String(r.bank_account_masked),
-          upiHandleMasked: r.upi_handle_masked ? String(r.upi_handle_masked) : null,
+          bankAccountMasked: pendingMaskedAccount(r.bank_account_masked),
+          upiHandleMasked: pendingMaskedAccount(r.upi_handle_masked),
           grossAmountPaise: grossPaise,
           bonusPaise,
           worker_fee_paise: workerFeePaise,
           netPayoutPaise,
           status: String(r.status),
-          utrMasked: r.utr_masked ? String(r.utr_masked) : null,
+          utrMasked: pendingMaskedAccount(r.utr_masked),
           createdAt: toIsoTimestamp(r.created_at),
           updatedAt: toIsoTimestamp(r.updated_at),
           createdAtCursor: String(r.created_at_cursor ?? toIsoTimestamp(r.created_at)),
@@ -798,6 +694,7 @@ export async function handlePendingWorkerRequest(
           directDbtOnly: true,
           walletModel: 'NO_WORKER_WALLET' as const,
           settlementRail: 'DIRECT_BANK_DBT' as const,
+          totalsScope: 'PAGE' as const,
           totals: {
             grossAmountPaise: pageGross.toString(10),
             bonusPaise: pageBonus.toString(10),
@@ -829,8 +726,16 @@ export async function handlePendingWorkerRequest(
     sendOk(res, data);
     return true;
   } catch (err) {
+    if (err instanceof RuntimeRoleError) {
+      sendErr(res, 503, 'DB_ROLE_UNSAFE', 'Database runtime role is not restricted');
+      return true;
+    }
+    if (err instanceof RuntimeUnavailableError || isPendingDbUnavailable(err)) {
+      sendErr(res, 503, 'DB_UNAVAILABLE', 'Database pool is unavailable');
+      return true;
+    }
     if (err instanceof WorkerFeeInvariantError) {
-      sendErr(res, 500, 'WORKER_FEE_INVARIANT_VIOLATION', err.message);
+      sendErr(res, 500, 'WORKER_FEE_INVARIANT_VIOLATION', 'Invalid persisted worker payment data');
       return true;
     }
     if (err instanceof KeysetCursorError) {
@@ -841,7 +746,7 @@ export async function handlePendingWorkerRequest(
       typeof err === 'object' && err !== null && 'code' in err
         ? String((err as { code?: unknown }).code ?? '')
         : '';
-    if (pgCode === '22007' || pgCode === '22P02') {
+    if (pgCode === '22007' || pgCode === '22008' || pgCode === '22P02') {
       sendErr(res, 400, 'INVALID_CURSOR', 'Invalid keyset pagination cursor');
       return true;
     }

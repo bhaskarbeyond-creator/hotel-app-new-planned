@@ -112,6 +112,17 @@ jobs:
       - run: npx tsx --test server/unifiedApprovalsApi.test.ts
       - run: npx tsx --test server/safetySosApi.test.ts
       - run: npx tsx --test server/standbyCalloutsMigration.test.ts
+      - name: Pending Buyer/Worker offline contracts and mounted route probes
+        run: |
+          set -euo pipefail
+          node --import tsx --test --test-reporter=tap server/v4PendingBuyerApi.test.ts server/v4PendingWorkerApi.test.ts | tee /tmp/pending-buyer-worker-unit.tap
+          node --import tsx --test --test-reporter=tap --test-name-pattern="14 pending Buyer/Worker contracts" server/v4IntegrationPendingMatrix.test.ts | tee /tmp/pending-buyer-worker-matrix.tap
+          for log in /tmp/pending-buyer-worker-{unit,matrix}.tap; do
+            grep -qE '^# tests [1-9][0-9]*$' "$log"
+            grep -qE '^# fail 0$' "$log"
+            grep -qE '^# skipped 0$' "$log"
+            grep -qE '^# todo 0$' "$log"
+          done
       - run: npx tsx --test server/securityProviderPipelineMigration.test.ts
       - name: Run offline isolated V4 suites when present (strict on main and audit/**)
         run: |
@@ -628,6 +639,7 @@ jobs:
         run: |
           set -euo pipefail
           for suite in \
+            server/v4PendingBuyerWorker.pg16.test.ts \
             server/pg.integration.test.ts \
             server/financeControlsApi.test.ts \
             server/v4ReportsExportsApi.test.ts \

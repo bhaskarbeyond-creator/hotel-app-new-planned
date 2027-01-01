@@ -5,7 +5,6 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
-  clearPendingWorkerDbRoleCacheForPool,
   handlePendingWorkerRequest,
   PENDING_WORKER_DEFAULT_LIMIT,
   PENDING_WORKER_MAX_LIMIT,
@@ -69,7 +68,8 @@ function createDefaultFixtures(): SqlFixtures {
       {
         id: '20000000-0000-4000-8000-000000000001',
         tenant_id: TENANT_A,
-        actor_id: WORKER_1,
+        actor_id: ADMIN_1,
+        assignment_worker_user_id: WORKER_1,
         assignment_id: '50000000-0000-4000-8000-000000000001',
         booking_id: '40000000-0000-4000-8000-000000000001',
         event_type: 'CHECK_IN',
@@ -80,7 +80,8 @@ function createDefaultFixtures(): SqlFixtures {
       {
         id: '20000000-0000-4000-8000-000000000002',
         tenant_id: TENANT_A,
-        actor_id: WORKER_1,
+        actor_id: ADMIN_1,
+        assignment_worker_user_id: WORKER_1,
         assignment_id: '50000000-0000-4000-8000-000000000001',
         booking_id: '40000000-0000-4000-8000-000000000001',
         event_type: 'CHECK_OUT',
@@ -91,7 +92,8 @@ function createDefaultFixtures(): SqlFixtures {
       {
         id: '20000000-0000-4000-8000-000000000003',
         tenant_id: TENANT_B,
-        actor_id: WORKER_1,
+        actor_id: ADMIN_1,
+        assignment_worker_user_id: WORKER_1,
         assignment_id: '50000000-0000-4000-8000-000000000003',
         booking_id: '40000000-0000-4000-8000-000000000003',
         event_type: 'CHECK_IN',
@@ -210,7 +212,7 @@ function createPgHarness(options: {
           const normalized = text.replace(/\s+/g, ' ').trim();
           queries.push({ text: normalized, values, activeTenantId, roleSet });
 
-          if (normalized === 'BEGIN') {
+          if (normalized === 'BEGIN READ ONLY') {
             inTx = true;
             roleSet = false;
             activeTenantId = null;
@@ -235,6 +237,11 @@ function createPgHarness(options: {
           if (normalized.startsWith("SELECT set_config('app.tenant_id', $1, true)")) {
             assert.equal(inTx, true);
             activeTenantId = String(values[0]);
+            return { rows: [] as R[] };
+          }
+          if (normalized.startsWith("SELECT set_config('app.user_id', $1, true)")) {
+            assert.equal(inTx, true);
+            assert.equal(roleSet, true);
             return { rows: [] as R[] };
           }
           if (normalized.includes('FROM pg_roles WHERE rolname = current_user')) {
@@ -264,7 +271,9 @@ function createPgHarness(options: {
             return Date.parse(normalized);
           };
 
-          const hasCursor = values.length === 5;
+          assert.equal(values.length, 5, 'Fixed static SQL bindings (tenant, worker, cursor time/id, limit)');
+          const hasCursor = values[2] !== null;
+          assert.equal(values[3] !== null, hasCursor, 'Cursor components are both present or both absent');
           const cursorTs = hasCursor ? normalizeTestTs(values[2]) : null;
           const cursorId = hasCursor ? String(values[3]) : null;
           const limit = Number(values[values.length - 1]);
@@ -302,8 +311,10 @@ function createPgHarness(options: {
           }
 
           if (normalized.includes('FROM atithi_product_v1.attendance_events')) {
+            assert.match(normalized, /JOIN atithi_product_v1.workers w/);
+            assert.match(normalized, /w.user_id = \$2::uuid/);
             const matched = fixtures.attendanceEvents.filter(
-              (r) => r.tenant_id === tenantId && r.actor_id === workerId
+              (r) => r.tenant_id === tenantId && r.assignment_worker_user_id === workerId
             );
             return { rows: applyKeysetAndLimit(matched, 'recorded_at') as unknown as R[] };
           }
@@ -614,8 +625,6 @@ describe('AtithiOps V4 — Pending Worker Endpoints (/api/v1/pending/worker/*)',
     });
 
     try {
-      clearPendingWorkerDbRoleCacheForPool(superHarness.pool);
-      clearPendingWorkerDbRoleCacheForPool(bypassHarness.pool);
 
       const authHeaders = {
         'x-test-role': 'WORKER',
@@ -782,7 +791,7 @@ describe('AtithiOps V4 — Pending Worker Endpoints (/api/v1/pending/worker/*)',
     }
   });
 
-  it('9. guarantees zero external runtime dependencies beyond node:http in server/v4PendingWorkerApi.ts', () => {
+  it('9. guarantees zero external runtime dependencies in worker API and internal response safety', () => {
     const source = fs.readFileSync(
       path.join(process.cwd(), 'server', 'v4PendingWorkerApi.ts'),
       'utf8'
@@ -790,9 +799,61 @@ describe('AtithiOps V4 — Pending Worker Endpoints (/api/v1/pending/worker/*)',
     const importMatches = [...source.matchAll(/import\s+(?:type\s+)?[^'"]+from\s+['"]([^'"]+)['"]/g)].map(
       (m) => m[1]
     );
-    assert.deepEqual(importMatches, ['node:http']);
+    assert.deepEqual(importMatches, ['node:http', './v4PendingReadSafety']);
+    const safetySource = fs.readFileSync(path.join(process.cwd(), 'server', 'v4PendingReadSafety.ts'), 'utf8');
+    assert.doesNotMatch(safetySource, /\b(?:import|require)\s*(?:\(|[^;]*from)/);
     assert.equal(/\brequire\s*\(/.test(source), false);
     assert.equal(PENDING_WORKER_DEFAULT_LIMIT, 25);
     assert.equal(PENDING_WORKER_MAX_LIMIT, 100);
   });
+});
+
+it('re-probes runtime role on the same read-only transaction and never echoes poisoned payment data', async () => {
+  const options = { rolbypassrls: false, fixtures: createDefaultFixtures() };
+  const { pool, queries } = createPgHarness(options);
+  const srv = await startTestServer(() => ({ authenticate: headerAuth, pool, txRole: 'app_runtime' }));
+  const headers = { 'x-test-role': 'WORKER', 'x-test-user': WORKER_1, 'x-test-tenant': TENANT_A };
+  try {
+    const endpoint = srv.baseUrl + '/api/v1/pending/worker/earnings/status';
+    assert.equal((await fetch(endpoint, { headers })).status, 200);
+    options.rolbypassrls = true;
+    assert.equal((await fetch(endpoint, { headers })).status, 503);
+    assert.equal(queries.filter(q => q.text.includes('FROM pg_roles')).length, 2);
+    options.rolbypassrls = false;
+    const poison = 'raw-sensitive-synthetic-fixture';
+    options.fixtures.workerPayoutTrackers[0].worker_fee_paise = poison;
+    const response = await fetch(endpoint, { headers });
+    assert.equal(response.status, 500);
+    assert.doesNotMatch(await response.text(), /raw-sensitive-synthetic-fixture/);
+  } finally {
+    await srv.close();
+  }
+});
+
+it('redacts persisted sensitive free text, never returns QR grant IDs, and rejects unknown fees', async () => {
+  const fixtures = createDefaultFixtures();
+  const poison = 'OTP: 123456';
+  fixtures.shiftExecutionEvents[0].coarse_zone = poison;
+  fixtures.supportTicketEvents[0].safe_summary = poison;
+  fixtures.supportTicketEvents[0].ticket_ref = 'WKSUP-123456';
+  const { pool } = createPgHarness({ fixtures });
+  const srv = await startTestServer(() => ({ authenticate: headerAuth, pool, txRole: 'app_runtime' }));
+  const headers = { 'x-test-role': 'WORKER', 'x-test-user': WORKER_1, 'x-test-tenant': TENANT_A };
+  try {
+    for (const route of ['scan/offline-queue', 'scan/fallback', 'scan/receipts']) {
+      const response = await fetch(srv.baseUrl + '/api/v1/pending/worker/' + route, { headers });
+      assert.equal(response.status, 200);
+      const body = await response.text();
+      assert.doesNotMatch(body, /123456|qrJti|qr_jti/);
+      if (route === 'scan/offline-queue') assert.equal(JSON.parse(body).data.items[0].coarseZone, null);
+      if (route === 'scan/fallback') {
+        assert.equal(JSON.parse(body).data.items[0].safeSummary, null);
+        assert.equal(JSON.parse(body).data.items[0].ticketRef, null);
+      }
+    }
+    fixtures.supportTicketEvents[0].fee_paise = null;
+    assert.equal((await fetch(srv.baseUrl + '/api/v1/pending/worker/scan/fallback', { headers })).status, 500);
+  } finally {
+    await srv.close();
+  }
 });

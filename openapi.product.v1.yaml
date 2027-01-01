@@ -14,7 +14,77 @@ components:
       type: http
       scheme: bearer
       bearerFormat: "HMAC-SHA256 (aud: product-v1, max 8h TTL)"
+    productCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-ao_session
+  parameters:
+    PendingBuyerLimit:
+      name: limit
+      in: query
+      description: Defaults to 25; positive integers above 100 are capped at 100.
+      schema: { type: integer, minimum: 1, default: 25 }
+    PendingWorkerLimit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+    PendingBuyerCursor:
+      name: cursor
+      in: query
+      description: Opaque keyset cursor returned by the same endpoint.
+      schema: { type: string, maxLength: 256 }
+    PendingWorkerCursor:
+      name: cursor
+      in: query
+      description: Opaque keyset cursor returned by the same endpoint.
+      schema: { type: string, maxLength: 512 }
+    PendingBuyerProperty:
+      name: propertyId
+      in: query
+      description: Optional property filter. BUYER cannot request a property outside its authoritative database binding.
+      schema: { type: string, format: uuid }
+    PendingWorkerId:
+      name: workerId
+      in: query
+      description: If provided, must equal the authenticated worker user ID.
+      schema: { type: string, format: uuid }
+    PendingWorkerUserId:
+      name: workerUserId
+      in: query
+      description: If provided, must equal the authenticated worker user ID.
+      schema: { type: string, format: uuid }
+    PendingUserId:
+      name: userId
+      in: query
+      description: If provided, must equal the authenticated worker user ID.
+      schema: { type: string, format: uuid }
+  responses:
+    PendingUnauthorized:
+      description: Missing, invalid, expired, conflicting or revoked credentials
+    PendingForbidden:
+      description: Authenticated role or requested scope is forbidden
+    PendingInvalidQuery:
+      description: Invalid limit, cursor or scope parameter
+    PendingUnavailable:
+      description: Database unavailable or app_runtime role unsafe
+    PendingDataFailure:
+      description: Sanitized database or persisted-data invariant failure
   schemas:
+    PendingReadEnvelope:
+      type: object
+      required: [ok, data]
+      properties:
+        ok: { const: true }
+        data:
+          type: object
+          required: [items, nextCursor, limit]
+          properties:
+            items:
+              type: array
+              items: { type: object }
+            nextCursor: { type: [string, 'null'] }
+            limit: { type: integer, minimum: 1, maximum: 100 }
+      description: Read-only, tenant-scoped keyset page. Amounts are integer paise strings; missing evidence is not zero.
     ErrorResponse:
       type: object
       required: [error]
@@ -342,3 +412,353 @@ paths:
         '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: SELF_RESOLUTION_FORBIDDEN or non-ADMIN forbidden }
         '409': { description: INVALID_STATE_TRANSITION or STALE_VERSION }
+  /api/v1/pending/buyer/today-shifts:
+    get:
+      summary: 'Current IST-day scoped booking and attendance counts'
+      x-destination-id: buyer.home.today-shifts
+      x-allowed-roles: [BUYER, ADMIN]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PendingBuyerLimit'
+        - $ref: '#/components/parameters/PendingBuyerCursor'
+        - $ref: '#/components/parameters/PendingBuyerProperty'
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '400': { $ref: '#/components/responses/PendingInvalidQuery' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/buyer/shift-feed:
+    get:
+      summary: 'Scoped recent shift feed'
+      x-destination-id: buyer.home.shift-feed
+      x-allowed-roles: [BUYER, ADMIN]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PendingBuyerLimit'
+        - $ref: '#/components/parameters/PendingBuyerCursor'
+        - $ref: '#/components/parameters/PendingBuyerProperty'
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '400': { $ref: '#/components/responses/PendingInvalidQuery' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/buyer/gate/checkouts:
+    get:
+      summary: 'Scoped check-in and check-out event evidence'
+      x-destination-id: buyer.gate.checkouts
+      x-allowed-roles: [BUYER, ADMIN]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PendingBuyerLimit'
+        - $ref: '#/components/parameters/PendingBuyerCursor'
+        - $ref: '#/components/parameters/PendingBuyerProperty'
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '400': { $ref: '#/components/responses/PendingInvalidQuery' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/buyer/gate/supervisor-pad:
+    get:
+      summary: 'Scoped read-only supervisor overview; approved headcount is null without a close'
+      x-destination-id: buyer.gate.supervisor-pad
+      x-allowed-roles: [BUYER, ADMIN]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PendingBuyerLimit'
+        - $ref: '#/components/parameters/PendingBuyerCursor'
+        - $ref: '#/components/parameters/PendingBuyerProperty'
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '400': { $ref: '#/components/responses/PendingInvalidQuery' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/buyer/invoices/payment-status:
+    get:
+      summary: 'Scoped invoice values; payment status UNKNOWN until authoritative settlement evidence exists'
+      x-destination-id: buyer.invoices.payment-status
+      x-allowed-roles: [BUYER, ADMIN]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PendingBuyerLimit'
+        - $ref: '#/components/parameters/PendingBuyerCursor'
+        - $ref: '#/components/parameters/PendingBuyerProperty'
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '400': { $ref: '#/components/responses/PendingInvalidQuery' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/buyer/compliance/records:
+    get:
+      summary: 'Agency compliance documents and latest review decision related to scoped bookings'
+      x-destination-id: buyer.compliance.records
+      x-allowed-roles: [BUYER, ADMIN]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PendingBuyerLimit'
+        - $ref: '#/components/parameters/PendingBuyerCursor'
+        - $ref: '#/components/parameters/PendingBuyerProperty'
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '400': { $ref: '#/components/responses/PendingInvalidQuery' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/buyer/compliance/muster-archive:
+    get:
+      summary: 'Scoped finance-close attendance evidence and muster archive'
+      x-destination-id: buyer.compliance.muster-archive
+      x-allowed-roles: [BUYER, ADMIN]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PendingBuyerLimit'
+        - $ref: '#/components/parameters/PendingBuyerCursor'
+        - $ref: '#/components/parameters/PendingBuyerProperty'
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '400': { $ref: '#/components/responses/PendingInvalidQuery' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/worker/scan/offline-queue:
+    get:
+      summary: 'Own persisted offline scan queue events'
+      x-destination-id: worker.scan.offline-queue
+      x-allowed-roles: [WORKER]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PendingWorkerLimit'
+        - $ref: '#/components/parameters/PendingWorkerCursor'
+        - $ref: '#/components/parameters/PendingWorkerId'
+        - $ref: '#/components/parameters/PendingWorkerUserId'
+        - $ref: '#/components/parameters/PendingUserId'
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '400': { $ref: '#/components/responses/PendingInvalidQuery' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/worker/scan/receipts:
+    get:
+      summary: 'Own attendance event receipts; no QR grant token or signature is returned'
+      x-destination-id: worker.scan.receipts
+      x-allowed-roles: [WORKER]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PendingWorkerLimit'
+        - $ref: '#/components/parameters/PendingWorkerCursor'
+        - $ref: '#/components/parameters/PendingWorkerId'
+        - $ref: '#/components/parameters/PendingWorkerUserId'
+        - $ref: '#/components/parameters/PendingUserId'
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '400': { $ref: '#/components/responses/PendingInvalidQuery' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/worker/scan/fallback:
+    get:
+      summary: 'Own scan fallback support journal; zero worker fee'
+      x-destination-id: worker.scan.fallback
+      x-allowed-roles: [WORKER]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PendingWorkerLimit'
+        - $ref: '#/components/parameters/PendingWorkerCursor'
+        - $ref: '#/components/parameters/PendingWorkerId'
+        - $ref: '#/components/parameters/PendingWorkerUserId'
+        - $ref: '#/components/parameters/PendingUserId'
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '400': { $ref: '#/components/responses/PendingInvalidQuery' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/worker/scan/history:
+    get:
+      summary: 'Own attendance event history'
+      x-destination-id: worker.scan.history
+      x-allowed-roles: [WORKER]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PendingWorkerLimit'
+        - $ref: '#/components/parameters/PendingWorkerCursor'
+        - $ref: '#/components/parameters/PendingWorkerId'
+        - $ref: '#/components/parameters/PendingWorkerUserId'
+        - $ref: '#/components/parameters/PendingUserId'
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '400': { $ref: '#/components/responses/PendingInvalidQuery' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/worker/earnings/statements:
+    get:
+      summary: 'Own direct bank DBT tracker statements with exact integer paise strings'
+      x-destination-id: worker.earnings.statements
+      x-allowed-roles: [WORKER]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PendingWorkerLimit'
+        - $ref: '#/components/parameters/PendingWorkerCursor'
+        - $ref: '#/components/parameters/PendingWorkerId'
+        - $ref: '#/components/parameters/PendingWorkerUserId'
+        - $ref: '#/components/parameters/PendingUserId'
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '400': { $ref: '#/components/responses/PendingInvalidQuery' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/worker/earnings/zero-fee:
+    get:
+      summary: 'Own DBT trackers with permanent zero worker fee and page-scoped totals'
+      x-destination-id: worker.earnings.zero-fee
+      x-allowed-roles: [WORKER]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PendingWorkerLimit'
+        - $ref: '#/components/parameters/PendingWorkerCursor'
+        - $ref: '#/components/parameters/PendingWorkerId'
+        - $ref: '#/components/parameters/PendingWorkerUserId'
+        - $ref: '#/components/parameters/PendingUserId'
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '400': { $ref: '#/components/responses/PendingInvalidQuery' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/worker/earnings/status:
+    get:
+      summary: 'Own DBT tracker status; no wallet balance'
+      x-destination-id: worker.earnings.status
+      x-allowed-roles: [WORKER]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PendingWorkerLimit'
+        - $ref: '#/components/parameters/PendingWorkerCursor'
+        - $ref: '#/components/parameters/PendingWorkerId'
+        - $ref: '#/components/parameters/PendingWorkerUserId'
+        - $ref: '#/components/parameters/PendingUserId'
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '400': { $ref: '#/components/responses/PendingInvalidQuery' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
