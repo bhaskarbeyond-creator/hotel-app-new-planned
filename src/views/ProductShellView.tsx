@@ -1389,8 +1389,9 @@ export function ProductShellView({
       try {
         const drafts = await import('../domain/waveCLocaleDraftPreserver');
         drafts.clearWaveCDraftsForPrincipal({ tenantId: activeUser.tenantId, userId: activeUser.sub });
-      } catch {
+      } catch (err) {
         // In-memory only: a purge failure never blocks or fakes a successful logout.
+        console.warn('[waveC] Draft purge skipped on logout:', err instanceof Error ? err.name : 'unknown');
       }
     }
     // P1-OFFLINE-02: Await clearForOwner explicitly on logout and surface cleanup errors honestly
@@ -2529,6 +2530,8 @@ export function ProductShellView({
     </>
   );
 
+  const MainContainer = standalone ? 'main' : 'div';
+
   return (
     <div className={standalone ? 'min-h-screen flex flex-col bg-[var(--ao-canvas)] text-[var(--ao-ink)]' : 'space-y-6'}>
       {standalone && !user ? (
@@ -2775,7 +2778,7 @@ export function ProductShellView({
         </>
       )}
 
-      <div
+      <MainContainer
         className={
           standalone
             ? user
@@ -4634,7 +4637,7 @@ export function ProductShellView({
         </div>
       )}
 
-      </div>
+      </MainContainer>
 
       {standalone ? (
         user ? (

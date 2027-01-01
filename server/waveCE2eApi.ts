@@ -1,4 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
+// [V4-WIRE-T15] value-identical payload SHA-256 from v4InboundEventDeduper (UTF-8 string inputs).
+import {computePayloadSha256} from './v4InboundEventDeduper';
 import {IDEMPOTENT_REPLAYED_HEADER} from './v4IdempotencyReserveGuard';
 import {resolveSafeRequestId} from './v4ApiErrorEnvelope';
 import {applySecurityHeaders} from './v4SecurityHeadersGuard';
@@ -24,7 +26,7 @@ import {readVenueWavec,venueTableWrite,venueTableUpdate,readGstDownloadsWavec,gs
 const inList=(list:readonly string[],id:string)=>list.includes(id);
 const P='atithi_product_v1.';
 const PREFIX='/api/v1/wave-c-bindings/';
-const sha=(x:string)=>createHash('sha256').update(x).digest('hex');
+const sha=(x:string)=>computePayloadSha256(x);
 class HttpError extends Error {constructor(readonly status:number,readonly code:string){super(code);}}
 function fail(status:number,code:string):never{throw new HttpError(status,code);}
 // 405 responses must advertise the route's supported methods (RFC 9110 s15.5.6). Setting the header
