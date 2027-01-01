@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/domain/domain.test.ts server/server.test.ts server/whatsapp.test.ts server/razorpayPayments.test.ts server/pilotModules.test.ts server/integrations.test.ts server/pilotOps.test.ts server/waveB.test.ts server/waveC.test.ts server/stubGapPackA.test.ts",
+    "test": "tsx --test src/domain/domain.test.ts server/server.test.ts server/whatsapp.test.ts server/razorpayPayments.test.ts server/pilotModules.test.ts server/integrations.test.ts server/pilotOps.test.ts server/waveB.test.ts server/waveC.test.ts server/stubGapPackA.test.ts server/waveCCanonicalEffectsA.test.ts server/waveCCanonicalEffectsB.test.ts server/waveCWebhookEgressGuard.test.ts server/waveCCanonicalEffectsBApi.test.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

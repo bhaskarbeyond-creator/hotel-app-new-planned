@@ -113,6 +113,7 @@ import { validateSameOriginRequest } from './cookieSession';
 import { handleRemainingOps038Route } from './remainingOps038Api';
 import { handleStubGapPackARequest } from './stubGapPackAApi';
 import { handleWaveCCanonicalEffectsRequest } from './waveCCanonicalEffectsA';
+import { handleWaveCCanonicalEffectsBRequest } from './waveCCanonicalEffectsBApi';
 import { handleWaveXWithV1Alias } from './v4HubWaveXAlias';
 import { createLogger } from './logger';
 import {
@@ -1109,6 +1110,17 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
       if (
         (url.startsWith('/api/v1/admin/approvals/') || url.startsWith('/api/v1/buyer/approvals/')) &&
         (await handleWaveCCanonicalEffectsRequest(req, res, {
+          pool: activePgPool,
+          productApiCtx,
+          txRole: 'app_runtime',
+        }))
+      ) {
+        return;
+      }
+
+      if (
+        (url.startsWith('/api/v1/admin/canonical-b/') || url.startsWith('/api/v1/agency/canonical-b/')) &&
+        (await handleWaveCCanonicalEffectsBRequest(req, res, {
           pool: activePgPool,
           productApiCtx,
           txRole: 'app_runtime',

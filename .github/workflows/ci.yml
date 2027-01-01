@@ -100,6 +100,10 @@ jobs:
       - run: npx tsx --test server/waveU.test.ts
       - run: npx tsx --test server/waveX.test.ts
       - run: npx tsx --test server/waveY.test.ts
+      - run: npx tsx --test server/waveCCanonicalEffectsA.test.ts
+      - run: npx tsx --test server/waveCCanonicalEffectsB.test.ts
+      - run: npx tsx --test server/waveCWebhookEgressGuard.test.ts
+      - run: npx tsx --test server/waveCCanonicalEffectsBApi.test.ts
       - run: npx tsx --test server/cookieSession.test.ts
       - run: npx tsx --test server/adminMfa.test.ts
       - run: npx tsx --test server/schedulingApi.test.ts
@@ -290,7 +294,7 @@ jobs:
               psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
             done
           done
-          for f in db/migrations/033w_canonical_effects_a.sql db/migrations/033x_canonical_effects_b.sql; do
+          for f in db/migrations/033w_canonical_effects_a.sql db/migrations/033x_canonical_effects_b.sql db/migrations/033y_canonical_effects_a_hardening.sql db/migrations/033z_webhook_egress_guard.sql; do
             psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
             psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
           done
@@ -451,6 +455,8 @@ jobs:
           # CREATE ROLE above in CI. Re-applying them (double-apply safe) executes those grant sections.
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033w_canonical_effects_a.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033x_canonical_effects_b.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033y_canonical_effects_a_hardening.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033z_webhook_egress_guard.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033c_v4_08s5_s6_hardening.sql
           shopt -s nullglob
           for prefix in 034 035 036 037 038; do
@@ -851,7 +857,7 @@ jobs:
               psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
             done
           done
-          for f in db/migrations/033w_canonical_effects_a.sql db/migrations/033x_canonical_effects_b.sql; do
+          for f in db/migrations/033w_canonical_effects_a.sql db/migrations/033x_canonical_effects_b.sql db/migrations/033y_canonical_effects_a_hardening.sql db/migrations/033z_webhook_egress_guard.sql; do
             psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
             psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
           done
