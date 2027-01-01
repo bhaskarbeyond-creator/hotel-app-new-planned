@@ -2552,6 +2552,7 @@ const ADMIN_MFA_STEP_UP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELET
 
 const BUYER_ALLOWED_STEP_UP_ACTIONS = new Set([
   'MFA_RESET',
+  'WAVE_C_APPEAL_CHECKER_DECIDE',
   'WAVE_C_BATCH2_DECIDE',
   'BOOKING_STATUS_UPDATE',
   'BOOKING_CANCEL',
@@ -2562,6 +2563,7 @@ const BUYER_ALLOWED_STEP_UP_ACTIONS = new Set([
 
 const ADMIN_ALLOWED_STEP_UP_ACTIONS = new Set([
   'MFA_RESET',
+  'WAVE_C_APPEAL_CHECKER_DECIDE',
   'WAVE_C_BATCH2_DECIDE',
   'ADMIN_USER_STATUS',
   'ADMIN_USER_ROLE',
@@ -2868,6 +2870,19 @@ async function validateStepUpActionAndTarget(input: {
     }
     const targetId = requireMatchedUuidTarget(approvalMatch[1]);
     return { targetId };
+  }
+
+  if (action === 'WAVE_C_APPEAL_CHECKER_DECIDE') {
+    // Cross-org appeal checker: an ADMIN or BUYER decides an AGENCY-filed appeal response (maker != checker).
+    const match = targetPath.match(/^\/api\/v1\/(?:wave-c-bindings\/agency\/disputes\/appeals|stub-gap-pack-b\/appeal-responses)\/([^/]+)\/decide$/);
+    if ((claims.role !== 'ADMIN' && claims.role !== 'BUYER') || targetMethod !== 'POST' || !match) {
+      throw new ProductApiError(
+        403,
+        'STEP_UP_TARGET_FORBIDDEN',
+        'WAVE_C_APPEAL_CHECKER_DECIDE requires POST /api/v1/wave-c-bindings/agency/disputes/appeals/:id/decide by ADMIN or BUYER.'
+      );
+    }
+    return { targetId: requireMatchedUuidTarget(match[1]) };
   }
 
   throw new ProductApiError(403, 'STEP_UP_ACTION_FORBIDDEN', 'Step-up action is not permitted.');

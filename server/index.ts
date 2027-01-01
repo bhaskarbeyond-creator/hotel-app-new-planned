@@ -2967,8 +2967,10 @@ if (isMain) {
       if (pgPool) {
         try {
           await pgPool.end();
-        } catch {
-          // Ignore pool close errors during shutdown
+        } catch (err) {
+          // Pool close is best-effort during shutdown; log only a scrubbed error code, never the message.
+          const code = (err as { code?: unknown } | null)?.code;
+          console.warn('ATITHIOPS_PG_POOL_CLOSE_WARN', typeof code === 'string' ? code : 'UNKNOWN');
         }
       }
       process.exit(0);

@@ -100,7 +100,9 @@ export async function handleWaveCE2eRequest(req:IncomingMessage,res:ServerRespon
    });send(res,200,{ok:true,data:result});return true;
   }
   const auth=await authenticateProductRequest(req,ctx.productApiCtx);if(!auth.ok)return fail(auth.status,auth.error);
-  if(auth.claims.role!==c.surface||auth.authMethod!=='cookie')return fail(403,'FORBIDDEN');
+  // Cross-org checker exception: ADMIN/BUYER may reach ONLY the POST decide of agency.disputes.appeals (maker is AGENCY).
+  const crossOrgAppealChecker=id==='agency.disputes.appeals'&&Boolean(decide)&&method==='POST'&&(auth.claims.role==='ADMIN'||auth.claims.role==='BUYER');
+  if((auth.claims.role!==c.surface&&!crossOrgAppealChecker)||auth.authMethod!=='cookie')return fail(403,'FORBIDDEN');
   const tenant=uuid(auth.claims.tenantId),actor=uuid(auth.claims.sub);if(!ctx.pool)return fail(503,'DB_UNAVAILABLE');
   const payload=method==='GET'?null:await body(req);
   let key='';if(payload){const h=req.headers['idempotency-key'];if(typeof h!=='string'||!/^gm25_(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})$/.test(h))return fail(422,'IDEMPOTENCY_KEY_REQUIRED');key=h;}
@@ -144,9 +146,9 @@ export async function handleWaveCE2eRequest(req:IncomingMessage,res:ServerRespon
    if(b3Table){const result=await batch3TableWrite(db,id,actor,tenant,payload,id==='buyer.venues.multi-property'||b3Release?version(req):undefined,b3Release?uuid(tail[3]):undefined);({subject,status,v}=result);
    }else if(b3Pref){const result=await batch3PrefWrite(db,c,actor,tenant,payload,version(req),safe,peer);({subject,status,v}=result);
    }else if(b3Queue){
-    const consume=async()=>{
+    const consume=async(action:string='WAVE_C_BATCH3_DECIDE')=>{
       const grant=req.headers['x-mfa-step-up'];if(typeof grant!=='string')return fail(403,'MFA_REQUIRED');
-      const intent=buildStepUpIntentDigest({tenantId:tenant,userId:actor,action:'WAVE_C_BATCH3_DECIDE',method:'POST',path:url.pathname,targetId:uuid(tail[3]),body:payload});
+      const intent=buildStepUpIntentDigest({tenantId:tenant,userId:actor,action,method:'POST',path:url.pathname,targetId:uuid(tail[3]),body:payload});
       await getOrInitAdminMfaService(ctx.productApiCtx).consumeActionStepUp({tenantId:tenant,userId:actor,sessionDigest:resolveSessionDigestForMfa(auth),intentDigest:intent,stepUpToken:grant,nowMs:ctx.productApiCtx.nowMs(),txClient:db});
       return {grantHash:hashOpaqueToken(grant),intent};
     };
