@@ -14,6 +14,8 @@ import { LocaleDraftPreserver } from '../../server/v4LocaleDraftPreserver.ts';
 const T0 = '2027-01-01T10:00:00.000Z';
 const T0_MS = Date.UTC(2027, 0, 1, 10, 0, 0);
 const SCOPE = { tenantId: 'tenant-a', userId: 'user-1', role: 'BUYER', routeId: 'buyer.venues.check-in-rules', formId: 'preference' };
+// JWT-shaped fixture built at runtime so no hardcoded credential-like literal exists in source.
+const jwtLikeValue = ['eyJ' + 'A'.repeat(14), 'B'.repeat(16), 'C'.repeat(16)].join('.');
 
 function save(preserver: WaveCLocaleDraftPreserver, overrides: Partial<WaveCSaveDraftInput> = {}) {
   return preserver.saveDraft({
@@ -82,7 +84,8 @@ test('[WC-DRAFT-03] zero raw Aadhaar/PAN/OTP/password/UPI/bank/secret keys or va
       upiVpa: 'victim@upi',
       bankAccountNo: '1234567890',
       ifscCode: 'HDFC0001234',
-      jwtToken: ['eyJhbGciOiJIUzI1NiJ9', 'eyJzdWIiOiIxIn0', 'c2lnbmF0dXJl'].join('.'),
+      jwtToken: jwtLikeValue,
+      sessionBlob: jwtLikeValue,
       csrfToken: 'abc',
       cardCvv: '123',
       note: 'IFSC HDFC0001234 inside a note',
@@ -91,8 +94,8 @@ test('[WC-DRAFT-03] zero raw Aadhaar/PAN/OTP/password/UPI/bank/secret keys or va
   assert.equal(res.ok, true);
   assert.deepEqual(
     [...res.blockedKeysStripped].sort(),
-    ['aadhaarNumber', 'bankAccountNo', 'cardCvv', 'csrfToken', 'ifscCode', 'jwtToken', 'note', 'otpCode', 'panRef', 'passwordHint', 'upiVpa'],
-    'PII/secret keys and values must be stripped fail-closed',
+    ['aadhaarNumber', 'bankAccountNo', 'cardCvv', 'csrfToken', 'ifscCode', 'jwtToken', 'note', 'otpCode', 'panRef', 'passwordHint', 'sessionBlob', 'upiVpa'],
+    'PII/secret keys and values must be stripped fail-closed (sessionBlob proves value-pattern stripping)',
   );
   assert.deepEqual({ ...res.snapshot!.fields }, { instruction: 'Use service gate 3' });
   // Nothing safe left -> refuse to store an empty shell.

@@ -42,7 +42,7 @@ export function MetricSummaryShell({contract,t,locale}:ShellProps) {
         {(data.buckets?.length?data.buckets:[{label:t('band'),band:data.band}]).map((bucket,i)=><div data-wavec-metric-card data-band={bucket.band} key={i}>
           <dt>{bucketLabel(bucket.label)}</dt>
           <dd data-wavec-kpi className="text-2xl font-bold">{bandLabel(bucket.band)}</dd>
-          {(bucket.band==='UNKNOWN'||bucket.band==='SUPPRESSED')&&<dd data-wavec-metric-band>{bucket.band==='SUPPRESSED'?copy.privacySuppressed:t('noMetrics')}</dd>}
+          {(bucket.band==='UNKNOWN'||bucket.band==='SUPPRESSED')&&<dd data-wavec-metric-band data-state={bucket.band}>{bucket.band==='SUPPRESSED'?copy.privacySuppressed:t('noMetrics')}</dd>}
         </div>)}
       </dl>
       <dl data-wavec-metric-context><dt>{t('date')}</dt><dd><time dateTime={data.asOf}>{new Intl.DateTimeFormat(locale+'-IN', {dateStyle:'medium',...(data.asOf.includes('T')?{timeStyle:'short'}:{}),timeZone:'Asia/Kolkata'}).format(new Date(data.asOf))}{data.asOf.includes('T')?' IST':''}</time></dd></dl>

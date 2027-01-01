@@ -232,6 +232,43 @@ export function resolveWaveCReceiptDigest(receipt: LocalReceipt): string | null 
   const v=receipt.decisionSha256;
   return typeof v==='string'&&RECEIPT_HEX64_RE.test(v)?v:null;
 }
+/**
+ * Display mask for an opaque technical identifier (UUID/hash). Returns a short,
+ * stable chip (first 6 + … + last 4) so prominent UI slots never dump a raw
+ * technical ID; values already short enough to be readable pass through. This
+ * is presentation only — callers that need the exact value keep it in data
+ * attributes or state, never fabricated.
+ */
+export function maskWaveCRefForDisplay(ref:string|null|undefined):string|null{
+  if(typeof ref!=='string'||!ref.trim())return null;
+  const s=ref.trim();
+  return s.length<=14?s:s.slice(0,6)+'…'+s.slice(-4);
+}
+export interface WaveCDecisionEvidence {
+  /** Masked decision intent digest for display, or null when the backend sent none (honest UNKNOWN). */
+  digestDisplay:string|null;
+  /** Server-issued decision timestamp (strict ISO already enforced by the plan schema), or null. */
+  decidedAtUtc:string|null;
+  /** true only when the backend proves the MFA grant was consumed; false when issued but unproven; null when unknown. */
+  mfaVerified:boolean|null;
+}
+/**
+ * Decision-evidence projection for queue rows, built strictly on the receipt
+ * parser above: the digest passes through the same hex64-or-UNKNOWN validation
+ * as decision receipts, so a malformed or fabricated value can never render.
+ * Pending rows carry no evidence and surface honest nulls end to end.
+ */
+export function waveCDecisionEvidence(plan:LocalPlan):WaveCDecisionEvidence{
+  return {
+    digestDisplay:maskWaveCDigestForDisplay(plan.intentDigest),
+    decidedAtUtc:plan.decidedAt??null,
+    mfaVerified:plan.mfaConsumedAt!=null?true:(plan.mfaIssuedAt!=null||plan.mfaExpiresAt!=null?false:null),
+  };
+}
+function maskWaveCDigestForDisplay(digest:string|null|undefined):string|null{
+  const v=resolveWaveCReceiptDigest({decisionSha256:digest} as LocalReceipt);
+  return v?v.slice(0,8)+'…'+v.slice(-6):null;
+}
 const plan = z.strictObject({id:refSchema,version:prefVersion,makerIsCurrentUser:z.boolean(),description:safeTextSchema,status:statusSchema,disputeRef:refSchema,reason:z.nullable(safeTextSchema),priorValue:z.optional(z.nullable(z.string())),requestedValue:z.optional(z.nullable(z.string())),amount_paise:z.optional(z.nullable(paiseSchema)),proposedAt:z.optional(z.nullable(dateSchema)),decidedAt:z.optional(z.nullable(dateSchema)),intentDigest:z.optional(z.nullable(z.string().check(z.refine(x=>/^[0-9a-f]{64}$/.test(x))))),mfaIssuedAt:z.optional(z.nullable(dateSchema)),mfaExpiresAt:z.optional(z.nullable(dateSchema)),mfaConsumedAt:z.optional(z.nullable(dateSchema))});
 const metricBand=z.enum(['UNKNOWN','SUPPRESSED','5-9','10-19','20+','AVAILABLE','0-24%','25-49%','50-74%','75-100%','INR_LT_10K','INR_10K_100K','INR_100K_1M','INR_GE_1M']);
 const metric = z.strictObject({band:metricBand,asOf:dateSchema,buckets:z.optional(z.array(z.strictObject({label:z.string().check(z.refine(s=>/^[A-Z0-9_-]{2,48}$/.test(s))),band:metricBand})).check(z.maxLength(100)))});

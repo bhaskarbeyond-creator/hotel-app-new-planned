@@ -9,5 +9,8 @@ export function ContentPolicyPageShell({copy,t}:{copy:LocalCopy;t:(key:string)=>
     <div data-wavec-editorial-body className="space-y-3">
       {copy.paragraphs?.map((p,i)=><p key={i} className="break-words">{p}</p>)}
     </div>
+    <footer data-wavec-policy-footer className="space-y-2">
+      <p role="status" className="wavec-status" data-state="UNVERIFIED">{t('unverified')}</p>
+    </footer>
   </article>;
 }
