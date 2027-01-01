@@ -12,7 +12,7 @@
  *   - GET /api/v1/pending/buyer/compliance/muster-archive (buyer.compliance.muster-archive)
  *
  * Security & Correctness Invariants:
- *   - Zero external dependencies beyond `node:http`.
+ *   - Zero third-party dependencies in pending handlers; shared internal response safety.
  *   - Strict 401 UNAUTHENTICATED when session is absent or malformed.
  *   - Strict 403 FORBIDDEN for WORKER, AGENCY, SYSTEM, or any role outside {BUYER, ADMIN}.
  *   - Strict 405 METHOD_NOT_ALLOWED on any non-GET method.
@@ -28,9 +28,9 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { pendingSafeText, pendingInvoiceReference, isPendingDbUnavailable } from './v4PendingReadSafety';
 
 const PENDING_BUYER_PREFIX = '/api/v1/pending/buyer/';
-const DB_ROLE_CACHE_TTL_MS = 60_000;
 const DEFAULT_LIMIT = 25;
 const MAX_LIMIT = 100;
 
@@ -66,7 +66,7 @@ export interface DbQueryResult<R extends Record<string, unknown> = Record<string
 export interface DbClient {
   query<R extends Record<string, unknown> = Record<string, unknown>>(
     text: string,
-    values?: readonly unknown[]
+    values?: unknown[]
   ): Promise<DbQueryResult<R>>;
   release(err?: Error | boolean): void;
 }
@@ -75,7 +75,7 @@ export interface QueryablePool {
   connect(): Promise<DbClient>;
   query<R extends Record<string, unknown> = Record<string, unknown>>(
     text: string,
-    values?: readonly unknown[]
+    values?: unknown[]
   ): Promise<DbQueryResult<R>>;
 }
 
@@ -86,9 +86,10 @@ export interface PendingBuyerSession {
   readonly propertyId?: string | null;
 }
 
-export type PendingBuyerAuthenticate = (
-  req: IncomingMessage
-) => Promise<PendingBuyerSession | null | undefined> | PendingBuyerSession | null | undefined;
+type PendingBuyerAuthOutcome = PendingBuyerSession | { ok: true; principal: PendingBuyerSession } |
+  { ok: false; status: 401 | 403 } | null | undefined;
+export type PendingBuyerAuthenticate = (req: IncomingMessage) =>
+  Promise<PendingBuyerAuthOutcome> | PendingBuyerAuthOutcome;
 
 export interface PendingBuyerApiDeps {
   readonly authenticate: PendingBuyerAuthenticate;
@@ -99,15 +100,6 @@ export interface PendingBuyerApiDeps {
 interface KeysetCursor {
   readonly v: string;
   readonly id: string;
-}
-
-const verifiedRoleCache = new WeakMap<
-  QueryablePool,
-  { isSafe: boolean; checkedAtMs: number }
->();
-
-export function clearPendingBuyerRoleCache(pool: QueryablePool): void {
-  verifiedRoleCache.delete(pool);
 }
 
 function sendJson(
@@ -251,72 +243,23 @@ function getIstDayBoundsIso(nowMs = Date.now()): { dayStartIso: string; dayEndIs
   };
 }
 
-async function ensureRestrictedDbRole(
-  pool: QueryablePool,
-  txRole?: 'app_runtime'
-): Promise<'ok' | 'unsafe' | 'unavailable'> {
-  const nowMs = Date.now();
-  const cached = verifiedRoleCache.get(pool);
-  if (cached && cached.isSafe && nowMs - cached.checkedAtMs < DB_ROLE_CACHE_TTL_MS) {
-    return 'ok';
-  }
-  try {
-    let row: { rolsuper?: unknown; rolbypassrls?: unknown } | undefined;
-    if (txRole === 'app_runtime') {
-      const client = await pool.connect();
-      let releaseErr: Error | undefined;
-      try {
-        await client.query('BEGIN');
-        await client.query('SET LOCAL ROLE app_runtime');
-        const q = await client.query<{ rolsuper?: unknown; rolbypassrls?: unknown }>(
-          'SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user LIMIT 1'
-        );
-        row = q.rows[0];
-        await client.query('COMMIT');
-      } catch {
-        try {
-          await client.query('ROLLBACK');
-        } catch (rbErr) {
-          const safeCode = sanitizeDbCode(rbErr, 'ROLLBACK_FAILED');
-          releaseErr = rbErr instanceof Error ? rbErr : new Error(safeCode);
-          console.warn(`[pending-buyer] ensureRestrictedDbRole rollback failed code=${safeCode}`);
-        }
-        return 'unavailable';
-      } finally {
-        client.release(releaseErr);
-      }
-    } else {
-      const q = await pool.query<{ rolsuper?: unknown; rolbypassrls?: unknown }>(
-        'SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user LIMIT 1'
-      );
-      row = q.rows[0];
-    }
-
-    if (!row || typeof row.rolsuper !== 'boolean' || typeof row.rolbypassrls !== 'boolean') {
-      verifiedRoleCache.set(pool, { isSafe: false, checkedAtMs: nowMs });
-      return 'unsafe';
-    }
-    const isSafe = !row.rolsuper && !row.rolbypassrls;
-    verifiedRoleCache.set(pool, { isSafe, checkedAtMs: nowMs });
-    return isSafe ? 'ok' : 'unsafe';
-  } catch {
-    return 'unavailable';
-  }
-}
-
+class RuntimeRoleError extends Error {}
+class RuntimeUnavailableError extends Error {}
 async function withIsolatedTenantTx<T>(
   pool: QueryablePool,
   session: { tenantId: string; userId: string },
   txRole: 'app_runtime' | undefined,
   fn: (client: DbClient) => Promise<T>
 ): Promise<T> {
-  const client = await pool.connect();
+  const client = await pool.connect().catch(() => { throw new RuntimeUnavailableError(); });
   let releaseErr: Error | undefined;
   try {
-    await client.query('BEGIN');
-    if (txRole === 'app_runtime') {
-      await client.query('SET LOCAL ROLE app_runtime');
-    }
+    await client.query('BEGIN READ ONLY');
+    if (txRole !== 'app_runtime') throw new RuntimeRoleError();
+    try { await client.query('SET LOCAL ROLE app_runtime'); }
+    catch { throw new RuntimeRoleError(); }
+    const { rows } = await client.query('SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user LIMIT 1');
+    if (rows[0]?.rolsuper !== false || rows[0]?.rolbypassrls !== false) throw new RuntimeRoleError();
     await client.query("SELECT set_config('app.tenant_id', $1, true)", [session.tenantId]);
     await client.query("SELECT set_config('app.user_id', $1, true)", [session.userId]);
     const result = await fn(client);
@@ -352,8 +295,8 @@ async function resolveBuyerScope(
     };
   }
 
-  const userRes = await client.query<{ property_id?: unknown; active?: unknown }>(
-    `SELECT property_id, active
+  const userRes = await client.query<{ property_id?: unknown; active?: unknown; role?: unknown }>(
+    `SELECT property_id, active, role
        FROM atithi_product_v1.users
       WHERE tenant_id = $1::uuid
         AND id = $2::uuid
@@ -362,7 +305,7 @@ async function resolveBuyerScope(
   );
 
   const userRow = userRes.rows[0];
-  if (!userRow || userRow.active !== true) {
+  if (!userRow || userRow.active !== true || userRow.role !== 'BUYER') {
     return { ok: false, code: 'FORBIDDEN', error: 'Buyer account is inactive or missing' };
   }
 
@@ -371,16 +314,15 @@ async function resolveBuyerScope(
       ? userRow.property_id.toLowerCase()
       : null;
 
-  const boundPropertyId = dbPropertyId ?? session.sessionPropertyId;
+  const boundPropertyId = dbPropertyId;
   if (
-    dbPropertyId &&
     session.sessionPropertyId &&
     dbPropertyId !== session.sessionPropertyId
   ) {
     return { ok: false, code: 'PROPERTY_SCOPE_MISMATCH', error: 'Session property binding mismatch' };
   }
 
-  if (requestedPropertyId && boundPropertyId && requestedPropertyId !== boundPropertyId) {
+  if (requestedPropertyId && requestedPropertyId !== boundPropertyId) {
     return {
       ok: false,
       code: 'PROPERTY_SCOPE_MISMATCH',
@@ -443,7 +385,12 @@ export async function handlePendingBuyerRequest(
 
   let rawSession: PendingBuyerSession | null | undefined;
   try {
-    rawSession = await deps.authenticate(req);
+    const auth = await deps.authenticate(req);
+    if (auth && 'ok' in auth && !auth.ok) {
+      sendErr(res, auth.status, auth.status === 403 ? 'FORBIDDEN' : 'UNAUTHENTICATED', 'Authentication required');
+      return true;
+    }
+    rawSession = auth && 'ok' in auth ? auth.principal : auth;
   } catch {
     rawSession = null;
   }
@@ -500,13 +447,8 @@ export async function handlePendingBuyerRequest(
     return true;
   }
 
-  const roleStatus = await ensureRestrictedDbRole(pool, deps.txRole);
-  if (roleStatus === 'unsafe') {
-    sendErr(res, 503, 'DB_ROLE_UNSAFE', 'Database role must not have superuser or BYPASSRLS');
-    return true;
-  }
-  if (roleStatus === 'unavailable') {
-    sendErr(res, 503, 'DB_UNAVAILABLE', 'Database role probe failed');
+  if (deps.txRole !== 'app_runtime') {
+    sendErr(res, 503, 'DB_ROLE_UNSAFE', 'Database transaction role must be app_runtime');
     return true;
   }
 
@@ -595,8 +537,8 @@ export async function handlePendingBuyerRequest(
               items: page.map((r) => ({
                 bookingId: String(r.id).toLowerCase(),
                 propertyId: String(r.property_id).toLowerCase(),
-                title: String(r.title),
-                roleCode: String(r.role_code),
+                title: pendingSafeText(r.title),
+                roleCode: pendingSafeText(r.role_code),
                 headcount: Number(r.headcount ?? 0),
                 status: String(r.status),
                 startsAt: String(r.starts_at_text),
@@ -657,8 +599,8 @@ export async function handlePendingBuyerRequest(
               items: page.map((r) => ({
                 bookingId: String(r.id).toLowerCase(),
                 propertyId: String(r.property_id).toLowerCase(),
-                title: String(r.title),
-                roleCode: String(r.role_code),
+                title: pendingSafeText(r.title),
+                roleCode: pendingSafeText(r.role_code),
                 headcount: Number(r.headcount ?? 0),
                 status: String(r.status),
                 startsAt: String(r.starts_at_text),
@@ -741,7 +683,7 @@ export async function handlePendingBuyerRequest(
                     COALESCE(agg.checked_in_count, 0)::int AS checked_in_count,
                     COALESCE(agg.checked_out_count, 0)::int AS checked_out_count,
                     fsc.status AS close_status,
-                    COALESCE(fsc.approved_headcount, 0)::int AS approved_headcount
+                    fsc.approved_headcount::int AS approved_headcount
                FROM atithi_product_v1.bookings b
                LEFT JOIN LATERAL (
                  SELECT COUNT(DISTINCT CASE WHEN ae.event_type = 'CHECK_IN' THEN ae.assignment_id END)::int AS checked_in_count,
@@ -788,8 +730,8 @@ export async function handlePendingBuyerRequest(
                 return {
                   bookingId: String(r.id).toLowerCase(),
                   propertyId: String(r.property_id).toLowerCase(),
-                  title: String(r.title),
-                  roleCode: String(r.role_code),
+                  title: pendingSafeText(r.title),
+                  roleCode: pendingSafeText(r.role_code),
                   headcount: Number(r.headcount ?? 0),
                   bookingStatus: String(r.booking_status),
                   startsAt: String(r.starts_at_text),
@@ -798,7 +740,7 @@ export async function handlePendingBuyerRequest(
                   checkedOutCount,
                   onFloorCount: Math.max(0, checkedInCount - checkedOutCount),
                   closeStatus: r.close_status ? String(r.close_status) : null,
-                  approvedHeadcount: Number(r.approved_headcount ?? 0),
+                  approvedHeadcount: r.approved_headcount == null ? null : Number(r.approved_headcount),
                 };
               }),
             },
@@ -820,7 +762,7 @@ export async function handlePendingBuyerRequest(
                     gi.created_at::text AS created_at_text,
                     COALESCE(adj.credit_note_paise, 0)::text AS credit_note_paise,
                     COALESCE(adj.debit_note_paise, 0)::text AS debit_note_paise,
-                    COALESCE(fsc.status, 'PENDING') AS payment_status
+                    fsc.status AS close_status
                FROM atithi_product_v1.gst_invoices gi
                LEFT JOIN atithi_product_v1.bookings b
                  ON b.tenant_id = gi.tenant_id
@@ -868,7 +810,7 @@ export async function handlePendingBuyerRequest(
                 invoiceId: String(r.id).toLowerCase(),
                 bookingId: r.booking_id ? String(r.booking_id).toLowerCase() : null,
                 propertyId: r.property_id ? String(r.property_id).toLowerCase() : null,
-                invoiceNumber: String(r.invoice_number),
+                invoiceNumber: pendingInvoiceReference(r.invoice_number),
                 fyCode: String(r.fy_code),
                 sacCode: String(r.sac_code),
                 taxable_paise: toUnsignedPaiseString(r.taxable_paise, 'taxable_paise'),
@@ -877,7 +819,8 @@ export async function handlePendingBuyerRequest(
                 credit_note_paise: toUnsignedPaiseString(r.credit_note_paise ?? '0', 'credit_note_paise'),
                 debit_note_paise: toUnsignedPaiseString(r.debit_note_paise ?? '0', 'debit_note_paise'),
                 issueDate: String(r.issue_date_text),
-                paymentStatus: String(r.payment_status),
+                paymentStatus: 'UNKNOWN', // Finance close is not bank settlement evidence.
+                closeStatus: r.close_status == null ? null : String(r.close_status),
                 createdAt: String(r.created_at_text),
               })),
             },
@@ -899,7 +842,7 @@ export async function handlePendingBuyerRequest(
                    FROM atithi_product_v1.agency_compliance_doc_reviews r
                   WHERE r.tenant_id = d.tenant_id
                     AND r.doc_id = d.id
-                  ORDER BY r.reviewed_at DESC, r.id DESC
+                  ORDER BY r.created_at DESC, r.id DESC
                   LIMIT 1
                ) rev ON true
               WHERE d.tenant_id = $1::uuid
@@ -995,8 +938,8 @@ export async function handlePendingBuyerRequest(
               musterId: String(r.id).toLowerCase(),
               bookingId: String(r.booking_id).toLowerCase(),
               propertyId: String(r.property_id).toLowerCase(),
-              title: String(r.title),
-              roleCode: String(r.role_code),
+              title: pendingSafeText(r.title),
+              roleCode: pendingSafeText(r.role_code),
               approvedHeadcount: Number(r.approved_headcount ?? 0),
               verifiedCompletedCount:
                 r.verified_completed_count === null || r.verified_completed_count === undefined
@@ -1021,6 +964,18 @@ export async function handlePendingBuyerRequest(
     sendOk(res, 200, outcome.data);
     return true;
   } catch (err) {
+    if (err instanceof RuntimeRoleError) {
+      sendErr(res, 503, 'DB_ROLE_UNSAFE', 'Database runtime role is not restricted');
+      return true;
+    }
+    if (err instanceof RuntimeUnavailableError || isPendingDbUnavailable(err)) {
+      sendErr(res, 503, 'DB_UNAVAILABLE', 'Database pool is unavailable');
+      return true;
+    }
+    if (sanitizeDbCode(err) === '22007' || sanitizeDbCode(err) === '22008') {
+      sendErr(res, 400, 'INVALID_CURSOR', 'Invalid pagination cursor');
+      return true;
+    }
     const safeCode = sanitizeDbCode(err, 'INTERNAL_ERROR');
     console.error(`[pending-buyer] query failed route=${screenKey} code=${safeCode}`);
     sendErr(res, 500, 'INTERNAL_ERROR', 'Unable to process pending buyer request');

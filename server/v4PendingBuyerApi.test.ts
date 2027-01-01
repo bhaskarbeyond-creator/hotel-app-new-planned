@@ -4,7 +4,6 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
   PENDING_BUYER_ROUTES,
-  clearPendingBuyerRoleCache,
   handlePendingBuyerRequest,
   toUnsignedPaiseString,
   type DbClient,
@@ -47,8 +46,6 @@ function createRecordingPool(options?: {
 } {
   const queries: RecordedQuery[] = [];
   const txCommands: string[] = [];
-  const rolsuper = options?.rolsuper ?? false;
-  const rolbypassrls = options?.rolbypassrls ?? false;
   const buyerPropertyId = options?.buyerPropertyId === undefined ? PROP_A1 : options.buyerPropertyId;
   const buyerActive = options?.buyerActive ?? true;
   const totalPaise = options?.largePaise ?? '9007199254740993'; // > Number.MAX_SAFE_INTEGER
@@ -57,7 +54,7 @@ function createRecordingPool(options?: {
     queries.push({ sql, values });
     const norm = sql.replace(/\s+/g, ' ').trim();
 
-    if (/^(BEGIN|COMMIT|ROLLBACK|SET LOCAL ROLE app_runtime)$/i.test(norm)) {
+    if (/^(BEGIN READ ONLY|COMMIT|ROLLBACK|SET LOCAL ROLE app_runtime)$/i.test(norm)) {
       txCommands.push(norm);
       return { rows: [] };
     }
@@ -66,10 +63,10 @@ function createRecordingPool(options?: {
       return { rows: [] };
     }
     if (/FROM pg_roles WHERE rolname = current_user/i.test(norm)) {
-      return { rows: [{ rolsuper, rolbypassrls }] };
+      return { rows: [{ rolsuper: options?.rolsuper ?? false, rolbypassrls: options?.rolbypassrls ?? false }] };
     }
     if (/FROM atithi_product_v1\.users/i.test(norm)) {
-      return { rows: [{ property_id: buyerPropertyId, active: buyerActive }] };
+      return { rows: [{ property_id: buyerPropertyId, active: buyerActive, role: 'BUYER' }] };
     }
     if (/FROM atithi_product_v1\.gst_invoices gi/i.test(norm)) {
       return {
@@ -88,7 +85,7 @@ function createRecordingPool(options?: {
             created_at_text: '2026-12-31T10:00:00Z',
             credit_note_paise: '0',
             debit_note_paise: '50000',
-            payment_status: 'FINANCE_APPROVED',
+            close_status: 'FINANCE_APPROVED',
           },
         ],
       };
@@ -303,7 +300,6 @@ test('[PB-04] Fails closed with 503 DB_UNAVAILABLE when pool is null and 503 DB_
   );
 
   const superPool = createRecordingPool({ rolsuper: true, rolbypassrls: false }).pool;
-  clearPendingBuyerRoleCache(superPool);
   await withRouterServer(
     { authenticate: async () => session, pool: superPool, txRole: 'app_runtime' },
     async (base) => {
@@ -314,7 +310,6 @@ test('[PB-04] Fails closed with 503 DB_UNAVAILABLE when pool is null and 503 DB_
   );
 
   const bypassPool = createRecordingPool({ rolsuper: false, rolbypassrls: true }).pool;
-  clearPendingBuyerRoleCache(bypassPool);
   await withRouterServer(
     { authenticate: async () => session, pool: bypassPool, txRole: 'app_runtime' },
     async (base) => {
@@ -367,6 +362,8 @@ test('[PB-05] All 7 GET endpoints return expected screenKey, clean payloads, zer
           assert.equal(json.data.items[0].total_paise, '9007199254740993');
           assert.equal(typeof json.data.items[0].taxable_paise, 'string');
           assert.equal(typeof json.data.items[0].gst_paise, 'string');
+          assert.equal(json.data.items[0].paymentStatus, 'UNKNOWN');
+          assert.equal(json.data.items[0].closeStatus, 'FINANCE_APPROVED');
         }
       }
     }
@@ -490,4 +487,35 @@ test('[PB-08] toUnsignedPaiseString preserves BigInt strings > MAX_SAFE_INTEGER 
   assert.throws(() => toUnsignedPaiseString(Number.MAX_SAFE_INTEGER + 1), /UNSAFE_NUMBER_PAISE/);
   assert.throws(() => toUnsignedPaiseString('12.34'), /INVALID_PAISE_STRING/);
   assert.throws(() => toUnsignedPaiseString(null), /INVALID_PAISE_TYPE/);
+});
+
+test('[PB-09] verifies role inside each transaction, denies unbound property and an omitted runtime role', async () => {
+  const options = { rolsuper: false, buyerPropertyId: null };
+  const { pool, queries } = createRecordingPool(options);
+  const session: PendingBuyerSession = { tenantId: TENANT_A, userId: USER_BUYER_A1, role: 'BUYER' };
+  await withRouterServer({ authenticate: () => session, pool, txRole: 'app_runtime' }, async (base) => {
+    const route = base + PENDING_BUYER_ROUTES.TODAY_SHIFTS;
+    assert.equal((await fetch(route + '?propertyId=' + PROP_A1)).status, 403);
+    assert.equal((await fetch(route)).status, 200);
+    options.rolsuper = true;
+    assert.equal((await fetch(route)).status, 503);
+    const probes = queries.filter(q => q.sql.includes('FROM pg_roles'));
+    assert.equal(probes.length, 3, 'role must be checked on each request');
+    assert.equal(queries.filter(q => q.sql === 'BEGIN READ ONLY').length, 3);
+  });
+  await withRouterServer({ authenticate: () => session, pool }, async (base) => {
+    assert.equal((await fetch(base + PENDING_BUYER_ROUTES.TODAY_SHIFTS)).status, 503);
+  });
+});
+
+
+test('[PB-10] response safety rejects Unicode/compass GPS, secret-like strings and unstructured invoice refs', async () => {
+  const { pendingSafeText, pendingInvoiceReference } = await import('./v4PendingReadSafety');
+  for (const value of ['౧౭.౬౮౬౮, ౮౩.౨౧౮౫', 'N17.3850 E78.4867', 'OTP: １２３４５６', 'user@audit.test', 'token: synthetic-private-token', 'ABCDE1234F', '1234-5678-9012']) {
+    assert.equal(pendingSafeText(value), null, 'sensitive fixture must be redacted');
+  }
+  assert.equal(pendingSafeText('Evening Banquet'), 'Evening Banquet');
+  assert.equal(pendingInvoiceReference('AO2627INV000001'), 'AO2627INV000001');
+  assert.equal(pendingInvoiceReference('INV-26-27-0001'), 'INV-26-27-0001');
+  assert.equal(pendingInvoiceReference('123456'), null);
 });

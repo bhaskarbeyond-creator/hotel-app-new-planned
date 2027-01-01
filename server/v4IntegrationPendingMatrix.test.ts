@@ -49,6 +49,7 @@ interface RouteSpec {
   readonly probePath: string;
   readonly allowedRoles: readonly ProductRole[];
   readonly deniedRoles: readonly ProductRole[];
+  readonly expectedSuccessStatus?: 200;
   readonly expectsZodWriteOrQuery?: boolean;
   readonly badWritePath?: string;
   readonly badWriteBody?: unknown;
@@ -381,6 +382,133 @@ const LEGACY_TAB_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
  * Known destination-level backend routes (for `INTEGRATION_PENDING` or `V4-08H.1` backend-ready entries).
  */
 const DESTINATION_ID_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
+  'buyer.home.today-shifts': {
+    handlerFile: 'server/v4PendingBuyerApi.ts',
+    mountToken: '/api/v1/pending/buyer/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/buyer/today-shifts',
+    allowedRoles: ['BUYER', 'ADMIN'],
+    deniedRoles: ['WORKER', 'AGENCY'],
+    expectedSuccessStatus: 200,
+  },
+  'buyer.home.shift-feed': {
+    handlerFile: 'server/v4PendingBuyerApi.ts',
+    mountToken: '/api/v1/pending/buyer/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/buyer/shift-feed',
+    allowedRoles: ['BUYER', 'ADMIN'],
+    deniedRoles: ['WORKER', 'AGENCY'],
+    expectedSuccessStatus: 200,
+  },
+  'buyer.gate.checkouts': {
+    handlerFile: 'server/v4PendingBuyerApi.ts',
+    mountToken: '/api/v1/pending/buyer/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/buyer/gate/checkouts',
+    allowedRoles: ['BUYER', 'ADMIN'],
+    deniedRoles: ['WORKER', 'AGENCY'],
+    expectedSuccessStatus: 200,
+  },
+  'buyer.gate.supervisor-pad': {
+    handlerFile: 'server/v4PendingBuyerApi.ts',
+    mountToken: '/api/v1/pending/buyer/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/buyer/gate/supervisor-pad',
+    allowedRoles: ['BUYER', 'ADMIN'],
+    deniedRoles: ['WORKER', 'AGENCY'],
+    expectedSuccessStatus: 200,
+  },
+  'buyer.invoices.payment-status': {
+    handlerFile: 'server/v4PendingBuyerApi.ts',
+    mountToken: '/api/v1/pending/buyer/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/buyer/invoices/payment-status',
+    allowedRoles: ['BUYER', 'ADMIN'],
+    deniedRoles: ['WORKER', 'AGENCY'],
+    expectedSuccessStatus: 200,
+  },
+  'buyer.compliance.records': {
+    handlerFile: 'server/v4PendingBuyerApi.ts',
+    mountToken: '/api/v1/pending/buyer/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/buyer/compliance/records',
+    allowedRoles: ['BUYER', 'ADMIN'],
+    deniedRoles: ['WORKER', 'AGENCY'],
+    expectedSuccessStatus: 200,
+  },
+  'buyer.compliance.muster-archive': {
+    handlerFile: 'server/v4PendingBuyerApi.ts',
+    mountToken: '/api/v1/pending/buyer/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/buyer/compliance/muster-archive',
+    allowedRoles: ['BUYER', 'ADMIN'],
+    deniedRoles: ['WORKER', 'AGENCY'],
+    expectedSuccessStatus: 200,
+  },
+  'worker.scan.offline-queue': {
+    handlerFile: 'server/v4PendingWorkerApi.ts',
+    mountToken: '/api/v1/pending/worker/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/worker/scan/offline-queue',
+    allowedRoles: ['WORKER'],
+    deniedRoles: ['ADMIN', 'BUYER', 'AGENCY'],
+    expectedSuccessStatus: 200,
+  },
+  'worker.scan.receipts': {
+    handlerFile: 'server/v4PendingWorkerApi.ts',
+    mountToken: '/api/v1/pending/worker/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/worker/scan/receipts',
+    allowedRoles: ['WORKER'],
+    deniedRoles: ['ADMIN', 'BUYER', 'AGENCY'],
+    expectedSuccessStatus: 200,
+  },
+  'worker.scan.fallback': {
+    handlerFile: 'server/v4PendingWorkerApi.ts',
+    mountToken: '/api/v1/pending/worker/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/worker/scan/fallback',
+    allowedRoles: ['WORKER'],
+    deniedRoles: ['ADMIN', 'BUYER', 'AGENCY'],
+    expectedSuccessStatus: 200,
+  },
+  'worker.scan.history': {
+    handlerFile: 'server/v4PendingWorkerApi.ts',
+    mountToken: '/api/v1/pending/worker/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/worker/scan/history',
+    allowedRoles: ['WORKER'],
+    deniedRoles: ['ADMIN', 'BUYER', 'AGENCY'],
+    expectedSuccessStatus: 200,
+  },
+  'worker.earnings.statements': {
+    handlerFile: 'server/v4PendingWorkerApi.ts',
+    mountToken: '/api/v1/pending/worker/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/worker/earnings/statements',
+    allowedRoles: ['WORKER'],
+    deniedRoles: ['ADMIN', 'BUYER', 'AGENCY'],
+    expectedSuccessStatus: 200,
+  },
+  'worker.earnings.zero-fee': {
+    handlerFile: 'server/v4PendingWorkerApi.ts',
+    mountToken: '/api/v1/pending/worker/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/worker/earnings/zero-fee',
+    allowedRoles: ['WORKER'],
+    deniedRoles: ['ADMIN', 'BUYER', 'AGENCY'],
+    expectedSuccessStatus: 200,
+  },
+  'worker.earnings.status': {
+    handlerFile: 'server/v4PendingWorkerApi.ts',
+    mountToken: '/api/v1/pending/worker/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/worker/earnings/status',
+    allowedRoles: ['WORKER'],
+    deniedRoles: ['ADMIN', 'BUYER', 'AGENCY'],
+    expectedSuccessStatus: 200,
+  },
+
   // Verified in docs/INTEGRATION_PENDING_ROUTE_AUDIT.md: GET /api/v1/standby-callouts/offers/mine
   // (standbyCalloutsApi.ts:1100, WORKER-only 403 for other roles; mounted in server/index.ts).
   'worker.schedule.offers': {
@@ -464,10 +592,15 @@ const DESTINATION_ID_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
 
 function createSafeMockPool(): QueryablePool {
   const client = {
-    async query(sql: string) {
+    async query(sql: string, values?: unknown[]) {
       const normalized = sql.trim();
       if (/FROM pg_roles/i.test(normalized)) {
         return { rows: [{ rolsuper: false, rolbypassrls: false }], rowCount: 1 };
+      }
+      // Offline reachability only; live PG16 evidence lives in v4PendingBuyerWorker.pg16.test.ts.
+      if (/SELECT property_id, active, role\s+FROM atithi_product_v1\.users/i.test(normalized)) {
+        return { rows: values?.[0] === TENANT_A && values?.[1] === 'aaaaaaaa-0000-4000-8000-000000000002'
+          ? [{ property_id: PROP_A, active: true, role: 'BUYER' }] : [], rowCount: 1 };
       }
       if (/SELECT to_regclass/i.test(normalized)) {
         return { rows: [{ tbl: 'ok' }], rowCount: 1 };
@@ -651,7 +784,14 @@ async function auditSpec(
     handlerSrcCache.set(spec.handlerFile, handlerSrc);
   }
 
-  if (!hasRbacGuard(handlerSrc)) {
+  const hasPendingInjectedGuard = spec.expectedSuccessStatus === 200 &&
+    /deps\.authenticate\(req\)/.test(handlerSrc) &&
+    /(?:rawSession|principal)\.role\s*!==/.test(handlerSrc) &&
+    /await authenticateProductRequest\(request, productApiCtx\)/.test(serverIndexSrc) &&
+    serverIndexSrc.includes("txRole: 'app_runtime' as const") &&
+    serverIndexSrc.includes('pool: activePgPool, authenticate') &&
+    serverIndexSrc.includes(spec.handlerFile.includes('Buyer') ? 'await handlePendingBuyerRequest(req, res, deps)' : 'await handlePendingWorkerRequest(req, res, deps)');
+  if (!hasRbacGuard(handlerSrc) && !hasPendingInjectedGuard) {
     gaps.push('MISSING_STATIC_RBAC_GUARD');
   }
 
@@ -686,6 +826,24 @@ async function auditSpec(
   const reachabilityOk = allowedRes.status !== 404 && !ct.includes('text/html');
   if (!reachabilityOk) {
     gaps.push(`ROUTE_UNREACHABLE_STATUS_${allowedRes.status}`);
+  }
+
+  // New pending GETs require actual HTTP 200 JSON for every authorized role;
+  // existing global audit checks remain unchanged.
+  if (spec.expectedSuccessStatus === 200) {
+    for (const allowedRole of spec.allowedRoles) {
+      const response = allowedRole === primaryRole ? allowedRes : await fetch(`${baseUrl}${spec.probePath}`, {
+        headers: { Authorization: `Bearer ${tokens[allowedRole]}` },
+      });
+      if (response.status !== 200 || !response.headers.get('content-type')?.includes('application/json')) {
+        gaps.push(`ALLOWED_${allowedRole}_EXPECTED_200_GOT_${response.status}`);
+      } else {
+        const body = await response.json() as { ok?: boolean; data?: { screenKey?: string; destinationId?: string; items?: unknown[] } };
+        if (body.ok !== true || (body.data?.screenKey ?? body.data?.destinationId) !== dest.id || !Array.isArray(body.data?.items)) {
+          gaps.push(`ALLOWED_${allowedRole}_INVALID_RESPONSE_CONTRACT`);
+        }
+      }
+    }
   }
 
   // Probe 3: Denied roles MUST return 403
@@ -849,4 +1007,23 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
     0,
     `HONEST AUDIT FLAGGED ${honestBlockers.length} REAL GAP(S) (no fake green):\n- ${honestBlockers.join('\n- ')}`
   );
+});
+
+test('14 pending Buyer/Worker contracts: strict mounted HTTP 401/403/200 (offline reachability only)', async () => {
+  const specs = Object.entries(DESTINATION_ID_ROUTE_MATRIX).filter(([, spec]) => spec.expectedSuccessStatus === 200);
+  assert.equal(specs.length, 14);
+  const allDests = NAVIGATION_MANIFEST.flatMap((m) => m.destinations);
+  const indexSrc = fs.readFileSync(path.join(ROOT, 'server/index.ts'), 'utf8');
+  const srv = await setupAuditServer();
+  try {
+    for (const [id, spec] of specs) {
+      const dest = allDests.find((d) => d.id === id);
+      assert.ok(dest, id);
+      assert.equal(dest.deliveryStatus, 'INTEGRATION_PENDING');
+      const finding = await auditSpec(dest, spec, indexSrc, new Map(), srv.baseUrl, srv.tokens);
+      assert.deepEqual(finding.gaps, [], id);
+    }
+  } finally {
+    await srv.close();
+  }
 });

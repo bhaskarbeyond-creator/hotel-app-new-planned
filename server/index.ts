@@ -106,6 +106,8 @@ import { handleV4FinalWorkerOpsRequest } from './v4FinalWorkerOpsApi';
 import { handleV4FinalAdminOpsRequest } from './v4FinalAdminOpsApi';
 import { handleV4FinalAgencyOpsRequest } from './v4FinalAgencyOpsApi';
 import { handleV4FinalBuyerOpsRequest } from './v4FinalBuyerOpsApi';
+import { handlePendingBuyerRequest } from './v4PendingBuyerApi';
+import { handlePendingWorkerRequest } from './v4PendingWorkerApi';
 import { handleStandbyCalloutsRequest } from './standbyCalloutsApi';
 import { handleGovernanceSettingsRequest } from './governanceSettingsApi';
 import { createGm25Runtime, type Gm25BootstrapPoolLike } from './gm25/gm25Bootstrap';
@@ -1171,6 +1173,19 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
           await handleStandbyCalloutsRequest(req, res, { pool: activePgPool, productApiCtx, txRole: 'app_runtime' })) return;
       if (url.startsWith('/api/v1/governance-settings/') &&
           await handleGovernanceSettingsRequest(req, res, { pool: activePgPool, productApiCtx, txRole: 'app_runtime' })) return;
+
+      // Backend-only pending read models. Do not promote manifest/UI verification status.
+      if (url.startsWith('/api/v1/pending/buyer/') || url.startsWith('/api/v1/pending/worker/')) {
+        const authenticate = async (request: IncomingMessage) => {
+          const auth = await authenticateProductRequest(request, productApiCtx);
+          return auth.ok
+            ? { ok: true as const, principal: { userId: auth.claims.sub, tenantId: auth.claims.tenantId, role: auth.claims.role } }
+            : { ok: false as const, status: auth.status };
+        };
+        const deps = { pool: activePgPool, authenticate, txRole: 'app_runtime' as const };
+        if (url.startsWith('/api/v1/pending/buyer/') && await handlePendingBuyerRequest(req, res, deps)) return;
+        if (url.startsWith('/api/v1/pending/worker/') && await handlePendingWorkerRequest(req, res, deps)) return;
+      }
 
       if (url.startsWith('/api/v1/') && (await handleProductApiRequest(req, res, productApiCtx))) {
         return;

@@ -1,0 +1,453 @@
+/**
+ * AtithiOps V4 — live PostgreSQL 16 proof for all 8 `server/v4PendingAgencyApi.ts` routes.
+ *
+ * Gate: DATABASE_URL (app_runtime pool, non-superuser, FORCE RLS applies).
+ *       MIGRATION_DATABASE_URL (owner) seeds fixtures; falls back to DATABASE_URL.
+ * Skipped when DATABASE_URL is unset, so offline `npm test` stays hermetic.
+ *
+ * Every route is executed through the real handler against the real schema, with
+ * `SET LOCAL ROLE app_runtime` + `set_config('app.tenant_id')` inside each transaction.
+ */
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { createPgPool, withTenantTx } from './db';
+import {
+  handlePendingAgencyRequest,
+  type PendingAgencyPool,
+  type PendingAgencyPrincipal,
+} from './v4PendingAgencyApi';
+
+const APP_URL = process.env.DATABASE_URL?.trim() || '';
+const OWNER_URL = process.env.MIGRATION_DATABASE_URL?.trim() || APP_URL;
+const SKIP = APP_URL ? false : 'DATABASE_URL not set (requires live PG16)';
+
+const uuid = () => crypto.randomUUID();
+const ROUTES = {
+  board: { path: '/api/v1/pending/agency/dispatch/board', id: 'agency.dispatch.board' },
+  transport: { path: '/api/v1/pending/agency/dispatch/transport', id: 'agency.dispatch.transport' },
+  reports: { path: '/api/v1/pending/agency/dispatch/reports', id: 'agency.dispatch.reports' },
+  pfEsic: { path: '/api/v1/pending/agency/vault/pf-esic', id: 'agency.vault.pf-esic' },
+  licences: { path: '/api/v1/pending/agency/vault/licences', id: 'agency.vault.licences' },
+  insurance: { path: '/api/v1/pending/agency/vault/insurance', id: 'agency.vault.insurance' },
+  settlements: { path: '/api/v1/pending/agency/settlements/summary', id: 'agency.settlements.summary' },
+  vendorDocs: { path: '/api/v1/pending/admin/compliance/vendor-docs', id: 'admin.compliance.vendor-docs' },
+} as const;
+
+interface Fixture {
+  tenantA: string;
+  tenantB: string;
+  adminA: string;
+  agencyA: string;
+  agencyOther: string;
+  buyerA: string;
+  workerA: string;
+  adminB: string;
+  agencyB: string;
+  bookings: string[]; // tenant A bookings, both assigned to agencyA
+  bookingOtherAgency: string; // tenant A booking with no agencyA assignment
+  bookingB: string; // tenant B booking
+  alerts: string[]; // tenant A shift alerts on workerA
+  alertOther: string; // tenant A alert on a worker not assigned to agencyA
+  reports: string[]; // tenant A report revisions submitted by agencyA
+  docs: { id: string; type: string; agency: string }[];
+  invoices: string[]; // tenant A gst invoices for agencyA
+  invoiceBig: string; // paise above Number.MAX_SAFE_INTEGER
+  docB: string; // tenant B compliance doc
+}
+
+let owner: ReturnType<typeof createPgPool> | undefined;
+let app: ReturnType<typeof createPgPool> | undefined;
+let f: Fixture;
+
+const PWD = 'scrypt$pg16$agency';
+const EXPIRY_FUTURE = '2030-06-30';
+const EXPIRY_PAST = '2020-01-31';
+
+async function seedUser(
+  pool: ReturnType<typeof createPgPool>,
+  tenant: string,
+  id: string,
+  role: string,
+  label: string
+) {
+  await pool.query(
+    `INSERT INTO atithi_product_v1.users (tenant_id, id, email, role, display_name, password_hash)
+     VALUES ($1,$2,$3,$4,$5,$6)`,
+    [tenant, id, `${label}-${id.slice(0, 8)}@pg16.test`, role, label, PWD]
+  );
+}
+
+async function seed(pool: ReturnType<typeof createPgPool>): Promise<Fixture> {
+  const fx: Fixture = {
+    tenantA: uuid(),
+    tenantB: uuid(),
+    adminA: uuid(),
+    agencyA: uuid(),
+    agencyOther: uuid(),
+    buyerA: uuid(),
+    workerA: uuid(),
+    adminB: uuid(),
+    agencyB: uuid(),
+    bookings: [uuid(), uuid()],
+    bookingOtherAgency: uuid(),
+    bookingB: uuid(),
+    alerts: [uuid(), uuid()],
+    alertOther: uuid(),
+    reports: [uuid(), uuid()],
+    docs: [],
+    invoices: [uuid(), uuid()],
+    invoiceBig: uuid(),
+    docB: uuid(),
+  };
+  const refOf = (n: number) => `PG-${(0xa0 + n).toString(16).toUpperCase()}${n}AB`;
+  // [type, agency, expiry, status] — two docs per vault category so cursor paging is exercised.
+  const docSpecs: [string, string, string, string][] = [
+    ['LABOUR_LICENSE', fx.agencyA, EXPIRY_FUTURE, 'VERIFIED'],
+    ['GST_REG', fx.agencyA, EXPIRY_PAST, 'VERIFIED'],
+    ['FSSAI', fx.agencyA, EXPIRY_FUTURE, 'PENDING'],
+    ['POLICE_VERIFICATION', fx.agencyA, EXPIRY_FUTURE, 'PENDING'],
+    ['INSURANCE', fx.agencyA, EXPIRY_FUTURE, 'VERIFIED'],
+    ['INSURANCE', fx.agencyA, EXPIRY_PAST, 'PENDING'],
+    ['LABOUR_LICENSE', fx.agencyOther, EXPIRY_FUTURE, 'VERIFIED'],
+  ];
+
+  // Tenant A — owner seeds under the tenant GUC so FORCE RLS WITH CHECK is satisfied.
+  await withTenantTx(pool, { tenantId: fx.tenantA }, async (c) => {
+    await seedUser(c as never, fx.tenantA, fx.adminA, 'ADMIN', 'admin-a');
+    await seedUser(c as never, fx.tenantA, fx.agencyA, 'AGENCY', 'agency-a');
+    await seedUser(c as never, fx.tenantA, fx.agencyOther, 'AGENCY', 'agency-other');
+    await seedUser(c as never, fx.tenantA, fx.buyerA, 'BUYER', 'buyer-a');
+    await seedUser(c as never, fx.tenantA, fx.workerA, 'WORKER', 'worker-a');
+
+    for (const [i, bookingId] of fx.bookings.entries()) {
+      // Distinct days: the same worker cannot hold overlapping shifts (excl_worker_no_overlapping_shift).
+      const starts = `2027-02-0${1 + i * 4}T09:00:00Z`;
+      const ends = `2027-02-0${1 + i * 4}T17:00:00Z`;
+      await c.query(
+        `INSERT INTO atithi_product_v1.bookings
+           (tenant_id, id, buyer_user_id, agency_tenant_id, property_id, title, role_code, headcount,
+            starts_at, ends_at, status, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,'WAITER',$7,$8,$9,'ALLOCATED', now() - make_interval(mins => $10))`,
+        [
+          fx.tenantA,
+          bookingId,
+          fx.buyerA,
+          fx.tenantA,
+          uuid(),
+          `Dispatch booking ${i + 1}`,
+          5 + i,
+          starts,
+          ends,
+          10 + i,
+        ]
+      );
+      await c.query(
+        `INSERT INTO atithi_product_v1.worker_shift_assignments
+           (id, tenant_id, booking_id, agency_user_id, worker_user_id, shift_start, shift_end, status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'CONFIRMED')`,
+        [uuid(), fx.tenantA, bookingId, fx.agencyA, fx.workerA, starts, ends]
+      );
+    }
+    await c.query(
+      `INSERT INTO atithi_product_v1.bookings
+         (tenant_id, id, buyer_user_id, agency_tenant_id, property_id, title, role_code, headcount,
+          starts_at, ends_at, status)
+       VALUES ($1,$2,$3,NULL,$4,'Unrelated booking','CHEF',2,'2027-02-02T09:00:00Z','2027-02-02T12:00:00Z','OPEN')`,
+      [fx.tenantA, fx.bookingOtherAgency, fx.buyerA, uuid()]
+    );
+
+    for (const [i, alertId] of fx.alerts.entries()) {
+      await c.query(
+        `INSERT INTO atithi_product_v1.shift_alerts
+           (tenant_id, id, worker_user_id, created_by_user_id, shift_ref, alert_type, eta_minutes, status)
+         VALUES ($1,$2,$3,$4,$5,'RUNNING_LATE',$6,'OPEN')`,
+        [fx.tenantA, alertId, fx.workerA, fx.workerA, `SHIFT-${i + 1}`, 15 + i]
+      );
+    }
+    await c.query(
+      `INSERT INTO atithi_product_v1.shift_alerts
+         (tenant_id, id, worker_user_id, created_by_user_id, shift_ref, alert_type, status)
+       VALUES ($1,$2,$3,$3,'SHIFT-OTHER','CANNOT_MAKE_IT','OPEN')`,
+      [fx.tenantA, fx.alertOther, fx.adminA]
+    );
+
+    for (const [i, reportId] of fx.reports.entries()) {
+      await c.query(
+        `INSERT INTO atithi_product_v1.report_revisions
+           (tenant_id, id, booking_id, revision_no, submitted_by, verified_headcount, status, notes)
+         VALUES ($1,$2,$3,1,$4,$5,'SUBMITTED','pg16')`,
+        [fx.tenantA, reportId, fx.bookings[i], fx.agencyA, 5 + i]
+      );
+    }
+
+    for (const [i, [type, agency, expiry, status]] of docSpecs.entries()) {
+      const id = uuid();
+      fx.docs.push({ id, type, agency });
+      await c.query(
+        `INSERT INTO atithi_product_v1.agency_compliance_docs
+           (id, tenant_id, agency_user_id, doc_type, ref_masked, expiry_date, status, submitted_by_user_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$3)`,
+        [id, fx.tenantA, agency, type, refOf(i), expiry, status]
+      );
+    }
+    // One reviewed doc: latest review decides the resolved decision for the vault row.
+    await c.query(
+      `INSERT INTO atithi_product_v1.agency_compliance_doc_reviews
+         (tenant_id, doc_id, decision, reviewer_user_id, review_note)
+       VALUES ($1,$2,'VERIFIED',$3,'pg16 review')`,
+      [fx.tenantA, fx.docs[0].id, fx.adminA]
+    );
+
+    const invoices: [string, bigint, bigint, string][] = [
+      [fx.invoices[0], 100000n, 18000n, 'PG16-0001'],
+      [fx.invoices[1], 250050n, 45009n, 'PG16-0002'],
+    ];
+    for (const [id, taxable, gst, number] of invoices) {
+      await c.query(
+        `INSERT INTO atithi_product_v1.gst_invoices
+           (id, tenant_id, booking_id, org_user_id, fy_code, invoice_number, taxable_paise, gst_paise,
+            total_paise, sac_code, issue_date, gst_rate_bps)
+         VALUES ($1,$2,$3,$4,'26-27',$5,$6,$7,$8,'998519','2027-01-10',1800)`,
+        [id, fx.tenantA, fx.bookings[0], fx.agencyA, number, taxable, gst, taxable + gst]
+      );
+    }
+    // Precision proof: taxable above 2^53 must round-trip exactly as a string.
+    const bigTaxable = 9007199254740993n;
+    await c.query(
+      `INSERT INTO atithi_product_v1.gst_invoices
+         (id, tenant_id, booking_id, org_user_id, fy_code, invoice_number, taxable_paise, gst_paise,
+          total_paise, sac_code, issue_date, gst_rate_bps)
+       VALUES ($1,$2,$3,$4,'26-27','PG16-BIG',$5,0,$5,'998519','2027-01-11',0)`,
+      [fx.invoiceBig, fx.tenantA, fx.bookings[1], fx.agencyA, bigTaxable]
+    );
+  });
+
+  // Tenant B — isolation target.
+  await withTenantTx(pool, { tenantId: fx.tenantB }, async (c) => {
+    await seedUser(c as never, fx.tenantB, fx.adminB, 'ADMIN', 'admin-b');
+    await seedUser(c as never, fx.tenantB, fx.agencyB, 'AGENCY', 'agency-b');
+    await c.query(
+      `INSERT INTO atithi_product_v1.bookings
+         (tenant_id, id, buyer_user_id, agency_tenant_id, property_id, title, role_code, headcount,
+          starts_at, ends_at, status)
+       VALUES ($1,$2,$3,$1,$4,'Tenant B booking','WAITER',3,'2027-02-03T09:00:00Z','2027-02-03T12:00:00Z','OPEN')`,
+      [fx.tenantB, fx.bookingB, fx.adminB, uuid()]
+    );
+    await c.query(
+      `INSERT INTO atithi_product_v1.agency_compliance_docs
+         (id, tenant_id, agency_user_id, doc_type, ref_masked, expiry_date, status)
+       VALUES ($1,$2,$3,'INSURANCE','PG-B0B0AB',$4,'VERIFIED')`,
+      [fx.docB, fx.tenantB, fx.agencyB, EXPIRY_FUTURE]
+    );
+  });
+  return fx;
+}
+
+interface Captured {
+  status: number;
+  body: { ok?: boolean; code?: string; data?: Record<string, unknown> };
+}
+
+/** Drives the real handler over HTTP with a fixed verified principal. */
+async function call(
+  principal: PendingAgencyPrincipal,
+  pathWithQuery: string
+): Promise<Captured> {
+  const deps = {
+    authenticate: async () => ({ ok: true as const, principal }),
+    pool: app as unknown as PendingAgencyPool,
+    txRole: 'app_runtime' as const,
+  };
+  const server = http.createServer(async (req, res) => {
+    const handled = await handlePendingAgencyRequest(req, res, deps);
+    if (!handled) {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const { port } = server.address() as AddressInfo;
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}${pathWithQuery}`);
+    const text = await r.text();
+    return { status: r.status, body: JSON.parse(text) as Captured['body'] };
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      server.close((err) => (err ? reject(err) : resolve()))
+    );
+  }
+}
+
+const agencyPrincipal = (): PendingAgencyPrincipal => ({
+  userId: f.agencyA,
+  tenantId: f.tenantA,
+  role: 'AGENCY',
+});
+const adminPrincipal = (): PendingAgencyPrincipal => ({
+  userId: f.adminA,
+  tenantId: f.tenantA,
+  role: 'ADMIN',
+});
+
+type Item = { id: string };
+const itemsOf = (c: Captured): Item[] => (c.body.data?.items as Item[]) ?? [];
+
+before(async () => {
+  if (SKIP) return;
+  owner = createPgPool({ connectionString: OWNER_URL });
+  app = createPgPool({ connectionString: APP_URL });
+  f = await seed(owner);
+});
+
+after(async () => {
+  await app?.end();
+  await owner?.end();
+});
+
+test('[PENDING-AGENCY-PG16-01] Runtime pool is app_runtime, non-superuser, non-BYPASSRLS', { skip: SKIP }, async () => {
+  const r = await app!.query(
+    `SELECT current_user AS u, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user`
+  );
+  assert.equal(r.rows[0].u, 'app_runtime');
+  assert.equal(r.rows[0].rolsuper, false);
+  assert.equal(r.rows[0].rolbypassrls, false);
+});
+
+test('[PENDING-AGENCY-PG16-02] AGENCY dispatch board executes and is scoped to the agency assignments', { skip: SKIP }, async () => {
+  const c = await call(agencyPrincipal(), ROUTES.board.path + '?limit=10');
+  assert.equal(c.status, 200, JSON.stringify(c.body));
+  assert.equal(c.body.data?.destinationId, ROUTES.board.id);
+  const ids = itemsOf(c).map((i) => i.id);
+  assert.ok(f.bookings.every((b) => ids.includes(b)), 'both assigned bookings visible');
+  assert.ok(!ids.includes(f.bookingOtherAgency), 'unassigned booking hidden from agency');
+  assert.ok(!ids.includes(f.bookingB), 'tenant B booking never leaks');
+  const row = itemsOf(c).find((i) => i.id === f.bookings[0]) as unknown as Record<string, unknown>;
+  assert.equal(row.allocatedCount, 1, 'allocated count from worker_shift_assignments');
+});
+
+test('[PENDING-AGENCY-PG16-03] AGENCY dispatch transport executes and returns only own-worker alerts', { skip: SKIP }, async () => {
+  const c = await call(agencyPrincipal(), ROUTES.transport.path + '?limit=10');
+  assert.equal(c.status, 200, JSON.stringify(c.body));
+  const ids = itemsOf(c).map((i) => i.id);
+  assert.ok(f.alerts.every((a) => ids.includes(a)));
+  assert.ok(!ids.includes(f.alertOther), 'alert on unassigned worker hidden');
+});
+
+test('[PENDING-AGENCY-PG16-04] AGENCY dispatch reports executes and joins bookings for titles', { skip: SKIP }, async () => {
+  const c = await call(agencyPrincipal(), ROUTES.reports.path + '?limit=10');
+  assert.equal(c.status, 200, JSON.stringify(c.body));
+  const items = itemsOf(c) as unknown as Record<string, unknown>[];
+  assert.ok(f.reports.every((r) => items.some((i) => i.id === r)));
+  assert.ok(items.every((i) => typeof i.bookingTitle === 'string' && (i.bookingTitle as string).length > 0));
+});
+
+test('[PENDING-AGENCY-PG16-05] AGENCY vault PF/ESIC, licences, insurance each return only their doc types and own docs', { skip: SKIP }, async () => {
+  const pf = await call(agencyPrincipal(), ROUTES.pfEsic.path + '?limit=10');
+  const lic = await call(agencyPrincipal(), ROUTES.licences.path + '?limit=10');
+  const ins = await call(agencyPrincipal(), ROUTES.insurance.path + '?limit=10');
+  for (const c of [pf, lic, ins]) assert.equal(c.status, 200, JSON.stringify(c.body));
+  const expect = (types: string[]) =>
+    f.docs
+      .filter((d) => d.agency === f.agencyA && types.includes(d.type))
+      .map((d) => d.id)
+      .sort();
+  const ids = (c: Captured) => itemsOf(c).map((i) => i.id).sort();
+  assert.deepEqual(ids(pf), expect(['LABOUR_LICENSE', 'GST_REG']));
+  assert.deepEqual(ids(lic), expect(['LABOUR_LICENSE', 'FSSAI', 'POLICE_VERIFICATION']));
+  assert.deepEqual(ids(ins), expect(['INSURANCE']));
+  assert.ok(!ids(pf).includes(f.docs[6].id), 'other agency doc hidden');
+  const reviewed = itemsOf(pf).find((i) => i.id === f.docs[0].id) as unknown as Record<string, unknown>;
+  assert.equal(reviewed.latestReviewDecision, 'VERIFIED');
+  assert.equal(typeof reviewed.validityStatus, 'string');
+});
+
+test('[PENDING-AGENCY-PG16-06] AGENCY settlements summary returns exact BigInt paise totals and ₹0 worker fee', { skip: SKIP }, async () => {
+  const c = await call(agencyPrincipal(), ROUTES.settlements.path + '?limit=10');
+  assert.equal(c.status, 200, JSON.stringify(c.body));
+  assert.equal(c.body.data?.workerFeePaise, '0');
+  const items = itemsOf(c) as unknown as Record<string, unknown>[];
+  assert.deepEqual(items.map((i) => i.id).sort(), [...f.invoices, f.invoiceBig].sort());
+  const big = items.find((i) => i.id === f.invoiceBig)!;
+  assert.equal(big.taxablePaise, '9007199254740993', 'no precision loss above MAX_SAFE_INTEGER');
+  assert.equal(big.workerFeePaise, '0');
+  const summary = c.body.data?.summary as Record<string, string>;
+  assert.equal(summary.taxablePaiseTotal, (100000n + 250050n + 9007199254740993n).toString(10));
+  assert.equal(summary.gstPaiseTotal, (18000n + 45009n).toString(10));
+  assert.equal(summary.workerFeePaiseTotal, '0');
+});
+
+test('[PENDING-AGENCY-PG16-07] ADMIN vendor-docs executes tenant-wide and AGENCY is denied', { skip: SKIP }, async () => {
+  const c = await call(adminPrincipal(), ROUTES.vendorDocs.path + '?limit=100');
+  assert.equal(c.status, 200, JSON.stringify(c.body));
+  const ids = itemsOf(c).map((i) => i.id);
+  assert.ok(f.docs.every((d) => ids.includes(d.id)), 'admin sees every tenant A doc');
+  assert.ok(!ids.includes(f.docB), 'tenant B doc never leaks to tenant A admin');
+  const denied = await call(agencyPrincipal(), ROUTES.vendorDocs.path);
+  assert.equal(denied.status, 403);
+});
+
+test('[PENDING-AGENCY-PG16-08] Tenant B admin sees only tenant B data on every route it may call', { skip: SKIP }, async () => {
+  const adminB: PendingAgencyPrincipal = { userId: f.adminB, tenantId: f.tenantB, role: 'ADMIN' };
+  const c = await call(adminB, ROUTES.vendorDocs.path + '?limit=100');
+  assert.equal(c.status, 200, JSON.stringify(c.body));
+  assert.deepEqual(itemsOf(c).map((i) => i.id), [f.docB]);
+  const board = await call(adminB, ROUTES.board.path + '?limit=100');
+  assert.equal(board.status, 200, JSON.stringify(board.body));
+  assert.deepEqual(itemsOf(board).map((i) => i.id), [f.bookingB]);
+});
+
+test('[PENDING-AGENCY-PG16-09] Keyset cursor paging executes on all 8 routes with correct parameter binding', { skip: SKIP }, async () => {
+  const cases: [string, PendingAgencyPrincipal, string][] = [
+    [ROUTES.board.path, agencyPrincipal(), 'board'],
+    [ROUTES.transport.path, agencyPrincipal(), 'transport'],
+    [ROUTES.reports.path, agencyPrincipal(), 'reports'],
+    [ROUTES.pfEsic.path, agencyPrincipal(), 'pf-esic'],
+    [ROUTES.licences.path, agencyPrincipal(), 'licences'],
+    [ROUTES.insurance.path, agencyPrincipal(), 'insurance'],
+    [ROUTES.settlements.path, agencyPrincipal(), 'settlements'],
+    [ROUTES.vendorDocs.path, adminPrincipal(), 'vendor-docs'],
+  ];
+  for (const [p, principal, label] of cases) {
+    const first = await call(principal, `${p}?limit=1`);
+    assert.equal(first.status, 200, `${label} page 1: ${JSON.stringify(first.body)}`);
+    const page1 = itemsOf(first);
+    assert.equal(page1.length, 1, `${label} page 1 size`);
+    assert.equal(first.body.data?.hasMore, true, `${label} has more rows`);
+    const cursor = first.body.data?.nextCursor as string;
+    assert.ok(cursor, `${label} nextCursor issued`);
+    const second = await call(principal, `${p}?limit=1&cursor=${encodeURIComponent(cursor)}`);
+    assert.equal(second.status, 200, `${label} page 2: ${JSON.stringify(second.body)}`);
+    const page2 = itemsOf(second);
+    assert.equal(page2.length, 1, `${label} page 2 size`);
+    assert.notEqual(page2[0].id, page1[0].id, `${label} cursor advances`);
+  }
+});
+
+test('[PENDING-AGENCY-PG16-10] Cross-route cursor replay is rejected before SQL runs', { skip: SKIP }, async () => {
+  const first = await call(agencyPrincipal(), `${ROUTES.board.path}?limit=1`);
+  const cursor = first.body.data?.nextCursor as string;
+  assert.ok(cursor);
+  const replay = await call(agencyPrincipal(), `${ROUTES.transport.path}?limit=1&cursor=${encodeURIComponent(cursor)}`);
+  assert.equal(replay.status, 400);
+  assert.equal(replay.body.code, 'INVALID_CURSOR');
+});
+
+test('[PENDING-AGENCY-PG16-11] Database rows stay restricted: app_runtime sees no cross-tenant rows when tenant GUC is unset', { skip: SKIP }, async () => {
+  const client = await app!.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SET LOCAL ROLE app_runtime');
+    await client.query(`SELECT set_config('app.tenant_id', $1, true)`, [f.tenantB]);
+    const r = await client.query(
+      `SELECT COUNT(*)::int AS n FROM atithi_product_v1.agency_compliance_docs WHERE tenant_id = $1`,
+      [f.tenantA]
+    );
+    await client.query('COMMIT');
+    assert.equal(r.rows[0].n, 0, 'RLS hides tenant A docs from tenant B context');
+  } finally {
+    client.release();
+  }
+});
