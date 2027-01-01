@@ -200,11 +200,12 @@ function neutralizeFormulaCell(raw: string): {
   value: string;
   neutralized: boolean;
 } {
-  if (FORMULA_PREFIX_REGEX.test(raw)) {
-    const cleaned = raw.replace(CONTROL_CHAR_EXCEPT_NL_REGEX, ' ').trim();
+  // Clean first, then test: spreadsheets ignore leading spaces and control characters when
+  // deciding whether a cell is a formula, so the prefix test must see the same text they will.
+  const cleaned = raw.replace(CONTROL_CHAR_EXCEPT_NL_REGEX, ' ').trim();
+  if (FORMULA_PREFIX_REGEX.test(cleaned)) {
     return { value: `'${cleaned}`, neutralized: true };
   }
-  const cleaned = raw.replace(CONTROL_CHAR_EXCEPT_NL_REGEX, ' ').trim();
   return { value: cleaned, neutralized: false };
 }
 

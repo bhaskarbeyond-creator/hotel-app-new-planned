@@ -262,3 +262,42 @@ test('[V4-OCS-10] Emits deterministic SHA-256 batchReceiptSha256 across equivale
   assert.equal(batchA.batchReceiptSha256, batchB.batchReceiptSha256);
   assert.notEqual(batchA.batchReceiptSha256, batchC.batchReceiptSha256);
 });
+
+// ---------------------------------------------------------------------------
+// Turn 9 audit R-tests: existing-record dedupe must be tenant-scoped
+// ---------------------------------------------------------------------------
+import { test as rTest } from 'node:test';
+
+function rOfflineEvent(over: Record<string, unknown> = {}): any {
+  return {
+    clientEventId: 'evt-r-00001', tenantId: 'tenant-A', venueId: 'venue-r-001', shiftId: 'shift-r-001',
+    workerRef: 'worker-r-001', actorRole: 'WORKER', eventKind: 'CHECK_IN', sequenceNo: 1,
+    capturedAtUtc: '2027-01-01T09:00:00Z', geofenceVerifiedLocally: true, ...over,
+  };
+}
+
+rTest('[V4-OFF-R1] A record from another tenant with the same clientEventId does not block tenant A event', () => {
+  const result = processOfflineCheckinSyncBatch({
+    tenantId: 'tenant-A', serverNowUtc: '2027-01-01T09:05:00Z', strictRejectRawGps: true,
+    events: [rOfflineEvent()],
+    existingRecords: [{
+      clientEventId: 'evt-r-00001', tenantId: 'tenant-B', workerRef: 'worker-r-009', shiftId: 'shift-r-009',
+      payloadHashSha256: 'f'.repeat(64), sequenceNo: 7,
+    }],
+  } as never);
+  assert.equal(result.outcomes[0].status, 'APPLIED');
+  assert.equal(result.conflictCount, 0);
+  assert.equal(result.appliedCount, 1);
+});
+
+rTest('[V4-OFF-R2] Regression: same-tenant existing record with a different payload still CONFLICT_FLAGGED', () => {
+  const result = processOfflineCheckinSyncBatch({
+    tenantId: 'tenant-A', serverNowUtc: '2027-01-01T09:05:00Z', strictRejectRawGps: true,
+    events: [rOfflineEvent()],
+    existingRecords: [{
+      clientEventId: 'evt-r-00001', tenantId: 'tenant-A', workerRef: 'worker-r-001', shiftId: 'shift-r-001',
+      payloadHashSha256: 'e'.repeat(64), sequenceNo: 1,
+    }],
+  } as never);
+  assert.equal(result.outcomes[0].status, 'CONFLICT_FLAGGED');
+});

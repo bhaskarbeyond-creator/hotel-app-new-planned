@@ -97,6 +97,7 @@ test('[V4-QRC-02] Permits +-1 rotation window skew when allowOneStepSkew=true an
     stepSec: 60,
     allowOneStepSkew: true,
     signingSecret: secret,
+    consumedNonces: new Set<string>(),
   });
   assert.equal(withSkew.accepted, true);
 
@@ -454,4 +455,26 @@ test('[V4-QRC-10] Emits deterministic SHA-256 scanReceiptSha256 across equivalen
 
   assert.match(a.scanReceiptSha256, /^[0-9a-f]{64}$/);
   assert.equal(a.scanReceiptSha256, b.scanReceiptSha256);
+});
+
+// ---------------------------------------------------------------------------
+// Turn 9 audit R-test: single-use nonce is fail-closed when no replay store is supplied
+// ---------------------------------------------------------------------------
+import { test as rTest } from 'node:test';
+
+rTest('[V4-QR-R1] A scan without a consumedNonces store is rejected (single-use cannot fail open)', () => {
+  const secret = runtimeSecret();
+  const nowUtc = '2027-01-01T09:00:10Z';
+  const issued = issueDynamicQrToken({
+    tenantId: 'tenant-r', venueId: 'venue-r', shiftId: 'shift-r', nonce: 'nonce-r-0001-abcdef',
+    stepSec: 30, signingSecret: secret, nowUtc,
+  } as never);
+  const receipt = verifyDynamicQrScan({
+    token: issued.token as never,
+    expectedTenantId: 'tenant-r', expectedVenueId: 'venue-r', expectedShiftId: 'shift-r',
+    scannerId: 'scanner-r-1', scannerRole: 'WORKER', nowUtc, stepSec: 30,
+    allowOneStepSkew: false, signingSecret: secret,
+  } as never);
+  assert.equal(receipt.accepted, false);
+  assert.equal(receipt.reasonCode, 'INVALID_POLICY_CONFIG');
 });

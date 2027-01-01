@@ -271,3 +271,54 @@ test('10. Deterministic SHA-256 dispute receipt hash matches identical calls and
   assert.equal(r1.disputeReceiptSha256, r2.disputeReceiptSha256);
   assert.notEqual(r1.disputeReceiptSha256, r3.disputeReceiptSha256);
 });
+
+// ---------------------------------------------------------------------------
+// Turn 9 audit R-tests
+// ---------------------------------------------------------------------------
+import { test as rTest } from 'node:test';
+
+const R_HASH = 'b'.repeat(64);
+function rDisputeInput(over: Record<string, unknown> = {}): any {
+  return {
+    disputeId: 'dispute-r-1', shiftId: 'shift-r-1', workerRefId: 'worker-r-1',
+    currentState: 'OPEN', targetState: 'AGENCY_REVIEW',
+    makerRole: 'AGENCY', checkerRole: 'BUYER', makerUserId: 'user-maker-1', checkerUserId: 'user-checker-1',
+    checkerMfaVerified: false,
+    shiftEndUtcIso: '2027-01-01T10:00:00Z', filedAtUtcIso: '2027-01-01T11:00:00Z', transitionedAtUtcIso: '2027-01-01T12:00:00Z',
+    claimedMinutes: 240, proposedApprovedMinutes: 240, hourlyRatePaise: 10000n, evidenceSha256: R_HASH,
+    ...over,
+  };
+}
+
+rTest('[V4-DSP-R1] Maker-checker compares NFKC identities: a fullwidth homoglyph checker cannot bypass MAKER_CHECKER_VIOLATION', () => {
+  const input = rDisputeInput({
+    currentState: 'EVIDENCE_SUBMITTED', targetState: 'RESOLVED_PAID',
+    checkerRole: 'AGENCY', makerUserId: 'user-maker-1', checkerUserId: '\uFF55\uFF53\uFF45\uFF52-maker-1',
+    proposedApprovedMinutes: 180,
+  });
+  assert.throws(() => transitionAttendanceDispute(input), (err: any) => err.code === 'MAKER_CHECKER_VIOLATION');
+});
+
+rTest('[V4-DSP-R2] Metadata containing receipt delimiters (comma or equals) is rejected, so two metadata maps cannot share a receipt digest', () => {
+  assert.throws(
+    () => transitionAttendanceDispute(rDisputeInput({ metadata: { x: '1,y=2' } })),
+    (err: any) => err.code === 'INVALID_IDENTIFIER'
+  );
+});
+
+rTest('[V4-DSP-R3] Wage reduction with a BUYER checker (non-BUYER maker) is blocked: AGENCY or ADMIN review is required', () => {
+  const input = rDisputeInput({
+    currentState: 'EVIDENCE_SUBMITTED', targetState: 'RESOLVED_PAID',
+    makerRole: 'AGENCY', checkerRole: 'BUYER', proposedApprovedMinutes: 180,
+  });
+  assert.throws(() => transitionAttendanceDispute(input), (err: any) => err.code === 'UNILATERAL_BUYER_CUT_BLOCKED');
+});
+
+rTest('[V4-DSP-R4] Regression: AGENCY checker on an evidenced wage reduction is still ALLOWED', () => {
+  const input = rDisputeInput({
+    currentState: 'EVIDENCE_SUBMITTED', targetState: 'RESOLVED_PAID',
+    makerRole: 'BUYER', checkerRole: 'AGENCY', proposedApprovedMinutes: 180,
+  });
+  const result = transitionAttendanceDispute(input);
+  assert.equal(result.payoutDeltaPaise < 0n, true);
+});

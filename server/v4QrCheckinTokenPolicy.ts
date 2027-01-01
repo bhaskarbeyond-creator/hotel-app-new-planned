@@ -425,14 +425,17 @@ export function verifyDynamicQrScan(input: VerifyQrScanInput): QrScanReceipt {
     return safeFail('STEP_WINDOW_EXPIRED', 'Dynamic QR rotation window expired', ctx);
   }
 
+  // Single-use is a security control: without a replay store a valid token could be accepted indefinitely.
+  if (!(input.consumedNonces instanceof Set)) {
+    return safeFail('INVALID_POLICY_CONFIG', 'consumedNonces single-use store is required for QR verification', ctx);
+  }
+
   const nonceCacheKey = `${tokenTenantId}|${tokenShiftId}|${stepIndex}|${tokenNonce}`;
-  if (input.consumedNonces && input.consumedNonces.has(nonceCacheKey)) {
+  if (input.consumedNonces.has(nonceCacheKey)) {
     return safeFail('NONCE_REPLAYED', 'Single-use QR check-in nonce has already been consumed', ctx);
   }
 
-  if (input.consumedNonces) {
-    input.consumedNonces.add(nonceCacheKey);
-  }
+  input.consumedNonces.add(nonceCacheKey);
 
   return buildScanReceipt({
     accepted: true,

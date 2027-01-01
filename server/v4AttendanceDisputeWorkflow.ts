@@ -251,6 +251,13 @@ function sanitizeMetadata(
     }
     const cleanKey = assertCleanId(key, 'metadata key');
     const cleanVal = assertCleanId(dict[key], `metadata[${cleanKey}]`);
+    // ',' and '=' are delimiters in the receipt canonical form. Allowing them lets distinct maps collide.
+    if (/[,=]/.test(cleanKey) || /[,=]/.test(cleanVal)) {
+      throw new AttendanceDisputeError(
+        'INVALID_IDENTIFIER',
+        `metadata[${cleanKey}] must not contain receipt delimiters ',' or '='.`
+      );
+    }
     safe.set(cleanKey, cleanVal);
   }
   return safe;
@@ -395,10 +402,18 @@ export function transitionAttendanceDispute(
         'Unilateral BUYER wage cuts are prohibited; independent AGENCY or ADMIN review is required.'
       );
     }
+    // Wage reductions need independent AGENCY or ADMIN review, whatever the maker's role.
+    if (checkerRole !== 'AGENCY' && checkerRole !== 'ADMIN') {
+      throw new AttendanceDisputeError(
+        'UNILATERAL_BUYER_CUT_BLOCKED',
+        'Wage reductions require AGENCY or ADMIN checker review; BUYER checker approval is not sufficient.'
+      );
+    }
   }
 
   if (isResolving || isWageReduction) {
-    if (makerUserId.toLowerCase() === checkerUserId.toLowerCase()) {
+    // NFKC before case-folding so compatibility forms cannot pass as a distinct checker identity.
+    if (makerUserId.normalize('NFKC').toLowerCase() === checkerUserId.normalize('NFKC').toLowerCase()) {
       throw new AttendanceDisputeError(
         'MAKER_CHECKER_VIOLATION',
         'Dual-control invariant violated: makerUserId and checkerUserId must differ.'

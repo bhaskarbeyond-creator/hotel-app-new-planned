@@ -275,3 +275,35 @@ test('10. Report SHA-256 digest is deterministic and changes when routes change'
   assert.equal(r1.reportDigestSha256, r2.reportDigestSha256);
   assert.notEqual(r1.reportDigestSha256, r3.reportDigestSha256);
 });
+
+// ---------------------------------------------------------------------------
+// Turn 9 audit R-tests: an undocumented server method on a documented path must fail the gate
+// ---------------------------------------------------------------------------
+import { test as rTest } from 'node:test';
+
+rTest('[V4-DRF-R1] Server POST on a path whose OpenAPI documents only GET is reported as UNDOCUMENTED_SERVER_ROUTE (gate FAIL)', () => {
+  const roles = ['BUYER'] as const;
+  const report = checkWaveCRouteDrift({
+    manifestRoutes: [],
+    serverRoutes: [
+      { method: 'GET', path: '/api/v1/r-thing', roles: [...roles] },
+      { method: 'POST', path: '/api/v1/r-thing', roles: [...roles] },
+    ],
+    openApiRoutes: [{ method: 'GET', path: '/api/v1/r-thing', roles: [...roles] }],
+  } as never);
+  assert.equal(report.status, 'FAIL');
+  assert.ok(
+    report.findings.some((f) => f.code === 'UNDOCUMENTED_SERVER_ROUTE' && f.method === 'POST' && f.canonicalPath === '/api/v1/r-thing'),
+    'POST must be reported as undocumented'
+  );
+});
+
+rTest('[V4-DRF-R2] Regression: exact server/OpenAPI method match on a path still PASSes', () => {
+  const roles = ['BUYER'] as const;
+  const report = checkWaveCRouteDrift({
+    manifestRoutes: [],
+    serverRoutes: [{ method: 'GET', path: '/api/v1/r-ok', roles: [...roles] }],
+    openApiRoutes: [{ method: 'GET', path: '/api/v1/r-ok', roles: [...roles] }],
+  } as never);
+  assert.equal(report.status, 'PASS');
+});

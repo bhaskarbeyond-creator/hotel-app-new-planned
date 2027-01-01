@@ -435,7 +435,8 @@ export function evaluateMultiPropertyRbac(
 
   // Sensitive action maker !== checker enforcement
   if (makerId.length > 0 && actorId.length > 0) {
-    if (makerId.toLowerCase() === actorId.toLowerCase()) {
+    // NFKC before case-folding so fullwidth or compatibility forms cannot pass as a distinct identity.
+    if (makerId.normalize('NFKC').toLowerCase() === actorId.normalize('NFKC').toLowerCase()) {
       denials.push({
         code: 'MAKER_CHECKER_CONFLICT',
         field: 'resource.makerId',

@@ -283,3 +283,47 @@ describe('v4NotificationPreferenceGuard', () => {
     assert.notEqual(r1.receiptSha256, r3.receiptSha256);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Turn 9 audit R-tests: PII screen must cover nested values, arrays, keys, and spaced numbers
+// ---------------------------------------------------------------------------
+import { test as rTest } from 'node:test';
+
+function rPrefInput(metadata: unknown): any {
+  return {
+    tenantId: 'tenant-A', userId: 'user-r-001', actorId: 'actor-r-001', role: 'WORKER',
+    updatedAtUtc: '2027-01-01T09:00:00Z', currentVersion: 0, expectedVersion: 0,
+    channelPrefs: { SMS: { enabled: false, dpdpExplicitOptIn: false } },
+    metadata,
+  };
+}
+const R_PII_CODE = 'PII_IN_PREFERENCE_METADATA_FORBIDDEN';
+
+rTest('[V4-NPG-R1] Phone number nested inside a metadata object is rejected', () => {
+  const r = updateNotificationPreferences(rPrefInput({ contact: { phone: '+919876543210' } }));
+  assert.equal(r.accepted, false);
+  assert.ok(r.violations.some((v) => v.code === R_PII_CODE));
+});
+
+rTest('[V4-NPG-R2] Phone number inside a metadata array is rejected', () => {
+  const r = updateNotificationPreferences(rPrefInput({ contacts: ['+919876543210'] }));
+  assert.equal(r.accepted, false);
+  assert.ok(r.violations.some((v) => v.code === R_PII_CODE));
+});
+
+rTest('[V4-NPG-R3] Phone number used as a metadata key is rejected', () => {
+  const r = updateNotificationPreferences(rPrefInput({ '+919876543210': 'x' }));
+  assert.equal(r.accepted, false);
+  assert.ok(r.violations.some((v) => v.code === R_PII_CODE));
+});
+
+rTest('[V4-NPG-R4] Phone number with spaces between digit groups is rejected', () => {
+  const r = updateNotificationPreferences(rPrefInput({ contact: '+91 98765 43210' }));
+  assert.equal(r.accepted, false);
+  assert.ok(r.violations.some((v) => v.code === R_PII_CODE));
+});
+
+rTest('[V4-NPG-R5] Regression: non-PII metadata with nested benign values is still accepted', () => {
+  const r = updateNotificationPreferences(rPrefInput({ settings: { digestHour: '18', tags: ['shift', 'banquet'] } }));
+  assert.equal(r.accepted, true);
+});

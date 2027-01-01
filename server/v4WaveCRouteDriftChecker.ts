@@ -397,6 +397,7 @@ export function checkWaveCRouteDrift(
   }
 
   // 2. OpenAPI vs Server checks (P0 UNMOUNTED_OPENAPI_PATH, P1 METHOD_MISMATCH)
+  const methodMismatchPaths = new Set<string>();
   for (const [key, o] of openApiByTuple.entries()) {
     if (isExempt(o.method, o.canonicalPath)) {
       exemptedSkippedCount += 1;
@@ -405,6 +406,7 @@ export function checkWaveCRouteDrift(
     if (!serverByTuple.has(key)) {
       const mountedMethods = serverMethodsByPath.get(o.canonicalPath);
       if (mountedMethods && mountedMethods.size > 0) {
+        methodMismatchPaths.add(o.canonicalPath);
         findings.push(
           Object.freeze({
             code: 'METHOD_MISMATCH',
@@ -437,9 +439,9 @@ export function checkWaveCRouteDrift(
       continue;
     }
     if (!openApiByTuple.has(key)) {
-      const specMethods = openApiMethodsByPath.get(s.canonicalPath);
-      // Avoid duplicating METHOD_MISMATCH already emitted above when path exists in OpenAPI.
-      if (!specMethods || specMethods.size === 0) {
+      // Avoid double-reporting a swap already emitted as METHOD_MISMATCH for this path. Otherwise every
+      // undocumented mounted method is reported, including an extra method on a documented path.
+      if (!methodMismatchPaths.has(s.canonicalPath)) {
         findings.push(
           Object.freeze({
             code: 'UNDOCUMENTED_SERVER_ROUTE',

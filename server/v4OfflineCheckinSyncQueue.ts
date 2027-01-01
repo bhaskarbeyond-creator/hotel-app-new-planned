@@ -299,6 +299,10 @@ export function processOfflineCheckinSyncBatch(
     if (!isCleanIdentifier(prev.clientEventId) || !isCleanIdentifier(prev.tenantId) || !isCleanIdentifier(prev.workerRef) || !isCleanIdentifier(prev.shiftId)) {
       return makeBatchFail('INVALID_IDENTIFIER');
     }
+    // Records from another tenant must never influence this batch's dedupe, conflict, or sequence state.
+    if (prev.tenantId.trim() !== tenantId) {
+      continue;
+    }
     seenEventsById.set(prev.clientEventId.trim(), prev.payloadHashSha256);
     const seqKey = `${prev.tenantId.trim()}|${prev.workerRef.trim()}|${prev.shiftId.trim()}`;
     const currentMax = lastSeqByWorkerShift.get(seqKey) ?? 0;
