@@ -12,7 +12,7 @@ Tests (`*.test.ts`) never count toward any class.
 
 ## Totals
 
-Total server/v4*.ts production modules: **142** = WIRED_CORE_ROUTER 20 + GUARD_CLI 5 + STANDALONE_LIBRARY 117
+Total server/v4*.ts production modules: **143** = WIRED_CORE_ROUTER 20 + GUARD_CLI 5 + STANDALONE_LIBRARY 118
 
 ## Modules
 
@@ -144,6 +144,7 @@ Total server/v4*.ts production modules: **142** = WIRED_CORE_ROUTER 20 + GUARD_C
 | `server/v4StandbyAutoCascadeEngine.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4StandbyCapacityContract.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4StaticSecurityAudit.ts` | GUARD_CLI | referenced by scripts/fix-report-static-sec.mjs |
+| `server/v4StatutoryCompliancePipeline.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4StatutoryReturnFormatter.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4TdsSection194cCalc.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |
 | `server/v4TenantQuotaEnforcer.ts` | STANDALONE_LIBRARY | no runtime import, no CLI or CI reference |

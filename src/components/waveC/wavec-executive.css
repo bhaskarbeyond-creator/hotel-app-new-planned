@@ -189,3 +189,12 @@
   overflow-wrap: anywhere;
 }
 .wavec-root :where(h1, h2, p, [data-wavec-trust-badge]) { overflow-wrap: anywhere; }
+
+/* Executive polish: opaque technical identifiers (UUID/hashes) stay exact for tooling but render
+   muted-mono so raw IDs never dominate the visual hierarchy. Token-only, light mode. */
+[data-wavec-uuid-muted] { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8125rem; font-weight: 500; color: var(--ao-muted); letter-spacing: .01em; overflow-wrap: anywhere; }
+[data-wavec-decision-evidence] { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; max-width: 100%; min-width: 0; }
+[data-wavec-decision-evidence] > span { min-width: 0; overflow-wrap: anywhere; }
+[data-wavec-decision-evidence] code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8125rem; font-weight: 600; letter-spacing: .02em; overflow-wrap: anywhere; }
+.wavec-root article[data-wavec-self] { border-color: var(--ao-petrol-border); background: var(--ao-petrol-tint); }
+[data-wavec-metric-band][data-state="SUPPRESSED"], [data-wavec-metric-band][data-state="UNKNOWN"] { border-style: dashed; }

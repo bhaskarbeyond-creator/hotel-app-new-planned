@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { createSessionGenRef, generateCsprngIdempotencyKey, type Gm25ApiFailure } from '../../domain/gm25/gm25HttpCore';
 import { getClientCsrfToken } from '../../domain/productApiClient';
-import { formatWaveCPaise, hasReadBinding, readWaveC, waveCPath, writeLocal } from '../../domain/waveCBindingsClient';
+import { formatWaveCPaise, hasReadBinding, maskWaveCRefForDisplay, readWaveC, waveCPath, writeLocal } from '../../domain/waveCBindingsClient';
 import { BATCH3_TABLE_INPUTS, BATCH3_OPTIONS } from '../../navigation/waveC/batch3Contracts';
 import { BATCH2_TABLE_INPUTS, BATCH2_OPTIONS } from '../../navigation/waveC/batch2Contracts';
 import { fieldSchema, refSchema } from '../../navigation/waveC/contracts';
@@ -98,6 +98,9 @@ export function ScopedDataTableShell({contract,t,locale}: ShellProps) {
     if (f.kind==='paise') return <span data-wavec-row-value data-wavec-kpi>{formatWaveCPaise(String(v),locale)}</span>;
     if (f.kind==='status' && f.label==='status') return <span className="wavec-status" data-state={String(v)}>{receiptText(String(v),locale)}</span>;
     if (f.kind==='date') return <time data-wavec-row-value dateTime={String(v)}>{new Intl.DateTimeFormat(locale+'-IN',{dateStyle:'medium',...(String(v).includes('T')?{timeStyle:'short'}:{}),timeZone:'Asia/Kolkata'}).format(new Date(String(v)))}{String(v).includes('T')?' IST':''}</time>;
+    // Opaque references (UUIDs/hashes) stay exact for tooling and lookups, but render muted-mono
+    // so a raw technical identifier never dominates the row hierarchy.
+    if (f.kind==='ref'||f.key==='recordRef') return <span data-wavec-row-value data-wavec-uuid-muted>{String(v)}</span>;
     return <span data-wavec-row-value>{typeof v==='boolean'?t(v?'yes':'no'):f.kind==='count'?new Intl.NumberFormat(locale+'-IN').format(Number(v)):String(v)}</span>;
   };
   const rowFields = (row:Row, visible:readonly FieldContract[]) => <dl data-wavec-row-fields>{visible.map(f=><div data-wavec-row-field key={f.key}><dt>{fieldLabel(f)}</dt><dd>{cell(row,f)}</dd></div>)}</dl>;
@@ -127,7 +130,7 @@ export function ScopedDataTableShell({contract,t,locale}: ShellProps) {
       if (result.ok) {
         request.reset();
         if (suffix==='submit' && editing?.recordRef===row.recordRef) { setEditing(null); setInput({}); setInvalid([]); }
-        await load(); setWriteStatus(result.data.id+' · '+receiptText(result.data.status,locale));
+        await load(); setWriteStatus((maskWaveCRefForDisplay(result.data.id)??result.data.id)+' · '+receiptText(result.data.status,locale));
       } else fail(result);
     } finally { finish(); }
   };
@@ -171,7 +174,7 @@ export function ScopedDataTableShell({contract,t,locale}: ShellProps) {
     const cas=typeof propertyVersion==='number'?propertyVersion:editing?.version as number|undefined;
     try {
       const result=await writeLocal(contract,request.context({input,suffix,version:cas}),editing?'PATCH':'POST',input,cas,suffix);
-      if (result.ok) { request.reset(); setInput({}); setEditing(null); setInvalid([]); setWriteStatus(result.data.id+' · '+receiptText(result.data.status,locale)); await load(); }
+      if (result.ok) { request.reset(); setInput({}); setEditing(null); setInvalid([]); setWriteStatus((maskWaveCRefForDisplay(result.data.id)??result.data.id)+' · '+receiptText(result.data.status,locale)); await load(); }
       else if (result.kind!=='STALE_SESSION') fail(result);
     } finally { finish(); }
   };
