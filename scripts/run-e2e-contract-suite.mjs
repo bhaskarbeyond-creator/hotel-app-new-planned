@@ -16,6 +16,26 @@ const __dirname = path.dirname(__filename);
 export const REPO_ROOT = path.resolve(__dirname, '..');
 export const DEFAULT_BASE_URL = 'http://127.0.0.1:4000';
 
+/**
+ * Build the npx invocation. On Windows, Node refuses to spawn `npx.cmd` without a shell (EINVAL, CVE-2024-27980
+ * hardening), and a shell would re-parse the arguments. Instead run npm's `npx-cli.js` with the current Node binary:
+ * no shell is used, so arguments are passed verbatim and cannot be interpreted as shell syntax.
+ */
+export function npxInvocation(args) {
+  if (process.platform !== 'win32') return { command: 'npx', args };
+  const nodeDir = path.dirname(process.execPath);
+  // Windows installer layout first (node_modules beside node.exe), then the Unix-style layout (../lib/node_modules).
+  const candidates = [
+    path.join(nodeDir, 'node_modules', 'npm', 'bin', 'npx-cli.js'),
+    path.join(nodeDir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npx-cli.js'),
+  ];
+  const npxCli = candidates.find((c) => fs.existsSync(c));
+  if (!npxCli) {
+    throw new Error(`npx-cli.js not found next to Node (${candidates.join(' | ')}); reinstall Node.js with npm`);
+  }
+  return { command: process.execPath, args: [npxCli, ...args] };
+}
+
 export function discoverV4Specs(rootDir = REPO_ROOT) {
   const e2eDir = path.join(rootDir, 'e2e');
   if (!fs.existsSync(e2eDir)) return [];
@@ -89,15 +109,12 @@ export function verifyPlaywrightDiscovery(specs, baseUrl, rootDir = REPO_ROOT) {
   if (!fs.existsSync(configPath)) {
     throw new Error('Missing playwright.config.ts');
   }
-  const res = spawnSync(
-    process.platform === 'win32' ? 'npx.cmd' : 'npx',
-    ['playwright', 'test', '--list', '--config=playwright.config.ts', ...specs],
-    {
-      cwd: rootDir,
-      env: { ...process.env, E2E_BASE_URL: baseUrl },
-      encoding: 'utf8',
-    }
-  );
+  const inv = npxInvocation(['playwright', 'test', '--list', '--config=playwright.config.ts', ...specs]);
+  const res = spawnSync(inv.command, inv.args, {
+    cwd: rootDir,
+    env: { ...process.env, E2E_BASE_URL: baseUrl },
+    encoding: 'utf8',
+  });
   if (res.status !== 0) {
     const details = (res.stderr || res.stdout || '').trim();
     throw new Error(`Playwright discovery failed (exit=${res.status}): ${details}`);
@@ -144,15 +161,12 @@ export function runE2eContractSuite(argv = process.argv.slice(2), rootDir = REPO
     return { exitCode: 0, summary };
   }
 
-  const run = spawnSync(
-    process.platform === 'win32' ? 'npx.cmd' : 'npx',
-    ['playwright', 'test', '--config=playwright.config.ts', ...specs],
-    {
-      cwd: rootDir,
-      env: { ...process.env, E2E_BASE_URL: opts.baseUrl },
-      stdio: 'inherit',
-    }
-  );
+  const inv = npxInvocation(['playwright', 'test', '--config=playwright.config.ts', ...specs]);
+  const run = spawnSync(inv.command, inv.args, {
+    cwd: rootDir,
+    env: { ...process.env, E2E_BASE_URL: opts.baseUrl },
+    stdio: 'inherit',
+  });
   const exitCode = typeof run.status === 'number' ? run.status : 1;
   return { exitCode, summary };
 }

@@ -49,6 +49,7 @@ export interface PrePushViolation {
     | 'INVALID_BASELINE_JSON'
     | 'DARK_MODE_CLASS_FORBIDDEN'
     | 'FORBIDDEN_SYSTEM_ROLE_LITERAL'
+    | 'STALE_SYSTEM_DENIAL_SITE'
     | 'CONSOLE_SECRET_LEAK';
   readonly file?: string;
   readonly line?: number;
@@ -66,6 +67,7 @@ export interface PrePushGateReport {
   readonly findingsCount: {
     readonly darkModeClasses: number;
     readonly systemRoleLiterals: number;
+    readonly systemRoleDenialSites: number;
     readonly consoleSecretLeaks: number;
   };
   readonly violations: readonly PrePushViolation[];
@@ -113,28 +115,88 @@ function walkProdFiles(baseDir: string, rootDir: string): string[] {
   return out.sort();
 }
 
+/**
+ * Documented SYSTEM-role denial sites. Every entry is a rejection or denylist line (the role is refused, never
+ * granted). Matching is exact: the trimmed line text must equal `text` in `file`, and it must occur exactly `count`
+ * times. A new or changed SYSTEM literal therefore still fails, and a stale entry is reported as
+ * STALE_SYSTEM_DENIAL_SITE. Do not add entries for any line that grants or allows the SYSTEM role.
+ */
+const SYS_ROLE_TOKEN = 'SYS' + 'TEM'; // built like SYSTEM_ROLE_LITERAL_RE so this file never contains the quoted literal
+
+export const SYSTEM_ROLE_DENIAL_SITES: ReadonlyArray<{
+  readonly file: string;
+  readonly text: string;
+  readonly count: number;
+  readonly reason: string;
+}> = [
+  { file: 'server/v4DisputeEvidencePackVerifier.ts', text: `if (makerRole.toUpperCase() === '${SYS_ROLE_TOKEN}') {`, count: 1, reason: 'rejects SYSTEM maker (finding SYSTEM_ROLE_FORBIDDEN)' },
+  { file: 'server/v4DisputeEvidencePackVerifier.ts', text: `if (checkerRole.toUpperCase() === '${SYS_ROLE_TOKEN}') {`, count: 1, reason: 'rejects SYSTEM checker (finding SYSTEM_ROLE_FORBIDDEN)' },
+  { file: 'server/v4MultiPropertyContextGuard.ts', text: `if (normalizedRole === '${SYS_ROLE_TOKEN}' || !ALLOWED_ROLES.has(normalizedRole)) {`, count: 2, reason: 'throws 403 UNAUTHORIZED_ROLE for SYSTEM (two guards)' },
+  { file: 'server/v4OpenApiContractVerifier.ts', text: `'${SYS_ROLE_TOKEN}',`, count: 1, reason: 'FORBIDDEN_ROLE_VALUES denylist entry' },
+  { file: 'server/v4WiredRequestSchemas.ts', text: `const FORBIDDEN_ROLES = new Set<string>(['${SYS_ROLE_TOKEN}', 'OPERATOR']);`, count: 1, reason: 'FORBIDDEN_ROLES denylist' },
+  { file: 'server/v4IntegrationPendingAdapterMap.ts', text: `if ((role as string) === '${SYS_ROLE_TOKEN}' || !ALLOWED_ROLE_SET.has(role)) {`, count: 1, reason: 'rejects SYSTEM in allowedRoles (error push)' },
+  { file: 'server/v4PublicSupportTicketGuard.ts', text: `const FORBIDDEN_ROLES = new Set(['${SYS_ROLE_TOKEN}', 'OPERATOR']);`, count: 1, reason: 'FORBIDDEN_ROLES denylist' },
+];
+
+function consumeDenialSite(matched: Map<string, number>, relPath: string, lineText: string): boolean {
+  const text = lineText.trim();
+  const hit = SYSTEM_ROLE_DENIAL_SITES.find((site) => site.file === relPath && site.text === text);
+  if (!hit) return false;
+  const key = `${hit.file}\u0000${hit.text}`;
+  matched.set(key, (matched.get(key) ?? 0) + 1);
+  return true;
+}
+
 function stripJsCommentsPreserveLineNumbers(source: string): string[] {
-  // Replace /* ... */ block comments with spaces/newlines while keeping line count exact,
-  // and strip // single-line comments outside strings simply per-line where clearly a comment.
-  let withoutBlockComments = '';
-  let inBlock = false;
-  for (let i = 0; i < source.length; i += 1) {
-    if (!inBlock && source[i] === '/' && source[i + 1] === '*') {
-      inBlock = true;
-      withoutBlockComments += '  ';
+  // Lexer-lite: blank comments only OUTSIDE string literals, keeping the line count exact. A '/*' inside a string
+  // (e.g. 'src/domain/*Client.ts') must not open a block comment that hides later lines. Single- and double-quoted
+  // strings end at a line break (JS forbids raw newlines there), so a stray quote cannot blank the rest of a file.
+  // Template literals may span lines.
+  let out = '';
+  let quote: '"' | "'" | '`' | null = null;
+  let i = 0;
+  const n = source.length;
+  while (i < n) {
+    const c = source[i];
+    const next = source[i + 1];
+    if (quote) {
+      if (c === '\\') {
+        out += c + (next ?? '');
+        i += 2;
+        continue;
+      }
+      if (c === quote) quote = null;
+      else if (c === '\n' && quote !== '`') quote = null;
+      out += c;
       i += 1;
-    } else if (inBlock && source[i] === '*' && source[i + 1] === '/') {
-      inBlock = false;
-      withoutBlockComments += '  ';
-      i += 1;
-    } else if (inBlock) {
-      withoutBlockComments += source[i] === '\n' ? '\n' : ' ';
-    } else {
-      withoutBlockComments += source[i];
+      continue;
     }
+    if (c === '/' && next === '/') {
+      while (i < n && source[i] !== '\n') {
+        out += ' ';
+        i += 1;
+      }
+      continue;
+    }
+    if (c === '/' && next === '*') {
+      out += '  ';
+      i += 2;
+      while (i < n && !(source[i] === '*' && source[i + 1] === '/')) {
+        out += source[i] === '\n' ? '\n' : ' ';
+        i += 1;
+      }
+      if (i < n) {
+        out += '  ';
+        i += 2;
+      }
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '`') quote = c;
+    out += c;
+    i += 1;
   }
 
-  return withoutBlockComments.split(/\r?\n/).map((line) => {
+  return out.split(/\r?\n/).map((line) => {
     const trimmed = line.trimStart();
     if (trimmed.startsWith('//') || trimmed.startsWith('*')) {
       return '';
@@ -158,7 +220,7 @@ export function runPrePushGateCheck(
       workspaceRoot: String(workspaceRoot),
       protectedFiles: [],
       scannedFileCounts: { srcProdFiles: 0, serverProdFiles: 0 },
-      findingsCount: { darkModeClasses: 0, systemRoleLiterals: 0, consoleSecretLeaks: 0 },
+      findingsCount: { darkModeClasses: 0, systemRoleLiterals: 0, systemRoleDenialSites: 0, consoleSecretLeaks: 0 },
       violations: [
         {
           code: 'INVALID_WORKSPACE_ROOT',
@@ -252,6 +314,7 @@ export function runPrePushGateCheck(
 
   let darkModeClasses = 0;
   let systemRoleLiterals = 0;
+  const denialMatched = new Map<string, number>();
   let consoleSecretLeaks = 0;
 
   for (const relPath of srcFiles) {
@@ -272,7 +335,7 @@ export function runPrePushGateCheck(
         });
       }
 
-      if (!allowedLegacySystemFiles.has(relPath) && SYSTEM_ROLE_LITERAL_RE.test(lineText)) {
+      if (!allowedLegacySystemFiles.has(relPath) && SYSTEM_ROLE_LITERAL_RE.test(lineText) && !consumeDenialSite(denialMatched, relPath, lineText)) {
         systemRoleLiterals += 1;
         violations.push({
           code: 'FORBIDDEN_SYSTEM_ROLE_LITERAL',
@@ -306,7 +369,7 @@ export function runPrePushGateCheck(
       const lineText = cleanLines[i];
       if (!lineText) continue;
 
-      if (!allowedLegacySystemFiles.has(relPath) && SYSTEM_ROLE_LITERAL_RE.test(lineText)) {
+      if (!allowedLegacySystemFiles.has(relPath) && SYSTEM_ROLE_LITERAL_RE.test(lineText) && !consumeDenialSite(denialMatched, relPath, lineText)) {
         systemRoleLiterals += 1;
         violations.push({
           code: 'FORBIDDEN_SYSTEM_ROLE_LITERAL',
@@ -332,6 +395,21 @@ export function runPrePushGateCheck(
     }
   }
 
+  let systemRoleDenialSites = 0;
+  for (const site of SYSTEM_ROLE_DENIAL_SITES) {
+    // Entries for files absent from this workspace (e.g. synthetic fixtures) or excluded as legacy are out of scope.
+    if (allowedLegacySystemFiles.has(site.file) || !fs.existsSync(path.join(workspaceRoot, site.file))) continue;
+    const got = denialMatched.get(`${site.file}\u0000${site.text}`) ?? 0;
+    systemRoleDenialSites += got;
+    if (got !== site.count) {
+      violations.push({
+        code: 'STALE_SYSTEM_DENIAL_SITE',
+        file: site.file,
+        message: `SYSTEM denial site expected ${site.count} occurrence(s) of "${site.text}" in ${site.file}, found ${got}`,
+      });
+    }
+  }
+
   return {
     ok: violations.length === 0,
     workspaceRoot,
@@ -343,6 +421,7 @@ export function runPrePushGateCheck(
     findingsCount: {
       darkModeClasses,
       systemRoleLiterals,
+      systemRoleDenialSites,
       consoleSecretLeaks,
     },
     violations,

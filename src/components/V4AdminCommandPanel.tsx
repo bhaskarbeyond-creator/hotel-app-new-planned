@@ -405,6 +405,7 @@ export function V4AdminCommandPanel({
                 value={filterQuery}
                 onChange={(e) => setFilterQuery(e.target.value)}
                 placeholder={copy.filterPlaceholder}
+                aria-label={copy.filterPlaceholder}
                 className="ao-focus w-full min-h-11 rounded-[var(--ao-radius-md)] border border-[var(--ao-border-control)] bg-[var(--ao-tonal-soft)] pl-9 pr-3 text-sm text-[var(--ao-ink)]"
               />
             </div>
