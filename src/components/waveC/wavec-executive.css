@@ -167,9 +167,12 @@
 .wavec-metric dd[data-wavec-metric-band] { font-size:.875rem; }
 [data-wavec-receipt-meta] { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }
 
+/* Keep 48px primary nav/locale targets without introducing disallowed Tailwind tokens. */
+.wavec-toolbar :where(button,select) { min-height: 48px; min-width: 48px; }
+
 /* Wave C trust badge (WORKER surfaces): immutable ₹0 worker fee / direct bank DBT / no wallet
    clarity. Light mode only, token-based, expansion-safe (no truncate/overflow clipping). */
-.wavec-trust-badge {
+[data-wavec-trust-badge] {
   display: block;
   min-width: 0;
   padding: .55rem .8rem;
