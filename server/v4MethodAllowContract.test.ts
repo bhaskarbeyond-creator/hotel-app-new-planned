@@ -68,10 +68,11 @@ function request(port: number, method: string, urlPath: string): Promise<Resp> {
 }
 
 /**
- * Concrete sample path for a route pattern body (`^\/api\/v1\/x\/([^/]+)$`), produced by plain string
- * replacement so the test never has to double-escape a regex inside a regex.
+ * Normalised `.source` text for a route pattern, whether it was read off a live `RegExp`
+ * (`^\/api\/v1\/x\/([^/]+)$`) or captured out of a source file with its `/.../` delimiters intact.
+ * Plain string replacement throughout — the test never derives one regex from another's `.source`.
  */
-function samplePathFromPatternBody(rawPattern: string): string {
+function patternBodyFrom(rawPattern: string): string {
   const SLASH = '/';
   const BACKSLASH = String.fromCharCode(92);
   // A regex literal keeps its `/.../` delimiters in source text; a RegExp's `.source` does not.
@@ -79,15 +80,33 @@ function samplePathFromPatternBody(rawPattern: string): string {
     rawPattern.startsWith(SLASH) && rawPattern.endsWith(SLASH) && rawPattern.includes(BACKSLASH)
       ? rawPattern.slice(1, -1)
       : rawPattern;
-  return body
-    .split(BACKSLASH + SLASH)
-    .join(SLASH)
+  return body.split(BACKSLASH + SLASH).join(SLASH);
+}
+
+/** Any regex metacharacter surviving into a materialised sample path means the derivation is broken. */
+const SAMPLE_RESIDUE_RE = /[$^()[\]{}|*+?\\]/;
+
+/**
+ * Concrete sample path for a route pattern: drop the anchors, substitute a literal segment for every
+ * `[^/]+` capture, then fail closed on any surviving metacharacter. The anchor strip is deliberately a
+ * literal caret followed by a literal dollar (`/^\^/` then `/\$$/`): a half-stripped pattern materialises
+ * as `/api/v1/auth/sessions/abc/revoke$`, which matches no request path — it would silently shrink the
+ * probe set instead of failing loudly.
+ */
+function samplePathFromPatternBody(rawPattern: string): string {
+  const pathname = patternBodyFrom(rawPattern)
     .replace(/^\^/, '')
     .replace(/\$$/, '')
     .split('([^/]+)')
     .join('abc')
     .split('[^/]+')
     .join('abc');
+  assert.equal(
+    SAMPLE_RESIDUE_RE.test(pathname),
+    false,
+    `sample path '${pathname}' still carries regex residue (derived from ${rawPattern})`
+  );
+  return pathname;
 }
 
 const registryRows = [
@@ -152,6 +171,16 @@ test('[V4-ALLOW-T12-R2] every route family handled by handleProductApiRequest ha
   assert.ok(literals.length >= 15, `expected literal product routes, found ${literals.length}`);
   assert.ok(patternSources.length >= 12, `expected patterned product routes, found ${patternSources.length}`);
 
+  // Round-trip: every materialised sample must still be matched by the pattern it was derived from.
+  // Without this a broken derivation (a surviving anchor, an unhandled capture group) would probe a path
+  // that belongs to no family and quietly reduce coverage instead of failing.
+  for (const raw of patternSources) {
+    const pathname = samplePathFromPatternBody(raw);
+    assert.ok(
+      new RegExp(patternBodyFrom(raw)).test(pathname),
+      `sample '${pathname}' does not match its own product route pattern ${raw}`
+    );
+  }
   const samples = [...literals, ...patternSources.map((raw) => samplePathFromPatternBody(raw))];
   assert.ok(samples.length >= 27, `expected >=27 product route families, found ${samples.length}`);
   for (const pathname of samples) {

@@ -107,7 +107,7 @@ test.describe('V4-09 19-Category Accessibility & Compatibility Spec', () => {
       try {
         for (const route of ['/', '/buyer', '/agency', '/worker', '/dev'] as const) {
           await page.goto(`${targetBase}${route}`, { waitUntil: 'domcontentloaded' });
-          await expect(page.locator('main, [data-testid], #product-email').first()).toBeVisible();
+          await expect(page.locator('main:visible, [data-testid]:visible, #product-email:visible').first()).toBeVisible();
 
           // 1. Zero horizontal overflow & Light Mode DOM invariants
           const domState = await page.evaluate(() => ({
@@ -188,6 +188,7 @@ test.describe('V4-09 19-Category Accessibility & Compatibility Spec', () => {
 
         // 6. Keyboard focus visibility & role="alert" / role="status" live region check
         await page.goto(`${targetBase}/`, { waitUntil: 'domcontentloaded' });
+        await expect(page.locator('main:visible').first()).toBeVisible();
         let visibleFocusObserved = false;
         for (let step = 0; step < 6; step += 1) {
           await page.keyboard.press('Tab');

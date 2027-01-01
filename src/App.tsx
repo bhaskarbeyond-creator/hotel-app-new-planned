@@ -214,7 +214,7 @@ function AppShell() {
                     <button
                       key={opt.code}
                       type="button"
-                      aria-label={opt.ariaLabel}
+                      aria-label={`${opt.nativeLabel} — ${opt.ariaLabel}`}
                       aria-pressed={lang === opt.code}
                       onClick={() => setLang(opt.code)}
                       className={`ao-focus min-h-11 min-w-11 px-1.5 text-xs font-medium rounded-[var(--ao-radius-sm)] transition-colors whitespace-nowrap ${
@@ -277,7 +277,7 @@ function AppShell() {
                     <button
                       key={opt.code}
                       type="button"
-                      aria-label={opt.ariaLabel}
+                      aria-label={`${opt.nativeLabel} — ${opt.ariaLabel}`}
                       aria-pressed={lang === opt.code}
                       onClick={() => setLang(opt.code)}
                       className={`ao-focus min-h-11 px-2 py-2 text-xs font-medium rounded-[var(--ao-radius-sm)] border transition-colors ${

@@ -7,9 +7,9 @@ export interface LanguageOption {
 }
 
 export const DEFAULT_LANGUAGE_OPTIONS: readonly LanguageOption[] = [
-  { code: 'en', shortLabel: 'EN', ariaLabel: 'Switch language to English' },
-  { code: 'te', shortLabel: 'తె', ariaLabel: 'Switch language to Telugu' },
-  { code: 'hi', shortLabel: 'हि', ariaLabel: 'Switch language to Hindi' },
+  { code: 'en', shortLabel: 'EN', ariaLabel: 'EN — Switch language to English' },
+  { code: 'te', shortLabel: 'తె', ariaLabel: 'తె — Switch language to Telugu' },
+  { code: 'hi', shortLabel: 'हि', ariaLabel: 'हि — Switch language to Hindi' },
 ] as const;
 
 export interface LanguageSelectorPillProps {
