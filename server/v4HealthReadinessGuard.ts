@@ -192,8 +192,12 @@ function sendUnavailable(
   if (onProbeFailure) {
     try {
       onProbeFailure({ probe, code });
-    } catch {
-      // Never allow internal telemetry hooks to break or leak in health probe responses.
+    } catch (err) {
+      const hookCode =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      console.error('[v4HealthReadinessGuard] onProbeFailure hook failed code=' + (/^[A-Za-z0-9_]{1,32}$/.test(hookCode) ? hookCode : 'UNKNOWN'));
     }
   }
   writeProbeJson(res, method, 503, {
@@ -210,13 +214,26 @@ async function runBounded<T>(
 ): Promise<T> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let timeoutFired = false;
   try {
     const operationPromise = Promise.resolve().then(() => fn(controller.signal));
-    // Swallow late rejections if timeout wins the race
-    operationPromise.catch(() => {});
+    // Log only a sanitized error code for late rejections if the timeout wins the race
+    operationPromise.catch((lateErr: unknown) => {
+      if (!timeoutFired) return;
+      const rawCode =
+        typeof lateErr === 'object' && lateErr !== null && 'code' in lateErr
+          ? (lateErr as { code?: unknown }).code
+          : undefined;
+      const safeCode =
+        typeof rawCode === 'string' && /^[A-Za-z0-9_]{1,32}$/.test(rawCode)
+          ? rawCode
+          : 'UNKNOWN';
+      console.error('[v4HealthReadinessGuard] probe late rejection code=' + safeCode);
+    });
 
     const timeoutPromise = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
+        timeoutFired = true;
         controller.abort(new ProbeTimeoutError());
         reject(new ProbeTimeoutError());
       }, timeoutMs);

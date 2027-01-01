@@ -218,8 +218,14 @@ async function resolveMaintenanceFailClosed(
             : 'Service is temporarily in maintenance mode; new writes are paused.',
       };
     }
-  } catch {
-    // Fail-closed: unable to verify maintenance state -> treat maintenance as active
+  } catch (err) {
+    // Fail-closed: unable to verify maintenance state -> treat maintenance as active.
+    // Log only a sanitized error code; never echo the raw error (may carry tenant data).
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : '';
+    console.error('[maintenanceIdempotency] maintenance-state verify failed code=' + (/^[A-Za-z0-9_]{1,32}$/.test(code) ? code : 'UNKNOWN'));
   }
   return {
     active: true,

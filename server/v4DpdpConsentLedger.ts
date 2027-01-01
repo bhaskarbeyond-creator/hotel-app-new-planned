@@ -217,7 +217,15 @@ function assertZeroRawPii(value: unknown, path: string, seen = new WeakSet<objec
     }
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       const segs = splitSegments(k);
-      if (segs.some((s) => BANNED_PII_KEY_SEGMENTS.has(s))) {
+      // Fail-closed: a fused segment like `aadhaarnumber` (from `myAadhaarNumber`) must
+      // still be rejected even though it is not an exact banned-segment match.
+      if (
+        segs.some(
+          (s) =>
+            BANNED_PII_KEY_SEGMENTS.has(s) ||
+            [...BANNED_PII_KEY_SEGMENTS].some((banned) => s.startsWith(banned))
+        )
+      ) {
         throw new DpdpConsentError(
           400,
           'RAW_PII_REJECTED',
