@@ -1,0 +1,822 @@
+/**
+ * Wave V4 Honest Contract & Reachability Audit Matrix
+ *
+ * Audits:
+ *   1. Every destination in `src/navigation/manifest.ts` with `deliveryStatus === 'INTEGRATION_PENDING'`
+ *      (and refuses a "fake green" 0-item pass if `INTEGRATION_PENDING` count is 0).
+ *   2. Every `WIRED` destination (including the 16 `UNVERIFIED` wired destinations) against live
+ *      mounted routes in `server/index.ts` + real `createAtithiOpsServer` HTTP probes for:
+ *        - Reachability (must NOT 404 or fall back to HTML)
+ *        - Fail-closed Authentication (`401` unauthenticated)
+ *        - Explicit RBAC (`403` for unauthorized role)
+ *        - Explicit Zod schema validation (`zod` / `zod/mini` in handler module + `400`/`422` on malformed write)
+ *   3. Honest reconciliation of `NOT_AVAILABLE` (`PLANNED_BACKEND`) entries in
+ *      `engineering/blueprints/pendingBlueprints.ts` against mounted backend routes.
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { AddressInfo } from 'node:net';
+import crypto from 'node:crypto';
+import { NAVIGATION_MANIFEST } from '../src/navigation/manifest';
+import { PENDING_BLUEPRINTS } from '../engineering/blueprints/pendingBlueprints';
+import type { AppSurface, NavDestination } from '../src/navigation/types';
+import { createAtithiOpsServer } from './index';
+import type { QueryablePool } from './db';
+import {
+  createInMemoryProductRepository,
+  hashPassword,
+  hashToken,
+  PRODUCT_TOKEN_AUDIENCE,
+  PRODUCT_TOKEN_TYPE,
+  signProductSessionToken,
+  type ProductRole,
+} from './productApi';
+
+const ROOT = process.cwd();
+const TENANT_A = '11111111-1111-4111-8111-111111111111';
+const PROP_A = '33333333-3333-4333-8333-333333333331';
+const TEST_PRODUCT_SECRET = 'matrix-audit-product-secret-32-chars!!';
+const TEST_SESSION_SECRET = 'matrix-audit-session-secret-32-chars!!';
+const TEST_MFA_KEY = Buffer.alloc(32, 0x3a).toString('base64');
+
+interface RouteSpec {
+  readonly handlerFile: string;
+  readonly mountToken: string;
+  readonly probeMethod: 'GET' | 'POST';
+  readonly probePath: string;
+  readonly allowedRoles: readonly ProductRole[];
+  readonly deniedRoles: readonly ProductRole[];
+  readonly expectsZodWriteOrQuery?: boolean;
+  readonly badWritePath?: string;
+  readonly badWriteBody?: unknown;
+}
+
+/**
+ * Authoritative mapping from manifest `legacyTabId` (and upcoming V4 destination IDs)
+ * to mounted backend route contracts.
+ */
+const LEGACY_TAB_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
+  'command-centre': {
+    handlerFile: 'server/waveKApi.ts',
+    mountToken: '/api/v1/portals/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/portals/buyer/banquets',
+    allowedRoles: ['ADMIN', 'BUYER'],
+    deniedRoles: ['WORKER'],
+  },
+  bookings: {
+    handlerFile: 'server/productApi.ts',
+    mountToken: '/api/v1/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/bookings',
+    allowedRoles: ['ADMIN', 'BUYER', 'AGENCY', 'WORKER'],
+    deniedRoles: [],
+    expectsZodWriteOrQuery: true,
+    badWritePath: '/api/v1/bookings',
+    badWriteBody: { title: '' },
+  },
+  create: {
+    handlerFile: 'server/productApi.ts',
+    mountToken: '/api/v1/',
+    probeMethod: 'POST',
+    probePath: '/api/v1/bookings',
+    allowedRoles: ['ADMIN', 'BUYER'],
+    deniedRoles: ['AGENCY', 'WORKER'],
+    expectsZodWriteOrQuery: true,
+    badWritePath: '/api/v1/bookings',
+    badWriteBody: { headcount: -5 },
+  },
+  detail: {
+    handlerFile: 'server/productApi.ts',
+    mountToken: '/api/v1/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/bookings/11111111-1111-4111-8111-111111111119',
+    allowedRoles: ['ADMIN', 'BUYER', 'AGENCY', 'WORKER'],
+    deniedRoles: [],
+  },
+  'live-muster': {
+    handlerFile: 'server/attendanceCoverageApi.ts',
+    mountToken: '/api/v1/venues/coverage',
+    probeMethod: 'GET',
+    probePath: '/api/v1/venues/coverage',
+    allowedRoles: ['ADMIN', 'BUYER'],
+    deniedRoles: ['WORKER'],
+    expectsZodWriteOrQuery: true,
+  },
+  'standby-replacements': {
+    handlerFile: 'server/standbyReplacementApi.ts',
+    mountToken: '/api/v1/swap-requests',
+    probeMethod: 'GET',
+    probePath: '/api/v1/swap-requests',
+    allowedRoles: ['ADMIN', 'BUYER', 'AGENCY', 'WORKER'],
+    deniedRoles: [],
+    expectsZodWriteOrQuery: true,
+    badWritePath: '/api/v1/swap-requests',
+    badWriteBody: { originalAssignmentId: 'not-a-uuid' },
+  },
+  'schedule-calendar': {
+    handlerFile: 'server/schedulingApi.ts',
+    mountToken: '/api/v1/schedule/calendar',
+    probeMethod: 'GET',
+    probePath: '/api/v1/schedule/calendar?from=2027-01-01&to=2027-01-07',
+    allowedRoles: ['ADMIN', 'BUYER', 'AGENCY', 'WORKER'],
+    deniedRoles: [],
+    expectsZodWriteOrQuery: true,
+  },
+  approvals: {
+    handlerFile: 'server/wavePApi.ts',
+    mountToken: '/api/v1/core-ops/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/core-ops/overtime',
+    allowedRoles: ['ADMIN', 'BUYER', 'AGENCY'],
+    deniedRoles: ['WORKER'],
+    expectsZodWriteOrQuery: true,
+  },
+  'unified-approvals': {
+    handlerFile: 'server/unifiedApprovalsApi.ts',
+    mountToken: '/api/v1/approvals/queue',
+    probeMethod: 'GET',
+    probePath: '/api/v1/approvals/queue',
+    allowedRoles: ['ADMIN', 'BUYER', 'AGENCY'],
+    deniedRoles: ['WORKER'],
+    expectsZodWriteOrQuery: true,
+    badWritePath: '/api/v1/approvals/BOOKING_CORRECTION/not-a-uuid/decide',
+    badWriteBody: { decision: 'INVALID' },
+  },
+  'approval-history': {
+    handlerFile: 'server/unifiedApprovalsApi.ts',
+    mountToken: '/api/v1/approvals/queue',
+    probeMethod: 'GET',
+    probePath: '/api/v1/approvals/queue?status=HISTORY',
+    allowedRoles: ['ADMIN', 'BUYER', 'AGENCY'],
+    deniedRoles: ['WORKER'],
+    expectsZodWriteOrQuery: true,
+  },
+  'finance-gst': {
+    handlerFile: 'server/waveJApi.ts',
+    mountToken: '/api/v1/finance-reports/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/finance-reports/trial-balance',
+    allowedRoles: ['ADMIN'],
+    deniedRoles: ['BUYER', 'AGENCY', 'WORKER'],
+  },
+  'invoices-gst': {
+    handlerFile: 'server/waveJApi.ts',
+    mountToken: '/api/v1/finance-reports/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/finance-reports/trial-balance',
+    allowedRoles: ['ADMIN'],
+    deniedRoles: ['BUYER', 'AGENCY', 'WORKER'],
+  },
+  reports: {
+    handlerFile: 'server/wavePApi.ts',
+    mountToken: '/api/v1/core-ops/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/core-ops/corrections',
+    allowedRoles: ['ADMIN', 'BUYER', 'AGENCY'],
+    deniedRoles: ['WORKER'],
+  },
+  'team-leads': {
+    handlerFile: 'server/waveXApi.ts',
+    mountToken: '/api/wave-x/',
+    probeMethod: 'GET',
+    probePath: '/api/wave-x/team-leads',
+    allowedRoles: ['ADMIN', 'BUYER', 'AGENCY', 'WORKER'],
+    deniedRoles: [],
+    expectsZodWriteOrQuery: true,
+  },
+  'disputes-trust': {
+    handlerFile: 'server/waveIApi.ts',
+    mountToken: '/api/v1/disputes/cases',
+    probeMethod: 'GET',
+    probePath: '/api/v1/disputes/cases',
+    allowedRoles: ['ADMIN', 'BUYER', 'AGENCY'],
+    deniedRoles: ['WORKER'],
+    expectsZodWriteOrQuery: true,
+  },
+  disputes: {
+    handlerFile: 'server/waveIApi.ts',
+    mountToken: '/api/v1/disputes/cases',
+    probeMethod: 'GET',
+    probePath: '/api/v1/disputes/cases',
+    allowedRoles: ['ADMIN', 'BUYER', 'AGENCY'],
+    deniedRoles: ['WORKER'],
+    expectsZodWriteOrQuery: true,
+  },
+  'compliance-dpdp': {
+    handlerFile: 'server/waveMApi.ts',
+    mountToken: '/api/v1/readiness-views/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/readiness-views/admin/eco-compliance',
+    allowedRoles: ['ADMIN'],
+    deniedRoles: ['BUYER', 'AGENCY', 'WORKER'],
+  },
+  'compliance-vault': {
+    handlerFile: 'server/waveMApi.ts',
+    mountToken: '/api/v1/readiness-views/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/readiness-views/agency/compliance-vault',
+    allowedRoles: ['AGENCY', 'ADMIN'],
+    deniedRoles: ['WORKER'],
+  },
+  'governance-ops': {
+    handlerFile: 'server/waveFApi.ts',
+    mountToken: '/api/v1/governance/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/governance/policy-approvals',
+    allowedRoles: ['ADMIN'],
+    deniedRoles: ['BUYER', 'AGENCY', 'WORKER'],
+    expectsZodWriteOrQuery: true,
+  },
+  'adapters-final': {
+    handlerFile: 'server/waveNApi.ts',
+    mountToken: '/api/v1/final-views/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/final-views/admin/handover-manifest',
+    allowedRoles: ['ADMIN'],
+    deniedRoles: ['BUYER', 'AGENCY', 'WORKER'],
+  },
+  'tenants-flags': {
+    handlerFile: 'server/waveUApi.ts',
+    mountToken: '/api/wave-u/',
+    probeMethod: 'GET',
+    probePath: '/api/wave-u/admin/tenants',
+    allowedRoles: ['ADMIN'],
+    deniedRoles: ['BUYER', 'AGENCY', 'WORKER'],
+    expectsZodWriteOrQuery: true,
+    badWritePath: '/api/wave-u/admin/tenants',
+    badWriteBody: { tenantCode: 'bad!' },
+  },
+  'user-directory': {
+    handlerFile: 'server/productApi.ts',
+    mountToken: '/api/v1/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/admin/users',
+    allowedRoles: ['ADMIN'],
+    deniedRoles: ['BUYER', 'AGENCY', 'WORKER'],
+    expectsZodWriteOrQuery: true,
+  },
+  'active-sessions': {
+    handlerFile: 'server/productApi.ts',
+    mountToken: '/api/v1/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/auth/sessions',
+    allowedRoles: ['ADMIN', 'BUYER', 'AGENCY', 'WORKER'],
+    deniedRoles: [],
+  },
+  'hotel-command': {
+    handlerFile: 'server/waveKApi.ts',
+    mountToken: '/api/v1/portals/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/portals/buyer/banquets',
+    allowedRoles: ['BUYER', 'ADMIN'],
+    deniedRoles: ['WORKER'],
+  },
+  'ot-corrections': {
+    handlerFile: 'server/wavePApi.ts',
+    mountToken: '/api/v1/core-ops/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/core-ops/overtime',
+    allowedRoles: ['BUYER', 'ADMIN'],
+    deniedRoles: ['WORKER'],
+    expectsZodWriteOrQuery: true,
+  },
+  'venue-onboarding': {
+    handlerFile: 'server/waveOApi.ts',
+    mountToken: '/api/v1/onboarding/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/onboarding/venues',
+    allowedRoles: ['BUYER', 'ADMIN'],
+    deniedRoles: ['WORKER'],
+    expectsZodWriteOrQuery: true,
+  },
+  'agency-command': {
+    handlerFile: 'server/waveKApi.ts',
+    mountToken: '/api/v1/portals/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/portals/agency/bookings',
+    allowedRoles: ['AGENCY', 'ADMIN'],
+    deniedRoles: ['WORKER'],
+  },
+  'quote-builder': {
+    handlerFile: 'server/standbyReplacementApi.ts',
+    mountToken: '/api/v1/quotes',
+    probeMethod: 'POST',
+    probePath: '/api/v1/quotes',
+    allowedRoles: ['AGENCY', 'ADMIN'],
+    deniedRoles: ['WORKER'],
+    expectsZodWriteOrQuery: true,
+    badWritePath: '/api/v1/quotes',
+    badWriteBody: { quotedRatePaise: -1 },
+  },
+  'csv-import': {
+    handlerFile: 'server/waveCApi.ts',
+    mountToken: '/api/v1/marketplace/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/marketplace/quotes',
+    allowedRoles: ['AGENCY', 'BUYER', 'ADMIN'],
+    deniedRoles: ['WORKER'],
+    expectsZodWriteOrQuery: true,
+  },
+  onboarding: {
+    handlerFile: 'server/waveOApi.ts',
+    mountToken: '/api/v1/onboarding/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/onboarding/profile',
+    allowedRoles: ['AGENCY', 'BUYER', 'ADMIN'],
+    deniedRoles: [],
+    expectsZodWriteOrQuery: true,
+  },
+  'standby-pool': {
+    handlerFile: 'server/pilotOpsApi.ts',
+    mountToken: '/api/v1/pilot-ops/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pilot-ops/standby-pool',
+    allowedRoles: ['AGENCY', 'ADMIN'],
+    deniedRoles: ['WORKER'],
+    expectsZodWriteOrQuery: true,
+  },
+  'my-shift': {
+    handlerFile: 'server/waveKApi.ts',
+    mountToken: '/api/v1/portals/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/portals/worker/shifts',
+    allowedRoles: ['WORKER', 'ADMIN'],
+    deniedRoles: ['BUYER'],
+  },
+  'scan-qr': {
+    handlerFile: 'server/productApi.ts',
+    mountToken: '/api/v1/',
+    probeMethod: 'POST',
+    probePath: '/api/v1/assignments/11111111-1111-4111-8111-111111111119/clock',
+    allowedRoles: ['WORKER', 'AGENCY', 'ADMIN'],
+    deniedRoles: ['BUYER'],
+    expectsZodWriteOrQuery: true,
+    badWritePath: '/api/v1/assignments/11111111-1111-4111-8111-111111111119/clock',
+    badWriteBody: {},
+  },
+  earnings: {
+    handlerFile: 'server/waveDApi.ts',
+    mountToken: '/api/v1/trust/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/trust/payout-status',
+    allowedRoles: ['WORKER', 'ADMIN'],
+    deniedRoles: [],
+  },
+  'trust-kyc': {
+    handlerFile: 'server/pilotOpsApi.ts',
+    mountToken: '/api/v1/pilot-ops/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pilot-ops/worker-kyc',
+    allowedRoles: ['WORKER', 'ADMIN'],
+    deniedRoles: [],
+    expectsZodWriteOrQuery: true,
+  },
+};
+
+/**
+ * Known destination-level backend routes (for `INTEGRATION_PENDING` or `V4-08H.1` backend-ready entries).
+ */
+const DESTINATION_ID_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
+  'worker.safety.report': {
+    handlerFile: 'server/safetySosApi.ts',
+    mountToken: '/api/v1/safety/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/safety/incidents',
+    allowedRoles: ['WORKER', 'BUYER', 'AGENCY', 'ADMIN'],
+    deniedRoles: [],
+    expectsZodWriteOrQuery: true,
+    badWritePath: '/api/v1/safety/incidents',
+    badWriteBody: { title: '' },
+  },
+  'worker.appeals.submit': {
+    handlerFile: 'server/safetySosApi.ts',
+    mountToken: '/api/v1/safety/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/safety/appeals',
+    allowedRoles: ['WORKER', 'ADMIN'],
+    deniedRoles: ['BUYER', 'AGENCY'],
+    expectsZodWriteOrQuery: true,
+    badWritePath: '/api/v1/safety/appeals',
+    badWriteBody: { reason: '' },
+  },
+  'admin.disputes.worker-appeals': {
+    handlerFile: 'server/safetySosApi.ts',
+    mountToken: '/api/v1/safety/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/safety/appeals',
+    allowedRoles: ['ADMIN'],
+    deniedRoles: ['BUYER', 'AGENCY'],
+    expectsZodWriteOrQuery: true,
+  },
+  'admin.compliance.dsar-queue': {
+    handlerFile: 'server/safetySosApi.ts',
+    mountToken: '/api/v1/safety/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/safety/dpdp',
+    allowedRoles: ['ADMIN', 'WORKER', 'BUYER', 'AGENCY'],
+    deniedRoles: [],
+    expectsZodWriteOrQuery: true,
+  },
+  'buyer.compliance.incidents': {
+    handlerFile: 'server/safetySosApi.ts',
+    mountToken: '/api/v1/safety/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/safety/incidents',
+    allowedRoles: ['BUYER', 'ADMIN'],
+    deniedRoles: [],
+    expectsZodWriteOrQuery: true,
+  },
+};
+
+function createSafeMockPool(): QueryablePool {
+  const client = {
+    async query(sql: string) {
+      const normalized = sql.trim();
+      if (/FROM pg_roles/i.test(normalized)) {
+        return { rows: [{ rolsuper: false, rolbypassrls: false }], rowCount: 1 };
+      }
+      if (/SELECT to_regclass/i.test(normalized)) {
+        return { rows: [{ tbl: 'ok' }], rowCount: 1 };
+      }
+      if (/COUNT\(\*\)::int AS cnt/i.test(normalized)) {
+        return { rows: [{ cnt: 0 }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+    release() {},
+  };
+  return {
+    async query(sql: string) {
+      return client.query(sql);
+    },
+    async connect() {
+      return client;
+    },
+  } as unknown as QueryablePool;
+}
+
+function hasZodValidation(handlerSource: string): boolean {
+  return (
+    /from\s+['"]zod(?:\/mini)?['"]/.test(handlerSource) &&
+    /(z\.object|z\.enum|z\.string|\.safeParse|\.parse\()/.test(handlerSource)
+  );
+}
+
+function hasRbacGuard(handlerSource: string): boolean {
+  return (
+    /(authenticateProductRequest|verifyProductSessionToken|requireRoles)/.test(handlerSource) &&
+    /(principal\.role|claims\.role|auth\.role|ensureRole|requireRoles)/.test(handlerSource)
+  );
+}
+
+interface DestinationAuditFinding {
+  readonly destinationId: string;
+  readonly surface: AppSurface;
+  readonly deliveryStatus: NavDestination['deliveryStatus'];
+  readonly verificationStatus: NavDestination['verificationStatus'];
+  readonly mappedRoute: string | null;
+  readonly handlerFile: string | null;
+  readonly routeMounted: boolean;
+  readonly reachabilityOk: boolean;
+  readonly auth401Ok: boolean;
+  readonly rbac403Ok: boolean | 'NOT_APPLICABLE_ALL_ROLES';
+  readonly hasZodInHandler: boolean;
+  readonly gaps: readonly string[];
+}
+
+async function setupAuditServer() {
+  const pwHash = hashPassword('MatrixAudit#2027!');
+  const users: Array<{ key: ProductRole; id: string; email: string; propertyId: string | null }> = [
+    { key: 'ADMIN', id: 'aaaaaaaa-0000-4000-8000-000000000001', email: 'admin@audit.test', propertyId: null },
+    { key: 'BUYER', id: 'aaaaaaaa-0000-4000-8000-000000000002', email: 'buyer@audit.test', propertyId: PROP_A },
+    { key: 'AGENCY', id: 'aaaaaaaa-0000-4000-8000-000000000003', email: 'agency@audit.test', propertyId: null },
+    { key: 'WORKER', id: 'aaaaaaaa-0000-4000-8000-000000000004', email: 'worker@audit.test', propertyId: null },
+  ];
+
+  const repo = createInMemoryProductRepository({
+    seedUsers: users.map((u) => ({
+      id: u.id,
+      tenantId: TENANT_A,
+      role: u.key,
+      email: u.email,
+      displayName: u.key,
+      propertyId: u.propertyId,
+      passwordHash: pwHash,
+    })),
+  });
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const tokens = {} as Record<ProductRole, string>;
+
+  for (const u of users) {
+    const jti = crypto.randomUUID();
+    const token = signProductSessionToken(
+      {
+        typ: PRODUCT_TOKEN_TYPE,
+        aud: PRODUCT_TOKEN_AUDIENCE,
+        sub: u.id,
+        tenantId: TENANT_A,
+        role: u.key,
+        jti,
+        iat: nowSec,
+        exp: nowSec + 3600,
+      },
+      TEST_PRODUCT_SECRET
+    );
+    await repo.createSession({
+      tenantId: TENANT_A,
+      jti,
+      userId: u.id,
+      tokenHash: hashToken(token),
+      audience: PRODUCT_TOKEN_AUDIENCE,
+      expiresAt: new Date((nowSec + 3600) * 1000).toISOString(),
+      revokedAt: null,
+      createdAt: new Date(nowSec * 1000).toISOString(),
+    });
+    tokens[u.key] = token;
+  }
+
+  await repo.createBooking({
+    tenantId: TENANT_A,
+    actorId: users[1].id,
+    idempotencyKey: 'audit-seed-bk-1',
+    requestFingerprint: 'a'.repeat(64),
+    booking: {
+      id: '11111111-1111-4111-8111-111111111119',
+      tenantId: TENANT_A,
+      buyerUserId: users[1].id,
+      agencyTenantId: null,
+      propertyId: PROP_A,
+      title: 'Audit Booking',
+      roleCode: 'STEWARD',
+      headcount: 10,
+      startsAt: new Date((nowSec + 3600) * 1000).toISOString(),
+      endsAt: new Date((nowSec + 18000) * 1000).toISOString(),
+      status: 'OPEN',
+      rowVersion: 1,
+      createdAt: new Date(nowSec * 1000).toISOString(),
+    },
+  });
+
+  const server = createAtithiOpsServer({
+    pgPool: createSafeMockPool(),
+    productRepository: repo,
+    productSessionSecret: TEST_PRODUCT_SECRET,
+    sessionSecret: TEST_SESSION_SECRET,
+    qrSigningSecret: 'matrix-audit-qr-signing-secret-32chars!',
+    adminMfaEncKey: TEST_MFA_KEY,
+    nodeEnv: 'test',
+    logLevel: 'silent',
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  return {
+    baseUrl,
+    tokens,
+    async close() {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+}
+
+async function auditSpec(
+  dest: NavDestination,
+  spec: RouteSpec | undefined,
+  serverIndexSrc: string,
+  handlerSrcCache: Map<string, string>,
+  baseUrl: string,
+  tokens: Record<ProductRole, string>
+): Promise<DestinationAuditFinding> {
+  if (!spec) {
+    return {
+      destinationId: dest.id,
+      surface: dest.surface,
+      deliveryStatus: dest.deliveryStatus,
+      verificationStatus: dest.verificationStatus,
+      mappedRoute: null,
+      handlerFile: null,
+      routeMounted: false,
+      reachabilityOk: false,
+      auth401Ok: false,
+      rbac403Ok: false,
+      hasZodInHandler: false,
+      gaps: ['MISSING_ROUTE_MAPPING'],
+    };
+  }
+
+  const gaps: string[] = [];
+  const routeMounted = serverIndexSrc.includes(spec.mountToken);
+  if (!routeMounted) gaps.push('MISSING_MOUNT_IN_SERVER_INDEX');
+
+  let handlerSrc = handlerSrcCache.get(spec.handlerFile);
+  if (handlerSrc === undefined) {
+    const abs = path.join(ROOT, spec.handlerFile);
+    handlerSrc = fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : '';
+    handlerSrcCache.set(spec.handlerFile, handlerSrc);
+  }
+
+  if (!hasRbacGuard(handlerSrc)) {
+    gaps.push('MISSING_STATIC_RBAC_GUARD');
+  }
+
+  const hasZod = hasZodValidation(handlerSrc);
+  if (spec.expectsZodWriteOrQuery && !hasZod) {
+    gaps.push('MISSING_ZOD_SCHEMA');
+  }
+
+  // Probe 1: Unauthenticated request MUST return 401
+  const unauthRes = await fetch(`${baseUrl}${spec.probePath}`, {
+    method: spec.probeMethod,
+    ...(spec.probeMethod === 'POST'
+      ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) }
+      : {}),
+  });
+  const auth401Ok = unauthRes.status === 401;
+  if (!auth401Ok) {
+    gaps.push(`UNAUTH_EXPECTED_401_GOT_${unauthRes.status}`);
+  }
+
+  // Probe 2: Allowed role request must NOT return 404 or HTML fallback
+  const primaryRole = spec.allowedRoles[0];
+  const allowedRes = await fetch(`${baseUrl}${spec.probePath}`, {
+    method: spec.probeMethod,
+    headers: {
+      Authorization: `Bearer ${tokens[primaryRole]}`,
+      ...(spec.probeMethod === 'POST' ? { 'Content-Type': 'application/json' } : {}),
+    },
+    ...(spec.probeMethod === 'POST' ? { body: JSON.stringify(spec.badWriteBody ?? {}) } : {}),
+  });
+  const ct = allowedRes.headers.get('content-type') ?? '';
+  const reachabilityOk = allowedRes.status !== 404 && !ct.includes('text/html');
+  if (!reachabilityOk) {
+    gaps.push(`ROUTE_UNREACHABLE_STATUS_${allowedRes.status}`);
+  }
+
+  // Probe 3: Denied roles MUST return 403
+  let rbac403Ok: boolean | 'NOT_APPLICABLE_ALL_ROLES' =
+    spec.deniedRoles.length === 0 ? 'NOT_APPLICABLE_ALL_ROLES' : true;
+  for (const deniedRole of spec.deniedRoles) {
+    const deniedRes = await fetch(`${baseUrl}${spec.probePath}`, {
+      method: spec.probeMethod,
+      headers: {
+        Authorization: `Bearer ${tokens[deniedRole]}`,
+        ...(spec.probeMethod === 'POST' ? { 'Content-Type': 'application/json' } : {}),
+      },
+      ...(spec.probeMethod === 'POST' ? { body: JSON.stringify({}) } : {}),
+    });
+    if (deniedRes.status !== 403) {
+      rbac403Ok = false;
+      gaps.push(`RBAC_${deniedRole}_EXPECTED_403_GOT_${deniedRes.status}`);
+    }
+  }
+
+  // Probe 4: Malformed write payload MUST fail closed (400/422) rather than 2xx or 500
+  if (spec.badWritePath) {
+    const badWriteRes = await fetch(`${baseUrl}${spec.badWritePath}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${tokens[primaryRole]}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(spec.badWriteBody ?? {}),
+    });
+    if (badWriteRes.status >= 200 && badWriteRes.status < 300) {
+      gaps.push(`WRITE_ACCEPTED_INVALID_PAYLOAD_${badWriteRes.status}`);
+    } else if (badWriteRes.status >= 500) {
+      gaps.push(`WRITE_INVALID_PAYLOAD_CAUSED_${badWriteRes.status}`);
+    }
+  }
+
+  return {
+    destinationId: dest.id,
+    surface: dest.surface,
+    deliveryStatus: dest.deliveryStatus,
+    verificationStatus: dest.verificationStatus,
+    mappedRoute: spec.probePath,
+    handlerFile: spec.handlerFile,
+    routeMounted,
+    reachabilityOk,
+    auth401Ok,
+    rbac403Ok,
+    hasZodInHandler: hasZod,
+    gaps,
+  };
+}
+
+test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake green', async () => {
+  const serverIndexSrc = fs.readFileSync(path.join(ROOT, 'server/index.ts'), 'utf8');
+  const handlerSrcCache = new Map<string, string>();
+  const allDests = NAVIGATION_MANIFEST.flatMap((m) => m.destinations);
+
+  const integrationPendingDests = allDests.filter((d) => d.deliveryStatus === 'INTEGRATION_PENDING');
+  const wiredDests = allDests.filter((d) => d.deliveryStatus === 'WIRED');
+  const unverifiedWiredDests = wiredDests.filter((d) => d.verificationStatus !== 'VERIFIED');
+  const plannedDests = allDests.filter((d) => d.deliveryStatus === 'NOT_AVAILABLE');
+
+  const srv = await setupAuditServer();
+  const pendingFindings: DestinationAuditFinding[] = [];
+  const wiredFindings: DestinationAuditFinding[] = [];
+
+  try {
+    // 1. Audit EVERY real INTEGRATION_PENDING destination in manifest.ts
+    for (const dest of integrationPendingDests) {
+      const spec =
+        DESTINATION_ID_ROUTE_MATRIX[dest.id] ??
+        (dest.legacyTabId ? LEGACY_TAB_ROUTE_MATRIX[dest.legacyTabId] : undefined);
+      pendingFindings.push(
+        await auditSpec(dest, spec, serverIndexSrc, handlerSrcCache, srv.baseUrl, srv.tokens)
+      );
+    }
+
+    // 2. Audit EVERY WIRED destination (including all 16 UNVERIFIED destinations)
+    for (const dest of wiredDests) {
+      const spec =
+        DESTINATION_ID_ROUTE_MATRIX[dest.id] ??
+        (dest.legacyTabId ? LEGACY_TAB_ROUTE_MATRIX[dest.legacyTabId] : undefined);
+      wiredFindings.push(
+        await auditSpec(dest, spec, serverIndexSrc, handlerSrcCache, srv.baseUrl, srv.tokens)
+      );
+    }
+  } finally {
+    await srv.close();
+  }
+
+  // 3. Audit PLANNED_BACKEND / NOT_AVAILABLE entries against PENDING_BLUEPRINTS + mounted /api/v1/safety/*
+  const plannedWithMountedBackend: string[] = [];
+  const plannedMissingBackend: string[] = [];
+  for (const dest of plannedDests) {
+    const bp = PENDING_BLUEPRINTS[dest.id as keyof typeof PENDING_BLUEPRINTS];
+    assert.ok(bp, `Missing blueprint entry for NOT_AVAILABLE destination: ${dest.id}`);
+    const knownMountedSpec = DESTINATION_ID_ROUTE_MATRIX[dest.id];
+    if (knownMountedSpec && serverIndexSrc.includes(knownMountedSpec.mountToken)) {
+      plannedWithMountedBackend.push(dest.id);
+    } else {
+      plannedMissingBackend.push(dest.id);
+    }
+  }
+
+  const wiredWithGaps = wiredFindings.filter((f) => f.gaps.length > 0);
+  const pendingWithGaps = pendingFindings.filter((f) => f.gaps.length > 0);
+
+  const report = {
+    manifestTotals: {
+      totalDestinations: allDests.length,
+      wired: wiredDests.length,
+      wiredUnverified: unverifiedWiredDests.length,
+      integrationPending: integrationPendingDests.length,
+      notAvailable: plannedDests.length,
+    },
+    plannedBackendReconciliation: {
+      notAvailableWithMountedApi: plannedWithMountedBackend,
+      notAvailableMissingMountedApiCount: plannedMissingBackend.length,
+    },
+    integrationPendingGaps: pendingWithGaps.map((f) => ({
+      destinationId: f.destinationId,
+      gaps: f.gaps,
+      handlerFile: f.handlerFile,
+    })),
+    wiredRouteGaps: wiredWithGaps.map((f) => ({
+      destinationId: f.destinationId,
+      verificationStatus: f.verificationStatus,
+      handlerFile: f.handlerFile,
+      mappedRoute: f.mappedRoute,
+      gaps: f.gaps,
+    })),
+  };
+
+  console.info('[V4_INTEGRATION_MATRIX_AUDIT]', JSON.stringify(report, null, 2));
+
+  // First assert real runtime properties that MUST hold cleanly:
+  assert.equal(
+    wiredFindings.filter((f) => !f.routeMounted || !f.reachabilityOk || !f.auth401Ok).length,
+    0,
+    'Every WIRED destination must resolve to a mounted, 401-protected backend route'
+  );
+
+  // Honest audit enforcement (NO FAKE GREEN!):
+  const honestBlockers: string[] = [];
+  if (integrationPendingDests.length === 0) {
+    honestBlockers.push(
+      `ZERO_INTEGRATION_PENDING_ENTRIES: src/navigation/manifest.ts declares 0 INTEGRATION_PENDING destinations ` +
+        `(${wiredDests.length} WIRED [${unverifiedWiredDests.length} UNVERIFIED], ${plannedDests.length} NOT_AVAILABLE).`
+    );
+  }
+  for (const pf of pendingWithGaps) {
+    honestBlockers.push(`PENDING[${pf.destinationId}] -> ${pf.gaps.join(', ')}`);
+  }
+  for (const wf of wiredWithGaps) {
+    honestBlockers.push(`WIRED[${wf.destinationId}] (${wf.handlerFile}) -> ${wf.gaps.join(', ')}`);
+  }
+
+  assert.equal(
+    honestBlockers.length,
+    0,
+    `HONEST AUDIT FLAGGED ${honestBlockers.length} REAL GAP(S) (no fake green):\n- ${honestBlockers.join('\n- ')}`
+  );
+});

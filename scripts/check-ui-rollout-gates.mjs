@@ -362,6 +362,18 @@ function runStaticGates() {
     'server/waveUApi.ts',
     'server/auth.ts',
     'scripts/check-ui-rollout-gates.mjs',
+    // Narrow owner-approved isolated slices already merged at 27b48d1 (033s, 033u) + 033x canonical effects B.
+    'db/migrations/033s_symmetric_session_revocation.sql',
+    'db/migrations/033u_stub_gap_pack_a.sql',
+    'db/migrations/033x_canonical_effects_b.sql',
+    'server/symmetricSessionRevocation.pg16.test.ts',
+    'server/stubGapPackA.ts',
+    'server/stubGapPackAApi.ts',
+    'server/stubGapPackA.test.ts',
+    'server/stubGapPackA.pg16.test.ts',
+    'server/waveCCanonicalEffectsB.ts',
+    'server/waveCCanonicalEffectsB.test.ts',
+    'server/waveCCanonicalEffectsB.pg16.test.ts',
   ]);
   const FROZEN_PATHS = [
     'ui-kit/',
