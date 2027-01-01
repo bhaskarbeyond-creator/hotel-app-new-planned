@@ -69,6 +69,8 @@ components:
       description: Database unavailable or app_runtime role unsafe
     PendingDataFailure:
       description: Sanitized database or persisted-data invariant failure
+    PendingMethodNotAllowed:
+      description: Only GET is supported on this read-only endpoint; other methods return 405 METHOD_NOT_ALLOWED with Allow: GET
   schemas:
     PendingReadEnvelope:
       type: object
@@ -434,6 +436,7 @@ paths:
         '400': { $ref: '#/components/responses/PendingInvalidQuery' }
         '401': { $ref: '#/components/responses/PendingUnauthorized' }
         '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
         '500': { $ref: '#/components/responses/PendingDataFailure' }
         '503': { $ref: '#/components/responses/PendingUnavailable' }
   /api/v1/pending/buyer/shift-feed:
@@ -458,6 +461,7 @@ paths:
         '400': { $ref: '#/components/responses/PendingInvalidQuery' }
         '401': { $ref: '#/components/responses/PendingUnauthorized' }
         '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
         '500': { $ref: '#/components/responses/PendingDataFailure' }
         '503': { $ref: '#/components/responses/PendingUnavailable' }
   /api/v1/pending/buyer/gate/checkouts:
@@ -482,6 +486,7 @@ paths:
         '400': { $ref: '#/components/responses/PendingInvalidQuery' }
         '401': { $ref: '#/components/responses/PendingUnauthorized' }
         '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
         '500': { $ref: '#/components/responses/PendingDataFailure' }
         '503': { $ref: '#/components/responses/PendingUnavailable' }
   /api/v1/pending/buyer/gate/supervisor-pad:
@@ -506,6 +511,7 @@ paths:
         '400': { $ref: '#/components/responses/PendingInvalidQuery' }
         '401': { $ref: '#/components/responses/PendingUnauthorized' }
         '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
         '500': { $ref: '#/components/responses/PendingDataFailure' }
         '503': { $ref: '#/components/responses/PendingUnavailable' }
   /api/v1/pending/buyer/invoices/payment-status:
@@ -530,6 +536,7 @@ paths:
         '400': { $ref: '#/components/responses/PendingInvalidQuery' }
         '401': { $ref: '#/components/responses/PendingUnauthorized' }
         '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
         '500': { $ref: '#/components/responses/PendingDataFailure' }
         '503': { $ref: '#/components/responses/PendingUnavailable' }
   /api/v1/pending/buyer/compliance/records:
@@ -554,6 +561,7 @@ paths:
         '400': { $ref: '#/components/responses/PendingInvalidQuery' }
         '401': { $ref: '#/components/responses/PendingUnauthorized' }
         '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
         '500': { $ref: '#/components/responses/PendingDataFailure' }
         '503': { $ref: '#/components/responses/PendingUnavailable' }
   /api/v1/pending/buyer/compliance/muster-archive:
@@ -578,6 +586,7 @@ paths:
         '400': { $ref: '#/components/responses/PendingInvalidQuery' }
         '401': { $ref: '#/components/responses/PendingUnauthorized' }
         '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
         '500': { $ref: '#/components/responses/PendingDataFailure' }
         '503': { $ref: '#/components/responses/PendingUnavailable' }
   /api/v1/pending/worker/scan/offline-queue:
@@ -604,6 +613,7 @@ paths:
         '400': { $ref: '#/components/responses/PendingInvalidQuery' }
         '401': { $ref: '#/components/responses/PendingUnauthorized' }
         '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
         '500': { $ref: '#/components/responses/PendingDataFailure' }
         '503': { $ref: '#/components/responses/PendingUnavailable' }
   /api/v1/pending/worker/scan/receipts:
@@ -630,6 +640,7 @@ paths:
         '400': { $ref: '#/components/responses/PendingInvalidQuery' }
         '401': { $ref: '#/components/responses/PendingUnauthorized' }
         '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
         '500': { $ref: '#/components/responses/PendingDataFailure' }
         '503': { $ref: '#/components/responses/PendingUnavailable' }
   /api/v1/pending/worker/scan/fallback:
@@ -656,6 +667,7 @@ paths:
         '400': { $ref: '#/components/responses/PendingInvalidQuery' }
         '401': { $ref: '#/components/responses/PendingUnauthorized' }
         '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
         '500': { $ref: '#/components/responses/PendingDataFailure' }
         '503': { $ref: '#/components/responses/PendingUnavailable' }
   /api/v1/pending/worker/scan/history:
@@ -682,6 +694,7 @@ paths:
         '400': { $ref: '#/components/responses/PendingInvalidQuery' }
         '401': { $ref: '#/components/responses/PendingUnauthorized' }
         '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
         '500': { $ref: '#/components/responses/PendingDataFailure' }
         '503': { $ref: '#/components/responses/PendingUnavailable' }
   /api/v1/pending/worker/earnings/statements:
@@ -708,6 +721,7 @@ paths:
         '400': { $ref: '#/components/responses/PendingInvalidQuery' }
         '401': { $ref: '#/components/responses/PendingUnauthorized' }
         '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
         '500': { $ref: '#/components/responses/PendingDataFailure' }
         '503': { $ref: '#/components/responses/PendingUnavailable' }
   /api/v1/pending/worker/earnings/zero-fee:
@@ -734,6 +748,7 @@ paths:
         '400': { $ref: '#/components/responses/PendingInvalidQuery' }
         '401': { $ref: '#/components/responses/PendingUnauthorized' }
         '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
         '500': { $ref: '#/components/responses/PendingDataFailure' }
         '503': { $ref: '#/components/responses/PendingUnavailable' }
   /api/v1/pending/worker/earnings/status:
@@ -760,5 +775,292 @@ paths:
         '400': { $ref: '#/components/responses/PendingInvalidQuery' }
         '401': { $ref: '#/components/responses/PendingUnauthorized' }
         '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
         '500': { $ref: '#/components/responses/PendingDataFailure' }
         '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/agency/dispatch/board:
+    get:
+      summary: 'Agency dispatch board (read-only, integration pending)'
+      x-destination-id: agency.dispatch.board
+      x-allowed-roles: [AGENCY, ADMIN]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/agency/dispatch/transport:
+    get:
+      summary: 'Agency dispatch transport (read-only, integration pending)'
+      x-destination-id: agency.dispatch.transport
+      x-allowed-roles: [AGENCY, ADMIN]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/agency/dispatch/reports:
+    get:
+      summary: 'Agency dispatch reports (read-only, integration pending)'
+      x-destination-id: agency.dispatch.reports
+      x-allowed-roles: [AGENCY, ADMIN]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/agency/vault/pf-esic:
+    get:
+      summary: 'Agency vault PF/ESIC records (read-only, integration pending)'
+      x-destination-id: agency.vault.pf-esic
+      x-allowed-roles: [AGENCY, ADMIN]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/agency/vault/licences:
+    get:
+      summary: 'Agency vault licences (read-only, integration pending)'
+      x-destination-id: agency.vault.licences
+      x-allowed-roles: [AGENCY, ADMIN]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/agency/vault/insurance:
+    get:
+      summary: 'Agency vault insurance (read-only, integration pending)'
+      x-destination-id: agency.vault.insurance
+      x-allowed-roles: [AGENCY, ADMIN]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/agency/settlements/summary:
+    get:
+      summary: 'Agency settlements summary (read-only, integration pending)'
+      x-destination-id: agency.settlements.summary
+      x-allowed-roles: [AGENCY, ADMIN]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/pending/admin/compliance/vendor-docs:
+    get:
+      summary: 'Admin vendor compliance documents (read-only, integration pending)'
+      x-destination-id: admin.compliance.vendor-docs
+      x-allowed-roles: [ADMIN]
+      x-delivery-status: INTEGRATION_PENDING
+      security:
+        - productBearer: []
+        - productCookie: []
+      responses:
+        '200':
+          description: Authenticated, tenant-scoped read-only page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PendingReadEnvelope' }
+        '401': { $ref: '#/components/responses/PendingUnauthorized' }
+        '403': { $ref: '#/components/responses/PendingForbidden' }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
+        '500': { $ref: '#/components/responses/PendingDataFailure' }
+        '503': { $ref: '#/components/responses/PendingUnavailable' }
+  /api/v1/public/catalog/public.overview.home:
+    get:
+      summary: 'Public catalog entry public.overview.home (unauthenticated, read-only)'
+      x-destination-id: public.overview.home
+      x-delivery-status: INTEGRATION_PENDING
+      security: []
+      responses:
+        '200':
+          description: Public read-only catalog entry with no-store-safe, PII-free payload
+          content:
+            application/json:
+              schema: { type: object, required: [ok, data] }
+        '404': { description: Unknown public catalog slug }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
+  /api/v1/public/catalog/public.overview.cities:
+    get:
+      summary: 'Public catalog entry public.overview.cities (unauthenticated, read-only)'
+      x-destination-id: public.overview.cities
+      x-delivery-status: INTEGRATION_PENDING
+      security: []
+      responses:
+        '200':
+          description: Public read-only catalog entry with no-store-safe, PII-free payload
+          content:
+            application/json:
+              schema: { type: object, required: [ok, data] }
+        '404': { description: Unknown public catalog slug }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
+  /api/v1/public/catalog/public.overview.zero-fee:
+    get:
+      summary: 'Public catalog entry public.overview.zero-fee (unauthenticated, read-only)'
+      x-destination-id: public.overview.zero-fee
+      x-delivery-status: INTEGRATION_PENDING
+      security: []
+      responses:
+        '200':
+          description: Public read-only catalog entry with no-store-safe, PII-free payload
+          content:
+            application/json:
+              schema: { type: object, required: [ok, data] }
+        '404': { description: Unknown public catalog slug }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
+  /api/v1/public/catalog/public.hotels.overview:
+    get:
+      summary: 'Public catalog entry public.hotels.overview (unauthenticated, read-only)'
+      x-destination-id: public.hotels.overview
+      x-delivery-status: INTEGRATION_PENDING
+      security: []
+      responses:
+        '200':
+          description: Public read-only catalog entry with no-store-safe, PII-free payload
+          content:
+            application/json:
+              schema: { type: object, required: [ok, data] }
+        '404': { description: Unknown public catalog slug }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
+  /api/v1/public/catalog/public.hotels.demo:
+    get:
+      summary: 'Public catalog entry public.hotels.demo (unauthenticated, read-only)'
+      x-destination-id: public.hotels.demo
+      x-delivery-status: INTEGRATION_PENDING
+      security: []
+      responses:
+        '200':
+          description: Public read-only catalog entry with no-store-safe, PII-free payload
+          content:
+            application/json:
+              schema: { type: object, required: [ok, data] }
+        '404': { description: Unknown public catalog slug }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
+  /api/v1/public/catalog/public.agencies.overview:
+    get:
+      summary: 'Public catalog entry public.agencies.overview (unauthenticated, read-only)'
+      x-destination-id: public.agencies.overview
+      x-delivery-status: INTEGRATION_PENDING
+      security: []
+      responses:
+        '200':
+          description: Public read-only catalog entry with no-store-safe, PII-free payload
+          content:
+            application/json:
+              schema: { type: object, required: [ok, data] }
+        '404': { description: Unknown public catalog slug }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
+  /api/v1/public/catalog/public.security.architecture:
+    get:
+      summary: 'Public catalog entry public.security.architecture (unauthenticated, read-only)'
+      x-destination-id: public.security.architecture
+      x-delivery-status: INTEGRATION_PENDING
+      security: []
+      responses:
+        '200':
+          description: Public read-only catalog entry with no-store-safe, PII-free payload
+          content:
+            application/json:
+              schema: { type: object, required: [ok, data] }
+        '404': { description: Unknown public catalog slug }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
+  /api/v1/public/catalog/public.security.audit:
+    get:
+      summary: 'Public catalog entry public.security.audit (unauthenticated, read-only)'
+      x-destination-id: public.security.audit
+      x-delivery-status: INTEGRATION_PENDING
+      security: []
+      responses:
+        '200':
+          description: Public read-only catalog entry with no-store-safe, PII-free payload
+          content:
+            application/json:
+              schema: { type: object, required: [ok, data] }
+        '404': { description: Unknown public catalog slug }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }
+  /api/v1/public/catalog/public.pricing.overview:
+    get:
+      summary: 'Public catalog entry public.pricing.overview (unauthenticated, read-only)'
+      x-destination-id: public.pricing.overview
+      x-delivery-status: INTEGRATION_PENDING
+      security: []
+      responses:
+        '200':
+          description: Public read-only catalog entry with no-store-safe, PII-free payload
+          content:
+            application/json:
+              schema: { type: object, required: [ok, data] }
+        '404': { description: Unknown public catalog slug }
+        '405': { $ref: '#/components/responses/PendingMethodNotAllowed' }

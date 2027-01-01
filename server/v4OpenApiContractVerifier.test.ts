@@ -110,12 +110,19 @@ test('[V4-OPENAPI-01] Endpoint inventory totals exactly 31 routes (9 public + 7 
   assert.ok(report.roleEnumsChecked >= 1);
 });
 
-test('[V4-OPENAPI-02] Workspace openapi.product.v1.yaml fails closed for missing 31 new endpoints while having valid 4-role enum and zero PII/secrets', () => {
+test('[V4-OPENAPI-02] Workspace openapi.product.v1.yaml declares all 31 required endpoints with valid 4-role enum and zero PII/secrets', () => {
   const diskSpec = fs.readFileSync(path.join(process.cwd(), 'openapi.product.v1.yaml'), 'utf8');
   const report = verifyOpenApiContract(diskSpec);
+  // Still fail-closed: legacy core operations (outside the 31 required endpoints) lack 401/403/405 responses.
   assert.equal(report.ok, false);
   assert.equal(report.openApiVersion, '3.1.0');
-  assert.equal(report.missingEndpoints.length, 31);
+  assert.equal(report.requiredEndpointCount, 31);
+  assert.equal(report.verifiedRequiredEndpoints.length, 31);
+  assert.equal(report.missingEndpoints.length, 0, `Missing: ${JSON.stringify(report.missingEndpoints)}`);
+  assert.ok(
+    report.findings.every((f) => f.code === 'MISSING_AUTH_RESPONSE'),
+    `Unexpected finding codes: ${JSON.stringify([...new Set(report.findings.map((f) => f.code))])}`
+  );
   assert.ok(report.roleEnumsChecked >= 1);
   assert.equal(
     report.findings.some((f) => f.code === 'FORBIDDEN_ROLE_ENUM'),

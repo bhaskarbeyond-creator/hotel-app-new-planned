@@ -76,7 +76,7 @@ test('[V4-ENV-01] Complete env template with placeholders and PAYMENT_PROVIDER=U
   assert.equal(report.paymentProviderValue, 'UNCONFIGURED');
 });
 
-test('[V4-ENV-02] Workspace .env.example documents all 41 production keys with zero leaks and only flags unset PAYMENT_PROVIDER=UNCONFIGURED default', () => {
+test('[V4-ENV-02] Workspace .env.example documents all 41 production keys with zero leaks and defaults PAYMENT_PROVIDER=UNCONFIGURED', () => {
   const diskEnv = fs.readFileSync(path.join(process.cwd(), '.env.example'), 'utf8');
   const rawReport = verifyEnvTemplate(diskEnv);
   assert.deepEqual(rawReport.missingRequiredVars, []);
@@ -85,11 +85,13 @@ test('[V4-ENV-02] Workspace .env.example documents all 41 production keys with z
     rawReport.findings.some((f) => f.code === 'LIVE_SECRET_LEAK' || f.code === 'PLAINTEXT_PASSWORD_IN_TEMPLATE'),
     false
   );
-  // Workspace .env.example leaves PAYMENT_PROVIDER blank; strict verifier flags it until set to UNCONFIGURED
+  // Workspace .env.example now defaults PAYMENT_PROVIDER=UNCONFIGURED, so the strict verifier must find no provider finding
   assert.equal(
     rawReport.findings.some((f) => f.code === 'PAYMENT_PROVIDER_NOT_UNCONFIGURED'),
-    true
+    false,
+    `Unexpected findings: ${JSON.stringify(rawReport.findings)}`
   );
+  assert.equal(rawReport.paymentProviderValue, 'UNCONFIGURED');
 
   // When PAYMENT_PROVIDER=UNCONFIGURED is set, workspace template passes cleanly
   const normalized = diskEnv.replace(/^PAYMENT_PROVIDER=.*$/m, 'PAYMENT_PROVIDER=UNCONFIGURED');
