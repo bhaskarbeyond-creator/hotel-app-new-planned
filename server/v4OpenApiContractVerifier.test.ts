@@ -112,7 +112,9 @@ test('[V4-OPENAPI-01] Endpoint inventory totals exactly 31 routes (9 public + 7 
 });
 
 test('[V4-OPENAPI-02] Workspace openapi.product.v1.yaml declares all 31 required endpoints with valid 4-role enum and zero PII/secrets', () => {
-  const diskSpec = fs.readFileSync(path.join(process.cwd(), 'openapi.product.v1.yaml'), 'utf8');
+  const diskSpec = fs
+    .readFileSync(path.join(process.cwd(), 'openapi.product.v1.yaml'), 'utf8')
+    .replace(/\r\n/g, '\n');
   const report = verifyOpenApiContract(diskSpec);
   // The two read-only GET operations (/me, /bookings) are exempt from the 403 requirement ONLY via the explicit
   // READ_ONLY_403_EXEMPT_OPERATIONS allowlist (Option a). 401 and 405 are still required on them (see [V4-OPENAPI-09]).
@@ -287,7 +289,9 @@ test('[V4-OPENAPI-09] Read-only 403 exemption is scoped: only GET /api/v1/me and
     ['GET /api/v1/me', 'GET /api/v1/bookings']
   );
 
-  const diskSpec = fs.readFileSync(path.join(process.cwd(), 'openapi.product.v1.yaml'), 'utf8');
+  const diskSpec = fs
+    .readFileSync(path.join(process.cwd(), 'openapi.product.v1.yaml'), 'utf8')
+    .replace(/\r\n/g, '\n');
   const replaceOnce = (src: string, from: string, to: string): string => {
     assert.equal(src.split(from).length - 1, 1, `Fixture anchor must match exactly once: ${from.slice(0, 60)}`);
     return src.replace(from, to);
