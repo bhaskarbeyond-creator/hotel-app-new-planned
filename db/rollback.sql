@@ -1,5 +1,11 @@
 -- Safe Explicit Rollback (No CASCADE — protects unrelated schemas)
 BEGIN;
+-- Dependents outside atithi_v14 that hold FKs into atithi_v14.tenants (created by 033/033c).
+-- Dropped child-first: view reads attempts, attempts references events, events references tenants.
+-- Re-created idempotently (CREATE ... IF NOT EXISTS / OR REPLACE) by the re-migration that follows.
+DROP VIEW IF EXISTS atithi_product_v1.provider_webhook_latest_status;
+DROP TABLE IF EXISTS atithi_product_v1.provider_webhook_attempts;
+DROP TABLE IF EXISTS atithi_product_v1.provider_webhook_events;
 DROP TRIGGER IF EXISTS trg_sponsor_budget_reservations_no_truncate ON atithi_v14.sponsor_budget_reservations;
 DROP TRIGGER IF EXISTS trg_sponsor_budget_reservations_immutable ON atithi_v14.sponsor_budget_reservations;
 DROP TRIGGER IF EXISTS trg_sponsor_budget_reservations_atomic ON atithi_v14.sponsor_budget_reservations;
