@@ -156,7 +156,7 @@ export async function handleWaveCClientRead(req:IncomingMessage,res:ServerRespon
  const url=new URL(req.url??'/','http://localhost');if(!url.pathname.startsWith('/api/v1/wave-c-client/'))return false;
  const send=(status:number,data:unknown)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));return true};
  const match=/^\/api\/v1\/wave-c-client\/([^/]+)\/([^/]+)\/(status|report)$/.exec(url.pathname);
- if(req.method!=='GET')return send(405,{ok:false,code:'METHOD_NOT_ALLOWED'});
+ if(req.method!=='GET'){res.setHeader('Allow','GET');return send(405,{ok:false,code:'METHOD_NOT_ALLOWED'});}
  const auth=req.headers.authorization,secret=typeof auth==='string'&&/^Bearer [A-Za-z0-9_-]{43}$/.test(auth)?auth.slice(7):null;
  if(!match||!secret||!STRICT_UUID_REGEX.test(match[1])||!STRICT_UUID_REGEX.test(match[2]))return send(401,{ok:false,code:'CLIENT_UNAUTHENTICATED'});
  if(!pool)return send(503,{ok:false,code:'DB_UNAVAILABLE'});

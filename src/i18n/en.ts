@@ -98,7 +98,7 @@ export const en = {
   'state.session-expiry-with-draft.title': 'Session expired — draft preserved',
   'state.session-expiry-with-draft.cta': 'Sign in & resume',
   'state.prepaid-exhausted-mid-flow.title': 'Prepaid balance exhausted',
-  'state.prepaid-exhausted-mid-flow.cta': 'Top up wallet',
+  'state.prepaid-exhausted-mid-flow.cta': 'Add booking balance',
   'state.document-expired-block.title': 'Required document expired',
   'state.document-expired-block.cta': 'Upload renewed document',
   'state.success-toast.title': 'Saved and confirmed',
