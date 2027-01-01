@@ -536,6 +536,7 @@ jobs:
           node --import tsx --test --test-reporter=tap server/symmetricSessionRevocation.pg16.test.ts 2>&1 | tee /tmp/pg-step8-symmetric-sessions.log
           node --import tsx --test --test-reporter=tap server/stubGapPackB.pg16.test.ts 2>&1 | tee /tmp/pg-step8-stub-gap-pack-b.log
           node --import tsx --test --test-reporter=tap server/waveCCanonicalEffectsA.pg16.test.ts 2>&1 | tee /tmp/pg-step8-wave-c-canonical-a.log
+          node --import tsx --test --test-reporter=tap server/waveCCanonicalEffectsBApi.pg16.test.ts 2>&1 | tee /tmp/pg-step8-wave-c-canonical-b-api.log
           echo "=== running server/waveD.test.ts ==="
           npx tsx --test server/waveD.test.ts 2>&1 | tee /tmp/pg-step8-wave-d.log
           echo "=== running server/waveE.test.ts ==="

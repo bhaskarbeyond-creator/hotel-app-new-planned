@@ -27,10 +27,13 @@ interface LoginResult {
   bearer: string;
 }
 
+// Product bearer tokens are `base64url(JSON claims).hmac` (see signProductSessionToken),
+// so the claims live in the FIRST segment; the second segment is the signature.
 function jwtJti(token: string): string {
-  const part = token.split('.')[1];
-  assert.ok(part, 'bearer token must be a JWT');
-  return JSON.parse(Buffer.from(part, 'base64url').toString('utf8')).jti as string;
+  const parts = token.split('.');
+  assert.equal(parts.length, 2, 'bearer token must be claims.signature');
+  assert.ok(parts[0], 'bearer token must carry a claims segment');
+  return JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')).jti as string;
 }
 
 function rawCookieToken(cookieHeaderPair: string): string {
@@ -40,6 +43,9 @@ function rawCookieToken(cookieHeaderPair: string): string {
 
 test('033s symmetric pair revocation, users guard, and quota tenant-move (real PG16)', async (t) => {
   const pool = createIsolatedPg16Pool();
+  // Owner (superuser) connection for the privileged test-only backdating below.
+  // app_runtime cannot SET session_replication_role (42501), by design.
+  const ownerPool = createIsolatedPg16Pool(process.env.MIGRATION_DATABASE_URL?.trim() || undefined);
   const fixture = await seedIsolatedCore15Tenants(pool);
   const a = fixture.tenantA;
   const b = fixture.tenantB;
@@ -83,14 +89,15 @@ test('033s symmetric pair revocation, users guard, and quota tenant-move (real P
       // Privileged test-only backdating (session_replication_role=replica bypasses
       // the sliding-window guards that exist precisely to prevent this state).
       const dev2Digest = sha256(rawCookieToken(dev2.cookie.split(';')[0]));
-      const client = await pool.connect();
+      const client = await ownerPool.connect();
       try {
         await client.query('SET session_replication_role = replica');
         await client.query(
           `UPDATE ${P}cookie_sessions
               SET created_at = now() - interval '2 hours',
                   last_seen_at = now() - interval '2 hours',
-                  idle_expires_at = now() - interval '1 hour'
+                  idle_expires_at = now() - interval '1 hour',
+                  absolute_expires_at = now() + interval '1 hour'
             WHERE session_digest = $1`,
           [dev2Digest]
         );
@@ -173,13 +180,21 @@ test('033s symmetric pair revocation, users guard, and quota tenant-move (real P
         (err: unknown) => pgCode(err) === '42501' && String((err as Error).message).includes('SESSION_PAIR_REVOCATION_STATE_MISMATCH')
       );
       // Re-pointing an existing cookie at another bearer is immutable-rejected.
+      // The DB trigger is the guard under test: run on the owner so the UPDATE reaches it.
       await assert.rejects(
-        pool.query(`UPDATE ${P}cookie_sessions SET bearer_jti = $1 WHERE tenant_id = $2 AND bearer_jti = $3`, [
+        ownerPool.query(`UPDATE ${P}cookie_sessions SET bearer_jti = $1 WHERE tenant_id = $2 AND bearer_jti = $3`, [
           randomUUID(),
           a.tenantId,
           jti,
         ]),
         (err: unknown) => pgCode(err) === '42501' && String((err as Error).message).includes('SESSION_PAIRING_IMMUTABLE')
+      );
+      // Privilege layer: app_runtime has no UPDATE on cookie_sessions at all (INSERT,SELECT only).
+      await assert.rejects(
+        withTenantTx(pool, { tenantId: a.tenantId, role: 'app_runtime' }, (db) =>
+          db.query(`UPDATE ${P}cookie_sessions SET bearer_jti = $1 WHERE tenant_id = $2 AND bearer_jti = $3`, [randomUUID(), a.tenantId, jti])
+        ),
+        (err: unknown) => pgCode(err) === '42501'
       );
     });
 
@@ -271,7 +286,12 @@ test('033s symmetric pair revocation, users guard, and quota tenant-move (real P
           )
         );
 
-      const current = await activeCount();
+      let current = await activeCount();
+      if (current === 0) {
+        // caps must be >= 1, so seed one active booking to be "at cap" under a cap of 1
+        await insertBooking(randomUUID(), 'OPEN');
+        current = await activeCount();
+      }
       await setCap(1, current); // already at cap
 
       // New active booking at cap -> 23514 QUOTA_EXCEEDED
@@ -299,7 +319,8 @@ test('033s symmetric pair revocation, users guard, and quota tenant-move (real P
       assert.equal(await activeCount(), current + 1);
 
       // Tenant move into the capped-out tenant is gated on the DESTINATION tenant.
-      await pool.query(
+      // Fixture setup (owner): copy the buyer into tenant B so the move has a valid FK target.
+      await ownerPool.query(
         `INSERT INTO ${P}users(tenant_id,id,email,role,display_name,property_id,password_hash,active)
          SELECT $1,id,email,role,display_name,property_id,password_hash,active FROM ${P}users
           WHERE tenant_id = $2 AND id = $3`,
@@ -313,13 +334,24 @@ test('033s symmetric pair revocation, users guard, and quota tenant-move (real P
           [a.tenantId, movingId, a.buyer.userId, a.propertyId]
         )
       );
+      // Cross-tenant moves are only possible for the owner (RLS: USING needs the source tenant and
+      // WITH CHECK needs the destination tenant, which no single app session can both be). The
+      // destination quota gate must hold on that path, where its count sees the destination rows.
       await assert.rejects(
-        pool.query(`UPDATE ${P}bookings SET tenant_id = $1 WHERE tenant_id = $2 AND id = $3`, [tenant, a.tenantId, movingId]),
+        ownerPool.query(`UPDATE ${P}bookings SET tenant_id = $1 WHERE tenant_id = $2 AND id = $3`, [tenant, a.tenantId, movingId]),
         (err: unknown) => pgCode(err) === '23514' && String((err as Error).message).includes('QUOTA_EXCEEDED')
+      );
+      // app_runtime cannot move a row across tenants at all: RLS rejects the destination row.
+      await assert.rejects(
+        withTenantTx(pool, { tenantId: a.tenantId, role: 'app_runtime' }, (db) =>
+          db.query(`UPDATE ${P}bookings SET tenant_id = $1 WHERE tenant_id = $2 AND id = $3`, [tenant, a.tenantId, movingId])
+        ),
+        (err: unknown) => pgCode(err) === '42501'
       );
     });
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await pool.end();
+    await ownerPool.end();
   }
 });

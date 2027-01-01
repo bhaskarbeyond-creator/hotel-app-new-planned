@@ -54,8 +54,11 @@ test('stub-gap pack B: venues, GST/analytics artifacts, appeal responses, emerge
       [a.tenantId, randomUUID(), inviteId, sha256('visitor-' + checker.userId), key(), inviteHash]);
     await db.query(`INSERT INTO ${P}bookings(tenant_id,id,buyer_user_id,property_id,role_code,headcount,starts_at,ends_at,status) VALUES($1,$2,$3,$4,'STEWARD',5,now()-interval '1 hour',now()+interval '2 hours','ALLOCATED')`,
       [a.tenantId, bookingA, a.buyer.userId, a.propertyId]);
-    await db.query(`INSERT INTO ${P}bookings(tenant_id,id,buyer_user_id,property_id,role_code,headcount,starts_at,ends_at,status) VALUES($1,$2,$3,$4,'CLEANER',1,now()-interval '1 hour',now()+interval '2 hours','ALLOCATED')`,
+    await db.query(`INSERT INTO ${P}bookings(tenant_id,id,buyer_user_id,property_id,role_code,headcount,starts_at,ends_at,status) VALUES($1,$2,$3,$4,'CLEANER',1,now()+interval '3 hours',now()+interval '5 hours','ALLOCATED')`,
       [a.tenantId, bookingB, a.buyer.userId, a.propertyId]);
+    // NB: the 029 sync trigger copies the booking window onto every ACCEPTED seat, and worker1 holds
+    // a seat on bookingA AND bookingB. bookingB must therefore not overlap bookingA, or it is a real
+    // double-booking that excl_assignment_worker_overlap (026) rightly rejects.
     // Extra workers so the STEWARD analytics bucket reaches k>=5 distinct workers.
     for (const [i, wid] of extraWorkerIds.entries()) {
       await db.query(`INSERT INTO ${P}workers(tenant_id,id,user_id,agency_id,display_name,phone_hash,verified,active) VALUES($1,$2,NULL,$3,$4,$5,true,true)`,
