@@ -283,7 +283,9 @@ export function planStandbyAutoCascade(input: CascadePlanInput): CascadePlanResu
 
   const effectiveTtlMs = rawWaveExpiry - input.nowMs;
   const alreadyOfferedSet = new Set(
-    (input.alreadyOfferedWorkerIds ?? []).map((id) => id.trim().toLowerCase())
+    (input.alreadyOfferedWorkerIds ?? [])
+      .filter((id): id is string => typeof id === 'string')
+      .map((id) => id.trim().toLowerCase())
   );
   const seenCandidates = new Set<string>();
 
@@ -291,6 +293,9 @@ export function planStandbyAutoCascade(input: CascadePlanInput): CascadePlanResu
   const eligible: StandbyCandidateInput[] = [];
 
   for (const cand of input.candidates) {
+    if (!cand || typeof cand !== 'object') {
+      throw new StandbyCascadeError('INVALID_CANDIDATE', 'Each standby candidate must be an object');
+    }
     const workerId = assertUuid(cand.workerId, 'candidate.workerId');
     const agencyId = assertUuid(cand.agencyId, 'candidate.agencyId');
 

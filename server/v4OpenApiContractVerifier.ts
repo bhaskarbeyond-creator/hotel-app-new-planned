@@ -170,7 +170,7 @@ const SECRET_VALUE_DETECTORS: ReadonlyArray<{ label: string; re: RegExp }> = [
     re: new RegExp(`-----${'BEGIN'}\\s+(?:[A-Z0-9 ]+\\s+)?${'PRIVATE KEY'}-----`),
   },
   {
-    label: 'Raw Bearer secret literal',
+    label: 'Raw auth-header secret literal',
     re: /\bBearer\s+(?!<token>|\{token\}|\$\{)[A-Za-z0-9._~+/=-]{10,}/i,
   },
 ];

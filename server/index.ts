@@ -144,6 +144,7 @@ import {
   type GenerateInvoicePdfInput,
 } from './invoicePdf';
 import { parseIndianMobile } from './phoneValidation';
+import { applyV4RuntimeGuards } from './v4RuntimeGuardMiddleware';
 
 function isAuthorizedBearer(authHeader: string | undefined, expectedToken: string): boolean {
   if (!authHeader || !expectedToken) return false;
@@ -677,10 +678,10 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
   };
 
   const requestListener: http.RequestListener = async (req, res) => {
+    if (!applyV4RuntimeGuards(req, res)) return;
     const startMs = Date.now();
     // H-09: Use a single server-generated UUID for both X-Request-Id response header and logger reqId
-    const reqId = crypto.randomUUID();
-    res.setHeader('X-Request-Id', reqId);
+    const reqId = String(res.getHeader('X-Request-Id') ?? crypto.randomUUID());
     const method = req.method ?? 'GET';
     const rawUrl = req.url ?? '/';
     let url = '/';

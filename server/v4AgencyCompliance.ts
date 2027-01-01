@@ -111,6 +111,19 @@ function normalizeKeyName(key: string): string {
   return key.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+/**
+ * Splits a metadata key into lowercase word segments (camelCase + separator boundaries)
+ * so fused keys like `userAadhaarNumber` yield the segment `aadhaar`.
+ */
+function splitKeySegments(key: string): string[] {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
 function isPlainObject(val: unknown): val is Record<string, unknown> {
   return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
 }
@@ -159,7 +172,19 @@ export function detectRawPiiOrBankTokens(
     for (const [key, val] of Object.entries(node)) {
       const nextPath = pathPrefix ? `${pathPrefix}.${key}` : key;
       const norm = normalizeKeyName(key);
-      if (FORBIDDEN_METADATA_KEY_NAMES.has(norm)) {
+      // Fail-closed: fused keys like `userAadhaarNumber` must be rejected via segment
+      // matching (not just exact normalized-name matches).
+      const segs = splitKeySegments(key);
+      const prefixMatch =
+        FORBIDDEN_METADATA_KEY_NAMES.has(norm) ||
+        segs.some(
+          (seg) =>
+            FORBIDDEN_METADATA_KEY_NAMES.has(seg) ||
+            [...FORBIDDEN_METADATA_KEY_NAMES]
+              .filter((forbidden) => forbidden.length >= 7)
+              .some((forbidden) => seg.startsWith(forbidden)),
+        );
+      if (prefixMatch) {
         findings.push(`FORBIDDEN_SENSITIVE_KEY:${key} at ${nextPath}`);
       }
       findings.push(...detectRawPiiOrBankTokens(val, nextPath));

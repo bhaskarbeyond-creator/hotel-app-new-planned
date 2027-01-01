@@ -188,11 +188,17 @@ export function sendGuardedError(
     requestId,
   };
   const body = Buffer.from(JSON.stringify(payloadObj), 'utf8');
-  res.writeHead(status, {
+  // 413/414 rejections mean the client may still be streaming an oversized request;
+  // close the connection so the socket never wedges on a rejected keep-alive stream.
+  const headers: Record<string, string | number> = {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     'Content-Length': body.length,
-  });
+  };
+  if (status === 413 || status === 414) {
+    headers['Connection'] = 'close';
+  }
+  res.writeHead(status, headers);
   res.end(body);
 }
 
