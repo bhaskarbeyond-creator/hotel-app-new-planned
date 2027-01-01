@@ -149,6 +149,21 @@ const ALL_KNOWN_ROLE_TOKENS = new Set<string>([
 ]);
 const ROLE_FIELD_HINT_RE = /(?:^|[._-])(?:role|roles|principalrole|actorrole|ownerrole|userrole|targetrole|senderrole)$/i;
 
+/**
+ * Scoped, read-only exemption from the `403` requirement ONLY (Option a).
+ * These two GET operations are read-only and have no role-denial path in their handlers, so declaring a
+ * `403` would be fabricated. `401` and `405` are still required on them. Every other operation keeps the full check.
+ * Keep this list explicit. Do not add routes here without a matching handler review.
+ */
+export const READ_ONLY_403_EXEMPT_OPERATIONS: ReadonlyArray<{ readonly method: 'GET'; readonly path: string }> = [
+  { method: 'GET', path: '/api/v1/me' },
+  { method: 'GET', path: '/api/v1/bookings' },
+];
+
+function isReadOnly403Exempt(method: string, pathKey: string): boolean {
+  return READ_ONLY_403_EXEMPT_OPERATIONS.some((e) => e.method === method.toUpperCase() && e.path === pathKey);
+}
+
 const DEFAULT_PUBLIC_EXEMPT_PATHS = new Set<string>([
   '/api/health',
   '/api/v1/auth/login',
@@ -873,6 +888,7 @@ export function verifyOpenApiContract(
           });
         }
         for (const requiredCode of ['401', '403', '405'] as const) {
+          if (requiredCode === '403' && isReadOnly403Exempt(op.method, pathKey)) continue;
           if (!op.responseCodes.has(requiredCode)) {
             findings.push({
               code: 'MISSING_AUTH_RESPONSE',
@@ -891,6 +907,7 @@ export function verifyOpenApiContract(
     if (enforceAllAuth && !isPublicPath) {
       for (const op of entry.operations) {
         for (const requiredCode of ['401', '403', '405'] as const) {
+          if (requiredCode === '403' && isReadOnly403Exempt(op.method, pathKey)) continue;
           if (!op.responseCodes.has(requiredCode)) {
             findings.push({
               code: 'MISSING_AUTH_RESPONSE',

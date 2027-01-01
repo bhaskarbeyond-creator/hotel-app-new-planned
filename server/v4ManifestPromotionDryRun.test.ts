@@ -277,10 +277,13 @@ test('8. Reads real disk src/navigation/manifest.ts + blueprint PG16 tables hone
 
   assert.equal(diskReport.source, 'DISK_MANIFEST');
   assert.equal(diskReport.counts.wiredCount, 72);
-  // Pre-Wave-C local snapshot has 216 NOT_AVAILABLE; dry-run honestly holds until Wave C reduces cohort to 155
-  assert.equal(diskReport.counts.notAvailableCount, 216);
-  assert.equal(diskReport.counts.boundNotAvailableCount, 216);
+  // Wave C reduced the NOT_AVAILABLE cohort to 155 (manifest.ts delivery counts: 72 WIRED, 35 INTEGRATION_PENDING, 155 NOT_AVAILABLE, 26 STATIC_LOCAL).
+  assert.equal(diskReport.counts.notAvailableCount, 155);
+  assert.equal(diskReport.counts.boundNotAvailableCount, 155);
+  // The cohort now matches, so NOT_AVAILABLE_COUNT_MISMATCH is no longer raised. HOLD is still honest:
+  // the real disk data trips the validators (26 STATIC_LOCAL entries, and schema-qualified PG16 tables).
   assert.equal(diskReport.verdict, 'HOLD');
-  assert.ok(diskReport.blockers.some((b) => b.code === 'NOT_AVAILABLE_COUNT_MISMATCH'));
+  assert.ok(diskReport.blockers.some((b) => b.code === 'INVALID_MANIFEST_ENTRY'));
+  assert.ok(diskReport.blockers.some((b) => b.code === 'INVALID_PG16_BINDING'));
   assert.equal(diskReport.diffPreview.transitions.length, 0);
 });

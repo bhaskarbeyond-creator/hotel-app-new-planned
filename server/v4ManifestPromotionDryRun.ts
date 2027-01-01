@@ -198,16 +198,76 @@ function resolveSafeWorkspaceFile(workspaceRoot: string, relPath: string): strin
   return targetAbs;
 }
 
-function evalTypeScriptModuleInSandbox(sourceText: string, filename: string): Record<string, unknown> {
+// Relative named VALUE imports (e.g. `import { resolveGm25Entry } from './x'`) are resolved inside the workspace
+// root only, then evaluated in the same read-only vm sandbox and bound into the importing module. Type-only imports
+// are skipped. Every candidate is re-checked against the workspace root, so traversal still throws PATH_TRAVERSAL.
+// Unresolvable relative imports or missing exports throw (reported, never hidden). Mirrors
+// scripts/check-not-available-promotion-ready.mjs evalTsExports, with the workspace confinement added.
+const RELATIVE_NAMED_IMPORT_RE = /^\s*import\s+(type\s+)?\{([^}]*)\}\s+from\s+['"](\.[^'"]+)['"]\s*;?/gm;
+
+function resolveSandboxImport(rootAbs: string, fromRelPath: string, spec: string): string {
+  const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromRelPath), spec));
+  const candidates = [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`];
+  for (const candidate of candidates) {
+    if (CONTROL_CHARS_RE.test(candidate)) {
+      throw new ManifestPromotionError('INVALID_PATH', `Invalid characters in import: ${spec}`);
+    }
+    const targetAbs = path.resolve(rootAbs, candidate);
+    const rel = path.relative(rootAbs, targetAbs);
+    if (rel.startsWith('..') || path.isAbsolute(rel)) {
+      throw new ManifestPromotionError('PATH_TRAVERSAL', `Import escapes workspace root: ${spec}`);
+    }
+    if (fs.existsSync(targetAbs) && fs.statSync(targetAbs).isFile()) return candidate;
+  }
+  throw new ManifestPromotionError('UNRESOLVED_IMPORT', `Unresolvable relative import ${spec} from ${fromRelPath}`);
+}
+
+function evalTypeScriptModuleInSandbox(
+  workspaceRoot: string,
+  relPath: string,
+  sourceText: string,
+  cache: Map<string, Record<string, unknown>> = new Map(),
+): Record<string, unknown> {
+  const rootAbs = path.resolve(workspaceRoot);
+  const cacheKey = path.posix.normalize(relPath);
+  const cached = cache.get(cacheKey);
+  if (cached) return cached;
+
   const stripped = stripTypeScriptTypes(sourceText, { mode: 'strip' });
+  const bindings: Record<string, unknown> = {};
+  RELATIVE_NAMED_IMPORT_RE.lastIndex = 0;
+  let im: RegExpExecArray | null;
+  while ((im = RELATIVE_NAMED_IMPORT_RE.exec(stripped)) !== null) {
+    if (im[1]) continue; // `import type { ... }` carries no runtime value
+    const targetRel = resolveSandboxImport(rootAbs, relPath, im[3]);
+    const modExports = evalTypeScriptModuleInSandbox(
+      rootAbs,
+      targetRel,
+      fs.readFileSync(path.resolve(rootAbs, targetRel), 'utf8'),
+      cache,
+    );
+    for (const raw of im[2].split(',')) {
+      const part = raw.trim();
+      if (!part || /^type\s/.test(part)) continue;
+      const [importedName, localName = importedName] = part.split(/\s+as\s+/).map((x) => x.trim());
+      if (!(importedName in modExports)) {
+        throw new ManifestPromotionError('MISSING_EXPORT', `Missing export ${importedName} in ${im[3]} (imported by ${relPath})`);
+      }
+      bindings[localName] = modExports[importedName];
+    }
+  }
+
   const transformed = stripped
     .replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"]\s*;?/gm, '')
+    .replace(/^\s*import\s+['"][^'"]+['"]\s*;?/gm, '')
     .replace(/^\s*export\s+(?:const|let|var)\s+([A-Za-z0-9_$]+)\s*=/gm, 'const $1 = exports.$1 =')
     .replace(/^\s*export\s+function\s+([A-Za-z0-9_$]+)\s*\(/gm, 'const $1 = exports.$1 = function $1(')
     .replace(/^\s*export\s+\{[^}]*\}\s*;?/gm, '');
 
   const exportsObj: Record<string, unknown> = {};
+  cache.set(cacheKey, exportsObj); // set before evaluation so cycles terminate (same as the reference script)
   const context = vm.createContext({
+    ...bindings,
     exports: exportsObj,
     Object,
     Array,
@@ -218,7 +278,7 @@ function evalTypeScriptModuleInSandbox(sourceText: string, filename: string): Re
     Set,
     Error,
   });
-  vm.runInContext(transformed, context, { filename, timeout: 1500 });
+  vm.runInContext(transformed, context, { filename: relPath, timeout: 1500 });
   return exportsObj;
 }
 
@@ -232,7 +292,7 @@ export function loadManifestDestinationsFromFile(
 ): readonly ManifestEntryInput[] {
   const fullPath = resolveSafeWorkspaceFile(workspaceRoot, manifestRelPath);
   const raw = fs.readFileSync(fullPath, 'utf8');
-  const mod = evalTypeScriptModuleInSandbox(raw, manifestRelPath);
+  const mod = evalTypeScriptModuleInSandbox(workspaceRoot, manifestRelPath, raw);
   const modules = mod.NAVIGATION_MANIFEST;
   if (!Array.isArray(modules)) {
     throw new ManifestPromotionError(
@@ -263,7 +323,7 @@ export function buildPg16BindingsFromBlueprints(
 ): Readonly<Record<string, Pg16BindingRecord>> {
   const fullPath = resolveSafeWorkspaceFile(workspaceRoot, blueprintsRelPath);
   const raw = fs.readFileSync(fullPath, 'utf8');
-  const mod = evalTypeScriptModuleInSandbox(raw, blueprintsRelPath);
+  const mod = evalTypeScriptModuleInSandbox(workspaceRoot, blueprintsRelPath, raw);
   const blueprints = mod.PENDING_BLUEPRINTS as Record<
     string,
     { whatToBuild?: { reuseTables?: readonly string[]; additiveMigration?: string } }

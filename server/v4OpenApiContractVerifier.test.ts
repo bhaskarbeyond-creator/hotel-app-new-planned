@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {
+  READ_ONLY_403_EXEMPT_OPERATIONS,
   ADMIN_PENDING_ENDPOINTS_1,
   AGENCY_PENDING_ENDPOINTS_7,
   ALLOWED_FOUR_ROLES,
@@ -113,24 +114,14 @@ test('[V4-OPENAPI-01] Endpoint inventory totals exactly 31 routes (9 public + 7 
 test('[V4-OPENAPI-02] Workspace openapi.product.v1.yaml declares all 31 required endpoints with valid 4-role enum and zero PII/secrets', () => {
   const diskSpec = fs.readFileSync(path.join(process.cwd(), 'openapi.product.v1.yaml'), 'utf8');
   const report = verifyOpenApiContract(diskSpec);
-  // Residual, documented and pinned (fail-closed): GET /api/v1/me and GET /api/v1/bookings have NO reachable 403.
-  //  - /me: every one of the 4 roles may call it; GET is not state-changing, so Origin/CSRF (403) never run.
-  //  - /bookings: listBookings scopes rows per viewer and never throws 403.
-  // Declaring a 403 there would be fabricated behavior, so report.ok stays false until that decision is made.
-  // Any other finding (or a new 403 gap) fails this test.
-  assert.equal(report.ok, false);
+  // The two read-only GET operations (/me, /bookings) are exempt from the 403 requirement ONLY via the explicit
+  // READ_ONLY_403_EXEMPT_OPERATIONS allowlist (Option a). 401 and 405 are still required on them (see [V4-OPENAPI-09]).
+  assert.equal(report.ok, true, `Unexpected findings: ${JSON.stringify(report.findings)}`);
   assert.equal(report.openApiVersion, '3.1.0');
   assert.equal(report.requiredEndpointCount, 31);
   assert.equal(report.verifiedRequiredEndpoints.length, 31);
   assert.equal(report.missingEndpoints.length, 0, `Missing: ${JSON.stringify(report.missingEndpoints)}`);
-  assert.deepEqual(
-    report.findings.map((f) => `${f.code} ${f.method} ${f.path} ${f.detail.includes("'403'") ? '403' : 'other'}`),
-    [
-      'MISSING_AUTH_RESPONSE GET /api/v1/me 403',
-      'MISSING_AUTH_RESPONSE GET /api/v1/bookings 403',
-    ],
-    `Unexpected residual findings: ${JSON.stringify(report.findings.map((f) => [f.code, f.method, f.path, f.detail]))}`
-  );
+  assert.equal(report.findings.length, 0, `Expected zero findings: ${JSON.stringify(report.findings)}`);
   assert.ok(report.roleEnumsChecked >= 1);
   assert.equal(
     report.findings.some((f) => f.code === 'FORBIDDEN_ROLE_ENUM'),
@@ -193,11 +184,12 @@ test('[V4-OPENAPI-05] Fails closed on missing 401/403/405 auth responses and sec
   assert.equal(authFindings405.length, 22);
   assert.ok(authFindings405.every((f) => f.detail.includes("'405'")));
 
-  // Missing 401 & 403 on an extra non-pending authenticated path (inline flow response object)
+  // Missing 403 on an extra non-pending authenticated path (inline flow response object).
+  // Uses a non-exempt path: GET /api/v1/bookings is the scoped read-only 403 exemption (see [V4-OPENAPI-09]).
   const extraAuthMissing403 = verifyOpenApiContract(
     buildCompleteV4Spec({
       extraPathsYaml: [
-        '  /api/v1/bookings:',
+        '  /api/v1/bookings/fixture-extra:',
         '    get:',
         '      summary: Bookings list',
         "      responses: { '200': { description: OK }, '401': { description: Unauth }, '405': { description: Method } }",
@@ -207,7 +199,7 @@ test('[V4-OPENAPI-05] Fails closed on missing 401/403/405 auth responses and sec
   assert.equal(extraAuthMissing403.ok, false);
   assert.ok(
     extraAuthMissing403.findings.some(
-      (f) => f.code === 'MISSING_AUTH_RESPONSE' && f.path === '/api/v1/bookings' && f.detail.includes("'403'")
+      (f) => f.code === 'MISSING_AUTH_RESPONSE' && f.path === '/api/v1/bookings/fixture-extra' && f.detail.includes("'403'")
     )
   );
 
@@ -286,4 +278,66 @@ test('[V4-OPENAPI-08] Enforces strict zero external runtime dependencies in v4Op
     .replace(/^\s*\/\/.*$/gm, '');
   assert.equal(/^\s*import\s+/m.test(codeWithoutComments), false, 'Must have zero runtime imports');
   assert.equal(/\brequire\s*\(/.test(codeWithoutComments), false, 'Must have zero require() calls');
+});
+
+test('[V4-OPENAPI-09] Read-only 403 exemption is scoped: only GET /api/v1/me and GET /api/v1/bookings skip 403, everything else still fails', () => {
+  // The allowlist is exactly the two read-only GET operations.
+  assert.deepEqual(
+    READ_ONLY_403_EXEMPT_OPERATIONS.map((e) => `${e.method} ${e.path}`),
+    ['GET /api/v1/me', 'GET /api/v1/bookings']
+  );
+
+  const diskSpec = fs.readFileSync(path.join(process.cwd(), 'openapi.product.v1.yaml'), 'utf8');
+  const replaceOnce = (src: string, from: string, to: string): string => {
+    assert.equal(src.split(from).length - 1, 1, `Fixture anchor must match exactly once: ${from.slice(0, 60)}`);
+    return src.replace(from, to);
+  };
+
+  // 1. Removing 401 from an exempt GET operation still fails (the exemption covers 403 only).
+  const no401Me = replaceOnce(diskSpec, "        '401': { description: Unauthorized or revoked }\n", '');
+  const r401 = verifyOpenApiContract(no401Me);
+  assert.equal(r401.ok, false);
+  assert.ok(
+    r401.findings.some((f) => f.code === 'MISSING_AUTH_RESPONSE' && f.method === 'GET' && f.path === '/api/v1/me' && f.detail.includes("'401'")),
+    'GET /api/v1/me missing 401 must still fail'
+  );
+
+  // 2. A POST on the exempt path /api/v1/me is NOT exempt (method-scoped allowlist): missing 403 must fail.
+  const postMe = replaceOnce(
+    diskSpec,
+    '  /api/v1/me:\n    get:\n',
+    [
+      '  /api/v1/me:',
+      '    post:',
+      '      summary: Fixture non-exempt write on /me',
+      "      responses: { '200': { description: OK }, '401': { description: Unauth }, '405': { description: Method } }",
+      '    get:',
+      '',
+    ].join('\n')
+  );
+  const rPost = verifyOpenApiContract(postMe);
+  assert.equal(rPost.ok, false);
+  assert.ok(
+    rPost.findings.some((f) => f.code === 'MISSING_AUTH_RESPONSE' && f.method === 'POST' && f.path === '/api/v1/me' && f.detail.includes("'403'")),
+    'POST /api/v1/me missing 403 must still fail (exemption is GET-only)'
+  );
+
+  // 3. A non-exempt route missing 403 still fails.
+  const extraNonExempt = verifyOpenApiContract(
+    buildCompleteV4Spec({
+      extraPathsYaml: [
+        '  /api/v1/me/extra:',
+        '    get:',
+        '      summary: Fixture non-exempt read',
+        "      responses: { '200': { description: OK }, '401': { description: Unauth }, '405': { description: Method } }",
+      ].join('\n'),
+    })
+  );
+  assert.equal(extraNonExempt.ok, false);
+  assert.ok(
+    extraNonExempt.findings.some(
+      (f) => f.code === 'MISSING_AUTH_RESPONSE' && f.path === '/api/v1/me/extra' && f.detail.includes("'403'")
+    ),
+    'A non-exempt authenticated route missing 403 must still fail'
+  );
 });
