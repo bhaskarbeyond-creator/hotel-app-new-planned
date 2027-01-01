@@ -147,6 +147,38 @@ const PG_TEST_AUDIT_KEY = resolveWaveCAuditHmacKeyMaterial({
   nodeEnv: 'test',
 });
 
+function sha256Hex(value: string): string {
+  return crypto.createHash('sha256').update(value).digest('hex');
+}
+
+/**
+ * Seeds a consumed, in-window MFA step-up grant for the checker (app_runtime may INSERT both tables,
+ * and the tenant context is set by withTenantTx). 033y only accepts a decision whose audit row carries
+ * a grant the checker actually consumed, so the decide path must go through a real grant row.
+ */
+async function seedConsumedStepUpGrant(
+  pool: QueryablePool,
+  tenantId: string,
+  userId: string,
+  scope: string
+): Promise<{ grantHash: string }> {
+  const grantHash = sha256Hex(`wave-c-a-grant:${tenantId}:${scope}`);
+  const sessionDigest = sha256Hex(`wave-c-a-session:${tenantId}:${userId}:${scope}`);
+  await withTenantTx(pool, { tenantId, role: 'app_runtime' }, async (client: PoolClient) => {
+    await client.query(
+      `INSERT INTO atithi_product_v1.cookie_sessions(session_digest,tenant_id,user_id,role,idle_expires_at,absolute_expires_at)
+       VALUES($1,$2,$3,'ADMIN',now()+interval '10 minutes',now()+interval '2 hours') ON CONFLICT DO NOTHING`,
+      [sessionDigest, tenantId, userId]
+    );
+    await client.query(
+      `INSERT INTO atithi_product_v1.admin_step_up_grants(tenant_id,token_digest,session_digest,user_id,intent_digest,issued_at,expires_at,consumed_at)
+       VALUES($1,$2,$3,$4,$5,now(),now()+interval '4 minutes',now())`,
+      [tenantId, grantHash, sessionDigest, userId, sha256Hex(`wave-c-a-intent:${tenantId}:${scope}`)]
+    );
+  });
+  return { grantHash };
+}
+
 async function submitRateCard(
   pool: QueryablePool,
   tenantId: string,
@@ -154,6 +186,7 @@ async function submitRateCard(
 ): Promise<string> {
   const config = WAVE_C_WORKFLOW_CONFIGS['rate-cards'];
   const requestId = crypto.randomUUID();
+  const keyHash = sha256Hex(`rate-card-submit:${requestId}`);
   await withTenantTx(pool, { tenantId, role: 'app_runtime' }, async (client: PoolClient) => {
     const nowIso = new Date().toISOString();
     await insertWaveCRequestTx(client, {
@@ -162,7 +195,7 @@ async function submitRateCard(
       requestId,
       makerUserId,
       reason: 'Seasonal rate card revision for banquet captains',
-      idempotencyKeyHash: HASH_A,
+      idempotencyKeyHash: keyHash,
       domainValues: [
         ['property_id', PROP_A1],
         ['role_code', 'captain'],
@@ -182,7 +215,7 @@ async function submitRateCard(
       amountPaise: 125000,
       reason: 'Seasonal rate card revision for banquet captains',
       mfaGrantHash: null,
-      idempotencyKeyHash: HASH_A,
+      idempotencyKeyHash: keyHash,
       requestSha256: 'f'.repeat(64),
       auditKey: PG_TEST_AUDIT_KEY,
       createdAt: nowIso,
@@ -200,6 +233,7 @@ async function decideRateCard(
   decision: 'APPROVED' | 'REJECTED' = 'APPROVED'
 ) {
   const config = WAVE_C_WORKFLOW_CONFIGS['rate-cards'];
+  const grant = await seedConsumedStepUpGrant(pool, tenantId, checkerUserId, `decide:${requestId}:${expectedRowVersion}`);
   return await withTenantTx(pool, { tenantId, role: 'app_runtime' }, async (client: PoolClient) =>
     applyWaveCCanonicalDecisionTx(client, {
       config,
@@ -211,9 +245,10 @@ async function decideRateCard(
       expectedRowVersion,
       decision,
       reason: decision === 'APPROVED' ? 'Approved after revenue review' : 'Rejected after revenue review',
-      idempotencyKeyHash: HASH_B,
+      idempotencyKeyHash: sha256Hex(`rate-card-decide:${requestId}:${expectedRowVersion}:${decision}`),
       nowIso: new Date().toISOString(),
       auditKey: PG_TEST_AUDIT_KEY,
+      consumeStepUp: async () => ({ ok: true, mfaGrantHash: grant.grantHash }),
     })
   );
 }
@@ -441,7 +476,7 @@ test('[WCC-A-PG-03] real single-transaction submit -> decide commits CAS + audit
     const chainRows = await withTenantTx(pool, { tenantId: TENANT_A, role: 'app_runtime' }, async (client) =>
       client.query<Record<string, unknown>>(
         `SELECT tenant_id, seq, workflow, target_id, event, target_version, maker_user_id, checker_user_id,
-                amount_paise, reason, mfa_grant_hash, idempotency_key_hash, prev_hash, entry_hash,
+                amount_paise, reason, mfa_grant_hash, idempotency_key_hash, request_sha256, prev_hash, entry_hash,
                 created_at::text AS created_at_text
            FROM atithi_product_v1.wave_c_canonical_audit_chain
           WHERE tenant_id = $1::uuid
@@ -462,6 +497,7 @@ test('[WCC-A-PG-03] real single-transaction submit -> decide commits CAS + audit
       reason: String(row.reason),
       mfaGrantHash: row.mfa_grant_hash === null ? null : String(row.mfa_grant_hash),
       idempotencyKeyHash: String(row.idempotency_key_hash),
+      requestSha256: row.request_sha256 === null ? null : String(row.request_sha256),
       prevHash: String(row.prev_hash),
       entryHash: String(row.entry_hash),
       createdAt: new Date(String(row.created_at_text)).toISOString(),
@@ -497,7 +533,7 @@ test('[WCC-A-PG-03] real single-transaction submit -> decide commits CAS + audit
           client.query(
             `INSERT INTO atithi_product_v1.wave_c_canonical_effects
                (tenant_id, id, workflow, request_id, effect_kind, amount_paise, target_version, audit_seq)
-             VALUES ($1::uuid, $2::uuid, 'rate-cards', $3::uuid, 'RATE_CARD_LIVE', 999, 3, 2)`,
+             VALUES ($1::uuid, $2::uuid, 'rate-cards', $3::uuid, 'RATE_CARD_LIVE', 999, 2, 2)`,
             [TENANT_A, crypto.randomUUID(), requestId]
           )
         ),
@@ -644,7 +680,8 @@ test('[WCC-A-PG-06] DB-level Maker != Checker and paise domain CHECKs fire with 
           )
         ),
       (err: unknown) => {
-        assert.equal((err as { code?: string }).code, '23514');
+        // 033y enforces maker != checker with an authorization SQLSTATE (42501), not a CHECK (23514).
+        assert.equal((err as { code?: string }).code, '42501');
         return true;
       }
     );
@@ -657,10 +694,11 @@ test('[WCC-A-PG-06] DB-level Maker != Checker and paise domain CHECKs fire with 
             client.query(
               `INSERT INTO atithi_product_v1.wave_c_rate_card_requests
                  (tenant_id, id, maker_user_id, property_id, role_code, nightly_rate_paise,
-                  effective_from, status, reason)
+                  effective_from, status, reason, idempotency_key_hash, request_sha256)
                VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'captain', $5, '2027-02-01',
-                       'SUBMITTED', 'Negative paise domain probe reason')`,
-              [TENANT_A, crypto.randomUUID(), tenantA.adminMaker, PROP_A1, amount]
+                       'SUBMITTED', 'Negative paise domain probe reason', $6, $7)`,
+              [TENANT_A, crypto.randomUUID(), tenantA.adminMaker, PROP_A1, amount,
+                sha256Hex(`paise-probe:${amount}:${crypto.randomUUID()}`), 'e'.repeat(64)]
             )
           ),
         (err: unknown) => {
@@ -677,10 +715,11 @@ test('[WCC-A-PG-06] DB-level Maker != Checker and paise domain CHECKs fire with 
           client.query(
             `INSERT INTO atithi_product_v1.wave_c_rate_card_requests
                (tenant_id, id, maker_user_id, property_id, role_code, nightly_rate_paise,
-                effective_from, status, reason)
+                effective_from, status, reason, idempotency_key_hash, request_sha256)
              VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'captain', 100, '2027-02-01',
-                     'APPROVED', 'Missing decider state machine probe')`,
-            [TENANT_A, crypto.randomUUID(), tenantA.adminMaker, PROP_A1]
+                     'APPROVED', 'Missing decider state machine probe', $5, $6)`,
+            [TENANT_A, crypto.randomUUID(), tenantA.adminMaker, PROP_A1,
+              sha256Hex(`approved-probe:${crypto.randomUUID()}`), 'e'.repeat(64)]
           )
         ),
       (err: unknown) => {
