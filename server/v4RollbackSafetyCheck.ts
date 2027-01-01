@@ -368,13 +368,38 @@ export function buildUpMigrationCatalogFromSqlFiles(
       .replace(/'(?:''|[^'])*'/g, "''")
       .replace(/\bAS\s+(\$[A-Za-z0-9_]*\$)[\s\S]*?\1/gi, 'AS $$ $$');
 
+    // Track SET [LOCAL] search_path = ... context so unqualified DDL names resolve to the
+    // schema the migration actually targets at that statement's position. Search paths are
+    // recorded with their offset; resolveSchema uses the most recent one at or before the
+    // DDL match index (falling back to 'public' when none is in scope).
+    const searchPathEvents: Array<{ offset: number; parts: string[] }> = [];
+    const searchPathRe = /\bSET\s+(?:LOCAL\s+)?search_path\s*=\s*([^;]+);/gi;
+    let spMatch;
+    while ((spMatch = searchPathRe.exec(clean)) !== null) {
+      const parts = spMatch[1]
+        .split(',')
+        .map((s) => s.trim().replace(/["']/g, ''))
+        .filter(Boolean);
+      searchPathEvents.push({ offset: spMatch.index, parts });
+    }
+    const resolveSchema = (ident: string, atOffset: number): string => {
+      if (ident.includes('.')) return schemaOfIdent(ident);
+      let active: string[] | undefined;
+      for (const ev of searchPathEvents) {
+        if (ev.offset <= atOffset) active = ev.parts;
+        else break;
+      }
+      if (active && active.length > 0 && active[0] !== 'pg_catalog') return active[0];
+      return 'public';
+    };
+
     createTableRe.lastIndex = 0;
     let tm;
     while ((tm = createTableRe.exec(clean)) !== null) {
       const tableName = normalizeSqlIdent(tm[1]);
       tables.push({
         name: tableName,
-        schema: schemaOfIdent(tableName),
+        schema: resolveSchema(tableName, tm.index),
         file: item.file,
       });
 
@@ -409,7 +434,7 @@ export function buildUpMigrationCatalogFromSqlFiles(
       const tableName = normalizeSqlIdent(trm[2]);
       triggers.push({
         name: normalizeSqlIdent(trm[1]),
-        schema: schemaOfIdent(tableName),
+        schema: resolveSchema(tableName, trm.index),
         table: tableName,
         functionName: normalizeSqlIdent(trm[3]),
         file: item.file,
@@ -419,10 +444,13 @@ export function buildUpMigrationCatalogFromSqlFiles(
     createFuncRe.lastIndex = 0;
     let fm;
     while ((fm = createFuncRe.exec(clean)) !== null) {
-      const fnName = normalizeSqlIdent(fm[1]);
+      const rawName = normalizeSqlIdent(fm[1]);
+      const schema = resolveSchema(rawName, fm.index);
+      // Store the schema-qualified name so orphan checks match DROP FUNCTION keys exactly.
+      const fnName = rawName.includes('.') ? rawName : `${schema}.${rawName}`;
       functions.push({
         name: fnName,
-        schema: schemaOfIdent(fnName),
+        schema,
         file: item.file,
       });
     }

@@ -119,11 +119,12 @@ test('05. Real db/rollback.sql scan verifies atithi_v14 hygiene and honestly sur
   assert.equal(standAlone.safe, true);
   assert.equal(standAlone.hasBegin, true);
   assert.equal(standAlone.hasCommit, true);
-  // 135 atithi_product_v1 trigger drops + 25 atithi_v14 trigger drops (5 name duplicates dedup)
-  assert.equal(standAlone.droppedTriggers.length, 155);
-  assert.equal(standAlone.droppedTables.length, 21);
-  // 50 atithi_product_v1 function drops + 21 atithi_v14 function drops
-  assert.equal(standAlone.droppedFunctions.length, 71);
+  // 135 atithi_product_v1 + 25 atithi_v14 + 4 public trigger drops (5 name duplicates dedup)
+  assert.equal(standAlone.droppedTriggers.length, 159);
+  // 19 atithi_v14 + 2 atithi_product_v1 + 7 public gm25 table drops
+  assert.equal(standAlone.droppedTables.length, 28);
+  // 50 atithi_product_v1 + 21 atithi_v14 (incl. 001 functions) + 2 public function drops
+  assert.equal(standAlone.droppedFunctions.length, 73);
   assert.deepEqual(standAlone.droppedSchemas, ['atithi_v14']);
 
   // 2. Cross-reference against ALL db/migrations/*.sql honestly surfaces real cross-schema state
@@ -152,7 +153,8 @@ test('05. Real db/rollback.sql scan verifies atithi_v14 hygiene and honestly sur
   assert.equal(fullReport.safe, true);
   assert.equal(fullReport.crossSchemaFkBlockers.length, 0);
   assert.ok(!fullReport.uncoveredSchemas.includes('atithi_product_v1'));
-  assert.ok(fullReport.uncoveredSchemas.includes('public'));
+  // public.gm25_* tables from 033l now have explicit IF EXISTS drops - public is covered.
+  assert.ok(!fullReport.uncoveredSchemas.includes('public'));
 
   // Verify explicitly dropping that cross-schema constraint BEFORE rollback also keeps the report clean
   const withPreDropConstraint = `BEGIN;\nALTER TABLE IF EXISTS atithi_product_v1.provider_webhook_events DROP CONSTRAINT IF EXISTS fk_provider_webhook_tenant;\n${rollbackSql.replace(/^\s*BEGIN;\s*/i, '')}`;

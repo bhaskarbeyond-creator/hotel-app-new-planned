@@ -5,6 +5,11 @@ BEGIN;
 -- Re-created idempotently (CREATE ... IF NOT EXISTS / OR REPLACE) by the re-migration that follows.
 DROP VIEW IF EXISTS atithi_product_v1.provider_webhook_latest_status;
 -- atithi_product_v1 triggers: explicit drops (schema is rolled back via its tables)
+-- public-schema triggers (created unqualified in 001/033i/033k; public now in rollback scope)
+DROP TRIGGER IF EXISTS trg_gm25_event_ledger_chain_immutable ON public.gm25_event_ledger_chain;
+DROP TRIGGER IF EXISTS trg_gm25_event_ledger_chain_no_truncate ON public.gm25_event_ledger_chain;
+DROP TRIGGER IF EXISTS trg_gm25_historical_utrs_append_only ON public.gm25_historical_utrs;
+DROP TRIGGER IF EXISTS trg_gm25_historical_utrs_no_truncate ON public.gm25_historical_utrs;
 DROP TRIGGER IF EXISTS trg_attendance_events_immutable ON atithi_product_v1.attendance_events;
 DROP TRIGGER IF EXISTS trg_attendance_events_no_truncate ON atithi_product_v1.attendance_events;
 DROP TRIGGER IF EXISTS trg_product_audit_events_immutable ON atithi_product_v1.audit_events;
@@ -165,6 +170,14 @@ DROP TRIGGER IF EXISTS trg_guard_earn ON atithi_v14.journal_entries;
 DROP TRIGGER IF EXISTS trg_banquet_report_integrity ON atithi_v14.banquet_reports;
 DROP TRIGGER IF EXISTS trg_attendance_integrity ON atithi_v14.attendance_events;
 DROP TRIGGER IF EXISTS trg_assignment_seat_capacity ON atithi_v14.assignments;
+-- public.gm25_* runtime tables from 033l (child-before-parent FK order)
+DROP TABLE IF EXISTS public.gm25_settlement_webhooks;
+DROP TABLE IF EXISTS public.gm25_tax_reconciliations;
+DROP TABLE IF EXISTS public.gm25_settlements;
+DROP TABLE IF EXISTS public.gm25_tax_reconciliation_webhooks;
+DROP TABLE IF EXISTS public.gm25_event_ledger;
+DROP TABLE IF EXISTS public.gm25_public_demo_requests;
+DROP TABLE IF EXISTS public.gm25_public_support_tickets;
 DROP TABLE IF EXISTS atithi_product_v1.provider_webhook_attempts;
 DROP TABLE IF EXISTS atithi_product_v1.provider_webhook_events;
 DROP TABLE IF EXISTS atithi_v14.sponsor_budget_reservations;
@@ -187,6 +200,9 @@ DROP TABLE IF EXISTS atithi_v14.actors;
 DROP TABLE IF EXISTS atithi_v14.properties;
 DROP TABLE IF EXISTS atithi_v14.tenants;
 -- atithi_product_v1 functions: explicit drops (schema is rolled back via its tables)
+-- public-schema functions from 033i/033k (unqualified; public schema in rollback scope)
+DROP FUNCTION IF EXISTS public.gm25_deny_ledger_mutation();
+DROP FUNCTION IF EXISTS public.prevent_gm25_historical_utrs_mutation();
 DROP FUNCTION IF EXISTS atithi_product_v1.require_tenant_id();
 DROP FUNCTION IF EXISTS atithi_product_v1.deny_row_mutation();
 DROP FUNCTION IF EXISTS atithi_product_v1.lookup_user_for_login();
