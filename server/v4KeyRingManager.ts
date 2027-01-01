@@ -90,6 +90,7 @@ export type KeyRingConfigErrorCode =
   | 'INVALID_PRIMARY_KEY_ID'
   | 'NO_ACTIVE_SIGNING_KEY'
   | 'KEY_NOT_ACTIVE'
+  | 'KEY_EXPIRED'
   | 'KEY_REVOKED'
   | 'UNKNOWN_KEY_ID'
   | 'INVALID_KEYRING_JSON';
@@ -345,11 +346,28 @@ export function createKeyRing(config: KeyRingConfig): KeyRing {
           `Cannot sign with ${entry.status} keyId "${cleanId}".`
         );
       }
+      // Expired keys MUST NOT sign: enforce the same expiry invariant as verify()
+      // so an expired ACTIVE key cannot mint tokens that would be rejected on verify.
+      if (entry.expiresAtMs !== null && Date.now() >= entry.expiresAtMs) {
+        throw new KeyRingError(
+          'KEY_EXPIRED',
+          `Cannot sign with expired keyId "${cleanId}".`
+        );
+      }
       return entry.keyId;
     }
 
     if (!resolvedPrimarySigningKeyId) {
       throw new KeyRingError('NO_ACTIVE_SIGNING_KEY', 'KeyRing has no ACTIVE signing key.');
+    }
+    // Expired keys MUST NOT sign: enforce the same expiry invariant as verify()
+    // so an expired ACTIVE primary cannot mint tokens that would be rejected on verify.
+    const primaryEntry = keyMap.get(resolvedPrimarySigningKeyId)!;
+    if (primaryEntry.expiresAtMs !== null && Date.now() >= primaryEntry.expiresAtMs) {
+      throw new KeyRingError(
+        'KEY_EXPIRED',
+        `Cannot sign with expired keyId "${resolvedPrimarySigningKeyId}".`
+      );
     }
     return resolvedPrimarySigningKeyId;
   }
@@ -471,6 +489,20 @@ export function createKeyRing(config: KeyRingConfig): KeyRing {
 
     rotate(nextActiveKey, options) {
       const retireTo = options?.retirePreviousActiveTo ?? 'VERIFY_ONLY';
+
+      // Fail fast: rotating in an already-expired key would leave the new ring
+      // with an expired primary (sign/verify both reject it) — reject upfront.
+      if (
+        typeof nextActiveKey.expiresAtMs === 'number' &&
+        Number.isFinite(nextActiveKey.expiresAtMs) &&
+        Date.now() >= nextActiveKey.expiresAtMs
+      ) {
+        throw new KeyRingError(
+          'KEY_EXPIRED',
+          `Cannot rotate in keyId "${nextActiveKey.keyId.trim()}" with an already-expired expiry.`
+        );
+      }
+
       const updatedEntries: KeyRingEntryInput[] = [];
 
       for (const existing of keyMap.values()) {

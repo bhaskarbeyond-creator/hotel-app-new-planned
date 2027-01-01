@@ -3600,7 +3600,7 @@ export async function handleProductApiRequest(
 
     // 2b-mfa. GET /api/v1/auth/mfa/status (ADMIN or BUYER with strict tenant ownership — zero secrets)
     if (method === 'GET' && pathname === '/api/v1/auth/mfa/status') {
-      ensureRole(claims, ['ADMIN', 'BUYER', 'AGENCY']);
+      ensureRole(claims, ['ADMIN', 'BUYER']);
       await assertMfaCallerIdentity(ctx, claims);
       const nowMs = ctx.nowMs();
       const mfaService = getOrInitAdminMfaService(ctx);
@@ -3621,7 +3621,7 @@ export async function handleProductApiRequest(
 
     // 2b-mfa. POST /api/v1/auth/mfa/enroll/start (ADMIN or BUYER with strict tenant ownership)
     if (method === 'POST' && pathname === '/api/v1/auth/mfa/enroll/start') {
-      ensureRole(claims, ['ADMIN', 'BUYER', 'AGENCY']);
+      ensureRole(claims, ['ADMIN', 'BUYER']);
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
       const profile = await assertMfaCallerIdentity(ctx, claims, bodyRes.value);
@@ -3653,7 +3653,7 @@ export async function handleProductApiRequest(
 
     // 2b-mfa. POST /api/v1/auth/mfa/enroll/confirm (ADMIN or BUYER — returns 10 recovery codes ONCE)
     if (method === 'POST' && pathname === '/api/v1/auth/mfa/enroll/confirm') {
-      ensureRole(claims, ['ADMIN', 'BUYER', 'AGENCY']);
+      ensureRole(claims, ['ADMIN', 'BUYER']);
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
       await assertMfaCallerIdentity(ctx, claims, bodyRes.value);
@@ -3691,7 +3691,7 @@ export async function handleProductApiRequest(
 
     // 2b-mfa. POST /api/v1/auth/mfa/verify (ADMIN or BUYER — marks current session VERIFIED)
     if (method === 'POST' && pathname === '/api/v1/auth/mfa/verify') {
-      ensureRole(claims, ['ADMIN', 'BUYER', 'AGENCY']);
+      ensureRole(claims, ['ADMIN', 'BUYER']);
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
       await assertMfaCallerIdentity(ctx, claims, bodyRes.value);
@@ -3721,7 +3721,7 @@ export async function handleProductApiRequest(
 
     // 2b-mfa. POST /api/v1/auth/mfa/recover (ADMIN or BUYER with strict tenant ownership — marks session RECOVERY)
     if (method === 'POST' && pathname === '/api/v1/auth/mfa/recover') {
-      ensureRole(claims, ['ADMIN', 'BUYER', 'AGENCY']);
+      ensureRole(claims, ['ADMIN', 'BUYER']);
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
       await assertMfaCallerIdentity(ctx, claims, bodyRes.value);
@@ -3757,7 +3757,7 @@ export async function handleProductApiRequest(
 
     // 2b-mfa. POST /api/v1/auth/mfa/step-up (ADMIN or BUYER — role/action allowlist + tenant-owned target + <=300s single-use grant)
     if (method === 'POST' && pathname === '/api/v1/auth/mfa/step-up') {
-      ensureRole(claims, ['ADMIN', 'BUYER', 'AGENCY']);
+      ensureRole(claims, ['ADMIN', 'BUYER']);
       const bodyRes = await readJsonObject(req);
       if (!bodyRes.ok) throw new ProductApiError(bodyRes.status, bodyRes.error);
       const caller = await assertMfaCallerIdentity(ctx, claims, bodyRes.value);
