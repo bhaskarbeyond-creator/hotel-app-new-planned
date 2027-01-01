@@ -280,3 +280,111 @@ test('10. Encoding and filterDigest computation are byte-for-byte deterministic'
 
   assert.equal(c1, c2);
 });
+
+test('R-01. Rejects HMAC secret with fewer than 4 distinct characters (entropy minimum)', () => {
+  const weakSecret = 'aaaaaaaaaaaaaaaa';
+  assert.throws(
+    () =>
+      encodeApprovalQueueCursor({
+        createdAtUtcIso: '2027-01-01T10:00:00Z',
+        id: 'APPROVAL-001',
+        sortDir: 'asc',
+        filterDigest: 'abcdef0123456789abcdef0123456789',
+        hmacSecret: weakSecret,
+      }),
+    (err: unknown) => {
+      assert.ok(err instanceof CursorCodecError);
+      assert.equal((err as CursorCodecError).code, 'INVALID_HMAC_SECRET');
+      return true;
+    },
+  );
+});
+
+test('R-02. Rejects HMAC secret composed of single character class (all digits)', () => {
+  const digitSecret = '1234567890123456';
+  assert.throws(
+    () =>
+      encodeApprovalQueueCursor({
+        createdAtUtcIso: '2027-01-01T10:00:00Z',
+        id: 'APPROVAL-002',
+        sortDir: 'asc',
+        filterDigest: 'abcdef0123456789abcdef0123456789',
+        hmacSecret: digitSecret,
+      }),
+    (err: unknown) => {
+      assert.ok(err instanceof CursorCodecError);
+      assert.equal((err as CursorCodecError).code, 'INVALID_HMAC_SECRET');
+      return true;
+    },
+  );
+});
+
+test('R-03. Rejects HMAC secret composed of single character class (all lowercase)', () => {
+  const lowerSecret = 'abcdefghijklmnop';
+  assert.throws(
+    () =>
+      encodeApprovalQueueCursor({
+        createdAtUtcIso: '2027-01-01T10:00:00Z',
+        id: 'APPROVAL-003',
+        sortDir: 'asc',
+        filterDigest: 'abcdef0123456789abcdef0123456789',
+        hmacSecret: lowerSecret,
+      }),
+    (err: unknown) => {
+      assert.ok(err instanceof CursorCodecError);
+      assert.equal((err as CursorCodecError).code, 'INVALID_HMAC_SECRET');
+      return true;
+    },
+  );
+});
+
+test('R-04. {status:null} and {} produce DIFFERENT filter digests (no cross-filter replay)', () => {
+  const digestA = computeQueueFilterDigest({ status: 'APPROVED' });
+  const digestB = computeQueueFilterDigest({ status: null });
+  const digestC = computeQueueFilterDigest({});
+  assert.notEqual(digestA, digestB);
+  assert.notEqual(digestB, digestC);
+  assert.notEqual(digestA, digestC);
+});
+
+test('R-05. {status:undefined} and {} produce DIFFERENT filter digests', () => {
+  const digestWithUndef = computeQueueFilterDigest({ status: undefined as unknown as string });
+  const digestEmpty = computeQueueFilterDigest({});
+  assert.notEqual(digestWithUndef, digestEmpty);
+});
+
+test('R-06. Cursor encoded with {status:null} fails decode with {status:APPROVED} filter', () => {
+  const cursor = encodeApprovalQueueCursor({
+    createdAtUtcIso: '2027-01-01T10:00:00Z',
+    id: 'APPROVAL-006',
+    sortDir: 'asc',
+    filterDigest: computeQueueFilterDigest({ status: null }),
+    hmacSecret: TEST_HMAC_SECRET,
+  });
+  assert.throws(
+    () =>
+      decodeApprovalQueueCursor({
+        cursor,
+        hmacSecret: TEST_HMAC_SECRET,
+        expectedSortDir: 'asc',
+        expectedFilterDigest: computeQueueFilterDigest({ status: 'APPROVED' }),
+      }),
+    (err: unknown) => {
+      assert.ok(err instanceof CursorCodecError);
+      assert.equal((err as CursorCodecError).code, 'CURSOR_FILTER_MISMATCH');
+      return true;
+    },
+  );
+});
+
+test('R-07. Accepts HMAC secret with adequate entropy (mixed char classes)', () => {
+  const goodSecret = 'X9k2mP7qR4sT8vW3';
+  const cursor = encodeApprovalQueueCursor({
+    createdAtUtcIso: '2027-01-01T10:00:00Z',
+    id: 'APPROVAL-007',
+    sortDir: 'asc',
+    filterDigest: 'abcdef0123456789abcdef0123456789',
+    hmacSecret: goodSecret,
+  });
+  assert.ok(cursor.length > 0);
+});
