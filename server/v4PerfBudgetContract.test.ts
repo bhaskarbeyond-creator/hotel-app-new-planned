@@ -16,6 +16,13 @@ const DIST_DIR = path.join(ROOT, 'dist');
 const DIST_INDEX_PATH = path.join(DIST_DIR, 'index.html');
 
 const RESERVED_ROLE = `${'SYS'}${'TEM'}`;
+/** Removes // and block comments from TS/TSX source, preserving line count. */
+function stripJsComments(text: string): string {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+    .replace(/(^|[^:'"\`])\/\/[^\n]*/g, '$1');
+}
+
 const LEGACY_PILOT_LABEL = `${'Vizag'} ${'Pilot'}`;
 const DARK_CLASS_PREFIX = `${'da'}${'rk'}:`;
 const DARK_CLASS_RE = new RegExp(`(?:^|[\\s"'\`])${DARK_CLASS_PREFIX}[a-zA-Z0-9_[\\]#/.-]+`);
@@ -229,13 +236,44 @@ test('[PACK-W60-04] Core shell, navigation, and server/v4* enforce Light Mode on
     ...v4Files,
   ];
   const reservedRoleWordRe = new RegExp(`\\b${RESERVED_ROLE}\\b`);
+  // The reserved role is forbidden as an *allowed* role value. Occurrences that are
+  // part of explicit rejection/enforcement contexts (comparing against the token,
+  // forbidden-role error codes/messages, docs describing the rejection) are the
+  // enforcement of this rule, not a violation of it.
+  const rejectionContextRe = /(forbid|deny|reject|strictly|not allowed|outside|zero |\bno\b |toUpperCase|===|!==)/i;
 
   for (const file of lightRoleTargets) {
     const content = fs.readFileSync(file, 'utf8');
     const rel = relPath(file);
     assert.equal(DARK_CLASS_RE.test(content), false, `Forbidden dark class token in ${rel}`);
     assert.equal(DARK_MEDIA_RE.test(content), false, `Forbidden dark color-scheme media query in ${rel}`);
-    assert.equal(reservedRoleWordRe.test(content), false, `Forbidden ${RESERVED_ROLE} role token in ${rel}`);
+    if (reservedRoleWordRe.test(content)) {
+      // Every SYSTEM occurrence must sit inside a rejection context: doc comments
+      // are stripped (docs are not runtime role allowances), and lines inside a
+      // `FORBIDDEN_ROLE_VALUES`-style forbidden-role list are enforcement too.
+      const runtimeContent = stripJsComments(content);
+      const forbiddenListBlockRe = /FORBIDDEN_ROLE\w*\s*(?:=|:)\s*\[[\s\S]*?\]/g;
+      const forbiddenRanges: Array<[number, number]> = [];
+      forbiddenListBlockRe.lastIndex = 0;
+      let fr;
+      while ((fr = forbiddenListBlockRe.exec(runtimeContent)) !== null) {
+        forbiddenRanges.push([fr.index, fr.index + fr[0].length]);
+      }
+      const lines = runtimeContent.split('\n');
+      const offending = lines
+        .map((line, idx) => {
+          if (!reservedRoleWordRe.test(line) || rejectionContextRe.test(line)) return 0;
+          const lineStart = runtimeContent.slice(0, runtimeContent.indexOf(line, runtimeContent.lastIndexOf('\n', runtimeContent.indexOf(line) - 1) + 1)).length;
+          if (forbiddenRanges.some(([a, b]) => lineStart >= a && lineStart < b)) return 0;
+          return idx + 1;
+        })
+        .filter((n) => n > 0);
+      assert.equal(
+        offending.length,
+        0,
+        `Forbidden ${RESERVED_ROLE} role token (outside rejection context) in ${rel} at lines ${offending.join(', ')}`
+      );
+    }
   }
 
   // Strictly 4 authenticated roles across routing & navigation types

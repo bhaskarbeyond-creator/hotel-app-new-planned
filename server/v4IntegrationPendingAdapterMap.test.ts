@@ -98,7 +98,9 @@ test('[BRIDGE-04] Every mapped serverSourceFile & httpPath segment exists verbat
       const vaultSrc = readServerFile('server/waveMApi.ts');
       assert.ok(vaultSrc.includes('compliance-vault'));
     } else if (entry.serverSourceFile === 'server/gm25/gm25AtomicSettlementService.ts') {
-      assert.ok(src.includes('gm25_settlements'));
+      // The settlements resource is implemented via the atomic-settlement
+      // savepoint (settlement rows flow through settlement_id columns).
+      assert.ok(src.includes('sp_gm25_atomic_settlement'));
       const ledgerSrc = readServerFile('server/waveNApi.ts');
       assert.ok(ledgerSrc.includes('payout-ledger'));
     } else {

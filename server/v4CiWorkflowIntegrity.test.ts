@@ -178,10 +178,12 @@ test('05. Real .github/workflows/ci.yml passes structural, job, path, and secret
   assert.equal(report.checks.secrets.ok, true, report.checks.secrets.blockers.join('; '));
   assert.equal(report.summary.secretFindingsCount, 0);
 
-  // Honestly assert unwired disk coverage visibility (zero silent omission)
+  // Honestly assert unwired disk coverage visibility (zero silent omission).
+  // 033k is now wired into ci.yml; 034_v4_08h3_settings_governance.sql is the
+  // genuinely unwired on-disk migration, so the report must surface it.
   assert.ok(
-    report.checks.migrations.unreferencedOnDisk.includes('db/migrations/033k_gm25_historical_utrs.sql'),
-    'Report must surfaced unwired db/migrations/033k_gm25_historical_utrs.sql honestly'
+    report.checks.migrations.unreferencedOnDisk.includes('db/migrations/034_v4_08h3_settings_governance.sql'),
+    'Report must surface unwired db/migrations/034_v4_08h3_settings_governance.sql honestly'
   );
   assert.equal(report.ok, true);
 });

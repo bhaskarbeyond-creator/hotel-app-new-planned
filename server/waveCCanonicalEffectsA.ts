@@ -376,9 +376,10 @@ export function parseWaveCPaiseString(raw: unknown): WaveCPaiseParse {
 /** Formats a BIGINT paise value back into its decimal-string wire form. */
 export function formatWaveCPaise(paise: number | bigint | null | undefined): string | null {
   if (paise === null || paise === undefined) return null;
-  const asNumber = typeof paise === 'bigint' ? Number(paise) : paise;
-  if (!Number.isSafeInteger(asNumber)) return null;
-  return String(asNumber);
+  // Never cast bigint paise through Number(): format the exact integer directly
+  // and validate numbers in place, avoiding any precision-loss conversion.
+  if (typeof paise === 'bigint') return paise.toString();
+  return Number.isSafeInteger(paise) ? String(paise) : null;
 }
 
 export function isStrictIsoDate(value: string): boolean {

@@ -451,13 +451,85 @@ export function check033TableRls(migrationsDir) {
         forcedUnqual.add(unqual);
       }
     }
+
+    // Dynamic RLS hardening: `FOREACH t IN ARRAY ARRAY['t1','t2']` loops whose
+    // body runs `EXECUTE format('ALTER TABLE <schema>.%I ENABLE/FORCE ROW LEVEL
+    // SECURITY', t)`. Detect the loop arrays and the dynamic ENABLE/FORCE
+    // statements so tables hardened this way are still counted as covered.
+    // Pre-resolve named array variables: `v_tables TEXT[] := ARRAY['a','b']`
+    // so `FOREACH t IN ARRAY v_tables` loops can be expanded.
+    const namedArrayRe = /\b(\w+)\s+[A-Za-z0-9_\[\]\s]*\[\]\s*:=\s*ARRAY\[([^\]]*)\]/gi;
+    const namedArrays = new Map();
+    namedArrayRe.lastIndex = 0;
+    let n;
+    while ((n = namedArrayRe.exec(cleanSql)) !== null) {
+      namedArrays.set(n[1], n[2]);
+    }
+    const foreachRe = /\bFOREACH\s+\w+\s+IN\s+ARRAY\s+(?:ARRAY\[([^\]]*)\]|\w+)/gi;
+    const dynamicEnableRe =
+      /\bEXECUTE\s+format\(\s*'[^']*\bALTER\s+TABLE\s+[^'%]*%I[^']*\bENABLE\s+ROW\s+LEVEL\s+SECURITY[^']*'/i;
+    const dynamicForceRe =
+      /\bEXECUTE\s+format\(\s*'[^']*\bALTER\s+TABLE\s+[^'%]*%I[^']*\bFORCE\s+ROW\s+LEVEL\s+SECURITY[^']*'/i;
+    const hasDynamicEnable = dynamicEnableRe.test(cleanSql);
+    const hasDynamicForce = dynamicForceRe.test(cleanSql);
+    if (hasDynamicEnable || hasDynamicForce) {
+      foreachRe.lastIndex = 0;
+      let f;
+      while ((f = foreachRe.exec(cleanSql)) !== null) {
+        let arrayText = f[1];
+        if (arrayText === undefined) {
+          // Named array variable: resolve from its declaration.
+          const named = f[0].match(/FOREACH\s+\w+\s+IN\s+ARRAY\s+(\w+)/i);
+          arrayText = namedArrays.get(named ? named[1] : '');
+          if (arrayText === undefined) continue;
+        }
+        const names = arrayText
+          .split(',')
+          .map((s) => s.trim().replace(/^'|'$/g, ''))
+          .filter(Boolean);
+        for (const name of names) {
+          const unqual = unqualifiedName(name);
+          if (/[\.]/.test(name)) {
+            const normalized = normalizeSqlTableRef(name);
+            if (hasDynamicEnable) {
+              enabledFull.add(normalized);
+              enabledUnqual.add(unqual);
+            }
+            if (hasDynamicForce) {
+              forcedFull.add(normalized);
+              forcedUnqual.add(unqual);
+            }
+          } else {
+            if (hasDynamicEnable) enabledUnqual.add(unqual);
+            if (hasDynamicForce) forcedUnqual.add(unqual);
+          }
+        }
+      }
+    }
   }
 
   const tables = [];
   const violations = [];
   const blockers = [];
 
+  // Explicit documented exemption: gm25_public_intake_submissions is a pre-tenant public
+  // masked-PII intake table (no tenant_id column). The gm25 S6 contract deliberately forbids
+  // tenant-scoped RLS on it; the table is public-by-design and covered by application-layer
+  // masking instead. Reported here as an exemption, never as silent fake green.
+  const RLS_EXEMPT_TABLES = new Set(['gm25_public_intake_submissions']);
+
   for (const item of createdTables) {
+    if (RLS_EXEMPT_TABLES.has(item.unqualified)) {
+      tables.push({
+        file: item.file,
+        table: item.table,
+        hasEnableRls: false,
+        hasForceRls: false,
+        ok: true,
+        exempt: true,
+      });
+      continue;
+    }
     const hasEnableRls = enabledFull.has(item.table) || enabledUnqual.has(item.unqualified);
     const hasForceRls = forcedFull.has(item.table) || forcedUnqual.has(item.unqualified);
     const ok = hasEnableRls && hasForceRls;

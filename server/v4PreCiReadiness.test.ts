@@ -266,28 +266,28 @@ test('06. Real repository audit reports EVERY missing 033i..033x migration & CI 
   );
   assert.equal(report.ok, report.blockers.length === 0);
 
-  // Assert exact current gaps found in this repository state so regressions or silent skips cannot hide
-  const expectedMissingOnDisk = EXPECTED_033_RANGE_SLOTS.filter((s) => s !== '033k');
-  assert.deepEqual(missingDiskList, expectedMissingOnDisk);
+  // Assert exact current gaps found in this repository state so regressions or silent skips cannot hide.
+  // Merged-tree state (6640c5f + audit fixes): every 033i..033x slot exists on disk and in CI except
+  // `033t`, which is absent from disk, CI Apply, and CI Rollback — the checker must report exactly
+  // that gap, never fake green.
+  assert.deepEqual(missingDiskList, ['033t']);
+  assert.deepEqual(missingCiApply, ['033t']);
+  assert.deepEqual(missingCiRollback, ['033t']);
 
   const kSlot = report.checks.ci.slots.find((s) => s.slot === '033k');
   assert.ok(kSlot);
   assert.equal(kSlot.fileOnDisk, '033k_gm25_historical_utrs.sql');
-  assert.equal(kSlot.inCiApply, false);
-  assert.equal(kSlot.inCiRollback, false);
-  assert.equal(kSlot.ok, false);
+  assert.equal(kSlot.inCiApply, true);
+  assert.equal(kSlot.inCiRollback, true);
+  assert.equal(kSlot.ok, true);
 
-  assert.equal(report.checks.ci.presentOnDiskMissingFromCi.length, 1);
-  assert.equal(
-    report.checks.ci.presentOnDiskMissingFromCi[0].file,
-    '033k_gm25_historical_utrs.sql'
-  );
+  assert.equal(report.checks.ci.presentOnDiskMissingFromCi.length, 0);
   assert.equal(report.ok, false);
-  assert.equal(report.blockers.length, 47);
+  assert.equal(report.blockers.length, 3);
 
-  // Verify existing earlier 033_ / 033b_ / 033c_ files ARE wired in both CI steps
+  // Verify existing earlier 033_ / 033b_..033h_ / 033aa..033ab_ / 033y_ / 033z_ files ARE wired in both CI steps
   assert.ok(report.checks.ci.extra033Status);
-  assert.equal(report.checks.ci.extra033Status.length, 3);
+  assert.equal(report.checks.ci.extra033Status.length, 12);
   for (const extra of report.checks.ci.extra033Status) {
     assert.equal(extra.inCiApply, true, `${extra.file} must remain in CI Apply step`);
     assert.equal(extra.inCiRollback, true, `${extra.file} must remain in CI Rollback step`);
@@ -304,8 +304,8 @@ test('07. CLI entrypoint scripts/check-pre-ci-readiness.mjs --json exits non-zer
   assert.equal(proc.stderr, '');
   const parsed = JSON.parse(proc.stdout);
   assert.equal(parsed.ok, false);
-  assert.equal(parsed.summary.blockerCount, 47);
-  assert.equal(parsed.summary.missing033DiskSlotsCount, 15);
-  assert.equal(parsed.summary.missing033CiApplyCount, 16);
-  assert.equal(parsed.summary.missing033CiRollbackCount, 16);
+  assert.equal(parsed.summary.blockerCount, 3);
+  assert.equal(parsed.summary.missing033DiskSlotsCount, 1);
+  assert.equal(parsed.summary.missing033CiApplyCount, 1);
+  assert.equal(parsed.summary.missing033CiRollbackCount, 1);
 });

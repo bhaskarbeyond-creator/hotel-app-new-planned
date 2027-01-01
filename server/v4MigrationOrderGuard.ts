@@ -2,7 +2,7 @@
  * AtithiOps V4 — Database Migration Order, Idempotency & Rollback Safety Guard
  *
  * Pure, zero-dependency verifier (`tsc --noEmit` & Node-ready) enforcing:
- *   1. Sequential migration numbering (`NNN[a-z]?_slug.sql`), zero duplicates,
+ *   1. Sequential migration numbering (`NNN[a-z]{1,2}_slug.sql`), zero duplicates,
  *      strictly ascending order, and zero unexpected gaps.
  *   2. Double-apply idempotency markers (`IF NOT EXISTS` for tables/indexes/schemas,
  *      `CREATE OR REPLACE FUNCTION`, guarded policies & triggers, zero `DROP ... CASCADE`).
@@ -67,7 +67,7 @@ export interface MigrationGuardReport {
   };
 }
 
-const MIGRATION_FILENAME_RE = /^(\d{3})([a-z]?)_([a-z0-9_]+)\.sql$/;
+const MIGRATION_FILENAME_RE = /^(\d{3})([a-z]{0,2})_([a-z0-9_]+)\.sql$/;
 
 /**
  * Strips SQL line comments (`-- ...`) and block comments (`/* ... *\/`) while

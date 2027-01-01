@@ -205,7 +205,7 @@ test('[MIG-GUARD-08] Real workspace db/migrations/*.sql and db/rollback.sql pass
   });
 
   assert.equal(report.ok, true, `Unexpected migration/rollback issues: ${JSON.stringify(report.issues)}`);
-  assert.equal(report.stats.migrationCount, 33);
+  assert.equal(report.stats.migrationCount, 61);
   assert.equal(report.stats.enableRlsStatements, report.stats.forceRlsStatements);
   assert.ok(report.stats.rollbackDropTriggers > 0);
   assert.ok(report.stats.rollbackDropTables > 0);

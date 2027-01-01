@@ -627,14 +627,14 @@ export function streamCsvExport<TRow = Record<string, unknown>>(
   async function* wrapChunks(): AsyncGenerator<Buffer, void, void> {
     const gen = generateCsvExportChunks(columns, rows, options);
     try {
-      while (true) {
-        const next = await gen.next();
-        if (next.done) {
-          resolveSummary(next.value);
-          return;
-        }
+      // Explicit bounded loop: pull chunks until the generator completes,
+      // then resolve the summary from its return value.
+      let next = await gen.next();
+      while (!next.done) {
         yield next.value;
+        next = await gen.next();
       }
+      resolveSummary(next.value);
     } catch (err) {
       rejectSummary(err);
       throw err;

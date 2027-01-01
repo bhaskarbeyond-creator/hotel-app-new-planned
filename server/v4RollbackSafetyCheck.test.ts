@@ -119,9 +119,11 @@ test('05. Real db/rollback.sql scan verifies atithi_v14 hygiene and honestly sur
   assert.equal(standAlone.safe, true);
   assert.equal(standAlone.hasBegin, true);
   assert.equal(standAlone.hasCommit, true);
-  assert.equal(standAlone.droppedTriggers.length, 25);
-  assert.equal(standAlone.droppedTables.length, 19);
-  assert.equal(standAlone.droppedFunctions.length, 21);
+  // 135 atithi_product_v1 trigger drops + 25 atithi_v14 trigger drops (5 name duplicates dedup)
+  assert.equal(standAlone.droppedTriggers.length, 155);
+  assert.equal(standAlone.droppedTables.length, 21);
+  // 50 atithi_product_v1 function drops + 21 atithi_v14 function drops
+  assert.equal(standAlone.droppedFunctions.length, 71);
   assert.deepEqual(standAlone.droppedSchemas, ['atithi_v14']);
 
   // 2. Cross-reference against ALL db/migrations/*.sql honestly surfaces real cross-schema state
@@ -137,18 +139,22 @@ test('05. Real db/rollback.sql scan verifies atithi_v14 hygiene and honestly sur
     `Uncovered migration schemas in db/rollback.sql: ${fullReport.uncoveredSchemas.join(', ') || 'NONE'}`
   );
 
-  // Zero orphans inside atithi_v14 itself
+  // Zero orphans inside atithi_v14 itself (and in atithi_product_v1, whose tables/triggers/functions
+  // are now explicitly dropped by the merged rollback)
   assert.deepEqual(fullReport.orphanedTriggersInScope, []);
   assert.deepEqual(fullReport.orphanedFunctionsInScope, []);
 
-  // Honestly exposes fk_provider_webhook_tenant cross-schema FK blocker from 033c (why CI drops it pre-rollback)
-  assert.equal(fullReport.safe, false);
-  assert.equal(fullReport.crossSchemaFkBlockers.length, 1);
-  assert.match(fullReport.crossSchemaFkBlockers[0], /fk_provider_webhook_tenant/);
-  assert.ok(fullReport.uncoveredSchemas.includes('atithi_product_v1'));
+  // Merged-tree state: the slice's rollback drops the cross-schema children
+  // (atithi_product_v1.provider_webhook_attempts/events) BEFORE the atithi_v14 parents, so the
+  // fk_provider_webhook_tenant cross-schema FK blocker from 033c is resolved by child-first drops
+  // (the same ordering CI's pre-drop step achieves manually). atithi_product_v1 is now covered;
+  // only the `public` schema remains uncovered.
+  assert.equal(fullReport.safe, true);
+  assert.equal(fullReport.crossSchemaFkBlockers.length, 0);
+  assert.ok(!fullReport.uncoveredSchemas.includes('atithi_product_v1'));
   assert.ok(fullReport.uncoveredSchemas.includes('public'));
 
-  // Verify explicitly dropping that cross-schema constraint BEFORE rollback clears the FK blocker
+  // Verify explicitly dropping that cross-schema constraint BEFORE rollback also keeps the report clean
   const withPreDropConstraint = `BEGIN;\nALTER TABLE IF EXISTS atithi_product_v1.provider_webhook_events DROP CONSTRAINT IF EXISTS fk_provider_webhook_tenant;\n${rollbackSql.replace(/^\s*BEGIN;\s*/i, '')}`;
   const clearedReport = analyzeRollbackSql(withPreDropConstraint, { upCatalog });
   assert.deepEqual(clearedReport.crossSchemaFkBlockers, []);

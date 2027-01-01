@@ -456,7 +456,13 @@ export function inspectCiSecretLiterals(yamlText) {
       const key = envPassMatch[1];
       const val = envPassMatch[2];
       const isSecretsExpr = val.includes('${{') || val.startsWith('$');
-      if (!isSecretsExpr && !CI_SAFE_TEST_PASSWORDS.has(val)) {
+      // PostgreSQL URLs embed the password inline; extract it before the
+      // ephemeral-CI dummy allow-list so CI test passwords inside a
+      // connection URL are still recognised as safe (same precision rule as
+      // the pgUrlRe check below).
+      const urlEmbedded = /^[a-z][a-z0-9+.-]*:\/\/(?:[^:\/@]*):([^@\/]*)@/i.exec(val);
+      const effectiveVal = urlEmbedded ? urlEmbedded[1] : val;
+      if (!isSecretsExpr && !CI_SAFE_TEST_PASSWORDS.has(effectiveVal)) {
         findings.push({ line: lineNo, rule: `Hardcoded ${key}` });
         blockers.push(`Hardcoded credential literal for ${key} at CI line ${lineNo}`);
       }
