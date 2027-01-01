@@ -59,6 +59,7 @@ import {
   type SlaTimerKind,
   type BookingExportRow,
 } from './stubGapPackA';
+import type { WaveCWebhookEgressOptions } from './waveCWebhookEgressGuard';
 
 export const STUB_GAP_A_PREFIX = '/api/v1/stub-gap-a/';
 const MAX_BODY_BYTES = 16 * 1024;
@@ -1010,7 +1011,14 @@ export const defaultWebhookSender: WebhookSender = async ({ url, headers, body, 
 export async function dispatchWebhookCycle(
   pool: QueryablePool,
   tx: TxCtx,
-  opts: { nowMs: number; signingSecret: string; sender: WebhookSender; limit?: number }
+  opts: {
+    nowMs: number;
+    signingSecret: string;
+    sender: WebhookSender;
+    limit?: number;
+    /** Egress policy override (allowlist / injected resolver). Production route leaves this unset. */
+    egress?: WaveCWebhookEgressOptions;
+  }
 ): Promise<WebhookCycleSummary> {
   const nowIso = iso(opts.nowMs);
   const summary: WebhookCycleSummary = { claimed: 0, delivered: 0, retryScheduled: 0, deadLettered: 0 };
@@ -1075,7 +1083,7 @@ export async function dispatchWebhookCycle(
   // Delivery-time SSRF enforcement (audit finding P0-4): every outbound fetch is wrapped in the
   // egress pre-flight. A private, loopback, link-local, metadata, NAT64/6to4-embedded or Teredo
   // target is refused with WEBHOOK_EGRESS_REJECTED and the underlying sender is never called.
-  const guardedSender = createEgressGuardedSender(opts.sender);
+  const guardedSender = createEgressGuardedSender(opts.sender, opts.egress ?? {});
   for (const item of claimed) {
     const body = canonicalJson(item.envelopeJson);
     let ok = false;

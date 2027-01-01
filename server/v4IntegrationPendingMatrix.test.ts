@@ -522,6 +522,78 @@ const DESTINATION_ID_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
   // Verified in docs/INTEGRATION_PENDING_ROUTE_AUDIT.md: GET /api/v1/approvals/queue
   // (unifiedApprovalsApi.ts:728; WORKER 403 at :718; kind filter covers BOOKING_CORRECTION,
   // WORKER_SWAP, SHIFT_QUOTE for the buyer pending-review destination).
+  'agency.dispatch.board': {
+    handlerFile: 'server/v4PendingAgencyApi.ts',
+    mountToken: '/api/v1/pending/agency/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/agency/dispatch/board',
+    allowedRoles: ['AGENCY', 'ADMIN'],
+    deniedRoles: ['BUYER', 'WORKER'],
+    expectedSuccessStatus: 200,
+  },
+  'agency.dispatch.transport': {
+    handlerFile: 'server/v4PendingAgencyApi.ts',
+    mountToken: '/api/v1/pending/agency/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/agency/dispatch/transport',
+    allowedRoles: ['AGENCY', 'ADMIN'],
+    deniedRoles: ['BUYER', 'WORKER'],
+    expectedSuccessStatus: 200,
+  },
+  'agency.dispatch.reports': {
+    handlerFile: 'server/v4PendingAgencyApi.ts',
+    mountToken: '/api/v1/pending/agency/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/agency/dispatch/reports',
+    allowedRoles: ['AGENCY', 'ADMIN'],
+    deniedRoles: ['BUYER', 'WORKER'],
+    expectedSuccessStatus: 200,
+  },
+  'agency.vault.pf-esic': {
+    handlerFile: 'server/v4PendingAgencyApi.ts',
+    mountToken: '/api/v1/pending/agency/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/agency/vault/pf-esic',
+    allowedRoles: ['AGENCY', 'ADMIN'],
+    deniedRoles: ['BUYER', 'WORKER'],
+    expectedSuccessStatus: 200,
+  },
+  'agency.vault.licences': {
+    handlerFile: 'server/v4PendingAgencyApi.ts',
+    mountToken: '/api/v1/pending/agency/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/agency/vault/licences',
+    allowedRoles: ['AGENCY', 'ADMIN'],
+    deniedRoles: ['BUYER', 'WORKER'],
+    expectedSuccessStatus: 200,
+  },
+  'agency.vault.insurance': {
+    handlerFile: 'server/v4PendingAgencyApi.ts',
+    mountToken: '/api/v1/pending/agency/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/agency/vault/insurance',
+    allowedRoles: ['AGENCY', 'ADMIN'],
+    deniedRoles: ['BUYER', 'WORKER'],
+    expectedSuccessStatus: 200,
+  },
+  'agency.settlements.summary': {
+    handlerFile: 'server/v4PendingAgencyApi.ts',
+    mountToken: '/api/v1/pending/agency/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/agency/settlements/summary',
+    allowedRoles: ['AGENCY', 'ADMIN'],
+    deniedRoles: ['BUYER', 'WORKER'],
+    expectedSuccessStatus: 200,
+  },
+  'admin.compliance.vendor-docs': {
+    handlerFile: 'server/v4PendingAgencyApi.ts',
+    mountToken: '/api/v1/pending/admin/compliance/',
+    probeMethod: 'GET',
+    probePath: '/api/v1/pending/admin/compliance/vendor-docs',
+    allowedRoles: ['ADMIN'],
+    deniedRoles: ['BUYER', 'WORKER', 'AGENCY'],
+    expectedSuccessStatus: 200,
+  },
   'buyer.approvals.pending-reports': {
     handlerFile: 'server/unifiedApprovalsApi.ts',
     mountToken: '/api/v1/approvals/',
@@ -627,6 +699,14 @@ function hasZodValidation(handlerSource: string): boolean {
     /from\s+['"]zod(?:\/mini)?['"]/.test(handlerSource) &&
     /(z\.object|z\.enum|z\.string|\.safeParse|\.parse\()/.test(handlerSource)
   );
+}
+
+// Maps a pending handler module to the exact call expression server/index.ts must dispatch to.
+function pendingMountCallFor(handlerFile: string): string {
+  if (handlerFile.includes('Buyer')) return 'await handlePendingBuyerRequest(req, res, deps)';
+  if (handlerFile.includes('Worker')) return 'await handlePendingWorkerRequest(req, res, deps)';
+  if (handlerFile.includes('Agency')) return 'await handlePendingAgencyRequest(req, res, deps)';
+  return '__UNMAPPED_PENDING_HANDLER__';
 }
 
 function hasRbacGuard(handlerSource: string): boolean {
@@ -790,7 +870,7 @@ async function auditSpec(
     /await authenticateProductRequest\(request, productApiCtx\)/.test(serverIndexSrc) &&
     serverIndexSrc.includes("txRole: 'app_runtime' as const") &&
     serverIndexSrc.includes('pool: activePgPool, authenticate') &&
-    serverIndexSrc.includes(spec.handlerFile.includes('Buyer') ? 'await handlePendingBuyerRequest(req, res, deps)' : 'await handlePendingWorkerRequest(req, res, deps)');
+    serverIndexSrc.includes(pendingMountCallFor(spec.handlerFile));
   if (!hasRbacGuard(handlerSrc) && !hasPendingInjectedGuard) {
     gaps.push('MISSING_STATIC_RBAC_GUARD');
   }
@@ -1009,9 +1089,9 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
   );
 });
 
-test('14 pending Buyer/Worker contracts: strict mounted HTTP 401/403/200 (offline reachability only)', async () => {
+test('22 pending Buyer/Worker/Agency/Admin contracts: strict mounted HTTP 401/403/200 (offline reachability only)', async () => {
   const specs = Object.entries(DESTINATION_ID_ROUTE_MATRIX).filter(([, spec]) => spec.expectedSuccessStatus === 200);
-  assert.equal(specs.length, 14);
+  assert.equal(specs.length, 22);
   const allDests = NAVIGATION_MANIFEST.flatMap((m) => m.destinations);
   const indexSrc = fs.readFileSync(path.join(ROOT, 'server/index.ts'), 'utf8');
   const srv = await setupAuditServer();

@@ -108,6 +108,8 @@ import { handleV4FinalAgencyOpsRequest } from './v4FinalAgencyOpsApi';
 import { handleV4FinalBuyerOpsRequest } from './v4FinalBuyerOpsApi';
 import { handlePendingBuyerRequest } from './v4PendingBuyerApi';
 import { handlePendingWorkerRequest } from './v4PendingWorkerApi';
+import { handlePendingAgencyRequest } from './v4PendingAgencyApi';
+import { handlePendingPublicRequest } from './v4PendingPublicApi';
 import { handleStandbyCalloutsRequest } from './standbyCalloutsApi';
 import { handleGovernanceSettingsRequest } from './governanceSettingsApi';
 import { createGm25Runtime, type Gm25BootstrapPoolLike } from './gm25/gm25Bootstrap';
@@ -1174,8 +1176,16 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
       if (url.startsWith('/api/v1/governance-settings/') &&
           await handleGovernanceSettingsRequest(req, res, { pool: activePgPool, productApiCtx, txRole: 'app_runtime' })) return;
 
+      // Public overview catalog (unauthenticated, read-only). Falls through when the path is not a catalog route.
+      if (url.startsWith('/api/v1/public/catalog') && handlePendingPublicRequest(req, res)) return;
+
       // Backend-only pending read models. Do not promote manifest/UI verification status.
-      if (url.startsWith('/api/v1/pending/buyer/') || url.startsWith('/api/v1/pending/worker/')) {
+      if (
+        url.startsWith('/api/v1/pending/buyer/') ||
+        url.startsWith('/api/v1/pending/worker/') ||
+        url.startsWith('/api/v1/pending/agency/') ||
+        url.startsWith('/api/v1/pending/admin/compliance/')
+      ) {
         const authenticate = async (request: IncomingMessage) => {
           const auth = await authenticateProductRequest(request, productApiCtx);
           return auth.ok
@@ -1185,6 +1195,8 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
         const deps = { pool: activePgPool, authenticate, txRole: 'app_runtime' as const };
         if (url.startsWith('/api/v1/pending/buyer/') && await handlePendingBuyerRequest(req, res, deps)) return;
         if (url.startsWith('/api/v1/pending/worker/') && await handlePendingWorkerRequest(req, res, deps)) return;
+        if (url.startsWith('/api/v1/pending/agency/') && await handlePendingAgencyRequest(req, res, deps)) return;
+        if (url.startsWith('/api/v1/pending/admin/compliance/') && await handlePendingAgencyRequest(req, res, deps)) return;
       }
 
       if (url.startsWith('/api/v1/') && (await handleProductApiRequest(req, res, productApiCtx))) {
