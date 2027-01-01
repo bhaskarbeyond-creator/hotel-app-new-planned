@@ -1,0 +1,578 @@
+{
+  "agency.jobs.list": {
+    "taTitle": "முன்பதிவுகள்",
+    "knTitle": "ಬುಕಿಂಗ್‌ಗಳು"
+  },
+  "agency.jobs.open-bids": {
+    "taTitle": "திறந்த ஷிப்ட் ஏலங்கள்",
+    "knTitle": "ಮುಕ್ತ ಶಿಫ್ಟ್ ಬಿಡ್‌ಗಳು"
+  },
+  "agency.jobs.confirmed": {
+    "taTitle": "உறுதிப்படுத்தப்பட்ட அட்டவணை",
+    "knTitle": "ದೃಢೀಕೃತ ಕ್ಯಾಲೆಂಡರ್"
+  },
+  "agency.jobs.quotes": {
+    "taTitle": "விலைப்புள்ளி உருவாக்கி",
+    "knTitle": "ದರಪಟ್ಟಿ ರಚನೆ"
+  },
+  "agency.jobs.amendments": {
+    "taTitle": "வாடிக்கையாளர் மாற்றங்கள்",
+    "knTitle": "ಗ್ರಾಹಕ ಬದಲಾವಣೆಗಳು"
+  },
+  "agency.jobs.history": {
+    "taTitle": "முடிந்த ஷிப்டுகள்",
+    "knTitle": "ಪೂರ್ಣಗೊಂಡ ಶಿಫ್ಟ್‌ಗಳು"
+  },
+  "agency.dispatch.detail": {
+    "taTitle": "பட்டியல் & QR நுழைவு",
+    "knTitle": "ರೋಸ್ಟರ್ ಮತ್ತು QR ಗೇಟ್"
+  },
+  "agency.dispatch.board": {
+    "taTitle": "அனுப்புகை பலகை",
+    "knTitle": "ನಿಯೋಜನೆ ಬೋರ್ಡ್"
+  },
+  "agency.dispatch.replacements": {
+    "taTitle": "மாற்று & இடமாற்றம்",
+    "knTitle": "ಬದಲಾವಣೆ ಮತ್ತು ಸ್ಥಾನಪಲ್ಲಟ"
+  },
+  "agency.dispatch.no-show": {
+    "taTitle": "தாமதம் & வருகை தவிர்ப்பு பிரிவு",
+    "knTitle": "ತಡ ಮತ್ತು ಗೈರುಹಾಜರಿ ಡೆಸ್ಕ್"
+  },
+  "agency.dispatch.transport": {
+    "taTitle": "வருகைப் போக்குவரத்து ஏற்பாடு",
+    "knTitle": "ವರದಿ ಸಾಗಣೆ ವ್ಯವಸ್ಥೆ"
+  },
+  "agency.dispatch.reports": {
+    "taTitle": "ஷிப்ட் அறிக்கை சமர்ப்பி",
+    "knTitle": "ಶಿಫ್ಟ್ ವರದಿ ಸಲ್ಲಿಸಿ"
+  },
+  "agency.crew.csv-import": {
+    "taTitle": "CSV இறக்குமதி",
+    "knTitle": "CSV ಆಮದು"
+  },
+  "agency.crew.directory": {
+    "taTitle": "பணியாளர் அடைவு",
+    "knTitle": "ಸಿಬ್ಬಂದಿ ಡೈರೆಕ್ಟರಿ"
+  },
+  "agency.crew.skills": {
+    "taTitle": "பணித் திறன் குறிச்சொற்கள்",
+    "knTitle": "ಪಾತ್ರ ಕೌಶಲ್ಯ ಟ್ಯಾಗ್‌ಗಳು"
+  },
+  "agency.crew.availability": {
+    "taTitle": "கிடைக்கும் நேர அட்டவணை",
+    "knTitle": "ಲಭ್ಯತೆ ಗ್ರಿಡ್"
+  },
+  "agency.crew.attendance-log": {
+    "taTitle": "வருகை வரலாறு",
+    "knTitle": "ಹಾಜರಾತಿ ಇತಿಹಾಸ"
+  },
+  "agency.crew.training": {
+    "taTitle": "சீருடை & பாதுகாப்பு",
+    "knTitle": "ಶಿಸ್ತು ಮತ್ತು ಸುರಕ್ಷತೆ"
+  },
+  "agency.leads.overview": {
+    "taTitle": "குழுத் தலைவர்கள்",
+    "knTitle": "ತಂಡದ ನಾಯಕರು"
+  },
+  "agency.leads.assignments": {
+    "taTitle": "கேப்டன் ஒதுக்கீடுகள்",
+    "knTitle": "ಕ್ಯಾಪ್ಟನ್ ನಿಯೋಜನೆಗಳು"
+  },
+  "agency.leads.checklists": {
+    "taTitle": "ஷிப்ட் முன் சரிபார்ப்புப் பட்டியல்",
+    "knTitle": "ಶಿಫ್ಟ್ ಪೂರ್ವ ಪರಿಶೀಲನಾ ಪಟ್ಟಿ"
+  },
+  "agency.leads.escalations": {
+    "taTitle": "கள மேல்முறையீடுகள்",
+    "knTitle": "ಸ್ಥಳದ ದೂರುಗಳು"
+  },
+  "agency.leads.performance": {
+    "taTitle": "கேப்டன் மதிப்பெண் அட்டை",
+    "knTitle": "ಕ್ಯಾಪ್ಟನ್ ಸ್ಕೋರ್‌ಕಾರ್ಡ್"
+  },
+  "agency.leads.communications": {
+    "taTitle": "வழிகாட்டல் அறிவிப்புகள்",
+    "knTitle": "ಸೂಚನಾ ಪ್ರಕಟಣೆಗಳು"
+  },
+  "agency.vault.overview": {
+    "taTitle": "ஆவணப் பெட்டகம் & தயார்நிலை",
+    "knTitle": "ವಾಲ್ಟ್ ಮತ್ತು ಸಿದ್ಧತೆ"
+  },
+  "agency.vault.licences": {
+    "taTitle": "தொழிலாளர் உரிமங்கள்",
+    "knTitle": "ಕಾರ್ಮಿಕ ಪರವಾನಗಿಗಳು"
+  },
+  "agency.vault.pf-esic": {
+    "taTitle": "PF & ESIC சான்று",
+    "knTitle": "PF ಮತ್ತು ESIC ಪುರಾವೆ"
+  },
+  "agency.vault.gst": {
+    "taTitle": "GST இணக்கம்",
+    "knTitle": "GST ಅನುಸರಣೆ"
+  },
+  "agency.vault.insurance": {
+    "taTitle": "பொறுப்புக் காப்பீடு",
+    "knTitle": "ಹೊಣೆಗಾರಿಕೆ ವಿಮೆ"
+  },
+  "agency.vault.audits": {
+    "taTitle": "தணிக்கை முடிவுகள்",
+    "knTitle": "ಆಡಿಟ್ ವರದಿಗಳು"
+  },
+  "agency.onboarding.overview": {
+    "taTitle": "இணைப்புச் செயல்முறை",
+    "knTitle": "ಸೇರ್ಪಡೆ ಪ್ರಕ್ರಿಯೆ"
+  },
+  "agency.onboarding.kyb": {
+    "taTitle": "வணிகச் சரிபார்ப்பு",
+    "knTitle": "ವ್ಯವಹಾರ ಪರಿಶೀಲನೆ"
+  },
+  "agency.onboarding.bank": {
+    "taTitle": "தீர்வு வங்கிக் கணக்கு",
+    "knTitle": "ಇತ್ಯರ್ಥ ಬ್ಯಾಂಕ್ ಖಾತೆ"
+  },
+  "agency.onboarding.agreements": {
+    "taTitle": "தள விதிமுறைகள்",
+    "knTitle": "ವೇದಿಕೆ ನಿಯಮಗಳು"
+  },
+  "agency.onboarding.service-cities": {
+    "taTitle": "செயல்படும் நகரங்கள்",
+    "knTitle": "ಕಾರ್ಯಾಚರಣೆ ನಗರಗಳು"
+  },
+  "agency.onboarding.go-live": {
+    "taTitle": "தொடக்கத் தயார்நிலை பட்டியல்",
+    "knTitle": "ಲೈವ್-ಗೆ ಸಿದ್ಧತೆ ಪಟ್ಟಿ"
+  },
+  "agency.disputes.overview": {
+    "taTitle": "சர்ச்சைகள்",
+    "knTitle": "ವಿವಾದಗಳು"
+  },
+  "agency.disputes.evidence": {
+    "taTitle": "ஆதார சமர்ப்பிப்புகள்",
+    "knTitle": "ಸಾಕ್ಷ್ಯ ಸಲ್ಲಿಕೆಗಳು"
+  },
+  "agency.disputes.appeals": {
+    "taTitle": "தொழிலாளர் மேல்முறையீட்டு பதில்கள்",
+    "knTitle": "ಕಾರ್ಮಿಕರ ಮನವಿ ಉತ್ತರಗಳು"
+  },
+  "agency.disputes.sla": {
+    "taTitle": "பதில் நேரக் கண்காணிப்பு",
+    "knTitle": "ಪ್ರತಿಕ್ರಿಯೆ ಸಮಯ ಟ್ರ್ಯಾಕರ್"
+  },
+  "agency.disputes.splits": {
+    "taTitle": "மீட்பு பகிர்வு முடிவுகள்",
+    "knTitle": "ವಸೂಲಿ ಹಂಚಿಕೆ ಫಲಿತಾಂಶಗಳು"
+  },
+  "agency.disputes.history": {
+    "taTitle": "முடிந்த வழக்குப் பதிவு",
+    "knTitle": "ಮುಕ್ತಾಯಗೊಂಡ ಪ್ರಕರಣ ದಾಖಲೆ"
+  },
+  "agency.settlements.summary": {
+    "taTitle": "தீர்வு கண்காணிப்பு",
+    "knTitle": "ಇತ್ಯರ್ಥ ಟ್ರ್ಯಾಕರ್"
+  },
+  "agency.settlements.invoices": {
+    "taTitle": "ஏஜென்சி விலைப்பட்டியல்கள்",
+    "knTitle": "ಏಜೆನ್ಸಿ ಇನ್‌ವಾಯ್ಸ್‌ಗಳು"
+  },
+  "agency.settlements.holds": {
+    "taTitle": "நிறுத்திவைக்கப்பட்ட சரிசெய்தல்கள்",
+    "knTitle": "ತಡೆಹಿಡಿದ ಹೊಂದಾಣಿಕೆಗಳು"
+  },
+  "agency.settlements.tds": {
+    "taTitle": "TDS அறிக்கைகள்",
+    "knTitle": "TDS ವಿವರಗಳು"
+  },
+  "agency.settlements.exports": {
+    "taTitle": "பேரேடு ஏற்றுமதிகள்",
+    "knTitle": "ಲೆಡ್ಜರ್ ರಫ್ತುಗಳು"
+  },
+  "agency.reliability.metrics": {
+    "taTitle": "SLA டாஷ்போர்டு",
+    "knTitle": "SLA ಡ್ಯಾಶ್‌ಬೋರ್ಡ್"
+  },
+  "agency.reliability.variance": {
+    "taTitle": "வேறுபாடு பகுப்பாய்வு",
+    "knTitle": "ವ್ಯತ್ಯಾಸ ವಿಶ್ಲೇಷಣೆ"
+  },
+  "agency.reliability.hotels": {
+    "taTitle": "ஹோட்டல் கருத்து",
+    "knTitle": "ಹೋಟೆಲ್ ಪ್ರತಿಕ್ರಿಯೆ"
+  },
+  "agency.reliability.tier": {
+    "taTitle": "தகுதி நிலை & அடுக்குகள்",
+    "knTitle": "ಸ್ಥಾನಮಾನ ಮತ್ತು ಶ್ರೇಣಿಗಳು"
+  },
+  "agency.reliability.actions": {
+    "taTitle": "மேம்பாட்டுத் திட்டம்",
+    "knTitle": "ಸುಧಾರಣಾ ಯೋಜನೆ"
+  },
+  "agency.standby.pool": {
+    "taTitle": "மாற்றுத் தயார்நிலைக் குழு",
+    "knTitle": "ಬದಲಿ ಮೀಸಲು ಪೂಲ್"
+  },
+  "agency.standby.callouts": {
+    "taTitle": "விரைவு அழைப்புகள்",
+    "knTitle": "ತ್ವರಿತ ಕರೆಗಳು"
+  },
+  "agency.standby.confirmations": {
+    "taTitle": "உறுதிப்படுத்தல் வரிசை",
+    "knTitle": "ದೃಢೀಕರಣ ಸರದಿ"
+  },
+  "agency.standby.zones": {
+    "taTitle": "மையத் தயார்நிலை",
+    "knTitle": "ಹಬ್ ಸಿದ್ಧತೆ"
+  },
+  "agency.standby.history": {
+    "taTitle": "மாற்றுப் பணியாளர் பதிவு",
+    "knTitle": "ಬದಲಿ ಸಿಬ್ಬಂದಿ ದಾಖಲೆ"
+  },
+  "agency.settings.profile": {
+    "taTitle": "ஏஜென்சி சுயவிவரம்",
+    "knTitle": "ಏಜೆನ್ಸಿ ವಿವರ"
+  },
+  "agency.settings.team": {
+    "taTitle": "அனுப்புநர் அணுகல்",
+    "knTitle": "ನಿಯೋಜಕ ಪ್ರವೇಶ"
+  },
+  "agency.settings.notifications": {
+    "taTitle": "எச்சரிக்கை விதிகள்",
+    "knTitle": "ಎಚ್ಚರಿಕೆ ನಿಯಮಗಳು"
+  },
+  "agency.settings.templates": {
+    "taTitle": "பட்டியல் வார்ப்புருக்கள்",
+    "knTitle": "ರೋಸ್ಟರ್ ಟೆಂಪ್ಲೇಟ್‌ಗಳು"
+  },
+  "agency.settings.privacy": {
+    "taTitle": "தரவு கையாளுதல்",
+    "knTitle": "ದತ್ತಾಂಶ ನಿರ್ವಹಣೆ"
+  },
+  "agency.settings.sessions": {
+    "taTitle": "எனது செயலில் உள்ள அமர்வுகள்",
+    "knTitle": "ನನ್ನ ಸಕ್ರಿಯ ಸೆಷನ್‌ಗಳು"
+  },
+  "worker.shift.current": {
+    "taTitle": "எனது ஷிப்ட்",
+    "knTitle": "ನನ್ನ ಶಿಫ್ಟ್"
+  },
+  "worker.shift.reporting": {
+    "taTitle": "வருகை வழிகாட்டி",
+    "knTitle": "ವರದಿ ಮಾರ್ಗದರ್ಶಿ"
+  },
+  "worker.shift.captain": {
+    "taTitle": "குழுத் தலைவர் தொடர்பு",
+    "knTitle": "ತಂಡದ ನಾಯಕರ ಸಂಪರ್ಕ"
+  },
+  "worker.shift.checklist": {
+    "taTitle": "ஷிப்ட் சரிபார்ப்புப் பட்டியல்",
+    "knTitle": "ಶಿಫ್ಟ್ ಪರಿಶೀಲನಾ ಪಟ್ಟಿ"
+  },
+  "worker.shift.break-timer": {
+    "taTitle": "இடைவேளைப் பதிவு",
+    "knTitle": "ವಿರಾಮ ದಾಖಲೆ"
+  },
+  "worker.shift.summary": {
+    "taTitle": "ஷிப்ட் சுருக்கம்",
+    "knTitle": "ಶಿಫ್ಟ್ ಸಾರಾಂಶ"
+  },
+  "worker.scan.gate": {
+    "taTitle": "QR ஸ்கேன் செய்",
+    "knTitle": "QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ"
+  },
+  "worker.scan.offline-queue": {
+    "taTitle": "ஆஃப்லைன் மறுமுயற்சி வரிசை",
+    "knTitle": "ಆಫ್‌ಲೈನ್ ಮರುಪ್ರಯತ್ನ ಸರದಿ"
+  },
+  "worker.scan.receipts": {
+    "taTitle": "ஸ்கேன் ரசீதுகள்",
+    "knTitle": "ಸ್ಕ್ಯಾನ್ ರಸೀದಿಗಳು"
+  },
+  "worker.scan.fallback": {
+    "taTitle": "நேரடி உதவி மையம்",
+    "knTitle": "ಮ್ಯಾನ್ಯುವಲ್ ಸಹಾಯ ಡೆಸ್ಕ್"
+  },
+  "worker.scan.history": {
+    "taTitle": "சமீபத்திய ஸ்கேன்கள்",
+    "knTitle": "ಇತ್ತೀಚಿನ ಸ್ಕ್ಯಾನ್‌ಗಳು"
+  },
+  "worker.scan.tips": {
+    "taTitle": "ஸ்கேனர் வழிகாட்டி",
+    "knTitle": "ಸ್ಕ್ಯಾನರ್ ಮಾರ್ಗದರ್ಶಿ"
+  },
+  "worker.earnings.overview": {
+    "taTitle": "வருவாய்",
+    "knTitle": "ಗಳಿಕೆ"
+  },
+  "worker.earnings.statements": {
+    "taTitle": "ஷிப்ட் கணக்கு அறிக்கைகள்",
+    "knTitle": "ಶಿಫ್ಟ್ ವಿವರಣೆಗಳು"
+  },
+  "worker.earnings.overtime": {
+    "taTitle": "ஒப்புதல் பெற்ற கூடுதல் நேரம்",
+    "knTitle": "ಅನುಮೋದಿತ ಓವರ್‌ಟೈಮ್"
+  },
+  "worker.earnings.zero-fee": {
+    "taTitle": "₹0 கட்டண உறுதிமொழி",
+    "knTitle": "₹0 ಶುಲ್ಕ ಖಾತರಿ"
+  },
+  "worker.earnings.status": {
+    "taTitle": "பணம் பெறும் நிலை",
+    "knTitle": "ಪಾವತಿ ಟ್ರ್ಯಾಕರ್"
+  },
+  "worker.earnings.history": {
+    "taTitle": "மாதாந்திர சுருக்கம்",
+    "knTitle": "ಮಾಸಿಕ ಸಾರಾಂಶ"
+  },
+  "worker.trust.overview": {
+    "taTitle": "நம்பிக்கை & KYC",
+    "knTitle": "ವಿಶ್ವಾಸ ಮತ್ತು KYC"
+  },
+  "worker.trust.badges": {
+    "taTitle": "சரிபார்க்கப்பட்ட சின்னங்கள்",
+    "knTitle": "ಪರಿಶೀಲಿಸಿದ ಬ್ಯಾಡ್ಜ್‌ಗಳು"
+  },
+  "worker.trust.conduct": {
+    "taTitle": "உரிமைகள் & நடத்தை விதி",
+    "knTitle": "ಹಕ್ಕುಗಳು ಮತ್ತು ನಡವಳಿಕೆ"
+  },
+  "worker.trust.consent": {
+    "taTitle": "தனியுரிமை ஒப்புதல்",
+    "knTitle": "ಗೌಪ್ಯತೆ ಸಮ್ಮತಿ"
+  },
+  "worker.trust.documents": {
+    "taTitle": "சரிபார்ப்பு நிலை",
+    "knTitle": "ಪರಿಶೀಲನೆ ಸ್ಥಿತಿ"
+  },
+  "worker.trust.support": {
+    "taTitle": "உதவி & மேல்முறையீடு",
+    "knTitle": "ಸಹಾಯ ಮತ್ತು ದೂರು"
+  },
+  "worker.schedule.offers": {
+    "taTitle": "ஷிப்ட் வாய்ப்புகள்",
+    "knTitle": "ಶಿಫ್ಟ್ ಆಫರ್‌ಗಳು"
+  },
+  "worker.schedule.upcoming": {
+    "taTitle": "வரவிருக்கும் ஷிப்டுகள்",
+    "knTitle": "ಮುಂಬರುವ ಶಿಫ್ಟ್‌ಗಳು"
+  },
+  "worker.schedule.availability": {
+    "taTitle": "எனது கிடைக்கும் நேரம்",
+    "knTitle": "ನನ್ನ ಲಭ್ಯತೆ"
+  },
+  "worker.schedule.past": {
+    "taTitle": "கடந்த ஷிப்டுகள்",
+    "knTitle": "ಹಿಂದಿನ ಶಿಫ್ಟ್‌ಗಳು"
+  },
+  "worker.schedule.reminders": {
+    "taTitle": "வருகை நினைவூட்டல்கள்",
+    "knTitle": "ಆಗಮನ ಜ್ಞಾಪನೆಗಳು"
+  },
+  "worker.schedule.cancellation": {
+    "taTitle": "ரத்து அறிவிப்பு",
+    "knTitle": "ರದ್ದತಿ ಸೂಚನೆ"
+  },
+  "worker.appeals.submit": {
+    "taTitle": "மேல்முறையீடு சமர்ப்பி",
+    "knTitle": "ಮನವಿ ಸಲ್ಲಿಸಿ"
+  },
+  "worker.appeals.open": {
+    "taTitle": "நிலுவையில் உள்ள மேல்முறையீடுகள்",
+    "knTitle": "ಸಕ್ರಿಯ ಮನವಿಗಳು"
+  },
+  "worker.appeals.resolved": {
+    "taTitle": "முந்தைய முடிவுகள்",
+    "knTitle": "ಹಿಂದಿನ ಫಲಿತಾಂಶಗಳು"
+  },
+  "worker.appeals.evidence": {
+    "taTitle": "ஆதாரக் குறிப்பு சேர்",
+    "knTitle": "ಸಾಕ್ಷ್ಯ ಟಿಪ್ಪಣಿ ಸೇರಿಸಿ"
+  },
+  "worker.appeals.sla": {
+    "taTitle": "மேல்முறையீட்டு கால அளவு",
+    "knTitle": "ಮನವಿ ಕಾಲಮಿತಿ"
+  },
+  "worker.appeals.rights": {
+    "taTitle": "நியாயக் கொள்கை",
+    "knTitle": "ನ್ಯಾಯ ನೀತಿ"
+  },
+  "worker.safety.report": {
+    "taTitle": "பாதுகாப்புப் புகார்",
+    "knTitle": "ಸುರಕ್ಷತಾ ವರದಿ"
+  },
+  "worker.safety.emergency": {
+    "taTitle": "அவசரத் தொடர்புகள்",
+    "knTitle": "ತುರ್ತು ಸಂಪರ್ಕಗಳು"
+  },
+  "worker.safety.guidelines": {
+    "taTitle": "வளாகப் பாதுகாப்பு விதிகள்",
+    "knTitle": "ಸ್ಥಳದ ಸುರಕ್ಷತಾ ನಿಯಮಗಳು"
+  },
+  "worker.safety.respect": {
+    "taTitle": "கண்ணிய சாசனம்",
+    "knTitle": "ಘನತೆ ಸನ್ನದು"
+  },
+  "worker.safety.check-in": {
+    "taTitle": "பாதுகாப்பான வருகைக் குறிப்பு",
+    "knTitle": "ಸುರಕ್ಷಿತ ಆಗಮನ ಟಿಪ್ಪಣಿ"
+  },
+  "worker.safety.training": {
+    "taTitle": "விரைவுப் பயிற்சி",
+    "knTitle": "ತ್ವರಿತ ಪುನರ್ಮನನ"
+  },
+  "worker.account.language": {
+    "taTitle": "மொழித் தேர்வு",
+    "knTitle": "ಭಾಷೆ ಆಯ್ಕೆ"
+  },
+  "worker.account.profile": {
+    "taTitle": "பணிச் சுயவிவரம்",
+    "knTitle": "ಕೆಲಸದ ವಿವರ"
+  },
+  "worker.account.notifications": {
+    "taTitle": "எச்சரிக்கை அமைப்புகள்",
+    "knTitle": "ಎಚ್ಚರಿಕೆ ಸೆಟ್ಟಿಂಗ್‌ಗಳು"
+  },
+  "worker.account.data-copy": {
+    "taTitle": "எனது தரவு சுருக்கம்",
+    "knTitle": "ನನ್ನ ದತ್ತಾಂಶ ಸಾರಾಂಶ"
+  },
+  "worker.account.devices": {
+    "taTitle": "உள்நுழைந்த சாதனங்கள்",
+    "knTitle": "ಸೈನ್-ಇನ್ ಆಗಿರುವ ಸಾಧನಗಳು"
+  },
+  "worker.account.help": {
+    "taTitle": "அடிக்கடி கேட்கப்படும் கேள்விகள் & உதவி",
+    "knTitle": "FAQ ಮತ್ತು ಸಹಾಯ"
+  },
+  "public.overview.home": {
+    "taTitle": "தள முகப்பு",
+    "knTitle": "ವೇದಿಕೆ ಮುಖಪುಟ"
+  },
+  "public.overview.how-it-works": {
+    "taTitle": "செயல்படும் விதம்",
+    "knTitle": "ಕಾರ್ಯನಿರ್ವಹಿಸುವ ವಿಧಾನ"
+  },
+  "public.overview.cities": {
+    "taTitle": "செயல்படும் நகரங்கள்",
+    "knTitle": "ಕಾರ್ಯಾಚರಣೆ ನಗರಗಳು"
+  },
+  "public.overview.roles": {
+    "taTitle": "பணிப் பிரிவுப் பட்டியல்",
+    "knTitle": "ಪಾತ್ರಗಳ ಕ್ಯಾಟಲಾಗ್"
+  },
+  "public.overview.zero-fee": {
+    "taTitle": "₹0 தொழிலாளர் கட்டண உறுதிமொழி",
+    "knTitle": "₹0 ಕಾರ್ಮಿಕ ಶುಲ್ಕ ವಾಗ್ದಾನ"
+  },
+  "public.hotels.overview": {
+    "taTitle": "ஹோட்டல் செயல்பாடுகள்",
+    "knTitle": "ಹೋಟೆಲ್ ಕಾರ್ಯಾಚರಣೆಗಳು"
+  },
+  "public.hotels.qr-gate": {
+    "taTitle": "QR நுழைவுச் சரிபார்ப்பு",
+    "knTitle": "QR ಗೇಟ್ ಪರಿಶೀಲನೆ"
+  },
+  "public.hotels.reconciliation": {
+    "taTitle": "ஷிப்ட் கணக்குச் சரிபார்ப்பு",
+    "knTitle": "ಶಿಫ್ಟ್ ಸಮನ್ವಯ"
+  },
+  "public.hotels.chains": {
+    "taTitle": "பல வளாகக் குழுமங்கள்",
+    "knTitle": "ಬಹು-ಆಸ್ತಿ ಸಮೂಹಗಳು"
+  },
+  "public.hotels.demo": {
+    "taTitle": "நேரடி விளக்கம் கோருக",
+    "knTitle": "ಪರಿಚಯ ಪ್ರದರ್ಶನ ಕೋರಿ"
+  },
+  "public.agencies.overview": {
+    "taTitle": "ஏஜென்சி அனுப்புகை",
+    "knTitle": "ಏಜೆನ್ಸಿ ನಿಯೋಜನೆ"
+  },
+  "public.agencies.csv": {
+    "taTitle": "மொத்த பணியாளர் இணைப்பு",
+    "knTitle": "ಬೃಹತ್ ರೋಸ್ಟರ್ ಸೇರ್ಪಡೆ"
+  },
+  "public.agencies.replacements": {
+    "taTitle": "பணிப் பதிவு பாதுகாத்த இடமாற்றம்",
+    "knTitle": "ದಾಖಲೆ ಸುರಕ್ಷಿತ ಬದಲಾವಣೆಗಳು"
+  },
+  "public.agencies.settlements": {
+    "taTitle": "தெளிவான பணத் தீர்வுகள்",
+    "knTitle": "ಸ್ಪಷ್ಟ ಇತ್ಯರ್ಥಗಳು"
+  },
+  "public.agencies.apply": {
+    "taTitle": "கூட்டாளர் விண்ணப்பம்",
+    "knTitle": "ಪಾಲುದಾರ ಅರ್ಜಿ"
+  },
+  "public.workers.overview": {
+    "taTitle": "தொழிலாளர் நலன் முதன்மை",
+    "knTitle": "ಕಾರ್ಮಿಕರಿಗೆ ಮೊದಲ ಆದ್ಯತೆ"
+  },
+  "public.workers.safety": {
+    "taTitle": "பாதுகாப்பான பணி சாசனம்",
+    "knTitle": "ಸುರಕ್ಷಿತ ಕೆಲಸದ ಸನ್ನದು"
+  },
+  "public.workers.appeals": {
+    "taTitle": "நியாய மேல்முறையீடுகள்",
+    "knTitle": "ನ್ಯಾಯ ಮನವಿಗಳು"
+  },
+  "public.workers.privacy": {
+    "taTitle": "தனியுரிமை உறுதிமொழி",
+    "knTitle": "ಗೌಪ್ಯತೆ ಭರವಸೆ"
+  },
+  "public.workers.guides": {
+    "taTitle": "மொபைல் ஷிப்ட் வழிகாட்டி",
+    "knTitle": "ಮೊಬೈಲ್ ಶಿಫ್ಟ್ ಮಾರ್ಗದರ್ಶಿ"
+  },
+  "public.security.architecture": {
+    "taTitle": "பாதுகாப்பு கட்டமைப்பு",
+    "knTitle": "ಭದ್ರತಾ ವಿನ್ಯಾಸ"
+  },
+  "public.security.dpdp": {
+    "taTitle": "DPDP தனியுரிமை அறிவிப்பு",
+    "knTitle": "DPDP ಗೌಪ್ಯತೆ ಸೂಚನೆ"
+  },
+  "public.security.audit": {
+    "taTitle": "தணிக்கைத் திறன்",
+    "knTitle": "ಆಡಿಟ್ ಅರ್ಹತೆ"
+  },
+  "public.security.disclosures": {
+    "taTitle": "பாதுகாப்பு குறைபாடு தகவல்",
+    "knTitle": "ದೋಷ ಬಹಿರಂಗಪಡಿಸುವಿಕೆ"
+  },
+  "public.security.terms": {
+    "taTitle": "சேவை விதிமுறைகள்",
+    "knTitle": "ಸೇವಾ ನಿಯಮಗಳು"
+  },
+  "public.pricing.overview": {
+    "taTitle": "கட்டண வெளிப்படைத்தன்மை",
+    "knTitle": "ಶುಲ್ಕ ಪಾರದರ್ಶಕತೆ"
+  },
+  "public.pricing.gst": {
+    "taTitle": "GST விலைப்பட்டியல்",
+    "knTitle": "GST ಇನ್‌ವಾಯ್ಸಿಂಗ್"
+  },
+  "public.pricing.enterprise": {
+    "taTitle": "நிறுவன அளவுத் திட்டங்கள்",
+    "knTitle": "ಎಂಟರ್‌ಪ್ರೈಸ್ ಪ್ರಮಾಣಗಳು"
+  },
+  "public.pricing.faq": {
+    "taTitle": "கட்டண கேள்வி-பதில்",
+    "knTitle": "ಬಿಲ್ಲಿಂಗ್ FAQ"
+  },
+  "public.access.sign-in": {
+    "taTitle": "உள்நுழைக",
+    "knTitle": "ಸೈನ್ ಇನ್ ಮಾಡಿ"
+  },
+  "public.access.invite": {
+    "taTitle": "அழைப்பை ஏற்கவும்",
+    "knTitle": "ಆಹ್ವಾನ ಸ್ವೀಕರಿಸಿ"
+  },
+  "public.access.support": {
+    "taTitle": "ஆதரவு மையம்",
+    "knTitle": "ಸಹಾಯ ಡೆಸ್ಕ್"
+  },
+  "public.access.status": {
+    "taTitle": "சேவை கிடைக்கும் நிலை",
+    "knTitle": "ಸೇವೆ ಲಭ್ಯತೆ"
+  }
+}

@@ -1,0 +1,475 @@
+{
+  "snapshot": "main (V14.78 / V4-08E.4b)",
+  "sources": [
+    "src/components/AppStates.tsx",
+    "src/components/PWAInstallButton.tsx"
+  ],
+  "terminologyGuard": "Zero wallet or top-up wording; standardized on booking balance / prepaid credit.",
+  "keyCount": 58,
+  "keys": {
+    "appStates.loadingSkeleton.defaultLabel": {
+      "sourceRef": "src/components/AppStates.tsx:43",
+      "en": "Loading records...",
+      "te": "రికార్డులు లోడ్ అవుతున్నాయి...",
+      "hi": "रिकॉर्ड लोड हो रहे हैं...",
+      "ta": "பதிவுகள் ஏற்றப்படுகின்றன...",
+      "kn": "ದಾಖಲೆಗಳು ಲೋಡ್ ಆಗುತ್ತಿವೆ..."
+    },
+    "appStates.errorBanner.defaultTitle": {
+      "sourceRef": "src/components/AppStates.tsx:64",
+      "en": "Request failed",
+      "te": "అభ్యర్థన విఫలమైంది",
+      "hi": "अनुरोध विफल रहा",
+      "ta": "கோரிக்கை தோல்வியடைந்தது",
+      "kn": "ವಿನಂತಿ ವಿಫಲವಾಗಿದೆ"
+    },
+    "appStates.errorBanner.retry": {
+      "sourceRef": "src/components/AppStates.tsx:90",
+      "en": "Retry",
+      "te": "మళ్ళీ ప్రయత్నించండి",
+      "hi": "पुनः प्रयास करें",
+      "ta": "மீண்டும் முயற்சிக்கவும்",
+      "kn": "ಮರುಪ್ರಯತ್ನಿಸಿ"
+    },
+    "appStates.offlineBanner.defaultMessage": {
+      "sourceRef": "src/components/AppStates.tsx:97",
+      "en": "You appear to be offline. Financial commits are paused fail-closed until connectivity returns.",
+      "te": "మీరు ఆఫ్‌లైన్‌లో ఉన్నట్లు కనిపిస్తోంది. కనెక్టివిటీ తిరిగి వచ్చేవరకు ఆర్థిక నిర్ధారణలు సురక్షితంగా నిలిపివేయబడ్డాయి.",
+      "hi": "आप ऑफ़लाइन प्रतीत होते हैं। कनेक्टिविटी वापस आने तक वित्तीय लेनदेन सुरक्षित रूप से रोक दिए गए हैं।",
+      "ta": "நீங்கள் ஆஃப்லைனில் இருப்பதாகத் தெரிகிறது. இணைய இணைப்பு திரும்பும் வரை நிதிப் பதிவுகள் பாதுகாப்பாக நிறுத்தப்பட்டுள்ளன.",
+      "kn": "ನೀವು ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿರುವಂತೆ ಕಾಣುತ್ತಿದೆ. ಸಂಪರ್ಕ ಮರಳುವವರೆಗೆ ಹಣಕಾಸು ದೃಢೀಕರಣಗಳನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ತಡೆಹಿಡಿಯಲಾಗಿದೆ."
+    },
+    "appStates.conflictBanner.prefix": {
+      "sourceRef": "src/components/AppStates.tsx:126",
+      "en": "Conflict (409):",
+      "te": "విభేదం (409):",
+      "hi": "टकराव (409):",
+      "ta": "முரண்பாடு (409):",
+      "kn": "ಸಂಘರ್ಷ (409):"
+    },
+    "appStates.conflictBanner.refreshState": {
+      "sourceRef": "src/components/AppStates.tsx:135",
+      "en": "Refresh State",
+      "te": "స్థితిని రిఫ్రెష్ చేయండి",
+      "hi": "स्थिति रीफ़्रेश करें",
+      "ta": "நிலையைப் புதுப்பிக்கவும்",
+      "kn": "ಸ್ಥಿತಿಯನ್ನು ರಿಫ್ರೆಶ್ ಮಾಡಿ"
+    },
+    "appStates.rateLimitBanner.withRetryAfter": {
+      "sourceRef": "src/components/AppStates.tsx:155",
+      "en": "Too many requests (429). Please wait {retryAfterSec}s before retrying.",
+      "te": "అత్యధిక అభ్యర్థనలు (429). మళ్ళీ ప్రయత్నించడానికి ముందు దయచేసి {retryAfterSec}సె వేచి ఉండండి.",
+      "hi": "बहुत अधिक अनुरोध (429)। पुनः प्रयास करने से पहले कृपया {retryAfterSec} सेकंड प्रतीक्षा करें।",
+      "ta": "அதிகப்படியான கோரிக்கைகள் (429). மீண்டும் முயற்சிக்கும் முன் {retryAfterSec} வினாடிகள் காத்திருக்கவும்.",
+      "kn": "ಹೆಚ್ಚು ವಿನಂತಿಗಳು (429). ಮರುಪ್ರಯತ್ನಿಸುವ ಮೊದಲು ದಯವಿಟ್ಟು {retryAfterSec} ಸೆಕೆಂಡು ಕಾಯಿರಿ."
+    },
+    "appStates.rateLimitBanner.generic": {
+      "sourceRef": "src/components/AppStates.tsx:155",
+      "en": "Too many requests (429). Please wait a moment before retrying.",
+      "te": "అత్యధిక అభ్యర్థనలు (429). మళ్ళీ ప్రయత్నించడానికి ముందు దయచేసి కొద్దిసేపు వేచి ఉండండి.",
+      "hi": "बहुत अधिक अनुरोध (429)। पुनः प्रयास करने से पहले कृपया कुछ क्षण प्रतीक्षा करें।",
+      "ta": "அதிகப்படியான கோரிக்கைகள் (429). மீண்டும் முயற்சிக்கும் முன் சிறிது நேரம் காத்திருக்கவும்.",
+      "kn": "ಹೆಚ್ಚು ವಿನಂತಿಗಳು (429). ಮರುಪ್ರಯತ್ನಿಸುವ ಮೊದಲು ದಯವಿಟ್ಟು ಸ್ವಲ್ಪ ಸಮಯ ಕಾಯಿರಿ."
+    },
+    "appStates.maintenanceBanner.defaultMessage": {
+      "sourceRef": "src/components/AppStates.tsx:162",
+      "en": "Service temporarily unavailable (503). Requests fail closed until dependencies recover.",
+      "te": "సేవ తాత్కాలికంగా అందుబాటులో లేదు (503). సేవలు పునరుద్ధరించబడే వరకు అభ్యర్థనలు నిలిపివేయబడతాయి.",
+      "hi": "सेवा अस्थायी रूप से अनुपलब्ध है (503)। सिस्टम ठीक होने तक अनुरोध सुरक्षित रूप से रोके गए हैं।",
+      "ta": "சேவை தற்காலிகமாகக் கிடைக்கவில்லை (503). அமைப்புகள் மீளும் வரை கோரிக்கைகள் பாதுகாப்பாக நிறுத்தப்படும்.",
+      "kn": "ಸೇವೆ ತಾತ್ಕಾಲಿಕವಾಗಿ ಲಭ್ಯವಿಲ್ಲ (503). ಸೇವೆಗಳು ಚೇತರಿಸಿಕೊಳ್ಳುವವರೆಗೆ ವಿನಂತಿಗಳನ್ನು ತಡೆಹಿಡಿಯಲಾಗುತ್ತದೆ."
+    },
+    "appStates.staleDataChip.lastSyncedTitle": {
+      "sourceRef": "src/components/AppStates.tsx:205",
+      "en": "Last synced {lastSyncedLabel}",
+      "te": "చివరిగా సింక్ చేసిన సమయం {lastSyncedLabel}",
+      "hi": "अंतिम सिंक {lastSyncedLabel}",
+      "ta": "கடைசியாக ஒத்திசைக்கப்பட்டது {lastSyncedLabel}",
+      "kn": "ಕೊನೆಯ ಸಿಂಕ್ {lastSyncedLabel}"
+    },
+    "appStates.staleDataChip.offline": {
+      "sourceRef": "src/components/AppStates.tsx:206",
+      "en": "Offline",
+      "te": "ఆఫ్‌లైన్",
+      "hi": "ऑफ़लाइन",
+      "ta": "ஆஃப்லைன்",
+      "kn": "ಆಫ್‌ಲೈನ್"
+    },
+    "appStates.staleDataChip.syncIssue": {
+      "sourceRef": "src/components/AppStates.tsx:206",
+      "en": "Sync issue",
+      "te": "సింక్ సమస్య",
+      "hi": "सिंक समस्या",
+      "ta": "ஒத்திசைவு சிக்கல்",
+      "kn": "ಸಿಂಕ್ ದೋಷ"
+    },
+    "appStates.staleDataChip.synced": {
+      "sourceRef": "src/components/AppStates.tsx:206",
+      "en": "Synced",
+      "te": "సింక్ అయింది",
+      "hi": "सिंक हो गया",
+      "ta": "ஒத்திசைக்கப்பட்டது",
+      "kn": "ಸಿಂಕ್ ಆಗಿದೆ"
+    },
+    "appStates.staleDataChip.refreshAria": {
+      "sourceRef": "src/components/AppStates.tsx:212",
+      "en": "Refresh data (synced {lastSyncedLabel})",
+      "te": "డేటాను రిఫ్రెష్ చేయండి (సింక్ {lastSyncedLabel})",
+      "hi": "डेटा रीफ़्रेश करें (सिंक {lastSyncedLabel})",
+      "ta": "தரவைப் புதுப்பிக்கவும் (ஒத்திசைவு {lastSyncedLabel})",
+      "kn": "ಡೇಟಾ ರಿಫ್ರೆಶ್ ಮಾಡಿ (ಸಿಂಕ್ {lastSyncedLabel})"
+    },
+    "appStates.staleDataChip.refreshTitle": {
+      "sourceRef": "src/components/AppStates.tsx:213",
+      "en": "Refresh (synced {lastSyncedLabel})",
+      "te": "రిఫ్రెష్ (సింక్ {lastSyncedLabel})",
+      "hi": "रीफ़्रेश करें (सिंक {lastSyncedLabel})",
+      "ta": "புதுப்பி (ஒத்திசைவு {lastSyncedLabel})",
+      "kn": "ರಿಫ್ರೆಶ್ (ಸಿಂಕ್ {lastSyncedLabel})"
+    },
+    "appStates.successToast.dismiss": {
+      "sourceRef": "src/components/AppStates.tsx:246",
+      "en": "Dismiss",
+      "te": "మూసివేయండి",
+      "hi": "बंद करें",
+      "ta": "மூடு",
+      "kn": "ವಜಾಗೊಳಿಸಿ"
+    },
+    "appStates.forbiddenCard.defaultMessage": {
+      "sourceRef": "src/components/AppStates.tsx:255",
+      "en": "Your current role does not have permission to perform this action.",
+      "te": "ఈ చర్యను చేయడానికి మీ ప్రస్తుత పాత్రకు అనుమతి లేదు.",
+      "hi": "आपकी वर्तमान भूमिका को यह कार्य करने की अनुमति नहीं है।",
+      "ta": "இந்தச் செயலைச் செய்ய உங்கள் தற்போதைய பணிப் பிரிவிற்கு அனுமதி இல்லை.",
+      "kn": "ಈ ಕ್ರಿಯೆಯನ್ನು ನಿರ್ವಹಿಸಲು ನಿಮ್ಮ ಪ್ರಸ್ತುತ ಪಾತ್ರಕ್ಕೆ ಅನುಮತಿ ಇಲ್ಲ."
+    },
+    "appStates.forbiddenCard.heading": {
+      "sourceRef": "src/components/AppStates.tsx:268",
+      "en": "Access Restricted (403)",
+      "te": "యాక్సెస్ పరిమితం చేయబడింది (403)",
+      "hi": "पहुंच प्रतिबंधित (403)",
+      "ta": "அணுகல் தடைசெய்யப்பட்டது (403)",
+      "kn": "ಪ್ರವೇಶ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ (403)"
+    },
+    "appStates.forbiddenCard.headingWithRole": {
+      "sourceRef": "src/components/AppStates.tsx:268",
+      "en": "Access Restricted (403) · Role: {roleLabel}",
+      "te": "యాక్సెస్ పరిమితం చేయబడింది (403) · పాత్ర: {roleLabel}",
+      "hi": "पहुंच प्रतिबंधित (403) · भूमिका: {roleLabel}",
+      "ta": "அணுகல் தடைசெய்யப்பட்டது (403) · பிரிவு: {roleLabel}",
+      "kn": "ಪ್ರವೇಶ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ (403) · ಪಾತ್ರ: {roleLabel}"
+    },
+    "appStates.zeroResultsCard.headingNoQuery": {
+      "sourceRef": "src/components/AppStates.tsx:290",
+      "en": "No matching records",
+      "te": "సరిపోలే రికార్డులు లేవు",
+      "hi": "कोई मेल खाने वाला रिकॉर्ड नहीं मिला",
+      "ta": "பொருத்தமான பதிவுகள் இல்லை",
+      "kn": "ಹೊಂದಾಣಿಕೆಯ ದಾಖಲೆಗಳಿಲ್ಲ"
+    },
+    "appStates.zeroResultsCard.headingWithQuery": {
+      "sourceRef": "src/components/AppStates.tsx:290",
+      "en": "No matching records for \"{query}\"",
+      "te": "\"{query}\" కోసం సరిపోలే రికార్డులు లేవు",
+      "hi": "\"{query}\" के लिए कोई मेल खाने वाला रिकॉर्ड नहीं मिला",
+      "ta": "\"{query}\" என்பதற்குப் பொருத்தமான பதிவுகள் இல்லை",
+      "kn": "\"{query}\" ಗಾಗಿ ಹೊಂದಾಣಿಕೆಯ ದಾಖಲೆಗಳಿಲ್ಲ"
+    },
+    "appStates.zeroResultsCard.hint": {
+      "sourceRef": "src/components/AppStates.tsx:292",
+      "en": "Try clearing your search or status filter.",
+      "te": "మీ శోధన లేదా స్థితి ఫిల్టర్‌ను క్లియర్ చేసి ప్రయత్నించండి.",
+      "hi": "अपनी खोज या स्थिति फ़िल्टर साफ़ करके पुनः प्रयास करें।",
+      "ta": "உங்கள் தேடல் அல்லது நிலை வடிப்பானை நீக்கி முயற்சிக்கவும்.",
+      "kn": "ನಿಮ್ಮ ಹುಡುಕಾಟ ಅಥವಾ ಸ್ಥಿತಿ ಫಿಲ್ಟರ್ ಅನ್ನು ತೆರವುಗೊಳಿಸಿ ಪ್ರಯತ್ನಿಸಿ."
+    },
+    "appStates.zeroResultsCard.resetFilters": {
+      "sourceRef": "src/components/AppStates.tsx:294",
+      "en": "Reset Filters",
+      "te": "ఫిల్టర్లను రీసెట్ చేయండి",
+      "hi": "फ़िल्टर रीसेट करें",
+      "ta": "வடிப்பான்களை மீட்டமை",
+      "kn": "ಫಿಲ್ಟರ್‌ಗಳನ್ನು ಮರುಹೊಂದಿಸಿ"
+    },
+    "appStates.unauthenticatedCard.defaultTitle": {
+      "sourceRef": "src/components/AppStates.tsx:301",
+      "en": "Sign in required (401)",
+      "te": "సైన్ ఇన్ అవసరం (401)",
+      "hi": "साइन इन आवश्यक है (401)",
+      "ta": "உள்நுழைவு தேவை (401)",
+      "kn": "ಸೈನ್ ಇನ್ ಅಗತ್ಯವಿದೆ (401)"
+    },
+    "appStates.unauthenticatedCard.defaultMessage": {
+      "sourceRef": "src/components/AppStates.tsx:302",
+      "en": "Your session is missing or has expired. Sign in again to access tenant-scoped records.",
+      "te": "మీ సెషన్ లేదు లేదా గడువు ముగిసింది. టెనెంట్ రికార్డులను యాక్సెస్ చేయడానికి మళ్ళీ సైన్ ఇన్ చేయండి.",
+      "hi": "आपका सत्र मौजूद नहीं है या समाप्त हो गया है। टेनेंट-स्तरीय रिकॉर्ड देखने के लिए फिर से साइन इन करें।",
+      "ta": "உங்கள் அமர்வு இல்லை அல்லது காலாவதியாகிவிட்டது. நிறுவனப் பதிவுகளை அணுக மீண்டும் உள்நுழையவும்.",
+      "kn": "ನಿಮ್ಮ ಸೆಷನ್ ಕಂಡುಬಂದಿಲ್ಲ ಅಥವಾ ಅವಧಿ ಮುಗಿದಿದೆ. ಟೆನೆಂಟ್ ದಾಖಲೆಗಳನ್ನು ಪ್ರವೇಶಿಸಲು ಮತ್ತೆ ಸೈನ್ ಇನ್ ಮಾಡಿ."
+    },
+    "appStates.unauthenticatedCard.defaultActionLabel": {
+      "sourceRef": "src/components/AppStates.tsx:303",
+      "en": "Go to Sign In",
+      "te": "సైన్ ఇన్ పేజీకి వెళ్ళండి",
+      "hi": "साइन इन पर जाएं",
+      "ta": "உள்நுழைவுப் பக்கத்திற்குச் செல்லவும்",
+      "kn": "ಸೈನ್ ಇನ್‌ಗೆ ಹೋಗಿ"
+    },
+    "appStates.partialSuccessPanel.heading": {
+      "sourceRef": "src/components/AppStates.tsx:351",
+      "en": "Partial Success: {succeededCount} succeeded, {failedCount} failed",
+      "te": "పాక్షిక విజయం: {succeededCount} విజయవంతమయ్యాయి, {failedCount} విఫలమయ్యాయి",
+      "hi": "आंशिक सफलता: {succeededCount} सफल, {failedCount} विफल",
+      "ta": "பகுதியளவு வெற்றி: {succeededCount} வெற்றி, {failedCount} தோல்வி",
+      "kn": "ಭಾಗಶಃ ಯಶಸ್ಸು: {succeededCount} ಯಶಸ್ವಿ, {failedCount} ವಿಫಲ"
+    },
+    "appStates.partialSuccessPanel.retryFailed": {
+      "sourceRef": "src/components/AppStates.tsx:361",
+      "en": "Retry Failed",
+      "te": "విఫలమైనవి మళ్ళీ ప్రయత్నించండి",
+      "hi": "विफल पुनः प्रयास करें",
+      "ta": "தோல்வியுற்றதை மீண்டும் முயற்சி",
+      "kn": "ವಿಫಲವಾದವುಗಳನ್ನು ಮರುಪ್ರಯತ್ನಿಸಿ"
+    },
+    "appStates.sessionExpiryDraftBar.defaultDraftLabel": {
+      "sourceRef": "src/components/AppStates.tsx:369",
+      "en": "unsaved booking draft",
+      "te": "సేవ్ చేయని బుకింగ్ డ్రాఫ్ట్",
+      "hi": "सहेजा नहीं गया बुकिंग ड्राफ्ट",
+      "ta": "சேமிக்கப்படாத முன்பதிவு வரைவு",
+      "kn": "ಉಳಿಸದ ಬುಕಿಂಗ್ ಕರಡು"
+    },
+    "appStates.sessionExpiryDraftBar.message": {
+      "sourceRef": "src/components/AppStates.tsx:383",
+      "en": "Your session expired, and your {draftLabel} was held safely for this tab until you sign in or clear it.",
+      "te": "మీ సెషన్ గడువు ముగిసింది, మరియు మీరు సైన్ ఇన్ చేసేవరకు లేదా క్లియర్ చేసేవరకు మీ {draftLabel} ఈ ట్యాబ్‌లో సురక్షితంగా ఉంచబడింది.",
+      "hi": "आपका सत्र समाप्त हो गया है, और जब तक आप साइन इन न करें या इसे हटाएं नहीं, आपका {draftLabel} इस टैब में सुरक्षित रखा गया है।",
+      "ta": "உங்கள் அமர்வு காலாவதியானது; நீங்கள் உள்நுழையும் வரை அல்லது நீக்கும் வரை உங்கள் {draftLabel} இந்தத் தாவலில் பாதுகாப்பாக வைக்கப்பட்டுள்ளது.",
+      "kn": "ನಿಮ್ಮ ಸೆಷನ್ ಅವಧಿ ಮುಗಿದಿದೆ, ಮತ್ತು ನೀವು ಸೈನ್ ಇನ್ ಆಗುವವರೆಗೆ ಅಥವಾ ತೆರವುಗೊಳಿಸುವವರೆಗೆ ನಿಮ್ಮ {draftLabel} ಈ ಟ್ಯಾಬ್‌ನಲ್ಲಿ ಸುರಕ್ಷಿತವಾಗಿ ಇರಿಸಲಾಗಿದೆ."
+    },
+    "appStates.sessionExpiryDraftBar.signInAndResume": {
+      "sourceRef": "src/components/AppStates.tsx:388",
+      "en": "Sign In & Resume",
+      "te": "సైన్ ఇన్ చేసి కొనసాగించండి",
+      "hi": "साइन इन करें और जारी रखें",
+      "ta": "உள்நுழைந்து தொடரவும்",
+      "kn": "ಸೈನ್ ಇನ್ ಮಾಡಿ ಮತ್ತು ಮುಂದುವರಿಸಿ"
+    },
+    "appStates.sessionExpiryDraftBar.discardDraft": {
+      "sourceRef": "src/components/AppStates.tsx:393",
+      "en": "Discard Draft",
+      "te": "డ్రాఫ్ట్‌ను తొలగించండి",
+      "hi": "ड्राफ्ट हटाएं",
+      "ta": "வரைவை நீக்கவும்",
+      "kn": "ಕರಡು ತಿರಸ್ಕರಿಸಿ"
+    },
+    "appStates.prepaidExhaustedCard.heading": {
+      "sourceRef": "src/components/AppStates.tsx:418",
+      "en": "Prepaid Balance Exhausted",
+      "te": "ప్రీపెయిడ్ బుకింగ్ బ్యాలెన్స్ ముగిసింది",
+      "hi": "प्रीपेड बुकिंग बैलेंस समाप्त हो गया",
+      "ta": "முன்பணம் செலுத்திய முன்பதிவு இருப்பு தீர்ந்தது",
+      "kn": "ಪ್ರೀಪೇಯ್ಡ್ ಬುಕಿಂಗ್ ಬ್ಯಾಲೆನ್ಸ್ ಖಾಲಿಯಾಗಿದೆ"
+    },
+    "appStates.prepaidExhaustedCard.availableBalance": {
+      "sourceRef": "src/components/AppStates.tsx:420",
+      "en": "Available booking balance: {availableLabel}",
+      "te": "అందుబాటులో ఉన్న బుకింగ్ బ్యాలెన్స్: {availableLabel}",
+      "hi": "उपलब्ध बुकिंग बैलेंस: {availableLabel}",
+      "ta": "கிடைக்கும் முன்பதிவு இருப்பு: {availableLabel}",
+      "kn": "ಲಭ್ಯವಿರುವ ಬುಕಿಂಗ್ ಬ್ಯಾಲೆನ್ಸ್: {availableLabel}"
+    },
+    "appStates.prepaidExhaustedCard.requiredToConfirm": {
+      "sourceRef": "src/components/AppStates.tsx:421",
+      "en": " · Required to confirm: {requiredLabel}",
+      "te": " · నిర్ధారించడానికి అవసరం: {requiredLabel}",
+      "hi": " · पुष्टि के लिए आवश्यक: {requiredLabel}",
+      "ta": " · உறுதிப்படுத்தத் தேவை: {requiredLabel}",
+      "kn": " · ದೃಢೀಕರಿಸಲು ಅಗತ್ಯವಿರುವುದು: {requiredLabel}"
+    },
+    "appStates.prepaidExhaustedCard.hint": {
+      "sourceRef": "src/components/AppStates.tsx:421 (normalized from \"Top up before confirming new bookings.\")",
+      "en": "Add prepaid credit before confirming new bookings.",
+      "te": "కొత్త బుకింగ్‌లను నిర్ధారించే ముందు ప్రీపెయిడ్ క్రెడిట్ జోడించండి.",
+      "hi": "नई बुकिंग की पुष्टि करने से पहले प्रीपेड क्रेडिट जोड़ें।",
+      "ta": "புதிய முன்பதிவுகளை உறுதிப்படுத்தும் முன் முன்பணக் கடன் (Prepaid credit) சேர்க்கவும்.",
+      "kn": "ಹೊಸ ಬುಕಿಂಗ್‌ಗಳನ್ನು ದೃಢೀಕರಿಸುವ ಮೊದಲು ಪ್ರೀಪೇಯ್ಡ್ ಕ್ರೆಡಿಟ್ ಸೇರಿಸಿ."
+    },
+    "appStates.prepaidExhaustedCard.cta": {
+      "sourceRef": "src/components/AppStates.tsx:427",
+      "en": "Add Prepaid Credit",
+      "te": "ప్రీపెయిడ్ క్రెడిట్ జోడించండి",
+      "hi": "प्रीपेड क्रेडिट जोड़ें",
+      "ta": "முன்பணக் கடன் சேர்க்கவும்",
+      "kn": "ಪ್ರೀಪೇಯ್ಡ್ ಕ್ರೆಡಿಟ್ ಸೇರಿಸಿ"
+    },
+    "appStates.documentExpiredCard.defaultDocName": {
+      "sourceRef": "src/components/AppStates.tsx:435",
+      "en": "PSARA / Labour Licence",
+      "te": "PSARA / లేబర్ లైసెన్స్",
+      "hi": "PSARA / श्रम लाइसेंस",
+      "ta": "PSARA / தொழிலாளர் உரிமம்",
+      "kn": "PSARA / ಕಾರ್ಮಿಕ ಪರವಾನಗಿ"
+    },
+    "appStates.documentExpiredCard.heading": {
+      "sourceRef": "src/components/AppStates.tsx:451",
+      "en": "Compliance Hold: {documentName} Expired",
+      "te": "కంప్లయన్స్ నిలిపివేత: {documentName} గడువు ముగిసింది",
+      "hi": "अनुपालन रोक: {documentName} की समय-सीमा समाप्त",
+      "ta": "இணக்க நிறுத்திவைப்பு: {documentName} காலாவதியானது",
+      "kn": "ಅನುಸರಣೆ ತಡೆ: {documentName} ಅವಧಿ ಮುಗಿದಿದೆ"
+    },
+    "appStates.documentExpiredCard.expiredOnPrefix": {
+      "sourceRef": "src/components/AppStates.tsx:453",
+      "en": "Expired on {expiredOn}. ",
+      "te": "{expiredOn} నాడు గడువు ముగిసింది. ",
+      "hi": "{expiredOn} को समाप्त हुआ। ",
+      "ta": "{expiredOn} அன்று காலாவதியானது. ",
+      "kn": "{expiredOn} ರಂದು ಅವಧಿ ಮುಗಿದಿದೆ. "
+    },
+    "appStates.documentExpiredCard.blockedNotice": {
+      "sourceRef": "src/components/AppStates.tsx:453",
+      "en": "Settlements and roster dispatch are blocked fail-closed until a renewed document is verified.",
+      "te": "పునరుద్ధరించిన పత్రం ధృవీకరించబడే వరకు సెటిల్‌మెంట్లు మరియు రోస్టర్ డిస్పాచ్ నిలిపివేయబడతాయి.",
+      "hi": "नवीनीकृत दस्तावेज़ सत्यापित होने तक निपटान और रोस्टर प्रेषण सुरक्षित रूप से अवरुद्ध हैं।",
+      "ta": "புதுப்பிக்கப்பட்ட ஆவணம் சரிபார்க்கப்படும் வரை தீர்வுகளும் பணியாளர் அனுப்புகையும் பாதுகாப்பாக நிறுத்தப்படும்.",
+      "kn": "ನವೀಕರಿಸಿದ ದಾಖಲೆಯನ್ನು ಪರಿಶೀಲಿಸುವವರೆಗೆ ಇತ್ಯರ್ಥಗಳು ಮತ್ತು ರೋಸ್ಟರ್ ನಿಯೋಜನೆಯನ್ನು ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ."
+    },
+    "appStates.documentExpiredCard.cta": {
+      "sourceRef": "src/components/AppStates.tsx:459",
+      "en": "Upload Renewal",
+      "te": "పునరుద్ధరణ పత్రం అప్‌లోడ్ చేయండి",
+      "hi": "नवीनीकरण अपलोड करें",
+      "ta": "புதுப்பிப்பைப் பதிவேற்றவும்",
+      "kn": "ನವೀಕರಣ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ"
+    },
+    "appStates.otpCooldownTimer.resendIn": {
+      "sourceRef": "src/components/AppStates.tsx:482",
+      "en": "Resend OTP in {secondsRemaining}s",
+      "te": "{secondsRemaining}సె తర్వాత OTP మళ్ళీ పంపండి",
+      "hi": "{secondsRemaining} सेकंड में OTP फिर से भेजें",
+      "ta": "{secondsRemaining} வினாடிகளில் OTP மீண்டும் அனுப்பவும்",
+      "kn": "{secondsRemaining} ಸೆಕೆಂಡುಗಳಲ್ಲಿ OTP ಮರುಕಳುಹಿಸಿ"
+    },
+    "appStates.otpCooldownTimer.resend": {
+      "sourceRef": "src/components/AppStates.tsx:489",
+      "en": "Resend OTP",
+      "te": "OTP మళ్ళీ పంపండి",
+      "hi": "OTP फिर से भेजें",
+      "ta": "OTP மீண்டும் அனுப்பவும்",
+      "kn": "OTP ಮರುಕಳುಹಿಸಿ"
+    },
+    "pwaInstall.buttonTitle": {
+      "sourceRef": "src/components/PWAInstallButton.tsx:98",
+      "en": "Install AtithiOps for fast home-screen launch",
+      "te": "వేగవంతమైన హోమ్-స్క్రీన్ ప్రారంభం కోసం AtithiOps ని ఇన్‌స్టాల్ చేయండి",
+      "hi": "तेज़ होम-स्क्रीन लॉन्च के लिए AtithiOps इंस्टॉल करें",
+      "ta": "விரைவான முகப்புத் திரை பயன்பாட்டிற்கு AtithiOps ஐ நிறுவவும்",
+      "kn": "ವೇಗದ ಹೋಮ್-ಸ್ಕ್ರೀನ್ ಪ್ರಾರಂಭಕ್ಕಾಗಿ AtithiOps ಅನ್ನು ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ"
+    },
+    "pwaInstall.buttonLabel": {
+      "sourceRef": "src/components/PWAInstallButton.tsx:101",
+      "en": "Install App",
+      "te": "యాప్ ఇన్‌స్టాల్ చేయండి",
+      "hi": "ऐप इंस्टॉल करें",
+      "ta": "செயலியை நிறுவு",
+      "kn": "ಆ್ಯಪ್ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ"
+    },
+    "pwaInstall.iosDialogAriaLabel": {
+      "sourceRef": "src/components/PWAInstallButton.tsx:108",
+      "en": "Install AtithiOps on iPhone or iPad",
+      "te": "iPhone లేదా iPad లో AtithiOps ని ఇన్‌స్టాల్ చేయండి",
+      "hi": "iPhone या iPad पर AtithiOps इंस्टॉल करें",
+      "ta": "iPhone அல்லது iPad இல் AtithiOps ஐ நிறுவவும்",
+      "kn": "iPhone ಅಥವಾ iPad ನಲ್ಲಿ AtithiOps ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ"
+    },
+    "pwaInstall.iosDialogTitle": {
+      "sourceRef": "src/components/PWAInstallButton.tsx:113",
+      "en": "Install on iOS Safari",
+      "te": "iOS Safari లో ఇన్‌స్టాల్ చేయండి",
+      "hi": "iOS Safari पर इंस्टॉल करें",
+      "ta": "iOS Safari இல் நிறுவவும்",
+      "kn": "iOS Safari ನಲ್ಲಿ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ"
+    },
+    "pwaInstall.closeAriaLabel": {
+      "sourceRef": "src/components/PWAInstallButton.tsx:116",
+      "en": "Close install guide",
+      "te": "ఇన్‌స్టాల్ గైడ్‌ను మూసివేయండి",
+      "hi": "इंस्टॉल गाइड बंद करें",
+      "ta": "நிறுவல் வழிகாட்டியை மூடு",
+      "kn": "ಇನ್‌ಸ್ಟಾಲ್ ಮಾರ್ಗದರ್ಶಿಯನ್ನು ಮುಚ್ಚಿ"
+    },
+    "pwaInstall.iosStep1Prefix": {
+      "sourceRef": "src/components/PWAInstallButton.tsx:125",
+      "en": "Tap the",
+      "te": "సఫారీ టూల్‌బార్‌లోని",
+      "hi": "Safari के टूलबार में",
+      "ta": "Safari கருவிப்பட்டையில் உள்ள",
+      "kn": "Safari ಟೂಲ್‌ಬಾರ್‌ನಲ್ಲಿರುವ"
+    },
+    "pwaInstall.iosStep1Share": {
+      "sourceRef": "src/components/PWAInstallButton.tsx:126",
+      "en": "Share",
+      "te": "షేర్",
+      "hi": "शेयर",
+      "ta": "பகிர் (Share)",
+      "kn": "ಹಂಚಿ (Share)"
+    },
+    "pwaInstall.iosStep1Suffix": {
+      "sourceRef": "src/components/PWAInstallButton.tsx:126",
+      "en": "button in Safari's toolbar.",
+      "te": "బటన్‌పై నొక్కండి.",
+      "hi": "बटन पर टैप करें।",
+      "ta": "பொத்தானைத் தட்டவும்.",
+      "kn": "ಬಟನ್ ಟ್ಯಾಪ್ ಮಾಡಿ."
+    },
+    "pwaInstall.iosStep2Prefix": {
+      "sourceRef": "src/components/PWAInstallButton.tsx:129",
+      "en": "Scroll and tap",
+      "te": "స్క్రోల్ చేసి నొక్కండి:",
+      "hi": "स्क्रॉल करें और टैप करें",
+      "ta": "கீழே சென்று தட்டவும்:",
+      "kn": "ಸ್ಕ್ರಾಲ್ ಮಾಡಿ ಮತ್ತು ಟ್ಯಾಪ್ ಮಾಡಿ"
+    },
+    "pwaInstall.iosStep2Action": {
+      "sourceRef": "src/components/PWAInstallButton.tsx:129",
+      "en": "Add to Home Screen",
+      "te": "హోమ్ స్క్రీన్‌కు జోడించండి",
+      "hi": "होम स्क्रीन पर जोड़ें",
+      "ta": "முகப்புத் திரையில் சேர்",
+      "kn": "ಹೋಮ್ ಸ್ಕ್ರೀನ್‌ಗೆ ಸೇರಿಸಿ"
+    },
+    "pwaInstall.iosStep3Prefix": {
+      "sourceRef": "src/components/PWAInstallButton.tsx:132",
+      "en": "Tap",
+      "te": "నొక్కండి:",
+      "hi": "टैप करें",
+      "ta": "தட்டவும்:",
+      "kn": "ಟ್ಯಾಪ್ ಮಾಡಿ"
+    },
+    "pwaInstall.iosStep3Action": {
+      "sourceRef": "src/components/PWAInstallButton.tsx:132",
+      "en": "Add",
+      "te": "జోడించండి",
+      "hi": "जोड़ें",
+      "ta": "சேர்",
+      "kn": "ಸೇರಿಸಿ"
+    },
+    "pwaInstall.iosStep3Suffix": {
+      "sourceRef": "src/components/PWAInstallButton.tsx:132",
+      "en": "to launch AtithiOps in standalone mode.",
+      "te": "AtithiOps ని స్వతంత్ర యాప్‌లా ప్రారంభించడానికి.",
+      "hi": "AtithiOps को स्टैंडअलोन मोड में चलाने के लिए।",
+      "ta": "AtithiOps ஐ தனி செயலியாகத் தொடங்க.",
+      "kn": "AtithiOps ಅನ್ನು ಸ್ವತಂತ್ರ ಮೋಡ್‌ನಲ್ಲಿ ಪ್ರಾರಂಭಿಸಲು."
+    },
+    "pwaInstall.gotIt": {
+      "sourceRef": "src/components/PWAInstallButton.tsx:140",
+      "en": "Got it",
+      "te": "అర్థమైంది",
+      "hi": "समझ गया",
+      "ta": "புரிந்தது",
+      "kn": "ತಿಳಿಯಿತು"
+    }
+  }
+}

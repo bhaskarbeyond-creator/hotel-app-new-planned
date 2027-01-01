@@ -1,0 +1,834 @@
+{
+  "disputes.ariaPanel": {
+    "sourceLines": "DisputesOpsPanel.tsx:515",
+    "en": "Disputes, 55/45 Recovery Split and Worker Appeals",
+    "te": "వివాదాలు, 55/45 వసూలు విభజన మరియు కార్మిక అభ్యర్థనలు",
+    "hi": "विवाद, 55/45 वसूली विभाजन एवं कर्मचारी अपीलें",
+    "ta": "சர்ச்சைகள், 55/45 மீட்புப் பிரிப்பு மற்றும் பணியாளர் மேல்முறையீடுகள்",
+    "kn": "ವಿವಾದಗಳು, 55/45 ವಸೂಲಿ ವಿಭಜನೆ ಮತ್ತು ಕಾರ್ಮಿಕ ಮೇಲ್ಮನವಿಗಳು"
+  },
+  "disputes.header.eyebrow": {
+    "sourceLines": "DisputesOpsPanel.tsx:522",
+    "en": "Trust & Governance · Arbitration Triage Queue",
+    "te": "విశ్వాసం & పాలన · మధ్యవర్తిత్వ ప్రాధాన్య వరుస",
+    "hi": "विश्वास एवं शासन · मध्यस्थता प्राथमिकता कतार",
+    "ta": "நம்பிக்கை & ஆளுகை · நடுவர் தீர்ப்பு வரிசை",
+    "kn": "ವಿಶ್ವಾಸ ಮತ್ತು ಆಡಳಿತ · ಮಧ್ಯಸ್ಥಿಕೆ ಆದ್ಯತೆ ಸರತಿ"
+  },
+  "disputes.header.title": {
+    "sourceLines": "DisputesOpsPanel.tsx:527",
+    "en": "Disputes, 55/45 Recovery Split & Worker Appeals",
+    "te": "వివాదాలు, 55/45 వసూలు విభజన & కార్మిక అభ్యర్థనలు",
+    "hi": "विवाद, 55/45 वसूली विभाजन एवं कर्मचारी अपीलें",
+    "ta": "சர்ச்சைகள், 55/45 மீட்புப் பிரிப்பு & பணியாளர் மேல்முறையீடுகள்",
+    "kn": "ವಿವಾದಗಳು, 55/45 ವಸೂಲಿ ವಿಭಜನೆ ಮತ್ತು ಕಾರ್ಮಿಕ ಮೇಲ್ಮನವಿಗಳು"
+  },
+  "disputes.header.subtitle": {
+    "sourceLines": "DisputesOpsPanel.tsx:531-532",
+    "en": "72-hour arbitration SLA, hash-only SHA-256 evidence metadata (no binary uploads), permanent ₹0 worker fee lock, and append-only audit timelines.",
+    "te": "72-గంటల మధ్యవర్తిత్వ SLA, హాష్-మాత్రమే SHA-256 సాక్ష్యం మెటాడేటా (బైనరీ అప్‌లోడ్‌లు లేవు), శాశ్వత ₹0 కార్మిక రుసుము లాక్ మరియు మార్చలేని ఆడిట్ టైమ్‌లైన్లు.",
+    "hi": "72-घंटे का मध्यस्थता SLA, केवल-हैश SHA-256 साक्ष्य मेटाडेटा (कोई बाइनरी अपलोड नहीं), स्थायी ₹0 कर्मचारी शुल्क लॉक और अपरिवर्तनीय ऑडिट समयरेखा।",
+    "ta": "72-மணிநேர நடுவர் தீர்ப்பு SLA, ஹாஷ்-மட்டும் SHA-256 சான்று மெட்டாடேட்டா (பைனரி பதிவேற்றம் இல்லை), நிரந்தர ₹0 பணியாளர் கட்டணப் பூட்டு மற்றும் மாற்ற முடியாத தணிக்கை காலவரிசைகள்.",
+    "kn": "72-ಗಂಟೆಗಳ ಮಧ್ಯಸ್ಥಿಕೆ SLA, ಹ್ಯಾಶ್-ಮಾತ್ರ SHA-256 ಪುರಾವೆ ಮೆಟಾಡೇಟಾ (ಬೈನರಿ ಅಪ್‌ಲೋಡ್‌ಗಳಿಲ್ಲ), ಶಾಶ್ವತ ₹0 ಕಾರ್ಮಿಕ ಶುಲ್ಕ ಲಾಕ್ ಮತ್ತು ಬದಲಾಗದ ಆಡಿಟ್ ಕಾಲಾವಧಿಗಳು."
+  },
+  "disputes.badge.sla72h": {
+    "sourceLines": "DisputesOpsPanel.tsx:536",
+    "en": "72h Arbitration SLA",
+    "te": "72గం మధ్యవర్తిత్వ SLA",
+    "hi": "72घं मध्यस्थता SLA",
+    "ta": "72ம நடுவர் SLA",
+    "kn": "72ಗಂ ಮಧ್ಯಸ್ಥಿಕೆ SLA"
+  },
+  "disputes.badge.livePg16": {
+    "sourceLines": "DisputesOpsPanel.tsx:540 (waveIClient.ts:17)",
+    "en": "LIVE PG16",
+    "te": "లైవ్ PG16",
+    "hi": "लाइव PG16",
+    "ta": "நேரலை PG16",
+    "kn": "ನೇರ PG16"
+  },
+  "disputes.badge.offlinePreview": {
+    "sourceLines": "DisputesOpsPanel.tsx:540 (waveIClient.ts:18)",
+    "en": "PREVIEW / OFFLINE — sign in for live PG16",
+    "te": "ప్రివ్యూ / ఆఫ్‌లైన్ — లైవ్ PG16 కోసం సైన్ ఇన్ చేయండి",
+    "hi": "प्रीव्यू / ऑफ़लाइन — लाइव PG16 के लिए साइन इन करें",
+    "ta": "முன்னோட்டம் / ஆஃப்லைன் — நேரலை PG16-க்கு உள்நுழையவும்",
+    "kn": "ಪೂರ್ವವೀಕ್ಷಣೆ / ಆಫ್‌ಲೈನ್ — ನೇರ PG16 ಗಾಗಿ ಸೈನ್ ಇನ್ ಮಾಡಿ"
+  },
+  "disputes.aria.tabs": {
+    "sourceLines": "DisputesOpsPanel.tsx:549",
+    "en": "Disputes sections",
+    "te": "వివాద విభాగాలు",
+    "hi": "विवाद अनुभाग",
+    "ta": "சர்ச்சை பிரிவுகள்",
+    "kn": "ವಿವಾದ ವಿಭಾಗಗಳು"
+  },
+  "disputes.tab.cases": {
+    "sourceLines": "DisputesOpsPanel.tsx:565",
+    "en": "Dispute Cases & SLA",
+    "te": "వివాద కేసులు & SLA",
+    "hi": "विवाद मामले एवं SLA",
+    "ta": "சர்ச்சை வழக்குகள் & SLA",
+    "kn": "ವಿವಾದ ಪ್ರಕರಣಗಳು ಮತ್ತು SLA"
+  },
+  "disputes.tab.split": {
+    "sourceLines": "DisputesOpsPanel.tsx:578",
+    "en": "Zero-Fee Check & 55/45 Split",
+    "te": "₹0 రుసుము తనిఖీ & 55/45 విభజన",
+    "hi": "शून्य-शुल्क जाँच एवं 55/45 विभाजन",
+    "ta": "₹0 கட்டணச் சரிபார்ப்பு & 55/45 பிரிப்பு",
+    "kn": "ಶೂನ್ಯ-ಶುಲ್ಕ ಪರಿಶೀಲನೆ ಮತ್ತು 55/45 ವಿಭಜನೆ"
+  },
+  "disputes.tab.appeals": {
+    "sourceLines": "DisputesOpsPanel.tsx:594",
+    "en": "Worker Appeals",
+    "te": "కార్మిక అభ్యర్థనలు",
+    "hi": "कर्मचारी अपीलें",
+    "ta": "பணியாளர் மேல்முறையீடுகள்",
+    "kn": "ಕಾರ್ಮಿಕ ಮೇಲ್ಮನವಿಗಳು"
+  },
+  "disputes.kpi.workerFeeLock": {
+    "sourceLines": "DisputesOpsPanel.tsx:601",
+    "en": "Worker Fee Lock",
+    "te": "కార్మిక రుసుము లాక్",
+    "hi": "कर्मचारी शुल्क लॉक",
+    "ta": "பணியாளர் கட்டணப் பூட்டு",
+    "kn": "ಕಾರ್ಮಿಕ ಶುಲ್ಕ ಲಾಕ್"
+  },
+  "disputes.kpi.recoverySplit": {
+    "sourceLines": "DisputesOpsPanel.tsx:605",
+    "en": "Recovery Split",
+    "te": "వసూలు విభజన",
+    "hi": "वसूली विभाजन",
+    "ta": "மீட்புப் பிரிப்பு",
+    "kn": "ವಸೂಲಿ ವಿಭಜನೆ"
+  },
+  "disputes.kpi.recoverySplitParties": {
+    "sourceLines": "DisputesOpsPanel.tsx:607",
+    "en": "Buyer / Agency / Worker",
+    "te": "బయ్యర్ / ఏజెన్సీ / కార్మికుడు",
+    "hi": "बायर / एजेंसी / कर्मचारी",
+    "ta": "கொள்முதலாளர் / முகமை / பணியாளர்",
+    "kn": "ಖರೀದಿದಾರರು / ಏಜೆನ್ಸಿ / ಕಾರ್ಮಿಕರು"
+  },
+  "disputes.kpi.loadedCases": {
+    "sourceLines": "DisputesOpsPanel.tsx:610",
+    "en": "Loaded Cases",
+    "te": "లోడ్ అయిన కేసులు",
+    "hi": "लोड किए गए मामले",
+    "ta": "ஏற்றப்பட்ட வழக்குகள்",
+    "kn": "ಲೋಡ್ ಆದ ಪ್ರಕರಣಗಳು"
+  },
+  "disputes.kpi.loadedAppeals": {
+    "sourceLines": "DisputesOpsPanel.tsx:616",
+    "en": "Loaded Appeals",
+    "te": "లోడ్ అయిన అభ్యర్థనలు",
+    "hi": "लोड की गई अपीलें",
+    "ta": "ஏற்றப்பட்ட மேல்முறையீடுகள்",
+    "kn": "ಲೋಡ್ ಆದ ಮೇಲ್ಮನವಿಗಳು"
+  },
+  "disputes.offlineBanner": {
+    "sourceLines": "DisputesOpsPanel.tsx:628-629",
+    "en": "Sign in with a verified product session to load live dispute cases, 55/45 recovery splits, and worker appeals from PG16. Zero synthetic rows are shown offline.",
+    "te": "PG16 నుండి లైవ్ వివాద కేసులు, 55/45 వసూలు విభజనలు మరియు కార్మిక అభ్యర్థనలను లోడ్ చేయడానికి ధృవీకరించిన సెషన్‌తో సైన్ ఇన్ చేయండి. ఆఫ్‌లైన్‌లో నమూనా వరుసలు చూపబడవు.",
+    "hi": "PG16 से लाइव विवाद मामले, 55/45 वसूली विभाजन और कर्मचारी अपीलें लोड करने के लिए सत्यापित सेशन से साइन इन करें। ऑफ़लाइन कोई नकली पंक्तियाँ नहीं दिखाई जातीं।",
+    "ta": "PG16-இலிருந்து நேரலை சர்ச்சை வழக்குகள், 55/45 மீட்புப் பிரிப்புகள் மற்றும் பணியாளர் மேல்முறையீடுகளை ஏற்றச் சரிபார்க்கப்பட்ட அமர்வில் உள்நுழையவும். ஆஃப்லைனில் மாதிரி வரிசைகள் காட்டப்படமாட்டாது.",
+    "kn": "PG16 ನಿಂದ ನೇರ ವಿವಾದ ಪ್ರಕರಣಗಳು, 55/45 ವಸೂಲಿ ವಿಭಜನೆಗಳು ಮತ್ತು ಕಾರ್ಮಿಕ ಮೇಲ್ಮನವಿಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಪರಿಶೀಲಿಸಿದ ಸೆಷನ್‌ನೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ. ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಯಾವುದೇ ಕೃತಕ ಸಾಲುಗಳನ್ನು ತೋರಿಸಲಾಗುವುದಿಲ್ಲ."
+  },
+  "disputes.validation.claimedRange": {
+    "sourceLines": "DisputesOpsPanel.tsx:218",
+    "en": "Claimed amount must be between ₹0 and ₹10,00,000.",
+    "te": "క్లెయిమ్ మొత్తం ₹0 మరియు ₹10,00,000 మధ్య ఉండాలి.",
+    "hi": "दावा राशि ₹0 और ₹10,00,000 के बीच होनी चाहिए।",
+    "ta": "கோரப்பட்ட தொகை ₹0 முதல் ₹10,00,000-க்குள் இருக்க வேண்டும்.",
+    "kn": "ಹಕ್ಕು ಸಾಧಿಸಿದ ಮೊತ್ತವು ₹0 ಮತ್ತು ₹10,00,000 ನಡುವೆ ಇರಬೇಕು."
+  },
+  "disputes.validation.shaFormat": {
+    "sourceLines": "DisputesOpsPanel.tsx:223,257",
+    "en": "Evidence SHA-256 must be exactly 64 lowercase hex characters.",
+    "te": "సాక్ష్యం SHA-256 ఖచ్చితంగా 64 చిన్న-అక్షరాల హెక్స్ అక్షరాలు అయి ఉండాలి.",
+    "hi": "साक्ष्य SHA-256 ठीक 64 छोटे-अक्षरों के हेक्स वर्ण होने चाहिए।",
+    "ta": "சான்று SHA-256 சரியாக 64 சிறிய-எழுத்து ஹெக்ஸ் எழுத்துகளாக இருக்க வேண்டும்.",
+    "kn": "ಪುರಾವೆ SHA-256 ನಿಖರವಾಗಿ 64 ಸಣ್ಣ-ಅಕ್ಷರದ ಹೆಕ್ಸ್ ಅಕ್ಷರಗಳಾಗಿರಬೇಕು."
+  },
+  "disputes.msg.openedCase": {
+    "sourceLines": "DisputesOpsPanel.tsx:243",
+    "en": "Opened dispute case (72h SLA due {slaDueAt}).",
+    "te": "వివాద కేసు తెరవబడింది (72గం SLA గడువు {slaDueAt}).",
+    "hi": "विवाद मामला खोला गया (72घं SLA देय {slaDueAt})।",
+    "ta": "சர்ச்சை வழக்கு திறக்கப்பட்டது (72ம SLA கெடு {slaDueAt}).",
+    "kn": "ವಿವಾದ ಪ್ರಕರಣ ತೆರೆಯಲಾಗಿದೆ (72ಗಂ SLA ಗಡುವು {slaDueAt})."
+  },
+  "disputes.msg.updatedCase": {
+    "sourceLines": "DisputesOpsPanel.tsx:274",
+    "en": "Updated dispute to {status} (v{rowVersion}).",
+    "te": "వివాదం {status} కు నవీకరించబడింది (v{rowVersion}).",
+    "hi": "विवाद को {status} पर अपडेट किया गया (v{rowVersion})।",
+    "ta": "சர்ச்சை {status} நிலைக்குப் புதுப்பிக்கப்பட்டது (v{rowVersion}).",
+    "kn": "ವಿವಾದವನ್ನು {status} ಗೆ ನವೀಕರಿಸಲಾಗಿದೆ (v{rowVersion})."
+  },
+  "disputes.audit.disqualifiedYes": {
+    "sourceLines": "DisputesOpsPanel.tsx:293",
+    "en": "Marked disqualified under zero-fee protection check",
+    "te": "₹0-రుసుము రక్షణ తనిఖీ కింద అనర్హమైనదిగా గుర్తించబడింది",
+    "hi": "शून्य-शुल्क सुरक्षा जाँच के अंतर्गत अयोग्य चिह्नित किया गया",
+    "ta": "₹0-கட்டணப் பாதுகாப்புச் சரிபார்ப்பின் கீழ் தகுதியற்றதாகக் குறிக்கப்பட்டது",
+    "kn": "ಶೂನ್ಯ-ಶುಲ್ಕ ರಕ್ಷಣೆ ಪರಿಶೀಲನೆಯಡಿ ಅನರ್ಹವೆಂದು ಗುರುತಿಸಲಾಗಿದೆ"
+  },
+  "disputes.audit.disqualifiedNo": {
+    "sourceLines": "DisputesOpsPanel.tsx:294",
+    "en": "Cleared zero-fee disqualifier flag",
+    "te": "₹0-రుసుము అనర్హత గుర్తు తొలగించబడింది",
+    "hi": "शून्य-शुल्क अयोग्यता चिह्न हटाया गया",
+    "ta": "₹0-கட்டணத் தகுதியற்ற குறியீடு நீக்கப்பட்டது",
+    "kn": "ಶೂನ್ಯ-ಶುಲ್ಕ ಅನರ್ಹತೆ ಗುರುತನ್ನು ತೆರವುಗೊಳಿಸಲಾಗಿದೆ"
+  },
+  "disputes.msg.disqualifierSet": {
+    "sourceLines": "DisputesOpsPanel.tsx:300",
+    "en": "Zero-fee disqualifier set to {flag} (v{rowVersion}).",
+    "te": "₹0-రుసుము అనర్హత {flag} గా సెట్ చేయబడింది (v{rowVersion}).",
+    "hi": "शून्य-शुल्क अयोग्यता {flag} पर सेट की गई (v{rowVersion})।",
+    "ta": "₹0-கட்டணத் தகுதியற்ற நிலை {flag} என அமைக்கப்பட்டது (v{rowVersion}).",
+    "kn": "ಶೂನ್ಯ-ಶುಲ್ಕ ಅನರ್ಹತೆಯನ್ನು {flag} ಗೆ ಹೊಂದಿಸಲಾಗಿದೆ (v{rowVersion})."
+  },
+  "disputes.flag.YES": {
+    "sourceLines": "DisputesOpsPanel.tsx:300",
+    "en": "YES",
+    "te": "అవును",
+    "hi": "हाँ",
+    "ta": "ஆம்",
+    "kn": "ಹೌದು"
+  },
+  "disputes.flag.NO": {
+    "sourceLines": "DisputesOpsPanel.tsx:300",
+    "en": "NO",
+    "te": "కాదు",
+    "hi": "नहीं",
+    "ta": "இல்லை",
+    "kn": "ಇಲ್ಲ"
+  },
+  "disputes.msg.submittedAppeal": {
+    "sourceLines": "DisputesOpsPanel.tsx:325",
+    "en": "Submitted {appealKind} fairness appeal.",
+    "te": "{appealKind} న్యాయ అభ్యర్థన సమర్పించబడింది.",
+    "hi": "{appealKind} न्याय अपील दर्ज की गई।",
+    "ta": "{appealKind} நியாய மேல்முறையீடு சமர்ப்பிக்கப்பட்டது.",
+    "kn": "{appealKind} ನ್ಯಾಯ ಮೇಲ್ಮನವಿ ಸಲ್ಲಿಸಲಾಗಿದೆ."
+  },
+  "disputes.msg.updatedAppeal": {
+    "sourceLines": "DisputesOpsPanel.tsx:351",
+    "en": "Appeal updated to {status} (v{rowVersion}).",
+    "te": "అభ్యర్థన {status} కు నవీకరించబడింది (v{rowVersion}).",
+    "hi": "अपील को {status} पर अपडेट किया गया (v{rowVersion})।",
+    "ta": "மேல்முறையீடு {status} நிலைக்குப் புதுப்பிக்கப்பட்டது (v{rowVersion}).",
+    "kn": "ಮೇಲ್ಮನವಿಯನ್ನು {status} ಗೆ ನವೀಕರಿಸಲಾಗಿದೆ (v{rowVersion})."
+  },
+  "disputes.cases.colSummary": {
+    "sourceLines": "DisputesOpsPanel.tsx:362",
+    "en": "Case Summary",
+    "te": "కేసు సారాంశం",
+    "hi": "मामला सारांश",
+    "ta": "வழக்குச் சுருக்கம்",
+    "kn": "ಪ್ರಕರಣದ ಸಾರಾಂಶ"
+  },
+  "disputes.cases.shaAttached": {
+    "sourceLines": "DisputesOpsPanel.tsx:369",
+    "en": "SHA-256 attached",
+    "te": "SHA-256 జతచేయబడింది",
+    "hi": "SHA-256 संलग्न",
+    "ta": "SHA-256 இணைக்கப்பட்டது",
+    "kn": "SHA-256 ಲಗತ್ತಿಸಲಾಗಿದೆ"
+  },
+  "disputes.cases.colStatus": {
+    "sourceLines": "DisputesOpsPanel.tsx:376,439",
+    "en": "Status",
+    "te": "స్థితి",
+    "hi": "स्थिति",
+    "ta": "நிலை",
+    "kn": "ಸ್ಥಿತಿ"
+  },
+  "disputes.cases.colClaimed": {
+    "sourceLines": "DisputesOpsPanel.tsx:384",
+    "en": "Claimed (₹0 Worker Fee)",
+    "te": "క్లెయిమ్ (₹0 కార్మిక రుసుము)",
+    "hi": "दावा (₹0 कर्मचारी शुल्क)",
+    "ta": "கோரப்பட்டது (₹0 பணியாளர் கட்டணம்)",
+    "kn": "ಹಕ್ಕು ಸಾಧಿತ (₹0 ಕಾರ್ಮಿಕ ಶುಲ್ಕ)"
+  },
+  "disputes.cases.workerFeeZero": {
+    "sourceLines": "DisputesOpsPanel.tsx:389",
+    "en": "Worker fee: ₹0.00",
+    "te": "కార్మిక రుసుము: ₹0.00",
+    "hi": "कर्मचारी शुल्क: ₹0.00",
+    "ta": "பணியாளர் கட்டணம்: ₹0.00",
+    "kn": "ಕಾರ್ಮಿಕ ಶುಲ್ಕ: ₹0.00"
+  },
+  "disputes.cases.colSlaDue": {
+    "sourceLines": "DisputesOpsPanel.tsx:395",
+    "en": "SLA Due",
+    "te": "SLA గడువు",
+    "hi": "SLA देय",
+    "ta": "SLA கெடு",
+    "kn": "SLA ಗಡುವು"
+  },
+  "disputes.cases.colInspect": {
+    "sourceLines": "DisputesOpsPanel.tsx:405",
+    "en": "Inspect",
+    "te": "తనిఖీ",
+    "hi": "जाँचें",
+    "ta": "ஆய்வு செய்",
+    "kn": "ಪರಿಶೀಲಿಸಿ"
+  },
+  "disputes.cases.selectedBtn": {
+    "sourceLines": "DisputesOpsPanel.tsx:414",
+    "en": "Selected",
+    "te": "ఎంచుకోబడింది",
+    "hi": "चयनित",
+    "ta": "தேர்ந்தெடுக்கப்பட்டது",
+    "kn": "ಆಯ್ಕೆಯಾಗಿದೆ"
+  },
+  "disputes.cases.selectBtn": {
+    "sourceLines": "DisputesOpsPanel.tsx:414",
+    "en": "Select",
+    "te": "ఎంచుకోండి",
+    "hi": "चुनें",
+    "ta": "தேர்ந்தெடு",
+    "kn": "ಆಯ್ಕೆಮಾಡಿ"
+  },
+  "disputes.cases.tableAria": {
+    "sourceLines": "DisputesOpsPanel.tsx:653",
+    "en": "Dispute cases and SLA queue",
+    "te": "వివాద కేసులు మరియు SLA వరుస",
+    "hi": "विवाद मामले और SLA कतार",
+    "ta": "சர்ச்சை வழக்குகள் மற்றும் SLA வரிசை",
+    "kn": "ವಿವಾದ ಪ್ರಕರಣಗಳು ಮತ್ತು SLA ಸರತಿ"
+  },
+  "disputes.cases.empty": {
+    "sourceLines": "DisputesOpsPanel.tsx:659",
+    "en": "No live dispute cases found.",
+    "te": "లైవ్ వివాద కేసులు ఏవీ కనుగొనబడలేదు.",
+    "hi": "कोई लाइव विवाद मामला नहीं मिला।",
+    "ta": "நேரலை சர்ச்சை வழக்குகள் எதுவும் இல்லை.",
+    "kn": "ಯಾವುದೇ ನೇರ ವಿವಾದ ಪ್ರಕರಣಗಳು ಕಂಡುಬಂದಿಲ್ಲ."
+  },
+  "disputes.common.filterStatus": {
+    "sourceLines": "DisputesOpsPanel.tsx:668,993",
+    "en": "Filter status",
+    "te": "స్థితి ఫిల్టర్",
+    "hi": "स्थिति फ़िल्टर",
+    "ta": "நிலை வடிகட்டி",
+    "kn": "ಸ್ಥಿತಿ ಫಿಲ್ಟರ್"
+  },
+  "disputes.create.heading": {
+    "sourceLines": "DisputesOpsPanel.tsx:689",
+    "en": "Open Dispute Case",
+    "te": "వివాద కేసు తెరవండి",
+    "hi": "नया विवाद मामला खोलें",
+    "ta": "சர்ச்சை வழக்கைத் திற",
+    "kn": "ವಿವಾದ ಪ್ರಕರಣ ತೆರೆಯಿರಿ"
+  },
+  "disputes.create.note": {
+    "sourceLines": "DisputesOpsPanel.tsx:692-693",
+    "en": "Evidence is SHA-256 hash metadata only (no binary file upload). Worker fee deduction is locked at ₹0.00 forever.",
+    "te": "సాక్ష్యం SHA-256 హాష్ మెటాడేటా మాత్రమే (బైనరీ ఫైల్ అప్‌లోడ్ లేదు). కార్మిక రుసుము తగ్గింపు ఎప్పటికీ ₹0.00 వద్ద లాక్ చేయబడింది.",
+    "hi": "साक्ष्य केवल SHA-256 हैश मेटाडेटा है (कोई बाइनरी फ़ाइल अपलोड नहीं)। कर्मचारी शुल्क कटौती हमेशा के लिए ₹0.00 पर लॉक है।",
+    "ta": "சான்று SHA-256 ஹாஷ் மெட்டாடேட்டா மட்டுமே (பைனரி கோப்பு பதிவேற்றம் இல்லை). பணியாளர் கட்டணப் பிடித்தம் எப்போதும் ₹0.00-ஆகப் பூட்டப்பட்டுள்ளது.",
+    "kn": "ಪುರಾವೆಯು SHA-256 ಹ್ಯಾಶ್ ಮೆಟಾಡೇಟಾ ಮಾತ್ರ (ಬೈನರಿ ಫೈಲ್ ಅಪ್‌ಲೋಡ್ ಇಲ್ಲ). ಕಾರ್ಮಿಕ ಶುಲ್ಕ ಕಡಿತವು ಶಾಶ್ವತವಾಗಿ ₹0.00 ಕ್ಕೆ ಲಾಕ್ ಆಗಿದೆ."
+  },
+  "disputes.create.kindLabel": {
+    "sourceLines": "DisputesOpsPanel.tsx:698",
+    "en": "Kind",
+    "te": "రకం",
+    "hi": "प्रकार",
+    "ta": "வகை",
+    "kn": "ಪ್ರಕಾರ"
+  },
+  "disputes.create.amountLabel": {
+    "sourceLines": "DisputesOpsPanel.tsx:715",
+    "en": "Claimed Amount (INR)",
+    "te": "క్లెయిమ్ చేసిన మొత్తం (INR)",
+    "hi": "दावा की गई राशि (INR)",
+    "ta": "கோரப்பட்ட தொகை (INR)",
+    "kn": "ಹಕ್ಕು ಸಾಧಿಸಿದ ಮೊತ್ತ (INR)"
+  },
+  "disputes.create.shaLabel": {
+    "sourceLines": "DisputesOpsPanel.tsx:732",
+    "en": "Evidence SHA-256 Digest (optional, 64 lowercase hex)",
+    "te": "సాక్ష్యం SHA-256 డైజెస్ట్ (ఐచ్ఛికం, 64 చిన్న హెక్స్ అక్షరాలు)",
+    "hi": "साक्ष्य SHA-256 डाइजेस्ट (वैकल्पिक, 64 छोटे हेक्स वर्ण)",
+    "ta": "சான்று SHA-256 சுருக்கம் (விருப்பம், 64 சிறிய ஹெக்ஸ் எழுத்துகள்)",
+    "kn": "ಪುರಾವೆ SHA-256 ಡೈಜೆಸ್ಟ್ (ಐಚ್ಛಿಕ, 64 ಸಣ್ಣ ಹೆಕ್ಸ್ ಅಕ್ಷರಗಳು)"
+  },
+  "disputes.create.shaPlaceholder": {
+    "sourceLines": "DisputesOpsPanel.tsx:740",
+    "en": "Optional SHA-256 digest of external evidence bundle",
+    "te": "బాహ్య సాక్ష్యం బండిల్ ఐచ్ఛిక SHA-256 డైజెస్ట్",
+    "hi": "बाहरी साक्ष्य बंडल का वैकल्पिक SHA-256 डाइजेस्ट",
+    "ta": "வெளிப்புறச் சான்று தொகுப்பின் விருப்ப SHA-256 சுருக்கம்",
+    "kn": "ಬಾಹ್ಯ ಪುರಾವೆ ಬಂಡಲ್‌ನ ಐಚ್ಛಿಕ SHA-256 ಡೈಜೆಸ್ಟ್"
+  },
+  "disputes.create.summaryLabel": {
+    "sourceLines": "DisputesOpsPanel.tsx:746",
+    "en": "Summary (no raw PII or exact GPS)",
+    "te": "సారాంశం (వ్యక్తిగత వివరాలు లేదా ఖచ్చిత GPS లేకుండా)",
+    "hi": "सारांश (बिना निजी जानकारी या सटीक GPS)",
+    "ta": "சுருக்கம் (தனிப்பட்ட தரவு அல்லது துல்லியமான GPS இன்றி)",
+    "kn": "ಸಾರಾಂಶ (ವೈಯಕ್ತಿಕ ಮಾಹಿತಿ ಅಥವಾ ನಿಖರ GPS ರಹಿತ)"
+  },
+  "disputes.create.summaryPlaceholder": {
+    "sourceLines": "DisputesOpsPanel.tsx:755",
+    "en": "Brief factual summary of the shift discrepancy",
+    "te": "షిఫ్ట్ వ్యత్యాసం యొక్క క్లుప్త వాస్తవ సారాంశం",
+    "hi": "शिफ्ट विसंगति का संक्षिप्त तथ्यात्मक सारांश",
+    "ta": "ஷிப்ட் முரண்பாட்டின் சுருக்கமான உண்மை விளக்கம்",
+    "kn": "ಶಿಫ್ಟ್ ವ್ಯತ್ಯಾಸದ ಸಂಕ್ಷಿಪ್ತ ವಾಸ್ತವಿಕ ಸಾರಾಂಶ"
+  },
+  "disputes.create.submitBtn": {
+    "sourceLines": "DisputesOpsPanel.tsx:766",
+    "en": "Open Dispute (72h SLA)",
+    "te": "వివాదం తెరవండి (72గం SLA)",
+    "hi": "विवाद खोलें (72घं SLA)",
+    "ta": "சர்ச்சையைத் திற (72ம SLA)",
+    "kn": "ವಿವಾದ ತೆರೆಯಿರಿ (72ಗಂ SLA)"
+  },
+  "disputes.timeline.heading": {
+    "sourceLines": "DisputesOpsPanel.tsx:776",
+    "en": "Case Timeline & Transition",
+    "te": "కేసు టైమ్‌లైన్ & స్థితి మార్పు",
+    "hi": "मामला समयरेखा एवं स्थिति परिवर्तन",
+    "ta": "வழக்கு காலவரிசை & நிலை மாற்றம்",
+    "kn": "ಪ್ರಕರಣ ಕಾಲಾವಧಿ ಮತ್ತು ಸ್ಥಿತಿ ಬದಲಾವಣೆ"
+  },
+  "disputes.timeline.shaChipLabel": {
+    "sourceLines": "DisputesOpsPanel.tsx:781,885",
+    "en": "SHA-256",
+    "te": "SHA-256",
+    "hi": "SHA-256",
+    "ta": "SHA-256",
+    "kn": "SHA-256"
+  },
+  "disputes.timeline.selectPrompt": {
+    "sourceLines": "DisputesOpsPanel.tsx:788",
+    "en": "Select a dispute case above to inspect its append-only event log or update status.",
+    "te": "మార్చలేని సంఘటన నమోదును చూడటానికి లేదా స్థితిని నవీకరించడానికి పైన ఒక వివాద కేసును ఎంచుకోండి.",
+    "hi": "अपरिवर्तनीय घटना लॉग देखने या स्थिति अपडेट करने के लिए ऊपर से एक विवाद मामला चुनें।",
+    "ta": "சேர்க்கை-மட்டுமே நிகழ்வுப் பதிவைப் பார்க்க அல்லது நிலையைப் புதுப்பிக்க மேலே உள்ள ஒரு சர்ச்சை வழக்கைத் தேர்ந்தெடுக்கவும்.",
+    "kn": "ಬದಲಾಗದ ಘಟನೆ ದಾಖಲೆಯನ್ನು ಪರಿಶೀಲಿಸಲು ಅಥವಾ ಸ್ಥಿತಿಯನ್ನು ನವೀಕರಿಸಲು ಮೇಲೆ ಒಂದು ವಿವಾದ ಪ್ರಕರಣವನ್ನು ಆಯ್ಕೆಮಾಡಿ."
+  },
+  "disputes.timeline.loading": {
+    "sourceLines": "DisputesOpsPanel.tsx:794",
+    "en": "Loading append-only events…",
+    "te": "మార్చలేని సంఘటనలు లోడ్ అవుతున్నాయి…",
+    "hi": "अपरिवर्तनीय घटनाएँ लोड हो रही हैं…",
+    "ta": "சேர்க்கை-மட்டுமே நிகழ்வுகள் ஏற்றப்படுகின்றன…",
+    "kn": "ಬದಲಾಗದ ಘಟನೆಗಳು ಲೋಡ್ ಆಗುತ್ತಿವೆ…"
+  },
+  "disputes.timeline.empty": {
+    "sourceLines": "DisputesOpsPanel.tsx:800",
+    "en": "No timeline events recorded.",
+    "te": "టైమ్‌లైన్ సంఘటనలు ఏవీ నమోదు కాలేదు.",
+    "hi": "कोई समयरेखा घटना दर्ज नहीं है।",
+    "ta": "காலவரிசை நிகழ்வுகள் எதுவும் பதிவாகவில்லை.",
+    "kn": "ಯಾವುದೇ ಕಾಲಾವಧಿ ಘಟನೆಗಳು ದಾಖಲಾಗಿಲ್ಲ."
+  },
+  "disputes.timeline.closedBanner": {
+    "sourceLines": "DisputesOpsPanel.tsx:818",
+    "en": "CLOSED — terminal audit summary (immutable).",
+    "te": "CLOSED — తుది ఆడిట్ సారాంశం (మార్చలేనిది).",
+    "hi": "CLOSED — अंतिम ऑडिट सारांश (अपरिवर्तनीय)।",
+    "ta": "CLOSED — இறுதி தணிக்கைச் சுருக்கம் (மாற்ற முடியாதது).",
+    "kn": "CLOSED — ಅಂತಿಮ ಆಡಿಟ್ ಸಾರಾಂಶ (ಬದಲಾಗದು)."
+  },
+  "disputes.timeline.nextStatusLabel": {
+    "sourceLines": "DisputesOpsPanel.tsx:825",
+    "en": "Next Status",
+    "te": "తదుపరి స్థితి",
+    "hi": "अगली स्थिति",
+    "ta": "அடுத்த நிலை",
+    "kn": "ಮುಂದಿನ ಸ್ಥಿತಿ"
+  },
+  "disputes.timeline.attachShaLabel": {
+    "sourceLines": "DisputesOpsPanel.tsx:842",
+    "en": "Attach SHA-256 (opt)",
+    "te": "SHA-256 జతచేయి (ఐచ్ఛికం)",
+    "hi": "SHA-256 संलग्न करें (वैकल्पिक)",
+    "ta": "SHA-256 இணை (விருப்பம்)",
+    "kn": "SHA-256 ಲಗತ್ತಿಸಿ (ಐಚ್ಛಿಕ)"
+  },
+  "disputes.timeline.notePlaceholder": {
+    "sourceLines": "DisputesOpsPanel.tsx:857",
+    "en": "Event note (no raw PII)",
+    "te": "సంఘటన గమనిక (వ్యక్తిగత వివరాలు లేకుండా)",
+    "hi": "घटना नोट (बिना निजी जानकारी)",
+    "ta": "நிகழ்வுக் குறிப்பு (தனிப்பட்ட தரவு இன்றி)",
+    "kn": "ಘಟನೆ ಟಿಪ್ಪಣಿ (ವೈಯಕ್ತಿಕ ಮಾಹಿತಿ ರಹಿತ)"
+  },
+  "disputes.timeline.submitBtn": {
+    "sourceLines": "DisputesOpsPanel.tsx:863",
+    "en": "Record Update (v{version})",
+    "te": "నవీకరణ నమోదు చేయి (v{version})",
+    "hi": "अपडेट दर्ज करें (v{version})",
+    "ta": "புதுப்பிப்பைப் பதிவு செய் (v{version})",
+    "kn": "ನವೀಕರಣ ದಾಖಲಿಸಿ (v{version})"
+  },
+  "disputes.split.heading": {
+    "sourceLines": "DisputesOpsPanel.tsx:880",
+    "en": "Zero-Fee Disqualifier Check & Deterministic 55/45 Recovery Split",
+    "te": "₹0-రుసుము అనర్హత తనిఖీ & ఖచ్చితమైన 55/45 వసూలు విభజన",
+    "hi": "शून्य-शुल्क अयोग्यता जाँच एवं निश्चित 55/45 वसूली विभाजन",
+    "ta": "₹0-கட்டணத் தகுதியற்ற சரிபார்ப்பு & உறுதியான 55/45 மீட்புப் பிரிப்பு",
+    "kn": "ಶೂನ್ಯ-ಶುಲ್ಕ ಅನರ್ಹತೆ ಪರಿಶೀಲನೆ ಮತ್ತು ನಿಖರ 55/45 ವಸೂಲಿ ವಿಭಜನೆ"
+  },
+  "disputes.split.selectPrompt": {
+    "sourceLines": "DisputesOpsPanel.tsx:892-893",
+    "en": "Select a live dispute case from the Dispute Cases tab to compute its server-verified 55/45 integer paise recovery split.",
+    "te": "సర్వర్-ధృవీకరించిన 55/45 పూర్ణాంక పైసల వసూలు విభజనను లెక్కించడానికి వివాద కేసులు ట్యాబ్ నుండి లైవ్ కేసును ఎంచుకోండి.",
+    "hi": "सर्वर-सत्यापित 55/45 पूर्णांक पैसे वसूली विभाजन की गणना के लिए विवाद मामले टैब से एक लाइव मामला चुनें।",
+    "ta": "சேவையக-சரிபார்க்கப்பட்ட 55/45 முழு எண் பைசா மீட்புப் பிரிப்பைக் கணக்கிட சர்ச்சை வழக்குகள் தாவலில் இருந்து ஒரு நேரலை வழக்கைத் தேர்ந்தெடுக்கவும்.",
+    "kn": "ಸರ್ವರ್-ಪರಿಶೀಲಿಸಿದ 55/45 ಪೂರ್ಣಾಂಕ ಪೈಸೆ ವಸೂಲಿ ವಿಭಜನೆಯನ್ನು ಲೆಕ್ಕಾಚಾರ ಮಾಡಲು ವಿವಾದ ಪ್ರಕರಣಗಳ ಟ್ಯಾಬ್‌ನಿಂದ ನೇರ ಪ್ರಕರಣವನ್ನು ಆಯ್ಕೆಮಾಡಿ."
+  },
+  "disputes.split.loading": {
+    "sourceLines": "DisputesOpsPanel.tsx:896",
+    "en": "Loading server split calculation…",
+    "te": "సర్వర్ విభజన లెక్కింపు లోడ్ అవుతోంది…",
+    "hi": "सर्वर विभाजन गणना लोड हो रही है…",
+    "ta": "சேவையகப் பிரிப்புக் கணக்கீடு ஏற்றப்படுகிறது…",
+    "kn": "ಸರ್ವರ್ ವಿಭಜನೆ ಲೆಕ್ಕಾಚಾರ ಲೋಡ್ ಆಗುತ್ತಿದೆ…"
+  },
+  "disputes.split.claimedLabel": {
+    "sourceLines": "DisputesOpsPanel.tsx:903",
+    "en": "Claimed",
+    "te": "క్లెయిమ్ చేసినది",
+    "hi": "दावा राशि",
+    "ta": "கோரப்பட்டது",
+    "kn": "ಹಕ್ಕು ಸಾಧಿಸಿದ್ದು"
+  },
+  "disputes.split.buyerShare": {
+    "sourceLines": "DisputesOpsPanel.tsx:909,936",
+    "en": "Buyer Share (55%)",
+    "te": "బయ్యర్ వాటా (55%)",
+    "hi": "बायर हिस्सा (55%)",
+    "ta": "கொள்முதலாளர் பங்கு (55%)",
+    "kn": "ಖರೀದಿದಾರರ ಪಾಲು (55%)"
+  },
+  "disputes.split.agencyShare": {
+    "sourceLines": "DisputesOpsPanel.tsx:915,942",
+    "en": "Agency Share (45%)",
+    "te": "ఏజెన్సీ వాటా (45%)",
+    "hi": "एजेंसी हिस्सा (45%)",
+    "ta": "முகமை பங்கு (45%)",
+    "kn": "ಏಜೆನ್ಸಿ ಪಾಲು (45%)"
+  },
+  "disputes.split.workerDeductionLabel": {
+    "sourceLines": "DisputesOpsPanel.tsx:921",
+    "en": "Worker Deduction",
+    "te": "కార్మిక తగ్గింపు",
+    "hi": "कर्मचारी कटौती",
+    "ta": "பணியாளர் பிடித்தம்",
+    "kn": "ಕಾರ್ಮಿಕ ಕಡಿತ"
+  },
+  "disputes.split.workerFeeDeductionField": {
+    "sourceLines": "DisputesOpsPanel.tsx:948",
+    "en": "Worker Fee Deduction",
+    "te": "కార్మిక రుసుము తగ్గింపు",
+    "hi": "कर्मचारी शुल्क कटौती",
+    "ta": "பணியாளர் கட்டணப் பிடித்தம்",
+    "kn": "ಕಾರ್ಮಿಕ ಶುಲ್ಕ ಕಡಿತ"
+  },
+  "disputes.split.diffTitle": {
+    "sourceLines": "DisputesOpsPanel.tsx:928",
+    "en": "Recovery Split Evaluation (55% Buyer / 45% Agency / ₹0 Worker)",
+    "te": "వసూలు విభజన మూల్యాంకనం (55% బయ్యర్ / 45% ఏజెన్సీ / ₹0 కార్మికుడు)",
+    "hi": "वसूली विभाजन मूल्यांकन (55% बायर / 45% एजेंसी / ₹0 कर्मचारी)",
+    "ta": "மீட்புப் பிரிப்பு மதிப்பீடு (55% கொள்முதலாளர் / 45% முகமை / ₹0 பணியாளர்)",
+    "kn": "ವಸೂಲಿ ವಿಭಜನೆ ಮೌಲ್ಯಮಾಪನ (55% ಖರೀದಿದಾರರು / 45% ಏಜೆನ್ಸಿ / ₹0 ಕಾರ್ಮಿಕರು)"
+  },
+  "disputes.split.referenceId": {
+    "sourceLines": "DisputesOpsPanel.tsx:929",
+    "en": "Case {id} · v{rowVersion}",
+    "te": "కేసు {id} · v{rowVersion}",
+    "hi": "मामला {id} · v{rowVersion}",
+    "ta": "வழக்கு {id} · v{rowVersion}",
+    "kn": "ಪ್ರಕರಣ {id} · v{rowVersion}"
+  },
+  "disputes.split.statusDisqualified": {
+    "sourceLines": "DisputesOpsPanel.tsx:930",
+    "en": "DISQUALIFIED (0 / 0 / 0)",
+    "te": "అనర్హం (0 / 0 / 0)",
+    "hi": "अयोग्य (0 / 0 / 0)",
+    "ta": "தகுதியற்றது (0 / 0 / 0)",
+    "kn": "ಅನರ್ಹ (0 / 0 / 0)"
+  },
+  "disputes.split.statusEligible": {
+    "sourceLines": "DisputesOpsPanel.tsx:930",
+    "en": "ELIGIBLE (55 / 45 / 0)",
+    "te": "అర్హం (55 / 45 / 0)",
+    "hi": "पात्र (55 / 45 / 0)",
+    "ta": "தகுதியானது (55 / 45 / 0)",
+    "kn": "ಅರ್ಹ (55 / 45 / 0)"
+  },
+  "disputes.split.makerLabel": {
+    "sourceLines": "DisputesOpsPanel.tsx:932",
+    "en": "Role {role} (Maker != Checker)",
+    "te": "పాత్ర {role} (Maker != Checker)",
+    "hi": "भूमिका {role} (Maker != Checker)",
+    "ta": "பொறுப்பு {role} (Maker != Checker)",
+    "kn": "ಪಾತ್ರ {role} (Maker != Checker)"
+  },
+  "disputes.split.checkerLabel": {
+    "sourceLines": "DisputesOpsPanel.tsx:933",
+    "en": "Server integer-paise split guard",
+    "te": "సర్వర్ పూర్ణాంక-పైసల విభజన రక్షణ",
+    "hi": "सर्वर पूर्णांक-पैसे विभाजन रक्षक",
+    "ta": "சேவையக முழு-எண் பைசா பிரிப்புக் காப்பு",
+    "kn": "ಸರ್ವರ್ ಪೂರ್ಣಾಂಕ-ಪೈಸೆ ವಿಭಜನೆ ಕಾವಲುಗಾರ"
+  },
+  "disputes.split.clearDisqualifierBtn": {
+    "sourceLines": "DisputesOpsPanel.tsx:964",
+    "en": "Clear Zero-Fee Disqualifier",
+    "te": "₹0-రుసుము అనర్హతను తొలగించండి",
+    "hi": "शून्य-शुल्क अयोग्यता हटाएँ",
+    "ta": "₹0-கட்டணத் தகுதியற்ற நிலையை நீக்கு",
+    "kn": "ಶೂನ್ಯ-ಶುಲ್ಕ ಅನರ್ಹತೆಯನ್ನು ತೆರವುಗೊಳಿಸಿ"
+  },
+  "disputes.split.markDisqualifiedBtn": {
+    "sourceLines": "DisputesOpsPanel.tsx:965",
+    "en": "Mark Disqualified (0/0/0)",
+    "te": "అనర్హమైనదిగా గుర్తించండి (0/0/0)",
+    "hi": "अयोग्य चिह्नित करें (0/0/0)",
+    "ta": "தகுதியற்றதாகக் குறி (0/0/0)",
+    "kn": "ಅನರ್ಹವೆಂದು ಗುರುತಿಸಿ (0/0/0)"
+  },
+  "disputes.appeals.colReason": {
+    "sourceLines": "DisputesOpsPanel.tsx:426",
+    "en": "Appeal Reason",
+    "te": "అభ్యర్థన కారణం",
+    "hi": "अपील कारण",
+    "ta": "மேல்முறையீட்டுக் காரணம்",
+    "kn": "ಮೇಲ್ಮನವಿ ಕಾರಣ"
+  },
+  "disputes.appeals.colResolutionNote": {
+    "sourceLines": "DisputesOpsPanel.tsx:447",
+    "en": "Resolution Note",
+    "te": "పరిష్కార గమనిక",
+    "hi": "समाधान नोट",
+    "ta": "தீர்வுக் குறிப்பு",
+    "kn": "ಪರಿಹಾರ ಟಿಪ್ಪಣಿ"
+  },
+  "disputes.appeals.colAdminReview": {
+    "sourceLines": "DisputesOpsPanel.tsx:459",
+    "en": "Admin Review",
+    "te": "అడ్మిన్ సమీక్ష",
+    "hi": "एडमिन समीक्षा",
+    "ta": "நிர்வாக மதிப்பாய்வு",
+    "kn": "ನಿರ್ವಾಹಕ ಪರಿಶೀಲನೆ"
+  },
+  "disputes.appeals.terminalBadge": {
+    "sourceLines": "DisputesOpsPanel.tsx:465",
+    "en": "Terminal",
+    "te": "తుది స్థితి",
+    "hi": "अंतिम",
+    "ta": "இறுதி நிலை",
+    "kn": "ಅಂತಿಮ"
+  },
+  "disputes.appeals.notePlaceholder": {
+    "sourceLines": "DisputesOpsPanel.tsx:472",
+    "en": "Optional resolution note",
+    "te": "ఐచ్ఛిక పరిష్కార గమనిక",
+    "hi": "वैकल्पिक समाधान नोट",
+    "ta": "விருப்பத் தீர்வுக் குறிப்பு",
+    "kn": "ಐಚ್ಛಿಕ ಪರಿಹಾರ ಟಿಪ್ಪಣಿ"
+  },
+  "disputes.appeals.upholdBtn": {
+    "sourceLines": "DisputesOpsPanel.tsx:486",
+    "en": "Uphold",
+    "te": "సమర్థించు",
+    "hi": "समर्थन करें",
+    "ta": "உறுதி செய்",
+    "kn": "ಎತ್ತಿಹಿಡಿಯಿರಿ"
+  },
+  "disputes.appeals.dismissBtn": {
+    "sourceLines": "DisputesOpsPanel.tsx:495",
+    "en": "Dismiss",
+    "te": "తోసిపుచ్చు",
+    "hi": "खारिज करें",
+    "ta": "தள்ளுபடி செய்",
+    "kn": "ತಿರಸ್ಕರಿಸಿ"
+  },
+  "disputes.appeals.tableAria": {
+    "sourceLines": "DisputesOpsPanel.tsx:978",
+    "en": "Worker fairness appeals",
+    "te": "కార్మికుల న్యాయ అభ్యర్థనలు",
+    "hi": "कर्मचारी न्याय अपीलें",
+    "ta": "பணியாளர் நியாய மேல்முறையீடுகள்",
+    "kn": "ಕಾರ್ಮಿಕ ನ್ಯಾಯ ಮೇಲ್ಮನವಿಗಳು"
+  },
+  "disputes.appeals.empty": {
+    "sourceLines": "DisputesOpsPanel.tsx:984",
+    "en": "No worker fairness appeals found.",
+    "te": "కార్మికుల న్యాయ అభ్యర్థనలు ఏవీ కనుగొనబడలేదు.",
+    "hi": "कोई कर्मचारी न्याय अपील नहीं मिली।",
+    "ta": "பணியாளர் நியாய மேல்முறையீடுகள் எதுவும் இல்லை.",
+    "kn": "ಯಾವುದೇ ಕಾರ್ಮಿಕ ನ್ಯಾಯ ಮೇಲ್ಮನವಿಗಳು ಕಂಡುಬಂದಿಲ್ಲ."
+  },
+  "disputes.appeals.createHeading": {
+    "sourceLines": "DisputesOpsPanel.tsx:1012",
+    "en": "Submit Worker Fairness Appeal",
+    "te": "కార్మికుల న్యాయ అభ్యర్థనను సమర్పించండి",
+    "hi": "कर्मचारी न्याय अपील दर्ज करें",
+    "ta": "பணியாளர் நியாய மேல்முறையீட்டைச் சமர்ப்பி",
+    "kn": "ಕಾರ್ಮಿಕ ನ್ಯಾಯ ಮೇಲ್ಮನವಿ ಸಲ್ಲಿಸಿ"
+  },
+  "disputes.appeals.kindLabel": {
+    "sourceLines": "DisputesOpsPanel.tsx:1015",
+    "en": "Appeal Kind",
+    "te": "అభ్యర్థన రకం",
+    "hi": "अपील प्रकार",
+    "ta": "மேல்முறையீட்டு வகை",
+    "kn": "ಮೇಲ್ಮನವಿ ಪ್ರಕಾರ"
+  },
+  "disputes.appeals.reasonLabel": {
+    "sourceLines": "DisputesOpsPanel.tsx:1032",
+    "en": "Reason (no raw PII or phone numbers)",
+    "te": "కారణం (వ్యక్తిగత వివరాలు లేదా ఫోన్ నంబర్లు వద్దు)",
+    "hi": "कारण (बिना निजी जानकारी या फ़ोन नंबर)",
+    "ta": "காரணம் (தனிப்பட்ட தரவு அல்லது தொலைபேசி எண்கள் வேண்டாம்)",
+    "kn": "ಕಾರಣ (ವೈಯಕ್ತಿಕ ಮಾಹಿತಿ ಅಥವಾ ಫೋನ್ ಸಂಖ್ಯೆಗಳು ಬೇಡ)"
+  },
+  "disputes.appeals.reasonPlaceholder": {
+    "sourceLines": "DisputesOpsPanel.tsx:1041",
+    "en": "Describe why the rating, punctuality mark, or no-show flag should be reviewed",
+    "te": "రేటింగ్, సమయపాలన గుర్తు లేదా గైర్హాజరు గుర్తును ఎందుకు సమీక్షించాలో వివరించండి",
+    "hi": "बताएँ कि रेटिंग, समयपालन अंक या अनुपस्थिति चिह्न की समीक्षा क्यों की जानी चाहिए",
+    "ta": "மதிப்பீடு, நேரந்தவறாமைக் குறி அல்லது வராத-குறிப்பை ஏன் மறுஆய்வு செய்ய வேண்டும் என்பதை விவரிக்கவும்",
+    "kn": "ರೇಟಿಂಗ್, ಸಮಯಪಾಲನೆ ಗುರುತು ಅಥವಾ ಗೈರುಹಾಜರಿ ಗುರುತನ್ನು ಏಕೆ ಪರಿಶೀಲಿಸಬೇಕು ಎಂಬುದನ್ನು ವಿವರಿಸಿ"
+  },
+  "disputes.appeals.submitBtn": {
+    "sourceLines": "DisputesOpsPanel.tsx:1046",
+    "en": "Submit Appeal",
+    "te": "అభ్యర్థన సమర్పించండి",
+    "hi": "अपील दर्ज करें",
+    "ta": "மேல்முறையீடு சமர்ப்பி",
+    "kn": "ಮೇಲ್ಮನವಿ ಸಲ್ಲಿಸಿ"
+  },
+  "disputes.kind.SHORTFALL": {
+    "sourceLines": "DisputesOpsPanel.tsx:708 (waveIClient.ts:20)",
+    "en": "SHORTFALL",
+    "te": "సిబ్బంది కొరత",
+    "hi": "कर्मचारी कमी",
+    "ta": "பற்றாக்குறை",
+    "kn": "ಸಿಬ್ಬಂದಿ ಕೊರತೆ"
+  },
+  "disputes.kind.ATTENDANCE": {
+    "sourceLines": "DisputesOpsPanel.tsx:708 (waveIClient.ts:20)",
+    "en": "ATTENDANCE",
+    "te": "హాజరు",
+    "hi": "उपस्थिति",
+    "ta": "வருகை",
+    "kn": "ಹಾಜರಾತಿ"
+  },
+  "disputes.kind.QUALITY": {
+    "sourceLines": "DisputesOpsPanel.tsx:708 (waveIClient.ts:20)",
+    "en": "QUALITY",
+    "te": "నాణ్యత",
+    "hi": "गुणवत्ता",
+    "ta": "தரம்",
+    "kn": "ಗುಣಮಟ್ಟ"
+  },
+  "disputes.kind.INVOICE": {
+    "sourceLines": "DisputesOpsPanel.tsx:708 (waveIClient.ts:20)",
+    "en": "INVOICE",
+    "te": "ఇన్‌వాయిస్",
+    "hi": "इनवॉइस",
+    "ta": "விலைப்பட்டியல்",
+    "kn": "ಇನ್‌ವಾಯ್ಸ್"
+  },
+  "disputes.kind.OTHER": {
+    "sourceLines": "DisputesOpsPanel.tsx:708 (waveIClient.ts:20)",
+    "en": "OTHER",
+    "te": "ఇతరము",
+    "hi": "अन्य",
+    "ta": "மற்றவை",
+    "kn": "ಇತರೆ"
+  },
+  "disputes.status.OPEN": {
+    "sourceLines": "DisputesOpsPanel.tsx:669,835 (waveIClient.ts:23)",
+    "en": "OPEN",
+    "te": "తెరిచి ఉంది",
+    "hi": "खुला",
+    "ta": "திறந்த நிலை",
+    "kn": "ತೆರೆದಿದೆ"
+  },
+  "disputes.status.UNDER_REVIEW": {
+    "sourceLines": "DisputesOpsPanel.tsx:669,835,994 (waveIClient.ts:23,32)",
+    "en": "UNDER_REVIEW",
+    "te": "సమీక్షలో ఉంది",
+    "hi": "समीक्षाधीन",
+    "ta": "மதிப்பாய்வில்",
+    "kn": "ಪರಿಶೀಲನೆಯಲ್ಲಿದೆ"
+  },
+  "disputes.status.ARBITRATION": {
+    "sourceLines": "DisputesOpsPanel.tsx:669,835 (waveIClient.ts:23)",
+    "en": "ARBITRATION",
+    "te": "మధ్యవర్తిత్వం",
+    "hi": "मध्यस्थता",
+    "ta": "நடுவர் தீர்ப்பு",
+    "kn": "ಮಧ್ಯಸ್ಥಿಕೆ"
+  },
+  "disputes.status.CLOSED": {
+    "sourceLines": "DisputesOpsPanel.tsx:669,835 (waveIClient.ts:23)",
+    "en": "CLOSED",
+    "te": "మూసివేయబడింది",
+    "hi": "बंद",
+    "ta": "மூடப்பட்டது",
+    "kn": "ಮುಚ್ಚಲಾಗಿದೆ"
+  },
+  "disputes.appealKind.RATING": {
+    "sourceLines": "DisputesOpsPanel.tsx:1025 (waveIClient.ts:29)",
+    "en": "RATING",
+    "te": "రేటింగ్",
+    "hi": "रेटिंग",
+    "ta": "மதிப்பீடு",
+    "kn": "ರೇಟಿಂಗ್"
+  },
+  "disputes.appealKind.PUNCTUALITY": {
+    "sourceLines": "DisputesOpsPanel.tsx:1025 (waveIClient.ts:29)",
+    "en": "PUNCTUALITY",
+    "te": "సమయపాలన",
+    "hi": "समयपालन",
+    "ta": "நேரந்தவறாமை",
+    "kn": "ಸಮಯಪಾಲನೆ"
+  },
+  "disputes.appealKind.NO_SHOW_FLAG": {
+    "sourceLines": "DisputesOpsPanel.tsx:1025 (waveIClient.ts:29)",
+    "en": "NO_SHOW_FLAG",
+    "te": "గైర్హాజరు గుర్తు",
+    "hi": "अनुपस्थिति चिह्न",
+    "ta": "வராத குறியீடு",
+    "kn": "ಗೈರುಹಾಜರಿ ಗುರುತು"
+  },
+  "disputes.appealStatus.SUBMITTED": {
+    "sourceLines": "DisputesOpsPanel.tsx:994 (waveIClient.ts:32)",
+    "en": "SUBMITTED",
+    "te": "సమర్పించబడింది",
+    "hi": "प्रस्तुत",
+    "ta": "சமர்ப்பிக்கப்பட்டது",
+    "kn": "ಸಲ್ಲಿಸಲಾಗಿದೆ"
+  },
+  "disputes.appealStatus.UPHELD": {
+    "sourceLines": "DisputesOpsPanel.tsx:994 (waveIClient.ts:32)",
+    "en": "UPHELD",
+    "te": "సమర్థించబడింది",
+    "hi": "मान्य किया गया",
+    "ta": "உறுதி செய்யப்பட்டது",
+    "kn": "ಎತ್ತಿಹಿಡಿಯಲಾಗಿದೆ"
+  },
+  "disputes.appealStatus.DISMISSED": {
+    "sourceLines": "DisputesOpsPanel.tsx:994 (waveIClient.ts:32)",
+    "en": "DISMISSED",
+    "te": "తోసిపుచ్చబడింది",
+    "hi": "खारिज",
+    "ta": "தள்ளுபடி செய்யப்பட்டது",
+    "kn": "ತಿರಸ್ಕರಿಸಲಾಗಿದೆ"
+  }
+}

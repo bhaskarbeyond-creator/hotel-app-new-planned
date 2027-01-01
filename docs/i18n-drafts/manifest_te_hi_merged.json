@@ -1,0 +1,1154 @@
+{
+  "admin.command.overview": {
+    "teTitle": "కమాండ్ సెంటర్",
+    "hiTitle": "कमांड सेंटर"
+  },
+  "admin.command.city-board": {
+    "teTitle": "నగరాల స్థితి బోర్డు",
+    "hiTitle": "शहर स्थिति बोर्ड"
+  },
+  "admin.command.sla-timers": {
+    "teTitle": "SLA పర్యవేక్షణ జాబితా",
+    "hiTitle": "SLA निगरानी सूची"
+  },
+  "admin.command.incidents": {
+    "teTitle": "సంఘటన నియంత్రణ",
+    "hiTitle": "घटना नियंत्रण केंद्र"
+  },
+  "admin.command.broadcasts": {
+    "teTitle": "కార్యకలాపాల ప్రకటనలు",
+    "hiTitle": "परिचालन सूचनाएँ"
+  },
+  "admin.command.handover": {
+    "teTitle": "షిఫ్ట్ బదిలీ నమోదు",
+    "hiTitle": "शिफ्ट हैंडओवर लॉग"
+  },
+  "admin.bookings.list": {
+    "teTitle": "బుకింగ్స్",
+    "hiTitle": "बुकिंग्स"
+  },
+  "admin.bookings.create": {
+    "teTitle": "కొత్త బుకింగ్",
+    "hiTitle": "नई बुकिंग"
+  },
+  "admin.bookings.detail": {
+    "teTitle": "షిఫ్ట్ & QR గేట్",
+    "hiTitle": "शिफ्ट एवं QR गेट"
+  },
+  "admin.bookings.shortfall-alerts": {
+    "teTitle": "సిబ్బంది లోటు హెచ్చరికలు",
+    "hiTitle": "कर्मचारी कमी अलर्ट"
+  },
+  "admin.bookings.no-show-queue": {
+    "teTitle": "గైర్హాజరు ప్రత్యామ్నాయ వరుస",
+    "hiTitle": "अनुपस्थिति प्रतिस्थापन कतार"
+  },
+  "admin.bookings.bulk-calendar": {
+    "teTitle": "పీక్ సీజన్ క్యాలెండర్",
+    "hiTitle": "पीक सीज़न कैलेंडर"
+  },
+  "admin.approvals.inbox": {
+    "teTitle": "ఆమోదాలు",
+    "hiTitle": "अनुमोदन"
+  },
+  "admin.approvals.rate-cards": {
+    "teTitle": "ధర పట్టిక ఆమోదాలు",
+    "hiTitle": "दर सूची अनुमोदन"
+  },
+  "admin.approvals.credit-limits": {
+    "teTitle": "క్రెడిట్ పరిమితి సమీక్షలు",
+    "hiTitle": "क्रेडिट सीमा समीक्षाएँ"
+  },
+  "admin.approvals.payout-releases": {
+    "teTitle": "నిలిపిన చెల్లింపుల విడుదల",
+    "hiTitle": "रोके गए भुगतान की स्वीकृति"
+  },
+  "admin.approvals.waivers": {
+    "teTitle": "రుసుము మినహాయింపు వరుస",
+    "hiTitle": "शुल्क माफ़ी कतार"
+  },
+  "admin.approvals.history": {
+    "teTitle": "ఆమోదాల చరిత్ర",
+    "hiTitle": "अनुमोदन इतिहास"
+  },
+  "admin.finance.overview": {
+    "teTitle": "ఆర్థికం & GST",
+    "hiTitle": "वित्त एवं GST"
+  },
+  "admin.finance.payout-batches": {
+    "teTitle": "చెల్లింపు బ్యాచ్ పర్యవేక్షణ",
+    "hiTitle": "भुगतान बैच निगरानी"
+  },
+  "admin.finance.dead-letter": {
+    "teTitle": "విఫల సందేశాల సమీక్ష",
+    "hiTitle": "विफल प्रविष्टि समीक्षा"
+  },
+  "admin.finance.credit-notes": {
+    "teTitle": "క్రెడిట్ & డెబిట్ నోట్లు",
+    "hiTitle": "क्रेडिट एवं डेबिट नोट"
+  },
+  "admin.finance.tds-register": {
+    "teTitle": "TDS సారాంశ రిజిస్టర్",
+    "hiTitle": "TDS सारांश रजिस्टर"
+  },
+  "admin.finance.month-close": {
+    "teTitle": "నెలవారీ ముగింపు నివేదిక",
+    "hiTitle": "मासिक समापन पैक"
+  },
+  "admin.reports.overview": {
+    "teTitle": "నివేదికలు",
+    "hiTitle": "रिपोर्ट्स"
+  },
+  "admin.reports.fill-rate": {
+    "teTitle": "భర్తీ రేటు ధోరణులు",
+    "hiTitle": "भर्ती दर रुझान"
+  },
+  "admin.reports.attendance-sla": {
+    "teTitle": "హాజరు సమయపాలన",
+    "hiTitle": "उपस्थिति समयपालन"
+  },
+  "admin.reports.dispute-ratios": {
+    "teTitle": "వివాద నిష్పత్తి నివేదిక",
+    "hiTitle": "विवाद अनुपात रिपोर्ट"
+  },
+  "admin.reports.scheduled-exports": {
+    "teTitle": "షెడ్యూల్ చేసిన ఎగుమతులు",
+    "hiTitle": "नियत निर्यात"
+  },
+  "admin.reports.board-pack": {
+    "teTitle": "కార్యనిర్వాహక సారాంశ ప్యాక్",
+    "hiTitle": "कार्यकारी सारांश पैक"
+  },
+  "admin.team-leads.overview": {
+    "teTitle": "టీమ్ లీడ్స్",
+    "hiTitle": "टीम लीड्स"
+  },
+  "admin.team-leads.roster": {
+    "teTitle": "కెప్టెన్ల డైరెక్టరీ",
+    "hiTitle": "कैप्टन निर्देशिका"
+  },
+  "admin.team-leads.briefings": {
+    "teTitle": "మార్గదర్శక తనిఖీ జాబితాలు",
+    "hiTitle": "ब्रीफिंग जाँच सूची"
+  },
+  "admin.team-leads.escalations": {
+    "teTitle": "క్షేత్రస్థాయి ఫిర్యాదులు",
+    "hiTitle": "फ़ील्ड एस्केलेशन"
+  },
+  "admin.team-leads.ratings": {
+    "teTitle": "విశ్వసనీయత స్కోర్లు",
+    "hiTitle": "विश्वसनीयता स्कोर"
+  },
+  "admin.team-leads.coverage": {
+    "teTitle": "జోన్ కవరేజ్ మ్యాప్",
+    "hiTitle": "ज़ोन कवरेज मानचित्र"
+  },
+  "admin.disputes.overview": {
+    "teTitle": "వివాదాలు & విశ్వాసం",
+    "hiTitle": "विवाद एवं विश्वास"
+  },
+  "admin.disputes.arbitration": {
+    "teTitle": "మధ్యవర్తిత్వ వరుస",
+    "hiTitle": "मध्यस्थता कतार"
+  },
+  "admin.disputes.evidence-hashes": {
+    "teTitle": "సాక్ష్యం హాష్ నమోదు",
+    "hiTitle": "साक्ष्य हैश लॉग"
+  },
+  "admin.disputes.worker-appeals": {
+    "teTitle": "కార్మికుల న్యాయ అభ్యర్థనలు",
+    "hiTitle": "कर्मचारी न्याय अपीलें"
+  },
+  "admin.disputes.recovery-ledger": {
+    "teTitle": "వసూలు విభజన ఖాతా",
+    "hiTitle": "वसूली विभाजन बही"
+  },
+  "admin.disputes.preventive-actions": {
+    "teTitle": "దిద్దుబాటు చర్యలు",
+    "hiTitle": "सुधारात्मक कार्रवाइयाँ"
+  },
+  "admin.compliance.overview": {
+    "teTitle": "DPDP & రక్షిత నిల్వ",
+    "hiTitle": "DPDP एवं सुरक्षित वॉल्ट"
+  },
+  "admin.compliance.dsar-queue": {
+    "teTitle": "గోప్యతా అభ్యర్థనలు",
+    "hiTitle": "गोपनीयता अनुरोध"
+  },
+  "admin.compliance.retention": {
+    "teTitle": "డేటా నిల్వ విధానాలు",
+    "hiTitle": "डेटा संरक्षण नीतियाँ"
+  },
+  "admin.compliance.vendor-docs": {
+    "teTitle": "ఏజెన్సీ చట్టబద్ధ పత్రాలు",
+    "hiTitle": "एजेंसी वैधानिक दस्तावेज़"
+  },
+  "admin.compliance.grievance-log": {
+    "teTitle": "ఫిర్యాదుల అధికారి నమోదు",
+    "hiTitle": "शिकायत अधिकारी लॉग"
+  },
+  "admin.compliance.certifications": {
+    "teTitle": "సిద్ధత తనిఖీ జాబితా",
+    "hiTitle": "तैयारी जाँच सूची"
+  },
+  "admin.governance.overview": {
+    "teTitle": "పాలనా నియంత్రణ",
+    "hiTitle": "शासन व्यवस्था"
+  },
+  "admin.governance.rbac-matrix": {
+    "teTitle": "RBAC విధాన పట్టిక",
+    "hiTitle": "RBAC नीति मैट्रिक्स"
+  },
+  "admin.governance.rls-register": {
+    "teTitle": "టెనెంట్ వేర్పాటు తనిఖీ",
+    "hiTitle": "टेनेंट पृथक्करण ऑडिट"
+  },
+  "admin.governance.change-log": {
+    "teTitle": "మార్పుల నమోదు",
+    "hiTitle": "कॉन्फ़िग परिवर्तन लॉग"
+  },
+  "admin.governance.risk-register": {
+    "teTitle": "ప్రమాదాల రిజిస్టర్",
+    "hiTitle": "जोखिम रजिस्टर"
+  },
+  "admin.governance.board-evidence": {
+    "teTitle": "బోర్డు ఆధారాల సూచిక",
+    "hiTitle": "बोर्ड साक्ष्य सूचकांक"
+  },
+  "admin.adapters.overview": {
+    "teTitle": "అడాప్టర్లు & తుది స్థితి",
+    "hiTitle": "अडैप्टर एवं अंतिम स्थिति"
+  },
+  "admin.adapters.webhooks": {
+    "teTitle": "వెబ్‌హుక్ పంపిణీ నమోదు",
+    "hiTitle": "वेबहुक डिलीवरी लॉग"
+  },
+  "admin.adapters.messaging": {
+    "teTitle": "సందేశ నమూనాలు",
+    "hiTitle": "संदेश टेम्पलेट्स"
+  },
+  "admin.adapters.payments": {
+    "teTitle": "చెల్లింపు మార్గ స్థితి",
+    "hiTitle": "भुगतान रेल स्थिति"
+  },
+  "admin.adapters.api-clients": {
+    "teTitle": "API క్లయింట్ రిజిస్ట్రీ",
+    "hiTitle": "API क्लाइंट रजिस्ट्री"
+  },
+  "admin.tenants.overview": {
+    "teTitle": "టెనెంట్లు & ఫ్లాగ్‌లు",
+    "hiTitle": "टेनेंट्स एवं फ्लैग्स"
+  },
+  "admin.tenants.provisioning": {
+    "teTitle": "టెనెంట్ ఆన్‌బోర్డింగ్",
+    "hiTitle": "टेनेंट ऑनबोर्डिंग"
+  },
+  "admin.tenants.rollouts": {
+    "teTitle": "దశలవారీ విడుదల నియమాలు",
+    "hiTitle": "चरणबद्ध रोलआउट नियम"
+  },
+  "admin.tenants.quotas": {
+    "teTitle": "వేగ & వినియోగ పరిమితులు",
+    "hiTitle": "दर एवं उपयोग सीमाएँ"
+  },
+  "admin.tenants.maintenance": {
+    "teTitle": "నిర్వహణ సమయాలు",
+    "hiTitle": "रखरखाव समय"
+  },
+  "admin.access.users": {
+    "teTitle": "వినియోగదారుల జాబితా",
+    "hiTitle": "उपयोगकर्ता निर्देशिका"
+  },
+  "admin.access.sessions": {
+    "teTitle": "క్రియాశీల సెషన్లు",
+    "hiTitle": "सक्रिय सेशन"
+  },
+  "admin.access.invitations": {
+    "teTitle": "పెండింగ్ ఆహ్వానాలు",
+    "hiTitle": "लंबित आमंत्रण"
+  },
+  "admin.access.audit-stream": {
+    "teTitle": "ప్రవేశ తనిఖీ జాడ",
+    "hiTitle": "पहुँच ऑडिट ट्रेल"
+  },
+  "admin.access.mfa-policy": {
+    "teTitle": "MFA అమలు",
+    "hiTitle": "MFA प्रवर्तन"
+  },
+  "admin.access.ip-rules": {
+    "teTitle": "నెట్‌వర్క్ ప్రవేశ నియమాలు",
+    "hiTitle": "नेटवर्क पहुँच नियम"
+  },
+  "buyer.home.overview": {
+    "teTitle": "హోటల్ హోమ్",
+    "hiTitle": "होटल होम"
+  },
+  "buyer.home.today-shifts": {
+    "teTitle": "నేటి షిఫ్ట్‌లు",
+    "hiTitle": "आज की शिफ्टें"
+  },
+  "buyer.home.alerts": {
+    "teTitle": "హోటల్ హెచ్చరికలు",
+    "hiTitle": "प्रॉपर्टी अलर्ट"
+  },
+  "buyer.home.quick-rebook": {
+    "teTitle": "త్వరిత రీబుకింగ్",
+    "hiTitle": "त्वरित रीबुक"
+  },
+  "buyer.home.shift-feed": {
+    "teTitle": "కార్యకలాపాల టైమ్‌లైన్",
+    "hiTitle": "गतिविधि टाइमलाइन"
+  },
+  "buyer.home.contacts": {
+    "teTitle": "డ్యూటీ మేనేజర్ సంప్రదింపులు",
+    "hiTitle": "ड्यूटी मैनेजर संपर्क"
+  },
+  "buyer.bookings.list": {
+    "teTitle": "బుకింగ్స్",
+    "hiTitle": "बुकिंग्स"
+  },
+  "buyer.bookings.create": {
+    "teTitle": "కొత్త బుకింగ్",
+    "hiTitle": "नई बुकिंग"
+  },
+  "buyer.bookings.templates": {
+    "teTitle": "కార్యక్రమ నమూనాలు",
+    "hiTitle": "इवेंट टेम्पलेट्स"
+  },
+  "buyer.bookings.drafts": {
+    "teTitle": "సేవ్ చేసిన డ్రాఫ్ట్‌లు",
+    "hiTitle": "सहेजे गए ड्राफ्ट"
+  },
+  "buyer.bookings.quotes": {
+    "teTitle": "కొటేషన్ల పోలిక",
+    "hiTitle": "कोटेशन तुलना"
+  },
+  "buyer.bookings.calendar": {
+    "teTitle": "కార్యక్రమ క్యాలెండర్",
+    "hiTitle": "इवेंट कैलेंडर"
+  },
+  "buyer.gate.detail": {
+    "teTitle": "QR & ఆమోదం",
+    "hiTitle": "QR एवं अनुमोदन"
+  },
+  "buyer.gate.live-muster": {
+    "teTitle": "లైవ్ మస్టర్ షీట్",
+    "hiTitle": "लाइव मस्टर शीट"
+  },
+  "buyer.gate.checkouts": {
+    "teTitle": "చెక్-అవుట్ వరుస",
+    "hiTitle": "चेक-आउट कतार"
+  },
+  "buyer.gate.supervisor-pad": {
+    "teTitle": "సూపర్‌వైజర్ ఆమోదం",
+    "hiTitle": "सुपरवाइज़र अनुमोदन"
+  },
+  "buyer.gate.replacements": {
+    "teTitle": "ప్రత్యామ్నాయ నమోదు",
+    "hiTitle": "प्रतिस्थापन लॉग"
+  },
+  "buyer.gate.uniform-check": {
+    "teTitle": "యూనిఫాం & శుభ్రత తనిఖీ",
+    "hiTitle": "यूनिफ़ॉर्म एवं स्वच्छता जाँच"
+  },
+  "buyer.approvals.ot": {
+    "teTitle": "OT & సవరణలు",
+    "hiTitle": "OT एवं संशोधन"
+  },
+  "buyer.approvals.pending-reports": {
+    "teTitle": "షిఫ్ట్ నివేదిక సమీక్ష",
+    "hiTitle": "शिफ्ट रिपोर्ट समीक्षा"
+  },
+  "buyer.approvals.early-release": {
+    "teTitle": "ముందస్తు విడుదల ఆమోదాలు",
+    "hiTitle": "समयपूर्व छुट्टी अनुमोदन"
+  },
+  "buyer.approvals.break-rules": {
+    "teTitle": "భోజన విరామ మినహాయింపులు",
+    "hiTitle": "भोजन अवकाश अपवाद"
+  },
+  "buyer.approvals.headcount-edits": {
+    "teTitle": "సిబ్బంది సంఖ్య మార్పులు",
+    "hiTitle": "कर्मचारी संख्या संशोधन"
+  },
+  "buyer.approvals.history": {
+    "teTitle": "నిర్ణయాల చరిత్ర",
+    "hiTitle": "निर्णय इतिहास"
+  },
+  "buyer.venues.map": {
+    "teTitle": "వేదిక మ్యాప్",
+    "hiTitle": "वेन्यू मानचित्र"
+  },
+  "buyer.venues.zones": {
+    "teTitle": "హాల్ & గేట్ జోన్లు",
+    "hiTitle": "हॉल एवं गेट ज़ोन"
+  },
+  "buyer.venues.check-in-rules": {
+    "teTitle": "రాక సూచనలు",
+    "hiTitle": "आगमन निर्देश"
+  },
+  "buyer.venues.walkthrough": {
+    "teTitle": "ప్రాంగణ తనిఖీ జాబితా",
+    "hiTitle": "परिसर जाँच सूची"
+  },
+  "buyer.venues.multi-property": {
+    "teTitle": "హోటల్ మార్పిడి",
+    "hiTitle": "प्रॉपर्टी स्विचर"
+  },
+  "buyer.venues.assets": {
+    "teTitle": "ప్రవేశ బ్యాడ్జ్ నియమాలు",
+    "hiTitle": "प्रवेश बैज नियम"
+  },
+  "buyer.leads.overview": {
+    "teTitle": "టీమ్ లీడ్స్",
+    "hiTitle": "टीम लीड्स"
+  },
+  "buyer.leads.preferred": {
+    "teTitle": "ప్రాధాన్య కెప్టెన్లు",
+    "hiTitle": "पसंदीदा कैप्टन"
+  },
+  "buyer.leads.briefing-notes": {
+    "teTitle": "కార్యక్రమ సూచనల నోట్స్",
+    "hiTitle": "इवेंट ब्रीफिंग नोट्स"
+  },
+  "buyer.leads.feedback": {
+    "teTitle": "షిఫ్ట్ తర్వాత అభిప్రాయం",
+    "hiTitle": "शिफ्ट उपरांत फ़ीडबैक"
+  },
+  "buyer.leads.incidents": {
+    "teTitle": "ఫ్లోర్ సంఘటన నమోదులు",
+    "hiTitle": "फ़्लोर घटना नोट्स"
+  },
+  "buyer.invoices.overview": {
+    "teTitle": "ఇన్‌వాయిస్‌లు & GST",
+    "hiTitle": "इनवॉइस एवं GST"
+  },
+  "buyer.invoices.fy-schedule": {
+    "teTitle": "నెలవారీ బిల్లింగ్ సారాంశం",
+    "hiTitle": "मासिक बिलिंग सारांश"
+  },
+  "buyer.invoices.gst-downloads": {
+    "teTitle": "GST పన్ను డౌన్‌లోడ్‌లు",
+    "hiTitle": "GST कर डाउनलोड"
+  },
+  "buyer.invoices.purchase-orders": {
+    "teTitle": "PO & ఖర్చు కేంద్రాలు",
+    "hiTitle": "PO एवं लागत केंद्र"
+  },
+  "buyer.invoices.credit-notes": {
+    "teTitle": "సర్దుబాటు నోట్లు",
+    "hiTitle": "समायोजन नोट्स"
+  },
+  "buyer.invoices.payment-status": {
+    "teTitle": "సెటిల్‌మెంట్ స్థితి",
+    "hiTitle": "निपटान स्थिति"
+  },
+  "buyer.disputes.overview": {
+    "teTitle": "వివాదాలు",
+    "hiTitle": "विवाद"
+  },
+  "buyer.disputes.new-case": {
+    "teTitle": "కొత్త వివాద కేసు తెరవండి",
+    "hiTitle": "नया विवाद मामला खोलें"
+  },
+  "buyer.disputes.sla-status": {
+    "teTitle": "SLA పరిష్కార ట్రాకర్",
+    "hiTitle": "SLA समाधान ट्रैकर"
+  },
+  "buyer.disputes.outcomes": {
+    "teTitle": "పరిష్కార ఫలితాలు",
+    "hiTitle": "निपटान परिणाम"
+  },
+  "buyer.disputes.appeals": {
+    "teTitle": "సమీక్ష అభ్యర్థనలు",
+    "hiTitle": "समीक्षा अनुरोध"
+  },
+  "buyer.disputes.patterns": {
+    "teTitle": "పునరావృత సమస్యలు",
+    "hiTitle": "बार-बार आने वाली समस्याएँ"
+  },
+  "buyer.analytics.spend": {
+    "teTitle": "వ్యయ డ్యాష్‌బోర్డ్",
+    "hiTitle": "व्यय डैशबोर्ड"
+  },
+  "buyer.analytics.role-mix": {
+    "teTitle": "పాత్రల డిమాండ్ మిశ్రమం",
+    "hiTitle": "भूमिका माँग मिश्रण"
+  },
+  "buyer.analytics.overtime": {
+    "teTitle": "ఓవర్‌టైమ్ విశ్లేషణ",
+    "hiTitle": "ओवरटाइम विश्लेषण"
+  },
+  "buyer.analytics.fill-speed": {
+    "teTitle": "భర్తీ విశ్వసనీయత",
+    "hiTitle": "भर्ती विश्वसनीयता"
+  },
+  "buyer.analytics.exports": {
+    "teTitle": "ఆర్థిక ఎగుమతులు",
+    "hiTitle": "वित्त निर्यात"
+  },
+  "buyer.agencies.directory": {
+    "teTitle": "ఆమోదించబడిన ఏజెన్సీలు",
+    "hiTitle": "अनुमोदित एजेंसियाँ"
+  },
+  "buyer.agencies.scorecards": {
+    "teTitle": "భాగస్వామి స్కోర్‌కార్డులు",
+    "hiTitle": "साझेदार स्कोरकार्ड"
+  },
+  "buyer.agencies.preferences": {
+    "teTitle": "పంపిణీ ప్రాధాన్యతలు",
+    "hiTitle": "रूटिंग प्राथमिकताएँ"
+  },
+  "buyer.agencies.agreements": {
+    "teTitle": "ధర ఒప్పందాలు",
+    "hiTitle": "दर अनुबंध"
+  },
+  "buyer.agencies.restrictions": {
+    "teTitle": "బ్లాక్‌లిస్ట్ & నిలిపివేతలు",
+    "hiTitle": "ब्लॉकलिस्ट एवं रोक"
+  },
+  "buyer.compliance.records": {
+    "teTitle": "నియమావళి పత్రాల ప్యాక్",
+    "hiTitle": "अनुपालन पैक"
+  },
+  "buyer.compliance.safety": {
+    "teTitle": "భద్రతా సూచనలు",
+    "hiTitle": "सुरक्षा ब्रीफिंग"
+  },
+  "buyer.compliance.muster-archive": {
+    "teTitle": "మస్టర్ రికార్డుల నిల్వ",
+    "hiTitle": "मस्टर अभिलेख"
+  },
+  "buyer.compliance.dpdp": {
+    "teTitle": "డేటా గోప్యతా నియంత్రణలు",
+    "hiTitle": "डेटा गोपनीयता नियंत्रण"
+  },
+  "buyer.compliance.incidents": {
+    "teTitle": "HSE సంఘటన రిజిస్టర్",
+    "hiTitle": "HSE घटना रजिस्टर"
+  },
+  "buyer.settings.profile": {
+    "teTitle": "హోటల్ ప్రొఫైల్",
+    "hiTitle": "प्रॉपर्टी प्रोफ़ाइल"
+  },
+  "buyer.settings.team": {
+    "teTitle": "హోటల్ బృందం అనుమతులు",
+    "hiTitle": "होटल टीम पहुँच"
+  },
+  "buyer.settings.approvals": {
+    "teTitle": "ఆమోద పరిమితులు",
+    "hiTitle": "अनुमोदन सीमाएँ"
+  },
+  "buyer.settings.notifications": {
+    "teTitle": "హెచ్చరిక ప్రాధాన్యతలు",
+    "hiTitle": "अलर्ट प्राथमिकताएँ"
+  },
+  "buyer.settings.integrations": {
+    "teTitle": "ERP సూచనలు",
+    "hiTitle": "ERP संदर्भ"
+  },
+  "buyer.settings.sessions": {
+    "teTitle": "నా క్రియాశీల సెషన్లు",
+    "hiTitle": "मेरे सक्रिय सेशन"
+  },
+  "agency.home.overview": {
+    "teTitle": "ఏజెన్సీ హోమ్",
+    "hiTitle": "एजेंसी होम"
+  },
+  "agency.home.urgent-fill": {
+    "teTitle": "తక్షణ ఖాళీలు",
+    "hiTitle": "तत्काल रिक्तियाँ"
+  },
+  "agency.home.check-in-live": {
+    "teTitle": "లైవ్ హాజరు స్థితి",
+    "hiTitle": "लाइव आगमन स्थिति"
+  },
+  "agency.home.sla-health": {
+    "teTitle": "SLA స్కోర్‌కార్డ్",
+    "hiTitle": "SLA स्कोरकार्ड"
+  },
+  "agency.home.notifications": {
+    "teTitle": "డిస్పాచ్ ఫీడ్",
+    "hiTitle": "डिस्पैच फ़ीड"
+  },
+  "agency.home.handover": {
+    "teTitle": "డెస్క్ బదిలీ",
+    "hiTitle": "डेस्क हैंडओवर"
+  },
+  "agency.jobs.list": {
+    "teTitle": "బుకింగ్స్",
+    "hiTitle": "बुकिंग्स"
+  },
+  "agency.jobs.open-bids": {
+    "teTitle": "ఓపెన్ షిఫ్ట్ బిడ్‌లు",
+    "hiTitle": "ओपन शिफ्ट बोलियां"
+  },
+  "agency.jobs.confirmed": {
+    "teTitle": "ఖరారైన క్యాలెండర్",
+    "hiTitle": "कन्फ़र्म कैलेंडर"
+  },
+  "agency.jobs.quotes": {
+    "teTitle": "కోట్ బిల్డర్",
+    "hiTitle": "कोटेशन बिल्डर"
+  },
+  "agency.jobs.amendments": {
+    "teTitle": "క్లయింట్ మార్పులు",
+    "hiTitle": "क्लाइंट बदलाव"
+  },
+  "agency.jobs.history": {
+    "teTitle": "పూర్తయిన షిఫ్ట్‌లు",
+    "hiTitle": "पूर्ण शिफ्ट्स"
+  },
+  "agency.dispatch.detail": {
+    "teTitle": "రోస్టర్ & QR గేట్",
+    "hiTitle": "रोस्टर और QR गेट"
+  },
+  "agency.dispatch.board": {
+    "teTitle": "డిస్పాచ్ బోర్డ్",
+    "hiTitle": "डिस्पैच बोर्ड"
+  },
+  "agency.dispatch.replacements": {
+    "teTitle": "స్వాప్ & రీప్లేస్",
+    "hiTitle": "अदला-बदली व रिप्लेसमेंट"
+  },
+  "agency.dispatch.no-show": {
+    "teTitle": "ఆలస్యం & గైర్హాజరు డెస్క్",
+    "hiTitle": "देरी और गैर-हाजिरी डेस्क"
+  },
+  "agency.dispatch.transport": {
+    "teTitle": "రిపోర్టింగ్ లాజిస్టిక్స్",
+    "hiTitle": "रिपोर्टिंग लॉजिस्टिक्स"
+  },
+  "agency.dispatch.reports": {
+    "teTitle": "షిఫ్ట్ నివేదిక సమర్పించు",
+    "hiTitle": "शिफ्ट रिपोर्ट जमा करें"
+  },
+  "agency.crew.csv-import": {
+    "teTitle": "CSV దిగుమతి",
+    "hiTitle": "CSV इम्पोर्ट"
+  },
+  "agency.crew.directory": {
+    "teTitle": "సిబ్బంది డైరెక్టరీ",
+    "hiTitle": "स्टाफ डायरेक्टरी"
+  },
+  "agency.crew.skills": {
+    "teTitle": "పాత్ర నైపుణ్య ట్యాగ్‌లు",
+    "hiTitle": "भूमिका कौशल टैग्स"
+  },
+  "agency.crew.availability": {
+    "teTitle": "లభ్యత గ్రిడ్",
+    "hiTitle": "उपलब्धता ग्रिड"
+  },
+  "agency.crew.attendance-log": {
+    "teTitle": "హాజరు చరిత్ర",
+    "hiTitle": "हाजिरी इतिहास"
+  },
+  "agency.crew.training": {
+    "teTitle": "గ్రూమింగ్ & భద్రత",
+    "hiTitle": "ग्रूमिंग और सुरक्षा"
+  },
+  "agency.leads.overview": {
+    "teTitle": "టీమ్ లీడ్స్",
+    "hiTitle": "टीम लीड्स"
+  },
+  "agency.leads.assignments": {
+    "teTitle": "కెప్టెన్ కేటాయింపులు",
+    "hiTitle": "कैप्टन असाइनमेंट"
+  },
+  "agency.leads.checklists": {
+    "teTitle": "ప్రీ-షిఫ్ట్ చెక్‌లిస్టులు",
+    "hiTitle": "प्री-शिफ्ट चेकलिस्ट"
+  },
+  "agency.leads.escalations": {
+    "teTitle": "వేదిక వద్ద ఎస్కలేషన్లు",
+    "hiTitle": "ऑन-साइट एस्केलेशन"
+  },
+  "agency.leads.performance": {
+    "teTitle": "కెప్టెన్ స్కోర్‌కార్డ్",
+    "hiTitle": "कैप्टन स्कोरकार्ड"
+  },
+  "agency.leads.communications": {
+    "teTitle": "బ్రీఫింగ్ నోటీసులు",
+    "hiTitle": "ब्रीफिंग नोटिस"
+  },
+  "agency.vault.overview": {
+    "teTitle": "వాల్ట్ & సిద్ధత",
+    "hiTitle": "वॉल्ट व तैयारी"
+  },
+  "agency.vault.licences": {
+    "teTitle": "లేబర్ లైసెన్సులు",
+    "hiTitle": "लेबर लाइसेंस"
+  },
+  "agency.vault.pf-esic": {
+    "teTitle": "PF & ESIC ఆధారాలు",
+    "hiTitle": "PF व ESIC प्रमाण"
+  },
+  "agency.vault.gst": {
+    "teTitle": "GST కంప్లయన్స్",
+    "hiTitle": "GST अनुपालन"
+  },
+  "agency.vault.insurance": {
+    "teTitle": "బాధ్యత బీమా కవర్",
+    "hiTitle": "दायित्व बीमा कवर"
+  },
+  "agency.vault.audits": {
+    "teTitle": "ఆడిట్ పరిశీలనలు",
+    "hiTitle": "ऑडिट निष्कर्ष"
+  },
+  "agency.onboarding.overview": {
+    "teTitle": "ఆన్‌బోర్డింగ్",
+    "hiTitle": "ऑनबोर्डिंग"
+  },
+  "agency.onboarding.kyb": {
+    "teTitle": "వ్యాపార ధృవీకరణ",
+    "hiTitle": "बिज़नेस सत्यापन"
+  },
+  "agency.onboarding.bank": {
+    "teTitle": "సెటిల్మెంట్ ఖాతా",
+    "hiTitle": "सेटलमेंट खाता"
+  },
+  "agency.onboarding.agreements": {
+    "teTitle": "ప్లాట్‌ఫారమ్ నిబంధనలు",
+    "hiTitle": "प्लेटफ़ॉर्म शर्तें"
+  },
+  "agency.onboarding.service-cities": {
+    "teTitle": "కార్యకలాప నగరాలు",
+    "hiTitle": "संचालन शहर"
+  },
+  "agency.onboarding.go-live": {
+    "teTitle": "గో-లైవ్ చెక్‌లిస్ట్",
+    "hiTitle": "गो-लाइव चेकलिस्ट"
+  },
+  "agency.disputes.overview": {
+    "teTitle": "వివాదాలు",
+    "hiTitle": "विवाद"
+  },
+  "agency.disputes.evidence": {
+    "teTitle": "ఆధార సమర్పణలు",
+    "hiTitle": "साक्ष्य प्रविष्टियां"
+  },
+  "agency.disputes.appeals": {
+    "teTitle": "వర్కర్ అప్పీల్ స్పందనలు",
+    "hiTitle": "वर्कर अपील उत्तर"
+  },
+  "agency.disputes.sla": {
+    "teTitle": "ప్రతిస్పందన టైమర్లు",
+    "hiTitle": "प्रतिक्रिया टाइमर"
+  },
+  "agency.disputes.splits": {
+    "teTitle": "రికవరీ విభజన ఫలితాలు",
+    "hiTitle": "रिकवरी विभाजन परिणाम"
+  },
+  "agency.disputes.history": {
+    "teTitle": "ముగిసిన కేసుల లాగ్",
+    "hiTitle": "बंद मामलों का लॉग"
+  },
+  "agency.settlements.summary": {
+    "teTitle": "సెటిల్మెంట్ ట్రాకర్",
+    "hiTitle": "सेटलमेंट ट्रैकर"
+  },
+  "agency.settlements.invoices": {
+    "teTitle": "ఏజెన్సీ ఇన్‌వాయిస్‌లు",
+    "hiTitle": "एजेंसी इनवॉइस"
+  },
+  "agency.settlements.holds": {
+    "teTitle": "నిలిపివేసిన సర్దుబాట్లు",
+    "hiTitle": "रोके गए समायोजन"
+  },
+  "agency.settlements.tds": {
+    "teTitle": "TDS స్టేట్‌మెంట్లు",
+    "hiTitle": "TDS विवरण"
+  },
+  "agency.settlements.exports": {
+    "teTitle": "లెడ్జర్ ఎగుమతులు",
+    "hiTitle": "लेजर निर्यात"
+  },
+  "agency.reliability.metrics": {
+    "teTitle": "SLA డ్యాష్‌బోర్డ్",
+    "hiTitle": "SLA डैशबोर्ड"
+  },
+  "agency.reliability.variance": {
+    "teTitle": "తేడా విశ్లేషణ",
+    "hiTitle": "अंतर विश्लेषण"
+  },
+  "agency.reliability.hotels": {
+    "teTitle": "హోటల్ అభిప్రాయం",
+    "hiTitle": "होटल फ़ीडबैक"
+  },
+  "agency.reliability.tier": {
+    "teTitle": "హోదా & శ్రేణులు",
+    "hiTitle": "स्थिति व स्तर"
+  },
+  "agency.reliability.actions": {
+    "teTitle": "మెరుగుదల ప్రణాళిక",
+    "hiTitle": "सुधार योजना"
+  },
+  "agency.standby.pool": {
+    "teTitle": "స్టాండ్‌బై పూల్",
+    "hiTitle": "स्टैंडबाय पूल"
+  },
+  "agency.standby.callouts": {
+    "teTitle": "తక్షణ పిలుపులు",
+    "hiTitle": "त्वरित कॉलआउट"
+  },
+  "agency.standby.confirmations": {
+    "teTitle": "నిర్ధారణ క్యూ",
+    "hiTitle": "पुष्टिकरण कतार"
+  },
+  "agency.standby.zones": {
+    "teTitle": "హబ్ సిద్ధత",
+    "hiTitle": "हब तैयारी"
+  },
+  "agency.standby.history": {
+    "teTitle": "బదులు సిబ్బంది లాగ్",
+    "hiTitle": "रिप्लेसमेंट लॉग"
+  },
+  "agency.settings.profile": {
+    "teTitle": "ఏజెన్సీ ప్రొఫైల్",
+    "hiTitle": "एजेंसी प्रोफ़ाइल"
+  },
+  "agency.settings.team": {
+    "teTitle": "డిస్పాచర్ యాక్సెస్",
+    "hiTitle": "डिस्पैचर एक्सेस"
+  },
+  "agency.settings.notifications": {
+    "teTitle": "అలర్ట్ నియమాలు",
+    "hiTitle": "अलर्ट नियम"
+  },
+  "agency.settings.templates": {
+    "teTitle": "రోస్టర్ టెంప్లేట్లు",
+    "hiTitle": "रोस्टर टेम्पलेट्स"
+  },
+  "agency.settings.privacy": {
+    "teTitle": "డేటా నిర్వహణ",
+    "hiTitle": "डेटा प्रबंधन"
+  },
+  "agency.settings.sessions": {
+    "teTitle": "నా యాక్టివ్ సెషన్లు",
+    "hiTitle": "मेरे सक्रिय सेशन"
+  },
+  "worker.shift.current": {
+    "teTitle": "నా షిఫ్ట్",
+    "hiTitle": "मेरी शिफ्ट"
+  },
+  "worker.shift.reporting": {
+    "teTitle": "రిపోర్టింగ్ మార్గదర్శి",
+    "hiTitle": "रिपोर्टिंग गाइड"
+  },
+  "worker.shift.captain": {
+    "teTitle": "టీమ్ లీడ్ సంప్రదింపు",
+    "hiTitle": "टीम लीड संपर्क"
+  },
+  "worker.shift.checklist": {
+    "teTitle": "షిఫ్ట్ చెక్‌లిస్ట్",
+    "hiTitle": "शिफ्ट चेकलिस्ट"
+  },
+  "worker.shift.break-timer": {
+    "teTitle": "విరామ లాగ్",
+    "hiTitle": "ब्रेक लॉग"
+  },
+  "worker.shift.summary": {
+    "teTitle": "షిఫ్ట్ సారాంశం",
+    "hiTitle": "शिफ्ट सारांश"
+  },
+  "worker.scan.gate": {
+    "teTitle": "QR స్కాన్ చేయి",
+    "hiTitle": "QR स्कैन करें"
+  },
+  "worker.scan.offline-queue": {
+    "teTitle": "ఆఫ్‌లైన్ రీట్రై క్యూ",
+    "hiTitle": "ऑफ़लाइन रीट्राई कतार"
+  },
+  "worker.scan.receipts": {
+    "teTitle": "స్కాన్ రసీదులు",
+    "hiTitle": "स्कैन रसीदें"
+  },
+  "worker.scan.fallback": {
+    "teTitle": "మాన్యువల్ సహాయ డెస్క్",
+    "hiTitle": "मैनुअल सहायता डेस्क"
+  },
+  "worker.scan.history": {
+    "teTitle": "ఇటీవలి స్కాన్లు",
+    "hiTitle": "हाल के स्कैन"
+  },
+  "worker.scan.tips": {
+    "teTitle": "స్కానర్ మార్గదర్శి",
+    "hiTitle": "स्कैनर गाइड"
+  },
+  "worker.earnings.overview": {
+    "teTitle": "సంపాదన",
+    "hiTitle": "कमाई"
+  },
+  "worker.earnings.statements": {
+    "teTitle": "షిఫ్ట్ స్టేట్‌మెంట్లు",
+    "hiTitle": "शिफ्ट विवरण"
+  },
+  "worker.earnings.overtime": {
+    "teTitle": "ఆమోదించిన ఓవర్‌టైమ్",
+    "hiTitle": "स्वीकृत ओवरटाइम"
+  },
+  "worker.earnings.zero-fee": {
+    "teTitle": "₹0 రుసుము హామీ · నేరుగా బ్యాంక్ DBT",
+    "hiTitle": "₹0 शुल्क गारंटी · सीधा बैंक DBT"
+  },
+  "worker.earnings.status": {
+    "teTitle": "చెల్లింపు ట్రాకర్",
+    "hiTitle": "भुगतान ट्रैकर"
+  },
+  "worker.earnings.history": {
+    "teTitle": "నెలవారీ సారాంశం",
+    "hiTitle": "मासिक सारांश"
+  },
+  "worker.trust.overview": {
+    "teTitle": "నమ్మకం & KYC",
+    "hiTitle": "विश्वास व KYC"
+  },
+  "worker.trust.badges": {
+    "teTitle": "ధృవీకరించిన బ్యాడ్జ్‌లు",
+    "hiTitle": "सत्यापित बैज"
+  },
+  "worker.trust.conduct": {
+    "teTitle": "హక్కులు & ప్రవర్తన",
+    "hiTitle": "अधिकार व आचरण"
+  },
+  "worker.trust.consent": {
+    "teTitle": "గోప్యతా సమ్మతి",
+    "hiTitle": "गोपनीयता सहमति"
+  },
+  "worker.trust.documents": {
+    "teTitle": "ధృవీకరణ స్థితి",
+    "hiTitle": "सत्यापन स्थिति"
+  },
+  "worker.trust.support": {
+    "teTitle": "సహాయం & ఎస్కలేషన్",
+    "hiTitle": "सहायता व एस्केलेशन"
+  },
+  "worker.schedule.offers": {
+    "teTitle": "షిఫ్ట్ ఆఫర్లు",
+    "hiTitle": "शिफ्ट ऑफ़र"
+  },
+  "worker.schedule.upcoming": {
+    "teTitle": "రాబోయే షిఫ్ట్‌లు",
+    "hiTitle": "आगामी शिफ्ट्स"
+  },
+  "worker.schedule.availability": {
+    "teTitle": "నా లభ్యత",
+    "hiTitle": "मेरी उपलब्धता"
+  },
+  "worker.schedule.past": {
+    "teTitle": "పాత షిఫ్ట్‌లు",
+    "hiTitle": "पिछली शिफ्ट्स"
+  },
+  "worker.schedule.reminders": {
+    "teTitle": "రాక రిమైండర్లు",
+    "hiTitle": "आगमन रिमाइंडर"
+  },
+  "worker.schedule.cancellation": {
+    "teTitle": "రద్దు నోటీసు",
+    "hiTitle": "रद्दीकरण सूचना"
+  },
+  "worker.appeals.submit": {
+    "teTitle": "అప్పీల్ సమర్పించండి",
+    "hiTitle": "अपील दर्ज करें"
+  },
+  "worker.appeals.open": {
+    "teTitle": "యాక్టివ్ అప్పీళ్లు",
+    "hiTitle": "सक्रिय अपीलें"
+  },
+  "worker.appeals.resolved": {
+    "teTitle": "పాత ఫలితాలు",
+    "hiTitle": "पिछले निर्णय"
+  },
+  "worker.appeals.evidence": {
+    "teTitle": "ఆధార గమనిక జోడించు",
+    "hiTitle": "साक्ष्य नोट जोड़ें"
+  },
+  "worker.appeals.sla": {
+    "teTitle": "అప్పీల్ టైమ్‌లైన్",
+    "hiTitle": "अपील समयरेखा"
+  },
+  "worker.appeals.rights": {
+    "teTitle": "న్యాయమైన విధానం",
+    "hiTitle": "निष्पक्षता नीति"
+  },
+  "worker.safety.report": {
+    "teTitle": "భద్రతా నివేదిక",
+    "hiTitle": "सुरक्षा रिपोर्ट"
+  },
+  "worker.safety.emergency": {
+    "teTitle": "అత్యవసర సంప్రదింపులు",
+    "hiTitle": "आपातकालीन संपर्क"
+  },
+  "worker.safety.guidelines": {
+    "teTitle": "వేదిక భద్రతా నియమాలు",
+    "hiTitle": "वेन्यू सुरक्षा नियम"
+  },
+  "worker.safety.respect": {
+    "teTitle": "గౌరవ నియమావళి",
+    "hiTitle": "गरिमा चार्टर"
+  },
+  "worker.safety.check-in": {
+    "teTitle": "సురక్షిత రాక గమనిక",
+    "hiTitle": "सुरक्षित आगमन नोट"
+  },
+  "worker.safety.training": {
+    "teTitle": "త్వరిత పునశ్చరణ",
+    "hiTitle": "त्वरित पुनरावृत्ति"
+  },
+  "worker.account.language": {
+    "teTitle": "భాష ఎంపిక",
+    "hiTitle": "भाषा विकल्प"
+  },
+  "worker.account.profile": {
+    "teTitle": "పని ప్రొఫైల్",
+    "hiTitle": "कार्य प्रोफ़ाइल"
+  },
+  "worker.account.notifications": {
+    "teTitle": "అలర్ట్ సెట్టింగ్స్",
+    "hiTitle": "अलर्ट सेटिंग्स"
+  },
+  "worker.account.data-copy": {
+    "teTitle": "నా డేటా సారాంశం",
+    "hiTitle": "मेरा डेटा सारांश"
+  },
+  "worker.account.devices": {
+    "teTitle": "సైన్ ఇన్ చేసిన పరికరాలు",
+    "hiTitle": "साइन-इन किए गए डिवाइस"
+  },
+  "worker.account.help": {
+    "teTitle": "తరచుగా అడిగే ప్రశ్నలు & సహాయం",
+    "hiTitle": "सहायता व प्रश्न (FAQ)"
+  },
+  "public.overview.home": {
+    "teTitle": "ప్లాట్‌ఫారమ్ హోమ్",
+    "hiTitle": "प्लेटफ़ॉर्म होम"
+  },
+  "public.overview.how-it-works": {
+    "teTitle": "ఇది ఎలా పనిచేస్తుంది",
+    "hiTitle": "यह कैसे काम करता है"
+  },
+  "public.overview.cities": {
+    "teTitle": "కార్యకలాప నగరాలు",
+    "hiTitle": "संचालन शहर"
+  },
+  "public.overview.roles": {
+    "teTitle": "పాత్రల కేటలాగ్",
+    "hiTitle": "भूमिका सूची"
+  },
+  "public.overview.zero-fee": {
+    "teTitle": "₹0 వర్కర్ రుసుము ప్రతిజ్ఞ",
+    "hiTitle": "₹0 वर्कर शुल्क संकल्प"
+  },
+  "public.hotels.overview": {
+    "teTitle": "హోటల్ కార్యకలాపాలు",
+    "hiTitle": "होटल संचालन"
+  },
+  "public.hotels.qr-gate": {
+    "teTitle": "QR గేట్ ధృవీకరణ",
+    "hiTitle": "QR गेट सत्यापन"
+  },
+  "public.hotels.reconciliation": {
+    "teTitle": "షిఫ్ట్ రికన్సిలియేషన్",
+    "hiTitle": "शिफ्ट मिलान"
+  },
+  "public.hotels.chains": {
+    "teTitle": "బహుళ-ప్రాపర్టీ గ్రూపులు",
+    "hiTitle": "मल्टी-प्रॉपर्टी समूह"
+  },
+  "public.hotels.demo": {
+    "teTitle": "డెమో వాక్‌త్రూ కోరండి",
+    "hiTitle": "वॉकथ्रू का अनुरोध करें"
+  },
+  "public.agencies.overview": {
+    "teTitle": "ఏజెన్సీ డిస్పాచ్",
+    "hiTitle": "एजेंसी डिस्पैच"
+  },
+  "public.agencies.csv": {
+    "teTitle": "బల్క్ రోస్టర్ ఆన్‌బోర్డింగ్",
+    "hiTitle": "बल्क रोस्टर ऑनबोर्डिंग"
+  },
+  "public.agencies.replacements": {
+    "teTitle": "నాన్-డిస్ట్రక్టివ్ మార్పులు",
+    "hiTitle": "नॉन-डिस्ट्रक्टिव बदलाव"
+  },
+  "public.agencies.settlements": {
+    "teTitle": "స్పష్టమైన సెటిల్మెంట్లు",
+    "hiTitle": "स्पष्ट सेटलमेंट"
+  },
+  "public.agencies.apply": {
+    "teTitle": "భాగస్వామి దరఖాస్తు",
+    "hiTitle": "पार्टनर आवेदन"
+  },
+  "public.workers.overview": {
+    "teTitle": "వర్కర్ ప్రథమం",
+    "hiTitle": "वर्कर प्रथम"
+  },
+  "public.workers.safety": {
+    "teTitle": "సురక్షిత పని నియమావళి",
+    "hiTitle": "सुरक्षित कार्य चार्टर"
+  },
+  "public.workers.appeals": {
+    "teTitle": "న్యాయమైన అప్పీళ్లు",
+    "hiTitle": "निष्पक्ष अपीलें"
+  },
+  "public.workers.privacy": {
+    "teTitle": "గోప్యతా హామీ",
+    "hiTitle": "गोपनीयता वादा"
+  },
+  "public.workers.guides": {
+    "teTitle": "మొబైల్ షిఫ్ట్ గైడ్",
+    "hiTitle": "मोबाइल शिफ्ट गाइड"
+  },
+  "public.security.architecture": {
+    "teTitle": "భద్రతా ఆర్కిటెక్చర్",
+    "hiTitle": "सुरक्षा आर्किटेक्चर"
+  },
+  "public.security.dpdp": {
+    "teTitle": "DPDP గోప్యతా నోటీసు",
+    "hiTitle": "DPDP गोपनीयता सूचना"
+  },
+  "public.security.audit": {
+    "teTitle": "ఆడిట్ సామర్థ్యం",
+    "hiTitle": "ऑडिट योग्यता"
+  },
+  "public.security.disclosures": {
+    "teTitle": "లోపాల వెల్లడి విధానం",
+    "hiTitle": "सुरक्षा खामी प्रकटीकरण"
+  },
+  "public.security.terms": {
+    "teTitle": "సేవా నిబంధనలు",
+    "hiTitle": "सेवा की शर्तें"
+  },
+  "public.pricing.overview": {
+    "teTitle": "రుసుము పారదర్శకత",
+    "hiTitle": "शुल्क पारदर्शिता"
+  },
+  "public.pricing.gst": {
+    "teTitle": "GST ఇన్‌వాయిసింగ్",
+    "hiTitle": "GST इनवॉइसिंग"
+  },
+  "public.pricing.enterprise": {
+    "teTitle": "ఎంటర్‌ప్రైజ్ వాల్యూమ్‌లు",
+    "hiTitle": "एंटरप्राइज़ वॉल्यूम"
+  },
+  "public.pricing.faq": {
+    "teTitle": "బిల్లింగ్ FAQ",
+    "hiTitle": "बिलिंग FAQ"
+  },
+  "public.access.sign-in": {
+    "teTitle": "సైన్ ఇన్",
+    "hiTitle": "साइन इन"
+  },
+  "public.access.invite": {
+    "teTitle": "ఆహ్వానాన్ని అంగీకరించండి",
+    "hiTitle": "आमंत्रण स्वीकार करें"
+  },
+  "public.access.support": {
+    "teTitle": "సపోర్ట్ డెస్క్",
+    "hiTitle": "सपोर्ट डेस्क"
+  },
+  "public.access.status": {
+    "teTitle": "సేవా లభ్యత",
+    "hiTitle": "सेवा उपलब्धता"
+  }
+}

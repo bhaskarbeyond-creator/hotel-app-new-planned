@@ -6,6 +6,15 @@ import {paiseSchema} from '../src/navigation/waveC/contracts';
 import {BATCH2_QUEUE_FIELDS,BATCH2_TABLE_INPUTS} from '../src/navigation/waveC/batch2Contracts';
 // [V4-WIRE-T13] shared pagination bounds (25 default / 100 max, value-identical)
 import {DEFAULT_PAGINATION_LIMIT,MAX_PAGINATION_LIMIT} from './v4WiredRequestSchemas';
+// [V4-WIRE-T14] value-identical shared constants from STANDALONE_LIBRARY modules (no contract change):
+//   k-anonymity floor 5, queue page bounds 1..100, keyset cursor cap 256 bytes, lowercase SHA-256 hex,
+//   ISO invoice date, bulk batch cap 100.
+import {M3_K_ANONYMITY_MIN} from './v4ScheduledExportPackager';
+import {MIN_PAGE_LIMIT,MAX_PAGE_LIMIT} from './v4ApprovalQueueCursorCodec';
+import {MAX_KEYSET_CURSOR_BYTES} from './v4DbSecurityGuards';
+import {SHA256_LOWER_HEX_RE} from './v4DisputeEvidencePackVerifier';
+import {INVOICE_DATE_REGEX} from './v4StatutoryReturnFormatter';
+import {MAX_BULK_BATCH_SIZE} from './v4BulkOpsAuditContract';
 
 const P='atithi_product_v1.';
 export interface Batch2Violation {readonly code:string;readonly field:string;readonly zoneId:string;readonly message:string;}
@@ -63,8 +72,9 @@ export const batch2Metrics:Record<string,{sql:string;mode:'count'|'ratio'|'money
  'worker.earnings.history':{sql:`SELECT count(DISTINCT booking_id)::int AS cohort,count(DISTINCT booking_id)::text AS n FROM ${P}finance_worker_pay_terms WHERE worker_id=$1`,mode:'count'},
 };
 const groupedMetricIds=['admin.command.city-board','admin.reports.board-pack','buyer.analytics.spend','buyer.analytics.role-mix','buyer.agencies.scorecards'] as const;
-function countBand(n:bigint,cohort:number){return cohort===0?'UNKNOWN':cohort<5||n<5n?'SUPPRESSED':n<10n?'5-9':n<20n?'10-19':'20+';}
-function ratioBand(n:bigint,d:bigint,cohort:number){if(cohort===0)return 'UNKNOWN';if(cohort<5||d<5n||n<5n||d-n<5n)return 'SUPPRESSED';const pct=n*100n/d;return pct<25n?'0-24%':pct<50n?'25-49%':pct<75n?'50-74%':'75-100%';}
+const K_FLOOR_BIG=BigInt(M3_K_ANONYMITY_MIN);
+function countBand(n:bigint,cohort:number){return cohort===0?'UNKNOWN':cohort<M3_K_ANONYMITY_MIN||n<K_FLOOR_BIG?'SUPPRESSED':n<10n?'5-9':n<20n?'10-19':'20+';}
+function ratioBand(n:bigint,d:bigint,cohort:number){if(cohort===0)return 'UNKNOWN';if(cohort<M3_K_ANONYMITY_MIN||d<K_FLOOR_BIG||n<K_FLOOR_BIG||d-n<K_FLOOR_BIG)return 'SUPPRESSED';const pct=n*100n/d;return pct<25n?'0-24%':pct<50n?'25-49%':pct<75n?'50-74%':'75-100%';}
 export async function readBatch2GroupedMetric(db:PoolClient,id:string,actor:string){
  if(!(groupedMetricIds as readonly string[]).includes(id))return undefined;
  let buckets:{label:string;band:string}[]=[];
@@ -76,7 +86,7 @@ export async function readBatch2GroupedMetric(db:PoolClient,id:string,actor:stri
   for(const [label,metric] of [['FILL_RATE','admin.reports.fill-rate'],['ATTENDANCE_SLA','admin.reports.attendance-sla'],['DISPUTE_RATIO','admin.reports.dispute-ratios']] as const){const m=await readBatch2Metric(db,metric,actor);if(m)buckets.push({label,band:m.band});}
  }else if(id==='buyer.analytics.spend'){
   const q=(await db.query(`SELECT count(DISTINCT booking_id)::int AS cohort,coalesce(sum(total_paise),0)::text AS n FROM ${P}gst_invoices WHERE org_user_id=$1 AND issue_date>=current_date-30`,[actor])).rows[0];
-  const n=BigInt(q.n);buckets=[{label:'ACTUAL_INVOICED',band:q.cohort===0?'UNKNOWN':q.cohort<5?'SUPPRESSED':n<1000000n?'INR_LT_10K':n<10000000n?'INR_10K_100K':n<100000000n?'INR_100K_1M':'INR_GE_1M'},{label:'BUDGET',band:'UNKNOWN'}];
+  const n=BigInt(q.n);buckets=[{label:'ACTUAL_INVOICED',band:q.cohort===0?'UNKNOWN':q.cohort<M3_K_ANONYMITY_MIN?'SUPPRESSED':n<1000000n?'INR_LT_10K':n<10000000n?'INR_10K_100K':n<100000000n?'INR_100K_1M':'INR_GE_1M'},{label:'BUDGET',band:'UNKNOWN'}];
  }else if(id==='buyer.analytics.role-mix'){
   const q=await db.query(`SELECT b.role_code AS label,count(DISTINCT a.worker_id)::int AS cohort,coalesce(sum(extract(epoch FROM (a.scheduled_end_at-a.scheduled_start_at)))/3600,0)::bigint::text AS n FROM ${P}assignments a JOIN ${P}bookings b ON (b.tenant_id,b.id)=(a.tenant_id,a.booking_id) WHERE b.buyer_user_id=$1 AND a.status='ACCEPTED' AND b.ends_at>=now()-interval '30 days' AND b.status='CLOSED' AND b.role_code ~ '^[A-Z_]{2,40}$' AND a.scheduled_start_at IS NOT NULL AND a.scheduled_end_at>=a.scheduled_start_at GROUP BY b.role_code ORDER BY b.role_code LIMIT 100`,[actor]);
   buckets=q.rows.map(r=>({label:r.label,band:countBand(BigInt(r.n),r.cohort)}));
@@ -91,9 +101,9 @@ export async function readBatch2Metric(db:PoolClient,id:string,actor:string):Pro
  const spec=batch2Metrics[id];if(!spec)return undefined;
  const r=(await db.query(spec.sql,[actor])).rows[0];const n=BigInt(r.n),cohort=r.cohort;
  let band='UNKNOWN';
- if(cohort>0&&cohort<5)band='SUPPRESSED';
- else if(cohort>=5){if(spec.mode==='ratio'){const d=BigInt(r.denominator);if(d>=5n&&n>=5n&&d-n>=5n){const pct=n*100n/d;band=pct<25n?'0-24%':pct<50n?'25-49%':pct<75n?'50-74%':'75-100%';}else band='SUPPRESSED';}
- else band=n<5n?'SUPPRESSED':n<10n?'5-9':n<20n?'10-19':'20+';}
+ if(cohort>0&&cohort<M3_K_ANONYMITY_MIN)band='SUPPRESSED';
+ else if(cohort>=M3_K_ANONYMITY_MIN){if(spec.mode==='ratio'){const d=BigInt(r.denominator);if(d>=K_FLOOR_BIG&&n>=K_FLOOR_BIG&&d-n>=K_FLOOR_BIG){const pct=n*100n/d;band=pct<25n?'0-24%':pct<50n?'25-49%':pct<75n?'50-74%':'75-100%';}else band='SUPPRESSED';}
+ else band=n<K_FLOOR_BIG?'SUPPRESSED':n<10n?'5-9':n<20n?'10-19':'20+';}
  return {band,asOf:new Date().toISOString()};
 }
 
@@ -142,6 +152,7 @@ export function encodeQueueCursor(pgTimestampText: string, proposalId: string): 
 }
 
 export function decodeQueueCursor(raw: string): { t: string; i: string } {
+  if (Buffer.byteLength(raw, 'utf8') > MAX_KEYSET_CURSOR_BYTES) return fail(422, 'INVALID_CURSOR');
   let parsed: unknown;
   try {
     parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
@@ -166,7 +177,7 @@ function parseQueuePageSize(raw: string | null | undefined): number {
   if (raw === null || raw === undefined) return QUEUE_PAGE_DEFAULT;
   if (!/^[1-9]\d{0,2}$/.test(raw)) return fail(422, 'INVALID_LIMIT');
   const n = Number(raw);
-  if (n < 1 || n > QUEUE_PAGE_MAX) return fail(422, 'INVALID_LIMIT');
+  if (n < MIN_PAGE_LIMIT || n > QUEUE_PAGE_MAX) return fail(422, 'INVALID_LIMIT');
   return n;
 }
 
@@ -175,7 +186,7 @@ function parseQueuePageSize(raw: string | null | undefined): number {
 const QUEUE_SELECT_SQL = `SELECT p.id,coalesce(d.version,1) AS version,p.maker_id=$1 AS "makerIsCurrentUser",p.reason AS description,coalesce(d.decision,'PENDING') AS status,p.target_id AS "disputeRef",d.reason,p.prior_value AS "priorValue",p.requested_value AS "requestedValue",p.amount_paise::text AS amount_paise,p.created_at::text AS "_cat",to_char(p.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "proposedAt",to_char(d.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "decidedAt",d.intent_digest AS "intentDigest",to_char(g.issued_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "mfaIssuedAt",to_char(g.expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "mfaExpiresAt",to_char(g.consumed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "mfaConsumedAt" FROM ${P}wave_c_review_proposals p LEFT JOIN ${P}wave_c_review_decisions d ON (d.tenant_id,d.proposal_id)=(p.tenant_id,p.id) LEFT JOIN ${P}admin_step_up_grants g ON (g.tenant_id,g.token_digest)=(d.tenant_id,d.grant_hash) WHERE p.destination_id=$2 AND (p.surface='ADMIN' OR p.property_id=(SELECT property_id FROM ${P}users WHERE id=$1))`;
 const QUEUE_ORDER_SQL = ' ORDER BY p.created_at DESC,p.id DESC';
 const QUEUE_CURSOR_SQL = ' AND (p.created_at,p.id)<($3::timestamptz,$4::uuid)';
-const QUEUE_LEGACY_LIMIT_SQL = ' LIMIT 100';
+const QUEUE_LEGACY_LIMIT_SQL = ` LIMIT ${MAX_PAGE_LIMIT}`;
 const QUEUE_LIMIT_NO_CURSOR_SQL = ' LIMIT $3';
 const QUEUE_LIMIT_WITH_CURSOR_SQL = ' LIMIT $5';
 
@@ -307,7 +318,7 @@ export async function batch2Intake(db:PoolClient,c:WaveCContract,actor:string,te
   await db.query(`INSERT INTO ${P}wave_c_booking_checks(tenant_id,id,booking_id,actor_id,check_kind,outcome,note) VALUES($1,$2,$3,$4,$5,$6,$7)`,[tenant,subject,booking,actor,kind,choice(p.checkOutcome,['PASS','FAIL','NOT_READY']),safe(p.safeSummary)]);return 'LOGGED';
  }
  if(['buyer.disputes.appeals','agency.disputes.evidence','worker.appeals.evidence'].includes(id)){
-  const target=ref(p.recordRef),digest=String(p.evidenceDigest),summary=safe(p.safeSummary);if(!/^[0-9a-f]{64}$/.test(digest))return fail(422,'INVALID_DIGEST');
+  const target=ref(p.recordRef),digest=String(p.evidenceDigest),summary=safe(p.safeSummary);if(!SHA256_LOWER_HEX_RE.test(digest))return fail(422,'INVALID_DIGEST');
   const worker=c.surface==='WORKER';
   const sql=worker?`SELECT 1 FROM ${P}worker_appeals WHERE id=$2 AND worker_user_id=$1 AND status IN ('SUBMITTED','UNDER_REVIEW')`:`SELECT 1 FROM ${P}dispute_cases t WHERE id=$2 AND status IN ('OPEN','UNDER_REVIEW','ARBITRATION') AND (${c.surface==='BUYER'?`t.opened_by_user_id=$1 OR ${scopedBooking}`:`t.opened_by_user_id=$1 OR ${agentBooking}`})`;
   if(!(await db.query(sql,[actor,target])).rowCount)return fail(404,'NOT_FOUND');
@@ -329,14 +340,14 @@ export async function batch2Intake(db:PoolClient,c:WaveCContract,actor:string,te
  }
  if(id==='agency.settlements.exports'){
   const from=String(p.fromDate),to=String(p.toDate);
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||to<from||Date.parse(to)-Date.parse(from)>92*86400000)return fail(422,'INVALID_EXPORT_WINDOW');
+  if(!INVOICE_DATE_REGEX.test(from)||!INVOICE_DATE_REGEX.test(to)||to<from||Date.parse(to)-Date.parse(from)>92*86400000)return fail(422,'INVALID_EXPORT_WINDOW');
   const rows=(await db.query(`SELECT id,issue_date::text AS date,taxable_paise::text AS taxable,gst_paise::text AS tax,total_paise::text AS total FROM ${P}gst_invoices WHERE org_user_id=$1 AND issue_date BETWEEN $2::date AND $3::date ORDER BY issue_date,id LIMIT 501`,[actor,from,to])).rows;
   if(rows.length>500)return fail(422,'EXPORT_WINDOW_TOO_LARGE');
   const csv='invoice_ref,issue_date,taxable_paise,gst_paise,total_paise\n'+rows.map(r=>[r.id,r.date,r.taxable,r.tax,r.total].join(',')).join('\n')+'\n';
   await db.query(`INSERT INTO ${P}wave_c_settlement_exports(tenant_id,id,agency_id,from_date,to_date,row_count,csv_body,digest_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[tenant,subject,actor,from,to,rows.length,csv,createHash('sha256').update(csv).digest('hex')]);return 'SAVED';
  }
  if(id==='agency.crew.csv-import'){
-  const csv=String(p.rosterCsv);const rows=csv.trim().split(/\r?\n/);if(rows.length>100||rows.length<1)return fail(422,'INVALID_ROSTER_SIZE');
+  const csv=String(p.rosterCsv);const rows=csv.trim().split(/\r?\n/);if(rows.length>MAX_BULK_BATCH_SIZE||rows.length<1)return fail(422,'INVALID_ROSTER_SIZE');
   const seen=new Set<string>();await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['wave-c-roster:'+tenant+':'+actor]);
   for(const line of rows){const match=line.match(/^([A-Z]{2,4}-[A-F0-9]{4,6}),(BANQUET_SERVER|STEWARD|KITCHEN_HELPER|HOUSEKEEPING|CAPTAIN),([1-9][0-9]{0,2})$/);
    if(!match||seen.has(match[1]))return fail(422,'INVALID_MASKED_ROSTER_ROW');seen.add(match[1]);
