@@ -638,6 +638,7 @@ jobs:
             server/waveCCanonicalEffectsB.pg16.test.ts \
             server/waveCCanonicalEffectsBApi.pg16.test.ts \
             server/symmetricSessionRevocation.pg16.test.ts \
+            server/v4PendingAgencyApi.pg16.test.ts \
             server/packB3Hardening.test.ts; do
             if [ ! -f "$suite" ]; then
               echo "FAIL: required owner suite missing: $suite"
