@@ -70,7 +70,7 @@ jobs:
           for f in /tmp/verify-*.log; do
             if grep -qE '^# (skipped|todo) [1-9]' "$f"; then
               echo "FAIL: silent skip/todo detected in $f"
-              grep -E '^# (tests|pass|fail|skipped|todo)' "$f" || true
+              grep -E '^# (tests|pass|fail|skipped|todo)' "$f" | cat
               exit 1
             fi
             if [ -f scripts/check-silent-skips.mjs ]; then
@@ -628,7 +628,7 @@ jobs:
           for f in /tmp/pg-step8-*.log; do
             if grep -qE '^# (skipped|todo) [1-9]' "$f"; then
               echo "FAIL: silent skip/todo detected while PG16 is active in $f"
-              grep -E '^# (tests|pass|fail|skipped|todo)' "$f" || true
+              grep -E '^# (tests|pass|fail|skipped|todo)' "$f" | cat
               exit 1
             fi
             if [ -f scripts/check-silent-skips.mjs ]; then
@@ -665,7 +665,7 @@ jobs:
           for f in /tmp/pg-step8-owner-*.log; do
             if grep -qE '^# (skipped|todo) [1-9]' "$f"; then
               echo "FAIL: silent skip/todo detected in owner step: $f"
-              grep -E '^# (tests|pass|fail|skipped|todo)' "$f" || true
+              grep -E '^# (tests|pass|fail|skipped|todo)' "$f" | cat
               exit 1
             fi
           done

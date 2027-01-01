@@ -680,8 +680,11 @@ export function createAtithiOpsRequestListener(config?: ServerConfig): AtithiOps
   const requestListener: http.RequestListener = async (req, res) => {
     if (!applyV4RuntimeGuards(req, res)) return;
     const startMs = Date.now();
-    // H-09: Use a single server-generated UUID for both X-Request-Id response header and logger reqId
-    const reqId = String(res.getHeader('X-Request-Id') ?? crypto.randomUUID());
+    // H-09: Use a single server-generated UUID for both X-Request-Id response header and logger reqId.
+    // Never trust the untrusted inbound X-Request-Id header: always mint a fresh UUID so client-supplied
+    // identifiers cannot leak into logs or responses (the guard's safe-echo is overridden here).
+    const reqId = crypto.randomUUID();
+    res.setHeader('X-Request-Id', reqId);
     const method = req.method ?? 'GET';
     const rawUrl = req.url ?? '/';
     let url = '/';

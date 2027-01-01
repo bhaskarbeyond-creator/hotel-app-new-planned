@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import Papa from 'papaparse';
 import { deriveVenueCoverageBand } from './attendanceCoverageApi';
@@ -16,7 +17,9 @@ type LocaleCode = 'en' | 'te' | 'hi' | 'ta' | 'kn';
 async function loadOptionalModule(relPath: string): Promise<Record<string, unknown> | null> {
   const fullPath = path.join(ROOT, relPath);
   if (!fs.existsSync(fullPath)) return null;
-  return (await import(fullPath)) as Record<string, unknown>;
+  // Windows-safe dynamic import: filesystem paths are not valid ESM URLs
+  // (ERR_UNSUPPORTED_ESM_URL_SCHEME on `C:\...`), so convert to a file:// URL.
+  return (await import(pathToFileURL(fullPath).href)) as Record<string, unknown>;
 }
 
 /**

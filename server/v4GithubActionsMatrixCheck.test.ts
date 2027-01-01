@@ -186,7 +186,8 @@ test('7. Audits real .github/workflows/ci.yml on disk and surfaces current psql/
 
   assert.equal(repoBaseline.ok, true, JSON.stringify(repoBaseline.violations));
   assert.deepEqual(repoBaseline.missingJobs, []);
-  assert.deepEqual(repoBaseline.postgresImages, ['postgres:16']);
+  // Real ci.yml pins the stricter patch-level image postgres:16.16 (16 family, never latest).
+  assert.deepEqual(repoBaseline.postgresImages, ['postgres:16.16']);
   assert.equal(repoBaseline.migrationProfile.hasForwardMigrate, true);
   assert.equal(repoBaseline.migrationProfile.hasDoubleApply, true);
   assert.equal(repoBaseline.migrationProfile.hasRollback, true);

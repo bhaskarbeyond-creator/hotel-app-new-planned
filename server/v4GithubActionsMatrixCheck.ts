@@ -466,8 +466,15 @@ export function inspectGithubActionsMatrix(
       const kvMatch = rawLine.match(KEY_VALUE_SECRET_RE);
       if (kvMatch) {
         const val = unquoteYamlScalar(kvMatch[1]);
+        // PostgreSQL URLs embed the password inline; extract it before the
+        // dummy-value allow-list so CI test passwords inside a connection
+        // URL are still recognised as safe.
+        const urlUserinfo = val.match(/^[a-z][a-z0-9+.-]*:\/\/(?:[^:\/@]*):([^@\/]*)@/i);
+        const urlPassword = urlUserinfo?.[1];
         const isAllowedDummy =
-          SAFE_TEST_DUMMY_PASSWORD_VALUES.has(val) ||
+          (urlPassword !== undefined
+            ? SAFE_TEST_DUMMY_PASSWORD_VALUES.has(urlPassword)
+            : SAFE_TEST_DUMMY_PASSWORD_VALUES.has(val)) ||
           /^\$\{\{/.test(val) ||
           val.length === 0;
         if (!isAllowedDummy) {
