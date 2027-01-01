@@ -165,10 +165,17 @@ test('2. Statutory legal-hold partial erasure preserves pseudonymized GST/EPFO/t
         retentionYears: 8,
         pseudonymizedRef: 'epfo-pseudo-ledger-991b',
       },
+      {
+        category: 'PAYROLL_SETTLEMENT_LEDGER',
+        statutoryAct: 'Payment of Wages Act 1936',
+        retentionYears: 3,
+        pseudonymizedRef: 'payroll-pseudo-ledger-991c',
+      },
     ],
   });
   assert.equal(legalHoldDone.state, 'LEGAL_HOLD_PARTIAL');
-  assert.equal(legalHoldDone.statutoryLedgersRetained.length, 2);
+  // Every declared statutory hold category must be retained (GST, EPFO/ESIC, payroll).
+  assert.equal(legalHoldDone.statutoryLedgersRetained.length, 3);
   assert.equal(verifyDsarReceiptHash(legalHoldDone), true);
 });
 
@@ -483,3 +490,111 @@ test('10. Rejects malformed timestamps, short/empty identifiers, invalid types, 
 
   assert.equal(verifyDsarReceiptHash({ ...valid, subjectPseudoId: 'subj-other' }), false);
 });
+
+test('11. [DSAR-AUDIT] Tampered current record is refused (never re-sealed), idempotent replay binds requestId, strict ISO timestamps', () => {
+  const sub = submitDsarRequest({
+    requestId: 'dsar-audit-011',
+    idempotencyKey: 'idem-audit-011',
+    tenantId: 'ten-blr-01',
+    subjectPseudoId: 'subj-pseudo-111',
+    requestType: 'ACCESS',
+    maker: WORKER_MAKER,
+    summaryNote: 'Requesting a copy of my data.',
+    submittedAtIso: '2027-01-01T10:00:00.000Z',
+  });
+
+  // D1: a record whose content was altered after sealing cannot be transitioned (receipt no longer matches).
+  const tampered = { ...sub.record, subjectPseudoId: 'subj-pseudo-OTHER' };
+  assert.throws(
+    () =>
+      transitionDsarWorkflow(tampered, {
+        targetState: 'IDENTITY_PENDING',
+        checker: ADMIN_CHECKER,
+        transitionedAtIso: '2027-01-01T10:05:00.000Z',
+        reasonNote: 'verify identity',
+      }),
+    (err: unknown) => err instanceof DsarWorkflowError && err.code === 'RECEIPT_INTEGRITY_FAILED',
+  );
+
+  // D3: replaying the same idempotency key with a different requestId is a conflict, not a silent replay.
+  const registry = new Map<string, ReturnType<typeof submitDsarRequest>['record']>();
+  submitDsarRequest(
+    {
+      requestId: 'dsar-audit-011a',
+      idempotencyKey: 'idem-audit-011a',
+      tenantId: 'ten-blr-01',
+      subjectPseudoId: 'subj-pseudo-112',
+      requestType: 'ACCESS',
+      maker: WORKER_MAKER,
+      summaryNote: 'Requesting a copy of my data.',
+      submittedAtIso: '2027-01-01T10:00:00.000Z',
+    },
+    registry,
+  );
+  assert.throws(
+    () =>
+      submitDsarRequest(
+        {
+          requestId: 'dsar-audit-011b',
+          idempotencyKey: 'idem-audit-011a',
+          tenantId: 'ten-blr-01',
+          subjectPseudoId: 'subj-pseudo-112',
+          requestType: 'ACCESS',
+          maker: WORKER_MAKER,
+          summaryNote: 'Requesting a copy of my data.',
+          submittedAtIso: '2027-01-01T10:00:00.000Z',
+        },
+        registry,
+      ),
+    (err: unknown) => err instanceof DsarWorkflowError && err.code === 'IDEMPOTENCY_CONFLICT',
+  );
+
+  // D4: non-ISO timestamp strings that Date.parse would accept are rejected.
+  for (const bad of ['1', 'March 1 2027', '2027-01-01', '2027-01-01 10:00:00']) {
+    assert.throws(
+      () =>
+        submitDsarRequest({
+          requestId: 'dsar-audit-011c',
+          idempotencyKey: 'idem-audit-011c',
+          tenantId: 'ten-blr-01',
+          subjectPseudoId: 'subj-pseudo-113',
+          requestType: 'ACCESS',
+          maker: WORKER_MAKER,
+          summaryNote: 'Requesting a copy of my data.',
+          submittedAtIso: bad,
+        }),
+      (err: unknown) => err instanceof DsarWorkflowError && err.code === 'MALFORMED_INPUT',
+      `submittedAtIso '${bad}' must be rejected`,
+    );
+  }
+});
+
+test('12. [DSAR-AUDIT] LEGAL_HOLD_PARTIAL must retain a ledger for EVERY declared statutory hold category', () => {
+  const sub = submitDsarRequest({
+    requestId: 'dsar-audit-012',
+    idempotencyKey: 'idem-audit-012',
+    tenantId: 'ten-blr-01',
+    subjectPseudoId: 'subj-pseudo-121',
+    requestType: 'ERASURE',
+    maker: WORKER_MAKER,
+    summaryNote: 'Erasure with GST and TDS holds.',
+    statutoryHoldCategories: ['GST_INVOICE_LEDGER', 'TDS_TAX_LEDGER'],
+    submittedAtIso: '2027-01-01T10:00:00.000Z',
+  });
+  const proc = advanceToProcessing(sub.record);
+  assert.throws(
+    () =>
+      transitionDsarWorkflow(proc, {
+        targetState: 'LEGAL_HOLD_PARTIAL',
+        checker: ADMIN_CHECKER,
+        transitionedAtIso: '2027-01-01T10:06:00.000Z',
+        reasonNote: 'Partial hold, TDS only.',
+        redactedPiiCategories: ALL_REDACTABLE_PII_CATEGORIES,
+        statutoryLedgers: [
+          { category: 'TDS_TAX_LEDGER', statutoryAct: 'Income Tax Act 1961', retentionYears: 8, pseudonymizedRef: 'tds-pseudo-1' },
+        ],
+      }),
+    (err: unknown) => err instanceof DsarWorkflowError && err.code === 'STATUTORY_RETENTION_REQUIRES_LEGAL_HOLD' && /GST_INVOICE_LEDGER/.test(err.message),
+  );
+});
+

@@ -57,6 +57,14 @@ export const RETENTION_CLASS_POLICIES = {
 
 export type RetentionClass = keyof typeof RETENTION_CLASS_POLICIES;
 
+/**
+ * Own-property lookup only. The `in` operator is true for inherited keys ('constructor', 'toString', '__proto__'),
+ * which previously let a forged retentionClass skip the retention window AND the 8y legal-hold lock (fail-open).
+ */
+export function isRetentionClass(value: unknown): value is RetentionClass {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(RETENTION_CLASS_POLICIES, value);
+}
+
 export type ArchivalBlockCode =
   | 'INVALID_PARTITION_NAME'
   | 'INVALID_IDENTIFIER'
@@ -149,6 +157,13 @@ export function validatePgIdentifier(raw: unknown, label = 'identifier'): { ok: 
   return { ok: true, value: raw };
 }
 
+/** WORM URI must match the scheme/bucket/key pattern AND have no empty, '.', or '..' key segments. */
+function isSafeWormUri(uri: string): boolean {
+  if (!WORM_URI_RE.test(uri)) return false;
+  const keySegments = uri.replace(/^(?:s3|gs):\/\/[^/]+\//, '').split('/');
+  return keySegments.every((seg) => seg.length > 0 && seg !== '.' && seg !== '..');
+}
+
 export function parseStrictPartitionName(
   partitionName: unknown,
   expectedBaseTable?: string
@@ -210,7 +225,7 @@ export function generateChildPartitionDdl(spec: ChildPartitionSpec): GeneratedPa
   const tenantColCheck = validatePgIdentifier(spec.tenantColumn ?? 'tenant_id', 'tenantColumn');
   if (!tenantColCheck.ok) throw new Error(tenantColCheck.error);
 
-  if (!(spec.retentionClass in RETENTION_CLASS_POLICIES)) {
+  if (!isRetentionClass(spec.retentionClass)) {
     throw new Error(`Unsupported retentionClass "${String(spec.retentionClass)}"`);
   }
   if (!Number.isInteger(spec.year) || spec.year < 2020 || spec.year > 2100) {
@@ -284,13 +299,12 @@ export function evaluatePartitionDropSafety(plan: PartitionDropPlan): PartitionD
     reasons.push(partCheck.error);
   }
 
-  const hasValidRetentionClass =
-    typeof plan.retentionClass === 'string' && plan.retentionClass in RETENTION_CLASS_POLICIES;
+  const hasValidRetentionClass = isRetentionClass(plan.retentionClass);
   if (!hasValidRetentionClass) {
     blockCodes.push('INVALID_RETENTION_CLASS');
     reasons.push(`Unsupported retentionClass "${String(plan.retentionClass)}"`);
   }
-  const policy = hasValidRetentionClass ? RETENTION_CLASS_POLICIES[plan.retentionClass] : null;
+  const policy = hasValidRetentionClass ? RETENTION_CLASS_POLICIES[plan.retentionClass as RetentionClass] : null;
 
   const endMs = parseStrictIsoMs(plan.partitionEndIso);
   const evalMs = parseStrictIsoMs(plan.evaluatedAtIso);
@@ -323,7 +337,7 @@ export function evaluatePartitionDropSafety(plan: PartitionDropPlan): PartitionD
     blockCodes.push('MISSING_ARCHIVE_CHECKSUM');
     reasons.push('Verified 64-hex SHA-256 archive manifest checksum is required before partition drop');
   }
-  if (typeof plan.archiveWormUri !== 'string' || !WORM_URI_RE.test(plan.archiveWormUri)) {
+  if (typeof plan.archiveWormUri !== 'string' || !isSafeWormUri(plan.archiveWormUri)) {
     blockCodes.push('MISSING_WORM_STORAGE_URI');
     reasons.push('Valid WORM archive URI (s3:// or gs://) is required');
   }

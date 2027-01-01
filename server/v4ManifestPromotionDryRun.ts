@@ -32,7 +32,8 @@ export const TARGET_NOT_AVAILABLE_COHORT = 155 as const;
 
 export type AppSurface = 'ADMIN' | 'BUYER' | 'AGENCY' | 'WORKER' | 'PUBLIC';
 export type CapabilityStatus = 'API_READY' | 'PLANNED_BACKEND' | 'DEFERRED';
-export type DeliveryStatus = 'WIRED' | 'INTEGRATION_PENDING' | 'NOT_AVAILABLE';
+// Mirrors src/navigation/types.ts DeliveryStatus. STATIC_LOCAL is preserved: never promoted or transitioned.
+export type DeliveryStatus = 'WIRED' | 'INTEGRATION_PENDING' | 'NOT_AVAILABLE' | 'STATIC_LOCAL';
 export type VerificationStatus = 'VERIFIED' | 'UNVERIFIED';
 export type PromotionVerdict = 'READY_TO_PROMOTE' | 'HOLD';
 
@@ -138,11 +139,16 @@ export interface PromotionDryRunReport {
 }
 
 const VALID_SURFACES = new Set<AppSurface>(['ADMIN', 'BUYER', 'AGENCY', 'WORKER', 'PUBLIC']);
-const VALID_DELIVERY = new Set<DeliveryStatus>(['WIRED', 'INTEGRATION_PENDING', 'NOT_AVAILABLE']);
+// STATIC_LOCAL is a preserved manifest status (local static content). It is valid, but it is never promoted,
+// never counted in the NOT_AVAILABLE cohort, and never emitted as a transition.
+const VALID_DELIVERY = new Set<DeliveryStatus>(['WIRED', 'INTEGRATION_PENDING', 'NOT_AVAILABLE', 'STATIC_LOCAL']);
 const VALID_VERIFICATION = new Set<VerificationStatus>(['VERIFIED', 'UNVERIFIED']);
-const PG_IDENT_RE = /^[a-z][a-z0-9_]{1,62}$/;
+// PG16 table: unqualified `table` or schema-qualified `schema.table`. Each part is lowercase, starts with a letter,
+// uses only [a-z0-9_], and is at most 63 chars (PostgreSQL NAMEDATALEN). No whitespace, quoting, uppercase, or extra dots.
+const PG_IDENT_RE = /^[a-z][a-z0-9_]{0,62}(\.[a-z][a-z0-9_]{0,62})?$/;
 const SAFE_ID_RE = /^[a-z0-9._-]{3,120}$/;
-const SAFE_MIGRATION_RE = /^[A-Za-z0-9._-]{3,100}$/;
+// Repo-relative migration path only: db/migrations/NNN[a-z]?_name.sql (lowercase name, no traversal, no other dirs).
+const SAFE_MIGRATION_RE = /^db\/migrations\/[0-9]{3}[a-z]?_[a-z0-9_]{1,80}\.sql$/;
 const CONTROL_CHARS_RE = /[\r\n\0\x00-\x1f\x7f]/;
 
 export class ManifestPromotionError extends Error {
@@ -319,7 +325,8 @@ export function loadManifestDestinationsFromFile(
 export function buildPg16BindingsFromBlueprints(
   workspaceRoot = process.cwd(),
   blueprintsRelPath = 'engineering/blueprints/pendingBlueprints.ts',
-  rlsVerified = true,
+  // Fail closed: FORCE RLS is NOT attested unless the caller supplies evidence (default false -> HOLD).
+  rlsVerified = false,
 ): Readonly<Record<string, Pg16BindingRecord>> {
   const fullPath = resolveSafeWorkspaceFile(workspaceRoot, blueprintsRelPath);
   const raw = fs.readFileSync(fullPath, 'utf8');
@@ -348,6 +355,15 @@ export function buildPg16BindingsFromBlueprints(
     };
   }
   return out;
+}
+
+function migrationFileExists(workspaceRoot: string, migrationRelPath: string): boolean {
+  try {
+    const abs = resolveSafeWorkspaceFile(workspaceRoot, migrationRelPath);
+    return fs.existsSync(abs) && fs.statSync(abs).isFile();
+  } catch {
+    return false;
+  }
 }
 
 function normalizeBindingMap(
@@ -548,6 +564,16 @@ export function runManifestPromotionDryRun(input: PromotionDryRunInput): Promoti
           message: `INTEGRATION_PENDING destination '${entry.id}' must stay UNVERIFIED without evidenceRef.`,
         });
       }
+    } else if (entry.deliveryStatus === 'STATIC_LOCAL') {
+      // Preserved: never promoted, never in the NOT_AVAILABLE cohort, never emitted as a transition.
+      // Any VERIFIED claim or evidence on a STATIC_LOCAL entry is a fake promotion and blocks.
+      if (entry.verificationStatus === 'VERIFIED' || entry.evidenceRef !== undefined) {
+        blockers.push({
+          code: 'FAKE_VERIFIED_PROMOTION',
+          target: entry.id,
+          message: `STATIC_LOCAL destination '${entry.id}' must stay UNVERIFIED without evidenceRef.`,
+        });
+      }
     } else {
       notAvailableEntries.push(entry);
       if (entry.verificationStatus !== 'UNVERIFIED' || entry.legacyTabId !== undefined || entry.evidenceRef !== undefined) {
@@ -618,24 +644,37 @@ export function runManifestPromotionDryRun(input: PromotionDryRunInput): Promoti
       continue;
     }
 
-    const cleanTables = [...new Set(binding.tables.map((t) => String(t).trim()))].sort();
-    const invalidTable = cleanTables.find((t) => !PG_IDENT_RE.test(t));
-    if (invalidTable) {
+    // Validate RAW values: must be strings, no trimming, so whitespace/non-strings are rejected rather than coerced.
+    const badIdx = binding.tables.findIndex((t) => typeof t !== 'string' || !PG_IDENT_RE.test(t));
+    if (badIdx !== -1) {
+      const bad = String(binding.tables[badIdx]);
       blockers.push({
         code: 'INVALID_PG16_BINDING',
         target: entry.id,
-        message: `Binding '${entry.id}' has invalid PG16 table identifier '${invalidTable}'.`,
+        message: `Binding '${entry.id}' has invalid PG16 table identifier '${bad}'.`,
       });
       continue;
     }
+    const cleanTables = [...new Set(binding.tables as string[])].sort();
 
-    if (binding.migrationId !== undefined && !SAFE_MIGRATION_RE.test(binding.migrationId)) {
-      blockers.push({
-        code: 'INVALID_PG16_BINDING',
-        target: entry.id,
-        message: `Binding '${entry.id}' has invalid migrationId '${binding.migrationId}'.`,
-      });
-      continue;
+    if (binding.migrationId !== undefined) {
+      if (!SAFE_MIGRATION_RE.test(binding.migrationId)) {
+        blockers.push({
+          code: 'INVALID_PG16_BINDING',
+          target: entry.id,
+          message: `Binding '${entry.id}' has invalid migrationId '${binding.migrationId}'.`,
+        });
+        continue;
+      }
+      // A binding may not cite a migration that is not actually present in the workspace (no fabricated evidence).
+      if (!migrationFileExists(input.workspaceRoot ?? process.cwd(), binding.migrationId)) {
+        blockers.push({
+          code: 'INVALID_PG16_BINDING',
+          target: entry.id,
+          message: `Binding '${entry.id}' cites migrationId '${binding.migrationId}' which does not exist in the workspace.`,
+        });
+        continue;
+      }
     }
 
     if (binding.rlsVerified !== true) {

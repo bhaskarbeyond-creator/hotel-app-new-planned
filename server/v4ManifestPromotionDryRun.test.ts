@@ -58,7 +58,7 @@ function buildSyntheticCohort(notAvailableCount = 155, wiredCount = 133): {
     bindings.push({
       destinationId: id,
       tables: ['shift_bookings', 'tenant_audit_log'],
-      migrationId: '033c_v4_08s5_s6_hardening.sql',
+      migrationId: 'db/migrations/033c_v4_08s5_s6_hardening.sql',
       rlsVerified: true,
     });
   }
@@ -262,28 +262,151 @@ test('7. Detects tampered PromotionDryRunReport digest or inconsistent HOLD tran
   assert.equal(verifyPromotionDryRunReport(smuggledTransition), false);
 });
 
-test('8. Reads real disk src/navigation/manifest.ts + blueprint PG16 tables honestly without mutating workspace', () => {
+// ---------------------------------------------------------------------------
+// Real-workspace tests (8): disk manifest + blueprint PG16 tables, both CI-false and CI-true paths.
+// ---------------------------------------------------------------------------
+
+/** Real blueprint bindings with the migrationId stripped and RLS explicitly attested by the TEST (not by disk). */
+function attestedDiskBindings(root: string): Pg16BindingRecord[] {
+  const raw = buildPg16BindingsFromBlueprints(root, 'engineering/blueprints/pendingBlueprints.ts', true);
+  return Object.values(raw).map((b) => ({
+    destinationId: b.destinationId,
+    tables: [...b.tables],
+    rlsVerified: true,
+  }));
+}
+
+test('8. Real disk manifest + blueprints: CI-false HOLD and CI-true READY_TO_PROMOTE, verified on real workspace files', () => {
   const workspaceRoot = process.cwd();
   const diskEntries = loadManifestDestinationsFromFile(workspaceRoot);
-  const diskBindings = buildPg16BindingsFromBlueprints(workspaceRoot);
-
   assert.equal(diskEntries.length, 288);
-  const diskReport = runManifestPromotionDryRun({
+  const staticLocalIds = diskEntries.filter((e) => e.deliveryStatus === 'STATIC_LOCAL').map((e) => e.id);
+  assert.equal(staticLocalIds.length, 26, 'manifest must carry 26 preserved STATIC_LOCAL entries');
+
+  // (a) Default disk bindings: RLS is NOT attested by default and the cited migrations are absent -> HOLD.
+  const defaultBindings = buildPg16BindingsFromBlueprints(workspaceRoot);
+  assert.ok(Object.values(defaultBindings).every((b) => b.rlsVerified === false), 'builder must not attest RLS by default');
+  const defaultReport = runManifestPromotionDryRun({
     workspaceRoot,
-    pg16Bindings: diskBindings,
+    pg16Bindings: defaultBindings,
     gates: ALL_GREEN_GATES,
     generatedAtIso: '2027-01-01T08:00:00.000Z',
   });
+  assert.equal(defaultReport.source, 'DISK_MANIFEST');
+  assert.equal(defaultReport.verdict, 'HOLD');
+  assert.equal(defaultReport.counts.notAvailableCount, 155);
+  assert.equal(defaultReport.counts.boundNotAvailableCount, 155);
+  assert.equal(defaultReport.counts.rlsVerifiedBindingCount, 0);
+  assert.equal(defaultReport.diffPreview.transitions.length, 0);
+  assert.ok(defaultReport.blockers.some((b) => b.code === 'UNVERIFIED_PG16_RLS_BINDING'));
+  assert.ok(defaultReport.blockers.some((b) => b.code === 'INVALID_PG16_BINDING'));
 
-  assert.equal(diskReport.source, 'DISK_MANIFEST');
-  assert.equal(diskReport.counts.wiredCount, 72);
-  // Wave C reduced the NOT_AVAILABLE cohort to 155 (manifest.ts delivery counts: 72 WIRED, 35 INTEGRATION_PENDING, 155 NOT_AVAILABLE, 26 STATIC_LOCAL).
-  assert.equal(diskReport.counts.notAvailableCount, 155);
-  assert.equal(diskReport.counts.boundNotAvailableCount, 155);
-  // The cohort now matches, so NOT_AVAILABLE_COUNT_MISMATCH is no longer raised. HOLD is still honest:
-  // the real disk data trips the validators (26 STATIC_LOCAL entries, and schema-qualified PG16 tables).
-  assert.equal(diskReport.verdict, 'HOLD');
-  assert.ok(diskReport.blockers.some((b) => b.code === 'INVALID_MANIFEST_ENTRY'));
-  assert.ok(diskReport.blockers.some((b) => b.code === 'INVALID_PG16_BINDING'));
-  assert.equal(diskReport.diffPreview.transitions.length, 0);
+  // (b) CI-false path on real entries + real tables, with RLS attested: HOLD solely because CI is not green.
+  const ciFalse = runManifestPromotionDryRun({
+    workspaceRoot,
+    pg16Bindings: attestedDiskBindings(workspaceRoot),
+    gates: { ...ALL_GREEN_GATES, remoteCi3of3: false },
+    generatedAtIso: '2027-01-01T08:00:00.000Z',
+  });
+  assert.equal(ciFalse.verdict, 'HOLD');
+  assert.equal(ciFalse.eligible, false);
+  assert.ok(ciFalse.blockers.some((b) => b.code === 'REMOTE_CI_NOT_GREEN'));
+  assert.equal(ciFalse.diffPreview.transitions.length, 0);
+
+  // (c) CI-true path on the same real files: READY_TO_PROMOTE, exactly the 155 cohort, no STATIC_LOCAL touched.
+  const ciTrue = runManifestPromotionDryRun({
+    workspaceRoot,
+    pg16Bindings: attestedDiskBindings(workspaceRoot),
+    gates: ALL_GREEN_GATES,
+    generatedAtIso: '2027-01-01T08:00:00.000Z',
+  });
+  assert.equal(ciTrue.verdict, 'READY_TO_PROMOTE', JSON.stringify(ciTrue.blockers.slice(0, 3)));
+  assert.equal(ciTrue.eligible, true);
+  assert.equal(ciTrue.blockers.length, 0);
+  assert.equal(ciTrue.diffPreview.transitions.length, 155);
+  const transitionIds = new Set(ciTrue.diffPreview.transitions.map((t) => t.id));
+  assert.equal(staticLocalIds.filter((id) => transitionIds.has(id)).length, 0, 'STATIC_LOCAL must never be promoted');
+  assert.ok(verifyPromotionDryRunReport(ciTrue), 'READY report must verify');
+});
+
+test('9. PG16 table grammar accepts only schema.table or table; rejects SQLi, whitespace, uppercase, quoting, extra dots', () => {
+  const { entries, bindings } = buildSyntheticCohort();
+  const valid = ['atithi_product_v1.audit_events', 'shift_bookings', 'a.b', 'x9_y.z_1'];
+  for (const table of valid) {
+    const b = bindings.map((x) => ({ ...x, tables: [table] }));
+    const r = runManifestPromotionDryRun({ pg16Bindings: b, gates: ALL_GREEN_GATES, workspaceRoot: process.cwd(), entries, generatedAtIso: '2027-01-01T08:00:00.000Z' } as never);
+    assert.equal(r.blockers.filter((x) => x.code === 'INVALID_PG16_BINDING').length, 0, `valid table '${table}' must be accepted`);
+  }
+  const invalid = ['Audit.events', 'a.b.c', '"a".b', 'a b', ' shift_bookings', 'shift_bookings ', 'x; DROP TABLE y', '1abc', 'a.', '.a', 'a-b', ''];
+  for (const table of invalid) {
+    const b = bindings.map((x) => ({ ...x, tables: [table] }));
+    const r = runManifestPromotionDryRun({ pg16Bindings: b, gates: ALL_GREEN_GATES, workspaceRoot: process.cwd(), entries, generatedAtIso: '2027-01-01T08:00:00.000Z' } as never);
+    assert.equal(r.verdict, 'HOLD', `invalid table '${JSON.stringify(table)}' must HOLD`);
+    assert.ok(r.blockers.some((x) => x.code === 'INVALID_PG16_BINDING'), `invalid table '${JSON.stringify(table)}' must be blocked`);
+  }
+});
+
+test('9b. Non-string table values (null, numbers, undefined) are rejected, never coerced to a valid identifier', () => {
+  const { entries, bindings } = buildSyntheticCohort();
+  for (const bad of [null, 42, undefined]) {
+    const b = bindings.map((x) => ({ ...x, tables: [bad as unknown as string] }));
+    const r = runManifestPromotionDryRun({ pg16Bindings: b, gates: ALL_GREEN_GATES, workspaceRoot: process.cwd(), entries, generatedAtIso: '2027-01-01T08:00:00.000Z' } as never);
+    assert.equal(r.verdict, 'HOLD', `table ${String(bad)} must HOLD`);
+    assert.ok(r.blockers.some((x) => x.code === 'INVALID_PG16_BINDING'));
+  }
+});
+
+test('10. STATIC_LOCAL is a valid preserved status: never promoted, never transitioned, and VERIFIED claims still block', () => {
+  const { entries, bindings } = buildSyntheticCohort();
+  const staticEntry: ManifestEntryInput = {
+    id: 'admin.static.guide',
+    surface: 'ADMIN',
+    moduleId: 'admin-static',
+    label: 'Static guide',
+    capabilityStatus: 'PLANNED_BACKEND',
+    deliveryStatus: 'STATIC_LOCAL',
+    verificationStatus: 'UNVERIFIED',
+  };
+  const withStatic = [...entries, staticEntry];
+  // Even with a binding aimed at the STATIC_LOCAL id, it must not become a transition.
+  const bindingsWithStatic = [...bindings, { destinationId: staticEntry.id, tables: ['shift_bookings'], rlsVerified: true }];
+  const ok = runManifestPromotionDryRun({ pg16Bindings: bindingsWithStatic, gates: ALL_GREEN_GATES, workspaceRoot: process.cwd(), entries: withStatic, generatedAtIso: '2027-01-01T08:00:00.000Z' } as never);
+  assert.equal(ok.verdict, 'READY_TO_PROMOTE', JSON.stringify(ok.blockers.slice(0, 2)));
+  assert.equal(ok.counts.notAvailableCount, 155, 'STATIC_LOCAL must not join the NOT_AVAILABLE cohort');
+  assert.equal(ok.diffPreview.transitions.some((t) => t.id === staticEntry.id), false);
+
+  const fake = runManifestPromotionDryRun({
+    pg16Bindings: bindings,
+    gates: ALL_GREEN_GATES,
+    workspaceRoot: process.cwd(),
+    entries: [...entries, { ...staticEntry, verificationStatus: 'VERIFIED', evidenceRef: 'fake' }],
+    generatedAtIso: '2027-01-01T08:00:00.000Z',
+  } as never);
+  assert.equal(fake.verdict, 'HOLD');
+  assert.ok(fake.blockers.some((x) => x.code === 'FAKE_VERIFIED_PROMOTION' && x.target === staticEntry.id));
+});
+
+test('11. Migration citations must match the repo path format AND exist in the workspace', () => {
+  const { entries, bindings } = buildSyntheticCohort();
+  const run = (migrationId: string) =>
+    runManifestPromotionDryRun({
+      pg16Bindings: bindings.map((x) => ({ ...x, migrationId })),
+      gates: ALL_GREEN_GATES,
+      workspaceRoot: process.cwd(),
+      entries,
+      generatedAtIso: '2027-01-01T08:00:00.000Z',
+    } as never);
+
+  // A real migration file in this repo is accepted.
+  assert.equal(run('db/migrations/001_atithi_v14.sql').verdict, 'READY_TO_PROMOTE');
+  // A well-formed path whose file does not exist is HOLD (no fabricated evidence).
+  const missing = run('db/migrations/999_does_not_exist.sql');
+  assert.equal(missing.verdict, 'HOLD');
+  assert.ok(missing.blockers.some((b) => b.code === 'INVALID_PG16_BINDING' && /does not exist/.test(b.message)));
+  // Traversal and non-migration paths are rejected by format.
+  for (const bad of ['db/migrations/../../package.json', '../db/migrations/001_atithi_v14.sql', 'package.json', 'db/migrations/001_atithi_v14.sql.bak']) {
+    const r = run(bad);
+    assert.equal(r.verdict, 'HOLD', `migrationId '${bad}' must HOLD`);
+    assert.ok(r.blockers.some((b) => b.code === 'INVALID_PG16_BINDING'));
+  }
 });
