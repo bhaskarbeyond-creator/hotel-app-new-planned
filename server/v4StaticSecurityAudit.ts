@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { collectProvenStaticConstantNames } from './v4SqlTemplateSafetyCheck';
 
 export type SecurityAuditRule =
   | 'UNSAFE_DOM_SINK'
@@ -381,7 +382,12 @@ function isInsideQuotedStringAt(commentAndRegexMasked: string, offset: number): 
   return activeBacktick;
 }
 
-function isSafeSqlExpr(expr: string, precededByDollar: boolean, insideSqlQuotes: boolean): boolean {
+function isSafeSqlExpr(
+  expr: string,
+  precededByDollar: boolean,
+  insideSqlQuotes: boolean,
+  provenConstants: ReadonlySet<string>
+): boolean {
   const trimmed = expr.trim();
   if (!trimmed) return true;
 
@@ -406,9 +412,11 @@ function isSafeSqlExpr(expr: string, precededByDollar: boolean, insideSqlQuotes:
     return true;
   }
 
-  // ALL_CAPS static SQL constants
-  if (/^[A-Z][A-Z0-9_]+$/.test(trimmed)) {
-    return true;
+  // ALL_CAPS identifiers are static only when proven in the same file as a literal `const`
+  // (see collectProvenStaticConstantNames). Any other uppercase identifier (imported,
+  // undeclared, mutable, or non-literal) fails closed here and is not passed to later rules.
+  if (/^[A-Z][A-Z0-9_]*$/.test(trimmed)) {
+    return provenConstants.has(trimmed);
   }
 
   // Static ternary returning single-quoted literal SQL fragments
@@ -445,7 +453,8 @@ function isSafeSqlExpr(expr: string, precededByDollar: boolean, insideSqlQuotes:
 }
 
 function findUnparameterizedSqlInTemplates(
-  commentAndRegexMasked: string
+  commentAndRegexMasked: string,
+  provenConstants: ReadonlySet<string>
 ): number[] {
   const unsafeOffsets: number[] = [];
   for (const match of commentAndRegexMasked.matchAll(SQL_QUERY_TEMPLATE_RE)) {
@@ -487,7 +496,7 @@ function findUnparameterizedSqlInTemplates(
           i += 1;
         }
         const expr = commentAndRegexMasked.slice(exprStart, Math.max(exprStart, i - 1));
-        if (!isSafeSqlExpr(expr, precededByDollar, inSqlQuotes)) {
+        if (!isSafeSqlExpr(expr, precededByDollar, inSqlQuotes, provenConstants)) {
           unsafeOffsets.push(interpOffset);
         }
         continue;
@@ -646,7 +655,8 @@ export function auditSourceTextForSecurityIssues(
   }
 
   // 6. Unparameterized SQL template interpolation `query(\`...\${...}...\`)` (P0)
-  for (const offset of findUnparameterizedSqlInTemplates(commentsAndRegexMasked)) {
+  const provenConstants = collectProvenStaticConstantNames(sourceText);
+  for (const offset of findUnparameterizedSqlInTemplates(commentsAndRegexMasked, provenConstants)) {
     pushFinding(
       findings,
       seenKeys,

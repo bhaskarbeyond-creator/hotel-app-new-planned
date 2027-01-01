@@ -1267,6 +1267,10 @@ export async function handleWaveFRequest(
     // -----------------------------------------------------------------------
     if (resource === 'policy-approvals' && seg1 === undefined) {
       if (method === 'GET') {
+        if (principal.role !== 'ADMIN') {
+          sendErr(res, 403, 'FORBIDDEN', 'Policy approvals are restricted to ADMIN role');
+          return true;
+        }
         const keyset = parseKeysetParams(parsedUrl.searchParams, POLICY_SORT_ALLOWLIST, 'createdAt');
         if (!keyset.ok) {
           sendErr(res, 400, keyset.code, keyset.error);

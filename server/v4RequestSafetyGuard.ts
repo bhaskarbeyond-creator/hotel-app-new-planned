@@ -78,8 +78,9 @@ const DISALLOWED_CONTROL_STRICT_RE = /[\u0001-\u001F\u007F-\u009F]/;
 const DANGEROUS_UNICODE_CONTROL_RE =
   /[\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/;
 
-// Cyrillic block + Fullwidth ASCII forms used in homograph spoofing of ASCII identifiers
-const IDENTIFIER_HOMOGRAPH_RE = /[\u0400-\u04FF\uFF01-\uFF5E]/;
+// Cyrillic + Greek blocks and Fullwidth ASCII forms used in homograph spoofing of
+// ASCII identifiers (Greek Α U+0391 / Μ U+039C visually impersonate Latin letters).
+const IDENTIFIER_HOMOGRAPH_RE = /[\u0370-\u03FF\u0400-\u04FF\uFF01-\uFF5E]/;
 
 const textEncoder = new TextEncoder();
 

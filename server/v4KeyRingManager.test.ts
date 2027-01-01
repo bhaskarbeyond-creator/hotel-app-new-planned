@@ -289,3 +289,52 @@ test('06. Zero plaintext secret leakage across JSON.stringify, util.inspect, met
     }
   );
 });
+
+test('07. [REGRESSION] Expired ACTIVE keys MUST NOT sign — expiry enforced on the sign path, not only verify', () => {
+  const pastMs = Date.now() - 60_000;
+  const ring = createKeyRing({
+    keys: [
+      { keyId: 'k_exp_active', secret: SECRET_K1, status: 'ACTIVE', expiresAtMs: pastMs },
+      { keyId: 'k_valid', secret: SECRET_K2, status: 'ACTIVE' },
+    ],
+    primarySigningKeyId: 'k_exp_active',
+  });
+
+  // Default primary selection is expired: sign() must fail closed, not mint tokens
+  assert.throws(
+    () => ring.sign(PAYLOAD),
+    (err: unknown) => err instanceof KeyRingError && err.code === 'KEY_EXPIRED'
+  );
+  assert.throws(
+    () => ring.getSigningKeyId(),
+    (err: unknown) => err instanceof KeyRingError && err.code === 'KEY_EXPIRED'
+  );
+
+  // Explicit preferred keyId pointing at the expired key must also fail
+  assert.throws(
+    () => ring.sign(PAYLOAD, { keyId: 'k_exp_active' }),
+    (err: unknown) => err instanceof KeyRingError && err.code === 'KEY_EXPIRED'
+  );
+
+  // Non-expired key signs fine
+  const goodSig = ring.sign(PAYLOAD, { keyId: 'k_valid' });
+  assert.equal(goodSig.keyId, 'k_valid');
+  assert.equal(ring.verify(PAYLOAD, goodSig).ok, true);
+
+  // rotate() must fail fast on an already-expired replacement key
+  assert.throws(
+    () =>
+      ring.rotate({
+        keyId: 'k_new_exp',
+        secret: SECRET_K3,
+        expiresAtMs: pastMs,
+      }),
+    (err: unknown) => err instanceof KeyRingError && err.code === 'KEY_EXPIRED'
+  );
+
+  // rotate() with a fresh key works and the new ring signs cleanly
+  const rotated = ring.rotate({ keyId: 'k_new_fresh', secret: SECRET_K3 });
+  assert.equal(rotated.getSigningKeyId(), 'k_new_fresh');
+  assert.equal(rotated.sign(PAYLOAD).keyId, 'k_new_fresh');
+});
+

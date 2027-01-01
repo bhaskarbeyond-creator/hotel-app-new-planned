@@ -17,6 +17,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { z } from 'zod';
 import { STRICT_UUID_REGEX, withTenantTx, type QueryablePool } from './db';
 import {
   buildKeysetClause,
@@ -31,6 +32,9 @@ import {
   type ProductRole,
 } from './productApi';
 import { applyKAnonymityBucket, type SupplyDensityBand } from './waveSApi';
+
+// Zod boundary schema for /api/v1/venues/coverage (static audit MISSING_ZOD_SCHEMA). Error codes unchanged.
+const venueCoveragePropertyIdSchema = z.string().regex(STRICT_UUID_REGEX);
 
 const DEFAULT_COVERAGE_LIMIT = 50;
 const MAX_COVERAGE_RANGE_MS = 31 * 24 * 60 * 60 * 1000;
@@ -786,7 +790,7 @@ export async function handleAttendanceCoverageRequest(
   const rawPropertyId = searchParams.get('propertyId')?.trim();
   let propertyIdFilter: string | null = null;
   if (rawPropertyId) {
-    if (!STRICT_UUID_REGEX.test(rawPropertyId)) {
+    if (!venueCoveragePropertyIdSchema.safeParse(rawPropertyId).success) {
       sendErr(res, 400, 'INVALID_PROPERTY_ID', 'propertyId must be a valid UUID');
       return true;
     }

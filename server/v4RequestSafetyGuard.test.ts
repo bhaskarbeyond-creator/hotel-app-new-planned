@@ -147,6 +147,14 @@ test('[REQ-GUARD-05] Null bytes (\\0), BiDi overrides, control chars, and identi
     assert.equal(cyrillicSpoof.code, 'CONTROL_OR_HOMOGRAPH_CHAR');
   }
 
+  // [REGRESSION] Mixed Greek homograph 'Α' (\u0391, looks like Latin 'A') in identifier
+  const greekSpoof = validateSafeIdentifier('\u0391venue-hall-01');
+  assert.equal(greekSpoof.ok, false);
+  if (!greekSpoof.ok) {
+    assert.equal(greekSpoof.httpStatus, 400);
+    assert.equal(greekSpoof.code, 'CONTROL_OR_HOMOGRAPH_CHAR');
+  }
+
   // Null byte in header value
   const headerNull = sanitizeRequestHeaders({ 'x-request-id': 'abc\u0000def' });
   assert.equal(headerNull.ok, false);
