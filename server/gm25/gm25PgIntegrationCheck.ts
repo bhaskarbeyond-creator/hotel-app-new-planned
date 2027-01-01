@@ -3405,8 +3405,12 @@ export async function createPg16Connector(connectionString?: string): Promise<Gm
     client.removeListener?.('error', onError);
     try {
       await client.end();
-    } catch {
-      /* the socket is already gone */
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      console.error('[gm25PgIntegrationCheck] client end failed code=' + (/^[A-Za-z0-9_]{1,32}$/.test(code) ? code : 'UNKNOWN'));
     }
     throw new Error(`GM25_PG16_CONNECT_FAILED: ${pending.message}`);
   }
@@ -3617,8 +3621,12 @@ export async function runGm25Pg16IntegrationSuite(options: Gm25LiveRunOptions = 
     if (started) {
       try {
         await executor.query(TX.rollback);
-      } catch {
-        /* connection already unusable: rollback is moot, the transaction is gone with it */
+      } catch (err) {
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code?: unknown }).code)
+            : '';
+        console.error('[gm25PgIntegrationCheck] rollback failed code=' + (/^[A-Za-z0-9_]{1,32}$/.test(code) ? code : 'UNKNOWN'));
       }
     }
   }
@@ -3634,8 +3642,12 @@ export async function runGm25Pg16IntegrationSuite(options: Gm25LiveRunOptions = 
   if (connector !== null) {
     try {
       await connector.close();
-    } catch {
-      /* end() failures cannot corrupt state; the transaction was already rolled back */
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      console.error('[gm25PgIntegrationCheck] connector close failed code=' + (/^[A-Za-z0-9_]{1,32}$/.test(code) ? code : 'UNKNOWN'));
     }
   }
 

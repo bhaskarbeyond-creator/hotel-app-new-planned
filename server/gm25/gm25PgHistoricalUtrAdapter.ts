@@ -381,8 +381,12 @@ export class Gm25PgHistoricalUtrAdapter implements HistoricalUtrIndex {
       if (inTx) {
         try {
           await pooled.query('ROLLBACK');
-        } catch {
-          // Best-effort rollback on failure
+        } catch (rbErr) {
+          const rbCode =
+            typeof rbErr === 'object' && rbErr !== null && 'code' in rbErr
+              ? String((rbErr as { code?: unknown }).code)
+              : '';
+          console.error('[gm25PgHistoricalUtr] rollback failed code=' + (/^[A-Za-z0-9_]{1,32}$/.test(rbCode) ? rbCode : 'UNKNOWN'));
         }
       }
       throw err;

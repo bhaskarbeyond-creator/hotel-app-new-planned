@@ -344,8 +344,12 @@ export function createGracefulShutdownController(
         timedOutFlag = true;
         try {
           options.server?.closeAllConnections?.();
-        } catch {
-          // Ignore force-close socket errors during timeout
+        } catch (err) {
+          const code =
+            typeof err === 'object' && err !== null && 'code' in err
+              ? String((err as { code?: unknown }).code)
+              : '';
+          console.error('[v4GracefulShutdown] closeAllConnections failed code=' + (/^[A-Za-z0-9_]{1,32}$/.test(code) ? code : 'UNKNOWN'));
         }
         logger?.error?.({ signal, timeoutMs }, 'graceful_shutdown_timed_out');
         finalize({

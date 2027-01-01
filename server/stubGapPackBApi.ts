@@ -576,14 +576,20 @@ export async function proposeAppealResponse(db: PoolClient, actor: string, tenan
   [tenant, responseId, appealId, found.agency_id, actor, outcome, note, updated.row_version, safetyId]);
   return { subject: responseId, status: 'PENDING', v: 1 };
 }
-export type AppealDecideConsume = () => Promise<{ grantHash: string; intent: string }>;
+export type AppealDecideConsume = (action?: string) => Promise<{ grantHash: string; intent: string }>;
+
+// Cross-org checker: an ACTIVE ADMIN or BUYER of this tenant. AGENCY users file responses (maker) and never decide.
+async function crossOrgCheckerScope(db: PoolClient, actor: string, tenant: string): Promise<boolean> {
+  return !!(await one(db, `SELECT 1 FROM ${P}users WHERE tenant_id=$1::uuid AND id=$2::uuid AND role IN ('ADMIN','BUYER') AND active`, [tenant, actor]));
+}
 export async function decideAppealResponse(db: PoolClient, actor: string, tenant: string, responseIdRaw: unknown,
   expectedVersion: number, payload: Record<string, unknown>, consume: AppealDecideConsume) {
   const responseId = ref(responseIdRaw);
   await lock(db, `sgpb-appeal-decide:${tenant}:${responseId}`);
   const resp = await one(db, `SELECT * FROM ${P}stub_gap_appeal_responses WHERE id=$1 ORDER BY version DESC LIMIT 1`, [responseId]);
-  if (!resp || !(await agencyScope(db, actor, String(resp.agency_id)))) fail(404, 'NOT_FOUND');
+  if (!resp) fail(404, 'NOT_FOUND');
   if (sameId(resp.maker_id, actor)) fail(403, 'SELF_APPROVAL_FORBIDDEN');
+  if (!(await crossOrgCheckerScope(db, actor, tenant))) fail(404, 'NOT_FOUND');
   if (expectedVersion !== 1 || payload.version !== 1 || Number(resp.version) !== 1) fail(409, 'STALE_VERSION');
   exactKeys(payload, ['version', 'decision', 'reason'], ['version', 'decision', 'reason']);
   if (payload.decision !== 'APPROVED' && payload.decision !== 'REJECTED') fail(422, 'INVALID_DECISION');
@@ -594,7 +600,7 @@ export async function decideAppealResponse(db: PoolClient, actor: string, tenant
   if (!appeal) fail(404, 'NOT_FOUND');
   if (Number(appeal.row_version) !== Number(resp.appeal_row_version)) fail(409, 'SOURCE_CHANGED');
   if (appeal.status !== 'UNDER_REVIEW') fail(409, 'APPEAL_NOT_IN_REVIEW');
-  const grant = await consume();
+  const grant = await consume('WAVE_C_APPEAL_CHECKER_DECIDE');
   let state: string, newRv = Number(appeal.row_version);
   if (payload.decision === 'APPROVED') {
     const mapping: Record<AppealOutcome, { state: string; appealStatus: string }> = {
@@ -1012,7 +1018,8 @@ export async function handleStubGapPackBRequest(req: IncomingMessage, res: Serve
         });
       } else fail(405, 'METHOD_NOT_ALLOWED');
     } else if (resource === 'appeal-responses' && seg.length === 3 && sub === 'decide') {
-      requireRole('AGENCY');
+      // Cross-org checker: ADMIN or BUYER (MFA step-up). The maker (AGENCY) can never decide.
+      requireRole('ADMIN', 'BUYER');
       if (method !== 'POST') fail(405, 'METHOD_NOT_ALLOWED');
       const expected = versionHeader(req);
       const responseId = ref(param);
@@ -1020,7 +1027,7 @@ export async function handleStubGapPackBRequest(req: IncomingMessage, res: Serve
         const grant = req.headers['x-mfa-step-up'];
         if (typeof grant !== 'string') fail(403, 'MFA_REQUIRED');
         const intent = buildStepUpIntentDigest({
-          tenantId: tenant, userId: actor, action: 'STUB_GAP_PACK_B_APPEAL_DECIDE',
+          tenantId: tenant, userId: actor, action: 'WAVE_C_APPEAL_CHECKER_DECIDE',
           method: 'POST', path: url.pathname, targetId: responseId, body: payload!,
         });
         await getOrInitAdminMfaService(ctx.productApiCtx).consumeActionStepUp({

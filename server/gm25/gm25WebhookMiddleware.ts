@@ -170,8 +170,13 @@ export function evaluateGm25WebhookRequest(
       if (typeof parsed?.settlementId === 'string') {
         currentState = options.currentStateResolver(parsed.settlementId);
       }
-    } catch {
-      // Handled deterministically by processor
+    } catch (err) {
+      // Handled deterministically by processor; log only a sanitized error code
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      console.error('[gm25Webhook] settlement-state parse failed code=' + (/^[A-Za-z0-9_]{1,32}$/.test(code) ? code : 'UNKNOWN'));
     }
   }
 

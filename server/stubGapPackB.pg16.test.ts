@@ -35,23 +35,15 @@ test('stub-gap pack B: venues, GST/analytics artifacts, appeal responses, emerge
   const invA = randomUUID(), invBig = randomUUID(), invC = randomUUID();
   const appealId = randomUUID();
   const extraWorkerIds = [randomUUID(), randomUUID(), randomUUID()];
-  // Second buyer (different property) + agency checker peer (same agency team).
+  // Second buyer (different property) + cross-org checker: a BUYER of this tenant (never an AGENCY peer).
   const buyer2 = { userId: randomUUID(), email: 'sgpb-buyer2-' + randomUUID() + '@example.test', password: 'SgpbBuyer2!' + randomUUID(), role: 'BUYER' as const, propertyId: randomUUID() };
-  const checker = { ...a.agency, userId: randomUUID(), email: 'sgpb-checker-' + randomUUID() + '@example.test', password: 'SgpbCheck!' + randomUUID() };
+  const checker = { userId: randomUUID(), email: 'sgpb-checker-' + randomUUID() + '@example.test', password: 'SgpbCheck!' + randomUUID(), role: 'BUYER' as const, propertyId: randomUUID() };
 
   await withTenantTx(pool, { tenantId: a.tenantId, role: 'app_runtime' }, async (db) => {
     await db.query(`INSERT INTO ${P}users(tenant_id,id,email,role,display_name,password_hash,active,property_id) VALUES($1,$2,$3,'BUYER','Sgpb buyer two',$4,true,$5)`,
       [a.tenantId, buyer2.userId, buyer2.email, hashPassword(buyer2.password), buyer2.propertyId]);
-    await db.query(`INSERT INTO ${P}users(tenant_id,id,email,role,display_name,password_hash,active,property_id) VALUES($1,$2,$3,'AGENCY','Sgpb checker',$4,true,NULL)`,
-      [a.tenantId, checker.userId, checker.email, hashPassword(checker.password)]);
-    const inviteId = randomUUID();
-    await db.query(`INSERT INTO ${P}wave_c_agency_team_versions(tenant_id,id,agency_id,member_id,version,member_state) VALUES($1,$2,$3,$4,1,'ACTIVE')`,
-      [a.tenantId, randomUUID(), a.agency.userId, checker.userId]);
-    const inviteHash = sha256('sgpb-invite-' + inviteId);
-    await db.query(`INSERT INTO ${P}wave_c_invitation_versions(tenant_id,id,version,actor_id,target_user_id,scope_id,target_role,invite_state,code_hash,expires_at) VALUES($1,$2,1,$3,$4,$5,'AGENCY','ISSUE',$6,now()+interval '1 hour')`,
-      [a.tenantId, inviteId, a.admin.userId, checker.userId, a.agency.userId, inviteHash]);
-    await db.query(`INSERT INTO ${P}wave_c_invite_acceptances(tenant_id,id,invitation_id,visitor_hash,idempotency_key,request_sha256) VALUES($1,$2,$3,$4,$5,$6)`,
-      [a.tenantId, randomUUID(), inviteId, sha256('visitor-' + checker.userId), key(), inviteHash]);
+    await db.query(`INSERT INTO ${P}users(tenant_id,id,email,role,display_name,password_hash,active,property_id) VALUES($1,$2,$3,'BUYER','Sgpb checker',$4,true,$5)`,
+      [a.tenantId, checker.userId, checker.email, hashPassword(checker.password), checker.propertyId]);
     await db.query(`INSERT INTO ${P}bookings(tenant_id,id,buyer_user_id,property_id,role_code,headcount,starts_at,ends_at,status) VALUES($1,$2,$3,$4,'STEWARD',5,now()-interval '1 hour',now()+interval '2 hours','ALLOCATED')`,
       [a.tenantId, bookingA, a.buyer.userId, a.propertyId]);
     await db.query(`INSERT INTO ${P}bookings(tenant_id,id,buyer_user_id,property_id,role_code,headcount,starts_at,ends_at,status) VALUES($1,$2,$3,$4,'CLEANER',1,now()+interval '3 hours',now()+interval '5 hours','ALLOCATED')`,
@@ -102,7 +94,7 @@ test('stub-gap pack B: venues, GST/analytics artifacts, appeal responses, emerge
       BUYER: await login(a.buyer),
       BUYER2: await login(buyer2 as unknown as SeededUserAccount),
       AGENCY: await login(a.agency),
-      CHECKER: await login(checker),
+      CHECKER: await login(checker as unknown as SeededUserAccount),
       WORKER: await login(a.worker1),
       WORKER2: await login(a.worker2),
       B_BUYER: await login(b.buyer, b.tenantId),
@@ -309,7 +301,7 @@ test('stub-gap pack B: venues, GST/analytics artifacts, appeal responses, emerge
       assert.equal(start.status, 200, await start.clone().text());
       const enrollment = await start.json() as { enrollmentToken: string; secretBase32: string };
       assert.equal((await post('/api/v1/auth/mfa/enroll/confirm', { enrollmentToken: enrollment.enrollmentToken, code: generateTotpCode(base32Decode(enrollment.secretBase32), Date.now()) })).status, 200);
-      const grant = await post('/api/v1/auth/mfa/step-up', { action: 'WAVE_C_BATCH3_DECIDE', method: 'POST', path: decidePath, targetId: responseId, body: decision });
+      const grant = await post('/api/v1/auth/mfa/step-up', { action: 'WAVE_C_APPEAL_CHECKER_DECIDE', method: 'POST', path: decidePath, targetId: responseId, body: decision });
       assert.equal(grant.status, 200, await grant.clone().text());
       const token = (await grant.json() as { stepUpToken: string }).stepUpToken;
       const decided = await decideFetch(S.CHECKER, { 'X-MFA-Step-Up': token });

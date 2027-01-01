@@ -71,10 +71,39 @@ function stripSqlCommentsWithDiag(sql: string): CommentStripDiagnostic {
   let i = 0;
   const len = sql.length;
   let hasUnclosedBlockComment = false;
+  let activeDollarTag: string | null = null;
 
   while (i < len) {
     const ch = sql[i];
     const next = i + 1 < len ? sql[i + 1] : '';
+
+    // Dollar-quoted string bodies ($tag$ ... $tag$) are opaque to comment stripping:
+    // PostgreSQL does not treat `--` or `/*` inside them as comment starts. Without this,
+    // a `--` inside a DO block body could swallow the closing `$$` terminator and merge
+    // following statements (fail-open bypass).
+    if (activeDollarTag !== null) {
+      const closeIdx = sql.indexOf(activeDollarTag, i);
+      if (closeIdx === -1) {
+        // Unterminated dollar quote: keep the remainder verbatim and stop.
+        out += sql.slice(i);
+        i = len;
+        continue;
+      }
+      out += sql.slice(i, closeIdx + activeDollarTag.length);
+      i = closeIdx + activeDollarTag.length;
+      activeDollarTag = null;
+      continue;
+    }
+
+    if (ch === '$') {
+      const tag = readDollarTag(sql, i);
+      if (tag) {
+        activeDollarTag = tag;
+        out += tag;
+        i += tag.length;
+        continue;
+      }
+    }
 
     // C-style escaped string E'...' / e'...'
     if ((ch === 'E' || ch === 'e') && next === "'") {
@@ -805,6 +834,12 @@ export function verifyRlsMigrationSql(
           const body = stmt.slice(openIdx + 1, closeIdx);
           hasTenantId = tableBodyHasTenantIdColumn(body);
         }
+      } else {
+        // `CREATE TABLE ... AS SELECT ...` / `... (LIKE ...)` forms: the tenant_id column
+        // is inherited from the source table or query. Fail-closed: if tenant_id is
+        // referenced anywhere in the statement, treat the table as tenant-scoped so the
+        // ENABLE/FORCE RLS + policy checks still apply.
+        hasTenantId = /\btenant_id\b/i.test(stmt);
       }
 
       if (APPEND_ONLY_IMMUTABLE_TABLES.has(shortTableName(normName))) {
@@ -947,6 +982,9 @@ export function verifyRlsMigrationSql(
       const grantees = granteesRaw
         .split(',')
         .map((g) => normalizeIdentifierPart(g))
+        // Strip optional GRANT role-specifier keywords (ROLE/GROUP) so grants written
+        // as `TO ROLE app_runtime` / `TO GROUP app_runtime` cannot evade detection.
+        .map((g) => g.replace(/^(?:role|group)\s+/i, '').trim())
         .filter(Boolean);
       const targetsRuntime = grantees.some((g) => g === 'app_runtime' || g === 'public');
       if (!targetsRuntime) continue;

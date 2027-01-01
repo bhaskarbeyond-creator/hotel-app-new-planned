@@ -388,11 +388,20 @@ async function ensureRestrictedDbRole(
         );
         row = q.rows[0] as { rolsuper?: unknown; rolbypassrls?: unknown } | undefined;
         await client.query('COMMIT');
-      } catch {
+      } catch (err) {
+        const failCode =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code?: unknown }).code)
+            : '';
+        console.error('[v4FinalBuyerOps] transaction failed code=' + (/^[A-Za-z0-9_]{1,32}$/.test(failCode) ? failCode : 'UNKNOWN'));
         try {
           await client.query('ROLLBACK');
-        } catch {
-          // ignore
+        } catch (rbErr) {
+          const rbCode =
+            typeof rbErr === 'object' && rbErr !== null && 'code' in rbErr
+              ? String((rbErr as { code?: unknown }).code)
+              : '';
+          console.error('[v4FinalBuyerOps] rollback failed code=' + (/^[A-Za-z0-9_]{1,32}$/.test(rbCode) ? rbCode : 'UNKNOWN'));
         }
         return 'unavailable';
       } finally {

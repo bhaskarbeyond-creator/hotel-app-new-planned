@@ -864,8 +864,12 @@ export async function executeWithIdempotencyGuard<TBody = unknown>(
   } catch (err) {
     try {
       await deps.store.releaseOnFailure(scope, reserveOutcome.reservationId);
-    } catch {
-      // Preserve original handler exception; lease TTL also protects recovery.
+    } catch (releaseErr) {
+      const releaseCode =
+        typeof releaseErr === 'object' && releaseErr !== null && 'code' in releaseErr
+          ? String((releaseErr as { code?: unknown }).code)
+          : '';
+      console.error('[v4IdempotencyReserveGuard] releaseOnFailure failed code=' + (/^[A-Za-z0-9_]{1,32}$/.test(releaseCode) ? releaseCode : 'UNKNOWN'));
     }
     throw err;
   }
