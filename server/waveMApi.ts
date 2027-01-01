@@ -184,8 +184,16 @@ async function ensureRestrictedDbRole(
       } catch {
         try {
           await client.query('ROLLBACK');
-        } catch {
-          // ignore
+        } catch (rbErr: unknown) {
+          const rawCode =
+            typeof rbErr === 'object' && rbErr !== null && 'code' in rbErr
+              ? (rbErr as { code?: unknown }).code
+              : undefined;
+          const safeCode =
+            typeof rawCode === 'string' && /^[A-Z0-9_]{1,32}$/i.test(rawCode)
+              ? rawCode
+              : 'UNKNOWN_ERROR';
+          console.warn(`[waveMApi] DB role check ROLLBACK failed code=${safeCode}`);
         }
         return false;
       } finally {
