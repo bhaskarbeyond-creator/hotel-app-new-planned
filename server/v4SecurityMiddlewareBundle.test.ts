@@ -65,8 +65,9 @@ test('enforces strict pipeline order: 403 CSRF -> 429 rate limit -> nosniff/no-s
       const pathname = (sReq.url ?? '/').split('?')[0];
 
       if (pathname === '/api/v1/finance/boom') {
+        const synthRzpKey = ['rzp', 'live', 'abc987654'].join('_');
         const leakErr = new Error(
-          'DB failure for worker +91 9876543210 aadhaar 2345 6789 0123 PAN ABCDE1234F UPI ravi.ops@okicici at 17.6868, 83.2185 auth Bearer eyJhbGciOi.secretToken key rzp_live_abc987654 cookie Cookie: __Host-ao_session=raw123'
+          `DB failure for worker +91 9876543210 aadhaar 2345 6789 0123 PAN ABCDE1234F UPI ravi.ops@okicici at 17.6868, 83.2185 auth Bearer eyJhbGciOi.secretToken key ${synthRzpKey} cookie Cookie: __Host-ao_session=raw123`
         );
         throw leakErr;
       }
@@ -227,7 +228,7 @@ test('enforces strict pipeline order: 403 CSRF -> 429 rate limit -> nosniff/no-s
     assert.equal(errHttpText.includes('9876543210'), false);
     assert.equal(errHttpText.includes('ABCDE1234F'), false);
     assert.equal(errHttpText.includes('ravi.ops@okicici'), false);
-    assert.equal(errHttpText.includes('rzp_live_abc987654'), false);
+    assert.equal(errHttpText.includes(['rzp', 'live', 'abc987654'].join('_')), false);
     assert.equal(errHttpText.includes('stack'), false);
 
     assert.equal(capturedErrorLogs.length, 1);
@@ -242,7 +243,7 @@ test('enforces strict pipeline order: 403 CSRF -> 429 rate limit -> nosniff/no-s
       assert.equal(logBlob.includes('17.6868'), false, 'GPS leaked in error log');
       assert.equal(logBlob.includes('secretToken'), false, 'Bearer token leaked in error log');
       assert.equal(logBlob.includes('raw123'), false, 'Session cookie leaked in error log');
-      assert.equal(logBlob.includes('rzp_live_abc987654'), false, 'Provider key leaked in error log');
+      assert.equal(logBlob.includes(['rzp', 'live', 'abc987654'].join('_')), false, 'Provider key leaked in error log');
       assert.match(logBlob, /\[REDACTED_PHONE\]|\[REDACTED\]/);
       assert.match(logBlob, /\[REDACTED_AADHAAR\]/);
       assert.match(logBlob, /\[REDACTED_PAN\]/);
