@@ -354,6 +354,9 @@ export function planBanquetEventRoster(
     if (!hall || typeof hall.hallId !== 'string' || hall.hallId.trim().length === 0) {
       throw new BanquetRosterError('INVALID_HALL', 'Each hall requires a non-empty hallId');
     }
+    if (typeof hall.hallName !== 'string' || !hall.hallName.trim()) {
+      throw new BanquetRosterError('INVALID_HALL', `Hall "${hall.hallId}" requires a non-empty hallName`);
+    }
     const normHallId = hall.hallId.trim().toLowerCase();
     if (seenHallIds.has(normHallId)) {
       throw new BanquetRosterError('INVALID_HALL', `Duplicate hallId "${hall.hallId}" in event`);
@@ -397,7 +400,7 @@ export function planBanquetEventRoster(
       for (const r of BANQUET_ROLES) {
         if (byRolePrimary[r] > byRolePrimary[largestRole]) largestRole = r;
       }
-      if (byRolePrimary[largestRole] > 1) {
+      if (byRolePrimary[largestRole] > 0) {
         byRolePrimary[largestRole] -= 1;
         byRolePrimary.SUPERVISOR += 1;
       }

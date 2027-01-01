@@ -302,6 +302,28 @@ export function planNotificationDispatch(
   if (!Number.isFinite(req.nowMs)) {
     throw new NotificationDispatchError('INVALID_TIMESTAMP', 'nowMs must be finite');
   }
+  if (!req.params || typeof req.params !== 'object' || Array.isArray(req.params)) {
+    throw new NotificationDispatchError('INVALID_PARAMS', 'params must be a JSON object');
+  }
+  if (
+    req.recipientContactMasked !== undefined &&
+    typeof req.recipientContactMasked !== 'string'
+  ) {
+    throw new NotificationDispatchError(
+      'INVALID_RECIPIENT_CONTACT',
+      'recipientContactMasked must be a string when provided'
+    );
+  }
+  if (
+    req.urgency !== 'STANDARD' &&
+    req.urgency !== 'HIGH' &&
+    req.urgency !== 'CRITICAL_SOS'
+  ) {
+    throw new NotificationDispatchError(
+      'INVALID_URGENCY',
+      `urgency must be STANDARD|HIGH|CRITICAL_SOS (got "${String(req.urgency)}")`
+    );
+  }
 
   const locale = req.locale as NotificationLocale;
   const recipientRole = req.recipientRole as NotificationRole;

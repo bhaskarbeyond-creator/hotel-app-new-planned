@@ -243,6 +243,15 @@ export function buildScheduledExportPackage(
 
   for (let i = 0; i < input.rows.length; i++) {
     const r = input.rows[i];
+    if (!r || typeof r !== 'object' || Array.isArray(r)) {
+      throw new ScheduledExportError('INVALID_ROW', `rows[${i}] must be an object`);
+    }
+    if (!r.amountsPaise || typeof r.amountsPaise !== 'object' || Array.isArray(r.amountsPaise)) {
+      throw new ScheduledExportError(
+        'INVALID_ROW',
+        `rows[${i}].amountsPaise must be an object`
+      );
+    }
     for (const key of Object.keys(r.amountsPaise)) {
       if (FORBIDDEN_PII_KEYS.has(key.toLowerCase())) {
         throw new ScheduledExportError('PII_LEAK_BLOCKED', `Forbidden PII key "${key}"`);

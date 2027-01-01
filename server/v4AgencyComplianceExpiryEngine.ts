@@ -207,6 +207,14 @@ export function evaluateAgencyDispatchCompliance(
     if (!doc || typeof doc !== 'object') {
       return failQuick('INVALID_DOCUMENT', evaluatedDocs);
     }
+    if (
+      typeof doc.tenantId !== 'string' ||
+      typeof doc.agencyId !== 'string' ||
+      typeof doc.docId !== 'string' ||
+      typeof doc.refMasked !== 'string'
+    ) {
+      return failQuick('INVALID_DOCUMENT', evaluatedDocs);
+    }
     if (doc.tenantId.trim().toLowerCase() !== expectedTenant) {
       return failQuick('TENANT_MISMATCH', evaluatedDocs);
     }
