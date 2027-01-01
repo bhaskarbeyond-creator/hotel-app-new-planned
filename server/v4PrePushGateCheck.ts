@@ -135,6 +135,7 @@ export const SYSTEM_ROLE_DENIAL_SITES: ReadonlyArray<{
   { file: 'server/v4OpenApiContractVerifier.ts', text: `'${SYS_ROLE_TOKEN}',`, count: 1, reason: 'FORBIDDEN_ROLE_VALUES denylist entry' },
   { file: 'server/v4WiredRequestSchemas.ts', text: `const FORBIDDEN_ROLES = new Set<string>(['${SYS_ROLE_TOKEN}', 'OPERATOR']);`, count: 1, reason: 'FORBIDDEN_ROLES denylist' },
   { file: 'server/v4IntegrationPendingAdapterMap.ts', text: `if ((role as string) === '${SYS_ROLE_TOKEN}' || !ALLOWED_ROLE_SET.has(role)) {`, count: 1, reason: 'rejects SYSTEM in allowedRoles (error push)' },
+  { file: 'server/v4PublicSupportTicketGuard.ts', text: `const FORBIDDEN_ROLES = new Set(['${SYS_ROLE_TOKEN}', 'OPERATOR']);`, count: 1, reason: 'FORBIDDEN_ROLES denylist' },
 ];
 
 function consumeDenialSite(matched: Map<string, number>, relPath: string, lineText: string): boolean {

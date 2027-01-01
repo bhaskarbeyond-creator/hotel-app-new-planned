@@ -5,7 +5,7 @@
  * `docs/GUARD_WIRING_INTEGRATION_GUIDE.md` and that on the LIVE server:
  *   - Security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
  *     zero `X-Powered-By`, valid `X-Request-Id`) are present on every response.
- *   - `X-Request-Id` safe echo / CSPRNG fallback works.
+ *   - `X-Request-Id` is always a server-generated UUID (H-09: inbound header never trusted).
  *   - BiDi / null-byte / `__proto__` / `constructor` request blocking fails closed.
  *   - Valid Indic UTF-8 and OPTIONS preflight pass through the guard untouched.
  *   - Guard rejections return the strict `{ ok: false, error, requestId }` envelope.
@@ -46,14 +46,17 @@ test('[GUARD-WIRING-01] Live server: health endpoint carries all baseline securi
   });
 });
 
-test('[GUARD-WIRING-02] Live server: safe client X-Request-Id is echoed; unsafe value is replaced with a UUID', async () => {
+test('[GUARD-WIRING-02] Live server: client X-Request-Id is never echoed; every response carries a server-generated UUID', async () => {
   await withLiveServer(async (base) => {
     const safeId = 'req-abcdef-123456';
     const echoed = await fetch(`${base}/api/health`, {
       headers: { 'x-request-id': safeId },
     });
     assert.equal(echoed.status, 200);
-    assert.equal(echoed.headers.get('x-request-id'), safeId, 'safe request id must echo');
+    // H-09: the response header must be a fresh server-generated UUID, never the client value.
+    const generated = echoed.headers.get('x-request-id');
+    assert.notEqual(generated, safeId, 'client request id must never be echoed');
+    assert.match(generated ?? '', SAFE_REQUEST_ID_RE);
 
     // A sendable-but-unsafe request id (legal header chars, fails the guard's safe
     // regex) must be replaced with a fresh UUID instead of being echoed.
