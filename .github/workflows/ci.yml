@@ -290,6 +290,10 @@ jobs:
               psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
             done
           done
+          for f in db/migrations/033w_canonical_effects_a.sql db/migrations/033x_canonical_effects_b.sql; do
+            psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
+            psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
+          done
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033h_ext035_038_fk_indexes.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033h_ext035_038_fk_indexes.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/seed.sql
@@ -321,6 +325,10 @@ jobs:
           REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON atithi_v14.sponsor_budget_wallets FROM app_runtime;
           REVOKE EXECUTE ON FUNCTION atithi_v14.reserve_sponsor_budget_atomic() FROM app_runtime;
 
+          -- Wave C canonical effects A/B (033w/033x): read-only source tables + effect/journal inserts
+          GRANT SELECT ON atithi_product_v1.wave_c_quota_versions, atithi_product_v1.wave_c_review_proposals, atithi_product_v1.wave_c_review_decisions, atithi_product_v1.wave_c_prevention_plans, atithi_product_v1.wave_c_prevention_decisions, atithi_product_v1.wave_c_agency_reviews, atithi_product_v1.wave_c_agency_review_decisions, atithi_product_v1.wave_c_agency_hold_versions, atithi_product_v1.wave_c_agency_team_versions, atithi_product_v1.wave_c_invitation_versions, atithi_product_v1.wave_c_invite_acceptances, atithi_product_v1.wave_c_dispute_evidence, atithi_product_v1.governance_evidence_events, atithi_product_v1.finance_period_events TO app_runtime;
+          GRANT SELECT, INSERT ON atithi_product_v1.wave_c_ceb_effect_journal, atithi_product_v1.wave_c_ceb_finance_closes, atithi_product_v1.wave_c_ceb_arbitration_outcomes, atithi_product_v1.wave_c_ceb_preventive_executions, atithi_product_v1.wave_c_ceb_certification_reviews, atithi_product_v1.wave_c_ceb_signed_agreements, atithi_product_v1.wave_c_ceb_settlement_holds TO app_runtime;
+          GRANT SELECT, INSERT ON atithi_product_v1.wave_c_dispute_evidence, atithi_product_v1.governance_evidence_events TO app_runtime;
           -- D-19: Commit balanced 2-line journal entry as restricted role
           SET ROLE app_runtime;
           BEGIN;
@@ -439,6 +447,10 @@ jobs:
             IF SQLERRM NOT LIKE '%shift_messages is append-only%' THEN RAISE; END IF;
           END $$;
           SQL
+          # 033w/033x gate their own app_runtime grant sections on the role, which only exists after the
+          # CREATE ROLE above in CI. Re-applying them (double-apply safe) executes those grant sections.
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033w_canonical_effects_a.sql
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033x_canonical_effects_b.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033c_v4_08s5_s6_hardening.sql
           shopt -s nullglob
           for prefix in 034 035 036 037 038; do
@@ -517,6 +529,7 @@ jobs:
           node --import tsx --test --test-reporter=tap server/waveCE2e.pg16.test.ts 2>&1 | tee /tmp/pg-step8-wave-c-e2e.log
           node --import tsx --test --test-reporter=tap server/symmetricSessionRevocation.pg16.test.ts 2>&1 | tee /tmp/pg-step8-symmetric-sessions.log
           node --import tsx --test --test-reporter=tap server/stubGapPackB.pg16.test.ts 2>&1 | tee /tmp/pg-step8-stub-gap-pack-b.log
+          node --import tsx --test --test-reporter=tap server/waveCCanonicalEffectsA.pg16.test.ts 2>&1 | tee /tmp/pg-step8-wave-c-canonical-a.log
           echo "=== running server/waveD.test.ts ==="
           npx tsx --test server/waveD.test.ts 2>&1 | tee /tmp/pg-step8-wave-d.log
           echo "=== running server/waveE.test.ts ==="
@@ -614,6 +627,7 @@ jobs:
             server/v4FinalAgencyOps.test.ts \
             server/remainingOps038.pg16.test.ts \
             server/stubGapPackA.pg16.test.ts \
+            server/waveCCanonicalEffectsB.pg16.test.ts \
             server/packB3Hardening.test.ts; do
             if [ ! -f "$suite" ]; then
               echo "FAIL: required owner suite missing: $suite"
@@ -836,6 +850,10 @@ jobs:
               psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
               psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
             done
+          done
+          for f in db/migrations/033w_canonical_effects_a.sql db/migrations/033x_canonical_effects_b.sql; do
+            psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
+            psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
           done
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033h_ext035_038_fk_indexes.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033h_ext035_038_fk_indexes.sql
