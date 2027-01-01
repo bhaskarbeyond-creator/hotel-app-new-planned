@@ -377,3 +377,89 @@ test('10. Produces deterministic SHA-256 registry snapshot digest and rejects ta
     false,
   );
 });
+
+// ---- Audit wave 2 regression tests (R-numbered) ----
+const R2_GSTIN = '27AAACH7409R1Z0';
+
+function r2Issue(overrides: Record<string, unknown> = {}) {
+  return {
+    tenantId: 'tenant-r2-01',
+    supplierGstin: R2_GSTIN,
+    docType: 'TAX_INVOICE',
+    documentNumber: 'INV/R2-0001',
+    sequenceNumber: 1,
+    issuedAtUtcIso: '2027-01-05T00:00:00Z',
+    issuerActorId: 'buyer-r2-01',
+    issuerRole: 'BUYER',
+    totalInvoicePaise: 100000n,
+    ...overrides,
+  } as any;
+}
+
+function r2Cancel(overrides: Record<string, unknown> = {}) {
+  return {
+    tenantId: 'tenant-r2-01',
+    supplierGstin: R2_GSTIN,
+    fiscalYear: 'FY2026-27',
+    documentNumber: 'INV/R2-0001',
+    reversalCreditNoteNumber: 'CN/R2-0001',
+    checkerActorId: 'admin-checker-r2',
+    checkerRole: 'ADMIN',
+    checkerMfaStepUpVerified: true,
+    checkerMfaVerifiedAtUtcIso: '2027-01-06T00:05:00Z',
+    cancelledAtUtcIso: '2027-01-06T00:06:00Z',
+    ...overrides,
+  } as any;
+}
+
+test('R1. A second cancellation of an already cancelled invoice is rejected and the audit fields are preserved', () => {
+  const L = new GstInvoiceNumberingLedger();
+  L.issueDocument(r2Issue());
+  L.issueDocument(r2Issue({ docType: 'CREDIT_NOTE', documentNumber: 'CN/R2-0001', originalInvoiceNumber: 'INV/R2-0001' }));
+  const first = L.cancelInvoiceWithCreditNote(r2Cancel());
+  assert.equal(first.cancelledByActorId, 'admin-checker-r2');
+  assert.throws(
+    () => L.cancelInvoiceWithCreditNote(r2Cancel({ checkerActorId: 'admin-other-r2', checkerMfaVerifiedAtUtcIso: '2027-01-07T00:05:00Z', cancelledAtUtcIso: '2027-01-07T00:06:00Z' })),
+    (e: unknown) => e instanceof GstNumberingGuardError && e.code === 'INVOICE_ALREADY_CANCELLED',
+  );
+  const snap = L.exportSnapshot();
+  const stored = snap.documents.find((d) => d.documentNumber === 'INV/R2-0001');
+  assert.equal(stored?.cancelledByActorId, 'admin-checker-r2');
+  assert.equal(stored?.cancelledAtUtcIso, '2027-01-06T00:06:00.000Z');
+});
+
+test('R2. A credit note whose value exceeds the original invoice is rejected', () => {
+  const L = new GstInvoiceNumberingLedger();
+  L.issueDocument(r2Issue());
+  assert.throws(
+    () => L.issueDocument(r2Issue({ docType: 'CREDIT_NOTE', documentNumber: 'CN/R2-0001', originalInvoiceNumber: 'INV/R2-0001', totalInvoicePaise: 100001n })),
+    (e: unknown) => e instanceof GstNumberingGuardError && e.code === 'CREDIT_NOTE_VALUE_EXCEEDS_INVOICE',
+  );
+});
+
+test('R3. A credit note cannot reference an invoice that is already cancelled', () => {
+  const L = new GstInvoiceNumberingLedger();
+  L.issueDocument(r2Issue());
+  L.issueDocument(r2Issue({ docType: 'CREDIT_NOTE', documentNumber: 'CN/R2-0001', originalInvoiceNumber: 'INV/R2-0001' }));
+  L.cancelInvoiceWithCreditNote(r2Cancel());
+  assert.throws(
+    () => L.issueDocument(r2Issue({ docType: 'CREDIT_NOTE', documentNumber: 'CN/R2-0002', sequenceNumber: 2, originalInvoiceNumber: 'INV/R2-0001' })),
+    (e: unknown) => e instanceof GstNumberingGuardError && e.code === 'INVOICE_ALREADY_CANCELLED',
+  );
+});
+
+test('R4. A snapshot whose documentCount is tampered does not verify', () => {
+  const L = new GstInvoiceNumberingLedger();
+  L.issueDocument(r2Issue());
+  const snap = L.exportSnapshot();
+  assert.equal(verifyRegistrySnapshotDigest(snap), true);
+  assert.equal(verifyRegistrySnapshotDigest({ ...snap, documentCount: 999 }), false);
+});
+
+test('R5. A rejected issuer role is not echoed into the error (PAN-shaped input stays out)', () => {
+  const L = new GstInvoiceNumberingLedger();
+  assert.throws(
+    () => L.issueDocument(r2Issue({ issuerRole: 'ABCDE1234F' })),
+    (e: unknown) => e instanceof GstNumberingGuardError && !e.message.includes('ABCDE1234F'),
+  );
+});

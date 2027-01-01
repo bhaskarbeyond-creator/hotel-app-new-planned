@@ -142,15 +142,45 @@ function maskId(id: string | null): string | null {
   return `${'*'.repeat(Math.min(8, id.length - 4))}${id.slice(-4)}`;
 }
 
+const STRICT_UTC_ISO_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z$/;
+
+/** Echoes only letter-only tokens (roles, categories, flag names); anything else is withheld. */
+function safeEchoToken(v: unknown): string {
+  return typeof v === 'string' && /^[A-Za-z_]{1,24}$/.test(v) ? v : '[withheld]';
+}
+
+/**
+ * Strict UTC ISO-8601 parser. Rejects impossible calendar dates (2027-02-31),
+ * out-of-range clock times (T24:00:00Z) and partial forms ('2027') instead of
+ * letting Date.parse roll them over.
+ */
 function parseIsoStrict(iso: string, field: string): { iso: string; ms: number } {
   if (typeof iso !== 'string' || CONTROL_CHARS_RE.test(iso)) {
     throw new DataRetentionCliError('MALFORMED_INPUT', `${field} must be a valid ISO-8601 string.`);
   }
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) {
-    throw new DataRetentionCliError('MALFORMED_INPUT', `${field} is not a parseable ISO-8601 timestamp.`);
+  const m = STRICT_UTC_ISO_RE.exec(iso);
+  if (!m) {
+    throw new DataRetentionCliError('MALFORMED_INPUT', `${field} must be a strict UTC ISO-8601 timestamp.`);
   }
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const hour = Number(m[4]);
+  const minute = Number(m[5]);
+  const second = Number(m[6]);
+  const millis = m[7] ? Number(m[7].padEnd(3, '0')) : 0;
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonthUtc(year, month)) {
+    throw new DataRetentionCliError('MALFORMED_INPUT', `${field} contains an invalid calendar date.`);
+  }
+  if (hour > 23 || minute > 59 || second > 59) {
+    throw new DataRetentionCliError('MALFORMED_INPUT', `${field} contains an invalid clock time.`);
+  }
+  const ms = Date.UTC(year, month - 1, day, hour, minute, second, millis);
   return { iso: new Date(ms).toISOString(), ms };
+}
+
+function daysInMonthUtc(year: number, month1To12: number): number {
+  return new Date(Date.UTC(year, month1To12, 0)).getUTCDate();
 }
 
 function parseStrictCount(val: unknown, target: string): bigint {
@@ -205,10 +235,10 @@ export function parseRetentionPurgeCliArgs(argv: readonly string[]): ParsedReten
     const eqIdx = raw.indexOf('=');
     const flagName = eqIdx >= 0 ? raw.slice(0, eqIdx) : raw;
     if (!KNOWN_VALUE_FLAGS.has(flagName)) {
-      throw new DataRetentionCliError('UNKNOWN_CLI_FLAG', `Unknown or disallowed CLI argument: '${flagName}'.`);
+      throw new DataRetentionCliError('UNKNOWN_CLI_FLAG', 'Unknown or disallowed CLI argument.');
     }
     if (seenFlags.has(flagName)) {
-      throw new DataRetentionCliError('INVALID_CLI_FLAG', `Duplicate CLI flag '${flagName}'.`);
+      throw new DataRetentionCliError('INVALID_CLI_FLAG', 'Duplicate CLI flag.');
     }
     seenFlags.add(flagName);
 
@@ -217,20 +247,20 @@ export function parseRetentionPurgeCliArgs(argv: readonly string[]): ParsedReten
       flagVal = raw.slice(eqIdx + 1);
     } else {
       if (i + 1 >= argv.length || argv[i + 1].startsWith('--')) {
-        throw new DataRetentionCliError('INVALID_CLI_FLAG', `Flag '${flagName}' requires a value.`);
+        throw new DataRetentionCliError('INVALID_CLI_FLAG', 'A CLI flag requires a value.');
       }
       flagVal = argv[i + 1];
       i += 1;
     }
 
     if (!flagVal || CONTROL_CHARS_RE.test(flagVal)) {
-      throw new DataRetentionCliError('INVALID_CLI_FLAG', `Flag '${flagName}' received empty or unsafe value.`);
+      throw new DataRetentionCliError('INVALID_CLI_FLAG', 'A CLI flag received an empty or unsafe value.');
     }
 
     switch (flagName) {
       case '--mode': {
         if (flagVal !== 'dry-run' && flagVal !== 'apply') {
-          throw new DataRetentionCliError('INVALID_CLI_FLAG', `Invalid --mode '${flagVal}'; expected dry-run or apply.`);
+          throw new DataRetentionCliError('INVALID_CLI_FLAG', "Invalid --mode; expected dry-run or apply.");
         }
         mode = flagVal;
         break;
@@ -291,11 +321,69 @@ function computePlanDigestSha256(planBody: Omit<RetentionPurgePlan, 'planDigestS
     .digest('hex');
 }
 
+/**
+ * A re-sealed plan can carry a valid digest yet contradict itself (e.g. an approved
+ * apply gate over a legal hold). The digest is not authenticity, so the internal
+ * invariants are re-checked here on every verification.
+ */
+function isRetentionPlanInternallyConsistent(plan: RetentionPurgePlan): boolean {
+  if (!Array.isArray(plan.partitions) || !Array.isArray(plan.applyBlockers)) return false;
+  const asOfMs = Date.parse(plan.asOfIso);
+  if (!Number.isFinite(asOfMs)) return false;
+
+  let eligible = 0;
+  let blocked = 0;
+  let rows = 0n;
+  let anyHold = false;
+  let anyInWindow = false;
+  for (const p of plan.partitions) {
+    const expMs = Date.parse(p.expiresAtIso);
+    if (!Number.isFinite(expMs) || typeof p.hasLegalHold !== 'boolean') return false;
+    const inside = expMs > asOfMs;
+    if (p.insideRetentionWindow !== inside) return false;
+    const expected = p.hasLegalHold
+      ? 'BLOCKED_LEGAL_HOLD'
+      : inside
+        ? 'BLOCKED_RETENTION_WINDOW'
+        : 'ELIGIBLE_PURGE';
+    if (p.disposition !== expected) return false;
+    if (p.hasLegalHold) anyHold = true;
+    if (inside) anyInWindow = true;
+    if (p.disposition === 'ELIGIBLE_PURGE') {
+      eligible += 1;
+      rows += BigInt(p.rowCount);
+    } else {
+      blocked += 1;
+    }
+  }
+  if (plan.eligiblePartitionCount !== eligible || plan.blockedPartitionCount !== blocked) return false;
+  if (plan.totalEligibleRows !== rows.toString(10)) return false;
+
+  const blockers = new Set(plan.applyBlockers);
+  if (blockers.has('ACTIVE_LEGAL_HOLD_BLOCK') !== anyHold) return false;
+  if (blockers.has('INSIDE_RETENTION_WINDOW_BLOCK') !== anyInWindow) return false;
+  if (plan.applyGateApproved !== (plan.applyBlockers.length === 0)) return false;
+  if (plan.applyGateApproved) {
+    const ok =
+      plan.actorRole === 'ADMIN' &&
+      typeof plan.wormManifestSha256 === 'string' &&
+      SHA256_HEX_RE.test(plan.wormManifestSha256) &&
+      plan.maskedMfaGrantId !== null &&
+      plan.restoreReceiptId !== null &&
+      blocked === 0;
+    if (!ok) return false;
+  }
+  return true;
+}
+
 export function verifyRetentionPlanDigest(plan: RetentionPurgePlan): boolean {
   if (!plan || typeof plan.planDigestSha256 !== 'string' || !SHA256_HEX_RE.test(plan.planDigestSha256)) {
     return false;
   }
   if (plan.destructiveExecutionPerformed !== false) {
+    return false;
+  }
+  if (!isRetentionPlanInternallyConsistent(plan)) {
     return false;
   }
   const { planDigestSha256, ...body } = plan;
@@ -325,7 +413,7 @@ export function createRetentionPurgePlan(
     if (!VALID_ROLES_SET.has(flags.actorRole)) {
       throw new DataRetentionCliError(
         'UNAUTHORIZED_ROLE',
-        `Role '${flags.actorRole}' is rejected; only ADMIN, BUYER, AGENCY, WORKER are recognized.`,
+        `Role '${safeEchoToken(flags.actorRole)}' is rejected; only ADMIN, BUYER, AGENCY, WORKER are recognized.`,
       );
     }
     validatedRole = flags.actorRole as PlatformRole;
@@ -340,19 +428,22 @@ export function createRetentionPurgePlan(
       throw new DataRetentionCliError('MALFORMED_INPUT', 'Malformed partition candidate.');
     }
     if (!TABLE_NAME_RE.test(cand.tableName)) {
-      throw new DataRetentionCliError('MALFORMED_INPUT', `Invalid tableName '${String(cand.tableName)}'.`);
+      throw new DataRetentionCliError('MALFORMED_INPUT', 'Invalid tableName.');
     }
     if (!PARTITION_KEY_RE.test(cand.partitionKey)) {
-      throw new DataRetentionCliError('MALFORMED_INPUT', `Invalid partitionKey '${String(cand.partitionKey)}'.`);
+      throw new DataRetentionCliError('MALFORMED_INPUT', 'Invalid partitionKey.');
     }
     if (!VALID_CATEGORIES.has(cand.category)) {
-      throw new DataRetentionCliError('MALFORMED_INPUT', `Invalid retention category '${String(cand.category)}'.`);
+      throw new DataRetentionCliError('MALFORMED_INPUT', 'Invalid retention category.');
     }
 
     const fqn = `${cand.tableName}:${cand.partitionKey}`;
     const exp = parseIsoStrict(cand.expiresAtIso, `${fqn}.expiresAtIso`);
     const count = parseStrictCount(cand.rowCount, fqn);
-    const hasLegalHold = Boolean(cand.hasLegalHold);
+    if (typeof cand.hasLegalHold !== 'boolean') {
+      throw new DataRetentionCliError('MALFORMED_INPUT', `${fqn}.hasLegalHold must be a strict boolean.`);
+    }
+    const hasLegalHold = cand.hasLegalHold;
     const insideRetentionWindow = exp.ms > asOf.ms;
 
     let disposition: NormalizedRetentionPartition['disposition'] = 'ELIGIBLE_PURGE';

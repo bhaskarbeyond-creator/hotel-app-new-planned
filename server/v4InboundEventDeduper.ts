@@ -28,6 +28,7 @@ export type InboundDeduperErrorCode =
   | 'INVALID_PROVIDER_OR_EVENT_ID'
   | 'INVALID_TIMESTAMP'
   | 'INVALID_PAYLOAD'
+  | 'INVALID_INITIAL_STATUS'
   | 'CAPACITY_EXCEEDED';
 
 export class InboundEventDeduperError extends Error {
@@ -140,6 +141,16 @@ function parseStrictUtcIso(
       `${label} contains a non-existent calendar date.`
     );
   }
+  // Clock-range check before Date.parse, which would otherwise roll T24:00:00Z into the next day.
+  const hour = Number(trimmed.slice(11, 13));
+  const minute = Number(trimmed.slice(14, 16));
+  const second = Number(trimmed.slice(17, 19));
+  if (hour > 23 || minute > 59 || second > 59) {
+    throw new InboundEventDeduperError(
+      'INVALID_TIMESTAMP',
+      `${label} has an out-of-range clock time.`
+    );
+  }
   const ms = Date.parse(trimmed);
   if (!Number.isFinite(ms)) {
     throw new InboundEventDeduperError(
@@ -186,7 +197,11 @@ function canonicalizeValue(
     return value;
   }
   if (typeof value === 'bigint') {
-    return value.toString();
+    // BigInt would canonicalize to the same bytes as the equivalent string; reject the ambiguity.
+    throw new InboundEventDeduperError(
+      'INVALID_PAYLOAD',
+      'BigInt payload values are not supported; encode them as strings.'
+    );
   }
   if (Array.isArray(value)) {
     if (ancestors.has(value)) {
@@ -206,6 +221,14 @@ function canonicalizeValue(
       throw new InboundEventDeduperError(
         'INVALID_PAYLOAD',
         'Circular object reference in payload.'
+      );
+    }
+    // Map, Set, Date, class instances have no own enumerable keys and would all collapse to '{}'.
+    const proto = Object.getPrototypeOf(obj);
+    if (proto !== Object.prototype && proto !== null) {
+      throw new InboundEventDeduperError(
+        'INVALID_PAYLOAD',
+        'Payload objects must be plain JSON objects.'
       );
     }
     ancestors.add(obj);
@@ -275,6 +298,13 @@ export class InMemoryInboundEventDeduper
       throw new InboundEventDeduperError(
         'INVALID_CONFIG',
         'maxEntries, ttlSeconds, and replayWindowSeconds must be positive integers.'
+      );
+    }
+    // A dedupe record must outlive the replay window, or a replay after pruning is processed again.
+    if (config.ttlSeconds < config.replayWindowSeconds) {
+      throw new InboundEventDeduperError(
+        'INVALID_CONFIG',
+        'ttlSeconds must be at least replayWindowSeconds.'
       );
     }
     const skewSec = config.maxFutureSkewSeconds ?? 300;
@@ -418,6 +448,14 @@ export class InMemoryInboundEventDeduper
       );
     }
 
+    const initialStatus = input.initialStatus ?? 'ACCEPTED';
+    if (initialStatus !== 'ACCEPTED') {
+      throw new InboundEventDeduperError(
+        'INVALID_INITIAL_STATUS',
+        'A first-seen event must be stored as ACCEPTED; PROCESSED is set only by markProcessed.'
+      );
+    }
+
     const expiresAtMs = nowTs.ms + this.ttlMs;
     const record: InboundEventRecord = Object.freeze({
       provider,
@@ -425,7 +463,7 @@ export class InMemoryInboundEventDeduper
       payloadSha256,
       firstSeenUtcIso: nowTs.iso,
       expiresAtUtcIso: new Date(expiresAtMs).toISOString(),
-      status: input.initialStatus ?? 'ACCEPTED',
+      status: initialStatus,
     });
 
     this.entries.set(key, { record, expiresAtMs });

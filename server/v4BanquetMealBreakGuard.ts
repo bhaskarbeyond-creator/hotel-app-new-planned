@@ -34,6 +34,7 @@ export type MealBreakGuardErrorCode =
   | 'INVALID_WORKER_REF_ID'
   | 'INVALID_SHIFT_TIMESTAMP'
   | 'INVALID_SHIFT_RANGE'
+  | 'INVALID_STATE_CODE'
   | 'INVALID_BREAK_WINDOW'
   | 'OVERLAPPING_SHIFT_CONFLICT'
   | 'INVALID_DOB_CALENDAR_DATE';
@@ -69,6 +70,8 @@ const IST_OFFSET_MS = 330 * MS_PER_MINUTE; // UTC+05:30
 const UTC_ISO_REGEX =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 const CALENDAR_DATE_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
+const CONTROL_OR_DELIMITER_RE = /[|\u0000-\u001F\u007F]/;
+const STATE_CODE_RE = /^[A-Z0-9-]{1,12}$/;
 
 export const STATE_LEGAL_SIGN_OFF_NOTICE =
   'State Shops & Establishments Act specifics (spread-over limits, night-shift exemptions, and young-person restrictions) require local legal sign-off prior to state-wide production rollout.';
@@ -177,6 +180,16 @@ function parseStrictUtcIso(
     );
   }
   parseStrictCalendarDate(trimmed.slice(0, 10), errorCode, label);
+  // Clock-range check before Date.parse, which would otherwise roll T24:00:00Z into the next day.
+  const hour = Number(trimmed.slice(11, 13));
+  const minute = Number(trimmed.slice(14, 16));
+  const second = Number(trimmed.slice(17, 19));
+  if (hour > 23 || minute > 59 || second > 59) {
+    throw new BanquetMealBreakGuardError(
+      errorCode,
+      `Invalid UTC ISO timestamp for ${label}.`
+    );
+  }
   const ms = Date.parse(trimmed);
   if (!Number.isFinite(ms)) {
     throw new BanquetMealBreakGuardError(
@@ -264,10 +277,24 @@ export function evaluateBanquetMealBreakCompliance(
     );
   }
   const workerRefId = input.workerRefId.trim();
+  // The receipt is a '|'-joined canonical line: delimiters or control characters would let two
+  // different inputs produce the same receipt.
+  if (CONTROL_OR_DELIMITER_RE.test(workerRefId)) {
+    throw new BanquetMealBreakGuardError(
+      'INVALID_WORKER_REF_ID',
+      'workerRefId contains disallowed delimiter or control characters.'
+    );
+  }
   const stateCode =
     typeof input.stateCode === 'string' && input.stateCode.trim().length > 0
       ? input.stateCode.trim().toUpperCase()
       : 'UNSPECIFIED';
+  if (!STATE_CODE_RE.test(stateCode)) {
+    throw new BanquetMealBreakGuardError(
+      'INVALID_STATE_CODE',
+      'stateCode must be 1..12 characters of A-Z, 0-9 or hyphen.'
+    );
+  }
 
   const shiftStart = parseStrictUtcIso(
     input.shiftStartUtcIso,

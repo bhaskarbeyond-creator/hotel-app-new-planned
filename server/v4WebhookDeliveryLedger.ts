@@ -165,6 +165,10 @@ function normalizeHostForSsrf(rawHostname: string): string {
 }
 
 function checkBlockedIpv6(host: string): string | null {
+  // NAT64 well-known prefix 64:ff9b::/96 can carry any IPv4 target (loopback, RFC1918, metadata).
+  if (host.startsWith('64:ff9b:')) {
+    return 'Blocked NAT64 well-known prefix (64:ff9b::/96)';
+  }
   if (host === '::1' || host === '0:0:0:0:0:0:0:1') {
     return 'Blocked IPv6 loopback ([::1])';
   }
@@ -243,11 +247,13 @@ export function validateWebhookDestinationUrl(
   if (!host) {
     return { ok: false, code: 'SSRF_BLOCKED_DESTINATION', reason: 'Missing destination hostname' };
   }
+  // `localhost.` and `metadata.internal.` are the same FQDNs; check the dotless form too.
+  const bareHost = host.replace(/\.+$/, '');
   if (
-    host === 'localhost' ||
-    host.endsWith('.localhost') ||
-    host.endsWith('.local') ||
-    host.endsWith('.internal')
+    bareHost === 'localhost' ||
+    bareHost.endsWith('.localhost') ||
+    bareHost.endsWith('.local') ||
+    bareHost.endsWith('.internal')
   ) {
     return {
       ok: false,
@@ -426,7 +432,8 @@ export function createOutboxEntry(input: CreateOutboxEntryInput): OutboxEntry {
 }
 
 function assertTransitionAllowed(from: WebhookDeliveryState, to: WebhookDeliveryState): void {
-  if (!ALLOWED_TRANSITIONS[from].includes(to)) {
+  // Own-property guard: 'constructor', '__proto__', etc. must fail as a transition, not a TypeError.
+  if (!Object.hasOwn(ALLOWED_TRANSITIONS, from) || !ALLOWED_TRANSITIONS[from].includes(to)) {
     throw new WebhookDeliveryGuardError(
       'INVALID_STATE_TRANSITION',
       `Illegal webhook outbox transition ${from} -> ${to}`
@@ -473,10 +480,17 @@ export function recordDeliveryAttemptOutcome(
 
   if (outcome.succeeded) {
     assertTransitionAllowed(entry.status, 'DELIVERED');
+    const reportedStatus = outcome.httpStatus ?? null;
+    if (reportedStatus !== null && (!Number.isInteger(reportedStatus) || reportedStatus < 200 || reportedStatus > 299)) {
+      throw new WebhookDeliveryGuardError(
+        'INVALID_INPUT',
+        'A successful delivery must carry a 2xx HTTP status; non-2xx outcomes must be recorded as failures'
+      );
+    }
     const updated: OutboxEntry = {
       ...entry,
       status: 'DELIVERED',
-      lastHttpStatus: outcome.httpStatus ?? 200,
+      lastHttpStatus: reportedStatus,
       lastErrorRedacted: null,
       deliveredAtMs: outcome.nowMs,
     };

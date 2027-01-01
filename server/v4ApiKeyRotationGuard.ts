@@ -251,7 +251,7 @@ function assertAllowedFourRole(rawRole: string, contextLabel: string): AllowedFo
   if (!ALLOWED_ROLE_SET.has(normalized)) {
     throw new ApiKeyRotationGuardError(
       'FORBIDDEN_ROLE',
-      `${contextLabel} "${normalized}" forbidden; only ADMIN|BUYER|AGENCY|WORKER permitted`
+      `${contextLabel} is not an allowed role; only ADMIN|BUYER|AGENCY|WORKER permitted`
     );
   }
   return normalized as AllowedFourRole;
@@ -270,7 +270,8 @@ function assertAdminCheckerGovernance(gov: GovernanceApprovalInput, nowMs: numbe
       'Key issuance, rotation, and revocation require ADMIN maker and ADMIN checker'
     );
   }
-  if (gov.makerId === gov.checkerId) {
+  // Case- and whitespace-variant IDs are the same actor for four-eyes purposes.
+  if (gov.makerId.trim().toLowerCase() === gov.checkerId.trim().toLowerCase()) {
     throw new ApiKeyRotationGuardError(
       'MAKER_CHECKER_VIOLATION',
       'Four-eyes separation violated: makerId and checkerId must be distinct'
@@ -279,11 +280,13 @@ function assertAdminCheckerGovernance(gov: GovernanceApprovalInput, nowMs: numbe
   if (gov.checkerMfaVerified !== true) {
     throw new ApiKeyRotationGuardError('MFA_STEP_UP_REQUIRED', 'Checker MFA step-up verification is required');
   }
-  if (gov.checkerMfaVerifiedAtUtc !== undefined) {
-    const mfaMs = parseStrictUtcIsoTimestamp(gov.checkerMfaVerifiedAtUtc);
-    if (mfaMs > nowMs || nowMs - mfaMs > MAX_MFA_AGE_MS) {
-      throw new ApiKeyRotationGuardError('MFA_STEP_UP_REQUIRED', 'Checker MFA verification is stale or in the future');
-    }
+  // The step-up timestamp is mandatory: an omitted timestamp would let a stale step-up count as fresh.
+  if (gov.checkerMfaVerifiedAtUtc === undefined || gov.checkerMfaVerifiedAtUtc === null) {
+    throw new ApiKeyRotationGuardError('MFA_STEP_UP_REQUIRED', 'Checker MFA verification timestamp is required');
+  }
+  const mfaMs = parseStrictUtcIsoTimestamp(gov.checkerMfaVerifiedAtUtc);
+  if (mfaMs > nowMs || nowMs - mfaMs > MAX_MFA_AGE_MS) {
+    throw new ApiKeyRotationGuardError('MFA_STEP_UP_REQUIRED', 'Checker MFA verification is stale or in the future');
   }
 }
 
@@ -433,6 +436,16 @@ export function rotateApiKeyPair(
   }
 
   const scopes = input.scopes ? validateLeastPrivilegeScopes(input.scopes) : currentRecord.scopes;
+  // Rotation is a key swap, not a privilege grant: the new key may not widen the current scopes.
+  const currentScopeSet = new Set(currentRecord.scopes);
+  for (const scope of scopes) {
+    if (!currentScopeSet.has(scope)) {
+      throw new ApiKeyRotationGuardError(
+        'INVALID_SCOPE',
+        'Rotation may not widen scopes beyond the current key'
+      );
+    }
+  }
 
   const previousRecord: ApiKeyRecord = Object.freeze({
     ...currentRecord,

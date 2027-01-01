@@ -58,6 +58,8 @@ export type GstNumberingErrorCode =
   | 'SEQUENCE_GAP_DETECTED'
   | 'SEQUENCE_REGRESSION_DETECTED'
   | 'ORIGINAL_INVOICE_NOT_FOUND'
+  | 'INVOICE_ALREADY_CANCELLED'
+  | 'CREDIT_NOTE_VALUE_EXCEEDS_INVOICE'
   | 'HARD_DELETE_FORBIDDEN';
 
 export class GstNumberingGuardError extends Error {
@@ -209,7 +211,7 @@ function assertRole(role: unknown, roleSet: ReadonlySet<string>, context: string
   if (typeof role !== 'string' || !VALID_ROLES_SET.has(role)) {
     throw new GstNumberingGuardError(
       'UNAUTHORIZED_ROLE',
-      `Role '${String(role)}' rejected for ${context}; only ADMIN, BUYER, AGENCY, WORKER permitted.`,
+      `A role was rejected for ${context}; only ADMIN, BUYER, AGENCY, WORKER permitted.`,
     );
   }
   if (!roleSet.has(role)) {
@@ -263,6 +265,10 @@ function computeSnapshotDigest(docs: readonly IssuedGstDocumentRecord[]): string
 
 export function verifyRegistrySnapshotDigest(snapshot: RegistrySnapshot): boolean {
   if (!snapshot || typeof snapshot.digestSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(snapshot.digestSha256)) {
+    return false;
+  }
+  // documentCount is not covered by the digest unless it is bound to the document list here.
+  if (!Array.isArray(snapshot.documents) || snapshot.documentCount !== snapshot.documents.length) {
     return false;
   }
   const expected = computeSnapshotDigest(snapshot.documents);
@@ -372,6 +378,32 @@ export class GstInvoiceNumberingLedger {
           `Referenced TAX_INVOICE '${origNum}' not found for supplier (${gstinMasked}).`,
         );
       }
+      if (matchedOriginal.status !== 'ISSUED') {
+        throw new GstNumberingGuardError(
+          'INVOICE_ALREADY_CANCELLED',
+          `Referenced TAX_INVOICE '${origNum}' is already cancelled and cannot be credited again.`,
+        );
+      }
+      if (input.docType === 'CREDIT_NOTE') {
+        // Cumulative credits against one invoice may not exceed its value (Section 34 CGST Act).
+        let creditedSoFar = 0n;
+        for (const rec of this.recordsByScopedNum.values()) {
+          if (
+            rec.tenantId === tenantId &&
+            rec.supplierGstinHash === supplierHash &&
+            rec.docType === 'CREDIT_NOTE' &&
+            rec.originalInvoiceNumber?.toUpperCase() === matchedOriginal.documentNumber.toUpperCase()
+          ) {
+            creditedSoFar += BigInt(rec.totalInvoicePaise);
+          }
+        }
+        if (creditedSoFar + input.totalInvoicePaise > BigInt(matchedOriginal.totalInvoicePaise)) {
+          throw new GstNumberingGuardError(
+            'CREDIT_NOTE_VALUE_EXCEEDS_INVOICE',
+            `Cumulative credit notes would exceed the value of TAX_INVOICE '${origNum}'.`,
+          );
+        }
+      }
       originalInvoiceNumber = matchedOriginal.documentNumber;
     }
 
@@ -433,6 +465,12 @@ export class GstInvoiceNumberingLedger {
       throw new GstNumberingGuardError(
         'ORIGINAL_INVOICE_NOT_FOUND',
         `TAX_INVOICE '${docNum}' not found in ${input.fiscalYear} for tenant '${tenantId}'.`,
+      );
+    }
+    if (invoice.status !== 'ISSUED') {
+      throw new GstNumberingGuardError(
+        'INVOICE_ALREADY_CANCELLED',
+        `TAX_INVOICE '${docNum}' is already cancelled; its cancellation record is immutable.`,
       );
     }
 

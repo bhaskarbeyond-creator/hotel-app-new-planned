@@ -292,3 +292,75 @@ test('10. Canonical SHA-256 payload digest is deterministic across object key or
   assert.equal(h1, h2);
   assert.notEqual(h1, h3);
 });
+
+// ---- Audit wave 2 regression tests (R-numbered) ----
+const R2_CFG = { maxEntries: 100, ttlSeconds: 300, replayWindowSeconds: 300, maxFutureSkewSeconds: 300 };
+
+test('R1. A first-seen event cannot be stored with a status other than ACCEPTED', () => {
+  const store = createInMemoryInboundEventDeduper(R2_CFG);
+  assert.throws(
+    () =>
+      store.checkAndRecord({
+        provider: 'razorpay',
+        eventId: 'evt_r2_1',
+        eventTimestampUtcIso: '2027-01-01T00:00:00Z',
+        nowUtcIso: '2027-01-01T00:00:00Z',
+        payload: '{"a":1}',
+        initialStatus: 'PROCESSED' as any,
+      }),
+    (e: unknown) => e instanceof InboundEventDeduperError && e.code === 'INVALID_INITIAL_STATUS',
+  );
+});
+
+test('R2. A TTL shorter than the replay window is rejected at construction (prevents double processing)', () => {
+  assert.throws(
+    () => createInMemoryInboundEventDeduper({ maxEntries: 100, ttlSeconds: 60, replayWindowSeconds: 3600 }),
+    (e: unknown) => e instanceof InboundEventDeduperError && e.code === 'INVALID_CONFIG',
+  );
+});
+
+test('R3. An event older than the replay window is rejected even after its dedupe record would expire', () => {
+  const store = createInMemoryInboundEventDeduper(R2_CFG);
+  store.checkAndRecord({
+    provider: 'razorpay',
+    eventId: 'evt_r2_3',
+    eventTimestampUtcIso: '2027-01-01T00:00:00Z',
+    nowUtcIso: '2027-01-01T00:00:00Z',
+    payload: '{"a":1}',
+  });
+  const replay = store.checkAndRecord({
+    provider: 'razorpay',
+    eventId: 'evt_r2_3',
+    eventTimestampUtcIso: '2027-01-01T00:00:00Z',
+    nowUtcIso: '2027-01-01T00:05:01Z',
+    payload: '{"a":1}',
+  });
+  assert.equal(replay.shouldProcess, false);
+  assert.equal(replay.outcome, 'EXPIRED_REPLAY');
+});
+
+test('R4. Non-plain payload values (BigInt, Map) are rejected instead of colliding with other values', () => {
+  assert.throws(
+    () => computePayloadSha256({ a: 1n } as any),
+    (e: unknown) => e instanceof InboundEventDeduperError && e.code === 'INVALID_PAYLOAD',
+  );
+  assert.throws(
+    () => computePayloadSha256({ m: new Map([[1, 2]]) } as any),
+    (e: unknown) => e instanceof InboundEventDeduperError && e.code === 'INVALID_PAYLOAD',
+  );
+});
+
+test('R5. Out-of-range clock times such as T24:00:00Z in the event timestamp are rejected', () => {
+  const store = createInMemoryInboundEventDeduper(R2_CFG);
+  assert.throws(
+    () =>
+      store.checkAndRecord({
+        provider: 'razorpay',
+        eventId: 'evt_r2_5',
+        eventTimestampUtcIso: '2027-01-01T24:00:00Z',
+        nowUtcIso: '2027-01-02T00:00:00Z',
+        payload: '{}',
+      }),
+    (e: unknown) => e instanceof InboundEventDeduperError && e.code === 'INVALID_TIMESTAMP',
+  );
+});
