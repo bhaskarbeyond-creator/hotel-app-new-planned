@@ -114,6 +114,9 @@ export interface BuyerCreditEvaluationResult {
   readonly decisionReceiptSha256: string;
 }
 
+/** '|' and control characters are the receipt delimiter and must not appear in IDs. */
+const RECEIPT_DELIMITER_RE = /[|\r\n\0\x00-\x1f\x7f]/;
+
 function assertNonEmptyId(
   value: unknown,
   code: BuyerCreditGuardErrorCode,
@@ -121,6 +124,9 @@ function assertNonEmptyId(
 ): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
     throw new BuyerCreditGuardError(code, `Missing or empty ${label}.`);
+  }
+  if (RECEIPT_DELIMITER_RE.test(value)) {
+    throw new BuyerCreditGuardError(code, `${label} contains forbidden delimiter or control characters.`);
   }
   return value.trim();
 }

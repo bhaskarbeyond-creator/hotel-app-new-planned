@@ -201,3 +201,33 @@ test('10. Masks GSTIN and PAN strictly to last 4 characters inside thrown error 
   assert.equal(msg.includes('7788'), false);
   assert.equal(msg.includes('32AA'), false);
 });
+
+// ---------------------------------------------------------------------------
+// Audit-fix regressions: inherited Object.prototype keys are never jurisdictions.
+// ---------------------------------------------------------------------------
+
+const auditTzBase = {
+  supplierRole: 'AGENCY',
+  recipientRole: 'BUYER',
+  supplierGstin: '27AAPFU0939F1ZV',
+  supplierStateCode: '27',
+  placeOfSupplyStateCode: '27',
+  taxableValuePaise: 100_000n,
+} as const;
+
+test('R1. Prototype-chain place-of-supply codes are rejected, not resolved to inherited members', () => {
+  for (const placeOfSupplyStateCode of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+    assert.throws(
+      () => resolveMultiCityTaxZone({ ...auditTzBase, placeOfSupplyStateCode } as never),
+      (err: unknown) => err instanceof TaxZoneResolverError && err.code === 'UNKNOWN_STATE_CODE',
+      placeOfSupplyStateCode
+    );
+  }
+});
+
+test('R2. Prototype-chain supplier state code is rejected with UNKNOWN_STATE_CODE', () => {
+  assert.throws(
+    () => resolveMultiCityTaxZone({ ...auditTzBase, supplierStateCode: 'toString' } as never),
+    (err: unknown) => err instanceof TaxZoneResolverError && err.code === 'UNKNOWN_STATE_CODE'
+  );
+});

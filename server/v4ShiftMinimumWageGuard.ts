@@ -271,6 +271,43 @@ export function loadStateZoneRateSchedule(
   return map;
 }
 
+function assertRateEntryWellFormed(
+  entry: StateZoneRateEntry,
+  stateCode: string,
+  zoneCode: string
+): void {
+  if (
+    typeof entry !== 'object' ||
+    entry === null ||
+    entry.stateCode !== stateCode ||
+    entry.zoneCode !== zoneCode ||
+    !isValidZoneCode(entry.zoneCode) ||
+    typeof entry.gazetteVerified !== 'boolean'
+  ) {
+    throw new MinimumWageGuardError(
+      'UNKNOWN_STATE_OR_ZONE',
+      `Schedule entry for ${stateCode}/${zoneCode} is malformed or keyed inconsistently.`
+    );
+  }
+  for (const tier of ALL_SKILL_TIERS) {
+    requireBigInt(
+      entry.dailyBaseFloorPaiseByTier?.[tier],
+      `${stateCode}.${zoneCode}.${tier}`,
+      'FLOAT_OR_INVALID_PAISE',
+      { min: 1n }
+    );
+  }
+  if (
+    entry.gazetteVerified === true &&
+    (entry.gazetteNotificationRef ?? '').trim().length < 6
+  ) {
+    throw new MinimumWageGuardError(
+      'UNVERIFIED_GAZETTE_BLOCKED',
+      `Schedule ${stateCode}/${zoneCode} claims gazette verification without a citation reference.`
+    );
+  }
+}
+
 export function ceilDivBigInt(numerator: bigint, denominator: bigint): bigint {
   if (numerator === 0n) return 0n;
   return (numerator + denominator - 1n) / denominator;
@@ -298,6 +335,10 @@ export function evaluateShiftMinimumWage(
       `No minimum-wage schedule found for ${stateCode}/${zoneCodeRaw}.`
     );
   }
+  // Caller-supplied schedules bypass loadStateZoneRateSchedule's validation, so the
+  // entry actually used must be re-validated here. Without this, zero or negative
+  // floors made any payout (including Rs. 0) compliant.
+  assertRateEntryWellFormed(rateEntry, stateCode, zoneCodeRaw);
 
   if (!ALL_SKILL_TIERS.includes(input.skillTier)) {
     throw new MinimumWageGuardError(

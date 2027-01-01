@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { computeGstinMod36CheckDigit } from './v4MultiCityTaxZoneResolver';
 
 /**
  * AtithiOps V4 Deterministic Statutory Return Formatters & Validators
@@ -198,9 +199,32 @@ export interface Gstr1B2bBatchResult {
   };
 }
 
+/**
+ * Strict calendar check for YYYY-MM-DD. The shape regex alone accepted impossible
+ * dates such as 2027-02-31 and 2027-13-01, which would be filed on GSTR-1 / ESIC.
+ */
+function isRealCalendarDate(raw: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (!m) return false;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  return (
+    probe.getUTCFullYear() === year &&
+    probe.getUTCMonth() === month - 1 &&
+    probe.getUTCDate() === day
+  );
+}
+
 function validateGstin(raw: unknown, field: string): string {
   const val = requireNonEmptyString(raw, field).toUpperCase();
-  if (!GSTIN_REGEX.test(val) || !POS_STATE_CODE_REGEX.test(val.slice(0, 2))) {
+  // Syntax AND the official GSTN mod-36 check character. Syntax alone accepted
+  // GSTINs that GSTN would reject outright.
+  const checkOk =
+    GSTIN_REGEX.test(val) &&
+    computeGstinMod36CheckDigit(val.slice(0, 14)) === val[14];
+  if (!checkOk || !POS_STATE_CODE_REGEX.test(val.slice(0, 2))) {
     throw new StatutoryFormatError(
       'INVALID_GSTIN',
       field,
@@ -248,7 +272,7 @@ export function formatGstr1B2bRows(
       );
     }
     const invoiceDate = requireNonEmptyString(inv.invoiceDate, `${prefix}.invoiceDate`);
-    if (!INVOICE_DATE_REGEX.test(invoiceDate)) {
+    if (!INVOICE_DATE_REGEX.test(invoiceDate) || !isRealCalendarDate(invoiceDate)) {
       throw new StatutoryFormatError(
         'MISSING_REQUIRED_FIELD',
         `${prefix}.invoiceDate`,
@@ -776,7 +800,7 @@ export function formatEsicMonthlyCsv(
     }
 
     const lwdRaw = row.lastWorkingDay ? row.lastWorkingDay.trim() : '';
-    if (lwdRaw.length > 0 && !INVOICE_DATE_REGEX.test(lwdRaw)) {
+    if (lwdRaw.length > 0 && (!INVOICE_DATE_REGEX.test(lwdRaw) || !isRealCalendarDate(lwdRaw))) {
       throw new StatutoryFormatError(
         'MISSING_REQUIRED_FIELD',
         `${prefix}.lastWorkingDay`,

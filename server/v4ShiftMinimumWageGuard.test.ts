@@ -261,3 +261,76 @@ test('10. Deterministic SHA-256 audit hash is reproducible and tamper-evident', 
   const c = evaluateShiftMinimumWage({ ...input, offeredGrossPayPaise: 110_001n });
   assert.notEqual(a.auditHashSha256, c.auditHashSha256);
 });
+
+// ---------------------------------------------------------------------------
+// Audit-fix regressions: caller-supplied schedules are validated before use.
+// ---------------------------------------------------------------------------
+
+const wageBaseInput = {
+  stateCode: 'AP',
+  zoneCode: 'ZONE_A',
+  skillTier: 'UNSKILLED' as const,
+  shiftMinutes: 480n,
+  offeredGrossPayPaise: 0n,
+  platformFeePaise: 0n,
+};
+
+function scheduleWith(entry: Record<string, unknown>): never {
+  return new Map([['AP::ZONE_A', entry]]) as never;
+}
+
+test('R1. Zero-floor caller schedule cannot make a Rs. 0 payout compliant', () => {
+  const schedule = scheduleWith({
+    stateCode: 'AP',
+    zoneCode: 'ZONE_A',
+    dailyBaseFloorPaiseByTier: { UNSKILLED: 0n, SEMI_SKILLED: 0n, SKILLED: 0n, HIGHLY_SKILLED: 0n },
+    gazetteVerified: false,
+    scheduleSourceNote: 'test',
+  });
+  assert.throws(
+    () => evaluateShiftMinimumWage({ ...wageBaseInput, schedule }),
+    (err: unknown) => err instanceof MinimumWageGuardError && err.code === 'FLOAT_OR_INVALID_PAISE'
+  );
+});
+
+test('R2. Negative caller-supplied floor is rejected instead of lowering the requirement', () => {
+  const schedule = scheduleWith({
+    stateCode: 'AP',
+    zoneCode: 'ZONE_A',
+    dailyBaseFloorPaiseByTier: { UNSKILLED: -500_000n, SEMI_SKILLED: 1n, SKILLED: 1n, HIGHLY_SKILLED: 1n },
+    gazetteVerified: false,
+    scheduleSourceNote: 'test',
+  });
+  assert.throws(
+    () => evaluateShiftMinimumWage({ ...wageBaseInput, schedule }),
+    (err: unknown) => err instanceof MinimumWageGuardError && err.code === 'FLOAT_OR_INVALID_PAISE'
+  );
+});
+
+test('R3. Schedule entry keyed to a different state/zone is rejected', () => {
+  const schedule = scheduleWith({
+    stateCode: 'MH',
+    zoneCode: 'ZONE_A',
+    dailyBaseFloorPaiseByTier: { UNSKILLED: 1n, SEMI_SKILLED: 1n, SKILLED: 1n, HIGHLY_SKILLED: 1n },
+    gazetteVerified: false,
+    scheduleSourceNote: 'test',
+  });
+  assert.throws(
+    () => evaluateShiftMinimumWage({ ...wageBaseInput, schedule }),
+    (err: unknown) => err instanceof MinimumWageGuardError && err.code === 'UNKNOWN_STATE_OR_ZONE'
+  );
+});
+
+test('R4. Entry claiming gazetteVerified without a citation reference is blocked', () => {
+  const schedule = scheduleWith({
+    stateCode: 'AP',
+    zoneCode: 'ZONE_A',
+    dailyBaseFloorPaiseByTier: { UNSKILLED: 52_000n, SEMI_SKILLED: 58_000n, SKILLED: 66_000n, HIGHLY_SKILLED: 76_000n },
+    gazetteVerified: true,
+    scheduleSourceNote: 'test',
+  });
+  assert.throws(
+    () => evaluateShiftMinimumWage({ ...wageBaseInput, schedule, requireVerifiedGazette: true }),
+    (err: unknown) => err instanceof MinimumWageGuardError && err.code === 'UNVERIFIED_GAZETTE_BLOCKED'
+  );
+});

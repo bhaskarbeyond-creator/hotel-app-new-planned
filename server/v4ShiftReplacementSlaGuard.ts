@@ -131,11 +131,31 @@ function assertSafeId(value: unknown, field: string): string {
   return value.trim();
 }
 
+const STRICT_ISO_TS_RE =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
+
+function safeEcho(raw: unknown): string {
+  return String(raw).replace(/[\x00-\x1f\x7f]/g, '').slice(0, 32);
+}
+
 function parseIsoMs(iso: unknown, field: string): number {
   if (typeof iso !== 'string' || CONTROL_CHARS_RE.test(iso)) {
     throw new ShiftSlaGuardError('MALFORMED_INPUT', `${field} must be a valid ISO-8601 timestamp.`);
   }
-  const ms = Date.parse(iso);
+  // Date.parse accepted "2027" and other partial or impossible dates. Require a full
+  // timestamp with a real calendar date before computing the lead time.
+  const m = STRICT_ISO_TS_RE.exec(iso.trim());
+  const probe = m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : null;
+  if (
+    !m ||
+    !probe ||
+    probe.getUTCFullYear() !== Number(m[1]) ||
+    probe.getUTCMonth() !== Number(m[2]) - 1 ||
+    probe.getUTCDate() !== Number(m[3])
+  ) {
+    throw new ShiftSlaGuardError('MALFORMED_INPUT', `${field} must be a valid ISO-8601 timestamp.`);
+  }
+  const ms = Date.parse(iso.trim());
   if (!Number.isFinite(ms)) {
     throw new ShiftSlaGuardError('MALFORMED_INPUT', `${field} is not parseable as ISO-8601.`);
   }
@@ -207,8 +227,10 @@ export function evaluateShiftReplacementSla(
   }
 
   // 1. Permanent ₹0 worker penalty guard (checked first, fail-closed)
+  // Fail closed: any value other than an absent flag or literal false is refused.
+  // A truthy string such as "true" previously slipped past the === true check.
   if (
-    input.deductFromWorkerWages === true ||
+    (input.deductFromWorkerWages !== undefined && input.deductFromWorkerWages !== false) ||
     input.targetCreditRole === 'WORKER' ||
     (input.workerPenaltyPaise !== undefined && input.workerPenaltyPaise !== 0n)
   ) {
@@ -234,13 +256,13 @@ export function evaluateShiftReplacementSla(
   if (!VALID_ROLES_SET.has(input.actorRole)) {
     throw new ShiftSlaGuardError(
       'UNAUTHORIZED_ROLE',
-      `Role '${String(input.actorRole)}' is rejected; only ADMIN, BUYER, AGENCY, WORKER allowed.`,
+      `Role '${safeEcho(input.actorRole)}' is rejected; only ADMIN, BUYER, AGENCY, WORKER allowed.`,
     );
   }
   if (!ADJUDICATOR_ROLES_SET.has(input.actorRole)) {
     throw new ShiftSlaGuardError(
       'ADJUDICATOR_NOT_ALLOWED',
-      `Role '${input.actorRole}' cannot adjudicate replacement SLA credits; ADMIN or BUYER required.`,
+      `Role '${safeEcho(input.actorRole)}' cannot adjudicate replacement SLA credits; ADMIN or BUYER required.`,
     );
   }
   const actorRole = input.actorRole as 'ADMIN' | 'BUYER';
@@ -288,6 +310,13 @@ export function evaluateShiftReplacementSla(
   const escalationTier = classifyEscalationTier(leadMinutesBeforeStart);
 
   const grossBookedInvoicePaise = input.perSeatShiftPaise * BigInt(input.scheduledSeats);
+
+  if (typeof input.replacementArrivedOnTime !== 'boolean') {
+    throw new ShiftSlaGuardError(
+      'MALFORMED_INPUT',
+      'replacementArrivedOnTime must be a boolean.',
+    );
+  }
 
   // On-time replacement guarantees 0 unfilled hours and 0 SLA penalty
   if (input.replacementArrivedOnTime && (input.unfilledSeats > 0 || input.unfilledMinutesPerSeat > 0)) {

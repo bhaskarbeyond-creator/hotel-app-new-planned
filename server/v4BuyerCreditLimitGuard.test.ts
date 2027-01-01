@@ -250,3 +250,42 @@ test('10. Decision receipt SHA-256 hash is deterministic across identical evalua
   assert.equal(r1.decisionReceiptSha256, r2.decisionReceiptSha256);
   assert.notEqual(r1.decisionReceiptSha256, r3.decisionReceiptSha256);
 });
+
+// ---------------------------------------------------------------------------
+// Audit-fix regressions: '|' is the receipt delimiter and cannot appear in IDs.
+// ---------------------------------------------------------------------------
+
+const auditCreditBase: BuyerCreditEvaluationInput = {
+  buyerRefId: 'hotel-audit-01',
+  asOfUtcIso: '2027-01-01T06:00:00Z',
+  approvedCreditLimitPaise: 10_000_000n,
+  activeUnpaidExposurePaise: 0n,
+  pendingShiftEstimatePaise: 0n,
+  agingBuckets: { CURRENT: 0n, DAYS_1_15: 0n, DAYS_16_30: 0n, OVERDUE_GT_30: 0n },
+};
+
+test('R1. buyerRefId containing the receipt delimiter is rejected', () => {
+  assert.throws(
+    () => evaluateBuyerCreditLimit({ ...auditCreditBase, buyerRefId: 'hotel|injected' }),
+    (err: unknown) => err instanceof BuyerCreditGuardError && err.code === 'INVALID_BUYER_REF_ID'
+  );
+});
+
+test('R2. Override reasonCode containing the receipt delimiter is rejected', () => {
+  assert.throws(
+    () =>
+      evaluateBuyerCreditLimit({
+        ...auditCreditBase,
+        adminOverride: {
+          overrideRole: 'ADMIN',
+          mfaVerified: true,
+          makerUserId: 'admin-maker-01',
+          checkerUserId: 'admin-checker-01',
+          reasonCode: 'TEMP_RELIEF|ADMIN:forged',
+          issuedAtUtcIso: '2027-01-01T00:00:00Z',
+          expiresAtUtcIso: '2027-01-01T12:00:00Z',
+        },
+      }),
+    (err: unknown) => err instanceof BuyerCreditGuardError && err.code === 'OVERRIDE_INVALID_REASON'
+  );
+});
