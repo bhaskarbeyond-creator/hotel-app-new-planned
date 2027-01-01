@@ -119,8 +119,9 @@ test('05. Real db/rollback.sql scan verifies atithi_v14 hygiene and honestly sur
   assert.equal(standAlone.safe, true);
   assert.equal(standAlone.hasBegin, true);
   assert.equal(standAlone.hasCommit, true);
-  // 135 atithi_product_v1 + 25 atithi_v14 + 4 public trigger drops (5 name duplicates dedup)
-  assert.equal(standAlone.droppedTriggers.length, 159);
+  // 159 original trigger drops + 66 explicit drops of triggers on functions dropped below
+  // (V4-RBDEP: required so DROP FUNCTION succeeds without CASCADE), deduplicated by name
+  assert.equal(standAlone.droppedTriggers.length, 225);
   // 19 atithi_v14 + 2 atithi_product_v1 + 7 public gm25 table drops
   assert.equal(standAlone.droppedTables.length, 28);
   // 50 atithi_product_v1 + 21 atithi_v14 (incl. 001 functions) + 2 public function drops

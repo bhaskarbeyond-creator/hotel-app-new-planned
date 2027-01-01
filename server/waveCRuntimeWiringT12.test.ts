@@ -67,7 +67,8 @@ test('[V4-WIRE-T12-R4] CSV downloads carry SHA-256 digest headers from buildCsvR
 
 test('[V4-WIRE-T12-R5] the operation-failure log passes through sanitizeLogString (structural + behaviour)', () => {
   assert.match(E2E_SRC, /import \{sanitizeLogString\} from '\.\/v4LogSanitizer';/);
-  assert.match(E2E_SRC, /console\.error\('\[wave-c-bindings\] operation failed',sanitizeLogString\(/);
+  // [V4-WIRE-T13] an optional log-only scrubLogString wrapper may sit outside sanitizeLogString
+  assert.match(E2E_SRC, /console\.error\('\[wave-c-bindings\] operation failed',(?:scrubLogString\()?sanitizeLogString\(/);
   // Real DB codes pass through unchanged; bearer-token text is redacted.
   assert.equal(sanitizeLogString('23514'), '23514');
   assert.equal(sanitizeLogString('UNKNOWN'), 'UNKNOWN');

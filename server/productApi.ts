@@ -52,6 +52,10 @@ import {
   type AdminMfaKeyMaterial,
   type AdminMfaService,
 } from './adminMfa';
+// [V4-WIRE-T13] shared, value-identical limits (no behavior change)
+import { DEFAULT_MAX_BODY_BYTES } from './v4RequestSafetyGuard';
+import { MS_PER_HOUR } from './v4ShiftOverlapDetector';
+import { DEFAULT_RATE_LIMIT_MAX_BUCKETS } from './v4SecurityMiddlewareBundle';
 
 const STRICT_UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-7][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -73,13 +77,13 @@ const bookingCreatePayloadSchema = z
   .refine((v) => Date.parse(v.endsAt) > Date.parse(v.startsAt), { message: 'END_BEFORE_START' });
 const clockActionSchema = z.enum(['CHECK_IN', 'CHECK_OUT']);
 const clockTokenSchema = z.string().min(1).max(MAX_QR_TOKEN_LENGTH);
-const MAX_BODY_BYTES = 1024 * 1024;
+const MAX_BODY_BYTES = DEFAULT_MAX_BODY_BYTES;
 const MIN_SECRET_LEN = 32;
 const SESSION_TTL_SEC = 8 * 60 * 60; // max 8h lifetime
 const MAX_IAT_FUTURE_SKEW_SEC = 60;
 const LOGIN_RATE_LIMIT_MAX = 10;
 const LOGIN_RATE_LIMIT_WINDOW_MS = 60_000;
-const MAX_RATE_LIMIT_ENTRIES = 5_000;
+const MAX_RATE_LIMIT_ENTRIES = DEFAULT_RATE_LIMIT_MAX_BUCKETS;
 const GLOBAL_LOGIN_RATE_LIMIT_MAX = 200;
 const MAX_CONCURRENT_SCRYPT = 8;
 const MAX_LOGIN_CANDIDATES = 5;
@@ -519,7 +523,7 @@ export interface ProductRepository {
 // V14.29.4 Shared Integrity Helpers (P1-04, P1-05, P1-06)
 // ---------------------------------------------------------------------------
 
-const HOUR_MS = 60 * 60 * 1000;
+const HOUR_MS = MS_PER_HOUR;
 const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/;
 const SESSION_REF_REGEX = /^sess_[0-9a-f]{16}$/;
 
