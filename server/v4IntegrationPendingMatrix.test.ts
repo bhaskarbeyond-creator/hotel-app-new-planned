@@ -53,6 +53,13 @@ interface RouteSpec {
   readonly expectsZodWriteOrQuery?: boolean;
   readonly badWritePath?: string;
   readonly badWriteBody?: unknown;
+  /**
+   * PUBLIC routes (catalog GETs, public intake POSTs) have a different contract:
+   * no 401 (they are reachable by design), no RBAC, and the response shape is
+   * `{ ok: true, data: { slug } }` for catalog GETs. This flag tells auditSpec
+   * to apply the correct public-route contract instead of the auth/RBAC contract.
+   */
+  readonly publicRoute?: boolean;
 }
 
 /**
@@ -836,6 +843,106 @@ const DESTINATION_ID_ROUTE_MATRIX: Readonly<Record<string, RouteSpec>> = {
     allowedRoles: ['WORKER', 'ADMIN'],
     deniedRoles: ['BUYER', 'AGENCY'],
   },
+  // ---- PUBLIC catalog + intake routes (GM25 INTEGRATION_PENDING, public contract) ----
+  'public.overview.home': {
+    handlerFile: 'server/v4PendingPublicApi.ts',
+    mountToken: '/api/v1/public/catalog',
+    probeMethod: 'GET',
+    probePath: '/api/v1/public/catalog/public.overview.home',
+    allowedRoles: [],
+    deniedRoles: [],
+    expectedSuccessStatus: 200,
+    publicRoute: true,
+  },
+  'public.overview.cities': {
+    handlerFile: 'server/v4PendingPublicApi.ts',
+    mountToken: '/api/v1/public/catalog',
+    probeMethod: 'GET',
+    probePath: '/api/v1/public/catalog/public.overview.cities',
+    allowedRoles: [],
+    deniedRoles: [],
+    expectedSuccessStatus: 200,
+    publicRoute: true,
+  },
+  'public.overview.zero-fee': {
+    handlerFile: 'server/v4PendingPublicApi.ts',
+    mountToken: '/api/v1/public/catalog',
+    probeMethod: 'GET',
+    probePath: '/api/v1/public/catalog/public.overview.zero-fee',
+    allowedRoles: [],
+    deniedRoles: [],
+    expectedSuccessStatus: 200,
+    publicRoute: true,
+  },
+  'public.hotels.overview': {
+    handlerFile: 'server/v4PendingPublicApi.ts',
+    mountToken: '/api/v1/public/catalog',
+    probeMethod: 'GET',
+    probePath: '/api/v1/public/catalog/public.hotels.overview',
+    allowedRoles: [],
+    deniedRoles: [],
+    expectedSuccessStatus: 200,
+    publicRoute: true,
+  },
+  'public.hotels.demo': {
+    handlerFile: 'server/v4PendingPublicApi.ts',
+    mountToken: '/api/v1/public/catalog',
+    probeMethod: 'GET',
+    probePath: '/api/v1/public/catalog/public.hotels.demo',
+    allowedRoles: [],
+    deniedRoles: [],
+    expectedSuccessStatus: 200,
+    publicRoute: true,
+  },
+  'public.agencies.overview': {
+    handlerFile: 'server/v4PendingPublicApi.ts',
+    mountToken: '/api/v1/public/catalog',
+    probeMethod: 'GET',
+    probePath: '/api/v1/public/catalog/public.agencies.overview',
+    allowedRoles: [],
+    deniedRoles: [],
+    expectedSuccessStatus: 200,
+    publicRoute: true,
+  },
+  'public.security.architecture': {
+    handlerFile: 'server/v4PendingPublicApi.ts',
+    mountToken: '/api/v1/public/catalog',
+    probeMethod: 'GET',
+    probePath: '/api/v1/public/catalog/public.security.architecture',
+    allowedRoles: [],
+    deniedRoles: [],
+    expectedSuccessStatus: 200,
+    publicRoute: true,
+  },
+  'public.security.audit': {
+    handlerFile: 'server/v4PendingPublicApi.ts',
+    mountToken: '/api/v1/public/catalog',
+    probeMethod: 'GET',
+    probePath: '/api/v1/public/catalog/public.security.audit',
+    allowedRoles: [],
+    deniedRoles: [],
+    expectedSuccessStatus: 200,
+    publicRoute: true,
+  },
+  'public.pricing.overview': {
+    handlerFile: 'server/v4PendingPublicApi.ts',
+    mountToken: '/api/v1/public/catalog',
+    probeMethod: 'GET',
+    probePath: '/api/v1/public/catalog/public.pricing.overview',
+    allowedRoles: [],
+    deniedRoles: [],
+    expectedSuccessStatus: 200,
+    publicRoute: true,
+  },
+  'public.access.support': {
+    handlerFile: 'server/v4PublicSupportTicketGuard.ts',
+    mountToken: '/api/v1/public/support-tickets',
+    probeMethod: 'POST',
+    probePath: '/api/v1/public/support-tickets',
+    allowedRoles: [],
+    deniedRoles: [],
+    publicRoute: true,
+  },
 };
 
 function createSafeMockPool(): QueryablePool {
@@ -1047,6 +1154,68 @@ async function auditSpec(
     serverIndexSrc.includes("txRole: 'app_runtime' as const") &&
     serverIndexSrc.includes('pool: activePgPool, authenticate') &&
     serverIndexSrc.includes(pendingMountCallFor(spec.handlerFile));
+
+  // PUBLIC routes: no RBAC guard, no Zod write requirement, no 401 contract.
+  // The public-route contract is: reachable (not 404/HTML), no fake 401, and
+  // for catalog GETs the response must be `{ ok: true, data: { slug } }`.
+  if (spec.publicRoute) {
+    if (!routeMounted) gaps.push('MISSING_MOUNT_IN_SERVER_INDEX');
+
+    const hasZodPublic = hasZodValidation(handlerSrc);
+    if (spec.expectsZodWriteOrQuery && !hasZodPublic) {
+      gaps.push('MISSING_ZOD_SCHEMA');
+    }
+
+    // Probe 1: PUBLIC route must NOT return 401 (it is reachable by design)
+    const unauthRes = await fetch(`${baseUrl}${spec.probePath}`, {
+      method: spec.probeMethod,
+      ...(spec.probeMethod === 'POST'
+        ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) }
+        : {}),
+    });
+    const ctUnauth = unauthRes.headers.get('content-type') ?? '';
+    const reachabilityOkPublic = unauthRes.status !== 404 && !ctUnauth.includes('text/html');
+    if (!reachabilityOkPublic) {
+      gaps.push(`PUBLIC_ROUTE_UNREACHABLE_STATUS_${unauthRes.status}`);
+    }
+    if (unauthRes.status === 401) {
+      gaps.push('PUBLIC_ROUTE_FAKE_401');
+    }
+
+    // For catalog GETs (expectedSuccessStatus === 200): verify JSON contract
+    if (spec.expectedSuccessStatus === 200) {
+      if (unauthRes.status === 200 && unauthRes.headers.get('content-type')?.includes('application/json')) {
+        const body = await unauthRes.json() as { ok?: boolean; data?: { slug?: string } };
+        if (body.ok !== true || body.data?.slug !== dest.id) {
+          gaps.push('PUBLIC_CATALOG_INVALID_RESPONSE_CONTRACT');
+        }
+      } else if (unauthRes.status !== 200) {
+        gaps.push(`PUBLIC_CATALOG_EXPECTED_200_GOT_${unauthRes.status}`);
+      }
+    }
+
+    // For public intake POST (support-tickets): must NOT 401; 400/403/422 is acceptable
+    // (validation/CSRF/origin guards), but NOT 404 (route must be mounted).
+    if (spec.probeMethod === 'POST' && unauthRes.status !== 401 && unauthRes.status !== 404) {
+      // OK: route is mounted and fail-closed validation is active
+    }
+
+    return {
+      destinationId: dest.id,
+      surface: dest.surface,
+      deliveryStatus: dest.deliveryStatus,
+      verificationStatus: dest.verificationStatus,
+      mappedRoute: spec.probePath,
+      handlerFile: spec.handlerFile,
+      routeMounted,
+      reachabilityOk: reachabilityOkPublic,
+      auth401Ok: unauthRes.status !== 401,
+      rbac403Ok: 'NOT_APPLICABLE_ALL_ROLES',
+      hasZodInHandler: hasZodValidation(handlerSrc),
+      gaps,
+    };
+  }
+
   if (!hasRbacGuard(handlerSrc) && !hasPendingInjectedGuard) {
     gaps.push('MISSING_STATIC_RBAC_GUARD');
   }
@@ -1265,9 +1434,9 @@ test('V4 Integration Pending & Reachability Matrix: honest audit with zero fake 
   );
 });
 
-test('22 pending Buyer/Worker/Agency/Admin contracts: strict mounted HTTP 401/403/200 (offline reachability only)', async () => {
+test('31 pending Buyer/Worker/Agency/Admin + Public catalog contracts: strict mounted HTTP reachability (offline reachability only)', async () => {
   const specs = Object.entries(DESTINATION_ID_ROUTE_MATRIX).filter(([, spec]) => spec.expectedSuccessStatus === 200);
-  assert.equal(specs.length, 22);
+  assert.equal(specs.length, 31);
   const allDests = NAVIGATION_MANIFEST.flatMap((m) => m.destinations);
   const indexSrc = fs.readFileSync(path.join(ROOT, 'server/index.ts'), 'utf8');
   const srv = await setupAuditServer();
