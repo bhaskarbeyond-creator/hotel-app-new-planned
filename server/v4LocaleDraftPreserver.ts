@@ -103,6 +103,8 @@ const FORBIDDEN_PROTO_KEYS = new Set<string>([
 ]);
 
 const MAX_ALLOWED_TTL_MS = 30 * 60 * 1000;
+const MAX_FIELDS_PER_DRAFT = 200;
+const MAX_STRING_VALUE_CHARS = 4096;
 const DEFAULT_TTL_MS = 30 * 60 * 1000;
 const DEFAULT_MAX_DRAFTS = 250;
 const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/;
@@ -137,9 +139,9 @@ const BLOCKED_KEY_FRAGMENTS: ReadonlyArray<string> = [
 
 const BLOCKED_VALUE_PATTERNS: ReadonlyArray<RegExp> = [
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/, // JWT
-  /\b[A-Z]{5}\d{4}[A-Z]\b/, // Indian PAN
+  /\b[A-Z]{5}\d{4}[A-Z]\b/i, // Indian PAN (case-insensitive: lowercase input is still PII)
   /\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/, // 12-digit Aadhaar pattern
-  /\b[A-Z]{4}0[A-Z0-9]{6}\b/, // IFSC
+  /\b[A-Z]{4}0[A-Z0-9]{6}\b/i, // IFSC (case-insensitive)
   /\b(?:sk|pk)_(?:live|test)_[A-Za-z0-9]{10,}\b/,
 ];
 
@@ -223,20 +225,47 @@ function makeStorageKey(scope: {
   ]);
 }
 
+// Fragments of 5 characters or fewer ("pan", "otp", "bank", ...) are too short for substring
+// matching: "companyName" contains "pan" and "panelHeight" starts with it. They match on whole
+// camelCase/snake_case tokens, or as a bounded prefix/suffix of the compacted key.
+const SHORT_KEY_FRAGMENTS: ReadonlyArray<string> = BLOCKED_KEY_FRAGMENTS.filter((f) => f.length <= 5);
+const SHORT_KEY_SUFFIXES: ReadonlyArray<string> = ['number', 'no', 'num', 'card', 'id', 'code', 'details', 'name', 'value', 'val'];
+
 function isBlockedPiiOrSecretKey(key: string): boolean {
   const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, '');
   if (normalized.length === 0) {
     return true;
   }
   for (const frag of BLOCKED_KEY_FRAGMENTS) {
-    if (normalized.includes(frag)) {
+    if (frag.length > 5 && normalized.includes(frag)) {
       return true;
+    }
+  }
+  const tokens = key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length > 0);
+  for (const frag of SHORT_KEY_FRAGMENTS) {
+    if (tokens.includes(frag)) {
+      return true;
+    }
+    if (normalized.startsWith(frag)) {
+      const rest = normalized.slice(frag.length);
+      if (rest.length === 0 || SHORT_KEY_SUFFIXES.includes(rest)) {
+        return true;
+      }
     }
   }
   return false;
 }
 
 function isBlockedPiiOrSecretValue(val: DraftPrimitive): boolean {
+  if (typeof val === 'number') {
+    // A 12-digit Aadhaar (or PAN/IFSC-like) value can be sent as a JS number: check its text form too.
+    val = String(val);
+  }
   if (typeof val !== 'string') {
     return false;
   }
@@ -330,7 +359,12 @@ function buildPublicSnapshot(
 
 export class LocaleDraftPreserver {
   private readonly drafts = new Map<string, InternalDraftRecord>();
+  // Last version of a removed draft, per storage key. Keeps versions monotonic after clear,
+  // expiry, or eviction so a stale writer cannot match a recreated draft. Bounded; the oldest
+  // tombstone is dropped first (documented limit).
+  private readonly versionTombstones = new Map<string, number>();
   private readonly maxDrafts: number;
+  private readonly maxTombstones: number;
 
   constructor(options?: { maxDrafts?: number }) {
     const cap = options?.maxDrafts ?? DEFAULT_MAX_DRAFTS;
@@ -338,6 +372,18 @@ export class LocaleDraftPreserver {
       throw new RangeError('maxDrafts must be an integer between 1 and 10000.');
     }
     this.maxDrafts = cap;
+    this.maxTombstones = Math.max(1000, cap * 4);
+  }
+
+  private dropRecord(key: string, rec: InternalDraftRecord): void {
+    this.drafts.delete(key);
+    this.versionTombstones.delete(key);
+    this.versionTombstones.set(key, rec.version);
+    while (this.versionTombstones.size > this.maxTombstones) {
+      const oldest = this.versionTombstones.keys().next().value;
+      if (oldest === undefined) break;
+      this.versionTombstones.delete(oldest);
+    }
   }
 
   public size(): number {
@@ -348,11 +394,29 @@ export class LocaleDraftPreserver {
     let evicted = 0;
     for (const [key, rec] of this.drafts.entries()) {
       if (nowMs >= rec.expiresAtMs) {
-        this.drafts.delete(key);
+        this.dropRecord(key, rec);
         evicted += 1;
       }
     }
     return evicted;
+  }
+
+  private fairEvictionKey(): string | undefined {
+    const counts = new Map<string, { count: number; oldestKey: string }>();
+    for (const [k, rec] of this.drafts.entries()) {
+      const principal = JSON.stringify([rec.tenantId, rec.userId]);
+      const entry = counts.get(principal);
+      if (entry === undefined) {
+        counts.set(principal, { count: 1, oldestKey: k });
+      } else {
+        entry.count += 1;
+      }
+    }
+    let best: { count: number; oldestKey: string } | undefined;
+    for (const entry of counts.values()) {
+      if (best === undefined || entry.count > best.count) best = entry;
+    }
+    return best?.oldestKey;
   }
 
   public saveDraft(input: SaveDraftInput): SaveDraftResult {
@@ -425,7 +489,7 @@ export class LocaleDraftPreserver {
       };
     }
 
-    const ttlMs = input.ttlMs ?? DEFAULT_TTL_MS;
+    const ttlMs = input.ttlMs === undefined ? DEFAULT_TTL_MS : input.ttlMs;
     if (
       typeof ttlMs !== 'number' ||
       !Number.isInteger(ttlMs) ||
@@ -446,6 +510,15 @@ export class LocaleDraftPreserver {
         code: 'INVALID_INPUT',
         blockedKeysStripped: [],
         message: 'fields must be a plain key-value object.',
+      };
+    }
+
+    if (Object.keys(input.fields).length > MAX_FIELDS_PER_DRAFT) {
+      return {
+        ok: false,
+        code: 'INVALID_INPUT',
+        blockedKeysStripped: [],
+        message: `A draft may hold at most ${MAX_FIELDS_PER_DRAFT} fields.`,
       };
     }
 
@@ -510,12 +583,15 @@ export class LocaleDraftPreserver {
         typeof rawVal === 'boolean' ||
         (typeof rawVal === 'number' && Number.isFinite(rawVal));
 
-      if (!isValidPrimitive) {
+      if (
+        !isValidPrimitive ||
+        (typeof rawVal === 'string' && rawVal.length > MAX_STRING_VALUE_CHARS)
+      ) {
         return {
           ok: false,
           code: 'INVALID_INPUT',
           blockedKeysStripped,
-          message: `Field "${fieldKey}" contains unsupported or non-finite value.`,
+          message: `Field "${fieldKey}" is unsupported, non-finite, or longer than ${MAX_STRING_VALUE_CHARS} characters.`,
         };
       }
 
@@ -540,18 +616,23 @@ export class LocaleDraftPreserver {
       };
     }
 
-    // Enforce bounded maxDrafts LRU cap before inserting new key
-    if (existing === undefined && this.drafts.size >= this.maxDrafts) {
-      const oldestKey = this.drafts.keys().next().value;
-      if (oldestKey !== undefined) {
-        this.drafts.delete(oldestKey);
+    if (existing === undefined) {
+      // Bounded cap. When full, evict the oldest draft of the principal holding the most drafts
+      // (fair share), so a flooding principal evicts its own drafts, not another principal's.
+      if (this.drafts.size >= this.maxDrafts) {
+        const victimKey = this.fairEvictionKey();
+        const victim = victimKey === undefined ? undefined : this.drafts.get(victimKey);
+        if (victimKey !== undefined && victim !== undefined) this.dropRecord(victimKey, victim);
       }
-    } else if (existing !== undefined) {
+    } else {
       // Refresh LRU insertion order
       this.drafts.delete(key);
     }
 
-    const nextVersion = (existing?.version ?? 0) + 1;
+    // Versions stay monotonic even after a clear/expiry/eviction (see versionTombstones).
+    const floor = existing === undefined ? (this.versionTombstones.get(key) ?? 0) : 0;
+    this.versionTombstones.delete(key);
+    const nextVersion = Math.max(existing?.version ?? 0, floor) + 1;
     const savedAtUtc = input.nowUtc.trim();
     const expiresAtMs = nowMs + ttlMs;
     const expiresAtUtc = new Date(expiresAtMs).toISOString();
@@ -666,7 +747,7 @@ export class LocaleDraftPreserver {
     }
 
     if (nowMs >= rec.expiresAtMs) {
-      this.drafts.delete(key);
+      this.dropRecord(key, rec);
       return {
         found: false,
         code: 'EXPIRED',
@@ -688,7 +769,7 @@ export class LocaleDraftPreserver {
       fields: rec.fields,
     });
     if (expectedDigest !== rec.digestSha256) {
-      this.drafts.delete(key);
+      this.dropRecord(key, rec);
       return {
         found: false,
         code: 'INTEGRITY_MISMATCH',
@@ -733,7 +814,12 @@ export class LocaleDraftPreserver {
       routeId,
       formId,
     });
-    return this.drafts.delete(key);
+    const rec = this.drafts.get(key);
+    if (rec === undefined) {
+      return false;
+    }
+    this.dropRecord(key, rec);
+    return true;
   }
 
   public clearPrincipalDrafts(params: {
@@ -759,7 +845,7 @@ export class LocaleDraftPreserver {
         rec.tenantId === tenantId &&
         (userId === undefined || rec.userId === userId)
       ) {
-        this.drafts.delete(key);
+        this.dropRecord(key, rec);
         cleared += 1;
       }
     }

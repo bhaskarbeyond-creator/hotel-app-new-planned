@@ -259,7 +259,45 @@ function polygonsOverlapInterior(
       return true;
     }
   }
+  // Identical or coincident rings have every vertex on the other boundary and no strict crossing,
+  // so the checks above miss them. Sample interior points of each ring and test them against the other.
+  for (const pt of interiorSamplePoints(ringA)) {
+    if (pointStrictlyInsidePolygon(pt, ringB)) {
+      return true;
+    }
+  }
+  for (const pt of interiorSamplePoints(ringB)) {
+    if (pointStrictlyInsidePolygon(pt, ringA)) {
+      return true;
+    }
+  }
   return false;
+}
+
+// Centroid of the ring's vertices plus each edge midpoint pulled 0.1% toward that centroid.
+// For convex rings these points are strictly interior. For concave rings they are a sample, not a proof.
+function interiorSamplePoints(ring: ReadonlyArray<Pt>): Pt[] {
+  const n = ring.length;
+  if (n === 0) {
+    return [];
+  }
+  let cx = 0;
+  let cy = 0;
+  for (const [x, y] of ring) {
+    cx += x;
+    cy += y;
+  }
+  cx /= n;
+  cy /= n;
+  const samples: Pt[] = [[cx, cy]];
+  for (let i = 0; i < n; i += 1) {
+    const [x0, y0] = ring[i];
+    const [x1, y1] = ring[(i + 1) % n];
+    const mx = (x0 + x1) / 2;
+    const my = (y0 + y1) / 2;
+    samples.push([mx + (cx - mx) * 0.001, my + (cy - my) * 0.001]);
+  }
+  return samples;
 }
 
 function computePolygonMetrics(openRing: ReadonlyArray<Pt>): {
