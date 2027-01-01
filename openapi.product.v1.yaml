@@ -71,6 +71,14 @@ components:
       description: Sanitized database or persisted-data invariant failure
     PendingMethodNotAllowed:
       description: Only GET is supported on this read-only endpoint; other methods return 405 METHOD_NOT_ALLOWED with Allow: GET
+    LegacyMethodNotAllowed:
+      description: "Method not allowed for this path. Returned only after the session (401) and, for state-changing methods, the Origin and CSRF (403) checks pass. The Allow header lists the accepted methods; body is {error: METHOD_NOT_ALLOWED, allow: [...]}."
+      headers:
+        Allow:
+          description: Comma-separated list of methods accepted on this path
+          schema: { type: string }
+    LegacyOriginCsrfForbidden:
+      description: "Origin not allowed (error ORIGIN_FORBIDDEN) or X-CSRF-Token missing or invalid (error CSRF_INVALID). Checked before the operation runs on every state-changing request."
   schemas:
     PendingReadEnvelope:
       type: object
@@ -139,12 +147,15 @@ paths:
       responses:
         '200': { description: Session revoked }
         '401': { description: Unauthorized or already revoked }
+        '403': { $ref: '#/components/responses/LegacyOriginCsrfForbidden' }
+        '405': { $ref: '#/components/responses/LegacyMethodNotAllowed' }
   /api/v1/me:
     get:
       summary: Return verified session profile and audience
       responses:
         '200': { description: Current authenticated user }
         '401': { description: Unauthorized or revoked }
+        '405': { $ref: '#/components/responses/LegacyMethodNotAllowed' }
   /api/v1/bookings:
     get:
       summary: List tenant-scoped bookings (WORKER sees only assigned bookings)
@@ -158,6 +169,7 @@ paths:
       responses:
         '200': { description: Paginated booking list }
         '401': { description: Unauthorized }
+        '405': { $ref: '#/components/responses/LegacyMethodNotAllowed' }
     post:
       summary: Create a booking (BUYER or ADMIN, scoped idempotency)
       parameters:
@@ -186,6 +198,7 @@ paths:
         '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden role }
         '409': { description: IDEMPOTENCY_CONFLICT }
+        '405': { $ref: '#/components/responses/LegacyMethodNotAllowed' }
   /api/v1/bookings/{id}:
     get:
       summary: Retrieve booking detail with object-level WORKER participation authz
@@ -200,6 +213,7 @@ paths:
         '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Unassigned WORKER forbidden }
         '404': { description: Not found or other tenant }
+        '405': { $ref: '#/components/responses/LegacyMethodNotAllowed' }
     patch:
       summary: Transition booking status with preconditions and CAS row_version
       parameters:
@@ -222,6 +236,7 @@ paths:
         '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden role }
         '409': { description: INVALID_STATE_TRANSITION, PRECONDITION_FAILED, or STALE_VERSION }
+        '405': { $ref: '#/components/responses/LegacyMethodNotAllowed' }
   /api/v1/bookings/{id}/assignments:
     put:
       summary: Non-destructively replace booking seat roster (AGENCY or ADMIN)
@@ -254,6 +269,7 @@ paths:
         '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden role }
         '409': { description: ATTENDANCE_RECORDED_LOCKED or STALE_VERSION }
+        '405': { $ref: '#/components/responses/LegacyMethodNotAllowed' }
   /api/v1/assignments/{id}:
     patch:
       summary: Update assignment status with transition matrix and CAS row_version
@@ -277,6 +293,7 @@ paths:
         '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden role or non-owner WORKER }
         '409': { description: INVALID_STATE_TRANSITION, ATTENDANCE_RECORDED_LOCKED, or STALE_VERSION }
+        '405': { $ref: '#/components/responses/LegacyMethodNotAllowed' }
   /api/v1/assignments/{id}/gate-token:
     post:
       summary: Mint a purpose-bound single-use QR gate grant (BUYER, AGENCY, or ADMIN)
@@ -299,6 +316,7 @@ paths:
         '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden role }
         '404': { description: Assignment not found }
+        '405': { $ref: '#/components/responses/LegacyMethodNotAllowed' }
   /api/v1/assignments/{id}/clock:
     post:
       summary: Consume a purpose-bound single-use QR grant and append attendance event
@@ -322,6 +340,7 @@ paths:
         '401': { description: Unauthorized Bearer token or invalid/expired QR token, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden role or non-owner WORKER }
         '409': { description: QR_ALREADY_USED, QR_PURPOSE_MISMATCH, or INVALID_CLOCK_SEQUENCE }
+        '405': { $ref: '#/components/responses/LegacyMethodNotAllowed' }
   /api/v1/bookings/{id}/reports:
     post:
       summary: Submit a report revision with server-computed verifiedHeadcount (AGENCY or ADMIN)
@@ -344,6 +363,7 @@ paths:
         '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden role }
         '409': { description: Booking closed or cancelled }
+        '405': { $ref: '#/components/responses/LegacyMethodNotAllowed' }
   /api/v1/reports/{id}:
     patch:
       summary: Approve or request revision on a report (forbids self-approval; APPROVED immutable)
@@ -367,6 +387,7 @@ paths:
         '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: SELF_APPROVAL_FORBIDDEN or forbidden role }
         '409': { description: REPORT_ALREADY_APPROVED }
+        '405': { $ref: '#/components/responses/LegacyMethodNotAllowed' }
   /api/v1/bookings/{id}/disputes:
     post:
       summary: Open a dispute (booking participants only)
@@ -389,6 +410,7 @@ paths:
         '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Non-participant forbidden }
         '404': { description: Booking not found }
+        '405': { $ref: '#/components/responses/LegacyMethodNotAllowed' }
   /api/v1/disputes/{id}:
     patch:
       summary: Review or resolve a dispute (ADMIN only, forbids self-resolution, CAS row_version)
@@ -414,6 +436,7 @@ paths:
         '401': { description: 'Unauthorized (missing, expired, or revoked Bearer token)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: SELF_RESOLUTION_FORBIDDEN or non-ADMIN forbidden }
         '409': { description: INVALID_STATE_TRANSITION or STALE_VERSION }
+        '405': { $ref: '#/components/responses/LegacyMethodNotAllowed' }
   /api/v1/pending/buyer/today-shifts:
     get:
       summary: 'Current IST-day scoped booking and attendance counts'
