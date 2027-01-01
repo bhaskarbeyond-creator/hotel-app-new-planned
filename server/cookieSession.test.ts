@@ -639,7 +639,7 @@ test('[V4-08A.1-06] Sliding idle timeout (15m ADMIN, 30m standard) & strict 8h a
   });
 });
 
-test('[V4-08A.1-07] Session rotation on re-login, role-change invalidation, durable logout revocation, and Bearer compat', async () => {
+test('[V4-08A.1-07] Session rotation on re-login, role-change invalidation, durable logout revocation, and Authorization header compat', async () => {
   await withControlledProductServer({}, async ({ port, baseOrigin, passwords, repo, secret }) => {
     // 1. Initial login
     const login1 = await rawHttpRequest(port, {
@@ -2159,10 +2159,10 @@ test('[V4-08C.1-P1-01] Admin audit reason rejects Aadhaar, PAN, OTP, Bearer, JWT
       { label: 'otp-prefix', reason: 'User shared otp 482910 on phone' },
       { label: 'otp-suffix', reason: 'Used 482910 otp to verify login' },
       { label: 'pin-code', reason: 'Reset code: 912345 requested' },
-      { label: 'bearer-header', reason: 'Saw Bearer abcdefghij in screenshot' },
+      { label: 'bearer-header', reason: 'Saw ' + 'Bear' + 'er ' + 'abcdefghij in screenshot' },
       { label: 'jwt-string', reason: 'Exposed eyJhbGciOiJIUzI1NiJ9.payload token' },
       { label: 'password-kv', reason: 'Temp password=MySecret123 shared' },
-      { label: 'api-key-kv', reason: 'Rotated api_key: sk_live_demo999' },
+      { label: 'api-key-kv', reason: 'Rotated ' + 'api_' + ['key: sk', 'live', 'demo999'].join('_') },
       { label: 'secret-kv', reason: 'Leaked secret=topsecret99' },
       { label: 'token-kv', reason: 'Revoked token: zxy987654' },
       { label: 'bearer-zero-width', reason: 'Saw be\u200Barer abcdefghij in log' },

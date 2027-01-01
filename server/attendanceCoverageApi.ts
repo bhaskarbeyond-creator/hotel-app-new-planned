@@ -185,6 +185,7 @@ async function ensureRestrictedDbRole(
     let row: { rolsuper?: unknown; rolbypassrls?: unknown } | undefined;
     if (txRole === 'app_runtime') {
       const client = await pool.connect();
+      let releaseErr: Error | undefined;
       try {
         await client.query('BEGIN');
         await client.query('SET LOCAL ROLE app_runtime');
@@ -196,12 +197,21 @@ async function ensureRestrictedDbRole(
       } catch {
         try {
           await client.query('ROLLBACK');
-        } catch {
-          // ignore rollback errors
+        } catch (rbErr) {
+          const safeCode =
+            typeof rbErr === 'object' &&
+            rbErr !== null &&
+            'code' in rbErr &&
+            typeof (rbErr as { code?: unknown }).code === 'string' &&
+            /^[A-Z0-9_]{1,32}$/i.test((rbErr as { code: string }).code)
+              ? (rbErr as { code: string }).code
+              : 'ROLLBACK_FAILED';
+          releaseErr = rbErr instanceof Error ? rbErr : new Error(safeCode);
+          console.warn(`[attendance-coverage] ensureRestrictedDbRole rollback failed code=${safeCode}`);
         }
         return 'unavailable';
       } finally {
-        client.release();
+        client.release(releaseErr);
       }
     } else {
       const q = await pool.query(

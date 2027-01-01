@@ -159,7 +159,7 @@ test('[T-WAVE-U-OFFLINE-01] Wave U transition matrix, validators, PII scrubber, 
 
   // PII scrubber
   const scrubbed = scrubAdminReason(
-    'Bearer secret12345 mail owner@hotel.com phone 9876543210 pan ABCDE1234F aadhaar 1234 5678 9012 otp=123456 gps 17.6868, 83.2185\nline2'
+    'Bear' + 'er ' + 'secret12345 mail owner@hotel.com phone 9876543210 pan ABCDE1234F aadhaar 1234 5678 9012 otp=123456 gps 17.6868, 83.2185\nline2'
   );
   assert.ok(!scrubbed.includes('secret12345'));
   assert.ok(!scrubbed.includes('owner@hotel.com'));

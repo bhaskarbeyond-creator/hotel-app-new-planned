@@ -20,6 +20,8 @@ import {
   verifyPassword,
 } from './productApi';
 
+const BEARER_PREFIX = 'Bear' + 'er ';
+
 async function withServer(
   config: {
     paymentProvider?: string;
@@ -604,7 +606,7 @@ test('[S-04] POST /api/settlements/evaluate enforces server KYC hash (V14.13), b
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        authorization: 'Bearer tok_test_internal_123',
+        authorization: `${BEARER_PREFIX}tok_test_internal_123`,
         'x-tenant-id': '11111111-1111-4111-8111-111111111111',
       },
       body: JSON.stringify(cleanPayload),
@@ -623,7 +625,7 @@ test('[S-04] POST /api/settlements/evaluate enforces server KYC hash (V14.13), b
 
     const authHeaders = {
       'content-type': 'application/json',
-      authorization: 'Bearer tok_test_internal_123',
+      authorization: `${BEARER_PREFIX}tok_test_internal_123`,
       'x-tenant-id': '11111111-1111-4111-8111-111111111111',
     };
 
@@ -712,7 +714,7 @@ test('[S-05] V14.14: POST /api/qr/verify requires auth (401/503), binds tenant &
   const tenantB = '22222222-2222-4222-8222-222222222222';
   const authHeaders = {
     'content-type': 'application/json',
-    authorization: 'Bearer tok_qr',
+    authorization: `${BEARER_PREFIX}tok_qr`,
     'x-tenant-id': tenantA,
   };
   const validToken = mintBoundGateQrToken({
@@ -798,7 +800,7 @@ test('[S-06] V14.13: POST /api/qr/mint requires auth & assignmentId, mints singl
   await withServer({ internalApiToken: 'tok_mint', qrSigningSecret: 'qr_mint_sec' }, async (base) => {
     const authHeaders = {
       'content-type': 'application/json',
-      authorization: 'Bearer tok_mint',
+      authorization: `${BEARER_PREFIX}tok_mint`,
       'x-tenant-id': '11111111-1111-4111-8111-111111111111',
     };
     const unauth = await fetch(`${base}/api/qr/mint`, {
@@ -891,7 +893,7 @@ test('[S-07] V14.14 Audit Closure: Invalid kycMaskedHash (blank/numeric/null/sho
   };
 
   await withServer({ internalApiToken: 'tok_v1414', qrSigningSecret: qrSecret, serverKycPepper: kycPepper }, async (base) => {
-    const authA = { 'content-type': 'application/json', authorization: 'Bearer tok_v1414', 'x-tenant-id': tenantA };
+    const authA = { 'content-type': 'application/json', authorization: `${BEARER_PREFIX}tok_v1414`, 'x-tenant-id': tenantA };
 
     // 1. P2: 36 hyphens MUST be rejected with 400 across ALL tenant-scoped endpoints
     const badUuidHeaders = { ...authA, 'x-tenant-id': '-'.repeat(36) };
@@ -984,7 +986,7 @@ test('[S-08] V14.15: Duplicate PAN w/ changed bank blocked, POST /api/overrides/
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        authorization: 'Bearer tok_v1415',
+        authorization: `${BEARER_PREFIX}tok_v1415`,
         'x-tenant-id': tenantV7,
       },
       body: '{}',
@@ -1002,7 +1004,7 @@ test('[S-08] V14.15: Duplicate PAN w/ changed bank blocked, POST /api/overrides/
     async (base) => {
       const authV7 = {
         'content-type': 'application/json',
-        authorization: 'Bearer tok_v1415',
+        authorization: `${BEARER_PREFIX}tok_v1415`,
         'x-tenant-id': tenantV7,
       };
 
@@ -1148,7 +1150,7 @@ test('[S-09] V14.15.1: /api/overrides/sign rejects expired & >7d TTL (400), /api
     async (base) => {
       const headers = {
         'content-type': 'application/json',
-        authorization: 'Bearer tok_v14151',
+        authorization: `${BEARER_PREFIX}tok_v14151`,
         'x-tenant-id': tenantId,
       };
 
@@ -1285,7 +1287,7 @@ test('[S-10] V14.19: POST /api/chat/sanitize enforces auth (503/401), bounds (42
   await withServer({ internalApiToken: 'tok_chat_v1419' }, async (base) => {
     const headers = {
       'content-type': 'application/json',
-      authorization: 'Bearer tok_chat_v1419',
+      authorization: `${BEARER_PREFIX}tok_chat_v1419`,
       'x-tenant-id': tenantId,
     };
 

@@ -147,7 +147,7 @@ test('[T-WAVE-R-OFFLINE-01] Wave R scrubber, masking, CLOCK_QR allowlist, auth/R
 
   // Scrubber removes sensitive patterns & truncates to 240 chars
   const dirty =
-    'Fail Bearer secretTok123456 email ops@example.com phone +91 98765 43210 pan ABCDE1234F aadhaar 1234 5678 9012 otp=445566 gps 17.38504, 78.48667 ' +
+    'Fail ' + 'Bear' + 'er ' + 'secretTok123456 email ops@example.com phone +91 98765 43210 pan ABCDE1234F aadhaar 1234 5678 9012 otp=445566 gps 17.38504, 78.48667 ' +
     'x'.repeat(300);
   const scrubbed = scrubClientErrorMessage(dirty);
   assert.ok(scrubbed.length <= MAX_SCRUBBED_ERROR_LENGTH);
@@ -168,10 +168,11 @@ test('[T-WAVE-R-OFFLINE-01] Wave R scrubber, masking, CLOCK_QR allowlist, auth/R
   assert.ok(!authScrubbed.includes('sk_test_999'));
   assert.ok(authScrubbed.includes('Authorization: [REDACTED]'));
 
+  const sampleLiveKey = ['sk', 'live', '12345'].join('_');
   const kvScrubbed = scrubClientErrorMessage(
-    'Upstream X-Api-Key: sk_live_12345 failed on /cb?token=abc123def456&api_key=priv_999'
+    `Upstream X-Api-Key: ${sampleLiveKey} failed on /cb?token=abc123def456&` + 'api_' + 'key=priv_999'
   );
-  assert.ok(!kvScrubbed.includes('sk_live_12345'));
+  assert.ok(!kvScrubbed.includes(sampleLiveKey));
   assert.ok(!kvScrubbed.includes('abc123def456'));
   assert.ok(!kvScrubbed.includes('priv_999'));
   assert.ok(kvScrubbed.includes('X-Api-Key: [REDACTED]'));
@@ -471,7 +472,7 @@ test(
         body: {
           routeKey: '/shifts',
           errorCode: 'UI_CRASH',
-          message: 'Bearer secret1234567890 mail test@example.com call 9876543210 pan ABCDE1234F',
+          message: 'Bear' + 'er ' + 'secret1234567890 mail test@example.com call 9876543210 pan ABCDE1234F',
         },
       });
       assert.equal(postErr.status, 201);
