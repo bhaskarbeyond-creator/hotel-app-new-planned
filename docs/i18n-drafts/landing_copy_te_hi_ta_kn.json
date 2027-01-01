@@ -1,0 +1,335 @@
+{
+  "snapshot": "main (V14.78 / V4-08E.4b)",
+  "note": "src/i18n/landingCopy.ts and src/i18n/v4PublicCopy.ts do not exist in this snapshot; all 41 English strings are extracted directly from src/views/LandingPage.tsx and src/ui/ZeroFeeTrustShield.tsx.",
+  "keyCount": 41,
+  "keys": {
+    "header.brandName": {
+      "sourceRef": "src/views/LandingPage.tsx:87",
+      "en": "AtithiOps",
+      "te": "AtithiOps",
+      "hi": "AtithiOps",
+      "ta": "AtithiOps",
+      "kn": "AtithiOps"
+    },
+    "header.signIn": {
+      "sourceRef": "src/views/LandingPage.tsx:99",
+      "en": "Sign In",
+      "te": "సైన్ ఇన్",
+      "hi": "साइन इन",
+      "ta": "உள்நுழைக",
+      "kn": "ಸೈನ್ ಇನ್"
+    },
+    "hero.eyebrow": {
+      "sourceRef": "src/views/LandingPage.tsx:111",
+      "en": "Indian Banquet & Event Staffing Trust OS",
+      "te": "భారతీయ బ్యాంక్వెట్ & ఈవెంట్ సిబ్బంది ట్రస్ట్ OS",
+      "hi": "भारतीय बैंक्वेट और इवेंट स्टाफिंग ट्रस्ट OS",
+      "ta": "இந்திய விருந்து & நிகழ்வு பணியாளர் நம்பிக்கை OS",
+      "kn": "ಭಾರತೀಯ ಬ್ಯಾಂಕ್ವೆಟ್ ಮತ್ತು ಇವೆಂಟ್ ಸಿಬ್ಬಂದಿ ಟ್ರಸ್ಟ್ OS"
+    },
+    "hero.headline": {
+      "sourceRef": "src/views/LandingPage.tsx:114",
+      "en": "Run every banquet shift with verified crew and clean GST close.",
+      "te": "ధృవీకరించిన సిబ్బంది మరియు స్పష్టమైన GST ముగింపుతో ప్రతి బ్యాంక్వెట్ షిఫ్ట్ నిర్వహించండి.",
+      "hi": "सत्यापित क्रू और स्वच्छ GST क्लोज़ के साथ हर बैंक्वेट शिफ्ट चलाएं।",
+      "ta": "சரிபார்க்கப்பட்ட பணியாளர்கள் மற்றும் தெளிவான GST கணக்கு முடிவுடன் ஒவ்வொரு விருந்து ஷிப்டையும் நடத்துங்கள்.",
+      "kn": "ಪರಿಶೀಲಿಸಿದ ಸಿಬ್ಬಂದಿ ಮತ್ತು ಸ್ವಚ್ಛ GST ಮುಕ್ತಾಯದೊಂದಿಗೆ ಪ್ರತಿ ಬ್ಯಾಂಕ್ವೆಟ್ ಶಿಫ್ಟ್ ನಡೆಸಿ."
+    },
+    "hero.leadPrefix": {
+      "sourceRef": "src/views/LandingPage.tsx:117-118",
+      "en": "Coordinate hotel managers, staffing agencies, and hospitality crew from gate QR check-in to reconciled invoices — built for low-signal banquet basements with",
+      "te": "గేట్ QR చెక్-ఇన్ నుండి సరిపోల్చిన ఇన్‌వాయిస్‌ల వరకు హోటల్ మేనేజర్లు, స్టాఫింగ్ ఏజెన్సీలు మరియు హాస్పిటాలిటీ సిబ్బందిని సమన్వయం చేయండి — తక్కువ సిగ్నల్ ఉండే బ్యాంక్వెట్ బేస్‌మెంట్‌ల కోసం నిర్మించబడింది,",
+      "hi": "गेट QR चेक-इन से लेकर मिलान किए गए इनवॉइस तक होटल प्रबंधकों, स्टाफिंग एजेंसियों और हॉस्पिटैलिटी क्रू का समन्वय करें — कम सिग्नल वाले बैंक्वेट बेसमेंट के लिए निर्मित,",
+      "ta": "நுழைவு QR செக்-இன் முதல் சரிசெய்யப்பட்ட விலைப்பட்டியல்கள் வரை ஹோட்டல் மேலாளர்கள், ஏஜென்சிகள் மற்றும் விருந்தோம்பல் பணியாளர்களை ஒருங்கிணைக்கவும் — குறைந்த சிக்னல் உள்ள அடித்தள அரங்குகளுக்காக உருவாக்கப்பட்டது,",
+      "kn": "ಗೇಟ್ QR ಚೆಕ್-ಇನ್‌ನಿಂದ ಸಮನ್ವಯಗೊಳಿಸಿದ ಇನ್‌ವಾಯ್ಸ್‌ಗಳವರೆಗೆ ಹೋಟೆಲ್ ವ್ಯವಸ್ಥಾಪಕರು, ಸ್ಟಾಫಿಂಗ್ ಏಜೆನ್ಸಿಗಳು ಮತ್ತು ಹಾಸ್ಪಿಟಾಲಿಟಿ ಸಿಬ್ಬಂದಿಯನ್ನು ಸಂಯೋಜಿಸಿ — ಕಡಿಮೆ ಸಿಗ್ನಲ್ ಇರುವ ಬ್ಯಾಂಕ್ವೆಟ್ ಬೇಸ್‌ಮೆಂಟ್‌ಗಳಿಗಾಗಿ ನಿರ್ಮಿಸಲಾಗಿದೆ,"
+    },
+    "hero.honestyStrip": {
+      "sourceRef": "src/views/LandingPage.tsx:123",
+      "en": "₹0 worker fee forever · No worker wallet · Direct bank DBT",
+      "te": "వర్కర్ ఫీజు ఎప్పటికీ ₹0 · వర్కర్ వాలెట్ లేదు · నేరుగా బ్యాంక్ DBT",
+      "hi": "वर्कर फीस हमेशा ₹0 · कोई वर्कर वॉलेट नहीं · सीधे बैंक DBT",
+      "ta": "தொழிலாளர் கட்டணம் எப்போதும் ₹0 · தொழிலாளர் வாலட் இல்லை · நேரடி வங்கி DBT",
+      "kn": "ಕಾರ್ಮಿಕರ ಶುಲ್ಕ ಶಾಶ್ವತವಾಗಿ ₹0 · ಕಾರ್ಮಿಕರ ವಾಲೆಟ್ ಇಲ್ಲ · ನೇರ ಬ್ಯಾಂಕ್ DBT"
+    },
+    "hero.ctaPrimary": {
+      "sourceRef": "src/views/LandingPage.tsx:132",
+      "en": "Open Sign-In",
+      "te": "సైన్-ఇన్ తెరవండి",
+      "hi": "साइन-इन खोलें",
+      "ta": "உள்நுழைவைத் திறக்கவும்",
+      "kn": "ಸೈನ್-ಇನ್ ತೆರೆಯಿರಿ"
+    },
+    "hero.ctaSecondary": {
+      "sourceRef": "src/views/LandingPage.tsx:142",
+      "en": "Explore Roles",
+      "te": "పాత్రలను చూడండి",
+      "hi": "भूमिकाएं देखें",
+      "ta": "பணிப் பிரிவுகளைப் பாருங்கள்",
+      "kn": "ಪಾತ್ರಗಳನ್ನು ಅನ್ವೇಷಿಸಿ"
+    },
+    "hero.roleNavAriaLabel": {
+      "sourceRef": "src/views/LandingPage.tsx:146",
+      "en": "Role-specific sign-in paths",
+      "te": "పాత్ర-ఆధారిత సైన్-ఇన్ మార్గాలు",
+      "hi": "भूमिका-विशिष्ट साइन-इन मार्ग",
+      "ta": "பணிப் பிரிவுக்கான உள்நுழைவு வழிகள்",
+      "kn": "ಪಾತ್ರ-ಆಧಾರಿತ ಸೈನ್-ಇನ್ ಮಾರ್ಗಗಳು"
+    },
+    "operatingStandard.kicker": {
+      "sourceRef": "src/views/LandingPage.tsx:176",
+      "en": "Operating Standard",
+      "te": "నిర్వహణ ప్రమాణం",
+      "hi": "संचालन मानक",
+      "ta": "செயல்பாட்டுத் தரம்",
+      "kn": "ಕಾರ್ಯಾಚರಣೆ ಮಾನದಂಡ"
+    },
+    "operatingStandard.title": {
+      "sourceRef": "src/views/LandingPage.tsx:179",
+      "en": "Hospitality Intelligence",
+      "te": "హాస్పిటాలిటీ ఇంటెలిజెన్స్",
+      "hi": "हॉस्पिटैलिटी इंटेलिजेंस",
+      "ta": "விருந்தோம்பல் நுண்ணறிவு",
+      "kn": "ಹಾಸ್ಪಿಟಾಲಿಟಿ ಇಂಟೆಲಿಜೆನ್ಸ್"
+    },
+    "operatingStandard.pillars.workerFee.label": {
+      "sourceRef": "src/views/LandingPage.tsx:62",
+      "en": "Worker fee deduction",
+      "te": "వర్కర్ ఫీజు తగ్గింపు",
+      "hi": "वर्कर शुल्क कटौती",
+      "ta": "தொழிலாளர் கட்டணப் பிடித்தம்",
+      "kn": "ಕಾರ್ಮಿಕ ಶುಲ್ಕ ಕಡಿತ"
+    },
+    "operatingStandard.pillars.workerFee.value": {
+      "sourceRef": "src/views/LandingPage.tsx:62",
+      "en": "₹0 forever",
+      "te": "ఎప్పటికీ ₹0",
+      "hi": "हमेशा ₹0",
+      "ta": "எப்போதும் ₹0",
+      "kn": "ಶಾಶ್ವತವಾಗಿ ₹0"
+    },
+    "operatingStandard.pillars.workerWallet.label": {
+      "sourceRef": "src/views/LandingPage.tsx:63",
+      "en": "Worker wallet",
+      "te": "వర్కర్ వాలెట్",
+      "hi": "वर्कर वॉलेट",
+      "ta": "தொழிலாளர் வாலட்",
+      "kn": "ಕಾರ್ಮಿಕರ ವಾಲೆಟ್"
+    },
+    "operatingStandard.pillars.workerWallet.value": {
+      "sourceRef": "src/views/LandingPage.tsx:63",
+      "en": "None · Direct bank DBT",
+      "te": "లేదు · నేరుగా బ్యాంక్ DBT",
+      "hi": "कोई नहीं · सीधे बैंक DBT",
+      "ta": "இல்லை · நேரடி வங்கி DBT",
+      "kn": "ಇಲ್ಲ · ನೇರ ಬ್ಯಾಂಕ್ DBT"
+    },
+    "operatingStandard.pillars.languages.label": {
+      "sourceRef": "src/views/LandingPage.tsx:64",
+      "en": "Languages",
+      "te": "భాషలు",
+      "hi": "भाषाएं",
+      "ta": "மொழிகள்",
+      "kn": "ಭಾಷೆಗಳು"
+    },
+    "operatingStandard.pillars.languages.value": {
+      "sourceRef": "src/views/LandingPage.tsx:64",
+      "en": "EN · తె · हि",
+      "te": "EN · తె · हि",
+      "hi": "EN · తె · हि",
+      "ta": "EN · తె · हि · த · ಕ",
+      "kn": "EN · తె · हि · த · ಕ"
+    },
+    "operatingStandard.pillars.timezoneCurrency.label": {
+      "sourceRef": "src/views/LandingPage.tsx:65",
+      "en": "Timezone & currency",
+      "te": "టైమ్‌జోన్ & కరెన్సీ",
+      "hi": "समय क्षेत्र और मुद्रा",
+      "ta": "நேர மண்டலம் & நாணயம்",
+      "kn": "ಸಮಯ ವಲಯ ಮತ್ತು ಕರೆನ್ಸಿ"
+    },
+    "operatingStandard.pillars.timezoneCurrency.value": {
+      "sourceRef": "src/views/LandingPage.tsx:65",
+      "en": "INR · Asia/Kolkata",
+      "te": "INR · Asia/Kolkata",
+      "hi": "INR · Asia/Kolkata",
+      "ta": "INR · Asia/Kolkata",
+      "kn": "INR · Asia/Kolkata"
+    },
+    "operatingStandard.trustShieldCompact": {
+      "sourceRef": "src/views/LandingPage.tsx:202",
+      "en": "₹0 Worker Fee · Direct Bank DBT",
+      "te": "₹0 వర్కర్ ఫీజు · నేరుగా బ్యాంక్ DBT",
+      "hi": "₹0 वर्कर फीस · सीधे बैंक DBT",
+      "ta": "₹0 தொழிலாளர் கட்டணம் · நேரடி வங்கி DBT",
+      "kn": "₹0 ಕಾರ್ಮಿಕ ಶುಲ್ಕ · ನೇರ ಬ್ಯಾಂಕ್ DBT"
+    },
+    "trustShield.defaultLabel": {
+      "sourceRef": "src/ui/ZeroFeeTrustShield.tsx:15",
+      "en": "₹0 Worker Fee",
+      "te": "₹0 వర్కర్ ఫీజు",
+      "hi": "₹0 वर्कर शुल्क",
+      "ta": "₹0 தொழிலாளர் கட்டணம்",
+      "kn": "₹0 ಕಾರ್ಮಿಕ ಶುಲ್ಕ"
+    },
+    "rolesSection.heading": {
+      "sourceRef": "src/views/LandingPage.tsx:220",
+      "en": "Dedicated workspaces for every shift role",
+      "te": "ప్రతి షిఫ్ట్ పాత్ర కోసం ప్రత్యేక వర్క్‌స్పేస్‌లు",
+      "hi": "हर शिफ्ट भूमिका के लिए समर्पित कार्यक्षेत्र",
+      "ta": "ஒவ்வொரு ஷிப்ட் பிரிவிற்கும் பிரத்யேக பணியிடங்கள்",
+      "kn": "ಪ್ರತಿ ಶಿಫ್ಟ್ ಪಾತ್ರಕ್ಕೂ ಮೀಸಲಾದ ಕಾರ್ಯಕ್ಷೇತ್ರಗಳು"
+    },
+    "rolesSection.subtitle": {
+      "sourceRef": "src/views/LandingPage.tsx:223",
+      "en": "Sign in with your assigned role to open only the tools and records scoped to your tenant.",
+      "te": "మీ టెనెంట్‌కు కేటాయించిన టూల్స్ మరియు రికార్డులను మాత్రమే తెరవడానికి మీ పాత్రతో సైన్ ఇన్ చేయండి.",
+      "hi": "केवल अपने टेनेंट के लिए निर्धारित टूल और रिकॉर्ड खोलने के लिए अपनी भूमिका के साथ साइन इन करें।",
+      "ta": "உங்கள் நிறுவனத்திற்கு ஒதுக்கப்பட்ட கருவிகள் மற்றும் பதிவுகளை மட்டும் திறக்க உங்கள் பணிப் பிரிவில் உள்நுழையவும்.",
+      "kn": "ನಿಮ್ಮ ಟೆನೆಂಟ್‌ಗೆ ಸೀಮಿತವಾದ ಪರಿಕರಗಳು ಮತ್ತು ದಾಖಲೆಗಳನ್ನು ಮಾತ್ರ ತೆರೆಯಲು ನಿಮ್ಮ ನಿಯೋಜಿತ ಪಾತ್ರದೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ."
+    },
+    "roleCards.buyer.kicker": {
+      "sourceRef": "src/views/LandingPage.tsx:33",
+      "en": "Hotels & Caterers",
+      "te": "హోటళ్ళు & క్యాటరర్లు",
+      "hi": "होटल और कैटरर्स",
+      "ta": "ஹோட்டல்கள் & கேட்டரர்கள்",
+      "kn": "ಹೋಟೆಲ್‌ಗಳು ಮತ್ತು ಕ್ಯಾಟರರ್‌ಗಳು"
+    },
+    "roleCards.buyer.title": {
+      "sourceRef": "src/views/LandingPage.tsx:34",
+      "en": "Hotel / Caterer",
+      "te": "హోటల్ / క్యాటరర్",
+      "hi": "होटल / कैटरर",
+      "ta": "ஹோட்டல் / கேட்டரர்",
+      "kn": "ಹೋಟೆಲ್ / ಕ್ಯಾಟರರ್"
+    },
+    "roleCards.buyer.description": {
+      "sourceRef": "src/views/LandingPage.tsx:36",
+      "en": "Post banquet staffing needs, verify arrival headcount with offline-resilient gate QR, approve overtime cleanly, and archive GST-ready invoices.",
+      "te": "బ్యాంక్వెట్ సిబ్బంది అవసరాలను పోస్ట్ చేయండి, ఆఫ్‌లైన్-సురక్షిత గేట్ QR తో హాజరును ధృవీకరించండి, ఓవర్‌టైమ్‌ను స్పష్టంగా ఆమోదించండి మరియు GST-సిద్ధ ఇన్‌వాయిస్‌లను భద్రపరచండి.",
+      "hi": "बैंक्वेट स्टाफिंग आवश्यकताएं पोस्ट करें, ऑफ़लाइन-सक्षम गेट QR से उपस्थिति सत्यापित करें, ओवरटाइम स्पष्ट रूप से स्वीकृत करें और GST-तैयार इनवॉइस सहेजें।",
+      "ta": "விருந்துப் பணியாளர் தேவைகளைப் பதிவிடுங்கள், ஆஃப்லைன் தாங்கும் நுழைவு QR மூலம் வருகையைச் சரிபாருங்கள், கூடுதல் நேரத்தைத் தெளிவாக அங்கீகரித்து GST விலைப்பட்டியல்களைச் சேமிக்கவும்.",
+      "kn": "ಬ್ಯಾಂಕ್ವೆಟ್ ಸಿಬ್ಬಂದಿ ಅಗತ್ಯಗಳನ್ನು ಪೋಸ್ಟ್ ಮಾಡಿ, ಆಫ್‌ಲೈನ್-ಸಿದ್ಧ ಗೇಟ್ QR ಮೂಲಕ ಹಾಜರಾತಿ ಪರಿಶೀಲಿಸಿ, ಓವರ್‌ಟೈಮ್ ಅನ್ನು ಸ್ಪಷ್ಟವಾಗಿ ಅನುಮೋದಿಸಿ ಮತ್ತು GST-ಸಿದ್ಧ ಇನ್‌ವಾಯ್ಸ್‌ಗಳನ್ನು ಆರ್ಕೈವ್ ಮಾಡಿ."
+    },
+    "roleCards.buyer.cta": {
+      "sourceRef": "src/views/LandingPage.tsx:37",
+      "en": "Sign In as Hotel / Caterer",
+      "te": "హోటల్ / క్యాటరర్‌గా సైన్ ఇన్ చేయండి",
+      "hi": "होटल / कैटरर के रूप में साइन इन करें",
+      "ta": "ஹோட்டல் / கேட்டரராக உள்நுழைக",
+      "kn": "ಹೋಟೆಲ್ / ಕ್ಯಾಟರರ್ ಆಗಿ ಸೈನ್ ಇನ್ ಮಾಡಿ"
+    },
+    "roleCards.agency.kicker": {
+      "sourceRef": "src/views/LandingPage.tsx:43",
+      "en": "Staffing Partners",
+      "te": "స్టాఫింగ్ భాగస్వాములు",
+      "hi": "स्टाफिंग पार्टनर्स",
+      "ta": "பணியாளர் கூட்டாளர்கள்",
+      "kn": "ಸ್ಟಾಫಿಂಗ್ ಪಾಲುದಾರರು"
+    },
+    "roleCards.agency.title": {
+      "sourceRef": "src/views/LandingPage.tsx:44",
+      "en": "Staffing Agency",
+      "te": "స్టాఫింగ్ ఏజెన్సీ",
+      "hi": "स्टाफिंग एजेंसी",
+      "ta": "பணியாளர் ஏஜென்சி",
+      "kn": "ಸ್ಟಾಫಿಂಗ್ ಏಜೆನ್ಸಿ"
+    },
+    "roleCards.agency.description": {
+      "sourceRef": "src/views/LandingPage.tsx:46",
+      "en": "Confirm venue bookings, assign masked crew rosters, handle standby replacements before service starts, and track repeat property performance.",
+      "te": "వేదిక బుకింగ్‌లను నిర్ధారించండి, మాస్క్ చేసిన సిబ్బంది రోస్టర్లను కేటాయించండి, సేవ ప్రారంభానికి ముందే స్టాండ్‌బై ప్రత్యామ్నాయాలను నిర్వహించండి మరియు ప్రాపర్టీ పనితీరును ట్రాక్ చేయండి.",
+      "hi": "वेन्यू बुकिंग की पुष्टि करें, मास्क किए गए क्रू रोस्टर सौंपें, सेवा शुरू होने से पहले स्टैंडबाय प्रतिस्थापन संभालें और प्रॉपर्टी प्रदर्शन ट्रैक करें।",
+      "ta": "நிகழ்விட முன்பதிவுகளை உறுதிப்படுத்துங்கள், மறைக்கப்பட்ட பணியாளர் பட்டியலை ஒதுக்குங்கள், பணி தொடங்குவதற்கு முன் மாற்றுப் பணியாளர்களை அமைத்து செயல்பாட்டுத் திறனைக் கண்காணிக்கவும்.",
+      "kn": "ಸ್ಥಳ ಬುಕಿಂಗ್‌ಗಳನ್ನು ದೃಢೀಕರಿಸಿ, ಮಾಸ್ಕ್ ಮಾಡಿದ ಸಿಬ್ಬಂದಿ ರೋಸ್ಟರ್ ನಿಯೋಜಿಸಿ, ಸೇವೆ ಪ್ರಾರಂಭವಾಗುವ ಮೊದಲು ಬದಲಿ ಸಿಬ್ಬಂದಿಯನ್ನು ನಿರ್ವಹಿಸಿ ಮತ್ತು ಪ್ರಾಪರ್ಟಿ ಕಾರ್ಯಕ್ಷಮತೆಯನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಿ."
+    },
+    "roleCards.agency.cta": {
+      "sourceRef": "src/views/LandingPage.tsx:47",
+      "en": "Sign In as Staffing Agency",
+      "te": "స్టాఫింగ్ ఏజెన్సీగా సైన్ ఇన్ చేయండి",
+      "hi": "स्टाफिंग एजेंसी के रूप में साइन इन करें",
+      "ta": "பணியாளர் ஏஜென்சியாக உள்நுழைக",
+      "kn": "ಸ್ಟಾಫಿಂಗ್ ಏಜೆನ್ಸಿಯಾಗಿ ಸೈನ್ ಇನ್ ಮಾಡಿ"
+    },
+    "roleCards.worker.kicker": {
+      "sourceRef": "src/views/LandingPage.tsx:53",
+      "en": "₹0 Worker Fee Forever",
+      "te": "వర్కర్ ఫీజు ఎప్పటికీ ₹0",
+      "hi": "वर्कर फीस हमेशा ₹0",
+      "ta": "தொழிலாளர் கட்டணம் எப்போதும் ₹0",
+      "kn": "ಕಾರ್ಮಿಕರ ಶುಲ್ಕ ಶಾಶ್ವತವಾಗಿ ₹0"
+    },
+    "roleCards.worker.title": {
+      "sourceRef": "src/views/LandingPage.tsx:54",
+      "en": "Hospitality Crew",
+      "te": "హాస్పిటాలిటీ సిబ్బంది",
+      "hi": "हॉस्पिटैलिटी क्रू",
+      "ta": "விருந்தோம்பல் பணியாளர்",
+      "kn": "ಹಾಸ್ಪಿಟಾಲಿಟಿ ಸಿಬ್ಬಂದಿ"
+    },
+    "roleCards.worker.description": {
+      "sourceRef": "src/views/LandingPage.tsx:56",
+      "en": "View upcoming shifts in English, Telugu, or Hindi, scan gate QR even in low-signal basements, and track direct-bank DBT payouts with zero wallet.",
+      "te": "ఇంగ్లీష్, తెలుగు లేదా హిందీలో రాబోయే షిఫ్ట్‌లను చూడండి, తక్కువ సిగ్నల్ ఉన్న బేస్‌మెంట్‌లలోనూ గేట్ QR స్కాన్ చేయండి మరియు ఎలాంటి వాలెట్ లేకుండా నేరుగా బ్యాంక్ DBT చెల్లింపులను ట్రాక్ చేయండి.",
+      "hi": "अंग्रेज़ी, तेलुगु या हिंदी में आगामी शिफ्ट देखें, कम सिग्नल वाले बेसमेंट में भी गेट QR स्कैन करें और बिना किसी वॉलेट के सीधे बैंक DBT भुगतान ट्रैक करें।",
+      "ta": "ஆங்கிலம், தெலுங்கு அல்லது இந்தியில் வரவிருக்கும் ஷிப்டுகளைப் பாருங்கள், குறைந்த சிக்னல் அடித்தளத்திலும் நுழைவு QR ஸ்கேன் செய்யுங்கள், மேலும் வாலட் எதுவுமின்றி நேரடி வங்கி DBT பணப்பட்டுவாடாவைக் கண்காணிக்கவும்.",
+      "kn": "ಇಂಗ್ಲಿಷ್, ತೆಲುಗು ಅಥವಾ ಹಿಂದಿಯಲ್ಲಿ ಮುಂಬರುವ ಶಿಫ್ಟ್‌ಗಳನ್ನು ನೋಡಿ, ಕಡಿಮೆ ಸಿಗ್ನಲ್ ಬೇಸ್‌ಮೆಂಟ್‌ಗಳಲ್ಲಿಯೂ ಗೇಟ್ QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ ಮತ್ತು ಯಾವುದೇ ವಾಲೆಟ್ ಇಲ್ಲದೆ ನೇರ ಬ್ಯಾಂಕ್ DBT ಪಾವತಿಗಳನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಿ."
+    },
+    "roleCards.worker.cta": {
+      "sourceRef": "src/views/LandingPage.tsx:57",
+      "en": "Sign In as Hospitality Crew",
+      "te": "హాస్పిటాలిటీ సిబ్బందిగా సైన్ ఇన్ చేయండి",
+      "hi": "हॉस्पिटैलिटी क्रू के रूप में साइन इन करें",
+      "ta": "விருந்தோம்பல் பணியாளராக உள்நுழைக",
+      "kn": "ಹಾಸ್ಪಿಟಾಲಿಟಿ ಸಿಬ್ಬಂದಿಯಾಗಿ ಸೈನ್ ಇನ್ ಮಾಡಿ"
+    },
+    "sandboxStrip.badge": {
+      "sourceRef": "src/views/LandingPage.tsx:268",
+      "en": "Interactive Sandbox",
+      "te": "ఇంటరాక్టివ్ శాండ్‌బాక్స్",
+      "hi": "इंटरैक्टिव सैंडबॉक्स",
+      "ta": "ஊடாடும் சோதனைக் களம் (Sandbox)",
+      "kn": "ಇಂಟರಾಕ್ಟಿವ್ ಸ್ಯಾಂಡ್‌ಬಾಕ್ಸ್"
+    },
+    "sandboxStrip.backend": {
+      "sourceRef": "src/views/LandingPage.tsx:270",
+      "en": "Live PostgreSQL Forced-RLS Backend",
+      "te": "లైవ్ PostgreSQL Forced-RLS బ్యాకెండ్",
+      "hi": "लाइव PostgreSQL Forced-RLS बैकएंड",
+      "ta": "நேரடி PostgreSQL Forced-RLS பின்னணி அமைப்பு",
+      "kn": "ಲೈವ್ PostgreSQL Forced-RLS ಬ್ಯಾಕೆಂಡ್"
+    },
+    "sandboxStrip.disclaimer": {
+      "sourceRef": "src/views/LandingPage.tsx:272",
+      "en": "INR · Asia/Kolkata (synthetic pilot data only; not yet live for real settlement)",
+      "te": "INR · Asia/Kolkata (నమూనా పైలట్ డేటా మాత్రమే; అసలు సెటిల్‌మెంట్ కోసం ఇంకా లైవ్ కాలేదు)",
+      "hi": "INR · Asia/Kolkata (केवल सिंथेटिक पायलट डेटा; वास्तविक निपटान के लिए अभी लाइव नहीं)",
+      "ta": "INR · Asia/Kolkata (மாதிரி பைலட் தரவு மட்டுமே; நேரடி பணத் தீர்விற்கு இன்னும் தொடங்கவில்லை)",
+      "kn": "INR · Asia/Kolkata (ಪ್ರಾಯೋಗಿಕ ಮಾದರಿ ಡೇಟಾ ಮಾತ್ರ; ನೈಜ ಇತ್ಯರ್ಥಕ್ಕಾಗಿ ಇನ್ನೂ ಲೈವ್ ಆಗಿಲ್ಲ)"
+    },
+    "sandboxStrip.cta": {
+      "sourceRef": "src/views/LandingPage.tsx:279",
+      "en": "Sign in to sandbox",
+      "te": "శాండ్‌బాక్స్‌లో సైన్ ఇన్ చేయండి",
+      "hi": "सैंडबॉक्स में साइन इन करें",
+      "ta": "சோதனைக் களத்தில் உள்நுழைக",
+      "kn": "ಸ್ಯಾಂಡ್‌ಬಾಕ್ಸ್‌ಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ"
+    },
+    "footer.platform": {
+      "sourceRef": "src/views/LandingPage.tsx:288",
+      "en": "AtithiOps · Banquet & Event Staffing Trust OS · INR · Asia/Kolkata",
+      "te": "AtithiOps · బ్యాంక్వెట్ & ఈవెంట్ స్టాఫింగ్ ట్రస్ట్ OS · INR · Asia/Kolkata",
+      "hi": "AtithiOps · बैंक्वेट और इवेंट स्टाफिंग ट्रस्ट OS · INR · Asia/Kolkata",
+      "ta": "AtithiOps · விருந்து & நிகழ்வு பணியாளர் நம்பிக்கை OS · INR · Asia/Kolkata",
+      "kn": "AtithiOps · ಬ್ಯಾಂಕ್ವೆಟ್ ಮತ್ತು ಇವೆಂಟ್ ಸಿಬ್ಬಂದಿ ಟ್ರಸ್ಟ್ OS · INR · Asia/Kolkata"
+    },
+    "footer.honestyPolicy": {
+      "sourceRef": "src/views/LandingPage.tsx:289",
+      "en": "₹0 worker fee forever · No worker wallet · Direct bank DBT",
+      "te": "వర్కర్ ఫీజు ఎప్పటికీ ₹0 · వర్కర్ వాలెట్ లేదు · నేరుగా బ్యాంక్ DBT",
+      "hi": "वर्कर फीस हमेशा ₹0 · कोई वर्कर वॉलेट नहीं · सीधे बैंक DBT",
+      "ta": "தொழிலாளர் கட்டணம் எப்போதும் ₹0 · தொழிலாளர் வாலட் இல்லை · நேரடி வங்கி DBT",
+      "kn": "ಕಾರ್ಮಿಕರ ಶುಲ್ಕ ಶಾಶ್ವತವಾಗಿ ₹0 · ಕಾರ್ಮಿಕರ ವಾಲೆಟ್ ಇಲ್ಲ · ನೇರ ಬ್ಯಾಂಕ್ DBT"
+    }
+  }
+}
