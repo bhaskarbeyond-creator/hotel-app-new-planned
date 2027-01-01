@@ -113,15 +113,23 @@ test('[V4-OPENAPI-01] Endpoint inventory totals exactly 31 routes (9 public + 7 
 test('[V4-OPENAPI-02] Workspace openapi.product.v1.yaml declares all 31 required endpoints with valid 4-role enum and zero PII/secrets', () => {
   const diskSpec = fs.readFileSync(path.join(process.cwd(), 'openapi.product.v1.yaml'), 'utf8');
   const report = verifyOpenApiContract(diskSpec);
-  // Still fail-closed: legacy core operations (outside the 31 required endpoints) lack 401/403/405 responses.
+  // Residual, documented and pinned (fail-closed): GET /api/v1/me and GET /api/v1/bookings have NO reachable 403.
+  //  - /me: every one of the 4 roles may call it; GET is not state-changing, so Origin/CSRF (403) never run.
+  //  - /bookings: listBookings scopes rows per viewer and never throws 403.
+  // Declaring a 403 there would be fabricated behavior, so report.ok stays false until that decision is made.
+  // Any other finding (or a new 403 gap) fails this test.
   assert.equal(report.ok, false);
   assert.equal(report.openApiVersion, '3.1.0');
   assert.equal(report.requiredEndpointCount, 31);
   assert.equal(report.verifiedRequiredEndpoints.length, 31);
   assert.equal(report.missingEndpoints.length, 0, `Missing: ${JSON.stringify(report.missingEndpoints)}`);
-  assert.ok(
-    report.findings.every((f) => f.code === 'MISSING_AUTH_RESPONSE'),
-    `Unexpected finding codes: ${JSON.stringify([...new Set(report.findings.map((f) => f.code))])}`
+  assert.deepEqual(
+    report.findings.map((f) => `${f.code} ${f.method} ${f.path} ${f.detail.includes("'403'") ? '403' : 'other'}`),
+    [
+      'MISSING_AUTH_RESPONSE GET /api/v1/me 403',
+      'MISSING_AUTH_RESPONSE GET /api/v1/bookings 403',
+    ],
+    `Unexpected residual findings: ${JSON.stringify(report.findings.map((f) => [f.code, f.method, f.path, f.detail]))}`
   );
   assert.ok(report.roleEnumsChecked >= 1);
   assert.equal(

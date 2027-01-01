@@ -3314,6 +3314,30 @@ function ensureRole(claims: ProductSessionClaims, allowed: readonly ProductRole[
 // Main 15-Route Handler
 // ---------------------------------------------------------------------------
 
+// Methods accepted by the legacy core routes. These mirror the handler regexes and method checks in
+// handleProductApiRequest. A method outside this list on one of these paths returns a real 405 with an accurate
+// Allow header. It is reached only after authenticateProductRequest (401, and 403 Origin/CSRF on state-changing
+// methods) has run, so those guards are not bypassed. Unknown paths keep the 404 fallback.
+const LEGACY_ROUTE_METHODS: ReadonlyArray<{ readonly pattern: RegExp; readonly allow: readonly string[] }> = [
+  { pattern: /^\/api\/v1\/auth\/logout$/, allow: ['POST'] },
+  { pattern: /^\/api\/v1\/me$/, allow: ['GET'] },
+  { pattern: /^\/api\/v1\/bookings$/, allow: ['GET', 'POST'] },
+  { pattern: /^\/api\/v1\/bookings\/[^/]+$/, allow: ['GET', 'PATCH'] },
+  { pattern: /^\/api\/v1\/bookings\/[^/]+\/assignments$/, allow: ['PUT'] },
+  { pattern: /^\/api\/v1\/assignments\/[^/]+$/, allow: ['PATCH'] },
+  { pattern: /^\/api\/v1\/assignments\/[^/]+\/gate-token$/, allow: ['POST'] },
+  { pattern: /^\/api\/v1\/assignments\/[^/]+\/clock$/, allow: ['POST'] },
+  { pattern: /^\/api\/v1\/bookings\/[^/]+\/reports$/, allow: ['POST'] },
+  { pattern: /^\/api\/v1\/reports\/[^/]+$/, allow: ['PATCH'] },
+  { pattern: /^\/api\/v1\/bookings\/[^/]+\/disputes$/, allow: ['POST'] },
+  { pattern: /^\/api\/v1\/disputes\/[^/]+$/, allow: ['PATCH'] },
+];
+
+export function legacyRouteAllowedMethods(pathname: string): readonly string[] | null {
+  const route = LEGACY_ROUTE_METHODS.find((r) => r.pattern.test(pathname));
+  return route ? route.allow : null;
+}
+
 export async function handleProductApiRequest(
   req: IncomingMessage,
   res: ServerResponse,
@@ -4706,6 +4730,13 @@ export async function handleProductApiRequest(
         expectedVersion: versionRes.version,
       });
       sendJson(res, 200, { dispute, persistenceMode: ctx.repository.persistenceMode });
+      return true;
+    }
+
+    // Wrong method on a known legacy route: real 405 with Allow. HEAD keeps the existing 404 behavior (no new 405).
+    const allowedHere = legacyRouteAllowedMethods(pathname);
+    if (allowedHere && method !== 'HEAD' && !allowedHere.includes(method)) {
+      sendJson(res, 405, { error: 'METHOD_NOT_ALLOWED', allow: [...allowedHere] }, { Allow: allowedHere.join(', ') });
       return true;
     }
 
