@@ -298,6 +298,7 @@ jobs:
             psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
             psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f "$f"
           done
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033e_v4_fk_indexes.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033h_ext035_038_fk_indexes.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033h_ext035_038_fk_indexes.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/seed.sql
@@ -457,6 +458,8 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033x_canonical_effects_b.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033y_canonical_effects_a_hardening.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033z_webhook_egress_guard.sql
+          # 033e's wave_c_canonical_effects index needs the table from 033w: re-apply 033e once 033w exists.
+          psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033e_v4_fk_indexes.sql
           psql -h 127.0.0.1 -U postgres -d atithi_ci -v ON_ERROR_STOP=1 -f db/migrations/033c_v4_08s5_s6_hardening.sql
           shopt -s nullglob
           for prefix in 034 035 036 037 038; do
@@ -533,10 +536,8 @@ jobs:
           npx tsx --test server/waveC.test.ts 2>&1 | tee /tmp/pg-step8-wave-c.log
           node --import tsx --test server/waveCBindings.pg16.test.ts 2>&1 | tee /tmp/pg-step8-wave-c-bindings.log
           node --import tsx --test --test-reporter=tap server/waveCE2e.pg16.test.ts 2>&1 | tee /tmp/pg-step8-wave-c-e2e.log
-          node --import tsx --test --test-reporter=tap server/symmetricSessionRevocation.pg16.test.ts 2>&1 | tee /tmp/pg-step8-symmetric-sessions.log
           node --import tsx --test --test-reporter=tap server/stubGapPackB.pg16.test.ts 2>&1 | tee /tmp/pg-step8-stub-gap-pack-b.log
           node --import tsx --test --test-reporter=tap server/waveCCanonicalEffectsA.pg16.test.ts 2>&1 | tee /tmp/pg-step8-wave-c-canonical-a.log
-          node --import tsx --test --test-reporter=tap server/waveCCanonicalEffectsBApi.pg16.test.ts 2>&1 | tee /tmp/pg-step8-wave-c-canonical-b-api.log
           echo "=== running server/waveD.test.ts ==="
           npx tsx --test server/waveD.test.ts 2>&1 | tee /tmp/pg-step8-wave-d.log
           echo "=== running server/waveE.test.ts ==="
@@ -635,6 +636,8 @@ jobs:
             server/remainingOps038.pg16.test.ts \
             server/stubGapPackA.pg16.test.ts \
             server/waveCCanonicalEffectsB.pg16.test.ts \
+            server/waveCCanonicalEffectsBApi.pg16.test.ts \
+            server/symmetricSessionRevocation.pg16.test.ts \
             server/packB3Hardening.test.ts; do
             if [ ! -f "$suite" ]; then
               echo "FAIL: required owner suite missing: $suite"

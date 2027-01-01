@@ -29,6 +29,8 @@ export interface RoleCoverageSummary {
   readonly externalGated: number;
   readonly unifiedLazyBound: number;
   integrationPending: number;
+  readonly staticLocal: number;
+  readonly notAvailable: number;
 }
 
 export interface HubCoverageAuditSummary {
@@ -39,6 +41,8 @@ export interface HubCoverageAuditSummary {
   readonly externalGated: number;
   readonly unifiedLazyBound: number;
   integrationPending: number;
+  readonly staticLocal: number;
+  readonly notAvailable: number;
   readonly unverifiedClaims: readonly string[];
   readonly byRole: Readonly<Record<AppSurface, RoleCoverageSummary>>;
 }
@@ -51,6 +55,8 @@ interface MutableRoleSummary {
   externalGated: number;
   unifiedLazyBound: number;
   integrationPending: number;
+  staticLocal: number;
+  notAvailable: number;
 }
 
 export function hasValidStructuredVerificationEvidence(
@@ -71,6 +77,8 @@ function createEmptyRoleSummary(): MutableRoleSummary {
     externalGated: 0,
     unifiedLazyBound: 0,
     integrationPending: 0,
+    staticLocal: 0,
+    notAvailable: 0,
   };
 }
 
@@ -96,6 +104,8 @@ export function computeHubCoverageAudit(
   let externalGated = 0;
   let unifiedLazyBound = 0;
   let integrationPending = 0;
+  let staticLocal = 0;
+  let notAvailable = 0;
   const unverifiedClaims: string[] = [];
 
   for (const mod of modules) {
@@ -120,6 +130,8 @@ export function computeHubCoverageAudit(
       }
 
       if (dest.deliveryStatus === 'INTEGRATION_PENDING') { integrationPending += 1; roleBucket.integrationPending += 1; }
+      if (dest.deliveryStatus === 'STATIC_LOCAL') { staticLocal += 1; roleBucket.staticLocal += 1; }
+      if (dest.deliveryStatus === 'NOT_AVAILABLE') { notAvailable += 1; roleBucket.notAvailable += 1; }
       if (dest.verificationStatus === 'VERIFIED') {
         if (hasValidStructuredVerificationEvidence(dest)) {
           verified += 1;
@@ -144,6 +156,8 @@ export function computeHubCoverageAudit(
     externalGated,
     unifiedLazyBound,
     integrationPending,
+    staticLocal,
+    notAvailable,
     unverifiedClaims,
     byRole: byRoleMutable,
   };

@@ -189,11 +189,11 @@ test('[SGA-WH-03] HMAC-SHA256 signature matches the published vector and verifie
 });
 
 test('[SGA-WH-04] SSRF guard: https only, no credentials, no loopback/private/link-local IP literals, no localhost names', () => {
-  assert.equal(assertSafeWebhookTargetUrl('https://hooks.partner.example/atithi').ok, true);
-  assert.equal(assertSafeWebhookTargetUrl('https://hooks.partner.example:8443/x').ok, true);
+  assert.equal(assertSafeWebhookTargetUrl('https://hooks.partner.example.com/atithi').ok, true);
+  assert.equal(assertSafeWebhookTargetUrl('https://hooks.partner.example.com:8443/x').ok, true);
   for (const bad of [
-    'http://hooks.partner.example/x',
-    'https://user:pass@hooks.partner.example/x',
+    'http://hooks.partner.example.com/x',
+    'https://user:pass@hooks.partner.example.com/x',
     'https://localhost/x',
     'https://svc.internal/x',
     'https://127.0.0.1/x',
@@ -203,7 +203,7 @@ test('[SGA-WH-04] SSRF guard: https only, no credentials, no loopback/private/li
     'https://169.254.169.254/latest',
     'https://[::1]/x',
     'https://intranet/x',
-    'https://hooks.partner.example:2375/x',
+    'https://hooks.partner.example.com:2375/x',
     'not a url',
   ]) {
     assert.equal(assertSafeWebhookTargetUrl(bad).ok, false, `must reject ${bad}`);
@@ -611,11 +611,11 @@ test('[SGA-HTTP-06] 422 on malformed references, idempotency keys, unsafe text, 
       { name: 'invalid json', path: '/sla-timers', body: null, raw: '{not json', code: 'INVALID_BODY' },
       { name: 'export period in future', path: '/scheduled-exports/jobs', body: { reportKind: 'BOOKINGS_CSV', periodStart: '2026-12-30T00:00:00.000Z', periodEnd: '2027-01-02T00:00:00.000Z', idempotencyKey: 'exp-key-0001' }, code: 'PERIOD_IN_FUTURE' },
       { name: 'export period malformed', path: '/scheduled-exports/jobs', body: { reportKind: 'BOOKINGS_CSV', periodStart: 'yesterday', periodEnd: '2026-12-30T00:00:00.000Z', idempotencyKey: 'exp-key-0002' }, code: 'INVALID_PERIOD' },
-      { name: 'webhook plain http', path: '/webhooks/endpoints', body: { label: 'Partner hook', targetUrl: 'http://hooks.partner.example/x', idempotencyKey: 'wh-key-0001' }, code: 'INVALID_TARGET_URL' },
+      { name: 'webhook plain http', path: '/webhooks/endpoints', body: { label: 'Partner hook', targetUrl: 'http://hooks.partner.example.com/x', idempotencyKey: 'wh-key-0001' }, code: 'INVALID_TARGET_URL' },
       { name: 'webhook private ip', path: '/webhooks/endpoints', body: { label: 'Partner hook', targetUrl: 'https://10.0.0.5/hook', idempotencyKey: 'wh-key-0002' }, code: 'INVALID_TARGET_URL' },
-      { name: 'webhook label carries phone', path: '/webhooks/endpoints', body: { label: 'Call 9876543210 now', targetUrl: 'https://hooks.partner.example/x', idempotencyKey: 'wh-key-0003' }, code: 'INVALID_TEXT' },
-      { name: 'webhook label carries secret word', path: '/webhooks/endpoints', body: { label: 'token rotation', targetUrl: 'https://hooks.partner.example/x', idempotencyKey: 'wh-key-0004' }, code: 'INVALID_TEXT' },
-      { name: 'webhook label carries GPS', path: '/webhooks/endpoints', body: { label: '17.686800, 83.218500 site', targetUrl: 'https://hooks.partner.example/x', idempotencyKey: 'wh-key-0005' }, code: 'INVALID_TEXT' },
+      { name: 'webhook label carries phone', path: '/webhooks/endpoints', body: { label: 'Call 9876543210 now', targetUrl: 'https://hooks.partner.example.com/x', idempotencyKey: 'wh-key-0003' }, code: 'INVALID_TEXT' },
+      { name: 'webhook label carries secret word', path: '/webhooks/endpoints', body: { label: 'token rotation', targetUrl: 'https://hooks.partner.example.com/x', idempotencyKey: 'wh-key-0004' }, code: 'INVALID_TEXT' },
+      { name: 'webhook label carries GPS', path: '/webhooks/endpoints', body: { label: '17.686800, 83.218500 site', targetUrl: 'https://hooks.partner.example.com/x', idempotencyKey: 'wh-key-0005' }, code: 'INVALID_TEXT' },
       { name: 'event type lowercase', path: '/webhooks/deliveries', body: { endpointId: BOOKING_A, eventType: 'booking.created', payload: {}, idempotencyKey: 'wd-key-0001' }, code: 'INVALID_EVENT_TYPE' },
       { name: 'payload float', path: '/webhooks/deliveries', body: { endpointId: BOOKING_A, eventType: 'BOOKING.CREATED', payload: { amount: 1.5 }, idempotencyKey: 'wd-key-0002' }, code: 'INVALID_PAYLOAD' },
       { name: 'payload carries phone', path: '/webhooks/deliveries', body: { endpointId: BOOKING_A, eventType: 'BOOKING.CREATED', payload: { note: '+91 98765 43210 call' }, idempotencyKey: 'wd-key-0003' }, code: 'INVALID_PAYLOAD' },

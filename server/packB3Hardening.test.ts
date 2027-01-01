@@ -141,6 +141,11 @@ test('[PACK-B3-01] Login persists sub-second createdAt (new Date(nowMs)) instead
       capturedSessions.push(record);
       return baseRepo.createSession(record);
     },
+    // Login persists the paired cookie session; its bearer half carries the ProductSessionRecord.
+    async createCookieSession(record, bearer?: ProductSessionRecord) {
+      if (bearer) capturedSessions.push(bearer);
+      return baseRepo.createCookieSession(record, bearer);
+    },
   };
 
   // 999ms fractional timestamp that previously floored to .000Z (causing 15% clock_timestamp rejection)
