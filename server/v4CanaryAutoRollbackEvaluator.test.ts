@@ -289,3 +289,11 @@ test('10. Decision receipt SHA-256 hash is deterministic and sensitive to teleme
   assert.equal(r1.decisionReceiptSha256, r2.decisionReceiptSha256);
   assert.notEqual(r1.decisionReceiptSha256, r3.decisionReceiptSha256);
 });
+
+// ── R-tests: AI Studio audit (dd17e4a) ──
+test('R1 clock value 24:00 is rejected, not rolled into the next day (P2)', () => {
+  assert.throws(
+    () => evaluateCanaryHealthAndRollback(healthyInput({ evaluatedAtUtcIso: '2027-04-01T24:00:00Z' })),
+    (e: unknown) => e instanceof CanaryRollbackEvaluatorError && (e as CanaryRollbackEvaluatorError).code === 'INVALID_TIMESTAMP',
+  );
+});

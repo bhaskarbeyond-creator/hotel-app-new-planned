@@ -251,6 +251,16 @@ function parseStrictUtcIso(
       `${label} contains an impossible calendar date.`
     );
   }
+  // Clock-range check before Date.parse, which would otherwise roll T24:00:00Z into the next day.
+  const hour = Number(trimmed.slice(11, 13));
+  const minute = Number(trimmed.slice(14, 16));
+  const second = Number(trimmed.slice(17, 19));
+  if (hour > 23 || minute > 59 || second > 59) {
+    throw new CanaryRollbackEvaluatorError(
+      'INVALID_TIMESTAMP',
+      `${label} contains an out-of-range clock value.`
+    );
+  }
   const ms = Date.parse(trimmed);
   if (!Number.isFinite(ms)) {
     throw new CanaryRollbackEvaluatorError(

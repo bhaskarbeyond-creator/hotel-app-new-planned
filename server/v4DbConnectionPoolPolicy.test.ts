@@ -204,3 +204,17 @@ test('[V4-PGP-10] Emits deterministic SHA-256 config receipt hash excluding secr
   assert.equal(r1.configReceiptSha256, r2.configReceiptSha256);
   assert.notEqual(r1.configReceiptSha256, r3.configReceiptSha256);
 });
+
+// ── R-tests: AI Studio audit (dd17e4a) ──
+test('R1 DSN-shaped sslMode or env value is never echoed in violations (P1 secret leak)', () => {
+  const a = validateDbPoolPolicy(makeProdPoolConfig({ sslMode: 'postgres://app:S3CRET@db.example/x' as never }));
+  assert.ok(!JSON.stringify(a.violations).includes('S3CRET'), JSON.stringify(a.violations));
+  const b = validateDbPoolPolicy(makeProdPoolConfig({ env: 'prod password=S3CRET' as never }));
+  assert.ok(!JSON.stringify(b.violations).includes('S3CRET'), JSON.stringify(b.violations));
+});
+
+test('R2 unknown tenant GUC name is not echoed raw in bleed findings (P2)', () => {
+  const res = scanSqlForPoolingBleed("SELECT set_config('app.x_S3CRET', 'v', true)");
+  assert.equal(res.safe, false);
+  assert.ok(!JSON.stringify(res).includes('S3CRET'), JSON.stringify(res));
+});

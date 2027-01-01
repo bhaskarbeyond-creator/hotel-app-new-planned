@@ -166,7 +166,22 @@ export function maskNetworkPrefix(rawIp?: string | null): string {
     }
     return '[MASKED_NET]';
   }
-  if (trimmed.includes(':') && /^[0-9a-f:.]+$/i.test(trimmed)) {
+  if (trimmed.includes(':')) {
+    // IPv4-mapped IPv6 (::ffff:a.b.c.d) is masked as the embedded IPv4 network.
+    const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(trimmed);
+    if (mapped) {
+      return maskNetworkPrefix(mapped[1]);
+    }
+    // Strict IPv6 shape only: hex groups, at most one '::', at most 8 groups. Anything else
+    // (for example `10.20.30.40:8080`) must not be echoed, because it would leak a raw IPv4.
+    if (
+      !/^[0-9a-f:]+$/i.test(trimmed) ||
+      trimmed.split('::').length > 2 ||
+      trimmed.split(':').length > 8 ||
+      trimmed.split(':').some((seg) => !/^[0-9a-f]{0,4}$/i.test(seg))
+    ) {
+      return '[MASKED_NET]';
+    }
     const segments = trimmed.toLowerCase().split(':');
     const prefixSegments = segments.slice(0, 3).map((seg) => (seg.length > 0 ? seg : '0'));
     while (prefixSegments.length < 3) {

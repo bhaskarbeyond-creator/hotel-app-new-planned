@@ -206,3 +206,12 @@ describe('v4AdminBuyerPolishRules', () => {
     assert.notEqual(r1.reportSha256, r3.reportSha256);
   });
 });
+
+// ── R-tests: AI Studio audit (dd17e4a) ──
+describe('v4AdminBuyerPolishRules R-tests (audit dd17e4a)', () => {
+  it('R1 max-w-full on a different element does not suppress a fixed-width overflow (P2)', () => {
+    const src = '<div className="max-w-full p-2">a</div>\n<div className="w-[400px]">b</div>';
+    const res = lintAdminBuyerPolish({ surfaceId: 'admin.home', roleScope: 'ADMIN', fileType: 'tsx', source: src });
+    assert.ok(res.findings.some((f) => f.code === 'WIDE_FIXED_WIDTH_OVERFLOW'), JSON.stringify(res.findings));
+  });
+});

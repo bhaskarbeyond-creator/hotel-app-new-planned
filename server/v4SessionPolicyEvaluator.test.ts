@@ -367,3 +367,31 @@ test('[V4-SES-10] Emits deterministic SHA-256 policy receipt hash across repeate
   assert.equal(r1.policyReceiptSha256, r2.policyReceiptSha256);
   assert.notEqual(r1.policyReceiptSha256, r3.policyReceiptSha256);
 });
+
+// ── R-tests: AI Studio audit (dd17e4a) ──
+test('R1 IPv4 with port never leaks the raw address into the masked prefix (P1)', () => {
+  const masked = maskNetworkPrefix('10.20.30.40:8080');
+  assert.ok(!masked.includes('10.20.30.40'), masked);
+  assert.ok(!masked.includes('8080'), masked);
+  const ctx = { userRevokedEpoch: 1, nowUtc: '2027-01-01T10:00:00Z', requireMfaStepUp: false };
+  const decision = evaluateSessionPolicy(
+    {
+      sessionId: 'sess-r1-0001',
+      userId: 'u-1',
+      tenantId: 't-1',
+      role: 'ADMIN',
+      epoch: 1,
+      createdAtUtc: '2027-01-01T09:00:00Z',
+      lastActivityAtUtc: '2027-01-01T09:50:00Z',
+      sourceIp: '10.20.30.40:8080',
+    },
+    ctx,
+  );
+  assert.ok(!JSON.stringify(decision).includes('10.20.30.40'));
+});
+
+test('R2 bare IPv4 and garbage colon strings are masked, IPv6 still prefix-masked', () => {
+  assert.equal(maskNetworkPrefix('1.2.3.4'), '1.2.0.0/16');
+  assert.equal(maskNetworkPrefix('2001:db8:85a3::8a2e:370:7334'), '2001:db8:85a3::/48');
+  assert.equal(maskNetworkPrefix('not:an:ip:at:all'), '[MASKED_NET]');
+});

@@ -162,14 +162,14 @@ export function hasE2eBinding(c:WaveCContract) {return Object.hasOwn(E2E_BINDING
 export function waveCPath(c:WaveCContract) {return '/api/v1/wave-c-bindings/'+c.id.replaceAll('.','/');}
 export interface LocalPreference {version:number;values:Row|null;recordRef?:string}
 export interface LocalReceipt {id:string;status:string;version?:number;createdAt?:string;updatedAt?:string}
-export interface LocalPlan {id:string;version:number;makerIsCurrentUser:boolean;description:string;status:string;disputeRef:string;reason:string|null;priorValue?:string|null;requestedValue?:string|null;amount_paise?:string|null}
+export interface LocalPlan {id:string;version:number;makerIsCurrentUser:boolean;description:string;status:string;disputeRef:string;reason:string|null;priorValue?:string|null;requestedValue?:string|null;amount_paise?:string|null;proposedAt?:string|null;decidedAt?:string|null;intentDigest?:string|null;mfaIssuedAt?:string|null;mfaExpiresAt?:string|null;mfaConsumedAt?:string|null}
 type MetricBand= 'UNKNOWN'|'SUPPRESSED'|'5-9'|'10-19'|'20+'|'AVAILABLE'|'0-24%'|'25-49%'|'50-74%'|'75-100%'|'INR_LT_10K'|'INR_10K_100K'|'INR_100K_1M'|'INR_GE_1M';
 export interface LocalMetric {band:MetricBand;asOf:string;buckets?:{label:string;band:MetricBand}[]}
 import { refSchema, statusSchema, countSchema, safeTextSchema, dateSchema, type Row } from '../navigation/waveC/contracts';
 import * as z from 'zod/mini';
 const prefVersion = countSchema;
 const receipt = z.strictObject({id:refSchema,status:statusSchema,version:z.optional(prefVersion),createdAt:z.optional(dateSchema),updatedAt:z.optional(dateSchema)});
-const plan = z.strictObject({id:refSchema,version:prefVersion,makerIsCurrentUser:z.boolean(),description:safeTextSchema,status:statusSchema,disputeRef:refSchema,reason:z.nullable(safeTextSchema),priorValue:z.optional(z.nullable(z.string())),requestedValue:z.optional(z.nullable(z.string())),amount_paise:z.optional(z.nullable(paiseSchema))});
+const plan = z.strictObject({id:refSchema,version:prefVersion,makerIsCurrentUser:z.boolean(),description:safeTextSchema,status:statusSchema,disputeRef:refSchema,reason:z.nullable(safeTextSchema),priorValue:z.optional(z.nullable(z.string())),requestedValue:z.optional(z.nullable(z.string())),amount_paise:z.optional(z.nullable(paiseSchema)),proposedAt:z.optional(z.nullable(dateSchema)),decidedAt:z.optional(z.nullable(dateSchema)),intentDigest:z.optional(z.nullable(z.string().check(z.refine(x=>/^[0-9a-f]{64}$/.test(x))))),mfaIssuedAt:z.optional(z.nullable(dateSchema)),mfaExpiresAt:z.optional(z.nullable(dateSchema)),mfaConsumedAt:z.optional(z.nullable(dateSchema))});
 const metricBand=z.enum(['UNKNOWN','SUPPRESSED','5-9','10-19','20+','AVAILABLE','0-24%','25-49%','50-74%','75-100%','INR_LT_10K','INR_10K_100K','INR_100K_1M','INR_GE_1M']);
 const metric = z.strictObject({band:metricBand,asOf:dateSchema,buckets:z.optional(z.array(z.strictObject({label:z.string().check(z.refine(s=>/^[A-Z0-9_-]{2,48}$/.test(s))),band:metricBand})).check(z.maxLength(100)))});
 function resultValidator<T>(parse:(raw:unknown)=>T|null) {return (raw:unknown)=>{const data=raw&&typeof raw==='object'&&(raw as Record<string,unknown>).ok===true?parse((raw as Record<string,unknown>).data):null;return data===null?{ok:false as const,code:'INVALID_RESPONSE',message:'Invalid Wave C response'}:{ok:true as const,data};};}
