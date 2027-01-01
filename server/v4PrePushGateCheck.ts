@@ -408,7 +408,7 @@ export function runPrePushGateCheck(
       violations.push({
         code: 'STALE_SYSTEM_DENIAL_SITE',
         file: site.file,
-        message: `SYSTEM denial site expected ${site.count} occurrence(s) of "${site.text}" in ${site.file}, found ${got}`,
+        message: `${SYS_ROLE_TOKEN} denial site expected ${site.count} occurrence(s) of "${site.text}" in ${site.file}, found ${got}`,
       });
     }
   }
