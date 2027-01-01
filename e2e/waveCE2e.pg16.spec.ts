@@ -6,12 +6,12 @@ import {withTenantTx} from '../server/db';import {randomUUID,randomBytes,createH
 let fixture:Core15Pg16Fixture;let booking:string;let dispute:string;
 test.beforeAll(async()=>{const pool=createIsolatedPg16Pool();try{await assertPg16AppRuntimeAndForceRls(pool);fixture=await seedIsolatedCore15Tenants(pool);const publicTenant=process.env.WAVE_C_TEST_PUBLIC_TENANT;if(!publicTenant)throw new Error('Public PG16 fixture tenant missing');const publicAdmin=randomUUID();await withTenantTx(pool,{tenantId:publicTenant,role:'app_runtime'},async db=>{await db.query("INSERT INTO atithi_product_v1.users(tenant_id,id,email,role,display_name,password_hash,active) VALUES($1,$2,$3,'ADMIN','Public fixture admin',$4,true)",[publicTenant,publicAdmin,'public-fixture-'+publicAdmin+'@example.test',hashPassword('PublicFixture!'+publicAdmin)]);await db.query("INSERT INTO atithi_product_v1.city_launch_configs(tenant_id,city_code,city_name,launch_enabled,pilot_tier,updated_by_user_id) VALUES($1,'VIZAG','Visakhapatnam',true,'PILOT_ONLY',$2) ON CONFLICT(tenant_id,city_code) DO NOTHING",[publicTenant,publicAdmin]);});const f=fixture.tenantA;booking=randomUUID();dispute=randomUUID();await withTenantTx(pool,{tenantId:f.tenantId,role:'app_runtime'},async db=>{await db.query("INSERT INTO atithi_product_v1.bookings(tenant_id,id,buyer_user_id,property_id,role_code,headcount,starts_at,ends_at,status) VALUES($1,$2,$3,$4,'STEWARD',5,now(),now()+interval '2 hours','ALLOCATED')",[f.tenantId,booking,f.buyer.userId,f.propertyId]);await db.query("INSERT INTO atithi_product_v1.dispute_cases(tenant_id,id,booking_id,opened_by_user_id,dispute_kind,status,claimed_paise,summary,sla_due_at) VALUES($1,$2,$3,$4,'QUALITY','CLOSED',0,'Resolved issue',now())",[f.tenantId,dispute,booking,f.buyer.userId]);});}finally{await pool.end();}});
 async function login(page:Page,u:SeededUserAccount,id:string){await page.goto('/'+u.role.toLowerCase()+'?wave-c='+id);await page.locator('#product-email').fill(u.email);await page.locator('#product-role').selectOption(u.role);await page.locator('#product-tenant-id').fill(fixture.tenantA.tenantId);await page.locator('#product-password').fill(u.password);const response=page.waitForResponse(r=>r.url().includes('/api/v1/auth/login')&&r.request().method()==='POST');await page.getByRole('button',{name:'Sign In'}).click();const res=await response;expect(res.status()).toBe(200);const data=await res.json() as {csrfToken:string};await expect(page.locator('main[lang]')).toBeVisible();return data.csrfToken;}
-async function layout(page:Page){const main=page.locator('main[lang]');for(const locale of ['en','te','hi','ta','kn']){await main.locator('nav select').selectOption(locale);await expect(main).toHaveAttribute('lang',locale);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);const scan=await new AxeBuilder({page}).include('main[lang]').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();expect(scan.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>({target:n.target,summary:n.failureSummary}))}))).toEqual([]);}await main.locator('nav select').selectOption('en');}
+async function layout(page:Page){const main=page.locator('main[lang]');for(const locale of ['en','te','hi','ta','kn']){await main.locator('nav select').selectOption(locale);await expect(main).toHaveAttribute('lang',locale);const geometry=await page.evaluate(()=>({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,mainWidth:Math.round(document.querySelector('main[lang]')!.getBoundingClientRect().width)}));expect(geometry.documentWidth).toBeLessThanOrEqual(geometry.viewport);test.info().annotations.push({type:'layout',description:locale+' '+JSON.stringify(geometry)});const scan=await new AxeBuilder({page}).include('main[lang]').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();expect(scan.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>({target:n.target,summary:n.failureSummary}))}))).toEqual([]);}await main.locator('nav select').selectOption('en');}
 for(const width of [375,1280]) {
  test('PUBLIC real service status and translated metric '+width,async({page})=>{await page.setViewportSize({width,height:812});await page.goto('/wave-c/public.access.status');await expect(page.locator('main[lang] dd').first()).toContainText('Available');await layout(page);});
- test('WORKER preference persisted round-trip '+width,async({page})=>{await page.setViewportSize({width,height:812});await login(page,fixture.tenantA.worker1,'worker.account.language');const m=page.locator('main[lang]');await expect(m.getByRole('button',{name:'Save'})).toBeEnabled();await m.locator('form select').selectOption(width===375?'te':'kn');const saved=page.waitForResponse(r=>r.url().includes('/wave-c-bindings/worker/account/language')&&r.request().method()==='PATCH');await m.getByRole('button',{name:'Save'}).click();expect((await saved).status()).toBe(200);await expect(m.getByRole('status').last()).toContainText('SAVED');await m.getByRole('button',{name:'Refresh'}).click();await expect(m.locator('form select')).toHaveValue(width===375?'te':'kn');await layout(page);});
- test('BUYER briefing persisted real intake '+width,async({page})=>{await page.setViewportSize({width,height:812});await login(page,fixture.tenantA.buyer,'buyer.leads.briefing-notes');const m=page.locator('main[lang]');await m.locator('form input').nth(0).fill(booking);await m.locator('form input').nth(1).fill('Prepare venue for service');const posted=page.waitForResponse(r=>r.url().includes('/wave-c-bindings/buyer/leads/briefing-notes')&&r.request().method()==='POST');await m.getByRole('button',{name:'Submit'}).click();expect((await posted).status()).toBe(200);await expect(m.getByRole('status').last()).toContainText('SAVED');await layout(page);});
- test('AGENCY directory real rows and mobile action dialog '+width,async({page})=>{await page.setViewportSize({width,height:812});await login(page,fixture.tenantA.agency,'agency.crew.directory');const m=page.locator('main[lang]');if(width===375){const button=m.getByRole('button',{name:'Details'}).first();await expect(button).toBeVisible();await button.click();await expect(m.locator('dialog')).toBeVisible();await page.keyboard.press('Escape');await expect(m.locator('dialog')).not.toBeVisible();await expect(button).toBeFocused();}else{await expect(m.locator('table tbody tr')).toHaveCount(2);}await layout(page);});
+ test('WORKER preference persisted round-trip '+width,async({page})=>{await page.setViewportSize({width,height:812});await login(page,fixture.tenantA.worker1,'worker.account.language');const m=page.locator('main[lang]');await expect(m.locator('form fieldset')).toBeEnabled();await m.locator('form select').selectOption(width===375?'te':'kn');const saved=page.waitForResponse(r=>r.url().includes('/wave-c-bindings/worker/account/language')&&r.request().method()==='PATCH');await m.getByRole('button',{name:'Save'}).click();expect((await saved).status()).toBe(200);await expect(m.getByRole('status').last()).toContainText(/SAVED/i);await m.getByRole('button',{name:'Refresh'}).click();await expect(m.locator('form select')).toHaveValue(width===375?'te':'kn');await layout(page);});
+ test('BUYER briefing persisted real intake '+width,async({page})=>{await page.setViewportSize({width,height:812});await login(page,fixture.tenantA.buyer,'buyer.leads.briefing-notes');const m=page.locator('main[lang]');await m.locator('form input').nth(0).fill(booking);await m.locator('form input').nth(1).fill('Prepare venue for service');const posted=page.waitForResponse(r=>r.url().includes('/wave-c-bindings/buyer/leads/briefing-notes')&&r.request().method()==='POST');await m.getByRole('button',{name:'Submit'}).click();expect((await posted).status()).toBe(200);await expect(m.getByRole('status').last()).toContainText(/SAVED/i);await layout(page);});
+ test('AGENCY directory real rows and mobile action dialog '+width,async({page})=>{await page.setViewportSize({width,height:812});await login(page,fixture.tenantA.agency,'agency.crew.directory');const m=page.locator('main[lang]');if(width===375){await expect(m.locator('[data-wavec-rows-mobile]')).toBeVisible();await expect(m.locator('table')).not.toBeVisible();const button=m.getByRole('button',{name:'Details'}).first();await expect(button).toBeVisible();await button.click();await expect(m.locator('dialog')).toBeVisible();await page.keyboard.press('Escape');await expect(m.locator('dialog')).not.toBeVisible();await expect(button).toBeFocused();}else{await expect(m.locator('table tbody tr')).toHaveCount(2);await expect(m.locator('[data-wavec-rows-mobile]')).not.toBeVisible();}await layout(page);});
  test('ADMIN preventive plan real local persistence '+width,async({page})=>{await page.setViewportSize({width,height:812});await login(page,fixture.tenantA.admin,'admin.disputes.preventive-actions');const m=page.locator('main[lang]');await m.locator('form input').nth(0).fill(dispute);await m.locator('form input').nth(1).fill('Review service handover');const posted=page.waitForResponse(r=>r.url().includes('/wave-c-bindings/admin/disputes/preventive-actions')&&r.request().method()==='POST');await m.getByRole('button',{name:'Submit'}).click();expect((await posted).status()).toBe(200);await expect(m.locator('article').first()).toContainText('PENDING');await expect(m.getByRole('button',{name:'Approve'})).toHaveCount(0);await layout(page);});
 }
 
@@ -22,7 +22,8 @@ for(const width of [375,1280])test('ADMIN second checker MFA-bound decision and 
  await page.setViewportSize({width,height:812});const csrf=await login(page,checker,'admin.disputes.preventive-actions');const headers={Origin:'http://127.0.0.1:4173','X-CSRF-Token':csrf};
  const start=await page.request.post('/api/v1/auth/mfa/enroll/start',{headers,data:{}});expect(start.status()).toBe(200);const x=await start.json() as {secretBase32:string,enrollmentToken:string};const confirm=await page.request.post('/api/v1/auth/mfa/enroll/confirm',{headers,data:{enrollmentToken:x.enrollmentToken,code:generateTotpCode(base32Decode(x.secretBase32),Date.now())}});expect(confirm.status()).toBe(200);
  const m=page.locator('main[lang]');const button=m.locator('article').filter({hasText:description}).getByRole('button',{name:'Approve'});await expect(button).toBeVisible();await button.click();const dialog=m.locator('dialog');await expect(dialog).toBeVisible();await page.keyboard.press('Escape');await expect(dialog).not.toBeVisible();await expect(button).toBeFocused();await button.click();await dialog.locator('input').nth(0).fill('Independent evidence reviewed');await dialog.locator('input').nth(1).fill('APPROVED');
- for(let i=0;i<6;i++){await page.keyboard.press('Tab');expect(await dialog.evaluate(d=>d.contains(document.activeElement)||document.activeElement===d)).toBe(true);}
+ for (const key of ['Tab','Shift+Tab']) for(let i=0;i<7;i++){await page.keyboard.press(key);expect(await dialog.evaluate(d=>d.contains(document.activeElement)||document.activeElement===d)).toBe(true);}
+  const modalAxe=await new AxeBuilder({page}).include('dialog[open]').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();expect(modalAxe.violations).toEqual([]);
  const decided=page.waitForResponse(r=>r.url().includes('/wave-c-bindings/admin/disputes/preventive-actions/')&&r.url().endsWith('/decide'));await dialog.getByRole('button',{name:'Confirm'}).click();expect((await decided).status()).toBe(200);await expect(m.locator('article').filter({hasText:description})).toContainText('APPROVED');
 });
 
@@ -31,23 +32,23 @@ for(const width of [375,1280]){
   await page.setViewportSize({width,height:812});await login(page,fixture.tenantA.buyer,'buyer.bookings.templates');const m=page.locator('main[lang]');
   const inputs=m.locator('form input');await inputs.nth(0).fill('Banquet service '+width);await m.locator('form select').selectOption('STEWARD');await inputs.nth(1).fill('4');await inputs.nth(2).fill('240');
   const created=page.waitForResponse(r=>r.url().endsWith('/buyer/bookings/templates')&&r.request().method()==='POST');await m.getByRole('button',{name:'Save',exact:true}).click();const response=await created;expect(response.status()).toBe(200);const template=(await response.json()).data.id;
-  await expect(m.getByRole('status').last()).toContainText('SAVED');await layout(page);
+  await expect(m.getByRole('status').last()).toContainText(/SAVED/i);await layout(page);
   await page.goto('/buyer?wave-c=buyer.bookings.drafts');await expect(m.locator('form')).toBeVisible();const draftInputs=m.locator('form input');await draftInputs.nth(0).fill(template);await draftInputs.nth(1).fill(width===375?'2099-04-15':'2099-04-16');await draftInputs.nth(2).fill('18');await draftInputs.nth(3).fill('4');
   const draft=page.waitForResponse(r=>r.url().endsWith('/buyer/bookings/drafts')&&r.request().method()==='POST');await m.getByRole('button',{name:'Save',exact:true}).click();const dr=await draft;expect(dr.status()).toBe(200);const id=(await dr.json()).data.id;
   const row=width===375?m.locator('article').filter({hasText:id}):m.locator('tr').filter({hasText:id});await row.getByRole('button',{name:'Details'}).click();const modal=m.locator('dialog');await expect(modal).toBeVisible();await page.keyboard.press('Escape');await expect(modal).not.toBeVisible();await row.getByRole('button',{name:'Details'}).click();
-  const submitted=page.waitForResponse(r=>r.url().endsWith('/submit')&&r.request().method()==='POST');await modal.getByRole('button',{name:'Submit booking'}).click();expect((await submitted).status()).toBe(200);await expect(m.getByRole('status').last()).toContainText('OPEN');await layout(page);
+  const submitted=page.waitForResponse(r=>r.url().endsWith('/submit')&&r.request().method()==='POST');await modal.getByRole('button',{name:'Submit booking'}).click();expect((await submitted).status()).toBe(200);await expect(m.getByRole('status').last()).toContainText(/OPEN/i);await layout(page);
  });
  test('Batch2 BUYER venue protocol persisted CAS '+width,async({page})=>{
-  await page.setViewportSize({width,height:812});await login(page,fixture.tenantA.buyer,'buyer.venues.check-in-rules');const m=page.locator('main[lang]');await expect(m.getByRole('button',{name:'Save'})).toBeEnabled();await m.locator('form input').fill('Use service gate '+width);
+  await page.setViewportSize({width,height:812});await login(page,fixture.tenantA.buyer,'buyer.venues.check-in-rules');const m=page.locator('main[lang]');await expect(m.locator('form fieldset')).toBeEnabled();await m.locator('form input').fill('Use service gate '+width);
   const saved=page.waitForResponse(r=>r.url().endsWith('/buyer/venues/check-in-rules')&&r.request().method()==='PATCH');await m.getByRole('button',{name:'Save'}).click();expect((await saved).status()).toBe(200);await m.getByRole('button',{name:'Refresh'}).click();await expect(m.locator('form input')).toHaveValue('Use service gate '+width);await layout(page);
  });
  test('Batch2 AGENCY masked CSV persisted roster and settlement artifact '+width,async({page})=>{
-  await page.setViewportSize({width,height:812});await login(page,fixture.tenantA.agency,'agency.crew.csv-import');const m=page.locator('main[lang]');await m.locator('textarea').fill(width===375?'WK-ABCD,STEWARD,1':'WK-EFAB,CAPTAIN,2');const posted=page.waitForResponse(r=>r.url().endsWith('/agency/crew/csv-import')&&r.request().method()==='POST');await m.getByRole('button',{name:'Submit'}).click();expect((await posted).status()).toBe(200);await expect(m.getByRole('status').last()).toContainText('SAVED');await layout(page);
+  await page.setViewportSize({width,height:812});await login(page,fixture.tenantA.agency,'agency.crew.csv-import');const m=page.locator('main[lang]');await m.locator('textarea').fill(width===375?'WK-ABCD,STEWARD,1':'WK-EFAB,CAPTAIN,2');const posted=page.waitForResponse(r=>r.url().endsWith('/agency/crew/csv-import')&&r.request().method()==='POST');await m.getByRole('button',{name:'Submit'}).click();expect((await posted).status()).toBe(200);await expect(m.getByRole('status').last()).toContainText(/SAVED/i);await layout(page);
   await page.goto('/agency?wave-c=agency.settlements.exports');await m.locator('form input').nth(0).fill('2026-01-01');await m.locator('form input').nth(1).fill('2026-02-01');const exportResponse=page.waitForResponse(r=>r.url().endsWith('/agency/settlements/exports')&&r.request().method()==='POST');await m.getByRole('button',{name:'Submit'}).click();expect((await exportResponse).status()).toBe(200);
   const download=page.waitForEvent('download');await m.getByRole('button',{name:'Download CSV'}).first().click();expect((await download).suggestedFilename()).toMatch(/^settlement-.*\.csv$/);await layout(page);
  });
  test('Batch2 WORKER DPDP genuine persisted request '+width,async({page})=>{
-  await page.setViewportSize({width,height:812});await login(page,fixture.tenantA.worker1,'worker.account.data-copy');const m=page.locator('main[lang]');await m.locator('form input').fill('Access my work records');const posted=page.waitForResponse(r=>r.url().endsWith('/worker/account/data-copy')&&r.request().method()==='POST');await m.getByRole('button',{name:'Submit'}).click();expect((await posted).status()).toBe(200);await expect(m.getByRole('status').last()).toContainText('OPENED');await layout(page);
+  await page.setViewportSize({width,height:812});await login(page,fixture.tenantA.worker1,'worker.account.data-copy');const m=page.locator('main[lang]');await m.locator('form input').fill('Access my work records');const posted=page.waitForResponse(r=>r.url().endsWith('/worker/account/data-copy')&&r.request().method()==='POST');await m.getByRole('button',{name:'Submit'}).click();expect((await posted).status()).toBe(200);await expect(m.getByRole('status').last()).toContainText(/OPENED/i);await layout(page);
  });
  test('Batch2 ADMIN independent credit-limit checker, focus and persisted decision '+width,async({page})=>{
   const p=createIsolatedPg16Pool(),f=fixture.tenantA,checker={...f.admin,userId:randomUUID(),email:'batch2-browser-'+randomUUID()+'@example.test',password:'WaveChecker!'+randomUUID()};
@@ -55,25 +56,26 @@ for(const width of [375,1280]){
   try{await withTenantTx(p,{tenantId:f.tenantId,role:'app_runtime'},async db=>{await db.query("INSERT INTO atithi_product_v1.users(tenant_id,id,email,role,display_name,password_hash,active) VALUES($1,$2,$3,'ADMIN','Batch two checker',$4,true)",[f.tenantId,checker.userId,checker.email,hashPassword(checker.password)]);await db.query("INSERT INTO atithi_product_v1.wave_c_review_proposals(tenant_id,id,destination_id,surface,target_id,maker_id,source_version,amount_paise,reason) VALUES($1,$2,'admin.approvals.credit-limits','ADMIN',$3,$4,1,9007199254740993,$5)",[f.tenantId,randomUUID(),f.buyer.userId,f.admin.userId,description]);});}finally{await p.end();}
   await page.setViewportSize({width,height:812});const csrf=await login(page,checker,'admin.approvals.credit-limits');const headers={Origin:'http://127.0.0.1:4173','X-CSRF-Token':csrf};
   const start=await page.request.post('/api/v1/auth/mfa/enroll/start',{headers,data:{}});expect(start.status()).toBe(200);const x=await start.json() as {secretBase32:string,enrollmentToken:string};expect((await page.request.post('/api/v1/auth/mfa/enroll/confirm',{headers,data:{enrollmentToken:x.enrollmentToken,code:generateTotpCode(base32Decode(x.secretBase32),Date.now())}})).status()).toBe(200);
-  const m=page.locator('main[lang]'),article=m.locator('article').filter({hasText:description}),button=article.getByRole('button',{name:'Approve'});await expect(button).toBeVisible();await expect(article).toContainText('₹');await button.click();const dialog=m.locator('dialog');await expect(dialog).toBeVisible();await page.keyboard.press('Escape');await expect(button).toBeFocused();await button.click();await dialog.locator('input').nth(0).fill('Independent ceiling review');await dialog.locator('input').nth(1).fill('APPROVED');
-  for(let i=0;i<6;i++){await page.keyboard.press('Tab');expect(await dialog.evaluate(d=>d.contains(document.activeElement)||document.activeElement===d)).toBe(true);}
+  const m=page.locator('main[lang]'),article=m.locator('article').filter({hasText:description}),button=article.getByRole('button',{name:'Approve'});await expect(button).toBeVisible();await expect(article).toContainText('₹9,00,71,99,25,47,409.93');await button.click();const dialog=m.locator('dialog');await expect(dialog).toBeVisible();await page.keyboard.press('Escape');await expect(button).toBeFocused();await button.click();await dialog.locator('input').nth(0).fill('Independent ceiling review');await dialog.locator('input').nth(1).fill('APPROVED');
+  for (const key of ['Tab','Shift+Tab']) for(let i=0;i<7;i++){await page.keyboard.press(key);expect(await dialog.evaluate(d=>d.contains(document.activeElement)||document.activeElement===d)).toBe(true);}
+  const modalAxe=await new AxeBuilder({page}).include('dialog[open]').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();expect(modalAxe.violations).toEqual([]);
   const decided=page.waitForResponse(r=>r.url().includes('/admin/approvals/credit-limits/')&&r.url().endsWith('/decide'));await dialog.getByRole('button',{name:'Confirm'}).click();expect((await decided).status()).toBe(200);await expect(article).toContainText('APPROVED');await layout(page);
  });
 }
 
 for(const width of [375,1280])test('Batch2 PUBLIC agency application real anonymous receipt and private scope '+width,async({page})=>{
- await page.setViewportSize({width,height:812});const read=page.waitForResponse(r=>r.url().endsWith('/public/agencies/apply')&&r.request().method()==='GET');await page.goto('/wave-c/public.agencies.apply');expect((await read).status()).toBe(200);const m=page.locator('main[lang]');await m.locator('form input').nth(0).fill('Banquet crew services');await m.locator('form input').nth(1).fill('VIZAG');await m.locator('form input').nth(2).fill('GST-ABCD');const submitted=page.waitForResponse(r=>r.url().endsWith('/public/agencies/apply')&&r.request().method()==='POST');await m.getByRole('button',{name:'Submit'}).click();const r=await submitted;expect(r.status()).toBe(200);const id=(await r.json()).data.id;await expect(m.getByRole('status').last()).toContainText('PENDING_REVIEW');await layout(page);await expect(m.locator('li').filter({hasText:id})).toBeVisible();
+ await page.setViewportSize({width,height:812});const read=page.waitForResponse(r=>r.url().endsWith('/public/agencies/apply')&&r.request().method()==='GET');await page.goto('/wave-c/public.agencies.apply');expect((await read).status()).toBe(200);const m=page.locator('main[lang]');await m.locator('form input').nth(0).fill('Banquet crew services');await m.locator('form input').nth(1).fill('VIZAG');await m.locator('form input').nth(2).fill('GST-ABCD');const submitted=page.waitForResponse(r=>r.url().endsWith('/public/agencies/apply')&&r.request().method()==='POST');await m.getByRole('button',{name:'Submit'}).click();const r=await submitted;expect(r.status()).toBe(200);const id=(await r.json()).data.id;await expect(m.getByRole('status').last()).toContainText(/PENDING REVIEW/i);await layout(page);await expect(m.locator('li').filter({hasText:id})).toBeVisible();
 });
 
 const b3Hash=(s:string)=>createHash('sha256').update(s).digest('hex');
 const b3Idem=()=> 'gm25_'+randomUUID();
 async function b3Navigate(page:Page,role:string,id:string){await page.goto('/'+role+'?wave-c='+id);await expect(page.locator('main[lang]')).toBeVisible();}
 async function b3SavePreference(page:Page,id:string,fields:Record<string,string|boolean>){
- const main=page.locator('main[lang]');await expect(main.getByRole('button',{name:'Save'})).toBeEnabled();
+ const main=page.locator('main[lang]');await expect(main.locator('form fieldset')).toBeEnabled();
  const labels=main.locator('form label');let idx=0;
  for(const value of Object.values(fields)){const label=labels.nth(idx++);const select=label.locator('select');if(await select.count())await select.selectOption(String(value));else {const input=label.locator('input');if(typeof value==='boolean')await input.setChecked(value);else await input.fill(value);}}
  const saved=page.waitForResponse(r=>r.url().endsWith('/'+id.replaceAll('.','/'))&&r.request().method()==='PATCH');await main.getByRole('button',{name:'Save'}).click();const res=await saved;expect(res.status(),id).toBe(200);const receipt=(await res.json()).data;
- await expect(main.getByRole('status').last()).toContainText('Version');if(id==='admin.adapters.api-clients')await expect(main.locator('input[type=password]')).toHaveValue('');await main.getByRole('button',{name:'Refresh'}).click();await expect(main.getByRole('button',{name:'Save'})).toBeEnabled();
+ await expect(main.getByRole('status').last()).toContainText('Version');if(id==='admin.adapters.api-clients')await expect(main.locator('input[type=password]')).toHaveValue('');await main.getByRole('button',{name:'Refresh'}).click();await expect(main.locator('form fieldset')).toBeEnabled();await expect(main.getByRole('button',{name:'Save'})).toBeDisabled();
  return receipt.id as string;
 }
 async function b3Form(page:Page,id:string,values:string[],button='Save'){
@@ -96,16 +98,16 @@ for(const width of [375,1280]){
   const prefs=[
    ['admin.adapters.messaging',{channel:'SMS',templateCode:'SHIFT_NOTICE',templateText:'Shift notice '+width}],
    ['admin.adapters.api-clients',{clientLabel:'Reporting client '+width,clientScope:'REPORTS_READ',clientState:'ACTIVE',clientSecret:randomBytes(32).toString('base64url')}],
-   ['admin.tenants.quotas',{activeBookingCap:'1000',headcountCap:'500'}],
-   ['admin.tenants.maintenance',{maintenanceState:'NORMAL',endsOn:new Date().toISOString().slice(0,10)}],
+   ['admin.tenants.quotas',{activeBookingCap:width===375?'1000':'1001',headcountCap:'500'}],
+   ['admin.tenants.maintenance',{maintenanceState:'NORMAL',endsOn:new Date(Date.now()+(width===375?0:86400000)).toISOString().slice(0,10)}],
    ['admin.access.invitations',{inviteTarget:peer.userId,inviteScope:f.agency.userId,inviteAction:'ISSUE'}],
-   ['admin.access.ip-rules',{ruleState:'ENABLED',networkCidr:'127.0.0.0/8'}],
+   ['admin.access.ip-rules',{ruleState:'ENABLED',networkCidr:width===375?'127.0.0.0/8':'127.0.0.0/16'}],
   ] as const;
   await login(page,f.admin,prefs[0][0]);
   const main=page.locator('main[lang]');
   for(const [i,[id,fields]] of prefs.entries()){
    if(i)await b3Navigate(page,'admin',id);await b3SavePreference(page,id,fields);
-   if(id==='admin.adapters.messaging'||id==='admin.access.invitations'){const dispatch=page.waitForResponse(r=>r.url().endsWith('/dispatch'));await main.getByRole('button',{name:'Request provider dispatch'}).click();expect((await dispatch).status()).toBe(503);await expect(main.getByRole('status').last()).toContainText('PROVIDER_UNAVAILABLE');}
+   if(id==='admin.adapters.messaging'||id==='admin.access.invitations'){const dispatch=page.waitForResponse(r=>r.url().endsWith('/dispatch'));await main.getByRole('button',{name:'Request provider dispatch'}).click();expect((await dispatch).status()).toBe(503);await expect(main.getByRole('status').last()).toContainText('Provider unavailable');}
    await layout(page);
   }
   await b3Navigate(page,'admin','admin.finance.payout-batches');const id=await b3Form(page,'admin.finance.payout-batches',[tracker,'123450']);
@@ -115,7 +117,7 @@ for(const width of [375,1280]){
   test.setTimeout(90000);await page.setViewportSize({width,height:812});const f=fixture.tenantA,peer=await b3SeedPeer('BUYER',f.propertyId,true);
   await login(page,f.buyer,'buyer.venues.multi-property');const m=page.locator('main[lang]');await expect(width===375?m.locator('article').filter({hasText:f.propertyId}):m.locator('tr').filter({hasText:f.propertyId})).toContainText('SELECTED');await b3Form(page,'buyer.venues.multi-property',[f.propertyId]);await expect(m.getByRole('status').last()).toContainText('SELECTED');await layout(page);
   await b3Navigate(page,'buyer','buyer.settings.team');await b3SavePreference(page,'buyer.settings.team',{memberRef:peer.userId,memberState:'ACTIVE'});await layout(page);
-  await b3Navigate(page,'buyer','buyer.settings.approvals');await b3SavePreference(page,'buyer.settings.approvals',{approval_cap_paise:'9007199254740993',approvalHeadcount:'50'});await layout(page);
+  await b3Navigate(page,'buyer','buyer.settings.approvals');await b3SavePreference(page,'buyer.settings.approvals',{approval_cap_paise:'9007199254740993',approvalHeadcount:width===375?'50':'51'});await layout(page);
   await b3Navigate(page,'buyer','buyer.analytics.fill-speed');await expect(m.locator('dd').first()).toBeVisible();await layout(page);
  });
  test('Batch3 AGENCY real team/privacy/hold request and independent review queues '+width,async({page,browser})=>{
@@ -126,7 +128,7 @@ for(const width of [375,1280]){
    await db.query("INSERT INTO atithi_product_v1.gst_invoices(tenant_id,id,org_user_id,fy_code,invoice_number,taxable_paise,gst_paise,total_paise,sac_code,issue_date) VALUES($1,$2,$3,'26-27',$4,10000,1800,11800,'998513',current_date)",[f.tenantId,invoice,f.agency.userId,'B3-'+invoice.slice(0,8)]);
   });}finally{await p.end();}
   await login(page,f.agency,'agency.settings.team');const m=page.locator('main[lang]');await b3SavePreference(page,'agency.settings.team',{memberRef:checker.userId,memberState:'ACTIVE'});await layout(page);
-  await b3Navigate(page,'agency','agency.settings.privacy');await b3SavePreference(page,'agency.settings.privacy',{exportAllowed:true,retentionDays:'90'});await layout(page);
+  await b3Navigate(page,'agency','agency.settings.privacy');await b3SavePreference(page,'agency.settings.privacy',{exportAllowed:true,retentionDays:width===375?'90':'91'});await layout(page);
   await b3Navigate(page,'agency','agency.settlements.holds');const hold=await b3Form(page,'agency.settlements.holds',[invoice,'10000']);const row=width===375?m.locator('article').filter({hasText:hold}):m.locator('tr').filter({hasText:hold});await row.getByRole('button',{name:'Details'}).click();const release=page.waitForResponse(r=>r.url().endsWith('/release'));await m.locator('dialog').getByRole('button',{name:'Request release'}).click();expect((await release).status()).toBe(200);await expect(row).toContainText('RELEASE_REQUESTED');await layout(page);
   const queued=[['agency.onboarding.agreements',profile,b3Hash('Agreement fixture '+width)],['agency.disputes.appeals',closed,'REMAND']] as const;
   for(const [id,target,value] of queued){await b3Navigate(page,'agency',id);await m.locator('form input').nth(0).fill(target);await m.locator('form input').nth(1).fill('Independent agency review '+width);if(id==='agency.onboarding.agreements')await m.locator('form input').nth(2).fill(value);else await m.locator('form select').selectOption(value);const response=page.waitForResponse(r=>r.url().endsWith('/'+id.replaceAll('.','/'))&&r.request().method()==='POST');await m.getByRole('button',{name:'Submit'}).click();expect((await response).status()).toBe(200);await expect(m.locator('article').filter({hasText:target}).filter({hasText:'Independent agency review '+width})).toContainText('PENDING');await layout(page);}
@@ -138,7 +140,7 @@ for(const width of [375,1280]){
  test('Batch3 PUBLIC hash-only invite acceptance private durable receipt '+width,async({page})=>{
   const p=createIsolatedPg16Pool(),tenant=process.env.WAVE_C_TEST_PUBLIC_TENANT!,code=randomBytes(32).toString('base64url');let target=randomUUID();
   try{await withTenantTx(p,{tenantId:tenant,role:'app_runtime'},async db=>{const admin=(await db.query("SELECT id FROM atithi_product_v1.users WHERE role='ADMIN' LIMIT 1")).rows[0].id;const property=randomUUID();await db.query("INSERT INTO atithi_product_v1.users(tenant_id,id,email,role,display_name,password_hash,active,property_id) VALUES($1,$2,$3,'BUYER','Invite fixture',$4,true,$5)",[tenant,target,'b3-invite-'+target+'@example.test',hashPassword('Fixture!'+target),property]);const version=(await db.query("SELECT coalesce(max(version),0)+1 AS n FROM atithi_product_v1.wave_c_invitation_versions")).rows[0].n;await db.query("INSERT INTO atithi_product_v1.wave_c_invitation_versions(tenant_id,id,version,actor_id,target_user_id,scope_id,target_role,invite_state,code_hash,expires_at) VALUES($1,$2,$3,$4,$5,$6,'BUYER','ISSUE',$7,now()+interval '1 hour')",[tenant,randomUUID(),version,admin,target,property,b3Hash(code)]);});}finally{await p.end();}
-  await page.setViewportSize({width,height:812});await page.goto('/wave-c/public.access.invite');const m=page.locator('main[lang]');await m.locator('input[type=password]').fill(code);const submitted=page.waitForResponse(r=>r.url().endsWith('/public/access/invite')&&r.request().method()==='POST');await m.getByRole('button',{name:'Submit'}).click();const r=await submitted;expect(r.status()).toBe(200);const response=await r.json();expect(JSON.stringify(response)).not.toContain(code);await expect(m.getByRole('status').last()).toContainText('ACCEPTED');await expect(m.locator('input[type=password]')).toHaveValue('');await layout(page);await expect(m.locator('li').filter({hasText:response.data.id})).toBeVisible();
+  await page.setViewportSize({width,height:812});await page.goto('/wave-c/public.access.invite');const m=page.locator('main[lang]');await m.locator('input[type=password]').fill(code);const submitted=page.waitForResponse(r=>r.url().endsWith('/public/access/invite')&&r.request().method()==='POST');await m.getByRole('button',{name:'Submit'}).click();const r=await submitted;expect(r.status()).toBe(200);const response=await r.json();expect(JSON.stringify(response)).not.toContain(code);await expect(m.getByRole('status').last()).toContainText(/ACCEPTED/i);await expect(m.locator('input[type=password]')).toHaveValue('');await layout(page);await expect(m.locator('li').filter({hasText:response.data.id})).toBeVisible();
  });
 }
 
@@ -172,5 +174,66 @@ for(const width of [375,1280]) for(const [role,destination] of [['BUYER','buyer.
    expect((await page.request.get('/api/v1/auth/sessions?scope=self')).status()).toBe(200);
    await layout(page);
   }finally{await other.close();}
+ });
+}
+
+
+// Real read-only UI sampling -- no fixture route interception and no claim that mounting proves workflow completeness.
+for (const width of [375,1280]) {
+ test('Executive policy reading and five scripts '+width,async({page})=>{
+  await page.setViewportSize({width,height:812});
+  await page.goto('/wave-c/public.pricing.enterprise');
+  const main=page.locator('main[lang]');
+  await expect(main.locator('[data-wavec-editorial]')).toBeVisible();
+  await expect(main.locator('[data-state="DRAFT"]')).toBeVisible();
+  await layout(page);
+ });
+ for(const [role,ids] of [
+  ['ADMIN',['admin.command.sla-timers','admin.adapters.webhooks','admin.governance.risk-register']],
+  ['BUYER',['buyer.venues.map','buyer.venues.zones','buyer.invoices.gst-downloads']],
+  ['AGENCY',['agency.home.urgent-fill','agency.home.handover','agency.settlements.holds']],
+  ['WORKER',['worker.safety.emergency','worker.shift.summary','worker.earnings.history']],
+ ] as const) {
+  test('Executive '+role+' route matrix '+width,async({page})=>{
+   test.setTimeout(120000);await page.setViewportSize({width,height:812});
+   const f=fixture.tenantA;const account=role==='ADMIN'?f.admin:role==='BUYER'?f.buyer:role==='AGENCY'?f.agency:f.worker1;
+   await login(page,account,ids[0]);
+   for(const [i,id] of ids.entries()){
+    if(i)await b3Navigate(page,role.toLowerCase(),id);
+    await expect(page.locator('main[lang] h1')).toBeVisible();
+    await layout(page);
+   }
+  });
+ }
+}
+
+
+for(const width of [375,1280]){
+ test('Executive GST and analytics download persisted artifacts '+width,async({page})=>{
+  test.setTimeout(90000);await page.setViewportSize({width,height:812});
+  const f=fixture.tenantA,p=createIsolatedPg16Pool(),invoice=randomUUID(),number='POLISH-'+invoice.slice(0,8);
+  try{await withTenantTx(p,{tenantId:f.tenantId,role:'app_runtime'},db=>db.query(
+   "INSERT INTO atithi_product_v1.gst_invoices(tenant_id,id,org_user_id,fy_code,invoice_number,taxable_paise,gst_paise,total_paise,sac_code,issue_date) VALUES($1,$2,$3,'26-27',$4,10000,1800,11800,'998513',current_date)",[f.tenantId,invoice,f.buyer.userId,number]));}finally{await p.end();}
+  await login(page,f.buyer,'buyer.invoices.gst-downloads');
+  const m=page.locator('main[lang]'),row=m.locator('[data-artifact-ref="'+invoice+'"]:visible');
+  await expect(row.first()).toBeVisible();await row.first().getByRole('button',{name:'Details'}).click();
+  const gstResponse=page.waitForResponse(r=>r.url().endsWith('/'+invoice+'/download'));
+  const gstDownload=page.waitForEvent('download');await m.locator('dialog').getByRole('button',{name:'Download CSV'}).click();
+  const gst=await gstResponse;expect(gst.status()).toBe(200);expect(await gst.text()).toContain(number);
+  expect((await gstDownload).suggestedFilename()).toMatch(/^gst-invoice-.*\.csv$/);
+  await b3Navigate(page,'buyer','buyer.analytics.exports');
+  const fields=m.locator('form input');await fields.nth(0).fill('2026-12-01');await fields.nth(1).fill('2026-12-31');
+  const created=page.waitForResponse(r=>r.url().endsWith('/buyer/analytics/exports')&&r.request().method()==='POST');
+  await m.getByRole('button',{name:'Save'}).click();const resp=await created;expect(resp.status()).toBe(200);const artifact=(await resp.json()).data.id;
+  const details=m.locator('[data-artifact-ref="'+artifact+'"]:visible').getByRole('button',{name:'Details'});await expect(details).toBeVisible();await details.click();
+  const analyticResponse=page.waitForResponse(r=>r.url().endsWith('/'+artifact+'/download'));
+  const analyticDownload=page.waitForEvent('download');await m.locator('dialog').getByRole('button',{name:'Download CSV'}).click();
+  expect((await analyticResponse).status()).toBe(200);expect((await analyticDownload).suggestedFilename()).toMatch(/^analytics-export-.*\.csv$/);
+ });
+ test('Executive emergency directory national entry and no raw contacts '+width,async({page})=>{
+  await page.setViewportSize({width,height:812});await login(page,fixture.tenantA.worker1,'worker.safety.emergency');
+  const m=page.locator('main[lang]');await expect(m.locator('a[href="tel:112"]')).toBeVisible();
+  await expect(m.locator('a[href^="tel:"]')).toHaveCount(1);await expect(m.locator('[data-wavec-callout]').first()).toContainText('Do not rely');
+  await layout(page);
  });
 }

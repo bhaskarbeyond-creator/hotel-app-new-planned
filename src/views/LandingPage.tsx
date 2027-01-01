@@ -81,6 +81,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
   const lt = (key: LandingCopyKey) => translateLanding(lang, key);
 
   const handleLink = (path: string) => (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     onNavigate(path);
   };
@@ -124,7 +125,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
       </header>
 
       <main className="flex-1 w-full">
-        <nav aria-label={lang === 'te' ? 'ప్లాట్‌ఫారమ్ సమాచారం' : lang === 'hi' ? 'प्लेटफॉर्म जानकारी' : 'Platform information'} className="max-w-[1320px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap gap-3">
+        <nav aria-label={lang === 'te' ? 'ప్లాట్‌ఫారమ్ సమాచారం' : lang === 'hi' ? 'प्लेटफॉर्म जानकारी' : 'Platform information'} className="max-w-[1320px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap gap-x-4 gap-y-1">
           {([
             ['/platform', 'Platform', 'ప్లాట్‌ఫారమ్', 'प्लेटफॉर्म'],
             ['/hotels', 'Hotels', 'హోటళ్లు', 'होटल'],
@@ -143,13 +144,13 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
         </nav>
 
         {/* Hero Section */}
-        <section className="max-w-[1320px] mx-auto px-4 sm:px-6 py-6">
+        <section className="max-w-[1320px] mx-auto px-4 sm:px-6 py-8 sm:py-12">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
             <div className="lg:col-span-7 space-y-5">
               <p className="text-xs font-semibold uppercase text-[var(--ao-brass)]">
                 {lt('landing.heroKicker')}
               </p>
-              <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[var(--ao-ink)]">
+              <h1 className="font-display text-3xl sm:text-4xl font-semibold leading-snug text-[var(--ao-ink)] break-words">
                 {lt('landing.heroHeadline')}
               </h1>
               <p className="text-base text-[var(--ao-ink-soft)] max-w-2xl">
@@ -175,7 +176,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   onClick={() => {
                     document
                       .getElementById('roles-section')
-                      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      ?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
                   }}
                 >
                   {lt('landing.exploreRolesBtn')}
@@ -191,7 +192,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                     href={card.route}
                     data-testid={`landing-hero-role-${card.id}`}
                     onClick={handleLink(card.route)}
-                    className="ao-focus inline-flex items-center gap-1.5 min-h-11 min-w-11 px-3 py-2 text-xs font-semibold rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-petrol)] hover:text-[var(--ao-petrol-dark)] hover:bg-[var(--ao-tonal-soft)] whitespace-nowrap"
+                    className="ao-focus inline-flex items-center gap-1.5 min-h-11 min-w-11 px-3 py-2 text-xs font-semibold rounded-[var(--ao-radius-sm)] border border-[var(--ao-border)] bg-[var(--ao-surface)] text-[var(--ao-petrol)] hover:text-[var(--ao-petrol-dark)] hover:bg-[var(--ao-tonal-soft)] break-words max-w-full"
                   >
                     <span>{lt(card.titleKey)}</span>
                     <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -228,7 +229,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                       className="py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm"
                     >
                       <dt className="text-[var(--ao-muted)]">{lt(item.labelKey)}</dt>
-                      <dd className="font-mono tabular-nums font-semibold text-[var(--ao-ink)] text-right">
+                      <dd className="tabular-nums font-semibold text-[var(--ao-ink)] break-words max-w-full">
                         {lt(item.valueKey)}
                       </dd>
                     </div>

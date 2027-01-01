@@ -1,0 +1,22 @@
+// Lazy shell-specific copy for en.
+export default Object.freeze({
+    privacyPolicy: 'M3 policy threshold', privacySuppressed: 'Suppressed for privacy',
+    directory: 'Emergency contacts', emergencyCall: 'Call national emergency 112', maskedContact: 'Masked contact reference (not dialable)', venueSecurity: 'Venue security', venueManager: 'Venue manager', agencyDispatch: 'Agency dispatch', medicalDesk: 'Medical desk', nationalEmergency: 'National emergency',
+    form: 'Request details', policy: 'Policy settings', receipt: 'Server receipt', history: 'Recorded requests',
+    invalid: 'Check the format and complete this field.', validation: 'Review the highlighted fields and try again.',
+    serverValidation: 'Some details were not accepted. Check the information and try again.',
+    conflict: 'This request conflicts with an existing record. Refresh the records before trying again.',
+    stale: 'The policy changed on the server. Reload the latest version before saving again.',
+    provider: 'Provider unavailable. No external action was completed. Try again when the provider is available.',
+    unavailable: 'Service unavailable. Try again later.', forbidden: 'This action is not permitted for this account.',
+    uncertain: 'The result could not be confirmed. Refresh before starting a new request; retry the same request if needed.',
+    readIssue: 'Current records could not be loaded.', confirmRead: 'Write acknowledged; the latest saved policy could not be confirmed. Reload before editing again.',
+    changed: 'The write was acknowledged, but the policy changed again. Review the latest server values.',
+    confirmed: 'Confirmed by a fresh server read', dirty: 'Unsaved changes', clean: 'No unsaved changes',
+    initial: 'No saved policy values yet', reload: 'Reloading replaces the entered values. Discard your changes?',
+    discardReload: 'Discard changes and reload', privateSecret: 'Enter a new valid 43-character secret, or leave it empty when revoking.',
+    privacy: 'Use masked references only; do not enter personal identifiers or contact details.',
+    draft: 'Copy under review', saved: 'Saved', opened: 'Opened', open: 'Open', logged: 'Recorded', accepted: 'Accepted',
+    pendingReview: 'Pending review', pendingProvider: 'Awaiting provider — not dispatched', revoked: 'Revoked', active: 'Active',
+    submitted: 'Submitted', underReview: 'Under review', resolved: 'Resolved', rejected: 'Rejected', closed: 'Closed',
+  });
